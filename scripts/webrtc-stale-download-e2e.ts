@@ -5,8 +5,9 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { decodeTeamProtocolV2FileControlFrame, encodeTeamProtocolV2Frame } from "@openbot/contracts/team-protocol/v2";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result } from "effect";
-import { createRemoteFileReceiver } from "../packages/team-client/src/file-download";
+import { createRemoteFileReceiver, type RefusedLargeFile } from "../packages/team-client/src/file-download";
 import { MOBILE_ATTACHMENT_BYTES } from "../packages/team-client/src/file-upload";
 import { RemoteWorkflowError } from "../src/main/remote-service-effects";
 import type { TeamWebRtcBridge } from "../src/main/team-webrtc-bridge";
@@ -22,6 +23,10 @@ const RETRY_REQUEST = "request-retry";
 const OLD_HOST_REQUEST = "request-old-host";
 const RESUMED_REQUEST = "request-resumed";
 const STOPPED_REQUEST = "request-stopped";
+const UNSIZED_REQUEST = "request-unsized";
+const CONFIRMED_REQUEST = "request-confirmed";
+const UNSIZED_OLD_HOST_REQUEST = "request-unsized-old-host";
+const TOO_LARGE_TEXT = sourceText("error.remote.attachmentTooLarge");
 const REPEATED_RESUMED_CHUNK = 5;
 const FAILED_RESUMED_CHUNK = 10;
 const HOST_RESUME_MILLISECONDS = 30_000;
@@ -40,6 +45,11 @@ interface StaleDownloadReport {
   resumedResult: string | null;
   resumedBytesEqual: boolean;
   stoppedResult: string | null;
+  unsizedResult: string | null;
+  unsizedOldHostResult: string | null;
+  refusedFiles: { requestId: string; file: RefusedLargeFile }[];
+  confirmedResult: string | null;
+  confirmedBytesEqual: boolean;
   phoneErrors: string[];
   error?: string;
 }
@@ -58,6 +68,11 @@ const report: StaleDownloadReport = {
   resumedResult: null,
   resumedBytesEqual: false,
   stoppedResult: null,
+  unsizedResult: null,
+  unsizedOldHostResult: null,
+  refusedFiles: [],
+  confirmedResult: null,
+  confirmedBytesEqual: false,
   phoneErrors: [],
 };
 
@@ -83,6 +98,10 @@ const pendingRequests = new Set<string>();
 const phone = createRemoteFileReceiver(
   (data) => Effect.sync(() => queueMicrotask(() => bridge.emit("data", PHONE, "files", data))),
   (requestId) => pendingRequests.has(requestId),
+  undefined,
+  undefined,
+  undefined,
+  (requestId, file) => report.refusedFiles.push({ requestId, file }),
 );
 
 let phoneAway = false;
@@ -264,6 +283,36 @@ try {
   report.stoppedResult = describe(stopped);
   releaseStopped();
 
+  const sendVideo = (requestId: string | undefined) =>
+    Effect.runPromise(
+      Effect.result(
+        host.sendStream(PHONE, {
+          name: "video.mp4",
+          mimeType: "application/octet-stream",
+          body: [bytes],
+          expectedSize: FILE_BYTES,
+          requestId,
+        }),
+      ),
+    );
+  pendingRequests.add(UNSIZED_REQUEST);
+  report.unsizedResult = describe(await sendVideo(UNSIZED_REQUEST));
+  pendingRequests.delete(UNSIZED_REQUEST);
+
+  written.length = 0;
+  pendingRequests.add(CONFIRMED_REQUEST);
+  const releaseConfirmed = phone.allow(FILE_BYTES, undefined, target, CONFIRMED_REQUEST);
+  const confirmed = await sendVideo(CONFIRMED_REQUEST);
+  report.confirmedResult = describe(confirmed);
+  if (Result.isSuccess(confirmed))
+    report.confirmedBytesEqual = savedBytesEqual(await Effect.runPromise(phone.take(confirmed.success.transferId)));
+  pendingRequests.delete(CONFIRMED_REQUEST);
+  releaseConfirmed();
+
+  pendingRequests.add(UNSIZED_OLD_HOST_REQUEST);
+  report.unsizedOldHostResult = describe(await sendVideo(undefined));
+  pendingRequests.delete(UNSIZED_OLD_HOST_REQUEST);
+
   assert.ok(report.staleOpensSent >= 2, "The host must send the stale file-open again after the reconnect.");
   assert.equal(report.retryResult, "delivered", "The retried download must not lose its place to the stale one.");
   assert.ok(report.retryBytesEqual, "The phone must save the same bytes for the retried download.");
@@ -282,6 +331,19 @@ try {
     report.stoppedResult,
     "The attachment download is no longer active.",
     "The phone must not resume a download that it stopped.",
+  );
+  assert.equal(report.unsizedResult, TOO_LARGE_TEXT, "The host must get the size limit text, which clients translate.");
+  assert.deepEqual(
+    report.refusedFiles,
+    [{ requestId: UNSIZED_REQUEST, file: { name: "video.mp4", size: FILE_BYTES } }],
+    "The phone must learn the name and size of the refused file.",
+  );
+  assert.equal(report.confirmedResult, "delivered", "The phone must get the file after it asks with the exact size.");
+  assert.ok(report.confirmedBytesEqual, "The phone must save the same bytes in parts.");
+  assert.equal(
+    report.unsizedOldHostResult,
+    TOO_LARGE_TEXT,
+    "A host that sends no request ID must still get the size limit text.",
   );
   assert.deepEqual(report.phoneErrors, [], "The phone must not fail a frame.");
   report.status = "passed";

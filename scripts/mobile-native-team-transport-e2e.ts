@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID, webcrypto } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { TextDecoder as NodeTextDecoder } from "node:util";
@@ -933,7 +933,7 @@ interface PhoneClient {
     body?: Parameters<TeamApiRequest>[3],
     upload?: Parameters<TeamApiRequest>[4],
     onUploadProgress?: (fraction: number) => void,
-    largeDownload?: { maxBytes: number; mimeType: string; file: string },
+    largeDownload?: { maxBytes: number; mimeType?: string; file: string },
     download?: { size: number; onProgress: (received: number, total: number) => void },
   ): Promise<T>;
 }
@@ -1396,6 +1396,39 @@ try {
     assert.ok(saved && Buffer.from(saved).equals(bytes), "The second download is different.");
     assert.equal(phoneLog.updates.length, updates, "The connection changed.");
     return { receivedAtCancel, fileBytes: bytes.length };
+  });
+
+  await step("Refuse a linked file over 10 MB with its size and save it after a request with that size", async () => {
+    const bytes = new Uint8Array(randomBytes(LARGE_FILE_BYTES));
+    await writeFile(join(agentStore.sharedRoot, "video.mp4"), bytes);
+    const read = (name: string, saved?: { maxBytes: number; file: string }) =>
+      transport.client.request(
+        "GET",
+        `${TEAM_API_ROUTES.sharedFiles}?${new URLSearchParams({ path: join(agentStore.sharedRoot, name) })}`,
+        (value) => value,
+        undefined,
+        undefined,
+        undefined,
+        saved,
+      );
+    await assert.rejects(read("video.mp4"), {
+      name: "LargeFileRefusal",
+      message: sourceText("error.remote.attachmentTooLarge"),
+      file: { name: "video.mp4", size: bytes.length },
+    });
+    const file = `file:///${randomUUID()}.mp4`;
+    Object.assign(PhoneFile.writes, { base64: 0, bytes: 0 });
+    await read("video.mp4", { maxBytes: bytes.length, file });
+    const saved = PhoneFile.contents.get(file);
+    assert.ok(saved && Buffer.from(saved).equals(bytes), "The saved file is different.");
+    assert.ok(PhoneFile.writes.base64 > 1, "The file was not saved in parts.");
+    await writeFile(join(agentStore.sharedRoot, "huge.mp4"), "");
+    await truncate(join(agentStore.sharedRoot, "huge.mp4"), 101 * 1024 * 1024);
+    await assert.rejects(read("huge.mp4"), {
+      name: "Error",
+      message: sourceText("error.team.sharedFileTooLarge"),
+    });
+    return { fileBytes: bytes.length, writes: { ...PhoneFile.writes } };
   });
   if (FILES_ONLY) throw FILES_DONE;
 

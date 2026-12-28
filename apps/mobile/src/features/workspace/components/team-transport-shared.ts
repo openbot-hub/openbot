@@ -27,6 +27,7 @@ import { referenceFrom } from "@openbot/user-errors";
 import * as Crypto from "expo-crypto";
 import { File } from "expo-file-system";
 import { supportLog, supportLogUrl } from "@/features/support/model/support-log";
+import { LargeFileRefusal } from "@/features/workspace/model/large-file-refusal";
 import { InactiveRequestError, RefusedActionError } from "@/features/workspace/model/pending-approvals";
 import { referencedError } from "@/features/workspace/model/referenced-error";
 import { uploadCancelled } from "@/features/workspace/model/upload-cancels";
@@ -266,6 +267,12 @@ export function settleTeamRequest<T>(
       result.status !== undefined && result.status >= 400 ? "warn" : "info",
       "connection",
       `${request} -> ${result.status ?? "no status"} ${time}`,
+    );
+  if (!result.ok && result.refusedFile)
+    throw new LargeFileRefusal(
+      result.error ?? sourceText("error.remote.attachmentTooLarge"),
+      result.refusedFile,
+      result.reference,
     );
   if (!result.ok)
     throw referencedError(

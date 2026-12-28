@@ -742,6 +742,14 @@ function startSavedDownload(
   return entry.promise;
 }
 
+function stopSavedDownload(entry: SavedDownload): void {
+  entry.status.cancelled = true;
+  entry.wanted.splice(0, entry.wanted.length, () => false);
+  entry.cancel(new Error(sourceText("error.remote.downloadStopped")));
+}
+
+const messageFileDownloadKey = (serverId: string, uri: string) => `message-file\n${serverId}\n${uri}`;
+
 function decodeDashboardPageResponse(value: unknown): DashboardPageView | null {
   if (!isDynamicRecord(value)) throw new Error("The host returned an invalid Dashboard page.");
   return decodeOptionalDashboardPageView(value.page);
@@ -2638,9 +2646,7 @@ export function createHostRequestActions({
       const prefix = `${attachmentDownloadKey(serverId, attachmentId)}\n`;
       for (const [savedKey, entry] of savedDownloads) {
         if (!savedKey.startsWith(prefix) || entry.status.cancelled) continue;
-        entry.status.cancelled = true;
-        entry.wanted.splice(0, entry.wanted.length, () => false);
-        entry.cancel(new Error(sourceText("error.remote.downloadStopped")));
+        stopSavedDownload(entry);
         cancelDownload(serverId, entry.file);
       }
     },
@@ -2688,17 +2694,39 @@ export function createHostRequestActions({
       attachmentCopyDownloads.prioritize(`${key}\ncopy`);
       largeAttachmentDownloads.prioritize(key);
     },
-    downloadMessageFile: (serverId, file) =>
-      request(
-        "GET",
+    downloadMessageFile: (serverId, file, saved) => {
+      const path =
         file.kind === "shared"
           ? `${TEAM_API_ROUTES.sharedFiles}?${new URLSearchParams({ path: file.path })}`
-          : // The released URL spells the agent `botId`.
-            `${TEAM_API_ROUTES.workspaceFiles}?${new URLSearchParams({ botId: file.agentId, path: file.path })}`,
-        decodeHostFile,
-        undefined,
-        serverId,
-      ),
+          : `${TEAM_API_ROUTES.workspaceFiles}?${new URLSearchParams({ botId: file.agentId, path: file.path })}`;
+      if (!saved) return request("GET", path, (value) => decodeHostFile(value), undefined, serverId);
+      return startSavedDownload(
+        messageFileDownloadKey(serverId, saved.uri),
+        saved.uri,
+        [undefined],
+        true,
+        async (status) => {
+          await whenConnected(serverId);
+          if (status.cancelled) throw new Error(sourceText("error.remote.downloadStopped"));
+          return request(
+            "GET",
+            path,
+            (value) => decodeHostFile(value, saved.uri),
+            undefined,
+            serverId,
+            undefined,
+            undefined,
+            { maxBytes: saved.size, file: saved.uri },
+          );
+        },
+      );
+    },
+    cancelMessageFileDownload: (serverId, uri) => {
+      const entry = savedDownloads.get(messageFileDownloadKey(serverId, uri));
+      if (!entry || entry.status.cancelled) return;
+      stopSavedDownload(entry);
+      cancelDownload(serverId, uri);
+    },
     findWorkspacePath: async (serverId, agentId, path) => {
       if (!has(serverId, WORKSPACE_PATH_FIND_CAPABILITY)) return null;
       const found = await request(
