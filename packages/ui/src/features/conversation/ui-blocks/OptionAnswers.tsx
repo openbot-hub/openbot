@@ -1,4 +1,5 @@
 import { For, Show } from "solid-js";
+import { plainTextDirection } from "../../../content-direction";
 
 export interface OptionAnswer {
   number?: number | undefined;
@@ -16,8 +17,16 @@ export function OptionAnswers(props: { rows: readonly OptionAnswer[] }) {
               {row.number}
             </span>
             <span class="ui-block-option-text">
-              <span class="ui-block-option-label">{row.text}</span>
-              <Show when={row.meta}>{(meta) => <span class="ui-block-option-meta">{meta()}</span>}</Show>
+              <span class="ui-block-option-label" dir={plainTextDirection(row.text)}>
+                {row.text}
+              </span>
+              <Show when={row.meta}>
+                {(meta) => (
+                  <span class="ui-block-option-meta" dir={plainTextDirection(meta())}>
+                    {meta()}
+                  </span>
+                )}
+              </Show>
             </span>
           </li>
         )}
