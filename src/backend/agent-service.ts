@@ -2783,6 +2783,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ),
         ),
       loadedSnapshot: (threadId) => this.#conversation.loadedExecutionSnapshot(threadId),
+      selfStartedOrigins: (turnId) => this.#turn.selfStartedOrigins(turnId),
       channelTurnLimit: (agentId) => this.#drain.channelTurnLimit(agentId),
       busy: (agentId, channelId) =>
         this.#channelHeld(agentId) ||
