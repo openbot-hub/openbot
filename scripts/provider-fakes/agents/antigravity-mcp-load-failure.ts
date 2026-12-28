@@ -2,7 +2,7 @@ import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { type AcpHandler, type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
-const FAILING_SERVER = "higgsfield";
+const FAILING_SERVER = process.env.FAKE_FAILING_SERVER ?? "higgsfield";
 const SILENT_SERVER = "silent";
 const PRELOAD_LIMIT_MS = 5_000;
 let waitsForSilentServer = false;

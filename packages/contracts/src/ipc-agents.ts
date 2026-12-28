@@ -34,6 +34,7 @@ import {
 import { isAgentTaskLimit } from "./ipc-agent-tasks";
 import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
 import { isBrowserProfileId } from "./ipc-browser-profiles";
+import { isClaudeCompactWindowTokens } from "./ipc-claude-compact-window";
 import { isHiddenAt } from "./ipc-hidden-agents";
 import { type BusyMessageMode, isBusyMessageMode } from "./ipc-queue";
 import type { SidebarLayoutSnapshot } from "./ipc-sidebar-layout";
@@ -61,6 +62,14 @@ export function agentComputerUseEnabled(agent: { computerUse?: boolean | undefin
 
 export function agentMemoryEnabled(agent: { memory?: boolean | undefined }): boolean {
   return agent.memory !== false;
+}
+
+export function agentAutoContinueEnabled(agent: { autoContinue?: boolean | undefined }): boolean {
+  return agent.autoContinue !== false;
+}
+
+export function isAgentCompactionSize(value: unknown): value is number {
+  return value !== null && isClaudeCompactWindowTokens(value);
 }
 
 export const AGENT_DEFAULT_KEYS = ["allowAutomation", "allowNewChat", "quickAcknowledgement"] as const;
@@ -150,6 +159,19 @@ export interface AgentBackupModels {
   switchAtPercentLeft?: number | undefined;
 }
 
+export function agentBackupModelFields({ automatic, order, switchAtPercentLeft }: AgentBackupModels) {
+  return {
+    automatic,
+    order: order.map(({ provider, model, providerAccountId, reasoningEffort }) => ({
+      provider,
+      model,
+      ...(providerAccountId === undefined ? {} : { providerAccountId }),
+      ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
+    })),
+    ...(switchAtPercentLeft === undefined ? {} : { switchAtPercentLeft }),
+  };
+}
+
 export const AGENT_BACKUP_SWITCH_PERCENT_MAX = 50;
 export const AGENT_BACKUP_SWITCH_PERCENT_CHOICES: readonly number[] = [2, 5, 10, 20, 30];
 
@@ -225,6 +247,30 @@ export function sameAgentModelChoice(left: AgentModelChoice, right: AgentModelCh
   );
 }
 
+export interface AgentMarketplaceProfile {
+  name: string;
+  title: string;
+  description: string;
+  avatarSeed: string;
+  avatarHue: AvatarHue | null;
+  avatarSha256: string | null;
+}
+
+export function isAgentMarketplaceProfile(value: unknown): value is AgentMarketplaceProfile {
+  return (
+    isDynamicRecord(value) &&
+    isString(value.name) &&
+    value.name.length <= INPUT_LIMITS.agentName &&
+    isString(value.title) &&
+    value.title.length <= INPUT_LIMITS.agentTitle &&
+    isString(value.description) &&
+    value.description.length <= INPUT_LIMITS.agentDescription &&
+    isAvatarSeed(value.avatarSeed) &&
+    (value.avatarHue === null || isAvatarHue(value.avatarHue)) &&
+    (value.avatarSha256 === null || (isString(value.avatarSha256) && /^[0-9a-f]{64}$/.test(value.avatarSha256)))
+  );
+}
+
 export function isAgentMarketplaceSource(value: unknown): value is NonNullable<AgentSummary["marketplaceSource"]> {
   return (
     isDynamicRecord(value) &&
@@ -237,7 +283,8 @@ export function isAgentMarketplaceSource(value: unknown): value is NonNullable<A
     value.skillIds.every(isIdentifier) &&
     Array.isArray(value.routineIds) &&
     value.routineIds.length <= INPUT_LIMITS.agentRoutines &&
-    value.routineIds.every(isIdentifier)
+    value.routineIds.every(isIdentifier) &&
+    (value.profile === undefined || isAgentMarketplaceProfile(value.profile))
   );
 }
 
@@ -262,6 +309,8 @@ export interface AgentSummary {
   allowAutomation?: boolean;
   allowNewChat?: boolean;
   quickAcknowledgement?: boolean;
+  autoContinue?: boolean;
+  compactChatsAt?: number;
   ownBrowserSession?: boolean;
   browserProfileId?: string;
   fastMode?: boolean;
@@ -291,6 +340,7 @@ export interface AgentSummary {
     version: number;
     skillIds: string[];
     routineIds: string[];
+    profile?: AgentMarketplaceProfile;
   };
 }
 
@@ -324,6 +374,8 @@ function hasAgentSummaryFields(value: DynamicRecord): boolean {
     (value.allowAutomation === undefined || isBoolean(value.allowAutomation)) &&
     (value.allowNewChat === undefined || isBoolean(value.allowNewChat)) &&
     (value.quickAcknowledgement === undefined || isBoolean(value.quickAcknowledgement)) &&
+    (value.autoContinue === undefined || isBoolean(value.autoContinue)) &&
+    (value.compactChatsAt === undefined || isAgentCompactionSize(value.compactChatsAt)) &&
     (value.ownBrowserSession === undefined || isBoolean(value.ownBrowserSession)) &&
     (value.browserProfileId === undefined || isBrowserProfileId(value.browserProfileId)) &&
     (value.fastMode === undefined || isBoolean(value.fastMode)) &&
@@ -388,6 +440,8 @@ export interface UpdateAgentInput {
   allowAutomation?: boolean | null;
   allowNewChat?: boolean | null;
   quickAcknowledgement?: boolean | null;
+  autoContinue?: boolean;
+  compactChatsAt?: number | null;
   fastMode?: boolean;
   ultrafast?: boolean;
   busyMessageMode?: BusyMessageMode | null;

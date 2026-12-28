@@ -11,7 +11,7 @@ import type { ConversationRuntime } from "./conversation-runtime";
 import type { AgentStop } from "./developer-instructions";
 import type { DrainScheduler } from "./drain-scheduler";
 import type { MailboxSync } from "./mailbox-sync";
-import { openBotToolFailure, openBotToolResult } from "./routine-tools";
+import { openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 import { ToolOperationFailed, toolStep, toToolOperationFailed } from "./tool-operation";
 import { unknownAgentMessage } from "./unknown-agent";
 
@@ -134,7 +134,7 @@ export class AgentInterruptTool {
         interruptedTurnId: null,
         cancelledMessages,
         runningTasks,
-        note: "This agent still runs tasks. This tool cannot stop them. The user can stop a task with Stop in its tab in the agent's chat header.",
+        note: "This agent still runs tasks. This tool cannot stop them. The user can stop a task: in the agent's chat, open the running thread from its tab or from the thread menu in the chat header, then use Stop in the message box. For a routine run, use Stop in the menu of its routine card.",
       });
     }
 
@@ -166,18 +166,13 @@ export class AgentInterruptTool {
   }
 
   #cancelQueuedFrom(agentId: string, callerAgentId: string): number {
-    const deliveryIds = this.#mailbox
-      .listQueue(agentId)
-      .deliveries.filter(
-        (delivery) =>
-          delivery.status === "queued" &&
-          delivery.sender.kind === "agent" &&
-          delivery.sender.agentId === callerAgentId &&
-          !(delivery.replyToMessageId && delivery.expectsReply === false),
-      )
-      .map((delivery) => delivery.id);
+    const deliveryIds = this.#mailbox.queuedRequestIdsFrom(agentId, callerAgentId);
     try {
-      for (const deliveryId of deliveryIds) this.#mailbox.cancelNow(agentId, deliveryId);
+      for (const deliveryId of deliveryIds) {
+        this.#mailbox.cancelNow(agentId, deliveryId);
+        Effect.runFork(this.#drain.withdrawLimitWaitNotes(deliveryId, agentId));
+        Effect.runFork(this.#drain.relayHeldAnswers(deliveryId));
+      }
     } finally {
       if (deliveryIds.length > 0) this.#mailboxSync.emitQueue(agentId);
     }

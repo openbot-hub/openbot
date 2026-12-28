@@ -1,13 +1,48 @@
-import { liftedVisualItemIds, narrationKey } from "@openbot/contracts/conversation-narration";
+import { liftedVisualItemIds, mayLiftVisualItem, narrationKey } from "@openbot/contracts/conversation-narration";
 import { analyticsTokens, type ConversationTurnTrace } from "@openbot/contracts/ipc";
 import { markdownPreviewSource, markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
 import type { AgentMessage, AgentStep, AgentStepsFacts, TraceSpan } from "@openbot/ui/data";
 import { silentAgentAnswer } from "@openbot/ui/features/conversation/new-message-tally";
-import { createMemo } from "solid-js";
+import { createMemo, untrack } from "solid-js";
 import type { TurnStepLines } from "./turn-step-lines";
 
 const NO_STEPS: AgentStep[] = [];
 const NO_IDS: ReadonlySet<string> = new Set();
+const PREVIEW_TEXT_CACHE_LIMIT = 500;
+const PREVIEW_TEXT_CACHE_CHARACTERS = 200_000;
+const previewTextCache = new Map<string, boolean>();
+let previewTextCacheCharacters = 0;
+
+function hasMarkdownPreviewText(text: string, streaming: boolean): boolean {
+  if (streaming) return markdownPreviewText(text).length > 0;
+  const known = previewTextCache.get(text);
+  if (known !== undefined) return known;
+  const result = markdownPreviewText(text).length > 0;
+  if (text.length <= PREVIEW_TEXT_CACHE_CHARACTERS) {
+    previewTextCache.set(text, result);
+    previewTextCacheCharacters += text.length;
+    while (
+      previewTextCache.size > PREVIEW_TEXT_CACHE_LIMIT ||
+      previewTextCacheCharacters > PREVIEW_TEXT_CACHE_CHARACTERS
+    ) {
+      const oldest = previewTextCache.keys().next().value;
+      if (oldest === undefined) break;
+      previewTextCache.delete(oldest);
+      previewTextCacheCharacters -= oldest.length;
+    }
+  }
+  return result;
+}
+
+export function mayLiftVisual(thinking: AgentMessage | undefined): boolean {
+  const items = thinking?.items;
+  if (!thinking || !items?.length) return false;
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index];
+    if (item !== undefined && mayLiftVisualItem(thinking.itemIds?.[index], item)) return true;
+  }
+  return false;
+}
 
 function progressBubbleIds(rows: readonly AgentMessage[]): ReadonlySet<string> {
   return new Set(rows.flatMap((row) => (row.itemType === "commentary" && row.kind !== "thinking" ? [row.id] : [])));
@@ -318,7 +353,7 @@ export function createTurnSteps(deps: {
     const thoughtIds = new Set([...thinking.values()].flatMap((message) => message.itemIds ?? []));
     for (const id of seenAt.keys()) if (!thoughtIds.has(id)) seenAt.delete(id);
     for (const id of seenReplies.keys()) if (!turnOfReply.has(id)) seenReplies.delete(id);
-    const lines = deps.lines() ?? {};
+    const lines = untrack(() => deps.lines()) ?? {};
     for (const cache of [lists, fullLists])
       for (const turnId of cache.keys())
         if (!thinking.has(turnId) && !memory.has(turnId) && !lines[turnId] && !traces.has(turnId)) cache.delete(turnId);
@@ -342,7 +377,8 @@ export function createTurnSteps(deps: {
     const { thinking, traces } = sources();
     const thoughts = thinking.get(turnId);
     const items = thoughts?.items ?? [];
-    const answer = turnAnswerLookup.get(turnId);
+    const liftable = mayLiftVisual(thoughts);
+    const answer = liftable ? turnAnswerLookup.get(turnId) : undefined;
     const inputs: TimedStepInputs = {
       thoughts,
       items: [...items],
@@ -362,7 +398,7 @@ export function createTurnSteps(deps: {
     };
     const known = knownTimed.get(turnId);
     if (known && sameTimedStepInputs(known.inputs, inputs)) return known.timed;
-    const timed = freshTimedSteps(turnId, thoughts, answer);
+    const timed = freshTimedSteps(turnId, thoughts, answer, liftable);
     knownTimed.set(turnId, { inputs, timed });
     return timed;
   }
@@ -371,13 +407,14 @@ export function createTurnSteps(deps: {
     turnId: string,
     thoughts: AgentMessage | undefined,
     answer: TurnAnswer | undefined,
+    liftable: boolean,
   ): TimedStep[] {
     const now = Date.now();
     const timed: TimedStep[] = [];
-    const lifted = thoughts ? liftedVisualIds(thoughts, answer) : new Set<string>();
+    const lifted = thoughts && liftable ? liftedVisualIds(thoughts, answer) : NO_IDS;
     for (const [index, item] of (thoughts?.items ?? []).entries()) {
       const text = markdownPreviewSource(item);
-      if (!markdownPreviewText(text)) continue;
+      if (!hasMarkdownPreviewText(text, thoughts?.itemStreaming?.[index] === true)) continue;
       const id = thoughts?.itemIds?.[index] ?? `${thoughts?.id}:${index}`;
       if (lifted.has(id)) continue;
       const written = Date.parse(thoughts?.itemCreatedAt?.[index] ?? "");
@@ -615,8 +652,6 @@ export function createTurnSteps(deps: {
       }
       return spans;
     },
-    stepsOfTurn(turnId: string | undefined): AgentStep[] {
-      return listedSteps(turnId);
-    },
+    stepsOfTurn: listedSteps,
   };
 }

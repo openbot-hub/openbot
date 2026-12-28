@@ -18,6 +18,7 @@ interface ChannelWaitRow {
   name: string;
   sentence: string;
   reason: string;
+  silentService?: boolean;
 }
 
 export interface ChannelWaits {
@@ -65,6 +66,12 @@ export function useChannelWaits(serverId: string, channelId: string): ChannelWai
         return {
           sentence: t("mobile.channel.chat.waitWork", { name }),
           reason: t("mobile.channel.chat.waitReasonWork"),
+        };
+      if (wait.reason === "service-silent")
+        return {
+          sentence: t("mobile.channel.chat.serviceSilent", { name, service: wait.service }),
+          reason: t("mobile.channel.chat.serviceSilentReason", { service: wait.service }),
+          silentService: true,
         };
       if (wait.reason === "queue-held") {
         if (wait.hold === "agent-busy" || wait.hold === "task-limit")
@@ -159,7 +166,7 @@ export function useChannelWaits(serverId: string, channelId: string): ChannelWai
 export function useChannelWaitSummary(waits: ChannelWaits): string | null {
   const { t } = useText();
   return useMemo(() => {
-    if (waits.rows.length < 2) return null;
+    if (waits.rows.filter((row) => !row.silentService).length < 2) return null;
     const working = new Set(waits.workingAgentIds);
     const waitingCount = new Set(waits.rows.flatMap((row) => (working.has(row.agentId) ? [] : [row.agentId]))).size;
     const workingText = working.size ? t("mobile.channel.chat.workingCount", { count: working.size }) : null;

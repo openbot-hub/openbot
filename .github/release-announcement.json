@@ -1,10 +1,10 @@
 {
-  "version": "0.96.3",
+  "version": "0.96.9",
   "highlights": [
-    "Update your joined server to 0.96.3 to use the new server features and fixes.",
-    "Pictures in chats, agent pictures and server logos show again after OpenBot starts.",
-    "A message that you send at the moment when a Claude agent finishes now gets its answer.",
-    "Agents can read Apple Calendar again on a Mac with many calendars, and enter correct dates on websites.",
-    "Files that an agent attaches to a reply now show below the text."
+    "Update your joined server to 0.96.9 to use the server fixes.",
+    "Agents with Computer Use can take screenshots again on Macs where 0.96.8 refused them.",
+    "The app connects to a joined server again by itself when the connection breaks during sign-in.",
+    "An agent can finish a request that needs several workflow runs.",
+    "OpenBot starts faster and stays smoother while agents write long replies."
   ]
 }

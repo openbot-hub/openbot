@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { Effect, Schema } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
+import type { AgentClient } from "../src/backend/agent-client";
 import type { AgentCliInfo } from "../src/backend/cli";
-import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
-import { waitForProvider } from "./provider-fakes/host";
+import type { RequestId, ResponseDecoder } from "../src/backend/protocol";
+import type { AgentClientEvents } from "./provider-fakes/agent-stand-in";
+import { idleAgentBrowser, waitForProvider, writeProviderReport } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/acp-stale-turn-stop-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-acp-stale-stop-"));
@@ -90,13 +90,6 @@ setInterval(() => {}, 1000);
 
 const lostTurnEvents: { active: boolean; dropped: string[] } = { active: false, dropped: [] };
 
-interface ClientEvents {
-  notification: [notification: AppServerNotification];
-  request: [request: AppServerRequest];
-  exit: [error: Error];
-  diagnostic: [message: string, origin?: DiagnosticOrigin];
-}
-
 const decodeTurnStarted = Schema.decodeUnknownSync(
   Schema.Struct({ threadId: Schema.String, turn: Schema.Struct({ id: Schema.String }) }),
 );
@@ -109,7 +102,7 @@ const decodeTurnStart = Schema.decodeUnknownSync(
   Schema.Struct({ input: Schema.Unknown, openBotStopNote: Schema.optional(Schema.String) }),
 );
 
-class AntigravityStandIn extends EventEmitter<ClientEvents> implements AgentClient {
+class AntigravityStandIn extends EventEmitter<AgentClientEvents> implements AgentClient {
   readonly provider = "antigravity";
   readonly #real: AgentClient;
   #stopHangs = false;
@@ -191,28 +184,6 @@ class AntigravityStandIn extends EventEmitter<ClientEvents> implements AgentClie
   }
 }
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
 type LeadCall = { agentId: string; reason: string } | { recipientAgentIds: string[]; text: string };
 
 interface AccessCase {
@@ -243,7 +214,7 @@ const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({
   store,
   mailbox,
-  browser,
+  browser: idleAgentBrowser,
   preferredProvider: "antigravity",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "antigravity"),
   busyMessageMode: () => "queue",
@@ -440,8 +411,7 @@ try {
 } finally {
   await Promise.race([runCauseEffect(agents.stop()).catch(() => {}), new Promise((done) => setTimeout(done, 5_000))]);
   database.close();
-  mkdirSync(OUT, { recursive: true });
-  writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+  await writeProviderReport(OUT, report);
   await rm(root, { recursive: true, force: true });
   process.stdout.write(`${report.passed ? "PASS" : "FAIL"} ${join(OUT, "report.json")}\n`);
   if (report.error) process.stdout.write(`${report.error}\n`);

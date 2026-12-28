@@ -27,6 +27,7 @@ import type { WorkflowPresence } from "@openbot/ui/features/workflows/workflow-p
 import { currentText, useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
+import { reportUnsavedWork } from "../updates/unsaved-work";
 import { WorkflowBuilder } from "./WorkflowBuilder";
 import { mediaServiceAccountName, noteMediaStepEnded } from "./workflow-media-credits";
 import { createWorkflowsController, type WorkflowRequest } from "./workflows-controller";
@@ -288,9 +289,8 @@ export function WorkflowsCanvas(props: {
       return props.self;
     },
   };
-  const presenceShown = () => props.host.presenceSupported();
   const presence = createMemo((): WorkflowPresence | undefined => {
-    if (!presenceShown()) return undefined;
+    if (!props.host.presenceSupported()) return undefined;
     const self = props.selfMemberId ?? null;
     const spots = workflows.spots();
     return {
@@ -331,9 +331,10 @@ export function WorkflowsCanvas(props: {
       triggers: [...WORKFLOW_FEATURES_V1.triggers, ...added],
       outputs: [...outputs, ...added],
       format: hostFormat(),
-      presence: presenceShown(),
+      presence: props.host.presenceSupported(),
     };
   });
+  reportUnsavedWork("workflows", () => (workflows.unsaved() ? ["edit"] : []));
   const builderShown = () => props.admin && props.host.builderSupported() && !workflows.readOnly();
   const [builderCover, setBuilderCover] = createSignal(0);
   const [runsOpen, setRunsOpen] = createSignal(false);
@@ -361,6 +362,7 @@ export function WorkflowsCanvas(props: {
         <>
           <WorkflowCanvas
             workflow={workflow()}
+            saved={!workflows.unsaved()}
             features={features()}
             catalogs={catalogs}
             github={workflows.github}
