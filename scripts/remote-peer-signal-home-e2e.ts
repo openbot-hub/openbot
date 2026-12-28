@@ -1,14 +1,34 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { chacha20poly1305 } from "@noble/ciphers/chacha.js";
+import { x25519 } from "@noble/curves/ed25519.js";
+import { hkdf } from "@noble/hashes/hkdf.js";
+import { sha256 } from "@noble/hashes/sha2.js";
+import {
+  SIGNAL_PROTOCOL_VERSION,
+  SIGNAL_TEAM_RELAY_CAPABILITY,
+  SIGNAL_TEAM_RELAY_PATH,
+  SIGNAL_TEAM_RELAY_READY,
+} from "@openbot/contracts/signal-protocol/messages";
+import {
+  decodeTeamProtocolV2AuthFrame,
+  encodeTeamProtocolV2Frame,
+  teamProtocolV2AuthenticationTranscript,
+} from "@openbot/contracts/team-protocol";
 import type { ServerWebSocket } from "bun";
+import { Effect } from "effect";
 import { MobileAnalytics } from "../apps/mobile/src/features/analytics/analytics-core";
 import { MobileConnectionAnalytics } from "../apps/mobile/src/features/analytics/connection";
 import type { SafeProperties } from "../apps/mobile/src/features/analytics/events";
+import { bytesToBase64Url } from "../packages/team-client/src/base64";
+import { createEd25519Identity, signEd25519 } from "../packages/team-client/src/ed25519";
 import {
   createRemoteTeamPeer,
   type RemoteSignalHomes,
+  type RemoteTeamDiagnostic,
   type RemoteTeamPeerActions,
 } from "../packages/team-client/src/remote-peer";
+import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "../packages/team-client/src/webrtc-framing";
 import { type E2eCheck, makeRecord } from "./e2e-report";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -305,6 +325,389 @@ async function mobileFailures() {
   }
 }
 
+async function authStallRelayFallback() {
+  const hostIdentity = await Effect.runPromise(
+    createEd25519Identity((size) => crypto.getRandomValues(new Uint8Array(size))),
+  );
+  const clientFingerprint =
+    "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99";
+  const hostFingerprint =
+    "11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00";
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+  let connectionId = "";
+  const sessionId = "session-auth-stall";
+  const ticket = "ticket-auth-stall";
+
+  class StalledDataChannel {
+    binaryType = "arraybuffer";
+    bufferedAmount = 0;
+    bufferedAmountLowThreshold = 0;
+    readyState: RTCDataChannelState = "connecting";
+    onopen: (() => void) | null = null;
+    onmessage: ((event: MessageEvent<unknown>) => void) | null = null;
+    onerror: (() => void) | null = null;
+    onclose: (() => void) | null = null;
+    constructor(readonly label: string) {}
+    send(_data: string | ArrayBuffer) {}
+    close() {
+      this.readyState = "closed";
+    }
+    addEventListener() {}
+    removeEventListener() {}
+  }
+
+  let openDelayMs = 0;
+  let errorAfterOpenMs: number | null = null;
+  let grantDelayMs = 0;
+  let grantMode: "grant" | "unavailable" = "grant";
+  let relayRequestsForConnection = 0;
+  const grantedConnections = new Set<string>();
+
+  class StalledPeerConnection {
+    connectionState: RTCPeerConnectionState = "new";
+    iceConnectionState: RTCIceConnectionState = "new";
+    iceGatheringState: RTCIceGatheringState = "complete";
+    signalingState: RTCSignalingState = "stable";
+    localDescription: RTCSessionDescriptionInit | null = null;
+    remoteDescription: RTCSessionDescriptionInit | null = null;
+    onicecandidate: (() => void) | null = null;
+    ondatachannel: (() => void) | null = null;
+    onicecandidateerror: (() => void) | null = null;
+    onicegatheringstatechange: (() => void) | null = null;
+    oniceconnectionstatechange: (() => void) | null = null;
+    onconnectionstatechange: (() => void) | null = null;
+    readonly channels: StalledDataChannel[] = [];
+    closed = false;
+
+    createDataChannel(label: string) {
+      const channel = new StalledDataChannel(label);
+      this.channels.push(channel);
+      return channel;
+    }
+    async createOffer() {
+      return { type: "offer" as const, sdp: `v=0\r\na=fingerprint:sha-256 ${clientFingerprint}\r\n` };
+    }
+    async setLocalDescription(description: RTCSessionDescriptionInit) {
+      this.localDescription = description;
+      this.signalingState = "have-local-offer";
+    }
+    async setRemoteDescription(description: RTCSessionDescriptionInit) {
+      this.remoteDescription = description;
+      this.signalingState = "stable";
+      const delay = openDelayMs;
+      const failAfter = errorAfterOpenMs;
+      const openAll = () => {
+        if (this.closed) return;
+        this.connectionState = "connected";
+        this.iceConnectionState = "connected";
+        this.onconnectionstatechange?.();
+        for (const channel of this.channels) {
+          channel.readyState = "open";
+          channel.onopen?.();
+        }
+        if (failAfter !== null) {
+          setTimeout(() => {
+            if (this.closed) return;
+            const rpc = this.channels[0];
+            if (rpc) {
+              rpc.readyState = "closed";
+              rpc.onerror?.();
+            }
+          }, failAfter);
+        }
+      };
+      if (delay > 0) setTimeout(openAll, delay);
+      else queueMicrotask(openAll);
+    }
+    async addIceCandidate() {}
+    setConfiguration() {}
+    async getStats() {
+      return new Map();
+    }
+    close() {
+      this.closed = true;
+      this.connectionState = "closed";
+    }
+  }
+
+  interface RelaySocketData {
+    mode: "signal" | "relay";
+  }
+
+  interface RelaySessionState {
+    secret: Uint8Array;
+    rxKey?: Uint8Array;
+    txKey?: Uint8Array;
+    rxSeq: number;
+    txSeq: number;
+    localFingerprint?: string;
+    remoteFingerprint?: string;
+    hostNonce: string;
+    payloadDecoder: TeamWebRtcPayloadDecoder;
+  }
+
+  const relayStates = new WeakMap<ServerWebSocket<RelaySocketData>, RelaySessionState>();
+
+  function encryptRecord(state: RelaySessionState, record: Uint8Array): ArrayBuffer {
+    const nonce = new Uint8Array(12);
+    new DataView(nonce.buffer).setUint32(8, state.txSeq++);
+    if (!state.txKey) throw new Error("Missing relay tx key");
+    return Uint8Array.from(chacha20poly1305(state.txKey, nonce).encrypt(record)).buffer;
+  }
+
+  function decryptRecord(state: RelaySessionState, raw: Uint8Array): Uint8Array {
+    const nonce = new Uint8Array(12);
+    new DataView(nonce.buffer).setUint32(8, state.rxSeq++);
+    if (!state.rxKey) throw new Error("Missing relay rx key");
+    return chacha20poly1305(state.rxKey, nonce).decrypt(raw);
+  }
+
+  async function sendRpcFrame(ws: ServerWebSocket<RelaySocketData>, state: RelaySessionState, payload: string) {
+    for (const part of encodeTeamWebRtcPayload(payload, Number.POSITIVE_INFINITY)) {
+      const encoded = encoder.encode(String(part));
+      const frame = new Uint8Array(encoded.length + 1);
+      frame[0] = 128;
+      frame.set(encoded, 1);
+      ws.sendBinary(encryptRecord(state, frame));
+    }
+  }
+
+  const relayServer = Bun.serve<RelaySocketData>({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch(request, bunServer) {
+      const mode = new URL(request.url).pathname === SIGNAL_TEAM_RELAY_PATH ? "relay" : "signal";
+      if (bunServer.upgrade(request, { data: { mode } })) return undefined;
+      return new Response("upgrade required", { status: 426 });
+    },
+    websocket: {
+      message(socket, message) {
+        if (socket.data.mode === "relay") {
+          if (typeof message === "string") {
+            relayStates.set(socket, {
+              secret: crypto.getRandomValues(new Uint8Array(32)),
+              rxSeq: 0,
+              txSeq: 0,
+              hostNonce: bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32))),
+              payloadDecoder: new TeamWebRtcPayloadDecoder(),
+            });
+            socket.send(SIGNAL_TEAM_RELAY_READY);
+            return;
+          }
+          const state = relayStates.get(socket);
+          if (!state) return;
+          const raw = message instanceof Uint8Array ? message : new Uint8Array(message);
+          if (!state.rxKey) {
+            const hostPub = x25519.getPublicKey(state.secret);
+            state.localFingerprint = `team-relay-v1:${bytesToBase64Url(hostPub)}`;
+            state.remoteFingerprint = `team-relay-v1:${bytesToBase64Url(raw)}`;
+            const context = encoder.encode(
+              JSON.stringify(["openbot-team-relay-v1", connectionId, state.remoteFingerprint, state.localFingerprint]),
+            );
+            const shared = x25519.getSharedSecret(state.secret, raw);
+            const keys = hkdf(sha256, shared, undefined, context, 64);
+            state.rxKey = keys.subarray(0, 32);
+            state.txKey = keys.subarray(32);
+            socket.sendBinary(Uint8Array.from(hostPub));
+            return;
+          }
+          const record = decryptRecord(state, raw);
+          const header = record[0] ?? 0;
+          if ((header & 127) !== 0) return;
+          const body = record.subarray(1);
+          const assembled = state.payloadDecoder.push(
+            (header & 128) !== 0 ? decoder.decode(body) : Uint8Array.from(body).buffer,
+          );
+          if (typeof assembled !== "string") return;
+          const authFrame = decodeTeamProtocolV2AuthFrame(assembled);
+          if (authFrame.type === "auth-init" && state.remoteFingerprint && state.localFingerprint) {
+            const transcript = teamProtocolV2AuthenticationTranscript({
+              hostId: HOST_ID,
+              sessionId,
+              ticket: authFrame.ticket,
+              clientPublicKey: authFrame.clientPublicKey,
+              clientNonce: authFrame.clientNonce,
+              hostNonce: state.hostNonce,
+              clientFingerprint: state.remoteFingerprint,
+              hostFingerprint: state.localFingerprint,
+            });
+            void Effect.runPromise(signEd25519(encoder.encode(transcript), hostIdentity.secretKey)).then((sig) =>
+              sendRpcFrame(
+                socket,
+                state,
+                encodeTeamProtocolV2Frame({
+                  version: 2,
+                  type: "auth-ready",
+                  clientNonce: authFrame.clientNonce,
+                  hostNonce: state.hostNonce,
+                  signature: bytesToBase64Url(sig),
+                }),
+              ),
+            );
+          } else if (authFrame.type === "auth-complete") {
+            void sendRpcFrame(
+              socket,
+              state,
+              encodeTeamProtocolV2Frame({
+                version: 2,
+                type: "auth-confirmed",
+                clientNonce: authFrame.clientNonce,
+                hostNonce: state.hostNonce,
+              }),
+            );
+          }
+          return;
+        }
+        const frame = JSON.parse(String(message));
+        if (frame.type === "hello") {
+          connectionId = `stall-${Date.now()}`;
+          socket.send(
+            JSON.stringify({
+              type: "ready",
+              version: SIGNAL_PROTOCOL_VERSION,
+              connectionId,
+              resumeToken: "resume-auth-stall",
+              capabilities: [SIGNAL_TEAM_RELAY_CAPABILITY],
+              iceServers: [{ urls: "stun:127.0.0.1:9" }],
+            }),
+          );
+        } else if (frame.type === "offer") {
+          socket.send(
+            JSON.stringify({
+              type: "answer",
+              version: SIGNAL_PROTOCOL_VERSION,
+              connectionId: frame.connectionId,
+              channel: "team",
+              sdp: `v=0\r\na=fingerprint:sha-256 ${hostFingerprint}\r\n`,
+            }),
+          );
+        } else if (frame.type === "team-relay-request") {
+          relayRequestsForConnection += 1;
+          if (grantedConnections.has(frame.connectionId)) return;
+          grantedConnections.add(frame.connectionId);
+          const reply = () => {
+            if (grantMode === "unavailable") {
+              socket.send(
+                JSON.stringify({
+                  type: "team-relay-unavailable",
+                  version: SIGNAL_PROTOCOL_VERSION,
+                  connectionId: frame.connectionId,
+                }),
+              );
+              return;
+            }
+            socket.send(
+              JSON.stringify({
+                type: "team-relay-grant",
+                version: SIGNAL_PROTOCOL_VERSION,
+                connectionId: frame.connectionId,
+                grant: `r_${"a".repeat(43)}`,
+              }),
+            );
+          };
+          if (grantDelayMs > 0) setTimeout(reply, grantDelayMs);
+          else reply();
+        }
+      },
+    },
+  });
+
+  const previousRtc = Object.getOwnPropertyDescriptor(globalThis, "RTCPeerConnection");
+  Object.defineProperty(globalThis, "RTCPeerConnection", {
+    configurable: true,
+    writable: true,
+    value: StalledPeerConnection,
+  });
+  const diagnostics: RemoteTeamDiagnostic[] = [];
+  const actions: RemoteTeamPeerActions = {
+    async getBootstrap() {
+      return { sessionId, signalUrl: `ws://127.0.0.1:${relayServer.port}/signal`, ticket };
+    },
+    async endSession() {},
+    async onConnectionUpdate() {},
+    async onTeamEvent() {},
+    async onDiagnostic(diagnostic) {
+      diagnostics.push(diagnostic);
+    },
+  };
+  const peer = createRemoteTeamPeer({ current: actions }, { clientKind: "phone" });
+  try {
+    const startedAt = performance.now();
+    const result = await within(
+      peer.execute({
+        id: "auth-stall-fallback",
+        type: "connect",
+        hostId: HOST_ID,
+        hostPublicKey: hostIdentity.publicKeyPem,
+      }),
+    );
+    const elapsedMs = Math.round(performance.now() - startedAt);
+    check(
+      "stalled auth after 4/4 open channels falls back to TeamRelay and authenticates",
+      result?.ok === true &&
+        diagnostics.some((entry) => entry.step === "route" && entry.detail === "websocket") &&
+        diagnostics.some((entry) => entry.step === "authenticated"),
+      { ok: result?.ok, elapsedMs, steps: diagnostics.map((entry) => entry.step) },
+    );
+    await peer.execute({ id: "auth-stall-disconnect", type: "disconnect" });
+
+    diagnostics.length = 0;
+    relayRequestsForConnection = 0;
+    openDelayMs = 2_100;
+    grantDelayMs = 250;
+    errorAfterOpenMs = 450;
+    grantMode = "grant";
+    const standbyStart = performance.now();
+    const standbyResult = await within(
+      peer.execute({
+        id: "slow-ice-standby-promote",
+        type: "connect",
+        hostId: HOST_ID,
+        hostPublicKey: hostIdentity.publicKeyPem,
+      }),
+    );
+    const standbyMs = Math.round(performance.now() - standbyStart);
+    check(
+      "slow ICE promotes standby TeamRelay on RTC error without requesting a second grant",
+      standbyResult?.ok === true &&
+        relayRequestsForConnection === 1 &&
+        standbyMs < 5_000 &&
+        diagnostics.some((entry) => entry.step === "route" && entry.detail === "websocket"),
+      { ok: standbyResult?.ok, relayRequestsForConnection, standbyMs },
+    );
+    await peer.execute({ id: "standby-disconnect", type: "disconnect" });
+
+    diagnostics.length = 0;
+    relayRequestsForConnection = 0;
+    openDelayMs = 2_100;
+    grantDelayMs = 0;
+    errorAfterOpenMs = 250;
+    grantMode = "unavailable";
+    const failFastStart = performance.now();
+    const failFastResult = await within(
+      peer.execute({
+        id: "slow-ice-single-grant-exhausted",
+        type: "connect",
+        hostId: HOST_ID,
+        hostPublicKey: hostIdentity.publicKeyPem,
+      }),
+    );
+    const failFastMs = Math.round(performance.now() - failFastStart);
+    check(
+      "slow ICE fails fast on RTC error when Signal's single relay grant was already unavailable",
+      failFastResult?.ok === false && relayRequestsForConnection === 1 && failFastMs < 5_000,
+      { ok: failFastResult?.ok, relayRequestsForConnection, failFastMs, reference: failFastResult?.reference },
+    );
+  } finally {
+    await peer.dispose();
+    relayServer.stop(true);
+    if (previousRtc) Object.defineProperty(globalThis, "RTCPeerConnection", previousRtc);
+    else
+      Object.defineProperty(globalThis, "RTCPeerConnection", { configurable: true, writable: true, value: undefined });
+  }
+}
+
 async function run() {
   const known = await connectCase("known-home", "home-a", "home-a");
   check("a saved home opens the Signal socket before the ticket arrives", known.opensBeforeTicket === 1, known);
@@ -341,6 +744,7 @@ async function run() {
 
   for (const action of ["background", "disconnect", "reject"] as const) await cancelBeforeTicket(action);
   await mobileFailures();
+  await authStallRelayFallback();
   server.stop(true);
   const passed = checks.every((entry) => entry.passed);
   await mkdir(OUT, { recursive: true });

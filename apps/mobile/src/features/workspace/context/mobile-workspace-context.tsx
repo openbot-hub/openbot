@@ -426,7 +426,6 @@ import { hostAwaitsQuestion, reduceThreadWaits } from "@/features/workspace/mode
 import { trustedHostKeys } from "@/features/workspace/model/trusted-host-keys";
 import { appendTurnStepLine, latestThoughtId, withRunningTurnSteps } from "@/features/workspace/model/turn-step-lines";
 import {
-  type CachedPages,
   type CachedWorkspace,
   openWorkspaceCache,
   WORKSPACE_CACHE_SYNC_COLLECTIONS,
@@ -522,7 +521,7 @@ async function yieldToVisibleChat(busy: () => boolean) {
 
 interface RestoredPages {
   id: string;
-  readPages: () => Promise<CachedPages | null>;
+  readPages: CachedWorkspace["readPages"];
 }
 
 interface DelayedCacheWrite {
@@ -1555,23 +1554,39 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     async (restored: readonly RestoredPages[]) => {
       if (restored.length === 0) return;
       perfMarks.cacheStage("pages-asked");
-      const reads = await Promise.all(restored.map(({ readPages }) => readPages().catch(() => null)));
-      perfMarks.cacheStage("pages-ready");
-      for (const [index, { id }] of restored.entries()) {
-        const pages = reads[index];
-        const restore = pageRestores.current.get(id);
-        pageRestores.current.delete(id);
-        if (pages && !removedServers.current.has(id)) {
-          for (const [name, checkpoint] of pages.syncLogs ?? []) serverSync.seedLog(id, name, checkpoint);
-          const { conversations, channelPages, warmed } = pages;
-          const preloaded = new Set(warmed?.conversations);
-          for (const conversation of conversations) {
-            conversationStore.restore(conversation, preloaded.has(conversation.agentId));
+      await Promise.all(
+        restored.map(async ({ id, readPages }) => {
+          let streamed = false;
+          try {
+            const pages = await readPages((entry) => {
+              streamed = true;
+              if (removedServers.current.has(id)) return;
+              if (entry.syncLog) serverSync.seedLog(id, entry.syncLog.name, entry.syncLog.log);
+              if (entry.kind === "conversation") conversationStore.restore(entry.page, entry.warmed);
+              else
+                channelStore.restorePages(
+                  id,
+                  [entry.page],
+                  entry.warmed ? new Set([entry.page.channel.id]) : undefined,
+                );
+            }).catch(() => null);
+            if (pages && !streamed && !removedServers.current.has(id)) {
+              for (const [name, checkpoint] of pages.syncLogs ?? []) serverSync.seedLog(id, name, checkpoint);
+              const { conversations, channelPages, warmed } = pages;
+              const preloaded = new Set(warmed?.conversations);
+              for (const conversation of conversations) {
+                conversationStore.restore(conversation, preloaded.has(conversation.agentId));
+              }
+              channelStore.restorePages(id, channelPages, new Set(warmed?.channels));
+            }
+          } finally {
+            const restore = pageRestores.current.get(id);
+            pageRestores.current.delete(id);
+            if (restore?.persistLater) persistServer(id);
           }
-          channelStore.restorePages(id, channelPages, new Set(warmed?.channels));
-        }
-        if (restore?.persistLater) persistServer(id);
-      }
+        }),
+      );
+      perfMarks.cacheStage("pages-ready");
       perfMarks.cacheStage("pages");
     },
     [conversationStore, channelStore, persistServer, serverSync],

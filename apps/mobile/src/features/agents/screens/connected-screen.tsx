@@ -167,15 +167,33 @@ interface ChatRowTarget {
 }
 
 function CollapsingRow({ collapsed, children }: { collapsed: boolean; children: ReactNode }) {
-  const [initiallyExpanded] = useState(!collapsed);
   const [contentMounted, setContentMounted] = useState(!collapsed);
-  const [measuredHeight, setMeasuredHeight] = useState<number | null>(null);
   const [settled, setSettled] = useState(!collapsed);
+  const [expandTargetHeight, setExpandTargetHeight] = useState<number | null>(null);
+  const previousCollapsedRef = useRef(collapsed);
+  const measuredHeightRef = useRef<number | null>(null);
+  const pendingExpandRef = useRef(false);
   const height = useSharedValue(0);
+  const measuredHeight = useSharedValue(0);
   useLayoutEffect(() => {
+    const changed = previousCollapsedRef.current !== collapsed;
+    previousCollapsedRef.current = collapsed;
+    const expandingFromMeasure = !changed && !collapsed && pendingExpandRef.current && expandTargetHeight !== null;
+    if (!changed && !expandingFromMeasure) return;
+    pendingExpandRef.current = false;
     if (!collapsed) setContentMounted(true);
     else setSettled(false);
-    if (measuredHeight === null) return;
+    const targetHeight = measuredHeightRef.current ?? expandTargetHeight;
+    if (targetHeight === null) {
+      if (collapsed) {
+        height.set(0);
+        setContentMounted(false);
+      } else {
+        pendingExpandRef.current = true;
+      }
+      return;
+    }
+    measuredHeight.set(targetHeight);
     let active = true;
     const releaseContent = () => {
       if (active) setContentMounted(false);
@@ -185,7 +203,7 @@ function CollapsingRow({ collapsed, children }: { collapsed: boolean; children: 
     };
     height.set(
       withTiming(
-        collapsed ? 0 : measuredHeight,
+        collapsed ? 0 : targetHeight,
         {
           duration: 240,
           easing: EASE_OUT,
@@ -201,21 +219,19 @@ function CollapsingRow({ collapsed, children }: { collapsed: boolean; children: 
       active = false;
       cancelAnimation(height);
     };
-  }, [collapsed, height, measuredHeight]);
+  }, [collapsed, expandTargetHeight, height, measuredHeight]);
   const bodyStyle = useAnimatedStyle(() => ({
-    height: measuredHeight === null && initiallyExpanded ? undefined : height.get(),
+    height: height.get(),
     overflow: "hidden",
   }));
-  const contentStyle = useAnimatedStyle(() => ({
-    opacity:
-      measuredHeight !== null && measuredHeight > 0
-        ? Math.min(1, Math.max(0, height.get() / measuredHeight))
-        : initiallyExpanded
-          ? 1
-          : 0,
-  }));
+  const contentStyle = useAnimatedStyle(() => {
+    const target = measuredHeight.get();
+    return {
+      opacity: target > 0 ? Math.min(1, Math.max(0, height.get() / target)) : 0,
+    };
+  });
 
-  const resting = !collapsed && (settled || (measuredHeight === null && initiallyExpanded));
+  const resting = !collapsed && settled;
 
   return (
     <Animated.View
@@ -229,8 +245,15 @@ function CollapsingRow({ collapsed, children }: { collapsed: boolean; children: 
           style={resting ? undefined : [{ position: "absolute", top: 0, left: 0, right: 0 }, contentStyle]}
           onLayout={({ nativeEvent }) => {
             const nextHeight = nativeEvent.layout.height;
-            if (resting) height.set(nextHeight);
-            setMeasuredHeight(nextHeight);
+            const changedHeight = measuredHeightRef.current !== nextHeight;
+            measuredHeightRef.current = nextHeight;
+            measuredHeight.set(nextHeight);
+            if (resting) {
+              height.set(nextHeight);
+            } else if (!collapsed && (pendingExpandRef.current || changedHeight)) {
+              pendingExpandRef.current = true;
+              setExpandTargetHeight(nextHeight);
+            }
           }}
         >
           {children}

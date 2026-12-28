@@ -11,7 +11,7 @@ import { Directory, File, FileMode, Paths } from "expo-file-system";
 import { Image } from "expo-image";
 import * as Sharing from "expo-sharing";
 import { useThemeColor } from "heroui-native/hooks";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Platform, View } from "react-native";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import {
@@ -26,7 +26,7 @@ import { currentText, type MobileText, useText } from "@/shared/lib/text";
 import { FileText } from "@/shared/ui/icons";
 import { showsAsImage } from "../model/attachment-groups";
 import { noteChatMediaWritten } from "../model/chat-media-folder";
-import { createImageDimensionCache } from "../model/image-dimension-cache";
+import { chatImageDimensionCache } from "../model/image-dimension-cache";
 import { type ImageDimensions, imageDimensions } from "../model/image-dimensions";
 import {
   fileLimitText,
@@ -41,24 +41,16 @@ import { shareTypeOptions } from "../model/share-file-type";
 import { shareFilesNative } from "../model/share-files-native";
 import { fileWantedOrDropped, holdFile, mediaCopyFile, mediaFile, requestFile, writeMediaFile } from "./use-media-file";
 
-const dimensionCache = createImageDimensionCache({
-  read: () => {
-    const file = new File(Paths.cache, "chat-image-dimensions-v1.json");
-    return file.exists ? file.textSync() : null;
-  },
-  write: (text) => new File(Paths.cache, "chat-image-dimensions-v1.json").writeSync(text),
-});
-
 export function rememberImageDimensions(id: string, dimensions: ImageDimensions) {
-  dimensionCache.remember(id, dimensions);
+  chatImageDimensionCache.remember(id, dimensions);
 }
 
 export function knownImageDimensions(id: string): ImageDimensions | null {
-  return dimensionCache.get(id);
+  return chatImageDimensionCache.get(id);
 }
 
 function knownDimensions(attachment: AttachmentSummary): ImageDimensions | null {
-  return dimensionCache.get(attachment.id) ?? knownImageSize(attachment);
+  return chatImageDimensionCache.get(attachment.id) ?? knownImageSize(attachment);
 }
 
 export function thumbhashPlaceholder(attachment: Pick<AttachmentSummary, "thumbhash">) {
@@ -474,13 +466,20 @@ export function useAttachmentFile(
   }, [waitingForTap, prioritizeAttachmentDownload, serverId, attachment.id]);
   const data = query.data;
   const { id, width, height } = attachment;
-  const dimensions = useMemo(() => {
-    const known = dimensionCache.get(id);
-    if (known || !data?.mimeType.startsWith("image/")) return known ?? knownImageSize({ width, height });
-    const read = imageDimensions(data.base64) ?? knownImageSize({ width, height });
-    if (read) rememberImageDimensions(id, read);
-    return read;
-  }, [id, width, height, data]);
+  const cachedDimensions = useSyncExternalStore(chatImageDimensionCache.subscribe, () =>
+    chatImageDimensionCache.get(id),
+  );
+  const measuredDimensions = useMemo(() => {
+    if (cachedDimensions || !data?.mimeType.startsWith("image/")) return null;
+    return imageDimensions(data.base64) ?? null;
+  }, [cachedDimensions, data]);
+  useEffect(() => {
+    if (measuredDimensions) rememberImageDimensions(id, measuredDimensions);
+  }, [id, measuredDimensions]);
+  const dimensions = useMemo(
+    () => cachedDimensions ?? measuredDimensions ?? knownImageSize({ width, height }),
+    [cachedDimensions, measuredDimensions, width, height],
+  );
   const localUri = local ?? query.data?.localUri;
   const uri =
     localUri ?? query.data?.fileUri ?? (query.data ? `data:${query.data.mimeType};base64,${query.data.base64}` : null);
@@ -770,7 +769,7 @@ export async function shareLocalAttachment(file: { name: string; mimeType: strin
       if (!file.base64) throw new Error(t("mobile.chat.attachment.unavailable"));
       folder = newShareFolder();
       const temporary = shareCopy(folder, file.name);
-      temporary.writeSync(file.base64, { encoding: "base64" });
+      await temporary.write(file.base64, { encoding: "base64" });
       uri = temporary.uri;
     }
     await inShareSheetTurn(() =>
