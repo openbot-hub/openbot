@@ -1257,7 +1257,9 @@ transport for its events. `messaging-types.ts` is the seam; the core never reads
   output, `TurnLifecycle` runs the same message one more time in a new session, and the chat gets no
   failure text. The first try moved the history cursor of the conversation, so
   `MessagingThreads.sendHistoryAgain` clears it and the new session gets the recent messages of the
-  chat again. A second failure ends the request as before (#26336).
+  chat again. When the message is from a teammate, such as its result, `prepare` also returns a
+  `preface` with the guidance, the recent messages and the request of the chat, so the new session knows
+  what the result is about. A second failure ends the request as before (#26336).
   `MessagingService.#receive` names each user mention (`InboundMessage.mentionedUserIds`) with the
   adapter's name cache; the adapters do the same for context messages.
 - **Tools.** `messaging_remember`, `messaging_forget_memory` and `messaging_history` are deferred
