@@ -49,7 +49,8 @@ export interface TeamSyncLogSources {
   agents(): Pick<
     TeamApiAgents,
     "listAgents" | "queuedDeliveryPositions" | "readConversationPageFor" | "readConversationMetadataFor"
-  >;
+  > &
+    Partial<Pick<TeamApiAgents, "readConversationHeaderFor">>;
   channels(): TeamSyncChannels | undefined;
   database(): Pick<OpenBotDatabase, "connection"> | undefined;
   response(viewer: TeamSyncViewer, method: string, path: string, value: TeamSyncLogBody): unknown;
@@ -101,6 +102,12 @@ export function channelWaitsMark(sources: TeamSyncLogSources, channelId: string)
 
 export function teamSyncPageMetas(sources: TeamSyncLogSources): SyncHostCollection<TeamSyncViewer>[] {
   return [conversationPageMeta(sources), channelPageMeta(sources)];
+}
+
+function readConversationHeader(sources: TeamSyncLogSources, viewer: TeamSyncViewer, agentId: string) {
+  const agents = sources.agents();
+  if (agents.readConversationHeaderFor) return runCauseEffect(agents.readConversationHeaderFor(agentId));
+  return readConversationMetadata(sources, viewer, agentId);
 }
 
 function readConversationMetadata(sources: TeamSyncLogSources, viewer: TeamSyncViewer, agentId: string) {
@@ -236,7 +243,7 @@ function agentMessagesLog(sources: TeamSyncLogSources): SyncHostLog<TeamSyncView
     async since(viewer, agentId, cursor): Promise<SyncLogDiff | "reset" | null> {
       const database = sources.database();
       if (!database || !readableAgent(sources, viewer, agentId)) return null;
-      const header = await readConversationMetadata(sources, viewer, agentId);
+      const header = await readConversationHeader(sources, viewer, agentId);
       const tag = cursorTag(viewer, "thread", header.threadId);
       const threadId = header.threadId ?? "";
       const sent = cursorQueueMark(cursor);

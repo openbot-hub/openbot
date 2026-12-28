@@ -1060,10 +1060,10 @@ export class ChannelStore {
   channelIdsWithTaskInState(states: readonly ChannelTask["state"][]): string[] {
     if (!states.length) return [];
     const placeholders = states.map(() => "?").join(", ");
-    return this.database.connection
-      .prepare(
-        `SELECT DISTINCT channel_id FROM projection_channel_tasks WHERE json_extract(task_json, '$.state') IN (${placeholders})`,
-      )
+    return cachedStatement(
+      this.database.connection,
+      `SELECT DISTINCT channel_id FROM projection_channel_tasks WHERE json_extract(task_json, '$.state') IN (${placeholders})`,
+    )
       .all(...states)
       .map((row) => requiredStringColumn(row, "channel_id"));
   }
