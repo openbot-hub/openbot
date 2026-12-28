@@ -498,9 +498,8 @@ watcher stops at the end of the wait, or after 30 seconds. When its document is 
 navigation, the loop waits for the new document; otherwise the wait starts a new watcher.
 The session `webRequest` hooks of `BrowserHost` feed the request count (`BrowserPageRequests` in
 `browser-page-requests.ts`): only documents, frames and `xhr` (also fetch) requests count, and a
-repeat of a URL that already finished after the action does not count, so a polling page does not
-keep the wait open. `open` and `navigate` also end at `dom-ready` (`navigateAndWait` with
-`end: "ready"`) and then settle. The page keeps loading its images after the result: the action
+repeat of a URL that already finished after the action does not count as open. `open` and `navigate`
+also end at `dom-ready` (`navigateAndWait` with `end: "ready"`) and then settle. The page keeps loading its images after the result: the action
 does not stop a page that settled. When the current document has arrived but does not reach
 `dom-ready` before the deadline, the settle wait and the load of a saved tab after a restart
 (`BrowserCdpEngine.navigate`) leave it loading too, so a page that its own slow script draws does not
@@ -515,6 +514,30 @@ submit 1657 → 300 ms, a click that loads data 310 ms without the data → 508 
 After an `evaluate`, a document that has arrived and still loads at the deadline is not an error: the
 agent gets the value with a note. A navigation that did not arrive by then is stopped, and the
 `evaluate` fails, so a script does not read the previous page as the new one.
+
+A page that sends requests all the time never has 100 ms without a request, so each action took the
+full 800 ms and then 150 ms (#43525). When such steady traffic was there before the action, requests
+that look like it hold the wait for at most 300 ms, and they do not start the 150 ms again. Traffic
+is steady when the same document started 10 requests in 2 seconds in which no agent action ran, with
+2 or more in at least 3 of the 4 half seconds. One burst does not do that, and one short stall of the
+computer does not prevent it. `BrowserPageRequests` then keeps the patterns of these requests (host
+and path, with `*` for a path part that has a digit, and saves apart from reads) and the longest time
+that each one was open. It learns them again after each 2 seconds with no agent action.
+
+These requests keep the normal wait, up to 800 ms:
+
+- a request with a new pattern, or one that is open 100 ms longer than usual for its pattern;
+- a request that starts while the action runs, or up to 50 ms after it, when its pattern usually takes
+  more than 150 ms. A faster answer arrives in the 300 ms;
+- a request that starts up to 50 ms after the end of a request that this list holds, such as the list
+  that a page loads after a save. A fast background request does not start such a chain;
+- an open `POST`, `PUT` or `PATCH`, and a new document.
+
+The state ends at a new document, or when fewer than 10 starts and ends in 2 seconds match the
+patterns. Requests that start with an action do not count for this when their pattern is usually slow.
+A page that asks again as soon as each slow answer arrives keeps most of the old wait. On such a page, an agent can
+still read the page too early when the page itself waits before it asks for the data (a delayed
+search), at an address that the slow background traffic also uses.
 
 Four changes remove agent turns at the start of a browser task:
 

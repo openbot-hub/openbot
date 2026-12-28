@@ -205,6 +205,7 @@ const FRAME_ATTACH = {
 const DOM_QUIET_MS = 150;
 const REQUEST_QUIET_MS = 100;
 const REQUEST_BUSY_MS = 800;
+const STEADY_TRAFFIC_BUSY_MS = 300;
 const REQUEST_POLL_MS = 25;
 const SNAPSHOT_REDIRECTS = 2;
 const SNAPSHOT_REDIRECT_WAIT_MS = 5_000;
@@ -1363,6 +1364,7 @@ export class BrowserCdpEngine {
     contents.once("destroyed", () => pageRequests.forget(contentsId));
     contents.on("did-navigate", () => {
       this.#committedDocument = this.#documentGeneration;
+      pageRequests.documentChanged(contentsId);
     });
     contents.on("dom-ready", () => {
       if (this.#committedDocument === this.#documentGeneration) this.#readyDocument = this.#documentGeneration;
@@ -4295,6 +4297,7 @@ export class BrowserCdpEngine {
     since = Date.now(),
   ): Effect.fn.Return<void, BrowserOperationError> {
     const deadline = Date.now() + timeoutMs;
+    if (!this.#contents.isDestroyed()) this.#pageRequests.actionDispatched(this.#contents.id, since);
     yield* this.#leaseEffect((send) =>
       Effect.gen({ self: this }, function* () {
         while (true) {
@@ -4333,6 +4336,12 @@ export class BrowserCdpEngine {
           if (Date.now() >= deadline || (quiet && !navigating)) return;
         }
       }),
+    ).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (!this.#contents.isDestroyed()) this.#pageRequests.actionSettled(this.#contents.id);
+        }),
+      ),
     );
   });
 
@@ -4369,21 +4378,26 @@ export class BrowserCdpEngine {
 
   #waitForQuietRequests(since: number, deadline: number): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
-      const busyUntil = Math.min(deadline, Date.now() + REQUEST_BUSY_MS);
-      while (!this.#requestsQuiet(since, busyUntil)) yield* Effect.sleep(REQUEST_POLL_MS);
+      const started = Date.now();
+      const busyUntil = Math.min(deadline, started + REQUEST_BUSY_MS);
+      const steadyUntil = started + STEADY_TRAFFIC_BUSY_MS;
+      while (!this.#requestsQuiet(since, busyUntil, steadyUntil)) yield* Effect.sleep(REQUEST_POLL_MS);
     });
   }
 
   #requestQuietFloorMs(since: number): number {
     if (this.#contents.isDestroyed()) return 0;
-    const { changedAt } = this.#pageRequests.state(this.#contents.id, since);
+    const state = this.#pageRequests.state(this.#contents.id, since);
+    const changedAt = state.steadyTraffic ? state.awaitedChangedAt : state.changedAt;
     return DOM_QUIET_MS - (Date.now() - changedAt);
   }
 
-  #requestsQuiet(since: number, busyUntil: number): boolean {
+  #requestsQuiet(since: number, busyUntil: number, steadyUntil: number): boolean {
     const now = Date.now();
     if (now >= busyUntil || this.#dialog || this.#contents.isDestroyed()) return true;
     const state = this.#pageRequests.state(this.#contents.id, since);
+    if (state.steadyTraffic && now >= steadyUntil)
+      return state.pendingAwaited === 0 && now - state.awaitedChangedAt >= REQUEST_QUIET_MS;
     return state.pending === 0 && now - state.changedAt >= REQUEST_QUIET_MS;
   }
 
