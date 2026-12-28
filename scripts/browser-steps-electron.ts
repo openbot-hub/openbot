@@ -691,6 +691,16 @@ async function main(): Promise<void> {
     await readPage("navigate", { tabId: settleTab.id, url: `${origin}/picture-captcha-marked?again` });
     assert.equal(host.untriedCheckHost(settleTab.id), undefined, "A refused answer made the check read as untried.");
     recordCases("picture-captcha-stays-tried-after-an-answer");
+    await readPage("navigate", { tabId: settleTab.id, url: `${origin}/picture-captcha-refused` });
+    const refusedAnswer = await runScript({
+      tabId: settleTab.id,
+      script: 'await type("#answer", "wrong"); await evaluate("document.querySelector(\'button\').click()");',
+    });
+    assert.equal(refusedAnswer.result.success, true, `The answer was not sent: ${toolText(refusedAnswer.result)}`);
+    const afterRefusal = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
+    assert(names(afterRefusal.page).includes("Try again"), "The snapshot did not wait for the refused answer.");
+    assert.equal(afterRefusal.page.challenge?.status, "needs-user", "A refused and cleared answer was not reported.");
+    recordCases("picture-captcha-waits-for-a-busy-page");
     host.endTakeover(settleTab.id, true);
     const afterTakeover = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
     assert.equal(
@@ -1213,6 +1223,18 @@ const PAGES: Record<string, string> = {
   ),
   "/picture-captcha-marked": pictureCaptchaPage(
     `${pictureTag('id="captchaImage"')}<label>Enter the text<input id="answer" name="code"></label>`,
+  ),
+  "/picture-captcha-refused": pictureCaptchaPage(
+    `${pictureTag('id="captchaImage"')}<label>Enter the text<input id="answer" name="code"></label>`,
+    `<script>document.querySelector("form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      document.body.setAttribute("aria-busy", "true");
+      setTimeout(() => {
+        document.body.removeAttribute("aria-busy");
+        document.querySelector("#answer").value = "";
+        document.querySelector("button").textContent = "Try again";
+      }, 1200);
+    });</script>`,
   ),
   "/picture-captcha-article": `<!doctype html><meta charset="utf-8"><title>Article</title><h1>Article</h1>
     <p>${"This is a long article with a comment form at its end. ".repeat(60)}</p>

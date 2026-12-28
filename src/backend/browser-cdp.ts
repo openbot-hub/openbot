@@ -100,7 +100,7 @@ import {
   skipGoneFrame,
   stringValue,
 } from "./browser-cdp-values";
-import { type DetectedChallenge, detectChallenge } from "./browser-challenge";
+import { type DetectedChallenge, detectChallenge, PICTURE_VENDOR } from "./browser-challenge";
 import { CODE_FIELD_WORDS_SCRIPT } from "./browser-code-field-words";
 import {
   BrowserInputHold,
@@ -1491,17 +1491,14 @@ export class BrowserCdpEngine {
             ],
             { concurrency: "unbounded" },
           );
+        const findChallenge = () =>
+          detectChallenge(
+            this.#contents,
+            send,
+            this.#pageFrames().map((frame) => frame.targetId),
+          );
         let [metrics, [parsed, focus], challenge, settle] = yield* Effect.all(
-          [
-            send("Page.getLayoutMetrics"),
-            collect(),
-            detectChallenge(
-              this.#contents,
-              send,
-              this.#pageFrames().map((frame) => frame.targetId),
-            ),
-            probeSettle(send),
-          ],
+          [send("Page.getLayoutMetrics"), collect(), findChallenge(), probeSettle(send)],
           { concurrency: "unbounded" },
         );
         const isBlank = (page: typeof parsed) =>
@@ -1534,11 +1531,7 @@ export class BrowserCdpEngine {
             return yield* browserFailure(new Error(SNAPSHOT_NAVIGATED_MESSAGE));
           navigationGeneration = this.#navigationGeneration;
           if (drawn) [parsed, focus] = drawn;
-          challenge = yield* detectChallenge(
-            this.#contents,
-            send,
-            this.#pageFrames().map((frame) => frame.targetId),
-          );
+          challenge = yield* findChallenge();
         }
         const busyWait = settle?.busy === true && this.#settleTimedOutDocument !== documentGeneration;
         const emptyWait =
@@ -1553,7 +1546,7 @@ export class BrowserCdpEngine {
           context.deadline - Date.now() - SETTLE_RESERVE_MS,
         );
         if (
-          challenge === null &&
+          (challenge === null || challenge.vendor === PICTURE_VENDOR) &&
           !parsed.controlsIncomplete &&
           (busyWait || emptyWait) &&
           settleBudget > 0 &&
@@ -1566,6 +1559,7 @@ export class BrowserCdpEngine {
           if (navigationGeneration === this.#navigationGeneration) {
             const [settledParsed, settledFocus] = yield* collect();
             if (!settledParsed.controlsIncomplete) [parsed, focus] = [settledParsed, settledFocus];
+            challenge = yield* findChallenge();
           }
         }
         if (navigationGeneration !== this.#navigationGeneration) {

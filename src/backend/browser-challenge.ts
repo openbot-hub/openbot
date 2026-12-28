@@ -31,7 +31,7 @@ export interface DetectedChallenge {
   answered: boolean;
 }
 
-const PICTURE_VENDOR = "picture";
+export const PICTURE_VENDOR = "picture";
 
 const CHALLENGE_SCRIPT = String.raw`(() => {
   const body = document.body;

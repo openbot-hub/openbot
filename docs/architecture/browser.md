@@ -346,7 +346,8 @@ the name or label of the field, or the picture itself, says that it is a CAPTCHA
 have a password field or be short, so a comment form below an article does not count. Its `next` tells the
 agent to type the characters before it submits the form. While the field has text, the snapshot has no
 `challenge`, but the tab remembers the try, so a refused answer does not show the approval card again. After a
-takeover, this check does not read as a site block. Akamai markers also count only
+takeover, this check does not read as a site block. It does not stop the wait for a busy page, and the
+snapshot looks for a check again after that wait. Akamai markers also count only
 when they are visible on a short page, because Akamai can leave them, hidden, on the normal page after its
 check passed, and an empty view of a web app (such as a mail search with no results) is short too. A check that passes by itself
 (`non-interactive`) makes the tab read wait: it reads the page again every second for up to 15
