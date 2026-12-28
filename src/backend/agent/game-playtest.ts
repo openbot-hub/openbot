@@ -39,7 +39,7 @@ const playtestSchema = z.strictObject({
     .literal([1, 2])
     .optional()
     .describe(
-      "2 opens the app two times, side by side, as two people who use the same shared link, 480 by 450 each by default. width and height are for one of them. player in a step says who does it, 1 (left) by default, and x and y start at the top left of that person's screen.",
+      "2 opens the app side by side for two people on one shared link. width (default 480) and height are for each. player in a step is 1 (left, default) or 2; x and y start at that person's top left.",
     ),
   steps: z
     .array(step)
