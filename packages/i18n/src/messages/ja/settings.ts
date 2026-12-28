@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "狭い",
   "settings.chatLineSpacing.regular": "標準",
   "settings.chatLineSpacing.relaxed": "広い",
+  "settings.chatWidth.title": "チャットの幅",
+  "settings.chatWidth.description": "広いウィンドウでメッセージが使う幅。",
+  "settings.chatWidth.narrow": "狭い",
+  "settings.chatWidth.default": "デフォルト",
+  "settings.chatWidth.full": "全幅",
   "settings.motion.title": "モーション",
   "settings.backgroundBlur.title": "背景のぼかし",
   "settings.backgroundBlur.description":

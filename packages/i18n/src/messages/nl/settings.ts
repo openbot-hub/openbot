@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "Compact",
   "settings.chatLineSpacing.regular": "Normaal",
   "settings.chatLineSpacing.relaxed": "Ruim",
+  "settings.chatWidth.title": "Chatbreedte",
+  "settings.chatWidth.description": "Hoeveel ruimte berichten in een breed venster gebruiken.",
+  "settings.chatWidth.narrow": "Smal",
+  "settings.chatWidth.default": "Standaard",
+  "settings.chatWidth.full": "Volledig",
   "settings.motion.title": "Beweging",
   "settings.backgroundBlur.title": "Achtergrondvervaging",
   "settings.backgroundBlur.description":
