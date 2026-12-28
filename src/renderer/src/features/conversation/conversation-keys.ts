@@ -14,7 +14,7 @@ export function threadDraftKey(target: { agentId: string; serverId: string }, th
   return `${composerDraftKey(target)}\0${threadId}`;
 }
 
-export function deleteAgentMessageBodies(messages: Map<string, string>, agentId: string): void {
+export function deleteAgentMessageBodies(messages: Map<string, unknown>, agentId: string): void {
   const prefix = `${agentId}\0`;
   for (const key of messages.keys()) {
     if (key.startsWith(prefix)) messages.delete(key);

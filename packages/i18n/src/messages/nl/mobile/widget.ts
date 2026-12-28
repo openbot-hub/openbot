@@ -30,7 +30,7 @@ export const messages = {
   "mobile.widget.signedOut.detail": "Log in om je agents hier te zien.",
   "mobile.widget.actions.ask": "Vraag {name}",
   "mobile.widget.actions.choose.title": "Kies een agent voor opdrachten",
-  "mobile.widget.actions.choose.detail": "Kies hem in OpenBot bij Instellingen > Opdrachten.",
+  "mobile.widget.actions.choose.detail": "Kies hem in OpenBot bij Instellingen > Widgets en opdrachten.",
   "mobile.widget.actions.camera": "Maak een foto",
   "mobile.widget.actions.photos": "Voeg foto's toe",
   "mobile.widget.actions.dictate": "Dicteer",

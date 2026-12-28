@@ -30,7 +30,7 @@ export const messages = {
   "mobile.widget.signedOut.detail": "로그인하면 여기에서 에이전트를 볼 수 있습니다.",
   "mobile.widget.actions.ask": "{name}에게 질문",
   "mobile.widget.actions.choose.title": "단축어에 사용할 에이전트를 선택하세요",
-  "mobile.widget.actions.choose.detail": "OpenBot 설정 > 단축어에서 선택하세요.",
+  "mobile.widget.actions.choose.detail": "OpenBot 설정 > 위젯 및 단축어에서 선택하세요.",
   "mobile.widget.actions.camera": "사진 찍기",
   "mobile.widget.actions.photos": "사진 추가",
   "mobile.widget.actions.dictate": "받아쓰기",

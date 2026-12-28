@@ -30,7 +30,7 @@ export const messages = {
   "mobile.widget.signedOut.detail": "Masuk untuk melihat agen Anda di sini.",
   "mobile.widget.actions.ask": "Tanya {name}",
   "mobile.widget.actions.choose.title": "Pilih agen untuk pintasan",
-  "mobile.widget.actions.choose.detail": "Pilih di Pengaturan OpenBot > Pintasan.",
+  "mobile.widget.actions.choose.detail": "Pilih di Pengaturan OpenBot > Widget dan pintasan.",
   "mobile.widget.actions.camera": "Ambil foto",
   "mobile.widget.actions.photos": "Tambahkan foto",
   "mobile.widget.actions.dictate": "Dikte",

@@ -177,6 +177,7 @@ import { WHATSAPP_AGENT_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-pro
 import { WHATSAPP_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-connector-v1";
 import { WORKFLOWS_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-v1";
 import { runTeamRequest } from "@openbot/team-client";
+import { bytesToBase64 } from "@openbot/team-client/base64";
 import { eventChannelIn, withSideThreadSummaries } from "@openbot/team-client/channel-notifications";
 import { createVisibleMessageSearch } from "@openbot/team-client/conversation-visibility";
 import {
@@ -1478,6 +1479,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       (providerSettings()?.connection?.connectKind(provider) ?? null) !== null
     );
   };
+  const imageCopiesSupported = () =>
+    workspace.state.synced ? workspace.state.capabilities.includes(ATTACHMENT_PREVIEW_CAPABILITY) : undefined;
   const runtime = createWebConversationRuntime(
     workspace.runtime,
     () => workspace.state.host?.hostId ?? "",
@@ -1503,7 +1506,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       workspace.state.capabilities.includes(capability) && canAdministerServer(workspace.state.host?.role),
     () => storageCalls,
     () => marketplaceCalls.skills,
-    () => (workspace.state.synced ? workspace.state.capabilities.includes(ATTACHMENT_PREVIEW_CAPABILITY) : undefined),
+    imageCopiesSupported,
     workspace.onHostResync,
   );
   const sidebarPublishAgent = createPublishAgent(
@@ -1794,7 +1797,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     hostId: () => workspace.state.host?.hostId,
     attachmentMedia: workflowMedia,
     previewMedia: workflowPreviews,
-    download: (attachmentId) => workspace.runtime.download(attachmentId),
+    download: async (attachmentId) => {
+      const file = await workspace.runtime.download(attachmentId);
+      return file.bytes ? { base64: bytesToBase64(file.bytes) } : file;
+    },
     saveFile: createWebFileSaver(),
     syncedList: async () => (await workspace.runtime.syncedWorkflows?.()) ?? null,
   });
@@ -4589,7 +4595,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 levels={hostAgentLevels}
                                 onShowInChat={(agentId, messageId) => void openMessage(agentId, messageId)}
                                 onOpenUrl={(url) => void openWebLink(url)}
-                                mediaSource={runtime.attachmentMedia}
+                                mediaSource={runtime.attachmentMedia.withCopies}
                                 opensFiles={false}
                                 onPlayGame={playGameAction()}
                               />
@@ -5387,7 +5393,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       failureText={remoteAgentError}
                       responseStyle={responseStyle()}
                       turnStepLines={workspace.stepLines()}
-                      mediaSource={runtime.attachmentMedia}
+                      mediaSource={runtime.attachmentMedia.withCopies}
                       files={{
                         accepted: () => workspace.state.capabilities.includes(AGENT_THREAD_FILES_CAPABILITY),
                         limit: attachmentLimit,

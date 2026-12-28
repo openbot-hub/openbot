@@ -688,8 +688,12 @@ export const messages = {
     "Seite bleibt offen: Änderungen sind nicht gespeichert. Speichere sie oder schließe den Tab, um sie zu verwerfen.",
   "error.backend.browserLowMemory":
     "Dieser Server hat wenig freien Arbeitsspeicher. Der Browser kann daher keinen weiteren Tab öffnen. Schließe einen Tab oder warte, bis andere Agenten fertig sind.",
+  "error.backend.browserLowMemoryComputer":
+    "Dieser Computer hat wenig freien Arbeitsspeicher. Der Browser kann daher keinen weiteren Tab öffnen. Schließe einen Tab oder warte, bis andere Agenten fertig sind.",
   "error.backend.browserNoMemory":
     "Der Arbeitsspeicher dieses Servers ist fast voll. Der Browser kann daher jetzt keinen Tab öffnen. Warte, bis andere Agenten fertig sind, und versuche es dann erneut.",
+  "error.backend.browserNoMemoryComputer":
+    "Der Arbeitsspeicher dieses Computers ist fast voll. Der Browser kann daher jetzt keinen Tab öffnen. Warte, bis andere Agenten fertig sind, und versuche es dann erneut.",
   "error.backend.browserProcessLimit":
     "Der Browser konnte diese Seite nicht ausführen, wahrscheinlich weil dieser Server sein Limit von {limit} Prozessen und Threads erreicht hat. Bitte den Besitzer des Servers, dieses Limit zu erhöhen, zum Beispiel das Prozesslimit seines Containers, und starte OpenBot danach neu. {detail}",
   "error.backend.browserOpenFailed": "{url} konnte nicht geöffnet werden: {reason}",

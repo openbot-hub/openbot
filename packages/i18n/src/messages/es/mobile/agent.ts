@@ -148,6 +148,8 @@ export const messages = {
   "mobile.agent.info.addMemory": "Añadir recuerdo",
   "mobile.agent.info.routinePaused": "En pausa",
   "mobile.agent.info.noRoutines": "Aún no hay rutinas.",
+  "mobile.agent.info.webhooksForAdmins":
+    "Solo el propietario del servidor o un administrador ve las rutinas de webhook.",
   "mobile.agent.info.addRoutine": "Añadir rutina",
   "mobile.agent.info.skillsUnsupported": "Este host no admite habilidades. Actualiza OpenBot en el host.",
   "mobile.agent.info.noSkills": "Aún no hay habilidades.",
@@ -240,7 +242,7 @@ export const messages = {
   "mobile.agent.webhook.secretUrlHint":
     "Da esta URL a un remitente que no puede crear la firma de OpenBot, como Tally o Gumroad. Acepta cualquier cuerpo JSON o un cuerpo de formulario.",
   "mobile.agent.webhook.copyFailed": "No se pudo copiar. Inténtalo de nuevo.",
-  "mobile.agent.webhook.rotate": "Regenerar el secreto de firma",
+  "mobile.agent.webhook.newSecret": "Nuevo secreto",
   "mobile.agent.webhook.events": "Eventos",
   "mobile.agent.webhook.filterEvents": "Filtrar eventos",
   "mobile.agent.webhook.eventsAll": "Todos los eventos",

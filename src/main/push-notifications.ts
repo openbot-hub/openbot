@@ -115,6 +115,7 @@ interface TaskReportPushNotice {
 export interface ChannelFailureSource {
   on(event: "channelWorkFailed", listener: (failure: ChannelWorkFailure) => void): unknown;
   off(event: "channelWorkFailed", listener: (failure: ChannelWorkFailure) => void): unknown;
+  takeUnheardChannelStops?(): readonly ChannelWorkFailure[];
 }
 
 export interface FailedChannelWork {
@@ -744,7 +745,7 @@ export class PushNotificationService {
         : agentNotificationLevel(chosen?.server ?? value.level, chosen?.agents ?? null, agentId, userHidden) === "all";
       if (!allowed) continue;
       const translate = translateFor(resolveLocale("system", value.locale));
-      const body = translate("notification.failed");
+      const body = translate(received.failure.stopped ? "notification.workStopped" : "notification.failed");
       const content: PushNotificationContent = {
         serverId: value.serverId,
         agentId,
@@ -1115,6 +1116,8 @@ export class PushNotificationService {
     this.#options.taskReports?.on("taskReportShown", this.#taskReportListener);
     this.#options.channelFailures?.on("channelWorkFailed", this.#channelFailureListener);
     this.#listening = true;
+    for (const stop of this.#options.channelFailures?.takeUnheardChannelStops?.() ?? [])
+      this.#channelFailureListener(stop);
   }
 }
 

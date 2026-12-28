@@ -15,23 +15,17 @@ const STRUCTURED_TEXT_LABEL = "structuredContent as JSON, copied by OpenBot for 
 const MAX_STRUCTURED_TEXT_CHARS = 65_536;
 
 const ELEMENT_ADDRESS_NOTE =
-  "To act on an element, send this pid, window_id and snapshot_id with the element_index that the tree in the result text shows.";
+  "To act on an element, send element_token as snapshot_id:row, with this snapshot_id and the row number that the tree in the result text shows.";
 
-const CLICK_SENT_REFUSAL = /foreground_unavailable: exact target HWND [^\n]* was not foreground after the click/u;
-
-const CLICK_SENT_LEAD =
-  "The click was sent. The driver could not confirm the result, because another window came to the front. That window is often the menu, dropdown or dialog that the click opened. It is a separate window, so get_window_state of the target does not show it and looks unchanged. Call get_desktop_state now and continue from what the screen shows. Do not send the click again before that. A typing call that ends this way sent only its click, and no text.";
-
-const RUN_SCRIPT_TOOL = "run_script";
 const MENU_STOPPED_REPORT = "input interrupted: target opened a menu";
 
 const MENU_STOPPED_LEAD =
-  "The app opened a menu, and then the driver refused the next input in this call. The calls before that took effect, so do not run this script or step list again. Call get_window_state for the same window now. If it does not show the menu, call get_desktop_state to see if the menu is still open. If it is open, choose the item in a separate call with the same pid and window_id, not in run_script or run_steps. If it is closed, or the click has no effect, call invoke_menu with the full path to the item. For each later menu, open it and choose its item in separate calls too.";
+  "The app opened a menu, and then the driver refused the next input in this call. The calls before that took effect, so do not run this step list again. Call get_window_state for the same window now. If it does not show the menu, call get_desktop_state to see if the menu is still open. If it is open, choose the item in a separate call with the same pid and window_id, not in run_steps. If it is closed, or the click has no effect, call invoke_menu with the full path to the item. For each later menu, open it and choose its item in separate calls too.";
 
 const FRONT_TIME_REPORT = "input interrupted: borrowed focus expired";
 
 const FRONT_TIME_LEAD =
-  "The calls before the failed one took effect, so do not run this whole script or step list again. Call get_window_state for the same window and see if the failed call did something. Then call bring_to_front with the same pid and window_id, and send all actions that are missing in one call. Without bring_to_front, one call can keep a window in front only for 2 seconds in total, and for 250 ms without input. The driver stopped for this reason. Only if you may not bring the window to the front, or that is refused, send each missing action in its own call.";
+  "The calls before the failed one took effect, so do not run this whole step list again. Call get_window_state for the same window and see if the failed call did something. Then call bring_to_front with the same pid and window_id, and send all actions that are missing in one call. Without bring_to_front, one call can keep a window in front only for 2 seconds in total, and for 250 ms without input. The driver stopped for this reason. Only if you may not bring the window to the front, or that is refused, send each missing action in its own call.";
 
 const LAUNCH_TOOL = "launch_app";
 const UNFINISHED_LAUNCH =
@@ -39,8 +33,6 @@ const UNFINISHED_LAUNCH =
 
 const UNFINISHED_LAUNCH_LEAD =
   "The result of this launch is unknown: the app can be open already, or it can still open. Do not launch it again before you call list_windows with no app and no pid. The driver only stopped waiting for Windows, so its message does not prove that the launch failed or was aborted, and the cause that it gives is a guess. If the list shows a window that this launch opened, continue with that window. A window that was there before the launch does not prove that it worked. If there is no new window, call get_desktop_state: a Windows prompt can wait for an answer. Leave that prompt to the user, tell them that it waits for them, and do not launch the app again while it is open. If there is no prompt, call list_windows one more time. If the app is still missing, launch it one more time at most, then tell the user.";
-
-const UNFINISHED_LAUNCH_SCRIPT_LEAD = `${UNFINISHED_LAUNCH_LEAD} The calls of this script before the launch took effect, so do not run the whole script again.`;
 
 const ACTIVATED_WINDOW_CODE = "bring_to_front_exact_window_verified";
 
@@ -116,7 +108,6 @@ export function rewriteCallAnswer(
     withDisabledControlLead(parsed.result, tool) ??
     withUnsentClickLead(parsed.result, tool, atPoint) ??
     withUnconfirmedTyping(parsed.result) ??
-    withClickSentLead(parsed.result) ??
     withStoppedInputLead(parsed.result, tool, MENU_STOPPED_REPORT, MENU_STOPPED_LEAD) ??
     withStoppedInputLead(parsed.result, tool, FRONT_TIME_REPORT, FRONT_TIME_LEAD) ??
     withUnfinishedLaunchLead(parsed.result, tool) ??
@@ -209,10 +200,6 @@ export function parseAnswerLine(line: string): DynamicRecord | null {
   return !unsafeInteger && isDynamicRecord(parsed) ? parsed : null;
 }
 
-function withClickSentLead(result: unknown): DynamicRecord | null {
-  return withDriverText(result, (text) => (CLICK_SENT_REFUSAL.test(text) ? afterLead(CLICK_SENT_LEAD, text) : null));
-}
-
 function withStoppedInputLead(
   result: unknown,
   tool: string | undefined,
@@ -226,19 +213,12 @@ function withStoppedInputLead(
   return withSuccessLead({ ...result, structuredContent: structured }, result.content, lead);
 }
 
-function stoppedWith(report: string, { steps, calls }: DynamicRecord, tool: string | undefined): boolean {
-  const stopped = (said: string) => said.includes(report);
-  if (tool === RUN_STEPS_TOOL) return hasFailedReport(steps, "message", stopped);
-  return tool === RUN_SCRIPT_TOOL && hasFailedReport(calls, "detail", stopped);
-}
-
-function hasFailedReport(reports: unknown, field: "message" | "detail", matches: (said: string) => boolean): boolean {
-  if (!Array.isArray(reports)) return false;
-  return reports.some((report) => {
-    if (!isDynamicRecord(report) || report.ok !== false) return false;
-    const said = report[field];
-    return typeof said === "string" && matches(said);
-  });
+function stoppedWith(report: string, { steps }: DynamicRecord, tool: string | undefined): boolean {
+  if (tool !== RUN_STEPS_TOOL || !Array.isArray(steps)) return false;
+  return steps.some(
+    (step) =>
+      isDynamicRecord(step) && step.ok === false && typeof step.message === "string" && step.message.includes(report),
+  );
 }
 
 export function isUnfinishedLaunch(driverText: string): boolean {
@@ -246,7 +226,6 @@ export function isUnfinishedLaunch(driverText: string): boolean {
 }
 
 function withUnfinishedLaunchLead(result: unknown, tool: string | undefined): DynamicRecord | null {
-  if (tool === RUN_SCRIPT_TOOL) return withUnfinishedScriptLaunchLead(result);
   if (tool !== LAUNCH_TOOL) return null;
   const led = withDriverText(result, (text) =>
     isUnfinishedLaunch(text) ? afterLead(UNFINISHED_LAUNCH_LEAD, text) : null,
@@ -257,15 +236,6 @@ function withUnfinishedLaunchLead(result: unknown, tool: string | undefined): Dy
     ...led,
     structuredContent: { ...structured, code: UNCONFIRMED_CODE, effect: "unverifiable", retryable: false },
   };
-}
-
-function withUnfinishedScriptLaunchLead(result: unknown): DynamicRecord | null {
-  if (!isDynamicRecord(result) || !Array.isArray(result.content)) return null;
-  const structured = result.structuredContent;
-  if (!isDynamicRecord(structured)) return null;
-  if (!hasFailedReport(structured.calls, "detail", isUnfinishedLaunch)) return null;
-  if (result.isError === true) return withDriverText(result, (text) => afterLead(UNFINISHED_LAUNCH_SCRIPT_LEAD, text));
-  return withSuccessLead({ ...result, structuredContent: structured }, result.content, UNFINISHED_LAUNCH_SCRIPT_LEAD);
 }
 
 function withDisabledControlLead(result: unknown, tool: string | undefined): DynamicRecord | null {

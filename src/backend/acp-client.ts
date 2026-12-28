@@ -8046,9 +8046,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       });
     const waits = commandWake || (!turn.stopped && this.#holdsPrompt(thread));
     if (waits && this.#threads.get(thread.id) === thread) this.#showCommandWait(thread, true);
+    const workContinues = heldCommands.length > 0 || selfWakes > 0;
     this.emit("notification", {
       method: "turn/completed",
-      params: { threadId: thread.id, turn: { id: turn.id, status, ...completedTurnFields } },
+      params: {
+        threadId: thread.id,
+        turn: { id: turn.id, status, ...completedTurnFields, ...(workContinues ? { workContinues: true } : {}) },
+      },
     });
     thread.activeTurn = null;
     if (this.#threads.get(thread.id) !== thread) return;

@@ -2600,6 +2600,13 @@ work to a member, changed the channel or belongs to a routine run still complete
 after the last step also completes the task, also when only a memory, a plan update, a history read or
 a note to the agent's own chat follows it. A plan or a subagent card alone does not. The failed turn keeps
 the memories that the agent saved in it.
+Gemini (Antigravity) has this check only in channels (`CHANNEL_NO_ANSWER_CHECKED_PROVIDERS`, #40360). Its CLI
+tries again after an empty answer, but accepts an answer of only line breaks
+(google-antigravity/antigravity-cli#2010). `update_steps` counts as a plan update. When only such steps follow the
+last note of a Gemini channel turn, the note becomes the answer (`#answerChannelWithLastNote`), as in the agent's own
+chat. The ACP client sends `workContinues` with the end of a turn that leaves its own command open or that started a
+subagent or a schedule. Both rules skip such a turn, but not a later request.
+`scripts/acp-flavor-e2e.ts` checks these cases.
 A turn that a failed sign-in, a rate limit, a payment error (`billing`, such as a spending limit), a
 provider that does not answer, a dropped connection or a timeout ended after work started continues
 on the backup model, with the work steps of the turn, as after a usage limit, when the agent is set
@@ -3652,7 +3659,11 @@ The format is `openbot-import.json` plus `agents/<key>/`
 folders. `resources/agent-import/grok-bot/SKILL.md` writes it and `src/main/agent-import-manifest.ts`
 reads it; both are a product contract, so add only optional fields and raise `version` for a change
 of meaning. A `skills` entry that is only a folder name means `agents/<key>/skills/<name>`, because an
-export agent can write it that way. The renderer never names a path: `agent-import:choose` opens the
+export agent can write it that way. An export agent can also leave out what it cannot read, or not
+name a skill folder that is in the file. So `stage` and `apply` put two notices before the other
+warnings. One names the agents whose lists have no skills and no routines. The other gives the number
+of skill folders that `skills` does not name, and their agents; these skills are not imported. An
+agent in the second notice is not in the first one. Each notice has three agent names at most. The renderer never names a path: `agent-import:choose` opens the
 dialog in main, and
 `AgentImportService` keeps the checked export under a single-use token, with the SHA-256 of its size
 and central directory; `apply` refuses a file that changed. `src/main/agent-archive.ts` reads only the

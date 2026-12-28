@@ -30,7 +30,7 @@ export const messages = {
   "mobile.widget.signedOut.detail": "Войдите, чтобы видеть здесь своих агентов.",
   "mobile.widget.actions.ask": "Спросить: {name}",
   "mobile.widget.actions.choose.title": "Выберите агента для команд",
-  "mobile.widget.actions.choose.detail": "Выберите его в OpenBot: Настройки > Быстрые команды.",
+  "mobile.widget.actions.choose.detail": "Выберите его в OpenBot: Настройки > Виджеты и команды.",
   "mobile.widget.actions.camera": "Сделать фото",
   "mobile.widget.actions.photos": "Добавить фото",
   "mobile.widget.actions.dictate": "Диктовать",

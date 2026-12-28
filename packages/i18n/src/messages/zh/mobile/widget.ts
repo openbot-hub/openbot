@@ -30,7 +30,7 @@ export const messages = {
   "mobile.widget.signedOut.detail": "登录后即可在此查看你的助手。",
   "mobile.widget.actions.ask": "问 {name}",
   "mobile.widget.actions.choose.title": "为快捷指令选择一个助手",
-  "mobile.widget.actions.choose.detail": "请在 OpenBot 的设置 > 快捷指令中选择。",
+  "mobile.widget.actions.choose.detail": "请在 OpenBot 的设置 > 小组件与快捷指令中选择。",
   "mobile.widget.actions.camera": "拍照",
   "mobile.widget.actions.photos": "添加照片",
   "mobile.widget.actions.dictate": "听写",

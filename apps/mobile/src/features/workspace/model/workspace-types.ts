@@ -788,6 +788,7 @@ export interface MobileWorkspaceContextValue {
   deleteAgentRoutine: (agentId: string, routineId: string, serverId: string) => Promise<void>;
   testAgentRoutine: (agentId: string, routineId: string, serverId: string) => Promise<void>;
   canManageEvents: (serverId: string) => boolean;
+  webhookRoutinesHidden: (serverId: string) => boolean;
   canManageMissedRuns: (serverId: string) => boolean;
   canUseOnceRoutines: (serverId: string) => boolean;
   canManageRoutineResults: (serverId: string) => boolean;
@@ -1319,6 +1320,7 @@ type ServerCheckKey =
   | "canAddMarketplaceAgents"
   | "canUpdateMarketplaceAgents"
   | "canManageEvents"
+  | "webhookRoutinesHidden"
   | "canManageMissedRuns"
   | "canUseOnceRoutines"
   | "canManageRoutineResults"

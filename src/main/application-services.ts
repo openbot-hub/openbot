@@ -2098,10 +2098,18 @@ export async function createApplicationServices({
     const agent = store.get(agentId);
     return agent === undefined || agentOpenBotMemoryActive(agent);
   };
+  const activeMemory = hostMemory ?? computerMemory;
   const browser = new BrowserHost(mainWindow, store.downloadsRoot, join(app.getPath("userData"), BROWSER_STATE_FILE), {
-    memoryLow: () => (hostMemory?.level() ?? "ok") !== "ok",
-    memoryCritical: () => hostMemory?.level() === "critical",
-    ...(hostMemory ? { tabLimit: () => hostMemory.browserTabLimit() } : { idleMemoryLow: desktopMemoryLow }),
+    memoryLow: () => (activeMemory?.level() ?? "ok") !== "ok",
+    memoryCritical: () => activeMemory?.level() === "critical",
+    ...(activeMemory ? { memoryHost: activeMemory.host } : {}),
+    ...(hostMemory
+      ? { tabLimit: () => hostMemory.browserTabLimit() }
+      : {
+          idleMemoryLow: computerMemory
+            ? Effect.suspend(() => (computerMemory.level() !== "ok" ? Effect.succeed(true) : desktopMemoryLow))
+            : desktopMemoryLow,
+        }),
     ...(process.platform === "linux" ? { processLimit: new CgroupProcessLimit() } : {}),
     browserProfile: (agentId) => {
       const agent = store.get(agentId);
@@ -5432,6 +5440,7 @@ export async function createApplicationServices({
     tabProcessIds: () => browser.tabProcessIds(),
     appWindowContents: () => BrowserWindow.getAllWindows().map((window) => window.webContents),
     turnRunning: () => service.earliestRunningTurnStartedAt() !== null,
+    computerIdleSeconds: () => computerIdle.seconds(),
     localServerProcessIds: () => localServersForTeam?.pids() ?? new Set(),
     appPath: app.getAppPath(),
   });

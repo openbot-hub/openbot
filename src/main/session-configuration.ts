@@ -6,6 +6,7 @@ import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { asksForAttachmentPoster } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import type { AppTranslate } from "@openbot/i18n";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+import { Cause, Effect, Exit, Result } from "effect";
 import { app, session } from "electron";
 import type { AgentService } from "../backend/agent-service";
 import { runCauseEffect } from "../backend/effect-boundary";
@@ -30,7 +31,7 @@ import type { GameEngine } from "./game-engine";
 import { GAME_ENGINE_SCHEME, gameEngineResponse } from "./game-engine-protocol";
 import { canAnswerRemoteRanges, type RemoteAttachment } from "./remote-attachment-cache";
 import { REMOTE_ATTACHMENT_BUFFER_PIECES, REMOTE_ATTACHMENT_PIECE_BYTES } from "./remote-attachment-pieces";
-import { RemoteRequestError } from "./remote-server-errors";
+import { hostRequestStatus, RemoteRequestError } from "./remote-server-errors";
 import type { RemoteServerManager } from "./remote-server-manager";
 import { parseRemoteAvatarUrl, remoteAttachmentPreviewSize } from "./remote-server-urls";
 import type { RendererEntryHold } from "./renderer-entry-hold";
@@ -173,13 +174,16 @@ function asksToOpen(url: URL): boolean {
   return url.searchParams.get("open") === "1";
 }
 
-function hostRequestStatus(error: unknown): number | null {
-  let current = error;
-  for (let depth = 0; depth < 4 && current instanceof Error; depth += 1) {
-    if (current instanceof RemoteRequestError) return current.status;
-    current = current.cause;
-  }
-  return null;
+async function runAbortableCauseEffect<A>(
+  operation: Effect.Effect<A, { readonly cause: unknown }>,
+  signal: AbortSignal,
+): Promise<A | "aborted"> {
+  if (signal.aborted) return "aborted";
+  const exit = await Effect.runPromiseExit(operation, { signal });
+  if (Exit.isSuccess(exit)) return exit.value;
+  if (signal.aborted || Cause.hasInterruptsOnly(exit.cause)) return "aborted";
+  const failure = Cause.findError(exit.cause);
+  throw Result.isSuccess(failure) ? failure.success.cause : Cause.squash(exit.cause);
 }
 
 export function configureAttachmentProtocol({
@@ -215,7 +219,7 @@ export function configureAttachmentProtocol({
           shown.path,
           {
             "Content-Type": shown.mimeType,
-            "Cache-Control": "no-store",
+            "Cache-Control": "private, max-age=31536000, immutable",
             ...attachmentCorsHeaders(request.headers.get("Origin")),
             ...attachmentDocumentHeaders(shown.mimeType),
             "X-Content-Type-Options": "nosniff",
@@ -229,19 +233,31 @@ export function configureAttachmentProtocol({
     }
   });
   handleServiceProtocol("openbot-remote-attachment", async (request) => {
+    const abortedResponse = () =>
+      new Response(null, { status: 499, headers: attachmentCorsHeaders(request.headers.get("Origin")) });
     try {
+      if (request.signal.aborted) return abortedResponse();
       const url = new URL(request.url);
       const serverId = decodeURIComponent(url.hostname);
       const attachmentId = decodeURIComponent(url.pathname.split("/").filter(Boolean)[0] ?? "");
       if (!serverId || !attachmentId) return new Response("Not found", { status: 404 });
       if (asksForCheck(url)) {
-        const hostStatus = await runCauseEffect(remoteServers.attachmentPresence(attachmentId, serverId)).catch(
-          (error: unknown) => hostRequestStatus(error) ?? 502,
-        );
-        return new Response(null, {
-          status: presenceStatus(hostStatus),
-          headers: attachmentCorsHeaders(request.headers.get("Origin")),
-        });
+        try {
+          const hostStatus = await runAbortableCauseEffect(
+            remoteServers.attachmentPresence(attachmentId, serverId),
+            request.signal,
+          );
+          if (hostStatus === "aborted") return abortedResponse();
+          return new Response(null, {
+            status: presenceStatus(hostStatus),
+            headers: attachmentCorsHeaders(request.headers.get("Origin")),
+          });
+        } catch (error) {
+          return new Response(null, {
+            status: presenceStatus(hostRequestStatus(error) ?? 502),
+            headers: attachmentCorsHeaders(request.headers.get("Origin")),
+          });
+        }
       }
       const shownHeaders = (attachment: RemoteAttachment) => ({
         "Content-Type": attachment.mimeType,
@@ -252,7 +268,11 @@ export function configureAttachmentProtocol({
         "Content-Disposition": inlineContentDisposition(attachment.name),
       });
       if (asksForAttachmentPoster(url.searchParams)) {
-        const poster = await runCauseEffect(remoteServers.downloadAttachmentPoster(attachmentId, serverId));
+        const poster = await runAbortableCauseEffect(
+          remoteServers.downloadAttachmentPoster(attachmentId, serverId),
+          request.signal,
+        );
+        if (poster === "aborted") return abortedResponse();
         return poster ? bytesResponse(poster.bytes, shownHeaders(poster)) : new Response("Not found", { status: 404 });
       }
       const size = remoteAttachmentPreviewSize(url);
@@ -271,9 +291,22 @@ export function configureAttachmentProtocol({
       if (size && range) {
         const piece = (index: number) =>
           runCauseEffect(remoteServers.downloadAttachmentPiece(attachmentId, serverId, size, index));
-        const first = await piece(Math.floor(range.start / REMOTE_ATTACHMENT_PIECE_BYTES));
+        const first = await runAbortableCauseEffect(
+          remoteServers.downloadAttachmentPiece(
+            attachmentId,
+            serverId,
+            size,
+            Math.floor(range.start / REMOTE_ATTACHMENT_PIECE_BYTES),
+          ),
+          request.signal,
+        );
+        if (first === "aborted") return abortedResponse();
         if (playableMediaKind(first.mimeType) !== null) {
-          await runCauseEffect(remoteServers.prepareAttachmentPlayback(attachmentId, serverId, size));
+          const prepared = await runAbortableCauseEffect(
+            remoteServers.prepareAttachmentPlayback(attachmentId, serverId, size),
+            request.signal,
+          );
+          if (prepared === "aborted") return abortedResponse();
           return pieceResponse(
             {
               size,
@@ -289,7 +322,7 @@ export function configureAttachmentProtocol({
           );
         }
       }
-      const attachment = await runCauseEffect(
+      const attachment = await runAbortableCauseEffect(
         asksForPreview(url)
           ? remoteServers.downloadAttachmentPreview(attachmentId, serverId)
           : remoteServers.downloadAttachment(
@@ -299,13 +332,16 @@ export function configureAttachmentProtocol({
               remoteAttachmentPreviewSize(url),
               !asksToOpen(url),
             ),
+        request.signal,
       );
+      if (attachment === "aborted") return abortedResponse();
       return bytesResponse(
         attachment.bytes,
         shownHeaders(attachment),
         canAnswerRemoteRanges(attachment) ? request.headers.get("Range") : undefined,
       );
     } catch (error) {
+      if (request.signal.aborted) return abortedResponse();
       if (hostRequestStatus(error) === 415) return new Response("Not found", { status: 404 });
       logger.warn("A remote attachment could not be shown.", { cause: toLogValue(error) });
       const hostSaysMissing = hostRequestStatus(error) === 404;

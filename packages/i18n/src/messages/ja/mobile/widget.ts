@@ -30,7 +30,7 @@ export const messages = {
   "mobile.widget.signedOut.detail": "サインインするとここにエージェントが表示されます。",
   "mobile.widget.actions.ask": "{name}に質問",
   "mobile.widget.actions.choose.title": "ショートカット用のエージェントを選んでください",
-  "mobile.widget.actions.choose.detail": "OpenBot の設定 > ショートカットで選択してください。",
+  "mobile.widget.actions.choose.detail": "OpenBot の設定 > ウィジェットとショートカットで選択してください。",
   "mobile.widget.actions.camera": "写真を撮る",
   "mobile.widget.actions.photos": "写真を追加",
   "mobile.widget.actions.dictate": "音声入力",

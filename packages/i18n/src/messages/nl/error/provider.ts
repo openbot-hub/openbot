@@ -300,6 +300,8 @@ export const messages = {
     "Het endpoint “{provider}” heeft een API-sleutel nodig. Voeg de sleutel toe bij Serverinstellingen → Aanbieders en probeer het daarna opnieuw.",
   "error.provider.customEndpointEffortRefused":
     "Het endpoint “{provider}” heeft het redeneerniveau van dit model geweigerd. Bewerk “{provider}” bij Serverinstellingen → Aanbieders. Houd bij Redeneerniveau alleen de niveaus die dit model accepteert, of kies Geen redenering. Probeer het daarna opnieuw.",
+  "error.provider.customEndpointThinkingLimit":
+    "Dit model heeft voor het nadenken een outputlimiet boven {tokens} tokens nodig. Bewerk “{provider}” bij Serverinstellingen → Aanbieders en stel Contextvenster en een grotere Max. output in voor dit model. Of kies een lager denkniveau of een ander model.",
   "error.provider.customEndpointEffortNeeded":
     "Dit model heeft een van deze redeneerniveaus nodig: {levels}. Bewerk “{provider}” bij Serverinstellingen → Aanbieders. Kies bij Redeneerniveau alleen deze niveaus. Probeer het daarna opnieuw.",
   "error.provider.customEndpointNotFound":
@@ -375,6 +377,8 @@ export const messages = {
     "Het antwoord van het model werd afgebroken of was ongeldig. Stuur je bericht opnieuw of kies een ander model.\n{detail}",
   "error.provider.opencodeOutputLimit":
     "Het antwoord van het model was drie keer langer dan de outputlimiet, dus de beurt is gestopt. Kies een lager denkniveau of een ander model en stuur je bericht opnieuw.",
+  "error.provider.opencodeThinkingLimit":
+    "Dit model heeft voor het nadenken een outputlimiet boven {tokens} tokens nodig. Kies een lager denkniveau of een ander model, of stel in je OpenCode-configuratie een grotere outputlimiet in voor dit model. Probeer het daarna opnieuw.",
   "error.provider.opencodeOutputLimitEndpoint":
     "Het antwoord van het model was drie keer langer dan de outputlimiet, dus de beurt is gestopt. Open in Instellingen Eigen aanbieder, klik bij dit endpoint op Bewerken en stel een grotere Max. output in voor dit model. Of kies een lager denkniveau of een ander model.",
   "error.provider.opencodeOutputLimitEndpointNoLowerEffort":

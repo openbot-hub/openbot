@@ -30,7 +30,7 @@ export const messages = {
   "mobile.widget.signedOut.detail": "ลงชื่อเข้าใช้เพื่อดูเอเจนต์ของคุณที่นี่",
   "mobile.widget.actions.ask": "ถาม {name}",
   "mobile.widget.actions.choose.title": "เลือกเอเจนต์สำหรับคำสั่งลัด",
-  "mobile.widget.actions.choose.detail": "เลือกได้ใน OpenBot ที่การตั้งค่า > คำสั่งลัด",
+  "mobile.widget.actions.choose.detail": "เลือกได้ใน OpenBot ที่การตั้งค่า > วิดเจ็ตและคำสั่งลัด",
   "mobile.widget.actions.camera": "ถ่ายรูป",
   "mobile.widget.actions.photos": "เพิ่มรูป",
   "mobile.widget.actions.dictate": "บอกให้พิมพ์",

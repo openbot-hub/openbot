@@ -41,6 +41,7 @@ import { nearWalletApi, useNearPaymentApproval } from "./near-payment-approval";
 import { ownChatColor } from "./own-chat-color";
 import { createPlacedPages } from "./placed-pages";
 import { createProjectedAgentMessages } from "./projected-agent-messages";
+import { useThreadWebhookRoutineCard } from "./RoutineWebhookChatCard";
 import { threadReadingPlaces } from "./reading-places";
 import { useThreadSettingLinkCard } from "./SettingLinkChatCard";
 import { composerUploadFiles } from "./stores/attachment-upload-store";
@@ -94,7 +95,6 @@ export function ConversationThread() {
     copyMessage,
     copiedMessageId,
     branchThread,
-    changeMarkerActions,
     shownSubagentId,
     toggleSubagentPanel,
     channel,
@@ -284,6 +284,7 @@ export function ConversationThread() {
   const settingLinkCard = useThreadSettingLinkCard();
   const usageReadingCard = useThreadUsageReadingCard();
   const dashboardPageCard = useThreadDashboardPageCard();
+  const { webhookRoutineCard, threadMarkerActions } = useThreadWebhookRoutineCard(() => messages);
   const paymentRecordCard = useThreadNearPaymentCard();
   const visualReplyCard = useThreadVisualReplyCard(
     threadComposer.openDraftKey,
@@ -404,7 +405,7 @@ export function ConversationThread() {
               fromThread(() => openThreadFile(kind, agentId, path, asWritten, cutPath))
             }
             onSelectAgent={props.onSelectAgent}
-            changeMarkerActions={changeMarkerActions}
+            changeMarkerActions={threadMarkerActions}
             onPreview={(attachment) => fromThread(() => void previewAttachment(attachment))}
             onAttachmentAction={(attachment, action) => fromThread(() => attachmentAction(attachment, action))}
             mediaSource={props.runtime?.attachmentMedia}
@@ -438,6 +439,7 @@ export function ConversationThread() {
               settingLinkCard(message) ??
               usageReadingCard(message) ??
               dashboardPageCard(message) ??
+              webhookRoutineCard(message) ??
               paymentRecordCard(message) ??
               questionCard(message)
             }

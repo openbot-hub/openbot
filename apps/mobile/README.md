@@ -307,7 +307,7 @@ entry stops timers, and iOS system overlays do not restart them. Ordinary RTC fa
 the directory. Session revocation and membership actions still refresh it. A stored session is shown
 while startup validation runs; an invalid credential clears that login, while network failures retain it.
 
-The app lock (Settings > App lock) uses a 4-digit PIN, the phone's biometrics with the phone
+The app lock (Settings > Privacy and security > App lock) uses a 4-digit PIN, the phone's biometrics with the phone
 passcode as fallback (`expo-local-authentication`, Android strong biometrics only), or both. The
 settings are in the after-first-unlock Keychain items, so a start in the background reads them and
 starts locked. The PIN is stored as a salted PBKDF2-SHA256 hash, and the failed attempts are stored
@@ -358,7 +358,7 @@ chat on screen is not marked as read. A refresh sends no connection analytics.
 
 ## Android digital assistant
 
-In OpenBot, go to Settings > Digital assistant. Tap the picture to select an agent. Tap
+In OpenBot, go to Settings > Widgets and shortcuts > Digital assistant. Tap the picture to select an agent. Tap
 Set as default assistant and select OpenBot in Android. To change the default again, tap
 Open Android settings and select another assistant or None.
 
@@ -414,7 +414,7 @@ panel and ends the call. The report is in `.openbot-build/mobile-assistant-voice
 
 ## iOS shortcuts
 
-Go to Settings > Shortcuts in OpenBot and select an agent. Say “Siri, talk to my agent in
+Go to Settings > Widgets and shortcuts > Shortcuts in OpenBot and select an agent. Say “Siri, talk to my agent in
 OpenBot” or open Shortcuts and select OpenBot. On an iPhone with an Action Button, go to
 Settings > Action Button > Shortcut and select Talk to Agent under OpenBot. To remove the
 shortcut from the button, select another action there. Siri stays the system assistant.
@@ -434,7 +434,7 @@ start, and iOS suspends the app soon after the intent returns.
   (`src/features/shortcuts/model/shortcut-directory.ts`): the agents, the agent of Settings >
   Shortcuts, the app lock and the card text. Sign-out deletes it. The servers with their public
   keys and the agent pictures are the ones that the app writes for the share extension.
-- Settings > Shortcuts shows the chosen agent and lists the shortcuts. A tap on the agent's picture
+- Settings > Widgets and shortcuts > Shortcuts shows the chosen agent and lists the shortcuts. A tap on the agent's picture
   opens the Agent page (`screens/shortcut-agent-picker-screen.tsx`): a search and the agents by
   server. A choice saves and goes back. When the save fails, the previous agent comes back and the
   page shows the error.

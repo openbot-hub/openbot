@@ -309,6 +309,8 @@ export const messages = {
     "エンドポイント「{provider}」には API キーが必要です。サーバー設定 → プロバイダーでキーを追加してから、もう一度お試しください。",
   "error.provider.customEndpointEffortRefused":
     "エンドポイント「{provider}」がこのモデルの推論の強さを拒否しました。サーバー設定 → プロバイダーで「{provider}」を編集してください。推論の強さでは、このモデルが受け付ける強さだけを残すか、推論なしを選んでください。そのあと、もう一度お試しください。",
+  "error.provider.customEndpointThinkingLimit":
+    "このモデルの思考には、{tokens}トークンを超える出力上限が必要です。サーバー設定 → プロバイダーで「{provider}」を編集し、このモデルのコンテキスト長と、より大きい最大出力を設定してください。または、推論の強さを下げるか別のモデルを選んでください。",
   "error.provider.customEndpointEffortNeeded":
     "このモデルには、次のいずれかの推論の強さが必要です：{levels}。サーバー設定 → プロバイダーで「{provider}」を編集してください。推論の強さでは、これらの強さだけを選んでください。そのあと、もう一度お試しください。",
   "error.provider.customEndpointNotFound":
@@ -383,6 +385,8 @@ export const messages = {
     "モデルの応答が途中で切れたか、無効でした。メッセージをもう一度送信するか、別のモデルを選んでください。\n{detail}",
   "error.provider.opencodeOutputLimit":
     "モデルの応答が出力上限を3回超えたため、ターンを停止しました。推論の強さを下げるか別のモデルを選んでから、メッセージをもう一度送信してください。",
+  "error.provider.opencodeThinkingLimit":
+    "このモデルの思考には、{tokens}トークンを超える出力上限が必要です。推論の強さを下げるか別のモデルを選んでください。または、OpenCodeの設定でこのモデルの出力上限を大きくしてください。そのあと、もう一度お試しください。",
   "error.provider.opencodeOutputLimitEndpoint":
     "モデルの応答が出力上限を3回超えたため、ターンを停止しました。設定でカスタムプロバイダーを開き、このエンドポイントの編集をクリックして、このモデルの最大出力を大きくしてください。または、推論の強さを下げるか別のモデルを選んでください。",
   "error.provider.opencodeOutputLimitEndpointNoLowerEffort":

@@ -298,6 +298,15 @@ export function serverGivesWebhookSecretToAgent(server: ServerSummary | undefine
   return serverCanAdminister(server, "webhook-agent-secret-v1");
 }
 
+export function serverHidesWebhookRoutines(server: ServerSummary | undefined): boolean {
+  return (
+    server?.kind === "remote" &&
+    Boolean(server.role) &&
+    !serverRoleCanAdminister(server) &&
+    serverSupportsCapability(server, "events-v1")
+  );
+}
+
 export function serverSetsWebhookDomain(server: ServerSummary | undefined): boolean {
   return serverCanAdminister(server, "webhook-domain-v1");
 }

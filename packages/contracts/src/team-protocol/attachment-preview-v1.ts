@@ -12,6 +12,17 @@ export const ATTACHMENT_PREVIEW_SOURCE_PIXELS = 40_000_000;
 
 export const ATTACHMENT_PREVIEW_SOURCE_TYPES: ReadonlySet<string> = new Set(["image/jpeg", "image/png"]);
 
+export function canPreviewCopyAttachment(
+  attachment: { size: number; width?: number | null | undefined; height?: number | null | undefined },
+  mimeType: string | null | undefined,
+): boolean {
+  return (
+    Boolean(mimeType && ATTACHMENT_PREVIEW_SOURCE_TYPES.has(mimeType)) &&
+    attachment.size <= ATTACHMENT_PREVIEW_SOURCE_BYTES &&
+    (attachment.width ?? 0) * (attachment.height ?? 0) <= ATTACHMENT_PREVIEW_SOURCE_PIXELS
+  );
+}
+
 export function isAttachmentPreviewRoute(path: string): boolean {
   return /^\/v1\/attachments\/[^/]+\/preview$/u.test(teamRoutePathname(path));
 }

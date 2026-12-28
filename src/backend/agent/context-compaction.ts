@@ -272,21 +272,24 @@ export class ContextCompaction {
   }
 
   snapshot(): AgentContextState[] {
-    return this.#store.list().flatMap((agent) => {
-      const session = agent.threadId
-        ? this.#store.database.activeProviderSession(agent.threadId, agent.provider)
-        : null;
-      if (!session || !agent.threadId) return [];
+    const agents = this.#store.list();
+    const threadIds = agents.flatMap((agent) => (agent.threadId ? [agent.threadId] : []));
+    const { byThreadProvider } = this.#store.database.activeProviderExternalSessionIds(threadIds);
+    return agents.flatMap((agent) => {
+      const externalSessionId = agent.threadId
+        ? byThreadProvider.get(`${agent.threadId}\0${agent.provider}`)
+        : undefined;
+      if (!externalSessionId || !agent.threadId) return [];
       const display =
-        this.#display.get(session.externalSessionId) ??
-        (this.#compactsMainChatOnRequest(agent, session.externalSessionId) ? UNKNOWN_CONTEXT : null);
+        this.#display.get(externalSessionId) ??
+        (this.#compactsMainChatOnRequest(agent, externalSessionId) ? UNKNOWN_CONTEXT : null);
       return display
         ? [
             {
               agentId: agent.id,
               threadId: agent.threadId,
               ...display,
-              usage: this.#currentUsage(session.externalSessionId, display.usage, agent.provider),
+              usage: this.#currentUsage(externalSessionId, display.usage, agent.provider),
             },
           ]
         : [];
@@ -308,23 +311,29 @@ export class ContextCompaction {
   }
 
   threadSnapshot(threads: Array<{ id: string; threadId: string }>): AgentContextState[] {
+    if (threads.length === 0) return [];
     const agents = new Map(this.#store.list().map((agent) => [agent.id, agent]));
+    const { byThreadProvider, activeThreads } = this.#store.database.activeProviderExternalSessionIds(
+      threads.map(({ threadId }) => threadId),
+    );
+    if (activeThreads.size === 0) return [];
     return threads
       .flatMap(({ id: agentId, threadId }) => {
+        if (!activeThreads.has(threadId)) return [];
         const saved = agents.get(agentId);
         const agent = saved && this.#threadAgent(saved, threadId);
         const offersCompaction = agent !== undefined && this.#compactsTaskOnRequest(agent);
         if (!agent || (this.#display.size === 0 && !offersCompaction)) return [];
-        const session = this.#store.database.activeProviderSession(threadId, agent.provider);
-        const display = session
-          ? (this.#display.get(session.externalSessionId) ?? (offersCompaction ? UNKNOWN_CONTEXT : null))
+        const externalSessionId = byThreadProvider.get(`${threadId}\0${agent.provider}`);
+        const display = externalSessionId
+          ? (this.#display.get(externalSessionId) ?? (offersCompaction ? UNKNOWN_CONTEXT : null))
           : null;
         if (!display) return [];
         const mode = this.#providers.lastCompactionMode(agent) ?? fixedContextCompaction(agent.provider);
         const usage =
           display.usage && mode === "handoff"
             ? { ...display.usage, autoCompactAt: null }
-            : this.#currentUsage(session?.externalSessionId ?? threadId, display.usage, agent.provider);
+            : this.#currentUsage(externalSessionId ?? threadId, display.usage, agent.provider);
         return [{ agentId, threadId, usage, compaction: display.compaction }];
       })
       .slice(0, Math.max(agents.size, AGENT_LIST_LIMIT_WITHOUT_LARGE_LISTS) * INPUT_LIMITS.agentTasks);

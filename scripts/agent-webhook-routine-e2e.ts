@@ -305,6 +305,37 @@ try {
   );
   pass("No secret is in the chat", !JSON.stringify(conversation.messages).includes("whsec_"));
 
+  const threadCalls = toolLogs().length;
+  const sideThread = await runCauseEffect(
+    agents.startTask({
+      agentId: agent.id,
+      text: `${CALL_MARK} <<ARGS${JSON.stringify({ name: "Side thread builds", instruction: "Report the build." })}ARGS>>`,
+    }),
+  );
+  const fromThread = await waitFor("the side thread tool result", () => toolLogs()[threadCalls]);
+  const fromThreadText = fromThread.result?.contentItems.map((item) => item.text).join("\n") ?? "";
+  const fromThreadBody: WebhookToolBody | null = fromThreadText ? JSON.parse(fromThreadText) : null;
+  report.calls.push({
+    name: "side thread create",
+    turnId: fromThread.turnId,
+    success: fromThread.result?.success ?? null,
+    body: fromThreadBody,
+  });
+  await waitForIdle(agents, agent.id);
+  const thread = agents.readTask(agent.id, sideThread.id);
+  const threadRecord = thread.messages.find(
+    (message) => routineConversationEvent(message)?.routineId === fromThreadBody?.routineId,
+  );
+  const mainChat = await runCauseEffect(agents.readConversation(agent.id));
+  pass(
+    "A side thread records the creation with its turn, for the card in that thread",
+    fromThreadBody?.secret?.includes("card in this chat") === true &&
+      threadRecord !== undefined &&
+      Boolean(threadRecord.turnId) &&
+      !mainChat.messages.some((message) => routineConversationEvent(message)?.routineId === fromThreadBody.routineId),
+    fromThreadText,
+  );
+
   const duplicate = await callTool("duplicate name", agent.id, {
     name: "failed builds",
     instruction: "Again.",

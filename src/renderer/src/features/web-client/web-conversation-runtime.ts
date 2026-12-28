@@ -720,7 +720,7 @@ export function createWebConversationRuntime(
       mediaSource: attachmentMedia.withCopies,
       copyUrl: (image) => attachmentMedia.copyUrl(image.id),
       fullUrl: (image) => attachmentMedia.url(image.id),
-      loadFull: (image) => attachmentMedia.load(image, "generated"),
+      loadFull: (image) => attachmentMedia.load(image, "generated", { priority: true }),
       loadOriginal: files.original,
     },
     visualPage: files.visualPage,

@@ -30,7 +30,7 @@ export const messages = {
   "mobile.widget.signedOut.detail": "Melde dich an, um deine Agenten hier zu sehen.",
   "mobile.widget.actions.ask": "{name} fragen",
   "mobile.widget.actions.choose.title": "Wähle einen Agenten für Kurzbefehle",
-  "mobile.widget.actions.choose.detail": "Wähle ihn in OpenBot unter Einstellungen > Kurzbefehle.",
+  "mobile.widget.actions.choose.detail": "Wähle ihn in OpenBot unter Einstellungen > Widgets und Kurzbefehle.",
   "mobile.widget.actions.camera": "Foto aufnehmen",
   "mobile.widget.actions.photos": "Fotos hinzufügen",
   "mobile.widget.actions.dictate": "Diktieren",
