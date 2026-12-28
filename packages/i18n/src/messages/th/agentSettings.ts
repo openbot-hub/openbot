@@ -253,6 +253,7 @@ export const messages = {
   "agentSettings.autoContinue.title": "ทำงานที่ยังไม่เสร็จต่อ",
   "agentSettings.autoContinue.description":
     "หลังจากตอบ OpenBot จะตรวจว่าคำขอเสร็จแล้วหรือไม่ และอาจเริ่มเอเจนต์อีกครั้ง เมื่อปิด เอเจนต์จะหยุดหลังจากตอบ",
+  "agentSettings.compactionSize.provider": "เหมือนผู้ให้บริการ",
   "agentSettings.quickAcknowledgement.title": "แสดงแผนก่อนงานที่ใช้เวลานาน",
   "agentSettings.quickAcknowledgement.description": "ก่อนเริ่มงานที่ใช้เวลานาน เอเจนต์จะแสดงแผนของตน",
   "agentSettings.emailSendWithoutAsking.title": "ส่งอีเมลโดยไม่ถาม",

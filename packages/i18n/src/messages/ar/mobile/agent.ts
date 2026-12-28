@@ -541,6 +541,7 @@ export const messages = {
   "mobile.agent.autoContinue.label": "متابعة العمل غير المكتمل",
   "mobile.agent.autoContinue.footer":
     "بعد الرد، يتحقق OpenBot من اكتمال الطلب وقد يشغّل الوكيل مرة أخرى. عند الإيقاف، يتوقف الوكيل بعد رده.",
+  "mobile.agent.compactionSize.provider": "مثل المزوّد",
   "mobile.agent.planCard.label": "عرض الخطة قبل المهام الطويلة",
   "mobile.agent.planCard.footer": "قبل مهمة طويلة، يعرض الوكيل خطته. يبدأ بعد 10 ث، أو عندما تضغط «بدء».",
   "mobile.agent.memorySource.title": "الذاكرة",

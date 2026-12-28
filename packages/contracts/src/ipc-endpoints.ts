@@ -66,6 +66,7 @@ import type {
   AgentAutoContinueSettings,
   AgentBackupModelSettings,
   AgentBuiltinMemorySettings,
+  AgentCompactionSizeSettings,
   AgentDefaultsOverview,
   AgentEmailSendSettings,
   AgentFastModeSettings,
@@ -77,6 +78,7 @@ import type {
   UpdateAgentAutoContinueInput,
   UpdateAgentBackupModelsInput,
   UpdateAgentBuiltinMemoryInput,
+  UpdateAgentCompactionSizeInput,
   UpdateAgentDefaultsInput,
   UpdateAgentEmailSendInput,
   UpdateAgentFastModeInput,
@@ -2454,6 +2456,10 @@ export const IPC_ENDPOINTS = {
     getAgentAutoContinue: scopedRequest<string, AgentAutoContinueSettings>()("agent:admin:get-auto-continue"),
     updateAgentAutoContinue: scopedRequest<UpdateAgentAutoContinueInput, AgentAutoContinueSettings>()(
       "agent:admin:update-auto-continue",
+    ),
+    getAgentCompactionSize: scopedRequest<string, AgentCompactionSizeSettings>()("agent:admin:get-compaction-size"),
+    updateAgentCompactionSize: scopedRequest<UpdateAgentCompactionSizeInput, AgentCompactionSizeSettings>()(
+      "agent:admin:update-compaction-size",
     ),
     getAgentEmailSend: scopedRequest<string, AgentEmailSendSettings>()("agent:admin:get-email-send"),
     updateAgentEmailSend: scopedRequest<UpdateAgentEmailSendInput, AgentEmailSendSettings>()(

@@ -5,6 +5,7 @@ import {
   parseUpdateAgentAutoContinueInput,
   parseUpdateAgentBackupModelsInput,
   parseUpdateAgentBuiltinMemoryInput,
+  parseUpdateAgentCompactionSizeInput,
   parseUpdateAgentDefaultsInput,
   parseUpdateAgentEmailSendInput,
   parseUpdateAgentFastModeInput,
@@ -29,6 +30,7 @@ import {
   AGENT_BUILTIN_MEMORY_CAPABILITY,
   AGENT_BUILTIN_MEMORY_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-builtin-memory-v1";
+import { AGENT_COMPACTION_SIZE_ROUTES } from "@openbot/contracts/team-protocol/agent-compaction-size-v1";
 import { AGENT_DEFAULTS_CAPABILITY, AGENT_DEFAULTS_ROUTES } from "@openbot/contracts/team-protocol/agent-defaults-v1";
 import {
   AGENT_EMAIL_SEND_CAPABILITY,
@@ -267,6 +269,30 @@ export async function routeAgentAutoContinue(
     if (read) return json(200, settings.readAutoContinue(stringField(body, "agentId")));
     const input = parsedInput(parseUpdateAgentAutoContinueInput, body, "Invalid auto continue setting.");
     return json(200, await runCauseEffect(settings.updateAutoContinue(input)));
+  } catch (error) {
+    if (error instanceof AgentNotFoundError) throw new HttpError(404, error.message);
+    throw error;
+  }
+}
+
+export async function routeAgentCompactionSize(
+  context: TeamApiRequestContext,
+  admin: TeamApiAdmin | undefined,
+  hiddenAgentIds: ReadonlySet<string>,
+): Promise<RouteOutcome> {
+  const { method, url, member, request, json } = context;
+  const read = method === "POST" && url.pathname === AGENT_COMPACTION_SIZE_ROUTES.settings;
+  const update = method === "POST" && url.pathname === AGENT_COMPACTION_SIZE_ROUTES.update;
+  if (!read && !update) return "unmatched";
+  const settings = admin?.agentHost;
+  if (!settings) throw new HttpError(400, sourceText("error.team.agentSettingsUnsupported"));
+  requireAdmin(member);
+  const body = await readJson(request);
+  requireVisibleBodyAgent(body, hiddenAgentIds);
+  try {
+    if (read) return json(200, settings.readCompactionSize(stringField(body, "agentId")));
+    const input = parsedInput(parseUpdateAgentCompactionSizeInput, body, "Invalid agent compaction size.");
+    return json(200, await runCauseEffect(settings.updateCompactionSize(input)));
   } catch (error) {
     if (error instanceof AgentNotFoundError) throw new HttpError(404, error.message);
     throw error;

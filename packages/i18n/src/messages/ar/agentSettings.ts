@@ -345,6 +345,7 @@ export const messages = {
   "agentSettings.autoContinue.title": "متابعة العمل غير المكتمل",
   "agentSettings.autoContinue.description":
     "بعد الرد، يتحقق OpenBot من اكتمال الطلب وقد يشغّل الوكيل مرة أخرى. عند الإيقاف، يتوقف الوكيل بعد رده.",
+  "agentSettings.compactionSize.provider": "مثل المزوّد",
   "agentSettings.quickAcknowledgement.title": "عرض الخطة قبل المهام الطويلة",
   "agentSettings.quickAcknowledgement.description": "قبل مهمة طويلة، يعرض الوكيل خطته.",
   "agentSettings.emailSendWithoutAsking.title": "إرسال البريد دون سؤال",

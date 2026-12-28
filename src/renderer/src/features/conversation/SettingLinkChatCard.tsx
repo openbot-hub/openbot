@@ -32,6 +32,7 @@ const ADMIN_ONLY_REMOTE_AGENT_SETTINGS: ReadonlySet<AgentSettingLinkId> = new Se
   "agent.starts-new-chats",
   "agent.plan-card",
   "agent.auto-continue",
+  "agent.compaction-size",
   "agent.builtin-memory",
   "agent.backup-models",
 ]);

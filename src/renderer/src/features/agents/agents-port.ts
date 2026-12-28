@@ -17,6 +17,8 @@ export interface AgentsPort {
     | "updateAgentPlanCard"
     | "getAgentAutoContinue"
     | "updateAgentAutoContinue"
+    | "getAgentCompactionSize"
+    | "updateAgentCompactionSize"
     | "getAgentBuiltinMemory"
     | "updateAgentBuiltinMemory"
     | "getAgentFastMode"

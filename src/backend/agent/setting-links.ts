@@ -404,6 +404,13 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
       "After a reply, OpenBot checks if the request is done and can start the agent again. When off, the agent stops after its reply. It still continues after a lost connection.",
     words: "finish check second reply automatic continuation stop extra turns disable off",
   },
+  "agent.compaction-size": {
+    title: "Compact chats at",
+    place: `${AGENT} > Advanced`,
+    about:
+      'The size at which the older turns of this agent\'s chats are summed up. A lower size uses fewer tokens. "Same as provider" uses the size in Server settings > Providers. Only for Claude, ChatGPT, OpenCode, Antigravity, Pi, Inception, DeepSeek and OpenRouter.',
+    words: "context size token limit compaction threshold window usage cost long chat automatic",
+  },
   "agent.builtin-memory": {
     title: "OpenBot memory",
     place: `${AGENT} > Advanced`,

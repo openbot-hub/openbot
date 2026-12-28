@@ -47,6 +47,7 @@ import {
   isAgentAccess,
   isAgentAdditionalFolders,
   isAgentBackupModels,
+  isAgentCompactionSize,
   isAgentMarketplaceProfile,
   isAgentMemorySource,
   isAgentModel,
@@ -223,6 +224,7 @@ function assignAgentSettings(agent: StoredAgent, source: StoredAgent): void {
     "allowNewChat",
     "quickAcknowledgement",
     "autoContinue",
+    "compactChatsAt",
     "memory",
     "memorySource",
     "ultrafast",
@@ -523,6 +525,7 @@ export class AgentStore {
       record.computerUse = source.computerUse;
       if (source.memory === false) record.memory = false;
       if (source.autoContinue === false) record.autoContinue = false;
+      if (source.compactChatsAt !== undefined) record.compactChatsAt = source.compactChatsAt;
       if (source.busyMessageMode) record.busyMessageMode = source.busyMessageMode;
       if (source.quickAcknowledgement !== undefined) record.quickAcknowledgement = source.quickAcknowledgement;
       if (source.fastMode !== undefined) record.fastMode = source.fastMode;
@@ -861,6 +864,11 @@ export class AgentStore {
         if (!isBoolean(input.autoContinue)) throw new Error("Invalid auto continue value.");
         if (input.autoContinue) delete next.autoContinue;
         else next.autoContinue = false;
+      }
+      if (input.compactChatsAt === null) delete next.compactChatsAt;
+      else if (input.compactChatsAt !== undefined) {
+        if (!isAgentCompactionSize(input.compactChatsAt)) throw new Error("Invalid agent compaction size.");
+        next.compactChatsAt = input.compactChatsAt;
       }
       if (input.memorySource === null) delete next.memorySource;
       else if (input.memorySource !== undefined) {
@@ -2039,6 +2047,7 @@ function isStoredAgent(value: unknown): value is PersistedStoredAgent {
     (record.quickAcknowledgement === undefined || isBoolean(record.quickAcknowledgement)) &&
     (record.memory === undefined || record.memory === false) &&
     (record.autoContinue === undefined || record.autoContinue === false) &&
+    (record.compactChatsAt === undefined || isAgentCompactionSize(record.compactChatsAt)) &&
     (record.memorySource === undefined || isAgentMemorySource(record.memorySource)) &&
     (record.ownBrowserSession === undefined || isBoolean(record.ownBrowserSession)) &&
     (record.browserProfileId === undefined || isBrowserProfileId(record.browserProfileId)) &&
@@ -2120,6 +2129,10 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     value.autoContinue === undefined || value.autoContinue === false
       ? value.autoContinue
       : reset("autoContinue", undefined);
+  const compactChatsAt =
+    value.compactChatsAt === undefined || isAgentCompactionSize(value.compactChatsAt)
+      ? value.compactChatsAt
+      : reset("compactChatsAt", undefined);
   const memorySource =
     value.memorySource === undefined || isAgentMemorySource(value.memorySource)
       ? value.memorySource
@@ -2231,6 +2244,7 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     ...(quickAcknowledgement === undefined ? {} : { quickAcknowledgement }),
     ...(memory === undefined ? {} : { memory }),
     ...(autoContinue === undefined ? {} : { autoContinue }),
+    ...(compactChatsAt === undefined ? {} : { compactChatsAt }),
     ...(memorySource === undefined ? {} : { memorySource }),
     ...(ownBrowserSession === undefined ? {} : { ownBrowserSession }),
     ...(browserProfileId === undefined ? {} : { browserProfileId }),

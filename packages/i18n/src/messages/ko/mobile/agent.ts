@@ -487,6 +487,7 @@ export const messages = {
   "mobile.agent.autoContinue.label": "끝나지 않은 작업 계속하기",
   "mobile.agent.autoContinue.footer":
     "답변 후 OpenBot이 요청이 끝났는지 확인하고 에이전트를 다시 시작할 수 있어요. 끄면 에이전트가 답변 후 멈춰요.",
+  "mobile.agent.compactionSize.provider": "제공자와 동일",
   "mobile.agent.planCard.label": "긴 작업 전에 계획 표시",
   "mobile.agent.planCard.footer":
     "긴 작업 전에 에이전트가 계획을 보여줘요. 10초 후 또는 시작을 누르면 작업이 시작돼요.",

@@ -4357,7 +4357,7 @@ export class TurnLifecycle {
             usage.modelContextWindow,
             source.contextCompaction === "native" || source.compactsItself?.(threadId) === true,
             !windowAssumed && compactsOnRequest(source.contextCompaction)
-              ? this.#compaction.autoCompactAt(threadId, source.provider, usage.modelContextWindow)
+              ? this.#compaction.autoCompactAt(threadId, source.provider, usage.modelContextWindow, agentId)
               : null,
             usage.estimated === true,
             isAgentContextCategories(usage.categories) ? usage.categories : undefined,

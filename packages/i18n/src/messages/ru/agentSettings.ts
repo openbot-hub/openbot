@@ -329,6 +329,7 @@ export const messages = {
   "agentSettings.autoContinue.title": "Продолжать незавершённую работу",
   "agentSettings.autoContinue.description":
     "После ответа OpenBot проверяет, выполнен ли запрос, и может снова запустить агента. Если выключено, агент останавливается после ответа.",
+  "agentSettings.compactionSize.provider": "Как у провайдера",
   "agentSettings.quickAcknowledgement.title": "Показывать план перед долгими задачами",
   "agentSettings.quickAcknowledgement.description": "Перед долгой задачей агент показывает свой план.",
   "agentSettings.emailSendWithoutAsking.title": "Отправлять письма без вопроса",

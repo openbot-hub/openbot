@@ -504,6 +504,7 @@ export const messages = {
   "mobile.agent.autoContinue.label": "Offene Arbeit fortsetzen",
   "mobile.agent.autoContinue.footer":
     "Nach einer Antwort prüft OpenBot, ob die Anfrage erledigt ist, und kann den Agenten erneut starten. Wenn aus, stoppt der Agent nach seiner Antwort.",
+  "mobile.agent.compactionSize.provider": "Wie beim Anbieter",
   "mobile.agent.planCard.label": "Plan vor langen Aufgaben zeigen",
   "mobile.agent.planCard.footer":
     "Vor einer langen Aufgabe zeigt der Agent seinen Plan. Er beginnt nach 10 s oder wenn du auf Start drückst.",

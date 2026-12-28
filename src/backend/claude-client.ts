@@ -1303,7 +1303,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly #launchProcess: ProcessLaunch | undefined;
   readonly #waitsForPerson: (threadId: string, turnId: string) => boolean;
   readonly #promptSuggestions: () => boolean;
-  readonly #compactWindow: () => number | null;
+  readonly #compactWindow: (agentId?: string) => number | null;
   readonly #openBotAgents: OpenBotAgentNames;
   #onApiKey = false;
   #tokenVariable: "setting" | "environment" | null = null;
@@ -1356,7 +1356,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     userSetupDirectory?: () => string | null,
     promptSuggestions: () => boolean = () => false,
     turnContext = new TurnContext(),
-    compactWindow: () => number | null = () => null,
+    compactWindow: (agentId?: string) => number | null = () => null,
     savedApiKey?: () => string | undefined,
     openBotAgents: OpenBotAgentNames = () => [],
   ) {
@@ -2570,9 +2570,15 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     return usesKey && runtime.apiKey !== this.#environment(true).ANTHROPIC_API_KEY;
   }
 
+  #compactWindowOf(config: ThreadConfig): number | null {
+    return this.#compactWindow(config.agentId ?? undefined);
+  }
+
   #restartReason(runtime: ThreadRuntime): "api-key-change" | "compact-window-default" | null {
     if (this.#holdsReplacedApiKey(runtime)) return "api-key-change";
-    return runtime.appliedCompactWindow !== null && this.#compactWindow() === null ? "compact-window-default" : null;
+    return runtime.appliedCompactWindow !== null && this.#compactWindowOf(runtime.config) === null
+      ? "compact-window-default"
+      : null;
   }
 
   readonly #wakeForTurn = Effect.fn("ClaudeAgentClient.wakeForTurn")(function* (
@@ -2867,7 +2873,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const launchPath = yield* cliLaunchPath(this.#cli.executable, this.#cli.source);
     const openBotServers = handoff ? this.#createOpenBotServers(threadId, config.channelTools) : {};
     const nodeOptions = this.#agentEnvironment?.().NODE_OPTIONS;
-    const compactWindow = this.#compactWindow();
+    const compactWindow = this.#compactWindowOf(config);
     const pinnedEnvironment: Record<string, string> = {
       ...(nodeOptions ? { NODE_OPTIONS: nodeOptions } : {}),
       ...(compactWindow === null ? {} : compactWindowEnvironment(compactWindow)),
@@ -3322,7 +3328,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this: ClaudeAgentClient,
     runtime: ThreadRuntime,
   ): Effect.fn.Return<void> {
-    const compactWindow = this.#compactWindow();
+    const compactWindow = this.#compactWindowOf(runtime.config);
     if (compactWindow === null || compactWindow === runtime.appliedCompactWindow) return;
     const env = { ...runtime.flagEnvironment, ...compactWindowEnvironment(compactWindow) };
     const applied = yield* providerCall(() => runtime.query.applyFlagSettings({ env })).pipe(
@@ -3785,7 +3791,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const nextTurnCompacts =
       usage !== undefined &&
       usage.threshold !== null &&
-      compactsAtLeastAsEarly(this.#compactWindow(), usage.compactWindow) &&
+      compactsAtLeastAsEarly(this.#compactWindowOf(config), usage.compactWindow) &&
       usage.tokens + Math.max(0, usage.growth) >= usage.threshold;
     if (!requested && !nextTurnCompacts) {
       this.#logUnusedCopy(threadId, preparation, "The next turn is not expected to reach the compaction point.");

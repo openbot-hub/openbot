@@ -486,6 +486,7 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.autoContinue.label": "Continue unfinished work",
   "mobile.agent.autoContinue.footer":
     "After a reply, OpenBot checks if the request is done and can start the agent again. When off, the agent stops after its reply.",
+  "mobile.agent.compactionSize.provider": "Same as provider",
   "mobile.agent.planCard.label": "Show the plan before long tasks",
   "mobile.agent.planCard.footer":
     "Before a long task, the agent shows its plan. It starts after 10 s, or when you press Start.",

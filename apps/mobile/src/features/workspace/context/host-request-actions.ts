@@ -15,6 +15,7 @@ import {
   decodeAgentAutoContinueSettings,
   decodeAgentBackupModelSettings,
   decodeAgentBuiltinMemorySettings,
+  decodeAgentCompactionSizeSettings,
   decodeAgentDefaultsOverview,
   decodeAgentEmailSendSettings,
   decodeAgentFastModels,
@@ -87,6 +88,10 @@ import {
   type AgentColorsSnapshot,
   decodeAgentColorsSnapshot,
 } from "@openbot/contracts/team-protocol/agent-colors-v1";
+import {
+  AGENT_COMPACTION_SIZE_CAPABILITY,
+  AGENT_COMPACTION_SIZE_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-compaction-size-v1";
 import { AGENT_DEFAULTS_CAPABILITY, AGENT_DEFAULTS_ROUTES } from "@openbot/contracts/team-protocol/agent-defaults-v1";
 import { AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-delete-provider-history-v1";
 import {
@@ -2209,6 +2214,26 @@ export function createHostRequestActions({
         "POST",
         AGENT_AUTO_CONTINUE_ROUTES.update,
         decodeAgentAutoContinueSettings,
+        { ...input },
+        serverId,
+      );
+    },
+    loadAgentCompactionSize: async (agentId, serverId) =>
+      has(serverId, AGENT_COMPACTION_SIZE_CAPABILITY)
+        ? request(
+            "POST",
+            AGENT_COMPACTION_SIZE_ROUTES.settings,
+            decodeAgentCompactionSizeSettings,
+            { agentId },
+            serverId,
+          )
+        : null,
+    updateAgentCompactionSize: async (input, serverId) => {
+      requireCapability(capabilities, serverId, AGENT_COMPACTION_SIZE_CAPABILITY, "mobile.agent.host.unsupported");
+      return request(
+        "POST",
+        AGENT_COMPACTION_SIZE_ROUTES.update,
+        decodeAgentCompactionSizeSettings,
         { ...input },
         serverId,
       );

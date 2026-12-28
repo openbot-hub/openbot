@@ -489,6 +489,7 @@ export const messages = {
   "mobile.agent.autoContinue.label": "Lanjutkan pekerjaan yang belum selesai",
   "mobile.agent.autoContinue.footer":
     "Setelah balasan, OpenBot memeriksa apakah permintaan sudah selesai dan dapat menjalankan agen lagi. Jika nonaktif, agen berhenti setelah balasannya.",
+  "mobile.agent.compactionSize.provider": "Sama dengan penyedia",
   "mobile.agent.planCard.label": "Tampilkan rencana sebelum tugas panjang",
   "mobile.agent.planCard.footer":
     "Sebelum tugas panjang, agen menampilkan rencananya. Agen mulai setelah 10 detik atau saat Anda menekan Mulai.",

@@ -1247,6 +1247,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               newChatEditable={props.server?.kind === "local" || props.remoteNewChatLoaded === true}
               quickAcknowledgementEditable={props.server?.kind === "local" || props.remotePlanCardLoaded === true}
               autoContinueEditable={props.server?.kind === "local" || props.remoteAutoContinueLoaded === true}
+              compactionSizeEditable={props.server?.kind === "local" || props.remoteCompactionSizeLoaded === true}
               builtinMemoryEditable={
                 !memorySourceEditable() && (props.server?.kind === "local" || props.remoteBuiltinMemoryLoaded === true)
               }

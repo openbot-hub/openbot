@@ -34,6 +34,7 @@ import {
   isAgentAccess,
   isAgentBackupModelChoice,
   isAgentBackupModels,
+  isAgentCompactionSize,
   isAgentModel,
   isAgentModelChoice,
   isAgentProvider,
@@ -906,6 +907,11 @@ export function parseUpdateAgent(value: unknown): UpdateAgentInput {
   if (value.autoContinue !== undefined) {
     if (!isBoolean(value.autoContinue)) throw new Error("Invalid auto continue value.");
     result.autoContinue = value.autoContinue;
+  }
+  if (value.compactChatsAt !== undefined) {
+    if (value.compactChatsAt !== null && !isAgentCompactionSize(value.compactChatsAt))
+      throw new Error("Invalid agent compaction size.");
+    result.compactChatsAt = value.compactChatsAt;
   }
   if (value.quickAcknowledgement !== undefined) {
     if (value.quickAcknowledgement !== null && !isBoolean(value.quickAcknowledgement))

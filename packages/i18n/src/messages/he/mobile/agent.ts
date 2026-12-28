@@ -492,6 +492,7 @@ export const messages = {
   "mobile.agent.autoContinue.label": "המשך עבודה שלא הושלמה",
   "mobile.agent.autoContinue.footer":
     "אחרי תשובה, OpenBot בודק אם הבקשה הושלמה ויכול להפעיל את הסוכן שוב. כשהאפשרות כבויה, הסוכן עוצר אחרי התשובה שלו.",
+  "mobile.agent.compactionSize.provider": "כמו אצל הספק",
   "mobile.agent.planCard.label": "הצגת התוכנית לפני משימות ארוכות",
   "mobile.agent.planCard.footer":
     "לפני משימה ארוכה הסוכן מציג את התוכנית שלו. היא מתחילה אחרי 10 שניות, או כשלוחצים על התחלה.",

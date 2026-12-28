@@ -104,6 +104,7 @@ const NUMBER_SPACING = /[\s_]/gu;
 const CURRENCY_PREFIX = /^([-+]?)[$€£¥]/u;
 const PERCENT_SUFFIX = /%$/u;
 const GROUPED_NUMBER = /^[-+]?\d{1,3}(,\d{3})+(\.\d+)?$/u;
+const YEAR_NAME = /^(19|20)\d{2}$/u;
 const MISSING_VALUE = /^(-|—|n\/?a|null|none)$/iu;
 
 const CHAT_CHART_TYPE_ALIASES: ReadonlyMap<string, ChatChartType> = new Map([
@@ -281,6 +282,10 @@ function isDataRow(cells: readonly string[], kinds: readonly ColumnKind[]): bool
   return kinds.every((kind, index) => parseCell(cells[index] ?? "", kind) !== undefined);
 }
 
+function areMeasurements(cells: readonly string[]): boolean {
+  return cells.every((cell) => isNumber(parseNumber(cell))) && !cells.every((cell) => YEAR_NAME.test(cell));
+}
+
 function splitHeader(
   table: readonly (readonly string[])[],
   type: ChatChartType,
@@ -288,7 +293,8 @@ function splitHeader(
   const first = table[0];
   if (!first) return null;
   const kinds = columnKinds(COLUMN_RULES[type], first.length);
-  if (kinds && HEADERLESS_TYPES.has(type) && isDataRow(first, kinds)) {
+  const headerless = HEADERLESS_TYPES.has(type) || (kinds?.[0] === "label" && areMeasurements(first.slice(1)));
+  if (kinds && headerless && isDataRow(first, kinds)) {
     return { header: first.map(() => ""), body: table };
   }
   if (first.some((name) => name === "")) return null;

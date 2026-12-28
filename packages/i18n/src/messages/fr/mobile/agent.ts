@@ -510,6 +510,7 @@ export const messages = {
   "mobile.agent.autoContinue.label": "Continuer le travail inachevé",
   "mobile.agent.autoContinue.footer":
     "Après une réponse, OpenBot vérifie si la demande est terminée et peut relancer l’agent. Si cette option est désactivée, l’agent s’arrête après sa réponse.",
+  "mobile.agent.compactionSize.provider": "Comme le fournisseur",
   "mobile.agent.planCard.label": "Montrer le plan avant les longues tâches",
   "mobile.agent.planCard.footer":
     "Avant une longue tâche, l’agent montre son plan. Il commence après 10 s ou quand vous appuyez sur Démarrer.",

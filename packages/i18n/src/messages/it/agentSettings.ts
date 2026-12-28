@@ -297,6 +297,7 @@ export const messages = {
   "agentSettings.autoContinue.title": "Continua il lavoro non finito",
   "agentSettings.autoContinue.description":
     "Dopo una risposta, OpenBot controlla se la richiesta è completata e può riavviare l'agente. Se disattivato, l'agente si ferma dopo la risposta.",
+  "agentSettings.compactionSize.provider": "Come il provider",
   "agentSettings.quickAcknowledgement.title": "Mostra il piano prima delle attività lunghe",
   "agentSettings.quickAcknowledgement.description": "Prima di un'attività lunga, l'agente mostra il suo piano.",
   "agentSettings.emailSendWithoutAsking.title": "Invia email senza chiedere",

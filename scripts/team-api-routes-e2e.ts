@@ -256,6 +256,10 @@ import {
   AGENT_AUTO_CONTINUE_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-auto-continue-v1";
 import {
+  AGENT_COMPACTION_SIZE_CAPABILITY,
+  AGENT_COMPACTION_SIZE_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-compaction-size-v1";
+import {
   AGENT_PLAN_CARD_CAPABILITY,
   AGENT_PLAN_CARD_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-plan-card-v1";
@@ -4929,6 +4933,8 @@ try {
                 target.quickAcknowledgement = input.quickAcknowledgement;
               if (input.autoContinue === true) delete target.autoContinue;
               else if (input.autoContinue === false) target.autoContinue = false;
+              if (input.compactChatsAt === null) delete target.compactChatsAt;
+              else if (input.compactChatsAt !== undefined) target.compactChatsAt = input.compactChatsAt;
               if (input.memory === true) delete target.memory;
               else if (input.memory === false) target.memory = false;
               if (input.memorySource === null) delete target.memorySource;
@@ -5849,20 +5855,21 @@ try {
   };
   const openEventSocket = (scope: readonly string[] | null) =>
     openDecodedSocket(scope, (value) => (isDynamicRecord(value) ? value : null));
-  const checkAgentSwitch = async (input: {
+  const checkAgentSwitch = async <T extends boolean | number | null>(input: {
     label: string;
     capability: string;
     advertisedFrom: number;
     protocol?: number;
     routes: { settings: string; update: string };
     name: string;
-    fallback: boolean;
-    values: readonly [boolean, boolean];
-    written?: (value: boolean) => Json;
+    fallback: T;
+    values: readonly [T, T];
+    invalid?: Json;
+    written?: (value: T) => Json;
     hostOnly?: boolean;
   }): Promise<void> => {
     const { label, capability, protocol, routes, name, fallback, values } = input;
-    const written = input.written ?? ((value: boolean) => ({ agentId: "agent-ada", [name]: value }));
+    const written = input.written ?? ((value: T) => ({ agentId: "agent-ada", [name]: value }));
     const admin = {
       token: adaToken,
       protocol,
@@ -5902,9 +5909,9 @@ try {
       token: bobToken,
       json: { ...own, [name]: values[0] },
     });
-    const invalid = await call("POST", routes.update, { ...admin, json: { ...own, [name]: null } });
+    const invalid = await call("POST", routes.update, { ...admin, json: { ...own, [name]: input.invalid ?? null } });
     check(
-      `a member cannot read or set ${label}, a value that is not a boolean gets 400, and nothing is written`,
+      `a member cannot read or set ${label}, an invalid value gets 400, and nothing is written`,
       errorIs(memberRead, 403, sourceText("error.team.adminRequired")) &&
         errorIs(memberSet, 403, sourceText("error.team.adminRequired")) &&
         invalid.status === 400 &&
@@ -5923,7 +5930,7 @@ try {
       );
     }
     check(
-      `an admin turns ${label} on and off through the agent writer and reads each value back`,
+      `an admin sets ${label} and sets it back through the agent writer and reads each value back`,
       results.every(Boolean),
       results,
     );
@@ -5932,7 +5939,7 @@ try {
     const hiddenSet = await call("POST", routes.update, {
       ...admin,
       protocol: 6,
-      json: { agentId: "agent-pi", [name]: true },
+      json: { agentId: "agent-pi", [name]: values[0] },
     });
     check(
       `an unknown agent and an agent that the client protocol does not show get 404 for ${label}`,
@@ -10246,6 +10253,19 @@ try {
     name: "autoContinue",
     fallback: true,
     values: [false, true],
+    hostOnly: true,
+  });
+
+  await checkAgentSwitch<number | null>({
+    label: "the compaction size of an agent",
+    capability: AGENT_COMPACTION_SIZE_CAPABILITY,
+    advertisedFrom: 10,
+    protocol: TEAM_PROTOCOL_V10,
+    routes: AGENT_COMPACTION_SIZE_ROUTES,
+    name: "compactChatsAt",
+    fallback: null,
+    values: [150_000, null],
+    invalid: 99_999,
     hostOnly: true,
   });
 

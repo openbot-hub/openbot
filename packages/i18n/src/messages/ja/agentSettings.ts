@@ -272,6 +272,7 @@ export const messages = {
   "agentSettings.autoContinue.title": "未完了の作業を続ける",
   "agentSettings.autoContinue.description":
     "返信のあと、OpenBotが依頼の完了を確認し、エージェントを再開することがあります。オフにすると、エージェントは返信後に停止します。",
+  "agentSettings.compactionSize.provider": "プロバイダーと同じ",
   "agentSettings.quickAcknowledgement.title": "長いタスクの前に計画を表示",
   "agentSettings.quickAcknowledgement.description": "長いタスクの前に、エージェントが計画を表示します。",
   "agentSettings.emailSendWithoutAsking.title": "確認せずにメールを送信",

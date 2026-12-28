@@ -2061,6 +2061,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         servesModel: (modelId) => this.#endpoints.serves(modelId, "opencode"),
         codexTurnContext: new TurnContext(),
         claudeTurnContext: new TurnContext(),
+        claudeCompactWindow: (agentId) =>
+          (agentId === undefined ? undefined : this.#store.get(agentId)?.compactChatsAt) ??
+          credentials.claudeCompactWindow?.(agentId) ??
+          null,
         waitsForPerson: (threadId, turnId) => this.#attention.hasAttentionForTurn(threadId, turnId),
         endsQuietWithCallText: (threadId, turnId, answer) => this.#turn.endsQuietWithCallText(threadId, turnId, answer),
         judgeUnfinishedReply: (threadId, turnId, reply, notice) =>
@@ -6724,6 +6728,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const activeSession = this.#store.activeProviderSession(agent.id);
     if (providerChanged || previous?.model !== agent.model || previous?.reasoningEffort !== agent.reasoningEffort)
       this.#compaction.dropPreparedCompactions(agent.id);
+    if (previous && previous.compactChatsAt !== agent.compactChatsAt) this.#compaction.compactionSizeChanged();
     if (previousChoice && !sameAgentModelChoice(previousChoice, agentModelChoice(agent)))
       this.#routines.resumeFixed(agent.id);
     if (previous && providerChanged) {

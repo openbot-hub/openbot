@@ -304,6 +304,9 @@ chart format for chat, Dashboard cards and Markdown reports. A card stores the l
 fence. The Team API sends this source unchanged. The optional display settings go before the CSV
 header. Their values have no commas, so an older reader skips the settings and draws the base
 chart with the same data. The reader uses a setting only when the chart and its columns support it.
+When a line, area, bar, pie, funnel or radar chart has no header, the reader keeps the first line as
+data if each cell after the label is a number. A first line with only years, such as `City,2026`, is
+a header. The legend does not show when no series has a name.
 A waterfall uses the signed change or absolute balance on each row. A box plot needs five ordered
 values. A forecast starts after the last observed row. The row label must be unique.
 
@@ -1846,6 +1849,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `agent-new-chat-v1` | Whether the agent starts a new chat itself when its chat gets long. The read gives the agent's choice or the host default; a change saves the agent's choice. Protocol 9 only | `agentAdmin` |
 | `agent-plan-card-v1` | Whether the agent shows its plan before a long task; reads the value that applies on the host. Protocol 9 only | `agentAdmin` |
 | `agent-auto-continue-v1` | Whether the agent continues unfinished work after its reply (`/v1/admin/agents/auto-continue`, `/update`). On by default. A client does not send this name (`TEAM_HOST_ONLY_CAPABILITIES`), so the routes do not ask for it. Protocol 10 only | `agentAdmin` |
+| `agent-compaction-size-v1` | The size at which the chats of one agent compact (`/v1/admin/agents/compaction-size`, `/update`). `compactChatsAt` is a whole number from 100,000 to 1,000,000, or `null` for the size of the provider. A client does not send this name (`TEAM_HOST_ONLY_CAPABILITIES`), so the routes do not ask for it. Protocol 10 only | `agentAdmin` |
 | `agent-builtin-memory-v1` | Whether the agent uses OpenBot memory (`/v1/admin/agents/builtin-memory`, `/update`). When it is off, the agent gets no saved memories, its memory tools refuse, and the memory review saves no memories; saved memories stay. A user can then connect a memory app such as Mem0. Protocol 10 only | `agentAdmin` |
 | `agent-email-send-v1` | Whether the agent sends email without asking (`/v1/admin/agents/email-send`, `/update`). The read gives `emailEnabled` and `sendWithoutAsking`; while email is off on the host, both are false and the clients hide the switch. The value is the same consent as "Send, don't ask again" and the `sendMode` of `email_mailboxes` (`agentsSendWithoutAsking` of `email-preferences.json`). Owners and admins only. Protocol 10 only | `agentAdmin` |
 | `agent-memory-source-v1` | The memory source of the agent: OpenBot, Off, Hindsight or Mem0 (`/v1/admin/agents/memory-source`, `/update`). An app source needs the agent's own MCP row `memory-<app>-<agentId>` with the app URL and an `#account-` sign-in; the host refuses another row with 400 and limits the row to no agent, so only the memory tools use it. The memory tools then save and find memories in the app; memories that OpenBot saved stay. Off writes the same `memory: false` as `agent-builtin-memory-v1`. Protocol 10 only | `agentAdmin` |
@@ -2328,12 +2332,19 @@ is the `claude-compact-window-v1` value: Claude Code compacts by itself. The oth
 `openbot-context-compaction-sizes-v1.json` (`{ version: 1, sizes: { <provider>: tokens } }`). A
 provider without a saved size uses 200,000; `null` is the model limit. OpenBot compacts a chat when
 its context reaches 80% of `min(model context window, size / 0.8)`, so at the size. The context
-meter shows that share as `autoCompactAt`. A change applies to the next usage report, without a
+meter shows that share as `autoCompactAt`. A change applies to the next message of an open chat, without a
 restart. The Context section of each of these provider pages in Server settings → Providers sets it
 for this computer, for a joined server, on the web client and in the mobile app. A client gates
 the section for a provider other than Claude on this capability; with only
 `claude-compact-window-v1` it shows the Claude section only. Instance transfer copies the sizes of
 the other providers.
+
+One agent can have its own size: "Compact chats at" in the agent settings, Advanced (`compactChatsAt` of
+the agent, #6193). It replaces the provider size for all chats of that agent, also when it is larger. With no
+value the agent uses the provider size. `ContextCompaction.#sizeFor` reads it for the providers that OpenBot compacts,
+and `claudeCompactWindow` in `agent-service.ts` reads it for Claude Code. The clients show the row only for an
+agent on one of these providers; an agent keeps its size when it moves to another provider and back. A copy
+of the agent and an instance transfer keep it. A joined server reads and changes it with `agent-compaction-size-v1`.
 
 `media-approval-credits-v1` reads and sets the credit approval limit of the host's agents
 (`openbot-media-approval-credits-v1.json`; `credits` is a whole number from 0 to 100,000, default 50).

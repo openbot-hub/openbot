@@ -97,6 +97,7 @@ import {
   channelBrowserAgent,
   dashboardPageEvent,
   dashboardPageEventItemType,
+  isContextCompactionSizeProvider,
   isMessageReaction,
   isPasswordManagerId,
   isQueuedAgentReply,
@@ -4297,6 +4298,11 @@ export class OpenBotToolRouter {
             : `No setting matches. ${apps} For a setting, try other English words once, such as the name of the feature. Otherwise say that you found no setting for it, and offer openbot.send_feedback with an idea.`,
         });
       }
+      const caller = this.#store.get(senderAgentId);
+      if (setting === "agent.compaction-size" && caller && !isContextCompactionSizeProvider(caller.provider))
+        return openBotToolFailure(
+          "Your provider has no compaction size in OpenBot, so your settings do not show this row. Tell the user that they can start a new chat for you instead.",
+        );
       const shown = this.#settingForCaller(settingLinkSummary(setting), senderAgentId);
       this.#postSystemCard(senderAgentId, executionThreadId, params.turnId, {
         itemType: settingLinkItemType(setting),

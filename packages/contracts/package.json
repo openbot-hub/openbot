@@ -406,6 +406,7 @@
     "./team-protocol/agent-pending-runtime-v1": "./src/team-protocol/agent-pending-runtime-v1.ts",
     "./team-protocol/agent-plan-card-v1": "./src/team-protocol/agent-plan-card-v1.ts",
     "./team-protocol/agent-auto-continue-v1": "./src/team-protocol/agent-auto-continue-v1.ts",
+    "./team-protocol/agent-compaction-size-v1": "./src/team-protocol/agent-compaction-size-v1.ts",
     "./team-protocol/agent-email-send-v1": "./src/team-protocol/agent-email-send-v1.ts",
     "./team-protocol/agent-plan-steps-v1": "./src/team-protocol/agent-plan-steps-v1.ts",
     "./team-protocol/agent-working-list-v1": "./src/team-protocol/agent-working-list-v1.ts",

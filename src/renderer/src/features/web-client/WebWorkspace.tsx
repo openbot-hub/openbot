@@ -29,6 +29,7 @@ import {
   decodeAgentAutoContinueSettings,
   decodeAgentBackupModelSettings,
   decodeAgentBuiltinMemorySettings,
+  decodeAgentCompactionSizeSettings,
   decodeAgentDefaultsOverview,
   decodeAgentHostSettings,
   decodeAgentNewChatSettings,
@@ -58,6 +59,7 @@ import { AGENT_AUTO_CONTINUE_ROUTES } from "@openbot/contracts/team-protocol/age
 import { AGENT_BACKGROUND_WORK_STOP_CAPABILITY } from "@openbot/contracts/team-protocol/agent-background-work-v1";
 import { AGENT_BACKUP_MODELS_ROUTES } from "@openbot/contracts/team-protocol/agent-backup-models-v1";
 import { AGENT_BUILTIN_MEMORY_ROUTES } from "@openbot/contracts/team-protocol/agent-builtin-memory-v1";
+import { AGENT_COMPACTION_SIZE_ROUTES } from "@openbot/contracts/team-protocol/agent-compaction-size-v1";
 import { AGENT_DEFAULTS_ROUTES } from "@openbot/contracts/team-protocol/agent-defaults-v1";
 import { AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-delete-provider-history-v1";
 import { AGENT_FAST_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
@@ -1602,6 +1604,15 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       getAgentAutoContinue: (agentId, serverId) =>
         hostRequest(serverId)("POST", AGENT_AUTO_CONTINUE_ROUTES.settings, decodeAgentAutoContinueSettings, {
           agentId,
+        }),
+      getAgentCompactionSize: (agentId, serverId) =>
+        hostRequest(serverId)("POST", AGENT_COMPACTION_SIZE_ROUTES.settings, decodeAgentCompactionSizeSettings, {
+          agentId,
+        }),
+      updateAgentCompactionSize: ({ agentId, compactChatsAt }, serverId) =>
+        hostRequest(serverId)("POST", AGENT_COMPACTION_SIZE_ROUTES.update, decodeAgentCompactionSizeSettings, {
+          agentId,
+          compactChatsAt,
         }),
       updateAgentAutoContinue: ({ agentId, autoContinue }, serverId) =>
         hostRequest(serverId)("POST", AGENT_AUTO_CONTINUE_ROUTES.update, decodeAgentAutoContinueSettings, {
@@ -5807,6 +5818,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   backupModelCalls={remoteAgentAdmin.backupModelCalls()}
                   remotePlanCardLoaded={remoteAgentAdmin.quickAcknowledgement() !== undefined}
                   remoteAutoContinueLoaded={remoteAgentAdmin.autoContinue() !== undefined}
+                  remoteCompactionSizeLoaded={remoteAgentAdmin.compactChatsAt() !== undefined}
                   remoteBuiltinMemoryLoaded={remoteAgentAdmin.memory() !== undefined}
                   remoteComputerUseLoaded={remoteAgentAdmin.computerUse() !== undefined}
                   remoteNewChatLoaded={remoteAgentAdmin.allowNewChat() !== undefined}

@@ -36,6 +36,7 @@ import {
   AgentAutoContinueField,
   AgentBuiltinMemoryField,
   AgentBusyMessageField,
+  AgentCompactionSizeField,
   AgentEmailSendField,
   AgentHostPermissionFields,
   AgentNewChatAllowedField,
@@ -194,6 +195,7 @@ function AgentForm({
     canManageAgentNewChat,
     canManageAgentPlanCard,
     canManageAgentAutoContinue,
+    canManageAgentCompactionSize,
     canManageAgentEmailSend,
     canManageAgentBuiltinMemory,
     canManageAgentMemorySource,
@@ -217,6 +219,7 @@ function AgentForm({
     canManageAgentNewChat(agent.serverId) ||
     canManageAgentPlanCard(agent.serverId) ||
     canManageAgentAutoContinue(agent.serverId) ||
+    canManageAgentCompactionSize(agent.serverId) ||
     canManageAgentEmailSend(agent.serverId) ||
     canManageAgentBuiltinMemory(agent.serverId) ||
     canManageAgentMemorySource(agent.serverId);
@@ -572,6 +575,7 @@ function AgentForm({
               <AgentNewChatAllowedField agent={agent} server={host} available={available} />
               <AgentPlanCardField agent={agent} server={host} available={available} />
               <AgentAutoContinueField agent={agent} server={host} available={available} />
+              <AgentCompactionSizeField agent={agent} server={host} available={available} />
               <AgentEmailSendField agent={agent} server={host} available={available} />
               {canManageAgentMemorySource(agent.serverId) ? (
                 <AgentMemorySourceField agent={agent} server={host} available={available} />

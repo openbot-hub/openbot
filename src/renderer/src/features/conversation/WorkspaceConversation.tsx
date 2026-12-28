@@ -759,6 +759,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         backupModelCalls={remoteAgentAdmin.backupModelCalls()}
         remotePlanCardLoaded={remoteAgentAdmin.quickAcknowledgement() !== undefined}
         remoteAutoContinueLoaded={remoteAgentAdmin.autoContinue() !== undefined}
+        remoteCompactionSizeLoaded={remoteAgentAdmin.compactChatsAt() !== undefined}
         remoteBuiltinMemoryLoaded={remoteAgentAdmin.memory() !== undefined}
         remoteComputerUseLoaded={remoteAgentAdmin.computerUse() !== undefined}
         remoteNewChatLoaded={remoteAgentAdmin.allowNewChat() !== undefined}

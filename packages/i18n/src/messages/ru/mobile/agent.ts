@@ -525,6 +525,7 @@ export const messages = {
   "mobile.agent.autoContinue.label": "Продолжать незавершённую работу",
   "mobile.agent.autoContinue.footer":
     "После ответа OpenBot проверяет, выполнен ли запрос, и может снова запустить агента. Если выключено, агент останавливается после ответа.",
+  "mobile.agent.compactionSize.provider": "Как у провайдера",
   "mobile.agent.planCard.label": "Показывать план перед долгими задачами",
   "mobile.agent.planCard.footer":
     "Перед долгой задачей агент показывает свой план. Он начинает через 10 с или когда вы нажимаете «Начать».",

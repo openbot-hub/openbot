@@ -471,6 +471,7 @@ export const messages = {
   "mobile.agent.autoContinue.label": "ทำงานที่ยังไม่เสร็จต่อ",
   "mobile.agent.autoContinue.footer":
     "หลังจากตอบ OpenBot จะตรวจว่าคำขอเสร็จแล้วหรือไม่ และอาจเริ่มเอเจนต์อีกครั้ง เมื่อปิด เอเจนต์จะหยุดหลังจากตอบ",
+  "mobile.agent.compactionSize.provider": "เหมือนผู้ให้บริการ",
   "mobile.agent.planCard.label": "แสดงแผนก่อนงานที่ใช้เวลานาน",
   "mobile.agent.planCard.footer": "ก่อนเริ่มงานที่ใช้เวลานาน เอเจนต์จะแสดงแผน และเริ่มหลังจาก 10 s หรือเมื่อคุณกด “เริ่ม”",
   "mobile.agent.memorySource.title": "ความจำ",

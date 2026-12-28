@@ -619,7 +619,7 @@ export interface ProviderClientContext {
   readonly endsQuietWithCallText?: (threadId: string, turnId: string, answer: string) => boolean;
   readonly judgeUnfinishedReply?: JudgeUnfinishedReply;
   readonly openBotAgents?: OpenBotAgentNames;
-  readonly claudeCompactWindow?: () => number | null;
+  readonly claudeCompactWindow?: (agentId?: string) => number | null;
   readonly codexTurnContext?: TurnContext;
   readonly claudeTurnContext?: TurnContext;
   readonly providerEnvironment?: (provider: ProviderEnvironmentProvider) => Readonly<Record<string, string>>;
@@ -668,7 +668,7 @@ function claudeAgentEnvironment(context: ProviderClientContext): ClaudeEnvironme
   return (inherited, agentId) => {
     const accountKey = context.accountEnvironment?.ANTHROPIC_API_KEY;
     const ownKey = accountKey && accountKey !== context.apiKey("claude") ? accountKey : null;
-    const compactWindow = context.claudeCompactWindow?.() ?? null;
+    const compactWindow = context.claudeCompactWindow?.(agentId) ?? null;
     return {
       ...((context.promptCacheTtl?.() ?? DEFAULT_PROMPT_CACHE_TTL.ttl) === "1h"
         ? { ENABLE_PROMPT_CACHING_1H: "1" }

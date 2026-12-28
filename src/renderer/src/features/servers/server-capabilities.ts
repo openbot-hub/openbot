@@ -121,6 +121,7 @@ export function serverSupportsCapability(
       capability === "agent-task-limit-v1" ||
       capability === "agent-plan-card-v1" ||
       capability === "agent-auto-continue-v1" ||
+      capability === "agent-compaction-size-v1" ||
       capability === "agent-email-send-v1" ||
       capability === "agent-builtin-memory-v1" ||
       capability === "agent-defaults-v1" ||

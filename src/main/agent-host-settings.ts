@@ -3,6 +3,7 @@ import {
   type AgentAutoContinueSettings,
   type AgentBackupModelSettings,
   type AgentBuiltinMemorySettings,
+  type AgentCompactionSizeSettings,
   type AgentEmailSendSettings,
   type AgentFastModel,
   type AgentFastModeSettings,
@@ -33,6 +34,7 @@ import {
   type UpdateAgentAutoContinueInput,
   type UpdateAgentBackupModelsInput,
   type UpdateAgentBuiltinMemoryInput,
+  type UpdateAgentCompactionSizeInput,
   type UpdateAgentEmailSendInput,
   type UpdateAgentFastModeInput,
   type UpdateAgentHostSettingsInput,
@@ -85,6 +87,10 @@ export interface AgentHostSettingsService {
   updateAutoContinue(
     input: UpdateAgentAutoContinueInput,
   ): Effect.Effect<AgentAutoContinueSettings, AgentHostSettingsFailure>;
+  readCompactionSize(agentId: string): AgentCompactionSizeSettings;
+  updateCompactionSize(
+    input: UpdateAgentCompactionSizeInput,
+  ): Effect.Effect<AgentCompactionSizeSettings, AgentHostSettingsFailure>;
   readEmailSend(agentId: string): Effect.Effect<AgentEmailSendSettings, AgentHostSettingsFailure>;
   updateEmailSend(input: UpdateAgentEmailSendInput): Effect.Effect<AgentEmailSendSettings, AgentHostSettingsFailure>;
   readBuiltinMemory(agentId: string): AgentBuiltinMemorySettings;
@@ -187,6 +193,17 @@ export function createAgentHostSettings({
     yield* sync(() => requireAgent(agentId));
     const agent = yield* agents.updateAgent({ agentId, autoContinue: next }).pipe(toAgentHostSettingsFailure);
     return autoContinue(agent);
+  });
+  const compactionSize = (agent: AgentSummary): AgentCompactionSizeSettings => ({
+    compactChatsAt: agent.compactChatsAt ?? null,
+  });
+  const updateCompactionSize = Effect.fn("AgentHostSettings.updateCompactionSize")(function* ({
+    agentId,
+    compactChatsAt,
+  }: UpdateAgentCompactionSizeInput) {
+    yield* sync(() => requireAgent(agentId));
+    const agent = yield* agents.updateAgent({ agentId, compactChatsAt }).pipe(toAgentHostSettingsFailure);
+    return compactionSize(agent);
   });
   const toEmailFailure = Effect.mapError((cause: unknown) => new AgentHostSettingsFailure({ cause }));
   const readEmailSend = Effect.fn("AgentHostSettings.readEmailSend")(function* (agentId: string) {
@@ -335,6 +352,8 @@ export function createAgentHostSettings({
     updatePlanCard: (input) => updatePlanCard(input).pipe(Effect.uninterruptible),
     readAutoContinue: (agentId) => autoContinue(requireAgent(agentId)),
     updateAutoContinue: (input) => updateAutoContinue(input).pipe(Effect.uninterruptible),
+    readCompactionSize: (agentId) => compactionSize(requireAgent(agentId)),
+    updateCompactionSize: (input) => updateCompactionSize(input).pipe(Effect.uninterruptible),
     readEmailSend: (agentId) => readEmailSend(agentId),
     updateEmailSend: (input) => updateEmailSend(input).pipe(Effect.uninterruptible),
     readBuiltinMemory: (agentId) => builtinMemory(requireAgent(agentId)),

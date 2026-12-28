@@ -63,6 +63,7 @@ export const SETTING_LINK_SCOPES = {
   "agent.starts-new-chats": "agent",
   "agent.plan-card": "agent",
   "agent.auto-continue": "agent",
+  "agent.compaction-size": "agent",
   "agent.builtin-memory": "agent",
 } as const satisfies Record<string, "app" | "agent">;
 

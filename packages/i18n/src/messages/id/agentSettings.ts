@@ -262,6 +262,7 @@ export const messages = {
   "agentSettings.autoContinue.title": "Lanjutkan pekerjaan yang belum selesai",
   "agentSettings.autoContinue.description":
     "Setelah balasan, OpenBot memeriksa apakah permintaan sudah selesai dan dapat menjalankan agen lagi. Jika nonaktif, agen berhenti setelah balasannya.",
+  "agentSettings.compactionSize.provider": "Sama dengan penyedia",
   "agentSettings.quickAcknowledgement.title": "Tampilkan rencana sebelum tugas panjang",
   "agentSettings.quickAcknowledgement.description": "Sebelum memulai tugas panjang, agen menampilkan rencananya.",
   "agentSettings.emailSendWithoutAsking.title": "Kirim email tanpa bertanya",

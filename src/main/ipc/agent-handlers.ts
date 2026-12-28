@@ -1423,7 +1423,8 @@ export function agentIpcHandlers({
             input.fastMode !== undefined ||
             input.ultrafast !== undefined ||
             input.memory !== undefined ||
-            input.autoContinue !== undefined
+            input.autoContinue !== undefined ||
+            input.compactChatsAt !== undefined
           ) {
             throw new Error(sourceText("error.agent.settingsLocalOnly"));
           }

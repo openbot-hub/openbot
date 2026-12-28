@@ -273,6 +273,7 @@ export const messages = {
   "agentSettings.autoContinue.title": "Onafgemaakt werk voortzetten",
   "agentSettings.autoContinue.description":
     "Na een antwoord controleert OpenBot of het verzoek klaar is en kan het de agent opnieuw starten. Als dit uit staat, stopt de agent na zijn antwoord.",
+  "agentSettings.compactionSize.provider": "Zelfde als aanbieder",
   "agentSettings.quickAcknowledgement.title": "Plan tonen vóór lange taken",
   "agentSettings.quickAcknowledgement.description": "Vóór een lange taak toont de agent zijn plan.",
   "agentSettings.emailSendWithoutAsking.title": "E-mail verzenden zonder te vragen",

@@ -477,6 +477,7 @@ export const messages = {
   "mobile.agent.autoContinue.label": "继续未完成的工作",
   "mobile.agent.autoContinue.footer":
     "回复后，OpenBot 会检查请求是否已完成，并可能再次启动助手。关闭后，助手会在回复后停止。",
+  "mobile.agent.compactionSize.provider": "与服务商相同",
   "mobile.agent.planCard.label": "长任务开始前显示计划",
   "mobile.agent.planCard.footer": "长任务开始前，助手会先显示计划。10 秒后或你点按“开始”时，任务开始。",
   "mobile.agent.memorySource.title": "记忆",

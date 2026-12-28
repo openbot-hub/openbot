@@ -73,6 +73,11 @@ export const AGENT_SETTING_LINK_ROWS: Record<AgentSettingLinkId, AgentSettingLin
     page: "advanced",
     match: "agentSettings.autoContinue.title",
   },
+  "agent.compaction-size": {
+    title: "provider.settings.compactWindow",
+    page: "advanced",
+    match: "provider.settings.compactWindow",
+  },
   "agent.builtin-memory": {
     title: "agentSettings.builtinMemory.title",
     page: "advanced",

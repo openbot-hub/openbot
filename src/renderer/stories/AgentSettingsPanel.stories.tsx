@@ -21,6 +21,7 @@ const meta = {
     newChatEditable: true,
     quickAcknowledgementEditable: true,
     autoContinueEditable: true,
+    compactionSizeEditable: true,
     browserProfiles: {
       profiles: [
         { id: "0a1b2c3d4e5f60718293a4b5c6d7e8f9", name: "Client A", hue: 215 },
@@ -123,6 +124,7 @@ export const RemoteAgent: Story = {
     newChatEditable: false,
     quickAcknowledgementEditable: false,
     autoContinueEditable: false,
+    compactionSizeEditable: false,
     browserProfiles: undefined,
   },
 };

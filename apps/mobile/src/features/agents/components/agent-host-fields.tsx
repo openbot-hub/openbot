@@ -4,6 +4,7 @@ import {
   AGENT_TASK_LIMIT_MAX,
   type AgentAutoContinueSettings,
   type AgentBuiltinMemorySettings,
+  type AgentCompactionSizeSettings,
   type AgentEmailSendSettings,
   type AgentHostSettings,
   type AgentModelOption,
@@ -16,6 +17,8 @@ import {
   agentProviderName,
   type BusyMessageMode,
   canAdministerServer,
+  claudeCompactWindowSizes,
+  isContextCompactionSizeProvider,
   type UpdateAgentHostSettingsInput,
   type UpdateAgentSpeedInput,
 } from "@openbot/contracts/ipc";
@@ -73,6 +76,7 @@ export function useAgentHostRecord<Settings extends object, Input extends Partia
     | "new-chat"
     | "plan-card"
     | "auto-continue"
+    | "compaction-size"
     | "email-send"
     | "builtin-memory"
     | "memory-source"
@@ -346,6 +350,58 @@ export function AgentAutoContinueField(props: AgentHostFieldsProps) {
           dark={theme === "dark"}
           onValueChange={(autoContinue) => void save(current, { autoContinue })}
         />
+      </SettingsRow>
+      <RowSaveError error={error} cause={errorCause} />
+    </SettingsGroupRow>
+  );
+}
+
+type CompactionSizeChoice = "provider" | `${number}`;
+
+function compactionSizeChoice(tokens: number | null): CompactionSizeChoice {
+  return tokens === null ? "provider" : `${tokens}`;
+}
+
+export function AgentCompactionSizeField(props: AgentHostFieldsProps) {
+  const { t, format } = useText();
+  const { theme } = useUniwind();
+  const workspace = useMobileWorkspaceActions();
+  const { current, enabled, error, errorCause, save } = useAgentHostRecord<
+    AgentCompactionSizeSettings,
+    AgentCompactionSizeSettings
+  >(props, "compaction-size", workspace.loadAgentCompactionSize, workspace.updateAgentCompactionSize);
+  const { provider } = props.agent;
+  if (!current || !isContextCompactionSizeProvider(provider)) return null;
+  const choice = compactionSizeChoice(current.compactChatsAt);
+  const label = t("mobile.server.providers.compactWindow");
+  return (
+    <SettingsGroupRow>
+      <SettingsRow
+        description={
+          provider === "claude"
+            ? t("mobile.server.providers.compactWindowHint")
+            : t("mobile.server.providers.compactWindowOpenBotHint")
+        }
+        trailing={
+          <SettingsPicker<CompactionSizeChoice>
+            value={choice}
+            options={claudeCompactWindowSizes(current.compactChatsAt).map((size) => ({
+              value: compactionSizeChoice(size),
+              label:
+                size === null
+                  ? t("mobile.agent.compactionSize.provider")
+                  : t("mobile.server.providers.compactWindowTokens", { size: format.compact(size) }),
+            }))}
+            enabled={enabled}
+            dark={theme === "dark"}
+            label={label}
+            onChange={(next) => {
+              if (next !== choice) void save(current, { compactChatsAt: next === "provider" ? null : Number(next) });
+            }}
+          />
+        }
+      >
+        <Typography.Paragraph>{label}</Typography.Paragraph>
       </SettingsRow>
       <RowSaveError error={error} cause={errorCause} />
     </SettingsGroupRow>
