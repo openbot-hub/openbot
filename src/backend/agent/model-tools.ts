@@ -479,6 +479,17 @@ function listedAccountId(
   return rows.find((account) => account.id === DEFAULT_PROVIDER_ACCOUNT_ID && account.usesApiKey)?.id ?? accountId;
 }
 
+export function requireListedAccount(
+  provider: AgentProvider,
+  accountId: string,
+  rows: readonly ProviderAccountStatus[] | undefined,
+): void {
+  if (accountId === DEFAULT_PROVIDER_ACCOUNT_ID || rows?.some((account) => account.id === accountId)) return;
+  throw new AgentSettingsRefused(
+    sourceText("error.provider.accountNotFound", { provider: agentProviderName(provider) }),
+  );
+}
+
 export function providerAccountIdForEmail(rows: readonly ProviderAccountStatus[] | undefined, email: string): string {
   const wanted = email.trim().toLowerCase();
   const matches = (rows ?? []).filter((account) => account.email?.trim().toLowerCase() === wanted);
