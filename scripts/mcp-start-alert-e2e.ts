@@ -3,8 +3,6 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   COMPUTER_USE_MCP_SERVER_ID,
@@ -22,11 +20,13 @@ import { codexMcpFailureKind, MCP_PROVIDER_FAILURE_TEXT } from "../src/backend/a
 import type { AgentClient } from "../src/backend/agent-client";
 import { ClaudeAgentClient } from "../src/backend/claude-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { callMcpServerTool, inspectMcpServer } from "../src/backend/mcp-probe";
 import {
   acpMcpServers,
   codexMcpServers,
   type McpEndpointSource,
   type McpServerDrop,
+  NO_MCP_TOOL_RUNTIMES,
   usableMcpServer,
 } from "../src/backend/mcp-provider-shapes";
 import { McpServerStore } from "../src/backend/mcp-server-store";
@@ -198,18 +198,18 @@ async function claudeWithRefusedTool(): Promise<NonNullable<typeof report.claude
   );
   clients.push(client);
   client.start();
-  const reader = new Client({ name: "e2e", version: "1" });
   try {
     await startThread(client, { cwd: root });
     assert.ok(given, "Claude gets the app.");
-    await reader.connect(
-      new StreamableHTTPClientTransport(new URL(given.url), { requestInit: { headers: given.headers ?? {} } }),
-    );
-    const { tools } = await reader.listTools();
-    const called = await reader.callTool({ name: "read_note", arguments: {} });
-    return { listed: tools.map(({ name }) => name), called: JSON.stringify(called.content), drops };
+    const handed: McpServerConfig = {
+      ...notes,
+      url: given.url,
+      headers: Object.entries(given.headers ?? {}).map(([name, value]) => ({ key: name, value })),
+    };
+    const { tools } = await runCauseEffect(inspectMcpServer(handed));
+    const called = await runCauseEffect(callMcpServerTool(handed, "read_note", {}, NO_MCP_TOOL_RUNTIMES));
+    return { listed: tools, called: JSON.stringify(called), drops };
   } finally {
-    await reader.close();
     app.closeAllConnections();
     app.close();
   }

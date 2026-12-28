@@ -90,8 +90,7 @@ export class McpToolCheck {
     own: readonly string[] = [],
     form?: (name: string) => string,
   ) {
-    const now = Date.now();
-    for (const [key, check] of this.#checks) if (check.until <= now) this.#checks.delete(key);
+    this.#forgetExpired();
     const refused = new Set(offered.dropped.map((drop) => drop.name));
     const candidates = servers.filter((server): server is ResolvedMcpServer => {
       const { config } = server;
@@ -123,6 +122,7 @@ export class McpToolCheck {
     this: McpToolCheck,
     servers: readonly UsableMcpServer[],
   ) {
+    this.#forgetExpired();
     const candidates = servers.filter(
       (server): server is ResolvedMcpServer =>
         server.error === undefined && server.config.transport === "http" && !isBuiltIn(server.config),
@@ -138,6 +138,11 @@ export class McpToolCheck {
       return [{ server: name, accepts: this.#accepts, drop }];
     });
   });
+
+  #forgetExpired(): void {
+    const now = Date.now();
+    for (const [key, check] of this.#checks) if (check.until <= now) this.#checks.delete(key);
+  }
 
   readonly #accepts: McpToolFilter["accepts"] = (name, schema, tool) => rules[this.kind](name, schema, tool) === null;
 
