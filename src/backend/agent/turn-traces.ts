@@ -22,11 +22,17 @@ export interface ToolOutcome {
   picture: boolean;
 }
 
+interface StreamedText {
+  parts: ConversationTraceStep[];
+  lastTextAt: string;
+}
+
 interface RunningTrace {
   provider: AgentProviderId;
   startedAt: string;
   steps: Map<string, ConversationTraceStep>;
   toolStepsPastLimit: Map<string, ConversationTraceStep>;
+  texts: Map<string, StreamedText>;
   outcomes: Map<string, ToolOutcome>;
   commands: Set<string>;
   startedTools: Set<string>;
@@ -35,6 +41,7 @@ interface RunningTrace {
 }
 
 const TOOL_STEPS_PAST_LIMIT = 30;
+const TOOL_WAIT_MS = 2_000;
 
 function keepNewest(steps: Map<string, ConversationTraceStep>, step: ConversationTraceStep): void {
   steps.set(step.id, step);
@@ -42,6 +49,13 @@ function keepNewest(steps: Map<string, ConversationTraceStep>, step: Conversatio
     if (steps.size <= TOOL_STEPS_PAST_LIMIT) break;
     steps.delete(oldest);
   }
+}
+
+function waitedForTool(trace: RunningTrace, since: string, now: string): boolean {
+  return (
+    Date.parse(now) - Date.parse(since) >= TOOL_WAIT_MS &&
+    [...trace.steps.values()].some((step) => step.kind === "tool" && (step.endedAt === null || step.endedAt > since))
+  );
 }
 
 function measuredSteps(trace: RunningTrace, end: string) {
@@ -84,6 +98,7 @@ export class TurnTraces {
       startedAt,
       steps: new Map(),
       toolStepsPastLimit: new Map(),
+      texts: new Map(),
       outcomes: new Map(),
       commands: new Set(),
       startedTools: new Set(),
@@ -122,10 +137,20 @@ export class TurnTraces {
     const trace = this.#turns.get(turnId);
     if (!trace || !itemId || itemId.length > INPUT_LIMITS.identifier) return;
     const now = new Date().toISOString();
-    let step = trace.steps.get(itemId) ?? trace.toolStepsPastLimit.get(itemId);
+    const text = trace.texts.get(itemId);
+    let stepId = itemId;
+    let step = text?.parts.at(-1) ?? trace.steps.get(itemId) ?? trace.toolStepsPastLimit.get(itemId);
+    if (text && step?.endedAt === null && waitedForTool(trace, text.lastTextAt, now)) {
+      step.endedAt = text.lastTextAt;
+      if (!event.completed) {
+        stepId = `${itemId}:${text.parts.length + 1}`;
+        if (stepId.length > INPUT_LIMITS.identifier) return;
+        step = undefined;
+      }
+    }
     if (!step) {
-      step = { id: itemId, kind, startedAt: now, endedAt: null };
-      if (trace.steps.size < CONVERSATION_TRACE_STEP_LIMIT) trace.steps.set(itemId, step);
+      step = { id: stepId, kind, startedAt: now, endedAt: null };
+      if (trace.steps.size < CONVERSATION_TRACE_STEP_LIMIT) trace.steps.set(stepId, step);
       else {
         trace.limited = true;
         if (kind !== "tool") return;
@@ -133,6 +158,11 @@ export class TurnTraces {
       }
     }
     if (step.kind !== "tool") step.kind = kind;
+    if (text) {
+      if (text.parts.at(-1) !== step) text.parts.push(step);
+      for (const part of text.parts) part.kind = kind;
+      if (!event.completed) text.lastTextAt = now;
+    } else if (kind === "message" && !event.completed) trace.texts.set(itemId, { parts: [step], lastTextAt: now });
     if (kind === "tool" && event.text && (step.text === undefined || (!event.completed && step.endedAt === null)))
       step.text = event.text.slice(0, CONVERSATION_TRACE_TEXT_LIMIT);
     if (kind === "tool" && step.toolName === undefined && event.toolName)
