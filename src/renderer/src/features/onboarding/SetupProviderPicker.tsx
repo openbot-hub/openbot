@@ -377,6 +377,7 @@ export function createSetupProviders(
         options.find((provider) => providerReady(provider)) ??
         options.find((provider) => provider.state === "sign-in-required" && !provider.freeModels) ??
         options.find((provider) => provider.freeModels && provider.runtimeStatus);
+      if (savedProvider && ready?.id !== savedProvider) setCustomSelected(false);
       setSelectedProvider(ready?.id ?? null);
     },
   );
