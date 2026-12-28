@@ -401,6 +401,83 @@ assert.equal(expiryWarnings, 1);
 assert.equal(discarded.deleted, true);
 assert.equal(discarded.recoveryAvailable(owner.id), false);
 await assert.rejects(runCauseEffect(discarded.recover(standaloneActions, () => false, "restore")));
+const accountServersFile = join(root, "account-servers.json");
+const addressServer = {
+  id: "office",
+  name: "office",
+  apiUrl: "https://office.invalid",
+  username: "person",
+  encryptedToken: "",
+  fingerprint: fingerprint("office"),
+  remoteDesktopAvailable: false,
+  role: "member" as const,
+};
+const joinedServer = (id: string) => ({
+  id,
+  name: id,
+  apiUrl: "",
+  username: "",
+  encryptedToken: "",
+  publicKey: `key-${id}`,
+  fingerprint: fingerprint(`key-${id}`),
+  remoteDesktopAvailable: false,
+  role: "member" as const,
+  transport: "webrtc-v2" as const,
+});
+await writeFile(
+  accountServersFile,
+  JSON.stringify({
+    version: 2,
+    activeServerId: "a-2",
+    servers: [addressServer, joinedServer("a-2"), joinedServer("a-1")],
+  }),
+);
+let signedInAccount = "account-a";
+let savedAccounts = new Set(["account-b"]);
+async function openAccountServers() {
+  const servers = new RemoteServerManager(accountServersFile, cipher, {
+    ...account,
+    getAccountId: () => signedInAccount,
+    savedAccountIds: () => savedAccounts,
+  });
+  await runCauseEffect(servers.initialize());
+  return servers;
+}
+function changeAccount(servers: RemoteServerManager, accountId: string) {
+  savedAccounts = new Set(["account-a", "account-b"].filter((id) => id !== accountId));
+  signedInAccount = accountId;
+  servers.openSignedInAccount();
+}
+function serversOf(servers: RemoteServerManager) {
+  return servers
+    .list()
+    .map((server) => server.id)
+    .join();
+}
+const accountServers = await openAccountServers();
+assert.equal(accountServers.activeServerId, "a-2");
+const serversOfA = serversOf(accountServers);
+assert.ok(serversOfA.endsWith("a-2,a-1"), serversOfA);
+changeAccount(accountServers, "account-b");
+assert.equal(accountServers.activeServerId, LOCAL_SERVER_ID);
+assert.ok(!serversOf(accountServers).includes("a-"), "a second account must not see the servers of the first");
+assert.ok(serversOf(accountServers).includes("office"), "a server with an address must stay for all accounts");
+await runCauseEffect(accountServers.stop());
+const restartedAccountServers = await openAccountServers();
+assert.ok(!serversOf(restartedAccountServers).includes("a-"));
+changeAccount(restartedAccountServers, "account-a");
+assert.equal(serversOf(restartedAccountServers), serversOfA, "the server order must survive a switch and a restart");
+assert.equal(restartedAccountServers.activeServerId, "a-2");
+await runCauseEffect(restartedAccountServers.stop());
+const accountStore = new RemoteServerStore({ path: accountServersFile, cipher });
+await runCauseEffect(accountStore.load());
+assert.equal(accountStore.accountId, "account-a");
+assert.equal(accountStore.require("a-1").publicKey, "key-a-1", "the pinned host key must survive a switch");
+accountStore.openAccount("account-b");
+accountStore.keepAccounts(new Set());
+accountStore.openAccount("account-a");
+assert.ok(!accountStore.has("a-1"), "a removed account must not keep its servers");
+
 await writeFile(
   join(out, "report.json"),
   JSON.stringify(
@@ -420,6 +497,7 @@ await writeFile(
       moved: moved.size,
       retried: failures,
       remainingServers: after.list().length,
+      serversPerAccount: true,
     },
     null,
     2,

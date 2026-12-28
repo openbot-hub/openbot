@@ -284,6 +284,49 @@ export class RemoteServerStore implements RemoteServerDirectory {
     yield* this.persist();
   });
 
+  get accountId(): string | null {
+    return this.#state.accountId;
+  }
+
+  openAccount(accountId: string): boolean {
+    const state = this.#state;
+    if (state.accountId === accountId) return false;
+    if (state.accountId === null) {
+      state.accountId = accountId;
+      return false;
+    }
+    const opened = state.otherAccounts[accountId];
+    const { [accountId]: _opened, ...otherAccounts } = state.otherAccounts;
+    const computerServers = state.servers.filter((server) => server.transport !== "webrtc-v2");
+    const computerServerIds = new Set(computerServers.map((server) => server.id));
+    state.otherAccounts = {
+      ...otherAccounts,
+      [state.accountId]: {
+        activeServerId: state.activeServerId,
+        servers: state.servers,
+        computerSharing: state.computerSharing,
+      },
+    };
+    state.accountId = accountId;
+    state.servers = accountServers(opened?.servers ?? [], computerServers);
+    state.computerSharing = {
+      ...opened?.computerSharing,
+      ...Object.fromEntries(
+        Object.entries(state.computerSharing).filter(([serverId]) => computerServerIds.has(serverId)),
+      ),
+    };
+    const selected = opened?.activeServerId ?? state.activeServerId;
+    this.setActiveServerId(this.has(selected) ? selected : LOCAL_SERVER_ID);
+    this.#selectFallback();
+    return true;
+  }
+
+  keepAccounts(accountIds: ReadonlySet<string>): void {
+    this.#state.otherAccounts = Object.fromEntries(
+      Object.entries(this.#state.otherAccounts).filter(([accountId]) => accountIds.has(accountId)),
+    );
+  }
+
   muteState(serverId: string, now = Date.now()): { muted: boolean; mutedUntil: number | null } {
     if (this.#state.mutedServerIds.includes(serverId)) return { muted: true, mutedUntil: null };
     const mutedUntil = this.#state.serverNotifications[serverId]?.mutedUntil;
@@ -453,7 +496,9 @@ export class RemoteServerStore implements RemoteServerDirectory {
             mutedServerIds: [...this.#state.mutedServerIds],
             serverNotifications: structuredClone(this.#state.serverNotifications),
             browserEgressServerIds: [...this.#state.browserEgressServerIds],
-            computerSharing: { ...this.#state.computerSharing },
+            computerSharing: {
+              ...(snapshot.accountId === this.#state.accountId ? this.#state : snapshot).computerSharing,
+            },
             computerId: this.#state.computerId,
             computerName: this.#state.computerName,
           }),
@@ -468,6 +513,20 @@ export class RemoteServerStore implements RemoteServerDirectory {
   ): Effect.fn.Return<void, RemoteWorkflowError> {
     yield* writeJsonFileAtomically(this.#path, serializeStoredRemoteServers(snapshot)).pipe(toRemoteWorkflowError);
   });
+}
+
+function accountServers(
+  saved: readonly StoredRemoteServer[],
+  computerServers: readonly StoredRemoteServer[],
+): StoredRemoteServer[] {
+  const remaining = new Map(computerServers.map((server) => [server.id, server]));
+  const servers = saved.flatMap((server) => {
+    const onComputer = remaining.get(server.id);
+    remaining.delete(server.id);
+    if (onComputer) return [onComputer];
+    return server.transport === "webrtc-v2" ? [server] : [];
+  });
+  return [...servers, ...remaining.values()];
 }
 
 function withServerEntry(

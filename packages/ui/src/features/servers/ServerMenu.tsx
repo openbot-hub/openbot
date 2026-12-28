@@ -20,6 +20,7 @@ import {
 import { SwapLabel } from "@openbot/ui/components/SwapLabel";
 import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 import { useText } from "../../text";
+import { AccountSelector, type AccountsMenu } from "../account/AccountMenu";
 import { CreditAmount, CreditIcon } from "../credits/CreditIcon";
 import { type CreditsMenu, creditsServer, singleServerCreditSummary } from "../credits/credits-store";
 import { type WrappedEntryProps, WrappedMenuCard } from "../wrapped/WrappedEntry";
@@ -71,6 +72,7 @@ export interface ServerMenuProps extends ServerActionCallbacks {
   rail?: boolean;
   credits?: CreditsMenu | undefined;
   wrapped?: WrappedEntryProps | undefined;
+  accounts?: AccountsMenu | undefined;
 }
 
 function isContextMenuKey(event: KeyboardEvent): boolean {
@@ -155,6 +157,27 @@ export function ServerMenu(props: ServerMenuProps) {
           onOpen={() => props.credits?.onOpen(target().serverId)}
         />
       )}
+    </Show>
+  );
+  const creditsRow = () => (
+    <Show when={creditBalance()}>
+      {(target) => (
+        <DropdownMenu.Item
+          aria-label={[
+            t("billing.credits.title"),
+            t("billing.credits.amount", { count: target().balance, amount: format.number(target().balance) }),
+          ].join(", ")}
+          onSelect={() => props.credits?.onOpen(target().serverId)}
+        >
+          <span>{t("billing.credits.title")}</span>
+          <CreditAmount credits={target().balance} class="ui-menu-trailing server-menu-credit-value" />
+        </DropdownMenu.Item>
+      )}
+    </Show>
+  );
+  const accountCredits = () => (
+    <Show when={props.accounts} fallback={creditsCard()}>
+      {creditsRow()}
     </Show>
   );
   const wrappedCard = () => (
@@ -288,12 +311,16 @@ export function ServerMenu(props: ServerMenuProps) {
           </MotionTooltip>
         </Show>
         <DropdownMenu.Portal>
-          <DropdownMenu.Content class="agent-context-menu server-menu" aria-label={t("server.menu.label")}>
+          <DropdownMenu.Content
+            class={["agent-context-menu server-menu", { "server-menu-accounts": props.accounts !== undefined }]}
+            aria-label={t("server.menu.label")}
+          >
+            <Show when={props.accounts}>{(accounts) => <AccountSelector accounts={accounts()} />}</Show>
             <Show
               when={props.view === "menu"}
               fallback={
                 <>
-                  {creditsCard()}
+                  {accountCredits()}
                   {wrappedCard()}
                   <Show when={props.onOpenSettings ? activeServer() : undefined}>
                     {(server) => (
@@ -324,11 +351,13 @@ export function ServerMenu(props: ServerMenuProps) {
                   </For>
                 )}
               </Show>
-              {creditsCard()}
+              {accountCredits()}
               {wrappedCard()}
-              <div class="ui-menu-label" aria-hidden="true">
-                {t("server.rail.label")}
-              </div>
+              <Show when={!props.accounts}>
+                <div class="ui-menu-label" aria-hidden="true">
+                  {t("server.rail.label")}
+                </div>
+              </Show>
               <div class="server-menu-list">
                 <For each={props.servers} keyed={(server) => server.id}>
                   {(server) => (
@@ -387,6 +416,9 @@ export function ServerMenu(props: ServerMenuProps) {
                 </For>
                 <HiddenServerFolderItem servers={props.hiddenServers ?? []} />
               </div>
+              <Show when={props.accounts && props.onAdd}>
+                <DropdownMenu.Separator />
+              </Show>
               <Show when={props.onAdd}>
                 <DropdownMenu.Item class="server-menu-add" onSelect={() => props.onAdd?.()}>
                   <span class="server-menu-add-circle" aria-hidden="true">

@@ -765,7 +765,7 @@ over stdio. When the owner publishes OpenBot, its authenticated Team API stays o
 protocol v3 carries RPC, events, and binary files to desktop and mobile clients. Expo Go hosts the
 mobile `RTCPeerConnection` in a hidden Expo DOM component, so mobile uses the same encrypted transport
 without a custom native development build. The account flow connects to
-the configured HTTPS Cloudflare API. The client stores only an encrypted OpenBot session token. One-time codes expire after
+the configured HTTPS Cloudflare API. The client stores only encrypted OpenBot session tokens, one for each account that the user added. One-time codes expire after
 10 minutes and are stored only as hashes. A daily maintenance task removes expired or consumed
 authentication records from D1. The embedded browser uses a separate sandboxed Electron session and
 cannot access `window.openbot` or managed local attachments.

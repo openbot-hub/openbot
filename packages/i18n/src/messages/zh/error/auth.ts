@@ -8,6 +8,7 @@ export const messages = {
     "此网络上的防火墙或代理阻止了 OpenBot 访问 {host}。请让网络管理员允许 {host}，然后重试。",
   "error.auth.signInFirst": "请先登录你的 OpenBot 账户。",
   "error.auth.signInRequired": "需要登录。",
+  "error.auth.accountNotSaved": "OpenBot 无法保存此账号。请尝试重新登录。",
   "error.auth.chatColorUnavailable": "账户服务暂不支持聊天颜色。请稍后重试。",
   "error.auth.accountChangedDuringRegister": "注册该服务器期间，已登录的账户发生了变化。",
   "error.auth.hostCredentialUnavailable": "远程主机的凭据不可用。请重新注册该主机。",

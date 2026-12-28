@@ -8,6 +8,7 @@ export const messages = {
     "Firewall atau proksi di jaringan ini memblokir akses OpenBot ke {host}. Minta administrator jaringan mengizinkan akses ke {host}, lalu coba lagi.",
   "error.auth.signInFirst": "Masuk ke OpenBot terlebih dahulu.",
   "error.auth.signInRequired": "Anda harus masuk.",
+  "error.auth.accountNotSaved": "OpenBot tidak dapat menyimpan akun ini. Coba masuk lagi.",
   "error.auth.chatColorUnavailable": "Layanan akun belum mendukung warna obrolan. Coba lagi nanti.",
   "error.auth.accountChangedDuringRegister": "Akun yang digunakan untuk masuk berubah saat server ini didaftarkan.",
   "error.auth.hostCredentialUnavailable": "Kredensial host jarak jauh tidak tersedia. Daftarkan ulang host.",

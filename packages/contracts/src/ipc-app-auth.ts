@@ -324,6 +324,19 @@ export type CentralAuthState =
   | { status: "signed_in"; user: CentralAuthUser }
   | { status: "error"; issue: CentralAuthIssue };
 
+export interface SavedAccount {
+  id: string;
+  email: string;
+  name: string | null;
+  avatarUrl: string | null;
+  expired: boolean;
+}
+
+export interface SavedAccountsState {
+  accounts: SavedAccount[];
+  adding: CentralAuthState | null;
+}
+
 export interface CompanySignInConnection {
   issuer: string;
   clientId: string;

@@ -8,6 +8,10 @@ export const messages = {
   "account.menu.signingOut": "Abmeldung läuft…",
   "account.menu.updateFailed": "OpenBot konnte nicht aktualisiert werden.",
   "account.menu.signOutFailed": "Die Abmeldung ist fehlgeschlagen.",
+  "account.switch.label": "Konto wechseln",
+  "account.switch.add": "Konto hinzufügen",
+  "account.switch.signInAgain": "Erneut anmelden",
+  "account.switch.failed": "Das Konto konnte nicht gewechselt werden.",
   "account.usage.title": "Nutzung",
   "account.usage.refreshing": "Wird aktualisiert",
   "account.usage.refreshTitle": "Nutzungsdaten aktualisieren",
@@ -86,6 +90,7 @@ export const messages = {
   "account.login.checkDelivery": "Zustellung prüfen",
   "account.login.checkAgainIn": "In {time} erneut prüfen",
   "account.login.sendCode": "Anmeldecode senden",
+  "account.login.continueAs": "Weiter als",
   "account.login.tryAgainIn": "In {time} erneut versuchen",
   "account.login.tryAgainInHours": {
     one: "In {count} Stunde erneut versuchen",

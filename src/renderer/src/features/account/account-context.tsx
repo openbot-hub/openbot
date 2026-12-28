@@ -6,6 +6,7 @@ import {
   type AvatarImageInput,
   type CentralAuthState,
   keepUsageCredits,
+  type SavedAccountsState,
   withReadCredits,
 } from "@openbot/contracts/ipc";
 import { currentText } from "@openbot/ui/text";
@@ -44,6 +45,10 @@ const Auth = createSimpleContext({
   name: "Auth",
   init: () => {
     const [centralAuth, setCentralAuth] = createSignal<CentralAuthState>({ status: "loading" });
+    const [savedAccountsState, setSavedAccountsState] = createSignal<SavedAccountsState>({
+      accounts: [],
+      adding: null,
+    });
     const [authSuccessVisible, setAuthSuccessVisible] = createSignal(false);
     const [accountUsageState, setAccountUsageState] = createStore<{
       targetKey: string | null;
@@ -98,15 +103,56 @@ const Auth = createSimpleContext({
       return unsubscribe;
     });
 
+    onSettled(() => {
+      let changed = false;
+      const unsubscribe = accountPort().auth.onAccountsChanged((state) => {
+        changed = true;
+        flush(() => {
+          setSavedAccountsState(state);
+        });
+      });
+      void accountPort()
+        .auth.getAccounts()
+        .then((state) => {
+          if (!changed) setSavedAccountsState(state);
+        })
+        .catch(() => undefined);
+      return unsubscribe;
+    });
+
+    const [addingEmail, setAddingEmail] = createSignal("");
+    const savedAccounts = () => savedAccountsState().accounts;
+    const addingAccount = () => savedAccountsState().adding;
+
+    function confirmAccount(accountId: string): Promise<boolean> {
+      setAddingEmail(savedAccounts().find((account) => account.id === accountId)?.email ?? "");
+      return accountPort().auth.confirmAccount(accountId);
+    }
+
+    function switchAccount(accountId: string): Promise<void> {
+      setAddingEmail(savedAccounts().find((account) => account.id === accountId)?.email ?? "");
+      return accountPort().auth.switchAccount(accountId);
+    }
+
+    function startAddingAccount(): Promise<void> {
+      setAddingEmail("");
+      return accountPort().auth.startAddingAccount();
+    }
+
+    function signInStateApplier(): (state: CentralAuthState) => void {
+      return addingAccount() ? () => undefined : applyCentralAuthState;
+    }
+
     async function requestEmailCode(email: string): Promise<void> {
       const analytics = desktopAnalytics.anonymousScope();
+      const applySignInState = signInStateApplier();
       try {
         const state = await accountPort().auth.requestEmailCode(email);
         analytics.track("account_sign_in_started", {
           result: state.status === "code_sent" || state.status === "company_sign_in" ? state.status : "failed",
           ...(state.status === "error" ? { failure_code: authFailureCode(state.issue.code) } : {}),
         });
-        applyCentralAuthState(state);
+        applySignInState(state);
       } catch (error) {
         analytics.track("account_sign_in_started", {
           result: "failed",
@@ -117,7 +163,8 @@ const Auth = createSimpleContext({
     }
 
     async function openCompanySignIn(): Promise<void> {
-      applyCentralAuthState(await accountPort().auth.openCompanySignIn());
+      const applySignInState = signInStateApplier();
+      applySignInState(await accountPort().auth.openCompanySignIn());
     }
 
     function openHumanCheck(): Promise<boolean> {
@@ -125,19 +172,21 @@ const Auth = createSimpleContext({
     }
 
     async function retryCentralAccount(): Promise<void> {
-      applyCentralAuthState({ status: "loading" });
-      applyCentralAuthState(await accountPort().auth.retry());
+      const applySignInState = signInStateApplier();
+      applySignInState({ status: "loading" });
+      applySignInState(await accountPort().auth.retry());
     }
 
     async function verifyEmailCode(challengeId: string, code: string, referralCode?: string): Promise<void> {
       const anonymousAnalytics = desktopAnalytics.anonymousScope();
+      const applySignInState = signInStateApplier();
       try {
         const state = await accountPort().auth.verifyEmailCode({
           challengeId,
           code,
           ...(referralCode ? { referralCode } : {}),
         });
-        applyCentralAuthState(state);
+        applySignInState(state);
         desktopAnalytics.track("account_sign_in_completed", {
           result: state.status === "signed_in" ? "succeeded" : "failed",
           ...("issue" in state ? { failure_code: authFailureCode(state.issue?.code) } : {}),
@@ -287,6 +336,13 @@ const Auth = createSimpleContext({
 
     return {
       centralAuth,
+      savedAccounts,
+      addingAccount,
+      addingEmail,
+      confirmAccount,
+      switchAccount,
+      startAddingAccount,
+      cancelAddingAccount: () => accountPort().auth.cancelAddingAccount(),
       signedInAccount,
       visibleSignedInAccount,
       accountUsage,

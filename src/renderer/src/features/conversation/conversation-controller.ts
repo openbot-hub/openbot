@@ -1,11 +1,12 @@
-import type {
-  AgentModelId,
-  AgentProviderId,
-  AgentReasoningEffort,
-  BrowserBounds,
-  BrowserTab,
-  MarketplaceSkillDetail,
-  TurnRetryOffer,
+import {
+  type AgentModelId,
+  type AgentProviderId,
+  type AgentReasoningEffort,
+  type BrowserBounds,
+  type BrowserTab,
+  LOCAL_SERVER_ID,
+  type MarketplaceSkillDetail,
+  type TurnRetryOffer,
 } from "@openbot/contracts/ipc";
 import type { AgentActivityLabel } from "@openbot/ui/features/conversation/AgentActivity";
 import { currentText } from "@openbot/ui/text";
@@ -24,6 +25,8 @@ import {
   appendDraftText,
   appendSkillCreationRequest,
   appendSkillExample,
+  clearStoredQueueEdit,
+  clearStoredThreadQueueEdit,
   EMPTY_DRAFT,
   QUEUE_EDIT_STORAGE_KEY,
   readStoredQueueEdit,
@@ -32,7 +35,13 @@ import {
   type StoredThreadQueueEdit,
   storeThreadQueueEdit,
 } from "./composer-draft";
-import { type StoredComposerDrafts, writeComposerDraftsOnChange } from "./composer-draft-storage";
+import {
+  draftsOfAccount,
+  isServerDraftKey,
+  type StoredComposerDrafts,
+  takeDraftsAccount,
+  writeComposerDraftsOnChange,
+} from "./composer-draft-storage";
 import { composerDraftKey } from "./conversation-keys";
 import { conversationPort, previewPageOwner } from "./conversation-port";
 import type {
@@ -368,7 +377,43 @@ export function createStableConversationState(
     stopComposerTyping();
   });
 
+  let draftsAccountId: string | null = null;
+
+  function closeServerQueueEdits(): void {
+    const agentId = editingAgentId();
+    const serverId = editingServerId();
+    if (agentId && serverId && serverId !== LOCAL_SERVER_ID) {
+      const backup = editingDraftBackup() ?? EMPTY_DRAFT;
+      setDrafts((current) => ({ ...current, [composerDraftKey({ agentId, serverId })]: backup }));
+      setEditingAgentId(null);
+      setEditingServerId(null);
+      setEditingEditId(null);
+      setEditingDeliveryId(null);
+      setEditingDraftBackup(null);
+      setEditingOriginalAttachmentIds([]);
+      setEditingPendingSave(null);
+      if (persistDrafts) clearStoredQueueEdit();
+    }
+    const threadEdit = threadQueueEdit();
+    if (threadEdit && isServerDraftKey(threadEdit.draftKey)) {
+      setThreadDrafts((current) => ({ ...current, [threadEdit.draftKey]: threadEdit.backup }));
+      setThreadQueueEdit(null);
+      if (persistDrafts) clearStoredThreadQueueEdit();
+    }
+  }
+
+  function openAccountDrafts(accountId: string): void {
+    const previous = persistDrafts ? takeDraftsAccount(accountId) : draftsAccountId;
+    draftsAccountId = accountId;
+    if (!previous || previous === accountId) return;
+    closeServerQueueEdits();
+    setDrafts((current) => draftsOfAccount(current, accountId, previous));
+    setChannelDrafts((current) => draftsOfAccount(current, accountId, previous));
+    setThreadDrafts((current) => draftsOfAccount(current, accountId, previous));
+  }
+
   return {
+    openAccountDrafts,
     startSkillCreation(target: { serverId: string; agentId: string }) {
       const key = composerDraftKey(target);
       setDrafts((current) => ({ ...current, [key]: appendSkillCreationRequest(current[key] ?? EMPTY_DRAFT) }));

@@ -52,7 +52,8 @@ const ServerScope = createSimpleContext({
   init: () => {
     const { centralAuth } = useAuth();
     const { setupState } = useSetup();
-    const { servers, activeServerId, initialServersReady, serverLoadRequest, serversLoaded } = useServers();
+    const { servers, activeServerId, initialServersReady, serverLoadRequest, serversLoaded, serversMatchAccount } =
+      useServers();
     const {
       pendingAgentSelection,
       setPendingAgentSelection,
@@ -429,7 +430,7 @@ const ServerScope = createSimpleContext({
     createEffect(
       createMemo(() => {
         const account = signedInAccount();
-        if (!account || !serversLoaded()) return null;
+        if (!account || !serversLoaded() || !serversMatchAccount()) return null;
         return [account, ...servers().flatMap((server) => (server.kind === "remote" ? [server.id] : []))].join("\0");
       }),
       (key) => {

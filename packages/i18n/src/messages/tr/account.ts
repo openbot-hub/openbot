@@ -8,6 +8,10 @@ export const messages = {
   "account.menu.signingOut": "Oturum kapatılıyor…",
   "account.menu.updateFailed": "OpenBot güncellemesi yapılamadı.",
   "account.menu.signOutFailed": "Oturum kapatılamadı.",
+  "account.switch.label": "Hesap değiştir",
+  "account.switch.add": "Hesap ekle",
+  "account.switch.signInAgain": "Tekrar oturum aç",
+  "account.switch.failed": "Hesap değiştirilemedi.",
   "account.usage.title": "Kullanım",
   "account.usage.refreshing": "Yenileme sürüyor",
   "account.usage.refreshTitle": "Kullanım bilgisini yenile",
@@ -86,6 +90,7 @@ export const messages = {
   "account.login.checkDelivery": "Teslimatı sorgula",
   "account.login.checkAgainIn": "{time} sonra yeniden kontrol edin",
   "account.login.sendCode": "Giriş kodu gönder",
+  "account.login.continueAs": "Şu hesapla devam et",
   "account.login.tryAgainIn": "{time} sonra yeniden deneyin",
   "account.login.tryAgainInHours": {
     one: "{count} saat sonra yeniden deneyin",

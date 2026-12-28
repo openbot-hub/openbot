@@ -8,6 +8,10 @@ export const messages = {
   "account.menu.signingOut": "Wylogowywanie…",
   "account.menu.updateFailed": "Nie udało się zaktualizować OpenBot.",
   "account.menu.signOutFailed": "Nie udało się wylogować.",
+  "account.switch.label": "Zmień konto",
+  "account.switch.add": "Dodaj konto",
+  "account.switch.signInAgain": "Zaloguj się ponownie",
+  "account.switch.failed": "Nie udało się zmienić konta.",
   "account.usage.title": "Użycie",
   "account.usage.refreshing": "Odświeżanie",
   "account.usage.refreshTitle": "Odśwież użycie",
@@ -88,6 +92,7 @@ export const messages = {
   "account.login.checkDelivery": "Sprawdź dostarczenie",
   "account.login.checkAgainIn": "Sprawdź ponownie za {time}",
   "account.login.sendCode": "Wyślij kod logowania",
+  "account.login.continueAs": "Kontynuuj jako",
   "account.login.tryAgainIn": "Spróbuj ponownie za {time}",
   "account.login.tryAgainInHours": {
     one: "Spróbuj ponownie za {count} godzinę",

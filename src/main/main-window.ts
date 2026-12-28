@@ -177,6 +177,7 @@ export interface MainWindowController {
   openChatWindow: (target: ChatWindowTarget) => void;
   openEmailWindow: (target: EmailWindowTarget) => void;
   openDashboardWindow: (target: DashboardWindowTarget) => void;
+  closeWindowsOfMissingServers: (serverIds: ReadonlySet<string>) => void;
   openMainWindow: () => BrowserWindow;
   ensureMainWindow: () => Promise<BrowserWindow>;
   loadRenderer: (window: BrowserWindow) => Promise<void>;
@@ -615,6 +616,15 @@ export function createMainWindowController({
     loadSecondaryWindow(window, query, "Could not load the dashboard window");
   }
 
+  function closeWindowsOfMissingServers(serverIds: ReadonlySet<string>): void {
+    const missing = (serverId: string) => serverId !== LOCAL_SERVER_ID && !serverIds.has(serverId);
+    const windowsOfMissing = [
+      ...[...chatWindows.values()].flatMap(({ target, window }) => (missing(target.serverId) ? [window] : [])),
+      ...[...emailWindows, ...dashboardWindows].flatMap(([serverId, window]) => (missing(serverId) ? [window] : [])),
+    ];
+    for (const window of windowsOfMissing) if (!window.isDestroyed()) window.close();
+  }
+
   function openMainWindow(): BrowserWindow {
     const window = createWindow();
     holder.current = window;
@@ -703,6 +713,7 @@ export function createMainWindowController({
     openChatWindow,
     openEmailWindow,
     openDashboardWindow,
+    closeWindowsOfMissingServers,
     openMainWindow,
     ensureMainWindow,
     loadRenderer,

@@ -8,6 +8,10 @@ export const messages = {
   "account.menu.signingOut": "Cerrando sesión…",
   "account.menu.updateFailed": "No se pudo actualizar OpenBot.",
   "account.menu.signOutFailed": "No se pudo cerrar sesión.",
+  "account.switch.label": "Cambiar de cuenta",
+  "account.switch.add": "Añadir cuenta",
+  "account.switch.signInAgain": "Volver a iniciar sesión",
+  "account.switch.failed": "No se pudo cambiar de cuenta.",
   "account.usage.title": "Uso",
   "account.usage.refreshing": "Actualizando",
   "account.usage.refreshTitle": "Actualizar datos de uso",
@@ -86,6 +90,7 @@ export const messages = {
   "account.login.checkDelivery": "Comprobar entrega",
   "account.login.checkAgainIn": "Volver a comprobar en {time}",
   "account.login.sendCode": "Enviar código de acceso",
+  "account.login.continueAs": "Continuar como",
   "account.login.tryAgainIn": "Volver a intentar en {time}",
   "account.login.tryAgainInHours": {
     one: "Volver a intentar en {count} hora",

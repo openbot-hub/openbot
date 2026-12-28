@@ -146,6 +146,8 @@ import {
   type RemoteDesktopTestStatus,
   type RemoteNetworkRouteState,
   type RemoteSessionReusePreference,
+  type SavedAccount,
+  type SavedAccountsState,
   SETUP_HISTORY_LIMIT,
   SETUP_HISTORY_ROLES,
   SETUP_HISTORY_TOOLS,
@@ -427,6 +429,27 @@ export function decodeCentralAuthState(value: unknown): CentralAuthState {
     default:
       throw new Error("Invalid account status.");
   }
+}
+
+export function decodeSavedAccountsState(value: unknown): SavedAccountsState {
+  const state = decodeRecord(value, "saved accounts");
+  if (!Array.isArray(state.accounts)) throw new Error("Invalid saved accounts.");
+  return {
+    accounts: state.accounts.map(decodeSavedAccount),
+    adding: state.adding === null ? null : decodeCentralAuthState(state.adding),
+  };
+}
+
+function decodeSavedAccount(value: unknown): SavedAccount {
+  const account = decodeRecord(value, "saved account");
+  if (!isBoolean(account.expired)) throw new Error("Invalid expired.");
+  return {
+    id: requiredString(account, "id"),
+    email: requiredString(account, "email"),
+    name: nullableString(account, "name"),
+    avatarUrl: nullableString(account, "avatarUrl"),
+    expired: account.expired,
+  };
 }
 
 function decodeCentralAuthUser(value: unknown): CentralAuthUser {
@@ -869,6 +892,11 @@ export function decodeAgentImportSkill(value: unknown): string {
 }
 
 export const decodeVoid = emptyDecoder("IPC returned unexpected data.");
+
+export function decodeAccountConfirmed(value: unknown): boolean {
+  if (typeof value === "boolean") return value;
+  throw new Error("Invalid account confirmation.");
+}
 
 export function decodeHumanCheckPassed(value: unknown): boolean {
   if (typeof value === "boolean") return value;

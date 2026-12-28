@@ -5,10 +5,11 @@ import {
   LOCAL_SERVER_ID,
 } from "@openbot/contracts/ipc";
 import type { JSX } from "@solidjs/web";
-import { type ParentProps, Show, untrack } from "solid-js";
+import { createEffect, createMemo, type ParentProps, Show, untrack } from "solid-js";
 import { AnsweredPromptsProvider } from "./answered-prompts";
 import { AppBootstrap } from "./app-bootstrap";
 import { appPort } from "./app-port";
+import { AddAccountScreen } from "./features/account/AddAccountScreen";
 import { AuthProvider } from "./features/account/account-context";
 import { AgentTasksProvider } from "./features/agent-tasks/agent-tasks-context";
 import { AgentThreadsProvider } from "./features/agent-threads/agent-threads-context";
@@ -108,6 +109,7 @@ export function AppProviders(props: ParentProps<AppProps>): JSX.Element {
                                               <AgentReadTrackingProvider>
                                                 <Show when={!secondaryWindow}>
                                                   <AppBootstrap />
+                                                  <AddAccountScreen />
                                                 </Show>
                                                 <ChatChartProvider>
                                                   <ServerScopeBoundary stableConversation={stableConversation}>
@@ -140,10 +142,13 @@ export function AppProviders(props: ParentProps<AppProps>): JSX.Element {
 }
 
 function ServerScopeBoundary(props: ParentProps<ScopedConversationProps>): JSX.Element {
-  const { activeServerId } = useServers();
-  const emptyWorkspace = Symbol();
+  const { activeServerId, accountChanges, workspaceAccountId } = useServers();
+  const scope = createMemo(() => `${accountChanges()}\0${activeServerId()}`);
+  createEffect(workspaceAccountId, (accountId) => {
+    if (accountId) untrack(() => props.stableConversation.openAccountDrafts(accountId));
+  });
   return (
-    <Show keyed when={activeServerId() || emptyWorkspace}>
+    <Show keyed when={scope()}>
       <ScopedProviders stableConversation={props.stableConversation}>{props.children}</ScopedProviders>
     </Show>
   );

@@ -7,6 +7,7 @@ import { composerDraftKey } from "./conversation-keys";
 import type { ComposerDraft } from "./conversation-types";
 
 const COMPOSER_DRAFTS_STORAGE_KEY = "openbot:composer-drafts";
+const DRAFTS_ACCOUNT_STORAGE_KEY = "openbot:composer-drafts-account";
 const WRITE_DELAY_MS = 300;
 
 type Drafts = Record<string, ComposerDraft>;
@@ -53,6 +54,41 @@ export function clearStoredComposerDrafts(): void {
   try {
     window.localStorage.removeItem(COMPOSER_DRAFTS_STORAGE_KEY);
   } catch {}
+}
+
+export function takeDraftsAccount(accountId: string): string | null {
+  try {
+    const previous = window.localStorage.getItem(DRAFTS_ACCOUNT_STORAGE_KEY);
+    if (previous !== accountId) window.localStorage.setItem(DRAFTS_ACCOUNT_STORAGE_KEY, accountId);
+    return previous;
+  } catch {
+    return null;
+  }
+}
+
+export function draftsOfAccount<Draft>(
+  drafts: Record<string, Draft>,
+  accountId: string,
+  previousAccountId: string,
+): Record<string, Draft> {
+  const own = accountDraftPrefix(accountId);
+  const previous = accountDraftPrefix(previousAccountId);
+  return Object.fromEntries(
+    Object.entries(drafts).map(([key, draft]) => {
+      if (key.startsWith(own)) return [key.slice(own.length), draft];
+      return [isServerDraftKey(key) ? previous + key : key, draft];
+    }),
+  );
+}
+
+const ACCOUNT_DRAFT_PREFIX = "@account ";
+
+function accountDraftPrefix(accountId: string): string {
+  return `${ACCOUNT_DRAFT_PREFIX}${accountId} `;
+}
+
+export function isServerDraftKey(key: string): boolean {
+  return !key.startsWith(ACCOUNT_DRAFT_PREFIX) && (key.split("\0")[0] ?? key).includes(":");
 }
 
 export function writeComposerDraftsOnChange(owner: ComposerDraftOwner): void {

@@ -152,6 +152,8 @@ export function AppAccessGate() {
                     onOpenHumanCheck={() => auth.openHumanCheck()}
                     language={i18n.locale()}
                     onChangeLanguage={languageStep.reopen}
+                    savedAccounts={auth.savedAccounts()}
+                    onUseSavedAccount={auth.switchAccount}
                   />
                 }
               >

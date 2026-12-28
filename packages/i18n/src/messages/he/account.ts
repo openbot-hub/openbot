@@ -8,6 +8,10 @@ export const messages = {
   "account.menu.signingOut": "מתנתק…",
   "account.menu.updateFailed": "לא ניתן היה לעדכן את OpenBot.",
   "account.menu.signOutFailed": "לא ניתן היה להתנתק.",
+  "account.switch.label": "החלפת חשבון",
+  "account.switch.add": "הוספת חשבון",
+  "account.switch.signInAgain": "התחברות מחדש",
+  "account.switch.failed": "לא ניתן היה להחליף חשבון.",
   "account.usage.title": "שימוש",
   "account.usage.refreshing": "מרענן",
   "account.usage.refreshTitle": "רענון נתוני השימוש",
@@ -82,6 +86,7 @@ export const messages = {
   "account.login.checkDelivery": "בדיקת המשלוח",
   "account.login.checkAgainIn": "אפשר לבדוק שוב בעוד {time}",
   "account.login.sendCode": "שליחת קוד התחברות",
+  "account.login.continueAs": "המשך בתור",
   "account.login.tryAgainIn": "אפשר לנסות שוב בעוד {time}",
   "account.login.tryAgainInHours": {
     one: "אפשר לנסות שוב בעוד שעה",
