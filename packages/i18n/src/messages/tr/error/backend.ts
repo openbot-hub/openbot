@@ -326,6 +326,10 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "Bu ajanın zaten {count} açık beklemesi var. Başka bir bekleme açmadan önce openbot.close_wait ile bir beklemeyi kapatın.",
   "error.backend.agentWaitGone": "Bu bekleme açık değil. Ajan onu kapattı veya biri iptal etti.",
+  "error.backend.agentWaitOtherAgent":
+    "Bu bekleme açık, ancak başka bir ajana ait. Kapatmak için openbot.close_wait aracını agentId {agentId} ile yeniden çağırın.",
+  "error.backend.agentWaitUnknown":
+    "Bu kimliğe sahip açık bir bekleme yok. Bekleme zaten kapatılmış veya kimlik yanlış. Sonuç, açık beklemeleri listeler.",
   "error.backend.agentWaitNoRequest": "Beklemenin devam etmesi için bir mesaj gerekir. Bu turda mesaj yok.",
   "error.backend.agentWaitOwnChatOnly":
     "Beklemeyi kendi sohbetinizde veya bir yan ileti dizisinde açın. Bir kanal veya mesajlaşma konuşması bekleyemez.",

@@ -360,6 +360,10 @@ export const messages = {
     "Dieser Agent hat bereits {count} offene Wartevorgänge. Schließe einen Wartevorgang mit openbot.close_wait, bevor du einen neuen öffnest.",
   "error.backend.agentWaitGone":
     "Dieser Wartevorgang ist nicht offen. Der Agent hat ihn geschlossen, oder jemand hat ihn abgebrochen.",
+  "error.backend.agentWaitOtherAgent":
+    "Dieser Wartevorgang ist offen, gehört aber zu einem anderen Agenten. Rufe openbot.close_wait noch einmal mit agentId {agentId} auf, um ihn zu schließen.",
+  "error.backend.agentWaitUnknown":
+    "Kein offener Wartevorgang hat diese ID. Er ist bereits geschlossen, oder die ID ist falsch. Das Ergebnis enthält die offenen Wartevorgänge.",
   "error.backend.agentWaitNoRequest":
     "Ein Wartevorgang braucht eine Nachricht, um fortzufahren. Dieser Durchlauf hat keine Nachricht.",
   "error.backend.agentWaitOwnChatOnly":

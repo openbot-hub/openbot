@@ -334,6 +334,10 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "У этого агента уже открыто максимальное число ожиданий: {count}. Закройте ожидание с помощью openbot.close_wait, прежде чем открывать новое.",
   "error.backend.agentWaitGone": "Это ожидание не открыто. Агент закрыл его, или кто-то его отменил.",
+  "error.backend.agentWaitOtherAgent":
+    "Это ожидание открыто, но принадлежит другому агенту. Чтобы закрыть его, вызовите openbot.close_wait ещё раз с agentId {agentId}.",
+  "error.backend.agentWaitUnknown":
+    "Нет открытого ожидания с таким id. Ожидание уже закрыто, или id неверный. В результате перечислены открытые ожидания.",
   "error.backend.agentWaitNoRequest": "Для продолжения ожиданию нужно сообщение. В этом ходе нет сообщения.",
   "error.backend.agentWaitOwnChatOnly":
     "Открывайте ожидание в своём чате или в боковой ветке. Разговор канала или мессенджера не может ждать.",

@@ -336,6 +336,10 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "Agen ini sudah memiliki {count} penantian aktif. Tutup satu penantian dengan openbot.close_wait sebelum membuka yang baru.",
   "error.backend.agentWaitGone": "Penantian ini tidak aktif. Agen telah menutupnya atau seseorang membatalkannya.",
+  "error.backend.agentWaitOtherAgent":
+    "Penantian ini aktif, tetapi milik agen lain. Untuk menutupnya, panggil lagi openbot.close_wait dengan agentId {agentId}.",
+  "error.backend.agentWaitUnknown":
+    "Tidak ada penantian aktif dengan ID ini. Penantian sudah ditutup, atau ID-nya salah. Hasilnya memuat penantian yang aktif.",
   "error.backend.agentWaitNoRequest": "Penantian memerlukan pesan untuk melanjutkan. Giliran ini tidak memiliki pesan.",
   "error.backend.agentWaitOwnChatOnly":
     "Buka penantian di obrolan Anda sendiri atau di utas samping. Saluran atau percakapan di aplikasi perpesanan tidak dapat menunggu.",
