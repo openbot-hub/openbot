@@ -750,12 +750,13 @@ export class SkillMarketplaceService {
       }
       const receiptId = previous?.receiptId ?? randomUUID();
       const stayDisabled = previous?.enabled === false;
-      const removals: string[] = [];
-      for (const folder of previous ? entryFolders(previous) : []) {
-        if (folders.has(folder) || (!existing && otherFolders.has(folder))) continue;
-        yield* assertSkillPaths(agent.workspacePath, folder);
-        removals.push(...copyDirectories(agent.workspacePath, folder, stayDisabled ? false : null));
-      }
+      const dropped = (previous ? entryFolders(previous) : []).filter(
+        (folder) => !folders.has(folder) && (existing || !otherFolders.has(folder)),
+      );
+      for (const folder of dropped) yield* assertSkillPaths(agent.workspacePath, folder);
+      const removals = dropped.flatMap((folder) =>
+        copyDirectories(agent.workspacePath, folder, damaged && !stayDisabled ? null : !stayDisabled),
+      );
       yield* replaceTargets(
         [...folders].flatMap(([folder, folderFiles]) =>
           (stayDisabled
@@ -769,6 +770,7 @@ export class SkillMarketplaceService {
         ),
         { moveToBackup: this.moveToBackup, removals, checked: replaceModified ? undefined : checked },
       );
+      for (const folder of dropped) yield* removeSkillFolder(disabledDirectory(agent.workspacePath, folder));
       const entry: LockEntry = {
         skillId: detail.id,
         versionId: detail.versionId,
@@ -1448,7 +1450,7 @@ const replaceTargets = Effect.fn("SkillMarketplace.replaceTargets")(function* (
         !(yield* copyHas(item.target, fileHashes(item.written)))
       ) {
         if (backup && Result.isSuccess(yield* Effect.result(verify(item.target, backup))))
-          yield* skillIO(() => rm(backup, { recursive: true, force: true }));
+          yield* removeSkillFolder(backup).pipe(Effect.ignore);
         continue;
       }
       if (item.previous) {
