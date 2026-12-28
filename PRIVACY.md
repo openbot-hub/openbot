@@ -903,6 +903,10 @@ the desktop app or in the storage of the browser, not encrypted by OpenBot. Only
 the message. The copy is deleted when the message is sent, edited or removed, when you sign out, when you no
 longer have that server, and when another account signs in.
 
+The desktop app also keeps the last known "Load remote content in chats" setting of each server (the server ID
+and on or off) in its app data folder, not encrypted by OpenBot. A backdrop page uses it while that server does
+not answer. It is deleted when you sign out or no longer have that server.
+
 After the first task with your first agent, OpenBot can offer to repeat the task each morning. For this
 offer, the desktop app and the web client keep the IDs of the account, server, agent and routine, the
 times, and the text of your task in the same local storage, not encrypted by OpenBot. The text is deleted when

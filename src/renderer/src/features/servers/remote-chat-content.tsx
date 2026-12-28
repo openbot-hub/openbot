@@ -9,6 +9,7 @@ export interface RemoteChatContentCalls {
 
 export interface RemoteChatContent {
   enabled(serverId: string | null | undefined): boolean;
+  known(serverId: string): boolean | undefined;
   load(serverId: string): Promise<boolean>;
   set(enabled: boolean, serverId: string): Promise<boolean>;
 }
@@ -17,6 +18,7 @@ const RETRY_AFTER_FAILURE_MS = 15_000;
 
 const BLOCKED: RemoteChatContent = {
   enabled: () => false,
+  known: () => undefined,
   load: async () => false,
   set: async () => false,
 };
@@ -75,6 +77,7 @@ export function createRemoteChatContent(calls: RemoteChatContentCalls): RemoteCh
       if (known === undefined && !pending.has(serverId) && retry) queueMicrotask(() => void load(serverId));
       return known === true;
     },
+    known: (serverId) => values().get(serverId),
     load,
     set: async (enabled, serverId) => remember(serverId, (await calls.setRemoteChatContent(enabled, serverId)).enabled),
     dispose,

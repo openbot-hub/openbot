@@ -108,6 +108,9 @@ adding a module or moving ownership between workspaces.
   deleted when it is sent, edited or removed. Sign-out, server removal and the sign-in of another account
   delete the messages; sign-out deletes the times. When the session of the desktop app expires, the
   messages stay until the same account signs in again. Decided by the developer on 2026-12-24.
+  The desktop app also keeps the last known "Load remote content in chats" value of each server
+  (`src/renderer/src/features/servers/backdrop-remote-content.ts`): the server ID and on or off. A page
+  backdrop uses it while a server does not answer. Sign-out and server removal delete it.
   It also keeps the state of the first-morning offer (`openbot:first-morning`,
   `src/renderer/src/features/first-morning/first-morning-store.ts`): the account, server, agent and
   routine IDs, the times and, until the user answers, the text of the task. An offer older than 7 days and

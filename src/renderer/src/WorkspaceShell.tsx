@@ -40,6 +40,7 @@ import { WorkspaceServerOnboarding } from "./features/onboarding/WorkspaceServer
 import { useRemoteDesktop } from "./features/remote-desktop/remote-desktop-context";
 import { createRoutineTimezonePrompt, desktopRoutineZoneTargets } from "./features/schedule/routine-timezone-prompt";
 import { ScreenAskHost } from "./features/screen-ask/ScreenAskHost";
+import { backdropRemoteContent, trackBackdropRemoteContent } from "./features/servers/backdrop-remote-content";
 import { trackConnectionBar } from "./features/servers/connection-bar";
 import { DefaultServerRecovery } from "./features/servers/DefaultServerRecovery";
 import { EmptyWorkspace } from "./features/servers/EmptyWorkspace";
@@ -117,6 +118,7 @@ export function WorkspaceShell(props: {
     planDeletesAt,
   } = useServers();
   const remoteChatContent = useRemoteChatContent();
+  const serverIds = createMemo(() => servers().map((server) => server.id));
   const { remoteDesktopWorkspaceVisible } = useRemoteDesktop();
   const agentDockPlacement = useAgentDockPlacement();
   const windowAgentDock = () => agentDockPlacement() === "window" && activeServer() !== undefined;
@@ -435,6 +437,10 @@ export function WorkspaceShell(props: {
             .map(({ id, state }) => ({ id, online: state === "online" }))
         : null,
     );
+    trackBackdropRemoteContent(
+      () => (auth.centralAuth().status === "signed_in" && serversLoaded() && !serversLoadFailed() ? serverIds() : null),
+      remoteChatContent,
+    );
     createEffect(
       () => (serversLoaded() && !serversLoadFailed() ? servers().map((server) => server.id) : null),
       (serverIds) => {
@@ -539,9 +545,7 @@ export function WorkspaceShell(props: {
 
   return (
     <ConnectorsProvider>
-      <WindowBackdrop
-        remoteContent={serversLoaded() && servers().every((server) => remoteChatContent.enabled(server.id))}
-      />
+      <WindowBackdrop remoteContent={serversLoaded() && backdropRemoteContent(serverIds(), remoteChatContent)} />
       <div class="app-window">
         <WorkspacePageRail hidden={secondaryWindow || remoteDesktopWorkspaceVisible() || noServers()} />
         <WorkspaceFrame
