@@ -1772,7 +1772,7 @@ export class BrowserCdpEngine {
           );
           if (yield* pickerValueEntered(outcome)) return yield* submit;
         }
-        const useEndKey = yield* this.#callOnNode(
+        const entry = yield* this.#callOnNode(
           send,
           resolved.backendNodeId,
           `function(mode) {
@@ -1788,29 +1788,25 @@ export class BrowserCdpEngine {
             const tag = this.localName;
             const selectable = tag === 'textarea' ||
               (tag === 'input' && ['text', 'search', 'tel', 'url', 'password'].includes(this.type));
-            if (!selectable) return true;
+            if (!selectable) return 'end key';
             const end = String(this.value).length; this.setSelectionRange(end, end);
           } else if (this.isContentEditable) {
             const selection = this.ownerDocument.getSelection(); const range = this.ownerDocument.createRange();
             range.selectNodeContents(this); range.collapse(false); selection.removeAllRanges(); selection.addRange(range);
           }
-          return false;
+          return 'value' in this ? 'field' : 'rich text';
         }`,
           [mode],
           resolved.sessionId,
         );
-        if (useEndKey === true) {
+        const useEndKey = entry === "end key";
+        if (useEndKey) {
           yield* checkFocus("error.backend.browserTypingFocusMoved");
           yield* dispatchShortcut(send, "End", resolved.sessionId);
         }
         yield* checkFocus("error.backend.browserTypingFocusMoved");
         yield* browserSync(() => assertBeforeDeadline(deadline));
-        const keyChecks = this.#typedKeyChecks(
-          send,
-          resolved.backendNodeId,
-          useEndKey === true ? 2 : 1,
-          resolved.sessionId,
-        );
+        const keyChecks = this.#typedKeyChecks(send, resolved.backendNodeId, useEndKey ? 2 : 1, resolved.sessionId);
         const multiline = /[\n\r]/.test(text);
         const pasted =
           multiline &&
@@ -1823,6 +1819,7 @@ export class BrowserCdpEngine {
         if (!pasted)
           yield* dispatchText(send, text, resolved.sessionId, {
             ...keyChecks,
+            richText: entry === "rich text",
             beforeNext: (typed, total) =>
               browserSync(() => assertTypingProgressBeforeDeadline(deadline, typed, total)).pipe(
                 Effect.andThen(checkFocus("error.backend.browserTypingFocusMovedWhileTyping")),

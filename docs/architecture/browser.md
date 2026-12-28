@@ -167,6 +167,20 @@ because a frame in another process can keep its active element after the page ta
 `bun run test:browser --scenario=typing-focus` covers it and writes
 `.openbot-build/browser-typing-focus.json`.
 
+Targeted typing in a rich-text field sends each character as a key, also a character that is not on a
+US keyboard, such as Korean or Japanese. A Google editor reads keys, and can lose a word that goes in as
+one insert with no key events: a selected Google Sheets cell lost the first word, and the tool reported
+success (#43143). This text still goes in as one insert, or as one paste when it has a line break:
+
+- Text with a bracket or a quote, because a code editor completes it.
+- Text over 500 characters, because each key takes about 3 ms. The limit is 128 characters for text that
+  a US keyboard can type.
+- Runs of Thai, Hindi, Arabic and other scripts with combining marks. TinyMCE mixes up a composition at
+  the end of its content, so targeted typing does not use one.
+
+Inputs and text areas get keys only for the characters of a US keyboard, up to 128 characters.
+`bun run test:browser --scenario=typing-at-focus` covers it.
+
 Typing with no target sends keys to the focus, and a line break is an Enter key press. That lets one
 call fill the rows of a canvas grid. When the focus is a text field that the user can see, text with a
 line break goes in as one paste or one insert, as with a target. Otherwise a chat box would send each

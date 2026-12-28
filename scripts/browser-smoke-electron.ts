@@ -3098,6 +3098,7 @@ function typingAtFocusPage(frame: string | null, port: number | undefined): stri
     <div id="suggesting" contenteditable></div>
     <div id="suggestingSheet" class="offscreen" contenteditable></div>
     <div id="late" contenteditable></div>
+    <div id="keyed" contenteditable></div>
     <script>
       const words = ${JSON.stringify(suggestedWords)};
       let composed = false;
@@ -3119,7 +3120,7 @@ function typingAtFocusPage(frame: string | null, port: number | undefined): stri
       const apply = () => { applied = late.innerText; };
       late.addEventListener('input', (event) => { if (!event.isComposing) apply(); });
       late.addEventListener('compositionend', () => setTimeout(apply, 20));
-      const read = (field) => field === late ? applied : 'value' in field ? field.value : field.innerText;
+      const read = (field) => field === late ? applied : field === keyed ? model : 'value' in field ? field.value : field.innerText;
       let sent = [];
       let field;
       window.addEventListener('keydown', (event) => {
@@ -3128,6 +3129,7 @@ function typingAtFocusPage(frame: string | null, port: number | undefined): stri
         sent.push(read(field));
         if ('value' in field) field.value = ''; else field.textContent = '';
         applied = '';
+        model = '';
       }, true);
       document.querySelector('#editor').addEventListener('paste', (event) => {
         event.preventDefault();
@@ -3137,7 +3139,16 @@ function typingAtFocusPage(frame: string | null, port: number | undefined): stri
           event.currentTarget.append(paragraph);
         }
       });
+      const keyed = document.querySelector('#keyed');
+      let model = '';
+      keyed.addEventListener('keypress', (event) => {
+        if (event.key === 'Enter') return;
+        event.preventDefault();
+        model += event.key;
+        keyed.textContent = model;
+      });
       window.prepare = (id, text, caret) => {
+        model = '';
         sent = [];
         composed = false;
         enterWhileComposing = false;
@@ -3169,6 +3180,7 @@ const typingAtFocusTrials: ReadonlyArray<{
   before?: string;
   caret?: number;
   text: string;
+  mode?: "replace" | "append";
   submit?: boolean;
   composed?: boolean;
   sent: string[];
@@ -3254,6 +3266,30 @@ const typingAtFocusTrials: ReadonlyArray<{
     sent: [],
     left: "日本語 한국어 résumé n.º 1ª ❤️ 1️⃣ 👨‍👩‍👧",
   },
+  ...(["replace", "append"] as const).flatMap((mode) =>
+    [
+      "각 서비스에 로그인해 주세요.",
+      "各サービスにログインしてください。 OK",
+      "각 서비스에 로그인해 주세요. ".repeat(10).trim(),
+    ].map((text) => ({
+      name: `${mode} ${text.length} characters in an editor that reads keys`,
+      field: "keyed",
+      text,
+      mode,
+      submit: true,
+      sent: [text],
+      left: "",
+    })),
+  ),
+  {
+    name: "targeted Thai in an editable keeps its text",
+    field: "editable",
+    text: "สวัสดี ok ครับ",
+    mode: "replace",
+    submit: true,
+    sent: ["สวัสดี ok ครับ"],
+    left: "",
+  },
   { name: "Thai in a textarea keeps keys", field: "textarea", text: "ติดขัด ok", sent: [], left: "ติดขัด ok" },
   { name: "Thai in a terminal keeps keys", field: "terminal", text: "ติดขัด\nok\n", sent: ["ติดขัด", "ok"], left: "" },
 ];
@@ -3275,6 +3311,7 @@ async function runTypingAtFocusScenario(browser: BrowserHost, origin: string): P
         const result = await callBrowserTool(browser, "type", {
           tabId: tab.id,
           text: trial.text,
+          ...(trial.mode ? { target: { kind: "css", selector: `#${trial.field}` }, mode: trial.mode } : {}),
           submit: trial.submit ?? false,
         });
         const observed = typingAtFocusObservation.parse(await page.executeJavaScript("window.observe()", true));

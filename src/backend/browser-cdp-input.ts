@@ -291,10 +291,16 @@ export function printableKeyCode(key: string, code: string): number | undefined 
 }
 
 const MAX_KEYED_TEXT = 128;
+const MAX_KEYED_RICH_TEXT = 500;
+
+function needsRichTextKeys(text: string): boolean {
+  return !COMBINING_SCRIPT.test(text) && [...text].some((character) => !US_KEYS.has(character));
+}
 
 const EDITOR_COMPLETED_TEXT = /[\n\r([{'"`<]/;
 
-interface TextChecks {
+interface TextOptions {
+  readonly richText?: boolean;
   readonly keyArrived?: Effect.Effect<boolean, BrowserOperationError>;
   readonly saveText?: Effect.Effect<void, BrowserOperationError>;
   readonly beforeNext?: (typed: number, total: number) => Effect.Effect<void, BrowserOperationError>;
@@ -304,22 +310,27 @@ export const dispatchText = Effect.fn("Browser.dispatchText")(function* (
   send: SendCommand,
   text: string,
   sessionId?: string,
-  checks: TextChecks = {},
+  options: TextOptions = {},
 ) {
-  if (text.length === 0 || text.length > MAX_KEYED_TEXT || EDITOR_COMPLETED_TEXT.test(text)) {
+  const limit = options.richText && needsRichTextKeys(text) ? MAX_KEYED_RICH_TEXT : MAX_KEYED_TEXT;
+  if (text.length === 0 || text.length > limit || EDITOR_COMPLETED_TEXT.test(text)) {
     yield* send("Input.insertText", { text }, sessionId);
     return;
   }
-  yield* dispatchKeyedText(send, text, sessionId, checks);
+  yield* dispatchKeyedText(send, text, sessionId, options);
 });
 
 export const dispatchKeyedText = Effect.fn("Browser.dispatchKeyedText")(function* (
   send: SendCommand,
   text: string,
   sessionId?: string,
-  checks: TextChecks = {},
+  options: TextOptions = {},
 ) {
+  const { richText = false, ...checks } = options;
   const characters = [...text];
+  const inserted = richText
+    ? focusedTextPieces(text).flatMap((piece) => [...piece.text].map(() => piece.combining))
+    : characters.map((character) => !US_KEYS.has(character));
   let typed = 0;
   const beforePiece = Effect.suspend(() =>
     typed > 0 && checks.beforeNext ? checks.beforeNext(typed, characters.length) : Effect.void,
@@ -336,7 +347,7 @@ export const dispatchKeyedText = Effect.fn("Browser.dispatchKeyedText")(function
   let pending = "";
   let keyed = false;
   for (const [index, character] of characters.entries()) {
-    if (!US_KEYS.has(character)) {
+    if (inserted[index]) {
       pending += character;
       continue;
     }
