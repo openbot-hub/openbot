@@ -723,6 +723,7 @@ interface ProviderModelCatalog {
   readonly relistWhileRunning?: true;
   readonly listFixedAtStart?: true;
   readonly accountListsFollowCli?: true;
+  readonly listFollowsProgram?: true;
   readonly emptyEffortsAreFixed?: true;
   modelName?(id: string): string | null;
   modelRank?(model: AgentModelOption): number;
@@ -1062,6 +1063,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       modelFields: serviceTierFields,
       relistWhileRunning: true,
       accountListsFollowCli: true,
+      listFollowsProgram: true,
     },
     resolveCli: resolveClaudeCli,
     createClient: (cli, requestTimeoutMs, context) =>

@@ -1029,6 +1029,15 @@ The 10-minute read also reads an added account that has a running agent on the c
 This read replaces the list of the account, keeps the last list when the answer fails or is empty, and
 moves no agent. An added account with no running agent gets a new list at its next check.
 
+The Claude driver also sets `listFollowsProgram` (#43895). When an agent calls `list_models`, `create_agent`,
+`update_profile` or `update_agents`, `recheckMissingForAgent` compares the Claude program file (inode, size and
+time) with the file of the last read. When it changed, OpenBot reads the lists of Claude and of the added accounts
+with a running agent before it answers. No Claude session restarts and no agent moves. A Claude that stopped
+because it was idle is read with a short-lived process. Calls at the same time share one read, and an agent waits
+at most 20 seconds. After a failed read the last list stays, and OpenBot tries the same file again after 30
+seconds. A launcher script that an update does not change is not found this way; the 10-minute read then shows the
+new models.
+
 ## Provider CLI updates
 
 The runtime manager offers the latest upstream release of each provider CLI. It checks at startup,
