@@ -50,8 +50,8 @@ function turnTimelineEntries(message: AgentMessage): TurnTimelineEntry[] {
       if (!id || !createdAt) return [];
       return [{ kind: "note", turnId, createdAt, id, text, streaming: message.itemStreaming?.[index] === true }];
     });
-  const input = message.author === "you" || message.exchange?.direction === "incoming";
-  if (!input || !message.createdAt) return [];
+  const sentByPerson = message.author === "you" && !message.exchange && !message.routine;
+  if (!sentByPerson || !message.createdAt) return [];
   return [{ kind: "input", turnId, createdAt: message.createdAt, steered: message.steered === true }];
 }
 

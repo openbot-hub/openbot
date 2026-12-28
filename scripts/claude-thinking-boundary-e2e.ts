@@ -387,7 +387,7 @@ type SteerViews = Record<"classic" | "natural" | "phoneClassic" | "phoneNatural"
 const report: {
   cases: Record<string, CaseResult>;
   cards: Record<string, CardViews>;
-  steer: SteerViews | null;
+  steer: Record<"user" | "teammate", SteerViews> | null;
   fileOrder: Record<string, Record<"phone" | "desktopNatural" | "desktopClassic", string[]>>;
   phoneSentOrder: Record<"afterAnswer" | "beforeAnswer", string[]> | null;
   afterRestart: { importedTurns: number; shown: string[] } | null;
@@ -898,28 +898,52 @@ try {
   await waitFor("the note before the steer", () => steeredTurn().some((message) => message.text === FIRST_NOTE));
   await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: STEER }));
   await waitFor("the steered turn to end", () => steeredTurn().some(isAnswer) && isIdle(agents, agent.id));
-  const steeredMessages = steeredTurn();
-  const steeredRows = toAgentMessages(steeredMessages);
-  const phoneTexts = (updates?: Parameters<typeof projectChatMessages>[3]) =>
-    projectChatMessages(steeredMessages, null, null, updates).flatMap((row) =>
-      row.kind === "message" ? [row.body] : [],
-    );
   const desktopTexts = (rows: DesktopRow[]) => rows.flatMap((row) => (row.kind === "text" ? [row.body] : []));
-  report.steer = {
-    classic: desktopTexts(classicThreadRows(steeredRows, "claude")),
-    natural: desktopTexts(naturalThreadRows(steeredRows, "claude", () => false)),
-    phoneClassic: phoneTexts(),
-    phoneNatural: phoneTexts({ provider: () => "claude" }),
+  const steerViews = (messages: ConversationMessage[]): SteerViews => {
+    const rows = toAgentMessages(messages);
+    const phoneTexts = (updates?: Parameters<typeof projectChatMessages>[3]) =>
+      projectChatMessages(messages, null, null, updates).flatMap((row) => (row.kind === "message" ? [row.body] : []));
+    return {
+      classic: desktopTexts(classicThreadRows(rows, "claude")),
+      natural: desktopTexts(naturalThreadRows(rows, "claude", () => false)),
+      phoneClassic: phoneTexts(),
+      phoneNatural: phoneTexts({ provider: () => "claude" }),
+    };
   };
-  const classicSteer = [STEERED_TASK, STEER, STEER_ANSWER, TOOL_ANSWER];
-  const naturalSteer = [STEERED_TASK, FIRST_NOTE, STEER, STEER_ANSWER, SECOND_NOTE, TOOL_ANSWER];
-  for (const [view, texts] of Object.entries(report.steer)) {
-    const expected = view.endsWith("atural") ? naturalSteer : classicSteer;
-    if (JSON.stringify(texts) !== JSON.stringify(expected))
-      report.failures.push(
-        `a message sent during a turn: ${view} shows ${JSON.stringify(texts)}, not ${JSON.stringify(expected)}.`,
-      );
-  }
+  const steeredMessages = steeredTurn();
+  const joinedTeammateMessages = steeredMessages.map(
+    (message): ConversationMessage =>
+      message.text === STEER
+        ? {
+            ...message,
+            author: "assistant",
+            source: "assistant",
+            itemType: "agent_message",
+            exchange: {
+              messageId: message.id,
+              direction: "incoming",
+              senderAgentId: "teammate",
+              recipientAgentIds: [agent.id],
+              replyToMessageId: null,
+              deliveries: [],
+            },
+          }
+        : message,
+  );
+  report.steer = { user: steerViews(steeredMessages), teammate: steerViews(joinedTeammateMessages) };
+  const userNotes = { classic: [STEER, STEER_ANSWER], natural: [FIRST_NOTE, STEER, STEER_ANSWER, SECOND_NOTE] };
+  const teammateNotes = { classic: [], natural: [FIRST_NOTE, STEER_ANSWER, SECOND_NOTE] };
+  for (const [sender, views, notes] of [
+    ["user", report.steer.user, userNotes],
+    ["teammate", report.steer.teammate, teammateNotes],
+  ] as const)
+    for (const [view, texts] of Object.entries(views)) {
+      const expected = [STEERED_TASK, ...(view.endsWith("atural") ? notes.natural : notes.classic), TOOL_ANSWER];
+      if (JSON.stringify(texts) !== JSON.stringify(expected))
+        report.failures.push(
+          `a ${sender} message during a turn: ${view} shows ${JSON.stringify(texts)}, not ${JSON.stringify(expected)}.`,
+        );
+    }
   const shownReport = [{ text: REPORT, progress: true }];
   for (const [label, name] of [
     ["an empty thinking block", "REPORT-THEN-EMPTY-THINKING-FOLLOW-UP"],

@@ -393,7 +393,7 @@ const NO_ASIDE_NOTES: ReadonlySet<string> = new Set();
 function turnTimelineEntry(message: ConversationMessage): TurnTimelineEntry[] {
   const turnId = message.turnId;
   if (!turnId || message.delivery?.status === "queued" || message.delivery?.status === "cancelled") return [];
-  if (message.author === "user" || message.exchange?.direction === "incoming")
+  if (message.author === "user" && !message.exchange && !message.routine)
     return [{ kind: "input", turnId, createdAt: message.createdAt, steered: message.steered === true }];
   if (message.author !== "assistant" || message.itemType !== "commentary") return [];
   const streaming = message.status === "streaming";
