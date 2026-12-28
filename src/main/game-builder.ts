@@ -263,13 +263,16 @@ export class GameBuilder implements GameBuildHost {
     project: GameProject,
     title: string,
     folder: string,
+    copied = false,
   ): Effect.fn.Return<{ result: SaveGameAppResult; path?: string }> {
     const files = yield* Effect.tryPromise(() => readdir(project.workspace)).pipe(
       Effect.orElseSucceed((): string[] => []),
     );
     if (!hasStudioGame(files)) return { result: { kind: "empty" } };
+    const native = files.includes(GODOT_PROJECT_FILE);
+    if (native && copied) return { result: { kind: "copied" } };
     const name = fileName(title);
-    const save = files.includes(GODOT_PROJECT_FILE)
+    const save = native
       ? this.#engine.use(
           Effect.all([this.#engine.appTemplate(), this.#engine.editor()], { concurrency: "unbounded" }).pipe(
             Effect.mapError(engineFailure),

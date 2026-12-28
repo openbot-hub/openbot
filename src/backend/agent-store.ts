@@ -81,6 +81,7 @@ import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Result, Semaphore, Stream } from "effect";
 import { isPreviewOf, previewText } from "./agent/preview-text";
 import { ProfileCreationRecovery } from "./agent/profile-creation-recovery";
+import { STUDIO_APP_DATA_FOLDER, StudioAppData } from "./agent/studio-app-data";
 import { StudioHistory } from "./agent/studio-history";
 import { isEmptyStoredFile, isHeldTargetError, parseStoredJson, writeFileAtomically } from "./atomic-json-file";
 import { automationRoot } from "./automation-command";
@@ -261,6 +262,7 @@ export class AgentStore {
   readonly mcpRoot: string;
   readonly #profileCreationRecovery: ProfileCreationRecovery;
   readonly studioHistory: StudioHistory;
+  readonly studioAppData: StudioAppData;
   readonly #database: OpenBotDatabase;
   #state: StoredState = { version: 2, examplesInitialized: false, agents: [] };
   readonly #avatarUpdateQueue = Semaphore.makeUnsafe(1);
@@ -296,6 +298,7 @@ export class AgentStore {
       (id) => this.get(id),
       () => this.#agentDefaults().commitCoAuthor,
     );
+    this.studioAppData = new StudioAppData(join(userDataPath, STUDIO_APP_DATA_FOLDER));
     this.#profileCreationRecovery = new ProfileCreationRecovery(
       join(userDataPath, "agent-profile-creations"),
       this.#agentsRoot,
@@ -1127,6 +1130,7 @@ export class AgentStore {
       }
       for (const path of legacyPaths) yield* storedIO(() => removeAgentFiles(path));
       yield* this.studioHistory.remove(id);
+      yield* this.studioAppData.remove(id);
       const remaining = this.#state.agents.filter((candidate) => candidate.id !== id);
       this.#database.hardDeleteAgent(`agents:hard-delete:${randomUUID()}`, id, agent?.threadId ?? null, remaining);
       this.#state.agents = remaining;

@@ -247,6 +247,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { OUTLOOK_MAIL_MCP_URL } from "@openbot/contracts/outlook-mcp";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
+import type { StudioAppInput, StudioAppResult } from "@openbot/contracts/studio-apps";
 import { AGENT_THREAD_READS_LIMIT } from "@openbot/contracts/team-protocol/agent-thread-reads-v1";
 import type { AttentionQueueItem } from "@openbot/contracts/team-protocol/attention-queue-v1";
 import { browserPermissionRequests } from "@openbot/contracts/team-protocol/browser-permissions-v1";
@@ -3318,6 +3319,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...(options.visualPreview === undefined ? {} : { visualPreview: options.visualPreview }),
       gamePlaytest: options.gamePlaytest,
       gameBuild: options.gameBuild,
+      studioShare,
       ...(options.remoteChatContent === undefined ? {} : { remoteChatContent: options.remoteChatContent }),
       ...(options.setCommitCoAuthor === undefined ? {} : { setCommitCoAuthor: options.setCommitCoAuthor }),
       ...(options.screenCapture === undefined ? {} : { screenCapture: options.screenCapture }),
@@ -5698,11 +5700,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     sourceAgentId: string,
     operationId: string = randomUUID(),
   ): Effect.Effect<AgentSummary, AgentLifecycleFailed> {
-    return this.#duplication
-      .duplicate(sourceAgentId, operationId)
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "duplicateAgent", cause: failure.cause })),
-      );
+    return this.#duplication.duplicate(sourceAgentId, operationId).pipe(
+      Effect.tap(({ id }) =>
+        this.copiedStudioApp(sourceAgentId) && this.#studioShare ? this.#studioShare.markCopied(id) : Effect.void,
+      ),
+      Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "duplicateAgent", cause: failure.cause })),
+    );
   }
 
   commitAgentDuplication(
@@ -7142,6 +7145,50 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (input.kind === "share" && this.#studioBusy(agent.id))
       return Effect.succeed({ kind: "refused", problem: "busy" });
     return this.#studioShare.request(input, agent);
+  }
+
+  studioApp(input: StudioAppInput): Effect.Effect<StudioAppResult, { readonly cause: unknown }> {
+    const agent = this.#store.get(input.agentId);
+    if (!agent || !isStudioProject(agent)) return Effect.succeed({ kind: "unavailable" });
+    if (input.kind === "remix") return this.#studioRemix(agent.id, input.allow);
+    if (input.kind === "copy") return this.#copyStudioApp(agent, input.url);
+    const answer = this.#store.studioAppData.request(input);
+    const opensAnswers = input.kind === "overview" || (input.kind === "answers" && input.from === 0);
+    if (!this.#studioShare || !(opensAnswers || input.kind === "clear-answers")) return answer;
+    return this.#studioShare
+      .collectAnswers(agent.id)
+      .pipe(
+        Effect.flatMap((reached) =>
+          answer.pipe(Effect.map((result) => (result.kind === "answers" ? { ...result, stale: !reached } : result))),
+        ),
+      );
+  }
+
+  #studioRemix(agentId: string, allow: boolean | null): Effect.Effect<StudioAppResult, { readonly cause: unknown }> {
+    const share = this.#studioShare;
+    if (!share) return Effect.succeed({ kind: "unavailable" });
+    const change = allow === null ? Effect.void : share.allowRemix(agentId, allow);
+    return change.pipe(Effect.map(() => ({ kind: "remix", allowed: share.allowsRemix(agentId) })));
+  }
+
+  readonly #copyStudioApp = Effect.fn("AgentService.copyStudioApp")(function* (
+    this: AgentService,
+    agent: AgentSummary,
+    url: string,
+  ): Effect.fn.Return<StudioAppResult, { readonly cause: unknown }> {
+    if (!this.#studioShare) return { kind: "unavailable" };
+    if (this.#studioBusy(agent.id)) return { kind: "not-copied", problem: "failed" };
+    const copied = yield* this.#studioShare.copy(url, agent, { godot: !!this.#gameBuild?.godot });
+    if (copied.kind === "not-copied") return copied;
+    const finish = this.#finishGame(agent);
+    if (this.#gameBuild?.ready(gameProject(agent)) === false)
+      Effect.runFork(finish.pipe(Effect.ignore, Effect.forkIn(this.#scope)));
+    else yield* finish;
+    return copied;
+  });
+
+  copiedStudioApp(agentId: string): boolean {
+    return !!this.#studioShare?.isCopied(agentId);
   }
 
   readonly finishStudioGame = Effect.fn("AgentService.finishStudioGame")(function* (

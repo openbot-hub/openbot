@@ -425,6 +425,8 @@ import {
   decodeGameEngineStatus,
   decodeGameFullScreen,
   decodeSaveGameApp,
+  decodeStudioApp,
+  decodeStudioCapture,
   decodeStudioHistory,
   decodeStudioShare,
 } from "./game-studio-decoding";
@@ -1088,6 +1090,8 @@ const openbotApi: OpenBotDesktopApi = {
   gameStudio: bridgeGroup(IPC_ENDPOINTS.gameStudio, {
     history: decodeStudioHistory,
     share: decodeStudioShare,
+    app: decodeStudioApp,
+    capture: decodeStudioCapture,
     engine: decodeGameEngineStatus,
     build: decodeVoid,
     saveApp: decodeSaveGameApp,

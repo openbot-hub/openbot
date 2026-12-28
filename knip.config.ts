@@ -111,6 +111,7 @@ const config: KnipConfig = {
       entry: ["src/main.ts", "styles.css", "adapters/**/*.ts"],
     },
     "apps/site-router": {
+      entry: ["src/worker.ts"],
       project: ["src/**/*.ts"],
     },
     "apps/mobile-updates": {

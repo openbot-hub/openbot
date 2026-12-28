@@ -19,6 +19,7 @@ export function webStudioProjectPort(
       return result.kind === "web" ? { kind: "web", html: browserGamePage(result.html) } : result;
     },
     share: (input) => runtime.studioShare(input),
+    app: (input) => runtime.studioApp(input),
     read: async (id, before) => withoutPreviewUrls(await runtime.conversation(id, before, true)),
     markRead: (id, through) => workspace.markAgentRead(id, through),
     send: (id, text, fileIds, operation) => runtime.send(id, text, fileIds, null, operation),

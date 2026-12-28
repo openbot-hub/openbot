@@ -298,7 +298,9 @@ void launchFixture(fixtureRoot, async () => {
       "<canvas",
       "<script>HTMLCanvasElement.prototype.getContext = () => null</script><canvas",
     );
-    const refused = await Effect.runPromise(Effect.flip(runner.run({ html, width: 1280, height: 720, steps: [] })));
+    const refused = await Effect.runPromise(
+      Effect.flip(runner.run({ html, width: 1280, height: 720, players: 1, steps: [] })),
+    );
     assert.match(refused.reason, /WebGL 2 is off\. Do not change the game/u);
     recordCases("On a computer without graphics, the agent learns that the game itself is not broken.");
 

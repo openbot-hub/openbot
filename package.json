@@ -276,6 +276,7 @@
     "test:browser-profile-agents": "bun scripts/browser-profile-agents-e2e.ts",
     "test:browser-egress-reopen": "bun scripts/browser-egress-reopen-e2e.ts",
     "test:near-wallet-e2e": "bun scripts/near-wallet-e2e.ts",
+    "test:live-apps": "tsx scripts/live-apps-e2e.ts",
     "smoke:near-wallet-live": "bun scripts/near-wallet-live-smoke.ts",
     "test:browser-takeover-deadline": "bun scripts/browser-takeover-deadline-e2e.ts",
     "test:file-change-approval-target": "bun scripts/file-change-approval-target-e2e.ts",

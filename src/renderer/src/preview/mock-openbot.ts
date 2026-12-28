@@ -253,6 +253,7 @@ import {
   withAgentVoiceChange,
 } from "@openbot/contracts/ipc";
 import { withoutMcpAccountFragment } from "@openbot/contracts/mcp-accounts";
+import { type StudioAnswer, studioAppPatch } from "@openbot/contracts/studio-apps";
 import { ACTIVE_QUEUE_STATUSES } from "@openbot/contracts/team-protocol/agent-active-queues-v1";
 import type { FollowUpControls, FollowUpControlsChange } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
 import {
@@ -693,6 +694,9 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   const interfaceSizeListeners = new Set<(preference: AppInterfaceSizePreference) => void>();
   const approvalAutomationListeners = new Set<(preference: ApprovalAutomationPreference) => void>();
   const sharedGames = new Map<string, StudioShareResult>();
+  const savedGames = new Map<string, Record<string, string>>();
+  const savedAnswers = new Map<string, StudioAnswer[]>();
+  const copyableGames = new Set<string>();
   let dynamicIslandPreference: DynamicIslandPreference = { ...DEFAULT_DYNAMIC_ISLAND_PREFERENCE };
   let dynamicIslandPresentation: DynamicIslandPresentation = { serverId: "local", mode: "idle" };
   let agentStatus = clone(options.agentStatus ?? STORY_AGENT_STATUS);
@@ -1940,6 +1944,34 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         if (kind === "stop") sharedGames.delete(agentId);
         return sharedGames.get(agentId) ?? { kind: "private" };
       },
+      app: async (input) => {
+        if (input.kind === "remix") {
+          if (input.allow === true) copyableGames.add(input.agentId);
+          if (input.allow === false) copyableGames.delete(input.agentId);
+          return { kind: "remix", allowed: copyableGames.has(input.agentId) };
+        }
+        if (input.kind === "copy") return { kind: "copied", name: "Star Chaser" };
+        const saved = savedGames.get(input.agentId) ?? {};
+        if (input.kind === "read") return { kind: "saved", text: JSON.stringify(saved), next: null, revision: 0 };
+        const answers = savedAnswers.get(input.agentId) ?? [];
+        if (input.kind === "overview") return { kind: "overview", answers: answers.length, canChange: true };
+        if (input.kind === "answers")
+          return { kind: "answers", answers, next: null, total: answers.length, stale: false };
+        if (input.kind === "clear-answers") savedAnswers.delete(input.agentId);
+        else if (input.kind === "answer") {
+          const { form, fields } = input;
+          const answer = { id: crypto.randomUUID(), at: Date.now(), form, test: true, fields };
+          savedAnswers.set(input.agentId, [...answers, answer]);
+        } else if (input.kind === "clear") savedGames.delete(input.agentId);
+        else {
+          const patch = studioAppPatch(JSON.parse(input.text));
+          if (!patch) return { kind: "again" };
+          const kept = Object.entries(patch.clear ? {} : saved).filter(([key]) => !patch.remove.includes(key));
+          savedGames.set(input.agentId, { ...Object.fromEntries(kept), ...patch.set });
+        }
+        return { kind: "written" };
+      },
+      capture: async () => new Uint8Array(),
       engine: async () => IDLE_GAME_ENGINE,
       build: async () => undefined,
       saveApp: async () => ({ kind: "saved", name: "My app.app" }),

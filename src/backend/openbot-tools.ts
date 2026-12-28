@@ -78,6 +78,7 @@ import {
 import { LOCAL_SKILL_TOOL_DEFINITIONS } from "./agent/skill-tools";
 import { startNewChatToolSchema } from "./agent/start-new-chat-tool";
 import { PREVIOUS_GAME_FILE_TOOL } from "./agent/studio-history";
+import { STUDIO_VISITOR_DATA_TOOL } from "./agent/studio-visitor-data";
 import { ANSWER_TEAMMATE_QUESTION_TOOL, answerTeammateQuestionToolSchema } from "./agent/teammate-question-relay";
 import { READ_USAGE_TOOL, readUsageToolSchema } from "./agent/usage-tool";
 import { readVideoToolShape } from "./agent/video-reader";
@@ -470,6 +471,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   PLAYTEST_GAME_TOOL,
   PREVIOUS_GAME_FILE_TOOL,
+  STUDIO_VISITOR_DATA_TOOL,
   {
     name: "html_preview",
     description: `Privately preview HTML before html_render. Check the screenshot, height and console and fix errors. ${VISUAL_PAGE_RULES}`,

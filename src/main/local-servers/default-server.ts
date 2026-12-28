@@ -144,6 +144,7 @@ export class DefaultServer {
       "agent-duplications",
       "agent-profile-creations",
       "app-studio-history",
+      "app-studio-data",
       "agent-api-keys",
       "provider-handoffs",
       "provider-toolsets",

@@ -371,6 +371,7 @@ import { STORAGE_CHANNEL_CAPABILITY } from "./storage-channel-v1";
 import { STORAGE_DISK_CAPABILITY } from "./storage-disk-v1";
 import { STORAGE_USER_FILES_CAPABILITY } from "./storage-user-files-v1";
 import { STORAGE_WORKFLOW_FILES_CAPABILITY } from "./storage-workflow-files-v1";
+import { STUDIO_APPS_CAPABILITY } from "./studio-apps-v1";
 import { STUDIO_HISTORY_CAPABILITY } from "./studio-history-v1";
 import { STUDIO_SHARE_CAPABILITY } from "./studio-share-v1";
 import { TEAM_SUBAGENTS_CAPABILITY } from "./subagents-v1";
@@ -734,6 +735,7 @@ export {
   STORAGE_CHANNEL_CAPABILITY,
   STORAGE_DISK_CAPABILITY,
   STORAGE_USER_FILES_CAPABILITY,
+  STUDIO_APPS_CAPABILITY,
   STUDIO_HISTORY_CAPABILITY,
   STUDIO_SHARE_CAPABILITY,
   SYNC_CAPABILITY,
@@ -1331,6 +1333,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [HOST_REMOTE_CONTROL_POLICY_CAPABILITY, V10],
   [NEW_AGENT_SKILLS_CAPABILITY, V10],
   [LIVE_VOICE_LANGUAGES_CAPABILITY, V10],
+  [STUDIO_APPS_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);
@@ -1388,6 +1391,7 @@ export function isAgentMessageRoute(method: string, path: string): boolean {
 
 export const TEAM_BOOTSTRAP_CAPABILITIES = capabilitiesWhere((placement) => placement.bootstrap);
 export const TEAM_COMPUTER_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>([
+  STUDIO_APPS_CAPABILITY,
   STUDIO_HISTORY_CAPABILITY,
   STUDIO_SHARE_CAPABILITY,
   CHANNEL_THREADS_CAPABILITY,

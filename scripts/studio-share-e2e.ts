@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { GAME_STUDIO_PROFILE, type StudioShareResult } from "@openbot/contracts/game-studio";
@@ -17,6 +18,8 @@ import { CentralAuthOperationError } from "../src/main/central-auth-effects";
 import { type HostedSiteAuthClient, HostedSiteDesktopService } from "../src/main/hosted-site-service";
 import { SHARED_GAMES_FILE, SharedGamesStore } from "../src/main/shared-games-store";
 import { StudioGameSharing } from "../src/main/studio-game-sharing";
+import { createLiveKeys } from "../src/main/studio-live-link";
+import { parseRemix, STUDIO_REMIX_FILE } from "../src/main/studio-remix";
 import { fixtureOption } from "./browser-fixture";
 import { developmentChildEnvironment } from "./development-environment";
 
@@ -96,9 +99,17 @@ async function openSharing() {
   const sites = new HostedSiteDesktopService(
     auth,
     () => null,
-    (siteId) => store.forgetSite(siteId),
+    (siteId) => sharing.siteDeleted(siteId),
   );
-  const sharing = new StudioGameSharing({ store, sites, folder, signedIn: () => signedIn });
+  const sharing: StudioGameSharing = new StudioGameSharing({
+    store,
+    agent: (agentId) => agents.get(agentId),
+    sites,
+    folder,
+    localSites: true,
+    signedIn: () => signedIn,
+    saveAnswers: () => Effect.void,
+  });
   sharing.start();
   return { store, sharing };
 }
@@ -131,6 +142,16 @@ async function expectChange(canvas: Locator, before: Buffer) {
 async function openLink(url: string) {
   const response = await fetch(localAddress(url), { headers: { Accept: "text/html" } });
   return { status: response.status, text: await response.text(), policy: response.headers };
+}
+
+async function closed(url: string) {
+  let gone = await openLink(url);
+  for (const end = Date.now() + 30_000; gone.status === 200 && Date.now() < end; ) {
+    await Effect.runPromise(Effect.sleep("1 second"));
+    gone = await openLink(url);
+  }
+  assert.ok(gone.status === 404 || gone.status === 410, String(gone.status));
+  return gone.text;
 }
 
 try {
@@ -185,6 +206,63 @@ try {
   assert.ok(latest.text.includes("Second game"));
   pass("friends keep the old version until an update, and the update keeps the same link");
 
+  const copyOf = async (url: string, godot = true) => {
+    const agent = await createGame("My app");
+    return { agent, result: await runCauseEffect(sharing.copy(localAddress(url), agent, { godot })) };
+  };
+  const remixAddress = (url: string) => new URL(STUDIO_REMIX_FILE, localAddress(url));
+  const waitForRemix = async (url: string, open: boolean) => {
+    for (const end = Date.now() + 30_000; Date.now() < end; await Effect.runPromise(Effect.sleep("1 second")))
+      if ((await fetch(remixAddress(url))).ok === open) return;
+    assert.fail(`The source file of the shared app is still ${open ? "closed" : "open"}.`);
+  };
+  assert.deepEqual((await copyOf(first.url)).result, { kind: "not-copied", problem: "closed" });
+  await runCauseEffect(sharing.allowRemix(web.id, true));
+  assert.equal(sharedLink(await ask("status", web)).current, false);
+  assert.equal(sharedLink(await ask("share", web)).url, first.url);
+  await waitForRemix(first.url, true);
+  const own = await copyOf(first.url);
+  assert.deepEqual(own.result, { kind: "copied", name: "Star <Catcher> & Friends" });
+  const secondGame = "<!doctype html><title>Stars</title><p>Second game</p>";
+  assert.equal(await readFile(join(own.agent.workspacePath, "index.html"), "utf8"), secondGame);
+  assert.equal(sharing.isCopied(own.agent.id), true);
+  assert.equal(sharing.isCopied(web.id), false);
+  assert.deepEqual(await runCauseEffect(sharing.copy(localAddress(first.url), own.agent, { godot: true })), {
+    kind: "not-copied",
+    problem: "failed",
+  });
+  assert.equal(await readFile(join(own.agent.workspacePath, "index.html"), "utf8"), secondGame);
+  await runCauseEffect(sharing.allowRemix(web.id, false));
+  assert.equal(sharedLink(await ask("share", web)).url, first.url);
+  await waitForRemix(first.url, false);
+  assert.deepEqual((await copyOf(first.url)).result, { kind: "not-copied", problem: "closed" });
+  pass("a friend gets an own copy only while the switch is on, and a copy never replaces an app");
+
+  const refusedCopies = [
+    { path: "../index.html", text: "" },
+    { path: "/tmp/index.html", text: "" },
+    { path: "parts/../../index.html", text: "" },
+    { path: "AGENTS.md", text: "" },
+    { path: "CLAUDE.md", text: "" },
+    { path: ".claude/settings.json", text: "" },
+    { path: "export_presets.cfg", text: "" },
+    { path: "package.json", text: "" },
+    { path: "run.sh", text: "" },
+    { path: "tool.gd", text: "@tool\nextends Node\n" },
+  ];
+  const remixText = (files: { path: string; text: string }[]) =>
+    JSON.stringify({
+      version: 1,
+      name: "Game",
+      files: files.map(({ path, text }) => ({ path, data: Buffer.from(text).toString("base64") })),
+    });
+  const project = { path: "project.godot", text: "config_version=5\n" };
+  assert.equal(parseRemix(remixText([project, { path: "main.gd", text: "extends Node\n" }])).files.length, 2);
+  for (const file of refusedCopies) assert.throws(() => parseRemix(remixText([project, file])), Error, file.path);
+  assert.throws(() => parseRemix(remixText([{ path: "main.gd", text: "" }])));
+  assert.throws(() => parseRemix(remixText([project, { path: "Main.gd", text: "" }, { path: "main.gd", text: "" }])));
+  pass("a copy with a file outside the project, agent instructions or an editor script is refused");
+
   const fillers: Game[] = [];
   while (fillers.length < HOSTED_SITE_UNLINKED_LIMIT - 1) {
     const filler = await createGame(`Filler ${fillers.length + 1}`);
@@ -214,15 +292,103 @@ try {
   accountToken = token;
   pass("a second account cannot lose the link that the first account made");
 
+  const DAY = 86_400_000;
+  const endSoon = async () => {
+    const game = store.get(web.id);
+    assert.ok(game);
+    await runCauseEffect(store.set(web.id, { ...game, expiresAt: Date.now() + 2 * DAY }));
+    await runCauseEffect(sharing.renewLinks());
+    return sharedLink(await ask("status", web));
+  };
+  assert.ok((await endSoon()).expiresAt < Date.now() + 3 * DAY);
+  await page(web, secondGame);
+  const renewed = await endSoon();
+  assert.equal(renewed.url, first.url);
+  assert.ok(renewed.expiresAt > Date.now() + 29 * DAY);
+  pass("a link that ends soon gets a new end date by itself, but never with a changed app");
+
+  const live = { status: 500, type: "application/json", deleted: 0, answers: Promise.resolve() };
+  const liveServer = createServer(async (request, response) => {
+    await live.answers;
+    if (request.method === "DELETE" && live.status === 200) live.deleted += 1;
+    response.writeHead(live.status, { "Content-Type": live.type });
+    response.end(JSON.stringify(request.method === "GET" ? { answers: [], more: false } : { ok: true }));
+  });
+  await new Promise<void>((ready) => liveServer.listen(0, "127.0.0.1", ready));
+  try {
+    const address = liveServer.address();
+    assert.ok(address && !isString(address));
+    const keys = await runCauseEffect(createLiveKeys());
+    const liveGame = async () => {
+      const { url } = sharedLink(await ask("share", web));
+      const game = store.get(web.id);
+      assert.ok(game);
+      await runCauseEffect(store.set(web.id, { ...game, url: `http://127.0.0.1:${address.port}/`, live: keys }));
+      return url;
+    };
+    const forgotten = async () => {
+      for (const end = Date.now() + 15_000; store.get(web.id) && Date.now() < end; )
+        await Effect.runPromise(Effect.sleep("100 millis"));
+      assert.equal(store.get(web.id), undefined);
+    };
+    for (const [index, [status, type]] of (
+      [
+        [500, "application/json"],
+        [503, "text/html"],
+        [503, "application/json"],
+      ] as const
+    ).entries()) {
+      live.status = 200;
+      const url = await liveGame();
+      Object.assign(live, { status, type });
+      assert.deepEqual(await ask("stop", web), { kind: "private" });
+      assert.deepEqual(await ask("status", web), { kind: "private" });
+      await closed(url);
+      assert.equal(store.get(web.id)?.live?.privateKey, keys.privateKey);
+      assert.deepEqual(await ask("stop", web), { kind: "private" });
+      assert.deepEqual(await ask("share", web), { kind: "refused", problem: "failed" });
+      Object.assign(live, { status: 200, type: "application/json" });
+      await runCauseEffect(sharing.stop());
+      ({ store, sharing } = await openSharing());
+      await forgotten();
+      assert.equal(live.deleted, index + 1);
+    }
+    for (const status of [200, 401, 404]) {
+      await liveGame();
+      live.status = status;
+      assert.deepEqual(await ask("stop", web), { kind: "private" });
+      await forgotten();
+      live.status = 200;
+    }
+    const slow = Promise.withResolvers<void>();
+    live.answers = slow.promise;
+    const slowUrl = await liveGame();
+    assert.deepEqual(await ask("stop", web), { kind: "private" });
+    assert.deepEqual(await ask("status", web), { kind: "private" });
+    await closed(slowUrl);
+    assert.equal(store.get(web.id)?.stopped, true);
+    slow.resolve();
+    await forgotten();
+  } finally {
+    liveServer.close();
+  }
+  assert.equal(live.deleted, 5);
+  pass("a stop does not wait for a live app that answers slowly");
+  pass("a stop closes the link at once and keeps the key until the last answers are saved");
+
+  const raced = sharedLink(await ask("share", web));
+  const endingGame = store.get(web.id);
+  assert.ok(endingGame);
+  await runCauseEffect(store.set(web.id, { ...endingGame, expiresAt: Date.now() + 2 * DAY }));
+  await Promise.all([runCauseEffect(sharing.renewLinks()), ask("stop", web)]);
+  assert.deepEqual(await ask("status", web), { kind: "private" });
+  await closed(raced.url);
+  pass("a renewal never opens a link again that the person stops at the same time");
+
+  const last = sharedLink(await ask("share", web));
   assert.deepEqual(await ask("stop", web), { kind: "private" });
   assert.deepEqual(await ask("status", web), { kind: "private" });
-  let gone = await openLink(first.url);
-  for (const end = Date.now() + 30_000; gone.status === 200 && Date.now() < end; ) {
-    await Effect.runPromise(Effect.sleep("1 second"));
-    gone = await openLink(first.url);
-  }
-  assert.ok(gone.status === 404 || gone.status === 410, String(gone.status));
-  assert.ok(!gone.text.includes("Second game"));
+  assert.ok(!(await closed(last.url)).includes("Second game"));
   assert.deepEqual(await ask("stop", web), { kind: "private" });
   pass("a stopped game does not open any more, and a second stop is safe");
 
@@ -332,7 +498,17 @@ try {
     } finally {
       await browser.close();
     }
+    await runCauseEffect(sharing.allowRemix(godot.id, true));
+    sharedLink(await ask("share", godot));
+    await waitForRemix(link.url, true);
+    assert.deepEqual((await copyOf(link.url, false)).result, { kind: "not-copied", problem: "engine" });
+    const ownGodot = await copyOf(link.url);
+    assert.deepEqual(ownGodot.result, { kind: "copied", name: "Duck <Hop>" });
+    const settings = (agent: Game) => readFile(join(agent.workspacePath, "project.godot"), "utf8");
+    assert.equal(await settings(ownGodot.agent), await settings(godot));
+    assert.ok(!(await readdir(ownGodot.agent.workspacePath)).includes("index.html"));
     assert.deepEqual(await ask("stop", godot), { kind: "private" });
+    pass("a Godot game is copied as its source files, and only to a computer with the engine");
     pass("a shared Godot game plays in Chrome with the hosted engine");
   }
 

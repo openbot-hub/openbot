@@ -3,6 +3,7 @@ import {
   isStudioProject,
   isStudioShareResult,
   parseGameAppInput,
+  parseStudioCaptureArea,
   parseStudioHistoryInput,
   parseStudioShareInput,
   type SaveGameAppResult,
@@ -10,6 +11,8 @@ import {
   type StudioShareResult,
 } from "@openbot/contracts/game-studio";
 import type { ChatWindowTarget } from "@openbot/contracts/ipc";
+import { isStudioAppResult, parseStudioAppInput, type StudioAppResult } from "@openbot/contracts/studio-apps";
+import { STUDIO_APPS_CAPABILITY, STUDIO_APPS_ROUTE } from "@openbot/contracts/team-protocol/studio-apps-v1";
 import { STUDIO_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/studio-history-v1";
 import { STUDIO_SHARE_CAPABILITY, STUDIO_SHARE_ROUTE } from "@openbot/contracts/team-protocol/studio-share-v1";
 import { sourceText } from "@openbot/i18n/source";
@@ -27,9 +30,12 @@ import { routeToServer } from "./route-to-server";
 const SHARE_TIMEOUT_MS = 180_000;
 
 interface GameStudioIpcDependencies {
-  service: Pick<AgentService, "studioHistory" | "studioShare" | "finishStudioGame" | "listAgents">;
+  service: Pick<
+    AgentService,
+    "copiedStudioApp" | "studioApp" | "studioHistory" | "studioShare" | "finishStudioGame" | "listAgents"
+  >;
   engineStatus: () => GameEngineStatus;
-  saveApp: (project: GameProject, title: string) => Promise<SaveGameAppResult>;
+  saveApp: (project: GameProject, title: string, copied: boolean) => Promise<SaveGameAppResult>;
   remoteServers: Pick<RemoteServerManager, "supportsCapability" | "request" | "studioHistory">;
   isGameWindow: (contents: WebContents) => boolean;
   windows: {
@@ -57,6 +63,16 @@ export function gameStudioIpcHandlers({
         authorize(event);
         return engineStatus();
       }),
+      capture: authorizedHandler(authorize, parseStudioCaptureArea, async (event, area) => {
+        const zoom = event.sender.getZoomFactor();
+        const picture = await event.sender.capturePage({
+          x: Math.round(area.x * zoom),
+          y: Math.round(area.y * zoom),
+          width: Math.round(area.width * zoom),
+          height: Math.round(area.height * zoom),
+        });
+        return new Uint8Array(picture.toPNG());
+      }),
       openWindow: authorizedHandler(authorize, parseChatWindowTarget, (_event, target) => windows.open(target)),
       closeWindow: authorizedHandler(authorize, parseChatWindowTarget, (_event, target) => windows.close(target)),
       listWindows: eventHandler((event) => {
@@ -72,7 +88,9 @@ export function gameStudioIpcHandlers({
       ),
       saveApp: authorizedHandler(authorize, parseGameAppInput, (_event, { agentId }) => {
         const agent = service.listAgents().find((item) => item.id === agentId);
-        return agent && isStudioProject(agent) ? saveApp(gameProject(agent), agent.name) : { kind: "empty" };
+        return agent && isStudioProject(agent)
+          ? saveApp(gameProject(agent), agent.name, service.copiedStudioApp(agentId))
+          : { kind: "empty" };
       }),
       share: authorizedHandler(authorize, agentRequest(parseStudioShareInput), (_event, { payload, serverId }) =>
         routeToServer<StudioShareResult>(serverId, {
@@ -88,6 +106,29 @@ export function gameStudioIpcHandlers({
                   return value;
                 },
                 { method: "POST", body: payload, timeoutMs: SHARE_TIMEOUT_MS },
+              ),
+            );
+          },
+        }),
+      ),
+      app: authorizedHandler(authorize, agentRequest(parseStudioAppInput), (_event, { payload, serverId }) =>
+        routeToServer<StudioAppResult>(serverId, {
+          local: () => runCauseEffect(service.studioApp(payload)),
+          remote: (id) => {
+            if (!remoteServers.supportsCapability(id, STUDIO_APPS_CAPABILITY)) return { kind: "unavailable" };
+            return runCauseEffect(
+              remoteServers.request(
+                id,
+                STUDIO_APPS_ROUTE,
+                (value) => {
+                  if (!isStudioAppResult(value)) throw new Error(sourceText("error.team.requestFailed"));
+                  return value;
+                },
+                {
+                  method: "POST",
+                  body: payload,
+                  ...(payload.kind === "copy" ? { timeoutMs: SHARE_TIMEOUT_MS } : {}),
+                },
               ),
             );
           },

@@ -94,6 +94,7 @@
     "./features/game-studio/GameWindowView": "./src/features/game-studio/GameWindowView.tsx",
     "./features/game-studio/GameStudio": "./src/features/game-studio/GameStudio.tsx",
     "./features/game-studio/game-studio.css": "./src/features/game-studio/game-studio.css",
+    "./features/game-studio/studio-answers": "./src/features/game-studio/studio-answers.ts",
     "./features/game-studio/starters": "./src/features/game-studio/starters.ts",
     "./assets/game-studio/starter-rocket.webp": "./src/assets/game-studio/starter-rocket.webp",
     "./features/agents/AgentAvatar": "./src/features/agents/AgentAvatar.tsx",

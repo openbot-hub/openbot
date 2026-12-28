@@ -8,6 +8,7 @@ import {
   type StudioHistoryResult,
   type StudioShareResult,
 } from "@openbot/contracts/game-studio";
+import { isStudioAppResult, type StudioAppResult } from "@openbot/contracts/studio-apps";
 
 export function decodeStudioHistory(value: unknown): StudioHistoryResult {
   if (!isStudioHistoryResult(value)) throw new Error("Invalid App Studio history response.");
@@ -16,6 +17,16 @@ export function decodeStudioHistory(value: unknown): StudioHistoryResult {
 
 export function decodeStudioShare(value: unknown): StudioShareResult {
   if (!isStudioShareResult(value)) throw new Error("Invalid App Studio share response.");
+  return value;
+}
+
+export function decodeStudioApp(value: unknown): StudioAppResult {
+  if (!isStudioAppResult(value)) throw new Error("Invalid App Studio data response.");
+  return value;
+}
+
+export function decodeStudioCapture(value: unknown): Uint8Array {
+  if (!(value instanceof Uint8Array)) throw new Error("Invalid App Studio picture response.");
   return value;
 }
 

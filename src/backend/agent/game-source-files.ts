@@ -9,9 +9,9 @@ const PRIVATE_NAME =
   /(?:^|[-_. ])(?:auth|credentials?|passwords?|secrets?|service[-_]?account|id_rsa|api[-_]?key|private[-_]?key|google-services|firebase-adminsdk)(?:[-_. ]|$)|(?:^|[-_. ])(?:keys?|tokens?)\.(?:json|ini|xml|js|ts)$/iu;
 const PRIVATE_SCENE_NAME =
   /(?:^|[-_. ])(?:credentials?|secrets|service[-_]?account|api[-_]?key|private[-_]?key)(?:[-_. ]|$)/iu;
-const ART_FILE =
+export const ART_FILE =
   /\.(?:png|jpe?g|gif|webp|svg|avif|ico|bmp|ttf|woff2?|otf|wav|ogg|mp3|flac|m4a|webm|mp4|glb|fbx|obj|mtl|hdr|exr)$/iu;
-const SCENE_FILE = /\.(?:gd|tscn|scn|tres|res|gdshader|gdshaderinc)$/iu;
+export const SCENE_FILE = /\.(?:gd|tscn|scn|tres|res|gdshader|gdshaderinc)$/iu;
 const GAME_EXTENSIONS = new Set([
   ".html",
   ".css",
