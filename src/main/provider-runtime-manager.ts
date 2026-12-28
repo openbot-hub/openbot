@@ -529,8 +529,8 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     const waiting = this.#waitsForCopilotSignIn();
     this.#copilotState = state;
     const target = this.#target;
-    if (!waiting || state !== "available" || !target || !this.#checkTimer || this.#initialCheckTimer || this.#stopping)
-      return;
+    if (!waiting || this.#waitsForCopilotSignIn() || !target) return;
+    if (!this.#checkTimer || this.#initialCheckTimer || this.#stopping) return;
     const pending = this.#check ? this.#awaitReleaseCheck(this.#check) : Effect.void;
     const resume = pending.pipe(Effect.andThen(() => this.#startAutomaticUpdates(target, ["copilot"])));
     void runCauseEffect(Effect.forkIn(resume, this.#scope)).catch(() => undefined);

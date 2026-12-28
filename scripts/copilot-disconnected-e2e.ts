@@ -54,7 +54,6 @@ const log = join(root, "launches.jsonl");
 const home = join(root, "copilot-home");
 const shared = join(root, "shared-cache");
 const history = join(home, "session-state", "existing");
-const allowed = join(home, "allowed");
 process.env.COPILOT_HOME = home;
 process.env.COPILOT_PKG_CACHE_HOME = shared;
 delete process.env.OPENBOT_COPILOT_PATH;
@@ -64,21 +63,22 @@ await installFakeAgent(update, "copilot-policy", { FAKE_LOG: log, FAKE_VERSION: 
 const archive = execFileSync(tarExecutable(), ["-czf", "-", "-C", root, "copilot"]);
 const checksum = createHash("sha256").update(archive).digest("hex");
 let downloads = 0;
+const fetchImpl = async (url: Parameters<typeof fetch>[0]) => {
+  if (String(url).endsWith("github/copilot-cli/releases/latest"))
+    return Response.json({
+      tag_name: "v999.0.1",
+      assets: [{ name: `copilot-${target}.tar.gz`, digest: `sha256:${checksum}`, size: archive.byteLength }],
+    });
+  if (String(url).includes("github/copilot-cli/releases/download/")) {
+    downloads++;
+    return new Response(new Uint8Array(archive));
+  }
+  return new Response(null, { status: 404 });
+};
 const manager = new ProviderRuntimeManager({
   root: join(root, "runtimes"),
   isProviderOn: (id) => id === "copilot",
-  fetchImpl: async (url) => {
-    if (String(url).endsWith("github/copilot-cli/releases/latest"))
-      return Response.json({
-        tag_name: "v999.0.1",
-        assets: [{ name: `copilot-${target}.tar.gz`, digest: `sha256:${checksum}`, size: archive.byteLength }],
-      });
-    if (String(url).includes("github/copilot-cli/releases/download/")) {
-      downloads++;
-      return new Response(new Uint8Array(archive));
-    }
-    return new Response(null, { status: 404 });
-  },
+  fetchImpl,
 });
 const pinned = manager.executablePath("copilot");
 assert.ok(pinned);
@@ -201,18 +201,13 @@ async function waitFor(condition: () => boolean) {
   }
 }
 
-const calls = () => readJsonl<{ method: string; cache: string }>(log);
-try {
-  for (const dir of [shared, history, oldCache, cache, old, orphan, recent, recentCache])
-    await mkdir(dir, { recursive: true });
-  await utimes(old, new Date(0), new Date(0));
-  await utimes(orphan, new Date(0), new Date(0));
+async function installCurrent(executable: string) {
   await installFakeAgent(executable, "copilot-policy", { FAKE_LOG: log });
   const digest = createHash("sha256")
     .update(await readFile(executable))
     .digest("hex");
   await writeFile(
-    join(current, INSTALL_RECORD),
+    join(dirname(dirname(executable)), INSTALL_RECORD),
     JSON.stringify({
       layoutVersion: 1,
       runtime: "copilot",
@@ -221,6 +216,15 @@ try {
       files: { "bin/copilot": digest },
     }),
   );
+}
+
+const calls = () => readJsonl<{ method: string; cache: string }>(log);
+try {
+  for (const dir of [shared, history, oldCache, cache, old, orphan, recent, recentCache])
+    await mkdir(dir, { recursive: true });
+  await utimes(old, new Date(0), new Date(0));
+  await utimes(orphan, new Date(0), new Date(0));
+  await installCurrent(executable);
   await runCauseEffect(manager.initialize());
   assert.equal(manager.getStatus().providers.copilot.phase, "ready");
   await runCauseEffect(manager.removeOldVersions());
@@ -262,8 +266,17 @@ try {
   await runCauseEffect(runtime.refreshProviders({ automatic: false }));
   assert.ok((await calls()).length > initial.length);
   assert.ok(runtime.signInRequired("copilot"));
-  await writeFile(allowed, "");
+  const sessions = async () => (await calls()).filter((call) => call.method === "session/new").length;
+  const sessionsPerCheck = initial.filter((call) => call.method === "session/new").length;
+  const beforeOwnWrites = await sessions();
+  await writeFile(join(home, "writes-own-settings"), "");
   await writeFile(join(home, "config.json"), "{}");
+  await new Promise((done) => setTimeout(done, 9_000));
+  const checksAfterOwnWrites = ((await sessions()) - beforeOwnWrites) / sessionsPerCheck;
+  assert.equal(checksAfterOwnWrites, 2);
+  await rm(join(home, "writes-own-settings"));
+  await writeFile(join(home, "login-during-check"), "");
+  await runCauseEffect(runtime.refreshProviders({ automatic: false }));
   await waitFor(
     () => runtime.status().providers?.some((row) => row.id === "copilot" && row.state === "available") === true,
   );
@@ -286,15 +299,38 @@ try {
     await runCauseEffect(restarted.stop());
   }
   const launches = await calls();
+  const failing = new ProviderRuntimeManager({
+    root: join(root, "failing-runtimes"),
+    isProviderOn: (id) => id === "copilot",
+    fetchImpl,
+  });
+  const failingPinned = failing.executablePath("copilot");
+  assert.ok(failingPinned);
+  try {
+    await installCurrent(join(dirname(dirname(dirname(failingPinned))), "999.0.0", "bin", "copilot"));
+    await runCauseEffect(failing.initialize());
+    failing.setCopilotState("checking");
+    failing.startUpdateChecks();
+    await runCauseEffect(failing.checkForUpdates());
+    assert.equal(downloads, 1);
+    failing.setCopilotState("error");
+    await waitFor(() => failing.getStatus().providers.copilot.version === "999.0.1");
+    assert.equal(downloads, 2);
+  } finally {
+    await runCauseEffect(failing.stop());
+  }
   assert.ok(launches.some((call) => call.cache === updatedCache));
   assert.ok(launches.every((call) => call.cache === cache || call.cache === updatedCache));
   assert.ok(existsSync(shared) && existsSync(history) && existsSync(cache));
   const report = {
     passed: true,
+    checksAfterOwnWrites,
+    signInDuringCheckFound: true,
+    updateAfterFailedStart: true,
     automaticRefreshes: 3,
     extraSessionsWhileDisconnected: afterRefresh.slice(initial.length).filter((call) => call.method === "session/new")
       .length,
-    downloadsAfterSignIn: downloads,
+    downloadsAfterSignIn: 1,
     updateOfferWhilePaused: false,
     restartVersion: "999.0.1",
     privateCache: true,
