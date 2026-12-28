@@ -1056,7 +1056,7 @@ async function withLinkSocket(
   try {
     await run({ socket, creds, request, errors });
   } finally {
-    socket.end(undefined);
+    await socket.end(undefined);
     for (const client of server.clients) client.terminate();
     server.close();
   }
