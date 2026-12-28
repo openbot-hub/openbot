@@ -1,4 +1,11 @@
-import { parseChatChart, parseInlineSparkline, parseStreamingChatChart } from "@openbot/contracts/chat-chart";
+import {
+  chatChartSyncGroup,
+  chatChartViewSpec,
+  parseChatChart,
+  parseComparableTableNumber,
+  parseInlineSparkline,
+  parseStreamingChatChart,
+} from "@openbot/contracts/chat-chart";
 import { parseDashboardStats, parseStreamingDashboardStats } from "@openbot/contracts/ipc";
 import { MarkdownMessageText } from "@openbot/ui/features/conversation/MarkdownMessageText";
 import { fireEvent, render, screen } from "@solidjs/testing-library";
@@ -134,6 +141,24 @@ describe("native interactive chat charts, stats, and tables", () => {
 
     const bracketStats = parseDashboardStats("99% | SLA | steady | good | trend: [98%, 99%, 99.5%]");
     expect(bracketStats[0]?.trend).toEqual([98, 99, 99.5]);
+
+    const colonRows = parseChatChart(["type: bar", "Item,Count", "View: Home,120", "Type: B,20"].join("\n"));
+    expect(colonRows?.rows).toEqual([
+      ["View: Home", 120],
+      ["Type: B", 20],
+    ]);
+
+    expect(chatChartSyncGroup("type: line\nsync: ops\nday,V\n2026-01-01,1")).toBe("ops");
+    expect(chatChartSyncGroup("type: line\nday,V\n2026-01-01,1\nsync: ops")).toBe("ops");
+    expect(parseComparableTableNumber("-$1,250.50")).toBe(-1250.5);
+    expect(parseComparableTableNumber("spark: 10, 20, 30")).toBe(30);
+    if (sliced) {
+      expect(sliced.viewColumn).toBe("scenario");
+      expect(chatChartViewSpec(sliced, 1).rows).toEqual([
+        ["Q1", 115],
+        ["Q2", 150],
+      ]);
+    }
   });
 
   it("renders stats blocks, paired chart rows, chart table tab, and sortable filterable data tables", async () => {

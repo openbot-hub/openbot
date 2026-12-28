@@ -150,6 +150,15 @@ function matchingRow(rows: readonly ChatChartRow[], at: string): number | undefi
   return index;
 }
 
+export function chatChartSyncOption(lines: readonly string[]): string | undefined {
+  let sync = "";
+  for (const line of lines) {
+    const match = OPTION.exec(line);
+    if (match?.[1]?.toLowerCase() === "sync") sync = (match[2] ?? "").trim().slice(0, MAX_SYNC_ID);
+  }
+  return sync.length > 0 ? sync : undefined;
+}
+
 export function chatChartPresentation(lines: readonly string[], data: ChartData): ChatChartPresentation {
   const timeSeries = data.type === "line" || data.type === "area";
   if (!timeSeries && data.type !== "bar") return {};

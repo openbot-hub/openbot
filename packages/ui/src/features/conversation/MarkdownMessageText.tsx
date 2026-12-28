@@ -1,6 +1,6 @@
 import { fileReferenceName, fileReferenceTone, fileUrlPath, isFileReference } from "@openbot/brand/file-reference";
 import { attachmentReferenceAt } from "@openbot/contracts/attachment-references";
-import { isChatChartLanguage } from "@openbot/contracts/chat-chart";
+import { chatChartSyncGroup, isChatChartLanguage } from "@openbot/contracts/chat-chart";
 import { holdsInnerFence, MARKDOWN_FENCE_START, nestedMarkdownFence } from "@openbot/contracts/chat-code-fence";
 import { type ChatLink, parseChatLinkUrl } from "@openbot/contracts/chat-links";
 import { chatMathMarked, type MathToken } from "@openbot/contracts/chat-math-marked";
@@ -476,7 +476,10 @@ function MarkdownBlocks(props: {
             kind: "chart-pair",
             left,
             right,
-            syncId: `pair-${blockGroupId}-${left.index}`,
+            syncId:
+              chatChartSyncGroup(left.token.text) ??
+              chatChartSyncGroup(right.token.text) ??
+              `pair-${blockGroupId}-${left.index}`,
           });
         }
         index += 1;

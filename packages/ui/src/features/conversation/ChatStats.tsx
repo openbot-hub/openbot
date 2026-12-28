@@ -5,7 +5,7 @@ import { Dynamic } from "@solidjs/web";
 import { createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 import { useSparklineView } from "./chat-chart-view";
 
-function toneColor(tone: DashboardStatTile["tone"]): string {
+function toneColor(tone: DashboardStatTile["tone"]) {
   if (tone === "good") return "var(--openbot-chart-positive)";
   if (tone === "bad") return "var(--openbot-chart-negative)";
   return "var(--openbot-chart-1)";

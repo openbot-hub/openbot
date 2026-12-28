@@ -61,16 +61,14 @@ import {
 } from "./workspace-sandbox";
 
 const CHART_GUIDANCE = [
-  "For a trend, ranking, share, measured flow or schedule, draw a fenced chart block (not html_render). State the finding once; OpenBot includes the table.",
+  "Draw trends, rankings, shares, flows or schedules as fenced chart blocks, KPIs as stats (`value | label | note | good/bad | n1,n2,n3`), and cell trends as `spark: n1,n2,n3` in tables (prefer over html_render).",
   "```chart",
   "type: bar",
   "target: 100 | Goal",
   "week,Orders",
   "W1,82",
   "```",
-  "Use line or area for time, bar to compare (horizontal: true, stacked: true), radar for 3+ metrics: label or YYYY-MM-DD, then up to 8 values. pie or funnel label,value; scatter x,y[,group]; heatmap date,value; sankey from,to,value; gantt task,start,end[,group]; candlestick date,open,high,low,close[,volume]; gauge one row value[,max].",
-  "For KPI strips in chat (not html_render), use a fenced stats block: `$42K | MRR | +12% | good | 30,35,42` (tone good/bad and trailing comma numbers for sparklines are optional). Put two chart blocks back-to-back for a synced side-by-side pair (or add `sync: group`). For interactive scenario/range tabs, put `views: true` before the CSV header with the tab name in column 0 (`scenario,Quarter,ARR`). In Markdown tables, put `spark: 10,14,18` (or `sparkbar: ...`) in a cell for an inline sparkline; tables sort and filter automatically.",
-  "The openbot-charts skill covers sparklines, mixed charts, ranges, forecasts, markers, scenarios, stats strips and Dashboard layouts.",
+  "line/area/bar (horizontal, stacked)/radar: label or YYYY-MM-DD + <=8 values; pie/funnel label,value; scatter x,y[,group]; heatmap date,value; sankey from,to,value; gantt task,start,end[,group]; candlestick date,o,h,l,c[,v]; gauge value[,max]. Pair charts back-to-back (`sync:`), or add `views: true` (tab in col 0). Skill: openbot-charts.",
 ].join("\n");
 
 const BROWSER_APP_RULES =

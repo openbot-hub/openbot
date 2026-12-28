@@ -3,6 +3,7 @@ import {
   type ChatChartSpec,
   chatChartHeading,
   chatChartSource,
+  parseComparableTableNumber,
   parseInlineSparkline,
 } from "@openbot/contracts/chat-chart";
 import { chatMathStart } from "@openbot/contracts/chat-math";
@@ -79,6 +80,7 @@ import {
   chatChartTable,
   chatChartTableTokens,
   closedChatChart,
+  isClosedCodeFence,
   streamingChatChart,
 } from "../model/chat-chart-table";
 import {
@@ -940,22 +942,11 @@ function MarkdownTable({
   const sortedRows = useMemo(() => {
     if (!sort) return token.rows;
     const factor = sort.direction === "asc" ? 1 : -1;
-    const cellNumber = (raw: string): number | null => {
-      const spark = parseInlineSparkline(raw);
-      if (spark) return spark.values.at(-1) ?? null;
-      const match = /^([-+]?)\s*[$€£¥]?\s*([-+]?\d[\d,\s]*(?:\.\d+)?)\s*%?$/u.exec(raw.trim());
-      if (!match?.[2]) return null;
-      const lead = match[1] ?? "";
-      const body = match[2].replaceAll(",", "").replaceAll(" ", "");
-      if (lead !== "" && (body.startsWith("-") || body.startsWith("+"))) return null;
-      const parsed = Number(`${lead}${body}`);
-      return Number.isFinite(parsed) ? parsed : null;
-    };
     return [...token.rows].sort((left, right) => {
       const leftText = markdownInlinePlainText(left[sort.column]?.text ?? "");
       const rightText = markdownInlinePlainText(right[sort.column]?.text ?? "");
-      const leftNum = cellNumber(leftText);
-      const rightNum = cellNumber(rightText);
+      const leftNum = parseComparableTableNumber(leftText);
+      const rightNum = parseComparableTableNumber(rightText);
       if (leftNum !== null && rightNum !== null) return (leftNum - rightNum) * factor;
       return leftText.localeCompare(rightText, undefined, { numeric: true, sensitivity: "base" }) * factor;
     });
@@ -1500,11 +1491,13 @@ const MarkdownBlock = memo(function MarkdownBlock({
     );
   }
   if (tokenIs(token, "code")) {
+    const live = presentation.streaming || !presentation.finished;
     if (isDashboardStatsLanguage(token.lang)) {
-      const tiles = presentation.streaming ? parseStreamingDashboardStats(token.text) : parseDashboardStats(token.text);
+      const tiles =
+        !live || isClosedCodeFence(token) ? parseDashboardStats(token.text) : parseStreamingDashboardStats(token.text);
       if (tiles.length > 0) return <ChatStatsStrip tiles={tiles} />;
     }
-    const chart = closedChatChart(token) ?? (presentation.streaming ? streamingChatChart(token) : null);
+    const chart = closedChatChart(token) ?? (live ? streamingChatChart(token) : null);
     if (chart && presentation.outside) return <ChatChart token={token} spec={chart} presentation={presentation} />;
     if (chart) return <ChatChartTable token={token} spec={chart} presentation={presentation} inList={inList} />;
     const preview = chatPreviewKind(token.lang);

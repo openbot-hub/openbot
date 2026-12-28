@@ -160,8 +160,8 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "html_render":
     case "html_preview":
       return [
-        "OpenBot renders GitHub-flavored Markdown tables (with client-side sort, filter, and `spark: n1,n2,n3` inline sparklines), fenced ```stats KPI strips with sparklines, fenced ```chart blocks (including paired synced charts and `views: true` scenario tabs), fenced ```mermaid diagrams, and static ```html blocks.",
-        "Use native ```stats, ```chart (openbot-charts), or Markdown tables first, not html_render. Use openbot.html_preview then openbot.html_render only when custom scripts, calculators, maps, collages, or custom interactive layouts are needed. It shows above the answer, or between paragraphs where its link is alone on a line. Add only what it omits.",
+        "OpenBot renders Markdown tables (sortable, filterable, `spark: n1,n2,n3` cells), fenced ```stats KPI strips, ```chart blocks (paired synced charts, `views: true` tabs), ```mermaid diagrams, and static ```html blocks.",
+        "Use native ```stats, ```chart (openbot-charts), or tables first. Use openbot.html_preview then openbot.html_render only when scripts, custom calculators, maps, or collages are needed. It shows above the answer, or between paragraphs where its link is alone on a line. Add only what it omits.",
       ].join("\n");
     case "list_media_models":
     case "generate_image":

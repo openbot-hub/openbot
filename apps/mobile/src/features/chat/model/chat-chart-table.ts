@@ -5,6 +5,7 @@ import {
   chatChartReferenceText,
   chatChartRowNote,
   chatChartSource,
+  chatChartViewSpec,
   isChatChartLanguage,
   parseChatChart,
   parseStreamingChatChart,
@@ -22,6 +23,10 @@ function isCode(token: Token): token is Tokens.Code {
 }
 
 const parsedCharts = new WeakMap<Tokens.Code, ChatChartSpec | null>();
+
+export function isClosedCodeFence(token: Token): boolean {
+  return isCode(token) && CLOSED_FENCE.test(token.raw.trimEnd());
+}
 
 export function closedChatChart(token: Token): ChatChartSpec | null {
   if (!isCode(token) || !isChatChartLanguage(token.lang) || !CLOSED_FENCE.test(token.raw.trimEnd())) return null;
@@ -80,6 +85,34 @@ export function chatChartTable(
   formatNumber: FormatNumber,
   forecastLabel: string,
 ): Tokens.Table {
+  if (spec.views && spec.views.length > 1) {
+    const allRows = spec.views.flatMap((view) => view.rows);
+    const valueAlign = spec.columns.map(
+      (_, index): CellAlign => (allRows.every((row) => typeof row[index] !== "string") ? "right" : null),
+    );
+    const align: CellAlign[] = [null, ...valueAlign];
+    const columns = [spec.viewColumn ?? "", ...spec.columns];
+    const rows = spec.views.flatMap((view, viewIndex) => {
+      const viewSpec = chatChartViewSpec(spec, viewIndex);
+      return viewSpec.rows.map((row, rowIndex) => {
+        const note = chatChartRowNote(viewSpec, rowIndex, forecastLabel);
+        return [
+          tableCell(view.label, false, null),
+          ...row.map((cell, index) => {
+            const text = cellText(cell, formatNumber);
+            return tableCell(index === 0 && note ? `${text} · ${note}` : text, false, valueAlign[index] ?? null);
+          }),
+        ];
+      });
+    });
+    return {
+      type: "table",
+      raw,
+      align,
+      header: columns.map((name, index) => tableCell(name, true, align[index] ?? null)),
+      rows,
+    };
+  }
   const align = spec.columns.map(
     (_, index): CellAlign => (spec.rows.every((row) => typeof row[index] !== "string") ? "right" : null),
   );

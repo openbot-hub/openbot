@@ -3,12 +3,13 @@ import {
   type ChatChartRow,
   type ChatChartSpec,
   chatChartReferences,
+  chatChartViewSpec,
   normalizeChatChartDate,
 } from "@openbot/contracts/chat-chart";
 import type { AppFormat } from "@openbot/i18n";
-import { Button } from "@openbot/ui/button";
+import { ChartViewTabs } from "@openbot/ui/chart-view-tabs";
 import { useText } from "@openbot/ui/text";
-import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
+import { createMemo, createSignal, Match, Switch } from "solid-js";
 import { BarChart } from "./BarChart";
 import { CandlestickChart } from "./CandlestickChart";
 import { ComposedChart, type ComposedSeries } from "./ComposedChart";
@@ -280,37 +281,10 @@ export function ChatChart(props: ChatChartProps) {
     return Math.min(selectedView(), list.length - 1);
   };
   const activeView = () => views()?.[activeViewIndex()];
-  const activeSpec = createMemo((): ChatChartSpec => {
-    const view = activeView();
-    if (!view) return props.spec;
-    return {
-      ...props.spec,
-      rows: view.rows,
-      plot: view.plot,
-      markers: view.markers,
-      forecastAfter: view.forecastAfter,
-    };
-  });
+  const activeSpec = createMemo(() => chatChartViewSpec(props.spec, activeViewIndex()));
   return (
     <ExternalChartTable value={() => props.fit?.externalTable === true}>
-      <Show when={(views()?.length ?? 0) > 1}>
-        <fieldset class="openbot-chart-views" aria-label={props.title}>
-          <For each={views()} keyed={false}>
-            {(view, index) => (
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                class={["openbot-chart-view-tab", { "is-selected": activeViewIndex() === index }]}
-                aria-pressed={activeViewIndex() === index ? "true" : "false"}
-                onClick={() => setSelectedView(index)}
-              >
-                {view().label}
-              </Button>
-            )}
-          </For>
-        </fieldset>
-      </Show>
+      <ChartViewTabs views={views()} selected={activeViewIndex()} label={props.title} onSelect={setSelectedView} />
       <ChartDrawing {...props} spec={activeSpec()} viewLabel={activeView()?.label} />
     </ExternalChartTable>
   );
@@ -320,7 +294,7 @@ function ChartDrawing(props: ChatChartProps & Readonly<{ viewLabel?: string | un
   const text = useText();
   const { formatValue } = useChartFormat();
   const format = createMemo(() => unitFormat(props.spec.unit, formatValue, text.format));
-  const effectiveSyncId = () => props.syncId ?? props.spec.sync;
+  const effectiveSyncId = () => props.spec.sync ?? props.syncId;
   const animate = () => (props.streaming ? false : undefined);
   const selectRow = () => {
     const onSelect = props.onSelectPoint;

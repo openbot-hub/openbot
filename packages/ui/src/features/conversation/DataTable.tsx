@@ -1,4 +1,4 @@
-import { parseInlineSparkline } from "@openbot/contracts/chat-chart";
+import { parseComparableTableNumber, parseInlineSparkline } from "@openbot/contracts/chat-chart";
 import { markdownInlinePlainText } from "@openbot/contracts/markdown-preview-text";
 import { Button, Input } from "@openbot/ui";
 import { Dynamic, type JSX } from "@solidjs/web";
@@ -15,29 +15,12 @@ type SortDirection = "asc" | "desc";
 type SortState = Readonly<{ column: number; direction: SortDirection }>;
 
 const FILTER_MIN_ROWS = 6;
-const CURRENCY_OR_PERCENT = /^([-+]?)\s*[$€£¥]?\s*([-+]?\d[\d,\s]*(?:\.\d+)?)\s*%?$/u;
-
-function comparableNumber(text: string): number | null {
-  const spark = parseInlineSparkline(text);
-  if (spark) return spark.values.at(-1) ?? null;
-  const trimmed = text.trim();
-  if (trimmed === "") return null;
-  const direct = Number(trimmed);
-  if (Number.isFinite(direct)) return direct;
-  const match = CURRENCY_OR_PERCENT.exec(trimmed);
-  if (!match?.[2]) return null;
-  const lead = match[1] ?? "";
-  const body = match[2].replaceAll(",", "").replaceAll(" ", "");
-  if (lead !== "" && (body.startsWith("-") || body.startsWith("+"))) return null;
-  const parsed = Number(`${lead}${body}`);
-  return Number.isFinite(parsed) ? parsed : null;
-}
 
 function compareCells(left: Tokens.TableCell | undefined, right: Tokens.TableCell | undefined, locale: string): number {
   const leftText = markdownInlinePlainText(left?.text ?? "");
   const rightText = markdownInlinePlainText(right?.text ?? "");
-  const leftNum = comparableNumber(leftText);
-  const rightNum = comparableNumber(rightText);
+  const leftNum = parseComparableTableNumber(leftText);
+  const rightNum = parseComparableTableNumber(rightText);
   if (leftNum !== null && rightNum !== null) return leftNum - rightNum;
   return leftText.localeCompare(rightText, locale, { numeric: true, sensitivity: "base" });
 }

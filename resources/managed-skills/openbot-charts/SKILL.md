@@ -154,10 +154,6 @@ Cart,49,65,84,108,136
 Pay,95,124,183,217,310
 ```
 
-## Dashboard layout
-
-The desktop grid has four columns. Plan each row before you add the cards. Lead with the main result and its comparison. Follow with the chart that explains it. Use short titles and keep the reporting period clear.
-
 ## Chat KPIs, paired charts, scenarios and table sparklines
 
 Prefer these native blocks over `openbot.html_render` for KPIs, comparisons, scenarios, and metric tables.
@@ -194,6 +190,10 @@ Optimistic,Q2,245000,205000
 ### Inline table sparklines (`spark:`)
 
 Put `spark: 12, 15, 14, 19, 24` (or `sparkbar: ...`) inside a Markdown table cell to draw a synced inline sparkline. Reply tables support column sorting and row filtering automatically.
+
+## Dashboard layout
+
+The desktop grid has four columns. Plan each row before you add the cards. Lead with the main result and its comparison. Follow with the chart that explains it. Use short titles and keep the reporting period clear.
 
 - A number, a goal or a number with `sparkline` uses one cell by default. Allow two columns for a trend without display settings or for a group of numbers. Use one row for these readings.
 - Put two related charts side by side with `cols: 2` and `rows: 2` each. Use `cols: 4` for a long time series or many category names. Give radar and calendar heatmaps three rows and timelines four rows.

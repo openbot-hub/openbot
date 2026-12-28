@@ -57,8 +57,8 @@ export type SparklineProps = Readonly<{
   hoverValue?: boolean;
   interactive?: boolean;
   animate?: boolean;
-  syncId?: string;
-  onHoverChange?: (index: number | null) => void;
+  syncId?: string | undefined;
+  onHoverChange?: ((index: number | null) => void) | undefined;
   formatValue?: ChartValueFormat;
   formatX?: ChartXFormat;
 }>;

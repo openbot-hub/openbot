@@ -1,4 +1,9 @@
-import { type ChatChartPresentation, chatChartPresentation, TRUE_VALUE } from "./chat-chart-presentation";
+import {
+  type ChatChartPresentation,
+  chatChartPresentation,
+  chatChartSyncOption,
+  TRUE_VALUE,
+} from "./chat-chart-presentation";
 import { isNumber } from "./runtime-values";
 
 export const CHAT_CHART_LANGUAGE = "chart";
@@ -41,8 +46,22 @@ export type ChatChartSpec = ChatChartPresentation &
     horizontal: boolean;
     columns: readonly string[];
     rows: readonly ChatChartRow[];
+    viewColumn?: string;
     views?: readonly ChatChartView[];
   }>;
+
+export function chatChartViewSpec(spec: ChatChartSpec, index: number): ChatChartSpec {
+  const view = spec.views?.[index];
+  if (!view) return spec;
+  const { plot: _plot, markers: _markers, forecastAfter: _forecastAfter, ...base } = spec;
+  return {
+    ...base,
+    rows: view.rows,
+    ...(view.plot !== undefined ? { plot: view.plot } : {}),
+    ...(view.markers !== undefined ? { markers: view.markers } : {}),
+    ...(view.forecastAfter !== undefined ? { forecastAfter: view.forecastAfter } : {}),
+  };
+}
 
 export type InlineSparkline = Readonly<{
   variant: "line" | "bar";
@@ -69,6 +88,24 @@ export function parseInlineSparkline(text: string): InlineSparkline | null {
     values.push(value);
   }
   return { variant: match[1].toLowerCase() === "sparkbar" ? "bar" : "line", values };
+}
+
+const COMPARABLE_TABLE_NUMBER = /^([-+]?)\s*[$€£¥]?\s*([-+]?\d[\d,\s]*(?:\.\d+)?)\s*%?$/u;
+
+export function parseComparableTableNumber(text: string): number | null {
+  const spark = parseInlineSparkline(text);
+  if (spark) return spark.values.at(-1) ?? null;
+  const trimmed = text.trim();
+  if (trimmed === "") return null;
+  const direct = Number(trimmed);
+  if (Number.isFinite(direct)) return direct;
+  const match = COMPARABLE_TABLE_NUMBER.exec(trimmed);
+  if (!match?.[2]) return null;
+  const lead = match[1] ?? "";
+  const body = match[2].replaceAll(",", "").replaceAll(" ", "");
+  if (lead !== "" && (body.startsWith("-") || body.startsWith("+"))) return null;
+  const parsed = Number(`${lead}${body}`);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 export function chatChartHeading({ title, unit }: Pick<ChatChartSpec, "title" | "unit">, fallback = ""): string {
@@ -390,10 +427,11 @@ function splitViews(
   parsedLines: readonly (readonly string[])[],
   type: ChatChartType,
   order: readonly string[],
-): { header: readonly string[]; views: ChatChartView[] } | null {
+): { viewColumn: string; header: readonly string[]; views: ChatChartView[] } | null {
   if (parsedLines.length < 2) return null;
   const first = parsedLines[0];
   if (!first || first.length < 2) return null;
+  const viewColumn = first[0]?.trim() ?? "";
   const header = first.slice(1);
   if (header.some((name) => name === "")) return null;
   const kinds = columnKinds(COLUMN_RULES[type], header.length);
@@ -422,7 +460,34 @@ function splitViews(
     if (!rows) return null;
     views.push({ label, rows });
   }
-  return views.length > 0 ? { header, views } : null;
+  return views.length > 0 ? { viewColumn, header, views } : null;
+}
+
+function isTrailingOptionLine(line: string): boolean {
+  return !line.includes(",") && (OPTION_LINE.test(line) || UNKNOWN_OPTION_LINE.test(line));
+}
+
+export function chatChartSyncGroup(source: string): string | undefined {
+  if (source.length > CHAT_CHART_MAX_SOURCE) return undefined;
+  const lines = source
+    .split(/\r?\n/u)
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+  const optionLines: string[] = [];
+  let start = 0;
+  for (; start < lines.length; start += 1) {
+    const line = lines[start] ?? "";
+    if (!OPTION_LINE.test(line) && !UNKNOWN_OPTION_LINE.test(line)) break;
+    optionLines.push(line);
+  }
+  let end = lines.length;
+  while (end > start + 1) {
+    const line = lines[end - 1] ?? "";
+    if (!isTrailingOptionLine(line)) break;
+    end -= 1;
+  }
+  for (const line of lines.slice(end)) optionLines.push(line);
+  return chatChartSyncOption(optionLines);
 }
 
 export function parseChatChart(source: string, language?: string): ChatChartSpec | null {
@@ -476,9 +541,9 @@ export function parseChatChart(source: string, language?: string): ChatChartSpec
     if (!applied) break;
   }
   let end = lines.length;
-  while (end > start) {
+  while (end > start + 1) {
     const line = lines[end - 1] ?? "";
-    if (!OPTION_LINE.test(line) && !UNKNOWN_OPTION_LINE.test(line)) break;
+    if (!isTrailingOptionLine(line)) break;
     end -= 1;
   }
   for (const line of lines.slice(end)) {
@@ -521,7 +586,9 @@ export function parseChatChart(source: string, language?: string): ChatChartSpec
       horizontal: options.horizontal,
       columns: sliced.header,
       rows: primary.rows,
-      ...(enrichedViews.length > 1 ? { views: enrichedViews } : {}),
+      ...(enrichedViews.length > 1
+        ? { ...(sliced.viewColumn ? { viewColumn: sliced.viewColumn } : {}), views: enrichedViews }
+        : {}),
       ...chatChartPresentation(optionLines, {
         type,
         rows: primary.rows,

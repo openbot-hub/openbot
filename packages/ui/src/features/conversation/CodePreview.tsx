@@ -1,10 +1,6 @@
 import {
-  type ChatChartCell,
-  type ChatChartSpec,
   chatChartFenceType,
   chatChartHeading,
-  chatChartReferenceText,
-  chatChartRowNote,
   parseChatChart,
   parseStreamingChatChart,
 } from "@openbot/contracts/chat-chart";
@@ -14,13 +10,14 @@ import {
   mermaidMayLoadRemoteContent,
 } from "@openbot/contracts/chat-preview";
 import { CHAT_VISUAL_MAX_HEIGHT } from "@openbot/contracts/chat-visual";
-import { Button, ChevronLeft, ChevronRight, Dialog, IconButton, Maximize2, SlidingTabs } from "@openbot/ui";
+import { Button, Dialog, Maximize2, SlidingTabs } from "@openbot/ui";
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import { Dynamic, type JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, Errored, For, Match, onSettled, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, Errored, Match, onSettled, Show, Switch } from "solid-js";
 import { ScrollEdges } from "../../components/ScrollEdges";
 import { documentColorScheme } from "../../document-color-scheme";
 import { useText } from "../../text";
+import { ChartSpecTable } from "./ChartSpecTable";
 import { CodeBlock, type MessageCodeBlock } from "./CodeBlock";
 import { CloseIcon } from "./ConversationIcons";
 import { type CodePreviewKind, useChatChartView } from "./chat-chart-view";
@@ -32,147 +29,6 @@ import { safeBrowserUrl } from "./RichMessageText";
 
 type DiagramState = { status: "drawing" } | MermaidDiagram;
 type PreviewView = "preview" | "table" | "code";
-
-const CHART_TABLE_PAGE_SIZE = 50;
-
-function ChartSpecTable(props: { spec: ChatChartSpec }) {
-  const { t, format } = useText();
-  const [viewIndex, setViewIndex] = createSignal(0);
-  const [offset, setOffset] = createSignal(0);
-  const views = () => props.spec.views;
-  const activeViewIndex = () => {
-    const list = views();
-    if (!list || list.length === 0) return 0;
-    return Math.min(viewIndex(), list.length - 1);
-  };
-  const activeView = () => views()?.[activeViewIndex()];
-  const activeSpec = createMemo((): ChatChartSpec => {
-    const view = activeView();
-    if (!view) return props.spec;
-    return {
-      ...props.spec,
-      rows: view.rows,
-      plot: view.plot,
-      markers: view.markers,
-      forecastAfter: view.forecastAfter,
-    };
-  });
-  const activeRows = () => activeSpec().rows;
-  const count = () => activeRows().length;
-  const start = () => (offset() < count() ? offset() : 0);
-  const end = () => Math.min(start() + CHART_TABLE_PAGE_SIZE, count());
-  const rows = createMemo(() => activeRows().slice(start(), end()));
-  const align = createMemo(() =>
-    props.spec.columns.map((_, index) =>
-      activeRows().every((row) => typeof row[index] !== "string") ? "right" : undefined,
-    ),
-  );
-  const number = (value: number) => format.number(value, { maximumSignificantDigits: 15 });
-  const references = createMemo(() => chatChartReferenceText(activeSpec(), number));
-  const cellLabel = (cell: ChatChartCell, row: number, column: number) => {
-    const value = typeof cell === "number" ? number(cell) : (cell ?? "");
-    if (column !== 0) return value;
-    const note = chatChartRowNote(activeSpec(), start() + row, t("chart.forecast.label"));
-    return note ? `${value} · ${note}` : value;
-  };
-  const page = (step: number) => setOffset(Math.max(0, start() + step * CHART_TABLE_PAGE_SIZE));
-  return (
-    <div class="message-preview-table">
-      <Show when={(views()?.length ?? 0) > 1}>
-        <fieldset class="openbot-chart-views" aria-label={props.spec.title || t("chat.table.data")}>
-          <For each={views()} keyed={false}>
-            {(view, index) => (
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                class={["openbot-chart-view-tab", { "is-selected": activeViewIndex() === index }]}
-                aria-pressed={activeViewIndex() === index ? "true" : "false"}
-                onClick={() => {
-                  setViewIndex(index);
-                  setOffset(0);
-                }}
-              >
-                {view().label}
-              </Button>
-            )}
-          </For>
-        </fieldset>
-      </Show>
-      <Show when={references()}>{(text) => <p class="message-preview-table-ref">{text()}</p>}</Show>
-      <ScrollEdges
-        axis="x"
-        class="message-table-frame"
-        viewClass="message-data-table-scroll"
-        label={t("chat.table.data")}
-      >
-        <table
-          class="message-data-table"
-          style={`--message-data-table-columns: ${props.spec.columns.length}`}
-          aria-label={props.spec.title || t("chat.table.data")}
-        >
-          <thead>
-            <tr>
-              <For each={props.spec.columns} keyed={false}>
-                {(column, index) => (
-                  <th scope="col" data-align={align()[index]} dir="auto">
-                    {column()}
-                  </th>
-                )}
-              </For>
-            </tr>
-          </thead>
-          <tbody>
-            <For each={rows()} keyed={false}>
-              {(row, rowIndex) => (
-                <tr>
-                  <For each={row()} keyed={false}>
-                    {(cell, column) => (
-                      <td data-align={align()[column]} dir="auto">
-                        {cellLabel(cell(), rowIndex, column)}
-                      </td>
-                    )}
-                  </For>
-                </tr>
-              )}
-            </For>
-          </tbody>
-        </table>
-      </ScrollEdges>
-      <Show when={count() > CHART_TABLE_PAGE_SIZE}>
-        <div class="message-preview-table-pages">
-          <span aria-live="polite">
-            {t("dashboard.table.range", {
-              first: format.number(start() + 1),
-              last: format.number(end()),
-              total: format.number(count()),
-            })}
-          </span>
-          <div class="message-preview-table-page-buttons">
-            <IconButton
-              variant="ghost"
-              size="icon-xs"
-              label={t("dashboard.table.previous")}
-              disabled={start() === 0}
-              onClick={() => page(-1)}
-            >
-              <ChevronLeft aria-hidden="true" />
-            </IconButton>
-            <IconButton
-              variant="ghost"
-              size="icon-xs"
-              label={t("dashboard.table.next")}
-              disabled={end() >= count()}
-              onClick={() => page(1)}
-            >
-              <ChevronRight aria-hidden="true" />
-            </IconButton>
-          </div>
-        </div>
-      </Show>
-    </div>
-  );
-}
 
 function completedLines(text: string): string {
   if (text.endsWith("\n")) return text;
