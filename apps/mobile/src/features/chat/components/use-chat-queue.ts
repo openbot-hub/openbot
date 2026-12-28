@@ -32,6 +32,7 @@ import {
   writeQueueAttachment,
 } from "../model/queue-edit-attachment-files";
 import {
+  awaitsSteerAnswer,
   decodeQueueEditDraft,
   orderedQueue,
   type QueueEditDraft,
@@ -170,6 +171,7 @@ export function useChatQueue(
     () => orderedQueue((query.data?.deliveries ?? []).filter((item) => !isQueuedAgentReply(item))),
     [query.data],
   );
+  const steering = useMemo(() => (query.data?.deliveries ?? []).filter(awaitsSteerAnswer), [query.data]);
   const replies = useMemo(() => orderedQueue((query.data?.deliveries ?? []).filter(isQueuedAgentReply)), [query.data]);
   const { hiddenReplyIds, hideReplies } = useHiddenReplies();
   const waits = useAgentWaits(serverId, online);
@@ -435,6 +437,7 @@ export function useChatQueue(
           if (editUnavailable) await clearEdit();
         }),
       queued,
+      steering,
       replies,
       waiting,
       hideWaiting: () => hideReplies(waiting.map((row) => row.id)),
@@ -536,6 +539,7 @@ export function useChatQueue(
       attachments,
       changeAttachments,
       queued,
+      steering,
       replies,
       waiting,
       hideReplies,
