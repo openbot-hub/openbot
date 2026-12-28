@@ -169,7 +169,7 @@ import {
   type TeammateRequestSender,
 } from "../mailbox-store";
 import type { McpOperationError } from "../mcp-effects";
-import { agentMcpServers, codexDeferredMcpServers, openCodeMcpServers } from "../mcp-provider-shapes";
+import { agentMcpServers, openCodeMcpServers, searchableMcpServers } from "../mcp-provider-shapes";
 import { type MessagingThreads, PLATFORM_NAMES } from "../messaging/messaging-threads";
 import { isMessagingOutboundCall } from "../messaging/messaging-tools";
 import {
@@ -461,6 +461,7 @@ import {
   deferredCallArgumentsError,
   deferredNullValueError,
   discoverTools,
+  GROK_DEFERRED_MCP_NOTE,
   givesBrowserSchemas,
   mayNameMcpTool,
   namesInSearch,
@@ -1791,8 +1792,9 @@ export class OpenBotToolRouter {
       const agentId = this.#conversation.agentForThread(threadId);
       return agentId && this.#mcpServers.forAgent(agentId).length > 0 ? ANTIGRAVITY_DEFERRED_MCP_NOTE : null;
     }
-    if (client.provider !== "codex") return null;
-    return codexDeferredMcpServers(this.#mcpServers.list()).length > 0 ? CODEX_DEFERRED_MCP_NOTE : null;
+    if (client.provider !== "codex" && client.provider !== "grok") return null;
+    if (searchableMcpServers(this.#mcpServers.list()).length === 0) return null;
+    return client.provider === "grok" ? GROK_DEFERRED_MCP_NOTE : CODEX_DEFERRED_MCP_NOTE;
   }
 
   #mcpServerOffForAgent(params: DynamicToolCallParams): OpenBotToolResponse | null {

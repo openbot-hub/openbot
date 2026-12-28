@@ -362,6 +362,9 @@ export const DEFERRED_MCP_NOTE =
 export const CODEX_DEFERRED_MCP_NOTE =
   "The tools of your MCP servers are not in this catalog. Find them with the separate tool named exactly tool_search. When you have exec instead, read ALL_TOOLS in an exec cell, where MCP tool names start with mcp__, and call the tool on tools.";
 
+export const GROK_DEFERRED_MCP_NOTE =
+  "The tools of your MCP servers are not in this catalog. When one is not in your tool list, find it with the separate tool named exactly search_tool and run it with use_tool under the name that search_tool gives. When you have GetMcpTools instead, find it there and run it with CallMcpTool.";
+
 export const OPENCODE_DEFERRED_MCP_NOTE =
   "The tools of your MCP servers are not in this catalog. They are in execute: when one is not listed there, find it with search(...) inside execute and call the path that it returns.";
 

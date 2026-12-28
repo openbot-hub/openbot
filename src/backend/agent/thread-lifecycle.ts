@@ -58,7 +58,6 @@ import {
   type CodexMcpServer,
   type CodexOwnServers,
   type CodexOwnTransports,
-  codexDeferredMcpServers,
   codexDirectMcpNamespaces,
   codexDisabledServers,
   codexMcpServerKey,
@@ -73,6 +72,7 @@ import {
   mcpFingerprintValues,
   openCodeMcpServers,
   providerMcpServerName,
+  searchableMcpServers,
   toMcpShapeFailed,
   usableMcpServers,
 } from "../mcp-provider-shapes";
@@ -2037,17 +2037,26 @@ export class ThreadLifecycle {
       higgsfieldApp: mcpServers.some(isHiggsfieldServer),
       deferredMcpServers:
         client.provider === "codex"
-          ? codexDeferredMcpServers(mcpServers).map((config) => config.name)
+          ? searchableMcpServers(mcpServers).map((config) => config.name)
           : client.provider === "opencode"
             ? openCodeMcpServers(mcpServers).map((config) => config.name)
-            : mcpToolsByToolCall
-              ? mcpServers
-                  .filter((config) => mcpFallbackRunsServer(config, agent))
-                  .map(
-                    (config) =>
-                      client.sessionMcpServerName?.(config, agent.workspacePath) ?? providerMcpServerName(config.name),
-                  )
-              : [],
+            : client.provider === "grok"
+              ? [
+                  ...new Set(
+                    searchableMcpServers(mcpServers).map(
+                      (config) => client.sessionMcpServerName?.(config, agent.workspacePath) ?? config.name,
+                    ),
+                  ),
+                ]
+              : mcpToolsByToolCall
+                ? mcpServers
+                    .filter((config) => mcpFallbackRunsServer(config, agent))
+                    .map(
+                      (config) =>
+                        client.sessionMcpServerName?.(config, agent.workspacePath) ??
+                        providerMcpServerName(config.name),
+                    )
+                : [],
       mcpToolsByToolCall,
       catalogAsMcpTools: client.catalogAsMcpTools?.(agent.model) === true,
       openCodeExecute: client.openCodeExecute?.(agent.model) === true,
