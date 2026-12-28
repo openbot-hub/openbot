@@ -57,6 +57,7 @@ export const messages = {
   "sidebar.topbar.forward": "Вперёд",
   "sidebar.topbar.forwardTo": "Вперёд к {name}",
   "sidebar.empty.noAgents": "Агентов ещё нет",
+  "sidebar.empty.notConnected": "Нет подключения",
   "sidebar.empty.firstAgent": "Создайте своего первого агента",
   "sidebar.section.layoutUnsupported": "Этот сервер не поддерживает изменение структуры боковой панели.",
   "sidebar.section.actions": "Действия с папкой",
@@ -174,6 +175,13 @@ export const messages = {
     few: "Ждут вас: {count} чата",
     many: "Ждут вас: {count} чатов",
     other: "Ждут вас: {count} чата",
+  },
+  "sidebar.openRequests.title": "Открытые запросы",
+  "sidebar.openRequests.label": {
+    one: "Вас ждёт {count} открытый запрос",
+    few: "Вас ждут {count} открытых запроса",
+    many: "Вас ждут {count} открытых запросов",
+    other: "Вас ждут {count} открытого запроса",
   },
   "sidebar.unread.title": "Непрочитанные",
   "sidebar.unread.label": {

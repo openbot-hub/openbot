@@ -93,6 +93,9 @@ export const messages = {
   "connector.dangerZone": "منطقة الخطر",
   "connector.statusUnknown": "غير معروف",
   "connector.readFailed": "تعذّر على OpenBot قراءة حالة هذا الاتصال.",
+  "connector.statusReconnecting": "جارٍ إعادة الاتصال",
+  "connector.summaryReconnecting": "يعيد OpenBot الاتصال بـ {app}",
+  "connector.helpReconnecting": "يعيد OpenBot الاتصال بـ {app} تلقائيًا. وحتى ذلك الحين، لا يرد على الرسائل هناك.",
 
   "connector.slack.title": "Slack",
   "connector.slack.description":
@@ -110,6 +113,14 @@ export const messages = {
     other: "{count} مساحة عمل تحتاج إلى انتباه",
   },
   "connector.slack.attentionDescription": "توضّح الحالة أدناه ما يجب فعله.",
+  "connector.slack.noAgentTitle": {
+    zero: "لا مساحات عمل بدون وكيل",
+    one: "مساحة عمل واحدة بدون وكيل",
+    two: "مساحتا عمل بدون وكيل",
+    few: "{count} مساحات عمل بدون وكيل",
+    many: "{count} مساحة عمل بدون وكيل",
+    other: "{count} مساحة عمل بدون وكيل",
+  },
   "connector.slack.connect": "ربط Slack",
   "connector.slack.addAgent": "إضافة وكيل",
   "connector.slack.actionFailed": "لم يقبل Slack التغيير",
@@ -145,6 +156,7 @@ export const messages = {
   "connector.slack.connectStepReturn": "يتابع مربع الحوار هذا عندما ينتهي Slack",
   "connector.slack.connectInSlack": "الربط في Slack",
   "connector.slack.connectWaiting": "في انتظار Slack. أكمل التثبيت في المتصفح.",
+  "connector.slack.connectFailed": "لم يكتمل الاتصال مع Slack. اختر الزر أدناه للمحاولة مرة أخرى.",
   "connector.slack.agentStepTitle": "إضافة Slack Orchestrator",
   "connector.slack.agentStepDescription": "يجيب هذا الوكيل الجديد عن كل ما يرسله الأشخاص إلى @OpenBot في {workspace}.",
   "connector.slack.orchestratorName": "Slack Orchestrator",
@@ -198,6 +210,14 @@ export const messages = {
     other: "{count} خادم Discord تحتاج إلى انتباه",
   },
   "connector.discord.attentionDescription": "توضّح الحالة أدناه ما يجب فعله.",
+  "connector.discord.noAgentTitle": {
+    zero: "لا خوادم Discord بدون وكيل",
+    one: "خادم Discord واحد بدون وكيل",
+    two: "خادما Discord بدون وكيل",
+    few: "{count} خوادم Discord بدون وكيل",
+    many: "{count} خادم Discord بدون وكيل",
+    other: "{count} خادم Discord بدون وكيل",
+  },
   "connector.discord.connect": "ربط Discord",
   "connector.discord.addAgent": "إضافة وكيل",
   "connector.discord.actionFailed": "لم يقبل Discord التغيير",
@@ -231,6 +251,13 @@ export const messages = {
   "connector.discord.connectStepReturn": "يتابع مربع الحوار هذا عندما ينتهي Discord",
   "connector.discord.connectInDiscord": "الربط في Discord",
   "connector.discord.connectWaiting": "في انتظار Discord. أكمل التفويض في المتصفح.",
+  "connector.discord.connectFailed": "لم يكتمل الاتصال مع Discord. اختر الزر أدناه للمحاولة مرة أخرى.",
+  "connector.messaging.pasteLinkLabel": "الرابط من صفحة المتصفح",
+  "connector.messaging.pasteLinkHint":
+    "لم يُفتح OpenBot من المتصفح؟ في تلك الصفحة، اختر فتح OpenBot، ثم نسخ الرابط، والصق الرابط هنا.",
+  "connector.messaging.pasteLinkFinish": "إنهاء الاتصال",
+  "connector.messaging.pasteLinkFailed":
+    "لم يعمل هذا الرابط. انسخ الرابط مرة أخرى من صفحة المتصفح، أو أغلق هذه النافذة واتصل من جديد.",
   "connector.discord.agentStepTitle": "إضافة Discord Orchestrator",
   "connector.discord.agentStepDescription":
     "يجيب هذا الوكيل الجديد عن كل ما يرسله الأشخاص إلى @OpenBot في {workspace}.",
@@ -315,6 +342,14 @@ export const messages = {
     other: "{count} دردشة تحتاج إلى انتباه",
   },
   "connector.telegram.attentionDescription": "توضّح الحالة أدناه ما يجب فعله.",
+  "connector.telegram.noAgentTitle": {
+    zero: "لا دردشات بدون وكيل",
+    one: "دردشة واحدة بدون وكيل",
+    two: "دردشتان بدون وكيل",
+    few: "{count} دردشات بدون وكيل",
+    many: "{count} دردشة بدون وكيل",
+    other: "{count} دردشة بدون وكيل",
+  },
   "connector.telegram.connect": "ربط Telegram",
   "connector.telegram.addAgent": "إضافة وكيل",
   "connector.telegram.actionFailed": "لم يقبل Telegram التغيير",
@@ -387,7 +422,6 @@ export const messages = {
     "اربط رقم WhatsApp بهذا الخادم. يسأل WhatsApp Orchestrator الوكيل المناسب ويجيب.",
   "connector.whatsapp.statusConnected": "متصل",
   "connector.whatsapp.statusAttention": "يحتاج إلى انتباه",
-  "connector.whatsapp.statusReconnecting": "جارٍ إعادة الاتصال",
   "connector.whatsapp.summaryConnected": {
     zero: "لا أرقام · يجيب WhatsApp Orchestrator",
     one: "رقم واحد · يجيب WhatsApp Orchestrator",
@@ -404,7 +438,6 @@ export const messages = {
     many: "{count} رقمًا · لا يجيب أي وكيل بعد",
     other: "{count} رقم · لا يجيب أي وكيل بعد",
   },
-  "connector.whatsapp.summaryReconnecting": "يعيد OpenBot الاتصال بـ WhatsApp",
   "connector.whatsapp.attentionTitle": {
     zero: "لا أرقام تحتاج إلى انتباه",
     one: "رقم واحد يحتاج إلى انتباه",
@@ -414,6 +447,14 @@ export const messages = {
     other: "{count} رقم تحتاج إلى انتباه",
   },
   "connector.whatsapp.attentionDescription": "توضّح الحالة أدناه ما يجب فعله.",
+  "connector.whatsapp.noAgentTitle": {
+    zero: "لا أرقام بدون وكيل",
+    one: "رقم واحد بدون وكيل",
+    two: "رقمان بدون وكيل",
+    few: "{count} أرقام بدون وكيل",
+    many: "{count} رقمًا بدون وكيل",
+    other: "{count} رقم بدون وكيل",
+  },
   "connector.whatsapp.connect": "ربط WhatsApp",
   "connector.whatsapp.addAgent": "إضافة وكيل",
   "connector.whatsapp.actionFailed": "لم يقبل WhatsApp التغيير",
@@ -440,13 +481,15 @@ export const messages = {
     "يُقطع اتصال كل الأرقام. لن يتمكن الأشخاص بعد ذلك من الوصول إلى وكلائك عبر WhatsApp.",
   "connector.whatsapp.disconnectAllSummaryOrchestrator":
     "يُقطع اتصال كل الأرقام. يُحذف WhatsApp Orchestrator ومحادثاته من OpenBot.",
+  "connector.whatsapp.disconnectAllSummaryKept":
+    "يُقطع اتصال كل الأرقام. تبقى المحادثات وWhatsApp Orchestrator في OpenBot. يمكنك حذف الوكيل إذا لم تعد بحاجة إليه.",
   "connector.whatsapp.rowAction": "{action}: {name}",
   "connector.whatsapp.ownNumber": "رقم شخصي",
   "connector.whatsapp.ownNumberDescription":
     "يمكن فقط لدردشة «مراسلة نفسك» والأشخاص الذين تسمح لهم المراسلة. لا يتلقى الآخرون أي رد. عند إيقافه، يرد OpenBot على الأشخاص غير المعروفين برمز.",
   "connector.whatsapp.workingMessage": "رسالة «جارٍ العمل على ذلك…»",
   "connector.whatsapp.workingMessageDescription":
-    "يرسلها OpenBot أثناء عمل الوكيل، ثم يستبدلها بالإجابة. ويرسل أيضًا رسالة انتظار عندما ينتظر طلبٌ طلبًا سابقًا. تصل هذه الرسائل إلى دردشة «مراسلة نفسك» فقط، ولا تصل إلى الدردشات والمجموعات الأخرى. أوقفها لإرسال الإجابة فقط.",
+    "يرسلها OpenBot أثناء عمل الوكيل، ثم يستبدلها بالإجابة. ويرسل أيضًا رسالة انتظار عندما ينتظر طلبٌ طلبًا سابقًا. تصل هذه الرسائل إلى دردشة «مراسلة نفسك» فقط، ولا تصل إلى الدردشات والمجموعات الأخرى. عند إيقاف «رقم شخصي»، تظل الدردشة المباشرة مع شخص آخر تتلقى نصك الخاص لحالة «أُسند الطلب إلى زميل»، ورسالة قصيرة عندما يتوقف طلب أو ينتهي دون إجابة. أوقفها لإرسال الإجابة فقط.",
   "connector.whatsapp.statusReactions": "تفاعلات الحالة",
   "connector.whatsapp.statusReactionsDescription":
     "يتفاعل OpenBot بـ 👀 عند وصول رسالة، وبـ ✅ عندما تصبح الإجابة جاهزة. أوقفها لعدم إرسال أي تفاعلات.",
@@ -515,6 +558,8 @@ export const messages = {
     "يسجّل OpenBot الخروج من WhatsApp على {number}. إذا كان OpenBot متوقفًا، فأزل الجهاز أيضًا من WhatsApp > الأجهزة المرتبطة.",
   "connector.whatsapp.disconnectEffect": "لن يتمكن الأشخاص بعد ذلك من الوصول إلى وكلائك عبر {number}.",
   "connector.whatsapp.removeEffectKept": "تبقى المحادثات وWhatsApp Orchestrator في OpenBot.",
+  "connector.whatsapp.removeEffectKeptLast":
+    "تبقى المحادثات وWhatsApp Orchestrator في OpenBot. يمكنك حذف الوكيل إذا لم تعد بحاجة إليه.",
   "connector.whatsapp.removeEffectDeleted": "هذا آخر رقم، لذلك يُحذف WhatsApp Orchestrator ومحادثاته من OpenBot.",
   "connector.whatsapp.keep": "إبقاء الربط",
   "connector.whatsapp.close": "إغلاق",

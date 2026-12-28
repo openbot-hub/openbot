@@ -100,6 +100,7 @@ export const messages = {
   "browser.secret.submitOnce": "Единожды отправить на {origin}",
   "browser.secret.notAddedToChat": "Это значение не попадает в чат.",
   "browser.secret.codeLength": "{digits}-значный код",
+  "browser.secret.codeCharacters": "Код из {digits} символов",
   "browser.secret.password": "Пароль",
   "browser.secret.signInPage": "Страница авторизации",
   "browser.secret.openSignInPage": "Показать страницу входа в браузере",
@@ -202,12 +203,15 @@ export const messages = {
   "browser.signIn.windowClosed":
     "Окно входа закрыто. Выберите «Готово», чтобы отправить вход, или откройте окно снова.",
   "browser.signIn.reopen": "Открыть окно входа",
+  "browser.signIn.restart": "Начать заново",
   "browser.signIn.sending": "Отправка на {server}…",
   "browser.signIn.sent": "Вход в {site} отправлен на {server}",
   "browser.signIn.notFound": "OpenBot не нашёл вход в {site}. Войдите в окне, затем выберите «Готово».",
   "browser.signIn.failed": "OpenBot не удалось отправить вход.",
   "browser.httpSignIn.title": "Вход в {site}",
   "browser.httpSignIn.description": "Этот сайт запрашивает собственное имя пользователя и пароль.",
+  "browser.httpSignIn.notSecure":
+    "Этот сайт запрашивает собственное имя пользователя и пароль по незащищённому соединению. Входите только на устройство в своей сети.",
   "browser.httpSignIn.refused": "Сайт не принял это имя пользователя или пароль.",
   "browser.httpSignIn.username": "Имя пользователя",
   "browser.httpSignIn.password": "Пароль",

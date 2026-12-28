@@ -37,16 +37,18 @@ is `BILLING_DB` (`billing_d1_mixed_batch`).
 | Part | File |
 | --- | --- |
 | Mode, sampled decision handle, display read handle | `apps/auth-api/src/server/billing-d1.ts` |
-| Display reads with readiness and fallback | `apps/auth-api/src/server/billing-d1-reads.ts` |
+| Display reads with readiness and fallback | `apps/auth-api/src/server/d1-split-reads.ts` |
 | Copy engine (lease, backfill, drain, compare, `synced_at`) | `apps/auth-api/src/server/d1-split-copy.ts`; `billing-d1-copy.ts` starts it for billing |
 | Aggregate check SQL (row count, content length, sums) | `apps/auth-api/src/server/d1-split-verify.ts` |
-| Truth routing, `billing_d1_moved` retry | `apps/auth-api/src/server/billing-d1-route.ts` |
+| Truth routing, `billing_d1_moved` retry | `apps/auth-api/src/server/d1-split-route.ts` |
 | Main capture triggers and outbox | `apps/auth-api/migrations/0093_billing_d1_capture.sql` |
 | Main fence, audit triggers with the copy guard | `apps/auth-api/migrations/0101_billing_d1_fence.sql` |
 | `synced_at` | `apps/auth-api/migrations-billing/0002_billing_d1_synced.sql` |
 | Truth, fence, reverse outbox, audit triggers | `apps/auth-api/migrations-billing/0003_billing_d1_truth.sql` |
 | Hold after a failed cutover or rollback | `apps/auth-api/migrations-billing/0004_billing_d1_hold.sql` |
 | Check script | `apps/auth-api/scripts/billing-d1-check.ts` (`bun run api:billing-d1:check`) |
+| Credit audit report (reads the truth database, and the account emails from the main D1) | `apps/auth-api/scripts/credit-audit.ts` |
+| Credit codes: create, list and disable (uses the truth database) | `apps/auth-api/scripts/credit-codes.ts` |
 | E2E | `apps/auth-api/scripts/billing-d1-dual-write-e2e.ts` (`bun run test:billing-d1-dual-write`) |
 
 ## Read mode

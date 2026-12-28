@@ -72,6 +72,9 @@ export const messages = {
   "connector.dangerZone": "โซนอันตราย",
   "connector.statusUnknown": "ไม่ทราบ",
   "connector.readFailed": "OpenBot อ่านสถานะของการเชื่อมต่อนี้ไม่สำเร็จ",
+  "connector.statusReconnecting": "กำลังเชื่อมต่ออีกครั้ง",
+  "connector.summaryReconnecting": "OpenBot กำลังเชื่อมต่อ {app} อีกครั้ง",
+  "connector.helpReconnecting": "OpenBot กำลังเชื่อมต่อ {app} อีกครั้งเอง ระหว่างนี้จะยังไม่ตอบข้อความที่นั่น",
   "connector.slack.title": "Slack",
   "connector.slack.description":
     "ผู้คนเมนชัน @OpenBot ใน Slack หรือส่งข้อความส่วนตัวถึง ผู้ประสานงาน Slack จะถามเอเจนต์ที่เหมาะสมแล้วตอบกลับ",
@@ -81,6 +84,9 @@ export const messages = {
   "connector.slack.summaryNoAgent": "{workspace} · ยังไม่มีเอเจนต์ตอบกลับ",
   "connector.slack.attentionTitle": { other: "{count} เวิร์กสเปซต้องตรวจสอบ" },
   "connector.slack.attentionDescription": "สถานะด้านล่างบอกว่าต้องทำอะไร",
+  "connector.slack.noAgentTitle": {
+    other: "{count} เวิร์กสเปซยังไม่มีเอเจนต์",
+  },
   "connector.slack.connect": "เชื่อมต่อ Slack",
   "connector.slack.addAgent": "เพิ่มเอเจนต์",
   "connector.slack.actionFailed": "Slack ไม่ยอมรับการเปลี่ยนแปลง",
@@ -113,6 +119,7 @@ export const messages = {
   "connector.slack.connectStepReturn": "กล่องโต้ตอบนี้จะทำต่อเมื่อ Slack เสร็จ",
   "connector.slack.connectInSlack": "เชื่อมต่อใน Slack",
   "connector.slack.connectWaiting": "กำลังรอ Slack ติดตั้งให้เสร็จในเบราว์เซอร์ของคุณ",
+  "connector.slack.connectFailed": "การเชื่อมต่อ Slack ไม่เสร็จสมบูรณ์ เลือกปุ่มด้านล่างเพื่อลองอีกครั้ง",
   "connector.slack.agentStepTitle": "เพิ่มผู้ประสานงาน Slack",
   "connector.slack.agentStepDescription": "เอเจนต์ใหม่นี้จะตอบทุกอย่างที่ผู้คนส่งถึง @OpenBot ใน {workspace}",
   "connector.slack.orchestratorName": "ผู้ประสานงาน Slack",
@@ -144,6 +151,9 @@ export const messages = {
   "connector.discord.summaryNoAgent": "{workspace} · ยังไม่มีเอเจนต์ตอบกลับ",
   "connector.discord.attentionTitle": { other: "เซิร์ฟเวอร์ Discord {count} แห่งต้องตรวจสอบ" },
   "connector.discord.attentionDescription": "สถานะด้านล่างบอกว่าต้องทำอะไร",
+  "connector.discord.noAgentTitle": {
+    other: "เซิร์ฟเวอร์ Discord {count} แห่งยังไม่มีเอเจนต์",
+  },
   "connector.discord.connect": "เชื่อมต่อ Discord",
   "connector.discord.addAgent": "เพิ่มเอเจนต์",
   "connector.discord.actionFailed": "Discord ไม่ยอมรับการเปลี่ยนแปลง",
@@ -176,6 +186,12 @@ export const messages = {
   "connector.discord.connectStepReturn": "กล่องโต้ตอบนี้จะทำต่อเมื่อ Discord เสร็จ",
   "connector.discord.connectInDiscord": "เชื่อมต่อใน Discord",
   "connector.discord.connectWaiting": "กำลังรอ Discord ให้สิทธิ์ให้เสร็จในเบราว์เซอร์ของคุณ",
+  "connector.discord.connectFailed": "การเชื่อมต่อ Discord ไม่เสร็จสมบูรณ์ เลือกปุ่มด้านล่างเพื่อลองอีกครั้ง",
+  "connector.messaging.pasteLinkLabel": "ลิงก์จากหน้าเบราว์เซอร์",
+  "connector.messaging.pasteLinkHint":
+    "OpenBot ไม่เปิดจากเบราว์เซอร์ใช่ไหม ในหน้านั้น ให้เลือก เปิด OpenBot แล้วเลือก คัดลอกลิงก์ จากนั้นวางลิงก์ที่นี่",
+  "connector.messaging.pasteLinkFinish": "เชื่อมต่อให้เสร็จ",
+  "connector.messaging.pasteLinkFailed": "ลิงก์นี้ใช้ไม่ได้ คัดลอกลิงก์อีกครั้งจากหน้าเบราว์เซอร์ หรือปิดหน้าต่างนี้แล้วเชื่อมต่อใหม่",
   "connector.discord.agentStepTitle": "เพิ่มผู้ประสานงาน Discord",
   "connector.discord.agentStepDescription": "เอเจนต์ใหม่นี้จะตอบทุกอย่างที่ผู้คนส่งถึง @OpenBot ใน {workspace}",
   "connector.discord.orchestratorName": "ผู้ประสานงาน Discord",
@@ -222,6 +238,9 @@ export const messages = {
   "connector.telegram.summaryNoAgent": { other: "{count} แชท · ยังไม่มีเอเจนต์ตอบกลับ" },
   "connector.telegram.attentionTitle": { other: "{count} แชทต้องตรวจสอบ" },
   "connector.telegram.attentionDescription": "สถานะด้านล่างบอกว่าต้องทำอะไร",
+  "connector.telegram.noAgentTitle": {
+    other: "{count} แชทยังไม่มีเอเจนต์",
+  },
   "connector.telegram.connect": "เชื่อมต่อ Telegram",
   "connector.telegram.addAgent": "เพิ่มเอเจนต์",
   "connector.telegram.actionFailed": "Telegram ไม่ยอมรับการเปลี่ยนแปลง",
@@ -291,12 +310,13 @@ export const messages = {
     "เชื่อมโยงหมายเลข WhatsApp กับเซิร์ฟเวอร์นี้ ผู้ประสานงาน WhatsApp จะถามเอเจนต์ที่เหมาะสมแล้วตอบกลับ",
   "connector.whatsapp.statusConnected": "เชื่อมต่อแล้ว",
   "connector.whatsapp.statusAttention": "ต้องตรวจสอบ",
-  "connector.whatsapp.statusReconnecting": "กำลังเชื่อมต่ออีกครั้ง",
   "connector.whatsapp.summaryConnected": { other: "{count} หมายเลข · ผู้ประสานงาน WhatsApp ตอบกลับ" },
   "connector.whatsapp.summaryNoAgent": { other: "{count} หมายเลข · ยังไม่มีเอเจนต์ตอบกลับ" },
-  "connector.whatsapp.summaryReconnecting": "OpenBot กำลังเชื่อมต่อ WhatsApp อีกครั้ง",
   "connector.whatsapp.attentionTitle": { other: "{count} หมายเลขต้องตรวจสอบ" },
   "connector.whatsapp.attentionDescription": "สถานะด้านล่างบอกว่าต้องทำอะไร",
+  "connector.whatsapp.noAgentTitle": {
+    other: "{count} หมายเลขยังไม่มีเอเจนต์",
+  },
   "connector.whatsapp.connect": "เชื่อมโยง WhatsApp",
   "connector.whatsapp.addAgent": "เพิ่มเอเจนต์",
   "connector.whatsapp.actionFailed": "WhatsApp ไม่ยอมรับการเปลี่ยนแปลง",
@@ -319,13 +339,15 @@ export const messages = {
   "connector.whatsapp.disconnectAllSummary": "ทุกหมายเลขจะถูกยกเลิกการเชื่อมต่อ ผู้คนจะติดต่อเอเจนต์ของคุณผ่าน WhatsApp ไม่ได้อีก",
   "connector.whatsapp.disconnectAllSummaryOrchestrator":
     "ทุกหมายเลขจะถูกยกเลิกการเชื่อมต่อ ผู้ประสานงาน WhatsApp และบทสนทนาจะถูกลบออกจาก OpenBot",
+  "connector.whatsapp.disconnectAllSummaryKept":
+    "ทุกหมายเลขจะถูกยกเลิกการเชื่อมต่อ บทสนทนาและผู้ประสานงาน WhatsApp ยังอยู่ใน OpenBot คุณลบเอเจนต์ได้หากไม่ต้องการใช้แล้ว",
   "connector.whatsapp.rowAction": "{action}: {name}",
   "connector.whatsapp.ownNumber": "หมายเลขส่วนตัว",
   "connector.whatsapp.ownNumberDescription":
     "เฉพาะแชท “ส่งข้อความหาตัวเอง” ของคุณและผู้ที่คุณอนุญาตเท่านั้นที่เขียนได้ คนอื่นจะไม่ได้รับคำตอบ เมื่อปิดไว้ OpenBot จะตอบคนที่ไม่รู้จักด้วยโค้ด",
   "connector.whatsapp.workingMessage": "ข้อความ “กำลังดำเนินการ…”",
   "connector.whatsapp.workingMessageDescription":
-    "OpenBot จะโพสต์ข้อความนี้ระหว่างที่เอเจนต์ทำงาน แล้วแทนที่ด้วยคำตอบ คำขอที่รอคำขอก่อนหน้าจะได้รับข้อความรอด้วย เฉพาะแชท “ส่งข้อความหาตัวเอง” เท่านั้นที่ได้รับข้อความเหล่านี้ แชทและกลุ่มอื่นจะไม่ได้รับ ปิดเพื่อโพสต์เฉพาะคำตอบ",
+    "OpenBot จะโพสต์ข้อความนี้ระหว่างที่เอเจนต์ทำงาน แล้วแทนที่ด้วยคำตอบ คำขอที่รอคำขอก่อนหน้าจะได้รับข้อความรอด้วย เฉพาะแชท “ส่งข้อความหาตัวเอง” เท่านั้นที่ได้รับข้อความเหล่านี้ แชทและกลุ่มอื่นจะไม่ได้รับ เมื่อปิด “หมายเลขส่วนตัว” แชทโดยตรงจะยังได้รับข้อความ “มอบหมายให้เพื่อนร่วมทีมแล้ว” ที่คุณเขียนเอง และข้อความสั้นๆ เมื่อคำขอหยุดหรือจบโดยไม่มีคำตอบ ปิดเพื่อโพสต์เฉพาะคำตอบ",
   "connector.whatsapp.statusReactions": "รีแอ็กชันแสดงสถานะ",
   "connector.whatsapp.statusReactionsDescription":
     "OpenBot จะรีแอ็กด้วย 👀 เมื่อข้อความมาถึง และด้วย ✅ เมื่อคำตอบพร้อม ปิดเพื่อไม่ส่งรีแอ็กชัน",
@@ -394,6 +416,8 @@ export const messages = {
     "OpenBot จะออกจากระบบ WhatsApp บน {number} หาก OpenBot ปิดอยู่ ให้นำอุปกรณ์ออกที่ WhatsApp > อุปกรณ์ที่เชื่อมโยง ด้วย",
   "connector.whatsapp.disconnectEffect": "ผู้คนจะติดต่อเอเจนต์ของคุณผ่าน {number} ไม่ได้อีก",
   "connector.whatsapp.removeEffectKept": "บทสนทนาและผู้ประสานงาน WhatsApp ยังอยู่ใน OpenBot",
+  "connector.whatsapp.removeEffectKeptLast":
+    "บทสนทนาและผู้ประสานงาน WhatsApp ยังอยู่ใน OpenBot คุณลบเอเจนต์ได้หากไม่ต้องการใช้แล้ว",
   "connector.whatsapp.removeEffectDeleted": "นี่คือหมายเลขสุดท้าย ผู้ประสานงาน WhatsApp และบทสนทนาจึงจะถูกลบออกจาก OpenBot",
   "connector.whatsapp.keep": "เชื่อมโยงต่อไป",
   "connector.whatsapp.close": "ปิด",

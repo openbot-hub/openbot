@@ -94,6 +94,7 @@ export const messages = {
   "browser.secret.submitOnce": "Kirim sekali ke {origin}",
   "browser.secret.notAddedToChat": "Nilai ini tidak ditambahkan ke obrolan.",
   "browser.secret.codeLength": "Kode {digits} digit",
+  "browser.secret.codeCharacters": "Kode {digits} karakter",
   "browser.secret.password": "Kata sandi",
   "browser.secret.saveToVaultOn": "Simpan ke Brankas di {server}",
   "browser.secret.saveToVaultLocal": "Simpan ke Brankas di komputer ini",
@@ -198,6 +199,7 @@ export const messages = {
   "browser.signIn.windowClosed":
     "Jendela masuk ditutup. Pilih Selesai untuk mengirim sesi masuk atau buka kembali jendela.",
   "browser.signIn.reopen": "Buka jendela masuk",
+  "browser.signIn.restart": "Mulai lagi",
   "browser.signIn.sending": "Mengirim ke {server}…",
   "browser.signIn.sent": "Sesi masuk {site} dikirim ke {server}",
   "browser.signIn.notFound":
@@ -205,6 +207,8 @@ export const messages = {
   "browser.signIn.failed": "OpenBot tidak dapat mengirim sesi masuk.",
   "browser.httpSignIn.title": "Masuk ke {site}",
   "browser.httpSignIn.description": "Situs ini meminta nama pengguna dan kata sandi khusus untuk situs tersebut.",
+  "browser.httpSignIn.notSecure":
+    "Situs ini meminta nama pengguna dan kata sandi khusus untuk situs tersebut melalui koneksi yang tidak aman. Masuk hanya ke perangkat di jaringan Anda sendiri.",
   "browser.httpSignIn.refused": "Situs tidak menerima nama pengguna atau kata sandi ini.",
   "browser.httpSignIn.username": "Nama pengguna",
   "browser.httpSignIn.password": "Kata sandi",

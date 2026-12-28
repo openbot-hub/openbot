@@ -2,11 +2,13 @@ import {
   type AgentModelId,
   type AgentProviderRef,
   type AgentReasoningEffort,
+  type AgentRuntimeSilentTurn,
   type AgentStepActivity,
   agentStepActivity,
 } from "@openbot/contracts/ipc";
 import { markdownPreviewSource, markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
-import { sourceText } from "@openbot/i18n/source";
+import { matchingSourceKeys } from "@openbot/i18n";
+import { type SourceMessages, sourceText } from "@openbot/i18n/source";
 import type { AgentProfile } from "@openbot/ui/data";
 import { type AgentActivityLabel, nextAgentActivityLabel } from "@openbot/ui/features/conversation/AgentActivity";
 import {
@@ -19,8 +21,16 @@ import { createEffect, createMemo, createSignal, onCleanup, untrack } from "soli
 import { agentConversationKey } from "../conversation-keys";
 import type { ConversationProps } from "../conversation-types";
 
-const UNNAMED_STEP_PROGRESS = sourceText("status.agent.toolStepWorking");
+const THINKING_AFTER_STEP_KEYS: ReadonlySet<string> = new Set<keyof SourceMessages>([
+  "status.agent.toolStepWorking",
+  "status.agent.toolsFinding",
+  "status.agent.toolsReading",
+  "status.agent.toolUsing",
+  "status.agent.appToolUsing",
+  "status.agent.sharedComputerWaiting",
+]);
 const STEP_RESULT_PROGRESS = sourceText("status.agent.toolResultReviewing");
+const THINKING_AGAIN_PROGRESS = sourceText("status.agent.thinkingAgain");
 const PROVIDER_SILENT_AFTER_MS = 60_000;
 const OFFLINE_SILENT_AFTER_MS = 30_000;
 const SLOW_START_AFTER_MS = 2_000;
@@ -122,14 +132,15 @@ export function createActivityStore(deps: ActivityStoreDeps) {
     if (!reviewingStep()) return { turn, detail: deps.props.activityDetail?.trim() ?? null };
     return previous?.turn === turn ? previous : null;
   });
-  const reviewingUnnamedStep = createMemo(
-    () =>
-      naturalStyle() &&
-      reviewingStep() &&
-      !deps.props.activityRunning &&
-      deps.props.activityDetail?.trim() === STEP_RESULT_PROGRESS &&
-      lastStepProgress()?.detail === UNNAMED_STEP_PROGRESS,
+  const lastStepEndsInThinking = createMemo(() =>
+    matchingSourceKeys(lastStepProgress()?.detail ?? "").some((key) => THINKING_AFTER_STEP_KEYS.has(key)),
   );
+  const reviewingThinkingStep = createMemo(() => {
+    if (!naturalStyle() || deps.props.activityRunning) return false;
+    const detail = deps.props.activityDetail?.trim();
+    if (detail === THINKING_AGAIN_PROGRESS) return true;
+    return reviewingStep() && detail === STEP_RESULT_PROGRESS && lastStepEndsInThinking();
+  });
   const turnAnswerShown = createMemo(() => {
     const turnId = deps.props.activeTurnId;
     if (!turnId) return false;
@@ -142,7 +153,7 @@ export function createActivityStore(deps: ActivityStoreDeps) {
     }
     return false;
   });
-  const thinkingAfterStep = createMemo(() => reviewingUnnamedStep() && !turnAnswerShown());
+  const thinkingAfterStep = createMemo(() => reviewingThinkingStep() && !turnAnswerShown());
   const activeActivityDetail = createMemo(() => {
     if (deps.props.prompt) return currentText().t("chat.activity.waitingForAnswer");
     if (deps.props.approval) return currentText().t("chat.activity.waitingForApproval");
@@ -151,7 +162,7 @@ export function createActivityStore(deps: ActivityStoreDeps) {
     if (hold) return currentText().t("chat.activity.workingIn", { channel: hold.channelName });
     const startingProvider = slowStartProvider();
     if (startingProvider) return currentText().t("chat.activity.startingProvider", { provider: startingProvider });
-    if (reviewingUnnamedStep()) return null;
+    if (reviewingThinkingStep()) return null;
     const progress = deps.props.activityDetail?.trim();
     return latestActiveCommentary() ?? (progress ? currentText().sourceText(progress) : null);
   });
@@ -344,9 +355,20 @@ export function createActivityStore(deps: ActivityStoreDeps) {
   window.addEventListener("online", updateOnline);
   window.addEventListener("offline", updateOnline);
   const providerSilentMinutes = createMemo(() => {
-    if (!waitsForProvider() || deps.props.activityRunning || compactionRunning()) return null;
+    if (deps.props.silentTurns || !waitsForProvider() || deps.props.activityRunning || compactionRunning()) return null;
     const minutes = Math.floor((clock() - lastTurnUpdateAt()) / PROVIDER_SILENT_AFTER_MS);
     return minutes >= 1 ? minutes : null;
+  });
+  const silentTurnStart = createMemo<{ turn: AgentRuntimeSilentTurn; update: string | null } | null>((previous) => {
+    const turnId = deps.props.activeTurnId;
+    const turn = turnId ? deps.props.silentTurns?.[turnId] : undefined;
+    if (!turn || !deps.props.loaded) return null;
+    const same = previous?.turn.turnId === turn.turnId && previous.turn.since === turn.since;
+    return { turn, update: same ? previous.update : untrack(turnUpdate) };
+  });
+  const silentTurn = createMemo(() => {
+    const start = silentTurnStart();
+    return start && waitsForProvider() && start.update === turnUpdate() ? start.turn : null;
   });
   const providerOffline = createMemo(() => {
     const since = offlineSince();
@@ -363,18 +385,14 @@ export function createActivityStore(deps: ActivityStoreDeps) {
 
   return {
     renderedAgentActivity,
-    setRenderedAgentActivity,
     agentActivitySpaceReserved,
     setAgentActivitySpaceReserved,
-    streamingAgentMessage,
-    activeActivityId,
-    activeActivityDetail,
     activeStepActivity,
     thinkingAfterStep,
     agentActivity,
-    activityLabel,
     runningTurnRuntime,
     providerSilentMinutes,
+    silentTurn,
     providerOffline,
   };
 }

@@ -50,6 +50,15 @@ export const messages = {
     "Claude a répondu à la vitesse standard. Claude Code n’a pas pu utiliser le mode rapide pour ce tour.",
   "status.provider.claudeOwnApiKey":
     "Claude Code est configuré pour utiliser une clé API Anthropic. Anthropic facture chaque requête sur le crédit API de la clé, et non sur votre forfait Claude. Pour utiliser votre forfait, retirez la clé des paramètres de Claude Code ou des variables d'environnement, puis redémarrez OpenBot.",
+  "status.provider.claudeCustomApiHost":
+    "Claude Code envoie les requêtes de ce compte à {host}, pas à Anthropic. Les réglages de Claude Code ou les variables d’environnement définissent cette adresse.",
+  "status.provider.codexAccountShared":
+    "Ce compte {provider} est aussi connecté sur une autre ligne ({account}) : les deux lignes utilisent donc les mêmes limites du forfait. Pour utiliser un autre compte ici, choisissez Déconnecter, déconnectez-vous de chatgpt.com dans votre navigateur, puis choisissez Se reconnecter.",
   "status.provider.accountRemovesAfterTurn":
     "OpenBot retire ce compte à la fin des tours en cours. Ses agents utilisent alors d’autres comptes.",
+  "status.provider.usageNoConnection":
+    "Aucune connexion à {provider}. Vérifiez la connexion internet et le VPN de l’ordinateur qui exécute OpenBot.",
+  "status.provider.usageRateLimited":
+    "{provider} limite la fréquence de lecture de l’utilisation. OpenBot réessaiera plus tard.",
+  "status.provider.usageRefused": "{provider} a refusé d’envoyer votre utilisation. OpenBot réessaiera plus tard.",
 } as const satisfies PartialTranslation<typeof source>;
