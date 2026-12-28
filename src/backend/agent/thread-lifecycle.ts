@@ -106,7 +106,7 @@ import {
 import { decodeCapturedSteps, readCapturedSteps } from "./handoff-tool-steps";
 import { mcpFallbackRunsServer, mcpToolCallFallback } from "./mcp-tools";
 import { isProviderTimeout } from "./provider-status";
-import { newestFiles, refusedFilesNote } from "./refused-files";
+import { newestFiles, REFUSED_SOUND_NOTE, refusedFilesNote } from "./refused-files";
 import { sessionSettingsIdentity } from "./session-settings";
 import type { SkillInstallSource } from "./skill-learning";
 import {
@@ -403,6 +403,7 @@ export class ThreadLifecycle {
   readonly #codexClientsWithoutNetwork = new WeakSet<AgentClient>();
   readonly #failedTurnImages = new Map<string, readonly string[]>();
   readonly #refusedFiles = new Map<string, readonly string[]>();
+  readonly #refusedSounds = new Set<string>();
   readonly #givenTurnContext = new Map<string, string | null>();
   readonly #handoffWrites = Semaphore.makeUnsafe(1);
   readonly #archiveRetries: CodexArchiveRetries;
@@ -751,14 +752,22 @@ export class ThreadLifecycle {
     this.#failedTurnImages.delete(this.#conversation.publicThreadId(agentId, providerThreadId));
   }
 
-  refusedFilesNote(agentId: string, providerThreadId: string): string | null {
-    const files = this.#refusedFiles.get(this.#conversation.publicThreadId(agentId, providerThreadId));
-    if (!files || this.#conversation.loadedClientFor(providerThreadId)?.provider !== "antigravity") return null;
-    return refusedFilesNote(files);
+  refusedInputNote(agentId: string, providerThreadId: string): string | null {
+    const publicThreadId = this.#conversation.publicThreadId(agentId, providerThreadId);
+    const provider = this.#conversation.loadedClientFor(providerThreadId)?.provider;
+    if (provider === "codex") return this.#refusedSounds.has(publicThreadId) ? REFUSED_SOUND_NOTE : null;
+    const files = this.#refusedFiles.get(publicThreadId);
+    return files && provider === "antigravity" ? refusedFilesNote(files) : null;
   }
 
-  forgetRefusedFiles(agentId: string, providerThreadId: string): void {
-    this.#refusedFiles.delete(this.#conversation.publicThreadId(agentId, providerThreadId));
+  keepRefusedSound(agentId: string, providerThreadId: string): void {
+    this.#refusedSounds.add(this.#conversation.publicThreadId(agentId, providerThreadId));
+  }
+
+  forgetRefusedInput(agentId: string, providerThreadId: string): void {
+    const publicThreadId = this.#conversation.publicThreadId(agentId, providerThreadId);
+    this.#refusedFiles.delete(publicThreadId);
+    this.#refusedSounds.delete(publicThreadId);
   }
 
   readonly deletePendingHandoff = Effect.fn("ThreadLifecycle.deletePendingHandoff")(function* (
@@ -862,6 +871,7 @@ export class ThreadLifecycle {
     this.#routineSources.clear();
     this.#failedTurnImages.clear();
     this.#refusedFiles.clear();
+    this.#refusedSounds.clear();
     this.#pendingRuntimeRefreshes.clear();
     this.#mcpRuntimeRefreshes.clear();
     this.#sessionsWithRetiredApps.clear();
@@ -2525,6 +2535,7 @@ export class ThreadLifecycle {
     this.#store.database.deactivateProviderSessions(threadId);
     this.#failedTurnImages.delete(threadId);
     this.#refusedFiles.delete(threadId);
+    this.#refusedSounds.delete(threadId);
     for (const session of sessions) yield* this.endSession(session.externalSessionId);
   }, Effect.uninterruptible);
 

@@ -261,6 +261,7 @@ import {
   refusedSessionFailure,
   refusesSentPicture,
   refusesUnreadableFile,
+  refusesUnreadableSound,
   TEXT_BEFORE_WAKE_ITEM_TYPE,
   type ToolUsageSignal,
   toolActivity,
@@ -633,7 +634,8 @@ export interface TurnHooks {
     failedTurnImages?: readonly string[],
     refusedFiles?: readonly string[],
   ): Effect.Effect<void, TurnOperationFailed>;
-  forgetRefusedFiles(agentId: string, externalThreadId: string): void;
+  keepRefusedSound(agentId: string, externalThreadId: string): void;
+  forgetRefusedInput(agentId: string, externalThreadId: string): void;
   listAgents(): AgentSummary[];
   redactMcp(text: string): string;
   redactMcpKeepingUnscanned(text: string): string;
@@ -5709,7 +5711,9 @@ export class TurnLifecycle {
         !refusedPicture && refusesUnreadableFile(running?.client.provider, refusedFailure)
           ? (running?.readFiles ?? [])
           : [];
-      if (status === "completed") this.#hooks.forgetRefusedFiles(agentId, threadId);
+      if (status === "completed") this.#hooks.forgetRefusedInput(agentId, threadId);
+      else if (refusesUnreadableSound(running?.client.provider, refusedFailure))
+        this.#hooks.keepRefusedSound(agentId, threadId);
       const block = this.#safetyBlockedTurns.get(turnId);
       this.#safetyBlockedTurns.delete(turnId);
       const safetyFailure = block

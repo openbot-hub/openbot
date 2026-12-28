@@ -1711,7 +1711,7 @@ export class DrainScheduler {
             : planNote !== undefined && handoff && handoffHasHistory(handoff)
               ? restatedContinuationInput(promptInput(execution?.text), planNote)
               : completeInput;
-        const note = this.#threads.refusedFilesNote(agent.id, providerThreadId);
+        const note = this.#threads.refusedInputNote(agent.id, providerThreadId);
         const missed = unreadRepliesNote(
           unreadReplies.filter(({ delivery: reply }) => !handoff?.includes(`[messageId: ${reply.id}]`)),
           agentNames,

@@ -7,6 +7,7 @@ import { agentProviderName } from "@openbot/contracts/agent-providers";
 import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { HANDOFF_START } from "../src/backend/agent/delivery-content";
+import { REFUSED_SOUND_NOTE } from "../src/backend/agent/refused-files";
 import { type CodexRequestEntry, fakeCodexProgram, readCodexRequests } from "./provider-fakes/codex-app-server";
 import { idleAgentBrowser as browser, waitForProvider as waitFor } from "./provider-fakes/host";
 
@@ -21,6 +22,7 @@ const picturePath = join(root, "screenshot.png");
 const UNREADABLE =
   "We couldn't read the audio input. Please remove or replace the affected audio attachment and try again.";
 const REFUSED = "Audio input is not available.";
+const STEP = "read review.mp4";
 const OTHER = "The request has too many tokens for this model.";
 const REFUSED_IMAGE = "Invalid image in your last message. Please remove it and try again.";
 const REWORDED = [
@@ -58,7 +60,7 @@ const control = () => JSON.parse(fs.readFileSync(process.env.OPENBOT_FAKE_CODEX_
       setTimeout(() => {
         if (failure !== null) {
           if (tool) {
-            const item = { type: "commandExecution", id: "command-" + turnId, command: "read review.mp4", status: "completed", exitCode: 0, aggregatedOutput: "audio" };
+            const item = { type: "commandExecution", id: "command-" + turnId, command: ${JSON.stringify(STEP)}, status: "completed", exitCode: 0, aggregatedOutput: "audio" };
             write({ method: "item/started", params: { threadId: params.threadId, turnId, item: { ...item, status: "inProgress" } } });
             write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
           }
@@ -91,6 +93,8 @@ interface StepReport {
     carriesHandoff: boolean;
     carriesHistory: boolean;
     carriesImage: boolean;
+    carriesStep: boolean;
+    carriesSoundNote: boolean;
   }>;
   shownErrors: string[];
   passed: boolean;
@@ -183,6 +187,8 @@ try {
         carriesHandoff: line.input.includes(HANDOFF_START),
         carriesHistory: line.input.includes("HERON") && line.input.includes("review.mp4"),
         carriesImage: line.input.includes('"localImage"'),
+        carriesStep: line.input.includes(STEP),
+        carriesSoundNote: line.input.includes(JSON.stringify(REFUSED_SOUND_NOTE).slice(1, -1)),
       })),
       shownErrors: events
         .slice(eventsBefore)
@@ -219,9 +225,28 @@ try {
         tool: true,
       }),
     );
+    expectRetried(result, previous);
+    assert.ok(result.turnStarts[1]?.carriesStep, `${result.name}: the new session did not get the finished step`);
+    assert.ok(result.turnStarts[1]?.carriesSoundNote, `${result.name}: the agent was not told about the sound`);
+    assert.deepEqual(result.shownErrors, [], `${result.name}: the user saw an error`);
+  }
+
+  {
+    const { result, previous } = await step("the message after a continued task", "Thank you.", () => ({}));
+    assert.equal(result.deliveryStatus, "completed", `${result.name}: ${result.deliveryError}`);
+    assert.equal(result.turnStarts[0]?.threadId, previous, `${result.name}: OpenBot dropped the session`);
+    assert.ok(!result.turnStarts[0]?.carriesSoundNote, `${result.name}: the note stayed after a completed turn`);
+    result.passed = true;
+  }
+
+  {
+    const { result, previous } = await step("the sound is refused again after a step", CLIP_MESSAGE, () => ({
+      every: UNREADABLE,
+      tool: true,
+    }));
     assert.equal(result.deliveryStatus, "failed", `${result.name}: the turn did not fail`);
     assert.equal(result.deliveryError, unreadableText, `${result.name}: the failure text`);
-    assert.equal(result.turnStarts.length, 1, `${result.name}: OpenBot ran the message again after a step`);
+    assert.equal(result.turnStarts.length, 2, `${result.name}: OpenBot did not stop after one continuation`);
     assert.equal(result.turnStarts[0]?.threadId, previous, `${result.name}: the first try used another session`);
     assert.ok(!JSON.stringify(result).includes("couldn't read"), `${result.name}: the Codex text reached the user`);
     result.passed = true;
@@ -238,6 +263,7 @@ try {
     assert.notEqual(result.turnStarts[0]?.threadId, previous, `${result.name}: the follow-up used the broken session`);
     assert.ok(result.turnStarts[0]?.carriesHandoff, `${result.name}: the new session had no chat history`);
     assert.ok(result.turnStarts[0]?.carriesHistory, `${result.name}: the chat history lost earlier messages`);
+    assert.ok(result.turnStarts[0]?.carriesSoundNote, `${result.name}: the agent was not told about the sound`);
     result.passed = true;
   }
 
@@ -295,6 +321,7 @@ try {
     }));
     assert.equal(result.deliveryStatus, "failed", `${result.name}: the turn did not fail`);
     assert.equal(result.deliveryError, refusedText, `${result.name}: the failure text`);
+    assert.equal(result.turnStarts.length, 1, `${result.name}: OpenBot ran the message again after a step`);
     assert.equal(result.turnStarts[0]?.threadId, previous, `${result.name}: the first try used another session`);
     result.passed = true;
   }
