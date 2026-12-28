@@ -10,12 +10,14 @@ export const messages = {
     "Een firewall of proxy op dit netwerk blokkeert de verbinding van OpenBot met {host}. Vraag je netwerkbeheerder om {host} toe te staan en probeer het opnieuw.",
   "error.auth.signInFirst": "Log eerst in bij OpenBot.",
   "error.auth.signInRequired": "Inloggen is verplicht.",
+  "error.auth.accountNotSaved": "OpenBot kon dit account niet opslaan. Probeer opnieuw in te loggen.",
   "error.auth.chatColorUnavailable": "De accountservice ondersteunt nog geen chatkleuren. Probeer het later opnieuw.",
   "error.auth.accountChangedDuringRegister":
     "Het ingelogde account is gewijzigd terwijl deze server werd geregistreerd.",
   "error.auth.hostCredentialUnavailable":
     "De inloggegevens van de externe host zijn niet beschikbaar. Registreer de host opnieuw.",
   "error.auth.codeNotVerified": "De inlogcode kon niet worden geverifieerd.",
+  "error.auth.earlierCodeExpired": "Deze code is verlopen. Gebruik de code uit je nieuwste e-mail.",
   "error.auth.serviceError": "De accountservice gaf een fout.",
   "error.auth.serviceUnreachable":
     "OpenBot kan de accountservice niet bereiken. Controleer je verbinding en probeer het opnieuw.",
@@ -25,6 +27,9 @@ export const messages = {
   "error.auth.invalidServerClaim": "De accountservice gaf een ongeldige servercode terug.",
   "error.auth.invalidAccountDeletion": "De accountservice gaf een ongeldige status van de accountverwijdering terug.",
   "error.auth.codeNotSent": "OpenBot kon de inlogcode niet versturen.",
+  "error.auth.computerLinkLimit": "Je hebt te vaak om deze e-mail gevraagd. Probeer het later opnieuw.",
+  "error.auth.computerLinkUnavailable": "Deze accountservice kan geen e-mails versturen.",
+  "error.auth.computerLinkFailed": "OpenBot kon de e-mail niet versturen. Probeer het later opnieuw.",
   "error.auth.emailUndeliverable":
     "E-mail naar dit adres kwam niet aan. Controleer het adres of gebruik een ander e-mailadres.",
   "error.auth.hostedServerSessionProtected":
