@@ -304,6 +304,9 @@ chart format for chat, Dashboard cards and Markdown reports. A card stores the l
 fence. The Team API sends this source unchanged. The optional display settings go before the CSV
 header. Their values have no commas, so an older reader skips the settings and draws the base
 chart with the same data. The reader uses a setting only when the chart and its columns support it.
+When a line, area, bar, pie, funnel or radar chart has no header, the reader keeps the first line as
+data if each cell after the label is a number. A first line with only years, such as `City,2026`, is
+a header. The legend does not show when no series has a name.
 A waterfall uses the signed change or absolute balance on each row. A box plot needs five ordered
 values. A forecast starts after the last observed row. The row label must be unique.
 
