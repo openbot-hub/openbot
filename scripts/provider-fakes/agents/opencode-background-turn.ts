@@ -14,6 +14,8 @@ const HANG_LOAD = process.env.FAKE_HANG_LOAD === "1";
 const HANG_RESUME = process.env.FAKE_HANG_RESUME === "1";
 const REPLY_DELAY_MS = Number(process.env.FAKE_REPLY_DELAY_MS ?? 0);
 const CHILD_METHOD = "opencode/session/child_update";
+const CROWD = 30;
+const CROWD_ENDED = 27;
 const NL = "\n";
 
 interface Session {
@@ -98,6 +100,27 @@ function send(peer: AcpPeer, session: Session, updates: SessionUpdate[]): void {
   for (const update of updates) {
     session.history.push(update);
     peer.update(session.id, update);
+  }
+}
+
+function startCrowd(peer: AcpPeer, session: Session, turn: string): void {
+  for (let index = 1; index <= CROWD; index++) {
+    const childId = `${session.id}_crowd_${turn}_${index}`;
+    const toolCallId = `${childId}_subagent`;
+    const call = { toolCallId, title: "subagent", kind: "other" } as const;
+    childStatus(session, childId, "created");
+    send(peer, session, [
+      { sessionUpdate: "tool_call", ...call, status: "in_progress" },
+      {
+        sessionUpdate: "tool_call_update",
+        toolCallId,
+        status: "completed",
+        rawOutput: { output: "Started.", metadata: { status: "running", sessionID: childId } },
+      },
+    ]);
+    if (index > CROWD_ENDED) continue;
+    childAnswer(session, childId, "Indexed every file.");
+    childStatus(session, childId, "completed");
   }
 }
 
@@ -305,6 +328,9 @@ serveFakeAcpAgent({
         text(`${turn}_c`, ""),
         text(`${turn}_c`, "Nothing to change."),
       ]);
+    } else if (prompt.includes("crowd")) {
+      startCrowd(peer, session, turn);
+      send(peer, session, [text(`${turn}_a`, "I started them.")]);
     } else if (prompt.includes("child")) {
       const silent = prompt.includes("silent");
       const structured = prompt.includes("structured");

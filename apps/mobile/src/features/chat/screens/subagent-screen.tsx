@@ -1,6 +1,7 @@
 import type { ConversationSubagent, ConversationSubagentStepKind } from "@openbot/contracts/ipc";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
+import { useState } from "react";
 import { View } from "react-native";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { SheetScrollView } from "@/shared/components/sheet-scroll-view";
@@ -42,6 +43,14 @@ const NO_SUBAGENTS: readonly ConversationSubagent[] = [];
 
 function useSubagents(agentId: string, messageId: string): readonly ConversationSubagent[] {
   return useConversationMessage(agentId, messageId)?.subagents ?? NO_SUBAGENTS;
+}
+
+function useOpenSubagent(agentId: string, messageId: string, subagentId: string): ConversationSubagent | undefined {
+  const subagents = useSubagents(agentId, messageId);
+  const shown = subagents.find((candidate) => candidate.id === subagentId);
+  const [last, setLast] = useState(shown);
+  if (shown && shown !== last) setLast(shown);
+  return shown ?? (subagents.length > 0 && last?.id === subagentId ? last : undefined);
 }
 
 export function SubagentsScreen() {
@@ -100,7 +109,7 @@ export function SubagentScreen() {
         (candidate) => candidate.id === agentId && (serverId === undefined || candidate.serverId === serverId),
       )?.name ?? "",
   );
-  const subagent = useSubagents(agentId, messageId).find((candidate) => candidate.id === subagentId);
+  const subagent = useOpenSubagent(agentId, messageId, subagentId);
   const now = useSubagentClock(subagent?.status === "running");
   if (!subagent) return <SheetScrollView contentContainerClassName="px-5 pb-safe-offset-8 pt-5" />;
   const meta = [

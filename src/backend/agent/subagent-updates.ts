@@ -371,6 +371,17 @@ export function stopSubagents(state: SubagentState, now: string, turnIds?: Reado
   });
 }
 
+export function failedEarlier(
+  previous: readonly ConversationSubagent[] | undefined,
+  { id, endedAt }: ConversationSubagent,
+): boolean {
+  const shown = previous?.find((subagent) => subagent.id === id);
+  if (shown) return shown.status === "failed";
+  return (
+    previous?.some((subagent) => endedAt !== null && subagent.endedAt !== null && subagent.endedAt > endedAt) === true
+  );
+}
+
 export function stopRunningSubagents(
   subagents: ConversationSubagent[] | undefined,
   now: string,

@@ -229,6 +229,7 @@ import { StoppedPrograms } from "./stopped-programs";
 import {
   codexSubagentStatus,
   endCodexChild,
+  failedEarlier,
   foldCodexChildItem,
   foldCodexSubagentActivity,
   foldCodexSubagentItem,
@@ -8075,9 +8076,8 @@ export class TurnLifecycle {
     if (this.#trackSubagents(agentId, turnId, subagents)) this.#hooks.emitRuntimeSnapshot();
     const publicThreadId = snapshot.threadId;
     if (!publicThreadId) return;
-    const failedBefore = new Set(previous?.filter((subagent) => subagent.status === "failed").map(({ id }) => id));
     for (const subagent of subagents)
-      if (subagent.status === "failed" && !failedBefore.has(subagent.id))
+      if (subagent.status === "failed" && !failedEarlier(previous, subagent))
         this.#hooks.emit({
           type: "subagent-failed",
           agentId,
