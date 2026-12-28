@@ -115,14 +115,14 @@ function copyElement(element: Element, into: Node, range: Range, view: PageWindo
     if (PICTURE_DATA.test(element.getAttribute("src") ?? "")) into.appendChild(keptElement(element, page));
     return;
   }
+  const ownLine = !/^(inline|contents)/u.test(style.display);
   const kept = tag === "br" || INLINE_TAGS.has(tag) || BLOCK_TAGS.has(tag);
-  const copy = kept
-    ? keptElement(element, page)
-    : /^(inline|contents)/u.test(style.display)
-      ? null
-      : page.createElement("div");
+  const line = ownLine && !BLOCK_TAGS.has(tag) ? page.createElement("div") : null;
+  const copy = kept ? keptElement(element, page) : line;
   copyChildren(element, copy ?? into, range, view);
-  if (copy && (TAGS_WITHOUT_TEXT.has(tag) || hasContent(copy))) into.appendChild(copy);
+  if (!copy || !(TAGS_WITHOUT_TEXT.has(tag) || hasContent(copy))) return;
+  if (line && line !== copy) line.append(copy);
+  into.appendChild(line ?? copy);
 }
 
 function copyText(node: Text, into: Node, range: Range, view: PageWindow): void {
