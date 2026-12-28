@@ -32,6 +32,7 @@ const home = join(root, "home");
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
 const promptLog = join(root, "prompts.jsonl");
+const restartedFile = join(root, "restarted");
 
 const SENT_CHECK_MS = 75_000;
 const realSetTimeout = globalThis.setTimeout;
@@ -62,6 +63,7 @@ const { projectChatMessages } = await import("../apps/mobile/src/features/chat/m
 const CALL_MARK = "FEEDBACK-CALL";
 const REFUSE_MARK = "REFUSE-TURN";
 const NO_START_MARK = "REFUSE-START";
+const RESTART_MARK = "REFUSE-AFTER-RESTART";
 const SAVED_KEY = `sk-proj-${"a1B2c3D4".repeat(6)}`;
 const REFUSAL_REASON = "The endpoint refused the widget key";
 const PERSON = { id: "local", name: "Alex" };
@@ -112,11 +114,15 @@ const endTurn = (threadId, turnId) => {
     case "turn/start": {
       if (inputText(message).split("--- current message ---").at(-1).includes("${NO_START_MARK}"))
         return write({ id: message.id, error: { code: -32600, message: "The turn did not start." } });
-      const turnId = startTurn(message);
+      const turnId = startTurn(message, "turn-" + process.pid + "-" + ++turns);
       activeTurn = turnId;
       logPrompt(inputText(message));
       if (inputText(message).split("--- current message ---").at(-1).includes("${REFUSE_MARK}"))
         return setTimeout(() => refuseTurn(params.threadId, turnId), 20);
+      if (inputText(message).split("--- current message ---").at(-1).includes("${RESTART_MARK}"))
+        return require("node:fs").existsSync(${JSON.stringify(restartedFile)})
+          ? setTimeout(() => refuseTurn(params.threadId, turnId), 20)
+          : undefined;
       const calls = callsIn(inputText(message));
       if (!calls.length) return setTimeout(() => endTurn(params.threadId, turnId), 20);
       return runCalls(params.threadId, turnId, calls);
@@ -163,7 +169,7 @@ const REFUSED_ISSUE = 9100;
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
-const agents = new AgentService({
+const serviceOptions: ConstructorParameters<typeof AgentService>[0] = {
   store,
   mailbox,
   browser: idleAgentBrowser,
@@ -197,7 +203,9 @@ const agents = new AgentService({
       }),
     withdraw: () => Effect.die(new Error("No report is removed in this check.")),
   },
-});
+};
+const agents = new AgentService(serviceOptions);
+let restarted: InstanceType<typeof AgentService> | null = null;
 
 const approvals: { requestId: string | number; threadId: string; reason: string | null; command: string | null }[] = [];
 agents.on("event", (event) => {
@@ -1092,11 +1100,30 @@ try {
       lastPrompt().includes("Message delivery failed (2)") &&
       !lastPrompt().includes(REFUSAL_REASON),
   );
+
+  await say(`${RESTART_MARK} fifth`);
+  await waitFor("the fifth message to run", () => lastPrompt().includes("fifth"));
+  await runCauseEffect(agents.stop());
+  writeFileSync(restartedFile, "");
+  restarted = new AgentService(serviceOptions);
+  const service = restarted;
+  await runCauseEffect(service.initialize());
+  await waitFor("the fifth message to fail after the restart", () =>
+    service.listQueue(agent.id).deliveries.some((item) => item.text.includes("fifth") && item.status === "failed"),
+  );
+  await waitForIdle(service, agent.id);
+  await runCauseEffect(service.sendMessage({ agentId: agent.id, text: "Are you back?" }, PERSON));
+  await waitFor("the message after the restart", () => lastPrompt().includes("Are you back?"));
+  pass(
+    "A message that OpenBot sent again after a restart still gives its reason",
+    lastPrompt().includes("Message delivery failed (1)") && lastPrompt().includes(REFUSAL_REASON),
+  );
+  await waitForIdle(service, agent.id);
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
 } finally {
-  await runCauseEffect(agents.stop()).catch(() => {});
+  await runCauseEffect((restarted ?? agents).stop()).catch(() => {});
   database.close();
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

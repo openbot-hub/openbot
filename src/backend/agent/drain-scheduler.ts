@@ -1573,6 +1573,7 @@ export class DrainScheduler {
             return deliveryPromptInput(repeated ? rest : item, {
               agentNames,
               snapshot,
+              latestTurnId: (deliveryId) => this.#mailbox.getDelivery(deliveryId)?.delivery.turnId ?? null,
               referencedMessage: this.#conversation.messageRepliedToByUser(snapshot, item.delivery),
               routineRun: routineRun ?? this.#routines.linkedRunForDelivery(item.delivery.id),
               skippedRoutineRuns: routineRun ? this.#routines.skippedBefore(routineRun) : null,

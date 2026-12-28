@@ -10,11 +10,14 @@ function isObserved(message: ConversationMessage, now: number): boolean {
   return age >= 0 && age <= OBSERVED_AGE_MS;
 }
 
-export function shownFailureReason(messages: readonly ConversationMessage[], now: number): string | null {
+export function shownFailureReason(
+  messages: readonly ConversationMessage[],
+  now: number,
+  latestTurnId: ((deliveryId: string) => string | null) | undefined,
+): string | null {
   const observed = messages.filter((message) => isObserved(message, now));
-  const turnId = observed.findLast(
-    (message) => message.author === "user" && message.delivery?.status === "failed",
-  )?.turnId;
+  const failed = observed.findLast((message) => message.author === "user" && message.delivery?.status === "failed");
+  const turnId = failed?.delivery && latestTurnId?.(failed.delivery.id);
   if (!turnId) return null;
   const notice = observed.findLast(
     (message) =>
