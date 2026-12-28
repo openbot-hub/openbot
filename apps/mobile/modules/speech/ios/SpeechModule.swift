@@ -988,6 +988,16 @@ private final class CuePlayer {
       }
     }
   }
+
+  func whenFinished(_ action: @escaping () -> Void) {
+    queue.async { [self] in
+      guard let remaining = players.filter(\.isPlaying).map({ $0.duration - $0.currentTime }).max() else {
+        action()
+        return
+      }
+      queue.asyncAfter(deadline: .now() + max(remaining, 0.05)) { [self] in whenFinished(action) }
+    }
+  }
 }
 
 private final class SpeechPlayer {
@@ -1721,9 +1731,11 @@ public class SpeechModule: Module {
 
     AsyncFunction("stopIdlePlayback") { (promise: Promise) in
       let player = self.player
-      player.queue.async {
-        player.stopIdleEngine()
-        promise.resolve(nil)
+      self.cuePlayer.whenFinished {
+        player.queue.async {
+          player.stopIdleEngine()
+          promise.resolve(nil)
+        }
       }
     }
 

@@ -479,8 +479,8 @@ start, and iOS suspends the app soon after the intent returns.
 - On iPhone, the app gives the audio back to other apps, such as a music app, 1 second after its last
   use ends (`src/features/voice/model/phone-audio.ts`). A feature that plays or records registers
   with `registerPhoneAudioUse` and calls `returnPhoneAudioSoon` when it ends. First, the speech
-  module stops its idle reply engine (`stopIdlePlayback`), because iOS wants no running audio when
-  the session ends.
+  module waits for the end of a voice sound and stops its idle reply engine (`stopIdlePlayback`),
+  because iOS wants no running audio when the session ends.
 - If the app is locked, the shortcut opens OpenBot. If no agent is selected, it opens Settings >
   Shortcuts. If the background call has no reply voice or the microphone does not start in time,
   the shortcut shows an error.
