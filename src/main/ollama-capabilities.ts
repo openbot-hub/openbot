@@ -35,6 +35,10 @@ const readJson = Effect.fn("OllamaCapabilities.readJson")(function* (
     catch: () => new OllamaUnknown({ unreachable: true }),
   });
   const refused = () => new OllamaUnknown({ unreachable: false });
+  if (response.status === 404) {
+    yield* Effect.promise(() => response.body?.cancel().catch(() => undefined) ?? Promise.resolve());
+    return {};
+  }
   if (!response.ok) {
     yield* Effect.promise(() => response.body?.cancel().catch(() => undefined) ?? Promise.resolve());
     return yield* refused();

@@ -488,11 +488,16 @@ function chunk(model: string, content: string | null): string {
   return `data: ${JSON.stringify(value)}\n\n`;
 }
 
+let replacedOllama = false;
 const server = createServer((request: IncomingMessage, response: ServerResponse) => {
   void (async () => {
     const read = await readRequest(request);
     const { model, stream } = read;
     const path = request.url ?? "";
+    if (path.startsWith("/api/") && replacedOllama) {
+      response.writeHead(404).end();
+      return;
+    }
     if (path.startsWith("/api/")) {
       report.ollamaRequests.push(path);
       response.writeHead(200, { "content-type": "application/json" });
@@ -753,6 +758,14 @@ try {
     "Pi must not mark a model that cannot think as a thinking model, also when it has saved efforts.",
   );
   await runCauseEffect(piExtension.close());
+  replacedOllama = true;
+  assert.deepEqual(await Effect.runPromise(piReasoning.refresh()), { changed: ["pi"], unreachable: false });
+  replacedOllama = false;
+  assert.deepEqual(
+    piReasoning.configs()[0]?.models,
+    endpoint.models,
+    "The saved efforts must come back when another server replaces Ollama at the same address.",
+  );
 
   const cli = await runCauseEffect(resolveOpencodeCli({ bundledExecutable: process.env.OPENCODE_CLI }));
   report.openCodeVersion = cli.version;

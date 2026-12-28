@@ -14,6 +14,8 @@ export const MODEL_REASONING_RETRY_WAITS_MS = [0, 5_000, 20_000, 60_000] as cons
 
 const UNREACHABLE = "unreachable" as const;
 
+const NOT_OLLAMA = "not-ollama" as const;
+
 type EndpointEfforts = NonNullable<CustomProviderConfig["endpointEfforts"]>;
 
 interface EndpointAnswer {
@@ -26,7 +28,7 @@ const NO_ANSWER: EndpointAnswer = { efforts: new Map(), replacesSaved: false };
 type ReasoningProbe = (
   target: Pick<CustomProviderConfig, "baseUrl" | "apiKey" | "headers">,
   models: readonly CustomProviderModel[],
-) => Effect.Effect<EndpointAnswer | null | typeof UNREACHABLE>;
+) => Effect.Effect<EndpointAnswer | null | typeof UNREACHABLE | typeof NOT_OLLAMA>;
 
 const ollamaEfforts = Effect.fn("ModelReasoningProbe.ollamaEfforts")(function* (
   root: string,
@@ -73,12 +75,12 @@ const probeEndpointEfforts: ReasoningProbe = Effect.fn("ModelReasoningProbe.prob
             root,
             headers,
             models.map(({ id }) => id),
-          ).pipe(Effect.catch((unknown) => (unknown.unreachable ? Effect.fail(unknown) : Effect.succeed(null))));
+          ).pipe(Effect.catch((unknown) => (unknown.unreachable ? Effect.fail(unknown) : Effect.succeed(undefined))));
     if (ollama) return { efforts: ollama, replacesSaved: true };
     const unsaved = models.filter((model) => model.reasoningEfforts === undefined).map(({ id }) => id);
-    if (unsaved.length === 0) return null;
-    const listed = yield* listedEfforts(target, unsaved);
-    return listed && { efforts: listed, replacesSaved: false };
+    const listed = unsaved.length > 0 ? yield* listedEfforts(target, unsaved) : null;
+    if (listed) return { efforts: listed, replacesSaved: false };
+    return ollama === null ? NOT_OLLAMA : null;
   }).pipe(
     Effect.catch((unknown) => Effect.succeed(unknown.unreachable ? UNREACHABLE : null)),
     Effect.timeoutOrElse({ duration: REASONING_PROBE_TIMEOUT_MS, orElse: () => Effect.succeed(UNREACHABLE) }),
@@ -116,7 +118,7 @@ export function createModelReasoningSupport(source: () => readonly CustomProvide
   let known = new Map<string, EndpointAnswer>();
   let latest = 0;
   const key = (provider: CustomProviderConfig) => `${provider.id}\n${provider.baseUrl}`;
-  const comparable = ({ efforts, replacesSaved } = NO_ANSWER) => JSON.stringify([replacesSaved, [...efforts].sort()]);
+  const comparable = ({ efforts } = NO_ANSWER) => JSON.stringify([...efforts].sort());
   return {
     configs: () =>
       source().map((provider) => {
@@ -135,8 +137,10 @@ export function createModelReasoningSupport(source: () => readonly CustomProvide
           return asked.pipe(
             Effect.map((answer) => {
               if (answer === UNREACHABLE) unreachable = true;
-              const answered = answer === UNREACHABLE || answer === null ? known.get(key(provider)) : answer;
-              return { key: key(provider), harness: harnessOf(provider), answer: answered ?? NO_ANSWER };
+              const before = known.get(key(provider)) ?? NO_ANSWER;
+              const kept = answer === NOT_OLLAMA && before.replacesSaved ? NO_ANSWER : before;
+              const answered = answer === null || typeof answer === "string" ? kept : answer;
+              return { key: key(provider), harness: harnessOf(provider), answer: answered };
             }),
           );
         },
