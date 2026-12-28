@@ -1170,6 +1170,8 @@ export const IPC_ENDPOINTS = {
     engine: request<undefined, GameEngineStatus>()("game-studio:engine"),
     build: request<{ agentId: string }, void>()("game-studio:build"),
     saveApp: request<{ agentId: string }, SaveGameAppResult>()("game-studio:save-app"),
+    exportWeb: request<{ agentId: string }, SaveGameAppResult>()("game-studio:export-web"),
+    openExport: request<{ agentId: string }, void>()("game-studio:open-export"),
     engineStatus: event<GameEngineStatus>()("game-studio:engine-status"),
     openWindow: request<ChatWindowTarget, void>()("game-studio:open-window"),
     closeWindow: request<ChatWindowTarget, void>()("game-studio:close-window"),

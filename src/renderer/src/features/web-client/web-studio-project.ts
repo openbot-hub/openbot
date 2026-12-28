@@ -15,6 +15,7 @@ export function webStudioProjectPort(
   speed: () => StudioSpeedPort | undefined,
 ): StudioProjectPort {
   const { runtime } = workspace;
+  const exportedPages = new Map<string, string>();
   const onServer = async <T>(run: () => Promise<T>): Promise<T> => {
     if (workspace.state.host?.hostId !== serverId) throw new Error(currentText().t("webClient.error.hostChanged"));
     return run();
@@ -23,6 +24,28 @@ export function webStudioProjectPort(
     async history(input) {
       const result = await onServer(() => runtime.studioHistory(input));
       return result.kind === "web" ? { kind: "web", html: browserGamePage(result.html) } : result;
+    },
+    async exportWeb(agentId) {
+      const versions = await onServer(() => runtime.studioHistory({ kind: "list", agentId }));
+      if (versions.kind !== "versions" || !versions.items[0]) return { kind: "empty" };
+      const version = versions.items[0];
+      const result = await onServer(() => runtime.studioHistory({ kind: "preview", agentId, version: version.id }));
+      if (result.kind !== "web") return { kind: "empty" };
+      const html = browserGamePage(result.html);
+      const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "index.html";
+      document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+      exportedPages.set(agentId, url);
+      return { kind: "saved", name: "index.html" };
+    },
+    async openExport(agentId) {
+      const url = exportedPages.get(agentId);
+      if (!url) throw new Error(currentText().t("app.error.actionFailed"));
+      window.open(url, "_blank", "noopener,noreferrer");
     },
     share: (input) => onServer(() => runtime.studioShare(input)),
     app: (input) => onServer(() => runtime.studioApp(input)),

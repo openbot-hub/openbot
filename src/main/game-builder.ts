@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { promisify, stripVTControlCharacters } from "node:util";
 import {
+  browserGamePage,
   type GameProblem,
   GODOT_PROJECT_FILE,
   hasStudioGame,
@@ -27,7 +28,7 @@ import {
 import { PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import type { AppTranslate } from "@openbot/i18n";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
-import { Effect, Semaphore } from "effect";
+import { Effect, Result, Semaphore } from "effect";
 import { GameBuildFailed, type GameBuildHost, type GameProject } from "../backend/agent/game-build";
 import { writeFileAtomically } from "../backend/atomic-json-file";
 import { canConfineProcesses, confineSpawnTarget } from "../backend/process-confinement";
@@ -268,7 +269,7 @@ export class GameBuilder implements GameBuildHost {
     const files = yield* Effect.tryPromise(() => readdir(project.workspace)).pipe(
       Effect.orElseSucceed((): string[] => []),
     );
-    if (!hasStudioGame(files)) return { result: { kind: "empty" } };
+    if (!hasStudioGame(files) && !files.includes(THREE_GAME_FILE)) return { result: { kind: "empty" } };
     const native = files.includes(GODOT_PROJECT_FILE);
     if (native && copied) return { result: { kind: "copied" } };
     const name = fileName(title);
@@ -296,6 +297,32 @@ export class GameBuilder implements GameBuildHost {
         }),
       ),
     );
+  }).bind(this);
+
+  readonly exportWeb = Effect.fn("GameBuilder.exportWeb")(function* (
+    this: GameBuilder,
+    project: GameProject,
+    title: string,
+    folder: string,
+  ): Effect.fn.Return<{ result: SaveGameAppResult; path?: string }> {
+    const files = yield* Effect.tryPromise(() => readdir(project.workspace)).pipe(
+      Effect.orElseSucceed((): string[] => []),
+    );
+    if (!hasStudioGame(files) && !files.includes(THREE_GAME_FILE)) return { result: { kind: "empty" } };
+    const built = yield* this.build(project).pipe(Effect.result);
+    if (Result.isFailure(built)) return { result: { kind: "failed", problem: built.failure.problem } };
+    const name = fileName(title);
+    const saved = yield* Effect.tryPromise({
+      try: async () => {
+        const html = browserGamePage(await readTextFile(join(project.workspace, WEB_GAME_FILE)));
+        const target = await freePath(folder, name, ".html");
+        await writeFile(target, html);
+        return target;
+      },
+      catch: fileFailure("The web game was not exported."),
+    }).pipe(Effect.result);
+    if (Result.isFailure(saved)) return { result: { kind: "failed", problem: saved.failure.problem } };
+    return { result: { kind: "saved", name: basename(saved.success) }, path: saved.success };
   }).bind(this);
 
   readonly #buildPage = Effect.fn("GameBuilder.page")(function* (this: GameBuilder, project: GameProject) {

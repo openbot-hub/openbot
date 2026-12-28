@@ -1,6 +1,8 @@
+import { browserGamePage } from "@openbot/contracts/game-studio";
 import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { AGENT_FAST_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
 import { AGENT_SPEED_CAPABILITY } from "@openbot/contracts/team-protocol/agent-speed-v1";
+import { STUDIO_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/studio-history-v1";
 import { computeSidebarAgentStates } from "@openbot/ui/features/sidebar/sidebar-agent-states";
 import type { SidebarAgentState } from "@openbot/ui/features/sidebar/sidebar-types";
 import { createMemo, Show } from "solid-js";
@@ -41,6 +43,7 @@ export function GameStudioPage(props: { serverId: string }) {
   const { promptSuggestions } = useConversationController();
   const limitAsk = useServerUsageLimitAsk();
   const { unreadReplies, markAgentMessagesRead } = useConversation();
+  const remoteExports = new Map<string, string>();
   const projectStates = createMemo<Record<string, SidebarAgentState>>((previous) => {
     const projects = agents.studioProjects();
     const states = computeSidebarAgentStates({
@@ -93,6 +96,20 @@ export function GameStudioPage(props: { serverId: string }) {
     get saveApp() {
       return activeServer()?.kind === "local" ? (agentId: string) => localGameStudio().saveApp({ agentId }) : undefined;
     },
+    get exportWeb() {
+      const server = activeServer();
+      if (server?.kind === "local") return (agentId: string) => localGameStudio().exportWeb({ agentId });
+      return server && serverSupportsCapability(server, STUDIO_HISTORY_CAPABILITY)
+        ? (agentId: string) => exportRemoteWeb(agentId)
+        : undefined;
+    },
+    get openExport() {
+      const server = activeServer();
+      if (server?.kind === "local") return (agentId: string) => localGameStudio().openExport({ agentId });
+      return server && serverSupportsCapability(server, STUDIO_HISTORY_CAPABILITY)
+        ? (agentId: string) => openRemoteExport(agentId)
+        : undefined;
+    },
     get build() {
       return activeServer()?.kind === "local" ? (agentId: string) => localGameStudio().build({ agentId }) : undefined;
     },
@@ -121,6 +138,28 @@ export function GameStudioPage(props: { serverId: string }) {
     suggestion: (agentId) => promptSuggestions[composerDraftKey({ agentId, serverId: props.serverId })],
     media,
   };
+  async function exportRemoteWeb(agentId: string) {
+    const versions = await port.history({ kind: "list", agentId });
+    if (versions.kind !== "versions" || !versions.items[0]) return { kind: "empty" as const };
+    const result = await port.history({ kind: "preview", agentId, version: versions.items[0].id });
+    if (result.kind !== "web") return { kind: "empty" as const };
+    const previous = remoteExports.get(agentId);
+    if (previous) URL.revokeObjectURL(previous);
+    const url = URL.createObjectURL(new Blob([browserGamePage(result.html)], { type: "text/html" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "index.html";
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    remoteExports.set(agentId, url);
+    return { kind: "saved" as const, name: "index.html" };
+  }
+  async function openRemoteExport(agentId: string) {
+    const url = remoteExports.get(agentId);
+    if (!url) throw new Error("No web export is available.");
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
   const ready = () => {
     const server = activeServer();
     return (

@@ -47,6 +47,7 @@ import { DATA_TOOL_DEFINITIONS } from "./agent/data-tools";
 import { deleteAgentToolSchema } from "./agent/delete-agent-tool";
 import { readDocumentToolShape } from "./agent/document-reader";
 import { EMAIL_TOOL_DEFINITIONS } from "./agent/email-tool";
+import { BUILD_GAME_TOOL } from "./agent/game-build-tool";
 import { PLAYTEST_GAME_TOOL } from "./agent/game-playtest";
 import { HISTORY_TOOL_DEFINITIONS } from "./agent/history-tools";
 import { readImageToolShape } from "./agent/image-reader";
@@ -411,6 +412,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   ...EMAIL_TOOL_DEFINITIONS,
   ...CREDIT_MEDIA_TOOL_DEFINITIONS,
   ...MCP_SERVER_TOOL_DEFINITIONS,
+  BUILD_GAME_TOOL,
   {
     name: "list_sites",
     description:

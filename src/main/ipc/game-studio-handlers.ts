@@ -36,6 +36,8 @@ interface GameStudioIpcDependencies {
   >;
   engineStatus: () => GameEngineStatus;
   saveApp: (project: GameProject, title: string, copied: boolean) => Promise<SaveGameAppResult>;
+  exportWeb: (project: GameProject, title: string) => Promise<SaveGameAppResult>;
+  openExport: (agentId: string) => Promise<void>;
   remoteServers: Pick<RemoteServerManager, "knowsCapabilities" | "supportsCapability" | "request" | "studioHistory">;
   isGameWindow: (contents: WebContents) => boolean;
   windows: {
@@ -50,6 +52,8 @@ export function gameStudioIpcHandlers({
   service,
   engineStatus,
   saveApp,
+  exportWeb,
+  openExport,
   remoteServers,
   isGameWindow,
   windows,
@@ -92,6 +96,11 @@ export function gameStudioIpcHandlers({
           ? saveApp(gameProject(agent), agent.name, service.copiedStudioApp(agentId))
           : { kind: "empty" };
       }),
+      exportWeb: authorizedHandler(authorize, parseGameAppInput, (_event, { agentId }) => {
+        const agent = service.listAgents().find((item) => item.id === agentId);
+        return agent && isStudioProject(agent) ? exportWeb(gameProject(agent), agent.name) : { kind: "empty" };
+      }),
+      openExport: authorizedHandler(authorize, parseGameAppInput, (_event, { agentId }) => openExport(agentId)),
       share: authorizedHandler(authorize, agentRequest(parseStudioShareInput), (_event, { payload, serverId }) =>
         routeToServer<StudioShareResult>(serverId, {
           local: () => runCauseEffect(service.studioShare(payload)),

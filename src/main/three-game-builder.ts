@@ -1,7 +1,15 @@
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
-import { extname, join, posix } from "node:path";
-import { GODOT_PROJECT_FILE, THREE_GAME_FILE, THREE_LIBRARY_TAG, WEB_GAME_FILE } from "@openbot/contracts/game-studio";
+import { readdir, readFile, writeFile } from "node:fs/promises";
+import { basename, extname, join, posix } from "node:path";
+import {
+  browserGamePage,
+  GODOT_PROJECT_FILE,
+  hasStudioGame,
+  type SaveGameAppResult,
+  THREE_GAME_FILE,
+  THREE_LIBRARY_TAG,
+  WEB_GAME_FILE,
+} from "@openbot/contracts/game-studio";
 import { PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import { Effect } from "effect";
 import { GameBuildFailed, type GameBuildHost, type GameProject } from "../backend/agent/game-build";
@@ -37,6 +45,24 @@ const failure = (reason: string, cause?: unknown) =>
   new GameBuildFailed({ reason, problem: isFullDisk(cause) ? "space" : "broken" });
 
 const dataAddress = (type: string, bytes: Uint8Array) => `data:${type};base64,${Buffer.from(bytes).toString("base64")}`;
+
+async function freePath(folder: string, name: string) {
+  for (let number = 1; ; number += 1) {
+    const path = join(folder, `${name}${number > 1 ? ` ${number}` : ""}.html`);
+    if (!existsSync(path)) return path;
+  }
+}
+
+function fileName(name: string) {
+  const safe = name
+    .replace(/[\\/:*?"<>|\p{Cc}]/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .replace(/^\.+|[. ]+$/gu, "")
+    .slice(0, 60)
+    .trim();
+  return safe && !/^(?:con|prn|aux|nul|com\d|lpt\d)$/iu.test(safe) ? safe : "Game";
+}
 
 export function isThreeGamePage(html: string): boolean {
   return html.includes(PAGE_START);
@@ -104,5 +130,30 @@ export function threeGameBuild(libraryPath: string): GameBuildHost["build"] {
 }
 
 export function threeGameHost(libraryPath: string): GameBuildHost {
-  return { godot: false, ready: () => true, prepare: () => Effect.void, build: threeGameBuild(libraryPath) };
+  const build = threeGameBuild(libraryPath);
+  return {
+    godot: false,
+    ready: () => true,
+    prepare: () => Effect.void,
+    build,
+    exportWeb: Effect.fn("ThreeGame.exportWeb")(function* ({ workspace, ...project }, title, folder) {
+      const files = yield* Effect.tryPromise(() => readdir(workspace)).pipe(Effect.orElseSucceed((): string[] => []));
+      if (!hasStudioGame(files) && !files.includes(THREE_GAME_FILE)) return { result: { kind: "empty" as const } };
+      const built = yield* build({ workspace, ...project }).pipe(Effect.result);
+      if (built._tag === "Failure") return { result: { kind: "failed" as const, problem: built.failure.problem } };
+      const saved = yield* Effect.tryPromise({
+        try: async () => {
+          const target = await freePath(folder, fileName(title));
+          await writeFile(target, browserGamePage(await readFile(join(workspace, WEB_GAME_FILE), "utf8")));
+          return target;
+        },
+        catch: () => failure("The web game was not exported."),
+      }).pipe(Effect.result);
+      if (saved._tag === "Failure") return { result: { kind: "failed" as const, problem: saved.failure.problem } };
+      return { result: { kind: "saved" as const, name: basename(saved.success) }, path: saved.success } satisfies {
+        result: SaveGameAppResult;
+        path: string;
+      };
+    }),
+  };
 }
