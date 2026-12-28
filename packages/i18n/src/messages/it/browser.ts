@@ -99,6 +99,7 @@ export const messages = {
   "browser.secret.submitOnce": "Invia una volta sola a {origin}",
   "browser.secret.notAddedToChat": "Questo valore non finisce nella chat.",
   "browser.secret.codeLength": "Codice a {digits} cifre",
+  "browser.secret.codeCharacters": "Codice di {digits} caratteri",
   "browser.secret.password": "Password",
   "browser.secret.signInPage": "Pagina per l’accesso",
   "browser.secret.openSignInPage": "Apri nel browser la pagina di accesso",

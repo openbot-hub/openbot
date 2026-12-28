@@ -189,6 +189,10 @@ export const messages = {
     "Vraag een eigenaar of beheerder om deze te verhogen, of wacht tot volgende maand.",
   "chat.googleAppsStop.credits":
     "Gmail, Google Calendar en Google Drive hebben credits nodig na de {free} gratis aanroepen per maand.",
+  "chat.googleAppsStop.creditsNoCount":
+    "Gmail, Google Calendar en Google Drive hebben credits nodig na de gratis aanroepen per maand.",
+  "chat.googleAppsStop.search": "Een zoekopdracht telt als {search} aanroepen.",
+  "chat.googleAppsStop.resets": "Nieuwe gratis aanroepen beginnen op {date}.",
   "chat.googleAppsStop.balance": "Deze server heeft {amount}.",
   "chat.googleAppsStop.creditsMember": "Vraag een eigenaar of beheerder om credits te kopen.",
   "chat.googleAppsStop.thanks": "Bedankt!",
@@ -206,6 +210,12 @@ export const messages = {
     "Je bericht is nog niet gestart. Stuur het nu naar een ander model, of wacht tot {reset}.",
   "chat.usageLimit.body":
     "Je bericht is nog niet gestart. Stuur het nu naar een ander model, of wacht tot de limiet voorbij is.",
+  "chat.usageLimit.connectBodyReset":
+    "Je bericht is nog niet gestart. Het start vanzelf: {reset}. Meld je aan bij een andere provider om het nu te sturen.",
+  "chat.usageLimit.connectBody":
+    "Je bericht is nog niet gestart. Het start vanzelf als de limiet voorbij is. Meld je aan bij een andere provider om het nu te sturen.",
+  "chat.usageLimit.connect": "Aanmelden bij andere provider",
+  "chat.usageLimit.continued": "Bericht gestuurd naar {model}",
   "chat.usageLimit.channelBodyReset":
     "{name} is nog niet aan dit werk begonnen. Zet {name} nu op een ander model, of wacht tot {reset}.",
   "chat.usageLimit.channelBody":
@@ -423,6 +433,7 @@ export const messages = {
   "chat.video.didNotComplete": "Het maken van de video is niet voltooid.",
   "chat.video.previewUnavailable": "De gemaakte video is niet beschikbaar.",
   "chat.video.didNotLoad": "Deze video is niet geladen.",
+  "chat.video.noPicture": "OpenBot kan geen beeld tonen voor dit bestand. Het geluid werkt wel.",
   "chat.video.play": "Video afspelen",
   "chat.video.pause": "Video pauzeren",
   "chat.video.position": "Videopositie",
@@ -532,10 +543,14 @@ export const messages = {
   "chat.errorStatus.deleteMessage": "Kan het bericht niet verwijderen",
   "chat.errorStatus.send": "Kan het bericht niet versturen",
   "chat.send.failed": "Niet verstuurd",
+  "chat.send.connectionLost": "De verbinding met de server is verbroken. Kies ‘Opnieuw’ om het opnieuw te versturen.",
   "chat.send.unconfirmed": "Niet bevestigd. Controleer de chat voordat je het opnieuw verstuurt.",
   "chat.send.edit": "Bewerken",
   "chat.send.dismiss": "Naar het berichtvak verplaatsen",
   "chat.send.waitingForFailed": "Wacht op het niet-verstuurde bericht",
+  "chat.send.held": "Wordt verstuurd als {server} terug is",
+  "chat.send.expired": "Dit bericht heeft meer dan 24 uur gewacht. Nu versturen?",
+  "chat.send.now": "Nu versturen",
   "chat.history.olderFailed": "Oudere berichten kunnen niet worden geladen.",
   "chat.messageUnavailable": "Dit bericht is niet meer beschikbaar.",
   "chat.activity.workingIn": "Bezig in {channel}",
@@ -559,7 +574,6 @@ export const messages = {
   "chat.suggestion.detailsNamed": "{name} openen in de marktplaats",
   "chat.suggestion.dismissed": "Suggestie {name} genegeerd.",
   "chat.suggestion.undo": "Ongedaan maken",
-  "chat.suggestion.localOnly": "Koppel {name} in OpenBot op je eigen computer.",
   "chat.suggestion.unavailable": "Deze server kan {name} niet koppelen.",
   "chat.suggestion.notAllowed": "Alleen de servereigenaar of een beheerder kan {name} verbinden.",
   "chat.mcpSignIn.signIn": "Inloggen",

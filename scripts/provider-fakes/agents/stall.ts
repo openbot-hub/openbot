@@ -1,6 +1,12 @@
+import { existsSync } from "node:fs";
 import { setTimeout as setTimeoutAsync } from "node:timers/promises";
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
-import { type AcpParams, type AcpPeer, type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
+import { type AcpPeer, type AcpRequest, logEntry, promptText, serveFakeAcpAgent } from "../acp-agent";
+
+if (process.argv.includes("--version")) {
+  process.stdout.write("99.0.0\n");
+  process.exit(0);
+}
 
 interface HeldPrompt {
   request: AcpRequest;
@@ -38,6 +44,7 @@ const silentNew = process.env.FAKE_SILENT_NEW === "1";
 const sessionCapabilities = process.env.FAKE_RESUME === "1" ? { sessionCapabilities: { resume: {} } } : {};
 const resumeDelayMs = Number(process.env.FAKE_RESUME_DELAY_MS ?? 0);
 const listAnswer = process.env.FAKE_LIST ?? "answer";
+const holdRestore = process.env.FAKE_HOLD_RESTORE;
 const resumed = new Set<string>();
 const held = new Map<string, HeldPrompt>();
 let count = 0;
@@ -49,13 +56,14 @@ function openStep(
   title: string,
   kind: "execute" | "other",
   status: "pending" | "in_progress" = "in_progress",
-  rawInput: Readonly<Record<string, string>> = {},
+  rawInput: Readonly<Record<string, string | boolean>> = {},
 ): SessionUpdate {
   return { sessionUpdate: "tool_call", toolCallId, title, kind, status, rawInput };
 }
 
 const OPEN_STEPS: Readonly<Record<string, SessionUpdate>> = {
   command: openStep("open-command", "backup.sh", "execute"),
+  daemon: openStep("open-daemon", "dev-server.sh", "execute", "in_progress", { IsDaemon: true }),
   "unstarted-command": openStep("open-unstarted", "shell", "execute", "pending", { command: "backup.sh" }),
   "code-app": openStep("open-code-app", "execute", "other", "in_progress", {
     code: 'return await tools.figma.get_file({ key: "design" })',
@@ -116,6 +124,7 @@ function setup(sessionId: string) {
 function restore(request: AcpRequest, peer: AcpPeer): void {
   const sessionId = request.params.sessionId ?? "";
   logEntry({ event: request.method, sessionId });
+  if (holdRestore && existsSync(holdRestore)) return;
   if (request.method === "session/resume") resumed.add(sessionId);
   setTimeout(() => peer.reply(request, setup(sessionId)), request.method === "session/resume" ? resumeDelayMs : 0);
 }
@@ -127,11 +136,6 @@ function listSessions(request: AcpRequest, peer: AcpPeer): void {
 }
 
 if (listAnswer === "noisy") setInterval(() => process.stderr.write("working\n"), 100);
-
-function promptText(params: AcpParams): string {
-  const text = (params.prompt ?? []).map((block) => block.text ?? "").join("");
-  return text.replace(/^[\s\S]*<\/openbot-developer-instructions>/u, "");
-}
 
 serveFakeAcpAgent(
   {
@@ -158,7 +162,7 @@ serveFakeAcpAgent(
       peer.reply(request, { configOptions: setup(request.params.sessionId ?? "").configOptions }),
     "session/prompt": (request, peer) => {
       const sessionId = request.params.sessionId ?? "";
-      const text = promptText(request.params).trim();
+      const text = promptText(request);
       logEntry({ event: "prompt", sessionId, text });
       if (text === "hang") return;
       if (text === "answer-then-hang") {

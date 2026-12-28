@@ -29,6 +29,8 @@ export const messages = {
   "error.provider.acpSettingsTimedOut": "{provider} reageerde niet op tijd. Probeer het zo opnieuw.",
   "error.provider.acpPlanUsedUp":
     "{provider} meldt dat je abonnement op is. Kies een ander model of upgrade je {provider}-abonnement.",
+  "error.provider.acpPaymentNeeded":
+    "{provider} vraagt om een betaalmethode om door te gaan. Controleer het gebruik en de betaalinstellingen van je {provider}-account, of kies een ander model.",
   "error.provider.acpMcpNotLoaded":
     "{provider} heeft de tools van OpenBot niet geladen, dus deze agent kan ze niet gebruiken en zijn teamgenoten niet bereiken. Een teambeleid van {provider} kan lokale MCP-servers blokkeren. Vraag je teambeheerder om ze toe te staan en probeer het opnieuw.",
   "error.provider.acpToolsNotLoaded":
@@ -268,6 +270,8 @@ export const messages = {
   "error.provider.cliActivateFailed": "OpenBot kon de beheerde CLI niet activeren.",
   "error.provider.noMainlandChinaSignIn": "{provider} heeft geen aanmelding voor het Chinese vasteland.",
   "error.provider.cliNewVersionNotStarted": "De nieuwe versie is niet gestart.",
+  "error.provider.cliVersionNotStarted":
+    "Versie {version} start niet op deze computer. OpenBot houdt de versie die werkt.",
   "error.provider.cliBusyReconnect":
     "De {provider} CLI werkt aan een beurt. Wacht tot die klaar is en verbind dan opnieuw.",
   "error.provider.signOutBusyAgents":
@@ -349,6 +353,8 @@ export const messages = {
     "Het abonnement van de modelaanbieder accepteert maar {limit} tokens per minuut. Dit bericht heeft {requested} tokens nodig, omdat het ook de instructies en tools van de agent bevat. Wachten of een korter bericht lost dit niet op. Kies een ander model, of een groter abonnement in het account van de aanbieder.",
   "error.provider.opencodeFreeLimit":
     "De gratis OpenCode-modellen hebben hun gebruikslimiet bereikt. Alle gratis modellen delen deze limiet. Plak een OpenCode Go-sleutel in de OpenCode-instellingen om door te gaan, of kies een model van een andere aanbieder.",
+  "error.provider.opencodeFreeLimitWithGo":
+    "De gratis OpenCode-modellen hebben hun gebruikslimiet bereikt. Alle gratis modellen delen deze limiet. Je werkruimte heeft OpenCode Go. Kies een OpenCode Go-model of een model van een andere aanbieder om door te gaan.",
   "error.provider.opencodeFreeLimitResetMinutes": {
     one: "De gratis OpenCode-modellen hebben hun gedeelde gebruikslimiet bereikt. Die is niet aan een account gekoppeld en wordt over ongeveer {count} minuut gereset. Plak een OpenCode Go-sleutel in de OpenCode-instellingen om nu door te gaan, of kies een model van een andere aanbieder.",
     other:
@@ -506,8 +512,6 @@ export const messages = {
     "Gemini is gestopt door een fout. Stuur je bericht opnieuw. Stopt het weer, kies dan een ander model of een andere provider.",
   "error.provider.antigravityConnectionLost":
     "Gemini is de verbinding met zijn agent kwijtgeraakt en is gestopt. Stuur een bericht om verder te gaan.",
-  "error.provider.grokServiceFailure":
-    "De Grok-service is druk of heeft een fout. Probeer het over een paar minuten opnieuw of kies een ander model.",
   "error.provider.grokConnectionFailed":
     "Grok kan geen verbinding maken met zijn service. Controleer je internetverbinding en stuur het bericht daarna opnieuw.",
   "error.provider.grokRefused":
@@ -633,6 +637,14 @@ export const messages = {
     "Codex kon deze chat niet voortzetten, omdat een stap in de opgeslagen geschiedenis niet voltooid is. Je volgende bericht gaat naar een nieuwe Codex-sessie met de chatgeschiedenis. Probeer het opnieuw.",
   "error.provider.codexRequestRefused":
     "{provider} heeft het verzoek voor deze chat geweigerd zonder de oorzaak te geven. Dit kan gebeuren in een lange chat met veel afbeeldingen. OpenBot heeft een nieuwe {provider}-sessie gestart met de chatgeschiedenis. Probeer het opnieuw.",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider} heeft dit bericht geblokkeerd vanwege zijn veiligheidsregels: {reason} Stuur je verzoek opnieuw met andere woorden. Als {provider} blijft blokkeren, start dan een nieuwe chat.",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider} heeft dit bericht geblokkeerd vanwege zijn veiligheidsregels: {reason} Stuur je verzoek opnieuw met andere woorden. Als {provider} blijft blokkeren, gebruik dan de hoofdchat of een nieuwe zijthread.",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider} heeft dit bericht geblokkeerd vanwege zijn veiligheidsregels: {reason} Stuur je verzoek opnieuw met andere woorden. Als {provider} blijft blokkeren, start dan een nieuw gesprek in de kanaalinstellingen.",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider} heeft dit bericht geblokkeerd vanwege zijn veiligheidsregels: {reason} Stuur je verzoek opnieuw met andere woorden. Als {provider} blijft blokkeren, kies dan een andere aanbieder voor de agent.",
   "error.provider.codexSafetyBlocked":
     "{provider} heeft dit bericht geblokkeerd vanwege zijn veiligheidsregels: {reason} De agent ziet dit bericht nu niet meer, dus het houdt je volgende berichten niet tegen. Stuur je verzoek opnieuw met andere woorden.",
   "error.provider.codexSafetyBlockedKept":
@@ -753,6 +765,8 @@ export const messages = {
     "Het {provider}-account van de opgeslagen API-sleutel heeft geen saldo. Voeg tegoed toe aan het account en probeer het opnieuw.",
   "error.provider.keyProviderLowCredit":
     "Het {provider}-account van de opgeslagen API-sleutel heeft niet genoeg tegoed voor een antwoord van dit model. Voeg tegoed toe aan het account of kies een ander model en probeer het opnieuw.",
+  "error.provider.modelServiceFailure":
+    "De {provider}-service is druk of heeft een fout. Probeer het over een paar minuten opnieuw of kies een ander model.",
   "error.provider.modelServiceRefused":
     "De modeldienst heeft het verzoek geweigerd. Kies een ander model of controleer je toegang tot dit model bij de dienst.",
   "error.provider.modelServiceRefusedReason":
@@ -912,7 +926,6 @@ export const messages = {
   "error.provider.museUnexpectedProvider": "Muse Code gaf een onverwachte modelaanbieder terug.",
   "error.provider.museNoActiveTurn": "Muse Code heeft geen actieve beurt om bij te sturen.",
   "error.provider.museInvalidProtocol": "Muse Code gaf een ongeldig protocolantwoord terug.",
-  "error.provider.museNotStarted": "Muse Code is niet gestart.",
   "error.provider.museNativeWindows": "Muse Code vereist een native uitvoerbaar bestand op Windows.",
   "error.provider.museStartTimeout": "Het initialiseren van Muse Code duurde te lang.",
   "error.provider.museStartStopped": "Muse Code is gestopt tijdens het initialiseren.",

@@ -144,12 +144,42 @@ the first number, the tool explains how to copy the full reference. It sends no 
 The Chrome extension gives references such as `e2`. Both forms pass the shared argument check, because
 a `run_script` step does not name its tab. The browser that owns the tab then looks up the reference.
 
+Chromium gives a frame from another site its own debugger session. The host asks for these sessions on
+the page and again on each frame that attaches, because one request covers only the frames directly
+inside it. Nested frames are often ads, so they never change how the host reads the page itself. A
+snapshot reads the page and its direct frames first and decides on waits, images and the empty page
+note. Then it adds the nested frames, in the same limit of 12 documents. A role, text or CSS target and
+a text wait look in nested frames only when the page and its direct frames have no match. Each of these
+reads of a nested frame stops after 1 second, so a frozen ad cannot hold the page. A wait for a quiet
+page ignores nested frames.
+
+A frame on another origin of the same site, such as `idmsa.apple.com` in `appstoreconnect.apple.com`,
+stays in the process of the page and gets no session. A node of such a frame does not resolve in the
+automation world of the page. `resolveInOwnFrame` then tries the worlds of the other frames of the
+session (#42604), and the scan for documents that hold uploaded files reads those worlds too. CSS and
+visible text targets do not look in such a frame. `bun run test:browser --scenario=typing-focus` and
+`--scenario=file-input-pages` cover it.
+
 Targeted typing checks that the target still holds focus before the End key, the text, and the
 Enter key. A page focus or input handler that moves focus stops it with an error that says if the
 text is already in the field. The check also reads each frame element that holds the target,
 because a frame in another process can keep its active element after the page takes focus.
 `bun run test:browser --scenario=typing-focus` covers it and writes
 `.openbot-build/browser-typing-focus.json`.
+
+Targeted typing in a rich-text field sends each character as a key, also a character that is not on a
+US keyboard, such as Korean or Japanese. A Google editor reads keys, and can lose a word that goes in as
+one insert with no key events: a selected Google Sheets cell lost the first word, and the tool reported
+success (#43143). This text still goes in as one insert, or as one paste when it has a line break:
+
+- Text with a bracket or a quote, because a code editor completes it.
+- Text over 500 characters, because each key takes about 3 ms. The limit is 128 characters for text that
+  a US keyboard can type.
+- Runs of Thai, Hindi, Arabic and other scripts with combining marks. TinyMCE mixes up a composition at
+  the end of its content, so targeted typing does not use one.
+
+Inputs and text areas get keys only for the characters of a US keyboard, up to 128 characters.
+`bun run test:browser --scenario=typing-at-focus` covers it.
 
 Typing with no target sends keys to the focus, and a line break is an Enter key press. That lets one
 call fill the rows of a canvas grid. When the focus is a text field that the user can see, text with a
@@ -954,6 +984,8 @@ the crash and says that refs from before it are stale. A `run_script` that runs 
 stops at once with `page_crashed`, and its final snapshot loads the page again. Before, the step
 waited for its timeout. A tab with a secret, a typed card, a takeover or user control is not loaded
 again, because a reload could send a form again or lose the work of the person.
+A close waits 10 seconds for earlier calls and then forces the page closed. From then on, the tab
+refuses the calls that still wait: a load in a closing page whose renderer crashed stops the whole app.
 `bun run test:browser-steps` covers the crash, the settle wait and the bot check, and writes
 `.openbot-build/browser-steps-e2e/report.json`.
 
@@ -1178,6 +1210,11 @@ not count toward the limits. The tool result tells the agent to keep the files a
 finishes. If a file changes after the page gets it, Chromium refuses to send it. OpenBot never deletes an
 original file. `bun run test:browser --scenario=upload-quota` covers both paths.
 
+The target can be a point, for a drop area that has no ref in the snapshot. OpenBot clicks the point and
+catches the file window in every frame of the page, because a frame of another site reports it in its own
+debugger session. Such an upload belongs to the top document of the tab, not to one file input (#41085).
+`bun run test:browser --scenario=file-input-pages` covers the frame types.
+
 ### Several live views of one tab
 
 A tab can have more than one live view, for example on a phone and on a desktop. Chromium 156 refuses a
@@ -1266,7 +1303,10 @@ version (`apps/auth-api/src/server/mobile-features-config.ts`).
 
 Before the first ordinary `request_takeover` on a tab, the host checks for saved logins that
 the agent can use on the current origin. It skips this check if the agent already called
-`list_logins` or `submit_secret` there in this turn. If a login matches, the host tells the
+`list_logins` or `submit_secret` there in this turn. It also skips the check, in later turns
+too, after it filled a saved login in the tab, until the tab closes, changes its owner agent or
+goes to another site. So a code or another step after the password goes to the user at the
+first request. If a login matches, the host tells the
 agent to use `list_logins` and `submit_secret`. The check itself returns no account details
 and fills no fields. The host waits up to 15 seconds or the remaining provider time, whichever
 is shorter. If the check times out, the user can take over. During a login lookup the host
@@ -1280,6 +1320,14 @@ response. The secret travels through a dedicated typed IPC endpoint or the optio
 `browser-secret-handoff` Team API capability, never a prompt answer or provider tool argument.
 Frozen protocol projections continue to show ordinary takeover to older clients. Current codecs
 carry validated metadata beside those projections. There is no database schema change.
+The host sets the optional `letters` field on an `otp` request: the card then takes letters and digits
+and keeps the typed case. Without the field, and for `authenticator`, the card takes digits only.
+
+When an entry stops, the page goes to the user. If the user then selects "I'm done", the result keeps
+the reason why the entry stopped, and also says that the user finished the step and if the tab moved to
+another page. The host compares the tab address, without its query, from the start of the takeover and
+from "I'm done", before it loads a protected page again (`takeoverMoved`). So a reload does not count as
+a move. The address does not go to the agent, and a move does not prove that the site accepted the step.
 
 A password can also go to the Vault of the server that runs the agent. The local app sends
 `saveToVault` over IPC. A remote client sends the same submit on `browser-secret-vault-v1`; the
@@ -1287,6 +1335,12 @@ released route keeps its fields. A host with `vault-member-save-v1` takes the sa
 an older host takes it only from an owner or admin. The card shows the save box checked on every
 password request, and for a member of an older host, or an older host without the route, it shows
 the box off with the reason.
+The host saves the password as soon as the entry ends, also when it could not confirm the entry and the
+page goes to the user. After an unconfirmed entry it does not replace a different password of a login
+with the same site and user name, and it saves nothing when the field did not keep the password. The
+chat then shows that the password was not saved, and the agent gets the reason. The Vault service
+remembers in memory which password it saved after an unconfirmed entry. The next typed password can
+replace that one, until OpenBot fills it.
 
 `openbot_browser.request_vault_item` asks the user to add a login, a card or contact info that the
 Vault does not have. The attention registry surfaces a `form` UI block with `uiBlock.vault.kind`.
@@ -1302,7 +1356,10 @@ The browser host owns the protection state and serializes entry behind existing 
 resolves fields before consent and checks the document and origin again before entry. After it enters a
 password, the field must hold the exact value, or the same number of one mask character (`*`, `•` or
 `●`), because some pages keep the real value in another field. A value of
-another length fails. The host
+another length fails. With `submission=click`, the host waits for the page to turn the button on: up to
+7 seconds after a password, because a robot check can keep the button off for some seconds after each
+change of a field, and 2 seconds after a code, because a page can send a code by itself, refuse it and
+turn the button on again. The host
 ends a running recording and keeps the part before the entry for `recording_stop` (`stoppedReason:
 "secret-entry"`), suppresses page diagnostics, blocks inspection and capture, rejects remote input,
 and invalidates existing live-view streams. Capture protection remains after same-document navigation

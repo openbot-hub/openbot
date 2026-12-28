@@ -1,5 +1,5 @@
 import { RequestError, type SessionUpdate } from "@agentclientprotocol/sdk";
-import { isFreeOpencodeModel } from "@openbot/contracts/ipc";
+import { CUSTOM_PROVIDER_REASONING_EFFORTS, isFreeOpencodeModel } from "@openbot/contracts/ipc";
 import { type SourceMessages, sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import type { CauseCode } from "@openbot/telemetry";
@@ -181,13 +181,14 @@ function openCodeRetryUpdate(update: SessionUpdate, redact: (text: string) => st
   return { attempt, cause: cause === "serverError" && OPENCODE_OUT_OF_MEMORY.test(message) ? "outOfMemory" : cause };
 }
 
-export function isOpenCodeStarting(error: unknown): boolean {
+function hasOpenCodeErrorName(error: unknown, errorName: string): boolean {
   return (
-    error instanceof RequestError &&
-    error.code === -32603 &&
-    isRecord(error.data) &&
-    error.data.errorName === "ServiceUnavailableError"
+    error instanceof RequestError && error.code === -32603 && isRecord(error.data) && error.data.errorName === errorName
   );
+}
+
+export function isOpenCodeStarting(error: unknown): boolean {
+  return hasOpenCodeErrorName(error, "ServiceUnavailableError");
 }
 
 function isOpenCodeServiceFailure(error: unknown): boolean {
@@ -223,21 +224,11 @@ function isOpenCodeConnectionClosed(error: unknown, detail: string): boolean {
 }
 
 function isOpenCodeEventTooLarge(error: unknown): boolean {
-  return (
-    error instanceof RequestError &&
-    error.code === -32603 &&
-    isRecord(error.data) &&
-    error.data.errorName === "SseError"
-  );
+  return hasOpenCodeErrorName(error, "SseError");
 }
 
 function isOpenCodeServerLost(error: unknown): boolean {
-  return (
-    error instanceof RequestError &&
-    error.code === -32603 &&
-    isRecord(error.data) &&
-    error.data.errorName === "ServerUnavailable"
-  );
+  return hasOpenCodeErrorName(error, "ServerUnavailable");
 }
 
 const SIGN_IN_REQUIRED =
@@ -367,7 +358,7 @@ function isOpenCodeSafetyRefusal(error: unknown): boolean {
   );
 }
 
-function isReasoningEffortRefusal(error: unknown): boolean {
+function isReasoningEffortRefusal(error: unknown): error is RequestError {
   if (!(error instanceof RequestError) || error.code !== -32603) return false;
   return (
     /\b(?:reasoning|thinking)[_ .]?effort\b/iu.test(error.message) &&
@@ -375,6 +366,28 @@ function isReasoningEffortRefusal(error: unknown): boolean {
       error.message,
     )
   );
+}
+
+const ACCEPTED_EFFORT_LIST = new RegExp(
+  `\\b(?:one of|(?:accepted|allowed|supported|valid) (?:efforts|levels|options|types|values)(?: are)?)\\b` +
+    `((?:[ \\t,:|/'"\`\\\\()[]|\\b(?:and|or|off|default|${CUSTOM_PROVIDER_REASONING_EFFORTS.join("|")})\\b)+)` +
+    `(?:$|[\\].;}\\r\\n]|\\b(?:but|got|received)\\b)`,
+  "iu",
+);
+
+function namedEfforts(text: string): readonly string[] {
+  const words = new Set(text.toLowerCase().match(/[\w-]+/gu));
+  return CUSTOM_PROVIDER_REASONING_EFFORTS.filter((effort) => words.has(effort));
+}
+
+function acceptedEfforts(message: string): readonly string[] {
+  const [phrase, list = ""] = ACCEPTED_EFFORT_LIST.exec(message) ?? [];
+  if (!phrase || /\bverbosity\b/iu.test(message)) return [];
+  const accepted = namedEfforts(list);
+  const otherwiseNamed = namedEfforts(message.replace(phrase, " "));
+  const unclear =
+    accepted.every((effort) => effort === "none") || accepted.some((effort) => otherwiseNamed.includes(effort));
+  return unclear ? [] : accepted;
 }
 
 const TOOL_LOOP_REFUSED = /\brecursive JSON schemas are not (?:currently )?supported\b/iu;
@@ -545,6 +558,8 @@ function openCodeRequestFailure(
   }
   if (isRecord(error.data) && error.data.errorName === "provider.free-limit")
     return openCodeFreeLimitText(error.data.retryAfterMs);
+  if (isRecord(error.data) && error.data.errorName === "provider.go-active")
+    return sourceText("error.provider.opencodeFreeLimitWithGo");
   if (!endpoint && isRecord(error.data) && error.data.errorName === "provider.go-access")
     return goRefusal(redact(reason), sourceText("error.provider.opencodeGoRequestRefused"));
   if (/\bapi key has expired\b[\s\S]*\bopencode console\b/iu.test(detail))
@@ -638,6 +653,7 @@ const OPENCODE_ERROR_CAUSES: Readonly<Record<string, CauseCode>> = {
   "provider.auth": "authentication",
   "provider.rate-limit": "rate_limit",
   "provider.free-limit": "usage_limit",
+  "provider.go-active": "usage_limit",
   "provider.go-limit": "usage_limit",
   "provider.chatgpt-limit": "usage_limit",
   "provider.quota": "usage_limit",
@@ -656,15 +672,24 @@ const OPENCODE_ERROR_CAUSES: Readonly<Record<string, CauseCode>> = {
   SseError: "provider_internal_error",
 };
 
-const OPENCODE_PLAN_LIMITS: ReadonlySet<string> = new Set(["provider.go-limit", "provider.budget-limit"]);
+const OPENCODE_FREE_LIMITS: ReadonlySet<unknown> = new Set(["provider.free-limit", "provider.go-active"]);
+
+const OPENCODE_PLAN_LIMITS: ReadonlySet<unknown> = new Set([
+  ...OPENCODE_FREE_LIMITS,
+  "provider.go-limit",
+  "provider.budget-limit",
+]);
 
 function isOpenCodePlanLimit(error: unknown): boolean {
-  return (
-    error instanceof RequestError &&
-    isRecord(error.data) &&
-    typeof error.data.errorName === "string" &&
-    OPENCODE_PLAN_LIMITS.has(error.data.errorName)
-  );
+  return error instanceof RequestError && isRecord(error.data) && OPENCODE_PLAN_LIMITS.has(error.data.errorName);
+}
+
+function openCodeFreeLimitResetsAt(error: unknown): number | null {
+  if (!(error instanceof RequestError) || !isRecord(error.data) || !OPENCODE_FREE_LIMITS.has(error.data.errorName))
+    return null;
+  const delay = error.data.retryAfterMs;
+  if (typeof delay !== "number" || shownLimitWait(delay, FREE_LIMIT_LONGEST_RESET_MS) === null) return null;
+  return Math.ceil((Date.now() + delay) / 1_000);
 }
 
 function openCodeFailureCause(error: unknown, endpoint: AcpCustomEndpoint | null): CauseCode | null {
@@ -753,13 +778,20 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
     }
     if (endpoint && isReasoningEffortRefusal(error)) {
       logger.warn("A custom endpoint refused the reasoning effort.", { detail });
-      return sourceText("error.provider.customEndpointEffortRefused", { provider: endpoint.name });
+      const levels = acceptedEfforts(error.message);
+      return levels.length > 0
+        ? sourceText("error.provider.customEndpointEffortNeeded", {
+            levels: levels.join(", "),
+            provider: endpoint.name,
+          })
+        : sourceText("error.provider.customEndpointEffortRefused", { provider: endpoint.name });
     }
     return openCodeRequestFailure(error, detail, redact, log, endpoint, contextUse, refusal, offersLowerEffort);
   },
   shownFailure: openCodeShownFailure,
   failureCause: (error, _answer, endpoint) => openCodeFailureCause(error, endpoint),
   planLimit: isOpenCodePlanLimit,
+  planLimitResetsAt: openCodeFreeLimitResetsAt,
   limitRetryAfter: (error) =>
     error instanceof RequestError && isRecord(error.data)
       ? limitRetryAfter(error.data.errorName, error.data.retryAfterMs)

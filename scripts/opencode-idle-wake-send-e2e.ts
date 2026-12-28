@@ -8,11 +8,10 @@ import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { TEAM_PROTOCOL_VERSION_HEADER } from "@openbot/contracts/team-protocol/v1";
 import { TEAM_PROTOCOL_V9 } from "@openbot/contracts/team-protocol/v9";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { HttpError } from "../src/main/team-api/http-error";
 import type { TeamApiRequestContext } from "../src/main/team-api/request-context";
-import { installFakeAgent, readJsonl, waitForProvider } from "./provider-fakes/host";
+import { isProcessAlive } from "./dev-automation/registry-files";
+import { idleAgentBrowser as browser, installFakeAgent, readJsonl, waitForProvider } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-background-turn-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-opencode-idle-wake-"));
@@ -34,6 +33,7 @@ process.env.GEMINI_HOME = join(home, ".gemini");
 mkdirSync(home, { recursive: true });
 mkdirSync(control, { recursive: true });
 
+const { RoutineFailureStreaks } = await import("../src/backend/agent/routine-failure-streak");
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
@@ -75,6 +75,7 @@ interface Report {
   };
   changeAfterIdleStop?: ModelChange;
   changeAfterExit?: ModelChange;
+  otherModelAnswered?: { pausedRoutineActive: boolean | undefined };
   failedWake?: { send: Sent; status: string | null; error: string | null };
   afterFailure?: { send: Sent; stored: boolean };
   error?: string;
@@ -83,27 +84,6 @@ interface Report {
 }
 
 const report: Report = { passed: false, failures: [] };
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
 
 const member: TeamMemberSummary = {
   id: "member-ada",
@@ -116,14 +96,6 @@ const member: TeamMemberSummary = {
 };
 
 const fakeLines = () => readJsonl<FakeLine>(logPath);
-const running = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
 const setFlag = (name: string, on: boolean) => {
   if (on) writeFileSync(join(control, name), "");
   else rmSync(join(control, name), { force: true });
@@ -214,7 +186,7 @@ async function idleStop(): Promise<void> {
   const pids = (await fakeLines()).filter((line) => line.event === "ready").map((line) => line.pid);
   const last = pids.at(-1);
   if (last === undefined) throw new Error("OpenCode never started.");
-  await waitForProvider("OpenCode to stop after the idle time", async () => !running(last));
+  await waitForProvider("OpenCode to stop after the idle time", async () => !isProcessAlive(last));
 }
 
 const agentNow = (agentId: string) => agents.listAgents().find((agent) => agent.id === agentId);
@@ -238,7 +210,7 @@ async function changeModelDuringStart(name: string, stopOpenCode: () => Promise<
   );
   await waitForProvider("OpenCode to start again", async () => {
     const last = (await fakeLines()).at(-1);
-    return last?.event === "start" && running(last.pid);
+    return last?.event === "start" && isProcessAlive(last.pid);
   });
   const savedBeforeStart = saved;
   await runCauseEffect(agents.sendMessage({ agentId: id, text }));
@@ -258,15 +230,47 @@ async function changeModelDuringStart(name: string, stopOpenCode: () => Promise<
   };
 }
 
+function routinePausedByRefusedKey(agentId: string): string {
+  const routine = agents.createRoutine({
+    agentId,
+    name: "Refused key routine",
+    instruction: "Say hello.",
+    active: false,
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "03:00" },
+  });
+  const at = new Date().toISOString();
+  new RoutineFailureStreaks(database).save(routine.id, {
+    routineUpdatedAt: routine.updatedAt,
+    kind: "sign-in",
+    cause: "authentication",
+    count: 5,
+    countedRunAt: null,
+    firstAt: at,
+    kindCount: 5,
+    kindSince: at,
+    provider: "opencode",
+    accountId: null,
+    choice: null,
+    holdUntil: null,
+    pausedAt: at,
+  });
+  return routine.id;
+}
+
 async function endOpenCode(): Promise<void> {
   const last = (await fakeLines()).filter((line) => line.event === "ready").at(-1);
   if (!last) throw new Error("OpenCode never started.");
   process.kill(last.pid);
-  await waitForProvider("OpenCode to end", () => !running(last.pid));
+  await waitForProvider("OpenCode to end", () => !isProcessAlive(last.pid));
 }
 
 try {
   await runCauseEffect(agents.initialize());
+  const routineAgent = await runCauseEffect(
+    agents.createAgentProfile({ name: "Refused key", description: "", avatarSeed: "refused-key", avatarHue: null }),
+  );
+  const pausedRoutine = routinePausedByRefusedKey(routineAgent.id);
   const agent = await runCauseEffect(
     agents.createAgent({
       name: "Idle wake",
@@ -280,6 +284,11 @@ try {
     "the first turn to end",
     async () => (await fakeLines()).some((line) => line.event === "prompt") && idle(agent.id),
   );
+  report.otherModelAnswered = {
+    pausedRoutineActive: agents.listRoutines(routineAgent.id).find(({ id }) => id === pausedRoutine)?.active,
+  };
+  if (report.otherModelAnswered.pausedRoutineActive !== false)
+    report.failures.push("An answer from one OpenCode model turned on a routine that a refused key paused.");
 
   await idleStop();
   setFlag("hold", true);

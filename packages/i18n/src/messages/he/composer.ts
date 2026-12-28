@@ -9,6 +9,12 @@ export const messages = {
   "composer.providerWait.offlineTitle": "אין חיבור לאינטרנט",
   "composer.providerWait.offline": "{provider} לא יכול להשיב עד שהמחשב הזה יחזור להיות מחובר.",
   "composer.providerWait.silent": "{provider} לא שלח עדכון במשך {duration}.",
+  "composer.providerWait.noAnswerTitle": "אין עדיין תשובה",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} לא שלח דבר במשך כמה דקות. ניסיון חוזר עוצר את התור הזה ושולח שוב את ההודעה שלך.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} לא שלח דבר במשך כמה דקות. אי אפשר לנסות שוב כי ייתכן שהסוכן כבר ביצע חלק מהעבודה. אפשר להמתין או לעצור אותו.",
+  "composer.providerWait.stop": "עצירה",
   "composer.notice.dismiss": "סגירת השגיאה",
   "composer.signIn.title": "נדרשת התחברות",
   "composer.signIn.body": "יש להתחבר אל {provider} כדי לשלוח הודעות.",
@@ -91,6 +97,7 @@ export const messages = {
   "composer.attachment.attachAgain": "לצרף שוב את {name}",
   "composer.placeholder.hostSetup": "יש להשלים את הגדרת הספק במארח כדי להתחיל",
   "composer.placeholder.connectHost": "יש להתחבר למארח כדי להתחיל",
+  "composer.placeholder.sendLater": "אפשר לכתוב הודעה. היא תישלח כאשר {server} יחזור",
   "composer.placeholder.hostSleeping": "השרת במצב שינה. אפשר ללחוץ על מקש או ללחוץ כדי להעיר אותו",
   "composer.placeholder.hostWaking": "מעיר את השרת…",
   "composer.placeholder.cliSetup": "יש להשלים את הגדרת ה-CLI של הסוכן כדי להתחיל",
@@ -117,6 +124,10 @@ export const messages = {
   "composer.voice.limitSoon": "ההקלטה תיעצר בעוד {seconds} שניות.",
   "composer.voice.limitReached": "ההקלטה נעצרה במגבלה של 10 דקות. מה שנאמר נמצא בהודעה.",
   "composer.voice.microphoneStopped": "המיקרופון הפסיק לפעול. מה שנאמר עד אז נמצא בהודעה.",
+  "composer.voice.leftChat": "ההקלטה נעצרה כי יצאת מההודעה שהכתבת. מה שנאמר נמצא באותה הודעה.",
+  "composer.voice.stopped.limit": "ההקלטה נעצרה במגבלה של 10 דקות.",
+  "composer.voice.stopped.microphone": "המיקרופון הפסיק לפעול.",
+  "composer.voice.stopped.left": "ההקלטה נעצרה כי יצאת מההודעה שהכתבת.",
   "composer.voice.languageNotice":
     "ההכתבה מזהה את השפה בעצמה, ב-25 שפות אירופיות כמו אנגלית. לשפה אחרת, או כשהמילים שלך יוצאות בשפה הלא נכונה, יש לבחור את השפה שלך. ההכתבה תשתמש אז במודל גדול יותר ({size}), והטקסט יופיע אחרי שעוצרים.",
   "composer.voice.languageNotice.action": "שפה אחרת",

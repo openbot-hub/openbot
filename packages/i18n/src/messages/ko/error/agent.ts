@@ -53,6 +53,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "지침 파일을 읽지 못했어요.",
   "error.agent.instructionsSaveFailed": "지침 파일을 저장하지 못했어요.",
   "error.agent.profileGenerationBusy": "프로필 생성이 바빠요. 잠시 후 다시 시도해 주세요.",
+  "error.agent.routineHiddenText":
+    "이 루틴에는 이메일 주소나 키처럼 스크립트가 볼 수 없는 부분이 있고, 이대로 변경하면 지워져요. 실제 값을 넣은 텍스트를 보내거나 OpenBot에서 루틴을 변경해 주세요.",
   "error.agent.instructionsChanged":
     "에이전트가 지침 파일을 변경했습니다. 마지막 변경 사항이 저장되지 않았습니다. 다시 변경하세요.",
   "error.agent.initialMessageRequired": "첫 메시지가 필요해요.",
@@ -181,6 +183,8 @@ export const messages = {
     "OpenBot에 이 에이전트 폴더의 일부 파일을 삭제할 권한이 없어요. 이 에이전트가 실행되는 컴퓨터의 관리자에게 그 파일을 삭제해 달라고 요청한 뒤에 에이전트를 다시 삭제해 주세요.",
   "error.agent.deletedFolderHeld":
     "삭제한 에이전트의 폴더를 다른 프로그램이 아직 사용하고 있어요. 그 프로그램을 닫으면 OpenBot이 폴더를 자동으로 삭제해요.",
+  "error.agent.deletedFolderRefused":
+    "삭제한 에이전트의 일부 파일을 Windows가 삭제하지 못하게 했어요. 에이전트가 시작한 프로그램을 닫거나 에이전트가 실행되던 컴퓨터를 다시 시작하면 OpenBot이 파일을 자동으로 삭제해요. OpenBot의 Agents 폴더에 파일이 남아 있으면 관리자에게 삭제해 달라고 요청해 주세요.",
   "error.agent.deleteWhenFolderFree":
     "OpenBot의 다른 작업이 아직 이 에이전트의 폴더를 사용하고 있어요. 그 작업이 끝나면 OpenBot이 이 에이전트를 삭제해요. 그 전에 OpenBot이 종료되거나 다시 시작되면 이 에이전트를 다시 삭제해 주세요.",
   "error.agent.duplicationBusy": "이 에이전트를 이미 복제하는 중이에요.",
@@ -219,6 +223,19 @@ export const messages = {
     "지금은 대신 이어받을 백업 모델이 없어요. Windows와 Linux에서는 이 에이전트의 백업 모델이 '워크스페이스만'에서 작동하지 않아요. 지금 계속하려면 에이전트 설정에서 권한을 '전체 접근'으로 바꾸거나, Claude 또는 ChatGPT 백업 모델을 추가하거나, 한도가 초기화될 때까지 기다리세요.",
   "error.agent.backupModelsProviderPaused":
     "지금은 대신 이어받을 백업 모델이 없어요. 백업 모델의 제공자가 여러 번 연속으로 시작되지 않았어요. OpenBot이 다시 시작을 시도해요. 시작되면 메시지를 다시 보내세요. 시작되지 않으면 제공자를 새로 고치거나 재설정을 기다리세요.",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\n이어받은 백업 모델이 없어요. 모두 한도에 도달했거나 조금 전에 실패했어요. 에이전트 설정에서 다른 제공자의 모델을 추가하세요.",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\n이어받은 백업 모델이 없어요. 여기서는 백업 모델이 '워크스페이스만'에서 작동하지 않아요. 에이전트 설정에서 Claude 또는 ChatGPT 백업 모델을 추가하세요.",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\n이어받은 백업 모델이 없어요. 백업 모델의 제공자가 여러 번 연속으로 시작되지 않았어요. OpenBot이 다시 시작을 시도해요.",
+  "error.agent.backupNoteStarting":
+    "{detail}\n\n이어받은 백업 모델이 없어요. 백업 모델의 제공자가 아직 시작되는 중이었어요. 잠시 후 다시 시도하세요.",
+  "error.agent.backupNoteSignIn":
+    "{detail}\n\n이어받은 백업 모델이 없어요. 백업 모델의 제공자에 로그인해야 해요. 로그인한 다음 다시 시도하세요.",
+  "error.agent.backupNoteShort": "{detail}\n\n준비된 백업 모델이 없었어요.",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\n이어받은 백업 모델이 없어요. 지금 사용할 수 있는 모델이 없어요. 에이전트 설정에서 백업 모델을 확인하세요.",
   "error.agent.taskLimitLocalOnly": "작업 한도는 에이전트를 실행하는 컴퓨터에서만 설정할 수 있어요.",
   "error.agent.localScriptsOff": "이 에이전트는 로컬 스크립트를 허용하지 않아요.",
   "error.agent.localScriptsRateLimited":
@@ -299,6 +316,8 @@ export const messages = {
   "error.agent.terminalNoAgent": "이 에이전트의 폴더가 이 컴퓨터에 없습니다.",
   "error.agent.terminalFailed": "터미널을 시작할 수 없습니다.",
   "error.agent.retryUnavailable": "지금은 이 턴을 다시 시도할 수 없습니다.",
+  "error.agent.retryAfterWork": "에이전트가 이 턴에서 이미 일부 작업을 했습니다. 중지한 다음 메시지를 다시 보내세요.",
+  "error.agent.retryWorksAgain": "에이전트가 다시 작업 중입니다. 메시지를 다시 보내지 않았습니다.",
   "error.agent.retryModelUnavailable": "지금은 이 에이전트에서 이 모델을 사용할 수 없습니다.",
   "error.agent.memorySourceAccount": "먼저 이 에이전트의 메모리 앱에 로그인하세요.",
 } as const satisfies PartialTranslation<typeof source>;

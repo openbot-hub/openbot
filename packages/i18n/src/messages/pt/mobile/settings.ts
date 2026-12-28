@@ -578,7 +578,8 @@ export const messages = {
   "mobile.settings.voice.languages.search": "Pesquisar idiomas",
   "mobile.settings.voice.languages.chosen": "Seus idiomas",
   "mobile.settings.voice.languages.all": "Todos os idiomas",
-  "mobile.settings.voice.languages.footer": "O OpenBot sugere os modelos de voz que melhor conhecem esses idiomas.",
+  "mobile.settings.voice.languages.footer":
+    "O OpenBot sugere os modelos de voz que melhor conhecem esses idiomas. O GPT Live Voice também espera ouvir esses idiomas.",
   "mobile.settings.voice.languages.noMatches": "Nenhum idioma corresponde à pesquisa.",
   "mobile.settings.voice.languages.two": "{first} e {second}",
   "mobile.settings.voice.languages.more": "{first}, {second} +{count}",

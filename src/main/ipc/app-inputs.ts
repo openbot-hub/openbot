@@ -56,11 +56,13 @@ import type {
   SetupHistoryProvider,
   TelemetryPreference,
   UninstallSkillInput,
+  UnsavedWorkKind,
   UpdatePreferenceChange,
   VerifyEmailCodeInput,
 } from "@openbot/contracts/ipc";
 import {
   decodeExternalLinkTarget,
+  EXTERNAL_DESTINATION_IDS,
   GITHUB_SKILL_ID_MAX_LENGTH,
   IDLE_RESTART_TARGETS,
   isAgentDefaults,
@@ -102,6 +104,7 @@ import {
   QUIT_GUARDS,
   RENDERER_TIMING_LIMITS,
   SETUP_HISTORY_PROVIDERS,
+  UNSAVED_WORK_KINDS,
 } from "@openbot/contracts/ipc";
 import { isReferralCode } from "@openbot/contracts/referral";
 import {
@@ -293,12 +296,22 @@ export function parseIdleRestartTarget(input: unknown): IdleRestartTarget {
   return input;
 }
 
+export function parseUnsavedWork(input: unknown): UnsavedWorkKind[] {
+  if (!Array.isArray(input) || input.length > UNSAVED_WORK_KINDS.length)
+    throw new Error("A list of unsaved work is required.");
+  return input.map((kind) => {
+    if (!isOneOf(UNSAVED_WORK_KINDS, kind)) throw new Error("A kind of unsaved work is required.");
+    return kind;
+  });
+}
+
 const APP_BEHAVIOR_SWITCHES = [
   "launchAtLogin",
   "keepRunningInBackground",
   "showInDock",
   "keepAwake",
   "keepAwakeOnBattery",
+  "keepAwakeOfferAnswered",
   "useGpu",
 ] as const;
 
@@ -459,50 +472,8 @@ export function parseMacAutomationTargets(input: unknown): readonly MacAutomatio
   return [...new Set(input)];
 }
 
-const SOCIAL_DESTINATIONS = [
-  "threads",
-  "instagram",
-  "tiktok",
-  "facebook",
-  "linkedin",
-  "reddit",
-  "x-post",
-  "threads-post",
-  "linkedin-post",
-  "reddit-post",
-  "facebook-post",
-  "instagram-post",
-  "tiktok-post",
-] as const satisfies readonly ExternalDestination[];
-
-function isSocialDestination(input: unknown): input is (typeof SOCIAL_DESTINATIONS)[number] {
-  return SOCIAL_DESTINATIONS.some((destination) => destination === input);
-}
-
 export function parseExternalDestination(input: unknown): ExternalDestination {
-  if (
-    input !== "agent-setup" &&
-    input !== "claude-install" &&
-    input !== "hermes-install" &&
-    input !== "opencode-install" &&
-    input !== "opencode-auth" &&
-    input !== "feedback" &&
-    input !== "report-problem" &&
-    input !== "message" &&
-    input !== "changelog" &&
-    input !== "guides" &&
-    input !== "discord" &&
-    input !== "github" &&
-    input !== "x" &&
-    !isSocialDestination(input) &&
-    input !== "grok-bot-export" &&
-    input !== "hosted-server-contact" &&
-    input !== "download" &&
-    input !== "chrome-extension" &&
-    input !== "mac-screen-recording"
-  ) {
-    throw new Error("Unknown external destination.");
-  }
+  if (!isOneOf(EXTERNAL_DESTINATION_IDS, input)) throw new Error("Unknown external destination.");
   return input;
 }
 

@@ -11,6 +11,12 @@ export const messages = {
   "composer.providerWait.offlineTitle": "Нет подключения к интернету",
   "composer.providerWait.offline": "{provider} не сможет ответить, пока этот компьютер не подключится к сети.",
   "composer.providerWait.silent": "Время без обновлений от {provider}: {duration}.",
+  "composer.providerWait.noAnswerTitle": "Ответа пока нет",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} ничего не присылает уже несколько минут. Повтор остановит этот ход и отправит ваше сообщение ещё раз.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} ничего не присылает уже несколько минут. Повтор невозможен: агент мог уже выполнить часть работы. Подождите или остановите его.",
+  "composer.providerWait.stop": "Остановить",
   "composer.notice.dismiss": "Закрыть сообщение об ошибке",
   "composer.signIn.title": "Требуется вход",
   "composer.signIn.body": "Чтобы отправлять сообщения, войдите в {provider}.",
@@ -96,6 +102,7 @@ export const messages = {
   "composer.attachment.attachAgain": "Прикрепить {name} снова",
   "composer.placeholder.hostSetup": "Чтобы начать, завершите настройку провайдера на хосте",
   "composer.placeholder.connectHost": "Чтобы начать, подключитесь к хосту",
+  "composer.placeholder.sendLater": "Напишите сообщение. Оно отправится, когда {server} вернётся",
   "composer.placeholder.hostSleeping": "Этот сервер спит. Нажмите клавишу или щёлкните, чтобы разбудить его",
   "composer.placeholder.hostWaking": "Будим сервер…",
   "composer.placeholder.cliSetup": "Чтобы начать, завершите настройку CLI агента",
@@ -123,6 +130,11 @@ export const messages = {
   "composer.voice.limitSoon": "Запись остановится через {seconds} секунд.",
   "composer.voice.limitReached": "Запись остановлена: достигнут лимит в 10 минут. Сказанное уже в сообщении.",
   "composer.voice.microphoneStopped": "Микрофон перестал работать. Сказанное до этого момента уже в сообщении.",
+  "composer.voice.leftChat":
+    "Запись остановлена: вы вышли из сообщения, которое диктовали. Сказанное находится в том сообщении.",
+  "composer.voice.stopped.limit": "Запись остановлена: достигнут лимит в 10 минут.",
+  "composer.voice.stopped.microphone": "Микрофон перестал работать.",
+  "composer.voice.stopped.left": "Запись остановлена: вы вышли из сообщения, которое диктовали.",
   "composer.voice.languageNotice":
     "Диктовка сама определяет язык среди 25 европейских языков, например английского. Для другого языка или если ваши слова получаются не на том языке, выберите свой язык. Тогда диктовка использует модель побольше ({size}), и текст появится после остановки.",
   "composer.voice.languageNotice.action": "Я говорю на другом языке",

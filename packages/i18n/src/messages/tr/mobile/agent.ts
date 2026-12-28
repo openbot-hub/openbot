@@ -491,6 +491,9 @@ export const messages = {
   "mobile.agent.emailSend.label": "E-postaları sormadan gönder",
   "mobile.agent.emailSend.footer":
     "Ajan, onay kartı olmadan hesaplarınızdan e-posta gönderir. Gönderilen her e-postayı sohbette görürsünüz.",
+  "mobile.agent.autoContinue.label": "Bitmemiş işe devam et",
+  "mobile.agent.autoContinue.footer":
+    "Bir yanıttan sonra OpenBot isteğin tamamlanıp tamamlanmadığını kontrol eder ve ajanı yeniden başlatabilir. Kapalıyken ajan yanıtından sonra durur.",
   "mobile.agent.planCard.label": "Uzun görevlerden önce planı göster",
   "mobile.agent.planCard.footer":
     "Uzun bir görevden önce ajan planını gösterir. 10 sn sonra veya Başlat'a bastığınızda başlar.",
@@ -722,6 +725,15 @@ export const messages = {
   "mobile.agent.add.providerSetupManage": "Ayarlamak için Sağlayıcılar’ı açın ve ajanı yeniden oluşturun.",
   "mobile.agent.add.providerSetupAsk": "Sunucu sahibinden ayarlamasını isteyin ve yeniden deneyin.",
   "mobile.agent.add.openProviders": "Sağlayıcılar’ı aç",
+  "mobile.agent.add.connecting": "{server} sunucusuna bağlanılıyor. Bağlantı kurulunca OpenBot ajanı oluşturacak.",
+  "mobile.agent.add.otherProvider": "{unavailable} bu sunucuda hazır değil. Bu ajan {provider} kullanacak.",
+  "mobile.agent.add.noProviderReady":
+    "Bu sunucuda hazır bir sağlayıcı yok. Birinde oturum açın veya ücretsiz bir model kullanın.",
+  "mobile.agent.add.noProviderReadyAsk":
+    "Bu sunucuda hazır bir sağlayıcı yok. Sunucu sahibinden bir sağlayıcı ayarlamasını isteyin.",
+  "mobile.agent.add.useFreeModel": "Ücretsiz model kullan",
+  "mobile.agent.add.useOther": "{provider} kullan",
+  "mobile.agent.add.useOtherHint": "Bu ajan için şimdi {provider} kullanabilirsiniz.",
   "mobile.agent.edit.loading": "Ajan getiriliyor…",
   "mobile.agent.edit.gone": "Bu ajan artık bu ana makinede kullanılamıyor.",
   "mobile.agent.edit.failed": "OpenBot bu ajanı güncelleyemiyor.",
@@ -872,7 +884,7 @@ export const messages = {
   "mobile.agent.deleteHistory.footer": "Bu sohbetin mesajları silinir ve ajan onları unutur. Kurulumu kalır.",
   "mobile.agent.deleteHistory.confirmTitle": "{name} ile sohbet geçmişi silinsin mi?",
   "mobile.agent.deleteHistory.confirmBody":
-    "Bu sohbetin tüm mesajları ve dosyaları OpenBot'tan silinir ve ajan onları unutur. Bu işlem geri alınamaz. Yan konular, talimatlar, model, araçlar, anılar, çalışma alanı ve tarayıcı değişmez.",
+    "Bu sohbetin tüm mesajları ve dosyaları OpenBot'tan silinir ve ajan onları unutur. Bu işlem geri alınamaz. Yan konular, talimatlar, model, araçlar, anılar, çalışma alanı ve tarayıcı değişmez. OpenBot, CLI sağlayıcısının sakladığı geçmişi de siler. Bir kısmı kalabilir: Codex sohbetlerini yalnızca arşivler, bazı sağlayıcılar kendi geçmişini silemez ve eski sürümlü bir sunucu bu geçmişi saklar.",
   "mobile.agent.deleteHistory.confirm": "Geçmişi sil",
   "mobile.agent.deleteHistory.failed": "Geçmiş silinemedi",
   "mobile.agent.deleteHistory.failedBody": "Ana makine geçmişi silemedi.",

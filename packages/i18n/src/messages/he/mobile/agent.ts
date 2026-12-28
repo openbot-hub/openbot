@@ -475,6 +475,9 @@ export const messages = {
   "mobile.agent.browserProfile.saveFailed": "OpenBot לא הצליח לשנות את פרופיל הדפדפן של הסוכן.",
   "mobile.agent.emailSend.label": "שליחת אימייל בלי לשאול",
   "mobile.agent.emailSend.footer": "הסוכן שולח אימייל מהחשבונות שלך בלי כרטיס אישור. כל אימייל שנשלח מופיע בצ'אט.",
+  "mobile.agent.autoContinue.label": "המשך עבודה שלא הושלמה",
+  "mobile.agent.autoContinue.footer":
+    "אחרי תשובה, OpenBot בודק אם הבקשה הושלמה ויכול להפעיל את הסוכן שוב. כשהאפשרות כבויה, הסוכן עוצר אחרי התשובה שלו.",
   "mobile.agent.planCard.label": "הצגת התוכנית לפני משימות ארוכות",
   "mobile.agent.planCard.footer":
     "לפני משימה ארוכה הסוכן מציג את התוכנית שלו. היא מתחילה אחרי 10 שניות, או כשלוחצים על התחלה.",
@@ -712,6 +715,13 @@ export const messages = {
   "mobile.agent.add.providerSetupManage": "יש לפתוח את ספקים כדי להגדיר אותו ואז ליצור את הסוכן שוב.",
   "mobile.agent.add.providerSetupAsk": "יש לבקש מבעל השרת להגדיר אותו ואז לנסות שוב.",
   "mobile.agent.add.openProviders": "פתיחת ספקים",
+  "mobile.agent.add.connecting": "מתבצע חיבור אל {server}. ‏OpenBot ייצור את הסוכן כשהחיבור יושלם.",
+  "mobile.agent.add.otherProvider": "{unavailable} לא מוכן בשרת הזה. הסוכן הזה ישתמש ב-{provider}.",
+  "mobile.agent.add.noProviderReady": "אין ספק מוכן בשרת הזה. אפשר להתחבר לאחד הספקים או להשתמש במודל חינמי.",
+  "mobile.agent.add.noProviderReadyAsk": "אין ספק מוכן בשרת הזה. יש לבקש מבעל השרת להגדיר ספק.",
+  "mobile.agent.add.useFreeModel": "שימוש במודל חינמי",
+  "mobile.agent.add.useOther": "שימוש ב-{provider}",
+  "mobile.agent.add.useOtherHint": "אפשר להשתמש ב-{provider} לסוכן הזה כבר עכשיו.",
   "mobile.agent.edit.loading": "טוען סוכן…",
   "mobile.agent.edit.gone": "הסוכן הזה כבר לא זמין במארח הזה.",
   "mobile.agent.edit.failed": "OpenBot לא הצליח לעדכן את הסוכן הזה.",
@@ -862,7 +872,7 @@ export const messages = {
   "mobile.agent.deleteHistory.footer": "ההודעות בצ'אט הזה נמחקות והסוכן שוכח אותן. ההגדרות שלו נשארות.",
   "mobile.agent.deleteHistory.confirmTitle": "למחוק את היסטוריית הצ'אט עם {name}?",
   "mobile.agent.deleteHistory.confirmBody":
-    "כל ההודעות והקבצים של הצ'אט הזה יימחקו מ-OpenBot, והסוכן ישכח אותם. אי אפשר לבטל את הפעולה. שרשורים צדדיים, הוראות, מודל, כלים, זיכרונות, סביבת עבודה ודפדפן לא משתנים.",
+    "כל ההודעות והקבצים של הצ'אט הזה יימחקו מ-OpenBot, והסוכן ישכח אותם. אי אפשר לבטל את הפעולה. שרשורים צדדיים, הוראות, מודל, כלים, זיכרונות, סביבת עבודה ודפדפן לא משתנים. OpenBot מוחק גם את ההיסטוריה שספק ה-CLI שומר. חלק ממנה עשוי להישאר: Codex רק מעביר את הצ'אטים שלו לארכיון, חלק מהספקים לא יכולים למחוק את ההיסטוריה שלהם, ושרת עם גרסה ישנה יותר שומר אותה.",
   "mobile.agent.deleteHistory.confirm": "מחיקת היסטוריה",
   "mobile.agent.deleteHistory.failed": "לא ניתן למחוק את ההיסטוריה",
   "mobile.agent.deleteHistory.failedBody": "המארח לא הצליח למחוק את ההיסטוריה.",

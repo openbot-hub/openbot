@@ -6,9 +6,7 @@ export const messages = {
   "error.team.ownerEmailRequired": "Bu ana makineyi oluşturan OpenBot e-postasıyla oturum açın.",
   "error.team.hostNotConfigured": "Ekip ana makinesi yapılandırılmadı.",
   "error.team.alreadyConfigured": "Ekip sunucusu zaten yapılandırıldı.",
-  "error.team.identityCreateFailed": "Ekip kimliği oluşturulurken bir sorun çıktı.",
   "error.team.accountChangedDuringCreate": "Bu sunucu oluşturulurken oturum açılan hesap değişti.",
-  "error.team.notConfigured": "Bu OpenBot yapılandırılmadı.",
   "error.team.keyRotationMissing": "Bekleyen bir sunucu anahtarı değişikliği yok.",
   "error.team.serverNotActive": "Bu sunucu artık oturum açılan hesap için etkin sunucu değil.",
   "error.team.newServerHasWallet":
@@ -98,6 +96,8 @@ export const messages = {
   "error.team.chatColorsUnsupported": "Sohbet renkleri bu bağlantı tarafından desteklenmiyor.",
   "error.team.routineRunPlaceUnsupported": "Bu bağlantı bir rutinin nerede çalıştığını değiştiremez.",
   "error.team.routinePauseReasonsUnsupported": "Bu bağlantı bir rutinin neden duraklatıldığını gösteremez.",
+  "error.team.routineFailureHoldsUnsupported":
+    "Bu bağlantı, OpenBot'un hangi rutinleri yavaşlattığını veya duraklattığını gösteremez.",
   "error.team.activeQueuesUnsupported": "Bu bağlantı tüm ajanların kuyruklarını gösteremez.",
   "error.team.routinesOnceUnsupported": "Bu bağlantı bir kez çalışan rutinleri kaydedemez.",
   "error.team.routineRunCommandUnsupported": "Bu bağlantı bir rutinin çalıştırma komutunu veremez.",

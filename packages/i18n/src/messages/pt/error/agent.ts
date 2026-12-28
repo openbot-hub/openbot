@@ -55,6 +55,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "Não foi possível ler o arquivo de instruções.",
   "error.agent.instructionsSaveFailed": "Não foi possível salvar o arquivo de instruções.",
   "error.agent.profileGenerationBusy": "A geração de perfil já está em andamento. Tente novamente em instantes.",
+  "error.agent.routineHiddenText":
+    "Esta rotina tem partes que os scripts não conseguem ver, como endereços de e-mail ou chaves, e a alteração as apagaria. Envie o texto com os valores reais ou altere a rotina no OpenBot.",
   "error.agent.instructionsChanged":
     "O agente alterou o arquivo de instruções. Sua última alteração não foi salva. Faça-a novamente.",
   "error.agent.initialMessageRequired": "A mensagem inicial é obrigatória.",
@@ -188,6 +190,8 @@ export const messages = {
     "O OpenBot não tem permissão para remover alguns arquivos da pasta deste agente. Peça ao administrador do computador em que este agente roda para removê-los e exclua o agente novamente.",
   "error.agent.deletedFolderHeld":
     "Outro programa ainda usa a pasta de um agente excluído. Feche esse programa e o OpenBot removerá a pasta automaticamente.",
+  "error.agent.deletedFolderRefused":
+    "O Windows recusou a remoção de alguns arquivos de um agente excluído. Feche os programas que o agente iniciou ou reinicie o computador dele, e o OpenBot removerá os arquivos automaticamente. Se restarem arquivos na pasta Agents do OpenBot, peça ao administrador para removê-los.",
   "error.agent.deleteWhenFolderFree":
     "Outro trabalho no OpenBot ainda usa a pasta deste agente. O OpenBot exclui este agente quando esse trabalho terminar. Se o OpenBot fechar ou reiniciar antes disso, exclua este agente de novo.",
   "error.agent.duplicationBusy": "Este agente já está em duplicação.",
@@ -226,6 +230,19 @@ export const messages = {
     "Nenhum modelo reserva pode assumir: no Windows e no Linux, os modelos reserva deste agente não funcionam com Espaço de trabalho. Mude Permissões para Acesso completo nas configurações do agente, adicione um modelo reserva do Claude ou do ChatGPT, ou espere o limite ser renovado.",
   "error.agent.backupModelsProviderPaused":
     "Nenhum modelo reserva pode assumir agora: o provedor de um modelo reserva não iniciou várias vezes seguidas. O OpenBot tenta iniciá-lo novamente. Quando ele iniciar, envie sua mensagem de novo. Se não iniciar, atualize os provedores ou aguarde a redefinição.",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\nNenhum modelo reserva assumiu: cada um está no limite ou falhou há pouco. Adicione um de outro provedor nas configurações do agente.",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\nNenhum modelo reserva assumiu: um modelo reserva não funciona aqui com Espaço de trabalho. Adicione um modelo reserva do Claude ou do ChatGPT nas configurações do agente.",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\nNenhum modelo reserva assumiu: o provedor de um modelo reserva não iniciou várias vezes seguidas. O OpenBot tenta iniciá-lo novamente.",
+  "error.agent.backupNoteStarting":
+    "{detail}\n\nNenhum modelo reserva assumiu: o provedor de um modelo reserva ainda estava iniciando. Tente novamente em instantes.",
+  "error.agent.backupNoteSignIn":
+    "{detail}\n\nNenhum modelo reserva assumiu: você precisa entrar no provedor de um modelo reserva. Entre e tente novamente.",
+  "error.agent.backupNoteShort": "{detail}\n\nNenhum modelo reserva estava pronto.",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\nNenhum modelo reserva assumiu: nenhum está disponível agora. Confira Modelos de reserva nas configurações do agente.",
   "error.agent.taskLimitLocalOnly": "O limite de tarefas só pode ser definido no computador que executa o agente.",
   "error.agent.localScriptsOff": "Este agente não permite scripts locais.",
   "error.agent.localScriptsRateLimited":
@@ -295,6 +312,8 @@ export const messages = {
   "error.agent.terminalNoAgent": "A pasta deste agente não está neste computador.",
   "error.agent.terminalFailed": "Não foi possível iniciar o terminal.",
   "error.agent.retryUnavailable": "Não é possível repetir este turno agora.",
+  "error.agent.retryAfterWork": "O agente já fez parte do trabalho neste turno. Pare-o e envie a mensagem novamente.",
+  "error.agent.retryWorksAgain": "O agente voltou a trabalhar. A mensagem não foi enviada novamente.",
   "error.agent.retryModelUnavailable": "Este modelo não está disponível para este agente agora.",
   "error.agent.memorySourceAccount": "Primeiro entre no app de memória para este agente.",
 } as const satisfies PartialTranslation<typeof source>;

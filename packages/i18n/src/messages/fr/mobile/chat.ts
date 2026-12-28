@@ -7,6 +7,8 @@ export const messages = {
     "Pour dicter un message, autorisez OpenBot à utiliser le micro et la reconnaissance vocale dans Réglages.",
   "mobile.chat.dictation.stopped": "Dictée arrêtée",
   "mobile.chat.dictation.tryAgain": "Réessayez.",
+  "mobile.chat.dictation.microphoneUnavailable":
+    "Impossible de démarrer le micro. Un appel ou une autre app l’utilise peut-être. Mettez-y fin, puis réessayez.",
   "mobile.chat.dictation.unavailable": "La dictée n’est pas disponible",
   "mobile.chat.dictation.languageUnsupported": "La reconnaissance vocale ne prend pas en charge votre langue.",
   "mobile.chat.dictation.serviceUnavailable":
@@ -165,6 +167,7 @@ export const messages = {
   "mobile.chat.question.replyInChatActive": "Tapez votre réponse dans le champ de message, puis envoyez-la.",
   "mobile.chat.question.replyInChatHint": "Écrivez votre propre réponse dans le champ de message.",
   "mobile.chat.question.secretBelow": "Saisissez-la ci-dessous, dans le champ privé.",
+  "mobile.chat.question.apiKeyBelow": "Saisissez la clé dans le champ privé en bas de l’écran.",
   "mobile.chat.question.skip": "Ignorer",
   "mobile.chat.question.privatePlaceholder": "Saisissez une réponse privée",
   "mobile.chat.question.answerPlaceholder": "Saisissez votre réponse",
@@ -568,7 +571,6 @@ export const messages = {
   "mobile.chat.exchange.openChat": "Ouvrir la discussion avec {name}",
   "mobile.chat.upload.cancelling": "Annulation…",
   "mobile.chat.upload.cancel": "Annuler l’envoi · {completed} sur {total}",
-  "mobile.chat.upload.cancelled": "Envoi de la pièce jointe annulé.",
   "mobile.chat.upload.uploaded": "Envoyé",
   "mobile.chat.upload.uploadingLabel": "Envoi en cours",
   "mobile.chat.outbox.sendsWhenOnline": "Sera envoyé quand le serveur sera en ligne",
@@ -576,6 +578,8 @@ export const messages = {
   "mobile.chat.outbox.waitingForFailed": "En attente du message non envoyé",
   "mobile.chat.outbox.retryHeld": "Réessayer le message non envoyé",
   "mobile.chat.outbox.failed": "Non envoyé",
+  "mobile.chat.outbox.expired": "Ce message a attendu plus de 24 heures. L’envoyer maintenant ?",
+  "mobile.chat.outbox.sendNow": "Envoyer",
   "mobile.chat.outbox.cancelSend": "Ne pas envoyer",
   "mobile.chat.outbox.menuHint": "Affiche les options de ce message.",
   "mobile.chat.outbox.unconfirmed":
@@ -592,6 +596,7 @@ export const messages = {
   "mobile.chat.reply.to": "Réponse à : {text}",
   "mobile.chat.reply.attachment": "Pièce jointe",
   "mobile.chat.reply.unavailable": "Message non disponible",
+  "mobile.chat.reply.showOriginal": "Afficher le message d'origine",
   "mobile.chat.reply.stillWorking": "Travaille encore dessus",
   "mobile.chat.question.inputRequired": "Réponse requise. {question}",
   "mobile.chat.activity.waitingForAnswer": "En attente de votre réponse",
@@ -645,6 +650,12 @@ export const messages = {
     one: "{provider} n’a rien envoyé depuis {count} minute.",
     other: "{provider} n’a rien envoyé depuis {count} minutes.",
   },
+  "mobile.chat.noAnswerTitle": "Pas encore de réponse",
+  "mobile.chat.noAnswerRetry":
+    "{provider} n’a rien envoyé depuis quelques minutes. Réessayer arrête ce tour et renvoie votre message.",
+  "mobile.chat.noAnswerWorked":
+    "{provider} n’a rien envoyé depuis quelques minutes. Impossible de réessayer, car l’agent a peut-être déjà fait une partie du travail. Attendez ou arrêtez-le.",
+  "mobile.chat.noAnswerStop": "Arrêter",
   "mobile.chat.thinking.titleLive": "Réflexion",
   "mobile.chat.thinking.titleDone": "Réflexion de {duration}",
   "mobile.chat.thinking.summary": "Réflexion de {duration} · {steps}",
@@ -652,6 +663,7 @@ export const messages = {
   "mobile.chat.thinking.seconds": "{seconds} s",
   "mobile.chat.thinking.minutes": "{minutes} min {seconds} s",
   "mobile.chat.thinking.statusLive": "En direct · {steps} · {duration}",
+  "mobile.chat.thinking.statusLiveNoSteps": "En direct · {duration}",
   "mobile.chat.thinking.openHint": "Affiche chaque réflexion de ce tour",
   "mobile.chat.thinking.empty": "Aucune réflexion à afficher pour ce tour.",
   "mobile.chat.thinking.notStarted": "La réponse n’a pas commencé.",

@@ -57,6 +57,8 @@ export const messages = {
   "error.agent.profileGenerationBusy": "Pembuatan profil sedang sibuk. Coba lagi sebentar lagi.",
   "error.agent.instructionsHiddenSecrets":
     "Instruksi berisi rahasia yang tidak dapat dilihat skrip. Ubah instruksi di pengaturan agen di OpenBot.",
+  "error.agent.routineHiddenText":
+    "Rutinitas ini memiliki bagian yang tidak dapat dilihat skrip, seperti alamat email atau kunci, dan perubahan ini akan menghapusnya. Kirim teks dengan nilai aslinya, atau ubah rutinitas di OpenBot.",
   "error.agent.instructionsChanged":
     "Agen mengubah file instruksi. Perubahan terakhir Anda tidak tersimpan. Ulangi perubahan itu.",
   "error.agent.initialMessageRequired": "Masukkan pesan awal.",
@@ -190,6 +192,8 @@ export const messages = {
     "OpenBot tidak memiliki izin untuk menghapus beberapa file di folder agen ini. Minta administrator komputer yang menjalankan agen ini untuk menghapus file tersebut, lalu hapus agen lagi.",
   "error.agent.deletedFolderHeld":
     "Program lain masih menggunakan folder agen yang sudah dihapus. Tutup program itu, lalu OpenBot akan menghapus foldernya secara otomatis.",
+  "error.agent.deletedFolderRefused":
+    "Windows menolak penghapusan beberapa file agen yang sudah dihapus. Tutup program yang dimulai agen itu, atau mulai ulang komputernya, lalu OpenBot akan menghapus filenya secara otomatis. Jika masih ada file di folder Agents milik OpenBot, minta administrator menghapusnya.",
   "error.agent.deleteWhenFolderFree":
     "Tugas lain di OpenBot masih menggunakan folder agen ini. OpenBot akan menghapus agen ini setelah tugas itu selesai. Jika OpenBot ditutup atau dimulai ulang sebelum itu, hapus agen ini lagi.",
   "error.agent.duplicationBusy": "Agen ini sedang diduplikasi.",
@@ -229,6 +233,19 @@ export const messages = {
     "Belum ada model cadangan yang dapat mengambil alih. Di Windows dan Linux, model cadangan agen ini tidak berfungsi dengan izin Hanya ruang kerja. Untuk langsung melanjutkan, ubah Izin menjadi Akses penuh di pengaturan agen, tambahkan model cadangan dari Claude atau ChatGPT, atau tunggu hingga batas direset.",
   "error.agent.backupModelsProviderPaused":
     "Belum ada model cadangan yang dapat mengambil alih: penyedia model cadangan gagal dimulai beberapa kali berturut-turut. OpenBot mencoba memulainya lagi. Setelah dimulai, kirim ulang pesan Anda. Jika gagal, segarkan daftar penyedia atau tunggu hingga batas direset.",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\nTidak ada model cadangan yang mengambil alih: semuanya sedang mencapai batas atau baru saja gagal. Tambahkan satu dari penyedia lain di pengaturan agen.",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\nTidak ada model cadangan yang mengambil alih: model cadangan tidak berfungsi di sini dengan izin Hanya ruang kerja. Tambahkan model cadangan dari Claude atau ChatGPT di pengaturan agen.",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\nTidak ada model cadangan yang mengambil alih: penyedia model cadangan gagal dimulai beberapa kali berturut-turut. OpenBot mencoba memulainya lagi.",
+  "error.agent.backupNoteStarting":
+    "{detail}\n\nTidak ada model cadangan yang mengambil alih: penyedia model cadangan masih dalam proses mulai. Coba lagi sebentar lagi.",
+  "error.agent.backupNoteSignIn":
+    "{detail}\n\nTidak ada model cadangan yang mengambil alih: Anda perlu masuk ke penyedia model cadangan. Masuk dahulu, lalu coba lagi.",
+  "error.agent.backupNoteShort": "{detail}\n\nTidak ada model cadangan yang siap.",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\nTidak ada model cadangan yang mengambil alih: tidak ada yang tersedia saat ini. Periksa Model cadangan di pengaturan agen.",
   "error.agent.taskLimitLocalOnly": "Batas tugas hanya dapat diatur di komputer yang menjalankan agen.",
   "error.agent.localScriptsOff": "Agen ini tidak mengizinkan skrip lokal.",
   "error.agent.localScriptsRateLimited":
@@ -310,6 +327,9 @@ export const messages = {
   "error.agent.terminalNoAgent": "Folder agen ini tidak ada di komputer ini.",
   "error.agent.terminalFailed": "Terminal gagal dimulai.",
   "error.agent.retryUnavailable": "Giliran ini belum dapat dicoba lagi.",
+  "error.agent.retryAfterWork":
+    "Agen sudah melakukan sebagian pekerjaan di giliran ini. Hentikan, lalu kirim ulang pesannya.",
+  "error.agent.retryWorksAgain": "Agen bekerja lagi. Pesan tidak dikirim ulang.",
   "error.agent.retryModelUnavailable": "Model ini belum tersedia untuk agen ini.",
   "error.agent.memorySourceAccount": "Masuk dahulu ke aplikasi memori untuk agen ini.",
 } as const satisfies PartialTranslation<typeof source>;

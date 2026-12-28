@@ -49,6 +49,8 @@ export interface TasksVoice {
   onCancel: () => void;
   onFinish: () => void;
   blocked?: boolean | undefined;
+  stopNotice?: string | null | undefined;
+  onDismissStopNotice?: (() => void) | undefined;
 }
 
 interface TasksTook {
@@ -132,6 +134,9 @@ function TasksComposer(props: TasksPageProps) {
               onDismiss={props.onDismissStartError}
             />
           )}
+        </ComposerStackCard>
+        <ComposerStackCard when={props.voice?.stopNotice}>
+          {(body) => <ComposerNotice body={body()} onDismiss={() => props.voice?.onDismissStopNotice?.()} />}
         </ComposerStackCard>
       </div>
       <form
@@ -316,8 +321,6 @@ const SECTION_TITLE = {
   needsYou: "conversation.tasks.section.needsYou",
   working: "conversation.tasks.section.working",
   waiting: "conversation.tasks.section.waiting",
-  unread: "conversation.tasks.section.unread",
-  read: "conversation.tasks.section.read",
   closed: "conversation.threads.archived",
 } as const satisfies Record<TasksSectionId, AppTextKey>;
 
@@ -326,7 +329,7 @@ function TasksList(props: TasksPageProps) {
   const ids = createUniqueId();
   const [view, setView] = createStore({ showAllClosed: false });
   const waitOf = (task: AgentTask) => props.waitOf?.(task);
-  const sections = () => taskSections(props.tasks, view.showAllClosed, undefined, (task) => waitOf(task) !== undefined);
+  const sections = () => taskSections(props.tasks, view.showAllClosed, (task) => waitOf(task) !== undefined);
   return (
     <For each={sections()} keyed={(section) => section.id}>
       {(section) => (

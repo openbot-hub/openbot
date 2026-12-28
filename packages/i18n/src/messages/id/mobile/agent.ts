@@ -476,6 +476,9 @@ export const messages = {
   "mobile.agent.emailSend.label": "Kirim email tanpa bertanya",
   "mobile.agent.emailSend.footer":
     "Agen mengirim email dari akun Anda tanpa kartu konfirmasi. Anda dapat melihat tiap email yang dikirim di obrolan.",
+  "mobile.agent.autoContinue.label": "Lanjutkan pekerjaan yang belum selesai",
+  "mobile.agent.autoContinue.footer":
+    "Setelah balasan, OpenBot memeriksa apakah permintaan sudah selesai dan dapat menjalankan agen lagi. Jika nonaktif, agen berhenti setelah balasannya.",
   "mobile.agent.planCard.label": "Tampilkan rencana sebelum tugas panjang",
   "mobile.agent.planCard.footer":
     "Sebelum tugas panjang, agen menampilkan rencananya. Agen mulai setelah 10 detik atau saat Anda menekan Mulai.",
@@ -697,6 +700,15 @@ export const messages = {
   "mobile.agent.add.providerSetupManage": "Buka Penyedia untuk menyiapkannya, lalu buat agen lagi.",
   "mobile.agent.add.providerSetupAsk": "Minta pemilik server menyiapkannya, lalu coba lagi.",
   "mobile.agent.add.openProviders": "Buka Penyedia",
+  "mobile.agent.add.connecting": "Menghubungkan ke {server}. OpenBot akan membuat agen setelah terhubung.",
+  "mobile.agent.add.otherProvider": "{unavailable} belum siap di server ini. Agen ini akan menggunakan {provider}.",
+  "mobile.agent.add.noProviderReady":
+    "Tidak ada penyedia yang siap di server ini. Masuk ke salah satunya, atau gunakan model gratis.",
+  "mobile.agent.add.noProviderReadyAsk":
+    "Tidak ada penyedia yang siap di server ini. Minta pemilik server untuk menyiapkannya.",
+  "mobile.agent.add.useFreeModel": "Gunakan model gratis",
+  "mobile.agent.add.useOther": "Gunakan {provider}",
+  "mobile.agent.add.useOtherHint": "Anda dapat menggunakan {provider} untuk agen ini sekarang.",
   "mobile.agent.edit.loading": "Memuat agen…",
   "mobile.agent.edit.gone": "Agen ini tidak lagi tersedia di host ini.",
   "mobile.agent.edit.failed": "OpenBot gagal memperbarui agen ini.",
@@ -842,7 +854,7 @@ export const messages = {
     "Pesan dalam obrolan ini dihapus dan agen melupakannya. Konfigurasinya tetap sama.",
   "mobile.agent.deleteHistory.confirmTitle": "Hapus riwayat obrolan dengan {name}?",
   "mobile.agent.deleteHistory.confirmBody":
-    "Semua pesan dan file obrolan ini dihapus dari OpenBot dan agen melupakannya. Tindakan ini tidak dapat diurungkan. Utas samping, instruksi, model, alat, memori, ruang kerja, dan browser tidak berubah.",
+    "Semua pesan dan file obrolan ini dihapus dari OpenBot dan agen melupakannya. Tindakan ini tidak dapat diurungkan. Utas samping, instruksi, model, alat, memori, ruang kerja, dan browser tidak berubah. OpenBot juga menghapus riwayat yang disimpan oleh penyedia CLI. Sebagian bisa tetap ada: Codex hanya mengarsipkan obrolannya, beberapa penyedia tidak dapat menghapus riwayatnya, dan server dengan versi lama tetap menyimpannya.",
   "mobile.agent.deleteHistory.confirm": "Hapus riwayat",
   "mobile.agent.deleteHistory.failed": "Gagal menghapus riwayat",
   "mobile.agent.deleteHistory.failedBody": "Host gagal menghapus riwayat.",

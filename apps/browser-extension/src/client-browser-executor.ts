@@ -269,16 +269,17 @@ function agentControls(tabId: number): void {
 async function waitWhileHeld(command: ClientBrowserCommand, deadline: number): Promise<string | null> {
   if (command.kind === "open") return null;
   const id = Number(command.tabId);
-  if (!userControl.has(id)) return null;
+  const waiters = userControl.get(id);
+  if (!waiters) return null;
   const entry = attached.get(id);
   if (entry) {
     clearTimeout(entry.idle);
     entry.idle = undefined;
   }
   void overlay(id, "show").catch(() => undefined);
-  const text = await waitForUser(id, deadline);
+  const text = await waitForUser(waiters, deadline);
   if (!running.has(id)) release(id);
-  return text ?? USER_CONTROL_ENDED;
+  return text;
 }
 
 export async function runOutsideHolds<T>(
@@ -297,9 +298,7 @@ export async function runOutsideHolds<T>(
   }
 }
 
-async function waitForUser(tabId: number, deadline: number): Promise<string | null> {
-  const waiters = userControl.get(tabId);
-  if (!waiters) return null;
+async function waitForUser(waiters: Set<() => void>, deadline: number) {
   let wake: () => void = () => undefined;
   const ended = await new Promise<boolean>((resolve) => {
     const timer = setTimeout(() => resolve(false), Math.max(0, deadline - Date.now()));
@@ -680,13 +679,7 @@ async function afterAction<T>(
 }
 
 async function newTabLoaded(tabId: number): Promise<chrome.tabs.Tab> {
-  const attachedNow = await attach(tabId).then(
-    () => true,
-    (error: unknown) => {
-      if (endsCommand(error)) throw error;
-      return false;
-    },
-  );
+  const attachedNow = await attach(tabId).catch(quiet);
   if (!attachedNow) return waitForLoad(tabId);
   try {
     const watch = await watchPage(tabId, { navigating: true, committed: true });
@@ -702,13 +695,7 @@ async function newTabLoaded(tabId: number): Promise<chrome.tabs.Tab> {
 }
 
 async function navigated(tabId: number, action: () => Promise<void>): Promise<chrome.tabs.Tab> {
-  const attachedNow = await attach(tabId).then(
-    () => true,
-    (error: unknown) => {
-      if (endsCommand(error)) throw error;
-      return false;
-    },
-  );
+  const attachedNow = await attach(tabId).catch(quiet);
   if (attachedNow) return (await afterAction(tabId, action, true)).tab;
   await action();
   return waitForLoad(tabId);
@@ -904,9 +891,12 @@ async function openTab(url: string, context: CommandContext): Promise<ClientBrow
   const created = await createTab(url, context.groupId);
   if (created.id === undefined) throw new BrowserCommandError("failed", "Chrome did not open the tab.");
   tabLabels.set(created.id, context.labels);
-  await context.addToGroup(created.id);
+  const grouped = await context.addToGroup(created.id).then(
+    () => true,
+    () => false,
+  );
   const tab = await newTabLoaded(created.id);
-  return result(`Opened ${tab.url ?? url} in a new tab of the OpenBot group.`, tab);
+  return result(`Opened ${tab.url ?? url} in a new tab${grouped ? " of the OpenBot group" : ""}.`, tab);
 }
 
 async function navigate(

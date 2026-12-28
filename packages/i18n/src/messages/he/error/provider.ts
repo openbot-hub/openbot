@@ -27,6 +27,8 @@ export const messages = {
   "error.provider.acpSettingsTimedOut": "{provider} לא הגיב בזמן. יש לנסות שוב בעוד רגע.",
   "error.provider.acpPlanUsedUp":
     "{provider} מדווח שהתוכנית שלך נוצלה במלואה. יש לבחור מודל אחר או לשדרג את התוכנית של {provider}.",
+  "error.provider.acpPaymentNeeded":
+    "{provider} מבקש אמצעי תשלום כדי להמשיך. יש לבדוק את השימוש ואת הגדרות התשלום בחשבון {provider}, או לבחור מודל אחר.",
   "error.provider.acpMcpNotLoaded":
     "{provider} לא טען את הכלים של OpenBot, ולכן הסוכן הזה לא יכול להשתמש בהם או להגיע לחברי הצוות שלו. מדיניות צוות של {provider} יכולה לחסום שרתי MCP מקומיים. יש לבקש ממנהל הצוות לאפשר אותם, ואז לנסות שוב.",
   "error.provider.acpToolsNotLoaded":
@@ -249,6 +251,7 @@ export const messages = {
   "error.provider.cliActivateFailed": "OpenBot לא הצליח להפעיל את ה-CLI המנוהל.",
   "error.provider.noMainlandChinaSignIn": "ל-{provider} אין התחברות עבור סין היבשתית.",
   "error.provider.cliNewVersionNotStarted": "הגרסה החדשה לא התחילה.",
+  "error.provider.cliVersionNotStarted": "גרסה {version} לא מתחילה במחשב הזה. OpenBot ממשיך להשתמש בגרסה שעובדת.",
   "error.provider.cliBusyReconnect": "ה-CLI של {provider} עובד על פעולה. יש להמתין לסיומה ואז להתחבר מחדש.",
   "error.provider.signOutBusyAgents":
     "הסוכנים האלה עדיין משתמשים ב-{provider}: {agents}. יש לעצור את העבודה שלהם או להמתין לסיומה ואז להתנתק. סוכן לא יכול לנתק את הספק שהוא משתמש בו.",
@@ -328,6 +331,8 @@ export const messages = {
     "התוכנית של ספק המודלים מקבלת רק {limit} טוקנים בדקה. ההודעה הזו צריכה {requested} טוקנים, כי היא כוללת גם את ההוראות והכלים של הסוכן. המתנה או הודעה קצרה יותר לא יפתרו זאת. יש לבחור מודל אחר, או תוכנית גדולה יותר בחשבון הספק.",
   "error.provider.opencodeFreeLimit":
     "מודלי OpenCode החינמיים הגיעו למגבלת השימוש. כל המודלים החינמיים חולקים את המגבלה הזו. כדי להמשיך, יש להדביק מפתח OpenCode Go בהגדרות OpenCode, או לבחור מודל מספק אחר.",
+  "error.provider.opencodeFreeLimitWithGo":
+    "מודלי OpenCode החינמיים הגיעו למגבלת השימוש. כל המודלים החינמיים חולקים את המגבלה הזו. לסביבת העבודה שלך יש OpenCode Go. כדי להמשיך, יש לבחור מודל של OpenCode Go או מודל מספק אחר.",
   "error.provider.opencodeFreeLimitResetMinutes": {
     one: "מודלי OpenCode החינמיים הגיעו למגבלת השימוש. כל המודלים החינמיים חולקים את המגבלה הזו, והיא אינה קשורה לחשבון. היא תתאפס בעוד כדקה. כדי להמשיך עכשיו, יש להדביק מפתח OpenCode Go בהגדרות OpenCode, או לבחור מודל מספק אחר.",
     two: "מודלי OpenCode החינמיים הגיעו למגבלת השימוש. כל המודלים החינמיים חולקים את המגבלה הזו, והיא אינה קשורה לחשבון. היא תתאפס בעוד כשתי דקות. כדי להמשיך עכשיו, יש להדביק מפתח OpenCode Go בהגדרות OpenCode, או לבחור מודל מספק אחר.",
@@ -478,8 +483,6 @@ export const messages = {
   "error.provider.antigravityTurnStopped":
     "Gemini נעצר בגלל שגיאה. יש לשלוח את ההודעה שוב. אם הוא נעצר שוב, יש לבחור מודל או ספק אחר.",
   "error.provider.antigravityConnectionLost": "Gemini איבד את החיבור לסוכן שלו ונעצר. יש לשלוח הודעה כדי להמשיך.",
-  "error.provider.grokServiceFailure":
-    "השירות של Grok עמוס או שיש בו שגיאה. יש לנסות שוב בעוד כמה דקות, או לבחור מודל אחר.",
   "error.provider.grokConnectionFailed":
     "Grok לא מצליח להתחבר לשירות שלו. יש לבדוק את החיבור לאינטרנט ואז לשלוח את ההודעה שוב.",
   "error.provider.grokRefused":
@@ -603,6 +606,14 @@ export const messages = {
     "Codex לא הצליח להמשיך את הצ'אט הזה, כי שלב בהיסטוריה השמורה שלו לא הושלם. ההודעה הבאה שלך תעבור לסשן חדש של Codex עם היסטוריית הצ'אט. יש לנסות שוב.",
   "error.provider.codexRequestRefused":
     "{provider} דחה את הבקשה של הצ'אט הזה ולא מסר את הסיבה. זה יכול לקרות בצ'אט ארוך עם הרבה תמונות. OpenBot התחיל סשן {provider} חדש עם היסטוריית הצ'אט. נסה שוב.",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו: {reason} שלח את הבקשה שוב במילים אחרות. אם {provider} חוסם גם את ההודעות הבאות שלך, התחל צ'אט חדש.",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו: {reason} שלח את הבקשה שוב במילים אחרות. אם {provider} חוסם גם את ההודעות הבאות שלך, השתמש בצ'אט הראשי או בשרשור צדדי חדש.",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו: {reason} שלח את הבקשה שוב במילים אחרות. אם {provider} חוסם גם את ההודעות הבאות שלך, התחל שיחה חדשה בהגדרות הערוץ.",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו: {reason} שלח את הבקשה שוב במילים אחרות. אם {provider} חוסם גם את ההודעות הבאות שלך, בחר ספק אחר לסוכן.",
   "error.provider.codexSafetyBlocked":
     "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו: {reason} הסוכן כבר לא רואה את ההודעה הזאת, ולכן היא לא עוצרת את ההודעות הבאות שלך. שלח את הבקשה שוב במילים אחרות.",
   "error.provider.codexSafetyBlockedKept":
@@ -722,6 +733,8 @@ export const messages = {
     "בחשבון {provider} של מפתח ה-API השמור אין יתרה. יש להוסיף קרדיט לחשבון ואז לנסות שוב.",
   "error.provider.keyProviderLowCredit":
     "בחשבון {provider} של מפתח ה-API השמור אין מספיק קרדיט לתשובה מהמודל הזה. יש להוסיף קרדיט לחשבון או לבחור מודל אחר, ואז לנסות שוב.",
+  "error.provider.modelServiceFailure":
+    "השירות של {provider} עמוס או שיש בו שגיאה. יש לנסות שוב בעוד כמה דקות, או לבחור מודל אחר.",
   "error.provider.modelServiceRefused":
     "שירות המודל דחה את הבקשה. יש לבחור מודל אחר, או לבדוק את הגישה שלך למודל הזה בשירות.",
   "error.provider.modelServiceRefusedReason":
@@ -863,7 +876,6 @@ export const messages = {
   "error.provider.museUnexpectedProvider": "Muse Code החזיר ספק מודלים לא צפוי.",
   "error.provider.museNoActiveTurn": "ל-Muse Code אין פעולה פעילה להכוונה.",
   "error.provider.museInvalidProtocol": "Muse Code החזיר תשובת פרוטוקול לא תקינה.",
-  "error.provider.museNotStarted": "Muse Code לא התחיל.",
   "error.provider.museNativeWindows": "Muse Code דורש קובץ הרצה מקורי ב-Windows.",
   "error.provider.museStartTimeout": "זמן האתחול של Muse Code אזל.",
   "error.provider.museStartStopped": "Muse Code נעצר במהלך האתחול.",

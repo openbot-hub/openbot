@@ -27,6 +27,8 @@ export const messages = {
   "error.provider.acpSettingsTimedOut": "{provider} no respondió a tiempo. Vuelve a intentarlo en un momento.",
   "error.provider.acpPlanUsedUp":
     "{provider} indica que tu plan está agotado. Elige otro modelo o mejora tu plan de {provider}.",
+  "error.provider.acpPaymentNeeded":
+    "{provider} pide un método de pago para continuar. Revisa el uso y los ajustes de pago de tu cuenta de {provider}, o elige otro modelo.",
   "error.provider.acpMcpNotLoaded":
     "{provider} no cargó las herramientas de OpenBot, así que este agente no puede usarlas ni comunicarse con sus compañeros. Una política de equipo de {provider} puede bloquear los servidores MCP locales. Pide al administrador de tu equipo que los permita y vuelve a intentarlo.",
   "error.provider.acpToolsNotLoaded":
@@ -273,6 +275,8 @@ export const messages = {
   "error.provider.cliActivateFailed": "OpenBot no pudo activar la CLI gestionada.",
   "error.provider.noMainlandChinaSignIn": "{provider} no tiene inicio de sesión para China continental.",
   "error.provider.cliNewVersionNotStarted": "La nueva versión no se inició.",
+  "error.provider.cliVersionNotStarted":
+    "La versión {version} no se inicia en este ordenador. OpenBot mantiene la versión que funciona.",
   "error.provider.cliBusyReconnect":
     "La CLI de {provider} está procesando un turno. Espera a que termine y vuelve a conectar.",
   "error.provider.signOutBusyAgents":
@@ -354,6 +358,8 @@ export const messages = {
     "El plan del proveedor del modelo acepta solo {limit} tokens por minuto. Este mensaje necesita {requested} tokens, porque también contiene las instrucciones y herramientas del agente. Esperar o enviar un mensaje más corto no lo resuelve. Elige otro modelo o un plan mayor en la cuenta del proveedor.",
   "error.provider.opencodeFreeLimit":
     "Los modelos gratuitos de OpenCode alcanzaron su límite de uso. Todos los modelos gratuitos comparten este límite. Para continuar, pega una clave de OpenCode Go en los ajustes de OpenCode o elige un modelo de otro proveedor.",
+  "error.provider.opencodeFreeLimitWithGo":
+    "Los modelos gratuitos de OpenCode alcanzaron su límite de uso. Todos los modelos gratuitos comparten este límite. Tu espacio de trabajo tiene OpenCode Go. Para continuar, elige un modelo de OpenCode Go o un modelo de otro proveedor.",
   "error.provider.opencodeFreeLimitResetMinutes": {
     one: "Los modelos gratuitos de OpenCode alcanzaron su límite de uso compartido. No está vinculado a ninguna cuenta y se restablece en aproximadamente {count} minuto. Para continuar ahora, pega una clave de OpenCode Go en los ajustes de OpenCode o elige un modelo de otro proveedor.",
     other:
@@ -511,8 +517,6 @@ export const messages = {
     "Gemini se detuvo por un error. Vuelve a enviar tu mensaje. Si se detiene de nuevo, elige otro modelo u otro proveedor.",
   "error.provider.antigravityConnectionLost":
     "Gemini perdió la conexión con su agente y se detuvo. Envía un mensaje para continuar.",
-  "error.provider.grokServiceFailure":
-    "El servicio de Grok está ocupado o tiene un error. Vuelve a intentarlo en unos minutos o elige otro modelo.",
   "error.provider.grokConnectionFailed":
     "Grok no puede conectarse a su servicio. Comprueba tu conexión a internet y vuelve a enviar el mensaje.",
   "error.provider.grokRefused":
@@ -638,6 +642,14 @@ export const messages = {
     "Codex no pudo continuar este chat porque un paso de su historial guardado está incompleto. Tu próximo mensaje irá a una nueva sesión de Codex con el historial del chat. Inténtalo de nuevo.",
   "error.provider.codexRequestRefused":
     "{provider} rechazó la solicitud de este chat y no indicó la causa. Esto puede ocurrir en un chat largo con muchas imágenes. OpenBot inició una nueva sesión de {provider} con el historial del chat. Inténtalo de nuevo.",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider} bloqueó este mensaje por sus reglas de seguridad: {reason} Envía tu solicitud de nuevo con otras palabras. Si {provider} sigue bloqueando tus mensajes, inicia un nuevo chat.",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider} bloqueó este mensaje por sus reglas de seguridad: {reason} Envía tu solicitud de nuevo con otras palabras. Si {provider} sigue bloqueando tus mensajes, usa el chat principal o un nuevo hilo secundario.",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider} bloqueó este mensaje por sus reglas de seguridad: {reason} Envía tu solicitud de nuevo con otras palabras. Si {provider} sigue bloqueando tus mensajes, inicia una nueva conversación en los ajustes del canal.",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider} bloqueó este mensaje por sus reglas de seguridad: {reason} Envía tu solicitud de nuevo con otras palabras. Si {provider} sigue bloqueando tus mensajes, elige otro proveedor para el agente.",
   "error.provider.codexSafetyBlocked":
     "{provider} bloqueó este mensaje por sus reglas de seguridad: {reason} El agente ya no ve este mensaje, así que no detiene tus próximos mensajes. Envía tu solicitud de nuevo con otras palabras.",
   "error.provider.codexSafetyBlockedKept":
@@ -758,6 +770,8 @@ export const messages = {
     "La cuenta de {provider} de la clave de API guardada no tiene saldo. Añade saldo a la cuenta y vuelve a intentarlo.",
   "error.provider.keyProviderLowCredit":
     "La cuenta de {provider} de la clave de API guardada no tiene saldo suficiente para una respuesta de este modelo. Añade saldo a la cuenta o elige otro modelo, y vuelve a intentarlo.",
+  "error.provider.modelServiceFailure":
+    "El servicio de {provider} está ocupado o tiene un error. Vuelve a intentarlo en unos minutos o elige otro modelo.",
   "error.provider.modelServiceRefused":
     "El servicio del modelo rechazó la solicitud. Elige otro modelo o comprueba tu acceso a este modelo en el servicio.",
   "error.provider.modelServiceRefusedReason":
@@ -917,7 +931,6 @@ export const messages = {
   "error.provider.museUnexpectedProvider": "Muse Code devolvió un proveedor de modelo inesperado.",
   "error.provider.museNoActiveTurn": "Muse Code no tiene ningún turno activo que orientar.",
   "error.provider.museInvalidProtocol": "Muse Code devolvió una respuesta de protocolo no válida.",
-  "error.provider.museNotStarted": "Muse Code no se inició.",
   "error.provider.museNativeWindows": "Muse Code necesita un ejecutable nativo en Windows.",
   "error.provider.museStartTimeout": "Se agotó el tiempo de inicialización de Muse Code.",
   "error.provider.museStartStopped": "Muse Code se detuvo durante la inicialización.",

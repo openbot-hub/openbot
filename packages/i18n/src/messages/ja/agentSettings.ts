@@ -210,7 +210,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "削除",
   "agentSettings.deleteHistory.confirmTitle": "{name} とのチャット履歴を削除しますか？",
   "agentSettings.deleteHistory.confirmDescription":
-    "このチャットのすべてのメッセージとファイルをOpenBotから削除し、エージェントも忘れます。元に戻せません。サイドスレッド、指示、モデル、ツール、メモリー、ワークスペース、ブラウザーは変わりません。",
+    "このチャットのすべてのメッセージとファイルをOpenBotから削除し、エージェントも忘れます。元に戻せません。サイドスレッド、指示、モデル、ツール、メモリー、ワークスペース、ブラウザーは変わりません。CLI プロバイダーが保存している履歴も OpenBot が削除します。一部は残ることがあります。Codex はチャットをアーカイブするだけで、履歴を削除できないプロバイダーもあり、古いバージョンのサーバーでは履歴が残ります。",
   "agentSettings.deleteHistory.confirm": "履歴を削除",
   "agentSettings.deleteHistory.failed": "履歴を削除できませんでした。",
   "agentSettings.deleteAgent.title": "エージェントを削除",
@@ -260,6 +260,9 @@ export const messages = {
   "agentSettings.agentNewChat.title": "エージェントが新しいチャットを開始",
   "agentSettings.agentNewChat.description":
     "チャットが長くなったときに、エージェントが新しいチャットを開始できます。開始前にメモを保存します。 他のエージェントも、このエージェントの新しいチャットを開始できます。",
+  "agentSettings.autoContinue.title": "未完了の作業を続ける",
+  "agentSettings.autoContinue.description":
+    "返信のあと、OpenBotが依頼の完了を確認し、エージェントを再開することがあります。オフにすると、エージェントは返信後に停止します。",
   "agentSettings.quickAcknowledgement.title": "長いタスクの前に計画を表示",
   "agentSettings.quickAcknowledgement.description": "長いタスクの前に、エージェントが計画を表示します。",
   "agentSettings.emailSendWithoutAsking.title": "確認せずにメールを送信",

@@ -100,6 +100,7 @@ export const messages = {
   "browser.secret.submitOnce": "إرسال مرة واحدة إلى {origin}",
   "browser.secret.notAddedToChat": "لا تُضاف هذه القيمة إلى الدردشة.",
   "browser.secret.codeLength": "رمز من {digits} أرقام",
+  "browser.secret.codeCharacters": "رمز من {digits} أحرف أو أرقام",
   "browser.secret.password": "كلمة المرور",
   "browser.secret.saveToVaultOn": "حفظ في الخزنة على {server}",
   "browser.secret.saveToVaultLocal": "حفظ في الخزنة على هذا الحاسوب",

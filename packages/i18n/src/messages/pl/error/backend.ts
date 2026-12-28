@@ -217,6 +217,8 @@ export const messages = {
   "error.backend.routineRunGone": "To uruchomienie rutyny już nie istnieje.",
   "error.backend.routineProviderFailures":
     "Żądania do dostawcy nie powiodły się podczas trzech ostatnich zaplanowanych uruchomień procedury „{name}”. Harmonogram nadal jest aktywny. Sprawdź historię uruchomień i model agenta.",
+  "error.backend.routineProviderFailuresSlowed":
+    "Żądania do dostawcy nie powiodły się podczas trzech ostatnich zaplanowanych uruchomień procedury „{name}”. OpenBot uruchamia ją rzadziej, aż któreś uruchomienie się powiedzie. Sprawdź historię uruchomień i model agenta.",
   "error.backend.routineRunFailedNoReason":
     "Uruchomienie zatrzymało się z błędem, ale bez podanego powodu. Otwórz uruchomienie, aby zobaczyć, co zrobił agent.",
   "error.backend.routineRunNotStarted":
@@ -449,6 +451,8 @@ export const messages = {
     "{provider} nie może użyć serwera MCP {name}, ponieważ nie akceptuje nazwy narzędzia {tool}. Inni dostawcy nadal mogą używać serwera {name}.",
   "error.backend.mcpServerToolSchemaUnsupported":
     "{provider} nie może użyć serwera MCP {name}, ponieważ jego narzędzie {tool} ma format danych wejściowych, którego {provider} nie obsługuje. Agenci {provider} działają bez {name}. Agenci z innymi dostawcami nadal mogą go używać.",
+  "error.backend.mcpServerToolsLeftOut":
+    "{provider} nie akceptuje tych narzędzi serwera MCP {name}: {tools}. Pozostałe narzędzia {name} działają. Agenci z innymi dostawcami mogą używać wszystkich jego narzędzi.",
   "error.backend.mcpServerToolCheckPending":
     "Agenci {provider} nie używają serwera MCP {name} w tym czacie, ponieważ {name} nie wysłał na czas listy swoich narzędzi. Późniejszy czat może użyć {name}, gdy OpenBot sprawdzi jego narzędzia.",
   "error.backend.mcpServerStartAbandoned":
@@ -474,6 +478,8 @@ export const messages = {
     "{provider} nie może uruchomić serwera MCP {name}, ponieważ serwer jest teraz niedostępny. Poczekaj kilka minut, a potem rozpocznij nowy czat, aby spróbować ponownie.",
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} nie może połączyć się z serwerem MCP {name}. Otwórz {name} w Marketplace, Aplikacje, i sprawdź, czy adres jest poprawny i czy serwer działa. Potem rozpocznij nowy czat, aby spróbować ponownie.",
+  "error.backend.mcpServerNoToolListInProvider":
+    "{provider} połączył się z serwerem MCP {name}, ale nie otrzymał listy narzędzi, których może użyć. Sprawdź, czy aplikacja, która uruchamia serwer, jest otwarta, gotowa i aktualna. Odczekaj minutę i wyślij nową wiadomość.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} nie może uruchomić serwera MCP {name}, ponieważ OpenBot nie znalazł jego programu. Rozpocznij nowy czat, aby spróbować ponownie. Jeśli nadal się nie uruchamia, otwórz {name} w Marketplace, Aplikacje, wybierz Edytuj i sprawdź jego polecenie.",
   "error.backend.mcpServerNameConflictForProvider":
@@ -509,6 +515,8 @@ export const messages = {
     "Ten serwer wymaga sprawdzenia przeglądarki, które zapisuje plik cookie. OpenBot nie może zachować tego pliku cookie, więc nie może się połączyć. Poproś właściciela serwera o wyłączenie tego sprawdzenia dla tego adresu albo użyj innego adresu.",
   "error.backend.mcpServerIncompatible":
     "Pod tym adresem coś odpowiedziało, ale nie jako serwer MCP przez Streamable HTTP. Sprawdź URL i zaktualizuj aplikację, która uruchamia serwer.",
+  "error.backend.mcpServerNoToolList":
+    "Serwer odpowiedział, ale nie podał listy narzędzi, których OpenBot może użyć. Sprawdź, czy aplikacja, która uruchamia serwer, jest otwarta, gotowa i aktualna, a potem przetestuj ponownie.",
   "error.backend.mcpServerKeyNotAccepted": "Serwer nie przyjął klucza API. Sprawdź klucz i spróbuj ponownie.",
   "error.backend.mcpRemoteBridge":
     "{reason} To polecenie uruchamia most mcp-remote. Zamiast tego wybierz Streamable HTTP z URL {url}, a OpenBot cię zaloguje.",
@@ -659,6 +667,7 @@ export const messages = {
   "error.backend.authDigitsRange": "Kody uwierzytelniające muszą mieć od 4 do 12 cyfr.",
   "error.backend.authExpired": "Żądanie uwierzytelnienia wygasło.",
   "error.backend.authDigitsRequired": "Wpisz wymaganą liczbę cyfr.",
+  "error.backend.authCodeRequired": "Wpisz cały kod.",
   "error.backend.browserViewProtected": "Widok przeglądarki jest chroniony podczas uwierzytelniania.",
   "error.backend.browserPreviewPageChanged": "Strona przeglądarki zmieniła się podczas podglądu. Spróbuj ponownie.",
   "error.backend.browserInputProtected": "Wprowadzanie w przeglądarce jest chronione podczas uwierzytelniania.",

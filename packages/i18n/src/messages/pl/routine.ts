@@ -163,6 +163,15 @@ export const messages = {
   "routine.history.nothingNew": "Nic nowego",
   "routine.history.linkedFailed": "Niepowodzenie agenta {name}: {reason}",
   "routine.history.linkedUnfinished": "Agent {name} nie ukończył pracy.",
+  "routine.history.linkedNotStarted": "Agent {name} nie zaczął pracy",
+  "routine.history.linkedNotStartedMore": {
+    one: "Agent {name} i jeszcze {count} nie zaczęli pracy",
+    few: "Agent {name} i jeszcze {count} nie zaczęli pracy",
+    many: "Agent {name} i jeszcze {count} nie zaczęli pracy",
+    other: "Agent {name} i jeszcze {count} nie zaczęli pracy",
+  },
+  "routine.history.notStarted.noReport": "poprzedni agent zakończył pracę bez raportu",
+  "routine.history.notStarted.notFinished": "poprzedni agent nie dokończył pracy",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Nie udało się wczytać żądań webhooka.",
 
@@ -221,7 +230,6 @@ export const messages = {
   "routine.card.timeZone": "Czas: {city}",
   "routine.card.saved": "Zapisano",
   "routine.card.saveFailed": "Nie udało się zapisać harmonogramu.",
-  "routine.card.deleted": "Ta rutyna została usunięta.",
   "routine.card.created": "Utworzono rutynę",
   "routine.card.updated": "Zaktualizowano rutynę",
   "routine.card.open": "Otwórz rutynę {name}",

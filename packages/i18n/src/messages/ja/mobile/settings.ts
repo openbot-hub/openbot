@@ -566,7 +566,8 @@ export const messages = {
   "mobile.settings.voice.languages.search": "言語を検索",
   "mobile.settings.voice.languages.chosen": "あなたの言語",
   "mobile.settings.voice.languages.all": "すべての言語",
-  "mobile.settings.voice.languages.footer": "OpenBot は、これらの言語に最も強い音声モデルを提案します。",
+  "mobile.settings.voice.languages.footer":
+    "OpenBot は、これらの言語に最も強い音声モデルを提案します。GPT Live Voice も、これらの言語で話されるものとして聞き取ります。",
   "mobile.settings.voice.languages.noMatches": "検索に一致する言語がありません。",
   "mobile.settings.voice.languages.two": "{first}、{second}",
   "mobile.settings.voice.languages.more": "{first}、{second} ほか {count}",

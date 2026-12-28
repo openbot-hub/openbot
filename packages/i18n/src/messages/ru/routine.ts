@@ -149,6 +149,15 @@ export const messages = {
   "routine.history.nothingNew": "Ничего нового",
   "routine.history.linkedFailed": "Сбой агента {name}: {reason}",
   "routine.history.linkedUnfinished": "Агент {name} не завершил работу.",
+  "routine.history.linkedNotStarted": "Агент {name} не начал работу",
+  "routine.history.linkedNotStartedMore": {
+    one: "Агент {name} и ещё {count} не начали работу",
+    few: "Агент {name} и ещё {count} не начали работу",
+    many: "Агент {name} и ещё {count} не начали работу",
+    other: "Агент {name} и ещё {count} не начали работу",
+  },
+  "routine.history.notStarted.noReport": "предыдущий агент завершил работу без отчёта",
+  "routine.history.notStarted.notFinished": "предыдущий агент не закончил работу",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Запросы вебхука загрузить не удалось.",
   "routine.card.running": {
@@ -206,7 +215,6 @@ export const messages = {
   "routine.card.timeZone": "По времени: {city}",
   "routine.card.saved": "Записано",
   "routine.card.saveFailed": "Расписание сохранить не удалось.",
-  "routine.card.deleted": "Эта регулярная задача была удалена.",
   "routine.card.created": "Создана регулярная задача",
   "routine.card.updated": "Обновлена регулярная задача",
   "routine.card.open": "Открыть регулярную задачу «{name}»",

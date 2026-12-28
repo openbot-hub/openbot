@@ -51,6 +51,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "تعذّرت قراءة ملف التعليمات.",
   "error.agent.instructionsSaveFailed": "تعذّر حفظ ملف التعليمات.",
   "error.agent.profileGenerationBusy": "إنشاء الملف التعريفي مشغول. أعد المحاولة بعد قليل.",
+  "error.agent.routineHiddenText":
+    "تحتوي هذه المهمة الدورية على أجزاء لا يمكن للنصوص البرمجية رؤيتها، مثل عناوين البريد الإلكتروني أو المفاتيح، وكان هذا التحديث سيمحوها. أرسل النص بالقيم الحقيقية، أو غيّر المهمة الدورية في OpenBot.",
   "error.agent.instructionsChanged": "غيّر الوكيل ملف التعليمات. لم يُحفظ تغييرك الأخير. أجرِه مرة أخرى.",
   "error.agent.initialMessageRequired": "الرسالة الأولى مطلوبة.",
   "error.agent.initialMessageTooLong": "الرسالة الأولى طويلة جدًا.",
@@ -170,6 +172,8 @@ export const messages = {
     "لا يملك OpenBot إذنًا لإزالة بعض الملفات في مجلد هذا الوكيل. اطلب من مسؤول الكمبيوتر الذي يعمل عليه هذا الوكيل إزالتها، ثم احذف الوكيل مرة أخرى.",
   "error.agent.deletedFolderHeld":
     "لا يزال برنامج آخر يستخدم مجلد وكيل محذوف. أغلق ذلك البرنامج وسيزيل OpenBot المجلد تلقائيًا.",
+  "error.agent.deletedFolderRefused":
+    "رفض Windows إزالة بعض ملفات وكيل محذوف. أغلق البرامج التي شغّلها الوكيل، أو أعد تشغيل الكمبيوتر الذي كان يعمل عليه، وسيزيل OpenBot الملفات تلقائيًا. إذا بقيت ملفات في مجلد Agents الخاص بـ OpenBot، فاطلب من المسؤول إزالتها.",
   "error.agent.deleteWhenFolderFree":
     "لا يزال عمل آخر في OpenBot يستخدم مجلد هذا الوكيل. يحذف OpenBot هذا الوكيل عند انتهاء ذلك العمل. إذا أُغلق OpenBot أو أُعيد تشغيله قبل ذلك، فاحذف هذا الوكيل مرة أخرى.",
   "error.agent.duplicationBusy": "يجري تكرار هذا الوكيل بالفعل.",
@@ -207,6 +211,19 @@ export const messages = {
     "لا يمكن لأي نموذج احتياطي أن يتولى العمل الآن: على Windows وLinux، لا تعمل النماذج الاحتياطية لهذا الوكيل مع «مساحة العمل فقط». للمتابعة الآن، غيّر الأذونات إلى «وصول كامل» في إعدادات الوكيل، أو أضف نموذجًا احتياطيًا من Claude أو ChatGPT، أو انتظر إعادة تعيين الحد.",
   "error.agent.backupModelsProviderPaused":
     "لا يمكن لأي نموذج احتياطي أن يتولى العمل الآن: فشل تشغيل مزوّد نموذج احتياطي عدة مرات متتالية. يحاول OpenBot تشغيله مرة أخرى. عندما يعمل، أرسل رسالتك مرة أخرى. إذا لم يعمل، حدّث المزوّدين أو انتظر إعادة التعيين.",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\nلم يتولَّ أي نموذج احتياطي العمل: كل نموذج منها بلغ حدّه أو فشل قبل قليل. أضف نموذجًا من مزوّد آخر في إعدادات الوكيل.",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\nلم يتولَّ أي نموذج احتياطي العمل: لا يعمل نموذج احتياطي هنا مع «مساحة العمل فقط». أضف نموذجًا احتياطيًا من Claude أو ChatGPT في إعدادات الوكيل.",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\nلم يتولَّ أي نموذج احتياطي العمل: فشل تشغيل مزوّد نموذج احتياطي عدة مرات متتالية. يحاول OpenBot تشغيله مرة أخرى.",
+  "error.agent.backupNoteStarting":
+    "{detail}\n\nلم يتولَّ أي نموذج احتياطي العمل: كان مزوّد نموذج احتياطي لا يزال قيد التشغيل. أعد المحاولة بعد قليل.",
+  "error.agent.backupNoteSignIn":
+    "{detail}\n\nلم يتولَّ أي نموذج احتياطي العمل: يحتاج مزوّد نموذج احتياطي إلى أن تسجّل الدخول. سجّل الدخول إليه، ثم أعد المحاولة.",
+  "error.agent.backupNoteShort": "{detail}\n\nلم يكن أي نموذج احتياطي جاهزًا.",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\nلم يتولَّ أي نموذج احتياطي العمل: لا يتوفر أي منها الآن. تحقّق من «النماذج الاحتياطية» في إعدادات الوكيل.",
   "error.agent.taskLimitLocalOnly": "لا يمكن تعيين حد المهام إلا على الحاسوب الذي يشغّل الوكيل.",
   "error.agent.localScriptsOff": "لا يسمح هذا الوكيل بالسكربتات المحلية.",
   "error.agent.localScriptsRateLimited":
@@ -285,6 +302,8 @@ export const messages = {
   "error.agent.terminalNoAgent": "مجلد هذا الوكيل ليس على هذا الكمبيوتر.",
   "error.agent.terminalFailed": "تعذّر تشغيل الطرفية.",
   "error.agent.retryUnavailable": "لا يمكن إعادة هذه الجولة الآن.",
+  "error.agent.retryAfterWork": "أنجز الوكيل بعض العمل في هذه الجولة بالفعل. أوقفه، ثم أرسل الرسالة مرة أخرى.",
+  "error.agent.retryWorksAgain": "عاد الوكيل إلى العمل. لم تُرسَل الرسالة مرة أخرى.",
   "error.agent.retryModelUnavailable": "هذا النموذج غير متاح لهذا الوكيل الآن.",
   "error.agent.memorySourceAccount": "سجّل الدخول أولًا إلى تطبيق الذاكرة لهذا الوكيل.",
 } as const satisfies PartialTranslation<typeof source>;

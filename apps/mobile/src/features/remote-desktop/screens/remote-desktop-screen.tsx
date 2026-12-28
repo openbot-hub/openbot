@@ -20,7 +20,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { useUniwind } from "uniwind";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
-import { checkDeviceUnlock } from "@/features/app-lock/model/app-lock";
+import { confirmWithDevice } from "@/features/app-lock/model/app-lock";
 import { ChatGlassButton, ChatGlassIconButton } from "@/features/chat/components/chat-glass-icon-button";
 import {
   useMobileWorkspaceActions,
@@ -52,11 +52,10 @@ import {
 } from "@/shared/ui/icons";
 import {
   endRemoteDesktopSession,
+  openRemoteDesktopSession,
   type RemoteDesktopHost,
   type RemoteDesktopViewerSession,
-  readRemoteDesktopHost,
   selectRemoteDesktopDisplay,
-  startRemoteDesktopSession,
 } from "../model/remote-desktop-api";
 import {
   receiveRemoteDesktopStats,
@@ -196,7 +195,7 @@ export function RemoteDesktopScreen() {
         return setPhase({ type: "failed", message: t("mobile.server.remoteDesktop.unsupported") });
       if (unlock) {
         unlocking.current = true;
-        const result = await checkDeviceUnlock(
+        const result = await confirmWithDevice(
           t("mobile.server.remoteDesktop.unlockPrompt"),
           t("common.cancel"),
         ).finally(() => {
@@ -212,14 +211,12 @@ export function RemoteDesktopScreen() {
       const connection = remoteDesktopConnection(serverId);
       if (!connection) return setPhase({ type: "failed", message: t("mobile.server.remoteDesktop.offline") });
       try {
-        const host = await readRemoteDesktopHost(connection);
-        if (!current()) return;
-        if (!host.ready) return setPhase({ type: "failed", message: t("mobile.server.remoteDesktop.notReady") });
-        const session = await startRemoteDesktopSession(connection);
+        const { host, session } = await openRemoteDesktopSession(connection);
         if (!current()) {
-          await endRemoteDesktopSession(connection, session.id).catch(() => undefined);
+          if (session) await endRemoteDesktopSession(connection, session.id).catch(() => undefined);
           return;
         }
+        if (!session) return setPhase({ type: "failed", message: t("mobile.server.remoteDesktop.notReady") });
         running.current.sessionId = session.id;
         const proxy = await startViewerProxy(
           connection,

@@ -521,6 +521,9 @@ export const messages = {
   "mobile.agent.browserProfile.saveFailed": "تعذّر على OpenBot تغيير ملف تعريف المتصفح للوكيل.",
   "mobile.agent.emailSend.label": "إرسال البريد دون سؤال",
   "mobile.agent.emailSend.footer": "يرسل الوكيل البريد من حساباتك دون بطاقة تأكيد. ترى كل رسالة مرسلة في الدردشة.",
+  "mobile.agent.autoContinue.label": "متابعة العمل غير المكتمل",
+  "mobile.agent.autoContinue.footer":
+    "بعد الرد، يتحقق OpenBot من اكتمال الطلب وقد يشغّل الوكيل مرة أخرى. عند الإيقاف، يتوقف الوكيل بعد رده.",
   "mobile.agent.planCard.label": "عرض الخطة قبل المهام الطويلة",
   "mobile.agent.planCard.footer": "قبل مهمة طويلة، يعرض الوكيل خطته. يبدأ بعد 10 ث، أو عندما تضغط «بدء».",
   "mobile.agent.memorySource.title": "الذاكرة",
@@ -790,6 +793,14 @@ export const messages = {
   "mobile.agent.add.providerSetupManage": "افتح المزوّدين لضبطه، ثم أنشئ الوكيل مرة أخرى.",
   "mobile.agent.add.providerSetupAsk": "اطلب من مالك الخادم ضبطه، ثم حاول مرة أخرى.",
   "mobile.agent.add.openProviders": "افتح المزوّدين",
+  "mobile.agent.add.connecting": "جارٍ الاتصال بـ {server}. سينشئ OpenBot الوكيل عند اكتمال الاتصال.",
+  "mobile.agent.add.otherProvider": "{unavailable} غير جاهز على هذا الخادم. سيستخدم هذا الوكيل {provider}.",
+  "mobile.agent.add.noProviderReady":
+    "لا يوجد مزوّد جاهز على هذا الخادم. سجّل الدخول إلى أحد المزوّدين أو استخدم نموذجًا مجانيًا.",
+  "mobile.agent.add.noProviderReadyAsk": "لا يوجد مزوّد جاهز على هذا الخادم. اطلب من مالك الخادم إعداد مزوّد.",
+  "mobile.agent.add.useFreeModel": "استخدام نموذج مجاني",
+  "mobile.agent.add.useOther": "استخدام {provider}",
+  "mobile.agent.add.useOtherHint": "يمكنك استخدام {provider} لهذا الوكيل الآن.",
   "mobile.agent.edit.loading": "جارٍ تحميل الوكيل…",
   "mobile.agent.edit.gone": "لم يعد هذا الوكيل متاحًا على هذا المضيف.",
   "mobile.agent.edit.failed": "تعذّر على OpenBot تحديث هذا الوكيل.",
@@ -963,7 +974,7 @@ export const messages = {
   "mobile.agent.deleteHistory.footer": "تُحذف رسائل هذه الدردشة وينساها الوكيل. يبقى إعداده كما هو.",
   "mobile.agent.deleteHistory.confirmTitle": "هل تريد حذف سجل الدردشة مع {name}؟",
   "mobile.agent.deleteHistory.confirmBody":
-    "تُحذف كل رسائل هذه الدردشة وملفاتها من OpenBot وينساها الوكيل. لا يمكن التراجع عن ذلك. لا تتغير المحادثات الجانبية والتعليمات والنموذج والأدوات والذكريات ومساحة العمل والمتصفح.",
+    "تُحذف كل رسائل هذه الدردشة وملفاتها من OpenBot وينساها الوكيل. لا يمكن التراجع عن ذلك. لا تتغير المحادثات الجانبية والتعليمات والنموذج والأدوات والذكريات ومساحة العمل والمتصفح. يحذف OpenBot أيضًا السجل الذي يحفظه مزوّد CLI. قد يبقى بعضه: يؤرشف Codex محادثاته فقط، ولا يستطيع بعض المزوّدين حذف سجلهم، ويحتفظ به الخادم ذو الإصدار الأقدم.",
   "mobile.agent.deleteHistory.confirm": "حذف السجل",
   "mobile.agent.deleteHistory.failed": "تعذّر حذف السجل",
   "mobile.agent.deleteHistory.failedBody": "تعذّر على المضيف حذف السجل.",

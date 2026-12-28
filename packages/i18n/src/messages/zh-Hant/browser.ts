@@ -96,6 +96,7 @@ export const messages = {
   "browser.secret.submitOnce": "僅向 {origin} 提交一次",
   "browser.secret.notAddedToChat": "此內容不會新增到對話中。",
   "browser.secret.codeLength": "{digits} 位數字驗證碼",
+  "browser.secret.codeCharacters": "{digits} 位驗證碼",
   "browser.secret.password": "密碼",
   "browser.secret.saveToVaultOn": "儲存到 {server} 的保險庫",
   "browser.secret.saveToVaultLocal": "儲存到這台電腦的保險庫",

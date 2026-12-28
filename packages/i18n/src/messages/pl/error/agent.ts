@@ -54,6 +54,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "Nie udało się odczytać pliku instrukcji.",
   "error.agent.instructionsSaveFailed": "Nie udało się zapisać pliku instrukcji.",
   "error.agent.profileGenerationBusy": "Generowanie profilu już trwa. Spróbuj ponownie za chwilę.",
+  "error.agent.routineHiddenText":
+    "Ta rutyna ma fragmenty, których skrypty nie widzą, takie jak adresy e-mail lub klucze, a ta zmiana by je usunęła. Wyślij tekst z prawdziwymi wartościami albo zmień rutynę w OpenBot.",
   "error.agent.instructionsChanged":
     "Agent zmienił plik instrukcji. Twoja ostatnia zmiana nie została zapisana. Wprowadź ją ponownie.",
   "error.agent.initialMessageRequired": "Wymagana jest wiadomość początkowa.",
@@ -185,6 +187,8 @@ export const messages = {
     "OpenBot nie ma uprawnień do usunięcia niektórych plików w folderze tego agenta. Poproś administratora komputera, na którym działa ten agent, o ich usunięcie, a potem usuń agenta ponownie.",
   "error.agent.deletedFolderHeld":
     "Inny program nadal używa folderu usuniętego agenta. Zamknij ten program, a OpenBot sam usunie folder.",
+  "error.agent.deletedFolderRefused":
+    "System Windows odmówił usunięcia niektórych plików usuniętego agenta. Zamknij programy uruchomione przez agenta albo uruchom ponownie jego komputer, a OpenBot sam usunie te pliki. Jeśli pliki zostaną w folderze Agents aplikacji OpenBot, poproś administratora o ich usunięcie.",
   "error.agent.deleteWhenFolderFree":
     "Inna praca w OpenBot nadal używa folderu tego agenta. OpenBot usunie tego agenta, gdy ta praca się zakończy. Jeśli OpenBot zostanie wcześniej zamknięty lub uruchomiony ponownie, usuń tego agenta ponownie.",
   "error.agent.duplicationBusy": "Ten agent jest już duplikowany.",
@@ -223,6 +227,19 @@ export const messages = {
     "Żaden model zapasowy nie może przejąć pracy: w Windows i Linux modele zapasowe tego agenta nie działają z ustawieniem Tylko obszar roboczy. Zmień Dostęp na Pełny dostęp w ustawieniach agenta, dodaj model zapasowy od Claude lub ChatGPT albo poczekaj na odnowienie limitu.",
   "error.agent.backupModelsProviderPaused":
     "Żaden model zapasowy nie może teraz przejąć pracy: dostawca modelu zapasowego kilka razy z rzędu się nie uruchomił. OpenBot próbuje uruchomić go ponownie. Gdy się uruchomi, wyślij wiadomość jeszcze raz. Jeśli się nie uruchomi, odśwież dostawców lub poczekaj na reset.",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\nŻaden model zapasowy nie przejął pracy: każdy osiągnął swój limit albo niedawno zawiódł. Dodaj w ustawieniach agenta model innego dostawcy.",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\nŻaden model zapasowy nie przejął pracy: model zapasowy nie działa tutaj z ustawieniem Tylko obszar roboczy. Dodaj w ustawieniach agenta model zapasowy od Claude lub ChatGPT.",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\nŻaden model zapasowy nie przejął pracy: dostawca modelu zapasowego kilka razy z rzędu się nie uruchomił. OpenBot próbuje uruchomić go ponownie.",
+  "error.agent.backupNoteStarting":
+    "{detail}\n\nŻaden model zapasowy nie przejął pracy: dostawca modelu zapasowego jeszcze się uruchamiał. Spróbuj ponownie za chwilę.",
+  "error.agent.backupNoteSignIn":
+    "{detail}\n\nŻaden model zapasowy nie przejął pracy: musisz się zalogować u dostawcy modelu zapasowego. Zaloguj się, a potem spróbuj ponownie.",
+  "error.agent.backupNoteShort": "{detail}\n\nŻaden model zapasowy nie był gotowy.",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\nŻaden model zapasowy nie przejął pracy: żaden nie jest teraz dostępny. Sprawdź Modele zapasowe w ustawieniach agenta.",
   "error.agent.taskLimitLocalOnly": "Limit zadań można ustawić tylko na komputerze, na którym działa agent.",
   "error.agent.localScriptsOff": "Ten agent nie zezwala na lokalne skrypty.",
   "error.agent.localScriptsRateLimited":
@@ -293,6 +310,9 @@ export const messages = {
   "error.agent.terminalNoAgent": "Folderu tego agenta nie ma na tym komputerze.",
   "error.agent.terminalFailed": "Nie udało się uruchomić terminala.",
   "error.agent.retryUnavailable": "Tej tury nie można teraz ponowić.",
+  "error.agent.retryAfterWork":
+    "Agent wykonał już część pracy w tej turze. Zatrzymaj go, a potem wyślij wiadomość ponownie.",
+  "error.agent.retryWorksAgain": "Agent znowu pracuje. Wiadomość nie została wysłana ponownie.",
   "error.agent.retryModelUnavailable": "Ten model nie jest teraz dostępny dla tego agenta.",
   "error.agent.memorySourceAccount": "Najpierw zaloguj się do aplikacji pamięci dla tego agenta.",
 } as const satisfies PartialTranslation<typeof source>;

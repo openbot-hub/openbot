@@ -481,6 +481,9 @@ export const messages = {
   "mobile.agent.emailSend.label": "Enviar correos sin preguntar",
   "mobile.agent.emailSend.footer":
     "El agente envía correos desde tus cuentas sin una tarjeta de confirmación. Ves cada correo enviado en el chat.",
+  "mobile.agent.autoContinue.label": "Continuar el trabajo sin terminar",
+  "mobile.agent.autoContinue.footer":
+    "Después de una respuesta, OpenBot comprueba si la solicitud está terminada y puede iniciar de nuevo el agente. Si está desactivado, el agente se detiene tras su respuesta.",
   "mobile.agent.planCard.label": "Mostrar el plan antes de tareas largas",
   "mobile.agent.planCard.footer":
     "Antes de una tarea larga, el agente muestra su plan. Empieza tras 10 s o cuando pulsas Iniciar.",
@@ -704,6 +707,15 @@ export const messages = {
   "mobile.agent.add.providerSetupManage": "Abre Proveedores para configurarlo y vuelve a crear el agente.",
   "mobile.agent.add.providerSetupAsk": "Pide al propietario del servidor que lo configure y vuelve a intentarlo.",
   "mobile.agent.add.openProviders": "Abrir Proveedores",
+  "mobile.agent.add.connecting": "Conectando con {server}. OpenBot creará el agente cuando haya conexión.",
+  "mobile.agent.add.otherProvider": "{unavailable} no está listo en este servidor. Este agente usará {provider}.",
+  "mobile.agent.add.noProviderReady":
+    "Ningún proveedor está listo en este servidor. Inicia sesión en uno o usa un modelo gratuito.",
+  "mobile.agent.add.noProviderReadyAsk":
+    "Ningún proveedor está listo en este servidor. Pide al propietario del servidor que configure uno.",
+  "mobile.agent.add.useFreeModel": "Usar un modelo gratuito",
+  "mobile.agent.add.useOther": "Usar {provider}",
+  "mobile.agent.add.useOtherHint": "Puedes usar {provider} para este agente ahora.",
   "mobile.agent.edit.loading": "Cargando agente…",
   "mobile.agent.edit.gone": "Este agente ya no está disponible en este host.",
   "mobile.agent.edit.failed": "OpenBot no pudo actualizar este agente.",
@@ -859,7 +871,7 @@ export const messages = {
     "Los mensajes de este chat se eliminan y el agente los olvida. Su configuración se mantiene.",
   "mobile.agent.deleteHistory.confirmTitle": "¿Eliminar el historial del chat con {name}?",
   "mobile.agent.deleteHistory.confirmBody":
-    "Todos los mensajes y archivos de este chat se eliminan de OpenBot y el agente los olvida. No se puede deshacer. Los hilos secundarios, las instrucciones, el modelo, las herramientas, las memorias, el espacio de trabajo y el navegador no cambian.",
+    "Todos los mensajes y archivos de este chat se eliminan de OpenBot y el agente los olvida. No se puede deshacer. Los hilos secundarios, las instrucciones, el modelo, las herramientas, las memorias, el espacio de trabajo y el navegador no cambian. OpenBot también elimina el historial que guarda el proveedor CLI. Una parte puede quedar: Codex solo archiva sus chats, algunos proveedores no pueden eliminar el suyo y un servidor con una versión anterior lo conserva.",
   "mobile.agent.deleteHistory.confirm": "Eliminar historial",
   "mobile.agent.deleteHistory.failed": "No se pudo eliminar el historial",
   "mobile.agent.deleteHistory.failedBody": "El host no pudo eliminar el historial.",

@@ -79,5 +79,7 @@ export function createWebUsageLimits(options: {
     startsOnBackup: (agentId: string) => (limits().agentsWaitingForBackup ?? []).includes(agentId),
     waited,
     wait: (agentId: string, resetsAt: number | null) => setWaited((current) => ({ ...current, [agentId]: resetsAt })),
+    askAgain: (agentId: string) =>
+      setWaited((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== agentId))),
   };
 }

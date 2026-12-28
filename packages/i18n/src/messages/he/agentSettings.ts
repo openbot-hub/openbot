@@ -217,7 +217,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "מחיקה",
   "agentSettings.deleteHistory.confirmTitle": "למחוק את היסטוריית הצ'אט עם {name}?",
   "agentSettings.deleteHistory.confirmDescription":
-    "כל ההודעות והקבצים של הצ'אט הזה יימחקו מ-OpenBot, והסוכן ישכח אותם. אי אפשר לבטל את הפעולה. שרשורים צדדיים, הוראות, מודל, כלים, זיכרונות, סביבת עבודה ודפדפן לא משתנים.",
+    "כל ההודעות והקבצים של הצ'אט הזה יימחקו מ-OpenBot, והסוכן ישכח אותם. אי אפשר לבטל את הפעולה. שרשורים צדדיים, הוראות, מודל, כלים, זיכרונות, סביבת עבודה ודפדפן לא משתנים. OpenBot מוחק גם את ההיסטוריה שספק ה-CLI שומר. חלק ממנה עשוי להישאר: Codex רק מעביר את הצ'אטים שלו לארכיון, חלק מהספקים לא יכולים למחוק את ההיסטוריה שלהם, ושרת עם גרסה ישנה יותר שומר אותה.",
   "agentSettings.deleteHistory.confirm": "מחיקת היסטוריה",
   "agentSettings.deleteHistory.failed": "לא ניתן למחוק את ההיסטוריה.",
   "agentSettings.deleteAgent.title": "מחיקת הסוכן",
@@ -269,6 +269,9 @@ export const messages = {
   "agentSettings.agentNewChat.title": "הסוכן מתחיל צ'אטים חדשים",
   "agentSettings.agentNewChat.description":
     "לאפשר לסוכן להתחיל צ'אט חדש כשהצ'אט שלו מתארך. קודם הוא שומר הערות. גם סוכנים אחרים יכולים להתחיל לו צ'אט חדש.",
+  "agentSettings.autoContinue.title": "המשך עבודה שלא הושלמה",
+  "agentSettings.autoContinue.description":
+    "אחרי תשובה, OpenBot בודק אם הבקשה הושלמה ויכול להפעיל את הסוכן שוב. כשהאפשרות כבויה, הסוכן עוצר אחרי התשובה שלו.",
   "agentSettings.quickAcknowledgement.title": "הצגת התוכנית לפני משימות ארוכות",
   "agentSettings.quickAcknowledgement.description": "לפני משימה ארוכה, הסוכן מציג את התוכנית שלו.",
   "agentSettings.emailSendWithoutAsking.title": "שליחת אימייל בלי לשאול",

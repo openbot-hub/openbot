@@ -30,6 +30,8 @@ export const messages = {
   "error.provider.acpSettingsTimedOut": "{provider} non ha risposto in tempo. Riprova tra un momento.",
   "error.provider.acpPlanUsedUp":
     "{provider} segnala che il tuo piano è esaurito. Scegli un altro modello o passa a un piano {provider} superiore.",
+  "error.provider.acpPaymentNeeded":
+    "{provider} chiede un metodo di pagamento per continuare. Controlla l'utilizzo e le impostazioni di pagamento del tuo account {provider}, oppure scegli un altro modello.",
   "error.provider.acpMcpNotLoaded":
     "{provider} non ha caricato gli strumenti di OpenBot, quindi questo agente non può usarli né contattare i suoi compagni. Una policy del team {provider} può bloccare i server MCP locali. Chiedi all’amministratore del team di consentirli, poi riprova.",
   "error.provider.acpToolsNotLoaded":
@@ -281,6 +283,8 @@ export const messages = {
   "error.provider.cliActivateFailed": "Attivazione della CLI gestita non riuscita.",
   "error.provider.noMainlandChinaSignIn": "{provider} non ha un accesso per la Cina continentale.",
   "error.provider.cliNewVersionNotStarted": "La nuova versione non si è avviata.",
+  "error.provider.cliVersionNotStarted":
+    "La versione {version} non si avvia su questo computer. OpenBot mantiene la versione che funziona.",
   "error.provider.cliBusyReconnect":
     "La CLI di {provider} sta lavorando a un turno. Aspetta che finisca, poi riconnetti.",
   "error.provider.signOutBusyAgents":
@@ -362,6 +366,8 @@ export const messages = {
     "Il piano del provider del modello accetta solo {limit} token al minuto. Questo messaggio richiede {requested} token, perché contiene anche le istruzioni e gli strumenti dell'agente. Aspettare o scrivere un messaggio più breve non risolve. Scegli un altro modello oppure un piano più grande nell'account del provider.",
   "error.provider.opencodeFreeLimit":
     "I modelli gratuiti di OpenCode hanno raggiunto il limite di utilizzo. Tutti i modelli gratuiti condividono questo limite. Per continuare, incolla una chiave OpenCode Go nelle impostazioni di OpenCode, oppure scegli un modello di un altro provider.",
+  "error.provider.opencodeFreeLimitWithGo":
+    "I modelli gratuiti di OpenCode hanno raggiunto il limite di utilizzo. Tutti i modelli gratuiti condividono questo limite. Il tuo spazio di lavoro ha OpenCode Go. Per continuare, scegli un modello OpenCode Go o un modello di un altro provider.",
   "error.provider.opencodeFreeLimitResetMinutes": {
     one: "I modelli gratuiti di OpenCode hanno raggiunto il limite di utilizzo comune. Non è legato a nessun account e si azzera tra circa {count} minuto. Per continuare subito, incolla una chiave OpenCode Go nelle impostazioni di OpenCode, oppure scegli un modello di un altro provider.",
     other:
@@ -520,8 +526,6 @@ export const messages = {
     "Gemini si è fermato a causa di un errore. Invia di nuovo il messaggio. Se si ferma ancora, scegli un altro modello o un altro provider.",
   "error.provider.antigravityConnectionLost":
     "Gemini ha perso la connessione con il suo agente e si è fermato. Invia un messaggio per continuare.",
-  "error.provider.grokServiceFailure":
-    "Il servizio Grok è occupato o ha un errore. Riprova tra qualche minuto o scegli un altro modello.",
   "error.provider.grokConnectionFailed":
     "Grok non riesce a connettersi al suo servizio. Controlla la connessione a internet, poi invia di nuovo il messaggio.",
   "error.provider.grokRefused":
@@ -648,6 +652,14 @@ export const messages = {
     "Codex non ha potuto continuare questa chat, perché un passaggio nella sua cronologia salvata è incompleto. Il tuo prossimo messaggio andrà a una nuova sessione di Codex con la cronologia della chat. Riprova.",
   "error.provider.codexRequestRefused":
     "{provider} ha rifiutato la richiesta di questa chat senza indicarne la causa. Può succedere in una chat lunga con molte immagini. OpenBot ha avviato una nuova sessione {provider} con la cronologia della chat. Riprova.",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider} ha bloccato questo messaggio per le sue regole di sicurezza: {reason} Invia di nuovo la richiesta con parole diverse. Se {provider} continua a bloccare, avvia una nuova chat.",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider} ha bloccato questo messaggio per le sue regole di sicurezza: {reason} Invia di nuovo la richiesta con parole diverse. Se {provider} continua a bloccare, usa la chat principale o un nuovo thread secondario.",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider} ha bloccato questo messaggio per le sue regole di sicurezza: {reason} Invia di nuovo la richiesta con parole diverse. Se {provider} continua a bloccare, avvia una nuova conversazione nelle impostazioni del canale.",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider} ha bloccato questo messaggio per le sue regole di sicurezza: {reason} Invia di nuovo la richiesta con parole diverse. Se {provider} continua a bloccare, scegli un altro provider per l'agente.",
   "error.provider.codexSafetyBlocked":
     "{provider} ha bloccato questo messaggio per le sue regole di sicurezza: {reason} L'agente non vede più questo messaggio, quindi non blocca i tuoi prossimi messaggi. Invia di nuovo la richiesta con parole diverse.",
   "error.provider.codexSafetyBlockedKept":
@@ -768,6 +780,8 @@ export const messages = {
     "L’account {provider} della chiave API salvata non ha credito. Aggiungi credito all’account, poi riprova.",
   "error.provider.keyProviderLowCredit":
     "L’account {provider} della chiave API salvata non ha credito sufficiente per una risposta di questo modello. Aggiungi credito all’account o scegli un altro modello, poi riprova.",
+  "error.provider.modelServiceFailure":
+    "Il servizio {provider} è occupato o ha un errore. Riprova tra qualche minuto o scegli un altro modello.",
   "error.provider.modelServiceRefused":
     "Il servizio del modello ha rifiutato la richiesta. Scegli un altro modello o controlla il tuo accesso a questo modello presso il servizio.",
   "error.provider.modelServiceRefusedReason":
@@ -927,7 +941,6 @@ export const messages = {
   "error.provider.museUnexpectedProvider": "Il provider di modelli restituito da Muse Code non è quello previsto.",
   "error.provider.museNoActiveTurn": "Muse Code non ha alcun turno attivo da indirizzare.",
   "error.provider.museInvalidProtocol": "La risposta di protocollo restituita da Muse Code non è valida.",
-  "error.provider.museNotStarted": "Avvio di Muse Code non riuscito.",
   "error.provider.museNativeWindows": "Su Windows Muse Code richiede un eseguibile nativo.",
   "error.provider.museStartTimeout": "Tempo scaduto per l'inizializzazione di Muse Code.",
   "error.provider.museStartStopped": "Muse Code si è fermato durante l’inizializzazione.",

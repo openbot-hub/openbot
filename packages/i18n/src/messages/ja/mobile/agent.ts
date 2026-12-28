@@ -481,6 +481,9 @@ export const messages = {
   "mobile.agent.emailSend.label": "確認せずにメールを送信",
   "mobile.agent.emailSend.footer":
     "エージェントは確認カードなしでアカウントからメールを送信します。送信した各メールはチャットに表示されます。",
+  "mobile.agent.autoContinue.label": "未完了の作業を続ける",
+  "mobile.agent.autoContinue.footer":
+    "返信のあと、OpenBotが依頼の完了を確認し、エージェントを再開することがあります。オフにすると、エージェントは返信後に停止します。",
   "mobile.agent.planCard.label": "長いタスクの前に計画を表示",
   "mobile.agent.planCard.footer":
     "長いタスクの前に、エージェントが計画を表示します。10 秒後、または開始を押すと始まります。",
@@ -702,6 +705,16 @@ export const messages = {
   "mobile.agent.add.providerSetupManage": "プロバイダーを開いて設定してから、もう一度エージェントを作成してください。",
   "mobile.agent.add.providerSetupAsk": "サーバーのオーナーに設定を依頼してから、もう一度お試しください。",
   "mobile.agent.add.openProviders": "プロバイダーを開く",
+  "mobile.agent.add.connecting": "{server} に接続しています。接続が完了すると、OpenBot がエージェントを作成します。",
+  "mobile.agent.add.otherProvider":
+    "このサーバーでは {unavailable} の準備ができていません。このエージェントは {provider} を使用します。",
+  "mobile.agent.add.noProviderReady":
+    "このサーバーには準備ができたプロバイダーがありません。プロバイダーにサインインするか、無料モデルを使用してください。",
+  "mobile.agent.add.noProviderReadyAsk":
+    "このサーバーには準備ができたプロバイダーがありません。サーバーの所有者に設定を依頼してください。",
+  "mobile.agent.add.useFreeModel": "無料モデルを使用",
+  "mobile.agent.add.useOther": "{provider} を使用",
+  "mobile.agent.add.useOtherHint": "このエージェントには今すぐ {provider} を使用できます。",
   "mobile.agent.edit.loading": "エージェントを読み込んでいます…",
   "mobile.agent.edit.gone": "このエージェントは、このホストで利用できなくなりました。",
   "mobile.agent.edit.failed": "OpenBot はこのエージェントを更新できませんでした。",
@@ -848,7 +861,7 @@ export const messages = {
   "mobile.agent.deleteHistory.footer": "このチャットのメッセージを削除し、エージェントも忘れます。設定は残ります。",
   "mobile.agent.deleteHistory.confirmTitle": "{name} とのチャット履歴を削除しますか？",
   "mobile.agent.deleteHistory.confirmBody":
-    "このチャットのすべてのメッセージとファイルをOpenBotから削除し、エージェントも忘れます。元に戻せません。サイドスレッド、指示、モデル、ツール、メモリー、ワークスペース、ブラウザーは変わりません。",
+    "このチャットのすべてのメッセージとファイルをOpenBotから削除し、エージェントも忘れます。元に戻せません。サイドスレッド、指示、モデル、ツール、メモリー、ワークスペース、ブラウザーは変わりません。CLI プロバイダーが保存している履歴も OpenBot が削除します。一部は残ることがあります。Codex はチャットをアーカイブするだけで、履歴を削除できないプロバイダーもあり、古いバージョンのサーバーでは履歴が残ります。",
   "mobile.agent.deleteHistory.confirm": "履歴を削除",
   "mobile.agent.deleteHistory.failed": "履歴を削除できませんでした",
   "mobile.agent.deleteHistory.failedBody": "ホストは履歴を削除できませんでした。",

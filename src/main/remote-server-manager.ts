@@ -146,7 +146,7 @@ import {
   NOTIFICATION_RULES_ROUTES,
 } from "@openbot/contracts/team-protocol/notification-rules-v1";
 import { PROVIDER_MODEL_SOURCE_CAPABILITY } from "@openbot/contracts/team-protocol/provider-model-source-v1";
-import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
+import { TEAM_SIDE_ROUTE_WRITE_OPTIONS, teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
 import { STUDIO_HISTORY_ROUTE } from "@openbot/contracts/team-protocol/studio-history-v1";
 import type { SyncClientMessage } from "@openbot/contracts/team-protocol/sync-v1";
 import {
@@ -184,6 +184,7 @@ import type { HostedServerDesktopService } from "./hosted-server-service";
 import type { PreferenceFileFailure } from "./preference-file";
 import {
   decodeAgentNotificationLevelsFromHost,
+  decodeAgentSummaries,
   decodeAgentSummary,
   decodeDraftAttachment,
   decodeDuplicateAgentResultFromHost,
@@ -217,7 +218,7 @@ import { type RemotePicture, RemotePictureCache } from "./remote-picture-cache";
 import { type RemoteRequestInit, RemoteServerClient } from "./remote-server-client";
 import { DAMAGED_LOCAL_DATABASE_REFERENCE } from "./remote-server-connection-status";
 import { RemoteServerConnections } from "./remote-server-connections";
-import { RemoteProtocolError, RemoteRequestError } from "./remote-server-errors";
+import { RemoteRequestError } from "./remote-server-errors";
 import { RemoteEventRefresh } from "./remote-server-event-refresh";
 import { RemoteEventStream } from "./remote-server-event-stream";
 import {
@@ -226,7 +227,7 @@ import {
   reconcileWebRtcHosts,
   verifyHostKeySignature,
 } from "./remote-server-host-directory";
-import { requestJson, throwRemoteResponseError } from "./remote-server-http";
+import { requestJson, throwRemoteResponseError, toRemoteFailure } from "./remote-server-http";
 import { RemotePresenceCache } from "./remote-server-presence";
 import { RemoteServerStore, type StoredRemoteServerView, type TokenCipher } from "./remote-server-store";
 import type { StoredRemoteServer } from "./remote-server-stored-shape";
@@ -360,6 +361,7 @@ const INSTANCE_TRANSFER_PART_IDLE_MS = 90_000;
 const HOST_RESTART_RETRY_MS = 30 * 60_000;
 const REMOTE_PICTURES_DIRECTORY = "remote-pictures";
 const REMOTE_AGENTS_SYNC_WAIT_MS = 15_000;
+const AGENT_LOOKS_WAIT_MS = 1_000;
 function savedComputerName(name: string): string | undefined {
   try {
     return clientComputerName(name);
@@ -379,6 +381,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   readonly #platform: Layer.Layer<RemoteRequest>;
   #stopped = false;
   readonly #operations = new Set<Deferred.Deferred<void>>();
+  readonly #agentLooks = new Map<string, Deferred.Deferred<void>>();
   #stopping: Deferred.Deferred<void, RemoteWorkflowError> | null = null;
   readonly #store: RemoteServerStore;
   readonly #connections: RemoteServerConnections;
@@ -412,6 +415,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   #localMemberLimit: Pick<ServerSummary, "memberLimit" | "licenseRaisesMemberLimit"> = {};
   #keyChangedAt = new Map<string, number>();
   #accountHidden: ReadonlyMap<string, boolean> = new Map();
+  #accountListed = false;
   #thisComputerServers: ReadonlySet<string> = new Set();
   #chatWindowServerIds: ReadonlySet<string> = new Set();
   #registeredThisComputerServers: ReadonlySet<string> = new Set();
@@ -989,6 +993,10 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       });
   }
 
+  accountServerIds(): string[] | null {
+    return this.#accountListed ? this.#store.servers.map((server) => server.id) : null;
+  }
+
   cachedNotificationLevels(serverId: string): AgentNotificationLevelsSnapshot {
     if (serverId === LOCAL_SERVER_ID) return this.#localLevels?.snapshot() ?? EMPTY_AGENT_NOTIFICATION_LEVELS;
     return this.#syncedLevels.get(serverId) ?? EMPTY_AGENT_NOTIFICATION_LEVELS;
@@ -1119,8 +1127,41 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     return new RemoteWorkflowError({ cause: new Error(sourceText("error.team.notificationRulesUnsupported")) });
   }
 
-  withAgentColors(serverId: string, agents: ClientAgentSummary[]): ClientAgentSummary[] {
+  readonly listAgents = Effect.fn("RemoteManager.listAgents")(function* (this: RemoteServerManager, serverId: string) {
+    const looks = this.#readAgentLooks(serverId);
+    const agents = yield* this.sync.settledOrRequest(
+      serverId,
+      "workspace",
+      "agents",
+      () => this.sync.agents.values(serverId),
+      () => this.request(serverId, TEAM_API_ROUTES.agents.all, decodeAgentSummaries),
+    );
+    this.#refresh.startRoster(serverId, agents);
+    yield* Deferred.await(looks).pipe(Effect.timeoutOption(AGENT_LOOKS_WAIT_MS));
     return this.#refresh.withAgentColors(serverId, agents);
+  }).bind(this);
+
+  #readAgentLooks(serverId: string): Deferred.Deferred<void> {
+    const running = this.#agentLooks.get(serverId);
+    if (running) return running;
+    const done = Deferred.makeUnsafe<void>();
+    this.#agentLooks.set(serverId, done);
+    this.#background(
+      Effect.all(
+        [this.readAgentColors(serverId), this.readChatColors(serverId), this.readAgentVoices(serverId)].map((read) =>
+          read.pipe(Effect.catch(() => Effect.void)),
+        ),
+        { concurrency: "unbounded", discard: true },
+      ).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            this.#agentLooks.delete(serverId);
+            Deferred.doneUnsafe(done, Effect.void);
+          }),
+        ),
+      ),
+    );
+    return done;
   }
 
   agentWithColor(serverId: string, agent: ClientAgentSummary): ClientAgentSummary {
@@ -1552,17 +1593,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
           accountTicket,
         },
         ...this.#client.requestProtocol(verifiedIdentity.compatibility),
-      }).pipe(
-        Effect.mapError(
-          (failure) =>
-            new RemoteWorkflowError({
-              cause:
-                failure instanceof RemoteRequestError || failure instanceof RemoteProtocolError
-                  ? failure
-                  : failure.cause,
-            }),
-        ),
-      );
+      }).pipe(Effect.mapError(toRemoteFailure));
       const stored: StoredRemoteServer = {
         id: invite.serverId,
         name: verifiedIdentity.serverName,
@@ -1658,17 +1689,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         method: "POST",
         body: { username: input.username, password: input.password },
         ...this.#client.requestProtocol(verifiedIdentity.compatibility),
-      }).pipe(
-        Effect.mapError(
-          (failure) =>
-            new RemoteWorkflowError({
-              cause:
-                failure instanceof RemoteRequestError || failure instanceof RemoteProtocolError
-                  ? failure
-                  : failure.cause,
-            }),
-        ),
-      );
+      }).pipe(Effect.mapError(toRemoteFailure));
       const stored: StoredRemoteServer = {
         id: input.serverId,
         name: verifiedIdentity.serverName,
@@ -1753,17 +1774,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         method: "POST",
         body: { inviteToken: invite.token },
         ...this.#client.requestProtocol(identity.compatibility),
-      }).pipe(
-        Effect.mapError(
-          (failure) =>
-            new RemoteWorkflowError({
-              cause:
-                failure instanceof RemoteRequestError || failure instanceof RemoteProtocolError
-                  ? failure
-                  : failure.cause,
-            }),
-        ),
-      );
+      }).pipe(Effect.mapError(toRemoteFailure));
       return {
         serverId: invite.serverId,
         serverName: identity.serverName,
@@ -1789,17 +1800,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
           method: "POST",
           body: { accountTicket },
           ...this.#client.requestProtocol(identity.compatibility),
-        }).pipe(
-          Effect.mapError(
-            (failure) =>
-              new RemoteWorkflowError({
-                cause:
-                  failure instanceof RemoteRequestError || failure instanceof RemoteProtocolError
-                    ? failure
-                    : failure.cause,
-              }),
-          ),
-        );
+        }).pipe(Effect.mapError(toRemoteFailure));
         this.#connections.setCompatibility(server.id, identity.compatibility);
         this.#connections.clearIssue(server.id);
         const signedIn = yield* this.#store.update(server.id, {
@@ -2143,7 +2144,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     function* (
       this: RemoteServerManager,
       agentId: string,
-      serverId = this.#store.activeServerId,
+      serverId: string,
     ): Effect.fn.Return<DuplicateAgentResult, RemoteWorkflowError, RemoteRequest> {
       const duplicate = this.#duplicateIds([serverId, agentId]);
       return yield* this.request(
@@ -2164,7 +2165,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   ).bind(this);
 
   listAgentConversationReads(
-    serverId = this.#store.activeServerId,
+    serverId: string,
   ): Effect.Effect<Record<string, ConversationReadState>, RemoteWorkflowError> {
     return this.sync.settledOrRequest(
       serverId,
@@ -2177,7 +2178,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
 
   readAgentConversation(
     agentId: string,
-    serverId = this.#store.activeServerId,
+    serverId: string,
   ): Effect.Effect<ConversationWithReadState, RemoteWorkflowError> {
     return this.request(serverId, TEAM_API_ROUTES.agent.conversation(agentId), decodeConversationWithReadState);
   }
@@ -2186,7 +2187,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     agentId: string,
     anchor: ConversationPageAnchor = { type: "latest" },
     limit = 50,
-    serverId = this.#store.activeServerId,
+    serverId: string,
     openingChat = false,
   ): Effect.Effect<ConversationPage, RemoteWorkflowError> {
     return this.request(
@@ -2201,10 +2202,10 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
 
   searchAgentConversationMessages(
     query: string,
-    agentId?: string,
-    cursor?: string,
+    agentId: string | undefined,
+    cursor: string | undefined,
     limit = 100,
-    serverId = this.#store.activeServerId,
+    serverId: string,
     includeSideThreads = false,
   ): Effect.Effect<ConversationSearchPage, RemoteWorkflowError> {
     if (includeSideThreads && this.supportsCapability(serverId, THREAD_MESSAGE_SEARCH_CAPABILITY)) {
@@ -2231,7 +2232,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
 
   markAgentConversationRead(
     input: MarkConversationReadInput,
-    serverId = this.#store.activeServerId,
+    serverId: string,
   ): Effect.Effect<ConversationReadState, RemoteWorkflowError> {
     return this.request(serverId, TEAM_API_ROUTES.agent.conversationRead(input.agentId), decodeConversationReadState, {
       method: "POST",
@@ -2342,39 +2343,32 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#events.send(serverId, { type: "team-typing", ...input });
   }).bind(this);
 
-  listDirectThreads(serverId = this.#store.activeServerId): Effect.Effect<DirectThreadSummary[], RemoteWorkflowError> {
-    return this.request(serverId, TEAM_API_ROUTES.direct.threads, decodeDirectThreadSummaries);
+  listDirectThreads(): Effect.Effect<DirectThreadSummary[], RemoteWorkflowError> {
+    return this.request(this.#store.activeServerId, TEAM_API_ROUTES.direct.threads, decodeDirectThreadSummaries);
   }
 
   readDirectConversationPage(
     memberId: string,
     anchor: DirectConversationPageAnchor = { type: "latest" },
     limit = 50,
-    serverId = this.#store.activeServerId,
   ): Effect.Effect<DirectConversationPage, RemoteWorkflowError> {
     return this.request(
-      serverId,
+      this.#store.activeServerId,
       `${TEAM_API_ROUTES.direct.conversationPage(memberId)}${pageQuery(anchor, limit)}`,
       decodeDirectConversationPage,
     );
   }
 
-  sendDirectMessage(
-    input: SendDirectMessageInput,
-    serverId = this.#store.activeServerId,
-  ): Effect.Effect<DirectMessage, RemoteWorkflowError> {
-    return this.request(serverId, TEAM_API_ROUTES.direct.messages, decodeDirectMessage, {
+  sendDirectMessage(input: SendDirectMessageInput): Effect.Effect<DirectMessage, RemoteWorkflowError> {
+    return this.request(this.#store.activeServerId, TEAM_API_ROUTES.direct.messages, decodeDirectMessage, {
       method: "POST",
       body: input,
     });
   }
 
-  markDirectRead(
-    input: MarkDirectReadInput,
-    serverId = this.#store.activeServerId,
-  ): Effect.Effect<DirectConversationReadState, RemoteWorkflowError> {
+  markDirectRead(input: MarkDirectReadInput): Effect.Effect<DirectConversationReadState, RemoteWorkflowError> {
     return this.request(
-      serverId,
+      this.#store.activeServerId,
       TEAM_API_ROUTES.direct.conversationRead(input.memberId),
       decodeDirectConversationReadState,
       { method: "POST", body: { throughSequence: input.throughSequence } },
@@ -2562,7 +2556,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       name: string,
       mimeType: string,
       bytes: Uint8Array,
-      serverId = this.#store.activeServerId,
+      serverId: string,
       requestId?: string,
     ): Effect.fn.Return<DraftAttachment, RemoteWorkflowError, RemoteRequest> {
       const server = yield* remoteDecode(() => this.#store.require(serverId));
@@ -2608,6 +2602,25 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#attachments.finishDraft(serverId, draftId, fileId);
   }
 
+  readonly #postTransfer = Effect.fnUntraced(function* (
+    this: RemoteServerManager,
+    server: StoredRemoteServer,
+    route: string,
+    contentType: string,
+    body: string | Buffer<ArrayBuffer>,
+  ) {
+    const url = new URL(route, server.apiUrl);
+    const response = yield* this.#client.fetch(
+      server,
+      url,
+      { method: "POST", headers: { "Content-Type": contentType }, body },
+      true,
+      AGENT_IMPORT_UPLOAD_TIMEOUT_MS,
+    );
+    yield* this.#rejectHostError(response, url);
+    return yield* remoteCall(() => response.json());
+  }).bind(this);
+
   readonly stageAgentImport = Effect.fn("RemoteManager.stageAgentImport")(
     function* (
       this: RemoteServerManager,
@@ -2615,15 +2628,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       bytes: Uint8Array,
     ): Effect.fn.Return<AgentImportPreview, RemoteWorkflowError, RemoteRequest> {
       const server = yield* remoteDecode(() => this.#store.require(serverId));
-      const url = new URL(AGENT_IMPORT_ROUTES.stage, server.apiUrl);
-      const response = yield* this.#client.fetch(
-        server,
-        url,
-        { method: "POST", headers: { "Content-Type": "application/zip" }, body: Buffer.from(bytes) },
-        true,
-        AGENT_IMPORT_UPLOAD_TIMEOUT_MS,
-      );
-      const value = yield* remoteCall(() => response.json());
+      const value = yield* this.#postTransfer(server, AGENT_IMPORT_ROUTES.stage, "application/zip", Buffer.from(bytes));
       return yield* remoteDecode(() => decodeRemoteAgentImportPreview(value));
     },
     (operation) => this.#owned(operation),
@@ -2637,20 +2642,12 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       size: number,
     ): Effect.fn.Return<AgentImportPreview, RemoteWorkflowError, RemoteRequest> {
       const server = yield* remoteDecode(() => this.#store.require(serverId));
-      const post = (route: string, contentType: string, body: string | Buffer<ArrayBuffer>) =>
-        Effect.gen({ self: this }, function* () {
-          const url = new URL(route, server.apiUrl);
-          const response = yield* this.#client.fetch(
-            server,
-            url,
-            { method: "POST", headers: { "Content-Type": contentType }, body },
-            true,
-            AGENT_IMPORT_UPLOAD_TIMEOUT_MS,
-          );
-          yield* this.#rejectHostError(response, url);
-          return yield* remoteCall(() => response.json());
-        });
-      const opened = yield* post(AGENT_IMPORT_V2_ROUTES.open, "application/json", JSON.stringify({ size }));
+      const opened = yield* this.#postTransfer(
+        server,
+        AGENT_IMPORT_V2_ROUTES.open,
+        "application/json",
+        JSON.stringify({ size }),
+      );
       const uploadId = yield* remoteDecode(() => {
         if (!isDynamicRecord(opened) || typeof opened.uploadId !== "string")
           throw new Error("The server answered an invalid upload.");
@@ -2659,19 +2656,29 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       yield* Effect.acquireUseRelease(
         remoteCall(() => open(path, "r")),
         (file) =>
-          Effect.gen(function* () {
+          Effect.gen({ self: this }, function* () {
             for (let offset = 0; offset < size; ) {
               const part = Buffer.alloc(Math.min(AGENT_IMPORT_V2_CHUNK_BYTES, size - offset));
               const { bytesRead } = yield* remoteCall(() => file.read(part, 0, part.length, offset));
               if (bytesRead === 0)
                 return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.import.exportChanged")) });
-              yield* post(agentImportV2ChunkPath(uploadId, offset), "application/zip", part.subarray(0, bytesRead));
+              yield* this.#postTransfer(
+                server,
+                agentImportV2ChunkPath(uploadId, offset),
+                "application/zip",
+                part.subarray(0, bytesRead),
+              );
               offset += bytesRead;
             }
           }),
         (file) => remoteCall(() => file.close()).pipe(Effect.ignore),
       );
-      const value = yield* post(AGENT_IMPORT_V2_ROUTES.stage, "application/json", JSON.stringify({ uploadId }));
+      const value = yield* this.#postTransfer(
+        server,
+        AGENT_IMPORT_V2_ROUTES.stage,
+        "application/json",
+        JSON.stringify({ uploadId }),
+      );
       return yield* remoteDecode(() => decodeRemoteAgentImportPreview(value));
     },
     (operation) => this.#owned(operation),
@@ -2684,16 +2691,12 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       bytes: Uint8Array,
     ): Effect.fn.Return<InstanceTransferPreview, RemoteWorkflowError, RemoteRequest> {
       const server = yield* remoteDecode(() => this.#store.require(serverId));
-      const url = new URL(INSTANCE_TRANSFER_ROUTES.stage, server.apiUrl);
-      const response = yield* this.#client.fetch(
+      const value = yield* this.#postTransfer(
         server,
-        url,
-        { method: "POST", headers: { "Content-Type": "application/zip" }, body: Buffer.from(bytes) },
-        true,
-        AGENT_IMPORT_UPLOAD_TIMEOUT_MS,
+        INSTANCE_TRANSFER_ROUTES.stage,
+        "application/zip",
+        Buffer.from(bytes),
       );
-      yield* this.#rejectHostError(response, url);
-      const value = yield* remoteCall(() => response.json());
       return yield* remoteDecode(() => decodeRemoteInstanceTransferPreview(value));
     },
     (operation) => this.#owned(operation),
@@ -2788,7 +2791,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       this: RemoteServerManager,
       agentId: string,
       image: AvatarImageInput | null,
-      serverId = this.#store.activeServerId,
+      serverId: string,
     ): Effect.fn.Return<ClientAgentSummary, RemoteWorkflowError, RemoteRequest> {
       const server = yield* remoteDecode(() => this.#store.require(serverId));
       const url = new URL(TEAM_API_ROUTES.agent.avatar(agentId), server.apiUrl);
@@ -2813,7 +2816,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     function* (
       this: RemoteServerManager,
       agentId: string,
-      serverId = this.#store.activeServerId,
+      serverId: string,
       version?: string,
     ): Effect.fn.Return<RemotePicture, RemoteWorkflowError, RemoteRequest> {
       const server = yield* remoteDecode(() => this.#store.require(serverId));
@@ -2881,16 +2884,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       const path = `${url.pathname}${url.search}`;
       const json = yield* remoteCall(() => response.json());
       const value = yield* remoteDecode(() =>
-        teamSideRouteCodec(path)?.response(path, response.status, json, {
-          channelIsolation: true,
-          channelPicture: true,
-          channelBrowser: true,
-          channelTaskRetry: true,
-          channelParallelLimit: true,
-          channelAssignmentLimit: true,
-          providerManyAccounts: true,
-          providerManyAccountsV2: true,
-        }),
+        teamSideRouteCodec(path)?.response(path, response.status, json, TEAM_SIDE_ROUTE_WRITE_OPTIONS),
       );
       if (!response.ok) {
         const error = isDynamicRecord(value) && isString(value.error) ? value.error : null;
@@ -2981,7 +2975,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     function* (
       this: RemoteServerManager,
       attachmentId: string,
-      serverId = this.#store.activeServerId,
+      serverId: string,
       preview = false,
       size?: number,
       queued = preview,
@@ -3180,7 +3174,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     function* (
       this: RemoteServerManager,
       sharedPath: string,
-      serverId = this.#store.activeServerId,
+      serverId: string,
       maxBytes?: number,
     ): Effect.fn.Return<{ bytes: Uint8Array; name: string }, RemoteWorkflowError, RemoteRequest> {
       const server = yield* remoteDecode(() => this.#store.require(serverId));
@@ -3248,7 +3242,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       this: RemoteServerManager,
       agentId: string,
       workspacePath: string,
-      serverId = this.#store.activeServerId,
+      serverId: string,
       maxBytes?: number,
       exactPath = false,
     ): Effect.fn.Return<{ bytes: Uint8Array; name: string }, RemoteWorkflowError, RemoteRequest> {
@@ -3304,8 +3298,9 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     function* (this: RemoteServerManager): Effect.fn.Return<void, RemoteWorkflowError, RemoteRequest> {
       const transport = this.#webrtcTransport;
 
-      if (this.#accountHidden.size > 0) {
+      if (this.#accountHidden.size > 0 || this.#accountListed) {
         this.#accountHidden = new Map();
+        this.#accountListed = false;
         this.#emitChanged();
       }
       this.#attachments.clear();
@@ -3384,6 +3379,10 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     }
     for (const serverId of staleTransportHostIds) this.#clearServerConnectionState(serverId);
     yield* this.#store.replaceServers(servers);
+    if (!this.#accountListed) {
+      this.#accountListed = true;
+      this.#emitChanged();
+    }
   });
 
   #handleWebRtcEvent(serverId: string, event: AgentEvent | TeamRealtimeEvent | AgentTaskConversationChangeEvent): void {
@@ -3399,7 +3398,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     else if (event.type === "machine-alert") this.emit("machineAlert", serverId, event);
     else if (event.type === "live-voice") this.emit("liveVoice", serverId, event);
     else if (event.type === "gemini-live-voice") this.emit("geminiLive", serverId, event);
-    else if (event.type === "client-browser-command") return;
+    else if (event.type === "client-browser-command" || event.type === "spoken-reply") return;
     else if (event.type === "client-computer-command") this.emit("clientComputerCommand", serverId, event);
     else this.#background(this.#owned(this.#refresh.forward(serverId, event)));
   }

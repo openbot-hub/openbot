@@ -492,6 +492,9 @@ export const messages = {
   "mobile.agent.emailSend.label": "Envoyer des e-mails sans demander",
   "mobile.agent.emailSend.footer":
     "L'agent envoie des e-mails depuis vos comptes sans carte de confirmation. Vous voyez chaque e-mail envoyé dans le chat.",
+  "mobile.agent.autoContinue.label": "Continuer le travail inachevé",
+  "mobile.agent.autoContinue.footer":
+    "Après une réponse, OpenBot vérifie si la demande est terminée et peut relancer l’agent. Si cette option est désactivée, l’agent s’arrête après sa réponse.",
   "mobile.agent.planCard.label": "Montrer le plan avant les longues tâches",
   "mobile.agent.planCard.footer":
     "Avant une longue tâche, l’agent montre son plan. Il commence après 10 s ou quand vous appuyez sur Démarrer.",
@@ -723,6 +726,15 @@ export const messages = {
   "mobile.agent.add.providerSetupManage": "Ouvrez Fournisseurs pour le configurer, puis créez à nouveau l’agent.",
   "mobile.agent.add.providerSetupAsk": "Demandez au propriétaire du serveur de le configurer, puis réessayez.",
   "mobile.agent.add.openProviders": "Ouvrir Fournisseurs",
+  "mobile.agent.add.connecting": "Connexion à {server}. OpenBot créera l’agent une fois la connexion établie.",
+  "mobile.agent.add.otherProvider": "{unavailable} n’est pas prêt sur ce serveur. Cet agent utilisera {provider}.",
+  "mobile.agent.add.noProviderReady":
+    "Aucun fournisseur n’est prêt sur ce serveur. Connectez-vous à l’un d’eux ou utilisez un modèle gratuit.",
+  "mobile.agent.add.noProviderReadyAsk":
+    "Aucun fournisseur n’est prêt sur ce serveur. Demandez au propriétaire du serveur d’en configurer un.",
+  "mobile.agent.add.useFreeModel": "Utiliser un modèle gratuit",
+  "mobile.agent.add.useOther": "Utiliser {provider}",
+  "mobile.agent.add.useOtherHint": "Vous pouvez utiliser {provider} pour cet agent dès maintenant.",
   "mobile.agent.edit.loading": "Chargement de l’agent…",
   "mobile.agent.edit.gone": "Cet agent n’est plus disponible sur cet hôte.",
   "mobile.agent.edit.failed": "OpenBot n’a pas pu mettre à jour cet agent.",
@@ -879,7 +891,7 @@ export const messages = {
     "Les messages de cette discussion sont supprimés et l’agent les oublie. Sa configuration reste.",
   "mobile.agent.deleteHistory.confirmTitle": "Supprimer l’historique de la discussion avec {name} ?",
   "mobile.agent.deleteHistory.confirmBody":
-    "Tous les messages et fichiers de cette discussion sont supprimés d’OpenBot et l’agent les oublie. Cette action est irréversible. Les fils secondaires, les instructions, le modèle, les outils, les mémoires, l’espace de travail et le navigateur ne changent pas.",
+    "Tous les messages et fichiers de cette discussion sont supprimés d’OpenBot et l’agent les oublie. Cette action est irréversible. Les fils secondaires, les instructions, le modèle, les outils, les mémoires, l’espace de travail et le navigateur ne changent pas. OpenBot supprime aussi l’historique conservé par le fournisseur CLI. Une partie peut rester : Codex archive seulement ses discussions, certains fournisseurs ne peuvent pas supprimer le leur, et un serveur avec une version plus ancienne le conserve.",
   "mobile.agent.deleteHistory.confirm": "Supprimer l’historique",
   "mobile.agent.deleteHistory.failed": "Impossible de supprimer l’historique",
   "mobile.agent.deleteHistory.failedBody": "L’hôte n’a pas pu supprimer l’historique.",

@@ -83,6 +83,8 @@ export const messages = {
     "移行ファイルは 64 GB 未満、かつ 500,000 ファイル未満である必要があります。ワークスペースのファイルをオフにするか、エクスポートするエージェントを減らしてください。",
   "error.import.transferHostUpdate":
     "このサーバーが受け付ける移行ファイルは 2 GB 未満、かつ 50,000 ファイル未満です。より大きなファイルを送るには、サーバーを更新してください。",
+  "error.import.transferMessagesHostUpdate":
+    "このサーバーの OpenBot は以前のバージョンのため、チャットとチャンネルのメッセージをインポートできません。メッセージを残すには、このファイルをインポートする前にサーバーを更新してください。",
   "error.import.transferAgentInvalid": "ファイル内のエージェント {number} は無効なため、スキップされます。",
   "error.import.transferSettingsInvalid": "ファイル内のアプリ設定は無効なため、インポートされません。",
   "error.import.transferModelMissing":

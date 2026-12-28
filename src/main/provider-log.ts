@@ -7,6 +7,7 @@ const PROVIDER_LOG_PREFIXES = [
   "provider-runtime",
   "provider-runtimes",
   "provider-models",
+  "provider-key-check",
   "provider-turn",
   "acp-client",
   "agent-error",
@@ -43,6 +44,7 @@ const MAIN_LOG_PREFIXES = [
   "signal-ingress",
   "drain-scheduler",
   "linux-gpu",
+  "agent-folders",
 ] as const;
 
 const pendingLogAppends = new Set<Fiber.Fiber<void>>();

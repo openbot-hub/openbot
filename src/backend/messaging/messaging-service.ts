@@ -29,19 +29,18 @@ import type {
   SidebarLayoutSnapshot,
   SidebarSection,
   StartWhatsAppLinkInput,
-  WhatsAppAgentOverview,
   WhatsAppFailureNotices,
   WhatsAppLinkState,
   WhatsAppOverview,
   WhatsAppSender,
 } from "@openbot/contracts/ipc";
 import {
-  cutMessagingName,
   MESSAGING_CONNECTION_STATES,
   MESSAGING_LIMITS,
   MESSAGING_STATUS_LIMIT,
   WHATSAPP_AGENT_LIMIT,
 } from "@openbot/contracts/ipc";
+import { cutText } from "@openbot/contracts/ipc-bounded-values";
 import { isDynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import type { DiscordEmbed } from "@openbot/contracts/signal-protocol/discord-api";
 import { TELEGRAM_LINK_CODE_TTL_SECONDS } from "@openbot/contracts/signal-protocol/telegram-route";
@@ -73,10 +72,13 @@ import {
   type MessagingHistory,
   type MessagingHistoryScope,
   type MessagingSlackSend,
+  type MessagingStartFailure,
   type MessagingStopReason,
   type MessagingTelegramSend,
   type MessagingThreads,
   type MessagingTriggerFile,
+  noAnswerCauses,
+  stoppedConnectionText,
   TELEGRAM_LINKED_CHATS,
 } from "./messaging-threads";
 import {
@@ -120,7 +122,7 @@ import type { SavedMessagingFiles } from "./saved-files";
 import { type SlackAppPort, SlackConnect, type SlackConnectFailed } from "./slack/slack-connect";
 import { slackOrchestratorMemories, slackOrchestratorProfile } from "./slack/slack-orchestrator";
 import { slackPingedUsers } from "./slack/slack-render";
-import { SlackApiError, SlackWebApi } from "./slack/slack-web-api";
+import { SLACK_LIMIT_CODES, SLACK_SIDE_ERRORS, SlackApiError, SlackWebApi } from "./slack/slack-web-api";
 import { type TelegramAppPort, telegramLinkUrl } from "./telegram/telegram-connect";
 import { telegramOrchestratorMemories, telegramOrchestratorProfile } from "./telegram/telegram-orchestrator";
 import { parseTelegramUpdate, telegramLink, telegramMigration, telegramRemoval } from "./telegram/telegram-updates";
@@ -143,7 +145,6 @@ import {
 const logger = createOpenBotLogger("messaging");
 
 export interface MessagingCredentials {
-  keys(): string[];
   status(connectionId: string): MessagingCredentialState;
   get(connectionId: string): Record<string, string> | null;
   set(connectionId: string, values: Record<string, string>): Effect.Effect<void, MessagingOperationFailed>;
@@ -189,13 +190,12 @@ export interface MessagingServiceOptions {
   ingress?: MessagingIngress;
   slackApp?: SlackAppPort;
   discordApp?: DiscordAppPort;
-  slackOrigin?: string;
   telegramApp?: TelegramAppPort;
   whatsapp?: WhatsAppRuntime;
   whatsappLoader?: () => Promise<LazyWhatsAppBundle>;
   whatsappAgent?: WhatsAppAgentRuntime;
   telegramFiles?: SavedMessagingFiles;
-  sidebar?: Pick<SidebarLayoutStore, "getSnapshot" | "mutate" | "removeAgent">;
+  sidebar: Pick<SidebarLayoutStore, "getSnapshot" | "mutate" | "removeAgent">;
   statusPath?: string;
 }
 
@@ -207,6 +207,7 @@ interface LiveConnection {
   state: MessagingConnectionState;
   reported: MessagingConnectionState;
   retryAt: string | null;
+  startFailure: MessagingStartFailure | null;
 }
 
 interface PendingApproval {
@@ -268,7 +269,6 @@ export class MessagingService {
   readonly #ingress: MessagingIngress | null;
   readonly #connect: SlackConnect | null;
   readonly #discordConnect: DiscordConnect | null;
-  readonly #slackOrigin: string | undefined;
   readonly #telegramApp: TelegramAppPort | null;
   #whatsapp: WhatsAppConnect | null = null;
   #whatsappRuntime: WhatsAppRuntime | null;
@@ -277,7 +277,7 @@ export class MessagingService {
   #whatsappLoadFailed = false;
   readonly #whatsappAgent: WhatsAppAgentRuntime | null;
   readonly #telegramFiles: SavedMessagingFiles | null;
-  readonly #sidebar: Pick<SidebarLayoutStore, "getSnapshot" | "mutate" | "removeAgent"> | null;
+  readonly #sidebar: Pick<SidebarLayoutStore, "getSnapshot" | "mutate" | "removeAgent">;
   #started = false;
   #stopped = false;
   #connectionsStarted = false;
@@ -294,7 +294,6 @@ export class MessagingService {
     this.#ingress = options.ingress ?? null;
     this.#connect = options.ingress && options.slackApp ? new SlackConnect(options.slackApp) : null;
     this.#discordConnect = options.ingress && options.discordApp ? new DiscordConnect(options.discordApp) : null;
-    this.#slackOrigin = options.slackOrigin;
     this.#telegramApp = options.ingress && options.telegramApp ? options.telegramApp : null;
     const whatsappRuntime = options.whatsapp ?? null;
     this.#whatsappRuntime = whatsappRuntime;
@@ -310,7 +309,7 @@ export class MessagingService {
     this.#telegramFiles = options.telegramFiles ?? null;
     if (this.#whatsappAgent) this.#whatsappAgent.locale = this.#locale;
     this.#whatsappAgent?.setSave((workspaceId, patch) => this.#saveWhatsAppAgent(workspaceId, patch));
-    this.#sidebar = options.sidebar ?? null;
+    this.#sidebar = options.sidebar;
     this.#status = new MessagingStatusPosts(options.statusPath ?? null);
     this.#posts = this.#status.posts;
     this.#stops = this.#status.stops;
@@ -352,10 +351,6 @@ export class MessagingService {
     );
     this.#threads.setHistorySource((link, scope, limit, filter) => this.#recentMessages(link, scope, limit, filter));
     this.#threads.setOutbound({
-      keysUnreadable: (connectionId) => {
-        const record = this.#threads.store.connection(connectionId);
-        return record ? this.#summary(record).state === "secret_storage_unavailable" : false;
-      },
       liveState: (connectionId) => {
         const record = this.#threads.store.connection(connectionId);
         return record ? this.#summary(record).state : null;
@@ -434,18 +429,6 @@ export class MessagingService {
     for (const live of this.#live.values()) live.transport?.reconnect();
   }
 
-  slackOverview(): MessagingOverview {
-    return this.#overview("slack");
-  }
-
-  discordOverview(): MessagingOverview {
-    return this.#overview("discord");
-  }
-
-  telegramOverview(): MessagingOverview {
-    return this.#overview("telegram");
-  }
-
   get #translate() {
     return sourceTranslateFor(this.#locale());
   }
@@ -483,7 +466,7 @@ export class MessagingService {
   }
 
   whatsappOverview(): WhatsAppOverview {
-    return { ...this.#overview("whatsapp"), accounts: this.#whatsapp?.accounts() ?? [] };
+    return { ...this.overview("whatsapp"), accounts: this.#whatsapp?.accounts() ?? [] };
   }
 
   whatsappLinkState(): WhatsAppLinkState {
@@ -662,8 +645,8 @@ export class MessagingService {
     return this.#whatsapp?.postsNotices(connectionId, target.platformChannelId) === false;
   }
 
-  whatsappAgentOverview(): WhatsAppAgentOverview {
-    return this.#overview("whatsapp-agent");
+  whatsappAgentOverview(): MessagingOverview {
+    return this.overview("whatsapp-agent");
   }
 
   readonly connectWhatsAppAgent = Effect.fn("MessagingService.connectWhatsAppAgent")(function* (
@@ -674,7 +657,7 @@ export class MessagingService {
     const agent = this.#agents.listAgents().find((candidate) => candidate.id === input.agentId);
     if (!agent) return yield* messagingFailure("error.messaging.whatsappAgentAgentMissing");
     const workspaceId = this.#whatsAppAgentTarget(input);
-    const active = this.#overview("whatsapp-agent").connections.filter(
+    const active = this.overview("whatsapp-agent").connections.filter(
       (connection) => connection.workspaceId !== workspaceId,
     );
     if (active.length >= WHATSAPP_AGENT_LIMIT) return yield* messagingFailure("error.messaging.whatsappAgentLimit");
@@ -683,7 +666,7 @@ export class MessagingService {
     const restartExisting = Effect.suspend(() => {
       const current = existing?.enabled ? this.#threads.store.connection(existing.connectionId) : null;
       return current ? this.#startConnection(current) : Effect.void;
-    }).pipe(Effect.catch(() => Effect.void));
+    }).pipe(Effect.catch((failure) => Effect.sync(() => this.#warn(failure.cause))));
     return yield* this.#linkWhatsAppAgent(runtime, input, agent, workspaceId).pipe(
       Effect.onError(() => restartExisting),
     );
@@ -754,7 +737,7 @@ export class MessagingService {
         ...(patch.offset !== undefined ? { whatsappAgentOffset: String(patch.offset) } : {}),
         ...(patch.ownerId ? { whatsappAgentOwnerId: patch.ownerId } : {}),
       });
-    }).pipe(Effect.catch(() => Effect.void));
+    }).pipe(Effect.catch((failure) => Effect.sync(() => this.#warn(failure.cause))));
   }
 
   #whatsAppAgentTarget(input: ConnectWhatsAppAgentInput): string {
@@ -859,7 +842,7 @@ export class MessagingService {
     return whatsapp;
   }).bind(this);
 
-  #overview(platform: MessagingPlatform): MessagingOverview {
+  overview(platform: MessagingPlatform): MessagingOverview {
     return {
       connections: this.#threads.store
         .connections()
@@ -883,10 +866,11 @@ export class MessagingService {
       if (platform === "telegram")
         return yield* this.connectTelegramChat(workspaceId.startsWith("-") ? "group" : "direct", opensPage);
     }
+    const startFailure = this.#live.get(record.connectionId)?.startFailure;
     yield* this.#stopConnection(record.connectionId);
     this.#threads.store.updateConnection(record.connectionId, { enabled: true, lastErrorCode: null });
     const updated = this.#threads.store.connection(record.connectionId);
-    if (updated) yield* this.#startConnection(updated);
+    if (updated) yield* this.#startConnection(updated, startFailure);
     this.#ingress?.reconnect();
     return null;
   }, Effect.uninterruptible).bind(this);
@@ -906,19 +890,15 @@ export class MessagingService {
 
   readonly addOrchestrator = Effect.fn("MessagingService.addOrchestrator")(function* (
     this: MessagingService,
-    platform: MessagingPlatform,
+    platform: "slack" | "discord",
     input: AddMessagingOrchestratorInput,
   ) {
-    return yield* this.#orchestratorLock.withPermit(
-      platform === "whatsapp"
-        ? this.#addSharedOrchestrator(platform, input)
-        : this.#addOwnOrchestrator(platform, input),
-    );
+    return yield* this.#orchestratorLock.withPermit(this.#addOwnOrchestrator(platform, input));
   }, Effect.uninterruptible).bind(this);
 
   readonly #addOwnOrchestrator = Effect.fn("MessagingService.addOwnOrchestrator")(function* (
     this: MessagingService,
-    platform: MessagingPlatform,
+    platform: "slack" | "discord",
     input: AddMessagingOrchestratorInput,
   ) {
     const record = yield* messagingStep(() => this.#requireConnection(platform, input.workspaceId));
@@ -956,7 +936,6 @@ export class MessagingService {
     agentId: string,
   ) {
     const sidebar = this.#sidebar;
-    if (!sidebar) return null;
     const name = sourceText("status.messaging.integrationsSection");
     const agentIds = new Set(this.#agents.listAgents().map((agent) => agent.id));
     const existing = integrationsSection(sidebar.getSnapshot());
@@ -995,7 +974,6 @@ export class MessagingService {
     yield* Effect.gen({ self: this }, function* () {
       yield* this.#agents.deleteAgent(agentId).pipe(toMessagingOperationFailed);
       const sidebar = this.#sidebar;
-      if (!sidebar) return;
       const layout = yield* sidebar.removeAgent(agentId).pipe(toMessagingOperationFailed);
       const section = integrationsSection(layout);
       const chatIds = this.#agents.sidebarChatIds();
@@ -1054,7 +1032,7 @@ export class MessagingService {
     yield* this.#stopConnection(record.connectionId);
     const botToken = this.#credentials.get(record.connectionId)?.botToken;
     if (botToken)
-      yield* new SlackWebApi({ token: botToken, origin: this.#slackOrigin })
+      yield* new SlackWebApi({ token: botToken })
         .call("auth.revoke")
         .pipe(Effect.catch((failure) => Effect.sync(() => this.#warn(failure.cause))));
     yield* this.#credentials.clear(record.connectionId);
@@ -1102,7 +1080,7 @@ export class MessagingService {
             ),
           });
         }),
-      )).map((role) => ({ id: role.id, name: cutMessagingName(role.name, MESSAGING_LIMITS.roleName) })),
+      )).map((role) => ({ id: role.id, name: cutText(role.name, MESSAGING_LIMITS.roleName) })),
     };
   }).bind(this);
 
@@ -1362,8 +1340,8 @@ export class MessagingService {
     const { botId } = delivery;
     const update = parseTelegramUpdate(delivery.body);
     if (!update) return;
-    const link = delivery.linked ? telegramLink(update) : null;
-    if (link) return yield* this.#linkTelegramChat(botId, chatId, link.title);
+    const linkTitle = delivery.linked ? telegramLink(update) : null;
+    if (linkTitle) return yield* this.#linkTelegramChat(botId, chatId, linkTitle);
     const record = this.#threads.store.connectionForWorkspace("telegram", chatId);
     if (!record || (record.appId && record.appId !== botId)) return;
     const transport = yield* this.#transportFor(record, delivery.queued === true);
@@ -1452,6 +1430,7 @@ export class MessagingService {
   readonly #startConnection = Effect.fn("MessagingService.startConnection")(function* (
     this: MessagingService,
     record: MessagingConnectionRecord,
+    startFailure: MessagingStartFailure | null = null,
   ) {
     if (record.platform === "whatsapp" && !this.#drivers.has("whatsapp")) {
       const loaded = yield* Effect.result(this.#ensureWhatsApp());
@@ -1489,6 +1468,7 @@ export class MessagingService {
       state: "connecting",
       reported: "connecting",
       retryAt: null,
+      startFailure,
     };
     this.#live.set(record.connectionId, live);
     const identified = yield* Effect.result(live.adapter.identify().pipe(toMessagingOperationFailed));
@@ -1505,9 +1485,11 @@ export class MessagingService {
         reconnect: () => this.#dispatch(this.#restart(record.connectionId)),
         stop: () => Effect.sync(() => clearTimeout(retry)),
       };
+      live.startFailure = startFailureOf(error);
       return yield* this.#setState(live, "reconnecting");
     }
     live.identity = identified.success;
+    live.startFailure = null;
     if (this.#live.get(record.connectionId) !== live) return;
     const identity = live.identity;
     this.#threads.store.updateConnection(record.connectionId, {
@@ -1566,9 +1548,10 @@ export class MessagingService {
     this: MessagingService,
     connectionId: string,
   ): Effect.fn.Return<void, MessagingOperationFailed> {
+    const startFailure = this.#live.get(connectionId)?.startFailure;
     yield* this.#stopConnection(connectionId);
     const record = this.#threads.store.connection(connectionId);
-    if (record?.enabled) yield* this.#startConnection(record);
+    if (record?.enabled) yield* this.#startConnection(record, startFailure);
   });
 
   readonly #stopConnection = Effect.fn("MessagingService.stopConnection")(function* (
@@ -1641,6 +1624,14 @@ export class MessagingService {
     if (this.#live.get(connectionId)?.identity) return null;
     if (this.#credentials.status(connectionId) !== "saved" || state === "secret_storage_unavailable")
       return { kind: "keys" };
+    if (STARTING_STATES.has(state)) {
+      const live = this.#live.get(connectionId);
+      return {
+        kind: "starting",
+        failure: live?.startFailure ?? null,
+        retryAt: state === "rate_limited" ? (live?.retryAt ?? null) : null,
+      };
+    }
     if (state !== "removed") return null;
     const migratedTo = this.#credentials.get(connectionId)?.migratedTo;
     if (!migratedTo) return { kind: "removed" };
@@ -1665,7 +1656,7 @@ export class MessagingService {
       platform: record.platform,
       enabled: record.enabled,
       state,
-      workspaceName: cutMessagingName(record.workspaceName),
+      workspaceName: cutText(record.workspaceName, MESSAGING_LIMITS.name),
       botUserId: record.botUserId,
       missingScopes: live?.identity?.missingScopes ?? [],
       retryAt: state === "rate_limited" ? (live?.retryAt ?? null) : null,
@@ -1701,11 +1692,10 @@ export class MessagingService {
       if (oldest !== undefined) this.#recent.delete(oldest);
     }
     const message = yield* this.#completeFiles(live, incoming);
-    const question = whatsappDirect
-      ? yield* this.#claimQuestion(live.record.connectionId, message, firstContact)
-      : existing || message.replyTo
-        ? null
-        : ping;
+    const asked = whatsappDirect ? yield* this.#claimQuestion(live.record.connectionId, message, firstContact) : null;
+    const ownerWrote =
+      asked !== null && this.#ownerWroteBetween(live.record.connectionId, message, asked, live.identity.botUserId);
+    const question = whatsappDirect ? (ownerWrote ? null : asked) : existing || message.replyTo ? null : ping;
     const chatter =
       !message.mentioned &&
       this.#whatsapp?.everyMessageGroup(live.record.connectionId, message.platformChannelId) === true;
@@ -1932,12 +1922,13 @@ export class MessagingService {
             yield* this.#react(live, message.target, message.platformMessageId, "failed");
             return;
           }
-          if (whatsappDirect && question)
+          if (asked)
             yield* this.#threads.forgetQuestion(
               live.record.connectionId,
               message.platformChannelId,
               message.threadKey,
-              question,
+              asked,
+              ownerWrote,
             );
           if (!result.merged) this.#targets.set(key, message.target);
           const receipt = this.#react(live, message.target, message.platformMessageId, "received");
@@ -2029,11 +2020,28 @@ export class MessagingService {
     return this.#threads.store.question(connectionId, platformChannelId, threadKey, authorId, firstContact);
   }
 
+  #ownerWroteBetween(
+    connectionId: string,
+    message: InboundMessage,
+    question: MessagingQuestion,
+    ownerId: string,
+  ): boolean {
+    if (message.authorId === ownerId || message.quotedMessageId !== undefined) return false;
+    const { platformChannelId, platformMessageId } = message;
+    return this.#threads.history.ownerWroteBetween(
+      connectionId,
+      platformChannelId,
+      ownerId,
+      question,
+      platformMessageId,
+    );
+  }
+
   #claimQuestion(
     connectionId: string,
     message: InboundMessage,
     firstContact: boolean,
-  ): Effect.Effect<MessagingPing | null, never, Scope.Scope> {
+  ): Effect.Effect<MessagingQuestion | null, never, Scope.Scope> {
     const { platformChannelId } = message;
     const claimOf = (ping: MessagingPing) => [connectionId, platformChannelId, ping.userId, ping.createdAt].join(":");
     return Effect.acquireRelease(
@@ -2054,6 +2062,16 @@ export class MessagingService {
     if (posterId === receiverId) return "OpenBot, a post of yours";
     const name = this.#agents.listAgents().find((agent) => agent.id === posterId)?.name;
     return name ? `OpenBot, a post by your teammate ${name}` : "OpenBot";
+  }
+
+  #handoffText(activity: MessagingActivity, target: MessageTarget, onlyThisMessage: boolean): string | null {
+    const { connectionId, linkId } = activity.link;
+    const messageId = activity.origin?.platformMessageId ?? null;
+    const namesTeammate = this.#whatsapp?.postsStatus(connectionId, target.platformChannelId) !== false;
+    const postsText = namesTeammate || Boolean(this.#status.texts(connectionId)?.delegated);
+    const text = postsText ? this.#delegatedStatus(linkId, messageId, onlyThisMessage) : null;
+    if (text !== null || namesTeammate || messageId === null) return text;
+    return this.#threads.handedToTeammate(linkId, messageId) ? "" : null;
   }
 
   #delegatedStatus(linkId: string, platformMessageId: string | null, onlyThisMessage: boolean): string | null {
@@ -2139,7 +2157,7 @@ export class MessagingService {
   ) {
     const live = this.#live.get(link.connectionId);
     const workspaceName = live?.record.workspaceName ?? null;
-    if (!live) return { workspaceName, place: link.title, messages: [], cursor: null, skippedFiles: [] };
+    if (!live) return { workspaceName, place: link.title, messages: [], cursor: null };
     const place = link.isDirect
       ? "direct message"
       : yield* live.adapter.placeName(link.platformChannelId).pipe(toMessagingOperationFailed);
@@ -2158,7 +2176,6 @@ export class MessagingService {
       place,
       messages: messages ?? [],
       cursor: messages ? origin.platformMessageId : null,
-      skippedFiles: [],
     };
   });
 
@@ -2193,7 +2210,7 @@ export class MessagingService {
     const note = PLACES_NOTES[live.record.platform];
     return yield* live.adapter.places().pipe(
       Effect.map((list) => (note ? { ...list, note: list.note ? `${list.note} ${note}` : note } : list)),
-      Effect.catch((failure) => Effect.succeed({ error: refusal(failure) })),
+      Effect.catch((failure) => Effect.succeed({ error: refusal(failure, live.record.platform) })),
     );
   });
 
@@ -2223,7 +2240,8 @@ export class MessagingService {
         Effect.succeed({
           error:
             discordRelayRefusal(failure) ??
-            `${refusal(failure, DISCORD_READ_PERMISSIONS)} When the platform limits reads, try again in a minute.`,
+            slackCallProblem(failure, platform) ??
+            `${refusal(failure, platform, DISCORD_READ_PERMISSIONS)} When the platform limits reads, try again in a minute.`,
         }),
       ),
     );
@@ -2259,7 +2277,7 @@ export class MessagingService {
             message.authorId === identity.botUserId ? FILES_OF_OWN_MESSAGE : "The message in filesOf has no files.",
         };
       return { history: { platform: record.platform, place: place.name, messages: [message] } };
-    }).pipe(Effect.catch((failure) => Effect.succeed({ error: refusal(failure) })));
+    }).pipe(Effect.catch((failure) => Effect.succeed({ error: refusal(failure, record.platform) })));
   });
 
   readonly #outboundPost = Effect.fn("MessagingService.outboundPost")(function* (
@@ -2317,7 +2335,7 @@ export class MessagingService {
       if (Result.isFailure(result)) {
         this.#warn(result.failure.cause, "A messaging post was not sent.");
         return {
-          error: `${refusal(result.failure)} A file can be in the place already. Do not post it again only because of this error.`,
+          error: `${refusal(result.failure, live.record.platform)} A file can be in the place already. Do not post it again only because of this error.`,
           failure: postFailure(result.failure),
         };
       }
@@ -2335,7 +2353,7 @@ export class MessagingService {
                 .map(([name, text]) => `${name}: ${text}`)
                 .join(" ")}`
             : failure && kind !== "unknown"
-              ? refusal(failure)
+              ? refusal(failure, live.record.platform)
               : "No file was sent: a file can be empty, too large for the platform or not readable, or its send failed on the way. A file can be in the place already. Do not post it again only because of this error.",
           failure: kind,
         };
@@ -2355,10 +2373,10 @@ export class MessagingService {
         const unconfirmed = captioned.failure.cause;
         this.#warn(unconfirmed, "A messaging post was not sent.");
         if (!(unconfirmed instanceof WhatsAppPostUnconfirmed))
-          return { error: refusal(captioned.failure), failure: postFailure(captioned.failure) };
+          return { error: refusal(captioned.failure, live.record.platform), failure: postFailure(captioned.failure) };
         live.adapter.rememberPost?.(target, unconfirmed.messageId, `${text}\nFiles: ${single.name}`);
         return {
-          error: refusal(captioned.failure),
+          error: refusal(captioned.failure, live.record.platform),
           failure: "unknown" as const,
           ...directPing(`${text}\nFiles: ${single.name}`),
         };
@@ -2385,7 +2403,7 @@ export class MessagingService {
           Effect.catch((failure) =>
             Effect.sync(() => {
               this.#warn(failure.cause);
-              const reason = refusal(failure);
+              const reason = refusal(failure, live.record.platform);
               return {
                 skipped: files.map((file) => file.name),
                 reasons: { skippedReasons: Object.fromEntries(files.map((file) => [file.name, reason])) },
@@ -2409,12 +2427,13 @@ export class MessagingService {
         ...(pinged.length ? { ping: { userIds: pinged, text } } : directPing(text)),
       })),
       Effect.catch((failure) => {
-        const error = `${refusal(failure)} A long text goes in more than one post, so a part of it can be posted already. Do not post it again only because of this error.`;
+        const reason = refusal(failure, live.record.platform);
+        const error = `${reason} A long text goes in more than one post, so a part of it can be posted already. Do not post it again only because of this error.`;
         this.#warn(failure.cause, "A messaging post was not sent.");
         if (!(failure.cause instanceof WhatsAppPostUnconfirmed)) {
           const kind =
             sentIds.length > sentBefore ? "unknown" : telegramKnownRefusal(failure) ? "refused" : postFailure(failure);
-          return Effect.succeed({ error: kind === "unknown" ? error : refusal(failure), failure: kind });
+          return Effect.succeed({ error: kind === "unknown" ? error : reason, failure: kind });
         }
         return uploadFiles.pipe(
           Effect.map((upload) => ({
@@ -2464,6 +2483,18 @@ export class MessagingService {
     );
   });
 
+  #outboundReaction(added: Effect.Effect<void, MessagingAdapterError>) {
+    return added.pipe(
+      Effect.as({ posted: true as const }),
+      Effect.catch((failure) =>
+        Effect.sync(() => {
+          this.#warn(failure.cause);
+          return { failure: "refused" as const };
+        }),
+      ),
+    );
+  }
+
   readonly #outboundDiscord = Effect.fn("MessagingService.outboundDiscord")(function* (
     this: MessagingService,
     connectionId: string,
@@ -2473,17 +2504,9 @@ export class MessagingService {
     if (!live?.identity || live.record.platform !== "discord" || !live.adapter.addEmoji)
       return { failure: "not-running" as const };
     if (send.action === "react")
-      return yield* live.adapter
-        .addEmoji({ platformChannelId: send.channelId, replyThreadId: null }, send.messageId, send.emoji)
-        .pipe(
-          Effect.as({ posted: true as const }),
-          Effect.catch((failure) =>
-            Effect.sync(() => {
-              this.#warn(failure.cause);
-              return { failure: "refused" as const };
-            }),
-          ),
-        );
+      return yield* this.#outboundReaction(
+        live.adapter.addEmoji({ platformChannelId: send.channelId, replyThreadId: null }, send.messageId, send.emoji),
+      );
     const target = {
       platformChannelId: send.channelId,
       replyThreadId: send.action === "reply" ? send.messageId : null,
@@ -2502,17 +2525,9 @@ export class MessagingService {
       return { failure: "not-running" as const };
     const chatId = live.identity.workspaceId;
     if (send.action === "react")
-      return yield* live.adapter
-        .addEmoji({ platformChannelId: chatId, replyThreadId: null }, send.messageId, send.emoji)
-        .pipe(
-          Effect.as({ posted: true as const }),
-          Effect.catch((failure) =>
-            Effect.sync(() => {
-              this.#warn(failure.cause);
-              return { failure: "refused" as const };
-            }),
-          ),
-        );
+      return yield* this.#outboundReaction(
+        live.adapter.addEmoji({ platformChannelId: chatId, replyThreadId: null }, send.messageId, send.emoji),
+      );
     const target = {
       platformChannelId: chatId,
       replyThreadId: send.action === "reply" ? `${send.threadKey}:${send.messageId}` : null,
@@ -2530,17 +2545,9 @@ export class MessagingService {
     if (!live?.identity || live.record.platform !== "slack" || !live.adapter.addEmoji)
       return { failure: "not-running" as const };
     if (send.action === "react")
-      return yield* live.adapter
-        .addEmoji({ platformChannelId: send.channelId, replyThreadId: null }, send.messageId, send.emoji)
-        .pipe(
-          Effect.as({ posted: true as const }),
-          Effect.catch((failure) =>
-            Effect.sync(() => {
-              this.#warn(failure.cause);
-              return { failure: "refused" as const };
-            }),
-          ),
-        );
+      return yield* this.#outboundReaction(
+        live.adapter.addEmoji({ platformChannelId: send.channelId, replyThreadId: null }, send.messageId, send.emoji),
+      );
     const target = {
       platformChannelId: send.channelId,
       replyThreadId: send.action === "reply" ? send.threadId : null,
@@ -2634,8 +2641,7 @@ export class MessagingService {
     if (groupFailure && activity.reason) this.#noteUndelivered(activity.link.linkId, activity.reason, "main");
     const final = finalPost(
       groupFailure ? { ...activity, reason: null } : activity,
-      (onlyThisMessage) =>
-        this.#delegatedStatus(activity.link.linkId, activity.origin?.platformMessageId ?? null, onlyThisMessage),
+      (onlyThisMessage) => this.#handoffText(activity, target, onlyThisMessage),
       () => this.#handled(activity, target),
       this.#quietEnd(activity.link.connectionId, target),
       this.#withoutNotice(activity.link.connectionId, target),
@@ -3411,7 +3417,9 @@ function passingFailure(failure: MessagingAdapterError): boolean {
 function postChangeRefusal(failure: MessagingAdapterError): string {
   const cause = failure.cause;
   if (cause instanceof PostTagsRefused) return cause.message;
-  return (cause instanceof DiscordApiError ? POST_CHANGE_REFUSALS.get(cause.code) : undefined) ?? refusal(failure);
+  return (
+    (cause instanceof DiscordApiError ? POST_CHANGE_REFUSALS.get(cause.code) : undefined) ?? refusal(failure, "discord")
+  );
 }
 
 const FILES_OF_TELEGRAM_ONLY =
@@ -3518,6 +3526,16 @@ function discordForbidden(permissions: string): string {
   return `Discord refused OpenBot in this place. First check the place id with openbot.messaging_list_places: Discord also refuses an id that is not a channel of this server. When the id is correct, OpenBot does not have a permission that it needs in this place. ${discordAccessSteps(permissions)}`;
 }
 
+const PLATFORM_ERROR_CODE = /^[a-z0-9_]{1,64}$/;
+
+function startFailureOf(cause: unknown): MessagingStartFailure {
+  if (cause instanceof TelegramCallError && TELEGRAM_RELAY_REFUSALS.has(`${cause.code} ${cause.message}`))
+    return { kind: "service" };
+  if ((cause instanceof SlackApiError || cause instanceof TelegramCallError) && PLATFORM_ERROR_CODE.test(cause.code))
+    return { kind: "refused", code: cause.code };
+  return { kind: "no_answer" };
+}
+
 type UnpostedKind = "not-running" | "refused" | "unknown";
 
 function postFailure(failure: MessagingAdapterError): UnpostedKind {
@@ -3536,7 +3554,30 @@ function filesFailure(
   return kinds.length < files.length || kinds.includes("unknown") ? "unknown" : (kinds[0] ?? "unknown");
 }
 
-function refusal(failure: MessagingAdapterError, discordPermissions = DISCORD_POST_PERMISSIONS): string {
+const SLACK_CALL_NEXT =
+  "Slack did not refuse this call, and the connection and place ids are not the cause. When the call was a post, it can be done already: check the place before you post it again. Tell the user that Slack does not work now, why, and that they can try again in a few minutes.";
+
+function slackCallProblem(failure: MessagingAdapterError, platform: MessagingPlatform): string | null {
+  if (platform !== "slack") return null;
+  const cause = failure.cause;
+  if (cause instanceof MessagingConnectionError)
+    return cause.state === "invalid_token" ? stoppedConnectionText(platform, { kind: "access" }) : null;
+  if (!(cause instanceof SlackApiError))
+    return `This call got no answer from Slack: ${noAnswerCauses(platform)}. ${SLACK_CALL_NEXT}`;
+  if (SLACK_LIMIT_CODES.has(cause.code))
+    return "Slack limits how often OpenBot can call it now. The connection and place ids are not the cause. Wait a minute before you call Slack again.";
+  if (SLACK_SIDE_ERRORS.has(cause.code))
+    return `Slack had an error on its side (${cause.code}) and did not finish this call. ${SLACK_CALL_NEXT}`;
+  if (cause.code.startsWith("http_"))
+    return `This call got no usable answer from Slack (${cause.code}): Slack can be down, or the network of the computer that runs OpenBot can block Slack. ${SLACK_CALL_NEXT}`;
+  return null;
+}
+
+function refusal(
+  failure: MessagingAdapterError,
+  platform: MessagingPlatform,
+  discordPermissions = DISCORD_POST_PERMISSIONS,
+): string {
   const cause = failure.cause;
   if (cause instanceof WhatsAppRefusedError)
     return `WhatsApp refused the message: ${cause.code}. It was not delivered. Do not post it again: tell the user that WhatsApp did not deliver it.`;
@@ -3547,6 +3588,7 @@ function refusal(failure: MessagingAdapterError, discordPermissions = DISCORD_PO
   if (cause instanceof DiscordApiError && cause.code === "forbidden") return discordForbidden(discordPermissions);
   const relay =
     discordRelayRefusal(failure) ??
+    slackCallProblem(failure, platform) ??
     (cause instanceof TelegramCallError ? TELEGRAM_RELAY_REFUSALS.get(`${cause.code} ${cause.message}`) : undefined);
   if (relay) return relay;
   const known = telegramKnownRefusal(failure);
@@ -3559,7 +3601,7 @@ function refusal(failure: MessagingAdapterError, discordPermissions = DISCORD_PO
 }
 
 function answersQuestion(message: InboundMessage, question: MessagingQuestion): boolean {
-  if (message.quotedMessageId === undefined) return true;
+  if (message.quotedMessageId === undefined) return !question.quoteOnly;
   if (question.messageIds) return question.messageIds.includes(message.quotedMessageId);
   return !message.replyTo || message.replyTo.ownPost === true;
 }
@@ -3657,7 +3699,7 @@ function finalPost(
   const quietFollowUp = activity.followUp && activity.quiet === true;
   if (quiet || answerOnly || activity.teammateRequest || quietFollowUp) return { answer: false, text: "", reaction };
   const delegatedText = activity.followUp ? null : delegated(false);
-  if (delegatedText) return { answer: false, text: delegatedText, status: "delegated", reaction };
+  if (delegatedText !== null) return { answer: false, text: delegatedText, status: "delegated", reaction };
   if (sendsFiles && activity.files.length) return { answer: false, text: "", reaction };
   return { answer: false, status: "noAnswer", text: sourceText("status.messaging.noAnswer"), reaction };
 }

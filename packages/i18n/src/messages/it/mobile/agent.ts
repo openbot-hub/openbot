@@ -501,6 +501,9 @@ export const messages = {
   "mobile.agent.emailSend.label": "Invia email senza chiedere",
   "mobile.agent.emailSend.footer":
     "L'agente invia email dai tuoi account senza una scheda di conferma. Vedi ogni email inviata nella chat.",
+  "mobile.agent.autoContinue.label": "Continua il lavoro non finito",
+  "mobile.agent.autoContinue.footer":
+    "Dopo una risposta, OpenBot controlla se la richiesta è completata e può riavviare l'agente. Se disattivato, l'agente si ferma dopo la risposta.",
   "mobile.agent.planCard.label": "Mostra il piano prima delle attività lunghe",
   "mobile.agent.planCard.footer":
     "Prima di un'attività lunga, l'agente mostra il suo piano. Inizia dopo 10 s o quando premi Avvia.",
@@ -734,6 +737,16 @@ export const messages = {
   "mobile.agent.add.providerSetupManage": "Apri Provider per configurarlo, poi crea di nuovo l’agente.",
   "mobile.agent.add.providerSetupAsk": "Chiedi al proprietario del server di configurarlo, poi riprova.",
   "mobile.agent.add.openProviders": "Apri Provider",
+  "mobile.agent.add.connecting":
+    "Connessione a {server} in corso. OpenBot creerà l’agente quando la connessione sarà attiva.",
+  "mobile.agent.add.otherProvider": "{unavailable} non è pronto su questo server. Questo agente userà {provider}.",
+  "mobile.agent.add.noProviderReady":
+    "Nessun provider è pronto su questo server. Accedi a un provider o usa un modello gratuito.",
+  "mobile.agent.add.noProviderReadyAsk":
+    "Nessun provider è pronto su questo server. Chiedi al proprietario del server di configurarne uno.",
+  "mobile.agent.add.useFreeModel": "Usa un modello gratuito",
+  "mobile.agent.add.useOther": "Usa {provider}",
+  "mobile.agent.add.useOtherHint": "Puoi usare {provider} per questo agente ora.",
   "mobile.agent.edit.loading": "Caricamento dell’agente…",
   "mobile.agent.edit.gone": "Su questo host l’agente non esiste più.",
   "mobile.agent.edit.failed": "L’aggiornamento di questo agente non è riuscito.",
@@ -889,7 +902,7 @@ export const messages = {
     "I messaggi di questa chat vengono eliminati e l'agente li dimentica. La sua configurazione resta.",
   "mobile.agent.deleteHistory.confirmTitle": "Eliminare la cronologia della chat con {name}?",
   "mobile.agent.deleteHistory.confirmBody":
-    "Tutti i messaggi e i file di questa chat vengono eliminati da OpenBot e l'agente li dimentica. Non puoi annullare. Thread secondari, istruzioni, modello, strumenti, memorie, spazio di lavoro e browser non cambiano.",
+    "Tutti i messaggi e i file di questa chat vengono eliminati da OpenBot e l'agente li dimentica. Non puoi annullare. Thread secondari, istruzioni, modello, strumenti, memorie, spazio di lavoro e browser non cambiano. OpenBot elimina anche la cronologia salvata dal provider CLI. Una parte può restare: Codex archivia soltanto le sue chat, alcuni provider non possono eliminare la propria e un server con una versione precedente la conserva.",
   "mobile.agent.deleteHistory.confirm": "Elimina cronologia",
   "mobile.agent.deleteHistory.failed": "Impossibile eliminare la cronologia",
   "mobile.agent.deleteHistory.failedBody": "L'host non ha potuto eliminare la cronologia.",

@@ -154,7 +154,7 @@ copied into the events.
 
 For each email that the account service sends from its mailbox (a sign-in code, an invitation, an
 ownership transfer, a contact message, a welcome email for a server plan, a custom server notice,
-or a license email), it sends OpenPanel one event with the kind of email and the result of the send. This
+a failed payment notice, a download link that you asked for on your phone, or a license email), it sends OpenPanel one event with the kind of email and the result of the send. This
 event has no account ID, email address, name or message content.
 
 Every 5 minutes, each Signal host sends OpenPanel one event with the number of TURN relay allocations
@@ -470,7 +470,8 @@ and camera-permission outcomes, host connection attempts and losses, conversatio
 message and prompt-answer submissions, attachment operations, agent/routine/memory actions,
 server selection/join/leave, search result counts, pin/unpin, hide/unhide, Usage views and sign-out.
 It also records email sign-in steps, whether pairing started from a QR code or a link, hosted
-server plans views, setup steps, notification settings and the notification permission result,
+server plans views, setup steps, the actions on the computer setup step (link shared, copied or
+emailed, and whether a computer connected), notification settings and the notification permission result,
 Live Activity starts and ends, voice conversation and spoken turn outcomes, agent template
 installs, and Marketplace installs (agent, skill or app, and the result; no listing name).
 
@@ -541,7 +542,9 @@ When you sign in on the web, the web client sends the code to the account servic
 `localStorage`. On the desktop, on the web and on the phone, you can also type an invite link or code
 on the sign-in screen; the app sends only the code. The account service uses a code only for a new account. It is not sent to analytics. An email link (an openbot.run address with `?email=…&emailAccount=…&emailMessage=…`, made by "Copy link" or by an agent) has the ID of the OpenBot server, the ID of the mailbox and the Message-ID of the email, which often has the domain of the sender. It has no subject, sender name or text. When you open the link in a browser, the browser sends the address to openbot.run, which only gives the web client page and does not store or log it. The web client removes the values from the address and sends the Message-ID only to the OpenBot server, which finds the email. A chat link (an openbot.run address with `?chat=…&chatAgent=…` and sometimes `&chatThread=…`, made by "Copy link") has the ID of the OpenBot server, the ID of the agent and the ID of the thread. It has no name, title or text. When you open the link in a browser, the browser sends the address to openbot.run, which only gives the web client page and does not store or log it. The web client removes the values from the address. When you sign in through your company, the browser keeps them in the `sessionStorage` of the tab until you return, for at most 10 minutes. The invite page shows the first name from the profile of the account that made the link to anyone who opens the link. It shows no other name, picture or email. When you choose a language on the website, it saves
 the language code, and nothing else, in the `openbot_lang` cookie for one year, so that the next
-pages open in that language. The browser sends this cookie only to openbot.run. OpenPanel can also derive
+pages open in that language. The browser sends this cookie only to openbot.run. The pricing page starts with monthly or yearly billing. When you are
+signed in, your account ID selects which one. When you are signed out, your IP address (for IPv6, only the network part) and
+the browser name select it in memory; the website does not store or log them for this. OpenPanel can also derive
 session, device, browser, operating-system, network, and approximate geographic metadata from a
 request. The analytics service runs on OpenBot's self-hosted infrastructure and receives events
 through `analytics.openbot.run`.
@@ -612,8 +615,9 @@ The local host also records how the agents are used:
   command of a server the user added, the tool arguments and the tool results are not sent. The
   host sends this only when analytics is on.
 - **Routine runs.** The host sends the outcome of a routine run, whether it was scheduled or manual,
-  and its schedule type (for example daily or weekly). The routine name and instruction are not
-  sent.
+  and its schedule type (for example daily or weekly). For a failed run it also sends a fixed cause
+  code (for example a usage limit) and if the run failed at the start, in the turn, or by the
+  report of the agent. The routine name, the instruction and the error text are not sent.
 - **Workflow runs.** When a workflow run ends, the host sends its outcome, how it started (for
   example manual, schedule or webhook), its duration, and the count of steps that ran, by kind
   (agent, model, approval, output). The workflow name, the step text and the IDs are not sent.
@@ -647,6 +651,7 @@ The local host also records how the agents are used:
   one event, at most once per app start: the kind of stop from a fixed list (such as `crashed` or
   `oom`) and whether this computer is a server. It holds no address, path, text or crash dump.
 - **Startup time.** Once per start, the host sends how long the start took, rounded: until the
+  app code was loaded and set up, with the time to read the system certificates; until the
   window could show, until the services were ready, and until the workspace loaded; the name of the
   slowest startup step from a fixed list, and how long each step of that list took; and whether it was the first start since the computer
   booted, a later one, or the first start of a new version. To know this, the app keeps the time and
@@ -890,6 +895,22 @@ immediately deletes the file, stops saving sessions to disk and ends each sessio
 quit. If you turn the setting on again, the app saves the sessions that are open at that time.
 The app stores this setting in `openbot-remote-session-reuse-preference-v1.json`.
 
+The desktop app and the web client keep each message that you send to a joined server until that
+server has it, for example while the server is offline or after the connection stopped. The copy has the
+text, the chat, the times, and the names and IDs of the attachments. It does not have the attachment
+files. They also keep the last time that each joined server was online. Both are in the app data folder of
+the desktop app or in the storage of the browser, not encrypted by OpenBot. Only the server of the chat gets
+the message. The copy is deleted when the message is sent, edited or removed, when you sign out, when you no
+longer have that server, and when another account signs in.
+
+After the first task with your first agent, OpenBot can offer to repeat the task each morning. For this
+offer, the desktop app and the web client keep the IDs of the account, server, agent and routine, the
+times, and the text of your task in the same local storage, not encrypted by OpenBot. The text is deleted when
+you accept or refuse the offer. An offer older than 7 days, and the record of a routine that you accepted
+more than 14 days ago, are deleted at the next start of the app. When you refuse, a record with no text
+stays, so that OpenBot does not ask again. All of it is deleted when you sign out or no longer have that
+server.
+
 The desktop app and the web client keep a copy of the agent and channel pictures that they loaded
 from a joined server, so that the agent pictures show while the server is offline, for example during its
 restart for an update. The desktop app keeps the copies in the `remote-pictures` folder of its data
@@ -953,6 +974,9 @@ its next scheduled routine run (not the routine or its instructions), and creati
 server is deleted, its record stays so that the service never loses track of a sandbox. It also
 stores the ID and receive time of each boat webhook delivery for 7 days. The account service does
 not receive the server's conversations, files or commands, and its boat key cannot read them.
+
+A hosted server sends its OpenBot version to Signal when it connects. Signal keeps it in memory only while
+the server is connected, so that the operators can see how many servers use each version.
 
 The account service gives each sandbox a name in boat, so that an operator can find a server in the
 boat dashboard: `openbot-`, the plan, your account email with each other character as `-`, and the
@@ -1022,13 +1046,13 @@ maintenance run can keep them until a later successful run. The task logs only a
 counts. It does not log account IDs, email addresses, IP addresses, tokens, or ticket values.
 
 Once a day, OpenBot makes an encrypted copy of the account service databases (accounts, memberships,
-servers, billing and credit records) and keeps it on an OpenBot server at
-[Hetzner](https://www.hetzner.com) in Germany, outside Cloudflare, to restore the service after a loss
-of data. The copy is encrypted before it leaves the computer that makes it, and that server does not
-have the key. The copy has no sign-in sessions, sign-in codes, chats or files. Each copy is deleted
-after 14 days at most. Data that you delete, and the data of a deleted account, stays in the older
-copies until then. If OpenBot must restore a copy, it deletes again the accounts that were deleted
-after that copy was made.
+servers, billing and credit records) and keeps it in two places outside Cloudflare, to restore the
+service after a loss of data: on an OpenBot server at [Hetzner](https://www.hetzner.com) in Germany,
+and at [Backblaze B2](https://www.backblaze.com) in the EU (the Netherlands). The copy is encrypted
+before it leaves the computer that makes it, and neither place has the key. The copy has no sign-in
+sessions, sign-in codes, chats or files. Each copy is deleted after 14 days at most. Data that you
+delete, and the data of a deleted account, stays in the older copies until then. If OpenBot must
+restore a copy, it deletes again the accounts that were deleted after that copy was made.
 
 Replacing or deleting an account avatar or host logo removes the previous R2 object on a best-effort
 basis. Account/device sessions and logical remote sessions deliberately have no time-based expiration.
@@ -1244,6 +1268,9 @@ sent to the agent as a message. The phone then reads the agent's reply aloud wit
   or an analytics event. Remove key in **Settings → Voice** deletes it.
 
 The chosen voice settings are kept on the phone. OpenBot does not store the reply audio.
+On iOS, the voice settings, these API keys and the voice server are in the keychain with access after
+the first unlock since the phone started, so a conversation in CarPlay can start while the phone is
+locked.
 
 **Only my voice** (in **Settings → Voice**) is off until you set it up. When you press Download, the
 phone downloads the pinned CAM++ speaker model (3D-Speaker, through
@@ -1316,7 +1343,24 @@ payment, the message contains the license tier, the number of users, the list pr
 applies, the currency, the billing period, and the date of the next payment. When a renewal payment fails, the message contains
 the license tier, the number of users, the amount due, the currency, the date of the next payment
 try, and the link to the Stripe page of the invoice. When a paid license ends, the message contains
-the license tier, the number of users, and whether it ended after a failed payment. The HTML version of a message loads the OpenBot logo from `openbot.run` when
+the license tier, the number of users, and whether it ended after a failed payment.
+
+When a renewal payment of a server plan fails, a message goes to the account address. It contains the plan
+name, the server name, the storage size when you bought more storage or a custom size, the amount due, the
+currency, the date of the next payment try, and a link to Billing in the web app. While the payment stays
+open, the service sends one reminder after 5 days and a last one after 11 days, for a server plan and for a
+license. A license reminder contains the license tier, the number of users, the amount due, the currency
+and the date of the next payment try. To send each message one time, the account service stores the Stripe
+subscription ID, the account ID, the Stripe invoice ID, the kind of product, the current reminder, the
+failure, read and next send times, the attempt count and whether the payment is open in D1. It deletes this
+record when you close your account.
+
+When you ask for it on your phone, the service emails the download link of the desktop app to your account
+address. The message contains the setup steps and no other data of yours. The service sends at most 3 of
+these messages to an address in each UTC day. To count them, it keeps a keyed hash of the address, the day
+and the number of messages, and deletes them after 7 days.
+
+The HTML version of a message loads the OpenBot logo from `openbot.run` when
 the mail client shows images. The image address is the same in every message and identifies no
 recipient.
 
@@ -1428,7 +1472,9 @@ the old and the new machine type, and the ID of the old machine.
 Proactivity is on by default for new messages you send in main agent chats. You can pause
 it in your Settings. A connected client sends your settings to each supported server. Before you
 save settings, it uses your device time zone. A disconnected server can use the last settings until
-a client reconnects. Each server checks only the messages you sent there. OpenBot sends the agent's
+a client reconnects. Each server checks only the messages you sent there. With each message, OpenBot
+also sends up to 500 characters of the agent message directly before it, so that the check knows what
+you answered. OpenBot sends the agent's
 model provider short excerpts, the date and time, your topics, your priorities for that server and
 relevant open items for that agent. OpenBot applies secret redaction first.
 All agents can review new information throughout the day. There is no fixed daily number of
@@ -1570,9 +1616,11 @@ go to Settings > Proactivity > Sources and select Edit next to the server. On a 
 Settings > Proactivity > Proactivity data.
 A Proactivity alert has no source text or draft.
 Other members do not get your list. A person with access to the server's database can read its data.
-OpenBot removes completed and dismissed items after 30 days. It can remove them earlier when the list
-is full. When you clear the list, the server keeps the cleared items for one day so that you can
-restore them. Pinned open items stay until you unpin or close them or remove their source. Other open
+OpenBot removes completed and dismissed items after 30 days. It removes the oldest ones earlier when it
+has more than 160 of them. When the list is full, a new item moves the oldest open items that have no
+date, or that are more than a day past their date, to History, where you can reopen them. History shows
+the items that fit, and older ones show after you close other items. When you clear the list, the server
+keeps the cleared items for one day so that you can restore them. Pinned open items stay until you unpin or close them or remove their source. Other open
 items expire 30 days after the latest change, deadline or snooze time. When you hide an agent or
 lose access to it, the server keeps that agent's items out of your list until the agent is
 available again. They still expire on their dates, and deletion of the agent removes them. Delete
@@ -1581,15 +1629,17 @@ It leaves your chats and personal account settings in place.
 
 Saved agent memories, their inclusion settings, and their full-text search index stay in the local
 SQLite database. Essential memories enter the agent's provider instructions within a fixed size
-limit. Other saved memories reach the provider only when the agent retrieves them with a memory
-tool. Search runs locally and does not use an external search or embedding service. Memory content
-is not included in analytics; provider output uses the application's secret redaction. After every
-20 turns of an agent's chat or side thread, after 15 minutes with no new turn, when the user clears
-the chat, and when the user closes a side thread, OpenBot sends the agent's profile, its essential
-memories, the saved memories that relate most to the conversation, and the new part of the
-conversation, with secrets redacted, to the agent's own provider, on the agent's model or on the
-provider's lower-priced default model, which proposes memory changes. Nothing else receives them.
-Server settings > General > Memory review sets the number of turns (10, 20 or 40) for the agents of
+limit. Other saved memories reach the provider when the agent retrieves them with a memory tool, and
+when you ask a side question: it sends the essential memories and the newest others, up to 48 KiB,
+with secrets redacted, to the agent's own provider. Search runs locally and does not use an external
+search or embedding service. Memory content is not included in analytics; provider output uses the
+application's secret redaction. After every 20 turns of an agent's chat or side thread, after 15
+minutes with no new turn, when the user clears the chat, and when the user closes a side thread,
+OpenBot sends the agent's profile, its essential memories, the saved memories that relate most to
+the conversation, and the new part of the conversation, with secrets redacted, to the agent's own
+provider, on the agent's model or on the provider's lower-priced default model, which proposes
+memory changes. Nothing else receives them. Server settings > General > Memory review sets the
+number of turns (10, 20 or 40) for the agents of
 the server, or turns these reviews off; off, no review sends anything. An owner or admin of a joined
 server can change it.
 
@@ -1656,6 +1706,9 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
   It deletes only the sessions that it recorded for that agent. Codex chats stay archived in Codex,
   and a session that a provider cannot delete at that time stays. When you delete the agent from an
   older app that is connected to a server, the server keeps this history, as that app says.
+- "Delete history" of an agent chat or a channel deletes the same provider history, only for that chat
+  or for the members' sessions in that channel. Side threads and tasks keep theirs. From an older app
+  that is connected to a server, the server keeps this history.
 - The MCP sign-ins are kept in `~/Library/Application Support/OpenBot`, encrypted by the operating
   system's secret storage in the same way as provider API keys. One record per server address holds
   the client registration and the access and refresh tokens. Removing the server in settings, or
@@ -1809,7 +1862,11 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
   start. When an agent has a key folder from 0.69 or earlier, or from a save without a Vault, each key
   for that agent only is also readable in that folder, `agent-api-keys/<agentId>/<NAME>`: a link to the
   Vault file, or, where Windows does not allow links, a copy of the key that is readable only by the user
-  and follows the same rules. API keys are redacted from logs, exports and diagnostics. A password that the
+  and follows the same rules. API keys are redacted from logs, exports and diagnostics. The password of a
+  login is redacted there only after OpenBot fills it, or types it in a page and saves it, and until
+  OpenBot stops. The checks before you publish an agent or a game look for the password of every saved
+  login. A saved value of fewer than 4 characters is not redacted. A saved
+  value of 4 to 7 digits is redacted only next to a word such as "PIN" or "password". A password that the
   user types into the secure sign-in card goes to the Vault only while Save to Vault is checked. On a
   joined server, the box starts checked, any member can save, and the password goes to that server's
   Vault, not to the Vault of the computer where it was typed. All agents of that server can then sign
@@ -1903,7 +1960,8 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
   account service.
 
 Attachments copied into OpenBot remain in managed storage after their original file is moved or
-deleted. By default, all agents share one embedded browser profile, including cookies and website
+deleted. When you open a chat file in another app or show it in its folder on the computer that runs
+OpenBot, OpenBot keeps one more copy in `~/OpenBot/Opened`, so that the changes you save there stay. OpenBot deletes this copy when it deletes the chat file. By default, all agents share one embedded browser profile, including cookies and website
 sessions. An agent can instead use a profile of its own, or a named profile that only the agents
 assigned to it share. Profile names stay in the local database of the computer that runs the agents.
 On a joined server, an owner or admin reads the names, colors and agents of the host's profiles through
@@ -1916,7 +1974,10 @@ Google account requests also receive the OpenBot version for sign-in compatibili
 
 ## Remote Team API
 
-When the owner publishes OpenBot, the app starts an authenticated Team API on a localhost port. The
+When the owner publishes OpenBot, the app starts an authenticated Team API on a localhost port.
+OpenBot also publishes a computer that was never published, one time and without a question, when the
+account has a phone and no other server. It then shows a notice. To stop it, turn off "Publish this
+server" in Server settings > Members. The
 client and host use a separate OpenBot Signal service to establish WebRTC. Signal carries
 short-lived authentication, SDP, and ICE messages. If the WebRTC data channels are slow to open,
 the client and host can also connect through a WebSocket relay on Signal. Both devices encrypt the
@@ -2104,7 +2165,8 @@ Network traffic can also occur when:
   `code`, `token` or `X-Amz-Signature`;
 - a chat shows content from another web site. "Load remote content in chats" is on by default, and
   a server on a version before 0.81.0, which does not have the setting, counts as on. The
-  server owner or an admin can turn it off for everyone on the server. When the setting is on, the
+  server owner or an admin can turn it off for everyone on the server. While a device has no connection
+  to the server, it uses the last setting that it received since the app started. When the setting is on, the
   device that shows the chat loads these pictures, the site icon of each link (`/favicon.ico` on
   the link's site), diagram pictures, and the content that pages load, from the addresses in the
   message, as a browser does. While the setting is off, the app makes no such request until a user
@@ -2135,9 +2197,9 @@ Network traffic can also occur when:
   of the computer, because only Signal holds the app's client secret. Signal passes the grant, the
   PKCE verifier or the refresh token to Google, and returns Google's answer with the new tokens to the
   computer. It does not store or log them. With each of these requests the computer also sends, for
-  the daily OpenBot limit of that Google app, a hash of the app and the account (not the email address),
+  the daily OpenBot limit of that Google app, a hash of the app and the sign-in (not the email address),
   the day and the number of calls on that day. Signal keeps the highest number for each computer and
-  account in memory until the end of the day, Pacific time. For Gmail, Google Calendar and Google
+  sign-in in memory until the end of the day, Pacific time. For Gmail, Google Calendar and Google
   Drive, the computer also sends the month, the number of calls of the server in that month and a
   receipt that the account service signed with the credits that the server paid this month. Signal
   uses them only to answer that request and does not keep them. The tokens stay on the computer, and the emails, files and

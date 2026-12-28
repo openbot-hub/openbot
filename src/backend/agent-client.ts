@@ -14,6 +14,7 @@ import type { RelayedMcpToolOutcome } from "./mcp-stdio-relay";
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder, RpcError } from "./protocol";
 import type { ProviderClientOperationError } from "./provider-client-effects";
 import type { ReadProviderHistory } from "./provider-history";
+import type { TurnSilence } from "./turn-silence";
 
 export type AgentProvider = AgentProviderId;
 
@@ -39,9 +40,15 @@ export interface AppliedCompaction {
   readonly contextTokens: number;
 }
 
+export type CompactionPreparation =
+  | { readonly status: "ready" }
+  | { readonly status: "later"; readonly reason: string | null }
+  | { readonly status: "unsupported" | "failed"; readonly reason: string };
+
 export interface CommandWaitResult {
   readonly sessionId: string;
   readonly result?: { readonly itemId: string; readonly output: string; readonly exitCode: number | null };
+  readonly stillRunning?: boolean;
 }
 
 export type CommandWaitTarget = { readonly newCommands: number } | { readonly sessionIds: readonly string[] };
@@ -66,6 +73,11 @@ export interface QuietBackgroundRelease {
 export interface ModelResponseSignal {
   method: string;
   precedesCalls: boolean;
+}
+
+export interface UnfinishedBackgroundWork {
+  readonly origin: string | null;
+  readonly note: string;
 }
 
 export interface AgentClient {
@@ -93,6 +105,7 @@ export interface AgentClient {
   readonly mcpToolsFixedAtStart?: (externalThreadId: string) => boolean;
   readonly threadOpen?: (externalThreadId: string) => boolean;
   keepsEffort?(externalThreadId: string, model: string): boolean;
+  changeModelForNextTurn?(externalThreadId: string, model: string, effort: string): Effect.Effect<void>;
   readonly catalogAsMcpTools?: (model: string) => boolean;
   readonly toolCallRunsHiddenMcpTools?: (model: string) => boolean;
   readonly quietAnswerMarker?: (externalThreadId: string) => boolean;
@@ -109,6 +122,7 @@ export interface AgentClient {
   readonly backgroundWorkThreads?: () => readonly string[];
   readonly turnsWithOpenWork?: () => readonly string[];
   runsTurn?(externalThreadId: string, turnId: string): boolean;
+  turnSilence?(externalThreadId: string, turnId: string): TurnSilence | null;
   unsentPrompt?(externalThreadId: string): UnsentPrompt | null;
   runsTypedCommand?(externalThreadId: string, text: string): Effect.Effect<boolean>;
   blockedThreads?(): ReadonlySet<string>;
@@ -117,7 +131,7 @@ export interface AgentClient {
   prepareCompaction?(
     externalThreadId: string,
     limitTokens: number,
-  ): Effect.Effect<boolean | null, ProviderClientOperationError>;
+  ): Effect.Effect<CompactionPreparation, ProviderClientOperationError>;
   discardPreparedCompaction?(externalThreadId: string): Effect.Effect<void>;
   applyPreparedCompaction?(
     externalThreadId: string,
@@ -158,11 +172,13 @@ export interface AgentClient {
   threadProjectId?(externalThreadId: string): Effect.Effect<string | null, ProviderClientOperationError>;
   carriedSessionId?(externalThreadId: string): Effect.Effect<string | null, ProviderClientOperationError>;
   releaseIdleThreads?(): Effect.Effect<void, ProviderClientOperationError>;
+  releaseExtraIdleThreads?(): Effect.Effect<void, ProviderClientOperationError>;
   reloadMcpServers?(): Effect.Effect<void>;
   threadMcpTools?(externalThreadId: string, serverKey: string): Effect.Effect<ThreadMcpTools>;
   releaseFolderProcesses?(folder: string): Effect.Effect<boolean | null>;
   releaseQuietBackgroundThreads?(options?: QuietBackgroundRelease): Effect.Effect<void, ProviderClientOperationError>;
   stopBackgroundWork?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;
+  unfinishedBackgroundWork?(externalThreadId: string): UnfinishedBackgroundWork[];
   readSessionSettings?(
     externalThreadId: string,
   ): Effect.Effect<AgentSessionSettingsSnapshot, ProviderClientOperationError>;
@@ -226,6 +242,8 @@ export class MuseSessionInUseError extends Error {
 }
 
 export class ProviderSessionOpenTimedOutError extends Error {}
+
+export class ProviderSavedSessionOpenTimedOutError extends Error {}
 
 export class RetryableSessionSetupError extends RequestError {
   constructor(

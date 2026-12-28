@@ -29,6 +29,8 @@ export const messages = {
     "{provider} が時間内に応答しませんでした。しばらくしてからもう一度お試しください。",
   "error.provider.acpPlanUsedUp":
     "{provider} のプランの利用上限に達しました。別のモデルを選ぶか、{provider} のプランをアップグレードしてください。",
+  "error.provider.acpPaymentNeeded":
+    "続けるには支払い方法が必要だと {provider} が求めています。{provider} アカウントの使用量と支払い設定を確認するか、別のモデルを選んでください。",
   "error.provider.acpMcpNotLoaded":
     "{provider} が OpenBot のツールを読み込まなかったため、このエージェントはツールを使えず、チームメイトにも連絡できません。{provider} のチームポリシーがローカル MCP サーバーをブロックしている可能性があります。チーム管理者に許可を依頼してから、もう一度お試しください。",
   "error.provider.acpToolsNotLoaded":
@@ -278,6 +280,8 @@ export const messages = {
   "error.provider.cliActivateFailed": "OpenBot は管理対象 CLI を有効にできませんでした。",
   "error.provider.noMainlandChinaSignIn": "{provider} には中国本土向けのログインがありません。",
   "error.provider.cliNewVersionNotStarted": "新しいバージョンが起動しませんでした。",
+  "error.provider.cliVersionNotStarted":
+    "バージョン {version} はこのコンピューターで起動しません。OpenBot は動作するバージョンを使い続けます。",
   "error.provider.cliBusyReconnect": "{provider} CLI はターンを処理中です。終わるまで待ってから再接続してください。",
   "error.provider.signOutBusyAgents":
     "次のエージェントがまだ {provider} を使っています: {agents}。作業を停止するか終わるまで待ってから切断してください。エージェントは自分が使っているプロバイダーを切断できません。",
@@ -359,6 +363,8 @@ export const messages = {
     "モデルプロバイダーのプランでは 1 分あたり {limit} トークンまでしか受け付けません。このメッセージにはエージェントの指示とツールも含まれるため、{requested} トークンが必要です。待っても、メッセージを短くしても解決しません。別のモデルを選ぶか、プロバイダーのアカウントでより大きなプランを選んでください。",
   "error.provider.opencodeFreeLimit":
     "OpenCode の無料モデルが使用量の上限に達しました。この上限はすべての無料モデルで共有されます。続けるには、OpenCode の設定に OpenCode Go のキーを貼り付けるか、別のプロバイダーのモデルを選択してください。",
+  "error.provider.opencodeFreeLimitWithGo":
+    "OpenCode の無料モデルが使用量の上限に達しました。この上限はすべての無料モデルで共有されます。お使いのワークスペースには OpenCode Go があります。続けるには、OpenCode Go のモデルか、別のプロバイダーのモデルを選択してください。",
   "error.provider.opencodeFreeLimitResetMinutes": {
     other:
       "OpenCode の無料モデルが使用量の上限に達しました。この上限はすべての無料モデルで共有され、アカウントには紐づいていません。約 {count} 分後にリセットされます。今すぐ続けるには、OpenCode の設定に OpenCode Go のキーを貼り付けるか、別のプロバイダーのモデルを選択してください。",
@@ -515,8 +521,6 @@ export const messages = {
     "Gemini はエラーのため停止しました。メッセージをもう一度送信してください。再び停止する場合は、別のモデルまたはプロバイダーを選択してください。",
   "error.provider.antigravityConnectionLost":
     "Gemini はエージェントとの接続が切れたため停止しました。続けるには、メッセージを送信してください。",
-  "error.provider.grokServiceFailure":
-    "Grok のサービスが混み合っているか、エラーが発生しています。数分後にもう一度お試しいただくか、別のモデルを選んでください。",
   "error.provider.grokConnectionFailed":
     "Grok がサービスに接続できません。インターネット接続を確認してから、メッセージをもう一度送信してください。",
   "error.provider.grokRefused":
@@ -647,6 +651,14 @@ export const messages = {
     "保存された履歴の手順が完了していないため、Codex はこのチャットを続行できませんでした。次のメッセージは、チャット履歴を引き継いだ新しい Codex セッションに送られます。もう一度お試しください。",
   "error.provider.codexRequestRefused":
     "{provider} がこのチャットのリクエストを拒否しましたが、原因は示されていません。画像の多い長いチャットで起こることがあります。OpenBot はチャット履歴を引き継いだ新しい {provider} セッションを開始しました。もう一度お試しください。",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider} が安全ルールによりこのメッセージをブロックしました: {reason} 別の言葉でもう一度リクエストを送ってください。次のメッセージも {provider} にブロックされる場合は、新しいチャットを開始してください。",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider} が安全ルールによりこのメッセージをブロックしました: {reason} 別の言葉でもう一度リクエストを送ってください。次のメッセージも {provider} にブロックされる場合は、メインチャットか新しいサイドスレッドを使ってください。",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider} が安全ルールによりこのメッセージをブロックしました: {reason} 別の言葉でもう一度リクエストを送ってください。次のメッセージも {provider} にブロックされる場合は、チャンネル設定で新しい会話を開始してください。",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider} が安全ルールによりこのメッセージをブロックしました: {reason} 別の言葉でもう一度リクエストを送ってください。次のメッセージも {provider} にブロックされる場合は、エージェントに別のプロバイダーを選択してください。",
   "error.provider.codexSafetyBlocked":
     "{provider} が安全ルールによりこのメッセージをブロックしました: {reason} エージェントにはこのメッセージが見えなくなったため、次のメッセージは止まりません。別の言葉でもう一度リクエストを送ってください。",
   "error.provider.codexSafetyBlockedKept":
@@ -767,6 +779,8 @@ export const messages = {
     "保存された API キーの {provider} アカウントに残高がありません。アカウントにクレジットを追加してから、もう一度お試しください。",
   "error.provider.keyProviderLowCredit":
     "保存された API キーの {provider} アカウントには、このモデルの応答に必要なクレジットが足りません。アカウントにクレジットを追加するか、別のモデルを選択してから、もう一度お試しください。",
+  "error.provider.modelServiceFailure":
+    "{provider} のサービスが混み合っているか、エラーが発生しています。数分後にもう一度お試しいただくか、別のモデルを選んでください。",
   "error.provider.modelServiceRefused":
     "モデルサービスがリクエストを拒否しました。別のモデルを選択するか、サービスでこのモデルへのアクセス権を確認してください。",
   "error.provider.modelServiceRefusedReason":
@@ -933,7 +947,6 @@ export const messages = {
   "error.provider.museUnexpectedProvider": "Muse Code が予期しないモデルプロバイダーを返しました。",
   "error.provider.museNoActiveTurn": "Muse Code には方向を修正できる実行中のターンがありません。",
   "error.provider.museInvalidProtocol": "Muse Code が無効なプロトコル応答を返しました。",
-  "error.provider.museNotStarted": "Muse Code が起動しませんでした。",
   "error.provider.museNativeWindows": "Windows では Muse Code にネイティブの実行ファイルが必要です。",
   "error.provider.museStartTimeout": "Muse Code の初期化がタイムアウトしました。",
   "error.provider.museStartStopped": "Muse Code が初期化中に停止しました。",

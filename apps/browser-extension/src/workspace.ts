@@ -118,6 +118,25 @@ export interface OpenChat {
   queueAction: string | null;
 }
 
+function emptyChat(agentId: string, taskId: string | null, draftThread: boolean, status: OpenChat["status"]): OpenChat {
+  return {
+    agentId,
+    taskId,
+    draftThread,
+    status,
+    messages: [],
+    threadId: null,
+    revision: -1,
+    activeTurnId: null,
+    sending: false,
+    error: null,
+    loadError: null,
+    queue: [],
+    steers: null,
+    queueAction: null,
+  };
+}
+
 export type QueuedMessageAction = "steer" | "sendNow";
 
 interface SidebarPin {
@@ -778,22 +797,7 @@ export function createWorkspace(
     startChat();
     sync?.focus(taskId === null ? agentId : null);
     setState((draft) => {
-      draft.chat = {
-        agentId,
-        taskId,
-        draftThread: false,
-        status: "loading",
-        messages: [],
-        threadId: null,
-        revision: -1,
-        activeTurnId: null,
-        sending: false,
-        error: null,
-        loadError: null,
-        queue: [],
-        steers: null,
-        queueAction: null,
-      };
+      draft.chat = emptyChat(agentId, taskId, false, "loading");
     });
     flush();
     void reloadChat();
@@ -804,22 +808,7 @@ export function createWorkspace(
     startChat();
     sync?.focus(null);
     setState((draft) => {
-      draft.chat = {
-        agentId,
-        taskId: null,
-        draftThread: true,
-        status: "ready",
-        messages: [],
-        threadId: null,
-        revision: -1,
-        activeTurnId: null,
-        sending: false,
-        error: null,
-        loadError: null,
-        queue: [],
-        steers: null,
-        queueAction: null,
-      };
+      draft.chat = emptyChat(agentId, null, true, "ready");
     });
     flush();
   }
@@ -1232,12 +1221,30 @@ export function createWorkspace(
     reloadChannel,
     sendToChannel,
     createChannel,
+    saveChannelFile: async (attachment: AttachmentSummary) => {
+      const channelId = state.channel?.channelId;
+      await media.save(attachment).catch(() =>
+        setState((draft) => {
+          if (draft.channel?.channelId === channelId && draft.channel)
+            draft.channel.error = currentText().t("attachment.error.download");
+        }),
+      );
+    },
     clearChannelError: () =>
       setState((draft) => {
         if (!draft.channel) return;
         draft.channel.error = null;
         draft.channel.loadError = null;
       }),
+    saveChatFile: async (attachment: AttachmentSummary) => {
+      const generation = chatGeneration;
+      await media.save(attachment).catch(() =>
+        setState((draft) => {
+          if (generation === chatGeneration && draft.chat)
+            draft.chat.error = currentText().t("attachment.error.download");
+        }),
+      );
+    },
     clearChatError: () =>
       setState((draft) => {
         if (!draft.chat) return;

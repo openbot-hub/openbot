@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
+import type { UsageTokens } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect, Option, Result, Schema } from "effect";
 import type { AcpProviderRefusal } from "./acp-flavor";
@@ -33,9 +34,9 @@ class OpenCodeUsageFailed extends Schema.TaggedError<OpenCodeUsageFailed>()("Ope
 const OPENCODE_CONSOLE_URL = "https://opencode.ai/console";
 const OPENCODE_DB_BUSY_TIMEOUT_MS = 100;
 
-export function openCodeDatabasePath(env: NodeJS.ProcessEnv, home?: string): string | null {
+export function openCodeDatabasePath(env: NodeJS.ProcessEnv): string | null {
   const databaseFile = env.OPENCODE_DB || "opencode.db";
-  return databaseFile === ":memory:" ? null : resolve(openCodeDataDirectory(env, home), databaseFile);
+  return databaseFile === ":memory:" ? null : resolve(openCodeDataDirectory(env), databaseFile);
 }
 
 export function readOpenCodeDatabase<A>(databasePath: string, read: (database: DatabaseSync) => A): A {
@@ -145,13 +146,16 @@ const ACTIVE_CREDENTIAL_PROVIDERS_QUERY = "SELECT DISTINCT integration_id FROM c
 
 const hasStoredCredential = Effect.fn("OpenCode.hasStoredCredential")(function* (
   env: NodeJS.ProcessEnv,
-  query: string,
   provider: string,
 ) {
   const databasePath = openCodeDatabasePath(env);
   if (env.OPENCODE_AUTH_CONTENT || !databasePath) return false;
   return yield* Effect.try({
-    try: () => readOpenCodeDatabase(databasePath, (database) => database.prepare(query).get(provider) !== undefined),
+    try: () =>
+      readOpenCodeDatabase(
+        databasePath,
+        (database) => database.prepare(PROVIDER_CREDENTIAL_QUERY).get(provider) !== undefined,
+      ),
     catch: (cause) => new OpenCodeUsageFailed({ cause }),
   }).pipe(Effect.orElseSucceed(() => false));
 });
@@ -161,7 +165,7 @@ export const hasOpenCodeProviderKey = Effect.fn("OpenCode.hasProviderKey")(funct
   env: NodeJS.ProcessEnv,
 ) {
   if ((yield* readAuthFileProviders(env)).includes(provider)) return true;
-  return yield* hasStoredCredential(env, PROVIDER_CREDENTIAL_QUERY, provider);
+  return yield* hasStoredCredential(env, provider);
 });
 
 const readStoredCredentialProviders = Effect.fn("OpenCode.readStoredCredentialProviders")(function* (
@@ -433,9 +437,56 @@ export const readOpenCodeTruncatedReplyTokens = Effect.fn("OpenCode.readTruncate
 const SESSION_TREE_COST_QUERY = `WITH RECURSIVE tree(id) AS (
   SELECT ? UNION SELECT child.id FROM session_v2 child JOIN tree ON child.parent_id = tree.id
 ) SELECT sum(cost) AS cost FROM session_v2 WHERE id IN (SELECT id FROM tree)`;
-const TURN_TOKENS_QUERY = `SELECT type, json_extract(data, '$.tokens') AS tokens FROM session_message
+const TURN_TOKENS_QUERY = `SELECT type, time_created, json_extract(data, '$.tokens') AS tokens FROM session_message
   WHERE session_id = ? AND time_created >= ? AND type IN ('assistant', 'compaction')`;
+const SUBAGENT_USAGE_QUERY = `WITH RECURSIVE tree(id) AS (
+  SELECT id FROM session_v2 WHERE parent_id = ?
+  UNION SELECT child.id FROM session_v2 child JOIN tree ON child.parent_id = tree.id
+) SELECT id, model, cost, time_updated, tokens_input, tokens_output, tokens_reasoning, tokens_cache_read, tokens_cache_write
+  FROM session_v2 WHERE id IN (SELECT id FROM tree)`;
 const decodeTokens = Schema.decodeUnknownOption(Schema.fromJsonString(StoredTokens));
+const decodeSubagentSession = Schema.decodeUnknownOption(
+  Schema.Struct({
+    id: Schema.String,
+    model: Schema.fromJsonString(Schema.Struct({ id: Schema.String, providerID: Schema.String })),
+    cost: Schema.Finite,
+    time_updated: Schema.Finite,
+    tokens_input: Schema.Finite,
+    tokens_output: Schema.Finite,
+    tokens_reasoning: Schema.Finite,
+    tokens_cache_read: Schema.Finite,
+    tokens_cache_write: Schema.Finite,
+  }),
+);
+
+interface OpenCodeSubagentUsage {
+  readonly sessionId: string;
+  readonly model: string;
+  readonly modifiedAt: number;
+  readonly cost: number;
+  readonly tokens: UsageTokens;
+}
+
+const readSubagentUsage = Effect.fn("OpenCode.readSubagentUsage")(function* (databasePath: string, sessionId: string) {
+  const rows = yield* Effect.try({
+    try: () => readOpenCodeDatabase(databasePath, (database) => database.prepare(SUBAGENT_USAGE_QUERY).all(sessionId)),
+    catch: (cause) => new OpenCodeUsageFailed({ cause }),
+  }).pipe(Effect.orElseSucceed(() => []));
+  return rows.flatMap((row): OpenCodeSubagentUsage[] =>
+    Option.toArray(decodeSubagentSession(row)).map((session) => ({
+      sessionId: session.id,
+      model: `${session.model.providerID}/${session.model.id}`,
+      modifiedAt: session.time_updated,
+      cost: session.cost,
+      tokens: {
+        uncachedInput: session.tokens_input,
+        cachedInput: session.tokens_cache_read,
+        cacheCreation: session.tokens_cache_write,
+        output: session.tokens_output + session.tokens_reasoning,
+      },
+    })),
+  );
+});
 
 export const readOpenCodeTurnUsage = Effect.fn("OpenCode.readTurnUsage")(function* (
   sessionId: string,
@@ -453,8 +504,8 @@ export const readOpenCodeTurnUsage = Effect.fn("OpenCode.readTurnUsage")(functio
     catch: (cause) => new OpenCodeUsageFailed({ cause }),
   }).pipe(Effect.orElseSucceed(() => null));
   if (!stored) return null;
-  const requests = stored.requests.flatMap(({ type, tokens }) =>
-    Option.toArray(decodeTokens(tokens)).map((counts) => ({ type, counts })),
+  const requests = stored.requests.flatMap(({ type, time_created, tokens }) =>
+    Option.toArray(decodeTokens(tokens)).map((counts) => ({ type, createdAt: Number(time_created), counts })),
   );
   if (requests.length === 0) return null;
   const total = (count: (tokens: typeof StoredTokens.Type) => number) =>
@@ -470,6 +521,8 @@ export const readOpenCodeTurnUsage = Effect.fn("OpenCode.readTurnUsage")(functio
     },
     replyTokens: requests.reduce((sum, { type, counts }) => (type === "assistant" ? sum + tokenSum(counts) : sum), 0),
     sessionCost: typeof sessionCost === "number" && Number.isFinite(sessionCost) ? sessionCost : null,
+    lastRequestAt: Math.max(...requests.map(({ createdAt }) => createdAt)),
+    subagentUsage: yield* readSubagentUsage(databasePath, sessionId),
   };
 });
 

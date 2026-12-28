@@ -94,6 +94,7 @@ export const messages = {
   "browser.secret.submitOnce": "Kirim sekali ke {origin}",
   "browser.secret.notAddedToChat": "Nilai ini tidak ditambahkan ke obrolan.",
   "browser.secret.codeLength": "Kode {digits} digit",
+  "browser.secret.codeCharacters": "Kode {digits} karakter",
   "browser.secret.password": "Kata sandi",
   "browser.secret.saveToVaultOn": "Simpan ke Brankas di {server}",
   "browser.secret.saveToVaultLocal": "Simpan ke Brankas di komputer ini",

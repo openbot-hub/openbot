@@ -57,6 +57,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "Impossible de lire le fichier d’instructions.",
   "error.agent.instructionsSaveFailed": "Impossible d’enregistrer le fichier d’instructions.",
   "error.agent.profileGenerationBusy": "La génération de profil est occupée. Réessayez dans un instant.",
+  "error.agent.routineHiddenText":
+    "Cette routine contient des parties que les scripts ne peuvent pas voir, comme des adresses e-mail ou des clés, et la modification les effacerait. Envoyez le texte avec les vraies valeurs ou modifiez la routine dans OpenBot.",
   "error.agent.instructionsChanged":
     "L'agent a modifié le fichier d'instructions. Votre dernière modification n'a pas été enregistrée. Refaites-la.",
   "error.agent.initialMessageRequired": "Le message initial est requis.",
@@ -200,6 +202,8 @@ export const messages = {
     "OpenBot n’a pas l’autorisation de supprimer certains fichiers du dossier de cet agent. Demandez à l’administrateur de l’ordinateur sur lequel cet agent fonctionne de les supprimer, puis supprimez à nouveau l’agent.",
   "error.agent.deletedFolderHeld":
     "Un autre programme utilise encore le dossier d’un agent supprimé. Fermez ce programme et OpenBot supprimera le dossier automatiquement.",
+  "error.agent.deletedFolderRefused":
+    "Windows a refusé de supprimer certains fichiers d’un agent supprimé. Fermez les programmes lancés par l’agent ou redémarrez son ordinateur, et OpenBot supprimera les fichiers. S’il en reste dans le dossier Agents d’OpenBot, demandez à l’administrateur de les supprimer.",
   "error.agent.deleteWhenFolderFree":
     "Un autre travail dans OpenBot utilise encore le dossier de cet agent. OpenBot supprime cet agent quand ce travail se termine. Si OpenBot se ferme ou redémarre avant, supprimez à nouveau cet agent.",
   "error.agent.duplicationBusy": "Cet agent est déjà en cours de duplication.",
@@ -241,6 +245,19 @@ export const messages = {
     "Aucun modèle de secours ne peut prendre le relais : sous Windows et Linux, ceux de cet agent ne fonctionnent pas avec Espace de travail seul. Passez Accès à Accès complet dans les réglages de l’agent, ajoutez un secours de Claude ou ChatGPT, ou attendez la réinitialisation.",
   "error.agent.backupModelsProviderPaused":
     "Aucun modèle de secours ne peut prendre le relais : le fournisseur d’un modèle de secours n’a pas démarré plusieurs fois de suite. OpenBot essaie de le redémarrer. Dès qu’il démarre, renvoyez votre message. Sinon, actualisez les fournisseurs ou attendez la réinitialisation.",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\nAucun modèle de secours n’a pris le relais : chacun est à sa limite ou a échoué il y a peu. Ajoutez-en un d’un autre fournisseur dans les réglages de l’agent.",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\nAucun modèle de secours n’a pris le relais : un modèle de secours ne fonctionne pas ici avec Espace de travail seul. Ajoutez-en un de Claude ou ChatGPT dans les réglages de l’agent.",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\nAucun modèle de secours n’a pris le relais : le fournisseur d’un modèle de secours n’a pas démarré plusieurs fois de suite. OpenBot essaie de le redémarrer.",
+  "error.agent.backupNoteStarting":
+    "{detail}\n\nAucun modèle de secours n’a pris le relais : le fournisseur d’un modèle de secours était encore en cours de démarrage. Réessayez dans un instant.",
+  "error.agent.backupNoteSignIn":
+    "{detail}\n\nAucun modèle de secours n’a pris le relais : vous devez vous connecter au fournisseur d’un modèle de secours. Connectez-vous, puis réessayez.",
+  "error.agent.backupNoteShort": "{detail}\n\nAucun modèle de secours n’était prêt.",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\nAucun modèle de secours n’a pris le relais : aucun n’est disponible pour le moment. Vérifiez Modèles de secours dans les réglages de l’agent.",
   "error.agent.taskLimitLocalOnly": "La limite de tâches se règle uniquement sur l’ordinateur qui exécute l’agent.",
   "error.agent.localScriptsOff": "Cet agent n’autorise pas les scripts locaux.",
   "error.agent.localScriptsRateLimited":
@@ -310,6 +327,9 @@ export const messages = {
   "error.agent.terminalNoAgent": "Le dossier de cet agent n’est pas sur cet ordinateur.",
   "error.agent.terminalFailed": "Le terminal n’a pas pu démarrer.",
   "error.agent.retryUnavailable": "Ce tour ne peut pas être relancé maintenant.",
+  "error.agent.retryAfterWork":
+    "L’agent a déjà effectué une partie du travail dans ce tour. Arrêtez-le, puis renvoyez le message.",
+  "error.agent.retryWorksAgain": "L’agent travaille à nouveau. Le message n’a pas été renvoyé.",
   "error.agent.retryModelUnavailable": "Ce modèle n’est pas disponible pour cet agent en ce moment.",
   "error.agent.memorySourceAccount": "Connectez-vous d’abord à l’app de mémoire pour cet agent.",
 } as const satisfies PartialTranslation<typeof source>;

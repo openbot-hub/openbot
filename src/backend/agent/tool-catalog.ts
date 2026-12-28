@@ -94,7 +94,7 @@ const CODEX_WAIT_FOR_COMMAND_TOOL: ToolCatalog[number] = {
   tool: "wait_for_command",
   name: "openbot.wait_for_command",
   description:
-    "Wait for all commands or a message. In the same response as exec_command, set new_commands to the number started. Otherwise use session_id or session_ids. Use write_stdin only for check_output.",
+    "Wait for all commands, a message or 10 minutes (still_running). In the same response as exec_command, set new_commands to the number started. Otherwise use session_id or session_ids. Use write_stdin only for check_output.",
   inputSchema: advertisedJsonSchema(commandWaitInput),
 };
 
@@ -124,12 +124,26 @@ const callShape = {
   tool: z.string().optional(),
   arguments: callArgumentsObject.optional(),
 };
-const searchSchema = z
-  .strictObject(searchShape)
-  .refine((input) => input.queries !== undefined || input.query !== undefined);
-const describeSchema = z
-  .strictObject(describeShape)
-  .refine((input) => input.names !== undefined || input.name !== undefined);
+const isBlank = (value: unknown) =>
+  value === null || (typeof value === "string" && value.trim() === "") || (Array.isArray(value) && value.length === 0);
+
+function withoutBlankValues(args: DynamicRecord): DynamicRecord {
+  return Object.fromEntries(
+    Object.entries(args)
+      .map(([key, value]) => [key, Array.isArray(value) ? value.filter((item) => !isBlank(item)) : value] as const)
+      .filter(([, value]) => !isBlank(value)),
+  );
+}
+
+const ignoringBlankValues = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((args) => (isRecord(args) ? withoutBlankValues(args) : args), schema);
+
+const searchSchema = ignoringBlankValues(
+  z.strictObject(searchShape).refine((input) => input.queries !== undefined || input.query !== undefined),
+);
+const describeSchema = ignoringBlankValues(
+  z.strictObject(describeShape).refine((input) => input.names !== undefined || input.name !== undefined),
+);
 const callSchema = z
   .strictObject({ ...callShape, arguments: callArgumentsObject })
   .refine((input) => input.name !== undefined || input.tool !== undefined);

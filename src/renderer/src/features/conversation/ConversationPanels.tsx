@@ -1,4 +1,5 @@
 import {
+  type ConversationSubagent,
   GITHUB_CONNECTOR_MCP_SERVER_ID,
   githubConnectorAccountsState,
   isAgentMemoryAppServerId,
@@ -265,6 +266,12 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
       )}
     </Show>
   );
+}
+
+interface OpenSubagent {
+  cardId: string;
+  subagent: ConversationSubagent;
+  left?: true;
 }
 
 export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLButtonElement) => void) | undefined }) {
@@ -646,7 +653,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     ...(terminalAvailable() ? (["terminal"] as const) : []),
     ...(props.agent || channel ? (["settings"] as const) : []),
   ]);
-  const panelSubagent = createMemo(() => {
+  const openSubagent = createMemo<OpenSubagent | undefined>((last) => {
     const subagentId = panelSubagentId();
     if (!subagentId) return undefined;
     const threads = props.threads;
@@ -654,12 +661,15 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
       (tab) => threads?.side.thread(tab.id)?.conversation?.messages ?? [],
     );
     const openThreadMessages = threads?.conversation?.messages ?? [];
+    let cardStays = false;
     for (const messages of [props.messages, openThreadMessages, ...sideMessages])
       for (let index = messages.length - 1; index >= 0; index -= 1) {
-        const found = messages[index]?.subagents?.find((subagent) => subagent.id === subagentId);
-        if (found) return found;
+        const card = messages[index];
+        const subagent = card?.subagents?.find((candidate) => candidate.id === subagentId);
+        if (card && subagent) return { cardId: card.id, subagent };
+        if (card?.subagents && card.id === last?.cardId) cardStays = true;
       }
-    return undefined;
+    return cardStays && last?.subagent.id === subagentId ? { ...last, left: true } : undefined;
   });
   const teammateThreadTitle = () => {
     const target = panelTeammateThread();
@@ -683,9 +693,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
                 .storage.openLocation({ agentId })
                 .catch((error) =>
                   actionToast.error(t("conversation.panels.openWorkspaceFailed"), {
-                    ...{
-                      description: errorMessage(error, t("conversation.panels.tryAgain")),
-                    },
+                    description: errorMessage(error, t("conversation.panels.tryAgain")),
                     report: { operation: "turn", source: "action", cause_code: classifyFailure(error) },
                   }),
                 )
@@ -1104,7 +1112,8 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   );
   const subagentPane = (split: boolean) => (
     <SubagentPanel
-      subagent={panelSubagent()}
+      subagent={openSubagent()?.subagent}
+      left={openSubagent()?.left}
       agentName={props.agent?.name ?? ""}
       onClosePanel={() => closeSidePanelPane("subagent")}
       resizer={paneResizer(split, "subagent-panel")}
@@ -1231,6 +1240,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               busyMessageDefaultIsHost={props.server?.kind === "remote"}
               newChatEditable={props.server?.kind === "local" || props.remoteNewChatLoaded === true}
               quickAcknowledgementEditable={props.server?.kind === "local" || props.remotePlanCardLoaded === true}
+              autoContinueEditable={props.server?.kind === "local" || props.remoteAutoContinueLoaded === true}
               builtinMemoryEditable={
                 !memorySourceEditable() && (props.server?.kind === "local" || props.remoteBuiltinMemoryLoaded === true)
               }

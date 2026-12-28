@@ -507,6 +507,9 @@ export const messages = {
   "mobile.agent.emailSend.label": "Wysyłaj e-maile bez pytania",
   "mobile.agent.emailSend.footer":
     "Agent wysyła e-maile z Twoich kont bez karty potwierdzenia. Każdy wysłany e-mail widzisz na czacie.",
+  "mobile.agent.autoContinue.label": "Kontynuuj niedokończoną pracę",
+  "mobile.agent.autoContinue.footer":
+    "Po odpowiedzi OpenBot sprawdza, czy prośba jest wykonana, i może ponownie uruchomić agenta. Gdy wyłączone, agent kończy po swojej odpowiedzi.",
   "mobile.agent.planCard.label": "Pokaż plan przed długimi zadaniami",
   "mobile.agent.planCard.footer":
     "Przed długim zadaniem agent pokazuje swój plan. Zaczyna po 10 s lub po naciśnięciu Start.",
@@ -762,6 +765,15 @@ export const messages = {
   "mobile.agent.add.providerSetupManage": "Otwórz Dostawców, aby go skonfigurować, a potem utwórz agenta ponownie.",
   "mobile.agent.add.providerSetupAsk": "Poproś właściciela serwera o konfigurację, a potem spróbuj ponownie.",
   "mobile.agent.add.openProviders": "Otwórz Dostawców",
+  "mobile.agent.add.connecting": "Łączenie z serwerem {server}. OpenBot utworzy agenta po połączeniu.",
+  "mobile.agent.add.otherProvider": "{unavailable} nie jest gotowy na tym serwerze. Ten agent użyje {provider}.",
+  "mobile.agent.add.noProviderReady":
+    "Żaden dostawca nie jest gotowy na tym serwerze. Zaloguj się u jednego z nich albo użyj darmowego modelu.",
+  "mobile.agent.add.noProviderReadyAsk":
+    "Żaden dostawca nie jest gotowy na tym serwerze. Poproś właściciela serwera o konfigurację dostawcy.",
+  "mobile.agent.add.useFreeModel": "Użyj darmowego modelu",
+  "mobile.agent.add.useOther": "Użyj {provider}",
+  "mobile.agent.add.useOtherHint": "Możesz teraz użyć {provider} dla tego agenta.",
   "mobile.agent.edit.loading": "Wczytywanie agenta…",
   "mobile.agent.edit.gone": "Ten agent nie jest już dostępny na tym hoście.",
   "mobile.agent.edit.failed": "OpenBot nie mógł zaktualizować tego agenta.",
@@ -929,7 +941,7 @@ export const messages = {
     "Wiadomości tego czatu znikają, a agent o nich zapomina. Jego konfiguracja zostaje.",
   "mobile.agent.deleteHistory.confirmTitle": "Usunąć historię czatu z {name}?",
   "mobile.agent.deleteHistory.confirmBody":
-    "Wszystkie wiadomości i pliki tego czatu znikną z OpenBot, a agent o nich zapomni. Nie można tego cofnąć. Wątki poboczne, instrukcje, model, narzędzia, wspomnienia, przestrzeń robocza i przeglądarka się nie zmienią.",
+    "Wszystkie wiadomości i pliki tego czatu znikną z OpenBot, a agent o nich zapomni. Nie można tego cofnąć. Wątki poboczne, instrukcje, model, narzędzia, wspomnienia, przestrzeń robocza i przeglądarka się nie zmienią. OpenBot usuwa też historię przechowywaną przez dostawcę CLI. Część może zostać: Codex tylko archiwizuje swoje czaty, niektórzy dostawcy nie mogą usunąć swojej historii, a serwer ze starszą wersją ją zachowuje.",
   "mobile.agent.deleteHistory.confirm": "Usuń historię",
   "mobile.agent.deleteHistory.failed": "Nie udało się usunąć historii",
   "mobile.agent.deleteHistory.failedBody": "Host nie mógł usunąć historii.",

@@ -506,6 +506,9 @@ export const messages = {
   "mobile.agent.emailSend.label": "Отправлять письма без вопроса",
   "mobile.agent.emailSend.footer":
     "Агент отправляет письма с ваших аккаунтов без карточки подтверждения. Каждое отправленное письмо видно в чате.",
+  "mobile.agent.autoContinue.label": "Продолжать незавершённую работу",
+  "mobile.agent.autoContinue.footer":
+    "После ответа OpenBot проверяет, выполнен ли запрос, и может снова запустить агента. Если выключено, агент останавливается после ответа.",
   "mobile.agent.planCard.label": "Показывать план перед долгими задачами",
   "mobile.agent.planCard.footer":
     "Перед долгой задачей агент показывает свой план. Он начинает через 10 с или когда вы нажимаете «Начать».",
@@ -761,6 +764,16 @@ export const messages = {
   "mobile.agent.add.providerSetupManage": "Откройте «Провайдеры», чтобы настроить его, и создайте агента снова.",
   "mobile.agent.add.providerSetupAsk": "Попросите владельца сервера настроить его и повторите попытку.",
   "mobile.agent.add.openProviders": "Открыть «Провайдеры»",
+  "mobile.agent.add.connecting":
+    "Подключение к серверу {server}. OpenBot создаст агента, когда соединение будет установлено.",
+  "mobile.agent.add.otherProvider": "{unavailable} не готов на этом сервере. Этот агент будет использовать {provider}.",
+  "mobile.agent.add.noProviderReady":
+    "На этом сервере нет готового провайдера. Войдите в один из них или используйте бесплатную модель.",
+  "mobile.agent.add.noProviderReadyAsk":
+    "На этом сервере нет готового провайдера. Попросите владельца сервера настроить его.",
+  "mobile.agent.add.useFreeModel": "Использовать бесплатную модель",
+  "mobile.agent.add.useOther": "Использовать {provider}",
+  "mobile.agent.add.useOtherHint": "Для этого агента можно использовать {provider} уже сейчас.",
   "mobile.agent.edit.loading": "Агент загружается…",
   "mobile.agent.edit.gone": "Этот агент больше не доступен на этом хосте.",
   "mobile.agent.edit.failed": "OpenBot не смог обновить этого агента.",
@@ -929,7 +942,7 @@ export const messages = {
   "mobile.agent.deleteHistory.footer": "Сообщения этого чата удаляются, и агент их забывает. Его настройки остаются.",
   "mobile.agent.deleteHistory.confirmTitle": "Удалить историю чата с {name}?",
   "mobile.agent.deleteHistory.confirmBody":
-    "Все сообщения и файлы этого чата будут удалены из OpenBot, и агент их забудет. Это нельзя отменить. Побочные ветки, инструкции, модель, инструменты, воспоминания, рабочая папка и браузер не изменятся.",
+    "Все сообщения и файлы этого чата будут удалены из OpenBot, и агент их забудет. Это нельзя отменить. Побочные ветки, инструкции, модель, инструменты, воспоминания, рабочая папка и браузер не изменятся. OpenBot также удаляет историю, которую хранит CLI-провайдер. Часть может остаться: Codex только архивирует свои чаты, некоторые провайдеры не могут удалить свою историю, а сервер со старой версией её сохраняет.",
   "mobile.agent.deleteHistory.confirm": "Удалить историю",
   "mobile.agent.deleteHistory.failed": "Не удалось удалить историю",
   "mobile.agent.deleteHistory.failedBody": "Хосту не удалось удалить историю.",

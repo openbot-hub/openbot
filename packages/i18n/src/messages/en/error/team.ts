@@ -5,9 +5,7 @@ export const messages = defineMessages("error.team", {
   "error.team.ownerEmailRequired": "Sign in with the OpenBot email that created this host.",
   "error.team.hostNotConfigured": "The team host is not configured.",
   "error.team.alreadyConfigured": "The team server is already configured.",
-  "error.team.identityCreateFailed": "The team identity could not be created.",
   "error.team.accountChangedDuringCreate": "The signed-in account changed while this server was being created.",
-  "error.team.notConfigured": "This OpenBot has not been configured.",
   "error.team.keyRotationMissing": "No server key change is waiting.",
   "error.team.serverNotActive": "This server is no longer the active one for the signed-in account.",
   "error.team.newServerHasWallet":
@@ -97,6 +95,7 @@ export const messages = defineMessages("error.team", {
   "error.team.chatColorsUnsupported": "Chat colors are not supported by this connection.",
   "error.team.routineRunPlaceUnsupported": "This connection cannot change where a routine runs.",
   "error.team.routinePauseReasonsUnsupported": "This connection cannot show why a routine is paused.",
+  "error.team.routineFailureHoldsUnsupported": "This connection cannot show which routines OpenBot slowed or paused.",
   "error.team.activeQueuesUnsupported": "This connection cannot show the queues of all agents.",
   "error.team.routinesOnceUnsupported": "This connection cannot save routines that run once.",
   "error.team.routineRunCommandUnsupported": "This connection cannot give the run command of a routine.",

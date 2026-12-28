@@ -7,9 +7,7 @@ export const messages = {
   "error.team.ownerEmailRequired": "請使用建立此主機的 OpenBot 電子郵件登入。",
   "error.team.hostNotConfigured": "團隊主機尚未配置。",
   "error.team.alreadyConfigured": "團隊伺服器已經配置過了。",
-  "error.team.identityCreateFailed": "團隊身份建立失敗。",
   "error.team.accountChangedDuringCreate": "建立該伺服器期間，已登入的帳戶發生了變化。",
-  "error.team.notConfigured": "此 OpenBot 尚未配置。",
   "error.team.keyRotationMissing": "沒有等待中的伺服器金鑰更改。",
   "error.team.serverNotActive": "該伺服器已不是目前登入帳戶的活動伺服器。",
   "error.team.newServerHasWallet":
@@ -94,6 +92,7 @@ export const messages = {
   "error.team.chatColorsUnsupported": "目前連線不支援聊天顏色。",
   "error.team.routineRunPlaceUnsupported": "目前連線無法更改自動化任務的執行位置。",
   "error.team.routinePauseReasonsUnsupported": "目前連線無法顯示自動化任務暫停的原因。",
+  "error.team.routineFailureHoldsUnsupported": "此連線無法顯示 OpenBot 降低了哪些自動化任務的頻率或暫停了哪些任務。",
   "error.team.activeQueuesUnsupported": "此連線無法顯示所有智慧體的佇列。",
   "error.team.routinesOnceUnsupported": "目前連線無法儲存只執行一次的自動化任務。",
   "error.team.routineRunCommandUnsupported": "目前連線無法提供自動化任務的執行命令。",

@@ -212,7 +212,7 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.deleteHistory.button": "Delete",
   "agentSettings.deleteHistory.confirmTitle": "Delete the chat history with {name}?",
   "agentSettings.deleteHistory.confirmDescription":
-    "All messages and files of this chat go from OpenBot, and the agent forgets them. You cannot undo this. Side threads, instructions, model, tools, memories, workspace, and browser do not change.",
+    "All messages and files of this chat go from OpenBot, and the agent forgets them. You cannot undo this. Side threads, instructions, model, tools, memories, workspace, and browser do not change. OpenBot also deletes the history that the CLI provider keeps of this chat. Some of it can stay: Codex only archives its chats, some providers cannot delete theirs, and a server with an older version keeps it.",
   "agentSettings.deleteHistory.confirm": "Delete history",
   "agentSettings.deleteHistory.failed": "Could not delete the history.",
   "agentSettings.deleteAgent.title": "Delete agent",
@@ -261,6 +261,9 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.agentNewChat.title": "Agent starts new chats",
   "agentSettings.agentNewChat.description":
     "Let the agent start a new chat when its chat gets long. It saves notes first. Other agents can also start one for it.",
+  "agentSettings.autoContinue.title": "Continue unfinished work",
+  "agentSettings.autoContinue.description":
+    "After a reply, OpenBot checks if the request is done and can start the agent again. When off, the agent stops after its reply.",
   "agentSettings.quickAcknowledgement.title": "Show the plan before long tasks",
   "agentSettings.quickAcknowledgement.description": "Before a long task, the agent shows its plan.",
   "agentSettings.emailSendWithoutAsking.title": "Send email without asking",

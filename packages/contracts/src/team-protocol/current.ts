@@ -15,6 +15,7 @@ import { AGENT_ACCESS_CAPABILITY } from "./agent-access-v1";
 import { AGENT_ACTIVE_QUEUES_CAPABILITY } from "./agent-active-queues-v1";
 import { AGENT_ADMIN_CAPABILITY } from "./agent-admin-v1";
 import { AGENT_ARCHIVED_THREADS_CAPABILITY } from "./agent-archived-threads-v1";
+import { AGENT_AUTO_CONTINUE_CAPABILITY } from "./agent-auto-continue-v1";
 import { AGENT_BACKGROUND_WORK_CAPABILITY, AGENT_BACKGROUND_WORK_STOP_CAPABILITY } from "./agent-background-work-v1";
 import { AGENT_BACKUP_HOLD_CAPABILITY } from "./agent-backup-hold-v1";
 import {
@@ -206,7 +207,7 @@ import { FOCUS_USE_CAPABILITY } from "./focus-use-v1";
 import { FOLLOW_UP_CONTROLS_CAPABILITY } from "./follow-up-controls-v1";
 import { FOLLOW_UPS_CAPABILITY } from "./follow-ups-v1";
 import { FRAME_DEFLATE_CAPABILITY } from "./frame-deflate-v1";
-import { GEMINI_LIVE_VOICE_CAPABILITY } from "./gemini-live-voice-v1";
+import { GEMINI_LIVE_VOICE_CAPABILITY, GEMINI_LIVE_VOICE_EARLY_ANSWERS_CAPABILITY } from "./gemini-live-voice-v1";
 import { GITHUB_SKILLS_CAPABILITY } from "./github-skills-v1";
 import { GOOGLE_APPS_USAGE_CAPABILITY } from "./google-apps-usage-v1";
 import { HERMES_IMPORT_CAPABILITY } from "./hermes-import-v1";
@@ -460,6 +461,7 @@ import { WHATSAPP_READ_ONLY_CAPABILITY } from "./whatsapp-read-only-v1";
 import { WHATSAPP_STATUS_REACTIONS_CAPABILITY } from "./whatsapp-status-reactions-v1";
 import { WHATSAPP_UNLINK_CAPABILITY } from "./whatsapp-unlink-v1";
 import { WHATSAPP_WORKING_MESSAGE_CAPABILITY } from "./whatsapp-working-message-v1";
+import { WORK_RECOVERY_CAPABILITY } from "./work-recovery-v1";
 import { WORKFLOW_BUILDER_CAPABILITY } from "./workflow-builder-v1";
 import { WORKFLOW_FOLDERS_CAPABILITY } from "./workflow-folders-v1";
 import { WORKFLOW_PRESENCE_CAPABILITY } from "./workflow-presence-v1";
@@ -1357,6 +1359,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [HOST_VOICE_LANGUAGE_CAPABILITY, V10],
   [HOST_UPDATE_STATUS_V2_CAPABILITY, V10],
   [USAGE_REFRESH_CAPABILITY, V10],
+  [WORK_RECOVERY_CAPABILITY, V10],
   [STORAGE_SHARED_CAPABILITY, V10],
   [WHATSAPP_UNLINK_CAPABILITY, V10],
   [CONTEXT_ESTIMATE_CAPABILITY, V10],
@@ -1366,8 +1369,10 @@ const TEAM_CAPABILITY_REGISTRY = [
   [PROVIDER_ACCOUNT_SPEEDS_CAPABILITY, V10],
   [CHANNEL_STOPPED_WORK_CAPABILITY, V10],
   [ROUTINES_ONCE_TIMEZONE_CAPABILITY, V10],
+  [AGENT_AUTO_CONTINUE_CAPABILITY, V10],
   [AGENT_BACKUP_HOLD_CAPABILITY, V10],
   [BROWSER_ULTRAFAST_CAPABILITY, V10],
+  [GEMINI_LIVE_VOICE_EARLY_ANSWERS_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);
@@ -1379,8 +1384,19 @@ const TEAM_CAPABILITY_PLACEMENTS: ReadonlyMap<string, TeamCapabilityPlacement> =
 
 export type TeamCurrentCapability = (typeof TEAM_CURRENT_CAPABILITIES)[number];
 
-const TEAM_DESKTOP_CURRENT_CAPABILITIES: readonly TeamCurrentCapability[] = TEAM_CURRENT_CAPABILITIES.filter(
-  (capability) => capability !== SYNC_ONLY_RELOAD_CAPABILITY,
+export const TEAM_CLIENT_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>([
+  SYNC_ONLY_RELOAD_CAPABILITY,
+  GEMINI_LIVE_VOICE_EARLY_ANSWERS_CAPABILITY,
+]);
+export const TEAM_HOST_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>([
+  OUTLOOK_MCP_CAPABILITY,
+  AGENT_AUTO_CONTINUE_CAPABILITY,
+]);
+export const TEAM_HOST_CAPABILITIES: readonly TeamCurrentCapability[] = TEAM_CURRENT_CAPABILITIES.filter(
+  (capability) => !TEAM_CLIENT_ONLY_CAPABILITIES.has(capability),
+);
+const TEAM_CLIENT_CAPABILITIES: readonly TeamCurrentCapability[] = TEAM_CURRENT_CAPABILITIES.filter(
+  (capability) => !TEAM_HOST_ONLY_CAPABILITIES.has(capability) && capability !== SYNC_ONLY_RELOAD_CAPABILITY,
 );
 
 const TEAM_CURRENT_CAPABILITY_SET = new Set<string>(TEAM_CURRENT_CAPABILITIES);
@@ -1430,7 +1446,9 @@ export const TEAM_COMPUTER_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<stri
   CHANNEL_THREADS_CAPABILITY,
 ]);
 export const TEAM_WATCH_CAPABILITIES: ReadonlySet<string> = new Set<string>(
-  TEAM_CURRENT_CAPABILITIES.filter((capability) => !TEAM_COMPUTER_ONLY_CAPABILITIES.has(capability)),
+  TEAM_CURRENT_CAPABILITIES.filter(
+    (capability) => !TEAM_COMPUTER_ONLY_CAPABILITIES.has(capability) && !TEAM_HOST_ONLY_CAPABILITIES.has(capability),
+  ),
 );
 export const TEAM_PROTOCOL_V9_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>(
   capabilitiesWhere((placement) => placement.since === 9),
@@ -1457,7 +1475,7 @@ export function teamWebRtcClientProtocol(
 
 export function teamCapabilitiesForProtocol(protocol: number | null | undefined): readonly TeamCurrentCapability[] {
   if (protocol === null || protocol === undefined || protocol < 7) return TEAM_BOOTSTRAP_CAPABILITIES;
-  if (protocol >= 10) return TEAM_DESKTOP_CURRENT_CAPABILITIES;
+  if (protocol >= 10) return TEAM_CLIENT_CAPABILITIES;
   if (protocol === 9) return TEAM_PROTOCOL_V10_BASELINE_CAPABILITIES;
   return protocol === 8 ? TEAM_PROTOCOL_V8_CURRENT_CAPABILITIES : TEAM_PROTOCOL_V7_CURRENT_CAPABILITIES;
 }

@@ -96,6 +96,7 @@ export const messages = {
   "browser.secret.submitOnce": "{origin} に一度だけ送信します",
   "browser.secret.notAddedToChat": "この値はチャットに追加されません。",
   "browser.secret.codeLength": "{digits} 桁のコード",
+  "browser.secret.codeCharacters": "{digits} 文字のコード",
   "browser.secret.password": "パスワード",
   "browser.secret.signInPage": "サインインページ",
   "browser.secret.openSignInPage": "サインインページをブラウザーで開く",

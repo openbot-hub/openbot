@@ -7,6 +7,8 @@ export const messages = {
     "Um eine Nachricht zu diktieren, erlaube OpenBot in den Einstellungen, das Mikrofon und die Spracherkennung zu verwenden.",
   "mobile.chat.dictation.stopped": "Diktat gestoppt",
   "mobile.chat.dictation.tryAgain": "Versuche es erneut.",
+  "mobile.chat.dictation.microphoneUnavailable":
+    "Das Mikrofon konnte nicht gestartet werden. Möglicherweise wird es von einem Anruf oder einer anderen App verwendet. Beende den Anruf oder die App und versuche es erneut.",
   "mobile.chat.dictation.unavailable": "Diktat ist nicht verfügbar",
   "mobile.chat.dictation.languageUnsupported": "Die Spracherkennung unterstützt deine Sprache nicht.",
   "mobile.chat.dictation.serviceUnavailable":
@@ -165,6 +167,7 @@ export const messages = {
   "mobile.chat.question.replyInChatActive": "Gib deine Antwort in das Nachrichtenfeld ein und sende sie.",
   "mobile.chat.question.replyInChatHint": "Schreibe deine eigene Antwort in das Nachrichtenfeld.",
   "mobile.chat.question.secretBelow": "Gib sie unten im privaten Feld ein.",
+  "mobile.chat.question.apiKeyBelow": "Gib den Schlüssel in das private Feld unten auf dem Bildschirm ein.",
   "mobile.chat.question.skip": "Überspringen",
   "mobile.chat.question.privatePlaceholder": "Private Antwort eingeben",
   "mobile.chat.question.answerPlaceholder": "Gib deine Antwort ein",
@@ -570,7 +573,6 @@ export const messages = {
   "mobile.chat.exchange.openChat": "Chat mit {name} öffnen",
   "mobile.chat.upload.cancelling": "Wird abgebrochen…",
   "mobile.chat.upload.cancel": "Hochladen abbrechen · {completed} von {total}",
-  "mobile.chat.upload.cancelled": "Hochladen des Anhangs abgebrochen.",
   "mobile.chat.upload.uploaded": "Hochgeladen",
   "mobile.chat.upload.uploadingLabel": "Wird hochgeladen",
   "mobile.chat.outbox.sendsWhenOnline": "Wird gesendet, sobald der Server online ist",
@@ -578,6 +580,8 @@ export const messages = {
   "mobile.chat.outbox.waitingForFailed": "Wartet auf die nicht gesendete Nachricht",
   "mobile.chat.outbox.retryHeld": "Nicht gesendete Nachricht erneut senden",
   "mobile.chat.outbox.failed": "Nicht gesendet",
+  "mobile.chat.outbox.expired": "Diese Nachricht hat mehr als 24 Stunden gewartet. Jetzt senden?",
+  "mobile.chat.outbox.sendNow": "Jetzt senden",
   "mobile.chat.outbox.cancelSend": "Nicht senden",
   "mobile.chat.outbox.menuHint": "Zeigt die Optionen für diese Nachricht.",
   "mobile.chat.outbox.unconfirmed":
@@ -594,6 +598,7 @@ export const messages = {
   "mobile.chat.reply.to": "Antwort auf: {text}",
   "mobile.chat.reply.attachment": "Anhang",
   "mobile.chat.reply.unavailable": "Nachricht nicht verfügbar",
+  "mobile.chat.reply.showOriginal": "Originalnachricht anzeigen",
   "mobile.chat.reply.stillWorking": "Arbeitet noch daran",
   "mobile.chat.question.inputRequired": "Eingabe erforderlich. {question}",
   "mobile.chat.activity.waitingForAnswer": "Wartet auf deine Antwort",
@@ -648,6 +653,12 @@ export const messages = {
     one: "{provider} hat seit {count} Minute nichts gesendet.",
     other: "{provider} hat seit {count} Minuten nichts gesendet.",
   },
+  "mobile.chat.noAnswerTitle": "Noch keine Antwort",
+  "mobile.chat.noAnswerRetry":
+    "{provider} hat seit einigen Minuten nichts gesendet. „Erneut versuchen“ stoppt diesen Durchlauf und sendet deine Nachricht noch einmal.",
+  "mobile.chat.noAnswerWorked":
+    "{provider} hat seit einigen Minuten nichts gesendet. Ein neuer Versuch ist nicht möglich, weil der Agent vielleicht schon etwas erledigt hat. Warte oder stoppe ihn.",
+  "mobile.chat.noAnswerStop": "Stoppen",
   "mobile.chat.thinking.titleLive": "Denkt nach",
   "mobile.chat.thinking.titleDone": "{duration} nachgedacht",
   "mobile.chat.thinking.summary": "{duration} nachgedacht · {steps}",
@@ -655,6 +666,7 @@ export const messages = {
   "mobile.chat.thinking.seconds": "{seconds} s",
   "mobile.chat.thinking.minutes": "{minutes} min {seconds} s",
   "mobile.chat.thinking.statusLive": "Live · {steps} · {duration}",
+  "mobile.chat.thinking.statusLiveNoSteps": "Live · {duration}",
   "mobile.chat.thinking.openHint": "Zeigt jeden Gedanken dieses Durchlaufs",
   "mobile.chat.thinking.empty": "Für diesen Durchlauf gibt es keine Gedanken.",
   "mobile.chat.thinking.notStarted": "Die Antwort hat nicht begonnen.",

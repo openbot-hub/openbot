@@ -203,7 +203,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "刪除",
   "agentSettings.deleteHistory.confirmTitle": "刪除與 {name} 的對話歷史記錄？",
   "agentSettings.deleteHistory.confirmDescription":
-    "此對話的所有訊息和檔案都會從 OpenBot 中刪除，智慧體也會忘記它們。此操作無法撤銷。側邊執行緒、指令、模型、工具、記憶、工作區和瀏覽器不會改變。",
+    "此對話的所有訊息和檔案都會從 OpenBot 中刪除，智慧體也會忘記它們。此操作無法撤銷。側邊執行緒、指令、模型、工具、記憶、工作區和瀏覽器不會改變。OpenBot 還會刪除 CLI 供應商儲存的歷史記錄。部分記錄可能仍會保留：Codex 只會歸檔其聊天，部分供應商無法刪除其記錄，舊版本的伺服器會保留這些記錄。",
   "agentSettings.deleteHistory.confirm": "刪除歷史記錄",
   "agentSettings.deleteHistory.failed": "無法刪除歷史記錄。",
   "agentSettings.deleteAgent.title": "刪除助手",
@@ -256,6 +256,9 @@ export const messages = {
   "agentSettings.agentNewChat.title": "助手自行開啟新對話",
   "agentSettings.agentNewChat.description":
     "當對話變長時，允許助手開啟新對話。它會先儲存筆記。其他助手也可以為它開啟新對話。",
+  "agentSettings.autoContinue.title": "繼續未完成的工作",
+  "agentSettings.autoContinue.description":
+    "回覆後，OpenBot 會檢查請求是否已完成，並可能再次啟動助手。關閉後，助手會在回覆後停止。",
   "agentSettings.quickAcknowledgement.title": "長任務開始前先顯示計劃",
   "agentSettings.quickAcknowledgement.description": "長任務開始前，助手會先顯示計劃。",
   "agentSettings.emailSendWithoutAsking.title": "無需詢問即可傳送郵件",

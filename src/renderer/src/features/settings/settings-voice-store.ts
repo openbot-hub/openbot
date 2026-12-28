@@ -27,6 +27,7 @@ import { toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createStore } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
+import { automaticWithoutPreferredLanguages } from "../conversation/voice-languages";
 import { readAloud, stopSpeech } from "../speech/speech-playback";
 import { changeSpeechSpeed, speechSpeed, updateSpeechSettings } from "../speech/speech-speed";
 import { voicePort } from "./voice-port";
@@ -181,6 +182,11 @@ export function createSettingsVoiceStore(active: () => boolean) {
 
   let saveGeneration = 0;
 
+  function canBeAutomatic(): boolean {
+    const saved = state.settings;
+    return saved !== null && automaticWithoutPreferredLanguages(saved, state.server?.routes.dictation === true);
+  }
+
   function save(patch: Partial<VoiceSettings>): void {
     const current = state.settings;
     if (!current) return;
@@ -304,19 +310,28 @@ export function createSettingsVoiceStore(active: () => boolean) {
     void saveSpeech(geminiLive ? { geminiLive, codexLive: false } : { geminiLive });
   }
 
-  function setGeminiLiveKey(key: string | null): Promise<boolean> {
-    return voicePort()
-      .voice.setGeminiLiveKey({ key }, LOCAL_SERVER_ID)
+  function saveApiKey<Status>(
+    key: string | null,
+    request: Promise<Status>,
+    apply: (status: Status) => void,
+  ): Promise<boolean> {
+    return request
       .then((status) => {
-        setState((draft) => {
-          draft.geminiLiveKey = status.available;
-        });
+        apply(status);
         return true;
       })
       .catch((error: unknown) => {
         fail(error, key === null ? "settings.voice.apiKey.removeFailed" : "settings.voice.apiKey.saveFailed");
         return false;
       });
+  }
+
+  function setGeminiLiveKey(key: string | null): Promise<boolean> {
+    return saveApiKey(key, voicePort().voice.setGeminiLiveKey({ key }, LOCAL_SERVER_ID), (status) => {
+      setState((draft) => {
+        draft.geminiLiveKey = status.available;
+      });
+    });
   }
 
   function setCodexLiveVoice(codexLiveVoice: CodexLiveVoice | null): void {
@@ -351,29 +366,11 @@ export function createSettingsVoiceStore(active: () => boolean) {
   }
 
   function setSpeechApiKey(provider: SpeechKeyProvider, key: string | null): Promise<boolean> {
-    return voicePort()
-      .voice.setSpeechApiKey({ provider, key })
-      .then((status) => {
-        setSpeechStatus(status);
-        return true;
-      })
-      .catch((error: unknown) => {
-        fail(error, key === null ? "settings.voice.apiKey.removeFailed" : "settings.voice.apiKey.saveFailed");
-        return false;
-      });
+    return saveApiKey(key, voicePort().voice.setSpeechApiKey({ provider, key }), setSpeechStatus);
   }
 
   function setDictationApiKey(provider: DictationKeyProvider, key: string | null): Promise<boolean> {
-    return voicePort()
-      .voice.setApiKey({ provider, key })
-      .then((status) => {
-        setStatus(status);
-        return true;
-      })
-      .catch((error: unknown) => {
-        fail(error, key === null ? "settings.voice.apiKey.removeFailed" : "settings.voice.apiKey.saveFailed");
-        return false;
-      });
+    return saveApiKey(key, voicePort().voice.setApiKey({ provider, key }), setStatus);
   }
 
   function setReadReplies(readReplies: boolean): void {
@@ -416,7 +413,10 @@ export function createSettingsVoiceStore(active: () => boolean) {
     useModel,
     setLanguage: (language: VoiceLanguage) => save({ language }),
     useModelForLanguage: (modelId: VoiceModelId, language: VoiceLanguage) => save({ modelId, language }),
-    setPreferredLanguages: (preferredLanguages: WhisperLanguage[]) => save({ preferredLanguages }),
+    canBeAutomatic,
+    languagesAreAutomatic: () => canBeAutomatic() && !state.settings?.preferredLanguages,
+    setPreferredLanguages: (languages: WhisperLanguage[]) =>
+      save({ preferredLanguages: languages.length > 0 ? languages : null }),
     downloadSpeech,
     cancelSpeech,
     removeSpeech,

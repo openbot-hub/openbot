@@ -5,7 +5,13 @@ import { RequestError } from "@agentclientprotocol/sdk";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { type SourceMessages, sourceText } from "@openbot/i18n/source";
 import { type CauseCode, isForbiddenReply } from "@openbot/telemetry";
-import { type AcpFlavor, ANTIGRAVITY_GOAL_MARKERS, antigravityModelRefused, shownFailureDetail } from "./acp-flavor";
+import {
+  ACP_WORK_HOLD_MAX_MS,
+  type AcpFlavor,
+  ANTIGRAVITY_GOAL_MARKERS,
+  antigravityModelRefused,
+  shownFailureDetail,
+} from "./acp-flavor";
 import { googleTokenRequestUnreachable, NETWORK_FAILURE_TEXT } from "./acp-sign-in";
 import { isStepListTool, stepListPlan } from "./agent/plan-updates";
 import {
@@ -13,6 +19,7 @@ import {
   GEMINI_INVALID_ARGUMENT,
   GEMINI_INVALID_CREDENTIALS,
   GEMINI_LICENSE_REFUSED,
+  GEMINI_LOCATION_UNSUPPORTED,
   GEMINI_MEDIA_BUDGET_EXCEEDED,
   GEMINI_UNREADABLE_HISTORY,
   GOOGLE_RESET_FIELDS,
@@ -105,7 +112,7 @@ const GEMINI_NOT_FOUND = /\bError 404, Message: .+?, Status: (?:NOT_FOUND|404\b)
 
 const GEMINI_REQUEST_FAILURES = [
   ["error.provider.geminiAccountDisabled", GEMINI_ACCOUNT_DISABLED],
-  ["error.provider.antigravityLocationUnsupported", /\bUser location is not supported\b/iu],
+  ["error.provider.antigravityLocationUnsupported", GEMINI_LOCATION_UNSUPPORTED],
   ["error.provider.antigravityLicenseRefused", GEMINI_LICENSE_REFUSED],
   [
     "error.provider.antigravityModelAtCapacity",
@@ -146,6 +153,7 @@ const GEMINI_FAILURE_CAUSES: Partial<Record<GeminiRequestFailureKey, CauseCode>>
   "error.provider.antigravityRateLimited": "rate_limit",
   "error.provider.antigravityModelUnavailable": "model_not_found",
   "error.provider.antigravityNetwork": "network",
+  "error.provider.antigravityLocationUnsupported": "provider_unavailable",
 };
 
 function geminiRequestFailureText(key: GeminiRequestFailureKey, text: string, fullText = text): string {
@@ -586,6 +594,7 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   sessionFiles: antigravitySessionFiles,
   subagentUsage: antigravitySubagentUsage,
   relayStdioMcpServers: "unconfined",
+  refusesDamagedPictures: true,
   mcpToolCallLimitMs: 180_000,
   ignoresMcpProgress: true,
   mcpResourceLinksAsText: true,
@@ -648,6 +657,7 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   promptOpenForBackgroundTasks: true,
   silentTurnLimitMs: 15 * 60_000,
   openToolStallMs: 30 * 60_000,
+  awaitedCommandStallMs: ACP_WORK_HOLD_MAX_MS,
   wakesAfterPromptEnds: true,
   restartNoticeOnReload: true,
   selfWakeTools: /\b(?:start|invoke)_subagent\b|^(?:Run(?:ning)? )?schedule\??$/u,

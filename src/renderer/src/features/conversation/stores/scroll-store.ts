@@ -1,3 +1,4 @@
+import { isMeetSpeech } from "@openbot/team-client/meet-transcript";
 import { createScrollFades } from "@openbot/ui/components/createScrollFades";
 import type { AgentMessage } from "@openbot/ui/data";
 import type {
@@ -32,7 +33,6 @@ import { foldActivityRows, topRowIndex } from "../activity-group-timeline";
 import {
   groupAgentMessageMarkers,
   groupMeetTranscripts,
-  isMeetSpeech,
   markOpenAgentMessages,
   teammateTurnAnswers,
 } from "../agent-message-timeline";
@@ -97,6 +97,7 @@ export interface ScrollStoreDeps {
   sticky: ScrollStickyState;
   drawLatestFirst: () => boolean;
   keepsLoadedRows: () => boolean;
+  covered: () => boolean;
 }
 
 const ROW_ARRIVALS_SLACK = 200;
@@ -147,8 +148,6 @@ export function createScrollStore(deps: ScrollStoreDeps) {
   });
   const answerTexts = createTurnAnswers(chatMessages);
   const progressRows = (thinking: AgentMessage, shownItem: NarrationItemFilter): AgentMessage[] => {
-    const channel = deps.props.channel;
-    if (!channel) return narrationRows(thinking, deps.props.agent?.provider, shownItem, answerTexts);
     const answeredAt = thinking.turnId ? channelAnswerTimes().get(thinking.turnId) : undefined;
     return turnNarration(thinking, shownItem).filter(
       (row) => !answeredAt || !row.createdAt || row.createdAt <= answeredAt,
@@ -457,6 +456,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
   createEffect(
     () =>
       deps.props.loaded &&
+      !deps.covered() &&
       (timelineMessages().length === 0 || atHistoryBoundary()) &&
       deps.props.hasOlder &&
       !deps.props.loadingOlder &&
@@ -521,7 +521,8 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     return messages.findLastIndex((message) => message.id === lastId) !== -1;
   }
 
-  function oldestMessageNearView(element = deps.elements.scrollElement()): string | undefined {
+  function oldestMessageNearView(): string | undefined {
+    const element = deps.elements.scrollElement();
     if (!element) return undefined;
     const keepFrom = element.getBoundingClientRect().top - element.clientHeight;
     const rows = untrack(timelineMessages);
@@ -708,11 +709,8 @@ export function createScrollStore(deps: ScrollStoreDeps) {
   return {
     scrollFades,
     shownMessages,
-    virtualScrollMargin,
     showScrollToLatest,
-    setShowScrollToLatest,
     unreadDividerVisible,
-    setUnreadDividerVisible,
     newMessageCount,
     clearNewMessages,
     messageVirtualizer,

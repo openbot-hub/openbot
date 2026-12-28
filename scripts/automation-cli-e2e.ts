@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentModelOption,
@@ -53,7 +54,9 @@ const outcomes = new Map([
   ["forever", "timeout"],
   ["behind a question", "blocked"],
   ["restart", "reconnect"],
+  ["continue later", "continued"],
 ]);
+const announcedNextStep = "Next, I will run the tests.";
 
 function waitingTurn(agentId: string, text: string, id: string) {
   const scenario = outcomes.get(text);
@@ -65,6 +68,8 @@ function waitingTurn(agentId: string, text: string, id: string) {
     if (count === 1 || scenario === "blocked") return { ...common, status: "queued" };
     if (count === 2 && scenario === "reconnect") restarted = restart();
     if (count === 2 || scenario === "question" || scenario === "timeout") return { ...common, status: "running" };
+    if (scenario === "continued")
+      return { ...common, status: "completed", earlierTurnIds: [`first-${id}`, `announces-${id}`] };
     return scenario === "error"
       ? { ...common, error: "The provider stopped.", status: "failed" }
       : { ...common, status: "completed" };
@@ -123,6 +128,7 @@ const instructions = new Map<string, string>([["agent-ada", "# Ada\nBe brief."]]
 let busy = false;
 let approvalCommand: string | null = null;
 let openQuestion: { detached?: true } | null = null;
+let activity: ReturnType<AutomationServerOptions["agentActivity"]> = new Map();
 let automationRunsPerHour = DEFAULT_AGENT_DEFAULTS.automationRunsPerHour;
 let turnedOff: ReadonlySet<string> | undefined;
 let atLimit = false;
@@ -222,6 +228,7 @@ const options: AutomationServerOptions = {
       messageId: `message-${key}`,
     });
   },
+  agentActivity: () => activity,
   getLocalAttention: (agentId) => {
     const waiting = Array.from(deliveries.values()).at(-1)?.attention === agentId;
     return {
@@ -265,7 +272,7 @@ const options: AutomationServerOptions = {
         )
       : Effect.void,
   delivery: (id) => deliveries.get(id)?.read() ?? null,
-  turnAnswer: (_, turn) => `Answer of ${turn}`,
+  turnAnswer: (_, turn) => (turn.startsWith("announces-") ? announcedNextStep : `Answer of ${turn}`),
   updateAgent: (change) => {
     if (busy) return Effect.fail({ cause: new AgentSettingsRefused("Wait until the agent is idle.") });
     if (change.providerAccountId === "a0000000000000000") return Effect.fail({ cause: new Error("disk full") });
@@ -375,14 +382,20 @@ async function check(
   checks.push({ name, detail, passed: code === exit && accepts(result) });
 }
 
-function jsonCase(name: string, args: string[], exit: number, expected: Record<string, string>, input?: string) {
+function jsonCase(
+  name: string,
+  args: string[],
+  exit: number,
+  expected: Record<string, string | string[]>,
+  input?: string,
+) {
   return check(
     name,
     [...args, "--json"],
     exit,
     (result) => {
       const value = parsed(result);
-      return Object.entries(expected).every(([key, text]) => value[key] === text);
+      return Object.entries(expected).every(([key, wanted]) => isDeepStrictEqual(value[key], wanted));
     },
     input,
   );
@@ -438,6 +451,56 @@ try {
     const { ok, agents: rows } = parsed(output);
     return ok === true && rows.length === 2 && rows[0].name === "Ada" && rows[1].name === "Cy";
   });
+  const turnStartedAt = "2026-12-26T09:00:00.000Z";
+  const statusCase = (
+    name: string,
+    expected: { status: string; turnStartedAt: string | null; queuedMessages: number },
+  ) =>
+    check(name, ["list", "--json"], 0, (run) => {
+      const { status, turnStartedAt, queuedMessages } = parsed(run).agents[0];
+      return isDeepStrictEqual({ status, turnStartedAt, queuedMessages }, expected);
+    });
+  await statusCase("The list shows an idle agent as ready", {
+    status: "ready",
+    turnStartedAt: null,
+    queuedMessages: 0,
+  });
+  activity = new Map([["agent-ada", { working: false, turnStartedAt: null, queuedMessages: 2 }]]);
+  await statusCase("The list shows an agent with only waiting messages as queued", {
+    status: "queued",
+    turnStartedAt: null,
+    queuedMessages: 2,
+  });
+  activity = new Map([["agent-ada", { working: true, turnStartedAt: Date.parse(turnStartedAt), queuedMessages: 1 }]]);
+  await statusCase("The list shows a working agent with its start time and queue", {
+    status: "working",
+    turnStartedAt,
+    queuedMessages: 1,
+  });
+  openQuestion = { detached: true };
+  await statusCase("A question that the agent went on without does not hide its work", {
+    status: "working",
+    turnStartedAt,
+    queuedMessages: 1,
+  });
+  openQuestion = {};
+  await statusCase("The list shows an agent that waits for an answer as needs-person", {
+    status: "needs-person",
+    turnStartedAt,
+    queuedMessages: 1,
+  });
+  openQuestion = null;
+  await check(
+    "Another command does not repeat the status from before it",
+    ["run", "Ada", "status", "--json"],
+    0,
+    (run) => {
+      const { agent, status } = parsed(run);
+      return agent.id === "agent-ada" && !("status" in agent) && !("turnStartedAt" in agent) && status === "queued";
+    },
+  );
+  activity = new Map();
+  deliveries.clear();
   const answer = (index: number) => `Answer of turn-delivery-${index}`;
   await jsonCase("Queue a message by name", ["run", "ada", "first"], 0, { deliveryId: "delivery-1", status: "queued" });
   await check(
@@ -465,6 +528,18 @@ try {
     ({ stdout }) => stdout.includes("Timed out"),
   );
   await jsonCase("Read a finished request again", ["status", "Ada", "delivery-2"], 0, { answer: answer(2) });
+  await jsonCase("A continued task also gives its earlier answers", ["run", "Ada", "continue later", "--wait"], 0, {
+    answer: `Answer of turn-delivery-${deliveries.size + 1}`,
+    earlierAnswers: [`Answer of first-delivery-${deliveries.size + 1}`],
+    status: "completed",
+  });
+  const continued = deliveries.size;
+  await check(
+    "The text of a continued task shows the earlier answer first",
+    ["status", "Ada", `delivery-${continued}`],
+    0,
+    ({ stdout }) => stdout.trim() === `Answer of first-delivery-${continued}\n\n${answer(continued)}`,
+  );
   await check(
     "a task queued behind a question exits 3",
     ["run", "Ada", "behind a question", "--wait", "--json"],
@@ -871,6 +946,117 @@ try {
       return active === false;
     },
   );
+  const keyFormat = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+  const addressText = "Mail the plan to ops@example.com and be short";
+  const secretText = `Sign in with ${instructionsSecret} and ${keyFormat} first`;
+  const wordText = "Replace each name with [redacted] and be short";
+  const mixedText = `Write [redacted] for names, sign in with ${instructionsSecret} and be short`;
+  const hiddenTextError = sourceText("error.agent.routineHiddenText");
+  const storeRoutine = (id: string, name: string, instruction: string) => {
+    const routine = routines.get("routine-1");
+    assert(routine);
+    routines.set(id, { ...routine, id, name, instruction });
+  };
+  storeRoutine("address", "Mail bo@example.com", addressText);
+  storeRoutine("secret", "Secret", secretText);
+  storeRoutine("word", "Word", wordText);
+  storeRoutine("mixed", "Mixed", mixedText);
+  const listed = await cli(["routine", "list", "Ada", "--json"]);
+  outputs.push(listed.stdout, listed.stderr);
+  const readRoutines: (Routine & { hiddenFields?: string[] })[] = parsed(listed).routines;
+  const readRoutine = (id: string) => {
+    const routine = readRoutines.find((entry) => entry.id === id);
+    assert(routine);
+    return routine;
+  };
+  checks.push({
+    name: "routine list hides email addresses, saved secrets and known keys, and names the hidden fields",
+    passed:
+      !["example.com", instructionsSecret, keyFormat].some((value) => listed.stdout.includes(value)) &&
+      isDeepStrictEqual(
+        readRoutines.map(({ id, hiddenFields }) => [id, hiddenFields]),
+        [
+          ["routine-1", undefined],
+          ["address", ["name", "instruction"]],
+          ["secret", ["instruction"]],
+          ["word", undefined],
+          ["mixed", ["instruction"]],
+        ],
+      ),
+    detail: { readRoutines },
+  });
+  await check("routine list marks only the routines with hidden text", ["routine", "list", "Ada"], 0, (run) =>
+    isDeepStrictEqual(run.stdout.trim().split("\n"), [
+      "routine-1\tpaused\tPlan",
+      "address\tpaused\tMail [redacted-email]\thas hidden text",
+      "secret\tpaused\tSecret\thas hidden text",
+      "word\tpaused\tWord",
+      "mixed\tpaused\tMixed\thas hidden text",
+    ]),
+  );
+  for (const [id, stored] of [
+    ["address", addressText],
+    ["secret", secretText],
+    ["mixed", mixedText],
+  ] as const) {
+    await check(
+      `routine update refuses the masked text of the ${id} routine`,
+      [
+        "routine",
+        "update",
+        "Ada",
+        id,
+        "--instruction",
+        readRoutine(id).instruction.replace("first", "now"),
+        "--resume",
+      ],
+      1,
+      (run) =>
+        run.stderr.includes(hiddenTextError) &&
+        routines.get(id)?.instruction === stored &&
+        routines.get(id)?.active === false,
+    );
+  }
+  await check(
+    "routine update refuses a masked text that also has a new address",
+    ["routine", "update", "Ada", "address", "--instruction", `${readRoutine("address").instruction}, cy@example.com`],
+    1,
+    () => routines.get("address")?.instruction === addressText,
+  );
+  await check(
+    "routine update refuses a masked name",
+    ["routine", "update", "Ada", "address", "--name", `${readRoutine("address").name} daily`],
+    1,
+    (run) => run.stderr.includes(hiddenTextError) && routines.get("address")?.name === "Mail bo@example.com",
+  );
+  await check(
+    "routine update without the text keeps the hidden values",
+    ["routine", "update", "Ada", "address", "--resume", "--schedule", '{"kind":"daily","time":"10:00"}'],
+    0,
+    () => routines.get("address")?.active === true && routines.get("address")?.instruction === addressText,
+  );
+  for (const [id, text] of [
+    ["address", addressText.replace("short", "brief")],
+    ["word", readRoutine("word").instruction.replace("short", "brief")],
+    ["mixed", mixedText.replace("short", "brief")],
+    ["secret", "Ask for the key first"],
+  ] as const) {
+    await check(
+      `routine update saves a text that keeps or removes the real values of the ${id} routine`,
+      ["routine", "update", "Ada", id, "--instruction", text],
+      0,
+      () => routines.get(id)?.instruction === text,
+    );
+  }
+  for (const id of ["address", "secret", "word", "mixed"]) routines.delete(id);
+  instructions.set("agent-ada", mixedText);
+  const mixedShown: string = parsed(await cli(["agent", "instructions", "Ada", "--json"])).instructions.text;
+  const mixedOverwrite = await post("/v1/agents/agent-ada/instructions", { text: mixedShown });
+  checks.push({
+    name: "an instructions save with a mask is refused also when the file has the word itself",
+    passed: mixedOverwrite === 409 && instructions.get("agent-ada") === mixedText,
+    detail: { mixedOverwrite },
+  });
   const runPath = "/v1/agents/agent-ada/routines/routine-1/run";
   atLimit = true;
   const skippedRun = await postForText(runPath, {});

@@ -97,6 +97,7 @@ export const messages = {
   "browser.secret.submitOnce": "{origin} adresine bir defa gönder",
   "browser.secret.notAddedToChat": "Bu değer sohbete eklenmeyecek.",
   "browser.secret.codeLength": "{digits} basamaklı kod",
+  "browser.secret.codeCharacters": "{digits} karakterli kod",
   "browser.secret.password": "Parola",
   "browser.secret.signInPage": "Oturum açma sayfası",
   "browser.secret.openSignInPage": "Oturum açma sayfasını tarayıcıda aç",

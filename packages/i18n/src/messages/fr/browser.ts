@@ -98,6 +98,7 @@ export const messages = {
   "browser.secret.submitOnce": "Envoyer une seule fois à {origin}",
   "browser.secret.notAddedToChat": "Cette valeur n’est pas ajoutée à la discussion.",
   "browser.secret.codeLength": "Code à {digits} chiffres",
+  "browser.secret.codeCharacters": "Code à {digits} caractères",
   "browser.secret.password": "Mot de passe",
   "browser.secret.signInPage": "Page de connexion",
   "browser.secret.openSignInPage": "Ouvrir la page de connexion dans le navigateur",

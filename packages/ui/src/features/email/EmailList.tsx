@@ -18,7 +18,7 @@ import {
   IconButton,
   Inbox,
   Input,
-  Link,
+  Link2,
   Mail,
   Pencil,
   Plus,
@@ -33,8 +33,9 @@ import {
 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { createSignal, For, onCleanup, onSettled, Show } from "solid-js";
+import { MenuMark } from "../../components/MenuMark";
 import { AliasDialog } from "./EmailAliases";
-import { FolderMark, MenuMark, RowTags, SenderMark, TagMark, useEmailTime } from "./EmailParts";
+import { FolderMark, RowTags, SenderMark, TagMark, useEmailTime } from "./EmailParts";
 import { RenameDialog } from "./EmailRename";
 import { EMAIL_FILTER_NAMES, EMAIL_FILTERS, type EmailListItem, senderName } from "./email-model";
 import type { EmailViewState } from "./email-state";
@@ -52,6 +53,7 @@ export function SearchField(props: { view: EmailViewState }) {
       <Search aria-hidden="true" />
       <Input
         ref={field}
+        role="searchbox"
         aria-label={t("email.search.label")}
         placeholder={t("email.search.label")}
         value={props.view.data.query}
@@ -469,7 +471,7 @@ function ThreadRowMenu(props: { view: EmailViewState; item: EmailListItem }) {
         <ContextMenu.Separator />
         <Show when={props.view.model.canLink}>
           <ContextMenu.Item onSelect={() => props.view.model.copyLink(props.item, "web")}>
-            <Link aria-hidden="true" />
+            <Link2 aria-hidden="true" />
             {t("email.action.copyLink")}
           </ContextMenu.Item>
           <ContextMenu.Item onSelect={() => props.view.model.copyLink(props.item, "app")}>

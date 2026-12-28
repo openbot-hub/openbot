@@ -97,6 +97,7 @@ export const messages = {
   "browser.secret.submitOnce": "Eenmalig versturen naar {origin}",
   "browser.secret.notAddedToChat": "Deze waarde wordt niet aan de chat toegevoegd.",
   "browser.secret.codeLength": "Code van {digits} cijfers",
+  "browser.secret.codeCharacters": "Code van {digits} tekens",
   "browser.secret.password": "Wachtwoord",
   "browser.secret.saveToVaultOn": "Opslaan in de kluis op {server}",
   "browser.secret.saveToVaultLocal": "Opslaan in de kluis op deze computer",

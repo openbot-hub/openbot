@@ -206,6 +206,8 @@ export const messages = defineMessages("error.backend", {
   "error.backend.routineRunGone": "This routine run no longer exists.",
   "error.backend.routineProviderFailures":
     "Provider requests failed in the last three scheduled runs of “{name}”. The schedule is still active. Check the run history and the agent’s model.",
+  "error.backend.routineProviderFailuresSlowed":
+    "Provider requests failed in the last three scheduled runs of “{name}”. OpenBot runs it less often until a run succeeds. Check the run history and the agent’s model.",
   "error.backend.routineRunFailedNoReason":
     "The run stopped with an error, but no reason came with it. Open the run to see what the agent did.",
   "error.backend.routineRunNotStarted": "OpenBot could not open the agent's folder, so this run did not start.",
@@ -435,6 +437,8 @@ export const messages = defineMessages("error.backend", {
     "{provider} cannot use the MCP server {name} because it does not accept the tool name {tool}. Other providers can still use {name}.",
   "error.backend.mcpServerToolSchemaUnsupported":
     "{provider} cannot use the MCP server {name}, because its tool {tool} has an input format that {provider} does not support. {provider} agents work without {name}. Agents with other providers can still use it.",
+  "error.backend.mcpServerToolsLeftOut":
+    "{provider} does not accept these tools of the MCP server {name}: {tools}. Its other tools work. Agents with other providers can use all of them.",
   "error.backend.mcpServerToolCheckPending":
     "{provider} agents do not use the MCP server {name} in this chat, because {name} did not send its tool list in time. A later chat can use {name} when OpenBot has checked its tools.",
   "error.backend.mcpServerStartAbandoned":
@@ -460,6 +464,8 @@ export const messages = defineMessages("error.backend", {
     "{provider} could not start the MCP server {name}, because the server is not available now. Wait a few minutes, then start a new chat to try again.",
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} could not reach the MCP server {name}. Open {name} in Marketplace, Apps, and make sure that its address is correct and that the server is running. Then start a new chat to try again.",
+  "error.backend.mcpServerNoToolListInProvider":
+    "{provider} reached the MCP server {name}, but got no list of tools that it can use. Make sure that the app that runs the server is open, ready and up to date. Wait a minute, then send a new message.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} could not start the MCP server {name}, because OpenBot could not find its program. Start a new chat to try again. If it still does not start, open {name} in Marketplace, Apps, choose Edit, and check its command.",
   "error.backend.mcpServerNameConflictForProvider":
@@ -478,6 +484,8 @@ export const messages = defineMessages("error.backend", {
     "{provider} could not start Computer Use, so agents cannot use other apps now. Start a new chat to try again. If it fails again, restart OpenBot and check the setup in Settings, Computer Use.",
   "error.backend.mcpAppReconnect":
     "{name} on ChatGPT asks you to sign in again. Reconnect {name} on ChatGPT, then ask the agent again.",
+  "error.backend.mcpAppNeedsAccess":
+    "The agent does not have the access that it needs to {name} on ChatGPT. Connect {name} on ChatGPT, then ask the agent again.",
   "error.backend.mcpAppAutoReview":
     "This ChatGPT app does not run when the agent has Ask first or Full access. The app needs the automatic approval review of Codex, which OpenBot does not support yet. You can try Workspace only for Access in the agent settings, then ask the agent again.",
   "error.backend.mcpServerSignInPage":
@@ -523,6 +531,8 @@ export const messages = defineMessages("error.backend", {
     "This server asks for a browser check that sets a cookie. OpenBot cannot keep this cookie, so it cannot connect. Ask the owner of the server to remove this check for this address, or use a different address.",
   "error.backend.mcpServerIncompatible":
     "Something answered at this address, but not as an MCP server over Streamable HTTP. Check the URL, and update the app that runs the server.",
+  "error.backend.mcpServerNoToolList":
+    "The server answered, but did not give a list of tools that OpenBot can use. Make sure that the app that runs the server is open, ready and up to date, then test again.",
   "error.backend.mcpServerKeyNotAccepted": "The server did not accept the API key. Check the key, then try again.",
   "error.backend.mcpRemoteBridge":
     "{reason} This command runs the mcp-remote bridge. Choose Streamable HTTP with the URL {url} instead, and OpenBot signs you in.",
@@ -674,6 +684,7 @@ export const messages = defineMessages("error.backend", {
   "error.backend.authDigitsRange": "Authentication codes require 4–12 digits.",
   "error.backend.authExpired": "Authentication request expired.",
   "error.backend.authDigitsRequired": "Enter the requested number of digits.",
+  "error.backend.authCodeRequired": "Enter the complete code.",
   "error.backend.browserViewProtected": "Browser view is protected during authentication.",
   "error.backend.browserPreviewPageChanged": "The browser page changed during the preview. Try again.",
   "error.backend.browserInputProtected": "Browser input is protected during authentication.",

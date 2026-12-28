@@ -198,7 +198,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "ลบ",
   "agentSettings.deleteHistory.confirmTitle": "ลบประวัติแชทกับ {name} ไหม",
   "agentSettings.deleteHistory.confirmDescription":
-    "ข้อความและไฟล์ทั้งหมดของแชทนี้จะถูกลบออกจาก OpenBot และเอเจนต์จะลืมข้อมูลเหล่านั้น คุณเลิกทำไม่ได้ เธรดย่อย คำสั่ง โมเดล เครื่องมือ ความจำ เวิร์กสเปซ และเบราว์เซอร์จะไม่เปลี่ยนแปลง",
+    "ข้อความและไฟล์ทั้งหมดของแชทนี้จะถูกลบออกจาก OpenBot และเอเจนต์จะลืมข้อมูลเหล่านั้น คุณเลิกทำไม่ได้ เธรดย่อย คำสั่ง โมเดล เครื่องมือ ความจำ เวิร์กสเปซ และเบราว์เซอร์จะไม่เปลี่ยนแปลง OpenBot จะลบประวัติที่ผู้ให้บริการ CLI เก็บไว้ด้วย บางส่วนอาจยังอยู่: Codex จะเก็บแชทไว้ในคลังเท่านั้น ผู้ให้บริการบางรายลบประวัติของตนไม่ได้ และเซิร์ฟเวอร์เวอร์ชันเก่าจะยังเก็บประวัตินี้ไว้",
   "agentSettings.deleteHistory.confirm": "ลบประวัติ",
   "agentSettings.deleteHistory.failed": "ลบประวัติไม่สำเร็จ",
   "agentSettings.deleteAgent.title": "ลบเอเจนต์",
@@ -241,6 +241,9 @@ export const messages = {
   "agentSettings.agentNewChat.title": "เอเจนต์เริ่มแชทใหม่",
   "agentSettings.agentNewChat.description":
     "ให้เอเจนต์เริ่มแชทใหม่เมื่อแชทยาวเกินไป โดยจะบันทึกโน้ตไว้ก่อน เอเจนต์อื่นก็เริ่มแชทใหม่ให้เอเจนต์นี้ได้เช่นกัน",
+  "agentSettings.autoContinue.title": "ทำงานที่ยังไม่เสร็จต่อ",
+  "agentSettings.autoContinue.description":
+    "หลังจากตอบ OpenBot จะตรวจว่าคำขอเสร็จแล้วหรือไม่ และอาจเริ่มเอเจนต์อีกครั้ง เมื่อปิด เอเจนต์จะหยุดหลังจากตอบ",
   "agentSettings.quickAcknowledgement.title": "แสดงแผนก่อนงานที่ใช้เวลานาน",
   "agentSettings.quickAcknowledgement.description": "ก่อนเริ่มงานที่ใช้เวลานาน เอเจนต์จะแสดงแผนของตน",
   "agentSettings.emailSendWithoutAsking.title": "ส่งอีเมลโดยไม่ถาม",

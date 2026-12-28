@@ -40,7 +40,7 @@ export interface LostClientComputer {
   lostAt: number;
 }
 
-export type ComputerRequesters = readonly string[] | "unknown" | null;
+export type ComputerRequesters = readonly string[] | "unknown" | "script" | null;
 
 export interface ClientComputer {
   computers(memberId: string): readonly ClientComputerInfo[];
@@ -73,6 +73,9 @@ const SHOWN_LOST_COMPUTERS = 5;
 const UNKNOWN_REQUESTER =
   "OpenBot does not know which person this work is for, so it cannot use a shared computer now, and sharing is not the cause. Tell the person to send the request again in a new message in the OpenBot app. Do not try another way to reach their computer.";
 
+const SCRIPT_REQUESTER =
+  "A local script sent this message, not a person in the OpenBot app, so it cannot use a person's shared computer, and sharing is not the cause. When the request is about the computer that runs you, use your own shell, files and browser for it. When it is about another computer, tell the person to send the request to you in their own message in the OpenBot app. Do not tell them to change a setting, and do not try another way to reach that computer.";
+
 const NOT_PERSON_TURN =
   "This turn cannot use the person's computer, and sharing is not the cause. A shared computer works only in a turn whose messages all come from the one person who shares it, and this turn did not come only from that person (for example, it also holds a message from another agent, a routine or another person). Tell the person to send the request again in their own message. Do not try another way to reach their computer.";
 
@@ -80,12 +83,15 @@ const IN_CHANNEL = `${USER_COMPUTER_TOOL} does not work in a channel, because al
 
 const SENT_HERE = `The person sent this message from OpenBot on the computer that runs you, so you already run on that computer: use your own shell, files and browser for it, with no sharing. No other computer of theirs is shared with this server now. When they mean another computer, tell them: ${SHARING_STEPS} Do not try another way to reach that computer.`;
 
-const FAILURES: Record<Exclude<ClientComputerFailureCode, "not-shared">, string> = {
+const FAILURES: Record<Exclude<ClientComputerFailureCode, "not-shared" | "timeout">, string> = {
   denied: "The person denied this action on their computer. Do not try it again in another way; tell the person.",
   "not-found": "The file or folder does not exist on the person's computer.",
-  timeout: "The person's computer sent no answer in time. The person may not have answered the approval request.",
   failed: "The action failed on the person's computer.",
 };
+
+function noAnswer(name: string): string {
+  return `The person's computer "${name}" sent no answer in time. If it asked for approval, the request opened only on the screen of "${name}", not in this chat, and it closed after 2 minutes. Tell the person this: keep OpenBot open on "${name}", unlock it, and look at its screen for the request when you try again.`;
+}
 
 function lostAgo(lostAt: number, now: number): string {
   const minutes = Math.floor((now - lostAt) / 60_000);
@@ -106,8 +112,13 @@ function notReachable(computer: ClientComputer | null, memberId: string | undefi
   return `${NOT_REACHABLE_NOW} This person shared a computer before, and the server lost it: ${names}. ${recent ? WAIT_FIRST : CHECK_SHARING} ${SAME_COMPUTER}`;
 }
 
-function failureText(error: ClientComputerFailed, computer: ClientComputer, memberId: string): string {
-  const reason = error.code === "not-shared" ? notReachable(computer, memberId) : FAILURES[error.code];
+function failureReason(code: ClientComputerFailureCode, computer: ClientComputer, memberId: string, name: string) {
+  if (code === "not-shared") return notReachable(computer, memberId);
+  return code === "timeout" ? noAnswer(name) : FAILURES[code];
+}
+
+function failureText(error: ClientComputerFailed, computer: ClientComputer, memberId: string, name: string): string {
+  const reason = failureReason(error.code, computer, memberId, name);
   return error.message ? `${reason} ${redactText(error.message)}` : reason;
 }
 
@@ -115,7 +126,7 @@ function failure(text: string): DynamicToolResult {
   return { success: false, contentItems: [{ type: "inputText", text }] };
 }
 
-function personTurn(requesters: Exclude<ComputerRequesters, "unknown">): requesters is readonly string[] {
+function personTurn(requesters: Exclude<ComputerRequesters, "unknown" | "script">): requesters is readonly string[] {
   return requesters !== null && requesters.length <= 1;
 }
 
@@ -283,6 +294,12 @@ export function userComputerTurnNote(computers: readonly ClientComputerInfo[]): 
   ].join(" ");
 }
 
+const WAIT_LINE_DELAY_MS = 3_000;
+
+function canAsk(computer: ClientComputerInfo, command: ClientComputerCommand): boolean {
+  return computer.access === "ask" && command.kind !== "computer_tools";
+}
+
 export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
   computer: ClientComputer | null,
   requesters: ComputerRequesters,
@@ -290,10 +307,12 @@ export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
   args: unknown,
   place: "chat" | "channel" = "chat",
   sentHere = false,
+  waiting: (computerName: string) => void = () => undefined,
 ) {
   if (place === "channel") return failure(IN_CHANNEL);
   if (!computer) return failure(notReachable(null, undefined));
   if (requesters === "unknown") return failure(UNKNOWN_REQUESTER);
+  if (requesters === "script") return failure(SCRIPT_REQUESTER);
   if (!personTurn(requesters)) return failure(NOT_PERSON_TURN);
   const [memberId] = requesters;
   const computers = memberId === undefined ? [] : computer.computers(memberId);
@@ -311,11 +330,17 @@ export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
     const renamed = renameCheck(computers, target, command.name);
     if (renamed) return renamed;
   }
+  const waitLine = canAsk(target, command)
+    ? Effect.sync(() => waiting(target.name)).pipe(Effect.delay(WAIT_LINE_DELAY_MS), Effect.andThen(Effect.never))
+    : Effect.never;
   return yield* computer.call(memberId, target.id, agent, command).pipe(
+    Effect.raceFirst(waitLine),
     Effect.map((result): DynamicToolResult => {
       const items = resultItems(result);
       return { success: true, contentItems: items.length ? items : [{ type: "inputText", text: "Done." }] };
     }),
-    Effect.catchTag("ClientComputerFailed", (error) => Effect.succeed(failure(failureText(error, computer, memberId)))),
+    Effect.catchTag("ClientComputerFailed", (error) =>
+      Effect.succeed(failure(failureText(error, computer, memberId, target.name))),
+    ),
   );
 });

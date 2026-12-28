@@ -8,6 +8,7 @@ import {
   isBrowserTakeoverRequest,
 } from "./ipc-approvals";
 import { isBoundedString, isIdentifier, isNullableBoundedString, isRequestId } from "./ipc-bounded-values";
+import type { AgentPromptQuestion } from "./ipc-conversation-messages";
 import { CONVERSATION_PLAN_STEP_LIMIT } from "./ipc-conversation-plan";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf, isValueArray } from "./runtime-values";
 
@@ -65,17 +66,7 @@ function isRuntimeWorkItem(value: unknown): value is AgentRuntimeWorkItem {
   );
 }
 
-export interface AgentRuntimePromptQuestion {
-  id: string;
-  header: string;
-  question: string;
-  detail?: string;
-  isSecret: boolean;
-  options: Array<{ label: string; description: string }> | null;
-  multiSelect?: boolean;
-}
-
-function isRuntimePromptQuestion(value: unknown): value is AgentRuntimePromptQuestion {
+function isRuntimePromptQuestion(value: unknown): value is AgentPromptQuestion {
   return (
     isDynamicRecord(value) &&
     isIdentifier(value.id) &&
@@ -248,7 +239,7 @@ export interface AgentRuntimeSnapshot {
     agentId: string;
     threadId: string;
     turnId: string;
-    questions: AgentRuntimePromptQuestion[];
+    questions: AgentPromptQuestion[];
     detached?: true;
   }>;
   pendingApprovals: AgentRuntimeApproval[];
@@ -264,6 +255,25 @@ export interface AgentRuntimeSnapshot {
   backgroundWork?: Array<{ agentId: string; taskId: string | null; since: number }>;
   planSteps?: AgentRuntimePlanStep[];
   workingAgents?: Array<{ agentId: string }>;
+  silentTurns?: AgentRuntimeSilentTurn[];
+}
+
+export interface AgentRuntimeSilentTurn {
+  agentId: string;
+  turnId: string;
+  since: number;
+  retry: boolean;
+}
+
+export function isAgentRuntimeSilentTurn(value: unknown): value is AgentRuntimeSilentTurn {
+  return (
+    isDynamicRecord(value) &&
+    isIdentifier(value.agentId) &&
+    isIdentifier(value.turnId) &&
+    typeof value.since === "number" &&
+    Number.isFinite(value.since) &&
+    typeof value.retry === "boolean"
+  );
 }
 
 export type AgentFailedModel = AgentModelChoice & { agentId: string };
@@ -397,7 +407,11 @@ export function isAgentRuntimeSnapshot(value: unknown): value is AgentRuntimeSna
     (value.workingAgents === undefined ||
       (Array.isArray(value.workingAgents) &&
         value.workingAgents.length <= INPUT_LIMITS.hostAgents &&
-        value.workingAgents.every((entry) => isDynamicRecord(entry) && isIdentifier(entry.agentId))))
+        value.workingAgents.every((entry) => isDynamicRecord(entry) && isIdentifier(entry.agentId)))) &&
+    (value.silentTurns === undefined ||
+      (Array.isArray(value.silentTurns) &&
+        value.silentTurns.length <= INPUT_LIMITS.hostAgents &&
+        value.silentTurns.every(isAgentRuntimeSilentTurn)))
   );
 }
 

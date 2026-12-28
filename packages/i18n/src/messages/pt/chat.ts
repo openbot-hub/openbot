@@ -192,6 +192,10 @@ export const messages = {
     "Peça a um proprietário ou administrador para aumentá-lo, ou aguarde o próximo mês.",
   "chat.googleAppsStop.credits":
     "Gmail, Google Calendar e Google Drive precisam de créditos após as {free} chamadas gratuitas de cada mês.",
+  "chat.googleAppsStop.creditsNoCount":
+    "Gmail, Google Calendar e Google Drive precisam de créditos após as chamadas gratuitas de cada mês.",
+  "chat.googleAppsStop.search": "Uma pesquisa conta como {search} chamadas.",
+  "chat.googleAppsStop.resets": "Novas chamadas gratuitas começam em {date}.",
   "chat.googleAppsStop.balance": "Este servidor tem {amount}.",
   "chat.googleAppsStop.creditsMember": "Peça a um proprietário ou administrador para comprar créditos.",
   "chat.googleAppsStop.thanks": "Obrigado!",
@@ -207,6 +211,12 @@ export const messages = {
   "chat.usageLimit.onHold": "Mensagem em espera",
   "chat.usageLimit.bodyReset": "Sua mensagem não começou. Envie-a agora para outro modelo ou espere até {reset}.",
   "chat.usageLimit.body": "Sua mensagem não começou. Envie-a agora para outro modelo ou espere o limite terminar.",
+  "chat.usageLimit.connectBodyReset":
+    "Sua mensagem não começou. Ela começa sozinha: {reset}. Para enviá-la agora, faça login em outro provedor.",
+  "chat.usageLimit.connectBody":
+    "Sua mensagem não começou. Ela começa sozinha quando o limite terminar. Para enviá-la agora, faça login em outro provedor.",
+  "chat.usageLimit.connect": "Fazer login em outro provedor",
+  "chat.usageLimit.continued": "Mensagem enviada para {model}",
   "chat.usageLimit.channelBodyReset":
     "{name} ainda não começou este trabalho. Mude {name} para outro modelo agora ou espere até {reset}.",
   "chat.usageLimit.channelBody":
@@ -439,6 +449,7 @@ export const messages = {
   "chat.video.didNotComplete": "A geração do vídeo não foi concluída.",
   "chat.video.previewUnavailable": "O vídeo gerado está indisponível.",
   "chat.video.didNotLoad": "Este vídeo não carregou.",
+  "chat.video.noPicture": "O OpenBot não consegue mostrar a imagem deste arquivo. O som ainda funciona.",
   "chat.video.play": "Reproduzir vídeo",
   "chat.video.pause": "Pausar vídeo",
   "chat.video.position": "Posição do vídeo",
@@ -547,10 +558,14 @@ export const messages = {
   "chat.errorStatus.deleteMessage": "Não foi possível excluir a mensagem",
   "chat.errorStatus.send": "Não foi possível enviar a mensagem",
   "chat.send.failed": "Não enviada",
+  "chat.send.connectionLost": "A conexão com o servidor caiu. Selecione “Repetir” para enviá-la de novo.",
   "chat.send.unconfirmed": "Não confirmada. Verifique o chat antes de enviar de novo.",
   "chat.send.edit": "Editar",
   "chat.send.dismiss": "Mover para a caixa de mensagem",
   "chat.send.waitingForFailed": "Aguardando a mensagem não enviada",
+  "chat.send.held": "Será enviada quando {server} voltar",
+  "chat.send.expired": "Esta mensagem esperou mais de 24 horas. Enviar agora?",
+  "chat.send.now": "Enviar agora",
   "chat.history.olderFailed": "Não foi possível carregar as mensagens mais antigas.",
   "chat.messageUnavailable": "Esta mensagem deixou de estar disponível.",
   "chat.activity.workingIn": "Atuando em {channel}",
@@ -575,7 +590,6 @@ export const messages = {
   "chat.suggestion.detailsNamed": "Abrir {name} na loja",
   "chat.suggestion.dismissed": "Sugestão de {name} dispensada.",
   "chat.suggestion.undo": "Desfazer",
-  "chat.suggestion.localOnly": "Conecte {name} no OpenBot do seu próprio computador.",
   "chat.suggestion.unavailable": "Este servidor não pode conectar {name}.",
   "chat.suggestion.notAllowed": "Só o proprietário do servidor ou um administrador pode conectar {name}.",
   "chat.mcpSignIn.notNeeded": "{name} já funciona sem login.",

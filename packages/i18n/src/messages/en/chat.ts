@@ -217,6 +217,10 @@ export const messages = defineMessages("chat", {
   "chat.googleAppsStop.limitMember": "Ask an owner or admin to raise it, or wait until next month.",
   "chat.googleAppsStop.credits":
     "Gmail, Google Calendar and Google Drive need credits after the {free} free calls each month.",
+  "chat.googleAppsStop.creditsNoCount":
+    "Gmail, Google Calendar and Google Drive need credits after the free calls each month.",
+  "chat.googleAppsStop.search": "A search counts as {search} calls.",
+  "chat.googleAppsStop.resets": "New free calls start on {date}.",
   "chat.googleAppsStop.balance": "This server has {amount}.",
   "chat.googleAppsStop.creditsMember": "Ask an owner or admin to buy credits.",
   "chat.googleAppsStop.thanks": "Thank you!",
@@ -232,6 +236,12 @@ export const messages = defineMessages("chat", {
   "chat.usageLimit.onHold": "Message on hold",
   "chat.usageLimit.bodyReset": "Your message has not started. Send it to another model now, or wait until {reset}.",
   "chat.usageLimit.body": "Your message has not started. Send it to another model now, or wait until the limit ends.",
+  "chat.usageLimit.connectBodyReset":
+    "Your message has not started. It starts by itself at {reset}. To send it now, sign in to another provider.",
+  "chat.usageLimit.connectBody":
+    "Your message has not started. It starts by itself when the limit ends. To send it now, sign in to another provider.",
+  "chat.usageLimit.connect": "Sign in to another provider",
+  "chat.usageLimit.continued": "Message sent to {model}",
   "chat.usageLimit.channelBodyReset":
     "{name} has not started this work. Move {name} to another model now, or wait until {reset}.",
   "chat.usageLimit.channelBody":
@@ -438,6 +448,7 @@ export const messages = defineMessages("chat", {
   "chat.video.didNotComplete": "Video generation did not complete.",
   "chat.video.previewUnavailable": "The generated video is unavailable.",
   "chat.video.didNotLoad": "This video did not load.",
+  "chat.video.noPicture": "OpenBot cannot show a picture for this file. The sound still plays.",
   "chat.video.play": "Play video",
   "chat.video.pause": "Pause video",
   "chat.video.position": "Video position",
@@ -544,10 +555,14 @@ export const messages = defineMessages("chat", {
   "chat.errorStatus.deleteMessage": "Could not delete the message",
   "chat.errorStatus.send": "Could not send the message",
   "chat.send.failed": "Not sent",
+  "chat.send.connectionLost": "The connection to the server stopped. Select Retry to send it again.",
   "chat.send.unconfirmed": "Not confirmed. Check the chat before you send it again.",
   "chat.send.edit": "Edit",
   "chat.send.dismiss": "Move to the message box",
   "chat.send.waitingForFailed": "Waits for the message that was not sent",
+  "chat.send.held": "Will be sent when {server} is back",
+  "chat.send.expired": "This message waited for more than 24 hours. Send it now?",
+  "chat.send.now": "Send now",
   "chat.history.olderFailed": "Older messages could not load.",
   "chat.messageUnavailable": "This message is no longer available.",
   "chat.activity.workingIn": "Working in {channel}",
@@ -571,7 +586,6 @@ export const messages = defineMessages("chat", {
   "chat.suggestion.detailsNamed": "Open {name} in Marketplace",
   "chat.suggestion.dismissed": "{name} suggestion dismissed.",
   "chat.suggestion.undo": "Undo",
-  "chat.suggestion.localOnly": "Connect {name} in OpenBot on your own computer.",
   "chat.suggestion.unavailable": "This server cannot connect {name}.",
   "chat.suggestion.notAllowed": "Only the server owner or an admin can connect {name}.",
   "chat.mcpSignIn.signIn": "Sign in",

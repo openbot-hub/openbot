@@ -552,7 +552,8 @@ export const messages = {
   "mobile.settings.voice.languages.search": "언어 검색",
   "mobile.settings.voice.languages.chosen": "내 언어",
   "mobile.settings.voice.languages.all": "모든 언어",
-  "mobile.settings.voice.languages.footer": "OpenBot이 이 언어를 가장 잘 아는 음성 모델을 추천합니다.",
+  "mobile.settings.voice.languages.footer":
+    "OpenBot이 이 언어를 가장 잘 아는 음성 모델을 추천합니다. GPT Live Voice도 이 언어를 예상하고 듣습니다.",
   "mobile.settings.voice.languages.noMatches": "검색과 일치하는 언어가 없습니다.",
   "mobile.settings.voice.languages.two": "{first}, {second}",
   "mobile.settings.voice.languages.more": "{first}, {second} 외 {count}개",

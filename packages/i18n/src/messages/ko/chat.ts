@@ -185,6 +185,10 @@ export const messages = {
   "chat.googleAppsStop.limitMember": "소유자나 관리자에게 한도를 올려 달라고 요청하거나 다음 달까지 기다리세요.",
   "chat.googleAppsStop.credits":
     "Gmail, Google Calendar, Google Drive는 매월 무료 호출 {free}회 이후에 크레딧이 필요합니다.",
+  "chat.googleAppsStop.creditsNoCount":
+    "Gmail, Google Calendar, Google Drive는 매월 무료 호출 이후에 크레딧이 필요합니다.",
+  "chat.googleAppsStop.search": "검색은 {search}회로 계산합니다.",
+  "chat.googleAppsStop.resets": "새 무료 호출은 {date}에 시작됩니다.",
   "chat.googleAppsStop.balance": "이 서버에는 {amount}이(가) 있습니다.",
   "chat.googleAppsStop.creditsMember": "소유자나 관리자에게 크레딧 구매를 요청하세요.",
   "chat.googleAppsStop.thanks": "감사합니다!",
@@ -201,6 +205,12 @@ export const messages = {
   "chat.usageLimit.bodyReset": "메시지가 아직 시작되지 않았어요. 지금 다른 모델로 보내거나 {reset}까지 기다려 주세요.",
   "chat.usageLimit.body":
     "메시지가 아직 시작되지 않았어요. 지금 다른 모델로 보내거나 한도가 끝날 때까지 기다려 주세요.",
+  "chat.usageLimit.connectBodyReset":
+    "메시지가 아직 시작되지 않았어요. {reset}에 자동으로 시작돼요. 지금 보내려면 다른 제공업체에 로그인해 주세요.",
+  "chat.usageLimit.connectBody":
+    "메시지가 아직 시작되지 않았어요. 한도가 끝나면 자동으로 시작돼요. 지금 보내려면 다른 제공업체에 로그인해 주세요.",
+  "chat.usageLimit.connect": "다른 제공업체에 로그인",
+  "chat.usageLimit.continued": "{model}(으)로 메시지를 보냈어요",
   "chat.usageLimit.channelBodyReset":
     "{name}이(가) 아직 이 작업을 시작하지 않았어요. 지금 {name}을(를) 다른 모델로 옮기거나 {reset}까지 기다려 주세요.",
   "chat.usageLimit.channelBody":
@@ -405,6 +415,7 @@ export const messages = {
   "chat.video.didNotComplete": "동영상 생성이 완료되지 않았습니다.",
   "chat.video.previewUnavailable": "생성된 동영상을 사용할 수 없습니다.",
   "chat.video.didNotLoad": "이 동영상을 불러오지 못했습니다.",
+  "chat.video.noPicture": "OpenBot에서 이 파일의 화면을 표시할 수 없습니다. 소리는 재생됩니다.",
   "chat.video.play": "동영상 재생",
   "chat.video.pause": "동영상 일시정지",
   "chat.video.position": "동영상 위치",
@@ -512,10 +523,14 @@ export const messages = {
   "chat.errorStatus.deleteMessage": "메시지를 삭제할 수 없어요",
   "chat.errorStatus.send": "메시지를 보낼 수 없어요",
   "chat.send.failed": "보내지 못함",
+  "chat.send.connectionLost": "서버 연결이 끊겼습니다. 다시 보내려면 '다시 시도'를 선택하세요.",
   "chat.send.unconfirmed": "확인되지 않았어요. 다시 보내기 전에 채팅을 확인해 주세요.",
   "chat.send.edit": "편집",
   "chat.send.dismiss": "메시지 입력란으로 이동",
   "chat.send.waitingForFailed": "보내지 못한 메시지를 기다리는 중",
+  "chat.send.held": "{server}이(가) 돌아오면 전송돼요",
+  "chat.send.expired": "이 메시지는 24시간 넘게 대기했어요. 지금 보낼까요?",
+  "chat.send.now": "지금 보내기",
   "chat.history.olderFailed": "이전 메시지를 불러올 수 없어요.",
   "chat.messageUnavailable": "이 메시지는 더 이상 사용할 수 없어요.",
   "chat.activity.workingIn": "{channel}에서 작업 중",
@@ -539,7 +554,6 @@ export const messages = {
   "chat.suggestion.detailsNamed": "마켓플레이스에서 {name} 열기",
   "chat.suggestion.dismissed": "{name} 추천을 닫았어요.",
   "chat.suggestion.undo": "실행 취소",
-  "chat.suggestion.localOnly": "내 컴퓨터의 OpenBot에서 {name}을(를) 연결해 주세요.",
   "chat.suggestion.unavailable": "이 서버에서는 {name}을(를) 연결할 수 없어요.",
   "chat.suggestion.notAllowed": "서버 소유자나 관리자만 {name}을(를) 연결할 수 있습니다.",
   "chat.mcpSignIn.signIn": "로그인",

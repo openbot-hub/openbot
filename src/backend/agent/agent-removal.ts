@@ -8,6 +8,7 @@ import type { AgentStore } from "../agent-store";
 import type { ChannelService } from "../channel-service";
 import { isDamagedDatabaseCode } from "../database/database-check-worker";
 import type { IndexRepairResult } from "../database/index-repair";
+import type { ProviderSession } from "../database/provider-sessions";
 import { causeHelpers } from "../effect-boundary";
 import type { MailboxStore, RemovedAgentWork } from "../mailbox-store";
 import type { MessagingThreads } from "../messaging/messaging-threads";
@@ -30,6 +31,11 @@ import type { AgentBrowserHost, TurnLifecycle } from "./turn-lifecycle";
 
 export type ProviderHistoryChoice = "delete" | "keep";
 
+export interface DeletedChat {
+  agentId: string;
+  sessions: readonly ProviderSession[];
+}
+
 export interface AgentRemovalHooks {
   emit(event: AgentEvent): void;
   emitQueue(agentId: string): void;
@@ -43,6 +49,7 @@ export interface AgentRemovalHooks {
   releaseFolderHolders(agentId: string): Effect.Effect<boolean, AgentRemovalFailed>;
   folderProviders(agentId: string): AgentProvider[];
   currentClient(provider: AgentProvider): AgentClient | null;
+  chatClient(agentId: string, provider: AgentProvider): AgentClient | null;
   sessionHistoryEnvironments(provider: AgentProvider): SessionHistoryEnvironment[];
   sessionHistoryClient(provider: AgentProvider): Effect.Effect<AgentClient | null>;
   usageLimitHolds(agentId: string): boolean;
@@ -186,7 +193,7 @@ export class AgentRemoval {
             duration: PROVIDER_STEP_WAIT_MS,
             orElse: () =>
               Effect.sync(() =>
-                this.#logger.warn("A provider step of an agent delete did not end in time.", { stage, agentId }),
+                this.#logger.warn("A provider step of a delete did not end in time.", { stage, agentId }),
               ).pipe(
                 Effect.andThen(Effect.forkDetach(this.#logLateFailure(stage, agentId, running))),
                 Effect.as(onTimeout),
@@ -202,7 +209,7 @@ export class AgentRemoval {
       Effect.tap((exit) =>
         Effect.sync(() => {
           if (Exit.isFailure(exit))
-            this.#logger.warn("A provider step of an agent delete failed after its time limit.", {
+            this.#logger.warn("A provider step of a delete failed after its time limit.", {
               stage,
               agentId,
               ...removalErrorCode(Option.getOrUndefined(Cause.findErrorOption(exit.cause))),
@@ -246,6 +253,33 @@ export class AgentRemoval {
     logKeptSessionHistory(this.#logger, outcomes);
   });
 
+  readonly deleteChatHistory = Effect.fn("AgentRemoval.deleteChatHistory")(function* (
+    this: AgentRemoval,
+    chats: readonly DeletedChat[],
+  ) {
+    const [first] = chats;
+    if (!first) return;
+    const history = chats
+      .flatMap(({ sessions }) => sessions)
+      .filter((session) => session.provider !== "codex")
+      .map(({ provider, externalSessionId }) => ({
+        provider,
+        externalSessionId,
+        environments: this.#hooks.sessionHistoryEnvironments(provider),
+      }));
+    const archive = Effect.forEach(
+      chats,
+      ({ agentId, sessions }) => this.#threads.archiveDeletedChat(sessions, this.#hooks.chatClient(agentId, "codex")),
+      { discard: true },
+    );
+    yield* this.#providerStep(
+      "provider-history",
+      first.agentId,
+      Effect.andThen(archive, this.#deleteSessionHistory(history)),
+      undefined,
+    );
+  }, Effect.uninterruptible);
+
   #deletable(agentId: string): AgentSummary | undefined {
     if (this.#deleting.has(agentId)) throw new Error(sourceText("error.agent.deletionBusy"));
     const agent = this.#store.agentForDeletion(agentId);
@@ -273,34 +307,41 @@ export class AgentRemoval {
     providerHistory: ProviderHistoryChoice = "delete",
   ) {
     if (reason === "delete") yield* removalStep(() => this.#store.agentForDeletion(agent.id));
-    const remove = () => this.#removeAgentDataEffect(agent, reason, providerHistory);
-    yield* this.#deleteWithRevokedApproval(agent.id, () =>
-      remove().pipe(
-        Effect.catchIf(isDamagedIndex, (failure) =>
-          this.#repairIndexes().pipe(
-            Effect.flatMap(({ repaired, final }) => {
-              if (repaired) return remove();
-              return Effect.fail(
-                final
-                  ? failure
-                  : new AgentRemovalFailed({
-                      cause: new AgentRepairPostponed(sourceText("error.agent.deleteRepairLater")),
-                    }),
-              );
-            }),
-          ),
-        ),
-      ),
-    ).pipe(
-      Effect.mapError((failure) => {
-        if (isDamagedDatabaseCode(removalErrorCode(failure).errcode))
-          return new AgentRemovalFailed({ cause: new Error(sourceText("error.agent.deleteDataDamaged")) });
-        return failure.cause instanceof AgentFolderNotPermitted || failure.cause instanceof AgentRepairPostponed
-          ? failure
-          : new AgentRemovalFailed({ cause: new Error(sourceText("error.agent.deleteIncomplete")) });
-      }),
+    yield* this.#deleteWithRevokedApproval(agent.id, () => this.#removeOrRepair(agent, reason, providerHistory)).pipe(
+      Effect.mapError(publicRemovalFailure),
     );
   }, Effect.uninterruptible);
+
+  deleteUncommittedCopy(agent: Pick<AgentSummary, "id" | "threadId">): Effect.Effect<void, AgentRemovalFailed> {
+    return this.#removeOrRepair(agent, "delete", "delete").pipe(
+      Effect.mapError(publicRemovalFailure),
+      Effect.uninterruptible,
+    );
+  }
+
+  #removeOrRepair(
+    agent: Pick<AgentSummary, "id" | "threadId">,
+    reason: "delete" | "rollback-creation",
+    providerHistory: ProviderHistoryChoice,
+  ): Effect.Effect<void, AgentRemovalFailed> {
+    const remove = () => this.#removeAgentDataEffect(agent, reason, providerHistory);
+    return remove().pipe(
+      Effect.catchIf(isDamagedIndex, (failure) =>
+        this.#repairIndexes().pipe(
+          Effect.flatMap(({ repaired, final }) => {
+            if (repaired) return remove();
+            return Effect.fail(
+              final
+                ? failure
+                : new AgentRemovalFailed({
+                    cause: new AgentRepairPostponed(sourceText("error.agent.deleteRepairLater")),
+                  }),
+            );
+          }),
+        ),
+      ),
+    );
+  }
 
   #repairIndexes(): Effect.Effect<IndexRepairResult> {
     return this.#store.database.repairIndexesOnce().pipe(
@@ -383,8 +424,8 @@ export class AgentRemoval {
               : Effect.fail(failure),
           ),
           Effect.catch((failure) =>
-            process.platform === "win32" && removalErrorCode(failure).code === "EBUSY"
-              ? this.#deleteBeforeFolder(agent.id)
+            process.platform === "win32" && leavesFolder(removalErrorCode(failure).code)
+              ? this.#deleteBeforeFolder(agent.id, failure)
               : Effect.fail(failure),
           ),
         );
@@ -433,25 +474,29 @@ export class AgentRemoval {
       this.#turn.forgetAgent(agent.id);
       this.#drain.forgetAgent(agent.id);
       this.#hostedSites.forgetAgent(agent.id);
-      if (agent.threadId) {
-        for (const session of providerSessions) {
-          this.#conversation.unbindThread(session.externalSessionId);
-          this.#conversation.unloadThread(session.externalSessionId);
-          this.#compaction.forgetThread(session.externalSessionId);
-        }
+      for (const session of providerSessions) {
+        this.#conversation.unbindThread(session.externalSessionId);
+        this.#conversation.unloadThread(session.externalSessionId);
+        this.#compaction.forgetThread(session.externalSessionId);
       }
       this.#compaction.forgetAgent(agent.id);
     });
   });
 
-  #deleteBeforeFolder(agentId: string): Effect.Effect<AgentSummary | null, AgentRemovalFailed> {
+  #deleteBeforeFolder(
+    agentId: string,
+    failure: AgentRemovalFailed,
+  ): Effect.Effect<AgentSummary | null, AgentRemovalFailed> {
     return removalStep(() => this.#hooks.folderProviders(agentId)).pipe(
       Effect.flatMap((providers) =>
         this.#store.deleteAgentBeforeItsFolder(agentId, providers).pipe(toAgentRemovalFailed),
       ),
       Effect.tap(() =>
         Effect.sync(() =>
-          this.#logger.info("Deleted an agent whose folder is still in use. The folder is removed later.", { agentId }),
+          this.#logger.info("Deleted an agent whose folder could not be removed now. The folder is removed later.", {
+            agentId,
+            ...removalErrorCode(failure),
+          }),
         ),
       ),
     );
@@ -500,7 +545,7 @@ function logKeptSessionHistory(logger: Logger, outcomes: readonly SessionHistory
     });
   }
   for (const [provider, { sessions, code }] of kept)
-    logger.warn("Some provider history of a deleted agent stays on this computer.", {
+    logger.warn("Some provider history of a deleted agent or chat stays on this computer.", {
       provider,
       sessions,
       ...(code ? { code } : {}),
@@ -513,6 +558,14 @@ export class AgentRemovalFailed extends Schema.TaggedError<AgentRemovalFailed>()
 
 const { sync: removalStep, rewrap: toAgentRemovalFailed } = causeHelpers(AgentRemovalFailed);
 
+function publicRemovalFailure(failure: AgentRemovalFailed): AgentRemovalFailed {
+  if (isDamagedDatabaseCode(removalErrorCode(failure).errcode))
+    return new AgentRemovalFailed({ cause: new Error(sourceText("error.agent.deleteDataDamaged")) });
+  return failure.cause instanceof AgentFolderNotPermitted || failure.cause instanceof AgentRepairPostponed
+    ? failure
+    : new AgentRemovalFailed({ cause: new Error(sourceText("error.agent.deleteIncomplete")) });
+}
+
 class AgentFolderNotPermitted extends Error {}
 
 class AgentRepairPostponed extends Error {}
@@ -523,6 +576,11 @@ const isDamagedIndex = (failure: AgentRemovalFailed): boolean =>
   removalErrorCode(failure).errcode === SQLITE_CORRUPT_INDEX;
 
 const isPermissionRefusal = (code: string | undefined): boolean => code === "EACCES" || code === "EPERM";
+
+const leavesFolder = (code: string | undefined): boolean =>
+  code === "EBUSY" || code === "ENOTEMPTY" || isPermissionRefusal(code);
+
+export const isFolderAccessRefused = (failure: unknown): boolean => isPermissionRefusal(removalErrorCode(failure).code);
 
 function removalErrorCode(failure: unknown): { code?: string; errcode?: number } {
   let cause = failure;

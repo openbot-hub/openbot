@@ -235,6 +235,7 @@ export function WorkflowRunsDrawer(props: WorkflowRunsDrawerProps) {
   const [searchedQueue, setSearchedQueue] = createSignal<WorkflowQueuePage | undefined>(undefined);
   const [searchingQueue, setSearchingQueue] = createSignal(false);
   const [loadingMoreQueue, setLoadingMoreQueue] = createSignal(false);
+  const [moreQueueFailed, setMoreQueueFailed] = createSignal(false);
   const loadingQueue = () => searchingQueue() || loadingMoreQueue();
 
   const activeConcurrency = createMemo<WorkflowConcurrency>(() => pendingRule() ?? props.concurrency);
@@ -309,6 +310,7 @@ export function WorkflowRunsDrawer(props: WorkflowRunsDrawerProps) {
     }),
     ({ open, text, hasRemoteMore, fetcher }) => {
       searchSeq += 1;
+      setMoreQueueFailed(false);
       const ticket = searchSeq;
       if (!open || !text || !hasRemoteMore || !fetcher) {
         setSearchedQueue(undefined);
@@ -450,6 +452,7 @@ export function WorkflowRunsDrawer(props: WorkflowRunsDrawerProps) {
     const fetcher = props.onQueryQueue;
     if (nextLimit <= loaded || loaded >= total || !fetcher || loadingQueue()) return;
     setLoadingMoreQueue(true);
+    setMoreQueueFailed(false);
     const q = normalizedQuery();
     const ticket = searchSeq;
     void fetcher({ limit: Math.min(100, nextLimit - loaded), offset: loaded, ...(q ? { query: q } : {}) })
@@ -463,7 +466,9 @@ export function WorkflowRunsDrawer(props: WorkflowRunsDrawerProps) {
           setExtraQueue((previous) => [...previous, ...page.items]);
         }
       })
-      .catch(() => undefined)
+      .catch(() => {
+        if (ticket === searchSeq) setMoreQueueFailed(true);
+      })
       .finally(() => setLoadingMoreQueue(false));
   };
 
@@ -835,7 +840,7 @@ export function WorkflowRunsDrawer(props: WorkflowRunsDrawerProps) {
                       collapsed={collapsed().waiting}
                       onToggle={() => toggleSection("waiting")}
                       trailing={
-                        <Show when={showsEverything() && filteredQueuedTotal() > 0 && props.onClearQueue}>
+                        <Show when={showsEverything() && props.onClearQueue}>
                           {(clearAll) => (
                             <ConfirmBatchAction
                               label={t("workflow.runs.clear")}
@@ -922,6 +927,12 @@ export function WorkflowRunsDrawer(props: WorkflowRunsDrawerProps) {
                           </li>
                         </Show>
                       </ul>
+                      <Show when={moreQueueFailed()}>
+                        <p class="wfn-alert" data-tone="danger" role="alert">
+                          <CircleAlert aria-hidden="true" />
+                          <span class="wfn-alert-text">{t("workflow.page.failed")}</span>
+                        </p>
+                      </Show>
                     </Show>
                   </section>
                 </Show>

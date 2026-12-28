@@ -130,6 +130,10 @@ const CALLBACK_PATH_MCP_SERVERS: readonly McpSignInServer[] = [
   { resource: "https://mcp.spacemail.com/mcp", issuer: "https://id.service.spaceship.com" },
 ];
 
+const LOOPBACK_ONLY_MCP_SERVERS: readonly McpSignInServer[] = [
+  { resource: "https://mcp.canva.com/mcp", issuer: "https://mcp.canva.com" },
+];
+
 const LOCALHOST_FIRST_MCP_SERVERS: readonly McpSignInServer[] = [
   { resource: "https://api.typeform.com/mcp", issuer: "https://api.typeform.com" },
   { resource: "https://mcp.public-api.etoro.com/mcp", issuer: "https://www.etoro.com" },
@@ -186,6 +190,7 @@ export const mcpOAuthRecordSchema = z.object({
   neededScope: z.string().optional(),
   replacedAppScope: z.string().optional(),
   renewalFailedAt: z.number().optional(),
+  googleSignInId: z.string().optional(),
 });
 
 export type McpOAuthRecord = z.infer<typeof mcpOAuthRecordSchema>;
@@ -221,7 +226,6 @@ export interface McpOAuthOptions {
   signInTimeoutMs?: number;
   refreshTimeoutMs?: number;
   renewalRepeatDelaysMs?: readonly number[];
-  revocationTimeoutMs?: number;
   logger?: Pick<Logger, "warn">;
   lookup?: AddressLookup;
   googleSignIn?: GoogleSignIn;
@@ -297,6 +301,7 @@ export interface McpOAuthAuthority {
   saveSignInApp: (url: string, app: McpOAuthAppInput) => Effect.Effect<boolean, McpOperationError>;
   removeSignInApp: (url: string) => Effect.Effect<boolean, McpOperationError>;
   readonly googleMcpUsage?: GoogleMcpUsage | undefined;
+  googleUsageAccount: (url: string) => string | null;
 }
 
 export class McpOAuth implements McpOAuthAuthority {
@@ -522,9 +527,19 @@ export class McpOAuth implements McpOAuthAuthority {
     );
     if (!googleSignIn) return base;
     return withGoogleTokenBroker(this.#googleDiscovery(key, resource, base), googleSignIn, signal, {
-      account: key,
+      account: this.#googleUsageAccountOf(key),
       resource,
     });
+  }
+
+  googleUsageAccount(url: string): string | null {
+    const key = mcpOAuthAccountKey(url);
+    return key && this.#googleUsageAccountOf(key);
+  }
+
+  #googleUsageAccountOf(key: string): string {
+    const signInId = this.#options.storage.read(key)?.googleSignInId;
+    return signInId ? `${key} ${signInId}` : key;
   }
 
   #googleDiscovery(key: string, resource: string, fetch: FetchLike): FetchLike {
@@ -913,14 +928,13 @@ export class McpOAuth implements McpOAuthAuthority {
     const issuer = credentialIssuer(tokens, record);
     const client = revocationClient(record, issuer);
     if (!issuer || !client) return Effect.void;
-    const timeoutMs = this.#options.revocationTimeoutMs ?? MCP_REVOCATION_TIMEOUT_MS;
     const logger = this.#options.logger;
     const origin = new URL(key).origin;
     const controller = new AbortController();
     const fetchFn = this.#fetch(key, controller.signal);
     const revocation = Effect.gen(function* () {
       const metadata = yield* mcpCall(() => discoverAuthorizationServerMetadata(issuer, { fetchFn })).pipe(
-        Effect.timeoutOrElse({ duration: timeoutMs, orElse: () => Effect.succeed(undefined) }),
+        Effect.timeoutOrElse({ duration: MCP_REVOCATION_TIMEOUT_MS, orElse: () => Effect.succeed(undefined) }),
       );
       const endpoint = revocationEndpoint(metadata);
       if (!endpoint) return;
@@ -930,7 +944,7 @@ export class McpOAuth implements McpOAuthAuthority {
       ] as const) {
         if (!token) continue;
         const status = yield* revokeToken(endpoint, token, hint, client, metadata, fetchFn).pipe(
-          Effect.timeoutOrElse({ duration: timeoutMs, orElse: () => Effect.succeed("timeout") }),
+          Effect.timeoutOrElse({ duration: MCP_REVOCATION_TIMEOUT_MS, orElse: () => Effect.succeed("timeout") }),
           Effect.catch((error) => Effect.succeed(errorKind(error))),
         );
         if (status !== "ok") logger?.warn("An MCP token was not revoked.", { origin, hint, status });
@@ -1154,6 +1168,10 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     return this.#needsCallbackPath;
   }
 
+  get #loopbackOnly(): boolean {
+    return listsSignInServer(LOOPBACK_ONLY_MCP_SERVERS, this.#options.resource, this.#activeIssuer);
+  }
+
   get #returnsInHiddenFrame(): boolean {
     return listsSignInServer(HIDDEN_FRAME_RETURN_MCP_SERVERS, this.#options.resource, this.#activeIssuer);
   }
@@ -1178,7 +1196,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   }
 
   get #deepLinkRedirectUrl(): string | null {
-    if (this.#callbackPathOnly) return null;
+    if (this.#callbackPathOnly || this.#loopbackOnly) return null;
     if (this.#returnsThroughRelay) return this.#hostedReturnUrl ?? MCP_OAUTH_RELAY_URL;
     if (this.#localhostFirst) return this.#hostedReturnUrl;
     return this.#offeredRedirectUrl ?? (this.#returnsInHiddenFrame ? this.#deepLinkAfterLoopback : null);
@@ -1637,6 +1655,9 @@ class McpOAuthClientProvider implements OAuthClientProvider {
           signInAskedAt: undefined,
           renewalFailedAt: undefined,
           ...(this.#exchangingCode ? { neededScope: undefined, replacedAppScope: undefined } : {}),
+          ...(this.#exchangingCode && Object.hasOwn(GOOGLE_MCP_SCOPES, this.#options.resource)
+            ? { googleSignInId: randomUUID() }
+            : {}),
         });
         this.#registeredClient = undefined;
       }),

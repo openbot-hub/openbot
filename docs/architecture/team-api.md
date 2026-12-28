@@ -190,6 +190,11 @@ pending callers immediately; peer generations reject late callbacks from a super
 The persisted hosting preference is restored on startup in both the normal desktop and the
 development host. Starting the development HTTP API alone does not publish WebRTC; Mobile Connect
 needs the published host. The separate development test-client role never auto-publishes.
+A computer that never published itself does it once without a click when the signed-in account has a
+phone and no other server (`src/main/waiting-phone-host.ts`): the phone waits in its setup for this
+computer. OpenBot checks at start, after sign-in and when a window gets the focus, with a longer
+pause after each check (1, 5, 15, 60, then 120 minutes). A system notice tells the
+user and says how to stop it. A computer that the user unpublished stays unpublished, and an account that already has a server gets no second one.
 Mobile Connect tickets and QR codes bind the started host ID and SHA-256 public-key fingerprint.
 Mobile verifies that binding at redemption and against the directory, pins the key, and selects
 that host rather than the first account-owned desktop. Legacy unbound QR codes require regeneration.
@@ -524,8 +529,16 @@ names that it does not serve. The full set is `(baseline - absent) + capabilitie
 lists are the `OpenBot-Capabilities` and `OpenBot-Absent-Capabilities` headers; over WebRTC they are
 the `capabilities` and `absent` keys of `http.request`, and the marker `capability-baseline-v1` says
 that a request has the two lists. `capabilities` also keeps `long-capability-lists-v1`, so a host of
-protocol 9 reads a protocol 10 request as protocol 9. A host ignores an unknown name in `absent`
-and refuses a malformed list with `protocol_error`. `/v1/compatibility` answers above the protocol
+protocol 9 reads a protocol 10 request as protocol 9. `capabilities` can have at most 256 names, and
+a released peer refuses a longer list with `protocol_error`, so parts of one feature that ship
+together share one name: `work-recovery-v1` covers the failure hold and the pause event of a routine,
+the silent turns, the retry of a sign-in failure and `askedAt` of the attention queue. A name that only
+one side reads goes one way: the host does not send `TEAM_CLIENT_ONLY_CAPABILITIES`
+(`sync-only-reload-v1`, `gemini-live-voice-early-answers-v1`), and a client does not send
+`TEAM_HOST_ONLY_CAPABILITIES` (`outlook-mcp-v1`, `agent-auto-continue-v1`). Only the web client sends
+`sync-only-reload-v1`; each client sends the other client-only names.
+Put a released name in one of these sets only when no release in the support window reads it on the
+other side. A host ignores an unknown name in `absent` and refuses a malformed list with `protocol_error`. `/v1/compatibility` answers above the protocol
 gate, so a client can always read the update instruction. A protocol 10 compatibility answer has the
 two lists, and a client expands it (`decodeTeamProtocolSupportExpanded`). The desktop client and the
 web client speak 10. The mobile workspace speaks 10 too, for `server-safe-mode-v1`, and keeps 9 for
@@ -928,7 +941,11 @@ field is optional and a missing field stays). Both give
 `{ agents, askWhenBlocked, credits, imageModel, videoModel }`; the default is agents on, asks on,
 50 credits and no default model. When `agents` is false, or the balance is less than the price,
 `generate_image` and `generate_video` hold the call with a credits hold (see `media-approval-choice-v1`)
-and spend no credits; `list_media_models` still works. When `askWhenBlocked` is false, the call does
+and spend no credits; `list_media_models` still works. When the provider has a tool
+call limit, a call that waits at a card answers `waiting` before that limit and keeps the card; the same call
+in the same turn joins it (`CreditMediaTools`). A card with no answer for 20 minutes closes and nothing is
+spent. A job that runs at the limit answers `making`, and its result comes as a later message. In a chat
+that takes no later message, such as a routine, it answers `waiting`, and the same call joins the job. When `askWhenBlocked` is false, the call does
 not hold: the tool tells the agent that it skipped the step. When
 one `generate_image` or `generate_video` call costs more credits than this limit, the user must approve
 it. When the agent names no model, the call uses the default model of its kind if that model takes the
@@ -1024,15 +1041,25 @@ capability, and only for an agent on which the member has `chat` (as the list ro
 without the capability does not send it, and the client uses the reads above.
 
 The optional `agent-task-steps-v1` capability (protocol 10 only) adds the `agent-task-step` event
-(`taskId`, `agentId`, `threadId`, `turnId`, `step`, `detail`, optional `running` and `error`). The host
+(`taskId`, `agentId`, `threadId`, `turnId`, `step`, `detail`, optional `running`, `error` and `callId`). The host
 sends it for each step of a running thread, so the thread lists its steps as the main chat does. `step`
 counts the steps of the turn from 0, and a client ignores a number that it already has. `error` is the
 error of a failed step. `AgentTasks.event` sends it in place of `turn-progress`, which a released client
 keeps for each agent and would show in the main chat. The event goes only to a socket that declares the
 capability and includes conversations, and only for an agent that the member can see. A client keeps the
-steps in memory: after a reconnect it lists the new steps, and the desktop and web clients show the full
-saved trace when the turn ends. A host without the capability does not send it, and the thread shows only
-the `progress` text of `agent-tasks-changed` while it runs.
+steps in memory, and the desktop and web clients show the full saved trace when the turn ends. A host without the
+capability does not send it, and the thread shows only the `progress` text of `agent-tasks-changed` while it runs.
+
+The host also sends the `running-turn-steps` event (`agentId`, `threadId`, `turnId`, `steps` with `callId`,
+`detail`, `startedAt` and optional `error`) to a client with `agent-task-steps-v1`. It gives the tool steps that a
+running turn did before the client connected. The host sends one event for each running turn of a main chat or a
+thread that the member can see: one time for each event socket, when the client declares the capability and
+includes conversations, and again after a `runtime-snapshot-request`. It answers the requests of a socket at most one
+time a second: it answers the first request at once, and all others in that second together when the second ends. An
+event has the newest 200 steps at most and stays below 256 KiB. The texts are masked, and the event has no command. A client adds only the calls that it does
+not have (`withEarlierCalls`), so the event is not new activity. The event has no capability of its own, because
+the capability lists of protocol 10 are at their limit of 256 names: with one more name, a released peer refuses
+the list. A released client with `agent-task-steps-v1` ignores the event, as each unknown optional event.
 
 The optional `agent-task-conversation-changes-v1` capability (protocol 10 only) adds the
 `agent-task-conversation-change` event: an `agent-task-conversation` event whose `snapshot.messages` holds only the

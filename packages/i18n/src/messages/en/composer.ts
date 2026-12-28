@@ -8,6 +8,12 @@ export const messages = defineMessages("composer", {
   "composer.providerWait.offlineTitle": "No internet connection",
   "composer.providerWait.offline": "{provider} cannot reply until this computer is online again.",
   "composer.providerWait.silent": "{provider} has sent no update for {duration}.",
+  "composer.providerWait.noAnswerTitle": "No answer yet",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} sent nothing for some minutes. Retry stops this turn and sends your message again.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} sent nothing for some minutes. Retry is not possible because the agent may have already done some work. Wait, or stop it.",
+  "composer.providerWait.stop": "Stop",
   "composer.notice.dismiss": "Dismiss error",
   "composer.signIn.title": "Sign in required",
   "composer.signIn.body": "Sign in to {provider} to send messages.",
@@ -92,6 +98,7 @@ export const messages = defineMessages("composer", {
   "composer.attachment.attachAgain": "Attach {name} again",
   "composer.placeholder.hostSetup": "Complete provider setup on your host to start",
   "composer.placeholder.connectHost": "Connect to your host to start",
+  "composer.placeholder.sendLater": "Write a message. It is sent when {server} is back",
   "composer.placeholder.hostSleeping": "This server is asleep. Press a key or click to wake it",
   "composer.placeholder.hostWaking": "Waking the server…",
   "composer.placeholder.cliSetup": "Complete agent CLI setup to start",
@@ -118,6 +125,11 @@ export const messages = defineMessages("composer", {
   "composer.voice.limitSoon": "Recording stops in {seconds} seconds.",
   "composer.voice.limitReached": "Recording stopped at the 10-minute limit. What you said is in the message.",
   "composer.voice.microphoneStopped": "The microphone stopped. What you said until then is in the message.",
+  "composer.voice.leftChat":
+    "Recording stopped because you left the message you were speaking into. What you said is in that message.",
+  "composer.voice.stopped.limit": "Recording stopped at the 10-minute limit.",
+  "composer.voice.stopped.microphone": "The microphone stopped.",
+  "composer.voice.stopped.left": "Recording stopped because you left the message you were speaking into.",
   "composer.voice.languageNotice":
     "Dictation finds the language itself, in 25 European languages such as English. For another language, or when your words come out in the wrong language, select your language. Dictation then uses a larger model ({size}), and the text shows after you stop.",
   "composer.voice.languageNotice.action": "I speak another language",

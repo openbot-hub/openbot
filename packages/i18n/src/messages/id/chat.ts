@@ -216,6 +216,10 @@ export const messages = {
   "chat.googleAppsStop.limitMember": "Minta pemilik atau admin menaikkan batas, atau tunggu hingga bulan depan.",
   "chat.googleAppsStop.credits":
     "Gmail, Google Kalender, dan Google Drive memerlukan kredit setelah {free} panggilan gratis per bulan habis.",
+  "chat.googleAppsStop.creditsNoCount":
+    "Gmail, Google Kalender, dan Google Drive memerlukan kredit setelah panggilan gratis per bulan habis.",
+  "chat.googleAppsStop.search": "Satu pencarian dihitung sebagai {search} panggilan.",
+  "chat.googleAppsStop.resets": "Jatah panggilan gratis baru dimulai pada {date}.",
   "chat.googleAppsStop.balance": "Server ini memiliki {amount}.",
   "chat.googleAppsStop.creditsMember": "Minta pemilik atau admin membeli kredit.",
   "chat.googleAppsStop.thanks": "Terima kasih!",
@@ -231,6 +235,12 @@ export const messages = {
   "chat.usageLimit.onHold": "Pesan ditahan",
   "chat.usageLimit.bodyReset": "Pesan Anda belum diproses. Kirim ke model lain sekarang atau tunggu hingga {reset}.",
   "chat.usageLimit.body": "Pesan Anda belum diproses. Kirim ke model lain sekarang atau tunggu hingga batas direset.",
+  "chat.usageLimit.connectBodyReset":
+    "Pesan Anda belum diproses. Pesan akan dimulai sendiri pada {reset}. Untuk mengirimnya sekarang, masuk ke penyedia lain.",
+  "chat.usageLimit.connectBody":
+    "Pesan Anda belum diproses. Pesan akan dimulai sendiri saat batas direset. Untuk mengirimnya sekarang, masuk ke penyedia lain.",
+  "chat.usageLimit.connect": "Masuk ke penyedia lain",
+  "chat.usageLimit.continued": "Pesan dikirim ke {model}",
   "chat.usageLimit.channelBodyReset":
     "{name} belum memulai pekerjaan ini. Alihkan {name} ke model lain sekarang atau tunggu hingga {reset}.",
   "chat.usageLimit.channelBody":
@@ -430,6 +440,7 @@ export const messages = {
   "chat.video.didNotComplete": "Pembuatan video tidak selesai.",
   "chat.video.previewUnavailable": "Video yang dibuat tidak tersedia.",
   "chat.video.didNotLoad": "Video ini gagal dimuat.",
+  "chat.video.noPicture": "OpenBot tidak dapat menampilkan gambar untuk file ini. Suaranya tetap dapat diputar.",
   "chat.video.play": "Putar video",
   "chat.video.pause": "Jeda video",
   "chat.video.position": "Posisi video",
@@ -537,10 +548,14 @@ export const messages = {
   "chat.errorStatus.deleteMessage": "Gagal menghapus pesan",
   "chat.errorStatus.send": "Gagal mengirim pesan",
   "chat.send.failed": "Tidak terkirim",
+  "chat.send.connectionLost": "Koneksi ke server terputus. Pilih Coba lagi untuk mengirimnya lagi.",
   "chat.send.unconfirmed": "Belum dikonfirmasi. Periksa obrolan sebelum mengirim lagi.",
   "chat.send.edit": "Edit",
   "chat.send.dismiss": "Pindahkan ke kotak pesan",
   "chat.send.waitingForFailed": "Menunggu pesan yang tidak terkirim",
+  "chat.send.held": "Akan dikirim saat {server} kembali",
+  "chat.send.expired": "Pesan ini sudah menunggu lebih dari 24 jam. Kirim sekarang?",
+  "chat.send.now": "Kirim sekarang",
   "chat.history.olderFailed": "Gagal memuat pesan lama.",
   "chat.messageUnavailable": "Pesan ini tidak lagi tersedia.",
   "chat.activity.workingIn": "Bekerja di {channel}",
@@ -564,7 +579,6 @@ export const messages = {
   "chat.suggestion.detailsNamed": "Buka {name} di Marketplace",
   "chat.suggestion.dismissed": "Saran {name} ditutup.",
   "chat.suggestion.undo": "Urungkan",
-  "chat.suggestion.localOnly": "Hubungkan {name} di OpenBot pada komputer Anda sendiri.",
   "chat.suggestion.unavailable": "Server ini tidak dapat menghubungkan {name}.",
   "chat.suggestion.notAllowed": "Hanya pemilik server atau admin yang dapat menghubungkan {name}.",
   "chat.mcpSignIn.signIn": "Masuk",

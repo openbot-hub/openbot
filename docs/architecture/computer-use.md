@@ -187,6 +187,25 @@ helper. `CUA_DRIVER_EMBEDDED=1` tells the driver to stay on that path instead of
 as its own application. Anything that launches the daemon another way breaks the attribution, which
 is the reason the earlier Codex helper was replaced.
 
+On macOS, the daemon and the `mcp` proxies run from `CuaDriver.app/Contents/MacOS/cua-driver`, the
+signed app of the vendor, and not from the bare binary. macOS 27 lists a helper that has no app bundle
+and uses the window system as a second OpenBot app, with its own Dock icon, and the Dock can keep that
+icon after the helper ends (#42442, manaflow-ai/cmux#19225). `LSUIElement` in the `Info.plist` of
+`CuaDriver.app` prevents the icon. The driver sets a hidden activation policy itself only when its
+overlay is on. The start stays a direct spawn, so the grants stay with OpenBot. CoreFoundation
+finds the bundle from the path that starts the process, so do not start the driver through a symlink
+outside the app. `mcpFingerprintValues` leaves the app folder out of the driver path, so stored Codex
+sessions from releases with the bare binary go on.
+
+When the driver runs from an app, it also looks for that app in the macOS list of approved screen
+captures. It refuses each screenshot with `direct_capture_consent_required` when it can read the list and
+the app is not there, or when there is no list. macOS connects the captures to OpenBot, not to
+`CuaDriver.app`, and `cua-driver permissions grant` does not count for an embedded driver (#42790,
+v0.96.8). Thus the daemon gets `CUA_DRIVER_ALLOW_CAPTURE_CONSENT_ALERT=1` on macOS, which turns off only
+this check, as with the bare binary. macOS can then show its own question about screen capture at the
+first screenshot. Drivers 0.84.1 to 0.87.0 have this check. Only the daemon gets the variable, not the
+`mcp` proxies.
+
 The daemon gets `CUA_DRIVER_RS_HOME` set to `cua-driver-home` in the OpenBot profile, also when the
 user set it for a driver of their own. Without it, the daemon shares its history, skills, extensions
 and release channel with a Cua Driver that the user installed. A Computer History preview turned on
@@ -233,6 +252,23 @@ wait and growing gap, but counted separately. Here the quiet time starts at the 
 restarts while a call waits for its answer, and then tries again every 2 s.
 The same script checks these rules with a stand-in driver. A restart does not help when the capture
 service of macOS itself is blocked.
+
+On Windows the driver sends one input action at a time. When the window in front does not respond, the
+driver can wait for it with no limit, and then all later input waits too (#41320, trycua/cua#8363). So
+`InputWatch` (`src/main/cua-driver-input-watch.ts`) limits each input call that the driver holds: 30 s,
+60 s for `invoke_menu`, 120 s for `run_steps`, the time limit of the script plus 15 s for `run_script`,
+and more for long `type_text`, always below the 150 s limit of the `mcp` proxy. Only the call
+that became first on its connection the longest time ago counts, because the others can wait behind it. The clock counts ticks, so computer sleep
+does not use up the limit. Calls to `browser_*` tools have no limit, because they can wait for the user.
+At the limit the tap answers the call: the result is unknown, look at the window first. OpenBot never
+sends the action again. Then the runtime gives all waiting calls the same answer and restarts the driver.
+A stuck action in a script shows in a different way: the script gets an answer, and the driver refuses
+later input with `its worker still holds the desktop`. A long but healthy action can cause this once, so
+only refusals over 30 s with no successful input between them restart the driver. For a script or
+`run_steps`, its own input calls count in order, so a script that only reads changes nothing. Repeated
+restarts use the same growing gap as a lost socket file, counted separately.
+`scripts/computer-use-lost-socket-e2e.ts` checks these rules too. When the pinned driver has
+trycua/cua#8363, a hung front window no longer blocks it, but the limit still covers other stuck input.
 
 One MCP entry reaches every provider. `CuaDriverRuntime.mcpServerConfig()` returns a config only
 while the daemon runs, and `AgentService.enabledMcpServers()` appends it, which is the one function
@@ -383,7 +419,12 @@ The host builds a Godot project first, then reads `index.html`. Each test uses a
 session. The window has no preload. It blocks external requests, navigation, downloads,
 popups and permission requests. The tool sends input only to that window. It returns the
 app image before and after the inputs, the visible text and canvas labels at each step,
-and up to 12 warnings or errors. A cancelled test releases the window. Run
+and up to 12 warnings or errors. A cancelled test releases the window.
+
+Chromium draws a hidden window that changes all the time about one time each second, also with
+`backgroundThrottling` off, so a game almost stops. For this reason, the test starts a screencast
+that sends almost no frames (`KEEPS_HIDDEN_WINDOW_DRAWING`): while it is active, Chromium draws at the
+full frame rate. Do not stop it or start a second screencast in this window. Run
 `bun scripts/browser-game-playtest-e2e.ts` to check this path.
 
 ### App Studio app window
@@ -423,7 +464,7 @@ the game data (at most 24 MB) and loads the engine from `openbot-game-engine://e
 scheme that serves only the four engine files. The build runs before each test and after each
 completed turn, before the version is saved. A build with the same source files is skipped. The page
 runs in the same sandbox as a web game. The private test uses the debug engine, so script errors
-reach the agent.
+reach the agent. A host without the engine refuses to test a Godot game and tells the agent why.
 
 `GameEngineStatus` holds the last problem of each game: `offline` (the download has no connection),
 `space` (the disk is full) or `broken` (the project does not build). When a build fails, the older
@@ -553,6 +594,14 @@ is `false` (#36324). `withBrowserSetupHint` then corrects the text and removes t
 agent finds the prompts with `list_windows`, and asks the person to cancel them before one more try.
 The detail can be inside `cause` when the driver also turned remote debugging on.
 
+On Windows, the driver finds the page of a window by its position. Its calculation differs from Chromium when
+displays have a different scale and align at the bottom or right edge. No position matches then, so the driver
+compares titles. It refuses with `browser_binding_ambiguous` (`titles_ambiguous`) when more than one browser window
+has a tab with a matching title, and gives a read-only connection when only one has it (#42993). The position is
+correct on the main display. `withBrowserSetupHint` tells the agent to move the window there, to connect one more
+time and to tell the person. A task that only reads the page keeps the read-only connection. If the window still
+does not connect, the agent uses the window tools. A `windows_share_frame` refusal keeps the hint of the driver.
+
 On macOS, run `bun run prepare:cua-driver` and `bun scripts/computer-use-chrome-e2e.ts`.
 The check opens a temporary Chrome profile with a local test sign-in. It checks refusal, access,
 persistence and revocation. Add `--allow-mutations` to let the driver enable remote debugging
@@ -638,6 +687,23 @@ gives the model only that JSON, and so does Codex before 0.180.0. The result sta
 driver's own fields do not change. The driver finds the covering window from window bounds only, so
 it can be small or on purpose, and the text does not call the activation a failure. Remove the text
 when the pinned driver raises a covered window before a foreground click.
+
+On GNOME Wayland without the driver's Shell helper, the driver lists only XWayland windows and the apps on
+the accessibility bus. The driver turns accessibility on for the session (`IsEnabled`) when it starts. Open
+GTK apps join the bus then. Chromium reads the setting only at some moments and does not watch it, so a
+Chrome that was open before stays off the bus until it is opened again (#41218). A new window, key presses
+and the native API option in `chrome://accessibility` do not change this. The driver then answers
+`Found 0 windows:` or `No windows found for pid` with no reason, also in 0.86.0, and `browser_prepare`
+cannot attach, because it needs a `window_id`. `withUnlistedAppLead`
+(`src/main/cua-driver-structured-text.ts`) puts text before these answers, only on a GNOME Wayland
+desktop: the agent lists all windows once, then asks the user to close the app fully and open it again.
+The agent does not close the app itself, because the user can lose work. An empty list can also mean a
+wrong app name or a closed app, so the text does not say that the app is open. An empty `list_windows` answer
+stays a success and gets the text also as `message` in `structuredContent`.
+The text starts with facts, because Haiku agents did not trust a text that started with commands and did not
+ask the user.
+`bun scripts/computer-use-locked-screen-e2e.ts` checks the answers. Remove the text when the driver
+lists such apps or gives the reason itself.
 
 The highlight controller sends the placements to an overlay when they change, and again each second
 (`RESEND_AFTER_MS`), so an overlay page that loads again gets them. It reads
@@ -741,6 +807,25 @@ windows (upstream trycua/cua#9976). Reads still work. The refusal names the wind
 leave it to the user. Input works again when the window closes. The driver cannot see the password dialog
 of GNOME Shell.
 
+On KDE Wayland, the driver lists windows from the accessibility bus. A program with no window gets a
+placeholder there: 0x0, `is_on_screen: true`, and a `window_id` equal to its pid. KDE always runs its
+password helper, `polkit-kde-authentication-agent-1`, and often its wallet service, `ksecretd` or
+`kwalletd6`. The driver counts such an idle helper as an open prompt and refuses each click and key press
+(#42036, #42863, drivers 0.84.0 to 0.87.0). Agents then told the user that a password prompt was open.
+`withPasswordHelperLead` (`src/main/cua-driver-structured-text.ts`) puts text before such a refusal, only
+on KDE Wayland: the agent reads the entry of every password helper in `list_windows`. The driver names only
+the first helper in its list: with an idle `ksecretd` and a real polkit prompt, it names `ksecretd`. A
+width and a height of one of them mean a real prompt, and the user answers it. When all are 0x0, the agent
+says that it sees no open prompt, and asks the user to look at the screen and to do the step by hand. A
+real window can also be 0x0 in that list, so the text does not say that no prompt is open. The refusal is
+the same for the idle helper and for a real prompt, so the text asks for a new `list_windows` after each
+refusal and when the user asks later. With "once" in the text, agents used the 0x0 of an earlier turn when
+a real prompt had opened in the same chat. The input stays refused, and the refusal of the driver does not
+change. Do not turn on the KWin window list of the driver (`cua-driver kwin-capture on`) as a way around
+this: with it, a window or screen picture crashed KWin 6.8.4 on a computer with no GPU, and other apps with
+the same driver share the setting. `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
+Remove the text when the pinned driver does not count a helper with no window.
+
 Since 0.79, `cua-driver mcp` first sends a `session_begin` with a protocol version and then sends
 JSON-RPC on that connection. The tap reads only the earlier lines, one JSON `call` for each tool call.
 Without them it has no tray "Stop" item, no highlight, no hidden tools and no foreground rule. So the
@@ -828,6 +913,37 @@ answers, and removes the driver advice to try the element again in the foregroun
 comes for a click by `x,y` and for typing, where that advice is correct. So it gets the lead only for a
 click with no `x,y`, or for a failed `click` step that names its element.
 `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
+
+When the target app opens a menu, the driver refuses all later input of the same request with `input
+interrupted: target opened a menu` (#41401, drivers 0.84.1 and 0.86.0, not 0.78.0). One `run_script` or
+`run_steps` is one request, so a new window read in the script does not help, and `invoke_menu` is not
+available there. When the window was already in front, the menu stays open and a separate call can choose
+the item. When it was not, Windows can close the menu, and the text also covers that. `withMenuStoppedLead`
+(`src/main/cua-driver-structured-text.ts`) puts text before the driver message of these two tools: what
+happened, do not run the script again, read the same window, then choose the item in a separate call with
+the same `pid` and `window_id`, or with `invoke_menu`. The desktop picture is only the second choice: it is
+scaled, and an agent that used it first missed the item. The code reads the report of each step or script
+call, not the text, so a page that shows the same words does not match. The driver can put text before the
+reason, or the click position after it. A script that catches the error keeps its success answer and gets
+the text too. OpenBot does not send the remaining steps itself, because a click that was planned before the
+menu opened can hit a wrong item. Remove the text when the pinned driver continues after a menu.
+`bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
+
+On Windows, `launch_app` waits 15 s for the shell to start the app (#42740, drivers 0.84.1 to 0.87.0). Then
+the driver stops waiting, but it cannot cancel the launch: the app can be open already, or open later. Its
+error still says `aborted` and names a missing handler, so an agent could launch the app again and open it
+twice. When the driver runs as administrator, a helper process starts the app. The driver ends the helper
+after 12 s and says `the standard-user launch helper did not finish within 12s`, but an app that the helper
+started stays open. `withUnfinishedLaunchLead` (`src/main/cua-driver-structured-text.ts`) puts text before
+both driver messages: the result is unknown, call `list_windows` before another launch, and leave a Windows
+prompt to the user. The answer stays an error, and a `launch_app` answer gets `code: "effect_unconfirmed"`
+and `retryable: false`. A `run_script` with such a launch gets the text too, also when it catches the error
+or does not wait for the launch: the code reads the report of each script call. When the tap changed a bare
+`.exe` name to another target, it sends the first call again only when the driver started nothing
+(`launchStartedNothing`), so not after these two messages. Other launch errors do not change. The text
+starts with the advice, because the finish check reads only the first 240 characters of a result. An agent
+on a shared computer gets the text from the OpenBot on that computer. Remove the text when the pinned driver
+reports an unknown result itself. `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
 
 On macOS, the driver reads a native field back after `type_text`. When the field shows no change for
 500 ms, it answers `type_text_incomplete` with `delivered 0`, `retry_from_character: 0` and "retry only the
@@ -1142,7 +1258,7 @@ shows the error at once and does not wait for the 60 s limit. Other refused view
 
 A paste in the viewer puts the member's text on the host's clipboard, and then presses the host's
 paste keys. Moonlight sends Cmd+V or Ctrl+V as keys and cancels them, so the browser fires no paste
-event and the host pastes its own clipboard. The gateway adds `openbot-paste.js` to Moonlight's
+event and the host pastes its own clipboard. The gateway puts its own script into Moonlight's
 `stream.html`. The script keeps the member's paste key from Moonlight, reads the paste event, and
 posts the text to `moonlight/openbot-clipboard`. Both routes are under `moonlight/` because the
 released Team API adapters forward only that family of viewer routes. The same viewer cookie or
@@ -1181,13 +1297,32 @@ ICE keeps a UDP route while its small checks pass, also when the network drops m
 it (#36326). When a session has fewer than 30 frames 12 s after it connected, and no video came or
 more packets were lost than received, the script loads the viewer page again. The new peer gets only
 the TCP relay URLs (`transport=tcp`, also over TLS) with `iceTransportPolicy: "relay"`. Only the
-viewer changes its route: the host keeps its own ICE servers. This happens one time for each session:
+viewer changes its route: the host keeps its own ICE servers. The new page also asks for
+1 Mbit/s and 30 fps, on the desktop, the web client and the phone: with a long delay and some packet
+loss, TCP cannot carry 3 Mbit/s and the picture freezes (#41294). This quality stays only in that
+session. This happens one time for each session:
 a mark in `sessionStorage` tells the new page, and its waits before the first frame are 12 s shorter.
 Try again makes a new session, which starts with all routes. A connection with no TCP relay, such as
 a private network route, and a live connection test do not change the route: the host closes a test
 session when its viewer reloads. When the TCP relay does not connect, the script shows the text about
 the slow connection after Moonlight's error, or changes the encoder of a Windows host as below when
 neither attempt gave a frame. A slow stream that loses few packets is not restarted.
+
+On Windows, Sunshine reads the paths in its arguments and opens its files with the code page of Windows, but its
+C++ library reads the same paths as UTF-8. So a path with a letter outside ASCII, such as a Korean user name, stops
+Sunshine at the start (#12444, SunshineStream/Sunshine#3464). `windowsAsciiFolder` (`src/main/windows-ascii-folder.ts`)
+gives Sunshine another path to the same state folder: the Windows short name when it is ASCII, or else a junction in
+`%ProgramData%\OpenBot-remote-desktop-<pid>-<random>` (#39551). A short name can be missing, or can itself have such
+letters. `src/backend/windows-link-folder.ts` makes that private folder in the home folder and moves it, as for the
+Gemini CLI, so it keeps the permissions of the home folder. The keys and the pairing data stay in the state folder. When
+the junction cannot be made, OpenBot logs a warning with no path and uses the original path.
+
+Windows refuses the screen copy with `DuplicateOutput() test failed [0x80070005]` when it is locked or
+shows an administrator prompt, but also when the screen is only off (#39950). Sunshine then turns the
+screen on, waits 500 ms and tries again. It prints `Failed to locate an output device` only when that
+try fails too. So the host stops Sunshine and tells the user to unlock Windows only after both lines, in
+that order. A locked computer still gets this answer in about 2 s, not after three starts of 20 s.
+`scripts/remote-desktop-stale-slot-e2e.ts` checks both cases with a stand-in for Sunshine.
 
 A Windows host lets Sunshine pick a hardware encoder, and some hardware encoders
 (AMD AMF on some drivers) pass Sunshine's start probe but never send a frame that the viewer can
@@ -1260,6 +1395,51 @@ or a short reconnect keeps the session. A local test session does not count.
 An extra server on the same computer (`local-server-child.ts`) runs its own gateway with its own
 policy file and no question, tray or notification. Its members are not covered by the desktop's
 settings; its owner sets its policy as on any joined server.
+
+### Start of the remote desktop stream
+
+Each request of the viewer goes through the server connection, so each step that waits for the step
+before it adds one round trip. The host and the viewer do the steps at the same time where they can:
+
+- `RemoteScreenGateway` opens Moonlight's control socket when it creates the session and sends `Init`
+  and `SetTransport` itself (`remote-screen-stream.ts`). It keeps Moonlight's messages until the viewer
+  connects. No video starts and no input is possible before the viewer grant is accepted.
+- The viewer URL is Moonlight's own `stream.html` (`remote-viewer-page.ts`), not a page that loads it.
+  Its script removes the grant from the address and sends it to `authorize` with the stream settings
+  (size, frame rate, bit rate). The host accepts the grant and starts Sunshine's stream in the same
+  request. Then the page loads the viewer files, reads the role and opens the control socket at the
+  same time. Moonlight's code takes over that socket and its messages.
+- The viewer still sends `Init`, `SetTransport` and `StartStream`. The gateway drops each one that it
+  sent itself. For a page that loads again (`4410`, or a TCP relay) and for settings other than H.264
+  with a fixed size, the gateway did not send them, so the viewer's own messages start the stream.
+- When a new viewer page takes over a session, the gateway first ends the stream of the page before
+  (`endForNextViewer`), so two streams do not share the connection. Moonlight Web has no control message
+  for this, and without help it notices the closed page only after up to about 30 s. It stops a streamer when
+  it cannot deliver a message to the control socket. So the gateway sends `SetTransport`, which the
+  streamer answers with an offer, and closes the socket at once. A streamer that still waits for an
+  answer to its last offer sends no new one, so it ends after its own timeout. A control socket that only
+  drops does not end the stream, so the picture continues.
+- OpenBot's Moonlight patch sends the first WebRTC offer with only the data channels, so the route and
+  the encryption are ready while Sunshine starts. A second offer adds the video. The streamer asks
+  Sunshine for a full frame when the connection is ready, so the viewer does not have to ask for it.
+  The connection is ready before the video, so the stream watch counts its limits from the `track` event.
+- The host waits 1 s, not 2 s, for a direct route before it uses a relay, and 0.2 s to 0.3 s for a
+  better direct route. A relay address needs one more round trip than a direct one, so a direct route
+  still comes first.
+- The viewer's own 15 s connection limit no longer covers Sunshine's start, because the connection is
+  ready first. So the gateway has a limit of 15 s for each of two steps: from the start to Moonlight's
+  `ConnectionComplete`, and from there to the viewer's answer to the video offer. The time in the start
+  queue and the load time of the viewer files do not count. After the limit, the gateway sends the
+  viewer a `fatalDescription` message, so the app shows the error, and ends the stream. The control
+  socket stays open, so the session stays until the user disconnects or tries again.
+- The host records a `fatal` or `fatalDescription` message from Moonlight in its log and as
+  `moonlight_stream_rejected` in the audit. Its own message after the start limit is only
+  `stream_start_timeout`.
+- A streamer whose viewer never starts a stream stops with its session. A started stream with no
+  connection stops after 60 s.
+
+`HOST_STREAM_DEFAULTS` and the queue sizes must be the same as in Moonlight's `default_settings.js`.
+`verify-remote-desktop-runtime.ts` checks this.
 
 ### Remote desktop on the phone
 

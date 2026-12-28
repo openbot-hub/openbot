@@ -100,6 +100,7 @@ export const messages = {
   "browser.secret.submitOnce": "Единожды отправить на {origin}",
   "browser.secret.notAddedToChat": "Это значение не попадает в чат.",
   "browser.secret.codeLength": "{digits}-значный код",
+  "browser.secret.codeCharacters": "Код из {digits} символов",
   "browser.secret.password": "Пароль",
   "browser.secret.signInPage": "Страница авторизации",
   "browser.secret.openSignInPage": "Показать страницу входа в браузере",

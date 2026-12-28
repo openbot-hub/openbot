@@ -474,6 +474,9 @@ export const messages = {
   "mobile.agent.emailSend.label": "묻지 않고 이메일 보내기",
   "mobile.agent.emailSend.footer":
     "에이전트가 확인 카드 없이 계정에서 이메일을 보냅니다. 보낸 각 이메일은 채팅에 표시됩니다.",
+  "mobile.agent.autoContinue.label": "끝나지 않은 작업 계속하기",
+  "mobile.agent.autoContinue.footer":
+    "답변 후 OpenBot이 요청이 끝났는지 확인하고 에이전트를 다시 시작할 수 있어요. 끄면 에이전트가 답변 후 멈춰요.",
   "mobile.agent.planCard.label": "긴 작업 전에 계획 표시",
   "mobile.agent.planCard.footer":
     "긴 작업 전에 에이전트가 계획을 보여줘요. 10초 후 또는 시작을 누르면 작업이 시작돼요.",
@@ -692,6 +695,15 @@ export const messages = {
   "mobile.agent.add.providerSetupManage": "제공자를 열어 설정한 다음 에이전트를 다시 만들어 주세요.",
   "mobile.agent.add.providerSetupAsk": "서버 소유자에게 설정을 요청한 다음 다시 시도해 주세요.",
   "mobile.agent.add.openProviders": "제공자 열기",
+  "mobile.agent.add.connecting": "{server}에 연결 중입니다. 연결되면 OpenBot이 에이전트를 만듭니다.",
+  "mobile.agent.add.otherProvider":
+    "이 서버에서 {unavailable}을(를) 사용할 준비가 되지 않았습니다. 이 에이전트는 {provider}을(를) 사용합니다.",
+  "mobile.agent.add.noProviderReady":
+    "이 서버에 준비된 제공자가 없습니다. 제공자에 로그인하거나 무료 모델을 사용하세요.",
+  "mobile.agent.add.noProviderReadyAsk": "이 서버에 준비된 제공자가 없습니다. 서버 소유자에게 설정을 요청하세요.",
+  "mobile.agent.add.useFreeModel": "무료 모델 사용",
+  "mobile.agent.add.useOther": "{provider} 사용",
+  "mobile.agent.add.useOtherHint": "이 에이전트에 지금 {provider}을(를) 사용할 수 있습니다.",
   "mobile.agent.edit.loading": "에이전트 불러오는 중…",
   "mobile.agent.edit.gone": "이 에이전트는 이 호스트에서 더 이상 사용할 수 없어요.",
   "mobile.agent.edit.failed": "OpenBot이 이 에이전트를 업데이트하지 못했어요.",
@@ -835,7 +847,7 @@ export const messages = {
   "mobile.agent.deleteHistory.footer": "이 채팅의 메시지가 삭제되고 에이전트도 잊어요. 설정은 그대로예요.",
   "mobile.agent.deleteHistory.confirmTitle": "{name}님과의 채팅 기록을 삭제할까요?",
   "mobile.agent.deleteHistory.confirmBody":
-    "이 채팅의 모든 메시지와 파일이 OpenBot에서 삭제되고 에이전트도 잊어요. 되돌릴 수 없어요. 사이드 스레드, 지침, 모델, 도구, 메모리, 작업 공간, 브라우저는 바뀌지 않아요.",
+    "이 채팅의 모든 메시지와 파일이 OpenBot에서 삭제되고 에이전트도 잊어요. 되돌릴 수 없어요. 사이드 스레드, 지침, 모델, 도구, 메모리, 작업 공간, 브라우저는 바뀌지 않아요. CLI 제공자가 저장한 기록도 OpenBot이 삭제해요. 일부는 남을 수 있어요. Codex는 채팅을 보관만 하고, 일부 제공자는 기록을 삭제할 수 없고, 이전 버전의 서버에는 기록이 남아요.",
   "mobile.agent.deleteHistory.confirm": "기록 삭제",
   "mobile.agent.deleteHistory.failed": "기록을 삭제할 수 없어요",
   "mobile.agent.deleteHistory.failedBody": "호스트가 기록을 삭제하지 못했어요.",

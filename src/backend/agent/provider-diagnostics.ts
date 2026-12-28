@@ -44,6 +44,11 @@ export function isMcpSessionClosingDiagnostic(message: string): boolean {
 
 export type McpProviderFailureKind = "sign_in" | "rate_limit" | "timeout" | "unavailable" | "unreachable" | "failed";
 
+export function codexMcpFailureKind(message: string): McpProviderFailureKind | "no_tool_list" {
+  const kind = mcpProviderFailureKind(message);
+  return kind === "failed" && isCodexToolListDiagnostic(message) ? "no_tool_list" : kind;
+}
+
 export function mcpProviderFailureKind(message: string): McpProviderFailureKind {
   if (isMcpSignInDiagnostic(message)) return "sign_in";
   if (isMcpRateLimitDiagnostic(message)) return "rate_limit";
@@ -58,8 +63,15 @@ export const MCP_PROVIDER_FAILURE_TEXT = {
   timeout: "error.backend.mcpServerTimedOutInProvider",
   unavailable: "error.backend.mcpServerUnavailableInProvider",
   unreachable: "error.backend.mcpServerUnreachableInProvider",
+  no_tool_list: "error.backend.mcpServerNoToolListInProvider",
   failed: "error.backend.mcpServerFailedInProvider",
 } as const;
+
+function isCodexToolListDiagnostic(message: string): boolean {
+  return /\bMCP startup failed: (?:Unexpected response type\b|invalid tools\/list result\b|Mcp error: -?\d+)/i.test(
+    message,
+  );
+}
 
 function isMcpRateLimitDiagnostic(message: string): boolean {
   return /\b(?:HTTP|status(?:\s+code)?)\W{0,3}429\b|\btoo many requests\b|\brate[- ]?limits? (?:exceeded|reached)\b|\brate[- ]?limited\b/i.test(
@@ -247,7 +259,8 @@ export function usageLimitCause(cause: CauseCode, message: string): CauseCode {
   return cause === "unknown" && isUsageLimitDiagnostic(message) ? "usage_limit" : cause;
 }
 
-export const GOOGLE_TIMED_QUOTA = /\b(?:individual|third-party) quota reached\b[\s\S]{0,200}?\bresets? in \d/iu;
+export const GOOGLE_TIMED_QUOTA =
+  /\b(?:individual|third-party) quota reached\b[\s\S]{0,200}?\bresets? in \d|\b\d+-hour (?:third-party )?usage limit reached\b|\bYou have exhausted your quota on this model\b/iu;
 
 const CLAUDE_SPEND_CAP_AT_PLAN_LIMIT =
   /\bhit your (?:[\w'’-]+ ){0,2}spend limit\b[^\n]{0,400}?· your (?:[\w-]+ ){0,3}limit resets\b/iu;
@@ -353,11 +366,15 @@ export function isImageUnreadableDiagnostic(message: string): boolean {
   return /\bUnable to process input image\b/iu.test(message);
 }
 
+export function isRefusedPromptPicture(message: string): boolean {
+  return /\bInvalid prompt: prompt\[\d+\]: image: /u.test(message);
+}
+
 export function isMediaUnreadableDiagnostic(message: string): boolean {
   return /\bUnable to process input: the file or media data is empty, corrupted, or malformed\b/iu.test(message);
 }
 
-export const GEMINI_INVALID_ARGUMENT = /\bRequest contains an invalid argument\b/iu;
+export const GEMINI_INVALID_ARGUMENT = /\bRequest contains an invalid argument\b|\bmissing a `?thought_signature\b/iu;
 
 export const GEMINI_UNREADABLE_HISTORY = /\bcontains invalid UTF-8\b|\bdoes not match to a display_name\b/u;
 
@@ -391,6 +408,12 @@ export function isGeminiAccountDisabled(provider: string | undefined, message: s
     (GEMINI_ACCOUNT_DISABLED.test(message) ||
       sourceTextValues(message, "error.provider.geminiAccountDisabled") !== null)
   );
+}
+
+export const GEMINI_LOCATION_UNSUPPORTED = /\bUser location is not supported\b/iu;
+
+export function isGeminiLocationRefusal(provider: string | undefined, message: string): boolean {
+  return provider === "antigravity" && GEMINI_LOCATION_UNSUPPORTED.test(message);
 }
 
 export function isLastingGeminiRefusal(provider: string | undefined, message: string): boolean {

@@ -123,14 +123,18 @@ const otherLauncherStartsAppImage = Effect.fn("LinuxDesktopEntry.otherLauncherSt
   return matches.includes(true);
 });
 
-function runsGnomeShell(environment: NodeJS.ProcessEnv): boolean {
-  return (environment.XDG_CURRENT_DESKTOP ?? "").split(":").some((desktop) => desktop.trim().toUpperCase() === "GNOME");
+export type LinuxDesktopShell = "gnome" | "kde";
+
+export function linuxDesktopShell(environment: NodeJS.ProcessEnv): LinuxDesktopShell | null {
+  const desktops = (environment.XDG_CURRENT_DESKTOP ?? "").split(":").map((desktop) => desktop.trim().toUpperCase());
+  if (desktops.includes("GNOME")) return "gnome";
+  return desktops.includes("KDE") ? "kde" : null;
 }
 
 const gnomeFavoritesLeaveOutOurLauncher = Effect.fn("LinuxDesktopEntry.gnomeFavoritesLeaveOutOurLauncher")(function* (
   environment: NodeJS.ProcessEnv,
 ) {
-  if (!runsGnomeShell(environment)) return false;
+  if (linuxDesktopShell(environment) !== "gnome") return false;
   return yield* desktopEntryIO(() =>
     execFileAsync("gsettings", ["get", "org.gnome.shell", "favorite-apps"], {
       encoding: "utf8",
@@ -176,7 +180,6 @@ interface DesktopEntryOptions {
   isPackaged: boolean;
   executablePath: string;
   appVersion: string;
-  homeDirectory?: string;
 }
 
 const anotherInstallOwnsEntry = Effect.fn("LinuxDesktopEntry.anotherInstallOwnsEntry")(function* (
@@ -288,7 +291,7 @@ export const installLinuxDesktopEntry = Effect.fn("LinuxDesktopEntry.install")(f
 const launcherIconGate = Semaphore.makeUnsafe(1);
 
 export function updateLinuxLauncherIcon(
-  options: Pick<DesktopEntryOptions, "environment" | "homeDirectory" | "iconPath">,
+  options: Pick<DesktopEntryOptions, "environment" | "iconPath">,
 ): Effect.Effect<void> {
   return launcherIconGate.withPermit(
     installThemeIcon(userDataDirectory(options), options.iconPath).pipe(Effect.asVoid),

@@ -483,6 +483,9 @@ export const messages = {
   "mobile.agent.emailSend.label": "E-mail verzenden zonder te vragen",
   "mobile.agent.emailSend.footer":
     "De agent verzendt e-mail vanuit je accounts zonder bevestigingskaart. Je ziet elke verzonden e-mail in de chat.",
+  "mobile.agent.autoContinue.label": "Onafgemaakt werk voortzetten",
+  "mobile.agent.autoContinue.footer":
+    "Na een antwoord controleert OpenBot of het verzoek klaar is en kan het de agent opnieuw starten. Als dit uit staat, stopt de agent na zijn antwoord.",
   "mobile.agent.planCard.label": "Plan tonen vóór lange taken",
   "mobile.agent.planCard.footer":
     "Vóór een lange taak toont de agent zijn plan. Hij begint na 10 s, of als je op Starten drukt.",
@@ -711,6 +714,15 @@ export const messages = {
   "mobile.agent.add.providerSetupAsk":
     "Vraag de eigenaar van de server hem in te stellen en probeer het daarna opnieuw.",
   "mobile.agent.add.openProviders": "Aanbieders openen",
+  "mobile.agent.add.connecting": "Verbinden met {server}. OpenBot maakt de agent zodra er verbinding is.",
+  "mobile.agent.add.otherProvider": "{unavailable} is niet klaar op deze server. Deze agent gebruikt {provider}.",
+  "mobile.agent.add.noProviderReady":
+    "Er is geen aanbieder klaar op deze server. Log in bij een aanbieder of gebruik een gratis model.",
+  "mobile.agent.add.noProviderReadyAsk":
+    "Er is geen aanbieder klaar op deze server. Vraag de eigenaar van de server om er een in te stellen.",
+  "mobile.agent.add.useFreeModel": "Gratis model gebruiken",
+  "mobile.agent.add.useOther": "{provider} gebruiken",
+  "mobile.agent.add.useOtherHint": "Je kunt nu {provider} gebruiken voor deze agent.",
   "mobile.agent.edit.loading": "Agent laden…",
   "mobile.agent.edit.gone": "Deze agent is niet meer beschikbaar op deze host.",
   "mobile.agent.edit.failed": "OpenBot kan deze agent niet bijwerken.",
@@ -866,7 +878,7 @@ export const messages = {
     "De berichten van deze chat worden gewist en de agent vergeet ze. De instellingen blijven.",
   "mobile.agent.deleteHistory.confirmTitle": "Chatgeschiedenis met {name} wissen?",
   "mobile.agent.deleteHistory.confirmBody":
-    "Alle berichten en bestanden van deze chat worden uit OpenBot gewist en de agent vergeet ze. Dit kun je niet ongedaan maken. Zijthreads, instructies, model, tools, herinneringen, werkruimte en browser veranderen niet.",
+    "Alle berichten en bestanden van deze chat worden uit OpenBot gewist en de agent vergeet ze. Dit kun je niet ongedaan maken. Zijthreads, instructies, model, tools, herinneringen, werkruimte en browser veranderen niet. OpenBot verwijdert ook de geschiedenis die de CLI-aanbieder bewaart. Een deel kan blijven: Codex archiveert zijn chats alleen, sommige aanbieders kunnen hun geschiedenis niet verwijderen, en een server met een oudere versie bewaart de geschiedenis.",
   "mobile.agent.deleteHistory.confirm": "Geschiedenis wissen",
   "mobile.agent.deleteHistory.failed": "Kan de geschiedenis niet wissen",
   "mobile.agent.deleteHistory.failedBody": "De host kan de geschiedenis niet verwijderen.",
