@@ -15,6 +15,7 @@ import {
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import {
+  joinSharedLoginRows,
   type PlanLimitTone,
   planLimitWindowKind,
   reportedUsageWindows,
@@ -116,6 +117,22 @@ export function accountUsageProviderRows(
     (left, right) =>
       agentProviderDescriptor(left.provider).pickerOrder - agentProviderDescriptor(right.provider).pickerOrder ||
       accountOrder(left) - accountOrder(right),
+  );
+}
+
+const POOL_ORDER = ["active", "member", "excluded"] as const;
+
+export function joinSharedAccountRows(rows: readonly AccountUsageProviderRow[]): AccountUsageProviderRow[] {
+  return joinSharedLoginRows(
+    rows,
+    (provider) => rows.find((row) => row.provider === provider && row.sameAccountAs !== null)?.accountId ?? null,
+    (reading, own, added) => ({
+      ...reading,
+      name: own.name,
+      accountName: own.accountName,
+      pool: POOL_ORDER.find((pool) => own.pool === pool || added.pool === pool),
+      sameAccountAs: added.accountName ?? null,
+    }),
   );
 }
 

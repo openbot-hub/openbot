@@ -3,9 +3,16 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type AgentEvent, type AgentSummary, usageReadingEvent } from "@openbot/contracts/ipc";
+import {
+  type AccountUsage,
+  AGENT_PROVIDERS,
+  type AgentEvent,
+  type AgentSummary,
+  usageReadingEvent,
+} from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
+import { joinSharedLoginRows, planLimitRows, sharedLoginAccountId } from "@openbot/team-client/plan-limits";
 import type { z } from "zod";
 import type {
   createAgentToolSchema,
@@ -474,6 +481,44 @@ try {
       !sharedUsage.text.includes("@"),
     sharedUsage.text,
   );
+  const usageRowsOf = (reading: AccountUsage) =>
+    joinSharedLoginRows(planLimitRows(reading), (provider) =>
+      sharedLoginAccountId(agents.getStatus().providers?.find((status) => status.id === provider)?.accounts),
+    ).filter((row) => row.provider === "codex");
+  const sharedReading = (await usageCards()).at(-1)?.reading ?? { limits: [] };
+  const sharedRows = usageRowsOf(sharedReading);
+  pass(
+    "the usage views show one row for one login in two accounts, with the lowest reading",
+    sharedRows.length === 1 &&
+      sharedRows[0]?.accountId === null &&
+      sharedRows[0].joinedAccountId === second.id &&
+      sharedRows[0].remainingPercent === 9,
+    JSON.stringify(sharedRows),
+  );
+  const otherReset = {
+    limits: sharedReading.limits.map((limit) =>
+      limit.accountId === second.id && limit.secondary
+        ? { ...limit, secondary: { ...limit.secondary, resetsAt: RESETS_AT + 3 * 86_400 } }
+        : limit,
+    ),
+  };
+  pass(
+    "two rows stay when their reset times show two different allowances",
+    usageRowsOf(otherReset).length === 2,
+    JSON.stringify(usageRowsOf(otherReset)),
+  );
+  const unread = {
+    limits: sharedReading.limits.map((limit) =>
+      limit.id === "codex" && limit.accountId === undefined
+        ? { ...limit, primary: null, secondary: null, readFailed: true as const }
+        : limit,
+    ),
+  };
+  pass(
+    "one row shows the reading of the added account when the first account has none",
+    usageRowsOf(unread).length === 1 && usageRowsOf(unread)[0]?.remainingPercent === 9,
+    JSON.stringify(usageRowsOf(unread)),
+  );
   const sharedMemberUsage = await callTool(
     "read usage of one login for a member",
     coordinator.id,
@@ -497,6 +542,12 @@ try {
       separateUsage.body?.accounts?.length === 2 &&
       !separateUsage.text.includes("sharesQuotaWith"),
     separateUsage.text,
+  );
+  const separateRows = usageRowsOf((await usageCards()).at(-1)?.reading ?? { limits: [] });
+  pass(
+    "the usage views show two rows again after the first account has a different login",
+    separateRows.length === 2 && separateRows.every((row) => row.joinedAccountId === undefined),
+    JSON.stringify(separateRows),
   );
 
   const turnedOffReason =

@@ -4,7 +4,12 @@ import { ChartArea } from "@openbot/ui";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { useText } from "../../text";
 import { AccountUsageWindowList } from "../account/AccountUsageDetails";
-import { accountUsageProviderRows, accountUsageRowKey, accountUsageUnreadText } from "../account/account-usage-view";
+import {
+  accountUsageProviderRows,
+  accountUsageRowKey,
+  accountUsageUnreadText,
+  joinSharedAccountRows,
+} from "../account/account-usage-view";
 import { UiBlockCard } from "./ui-blocks/UiBlockCard";
 
 const CLOCK_INTERVAL_MS = 30_000;
@@ -22,8 +27,10 @@ export function UsageReadingCard(props: {
   });
   const rows = createMemo(() => {
     const read = new Set(props.usage.limits.map((limit) => `${limit.id}\n${limit.accountId ?? ""}`));
-    return accountUsageProviderRows(props.usage, props.providers, text).filter((row) =>
-      read.has(`${row.provider}\n${row.accountId ?? ""}`),
+    return joinSharedAccountRows(
+      accountUsageProviderRows(props.usage, props.providers, text).filter((row) =>
+        read.has(`${row.provider}\n${row.accountId ?? ""}`),
+      ),
     );
   });
   return (
@@ -43,9 +50,9 @@ export function UsageReadingCard(props: {
                 {row().name}
               </strong>
               <Show when={row().sameAccountAs}>
-                {(earlier) => (
+                {(other) => (
                   <span class="account-usage-provider-meta usage-reading-same-account">
-                    {t("account.usage.sameAccount", { name: earlier() })}
+                    {t("account.usage.sameAccount", { name: other() })}
                   </span>
                 )}
               </Show>
