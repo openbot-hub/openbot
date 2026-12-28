@@ -64,6 +64,7 @@ import {
   closeDecision,
   MESSAGE_ACK,
   NODE_HANDLING,
+  PAIRING_CODE_REFRESH,
   type WhatsAppAck,
   WhatsAppSession,
   type WhatsAppSocket,
@@ -256,6 +257,10 @@ class FakeSocket implements WhatsAppSocket {
     this.close(515);
   }
 
+  refreshCode(byUser: boolean): void {
+    this.#ws.emit(PAIRING_CODE_REFRESH, byUser);
+  }
+
   close(code: number): void {
     this.emit("connection.update", {
       connection: "close",
@@ -304,8 +309,11 @@ class FakeSocket implements WhatsAppSocket {
   }
 
   async requestPairingCode(_phoneNumber: string): Promise<string> {
+    this.#phone.codeRequests += 1;
     const hold = this.#phone.holdPairing;
-    if (!hold) return PAIRING_CODE;
+    const refusal = this.#phone.codeRefusal;
+    if (refusal) throw refusal;
+    if (!hold) return this.#phone.nextCodes.shift() ?? PAIRING_CODE;
     this.#phone.pairingWaits += 1;
     try {
       await hold;
@@ -370,6 +378,9 @@ class FakePhone {
   onOpen: WAMessage | null = null;
   holdPairing: Promise<void> | null = null;
   pairingWaits = 0;
+  codeRequests = 0;
+  codeRefusal: Boom | null = null;
+  readonly nextCodes: string[] = [];
   pairingDone = 0;
 
   readonly create = (config: UserFacingSocketConfig): WhatsAppSocket => {
@@ -5512,6 +5523,76 @@ async function run() {
       assert.notEqual(after.qr, null);
       await runCauseEffect(messaging.cancelWhatsAppLink());
       return { status: after.status };
+    });
+
+    const startCodeLink = () =>
+      runCauseEffect(
+        messaging.startWhatsAppLink(
+          parseStartWhatsAppLinkInput({ method: "code", phoneNumber: "+48 600 100 200", ownNumber: false }),
+        ),
+      );
+
+    await step("a pairing code that WhatsApp refuses never shows, and the link fails (#41818)", async () => {
+      const errors: Array<string | null> = [];
+      try {
+        for (const refusal of [
+          new Boom("rate-overlimit", { data: 429 }),
+          new Boom("No answer to the pairing code request", { statusCode: 408 }),
+        ]) {
+          phone.codeRefusal = refusal;
+          await startCodeLink();
+          const failed = await linkState(messaging, (state) => state.status !== "waiting", "the refused code");
+          assert.equal(failed.code, null, "A refused pairing code stayed on screen.");
+          errors.push(failed.error);
+        }
+      } finally {
+        phone.codeRefusal = null;
+      }
+      assert.deepEqual(errors, ["refused", "unavailable"]);
+      return { errors };
+    });
+
+    await step("WhatsApp asks for a new pairing code: the new code replaces the old one (#41818)", async () => {
+      phone.nextCodes.push("AAAA1111", "BBBB2222");
+      await startCodeLink();
+      await linkState(messaging, (state) => state.code === "AAAA1111", "the first code");
+      phone.current().refreshCode(false);
+      const renewed = await linkState(messaging, (state) => state.code === "BBBB2222", "the new code");
+      assert.equal(renewed.status, "waiting");
+      phone.current().refreshCode(true);
+      const byUser = await linkState(messaging, (state) => state.status === "failed", "the end of the link");
+      assert.deepEqual([byUser.code, byUser.error], [null, "refused"]);
+
+      const before = phone.codeRequests;
+      await startCodeLink();
+      for (let codes = 1; codes <= 5; codes += 1) {
+        await until(
+          () => phone.codeRequests === before + codes && messaging.whatsappLinkState().code !== null,
+          `code ${codes}`,
+        );
+        phone.current().refreshCode(false);
+      }
+      const limited = await linkState(messaging, (state) => state.status === "failed", "the limit of codes");
+      assert.equal(limited.error, "refused");
+      assert.equal(phone.codeRequests, before + 5, "One link asked for more than five codes.");
+      return { codes: phone.codeRequests - before };
+    });
+
+    await step("a connection that closes while a pairing code shows gives a new code (#41818)", async () => {
+      phone.nextCodes.push("CCCC3333", "DDDD4444", "EEEE5555", "FFFF6666");
+      await startCodeLink();
+      await linkState(messaging, (state) => state.code === "CCCC3333", "the first code");
+      for (const code of ["DDDD4444", "EEEE5555"]) {
+        phone.current().close(428);
+        assert.equal(messaging.whatsappLinkState().code, null, "The code of a closed connection stayed on screen.");
+        await linkState(messaging, (state) => state.code === code, `the code ${code}`);
+      }
+      phone.current().close(408);
+      await linkState(messaging, (state) => state.code === "FFFF6666", "the code after the first one expired");
+      phone.current().close(408);
+      const expired = await linkState(messaging, (state) => state.status === "failed", "the expired link");
+      assert.deepEqual([expired.code, expired.error], [null, "timeout"]);
+      return { error: expired.error };
     });
 
     await step(
