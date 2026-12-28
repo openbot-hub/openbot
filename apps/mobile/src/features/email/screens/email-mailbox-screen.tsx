@@ -7,10 +7,11 @@ import { Spinner } from "heroui-native";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useWindowDimensions, View, type ViewInstance } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
-import Animated, { FadeIn, LinearTransition, useAnimatedReaction } from "react-native-reanimated";
+import Animated, { LinearTransition, useAnimatedReaction } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { SearchBarCommands } from "react-native-screens";
 import { scheduleOnRN } from "react-native-worklets";
+import { ArrivingRow } from "@/features/email/components/arriving-row";
 import {
   ANDROID_BOTTOM_BAR_HEIGHT,
   type EmailBarItem,
@@ -64,7 +65,6 @@ import { CircleAlert, Ellipsis, Inbox, ListFilter, Mail, SquarePen } from "@/sha
 const ROW_HEIGHT = 102;
 const DRAW_DISTANCE = 600;
 const NO_KEYS: ReadonlySet<string> = new Set();
-const ROW_ENTERING = FadeIn.duration(260);
 const ROW_LAYOUT = LinearTransition.duration(260);
 const KEEP_POSITION = { data: true };
 const itemKey = (item: EmailListItem) => item.key;
@@ -74,16 +74,21 @@ function newestAt(items: readonly EmailListItem[]): number {
 }
 
 function useArrivedKeys(items: readonly EmailListItem[], scope: string): ReadonlySet<string> {
-  const last = useRef<{ scope: string; keys: ReadonlySet<string>; newest: number } | null>(null);
+  const last = useRef<{
+    scope: string;
+    keys: ReadonlySet<string>;
+    newest: number;
+    arrived: ReadonlySet<string>;
+  } | null>(null);
   const arrived = useMemo(() => {
     const previous = last.current;
     if (!previous || previous.scope !== scope || previous.keys.size === 0) return NO_KEYS;
     const fresh = items.filter((item) => !previous.keys.has(item.key) && Date.parse(item.at) >= previous.newest);
-    return fresh.length === 0 ? NO_KEYS : new Set(fresh.map(itemKey));
+    return fresh.length === 0 ? previous.arrived : new Set([...previous.arrived, ...fresh.map(itemKey)]);
   }, [items, scope]);
   useEffect(() => {
-    last.current = { scope, keys: new Set(items.map(itemKey)), newest: newestAt(items) };
-  }, [items, scope]);
+    last.current = { scope, keys: new Set(items.map(itemKey)), newest: newestAt(items), arrived };
+  }, [items, scope, arrived]);
   return arrived;
 }
 
@@ -112,7 +117,9 @@ export function EmailMailboxScreen() {
   const unsearchable = useMailboxState(mailbox, (state) => state.unsearchable);
   const more = useMailboxState(mailbox, (state) => state.more);
   const visible = useVisibleThreads(mailbox);
-  const arrived = useArrivedKeys(visible, JSON.stringify([place, query, filter, sender, tag, sort]));
+  const listScope = JSON.stringify([place, query, filter, sender, tag, sort]);
+  const arrived = useArrivedKeys(visible, listScope);
+  const [entered] = useState(() => new Set<string>());
   const scroll = useLargeTitleScroll();
   const notice = useMailboxNotice(mailbox, serverId, scroll);
   const insets = useSafeAreaInsets();
@@ -358,11 +365,13 @@ export function EmailMailboxScreen() {
   const twoAccounts = (overview?.accounts.length ?? 0) > 1;
   const renderItem = ({ item }: { item: EmailListItem }) => {
     const account = accountById(overview, item.accountId);
-    const entering = arrived.has(item.key);
+    const isArrived = arrived.has(item.key);
     return (
-      <Animated.View
-        key={entering ? item.key : undefined}
-        entering={entering ? ROW_ENTERING : undefined}
+      <ArrivingRow
+        key={isArrived ? item.key : undefined}
+        itemKey={item.key}
+        arrived={isArrived}
+        entered={entered}
         style={contentStyle}
       >
         <EmailThreadRow
@@ -377,7 +386,7 @@ export function EmailMailboxScreen() {
           onOpen={onOpen}
           onAction={onAction}
         />
-      </Animated.View>
+      </ArrivingRow>
     );
   };
 
@@ -404,6 +413,15 @@ export function EmailMailboxScreen() {
   );
 
   const shownThreads = ready ? visible : [];
+  const filledScope = useRef<string | null>(null);
+  const emptyWithMore = ready && visible.length === 0 && more && !loading;
+  useEffect(() => {
+    if (visible.length > 0) filledScope.current = null;
+    else if (emptyWithMore && filledScope.current !== listScope) {
+      filledScope.current = listScope;
+      mailbox.loadMore();
+    }
+  }, [emptyWithMore, listScope, mailbox, visible.length]);
   const { scrolled, titleHeight } = scroll;
   useAnimatedReaction(
     () => titleHeight.get() === 0 || scrolled.get() <= titleHeight.get(),

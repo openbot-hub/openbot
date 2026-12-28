@@ -1,5 +1,5 @@
 import { Typography } from "heroui-native";
-import { type PropsWithChildren, type ReactNode, useEffect } from "react";
+import { type PropsWithChildren, type ReactNode, useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { GestureDetector, type PanGesture } from "react-native-gesture-handler";
 import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
@@ -46,6 +46,8 @@ function SwipeActions({
 }) {
   const reducedMotion = useReducedMotion();
   const { commitDistance, revealed } = swipe;
+  const [menuLoaded, setMenuLoaded] = useState(revealed);
+  if (revealed && !menuLoaded) setMenuLoaded(true);
   const circleStyle = useAnimatedStyle(() => ({
     transform: [
       {
@@ -88,7 +90,7 @@ function SwipeActions({
       {menu ? (
         <MenuView
           colorScheme={menu.colorScheme}
-          actions={revealed ? menu.loadActions() : NO_ACTIONS}
+          actions={menuLoaded ? menu.loadActions() : NO_ACTIONS}
           onPressAction={(event) => {
             swipe.close();
             menu.onAction(event.nativeEvent.event);

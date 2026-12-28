@@ -6,14 +6,14 @@ import { useHoldToLoad } from "@/shared/components/use-hold-to-load";
 const NO_ACTIONS: MenuAction[] = [];
 
 export function RowContextMenu({ ref, colorScheme, loadActions, onAction, onHeld, children }: RowContextMenuProps) {
-  const { held, touchHandlers } = useHoldToLoad(onHeld);
+  const { loaded, touchHandlers } = useHoldToLoad(onHeld);
   return (
     <View {...touchHandlers}>
       <MenuView
         ref={ref}
         colorScheme={colorScheme}
         shouldOpenOnLongPress
-        actions={held ? loadActions() : NO_ACTIONS}
+        actions={loaded ? loadActions() : NO_ACTIONS}
         onPressAction={(event) => onAction(event.nativeEvent.event)}
       >
         {children}

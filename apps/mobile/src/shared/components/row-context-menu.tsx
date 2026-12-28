@@ -18,6 +18,7 @@ export interface RowContextMenuProps {
 
 function menuItems(actions: readonly MenuAction[], onAction: (id: string) => void) {
   return actions.map((action) => {
+    if (action.attributes?.hidden) return null;
     const id = action.id ?? action.title;
     const icon = typeof action.image === "string" ? action.image : undefined;
     if (action.subactions)
@@ -42,7 +43,7 @@ function menuItems(actions: readonly MenuAction[], onAction: (id: string) => voi
 }
 
 export function RowContextMenu({ loadActions, onAction, onHeld, children }: RowContextMenuProps) {
-  const { held, touchHandlers } = useHoldToLoad(onHeld);
+  const { loaded, touchHandlers } = useHoldToLoad(onHeld);
   return (
     <Link href={UNUSED_HREF} asChild onPress={ignorePress}>
       <Link.Trigger>
@@ -50,7 +51,7 @@ export function RowContextMenu({ loadActions, onAction, onHeld, children }: RowC
           {children}
         </View>
       </Link.Trigger>
-      <Link.Menu>{held ? menuItems(loadActions(), onAction) : null}</Link.Menu>
+      <Link.Menu>{loaded ? menuItems(loadActions(), onAction) : null}</Link.Menu>
     </Link>
   );
 }

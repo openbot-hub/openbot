@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Platform } from "react-native";
+import { useScreenReader } from "@/shared/lib/use-screen-reader";
 
 const HOLD_MS = 80;
+const OPENS_WITH_POINTER = Platform.OS === "ios" && Platform.isPad;
 
 export function useHoldToLoad(onHeld?: () => void) {
   const [held, setHeld] = useState(false);
+  const screenReader = useScreenReader();
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const cancel = useCallback(() => clearTimeout(timer.current), []);
   useEffect(() => cancel, [cancel]);
@@ -21,5 +25,5 @@ export function useHoldToLoad(onHeld?: () => void) {
     }),
     [cancel],
   );
-  return { held, touchHandlers };
+  return { loaded: held || screenReader || OPENS_WITH_POINTER, touchHandlers };
 }
