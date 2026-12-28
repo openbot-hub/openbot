@@ -546,14 +546,19 @@ first page for one switch, and do not link to one page from two places.
 
 ### Appearance settings
 
-Settings › Appearance is a Studio: a live preview of a chat (`AppearancePreview`), then four tabs
-(`UsageSegments`): Theme (theme, text size, app icon), Colors (message color, bubble style, chat
-background), Backdrop (scene, strength, See-through bubbles) and Motion (full or reduced motion, and
-the animations). Each tab holds the sections of one topic, so the page stays short. The preview
-follows every setting, the text size too, so add a new appearance setting to a tab and to the preview
-when it changes how a chat looks. What a chat shows (reply details, routine collapse, full visuals) is
-in Settings › Conversations, and the preview follows it too. The preview and the tabs scroll with the
-page: a sticky header would stick under the native bar.
+Settings › Appearance is a plain page with no tabs and no preview: Theme, Text size, and rows that show
+their current value and open one page each: Message color, Chat background, Animations and App icon.
+
+- Message color and Chat background show a live chat with two messages (`AppearancePreview`) in the same
+  group as the choices, above them. It has no outline and no group of its own. It follows the message
+  color, the bubble style, the backdrop, the background color and the text size.
+- Chat background has the backdrops as a grid of pictures, their strength and See-through bubbles, and
+  the plain color, because a backdrop replaces the color.
+- Every choice with pictures uses `PictureTile`: a picture with no outline, a ring with a gap around the
+  selected one, and its label in semibold. Do not add a radio circle or a check mark. Two tiles are wide
+  and low, so the drawing fills them. Center a drawing in its tile, and keep all of it inside the tile.
+- When a live preview shows the result, use rows for the choices, not more pictures.
+- What a chat shows (reply details, routine collapse, full visuals) is in Settings › Conversations.
 
 ### Language scene
 
@@ -658,7 +663,7 @@ window backdrop in the Ambient look: a quiet layer, not a wallpaper.
   60%) and of another member (their color at 22%) is mixed onto the chat background or the backdrop
   base, so nothing shows through it and a chat with no backdrop looks as before. The card of a table
   out of a bubble does the same (`useSolidChatFill` in `chat-bubble-fill.tsx`). The See-through
-  bubbles switch in the Backdrop section of Settings › Appearance brings back the translucent fill,
+  bubbles switch in Settings › Appearance › Chat background brings back the translucent fill,
   only while a backdrop shows; the Appearance preview shows it. Do not add glass to bubbles.
 
 ## Development workflow

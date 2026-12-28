@@ -22,6 +22,9 @@ export default function SettingsLayout() {
       <Stack.Screen name="proactivity-edit" options={{ title: t("common.edit") }} />
       <Stack.Screen name="profile" options={{ title: t("mobile.app.route.profile") }} />
       <Stack.Screen name="appearance" options={{ title: t("mobile.settings.appearance.title") }} />
+      <Stack.Screen name="message-color" options={{ title: t("mobile.settings.appearance.messageColor") }} />
+      <Stack.Screen name="chat-background" options={{ title: t("mobile.settings.appearance.chatBackground") }} />
+      <Stack.Screen name="animations" options={{ title: t("mobile.settings.animations.title") }} />
       <Stack.Screen name="app-icon" options={{ title: t("mobile.settings.appearance.appIcon") }} />
       <Stack.Screen name="low-power" options={{ title: t("mobile.settings.lowPower.title") }} />
       <Stack.Screen name="gestures" options={{ title: t("mobile.settings.gestures.title") }} />

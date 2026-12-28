@@ -1,35 +1,22 @@
-import { CHAT_BACKGROUND_PRESETS, CHAT_COLOR_PRESETS } from "@openbot/brand/chat-colors";
-import { APP_INTERFACE_SIZES, type AppInterfaceSize, type AvatarColor, isAvatarColor } from "@openbot/contracts/ipc";
-import { useLocalSearchParams } from "expo-router";
+import { CHAT_BACKGROUND_PRESETS } from "@openbot/brand/chat-colors";
+import { APP_INTERFACE_SIZES, type AppInterfaceSize } from "@openbot/contracts/ipc";
+import { router } from "expo-router";
 import { Typography } from "heroui-native";
-import { useThemeColor } from "heroui-native/hooks";
-import { useRef, useState } from "react";
-import { Pressable, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { View } from "react-native";
 import { useUniwind } from "uniwind";
-import { UsageSegments } from "@/features/agents/components/usage-segments";
-import { useMobileSession } from "@/features/auth/context/mobile-session-context";
-import { readableOn } from "@/features/onboarding/model/onboarding-colors";
-import { AnimationsSections } from "@/features/settings/components/animations-sections";
-import { AppIconSection } from "@/features/settings/components/app-icon-row";
-import { AppearancePreview } from "@/features/settings/components/appearance-preview";
-import { ChatBackdropSection } from "@/features/settings/components/chat-backdrop-section";
-import { MessageColorPicker } from "@/features/settings/components/message-color-picker";
+import { AppIconRow } from "@/features/settings/components/app-icon-row";
+import { chatBackdropLabel } from "@/features/settings/components/chat-backdrop-section";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
-import { SettingsPicker } from "@/features/settings/components/settings-controls";
 import { SettingsPictureChoice } from "@/features/settings/components/settings-picture-choice";
-import { MessageColorPicture, ThemePicture } from "@/features/settings/components/settings-pictures";
+import { ThemePicture } from "@/features/settings/components/settings-pictures";
+import { RowIcon } from "@/features/settings/components/settings-row-icon";
+import { loadAppIcon, useAppIcon } from "@/features/settings/model/app-icon";
 import { type Appearance, saveAppearance, useAppearance } from "@/features/settings/model/appearance";
 import { useChatBackdrop } from "@/features/settings/model/chat-backdrop";
-import { saveChatBackground, useChatBackground } from "@/features/settings/model/chat-background";
-import {
-  type MessageColorMode,
-  type MessageColorStyle,
-  type MessageColorValue,
-  saveCustomMessageColor,
-  saveMessageColor,
-  useCustomMessageColor,
-  useMessageColor,
-} from "@/features/settings/model/message-color";
+import { useChatBackground } from "@/features/settings/model/chat-background";
+import { MESSAGE_COLOR_MODE_KEYS, useMessageColor } from "@/features/settings/model/message-color";
+import { useMotionPreferences } from "@/features/settings/model/motion";
 import { saveTextSize } from "@/features/settings/model/text-size";
 import { useTextSize } from "@/features/settings/model/text-size-store";
 import { PauseSlider } from "@/features/voice/components/pause-slider";
@@ -37,49 +24,61 @@ import { CHAT_COLOR_NAMES } from "@/shared/lib/chat-color-names";
 import { haptics } from "@/shared/lib/haptics";
 import { useSaveFailure } from "@/shared/lib/save-failure";
 import { useText } from "@/shared/lib/text";
-import { Check } from "@/shared/ui/icons";
-
-type AppearanceTab = "theme" | "colors" | "backdrop" | "motion";
+import { Image as ImageIcon, MessageCircle, WandSparkles } from "@/shared/ui/icons";
 
 export function AppearanceSettingsScreen() {
   const { t } = useText();
-  const { theme } = useUniwind();
-  const dark = theme === "dark";
-  const { tab: openTab } = useLocalSearchParams<{ tab?: string }>();
-  const [tab, setTab] = useState<AppearanceTab>(openTab === "motion" ? "motion" : "theme");
+  const messageColorMode = useMessageColor((state) => state.mode);
+  const allAnimations = useMotionPreferences((state) => state.allAnimations);
+  const appIcon = useAppIcon((state) => (state.ready ? state.value : null));
+  const chatBackground = useChatBackgroundName();
+  useEffect(() => {
+    void loadAppIcon().catch(() => undefined);
+  }, []);
   return (
     <SettingsContent>
-      <View className="gap-3">
-        <AppearancePreview />
-        <UsageSegments<AppearanceTab>
-          options={[
-            { value: "theme", label: t("mobile.settings.appearance.theme") },
-            { value: "colors", label: t("mobile.settings.appearance.tab.colors") },
-            { value: "backdrop", label: t("mobile.settings.appearance.backdrop.title") },
-            { value: "motion", label: t("mobile.settings.appearance.tab.motion") },
-          ]}
-          value={tab}
-          accessibilityLabel={t("mobile.settings.appearance.title")}
-          onChange={setTab}
-        />
-      </View>
-      {tab === "theme" ? (
-        <>
-          <ThemeSection />
-          <TextSizeSection />
-          <AppIconSection />
-        </>
-      ) : null}
-      {tab === "colors" ? (
-        <>
-          <MessageColorSection dark={dark} />
-          <ChatBackgroundSection dark={dark} />
-        </>
-      ) : null}
-      {tab === "backdrop" ? <ChatBackdropSection dark={dark} /> : null}
-      {tab === "motion" ? <AnimationsSections dark={dark} /> : null}
+      <ThemeSection />
+      <TextSizeSection />
+      <SettingsSection>
+        <SettingsRow
+          leading={<RowIcon icon={MessageCircle} />}
+          value={t(MESSAGE_COLOR_MODE_KEYS[messageColorMode])}
+          onPress={() => router.push("/settings/message-color")}
+        >
+          <Typography.Paragraph>{t("mobile.settings.appearance.messageColor")}</Typography.Paragraph>
+        </SettingsRow>
+        <SettingsRow
+          leading={<RowIcon icon={ImageIcon} />}
+          value={chatBackground}
+          onPress={() => router.push("/settings/chat-background")}
+        >
+          <Typography.Paragraph>{t("mobile.settings.appearance.chatBackground")}</Typography.Paragraph>
+        </SettingsRow>
+      </SettingsSection>
+      <SettingsSection>
+        <SettingsRow
+          leading={<RowIcon icon={WandSparkles} />}
+          value={t(allAnimations ? "mobile.settings.animations.fullMotion" : "mobile.settings.animations.reduced")}
+          onPress={() => router.push("/settings/animations")}
+        >
+          <Typography.Paragraph>{t("mobile.settings.animations.title")}</Typography.Paragraph>
+        </SettingsRow>
+        {appIcon ? <AppIconRow value={appIcon} /> : null}
+      </SettingsSection>
     </SettingsContent>
   );
+}
+
+function useChatBackgroundName(): string {
+  const { t } = useText();
+  const scheme = useUniwind().theme === "dark" ? "dark" : "light";
+  const backdrop = useChatBackdrop((state) => state.choice);
+  const agentPageName = useChatBackdrop((state) => state.agentPage?.name);
+  const color = useChatBackground((state) => state[scheme]);
+  if (backdrop !== "none") return chatBackdropLabel(backdrop, agentPageName, t);
+  if (color === null) return t("mobile.settings.appearance.chatBackgroundDefault");
+  const preset = CHAT_BACKGROUND_PRESETS[scheme].find((candidate) => candidate.value === color);
+  return t(preset ? CHAT_COLOR_NAMES[preset.id] : "mobile.settings.appearance.messageColorCustom");
 }
 
 function ThemeSection() {
@@ -87,7 +86,7 @@ function ThemeSection() {
   const { value, ready } = useAppearance();
   const { failure, fail, clear } = useSaveFailure();
   return (
-    <SettingsSection failure={failure}>
+    <SettingsSection title={t("mobile.settings.appearance.theme")} failure={failure}>
       <SettingsPictureChoice<Appearance>
         label={t("mobile.settings.appearance.theme")}
         value={value}
@@ -107,185 +106,6 @@ function ThemeSection() {
           clear();
           void saveAppearance(next).catch((cause: unknown) => fail(cause, t("mobile.settings.appearance.saveFailed")));
         }}
-      />
-    </SettingsSection>
-  );
-}
-
-function MessageColorSection({ dark }: { dark: boolean }) {
-  const { t } = useText();
-  const messageColor = useMessageColor();
-  const customColor = useCustomMessageColor();
-  const { session, updateProfile } = useMobileSession();
-  const { failure, fail, clear } = useSaveFailure();
-  const changeMessageColor = (change: Partial<MessageColorValue>, { haptic = true } = {}) => {
-    clear();
-    if (haptic) void haptics.selection();
-    void saveMessageColor(change).catch(fail);
-  };
-  const changeCustomColor = (color: AvatarColor) => {
-    clear();
-    void haptics.selection();
-    void saveCustomMessageColor(color, session ? (chatColor) => updateProfile({ chatColor }) : null).catch(fail);
-  };
-  return (
-    <SettingsSection
-      title={t("mobile.settings.appearance.messageColor")}
-      failure={failure}
-      footer={messageColor.mode === "custom" ? t("mobile.settings.appearance.messageColorFooter") : undefined}
-    >
-      <SettingsPictureChoice<MessageColorMode>
-        label={t("mobile.settings.appearance.messageColor")}
-        value={messageColor.mode}
-        disabled={!messageColor.ready}
-        options={(
-          [
-            ["none", t("mobile.settings.appearance.messageColorNone")],
-            ["agent", t("mobile.settings.appearance.messageColorAgent")],
-            ["custom", t("mobile.settings.appearance.messageColorCustom")],
-          ] as const
-        ).map(([mode, label]) => ({
-          value: mode,
-          label,
-          picture: (play: number) => <MessageColorPicture mode={mode} customColor={customColor} play={play} />,
-        }))}
-        onChange={(mode) => changeMessageColor({ mode }, { haptic: false })}
-      />
-      {messageColor.mode === "custom" ? (
-        <View
-          className="flex-row flex-wrap gap-3 px-4 py-3"
-          accessibilityRole="radiogroup"
-          accessibilityLabel={t("mobile.settings.appearance.messageColorCustom")}
-        >
-          {CHAT_COLOR_PRESETS.map(({ id, value: color }) => {
-            const checked = color === customColor;
-            return (
-              <Pressable
-                key={id}
-                accessibilityRole="radio"
-                accessibilityLabel={t(CHAT_COLOR_NAMES[id])}
-                accessibilityState={{ checked, disabled: !messageColor.ready }}
-                disabled={!messageColor.ready}
-                hitSlop={4}
-                onPress={() => {
-                  if (!checked) changeCustomColor(color);
-                }}
-              >
-                {({ pressed }) => (
-                  <View
-                    className="size-8 items-center justify-center rounded-full"
-                    style={{ backgroundColor: color, opacity: pressed && !checked ? 0.6 : 1 }}
-                  >
-                    {checked ? <Check size={18} color={readableOn(color)} /> : null}
-                  </View>
-                )}
-              </Pressable>
-            );
-          })}
-        </View>
-      ) : null}
-      {messageColor.mode === "custom" ? (
-        <MessageColorPicker
-          value={customColor}
-          disabled={!messageColor.ready}
-          dark={dark}
-          onChange={changeCustomColor}
-        />
-      ) : null}
-      {messageColor.mode === "none" ? null : (
-        <SettingsRow
-          trailing={
-            <SettingsPicker<MessageColorStyle>
-              value={messageColor.style}
-              options={[
-                { value: "solid", label: t("mobile.settings.appearance.bubbleStyleSolid") },
-                { value: "tint", label: t("mobile.settings.appearance.bubbleStyleTint") },
-              ]}
-              enabled={messageColor.ready}
-              dark={dark}
-              label={t("mobile.settings.appearance.bubbleStyle")}
-              onChange={(style) => {
-                if (style !== messageColor.style) changeMessageColor({ style });
-              }}
-            />
-          }
-        >
-          <Typography.Paragraph>{t("mobile.settings.appearance.bubbleStyle")}</Typography.Paragraph>
-        </SettingsRow>
-      )}
-    </SettingsSection>
-  );
-}
-
-function ChatBackgroundSection({ dark }: { dark: boolean }) {
-  const { t } = useText();
-  const scheme = dark ? "dark" : "light";
-  const saved = useChatBackground((state) => state[scheme]);
-  const backdropShown = useChatBackdrop((state) => state.ready && state.choice !== "none");
-  const ready = useChatBackground((state) => state.ready) && !backdropShown;
-  const themeBackground = String(useThemeColor("background"));
-  const { failure, fail, clear } = useSaveFailure();
-  const change = (color: AvatarColor | null) => {
-    clear();
-    void haptics.selection();
-    void saveChatBackground(scheme, color).catch(fail);
-  };
-  const choices: { id: string; label: string; value: AvatarColor | null; swatch: string }[] = [
-    {
-      id: "default",
-      label: t("mobile.settings.appearance.chatBackgroundDefault"),
-      value: null,
-      swatch: themeBackground,
-    },
-    ...CHAT_BACKGROUND_PRESETS[scheme].map((preset) => ({
-      id: preset.id,
-      label: t(CHAT_COLOR_NAMES[preset.id]),
-      value: preset.value,
-      swatch: preset.value,
-    })),
-  ];
-  return (
-    <SettingsSection
-      title={t("mobile.settings.appearance.chatBackground")}
-      failure={failure}
-      footer={backdropShown ? t("mobile.settings.appearance.chatBackgroundBackdropFooter") : undefined}
-    >
-      <View
-        className="flex-row flex-wrap gap-3 px-4 py-3"
-        accessibilityRole="radiogroup"
-        accessibilityLabel={t("mobile.settings.appearance.chatBackground")}
-      >
-        {choices.map((choice) => {
-          const checked = choice.value === saved;
-          return (
-            <Pressable
-              key={choice.id}
-              accessibilityRole="radio"
-              accessibilityLabel={choice.label}
-              accessibilityState={{ checked, disabled: !ready }}
-              disabled={!ready}
-              hitSlop={4}
-              onPress={() => {
-                if (!checked) change(choice.value);
-              }}
-            >
-              {({ pressed }) => (
-                <View
-                  className="size-8 items-center justify-center rounded-full border border-border"
-                  style={{ backgroundColor: choice.swatch, opacity: pressed && !checked ? 0.6 : 1 }}
-                >
-                  {checked ? <Check size={18} color={readableOn(choice.swatch)} /> : null}
-                </View>
-              )}
-            </Pressable>
-          );
-        })}
-      </View>
-      <MessageColorPicker
-        value={saved ?? (isAvatarColor(themeBackground) ? themeBackground : CHAT_BACKGROUND_PRESETS[scheme][0].value)}
-        disabled={!ready}
-        dark={dark}
-        onChange={change}
       />
     </SettingsSection>
   );

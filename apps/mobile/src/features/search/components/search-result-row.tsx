@@ -158,7 +158,7 @@ function openSetting(id: MobileSearchSettingId, serverId: string, pushFromAgentL
     case "appearance":
       return router.push("/settings/appearance");
     case "animations":
-      return router.push({ pathname: "/settings/appearance", params: { tab: "motion" } });
+      return router.push("/settings/animations");
     case "lowPower":
       return router.push("/settings/low-power");
     case "gestures":
