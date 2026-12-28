@@ -565,10 +565,15 @@ export function MessageBody(props: {
     const attachment = shownAttachments()[0];
     return attachment && arrivingImage(attachment) ? attachment : undefined;
   };
-  const loadingImages = new Set<string>();
+  const loadingImages = new Map<string, AbortController>();
   let loadingSource: AttachmentMediaSource | undefined;
   const loadRetryTimers = new Set<ReturnType<typeof setTimeout>>();
+  const abortLoadingImages = () => {
+    for (const controller of loadingImages.values()) controller.abort();
+    loadingImages.clear();
+  };
   onCleanup(() => {
+    abortLoadingImages();
     for (const timer of loadRetryTimers) clearTimeout(timer);
     loadRetryTimers.clear();
   });
@@ -620,17 +625,27 @@ export function MessageBody(props: {
     },
     ({ source, rawMediaSource, arriving }) => {
       if (source !== loadingSource) {
-        loadingImages.clear();
+        abortLoadingImages();
         loadingSource = source;
       }
-      if (!source || arriving.length === 0) return;
-      const controller = new AbortController();
+      if (!source || arriving.length === 0) {
+        abortLoadingImages();
+        return;
+      }
+      const wanted = new Set(arriving.map(({ attachment, limit }) => `${attachment.id}:${limit}`));
+      for (const [key, active] of loadingImages) {
+        if (!wanted.has(key)) {
+          active.abort();
+          loadingImages.delete(key);
+        }
+      }
       const unloaded = (attachment: AttachmentSummary) =>
         setUnloadedImages((current) => new Set(current).add(attachment.id));
       for (const { attachment, limit } of arriving) {
         const loading = `${attachment.id}:${limit}`;
         if (loadingImages.has(loading)) continue;
-        loadingImages.add(loading);
+        const controller = new AbortController();
+        loadingImages.set(loading, controller);
         void loadArrivingImage(source, rawMediaSource, attachment, limit, controller.signal)
           .then((shown) => {
             if (shown === true) {
@@ -640,10 +655,9 @@ export function MessageBody(props: {
             }
           })
           .finally(() => {
-            if (loadingSource === source) loadingImages.delete(loading);
+            if (loadingSource === source && loadingImages.get(loading) === controller) loadingImages.delete(loading);
           });
       }
-      return () => controller.abort();
     },
   );
   const shownText = createMemo(() => (cut() ? foldedText() : fullText()));
