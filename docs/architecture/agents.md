@@ -2435,7 +2435,8 @@ note. Before this run, a reply closes the request as always.
 `scripts/plan-continuation-e2e.ts` checks these cases.
 
 The check sees a browser page result as its title, address and page text (`browserPageSummary`), not as
-the tab and viewport fields that come first in the result.
+the tab and viewport fields that come first in the result. When the result has only what changed since the
+earlier read, the check sees the changed text. A page that still loads or asks for a human check is marked.
 
 When the request had a completed browser takeover (a `request_takeover` step in any turn of the request,
 or the message that a late takeover sends), the check gets one more rule. A fresh tool result that shows the end state of the request, such as

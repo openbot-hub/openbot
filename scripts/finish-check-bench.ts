@@ -556,7 +556,7 @@ function browserStep(name: string, result?: string): FinishCheckInput["steps"][n
   const shown = result === undefined ? undefined : (browserPageSummary(toolName, result) ?? result);
   return { ...tool(toolName), tool: toolName, ...(shown ? { result: shown } : {}) };
 }
-function pageSnapshot(title: string, url: string, text: string): string {
+function pageSnapshot(title: string, url: string, text: string, diff?: { removed: string; added: string }): string {
   return JSON.stringify({
     tabId: "1a10006a-98ef-433b-a703-f08e16571871",
     revision: 6,
@@ -564,7 +564,7 @@ function pageSnapshot(title: string, url: string, text: string): string {
     url,
     loading: false,
     viewport: { mode: "fill", width: 1185, height: 737, deviceScaleFactor: 1, preset: null },
-    text,
+    ...(diff ? { diff: { since: 5, unchanged: 0, textChanges: [{ before: "", ...diff }] } } : { text }),
   });
 }
 const takeoverDone = () =>
@@ -590,6 +590,27 @@ const CASES: Case[] = [
     input: input(PAIRING_REQUEST, [...pairingSteps(), takeoverDone(), linkedSnapshot()], LINKED_ANSWER, {
       requestFromUser: true,
     }),
+  },
+  {
+    name: "takeover-pairing-linked-changes-only",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      PAIRING_REQUEST,
+      [
+        ...pairingSteps(),
+        takeoverDone(),
+        browserStep(
+          "snapshot",
+          pageSnapshot("WhatsApp", "https://web.whatsapp.com/", "", {
+            removed: "Enter code on phone: K7QX-2M9P",
+            added: "Chats Your phone is linked. Search or start a new chat.",
+          }),
+        ),
+      ],
+      LINKED_ANSWER,
+      { requestFromUser: true },
+    ),
   },
   {
     name: "late-takeover-pairing-linked",
@@ -692,7 +713,7 @@ const CASES: Case[] = [
         takeoverDone(),
         browserStep(
           "snapshot",
-          '{"url":"https://app.acme-billing.com/account","text":"Signed in as jane@example.com"}',
+          pageSnapshot("Acme Billing", "https://app.acme-billing.com/account", "Signed in as jane@example.com"),
         ),
       ],
       "You are signed in to Acme Billing as jane@example.com.",

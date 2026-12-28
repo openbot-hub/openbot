@@ -198,25 +198,44 @@ const ACTIVE_ROUTINE = "active routine:";
 const BROWSER_TOOL = /(?:^|[._])openbot_browser(?:[._]|__)/;
 
 const BrowserPageResult = Schema.Struct({
-  text: Schema.String,
-  title: Schema.optional(Schema.String),
-  url: Schema.optional(Schema.String),
-  loading: Schema.optional(Schema.Boolean),
+  title: Schema.String,
+  url: Schema.String,
+  loading: Schema.Boolean,
+  text: Schema.optional(Schema.String),
+  diff: Schema.optional(
+    Schema.Struct({
+      textChanges: Schema.optional(
+        Schema.Array(Schema.Struct({ added: Schema.optional(Schema.String), removed: Schema.optional(Schema.String) })),
+      ),
+    }),
+  ),
   challenge: Schema.optional(Schema.Unknown),
 });
 
+function pageText({ text, diff }: typeof BrowserPageResult.Type): string | null {
+  if (text !== undefined) return text;
+  if (diff === undefined) return null;
+  const changes = diff.textChanges ?? [];
+  if (changes.length === 0) return "the text did not change since the earlier read";
+  const quoted = (texts: readonly (string | undefined)[]) =>
+    texts.flatMap((part) => (part ? [`"${part}"`] : [])).join(", ");
+  const added = quoted(changes.map((change) => change.added));
+  const removed = quoted(changes.map((change) => change.removed));
+  return [
+    ...(added ? [`new text since the earlier read: ${added}`] : []),
+    ...(removed ? [`text that is gone: ${removed}`] : []),
+  ].join("; ");
+}
+
 export function browserPageSummary(tool: string | null, result: string): string | null {
   if (!tool || !BROWSER_TOOL.test(tool)) return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(result);
-  } catch {
-    return null;
-  }
-  const page = Schema.decodeUnknownOption(BrowserPageResult)(parsed);
-  if (Option.isNone(page) || page.value.loading === true || page.value.challenge !== undefined) return null;
-  const { text, title, url } = page.value;
-  return `page "${oneLine(title ?? "")}" ${url ?? ""}: ${oneLine(text)}`;
+  const decoded = Schema.decodeUnknownOption(BrowserPageResult)(parsedRecord(result));
+  if (Option.isNone(decoded)) return null;
+  const { title, url, loading, challenge } = decoded.value;
+  const text = pageText(decoded.value);
+  if (text === null) return null;
+  const marks = [...(loading ? ["still loading"] : []), ...(challenge === undefined ? [] : ["asks for a human check"])];
+  return `page "${oneLine(title)}" ${url}${marks.length > 0 ? ` (${marks.join(", ")})` : ""}: ${oneLine(text)}`;
 }
 
 export function routineResultSummary(tool: string | null, result: string): string | null {
