@@ -2085,7 +2085,7 @@ export class MailboxStore {
   #heldAnswerTurnIds(agentId: string, requestId: string, requesterId: string, beforeTurnId?: string): string[] {
     const chain = new Set<string>();
     const held = new Set<string>();
-    for (const delivery of this.#deliveriesFor(agentId)) {
+    for (const delivery of this.#deliveriesInStartOrder(agentId)) {
       const isRequest = delivery.messageId === requestId;
       const behind = isRequest || chain.size === 0 ? null : this.#turnBehind(agentId, delivery.messageId, undefined);
       if (delivery.turnId === null || (!isRequest && (behind === null || !chain.has(behind)))) continue;
@@ -2099,6 +2099,16 @@ export class MailboxStore {
       else held.add(delivery.turnId);
     }
     return [...held];
+  }
+
+  #deliveriesInStartOrder(agentId: string): StoredDelivery[] {
+    return this.#deliveriesFor(agentId)
+      .map((delivery) => ({
+        delivery,
+        startedAt: deliveryShownAt(delivery) ?? this.#messageById(delivery.messageId)?.createdAt ?? "",
+      }))
+      .sort((left, right) => Number(left.startedAt > right.startedAt) - Number(left.startedAt < right.startedAt))
+      .map(({ delivery }) => delivery);
   }
 
   answersHandedOnRequest(deliveryId: string): boolean {

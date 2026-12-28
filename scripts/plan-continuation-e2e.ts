@@ -8470,11 +8470,17 @@ try {
       return { note: status };
     });
 
-  for (const source of ["the same teammate", "another teammate", "a teammate that keeps failing"] as const)
+  for (const source of [
+    "the same teammate",
+    "another teammate",
+    "another teammate after a reorder",
+    "a teammate that keeps failing",
+  ] as const)
     await check(`a late answer from ${source} is passed on once and starts no endless results (#43915)`, async () => {
       const name = {
         "the same teammate": "same",
         "another teammate": "another",
+        "another teammate after a reorder": "reorder",
         "a teammate that keeps failing": "failing",
       }[source];
       const fails = name === "failing";
@@ -8535,7 +8541,9 @@ try {
       };
       const answerLate = async () => {
         const [sender, messageId] =
-          name === "another" ? [helper, (await queued(helper.id, data)).messageId] : [first, asked.messageId];
+          name === "another" || name === "reorder"
+            ? [helper, (await queued(helper.id, data)).messageId]
+            : [first, asked.messageId];
         const call = {
           tool: "send_message",
           arguments: {
@@ -8554,6 +8562,12 @@ try {
       if (name === "another") await answerLate();
       await readPartial();
       if (name !== "another") await answerLate();
+      if (name === "reorder") {
+        const waiting = current.service.listQueue(second.id).deliveries.filter(({ status }) => status === "queued");
+        const deliveryIds = waiting.map(({ id }) => id).reverse();
+        assert.equal(deliveryIds.length, 2, "Both answers wait.");
+        await runCauseEffect(current.service.reorderQueue({ agentId: second.id, deliveryIds }));
+      }
       await writeFile(busyRelease, "");
       const turns = () => turnsSince(mark).length;
       let seen = -1;
