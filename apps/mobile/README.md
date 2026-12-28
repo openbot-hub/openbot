@@ -267,7 +267,8 @@ so it survives a restart. Each chat sends its messages one at a time and in orde
 online. An agent message carries a `clientMessageId` when the host advertises `message-client-id-v1`,
 and a channel message uses the same id as its `operationId`, so a repeat after a lost reply stores
 the message once. A message that the host refused shows `Not sent`, and its menu adds Retry; it holds
-the later messages of its chat, which show `Waits for the message that was not sent`. A refused message writes its failure kind,
+the later messages of its chat, which each show `Waits for the message that was not sent`, also
+while the server is offline. A refused message writes its failure kind,
 its file count and its size to the support log, without the error text, which can name a file. A message that the host may have stored is not repeated when
 the host cannot drop a repeat, or 12 hours after its first attempt; it shows `Not confirmed` and tells
 the user to touch and hold it, where its menu has Edit and Don't send. This
@@ -447,6 +448,14 @@ start, and iOS suspends the app soon after the intent returns.
   listens. GPT live voice is not used here: its session starts on the web view connection, which
   iOS pauses in the background. The call's server moves to the native transport, as for each call
   in the background.
+- When the phone has no reply voice that is ready, a voice shortcut and the waveform button of the
+  widget open the app. The app starts GPT live voice when it is on and available, and else opens
+  Settings > Voice. When JavaScript runs, it decides (the answer `no-voice`). When it does not run,
+  the intent reads `voiceReady` in `shortcuts.json` before it starts the Live Activity and the
+  microphone. The app writes `voiceReady` when it knows the voice settings
+  (`src/features/shortcuts/use-background-voice-ready.ts`). Without the value, the intent starts the
+  call in the background. When iOS cannot open the app, the shortcut gives an error that names
+  Settings > Voice.
 - When iOS starts the app for an intent, it gives the app a window scene, so React Native starts.
   But the main thread waits until that first `perform` returns, so React Native cannot start
   before. After `perform`, an `AudioRecordingIntent` gives the app 3 seconds to start a Live
@@ -580,7 +589,8 @@ change.
   Interrupt by speaking on and an echo canceller on the phone, the conversation uses the call audio
   mode, replies play as voice communication, and the microphone that waits for an interruption uses
   `VOICE_COMMUNICATION` with `AcousticEchoCanceler` and `NoiseSuppressor`.
-- **Interrupt by speaking** (Settings > Voice, on by default). While a reply plays, and only when
+- **Interrupt by speaking** (Settings > Voice, on by default). While a reply plays, or while the agent
+  works after a spoken progress update (the bar then shows Thinking), and only when
   `conversationDuplex` is true (echo canceller or headphones), a `monitor` capture runs. After a
   grace of 800 ms, 400 ms of the user's voice in 500 ms pauses the reply (`onInterruption`), and
   the next capture starts with the audio from just before the interruption. JavaScript then waits
@@ -635,9 +645,7 @@ and composer growth into the blank space before shifting content at the end of t
 Streaming Markdown uses a bounded reveal pool (four active nodes, batches every 32 ms). It renders
 the complete received text without a second typewriter queue. Reduced motion skips movement.
 The floating composer uses the existing Expo glass components with an opaque accessibility fallback.
-Mobile file attachments are currently disabled by `CHAT_ATTACHMENTS_ENABLED` in
-`use-chat-attachments.ts`. The plus button shows a native Coming soon dialog; large pasted text
-stays in the input. When enabled, the native menu on the plus button opens Files. The plus button and input share one row; there is
+The native menu on the plus button opens Files. The plus button and input share one row; there is
 no separate paste button. The native multiline input grows to five lines, then scrolls internally;
 its height limit follows the system font scale. Large text pasted into the input becomes a text attachment.
 Photos, videos and other files pasted into the input become attachments through the local
@@ -792,6 +800,44 @@ To upload, open Apple's Transporter app, sign in, add the `.ipa`, and select **D
 After Apple processes the build, select it in App Store Connect under **TestFlight** and assign
 it to a tester group. Upload is manual; the command does not run EAS Submit.
 
+### Mobile release pipeline
+
+`Release mobile` (`.github/workflows/release-mobile.yml`) is one graph for both stores. Start it with
+`bun run mobile:release` (2), with the `mobile-release-version` skill, or with:
+
+```bash
+bun run mobile:release:build -- -f platform=both -f expect_version=<version>
+```
+
+`Release iOS to TestFlight` and `Release Android to Google Play` start the same graph for one platform.
+
+1. **Prechecks.** Nothing is compiled and no build number is used until all of them pass.
+   - *Version*: `app.json`, the notes, and that no store has this version already.
+   - *Source*: lint, types and the mobile Vitest files.
+   - *Connection and chat protocol*: the phone E2E scripts that need no phone.
+   - *Bundles*: the JavaScript of the app and of the widgets, for each platform.
+   - *Stores*: the Google Play key and tracks, the App Store Connect key, and a dry run of the EAS
+     build (`scripts/mobile-eas-dry-run.ts`). The dry run gets the real credentials, runs the
+     prebuild, installs the pods, compares the runtime versions, and stops directly before the
+     compile. For iOS it also compares the entitlements of each target with its provisioning profile.
+2. **Builds.** iOS and Android at the same time. Wear OS starts after the phone build: its versionCode
+   is the phone versionCode plus `100000000`, so it must read the number after EAS increments it.
+3. **Uploads.** The signed files are saved for 7 days, so `gh run rerun <run-id> --failed` sends them
+   again with no new build.
+4. **Store check.** `On TestFlight` waits until Apple finished the processing, `On Google Play` until the
+   track has the build, and `On Wear OS` the same for the watch. A green run means that testers can get
+   all builds. Wear OS goes to Google Play after `On Google Play` is green: the two jobs would
+   otherwise open Play edits at the same time.
+
+The builds use a compiler cache (ccache, `.github/actions/mobile-compiler-cache`). It holds C, C++ and
+Objective-C objects only; Swift, Kotlin and JavaScript always compile again. The key is the content of
+the source and the compiler, so an old object cannot reach a release. GitHub removes an entry that
+nobody read for 7 days, so a build after a longer time compiles everything again.
+
+The pipeline does not start the app. Before you submit a build for review or promote it, test it by
+hand from TestFlight and the Play internal track: sign-in with an email code and with a QR code, chat
+speed and streaming, and voice mode.
+
 ### GitHub Actions TestFlight release
 
 The `Release iOS to TestFlight` workflow builds the selected `main` commit on a GitHub-hosted
@@ -835,11 +881,11 @@ From `apps/mobile`, run `bun run ios:release:testflight`.
 This dispatches a release of remote `main`, including no local or uncommitted changes. The command
 returns after dispatch; follow the run in GitHub Actions under **Release iOS to TestFlight**.
 You can also select **Run workflow** on `main` in GitHub. The workflow does not run on pushes,
-pull requests, or desktop release tags. Concurrent iOS releases are serialized; GitHub can replace
-an older pending run with a newer request, so avoid dispatching the same release repeatedly.
+pull requests, or desktop release tags. All mobile releases share one queue, and
+each dispatch in it runs. Cancel a duplicate by hand: it makes a second release with new build numbers.
 
-The workflow checks source before building. EAS increments the remote iOS build number; a failed
-build can consume a number. The marketing version stays in `app.json` and is not changed by dispatch.
+The [prechecks](#mobile-release-pipeline) use no build number. EAS increments the remote iOS build
+number when the build starts; a failed build can consume a number. The marketing version stays in `app.json` and is not changed by dispatch.
 To release a new marketing version, run `bun run mobile:release:patch`, `mobile:release:minor` or
 `mobile:release:major` first. It moves the notes in `apps/mobile/changelog.d` into
 `apps/mobile/CHANGELOG.md`, which the Mobile tab of the public `/changelog` page shows, and sets the
@@ -870,7 +916,7 @@ skipped by hand, or as in review again.
 one menu for each step. Press a digit; Enter selects the first choice, and 0 goes back.
 
 1. Prepare a new version (`prepare-release.ts --mobile`).
-2. Build and send to TestFlight or Google Play (dispatches `release-ios.yml` or `release-android.yml` on `main`).
+2. Build and send to TestFlight or Google Play (dispatches `release-mobile.yml` on `main`).
 3. Mark a version as available in a store, with its flags and the skip of older versions.
 4. Mark a version as skipped, or in review again.
 5. Write the Discord highlights.
@@ -881,11 +927,11 @@ commits (the pre-commit hook runs), pushes, opens the pull request with the rele
 and goes back to your branch. It can also turn on auto-merge. The menu never merges by itself.
 
 The signed `.ipa` is saved as a GitHub Actions artifact for seven days before upload. If upload
-fails, download that artifact and retry with Transporter to avoid rebuilding. Re-running the full
-workflow creates a new build number.
+fails, re-run only the failed jobs: the upload job uses the saved file. Re-running all jobs creates
+a new build number.
 
-A successful workflow means Apple accepted the upload. Fastlane does not wait for Apple processing
-or assign tester groups. Configure automatic distribution for an internal group in App Store Connect,
+A successful workflow means that Apple finished the processing and TestFlight has the build. It does
+not assign tester groups. Configure automatic distribution for an internal group in App Store Connect,
 or assign the processed build manually. External testing can require Beta App Review. This workflow
 does not submit the app for public App Store release.
 
@@ -939,7 +985,7 @@ EAS increments the remote Android `versionCode`; a failed build can consume a nu
 use the same marketing version in `app.json` and the same notes in `apps/mobile/CHANGELOG.md`. Run
 `bun run mobile:release:published android` when testers can install the build from Google Play.
 The signed `.aab` is saved as a GitHub Actions artifact for seven days before upload. If upload fails,
-upload that artifact in Play Console to avoid rebuilding.
+re-run only the failed jobs.
 
 The bundle has no Android Auto: Google Play permits its templated messaging category only on the
 internal and closed testing tracks, and refuses a production release that has it. To give testers
@@ -947,7 +993,7 @@ Android Auto, select `android_auto`. The workflow then uses the `production-andr
 Never promote such a build to production; build the release again without `android_auto`. See
 [Android Auto](../../docs/architecture/car-play.md#android-auto).
 
-A successful workflow means Google Play accepted the bundle on the selected track. Fastlane does not
+A successful workflow means that the selected Google Play track has the bundle. Fastlane does not
 upload store metadata, screenshots or release notes. Write the release notes in Play Console.
 
 Each Android form factor with its own bundle has its own versionCode range of 100000000 codes, so
@@ -1283,6 +1329,11 @@ other files stay for the next store version. See
    The workflow also reads the repository variable `CLOUDFLARE_ACCOUNT_ID`.
 4. The release workflows make the `mobile-build/` tags. No tag rule may stop GitHub Actions from
    making them.
+5. `release-mobile.yml` makes the branch `mobile-release-source/<run ID>` on the release commit before
+   the builds. The workflow token cannot make a tag or a release on a commit with a version of a
+   workflow file that no branch has (403, `Resource not accessible by integration`), and `main` can
+   lose that version at any time. Delete the branch only when the run needs no rerun and its Android
+   APK is public or its version is skipped.
 
 The signing key pair comes from `expo-updates codesigning:generate`. The certificate
 `certs/certificate.pem` is public and in each binary; it is valid until November 2046. The private
@@ -1357,7 +1408,7 @@ of both platforms is required before release.
 ### Event catalog
 
 Every event has `surface=mobile`, `platform=ios|android`, `environment=production`,
-`event_schema_version=9`, `app_version` and `build_number`. Operation outcomes use `result` and,
+`event_schema_version=10`, `app_version` and `build_number`. Operation outcomes use `result` and,
 where available, `duration_ms`. Failure codes are fixed categories, never raw error text.
 
 | Event | Meaning |
@@ -1370,7 +1421,7 @@ where available, `duration_ms`. Failure codes are fixed categories, never raw er
 | `message_send` | Host receipt or failure, attachment count, reply flag, provider/model/reasoning metadata when known |
 | `agent_input_action` | Submission of a structured prompt answer or an approval decision (`accept` or `decline`); no answer contents, command or path |
 | `attachment_action` | Local file selection, upload, removal; result, count and coarse size bucket when known |
-| `agent_action` | Create, update, duplicate or delete |
+| `agent_action` | Create, update, duplicate or delete; `refusal` on a failed create |
 | `routine_action` | Create, update or delete, including enabling/disabling through update |
 | `memory_action` | Create, update or delete |
 | `search_action` | One summary when a search screen closes after using a query/filter; final result count, no query |
@@ -1382,7 +1433,8 @@ where available, `duration_ms`. Failure codes are fixed categories, never raw er
 | `account_sign_in_started` | Email sign-in code request (also a resend); `method=email`, `result` is `code_sent` or `failed`, duration |
 | `account_sign_in_completed` | Email sign-in code check; `method=email`, result, duration |
 | `hosted_server_plans_action` | Hosted server plans sheet `viewed` and `closed`, or a server in setup opened (`setup_opened`); `entry_point` is `drawer` or `onboarding` when known. The mobile sheet has no purchase |
-| `onboarding_step` | First-run `step` (`hello`, `server`, `agent`, `look`, `name`, `role`, `task`, `ready`) with `action` `viewed`, `next`, `back` or `skipped` |
+| `computer_setup_action` | From generation 10, the "Set up your computer" step: `action` is `link_shared`, `link_copied`, `link_emailed`, `checked`, `connected`, `other_account` or `resumed`; `result` is `succeeded`, `failed`, `cancelled`, `rate_limited`, `not_found` or `offline` when the action has one |
+| `onboarding_step` | First-run `step` (`hello`, `server`, `computer` from generation 10, `agent`, `look`, `name`, `role`, `task`, `ready`) with `action` `viewed`, `next`, `back` or `skipped` |
 | `onboarding_completed` | First run ended; `skipped` is true when the user skipped it |
 | `notification_settings_action` | Notifications turned on or off, preview, thread replies or Live Activities switched (`enabled`), or the phone's permission prompt answered (`permission` is `granted`, `denied` or `undetermined`) |
 | `live_activity_action` | The app started or ended a Live Activity or an Android Live Update; updates are not counted |

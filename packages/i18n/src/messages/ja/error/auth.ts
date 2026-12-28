@@ -16,6 +16,8 @@ export const messages = {
   "error.auth.accountChangedDuringRegister": "このサーバーの登録中に、サインイン中のアカウントが変わりました。",
   "error.auth.hostCredentialUnavailable": "リモートホストの認証情報を利用できません。ホストを再登録してください。",
   "error.auth.codeNotVerified": "サインインコードを確認できませんでした。",
+  "error.auth.earlierCodeExpired":
+    "このコードは有効期限が切れています。最新のメールに記載されたコードを使ってください。",
   "error.auth.serviceError": "アカウントサービスがエラーを返しました。",
   "error.auth.serviceUnreachable":
     "OpenBot はアカウントサービスに接続できませんでした。接続を確認してから、もう一度お試しください。",
@@ -25,6 +27,9 @@ export const messages = {
   "error.auth.invalidServerClaim": "アカウントサービスが無効なサーバーコードを返しました。",
   "error.auth.invalidAccountDeletion": "アカウントサービスが無効なアカウント削除の状態を返しました。",
   "error.auth.codeNotSent": "OpenBot がサインインコードを送信できませんでした。",
+  "error.auth.computerLinkLimit": "このメールのリクエスト回数が多すぎます。しばらくしてからお試しください。",
+  "error.auth.computerLinkUnavailable": "このアカウントサービスはメールを送信できません。",
+  "error.auth.computerLinkFailed": "OpenBot がメールを送信できませんでした。しばらくしてからお試しください。",
   "error.auth.emailUndeliverable":
     "このアドレスへのメールは届きませんでした。アドレスを確認するか、別のメールアドレスを使ってください。",
   "error.auth.hostedServerSessionProtected":

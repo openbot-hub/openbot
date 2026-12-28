@@ -20,7 +20,6 @@ export const messages = {
   "error.skill.frontmatterInvalid": "Frontmatter SKILL.md bukan YAML yang valid.",
   "error.skill.descriptionLength": "SKILL.md memerlukan deskripsi sepanjang 1 hingga {limit} karakter.",
   "error.skill.nameMismatch": "SKILL.md harus memuat “name: {slug}” sesuai nama foldernya.",
-  "error.skill.draftExpired": "Paket keahlian yang dipilih kedaluwarsa. Pilih lagi.",
   "error.skill.localHasNoVersion": "Ada keahlian lokal yang belum memiliki versi terpublikasi.",
   "error.skill.publishLocalFirst": "Publikasikan keahlian lokal secara terpisah sebelum memublikasikan agen ini.",
   "error.skill.bundleMismatch": "Keahlian yang diunduh tidak sesuai dengan catatan katalog yang ditandatangani.",
@@ -29,6 +28,8 @@ export const messages = {
   "error.skill.replaceModified": "Keahlian ini memiliki perubahan lokal. Konfirmasi penggantian untuk melanjutkan.",
   "error.skill.removeModified": "Keahlian ini memiliki perubahan lokal. Konfirmasi penghapusan untuk menghapusnya.",
   "error.skill.notFound": "Keahlian tidak ditemukan.",
+  "error.skill.folderSkillToggle":
+    "OpenBot tidak memasang keahlian ini, jadi tidak dapat mengaktifkan atau menonaktifkannya. Edit atau hapus di {location}.",
   "error.skill.disableModified":
     "Keahlian ini memiliki perubahan lokal. Simpan atau selaraskan kedua salinan penyedia sebelum menonaktifkannya.",
   "error.skill.disableDifferentChanges":
@@ -40,6 +41,7 @@ export const messages = {
   "error.skill.chooseLocalAgent": "Pilih agen lokal terlebih dahulu.",
   "error.skill.localLibraryUnavailable": "Pustaka keahlian lokal tidak tersedia.",
   "error.skill.lockInvalid": "Catatan keahlian yang terinstal tidak valid dan dibiarkan tanpa perubahan.",
+  "error.skill.recordDamaged": "Catatan instalasi keahlian ini rusak. Perbaiki atau hapus instalasi keahlian ini.",
   "error.skill.installPathSymlink": "Jalur instalasi keahlian tidak boleh berisi tautan simbolis.",
   "error.skill.duplicateSlug": "Dua keahlian bernama “{slug}”. Ganti nama salah satunya sebelum memublikasikan.",
   "error.skill.publishNeedsRepair": "{name} memiliki perubahan lokal atau perlu diperbaiki sebelum dipublikasikan.",
@@ -48,6 +50,8 @@ export const messages = {
   "error.skill.tooManySkills": "Agen dapat memiliki maksimal {limit} keahlian.",
   "error.skill.ownSkillExists":
     "Agen ini sudah memiliki keahlian sendiri bernama {slug}. Minta agen mengganti nama atau menghapus keahlian itu, lalu tambahkan keahlian ini lagi.",
+  "error.skill.ownCopyOlder":
+    "Keahlian {slug} milik agen ini adalah revisi lama dari keahlian ini. Ganti filenya dengan revisi ini, lalu tambahkan keahlian ini lagi.",
   "error.skill.managedSlug":
     "OpenBot memberi setiap agen keahlian {slug} sendiri. Gunakan nama lain untuk keahlian ini.",
   "error.skill.templateMarkdownTooLarge":
@@ -56,6 +60,8 @@ export const messages = {
   "error.skill.localNotFound": "Keahlian lokal ini tidak ada. Periksa ID-nya di daftar keahlian lokal.",
   "error.skill.localRevisionNotFound":
     "Keahlian lokal ini tidak memiliki revisi {revision}. Revisi terbaru adalah {latest}.",
+  "error.skill.localRevisionDamaged":
+    "Revisi {revision} dari keahlian ini rusak. Simpan lagi keahlian ini dari foldernya. Jika gagal, salin foldernya, copot pemasangan keahlian ini, lalu buat lagi dari salinannya.",
   "error.skill.localRevisionAhead":
     "Revisi {revision} keahlian ini belum ada. Revisi terbaru adalah {latest}. Atur expectedRevision ke {latest}.",
   "error.skill.localRevisionChanged":

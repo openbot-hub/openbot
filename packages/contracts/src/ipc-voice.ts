@@ -7,8 +7,8 @@ export const VOICE_AUDIO_LIMITS = {
   bitsPerSample: 16,
   maximumSeconds: 600,
   maximumWavBytes: 19_200_044,
-  maximumRecordingBytes: 1_048_576,
-  maximumVoiceMessageWavBytes: 3_840_044,
+  maximumRecordingBytes: 4_194_304,
+  maximumVoiceMessageWavBytes: 14_942_208,
 } as const;
 
 export interface VoiceAudioSetting {
@@ -98,7 +98,7 @@ export interface CloudVoiceModelInfo extends VoiceModelCapabilities {
 
 export type VoiceModelInfo = LocalVoiceModelInfo | CloudVoiceModelInfo;
 
-const COHERE_TRANSCRIBE_LANGUAGES = [
+export const COHERE_TRANSCRIBE_LANGUAGES = [
   "ar",
   "de",
   "el",
@@ -120,7 +120,7 @@ export const VOICE_MODELS: readonly VoiceModelInfo[] = [
     kind: "local",
     id: "parakeet-tdt-0.6b-v3",
     name: "Parakeet TDT 0.6B v3",
-    bytes: 670_478_772,
+    bytes: 671_607_391,
     supportsLanguage: false,
     livePreview: true,
   },
@@ -327,7 +327,7 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   preferredLanguages: null,
 };
 
-const PARAKEET_TDT_LANGUAGES = [
+export const PARAKEET_TDT_LANGUAGES = [
   "bg",
   "cs",
   "da",
@@ -355,7 +355,12 @@ const PARAKEET_TDT_LANGUAGES = [
   "uk",
 ] as const satisfies readonly WhisperLanguage[];
 
-const WHISPER_LANGUAGE_ALIASES: Readonly<Record<string, WhisperLanguage>> = { nb: "no", nn: "no", iw: "he", jv: "jw" };
+export const WHISPER_LANGUAGE_ALIASES: Readonly<Record<string, WhisperLanguage>> = {
+  nb: "no",
+  nn: "no",
+  iw: "he",
+  jv: "jw",
+};
 const QWEN3_ASR_FIRST_LANGUAGES = ["zh", "yue"] as const satisfies readonly WhisperLanguage[];
 
 export function multilingualVoiceModelId(languages: readonly string[]): LocalVoiceModelId {
@@ -397,6 +402,10 @@ export const VOICE_API_KEY_MAX_LENGTH = 512;
 
 export interface VoiceStream {
   streamId: string;
+}
+
+export interface VoiceSpeechCheckInput {
+  pcm: Uint8Array;
 }
 
 export interface VoiceStreamAudio extends VoiceStream {
@@ -498,9 +507,14 @@ export interface HostVoiceModelChange {
   modelId: LocalVoiceModelId;
 }
 
+export interface HostVoiceLanguageInput {
+  language: VoiceLanguage;
+}
+
 export interface HostVoiceModel {
   modelId: VoiceModelId | null;
   models: VoiceModelStatus[];
+  language?: VoiceLanguage;
 }
 
 const VOICE_MODEL_PHASES = ["missing", "downloading", "ready", "error"] as const;
@@ -513,6 +527,11 @@ export function parseHostVoiceModelChange(value: unknown): HostVoiceModelChange 
   )
     throw new Error("Invalid server voice model change.");
   return { action: value.action, modelId: value.modelId };
+}
+
+export function parseHostVoiceLanguageInput(value: unknown): HostVoiceLanguageInput {
+  if (!isDynamicRecord(value) || !isVoiceLanguage(value.language)) throw new Error("Invalid server voice language.");
+  return { language: value.language };
 }
 
 function hostVoiceModelStatus(value: unknown): VoiceModelStatus | null {
@@ -532,6 +551,7 @@ export function decodeHostVoiceModel(value: unknown): HostVoiceModel {
   return {
     modelId: isVoiceModelId(value.modelId) ? value.modelId : null,
     models: value.models.map(hostVoiceModelStatus).filter((status) => status !== null),
+    ...(isVoiceLanguage(value.language) ? { language: value.language } : {}),
   };
 }
 
@@ -606,6 +626,14 @@ export const CLOUD_SPEECH_MODELS: readonly CloudSpeechModelInfo[] = [
 
 export function cloudSpeechModel(id: SpeechModelId): CloudSpeechModelInfo | undefined {
   return CLOUD_SPEECH_MODELS.find((model) => model.id === id);
+}
+
+export function chosenSpeechVoice(
+  settings: Pick<SpeechSettings, "modelId" | "voice" | "elevenLabsVoice" | "xaiVoice">,
+): SpeechVoice | ElevenLabsSpeechVoice | XaiSpeechVoice {
+  const provider = cloudSpeechModel(settings.modelId)?.provider;
+  if (provider === "elevenlabs") return settings.elevenLabsVoice;
+  return provider === "xai" ? settings.xaiVoice : settings.voice;
 }
 
 export const ELEVENLABS_SPEECH_VOICES = ["alice", "chris", "eric", "george", "jessica", "sarah"] as const;
@@ -741,6 +769,8 @@ export const CODEX_LIVE_MODEL_NAMES = {
 
 export interface VoiceLiveStart {
   agentId: string;
+  taskId?: string;
+  languages?: string[];
   sdp: string;
 }
 
@@ -773,6 +803,7 @@ export interface GeminiLiveKeyInput {
 
 export interface GeminiLiveStart {
   agentId: string;
+  taskId?: string;
 }
 
 export interface GeminiLiveSession {
@@ -797,8 +828,11 @@ export interface GeminiLiveStop {
   sessionId: string;
 }
 
+export const GEMINI_LIVE_ANSWERED_MARK = "[answered in another call]";
+export const GEMINI_LIVE_LONG_ANSWER_MARK = "[long answer]";
+
 export type GeminiLiveEvent =
-  | { type: "answer"; sessionId: string; callId: string; success: boolean; text: string }
+  | { type: "answer"; sessionId: string; callId: string; success: boolean; text: string; more?: boolean }
   | { type: "ended"; sessionId: string; error: string | null };
 
 export interface SpeechModelStatus extends Omit<VoiceModelStatus, "modelId"> {

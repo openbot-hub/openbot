@@ -3,6 +3,7 @@ import { Stack } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { useState } from "react";
+import { takesDictationLanguage, useActiveRecognition } from "@/features/chat/components/use-voice-dictation";
 import { localeName } from "@/features/chat/model/language-names";
 import {
   SettingsContent,
@@ -11,15 +12,16 @@ import {
   SettingsSection,
 } from "@/features/settings/components/settings-content";
 import { SaveError } from "@/shared/components/save-error";
-import { SheetFormField } from "@/shared/components/sheet-form-field";
+import { ScreenSearchField } from "@/shared/components/screen-search-field";
 import { haptics } from "@/shared/lib/haptics";
-import { isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { Check } from "@/shared/ui/icons";
-import { PREFERENCE_LANGUAGES, usePreferredLanguages } from "../model/voice-models";
+import { useCanBeAutomatic } from "../model/spoken-languages";
+import { PREFERENCE_LANGUAGES, useChosenLanguages } from "../model/voice-models";
 import { saveVoiceSettings } from "../model/voice-settings";
 
 export function languageListText(codes: readonly string[], t: MobileTranslate): string {
+  if (codes.length === 0) return t("mobile.settings.dictation.automatic");
   const names = codes.map((code) => localeName(code, t) ?? code);
   const [first = "", second] = names;
   if (second === undefined) return first;
@@ -27,15 +29,12 @@ export function languageListText(codes: readonly string[], t: MobileTranslate): 
   return t("mobile.settings.voice.languages.more", { first, second, count: names.length - 2 });
 }
 
-export function useLanguageListText(codes: readonly string[]): string {
-  const { t } = useText();
-  return languageListText(codes, t);
-}
-
 export function VoiceLanguagesScreen() {
   const { t } = useText();
   const ink = String(useThemeColor("foreground"));
-  const languages = usePreferredLanguages();
+  const canBeAutomatic = useCanBeAutomatic(takesDictationLanguage(useActiveRecognition()));
+  const languages = useChosenLanguages(canBeAutomatic);
+  const lastLanguageLocked = languages.length === 1 && !canBeAutomatic;
   const [search, setSearch] = useState("");
   const [error, setError] = useState<{ text: string; cause: unknown } | null>(null);
   const words = search.trim().toLocaleLowerCase().split(/\s+/u).filter(Boolean);
@@ -47,13 +46,17 @@ export function VoiceLanguagesScreen() {
     words.every((word) => `${language.name} ${language.code}`.toLocaleLowerCase().includes(word)),
   );
   const chosen = languages.flatMap((code) => matches.filter((language) => language.code === code));
-  const rest = matches.filter((language) => !languages.includes(language.code));
+  const others = matches.filter((language) => !languages.includes(language.code));
+  const rest =
+    languages.length > 0
+      ? others
+      : [...others].sort((left, right) => Number(right.code === "en") - Number(left.code === "en"));
   const toggle = (code: string) => {
     const next = languages.includes(code) ? languages.filter((language) => language !== code) : [...languages, code];
-    if (next.length === 0) return;
+    if (next.length === 0 && !canBeAutomatic) return;
     void haptics.selection();
     setError(null);
-    void saveVoiceSettings({ preferredLanguages: next }).catch((cause: unknown) => {
+    void saveVoiceSettings({ preferredLanguages: next.length > 0 ? next : null }).catch((cause: unknown) => {
       setError({ text: t("mobile.settings.saveFailed"), cause });
       void haptics.notification("error");
     });
@@ -66,7 +69,7 @@ export function VoiceLanguagesScreen() {
         checked={checked}
         multiple
         disclosure={false}
-        disabled={checked && languages.length === 1}
+        disabled={checked && lastLanguageLocked}
         trailing={checked ? <Check size={18} color={ink} /> : null}
         onPress={() => toggle(code)}
       >
@@ -78,28 +81,9 @@ export function VoiceLanguagesScreen() {
   return (
     <SettingsContent>
       <Stack.Screen options={{ title: t("mobile.settings.voice.languages.title") }} />
-      {isIOS ? (
-        <Stack.SearchBar
-          placeholder={placeholder}
-          autoCapitalize="none"
-          hideWhenScrolling={false}
-          hideNavigationBar={false}
-          onChangeText={(event) => setSearch(event.nativeEvent.text)}
-          onCancelButtonPress={() => setSearch("")}
-        />
-      ) : (
-        <SheetFormField
-          label={placeholder}
-          hideLabel
-          appearance="soft"
-          placeholder={placeholder}
-          autoCapitalize="none"
-          autoCorrect={false}
-          value={search}
-          onChangeText={setSearch}
-        />
-      )}
+      <ScreenSearchField placeholder={placeholder} value={search} onChange={setSearch} />
       <SaveError error={error?.text ?? null} cause={error?.cause} className="px-4" />
+      {languages.length === 0 ? <SettingsNote>{t("mobile.settings.voice.languages.footer")}</SettingsNote> : null}
       {chosen.length > 0 ? (
         <SettingsSection
           title={t("mobile.settings.voice.languages.chosen")}

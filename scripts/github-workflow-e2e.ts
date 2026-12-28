@@ -22,6 +22,7 @@ import {
 import { GitHubRelay, receiveGitHubDelivery } from "../src/main/github-relay";
 import { githubRouteHeldFile } from "../src/main/github-route-held";
 import type { GitHubIngressHandler } from "../src/main/signal-ingress";
+import { makeCheck } from "./e2e-report";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/github-workflow-e2e");
 const BOT = "openbotgit";
@@ -36,10 +37,7 @@ interface Report {
 }
 
 const report: Report = { checks: [], passed: false };
-const check = (name: string, ok: boolean, detail?: unknown) => {
-  assert.ok(ok, `${name}${detail === undefined ? "" : `: ${JSON.stringify(detail)}`}`);
-  report.checks.push(name);
-};
+const check: ReturnType<typeof makeCheck> = makeCheck(report.checks);
 
 const graphOf = (repository: string, step: "approval" | "notify", filters = "", event = "comment"): WorkflowGraph => ({
   nodes: [
@@ -490,6 +488,27 @@ try {
       markerStep?.error === sourceText("error.workflow.githubEventText") &&
       !changes.some((change) => change.repository === "acme/raw"),
     { markerEnd, markerStep },
+  );
+
+  const pinned = await run(
+    workflows.create({
+      title: "Pinned",
+      graph: saying(lineOf("acme/pin-a", [githubOutput({ action: "comment", repository: "acme/pin-b" })])),
+    }),
+  );
+  const pinnedRun = await startedRun(pinned.summary.id, comment("acme/pin-a", 7, "ana").body);
+  const pinnedEnd = await runEnd(pinnedRun);
+  const pinnedStep = await outputStep(pinnedRun);
+  check(
+    "an output set to another repository names both repositories and posts nothing",
+    pinnedEnd.status === "failed" &&
+      pinnedStep?.error ===
+        sourceText("error.workflow.githubItemOtherRepository", {
+          eventRepository: "acme/pin-a",
+          repository: "acme/pin-b",
+        }) &&
+      !changes.some((change) => change.repository.startsWith("acme/pin-")),
+    { pinnedEnd, pinnedStep },
   );
 
   const loopLine = lineOf("acme/loop", [

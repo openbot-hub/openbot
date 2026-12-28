@@ -32,8 +32,8 @@ The renderer shows the new workspace after the account and its server list agree
 
 ## What belongs to an account
 
-- Per account: servers, their order and selection, computer sharing, unsent drafts and sidebar pins of
-  joined servers, credits, license and channel selection.
+- Per account: servers, their order and selection, computer sharing, unsent drafts, messages that wait
+  for a server, sidebar pins of joined servers, credits, license and channel selection.
 - Per computer: local agents, chats and files, agent providers, theme, language and other device
   settings.
 
@@ -42,5 +42,6 @@ account cannot reach it while another account is active.
 
 ## Sign-out
 
-Sign-out ends only the active session. The sign-in screen lists the saved accounts under
+Sign-out ends only the active session and deletes only the waiting messages and first-run data of that
+account. The sign-in screen lists the saved accounts under
 "Continue as".

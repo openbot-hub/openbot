@@ -18,6 +18,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { RoutineTimer } from "../src/backend/routine-timer";
 import { WorkflowStore } from "../src/backend/workflows/workflow-store";
 import { WorkflowTriggers, workflowScheduleDueAt } from "../src/backend/workflows/workflow-triggers";
+import { RunMarker } from "../src/main/run-marker";
 import { fixtureText, openFixture } from "./routine-scheduler-fixture";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -257,6 +258,129 @@ async function raceCase(fixture: Fixture, kind: ScheduleKind, mutation: Mutation
   assert.deepEqual(fixture.errors, []);
 }
 
+async function startedByHandAtUsageLimit(): Promise<void> {
+  const fixture = await openFixture(await newRoot());
+  try {
+    const { agentId, limited, runs, scheduler } = fixture;
+    const routine = scheduler.create(
+      {
+        agentId,
+        name: "Skips at the limit",
+        instruction: "Check the build.",
+        active: false,
+        timezone: "UTC",
+        schedule: { kind: "daily", time: "09:00" },
+        limitPolicy: "skip",
+      },
+      silent,
+    );
+    const target = { agentId, routineId: routine.id };
+    limited.add(agentId);
+    await runCauseEffect(scheduler.test(target));
+    await runCauseEffect(scheduler.runWithPayload({ ...target, payload: "build 42", source: "script" }));
+    const reason = sourceText("status.agent.routineSkippedUsageLimit");
+    assert.deepEqual(
+      runs.listRuns(agentId, routine.id).map((run) => [run.status, run.deliveryId, run.error]),
+      [
+        ["cancelled", null, reason],
+        ["cancelled", null, reason],
+      ],
+    );
+    limited.clear();
+    const started = await runCauseEffect(scheduler.test(target));
+    assert.ok(started.deliveryId, "A run after the limit starts.");
+    assert.equal(started.error, null);
+    assert.deepEqual(fixture.errors, []);
+  } finally {
+    fixture.close();
+  }
+}
+
+const NOT_RUNNING = sourceText("status.agent.routineSkippedNotRunning");
+
+function startRun(root: string, at: Date, bootedAt: Date) {
+  return RunMarker.start({
+    userDataPath: root,
+    crashDumpsPath: join(root, "crash-dumps"),
+    appVersion: "0.0.0",
+    server: false,
+    now: at.getTime(),
+    bootedAt: bootedAt.getTime(),
+  });
+}
+
+type RunEnd = "quit" | "computer shutdown" | "power cut" | "killed or frozen" | "quit after a lost wake" | "asleep";
+
+async function skippedOverStop(end: RunEnd, dueWhileOpen: boolean): Promise<Array<string | null>> {
+  const reasons: Array<string | null> = [];
+  await withClock(async (setClock) => {
+    const root = await newRoot();
+    const fixture = await openFixture(root);
+    const { agentId, runs, scheduler, database } = fixture;
+    try {
+      const opened = new Date("2026-12-14T15:00:00Z");
+      const channelId = randomUUID();
+      const channelRuns = new ChannelRoutineStore(database);
+      database.connection
+        .prepare("INSERT INTO projection_channels (channel_id, channel_json) VALUES (?, '{}')")
+        .run(channelId);
+      setClock(opened);
+      const { marker } = startRun(root, opened, opened);
+      const routine = runs.create({ ...weekly, agentId, missedPolicy: "skip" }, opened);
+      const once = runs.create(
+        {
+          ...weekly,
+          agentId,
+          name: "Once",
+          timezone: "UTC",
+          schedule: { kind: "once", date: "2026-12-21", time: "12:00" },
+          missedPolicy: "skip",
+        },
+        opened,
+      );
+      const channelRoutine = channelRuns.create({ ...weekly, channelId }, opened);
+      setClock(new Date(dueWhileOpen ? "2026-12-21T12:30:00Z" : "2026-12-21T11:30:00Z"));
+      if (end === "asleep" || end === "quit after a lost wake") marker.suspend();
+      if (end === "computer shutdown") marker.osShutdown();
+      if (end === "quit" || end === "quit after a lost wake") {
+        marker.quitting("quit");
+        marker.clean();
+      }
+      const reopened = new Date("2026-12-21T13:00:00Z");
+      setClock(reopened);
+      const next = startRun(root, reopened, end === "power cut" ? reopened : opened);
+      next.marker.clean();
+      scheduler.skipMissed(reopened, undefined, next.closedPeriod);
+      channelRuns.skipMissed(reopened, undefined, next.closedPeriod);
+      for (const [run] of [
+        runs.listRuns(agentId, routine.id, 1, true),
+        runs.listRuns(agentId, once.id, 1, true),
+        channelRuns.listRuns(channelId, channelRoutine.id, 1, true),
+      ]) {
+        assert.deepEqual([run?.status, run?.missed?.count, run?.scheduledFor], ["cancelled", 1, WEEKLY_DUE]);
+        reasons.push(run?.error ?? null);
+      }
+    } finally {
+      fixture.close();
+    }
+  });
+  return reasons;
+}
+
+async function reasonWhileClosed(): Promise<void> {
+  for (const end of ["quit", "computer shutdown", "power cut", "quit after a lost wake"] as const)
+    assert.deepEqual(await skippedOverStop(end, false), [NOT_RUNNING, NOT_RUNNING, NOT_RUNNING], end);
+}
+
+async function noReasonWithoutProof(): Promise<void> {
+  for (const [end, dueWhileOpen] of [
+    ["quit", true],
+    ["asleep", false],
+    ["killed or frozen", false],
+  ] as const)
+    assert.deepEqual(await skippedOverStop(end, dueWhileOpen), [null, null, null], end);
+}
+
 async function clockCorrection(): Promise<void> {
   const root = await newRoot();
   const start = new Date("2026-09-11T00:00:00Z");
@@ -319,9 +443,10 @@ function recordWrongClockMiss(fixture: Fixture, missedPolicy: "skip" | "run-once
   const { runs, scheduler, agentId } = fixture;
   const routine = runs.create({ ...weekly, agentId, missedPolicy }, new Date("2026-12-15T15:00:00Z"));
   assert.equal(routine.trigger.nextRunAt, WEEKLY_DUE);
-  scheduler.skipMissed(WRONG_CLOCK);
+  scheduler.skipMissed(WRONG_CLOCK, undefined, { since: new Date("2026-12-21T11:00:00Z"), until: WRONG_CLOCK });
   const [miss] = runs.listRuns(agentId, routine.id, 1, true);
   assert.equal(miss?.scheduledFor, WEEKLY_DUE);
+  assert.equal(miss?.error, NOT_RUNNING);
   assert.deepEqual(
     miss?.missed,
     missedPolicy === "run-once"
@@ -711,7 +836,57 @@ async function failedRunWrite(boundary: "insert" | "advance"): Promise<void> {
     assert.equal(deliveryCount(fixture, saved.last), 1);
     fixture.database.connection.exec("DROP TRIGGER reject_first");
     await runCauseEffect(fixture.scheduler.processDue(saved.now));
+    assert.equal(deliveryCount(fixture, saved.first), 0);
+    await runCauseEffect(fixture.scheduler.processDue(new Date(saved.now.getTime() + 2_000)));
     for (const routine of [saved.first, saved.changed, saved.last]) assert.equal(deliveryCount(fixture, routine), 1);
+  } finally {
+    fixture.close();
+  }
+}
+
+async function changedAfterFailedRunWrite(change: "update" | "save" | "delete"): Promise<void> {
+  const fixture = await openFixture(await newRoot());
+  try {
+    const { runs, scheduler, agentId, database } = fixture;
+    const minute = Math.ceil(Date.now() / 60_000);
+    const at = (offset: number) => new Date((minute + offset) * 60_000);
+    const fields = { name: "Changed", instruction: "Check the build.", active: true, timezone: "UTC" };
+    const routine = runs.create({ ...fields, agentId, schedule: schedule("cron", at(20)) });
+    const target = { agentId, routineId: routine.id };
+    database.connection.exec(
+      "CREATE TEMP TRIGGER reject_run BEFORE INSERT ON projection_routine_runs BEGIN SELECT RAISE(ABORT, 'The fixture rejected one run.'); END",
+    );
+    await runCauseEffect(scheduler.processDue(at(30)));
+    assert.deepEqual(fixture.errors, ["routine_scheduler_failed"]);
+    database.connection.exec("DROP TRIGGER reject_run");
+    const next = schedule("cron", at(10));
+    if (change === "delete") await runCauseEffect(scheduler.delete(target, silent));
+    else if (change === "update") scheduler.update({ ...target, schedule: next }, silent);
+    else scheduler.saveRecord(agentId, routine.id, { ...fields, trigger: { kind: "schedule", schedule: next } });
+    assert.equal(scheduler.nextDueAt(), change === "delete" ? null : at(10).toISOString());
+    await runCauseEffect(scheduler.processDue(at(10)));
+    assert.equal(deliveryCount(fixture, routine), change === "delete" ? 0 : 1);
+  } finally {
+    fixture.close();
+  }
+}
+
+async function failedRunWriteUnderWrongClock(): Promise<void> {
+  const fixture = await openFixture(await newRoot());
+  try {
+    const { runs, scheduler, agentId, database } = fixture;
+    const created = new Date("2026-12-15T15:00:00Z");
+    const routine = runs.create({ ...weekly, agentId, missedPolicy: "run-once" }, created);
+    database.connection.exec(
+      "CREATE TEMP TRIGGER reject_run BEFORE INSERT ON projection_routine_runs BEGIN SELECT RAISE(ABORT, 'The fixture rejected one run.'); END",
+    );
+    await runCauseEffect(scheduler.processDue(WRONG_CLOCK));
+    assert.deepEqual(fixture.errors, ["routine_scheduler_failed"]);
+    database.connection.exec("DROP TRIGGER reject_run");
+    scheduler.clockMovedBack(new Date("2026-12-21T11:00:00Z"));
+    assert.equal(scheduler.nextDueAt(), WEEKLY_DUE, "The retry of a wrong clock moved the next check.");
+    await runCauseEffect(scheduler.processDue(new Date("2026-12-21T12:00:30Z")));
+    assert.equal(deliveryCount(fixture, routine), 1, "The run starts at its real time after the correction.");
   } finally {
     fixture.close();
   }
@@ -765,7 +940,6 @@ async function blockedDelivery(recovery: boolean): Promise<void> {
         }
       },
       emitError: (code) => errors.push(code),
-      excludedChannels: () => new Set(),
       usageLimited: () => false,
       forkRun: (run) => {
         webhookIssues.push(run);
@@ -822,6 +996,7 @@ async function blockedDelivery(recovery: boolean): Promise<void> {
     );
     const first = recovery ? runs.list(agentId)[0] : runs.create({ ...input, agentId }, at(5));
     assert.ok(first);
+    if (recovery) scheduler.update({ agentId, routineId: first.id, missedPolicy: "run-once" }, silent);
     const later = runs.create(
       { ...input, agentId: other.id, name: "Independent", schedule: schedule("once", at(3)) },
       at(5),
@@ -1022,10 +1197,16 @@ async function recoverCrash(kind: ScheduleKind) {
       resumed.map(({ id }) => id),
       [pending.id],
     );
-    const delivery = resumed[0]?.deliveryId;
-    assert.ok(delivery);
-    assert.equal(scheduler.quietRunForDelivery(delivery), true);
-    assert.deepEqual(mailbox.queuedDeliveryIds(agentId), [delivery]);
+    if (kind === "cron") {
+      assert.equal(resumed[0]?.status, "cancelled");
+      assert.equal(resumed[0]?.deliveryId, null);
+      assert.deepEqual(mailbox.queuedDeliveryIds(agentId), []);
+    } else {
+      const delivery = resumed[0]?.deliveryId;
+      assert.ok(delivery);
+      assert.equal(scheduler.quietRunForDelivery(delivery), true);
+      assert.deepEqual(mailbox.queuedDeliveryIds(agentId), [delivery]);
+    }
     assert.deepEqual(fixture.errors, []);
     assert.equal(database.connection.prepare("PRAGMA quick_check").get()?.quick_check, "ok");
   } finally {
@@ -1047,6 +1228,9 @@ async function verify() {
     }
   }
   try {
+    await runCase("a run started by hand or a script at the usage limit keeps the reason", startedByHandAtUsageLimit);
+    await runCase("closed at the scheduled time", reasonWhileClosed);
+    await runCase("no proof that OpenBot was closed at the scheduled time", noReasonWithoutProof);
     await runCase("clock correction after a restart", clockCorrection);
     for (const policy of ["skip", "run-once"] as const) {
       await runCase(`wrong clock, restart before the due time, ${policy}`, () => wrongClockBeforeDue(policy));
@@ -1069,6 +1253,11 @@ async function verify() {
     await runCase("one catch-up run after grouped skips", () => groupedSkips("run-once"));
     await runCase("a failed run write does not block later routines", () => failedRunWrite("insert"));
     await runCase("a failed trigger completion leaves the run ready to retry", () => failedRunWrite("advance"));
+    for (const change of ["update", "save", "delete"] as const)
+      await runCase(`a failed run write does not hold a changed routine, ${change}`, () =>
+        changedAfterFailedRunWrite(change),
+      );
+    await runCase("a failed run write under a wrong clock does not hold the routine", failedRunWriteUnderWrongClock);
     await runCase("a blocked delivery allows another agent, a channel and a workflow to start", () =>
       blockedDelivery(false),
     );
@@ -1088,7 +1277,7 @@ async function verify() {
     }
   } finally {
     for (const path of ownedRoots) await rm(path, { force: true, recursive: true });
-    const passed = cases.length === 43 && cases.every(({ passed }) => passed);
+    const passed = cases.length === 50 && cases.every(({ passed }) => passed);
     const path = join(OUT, "report.json");
     await mkdir(OUT, { recursive: true });
     const json = fixtureText(JSON.stringify({ passed, cases }, null, 2), ownedRoots);

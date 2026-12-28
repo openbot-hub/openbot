@@ -16,6 +16,7 @@ export const messages = {
   "error.auth.hostCredentialUnavailable":
     "Le credenziali dell’host remoto non sono disponibili. Registra di nuovo l’host.",
   "error.auth.codeNotVerified": "Verifica del codice di accesso non riuscita.",
+  "error.auth.earlierCodeExpired": "Questo codice è scaduto. Usa il codice dell’email più recente.",
   "error.auth.serviceError": "Il servizio account ha risposto con un errore.",
   "error.auth.serviceUnreachable":
     "OpenBot non è riuscito a raggiungere il servizio account. Controlla la connessione e riprova.",
@@ -26,6 +27,9 @@ export const messages = {
   "error.auth.invalidAccountDeletion":
     "Il servizio account ha restituito uno stato di eliminazione dell'account non valido.",
   "error.auth.codeNotSent": "OpenBot non ha potuto inviare il codice di accesso.",
+  "error.auth.computerLinkLimit": "Hai richiesto questa email troppe volte. Riprova più tardi.",
+  "error.auth.computerLinkUnavailable": "Questo servizio account non può inviare email.",
+  "error.auth.computerLinkFailed": "OpenBot non è riuscito a inviare l'email. Riprova più tardi.",
   "error.auth.emailUndeliverable":
     "Le email a questo indirizzo vengono respinte. Controlla l’indirizzo o usa un’altra email.",
   "error.auth.hostedServerSessionProtected":

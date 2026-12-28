@@ -13,6 +13,10 @@ import { currentText } from "@openbot/ui/text";
 import { createMemo, createSignal, createStore, flush, onCleanup, onSettled } from "solid-js";
 import { type DesktopAnalyticsProperties, desktopAnalytics } from "../../analytics";
 import { createSimpleContext } from "../../simple-context";
+import { keepSavedSendsOf } from "../conversation/stores/pending-send-storage";
+import { keepFirstRunOf } from "../first-morning/first-morning-store";
+import { clearServerLastOnline } from "../servers/server-last-online";
+import { requestKeepAwakeOffer } from "../settings/keep-awake-offer";
 import { accountPort } from "./account-port";
 
 type MobileConnectAction = DesktopAnalyticsProperties<"mobile_connect_action">["action"];
@@ -53,8 +57,7 @@ const Auth = createSimpleContext({
     const [accountUsageState, setAccountUsageState] = createStore<{
       targetKey: string | null;
       data: AccountUsage | null;
-      refreshRevision: number;
-    }>({ targetKey: null, data: null, refreshRevision: 0 });
+    }>({ targetKey: null, data: null });
     let accountUsageRequestGeneration = 0;
     let accountUsageTarget: string | null = null;
     let accountUsageEventIds = new Set<string>();
@@ -202,10 +205,13 @@ const Auth = createSimpleContext({
 
     async function logoutCentralAccount(): Promise<void> {
       const analytics = desktopAnalytics.scope();
+      const signedOutId = signedInAccount()?.id;
       try {
         const state = await accountPort().auth.logout();
         analytics.track("account_sign_out", { result: "succeeded" });
+        clearServerLastOnline();
         applyCentralAuthState(state);
+        await forgetSignedOutAccount(signedOutId);
       } catch (error) {
         analytics.track("account_sign_out", {
           result: "failed",
@@ -213,6 +219,17 @@ const Auth = createSimpleContext({
         });
         throw error;
       }
+    }
+
+    async function forgetSignedOutAccount(accountId: string | undefined): Promise<void> {
+      const { accounts } = await accountPort()
+        .auth.getAccounts()
+        .catch(() => savedAccountsState());
+      const kept = [...accounts, signedInAccount()].flatMap((account) =>
+        account && account.id !== accountId ? [account.id] : [],
+      );
+      keepSavedSendsOf(kept);
+      keepFirstRunOf(kept);
     }
 
     async function updateAccountAvatar(image: AvatarImageInput | null): Promise<void> {
@@ -236,7 +253,6 @@ const Auth = createSimpleContext({
     }
 
     const accountUsage = () => accountUsageState.data;
-    const accountUsageRefreshRevision = () => accountUsageState.refreshRevision;
     const accountUsageTargetKey = () => accountUsageState.targetKey;
 
     function selectAccountUsageTarget(targetKey: string | null): void {
@@ -252,7 +268,6 @@ const Auth = createSimpleContext({
       accountUsageRequestGeneration += 1;
       setAccountUsageState((state) => {
         state.data = null;
-        state.refreshRevision += 1;
       });
     }
 
@@ -310,14 +325,15 @@ const Auth = createSimpleContext({
       return trackMobileConnect("code_shown", () => accountPort().auth.createMobileConnect());
     }
 
-    async function listMobileConnectedDevices(serverId: string) {
+    async function listMobileConnectedDevices(serverId: string, onThisComputer: boolean) {
       const devices = await accountPort().auth.listMobileConnectedDevices(serverId);
       const ids = new Set(devices.map((device) => device.sessionId));
       const known = knownMobileDevices;
       if (known?.serverId === serverId) {
         for (const id of ids) {
-          if (!known.ids.has(id))
-            desktopAnalytics.track("mobile_connect_action", { action: "connected", result: "succeeded" });
+          if (known.ids.has(id)) continue;
+          desktopAnalytics.track("mobile_connect_action", { action: "connected", result: "succeeded" });
+          if (onThisComputer) requestKeepAwakeOffer();
         }
       }
       knownMobileDevices = { serverId, ids };
@@ -346,7 +362,6 @@ const Auth = createSimpleContext({
       signedInAccount,
       visibleSignedInAccount,
       accountUsage,
-      accountUsageRefreshRevision,
       accountUsageTargetKey,
       selectAccountUsageTarget,
       invalidateAccountUsage,

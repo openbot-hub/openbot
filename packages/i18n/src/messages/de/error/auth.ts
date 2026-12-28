@@ -17,6 +17,7 @@ export const messages = {
   "error.auth.hostCredentialUnavailable":
     "Die Zugangsdaten des entfernten Hosts sind nicht verfügbar. Registriere den Host erneut.",
   "error.auth.codeNotVerified": "Der Anmeldecode konnte nicht überprüft werden.",
+  "error.auth.earlierCodeExpired": "Dieser Code ist abgelaufen. Verwende den Code aus deiner neuesten E-Mail.",
   "error.auth.serviceError": "Der Kontodienst hat einen Fehler zurückgegeben.",
   "error.auth.serviceUnreachable":
     "OpenBot konnte den Kontodienst nicht erreichen. Prüfe deine Verbindung und versuche es erneut.",
@@ -26,6 +27,9 @@ export const messages = {
   "error.auth.invalidServerClaim": "Der Kontodienst hat einen ungültigen Server-Code zurückgegeben.",
   "error.auth.invalidAccountDeletion": "Der Kontodienst hat einen ungültigen Status der Kontolöschung zurückgegeben.",
   "error.auth.codeNotSent": "OpenBot konnte den Anmeldecode nicht senden.",
+  "error.auth.computerLinkLimit": "Du hast diese E-Mail zu oft angefordert. Versuche es später erneut.",
+  "error.auth.computerLinkUnavailable": "Dieser Kontodienst kann keine E-Mails senden.",
+  "error.auth.computerLinkFailed": "OpenBot konnte die E-Mail nicht senden. Versuche es später erneut.",
   "error.auth.emailUndeliverable":
     "E-Mails an diese Adresse kommen nicht an. Prüfe die Adresse oder verwende eine andere E-Mail-Adresse.",
   "error.auth.hostedServerSessionProtected":

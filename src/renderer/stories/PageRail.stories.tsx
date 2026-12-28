@@ -86,6 +86,7 @@ const readFailedRows = accountUsageProviderRows({
       primary: { usedPercent: 28, windowDurationMins: 300, resetsAt: nowSeconds + 2 * 3_600 },
       secondary: { usedPercent: 15, windowDurationMins: 10_080, resetsAt: nowSeconds + 4 * 86_400 },
     },
+    { id: "claude", primary: null, secondary: null, readFailed: true, readFailedCause: "connection" },
     { id: "grok", primary: null, secondary: null, readFailed: true },
   ],
 });
@@ -215,10 +216,6 @@ function RailPreview(props: {
     if (!props.email) return undefined;
     return () => setCurrent("email");
   }
-  function crmConnectorsAction(): (() => void) | undefined {
-    if (!props.crm) return undefined;
-    return () => setCurrent("crm");
-  }
   const wallet = createMemo(
     () =>
       props.creditWallet ??
@@ -262,7 +259,7 @@ function RailPreview(props: {
           onSchedule={() => setCurrent("schedule")}
           onUsage={() => setCurrent("usage")}
           onCrm={crmAction()}
-          onCrmConnectors={crmConnectorsAction()}
+          onCrmConnectors={crmAction()}
           onEmail={emailAction()}
           emailNotice={props.emailNotice}
           onCredits={creditsAction()}

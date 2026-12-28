@@ -69,7 +69,7 @@ const nth = z
   .exactOptional();
 
 const browserTargetSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("ref"), ref: elementRef, revision }),
+  z.object({ kind: z.literal("ref"), ref: elementRef, revision: revision.describe("Required for kind=ref.") }),
   z.object({
     kind: z.literal("role"),
     role: nonBlankString(64),
@@ -286,13 +286,13 @@ export const BROWSER_TOOL_DEFINITIONS = [
   }),
   browserTool({
     name: "submit_secret",
-    description: `Fill a saved password or authenticator code with loginId from list_logins. Otherwise request secure input. Use otp for email or SMS. Select a method first and check a fresh snapshot. Never pass a secret. The user authorizes one submission to the shown origin. Use takeover for unclear methods or (without loginId) code lengths, recovery or nonnumeric codes, ${passkeysRefused ? "or " : "passkeys or "}bank approval. Use fill_card for cards.`,
+    description: `Fill a saved password or authenticator code with loginId from list_logins. Otherwise request secure input. Use otp for email or SMS. Select a method first and check a fresh snapshot. Never pass a secret. The user authorizes one submission to the shown origin. Use takeover for unclear methods or (without loginId) code lengths, recovery or symbol codes, ${passkeysRefused ? "or " : "passkeys or "}bank approval. Use fill_card for cards.`,
     shape: {
       tabId,
       method: z
         .enum(["password", "otp", "authenticator"])
         .describe(
-          "Selects the card: password for an account password; otp for a numeric email/SMS code; authenticator for a numeric authenticator-app code. Generic 2FA labels or masked inputs do not establish the method.",
+          "Selects the card: password for an account password; otp for an email/SMS code; authenticator for a numeric authenticator-app code. Generic 2FA labels or masked inputs do not establish the method.",
         ),
       targets: z
         .array(browserTargetSchema)
@@ -587,13 +587,12 @@ export const BROWSER_TOOL_DEFINITIONS = [
   }),
   browserTool({
     name: "recording_start",
-    description:
-      "Start a sandboxed video-only WebM recording of a tab. It stops automatically after 5 minutes or 100 MB.",
+    description: "Start a silent WebM recording of a tab. It ends at 5 minutes, 100 MB, submit_secret or fill_card.",
     shape: { tabId },
   }),
   browserTool({
     name: "recording_stop",
-    description: "Stop a tab recording and return the saved Downloads path and artifact metadata.",
+    description: "Stop a tab recording, or get one that ended. Returns the Downloads path and metadata.",
     shape: { tabId },
   }),
   browserTool({
@@ -658,6 +657,11 @@ export type BrowserToolArguments<Name extends BrowserToolCall["tool"]> = Extract
   { tool: Name }
 >["args"];
 
+export function parseBrowserToolCall<Name extends BrowserToolCall["tool"]>(
+  tool: Name,
+  value: unknown,
+): Extract<BrowserToolCall, { tool: Name }>;
+export function parseBrowserToolCall(tool: string, value: unknown): BrowserToolCall;
 export function parseBrowserToolCall(tool: string, value: unknown): BrowserToolCall {
   const definition = BROWSER_TOOL_DEFINITIONS.find((candidate) => candidate.name === tool);
   if (!definition) throw new Error(`Unknown browser tool: ${tool}`);

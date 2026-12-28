@@ -98,7 +98,9 @@ It does not change dictation, the agent’s reply model or how the agent answers
 Open the meeting card to read the last status. OpenBot waits up to 2 minutes for the page to load.
 It then allows 45 seconds for the guest form and 45 seconds for the request.
 If Meet does not show the form or confirm the request, check the link and the guest access settings.
+On Windows, OpenBot keeps the call page drawing while the computer is locked or its display is off. Chromium starts a page that loads then with no drawing, so OpenBot turns background throttling off again each time the call tab opens a page. Check this again after an Electron update.
 The host can admit the agent only after Meet shows the request. A timeout does not tell you why Meet stopped.
+The card shows “Live” when Meet shows a button that only the call has, such as captions. Without that button, the call page must stay without a waiting text for 3 seconds.
 If Meet refuses guest access, ask the host to check the meeting settings before you try again.
 After a failed request, send `try again`, `try again now`, or `Spróbuj ponownie` in the same agent chat.
 OpenBot uses the last link you sent if it is less than 30 minutes old and you have not changed the subject.
@@ -106,7 +108,7 @@ After you leave a call, use **Reconnect** on its transcript. If the original inv
 
 ## Check the meeting thread
 
-Run `bun run storybook --no-open` and use the local URL that it reports.
+Run `bun run storybook:static` and use the local URL that it reports.
 Run `bun scripts/meet-thread-e2e.ts --storybook=<url>` in a second terminal.
 The test uses sample meetings in the desktop renderer. It does not join a call or share files.
 It checks live thread protection, Retry, the archive, file previews, search and replies. It checks that the transcript has no file controls.
@@ -154,7 +156,7 @@ When one tile shows speech at least twice and no other tile shows speech, OpenBo
 The panel and copied text show that name. They show “Unknown speaker” for earlier lines, missing names and conflicting indicators.
 This is an estimate. A hidden tile, a shared microphone or a delay in Meet can give the wrong name. The panel and copied text use the agent’s guest name for its replies.
 The local test uses the WebRTC audio track.
-For Meet, the guest reads the Web Audio output before playback.
+For Meet, the guest reads the Web Audio output before playback. If Meet plays the call through `<audio>` elements, the guest reads the streams of those elements. It skips elements that are muted or at volume 0, and speech that Web Audio plays at the same time.
 A pause of about 0.85 seconds ends a segment. Continuous speech is split after about 9.6 seconds.
 The guest keeps up to eight segments while the model works. It still reads chat and checks who is present.
 If the queue fills, the transcript shows a gap after the last segment in the queue. Speech capture continues.
@@ -197,7 +199,7 @@ Sending a message in OpenBot does not reconnect to Meet or post the message in M
 On a phone, select **Open work thread** in the transcript to read the messages and open files.
 A reconnect from a saved transcript starts a new call. The first request in that call starts a new work thread.
 The meeting session cannot read your other chats, work folders or accounts. It cannot run commands.
-The agent uses its selected model. Public searches use Codex and require a connected ChatGPT provider in **Server settings > Providers**, also for an agent on a different provider.
+The agent uses its selected model. If you change the agent’s model, provider or account during a call, the next request and the private summary use the new choice. A reply that the agent already writes finishes on the previous model. Public searches use Codex and require a connected ChatGPT provider in **Server settings > Providers**, also for an agent on a different provider.
 If a search fails, the reply says why: ChatGPT is not connected, its usage limit is reached, too many searches are running, or the search did not finish.
 Say the public topic words in the request. The search tool accepts only words from that request.
 Each request can run two searches and make one file. The limit is 12 files per call.

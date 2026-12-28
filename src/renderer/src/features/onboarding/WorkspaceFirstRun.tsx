@@ -2,16 +2,19 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { AGENT_INSTRUCTIONS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-instructions-v1";
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
+import { runsOnThisComputer } from "@openbot/ui/features/servers/ServerRail";
 import { PAGE_RAIL_PINNABLE_PAGES, type PageRailPinnablePage } from "@openbot/ui/features/window/PageRail";
 import { useText } from "@openbot/ui/text";
 import { errorReference } from "@openbot/user-errors";
 import { createSignal, untrack } from "solid-js";
+import { desktopAnalytics } from "../../analytics";
 import { useLayout } from "../../layout";
 import { useNavigation } from "../../navigation";
 import { createScopeGuard } from "../../scope-lifetime";
 import { useAuth } from "../account/account-context";
 import { useAgents } from "../agents/agents-context";
 import { serverHasEmail } from "../email/email-access";
+import { startFirstMorning } from "../first-morning/first-morning-store";
 import { serverCanAdminister, serverRoleCanAdminister } from "../servers/server-capabilities";
 import { useServerSelection } from "../servers/server-selection";
 import { useServers } from "../servers/servers-context";
@@ -20,6 +23,7 @@ import { useUsage } from "../usage/usage-context";
 import { FirstRunChat } from "./FirstRunChat";
 import { FirstRunFlow, type FirstRunFlowProps } from "./FirstRunFlow";
 import { createFirstRunAgents } from "./first-run-agents";
+import { firstRunAnswersEvent } from "./first-run-analytics";
 import { type FirstRunAnswers, type FirstRunDraft, goalFocuses, isSetupStarted } from "./first-run-profile";
 import { readFirstChat, readSetupDraft, saveFirstChat, saveSetupDraft } from "./first-run-storage";
 import { type FirstChat, useSetup } from "./onboarding-context";
@@ -67,7 +71,8 @@ export function WorkspaceFirstRun(props: WorkspaceFirstRunProps) {
   const mobileConnect = {
     onCreateMobileConnect: auth.createMobileConnect,
     onCancelMobileConnect: auth.cancelMobileConnect,
-    onListMobileConnectedDevices: () => auth.listMobileConnectedDevices(serverId),
+    onListMobileConnectedDevices: () =>
+      auth.listMobileConnectedDevices(serverId, runsOnThisComputer(untrack(activeServer))),
   };
   const scopeIsCurrent = createScopeGuard();
   const emailAvailable = () => serverHasEmail(activeServer()) && usage.emailEnabled() === true;
@@ -133,10 +138,23 @@ export function WorkspaceFirstRun(props: WorkspaceFirstRunProps) {
           specialistIds: result.specialistIds,
           ...((resume ? resume.reviewOnly : result.guideReused) ? { after: new Date().toISOString() } : {}),
         });
+        if (result.newWorkspace && !resume)
+          startFirstMorning({ accountId: props.accountId, serverId, agentId: main.id, setupTask: answers.task });
       }
     };
+    const analytics = desktopAnalytics.scope();
+    const weeklyAsked = routinesAvailable();
     if (resume) openChat();
     else await setup.saveSetup(provider, result.model, journey, openChat);
+    if (!answers) return;
+    analytics.track(
+      "onboarding_answers",
+      firstRunAnswersEvent(answers, {
+        weeklyAsked,
+        agentCount: result.specialistIds.length,
+        resumed: resume !== undefined,
+      }),
+    );
   };
 
   if (resume) {

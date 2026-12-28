@@ -1,9 +1,10 @@
-import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { type AgentProviderId, isKeyOnlyProvider } from "@openbot/contracts/agent-providers";
+import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { refusesForApproval } from "./mcp-approval-relay";
 
 export const OPENCODE_SENDS_MCP_FORMS_SINCE: string | null = null;
 
 const CLIENT_CAPABILITIES_META = "io.modelcontextprotocol/clientCapabilities";
-const APPROVAL_REFUSAL_TEXTS = ["requires user confirmation", "CONFIRMATION_REQUIRED"];
 
 export function openCodeHidesMcpForms(version: string | null, sendsFormsSince: string | null): boolean {
   const current = version === null ? null : versionParts(version);
@@ -14,6 +15,29 @@ export function openCodeHidesMcpForms(version: string | null, sendsFormsSince: s
     if (part !== other) return part < other;
   }
   return false;
+}
+
+const LONG_HELD_CALL_MS = 180_000;
+const MINUTE_HELD_CALL_MS = 60_000;
+const UNKNOWN_HELD_CALL_MS = 30_000;
+const NO_HELD_CALL_MS = 0;
+
+const HELD_CALL_MS: Partial<Record<AgentProviderId, number>> = {
+  claude: LONG_HELD_CALL_MS,
+  codex: LONG_HELD_CALL_MS,
+  cline: MINUTE_HELD_CALL_MS,
+  cursor: MINUTE_HELD_CALL_MS,
+  grok: MINUTE_HELD_CALL_MS,
+  kimi: MINUTE_HELD_CALL_MS,
+  mistral: MINUTE_HELD_CALL_MS,
+  pi: MINUTE_HELD_CALL_MS,
+};
+
+export function heldCallLimitMs(provider: AgentProviderId | undefined, openCodeVersion: string | null): number {
+  if (provider && isKeyOnlyProvider(provider)) return MINUTE_HELD_CALL_MS;
+  if (provider !== "opencode") return (provider && HELD_CALL_MS[provider]) ?? UNKNOWN_HELD_CALL_MS;
+  const [major = 0] = (openCodeVersion === null ? null : versionParts(openCodeVersion)) ?? [];
+  return major >= 2 ? LONG_HELD_CALL_MS : NO_HELD_CALL_MS;
 }
 
 function versionParts(version: string): number[] | null {
@@ -74,10 +98,14 @@ export function approvalRefusalRewriter(
 
 type ExplainMessage = (message: DynamicRecord) => DynamicRecord;
 
-export function answerRewriter(contentType: string | null, explain: ExplainMessage): ApprovalRefusalRewriter {
+export function answerRewriter(
+  contentType: string | null,
+  explain: ExplainMessage,
+  jsonLimit = JSON_REWRITE_LIMIT,
+): ApprovalRefusalRewriter {
   const type = contentType?.toLowerCase() ?? "";
   if (type.includes("text/event-stream")) return eventStreamRewriter(explain);
-  if (type.includes("json")) return jsonRewriter(explain);
+  if (type.includes("json")) return jsonRewriter(explain, jsonLimit);
   return { push: (chunk) => chunk, end: () => "" };
 }
 
@@ -125,13 +153,13 @@ function explainedEvent(event: string, explain: ExplainMessage): string {
   return [...lines.filter((line) => !line.startsWith("data:")), `data: ${explained}`].join("\n");
 }
 
-function jsonRewriter(explain: ExplainMessage): ApprovalRefusalRewriter {
+function jsonRewriter(explain: ExplainMessage, limit: number): ApprovalRefusalRewriter {
   let pending: string | null = "";
   return {
     push: (chunk) => {
       if (pending === null) return chunk;
       pending += chunk;
-      if (pending.length <= JSON_REWRITE_LIMIT) return "";
+      if (pending.length <= limit) return "";
       const output = pending;
       pending = null;
       return output;
@@ -168,12 +196,4 @@ function explainedMessage(message: DynamicRecord, refusal: Refusal): DynamicReco
   if (refusal.readsText && isDynamicRecord(result) && result.isError === true && refusesForApproval(result.content))
     return { ...message, result: { ...result, content: [{ type: "text", text: refusal.explanation }] } };
   return message;
-}
-
-function refusesForApproval(content: unknown): boolean {
-  if (!Array.isArray(content)) return false;
-  return content.some((part) => {
-    const text = isDynamicRecord(part) ? part.text : undefined;
-    return isString(text) && APPROVAL_REFUSAL_TEXTS.some((refusal) => text.includes(refusal));
-  });
 }

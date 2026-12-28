@@ -5,11 +5,11 @@ import { isAgentTaskLimit } from "./ipc-agent-tasks";
 import {
   AGENT_DEFAULT_KEYS,
   type AgentAccess,
-  type AgentBackupModelChoice,
   type AgentBackupModels,
   type AgentDefaults,
   type AgentModelChoice,
   type AgentUsageLimitReturn,
+  agentBackupModelFields,
   isAgentAccess,
   isAgentBackupModels,
   isAgentDefaults,
@@ -158,15 +158,10 @@ function copyModelChoice({ provider, model, providerAccountId }: AgentModelChoic
   return { provider, model, ...(providerAccountId === undefined ? {} : { providerAccountId }) };
 }
 
-function copyBackupModelChoice(choice: AgentBackupModelChoice): AgentBackupModelChoice {
-  const { reasoningEffort } = choice;
-  return { ...copyModelChoice(choice), ...(reasoningEffort === undefined ? {} : { reasoningEffort }) };
-}
-
 function decodeBackupModels(value: unknown): AgentBackupModels | null {
   if (value === null) return null;
   if (!isAgentBackupModels(value)) throw new Error("Invalid backup models.");
-  return { automatic: value.automatic, order: value.order.map(copyBackupModelChoice) };
+  return agentBackupModelFields(value);
 }
 
 export function decodeAgentBackupModelSettings(value: unknown): AgentBackupModelSettings {
@@ -246,6 +241,26 @@ export function parseUpdateAgentPlanCardInput(value: unknown): UpdateAgentPlanCa
   if (!isDynamicRecord(value) || !isIdentifier(value.agentId) || !isBoolean(value.quickAcknowledgement))
     throw new Error("Invalid plan card setting.");
   return { agentId: value.agentId, quickAcknowledgement: value.quickAcknowledgement };
+}
+
+export interface AgentAutoContinueSettings {
+  autoContinue: boolean;
+}
+
+export interface UpdateAgentAutoContinueInput {
+  agentId: string;
+  autoContinue: boolean;
+}
+
+export function decodeAgentAutoContinueSettings(value: unknown): AgentAutoContinueSettings {
+  if (!isDynamicRecord(value) || !isBoolean(value.autoContinue)) throw new Error("Invalid auto continue setting.");
+  return { autoContinue: value.autoContinue };
+}
+
+export function parseUpdateAgentAutoContinueInput(value: unknown): UpdateAgentAutoContinueInput {
+  if (!isDynamicRecord(value) || !isIdentifier(value.agentId) || !isBoolean(value.autoContinue))
+    throw new Error("Invalid auto continue setting.");
+  return { agentId: value.agentId, autoContinue: value.autoContinue };
 }
 
 export interface AgentEmailSendSettings {
