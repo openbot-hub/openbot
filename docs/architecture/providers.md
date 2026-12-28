@@ -3113,6 +3113,9 @@ skips their executable version checks. Turning a provider on checks it again.
 the change while an agent uses the provider. New model assignments use the same lock.
 One lock covers the checks and the save of each on/off change. The start of a provider that is turned on
 runs after that lock is free, so a slow start does not hold the switches of the other providers.
+The answer to "on" comes after the save, while the provider still starts in the background: a joined
+desktop waits 15 s for an answer, and a start can take 30 s or more. Status events bring the result of the
+start. The start is not in the scope of the runtime, because the stop of the app waits for that scope.
 The switch is local IPC only; released Team API adapters stay unchanged. Remote
 clients receive the host's filtered model list.
 

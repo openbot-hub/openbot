@@ -9005,9 +9005,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   setProviderOn(provider: AgentProvider, on: boolean): Effect.Effect<AgentStatus, AgentLifecycleFailed> {
     const change = () => this.#providers.setProviderOn(provider, on);
     return this.#providerUseChanges.withPermit(on ? change() : this.#endpoints.runExclusive(change)).pipe(
-      Effect.flatMap((changed) =>
-        on && changed ? this.#providers.refreshProvider(provider) : Effect.sync(() => this.#providers.status()),
-      ),
+      Effect.tap((changed) => (on && changed ? this.#providers.startInBackground(provider) : Effect.void)),
+      Effect.map(() => this.#providers.status()),
       Effect.uninterruptible,
       toLifecycleFailed("setProviderOn"),
     );

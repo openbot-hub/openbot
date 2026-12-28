@@ -2381,6 +2381,14 @@ export class ProviderRuntime implements ProviderPort {
     return this.status();
   }).bind(this);
 
+  startInBackground(provider: AgentProvider): Effect.Effect<void> {
+    return this.refreshProvider(provider).pipe(
+      Effect.ignore,
+      Effect.forkDetach({ startImmediately: true }),
+      Effect.asVoid,
+    );
+  }
+
   readonly recheckMissingProviders = Effect.fn("ProviderRuntime.recheckMissingProviders")(function* (
     this: ProviderRuntime,
     request: MissingRecheckRequest,

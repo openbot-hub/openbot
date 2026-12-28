@@ -577,6 +577,7 @@ try {
   const pauseHermes = async () => {
     await writeFile(hermesBroken, "");
     await runCauseEffect(agents.setProviderOn("hermes", true));
+    await waitFor("the first Hermes start to fail", () => hermesRow()?.state === "error");
     for (let check = 0; check < 2; check += 1) await runCauseEffect(agents.refreshProviders({ automatic: true }));
     assert.equal(hermesRow()?.message, paused);
   };
