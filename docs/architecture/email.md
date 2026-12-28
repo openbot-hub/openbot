@@ -373,6 +373,8 @@ Drafts stay in the IMAP Drafts folder of the account. OpenBot keeps no copy in S
   part to each draft, so `isFormattedEmailHtml` (`packages/contracts`) looks for tags and attributes
   that the text does not keep, such as a table, a link, a picture or a `style`. An older client can
   still save over such a draft. The host then APPENDs the text copy and does not delete the original.
+  When the host leaves out the HTML of a draft, because it is too large to read or to send to a joined
+  client, it sets `truncated`, so the draft cannot be changed.
 - `email:delete-draft` deletes a draft. A send with `draft` deletes that draft after the server
   accepts the mail.
 - The composer and the reply box save 1.5 s after the last change, and at once when they close or the

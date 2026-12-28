@@ -5,13 +5,16 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createServer, type TLSSocket } from "node:tls";
-import { EMAIL_TEMPLATE_DESIGNS, type EmailMessage } from "@openbot/contracts/ipc";
+import { EMAIL_LIMITS, EMAIL_TEMPLATE_DESIGNS, type EmailMessage } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { editableDraft as editableOnPhone } from "../apps/mobile/src/features/email/compose/model/compose-reply";
 import { editableDraft as editableOnDesktop } from "../packages/ui/src/features/email/email-model";
+import { BoundedCache } from "../src/main/email/email-cache";
 import { writeDraft } from "../src/main/email/email-drafts";
 import { closeImap, connectImap, failureContext, imapSession } from "../src/main/email/email-imap";
+import { readThread } from "../src/main/email/email-read";
 import { mailHtml } from "../src/main/email/email-text";
+import { fittedThread } from "../src/main/team-api/route-email";
 import { type E2eStep, makeStep } from "./e2e-report";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/email-draft-formatting-e2e");
@@ -41,6 +44,20 @@ interface StoredDraft {
   uid: number;
   text: string;
   html: string | null;
+}
+
+function mimeSource({ text, html }: StoredDraft): string {
+  const part = (subtype: string, body: string) =>
+    `--b\r\nContent-Type: text/${subtype}; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n${body}\r\n`;
+  return [
+    "From: Me <me@northwind.test>",
+    "To: ada@example.test",
+    "Subject: Report",
+    'Content-Type: multipart/alternative; boundary="b"',
+    "",
+    `${part("plain", text)}${html === null ? "" : part("html", html)}--b--`,
+    "",
+  ].join("\r\n");
 }
 
 function literal(value: string): string {
@@ -106,6 +123,11 @@ class DraftServer {
           if (/HEADER\.FIELDS/iu.test(line))
             items.push(`BODY[HEADER.FIELDS (REFERENCES)] ${literal("References: <root@example.test>\r\n\r\n")}`);
           if (/BODY\.PEEK\[2\]/iu.test(line) && draft.html !== null) items.push(`BODY[2] ${literal(draft.html)}`);
+          const source = mimeSource(draft);
+          if (/RFC822\.SIZE/iu.test(line)) items.push(`RFC822.SIZE ${Buffer.byteLength(source)}`);
+          const range = /BODY\.PEEK\[\](?:<0\.(\d+)>)?/iu.exec(line);
+          if (range)
+            items.push(`BODY[]${range[1] ? "<0>" : ""} ${literal(source.slice(0, Number(range[1] ?? Infinity)))}`);
           write(`* ${index + 1} FETCH (${items.join(" ")})`);
         }
       }
@@ -219,7 +241,30 @@ function draftMessage(fields: Partial<EmailMessage>): EmailMessage {
 }
 
 function editable(fields: Partial<EmailMessage>): { desktop: boolean; phone: boolean } {
-  const message = draftMessage(fields);
+  return isEditable(draftMessage(fields));
+}
+
+async function readDrafts(): Promise<EmailMessage[]> {
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      const client = yield* connectImap({ account, password: "draft-password" }, false);
+      const session = imapSession(client, failureContext(account));
+      const thread = yield* readThread(
+        (_folderPath, use) => use(session),
+        account,
+        [{ folderPath: DRAFTS, uid: ORIGINAL_UID }],
+        { sent: null, drafts: DRAFTS, readsDrafts: true },
+        new BoundedCache(10),
+        { listedIds: null, empty: () => false },
+      );
+      yield* closeImap(client);
+      return thread.reads.map((read) => read.message);
+    }),
+  );
+}
+
+function isEditable(message: EmailMessage | undefined): { desktop: boolean; phone: boolean } {
+  assert.ok(message);
   return { desktop: editableOnDesktop(message) !== undefined, phone: editableOnPhone(message) !== undefined };
 }
 
@@ -272,6 +317,34 @@ try {
   await step("a failed read of the HTML keeps the original", async () => {
     mail.reset(UNFORMATTED["Gmail text"], true);
     assert.equal((await save([EDITED_TEXT]))[0]?.uid, ORIGINAL_UID);
+  });
+  await step("a draft with HTML that is too large to read cannot be changed", async () => {
+    mail.reset(`<div>${"a".repeat(EMAIL_LIMITS.html)}</div>`);
+    const [message] = await readDrafts();
+    assert.equal(message?.html, undefined);
+    assert.equal(message?.text, PLAIN_TEXT);
+    assert.deepEqual(isEditable(message), { desktop: false, phone: false });
+  });
+  await step("a draft that the host reads in full keeps its rule", async () => {
+    mail.reset(FORMATTED.table);
+    assert.deepEqual(isEditable((await readDrafts())[0]), { desktop: false, phone: false });
+    mail.reset(UNFORMATTED["Gmail text"]);
+    assert.deepEqual(isEditable((await readDrafts())[0]), { desktop: true, phone: true });
+  });
+  await step("a large thread of a joined server keeps the rule when the host leaves out the HTML", async () => {
+    const answer = (html: string) => {
+      const older = Array.from({ length: 8 }, () => draftMessage({ html: "a".repeat(250_000), draft: false }));
+      const { messages } = fittedThread({ messages: [draftMessage({ html }), ...older] });
+      const [draft] = messages;
+      assert.equal(draft?.html, undefined);
+      assert.equal(
+        messages.slice(1).some((message) => message.truncated),
+        false,
+      );
+      return isEditable(draft);
+    };
+    assert.deepEqual(answer(FORMATTED.table), { desktop: false, phone: false });
+    assert.deepEqual(answer(UNFORMATTED["Gmail text"]), { desktop: true, phone: true });
   });
   await step("an OpenBot template draft cannot be changed as text", async () => {
     const template = { design: EMAIL_TEMPLATE_DESIGNS[0], color: "#336699", logo: null, picture: null };
