@@ -512,6 +512,7 @@ const active = new Map();
 const threads = new Map();
 let reset = false;
 let balanceOnly = false;
+let steerable = null;
 let routing = false;
 const write = payload => console.log(JSON.stringify(payload));
 const clock = () => Date.now() + (Number(fs.existsSync(${JSON.stringify(clockOffsetFile)}) ? fs.readFileSync(${JSON.stringify(clockOffsetFile)}, "utf8") : "0") || 0);
@@ -602,6 +603,16 @@ function execute(thread, params, reply) {
       const marked = current.includes("silent-stall") ? { silentWithoutWork: true } : {};
       notify("error", { turnId, message: ${JSON.stringify(STALLED)}, causeCode: "stalled", stoppedBy: "openbot", ...marked });
       return finish("failed");
+    }
+    const hold = /hold-until-([a-z]+)/.exec(current)?.[1];
+    if (hold) {
+      steerable = turnId;
+      const release = () => {
+        if (!fs.existsSync(${JSON.stringify(join(root, "hold-"))} + hold)) return setTimeout(release, 25);
+        item({ type: "agentMessage", id: randomUUID(), phase: "final_answer", text: "Finished " + hold + "." });
+        finish("completed");
+      };
+      return release();
     }
     if (current.includes("held-turn")) {
       const release = () => {
@@ -706,6 +717,8 @@ function receive(request) {
     }
     case "turn/start":
       return execute(thread, params, reply);
+    case "turn/steer":
+      return steerable && active.has(steerable) ? reply({ turnId: steerable }) : fail(-32601, "Method not found: " + method);
     case "turn/interrupt":
       reply({});
       return active.get(params.turnId)?.("interrupted");
@@ -1013,7 +1026,9 @@ const teammateToolResult = z.object({
     )
     .default([]),
 });
-let codexTools: ((tool: string, args: unknown) => Promise<z.infer<typeof teammateToolResult>>) | null = null;
+let codexTools:
+  | ((tool: string, args: unknown, fromTurn?: boolean) => Promise<z.infer<typeof teammateToolResult>>)
+  | null = null;
 
 function answersCodexTools(client: InstanceType<typeof CodexAppServerClient>) {
   const answers = new Map<string, unknown>();
@@ -1025,12 +1040,14 @@ function answersCodexTools(client: InstanceType<typeof CodexAppServerClient>) {
   client.on("notification", ({ method, params }) => {
     if (method !== "turn/started" || !isDynamicRecord(params) || typeof params.threadId !== "string") return;
     const { threadId } = params;
-    codexTools = async (tool, args) => {
+    const ownTurnId = isDynamicRecord(params.turn) && typeof params.turn.id === "string" ? params.turn.id : "e2e-turn";
+    codexTools = async (tool, args, fromTurn = false) => {
+      const turnId = fromTurn ? ownTurnId : "e2e-turn";
       const id = `e2e-codex-tool-${randomUUID()}`;
       client.emit("request", {
         id,
         method: "item/tool/call",
-        params: { threadId, turnId: "e2e-turn", callId: id, namespace: "openbot", tool, arguments: args },
+        params: { threadId, turnId, callId: id, namespace: "openbot", tool, arguments: args },
       });
       const answer = await waitFor(`${tool} to answer`, () => answers.get(id));
       assert.ok(isDynamicRecord(answer) && Array.isArray(answer.contentItems), `${tool} answers with content.`);
@@ -5769,6 +5786,81 @@ try {
       await restart();
     }
   });
+
+  for (const runIn of ["chat", "default"] as const)
+    await check(`a routine reports a paused teammate and the other teammate's result (${runIn})`, async () => {
+      failing([]);
+      await deleteAgentsWithWaitingWork();
+      await restart();
+      const suffix = runIn;
+      const release = (name: string) => writeFileSync(join(root, `hold-${name}${suffix}`), "");
+      try {
+        const lead = await createCodex("Routine Lead");
+        const limited = await createCodex(`hold-until-note${suffix}`);
+        const other = await createCodex("Routine Other");
+        await runCauseEffect(
+          service.updateAgent({
+            agentId: limited.id,
+            provider: "grok",
+            model: GROK_MODEL,
+            backupModels: { automatic: false, order: [] },
+          }),
+        );
+        const routine = service.createRoutine({
+          agentId: lead.id,
+          name: "Ask both",
+          instruction: `hold-until-run${suffix}: ask both teammates.`,
+          active: false,
+          timezone: "UTC",
+          schedule: { kind: "daily", time: "09:00" },
+          ...(runIn === "chat" ? { runIn } : {}),
+        });
+        const earlierTools = codexTools;
+        const run = await runCauseEffect(service.testRoutine({ agentId: lead.id, routineId: routine.id }));
+        const callTool = await waitFor("the routine turn to start", () =>
+          codexTools === earlierTools ? null : codexTools,
+        );
+        await callTool("send_message", { recipientAgentIds: [limited.id], text: "case:grok-limit-429" }, true);
+        const asked = await callTool(
+          "send_message",
+          { recipientAgentIds: [other.id], text: `hold-until-other${suffix}` },
+          true,
+        );
+        release("run");
+        const noteDelivery = await waitFor("the note turn to run", () =>
+          mailbox
+            .unresolvedDeliveries()
+            .find(
+              ({ delivery }) =>
+                delivery.recipientAgentId === lead.id &&
+                delivery.sender.kind === "agent" &&
+                delivery.sender.agentId === limited.id &&
+                delivery.status === "running",
+            ),
+        );
+        release("other");
+        const joined = await waitFor("the other result to join the note turn", () =>
+          mailbox
+            .findDeliveriesByTurn(lead.id, noteDelivery.delivery.turnId ?? "")
+            .some(({ delivery }) => delivery.sender.kind === "agent" && delivery.sender.agentId === other.id),
+        );
+        assert.ok(joined && asked.deliveries[0], "One turn has the note and the other result.");
+        release("note");
+        await waitFor(
+          "the note turn to end",
+          () => mailbox.getDelivery(noteDelivery.delivery.id)?.delivery.status === "completed",
+        );
+        const reports = await waitFor("the report in the main chat", async () => {
+          const { messages } = await runCauseEffect(service.readConversation(lead.id));
+          const texts = messages.map(({ text }) => text).filter((text) => text.includes(`Finished note${suffix}.`));
+          return texts.length > 0 && texts;
+        });
+        return { run: run.status, reports };
+      } finally {
+        await deleteAgentsWithWaitingWork();
+        await restart();
+      }
+    });
 
   await check("a message that waits for a model change behind a side thread tells the sender why", async () => {
     failing([]);

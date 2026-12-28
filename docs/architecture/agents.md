@@ -3199,7 +3199,8 @@ account change holds the message, `queuedBecause` is `model-change`, with a `not
 When a usage limit stops a turn that already runs a teammate's request or handoff, the task goes back to the
 queue and the sender gets an OpenBot note with the provider and the reset time, when OpenBot knows it
 (`MailboxStore.tellRequestersOfLimitWait`, #43161). The note has no `replyToMessageId`, so it does not count as
-the answer. It goes to the chat, thread or external chat that gets the answer. The sender gets no note when a
+the answer. It goes to the chat, thread or external chat that gets the answer, and stores the turn that asked
+(`requestTurnId`), so a routine reports it like the answer. The sender gets no note when a
 backup model or another account takes the task at once, or when the sender waits at the same limit. A new try
 sends a second note only after new work, or when the reset time in the last note has passed. A note that the
 sender did not read yet is withdrawn when the task starts again or is cancelled.

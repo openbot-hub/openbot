@@ -4223,10 +4223,12 @@ export class MailboxStore {
         continue;
       const messaging = this.answerReturn([request.id], [requesterId], teammateId);
       const senderTaskId = this.teammateThreadOfRequest(teammateId, request.id);
+      const requestTurnId = this.#sourceTurnIds().get(request.id);
       yield* this.enqueue({
         sender: { kind: "agent", agentId: teammateId },
         ...(request.requesterIds ? { requesterIds: request.requesterIds } : {}),
         ...(messaging ? { messaging } : {}),
+        ...(requestTurnId ? { requestTurnId } : {}),
         recipientAgentIds: [requesterId],
         text: limitWaitNote(request, limit),
         replyToMessageId: null,
