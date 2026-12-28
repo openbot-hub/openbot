@@ -73,11 +73,12 @@ const oneTimeCodes = new Set<string>();
 
 interface SavedValues {
   pattern: RegExp | null;
+  tokenPattern: RegExp | null;
   values: readonly string[];
   labeledNumbers: RegExp | null;
 }
 
-const NO_SAVED_VALUES: SavedValues = { pattern: null, values: [], labeledNumbers: null };
+const NO_SAVED_VALUES: SavedValues = { pattern: null, tokenPattern: null, values: [], labeledNumbers: null };
 let savedValues = NO_SAVED_VALUES;
 let publishCheckValues = NO_SAVED_VALUES;
 let longestSpacedSecret = 0;
@@ -185,11 +186,22 @@ function rebuildSavedValues(): void {
   const numbers = [...secrets].filter((value) => SHORT_NUMBER.test(value) && !oneTimeCodes.has(value));
   const labeledOnly = new Set(numbers);
   const values = longestFirst([...secrets].filter((value) => !labeledOnly.has(value)));
-  savedValues = { pattern: valuePattern(values), values, labeledNumbers: numberPattern(numbers) };
+  savedValues = {
+    pattern: valuePattern(values),
+    tokenPattern: valuePattern(numbers.length > 0 ? [...values, LABELED_NUMBER] : values),
+    values,
+    labeledNumbers: numberPattern(numbers),
+  };
   longestSpacedSecret = longestSpacedValue(secrets);
   for (const forms of publishCheckGroups.values()) for (const form of forms) secrets.add(form);
   const checked = longestFirst(secrets);
-  publishCheckValues = { pattern: valuePattern(checked), values: checked, labeledNumbers: null };
+  const checkedPattern = valuePattern(checked);
+  publishCheckValues = {
+    pattern: checkedPattern,
+    tokenPattern: checkedPattern,
+    values: checked,
+    labeledNumbers: null,
+  };
 }
 
 function numberPattern(numbers: readonly string[]): RegExp | null {
@@ -198,7 +210,11 @@ function numberPattern(numbers: readonly string[]): RegExp | null {
   return new RegExp(`(?<!${edge})(?:${numbers.join("|")})(?!${edge})`, "gu");
 }
 
-function markLabeledNumbers(value: string, masksLonger: (start: number, end: number) => boolean): string {
+function markLabeledNumbers(
+  value: string,
+  longerValues: readonly string[],
+  masksLonger: (start: number, end: number) => boolean,
+): string {
   const pattern = savedValues.labeledNumbers;
   if (!pattern) return value;
   return value.replace(pattern, (number: string, start: number) => {
@@ -206,7 +222,7 @@ function markLabeledNumbers(value: string, masksLonger: (start: number, end: num
     const labeled =
       LABEL_BEFORE_NUMBER.test(value.slice(Math.max(0, start - LABEL_REACH), start)) ||
       LABEL_AFTER_NUMBER.test(value.slice(end, end + LABEL_REACH));
-    return labeled && !isInLongerValue(value, start, number, masksLonger) ? LABELED_NUMBER : number;
+    return labeled && !isInLongerValue(value, start, number, longerValues, masksLonger) ? LABELED_NUMBER : number;
   });
 }
 
@@ -214,9 +230,10 @@ function isInLongerValue(
   text: string,
   start: number,
   number: string,
+  longerValues: readonly string[],
   masksLonger: (start: number, end: number) => boolean,
 ): boolean {
-  return savedValues.values.some((longer) => {
+  return longerValues.some((longer) => {
     for (let offset = longer.indexOf(number); offset >= 0; offset = longer.indexOf(number, offset + 1)) {
       const from = start - offset;
       if (from >= 0 && text.startsWith(longer, from) && masksLonger(from, from + longer.length)) return true;
@@ -304,9 +321,10 @@ export function containsSecretBesidesSavedValues(value: string): boolean {
   return withSavedValues(NO_SAVED_VALUES, () => redact(value, true, "keep") !== value);
 }
 
-export function redactPostText(value: string): string {
+export function redactPostText(value: string, valuesMaskedLater: readonly string[] = []): string {
   const text = applyKeyFormatRules(value);
-  const marked = markLabeledNumbers(text, (start, end) => isWholeToken(text, start, end));
+  const longerValues = [...savedValues.values, ...valuesMaskedLater];
+  const marked = markLabeledNumbers(text, longerValues, (start, end) => isWholeToken(text, start, end));
   return maskWholeRegisteredSecrets(marked).replaceAll(LABELED_NUMBER, "[redacted]");
 }
 
@@ -380,14 +398,14 @@ function isWholeToken(value: string, start: number, end: number): boolean {
 type UnscannedText = "drop" | "keepPastScanBound" | "keep";
 
 function redact(value: string, emails: boolean, unscanned: UnscannedText = "drop"): string {
-  const marked = markRegisteredSecrets(markLabeledNumbers(value, () => true)).replaceAll(LABELED_NUMBER, VALUE_MARKER);
+  const marked = markRegisteredSecrets(markLabeledNumbers(value, savedValues.values, () => true));
   const redacted =
     redactSerializedJson(marked, emails) ?? applyTextRules(redactEmbeddedJson(marked, emails, unscanned), emails);
   return marked === value ? redacted : redacted.replace(MARKERS, "[redacted]");
 }
 
 function markRegisteredSecrets(value: string): string {
-  const { pattern } = savedValues;
+  const { tokenPattern: pattern } = savedValues;
   if (!pattern) return value;
   pattern.lastIndex = 0;
   const ranges: Array<{ start: number; end: number }> = [];
