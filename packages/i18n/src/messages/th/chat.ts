@@ -402,6 +402,7 @@ export const messages = {
   "chat.video.didNotComplete": "การสร้างวิดีโอไม่เสร็จสมบูรณ์",
   "chat.video.previewUnavailable": "วิดีโอที่สร้างไม่พร้อมใช้งาน",
   "chat.video.didNotLoad": "วิดีโอนี้โหลดไม่สำเร็จ",
+  "chat.video.noPicture": "OpenBot แสดงภาพของไฟล์นี้ไม่ได้ แต่ยังเล่นเสียงได้",
   "chat.video.play": "เล่นวิดีโอ",
   "chat.video.pause": "หยุดวิดีโอชั่วคราว",
   "chat.video.position": "ตำแหน่งวิดีโอ",

@@ -453,6 +453,7 @@ export const messages = {
   "chat.video.didNotComplete": "Die Videoerstellung wurde nicht abgeschlossen.",
   "chat.video.previewUnavailable": "Das erstellte Video ist nicht verfügbar.",
   "chat.video.didNotLoad": "Dieses Video wurde nicht geladen.",
+  "chat.video.noPicture": "OpenBot kann für diese Datei kein Bild anzeigen. Der Ton wird trotzdem abgespielt.",
   "chat.video.play": "Video abspielen",
   "chat.video.pause": "Video pausieren",
   "chat.video.position": "Videoposition",

@@ -551,6 +551,7 @@ export const messages = {
   "chat.video.didNotComplete": "Generowanie wideo nie zostało ukończone.",
   "chat.video.previewUnavailable": "Wygenerowane wideo jest niedostępne.",
   "chat.video.didNotLoad": "Nie udało się wczytać tego wideo.",
+  "chat.video.noPicture": "OpenBot nie może pokazać obrazu z tego pliku. Dźwięk nadal działa.",
   "chat.video.play": "Odtwórz wideo",
   "chat.video.pause": "Wstrzymaj wideo",
   "chat.video.position": "Pozycja wideo",

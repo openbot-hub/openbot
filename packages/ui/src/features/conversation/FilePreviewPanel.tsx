@@ -486,6 +486,9 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
             src={previewUrl() ?? undefined}
             name={title()}
             class={previewKind() === "audio" ? "file-preview-audio" : "file-preview-video"}
+            onOpenFile={
+              props.allowExternalOpen === false ? undefined : () => runToolbarAction("open", props.onOpenExternally)
+            }
           />
         </Show>
         <Show when={previewKind() === "spreadsheet"}>

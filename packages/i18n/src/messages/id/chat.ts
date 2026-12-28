@@ -440,6 +440,7 @@ export const messages = {
   "chat.video.didNotComplete": "Pembuatan video tidak selesai.",
   "chat.video.previewUnavailable": "Video yang dibuat tidak tersedia.",
   "chat.video.didNotLoad": "Video ini gagal dimuat.",
+  "chat.video.noPicture": "OpenBot tidak dapat menampilkan gambar untuk file ini. Suaranya tetap dapat diputar.",
   "chat.video.play": "Putar video",
   "chat.video.pause": "Jeda video",
   "chat.video.position": "Posisi video",

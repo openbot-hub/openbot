@@ -444,6 +444,7 @@ export const messages = {
   "chat.video.didNotComplete": "Video oluşturma tamamlanmadı.",
   "chat.video.previewUnavailable": "Oluşturulan video kullanılamıyor.",
   "chat.video.didNotLoad": "Bu video yüklenmedi.",
+  "chat.video.noPicture": "OpenBot bu dosya için görüntü gösteremiyor. Ses yine de çalınır.",
   "chat.video.play": "Videoyu oynat",
   "chat.video.pause": "Videoyu duraklat",
   "chat.video.position": "Video konumu",

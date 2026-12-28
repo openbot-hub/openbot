@@ -447,6 +447,7 @@ export const messages = {
   "chat.video.didNotComplete": "יצירת הסרטון לא הושלמה.",
   "chat.video.previewUnavailable": "הסרטון שנוצר לא זמין.",
   "chat.video.didNotLoad": "הסרטון הזה לא נטען.",
+  "chat.video.noPicture": "OpenBot לא יכול להציג תמונה עבור הקובץ הזה. הצליל עדיין מתנגן.",
   "chat.video.play": "הפעלת הסרטון",
   "chat.video.pause": "השהיית הסרטון",
   "chat.video.position": "מיקום בסרטון",

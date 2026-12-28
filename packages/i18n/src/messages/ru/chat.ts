@@ -546,6 +546,7 @@ export const messages = {
   "chat.video.didNotComplete": "Создание видео не завершено.",
   "chat.video.previewUnavailable": "Созданное видео недоступно.",
   "chat.video.didNotLoad": "Не удалось загрузить это видео.",
+  "chat.video.noPicture": "OpenBot не может показать изображение для этого файла. Звук воспроизводится.",
   "chat.video.play": "Воспроизвести видео",
   "chat.video.pause": "Приостановить видео",
   "chat.video.position": "Позиция в видео",

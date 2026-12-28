@@ -447,6 +447,7 @@ export const messages = {
   "chat.video.didNotComplete": "视频生成未完成。",
   "chat.video.previewUnavailable": "生成的视频不可用。",
   "chat.video.didNotLoad": "此视频未能加载。",
+  "chat.video.noPicture": "OpenBot 无法显示此文件的画面，但仍可播放声音。",
   "chat.video.play": "播放视频",
   "chat.video.pause": "暂停视频",
   "chat.video.position": "视频位置",

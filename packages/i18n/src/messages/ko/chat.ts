@@ -415,6 +415,7 @@ export const messages = {
   "chat.video.didNotComplete": "동영상 생성이 완료되지 않았습니다.",
   "chat.video.previewUnavailable": "생성된 동영상을 사용할 수 없습니다.",
   "chat.video.didNotLoad": "이 동영상을 불러오지 못했습니다.",
+  "chat.video.noPicture": "OpenBot에서 이 파일의 화면을 표시할 수 없습니다. 소리는 재생됩니다.",
   "chat.video.play": "동영상 재생",
   "chat.video.pause": "동영상 일시정지",
   "chat.video.position": "동영상 위치",
