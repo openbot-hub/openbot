@@ -2721,6 +2721,7 @@ export class TurnLifecycle {
     source: AgentClient,
     compactionFailure: string | null,
     mayBeFinished: boolean,
+    workContinues: boolean,
   ): boolean {
     const running = this.#runningTurns.get(turnId);
     if (
@@ -2752,7 +2753,8 @@ export class TurnLifecycle {
     const snapshot = this.#conversation.ensureSnapshot(agentId, this.#conversation.publicThreadId(agentId, threadId));
     const { messages } = snapshot;
     if (messages.some((message) => message.turnId === turnId && isAgentAnswer(message))) return false;
-    if (this.#failChannelTurnAfterSteps(agentId, turnId, source, deliveries, messages, running)) return true;
+    if (!workContinues && this.#failChannelTurnAfterSteps(agentId, turnId, source, deliveries, messages, running))
+      return true;
     const mayEndEmpty =
       continuesPlan || (!routineRunTurn(deliveries) && messages.some((message) => message.id === `${turnId}:plan`));
     if (mayEndEmpty && !repliesBeforeStepList) return false;
@@ -2987,7 +2989,7 @@ export class TurnLifecycle {
   ): boolean {
     if (
       !running.workedBesidesReaction ||
-      !NO_ANSWER_CHECKED_PROVIDERS.has(source.provider) ||
+      !CHANNEL_NO_ANSWER_CHECKED_PROVIDERS.has(source.provider) ||
       this.#noUpdateTurns.has(turnId) ||
       this.#hooks.hasOpenWait(
         agentId,
@@ -4221,6 +4223,7 @@ export class TurnLifecycle {
               source,
               getString(turn, "compactionFailure"),
               turn?.mayBeFinished === true,
+              turn?.workContinues === true,
             ));
         const status =
           ((reported === "failed" && this.#quietEmptyAnswers.has(turnId)) ||
@@ -9014,6 +9017,11 @@ const NO_ANSWER_CHECKED_PROVIDERS: ReadonlySet<AgentProviderId> = new Set([
   ...KEY_ONLY_PROVIDERS,
 ]);
 
+const CHANNEL_NO_ANSWER_CHECKED_PROVIDERS: ReadonlySet<AgentProviderId> = new Set([
+  ...NO_ANSWER_CHECKED_PROVIDERS,
+  "antigravity",
+]);
+
 const NARRATION_KEEPING_TOOLS = new Set([
   "messaging_history",
   "messaging_list_places",
@@ -9052,8 +9060,10 @@ function keepsChannelNote(item: DynamicRecord, completed: boolean): boolean {
   const threadItem = toThreadItem(item);
   if (threadItem === null) return false;
   if (isToolLoading(threadItem, openBotTool(threadItem))) return true;
-  if (threadItem.type === "toolCall" && PLAN_TOOL_NAMES.has((getString(threadItem, "name") ?? "").toLowerCase()))
-    return true;
+  if (threadItem.type === "toolCall") {
+    const name = getString(threadItem, "name") ?? "";
+    if (isStepListTool(name) || PLAN_TOOL_NAMES.has(name.toLowerCase())) return true;
+  }
   return keepsNarration(item, completed, CHANNEL_NOTE_KEEPING_TOOLS);
 }
 

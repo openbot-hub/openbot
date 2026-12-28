@@ -156,6 +156,10 @@ The phone gets this one from the host: `ChannelService` reports each marked fail
 `failed` with the `channel` rule, the level, the mutes and the away rule. It goes only to a phone
 with `channel-attention-v1`, and it carries the ID of the thread of that channel, so a tap opens the channel. A
 failure that an open app held goes out only when the task still shows it (`HostService.failedChannelWork`).
+A stop with an `unexpectedStop` mark takes the same path with `stopped` and the text `notification.workStopped`
+(#40360). After a restart, the host can settle the channel work before the push service listens. `AgentService` then
+keeps the newest 20 stops, and the push service takes them when it starts (`takeUnheardChannelStops`). A stop that a
+person already continued, reassigned or cancelled sends nothing.
 
 The title of a prompt, an approval or
 a takeover on a channel thread names the agent and the channel (`notification.channelTitle`), and a

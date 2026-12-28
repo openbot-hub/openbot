@@ -871,6 +871,7 @@ const GAME_BUILD_LIMIT = "4 minutes";
 const USER_SEND_RETRY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const LIVE_VOICE_RELAYED_LIMIT = 50;
 const DELIVERY_MARK_LIMIT = 200;
+const UNHEARD_CHANNEL_STOP_LIMIT = 20;
 
 function markDeliveries(marks: Set<string>, deliveryIds: readonly string[]): void {
   for (const deliveryId of deliveryIds) marks.add(deliveryId);
@@ -1134,6 +1135,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #announcedPoolRoom = "";
   #announcedWorkingAgentIds: ReadonlySet<string> = new Set();
   readonly #readWorkingAgentIds = new Set<string>();
+  #unheardChannelStops: readonly ChannelWorkFailure[] = [];
 
   constructor(options: AgentServiceOptions) {
     super();
@@ -2877,7 +2879,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           cause: failureMessages(error).map((message) => this.#mcp.redact(message)),
           pauseMs,
         }),
-      workFailed: (failure) => this.emit("channelWorkFailed", failure),
+      workFailed: (failure) => {
+        if (this.emit("channelWorkFailed", failure) || !failure.stopped) return;
+        this.#unheardChannelStops = [...this.#unheardChannelStops, failure].slice(-UNHEARD_CHANNEL_STOP_LIMIT);
+      },
     });
     this.#channelRequestReturns = new ChannelRequestReturns(this.channels, mailbox, {
       agentExists: (agentId) => this.#store.has(agentId),
@@ -3787,6 +3792,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         feedbackSent: (agentId, threadId, issue) => this.#checkSentFeedback(agentId, threadId, issue),
       },
     });
+  }
+
+  takeUnheardChannelStops(): readonly ChannelWorkFailure[] {
+    const stops = this.#unheardChannelStops;
+    this.#unheardChannelStops = [];
+    return stops;
   }
 
   getStatus(): AgentStatus {

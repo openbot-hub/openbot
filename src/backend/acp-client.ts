@@ -7837,15 +7837,19 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         complete: true,
       });
     if (commandWake && this.#threads.get(thread.id) === thread) this.#showCommandWait(thread, true);
-    this.emit("notification", {
-      method: "turn/completed",
-      params: { threadId: thread.id, turn: { id: turn.id, status, ...completedTurnFields } },
-    });
-    thread.activeTurn = null;
-    if (this.#threads.get(thread.id) !== thread) return;
     const earlier = this.#selfWakes.get(thread);
     const kept = earlier && Date.now() < earlier.until ? earlier : null;
     const keptWakes = Math.max(0, (kept?.left ?? 0) - endedCommandWake);
+    const workContinues = heldCommands.length > 0 || selfWakes + keptWakes > 0;
+    this.emit("notification", {
+      method: "turn/completed",
+      params: {
+        threadId: thread.id,
+        turn: { id: turn.id, status, ...completedTurnFields, ...(workContinues ? { workContinues: true } : {}) },
+      },
+    });
+    thread.activeTurn = null;
+    if (this.#threads.get(thread.id) !== thread) return;
     const repliedDuringCommand = turn.awaitedOwnReply && stillRunning !== "" ? 1 : 0;
     const commandOutlivesFailure = status === "failed" && !turn.abandoned && this.#earlierCommandRuns(thread);
     const keepsWait = !turn.stopped && (status === "completed" || commandOutlivesFailure);

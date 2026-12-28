@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   AGENT_PROVIDERS,
   type AgentModelOption,
+  CONVERSATION_PLAN_ITEM_TYPE,
   type ConversationMessage,
   PLAN_CONTINUATION_ITEM_TYPE,
   TURN_FAILURE_NOTICE_ITEM_TYPE,
@@ -593,6 +595,7 @@ interface RelayPlanContinuation {
   nextSteps: NextStepNotes[];
   chatAppAnswers: (string | null)[];
   shortReplies: ShortReplyChat[];
+  channelWork: ChannelWork[];
 }
 
 interface ShortReplyChat {
@@ -600,6 +603,14 @@ interface ShortReplyChat {
   status: string;
   shown: string[];
   errors: string[];
+}
+
+interface ChannelWork {
+  kind: string;
+  state: string;
+  error: string | null;
+  shown: string[];
+  failures: number;
 }
 
 const NOTHING_CONTINUED: RelayPlanContinuation = {
@@ -612,6 +623,7 @@ const NOTHING_CONTINUED: RelayPlanContinuation = {
   nextSteps: [],
   chatAppAnswers: [],
   shortReplies: [],
+  channelWork: [],
 };
 
 interface Report {
@@ -665,6 +677,7 @@ async function runRelayPlanContinuation(
     FAKE_LOG: log,
     FAKE_RELEASE: release,
     FAKE_VERSION: provider === "antigravity" ? ANTIGRAVITY_VERSION : CURSOR_VERSION,
+    ...(provider === "antigravity" ? { FAKE_AGENT_VERSION: ANTIGRAVITY_VERSION } : {}),
   });
   process.env.OPENBOT_CURSOR_PATH = executable;
   process.env.OPENBOT_ANTIGRAVITY_PATH = executable;
@@ -843,6 +856,53 @@ async function runRelayPlanContinuation(
       shortReplies.push(await readRepeatedResult());
       return { ...NOTHING_CONTINUED, shortReplies };
     }
+    const workInChannel = async (kind: string): Promise<ChannelWork[]> => {
+      const { id: agentId } = await createAgent(`Channel ${kind}`);
+      const person = { id: "local", name: "Alex" };
+      const channelId = randomUUID();
+      const command = (input: Parameters<typeof agents.channels.command>[0]) =>
+        runCauseEffect(agents.channels.command(input, person));
+      let failures = 0;
+      const count = () => {
+        failures += 1;
+      };
+      agents.on("channelWorkFailed", count);
+      await command({
+        type: "save",
+        operationId: randomUUID(),
+        channelId,
+        draft: { name: kind, title: "", instructions: "", members: [{ agentId }], leadAgentId: agentId },
+      });
+      await command({
+        type: "send",
+        operationId: randomUUID(),
+        channelId,
+        text: `CHANNELWORK ${kind}`,
+        recipientAgentId: agentId,
+        replyToMessageId: null,
+        attachmentDraftIds: [],
+      });
+      const settled = async () => {
+        const task = await waitForProvider(`the ${kind} channel task to end`, () =>
+          agents.channels.store.tasks(channelId).find(({ state }) => ["completed", "failed", "paused"].includes(state)),
+        );
+        const shown = agents.channels.store
+          .messages(channelId)
+          .filter(({ author, message }) => author.kind === "agent" && message.itemType !== CONVERSATION_PLAN_ITEM_TYPE)
+          .map(({ message }) => message.text.trim());
+        return { id: task.id, kind, state: task.state, error: task.error, shown, failures };
+      };
+      const { id: taskId, ...first } = await settled();
+      const runs = [first];
+      if (first.state === "failed") {
+        await writeFile(release, "");
+        await command({ type: "resume", operationId: randomUUID(), channelId, taskId, recipientAgentId: null });
+        const { id: _, ...second } = await settled();
+        runs.push(second);
+      }
+      agents.off("channelWorkFailed", count);
+      return runs;
+    };
     const nextSteps: NextStepNotes[] = [];
     if (finishCheck) {
       for (const kind of ["NOTES", "QUOTE", "PLAN", "PRICE"]) nextSteps.push(await readNotesTurns(kind));
@@ -851,7 +911,9 @@ async function runRelayPlanContinuation(
     if (provider === "antigravity") {
       for (const kind of ["STEPS", "OPENSTEPS", "CLOSEDSTEPS", "CLOSEDWORKEDSTEPS", "WORKEDSTEPS", "RESULTSTEPS"])
         nextSteps.push(await readNotesTurns(kind));
-      return { ...NOTHING_CONTINUED, nextSteps };
+      const channelWork: ChannelWork[] = [];
+      for (const kind of ["SUBAGENT", "COMMAND", "REPLY", "BLANK"]) channelWork.push(...(await workInChannel(kind)));
+      return { ...NOTHING_CONTINUED, nextSteps, channelWork };
     }
     const agent = await createAgent("Relay");
     const threadId = store.list().find((item) => item.id === agent.id)?.threadId;
@@ -934,6 +996,7 @@ async function runRelayPlanContinuation(
       teammateResult,
       nextSteps,
       shortReplies: [],
+      channelWork: [],
       chatAppAnswers,
       notes: shown
         .slice(turnStart + 1)
@@ -1502,6 +1565,19 @@ try {
     assert.deepEqual(phone, shown, `${kind}: the phone chat shows the reply before the last step list.`);
     assert.equal(preview, shown.at(-1), `${kind}: the preview shows the reply.`);
   }
+  const reply = "The notes say hello.";
+  const stepsWithoutAnswer = sourceText("error.provider.channelStepsWithoutAnswer", { provider: "Gemini" });
+  assert.deepEqual(
+    report.antigravityStepList.channelWork,
+    [
+      { kind: "SUBAGENT", state: "completed", error: null, shown: [], failures: 0 },
+      { kind: "COMMAND", state: "completed", error: null, shown: [reply], failures: 0 },
+      { kind: "REPLY", state: "completed", error: null, shown: [reply], failures: 0 },
+      { kind: "BLANK", state: "failed", error: stepsWithoutAnswer, shown: [], failures: 1 },
+      { kind: "BLANK", state: "completed", error: null, shown: [reply], failures: 1 },
+    ],
+    "Gemini: only a blank answer with no work left stops the channel task, and Continue runs it again.",
+  );
   for (const [provider, plan] of [
     ["Relay", report.relayPlanContinuation],
     ["Cursor", report.cursorPlanContinuation],
@@ -1558,7 +1634,6 @@ try {
   );
 
   const lateReads = new Map(report.cursorPlanContinuation.nextSteps.map((found) => [found.kind, found]));
-  const reply = "The notes say hello.";
   for (const [kind, shown, preview, step] of [
     ["OPENREAD", [reply], reply, "unfinished"],
     ["DONEREAD", [], "READ DONEREAD", "finished"],
