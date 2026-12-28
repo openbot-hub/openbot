@@ -27,6 +27,8 @@ import type { PartialUpload, TeamWebRtcHeldUploads } from "./team-webrtc-held-up
 const FILE_CHUNK_BYTES = 60 * 1024;
 const FILE_PART_BYTES = FILE_CHUNK_BYTES * 16;
 const ACK_INTERVAL_BYTES = 1024 * 1024;
+// A slow upload can take longer than the sender's 60-second idle timeout to reach 1 MiB.
+const ACK_INTERVAL_MS = 20_000;
 export const TRANSFER_RESUME_MILLISECONDS = 10 * 60_000;
 const STOPPED_WATCH_MILLISECONDS = 60_000;
 const SPOOL_BYTES = TEAM_PROTOCOL_V2_MAX_FILE_SET_BYTES + TEAM_PROTOCOL_V2_MAX_FILE_BYTES;
@@ -76,6 +78,7 @@ interface IncomingTransfer {
   file: FileHandle;
   received: number;
   lastAcknowledged: number;
+  lastAcknowledgedAt: number;
 }
 
 interface OutgoingTransfer {
@@ -734,7 +737,13 @@ export class TeamWebRtcFileTransfer {
     for (const watch of this.#watches)
       if (watch.peerId === peerId && watch.transferId === chunk.transferId)
         watch.onProgress(transfer.received, transfer.size);
-    if (transfer.received === transfer.size || transfer.received - transfer.lastAcknowledged >= ACK_INTERVAL_BYTES) {
+    const now = Date.now();
+    if (
+      transfer.received === transfer.size ||
+      transfer.received - transfer.lastAcknowledged >= ACK_INTERVAL_BYTES ||
+      now - transfer.lastAcknowledgedAt >= ACK_INTERVAL_MS
+    ) {
+      transfer.lastAcknowledgedAt = now;
       transfer.lastAcknowledged = transfer.received;
       yield* this.#acknowledge(transfer);
     }
@@ -786,6 +795,7 @@ export class TeamWebRtcFileTransfer {
       file,
       received,
       lastAcknowledged: received,
+      lastAcknowledgedAt: Date.now(),
     };
     this.#incoming.set(key, transfer);
     this.#scheduleExpiration(key);
