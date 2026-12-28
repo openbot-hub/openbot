@@ -267,6 +267,9 @@ const COMPUTER_USE_NOTE = `A computer marked Computer Use also lets you control 
 export const MACOS_UNRESOLVED_WINDOW_RULE =
   "When a read has degraded_reason ax_window_unresolved, or a pixel action is refused with reason window_never_read, the driver kept no screenshot frame for that window: call get_window_state on it again with include_accessibility_tree false and include_screenshot true, and take x,y from that screenshot.";
 
+export const WINDOWS_FRONT_TIME_RULE =
+  "When a window is not in front, one foreground run_steps or run_script call can keep it in front for 2 seconds in total, and for 250 ms without input. Then the driver stops after some steps ran. So use delay_ms 100 or less and at most 5 steps in a foreground call. When the steps need longer waits or more time, call bring_to_front with the pid and window_id first: then these limits do not apply.";
+
 const WINDOWS_COVERED_BROWSER_NOTE =
   "On a Windows computer, a window picture of Chrome, Edge or another Chromium app can show a blank page while other windows cover the app, with no error. Take it without screenshot_out_file, and look at it before you attach or describe it. When the page is blank, use get_browser_state with include_screenshot true, or bring_to_front and a new window picture; the app needs about a second to draw, so try that picture twice. When it stays blank, do not send it: ask the person to uncover that window.";
 
@@ -286,7 +289,7 @@ export function userComputerTurnNote(computers: readonly ClientComputerInfo[]): 
     "Your own shell, files and browser are on the server, not on these computers. Use user_computer when the person asks about their computer, its files, apps or browser. A denied action is final.",
     ...(computers.some((computer) => computer.computerUse) ? [COMPUTER_USE_NOTE] : []),
     ...(computers.some((computer) => computer.computerUse && computer.platform === "win32")
-      ? [WINDOWS_COVERED_BROWSER_NOTE]
+      ? [WINDOWS_COVERED_BROWSER_NOTE, `For Computer Use on Windows: ${WINDOWS_FRONT_TIME_RULE}`]
       : []),
     ...(computers.some((computer) => computer.computerUse && computer.platform === "darwin")
       ? [`For Computer Use on a Mac: ${MACOS_UNRESOLVED_WINDOW_RULE}`]

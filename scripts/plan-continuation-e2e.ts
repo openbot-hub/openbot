@@ -1635,6 +1635,9 @@ try {
     "Understood. I will do it now.",
     "Recebido. Vou corrigir o parser agora.",
     "¡Entendido! Voy a corregir el parser ahora.",
+    "I'll go ahead and publish the image.",
+    "Vou usar o navegador para publicar a imagem.",
+    "Entendido. Voy a publicar la imagen, con un texto corto.",
   ])
     await check(
       `a teammate that only answers "${acknowledgement}" works once more and returns its result`,
@@ -1664,16 +1667,19 @@ try {
   await check(
     "an acknowledgement sent with send_message also gets one more turn, and its result goes back",
     async () => {
-      const acknowledgement = "On it.";
       const sends = (text: string) => ({
         tool: "send_message",
         arguments: { recipientAgentIds: ["$REQUESTER"], text, replyToMessageId: "$REQUEST", expectsReply: false },
       });
       const results: string[][] = [];
-      for (const last of [
-        { steps: [], commands: ["fix parser"], answer: DELEGATED_RESULT },
-        { steps: [], commands: ["fix parser"], calls: [sends(DELEGATED_RESULT)], answer: "Sent." },
-      ] satisfies FakeTurn[]) {
+      const cases: [string, FakeTurn][] = [
+        ["On it.", { steps: [], commands: ["fix parser"], answer: DELEGATED_RESULT }],
+        [
+          "Vou publicar a imagem agora.",
+          { steps: [], commands: ["fix parser"], calls: [sends(DELEGATED_RESULT)], answer: "Sent." },
+        ],
+      ];
+      for (const [acknowledgement, last] of cases) {
         const { turnsOfWorker, toLead, idle } = await delegate("Sent", [
           { steps: [], showsCalls: true, calls: [sends(acknowledgement)], answer: "I told the lead." },
           last,
@@ -1763,6 +1769,20 @@ try {
       [{ steps: [], answer: "Entendido. El parser falla en la línea 40." }, true],
       [{ steps: [], answer: "Entendido. Ya corregido el parser." }, true],
       [{ steps: [], answer: "Recibido. No voy a borrar esa base de datos: es la de producción." }, true],
+      [{ steps: [], answer: "I'll publish the image when the client confirms." }, true],
+      [{ steps: [], answer: "The limit is 5 per day. I'll use the second key." }, true],
+      [{ steps: [], answer: "Preparei a imagem, com um texto curto." }, true],
+      [{ steps: [], answer: "Preparé la imagen, con un texto corto." }, true],
+      [{ steps: [], answer: "I'll take option B." }, true],
+      [{ steps: [], answer: "I'll publish the image in the morning." }, true],
+      [{ steps: [], answer: "Vou usar a opção B para o deploy." }, true],
+      [{ steps: [], answer: "Voy a revisar el parser esta tarde." }, true],
+      [{ steps: [], answer: "I'll publish the image in two hours." }, true],
+      [{ steps: [], answer: "Vou publicar a imagem em uma hora." }, true],
+      [{ steps: [], answer: "Voy a publicar la imagen en una hora." }, true],
+      [{ steps: [], answer: "I'll publish the image at five." }, true],
+      [{ steps: [], answer: "Vou publicar a imagem às duas." }, true],
+      [{ steps: [], answer: "I'll fix it. In production the key expired." }, true],
     ];
     const question = await delegate("Asked", [{ steps: [], answer: "I'm fixing the login bug." }], true, {
       request: "What are you working on?",

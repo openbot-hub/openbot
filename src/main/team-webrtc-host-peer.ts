@@ -336,7 +336,8 @@ export class TeamWebRtcHostPeer {
   readonly #responsesInFlight = new Map<string, Fiber.Fiber<string, RemoteWorkflowError>>();
   readonly #inlineBodies = new Map<string, number>();
   #inlineBodyBytes = 0;
-  readonly #events: QueuedEvent[] = [];
+  readonly #events: (QueuedEvent | undefined)[] = [];
+  #eventHead = 0;
   #eventCharacters = 0;
   #peerCapabilities = new Set<string>();
   #peerId: string | null = null;
@@ -530,8 +531,7 @@ export class TeamWebRtcHostPeer {
   ): Effect.fn.Return<void, RemoteWorkflowError, HostPeerTransport> {
     if (peerId !== this.#peerId) return;
     if (connection.sessionId === this.#localSessionId && this.#localSessionToken) return;
-    this.#events.splice(0);
-    this.#eventCharacters = 0;
+    this.#clearEvents();
     this.#forgetResponses();
     this.#nextEventSequence = 1;
     this.#eventResetPending = false;
@@ -1293,7 +1293,7 @@ export class TeamWebRtcHostPeer {
     });
     socket.on("message", (data, binary) => {
       if (binary || !this.#peerId) return;
-      const sequence = this.#nextEventSequence + this.#events.length;
+      const sequence = this.#nextEventSequence + this.#queuedEventCount();
       const raw = data.toString();
       if (raw.startsWith('{"type":"sync-')) {
         if (Number.isSafeInteger(sequence) && sequence >= 1) {
@@ -1401,18 +1401,49 @@ export class TeamWebRtcHostPeer {
     }
   }
 
+  #queuedEventCount(): number {
+    return this.#events.length - this.#eventHead;
+  }
+
+  #clearEvents(): void {
+    this.#events.length = 0;
+    this.#eventHead = 0;
+    this.#eventCharacters = 0;
+  }
+
+  #shiftEvent(): QueuedEvent | undefined {
+    if (this.#eventHead >= this.#events.length) return undefined;
+    const queued = this.#events[this.#eventHead];
+    this.#events[this.#eventHead] = undefined;
+    this.#eventHead += 1;
+    if (this.#eventHead >= this.#events.length) {
+      this.#events.length = 0;
+      this.#eventHead = 0;
+    } else if (this.#eventHead >= 64 && this.#eventHead * 2 >= this.#events.length) {
+      this.#events.splice(0, this.#eventHead);
+      this.#eventHead = 0;
+    }
+    return queued;
+  }
+
   #queueEvent(event: QueuedEvent): void {
-    const index =
-      event.latestState === null ? -1 : this.#events.findIndex((queued) => queued.latestState === event.latestState);
+    let index = -1;
+    if (event.latestState !== null) {
+      for (let current = this.#eventHead; current < this.#events.length; current += 1) {
+        if (this.#events[current]?.latestState === event.latestState) {
+          index = current;
+          break;
+        }
+      }
+    }
     const [replaced] = index === -1 ? [] : this.#events.splice(index, 1);
     if (replaced) this.#eventCharacters -= replaced.frame.length;
     if (
-      this.#events.length >= MAXIMUM_BUFFERED_EVENTS ||
+      this.#queuedEventCount() >= MAXIMUM_BUFFERED_EVENTS ||
       this.#eventCharacters + event.frame.length > MAXIMUM_BUFFERED_EVENT_CHARACTERS
     ) {
-      if (this.#events.length > 0) this.#eventResetPending = true;
-      this.#events.splice(0);
-      this.#eventCharacters = 0;
+      if (this.#queuedEventCount() > 0) this.#eventResetPending = true;
+      this.#clearEvents();
     }
     this.#events.push(event);
     this.#eventCharacters += event.frame.length;
@@ -1485,12 +1516,12 @@ export class TeamWebRtcHostPeer {
       );
     while (this.#localSessionId === sessionId && this.#peerId) {
       const peerId = this.#peerId;
-      const queued = this.#events.shift();
+      const queued = this.#shiftEvent();
       if (!queued) break;
       this.#eventCharacters -= queued.frame.length;
       const sequence = this.#nextEventSequence++;
       if (this.#eventResetPending) {
-        if (this.#events.length > 0) continue;
+        if (this.#queuedEventCount() > 0) continue;
         const reset = encodeTeamProtocolV2Frame({ version: 2, type: "event-reset", nextSequence: sequence });
         this.#eventResetPending = false;
         const resetSent = yield* send(peerId, reset);

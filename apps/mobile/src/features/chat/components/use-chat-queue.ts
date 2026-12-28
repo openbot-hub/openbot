@@ -453,6 +453,7 @@ export function useChatQueue(
       error:
         error?.text ?? (query.error ? text.errorMessage(query.error, text.t("mobile.chat.queue.loadFailed")) : null),
       errorCause: error ? error.cause : (query.error ?? undefined),
+      loaded: query.data !== undefined,
       loading: online && query.isPending,
       canEdit: canEditQueue,
       canRunAsThread,

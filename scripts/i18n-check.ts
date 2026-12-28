@@ -217,13 +217,17 @@ const outOfOrder: string[] = [];
 const fix = process.argv.includes("--fix");
 
 if (fix) writeHantCatalog();
-const { NATIVE_NAMES_FILE, nativeNamesStale, writeNativeNames } = await import("./mobile-native-names");
+const { NATIVE_NAMES_FILE, WEAR_TEXT_FOLDER, nativeNamesStale, writeNativeNames } = await import(
+  "./mobile-native-names"
+);
 
 if (fix) {
   writeNativeNames();
 } else {
   if (nativeNamesStale()) {
-    failures.push(`${NATIVE_NAMES_FILE} is not made from the catalog. Run \`bun run i18n:check --fix\`.`);
+    failures.push(
+      `${NATIVE_NAMES_FILE} or ${WEAR_TEXT_FOLDER}/values*/watch_text.xml is not made from the catalog. Run \`bun run i18n:check --fix\`.`,
+    );
   }
   for (const path of staleHantFiles()) {
     failures.push(`${path} is not made from ${HANT_SOURCE_LOCALE}. Run \`bun run i18n:check --fix\`.`);

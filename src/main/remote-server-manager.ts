@@ -6,13 +6,13 @@ import { basename, dirname, join } from "node:path";
 import type { AccountLivePresence } from "@openbot/contracts/account-live";
 import { isValidAvatarImage } from "@openbot/contracts/avatar-images";
 import type { BillingPlanId } from "@openbot/contracts/billing";
-import { PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
 import { FEEDBACK_CHECK_CAPABILITY, feedbackChatPath } from "@openbot/contracts/feedback";
 import {
   isStudioHistoryResult,
   type StudioHistoryInput,
   type StudioHistoryResult,
 } from "@openbot/contracts/game-studio";
+import { PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import { type InviteLinkOptions, type InviteLinkPayload, parseInviteUrl } from "@openbot/contracts/invite-links";
 import type {
   AgentEvent,
@@ -107,7 +107,10 @@ import {
   decodeAgentVoicesSnapshot,
 } from "@openbot/contracts/team-protocol/agent-voices-v1";
 import { AGENT_WAITS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-waits-v1";
-import { ATTACHMENT_PREVIEW_CAPABILITY } from "@openbot/contracts/team-protocol/attachment-preview-v1";
+import {
+  ATTACHMENT_PREVIEW_CAPABILITY,
+  attachmentPosterPath,
+} from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import {
   ATTACHMENT_RANGES_CAPABILITY,
   attachmentRangePath,
@@ -357,6 +360,7 @@ export interface DevelopmentRemoteServerConnection {
 
 const REMOTE_DUPLICATION_TIMEOUT_MS = TEAM_WEBRTC_REMOTE_REQUEST_TIMEOUT_MILLISECONDS;
 const REMOTE_DESKTOP_SESSION_HTTP_TIMEOUT_MS = 60_000;
+const ATTACHMENT_POSTER_TIMEOUT_MS = 60_000;
 export const AGENT_IMPORT_UPLOAD_TIMEOUT_MS = TEAM_WEBRTC_REMOTE_REQUEST_TIMEOUT_MILLISECONDS;
 const INSTANCE_TRANSFER_PART_TIMEOUT_MS = 3 * 60_000;
 const INSTANCE_TRANSFER_PART_IDLE_MS = 90_000;
@@ -1344,6 +1348,10 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#chatWindowServerIds = serverIds;
     this.#events.setChatWindowServers(serverIds);
     for (const serverId of serverIds) this.sync.activate(serverId);
+  }
+
+  knowsCapabilities(serverId: string): boolean {
+    return !!this.#connections.compatibilityFor(serverId)?.negotiatedProtocol;
   }
 
   supportsCapability(serverId: string, capability: TeamCurrentCapability): boolean {
@@ -3092,6 +3100,37 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
           true,
         )
         .pipe(Effect.catch(() => this.downloadAttachment(attachmentId, serverId, true)));
+    },
+    (operation) => this.#owned(operation),
+  ).bind(this);
+
+  readonly downloadAttachmentPoster = Effect.fn("RemoteManager.downloadAttachmentPoster")(
+    function* (
+      this: RemoteServerManager,
+      attachmentId: string,
+      serverId: string,
+    ): Effect.fn.Return<RemoteAttachment | null, RemoteWorkflowError, RemoteRequest> {
+      if (!this.supportsCapability(serverId, ATTACHMENT_PREVIEW_CAPABILITY)) return null;
+      const server = yield* remoteDecode(() => this.#store.require(serverId));
+      const path = attachmentPosterPath(attachmentId);
+      return yield* this.#attachmentPreviews.get(
+        server.id,
+        path,
+        () =>
+          this.#owned(
+            Effect.gen({ self: this }, function* () {
+              const url = new URL(path, server.apiUrl);
+              const response = yield* this.#client.fetch(server, url, {}, false, ATTACHMENT_POSTER_TIMEOUT_MS);
+              yield* this.#rejectHostError(response, url);
+              return {
+                bytes: yield* remoteCall(() => response.arrayBuffer().then((buffer) => new Uint8Array(buffer))),
+                name: attachmentId,
+                mimeType: response.headers.get("content-type") ?? "application/octet-stream",
+              };
+            }),
+          ),
+        true,
+      );
     },
     (operation) => this.#owned(operation),
   ).bind(this);

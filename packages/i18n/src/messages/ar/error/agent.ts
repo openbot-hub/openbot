@@ -232,6 +232,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "الحمولة أطول من {limit} حرف.",
   "error.agent.automationRateLimited":
     "شغّلت السكربتات المحلية المهام الدورية لهذا الوكيل {limit} مرة في الساعة الأخيرة. أعد المحاولة لاحقًا.",
+  "error.agent.workspaceOnlyNeedsMac":
+    "مع هذا المزوّد، لا يتوفّر خيار «مساحة العمل فقط» إلا على macOS. اختر «السؤال أولًا» أو «وصول كامل» في إعدادات الوكيل.",
   "error.agent.workspaceOnlyMacOnly":
     "خيار «مساحة العمل فقط» متاح لهذا المزوّد على macOS فقط. اختر الوصول الكامل في إعدادات الوكيل.",
   "error.agent.lowMemory":

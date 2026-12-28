@@ -47,7 +47,8 @@ interface Entry {
 }
 
 export function createWebAttachmentMedia(
-  remote: Pick<WebWorkspaceRuntime, "download"> & Partial<Pick<WebWorkspaceRuntime, "downloadPreview">>,
+  remote: Pick<WebWorkspaceRuntime, "download"> &
+    Partial<Pick<WebWorkspaceRuntime, "downloadPreview" | "downloadPoster">>,
   hostId: () => string,
   urls: { create(blob: Blob): string; revoke(url: string): void } = {
     create: (blob) => URL.createObjectURL(blob),
@@ -108,23 +109,38 @@ export function createWebAttachmentMedia(
   const limitFor = (type: string, size: "thumbnail" | "generated") =>
     playableMediaKind(type) ? mediaBytes : size === "generated" ? WEB_GENERATED_IMAGE_BYTES : WEB_THUMBNAIL_BYTES;
 
-  async function download(attachment: AttachmentSummary, type: string, limit: number, key: string, copy = false) {
+  async function keepDownload(
+    limit: number,
+    key: string,
+    queue: typeof limited,
+    fetchFile: () => Promise<WebFile>,
+    entry: (file: WebFile, bytes: Uint8Array<ArrayBuffer>) => Entry | null,
+  ) {
     const started = generation;
-    return (copy ? copyLimited : limited)(async () => {
+    return queue(async () => {
       try {
         if (generation !== started) return false;
-        const file: WebFile =
-          copy && remote.downloadPreview
-            ? await remote.downloadPreview(attachment.id)
-            : await remote.download(attachment.id);
+        const file = await fetchFile();
         const bytes = base64ToBytes(file.base64);
         if (bytes.byteLength > limit || generation !== started) return false;
-        store(key, entryFor(attachment, copy && SHOWN_MEDIA_TYPES.has(file.mimeType) ? file.mimeType : type, bytes));
+        const kept = entry(file, bytes);
+        if (!kept) return false;
+        store(key, kept);
         return true;
       } catch {
         return false;
       }
     });
+  }
+
+  function download(attachment: AttachmentSummary, type: string, limit: number, key: string, copy = false) {
+    return keepDownload(
+      limit,
+      key,
+      copy ? copyLimited : limited,
+      () => (copy && remote.downloadPreview ? remote.downloadPreview(attachment.id) : remote.download(attachment.id)),
+      (file, bytes) => entryFor(attachment, copy && SHOWN_MEDIA_TYPES.has(file.mimeType) ? file.mimeType : type, bytes),
+    );
   }
 
   const loadOnce = (key: string, start: () => Promise<boolean>) => {
@@ -166,6 +182,23 @@ export function createWebAttachmentMedia(
     });
     return copiesKnown;
   };
+  const posterKey = (host: string, attachmentId: string) => `${host}:poster:${attachmentId}`;
+  const loadPoster = async (attachment: AttachmentSummary): Promise<boolean> => {
+    const { downloadPoster } = remote;
+    if (!downloadPoster || !copies) return false;
+    if (copies() === undefined) await whenCopiesKnown();
+    if (disposed || !copies()) return false;
+    const key = posterKey(currentHost(), attachment.id);
+    return loadOnce(key, () =>
+      keepDownload(
+        WEB_COPY_BYTES,
+        key,
+        copyLimited,
+        () => downloadPoster(attachment.id),
+        (file, bytes) => (file.mimeType === "image/jpeg" ? entryFor(attachment, file.mimeType, bytes) : null),
+      ),
+    );
+  };
   const fullUrl = (id: string) => shownUrl(`${hostId()}:${id}`);
   const load = (
     attachment: AttachmentSummary,
@@ -198,12 +231,19 @@ export function createWebAttachmentMedia(
     mediaLimit: mediaBytes,
   };
 
+  const posters = {
+    posterUrl: (id: string) => shownUrl(posterKey(hostId(), id)),
+    loadPoster,
+  };
+
   return {
     ...limits,
+    ...posters,
     url: fullUrl,
     copyUrl: (id) => shownUrl(copyKey(hostId(), id)),
     withCopies: {
       ...limits,
+      ...posters,
       thumbnailLimitFor: (attachment) =>
         remote.downloadPreview && copies && copies() !== false && hasCopy(attachment, shownMediaType(attachment))
           ? ATTACHMENT_PREVIEW_SOURCE_BYTES

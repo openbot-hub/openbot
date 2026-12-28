@@ -1424,6 +1424,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     readStatus: () => workspace.runtime.status(),
     browser: workspace.runtime.browser,
     agents: () => workspace.profiles(),
+    agentsChanged: () => workspace.shownAgents(),
   });
   onCleanup(
     workspace.onHostEvent((event) => {
@@ -4667,6 +4668,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 states={studioProjectStates()}
                                 port={webStudioProjectPort(
                                   workspace,
+                                  serverId,
                                   mediaApproval,
                                   (agentId) => controller.promptSuggestions[composerDraftKey({ agentId, serverId })],
                                   (id) =>

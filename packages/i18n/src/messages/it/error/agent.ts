@@ -265,6 +265,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "Il payload è più lungo di {limit} caratteri.",
   "error.agent.automationRateLimited":
     "Nell’ultima ora gli script locali hanno eseguito le routine di questo agente {limit} volte. Riprova più tardi.",
+  "error.agent.workspaceOnlyNeedsMac":
+    "Con questo provider, «Limitato al workspace» è disponibile solo su macOS. Scegli «Chiedi prima» o «Accesso totale» nelle impostazioni dell’agente.",
   "error.agent.workspaceOnlyMacOnly":
     "Solo workspace è disponibile per questo provider solo su macOS. Scegli Accesso completo nelle impostazioni dell’agente.",
   "error.agent.lowMemory":

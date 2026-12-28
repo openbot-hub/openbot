@@ -976,7 +976,11 @@ data to set the time. The first suggestion can arrive as soon as the alert hours
   one ready suggestion and calculates the next time after delivery.
 
 Delivery reuses the saved result and the private chat or alert path. A stable message ID
-prevents another post after a restart. Reply context is limited to one current offer.
+prevents another post after a restart. The chat message has the short text and, below it, the full
+draft as a quote. Phone and desktop notifications get only the short text. A short answer or a direct
+reply answers one current offer. The agent also gets the draft as background data with the message
+right after the post, and with a later message that names a draft (at most the three newest offers).
+This does not count as an answer.
 The primary agent never needs an extra model call to deliver a message.
 
 A private alert contains no suggestion text. With the main window or browser tab in focus,
@@ -2403,7 +2407,10 @@ When the turn did no work and the agent only acknowledged the request ("Understo
 acknowledgement went back as the result. The agent that asked then waited for nothing and stopped with
 `continuationLimitReached`. Now the request stays open and its turn runs one more time, with a note for this case
 (`acknowledgedRequestContinuationPrompt`). `onlyAcknowledgesRequest` is strict: each part of the text must accept the
-request or announce work, in English, Portuguese or Spanish. A written answer and `send_message` count the same. The turn gets
+request or announce work, in English, Portuguese or Spanish. `promisesOnlyWork` (`work-promise.ts`) accepts a
+listed work verb after "I'll", "vou" or "voy a" ("Vou publicar a imagem"), but no wait, condition, later time, number
+or fact (#43447). A verb that is not listed is a miss, not an error: a decision ("I'll take option B") must stay a
+result. Only this rule uses it, so chats with the user do not change. A written answer and `send_message` count the same. The turn gets
 no second run after any other tool step, a message to another agent, a started task, background work, an open wait or
 question, or Stop. A request that only asks a question ("What are you working on?") gets none either. Unlike other
 continuations, it runs also when a newer message or a requested new chat waits, because the agent that asked still

@@ -431,7 +431,13 @@ header draws the page's `headerLeft`, title and `headerRight`, so `androidBackOp
 clears exactly that height. A sheet header (`sheetHeaderInsetOptions`, see `isSheetHeader`) does not
 reach the status bar; a full screen adds it. A page without `SheetScrollView`, such as a scanner or a
 PIN page, keeps the opaque native header. A page that puts a `Stack.SearchBar` in the header (the
-audit log) sets `androidNativeHeader`, because the custom header cannot draw it. Before Android 12, and at the top of a sheet with no header, the
+audit log) sets `androidNativeHeader`, because the custom header cannot draw it.
+
+Before Android 12, `AndroidBlurHeader` draws the same bar on an opaque `bg-sheet` surface with no
+blur, and the content starts below it. Do not put the native header back there: its toolbar can miss
+the layout of a button that appears late, so the `SheetSaveAction` checkmark did not show on
+Android 10 (issue #40281). Pages without `SheetScrollView` still use the native header, so a late
+button can have the same fault there. Before Android 12, and at the top of a sheet with no header, the
 content fades into a 32 dp masked `bg-sheet` layer below the opaque header.
 The fade follows the same rule as the iOS blur. A sticky custom header, such as search, uses the opaque `bg-sheet` color. Chat and drawer
 edges keep their canvas effect. On Android the chat header sets `androidBarCover`: the chat background

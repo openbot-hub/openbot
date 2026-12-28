@@ -10,6 +10,7 @@ const DEFAULT_VIDEO_RATIO = "16 / 9";
 export function MediaFilePreview(props: {
   kind: "audio" | "video" | null;
   src: string | undefined;
+  poster?: string | undefined;
   name: string;
   class?: string;
   preload?: "none" | "metadata";
@@ -61,6 +62,7 @@ export function MediaFilePreview(props: {
         <VideoStage class={props.class} ratio={ratio()} menu={menu()}>
           <VideoPlayer
             src={props.src}
+            poster={props.poster}
             label={props.name}
             autoplay={props.autoplay}
             preload={props.preload}

@@ -15,6 +15,7 @@ import { type DesktopAnalyticsProperties, desktopAnalytics } from "../../analyti
 import { createSimpleContext } from "../../simple-context";
 import { deleteSavedSendsOf, keepSavedSendsOf } from "../conversation/stores/pending-send-storage";
 import { keepFirstRunOf } from "../first-morning/first-morning-store";
+import { forgetUnsavedAppData } from "../game-studio/studio-app-data";
 import { clearServerLastOnline } from "../servers/server-last-online";
 import { requestKeepAwakeOffer } from "../settings/keep-awake-offer";
 import { accountPort } from "./account-port";
@@ -63,6 +64,7 @@ const Auth = createSimpleContext({
     let accountUsageTarget: string | null = null;
     let accountUsageEventIds = new Set<string>();
     let authSuccessTimer: ReturnType<typeof setTimeout> | undefined;
+    let lastAccountId: string | undefined;
     let knownMobileDevices: { serverId: string; ids: ReadonlySet<string> } | null = null;
 
     onCleanup(() => {
@@ -70,6 +72,8 @@ const Auth = createSimpleContext({
     });
 
     function applyCentralAuthState(state: CentralAuthState): void {
+      lastAccountId = signedInAccount()?.id ?? lastAccountId;
+      if (state.status === "signed_in" && lastAccountId && lastAccountId !== state.user.id) forgetUnsavedAppData();
       desktopAnalytics.setUser(state.status === "signed_in" ? state.user : null);
       if (state.status !== "signed_in") knownMobileDevices = null;
       const completedCodeChallenge = centralAuth().status === "code_sent" && state.status === "signed_in";
@@ -210,6 +214,7 @@ const Auth = createSimpleContext({
       try {
         const state = await accountPort().auth.logout();
         analytics.track("account_sign_out", { result: "succeeded" });
+        forgetUnsavedAppData();
         clearServerLastOnline();
         applyCentralAuthState(state);
         if (state.status !== "signed_in") await forgetSignedOutAccount(signedOutId);

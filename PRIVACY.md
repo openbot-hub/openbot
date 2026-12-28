@@ -845,6 +845,7 @@ The service stores:
 - hosted sites: the hostname, title, description, framework, state, owner account ID, lifecycle
   times, and for each deployment the file list, sizes and content types. The published site files
   are in R2. Anyone can read a published site. Deleting a site removes its files.
+- live data of a shared App Studio app: see [Live data of shared apps](#live-data-of-shared-apps).
 - marketplace skills: the owner account ID, name, description, category, review state, version
   records, install counts, and the skill bundle and icon in R2.
 - reports about a hosted site: the hostname, the reason, the optional details text, a keyed hash of
@@ -1513,11 +1514,14 @@ That request can include redacted excerpts of up to 40 messages that you sent la
 Suggestions start in your private list. You can turn on messages from the primary agent.
 There is no daily message limit. The server uses alert hours, event times, recent suggestions,
 replies and ratings to decide when to contact you. This timing decision runs on the server
-without a model request. Only a chat that you alone can view can receive the suggestion text.
+without a model request. Only a chat that you alone can view can receive the suggestion text and its
+draft. They stay in the chat after the suggestion expires. If you share the chat later, other people
+in it can read them. Notifications do not include the draft.
 A shared chat gets no post. The server can record a clear “No thanks” to a specific suggestion
 as a negative rating. It keeps the draft in your list.
-A private alert contains no evidence. When you reply in a private chat, the agent can receive
-the redacted suggestion and draft to help with your reply. An existing check-in routine continues
+A private alert contains no evidence. With your next message in that private
+chat, your reply to a suggestion or a message that names a draft, the agent can receive the redacted
+suggestion and draft. An existing check-in routine continues
 to run separately until you pause it.
 
 Go to Settings > Proactivity > Servers to choose which servers can check in. All supported
@@ -1681,9 +1685,16 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
   When you ask the assistant about an earlier version, it can read a temporary copy in the
   project. As with other project files, the model provider can receive the content it reads.
   Permanent deletion of the project removes them.
+- App Studio keeps what your apps save, such as a list or a high score, in `app-studio-data` in the
+  OpenBot data folder on the computer that hosts the project. It also keeps there the answers that
+  people send in an app that you share. On a joined server, each member who can view the project can
+  see this data in the app. **Erase saved data** removes the saved data, **Delete all** in **Answers** removes the
+  answers, and permanent deletion of the project removes both.
 - App Studio keeps a list of the apps that you share by link in `openbot-shared-games-v1.json`
-  in the OpenBot data folder. It has the project ID, the site ID, the link, the end date and a
-  hash of the app files.
+  in the OpenBot data folder. It has the project ID, the site ID, the link, the end date, a
+  hash of the app files, and the choice to let friends copy the app. For an app with live data it
+  also has the keys that read and delete that data. It also has the IDs of the projects that are a
+  copy of another person's app.
 - `~/OpenBot/Shared` contains managed transfers shared between agents, and
   `~/OpenBot/Shared/Data/agent-data.db` holds the records the agents keep for themselves between tasks.
   Every agent on this computer can read and write every table in that file, and the user can delete any
@@ -2497,10 +2508,17 @@ Network traffic can also occur when:
 - a user selects **Share with friends** and **Make a link** or **Update** for an app in App Studio. OpenBot sends
   the finished app page to the account service, which publishes it as a hosted site on
   `openbot.site`. Anyone who has the link can open the app and read what is in it. The project
-  folder, the chat and earlier versions are not sent. OpenBot does not share an app when it finds
-  a known key format or a saved secret in it. The link stops after 30 days, or when the user selects
+  folder, the chat and earlier versions are not sent, except when the user turns on **Let friends make
+  their own version**: then OpenBot also publishes the source files of the app, and anyone who has the link
+  can copy them. OpenBot does not share an app when it finds
+  a known key format or a saved secret in it. The link stops after 30 days, or after one year on a paid
+  plan, or when the user selects
   **Stop sharing**. A person who opens the app loads it, and for a Godot game also the
   engine, from `openbot.site`;
+- a person uses a shared app that has a survey, shared values, a leaderboard or a room to play together.
+  Cloudflare gets what the person sends in the app. See [Live data of shared apps](#live-data-of-shared-apps);
+- a user makes their own version of a shared app from its link. OpenBot loads the source files of that app
+  from `openbot.site`. The request contains no account or conversation data;
 - a user plays a Godot game in the web client. The game page loads the engine from
   `play.openbot.site`. The request does not contain the game or an account;
 - App Studio tests an app. OpenBot runs a separate copy of the app on the
@@ -2512,6 +2530,27 @@ Network traffic can also occur when:
 - a Discord server is connected. See [Discord connections](#discord-connections);
 - a Telegram chat is connected. See [Telegram connections](#telegram-connections);
 - a WhatsApp number is linked. See [WhatsApp connections](#whatsapp-connections).
+
+## Live data of shared apps
+
+An app that a user makes in App Studio and shares by link can collect answers, keep values and scores that
+all visitors share, and connect players in a room. Cloudflare Durable Objects hold this data for the
+address of the app:
+
+- answers: the page encrypts them for the computer that hosts the app before it sends them. Cloudflare stores the encrypted
+  text, the name of the form and the time. OpenBot on that computer gets the answers and then
+  Cloudflare deletes them. The person who made the app and each person with access to the project can read
+  them. The agent of the project can also read them, so its model provider can receive them;
+- shared values and scores: Cloudflare stores them as plain text. Anyone who opens the app can read them. A
+  score has the name that the player typed;
+- rooms: Cloudflare keeps the names of the players and the state of the game until 10 minutes after the last
+  person leaves the room.
+
+The browser of a visitor keeps a random ID for scores. OpenBot uses a short hash of the network address in memory
+to limit how often one visitor can send, and does not store it. To limit the cost, Cloudflare also keeps
+the address of the app and a short hash of the account ID with the cost of the current day and month, and
+deletes these records when a shared app is used in a later month. **Stop sharing** deletes the live
+data. When a link ends, the data is deleted after 7 days.
 
 ## Webhook routines
 

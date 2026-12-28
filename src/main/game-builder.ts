@@ -16,7 +16,6 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { promisify, stripVTControlCharacters } from "node:util";
-import { PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
 import {
   type GameProblem,
   GODOT_PROJECT_FILE,
@@ -25,6 +24,7 @@ import {
   THREE_GAME_FILE,
   WEB_GAME_FILE,
 } from "@openbot/contracts/game-studio";
+import { PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import type { AppTranslate } from "@openbot/i18n";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Semaphore } from "effect";
@@ -263,13 +263,16 @@ export class GameBuilder implements GameBuildHost {
     project: GameProject,
     title: string,
     folder: string,
+    copied = false,
   ): Effect.fn.Return<{ result: SaveGameAppResult; path?: string }> {
     const files = yield* Effect.tryPromise(() => readdir(project.workspace)).pipe(
       Effect.orElseSucceed((): string[] => []),
     );
     if (!hasStudioGame(files)) return { result: { kind: "empty" } };
+    const native = files.includes(GODOT_PROJECT_FILE);
+    if (native && copied) return { result: { kind: "copied" } };
     const name = fileName(title);
-    const save = files.includes(GODOT_PROJECT_FILE)
+    const save = native
       ? this.#engine.use(
           Effect.all([this.#engine.appTemplate(), this.#engine.editor()], { concurrency: "unbounded" }).pipe(
             Effect.mapError(engineFailure),

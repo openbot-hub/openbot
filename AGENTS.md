@@ -164,6 +164,11 @@ adding a module or moving ownership between workspaces.
   through in transit only, and keeps only the wallet ID, its owner and its creation time in D1. It
   also keeps the request ID of each wallet action with its owner and time for 30 days, and a
   reservation for each wallet that is being made for 5 minutes.
+  Exception: an App Studio app that the user shares by link can have live data in the Durable Objects
+  of the site router (`apps/site-router/src/live-site.ts`, `live-room.ts`): shared values, scores,
+  game rooms, and survey answers that the page encrypts for the host. The host collects the answers
+  and Cloudflare then deletes them. **Stop sharing** and the end of the link delete the live data.
+  Decided by the developer on 2026-12-28.
 - The user's SQLite database is the source of truth, not a remote cache.
 - Agents keep their workspace, thread, and identity across provider switches and restarts.
   Do not reset an agent to simplify state.

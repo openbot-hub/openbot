@@ -3,6 +3,7 @@ import { isAbsolute, relative, resolve } from "node:path";
 import { playableMediaKind } from "@openbot/contracts/attachment-files";
 import { CHAT_VISUAL_PAGE_LIMIT, isChatVisualMimeType } from "@openbot/contracts/chat-visual";
 import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
+import { asksForAttachmentPoster } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import type { AppTranslate } from "@openbot/i18n";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { app, session } from "electron";
@@ -18,6 +19,7 @@ import {
   type ChatVisualUnavailableText,
   chatVisualResponse,
   chatVisualUnavailableResponse,
+  isStandaloneChatVisual,
   staticChatVisualOptions,
 } from "./chat-visual-protocol";
 import { inlineContentDisposition } from "./content-disposition";
@@ -249,6 +251,10 @@ export function configureAttachmentProtocol({
         "X-Content-Type-Options": "nosniff",
         "Content-Disposition": inlineContentDisposition(attachment.name),
       });
+      if (asksForAttachmentPoster(url.searchParams)) {
+        const poster = await runCauseEffect(remoteServers.downloadAttachmentPoster(attachmentId, serverId));
+        return poster ? bytesResponse(poster.bytes, shownHeaders(poster)) : new Response("Not found", { status: 404 });
+      }
       const size = remoteAttachmentPreviewSize(url);
       const range =
         size &&
@@ -300,6 +306,7 @@ export function configureAttachmentProtocol({
         canAnswerRemoteRanges(attachment) ? request.headers.get("Range") : undefined,
       );
     } catch (error) {
+      if (hostRequestStatus(error) === 415) return new Response("Not found", { status: 404 });
       logger.warn("A remote attachment could not be shown.", { cause: toLogValue(error) });
       const hostSaysMissing = hostRequestStatus(error) === 404;
       return new Response(hostSaysMissing ? "Not found" : "Download failed", {
@@ -324,7 +331,11 @@ export function configureAttachmentProtocol({
       if (!attachment) return unavailableVisual(url, "missing");
       if (!isChatVisualMimeType(attachment.mimeType)) return unavailableVisual(url, "unreadable");
       if ((await stat(attachment.path)).size > CHAT_VISUAL_PAGE_LIMIT) return unavailableVisual(url, "tooLarge");
-      return chatVisualResponse(await readFile(attachment.path), {}, staticChatVisualOptions(url));
+      return chatVisualResponse(
+        await readFile(attachment.path),
+        { standalone: isStandaloneChatVisual(url) },
+        staticChatVisualOptions(url),
+      );
     } catch (error) {
       return unavailableVisual(url, isMissingFileError(error) ? "missing" : "unreadable");
     }
@@ -339,7 +350,11 @@ export function configureAttachmentProtocol({
       const attachment = await runCauseEffect(remoteServers.downloadAttachment(attachmentId, serverId));
       if (!isChatVisualMimeType(attachment.mimeType)) return unavailableVisual(url, "unreadable");
       if (attachment.bytes.byteLength > CHAT_VISUAL_PAGE_LIMIT) return unavailableVisual(url, "tooLarge");
-      return chatVisualResponse(attachment.bytes, {}, staticChatVisualOptions(url));
+      return chatVisualResponse(
+        attachment.bytes,
+        { standalone: isStandaloneChatVisual(url) },
+        staticChatVisualOptions(url),
+      );
     } catch (error) {
       logger.warn("A remote visual reply could not be shown.", { cause: toLogValue(error) });
       return unavailableVisual(url, error instanceof RemoteRequestError && error.status === 404 ? "missing" : "server");
