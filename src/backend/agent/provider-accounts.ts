@@ -201,6 +201,7 @@ export class ProviderAccounts {
   readonly #modelRechecks = new Map<string, Fiber.Fiber<void>>();
   readonly #agentGenerations = new Map<string, number>();
   readonly #clientGenerations = new WeakMap<AgentClient, number>();
+  readonly #clientCliVersions = new WeakMap<AgentClient, string>();
   readonly #clientSignIns = new WeakMap<AgentClient, SignedInAccount>();
   readonly #clientModels = new WeakMap<AgentClient, AgentModelOption[]>();
   readonly #agentListedGenerations = new Map<string, number>();
@@ -1371,7 +1372,8 @@ export class ProviderAccounts {
           yield* this.#clearRefusal(account);
           this.#setConnected(account, signedIn, usesApiKey);
           if (limit) this.#host.usageChanged(limit);
-          const models = yield* this.#host.readModels(client);
+          const listed = yield* this.#host.readModels(client);
+          const models = accountListsFollowCli(provider) && !listed?.length ? null : listed;
           if (!models) this.#checkedCliVersions.delete(account.id);
           yield* this.#storeModels(account, models);
         }),
@@ -1437,8 +1439,10 @@ export class ProviderAccounts {
     client: AgentClient,
     signedIn: SignedInAccount,
     generation: number,
+    cliVersion: string,
   ): Effect.Effect<void> {
     this.#clientGenerations.set(client, generation);
+    this.#clientCliVersions.set(client, cliVersion);
     this.#clientSignIns.set(client, signedIn);
     const recovery = this.#usesKey(account) ? Effect.void : this.foundConnected(account, client);
     if (!relistsAfterStart(account.provider)) return recovery;
@@ -1488,6 +1492,7 @@ export class ProviderAccounts {
       !this.#signIns.has(accountId) &&
       !this.#checks.has(accountId) &&
       this.#isCurrentAgent(accountId, client) &&
+      this.#clientCliVersions.get(client) === this.#host.cli(provider)?.version &&
       this.#host.agentClients(provider, accountId).includes(client);
     const client = this.#host.agentClients(provider, accountId).findLast(mayRead);
     if (!client) return;
