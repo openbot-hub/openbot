@@ -1794,7 +1794,8 @@ OpenCode 2.6.7). With no saved key, OpenBot adds the plugin `openbot-account-mod
 - All agents share the file, but OpenCode mixes the `opencode.json` of the agent's folder into the
   provider first. So the plugin does not save in a folder that has its own OpenCode settings, also in a
   parent folder below the home folder. Without this rule, the Go address of one project got the
-  requests of all agents. In a folder whose settings name `opencode-go`, it adds nothing.
+  requests of all agents. In a folder whose settings have their own `opencode-go` provider entry, it
+  adds nothing. OpenCode applies `disabled_providers` and rules after the plugin, so they still hold.
 - When the account's provider is missing, it adds the saved one with its `sourceConnection`. It does so
   only for the same sign-in, account server and workspace, and not when OpenCode reports that the
   sign-in needs the user.

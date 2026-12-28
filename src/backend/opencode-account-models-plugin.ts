@@ -18,6 +18,7 @@ const FILE = fileURLToPath(new URL(${JSON.stringify(`./${OPENCODE_ACCOUNT_MODELS
 const DEFAULT_SERVER = "https://opencode.ai/console";
 const ANSWER_LIMIT_MS = 60_000;
 const SECRET_NAME = /authorization|cookie|api[-_]?key|secret|password|token$/iu;
+const OWN_GO_ENTRY = JSON.stringify(GO) + ":";
 const SENT_VALUES = new Set(["settings", "headers", "options", "body"]);
 
 const folderSettings = (directory) => {
@@ -26,9 +27,9 @@ const folderSettings = (directory) => {
     for (const place of [folder, join(folder, ".opencode")])
       for (const name of ["opencode.json", "opencode.jsonc"])
         try {
-          texts.push(readFileSync(join(place, name), "utf8"));
+          texts.push(readFileSync(join(place, name), "utf8").replace(/"\\s+:/gu, '":'));
         } catch (error) {
-          if (error.code !== "ENOENT" && error.code !== "ENOTDIR") texts.push(GO);
+          if (error.code !== "ENOENT" && error.code !== "ENOTDIR") texts.push(OWN_GO_ENTRY);
         }
     if (dirname(folder) === folder) break;
   }
@@ -179,7 +180,7 @@ export default {
         return;
       }
       const saved = readSaved();
-      if (saved?.account !== signIn.account || settings.some((text) => text.includes(GO))) return;
+      if (saved?.account !== signIn.account || settings.some((text) => text.includes(OWN_GO_ENTRY))) return;
       providers.add({ info: saved.info, models: saved.models, sourceConnection: signIn.connection });
       later(() => checkSavedList(saved.account));
     });

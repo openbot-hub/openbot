@@ -225,6 +225,23 @@ async function turnOfNewProcess(accountEnvironment?: Record<string, string>, tex
   return { sentKeys: [...new Set(sentKeys)], reply, error };
 }
 
+async function turnInFolderThatSelectsGo(): Promise<Turn> {
+  sentKeys.length = 0;
+  const cwd = join(root, "go-selected");
+  await mkdir(cwd);
+  await writeFile(join(cwd, "opencode.json"), JSON.stringify({ model: MODEL }));
+  const client = requireProviderDriver("opencode").createClient(cli, 60_000, {
+    ...NO_PROVIDER_CREDENTIALS,
+    providerStateDirectory: providerState,
+  });
+  clients.push(client);
+  client.start();
+  const opened = await startThread(client, { cwd, model: MODEL });
+  const { reply, error } = await runTurn(client, opened, { timeoutMs: 40_000, model: MODEL });
+  await runCauseEffect(client.stop());
+  return { sentKeys: [...new Set(sentKeys)], reply, error };
+}
+
 async function openFoldersWithOwnGoSettings(): Promise<void> {
   const client = requireProviderDriver("opencode").createClient(cli, 60_000, {
     ...NO_PROVIDER_CREDENTIALS,
@@ -309,6 +326,14 @@ try {
     unreachable,
     { sentKeys: ["sign-in-key"], reply: "OK", error: null },
     "A new process keeps the Go models of the account when it cannot load them (#43459).",
+  );
+
+  const selected = await turnInFolderThatSelectsGo();
+  report.turns.accountServiceDownInFolderThatSelectsGo = selected;
+  assert.deepEqual(
+    selected,
+    { sentKeys: ["sign-in-key"], reply: "OK", error: null },
+    "A folder that only selects a Go model keeps the Go models too.",
   );
 
   storeSignIn(accountSignIn("cred_other_account", "other-sign-in-key"));
