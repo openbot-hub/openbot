@@ -770,7 +770,6 @@ export class SkillMarketplaceService {
         ),
         { moveToBackup: this.moveToBackup, removals, checked: replaceModified ? undefined : checked },
       );
-      for (const folder of dropped) yield* removeSkillFolder(disabledDirectory(agent.workspacePath, folder));
       const entry: LockEntry = {
         skillId: detail.id,
         versionId: detail.versionId,
@@ -787,6 +786,8 @@ export class SkillMarketplaceService {
       if (replacedId) delete lock.skills[replacedId];
       lock.skills[detail.id] = entry;
       yield* writeLock(agent.workspacePath, lock);
+      for (const folder of dropped)
+        yield* removeSkillFolder(disabledDirectory(agent.workspacePath, folder)).pipe(Effect.ignore);
       yield* this.#reportInstall(detail.id, receiptId);
       yield* this.skillsChanged(agent.id, source).pipe(toSkillMarketplaceFailure);
       return toInstalledSkill(entry, detail.version, "installed", entry.description);

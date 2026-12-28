@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { AgentEvent } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
@@ -740,29 +740,37 @@ await scenario(
   },
 );
 
-await scenario("An old disabled copy of a removed pack child does not block the update", async (context) => {
-  const { workspace, slug, skillId, service, library } = context;
-  const input = { agentId: AGENT_ID, skillId };
-  const child = `${slug}-extra`;
-  const bundle = zipSync({
-    "SKILL.md": Buffer.from(skillMarkdown("First.", "Revision 2.")),
-    [`skills/${child}/SKILL.md`]: Buffer.from(skillMarkdown("Extra.", "Child.")),
-  });
-  await Effect.runPromise(library.reviseFromBundle(skillId, 1, bundle));
-  await Effect.runPromise(service.install(input));
-  await Effect.runPromise(library.revise(AGENT_ID, skillId, 2, "source"));
-  const leftover = join(workspace, ".openbot/skills-disabled", child);
-  await mkdir(leftover, { recursive: true });
-  await writeFile(join(leftover, "SKILL.md"), skillMarkdown("Extra.", "An older child."));
-  const update = await failure(service.install(input));
-  assert.equal(update, null);
-  assert.equal(existsSync(leftover), false, "The old copy is removed.");
-  for (const folder of [".agents/skills", ".claude/skills"])
-    assert.deepEqual(await readdir(join(workspace, folder)), [slug]);
-  const after = await installedState(context);
-  assert.equal(after, "installed@3");
-  return { update, after };
-});
+for (const locked of [false, true])
+  await scenario(
+    `An old disabled copy${locked ? " that cannot be deleted" : ""} of a removed pack child does not block the update`,
+    async (context) => {
+      const { workspace, slug, skillId, service, library } = context;
+      const input = { agentId: AGENT_ID, skillId };
+      const child = `${slug}-extra`;
+      const bundle = zipSync({
+        "SKILL.md": Buffer.from(skillMarkdown("First.", "Revision 2.")),
+        [`skills/${child}/SKILL.md`]: Buffer.from(skillMarkdown("Extra.", "Child.")),
+      });
+      await Effect.runPromise(library.reviseFromBundle(skillId, 1, bundle));
+      await Effect.runPromise(service.install(input));
+      await Effect.runPromise(library.revise(AGENT_ID, skillId, 2, "source"));
+      const leftover = join(workspace, ".openbot/skills-disabled", child);
+      await mkdir(leftover, { recursive: true });
+      await writeFile(join(leftover, "SKILL.md"), skillMarkdown("Extra.", "An older child."));
+      const parent = dirname(leftover);
+      if (locked) await chmod(parent, 0o500);
+      const update = await failure(service.install(input));
+      const kept = existsSync(leftover);
+      await chmod(parent, 0o700);
+      assert.equal(update, null);
+      assert.equal(kept, locked, "The old copy stays only when it cannot be deleted.");
+      for (const folder of [".agents/skills", ".claude/skills"])
+        assert.deepEqual(await readdir(join(workspace, folder)), [slug]);
+      const after = await installedState(context);
+      assert.equal(after, "installed@3");
+      return { update, after };
+    },
+  );
 
 await scenario("A save during an update on overlay storage keeps the edit", async (context) => {
   const { workspace, slug, skillId, service, library } = context;
