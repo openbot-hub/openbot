@@ -574,6 +574,12 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           return detail;
         };
         const queuedSteps = new Map<string, string>();
+        let hasPendingSweep = true;
+        let sweepEpoch = 0;
+        const markPendingSweep = () => {
+          sweepEpoch += 1;
+          hasPendingSweep = true;
+        };
         const queuedDelivery = (step: StoredWorkflowStep) => {
           if (step.kind !== "agent" || step.status !== "running" || step.deliveryId === null) return null;
           const delivery = dependencies.delivery(step.deliveryId);
@@ -1816,6 +1822,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
         });
 
         const sweepOnce = Effect.fn("Workflows.sweepOnce")(function* () {
+          const epoch = sweepEpoch;
           for (const stepId of queuedSteps.keys())
             if (runs.step(stepId)?.status !== "running") queuedSteps.delete(stepId);
           const runIds = new Set<string>();
@@ -1825,7 +1832,8 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
             if (run.status === "stopping")
               for (const step of runs.steps(run.id)) if (isOpenStep(step)) yield* stopNow(step);
           }
-          for (const step of runs.openSteps()) {
+          const openSteps = runs.openSteps();
+          for (const step of openSteps) {
             if (step.status !== "running" || (step.runId && openRuns.unreadableIds.has(step.runId))) continue;
             let ended = false;
             if (step.kind === "agent") {
@@ -1858,8 +1866,21 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
             if (ended && step.runId) runIds.add(step.runId);
           }
           for (const runId of runIds) yield* advance(runId);
-          for (const workflowId of runs.queue.workflowsWithWaiting()) yield* drainTriggerQueue(workflowId);
-          for (const workflowId of github.waitingWorkflows()) yield* startWaiting(workflowId);
+          const waitingQueue = runs.queue.workflowsWithWaiting();
+          for (const workflowId of waitingQueue) yield* drainTriggerQueue(workflowId);
+          const waitingGitHub = github.waitingWorkflows();
+          for (const workflowId of waitingGitHub) yield* startWaiting(workflowId);
+          if (
+            sweepEpoch === epoch &&
+            queuedSteps.size === 0 &&
+            working.size === 0 &&
+            openRuns.readable.length === 0 &&
+            openRuns.unreadableIds.size === 0 &&
+            openSteps.length === 0 &&
+            waitingQueue.length === 0 &&
+            waitingGitHub.length === 0
+          )
+            hasPendingSweep = false;
         });
 
         const sweep = coalescedPasses(() =>
@@ -1873,7 +1894,8 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
 
         const notice = Effect.fn("Workflows.notice")(function* (event: AgentEvent) {
           if (!workflowNoticeEvent(event)) return;
-          if (event.type === "status")
+          if (event.type === "status") {
+            if (queuedSteps.size === 0) return;
             return yield* Effect.sync(refreshStartWaits).pipe(
               Effect.catchCause((cause) =>
                 Effect.sync(() =>
@@ -1881,6 +1903,8 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                 ),
               ),
             );
+          }
+          if (!hasPendingSweep && queuedSteps.size === 0 && working.size === 0) return;
           yield* requestSweep();
         });
 
@@ -2036,6 +2060,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           const scope = runScope(detail.graph, start, new Set(answered.keys()));
           if (detail.graph.nodes.some((node) => scope.nodes.has(node.id) && unsupportedNode(node)))
             return yield* refuse("refused", sourceText("error.workflow.nodeUnsupported"));
+          markPendingSweep();
           const started = yield* attempt(() =>
             runs.startRun(
               { workflowId, ...start, ...origin, revision: detail.revision, graph: detail.graph },
@@ -2174,6 +2199,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                   );
                   return { kind: "ignored", reason: "busy" };
                 }
+                markPendingSweep();
                 const enqueued = yield* attempt(() =>
                   runs.queue.enqueue(
                     {
@@ -2253,6 +2279,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                   if (concurrencyMode(summary) === "skip") continue;
                   const payload = origin.payload;
                   if (payload !== null) {
+                    markPendingSweep();
                     const enqueued = yield* attempt(() =>
                       runs.queue.enqueue(
                         {
@@ -2621,6 +2648,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                   github.itemBusy(workflowId, facts.item) ||
                   (capped && detail && openRunCount(workflowId) >= runLimit(detail.summary))
                 ) {
+                  markPendingSweep();
                   yield* attempt(() => github.addDelivery({ ...delivery, outcome: "waiting", reason: null, payload }));
                   continue;
                 }
@@ -2772,6 +2800,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               if (sourceIds.some(ended)) return yield* refuse("refused", sourceText("error.workflow.sourceNotDone"));
               const answered = runs.latestDone(input.workflowId);
               const inputs = soloInputs(detail.graph, node.id, answered);
+              markPendingSweep();
               const step = yield* attempt(() =>
                 runs.addStep(
                   {
@@ -2867,6 +2896,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                 return yield* retryInNewRun(detail, currentNode, run, input.requestId);
               const node = currentNode ? withRunAnswerSpec(currentNode, ranNode) : ranNode;
               if (!node) return yield* refuse("missing", sourceText("error.workflow.nodeMissing"));
+              markPendingSweep();
               if (run && runs.reopenRun(run.id, now())) changed(run.workflowId);
               const graph = run?.graph ?? current;
               const latest = run ? latestSteps(run.id) : runs.latestDone(failed.workflowId);
