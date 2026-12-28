@@ -1721,6 +1721,7 @@ export function createRemoteTeamPeer(
           state.relayGrantUsed = false;
           state.rtcAuthFallback = false;
           scheduleRelay(state, connectionId);
+          if (state.binding) scheduleAuthStallRelay(state, connectionId);
           if (typeof RTCPeerConnection !== "function") {
             yield* notify(diagnosticCall(state, "signal-ready"));
             if (!tryRelayAfterRtcError(state))
@@ -1950,7 +1951,6 @@ export function createRemoteTeamPeer(
   function requestRelay(state: PeerState) {
     if (state.relayTimer !== null) clientRuntime.clearTimeout(state.relayTimer);
     state.relayTimer = null;
-    clearAuthStallTimer(state);
     if (
       peer !== state ||
       state.closed ||

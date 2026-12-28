@@ -122,10 +122,9 @@ export class TeamRelay {
     return this.#selected && !this.#closed;
   }
 
-  promote(): boolean {
-    if (this.#closed || !this.#session) return false;
+  promote(): void {
+    if (this.#closed || !this.#session) return;
     if (!this.#selected) this.#select();
-    return this.#selected;
   }
 
   ping(): number {

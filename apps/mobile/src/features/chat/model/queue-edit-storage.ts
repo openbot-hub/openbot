@@ -13,17 +13,20 @@ function isLarge({ delivery, keepAttachmentIds, addedAttachments }: QueueEditDra
   );
 }
 
-export interface QueueEditStoreBackend {
+interface QueueEditStoreBackend {
   getItemAsync(key: string): Promise<string | null>;
   setItemAsync(key: string, value: string): Promise<void>;
   deleteItemAsync(key: string): Promise<void>;
 }
 
-export function createQueueEditStorage(backend: QueueEditStoreBackend) {
+function createQueueEditStorage(backend: QueueEditStoreBackend) {
   const cache = new Map<string, QueueEditDraft | null>();
+  const committed = new Map<string, QueueEditDraft | null>();
+  const latestWrite = new Map<string, number>();
   const pendingReads = new Map<string, Promise<QueueEditDraft | null>>();
   const writes = new Map<string, Promise<void>>();
   let generation = 0;
+  let writeToken = 0;
 
   function enqueueWrite(key: string, work: () => Promise<void>): Promise<void> {
     const previous = writes.get(key) ?? Promise.resolve();
@@ -46,9 +49,15 @@ export function createQueueEditStorage(backend: QueueEditStoreBackend) {
       if (inFlight) return inFlight;
       const started = generation;
       const load = (async () => {
+        const pendingWrite = writes.get(key);
+        if (pendingWrite) await pendingWrite;
+        if (generation === started && cache.has(key)) return cache.get(key) ?? null;
         const [large, small] = await Promise.all([backend.getItemAsync(largeKey(key)), backend.getItemAsync(key)]);
         const draft = decodeQueueEditDraft(large || small);
-        if (generation === started && !cache.has(key)) cache.set(key, draft);
+        if (generation === started && !cache.has(key)) {
+          committed.set(key, draft);
+          cache.set(key, draft);
+        }
         return cache.has(key) ? (cache.get(key) ?? null) : draft;
       })().finally(() => {
         if (pendingReads.get(key) === load) pendingReads.delete(key);
@@ -57,22 +66,55 @@ export function createQueueEditStorage(backend: QueueEditStoreBackend) {
       return load;
     },
     save(key: string, edit: QueueEditDraft): Promise<void> {
+      const started = generation;
+      const token = ++writeToken;
+      latestWrite.set(key, token);
       cache.set(key, edit);
       return enqueueWrite(key, async () => {
         const [used, other] = isLarge(edit) ? [largeKey(key), key] : [key, largeKey(key)];
-        await backend.setItemAsync(used, JSON.stringify(edit));
-        if (await backend.getItemAsync(other)) await backend.setItemAsync(other, EMPTY);
+        let wroteUsed = false;
+        try {
+          await backend.setItemAsync(used, JSON.stringify(edit));
+          wroteUsed = true;
+          if (await backend.getItemAsync(other)) await backend.setItemAsync(other, EMPTY);
+          if (generation === started) committed.set(key, edit);
+        } catch (error) {
+          if (generation === started) {
+            if (wroteUsed) {
+              committed.delete(key);
+              if (latestWrite.get(key) === token) cache.delete(key);
+            } else if (latestWrite.get(key) === token) {
+              if (committed.has(key)) cache.set(key, committed.get(key) ?? null);
+              else cache.delete(key);
+            }
+          }
+          throw error;
+        }
       });
     },
     remove(key: string): Promise<void> {
+      const started = generation;
+      const token = ++writeToken;
+      latestWrite.set(key, token);
       cache.set(key, null);
       return enqueueWrite(key, async () => {
-        await Promise.all([backend.deleteItemAsync(key), backend.deleteItemAsync(largeKey(key))]);
+        try {
+          await Promise.all([backend.deleteItemAsync(key), backend.deleteItemAsync(largeKey(key))]);
+          if (generation === started) committed.set(key, null);
+        } catch (error) {
+          if (generation === started) {
+            committed.delete(key);
+            if (latestWrite.get(key) === token) cache.delete(key);
+          }
+          throw error;
+        }
       });
     },
     clearCache(): void {
       generation += 1;
       cache.clear();
+      committed.clear();
+      latestWrite.clear();
       pendingReads.clear();
     },
   };

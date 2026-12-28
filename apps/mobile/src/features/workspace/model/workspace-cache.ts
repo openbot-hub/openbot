@@ -57,7 +57,7 @@ export function workspaceSyncFingerprint(state: WorkspaceSyncState): string {
   return [...collections, ...logs].join("\n");
 }
 
-export type CachedPageEntry =
+type CachedPageEntry =
   | {
       kind: "conversation";
       page: ConversationPage;
@@ -71,7 +71,7 @@ export type CachedPageEntry =
       syncLog?: { name: string; log: SyncSeedLog } | null;
     };
 
-export interface CachedPages {
+interface CachedPages {
   conversations: ConversationPage[];
   channelPages: ChannelPage[];
   warmed?: { conversations: string[]; channels: string[] } | null;

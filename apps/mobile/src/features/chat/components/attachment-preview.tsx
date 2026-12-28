@@ -49,6 +49,10 @@ export function knownImageDimensions(id: string): ImageDimensions | null {
   return chatImageDimensionCache.get(id);
 }
 
+export function useKnownImageDimensions(id: string): ImageDimensions | null {
+  return useSyncExternalStore(chatImageDimensionCache.subscribe, () => chatImageDimensionCache.get(id));
+}
+
 function knownDimensions(attachment: AttachmentSummary): ImageDimensions | null {
   return chatImageDimensionCache.get(attachment.id) ?? knownImageSize(attachment);
 }
@@ -466,9 +470,7 @@ export function useAttachmentFile(
   }, [waitingForTap, prioritizeAttachmentDownload, serverId, attachment.id]);
   const data = query.data;
   const { id, width, height } = attachment;
-  const cachedDimensions = useSyncExternalStore(chatImageDimensionCache.subscribe, () =>
-    chatImageDimensionCache.get(id),
-  );
+  const cachedDimensions = useKnownImageDimensions(id);
   const measuredDimensions = useMemo(() => {
     if (cachedDimensions || !data?.mimeType.startsWith("image/")) return null;
     return imageDimensions(data.base64) ?? null;

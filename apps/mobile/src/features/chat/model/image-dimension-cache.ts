@@ -3,7 +3,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import { createListeners } from "@/shared/lib/listeners";
 import type { ImageDimensions } from "./image-dimensions";
 
-export interface DimensionStorage {
+interface DimensionStorage {
   read(): Promise<string | null> | string | null;
   write(text: string): Promise<void> | void;
   remove?: () => Promise<void> | void;
@@ -29,7 +29,7 @@ function decodeSavedSizes(value: unknown): [string, ImageDimensions][] {
   });
 }
 
-export function createImageDimensionCache(storage: DimensionStorage) {
+function createImageDimensionCache(storage: DimensionStorage) {
   const sizes = new Map<string, ImageDimensions>();
   const { subscribe, notify } = createListeners();
   let loadStarted = false;

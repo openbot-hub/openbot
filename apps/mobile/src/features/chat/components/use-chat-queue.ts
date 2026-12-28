@@ -305,9 +305,9 @@ export function useChatQueue(
         addedAttachments: [],
       };
       await run(async (reply) => {
+        await saveQueueEdit(storageKey, next);
         editRef.current = next;
         setEdit(next);
-        await saveQueueEdit(storageKey, next);
         const currentQueue = await workspace()
           .editQueue(agentId, serverId, {
             action: "begin",
@@ -331,9 +331,9 @@ export function useChatQueue(
             text: currentDelivery.text,
             keepAttachmentIds: currentDelivery.attachments.map((file) => file.id),
           };
+          await saveQueueEdit(storageKey, ready);
           editRef.current = ready;
           setEdit(ready);
-          await saveQueueEdit(storageKey, ready);
         }
         setConfirmed(true);
       });
@@ -361,9 +361,9 @@ export function useChatQueue(
         }
         if (editRef.current?.editId !== current.editId) throw new Error(currentText().t("mobile.chat.queue.editEnded"));
         const next = { ...editRef.current, addedAttachments };
+        await saveQueueEdit(storageKey, next);
         editRef.current = next;
         setEdit(next);
-        await saveQueueEdit(storageKey, next);
         await Promise.allSettled(
           current.addedAttachments
             .filter((file) => !addedAttachments.some((item) => item.id === file.id))
@@ -420,9 +420,9 @@ export function useChatQueue(
               attachmentDraftIds: ids,
             };
             const next = { ...edit, text, pendingSave };
+            await saveQueueEdit(storageKey, next);
             editRef.current = next;
             setEdit(next);
-            await saveQueueEdit(storageKey, next);
             reply.snapshot = await workspace().editQueue(agentId, serverId, pendingSave);
             return edit.delivery.id;
           },
