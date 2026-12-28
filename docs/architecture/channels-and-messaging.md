@@ -1196,6 +1196,11 @@ must not reach any host. Only Signal has it (`TELEGRAM_BOT_TOKENS`), and the con
   `message_thread_id`, the ID of its first message. A forum topic is one conversation, a direct chat
   is one, and a basic group finds the chain in an in-memory reply map, which a restart forgets. A
   mention starts or continues a conversation; a reply without a mention continues only a linked one.
+  Every message of a forum topic has the thread key of the topic, so the link alone does not show that a
+  message is for the bot. `TelegramChatState` keeps in memory the IDs of the messages and albums that
+  went to the agent, and in a forum only a mention, a reply to the bot, or a reply to one of these
+  messages goes on. Telegram marks each plain topic message as a reply to the message that created the
+  topic; `answeredMessage` ignores that reply.
   Telegram has no history API, so `TelegramChatState` keeps the names it saw in memory and the
   messages in `projection_messaging_history`, with the Telegram ID of each file but not the file.
   `messaging_history` with `filesOf` (a message ID) downloads the files of that one message through
