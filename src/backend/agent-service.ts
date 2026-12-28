@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   AGENT_PROVIDERS,
@@ -2273,13 +2273,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       hooks: {
         emit: (event) => this.#emit(event),
         listAgents: () => this.listAgents(),
-        deleteAgentData: (agent) => this.#removal.deleteUncommittedCopy(agent).pipe(toAgentDuplicationFailed),
+        deleteAgentData: (agent) =>
+          this.#removal
+            .deleteUncommittedCopy(agent)
+            .pipe(toAgentDuplicationFailed, Effect.andThen(this.#removeSharedStudioApp(agent.id))),
         hasAttentionFor: (agentId) => this.#attention.hasAttentionFor(agentId),
         scheduleDrain: (agentId) => this.#drain.scheduleDrain(agentId),
         keepApprovals: (sourceAgentId, copyId) =>
           keepTeammateApprovals(approvalAutomation ?? NO_APPROVAL_AUTOMATION, sourceAgentId, copyId).pipe(
             toAgentDuplicationFailed,
           ),
+        keepStudioCopy: (sourceAgentId, copyId) =>
+          this.copiedStudioApp(sourceAgentId) && this.#studioShare
+            ? this.#studioShare.markCopied(copyId).pipe(toAgentDuplicationFailed)
+            : Effect.void,
         routinesDuplicated: (copies) => this.#routineModels.duplicate(copies),
       },
     });
@@ -5975,12 +5982,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     sourceAgentId: string,
     operationId: string = randomUUID(),
   ): Effect.Effect<AgentSummary, AgentLifecycleFailed> {
-    return this.#duplication.duplicate(sourceAgentId, operationId).pipe(
-      Effect.tap(({ id }) =>
-        this.copiedStudioApp(sourceAgentId) && this.#studioShare ? this.#studioShare.markCopied(id) : Effect.void,
-      ),
-      toLifecycleFailed("duplicateAgent"),
-    );
+    return this.#duplication.duplicate(sourceAgentId, operationId).pipe(toLifecycleFailed("duplicateAgent"));
   }
 
   commitAgentDuplication(
@@ -7744,7 +7746,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       .collectAnswers(agent.id)
       .pipe(
         Effect.flatMap((reached) =>
-          answer.pipe(Effect.map((result) => (result.kind === "answers" ? { ...result, stale: !reached } : result))),
+          !reached && input.kind === "clear-answers"
+            ? Effect.succeed<StudioAppResult>({ kind: "unavailable" })
+            : answer.pipe(
+                Effect.map((result) => (result.kind === "answers" ? { ...result, stale: !reached } : result)),
+              ),
         ),
       );
   }
@@ -7764,13 +7770,28 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (!this.#studioShare) return { kind: "unavailable" };
     if (this.#studioBusy(agent.id)) return { kind: "not-copied", problem: "failed" };
     const copied = yield* this.#studioShare.copy(url, agent, { godot: !!this.#gameBuild?.godot });
-    if (copied.kind === "not-copied") return copied;
+    if (copied.kind === "not-copied") {
+      if (yield* this.#isUnusedStudioProject(agent)) yield* this.#deleteAgentAndPlaces(agent.id).pipe(Effect.ignore);
+      return copied;
+    }
     const finish = this.#finishGame(agent);
     if (this.#gameBuild?.ready(gameProject(agent)) === false)
       Effect.runFork(finish.pipe(Effect.ignore, Effect.forkIn(this.#scope)));
     else yield* finish;
     return copied;
   });
+
+  #isUnusedStudioProject({ id, workspacePath }: AgentSummary): Effect.Effect<boolean> {
+    return Effect.promise(() => readdir(workspacePath).catch(() => null)).pipe(
+      Effect.map(
+        (names) =>
+          names?.length === 0 &&
+          !this.#mailbox.hasConversationActivity(id) &&
+          !this.#routines.listFor(id).length &&
+          !this.#memories.listFor(id).length,
+      ),
+    );
+  }
 
   copiedStudioApp(agentId: string): boolean {
     return !!this.#studioShare?.isCopied(agentId);

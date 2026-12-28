@@ -198,7 +198,7 @@ export const messages = {
   "app.gameStudio.copyHint": "朋友給你發了應用連結？貼上到這裡，製作你自己的版本。",
   "app.gameStudio.copyReady": "你會得到此應用的一份副本。朋友的應用不會改變。",
   "app.gameStudio.copyClosed": "此應用無法複製。請讓朋友開啟「允許別人製作自己的版本」，然後重新分享。",
-  "app.gameStudio.copyEngine": "此遊戲只能在你自己的電腦上覆制。請在那裡開啟 App Studio，然後再次貼上連結。",
+  "app.gameStudio.copyEngine": "此遊戲只能在你自己的電腦上複製。請在那裡開啟 App Studio，然後再次貼上連結。",
   "app.gameStudio.copyFailed": "無法複製此應用。請檢查網路連線，然後重試。",
   "app.gameStudio.shareUntil": "連結在 {date} 之前有效。",
   "app.gameStudio.shareOld": "你的朋友看到的仍是舊版本的應用。",

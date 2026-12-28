@@ -183,9 +183,14 @@ export class StudioAppData {
   }
 
   addAnswers(agentId: string, added: readonly StudioAnswer[]) {
-    if (!isGeneratedAgentId(agentId)) return Effect.void;
     return this.#queue
-      .withPermit(Effect.suspend(() => (this.#removed.has(agentId) ? Effect.void : this.#keepAnswers(agentId, added))))
+      .withPermit(
+        Effect.suspend(() =>
+          this.#removed.has(agentId) || !isGeneratedAgentId(agentId)
+            ? storedIO(() => Promise.reject(new Error("The app of these answers is deleted.")))
+            : this.#keepAnswers(agentId, added),
+        ),
+      )
       .pipe(Effect.uninterruptible);
   }
 
@@ -197,9 +202,15 @@ export class StudioAppData {
         this.#open.delete(agentId);
         for (const upload of this.#uploads.keys()) if (upload.startsWith(`${agentId}:`)) this.#uploads.delete(upload);
         this.#answers.delete(agentId);
-        return storedIO(() => rm(join(this.#root, agentId), { recursive: true, force: true }));
+        return storedIO(() => rm(join(this.#root, agentId), { recursive: true, force: true })).pipe(
+          Effect.onError(() => Effect.sync(() => this.reopen(agentId))),
+        );
       }),
     );
+  }
+
+  reopen(agentId: string): void {
+    this.#removed.delete(agentId);
   }
 
   readonly #answer = Effect.fn("StudioAppData.answer")(function* (this: StudioAppData, input: StudioAppDataInput) {

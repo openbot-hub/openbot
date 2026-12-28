@@ -142,6 +142,8 @@ function createSurveyMock(options?: MockOpenBotOptions) {
   gameStudio.app = async (input, serverId) => {
     if (input.agentId === rocketId && input.kind === "answers")
       return { kind: "answers", answers, next: null, total: answers.length, stale: false };
+    if (input.agentId === rocketId && input.kind === "overview")
+      return { kind: "overview", answers: answers.length, canChange: true };
     if (input.agentId === rocketId && input.kind === "clear-answers") answers = [];
     return app(input, serverId);
   };

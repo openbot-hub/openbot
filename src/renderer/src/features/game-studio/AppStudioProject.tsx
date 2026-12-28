@@ -3,6 +3,7 @@ import type { GameProblem, StudioHistoryResult, StudioVersion } from "@openbot/c
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { toast } from "@openbot/ui";
 import type { ChatVisualPick } from "@openbot/ui/features/conversation/ChatVisual";
+import { quotedAppText } from "@openbot/ui/features/game-studio/pointed-request";
 import { StudioHistory } from "@openbot/ui/features/game-studio/StudioHistory";
 import { StudioProjectView } from "@openbot/ui/features/game-studio/StudioProjectView";
 import { useText } from "@openbot/ui/text";
@@ -20,7 +21,6 @@ import { GamePlayPanel } from "./GamePlayPanel";
 import type { StudioScreenProps } from "./GameStudioScreen";
 import { restoreProblem, trackedStudioAction, trackFirstApp } from "./game-studio-analytics";
 import { desktopVersionPreview } from "./game-studio-port";
-import { quotedAppText } from "./quoted-app-text";
 import { createStudioMessages } from "./studio-messages";
 import { POINTED_PICTURE, pointedPicture } from "./studio-pointing";
 import type { StudioProject, StudioProjectModel } from "./studio-project-port";

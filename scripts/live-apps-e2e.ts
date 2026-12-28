@@ -601,6 +601,11 @@ try {
   );
   pass("survey answers are sealed on the server, and only the owner reads them, one time");
 
+  await run(first, `openbot.sendAnswer({ Story: "\u3042".repeat(9_900) })`);
+  await collect();
+  assert.equal(saved.at(-1)?.fields.Story, "\u3042".repeat(9_900));
+  pass("the longest answer in Japanese reaches the owner");
+
   await run(first, `{ for (let i = 0; i < 20; i += 1) room.set("big" + i, "x".repeat(4000)); }`);
   const bigKeys = `Object.keys(room.state).filter((key) => key.startsWith("big")).length`;
   await until(first, `${bigKeys} === 16`);
@@ -608,6 +613,16 @@ try {
   await run(first, `{ for (let i = 0; i < 20; i += 1) room.set("big" + i, null); }`);
   await until(second, `${bigKeys} === 0`);
   pass("a room at its size limit shows the same state to the writer and to the others");
+
+  await run(
+    first,
+    `{ room.setMe({ note: "y".repeat(4_000) }); for (let i = 0; i < 12; i += 1) room.set("full" + i, "x".repeat(4_094)); }`,
+  );
+  const fullKeys = `Object.values(room.state).filter((value) => value?.length === 4_094).length`;
+  await until(second, `${fullKeys} === 12 && room.players.some((player) => player.data?.note?.length === 4_000)`);
+  await run(first, `{ room.setMe({ note: null }); for (let i = 0; i < 12; i += 1) room.set("full" + i, null); }`);
+  await until(second, `${fullKeys} === 0`);
+  pass("many values of the largest size reach the others");
 
   await new Promise((done) => setTimeout(done, HIBERNATION_MS));
   await run(first, `room.set("round", 2)`);
@@ -633,6 +648,16 @@ try {
   assert.ok(idleData && idleData.players === 0 && idleData.seconds <= 11, `${idleData?.seconds} seconds were counted.`);
   pass("a quiet room uses no play time");
 
+  const leaver = await visitor();
+  const stayer = await visitor();
+  const { code: lastRoom } = await run<{ code: string }>(leaver, `enter({ name: "Di" })`);
+  await run(stayer, `enter({ name: "Ed", code: ${JSON.stringify(lastRoom)} })`);
+  await until(leaver, "room.players.length === 2");
+  await run(leaver, `{ room.set("count", 1); room.set("phase", "over"); room.leave(); }`);
+  await until(stayer, `room.players.length === 1 && room.state.phase === "over" && room.state.count === 1`);
+  await Promise.all([leaver.context().close(), stayer.context().close()]);
+  pass("the last changes of a visitor who leaves reach the others");
+
   const qr = await fetch(`${origin}${LIVE_APP_PATH}qr?room=${joined.code}`);
   assert.equal(qr.headers.get("Content-Type"), "image/svg+xml");
   const post = (
@@ -649,7 +674,7 @@ try {
   assert.equal((await post("shared", change)).status, 403);
   assert.equal((await post("shared", change, { Origin: "https://other.example" })).status, 403);
   assert.equal((await post("shared", { ...change, value: "x".repeat(5_000) }, { Origin: origin })).status, 400);
-  assert.equal((await post("shared", { ...change, value: "x".repeat(30_000) }, { Origin: origin })).status, 413);
+  assert.equal((await post("shared", { ...change, value: "x".repeat(50_000) }, { Origin: origin })).status, 413);
   pass("another website and values that are too large are refused");
 
   const wrong: LiveLink = { url: link.url, live: { ...live, ownerKey: randomBytes(32).toString("base64url") } };

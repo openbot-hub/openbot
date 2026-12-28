@@ -25,7 +25,7 @@ export const LIVE_LIMITS = {
   boards: 20,
   topScores: 50,
   waitingAnswers: 2_000,
-  answerCharacters: 16_384,
+  answerCharacters: 40_960,
   answersPerPage: 100,
 } as const;
 

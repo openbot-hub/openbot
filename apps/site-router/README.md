@@ -18,13 +18,14 @@ R2 bindings do not have a per-binding read-only mode. The router code only calls
 
 1. Keep `SITE_PUBLISH_ENABLED`, `SITE_COOKIE_ISOLATION_READY`, and `SITE_SERVE_ENABLED` absent or set to `false`.
 2. Deploy the router with `bun run sites:deploy`.
-3. Deploy the Auth API. Its deployment command applies D1 migration `0016_hosted_sites.sql` before the Worker update.
-4. Confirm that `openbot.site` is present in the Public Suffix List.
-5. Set all three launch flags to `true` and deploy the router and Auth API again.
-6. Check three generated hostnames over HTTPS.
-7. Publish one vanilla site and one Astro static site.
-8. Replace one site and confirm that its hostname stays the same.
-9. Delete one site and confirm `410 Gone` and `X-Robots-Tag: noindex, nofollow`.
+3. Run `bun run sites:lifecycle` before each Auth API version that makes links last longer. The rule in `r2-lifecycle.json` must keep the files longer than `paidAppLifetimeMs`. CI does not run this command.
+4. Deploy the Auth API. Its deployment command applies D1 migration `0016_hosted_sites.sql` before the Worker update.
+5. Confirm that `openbot.site` is present in the Public Suffix List.
+6. Set all three launch flags to `true` and deploy the router and Auth API again.
+7. Check three generated hostnames over HTTPS.
+8. Publish one vanilla site and one Astro static site.
+9. Replace one site and confirm that its hostname stays the same.
+10. Delete one site and confirm `410 Gone` and `X-Robots-Tag: noindex, nofollow`.
 
 `ACCOUNT_ORIGIN` in `wrangler.jsonc` is the account service origin. `/_openbot/report` redirects to `<ACCOUNT_ORIGIN>/report-site?hostname=<hostname>`, and error pages link to it. For local `wrangler dev`, set your own origin in `.dev.vars`. Without a valid value, the report route returns `503`. Error responses are plain text. A request whose `Accept` header lists `text/html` gets a small HTML page with the same status and cache headers and a strict `Content-Security-Policy`.
 

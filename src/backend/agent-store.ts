@@ -1181,6 +1181,7 @@ export class AgentStore {
       this.#state.agents = remaining;
       return agent ? { ...agent } : null;
     } catch (cause) {
+      this.studioAppData.reopen(id);
       return yield* new StoredStateFailure({ cause });
     }
   });

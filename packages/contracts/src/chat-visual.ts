@@ -517,8 +517,9 @@ const wait=savedAt?${SAVE_INTERVAL}-(performance.now()-savedAt):0;
 if(wait>0)saveTimer=setTimeout(save,wait);else{saveTimer=-1;queueMicrotask(save);}
 }};
 ${storageStandIn("kept")}
-addEventListener("beforeunload",()=>{window.name=marker+JSON.stringify(Object.assign({},seed,{saved:kept.current?kept.current():kept.items}));});
-addEventListener("pagehide",save);
+const keepSeed=()=>{window.name=marker+JSON.stringify(Object.assign({},seed,{saved:kept.current?kept.current():kept.items}));};
+addEventListener("beforeunload",keepSeed);
+addEventListener("pagehide",()=>{keepSeed();save();});
 const reported=new Set();
 const report=(value)=>{
 const text=String(value||"").trim().slice(0,${CHAT_VISUAL_NOTE_LIMIT});

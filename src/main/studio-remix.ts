@@ -6,7 +6,7 @@ import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { STUDIO_COPY_NAME_LIMIT } from "@openbot/contracts/studio-apps";
 import { type Effect, Schema } from "effect";
 import type { GameProject } from "../backend/agent/game-build";
-import { ART_FILE, isGameFile, SCENE_FILE, skipFolder, validName } from "../backend/agent/game-source-files";
+import { isGameFile, skipFolder, validName } from "../backend/agent/game-source-files";
 import { causeHelpers } from "../backend/effect-boundary";
 import { gamePageSource } from "./game-page";
 import { editorScript, type GameSource, gameSources } from "./game-sources";
@@ -19,6 +19,8 @@ const REMIX_BYTES = HOSTED_SITE_UPLOAD_LIMITS.totalBytes;
 const FETCH_TIMEOUT_MS = 60_000;
 const CLOSED = new Set([401, 403, 404, 410]);
 const MAIN_FILES = new Set([WEB_GAME_FILE, THREE_GAME_FILE, GODOT_PROJECT_FILE]);
+const TOOL_FILE =
+  /^(?:package|package-lock|npm-shrinkwrap|deno|turbo|nx|lerna|biome|vercel|firebase|wrangler|composer|components|opencode|crush|mcp)\.json$|^(?:tsconfig|jsconfig)(?:\..+)?\.json$|\.config\.[a-z]+$|^(?:gulpfile|gruntfile|jakefile)\.|\.(?:html|cfg|godot)$/iu;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/u;
 
 export interface StudioRemix {
@@ -38,7 +40,7 @@ function isRemixPath(path: string): boolean {
   const name = segments.pop() ?? "";
   if (!validName(name, false) || !segments.every((segment) => validName(segment, true) && !skipFolder(segment)))
     return false;
-  return segments.length ? isGameFile(name) : MAIN_FILES.has(name) || SCENE_FILE.test(name) || ART_FILE.test(name);
+  return segments.length ? isGameFile(name) : MAIN_FILES.has(name) || (isGameFile(name) && !TOOL_FILE.test(name));
 }
 
 export function isGodotRemix({ files }: StudioRemix): boolean {

@@ -10,6 +10,7 @@ import {
 
 export const LIVE_PRACTICE_KEY = "openbot:live";
 const ANSWER_TEXT_LIMIT = 10_000;
+const LAST_BATCHES = 15;
 
 const PRACTICE_SERVER = `
 const practiceServer=(answered)=>{
@@ -247,15 +248,30 @@ let state={},shown=null,mine=null;
 const members=new Map(),own=new Map(),sets=new Map(),messages=[];
 let sendMe=false;
 const view=(member)=>Object.freeze({id:member.id,name:member.name,data:member.value,isMe:member.id===me,isHost:member.id===host});
+const hasWaiting=()=>sendMe||sets.size>0||messages.length>0;
+const nextBatch=()=>{
+const batch=[];
+let size=2;
+const add=(request)=>{
+size+=JSON.stringify(request).length+1;
+if(batch.length&&size>limits.batchCharacters)return false;
+batch.push(request);
+return true;
+};
+if(sendMe&&add({t:"me",v:mine}))sendMe=false;
+for(const [k,v] of [...sets].slice(0,8)){
+if(!add({t:"set",k,v}))return batch;
+sets.delete(k);own.set(k,(own.get(k)||0)+1);
+}
+for(let left=8;left&&messages.length&&add(messages[0]);left-=1)messages.shift();
+return batch;
+};
 const flush=()=>{
 timer=0;
-if(!line||!joined)return;
-const batch=[];
-if(sendMe){batch.push({t:"me",v:mine});sendMe=false;}
-for(const [k,v] of [...sets].slice(0,8)){batch.push({t:"set",k,v});sets.delete(k);own.set(k,(own.get(k)||0)+1);}
-batch.push(...messages.splice(0,8));
-if(batch.length){sent=performance.now();line.send(batch);}
-if(sets.size||messages.length)schedule();
+if(!line||!joined||!hasWaiting())return;
+sent=performance.now();
+line.send(nextBatch());
+if(hasWaiting())schedule();
 };
 const schedule=()=>{if(!timer)timer=setTimeout(flush,Math.max(0,sent+50-performance.now()));};
 const change=(key,value)=>{if(value===null||value===undefined)delete state[key];else state[key]=value;shown=null;events.emit("state",key,value===undefined?null:value);};
@@ -318,7 +334,10 @@ set:(key,value)=>{key=keyName(key);value=plain(value,limits.valueCharacters);set
 setMe:(value)=>{mine=plain(value,limits.valueCharacters);sendMe=true;const member=members.get(me);if(member)member.value=mine;schedule();},
 send:(data,to)=>{if(messages.length<limits.batchRequests)messages.push({t:"send",to:to?String(to.id||to):null,d:plain(data,limits.valueCharacters)});schedule();},
 on:events.on,
-leave:()=>{over=true;clearTimeout(timer);if(line)line.close();line=null;},
+leave:()=>{
+for(let left=${LAST_BATCHES};left&&line&&joined&&hasWaiting();left-=1)line.send(nextBatch());
+over=true;clearTimeout(timer);if(line)line.close();line=null;
+},
 invite:async()=>{
 if(practice)return false;
 const address=link();

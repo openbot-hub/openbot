@@ -13,6 +13,7 @@ import { Effect } from "effect";
 import { chromium, type Locator } from "playwright-core";
 import { z } from "zod";
 import { quote } from "../apps/auth-api/scripts/test-keys";
+import { gameProject } from "../src/backend/agent/game-build";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
@@ -22,8 +23,10 @@ import { SHARED_GAMES_FILE, SharedGamesStore } from "../src/main/shared-games-st
 import { StudioGameSharing } from "../src/main/studio-game-sharing";
 import { createLiveKeys } from "../src/main/studio-live-link";
 import { parseRemix, STUDIO_REMIX_FILE } from "../src/main/studio-remix";
+import { threeGameHost } from "../src/main/three-game-builder";
 import { fixtureOption } from "./browser-fixture";
 import { d1 } from "./local-auth-d1";
+import { threeGameLibrary } from "./three-game-library-vite-plugin";
 
 const api = fixtureOption("api");
 assert.ok(api, "Pass --api=<origin> with the address of the local account service that `bun run dev:api` reports.");
@@ -108,6 +111,14 @@ type Game = Awaited<ReturnType<typeof createGame>>;
 const ask = (kind: "status" | "share" | "stop", agent: Game) =>
   runCauseEffect(sharing.request({ kind, agentId: agent.id }, agent));
 const page = (agent: Game, html: string) => writeFile(join(agent.workspacePath, "index.html"), html);
+
+function startNewPublishHour() {
+  d1(
+    `UPDATE site_deployments SET activation_authorized_at = activation_authorized_at - 3600000
+     WHERE user_id IN (${quote(userId)}, ${quote(otherUserId)})`,
+    z.unknown(),
+  );
+}
 
 function sharedLink(result: StudioShareResult) {
   assert.equal(result.kind, "shared", JSON.stringify(result));
@@ -224,6 +235,25 @@ try {
     problem: "failed",
   });
   assert.equal(await readFile(join(own.agent.workspacePath, "index.html"), "utf8"), secondGame);
+  const scripted = await createGame("Runner");
+  const playerScript = "import * as THREE from 'three';\ndocument.title = THREE.REVISION;\n";
+  await writeFile(
+    join(scripted.workspacePath, "game.html"),
+    '<!doctype html><html><head><title>Runner</title></head><body><script type="module" src="openbot-three.js"></script><script type="module" src="player.js"></script></body></html>',
+  );
+  await writeFile(join(scripted.workspacePath, "player.js"), playerScript);
+  const threeLibrary = join(root, "three-library.js");
+  await writeFile(threeLibrary, await threeGameLibrary(resolve(import.meta.dirname, "..")));
+  await Effect.runPromise(threeGameHost(threeLibrary).build(gameProject(scripted)));
+  await runCauseEffect(sharing.allowRemix(scripted.id, true));
+  const scriptedLink = sharedLink(await ask("share", scripted));
+  await waitForRemix(scriptedLink.url, true);
+  const ownScripted = await copyOf(scriptedLink.url);
+  assert.equal(ownScripted.result.kind, "copied");
+  assert.equal(await readFile(join(ownScripted.agent.workspacePath, "player.js"), "utf8"), playerScript);
+  await ask("stop", scripted);
+  pass("a copy of an app has the scripts next to its page");
+
   await runCauseEffect(sharing.allowRemix(web.id, false));
   assert.equal(sharedLink(await ask("share", web)).url, first.url);
   await waitForRemix(first.url, false);
@@ -239,6 +269,11 @@ try {
     { path: ".claude/settings.json", text: "" },
     { path: "export_presets.cfg", text: "" },
     { path: "package.json", text: "" },
+    { path: "tsconfig.json", text: "" },
+    { path: "opencode.json", text: "" },
+    { path: "vite.config.js", text: "" },
+    { path: "override.cfg", text: "" },
+    { path: "other.html", text: "" },
     { path: "run.sh", text: "" },
     { path: "tool.gd", text: "@tool\nextends Node\n" },
   ];
@@ -422,6 +457,7 @@ try {
   ({ store, sharing } = await openSharing());
   assert.deepEqual(await ask("status", copied), { kind: "private" });
   assert.equal((await openLink(oldServer.url)).status, 200);
+  startNewPublishHour();
   const newServer = sharedLink(await ask("share", copied));
   assert.notEqual(newServer.url, oldServer.url);
   assert.deepEqual(await ask("stop", copied), { kind: "private" });
@@ -429,11 +465,7 @@ try {
   pass("a new server forgets the links of the old server and does not delete them");
 
   if (godotGame) {
-    d1(
-      `UPDATE site_deployments SET activation_authorized_at = activation_authorized_at - 3600000
-       WHERE user_id IN (${quote(userId)}, ${quote(otherUserId)})`,
-      z.unknown(),
-    );
+    startNewPublishHour();
     const godot = await createGame("Duck <Hop>");
     await cp(resolve(godotGame), godot.workspacePath, { recursive: true });
     await writeFile(join(godot.workspacePath, "extra.gd"), `var key = "sk-ant-api03-${"a1B2c3D4e5".repeat(4)}"\n`);

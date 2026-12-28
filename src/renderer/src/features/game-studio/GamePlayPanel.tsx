@@ -13,6 +13,7 @@ import {
   type GamePreview,
   type GameScreenAction,
 } from "@openbot/ui/features/game-studio/GamePlayer";
+import { quotedAppText } from "@openbot/ui/features/game-studio/pointed-request";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, onSettled, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
@@ -22,7 +23,6 @@ import { previewPageOwner, releaseFilePreviewPage } from "../conversation/conver
 import { type ConversationRuntime, conversationRuntime } from "../conversation/conversation-runtime";
 import { trackedStudioAction } from "./game-studio-analytics";
 import { gameSource, previewWebGame, readStudioIdeas } from "./game-studio-port";
-import { quotedAppText } from "./quoted-app-text";
 import { createStudioAppData, type StudioAppRequest } from "./studio-app-data";
 import type { GameWindowPort } from "./studio-project-port";
 

@@ -3,8 +3,8 @@ import { MousePointerClick } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { createMemo, Show } from "solid-js";
 import { useText } from "../../text";
+import { parsePointedRequest } from "./pointed-request";
 
-const POINTED_REQUEST = /^([\s\S]*)\n\n([^\n]*\d+% from the left, \d+% from the top[^\n]*)$/u;
 const POINTED_NAME = /"(.+)" \(/u;
 
 export function readableRequest(t: AppTranslate, body: string): { text: string; place?: string | undefined } {
@@ -15,8 +15,7 @@ export function readableRequest(t: AppTranslate, body: string): { text: string; 
     request.startsWith(t("app.gameStudio.playBrokenPrompt", { error: "" }))
   )
     return { text: t("app.gameStudio.issue") };
-  const [, text, place] = POINTED_REQUEST.exec(request) ?? [];
-  return text && place ? { text, place } : { text: body };
+  return parsePointedRequest(request) ?? { text: body };
 }
 
 export function StudioPointed(props: { place: string; children?: JSX.Element }) {

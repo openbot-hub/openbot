@@ -56,7 +56,7 @@ const OWNER_METHODS: Readonly<Record<string, readonly string[]>> = {
   "owner/data": ["GET"],
   "owner/reset": ["POST"],
 };
-const BODY_LIMIT = 24_000;
+const BODY_LIMIT = 48_000;
 const KNOWN_CONFIGS = 500;
 const KNOWN_CLOSED = 5_000;
 const KNOWN_WITHOUT_DATA_MS = 60_000;
