@@ -177,6 +177,7 @@ export interface DrainHooks extends TurnInputHooks {
   hasMeetingTranscript(threadId: string): boolean;
   reminderText(agent: AgentSummary, threadId: string, ref: ReminderReference): string | null;
   reminderFailed(ref: ReminderReference): void;
+  restartNote(threadId: string): StopNote | undefined;
   requeueChannelDelivery(deliveryId: string, continueWork?: boolean, backupWait?: boolean): Effect.Effect<boolean>;
   blockedBackups(agentId: string): BlockedBackups | null;
   mayFailOver(agentId: string): boolean;
@@ -1727,8 +1728,10 @@ export class DrainScheduler {
       const inputForThread = (providerThreadId: string) => {
         if (reminder) {
           const thread = this.#conversation.publicThreadId(agent.id, providerThreadId);
-          const text = ref && mainLane && this.#hooks.reminderText(agent, thread, ref);
+          const restartNote = ref ? undefined : this.#hooks.restartNote(thread);
+          const text = mainLane && (ref ? this.#hooks.reminderText(agent, thread, ref) : restartNote?.text);
           if (!text) throw new ReminderCancelled();
+          if (restartNote) sentStopNotes.set(providerThreadId, restartNote);
           return [{ type: "text" as const, text }];
         }
         const current = this.#threads.pendingHandoff(providerThreadId);
@@ -2049,7 +2052,7 @@ export class DrainScheduler {
               agentId: delivery.recipientAgentId,
               reason: this.#hooks.redactMcp(error instanceof Error ? error.message : String(error)),
             });
-            if (!ref) this.#reportHeldStart(delivery.recipientAgentId, error);
+            if (!reminder) this.#reportHeldStart(delivery.recipientAgentId, error);
             return;
           }
           const recipient = ownRun ?? this.#store.get(delivery.recipientAgentId);
@@ -2367,7 +2370,7 @@ export class DrainScheduler {
               .deliveryFailed(
                 delivery.id,
                 !startReason && blockedBackups ? usageLimitBackupsText(blockedBackups, plainReason) : plainReason,
-                { startErrorShown: !ref && !reported },
+                { startErrorShown: !reminder && !reported },
               )
               .pipe(toDeliveryStartFailed);
           this.#messaging?.deliverySettled(delivery.id, "failed", startReason);
@@ -2378,7 +2381,7 @@ export class DrainScheduler {
             ...blockLog,
           });
           if (ref) this.#hooks.reminderFailed(ref);
-          else if (!reported)
+          else if (!reported && !reminder)
             this.#hooks.emitError(
               "delivery_start_failed",
               threadInUse || managedPolicyRefused || historyLocked || stoppedReason || sessionError ? reason : error,

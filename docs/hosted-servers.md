@@ -686,7 +686,9 @@ On a server, root runs `openbot-hosted-update`:
    agents do not. Each background task holds the update for at most
    4 hours, and after the maximum wait the update ignores it. While the restart waits only for
    background work, routines run. A process that an agent starts with `setsid` or `nohup` is not
-   background work: the restart stops it with the unit (#18631).
+   background work: the restart stops it with the unit (#18631). After the start, OpenBot tells the
+   agent which work and which programs stopped
+   ([Work that a restart stops](architecture/providers.md#work-that-a-restart-stops)).
 
 boat saves `/opt` by the paths that change, and it does not look into a directory that a rename
 moves. After the next stop, such a directory is empty or has its old files. So a release gets to

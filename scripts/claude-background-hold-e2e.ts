@@ -1,14 +1,20 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type AgentEvent, defaultProviderModel } from "@openbot/contracts/ipc";
+import {
+  AGENT_PROVIDERS,
+  AGENT_WELCOME_ITEM_TYPE,
+  type AgentEvent,
+  defaultProviderModel,
+} from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { teeLogLines } from "@openbot/logging";
 import { Effect } from "effect";
-import type { QuietBackgroundRelease } from "../src/backend/agent-client";
+import type { LeftProgramAtQuit } from "../src/backend/agent/restart-stops";
+import type { BackgroundMoveCause, QuietBackgroundRelease } from "../src/backend/agent-client";
 import { lowMemoryStopText } from "../src/backend/host-memory";
 import type { AppServerNotification } from "../src/backend/protocol";
 import { DesktopMemory } from "../src/main/desktop-memory";
@@ -35,6 +41,8 @@ const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { ClaudeAgentClient } = await import("../src/backend/claude-client");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
+const { RESTART_WAKE_LIMIT_MS } = await import("../src/backend/agent/restart-stops");
+const { endedAgentPrograms } = await import("../src/main/background-processes");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { AgentRoutineStore } = await import("../src/backend/agent-routine-store");
 const { routineRunAnswer } = await import("../src/backend/agent/routine-run-answer");
@@ -131,6 +139,10 @@ class BackgroundHoldStandIn extends ClaudeStandIn {
   override releaseThread(externalThreadId: string, resumes?: boolean) {
     return this.real.releaseThread(externalThreadId, resumes);
   }
+
+  unfinishedWorkThreads = () => this.real.unfinishedWorkThreads();
+  unfinishedBackgroundWork = (threadId: string, cause: BackgroundMoveCause) =>
+    this.real.unfinishedBackgroundWork(threadId, cause);
 
   forgetBackgroundStop(externalThreadId: string) {
     this.real.forgetBackgroundStop(externalThreadId);
@@ -255,6 +267,8 @@ const notices: string[] = [];
 agents.on("event", (event) => {
   if (event.type === "error" && event.code === "host_memory_low") notices.push(event.message);
 });
+
+const openServices = new Set<() => Promise<void>>();
 
 const idle = (agentId: string) =>
   !agents.listQueue(agentId).deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
@@ -707,6 +721,130 @@ try {
     assert.deepEqual(memoryErrors, []);
     assert.equal(lowMemoryStopText(memory, "Claude"), null, "The shortage ends after a minute.");
   });
+
+  const restartData = join(root, "restart-data");
+  const restartFile = join(restartData, "restart-stops.json");
+  const openRestartService = async (leftPrograms: readonly LeftProgramAtQuit[] = []) => {
+    const restartDatabase = new OpenBotDatabase(restartData);
+    const restartStore = new AgentStore(restartData, home, restartDatabase);
+    const service = new AgentService({
+      store: restartStore,
+      mailbox: new MailboxStore(restartData, restartStore.sharedRoot, restartStore.database),
+      browser,
+      preferredProvider: "claude",
+      offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
+      clientFactory: (_provider, cli) => new BackgroundHoldStandIn(new ClaudeAgentClient(cli), CLAUDE_MODEL),
+      restartStops: {
+        file: restartFile,
+        leftPrograms: () => leftPrograms,
+        endedPrograms: (programs) => endedAgentPrograms(programs, service.listAgents()),
+      },
+    });
+    await runCauseEffect(service.initialize());
+    const turnsEnded = (agentId: string) =>
+      !service
+        .listQueue(agentId)
+        .deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
+    const close = async () => {
+      openServices.delete(close);
+      await runCauseEffect(service.stop());
+      restartDatabase.close();
+    };
+    openServices.add(close);
+    return { service, turnsEnded, close };
+  };
+  const promptsAfter = (count: number) =>
+    entries()
+      .filter((entry) => entry.event === "user")
+      .slice(count);
+  const promptCount = () => promptsAfter(0).length;
+  const send = async ({ service, turnsEnded }: Awaited<ReturnType<typeof openRestartService>>, id: string) => {
+    const before = promptCount();
+    await runCauseEffect(service.sendMessage({ agentId: id, text: "Continue without background work." }));
+    await waitFor("the message to end", () => promptCount() > before && turnsEnded(id));
+    return promptsAfter(before)[0]?.line ?? "";
+  };
+
+  writeFileSync(join(root, "recovery"), "The background check stopped at the restart.");
+  let programFolder = "";
+  const programs = () => [
+    { name: "node ended.js", folder: programFolder, ports: [4321], pid: 2 ** 30, start: "1" },
+    { name: "outside", folder: "/", ports: [], pid: 2 ** 30, start: "1" },
+  ];
+  const beforeRestart = starts().length;
+  const earlier = await openRestartService();
+  const restartAgent = await runCauseEffect(
+    earlier.service.createAgent({
+      name: "Restart",
+      description: "Hears about work that a restart stopped.",
+      avatarSeed: "restart",
+      avatarHue: null,
+      initialMessage: "Start a background task.",
+      provider: "claude",
+      model: CLAUDE_MODEL,
+    }),
+  );
+  const restartWorker = await waitFor("the restart agent's process", () => starts()[beforeRestart]);
+  await waitFor("the restart agent's first turn", async () =>
+    (await runCauseEffect(earlier.service.readConversation(restartAgent.id))).messages.some(
+      (message) => message.text === "Started.",
+    ),
+  );
+  await waitFor("the restart agent to be idle", () => earlier.turnsEnded(restartAgent.id));
+  const beforeWake = promptCount();
+  await earlier.close();
+  step("a stop saves the work that it ends", () => {
+    assert.ok(readFileSync(restartFile, "utf8").includes(`bg-${restartWorker.pid}`));
+  });
+
+  const restarted = await openRestartService();
+  const wake = await waitFor("the turn after the restart", () => promptsAfter(beforeWake)[0]);
+  await waitFor("the turn after the restart to end", () => restarted.turnsEnded(restartAgent.id));
+  const woken = await runCauseEffect(restarted.service.readConversation(restartAgent.id));
+  const afterWake = await send(restarted, restartAgent.id);
+  step("a restart wakes the agent once with the work that stopped", () => {
+    assert.ok(wake.line?.includes("OpenBot restarted or was closed"), wake.line);
+    assert.ok(wake.line?.includes(`bg-${restartWorker.pid}`), wake.line);
+    assert.equal(starts().at(-1)?.resume, restartWorker.sessionId, "The wake resumes the same session.");
+    assert.ok(woken.messages.some((message) => message.text === "The background check stopped at the restart."));
+    assert.deepEqual(
+      woken.messages
+        .filter((message) => message.author === "user" && message.itemType !== AGENT_WELCOME_ITEM_TYPE)
+        .map((message) => message.text),
+      ["Start a background task."],
+      "The chat shows no message that the user did not send.",
+    );
+    assert.ok(!afterWake.includes(LOST_WORK), "The note comes only once.");
+    assert.equal(existsSync(restartFile), false, "A told note leaves no file.");
+  });
+
+  const beforeQuiet = promptCount();
+  await restarted.close();
+  const quiet = await openRestartService(programs());
+  const quietPrompt = await send(quiet, restartAgent.id);
+  step("a restart with no stopped work starts no turn", () => {
+    assert.equal(promptCount() - beforeQuiet, 1);
+    assert.ok(!quietPrompt.includes("OpenBot note"), quietPrompt);
+  });
+
+  programFolder = quiet.service.listAgents().find(({ id }) => id === restartAgent.id)?.workspacePath ?? "";
+  assert.ok(programFolder, "The agent has no workspace.");
+  await quiet.close();
+  const withPrograms = await openRestartService(programs());
+  const beforeProgramWake = promptCount();
+  await withPrograms.close();
+  const late = Date.now() - 2 * RESTART_WAKE_LIMIT_MS;
+  const longStop = JSON.parse(readFileSync(restartFile, "utf8"));
+  writeFileSync(restartFile, JSON.stringify({ ...longStop, savedAt: new Date(late).toISOString() }));
+  const afterLongStop = await openRestartService();
+  const programPrompt = await send(afterLongStop, restartAgent.id);
+  step("after a long stop, the next message names the stopped programs and no turn starts alone", () => {
+    assert.equal(promptCount() - beforeProgramWake, 1);
+    assert.ok(programPrompt.includes("node ended.js") && programPrompt.includes("4321"), programPrompt);
+    assert.ok(!programPrompt.includes("outside"), "A program outside each agent folder gives no note.");
+    assert.ok(programPrompt.includes("Continue without background work."));
+  });
+  await afterLongStop.close();
   report.passed = report.steps.every((entry) => entry.passed);
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
@@ -715,6 +853,7 @@ try {
   stopCapture();
   await Effect.runPromise(flows.close());
   await runCauseEffect(agents.stop()).catch(() => {});
+  for (const close of openServices) await close().catch(() => {});
   database.close();
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

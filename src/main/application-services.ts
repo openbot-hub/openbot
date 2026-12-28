@@ -109,6 +109,7 @@ import { pasteCodeLoginSupported } from "../backend/agent/cli-code-login";
 import { toHostedSiteOperationFailed } from "../backend/agent/hosted-site-coordinator";
 import { toMcpGatewayFailed } from "../backend/agent/mcp-gateway";
 import { ProviderAccountStore } from "../backend/agent/provider-account-store";
+import { RESTART_STOPS_FILE } from "../backend/agent/restart-stops";
 import { routineRunAnswer } from "../backend/agent/routine-run-answer";
 import { toToolOperationFailed } from "../backend/agent/tool-operation";
 import { AgentApiKeys, apiKeyFailureLog } from "../backend/agent-api-keys";
@@ -254,7 +255,12 @@ import {
   backgroundCompactionControl,
   createBackgroundCompactionPreferenceStore,
 } from "./background-compaction-preference-store";
-import { agentOfFolder, listBackgroundProcesses, stopBackgroundProcess } from "./background-processes";
+import {
+  agentOfFolder,
+  endedAgentPrograms,
+  listBackgroundProcesses,
+  stopBackgroundProcess,
+} from "./background-processes";
 import { BillingDesktopService } from "./billing-service";
 import { managedBitwardenCli } from "./bitwarden-cli-installer";
 import { BitwardenConnectorService } from "./bitwarden-connector-service";
@@ -3126,6 +3132,11 @@ export async function createApplicationServices({
   if (!runsAsServer) configureGameEngineProtocol(gameEngine);
   const gameWebTest = new GameWebTest(gameEngine);
   const service: AgentService = new AgentService({
+    restartStops: {
+      file: join(app.getPath("userData"), RESTART_STOPS_FILE),
+      leftPrograms: () => hostMemory?.leftPrograms() ?? [],
+      endedPrograms: (programs) => endedAgentPrograms(programs, service.listAgents()),
+    },
     meet: {
       browser,
       models: meetModels,

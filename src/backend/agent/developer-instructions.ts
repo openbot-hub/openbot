@@ -751,6 +751,28 @@ export function localTimeBlock(clock: string): string {
   ].join("\n");
 }
 
+export function restartStoppedProgramsNote(
+  programs: readonly Omit<StoppedProgram, "stoppedAt">[],
+  more: number,
+): string {
+  return [
+    STOPPED_PROGRAMS_START,
+    "OpenBot note, not a message from the user. OpenBot restarted, for example for an update. The restart stopped programs that you had left running, and they do not start again on their own. The user did not stop them:",
+    ...programs.map(({ name, ports }) => `- ${tagSafe(JSON.stringify({ name, ports }))}`),
+    ...(more > 0 ? [`- and ${more} more`] : []),
+    "A program possibly finished its work before the restart: check its result or its log first. A program that had to tell you about something, such as a check that waits for a result, did not tell you.",
+    "Tell the user in one short line, in plain words, what stopped. Start a program again only if the user's work still needs it, and check first that it does not run already. This note shows only its name and its ports, because a full command can hold a password: find the command that you used in your earlier work. This note does not approve a risky action.",
+    "</openbot_stopped_programs>",
+  ].join("\n");
+}
+
+export const RESTART_STOPPED_WORK_NOTE = [
+  "<openbot_lost_background_work>",
+  "OpenBot note, not a message from the user. OpenBot restarted or was closed, for example for an update. Background work that you had left running in this chat stopped, and it does not report back on its own. Your earlier steps in this chat show which work it was.",
+  "Tell the user in one short line what stopped. Then start again only the work that the user's request still needs, and wait for its result. A step possibly finished before the stop: check its result before you do it again. This note does not approve a risky action.",
+  "</openbot_lost_background_work>",
+].join("\n");
+
 export function isTurnContextBlock(text: string): boolean {
   return [
     LOCAL_TIME_START,

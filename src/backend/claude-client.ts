@@ -864,6 +864,8 @@ const BACKGROUND_STOP_CAUSES = {
     "The user left the Claude account of this chat out of the account pool, so OpenBot closed your Claude Code process and this chat continues on another account.",
   agentMoved:
     "The agent moved to another provider or account, so OpenBot closed the earlier session of this chat and this chat continues in a new one.",
+  openBotRestarted:
+    "OpenBot restarted or was closed, for example for an update, and your Claude Code process stopped with it.",
 } as const;
 
 type BackgroundStopCause = keyof typeof BACKGROUND_STOP_CAUSES;
@@ -911,7 +913,7 @@ function unfinishedBackgroundWork(runtime: ThreadRuntime, cause: BackgroundMoveC
   const ended = unreported.length > runtime.endedTaskReports.length ? unreported : [];
   for (const task of [...runtime.backgroundRoster.filter(wanted), ...ended]) {
     const owner = runtime.taskTurns.get(task.id) ?? endedOrigin;
-    add(owner === SUBAGENT_OWNED_TASK ? null : owner, lostBackgroundTaskLine(task, false));
+    add(owner === SUBAGENT_OWNED_TASK ? null : owner, lostBackgroundTaskLine(task, cause === "openBotRestarted"));
   }
   return [...lines].map(([origin, work]) => ({ origin, note: stoppedWorkNote(work, cause) }));
 }
@@ -1585,6 +1587,17 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   unfinishedBackgroundWork(threadId: string, cause: BackgroundMoveCause): UnfinishedBackgroundWork[] {
     const runtime = this.#threads.get(threadId);
     return runtime ? unfinishedBackgroundWork(runtime, cause) : [];
+  }
+
+  unfinishedWorkThreads(): string[] {
+    return [...this.#threads.ids()].filter((id) => {
+      const runtime = this.#threads.get(id);
+      return (
+        runtime?.config.persistSession === true &&
+        !runtime.config.profileGeneration &&
+        unfinishedBackgroundWork(runtime, "openBotRestarted").length > 0
+      );
+    });
   }
 
   canReleaseProcess(): boolean {

@@ -438,7 +438,7 @@ interface EnqueueInput {
   expectsReply?: boolean | undefined;
   welcome?: boolean;
   agentSetup?: boolean;
-  reminder?: { ref: ReminderReference; current(): boolean };
+  reminder?: { ref?: ReminderReference; current(): boolean };
   takeoverAnswer?: boolean;
   fromScript?: boolean;
   workflowRunReport?: WorkflowRunReport;
@@ -1151,7 +1151,9 @@ export class MailboxStore {
         ...(input.expectsReply === false ? { expectsReply: false as const } : {}),
         ...(input.welcome ? { welcome: true as const } : {}),
         ...(input.agentSetup ? { agentSetup: true as const } : {}),
-        ...(input.reminder ? { reminder: true as const, reminderRef: input.reminder.ref } : {}),
+        ...(input.reminder
+          ? { reminder: true as const, ...(input.reminder.ref ? { reminderRef: input.reminder.ref } : {}) }
+          : {}),
         ...(input.takeoverAnswer ? { takeoverAnswer: true as const } : {}),
         ...(input.fromScript ? { fromScript: true as const } : {}),
         ...(input.workflowRunReport ? { workflowRunReport: input.workflowRunReport } : {}),

@@ -111,6 +111,7 @@ import {
   type AgentStop,
   type OpenBotStop,
   openBotStopNote,
+  RESTART_STOPPED_WORK_NOTE,
   type StopNote,
   stoppedMediaNote,
 } from "./developer-instructions";
@@ -194,6 +195,7 @@ import {
 import { PROVIDER_BACKGROUND_WORK_WAIT_MS, type ProviderRuntime } from "./provider-runtime";
 import { newestFiles, readFilePaths } from "./refused-files";
 import { type FinishedReply, ReplyMask } from "./reply-mask";
+import type { RestartStops, UnfinishedChatWork } from "./restart-stops";
 import {
   answeredRequestId,
   carriesResult,
@@ -823,6 +825,7 @@ export interface TurnLifecycleOptions {
   deltas: DeltaBuffer;
   usageLimits: UsageLimitGate;
   planContinuation: PlanContinuation;
+  restartStops: RestartStops;
   hooks: TurnHooks;
 }
 
@@ -1050,6 +1053,7 @@ export class TurnLifecycle {
   readonly #stopNotes = new Map<string, StopNote & { agentId: string; media?: { turnId: string; text: string } }>();
   readonly #movedWorkNotes = new Map<string, StopNote & { agentId: string }>();
   readonly stoppedPrograms = new StoppedPrograms();
+  readonly #restartStops: RestartStops;
   readonly #quietRepeats = new Set<string>();
   readonly #reportedFailures = new Map<string, string>();
   readonly #questionedFailures = new Map<string, string>();
@@ -1088,6 +1092,7 @@ export class TurnLifecycle {
     this.#deltas = options.deltas;
     this.#usageLimits = options.usageLimits;
     this.#planContinuation = options.planContinuation;
+    this.#restartStops = options.restartStops;
     this.#hooks = options.hooks;
     this.#mailbox.useTaskRunsInProvider((agentId, taskId) => this.#taskRunsInProvider(agentId, taskId));
   }
@@ -1212,6 +1217,7 @@ export class TurnLifecycle {
     for (const notes of [this.#stopNotes, this.#movedWorkNotes])
       for (const [threadId, stop] of notes) if (stop.agentId === agentId) notes.delete(threadId);
     this.stoppedPrograms.forget(agentId);
+    this.#restartStops.forgetAgent(agentId);
     for (const [deliveryId, stop] of this.#stoppedTaskDeliveries)
       if (stop.agentId === agentId) this.#stoppedTaskDeliveries.delete(deliveryId);
   }
@@ -1340,11 +1346,31 @@ export class TurnLifecycle {
   }
 
   stopNote(threadId: string): StopNote | undefined {
-    return this.#stopNotes.get(threadId) ?? this.#movedWorkNotes.get(this.#movedWorkThread(threadId) ?? "");
+    const movedFrom = this.#movedWorkThread(threadId) ?? "";
+    return this.#stopNotes.get(threadId) ?? this.#movedWorkNotes.get(movedFrom) ?? this.#restartStops.note(movedFrom);
+  }
+
+  unfinishedWorkAtQuit(): UnfinishedChatWork[] {
+    const reported = this.#providers.runningClients().flatMap((client) =>
+      (client.unfinishedWorkThreads?.() ?? []).flatMap((threadId) => {
+        const agentId = this.#conversation.agentForThread(threadId);
+        return agentId ? [[threadId, { agentId, client }] as const] : [];
+      }),
+    );
+    return [...new Map([...this.#waitingThreads, ...reported])].flatMap(([threadId, { agentId, client }]) => {
+      const chatId = this.#movedWorkThread(threadId);
+      const taskId = this.#taskForThread(agentId, threadId);
+      if (chatId === null || (taskId !== null && this.#hooks.taskReportsLostWork(taskId))) return [];
+      const notes = client.unfinishedBackgroundWork
+        ? client.unfinishedBackgroundWork(threadId, "openBotRestarted").map(({ note }) => note)
+        : [RESTART_STOPPED_WORK_NOTE];
+      return notes.length > 0 ? [{ agentId, threadId: chatId, text: notes.join("\n") }] : [];
+    });
   }
 
   forgetMovedWork(threadId: string): void {
     this.#movedWorkNotes.delete(threadId);
+    this.#restartStops.forget(threadId);
   }
 
   #movedWorkThread(threadId: string): string | null {
@@ -1362,6 +1388,7 @@ export class TurnLifecycle {
     if (this.#stopNotes.get(threadId) === sent) this.#stopNotes.delete(threadId);
     const movedFrom = this.#movedWorkThread(threadId);
     if (movedFrom && this.#movedWorkNotes.get(movedFrom) === sent) this.#movedWorkNotes.delete(movedFrom);
+    if (movedFrom) this.#restartStops.told(movedFrom, sent);
   }
 
   #leftForRestartRecovery(

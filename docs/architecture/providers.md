@@ -833,6 +833,28 @@ still applies. If a command expires or is cancelled before the launcher is ready
 it from the queue. The direct fallback cannot start it later. `bun run test:process-launcher` checks
 both launch paths and the last Pi response when another process holds the pipes open.
 
+### Work that a restart stops
+
+A stop of OpenBot ends the background work of each provider. `RestartStops`
+(`src/backend/agent/restart-stops.ts`) keeps what stopped, so the agent hears about it after the start (#29295):
+
+- **At the quit:** `AgentService.saveUnfinishedWork` runs first in `prepareForShutdown`, before a provider
+  process ends. It writes `openbot-restart-stops-v1.json` in the user data folder: one note for each chat
+  with background work. The Claude note names each task. The note of another provider has no names. Codex has
+  a note only for the commands that its Linux sandbox keeps.
+- **Programs that agents left running:** on a server, `ServerMemory` keeps a list of the marked programs that
+  have no OpenBot parent, and reads it again every 5 seconds. A stop signal of systemd ends these programs at
+  the same time as OpenBot, so the list must exist before the quit. The file has the name, folder, ports and
+  process ID, and not the command line. At the start, a program that still runs is left out. The folder
+  gives the agent. A program outside each agent folder has no agent and gives no note.
+- **After the start:** the note waits for the next turn of its chat, on the path of `openBotStopNote`. When
+  OpenBot was closed for 30 minutes or less (`RESTART_WAKE_LIMIT_MS`), it also starts a turn in the agent's main
+  chat. This turn is a reminder delivery with no reference, which an older release cancels. The chat does not
+  show its message. When another message starts first, it takes the note, and the wake ends with no turn.
+- The note stays in the file until a turn accepts it. A new context or a deleted agent removes it. A thread that
+  works on a teammate's request gets no note, because its request already goes back as interrupted.
+- A crash, a power loss or a forced stop saves nothing.
+
 ## Local turn measurements
 
 The host writes one `[provider-turn]` line per finished trace at log level `info`.

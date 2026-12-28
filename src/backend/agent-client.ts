@@ -75,7 +75,7 @@ export interface ModelResponseSignal {
   precedesCalls: boolean;
 }
 
-export type BackgroundMoveCause = "accountLeftOut" | "agentMoved";
+export type BackgroundMoveCause = "accountLeftOut" | "agentMoved" | "openBotRestarted";
 
 export interface UnfinishedBackgroundWork {
   readonly origin: string | null;
@@ -182,6 +182,7 @@ export interface AgentClient {
   releaseQuietBackgroundThreads?(options?: QuietBackgroundRelease): Effect.Effect<void, ProviderClientOperationError>;
   stopBackgroundWork?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;
   unfinishedBackgroundWork?(externalThreadId: string, cause: BackgroundMoveCause): UnfinishedBackgroundWork[];
+  unfinishedWorkThreads?(): readonly string[];
   readSessionSettings?(
     externalThreadId: string,
   ): Effect.Effect<AgentSessionSettingsSnapshot, ProviderClientOperationError>;

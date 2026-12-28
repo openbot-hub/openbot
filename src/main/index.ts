@@ -813,6 +813,7 @@ function attachWindowsSessionEndHandlers(window: BrowserWindow): void {
   });
   window.on("session-end", () => {
     recordExit("session_end");
+    services?.service.saveUnfinishedWork();
     systemSessionEnding = true;
     windowsGpu.setSessionEnding(true);
     isQuitting = true;
@@ -2817,6 +2818,7 @@ function prepareForShutdown(deadlineMs = SHUTDOWN_DEADLINE_MS): Promise<void> {
   isQuitting = true;
   hideExceptionErrorBox();
   forceExitAfterShutdownDeadline(deadlineMs);
+  services?.service.saveUnfinishedWork();
   shutdownPromise = (async () => {
     try {
       if (services) Effect.runFork(services.updater.stop());

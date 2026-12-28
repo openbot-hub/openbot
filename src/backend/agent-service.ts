@@ -456,6 +456,7 @@ import {
 import { ProviderSignInWaits } from "./agent/provider-sign-in-waits";
 import { ProviderUnavailableError } from "./agent/provider-unavailable";
 import { QueueControls } from "./agent/queue-controls";
+import { RestartStops, type RestartStopsOptions, type UnfinishedChatWork } from "./agent/restart-stops";
 import type { RoutineCardRoute } from "./agent/routine-cards";
 import { runRoutineCheckScript } from "./agent/routine-check-script";
 import type { RoutineRunsOn } from "./agent/routine-failure-streak";
@@ -766,6 +767,7 @@ export interface AgentServiceOptions {
   };
   memoryReviewIdleMs?: number;
   turnSilenceNoticeMs?: number;
+  restartStops?: RestartStopsOptions;
   finishCheck?: boolean;
   preferredProvider?: AgentProvider;
   preferredModel?: AgentModelId | null;
@@ -1134,6 +1136,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #accountsThatAnswered = new Set<string>();
   readonly #clientsBeforeVariables = new Map<AgentProvider, AgentClient | null>();
   readonly #planContinuation = new PlanContinuation();
+  readonly #restartStops: RestartStops;
   readonly #poolReads = new Map<AgentProvider, number>();
   readonly #poolReading = new Set<AgentProvider>();
   #initialized = false;
@@ -1247,6 +1250,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       busyMessageMode = () => DEFAULT_BUSY_MESSAGE_MODE,
       approvalAutomation,
     } = options;
+    this.#restartStops = new RestartStops(options.restartStops ?? null, (text) => this.#mcp.redact(text));
     this.#developmentDefaults = developmentDefaults;
     this.#computerUseMcpServer = computerUseMcpServer;
     this.#stopComputerUse = stopComputerUse;
@@ -1605,7 +1609,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         return threadId;
       },
       turn: (agentId, ref, current) =>
-        this.#startReminderTurn(agentId, ref, current).pipe(
+        this.#startReminderTurn(agentId, { ref, current }).pipe(
           Effect.tapError((error) =>
             Effect.sync(() =>
               logger.warn("Could not start a turn for a due reminder.", { agentId, operation: error.operation }),
@@ -3131,6 +3135,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         hasMeetingTranscript: (threadId) => this.#meet?.hasTranscript(threadId) ?? false,
         reminderText: (agent, threadId, ref) => this.followUps.reminderText(agent, threadId, ref),
         reminderFailed: (ref) => this.followUps.reminderFailed(ref),
+        restartNote: (threadId) => this.#restartStops.note(threadId),
         isStopping: () => this.#stopping,
         isDeleting: (agentId) => this.#removal.deleting().has(agentId),
         servesModel: (model, provider, configRevision) => this.#endpoints.servesClient(model, provider, configRevision),
@@ -3344,6 +3349,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       },
     });
     this.#turn = new TurnLifecycle({
+      restartStops: this.#restartStops,
       store,
       mailbox,
       mailboxSync: this.#mailboxSync,
@@ -9266,6 +9272,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       }
     }
     yield* this.#boot.backfillMessageSearch().pipe(Effect.forkIn(this.#scope));
+    const stoppedChats = yield* this.#restartStops.load((agentId) => {
+      const agent = this.#store.get(agentId);
+      return agent && !agent.hiddenAt ? agent.threadId : null;
+    });
     if (options.rosterLoaded) yield* options.rosterLoaded;
     if (options.beforeProviderStart) yield* options.beforeProviderStart;
     if (this.#stopping) return;
@@ -9287,6 +9297,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* this.#channelRoutines
       .resumePendingRuns(this.#forkRoutineRun)
       .pipe(toLifecycleFailed("resume channel routines"));
+    yield* this.#wakeAgentsAfterRestart(stoppedChats).pipe(Effect.forkIn(this.#scope));
     yield* lifecycleStep("arm routines", () => {
       this.#routineReports.restore();
       this.#channelRoutines.reconcileAll();
@@ -10065,7 +10076,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#meet?.stop() ?? Effect.void;
   }
 
+  saveUnfinishedWork(): void {
+    try {
+      this.#restartStops.saveAtQuit(this.#turn.unfinishedWorkAtQuit());
+    } catch (error) {
+      logger.warn("The unfinished background work could not be read before the stop.", toLogValue(error));
+    }
+  }
+
   readonly stop = Effect.fn("AgentService.stop")(function* (this: AgentService) {
+    if (this.#initialized) this.saveUnfinishedWork();
     this.#stopping = true;
     yield* this.stopMeet();
     yield* this.#memoryReview.dispose();
@@ -11850,11 +11870,29 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     };
   }
 
+  readonly #wakeAgentsAfterRestart = Effect.fn("AgentService.wakeAgentsAfterRestart")(function* (
+    this: AgentService,
+    chats: readonly UnfinishedChatWork[],
+  ) {
+    for (const chat of chats)
+      yield* this.#startReminderTurn(chat.agentId, {
+        current: () => this.#restartStops.note(chat.threadId) !== undefined,
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() =>
+            logger.warn("Could not start a turn for work that a restart stopped.", {
+              agentId: chat.agentId,
+              operation: error.operation,
+            }),
+          ),
+        ),
+      );
+  });
+
   readonly #startReminderTurn = Effect.fn("AgentService.startReminderTurn")(function* (
     this: AgentService,
     agentId: string,
-    ref: ReminderReference,
-    current: () => boolean,
+    reminder: { ref?: ReminderReference; current: () => boolean },
   ) {
     const agent = this.#store.get(agentId);
     if (!agent?.threadId || this.#stopping) return false;
@@ -11865,7 +11903,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       yield* this.#providers.ensureProvider(agent.provider).pipe(toLifecycleFailed("ensure reminder provider"));
     yield* lifecycleStep("validate reminder recipient", validateRecipient);
     const receipt = yield* this.#mailbox
-      .enqueue({ sender: { kind: "user" }, recipientAgentIds: [agentId], text: "OpenBot", reminder: { ref, current } })
+      .enqueue({ sender: { kind: "user" }, recipientAgentIds: [agentId], text: "OpenBot", reminder })
       .pipe(toLifecycleFailed("enqueue reminder"));
     if (!receipt.deliveries[0]) return false;
     const snapshot = this.#conversation.ensureSnapshot(agentId, agent.threadId);
