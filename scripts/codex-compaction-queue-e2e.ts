@@ -31,6 +31,7 @@ mkdirSync(home, { recursive: true });
 const { AgentService } = await import("../src/backend/agent-service");
 const { USAGE_CHANGE_DELAY_MS } = await import("../src/backend/agent/context-compaction");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { ProviderAccountStore } = await import("../src/backend/agent/provider-account-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
@@ -44,8 +45,10 @@ const control = () => JSON.parse(fs.readFileSync(process.env.OPENBOT_FAKE_CODEX_
 const memorySaved = ${JSON.stringify(memorySaved)};
 const threadTurns = new Map();
 const compacting = new Map();
+const onAddedAccount = process.env.CODEX_HOME.includes("provider-accounts");
+if (onAddedAccount) threads = turns = process.pid * 1000;
 process.on("SIGTERM", () => {
-  if (!control().usageOnStop) process.exit(0);
+  if (onAddedAccount || !control().usageOnStop) process.exit(0);
   for (let thread = 1; thread <= threads; thread++) {
     const tokenUsage = { total: { totalTokens: 95000 }, last: { totalTokens: 95000 }, modelContextWindow: 100000 };
     write({ method: "thread/tokenUsage/updated", params: { threadId: "thread-" + thread, turnId: "turn-stop", tokenUsage } });
@@ -121,7 +124,7 @@ process.on("SIGTERM", () => {
       }
       return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
     }`,
-  onMessage: `log({ method: message.method ?? null, id: message.id ?? null, params: message.params ?? null });`,
+  onMessage: `log({ method: message.method ?? null, id: message.id ?? null, params: message.params ?? null, home: process.env.CODEX_HOME, pid: process.pid });`,
 });
 
 interface ProtocolEntry {
@@ -133,6 +136,8 @@ interface ProtocolEntry {
   fixtureError: string | null;
   status: string | null;
   usageOnStop: number | null;
+  home: string | null;
+  pid: number | null;
 }
 
 interface CaseReport {
@@ -172,6 +177,8 @@ function protocolEntry(value: unknown): ProtocolEntry {
     fixtureError: getString(entry, "fixtureError"),
     status: getString(entry, "status"),
     usageOnStop: typeof entry.usageOnStop === "number" ? entry.usageOnStop : null,
+    home: getString(entry, "home"),
+    pid: typeof entry.pid === "number" ? entry.pid : null,
   };
 }
 
@@ -179,12 +186,20 @@ await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+const accounts = new ProviderAccountStore(
+  join(userData, "openbot-provider-accounts-v1.json"),
+  join(root, "provider-accounts"),
+);
+await runCauseEffect(accounts.load());
+const agentAccount = await runCauseEffect(accounts.create("codex"));
+const threadAccount = await runCauseEffect(accounts.create("codex"));
 let compactionSize: number | null = null;
 const agents = new AgentService({
   store,
   mailbox,
   browser,
   preferredProvider: "codex",
+  providerAccounts: accounts,
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
   contextCompactionTimeoutMs: COMPACTION_TIMEOUT_MS,
   contextCompactionSize: () => compactionSize,
@@ -675,6 +690,54 @@ try {
     compactionTimeline,
     ["running", "context_compaction_retrying", "not running"],
     "channel compaction: the clients cannot see when the compaction of the retry warning ends",
+  );
+
+  assert.ok(agentAccount && threadAccount, "The Codex accounts were not created.");
+  await writeFile(controlPath, JSON.stringify({ compactionMs: 200, ignoreInterrupt: false, usedTokens: 1_000 }));
+  const twoAccountAgent = await runCauseEffect(
+    agents.createAgent({
+      name: "Two accounts",
+      description: "Compacts a thread on another account.",
+      avatarSeed: "two-accounts",
+      avatarHue: null,
+      initialMessage: "First message.",
+    }),
+  );
+  await waitFor("the first turn of the agent", () => isIdle(agents, twoAccountAgent.id));
+  await runCauseEffect(agents.updateAgent({ agentId: twoAccountAgent.id, providerAccountId: agentAccount.id }));
+  const { provider, model } = agents.listAgents().find((agent) => agent.id === twoAccountAgent.id) ?? twoAccountAgent;
+  const side = await runCauseEffect(
+    agents.startTask({
+      agentId: twoAccountAgent.id,
+      text: "Work on the other account.",
+      model: { provider, model, providerAccountId: threadAccount.id },
+    }),
+  );
+  const sideTask = () => agents.listTasks(twoAccountAgent.id).tasks.find((task) => task.id === side.id);
+  await waitFor("the thread to end its turn", () => sideTask()?.outcome === "completed");
+  const threadHome = accounts.home(threadAccount);
+  const threadProcess = protocol().findLast((line) => line.method === "turn/start" && line.home === threadHome)?.pid;
+  assert.ok(threadProcess, "two accounts: the thread did not run on its account");
+  process.kill(threadProcess, "SIGKILL");
+  await waitFor("the end of that process", () => errors.some((entry) => entry.agentId === twoAccountAgent.id));
+  await runCauseEffect(agents.sendMessage({ agentId: twoAccountAgent.id, text: "Main chat on the agent's account." }));
+  await waitFor("the main chat to end its turn", () => isIdle(agents, twoAccountAgent.id));
+  const refusal = await runCauseEffect(
+    agents.compactTaskContext({ agentId: twoAccountAgent.id, taskId: side.id }),
+  ).then(
+    () => null,
+    (error: unknown) => (error instanceof Error ? error.message : String(error)),
+  );
+  const compactedOn = await waitFor(
+    "the compaction of the thread",
+    () => protocol().findLast((line) => line.method === "thread/compact/start")?.home,
+  );
+  const twoAccounts = { refusal, onThreadAccount: compactedOn === threadHome };
+  Object.assign(report, { twoAccounts });
+  assert.deepEqual(
+    twoAccounts,
+    { refusal: null, onThreadAccount: true },
+    "two accounts: a thread on a stopped account does not compact on that account",
   );
 
   await writeFile(controlPath, JSON.stringify({ compactionMs: 200, ignoreInterrupt: false, usageOnStop: true }));
