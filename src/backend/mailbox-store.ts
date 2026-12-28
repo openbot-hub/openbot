@@ -316,6 +316,7 @@ function isActiveDelivery(delivery: StoredDelivery): boolean {
 const HANDED_ON_STATUSES: ReadonlySet<string> = new Set(["completed", "failed"]);
 
 type AgentRequest = StoredMessage & { sender: { kind: "agent"; agentId: string } };
+type SourceTurnIndex = { turnIds: Map<string, string | undefined>; messageIds: Map<string, string[]> };
 type HandedOnCheck = (delivery: Pick<StoredDelivery, "recipientAgentId" | "messageId">) => boolean;
 type HandedOnResult = { requestId: string; requesterId: string; heldTurnIds: string[] };
 
@@ -583,7 +584,7 @@ export class MailboxStore {
   #keptDeliveriesByMessage: KeptIndex<StoredDelivery, Map<string, StoredDelivery[]>> | undefined;
   #keptOpenDeliveries: OpenDeliveryIndex | undefined;
   #idempotencyRevision = 0;
-  #keptTurnIds: { mark: IdempotencyMark; turnIds: Map<string, string | undefined> } | undefined;
+  #keptTurnIds: ({ mark: IdempotencyMark } & SourceTurnIndex) | undefined;
   #reactionsRevision = 0;
   #keptReactionsByAgent:
     | {
@@ -2044,18 +2045,27 @@ export class MailboxStore {
   }
 
   #comesFromPassedOnResult(agentId: string, requestId: string, answerIds: readonly string[]): boolean {
-    const behind = new Set(answerIds);
-    for (const id of behind) {
+    const followed = new Set<string>();
+    const goesAround = (id: string, passedOn: ReadonlySet<string>): boolean => {
       const message = this.#messageById(id);
       if (!message || !isTeammateReply(message)) return false;
       const { sender, replyToMessageId } = message;
       const turnId = this.#turnOfAutomaticReply(sender.agentId, id, replyToMessageId);
       const readIds = turnId === undefined ? [] : this.#messageIdsOfTurn(sender.agentId, turnId);
-      if (readIds.length === 0 || readIds.includes(replyToMessageId)) return false;
-      if (sender.agentId === agentId && replyToMessageId === requestId) continue;
-      for (const readId of readIds) behind.add(readId);
-    }
-    return true;
+      const request = this.#messageById(replyToMessageId);
+      if (readIds.length === 0 || readIds.includes(replyToMessageId) || request?.sender.kind !== "agent") return false;
+      const key = `${sender.agentId}:${replyToMessageId}`;
+      if (passedOn.has(key) || followed.has(id)) return true;
+      followed.add(id);
+      const reportedIds = this.#heldAnswerTurnIds(
+        sender.agentId,
+        replyToMessageId,
+        request.sender.agentId,
+        turnId,
+      ).flatMap((heldTurnId) => this.#messageIdsOfTurn(sender.agentId, heldTurnId));
+      return [...readIds, ...reportedIds].every((readId) => goesAround(readId, new Set([...passedOn, key])));
+    };
+    return answerIds.every((id) => goesAround(id, new Set([`${agentId}:${requestId}`])));
   }
 
   #turnOfAutomaticReply(agentId: string, messageId: string, requestId: string): string | undefined {
@@ -2072,7 +2082,7 @@ export class MailboxStore {
     return this.#deliveriesOfTurn(agentId, turnId).map(({ messageId }) => messageId);
   }
 
-  #heldAnswerTurnIds(agentId: string, requestId: string, requesterId: string): string[] {
+  #heldAnswerTurnIds(agentId: string, requestId: string, requesterId: string, beforeTurnId?: string): string[] {
     const chain = new Set<string>();
     const held = new Set<string>();
     for (const delivery of this.#deliveriesFor(agentId)) {
@@ -2080,7 +2090,11 @@ export class MailboxStore {
       const behind = isRequest || chain.size === 0 ? null : this.#turnBehind(agentId, delivery.messageId, undefined);
       if (delivery.turnId === null || (!isRequest && (behind === null || !chain.has(behind)))) continue;
       for (const turnId of this.attemptTurnIds(agentId, delivery.turnId)) chain.add(turnId);
-      if (isRequest || delivery.status !== "completed") continue;
+      if (isRequest) continue;
+      if (delivery.turnId === beforeTurnId) break;
+      const failureTold = this.#state.idempotency[failedLaterTurnKey(delivery.turnId, requestId)] !== undefined;
+      if (failureTold) held.clear();
+      if (delivery.status !== "completed") continue;
       if (this.wroteTo(agentId, delivery.turnId, requesterId)) held.clear();
       else held.add(delivery.turnId);
     }
@@ -3023,14 +3037,16 @@ export class MailboxStore {
   }, Effect.uninterruptible).bind(this);
 
   #sourceTurnIds(): ReadonlyMap<string, string | undefined> {
+    return this.#sourceTurnIndex().turnIds;
+  }
+
+  #sourceTurnIndex(): SourceTurnIndex {
     const mark = this.#idempotencyMark();
-    if (this.#keptTurnIds && sameIdempotencyMark(this.#keptTurnIds.mark, mark)) return this.#keptTurnIds.turnIds;
-    const turnIds = new Map<string, string | undefined>();
-    for (const [key, messageId] of Object.entries(this.#state.idempotency)) {
-      if (!turnIds.has(messageId)) turnIds.set(messageId, sourceTurnIdOfKey(key));
-    }
-    this.#keptTurnIds = { mark, turnIds };
-    return turnIds;
+    if (this.#keptTurnIds && sameIdempotencyMark(this.#keptTurnIds.mark, mark)) return this.#keptTurnIds;
+    const index: SourceTurnIndex = { turnIds: new Map(), messageIds: new Map() };
+    for (const [key, messageId] of Object.entries(this.#state.idempotency)) addSourceTurn(index, key, messageId);
+    this.#keptTurnIds = { mark, ...index };
+    return index;
   }
 
   #idempotencyMark(): IdempotencyMark {
@@ -3054,8 +3070,8 @@ export class MailboxStore {
     this.#changes.idempotencyUpserts.set(key, messageId);
     this.#idempotencyChanged();
     if (!extendsKeptTurnIds) return;
-    if (!kept.turnIds.has(messageId)) kept.turnIds.set(messageId, sourceTurnIdOfKey(key));
-    this.#keptTurnIds = { mark: this.#idempotencyMark(), turnIds: kept.turnIds };
+    addSourceTurn(kept, key, messageId);
+    this.#keptTurnIds = { ...kept, mark: this.#idempotencyMark() };
   }
 
   #forgetIdempotencyKeysOf(messageIds: ReadonlySet<string>): void {
@@ -4386,10 +4402,10 @@ export class MailboxStore {
     turnRequestIds: ReadonlySet<string>,
     counts: (message: StoredMessage) => boolean,
   ): boolean {
-    const turnIds = this.#sourceTurnIds();
-    return this.#state.messages.some((message) => {
-      if (message.sender.kind !== "agent" || message.sender.agentId !== agentId) return false;
-      if (turnIds.get(message.id) !== turnId || !counts(message)) return false;
+    const messageIds = this.#sourceTurnIndex().messageIds.get(turnId) ?? [];
+    return messageIds.some((messageId) => {
+      const message = this.#messageById(messageId);
+      if (message?.sender.kind !== "agent" || message.sender.agentId !== agentId || !counts(message)) return false;
       if (message.replyToMessageId !== null && turnRequestIds.has(message.replyToMessageId)) return false;
       return (
         this.#deliveriesOfMessage(message.id).some((delivery) => delivery.recipientAgentId === recipientAgentId) &&
@@ -6802,6 +6818,16 @@ function deliveryRan(delivery: StoredDelivery): boolean {
 
 function sameIdempotencyMark(left: IdempotencyMark, right: IdempotencyMark): boolean {
   return left.source === right.source && left.revision === right.revision;
+}
+
+function addSourceTurn({ turnIds, messageIds }: SourceTurnIndex, key: string, messageId: string): void {
+  if (turnIds.has(messageId)) return;
+  const turnId = sourceTurnIdOfKey(key);
+  turnIds.set(messageId, turnId);
+  if (turnId === undefined) return;
+  const sent = messageIds.get(turnId);
+  if (sent) sent.push(messageId);
+  else messageIds.set(turnId, [messageId]);
 }
 
 function failedLaterTurnKey(turnId: string, requestId: string): string {

@@ -8483,12 +8483,19 @@ try {
       const second = await createAgent(`Cyclesecond${name}`);
       const helper = await createAgent(`Cyclehelper${name}`);
       const agentIds = [lead.id, first.id, second.id, helper.id];
-      const [joinedRelease = "", readRelease = "", busyRelease = ""] = ["joined", "read", "busy"].map((part) =>
-        join(root, `cycle-${name}-${part}`),
-      );
+      const [joinedRelease = "", dataRelease = "", readRelease = "", busyRelease = ""] = [
+        "joined",
+        "data",
+        "read",
+        "busy",
+      ].map((part) => join(root, `cycle-${name}-${part}`));
       const question = "Which format?";
       const partial = `The data is ready. ${plan({ steps: [], holdUntil: readRelease, ...(fails ? { cutOff: "The model is broken.", keepsFailing: true } : { answer: "Thanks." }) })}`;
-      const data = plan({ steps: [], answer: `Collected. ${plan({ steps: [], answer: partial })}` });
+      const data = plan({
+        steps: [],
+        answer: `Collected. ${plan({ steps: [], answer: partial })}`,
+        holdUntil: dataRelease,
+      });
       const work = plan({
         steps: [],
         answer: "I asked.",
@@ -8517,6 +8524,8 @@ try {
         current.service.steerQueuedMessage({ agentId: first.id, deliveryId: asked.id, expectedTurnId: turnId }),
       );
       await writeFile(joinedRelease, "");
+      await waitFor("the end of the joined turn", () => turnEvent("turn-completed", turnId));
+      await writeFile(dataRelease, "");
       await queued(first.id, "The data is ready.");
       const busy = await send(second.id, `Other work. ${plan({ steps: [], answer: "Busy.", holdUntil: busyRelease })}`);
       await waitFor("the other work", () => current.mailbox.getDelivery(busy)?.delivery.status === "running");
@@ -8531,7 +8540,10 @@ try {
           tool: "send_message",
           arguments: {
             recipientAgentIds: [second.id],
-            text: `The format is PNG. ${plan({ steps: [], answer: "The PNG export is ready." })}`,
+            text: `The format is PNG. ${plan({
+              steps: [],
+              answer: `The PNG export is ready. ${plan({ steps: [], answer: "The colors are wrong." })}`,
+            })}`,
             replyToMessageId: messageId,
             expectsReply: false,
           },
@@ -8551,11 +8563,13 @@ try {
         seen = turns();
         return quiet;
       });
-      const received = chatMessages(first.id)
-        .filter(({ exchange }) => exchange?.direction === "incoming")
-        .map(({ text }) => text.split("<<PLAN")[0] ?? "");
-      for (const part of ["The data is ready.", "The PNG export is ready."])
-        assert.equal(received.filter((text) => text.includes(part)).length, 1, `The result comes one time: ${part}`);
+      const gets = (agentId: string, part: string) =>
+        chatMessages(agentId).filter(
+          ({ exchange, text }) => exchange?.direction === "incoming" && text.split("<<PLAN")[0]?.includes(part),
+        ).length;
+      assert.equal(gets(first.id, "The data is ready."), 1, "The first result comes one time.");
+      assert.equal(gets(first.id, "The PNG export is ready."), 1, "The late result comes one time.");
+      assert.equal(gets(second.id, "The colors are wrong."), 1, "The answer to the late result comes one time.");
       return { turns: turns() };
     });
 
