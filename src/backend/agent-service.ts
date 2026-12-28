@@ -11683,7 +11683,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       });
     const agent = yield* this.#store.getOrCreate(input.agentId).pipe(toLifecycleFailed("load message agent"));
     const provider = this.#laneRunAgent(agent, input.taskId ?? null).provider;
-    if (!this.#providers.wakesAfterIdleStop(provider))
+    if (!this.#providers.startsAfterStore(provider))
       yield* this.#providers.ensureProvider(provider).pipe(
         Effect.catchIf(
           (failure) =>

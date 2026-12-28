@@ -827,8 +827,11 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   slower idle check applies.
 - A message to a provider CLI that stopped for idleness is stored at once
   (`ProviderRuntime.wakesAfterIdleStop`), and the drain starts the CLI again, so the chat shows the
-  agent working during the start. After a failed start, or after any other stop, a send waits for
-  the start and returns its error (#26012). `scripts/opencode-idle-wake-send-e2e.ts` checks both.
+  agent working during the start. While another provider is ready, the same applies to a start that
+  already runs, such as at launch, and to a CLI that exited and comes back
+  (`ProviderRuntime.startsAfterStore`, #42174). Before, the phone got no answer during such a start and
+  held the next messages of the chat. After a failed start, or after any other stop, a send waits for
+  the start and returns its error (#26012). `scripts/opencode-idle-wake-send-e2e.ts` checks these cases.
 - When the memory of a server is critical, `MemoryHold` releases every idle session of each kind at once.
 - A routine session is ephemeral and is not released.
 - Outside Windows, the Claude, Codex and Pi CLIs start as the leaders of their own process groups
