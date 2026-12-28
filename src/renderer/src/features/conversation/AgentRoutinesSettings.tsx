@@ -405,12 +405,22 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   );
 
   const ownerId = createMemo(() => props.port.ownerId);
-  createEffect(ownerId, () => {
-    closeEditor();
-    setLoading(true);
-    setRoutinesLoaded(false);
-    void untrack(loadRoutines);
-  });
+  const listsWebhooks = createMemo(() => props.port.events !== undefined);
+  createEffect(
+    () => ({ ownerId: ownerId(), listsWebhooks: listsWebhooks() }),
+    (source, previous) => {
+      if (previous?.ownerId === source.ownerId) {
+        if (!source.listsWebhooks) return;
+        if (!untrack(routinesLoaded)) setError(null);
+        void untrack(loadRoutines);
+        return;
+      }
+      closeEditor();
+      setLoading(true);
+      setRoutinesLoaded(false);
+      void untrack(loadRoutines);
+    },
+  );
 
   createEffect(
     () => (draft()?.triggerKind === "webhook" ? props.port.events?.api : undefined),

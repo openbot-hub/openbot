@@ -427,6 +427,11 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     },
   );
 
+  const listsWebhookRoutines = createMemo(() => routinesShown() && routinesPort().events !== undefined);
+  createEffect(listsWebhookRoutines, (lists, listed) => {
+    if (lists && listed === false) untrack(() => loadRoutinesCount(routinesPort()));
+  });
+
   let memoriesLoad = 0;
   function loadMemoriesCount(port: MemoriesPort): void {
     const load = ++memoriesLoad;

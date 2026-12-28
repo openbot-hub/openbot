@@ -41,6 +41,7 @@ import { nearWalletApi, useNearPaymentApproval } from "./near-payment-approval";
 import { ownChatColor } from "./own-chat-color";
 import { createPlacedPages } from "./placed-pages";
 import { createProjectedAgentMessages } from "./projected-agent-messages";
+import { useThreadWebhookRoutineCard } from "./RoutineWebhookChatCard";
 import { threadReadingPlaces } from "./reading-places";
 import { useThreadSettingLinkCard } from "./SettingLinkChatCard";
 import { composerUploadFiles } from "./stores/attachment-upload-store";
@@ -284,6 +285,7 @@ export function ConversationThread() {
   const settingLinkCard = useThreadSettingLinkCard();
   const usageReadingCard = useThreadUsageReadingCard();
   const dashboardPageCard = useThreadDashboardPageCard();
+  const webhookRoutineCard = useThreadWebhookRoutineCard(() => messages);
   const paymentRecordCard = useThreadNearPaymentCard();
   const visualReplyCard = useThreadVisualReplyCard(
     threadComposer.openDraftKey,
@@ -438,6 +440,7 @@ export function ConversationThread() {
               settingLinkCard(message) ??
               usageReadingCard(message) ??
               dashboardPageCard(message) ??
+              webhookRoutineCard(message) ??
               paymentRecordCard(message) ??
               questionCard(message)
             }

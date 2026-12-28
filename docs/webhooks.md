@@ -19,9 +19,10 @@ Each webhook routine has its own URL and secret. A host can have at most 64 webh
 
 You can also ask an agent in chat to make a webhook routine. The agent calls
 `openbot.create_webhook_routine` and tells you the URL and the request format. It does not get the
-secret. A card in the chat shows the URL; press the regenerate button on the card to make the
-secret, then copy it. Only a person who can manage the host's webhook routines sees the card. When
-the agent makes the routine for another agent, get the secret in that agent's routine editor.
+secret. A card in the chat or thread where you asked shows the URL; press the regenerate button on
+the card to make the secret, then copy it. The desktop app and the web client show the card. Only a
+person who can manage the host's webhook routines sees it. When the agent makes the routine for
+another agent, get the secret in that agent's routine editor.
 
 The agent can also add the secret to the sender itself, for example when it sets up the sender
 through an API. Press **Give the signing secret to <agent>** (the agent button next to the
