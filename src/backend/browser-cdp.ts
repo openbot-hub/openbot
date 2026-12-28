@@ -659,11 +659,19 @@ const RUN_DIALOG_EVENT = "-run-dialog";
 const DIALOG_CLOSED_ERROR = "This dialog is closed. A person answered it, or the page closed it. Read the tab again.";
 const DIALOG_FOR_PERSON_ERROR = "Only a person can answer this dialog in the tab. Ask the user to answer it.";
 
+const TYPEAHEAD_LETTERS = new Intl.Collator("en", { sensitivity: "base", usage: "search" });
+const LEADING_INVISIBLE_MARK = /^\s*\p{Cf}/u;
+
+function firstVisibleLetter(label: string): string {
+  return Array.from(label.replace(/^[\s\p{Cf}]+/u, ""))[0] ?? "";
+}
+
 function oneLetterReaches(labels: string[], enabledIndices: number[], startIndex: number, desiredIndex: number) {
-  const letter = Array.from(labels[desiredIndex]?.trimStart() ?? "")[0];
-  if (letter === undefined || startIndex < 0) return null;
-  const cycle = enabledIndices.filter((index) =>
-    (labels[index] ?? "").trimStart().toLocaleLowerCase().startsWith(letter.toLocaleLowerCase()),
+  const desiredLabel = labels[desiredIndex] ?? "";
+  const letter = firstVisibleLetter(desiredLabel);
+  if (letter === "" || startIndex < 0 || LEADING_INVISIBLE_MARK.test(desiredLabel)) return null;
+  const cycle = enabledIndices.filter(
+    (index) => TYPEAHEAD_LETTERS.compare(firstVisibleLetter(labels[index] ?? ""), letter) === 0,
   );
   const first = cycle.find((index) => index > startIndex) ?? cycle[0];
   return first === desiredIndex ? letter : null;

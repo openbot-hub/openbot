@@ -3907,6 +3907,10 @@ async function runSelectOptionChanges(browser: BrowserHost, origin: string): Pro
     { reaction: "keep", labels: "Choose,🌐 Auto,Blue", values: ["🌐 Auto"], selected: "🌐 Auto", error: null },
     { reaction: "keep", labels: "Red,Rose,Blue", values: [""], selected: "Red", error: null, listBox: true },
     { reaction: "keep", labels: "Choose,\u00a0Apple,Avocado", values: ["avocado"], selected: "Avocado", error: null },
+    { reaction: "keep", labels: "Choisir,Égypte,Espagne", values: ["espagne"], selected: "Espagne", error: null },
+    { reaction: "keep", labels: "Vyberte,Cuba,Čad,Dánsko", values: ["čad"], selected: "Čad", error: null },
+    { reaction: "keep", labels: "Seçin,Iğdır,İstanbul", values: ["İstanbul"], selected: "İstanbul", error: null },
+    { reaction: "keep", labels: "Choose,\u200fEgg,Elm", values: ["\u200fEgg"], selected: "\u200fEgg", error: null },
     { reaction: "remove", labels: distinct, values: ["red", "blue"], selected: "Red,Blue", error: null },
     { reaction: "keep", labels: "Choose,Red,,Blue", values: ["none"], selected: "", error: null, listBox: true },
   ];
