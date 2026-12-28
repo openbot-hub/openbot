@@ -9,11 +9,9 @@ const HOST_CALL_LINES = 20;
 const SPEAKER_LENGTH = 20;
 
 const WORD = /[\p{L}\p{M}\p{N}]+/gu;
-const SINGLE_QUESTION = /^[^.!?。！？؟]*[?？؟]$/u;
 
 interface SpokenWordsPage {
   messages: readonly Pick<ConversationMessage, "id" | "author" | "text">[];
-  activeTurnId: string | null;
   detached?: unknown;
 }
 
@@ -104,13 +102,8 @@ export function createSpokenWords({
   const sent: SentMessage[] = [];
   let heard: HeardTotal = { lines: 0, length: 0 };
   let hostEnded = false;
-  let agentWordsHeard = newestAgentMessage();
   let finishing: { stop: () => void; finished: () => void; timer: ReturnType<typeof setTimeout> } | null = null;
   let finished = false;
-
-  function newestAgentMessage(): string | null {
-    return chat.read()?.messages.findLast((message) => message.author === "assistant")?.id ?? null;
-  }
 
   function readSentMessages(): void {
     const page = chat.read();
@@ -149,15 +142,6 @@ export function createSpokenWords({
     lines = unsent;
   }
 
-  function dropAnsweredQuestions(): void {
-    const working = Boolean(chat.read()?.activeTurnId);
-    const newest = newestAgentMessage();
-    const agentMaySpeak = working || newest !== agentWordsHeard;
-    if (!working) agentWordsHeard = newest;
-    if (agentMaySpeak) return;
-    lines = lines.filter(({ text, request }) => request !== "none" || !SINGLE_QUESTION.test(text));
-  }
-
   function closeLine(): void {
     if (!openLine) return;
     const text = openLine.text.trim();
@@ -170,10 +154,7 @@ export function createSpokenWords({
     if (event.sessionId !== sessionId) return;
     if (event.kind === "ended") hostEnded = true;
     else if (event.role === "assistant") {
-      if (event.final) {
-        heard = withLine(heard, event.text);
-        dropAnsweredQuestions();
-      }
+      if (event.final) heard = withLine(heard, event.text);
     } else {
       openLine = {
         text: event.final ? event.text : (openLine?.text ?? "") + event.text,

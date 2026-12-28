@@ -799,7 +799,7 @@ async function oldCopyIsNotLive() {
 function liveCall(messages: ConversationMessage[] = [userMessage]) {
   const store = new MobileConversationStore(createFrames().schedule);
   let revision = 1;
-  const show = (activeTurnId: string | null = null) => store.applyPage({ ...page(revision++, messages), activeTurnId });
+  const show = () => store.applyPage({ ...page(revision++, messages), activeTurnId: null });
   show();
   const listeners = new Set<(event: LiveVoiceEvent) => void>();
   const emit = (event: LiveVoiceEvent) => {
@@ -826,9 +826,9 @@ function liveCall(messages: ConversationMessage[] = [userMessage]) {
     says: (text: string, final = true) => transcript("user", text, final),
     voiceSays: (text: string) => transcript("assistant", text, true),
     hostEnds: () => emit({ type: "live-voice", kind: "ended", sessionId: "call-1", error: "Stopped" }),
-    showsInChat: (text: string, activeTurnId: string | null = null) => {
+    showsInChat: (text: string) => {
       messages = [...messages, { ...userMessage, id: `spoken-${revision}`, text }];
-      show(activeTurnId);
+      show();
     },
     loadsOlder: (text: string) => {
       messages = [{ ...userMessage, id: `older-${revision}`, text }, ...messages];
@@ -983,27 +983,16 @@ function liveCallKeepsUnsentWords() {
   );
 
   const answered = liveCall();
-  answered.says("What is two plus two?");
-  answered.voiceSays("Four.");
+  answered.says("Can you send the report to Anna?");
+  answered.voiceSays("Sure.");
   answered.says("I want the blue one, and I will pay on Monday.");
   answered.voiceSays("Sure.");
   answered.says("Okay, bye Nova.");
   answered.ends();
   check(
-    "live voice: an answered question and a goodbye are left out, a statement stays",
-    answered.kept.join("|") === "I want the blue one, and I will pay on Monday.",
+    "live voice: lines that the voice answered stay, a goodbye is left out",
+    answered.kept.join("|") === "Can you send the report to Anna? I want the blue one, and I will pay on Monday.",
     answered.kept,
-  );
-
-  const working = liveCall();
-  working.showsInChat("Write the summary.", TURN);
-  working.says("Is the blue one better?");
-  working.voiceSays("I am reading the files.");
-  working.ends();
-  check(
-    "live voice: speech of a working agent is not an answer to the user",
-    working.kept.join("|") === "Is the blue one better?",
-    working.kept,
   );
 }
 

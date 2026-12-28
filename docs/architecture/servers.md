@@ -652,8 +652,8 @@ when they show in a new user message of the chat: `delegation.created` alone doe
 host can still drop that request. Earlier lines count as sent when they and all that was said after them fit
 the limits of `liveVoicePrompt`. At the end of a call the microphone goes off at once, and the phone waits up
 to 2 seconds for the last transcript and the last request before it stops the session. It does not wait when
-the server is offline or the app is not active. It leaves out a goodbye, and a single question that the voice
-answered while the agent had no work. The desktop app and the web client have no such fallback.
+the server is offline or the app is not active. It leaves out a goodbye, and keeps the lines that the voice
+answered, as the host does. The desktop app and the web client have no such fallback.
 
 `live-voice-languages-v1` (protocol 10) adds an optional `languages` to `POST /v1/live-voice/start`: at
 most 9 language codes, the most used language first. Without a hint, OpenAI guesses the language of
