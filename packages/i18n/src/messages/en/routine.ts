@@ -278,6 +278,7 @@ export const messages = defineMessages("routine", {
   "routine.settings.create": "Create Routine",
   "routine.settings.loading": "Loading routines…",
   "routine.settings.empty": "No routines yet.",
+  "routine.settings.webhooksForAdmins": "Only the server owner or an admin sees webhook routines.",
   "routine.settings.paused": "Paused",
   "routine.settings.pausedByRun": "Paused by its {time} run",
   "routine.settings.completed": "Done · {schedule}",

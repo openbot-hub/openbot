@@ -268,6 +268,7 @@ export const messages = {
   "routine.settings.create": "新建自動化任務",
   "routine.settings.loading": "自動化任務載入中…",
   "routine.settings.empty": "尚無自動化任務。",
+  "routine.settings.webhooksForAdmins": "只有伺服器所有者或管理員可以檢視 Webhook 自動化任務。",
   "routine.settings.paused": "暫停中",
 
   "routine.settings.pausedByRun": "已被 {time} 的執行暫停",

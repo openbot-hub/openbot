@@ -284,6 +284,8 @@ export const messages = {
   "routine.settings.create": "Créer une routine",
   "routine.settings.loading": "Chargement des routines…",
   "routine.settings.empty": "Aucune routine pour le moment.",
+  "routine.settings.webhooksForAdmins":
+    "Seul le propriétaire du serveur ou un administrateur voit les routines webhook.",
   "routine.settings.paused": "En pause",
   "routine.settings.pausedByRun": "Mise en pause par son exécution de {time}",
   "routine.settings.completed": "Terminée · {schedule}",

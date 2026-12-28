@@ -283,6 +283,8 @@ export const messages = {
   "routine.settings.create": "Crear rutina",
   "routine.settings.loading": "Cargando rutinas…",
   "routine.settings.empty": "Todavía no hay rutinas.",
+  "routine.settings.webhooksForAdmins":
+    "Solo el propietario del servidor o un administrador ve las rutinas de webhook.",
   "routine.settings.paused": "En pausa",
   "routine.settings.pausedByRun": "Pausada por su ejecución de las {time}",
   "routine.settings.completed": "Finalizada · {schedule}",

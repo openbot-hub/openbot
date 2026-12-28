@@ -262,6 +262,7 @@ export const messages = {
   "routine.settings.create": "루틴 만들기",
   "routine.settings.loading": "루틴을 불러오는 중…",
   "routine.settings.empty": "아직 루틴이 없어요.",
+  "routine.settings.webhooksForAdmins": "서버 소유자나 관리자만 웹훅 루틴을 볼 수 있습니다.",
   "routine.settings.paused": "일시 정지됨",
   "routine.settings.pausedByRun": "{time} 실행에서 일시 정지됨",
   "routine.settings.completed": "완료 · {schedule}",

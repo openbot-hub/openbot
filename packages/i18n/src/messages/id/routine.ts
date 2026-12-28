@@ -245,6 +245,7 @@ export const messages = {
   "routine.settings.create": "Buat rutinitas",
   "routine.settings.loading": "Memuat rutinitas…",
   "routine.settings.empty": "Belum ada rutinitas.",
+  "routine.settings.webhooksForAdmins": "Hanya pemilik server atau admin yang melihat rutinitas webhook.",
   "routine.settings.paused": "Dijeda",
   "routine.settings.pausedByRun": "Dijeda oleh pelaksanaan pukul {time}",
   "routine.settings.completed": "Selesai · {schedule}",

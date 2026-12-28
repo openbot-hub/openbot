@@ -327,6 +327,7 @@ export const messages = {
   "routine.settings.create": "Создать автозадачу",
   "routine.settings.loading": "Регулярные задачи загружаются…",
   "routine.settings.empty": "Регулярных задач ещё нет.",
+  "routine.settings.webhooksForAdmins": "Регулярные задачи с вебхуком видит только владелец сервера или администратор.",
   "routine.settings.paused": "На паузе",
 
   "routine.settings.pausedByRun": "Приостановлена запуском в {time}",

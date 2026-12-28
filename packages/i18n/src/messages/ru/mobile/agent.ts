@@ -164,6 +164,8 @@ export const messages = {
   "mobile.agent.info.addMemory": "Добавить запись памяти",
   "mobile.agent.info.routinePaused": "На паузе",
   "mobile.agent.info.noRoutines": "Пока нет ни одной регулярной задачи.",
+  "mobile.agent.info.webhooksForAdmins":
+    "Регулярные задачи с вебхуком видит только владелец сервера или администратор.",
   "mobile.agent.info.addRoutine": "Новая регулярная задача",
   "mobile.agent.info.skillsUnsupported": "Этот хост не умеет работать с навыками. Обновите OpenBot на хосте.",
   "mobile.agent.info.noSkills": "Пока нет ни одного навыка.",
@@ -255,7 +257,7 @@ export const messages = {
   "mobile.agent.webhook.secretUrlHint":
     "Дайте этот URL отправителю, который не может создать подпись OpenBot, например Tally или Gumroad. Он принимает любое тело JSON или тело формы.",
   "mobile.agent.webhook.copyFailed": "Скопировать не удалось. Попробуйте ещё раз.",
-  "mobile.agent.webhook.rotate": "Создать секрет подписи заново",
+  "mobile.agent.webhook.newSecret": "Новый секрет",
   "mobile.agent.webhook.events": "События",
   "mobile.agent.webhook.filterEvents": "Фильтровать события",
   "mobile.agent.webhook.eventsAll": "Любые события",
@@ -265,10 +267,10 @@ export const messages = {
     many: "Фильтров: {count}",
     other: "Фильтров: {count}",
   },
-  "mobile.agent.webhook.rotateTitle": "Создать секрет подписи заново?",
+  "mobile.agent.webhook.rotateTitle": "Заново создать секрет подписи?",
   "mobile.agent.webhook.rotateBody":
     "Текущий секрет перестанет работать. Хост отклонит запросы, которые его используют.",
-  "mobile.agent.webhook.rotateConfirm": "Создать заново",
+  "mobile.agent.webhook.rotateConfirm": "Пересоздать",
   "mobile.agent.webhook.rotateFailed": "Не удалось создать секрет заново. Повторите попытку.",
   "mobile.agent.webhook.giveToAgent": "Передать секрет подписи агенту {name}",
   "mobile.agent.webhook.giveTitle": "Передать новый секрет подписи агенту {name}?",

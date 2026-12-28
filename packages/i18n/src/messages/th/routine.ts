@@ -244,6 +244,7 @@ export const messages = {
   "routine.settings.create": "สร้างงานประจำ",
   "routine.settings.loading": "กำลังโหลดงานประจำ…",
   "routine.settings.empty": "ยังไม่มีงานประจำ",
+  "routine.settings.webhooksForAdmins": "เฉพาะเจ้าของเซิร์ฟเวอร์หรือผู้ดูแลเท่านั้นที่เห็นงานประจำแบบเว็บฮุก",
   "routine.settings.paused": "หยุดชั่วคราว",
   "routine.settings.pausedByRun": "หยุดชั่วคราวโดยการทำงานเมื่อ {time}",
   "routine.settings.completed": "เสร็จสิ้น · {schedule}",

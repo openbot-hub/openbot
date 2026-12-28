@@ -266,6 +266,7 @@ export const messages = {
   "routine.settings.create": "ルーティンを作成",
   "routine.settings.loading": "ルーティンを読み込んでいます…",
   "routine.settings.empty": "まだルーティンはありません。",
+  "routine.settings.webhooksForAdmins": "Webhook ルーティンを表示できるのはサーバーの所有者または管理者だけです。",
   "routine.settings.paused": "一時停止中",
   "routine.settings.pausedByRun": "{time} の実行で一時停止",
   "routine.settings.completed": "完了 · {schedule}",

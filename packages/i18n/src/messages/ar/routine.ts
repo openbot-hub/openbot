@@ -386,6 +386,7 @@ export const messages = {
   "routine.settings.create": "إنشاء مهمة دورية",
   "routine.settings.loading": "جارٍ تحميل المهام الدورية…",
   "routine.settings.empty": "لا توجد مهام دورية بعد.",
+  "routine.settings.webhooksForAdmins": "يمكن لمالك الخادم أو المسؤول فقط رؤية المهام الدورية بـ webhook.",
   "routine.settings.paused": "متوقفة مؤقتًا",
   "routine.settings.pausedByRun": "أوقفها تشغيل {time} مؤقتًا",
   "routine.settings.completed": "منجزة · {schedule}",

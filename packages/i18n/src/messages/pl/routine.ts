@@ -341,6 +341,7 @@ export const messages = {
   "routine.settings.create": "Utwórz rutynę",
   "routine.settings.loading": "Wczytywanie rutyn…",
   "routine.settings.empty": "Brak rutyn.",
+  "routine.settings.webhooksForAdmins": "Tylko właściciel serwera lub administrator widzi rutyny webhook.",
   "routine.settings.paused": "Wstrzymana",
   "routine.settings.pausedByRun": "Wstrzymana przez uruchomienie z {time}",
   "routine.settings.completed": "Zakończona · {schedule}",

@@ -44,7 +44,9 @@ thread that the agent started, in a channel or in a chat app cannot start them e
 gets the cause and the next step for the person, and does not try again.
 
 The desktop app and the web client show the card in the main chat and in a side thread, where you
-asked for the routine.
+asked for the routine. In the phone app, tap the routine in the chat, or open it in the agent's
+**Routines** list. Its settings have **New secret**. A member of a server does not see webhook routines
+in the list.
 
 To replace the secret, make a new one in the routine editor and update the sender. The old secret
 stops working immediately. A secret has the format `whsec_<44 base64 characters>`, as the

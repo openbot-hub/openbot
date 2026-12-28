@@ -286,6 +286,7 @@ export const messages = {
   "routine.settings.create": "Rutin oluştur",
   "routine.settings.loading": "Rutinler getiriliyor…",
   "routine.settings.empty": "Şimdilik rutin yok.",
+  "routine.settings.webhooksForAdmins": "Webhook rutinlerini yalnızca sunucu sahibi veya bir yönetici görür.",
   "routine.settings.paused": "Ara verildi",
   "routine.settings.pausedByRun": "{time} çalıştırması tarafından duraklatıldı",
   "routine.settings.completed": "Tamamlandı · {schedule}",

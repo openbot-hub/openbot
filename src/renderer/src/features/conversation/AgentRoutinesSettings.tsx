@@ -145,6 +145,7 @@ const NEW_ROUTINE_SCHEDULE: RoutineScheduleDraft = { kind: "daily", days: ROUTIN
 
 interface AgentRoutinesSettingsProps {
   port: RoutinesPort;
+  webhooksHidden?: boolean | undefined;
   modelPicker?: RoutineModelPicker | undefined;
   onCountChange: (count: number) => void;
   onBack?: (() => void) | undefined;
@@ -1300,6 +1301,9 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                     </For>
                   </div>
                 </Show>
+              </Show>
+              <Show when={props.webhooksHidden && !loading()}>
+                <p class="agent-routines-empty">{t("routine.settings.webhooksForAdmins")}</p>
               </Show>
             </div>
           }

@@ -262,6 +262,7 @@ export const messages = {
   "routine.settings.create": "Routine maken",
   "routine.settings.loading": "Routines laden…",
   "routine.settings.empty": "Nog geen routines.",
+  "routine.settings.webhooksForAdmins": "Alleen de servereigenaar of een beheerder ziet webhookroutines.",
   "routine.settings.paused": "Gepauzeerd",
   "routine.settings.pausedByRun": "Gepauzeerd door de uitvoering van {time}",
   "routine.settings.completed": "Klaar · {schedule}",

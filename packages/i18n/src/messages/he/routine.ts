@@ -296,6 +296,7 @@ export const messages = {
   "routine.settings.create": "יצירת שגרה",
   "routine.settings.loading": "טוען שגרות…",
   "routine.settings.empty": "אין שגרות עדיין.",
+  "routine.settings.webhooksForAdmins": "רק הבעלים או מנהל של השרת רואים שגרות Webhook.",
   "routine.settings.paused": "מושהית",
   "routine.settings.pausedByRun": "הושהתה על ידי ההרצה של {time}",
   "routine.settings.completed": "הושלמה · {schedule}",

@@ -267,6 +267,7 @@ export const messages = {
   "routine.settings.create": "新建自动化任务",
   "routine.settings.loading": "自动化任务加载中…",
   "routine.settings.empty": "尚无自动化任务。",
+  "routine.settings.webhooksForAdmins": "只有服务器所有者或管理员可以查看 Webhook 自动化任务。",
   "routine.settings.paused": "暂停中",
 
   "routine.settings.pausedByRun": "已被 {time} 的运行暂停",

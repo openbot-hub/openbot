@@ -155,6 +155,7 @@ export const messages = {
   "mobile.agent.info.addMemory": "Bellek ekle",
   "mobile.agent.info.routinePaused": "Ara verildi",
   "mobile.agent.info.noRoutines": "Şimdilik rutin yok.",
+  "mobile.agent.info.webhooksForAdmins": "Webhook rutinlerini yalnızca sunucu sahibi veya bir yönetici görür.",
   "mobile.agent.info.addRoutine": "Yeni rutin ekle",
   "mobile.agent.info.skillsUnsupported": "Bu ana makine becerileri desteklemiyor. Ana makinede OpenBot'u güncelleyin.",
   "mobile.agent.info.noSkills": "Şimdilik beceri yok.",
@@ -249,7 +250,7 @@ export const messages = {
   "mobile.agent.webhook.secretUrlHint":
     "Bu URL'yi OpenBot imzasını oluşturamayan bir göndericiye verin, örneğin Tally veya Gumroad. Her JSON gövdesini veya bir form gövdesini kabul eder.",
   "mobile.agent.webhook.copyFailed": "Kopyalanamadı. Tekrar deneyin.",
-  "mobile.agent.webhook.rotate": "İmzalama gizli anahtarını yeniden oluştur",
+  "mobile.agent.webhook.newSecret": "Yeni anahtar",
   "mobile.agent.webhook.events": "Olaylar",
   "mobile.agent.webhook.filterEvents": "Olayları filtrele",
   "mobile.agent.webhook.eventsAll": "Tüm olaylar",
