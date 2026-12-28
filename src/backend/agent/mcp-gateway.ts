@@ -967,7 +967,12 @@ export class McpGateway {
     const computerUse = this.#computerUseMcpServer();
     const github = this.#githubConnector?.mcpServer() ?? null;
     const kept = this.#keptEnabled;
-    if (kept?.servers === servers && kept.computerUse === computerUse && kept.github === github) return kept.configs;
+    if (
+      kept?.servers === servers &&
+      isDeepStrictEqual(kept.computerUse, computerUse) &&
+      isDeepStrictEqual(kept.github, github)
+    )
+      return kept.configs;
     const configured = servers.filter((config) => config.enabled);
     const builtIn: McpServerConfig[] = [];
     if (computerUse) builtIn.push(computerUse);

@@ -510,6 +510,7 @@ export class DynamicIslandCoordinator {
     snapshot: Extract<AgentEvent, { type: "runtime-snapshot" }>["snapshot"],
     trackIncoming: boolean,
   ): void {
+    this.#materializeDirtyLiveMessages(runtime);
     const liveMessages: Record<string, DynamicIslandMessageSource[]> = {};
     const incomingMessageAnchors = new Map(runtime.incomingMessageAnchors);
     for (const message of snapshot.latestMessages) {

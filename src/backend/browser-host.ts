@@ -5895,8 +5895,10 @@ export class BrowserHost {
           Effect.repeat({ while: keepHolding }),
           Effect.ensuring(
             Effect.sync(() => {
-              if (this.#frameHolds.get(contents) === hold) this.#frameHolds.delete(contents);
-              this.#frameHoldActive.delete(contents);
+              if (this.#frameHolds.get(contents) === hold) {
+                this.#frameHolds.delete(contents);
+                this.#frameHoldActive.delete(contents);
+              }
             }),
           ),
           Effect.forkIn(scope, { startImmediately: true }),

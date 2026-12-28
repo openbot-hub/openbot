@@ -685,8 +685,8 @@ export class BrowserCdpEngine {
   readonly #screencastViews = new Set<ScreencastView>();
   readonly #screencastChange = Semaphore.makeUnsafe(1);
   #screencastLimits: ScreencastLimits | undefined;
-  #lastScreencastAckAt = 0;
-  #screencastAckTimer: ReturnType<typeof setTimeout> | null = null;
+  #nextScreencastAckAt = 0;
+  readonly #screencastAckTimers = new Set<ReturnType<typeof setTimeout>>();
   #sentScale = 1;
   #sentScaleDrawn = true;
   #navigationGeneration = 0;
@@ -3576,24 +3576,22 @@ export class BrowserCdpEngine {
     const data = stringValue(params.data);
     const frameSessionId = numberValue(params.sessionId);
     const ack = () => {
-      this.#lastScreencastAckAt = Date.now();
       if (this.#contents.isDestroyed() || this.#screencastViews.size === 0) return;
       void this.#contents.debugger
         .sendCommand("Page.screencastFrameAck", { sessionId: frameSessionId }, sessionId || undefined)
         .catch(() => undefined);
     };
-    const wait = this.#lastScreencastAckAt + 33 - Date.now();
-    if (this.#screencastAckTimer !== null) {
-      clearTimeout(this.#screencastAckTimer);
-      this.#screencastAckTimer = null;
-    }
-    if (wait <= 0) {
+    const now = Date.now();
+    const delay = Math.max(0, this.#nextScreencastAckAt - now);
+    this.#nextScreencastAckAt = now + delay + 33;
+    if (delay === 0) {
       ack();
     } else {
-      this.#screencastAckTimer = setTimeout(() => {
-        this.#screencastAckTimer = null;
+      const timer = setTimeout(() => {
+        this.#screencastAckTimers.delete(timer);
         ack();
-      }, wait);
+      }, delay);
+      this.#screencastAckTimers.add(timer);
     }
     if (!data) return;
     const picture = {
@@ -3604,6 +3602,12 @@ export class BrowserCdpEngine {
     for (const view of [...this.#screencastViews]) view.show(picture);
   };
 
+  #clearScreencastAcks(): void {
+    for (const timer of this.#screencastAckTimers) clearTimeout(timer);
+    this.#screencastAckTimers.clear();
+    this.#nextScreencastAckAt = 0;
+  }
+
   #addScreencastView(view: ScreencastView): void {
     if (this.#screencastViews.size === 0) this.#contents.debugger.on("message", this.#showScreencastFrame);
     this.#screencastViews.add(view);
@@ -3613,10 +3617,7 @@ export class BrowserCdpEngine {
     this.#screencastViews.delete(view);
     if (this.#screencastViews.size === 0) {
       this.#contents.debugger.off("message", this.#showScreencastFrame);
-      if (this.#screencastAckTimer !== null) {
-        clearTimeout(this.#screencastAckTimer);
-        this.#screencastAckTimer = null;
-      }
+      this.#clearScreencastAcks();
     }
   }
 
@@ -3625,6 +3626,7 @@ export class BrowserCdpEngine {
     send: SendCommand,
   ): Effect.fn.Return<void, BrowserOperationError> {
     this.#screencastLimits = undefined;
+    this.#clearScreencastAcks();
     yield* send("Page.stopScreencast");
     const limits = limitsForEveryView(this.#screencastViews);
     if (!limits) return;

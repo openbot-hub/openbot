@@ -158,8 +158,14 @@ export function AgentAvatar(props: AgentAvatarProps) {
   );
   const className = () => `agent-avatar agent-avatar-motion-${motion()} ${props.class ?? ""}`;
   const [photoOnScreen, setPhotoOnScreen] = createSignal(true);
-  let photoElement: HTMLSpanElement | undefined;
-  onSettled(() => (photoElement ? observeOnScreen(photoElement, setPhotoOnScreen) : undefined));
+  const [photoElement, setPhotoElement] = createSignal<HTMLSpanElement>();
+  createEffect(photoElement, (element) => {
+    if (!element) {
+      setPhotoOnScreen(true);
+      return;
+    }
+    return observeOnScreen(element, setPhotoOnScreen);
+  });
   const ambientMotion = useAmbientMotion();
   const breathe = () => (PLUSH_MOODS[mood()].busy && ambientMotion() && photoOnScreen() ? PHOTO_BREATHE : undefined);
   const photoStyle = (): Record<string, string> => {
@@ -191,7 +197,7 @@ export function AgentAvatar(props: AgentAvatarProps) {
       }
     >
       <span
-        ref={photoElement}
+        ref={setPhotoElement}
         class={`${className()} agent-avatar-custom`}
         style={photoStyle()}
         data-avatar="image"
