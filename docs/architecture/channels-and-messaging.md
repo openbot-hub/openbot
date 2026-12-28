@@ -748,6 +748,16 @@ wait without names, as before. The host leaves out the names of agents that the 
 When the active assignments of a channel change, the other channels with a queued task that reserves
 a resource are read again, so the note stays current.
 
+A running task gets the wait `service-silent` when its model service sent nothing for the time after
+which the agent's own chat shows "No answer yet" (#43602): a third of the time limit of the turn, and
+at least 2 minutes (`turn-silence.ts`), so 10 minutes for a custom provider that runs in OpenCode. `service` is the name of the custom provider, or of the provider. An open
+tool, a question, a retry or subagent work is not silence. `SilentTurns` checks each 5 seconds and
+publishes the channel when the silence starts or ends. The turn does not go in `silentTurns` of the
+runtime snapshot, which is only for the agent's own chat. The desktop, the web client and the phone show
+the text above the composer. Only a peer with `channel-task-waits-v4` gets it: the codecs of v1 to v3
+refuse a wait of a task that is not queued. Only the client sends this name. The routing of a request by
+the lead is not a turn of a task, so its 2 minutes show no such text.
+
 `taskWaits` leaves out a task that waits because its owner, or the lead that must route it, is at a
 usage limit (#24399). Each client makes this note itself, from the agent usage limits that it already
 reads (`agent-usage-limit-v1` on a joined server), with `channelLimitWaits` in

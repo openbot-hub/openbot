@@ -240,7 +240,7 @@ function ChannelChat({
   const channelWaits = useChannelWaits(serverId, channelId);
   const waitSummaryLabel = useChannelWaitSummary(channelWaits);
   const statusNotes = useMemo(
-    () => (waitSummaryLabel ? [] : channelWaits.rows.map((row) => row.sentence)),
+    () => channelWaits.rows.filter((row) => !waitSummaryLabel || row.silentService).map((row) => row.sentence),
     [waitSummaryLabel, channelWaits.rows],
   );
   const statusSummary = useMemo(

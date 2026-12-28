@@ -103,6 +103,12 @@ function useWaitText(channelId: string) {
         : waitsFull(name);
     }
     if (wait.reason === "agent-working") return waitsWork(name);
+    if (wait.reason === "service-silent")
+      return {
+        name,
+        sentence: t("channel.conversation.serviceSilent", { name, service: wait.service }),
+        reason: t("channel.conversation.serviceSilentReason", { service: wait.service }),
+      };
     if (wait.reason === "queue-held") {
       if (wait.hold === "agent-busy" || wait.hold === "task-limit") return waitsWork(name);
       if (wait.hold === "agent-restarting")

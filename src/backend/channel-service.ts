@@ -120,6 +120,7 @@ export interface ChannelHooks {
   channelTurnLimit?(agentId: string): number;
   usageLimited?(agentId: string): boolean;
   queueHold?(agentId: string, channelId: string): ChannelQueueHold | "usage-limit" | "sign-in" | null;
+  silentService?(turnId: string): string | null;
   retry?(agentId: string): void;
   skipAtLimit?(task: ChannelTask): boolean;
   quietRoutineRequest?(requestMessageId: string): boolean;
@@ -2631,6 +2632,10 @@ export class ChannelService {
     this.hooks.changed(channelId, this.store.get(channelId).revision, true);
   }
 
+  serviceSilenceChanged(channelId: string): void {
+    this.#publishWaits(channelId);
+  }
+
   queueHoldChanged(channelId: string): void {
     if (this.#stopped || this.#deletedChannels.has(channelId) || !this.store.exists(channelId)) return;
     if (this.store.assignmentsInStates(channelId, ["starting"]).length === 0) return;
@@ -2695,6 +2700,11 @@ export class ChannelService {
     };
     return tasks.flatMap((task): ChannelTaskWait[] => {
       const agentId = task.ownerAgentId;
+      if (task.state === "running" && agentId) {
+        const turnId = assignments.find((item) => item.taskId === task.id && item.agentId === agentId)?.turnId;
+        const service = turnId ? this.hooks.silentService?.(turnId) : null;
+        return service ? [{ taskId: task.id, agentId, reason: "service-silent", service }] : [];
+      }
       if (task.state !== "queued" || !agentId || this.hooks.usageLimited?.(agentId)) return [];
       const root = byId.get(task.rootTaskId);
       if (stopped(root)) return [];
