@@ -721,6 +721,7 @@ interface ProviderModelCatalog {
   readonly partialListAtStart?: true;
   readonly relistAfterStart?: true;
   readonly relistWhileRunning?: true;
+  readonly listFixedAtStart?: true;
   readonly accountListsFollowCli?: true;
   readonly emptyEffortsAreFixed?: true;
   modelName?(id: string): string | null;
@@ -1355,6 +1356,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       slowList: true,
       ownOrder: true,
       relistWhileRunning: true,
+      listFixedAtStart: true,
       partialListAtStart: true,
       relistAfterStart: true,
     },

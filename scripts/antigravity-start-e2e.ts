@@ -39,6 +39,7 @@ const HUNG_SESSION = "hung";
 const START_RETRIES_MS = 5_000 + 10_000 + 20_000;
 const QUICK_STARTS = 4;
 const SHORT_BACKGROUND_RETRY_MS = 500;
+const REREAD_AFTER_MS = 11 * 60_000;
 
 const FAKE_AGY = `#!/usr/bin/env node
 const fs = require("node:fs");
@@ -56,6 +57,8 @@ fs.appendFileSync(process.env.FAKE_AGY_LOG, JSON.stringify({
   pid: process.pid, TMP: process.env.TMP, TEMP: process.env.TEMP, TMPDIR: process.env.TMPDIR, unpacked,
 }) + NL);
 let sessions = 0;
+const modelFile = process.env.FAKE_AGY_MODELS;
+const models = modelFile ? JSON.parse(fs.readFileSync(modelFile, "utf8")) : ["gemini-fake"];
 const write = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + NL);
 function handle(message) {
   if (message.id === undefined) return;
@@ -97,7 +100,7 @@ function handle(message) {
   if (message.method === "session/new") {
     const answer = () => write({ id: message.id, result: {
       sessionId: "s-" + message.id,
-      models: { availableModels: [{ modelId: "gemini-fake", name: "Gemini Fake" }], currentModelId: "gemini-fake" },
+      models: { availableModels: models.map((modelId) => ({ modelId, name: modelId })), currentModelId: models[0] },
     } });
     sessions += 1;
     const hold = process.env.FAKE_AGY_HOLD;
@@ -156,6 +159,7 @@ interface ChatSessionOpen {
 }
 
 interface Report {
+  planChange?: { atStart: string[]; whileRunning: string[]; whileStopped: string[]; runningAtEnd: boolean };
   passed: boolean;
   outages?: {
     short: { first: OutageView; after: OutageView };
@@ -230,6 +234,7 @@ interface Report {
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-antigravity-start-e2e-"));
+const systemNow = Date.now.bind(Date);
 const log = join(root, "agy.jsonl");
 const report: Report = { passed: false };
 process.env.FAKE_AGY_LOG = log;
@@ -247,7 +252,12 @@ function runtime(
   isStopping: () => boolean = () => false,
   firstInstall = false,
   savedKey: string | null = null,
-  outage: { unreachableRetryMs?: number; onNotBack?: () => void; onError?: (code: string) => void } = {},
+  outage: {
+    unreachableRetryMs?: number;
+    onNotBack?: () => void;
+    onError?: (code: string) => void;
+    idle?: { isBusy: () => boolean; afterMs: number; checkMs: number };
+  } = {},
 ): { providers: ProviderRuntime; store: AgentStore } {
   const store = new AgentStore(join(root, "profile"), join(root, "home"), new OpenBotDatabase(join(root, "profile")));
   const providers = new ProviderRuntime({
@@ -263,7 +273,7 @@ function runtime(
       onProviderLost: () => undefined,
       onClientStopped: () => Effect.void,
       isStopping,
-      isProviderBusy: () => false,
+      isProviderBusy: () => outage.idle?.isBusy() ?? false,
       isAgentBusy: () => false,
       isProviderAssigned: () => true,
       onAgentClientLost: () => Effect.void,
@@ -277,6 +287,7 @@ function runtime(
     emitError: (code) => outage.onError?.(code),
     requestTimeoutMs: 5_000,
     ...(outage.unreachableRetryMs === undefined ? {} : { unreachableRetryMs: outage.unreachableRetryMs }),
+    ...(outage.idle ? { idleRelease: outage.idle } : {}),
     ...(firstInstall ? { longStartTimeoutMs: FIRST_INSTALL_START_TIMEOUT_MS } : {}),
     ...(savedKey ? { longStartTimeoutMs: KEY_AUTH_START_TIMEOUT_MS } : {}),
     preferredProvider: "antigravity",
@@ -307,6 +318,50 @@ async function installFakeAgy(installRoot: string): Promise<string> {
   await writeFile(path, FAKE_AGY);
   await chmod(path, 0o755);
   return path;
+}
+
+async function readModelsAfterPlanChanges(): Promise<NonNullable<Report["planChange"]>> {
+  const file = join(root, "plan-models.json");
+  const setPlan = (models: readonly string[]) => writeFile(file, JSON.stringify(models));
+  let clockAheadMs = 0;
+  let busy = true;
+  Date.now = () => systemNow() + clockAheadMs;
+  process.env.FAKE_AGY_MODELS = file;
+  await setPlan(["gemini-hydrogen"]);
+  const { providers } = runtime(join(root, "temp-plan"), () => Number.MAX_SAFE_INTEGER, undefined, false, null, {
+    idle: { isBusy: () => busy, afterMs: REREAD_AFTER_MS, checkMs: 50 },
+  });
+  const listed = () =>
+    providers
+      .listModels()
+      .filter((model) => model.provider === "antigravity")
+      .map((model) => model.id);
+  const lists = (model: string) => waitFor(`the list to have ${model}`, async () => listed().includes(model));
+  const running = () => providers.currentClient("antigravity") !== null;
+  const liveProcesses = async () => (await starts()).filter((entry) => isProcessAlive(entry.pid)).length;
+  try {
+    await runCauseEffect(providers.start());
+    await lists("gemini-hydrogen");
+    const atStart = listed();
+    await setPlan(["gemini-neon", "gemini-hydrogen"]);
+    clockAheadMs += REREAD_AFTER_MS;
+    await lists("gemini-neon");
+    await runCauseEffect(providers.refreshModels());
+    const whileRunning = listed();
+    await waitFor("the short-lived process to stop", async () => (await liveProcesses()) === 1);
+    busy = false;
+    clockAheadMs += REREAD_AFTER_MS;
+    await waitFor("the idle stop", async () => !running() && (await liveProcesses()) === 0);
+    await setPlan(["gemini-carbon", "gemini-hydrogen"]);
+    clockAheadMs += REREAD_AFTER_MS;
+    await lists("gemini-carbon");
+    await waitFor("the last process to stop", async () => (await liveProcesses()) === 0);
+    return { atStart, whileRunning, whileStopped: listed(), runningAtEnd: running() };
+  } finally {
+    Date.now = systemNow;
+    delete process.env.FAKE_AGY_MODELS;
+    await stopAll(providers);
+  }
 }
 
 async function startInOutage(name: string, cause: string, unreachableRetryMs?: number) {
@@ -900,6 +955,15 @@ try {
   assert.equal(startedState, "available");
   assert.equal(chatError, sourceText("error.provider.geminiSettingsUnreadable"));
   assert.equal(laterRow?.message, sourceText("error.provider.geminiSettingsUnreadable"));
+
+  await rm(log, { force: true });
+  report.planChange = await readModelsAfterPlanChanges();
+  assert.deepEqual(report.planChange, {
+    atStart: ["gemini-hydrogen"],
+    whileRunning: ["gemini-neon", "gemini-hydrogen"],
+    whileStopped: ["gemini-carbon", "gemini-hydrogen", "gemini-neon"],
+    runningAtEnd: false,
+  });
 
   report.passed = true;
 } finally {

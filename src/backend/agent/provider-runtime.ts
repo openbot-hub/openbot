@@ -887,9 +887,9 @@ export class ProviderRuntime implements ProviderPort {
             this.#idleUsageRead(provider, accountEnvironment, model)?.pipe(
               Effect.mapError((error) => new ProviderAccountFailed({ cause: error.cause })),
             ),
-          readModels: (client) => {
+          readModels: (client, newProcess) => {
             const catalog = requireProviderDriver(client.provider).catalog;
-            return this.#modelCatalog.read(client, catalog).pipe(
+            return this.#modelCatalog.read(client, catalog, undefined, newProcess ? { newProcess } : {}).pipe(
               Effect.catch((failure) =>
                 isProviderTimeout(failure.cause) && !catalog?.slowList
                   ? this.#modelCatalog.read(client, catalog, this.#requestTimeoutMs)
@@ -2254,18 +2254,7 @@ export class ProviderRuntime implements ProviderPort {
             Effect.andThen(Effect.suspend(() => readOnce(client))),
           )
         : readOnce(client);
-    const discovery = () =>
-      live
-        ? read(live)
-        : Effect.acquireUseRelease(
-            providerStep(() =>
-              this.#clientFactory
-                ? this.#clientFactory(provider, cli)
-                : driver.createClient(cli, this.#requestTimeoutMs, this.#credentials),
-            ),
-            (client) => providerStep(() => client.start()).pipe(Effect.andThen(read(client))),
-            (client) => client.stop().pipe(Effect.ignore),
-          );
+    const discovery = () => (live ? read(live) : this.#withShortLivedClient(provider, cli, read));
     const isCurrent = () =>
       Effect.gen({ self: this }, function* () {
         return (
@@ -2300,6 +2289,22 @@ export class ProviderRuntime implements ProviderPort {
     this.#setStatus({});
     yield* this.#hooks.onModelsRelisted?.(provider, revision) ?? Effect.void;
   });
+
+  #withShortLivedClient<A, E>(
+    provider: AgentProvider,
+    cli: AgentCliInfo,
+    use: (client: AgentClient) => Effect.Effect<A, E>,
+  ): Effect.Effect<A, E | ProviderOperationFailed> {
+    return Effect.acquireUseRelease(
+      providerStep(() =>
+        this.#clientFactory
+          ? this.#clientFactory(provider, cli)
+          : requireProviderDriver(provider).createClient(cli, this.#requestTimeoutMs, this.#credentials),
+      ),
+      (client) => providerStep(() => client.start()).pipe(Effect.andThen(use(client))),
+      (client) => client.stop().pipe(Effect.ignore),
+    );
+  }
 
   #markSignInFilesSeen(provider: AgentProvider): void {
     const file = this.#signInFiles.get(provider);
@@ -6662,6 +6667,7 @@ export class ProviderRuntime implements ProviderPort {
     if (now - this.#modelsReadAt < MODEL_LIST_REREAD_MS) return;
     this.#modelsReadAt = now;
     yield* this.#rereadAccountModels().pipe(Effect.forkIn(this.#scope));
+    yield* this.#rereadStoppedModels().pipe(Effect.forkIn(this.#scope));
     const providers = [...this.#clients.keys()].filter(
       (provider) =>
         BUILT_IN_PROVIDER_DRIVERS.find((driver) => driver.id === provider)?.catalog?.relistWhileRunning &&
@@ -6687,7 +6693,14 @@ export class ProviderRuntime implements ProviderPort {
             this.#recordProviderError(provider, this.#heldListTimeouts.get(provider));
             changed = true;
           };
-          if (!(yield* this.#modelCatalog.relist(provider, { quiet: true, onQuietFailure: showHeldTimeout }))) return;
+          if (
+            !(yield* this.#modelCatalog.relist(provider, {
+              quiet: true,
+              onQuietFailure: showHeldTimeout,
+              newProcess: true,
+            }))
+          )
+            return;
           yield* this.#hooks.onModelsReread?.(provider) ?? Effect.void;
           if (listOf(provider) !== before) changed = true;
           const lastError = this.#lastErrors.get(provider);
@@ -6699,6 +6712,31 @@ export class ProviderRuntime implements ProviderPort {
       { concurrency: "unbounded", discard: true },
     );
     if (changed) this.#setStatus({});
+  });
+
+  readonly #rereadStoppedModels = Effect.fn("ProviderRuntime.rereadStoppedModels")(function* (this: ProviderRuntime) {
+    for (const provider of this.#stoppedForIdleness) {
+      const catalog = requireProviderDriver(provider).catalog;
+      const cli = this.#cli.get(provider);
+      const mayRead = () =>
+        this.wakesAfterIdleStop(provider) && !this.#providerChanging(provider) && this.#cli.get(provider) === cli;
+      if (!catalog?.listFixedAtStart || !cli || !mayRead()) continue;
+      const result = yield* Effect.result(
+        this.#withShortLivedClient(provider, cli, (client) =>
+          this.#modelCatalog.read(client, catalog, this.#requestTimeoutMs),
+        ),
+      );
+      if (Result.isFailure(result)) logger.warn("A stopped provider did not list its models.", { provider });
+      if (Result.isFailure(result) || !result.success.listed || !mayRead()) continue;
+      const { models } = result.success;
+      const ids = new Set(models.map((model) => model.id));
+      const previous = this.#modelCatalog.list().filter((model) => model.provider === provider);
+      const known = [...models, ...previous.filter((model) => !ids.has(model.id))];
+      if (isDeepStrictEqual(previous, known)) continue;
+      this.#modelCatalog.replaceProviderModels(provider, known);
+      yield* this.#hooks.onModelsReread?.(provider) ?? Effect.void;
+      this.#setStatus({});
+    }
   });
 
   #rereadAccountModels(): Effect.Effect<void> {
