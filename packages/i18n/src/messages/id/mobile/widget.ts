@@ -24,6 +24,8 @@ export const messages = {
   "mobile.widget.routines.failed": "Pelaksanaan terakhir gagal: {name}",
   "mobile.widget.locked.title": "OpenBot terkunci",
   "mobile.widget.locked.detail": "Buka OpenBot dan buka kuncinya untuk melihat agen Anda.",
+  "mobile.widget.appLock.title": "Kunci aplikasi aktif",
+  "mobile.widget.appLock.detail": "Nonaktifkan di Pengaturan OpenBot untuk memakai widget ini.",
   "mobile.widget.signedOut.title": "Masuk ke OpenBot",
   "mobile.widget.signedOut.detail": "Masuk untuk melihat agen Anda di sini.",
   "mobile.widget.actions.ask": "Tanya {name}",
@@ -94,6 +96,8 @@ export const messages = {
     "Sentuh dan tahan Layar Utama, ketuk Edit, lalu Tambah Widget. Cari OpenBot dan tambahkan “{widget}”. Lalu sentuh dan tahan widget, ketuk Edit Widget, dan pilih widget ini.",
   "mobile.widget.custom.settings.howAndroid":
     "Sentuh dan tahan Layar Utama, lalu ketuk Widget. Cari OpenBot, seret Custom widget ke Layar Utama, lalu pilih widget ini. Untuk mengubahnya nanti di Android 12 atau lebih baru, sentuh dan tahan widget, lalu buka setelannya.",
+  "mobile.widget.custom.settings.appLock":
+    "Kunci aplikasi aktif, jadi widget Anda tetap kosong di Layar Utama. Untuk memakainya, nonaktifkan di Pengaturan > Kunci aplikasi.",
   "mobile.widget.custom.refresh.title": "Pembaruan",
   "mobile.widget.custom.refresh.auto": "Perbarui otomatis",
   "mobile.widget.custom.refresh.interval": "Perbarui",

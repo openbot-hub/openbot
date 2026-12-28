@@ -121,6 +121,7 @@ export function CustomWidgetSync({
   const text = useText();
   const { loadCustomWidgetPicture } = useMobileWorkspaceActions();
   const locked = useAppLock((state) => state.status !== "ready" || appLockEnabled(state.config));
+  const appLockOn = useAppLock((state) => appLockEnabled(state.config));
   const foreground = useAppForeground();
   useEffect(() => loadSavedCustomWidgets(kit.dir), [kit.dir]);
   const saved = useSavedCustomWidgets();
@@ -242,6 +243,7 @@ export function CustomWidgetSync({
     const now = Date.now();
     const props = buildCustomWidgetProps({
       status: locked ? "locked" : "ready",
+      appLockOn,
       servers: shown,
       androidChoice: locked ? "" : saved.androidChoice,
       now,
@@ -261,7 +263,7 @@ export function CustomWidgetSync({
             }),
     });
     return { props, requests: plan.requests, used: plan.used };
-  }, [locked, shown, saved.androidChoice, text, kit.dir, files]);
+  }, [locked, appLockOn, shown, saved.androidChoice, text, kit.dir, files]);
   const { props } = built;
 
   useEffect(() => {

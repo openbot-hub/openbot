@@ -24,6 +24,8 @@ export const messages = {
   "mobile.widget.routines.failed": "Ultima esecuzione non riuscita: {name}",
   "mobile.widget.locked.title": "OpenBot è bloccato",
   "mobile.widget.locked.detail": "Apri OpenBot e sbloccalo per vedere i tuoi agenti.",
+  "mobile.widget.appLock.title": "Il blocco app è attivo",
+  "mobile.widget.appLock.detail": "Disattivalo nelle impostazioni di OpenBot per usare questo widget.",
   "mobile.widget.signedOut.title": "Accedi a OpenBot",
   "mobile.widget.signedOut.detail": "Accedi per vedere qui i tuoi agenti.",
   "mobile.widget.actions.ask": "Chiedi a {name}",
@@ -95,6 +97,8 @@ export const messages = {
     "Tieni premuto sulla schermata Home, tocca Modifica, poi Aggiungi widget. Trova OpenBot e aggiungi “{widget}”. Poi tieni premuto il widget, tocca Modifica widget e scegli questo widget.",
   "mobile.widget.custom.settings.howAndroid":
     "Tieni premuto sulla schermata Home e tocca Widget. Trova OpenBot, trascina Custom widget nella schermata Home e scegli questo widget. Per cambiarlo in seguito su Android 12 o versioni successive, tieni premuto il widget e apri le sue impostazioni.",
+  "mobile.widget.custom.settings.appLock":
+    "Il blocco app è attivo, quindi i tuoi widget restano vuoti nella schermata Home. Per usarli, disattivalo in Impostazioni > Blocco app.",
   "mobile.widget.custom.refresh.title": "Aggiornamenti",
   "mobile.widget.custom.refresh.auto": "Aggiorna automaticamente",
   "mobile.widget.custom.refresh.interval": "Aggiorna",

@@ -355,7 +355,10 @@ export function CustomWidgetScreen() {
           </SettingsRow>
         </SettingsSection>
       ) : null}
-      <SettingsSection title={t("mobile.widget.custom.settings.howTitle")}>
+      <SettingsSection
+        title={t("mobile.widget.custom.settings.howTitle")}
+        footer={widgetDataLocked ? t("mobile.widget.custom.settings.appLock") : undefined}
+      >
         <SettingsRow>
           <Typography.Paragraph type="body-sm">
             {isAndroid
