@@ -9,14 +9,15 @@ const wording = (pattern: string) => new RegExp(pattern, "iu");
 const word = (pattern: string) => wording(String.raw`(?<![\p{L}'’])(?:${pattern})(?![\p{L}'’])`);
 const oneOf = (words: string) => `(?:${words.trim().split(/\s+/u).join("|")})`;
 
-const EN_WORK = String.raw`(?:${oneOf(`
+const EN_VERBS = `
   publish post repost upload send email submit share deliver prepare draft compose write rewrite design sketch draw
   build rebuild create generate produce edit update fix repair correct change adjust add remove delete rename move copy
   sort organize clean merge combine convert translate transcribe summarize research investigate search analyze analyse
   compare review inspect check verify test debug refactor implement code install configure deploy download fetch open
   read collect gather extract list count calculate schedule book fill format finish complete start begin
   tidy label total audit outline
-`)}|run(?!\s+(?:out|late|into))|set\s+up|put\s+together|work\s+on|take\s+(?:a\s+look|care)|look\s+(?:into|at|for|up|through)|go\s+through|pull(?!\s+out)|use\s.*\sto)(?!\p{L})`;
+`;
+const EN_WORK = String.raw`(?:${oneOf(EN_VERBS)}|run(?!\s+(?:out|late|into))|set\s+up|put\s+together|work\s+on|take\s+(?:a\s+look|care)|look\s+(?:into|at|for|up|through)|go\s+through|pull(?!\s+out)|use\s.*\sto\s+${oneOf(EN_VERBS)})(?!\p{L})`;
 const EN_LEAD = String.raw`(?:(?:now|next|first|then)\s+)?(?:i['’]ll|i\s+will|let\s+me|(?:i['’]m|i\s+am)\s+(?:(?:now|just)\s+)?(?:going|about)\s+to)\s+(?:(?:now|first|next|then|also|just|quickly|immediately|go\s+ahead\s+and)\s+)*`;
 
 const PT_VERBS = `
@@ -34,7 +35,7 @@ const ptWithObject = (verb: string) => {
   return isPtEnding(ending) ? `${verb.slice(0, -2)}${PT_ENDINGS[ending]}-l[oa]s?` : verb;
 };
 const PT_INFINITIVE = oneOf(PT_VERBS);
-const PT_WORK = String.raw`(?:${PT_INFINITIVE}|${oneOf(PT_VERBS.trim().split(/\s+/u).map(ptWithObject).join(" "))}|cuidar\s+d\p{L}+|dar\s+uma\s+olhada|usar\s.*\spara)(?!\p{L})`;
+const PT_WORK = String.raw`(?:${PT_INFINITIVE}|${oneOf(PT_VERBS.trim().split(/\s+/u).map(ptWithObject).join(" "))}|cuidar\s+d\p{L}+|dar\s+uma\s+olhada|usar\s.*\spara\s+${PT_INFINITIVE})(?!\p{L})`;
 
 const ES_VERBS = `
   publicar postear enviar mandar subir compartir entregar preparar elaborar redactar escribir reescribir diseñar dibujar
@@ -62,7 +63,7 @@ const LANGUAGES: readonly PromiseWording[] = [
     requestedObject:
       /\s+(?:that\s+|which\s+)?you(?:['’]ve|\s+have)?\s+(?:sent|gave|shared|attached|asked|described|requested|wanted|need|want|provided)(?!\p{L})(?:\s+(?:me|for))?/giu,
     notNow: word(
-      String.raw`${ALWAYS_NOT_NOW}|and(?!\s+(?:then\s+)?(?:${EN_WORK}|(?:report|note|keep|suggest|let\s+you|tell\s+you)(?!\p{L})))|or|if|when|once|after|unless|until|whenever|as\s+soon|before|upon|provided|pending|subject\s+to|later|tomorrow|tonight|noon|midnight|soon|always|next\s+(?:week|month|year|time)|from\s+now|going\s+forward|(?:in\s+)?(?:the\s+)?future|every\s+(?:day|week|month|time)|each\s+(?:day|week|time)|in\s+an?\s+\p{L}+|instead|is|are|was|were|be|been|has|had|does|did|\p{L}+n['’]t|cannot|can|could|should|would|no|not|never|nothing|none|works?|worked|fail\p{L}*|br[eo]k\p{L}*|down|missing|needs?|needed|already|found|crash\p{L}*|passed|finished|expired|returns?|causes?|loses?`,
+      String.raw`${ALWAYS_NOT_NOW}|and(?!\s+(?:then\s+)?(?:${EN_WORK}|(?:report|note|keep|suggest|let\s+you|tell\s+you)(?!\p{L})))|or|if|when|once|after|unless|until|whenever|as\s+soon|before|upon|provided|pending|subject\s+to|later|tomorrow|today|tonight|overnight|morning|afternoon|evening|night|noon|midnight|weekend|end\s+of|within|during|while|soon|shortly|eventually|sometime|always|only|as\s+long\s+as|assuming|in\s+case|except|next\s+(?!i['’\s]|${EN_WORK})\p{L}+|from\s+now|going\s+forward|(?:in\s+)?(?:the\s+)?future|every\s+(?:day|week|month|time)|each\s+(?:day|week|time)|in\s+an?\s+\p{L}+|instead|is|are|was|were|be|been|has|had|does|did|\p{L}+n['’]t|cannot|can|could|should|would|no|not|never|nothing|none|works?|worked|fail\p{L}*|br[eo]k\p{L}*|down|missing|needs?|needed|already|found|crash\p{L}*|passed|finished|expired|returns?|causes?|loses?`,
     ),
   },
   {
@@ -74,19 +75,19 @@ const LANGUAGES: readonly PromiseWording[] = [
     ),
     requestedObject: /\s+que\s+(?:você|vc|voce)\s+(?:me\s+)?\p{L}+(?!\p{L})/giu,
     notNow: word(
-      String.raw`${ALWAYS_NOT_NOW}|e(?=\s)(?!\s+(?:depois\s+)?${PT_WORK})|ou|que|se|quando|cando|caso|enquanto|assim\s+que|logo\s+que|até|após|depois(?!\s+${PT_WORK})|antes|mediante|mais\s+tarde|amanhã|meio-dia|em\s+breve|daqui|sempre|noite|próxim[ao]|a\s+partir|em\s+diante|tod[ao]s?\s+(?:[oa]s?\s+)?(?:dias?|semanas?|vez)|cada\s+(?:dia|semana|vez)|em\s+vez|é|são|era|está|estão|foi|foram|tem|têm|há|não|nada|nenhuma?|nunca|pode|podem|falh\p{L}*|falta[m]?|precisa[m]?|expir\p{L}*|quebrad[oa]|\p{L}{2,}(?:aram|eram|iram)`,
+      String.raw`${ALWAYS_NOT_NOW}|e(?=\s)(?!\s+(?:depois\s+)?${PT_WORK})|ou|que|se|quando|cando|caso|enquanto|assim\s+que|logo\s+que|até|após|depois(?!\s+${PT_WORK})|antes|mediante|hoje|manhã|tarde|noite|madrugada|amanhã|meio-dia|fim|final|logo|em\s+breve|daqui|durante|desde|contanto|supondo|sempre|só|somente|apenas|posteriormente|próxim[ao]|a\s+partir|em\s+diante|tod[ao]s?\s+(?:[oa]s?\s+)?(?:dias?|semanas?|vez)|cada\s+(?:dia|semana|vez)|em\s+vez|é|são|era|está|estão|foi|foram|tem|têm|há|não|nada|nenhuma?|nunca|pode|podem|falh\p{L}*|falta[m]?|precisa[m]?|expir\p{L}*|quebrad[oa]|\p{L}{2,}(?:aram|eram|iram)`,
     ),
   },
   {
     promise: wording(
-      String.raw`^(?:(?:ahora(?:\s+mismo)?|ya|primero)\s+)?(?:yo\s+)?(?:voy\s+a\s+(?:${ES_INFINITIVE}|usar\s.*\spara)|${ES_INFINITIVE}é)(?!\p{L})`,
+      String.raw`^(?:(?:ahora(?:\s+mismo)?|ya|primero)\s+)?(?:yo\s+)?(?:voy\s+a\s+(?:${ES_INFINITIVE}|usar\s.*\spara\s+${ES_INFINITIVE})|${ES_INFINITIVE}é)(?!\p{L})`,
     ),
     detail: wording(
       String.raw`^(?:usando|manteniendo|empezando|comenzando|incluyendo|siguiendo|priorizando|sin|con\s+una?)\s`,
     ),
     requestedObject: /\s+que\s+(?:me|nos)\s+\p{L}+(?!\p{L})/giu,
     notNow: word(
-      String.raw`${ALWAYS_NOT_NOW}|y(?!\s+(?:luego\s+)?${ES_INFINITIVE}(?!\p{L}))|o|que|si|cuando|en\s+cuanto|apenas|una\s+vez|mientras|hasta|tras|después|luego(?!\s+${ES_INFINITIVE}(?!\p{L}))|antes|previ[oa]|más\s+tarde|mañana|mediodía|pronto|siempre|noche|próxim[ao]|a\s+partir|en\s+adelante|desde|tod[ao]s\s+l[oa]s\s+(?:días|semanas|veces)|cada\s+(?:día|semana|vez)|en\s+vez|en\s+lugar|es|son|era|está|están|fue|fueron|tiene|tienen|hay|no|nada|ning[uú]na?|nunca|he|ha|han|puede|pueden|fall\p{L}*|falta[n]?|necesita[n]?|caduc\p{L}*|rot[oa]|\p{L}+(?:ó|aron|ieron)`,
+      String.raw`${ALWAYS_NOT_NOW}|y(?!\s+(?:luego\s+)?${ES_INFINITIVE}(?!\p{L}))|o|que|si|cuando|en\s+cuanto|apenas|una\s+vez|mientras|hasta|tras|después|luego(?!\s+${ES_INFINITIVE}(?!\p{L}))|antes|previ[oa]|hoy|mañana|tarde|noche|madrugada|mediodía|fin|final|pronto|durante|suponiendo|en\s+caso|siempre|s[oó]lo|solamente|posteriormente|próxim[ao]|a\s+partir|en\s+adelante|desde|tod[ao]s\s+l[oa]s\s+(?:días|semanas|veces)|cada\s+(?:día|semana|vez)|en\s+vez|en\s+lugar|es|son|era|está|están|fue|fueron|tiene|tienen|hay|no|nada|ning[uú]na?|nunca|he|ha|han|puede|pueden|fall\p{L}*|falta[n]?|necesita[n]?|caduc\p{L}*|rot[oa]|\p{L}+(?:ó|aron|ieron)`,
     ),
   },
 ];
