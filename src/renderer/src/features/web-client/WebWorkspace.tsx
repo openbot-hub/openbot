@@ -361,7 +361,7 @@ import { readWebAgentSpeed, updateWebAgentSpeed } from "./web-agent-speed";
 import { webStudioProjectPort } from "./web-studio-project";
 import "katex/contrib/copy-tex";
 import "../../selection-copy";
-import type { CreationPreference } from "@openbot/ui/features/agents/agent-creation-model";
+import { type CreationPreference, savedCreationDefault } from "@openbot/ui/features/agents/agent-creation-model";
 import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
 import { collectThreadMessageMatches, formatMessageTime, toAgentMessage } from "../../app-message-projection";
@@ -5465,16 +5465,13 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       onContinue={(choice) => {
                         const current = server();
                         if (!current) return;
-                        void saveServerDefault(
-                          providerAdmin.hostDefaultProviderCalls,
-                          current,
-                          providerAdmin.status(),
-                          choice,
+                        void saveServerDefault(providerAdmin.hostDefaultProviderCalls, current, settings(), choice);
+                        const preference = savedCreationDefault(
+                          creationPreference(),
+                          choice.provider,
+                          choice.model ?? undefined,
                         );
-                        setServerSetupChoices((choices) => ({
-                          ...choices,
-                          [current.id]: { preferredProvider: choice.provider, preferredModel: choice.model },
-                        }));
+                        setServerSetupChoices((choices) => ({ ...choices, [current.id]: preference }));
                       }}
                       onClose={
                         returnHostId()
