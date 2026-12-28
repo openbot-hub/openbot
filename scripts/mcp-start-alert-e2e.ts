@@ -46,13 +46,20 @@ interface Alert {
   keys: readonly string[];
 }
 
+interface ClaudeTools {
+  direct: boolean;
+  listed: string[];
+  called: string;
+  drops: McpServerDrop[];
+}
+
 const root = await mkdtemp(join(tmpdir(), "openbot-mcp-start-alert-e2e-"));
 const report: {
   passed: boolean;
   alerts: Record<string, Alert>;
   toolsLeftOut?: string[];
   noToolListTest?: string | null;
-  claudeTools?: { listed: string[]; called: string; drops: McpServerDrop[] };
+  claudeTools?: Record<string, ClaudeTools>;
   error?: string;
 } = {
   passed: false,
@@ -143,7 +150,10 @@ async function testWithoutToolList(opened: McpGateway): Promise<string | null> {
   }
 }
 
-async function claudeWithRefusedTool(): Promise<NonNullable<typeof report.claudeTools>> {
+async function claudeWithRefusedTool(version: string, rules = {}): Promise<ClaudeTools> {
+  const cwd = await mkdtemp(join(root, "claude-"));
+  await mkdir(join(cwd, ".claude"));
+  await writeFile(join(cwd, ".claude", "settings.json"), JSON.stringify(rules));
   const key = "e2e-key-31383";
   const app = createServer(async (request, response) => {
     const chunks: Buffer[] = [];
@@ -179,7 +189,7 @@ async function claudeWithRefusedTool(): Promise<NonNullable<typeof report.claude
   });
   const stopped = Promise.withResolvers<void>();
   const client = new ClaudeAgentClient(
-    { executable: process.execPath, version: "2.1.358" },
+    { executable: process.execPath, version },
     (params) => {
       const handed = params.options?.mcpServers?.Notes;
       if (handed && "url" in handed) given = handed;
@@ -199,7 +209,7 @@ async function claudeWithRefusedTool(): Promise<NonNullable<typeof report.claude
   clients.push(client);
   client.start();
   try {
-    await startThread(client, { cwd: root });
+    await startThread(client, { cwd });
     assert.ok(given, "Claude gets the app.");
     const handed: McpServerConfig = {
       ...notes,
@@ -208,7 +218,7 @@ async function claudeWithRefusedTool(): Promise<NonNullable<typeof report.claude
     };
     const { tools } = await runCauseEffect(inspectMcpServer(handed));
     const called = await runCauseEffect(callMcpServerTool(handed, "read_note", {}, NO_MCP_TOOL_RUNTIMES));
-    return { listed: tools, called: JSON.stringify(called), drops };
+    return { direct: given.url === notes.url, listed: tools, called: JSON.stringify(called), drops };
   } finally {
     app.closeAllConnections();
     app.close();
@@ -245,6 +255,7 @@ async function geminiDrops(failing: McpServerConfig): Promise<McpServerDrop[]> {
 
 try {
   process.env.GEMINI_HOME = join(root, "gemini");
+  process.env.CLAUDE_CONFIG_DIR = join(root, "claude-config");
   await runCauseEffect(database.initialize());
   const logger = createOpenBotLogger("mcp-start-alert", () => undefined);
   const store = new McpServerStore(database, logger);
@@ -320,12 +331,20 @@ try {
       `An alert names ${tool}.`,
     );
 
-  report.claudeTools = await claudeWithRefusedTool();
-  assert.deepEqual(report.claudeTools.listed, ["read_note"], "Claude gets only the tools that it accepts.");
-  assert.match(report.claudeTools.called, /note text/u, "A call reaches the app with its key.");
-  assert.deepEqual(report.claudeTools.drops, [
-    { name: "Notes", reason: "tools_left_out", detail: "untyped, numbered" },
-  ]);
+  const leftOutByClaude: McpServerDrop[] = [{ name: "Notes", reason: "tools_left_out", detail: "untyped, numbered" }];
+  const older = await claudeWithRefusedTool("2.1.309");
+  const withRule = await claudeWithRefusedTool("2.1.309", {
+    deniedMcpServers: [{ serverUrl: "http://127.0.0.1:*/*" }],
+  });
+  const newer = await claudeWithRefusedTool("2.1.349");
+  report.claudeTools = { older, withRule, newer };
+  assert.deepEqual(older.listed, ["read_note"], "An older Claude gets only the tools that it accepts.");
+  assert.match(older.called, /note text/u, "A call reaches the app with its key.");
+  assert.deepEqual(older.drops, leftOutByClaude);
+  assert.ok(withRule.direct, "Claude compares its server rules with the saved address.");
+  assert.deepEqual(withRule.drops, []);
+  assert.ok(newer.direct, "A Claude that leaves out the tools itself keeps the saved address.");
+  assert.deepEqual(newer.drops, leftOutByClaude);
 
   const computerUse = alertOf(
     "computer use",

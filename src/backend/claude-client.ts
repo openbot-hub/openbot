@@ -137,7 +137,7 @@ import {
   isClaudeNoResponsePlaceholder,
 } from "./claude-history";
 import { claudeSkillsLostAtCompaction, lostSkillsNote } from "./claude-lost-skills";
-import { claudeLoopbackBypass } from "./claude-mcp-tools";
+import { claudeHasMcpServerRules, claudeLoopbackBypass } from "./claude-mcp-tools";
 import { claudePermissionRuleHook } from "./claude-permission-rule";
 import {
   appendClaudeCompaction,
@@ -173,6 +173,7 @@ import {
 } from "./claude-workspace-sandbox";
 import {
   type AgentCliInfo,
+  claudeLeavesOutRefusedTools,
   claudeRestoresUsageTotals,
   claudeTakesNullToolFields,
   claudeTakesPromptSnapshotFlag,
@@ -2843,7 +2844,6 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           config.agentId,
         ).pipe(toProviderClientOperationError);
     const handoff = usable ? claudeMcpServers(usable, CLAUDE_MCP_USER_AGENT) : null;
-    const toolFilters = usable ? yield* this.#mcpToolCheck.httpToolFilters(usable) : [];
     const stateDirectory = this.#stateDirectory;
     const userSetup = !config.profileGeneration && this.#userSetup();
     const skillPlugin =
@@ -2901,6 +2901,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     };
     const pinnedSettings: Settings = Object.keys(pinnedEnvironment).length > 0 ? { env: pinnedEnvironment } : {};
     const settingSources = claudeSettingSources(config, userSetup);
+    const refusedTools = usable ? yield* this.#mcpToolCheck.httpToolFilters(usable) : [];
+    const leftOutTools =
+      refusedTools.length > 0 && !(yield* claudeHasMcpServerRules(config.cwd, configDirectory, settingSources))
+        ? refusedTools
+        : [];
+    const toolFilters = claudeLeavesOutRefusedTools(this.#cli.version) ? [] : leftOutTools;
     const openBotEnvironment = this.#environment(this.#onApiKey, config.agentId);
     const cliEnvironment: NodeJS.ProcessEnv = {
       ...claudeEnvironment(this.#cli),
@@ -3008,7 +3014,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       return yield* this.#stoppedBeforeStart();
     }
     if (handoff)
-      this.#reportMcpDrops?.(this.provider, [...handoff.dropped, ...toolFilters.map((filter) => filter.drop)]);
+      this.#reportMcpDrops?.(this.provider, [...handoff.dropped, ...leftOutTools.map((filter) => filter.drop)]);
     const mcpServers = claudeServers
       ? { ...(mcpConfigFile || sideloadFlagsRefused ? {} : claudeServers), ...openBotServers }
       : {};

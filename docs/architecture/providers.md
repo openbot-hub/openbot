@@ -187,11 +187,14 @@ bad tool, and the app then shows as connected with no tools (#31383). Later vers
 bad tool and say nothing. Before a chat starts, `McpToolCheck` thus reads the tool list of each HTTP app,
 with a limit of 5 seconds, and keeps the result for 30 minutes. `claudeAcceptsMcpTool` holds the rule. It
 was measured with Claude Code 2.1.309 to 2.1.358: from 2.1.326, `null` in an optional field counts as not
-set. When Claude refuses a tool, `mcp-tool-filter-relay.ts` takes it out of the list and a notice names
-it. The relay is on `127.0.0.1`, so with a proxy OpenBot adds that address to `NO_PROXY` in the flag
-settings. The app keeps its direct path when all its tools are good, when the check is slow or fails, and
-when it redirects to another address, which the relay does not follow. Local (stdio) apps are not checked,
-because the check would start a second copy of the program.
+set. When Claude refuses a tool, a notice names it. From 2.1.349 the app keeps its direct path. For an
+older version, `mcp-tool-filter-relay.ts` takes the tool out of the list. The relay is on `127.0.0.1`, so
+with a proxy OpenBot adds that address to `NO_PROXY` in the flag settings. Claude compares its
+`allowedMcpServers` and `deniedMcpServers` rules with the address that it gets, so a relay would hide the
+app from them. With such rules, or when OpenBot cannot read them (`claudeHasMcpServerRules`), there is no
+relay and no notice. The app also keeps its direct path when all its tools are good, when the check is slow
+or fails, and when it redirects to another address, which the relay does not follow. Local (stdio) apps are
+not checked, because the check would start a second copy of the program.
 
 A toolless Claude call (`generateTextWithoutTools`) sends a plain system prompt and no tools in place
 of the `claude_code` preset. It also works with a subscription sign-in. Background calls use the
