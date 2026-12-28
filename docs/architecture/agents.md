@@ -2600,6 +2600,13 @@ work to a member, changed the channel or belongs to a routine run still complete
 after the last step also completes the task, also when only a memory, a plan update, a history read or
 a note to the agent's own chat follows it. A plan or a subagent card alone does not. The failed turn keeps
 the memories that the agent saved in it.
+Gemini (Antigravity) has this check only in channels (`CHANNEL_NO_ANSWER_CHECKED_PROVIDERS`, #40360). Its CLI
+tries again after an empty answer, but accepts an answer of only line breaks
+(google-antigravity/antigravity-cli#2010). `update_steps` counts as a plan update. When only such steps follow the
+last note of a Gemini channel turn, the note becomes the answer (`#answerChannelWithLastNote`), as in the agent's own
+chat. The ACP client sends `workContinues` with the end of a turn that leaves its own command open or that started a
+subagent or a schedule. Both rules skip such a turn, but not a later request.
+`scripts/acp-flavor-e2e.ts` checks these cases.
 A turn that a failed sign-in, a rate limit, a payment error (`billing`, such as a spending limit), a
 provider that does not answer, a dropped connection or a timeout ended after work started continues
 on the backup model, with the work steps of the turn, as after a usage limit, when the agent is set

@@ -172,6 +172,7 @@ export interface ChannelWorkFailure {
   taskId: string;
   agentId: string;
   at: string;
+  stopped?: true;
 }
 
 class ChannelRoutingError extends Schema.TaggedError<ChannelRoutingError>()("ChannelRoutingError", {
@@ -2765,6 +2766,12 @@ export class ChannelService {
     this.hooks.workFailed?.({ channelId, taskId, agentId, at: failure.at });
   }
 
+  #reportStop(task: ChannelTask | undefined): void {
+    if (!task?.unexpectedStop || !task.ownerAgentId) return;
+    const { channelId, id: taskId, ownerAgentId: agentId, unexpectedStop } = task;
+    this.hooks.workFailed?.({ channelId, taskId, agentId, at: unexpectedStop.at, stopped: true });
+  }
+
   #resourceWait(
     task: ChannelTask,
     assignments: readonly ChannelAssignment[],
@@ -3144,22 +3151,23 @@ export class ChannelService {
     }
     const status = context?.delivery.status;
     const unexpected = status === undefined || status === "interrupted" || status === "failed";
-    yield* channelSync(() =>
+    const stopped: ChannelTask | undefined =
+      task && (task.revision === assignment.taskRevision || task.revision === assignment.pendingRevision)
+        ? {
+            ...task,
+            state: "paused",
+            error: sourceText("error.backend.channelTaskUnconfirmed"),
+            ...(unexpected ? { unexpectedStop: { revision: task.revision, at: new Date().toISOString() } } : {}),
+          }
+        : undefined;
+    yield* channelSync(() => {
+      if (unexpected) this.#ensureThread(stopped);
       this.store.update(this.store.get(channelId), {
         assignments: [{ ...assignment, state: "interrupted" }],
-        tasks:
-          task && (task.revision === assignment.taskRevision || task.revision === assignment.pendingRevision)
-            ? [
-                {
-                  ...task,
-                  state: "paused",
-                  error: sourceText("error.backend.channelTaskUnconfirmed"),
-                  ...(unexpected ? { unexpectedStop: { revision: task.revision, at: new Date().toISOString() } } : {}),
-                },
-              ]
-            : [],
-      }),
-    );
+        tasks: stopped ? [stopped] : [],
+      });
+    });
+    if (unexpected) this.#reportStop(stopped);
   });
 
   resumesAfterSubtasks(deliveryId: string): boolean {

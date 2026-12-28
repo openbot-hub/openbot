@@ -391,7 +391,7 @@ export const messages = {
   "mobile.agent.runtime.usageLimitWindow": "{window}上限",
   "mobile.agent.runtime.usageLimitResets": "{limit} · {time} 重置",
   "mobile.agent.runtime.pendingWait":
-    "助手目前的工作（包括側邊討論串中的工作）完成後，該模型才會開始。在那之前，新訊息會等待。",
+    "助手目前的工作（包括側邊討論串中的工作）完成後，該模型才會開始。在那之前，新訊息會等待。背景任務執行期間，由目前模型回覆新訊息。",
   "mobile.agent.runtime.keepCurrent": "保留目前模型",
   "mobile.agent.access.title": "存取權限",
   "mobile.agent.access.label": "智慧體存取權限",

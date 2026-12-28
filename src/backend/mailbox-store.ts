@@ -218,6 +218,7 @@ export interface UsageLimitContinuation {
   previousTurnIds: string[];
   recapSent?: true;
   outcome?: RoutineRunOutcome;
+  interimReplyId?: string;
 }
 
 interface PlanContinuationMarker {
@@ -3984,14 +3985,33 @@ export class MailboxStore {
   }
 
   lastReplyText(agentId: string, messageId: string): string | undefined {
+    return this.#lastReply(agentId, messageId)?.text;
+  }
+
+  lastReplyId(agentId: string, messageId: string): string | undefined {
+    return this.#lastReply(agentId, messageId)?.id;
+  }
+
+  #lastReply(agentId: string, messageId: string): StoredMessage | undefined {
     return this.#state.messages.findLast(
       ({ sender, replyToMessageId }) =>
         replyToMessageId === messageId && sender.kind === "agent" && sender.agentId === agentId,
-    )?.text;
+    );
   }
 
   hasResultFrom(agentId: string, messageId: string): boolean {
-    return this.hasReplyFrom(agentId, messageId) && !this.#continuesAfterAcknowledgement(agentId, messageId);
+    return (
+      this.hasReplyFrom(agentId, messageId) &&
+      !this.#continuesAfterAcknowledgement(agentId, messageId) &&
+      !this.#continuesAfterInterimReply(agentId, messageId)
+    );
+  }
+
+  #continuesAfterInterimReply(agentId: string, messageId: string): boolean {
+    const interimReplyId = this.#deliveriesOfMessage(messageId).find(
+      (delivery) => delivery.recipientAgentId === agentId,
+    )?.resumeAfterUsageLimit?.interimReplyId;
+    return interimReplyId !== undefined && this.lastReplyId(agentId, messageId) === interimReplyId;
   }
 
   #continuesAfterAcknowledgement(agentId: string, messageId: string): boolean {
@@ -6737,7 +6757,8 @@ function validUsageLimitState(value: unknown): boolean {
     previousTurnIds.every(isString) &&
     isString(turnId) &&
     isString(workSteps) &&
-    (value.outcome === undefined || isRoutineRunOutcome(value.outcome))
+    (value.outcome === undefined || isRoutineRunOutcome(value.outcome)) &&
+    (value.interimReplyId === undefined || isString(value.interimReplyId))
   );
 }
 

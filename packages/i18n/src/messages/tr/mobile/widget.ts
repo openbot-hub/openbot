@@ -28,7 +28,7 @@ export const messages = {
   "mobile.widget.signedOut.detail": "Agent'larını burada görmek için oturum aç.",
   "mobile.widget.actions.ask": "Sor: {name}",
   "mobile.widget.actions.choose.title": "Kestirmeler için bir ajan seç",
-  "mobile.widget.actions.choose.detail": "OpenBot Ayarlar > Kestirmeler bölümünden seç.",
+  "mobile.widget.actions.choose.detail": "OpenBot Ayarlar > Widget’lar ve kestirmeler bölümünden seç.",
   "mobile.widget.actions.camera": "Fotoğraf çek",
   "mobile.widget.actions.photos": "Fotoğraf ekle",
   "mobile.widget.actions.dictate": "Dikte et",

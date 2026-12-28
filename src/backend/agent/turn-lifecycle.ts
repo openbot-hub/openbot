@@ -991,6 +991,7 @@ export class TurnLifecycle {
       interim?: true;
     }
   >();
+  readonly #interimReplies = new Map<string, string>();
   readonly #deliveryStarts = new Map<string, DeliveryStart>();
   readonly #turnTimings = new Map<string, TurnTiming>();
   readonly #limitedTurns = new Map<string, number | null>();
@@ -1635,6 +1636,7 @@ export class TurnLifecycle {
     this.#unreadReports.clear();
     this.#selfStartedOrigins.clear();
     this.#lastResults.clear();
+    this.#interimReplies.clear();
     this.#quietTurns.clear();
     this.#followUpTurns.clear();
     this.#failoverTurns.clear();
@@ -1892,6 +1894,7 @@ export class TurnLifecycle {
               }),
             ),
           ),
+          Effect.ensuring(Effect.sync(() => this.#hooks.scheduleDrain(agentId))),
           Effect.forkIn(this.#scope, { startImmediately: true }),
         ),
       );
@@ -2721,6 +2724,7 @@ export class TurnLifecycle {
     source: AgentClient,
     compactionFailure: string | null,
     mayBeFinished: boolean,
+    workContinues: boolean,
   ): boolean {
     const running = this.#runningTurns.get(turnId);
     if (
@@ -2752,7 +2756,10 @@ export class TurnLifecycle {
     const snapshot = this.#conversation.ensureSnapshot(agentId, this.#conversation.publicThreadId(agentId, threadId));
     const { messages } = snapshot;
     if (messages.some((message) => message.turnId === turnId && isAgentAnswer(message))) return false;
-    if (this.#failChannelTurnAfterSteps(agentId, turnId, source, deliveries, messages, running)) return true;
+    if (!workContinues) {
+      if (this.#answerChannelWithLastNote(agentId, turnId, source, deliveries, messages, running)) return false;
+      if (this.#failChannelTurnAfterSteps(agentId, turnId, source, deliveries, messages, running)) return true;
+    }
     const mayEndEmpty =
       continuesPlan || (!routineRunTurn(deliveries) && messages.some((message) => message.id === `${turnId}:plan`));
     if (mayEndEmpty && !repliesBeforeStepList) return false;
@@ -2977,6 +2984,28 @@ export class TurnLifecycle {
     );
   }
 
+  #answerChannelWithLastNote(
+    agentId: string,
+    turnId: string,
+    source: AgentClient,
+    deliveries: readonly DeliveryContext[],
+    messages: ConversationMessage[],
+    running: RunningTurn,
+  ): boolean {
+    if (
+      source.provider !== "antigravity" ||
+      running.workedAfterNote ||
+      this.#noUpdateTurns.has(turnId) ||
+      !deliveries.every(
+        ({ delivery, channelId }) => channelId !== undefined && this.#hooks.channelAnswerMissing(delivery.id),
+      ) ||
+      !this.#answerWithNarration(messages, turnId, running.lastNote)
+    )
+      return false;
+    logger.info("A channel turn's last note became its answer.", { agentId, turnId, provider: source.provider });
+    return true;
+  }
+
   #failChannelTurnAfterSteps(
     agentId: string,
     turnId: string,
@@ -2987,7 +3016,7 @@ export class TurnLifecycle {
   ): boolean {
     if (
       !running.workedBesidesReaction ||
-      !NO_ANSWER_CHECKED_PROVIDERS.has(source.provider) ||
+      !CHANNEL_NO_ANSWER_CHECKED_PROVIDERS.has(source.provider) ||
       this.#noUpdateTurns.has(turnId) ||
       this.#hooks.hasOpenWait(
         agentId,
@@ -3340,6 +3369,14 @@ export class TurnLifecycle {
     });
   }
 
+  #noteInterimReplies(agentId: string, threadId: string, requests: readonly DeliveryContext[]): void {
+    if (!this.#waitingThreads.has(threadId)) return;
+    for (const { delivery } of requests) {
+      const replyId = this.#mailbox.lastReplyId(agentId, delivery.messageId);
+      if (replyId) keepBounded(this.#interimReplies, delivery.id, replyId);
+    }
+  }
+
   #answeredInTurn(agentId: string, turnId: string, delivery: QueueDelivery): boolean {
     return (
       delivery.sender.kind === "agent" &&
@@ -3402,6 +3439,7 @@ export class TurnLifecycle {
       for (const context of requests) {
         if (context.channelId !== undefined || context.delivery.sender.kind === "routine") continue;
         const known = continuations.get(context.delivery.id);
+        const interimReplyId = this.#interimReplyId(agentId, context);
         if (!known) deliveries.push(context);
         continuations.set(context.delivery.id, {
           turnId: known?.turnId ?? earlier,
@@ -3413,10 +3451,17 @@ export class TurnLifecycle {
             ]),
           ],
           workSteps: [known?.workSteps, ...lines].filter(Boolean).join("\n\n").slice(-6000),
+          ...(interimReplyId ? { interimReplyId } : {}),
         });
       }
     }
     return deliveries.length > 0 ? { deliveries, continuations } : null;
+  }
+
+  #interimReplyId(agentId: string, { delivery, resumeAfterUsageLimit }: DeliveryContext): string | undefined {
+    const lastReplyId = this.#mailbox.lastReplyId(agentId, delivery.messageId);
+    const interim = [this.#interimReplies.get(delivery.id), resumeAfterUsageLimit?.interimReplyId];
+    return interim.includes(lastReplyId) ? lastReplyId : undefined;
   }
 
   readonly moveBackgroundWork = Effect.fn("TurnLifecycle.moveBackgroundWork")(function* (
@@ -3426,10 +3471,20 @@ export class TurnLifecycle {
     work: readonly UnfinishedBackgroundWork[],
   ) {
     const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
+    let continues = false;
     for (const { origin, note } of work) {
       const text = this.#hooks.redactMcp(note);
       const found = origin === null ? null : this.#continuationsOf(agentId, new Map([[origin, [text]]]), null);
-      if (!found) {
+      const unanswered = (found?.deliveries ?? []).flatMap(({ delivery, resumeAfterUsageLimit: earlier }) => {
+        const continuation = found?.continuations.get(delivery.id);
+        if (!continuation) return [];
+        const previousTurnIds = [...new Set([...(earlier?.previousTurnIds ?? []), ...continuation.previousTurnIds])];
+        const answered = delivery.sender.kind === "agent" && this.#mailbox.hasReplyFrom(agentId, delivery.messageId);
+        if (answered && !continuation.interimReplyId) return [];
+        const outcome = earlier?.outcome ? { outcome: earlier.outcome } : {};
+        return [{ deliveryId: delivery.id, continuation: { ...continuation, previousTurnIds, ...outcome } }];
+      });
+      if (unanswered.length === 0) {
         const earlier = this.#movedWorkNotes.get(snapshot.threadId ?? threadId)?.text;
         keepBounded(this.#movedWorkNotes, snapshot.threadId ?? threadId, {
           agentId,
@@ -3437,19 +3492,15 @@ export class TurnLifecycle {
         });
         continue;
       }
-      for (const { delivery, resumeAfterUsageLimit: earlier } of found.deliveries) {
-        const continuation = found.continuations.get(delivery.id);
-        if (!continuation) continue;
-        const previousTurnIds = [...new Set([...(earlier?.previousTurnIds ?? []), ...continuation.previousTurnIds])];
-        const outcome = earlier?.outcome ? { outcome: earlier.outcome } : {};
-        yield* this.#mailbox
-          .requeueRefused(delivery.id, { ...continuation, previousTurnIds, ...outcome }, true)
-          .pipe(toTurnOperationFailed);
-        this.#mailboxSync.syncDeliveryMessage(snapshot, delivery.id);
+      for (const { deliveryId, continuation } of unanswered) {
+        yield* this.#mailbox.requeueRefused(deliveryId, continuation, true).pipe(toTurnOperationFailed);
+        this.#mailboxSync.syncDeliveryMessage(snapshot, deliveryId);
+        continues = true;
       }
     }
     this.#conversation.emitConversation(snapshot);
     this.#emitQueueOrRetry(agentId);
+    return continues;
   }, Effect.uninterruptible).bind(this);
 
   requestsBehindSelfStartedTurn(agentId: string, turnId: string): DeliveryContext[] {
@@ -4221,6 +4272,7 @@ export class TurnLifecycle {
               source,
               getString(turn, "compactionFailure"),
               turn?.mayBeFinished === true,
+              turn?.workContinues === true,
             ));
         const status =
           ((reported === "failed" && this.#quietEmptyAnswers.has(turnId)) ||
@@ -4345,10 +4397,12 @@ export class TurnLifecycle {
         const waited = this.#waitingThreads.has(threadId);
         if (!runs && isRecord(params) && params.closed === true)
           this.#loseBackgroundWork(threadId, agentId, source, params.lost === true ? source : null);
-        if (runs === waited) return;
-        if (runs) this.#waitingThreads.set(threadId, { agentId, client: source, since: Date.now() });
-        else if (this.#waitingThreads.delete(threadId)) this.#tellSkippedWhenIdle(agentId, threadId, source);
-        this.#hooks.emitRuntimeSnapshot();
+        if (runs !== waited) {
+          if (runs) this.#waitingThreads.set(threadId, { agentId, client: source, since: Date.now() });
+          else if (this.#waitingThreads.delete(threadId)) this.#tellSkippedWhenIdle(agentId, threadId, source);
+          this.#hooks.emitRuntimeSnapshot();
+        }
+        if (!runs) this.#hooks.scheduleDrain(agentId);
         return;
       }
       case "openbot/context-compaction": {
@@ -6705,6 +6759,7 @@ export class TurnLifecycle {
           this.#waitingThreads.has(threadId) ? LATER_RESULT_NOT_SENT_NOTE : undefined,
           turnId,
         );
+        this.#noteInterimReplies(agentId, threadId, resulted);
         if (resulted.length > 0)
           keepBounded(this.#lastResults, resultsKey, {
             turnIds: [turnId],
@@ -6770,6 +6825,7 @@ export class TurnLifecycle {
           const skipped: DeliveryContext[] = [];
           for (const request of last.requests) {
             const relayed = yield* this.#relayLaterResult(agentId, turnId, request, laterText, stillWorks);
+            if (relayed === "sent") this.#noteInterimReplies(agentId, threadId, [request]);
             if (relayed !== "none") kept.push(request);
             if (relayed === "skipped") skipped.push(request);
           }
@@ -7502,7 +7558,12 @@ export class TurnLifecycle {
         const ids = new Set(earlier?.previousTurnIds);
         for (const id of resume.previousTurnIds) ids.add(id);
         const outcome = strongerOutcome([earlier?.outcome, this.#turnOutcomes.get(turnId)]);
-        continuation = { ...resume, previousTurnIds: [...ids], ...(outcome ? { outcome } : {}) };
+        continuation = {
+          ...(earlier?.interimReplyId ? { interimReplyId: earlier.interimReplyId } : {}),
+          ...resume,
+          previousTurnIds: [...ids],
+          ...(outcome ? { outcome } : {}),
+        };
         if (!finishedWork)
           continuation.workSteps = [earlier?.workSteps, resume.workSteps].filter(Boolean).join("\n\n").slice(-6000);
       }
@@ -7718,6 +7779,7 @@ export class TurnLifecycle {
     if (!last?.skipped || !skippedTurnId) return;
     this.#lastResults.set(resultsKey, { turnIds: last.turnIds, requests: last.requests });
     for (const { delivery } of last.skipped) {
+      if (this.#mailbox.getDelivery(delivery.id)?.delivery.status !== "completed") continue;
       if (delivery.sender.kind !== "agent" || !this.#store.has(agentId) || !this.#store.has(delivery.sender.agentId))
         continue;
       const requesterId = delivery.sender.agentId;
@@ -9014,6 +9076,11 @@ const NO_ANSWER_CHECKED_PROVIDERS: ReadonlySet<AgentProviderId> = new Set([
   ...KEY_ONLY_PROVIDERS,
 ]);
 
+const CHANNEL_NO_ANSWER_CHECKED_PROVIDERS: ReadonlySet<AgentProviderId> = new Set([
+  ...NO_ANSWER_CHECKED_PROVIDERS,
+  "antigravity",
+]);
+
 const NARRATION_KEEPING_TOOLS = new Set([
   "messaging_history",
   "messaging_list_places",
@@ -9052,8 +9119,10 @@ function keepsChannelNote(item: DynamicRecord, completed: boolean): boolean {
   const threadItem = toThreadItem(item);
   if (threadItem === null) return false;
   if (isToolLoading(threadItem, openBotTool(threadItem))) return true;
-  if (threadItem.type === "toolCall" && PLAN_TOOL_NAMES.has((getString(threadItem, "name") ?? "").toLowerCase()))
-    return true;
+  if (threadItem.type === "toolCall") {
+    const name = getString(threadItem, "name") ?? "";
+    if (isStepListTool(name) || PLAN_TOOL_NAMES.has(name.toLowerCase())) return true;
+  }
   return keepsNarration(item, completed, CHANNEL_NOTE_KEEPING_TOOLS);
 }
 

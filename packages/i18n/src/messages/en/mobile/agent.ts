@@ -388,7 +388,7 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.runtime.usageLimitWindow": "{window} limit",
   "mobile.agent.runtime.usageLimitResets": "{limit} · Resets {time}",
   "mobile.agent.runtime.pendingWait":
-    "This model starts when the agent's current work finishes, also in side threads. Until then, new messages wait.",
+    "This model starts when the agent's current work finishes, also in side threads. Until then, new messages wait. During background work, the current model answers them.",
   "mobile.agent.runtime.keepCurrent": "Keep the current model",
   "mobile.agent.access.title": "Access",
   "mobile.agent.access.label": "Agent access",

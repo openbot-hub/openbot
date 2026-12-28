@@ -75,6 +75,8 @@ export interface ModelResponseSignal {
   precedesCalls: boolean;
 }
 
+export type BackgroundMoveCause = "accountLeftOut" | "agentMoved";
+
 export interface UnfinishedBackgroundWork {
   readonly origin: string | null;
   readonly note: string;
@@ -179,7 +181,7 @@ export interface AgentClient {
   releaseFolderProcesses?(folder: string): Effect.Effect<boolean | null>;
   releaseQuietBackgroundThreads?(options?: QuietBackgroundRelease): Effect.Effect<void, ProviderClientOperationError>;
   stopBackgroundWork?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;
-  unfinishedBackgroundWork?(externalThreadId: string): UnfinishedBackgroundWork[];
+  unfinishedBackgroundWork?(externalThreadId: string, cause: BackgroundMoveCause): UnfinishedBackgroundWork[];
   readSessionSettings?(
     externalThreadId: string,
   ): Effect.Effect<AgentSessionSettingsSnapshot, ProviderClientOperationError>;

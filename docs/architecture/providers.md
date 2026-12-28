@@ -746,12 +746,16 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   work. Only the Claude client has a stop for background work: with another provider the background
   work goes on, but a turn that starts by itself in the closed thread is interrupted. Codex keeps its background terminals, as above.
 - An automatic move in the account pool waits while the agent's Claude session runs background work
-  (`AgentService.#poolMoveWaits`, #12205). When the user leaves the agent's account out of the pool, the move does not
-  wait (#42179): after a running turn, OpenBot closes the sessions with background work and moves the agent. The
-  request behind that work goes back in the queue with a list of what stopped, so the agent continues on the new
-  account with no new message. In a channel and in a routine thread, the next turn gets the list
-  (`TurnLifecycle.moveBackgroundWork`). An agent that chose the account itself stays, and so does each agent while no
-  account of the pool is ready.
+  (`AgentService.#modelMoveWaits`, #12205). A provider or account change that the user makes waits in the same way, but
+  only for the main chat and the open tasks, where the app shows the work (#23287). Messages run on the current model
+  meanwhile. A move at a usage limit does not wait. When the user leaves the agent's account out of the pool, the
+  pool move (#42179) and a waiting change of the user do not wait.
+- Each move to another provider or account ends all old sessions of the agent, after a running turn. The request
+  behind stopped background work goes back in the queue with a list of what stopped, so the agent continues with no
+  new message. A teammate's request with a final answer does not run again; an automatic interim reply is not a final
+  answer. In that case, in a channel and in a routine thread, the next turn gets the list
+  (`TurnLifecycle.moveBackgroundWork`). After an account is left out, an agent that chose the account itself stays, and
+  so does each agent while no account of the pool is ready.
 - Codex keeps the commands of a turn after `turn/interrupt`. So the Stop of a chat turn (`AgentService.interrupt`:
   the Stop button, and a stop from a routine, channel or chat app) and "Stop all agents" also end the commands
   that the stopped turn started, and those of the subagent turns that this Stop interrupted
@@ -1457,9 +1461,8 @@ OpenCode adds its own system prompt, tools, skill listing and Code Mode catalog 
 agent. `opencode-agent-defaults.ts` denies the parts that an OpenBot agent does not use: the
 `question` tool (OpenBot has `ask_user`), the `opencode_list_mcp_resources` and
 `opencode_read_mcp_resource` tools (each request is smaller without them; the Computer Use driver
-serves its guide as a resource, so the instructions send an OpenCode agent to its `get_guide` tool
-instead), and the `report` and
-`opencode` skills. These rules go in an `OPENCODE_CONFIG` file in the provider state folder, not in
+serves its guide as a resource, so the instructions give an OpenCode agent the steps instead), and the
+`report` and `opencode` skills. These rules go in an `OPENCODE_CONFIG` file in the provider state folder, not in
 `OPENCODE_CONFIG_CONTENT`, so a rule in the project's `opencode.json` comes after them and wins. The
 global config (the XDG folder and `OPENCODE_CONFIG_DIR`) comes before that file, so the driver leaves
 out each rule that a global name or pattern matches, also in an agent's rules. The global catch-all `"*"` only sets how OpenCode asks for tools and does not count.

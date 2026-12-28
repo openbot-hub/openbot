@@ -390,7 +390,7 @@ export const messages = {
   "mobile.agent.runtime.usageLimitWindow": "Batas {window}",
   "mobile.agent.runtime.usageLimitResets": "{limit} · Direset {time}",
   "mobile.agent.runtime.pendingWait":
-    "Model ini dimulai saat pekerjaan agen yang sedang berjalan selesai, juga di utas samping. Sampai saat itu, pesan baru menunggu.",
+    "Model ini dimulai saat pekerjaan agen yang sedang berjalan selesai, juga di utas samping. Sampai saat itu, pesan baru menunggu. Selama pekerjaan latar belakang, model saat ini menjawabnya.",
   "mobile.agent.runtime.keepCurrent": "Pertahankan model saat ini",
   "mobile.agent.access.title": "Akses",
   "mobile.agent.access.label": "Akses agen",

@@ -61,6 +61,7 @@ import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { StorageUsageScanner, StorageUsageService } from "../src/backend/storage-usage";
+import type { StoredPushRegistration } from "../src/main/push-notification-store";
 import { decodeNotificationOpenedEvent } from "../src/preload/app-decoding";
 import { channelAssignment, channelTask } from "./channel-service-e2e-support";
 import { type E2eStep, makeStep } from "./e2e-report";
@@ -852,11 +853,18 @@ try {
     assert.ok(agents);
     const secret = randomBytes(LIVE_ACTIVITY_SECRET_BYTES);
     const pushes: { title: string; body: string; threadId: string | null }[] = [];
+    let savedPhones: readonly StoredPushRegistration[] = [];
     const phones = new PushNotificationService({
       agents,
       channelFailures: agents,
       failedChannelWork: (failure) => host.failedChannelWork(failure),
-      store: { list: () => [], replace: () => Effect.void },
+      store: {
+        list: () => [...savedPhones],
+        replace: (registrations) =>
+          Effect.sync(() => {
+            savedPhones = registrations;
+          }),
+      },
       send: (request) =>
         Effect.sync(() => {
           const opened = openPushNotification(request.push.sealed, "phone-server", pushNotificationKeys(secret));
@@ -1020,6 +1028,26 @@ try {
     );
     endTurn(failing.id, reply.turnId);
     assert.deepEqual(await since(failing.id), none, "A failed reply that its parent takes back notified.");
+
+    const stopPush = { title, body: english("notification.workStopped"), threadId: threadOf(failing.id) };
+    startWork(failing.id);
+    await runCauseEffect(channels.recover());
+    const cut = await since(failing.id);
+    assert.deepEqual(cut, { shown: [[title, stopPush.body]], pushes: [stopPush] });
+    await runCauseEffect(channels.recover());
+    assert.deepEqual(await since(failing.id), none, "The same stop notified again.");
+    await Effect.runPromise(phones.dispose());
+    startWork(failing.id);
+    const resumed = startWork(failing.id);
+    await runCauseEffect(channels.recover());
+    await cancel(failing.id, resumed.task.id);
+    assert.deepEqual((await since(failing.id)).pushes, [], "A phone got a push before the service started.");
+    phones.start();
+    assert.deepEqual(
+      (await since(failing.id)).pushes,
+      [stopPush],
+      "The stop before the start did not reach the phone.",
+    );
     await Effect.runPromise(phones.dispose());
     channels.store.update(channels.store.get(failing.id), {
       tasks: channels.store.tasks(failing.id).map((task) => ({ ...task, state: "cancelled" as const })),
@@ -1027,7 +1055,7 @@ try {
         .assignments(failing.id)
         .map((assignment) => ({ ...assignment, state: "interrupted" as const })),
     });
-    return { turn, sideThread, sent, cancelled };
+    return { turn, sideThread, sent, cancelled, cut };
   });
 
   const codec = teamSideRouteCodec(CHANNEL_ROUTES.command);

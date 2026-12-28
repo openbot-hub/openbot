@@ -27,7 +27,7 @@ export const messages = defineMessages("mobile.widget", {
   "mobile.widget.signedOut.detail": "Sign in to see your agents here.",
   "mobile.widget.actions.ask": "Ask {name}",
   "mobile.widget.actions.choose.title": "Choose an agent for shortcuts",
-  "mobile.widget.actions.choose.detail": "Choose it in OpenBot Settings > Shortcuts.",
+  "mobile.widget.actions.choose.detail": "Choose it in OpenBot Settings > Widgets and shortcuts.",
   "mobile.widget.actions.camera": "Take a photo",
   "mobile.widget.actions.photos": "Add photos",
   "mobile.widget.actions.dictate": "Dictate",

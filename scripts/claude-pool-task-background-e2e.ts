@@ -16,6 +16,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { localizeSourceText } from "@openbot/i18n/source-languages";
 import { userErrorMessage } from "@openbot/user-errors";
 import { Effect } from "effect";
+import type { BackgroundMoveCause } from "../src/backend/agent-client";
 import type { AgentCliInfo } from "../src/backend/cli";
 import { CLAUDE_CLI_API_KEY_ACCOUNT_TYPE, type ResponseDecoder } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
@@ -167,7 +168,8 @@ class AccountStandIn extends ClaudeStandIn {
 
   runsBackgroundWork = () => this.real.runsBackgroundWork();
 
-  unfinishedBackgroundWork = (threadId: string) => this.real.unfinishedBackgroundWork(threadId);
+  unfinishedBackgroundWork = (threadId: string, cause: BackgroundMoveCause) =>
+    this.real.unfinishedBackgroundWork(threadId, cause);
 
   crash(): void {
     Effect.runFork(this.real.stop());
@@ -410,6 +412,7 @@ async function leftOutSteps(secondId: string, thirdId: string) {
   const busy = await create("Busy");
   const both = await create("Both");
   const pinned = await create("Pinned");
+  const queued = await create("Queued");
   await pool([secondId, thirdId]);
   await runCauseEffect(agents.updateAgent({ agentId: pinned, providerAccountId: DEFAULT_PROVIDER_ACCOUNT_ID }, pinned));
   assert.equal(store.get(pinned)?.pinnedAccountId, DEFAULT_PROVIDER_ACCOUNT_ID);
@@ -443,6 +446,13 @@ async function leftOutSteps(secondId: string, thirdId: string) {
   const [chatWork, taskWork, channelWork, busyWork, pinnedWork] = await Promise.all(names.map(begun));
   assert.ok(chatWork && taskWork && channelWork && busyWork && pinnedWork);
   await waitFor("the first turns to end", () => [tasks, member, both].every(idle));
+  await send(queued, `${BACKGROUND} build-queued`);
+  const queuedWork = await begun("build-queued");
+  await runCauseEffect(agents.updateAgent({ agentId: queued, providerAccountId: thirdId }));
+  step("an account change of the user waits for the background work", queued, () => {
+    assert.equal(accountOf(queued), DEFAULT_PROVIDER_ACCOUNT_ID);
+    assert.equal(store.get(queued)?.pendingRuntime?.providerAccountId, thirdId);
+  });
 
   await pool([DEFAULT_PROVIDER_ACCOUNT_ID, secondId, thirdId]);
   await send(chat, "Every account is left out.");
@@ -454,6 +464,10 @@ async function leftOutSteps(secondId: string, thirdId: string) {
   const running = send(busy, `${HOLD}:busy`);
   await waitFor("the held turn to run", () => entries().some((entry) => entry.name === "busy"));
   await pool([DEFAULT_PROVIDER_ACCOUNT_ID, thirdId]);
+  await waitFor("the waiting change to apply", () => accountOf(queued) !== DEFAULT_PROVIDER_ACCOUNT_ID);
+  step("a waiting change does not keep an agent on a left-out account", queued, () => {
+    assert.ok(!live().includes(queuedWork.pid), "The process on the left-out account still runs.");
+  });
   const chatAgain = await continued("build-chat");
   const taskAgain = await continued("build-task");
   await Promise.all(["both-chat", "both-task"].map(continued));
