@@ -39,6 +39,9 @@ const IFM_REFUSAL = "Add a supported thinking field to each assistant message in
 const THINKING_ENDPOINT = "thinking";
 const OWN_THINKING_ENDPOINT = "own-thinking";
 const THINKING_PATH = "/thinking/v1";
+const MAX_TOKENS_ENDPOINT = "thinking-max-tokens";
+const MAX_TOKENS_PATH = `${THINKING_PATH}/gateway.ai.cloudflare.com`;
+const REPEATED_REFUSAL_MODEL = "repeated-refusal";
 const THINKING_TOKENS = 32_768;
 const ALWAYS_REFUSED_MODEL = "always-refused";
 const OTHER_REFUSAL_MODEL = "other-refusal";
@@ -82,6 +85,13 @@ const thinkingCases: readonly {
     error: needsSetting,
     limits: [32_000, null, 32_000, null],
   },
+  {
+    endpoint: THINKING_ENDPOINT,
+    model: { id: REPEATED_REFUSAL_MODEL },
+    error: needsSetting,
+    limits: [32_000, null, 32_000, null],
+  },
+  { endpoint: MAX_TOKENS_ENDPOINT, model: { id: "max-tokens" }, error: null, limits: [32_000, null, null] },
   {
     endpoint: THINKING_ENDPOINT,
     model: { id: OTHER_REFUSAL_MODEL },
@@ -403,7 +413,7 @@ async function readRequest(request: IncomingMessage): Promise<Omit<Request, "pat
   const text = Buffer.concat(chunks).toString("utf8");
   const value = text ? JSON.parse(text) : null;
   const payload = isRecord(value) ? value : {};
-  const { max_completion_tokens: limit, stream } = payload;
+  const { max_tokens: maxTokens, max_completion_tokens: limit = maxTokens, stream } = payload;
   return {
     stream: stream === true,
     model: getString(payload, "model"),
@@ -543,13 +553,15 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
       const refused =
         model === OTHER_REFUSAL_MODEL
           ? OTHER_REFUSAL
-          : model === ALWAYS_REFUSED_MODEL && limit === null
-            ? "max_tokens is required."
-            : model === OTHER_SECOND_REFUSAL_MODEL && limit === null
-              ? OTHER_REFUSAL
-              : limit !== null && limit <= THINKING_TOKENS && (model !== COMPACTED_MODEL || refusesCompaction)
-                ? thinkingRefusal(limit)
-                : null;
+          : model === REPEATED_REFUSAL_MODEL
+            ? thinkingRefusal(32_000)
+            : model === ALWAYS_REFUSED_MODEL && limit === null
+              ? "max_tokens is required."
+              : model === OTHER_SECOND_REFUSAL_MODEL && limit === null
+                ? OTHER_REFUSAL
+                : limit !== null && limit <= THINKING_TOKENS && (model !== COMPACTED_MODEL || refusesCompaction)
+                  ? thinkingRefusal(limit)
+                  : null;
       if (refused) {
         const answer = jsonRefusal(400, refused);
         response.writeHead(answer.status, { "content-type": answer.type });
@@ -1203,18 +1215,20 @@ try {
 
   const thinking = requireProviderDriver("opencode").createClient(cli, 60_000, {
     apiKey: () => null,
-    customProviders: () => [
-      {
+    customProviders: () =>
+      [
+        { id: THINKING_ENDPOINT, path: THINKING_PATH, others: [{ id: COMPACTED_MODEL, name: COMPACTED_MODEL }] },
+        { id: MAX_TOKENS_ENDPOINT, path: MAX_TOKENS_PATH, others: [] },
+      ].map(({ id, path, others }) => ({
         ...endpoint,
-        id: THINKING_ENDPOINT,
+        id,
         name: "Thinking",
-        baseUrl: `${origin}${THINKING_PATH}`,
+        baseUrl: `${origin}${path}`,
         models: thinkingCases
-          .filter((item) => item.endpoint === THINKING_ENDPOINT)
+          .filter((item) => item.endpoint === id)
           .map(({ model }) => ({ ...model, name: model.id }))
-          .concat({ id: COMPACTED_MODEL, name: COMPACTED_MODEL }),
-      },
-    ],
+          .concat(others),
+      })),
     mcpServers: () => [],
     providerStateDirectory: join(root, "provider-state"),
   });

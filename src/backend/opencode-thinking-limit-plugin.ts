@@ -28,8 +28,7 @@ const answer = (text, response, status) =>
 const leaveOutLimit = async (event) => {
   if (!refusals.has(modelKey(event.model))) return;
   const { url, method } = event.request;
-  const { max_completion_tokens: limit, ...body } = await event.request.clone().json();
-  if (limit === undefined) return;
+  const { max_completion_tokens, max_tokens, max_output_tokens, ...body } = await event.request.clone().json();
   const headers = new Headers(event.request.headers);
   headers.delete("content-length");
   event.request = new Request(url, { method, headers, body: JSON.stringify(body) });

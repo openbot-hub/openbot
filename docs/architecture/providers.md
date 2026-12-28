@@ -1794,7 +1794,8 @@ their thinking budget: HTTP 400, `max_completion_tokens [32000] must be greater 
 `provider-state` (`opencode-thinking-limit-plugin.ts`) handles only this refusal. Its `http.response` hook
 gives OpenCode status 503, so OpenCode sends the request again with its own timeouts, proxy and Stop, and
 the `retry` hook sets the wait to 0. The `http.request` hook then leaves the limit out for that model until
-OpenCode restarts. It changes the HTTP request and not the options of the session, because OpenCode sends
+OpenCode restarts. OpenCode names the limit `max_tokens` for some addresses, such as Cloudflare AI
+Gateway, so the hook removes each name of the limit. It changes the HTTP request and not the options of the session, because OpenCode sends
 the same prepared request again for a compaction. The two HTTP hooks are registered only for a provider
 with a model that has no saved limit:
 
