@@ -208,6 +208,67 @@ export function redactPostText(value: string): string {
   return maskWholeRegisteredSecrets(applyKeyFormatRules(value));
 }
 
+export function redactSourceFile(value: string): string {
+  const marked = markRegisteredSecrets(value);
+  const redacted = redactSourceKeyFormats(marked);
+  return marked === value ? redacted : redacted.replace(MARKERS, "[redacted]");
+}
+
+const SOURCE_AUTHORIZATION =
+  /(authorization["'`]?[ \t]*[=:]+[ \t]*["'`]?)(?!await\b|new\b|typeof\b)([a-z][a-z0-9_-]{0,31})[ \t]+(?!--)([A-Za-z0-9._~+/=-]{8,})(?![A-Za-z0-9._~+/=(-])/giu;
+const KNOWN_AUTHORIZATION_SCHEME = /^(?:basic|bearer|api-?key|token|negotiate|ntlm|dpop)$/iu;
+const SOURCE_BEARER = /bearer[ \t]+([A-Za-z0-9._~+/=-]{8,})/giu;
+const SOURCE_COOKIE = /(\bcookie["'`]?[ \t]*:[ \t]*["'`]?)([\w.-]{1,256}=[A-Za-z0-9%+/_-][^\r\n"'`$]{0,4096})/giu;
+const GENERATED_VALUE = /^(?=.{8}).*\d|^(?=.{16}).*[a-z][A-Z]/u;
+const PASSWORD_PLACEHOLDER =
+  /^(?:\\?\$\{+[^{}:]*\}+|\.{3}|\$\([^)]*\)|\$[A-Za-z_]+|\$[A-Z_][A-Z0-9_]*|\{+[^{}]*\}+|%(?:\([^)]*\))?[a-z]|%[A-Z_][A-Z0-9_]*%|\*+|pass|passwd|password|PASS|PASSWORD)$/u;
+const GENERIC_KEY_PREFIX = /^(?:sk[-_]|xai-|gh[oprsu]_|xox[a-z]-|xapp-)/u;
+const PEM_KEY_DATA = /[A-Za-z0-9+/=]{32}/u;
+const COOKIE_ATTRIBUTE = /^\s*(?:expires|max-age|domain|path|samesite)=|^[^=]*$/iu;
+
+function isPlainIdentifier(key: string): boolean {
+  return GENERIC_KEY_PREFIX.test(key) && !key.split(/[^A-Za-z0-9]+/u).some((part) => GENERATED_VALUE.test(part));
+}
+
+function hasWebhookToken(path: string): boolean {
+  const literalPath = path.replace(/\{[^}]*\}/gu, "");
+  return (literalPath.match(/[\w-]{16,}/gu) ?? []).some((part) => !/^\d+$/u.test(part) && GENERATED_VALUE.test(part));
+}
+
+function hasCookieValue(pairs: string): boolean {
+  return pairs
+    .split(";")
+    .some((pair) => !COOKIE_ATTRIBUTE.test(pair) && GENERATED_VALUE.test(pair.slice(pair.indexOf("=") + 1).trim()));
+}
+
+function redactSourceKeyFormats(value: string): string {
+  return value
+    .replace(PEM_PRIVATE_KEY, (match: string) => (PEM_KEY_DATA.test(match) ? "[redacted]" : match))
+    .replace(SOURCE_COOKIE, (match: string, label: string, pairs: string) =>
+      hasCookieValue(pairs) ? `${label}[redacted]` : match,
+    )
+    .replace(SOURCE_AUTHORIZATION, (match: string, label: string, scheme: string, credential: string) =>
+      (KNOWN_AUTHORIZATION_SCHEME.test(scheme) ? GENERATED_VALUE : /\d/u).test(credential)
+        ? `${label}[redacted]`
+        : match,
+    )
+    .replace(SOURCE_BEARER, (match: string, credential: string) =>
+      GENERATED_VALUE.test(credential) ? "[redacted]" : match,
+    )
+    .replace(URL_PASSWORD, (match: string, address: string, offset: number, text: string) =>
+      PASSWORD_PLACEHOLDER.test(match.slice(address.length)) || text.startsWith("@sha256:", offset + match.length)
+        ? match
+        : `${address}[redacted]`,
+    )
+    .replace(WEBHOOK_URL_SECRET, (match: string, address: string) =>
+      hasWebhookToken(match.slice(address.length)) ? `${address}[redacted]` : match,
+    )
+    .replace(KNOWN_SECRET_PREFIXES, (match: string, before: string) =>
+      isPlainIdentifier(match.slice(before.length)) ? match : `${before}[redacted]`,
+    )
+    .replace(JSON_WEB_TOKEN, "$1[redacted]");
+}
+
 const POST_TOKEN_CHARACTER = /[\p{L}\p{N}._~+@%-]/u;
 const POST_TOKEN_TAIL = /^[\p{L}\p{N}._~+@-]*/u;
 const PERCENT_ESCAPE_BEFORE = /%[0-9A-Fa-f]{2}$/u;
