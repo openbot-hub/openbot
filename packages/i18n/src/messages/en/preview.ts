@@ -6,7 +6,7 @@ export const messages = defineMessages("preview", {
   "preview.panel.copy": "Copy file text",
   "preview.panel.openExternally": "Open file externally",
   "preview.panel.download": "Download file",
-  "preview.panel.reveal": "Show file in Finder",
+  "preview.panel.reveal": "Show file in folder",
   "preview.panel.transfer.title": "Downloading from server",
   "preview.panel.transfer.speed": "{size}/s",
   "preview.panel.transfer.timeLeft": "{time} left",
@@ -24,6 +24,9 @@ export const messages = defineMessages("preview", {
   "preview.unsupported.openExternally": "Open externally",
   "preview.tooLarge.title": "File too large to preview",
   "preview.tooLarge.description": "Previews stop at 100 MB. You can open this file in its default application.",
+  "preview.tooLarge.pageDescription":
+    "HTML pages show here up to {megabytes} MB. Open the file outside OpenBot to see it.",
+  "preview.opening": "Opening {name}…",
   "preview.spreadsheet.readFailed": "Could not read this spreadsheet.",
   "preview.spreadsheet.tooLarge":
     "This spreadsheet is too large to preview. Open or download the file to see all of it.",

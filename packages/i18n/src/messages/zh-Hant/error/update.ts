@@ -16,11 +16,14 @@ export const messages = {
   "error.update.downloadFailed": "無法下載更新。請重試。",
   "error.update.signatureNotConfirmed":
     "OpenBot 無法驗證此更新，請重試。如果仍然出錯，請從 openbot.run/download 下載 OpenBot。",
+  "error.update.macSignatureRejected": "macOS 無法驗證更新的簽名。請從 openbot.run/download 下載 OpenBot 並手動安裝。",
   "error.update.checkFailed": "無法檢查更新。請重試。",
   "error.update.checkStalled": "更新檢查沒有響應。請重試。",
   "error.update.checkOffline": "無法連線更新服務。請檢查你的網路連線，然後重試。",
   "error.update.checkUnavailable": "更新服務沒有響應。OpenBot 會在幾分鐘後自動重試。",
+  "error.update.checkUnavailableLater": "更新服務沒有響應。OpenBot 會在大約一小時後自動重試。",
   "error.update.checkNoRelease": "沒有找到適用於此平台的已發布更新。OpenBot 會在幾分鐘後自動重試。",
+  "error.update.checkNoReleaseLater": "沒有找到適用於此平台的已發布更新。OpenBot 會在大約一小時後自動重試。",
   "error.update.managedByNix": "此 OpenBot 副本的更新由 Nix 安裝。請使用 Nix 更新它。",
   "error.update.managedByHost": "這台 Mac 上的更新由主機安裝。更新會保持就緒，直到主機進行維護。",
   "error.update.siblingSession":

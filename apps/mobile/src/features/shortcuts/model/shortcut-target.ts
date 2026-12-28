@@ -7,8 +7,9 @@ export type ShortcutOpenTarget =
   | {
       screen: "chat";
       agentId: string;
+      serverId: string | null;
       draft: { serverId: string; text: string } | null;
     }
-  | { screen: "voice"; agentId: string; serverId: string }
+  | { screen: "voice"; agentId: string; serverId: string; background: boolean }
   | { screen: "settings" }
   | { screen: "home" };
