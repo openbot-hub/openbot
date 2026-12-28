@@ -352,6 +352,7 @@ export function WorkflowsCanvas(props: {
       cause_code: classifyFailure(untrack(error)),
     });
     workflows.markOpenFailed(workflowId);
+    setRunsOpen(false);
     setFailedId(workflowId);
   };
   const retryCanvas = (workflowId: string) => {
@@ -386,8 +387,7 @@ export function WorkflowsCanvas(props: {
             when={canvasShown(workflow().summary.id)}
             fallback={
               <WorkflowOpenFailed
-                workflows={workflows.props.library}
-                failedId={workflow().summary.id}
+                next={workflows.workflowAfterFailure(workflow().summary.id)}
                 onRetry={() => retryCanvas(workflow().summary.id)}
                 onOpen={workflows.props.onSelect}
                 onCreate={createWorkflow}

@@ -1122,10 +1122,10 @@ export function createWorkflowsController(
     leaveShown("");
     setNone(true);
   };
-  const workflowAfter = (workflowId: string) => {
-    const listed = untrack(shownSummaries);
-    const rest = listed.filter((summary) => summary.id !== workflowId);
-    const ids = untrack(shownTabs);
+  const workflowAfter = (workflowId: string, skipped?: ReadonlySet<string>) => {
+    const listed = shownSummaries();
+    const rest = listed.filter((summary) => summary.id !== workflowId && !skipped?.has(summary.id));
+    const ids = shownTabs();
     const at = ids.indexOf(workflowId);
     const neighbor = [...ids.slice(at + 1), ...ids.slice(0, Math.max(at, 0)).reverse()].find((id) =>
       rest.some((summary) => summary.id === id),
@@ -1160,7 +1160,7 @@ export function createWorkflowsController(
       (shown?.id === workflowId ? shown.title : undefined) ??
       untrack(summaries).find((summary) => summary.id === workflowId)?.title ??
       "";
-    const next = workflowAfter(workflowId);
+    const next = untrack(() => workflowAfter(workflowId));
     const wasOpen = workflowId === current;
     showDeleting(workflowId, true);
     if (wasOpen) {
@@ -1378,6 +1378,7 @@ export function createWorkflowsController(
 
   const markOpenFailed = (workflowId: string) => {
     failedOpens.add(workflowId);
+    closePreview();
     if (hostKey === undefined) return;
     const fallback = earlierLast !== undefined && !failedOpens.has(earlierLast) ? earlierLast : undefined;
     forgetLastWorkflow(hostKey, workflowId, fallback);
@@ -1386,6 +1387,10 @@ export function createWorkflowsController(
     if (entry?.last !== workflowId) return;
     if (fallback === undefined) delete entry.last;
     else entry.last = fallback;
+  };
+  const workflowAfterFailure = (workflowId: string) => {
+    const next = workflowAfter(workflowId, failedOpens);
+    return shownSummaries().find((summary) => summary.id === next);
   };
   const retryOpen = (workflowId: string): Promise<boolean> =>
     read(workflowId).then(
@@ -1421,6 +1426,7 @@ export function createWorkflowsController(
     github,
     props,
     markOpenFailed,
+    workflowAfterFailure,
     retryOpen,
   };
 }

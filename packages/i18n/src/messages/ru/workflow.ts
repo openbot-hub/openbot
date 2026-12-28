@@ -582,7 +582,6 @@ export const messages = {
   "workflow.canvas.untitled": "Рабочий процесс без названия",
   "workflow.canvas.opening": "Открытие рабочего процесса…",
   "workflow.canvas.failed.title": "Не удалось открыть этот рабочий процесс",
-  "workflow.canvas.failed.body": "Повторите попытку или откройте другой рабочий процесс.",
   "workflow.canvas.failed.open": "Открыть {name}",
   "workflow.canvas.updating": "Обновление…",
   "workflow.canvas.copyOf": "{name} (копия)",

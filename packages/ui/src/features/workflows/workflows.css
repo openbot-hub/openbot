@@ -1688,18 +1688,10 @@
   color: var(--openbot-danger-text);
 }
 
-.wfn-failed-title,
-.wfn-failed-body {
-  margin: 0;
-}
-
 .wfn-failed-title {
+  margin: 0;
   color: var(--openbot-text-secondary);
   font-weight: var(--openbot-weight-medium);
-}
-
-.wfn-failed-body {
-  font-size: var(--openbot-text-sm);
 }
 
 .wfn-failed-actions {
