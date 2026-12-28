@@ -43,9 +43,8 @@ export function isRuntimeCacheFile(path: string): boolean {
   return path.split("/").slice(0, -1).some(isRuntimeCacheFolder);
 }
 
-const ARCHIVE_SKIPPED_NAMES = new Set([".git", "node_modules", FINDER_METADATA_FILE]);
 export function isSkippedSkillFile(path: string): boolean {
-  return path.split("/").some((part) => ARCHIVE_SKIPPED_NAMES.has(part)) || isRuntimeCacheFile(path);
+  return path.split("/").at(-1) === FINDER_METADATA_FILE || isRuntimeCacheFile(path);
 }
 
 export class SkillLimitError extends Error {}
@@ -64,7 +63,7 @@ export const archiveDirectory = Effect.fn("SkillPackage.archiveDirectory")(funct
   function visit(directory: string): Effect.Effect<void, SkillArchiveFailure> {
     return Effect.gen(function* () {
       for (const entry of yield* archiveIO(() => readdir(directory, { withFileTypes: true }))) {
-        if (ARCHIVE_SKIPPED_NAMES.has(entry.name)) continue;
+        if (entry.name === ".git" || entry.name === "node_modules" || entry.name === FINDER_METADATA_FILE) continue;
         const path = join(directory, entry.name);
         if (entry.isSymbolicLink())
           return yield* new SkillArchiveFailure({ cause: new Error(sourceText("error.skill.symlinks")) });

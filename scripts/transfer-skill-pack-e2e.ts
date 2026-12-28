@@ -436,7 +436,7 @@ try {
     corpus: numbered("cases", MAX_FILES),
     media: [["video.bin", new Uint8Array(MAX_BYTES)]],
     memo: [["reference.md", text("Memo.\n")]],
-    tool: [...numbered("data", 3), ...numbered("node_modules/dependency", MAX_FILES)],
+    tool: [...numbered("data", 3), ...numbered("__pycache__", MAX_FILES)],
   };
   for (const [slug, files] of Object.entries(largeSkills))
     for (const [name, bytes] of [["SKILL.md", skillMarkdown(slug)] as const, ...files]) {
