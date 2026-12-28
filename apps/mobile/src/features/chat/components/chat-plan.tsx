@@ -308,7 +308,9 @@ function PlanWindow({
       >
         {children((index, { nativeEvent }) => {
           rows.current.set(index, { y: nativeEvent.layout.y, height: nativeEvent.layout.height });
-          if (index === current) place();
+          if (index !== current) return;
+          if (placed.current) follow(!reducedMotion);
+          else place();
         })}
       </Animated.ScrollView>
       <Animated.View

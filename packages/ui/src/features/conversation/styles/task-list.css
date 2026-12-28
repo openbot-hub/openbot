@@ -158,6 +158,10 @@
   display: none;
 }
 
+.task-list-scroll:has(> .scroll-edges-view:focus-visible) {
+  outline-offset: -2px;
+}
+
 .task-list-items {
   display: grid;
   overflow: hidden;

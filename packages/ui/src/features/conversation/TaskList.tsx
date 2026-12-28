@@ -103,15 +103,18 @@ function TaskListWindow(props: { items: readonly TaskListItem[]; label: string; 
   const measure = () => {
     const view = root?.querySelector<HTMLElement>(".scroll-edges-view");
     const row = root?.querySelectorAll<HTMLElement>(".task-list-item")[currentItemIndex(untrack(() => props.items))];
-    if (!view || !row) return null;
-    const top = row.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop;
-    return { view, top, height: row.offsetHeight };
+    const mark = row?.querySelector<HTMLElement>(".task-list-item-mark");
+    if (!view || !row || !mark) return null;
+    const rowTop = row.getBoundingClientRect().top;
+    const top = rowTop - view.getBoundingClientRect().top + view.scrollTop;
+    const padding = mark.getBoundingClientRect().top - rowTop;
+    return { view, top, height: row.offsetHeight, lineHeight: mark.offsetHeight + 2 * padding };
   };
   const follow = (behavior: ScrollBehavior) => {
     const current = following ? measure() : null;
     if (!current) return;
     reading = false;
-    current.view.scrollTo({ top: current.top - ROWS_ABOVE_CURRENT * current.height, behavior });
+    current.view.scrollTo({ top: current.top - ROWS_ABOVE_CURRENT * current.lineHeight, behavior });
   };
   const noteReading = () => {
     reading = true;
