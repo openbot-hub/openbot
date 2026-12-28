@@ -413,15 +413,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const savedPlace = (taskId: string | undefined) => (taskId ? props.readingPlaces?.read(taskId) : undefined);
   let placeToRestore: ThreadReadingPlace | undefined = untrack(() => savedPlace(props.task?.id));
   let atEnd = placeToRestore === undefined;
-  let olderAnchor:
-    | {
-        firstId: string | undefined;
-        messageId: string | undefined;
-        content: HTMLElement;
-        top: number;
-        viewportOffset: number;
-      }
-    | undefined;
+  let olderAnchor: { firstId: string | undefined; content: HTMLElement; top: number } | undefined;
   let autoLoadedFirstId: string | undefined | null = null;
   function syncPlaceAnchor(): void {
     scroller?.toggleAttribute(
@@ -512,19 +504,12 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     element.scrollTop = element.scrollHeight;
   }
   function loadOlder(older: AgentThreadOlderMessages): void {
-    const row = scroller && firstVisibleRow(scroller);
-    const content = row?.lastElementChild instanceof HTMLElement ? row.lastElementChild : row;
-    if (scroller && content) {
-      const messageId =
-        row?.querySelector<HTMLElement>("[data-chat-search-message]")?.dataset.chatSearchMessage ??
-        content.dataset.chatSearchMessage;
-      olderAnchor = {
-        firstId: props.messages[0]?.id,
-        messageId,
-        content,
-        top: contentTop(content, scroller),
-        viewportOffset: messageTop(scroller, content),
-      };
+    if (!untrack(messageVirtualizer.isVirtualized)) {
+      const row = scroller && firstVisibleRow(scroller);
+      const content = row?.lastElementChild instanceof HTMLElement ? row.lastElementChild : row;
+      if (scroller && content) {
+        olderAnchor = { firstId: props.messages[0]?.id, content, top: contentTop(content, scroller) };
+      }
     }
     syncPlaceAnchor();
     older.onLoad();
@@ -686,15 +671,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       const anchor = olderAnchor;
       if (anchor && untrack(() => props.messages[0]?.id) !== anchor.firstId) {
         olderAnchor = undefined;
-        if (anchor.content.isConnected) {
+        if (!untrack(messageVirtualizer.isVirtualized) && anchor.content.isConnected) {
           element.scrollTop += contentTop(anchor.content, element) - anchor.top;
-        } else if (anchor.messageId) {
-          const nextIndex = untrack(shownRowIndexById).get(anchor.messageId);
-          if (nextIndex !== undefined) {
-            const start = messageVirtualizer.itemStart(nextIndex);
-            if (start !== undefined) messageVirtualizer.scrollToOffset(Math.max(0, start - anchor.viewportOffset));
-            else messageVirtualizer.scrollToIndex(nextIndex);
-          }
         }
       } else if (placeToRestore) restorePlace(element);
       else if (atEnd) element.scrollTop = element.scrollHeight;

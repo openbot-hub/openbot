@@ -232,7 +232,7 @@ import { pageHoldsUnsentText, watchUserEdits } from "./browser-unsent-text";
 import { coalescedPasses } from "./coalesced-passes";
 import { downloadFileName, uniqueDownloadPath } from "./download-path";
 import { runCauseEffect } from "./effect-boundary";
-import type { HostProcessLimit } from "./host-memory";
+import type { HostMemoryKind, HostProcessLimit } from "./host-memory";
 import {
   BROWSER_VALUE_MORE,
   BROWSER_VALUE_TEXT_LIMIT,
@@ -840,6 +840,7 @@ export class BrowserHost {
   readonly #memoryLow: () => boolean;
   readonly #idleMemoryLow: Effect.Effect<boolean>;
   readonly #memoryCritical: () => boolean;
+  readonly #memoryHost: HostMemoryKind;
   readonly #tabLimit: () => number;
   readonly #totalTabLimit: () => number;
   readonly #processLimit: HostProcessLimit | null;
@@ -869,6 +870,7 @@ export class BrowserHost {
       memoryLow?: () => boolean;
       idleMemoryLow?: Effect.Effect<boolean>;
       memoryCritical?: () => boolean;
+      memoryHost?: HostMemoryKind;
       tabLimit?: () => number;
       totalTabLimit?: () => number;
       processLimit?: HostProcessLimit;
@@ -918,6 +920,7 @@ export class BrowserHost {
     this.#memoryLow = options.memoryLow ?? (() => false);
     this.#idleMemoryLow = options.idleMemoryLow ?? Effect.sync(this.#memoryLow);
     this.#memoryCritical = options.memoryCritical ?? (() => false);
+    this.#memoryHost = options.memoryHost ?? "server";
     this.#tabLimit = options.tabLimit ?? (() => INPUT_LIMITS.browserTabs);
     this.#totalTabLimit = options.totalTabLimit ?? (() => Math.max(this.#tabLimit(), GLOBAL_BROWSER_TAB_LIMIT));
     this.#processLimit = options.processLimit ?? null;
@@ -1105,7 +1108,7 @@ export class BrowserHost {
     }
     if (!this.#hasGlobalTabCapacity()) {
       const now = Date.now();
-      const candidates = this.#liveTabs()
+      const candidates = this.#awakeTabs()
         .filter((tab) => this.#mayAutoClose(tab, now, this.#roomTabIdleMs))
         .sort((left, right) => left.lastUsedAt - right.lastUsedAt);
       const allRunning = this.#runningOwners(this.#runningThreadIds());
@@ -1697,9 +1700,9 @@ export class BrowserHost {
   ): Effect.fn.Return<BrowserTab, BrowserOperationError> {
     if (this.#memoryLow()) {
       if (this.#ownedTabs(ownerThreadId, ownerAgentId).some((tab) => !tab.pendingRestore)) {
-        return yield* browserFailure(new Error(sourceText("error.backend.browserLowMemory")));
+        return yield* browserFailure(new Error(this.#lowMemoryText()));
       }
-      if (this.#memoryCritical()) return yield* browserFailure(new Error(sourceText("error.backend.browserNoMemory")));
+      if (this.#memoryCritical()) return yield* browserFailure(new Error(this.#noMemoryText()));
     }
     const normalizedUrl = yield* browserSync(() => normalizeBrowserUrl(url));
     const tabSession = privateSession || !ownerAgentId ? undefined : yield* this.#agentTabSession(ownerAgentId);
@@ -1803,7 +1806,19 @@ export class BrowserHost {
   }
 
   #hasGlobalTabCapacity(): boolean {
-    return this.#liveTabs().length < this.#totalTabLimit();
+    return this.#awakeTabs().length < this.#totalTabLimit();
+  }
+
+  #lowMemoryText(): string {
+    return sourceText(
+      this.#memoryHost === "computer" ? "error.backend.browserLowMemoryComputer" : "error.backend.browserLowMemory",
+    );
+  }
+
+  #noMemoryText(): string {
+    return sourceText(
+      this.#memoryHost === "computer" ? "error.backend.browserNoMemoryComputer" : "error.backend.browserNoMemory",
+    );
   }
 
   #tabLimitFor(ownerThreadId: string | null, ownerAgentId: string | null): number {
@@ -1812,6 +1827,10 @@ export class BrowserHost {
 
   #liveTabs(): BrowserHostTab[] {
     return [...this.#tabs.values()].filter((tab) => !tab.closing && !tab.contents.isDestroyed());
+  }
+
+  #awakeTabs(): BrowserHostTab[] {
+    return this.#liveTabs().filter((tab) => !tab.pendingRestore);
   }
 
   #ownedTabs(ownerThreadId: string | null, ownerAgentId: string | null): BrowserHostTab[] {
@@ -5552,10 +5571,10 @@ export class BrowserHost {
             ? sourceText("error.backend.popupUnsupportedType")
             : !isAllowedMainUrl(url)
               ? sourceText("error.backend.popupUnsupportedAddress")
-              : !this.#hasTabCapacity(tab.ownerThreadId, tab.ownerAgentId)
+              : !this.#hasOwnedTabCapacity(tab.ownerThreadId, tab.ownerAgentId)
                 ? sourceText("error.backend.popupTabLimit")
                 : this.#memoryLow()
-                  ? sourceText("error.backend.browserLowMemory")
+                  ? this.#lowMemoryText()
                   : undefined;
       if (failure) {
         tab.popupFailure = { id: randomUUID(), message: failure };

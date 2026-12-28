@@ -2102,6 +2102,7 @@ export async function createApplicationServices({
   const browser = new BrowserHost(mainWindow, store.downloadsRoot, join(app.getPath("userData"), BROWSER_STATE_FILE), {
     memoryLow: () => (activeMemory?.level() ?? "ok") !== "ok",
     memoryCritical: () => activeMemory?.level() === "critical",
+    ...(activeMemory ? { memoryHost: activeMemory.host } : {}),
     ...(hostMemory
       ? { tabLimit: () => hostMemory.browserTabLimit() }
       : {

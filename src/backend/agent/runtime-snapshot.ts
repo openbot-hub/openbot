@@ -177,8 +177,7 @@ export interface RuntimeSnapshotSources {
   threadContextStates?: AgentRuntimeSnapshot["threadContextStates"];
   agents: AgentSummary[];
   conversation: Pick<ConversationRuntime, "loadedSnapshot">;
-  database: Pick<OpenBotDatabase, "readConversationRuntime"> &
-    Partial<Pick<OpenBotDatabase, "readConversationRuntimes">>;
+  database: Pick<OpenBotDatabase, "readConversationRuntimes">;
   mailbox: Pick<MailboxStore, "listRuntimeWork">;
   turn: Pick<TurnLifecycle, "failedTurns" | "subagentTurns" | "backgroundWork">;
   attention: Pick<AttentionRegistry, "runtimeAttention">;
@@ -246,16 +245,11 @@ function buildRuntimeSnapshotNow({
       persistedPairs.push({ agentId: agent.id, threadId: agent.threadId });
     }
   }
-  const persistedByThread =
-    persistedPairs.length > 0 && database.readConversationRuntimes
-      ? database.readConversationRuntimes(persistedPairs)
-      : null;
+  const persistedByThread = persistedPairs.length > 0 ? database.readConversationRuntimes(persistedPairs) : null;
   for (const { agent, live, liveLatest } of agentLives) {
     const persisted =
-      !live || !liveLatest
-        ? agent.threadId
-          ? (persistedByThread?.get(agent.threadId) ?? database.readConversationRuntime(agent.id, agent.threadId))
-          : { activeTurnId: null, latestMessage: null }
+      (!live || !liveLatest) && agent.threadId
+        ? (persistedByThread?.get(agent.threadId) ?? { activeTurnId: null, latestMessage: null })
         : { activeTurnId: null, latestMessage: null };
     const activeTurnId = live ? live.activeTurnId : persisted.activeTurnId;
     if (activeTurnId && agent.threadId) {
