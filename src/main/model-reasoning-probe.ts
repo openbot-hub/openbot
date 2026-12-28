@@ -61,6 +61,9 @@ const listedEfforts = Effect.fn("ModelReasoningProbe.listedEfforts")(function* (
   return efforts.size > 0 ? efforts : null;
 });
 
+const undefinedWhenRefused = (unknown: OllamaUnknown) =>
+  unknown.unreachable ? Effect.fail(unknown) : Effect.succeed(undefined);
+
 const probeEndpointEfforts: ReasoningProbe = Effect.fn("ModelReasoningProbe.probe")(function* (target, models) {
   const root = ollamaRoot(target.baseUrl);
   return yield* Effect.gen(function* () {
@@ -75,10 +78,11 @@ const probeEndpointEfforts: ReasoningProbe = Effect.fn("ModelReasoningProbe.prob
             root,
             headers,
             models.map(({ id }) => id),
-          ).pipe(Effect.catch((unknown) => (unknown.unreachable ? Effect.fail(unknown) : Effect.succeed(undefined))));
+          ).pipe(Effect.catch(undefinedWhenRefused));
     if (ollama) return { efforts: ollama, replacesSaved: true };
     const unsaved = models.filter((model) => model.reasoningEfforts === undefined).map(({ id }) => id);
-    const listed = unsaved.length > 0 ? yield* listedEfforts(target, unsaved) : null;
+    const listed =
+      unsaved.length > 0 ? yield* listedEfforts(target, unsaved).pipe(Effect.catch(undefinedWhenRefused)) : null;
     if (listed) return { efforts: listed, replacesSaved: false };
     return ollama === null ? NOT_OLLAMA : null;
   }).pipe(

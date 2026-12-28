@@ -759,13 +759,19 @@ try {
   );
   await runCauseEffect(piExtension.close());
   replacedOllama = true;
-  assert.deepEqual(await Effect.runPromise(piReasoning.refresh()), { changed: ["pi"], unreachable: false });
+  for (const [harness, support] of [
+    ["pi", piReasoning],
+    ["opencode", reasoning],
+  ] as const) {
+    assert.deepEqual(await Effect.runPromise(support.refresh()), { changed: [harness], unreachable: false });
+    assert.deepEqual(
+      support.configs()[0]?.models,
+      endpoint.models,
+      "The saved efforts must come back when another server replaces Ollama at the same address.",
+    );
+  }
   replacedOllama = false;
-  assert.deepEqual(
-    piReasoning.configs()[0]?.models,
-    endpoint.models,
-    "The saved efforts must come back when another server replaces Ollama at the same address.",
-  );
+  await Effect.runPromise(reasoning.refresh());
 
   const cli = await runCauseEffect(resolveOpencodeCli({ bundledExecutable: process.env.OPENCODE_CLI }));
   report.openCodeVersion = cli.version;
