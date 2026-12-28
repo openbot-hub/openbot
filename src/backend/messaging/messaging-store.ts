@@ -504,6 +504,14 @@ export class MessagingStore {
       ).run(now, historyCursor, linkId);
   }
 
+  forgetHistoryCursor(linkId: string): void {
+    this.#linksByThread.clear();
+    cachedStatement(
+      this.#database.connection,
+      "UPDATE projection_messaging_threads SET history_cursor = NULL WHERE link_id = ?",
+    ).run(linkId);
+  }
+
   retireLinksOfOtherAgents(connectionId: string, agentId: string): void {
     this.#linksByThread.clear();
     cachedStatement(

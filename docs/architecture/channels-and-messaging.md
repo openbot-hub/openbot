@@ -1253,6 +1253,11 @@ transport for its events. `messaging-types.ts` is the seam; the core never reads
   whose provider runs one turn at a time, keep the own chat's lane (`MailboxStore.useMessagingLane`).
   `DrainScheduler` asks `MessagingThreads.prepare` for the thread and the prompt, which frames the text as external input and adds earlier messages of the thread
   and the connection's facts, rebuilt each turn, so a new fact needs no provider-thread reload.
+  When Claude Code or OpenCode cannot find the saved session of the conversation and the turn made no
+  output, `TurnLifecycle` runs the same message one more time in a new session, and the chat gets no
+  failure text. The first try moved the history cursor of the conversation, so
+  `MessagingThreads.sendHistoryAgain` clears it and the new session gets the recent messages of the
+  chat again. A second failure ends the request as before (#26336).
   `MessagingService.#receive` names each user mention (`InboundMessage.mentionedUserIds`) with the
   adapter's name cache; the adapters do the same for context messages.
 - **Tools.** `messaging_remember`, `messaging_forget_memory` and `messaging_history` are deferred

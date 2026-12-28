@@ -691,6 +691,7 @@ export interface TurnHooks {
   routineRunCancelled(deliveryId: string): boolean;
   taskForThread(threadId: string): string | null;
   inMessagingLane(agentId: string, threadId: string): boolean;
+  sendChatAppHistoryAgain(threadId: string): void;
   promptSuggestions(): boolean;
   isRoutineThread(threadId: string): boolean;
   startedThread(agentId: string, taskId: string): boolean;
@@ -5983,14 +5984,25 @@ export class TurnLifecycle {
             !this.#refusedRetries.has(delivery.id) &&
             !this.#hooks.channelResultPosted(delivery.id),
         );
+      const lostSession =
+        refused && reportedError !== undefined && isLostSessionRefusal(running.client.provider, reportedError);
+      const chatAppRunsInNewSession =
+        lostSession &&
+        !running.produced &&
+        deliveries.length > 0 &&
+        deliveries.every(
+          ({ delivery }) =>
+            this.#mailbox.messagingOrigin(delivery.id) !== null && !this.#refusedRetries.has(delivery.id),
+        );
       const channelRunsInNewSession =
         refused &&
         !running.produced &&
         reportedError !== undefined &&
-        (refusedInGeneral || refusedSound || isLostSessionRefusal(running.client.provider, reportedError)) &&
+        (refusedInGeneral || refusedSound || lostSession) &&
         channelMayRunAgain &&
         (yield* this.#channelsKeepDeliveries(deliveries, true));
-      if (channelRunsInNewSession) {
+      if (chatAppRunsInNewSession || channelRunsInNewSession) {
+        if (chatAppRunsInNewSession) this.#hooks.sendChatAppHistoryAgain(publicThreadId);
         yield* this.#retryRefusedTurn(agentId, threadId, turnId, snapshot, deliveries);
         this.#forgetItemTurns(turnId);
         return;

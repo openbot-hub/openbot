@@ -1207,6 +1207,11 @@ export class MessagingThreads {
     return link !== null && !this.#hooks.ownChat(threadId) && this.#mailbox.inMessagingLane(agentId, link.linkId);
   }
 
+  sendHistoryAgain(threadId: string): void {
+    const link = this.store.linkForThread(threadId);
+    if (link) this.store.forgetHistoryCursor(link.linkId);
+  }
+
   #reportProgress(snapshot: ConversationSnapshot): void {
     const turnId = snapshot.activeTurnId;
     const origin = turnId ? this.#turnOrigins.get(turnId)?.origin : null;

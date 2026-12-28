@@ -4,6 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentSummary, defaultProviderModel } from "@openbot/contracts/ipc";
+import { Effect } from "effect";
 import { isRecord } from "../src/backend/protocol";
 import { readJsonLines } from "./complete-lines";
 import { type E2eCheck, makeRecord } from "./e2e-report";
@@ -259,6 +260,84 @@ async function checkChannelRecovery(label: string, channelId: string, leadId: st
   );
 }
 
+const WHATSAPP_CONTACT = "48200000000@s.whatsapp.net";
+
+async function askFromWhatsApp(agentId: string, text: string) {
+  const historyCursors: (string | null)[] = [];
+  agents.messaging.setContextSource((link, origin) =>
+    Effect.sync(() => {
+      historyCursors.push(link.historyCursor);
+      return { workspaceName: null, place: link.title, messages: [], cursor: origin.platformMessageId };
+    }),
+  );
+  const ends: { status: string; answer: string | null; reason: string | null }[] = [];
+  const stopListening = agents.messaging.onActivity((activity) => {
+    if (activity.type === "finished" && activity.link.platformChannelId === WHATSAPP_CONTACT)
+      ends.push({ status: activity.status, answer: activity.answer, reason: activity.reason ?? null });
+  });
+  try {
+    const connection = agents.messaging.store.ensureConnection("whatsapp", "48100000000", "Phone");
+    agents.messaging.store.updateConnection(connection.connectionId, { enabled: true });
+    const platformMessageId = randomUUID();
+    const received = await runCauseEffect(
+      agents.messaging.receive({
+        connectionId: connection.connectionId,
+        agentId,
+        platformChannelId: WHATSAPP_CONTACT,
+        threadKey: "",
+        isDirect: true,
+        title: "Client",
+        text,
+        sourcePaths: [],
+        origin: { authorId: "48200000000", authorName: "Client", platformMessageId },
+        idempotencyKey: `whatsapp:${platformMessageId}`,
+      }),
+    );
+    if (received.status !== "queued") throw new Error(`The WhatsApp message was not queued: ${received.status}.`);
+    const { linkId, threadId } = received.link;
+    await settle(
+      "the WhatsApp request to end",
+      () => ends.length > 0 && mailbox.unresolvedMessagingDeliveries(linkId).length === 0 && isIdle(agents, agentId),
+    );
+    return {
+      ends,
+      historyCursors,
+      session: store.database.activeProviderSession(threadId, "claude")?.externalSessionId ?? null,
+    };
+  } finally {
+    stopListening();
+  }
+}
+
+async function checkWhatsAppRecovery(label: string, agentId: string, lost: string) {
+  const spawnsBefore = claudeSpawns().length;
+  const { ends, historyCursors, session } = await askFromWhatsApp(
+    agentId,
+    "A WhatsApp message after Claude Code lost the session.",
+  );
+  const spawns = claudeSpawns().slice(spawnsBefore);
+  check(
+    `${label}: the contact gets one answer and no failure`,
+    ends.length === 1 && ends[0]?.status === "completed" && ends[0].answer === "Done.",
+    { ends },
+  );
+  check(
+    `${label}: the new session gets the earlier messages of the chat again`,
+    historyCursors.length === 2 && historyCursors[0] !== null && historyCursors[1] === null,
+    { historyCursors },
+  );
+  check(
+    `${label}: OpenBot tried to resume the lost WhatsApp session once`,
+    spawns.filter((spawn) => spawn.resume === lost).length === 1,
+    { spawns },
+  );
+  check(
+    `${label}: a new Claude session replaces the lost WhatsApp session`,
+    session !== null && session !== lost && UUID.test(session),
+    { session },
+  );
+}
+
 try {
   await runCauseEffect(agents.initialize());
   const atStart = await createLostAgent("Refused at start");
@@ -267,10 +346,15 @@ try {
   const channelLead = await createLostAgent("Refused in channel");
   const lostChannel = await createLostChannel(channelLead);
   const lostRetryChannel = await createLostChannel(channelLead, "backup");
+  const whatsAppAgent = await createLostAgent("Refused in WhatsApp");
+  const { session: lostInWhatsApp } = await askFromWhatsApp(whatsAppAgent, "First WhatsApp message.");
   const lostAtStart = activeSession(atStart);
   const lostInTurn = activeSession(inTurn);
-  if (!lostAtStart || !lostInTurn) throw new Error("An agent has no Claude session.");
-  await writeFile(missingList, `${lostAtStart}\n${lostInTurn}\n${lostChannel.session}\n${lostRetryChannel.session}\n`);
+  if (!lostAtStart || !lostInTurn || !lostInWhatsApp) throw new Error("An agent has no Claude session.");
+  await writeFile(
+    missingList,
+    [lostAtStart, lostInTurn, lostChannel.session, lostRetryChannel.session, lostInWhatsApp].join("\n"),
+  );
   await runCauseEffect(agents.stop());
   agents = startService();
   await runCauseEffect(agents.initialize());
@@ -288,6 +372,8 @@ try {
     "4. refusal in a channel that retries by itself: the retry rule keeps all its retries",
     agents.channels.store.tasks(lostRetryChannel.channelId).every((task) => !task.retry && task.revision === 0),
   );
+
+  await checkWhatsAppRecovery("5. refusal in a WhatsApp turn", whatsAppAgent, lostInWhatsApp);
 
   report.passed = checks.every((entry) => entry.passed);
 } catch (error) {
