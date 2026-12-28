@@ -1,6 +1,6 @@
 import type { AgentModelId } from "./ipc-agent-identity";
 import type { AgentInstructionFileName } from "./ipc-agent-instructions";
-import type { AccountUsageGroup, AccountUsageLimit, AgentAuthState } from "./ipc-agent-status";
+import type { AccountUsageGroup, AccountUsageLimit } from "./ipc-agent-status";
 import type { ExternalDestination } from "./ipc-app-auth";
 import { decodedModelId } from "./model-id-encoding";
 import { isOneOf, isString } from "./runtime-values";
@@ -69,7 +69,6 @@ export interface AgentProviderDescriptor {
   readonly installGuideLink: ExternalDestination | null;
   readonly defaultModel: AgentModelId;
   readonly legacyModelPrefix: string | null;
-  readonly authKind: AgentAuthState["kind"];
   readonly pickerOrder: number;
   readonly localCodeSignIn: "device" | "paste" | null;
   readonly windowsCodeSignIn?: "link";
@@ -101,7 +100,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     installGuideLink: null,
     defaultModel: "gpt-6.3-astra",
     legacyModelPrefix: null,
-    authKind: "chatgpt",
     pickerOrder: 1,
     localCodeSignIn: "device",
     accountCodeSignIn: "device",
@@ -126,7 +124,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     installGuideLink: "claude-install",
     defaultModel: "claude-sonnet-5-6",
     legacyModelPrefix: "claude-",
-    authKind: "claude",
     pickerOrder: 0,
     localCodeSignIn: "paste",
     windowsCodeSignIn: "link",
@@ -152,7 +149,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     installGuideLink: null,
     defaultModel: "grok-4.7",
     legacyModelPrefix: "grok-",
-    authKind: "grok",
     pickerOrder: 2,
     localCodeSignIn: "device",
     accountCodeSignIn: "device",
@@ -176,7 +172,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     installGuideLink: null,
     defaultModel: "",
     legacyModelPrefix: null,
-    authKind: "opencode",
     pickerOrder: 3,
     localCodeSignIn: null,
     accountSignIn: "key",
@@ -201,7 +196,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     installGuideLink: null,
     defaultModel: "gemini-4-neon",
     legacyModelPrefix: null,
-    authKind: "antigravity",
     pickerOrder: 4,
     localCodeSignIn: "paste",
     accountApiKeySignIn: true,
@@ -225,7 +219,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     installGuideLink: null,
     defaultModel: "",
     legacyModelPrefix: null,
-    authKind: "cursor",
     accountSignIn: "key",
     pickerOrder: 5,
     localCodeSignIn: "device",
@@ -249,7 +242,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     installGuideLink: null,
     defaultModel: "",
     legacyModelPrefix: null,
-    authKind: "cline",
     pickerOrder: 6,
     localCodeSignIn: "device",
     signInPageEnd: "callback",
@@ -272,7 +264,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     installGuideLink: null,
     defaultModel: "",
     legacyModelPrefix: null,
-    authKind: "kimi",
     pickerOrder: 7,
     localCodeSignIn: "device",
     signInPageEnd: "page",
@@ -297,7 +288,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     installGuideLink: null,
     defaultModel: "",
     legacyModelPrefix: null,
-    authKind: "devin",
     pickerOrder: 8,
     localCodeSignIn: null,
     signInPageEnd: "callback",
@@ -320,7 +310,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     installGuideLink: null,
     defaultModel: "",
     legacyModelPrefix: null,
-    authKind: "copilot",
     pickerOrder: 9,
     localCodeSignIn: "device",
     signInPageEnd: "callback",
@@ -328,7 +317,7 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     homeSkills: "native",
     workspaceInstructionFiles: ["AGENTS.md", "CLAUDE.md"],
     workspaceEnforcement: "confined-process",
-    steer: "deferred",
+    steer: "reported",
     concurrentTurns: true,
     reportsUsage: false,
     approvalsInFullAccess: true,
@@ -343,7 +332,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     installGuideLink: null,
     defaultModel: "",
     legacyModelPrefix: null,
-    authKind: "mistral",
     pickerOrder: 10,
     localCodeSignIn: null,
     signInPageEnd: "page",
@@ -367,7 +355,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     installGuideLink: null,
     defaultModel: "",
     legacyModelPrefix: null,
-    authKind: "pi",
     pickerOrder: 11,
     localCodeSignIn: null,
     signInPageEnd: "callback",
@@ -390,7 +377,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     installGuideLink: null,
     defaultModel: "",
     legacyModelPrefix: null,
-    authKind: "muse",
     pickerOrder: 12,
     localCodeSignIn: "device",
     signInPageEnd: "page",
@@ -413,7 +399,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     installGuideLink: null,
     defaultModel: "mercury-3",
     legacyModelPrefix: null,
-    authKind: "inception",
     pickerOrder: 13,
     localCodeSignIn: null,
     signInPageEnd: "callback",
@@ -436,7 +421,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     installGuideLink: null,
     defaultModel: "deepseek-v4-pro",
     legacyModelPrefix: null,
-    authKind: "deepseek",
     pickerOrder: 14,
     localCodeSignIn: null,
     signInPageEnd: "callback",
@@ -459,7 +443,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     installGuideLink: null,
     defaultModel: "anthropic/claude-sonnet-5.5",
     legacyModelPrefix: null,
-    authKind: "openrouter",
     pickerOrder: 15,
     localCodeSignIn: null,
     signInPageEnd: "callback",
@@ -482,7 +465,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     installGuideLink: "hermes-install",
     defaultModel: "",
     legacyModelPrefix: null,
-    authKind: "hermes",
     pickerOrder: 16,
     localCodeSignIn: "device",
     signInPageEnd: "page",
@@ -505,7 +487,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     installGuideLink: null,
     defaultModel: "",
     legacyModelPrefix: null,
-    authKind: "acp",
     pickerOrder: 7,
     localCodeSignIn: null,
     signInPageEnd: "callback",
@@ -752,12 +733,14 @@ export function isFreeOpencodeModelName(name: string): boolean {
 
 const FREE_TIER_MODEL_IDS = new Set(["opencode/big-pickle"]);
 
-export const OPENCODE_DEFAULT_FREE_MODEL: AgentModelId = "opencode/beam-free";
+export const OPENCODE_DEFAULT_FREE_MODEL: AgentModelId = "opencode/deepseek-v4.1-flash-free";
 
 export const OPENCODE_RECOMMENDED_FREE_MODELS: readonly AgentModelId[] = [
   OPENCODE_DEFAULT_FREE_MODEL,
+  "opencode/hy4-flash-free",
+  "opencode/muse-ember-1.1-free",
+  "opencode/mimo-v2.6-flash-free",
   "opencode/big-pickle",
-  "opencode/glm-5.3-flash-free",
 ];
 
 export function isFreeOpencodeModel(id: string, name: string): boolean {

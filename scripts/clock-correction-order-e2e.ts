@@ -3,15 +3,13 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { Effect, Exit, Scope } from "effect";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
-import { MailboxSync } from "../src/backend/agent/mailbox-sync";
 import { AgentStore } from "../src/backend/agent-store";
 import { ConversationReadStore } from "../src/backend/conversation-read-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
-import { startTestScheduler } from "./routine-scheduler-fixture";
+import { startTestMailboxSync } from "./routine-scheduler-fixture";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/clock-correction-order-e2e");
 const HOUR_MS = 3_600_000;
@@ -44,22 +42,7 @@ async function openHost(root: string) {
     () => {},
     () => store.list(),
   );
-  const { timer, scheduler: routines } = startTestScheduler({ store, mailbox, conversation });
-  const scope = Scope.makeUnsafe();
-  const sync = new MailboxSync({
-    database,
-    mailbox,
-    conversation,
-    routines,
-    scope: () => scope,
-    hooks: {
-      emit: () => {},
-      emitError: () => {},
-      queueHold: () => null,
-      channelRequests: () => [],
-      threadRequestsChanged: () => {},
-    },
-  });
+  const { sync, stop } = startTestMailboxSync({ store, mailbox, conversation });
   await runCauseEffect(store.initialize());
   await runCauseEffect(mailbox.initialize());
   return {
@@ -69,9 +52,7 @@ async function openHost(root: string) {
     conversation,
     sync,
     close: async () => {
-      timer.dispose();
-      conversation.dispose();
-      await Effect.runPromise(Scope.close(scope, Exit.void));
+      await stop();
       database.close();
     },
   };
@@ -137,6 +118,23 @@ class Chat {
   async pauseForUsageLimit(id: string, turnId: string): Promise<void> {
     await runCauseEffect(this.host.mailbox.requeueRefused(id, { turnId, previousTurnIds: [turnId], workSteps: "" }));
     this.host.sync.emitQueue(this.agentId);
+  }
+
+  async refuseTurn(ids: readonly string[]): Promise<void> {
+    for (const id of ids) await runCauseEffect(this.host.mailbox.requeueRefused(id));
+    this.host.sync.emitQueue(this.agentId);
+    await clockTick();
+  }
+
+  async startRefusedAgain(opening: string, joined: string, turnId: string): Promise<void> {
+    const { mailbox, sync } = this.host;
+    await runCauseEffect(mailbox.markStarting(opening));
+    const joinsRetriedTurnAt = mailbox.getDelivery(opening)?.shownAt;
+    assert.ok(joinsRetriedTurnAt, "a message that starts has a shown time");
+    await runCauseEffect(mailbox.markStarting(joined, { joinsRetriedTurnAt }));
+    for (const id of [opening, joined]) await runCauseEffect(mailbox.markRunning(id, turnId));
+    sync.emitQueue(this.agentId);
+    await clockTick();
   }
 
   async pauseForPlan(id: string, turnId: string): Promise<void> {
@@ -345,6 +343,22 @@ const CASES: Record<string, (chat: Chat) => Promise<void>> = {
     for (const id of waiting) await chat.start(id, "turn-waiting");
     assert.deepEqual(chat.unread(), { count: 1, first: "new answer" }, "after the waiting messages start");
     chat.expectOrder(["running", "runs first", "new answer", "waiting 1", "waiting 2"], "after the start");
+  },
+  "a refused turn starts again with its joined message below the first message": async (chat) => {
+    const task = await chat.send("task");
+    await chat.start(task, "turn-refused");
+    const joined = await chat.send("joined");
+    await chat.steer(joined, "turn-refused");
+    await chat.start(joined, "turn-refused");
+    await chat.refuseTurn([task, joined]);
+    await chat.startRefusedAgain(task, joined, "turn-again");
+    await chat.say("turn-again", "answer");
+    await chat.finish(task, joined);
+    await chat.turn("later");
+    const expected = ["task", "joined", "answer", ...turns("later")];
+    chat.expectOrder(expected, "after the second start");
+    await chat.restart();
+    chat.expectOrder(expected, "after the restart");
   },
   "a turn that pauses for a usage limit keeps its place after the clock catches up": async (chat) => {
     await chatAfterCorrection(chat);

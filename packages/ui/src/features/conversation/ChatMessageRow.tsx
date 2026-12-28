@@ -4,6 +4,7 @@ import {
   BubbleContent,
   BubbleReactions,
   Button,
+  Clock3,
   ContextMenu,
   MessageAvatar,
   MessageContent,
@@ -49,8 +50,8 @@ export interface ChatMessageRowProps {
   onOpenReference?: (() => void) | undefined;
   referenceState?: "loading" | "unavailable" | undefined;
   pinned?: boolean | undefined;
+  stillWorking?: boolean | undefined;
   reactions?: readonly ConversationReaction[] | undefined;
-  reactionOverflowCount?: number | undefined;
   onRemoveReaction?: (() => void) | undefined;
   actions?: JSX.Element;
   menu?: (() => JSX.Element) | undefined;
@@ -60,7 +61,6 @@ export interface ChatMessageRowProps {
   actionsBeside?: boolean | undefined;
   actionRow?: boolean | undefined;
   actionTime?: boolean | undefined;
-  class?: string | undefined;
   "data-chat-search-message"?: string | undefined;
   onSelectAgent: (agentId: string) => void;
   onOpenLink: (url: string) => void;
@@ -152,7 +152,6 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
       "message-entry-with-author": props.showAuthor === true && !person(),
       "message-entry-actions-beside": beside(),
     },
-    props.class,
   ];
   const onSelection = (event: MouseEvent) => {
     const selection = window.getSelection();
@@ -190,7 +189,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
           target instanceof HTMLImageElement &&
           target.complete &&
           target.naturalWidth > 0 &&
-          target.closest(".message-author-avatar, [aria-hidden='true']") === null;
+          target.closest(".message-author-avatar, [aria-hidden='true'], [data-picture-menu]") === null;
         if (event.shiftKey || link || image || selected) event.stopPropagation();
       },
       { capture: true },
@@ -203,6 +202,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
       showFull={props.showFull}
       open={props.open}
       animate={props.animate === true && props.textAtOnce !== true}
+      arriving={props.animate}
       message={props.message}
       referencedMessage={props.referencedMessage}
       referencedAuthorName={props.referencedAuthorName}
@@ -247,7 +247,6 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
           ref={reactionGroup}
           class="message-reaction-anchor"
           align={person() ? "start" : "end"}
-          overflowCount={props.reactionOverflowCount}
           role="group"
           aria-label={t("chat.row.reactions", {
             emoji: (props.reactions ?? []).map((reaction) => reaction.emoji).join(", "),
@@ -292,6 +291,14 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
       </span>
     </Show>
   );
+  const stillWorkingMark = (): JSX.Element => (
+    <Show when={props.stillWorking}>
+      <span class="message-still-working">
+        <Clock3 aria-hidden="true" />
+        {t("chat.row.stillWorking")}
+      </span>
+    </Show>
+  );
   const markBelowBubble = () => props.actionRow === false || (beside() && own());
   const actionRow = (): JSX.Element => (
     <div class="message-action-row">
@@ -302,7 +309,10 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
           {props.message.time}
         </time>
       </Show>
-      <Show when={!markBelowBubble()}>{pinnedMark()}</Show>
+      <Show when={!markBelowBubble()}>
+        {pinnedMark()}
+        {stillWorkingMark()}
+      </Show>
     </div>
   );
   const body = (): JSX.Element => (
@@ -349,6 +359,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
           </MessageHeader>
         </Show>
         <div class="message-shell">
+          {props.steps}
           <Show when={person()} fallback={bubble(messageBody())}>
             <div class="message-stack">
               {messageBody((content, imagesOnly) => (
@@ -359,7 +370,6 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
             </div>
           </Show>
           <Show when={props.actionRow !== false && beside()}>{actionRow()}</Show>
-          {props.steps}
         </div>
         <Show when={markBelowBubble()}>{pinnedMark()}</Show>
         <Show when={props.actionRow !== false && !beside()}>{actionRow()}</Show>

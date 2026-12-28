@@ -15,6 +15,12 @@ import {
 } from "./ipc-agent-identity";
 import type { AgentMemorySource } from "./ipc-agent-memory-source";
 import {
+  type AgentBackupModelChoice,
+  type AgentModelChoice,
+  isAgentBackupModelChoice,
+  isAgentModelChoice,
+} from "./ipc-agent-model-choice";
+import {
   type AgentSessionSettingOverrides,
   isAgentSessionSettingOverrides,
   isAgentSessionSettingResets,
@@ -34,6 +40,13 @@ import type { SidebarLayoutSnapshot } from "./ipc-sidebar-layout";
 import { type CodexLiveVoice, isCodexLiveVoice, isSpeechVoice, type SpeechVoice } from "./ipc-voice";
 import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 
+export {
+  type AgentBackupModelChoice,
+  type AgentModelChoice,
+  isAgentBackupModelChoice,
+  isAgentModelChoice,
+} from "./ipc-agent-model-choice";
+
 export const AGENT_ACCESS_MODES = ["full", "workspace"] as const;
 export type AgentAccess = (typeof AGENT_ACCESS_MODES)[number];
 export const DEFAULT_AGENT_ACCESS: AgentAccess = "full";
@@ -48,6 +61,10 @@ export function agentComputerUseEnabled(agent: { computerUse?: boolean | undefin
 
 export function agentMemoryEnabled(agent: { memory?: boolean | undefined }): boolean {
   return agent.memory !== false;
+}
+
+export function agentAutoContinueEnabled(agent: { autoContinue?: boolean | undefined }): boolean {
+  return agent.autoContinue !== false;
 }
 
 export const AGENT_DEFAULT_KEYS = ["allowAutomation", "allowNewChat", "quickAcknowledgement"] as const;
@@ -129,22 +146,25 @@ export function workspaceAccessEnforced(agent: { access?: AgentAccess | undefine
   return agent.access === "workspace";
 }
 
-export interface AgentModelChoice {
-  provider: AgentProviderId;
-  model: AgentModelId;
-  providerAccountId?: string | undefined;
-}
-
 export const AGENT_BACKUP_MODEL_LIMIT = 8;
-
-export interface AgentBackupModelChoice extends AgentModelChoice {
-  reasoningEffort?: AgentReasoningEffort | undefined;
-}
 
 export interface AgentBackupModels {
   automatic: boolean;
   order: AgentBackupModelChoice[];
   switchAtPercentLeft?: number | undefined;
+}
+
+export function agentBackupModelFields({ automatic, order, switchAtPercentLeft }: AgentBackupModels) {
+  return {
+    automatic,
+    order: order.map(({ provider, model, providerAccountId, reasoningEffort }) => ({
+      provider,
+      model,
+      ...(providerAccountId === undefined ? {} : { providerAccountId }),
+      ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
+    })),
+    ...(switchAtPercentLeft === undefined ? {} : { switchAtPercentLeft }),
+  };
 }
 
 export const AGENT_BACKUP_SWITCH_PERCENT_MAX = 50;
@@ -166,15 +186,6 @@ export function withAgentBackupSwitchPercent(
 
 function isAgentBackupSwitchPercent(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= AGENT_BACKUP_SWITCH_PERCENT_MAX;
-}
-
-export function isAgentModelChoice(value: unknown): value is AgentModelChoice {
-  return (
-    isDynamicRecord(value) &&
-    isAgentProvider(value.provider) &&
-    isAgentModel(value.model) &&
-    (value.providerAccountId === undefined || isProviderAccountId(value.providerAccountId))
-  );
 }
 
 export interface AgentUsageLimitReturn extends AgentModelChoice {
@@ -223,14 +234,6 @@ export function isAgentBackupModels(value: unknown): value is AgentBackupModels 
   );
 }
 
-export function isAgentBackupModelChoice(value: unknown): value is AgentBackupModelChoice {
-  return (
-    isAgentModelChoice(value) &&
-    isDynamicRecord(value) &&
-    (value.reasoningEffort === undefined || isReasoningEffort(value.reasoningEffort))
-  );
-}
-
 export function sameAgentModelChoice(left: AgentModelChoice, right: AgentModelChoice): boolean {
   return (
     left.provider === right.provider &&
@@ -276,6 +279,7 @@ export interface AgentSummary {
   allowAutomation?: boolean;
   allowNewChat?: boolean;
   quickAcknowledgement?: boolean;
+  autoContinue?: boolean;
   ownBrowserSession?: boolean;
   browserProfileId?: string;
   fastMode?: boolean;
@@ -338,6 +342,7 @@ function hasAgentSummaryFields(value: DynamicRecord): boolean {
     (value.allowAutomation === undefined || isBoolean(value.allowAutomation)) &&
     (value.allowNewChat === undefined || isBoolean(value.allowNewChat)) &&
     (value.quickAcknowledgement === undefined || isBoolean(value.quickAcknowledgement)) &&
+    (value.autoContinue === undefined || isBoolean(value.autoContinue)) &&
     (value.ownBrowserSession === undefined || isBoolean(value.ownBrowserSession)) &&
     (value.browserProfileId === undefined || isBrowserProfileId(value.browserProfileId)) &&
     (value.fastMode === undefined || isBoolean(value.fastMode)) &&
@@ -402,6 +407,7 @@ export interface UpdateAgentInput {
   allowAutomation?: boolean | null;
   allowNewChat?: boolean | null;
   quickAcknowledgement?: boolean | null;
+  autoContinue?: boolean;
   fastMode?: boolean;
   ultrafast?: boolean;
   busyMessageMode?: BusyMessageMode | null;

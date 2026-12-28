@@ -4,7 +4,6 @@ import type { messages as source } from "../en/attachment";
 export const messages = {
   "attachment.openFile": "Buka file",
   "attachment.preview": "Pratinjau {name}",
-  "attachment.notFound": "File tidak ditemukan",
   "attachment.download": "Unduh {name}",
   "attachment.downloadProgress": "{received} dari {total}",
   "attachment.stopDownload": "Hentikan unduhan {name}, {percent}%",

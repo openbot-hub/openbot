@@ -6,6 +6,7 @@ import { type Client, ClientSideConnection, ndJsonStream } from "@agentclientpro
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Deferred, Effect } from "effect";
+import { retryRefusedRequestsTyped } from "./acp-typed-retry";
 import { AgentProcessExitError, type DiagnosticOrigin, ProviderExitedBeforeStartError } from "./agent-client";
 import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "./cli";
 import { LineTooLongError, limitLineLength, PROVIDER_LINE_LIMIT_BYTES } from "./jsonl";
@@ -45,10 +46,12 @@ export interface AcpConnectionOptions {
   causeLine?: ((message: string) => boolean) | undefined;
   privateTemp?: Omit<ProviderTempOptions, "provider"> | undefined;
   launchProcess?: ProcessLaunch | undefined;
+  cwd?: (() => string) | undefined;
   namesWindowsBlock?: boolean;
   label(): string;
   redact(text: string): string;
   consume?: ((message: unknown) => boolean) | undefined;
+  retriesRefusedRequestsTyped?: boolean | undefined;
   diagnostic(message: string, origin: DiagnosticOrigin): void;
   exit(error: Error): void;
   client(): Client;
@@ -103,6 +106,7 @@ export class AcpConnection {
     const target = this.options.confine ? this.options.confine(direct) : direct;
     const privateTemp = this.options.privateTemp;
     const launchProcess = this.options.launchProcess;
+    const cwd = this.options.cwd?.();
     const spawnedAt = Date.now();
     const child = spawnWithProviderTemp(
       privateTemp && { ...privateTemp, provider: this.options.label() },
@@ -118,12 +122,14 @@ export class AcpConnection {
           return launchProcess({
             command: target.command,
             args: target.args,
+            cwd,
             env,
             windowsVerbatimArguments: target.windowsVerbatimArguments,
           });
-        const launch = withParentDeathSignal(target.command, target.args, { env });
+        const launch = withParentDeathSignal(target.command, target.args, { cwd, env });
         const spawned = spawn(launch.command, launch.args, {
           stdio: ["pipe", "pipe", "pipe"],
+          cwd,
           env,
           windowsVerbatimArguments: target.windowsVerbatimArguments,
           windowsHide: true,
@@ -170,13 +176,14 @@ export class AcpConnection {
         return error;
       }),
     );
-    const lines = ndJsonStream(
+    const wire = ndJsonStream(
       // biome-ignore lint/nursery/noUnsafeTypeAssertion: Node and DOM declare the same Web Stream ABI with incompatible generic variance.
       Writable.toWeb(child.stdin) as unknown as WritableStream<Uint8Array>,
       // biome-ignore lint/nursery/noUnsafeTypeAssertion: Node and DOM declare the same Web Stream ABI with incompatible generic variance.
       Readable.toWeb(stdout) as unknown as ReadableStream<Uint8Array>,
       { maxMessageBytes: PROVIDER_LINE_LIMIT_BYTES },
     );
+    const lines = this.options.retriesRefusedRequestsTyped ? retryRefusedRequestsTyped(wire) : wire;
     const consume = this.options.consume;
     const stream = consume
       ? {
@@ -292,7 +299,7 @@ export class AcpConnection {
     ended: Deferred.Deferred<ProcessEnd> | null,
     context: AcpFailureContext,
   ): Effect.fn.Return<unknown, ProviderClientOperationError> {
-    if (!ended || (context !== "serverLost" && !isClosedConnection(error))) return yield* providerSync(() => error);
+    if (!ended || (context !== "serverLost" && !isClosedConnection(error))) return error;
     const ending = this.#stopping
       ? null
       : yield* Deferred.await(ended).pipe(
@@ -351,7 +358,7 @@ function isClosedConnection(error: unknown): boolean {
   return message === "ACP connection closed" || message === "ACP client is not running.";
 }
 
-const endProcess = Effect.fn("AcpAgentClient.endProcess")(function* (child: StreamedProcess) {
+const endProcess = Effect.fn("AcpConnection.endProcess")(function* (child: StreamedProcess) {
   if (process.platform !== "win32") child.stdin.end();
   if (stopUnspawned(child)) return;
   yield* endProcessTree(child).pipe(Effect.mapError((failure) => providerFailure(failure.cause)));

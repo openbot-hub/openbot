@@ -29,6 +29,7 @@ export const messages = {
   "mcp.signIn.pageDescription": "Deze pagina is geopend in de browser op {host}. Log hier in.",
   "mcp.signIn.copyHint": "Laadt de pagina niet? Kopieer de link en open hem in een andere browser.",
   "mcp.signIn.copyLink": "Link kopiëren",
+  "mcp.signIn.otherDevice": "Op een ander apparaat ingelogd?",
   "mcp.signIn.pasteHint":
     "Meld je je aan op een ander apparaat? Kopieer aan het eind het adres uit die browser en plak het hier.",
   "mcp.test.connected": { one: "Verbonden · {count} tool", other: "Verbonden · {count} tools" },
@@ -120,10 +121,6 @@ export const messages = {
   "mcp.panel.signInWaiting": {
     one: "Rond het inloggen af in je browser. OpenBot stopt met wachten na {count} minuut.",
     other: "Rond het inloggen af in je browser. OpenBot stopt met wachten na {count} minuten.",
-  },
-  "mcp.panel.signInWaitingOn": {
-    one: "De inlogpagina wordt geopend op {host}. OpenBot stopt met wachten na {count} minuut.",
-    other: "De inlogpagina wordt geopend op {host}. OpenBot stopt met wachten na {count} minuten.",
   },
   "mcp.panel.addSignInApp": "Inlog-app toevoegen",
   "mcp.panel.appTitle": "Inlog-app",

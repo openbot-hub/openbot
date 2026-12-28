@@ -66,6 +66,24 @@ export function releasedDatabaseCases(): readonly ReleasedDatabaseCase[] {
   });
 }
 
+const SchemaHistory = Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.NullOr(Schema.String)));
+
+export function schemaVersionsThatChange(range: {
+  readonly tables: readonly string[];
+  readonly from: number;
+  readonly through: number;
+}): readonly number[] {
+  const history = Schema.decodeUnknownSync(SchemaHistory)(
+    JSON.parse(readFileSync(join(import.meta.dirname, "openbot-database-schema-history.json"), "utf8")),
+  );
+  const changedAt = (table: string): number[] =>
+    Object.entries(history).flatMap(([version, objects]) => (`table ${table}` in objects ? [Number(version)] : []));
+  const unknown = range.tables.filter((table) => changedAt(table).length === 0);
+  if (unknown.length > 0) throw new Error(`No schema version has the table ${unknown.join(", ")}.`);
+  const changes = range.tables.flatMap(changedAt).filter((version) => version > range.from && version < range.through);
+  return [...new Set([range.from, ...changes, range.through])].sort((left, right) => left - right);
+}
+
 export function openHarnessDatabase(path = ":memory:"): DatabaseSync {
   const db = new DatabaseSync(path);
   if (path !== ":memory:") db.exec("PRAGMA journal_mode = WAL");
@@ -609,7 +627,7 @@ const ROW_CHANGES: Record<number, RowChange> = {
     const { idempotency: _removed, ...rest } = parsed;
     mailboxRow.metadata_json = JSON.stringify(rest);
   },
-  89: (tables) => {
+  92: (tables) => {
     const messages = tables.get("projection_thread_messages");
     const joined = messages?.rows.find((row) => row.turn_id === "turn-joined");
     if (!joined || !messages?.columns.includes("group_id")) return;

@@ -4,7 +4,6 @@ import type { messages as source } from "../en/attachment";
 export const messages = {
   "attachment.openFile": "打开该文件",
   "attachment.preview": "预览“{name}”",
-  "attachment.notFound": "找不到该文件",
   "attachment.download": "下载“{name}”",
   "attachment.downloadProgress": "{received} / {total}",
   "attachment.stopDownload": "停止下载 {name}，{percent}%",

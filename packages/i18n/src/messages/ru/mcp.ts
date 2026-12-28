@@ -30,6 +30,7 @@ export const messages = {
   "mcp.signIn.pageDescription": "Эта страница открыта в браузере на {host}. Войдите здесь.",
   "mcp.signIn.copyHint": "Если страница не загружается, скопируйте ссылку и откройте её в другом браузере.",
   "mcp.signIn.copyLink": "Копировать ссылку",
+  "mcp.signIn.otherDevice": "Вошли на другом устройстве?",
   "mcp.signIn.pasteHint":
     "Если вы входите на другом устройстве, скопируйте адрес, который в конце покажет его браузер, и вставьте его сюда.",
   "mcp.test.connected": {
@@ -129,12 +130,6 @@ export const messages = {
     few: "Завершите вход в браузере. OpenBot ждёт не дольше {count} минут.",
     many: "Завершите вход в браузере. OpenBot ждёт не дольше {count} минут.",
     other: "Завершите вход в браузере. OpenBot ждёт не дольше {count} минуты.",
-  },
-  "mcp.panel.signInWaitingOn": {
-    one: "Открываем страницу входа на {host}. OpenBot ждёт не дольше {count} минуты.",
-    few: "Открываем страницу входа на {host}. OpenBot ждёт не дольше {count} минут.",
-    many: "Открываем страницу входа на {host}. OpenBot ждёт не дольше {count} минут.",
-    other: "Открываем страницу входа на {host}. OpenBot ждёт не дольше {count} минуты.",
   },
   "mcp.panel.addSignInApp": "Добавить приложение входа",
   "mcp.panel.appTitle": "Приложение входа",

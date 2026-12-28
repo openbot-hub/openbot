@@ -13,12 +13,13 @@ import {
   IPC_ENDPOINTS,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, type Logger, toLogValue } from "@openbot/logging";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Deferred, Effect, Schema, Semaphore } from "effect";
 import type { BrowserWindow, Display, Rectangle } from "electron";
 import { causeHelpers } from "../backend/effect-boundary";
 import type { CriticalAction } from "./dynamic-island-actions";
 import { readDynamicIslandPreference, writeDynamicIslandPreference } from "./dynamic-island-preference-store";
+import { showOverlaysOnAllKwinDesktops } from "./linux-kwin-overlay";
 import { forceActivateX11Window } from "./linux-x11-activation";
 import { setX11InputShape } from "./linux-x11-input-shape";
 import { keepPanelStationary } from "./mac-panel-activation";
@@ -65,9 +66,9 @@ export interface DynamicIslandWindowControllerOptions {
   performHaptic: () => void;
   performCriticalAction: (action: CriticalAction) => Effect.Effect<void, DynamicIslandFailed>;
   showContextMenu?: (window: BrowserWindow) => void;
+  desktopIgnoresWindowShape?: boolean;
   pointerForwarding?: PointerForwardingGate | null;
   topmost?: WindowsTopmostKeeper | null;
-  logger?: Logger;
 }
 
 export class DynamicIslandWindowController {
@@ -254,6 +255,7 @@ export class DynamicIslandWindowController {
   }
 
   #setShape(window: BrowserWindow, shape: Rectangle[], scaleFactor: number | undefined): void {
+    if (this.#options.desktopIgnoresWindowShape) return;
     const drawnShape = shape.length > 0 ? shape : NOTHING_DRAWN_X11_SHAPE;
     const key = `${scaleFactor ?? ""}:${JSON.stringify(drawnShape)}`;
     if (this.#appliedShapes.get(window) === key) return;
@@ -402,10 +404,7 @@ export class DynamicIslandWindowController {
       yield* this.#createDisplayWindow(display, bounds).pipe(
         Effect.catch((error) =>
           Effect.sync(() =>
-            (this.#options.logger ?? logger).error(
-              `Unable to load Dynamic Island on display ${display.id}:`,
-              toLogValue(error.cause),
-            ),
+            logger.error(`Unable to load Dynamic Island on display ${display.id}:`, toLogValue(error.cause)),
           ),
         ),
       );
@@ -414,7 +413,9 @@ export class DynamicIslandWindowController {
 
   #show(window: BrowserWindow): void {
     window.showInactive();
-    if (this.#options.windowKind === "x11") window.setVisibleOnAllWorkspaces(true);
+    if (this.#options.windowKind !== "x11") return;
+    window.setVisibleOnAllWorkspaces(true);
+    showOverlaysOnAllKwinDesktops();
   }
 
   #createDisplayWindow(display: Display, bounds: Rectangle): Effect.Effect<void, DynamicIslandFailed> {

@@ -189,7 +189,7 @@ export function decodeInstalledSkills(value: unknown): InstalledSkill[] {
       installedVersion: requiredNumber(skill, "installedVersion"),
       availableVersion: requiredNumber(skill, "availableVersion"),
       state,
-      ...(skill.enabled === false ? { enabled: false } : skill.enabled === true ? { enabled: true } : {}),
+      ...(isBoolean(skill.enabled) ? { enabled: skill.enabled } : {}),
       ...(isOneOf(INSTALLED_SKILL_ORIGINS, skill.origin) ? { origin: skill.origin } : {}),
       ...(description ? { description } : {}),
       ...(isSkillNote(skill.location) ? { location: skill.location } : {}),
@@ -334,6 +334,35 @@ export function decodeHostAgentSkillLimit(value: unknown): HostAgentSkillLimit {
   if (!isDynamicRecord(value) || !count(value.limit) || !Array.isArray(value.choices) || !value.choices.every(count))
     throw new Error("Invalid agent skill limit.");
   return { limit: value.limit, choices: [...value.choices] };
+}
+
+export interface HostNewAgentSkills {
+  skillIds: string[];
+}
+
+export interface SetNewAgentSkillInput {
+  skillId: string;
+  enabled: boolean;
+}
+
+const isNewAgentSkillId = (value: unknown): value is string =>
+  isString(value) && value.length > 0 && value.length <= 512;
+
+export function decodeHostNewAgentSkills(value: unknown): HostNewAgentSkills {
+  if (
+    !isDynamicRecord(value) ||
+    !Array.isArray(value.skillIds) ||
+    value.skillIds.length > INPUT_LIMITS.agentSkills ||
+    !value.skillIds.every(isNewAgentSkillId)
+  )
+    throw new Error("Invalid skills for new agents.");
+  return { skillIds: [...value.skillIds] };
+}
+
+export function decodeSetNewAgentSkillInput(value: unknown): SetNewAgentSkillInput {
+  if (!isDynamicRecord(value) || !isNewAgentSkillId(value.skillId) || !isBoolean(value.enabled))
+    throw new Error("A skill for new agents is required.");
+  return { skillId: value.skillId, enabled: value.enabled };
 }
 
 export const SKILL_LEARNING_MODES = ["automatic", "ask", "off"] as const;

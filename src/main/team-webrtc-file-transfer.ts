@@ -19,6 +19,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { Deferred, Effect, Result, Semaphore } from "effect";
 import { sha256File } from "../backend/file-hash";
 import { recordRestartActivity } from "../backend/restart-activity";
+import { RemoteRequestError } from "./remote-server-errors";
 import { RemoteWorkflowError, remoteCall, remoteDecode, toRemoteWorkflowError } from "./remote-service-effects";
 import type { TeamWebRtcBridge, TeamWebRtcChannel } from "./team-webrtc-bridge";
 import type { PartialUpload, TeamWebRtcHeldUploads } from "./team-webrtc-held-uploads";
@@ -26,7 +27,7 @@ import type { PartialUpload, TeamWebRtcHeldUploads } from "./team-webrtc-held-up
 const FILE_CHUNK_BYTES = 60 * 1024;
 const FILE_PART_BYTES = FILE_CHUNK_BYTES * 16;
 const ACK_INTERVAL_BYTES = 1024 * 1024;
-const TRANSFER_RESUME_MILLISECONDS = 10 * 60_000;
+export const TRANSFER_RESUME_MILLISECONDS = 10 * 60_000;
 const STOPPED_WATCH_MILLISECONDS = 60_000;
 const SPOOL_BYTES = TEAM_PROTOCOL_V2_MAX_FILE_SET_BYTES + TEAM_PROTOCOL_V2_MAX_FILE_BYTES;
 
@@ -121,6 +122,12 @@ export interface ReceivedWebRtcFile {
 export class TeamFileTooLargeError extends Error {}
 
 export class TeamFileStalledError extends Error {}
+
+export function isUploadStall(cause: unknown): boolean {
+  return (
+    cause instanceof TeamFileStalledError || (cause instanceof RemoteRequestError && cause.code === "remote_timeout")
+  );
+}
 
 export class TeamWebRtcFileTransfer {
   readonly #bridge: TransferPort;
@@ -471,18 +478,14 @@ export class TeamWebRtcFileTransfer {
     peerId: string,
     transferId: string,
   ): Effect.fn.Return<{ bytes: Uint8Array; name: string; mimeType: string }, RemoteWorkflowError> {
-    return yield* this.#owned(
-      Effect.gen({ self: this }, function* () {
-        return yield* this.useReceived(peerId, transferId, (file) =>
-          remoteCall(() => readFile(file.path)).pipe(
-            Effect.map((bytes) => ({
-              bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength),
-              name: file.name,
-              mimeType: file.mimeType,
-            })),
-          ),
-        );
-      }),
+    return yield* this.useReceived(peerId, transferId, (file) =>
+      remoteCall(() => readFile(file.path)).pipe(
+        Effect.map((bytes) => ({
+          bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+          name: file.name,
+          mimeType: file.mimeType,
+        })),
+      ),
     );
   }).bind(this);
 
@@ -493,17 +496,15 @@ export class TeamWebRtcFileTransfer {
     use: (file: ReceivedWebRtcFile) => Effect.Effect<T, E, R>,
   ): Effect.fn.Return<T, E | RemoteWorkflowError, R> {
     return yield* this.#owned(
-      Effect.gen({ self: this }, function* () {
-        return yield* Effect.acquireUseRelease(this.receive(peerId, transferId), use, (file) =>
-          Effect.gen({ self: this }, function* () {
-            const key = transferKey(peerId, transferId);
-            this.#clearExpiration(key);
-            this.#completed.delete(key);
-            this.#admitWaitingOpensLater();
-            yield* remoteCall(() => rm(file.path, { force: true }));
-          }),
-        );
-      }),
+      Effect.acquireUseRelease(this.receive(peerId, transferId), use, (file) =>
+        Effect.gen({ self: this }, function* () {
+          const key = transferKey(peerId, transferId);
+          this.#clearExpiration(key);
+          this.#completed.delete(key);
+          this.#admitWaitingOpensLater();
+          yield* remoteCall(() => rm(file.path, { force: true }));
+        }),
+      ),
     );
   });
 
@@ -862,7 +863,7 @@ export class TeamWebRtcFileTransfer {
       .send(
         peerId,
         "files",
-        encodeTeamProtocolV2Frame({ version: 2, type: "file-cancel", transferId, reason: error.message }),
+        encodeTeamProtocolV2Frame({ version: 2, type: "file-cancel", transferId, reason: error.message.slice(0, 256) }),
       )
       .pipe(Effect.catch(() => Effect.void));
     yield* this.#cancelEffect(transferKey(peerId, transferId), error);
@@ -880,19 +881,7 @@ export class TeamWebRtcFileTransfer {
       return;
     }
     const failure = error instanceof Error ? error : new Error(sourceText("error.remote.fileTransferFailed"));
-    yield* this.#bridge
-      .send(
-        peerId,
-        "files",
-        encodeTeamProtocolV2Frame({
-          version: 2,
-          type: "file-cancel",
-          transferId,
-          reason: failure.message.slice(0, 512),
-        }),
-      )
-      .pipe(Effect.catch(() => Effect.void));
-    yield* this.#cancelEffect(transferKey(peerId, transferId), failure);
+    yield* this.#refuse(peerId, transferId, failure);
   });
 
   readonly #sendWithResumeEffect = Effect.fn("TeamFileTransfer.sendWithResume")(function* (

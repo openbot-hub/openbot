@@ -14,7 +14,7 @@ afterEach(() => {
 
 const THREAD = "openbot-thread-agent-chief";
 const ORDER_KEYS_VERSION = 40;
-const MIGRATION_VERSION = 89;
+const MIGRATION_VERSION = 92;
 
 const RELEASED_KEYS = `WITH ranked AS (
   SELECT message_id, created_at, ordinal, NULLIF(turn_id, '') AS turn, CASE

@@ -8,6 +8,7 @@ import {
   type GameInput,
   type GameObservation,
   GamePlaytestFailed,
+  NO_GODOT_ON_THIS_HOST,
   type WebPlaytest,
   type WebPlaytestResult,
 } from "../backend/agent/game-playtest";
@@ -66,6 +67,8 @@ const decodeObservation = Schema.decodeUnknownOption(
 const GRAPHICS_RETURN_SOON =
   "The 3D graphics of this computer stopped a moment ago. The game did not cause this. They return by themselves about 2 minutes after the last stop. Wait 2 minutes, then run this test again. Do not change the game for this, and do not ask the person to restart OpenBot.";
 
+const KEEPS_HIDDEN_WINDOW_DRAWING = { format: "jpeg", quality: 0, everyNthFrame: 2 ** 31 - 1 } as const;
+
 const GAME_PART = /^[\w./ -]{1,200}\.js$/u;
 
 const failure = (reason: string) => new GamePlaytestFailed({ reason });
@@ -98,7 +101,8 @@ type GameCommand =
         clickCount?: number;
       },
     ]
-  | [method: "Emulation.setFocusEmulationEnabled", params: { enabled: true }];
+  | [method: "Emulation.setFocusEmulationEnabled", params: { enabled: true }]
+  | [method: "Page.startScreencast", params: typeof KEEPS_HIDDEN_WINDOW_DRAWING];
 
 const command = (contents: WebContents, ...[method, params]: GameCommand) =>
   Effect.tryPromise({
@@ -229,6 +233,7 @@ const testWindow = Effect.fn("GameStudio.testWindow")(function* (
     catch: () => failure("The game could not start in the private test window."),
   });
   yield* command(contents, "Emulation.setFocusEmulationEnabled", { enabled: true });
+  yield* command(contents, "Page.startScreencast", KEEPS_HIDDEN_WINDOW_DRAWING);
   if (engine) yield* startEngine(contents, issues);
   const observations = [yield* observe(contents, output)];
   const frames = [yield* screenshot(contents, test)];
@@ -281,7 +286,8 @@ export class GameWebTest {
   }
 
   readonly run = Effect.fn("GameStudio.webTest")(function* (this: GameWebTest, test: WebPlaytest) {
-    const engine = !!this.engine && !!gamePageSource(test.html);
+    const engine = !!gamePageSource(test.html);
+    if (engine && !this.engine) return yield* failure(NO_GODOT_ON_THIS_HOST);
     if (engine && this.engine)
       yield* this.engine.prepare().pipe(Effect.mapError(() => failure("OpenBot could not get the game engine.")));
     const three = isThreeGamePage(test.html);

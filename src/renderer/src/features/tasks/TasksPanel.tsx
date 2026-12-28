@@ -1,6 +1,6 @@
-import { type AgentApproval, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
+import { type AgentApproval, type AvatarColor, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { currentText } from "@openbot/ui/text";
-import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
+import { appendVoiceTranscript, VOICE_LEVEL_COUNT } from "@openbot/ui/voice-recording";
 import { createEffect, createSignal, onCleanup } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { appPort } from "../../app-port";
@@ -20,10 +20,11 @@ import { composerDraftKey } from "../conversation/conversation-keys";
 import type { ComposerDraft } from "../conversation/conversation-types";
 import { useDesktopMediaApproval } from "../conversation/desktop-media-approval";
 import { nearWalletApi, useNearPaymentApproval } from "../conversation/near-payment-approval";
-import { createVoiceStore, VOICE_LEVEL_COUNT, type VoiceStoreDeps } from "../conversation/stores/voice-store";
-import { voiceStopNoticeText } from "../conversation/voice-status";
+import { createVoiceStore, type VoiceStoreDeps } from "../conversation/stores/voice-store";
+import { announceLostRecording, type VoiceStop, voiceStopText } from "../conversation/voice-status";
 import { createServerResponseStyle } from "../servers/server-personality";
 import { useServers } from "../servers/servers-context";
+import { reportUnsavedVoice } from "../updates/unsaved-work";
 import { TasksView, type TasksVoiceAdapter, type TasksVoiceControls } from "./TasksView";
 import { desktopTasksSource } from "./tasks-port";
 
@@ -32,6 +33,7 @@ const VOICE_TARGET_AGENT_ID = "tasks";
 interface TasksPanelProps {
   serverId: string;
   hostName: string;
+  ownChatColor?: AvatarColor | undefined;
   onBack?: (() => void) | undefined;
 }
 
@@ -117,6 +119,8 @@ function createTasksVoice(controls: TasksVoiceControls): TasksVoiceAdapter {
   const [elapsedSeconds, setElapsedSeconds] = createSignal(0);
   const [liveText, setLiveText] = createSignal("");
   const [modelProgress, setModelProgress] = createSignal<number | null>(null);
+  const [stopNotice, setStopNotice] = createSignal<VoiceStop | null>(null);
+  reportUnsavedVoice(() => phase() !== "idle");
   let mounted = true;
   const target = () => ({ agentId: VOICE_TARGET_AGENT_ID, serverId: controls.serverId() });
   const key = () => composerDraftKey(target());
@@ -166,6 +170,7 @@ function createTasksVoice(controls: TasksVoiceControls): TasksVoiceAdapter {
     replaceConversationError: (_target, shown, next) => controls.replaceError(shown, next),
     setConversationError: (_target, message) => showError(message),
     viewIsMounted: () => mounted,
+    setVoiceStopNotice: (stop) => setStopNotice((current) => (stop?.saved && !current ? null : stop)),
     hooks: {
       saveEdit: async () => false,
       submit: async (override) => controls.start(override?.text ?? controls.draft()),
@@ -176,19 +181,30 @@ function createTasksVoice(controls: TasksVoiceControls): TasksVoiceAdapter {
       openDraftKey: () => (taskId() === undefined ? undefined : (controls.openTaskId() ?? undefined)),
       appendTranscript: controls.appendTaskTranscript,
       send: controls.sendTask,
-      reportError: (message) => actionToast.error(message),
-      reportStop: (notice) => actionToast.warning(voiceStopNoticeText(notice)),
+      reportError: (message, options) =>
+        actionToast.error(message, options?.lasting ? { duration: Number.POSITIVE_INFINITY } : undefined),
     },
   });
   createEffect(
     () => ({ open: controls.openTaskId(), owner: taskId(), recording: phase() === "recording" }),
     ({ open, owner, recording }) => {
-      if (recording && owner !== undefined && owner !== open) store.stopVoiceRecording();
+      if (recording && owner !== undefined && owner !== open) store.stopRecordingOfLeftChat();
+    },
+  );
+  createEffect(
+    () => {
+      const stop = stopNotice();
+      if (!stop?.saved) return false;
+      return !(stop.threadKey === undefined ? controls.draft() : controls.taskDraft(stop.threadKey)).trim();
+    },
+    (emptied) => {
+      if (emptied) setStopNotice(null);
     },
   );
 
   onCleanup(() => {
     mounted = false;
+    if (phase() === "recording") announceLostRecording();
     resources.voiceDisposed = true;
     if (resources.voiceRecordingTimer) clearTimeout(resources.voiceRecordingTimer);
     if (resources.voiceElapsedTimer) clearInterval(resources.voiceElapsedTimer);
@@ -216,6 +232,14 @@ function createTasksVoice(controls: TasksVoiceControls): TasksVoiceAdapter {
     },
     get taskId() {
       return taskId();
+    },
+    stopNoticeFor: (shownTaskId) => {
+      const stop = stopNotice();
+      const place = stop?.reason === "left" ? (controls.openTaskId() ?? undefined) : stop?.threadKey;
+      return stop && place === shownTaskId ? voiceStopText(stop) : null;
+    },
+    onDismissStopNotice: () => {
+      setStopNotice(null);
     },
     onStart: () => void store.startVoiceRecording(),
     startTask: (id) => void store.startVoiceRecording(id),
