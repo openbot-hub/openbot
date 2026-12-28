@@ -6,7 +6,6 @@ import {
   type EmailFolderEntry,
   folderDeletable,
   folderTree,
-  movedTo,
   sortedTags,
   TAG_COLORS,
 } from "@/features/email/model/email-model";
@@ -20,6 +19,7 @@ import {
   openTemplates,
 } from "@/features/email/model/email-routes";
 import type { MenuAction } from "@/shared/components/menu-view";
+import { movedTo } from "@/shared/lib/moved-to";
 import { currentText } from "@/shared/lib/text";
 
 export interface MailboxMenuContext {
@@ -122,14 +122,19 @@ export function runFolderAction(
 
 function confirmDeleteFolder(mailbox: EmailMailbox, folder: EmailFolder): void {
   const { t } = currentText();
-  Alert.alert(t("mobile.email.folders.deleteTitle", { name: folder.name }), t("mobile.email.folders.deleteBody"), [
-    { text: t("common.cancel"), style: "cancel" },
-    {
-      text: t("mobile.email.folders.delete"),
-      style: "destructive",
-      onPress: () => mailbox.deleteFolder(folder.accountId, folder.path),
-    },
-  ]);
+  Alert.alert(
+    t("mobile.email.folders.deleteTitle", { name: folder.name }),
+    t("mobile.email.folders.deleteBody"),
+    [
+      { text: t("common.cancel"), style: "cancel" },
+      {
+        text: t("mobile.email.folders.delete"),
+        style: "destructive",
+        onPress: () => mailbox.deleteFolder(folder.accountId, folder.path),
+      },
+    ],
+    { cancelable: true },
+  );
 }
 
 export function tagMenuActions(tag: EmailTag, context: MailboxMenuContext): MenuAction[] {
@@ -172,10 +177,15 @@ export function runTagAction(
     mailbox.reorderTags(movedTo(ids, tag.id, index));
   } else if (id === "delete") {
     const { t } = currentText();
-    Alert.alert(t("mobile.email.tags.deleteTitle", { name: tag.name }), t("mobile.email.tags.deleteBody"), [
-      { text: t("common.cancel"), style: "cancel" },
-      { text: t("mobile.email.tags.delete"), style: "destructive", onPress: () => mailbox.deleteTag(tag.id) },
-    ]);
+    Alert.alert(
+      t("mobile.email.tags.deleteTitle", { name: tag.name }),
+      t("mobile.email.tags.deleteBody"),
+      [
+        { text: t("common.cancel"), style: "cancel" },
+        { text: t("mobile.email.tags.delete"), style: "destructive", onPress: () => mailbox.deleteTag(tag.id) },
+      ],
+      { cancelable: true },
+    );
   }
 }
 

@@ -18,14 +18,20 @@ export const messages = {
   "error.provider.acpRefusedUntilRestart":
     "{provider} hat eine Nachricht abgelehnt, daher hat OpenBot den Prozess beendet. Sende deine Nachricht erneut.",
   "error.provider.acpServerLost": "{provider} hat die Verbindung verloren. Sende deine Nachricht erneut.",
+  "error.provider.accountCheckFailed":
+    "{provider} konnte nicht überprüft werden. Die bestehende Verbindung bleibt erhalten.",
   "error.provider.acpServerLostEnded": "{provider} hat die Verbindung verloren, daher hat OpenBot den Prozess beendet.",
   "error.provider.acpModelLimited":
     "{provider} kann dieses Modell gerade nicht ausführen. Versuche es gleich noch einmal, oder wähle ein anderes Modell.",
+  "error.provider.acpProviderFailed":
+    "{provider} hatte auf seiner Seite einen Fehler, daher hat die Antwort aufgehört. Sende deine Nachricht erneut oder wähle ein anderes Modell.",
   "error.provider.acpStopUnfinished":
     "{provider} hat einen gestoppten Durchgang nicht beendet, daher hat OpenBot den Prozess beendet.",
   "error.provider.acpSettingsTimedOut": "{provider} hat nicht rechtzeitig geantwortet. Versuche es gleich noch einmal.",
   "error.provider.acpPlanUsedUp":
     "{provider} meldet, dass dein Tarif aufgebraucht ist. Wähle ein anderes Modell oder wechsle zu einem höheren {provider}-Tarif.",
+  "error.provider.acpPaymentNeeded":
+    "{provider} verlangt eine Zahlungsmethode, um fortzufahren. Prüfe die Nutzung und die Zahlungseinstellungen deines {provider}-Kontos oder wähle ein anderes Modell.",
   "error.provider.acpMcpNotLoaded":
     "{provider} hat die OpenBot-Tools nicht geladen, daher kann dieser Agent sie nicht nutzen und seine Teammitglieder nicht erreichen. Eine Team-Richtlinie von {provider} kann lokale MCP-Server blockieren. Bitte deinen Team-Admin, sie zu erlauben, und versuche es dann erneut.",
   "error.provider.acpToolsNotLoaded":
@@ -119,10 +125,16 @@ export const messages = {
     "Die Laufzeit konnte nicht installiert werden, da ein anderes Programm ihre Dateien geöffnet hat. Schließe es und versuche es erneut.",
   "error.provider.runtimeInstallFailed":
     "Der Download ist abgeschlossen, aber OpenBot konnte die Dateien nicht installieren. Antivirensoftware oder ein anderes Programm kann sie blockieren. Versuche es erneut.",
+  "error.provider.runtimeStartTimedOut":
+    "Der Download ist abgeschlossen, aber das Programm ist nicht rechtzeitig gestartet. Der Computer ist möglicherweise ausgelastet. Versuche es erneut. Wenn das wieder passiert, starte den Computer neu, auf dem OpenBot läuft.",
+  "error.provider.runtimeFilesNotInstalled":
+    "Der Download ist abgeschlossen, aber OpenBot konnte die Dateien auf diesem Computer nicht installieren. Versuche es erneut. Wenn der Fehler weiterhin auftritt, melde das Problem an OpenBot.",
   "error.provider.runtimeSetupFailed": "OpenBot konnte die Einrichtung nicht abschließen. Versuche es erneut.",
   "error.provider.metadataHttp": "Der Download der Laufzeitmetadaten ist mit HTTP {status} fehlgeschlagen.",
   "error.provider.metadataIntegrity": "Die Laufzeitmetadaten haben die Integritätsprüfung nicht bestanden.",
   "error.provider.diskSpace": "Für diesen Anbieter ist nicht genug freier Speicherplatz vorhanden.",
+  "error.provider.storageLimit":
+    "OpenBot hat sein Speicherlimit auf diesem Computer erreicht. Gib Speicherplatz frei und versuche es dann erneut.",
   "error.provider.unexpectedVersion": "Die Anbieterlaufzeit hat eine unerwartete Version zurückgegeben.",
   "error.provider.metadataNoData": "Der Download der Laufzeitmetadaten hat keine Daten zurückgegeben.",
   "error.provider.metadataTooLarge": "Die Laufzeitmetadaten sind zu groß.",
@@ -268,6 +280,8 @@ export const messages = {
   "error.provider.cliActivateFailed": "OpenBot konnte die verwaltete CLI nicht aktivieren.",
   "error.provider.noMainlandChinaSignIn": "{provider} hat keine Anmeldung für Festlandchina.",
   "error.provider.cliNewVersionNotStarted": "Die neue Version ist nicht gestartet.",
+  "error.provider.cliVersionNotStarted":
+    "Version {version} startet auf diesem Computer nicht. OpenBot behält die Version, die funktioniert.",
   "error.provider.cliBusyReconnect":
     "Die CLI von {provider} bearbeitet einen Durchlauf. Warte auf den Abschluss und verbinde sie dann erneut.",
   "error.provider.signOutBusyAgents":
@@ -316,6 +330,8 @@ export const messages = {
     "OpenCode hat nicht den Schlüssel verwendet, den du in OpenBot gespeichert hast. Es hat einen anderen OpenCode-Go-Schlüssel verwendet, den OpenCode selbst speichert, und OpenCode Go hat diesen Schlüssel abgelehnt. Um diesen Schlüssel zu entfernen, führe `opencode auth logout opencode-go` in einem Terminal auf dem Computer aus, auf dem der Agent läuft, und wähle den Schlüssel. Versuche es dann erneut.",
   "error.provider.opencodeGoRequestRefused":
     "OpenCode Go hat die Anfrage abgelehnt. Ein neuer API-Schlüssel hilft hier nicht. Dein OpenCode-Go-Abo ist vielleicht nicht aktiv, oder OpenCode Go blockiert dein Netzwerk: Manche Dienste blockieren VPNs, Proxys oder bestimmte Länder. Prüfe in der OpenCode Console, ob dein Abo aktiv ist, oder schalte das VPN aus. Versuche es dann erneut. Du kannst auch ein anderes Modell wählen.",
+  "error.provider.opencodeGoRefusalReason":
+    "OpenCode Go hat die Anfrage abgelehnt. Prüfe Abo und API-Schlüssel in der OpenCode Console oder wähle ein anderes Modell.\n{detail}",
   "error.provider.opencodeServiceFailure":
     "OpenCode konnte diesen Durchlauf nicht abschließen, da sein lokaler Dienst fehlgeschlagen ist. Versuche es erneut. Falls der Fehler weiter auftritt, verbinde OpenCode in den Einstellungen erneut.",
   "error.provider.opencodeStorageFailure":
@@ -348,6 +364,8 @@ export const messages = {
     "Der Tarif des Modellanbieters erlaubt nur {limit} Tokens pro Minute. Diese Nachricht braucht {requested} Tokens, weil sie auch die Anweisungen und Werkzeuge des Agenten enthält. Warten oder eine kürzere Nachricht hilft nicht. Wähle ein anderes Modell oder einen größeren Tarif im Anbieterkonto.",
   "error.provider.opencodeFreeLimit":
     "Die kostenlosen OpenCode-Modelle haben ihr Nutzungslimit erreicht. Alle kostenlosen Modelle teilen sich dieses Limit. Um weiterzumachen, füge einen OpenCode-Go-Schlüssel in den OpenCode-Einstellungen ein oder wähle ein Modell eines anderen Anbieters.",
+  "error.provider.opencodeFreeLimitWithGo":
+    "Die kostenlosen OpenCode-Modelle haben ihr Nutzungslimit erreicht. Alle kostenlosen Modelle teilen sich dieses Limit. Dein Workspace hat OpenCode Go. Um weiterzumachen, wähle ein OpenCode-Go-Modell oder ein Modell eines anderen Anbieters.",
   "error.provider.opencodeFreeLimitResetMinutes": {
     one: "Die kostenlosen OpenCode-Modelle haben ihr gemeinsames Nutzungslimit erreicht. Es ist an kein Konto gebunden und wird in etwa {count} Minute zurückgesetzt. Um jetzt weiterzumachen, füge einen OpenCode-Go-Schlüssel in den OpenCode-Einstellungen ein oder wähle ein Modell eines anderen Anbieters.",
     other:
@@ -402,6 +420,8 @@ export const messages = {
     "Linux hat den Anbieter beendet, weil OpenBot ein Echtzeit-CPU-Limit von 0 hat. Das Limit kommt von deinem System. Installiere und starte rtkit (`rtkit-daemon`), führe `systemctl --user restart xdg-desktop-portal` aus und starte OpenBot dann neu. Ein Neustart von xdg-desktop-portal allein hilft nicht, solange rtkit fehlt.",
   "error.provider.cpuUnsupported":
     "Der Prozessor dieses Computers kann diesen Anbieter nicht ausführen. Verwende einen anderen Anbieter.",
+  "error.provider.programNotAllowed":
+    "Dieser Computer erlaubt OpenBot nicht, Programme aus seinem Datenordner zu starten. Bitte die Person, die diesen Computer verwaltet, es zu erlauben.",
   "error.provider.programRefused":
     "Das Betriebssystem dieses Computers kann diesen Anbieter nicht starten. Verwende einen anderen Anbieter.",
   "error.provider.programRefusedUpdate":
@@ -507,8 +527,6 @@ export const messages = {
     "Gemini wurde wegen eines Fehlers beendet. Sende deine Nachricht erneut. Wenn es wieder stoppt, wähle ein anderes Modell oder einen anderen Anbieter.",
   "error.provider.antigravityConnectionLost":
     "Gemini hat die Verbindung zu seinem Agenten verloren und wurde beendet. Sende eine Nachricht, um fortzufahren.",
-  "error.provider.grokServiceFailure":
-    "Der Grok-Dienst ist ausgelastet oder hat einen Fehler. Versuche es in ein paar Minuten erneut oder wähle ein anderes Modell.",
   "error.provider.grokConnectionFailed":
     "Grok kann keine Verbindung zu seinem Dienst herstellen. Prüfe deine Internetverbindung und sende die Nachricht dann erneut.",
   "error.provider.grokRefused":
@@ -636,6 +654,14 @@ export const messages = {
     "Codex konnte diesen Chat nicht fortsetzen, da ein Schritt in seinem gespeicherten Verlauf unvollständig ist. Deine nächste Nachricht geht an eine neue Codex-Sitzung mit dem Chatverlauf. Versuche es erneut.",
   "error.provider.codexRequestRefused":
     "{provider} hat die Anfrage für diesen Chat abgelehnt und keinen Grund genannt. Das kann in einem langen Chat mit vielen Bildern passieren. OpenBot hat eine neue {provider}-Sitzung mit dem Chatverlauf gestartet. Versuche es erneut.",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider} hat diese Nachricht wegen seiner Sicherheitsregeln blockiert: {reason} Sende deine Anfrage erneut mit anderen Worten. Wenn {provider} weiterhin blockiert, starte einen neuen Chat.",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider} hat diese Nachricht wegen seiner Sicherheitsregeln blockiert: {reason} Sende deine Anfrage erneut mit anderen Worten. Wenn {provider} weiterhin blockiert, nutze den Hauptchat oder einen neuen Nebenthread.",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider} hat diese Nachricht wegen seiner Sicherheitsregeln blockiert: {reason} Sende deine Anfrage erneut mit anderen Worten. Wenn {provider} weiterhin blockiert, starte in den Kanaleinstellungen eine neue Unterhaltung.",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider} hat diese Nachricht wegen seiner Sicherheitsregeln blockiert: {reason} Sende deine Anfrage erneut mit anderen Worten. Wenn {provider} weiterhin blockiert, wähle einen anderen Anbieter für den Agenten.",
   "error.provider.codexSafetyBlocked":
     "{provider} hat diese Nachricht wegen seiner Sicherheitsregeln blockiert: {reason} Der Agent sieht diese Nachricht jetzt nicht mehr, daher hält sie deine nächsten Nachrichten nicht auf. Sende deine Anfrage erneut mit anderen Worten.",
   "error.provider.codexSafetyBlockedKept":
@@ -736,6 +762,8 @@ export const messages = {
     "Gemini kann die Einstellungsdatei dieses Kontos nicht öffnen und sich deshalb nicht anmelden. Entferne dieses Konto und füge es erneut hinzu.",
   "error.provider.geminiSettingsUnreadable":
     "Gemini kann seine Einstellungsdatei auf diesem Computer nicht öffnen und sich deshalb nicht anmelden. Beende die anderen Apps, die Gemini verwenden, und starte OpenBot dann neu.",
+  "error.provider.geminiAccountDisabled":
+    "Google hat dieses Google-Konto für Gemini gesperrt. Die Sperre gilt für das Konto, nicht für deine Nachricht. Wähle ein Modell eines anderen Anbieters oder bitte Google, das Konto wieder freizugeben: {link}",
   "error.provider.geminiVerificationRequired":
     "Google muss dein Konto bestätigen, bevor Gemini antworten kann. Bestätige dein Google-Konto in einem Browser und sende deine Nachricht dann erneut.",
   "error.provider.geminiSignInVerifyAccount":
@@ -754,6 +782,8 @@ export const messages = {
     "Das {provider}-Konto des gespeicherten API-Schlüssels hat kein Guthaben. Lade Guthaben auf das Konto und versuche es dann erneut.",
   "error.provider.keyProviderLowCredit":
     "Das {provider}-Konto des gespeicherten API-Schlüssels hat nicht genug Guthaben für eine Antwort dieses Modells. Lade Guthaben auf das Konto oder wähle ein anderes Modell und versuche es dann erneut.",
+  "error.provider.modelServiceFailure":
+    "Der {provider}-Dienst ist ausgelastet oder hat einen Fehler. Versuche es in ein paar Minuten erneut oder wähle ein anderes Modell.",
   "error.provider.modelServiceRefused":
     "Der Modelldienst hat die Anfrage abgelehnt. Wähle ein anderes Modell oder prüfe deinen Zugriff auf dieses Modell beim Dienst.",
   "error.provider.modelServiceRefusedReason":
@@ -865,6 +895,8 @@ export const messages = {
     "Die anderen Konten sind aus dem Pool genommen oder haben ihr Nutzungslimit erreicht. Melde dich unter Servereinstellungen > Anbieter erneut an oder nimm dort ein Konto zurück in den Pool.",
   "error.provider.poolNoneReady":
     "Kein anderes Konto im Pool ist bereit. Melde dich unter Servereinstellungen > Anbieter erneut an oder prüfe dort die Konten.",
+  "error.provider.workflowChatClaudeKey":
+    "Deine Anmeldung bei Claude ist abgelaufen. Melde dich erneut an oder nutze deinen API-Schlüssel: Wähle unter Servereinstellungen > Anbieter beim abgemeldeten Claude-Konto „Trennen“. Dann nutzen alle Agenten dieses Kontos den Schlüssel.",
   "error.provider.sessionSettingUnavailable": "Diese Einstellung ist in der aktuellen Anbietersitzung nicht verfügbar.",
   "error.provider.sessionSettingInvalid": "Dieser Wert ist für die Einstellung nicht verfügbar.",
   "error.provider.sessionSettingsBusy":
@@ -920,7 +952,6 @@ export const messages = {
   "error.provider.museUnexpectedProvider": "Muse Code hat einen unerwarteten Modellanbieter zurückgegeben.",
   "error.provider.museNoActiveTurn": "Muse Code hat keinen aktiven Durchlauf zum Steuern.",
   "error.provider.museInvalidProtocol": "Muse Code hat eine ungültige Protokollantwort zurückgegeben.",
-  "error.provider.museNotStarted": "Muse Code wurde nicht gestartet.",
   "error.provider.museNativeWindows": "Muse Code benötigt unter Windows eine native ausführbare Datei.",
   "error.provider.museStartTimeout": "Die Initialisierung von Muse Code hat zu lange gedauert.",
   "error.provider.museStartStopped": "Muse Code wurde während der Initialisierung beendet.",

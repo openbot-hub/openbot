@@ -124,6 +124,12 @@ export const messages = {
   "settings.showInDock.description": "關閉後，只有在 OpenBot 視窗開啟時，Dock 中才會顯示圖示。",
   "settings.keepAwake.title": "讓這台電腦保持喚醒",
   "settings.keepAwake.description": "電腦接通電源時，自動化任務會按時執行。顯示器仍可關閉。",
+  "settings.keepAwakeOffer.title": "接通電源時讓這台電腦保持喚醒嗎？",
+  "settings.keepAwakeOffer.body":
+    "只有這台電腦處於喚醒狀態時，你的手機和成員才能聯絡你的智慧體。顯示器仍可關閉。使用電池或合上蓋子時，電腦仍可能休眠。",
+  "settings.keepAwakeOffer.accept": "保持喚醒",
+  "settings.keepAwakeOffer.decline": "不用了",
+  "settings.keepAwakeOffer.accepted": "接通電源時，這台電腦會保持喚醒。你可以在「設定」>「應用的行為」中更改。",
   "settings.keepAwakeOnBattery.title": "使用電池時也保持喚醒",
   "settings.keepAwakeOnBattery.description": "使用電池供電時也讓電腦保持喚醒。電池耗電會更快。",
   "settings.restoreWorkspace.title": "啟動時回到上次的工作區",
@@ -449,8 +455,6 @@ export const messages = {
   "settings.telemetryOff.confirm": "關閉",
   "settings.tab.general.title": "常規",
   "settings.tab.general.description": "選擇聊天的工作方式以及 OpenBot 共享的內容。",
-  "settings.tab.agents.title": "智慧體",
-  "settings.tab.agents.description": "當你沒有為某個助手單獨設定時，選擇這台電腦上的助手可以做什麼。",
   "settings.tab.notifications.title": "通知提醒",
   "settings.tab.notifications.description": "選擇 OpenBot 如何提醒你。",
   "settings.tab.voice.title": "語音功能",
@@ -485,8 +489,6 @@ export const messages = {
   "settings.preferences.loadFailed": "你的設定載入失敗。",
   "settings.preferences.saveFailed": "無法儲存此設定。請重試。",
   "settings.agentSelect.placeholder": "選擇智慧體",
-  "settings.agentSelect.empty": "沒有本機智慧體",
-  "settings.agentSelect.label": "安裝給",
   "settings.disconnect.action": "斷開",
   "settings.disconnect.pending": "正在斷開連線…",
   "settings.mobileConnect.phones.title": "你的手機",
@@ -646,7 +648,8 @@ export const messages = {
     other: "你正在為 {count} 個方案付費。請在「帳單」中取消，並等待已付費期限結束。",
   },
   "settings.profile.deletion.sharedServers": {
-    other: "你擁有 {count} 台其他人正在使用的伺服器。請移除其他人，或將伺服器轉讓給新的所有者。",
+    other:
+      "你擁有 {count} 台其他人正在使用的伺服器。請在每台伺服器的伺服器選項 > 成員管理中移除其他人。如果那裡顯示「轉移所有權」，你也可以改為將該伺服器轉讓給新的所有者。",
   },
   "settings.profile.deletion.openBilling": "開啟帳單",
   "settings.profile.deletion.action": "刪除帳號",
@@ -730,7 +733,7 @@ export const messages = {
   "settings.updates.actionFailed": "OpenBot 更新失敗。",
   "settings.updates.autoInstall.title": "自動安裝新版本",
   "settings.updates.autoInstall.description":
-    "助手空閒時，OpenBot 會重新啟動並安裝已下載的更新。你伺服器的成員會短暫斷開連線。",
+    "你不在電腦前且助手空閒時，OpenBot 會重新啟動並安裝已下載的更新。有未儲存的文字時，它會等待，並且絕不會要求輸入密碼。你伺服器的成員會短暫斷開連線。",
   "settings.updates.idleRestart.title": "重新啟動 OpenBot",
   "settings.updates.idleRestart.relaunchDescription": "助手空閒時 OpenBot 會重新啟動。自動化任務在此之前會照常執行。",
   "settings.updates.idleRestart.updateDescription":
@@ -758,9 +761,6 @@ export const messages = {
   "settings.hostedSites.deleting": "移除中…",
   "settings.hostedSites.loadFailed": "託管站點載入失敗。",
   "settings.hostedSites.deleteFailed": "無法刪除該站點。",
-  "settings.hostedSites.reloadFailed": "託管站點重新載入失敗。",
-  "settings.hostedServers.title": "我的伺服器",
-  "settings.hostedServers.description": "每台伺服器都有自己的助手、檔案和自動化任務。",
   "settings.hostedServers.add": "新增伺服器",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU，{memory} GB 記憶體，{disk} GB 儲存",
   "settings.hostedServers.creating": "建立中…",
@@ -843,10 +843,10 @@ export const messages = {
   "settings.voice.language.description": "你所說的語言。「自動」會根據錄音識別語言。",
   "settings.voice.language.modelLanguages": "你說的語言。此模型只支援這些語言，不會自動識別語言。",
   "settings.voice.language.parakeetChoose":
-    "Parakeet 會自動識別語言。如果它寫成了錯誤的語言，請在這裡選擇你的語言。聽寫隨後會使用 Whisper large-v3 turbo（{size}），文字只在你停止後顯示。",
+    "Parakeet 會自動識別語言。如果它寫成了錯誤的語言，請在這裡選擇你的語言。英語使用 Parakeet Unified EN（{englishSize}）。中文和粵語使用 Qwen3-ASR（{chineseSize}），它會自動識別語言。其他語言使用 Whisper large-v3 turbo（{size}）。兩者都只在你停止後顯示文字。",
   "settings.voice.language.englishOnly": "Bark 只能識別英語。要指定語言，請使用 Whisper、Cohere 或 ElevenLabs。",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified 只能識別英語。要指定語言，請使用 Whisper、Cohere 或 ElevenLabs。",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified 只能識別英語。「自動」使用 Parakeet TDT（{automaticSize}）。中文和粵語使用 Qwen3-ASR（{chineseSize}），它會自動識別語言。其他語言使用 Whisper large-v3 turbo（{size}）。兩者都只在你停止後顯示文字。",
   "settings.voice.language.automatic": "自動識別",
   "settings.voice.pause.title": "傳送前的停頓",
   "settings.voice.pause.description":
@@ -1006,7 +1006,8 @@ export const messages = {
   "settings.voice.languages.description":
     "最擅長這些語言的模型會作為推薦，顯示在最前面。Codex 即時語音也會按這些語言來聽。",
   "settings.voice.languages.edit": "編輯首選語言",
-  "settings.voice.languages.dialogDescription": "OpenBot 會推薦最擅長這些語言的語音模型。",
+  "settings.voice.languages.dialogDescription":
+    "OpenBot 會推薦最擅長這些語言的語音模型。Codex 即時語音也會按這些語言來聽。",
   "settings.voice.languages.search": "搜尋語言",
   "settings.voice.languages.chosen": "你的語言",
   "settings.voice.languages.all": "所有語言",

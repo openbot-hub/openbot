@@ -76,6 +76,8 @@ export const messages = {
   "error.backend.browserHttpSignInUnsupported": "Этот удалённый хост не может принять вход на сайт.",
   "error.backend.browserElementNotesUnavailable":
     "Заметки к элементам страницы недоступны на этой вкладке или этом хосте.",
+  "error.backend.browserElementNotesLimit":
+    "На этой вкладке может быть не больше заметок: {limit}. Отправьте или удалите заметки, чтобы добавить новые.",
   "error.backend.sharedDataLocalOnly": "Общими данными управляют на компьютере, где запущены эти агенты.",
   "error.backend.browserUrlProtocol": "В браузере разрешены только URL с HTTP(S).",
   "error.backend.sunshineNotReady": "Sunshine не стал готов к работе.",
@@ -214,6 +216,8 @@ export const messages = {
   "error.backend.routineRunGone": "Этого запуска регулярной задачи больше нет.",
   "error.backend.routineProviderFailures":
     "В трёх последних запусках «{name}» по расписанию произошли ошибки при запросах к провайдеру. Расписание по-прежнему активно. Проверьте историю запусков и модель агента.",
+  "error.backend.routineProviderFailuresSlowed":
+    "В трёх последних запусках «{name}» по расписанию произошли ошибки при запросах к провайдеру. OpenBot запускает её реже, пока один из запусков не завершится успешно. Проверьте историю запусков и модель агента.",
   "error.backend.routineRunFailedNoReason":
     "Запуск остановился с ошибкой, но причина не пришла. Откройте запуск, чтобы увидеть, что сделал агент.",
   "error.backend.routineRunNotStarted": "OpenBot не смог открыть папку агента, поэтому этот запуск не начался.",
@@ -444,6 +448,8 @@ export const messages = {
     "{provider} не может использовать сервер MCP {name}, так как не принимает имя инструмента {tool}. Другие провайдеры по-прежнему могут использовать {name}.",
   "error.backend.mcpServerToolSchemaUnsupported":
     "{provider} не может использовать MCP-сервер {name}, потому что у его инструмента {tool} формат входных данных, который {provider} не поддерживает. Агенты {provider} работают без {name}. Агенты с другими провайдерами могут по-прежнему его использовать.",
+  "error.backend.mcpServerToolsLeftOut":
+    "{provider} не принимает эти инструменты MCP-сервера {name}: {tools}. Остальные инструменты {name} работают. Агенты с другими провайдерами могут использовать все его инструменты.",
   "error.backend.mcpServerToolCheckPending":
     "Агенты {provider} не используют MCP-сервер {name} в этом чате, потому что {name} не отправил список инструментов вовремя. Следующие чаты смогут использовать {name}, когда OpenBot проверит его инструменты.",
   "error.backend.mcpServerStartAbandoned":
@@ -469,6 +475,8 @@ export const messages = {
     "{provider} не может запустить MCP-сервер {name}, потому что сервер сейчас недоступен. Подождите несколько минут, затем начните новый чат, чтобы попробовать снова.",
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} не может подключиться к MCP-серверу {name}. Откройте {name} в разделе Каталог, Приложения и проверьте, что адрес указан верно и сервер запущен. Затем начните новый чат, чтобы попробовать снова.",
+  "error.backend.mcpServerNoToolListInProvider":
+    "{provider} подключился к MCP-серверу {name}, но не получил подходящий список инструментов. Проверьте, что приложение, которое запускает сервер, открыто, готово к работе и обновлено. Подождите минуту и отправьте новое сообщение.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} не может запустить MCP-сервер {name}, потому что OpenBot не нашёл его программу. Начните новый чат, чтобы повторить попытку. Если сервер всё равно не запускается, откройте {name} в разделе Каталог, Приложения, выберите «Изменить» и проверьте его команду.",
   "error.backend.mcpServerNameConflictForProvider":
@@ -504,6 +512,8 @@ export const messages = {
     "Этот сервер требует проверку браузера, которая устанавливает cookie. OpenBot не может сохранить этот cookie, поэтому не может подключиться. Попросите владельца сервера отключить эту проверку для этого адреса или используйте другой адрес.",
   "error.backend.mcpServerIncompatible":
     "По этому адресу что-то ответило, но не как сервер MCP через Streamable HTTP. Проверьте URL и обновите приложение, которое запускает сервер.",
+  "error.backend.mcpServerNoToolList":
+    "Сервер ответил, но не передал список инструментов, которые OpenBot может использовать. Проверьте, что приложение, которое запускает сервер, открыто, готово к работе и обновлено, затем повторите проверку.",
   "error.backend.mcpServerKeyNotAccepted": "Сервер не принял ключ API. Проверьте ключ и попробуйте ещё раз.",
   "error.backend.mcpRemoteBridge":
     "{reason} Эта команда запускает мост mcp-remote. Выберите вместо него Streamable HTTP с URL {url}, и OpenBot выполнит вход.",
@@ -658,6 +668,7 @@ export const messages = {
   "error.backend.authDigitsRange": "Коды аутентификации состоят из 4–12 цифр.",
   "error.backend.authExpired": "Срок действия запроса аутентификации истёк.",
   "error.backend.authDigitsRequired": "Введите нужное количество цифр.",
+  "error.backend.authCodeRequired": "Введите код полностью.",
   "error.backend.browserViewProtected": "Окно браузера защищено во время аутентификации.",
   "error.backend.browserPreviewPageChanged": "Страница браузера изменилась во время превью. Повторите попытку.",
   "error.backend.browserInputProtected": "Ввод в браузере защищён во время аутентификации.",

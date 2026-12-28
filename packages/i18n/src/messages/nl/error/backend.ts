@@ -81,6 +81,8 @@ export const messages = {
   "error.backend.browserHttpSignInUnsupported": "Deze externe host kan geen login voor een site overnemen.",
   "error.backend.browserElementNotesUnavailable":
     "Notities bij pagina-elementen zijn niet beschikbaar op dit tabblad of deze host.",
+  "error.backend.browserElementNotesLimit":
+    "Dit tabblad kan maximaal {limit} notities hebben. Verstuur of verwijder notities om er meer toe te voegen.",
   "error.backend.sharedDataLocalOnly": "Gedeelde gegevens worden beheerd op de computer waarop deze agents draaien.",
   "error.backend.browserUrlProtocol": "Alleen HTTP(S)-URL’s zijn toegestaan in de browser.",
   "error.backend.sunshineNotReady": "Sunshine is niet klaar geworden.",
@@ -220,6 +222,8 @@ export const messages = {
   "error.backend.routineRunGone": "Deze routine-uitvoering bestaat niet meer.",
   "error.backend.routineProviderFailures":
     "Verzoeken aan de aanbieder zijn mislukt bij de laatste drie geplande uitvoeringen van ‘{name}’. Het schema is nog actief. Controleer de uitvoeringsgeschiedenis en het model van de agent.",
+  "error.backend.routineProviderFailuresSlowed":
+    "Verzoeken aan de aanbieder zijn mislukt bij de laatste drie geplande uitvoeringen van ‘{name}’. OpenBot voert deze minder vaak uit tot een uitvoering lukt. Controleer de uitvoeringsgeschiedenis en het model van de agent.",
   "error.backend.routineRunFailedNoReason":
     "De run is gestopt met een fout, maar zonder reden. Open de run om te zien wat de agent deed.",
   "error.backend.routineRunNotStarted": "OpenBot kon de map van de agent niet openen, dus deze run is niet gestart.",
@@ -464,6 +468,8 @@ export const messages = {
     "{provider} kan de MCP-server {name} niet gebruiken omdat de toolnaam {tool} niet is toegestaan. Andere providers kunnen {name} blijven gebruiken.",
   "error.backend.mcpServerToolSchemaUnsupported":
     "{provider} kan de MCP-server {name} niet gebruiken, omdat de tool {tool} een invoerformaat heeft dat {provider} niet ondersteunt. {provider}-agenten werken zonder {name}. Agenten met andere providers kunnen hem nog gebruiken.",
+  "error.backend.mcpServerToolsLeftOut":
+    "{provider} accepteert deze tools van de MCP-server {name} niet: {tools}. De andere tools van {name} werken. Agenten met andere providers kunnen alle tools ervan gebruiken.",
   "error.backend.mcpServerToolCheckPending":
     "{provider}-agenten gebruiken de MCP-server {name} niet in deze chat, omdat {name} zijn toollijst niet op tijd heeft gestuurd. Een latere chat kan {name} gebruiken zodra OpenBot de tools heeft gecontroleerd.",
   "error.backend.mcpServerStartAbandoned":
@@ -489,6 +495,8 @@ export const messages = {
     "{provider} kon de MCP-server {name} niet starten, omdat de server nu niet beschikbaar is. Wacht een paar minuten en begin dan een nieuwe chat om het opnieuw te proberen.",
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} kon de MCP-server {name} niet bereiken. Open {name} in Marktplaats, Apps, en controleer of het adres klopt en of de server draait. Begin daarna een nieuwe chat om het opnieuw te proberen.",
+  "error.backend.mcpServerNoToolListInProvider":
+    "{provider} heeft de MCP-server {name} bereikt, maar kreeg geen bruikbare lijst met tools. Controleer of de app die de server draait open, klaar en bijgewerkt is. Wacht een minuut en stuur dan een nieuw bericht.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} kon de MCP-server {name} niet starten, omdat OpenBot het programma ervan niet heeft gevonden. Start een nieuwe chat om het opnieuw te proberen. Start hij nog steeds niet, open dan {name} in Marktplaats, Apps, kies Bewerken en controleer de opdracht.",
   "error.backend.mcpServerNameConflictForProvider":
@@ -524,6 +532,8 @@ export const messages = {
     "Deze server vraagt om een browsercontrole die een cookie plaatst. OpenBot kan die cookie niet bewaren en kan daarom geen verbinding maken. Vraag de eigenaar van de server om deze controle voor dit adres uit te zetten, of gebruik een ander adres.",
   "error.backend.mcpServerIncompatible":
     "Er reageerde iets op dit adres, maar niet als MCP-server via Streamable HTTP. Controleer de URL en werk de app bij die de server draait.",
+  "error.backend.mcpServerNoToolList":
+    "De server reageerde, maar gaf geen lijst met tools die OpenBot kan gebruiken. Controleer of de app die de server draait open, klaar en bijgewerkt is en test dan opnieuw.",
   "error.backend.mcpServerKeyNotAccepted":
     "De server heeft de API-sleutel niet geaccepteerd. Controleer de sleutel en probeer het opnieuw.",
   "error.backend.mcpRemoteBridge":
@@ -681,6 +691,7 @@ export const messages = {
   "error.backend.authDigitsRange": "Verificatiecodes moeten 4–12 cijfers hebben.",
   "error.backend.authExpired": "Het verificatieverzoek is verlopen.",
   "error.backend.authDigitsRequired": "Voer het gevraagde aantal cijfers in.",
+  "error.backend.authCodeRequired": "Voer de volledige code in.",
   "error.backend.browserViewProtected": "De browserweergave is beveiligd tijdens de verificatie.",
   "error.backend.browserPreviewPageChanged":
     "De browserpagina is gewijzigd tijdens de voorvertoning. Probeer het opnieuw.",

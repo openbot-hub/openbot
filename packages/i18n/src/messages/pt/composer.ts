@@ -11,6 +11,12 @@ export const messages = {
   "composer.providerWait.offlineTitle": "Sem conexão com a internet",
   "composer.providerWait.offline": "{provider} não pode responder até que este computador volte a ficar online.",
   "composer.providerWait.silent": "{provider} não envia nada há {duration}.",
+  "composer.providerWait.noAnswerTitle": "Ainda sem resposta",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} não envia nada há alguns minutos. Tentar novamente para este turno e envia sua mensagem de novo.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} não envia nada há alguns minutos. Não é possível tentar novamente porque o agente pode já ter feito parte do trabalho. Espere ou pare o agente.",
+  "composer.providerWait.stop": "Parar",
   "composer.notice.dismiss": "Ignorar erro",
   "composer.signIn.title": "É preciso entrar",
   "composer.signIn.body": "Faça login no {provider} para enviar mensagens.",
@@ -98,6 +104,7 @@ export const messages = {
   "composer.attachment.attachAgain": "Anexar {name} de novo",
   "composer.placeholder.hostSetup": "Conclua a configuração do provedor no seu computador anfitrião para começar",
   "composer.placeholder.connectHost": "Conecte-se ao seu computador anfitrião para começar",
+  "composer.placeholder.sendLater": "Escreva uma mensagem. Ela será enviada quando {server} voltar",
   "composer.placeholder.hostSleeping": "Este servidor está em repouso. Pressione uma tecla ou clique para acordá-lo",
   "composer.placeholder.hostWaking": "Acordando o servidor…",
   "composer.placeholder.cliSetup": "Termine a configuração da CLI do agente para começar",
@@ -124,8 +131,13 @@ export const messages = {
   "composer.voice.limitSoon": "A gravação para em {seconds} segundos.",
   "composer.voice.limitReached": "A gravação parou no limite de 10 minutos. O que você disse está na mensagem.",
   "composer.voice.microphoneStopped": "O microfone parou. O que você disse até aquele momento está na mensagem.",
+  "composer.voice.leftChat":
+    "A gravação parou porque você saiu da mensagem que estava ditando. O que você disse está nessa mensagem.",
+  "composer.voice.stopped.limit": "A gravação parou no limite de 10 minutos.",
+  "composer.voice.stopped.microphone": "O microfone parou.",
+  "composer.voice.stopped.left": "A gravação parou porque você saiu da mensagem que estava ditando.",
   "composer.voice.languageNotice":
-    "O ditado detecta sozinho o idioma, entre 25 idiomas europeus como o inglês. Para outro idioma, ou quando suas palavras saem no idioma errado, use um modelo maior ({size}). O texto então aparece depois que você para.",
+    "O ditado detecta sozinho o idioma, entre 25 idiomas europeus como o inglês. Para outro idioma, ou quando suas palavras saem no idioma errado, escolha seu idioma. O ditado então usa um modelo maior ({size}), e o texto aparece depois que você para.",
   "composer.voice.languageNotice.action": "Falo outro idioma",
   "composer.send.saveQueued": "Salvar a mensagem da fila",
   "composer.send.voice": "Enviar a mensagem de voz",

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import { agentProviderName } from "@openbot/contracts/agent-providers";
 import type { GoogleAppsStopEvent } from "@openbot/contracts/google-apps-stop-events";
 import type {
   McpServerConfig,
@@ -27,6 +28,7 @@ import { mcpAccountFragment, mcpAccountUrl, withoutMcpAccountFragment } from "@o
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { matchingSourceKeys, type SourceMessages, sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { type Logger, redactSecrets, redactTextKeepingUnscanned, toLogValue } from "@openbot/logging";
+import { USER_ERROR_MESSAGE_LIMIT } from "@openbot/user-errors";
 import { Effect, Exit, Fiber, Result, Schema, Scope } from "effect";
 import type { AgentProvider } from "../agent-client";
 import { causeHelpers } from "../effect-boundary";
@@ -84,7 +86,6 @@ import {
 } from "../mcp-redaction";
 import { McpServerError, type McpServerStore } from "../mcp-server-store";
 import type { ProviderClientContext } from "../provider-drivers";
-import { providerLabel } from "./thread-items";
 import type { RuntimeRefreshTiming } from "./thread-lifecycle";
 
 const SIGN_IN_FAILURE_CHECK_MS = 5_000;
@@ -403,7 +404,7 @@ export class McpGateway {
   #googleMeter(config: McpServerConfig): McpToolMeter | null {
     if (config.transport !== "http" || !this.#proxied(config)) return null;
     const usage = this.#oauth?.googleMcpUsage ?? this.#googleUsage;
-    const account = mcpOAuthAccountKey(config.url) ?? config.url;
+    const account = this.#oauth?.googleUsageAccount(config.url) ?? config.url;
     return usage.meter(config.url, account, this.#oauth?.signInApp(config.url) === null);
   }
 
@@ -978,17 +979,15 @@ export class McpGateway {
         this.reportSignInFailure(provider, drop.name, drop.detail);
         continue;
       }
-      const alert = this.#builtInStartAlert(provider, drop) ?? {
-        code: "mcp_server_not_started",
-        text: dropText(provider, drop),
-      };
-      this.#hooks.emitError(alert.code, this.redact(alert.text));
+      const alert = this.#builtInStartAlert(provider, drop);
+      const texts = alert ? [alert.text] : dropTexts(provider, drop);
+      for (const text of texts) this.#hooks.emitError(alert?.code ?? "mcp_server_not_started", this.redact(text));
     }
   }
 
   #builtInStartAlert(provider: AgentProvider, drop: McpServerDrop): { code: string; text: string } | null {
     if (drop.reason !== "failed_to_start" || refusedTool(drop) !== undefined) return null;
-    const label = { provider: providerLabel(provider) };
+    const label = { provider: agentProviderName(provider) };
     if (drop.name === COMPUTER_USE_MCP_SERVER_NAME)
       return {
         code: `${provider}_computer_use_not_started`,
@@ -1021,7 +1020,10 @@ export class McpGateway {
       emit(signInText);
       return;
     }
-    const keyText = sourceText("error.backend.mcpServerKeyForProvider", { provider: providerLabel(provider), name });
+    const keyText = sourceText("error.backend.mcpServerKeyForProvider", {
+      provider: agentProviderName(provider),
+      name,
+    });
     Effect.runFork(
       this.#checkUnsigned(config).pipe(
         Effect.flatMap(Fiber.join),
@@ -1074,28 +1076,46 @@ function unsignedCheckKey(config: McpServerConfig): string {
   return JSON.stringify([config.id, ...mcpFingerprintValues([{ ...config, enabled: true }])]);
 }
 
+function dropTexts(provider: AgentProvider, drop: McpServerDrop): string[] {
+  if (drop.reason !== "tools_left_out") return [dropText(provider, drop)];
+  const room = USER_ERROR_MESSAGE_LIMIT - dropText(provider, { ...drop, detail: "" }).length;
+  const lists: string[] = [];
+  for (const tool of drop.detail.split(", ")) {
+    const longer = `${lists.at(-1)}, ${tool}`;
+    if (lists.length > 0 && longer.length <= room) lists[lists.length - 1] = longer;
+    else lists.push(tool);
+  }
+  return lists.map((detail) => dropText(provider, { ...drop, detail }));
+}
+
 function dropText(provider: AgentProvider, drop: McpServerDrop): string {
   if (drop.reason === "failed_in_provider") return drop.detail;
   if (drop.reason === "unsupported_tool_name")
     return sourceText("error.backend.mcpServerToolNameUnsupported", {
-      provider: providerLabel(provider),
+      provider: agentProviderName(provider),
       name: drop.name,
       tool: drop.detail,
     });
   if (drop.reason === "unsupported_schema")
     return sourceText("error.backend.mcpServerToolSchemaUnsupported", {
-      provider: providerLabel(provider),
+      provider: agentProviderName(provider),
       name: drop.name,
       tool: drop.detail,
     });
+  if (drop.reason === "tools_left_out")
+    return sourceText("error.backend.mcpServerToolsLeftOut", {
+      provider: agentProviderName(provider),
+      name: drop.name,
+      tools: drop.detail,
+    });
   if (drop.reason === "schema_check_pending")
     return sourceText("error.backend.mcpServerToolCheckPending", {
-      provider: providerLabel(provider),
+      provider: agentProviderName(provider),
       name: drop.name,
     });
   if (drop.reason === "command_not_found" && isProgramPath(drop.detail))
     return sourceText("error.backend.mcpServerProgramMissing", { name: drop.name });
-  const names = { provider: providerLabel(provider), name: drop.name };
+  const names = { provider: agentProviderName(provider), name: drop.name };
   if (drop.reason === "failed_to_start") {
     const tool = refusedTool(drop);
     if (tool !== undefined) return sourceText("error.backend.mcpServerToolSchemaUnsupported", { ...names, tool });
@@ -1117,7 +1137,7 @@ const DROP_TEXT = {
 } as const satisfies Record<
   Exclude<
     McpServerDrop["reason"],
-    "failed_in_provider" | "unsupported_tool_name" | "unsupported_schema" | "schema_check_pending"
+    "failed_in_provider" | "unsupported_tool_name" | "unsupported_schema" | "tools_left_out" | "schema_check_pending"
   >,
   keyof SourceMessages
 >;

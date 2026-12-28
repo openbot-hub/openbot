@@ -184,6 +184,10 @@ export function useRowSwipe(
         if (dx > 10 && dx > dy) GestureStateManager.fail(event.handlerTag);
         else if (dy > 10) guardVertical.set(true);
       },
+      onTouchesUp: (event) => {
+        "worklet";
+        if (event.numberOfTouches === 0 && guardVertical.get()) GestureStateManager.deactivate(event.handlerTag);
+      },
     }),
     [guardOrigin, guardVertical],
   );

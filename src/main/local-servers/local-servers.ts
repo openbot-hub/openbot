@@ -16,10 +16,12 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import { registerSecretValue } from "@openbot/logging";
 import { followHostKeyHandovers } from "@openbot/team-client/host-key-handover";
+import type { HostLocalServerList } from "@openbot/team-client/team-admin-requests";
 import { Deferred, Duration, Effect, Exit, Fiber, Option, Schedule, Schema, Scope, Semaphore } from "effect";
 import { CLAUDE_USER_CONFIG_DIR_VARIABLE, claudeUserConfigDirectory } from "../../backend/claude-user-config";
 import { causeHelpers } from "../../backend/effect-boundary";
 import { stopWindowsProcessTree } from "../../backend/windows-process-tree";
+import { bundledLibraryEnvironment } from "../appimage-runtime-environment";
 import { AuthApiError } from "../central-auth-manager";
 import type { RemoteMemberRecord } from "../central-auth-records";
 import { isTransportFailure } from "../hosted-site-service";
@@ -109,6 +111,7 @@ function childEnvironment(
     if (name === "ELECTRON_RUN_AS_NODE" || name.startsWith("OPENBOT_DEV_")) continue;
     environment[name] = value;
   }
+  Object.assign(environment, bundledLibraryEnvironment());
   if (providerHomes.CLAUDE_CONFIG_DIR)
     environment[CLAUDE_USER_CONFIG_DIR_VARIABLE] = claudeUserConfigDirectory(environment);
   Object.assign(environment, providerHomes);
@@ -334,12 +337,6 @@ function allowedMarketplaceRead(
   }
 }
 
-export interface LocalServerListing {
-  serverId: string;
-  name: string;
-  published: boolean;
-}
-
 export interface LocalServersOptions {
   defaultServer?: { state: DefaultServer; owner: DefaultServerOwner; restartApp: () => void };
   registryPath: string;
@@ -436,7 +433,7 @@ export class LocalServers {
     return pids;
   }
 
-  list(): { servers: LocalServerListing[]; limit: number } {
+  list(): HostLocalServerList {
     return {
       servers: this.#registry.servers.flatMap((entry) =>
         entry.serverId

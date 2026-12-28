@@ -130,6 +130,13 @@ export const messages = {
   "settings.keepAwake.title": "Manter o computador ativo",
   "settings.keepAwake.description":
     "As rotinas rodam no horário enquanto o computador está ligado na tomada. A tela ainda pode desligar.",
+  "settings.keepAwakeOffer.title": "Manter o computador ativo enquanto está na tomada?",
+  "settings.keepAwakeOffer.body":
+    "Seu celular e os membros só acessam seus agentes enquanto este computador está ativo. A tela ainda pode desligar. Na bateria ou com a tampa fechada, o computador ainda pode entrar em repouso.",
+  "settings.keepAwakeOffer.accept": "Manter ativo",
+  "settings.keepAwakeOffer.decline": "Não, obrigado",
+  "settings.keepAwakeOffer.accepted":
+    "Este computador fica ativo enquanto está na tomada. Você pode mudar isso em Configurações > Como o app se comporta.",
   "settings.keepAwakeOnBattery.title": "Também na bateria",
   "settings.keepAwakeOnBattery.description":
     "Mantenha o computador acordado também na bateria. A bateria descarrega mais rápido.",
@@ -504,9 +511,6 @@ export const messages = {
   "settings.telemetryOff.confirm": "Desativar",
   "settings.tab.general.title": "Geral",
   "settings.tab.general.description": "Escolha como os chats funcionam e o que o OpenBot compartilha.",
-  "settings.tab.agents.title": "Agentes",
-  "settings.tab.agents.description":
-    "Escolha o que os agentes deste computador podem fazer quando você não define isso para um agente.",
   "settings.tab.notifications.title": "Notificações",
   "settings.tab.notifications.description": "Escolha como o OpenBot avisa você.",
   "settings.tab.voice.title": "Voz",
@@ -542,8 +546,6 @@ export const messages = {
   "settings.preferences.loadFailed": "Não foi possível carregar suas configurações.",
   "settings.preferences.saveFailed": "Não foi possível salvar esta configuração. Tente de novo.",
   "settings.agentSelect.placeholder": "Selecione um agente",
-  "settings.agentSelect.empty": "Sem agentes locais",
-  "settings.agentSelect.label": "Instalar para",
   "settings.disconnect.action": "Desconectar",
   "settings.disconnect.pending": "Desconectando…",
   "settings.mobileConnect.phones.title": "Seus celulares",
@@ -715,9 +717,9 @@ export const messages = {
     other: "Você paga por {count} planos. Cancele-os em Cobrança e aguarde o fim dos períodos pagos.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "Você é dono de {count} servidor que outras pessoas usam. Remova as outras pessoas ou passe o servidor para um novo dono.",
+    one: "Você é dono de {count} servidor que outras pessoas usam. Remova as outras pessoas em Configurações de servidor > Membros. Se “Transferir propriedade” aparecer ali, você também pode passar o servidor para um novo dono.",
     other:
-      "Você é dono de {count} servidores que outras pessoas usam. Remova as outras pessoas ou passe os servidores para novos donos.",
+      "Você é dono de {count} servidores que outras pessoas usam. Em cada servidor, remova as outras pessoas em Configurações de servidor > Membros. Se “Transferir propriedade” aparecer ali, você também pode passar esse servidor para um novo dono.",
   },
   "settings.profile.deletion.openBilling": "Abrir Cobrança",
   "settings.profile.deletion.action": "Excluir conta",
@@ -811,7 +813,7 @@ export const messages = {
   "settings.updates.actionFailed": "Falha ao atualizar o OpenBot.",
   "settings.updates.autoInstall.title": "Instalação automática de atualizações",
   "settings.updates.autoInstall.description":
-    "O OpenBot reinicia com uma atualização baixada quando os agentes estão ociosos. Os membros dos seus servidores são desconectados por pouco tempo.",
+    "O OpenBot reinicia com uma atualização baixada quando você não está no computador e os agentes estão ociosos. Ele espera enquanto houver texto não salvo e nunca pede uma senha. Os membros dos seus servidores são desconectados por pouco tempo.",
   "settings.updates.idleRestart.title": "Reiniciar o OpenBot",
   "settings.updates.idleRestart.relaunchDescription":
     "O OpenBot reinicia quando nenhum agente está trabalhando. As rotinas continuam sendo executadas até lá.",
@@ -842,9 +844,6 @@ export const messages = {
   "settings.hostedSites.deleting": "Apagando…",
   "settings.hostedSites.loadFailed": "Falha ao carregar os sites hospedados.",
   "settings.hostedSites.deleteFailed": "Falha ao apagar o site.",
-  "settings.hostedSites.reloadFailed": "Falha ao recarregar os sites hospedados.",
-  "settings.hostedServers.title": "Os seus servidores",
-  "settings.hostedServers.description": "Cada servidor tem os próprios agentes, arquivos e rotinas.",
   "settings.hostedServers.add": "Novo servidor",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU · {memory} GB de memória · {disk} GB de armazenamento",
   "settings.hostedServers.creating": "Criando servidor…",
@@ -933,11 +932,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "O idioma que você fala. Este modelo conhece só estes idiomas e não detecta o idioma sozinho.",
   "settings.voice.language.parakeetChoose":
-    "O Parakeet detecta sozinho o idioma falado. Se ele escrever no idioma errado, escolha seu idioma aqui. O ditado passa a usar o Whisper large-v3 turbo ({size}), e o texto só aparece depois que você para.",
+    "O Parakeet detecta sozinho o idioma falado. Se ele escrever no idioma errado, escolha o seu aqui. O inglês usa o Parakeet Unified EN ({englishSize}). O chinês e o cantonês usam o Qwen3-ASR ({chineseSize}), que detecta sozinho o idioma. Os outros idiomas usam o Whisper large-v3 turbo ({size}). Ambos só mostram o texto depois que você para.",
   "settings.voice.language.englishOnly":
     "O Bark reconhece só inglês. Para definir um idioma, use o Whisper, o Cohere ou o ElevenLabs.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "O Parakeet Unified reconhece só inglês. Para definir um idioma, use o Whisper, o Cohere ou o ElevenLabs.",
+  "settings.voice.language.parakeetEnglish":
+    "O Parakeet Unified reconhece só inglês. A opção automática usa o Parakeet TDT ({automaticSize}). O chinês e o cantonês usam o Qwen3-ASR ({chineseSize}), que detecta sozinho o idioma. Os outros idiomas usam o Whisper large-v3 turbo ({size}). Ambos só mostram o texto depois que você para.",
   "settings.voice.language.automatic": "Automático",
   "settings.voice.pause.title": "Pausa antes de enviar",
   "settings.voice.pause.description":
@@ -1106,7 +1105,8 @@ export const messages = {
   "settings.voice.languages.description":
     "Os modelos que conhecem bem esses idiomas aparecem primeiro, como sugeridos. A voz ao vivo do Codex também espera ouvir esses idiomas.",
   "settings.voice.languages.edit": "Editar idiomas preferidos",
-  "settings.voice.languages.dialogDescription": "O OpenBot sugere os modelos de voz que melhor conhecem esses idiomas.",
+  "settings.voice.languages.dialogDescription":
+    "O OpenBot sugere os modelos de voz que melhor conhecem esses idiomas. A voz ao vivo do Codex também espera ouvir esses idiomas.",
   "settings.voice.languages.search": "Pesquisar idiomas",
   "settings.voice.languages.chosen": "Seus idiomas",
   "settings.voice.languages.all": "Todos os idiomas",

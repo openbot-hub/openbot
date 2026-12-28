@@ -117,6 +117,9 @@ At each start of a release build (the AppImage, or an extracted AppImage), OpenB
 to its own file, and the entry starts that link. An update moves the link to the new AppImage, so
 the launcher path stays the same and the app menu opens the new version without a new sign-in.
 An extracted AppImage keeps an entry that starts another installed copy.
+When the AppImage file name has no version, such as the `openbot.appimage` of Gear Lever, and no other launcher starts it,
+the entry also has `TryExec` and `X-AppImage-Version`, so Gear Lever lists OpenBot. Launch options that you set in Gear
+Lever do not stay, because OpenBot writes the entry again at its next start.
 This lets an `openbot://` link - an invitation, or a plugin listing - open the app and gives the
 launcher an icon that stays after the app exits. The icon has the color from Settings > Appearance >
 Logo color. The entry names the icon `openbot`, so an icon theme
@@ -735,6 +738,7 @@ list of documents, text, data, and source files.
 - `~/OpenBot/Shared` — files intentionally shared between agents.
 - `~/OpenBot/Shared/Transfers` — managed message snapshots and generated files. Each transfer has
   an `.openbot-transfer.json` manifest with ownership, recipients, size, and SHA-256 metadata.
+- `~/OpenBot/Opened` — copies of chat files that were opened in another app, with the saved changes.
 - `~/OpenBot/Downloads` — embedded-browser downloads.
 - Electron `userData/openbot.db` — the canonical OpenBot event log and projections for agents,
   conversations, provider session bindings, queues, reactions, and attachment indexes.
@@ -776,7 +780,7 @@ over stdio. When the owner publishes OpenBot, its authenticated Team API stays o
 protocol v3 carries RPC, events, and binary files to desktop and mobile clients. Expo Go hosts the
 mobile `RTCPeerConnection` in a hidden Expo DOM component, so mobile uses the same encrypted transport
 without a custom native development build. The account flow connects to
-the configured HTTPS Cloudflare API. The client stores only an encrypted OpenBot session token. One-time codes expire after
+the configured HTTPS Cloudflare API. The client stores only encrypted OpenBot session tokens, one for each account that the user added. One-time codes expire after
 10 minutes and are stored only as hashes. A daily maintenance task removes expired or consumed
 authentication records from D1. The embedded browser uses a separate sandboxed Electron session and
 cannot access `window.openbot` or managed local attachments.

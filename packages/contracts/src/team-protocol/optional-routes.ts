@@ -4,6 +4,7 @@ import { AGENT_ACCESS_CODECS } from "./agent-access-v1";
 import { AGENT_ACTIVE_QUEUES_CODECS } from "./agent-active-queues-v1";
 import { AGENT_ADMIN_CODECS } from "./agent-admin-v1";
 import { AGENT_ARCHIVED_THREADS_CODECS } from "./agent-archived-threads-v1";
+import { AGENT_AUTO_CONTINUE_CODECS } from "./agent-auto-continue-v1";
 import { AGENT_BACKGROUND_WORK_STOP_CODECS } from "./agent-background-work-v1";
 import { AGENT_BACKUP_MODELS_CODECS } from "./agent-backup-models-v1";
 import { AGENT_BUILTIN_MEMORY_CODECS } from "./agent-builtin-memory-v1";
@@ -204,6 +205,7 @@ import { ROUTINE_CALENDAR_WORKFLOWS_CODECS } from "./routine-calendar-workflows-
 import { ROUTINE_CARDS_CODECS } from "./routine-cards-v1";
 import { ROUTINE_CHECK_SCRIPTS_CODECS } from "./routine-check-scripts-v1";
 import { ROUTINE_END_TIMES_CODECS } from "./routine-end-times-v1";
+import { ROUTINE_FAILURE_HOLDS_CODECS } from "./routine-failure-holds-v1";
 import { ROUTINE_FLOW_STOP_CODECS } from "./routine-flow-stop-v1";
 import { ROUTINE_FLOWS_CODECS } from "./routine-flows-v1";
 import { ROUTINE_MODELS_CODECS } from "./routine-models-v1";
@@ -443,6 +445,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...ROUTINE_MODELS_CODECS,
   ...THREAD_MODELS_CODECS,
   ...ROUTINE_PAUSE_REASONS_CODECS,
+  ...ROUTINE_FAILURE_HOLDS_CODECS,
   ...ROUTINE_RESULTS_CODECS,
   ...WEBHOOK_TESTS_CODECS,
   ...WEBHOOK_DOMAIN_CODECS,
@@ -489,6 +492,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...NOTIFICATION_RULES_CODECS,
   ...SIDEBAR_PINS_CODECS,
   ...AGENT_PLAN_CARD_CODECS,
+  ...AGENT_AUTO_CONTINUE_CODECS,
   ...AGENT_EMAIL_SEND_CODECS,
   ...AGENT_BUILTIN_MEMORY_CODECS,
   ...AGENT_MEMORY_SOURCE_CODECS,

@@ -30,12 +30,13 @@ import {
   requiredNumberColumn,
   requiredStringColumn,
 } from "../database/database-rows";
+import { withTransaction } from "../database/sqlite-transaction";
 import type { OpenBotDatabase } from "../openbot-database";
 import { webhookReceiptCutoff } from "../webhook-route-store";
 import { isShortenedInput } from "./shortened-input";
+import { WorkflowFailureNotices } from "./workflow-failure-notices";
 import { WorkflowQueueStore } from "./workflow-queue-store";
 import { AGENT_RUN_KEY_PREFIX, agentRunStarter, type WorkflowRunStarter } from "./workflow-run-starter";
-import { workflowTransaction } from "./workflow-transaction";
 
 export interface StoredWorkflowRun extends WorkflowRun {
   graph: WorkflowGraph;
@@ -54,6 +55,15 @@ export interface StoredWorkflowStep extends WorkflowStep {
   turnId: string | null;
   createdAt: string;
   sequence: number;
+}
+
+export function retriedStepIds(steps: readonly WorkflowStep[]): ReadonlySet<string> {
+  const ended = new Set(
+    steps.flatMap((step) =>
+      step.status === "failed" || step.status === "stopped" ? [`${step.nodeId}:${step.attempt}`] : [],
+    ),
+  );
+  return new Set(steps.filter((step) => ended.has(`${step.nodeId}:${step.attempt - 1}`)).map((step) => step.id));
 }
 
 const OPEN_STEP_STATUSES = ["running", "approval"] as const satisfies readonly WorkflowStepStatus[];
@@ -137,13 +147,13 @@ export interface WorkflowStepEnd {
 
 export class WorkflowRunStore {
   readonly #database: OpenBotDatabase;
-  readonly #createId: () => string;
   readonly queue: WorkflowQueueStore;
+  readonly failureNotices: WorkflowFailureNotices;
 
-  constructor(options: { database: OpenBotDatabase; createId?: () => string }) {
+  constructor(options: { database: OpenBotDatabase }) {
     this.#database = options.database;
-    this.#createId = options.createId ?? (() => crypto.randomUUID());
     this.queue = new WorkflowQueueStore(options);
+    this.failureNotices = new WorkflowFailureNotices(options.database);
   }
 
   startRun(
@@ -170,7 +180,7 @@ export class WorkflowRunStore {
           .get(input.workflowId),
       );
       if (!numbered) throw new Error("The workflow of a new run does not exist.");
-      const runId = this.#createId();
+      const runId = crypto.randomUUID();
       const at = now.toISOString();
       db.prepare(
         `INSERT INTO workflow_runs (run_id, workflow_id, number, trigger_node_id, from_node_id, source, scheduled_for,
@@ -224,7 +234,7 @@ export class WorkflowRunStore {
          ON CONFLICT(workflow_id, node_id, delivery_id) DO UPDATE SET status = excluded.status,
            reason = excluded.reason, run_id = excluded.run_id, received_at = excluded.received_at`,
       ).run(
-        this.#createId(),
+        crypto.randomUUID(),
         receipt.workflowId,
         receipt.nodeId,
         receipt.deliveryId,
@@ -261,6 +271,22 @@ export class WorkflowRunStore {
       this.#database.connection.prepare("SELECT idempotency_key FROM workflow_runs WHERE run_id = ?").get(runId),
     );
     return row ? agentRunStarter(requiredStringColumn(row, "idempotency_key")) : null;
+  }
+
+  requestRuns(agentId: string, requestId: string): { id: string; status: string }[] {
+    return databaseRows(
+      this.#database.connection
+        .prepare(
+          `SELECT run_id, idempotency_key, status FROM workflow_runs
+           WHERE idempotency_key LIKE '${AGENT_RUN_KEY_PREFIX}%' AND instr(idempotency_key, ?) > 0`,
+        )
+        .all(requestId),
+    ).flatMap((row) => {
+      const starter = agentRunStarter(requiredStringColumn(row, "idempotency_key"));
+      return starter?.agentId === agentId && starter.requestId === requestId
+        ? [{ id: requiredStringColumn(row, "run_id"), status: requiredStringColumn(row, "status") }]
+        : [];
+    });
   }
 
   openAgentRuns(): { starter: WorkflowRunStarter; awaitsApproval: boolean }[] {
@@ -457,7 +483,7 @@ export class WorkflowRunStore {
               ) ?? {},
               "attempt",
             );
-      const stepId = this.#createId();
+      const stepId = crypto.randomUUID();
       const at = now.toISOString();
       const ended = isOneOf(OPEN_STEP_STATUSES, input.status) ? null : at;
       db.prepare(
@@ -634,7 +660,7 @@ export class WorkflowRunStore {
   }
 
   #transaction<T>(work: () => T): T {
-    return workflowTransaction(this.#database, work);
+    return withTransaction(this.#database.connection, work);
   }
 }
 

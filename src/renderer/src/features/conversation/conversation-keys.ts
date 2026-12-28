@@ -26,6 +26,20 @@ export function promptRequestKey(turnId: string | undefined, requestId: string |
   return JSON.stringify([turnId, String(requestId)]);
 }
 
+export function typedPromptAnswersKey(serverId: string, ownerId: string, promptKey: string): string {
+  return JSON.stringify([agentConversationKey(serverId, ownerId), promptKey]);
+}
+
+export function typedPromptAnswersRequest(
+  answersKey: string,
+): { serverId: string; promptKey: string; requestId: string } | null {
+  const [conversation, promptKey]: string[] = JSON.parse(answersKey);
+  const serverId = conversation?.split("\0")[0];
+  if (serverId === undefined || promptKey === undefined) return null;
+  const [, requestId]: string[] = JSON.parse(promptKey);
+  return requestId === undefined ? null : { serverId, promptKey, requestId };
+}
+
 export function messagePromptRequestKey(message: {
   turnId?: string | undefined;
   questionPrompt?: { requestId: string | number } | undefined;

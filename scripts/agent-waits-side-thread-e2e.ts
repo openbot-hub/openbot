@@ -10,17 +10,17 @@ import {
   type ConversationMessage,
   isAgentEvent,
   isAgentTasksSnapshot,
+  parseRoutineRunConversationEventItemType,
   routineCardMessageId,
   routineReportMessageId,
   routineRunConversationEventItemType,
 } from "@openbot/contracts/ipc";
-import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { redactText } from "@openbot/logging";
 import { Effect } from "effect";
 import { projectChatMessages } from "../apps/mobile/src/features/chat/model/chat-messages";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
 import { deliveryPromptInput } from "../src/backend/agent/delivery-content";
 import { RoutineScheduler } from "../src/backend/agent/routine-scheduler";
-import type { OpenBotToolResponse } from "../src/backend/agent/routine-tools";
 import { AgentRoutineStore } from "../src/backend/agent-routine-store";
 import { AgentStore } from "../src/backend/agent-store";
 import { AgentTasks, AgentThreadLimitError } from "../src/backend/agent-tasks/agent-tasks";
@@ -33,6 +33,8 @@ import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { RoutineTimer } from "../src/backend/routine-timer";
 import { parseCreateRoutine } from "../src/main/ipc/agent-inputs";
 import { agentThreadModels } from "./agent-thread-models";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { toolResponseBody } from "./tool-response";
 
 interface DesktopRow {
   body: string;
@@ -65,35 +67,9 @@ const {
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "agent-waits-side-thread-e2e");
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
+const report: { passed: boolean; steps: E2eStep[] } = { passed: false, steps: [] };
 
-const report: { passed: boolean; steps: Step[] } = { passed: false, steps: [] };
-
-async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  try {
-    const value = await run();
-    report.steps.push({ name, passed: true, detail: value });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  }
-}
-
-function body(response: OpenBotToolResponse | null): { success: boolean; value: DynamicRecord } {
-  assert.ok(response, "AgentWaits answers the tool.");
-  const item = response.contentItems[0];
-  assert.ok(item && item.type === "inputText", "The answer is text.");
-  const value = JSON.parse(item.text);
-  assert.ok(isDynamicRecord(value), "The answer is a JSON object.");
-  return { success: response.success, value };
-}
+const step = makeStep(report.steps);
 
 const root = await mkdtemp(join(tmpdir(), "openbot-agent-waits-side-thread-"));
 const database = new OpenBotDatabase(join(root, "state"));
@@ -143,6 +119,7 @@ const waits = new AgentWaits({
       conversation.requireKnownAgent(agentId);
     },
     isSideThread: (agentId, taskId) => tasks.isSideThread(agentId, taskId),
+    wokenWaitClosed: () => null,
   },
 });
 const timer = new RoutineTimer(
@@ -170,7 +147,12 @@ const createScheduler = () =>
       syncMailboxMessages: () => {},
       listAgents: () => store.list(),
       excludedAgents: () => new Set(),
-      isRunning: () => false,
+      redactMcp: redactText,
+      awaitsRecovery: () => false,
+      continuedRunEnded: () => {},
+      hasOwnModel: () => false,
+      waitsForBackup: () => false,
+      endNoticeShown: () => Effect.void,
       usageLimited: () => false,
       routineThread: tasks.routineThread.bind(tasks),
       archiveFinishedRoutine: tasks.archiveFinishedRoutine.bind(tasks),
@@ -184,6 +166,19 @@ const createScheduler = () =>
     },
   });
 let scheduler = createScheduler();
+
+const createIdleRoutine = (agentId: string, name: string, instruction: string) =>
+  scheduler.create(
+    parseCreateRoutine({
+      agentId,
+      name,
+      instruction,
+      active: false,
+      timezone: "UTC",
+      schedule: { kind: "custom", expression: "0 9 * * *" },
+    }),
+    { recordConversationEvent: false },
+  );
 
 let turn = 0;
 
@@ -214,7 +209,7 @@ async function requestInTurn(
 }
 
 function awaitEvent(agentId: string, threadId: string, turnId: string, note: string) {
-  return body(
+  return toolResponseBody(
     waits.handleTool(
       {
         threadId,
@@ -264,17 +259,7 @@ try {
   const agent = await runCauseEffect(
     store.createAgent({ name: "Builder", description: "Waits for builds", avatarSeed: "side-wait", avatarHue: null }),
   );
-  const routine = scheduler.create(
-    parseCreateRoutine({
-      agentId: agent.id,
-      name: "Build finished",
-      instruction: "Check the result of the build.",
-      active: false,
-      timezone: "UTC",
-      schedule: { kind: "custom", expression: "0 9 * * *" },
-    }),
-    { recordConversationEvent: false },
-  );
+  const routine = createIdleRoutine(agent.id, "Build finished", "Check the result of the build.");
   const side = tasks.create(agent.id, "Run the long build", "user");
 
   const opened = await step("A side thread and the agent's own chat each open a wait", async () => {
@@ -284,8 +269,8 @@ try {
     const sideTurn = await requestInTurn(agent.id, "Build the release and tell me the result.", side.taskId);
     const fromSide = awaitEvent(agent.id, side.threadId, sideTurn, "Release build runs");
     assert.equal(fromSide.success, true, "await_event works in a side thread.");
-    assert.equal(waits.sideThreadOfWait(agent.id, String(fromSide.value.waitId)), side.taskId);
-    assert.equal(waits.sideThreadOfWait(agent.id, String(chat.value.waitId)), null);
+    assert.equal(waits.chatOfWait(agent.id, String(fromSide.value.waitId)), side.taskId);
+    assert.equal(waits.chatOfWait(agent.id, String(chat.value.waitId)), null);
     return { chatWait: String(chat.value.waitId), sideWait: String(fromSide.value.waitId) };
   });
 
@@ -355,8 +340,8 @@ try {
       "The run does the task.",
     );
     assert.equal(
-      waits.sideThreadOfWait(agent.id, opened.sideWait),
-      null,
+      waits.chatOfWait(agent.id, opened.sideWait),
+      undefined,
       "A script event does not take a side thread while its wake is pending.",
     );
     await finish(agent.id, [run.deliveryId, chatWakeId, sideWait.wakeDeliveryId]);
@@ -380,6 +365,49 @@ try {
     );
     await finish(agent.id, [run.deliveryId]);
     return { runDelivery: run.deliveryId };
+  });
+
+  await step("A script event that names a main-chat wait runs once, in the main chat", async () => {
+    const separate = scheduler.create(
+      parseCreateRoutine({
+        agentId: agent.id,
+        name: "Deploy finished",
+        instruction: "Check the result of the deploy.",
+        active: false,
+        timezone: "UTC",
+        schedule: { kind: "custom", expression: "0 9 * * *" },
+        runIn: "thread",
+      }),
+      { recordConversationEvent: false },
+    );
+    const deliveries: string[] = [];
+    for (const { id: routineId } of [routine, separate]) {
+      const run = await runCauseEffect(
+        scheduler.runWithPayload({
+          agentId: agent.id,
+          routineId,
+          payload: "exit 0",
+          source: "script",
+          waitId: opened.chatWait,
+        }),
+      );
+      assert.ok(run.deliveryId);
+      assert.equal(deliveryTask(run.deliveryId), null, "The run goes to the main chat.");
+      assert.deepEqual(mailbox.queuedDeliveryIds(agent.id), [run.deliveryId], "The run makes one turn.");
+      assert.deepEqual(
+        waits.wokenBy(run.deliveryId).map((wait) => wait.id),
+        [opened.chatWait],
+      );
+      const prompt = promptText(agent.id, run.deliveryId);
+      assert.ok(prompt.includes("Perform the task below now"), "The turn does the routine task.");
+      assert.ok(prompt.includes(opened.chatWait), "The same turn continues the wait.");
+      assert.ok(prompt.includes("When you close a wait, write the result"), "The turn answers a closed wait.");
+      assert.ok(!prompt.includes("Follow the notification conditions"), "The routine cannot silence that answer.");
+      await finish(agent.id, [run.deliveryId]);
+      deliveries.push(run.deliveryId);
+    }
+    assert.equal(threads.threadForRoutine(agent.id, separate.id), null, "The run opens no routine thread.");
+    return { deliveries };
   });
 
   await step("An archived side thread opens again when its wait wakes", async () => {
@@ -437,17 +465,7 @@ try {
       }),
     );
     const thread = tasks.create(owner.id, "Watch the nightly build", "user");
-    const deploy = scheduler.create(
-      parseCreateRoutine({
-        agentId: owner.id,
-        name: "Deploy finished",
-        instruction: "Check the deploy.",
-        active: false,
-        timezone: "UTC",
-        schedule: { kind: "custom", expression: "0 9 * * *" },
-      }),
-      { recordConversationEvent: false },
-    );
+    const deploy = createIdleRoutine(owner.id, "Deploy finished", "Check the deploy.");
     const chatTurn = await requestInTurn(owner.id, "Deploy the shop.");
     const chatWait = String(awaitEvent(owner.id, owner.threadId ?? "", chatTurn, "Shop deploy runs").value.waitId);
     const threadTurn = await requestInTurn(owner.id, "Tell me when the build ends.", thread.taskId);
@@ -525,17 +543,7 @@ try {
     const owner = await runCauseEffect(
       store.createAgent({ name: "Tester", description: "Tests routines", avatarSeed: "ended-run", avatarHue: null }),
     );
-    const check = scheduler.create(
-      parseCreateRoutine({
-        agentId: owner.id,
-        name: "Build check",
-        instruction: "Check the build.",
-        active: false,
-        timezone: "UTC",
-        schedule: { kind: "custom", expression: "0 9 * * *" },
-      }),
-      { recordConversationEvent: false },
-    );
+    const check = createIdleRoutine(owner.id, "Build check", "Check the build.");
     const routines = new AgentRoutineStore(database);
     const thread = tasks.create(owner.id, "Follow the build", "user");
     const start = async (source: "test" | "script" = "test") => {
@@ -610,17 +618,7 @@ try {
     assert.ok(promptText(owner.id, wakeOf(pausedWait) ?? "").includes("The run was stopped"));
     waits.cancel(owner.id, pausedWait);
 
-    const removed = scheduler.create(
-      parseCreateRoutine({
-        agentId: owner.id,
-        name: "Old check",
-        instruction: "Check the old build.",
-        active: false,
-        timezone: "UTC",
-        schedule: { kind: "custom", expression: "0 9 * * *" },
-      }),
-      { recordConversationEvent: false },
-    );
+    const removed = createIdleRoutine(owner.id, "Old check", "Check the old build.");
     const removedRef = { agentId: owner.id, routineId: removed.id };
     await runCauseEffect(scheduler.runWithPayload({ ...removedRef, payload: "", source: "test" }));
     const removedWait = await openWait("Check the old build.");
@@ -657,18 +655,7 @@ try {
     const owner = await runCauseEffect(
       store.createAgent({ name: "Overlap", description: "Overlaps runs", avatarSeed: "overlap-run", avatarHue: null }),
     );
-    const make = (name: string) =>
-      scheduler.create(
-        parseCreateRoutine({
-          agentId: owner.id,
-          name,
-          instruction: `Do ${name}.`,
-          active: false,
-          timezone: "UTC",
-          schedule: { kind: "custom", expression: "0 9 * * *" },
-        }),
-        { recordConversationEvent: false },
-      );
+    const make = (name: string) => createIdleRoutine(owner.id, name, `Do ${name}.`);
     const [build, lint] = [make("Build"), make("Lint")];
     const begin = async (deliveryId: string) => {
       await runCauseEffect(mailbox.markStarting(deliveryId));
@@ -694,9 +681,8 @@ try {
     };
     const wakeOf = (waitId: string) =>
       waits.list(owner.id).waits.find((wait) => wait.id === waitId)?.wakeDeliveryId ?? "";
-    const names = (deliveryId: string) => mailbox.getDelivery(deliveryId)?.delivery.sender;
     const routineOf = (deliveryId: string) => {
-      const sender = names(deliveryId);
+      const sender = mailbox.getDelivery(deliveryId)?.delivery.sender;
       return sender?.kind === "routine" ? sender.routineId : null;
     };
 
@@ -764,6 +750,126 @@ try {
     return { waits: waits.list(owner.id).waits.length };
   });
 
+  await step("A run that names a side-thread wait keeps its status in that thread (#42424)", async () => {
+    const owner = await runCauseEffect(
+      store.createAgent({ name: "Status", description: "Shows runs", avatarSeed: "wait-status", avatarHue: null }),
+    );
+    const thread = tasks.create(owner.id, "Follow the import", "user");
+    const event = createIdleRoutine(owner.id, "Import ended", "Check the import.");
+    const ref = { agentId: owner.id, routineId: event.id };
+    const mainThreadId = owner.threadId ?? "";
+    const stored = (threadId: string) =>
+      conversation.ensureSnapshot(owner.id, threadId).messages.filter((message) => message.routine || message.itemType);
+    const statusRows = (runId: string) =>
+      stored(thread.threadId).flatMap((message) => {
+        const line = parseRoutineRunConversationEventItemType(message.itemType);
+        return line?.runId === runId ? [line.status] : [];
+      });
+    const start = async () => {
+      const request = await requestInTurn(owner.id, "Tell me when the import ends.", thread.taskId);
+      const waitId = String(awaitEvent(owner.id, thread.threadId, request, "Import runs").value.waitId);
+      const run = await runCauseEffect(
+        scheduler.runWithPayload({ ...ref, payload: "exit 0", source: "script", waitId }),
+      );
+      assert.ok(run.deliveryId);
+      assert.equal(deliveryTask(run.deliveryId), thread.taskId);
+      assert.deepEqual(statusRows(run.id), [], "While the run waits, the routine message shows the queue.");
+      const turnId = `status-turn-${++turn}`;
+      await runCauseEffect(mailbox.markStarting(run.deliveryId));
+      await runCauseEffect(mailbox.markRunning(run.deliveryId, turnId));
+      const delivery = mailbox.getDelivery(run.deliveryId)?.delivery;
+      assert.ok(delivery);
+      scheduler.reconcileDeliveries(owner.id, [delivery]);
+      assert.deepEqual(statusRows(run.id), ["running"]);
+      assert.equal(scheduler.cards.route(run), null, "The run has no card of a routine thread.");
+      return { run, deliveryId: run.deliveryId, turnId };
+    };
+    const history = (runId: string) => scheduler.listRuns(ref).find((run) => run.id === runId)?.status;
+    const answer = (turnId: string) =>
+      conversation.withThreadTransaction(owner.id, thread.threadId, ({ threadId, snapshot }) => {
+        const message: ConversationMessage = {
+          id: `answer-${turnId}`,
+          turnId,
+          author: "assistant",
+          text: "The import ended.",
+          status: "completed",
+          createdAt: new Date().toISOString(),
+          itemType: "final_answer",
+        };
+        snapshot.messages.push(message);
+        snapshot.revision = database.persistConversationChanges({
+          agentId: owner.id,
+          threadId,
+          activeTurnId: turnId,
+          changedMessages: [message],
+          eventType: "e2e.answer",
+          detail: {},
+        });
+        return { result: undefined, snapshot };
+      });
+
+    const reported = await start();
+    answer(reported.turnId);
+    await endRun(owner.id, reported.deliveryId, "completed");
+    assert.deepEqual([statusRows(reported.run.id), history(reported.run.id)], [["succeeded"], "succeeded"]);
+
+    const failed = await start();
+    scheduler = createScheduler();
+    await endRun(owner.id, failed.deliveryId, "failed", "The provider stopped.");
+    assert.deepEqual([statusRows(failed.run.id), history(failed.run.id)], [["failed"], "failed"]);
+
+    const quiet = await start();
+    await endRun(owner.id, quiet.deliveryId, "completed");
+    assert.deepEqual(
+      [statusRows(quiet.run.id), history(quiet.run.id)],
+      [[], "succeeded"],
+      "A quiet run leaves no line.",
+    );
+
+    const stopped = await start();
+    await runCauseEffect(scheduler.stopRun({ ...ref, runId: stopped.run.id }));
+    assert.deepEqual([statusRows(stopped.run.id), history(stopped.run.id)], [["cancelled"], "cancelled"]);
+
+    const deleted = await start();
+    await runCauseEffect(scheduler.delete(ref));
+    assert.deepEqual(statusRows(deleted.run.id), ["cancelled"], "A deleted routine ends its line in the thread.");
+    assert.ok(
+      !stored(mainThreadId).some((message) => parseRoutineRunConversationEventItemType(message.itemType)),
+      "The main chat gets no line of these runs.",
+    );
+    return { rows: stored(thread.threadId).length };
+  });
+
+  await step("A run that names a wait of a workflow thread keeps its status in that thread (#42424)", async () => {
+    const owner = await runCauseEffect(
+      store.createAgent({ name: "Flow", description: "Builds workflows", avatarSeed: "flow-status", avatarHue: null }),
+    );
+    const thread = threads.create({
+      agentId: owner.id,
+      origin: "user",
+      title: "Release workflow",
+      titleSource: "agent",
+      workflowId: "workflow-status",
+    });
+    const event = createIdleRoutine(owner.id, "Build ended", "Check the build.");
+    const request = await requestInTurn(owner.id, "Tell me when the build ends.", thread.taskId);
+    const waitId = String(awaitEvent(owner.id, thread.threadId, request, "Build runs").value.waitId);
+    const run = await runCauseEffect(
+      scheduler.runWithPayload({ agentId: owner.id, routineId: event.id, payload: "exit 1", source: "script", waitId }),
+    );
+    assert.ok(run.deliveryId);
+    assert.equal(deliveryTask(run.deliveryId), thread.taskId);
+    await runCauseEffect(mailbox.markStarting(run.deliveryId));
+    await runCauseEffect(mailbox.markRunning(run.deliveryId, `workflow-status-turn-${++turn}`));
+    await endRun(owner.id, run.deliveryId, "failed", "The provider stopped.");
+    const statuses = (threadId: string) =>
+      conversation
+        .ensureSnapshot(owner.id, threadId)
+        .messages.flatMap((message) => parseRoutineRunConversationEventItemType(message.itemType)?.status ?? []);
+    assert.deepEqual([statuses(thread.threadId), statuses(owner.threadId ?? "")], [["failed"], []]);
+    return { status: "failed" };
+  });
+
   await step("The second step of a workflow run for one agent keeps its own state", async () => {
     const step = (id: string, second: number, status: "completed" | "failed"): ConversationMessage => ({
       id,
@@ -771,7 +877,7 @@ try {
       author: "user",
       source: "routine",
       text: `Do ${id}.`,
-      status: status === "failed" ? "failed" : "completed",
+      status,
       createdAt: new Date(Date.UTC(2026, 0, 5, 9, 0, second)).toISOString(),
       itemType: "routine",
       delivery: { id, status, position: null },
@@ -818,6 +924,11 @@ try {
     );
     const desktop = messages.map((message) => toAgentMessage(message));
     assert.equal(classicThreadRows(desktop, "codex").length, 2, "A thread shows each step.");
+    assert.deepEqual(
+      desktop.map((row) => row.actionMarker?.status),
+      ["succeeded", "failed"],
+      "A routine message shows how its turn ended.",
+    );
     assert.equal(routineRunTurnMessages(desktop, [{ body: "Step 2 failed.", turnId: "step-2-turn" }]).size, 1);
     return { markers: markers.length };
   });
@@ -898,7 +1009,7 @@ try {
     const opened = awaitEvent(agent.id, delegated.threadId, briefTurn, "Log check runs");
     assert.equal(opened.success, true, "await_event works in a side thread that the agent started.");
     const waitId = String(opened.value.waitId);
-    assert.equal(waits.sideThreadOfWait(agent.id, waitId), delegated.taskId);
+    assert.equal(waits.chatOfWait(agent.id, waitId), delegated.taskId);
     return { taskId: delegated.taskId, waitId };
   });
 
