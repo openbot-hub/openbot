@@ -1088,6 +1088,7 @@ export class DrainScheduler {
   }
 
   dispose(): void {
+    for (const attempt of this.#startAttempts.values()) Deferred.doneUnsafe(attempt.mcpServerWaitEnded, Effect.void);
     this.#startRetry.dispose();
     this.#replyRetry.dispose();
     this.#busyRetries.clear();

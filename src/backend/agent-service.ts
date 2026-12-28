@@ -911,6 +911,7 @@ function agentCreateKey(sender: ConversationMessageSender | undefined, operation
 }
 const MAX_SECTION_TEAMMATES = 32;
 const TASK_STOP_WAIT_MS = 15_000;
+const STOPPED_HANDOFF_START_WAIT_MS = 10_000;
 const FEEDBACK_SENT_CHECK_MS = 75_000;
 const IDLE_THREAD_SWEEP_INTERVAL_MS = 60 * 60_000;
 const RETENTION_FIRST_RUN = Duration.minutes(5);
@@ -4555,6 +4556,23 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         found.waiting || [...turnIds].some((turnId) => openWork.has(turnId) || this.#turn.selfStartedTurnOpen(turnId)),
     };
   }
+
+  readonly stopHandoff = Effect.fn("AgentService.stopHandoff")(function* (
+    this: AgentService,
+    agentId: string,
+    deliveryId: string,
+  ) {
+    const read = () => this.#mailbox.getDelivery(deliveryId)?.delivery;
+    const found = read();
+    const starts = found?.status === "starting" && !found.turnId ? this.#drain.endStarts([deliveryId]) : undefined;
+    if (starts)
+      yield* Effect.interruptible(starts).pipe(Effect.ignore, Effect.timeoutOption(STOPPED_HANDOFF_START_WAIT_MS));
+    const current = read();
+    if (current?.status === "queued") return yield* this.cancelQueuedMessage(agentId, deliveryId);
+    if (current?.status !== "starting" && current?.status !== "running") return;
+    if (current.turnId) return yield* this.interruptHandoff(agentId, deliveryId, current.turnId);
+    return yield* this.cancelQueuedMessage(agentId, deliveryId);
+  }).bind(this);
 
   interruptHandoff(agentId: string, deliveryId: string, turnId: string): Effect.Effect<void, AgentLifecycleFailed> {
     const taskId = this.#mailbox.taskIdForDelivery(deliveryId);
