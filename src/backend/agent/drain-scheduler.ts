@@ -136,6 +136,7 @@ export const OTHER_WORK_HOLDS: ReadonlySet<string> = new Set([
   "compaction",
   "routine",
 ]);
+const OWN_LANE_HOLDS: ReadonlySet<string> = new Set(["drain-running", "active-turn"]);
 const PROVIDER_SESSION_BUSY_RETRY_MS = 15_000;
 const PROVIDER_SESSION_BUSY_RETRY_MAX_MS = 2 * 60_000;
 const STOPPED_TURN_RECHECK_MS = 5_000;
@@ -627,9 +628,15 @@ export class DrainScheduler {
       (moveFailed ? this.waitsForMissingSignIn(lane.agentId) : waits && !this.#mayFailOver(lane, this.#ownRun(lane)))
     )
       this.#hooks.signInWait(lane.agentId, provider);
-    if (!waits || this.#reportedHolds.get(key) === reason) return;
-    this.#reportedHolds.set(key, reason);
-    if (reason === "endpoint-reload" || reason === "stopped-turn") this.#mailboxSync.emitQueue(lane.agentId);
+    const reported =
+      reason === "machine" ? `machine:${this.#memory.mayDrain()}:${this.#memory.turnLimitChosen()}` : reason;
+    const previous = this.#reportedHolds.get(key);
+    if (!waits || previous === reported) return;
+    this.#reportedHolds.set(key, reported);
+    const shownHoldMayChange =
+      !OWN_LANE_HOLDS.has(reported) || (previous !== undefined && !OWN_LANE_HOLDS.has(previous));
+    if (reason === "endpoint-reload" || (lane.taskId === null && shownHoldMayChange))
+      this.#mailboxSync.emitQueue(lane.agentId);
     const working =
       reason === "active-turn" && lane.taskId === null ? this.#conversation.workingSnapshot(lane.agentId) : undefined;
     const channelId = laneChannelId(lane.taskId);
@@ -743,6 +750,10 @@ export class DrainScheduler {
 
   ownChatHold(agentId: string): string | null {
     return this.#heldBy({ agentId, taskId: null });
+  }
+
+  ownChatQueueHold(agentId: string): string | null {
+    return this.#mailbox.nextQueued(agentId, null) ? this.laneHold(agentId, null) : null;
   }
 
   taskHold(agentId: string, taskId: string): string | null {

@@ -45,7 +45,7 @@ if (process.argv[2] === "--version") {
 }
 const log = (entry) => fs.appendFileSync(process.env.FAKE_AGY_LOG, JSON.stringify(entry) + NL);
 const write = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + NL);
-const MODELS = ["gemini-quota-a", "gemini-quota-b", "gemini-quota-c", "gemini-quota-d", "gemini-quota-e", "gemini-spent", "gemini-rate", "gemini-rate-b", "gemini-net", "gemini-gone", "gemini-gone-b", "gemini-gone-c", "gemini-gone-d", "gemini-license", "gemini-license-long", "gemini-credits-a", "gemini-credits-b", "gemini-lost", "gemini-lost-b", "gemini-lost-c", "gemini-reset", "gemini-locked-a", "gemini-locked-b", "gemini-parallel", "gemini-asker", "gemini-reply-a", "gemini-reply-b", "gemini-reply-c", "gemini-reply-q", "gemini-open-a", "gemini-open-b", "gemini-open-c", "gemini-open-d", "gemini-open-e", "gemini-open-f", "gemini-open-g", "gemini-open-h", "gemini-forbidden", "gemini-forbidden-page", "gemini-location-a", "gemini-location-b", "gemini-location-c", "gemini-location-d", "gemini-location-e", "gemini-location-f", "gemini-location-g", "gemini-location-h", "gemini-location-i", "gemini-flash", "gemini-quota-held", "gemini-rate-held", "gemini-rate-act"];
+const MODELS = ["gemini-quota-a", "gemini-quota-b", "gemini-quota-c", "gemini-quota-d", "gemini-quota-e", "gemini-quota-pool", "gemini-quota-reason", "gemini-quota-reason-b", "gemini-spent", "gemini-rate", "gemini-rate-b", "gemini-net", "gemini-gone", "gemini-gone-b", "gemini-gone-c", "gemini-gone-d", "gemini-license", "gemini-license-long", "gemini-credits-a", "gemini-credits-b", "gemini-lost", "gemini-lost-b", "gemini-lost-c", "gemini-reset", "gemini-locked-a", "gemini-locked-b", "gemini-parallel", "gemini-asker", "gemini-reply-a", "gemini-reply-b", "gemini-reply-c", "gemini-reply-q", "gemini-open-a", "gemini-open-b", "gemini-open-c", "gemini-open-d", "gemini-open-e", "gemini-open-f", "gemini-open-g", "gemini-open-h", "gemini-forbidden", "gemini-forbidden-page", "gemini-location-a", "gemini-location-b", "gemini-location-c", "gemini-location-d", "gemini-location-e", "gemini-location-f", "gemini-location-g", "gemini-location-h", "gemini-location-i", "gemini-flash", "gemini-quota-held", "gemini-rate-held", "gemini-rate-act"];
 const servers = new Map();
 const models = { availableModels: MODELS.map((modelId) => ({ modelId, name: modelId })) };
 const current = new Map();
@@ -176,7 +176,12 @@ function handle(message) {
     if (quota) {
       if (text.includes("ACT-FIRST") && model !== "gemini-spent")
         update(params.sessionId, { sessionUpdate: "tool_call", toolCallId: "read-" + Date.now(), title: "Read notes.txt", kind: "read", status: "completed", rawInput: { path: "notes.txt" } });
-      update(params.sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: NL + "\u26A0 Usage Limit Reached" + NL + NL + "You have reached your current quota for this period. Your limit will reset in 6 days, 22 hours." } });
+      const notice = model === "gemini-quota-pool"
+        ? "\u26A0 RESOURCE_EXHAUSTED (code 429): Quota pool exhausted. Contact your administrator to enable overages."
+        : model.startsWith("gemini-quota-reason")
+          ? "\u26A0 Agent execution error: agent executor error: Error 429, Message: You have no more requests for this model., Status: RESOURCE_EXHAUSTED, Details: [map[@type:type.googleapis.com/google.rpc.ErrorInfo domain:cloudcode-pa.googleapis.com reason:QUOTA_EXHAUSTED]]"
+          : "\u26A0 Usage Limit Reached" + NL + NL + "You have reached your current quota for this period. Your limit will reset in 6 days, 22 hours.";
+      update(params.sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: NL + notice } });
       return write({ id: message.id, result: { stopReason: "end_turn" } });
     }
     update(params.sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Done." } });
@@ -394,6 +399,8 @@ try {
   for (const [name, model, automatic] of [
     ["quota after work, switch without asking", "gemini-quota-b", true],
     ["quota after work, ask before switching", "gemini-quota-c", false],
+    ["exhausted quota pool after work, switch without asking", "gemini-quota-pool", true],
+    ["429 with an exhausted quota after work, ask before switching", "gemini-quota-reason", false],
   ] as const) {
     const after = await runCase(name, model, automatic, "ACT-FIRST QUOTA-NOW");
     assert.deepEqual(
@@ -749,16 +756,18 @@ try {
   const heldBackup = await runCase("quota on a backup model", "gemini-quota-held", true, "QUOTA-NOW");
   heldBackup.passed = true;
 
-  {
-    const name = "rate limit while the backup model is held";
+  for (const [name, model, text] of [
+    ["rate limit while the backup model is held", "gemini-rate-held", "RATE-NOW"],
+    ["exhausted quota while the backup model is held", "gemini-quota-reason-b", "QUOTA-NOW"],
+  ] as const) {
     const agent = await createIdleAgent({
       name,
-      model: "gemini-rate-held",
-      description: "Checks a rate limit while the backup is held.",
+      model,
+      description: "Checks a limit while the backup is held.",
       order: ["gemini-quota-held"],
     });
     const since = events.length;
-    const receipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "RATE-NOW" }));
+    const receipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
     const deliveryId = receipt.deliveries[0]?.id;
     assert.ok(deliveryId, `${name}: the message has a delivery`);
     await waitFor(
@@ -778,7 +787,7 @@ try {
     };
     report.cases.push(result);
     assert.notEqual(run.status, "cancelled", `${name}: a routine that skips at a usage limit still runs`);
-    assert.equal(result.errors, 0, `${name}: no usage limit notice shows for a rate limit`);
+    assert.equal(result.errors, 0, `${name}: no usage limit notice shows while the message waits`);
     await runCauseEffect(agents.cancelQueuedMessage(agent.id, deliveryId));
     result.passed = true;
   }
