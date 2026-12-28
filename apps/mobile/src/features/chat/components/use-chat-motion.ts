@@ -101,15 +101,16 @@ export function useChatMotion(
     {
       onStart: (event) => {
         "worklet";
+        const gestureMovesKeyboard = event.duration < 0;
         if (event.height > 0) {
           cancelAnimation(keyboardHeight);
           cancelAnimation(keyboardProgress);
           keyboardDismissed.set(false);
           if (keyboardFreeze.get()) scheduleOnRN(releaseSendFreeze);
-        } else {
+        } else if (!gestureMovesKeyboard) {
           keyboardDismissed.set(true);
           const timing = {
-            duration: Math.max(0, event.duration),
+            duration: event.duration,
             easing: Easing.out(Easing.cubic),
             reduceMotion: ReduceMotion.System,
           };
