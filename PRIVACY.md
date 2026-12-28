@@ -3107,10 +3107,11 @@ that agent's provider, the same as any other message content.
 **Use signed-in browser profiles** in Settings > Computer Use is on by default.
 All agents with Computer Use on this computer can use your open Chrome profiles and other
 supported browsers. This includes agents you let control this computer from a joined server.
-The driver can enable remote debugging and approve the connection in Chrome. An agent can read
-private pages and act with your signed-in accounts. Page content the agent reads goes to its
-provider. OpenBot does not copy the profile into its own browser. Turn the switch off to close
-the driver's connections and prevent new profile connections. This does not sign you out of Chrome.
+The driver connects only after you turn on remote debugging in the browser. When Chrome asks, you
+approve the connection. Then an agent can read private pages and act with your signed-in accounts.
+Page content the agent reads goes to its provider. OpenBot does not copy the profile into its own
+browser. Turn the switch off to close the driver's connections and prevent new profile connections.
+This does not sign you out of Chrome.
 
 The driver is third-party software with its own product analytics, which its vendor turns on by
 default and which are not OpenBot's. They would send the driver version, the operating system, a

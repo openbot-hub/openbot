@@ -1457,9 +1457,8 @@ OpenCode adds its own system prompt, tools, skill listing and Code Mode catalog 
 agent. `opencode-agent-defaults.ts` denies the parts that an OpenBot agent does not use: the
 `question` tool (OpenBot has `ask_user`), the `opencode_list_mcp_resources` and
 `opencode_read_mcp_resource` tools (each request is smaller without them; the Computer Use driver
-serves its guide as a resource, so the instructions send an OpenCode agent to its `get_guide` tool
-instead), and the `report` and
-`opencode` skills. These rules go in an `OPENCODE_CONFIG` file in the provider state folder, not in
+serves its guide as a resource, so the instructions give an OpenCode agent the steps instead), and the
+`report` and `opencode` skills. These rules go in an `OPENCODE_CONFIG` file in the provider state folder, not in
 `OPENCODE_CONFIG_CONTENT`, so a rule in the project's `opencode.json` comes after them and wins. The
 global config (the XDG folder and `OPENCODE_CONFIG_DIR`) comes before that file, so the driver leaves
 out each rule that a global name or pattern matches, also in an agent's rules. The global catch-all `"*"` only sets how OpenCode asks for tools and does not count.

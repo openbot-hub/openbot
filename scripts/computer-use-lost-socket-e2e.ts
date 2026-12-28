@@ -26,9 +26,9 @@ const AGENT = "agent-1";
 const OTHER_AGENT = "agent-2";
 const WORKED_THEN_HELD = {
   steps: [{ press_key: {} }, { press_key: {} }],
-  script_calls: [
-    { op: "press_key", ok: true },
-    { op: "press_key", ok: false },
+  step_results: [
+    { tool: "press_key", ok: true },
+    { tool: "press_key", ok: false },
   ],
 };
 
@@ -90,21 +90,19 @@ const server = createServer((socket) => {
       const send = () => socket.write(JSON.stringify({ ok: true, result }) + "\\n");
       if (request.args?.hangs) desktopHeld = true;
       if (request.args?.half) socket.write('{"ok":true,');
-      if (request.args?.script_calls) {
-        const text = (call) => (call.ok ? "" : HELD);
-        const calls = request.args.script_calls.map((call) => ({ ...call, detail: text(call) }));
-        const steps = request.args.script_calls.map((call) => ({ tool: call.op, ok: call.ok, message: text(call) }));
-        const failed = request.name === "run_steps" && steps.some((step) => !step.ok);
+      if (request.args?.step_results) {
+        const steps = request.args.step_results.map((step) => ({ ...step, message: step.ok ? "" : HELD }));
+        const failed = steps.some((step) => !step.ok);
         const answer = {
           content: [{ type: "text", text: failed ? HELD : "ok" }],
-          structuredContent: request.name === "run_steps" ? { steps } : { calls },
+          structuredContent: { steps },
           isError: failed,
         };
         socket.write(JSON.stringify({ ok: true, result: answer }) + "\\n");
         continue;
       }
-      if (request.name === "run_script" && desktopHeld) {
-        socket.write(JSON.stringify({ ok: true, result: { content: [{ type: "text", text: "script timed out" }], isError: true } }) + "\\n");
+      if (request.name === "run_steps" && desktopHeld) {
+        socket.write(JSON.stringify({ ok: true, result: { content: [{ type: "text", text: "steps timed out" }], isError: true } }) + "\\n");
         continue;
       }
       if (request.name === "press_key" && desktopHeld) {
@@ -139,7 +137,7 @@ interface DriverCallArguments {
   refused?: boolean;
   shows_refusal?: boolean;
   takes_ms?: number;
-  script_calls?: { op: string; ok: boolean }[];
+  step_results?: { tool: string; ok: boolean }[];
   steps?: { press_key: Record<string, never> }[];
   text?: string;
 }
@@ -626,25 +624,31 @@ async function inputChecks(): Promise<Record<string, boolean>> {
     await restarted(2);
 
     rig.skew(600_000);
-    await callDriver(address, "run_script", { hangs: true });
+    await callDriver(address, "run_steps", { steps: [{ press_key: {} }], hangs: true });
     await callDriver(address, "press_key", { refused: true });
-    await callDriver(address, "run_script", { script_calls: [{ op: "press_key", ok: true }] });
+    await callDriver(address, "run_steps", {
+      steps: [{ press_key: {} }],
+      step_results: [{ tool: "press_key", ok: true }],
+    });
     rig.skew(31_000);
     await callDriver(address, "press_key", { refused: true });
     await delay(CHECK_MS * 5);
-    assert(rig.spawns() === 3, "The driver restarted although the input of a script worked.");
-    for (const tool of ["run_script", "run_steps"]) {
+    assert(rig.spawns() === 3, "The driver restarted although the input of a step worked.");
+    for (let round = 0; round < 2; round += 1) {
       rig.skew(31_000);
-      await callDriver(address, tool, { ...WORKED_THEN_HELD });
+      await callDriver(address, "run_steps", { ...WORKED_THEN_HELD });
     }
     await delay(CHECK_MS * 5);
     assert(rig.spawns() === 3, "The driver restarted although an input worked before the refusal.");
     rig.skew(20_000);
-    await callDriver(address, "run_script", { script_calls: [{ op: "get_window_state", ok: true }] });
+    await callDriver(address, "run_steps", { step_results: [{ tool: "get_window_state", ok: true }] });
     rig.skew(11_000);
-    await callDriver(address, "run_script", { script_calls: [{ op: "press_key", ok: false }] });
+    await callDriver(address, "run_steps", {
+      steps: [{ press_key: {} }],
+      step_results: [{ tool: "press_key", ok: false }],
+    });
     await restarted(3);
-    assert((await callDriver(address, "press_key")).includes("pid "), "Input did not work after a stuck script.");
+    assert((await callDriver(address, "press_key")).includes("pid "), "Input did not work after stuck steps.");
 
     const linuxAddress = socketOf(linux.runtime.mcpServerForProviders(AGENT));
     const linuxStuck = callDriver(linuxAddress, "press_key", { hangs: true }).catch(() => "closed");
@@ -660,8 +664,8 @@ async function inputChecks(): Promise<Record<string, boolean>> {
       clickBehindACallThatWaitsForTheUserKeepsItsAnswer: true,
       clickBehindTheTextOfAnotherAgentKeepsItsAnswer: true,
       oneRefusalDoesNotRestartDriver: true,
-      refusedInputAfterAStuckScriptRestartsDriver: true,
-      aScriptCountsByItsOwnInputCalls: true,
+      refusedInputAfterStuckStepsRestartsDriver: true,
+      stepsCountByTheirOwnInput: true,
       inputThatWorkedBeforeARefusalResetsTheCount: true,
       inputRestartIsWindowsOnly: true,
     };
@@ -689,7 +693,11 @@ async function openAgentSession(): Promise<Record<string, boolean | string>> {
   });
   const client = new Client({ name: "computer-use-lost-socket-e2e", version: "1" }, { capabilities: {} });
   const screenSize = async () => {
-    const result = await client.callTool({ name: "get_screen_size", arguments: {} }, undefined, { timeout: 10_000 });
+    const result = await client.callTool(
+      { name: "get_desktop_state", arguments: { metadata_only: "display" } },
+      undefined,
+      { timeout: 10_000 },
+    );
     return result.isError !== true;
   };
   try {

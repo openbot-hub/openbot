@@ -256,8 +256,8 @@ service of macOS itself is blocked.
 On Windows the driver sends one input action at a time. When the window in front does not respond, the
 driver can wait for it with no limit, and then all later input waits too (#41320, trycua/cua#8363). So
 `InputWatch` (`src/main/cua-driver-input-watch.ts`) limits each input call that the driver holds: 30 s,
-60 s for `invoke_menu`, 120 s for `run_steps`, the time limit of the script plus 15 s for `run_script`,
-and more for long `type_text`, always below the 150 s limit of the `mcp` proxy. Only the call
+60 s for `invoke_menu`, 120 s for `run_steps`, and more for long `type_text`, always below the 150 s
+limit of the `mcp` proxy. Only the call
 that became first on its connection the longest time ago counts, because the others can wait behind it. The clock counts ticks, so computer sleep
 does not use up the limit. Calls to `browser_*` tools have no limit, because they can wait for the user.
 At the limit the tap answers the call: the result is unknown, look at the window first. OpenBot never
@@ -305,17 +305,15 @@ OpenBot draws the agent cursor in its own per-display overlays for every display
 runtime starts `serve` with `--no-overlay`. The driver's overlay covers only the main display and
 cannot follow a display connected after startup. Keeping cursor ownership in OpenBot lets the
 highlight controller add, resize, and remove display overlays without restarting the daemon or
-changing provider sessions. The tap removes the driver's own cursor tools (`move_cursor`,
-`set_agent_cursor_*` and `get_agent_cursor_state`) from the tool list: with `--no-overlay` they
-change nothing on the screen, and on macOS they refuse. `move_cursor` also offers several driver
-cursors (`cursor_id`), which OpenBot does not draw, and a desktop scope that moves the user's real
-pointer. An agent that the user asked to show more cursors used both and took the user's pointer
-(#19198). OpenBot draws its one cursor at each `click` and `scroll`. A `click` or a `scroll` aimed at a window names a pixel of that window's last
+changing provider sessions. The tap removes the driver's own cursor tools (`set_agent_cursor` and
+`get_agent_cursor_state`) from the tool list: with `--no-overlay` they change nothing on the screen, and
+on macOS they refuse. An agent that the user asked to show more cursors used such tools and took the
+user's pointer (#19198). `hover` stays in the list. OpenBot draws its one cursor at each `click` and `scroll`. A `click` or a `scroll` aimed at a window names a pixel of that window's last
 `get_window_state` screenshot, not a desktop point. The tap keeps the `screenshot_width` of each
 window from that answer and saves it with the point when the click passes. The cursor goes to the
 window's top-left corner plus the point times the window width divided by that screenshot width,
-as the driver computes it. A click that OpenBot cannot place (no `window_id`, a point in a `zoom`
-image, or no screenshot width yet) removes the cursor. A window that is not in `list_windows` gets
+as the driver computes it. A click that OpenBot cannot place (no `window_id`,
+or no screenshot width yet) removes the cursor. A window that is not in `list_windows` gets
 no cursor.
 The driver tells agents to act through `run_steps`, which runs its steps inside the daemon, so the
 tap reads the steps of that call in order, each as its own call. A step without a window gets the
@@ -332,7 +330,7 @@ compositor for `zwlr_layer_shell_v1` at startup. When the compositor has it (Hyp
 and the driver draws the cursor on a layer-shell surface on each output (#20933). The driver never
 starts its X11 overlay while `WAYLAND_DISPLAY` is set. This cursor has the driver's look, and no rim
 marks the window. The compositor draws it into the outputs, so desktop captures show it. The cursor
-tools, `move_cursor` included, stay hidden: the driver draws the cursor at each `click` and
+tools stay hidden: the driver draws the cursor at each `click` and
 `scroll`. When the compositor does not have it, as on GNOME, or the request fails, `serve` keeps
 `--no-overlay`, and the agent instructions say that no cursor shows, so that the agent tells the
 user in one plain sentence. The driver's GNOME Shell helper is not used, so the instructions always
@@ -678,34 +676,28 @@ switch. The agent uses `get_browser_state` and follows the driver's setup reques
 `browser_prepare` with the same process, window and session and the `existing_profile` strategy.
 On a shared computer, this call can use up to 60 seconds of unused approval time in addition
 to the usual 90 seconds. The host deadline stays the same.
-The driver can enable remote debugging in Chrome. It checks which process owns the connection.
+Only the person can turn on remote debugging and answer the Chrome prompt. The driver checks which process owns the connection.
 The agent must stop on refusal. Turning the switch off closes the connection and prevents a new
 attachment. It does not sign the user out.
 
-To turn remote debugging on, the driver opens a setup tab and must recognize the tab strip and the
-address field. It refuses with `browser_wrong_target_refused` when it cannot, for example with side
-tabs on Windows (trycua/cua#8860), a large side panel on macOS (#36100), or the Chrome address bar that
-has its text input in the "Omnibox Popup" page (`WebUIOmniboxFullPopup`, #39813). The driver's own hint then
-points to another window, which does not help. `withBrowserSetupHint`
-(`src/main/cua-driver-browser-setup.ts`) replaces that hint in the answer: the agent asks the person
-to turn on remote debugging at `chrome://inspect/#remote-debugging`, then tries one more time. The
-driver opens no setup tab when remote debugging is already on, so the tab layout has no effect. The
-driver also does not turn it off at the end, so the hint says how the person can. The tap runs on the
-computer that has the browser, so an agent on a joined server gets the same hint.
+Remote debugging must be on in that browser. When it is off, the driver refuses with the reason
+`remote_debugging_off` and names the settings page. It does not change the setting. `withBrowserSetupHint`
+(`src/main/cua-driver-browser-setup.ts`) puts the next step in the answer: the agent asks the person to
+turn on the option at `chrome://inspect/#remote-debugging`, never selects it itself, and then tries one
+more time. The driver also does not turn it off at the end, so the hint says how the person can. The tap
+runs on the computer that has the browser, so an agent on a joined server gets the same hint.
 
-The same refusal after the person turned remote debugging on means that the driver found no connection to
-that browser. For example, the option is off there, or the driver looked in a different profile folder: it
-knows only the folder of the normal edition, not Chrome Beta, Dev or Canary. The tap keeps no record of the first
-try, so the hint covers both cases: after a failed retry, the agent asks the person to check "Server
-running at:" and the edition, and does not try again by itself (#39813).
+The same refusal after the person turned the option on means that the driver found no connection to that
+browser. For example, the driver looked in a different profile folder: it knows only the folder of the
+normal edition, not Chrome Beta, Dev or Canary. The tap keeps no record of the first try, so the hint
+covers both cases: after a failed retry, the agent asks the person to check "Server running at:" and the
+edition, and does not try again by itself (#39813).
 
 Chrome shows "Allow remote debugging?" on its last active window, not on the window that the agent
-uses. It keeps the prompt open after the connection closes, so each try can add one more. The driver on
-Windows looks for the prompt only in the window of the agent. When nobody answers in 2 minutes, the
-driver always says that it closed the prompt, also when `abandoned_consent_prompt.closed` in the detail
-is `false` (#36324). `withBrowserSetupHint` then corrects the text and removes the automatic retry: the
-agent finds the prompts with `list_windows`, and asks the person to cancel them before one more try.
-The detail can be inside `cause` when the driver also turned remote debugging on.
+uses. It keeps the prompt open after the connection closes, so each try can add one more. When nobody
+answers, the driver refuses with the reason `browser_consent_unanswered`. The hint then tells the agent to
+find the prompts with `list_windows`, to ask the person to answer or cancel them, and never to answer one
+itself (#36324).
 
 On Windows, the driver finds the page of a window by its position. Its calculation differs from Chromium when
 displays have a different scale and align at the bottom or right edge. No position matches then, so the driver
@@ -717,8 +709,7 @@ does not connect, the agent uses the window tools. A `windows_share_frame` refus
 
 On macOS, run `bun run prepare:cua-driver` and `bun scripts/computer-use-chrome-e2e.ts`.
 The check opens a temporary Chrome profile with a local test sign-in. It checks refusal, access,
-persistence and revocation. Add `--allow-mutations` to let the driver enable remote debugging
-in the test window. The report is `.openbot-build/computer-use-chrome/report.json`.
+persistence and revocation. The test window starts with remote debugging on. The report is `.openbot-build/computer-use-chrome/report.json`.
 
 ### One session for each agent
 
@@ -763,7 +754,7 @@ during a move, the next move starts with the current speed and direction, so the
 does not stop. The overlay draws the cursor relative to its window rim, so it moves with a window
 that the user drags and does not start a new move. When the cursor goes, it fades out at its last
 place. When it comes back, it moves from that place. A small ring in the agent color shows a press:
-a `click` or an element action, not `move_cursor` or `scroll`. The tap time of the press goes to the
+a `click` or an element action, not `hover` or `scroll`. The tap time of the press goes to the
 overlay as `pressedAt`, so a second click at the same point shows a second ring, and a ring after a
 move shows only when the cursor arrives. With reduced motion, the cursor jumps and shows no ring.
 
@@ -778,14 +769,8 @@ baseline.
 On Windows, the driver sends a foreground click and then checks which window is in front. It accepts
 the target, or a window that Windows links to the target as its owner. A dropdown or a dialog with no
 such link gives `foreground_unavailable: ... was not foreground after the click`, although the click
-worked (#9666, upstream trycua/cua#2681). Driver 0.86.0 still does this. `withClickSentLead`
-(`src/main/cua-driver-structured-text.ts`) puts the facts before this one driver message: the click was
-sent, the new window is often what the click opened, and `get_window_state` of the target cannot show
-it, so the agent must call `get_desktop_state` before it clicks again. The facts come first, because
-agents read the driver message as a refusal and trusted the unchanged picture of the target. The result
-stays an error: the click can land on a window that covers the target, and `type_text`, `press_key` and
-`hotkey` can give the same error from their focus click, with nothing typed. The errors that come before
-the input do not change. Remove the text when the pinned driver accepts these windows.
+worked (#9666, upstream trycua/cua#2681). Driver 0.87.0 says in that message that the click was sent, so
+OpenBot adds no text of its own.
 
 On macOS, `bring_to_front` answers "activated" when the window is the focused window of the front app.
 A window of another app can still cover it (#8153). Drivers from 0.69.1 name that window
@@ -870,7 +855,7 @@ name on a separate connection when a named call starts, each 20 s while it runs,
 session thus never ends before a named session of the same connection. `get_session` and
 `list_sessions` do not keep a session in use, and `start_session` starts one again that a stop ended. The tap does not add a name to
 the agent's calls: a recording that starts with no name keeps the actions of all sessions of its
-connection, and with a name it keeps only its own. The pinned driver, 0.84.1, no longer needs
+connection, and with a name it keeps only its own. The pinned driver, 0.87.0, no longer needs
 `#keepConnectionSession`. It does no harm there, and can go in a change of its own.
 
 When the user turns off Computer Use in the agent's settings, `AgentService` sends the same stop
@@ -882,7 +867,7 @@ A stop stays on the host. A joined server's agent uses the server's display, whi
 does not see. The chat Stop of the client already stops that turn through the Team API. A client
 tray item would need a new Team API capability for a display that the client does not show.
 
-The pinned driver is 0.84.1. On Windows, drivers before 0.76.1 wait with no limit for the app to answer
+The pinned driver is 0.87.0. On Windows, drivers before 0.76.1 wait with no limit for the app to answer
 a click on an element. An app that does not answer holds the driver's one input lane, so each later
 click or key also times out after 150 s (#35846). Since trycua/cua#9434 the click waits at most 4 s.
 `invoke_menu` still has no limit (#19136).
@@ -890,8 +875,8 @@ click or key also times out after 150 s (#35846). Since trycua/cua#9434 the clic
 On Windows, Chromium stops drawing a page while other windows cover its window. A tab that is selected
 in that state was never drawn, so `get_window_state` returns a picture with the toolbar and a blank page,
 and no error (#36294): drivers 0.52.9 to 0.84.1 try another capture only when almost the whole picture is
-black. `launch_app` turns this Chromium behavior off, but not in a browser that the user started. The page
-picture of `get_browser_state` is correct also while the window is covered. After `bring_to_front`, the
+black. `launch_app` turns this Chromium behavior off, but not in a browser that the user started. The
+`screenshot` action of the OpenBot browser is correct for a shared tab also while the window is covered. After `bring_to_front`, the
 window picture stays blank until Chromium draws again, which took up to 1 s on Windows Server 2025. So the
 Windows agent instructions, and the turn note for a shared Windows computer, tell the agent to look at the
 picture first, to use these two ways, to try the last one twice, and never to send a blank picture. From
@@ -988,8 +973,7 @@ thread never runs that queue, so `launch_app` for Finder with a folder in `urls`
 `/usr/bin/open -g -b com.apple.finder` and sends the call to the driver without `urls`
 (`src/main/cua-driver-finder-folders.ts`). `-g` keeps Finder in the background, as `launch_app` does. The
 driver then answers with the Finder pid and windows. The call goes to the driver unchanged when a
-target is not a folder, is an app bundle, or `open` fails. A launch inside `run_script` runs in the driver,
-so the tap cannot repair it. When a pinned driver runs its main queue with `--no-overlay`, the repair can
+target is not a folder, is an app bundle, or `open` fails. When a pinned driver runs its main queue with `--no-overlay`, the repair can
 go.
 
 On macOS, the driver sends no press and no `set_value` to a control that reports `AXEnabled=false`, and
@@ -1028,22 +1012,20 @@ click with no `x,y`, or for a failed `click` step that names its element.
 `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
 
 When the target app opens a menu, the driver refuses all later input of the same request with `input
-interrupted: target opened a menu` (#41401, drivers 0.84.1 and 0.86.0, not 0.78.0). One `run_script` or
-`run_steps` is one request, so a new window read in the script does not help, and `invoke_menu` is not
-available there. When the window was already in front, the menu stays open and a separate call can choose
-the item. When it was not, Windows can close the menu, and the text also covers that. `withStoppedInputLead`
-(`src/main/cua-driver-structured-text.ts`) puts text before the driver message of these two tools: what
-happened, do not run the script again, read the same window, then choose the item in a separate call with
+interrupted: target opened a menu` (#41401, drivers 0.84.1 to 0.87.0, not 0.78.0). One `run_steps` is one
+request, and `invoke_menu` is not available there. When the window was already in front, the menu stays open
+and a separate call can choose the item. When it was not, Windows can close the menu, and the text also covers
+that. `withStoppedInputLead` (`src/main/cua-driver-structured-text.ts`) puts text before the driver message:
+what happened, do not send the steps again, read the same window, then choose the item in a separate call with
 the same `pid` and `window_id`, or with `invoke_menu`. The desktop picture is only the second choice: it is
-scaled, and an agent that used it first missed the item. The code reads the report of each step or script
-call, not the text, so a page that shows the same words does not match. The driver can put text before the
-reason, or the click position after it. A script that catches the error keeps its success answer and gets
-the text too. OpenBot does not send the remaining steps itself, because a click that was planned before the
-menu opened can hit a wrong item. Remove the text when the pinned driver continues after a menu.
+scaled, and an agent that used it first missed the item. The code reads the report of each step, not the
+text, so a page that shows the same words does not match. The driver can put text before the reason, or the
+click position after it. OpenBot does not send the remaining steps itself, because a click that was planned
+before the menu opened can hit a wrong item. Remove the text when the pinned driver continues after a menu.
 `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
 
-When the target window was not in front, the driver only borrows the focus for a foreground `run_steps` or
-`run_script` (#43512, drivers 0.84.1 and 0.87.0, not 0.78.0). It ends that focus after 250 ms without input,
+When the target window was not in front, the driver only borrows the focus for a foreground `run_steps`
+(#43512, drivers 0.84.1 and 0.87.0, not 0.78.0). It ends that focus after 250 ms without input,
 or after 2 s in total, and refuses the next input with `input interrupted: borrowed focus expired`. But
 `delay_ms` can be up to 2000, so a list with a longer wait stops after its first step. A window that is
 already in front has no such limit. `WINDOWS_FRONT_TIME_RULE` (`src/backend/agent/client-computer-tools.ts`)
@@ -1064,8 +1046,7 @@ after 12 s and says `the standard-user launch helper did not finish within 12s`,
 started stays open. `withUnfinishedLaunchLead` (`src/main/cua-driver-structured-text.ts`) puts text before
 both driver messages: the result is unknown, call `list_windows` before another launch, and leave a Windows
 prompt to the user. The answer stays an error, and a `launch_app` answer gets `code: "effect_unconfirmed"`
-and `retryable: false`. A `run_script` with such a launch gets the text too, also when it catches the error
-or does not wait for the launch: the code reads the report of each script call. When the tap changed a bare
+and `retryable: false`. When the tap changed a bare
 `.exe` name to another target, it sends the first call again only when the driver started nothing
 (`launchStartedNothing`), so not after these two messages. Other launch errors do not change. The text
 starts with the advice, because the finish check reads only the first 240 characters of a result. An agent
@@ -1104,19 +1085,14 @@ OpenBot included, get no keys from the user's keyboard (#15359, upstream trycua/
 reads which tools take `delivery_mode` from the tool list, sets `delivery_mode: "foreground"` on
 calls to those tools and on each `run_steps` step that names a mode, and leaves a request line that
 it cannot parse, or that is too long, unchanged. It also removes `parallel_mouse_drag` from the
-tool list, because that tool has no foreground route on X11. The `run_script` tool takes no
-`delivery_mode`, so its actions go in the background and add the same pair (#38206). On that desktop
-the runtime sets `CUA_DRIVER_DISABLE_RUN_SCRIPT=1`, so the driver does not offer the tool, and agents
-use `run_steps`. The daemon and the `mcp` process of each agent both get the setting: the `mcp`
-process writes its own instructions, which name `run_script` without it. A hover ignores
-`delivery_mode`: `move_cursor` with a window target adds the pair also in the foreground, and needs no
-`/dev/uinput`. The tool is hidden, but `run_steps` also takes it as a step, with the names `hover` and
-`mouse_move`. So the tap refuses such a call before anything runs, and tells the agent to read the
+tool list, because that tool has no foreground route on X11. A `hover` with a
+window target can add the pair also in the foreground, and needs no `/dev/uinput`. So the tap refuses such
+a call, and a `run_steps` call with such a step, before anything runs, and tells the agent to read the
 control with `get_window_state` instead. The agent instructions on that desktop say that the app comes
 to the front for each action. `scripts/cua-driver-foreground-input-e2e.ts` runs the real driver behind
 the tap on Xvfb and checks that typed text reaches an Electron window, that a window hover is refused,
-that no extra master device appears, and that the runtime does not offer `run_script`. When a driver
-release fixes trycua/cua#7930, the rewrite, the refusal and the setting can go.
+and that no extra master device appears. When a driver
+release fixes trycua/cua#7930, the rewrite and the refusal can go.
 
 Some X11 apps, such as RustDesk and Remmina, hold the keyboard (an active grab). While an app does that,
 the driver refuses each key when another app shows an override-redirect window, because that window can be
@@ -1187,8 +1163,7 @@ So on Windows the tap keeps, for each driver session, the windows whose last rea
 It adds `observe: { include_accessibility_tree: false, include_screenshot: true }` to a `run_steps`
 call that points at another window by `window_id`. The driver then returns only the picture that the
 step needs. The tap does not change a call that has its own `observe`, or a step that is not input or
-that finds or checks an element. When the tap is wrong, as after a `run_script` that took the
-picture, the agent gets one more picture. A read that the agent asks for does not change. When a
+that finds or checks an element. When the tap is wrong, the agent gets one more picture. A read that the agent asks for does not change. When a
 pinned driver takes only a picture here, the rewrite can go. Check it with
 `bun scripts/computer-use-locked-screen-e2e.ts`.
 
@@ -1198,8 +1173,7 @@ On Windows, the driver copies the area of a window from the screen when it canno
 itself. It marks that picture with `screenshot_composited`. While Windows is locked, the copy can show
 the lock screen (#36280). No driver release checks the lock for a window picture, up to 0.84.1.
 
-Five driver tools can return a window picture: `get_window_state`, `run_steps`, `zoom`, `run_script`
-and `verify_state`. The tap reads the lock state from Electron (`powerMonitor.getSystemIdleState`)
+Two driver tools can return a window picture: `get_window_state` and `run_steps`. The tap reads the lock state from Electron (`powerMonitor.getSystemIdleState`)
 before a call to one of them and again at its answer. Electron also reports `locked` while the screen
 saver runs. When Windows is locked at one of the two times,
 `withoutLockedScreenPicture` (`src/main/cua-driver-locked-screen.ts`) does this:
@@ -1207,8 +1181,6 @@ saver runs. When Windows is locked at one of the two times,
 - It removes a marked picture with its size and file fields, and tells the agent that the computer is
   locked. The window text and the snapshot stay. A read that has only the picture becomes an error.
 - It says that a file from `screenshot_out_file` has the same problem. It does not delete the file.
-- It removes each picture of `zoom`, `run_script` and `verify_state`, because the driver gives these
-  no mark. The text and the result of a script or a check stay.
 
 Another picture with no mark shows the app's own pixels and stays. `get_desktop_state` and input do not
 change, so a scheduled check that reads window text continues on a locked computer. The tap runs on
@@ -1351,11 +1323,10 @@ Every copy OpenBot starts gets `CUA_DRIVER_RS_TELEMETRY_ENABLED=0` and
 a user chose, and OpenBot pins the version, so a release check could only offer an update OpenBot
 would refuse.
 
-The tap also hides `install_extension` and `parse_visual_regions` from the tool list (#22739). The
-driver offers them in every build, but the perception extension installs only from a catalog that
-Cua signs, and Cua publishes none. OpenBot ships no catalog, so both tools always fail, and an agent
-that saw them used a step on them. When OpenBot ships a signed catalog with the pinned driver, the
-two tools can show again.
+The tap also hides `parse_visual_regions` from the tool list (#22739). The driver offers it in every
+build, but it needs the perception extension, which installs only from a catalog that Cua signs, and Cua
+publishes none. OpenBot ships no catalog, so the tool always fails, and an agent that saw it used a step on
+it. When OpenBot ships a signed catalog with the pinned driver, the tool can show again.
 
 ## Remote desktop permission checks and live tests
 
