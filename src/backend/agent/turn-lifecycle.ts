@@ -14,6 +14,7 @@ import {
   type BrowserControlState,
   type BrowserTab,
   CONVERSATION_PLAN_ITEM_TYPE,
+  CONVERSATION_SUBAGENT_LIMIT,
   CONVERSATION_SUBAGENTS_ITEM_TYPE,
   CONVERSATION_TRACE_TEXT_LIMIT,
   type ConversationMessage,
@@ -8032,7 +8033,9 @@ export class TurnLifecycle {
         : undefined);
     if (message?.turnId && message.subagents)
       return { turnId: message.turnId, subagents: mergeResumedSubagents(message.subagents, resumed) };
-    const left = resumed.map(({ id }) => this.#leftSubagent(agentId, id)).find((candidate) => candidate !== undefined);
+    const left =
+      resumed.map(({ id }) => this.#leftSubagent(agentId, id)).find((candidate) => candidate !== undefined) ??
+      this.#savedLeftSubagent(agentId, snapshot.threadId, resumed);
     if (!left) return null;
     const rows = [...this.#subagentRows(agentId, threadId, left.turnId), left.row];
     const subagents = clampConversationSubagents(mergeResumedSubagents(rows, resumed));
@@ -8101,6 +8104,26 @@ export class TurnLifecycle {
           subagentId: subagent.id,
           title: subagent.title,
         });
+  }
+
+  #savedLeftSubagent(
+    agentId: string,
+    threadId: string | null,
+    resumed: readonly ConversationSubagent[],
+  ): LeftSubagent | undefined {
+    if (!threadId) return undefined;
+    const cards = this.#store.database.readConversationMessagesOfItemType(
+      agentId,
+      threadId,
+      CONVERSATION_SUBAGENTS_ITEM_TYPE,
+    );
+    for (const { turnId, subagents } of cards.reverse()) {
+      if (!turnId || subagents?.length !== CONVERSATION_SUBAGENT_LIMIT) continue;
+      const steps = this.#store.database.readTurnTrace(threadId, turnId)?.steps ?? [];
+      const row = resumed.find(({ id }) => steps.some((step) => step.id === id));
+      if (row) return { agentId, turnId, row };
+    }
+    return undefined;
   }
 
   #keepLeftSubagents(
