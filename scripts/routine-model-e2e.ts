@@ -867,6 +867,25 @@ try {
     assert.equal(taskOf(own)?.model?.model, SMALL);
   });
 
+  await check("off macOS, a refused Workspace only names Ask first and Full access and changes nothing", async () => {
+    await runCauseEffect(service.updateAgent({ agentId, access: "workspace" }));
+    const refusal = { message: sourceText("error.agent.workspaceOnlyNeedsMac") };
+    assert.match(refusal.message, /Ask first or Full access/);
+    const platform = Object.getOwnPropertyDescriptor(process, "platform");
+    assert.ok(platform);
+    Object.defineProperty(process, "platform", { ...platform, value: "linux" });
+    try {
+      await assert.rejects(runCauseEffect(service.updateAgent({ agentId, provider: "opencode" })), refusal);
+      const model = { provider: "opencode", model: "opencode/big-pickle" } as const;
+      assert.throws(() => service.setTaskModel({ agentId, taskId: own, model }), refusal);
+    } finally {
+      Object.defineProperty(process, "platform", platform);
+    }
+    assert.deepEqual([agent().provider, agent().access], ["codex", "workspace"]);
+    assert.equal(taskOf(own)?.model?.model, SMALL);
+    await runCauseEffect(service.updateAgent({ agentId, access: "full" }));
+  });
+
   await check("the models stay after a restart, and a routine's model goes with its routine", async () => {
     await runCauseEffect(service.stop());
     database.close();

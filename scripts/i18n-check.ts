@@ -63,6 +63,7 @@ const RELEASED_SOURCE_KEYS = new Set([
   "error.skill.publishGithub",
   "error.provider.codeLoginRefused",
   "error.backend.googleAppsNoCredits",
+  "error.agent.workspaceOnlyMacOnly",
 ]);
 
 const logger = createOpenBotLogger("i18n-check");

@@ -520,7 +520,7 @@ export function confineSpawnTarget(
       ),
     };
   }
-  throw new ProcessConfinementUnavailableError(sourceText("error.agent.workspaceOnlyMacOnly"));
+  throw new ProcessConfinementUnavailableError(sourceText("error.agent.workspaceOnlyNeedsMac"));
 }
 
 export function canConfineProcesses(): boolean {

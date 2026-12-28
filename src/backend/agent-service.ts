@@ -6383,12 +6383,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           confinedProvider !== undefined &&
           workspaceOnlyUnavailable(confinedProvider)
         ) {
-          throw new AgentSettingsRefused(sourceText("error.agent.workspaceOnlyMacOnly"));
+          throw new AgentSettingsRefused(sourceText("error.agent.workspaceOnlyNeedsMac"));
         }
         const queuedProvider =
           input.provider === undefined && input.model === undefined ? previous?.pendingRuntime?.provider : undefined;
         if (input.access === "workspace" && queuedProvider !== undefined && workspaceOnlyUnavailable(queuedProvider)) {
-          throw new AgentSettingsRefused(sourceText("error.agent.workspaceOnlyMacOnly"));
+          throw new AgentSettingsRefused(sourceText("error.agent.workspaceOnlyNeedsMac"));
         }
         if (requestedProvider && previous && requestedProvider !== previous.provider) {
           if (!input.model || !input.provider) {

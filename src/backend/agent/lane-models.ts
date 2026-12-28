@@ -75,7 +75,7 @@ export class LaneModels {
     const model = withAccount(requested, agent);
     if (isSame(saved, model)) return model;
     if (!this.#hooks.allowed(agent, model))
-      throw new this.#tables.error(sourceText("error.agent.workspaceOnlyMacOnly"));
+      throw new this.#tables.error(sourceText("error.agent.workspaceOnlyNeedsMac"));
     if (!this.#hooks.offered(withoutDefaultAccount(model)))
       throw new this.#tables.error(sourceText("error.agent.modelUnavailable"));
     return model;

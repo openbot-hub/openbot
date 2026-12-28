@@ -217,6 +217,8 @@ export const messages = {
   "error.agent.automationOff": "เอเจนต์นี้ไม่อนุญาตให้สคริปต์ในเครื่องเรียกใช้งานประจำของเอเจนต์",
   "error.agent.automationPayloadTooLong": "เพย์โหลดยาวเกิน {limit} อักขระ",
   "error.agent.automationRateLimited": "สคริปต์ในเครื่องเรียกใช้งานประจำของเอเจนต์นี้ {limit} ครั้งในชั่วโมงที่ผ่านมา ลองอีกครั้งภายหลัง",
+  "error.agent.workspaceOnlyNeedsMac":
+    "สำหรับผู้ให้บริการนี้ “เฉพาะเวิร์กสเปซ” ใช้ได้บน macOS เท่านั้น เลือก “ถามก่อน” หรือ “เข้าถึงเต็มรูปแบบ” ในการตั้งค่าเอเจนต์",
   "error.agent.workspaceOnlyMacOnly":
     "“เฉพาะเวิร์กสเปซ” ใช้ได้กับผู้ให้บริการนี้บน macOS เท่านั้น เลือก “เข้าถึงเต็มรูปแบบ” ในการตั้งค่าเอเจนต์",
   "error.agent.lowMemory":
