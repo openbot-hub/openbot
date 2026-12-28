@@ -11744,7 +11744,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         cause: new Error(sourceText("error.agent.queuedMessageCreateFailed")),
       });
     const answeredStepId = lateAnswer ? lateAnswer.workflowStepId : undefined;
-    if (answeredStepId) this.#routines.continueWorkflowStep(answeredStepId, delivery.delivery.id);
+    const continuesStep =
+      answeredStepId !== undefined && this.#routines.continueWorkflowStep(answeredStepId, delivery.delivery.id);
     const spokenHere = relayed !== undefined && sender === undefined;
     if (spokenHere) markDeliveries(this.#sentHere, [delivery.delivery.id]);
     else if (!sender || !("agentId" in sender)) this.#markSender(delivery.delivery.id, sender);
@@ -11813,7 +11814,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
     }
     const releaseQuestions = Effect.sync(() => {
-      if (!targetThreadId || fromScript) return;
+      if (!targetThreadId || fromScript || continuesStep) return;
       if (waitingTurnId && !this.#stopHolds(agent.id, task?.taskId ?? null, waitingTurnId))
         this.#attention.releaseForUserMessage(agent.id, targetThreadId, waitingTurnId, privileged, spoken, fromOwner);
     });
@@ -11824,7 +11825,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (openWelcome) yield* this.#skipWelcome(agent.id, openWelcome, snapshot.activeTurnId);
     if (!runsOnClaude && !compacts) yield* releaseQuestions;
     yield* this.#steerWhenBusy(
-      fromScript || openWelcome || compacts ? { ...agent, busyMessageMode: "queue" } : agent,
+      fromScript || openWelcome || compacts || continuesStep ? { ...agent, busyMessageMode: "queue" } : agent,
       task,
       snapshot,
       delivery.delivery.id,
@@ -12716,6 +12717,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #routineRunsTurn(agent: AgentSummary, threadId: string | null, turnId: string): boolean {
     const publicThreadId = threadId ?? agent.threadId;
+    if (this.#routines.turnAnswersWorkflowStep(agent.id, turnId)) return true;
     if (publicThreadId && this.#tasks.isRoutineThreadId(publicThreadId))
       return this.#mailbox
         .findDeliveriesByTurn(agent.id, turnId)

@@ -540,11 +540,29 @@ export class RoutineScheduler implements RoutineDueSource {
     this.#earlierStepDeliveries.delete(stepId);
   }
 
+  answersWorkflowStep(deliveryId: string): boolean {
+    return this.#stepOfAnswer(deliveryId) !== null;
+  }
+
+  turnAnswersWorkflowStep(agentId: string, turnId: string): boolean {
+    return this.#mailbox
+      .findDeliveriesByTurn(agentId, turnId)
+      .some(({ delivery }) => this.answersWorkflowStep(delivery.id));
+  }
+
+  #stepOfAnswer(deliveryId: string): string | null {
+    if (this.#mailbox.getDelivery(deliveryId)?.delivery.sender.kind !== "user") return null;
+    const current = this.#workflowRuns.runningAgentStep(deliveryId);
+    if (current) return current.id;
+    for (const [stepId, deliveryIds] of this.#earlierStepDeliveries)
+      if (deliveryIds.includes(deliveryId) && this.workflowStepRuns(stepId)) return stepId;
+    return null;
+  }
+
   answeredWorkflowStep(deliveryId: string): AnsweredWorkflowStep | null {
-    const answer = this.#mailbox.getDelivery(deliveryId)?.delivery;
-    if (answer?.sender.kind !== "user" || this.#mailbox.taskIdForDelivery(deliveryId) !== null) return null;
-    const step = this.#workflowRuns.runningAgentStep(deliveryId);
-    const asked = step && this.#mailbox.deliveryForKey(`workflow-step:${step.id}`);
+    if (this.#mailbox.taskIdForDelivery(deliveryId) !== null) return null;
+    const stepId = this.#stepOfAnswer(deliveryId);
+    const asked = stepId === null ? null : this.#mailbox.deliveryForKey(`workflow-step:${stepId}`);
     if (asked?.delivery.sender.kind !== "routine") return null;
     return {
       workflowName: asked.delivery.sender.routineName,

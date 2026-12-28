@@ -61,6 +61,7 @@ const FIRST_TITLE = "Archive the report?";
 const SECOND_TITLE = "Send the report?";
 const KEEPS_WORKING = `${CARD_MARK} KEEP-WORKING`;
 const ASKS_TWICE = `${CARD_MARK} TWICE`;
+const STEERED = "STEERED";
 const CARD_WAIT_REPLY = "I wait for your approval.";
 const CARD_ANSWER_REPLY = "The user answered the card.";
 const OTHER_MESSAGE = "What is the time?";
@@ -84,6 +85,7 @@ process.stdout.on("error", (error) => {
   throw error;
 });
 const log = (entry) => appendFileSync(LOG, JSON.stringify(entry) + "\\n");
+const logTurn = (text) => appendFileSync(LOG + ".turns", JSON.stringify(text) + "\\n");
 const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 const finish = (threadId, turnId, text) => {
   const item = { type: "agentMessage", id: "message-" + turnId, text, phase: "final_answer" };
@@ -116,7 +118,10 @@ const readTool = (threadId, turnId, tool, args) => {
   waiting.set(id, { threadId, turnId, reasons: [], givesAnswer: false });
   write({ id, method: "item/tool/call", params: { threadId, turnId, callId: id, namespace: "openbot", tool: "tool_call", arguments: { name: "openbot." + tool, arguments: args } } });
 };
-const cardReply = (text) => text.includes("--- task of the step ---") && text.includes(${JSON.stringify(CARD_MARK)}) ? ${JSON.stringify(CARD_ANSWER_REPLY)} : "What does this answer?";
+const cardReply = (text) => {
+  const workflow = [...text.matchAll(/A step of the workflow "([^"]+)"/g)].at(-1);
+  return workflow && text.includes("--- task of the step ---") ? ${JSON.stringify(CARD_ANSWER_REPLY)} + " " + workflow[1] : "What does this answer?";
+};
 let cards = 0;
 const askWithCard = (threadId, turnId, [title, ...titles] = [${JSON.stringify(CARD_TITLE)}], keepsWorking = false) => {
   const id = "card-" + turnId + "-" + (++cards);
@@ -150,7 +155,8 @@ const answer = (message) => {
       const text = (params.input || []).map((item) => item.text || "").join("\\n");
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
-      const newest = [${JSON.stringify(CARD_MARK)}, "> " + ${JSON.stringify(CARD_TITLE)}, "> " + ${JSON.stringify(FIRST_TITLE)}, "Write the summary.", ${JSON.stringify(OTHER_MESSAGE)}]
+      logTurn(text);
+      const newest = [${JSON.stringify(CARD_MARK)}, "> " + ${JSON.stringify(CARD_TITLE)}, "> " + ${JSON.stringify(FIRST_TITLE)}, "> " + ${JSON.stringify(SECOND_TITLE)}, "Write the summary.", ${JSON.stringify(OTHER_MESSAGE)}]
         .map((mark) => ({ mark, at: text.lastIndexOf(mark) }))
         .sort((left, right) => right.at - left.at)[0];
       if (text.includes(${JSON.stringify(CARD_MARK)})) {
@@ -158,7 +164,7 @@ const answer = (message) => {
         if (task.startsWith(${JSON.stringify(KEEPS_WORKING)})) return askWithCard(params.threadId, turnId, undefined, true);
         if (task.startsWith(${JSON.stringify(ASKS_TWICE)})) return askWithCard(params.threadId, turnId, [${JSON.stringify(FIRST_TITLE)}, ${JSON.stringify(SECOND_TITLE)}]);
         if (newest.mark === ${JSON.stringify(CARD_MARK)}) return askWithCard(params.threadId, turnId);
-        if (newest.mark === "> " + ${JSON.stringify(FIRST_TITLE)}) return;
+        if (newest.mark === "> " + ${JSON.stringify(FIRST_TITLE)}) return void setTimeout(() => finish(params.threadId, turnId, "I still wait for the second answer."), 1500);
         return finish(params.threadId, turnId, newest.mark.startsWith("> ") ? cardReply(text) : "Done.");
       }
       if (text.includes("> " + ${JSON.stringify(CARD_TITLE)})) return finish(params.threadId, turnId, cardReply(text));
@@ -171,12 +177,11 @@ const answer = (message) => {
     }
     case "turn/steer": {
       write({ id: message.id, result: { turnId: params.expectedTurnId } });
-      const text = (params.input || []).map((item) => item.text || "").join("\\n");
-      log({ turnId: params.expectedTurnId, result: null, error: null, steered: text });
+      logTurn(${JSON.stringify(STEERED)});
       const item = { type: "userMessage", id: "steer-" + params.clientUserMessageId, clientId: params.clientUserMessageId, content: params.input };
       write({ method: "item/started", params: { threadId: params.threadId, turnId: params.expectedTurnId, item } });
       write({ method: "item/completed", params: { threadId: params.threadId, turnId: params.expectedTurnId, item } });
-      return askWithCard(params.threadId, params.expectedTurnId);
+      return;
     }
     case "turn/interrupt": {
       write({ id: message.id, result: {} });
@@ -220,7 +225,6 @@ interface ToolLog {
   turnId: string;
   result: { success: boolean; contentItems: { type: string; text: string }[] } | null;
   error: unknown;
-  steered?: string;
 }
 
 const unused = () => Effect.die(new Error("Not used by this check."));
@@ -276,6 +280,12 @@ function toolLogs(): ToolLog[] {
     return [];
   }
   return completeLines(text)
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+}
+
+function startedTurns(): string[] {
+  return completeLines(readFileSync(`${fakeLog}.turns`, "utf8"))
     .filter(Boolean)
     .map((line) => JSON.parse(line));
 }
@@ -646,11 +656,13 @@ try {
     }),
   );
   await runCauseEffect(agents.updateAgent({ agentId: approver.id, provider: "codex", model: "gpt-6-luna" }));
+  const workflowNames = new Map<string, string>();
   const startCard = async (name: string, task = CARD_MARK) => {
     assert.ok(workflows);
     const asked = askedCards.length;
     const logged = toolLogs().length;
     const created = await runCauseEffect(workflows.create({ title: name }));
+    workflowNames.set(created.summary.id, name);
     const saved = await runCauseEffect(
       workflows.saveGraph({
         workflowId: created.summary.id,
@@ -708,8 +720,10 @@ try {
     };
     return { runId: run.id, requestId, asked, read, ended };
   };
-  const continued = ({ select, next }: Awaited<ReturnType<Awaited<ReturnType<typeof startCard>>["ended"]>>) =>
-    select?.status === "done" && select.output === CARD_ANSWER_REPLY && next?.status === "done";
+  const continued = ({ detail, select, next }: Awaited<ReturnType<Awaited<ReturnType<typeof startCard>>["ended"]>>) =>
+    select?.status === "done" &&
+    select.output === `${CARD_ANSWER_REPLY} ${workflowNames.get(detail.run.workflowId)}` &&
+    next?.status === "done";
   const unanswered = ({ select, next }: Awaited<ReturnType<Awaited<ReturnType<typeof startCard>>["ended"]>>) =>
     select?.status === "failed" &&
     select.error === sourceText("error.workflow.questionClosed") &&
@@ -763,28 +777,48 @@ try {
   );
 
   await runCauseEffect(agents.updateAgent({ agentId: approver.id, busyMessageMode: "steer" }));
-  const twoCards = await startCard("answer steered into a turn", ASKS_TWICE);
+  const twoCards = await startCard("two answers of one step", ASKS_TWICE);
   await publish(twoCards.requestId, FIRST_TITLE);
   await waitFor("the turn of the first answer", async () =>
-    agents.listQueue(approver.id).deliveries.some(({ status }) => status === "running"),
+    startedTurns().some((text) => text.endsWith(`> ${FIRST_TITLE}\n\nPublish`)),
   );
   await publish(askedCards[twoCards.asked + 1], SECOND_TITLE);
-  const thirdCard = await waitFor("the card of the steered answer", async () => askedCards[twoCards.asked + 2]);
-  await waitFor("the steered turn to end", async () =>
-    mailbox.unresolvedDeliveries().every(({ delivery }) => delivery.recipientAgentId !== approver.id),
-  );
-  await Effect.runPromise(workflows.sweep());
-  const steeredRun = await twoCards.read();
+  await runCauseEffect(agents.sendMessage({ agentId: approver.id, text: OTHER_MESSAGE }));
+  const twoCardsEnd = await twoCards.ended();
+  pass("The last answer of a step gives its result", continued(twoCardsEnd), JSON.stringify(twoCardsEnd));
+  const secondTurns = startedTurns().filter((text) => text.endsWith(`> ${SECOND_TITLE}\n\nPublish`));
   pass(
-    "A card in a turn that took a steered answer still holds the step",
-    toolLogs().some(({ steered }) => steered?.includes(`> ${SECOND_TITLE}`)) &&
-      steeredRun.run.status === "running" &&
-      steeredRun.steps.length === 1,
-    JSON.stringify(steeredRun),
+    "An answer of a step does not share its turn with another message",
+    secondTurns.length === 1 &&
+      secondTurns[0]?.includes("--- task of the step ---") === true &&
+      !secondTurns[0].includes(OTHER_MESSAGE) &&
+      !startedTurns().includes(STEERED),
+    JSON.stringify(secondTurns),
   );
-  await publish(thirdCard);
-  const steeredEnd = await twoCards.ended();
-  pass("The answer to that card continues the run", continued(steeredEnd), JSON.stringify(steeredEnd));
+
+  const firstOfTwo = await startCard("first of two steps");
+  const secondOfTwo = await startCard("second of two steps");
+  await Promise.all([publish(firstOfTwo.requestId), publish(secondOfTwo.requestId)]);
+  const bothEnds = await Promise.all([firstOfTwo.ended(), secondOfTwo.ended()]);
+  pass(
+    "Two steps that get their answers together keep their own results",
+    bothEnds.every(continued),
+    JSON.stringify(bothEnds),
+  );
+
+  const waitingStep = await startCard("step that waits");
+  const cardsBefore = askedCards.length;
+  const askingStep = startCard("step that asks");
+  await waitFor("the card of the second step", async () => askedCards.length > cardsBefore);
+  await publish(waitingStep.requestId);
+  const asked = await askingStep;
+  await publish(asked.requestId);
+  const askingEnds = await Promise.all([waitingStep.ended(), asked.ended()]);
+  pass(
+    "An answer to one step does not close the card of another",
+    askingEnds.every(continued),
+    JSON.stringify(askingEnds),
+  );
 
   const restartCard = await startCard("restart");
   await Effect.runPromise(workflows.close());

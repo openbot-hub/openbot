@@ -282,6 +282,7 @@ export class QueueControls {
           context.delivery.sender.kind === "routine" ? this.#routines.runForDelivery(input.deliveryId) : null;
         const routineTurn =
           this.#hooks.routineRunsTurn(agent, publicThreadId, turnId) ||
+          this.#routines.answersWorkflowStep(input.deliveryId) ||
           Boolean(routineRun && this.#routines.cards.route(routineRun));
         const turnModel = this.#drain.modelForTurn(agent.id, turnId) ?? agent.model;
         if (!this.#endpoints.servesClient(turnModel, client.provider, this.#providers.configRevision(client)))
