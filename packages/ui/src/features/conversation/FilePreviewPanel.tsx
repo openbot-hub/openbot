@@ -489,7 +489,9 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
                 class="file-preview-image"
                 src={previewUrl() ?? ""}
                 alt={title()}
-                onError={() => setFailedImage(file())}
+                onError={(event) => {
+                  if (event.currentTarget.isConnected) setFailedImage(file());
+                }}
               />
             </div>
           </Show>
