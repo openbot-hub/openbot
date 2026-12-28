@@ -41,7 +41,11 @@ import { type SendShortcut, sendShortcutAriaKey, submitsOnEnter } from "../featu
 import { type ClosedUiBlockStatus, StatusMark } from "../features/conversation/ui-blocks/card-status";
 import { OptionAnswers } from "../features/conversation/ui-blocks/OptionAnswers";
 import { OptionMark } from "../features/conversation/ui-blocks/OptionMark";
-import { ignoreEarlyPointerAnswers, optionIndexForKey } from "../features/conversation/ui-blocks/ui-block-support";
+import {
+  choiceNamed,
+  ignoreEarlyPointerAnswers,
+  optionIndexForKey,
+} from "../features/conversation/ui-blocks/ui-block-support";
 
 export interface QuestionPromptComposerAnswer {
   available: () => boolean;
@@ -201,10 +205,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
   function typedAnswer(question: AgentPromptQuestion): string {
     const typed = allowsText(question) ? (state.drafts[question.id]?.trim() ?? "") : "";
     if (question.id !== MCP_ELICITATION_DECISION_QUESTION_ID) return typed;
-    const named = question.options?.find(
-      ({ label }) => optionText(question, label).toLowerCase() === typed.toLowerCase(),
-    );
-    return named?.label ?? typed;
+    return choiceNamed(typed, question.options, sourceText);
   }
 
   function answerOf(question: AgentPromptQuestion): string[] {

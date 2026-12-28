@@ -741,7 +741,11 @@ function mcpAnswerChoices(params: unknown, question: AgentPromptQuestion): strin
   const property = getRecord(getRecord(getRecord(params, "requestedSchema"), "properties"), question.id);
   if (!property) return null;
   if (property.type === "boolean") return ["Yes", "No", "true", "false", "1", "0"];
-  const choices = elicitationChoices(property)?.flatMap(({ text }) => [text, elicitationOptionLabel(text)]);
+  const choices = elicitationChoices(property)?.flatMap(({ text, value }) => [
+    text,
+    elicitationOptionLabel(text),
+    value,
+  ]);
   return choices?.length ? choices : null;
 }
 

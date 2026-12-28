@@ -52,11 +52,11 @@ function closedByMessageText(
 
 const EARLY_TAP_MS = 500;
 
-function useTakesTap(): () => boolean {
+function useTakesTap(answerable: boolean): () => boolean {
   const shownAt = useRef(0);
   useEffect(() => {
-    shownAt.current = performance.now();
-  }, []);
+    if (answerable) shownAt.current = performance.now();
+  }, [answerable]);
   return () => performance.now() - shownAt.current >= EARLY_TAP_MS;
 }
 
@@ -78,7 +78,7 @@ export function ChatQuestionPrompt({
   onLoadPrompt?: ((byUser: boolean) => Promise<void>) | undefined;
 }) {
   const { t, sourceText } = useText();
-  const takesTap = useTakesTap();
+  const takesTap = useTakesTap(Boolean(controller?.question));
   const card = useChatCardSurface();
   const muted = useThemeColor("muted");
   const canEditPreview = useMobileWorkspaceSelector((workspace) => workspace.canEditUiBlockPreview(serverId));

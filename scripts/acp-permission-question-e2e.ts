@@ -308,6 +308,9 @@ try {
   assert.deepEqual(typedLabel.content, { approval_choice: "ALLOW_ONCE" }, "A typed label must select its choice.");
   assert.deepEqual(typedLabel.sentToAgent, []);
 
+  const rawValue = await answerAppForm("raw choice value", { approval_choice: ["ALLOW_TOOL_ALWAYS"] });
+  assert.deepEqual(rawValue.content, { approval_choice: "ALLOW_TOOL_ALWAYS" }, "The form's own value must stay valid.");
+
   const typedText = await answerAppForm("typed text", { approval_choice: ["yes, I approve"] });
   assert.equal(typedText.action, "cancel", "Text that is no choice must approve and decline nothing.");
   assert.deepEqual(typedText.sentToAgent, ["> Delete Team sync\n\nyes, I approve"]);
