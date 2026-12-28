@@ -3,7 +3,7 @@ import { Effect, Exit, Result } from "effect";
 import { routeRequest as routeHostedSiteRequest } from "../../../site-router/src/index";
 import { passkeyWalletHostResponse } from "../lib/near-sign-csp";
 import { OPENBOT_SITE_URL } from "../lib/site-metadata";
-import { checkAccessToken, isAccessToken } from "./access-tokens";
+import { checkAccessToken, isAccessToken, withRequestAccessTokenCache } from "./access-tokens";
 import { sendAccountActivitySnapshots } from "./account-activity";
 import { createAccountAnalytics, createAccountEventDelivery } from "./account-analytics";
 import { createAccountDeletion } from "./account-deletion-runtime";
@@ -261,13 +261,15 @@ export function createWorkerHandler(
     async fetch(request: Request, workerBindings: WorkerFetchBindings, context?: WorkerExecutionContext) {
       if (context) reportObjectCallFailures(workerBindings, context);
       const runAttempt = (attemptRequest: Request) =>
-        withRequestContinent(attemptRequest, () =>
-          withRequestAuthEventLeases(() =>
-            withD1RequestSession(
-              attemptRequest,
-              workerBindings.DB,
-              () => handleFetch(attemptRequest, workerBindings, context),
-              workerBindings.HOST_DB,
+        withRequestAccessTokenCache(() =>
+          withRequestContinent(attemptRequest, () =>
+            withRequestAuthEventLeases(() =>
+              withD1RequestSession(
+                attemptRequest,
+                workerBindings.DB,
+                () => handleFetch(attemptRequest, workerBindings, context),
+                workerBindings.HOST_DB,
+              ),
             ),
           ),
         );
