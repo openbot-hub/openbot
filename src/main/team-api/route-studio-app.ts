@@ -1,5 +1,5 @@
 import { parseStudioAppInput, readsStudioApp, type StudioAppInput } from "@openbot/contracts/studio-apps";
-import { STUDIO_APPS_CAPABILITY, STUDIO_APPS_ROUTE } from "@openbot/contracts/team-protocol/studio-apps-v1";
+import { STUDIO_APPS_ROUTE } from "@openbot/contracts/team-protocol/studio-apps-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAgents } from "./dependencies";
@@ -12,10 +12,9 @@ export async function routeStudioApp(
   agents: Pick<TeamApiAgents, "studioApp" | "listAgents">,
   hiddenAgentIds: ReadonlySet<string>,
 ): Promise<RouteOutcome> {
-  const { method, url, capabilities, request, json } = context;
+  const { method, url, request, json } = context;
   if (method !== "POST" || url.pathname !== STUDIO_APPS_ROUTE) return "unmatched";
-  if (!capabilities.has(STUDIO_APPS_CAPABILITY) || !agents.studioApp)
-    throw new HttpError(400, sourceText("error.team.requestFailed"));
+  if (!agents.studioApp) throw new HttpError(400, sourceText("error.team.requestFailed"));
   const body = await readJson(request);
   let input: StudioAppInput;
   try {

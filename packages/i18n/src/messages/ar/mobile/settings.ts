@@ -598,7 +598,8 @@ export const messages = {
   "mobile.settings.voice.languages.search": "ابحث عن لغات",
   "mobile.settings.voice.languages.chosen": "لغاتك",
   "mobile.settings.voice.languages.all": "كل اللغات",
-  "mobile.settings.voice.languages.footer": "يقترح OpenBot نماذج الكلام التي تعرف هذه اللغات أفضل من غيرها.",
+  "mobile.settings.voice.languages.footer":
+    "يقترح OpenBot نماذج الكلام التي تعرف هذه اللغات أفضل من غيرها. ويتوقع GPT Live Voice أيضًا سماع هذه اللغات.",
   "mobile.settings.voice.languages.noMatches": "لا توجد لغة تطابق البحث.",
   "mobile.settings.voice.languages.two": "{first} و{second}",
   "mobile.settings.voice.languages.more": "{first}، {second} +{count}",
@@ -732,7 +733,7 @@ export const messages = {
   "mobile.settings.agents.agentLabel": "{setting} لـ {agent}",
   "mobile.settings.agents.steer": "توجيه الوكلاء أثناء عملهم",
   "mobile.settings.agents.steerFooter":
-    "تنضم الرسائل الجديدة إلى العمل الحالي للوكيل، لا إلى قائمة الانتظار. مع الوكلاء الذين لا يدعمون ذلك، تنتظر الرسائل في قائمة الانتظار.",
+    "تنضم الرسائل الجديدة إلى العمل الحالي للوكيل، لا إلى قائمة الانتظار. مع الوكلاء الذين لا يدعمون ذلك، تنتظر الرسائل في قائمة الانتظار. أثناء عمل الوكيل على طلب من وكيل آخر، تنتظر رسالتك في قائمة الانتظار.",
   "mobile.settings.agents.planCardFooter": "قبل مهمة طويلة، يعرض الوكيل خطته.",
   "mobile.settings.agents.commitSection": "إيداعات Git",
   "mobile.settings.agents.commitCoAuthor": "ذكر OpenBot في الإيداعات",

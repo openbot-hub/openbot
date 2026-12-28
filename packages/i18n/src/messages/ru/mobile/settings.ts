@@ -598,7 +598,8 @@ export const messages = {
   "mobile.settings.voice.languages.search": "Поиск языков",
   "mobile.settings.voice.languages.chosen": "Ваши языки",
   "mobile.settings.voice.languages.all": "Все языки",
-  "mobile.settings.voice.languages.footer": "OpenBot предлагает речевые модели, которые лучше всего знают эти языки.",
+  "mobile.settings.voice.languages.footer":
+    "OpenBot предлагает речевые модели, которые лучше всего знают эти языки. GPT Live Voice тоже ожидает услышать эти языки.",
   "mobile.settings.voice.languages.noMatches": "Нет языка, подходящего под поиск.",
   "mobile.settings.voice.languages.two": "{first} и {second}",
   "mobile.settings.voice.languages.more": "{first}, {second} +{count}",
@@ -741,7 +742,7 @@ export const messages = {
   "mobile.settings.agents.agentLabel": "{setting}: {agent}",
   "mobile.settings.agents.steer": "Направлять агентов, пока они работают",
   "mobile.settings.agents.steerFooter":
-    "Новые сообщения присоединяются к текущей работе агента, а не встают в очередь. У агентов, которые этого не поддерживают, они ждут в очереди.",
+    "Новые сообщения присоединяются к текущей работе агента, а не встают в очередь. У агентов, которые этого не поддерживают, они ждут в очереди. Пока агент выполняет запрос другого агента, ваше сообщение ждёт в очереди.",
   "mobile.settings.agents.planCardFooter": "Перед долгой задачей агент показывает свой план.",
   "mobile.settings.agents.commitSection": "Коммиты Git",
   "mobile.settings.agents.commitCoAuthor": "Указывать OpenBot в коммитах",

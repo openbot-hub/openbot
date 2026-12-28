@@ -103,6 +103,7 @@ export interface VoicePillProps extends TalkModeControl, TalkInput {
   downloadProgress?: number | null | undefined;
   onToggleMute: () => void;
   onTalkCancel: () => void;
+  onTalkLost?: (() => void) | undefined;
   onInterrupt: () => void;
   onEnd: () => void;
   speed?: number | undefined;
@@ -301,16 +302,16 @@ export function VoicePill(props: VoicePillProps) {
       },
       options,
     );
-    const release = () => {
+    const blur = () => {
       if (!holding) return props.onTalkEnd();
       holding = false;
-      props.onTalkCancel();
+      (props.onTalkLost ?? props.onTalkCancel)();
     };
-    window.addEventListener("blur", release, options);
+    window.addEventListener("blur", blur, options);
     document.addEventListener(
       "visibilitychange",
       () => {
-        if (document.visibilityState === "hidden") release();
+        if (document.visibilityState === "hidden") blur();
       },
       options,
     );
@@ -318,7 +319,15 @@ export function VoicePill(props: VoicePillProps) {
       observer.disconnect();
       motion.stop();
       listeners.abort();
-      release();
+      if (!holding) {
+        props.onTalkEnd();
+        return;
+      }
+      holding = false;
+      const cancel = props.onTalkCancel;
+      const callCanKeepWords = props.onTalkLost !== undefined;
+      if (callCanKeepWords) queueMicrotask(cancel);
+      else cancel();
     };
   });
 

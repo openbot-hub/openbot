@@ -558,7 +558,8 @@ export const messages = {
   "mobile.settings.voice.languages.search": "חיפוש שפות",
   "mobile.settings.voice.languages.chosen": "השפות שלך",
   "mobile.settings.voice.languages.all": "כל השפות",
-  "mobile.settings.voice.languages.footer": "OpenBot מציע את מודלי הדיבור שמכירים את השפות האלה הכי טוב.",
+  "mobile.settings.voice.languages.footer":
+    "OpenBot מציע את מודלי הדיבור שמכירים את השפות האלה הכי טוב. גם GPT Live Voice מצפה לשמוע את השפות האלה.",
   "mobile.settings.voice.languages.noMatches": "אין שפה שמתאימה לחיפוש.",
   "mobile.settings.voice.languages.two": "{first} ו{second}",
   "mobile.settings.voice.languages.more": "{first}, {second} +{count}",
@@ -691,7 +692,7 @@ export const messages = {
   "mobile.settings.agents.agentLabel": "{setting} עבור {agent}",
   "mobile.settings.agents.steer": "הכוונת סוכנים בזמן שהם עובדים",
   "mobile.settings.agents.steerFooter":
-    "הודעות חדשות מצטרפות לעבודה הנוכחית של הסוכן ולא לתור. בסוכנים שלא תומכים בזה, ההודעות ממתינות בתור.",
+    "הודעות חדשות מצטרפות לעבודה הנוכחית של הסוכן ולא לתור. בסוכנים שלא תומכים בזה, ההודעות ממתינות בתור. כשהסוכן עובד על בקשה של סוכן אחר, ההודעה שלך ממתינה בתור.",
   "mobile.settings.agents.planCardFooter": "לפני משימה ארוכה, הסוכן מציג את התוכנית שלו.",
   "mobile.settings.agents.commitSection": "קומיטים ב-Git",
   "mobile.settings.agents.commitCoAuthor": "קרדיט ל-OpenBot בקומיטים",

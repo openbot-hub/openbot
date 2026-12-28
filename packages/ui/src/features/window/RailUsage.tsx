@@ -12,6 +12,7 @@ import {
   accountUsageRowHasReading,
   accountUsageRowKey,
   accountUsageRowLabel,
+  accountUsageUnreadText,
   formatUsageResetIn,
 } from "../account/account-usage-view";
 import { createRailHoverCard, RailHoverCardPopover } from "./rail-hover-card";
@@ -202,15 +203,7 @@ function UsageMeters(props: { row: Row; now: number; pace: Pace }) {
 
 function UsageUnavailable(props: { row: Row }) {
   const { t } = useText();
-  return (
-    <span class="usage-rail-unavailable">
-      {props.row.verifyAccount
-        ? t("account.usage.verifyAccount")
-        : props.row.readFailed
-          ? t("account.usage.readFailed")
-          : t("account.usage.notReported")}
-    </span>
-  );
+  return <span class="usage-rail-unavailable">{accountUsageUnreadText(props.row, t)}</span>;
 }
 
 function AccountList(props: {
@@ -268,6 +261,11 @@ function AccountList(props: {
                     <span class="usage-rail-note">{t("provider.account.inUse")}</span>
                   </Show>
                 </span>
+                <Show when={row().sameAccountAs}>
+                  {(earlier) => (
+                    <span class="usage-rail-same-account">{t("account.usage.sameAccount", { name: earlier() })}</span>
+                  )}
+                </Show>
                 <Show
                   when={
                     open() &&
@@ -329,7 +327,7 @@ function AccountList(props: {
 
 interface UsageActions {
   pace: Pace;
-  onRefresh: (() => Promise<void>) | undefined;
+  onRefresh: ((provider: Row["provider"]) => Promise<void>) | undefined;
   onOpen: (button: HTMLElement) => void;
 }
 
@@ -348,7 +346,7 @@ function ProviderSection(props: UsageActions & { rows: Row[]; first: Row; now: n
     if (refreshing() || !props.onRefresh) return;
     setRefreshing(true);
     try {
-      await props.onRefresh();
+      await props.onRefresh(props.first.provider);
     } catch {
       toast.error(t("account.usage.readFailed"));
     } finally {

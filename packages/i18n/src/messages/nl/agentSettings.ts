@@ -178,7 +178,7 @@ export const messages = {
   "agentSettings.runtime.fullAccessNote":
     "De agent draait met volledige computertoegang vanuit zijn werkruimte en de gedeelde map.",
   "agentSettings.runtime.askNote":
-    "Hij vraagt het je voordat hij een OpenBot-tool gebruikt of een site publiceert, en als de aanbieder om goedkeuring vraagt.",
+    "Hij vraagt het je vóór gevoelige acties, zoals een site publiceren, en als de aanbieder om goedkeuring vraagt.",
   "agentSettings.runtime.fullNote": "Hij handelt zonder te vragen, behalve bij vragen die hij aan jou stelt.",
   "agentSettings.access.workspace": "Alleen werkruimte",
   "agentSettings.access.ask": "Eerst vragen",
@@ -193,8 +193,7 @@ export const messages = {
     "{provider} kan een lopende beurt niet bijsturen. Berichten die je stuurt terwijl hij werkt, wachten in de wachtrij.",
   "agentSettings.notificationLevel.title": "Meld mij",
   "agentSettings.notificationLevel.server": "Serverstandaard ({level})",
-  "agentSettings.notificationLevel.note":
-    "Deze keuze geldt alleen voor jou, op al je apparaten. Is de server gedempt of op ‘Niets’ gezet, dan blijft ook deze agent stil.",
+  "agentSettings.notificationLevel.note": "Deze keuze geldt alleen voor jou, op al je apparaten.",
   "agentSettings.newChat.title": "Nieuwe chat",
   "agentSettings.newChat.description":
     "De agent begint opnieuw in de hoofdchat en kan de oude berichten nog doorzoeken als dat nodig is. Zijthreads en de instellingen blijven.",
@@ -211,7 +210,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "Wissen",
   "agentSettings.deleteHistory.confirmTitle": "Chatgeschiedenis met {name} wissen?",
   "agentSettings.deleteHistory.confirmDescription":
-    "Alle berichten en bestanden van deze chat worden uit OpenBot gewist en de agent vergeet ze. Dit kun je niet ongedaan maken. Zijthreads, instructies, model, tools, herinneringen, werkruimte en browser veranderen niet.",
+    "Alle berichten en bestanden van deze chat worden uit OpenBot gewist en de agent vergeet ze. Dit kun je niet ongedaan maken. Zijthreads, instructies, model, tools, herinneringen, werkruimte en browser veranderen niet. OpenBot verwijdert ook de geschiedenis die de CLI-aanbieder bewaart. Een deel kan blijven: Codex archiveert zijn chats alleen, sommige aanbieders kunnen hun geschiedenis niet verwijderen, en een server met een oudere versie bewaart de geschiedenis.",
   "agentSettings.deleteHistory.confirm": "Geschiedenis wissen",
   "agentSettings.deleteHistory.failed": "Kan de geschiedenis niet wissen.",
   "agentSettings.deleteAgent.title": "Agent verwijderen",
@@ -228,7 +227,7 @@ export const messages = {
   "agentSettings.fullAccess.askConfirm": "Eerst vragen gebruiken",
   "agentSettings.links.usage": "Gebruik",
   "agentSettings.links.apps": "Apps",
-  "agentSettings.links.appsScope": "Alle agents",
+  "agentSettings.links.appsCount": { one: "{used} van {count} app", other: "{used} van {count} apps" },
   "agentSettings.links.memories": "Herinneringen",
   "agentSettings.links.memoriesCount": { one: "{count} opgeslagen", other: "{count} opgeslagen" },
   "agentSettings.links.skills": "Vaardigheden",
@@ -259,6 +258,9 @@ export const messages = {
   "agentSettings.agentNewChat.title": "Agent start nieuwe chats",
   "agentSettings.agentNewChat.description":
     "Laat de agent een nieuwe chat starten als de chat lang wordt. Hij slaat eerst notities op. Andere agents kunnen er ook een voor hem starten.",
+  "agentSettings.autoContinue.title": "Onafgemaakt werk voortzetten",
+  "agentSettings.autoContinue.description":
+    "Na een antwoord controleert OpenBot of het verzoek klaar is en kan het de agent opnieuw starten. Als dit uit staat, stopt de agent na zijn antwoord.",
   "agentSettings.quickAcknowledgement.title": "Plan tonen vóór lange taken",
   "agentSettings.quickAcknowledgement.description": "Vóór een lange taak toont de agent zijn plan.",
   "agentSettings.emailSendWithoutAsking.title": "E-mail verzenden zonder te vragen",

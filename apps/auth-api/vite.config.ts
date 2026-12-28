@@ -45,7 +45,6 @@ export default defineConfig(async ({ command }): Promise<UserConfig> => {
     optimizeDeps: {
       exclude: ["@betteroffice/xlsx", "@norbert_bodziony/bloub", "@norbert_bodziony/bloub/plush"],
     },
-    // in each copy, so the minifier moves `/*!` and `@license` comments to the end of each file.
     esbuild: { legalComments: "eof" },
     build: {
       ...(landing ? { outDir: "../landing/dist", emptyOutDir: true } : {}),
@@ -66,6 +65,7 @@ export default defineConfig(async ({ command }): Promise<UserConfig> => {
     plugins: [
       developmentLanGuard(),
       developmentApnsProxy(),
+      configuredWorkerExportTypes(),
       cloudflare({
         ...(landing ? { configPath: "../landing/wrangler.jsonc" } : {}),
         viteEnvironment: { name: "ssr" },
@@ -140,6 +140,37 @@ function developmentLanGuard(): Plugin {
         response.statusCode = 404;
         response.end();
       });
+    },
+  };
+}
+
+type WorkerExportTypes = Record<string, "DurableObject">;
+
+interface ConfiguredWorker {
+  durable_objects: { bindings: { class_name: string; script_name?: string }[] };
+}
+
+interface ExportTypeSource {
+  fetchWorkerExportTypes(miniflare: unknown, worker: ConfiguredWorker): Promise<WorkerExportTypes>;
+}
+
+function readsWorkerExportTypes<T extends object>(environment: T): environment is T & ExportTypeSource {
+  return "fetchWorkerExportTypes" in environment;
+}
+
+function configuredWorkerExportTypes(): Plugin {
+  return {
+    name: "openbot-configured-worker-export-types",
+    apply: "serve",
+    configureServer(server) {
+      const { ssr } = server.environments;
+      if (!ssr || !readsWorkerExportTypes(ssr)) return;
+      ssr.fetchWorkerExportTypes = async (_miniflare, worker) =>
+        Object.fromEntries(
+          worker.durable_objects.bindings
+            .filter((binding) => binding.script_name === undefined)
+            .map((binding) => [binding.class_name, "DurableObject" as const]),
+        );
     },
   };
 }

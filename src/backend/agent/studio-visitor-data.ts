@@ -4,7 +4,7 @@ import { countedAnswers, summarizeAnswers } from "@openbot/contracts/studio-answ
 import type { StudioAnswer, StudioAppResult } from "@openbot/contracts/studio-apps";
 import { Effect, Result } from "effect";
 import { z } from "zod";
-import { openBotToolFailure, openBotToolResult } from "./routine-tools";
+import { openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 import type { StudioAppData } from "./studio-app-data";
 import type { StudioShareHost } from "./studio-share";
 

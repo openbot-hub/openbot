@@ -174,8 +174,7 @@ export const messages = {
   "agentSettings.runtime.notAvailable": "まだ利用できません",
   "agentSettings.runtime.fullAccessNote":
     "エージェントは、ワークスペースと共有フォルダーからコンピューターへのフルアクセスで実行されます。",
-  "agentSettings.runtime.askNote":
-    "OpenBot のツールを使う前、サイトを公開する前、およびプロバイダーが承認を求めたときに確認します。",
+  "agentSettings.runtime.askNote": "サイトの公開など慎重な操作の前、およびプロバイダーが承認を求めたときに確認します。",
   "agentSettings.runtime.fullNote": "あなたへの質問を除き、確認せずに操作します。",
 
   "agentSettings.access.workspace": "ワークスペースのみ",
@@ -192,8 +191,7 @@ export const messages = {
 
   "agentSettings.notificationLevel.title": "自分への通知",
   "agentSettings.notificationLevel.server": "サーバーの既定 ({level})",
-  "agentSettings.notificationLevel.note":
-    "この設定はあなただけに適用され、すべてのデバイスで有効です。サーバーがミュート中か「なし」の場合、このエージェントも通知しません。",
+  "agentSettings.notificationLevel.note": "この設定はあなただけに適用され、すべてのデバイスで有効です。",
 
   "agentSettings.newChat.title": "新しいチャット",
   "agentSettings.newChat.description":
@@ -212,7 +210,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "削除",
   "agentSettings.deleteHistory.confirmTitle": "{name} とのチャット履歴を削除しますか？",
   "agentSettings.deleteHistory.confirmDescription":
-    "このチャットのすべてのメッセージとファイルをOpenBotから削除し、エージェントも忘れます。元に戻せません。サイドスレッド、指示、モデル、ツール、メモリー、ワークスペース、ブラウザーは変わりません。",
+    "このチャットのすべてのメッセージとファイルをOpenBotから削除し、エージェントも忘れます。元に戻せません。サイドスレッド、指示、モデル、ツール、メモリー、ワークスペース、ブラウザーは変わりません。CLI プロバイダーが保存している履歴も OpenBot が削除します。一部は残ることがあります。Codex はチャットをアーカイブするだけで、履歴を削除できないプロバイダーもあり、古いバージョンのサーバーでは履歴が残ります。",
   "agentSettings.deleteHistory.confirm": "履歴を削除",
   "agentSettings.deleteHistory.failed": "履歴を削除できませんでした。",
   "agentSettings.deleteAgent.title": "エージェントを削除",
@@ -231,7 +229,7 @@ export const messages = {
 
   "agentSettings.links.usage": "使用状況",
   "agentSettings.links.apps": "アプリ",
-  "agentSettings.links.appsScope": "すべてのエージェント",
+  "agentSettings.links.appsCount": { other: "{count} 個中 {used} 個のアプリ" },
   "agentSettings.links.memories": "メモリー",
   "agentSettings.links.memoriesCount": { other: "{count} 件保存済み" },
   "agentSettings.links.skills": "スキル",
@@ -262,6 +260,9 @@ export const messages = {
   "agentSettings.agentNewChat.title": "エージェントが新しいチャットを開始",
   "agentSettings.agentNewChat.description":
     "チャットが長くなったときに、エージェントが新しいチャットを開始できます。開始前にメモを保存します。 他のエージェントも、このエージェントの新しいチャットを開始できます。",
+  "agentSettings.autoContinue.title": "未完了の作業を続ける",
+  "agentSettings.autoContinue.description":
+    "返信のあと、OpenBotが依頼の完了を確認し、エージェントを再開することがあります。オフにすると、エージェントは返信後に停止します。",
   "agentSettings.quickAcknowledgement.title": "長いタスクの前に計画を表示",
   "agentSettings.quickAcknowledgement.description": "長いタスクの前に、エージェントが計画を表示します。",
   "agentSettings.emailSendWithoutAsking.title": "確認せずにメールを送信",

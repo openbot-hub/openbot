@@ -42,7 +42,7 @@ const translations: Record<TranslatedLocale, PartialTranslation<typeof en>> = {
 
 export function livePauseText(language: string) {
   const locale = resolveLocale("system", language);
-  const t = createTranslate({ source: en, translation: translations[locale], locale, sourceLocale: "en" });
+  const t = createTranslate({ source: en, translation: translations[locale], locale });
   return {
     locale,
     direction: localeDirection(locale),

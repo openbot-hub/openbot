@@ -1,6 +1,7 @@
 import { fileReferenceBadge, fileReferenceName, fileReferenceTone } from "@openbot/brand/file-reference";
 import { type ChatChartSpec, chatChartHeading, chatChartSource } from "@openbot/contracts/chat-chart";
 import { chatMathStart } from "@openbot/contracts/chat-math";
+import type { MathToken } from "@openbot/contracts/chat-math-marked";
 import { isChatPageToken, splitChatPages } from "@openbot/contracts/chat-page-links";
 import { chatPreviewKind } from "@openbot/contracts/chat-preview";
 import { chatTagReferences } from "@openbot/contracts/chat-tag-references";
@@ -10,6 +11,7 @@ import {
   markdownInlinePlainText,
   markdownInlineTokensText,
 } from "@openbot/contracts/markdown-preview-text";
+import { isLineBreakTag, tableCellLines } from "@openbot/contracts/markdown-tables";
 import type { MobileTranslate } from "@openbot/i18n/mobile";
 import * as Linking from "expo-linking";
 import { router } from "expo-router";
@@ -109,12 +111,6 @@ interface MarkdownTokenByType {
   inlineMath: MathToken;
 }
 
-interface MathToken extends Tokens.Generic {
-  type: "blockMath" | "inlineMath";
-  text: string;
-  display: boolean;
-}
-
 const NO_BREAK_SPACE = "\u00a0";
 
 function tokenIs<K extends keyof MarkdownTokenByType>(token: Token, type: K): token is MarkdownTokenByType[K] {
@@ -129,6 +125,8 @@ interface TextPresentation {
   animateTail: boolean;
   streaming: boolean;
   finished: boolean;
+  agentReply: boolean;
+  lineBreakTags: boolean;
   agents: readonly MobileAgent[];
   mentionOffset: number;
   fontScale: number;
@@ -663,7 +661,7 @@ function inline(tokens: Token[], presentation: TextPresentation): ReactNode {
         <TabMention key={offset} id={reference?.id ?? ""} name={reference?.name ?? ""} presentation={presentation} />
       );
     }
-    if (token.type === "br") return "\n";
+    if (token.type === "br" || (presentation.lineBreakTags && isLineBreakTag(token))) return "\n";
     if (token.type === "checkbox") return null;
     if (tokenIs(token, "inlineMath")) {
       return (
@@ -823,10 +821,7 @@ function ListParagraph({ tokens, presentation }: { tokens: Token[]; presentation
                   { maxWidth: "100%" },
                 ]}
               >
-                {inline(run, {
-                  ...presentation,
-                  animateTail: presentation.animateTail,
-                })}
+                {inline(run, presentation)}
               </Text>
             );
           })}
@@ -896,11 +891,14 @@ function MarkdownTable({
   const letterSize = CHAT_TEXT_STYLES[presentation.type].fontSize * presentation.fontScale;
   const characterWidth = letterSize * TABLE_CHARACTER_WIDTH;
   const sizing = receivedTable(token);
+  const { agentReply } = presentation;
   const contentWidths = useMemo(
     () =>
       sizing.header.map((_, column) => {
         const cells = [sizing.header, ...sizing.rows].map((row) => row[column]);
-        const longest = Math.max(...cells.map((cell) => graphemes(decodeHtmlEntities(cell?.text ?? "")).length));
+        const texts = cells.map((cell) => cell?.text ?? "");
+        const lines = agentReply ? texts.flatMap(tableCellLines) : texts;
+        const longest = Math.max(...lines.map((line) => graphemes(decodeHtmlEntities(line)).length));
         const longestWordEms = Math.max(...cells.map(longestTableWordEms));
         return Math.min(
           TABLE_COLUMN_MAX_WIDTH,
@@ -911,7 +909,7 @@ function MarkdownTable({
           ),
         );
       }),
-    [sizing, characterWidth, letterSize],
+    [sizing, agentReply, characterWidth, letterSize],
   );
   const contentTotal = contentWidths.reduce((total, width) => total + width, 0);
   const grow = Math.max(1, (frameWidth - TABLE_INSET * 2) / Math.max(1, contentTotal));
@@ -920,7 +918,10 @@ function MarkdownTable({
   const header = { ...cellPresentation, style: { ...cellPresentation.style, color: tone?.muted ?? headerText } };
   const body = { ...cellPresentation, style: { ...cellPresentation.style, color: tone?.foreground ?? text } };
   const cell = (item: Tokens.TableCell, offset: number, column: number, rowPresentation: TextPresentation) => {
-    const cellText = withTallScript(rowPresentation, item.text);
+    const cellText = {
+      ...withTallScript(rowPresentation, item.text),
+      lineBreakTags: agentReply && tableCellLines(item.text).length > 1,
+    };
     return (
       <View
         key={offset}
@@ -1456,8 +1457,8 @@ function parseChatBody(body: string, finished: boolean, looseTables: boolean, ag
 export function chatMarkdownHasTable(
   body: string,
   finished: boolean,
-  looseTables = false,
-  agentReply = false,
+  looseTables: boolean,
+  agentReply: boolean,
 ): boolean {
   if (!body.includes("|") && !body.includes("```") && !body.includes("~~~")) return false;
   return parseChatBody(body, finished, looseTables, agentReply).some(
@@ -1589,6 +1590,8 @@ export const ChatMarkdown = memo(function ChatMarkdown({
       t,
       streaming,
       finished,
+      agentReply,
+      lineBreakTags: false,
       animateTail,
       linkFavicons: linkFavicons && remoteContent,
       remoteContent,
@@ -1617,6 +1620,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
       t,
       streaming,
       finished,
+      agentReply,
       animateTail,
       tone,
       chipBackground,

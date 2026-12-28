@@ -177,7 +177,7 @@ export const messages = {
   "agentSettings.runtime.fullAccessNote":
     "O agente roda com acesso completo ao computador a partir do seu espaço de trabalho e da pasta compartilhada.",
   "agentSettings.runtime.askNote":
-    "Ele pergunta antes de usar uma ferramenta do OpenBot ou publicar um site, e quando o provedor pede aprovação.",
+    "Ele pergunta antes de ações delicadas, como publicar um site, e quando o provedor pede aprovação.",
   "agentSettings.runtime.fullNote": "Ele age sem perguntar, exceto pelas perguntas que faz a você.",
   "agentSettings.access.workspace": "Espaço de trabalho",
   "agentSettings.access.ask": "Perguntar antes",
@@ -192,8 +192,7 @@ export const messages = {
     "{provider} não pode orientar um turno em andamento. As mensagens enviadas enquanto ele trabalha esperam na fila.",
   "agentSettings.notificationLevel.title": "Me notificar",
   "agentSettings.notificationLevel.server": "Padrão do servidor ({level})",
-  "agentSettings.notificationLevel.note":
-    "Esta escolha vale só para você, em todos os seus dispositivos. Se o servidor estiver silenciado ou em “Nada”, este agente também fica em silêncio.",
+  "agentSettings.notificationLevel.note": "Esta escolha vale só para você, em todos os seus dispositivos.",
   "agentSettings.newChat.title": "Chat novo",
   "agentSettings.newChat.description":
     "O agente começa do zero no chat principal e ainda pode consultar as mensagens anteriores quando precisar. As threads paralelas e sua configuração são mantidas.",
@@ -211,7 +210,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "Excluir",
   "agentSettings.deleteHistory.confirmTitle": "Excluir o histórico do chat com {name}?",
   "agentSettings.deleteHistory.confirmDescription":
-    "Todas as mensagens e arquivos deste chat são excluídos do OpenBot e o agente os esquece. Não é possível desfazer. Threads paralelas, instruções, modelo, ferramentas, memórias, espaço de trabalho e navegador não mudam.",
+    "Todas as mensagens e arquivos deste chat são excluídos do OpenBot e o agente os esquece. Não é possível desfazer. Threads paralelas, instruções, modelo, ferramentas, memórias, espaço de trabalho e navegador não mudam. O OpenBot também exclui o histórico guardado pelo provedor de CLI. Parte dele pode ficar: o Codex só arquiva os chats dele, alguns provedores não podem excluir o deles, e um servidor com uma versão mais antiga mantém o histórico.",
   "agentSettings.deleteHistory.confirm": "Excluir histórico",
   "agentSettings.deleteHistory.failed": "Não foi possível excluir o histórico.",
   "agentSettings.deleteAgent.title": "Excluir agente",
@@ -228,7 +227,7 @@ export const messages = {
   "agentSettings.fullAccess.askConfirm": "Usar Perguntar antes",
   "agentSettings.links.usage": "Consumo",
   "agentSettings.links.apps": "Apps",
-  "agentSettings.links.appsScope": "Todos os agentes",
+  "agentSettings.links.appsCount": { one: "{used} de {count} app", other: "{used} de {count} apps" },
   "agentSettings.links.memories": "Memórias",
   "agentSettings.links.memoriesCount": {
     one: "{count} guardada",
@@ -271,6 +270,9 @@ export const messages = {
   "agentSettings.agentNewChat.title": "O agente inicia novos chats",
   "agentSettings.agentNewChat.description":
     "Permite que o agente inicie um novo chat quando o chat dele ficar longo. Ele salva notas antes. Outros agentes também podem iniciar um para ele.",
+  "agentSettings.autoContinue.title": "Continuar trabalho inacabado",
+  "agentSettings.autoContinue.description":
+    "Depois de uma resposta, o OpenBot verifica se o pedido foi concluído e pode iniciar o agente de novo. Quando desativado, o agente para após a resposta.",
   "agentSettings.quickAcknowledgement.title": "Mostrar o plano antes de tarefas longas",
   "agentSettings.quickAcknowledgement.description": "Antes de uma tarefa longa, o agente mostra o plano.",
   "agentSettings.emailSendWithoutAsking.title": "Enviar e-mails sem perguntar",

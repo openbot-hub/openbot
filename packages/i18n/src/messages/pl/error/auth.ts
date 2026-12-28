@@ -24,6 +24,9 @@ export const messages = {
   "error.auth.invalidServerClaim": "Usługa kont zwróciła nieprawidłowy kod serwera.",
   "error.auth.invalidAccountDeletion": "Usługa kont zwróciła nieprawidłowy stan usuwania konta.",
   "error.auth.codeNotSent": "OpenBot nie mógł wysłać kodu logowania.",
+  "error.auth.computerLinkLimit": "Poproszono o tę wiadomość zbyt wiele razy. Spróbuj później.",
+  "error.auth.computerLinkUnavailable": "Ta usługa kont nie może wysyłać e-maili.",
+  "error.auth.computerLinkFailed": "OpenBot nie mógł wysłać wiadomości. Spróbuj później.",
   "error.auth.emailUndeliverable": "E-mail na ten adres został odrzucony. Sprawdź adres lub użyj innego adresu e-mail.",
   "error.auth.hostedServerSessionProtected":
     "Nie można rozłączyć sesji tego serwera. Aby usunąć serwer, otwórz Rozliczenia.",

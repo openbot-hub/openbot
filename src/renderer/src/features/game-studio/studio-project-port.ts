@@ -22,7 +22,7 @@ import type { PromptSuggestion } from "../conversation/prompt-suggestions";
 import type { StudioAppRequest } from "./studio-app-data";
 
 export type StudioProject = Pick<AgentProfile, "id" | "name" | "provider" | "model" | "reasoningEffort" | "updatedAt">;
-export type StudioModelChoice = Required<Pick<UpdateAgentInput, "provider" | "model">> &
+export type StudioProjectModel = Required<Pick<UpdateAgentInput, "provider" | "model">> &
   Pick<UpdateAgentInput, "reasoningEffort">;
 type StudioPrompt = Extract<AgentEvent, { type: "prompt" }>;
 
@@ -71,7 +71,7 @@ export interface StudioProjectPort {
   markRead(id: string, through: string): Promise<void>;
   send(id: string, text: string, fileIds: string[], operation: string): Promise<unknown>;
   stop(id: string, turnId: string): Promise<void>;
-  changeModel(id: string, choice: StudioModelChoice): Promise<void>;
+  changeModel(id: string, choice: StudioProjectModel): Promise<void>;
   speed?: StudioSpeedPort | undefined;
   rename(id: string, name: string): Promise<void>;
   remove(id: string): Promise<void>;

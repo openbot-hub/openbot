@@ -9,7 +9,8 @@ import { sendAccountActivitySnapshots } from "./account-activity";
 import { createAccountAnalytics, createAccountEventDelivery } from "./account-analytics";
 import { createAccountDeletion } from "./account-deletion-runtime";
 import { withAccountLiveCredits } from "./account-live";
-import { applyAppsHostChanges, appsD1, appsD1Main, tickAppsD1 } from "./apps-d1";
+import { AgentTemplates } from "./agent-templates";
+import { type AppsD1ModeBindings, applyAppsHostChanges, appsD1, appsD1Main, tickAppsD1 } from "./apps-d1";
 import {
   type AuthRetentionResult,
   pruneDeliveredHostAuthEvents,
@@ -54,6 +55,7 @@ import { enforceMarketplaceIngress, MarketplaceRateLimitError } from "./marketpl
 import { mediaGatewayFromBinding } from "./media-gateway";
 import { d1OverloadedRecently, observedD1 } from "./observed-d1";
 import { observedObjectBindings, takeObjectCallFailures } from "./observed-objects";
+import { deliverPaymentReminders, type PaymentReminderBindings } from "./payment-reminders";
 import {
   deliverDueRemoteAuthEvents,
   deliverRolledBackHostEvents,
@@ -105,7 +107,6 @@ type WorkerFetchBindings = Pick<WorkerBindings, "MARKETPLACE_INGRESS_RATE_LIMITE
       | "ACCOUNT_LIVE"
       | "HOST_STATE"
       | "HOST_LIVE_PUSH"
-      | "HOST_DB"
       | "HOST_D1_MODE"
       | "HOST_D1_COMPARE_SAMPLE"
       | "TRUTH_ADD_BACK_CUTS"
@@ -134,10 +135,6 @@ function canCloneRequestBody(request: Request): boolean {
 
 function parseClonedRequest(value: unknown): Request | null {
   return value instanceof Request ? value : null;
-}
-
-function cloneRetryRequest(request: Request): Request | null {
-  return parseClonedRequest(request.clone());
 }
 
 const expiredAccessTokenResponse = Effect.fn("Worker.expiredAccessTokenResponse")(function* (
@@ -292,7 +289,7 @@ export function createWorkerHandler(
             const hasBody = currentRequest.body !== null;
             nextClone =
               hasBody && attempt < HOST_D1_MOVED_TRIES && canCloneRequestBody(currentRequest)
-                ? cloneRetryRequest(currentRequest)
+                ? parseClonedRequest(currentRequest.clone())
                 : null;
             return runAttempt(currentRequest);
           },
@@ -318,6 +315,7 @@ export function createWorkerHandler(
       controller: Pick<ScheduledController, "scheduledTime"> & Partial<Pick<ScheduledController, "cron">>,
       workerBindings: RemoteAuthEventBindings &
         CustomServerReadyEmailBindings &
+        PaymentReminderBindings &
         Partial<
           Pick<
             WorkerBindings,
@@ -336,6 +334,7 @@ export function createWorkerHandler(
             | "TRUTH_ADD_BACK_CUTS"
             | "CF_VERSION_METADATA"
             | "AVATARS"
+            | "SKILLS"
           > &
             SignalEntryBindings
         > &
@@ -389,6 +388,15 @@ export function createWorkerHandler(
               ),
             );
           }).catch(() => console.warn("Custom server email check failed.")),
+          withHostD1Truth(bindings, () => {
+            const { analytics, flush } = tickAnalytics(bindings);
+            return runApiEffect(
+              deliverPaymentReminders(bindings, analytics, controller.scheduledTime).pipe(
+                Effect.catch(() => Effect.sync(() => console.warn("Payment reminder check failed."))),
+                Effect.ensuring(flush),
+              ),
+            );
+          }).catch(() => console.warn("Payment reminder check failed.")),
         ]);
         return;
       }
@@ -789,7 +797,8 @@ function tickHostedServers(
 
 function tickAccountDeletion(
   bindings: RemoteAuthEventBindings &
-    Partial<Pick<WorkerBindings, HostedServerTickBindingKey | SessionTruthBindingKey | "AVATARS">>,
+    AppsD1ModeBindings &
+    Partial<Pick<WorkerBindings, HostedServerTickBindingKey | SessionTruthBindingKey | "AVATARS" | "SKILLS">>,
   now: number,
 ) {
   const scheduled: Effect.Effect<void, unknown>[] = [];
@@ -810,6 +819,7 @@ function tickAccountDeletion(
       return remote;
     },
     avatars: bindings.AVATARS ?? null,
+    templates: bindings.SKILLS ? new AgentTemplates({ DB: appsD1(bindings), SKILLS: bindings.SKILLS }) : null,
     profileChanged: (userId) => notifyAccountProfileChanged(bindings, userId, later),
   });
   return deletion.tick(now).pipe(

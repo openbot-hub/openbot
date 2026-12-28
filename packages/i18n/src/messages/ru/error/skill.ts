@@ -20,7 +20,6 @@ export const messages = {
   "error.skill.frontmatterInvalid": "Заголовок SKILL.md не является допустимым YAML.",
   "error.skill.descriptionLength": "Описание в SKILL.md должно быть длиной от 1 до {limit} символов.",
   "error.skill.nameMismatch": 'В SKILL.md нужна строка "name: {slug}", такая же, как имя его папки.',
-  "error.skill.draftExpired": "Срок выбранного пакета навыка истёк. Выберите его снова.",
   "error.skill.localHasNoVersion": "Опубликованной версии у локального навыка нет.",
   "error.skill.publishLocalFirst": "Прежде чем публиковать этого агента, опубликуйте локальные навыки отдельно.",
   "error.skill.bundleMismatch": "Скачанный навык не совпал с подписанной записью каталога.",
@@ -29,6 +28,8 @@ export const messages = {
   "error.skill.replaceModified": "В этом навыке есть локальные изменения. Чтобы продолжить, подтвердите замену.",
   "error.skill.removeModified": "В этом навыке есть локальные изменения. Подтвердите удаление, чтобы удалить их.",
   "error.skill.notFound": "Такого навыка нет.",
+  "error.skill.folderSkillToggle":
+    "OpenBot не устанавливал этот навык, поэтому не может его включить или отключить. Измените или удалите его здесь: {location}.",
   "error.skill.disableModified":
     "В этом навыке есть локальные изменения. Прежде чем отключать его, сохраните или согласуйте обе копии у провайдеров.",
   "error.skill.disableDifferentChanges":
@@ -49,11 +50,15 @@ export const messages = {
   "error.skill.tooManySkills": "У агента может быть не больше {limit} навыков.",
   "error.skill.ownSkillExists":
     "У этого агента уже есть собственный навык с именем {slug}. Попросите агента переименовать или удалить этот навык, а затем снова добавьте этот навык.",
+  "error.skill.ownCopyOlder":
+    "Собственный навык {slug} этого агента — более старая ревизия этого навыка. Замените его файлы этой ревизией, а затем снова добавьте навык.",
   "error.skill.managedSlug": "OpenBot даёт каждому агенту свой навык {slug}. Дайте этому навыку другое имя.",
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md больше 64 КБ. Сократите его перед публикацией.",
   "error.skill.localNoRevisions": "Опубликованных ревизий у локального навыка нет.",
   "error.skill.localNotFound": "Этого локального навыка нет. Проверьте его ID в списке локальных навыков.",
   "error.skill.localRevisionNotFound": "У этого локального навыка нет ревизии {revision}. Последняя ревизия: {latest}.",
+  "error.skill.localRevisionDamaged":
+    "Ревизия {revision} этого навыка повреждена. Сохраните навык ещё раз из его папки. Если не получится, скопируйте его папку, удалите навык и создайте его заново из копии.",
   "error.skill.localRevisionAhead":
     "Ревизии {revision} у этого навыка ещё нет. Последняя ревизия: {latest}. Укажите expectedRevision {latest}.",
   "error.skill.localRevisionChanged":

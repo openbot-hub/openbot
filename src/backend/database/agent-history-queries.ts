@@ -12,6 +12,7 @@ import {
   routineReportMessageId,
   TURN_FAILURE_NOTICE_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
+import { shortMessageId } from "../short-message-id";
 import { ORDER_KEY_COLUMNS, ORDER_KEY_DESC } from "./conversation-queries";
 import type { DatabaseCore } from "./database-core";
 import {
@@ -23,6 +24,7 @@ import {
   requiredNumberColumn,
   requiredStringColumn,
 } from "./database-rows";
+import { storedMessageId } from "./stored-message-ids";
 
 const RESET_MEMO_THREADS = 4096;
 const PROGRESS_NOTE_SCAN = 1_000;
@@ -31,6 +33,16 @@ const NOTE_CANDIDATE = `(item_type = 'commentary' AND author = 'assistant'
     OR message_id GLOB 'msg_*')
   AND message_id NOT GLOB '*:silent' AND json_extract(message_json, '$.status') <> 'streaming'
   AND TRIM(json_extract(message_json, '$.text'), char(9, 10, 13, 32)) <> '')`;
+const LISTED_ITEM = `COALESCE(item_type, '') NOT IN ('commentary', '${AGENT_WELCOME_ITEM_TYPE}', '${CHANNEL_RESUME_ITEM_TYPE}')`;
+const SETTLED_DELIVERY = `COALESCE(json_extract(message_json, '$.delivery.status'), 'completed')
+  IN ('completed', 'failed', 'interrupted')`;
+
+function savedTrace(row: ReturnType<typeof databaseRow>): ConversationTurnTrace | null {
+  const text = row ? optionalStringColumn(row, "trace") : null;
+  if (!text) return null;
+  const trace = JSON.parse(text);
+  return isConversationTurnTrace(trace) ? trace : null;
+}
 
 interface ThreadReset {
   readonly sequence: number;
@@ -119,7 +131,8 @@ export class AgentHistoryQueries {
       OR (${ORDER_KEY_COLUMNS}) > (SELECT ${ORDER_KEY_COLUMNS} FROM boundary)
     )`;
     const bindings = [threadId, resetMessageId, selection.acrossResets ? 1 : 0];
-    const anchorId = selection.messageId ?? selection.before;
+    const requestedId = selection.messageId ?? selection.before;
+    const anchorId = requestedId && storedMessageId(this.#core.connection, threadId, requestedId);
     const anchor = anchorId
       ? (databaseRow(
           this.#core.statement(`${cte} SELECT message_id FROM allowed WHERE message_id = ?`).get(...bindings, anchorId),
@@ -147,8 +160,8 @@ export class AgentHistoryQueries {
     const kept = `((author IN ('user', 'assistant', 'agent') OR (? AND author = 'system'
           AND item_type = '${AGENT_EXCHANGE_ITEM_TYPE}' AND json_extract(message_json, '$.exchange.direction') = 'outgoing')
           OR (? AND author = 'system' AND item_type IN ('${NO_ANSWER_NOTICE_ITEM_TYPE}', '${TURN_FAILURE_NOTICE_ITEM_TYPE}')))
-        AND COALESCE(item_type, '') NOT IN ('commentary', '${AGENT_WELCOME_ITEM_TYPE}', '${CHANNEL_RESUME_ITEM_TYPE}')
-        AND (COALESCE(json_extract(message_json, '$.delivery.status'), 'completed') IN ('completed', 'failed', 'interrupted')
+        AND ${LISTED_ITEM}
+        AND (${SETTLED_DELIVERY}
           OR (? AND author = 'user' AND json_extract(message_json, '$.source') = 'user'
             AND json_extract(message_json, '$.delivery.status') IN ('starting', 'running')))
         AND (? IS NULL OR author = ?)
@@ -198,11 +211,12 @@ export class AgentHistoryQueries {
     const last = selection.progressNotes && rows.length === limit ? rows.at(-1) : undefined;
     return {
       resetMessageId,
-      notesCutAt: last ? requiredStringColumn(last, "message_id") : null,
+      notesCutAt: last ? shortMessageId(requiredStringColumn(last, "message_id")) : null,
       messages: rows.flatMap((row) => {
-        const message = decodeConversationMessageJson(requiredStringColumn(row, "message_json"));
+        const [message] = decodeConversationMessageJson(requiredStringColumn(row, "message_json"));
+        if (!message) return [];
         const progressNote = optionalStringColumn(row, "item_type") === "commentary";
-        if (progressNote && !isShownNote(message.id, message.turnId)) return [];
+        if (progressNote && !isShownNote(requiredStringColumn(row, "message_id"), message.turnId)) return [];
         return [
           {
             message,
@@ -251,9 +265,39 @@ export class AgentHistoryQueries {
         )
         .get(threadId, turnId),
     );
-    const text = row ? optionalStringColumn(row, "trace") : null;
-    if (!text) return null;
-    const trace = JSON.parse(text);
-    return isConversationTurnTrace(trace) ? trace : null;
+    return savedTrace(row);
+  }
+
+  hiddenTraceForPrompt(threadId: string, turnId: string, promptId: string): ConversationTurnTrace | null {
+    const row = databaseRow(
+      this.#core
+        .statement(
+          `SELECT message_id, json_extract(message_json, '$.trace') AS trace, ${NOTE_CANDIDATE} AS may_be_note
+          FROM projection_thread_messages INDEXED BY thread_messages_turn
+          WHERE thread_id = ? AND turn_id = ? AND item_type = 'commentary' AND author = 'assistant'
+          AND json_type(message_json, '$.trace') = 'object' LIMIT 1`,
+        )
+        .get(threadId, turnId),
+    );
+    if (!row || this.#newestPromptId(threadId, turnId) !== promptId) return null;
+    const traceMessageId = requiredStringColumn(row, "message_id");
+    const shownNote =
+      requiredNumberColumn(row, "may_be_note") === 1 &&
+      this.turnProgressNotes(threadId, turnId).some((note) => note.id === traceMessageId);
+    return shownNote ? null : savedTrace(row);
+  }
+
+  #newestPromptId(threadId: string, turnId: string): string | null {
+    const row = databaseRow(
+      this.#core
+        .statement(
+          `SELECT message_id FROM projection_thread_messages INDEXED BY thread_messages_turn
+          WHERE thread_id = ? AND turn_id = ? AND author IN ('user', 'agent')
+          AND ${LISTED_ITEM} AND ${SETTLED_DELIVERY}
+          ORDER BY ${ORDER_KEY_DESC} LIMIT 1`,
+        )
+        .get(threadId, turnId),
+    );
+    return row ? requiredStringColumn(row, "message_id") : null;
   }
 }

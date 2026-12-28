@@ -1,7 +1,12 @@
 import { mock } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
+import {
+  ConnectionUnavailableError,
+  ConnectionWaits,
+} from "../apps/mobile/src/features/workspace/model/connection-waits";
 import type { NetworkChange } from "../apps/mobile/src/shared/lib/network-change";
 import {
   createRemoteConnectionRecovery,
@@ -11,6 +16,7 @@ import {
   REMOTE_RETRY_LIMIT,
   type RemoteRecoveryStatus,
 } from "../packages/team-client/src/remote-recovery";
+import { type E2eCheck, makeRecord } from "./e2e-report";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "mobile-reconnect-e2e");
@@ -22,23 +28,13 @@ const MOVE_LIMIT_MS = 200;
 const NETWORK_EVENT_LIMIT_MS = 3_000;
 const NETWORK_QUIET_MS = 1_500;
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-function settled<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
-  let resolve: (value: T) => void = () => {};
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
+const checks: E2eCheck[] = [];
+const check = makeRecord(checks);
 
 async function recoveryAfterDrops(failures: number) {
   const attempts: number[] = [];
   const statuses: RemoteRecoveryStatus[] = [];
-  const online = settled<number>();
+  const online = Promise.withResolvers<number>();
   const startedAt = performance.now();
   const recovery = createRemoteConnectionRecovery(
     async () => {
@@ -58,7 +54,7 @@ async function recoveryAfterDrops(failures: number) {
 }
 
 async function cooldownAfterLimit() {
-  const cooldown = settled<RemoteRecoveryStatus>();
+  const cooldown = Promise.withResolvers<RemoteRecoveryStatus>();
   let attempts = 0;
   const startedAt = performance.now();
   const recovery = createRemoteConnectionRecovery(
@@ -79,9 +75,9 @@ async function cooldownAfterLimit() {
 }
 
 async function growingCooldown() {
-  const firstOfCycle = new Map<number, ReturnType<typeof settled<RemoteRecoveryStatus>>>();
+  const firstOfCycle = new Map<number, ReturnType<typeof Promise.withResolvers<RemoteRecoveryStatus>>>();
   const cycle = (attempts: number) => {
-    const waiter = firstOfCycle.get(attempts) ?? settled<RemoteRecoveryStatus>();
+    const waiter = firstOfCycle.get(attempts) ?? Promise.withResolvers<RemoteRecoveryStatus>();
     firstOfCycle.set(attempts, waiter);
     return waiter;
   };
@@ -111,9 +107,9 @@ async function growingCooldown() {
 }
 
 async function hostAwayBackoff() {
-  const firstOfAttempt = new Map<number, ReturnType<typeof settled<RemoteRecoveryStatus>>>();
+  const firstOfAttempt = new Map<number, ReturnType<typeof Promise.withResolvers<RemoteRecoveryStatus>>>();
   const afterAttempt = (count: number) => {
-    const waiter = firstOfAttempt.get(count) ?? settled<RemoteRecoveryStatus>();
+    const waiter = firstOfAttempt.get(count) ?? Promise.withResolvers<RemoteRecoveryStatus>();
     firstOfAttempt.set(count, waiter);
     return waiter;
   };
@@ -249,7 +245,7 @@ async function runNetworkScenario(scenario: NetworkScenario) {
   native.state = { type: first.type, isConnected: true };
   native.address = first.address;
   const events: { change: NetworkChange; afterLastStepMs: number }[] = [];
-  const firstEvent = settled<void>();
+  const firstEvent = Promise.withResolvers<void>();
   let lastStepAt = performance.now();
   const initialRead = addressRead();
   const unsubscribe = subscribeNetworkMoves((change) => {
@@ -339,8 +335,62 @@ async function networkScenarios() {
   return results;
 }
 
+async function createAfterReturn(scenario: {
+  phaseInBackground?: RemoteRecoveryStatus["phase"];
+  removedInBackground?: boolean;
+  onlineAfterReturn?: boolean;
+}) {
+  const waits = new ConnectionWaits();
+  const returned = Promise.withResolvers<void>();
+  waits.setPhase("server", "connecting");
+  const outcome = waits
+    .whenReadyInApp("server", {
+      untilActive: () => returned.promise,
+      checkServer: () => {
+        if (scenario.removedInBackground) throw new ConnectionUnavailableError("removed");
+      },
+    })
+    .then(
+      () => "ready",
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+  waits.dropAll(new ConnectionUnavailableError(sourceText("error.remote.appInBackground")));
+  await new Promise((done) => setTimeout(done, 20));
+  if (scenario.phaseInBackground) waits.setPhase("server", scenario.phaseInBackground);
+  if (scenario.phaseInBackground === "online") waits.settle("server", null);
+  if (scenario.removedInBackground) waits.drop("server", new ConnectionUnavailableError("removed"));
+  returned.resolve();
+  const first = await Promise.race([outcome, new Promise<string>((done) => setTimeout(done, 200, "waiting"))]);
+  if (!scenario.onlineAfterReturn) return [first];
+  waits.setPhase("server", "online");
+  waits.settle("server", null);
+  return [first, await outcome];
+}
+
+async function createAgentReturns() {
+  return {
+    stillOffline: await createAfterReturn({ onlineAfterReturn: true }),
+    onlineInBackground: await createAfterReturn({ phaseInBackground: "online" }),
+    removedInBackground: await createAfterReturn({ removedInBackground: true }),
+    suspendedInBackground: await createAfterReturn({ phaseInBackground: "suspended" }),
+  };
+}
+
 async function run() {
   await mkdir(OUT, { recursive: true });
+
+  const returns = await createAgentReturns();
+  check(
+    "agent creation goes on after a return to the app",
+    JSON.stringify(returns) ===
+      JSON.stringify({
+        stillOffline: ["waiting", "ready"],
+        onlineInBackground: ["ready"],
+        removedInBackground: ["removed"],
+        suspendedInBackground: [sourceText("error.remote.selectedServerOffline")],
+      }),
+    returns,
+  );
 
   const failures = REMOTE_RETRY_DELAYS_MS.length;
   const recovery = await recoveryAfterDrops(failures);

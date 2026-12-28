@@ -69,6 +69,8 @@ const PROBLEM_TEXT = {
   broken: "app.gameStudio.gameBroken",
 } as const satisfies Record<GameProblem, string>;
 
+const LOADING_DELAY_MS = 400;
+
 export function GamePlayer(props: {
   name: string;
   phase: GamePhase;
@@ -118,6 +120,33 @@ export function GamePlayer(props: {
     if (phase === "blocked" || (phase === "failed" && problem)) return t(PROBLEM_TEXT[problem ?? "offline"]);
     return t(COVER_TEXT[phase]);
   };
+  const [slow, setSlow] = createSignal(false);
+  createEffect(
+    () => props.pending,
+    (pending) => {
+      if (!pending) return;
+      const timer = setTimeout(() => setSlow(true), LOADING_DELAY_MS);
+      return () => {
+        clearTimeout(timer);
+        setSlow(false);
+      };
+    },
+  );
+  const OpenButton = (button: { label: string; size?: "lg" }) => (
+    <Button
+      type="button"
+      size={button.size}
+      class="game-player-play"
+      disabled={props.pending}
+      loading={slow()}
+      loadingLabel={t("common.loading")}
+      aria-busy="false"
+      onClick={props.onPlay}
+    >
+      <Play aria-hidden="true" />
+      {button.label}
+    </Button>
+  );
   const Repair = () => (
     <Show
       when={props.problem ? props.problem === "broken" : props.phase === "failed"}
@@ -183,16 +212,7 @@ export function GamePlayer(props: {
                 </p>
               </Show>
               <Show when={props.phase === "ready"}>
-                <Button
-                  type="button"
-                  size="lg"
-                  class="game-player-play"
-                  disabled={props.pending}
-                  onClick={props.onPlay}
-                >
-                  <Play aria-hidden="true" />
-                  {t("app.gameStudio.play")}
-                </Button>
+                <OpenButton size="lg" label={t("app.gameStudio.play")} />
                 <Show when={props.improving}>
                   <p class="studio-cover-note">{t("app.gameStudio.improving")}</p>
                 </Show>
@@ -296,10 +316,7 @@ export function GamePlayer(props: {
       </Show>
       <div class="game-player-update" role="status" data-pointing={props.picking ? "" : undefined}>
         <Show when={props.phase === "updated"}>
-          <Button type="button" class="game-player-play" disabled={props.pending} onClick={props.onPlay}>
-            <Play aria-hidden="true" />
-            {t("app.gameStudio.playNew")}
-          </Button>
+          <OpenButton label={t("app.gameStudio.playNew")} />
         </Show>
         <Show when={running()}>
           <Show when={props.picking} fallback={<Notice />}>

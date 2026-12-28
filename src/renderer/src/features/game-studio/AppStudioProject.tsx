@@ -23,7 +23,7 @@ import { desktopVersionPreview } from "./game-studio-port";
 import { quotedAppText } from "./quoted-app-text";
 import { createStudioMessages } from "./studio-messages";
 import { POINTED_PICTURE, pointedPicture } from "./studio-pointing";
-import type { StudioModelChoice, StudioProject } from "./studio-project-port";
+import type { StudioProject, StudioProjectModel } from "./studio-project-port";
 import { createStudioSpeed } from "./studio-speed";
 import { createStudioVoice } from "./studio-voice";
 
@@ -210,7 +210,7 @@ export function AppStudioProject(
   function build() {
     void port.build?.(id).catch(() => undefined);
   }
-  async function changeModel(choice: StudioModelChoice) {
+  async function changeModel(choice: StudioProjectModel) {
     if (!canSend()) return;
     setChanging(true);
     try {
@@ -283,7 +283,6 @@ export function AppStudioProject(
       sending={messages.sending()}
       attachmentMedia={props.runtime?.attachmentMedia}
       working={messages.working()}
-      helpers={messages.helpers()}
       limit={limit()}
       step={step()}
       canStop={messages.canStop()}
@@ -309,6 +308,7 @@ export function AppStudioProject(
       onOpenLink={openLink}
       onRetry={() => void messages.refresh()}
       onOlder={messages.older}
+      historyOpen={props.historyOpen}
       history={
         <Show when={props.historyOpen}>
           <StudioHistory

@@ -64,8 +64,9 @@ A home moves from single to slots with one cold restart, with developer approval
       disk), because a starting host connects to the new process;
    4. starts two wave series at the same time:
       - the ingress series closes `REMOTE_DRAIN_INGRESS_PER_SECOND` (10) ingress sockets each
-        second, waits up to 5 s for them to go, then hands over the Discord gateway session and the
-        entries that the Discord gateway queued during the drain. Each ingress socket that opens again asks the
+        second, waits up to 5 s for them to go, then hands over the Discord gateway session, waits
+        up to 2 s for the deliveries that it still seals, and hands over the entries that were queued
+        during the drain. Each ingress socket that opens again asks the
         account service for new route tickets, which read D1 on the primary. On 2026-11-29, 5.8k
         ingress sockets in 45 s raised the D1 primary from 4.7k to 13.5k queries a minute. At 10 a
         second, the rise is less than 3k. When the ingress sockets need more than 900 s at this
@@ -294,6 +295,13 @@ The desktop sends `ingressHome` in `POST /v2/remote/hosts/<id>/ingress-tickets`:
   socket on the entry.
 - `keep`: more routes for the open socket (`ingress-routes`). The Worker keeps the stored home.
 - No field (a released desktop): the same as `entry`. A released desktop always stays on the entry.
+
+The desktop sends one of these requests at a time (`#homeRequestOrder` in `signal-ingress.ts`), and
+skips a request that a newer one replaced. Without this, `place` for Telegram and `entry` for Discord
+overlapped at a start: the late `place` saved the host's home while the socket opened on the entry, and
+the events that reached another home were lost (#39916). The Worker cannot repair the order: with uneven
+D1 delays, the older write can come last. `bun run test:signal-home-stop-gate` checks eight starts with
+uneven D1 delays.
 
 A resume token keeps the `signal` claim, so a socket resumes on its home after a handoff. The desktop
 uses a resume token from a socket on the home only when it asks for `place` again.

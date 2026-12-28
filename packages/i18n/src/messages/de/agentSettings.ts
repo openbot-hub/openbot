@@ -178,7 +178,7 @@ export const messages = {
   "agentSettings.runtime.fullAccessNote":
     "Der Agent läuft von seinem Arbeitsbereich und dem gemeinsamen Ordner aus mit vollem Computerzugriff.",
   "agentSettings.runtime.askNote":
-    "Er fragt dich, bevor er ein OpenBot-Tool nutzt oder eine Website veröffentlicht, und wenn sein Anbieter eine Freigabe anfordert.",
+    "Er fragt dich vor heiklen Aktionen, zum Beispiel bevor er eine Website veröffentlicht, und wenn sein Anbieter eine Freigabe anfordert.",
   "agentSettings.runtime.fullNote": "Er handelt ohne Rückfrage, außer bei Fragen, die er dir stellt.",
   "agentSettings.access.workspace": "Nur Arbeitsbereich",
   "agentSettings.access.ask": "Erst fragen",
@@ -193,8 +193,7 @@ export const messages = {
     "{provider} kann einen laufenden Durchlauf nicht steuern. Während der Arbeit gesendete Nachrichten warten in der Warteschlange.",
   "agentSettings.notificationLevel.title": "Mich benachrichtigen",
   "agentSettings.notificationLevel.server": "Server-Standard ({level})",
-  "agentSettings.notificationLevel.note":
-    "Diese Wahl gilt nur für dich, auf allen deinen Geräten. Ist der Server stummgeschaltet oder auf „Nichts“ gesetzt, bleibt auch dieser Agent still.",
+  "agentSettings.notificationLevel.note": "Diese Wahl gilt nur für dich, auf allen deinen Geräten.",
   "agentSettings.newChat.title": "Neuer Chat",
   "agentSettings.newChat.description":
     "Der Agent beginnt im Hauptchat neu und kann die alten Nachrichten bei Bedarf noch durchsuchen. Nebenthreads und seine Einrichtung bleiben erhalten.",
@@ -212,7 +211,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "Löschen",
   "agentSettings.deleteHistory.confirmTitle": "Chatverlauf mit {name} löschen?",
   "agentSettings.deleteHistory.confirmDescription":
-    "Alle Nachrichten und Dateien dieses Chats werden aus OpenBot gelöscht, und der Agent vergisst sie. Das lässt sich nicht rückgängig machen. Nebenthreads, Anweisungen, Modell, Tools, Erinnerungen, Arbeitsbereich und Browser ändern sich nicht.",
+    "Alle Nachrichten und Dateien dieses Chats werden aus OpenBot gelöscht, und der Agent vergisst sie. Das lässt sich nicht rückgängig machen. Nebenthreads, Anweisungen, Modell, Tools, Erinnerungen, Arbeitsbereich und Browser ändern sich nicht. OpenBot löscht auch den Verlauf beim CLI-Anbieter. Ein Teil kann bleiben: Codex archiviert seine Chats nur, manche Anbieter können ihren Verlauf nicht löschen, und ein Server mit einer älteren Version behält ihn.",
   "agentSettings.deleteHistory.confirm": "Verlauf löschen",
   "agentSettings.deleteHistory.failed": "Der Verlauf konnte nicht gelöscht werden.",
   "agentSettings.deleteAgent.title": "Agenten löschen",
@@ -229,7 +228,7 @@ export const messages = {
   "agentSettings.fullAccess.askConfirm": "Erst fragen nutzen",
   "agentSettings.links.usage": "Nutzung",
   "agentSettings.links.apps": "Apps",
-  "agentSettings.links.appsScope": "Alle Agenten",
+  "agentSettings.links.appsCount": { one: "{used} von {count} App", other: "{used} von {count} Apps" },
   "agentSettings.links.memories": "Erinnerungen",
   "agentSettings.links.memoriesCount": {
     one: "{count} gespeichert",
@@ -272,6 +271,9 @@ export const messages = {
   "agentSettings.agentNewChat.title": "Agent startet neue Chats",
   "agentSettings.agentNewChat.description":
     "Der Agent darf einen neuen Chat starten, wenn sein Chat lang wird. Er speichert vorher Notizen. Andere Agenten können auch einen für ihn starten.",
+  "agentSettings.autoContinue.title": "Offene Arbeit fortsetzen",
+  "agentSettings.autoContinue.description":
+    "Nach einer Antwort prüft OpenBot, ob die Anfrage erledigt ist, und kann den Agenten erneut starten. Wenn aus, stoppt der Agent nach seiner Antwort.",
   "agentSettings.quickAcknowledgement.title": "Plan vor langen Aufgaben zeigen",
   "agentSettings.quickAcknowledgement.description": "Vor einer langen Aufgabe zeigt der Agent seinen Plan.",
   "agentSettings.emailSendWithoutAsking.title": "E-Mails ohne Nachfrage senden",

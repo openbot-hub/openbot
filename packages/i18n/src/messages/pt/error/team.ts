@@ -6,9 +6,7 @@ export const messages = {
   "error.team.ownerEmailRequired": "Entre com o e-mail do OpenBot que criou este anfitrião.",
   "error.team.hostNotConfigured": "O anfitrião da equipe não está configurado.",
   "error.team.alreadyConfigured": "O servidor da equipe já foi configurado.",
-  "error.team.identityCreateFailed": "Falha ao criar a identidade da equipe.",
   "error.team.accountChangedDuringCreate": "A conta conectada mudou enquanto este servidor estava sendo criado.",
-  "error.team.notConfigured": "Este OpenBot ainda não foi configurado.",
   "error.team.keyRotationMissing": "Nenhuma alteração de chave do servidor está pendente.",
   "error.team.serverNotActive": "Este servidor não é mais o ativo da conta conectada.",
   "error.team.newServerHasWallet":
@@ -82,6 +80,7 @@ export const messages = {
   "error.team.routineCheckScriptsUnsupported": "Esta conexão não oferece suporte a scripts de verificação de rotinas.",
   "error.team.routineEndTimesUnsupported": "Esta conexão não oferece suporte ao horário de término das rotinas.",
   "error.team.routineModelsUnsupported": "Esta conexão não oferece suporte a modelos para rotinas.",
+  "error.team.threadModelsUnsupported": "Esta conexão não é compatível com modelos por tópico.",
   "error.team.historyDeleteUnsupported": "Esta conexão não oferece suporte à exclusão do histórico.",
   "error.team.channelTaskCancelUnsupported": "Esta conexão não oferece suporte ao cancelamento de tarefas de canais.",
   "error.team.membersCannotDeleteChannels": "Excluir canais não é permitido a membros.",
@@ -98,6 +97,8 @@ export const messages = {
   "error.team.chatColorsUnsupported": "Esta conexão não oferece suporte a cores de chat.",
   "error.team.routineRunPlaceUnsupported": "Esta conexão não pode alterar onde uma rotina é executada.",
   "error.team.routinePauseReasonsUnsupported": "Esta conexão não pode mostrar por que uma rotina está pausada.",
+  "error.team.routineFailureHoldsUnsupported":
+    "Esta conexão não pode mostrar quais rotinas o OpenBot desacelerou ou pausou.",
   "error.team.activeQueuesUnsupported": "Esta conexão não pode mostrar as filas de todos os agentes.",
   "error.team.routinesOnceUnsupported": "Esta conexão não pode salvar rotinas que são executadas uma vez.",
   "error.team.routineRunCommandUnsupported": "Esta conexão não pode fornecer o comando de execução de uma rotina.",

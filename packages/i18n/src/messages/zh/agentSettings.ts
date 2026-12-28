@@ -168,7 +168,7 @@ export const messages = {
   "agentSettings.runtime.workingDirectory": "工作文件夹",
   "agentSettings.runtime.notAvailable": "还不能用",
   "agentSettings.runtime.fullAccessNote": "助手拥有完整的电脑访问权限，从其工作区和共享文件夹运行。",
-  "agentSettings.runtime.askNote": "使用 OpenBot 工具或发布网站之前，以及服务商请求批准时，它会先询问你。",
+  "agentSettings.runtime.askNote": "执行发布网站等敏感操作之前，以及服务商请求批准时，它会先询问你。",
   "agentSettings.runtime.fullNote": "它会直接行动而不询问，向你提出的问题除外。",
   "agentSettings.access.workspace": "仅限工作区",
   "agentSettings.access.ask": "先询问",
@@ -185,8 +185,7 @@ export const messages = {
 
   "agentSettings.notificationLevel.title": "通知我",
   "agentSettings.notificationLevel.server": "服务器默认（{level}）",
-  "agentSettings.notificationLevel.note":
-    "此选项仅对你生效，并适用于你的所有设备。当服务器已静音或设为“无”时，此助手也保持静默。",
+  "agentSettings.notificationLevel.note": "此选项仅对你生效，并适用于你的所有设备。",
   "agentSettings.newChat.title": "新聊天",
 
   "agentSettings.newChat.description":
@@ -203,7 +202,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "删除",
   "agentSettings.deleteHistory.confirmTitle": "删除与 {name} 的对话历史记录？",
   "agentSettings.deleteHistory.confirmDescription":
-    "此对话的所有消息和文件都会从 OpenBot 中删除，智能体也会忘记它们。此操作无法撤销。侧边线程、指令、模型、工具、记忆、工作区和浏览器不会改变。",
+    "此对话的所有消息和文件都会从 OpenBot 中删除，智能体也会忘记它们。此操作无法撤销。侧边线程、指令、模型、工具、记忆、工作区和浏览器不会改变。OpenBot 还会删除 CLI 服务商保存的历史记录。部分记录可能仍会保留：Codex 只会归档其聊天，部分服务商无法删除其记录，旧版本的服务器会保留这些记录。",
   "agentSettings.deleteHistory.confirm": "删除历史记录",
   "agentSettings.deleteHistory.failed": "无法删除历史记录。",
   "agentSettings.deleteAgent.title": "删除助手",
@@ -219,7 +218,7 @@ export const messages = {
   "agentSettings.links.usage": "使用量",
 
   "agentSettings.links.apps": "应用",
-  "agentSettings.links.appsScope": "所有助手",
+  "agentSettings.links.appsCount": { one: "{count} 个应用中的 {used} 个", other: "{count} 个应用中的 {used} 个" },
   "agentSettings.links.memories": "记忆",
   "agentSettings.links.memoriesCount": {
     other: "已存 {count} 条",
@@ -255,6 +254,9 @@ export const messages = {
   "agentSettings.agentNewChat.title": "助手自行开启新对话",
   "agentSettings.agentNewChat.description":
     "当对话变长时，允许助手开启新对话。它会先保存笔记。其他助手也可以为它开启新对话。",
+  "agentSettings.autoContinue.title": "继续未完成的工作",
+  "agentSettings.autoContinue.description":
+    "回复后，OpenBot 会检查请求是否已完成，并可能再次启动助手。关闭后，助手会在回复后停止。",
   "agentSettings.quickAcknowledgement.title": "长任务开始前先显示计划",
   "agentSettings.quickAcknowledgement.description": "长任务开始前，助手会先显示计划。",
   "agentSettings.emailSendWithoutAsking.title": "无需询问即可发送邮件",

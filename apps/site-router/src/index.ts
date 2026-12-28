@@ -274,15 +274,11 @@ type RouteLookup =
   | { readonly kind: "invalid" };
 
 function blockCacheRequest(hostname: string): Request {
-  return new Request(`https://${hostname}/_openbot/meta-cache/block/${encodeURIComponent(hostname)}`, {
-    method: "GET",
-  });
+  return new Request(`https://${hostname}/_openbot/meta-cache/block/${encodeURIComponent(hostname)}`);
 }
 
 function routeCacheRequest(hostname: string): Request {
-  return new Request(`https://${hostname}/_openbot/meta-cache/route/${encodeURIComponent(hostname)}`, {
-    method: "GET",
-  });
+  return new Request(`https://${hostname}/_openbot/meta-cache/route/${encodeURIComponent(hostname)}`);
 }
 
 function isFreshMetadataCache(response: Response, now: number): boolean {
@@ -446,7 +442,7 @@ function assetCacheRequest(request: Request, key: string): Request {
   const url = new URL(request.url);
   url.pathname = `/_openbot/asset-cache/${encodeURIComponent(key)}`;
   url.search = "";
-  return new Request(url, { method: "GET" });
+  return new Request(url);
 }
 
 function assetResponse(
@@ -695,7 +691,6 @@ function secureHeaders(input: HeadersInit): Headers {
   headers.set("Content-Security-Policy", "worker-src 'none'");
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  headers.delete("Set-Cookie");
   return headers;
 }
 

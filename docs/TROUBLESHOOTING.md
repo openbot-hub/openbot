@@ -172,6 +172,20 @@ Restart button.
 On Hyprland, OpenBot pins the island and the dock, so they show on each workspace, and turns off blur and shadow
 for them. When Hyprland refuses this, the log shows "Hyprland refused", and a window rule can do the same.
 
+On KDE Plasma 6.5 and later, KWin ignores the X11 request to show a window on all virtual desktops. Each time the
+island or the dock shows, OpenBot runs a short KWin script that puts only these windows on all desktops. A window
+rule of your own still wins. When KWin refuses the script, the log shows "KWin refused". On these versions, `xprop`
+always shows `_NET_WM_DESKTOP = 0`, also for a window on all desktops.
+
+On XWayland, the island and the dock are windows of their own, so a taskbar can show them as separate windows.
+
+On XWayland, an app takes its size from `GDK_SCALE`, not from the scale of the monitor. On Hyprland, some setups,
+such as Omarchy, set `GDK_SCALE=2` also for a monitor with scale 1. When OpenBot moves to XWayland for any reason
+and `GDK_SCALE` is larger than the scale of every monitor, it uses the largest monitor scale. The log then shows
+"GDK_SCALE is larger than the monitor scale". To use a different size, start OpenBot with
+`--force-device-scale-factor=2`, for example. OpenBot does not change the scale when you start it with
+`--ozone-platform=x11` yourself.
+
 ## Computer Use is unavailable
 
 Computer Use needs the `cua-driver` binary. An installed release carries it, so the panel reporting
@@ -271,7 +285,9 @@ Do not post a sign-in link, code or access token in the issue.
    Agents can see open tab titles and addresses without query parameters.
 2. To let the agent use a tab that you have open, send the message from the OpenBot side panel in
    Chrome. In the OpenBot app, ask the agent to open the site in your Chrome: it opens a new tab there.
-3. Check the site and the agent before you select **Allow once**. Select **Deny** if you do not
+3. The request to use a site shows in the OpenBot side panel in Chrome. To open the panel, click the
+   Extensions icon in the Chrome toolbar, then click **OpenBot**. Keep it open while the agent works.
+   Check the site and the agent before you select **Allow once**. Select **Deny** if you do not
    recognize the request.
 4. To stop sharing, turn off **Share browser tabs**. To remove an earlier site approval, open
    **Shared tabs** and remove the site.
@@ -476,8 +492,8 @@ remove `~/.codex` or `~/.claude` unless you intentionally want to manage CLI log
 
 Quit OpenBot. On macOS remove `OpenBot.app` from Applications; on Windows use the installer's
 uninstaller; on Linux delete the AppImage, `~/.local/share/applications/openbot.desktop`,
-`~/.local/share/icons/hicolor/256x256/apps/openbot.png`, `~/.local/share/icons/openbot.png`, and
-`/etc/apparmor.d/openbot` if you installed the profile. If
+`~/.local/share/icons/hicolor/256x256/apps/openbot.png`, `~/.local/share/icons/openbot.png`, the
+`~/.local/share/openbot` folder, and `/etc/apparmor.d/openbot` if you installed the profile. If
 you also want to remove local OpenBot data, follow the reset steps above. Agent CLIs and their data
 are independent and are not removed with OpenBot.
 

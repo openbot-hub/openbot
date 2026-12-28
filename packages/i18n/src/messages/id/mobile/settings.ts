@@ -57,6 +57,7 @@ export const messages = {
   "mobile.settings.offers.popular": "Terpopuler",
   "mobile.settings.offers.creditsUnit": "Kredit",
   "mobile.settings.offers.rate": "{price} = {credits}",
+  "mobile.settings.offers.pricesExclVat": "Harga belum termasuk PPN.",
   "mobile.settings.offers.regularPrice": "Harga normal {price}",
   "mobile.settings.offers.recommended": "Disarankan",
   "mobile.settings.offers.packImages": { other: "{amount} gambar {model} ({resolution})" },
@@ -655,7 +656,8 @@ export const messages = {
   "mobile.settings.voice.languages.search": "Cari bahasa",
   "mobile.settings.voice.languages.chosen": "Bahasa Anda",
   "mobile.settings.voice.languages.all": "Semua bahasa",
-  "mobile.settings.voice.languages.footer": "OpenBot menyarankan model suara yang paling menguasai bahasa ini.",
+  "mobile.settings.voice.languages.footer":
+    "OpenBot menyarankan model suara yang paling menguasai bahasa ini. Suara langsung GPT juga memperkirakan Anda berbicara dalam bahasa ini.",
   "mobile.settings.voice.languages.noMatches": "Tidak ada bahasa yang cocok dengan pencarian.",
   "mobile.settings.voice.languages.two": "{first} dan {second}",
   "mobile.settings.voice.languages.more": "{first}, {second} +{count}",
@@ -795,7 +797,7 @@ export const messages = {
   "mobile.settings.agents.agentLabel": "{setting} untuk {agent}",
   "mobile.settings.agents.steer": "Arahkan agen saat bekerja",
   "mobile.settings.agents.steerFooter":
-    "Pesan baru langsung disertakan dalam tugas yang sedang dikerjakan agen. Agen yang tidak mendukung fitur ini tetap memasukkan pesan baru ke antrean.",
+    "Pesan baru langsung disertakan dalam tugas yang sedang dikerjakan agen. Agen yang tidak mendukung fitur ini tetap memasukkan pesan baru ke antrean. Saat agen mengerjakan permintaan agen lain, pesan Anda menunggu dalam antrean.",
   "mobile.settings.agents.planCardFooter": "Sebelum memulai tugas panjang, agen menampilkan rencananya.",
   "mobile.settings.agents.commitSection": "Commit Git",
   "mobile.settings.agents.commitCoAuthor": "Cantumkan OpenBot di commit",

@@ -110,35 +110,37 @@ export function ServerDesktopPanel(props: {
   return (
     <SettingsSection title={t("server.desktop.accessTitle")}>
       <RemoteDesktopSetup server={props.server} platform={props.platform} />
-      <ItemGroup class="settings-modal-card server-settings-desktop-card">
-        <Show when={props.server.kind === "local"} fallback={remoteDesktopConnection()}>
-          <Item size="spacious">
-            <ItemMedia class="server-settings-desktop-icon">
-              <Monitor />
-            </ItemMedia>
-            <ItemContent>
-              <ItemTitle>{REMOTE_HOST_GATEWAY_NAME}</ItemTitle>
-              <ItemDescription class="server-settings-desktop-description">
-                {t("server.desktop.gatewayPolicyDescription")}
-              </ItemDescription>
-            </ItemContent>
-            <ItemActions class="server-settings-desktop-meta">
-              <Badge variant={props.hostStatus?.remoteDesktopReady ? "success-light" : "warning-light"}>
-                {t(localComponentStatusKey(props.hostStatus))}
-              </Badge>
-              <Text as="span" variant="caption" tone="muted">
-                {t("server.desktop.sessions", {
-                  unattended: props.hostStatus?.remoteDesktopUnattended
-                    ? t("server.desktop.unattendedEnabled")
-                    : t("server.desktop.unattendedUnavailable"),
-                  active: props.hostStatus?.remoteDesktopActiveSessions ?? 0,
-                  max: props.hostStatus?.remoteDesktopMaxSessions ?? 4,
-                })}
-              </Text>
-            </ItemActions>
-          </Item>
-        </Show>
-      </ItemGroup>
+      <Show when={!props.server.thisComputer}>
+        <ItemGroup class="settings-modal-card server-settings-desktop-card">
+          <Show when={props.server.kind === "local"} fallback={remoteDesktopConnection()}>
+            <Item size="spacious">
+              <ItemMedia class="server-settings-desktop-icon">
+                <Monitor />
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle>{REMOTE_HOST_GATEWAY_NAME}</ItemTitle>
+                <ItemDescription class="server-settings-desktop-description">
+                  {t("server.desktop.gatewayPolicyDescription")}
+                </ItemDescription>
+              </ItemContent>
+              <ItemActions class="server-settings-desktop-meta">
+                <Badge variant={props.hostStatus?.remoteDesktopReady ? "success-light" : "warning-light"}>
+                  {t(localComponentStatusKey(props.hostStatus))}
+                </Badge>
+                <Text as="span" variant="caption" tone="muted">
+                  {t("server.desktop.sessions", {
+                    unattended: props.hostStatus?.remoteDesktopUnattended
+                      ? t("server.desktop.unattendedEnabled")
+                      : t("server.desktop.unattendedUnavailable"),
+                    active: props.hostStatus?.remoteDesktopActiveSessions ?? 0,
+                    max: props.hostStatus?.remoteDesktopMaxSessions ?? 4,
+                  })}
+                </Text>
+              </ItemActions>
+            </Item>
+          </Show>
+        </ItemGroup>
+      </Show>
       <Show when={props.remoteControlPolicy}>
         <RemoteControlPolicySection
           serverId={props.server.id}

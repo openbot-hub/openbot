@@ -14,12 +14,11 @@ import { createEffect, createMemo, createProjection, createSignal, onSettled, Sh
 import { useShowAcpNotes } from "../../acp-notes-preference";
 import { actionToast } from "../../action-toast";
 import { useShowAgentSteps } from "../../agent-steps-preference";
-import { toAgentMessages } from "../../app-message-projection";
 import { teammateThreadResults, threadAwaitingReplies, withThreadResults } from "../../awaiting-replies";
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
 import { usePlatform } from "../../platform";
-import { deviceQuoteShortcut } from "../../send-shortcut-preference";
+import { deviceQuoteShortcut, deviceSendShortcut } from "../../send-shortcut-preference";
 import { remoteAgentError } from "../agents/agent-error-text";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { useThreadVisualReplyCard } from "./ChatVisualReply";
@@ -37,9 +36,12 @@ import { useMessageBackdropAction } from "./message-backdrop";
 import { useThreadNearPaymentCard } from "./NearPaymentThreadCard";
 import { classicThreadRows, naturalThreadRows } from "./narration-rows";
 import { nearWalletApi, useNearPaymentApproval } from "./near-payment-approval";
+import { ownChatColor } from "./own-chat-color";
 import { createPlacedPages } from "./placed-pages";
+import { createProjectedAgentMessages } from "./projected-agent-messages";
 import { threadReadingPlaces } from "./reading-places";
 import { useThreadSettingLinkCard } from "./SettingLinkChatCard";
+import { SideThreadModelPicker } from "./SideThreadModelPicker";
 import { composerUploadFiles } from "./stores/attachment-upload-store";
 import { createThreadQuestionCard } from "./ThreadQuestionCard";
 import { linesUntilTrace } from "./turn-step-lines";
@@ -129,26 +131,37 @@ export function ConversationSideThread(props: {
     if (marker?.kind !== "agent-message" || marker.direction !== "outgoing") return message;
     return { ...message, actionMarker: { ...marker, expanded: true } };
   };
-  const convertedMessages = createMemo(() => {
-    const rows = thread()?.channel?.rows;
-    if (rows) return rows.filter((message) => message.questionPrompt?.resolution !== null);
-    const messages = thread()?.conversation?.messages.filter((message) => message.questionPrompt?.resolution !== null);
-    if (!messages) return [];
+  const visibleSourceMessages = createMemo(() => {
+    if (thread()?.channel?.rows) return [];
+    const list = thread()?.conversation?.messages.filter((message) => message.questionPrompt?.resolution !== null);
+    if (!list) return [];
     const results = threadResults();
-    if (results.length === 0) return toAgentMessages(messages, agent()?.id);
+    if (results.length === 0) return list;
     const unloaded = {
       older: thread()?.olderMessages !== undefined,
       newer: thread()?.newerMessages !== undefined,
     };
-    return toAgentMessages(withThreadResults(messages, results, unloaded), agent()?.id).map(openedResult);
+    return withThreadResults(list, results, unloaded);
+  });
+  const hasResults = createMemo(() => threadResults().length > 0);
+  const projectedSourceMessages = createProjectedAgentMessages(
+    visibleSourceMessages,
+    () => agent()?.id,
+    () => (hasResults() ? openedResult : undefined),
+  );
+  const convertedMessages = createMemo(() => {
+    const rows = thread()?.channel?.rows;
+    if (rows) return rows.filter((message) => message.questionPrompt?.resolution !== null);
+    return projectedSourceMessages();
   });
   const messages = createProjection<AgentMessage[]>(() => convertedMessages(), [], { key: "id" });
   const streamHeld = createTurnStreamHold(() => thread()?.task.activeTurnId);
   const showAcpNotes = useShowAcpNotes();
+  const threadProvider = () => thread()?.task.model?.provider ?? agent()?.provider;
   const shownMessages = createMemo(() =>
     view.responseStyle === "natural"
-      ? naturalThreadRows(messages, agent()?.provider, streamHeld, showAcpNotes())
-      : classicThreadRows(messages, agent()?.provider),
+      ? naturalThreadRows(messages, threadProvider(), streamHeld, showAcpNotes(), thread()?.channel !== undefined)
+      : classicThreadRows(messages, threadProvider(), thread()?.channel !== undefined),
   );
   const placedPages = createPlacedPages(
     shownMessages,
@@ -346,6 +359,8 @@ export function ConversationSideThread(props: {
       <Show when={shown()}>
         {(current) => (
           <AgentThreadView
+            draftSaved
+            sendShortcut={deviceSendShortcut(view.platform)}
             readOnly={threads()?.readOnly}
             routineTasks={threads()?.tasks}
             loadThreadMessage={threads()?.loadThreadMessage}
@@ -418,6 +433,11 @@ export function ConversationSideThread(props: {
                 current().thread.onRespondApproval("decline", failureToast("prompt.approval.answerFailed"));
               return nearPaymentCard(approval, accept, decline) ?? cardPaymentCard(approval, accept, decline);
             }}
+            modelPicker={
+              <Show when={current().thread.model}>
+                {(model) => <SideThreadModelPicker agent={current().agent} threadModel={model()} />}
+              </Show>
+            }
             context={contextUsageView(current().thread.contextState)}
             onCompactContext={current().thread.onCompactContext}
             waitsForAnswer={waitsForAnswer()}
@@ -446,6 +466,7 @@ export function ConversationSideThread(props: {
             copiedMessageId={copiedMessageId()}
             compactMessageActions={compactMessageActions()}
             bubbleStyle={bubbleStyle()}
+            ownChatColor={ownChatColor(view)}
             responseStyle={view.responseStyle}
             onBranch={branch()}
             onDeleteMessage={deleteMessage()}

@@ -335,7 +335,8 @@ export const messages = {
     one: "Wachten op een vrije thread. Er draait nu {count} thread.",
     other: "Wachten op een vrije thread. Er draaien nu {count} threads.",
   },
-  "mobile.server.threads.hold.agentRestarting": "Wacht tot de agent opnieuw is gestart.",
+  "mobile.server.threads.hold.agentRestarting":
+    "Wachten. De agent herstart vanzelf wanneer de lopende taken klaar zijn.",
   "mobile.server.threads.hold.usageLimit": "Wacht tot de gebruikslimiet van de aanbieder wordt hersteld.",
   "mobile.server.threads.hold.serverBusy": "Wachtend. De host voert zoveel beurten uit als zijn geheugen toelaat.",
   "mobile.server.threads.hold.agentBusy": "Wacht tot ander werk van deze agent klaar is.",
@@ -435,6 +436,16 @@ export const messages = {
   "mobile.server.members.permanentLimit": "Trek een permanente uitnodigingslink in voordat je een nieuwe maakt.",
   "mobile.server.members.full":
     "Deze server heeft het maximum van {limit} leden. Verwijder een lid om een nieuw persoon uit te nodigen.",
+  "mobile.server.members.planFull": {
+    one: "Het abonnement van deze server staat {count} lid toe, inclusief de eigenaar. Wijzig het abonnement in OpenBot op je computer om meer mensen uit te nodigen.",
+    other:
+      "Het abonnement van deze server staat {count} leden toe, inclusief de eigenaar. Wijzig het abonnement in OpenBot op je computer om meer mensen uit te nodigen.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    one: "Het abonnement van deze server staat {count} lid toe, inclusief de eigenaar. Vraag de eigenaar het abonnement te wijzigen om meer mensen uit te nodigen.",
+    other:
+      "Het abonnement van deze server staat {count} leden toe, inclusief de eigenaar. Vraag de eigenaar het abonnement te wijzigen om meer mensen uit te nodigen.",
+  },
   "mobile.server.members.inviteUsed": "Uitnodiging geaccepteerd. Het lid is lid geworden van deze server.",
   "mobile.server.members.inviteSent": "Uitnodiging verstuurd naar {email}.",
   "mobile.server.members.permanentCreated":
@@ -462,15 +473,13 @@ export const messages = {
   "mobile.server.route.settings": "Serverinstellingen",
   "mobile.server.route.invite": "Mensen uitnodigen",
   "mobile.server.route.member": "Lid",
-  "mobile.server.route.timezone": "Tijdzone",
   "mobile.server.route.signalHome": "Signal-server",
   "mobile.server.route.personality": "Agentpersoonlijkheid",
   "mobile.server.route.agents": "Agents",
   "mobile.server.route.voiceModel": "Spraakherkenning",
   "mobile.server.settings.storage": "Opslag",
-  "mobile.server.route.storage": "Opslag",
-  "mobile.server.route.storageFiles": "Alle bestanden",
   "mobile.server.storage.group.workspaces": "Werkruimten van agents",
+  "mobile.server.storage.group.shared": "Gedeelde map",
   "mobile.server.storage.group.files": "Chatbestanden",
   "mobile.server.storage.group.chats": "Chatgeschiedenis",
   "mobile.server.storage.group.downloads": "Downloads",
@@ -514,6 +523,8 @@ export const messages = {
   "mobile.server.library.fileType": "Bestandstype",
   "mobile.server.library.emptyTitle": "Nog geen bestanden",
   "mobile.server.library.emptyBody": "Bestanden die je bijvoegt en bestanden die agents maken, verschijnen hier.",
+  "mobile.server.library.leftOut":
+    "Sommige bestanden worden niet getoond. De bibliotheek toont maximaal {limit} bestanden.",
   "mobile.server.library.noMatches": "Geen overeenkomende bestanden",
   "mobile.server.library.showInChat": "Toon in chat",
   "mobile.server.library.share": "Delen",
@@ -547,9 +558,7 @@ export const messages = {
     "Dit bestand staat niet meer op de server, of je kunt het niet verplaatsen.",
   "mobile.server.library.folders.unsupported":
     "Deze server heeft geen mappen in de Bibliotheek. Werk de server bij om ze te gebruiken.",
-  "mobile.server.route.providers": "Aanbieders",
   "mobile.server.route.provider": "Aanbieder",
-  "mobile.server.route.providerModels": "Modellen",
   "mobile.server.route.mcpServer": "MCP-server",
   "mobile.server.members.rowLabel": "{name}, {role}",
   "mobile.server.members.you": "{name} (jij)",
@@ -618,6 +627,9 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "São Paulo",
   "mobile.server.settings.voiceModelDescription":
     "Agents op deze server gebruiken dit model om het geluid van video’s zonder ondertiteling uit te schrijven.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "De taal die je spreekt. Dit model kent alleen deze talen en herkent de taal niet zelf.",
+  "mobile.server.settings.voiceLanguageAutomatic": "De taal die je spreekt. Automatisch herkent hem uit de opname.",
   "mobile.server.settings.voiceModelLoading": "Spraakherkenning laden…",
   "mobile.server.settings.voiceModelLoadFailed": "Kan het spraakherkenningsmodel van de server niet laden.",
   "mobile.server.settings.voiceModelSaveFailed": "Kan het spraakherkenningsmodel niet wijzigen. Probeer het opnieuw.",
@@ -855,6 +867,8 @@ export const messages = {
   "mobile.server.connectors.statusExpired": "Verlopen",
   "mobile.server.connectors.statusPaused": "Gepauzeerd",
   "mobile.server.connectors.readFailed": "Kan de status van deze verbinding niet lezen.",
+  "mobile.server.connectors.helpReconnecting":
+    "OpenBot maakt zelf opnieuw verbinding met {app}. Tot die tijd beantwoordt het daar geen berichten.",
   "mobile.server.connectors.loadFailedTitle": "Kan deze connector niet laden",
   "mobile.server.connectors.actionFailed": "Kan de {name}-verbinding niet wijzigen. Probeer het opnieuw.",
   "mobile.server.connectors.openFailed": "Kan de pagina die de server gaf niet openen.",
@@ -1139,7 +1153,7 @@ export const messages = {
     "Alleen je chat “Bericht aan jezelf” en de mensen die je toestaat kunnen schrijven. Andere mensen krijgen geen antwoord. Als dit uit staat, antwoordt OpenBot onbekende mensen met een code.",
   "mobile.server.connectors.whatsapp.workingMessage": "Bericht “Mee bezig…”",
   "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "OpenBot stuurt het terwijl de agent werkt en vervangt het daarna door het antwoord. Een verzoek dat op een eerder verzoek wacht, krijgt ook een wachtbericht. Alleen je chat “Bericht aan jezelf” krijgt deze berichten, andere chats en groepen niet. Zet dit uit om alleen het antwoord te sturen.",
+    "OpenBot stuurt het terwijl de agent werkt en vervangt het daarna door het antwoord. Een verzoek dat op een eerder verzoek wacht, krijgt ook een wachtbericht. Alleen je chat “Bericht aan jezelf” krijgt deze berichten, andere chats en groepen niet. Als “Persoonlijk nummer” uit staat, krijgt een directe chat nog wel je eigen tekst voor “Toegewezen aan een teamlid” en een kort bericht als een verzoek stopt of zonder antwoord eindigt. Zet dit uit om alleen het antwoord te sturen.",
   "mobile.server.connectors.whatsapp.statusReactions": "Statusreacties",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "OpenBot reageert met 👀 als er een bericht binnenkomt en met ✅ als het antwoord klaar is. Zet dit uit om geen reacties te sturen.",
@@ -1199,6 +1213,8 @@ export const messages = {
     "OpenBot logt uit bij WhatsApp op {number}. Als OpenBot uit stond, verwijder het apparaat dan ook in WhatsApp > Gekoppelde apparaten.",
   "mobile.server.connectors.whatsapp.disconnectEffect": "Mensen kunnen je agents niet meer bereiken via {number}.",
   "mobile.server.connectors.whatsapp.removeEffectKept": "De gesprekken en de WhatsApp Orchestrator blijven in OpenBot.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "De gesprekken en de WhatsApp Orchestrator blijven in OpenBot. Je kunt de agent verwijderen als je hem niet meer nodig hebt.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "Dit is het laatste nummer, dus de WhatsApp Orchestrator en zijn gesprekken worden uit OpenBot verwijderd.",
   "mobile.server.connectors.whatsapp.keep": "Gekoppeld houden",
@@ -1655,6 +1671,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Nog geen aanbieder heeft zijn limieten gemeld.",
   "mobile.server.planLimits.notReported": "Geen gebruiksgegevens",
   "mobile.server.planLimits.readFailed": "Gebruik niet leesbaar",
+  "mobile.server.planLimits.sameAccount": "Zelfde account als {name}",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "Limiet",
   "mobile.server.planLimits.window.weekly": "Wekelijks",
@@ -1671,7 +1688,6 @@ export const messages = {
   "mobile.server.planLimits.money.spentThisMonth": "Deze maand uitgegeven",
   "mobile.server.settings.updates": "Updates",
   "mobile.server.settings.updateAvailable": "Update beschikbaar",
-  "mobile.server.route.updates": "Updates",
   "mobile.server.update.hostTitle": "OpenBot op {name}",
   "mobile.server.update.version": "OpenBot {version}",
   "mobile.server.update.status.idle": "Zoek naar updates om de nieuwste release te vinden.",
@@ -1709,6 +1725,7 @@ export const messages = {
   "mobile.server.update.cancel": "Update annuleren",
   "mobile.server.update.scheduledTitle": "{name} herstart als de agents inactief zijn",
   "mobile.server.update.scheduledNowTitle": "{name} herstart als de update is gedownload",
+  "mobile.server.update.waitingTitle": "Update voor {name}",
   "mobile.server.update.requestedBy": "{member} heeft om deze update gevraagd.",
   "mobile.server.update.automatic": "{name} installeert updates automatisch.",
   "mobile.server.update.autoDownloadTitle": "Updates automatisch downloaden",
@@ -1750,13 +1767,13 @@ export const messages = {
   "mobile.server.update.reason.fileTransfer": "een bestandsoverdracht",
   "mobile.server.update.reason.browserControl": "browserbesturing door een agent",
   "mobile.server.update.reason.updateOperation": "een andere updatestap",
+  "mobile.server.update.reason.temporarySpace": "vrije ruimte voor tijdelijke bestanden op de server",
   "mobile.server.update.reason.initialization": "het opstarten van OpenBot",
   "mobile.server.update.reason.other": "ander werk",
   "mobile.server.update.actionFailed": "De serveractie is mislukt.",
   "mobile.server.update.actionFailedTitle": "Kan de updateactie niet voltooien",
   "mobile.server.update.unavailable": "Maak verbinding met deze server om de OpenBot-updates te zien.",
   "mobile.server.update.loading": "Updates laden…",
-  "mobile.server.route.sites": "Sites",
   "mobile.server.settings.sites": "Sites",
   "mobile.server.settings.siteCount": { other: "{count} van {limit}" },
   "mobile.server.sites.usage": { one: "{used} van {count} site", other: "{used} van {count} sites" },
@@ -1861,7 +1878,6 @@ export const messages = {
   "mobile.server.audit.roleMemberRemoved": "{member} verwijderd uit {role}",
   "mobile.server.audit.agentLevel": "{agent} voor {role}: {change}",
   "mobile.server.settings.importAgents": "Agents importeren",
-  "mobile.server.route.import": "Agents importeren",
   "mobile.server.import.unsupported": "Werk OpenBot op deze server bij om hier agents te importeren.",
   "mobile.server.import.unavailable": "Maak verbinding met deze server om agents te importeren.",
   "mobile.server.import.count.agent": { one: "{count} agent", other: "{count} agents" },
@@ -1936,10 +1952,8 @@ export const messages = {
   "mobile.server.import.notImportedTitle": "Niet geïmporteerd",
   "mobile.server.import.resultWarnings": "Sommige onderdelen zijn niet meegegaan",
   "mobile.server.settings.transfer": "Overdracht",
-  "mobile.server.route.transfer": "Overdracht",
   "mobile.server.route.transferExport": "Exporteren",
   "mobile.server.route.transferImport": "Importeren",
-  "mobile.server.route.transferCopy": "Kopiëren naar een andere server",
   "mobile.server.transfer.unsupported": "Werk OpenBot op deze server bij om hem hier over te dragen.",
   "mobile.server.transfer.unavailable":
     "Maak verbinding met deze server als eigenaar of beheerder om hem over te dragen.",
@@ -2069,20 +2083,8 @@ export const messages = {
   "mobile.server.dashboard.reconnect": "Maak opnieuw verbinding om het Dashboard te laden.",
   "mobile.server.dashboard.loading": "Dashboard laden…",
   "mobile.server.dashboard.loadFailed": "Het Dashboard kan niet worden geladen.",
-  "mobile.server.dashboard.empty":
-    "Vraag een agent om een grafiek, een getal of een notitie aan het dashboard toe te voegen.",
-  "mobile.server.dashboard.options": "Opties voor {title}",
-  "mobile.server.dashboard.askUpdate": "{agent} vragen om bij te werken",
-  "mobile.server.dashboard.remove": "Verwijderen",
   "mobile.server.dashboard.moveUp": "Omhoog",
   "mobile.server.dashboard.moveDown": "Omlaag",
-  "mobile.server.dashboard.chartUnavailable": "De grafiek kan niet worden getoond.",
-  "mobile.server.dashboard.up": "Gestegen",
-  "mobile.server.dashboard.down": "Gedaald",
-  "mobile.server.dashboard.flat": "Ongewijzigd",
-  "mobile.server.dashboard.trend": "Verloop",
-  "mobile.server.dashboard.autoUpdate": "Wordt automatisch bijgewerkt",
-  "mobile.server.dashboard.autoUpdateFailed": "De laatste automatische update is mislukt",
   "mobile.server.dashboard.source": "{agent} · ‘{request}’",
   "mobile.server.dashboard.updatedNow": "Zojuist bijgewerkt",
   "mobile.server.dashboard.updatedMinutes": {
@@ -2098,9 +2100,6 @@ export const messages = {
     other: "{count} dagen geleden bijgewerkt",
   },
   "mobile.server.dashboard.updatedOn": "Bijgewerkt op {date}",
-  "mobile.server.dashboard.askUpdatePrompt": "Werk de dashboardkaart ‘{title}’ (ID {id}) bij met actuele gegevens.",
-  "mobile.server.dashboard.changeFailed": "De wijziging aan het dashboard is niet opgeslagen.",
-  "mobile.server.dashboard.tryAgain": "Probeer het opnieuw.",
   "mobile.server.dashboard.dataTable": "Datatabel",
   "mobile.server.dashboard.pageStatic":
     "Getoond zonder scripts en externe inhoud, omdat externe inhoud uit staat op deze server.",

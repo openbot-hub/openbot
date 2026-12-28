@@ -299,9 +299,18 @@ export const messages = {
   "mobile.agent.record.lateMonthDay": "Monate ohne Tag {day} werden übersprungen.",
   "mobile.agent.record.cronHint":
     "Fünf Felder: Minute, Stunde, Tag des Monats, Monat und Wochentag. Zum Beispiel läuft 0 9 * * 1-5 an Wochentagen um 9:00.",
-  "mobile.agent.record.intervalMinutes": "Alle {amount} Minuten",
-  "mobile.agent.record.intervalHours": "Alle {amount} Stunden",
-  "mobile.agent.record.intervalDays": "Alle {amount} Tage",
+  "mobile.agent.record.intervalMinutes": {
+    one: "Jede Minute",
+    other: "Alle {count} Minuten",
+  },
+  "mobile.agent.record.intervalHours": {
+    one: "Jede Stunde",
+    other: "Alle {count} Stunden",
+  },
+  "mobile.agent.record.intervalDays": {
+    one: "Jeden Tag",
+    other: "Alle {count} Tage",
+  },
   "mobile.agent.record.intervalFirstRun": "Erste Ausführung: {start}",
   "mobile.agent.record.intervalStarted": "Gestartet: {start}",
   "mobile.agent.record.problem.invalidDate": "Dieser Monat hat diesen Tag nicht.",
@@ -406,7 +415,7 @@ export const messages = {
   "mobile.agent.access.workspaceNote":
     "Der Agent arbeitet in seinem Arbeitsbereich und im gemeinsamen Ordner auf dem Host.",
   "mobile.agent.access.askNote":
-    "Der Agent fragt dich, bevor er ein OpenBot-Tool nutzt oder eine Website veröffentlicht, und wenn sein Anbieter eine Freigabe anfordert.",
+    "Der Agent fragt dich vor heiklen Aktionen, zum Beispiel bevor er eine Website veröffentlicht, und wenn sein Anbieter eine Freigabe anfordert.",
   "mobile.agent.access.fullNote": "Der Agent handelt ohne Rückfrage, außer bei Fragen, die er dir stellt.",
   "mobile.agent.access.fullTitle": "Diesem Agenten vollen Zugriff geben?",
   "mobile.agent.access.askTitle": "Diesen Agenten außerhalb seines Arbeitsbereichs arbeiten lassen?",
@@ -456,7 +465,7 @@ export const messages = {
     "Stoppt ein Nutzungslimit {name} nach Beginn der Arbeit, setzt {name} dieselbe Arbeit mit dem ersten verfügbaren Modell der Reihenfolge fort. Wenn das Limit endet oder 10 Minuten nach einem Anbieterfehler, kehrt {name} zu {model} zurück.",
   "mobile.agent.busyMessage.label": "Während der Arbeit",
   "mobile.agent.busyMessage.footer":
-    "Was mit einer Nachricht von dir oder einem anderen Agenten passiert, die ankommt, während der Agent arbeitet. Warteschlange behält sie, bis der Durchlauf endet. Steuern gibt sie dem Agenten während des Durchlaufs.",
+    "Was mit einer Nachricht von dir oder einem anderen Agenten passiert, die ankommt, während der Agent arbeitet. Warteschlange behält sie, bis der Durchlauf endet. Steuern gibt sie dem Agenten während des Durchlaufs. Während der Agent an einer Anfrage eines anderen Agenten arbeitet, wartet deine Nachricht in der Warteschlange.",
   "mobile.agent.busyMessage.queue": "Warteschlange",
   "mobile.agent.busyMessage.steer": "Steuern",
   "mobile.agent.busyMessage.hostDefaultQueue": "Host-Standard (Warteschlange)",
@@ -482,6 +491,9 @@ export const messages = {
   "mobile.agent.emailSend.label": "E-Mails ohne Nachfrage senden",
   "mobile.agent.emailSend.footer":
     "Der Agent sendet E-Mails von Ihren Konten ohne Bestätigungskarte. Jede gesendete E-Mail sehen Sie im Chat.",
+  "mobile.agent.autoContinue.label": "Offene Arbeit fortsetzen",
+  "mobile.agent.autoContinue.footer":
+    "Nach einer Antwort prüft OpenBot, ob die Anfrage erledigt ist, und kann den Agenten erneut starten. Wenn aus, stoppt der Agent nach seiner Antwort.",
   "mobile.agent.planCard.label": "Plan vor langen Aufgaben zeigen",
   "mobile.agent.planCard.footer":
     "Vor einer langen Aufgabe zeigt der Agent seinen Plan. Er beginnt nach 10 s oder wenn du auf Start drückst.",
@@ -614,7 +626,10 @@ export const messages = {
   "mobile.agent.usage.tokenCount": "{tokens} Tokens",
   "mobile.agent.usage.noDailyCost": "In diesem Zeitraum sind keine täglichen Kostenschätzungen verfügbar.",
   "mobile.agent.usage.noDailyTokens": "In diesem Zeitraum wurde keine tägliche Token-Nutzung erfasst.",
-  "mobile.agent.usage.selectedDay": "{date} · {tokens} Tokens · {cost} · {sessions} Sitzungen",
+  "mobile.agent.usage.selectedDay": {
+    one: "{date} · {tokens} Tokens · {cost} · {sessions} Sitzung",
+    other: "{date} · {tokens} Tokens · {cost} · {sessions} Sitzungen",
+  },
   "mobile.agent.usage.selectDay": "Wähle einen Tag, um seine Summen zu sehen.",
   "mobile.agent.usage.tryOtherRange": "Wähle einen anderen Zeitraum, um frühere Aktivität zu sehen.",
   "mobile.agent.usage.activity": "Aktivität",
@@ -704,6 +719,17 @@ export const messages = {
   "mobile.agent.add.providerSetupManage": "Öffne Anbieter, um ihn einzurichten, und erstelle den Agenten dann erneut.",
   "mobile.agent.add.providerSetupAsk": "Bitte den Serverinhaber, ihn einzurichten, und versuche es dann erneut.",
   "mobile.agent.add.openProviders": "Anbieter öffnen",
+  "mobile.agent.add.connecting":
+    "Verbindung mit {server} wird hergestellt. OpenBot erstellt den Agent, sobald die Verbindung steht.",
+  "mobile.agent.add.otherProvider":
+    "{unavailable} ist auf diesem Server nicht bereit. Dieser Agent verwendet {provider}.",
+  "mobile.agent.add.noProviderReady":
+    "Auf diesem Server ist kein Anbieter bereit. Melde dich bei einem an oder verwende ein kostenloses Modell.",
+  "mobile.agent.add.noProviderReadyAsk":
+    "Auf diesem Server ist kein Anbieter bereit. Bitte den Eigentümer des Servers, einen einzurichten.",
+  "mobile.agent.add.useFreeModel": "Kostenloses Modell verwenden",
+  "mobile.agent.add.useOther": "{provider} verwenden",
+  "mobile.agent.add.useOtherHint": "Du kannst für diesen Agenten jetzt {provider} verwenden.",
   "mobile.agent.edit.loading": "Agent wird geladen…",
   "mobile.agent.edit.gone": "Dieser Agent ist auf diesem Host nicht mehr verfügbar.",
   "mobile.agent.edit.failed": "OpenBot konnte diesen Agenten nicht aktualisieren.",
@@ -860,7 +886,7 @@ export const messages = {
     "Die Nachrichten dieses Chats werden gelöscht, und der Agent vergisst sie. Seine Einrichtung bleibt.",
   "mobile.agent.deleteHistory.confirmTitle": "Chatverlauf mit {name} löschen?",
   "mobile.agent.deleteHistory.confirmBody":
-    "Alle Nachrichten und Dateien dieses Chats werden aus OpenBot gelöscht, und der Agent vergisst sie. Das lässt sich nicht rückgängig machen. Nebenthreads, Anweisungen, Modell, Tools, Erinnerungen, Arbeitsbereich und Browser ändern sich nicht.",
+    "Alle Nachrichten und Dateien dieses Chats werden aus OpenBot gelöscht, und der Agent vergisst sie. Das lässt sich nicht rückgängig machen. Nebenthreads, Anweisungen, Modell, Tools, Erinnerungen, Arbeitsbereich und Browser ändern sich nicht. OpenBot löscht auch den Verlauf beim CLI-Anbieter. Ein Teil kann bleiben: Codex archiviert seine Chats nur, manche Anbieter können ihren Verlauf nicht löschen, und ein Server mit einer älteren Version behält ihn.",
   "mobile.agent.deleteHistory.confirm": "Verlauf löschen",
   "mobile.agent.deleteHistory.failed": "Der Verlauf konnte nicht gelöscht werden",
   "mobile.agent.deleteHistory.failedBody": "Der Host konnte den Verlauf nicht löschen.",

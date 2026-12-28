@@ -45,7 +45,8 @@ import { classifyFailure } from "@openbot/telemetry";
 import { toast } from "@openbot/ui";
 import type { ProviderAccountActions } from "@openbot/ui/components/provider-accounts";
 import { currentText } from "@openbot/ui/text";
-import { createEffect, createMemo, createSignal, flush, onCleanup, onSettled, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, onCleanup, untrack } from "solid-js";
+import { actionToast } from "./action-toast";
 import { type DesktopAnalyticsProperties, desktopAnalytics } from "./analytics";
 import { appPort } from "./app-port";
 import { useAgents } from "./features/agents/agents-context";
@@ -92,6 +93,7 @@ const Providers = createSimpleContext({
         isLocalServer: () => activeServer()?.kind === "local",
         managesRuntimes: () => activeServer()?.kind === "local" || providerAdminServerId() !== undefined,
         hostConnection: () => hostConnection(activeServer()),
+        hostProviders: () => (providerAdminServerId() ? agentStatus().providers : undefined),
       },
     );
     const hostReadsClaudeKey = createMemo(() => serverSupportsCapability(activeServer(), CLAUDE_API_KEY_CAPABILITY));
@@ -275,6 +277,14 @@ const Providers = createSimpleContext({
       } finally {
         flush(() => setRefreshingProviders(false));
       }
+    }
+
+    async function recheckMissingProviders(): Promise<void> {
+      const server = activeServer();
+      if (server?.kind !== "local") return;
+      if (refreshingProviders() || agentStatus().phase === "starting" || agentStatus().phase === "restarting") return;
+      const status = await providersPort().recheckMissingProviders();
+      if (activeServer()?.id === server.id) flush(() => applyAgentStatus(status));
     }
 
     const providerUseServerId = createMemo(() => remoteAdminServer(activeServer(), PROVIDER_USE_CAPABILITY)?.id);
@@ -501,17 +511,13 @@ const Providers = createSimpleContext({
         const { t, errorMessage } = currentText();
         const title = t("app.provider.restartFailed", { name: agentProviderDescriptor(provider).displayName });
         toast.error(title, {
-          ...{ description: errorMessage(error, title) },
+          description: errorMessage(error, title),
           report: { operation: "provider", source: "system", cause_code: classifyFailure(error) },
         });
       }
     }
 
-    onSettled(() => {
-      return () => {
-        pendingProviderConnections.clear();
-      };
-    });
+    onCleanup(() => pendingProviderConnections.clear());
 
     function accountSignIn(serverId: string) {
       return {
@@ -640,7 +646,12 @@ const Providers = createSimpleContext({
             : { kind: "computer", platform: appInfo()?.platform },
       connectInBrowser: connectProvider,
       connectInMainlandChina: connectProviderInMainlandChina,
-      openVerificationUrl: (url) => void appPort().openUrl(url),
+      openVerificationUrl: (url) =>
+        void appPort()
+          .openUrl(url)
+          .catch(() =>
+            actionToast.error(currentText().t("composer.error.openLink"), { id: "provider-sign-in-link-failed" }),
+          ),
       analytics: {
         begin: (provider) => {
           const analytics = beginProviderConnection(provider, "code");
@@ -669,6 +680,7 @@ const Providers = createSimpleContext({
       connection,
       openProviderInstallGuide,
       refreshAgentProviders,
+      recheckMissingProviders,
       setProviderOn,
       measureProviderDownload,
       removeProviderDownload,

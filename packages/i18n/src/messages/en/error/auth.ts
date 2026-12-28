@@ -22,6 +22,9 @@ export const messages = defineMessages("error.auth", {
   "error.auth.invalidServerClaim": "The account service returned an invalid server claim.",
   "error.auth.invalidAccountDeletion": "The account service returned an invalid account deletion status.",
   "error.auth.codeNotSent": "OpenBot could not send the sign-in code.",
+  "error.auth.computerLinkLimit": "You asked for this email too many times. Try again later.",
+  "error.auth.computerLinkUnavailable": "This account service cannot send emails.",
+  "error.auth.computerLinkFailed": "OpenBot could not send the email. Try again later.",
   "error.auth.emailUndeliverable": "Email to this address bounced. Check the address or use another email.",
   "error.auth.hostedServerSessionProtected":
     "This server’s session cannot be disconnected. To delete the server, open Billing.",

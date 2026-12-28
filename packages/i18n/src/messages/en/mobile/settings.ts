@@ -55,6 +55,7 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.offers.popular": "Most popular",
   "mobile.settings.offers.creditsUnit": "Credits",
   "mobile.settings.offers.rate": "{price} = {credits}",
+  "mobile.settings.offers.pricesExclVat": "Prices do not include VAT.",
   "mobile.settings.offers.regularPrice": "Regular price {price}",
   "mobile.settings.offers.recommended": "Recommended",
   "mobile.settings.offers.packImages": {
@@ -658,7 +659,8 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.voice.languages.search": "Search languages",
   "mobile.settings.voice.languages.chosen": "Your languages",
   "mobile.settings.voice.languages.all": "All languages",
-  "mobile.settings.voice.languages.footer": "OpenBot suggests the speech models that know these languages best.",
+  "mobile.settings.voice.languages.footer":
+    "OpenBot suggests the speech models that know these languages best. GPT live voice also expects to hear these languages.",
   "mobile.settings.voice.languages.noMatches": "No language matches the search.",
   "mobile.settings.voice.languages.two": "{first} and {second}",
   "mobile.settings.voice.languages.more": "{first}, {second} +{count}",
@@ -793,7 +795,7 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.agents.agentLabel": "{setting} for {agent}",
   "mobile.settings.agents.steer": "Steer agents while they work",
   "mobile.settings.agents.steerFooter":
-    "New messages join the agent’s current work, not the queue. Agents that cannot do this keep new messages in the queue.",
+    "New messages join the agent’s current work, not the queue. Agents that cannot do this keep new messages in the queue. While the agent works on another agent’s request, your message waits in the queue.",
   "mobile.settings.agents.planCardFooter": "Before a long task, the agent shows its plan.",
   "mobile.settings.agents.commitSection": "Git commits",
   "mobile.settings.agents.commitCoAuthor": "Credit OpenBot in commits",

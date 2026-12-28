@@ -21,6 +21,9 @@ export const messages = {
   "error.auth.invalidServerClaim": "שירות החשבון החזיר קוד שרת לא תקין.",
   "error.auth.invalidAccountDeletion": "שירות החשבון החזיר מצב מחיקת חשבון לא תקין.",
   "error.auth.codeNotSent": "OpenBot לא הצליח לשלוח את קוד ההתחברות.",
+  "error.auth.computerLinkLimit": "ביקשת את המייל הזה יותר מדי פעמים. יש לנסות שוב מאוחר יותר.",
+  "error.auth.computerLinkUnavailable": "שירות החשבונות הזה לא יכול לשלוח מיילים.",
+  "error.auth.computerLinkFailed": "OpenBot לא הצליח לשלוח את המייל. יש לנסות שוב מאוחר יותר.",
   "error.auth.emailUndeliverable": "דואר לכתובת הזו הוחזר. בדוק את הכתובת או השתמש בכתובת דוא״ל אחרת.",
   "error.auth.hostedServerSessionProtected": "לא ניתן לנתק את ההפעלה של השרת הזה. כדי למחוק את השרת, יש לפתוח את חיוב.",
   "error.auth.deliveryTimeout":

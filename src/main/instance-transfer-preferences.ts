@@ -18,6 +18,7 @@ interface TransferPreferences {
   allowNewChat?: boolean;
   quickAcknowledgement?: boolean;
   memory?: boolean;
+  autoContinue?: boolean;
   fastMode?: boolean;
   ultrafast?: boolean;
   backupModels?: AgentBackupModels;
@@ -63,6 +64,7 @@ export const readPreferences = Effect.fn("InstanceTransfer.readPreferences")(fun
     ...(agent.allowNewChat === undefined ? {} : { allowNewChat: agent.allowNewChat }),
     ...(agent.quickAcknowledgement === undefined ? {} : { quickAcknowledgement: agent.quickAcknowledgement }),
     ...(agent.memory === false ? { memory: false } : {}),
+    ...(agent.autoContinue === false ? { autoContinue: false } : {}),
     ...(agent.fastMode === undefined ? {} : { fastMode: agent.fastMode }),
     ...(agent.ultrafast ? { ultrafast: true } : {}),
     ...(agent.backupModels ? { backupModels: agent.backupModels } : {}),
@@ -101,6 +103,7 @@ export const applyPreferences = Effect.fn("InstanceTransfer.applyPreferences")(f
   if (value.computerUse === false) update.computerUse = false;
   if (typeof value.quickAcknowledgement === "boolean") update.quickAcknowledgement = value.quickAcknowledgement;
   if (value.memory === false) update.memory = false;
+  if (value.autoContinue === false) update.autoContinue = false;
   if (typeof value.fastMode === "boolean") update.fastMode = value.fastMode;
   if (value.fastMode === true && value.ultrafast === true) update.ultrafast = true;
   if (value.allowAutomation === false) update.allowAutomation = false;
@@ -128,7 +131,7 @@ export const applyPreferences = Effect.fn("InstanceTransfer.applyPreferences")(f
     : [];
   if (names.length > 0) warnings.push(sourceText("error.import.transferAgentEnv", { name, names: names.join(", ") }));
   if (typeof value.folderCount === "number" && Number.isSafeInteger(value.folderCount) && value.folderCount > 0)
-    warnings.push(sourceText("error.import.transferFolders", { name, number: value.folderCount }));
+    warnings.push(sourceText("error.import.transferFolders", { name, count: value.folderCount }));
 });
 
 export function reason(error: unknown): string {

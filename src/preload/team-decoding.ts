@@ -72,6 +72,12 @@ export function decodeServers(value: unknown): ServerSummary[] {
   return decodeList(value, "server list", server);
 }
 
+export function decodeAccountServerIds(value: unknown): string[] | null {
+  if (value === null) return null;
+  if (!Array.isArray(value) || !value.every(isString)) throw new Error("Invalid account server IDs.");
+  return value;
+}
+
 export function decodeInvitePreview(value: unknown): InvitePreview {
   const preview = decodeRecord(value, "invite preview");
   if (!isOneOf(INVITE_ROLES, preview.role)) throw new Error("Invalid role.");
@@ -270,6 +276,7 @@ function server(summary: DynamicRecord): ServerSummary {
     hostedStart,
     memberLimit,
     licenseRaisesMemberLimit,
+    planRaisesMemberLimit,
     hosted,
     restartAvailable,
     storageGb,
@@ -292,6 +299,9 @@ function server(summary: DynamicRecord): ServerSummary {
   }
   if (licenseRaisesMemberLimit !== undefined && !isBoolean(licenseRaisesMemberLimit)) {
     throw new Error("Invalid licenseRaisesMemberLimit.");
+  }
+  if (planRaisesMemberLimit !== undefined && !isBoolean(planRaisesMemberLimit)) {
+    throw new Error("Invalid planRaisesMemberLimit.");
   }
   if (hosted !== undefined && !isBoolean(hosted)) throw new Error("Invalid hosted.");
   if (restartAvailable !== undefined && !isBoolean(restartAvailable)) throw new Error("Invalid restartAvailable.");
@@ -346,6 +356,7 @@ function server(summary: DynamicRecord): ServerSummary {
     ...(hostedStart === undefined ? {} : { hostedStart: decodeHostedStart(hostedStart) }),
     ...(memberLimit === undefined ? {} : { memberLimit }),
     ...(licenseRaisesMemberLimit === undefined ? {} : { licenseRaisesMemberLimit }),
+    ...(planRaisesMemberLimit === undefined ? {} : { planRaisesMemberLimit }),
     ...(hosted === undefined ? {} : { hosted }),
     ...(restartAvailable === undefined ? {} : { restartAvailable }),
     ...(storageGb === undefined ? {} : { storageGb }),

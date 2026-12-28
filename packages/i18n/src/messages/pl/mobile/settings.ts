@@ -601,7 +601,8 @@ export const messages = {
   "mobile.settings.voice.languages.search": "Szukaj języków",
   "mobile.settings.voice.languages.chosen": "Twoje języki",
   "mobile.settings.voice.languages.all": "Wszystkie języki",
-  "mobile.settings.voice.languages.footer": "OpenBot sugeruje modele mowy, które najlepiej znają te języki.",
+  "mobile.settings.voice.languages.footer":
+    "OpenBot sugeruje modele mowy, które najlepiej znają te języki. GPT Live Voice też spodziewa się tych języków.",
   "mobile.settings.voice.languages.noMatches": "Żaden język nie pasuje do wyszukiwania.",
   "mobile.settings.voice.languages.two": "{first} i {second}",
   "mobile.settings.voice.languages.more": "{first}, {second} +{count}",
@@ -741,7 +742,7 @@ export const messages = {
   "mobile.settings.agents.agentLabel": "{setting}: {agent}",
   "mobile.settings.agents.steer": "Kieruj agentami podczas pracy",
   "mobile.settings.agents.steerFooter":
-    "Nowe wiadomości dołączają do bieżącej pracy agenta, a nie do kolejki. W przypadku agentów, które tego nie obsługują, czekają w kolejce.",
+    "Nowe wiadomości dołączają do bieżącej pracy agenta, a nie do kolejki. W przypadku agentów, które tego nie obsługują, czekają w kolejce. Gdy agent pracuje nad prośbą innego agenta, twoja wiadomość czeka w kolejce.",
   "mobile.settings.agents.planCardFooter": "Przed długim zadaniem agent pokazuje swój plan.",
   "mobile.settings.agents.commitSection": "Commity Git",
   "mobile.settings.agents.commitCoAuthor": "Wymieniaj OpenBot w commitach",

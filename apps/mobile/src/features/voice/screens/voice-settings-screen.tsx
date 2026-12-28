@@ -39,8 +39,9 @@ import { liveVoiceWebRtc } from "../model/live-voice-webrtc";
 import { checkRecognitionModels } from "../model/recognition-models";
 import { canChangeReplySpeed } from "../model/reply-voice";
 import { conversationAudioSupported, speechNative } from "../model/speech-native";
+import { useCanBeAutomatic } from "../model/spoken-languages";
 import { playVoiceCue } from "../model/voice-cues";
-import { chosenModelId, usePreferredLanguages, voiceModel } from "../model/voice-models";
+import { chosenModelId, useChosenLanguages, voiceModel } from "../model/voice-models";
 import {
   loadCarVoiceProfile,
   loadVoiceProfile,
@@ -71,13 +72,11 @@ const layoutPreview = __DEV__ && isRunningInExpoGo();
 export function ChoiceRow({
   checked,
   disabled,
-  supportingText,
   label,
   onPress,
 }: {
   checked: boolean;
   disabled?: boolean;
-  supportingText?: string;
   label: string;
   onPress: () => void;
 }) {
@@ -87,7 +86,6 @@ export function ChoiceRow({
       checked={checked}
       disclosure={false}
       disabled={disabled}
-      supportingText={supportingText}
       trailing={checked ? <Check size={18} color={accent} /> : null}
       onPress={onPress}
     >
@@ -309,9 +307,9 @@ export function VoiceSettingsScreen() {
   const elevenLabsModel = useVoiceSettings((state) => state.elevenLabsModel);
   const hasKey = useVoiceSettings((state) => state.hasElevenLabsKey);
   const ready = useVoiceSettings((state) => state.ready);
-  const languages = usePreferredLanguages();
   const canRecognize = modelCaptureAvailable() || layoutPreview;
   const activeRecognition = useActiveRecognition();
+  const languages = useChosenLanguages(useCanBeAutomatic(takesDictationLanguage(activeRecognition)));
   const showsDictationLanguage =
     speechRecognition !== null && (!canRecognize || takesDictationLanguage(activeRecognition));
   const [error, setError] = useState<{ text: string; cause: unknown } | null>(null);
@@ -386,7 +384,7 @@ export function VoiceSettingsScreen() {
         />
       ) : null}
       <ConversationSection onError={showError} />
-      {speechNative || layoutPreview ? <CueSoundsSection onError={showError} /> : null}
+      <CueSoundsSection onError={showError} />
       {liveVoiceWebRtc || layoutPreview ? <GptLiveSection onError={showError} /> : null}
       <SaveError error={error?.text ?? preview.error} cause={error?.cause} className="px-4" />
     </SettingsContent>
