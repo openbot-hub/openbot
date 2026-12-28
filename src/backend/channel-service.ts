@@ -111,7 +111,7 @@ export interface ChannelHooks {
   agents(): AgentSummary[];
   generate: ChannelTextModel;
   schedule(agentId: string): void;
-  awaitDrain?(agentId: string): Effect.Effect<void, ChannelOperationError> | undefined;
+  endStarts?(deliveryIds: readonly string[]): Effect.Effect<void, ChannelOperationError> | undefined;
   interrupt(agentId: string, turnId: string, threadId: string): Effect.Effect<void, ChannelOperationError>;
   settleUnconfirmedStart?(deliveryId: string): Effect.Effect<void>;
   fromChrome?(deliveryId: string, personIds: ReadonlySet<string>): void;
@@ -815,14 +815,12 @@ export class ChannelService {
               tasks.filter((task) => !terminal(task)),
             );
             if (pump) yield* Fiber.await(pump);
-            const agentIds = new Set(
-              (yield* channelSync(() => this.store.assignments(channelId)))
-                .filter(activeAssignment)
-                .map((assignment) => assignment.agentId),
-            );
+            const active = (yield* channelSync(() => this.store.assignments(channelId))).filter(activeAssignment);
+            const agentIds = new Set(active.map((assignment) => assignment.agentId));
             yield* Effect.forEach(
-              agentIds,
-              (agentId) => (this.hooks.awaitDrain?.(agentId) ?? Effect.void).pipe(Effect.catch(() => Effect.void)),
+              active.flatMap(({ deliveryId }) => (deliveryId ? [deliveryId] : [])),
+              (deliveryId) =>
+                (this.hooks.endStarts?.([deliveryId]) ?? Effect.void).pipe(Effect.catch(() => Effect.void)),
               { concurrency: "unbounded", discard: true },
             );
             const uncertain = (yield* channelSync(() => this.store.assignments(channelId))).find((assignment) => {

@@ -517,17 +517,29 @@ function edgeId(from: string, to: string, type: string, branch: string | undefin
   return `${from}${branch ? `.${branch}` : ""}>${to}:${type}`;
 }
 
+interface AppliedOps {
+  graph: WorkflowGraph;
+  ids: Record<string, string>;
+  edgeOps: ReadonlyMap<string, number>;
+  badFieldNames: string | null;
+}
+
 function applyWorkflowOps(
   graph: WorkflowGraph,
   ops: readonly WorkflowOp[],
   agentIds: ReadonlySet<string>,
   tidy: boolean,
   scheduleTimezone: string | undefined,
-): { graph: WorkflowGraph; ids: Record<string, string>; badFieldNames: string | null } {
+): AppliedOps {
   let badFieldNames: string | null = null;
   let nodes = graph.nodes.map((node) => ({ ...node }));
   let edges = [...graph.edges];
   const ids: Record<string, string> = {};
+  const edgeOps = new Map<string, number>();
+  const addEdge = (edge: WorkflowEdge, op: number) => {
+    edges.push(edge);
+    edgeOps.set(edge.id, op);
+  };
   const resolve = (ref: string | undefined, op: number) => {
     if (ref === undefined) refuse(`Op ${op}: name the node.`);
     const id = ids[ref] ?? ref;
@@ -578,7 +590,7 @@ function applyWorkflowOps(
         if (op.at) pinned.add(id);
         else placed.push({ id, withFrom: upstream !== undefined });
         if (op.ref !== undefined) ids[op.ref] = id;
-        if (upstream) edges.push(newEdge(upstream, node, op.type, op.branch, n));
+        if (upstream) addEdge(newEdge(upstream, node, op.type, op.branch, n), n);
         return;
       }
       case "update": {
@@ -615,7 +627,7 @@ function applyWorkflowOps(
         const from = resolve(op.from, n);
         const to = resolve(op.to, n);
         const edge = newEdge(from, to, op.type, op.branch, n);
-        if (!edges.some((item) => item.id === edge.id)) edges.push(edge);
+        if (!edges.some((item) => item.id === edge.id)) addEdge(edge, n);
         return;
       }
       case "disconnect": {
@@ -645,7 +657,7 @@ function applyWorkflowOps(
     );
     nodes = layoutNodes(nodes, edges, moving);
   } else nodes = arrangeInserted(nodes, edges, placed, pinned);
-  return { graph: { ...graph, nodes, edges }, ids, badFieldNames };
+  return { graph: { ...graph, nodes, edges }, ids, edgeOps, badFieldNames };
 }
 
 function arrangeInserted(
@@ -736,13 +748,17 @@ function limitProblem({ nodes, edges }: WorkflowGraph, ids: Record<string, strin
   return null;
 }
 
-function graphProblem({ graph, ids }: { graph: WorkflowGraph; ids: Record<string, string> }): string | null {
+function graphProblem({ graph, ids, edgeOps, badFieldNames }: AppliedOps): string | null {
   const overLimit = limitProblem(graph, ids);
   if (overLimit) return overLimit;
   if (!isWorkflowGraph(graph)) return "The workflow has an invalid node or field.";
+  if (badFieldNames) return badFieldNames;
   const found = workflowGraphProblemAt(graph);
   if (!found) return null;
-  return `Edge ${found.edge.from} -> ${found.edge.to}: ${PROBLEM_TEXT[found.problem] ?? found.problem}.`;
+  const { id, from, to } = found.edge;
+  const op = edgeOps.get(id);
+  const edge = `${op === undefined ? "Edge" : `Op ${op}: edge`} ${nodeRef(ids, from)} -> ${nodeRef(ids, to)}`;
+  return `${edge}: ${PROBLEM_TEXT[found.problem] ?? found.problem}.`;
 }
 
 const MANUAL_INPUT_HINT =
@@ -969,8 +985,7 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const applied = yield* toolStep(() => applyWorkflowOps(detail.graph, ops, agentIds, tidy, scheduleTimezone));
       const answers = newAnswerProblems(detail.graph, applied);
-      const problem =
-        graphProblem(applied) ?? applied.badFieldNames ?? answers.refusal ?? memberChange(detail.graph, applied.graph);
+      const problem = graphProblem(applied) ?? answers.refusal ?? memberChange(detail.graph, applied.graph);
       if (problem) return yield* toolStep(() => refuse(problem));
       const result = yield* workflows.saveGraph(
         { workflowId, baseRevision: detail.revision, graph: applied.graph },
@@ -1026,8 +1041,7 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
         const empty: WorkflowGraph = { nodes: [], edges: [], strokes: [] };
         const applied = yield* toolStep(() => applyWorkflowOps(empty, ops, agentIds, tidy, scheduleTimezone));
         const answers = newAnswerProblems(empty, applied);
-        const problem =
-          graphProblem(applied) ?? applied.badFieldNames ?? answers.refusal ?? memberChange(empty, applied.graph);
+        const problem = graphProblem(applied) ?? answers.refusal ?? memberChange(empty, applied.graph);
         if (problem) return openBotToolFailure(problem);
         const created = yield* workflows.create({ title: input.title, graph: applied.graph }, callerId);
         return openBotToolResult({

@@ -40,7 +40,7 @@ async function open() {
     agents: () => agents,
     channelTurnLimit: () => 4,
     personAgentLevel: (personId, agentId) => (personId === OTHER.id && agentId === "checker" ? "none" : "manage"),
-    awaitDrain: () => Effect.promise(() => drained),
+    endStarts: () => Effect.promise(() => drained),
   });
   return { database, ...channels };
 }

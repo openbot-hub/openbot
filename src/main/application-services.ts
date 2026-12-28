@@ -3306,7 +3306,7 @@ export async function createApplicationServices({
     clientComputer,
     crm: () => crmHandle,
     email: () => emailHandle,
-    emailLinks: () => {
+    appLinks: () => {
       const serverId = teamStore.getIdentity()?.serverId;
       return serverId ? { serverId, webOrigin: agentTemplateShareOrigin(new URL(centralAuthApiUrl()).origin) } : null;
     },
@@ -3666,20 +3666,6 @@ export async function createApplicationServices({
     if (event.type === "agents-changed") Effect.runFork(automation.requestSync());
   });
   teardown.push(TEARDOWN_ORDER.automation, "the automation server", () => Effect.runPromise(automation.stop()));
-  const stopHandoff = (agentId: string, deliveryId: string) => {
-    const found = lookupDelivery(deliveryId);
-    if (
-      !found ||
-      found.status === "completed" ||
-      found.status === "failed" ||
-      found.status === "interrupted" ||
-      found.status === "cancelled"
-    )
-      return Effect.void;
-    return found.status !== "queued" && found.turnId
-      ? service.interruptHandoff(agentId, deliveryId, found.turnId)
-      : service.cancelQueuedMessage(agentId, deliveryId);
-  };
   const flowRoutineStore = new AgentRoutineStore(store.database);
   const routineFlowRuntime = await Effect.runPromise(
     createRoutineFlows({
@@ -3697,7 +3683,7 @@ export async function createApplicationServices({
       agentName: (agentId) => store.list().find((agent) => agent.id === agentId)?.name ?? agentId,
       sendHandoff: (input) => service.enqueueRoutineHandoff(input),
       stopRoutineRun: (input) => service.stopRoutineRun(input),
-      stopDelivery: stopHandoff,
+      stopDelivery: (agentId, deliveryId) => service.stopHandoff(agentId, deliveryId),
       changed: (agentIds) => {
         for (const agentId of agentIds) service.notifyRoutineFlowsChanged(agentId);
       },
@@ -3734,7 +3720,7 @@ export async function createApplicationServices({
       filePath: (attachmentId) =>
         mailbox.resolveAttachment(attachmentId).pipe(Effect.map((file) => file?.path ?? null)),
       attachmentFile: (attachmentId) => mailbox.resolveAttachment(attachmentId),
-      stopDelivery: stopHandoff,
+      stopDelivery: (agentId, deliveryId) => service.stopHandoff(agentId, deliveryId),
       agentStepEnded: (stepId) => service.closeWorkflowStepQuestions(stepId),
       generateText: (request) =>
         service.generateWorkflowText(request).pipe(Effect.mapError(workflowFailure("error.workflow.modelFailed"))),

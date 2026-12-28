@@ -9,7 +9,7 @@ import type { CauseCode } from "@openbot/telemetry";
 import { Deferred, Effect, Fiber, Result, Schema } from "effect";
 import { retryNoticeCause } from "./agent/codex-error-cause";
 import { codexCommandSteerNote, isTurnContextBlock } from "./agent/developer-instructions";
-import { LOG_TIMESTAMP_PREFIX } from "./agent/provider-diagnostics";
+import { isMcpSignInDiagnostic, LOG_TIMESTAMP_PREFIX } from "./agent/provider-diagnostics";
 import { TurnContext } from "./agent/turn-context";
 import { leaveOutRefusedFolders } from "./agent/workspace-sandbox";
 import {
@@ -117,9 +117,21 @@ const CODEX_PERSISTENT_TURN_STALL_MS = 25 * 60 * 60_000;
 const CODEX_STALL_CHECK_MS = 60_000;
 const CODEX_BACKGROUND_HISTORY_READ_MS = 10 * 60_000;
 const APP_TOOLS_REFRESH_WAIT_MS = 30_000;
+const ROUTINE_MCP_START_WAIT_MS = 30_000;
+const ROUTINE_MCP_FIRST_STATUS_WAIT_MS = 1_000;
+const ROUTINE_MCP_RETRY_MS = { first: 1_000, max: 8_000 } as const;
 const OUTPUT_ITEM_TYPES: ReadonlySet<unknown> = new Set(["agentMessage", "reasoning", "userMessage", "plan"]);
 
 const logger = createOpenBotLogger("codex-app-server");
+
+type McpStartup = "starting" | "ready" | "failed" | "sign-in";
+
+function handedMcpServers(params: unknown): string[] {
+  const servers = getRecord(getRecord(params, "config"), "mcp_servers") ?? {};
+  return Object.entries(servers).flatMap(([name, server]) =>
+    isRecord(server) && server.enabled !== false ? [name] : [],
+  );
+}
 
 interface SteerInFlight {
   readonly threadId: string;
@@ -276,6 +288,10 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   readonly #failedMcpServers = new Map<string, Set<string>>();
   readonly #mcpReloadRetries = new Map<string, { at: number; delay: number }>();
   readonly #primedMcpThreads = new Set<string>();
+  readonly #handedMcpServers = new Map<string, readonly string[]>();
+  readonly #mcpStartups = new Map<string, Map<string, McpStartup>>();
+  readonly #mcpServersLeftDown = new Set<string>();
+  #mcpStartupChange = Deferred.makeUnsafe<void>();
   #mcpReload: Deferred.Deferred<void> | null = null;
   #stallCheck: { timer: ReturnType<typeof setInterval>; at: number } | null = null;
   #threadWork = 0;
@@ -459,6 +475,77 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     this.#failedMcpServers.delete(threadId);
     this.#mcpReloadRetries.delete(threadId);
     this.#primedMcpThreads.delete(threadId);
+    this.#handedMcpServers.delete(threadId);
+    this.#mcpStartups.delete(threadId);
+  }
+
+  readonly connectMcpServers = Effect.fn("CodexAppServer.connectMcpServers")(function* (
+    this: CodexAppServerClient,
+    threadId: string,
+  ) {
+    const names = this.#handedMcpServers.get(threadId) ?? [];
+    if (names.length === 0) return;
+    const deadline = Date.now() + ROUTINE_MCP_START_WAIT_MS;
+    const startup = (name: string) => this.#mcpStartups.get(threadId)?.get(name);
+    const retried = new Set<string>();
+    const failedServers = () =>
+      names.filter((name) => startup(name) === "failed" || (retried.has(name) && startup(name) === undefined));
+    let delay: number = ROUTINE_MCP_RETRY_MS.first;
+    yield* this.#mcpStartupSettled(threadId, names, deadline);
+    while (failedServers().length > 0 && Date.now() + delay < deadline) {
+      yield* Effect.sleep(delay);
+      if (!this.running) return;
+      const failed = failedServers();
+      if (failed.length > 0) {
+        for (const name of failed) {
+          retried.add(name);
+          this.#mcpStartups.get(threadId)?.delete(name);
+        }
+        yield* this.#runMcpServerReload();
+        delay = Math.min(delay * 2, ROUTINE_MCP_RETRY_MS.max);
+      }
+      yield* this.#mcpStartupSettled(threadId, names, deadline);
+      const left = failedServers();
+      if (left.length > 0 && left.every((name) => retried.has(name) && this.#mcpServersLeftDown.has(name))) break;
+    }
+    if (!this.running || retried.size === 0) return;
+    const leftDown = [...retried].filter((name) => startup(name) !== "ready" && startup(name) !== "sign-in");
+    for (const name of leftDown) this.#mcpServersLeftDown.add(name);
+    if (leftDown.length > 0)
+      logger.warn("A Codex routine run starts without some MCP servers.", { threadId, servers: leftDown });
+    else logger.info("Codex connected its MCP servers again before a routine run.", { threadId });
+  });
+
+  readonly #mcpStartupSettled = Effect.fn("CodexAppServer.mcpStartupSettled")(function* (
+    this: CodexAppServerClient,
+    threadId: string,
+    names: readonly string[],
+    deadline: number,
+  ) {
+    const firstStatusDeadline = Math.min(deadline, Date.now() + ROUTINE_MCP_FIRST_STATUS_WAIT_MS);
+    while (this.running) {
+      const startups = names.map((name) => this.#mcpStartups.get(threadId)?.get(name));
+      const starting = startups.includes("starting");
+      if (startups.includes("failed") || (!starting && !startups.includes(undefined))) return;
+      const left = (starting ? deadline : firstStatusDeadline) - Date.now();
+      if (left <= 0) return;
+      yield* Deferred.await(this.#mcpStartupChange).pipe(Effect.timeoutOption(left));
+    }
+  });
+
+  #noteMcpStartup(threadId: string, name: string, startup: McpStartup | null): void {
+    const startups = this.#mcpStartups.get(threadId) ?? new Map<string, McpStartup>();
+    if (startup) startups.set(name, startup);
+    else startups.delete(name);
+    this.#mcpStartups.set(threadId, startups);
+    if (startup === "ready") this.#mcpServersLeftDown.delete(name);
+    this.#signalMcpStartupChange();
+  }
+
+  #signalMcpStartupChange(): void {
+    const change = this.#mcpStartupChange;
+    this.#mcpStartupChange = Deferred.makeUnsafe<void>();
+    Deferred.doneUnsafe(change, Effect.void);
   }
 
   readonly reloadMcpServers = Effect.fn("CodexAppServer.reloadMcpServers")(function* (this: CodexAppServerClient) {
@@ -554,7 +641,13 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     const name = getString(params, "name");
     const status = getString(params, "status");
     if (!threadId || !name) return;
+    if (status === "starting" || status === "ready") this.#noteMcpStartup(threadId, name, status);
+    else if (status === "cancelled") this.#noteMcpStartup(threadId, name, null);
     if (status === "failed") {
+      const needsSignIn =
+        getString(params, "failureReason") === "reauthenticationRequired" ||
+        isMcpSignInDiagnostic(getString(params, "error") ?? "");
+      this.#noteMcpStartup(threadId, name, needsSignIn ? "sign-in" : "failed");
       const failed = this.#failedMcpServers.get(threadId) ?? new Set<string>();
       failed.add(name);
       this.#failedMcpServers.set(threadId, failed);
@@ -1022,6 +1115,12 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       }
       return response;
     }
+    if (method === "thread/start") {
+      const started = yield* this.#send(method, params, decoder, timeoutMs);
+      const startedId = getString(getRecord(started, "thread"), "id");
+      if (startedId) this.#handedMcpServers.set(startedId, handedMcpServers(params));
+      return started;
+    }
     const threadId = method === "thread/resume" ? getString(params, "threadId") : null;
     if (!threadId) return yield* this.#send(method, params, decoder, timeoutMs);
     this.#forgetThreadMcpFailures(threadId);
@@ -1035,6 +1134,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     const response = Result.isSuccess(resumed)
       ? resumed.success
       : yield* this.#send(method, params, decoder, timeoutMs);
+    this.#handedMcpServers.set(threadId, handedMcpServers(params));
     this.#threadClosed(threadId);
     return response;
   });
@@ -2198,6 +2298,10 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     this.#failedMcpServers.clear();
     this.#mcpReloadRetries.clear();
     this.#primedMcpThreads.clear();
+    this.#handedMcpServers.clear();
+    this.#mcpStartups.clear();
+    this.#mcpServersLeftDown.clear();
+    this.#signalMcpStartupChange();
     if (this.#mcpReload) {
       const reload = this.#mcpReload;
       this.#mcpReload = null;

@@ -302,6 +302,7 @@ import {
 } from "./agent/agent-removal";
 import { AgentSettingsRefused } from "./agent/agent-settings-refused";
 import { automaticApiReference } from "./agent/api-reference";
+import { type AgentAppLinks, agentChatUrl } from "./agent/app-links";
 import { type ApprovalAutomationPolicy, NO_APPROVAL_AUTOMATION } from "./agent/approval-automation";
 import { AttachmentGateway } from "./agent/attachment-gateway";
 import { AGENT_ATTACHMENT_ITEM_TYPE, buildAttentionQueue } from "./agent/attention-queue";
@@ -346,7 +347,7 @@ import { DeltaBuffer } from "./agent/delta-buffer";
 import type { SectionTeammates } from "./agent/developer-instructions";
 import { DrainScheduler, type TurnInputHooks } from "./agent/drain-scheduler";
 import { DuplicationGate, toAgentDuplicationFailed } from "./agent/duplication-gate";
-import type { AgentEmail, AgentEmailLinks } from "./agent/email-tool";
+import type { AgentEmail } from "./agent/email-tool";
 import type { FailureContext, FailureSignal } from "./agent/failure-signal";
 import { FeedbackWithdrawal } from "./agent/feedback-withdrawal";
 import {
@@ -800,7 +801,7 @@ export interface AgentServiceOptions {
   crm?: (() => CrmHandle | null) | undefined;
   crmAgentVisibleToMembers?: ((agentId: string) => boolean) | undefined;
   email?: (() => AgentEmail | null) | undefined;
-  emailLinks?: (() => AgentEmailLinks | null) | undefined;
+  appLinks?: (() => AgentAppLinks | null) | undefined;
   personCanAdminister?: ((personId: string) => boolean) | undefined;
   personRole?: ((personId: string) => TeamRole | null) | undefined;
   mcpServerOwners?: McpServerOwnerHooks | undefined;
@@ -911,6 +912,7 @@ function agentCreateKey(sender: ConversationMessageSender | undefined, operation
 }
 const MAX_SECTION_TEAMMATES = 32;
 const TASK_STOP_WAIT_MS = 15_000;
+const STOPPED_HANDOFF_START_WAIT_MS = 10_000;
 const FEEDBACK_SENT_CHECK_MS = 75_000;
 const IDLE_THREAD_SWEEP_INTERVAL_MS = 60 * 60_000;
 const RETENTION_FIRST_RUN = Duration.minutes(5);
@@ -1400,6 +1402,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       hooks: {
         emit: (event) => this.#emit(event),
         agent: (agentId) => store.get(agentId),
+        chatLink: (agentId, taskId) => agentChatUrl(options.appLinks?.() ?? null, agentId, taskId),
         defaultTaskLimit: () => this.#defaultTaskLimit(),
         hold: (agentId, taskId) => this.#drain.taskHold(agentId, taskId),
         queued: (agentId) => {
@@ -1689,7 +1692,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           const taskThreadId = this.#conversation.isTaskThread(threadId) ? threadId : undefined;
           return this.interrupt(agentId, turnId, taskThreadId).pipe(toRoutineOperationFailed);
         },
-        awaitDrain: (agentId) => this.#drain.taskFor(agentId)?.pipe(toRoutineOperationFailed),
+        endStarts: (deliveryIds) => this.#drain.endStarts(deliveryIds)?.pipe(toRoutineOperationFailed),
         syncMailboxMessages: (snapshot) => this.#mailboxSync.syncMailboxMessages(snapshot),
         listAgents: () => this.listAgents(),
         excludedAgents: () => new Set([...this.#duplication.pendingAgents(), ...this.#removal.deleting()]),
@@ -2751,7 +2754,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       steeredByOther: (deliveryId, personId) => this.#noteChannelPeople(deliveryId, [personId]),
       settleUnconfirmedStart: (deliveryId) => this.#drain.settleUnconfirmedStart(deliveryId),
       spareGeneration: () => this.#profileClients.hasSpare(),
-      awaitDrain: (agentId) => this.#drain.taskFor(agentId)?.pipe(toChannelOperationError),
+      endStarts: (deliveryIds) => this.#drain.endStarts(deliveryIds)?.pipe(toChannelOperationError),
       contextCharacters: (agentId, threadId) => {
         const agent = this.#store.get(agentId);
         const session = agent ? this.#store.database.activeProviderSession(threadId, agent.provider) : null;
@@ -3677,7 +3680,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       channelPeople: (deliveryId) => this.#channelPeople.get(deliveryId),
       crm: options.crm,
       email: options.email,
-      emailLinks: options.emailLinks,
+      appLinks: options.appLinks,
       crmAgentVisibleToMembers: options.crmAgentVisibleToMembers,
       personCanAdminister: options.personCanAdminister,
       mcpServerOwners: options.mcpServerOwners,
@@ -4559,6 +4562,44 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         found.waiting || [...turnIds].some((turnId) => openWork.has(turnId) || this.#turn.selfStartedTurnOpen(turnId)),
     };
   }
+
+  readonly stopHandoff = Effect.fn("AgentService.stopHandoff")(function* (
+    this: AgentService,
+    agentId: string,
+    deliveryId: string,
+  ) {
+    const ending = yield* Effect.forkDetach(this.#endHandoff(agentId, deliveryId), { startImmediately: true });
+    const ended = yield* Effect.interruptible(Fiber.join(ending)).pipe(
+      Effect.timeoutOption(STOPPED_HANDOFF_START_WAIT_MS),
+    );
+    if (Option.isSome(ended)) return;
+    yield* Effect.forkDetach(
+      Fiber.join(ending).pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() => logger.warn("A stopped step did not end after its start.", { deliveryId, cause: failure })),
+        ),
+      ),
+    );
+  }).bind(this);
+
+  readonly #endHandoff = Effect.fn("AgentService.endHandoff")(function* (
+    this: AgentService,
+    agentId: string,
+    deliveryId: string,
+  ) {
+    const read = () => this.#mailbox.getDelivery(deliveryId)?.delivery;
+    let current = read();
+    while (current?.status === "starting" && !current.turnId) {
+      const starts = this.#drain.endStarts([deliveryId]);
+      if (!starts) break;
+      yield* Effect.ignore(starts);
+      current = read();
+    }
+    if (current?.status === "queued") return yield* this.cancelQueuedMessage(agentId, deliveryId);
+    if (current?.status !== "starting" && current?.status !== "running") return;
+    if (current.turnId) return yield* this.interruptHandoff(agentId, deliveryId, current.turnId);
+    return yield* this.cancelQueuedMessage(agentId, deliveryId);
+  });
 
   interruptHandoff(agentId: string, deliveryId: string, turnId: string): Effect.Effect<void, AgentLifecycleFailed> {
     const taskId = this.#mailbox.taskIdForDelivery(deliveryId);

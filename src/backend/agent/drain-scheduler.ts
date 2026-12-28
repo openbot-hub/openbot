@@ -242,6 +242,7 @@ interface ShownTaskMessages {
 
 interface StartAttempt {
   readonly startedAt: number;
+  readonly mcpServerWaitEnded: Deferred.Deferred<void>;
   ended: boolean;
 }
 
@@ -1044,6 +1045,21 @@ export class DrainScheduler {
     return [...this.#drainTasks.values()].map(Deferred.await);
   }
 
+  endStarts(deliveryIds: readonly string[]): Effect.Effect<void, DeliveryStartFailed> | undefined {
+    const lanes = new Set<string>();
+    for (const id of deliveryIds) {
+      const attempt = this.#startAttempts.get(id);
+      if (attempt) Deferred.doneUnsafe(attempt.mcpServerWaitEnded, Effect.void);
+      const agentId = this.#mailbox.getDelivery(id)?.delivery.recipientAgentId;
+      if (agentId) lanes.add(laneKey({ agentId, taskId: this.#mailbox.laneIdForDelivery(id) }));
+    }
+    const completions = [...lanes].flatMap((key) => {
+      const completion = this.#drainTasks.get(key);
+      return completion ? [Deferred.await(completion)] : [];
+    });
+    return completions.length > 0 ? Effect.all(completions, { discard: true }) : undefined;
+  }
+
   taskFor(agentId: string): Effect.Effect<void, DeliveryStartFailed> | undefined {
     const completions = [...this.#drainTasks].flatMap(([key, completion]) =>
       laneOf(key).agentId === agentId ? [Deferred.await(completion)] : [],
@@ -1073,6 +1089,7 @@ export class DrainScheduler {
   }
 
   dispose(): void {
+    for (const attempt of this.#startAttempts.values()) Deferred.doneUnsafe(attempt.mcpServerWaitEnded, Effect.void);
     this.#startRetry.dispose();
     this.#replyRetry.dispose();
     this.#busyRetries.clear();
@@ -1345,7 +1362,11 @@ export class DrainScheduler {
     let requestedRun: RunAccount | undefined;
     let ownRun: AgentSummary | null = null;
     const pickedAt = Date.now();
-    const attempt: StartAttempt = { startedAt: pickedAt, ended: false };
+    const attempt: StartAttempt = {
+      startedAt: pickedAt,
+      mcpServerWaitEnded: Deferred.makeUnsafe<void>(),
+      ended: false,
+    };
     let shownThread: ShownTaskMessages | null = null;
     let unreadReplies: DeliveryContext[] = [];
     yield* Effect.gen({ self: this }, function* () {
@@ -1499,9 +1520,16 @@ export class DrainScheduler {
         }
       }
       const routineRun = delivery.sender.kind === "routine" || channelRoutineRun;
-      const refreshAppTools = (providerThreadId: string) =>
-        routineRun && client.refreshAppTools ? client.refreshAppTools(providerThreadId) : Effect.void;
-      yield* refreshAppTools(threadId);
+      const prepareRoutineTools = Effect.fnUntraced(function* (providerThreadId: string) {
+        if (!routineRun) return;
+        if (client.refreshAppTools) yield* client.refreshAppTools(providerThreadId);
+        if (client.connectMcpServers)
+          yield* Effect.raceFirst(
+            Deferred.await(attempt.mcpServerWaitEnded),
+            Effect.interruptible(client.connectMcpServers(providerThreadId)),
+          );
+      });
+      yield* prepareRoutineTools(threadId);
       const separatesCommand =
         batch.length === 1 &&
         planNote === undefined &&
@@ -1895,7 +1923,7 @@ export class DrainScheduler {
         deliveryStart.session = this.#threads.takeSessionStart(threadId);
         if (threadId !== unavailableThreadId)
           this.#hooks.clearStopNote(unavailableThreadId, sentStopNotes.get(unavailableThreadId));
-        yield* refreshAppTools(threadId);
+        yield* prepareRoutineTools(threadId);
         response = yield* startTurnWithinPolicy(threadId);
         if (threadId === unavailableThreadId) {
           this.#threads.logRecovery(agent.id, client.provider, "resumed");

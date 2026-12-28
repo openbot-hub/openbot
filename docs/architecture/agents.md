@@ -3803,6 +3803,10 @@ agent.
 - On a Dashboard card or page, both forms open the chat in the app, on the desktop and in the web client
   (`DashboardScreen`). A link to an agent of the shown server is a chip with the picture of that agent
   (`chatLinkAgent` of `MarkdownMessageText`). Another web link stays a text link.
+- Agents get the web form (`src/backend/agent/app-links.ts`). `start_task` returns the `chatLink` of its thread, and
+  `list_agents` returns one `chatLink` pattern with `AGENT_ID` and `TASK_ID` in the place of the IDs, so a script can
+  make the links of a card. The web form also opens from a chat reply and from an HTML Dashboard page, where the
+  `openbot://` form does not. A host with no server identity gives no link.
 - The client selects the server, waits until its agents are loaded, and then opens the chat
   (`chat-link-requests.ts`). A request ends when the user opens another chat or server, or after 10 minutes,
   so a hosted server has time to wake up. A link with no thread opens the main chat. A link to an archived thread

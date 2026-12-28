@@ -168,6 +168,7 @@ export interface ShownTaskReport {
 export interface AgentTasksHooks {
   emit(event: AgentEvent): void;
   agent(agentId: string): AgentSummary | undefined;
+  chatLink?: (agentId: string, taskId: string) => string | null;
   defaultTaskLimit(): number;
   hold(agentId: string, taskId: string): string | null;
   queued(agentId: string): void;
@@ -1411,6 +1412,7 @@ export class AgentTasks implements TaskLanes {
       this.publicTask(task).hold,
       this.limit(task.agentId),
       this.#routineRunOf(task) !== null,
+      this.#hooks.chatLink?.(task.agentId, task.taskId) ?? null,
     );
   }
 
@@ -2209,6 +2211,7 @@ function startedTaskResult(
   hold: AgentTaskHold | null,
   limit: number,
   inRoutineRun: boolean,
+  chatLink: string | null,
 ): OpenBotToolResponse {
   const start =
     hold === null
@@ -2218,6 +2221,7 @@ function startedTaskResult(
   return openBotToolResult({
     taskId: task.taskId,
     title: task.title,
+    ...(chatLink === null ? {} : { chatLink }),
     ...(hold === null ? {} : { state: "queued" }),
     note:
       waiting.length === 0
