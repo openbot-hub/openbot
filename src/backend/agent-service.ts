@@ -3200,7 +3200,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         turnRestarting: (turnId) => this.#turn.forgetEnded(turnId),
         stopNote: (threadId) => this.#turn.stopNote(threadId),
         runsAgainAfterEmptyAnswer: (deliveryId) => this.#turn.runsAgainAfterEmptyAnswer(deliveryId),
-        clearStopNote: (threadId, sent) => this.#turn.clearStopNote(threadId, sent),
+        clearStopNote: (threadId, sent, turnId) => this.#turn.clearStopNote(threadId, sent, turnId),
         stoppedProgramsNote: (agentId) => this.#turn.stoppedPrograms.note(agentId),
         stoppedProgramsTold: (agentId, note) => this.#turn.stoppedPrograms.told(agentId, note),
         deliveriesStarting: (deliveryIds, start) => this.#turn.deliveriesStarting(deliveryIds, start),

@@ -63,6 +63,8 @@ export class RestartStops {
   readonly #redact: (text: string) => string;
   readonly #untold = new Map<string, StoppedChat>();
   readonly #captured = new Map<string, StoppedChat>();
+  readonly #sentIn = new Map<string, string>();
+  readonly #endedIn = new Map<string, string>();
   #programs: readonly LeftProgramAtQuit[] = [];
   #loaded = false;
 
@@ -96,6 +98,8 @@ export class RestartStops {
   ) {
     this.#untold.clear();
     this.#captured.clear();
+    this.#sentIn.clear();
+    this.#endedIn.clear();
     this.#programs = [];
     const record = this.#read();
     this.#loaded = true;
@@ -127,11 +131,33 @@ export class RestartStops {
     return this.#untold.get(threadId);
   }
 
-  told(threadId: string, sent: StopNote): void {
-    if (this.#untold.get(threadId) === sent) this.forget(threadId);
+  sent(threadId: string, note: StopNote, turnId: string): void {
+    if (this.#untold.get(threadId) !== note) return;
+    this.#sentIn.set(threadId, turnId);
+    this.#dropTold(threadId);
+  }
+
+  turnEnded(threadId: string, turnId: string): void {
+    if (!this.#untold.has(threadId)) return;
+    this.#endedIn.set(threadId, turnId);
+    this.#dropTold(threadId);
+  }
+
+  #dropTold(threadId: string): void {
+    const turnId = this.#sentIn.get(threadId);
+    if (turnId === undefined || this.#endedIn.get(threadId) !== turnId) return;
+    this.#forgetTurns(threadId);
+    this.#untold.delete(threadId);
+    this.#write();
+  }
+
+  #forgetTurns(threadId: string): void {
+    this.#sentIn.delete(threadId);
+    this.#endedIn.delete(threadId);
   }
 
   forget(threadId: string): void {
+    this.#forgetTurns(threadId);
     const untold = this.#untold.delete(threadId);
     const captured = this.#captured.delete(threadId);
     if (untold || captured) this.#write();

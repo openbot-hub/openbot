@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -114,6 +114,22 @@ const turn = (message) => {
   const line = JSON.stringify(message);
   log({ event: "user", line });
   const recovery = ${JSON.stringify(root)} + "/recovery";
+  const lostWork = line.includes("openbot_lost_background_work");
+  const limited = ${JSON.stringify(root)} + "/limit-wake";
+  if (lostWork && fs.existsSync(${JSON.stringify(root)} + "/stall-wake")) return;
+  if (lostWork && fs.existsSync(limited)) {
+    fs.rmSync(limited);
+    const text = "You've hit your 5-hour limit";
+    write({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "five_hour",
+      resetsAt: Math.ceil(Date.now() / 1000) + 3600 }, session_id: sessionId, uuid: randomUUID() });
+    write({ type: "assistant", message: { id: "msg_" + randomUUID(), type: "message", role: "assistant", model: "<synthetic>",
+      content: [{ type: "text", text }], stop_reason: null, usage: { input_tokens: 0, output_tokens: 0 } },
+      parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID(), error: "rate_limit" });
+    write({ type: "result", subtype: "success", is_error: true, result: text, session_id: sessionId, uuid: randomUUID(),
+      duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 0, output_tokens: 0 },
+      permission_denials: [], modelUsage: {} });
+    return;
+  }
   if (line.includes("openbot_lost_background_work") && fs.existsSync(recovery)) {
     const text = fs.readFileSync(recovery, "utf8");
     answer(text);
@@ -797,8 +813,16 @@ try {
     assert.ok(readFileSync(restartFile, "utf8").includes(`bg-${restartWorker.pid}`));
   });
 
+  writeFileSync(join(root, "limit-wake"), "");
   const restarted = await openRestartService();
   const wake = await waitFor("the turn after the restart", () => promptsAfter(beforeWake)[0]);
+  await waitFor("the usage limit of the wake", () =>
+    restarted.service.getRuntimeSnapshot().usageLimits?.some((limit) => limit.agentId === restartAgent.id),
+  );
+  await runCauseEffect(
+    restarted.service.sendMessage({ agentId: restartAgent.id, text: "Try again without background work." }),
+  );
+  const wakeAfterLimit = await waitFor("the wake after the usage limit", () => promptsAfter(beforeWake)[1]);
   await waitFor("the turn after the restart to end", () => restarted.turnsEnded(restartAgent.id));
   const woken = await runCauseEffect(restarted.service.readConversation(restartAgent.id));
   const afterWake = await send(restarted, restartAgent.id);
@@ -816,15 +840,47 @@ try {
       woken.messages
         .filter((message) => message.author === "user" && message.itemType !== AGENT_WELCOME_ITEM_TYPE)
         .map((message) => message.text),
-      ["Start a background task."],
+      ["Start a background task.", "Try again without background work."],
       "The chat shows no message that the user did not send.",
     );
     assert.ok(!afterWake.includes(LOST_WORK), "The note comes only once.");
     assert.equal(existsSync(restartFile), false, "A told note leaves no file.");
   });
 
-  const beforeQuiet = promptCount();
+  step("a wake that a usage limit stopped has the note again when it continues", () => {
+    assert.ok(wakeAfterLimit.line?.includes(`bg-${restartWorker.pid}`), wakeAfterLimit.line);
+  });
+
+  await runCauseEffect(
+    restarted.service.sendMessage({ agentId: restartAgent.id, text: "Start one more background task." }),
+  );
+  await waitFor("the second background task", async () =>
+    (await runCauseEffect(restarted.service.readConversation(restartAgent.id))).messages.some(
+      (message, index) => index > 2 && message.text === "Started.",
+    ),
+  );
+  await waitFor("the second background turn", () => restarted.turnsEnded(restartAgent.id));
+  const secondWorker = starts().at(-1);
   await restarted.close();
+  const beforeStall = promptCount();
+  writeFileSync(join(root, "stall-wake"), "");
+  const stalled = await openRestartService();
+  await waitFor("the wake that does not end", () => promptCount() > beforeStall);
+  await stalled.close();
+  rmSync(join(root, "stall-wake"));
+  const beforeRetry = promptCount();
+  const retried = await openRestartService();
+  const wakeAgain = await waitFor("the wake after the second restart", () => promptsAfter(beforeRetry)[0]);
+  await waitFor("the wake after the second restart to end", () => retried.turnsEnded(restartAgent.id));
+  const afterRetry = await send(retried, restartAgent.id);
+  step("a restart in the middle of a wake keeps the note for the next start", () => {
+    assert.ok(wakeAgain.line?.includes(`bg-${secondWorker?.pid}`), wakeAgain.line);
+    assert.ok(!afterRetry.includes(LOST_WORK), "The note comes only once.");
+    assert.equal(promptCount() - beforeRetry, 2, "One wake and one message.");
+  });
+
+  const beforeQuiet = promptCount();
+  await retried.close();
   const quiet = await openRestartService(programs());
   const quietPrompt = await send(quiet, restartAgent.id);
   step("a restart with no stopped work starts no turn", () => {

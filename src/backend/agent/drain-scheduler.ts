@@ -204,7 +204,7 @@ export interface DrainHooks extends TurnInputHooks {
   routineRunOpen(deliveryId: string): boolean;
   stopNote(threadId: string): StopNote | undefined;
   runsAgainAfterEmptyAnswer(deliveryId: string): boolean;
-  clearStopNote(threadId: string, sent: StopNote | undefined): void;
+  clearStopNote(threadId: string, sent: StopNote | undefined, turnId?: string): void;
   stoppedProgramsNote(agentId: string): StoppedProgramsNote | undefined;
   stoppedProgramsTold(agentId: string, note: StoppedProgramsNote): void;
   deliveriesStarting(deliveryIds: readonly string[], start: DeliveryStart): void;
@@ -1948,7 +1948,7 @@ export class DrainScheduler {
       confirmedTurnId = response.turn.id;
       acceptRoutineContext?.();
       if (routineRun) this.#hooks.routineRunStarts(agent.id, this.#conversation.publicThreadId(agent.id, threadId));
-      this.#hooks.clearStopNote(threadId, sentStopNotes.get(threadId));
+      this.#hooks.clearStopNote(threadId, sentStopNotes.get(threadId), response.turn.id);
       if (stoppedPrograms) this.#hooks.stoppedProgramsTold(agent.id, stoppedPrograms);
       this.#clearRefusals(agent.id);
       this.#turnModels.set(laneKey({ agentId: agent.id, taskId: laneId }), {

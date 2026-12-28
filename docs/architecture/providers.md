@@ -852,7 +852,8 @@ A stop of OpenBot ends the background work of each provider. `RestartStops`
   chat. This turn is a reminder delivery with no reference, which an older release cancels. The chat does not
   show its message. Its prompt starts with plain text (`restartWakeText`): the history import gives a prompt that
   starts with an OpenBot tag another turn, and the answer then shows two times. When another message starts first, it takes the note, and the wake ends with no turn.
-- The note stays in the file until a turn accepts it. A new context or a deleted agent removes it. A thread that
+- The note stays in the file until the turn that has it ends. A turn that fails, waits for a usage limit or a
+  sign-in, moves to a backup model, or stops with OpenBot keeps the note, and the next turn has it again. A new context or a deleted agent removes it. A thread that
   works on a teammate's request gets no note, because its request already goes back as interrupted.
 - A crash, a power loss or a forced stop saves nothing.
 
