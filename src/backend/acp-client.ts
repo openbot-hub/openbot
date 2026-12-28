@@ -7586,7 +7586,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         threadId,
         turnId: change.turnId,
         subagents: change.subagents,
-        ...(change.left.length > 0 ? { left: change.left } : {}),
+        ended: change.ended,
       },
     });
   }
