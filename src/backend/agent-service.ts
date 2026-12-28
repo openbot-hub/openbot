@@ -4619,6 +4619,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     agentId: string,
     deliveryId: string,
   ) {
+    for (const id of [deliveryId, ...this.#routines.earlierStepDeliveries(deliveryId)])
+      yield* this.#stopDelivery(agentId, id);
+  }).bind(this);
+
+  readonly #stopDelivery = Effect.fn("AgentService.stopDelivery")(function* (
+    this: AgentService,
+    agentId: string,
+    deliveryId: string,
+  ) {
     const ending = yield* Effect.forkDetach(this.#endHandoff(agentId, deliveryId), { startImmediately: true });
     const ended = yield* Effect.interruptible(Fiber.join(ending)).pipe(
       Effect.timeoutOption(STOPPED_HANDOFF_START_WAIT_MS),
@@ -4952,6 +4961,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   closeWorkflowStepQuestions(workflowStepId: string): void {
     this.#attention.expireWorkflowStepQuestions(workflowStepId);
+    this.#routines.forgetStepDeliveries(workflowStepId);
   }
 
   workflowStepCard(workflowStepId: string): WorkflowStepCard | null {

@@ -331,6 +331,7 @@ export class RoutineScheduler implements RoutineDueSource {
   readonly #hooks: RoutineHooks;
   readonly #routines: AgentRoutineStore;
   readonly cards: RoutineCards;
+  readonly #earlierStepDeliveries = new Map<string, readonly string[]>();
   readonly #workflowRuns: WorkflowRunStore;
   readonly #waits: AgentWaits;
   readonly #deletionAgents = new Set<string>();
@@ -501,11 +502,18 @@ export class RoutineScheduler implements RoutineDueSource {
   }
 
   workflowStepOfTurn(turnId: string): string | null {
+    const current = this.#workflowRuns
+      .openSteps()
+      .find(
+        ({ kind, status, deliveryId }) =>
+          kind === "agent" &&
+          status === "running" &&
+          deliveryId !== null &&
+          this.#mailbox.getDelivery(deliveryId)?.delivery.turnId === turnId,
+      );
+    if (current) return current.id;
     const delivery = this.#mailbox.findDeliveryByTurn(turnId)?.delivery;
-    if (!delivery) return null;
-    const continued = this.#workflowRuns.runningAgentStep(delivery.id);
-    if (continued) return continued.id;
-    if (delivery.sender.kind !== "routine") return null;
+    if (delivery?.sender.kind !== "routine") return null;
     const { runId } = delivery.sender;
     if (this.#workflowRuns.handoffSource(runId) === null) return null;
     const step = this.#workflowStepOf(runId, delivery.recipientAgentId, delivery.id) ?? this.#workflowRuns.step(runId);
@@ -518,7 +526,18 @@ export class RoutineScheduler implements RoutineDueSource {
 
   continueWorkflowStep(stepId: string, deliveryId: string): boolean {
     const current = this.#workflowRuns.step(stepId)?.deliveryId;
-    return current ? this.#workflowRuns.replaceDelivery(stepId, current, deliveryId) : false;
+    if (!current || !this.#workflowRuns.replaceDelivery(stepId, current, deliveryId)) return false;
+    this.#earlierStepDeliveries.set(stepId, [...(this.#earlierStepDeliveries.get(stepId) ?? []), current]);
+    return true;
+  }
+
+  earlierStepDeliveries(deliveryId: string): readonly string[] {
+    const step = this.#workflowRuns.runningAgentStep(deliveryId);
+    return (step && this.#earlierStepDeliveries.get(step.id)) ?? [];
+  }
+
+  forgetStepDeliveries(stepId: string): void {
+    this.#earlierStepDeliveries.delete(stepId);
   }
 
   answeredWorkflowStep(deliveryId: string): AnsweredWorkflowStep | null {

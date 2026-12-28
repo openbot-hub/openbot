@@ -2532,7 +2532,8 @@ answer. The answer goes to the chat as a message, and `RoutineScheduler.continue
 delivery the delivery of the step, so the reply to it is the result of the step. A step in the main chat runs
 in a session of its own, so the answer reaches a session that does not know the step. The prompt of the answer
 therefore has the task, the files and the earlier work of the step (`answeredWorkflowStepNote`); the chat shows
-only the answer. **Skip** sends a line that says that the user skipped the question. A step with two open cards waits for both. When a card
+only the answer. **Skip** sends a line that says that the user skipped the question. A step with two open cards waits for both. When the answer comes while an
+earlier turn of the step still works, **Stop** ends that turn too (`earlierStepDeliveries`). When a card
 closes with no answer (the user writes in the chat, the context is cleared, or OpenBot restarts), the step
 fails with `error.workflow.questionClosed`, so the text of an agent that still waits does not go to the next
 step. `BootRecovery` finds these steps after a restart. A question of another step or chat does not close the
