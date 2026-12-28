@@ -128,6 +128,7 @@ export const messages = {
   "mobile.settings.appearance.bubbleStyleSolid": "純色",
   "mobile.settings.appearance.bubbleStyleTint": "淡色",
   "mobile.settings.appearance.seeThroughBubbles": "透明氣泡",
+  "mobile.settings.appearance.seeThroughBubblesNote": "沒有背景時，氣泡始終不透明。",
   "mobile.settings.appearance.backdrop.title": "背景",
   "mobile.settings.appearance.backdrop.none": "無",
   "mobile.settings.appearance.backdrop.pond": "錦鯉池",
@@ -155,7 +156,7 @@ export const messages = {
   "mobile.settings.appearance.showMemoryChanges": "顯示已儲存的記憶",
   "mobile.settings.appearance.showAcpNotes": "顯示 ACP 智慧體的筆記",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "將 Gemini、Grok 和其他 ACP 智慧體在步驟之間寫的筆記顯示為聊天訊息。",
+    "將 Gemini、Grok 和其他 ACP 智慧體在步驟之間寫的筆記顯示為聊天訊息。部分筆記包含智慧體的思考。",
   "mobile.settings.appearance.fullVisuals": "完整顯示視覺化預覽",
   "mobile.settings.gestures.title": "手勢與震動",
   "mobile.settings.gestures.drawerSwipe": "側滑返回時開啟側邊欄",
@@ -322,7 +323,8 @@ export const messages = {
   "mobile.settings.conversations.title": "對話設定",
   "mobile.settings.conversations.hiddenChats": "隱藏的聊天",
   "mobile.settings.conversations.largeFiles": "自動下載大檔案",
-  "mobile.settings.conversations.largeFilesFooter": "{small} – {large}. 這可能會使用大量行動資料。",
+  "mobile.settings.conversations.largeFilesFooter":
+    "無需輕點即可下載 {small} 到 {large} 的檔案。這可能會使用大量行動資料。",
   "mobile.settings.conversations.messageField": "訊息框",
   "mobile.settings.conversations.compact": "緊湊",
   "mobile.settings.conversations.fullSize": "完整大小",
@@ -537,7 +539,7 @@ export const messages = {
   "mobile.settings.voice.speed.value": "{speed}×",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
-    "在與智慧體的語音對話中，GPT Live Voice 代替這部手機聆聽和說話。你的聲音在這部手機和 OpenAI 之間傳輸，由 OpenAI 說出智慧體的回覆。",
+    "在與智慧體的語音對話中，GPT Live Voice 代替這部手機聆聽和說話。它使用執行伺服器的電腦上的 Codex（ChatGPT）登入。你的聲音在這部手機和 OpenAI 之間傳輸，由 OpenAI 說出智慧體的回覆。",
   "mobile.settings.voice.gptLive.automatic": "自動",
   "mobile.settings.voice.gptLive.choiceFooter":
     "OpenAI 會在你的下一次語音對話中使用此聲音。選擇「自動」時由 OpenAI 選擇聲音。在「語音對話」中有自己聲音的智慧體會使用該聲音。",

@@ -216,6 +216,7 @@ export const messages = {
   "mobile.settings.appearance.bubbleStyleSolid": "Pekat",
   "mobile.settings.appearance.bubbleStyleTint": "Semburat",
   "mobile.settings.appearance.seeThroughBubbles": "Gelembung tembus pandang",
+  "mobile.settings.appearance.seeThroughBubblesNote": "Tanpa latar jendela, gelembung selalu buram.",
   "mobile.settings.appearance.backdrop.title": "Latar jendela",
   "mobile.settings.appearance.backdrop.none": "Tidak ada",
   "mobile.settings.appearance.backdrop.pond": "Kolam koi",
@@ -245,7 +246,7 @@ export const messages = {
   "mobile.settings.appearance.showMemoryChanges": "Tampilkan memori tersimpan",
   "mobile.settings.appearance.showAcpNotes": "Tampilkan catatan agen ACP",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "Tampilkan catatan yang ditulis Gemini, Grok, dan agen ACP lainnya di antara langkah sebagai pesan obrolan.",
+    "Tampilkan catatan yang ditulis Gemini, Grok, dan agen ACP lainnya di antara langkah sebagai pesan obrolan. Beberapa catatan berisi penalaran agen.",
   "mobile.settings.appearance.fullVisuals": "Tampilkan pratinjau visual lengkap",
   "mobile.settings.gestures.title": "Gerakan dan haptik",
   "mobile.settings.gestures.drawerSwipe": "Geser kembali untuk membuka bilah sisi",
@@ -427,7 +428,8 @@ export const messages = {
   "mobile.settings.conversations.title": "Percakapan",
   "mobile.settings.conversations.hiddenChats": "Obrolan tersembunyi",
   "mobile.settings.conversations.largeFiles": "Unduh file besar secara otomatis",
-  "mobile.settings.conversations.largeFilesFooter": "{small} – {large}. Ini dapat menghabiskan banyak data seluler.",
+  "mobile.settings.conversations.largeFilesFooter":
+    "Mengunduh file dari {small} hingga {large} tanpa ketukan. Ini dapat menghabiskan banyak data seluler.",
   "mobile.settings.conversations.messageField": "Kolom pesan",
   "mobile.settings.conversations.compact": "Ringkas",
   "mobile.settings.conversations.fullSize": "Ukuran penuh",
@@ -654,7 +656,7 @@ export const messages = {
   "mobile.settings.voice.speed.value": "{speed}×",
   "mobile.settings.voice.gptLive.title": "Suara langsung GPT",
   "mobile.settings.voice.gptLive.footer":
-    "Dalam percakapan suara dengan agen, suara langsung GPT mengambil alih fungsi mendengarkan dan berbicara dari ponsel ini. Suara Anda dikirim antara ponsel ini dan OpenAI, lalu OpenAI membacakan balasan agen.",
+    "Dalam percakapan suara dengan agen, suara langsung GPT mengambil alih fungsi mendengarkan dan berbicara dari ponsel ini. Fitur ini menggunakan sesi masuk Codex (ChatGPT) di komputer yang menjalankan server. Suara Anda dikirim antara ponsel ini dan OpenAI, lalu OpenAI membacakan balasan agen.",
   "mobile.settings.voice.gptLive.automatic": "Otomatis",
   "mobile.settings.voice.gptLive.choiceFooter":
     "OpenAI menggunakan suara ini dalam percakapan suara Anda berikutnya. Jika Anda memilih Otomatis, OpenAI memilih suaranya. Agen yang memiliki suara sendiri di Percakapan suara menggunakan suara tersebut.",

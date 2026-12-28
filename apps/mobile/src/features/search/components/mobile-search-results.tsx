@@ -61,7 +61,7 @@ function useSearchSettings(channelsSupported: boolean, hasHiddenChats: boolean):
         : []),
       { id: "gestures", title: t("mobile.settings.gestures.title"), detail: t("mobile.settings.gestures.drawerSwipe") },
       { id: "language", title: t("mobile.settings.language.title"), detail: app },
-      { id: "haptics", title: t("mobile.settings.feedback.haptics"), detail: app },
+      { id: "haptics", title: t("mobile.settings.feedback.haptics"), detail: t("mobile.settings.gestures.title") },
     ];
     pages.push(
       { id: "notifications", title: t("mobile.settings.notifications.title"), detail: app },

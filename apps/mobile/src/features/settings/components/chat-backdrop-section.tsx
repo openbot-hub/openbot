@@ -145,7 +145,7 @@ export function ChatBackdropSection({ dark }: { dark: boolean }) {
           </View>
         </View>
       </SettingsSection>
-      <SettingsSection>
+      <SettingsSection footer={choice === "none" ? t("mobile.settings.appearance.seeThroughBubblesNote") : undefined}>
         <View className="gap-2 px-4 py-3">
           <Typography.Paragraph>{t("mobile.settings.appearance.backdrop.strength")}</Typography.Paragraph>
           <PauseSlider

@@ -16,12 +16,12 @@ import { type Appearance, saveAppearance, useAppearance } from "@/features/setti
 import { useChatBackdrop } from "@/features/settings/model/chat-backdrop";
 import { useChatBackground } from "@/features/settings/model/chat-background";
 import { MESSAGE_COLOR_MODE_KEYS, useMessageColor } from "@/features/settings/model/message-color";
-import { useMotionPreferences } from "@/features/settings/model/motion";
 import { saveTextSize } from "@/features/settings/model/text-size";
 import { useTextSize } from "@/features/settings/model/text-size-store";
 import { PauseSlider } from "@/features/voice/components/pause-slider";
 import { CHAT_COLOR_NAMES } from "@/shared/lib/chat-color-names";
 import { haptics } from "@/shared/lib/haptics";
+import { useReducedMotion } from "@/shared/lib/motion";
 import { useSaveFailure } from "@/shared/lib/save-failure";
 import { useText } from "@/shared/lib/text";
 import { Image as ImageIcon, MessageCircle, WandSparkles } from "@/shared/ui/icons";
@@ -29,7 +29,7 @@ import { Image as ImageIcon, MessageCircle, WandSparkles } from "@/shared/ui/ico
 export function AppearanceSettingsScreen() {
   const { t } = useText();
   const messageColorMode = useMessageColor((state) => state.mode);
-  const allAnimations = useMotionPreferences((state) => state.allAnimations);
+  const reducedMotion = useReducedMotion();
   const appIcon = useAppIcon((state) => (state.ready ? state.value : null));
   const chatBackground = useChatBackgroundName();
   useEffect(() => {
@@ -58,7 +58,7 @@ export function AppearanceSettingsScreen() {
       <SettingsSection>
         <SettingsRow
           leading={<RowIcon icon={WandSparkles} />}
-          value={t(allAnimations ? "mobile.settings.animations.fullMotion" : "mobile.settings.animations.reduced")}
+          value={t(reducedMotion ? "mobile.settings.animations.reduced" : "mobile.settings.animations.fullMotion")}
           onPress={() => router.push("/settings/animations")}
         >
           <Typography.Paragraph>{t("mobile.settings.animations.title")}</Typography.Paragraph>

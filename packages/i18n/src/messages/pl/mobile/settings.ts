@@ -149,6 +149,7 @@ export const messages = {
   "mobile.settings.appearance.bubbleStyleSolid": "Pełny",
   "mobile.settings.appearance.bubbleStyleTint": "Odcień",
   "mobile.settings.appearance.seeThroughBubbles": "Przezroczyste dymki",
+  "mobile.settings.appearance.seeThroughBubblesNote": "Bez tła dymki są zawsze nieprzezroczyste.",
   "mobile.settings.appearance.backdrop.title": "Tło",
   "mobile.settings.appearance.backdrop.none": "Brak",
   "mobile.settings.appearance.backdrop.pond": "Staw z karpiami koi",
@@ -178,7 +179,7 @@ export const messages = {
   "mobile.settings.appearance.showMemoryChanges": "Pokazuj zapisane wspomnienia",
   "mobile.settings.appearance.showAcpNotes": "Pokazuj notatki agentów ACP",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "Pokazuje jako wiadomości czatu notatki, które Gemini, Grok i inni agenci ACP piszą między krokami.",
+    "Pokazuje jako wiadomości czatu notatki, które Gemini, Grok i inni agenci ACP piszą między krokami. Niektóre notatki zawierają myślenie agenta.",
   "mobile.settings.appearance.fullVisuals": "Pokazuj pełne podglądy wizualne",
   "mobile.settings.gestures.title": "Gesty i haptyka",
   "mobile.settings.gestures.drawerSwipe": "Gest cofania otwiera pasek boczny",
@@ -360,7 +361,8 @@ export const messages = {
   "mobile.settings.conversations.title": "Rozmowy",
   "mobile.settings.conversations.hiddenChats": "Ukryte czaty",
   "mobile.settings.conversations.largeFiles": "Automatycznie pobieraj duże pliki",
-  "mobile.settings.conversations.largeFilesFooter": "{small} – {large}. Może to zużyć dużo danych komórkowych.",
+  "mobile.settings.conversations.largeFilesFooter":
+    "Pobiera pliki od {small} do {large} bez stuknięcia. Może to zużyć dużo danych komórkowych.",
   "mobile.settings.conversations.messageField": "Pole wiadomości",
   "mobile.settings.conversations.compact": "Kompaktowe",
   "mobile.settings.conversations.fullSize": "Pełny rozmiar",
@@ -601,7 +603,7 @@ export const messages = {
   "mobile.settings.voice.speed.value": "{speed}×",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
-    "W rozmowie głosowej z agentem GPT Live Voice słucha i mówi zamiast tego telefonu. Twój głos idzie między tym telefonem a OpenAI, a OpenAI wypowiada odpowiedzi agenta.",
+    "W rozmowie głosowej z agentem GPT Live Voice słucha i mówi zamiast tego telefonu. Używa logowania Codex (ChatGPT) komputera, na którym działa serwer. Twój głos idzie między tym telefonem a OpenAI, a OpenAI wypowiada odpowiedzi agenta.",
   "mobile.settings.voice.gptLive.automatic": "Automatyczny",
   "mobile.settings.voice.gptLive.choiceFooter":
     "OpenAI mówi tym głosem w następnej rozmowie głosowej. Przy opcji Automatyczny OpenAI wybiera głos. Agent z własnym głosem w Rozmowie głosowej używa tego głosu.",

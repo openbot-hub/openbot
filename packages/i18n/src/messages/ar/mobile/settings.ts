@@ -156,6 +156,7 @@ export const messages = {
   "mobile.settings.appearance.bubbleStyleSolid": "مصمت",
   "mobile.settings.appearance.bubbleStyleTint": "خفيف",
   "mobile.settings.appearance.seeThroughBubbles": "فقاعات شفافة",
+  "mobile.settings.appearance.seeThroughBubblesNote": "بدون خلفية، تبقى الفقاعات مصمتة دائمًا.",
   "mobile.settings.appearance.backdrop.title": "الخلفية",
   "mobile.settings.appearance.backdrop.none": "بلا",
   "mobile.settings.appearance.backdrop.pond": "بركة الكوي",
@@ -185,7 +186,7 @@ export const messages = {
   "mobile.settings.appearance.showMemoryChanges": "إظهار الذكريات المحفوظة",
   "mobile.settings.appearance.showAcpNotes": "إظهار ملاحظات وكلاء ACP",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "يعرض الملاحظات التي يكتبها Gemini وGrok ووكلاء ACP الآخرون بين الخطوات كرسائل في الدردشة.",
+    "يعرض الملاحظات التي يكتبها Gemini وGrok ووكلاء ACP الآخرون بين الخطوات كرسائل في الدردشة. قد تحتوي بعض الملاحظات على تفكير الوكيل.",
   "mobile.settings.appearance.fullVisuals": "إظهار المعاينات المرئية كاملة",
   "mobile.settings.gestures.title": "الإيماءات والاهتزاز",
   "mobile.settings.gestures.drawerSwipe": "السحب للرجوع يفتح الشريط الجانبي",
@@ -358,7 +359,8 @@ export const messages = {
   "mobile.settings.conversations.title": "المحادثات",
   "mobile.settings.conversations.hiddenChats": "الدردشات المخفية",
   "mobile.settings.conversations.largeFiles": "تنزيل الملفات الكبيرة تلقائيًا",
-  "mobile.settings.conversations.largeFilesFooter": "{small} – {large}. قد يستهلك هذا الكثير من بيانات الجوال.",
+  "mobile.settings.conversations.largeFilesFooter":
+    "ينزّل الملفات من {small} إلى {large} من دون ضغط. قد يستهلك هذا الكثير من بيانات الجوال.",
   "mobile.settings.conversations.messageField": "حقل الرسالة",
   "mobile.settings.conversations.compact": "مضغوط",
   "mobile.settings.conversations.fullSize": "الحجم الكامل",
@@ -596,7 +598,7 @@ export const messages = {
   "mobile.settings.voice.speed.value": "{speed}×",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
-    "في محادثة صوتية مع وكيل، يستمع GPT Live Voice ويتحدث بدلًا من هذا الهاتف. ينتقل صوتك بين هذا الهاتف وOpenAI، وتنطق OpenAI ردود الوكيل.",
+    "في محادثة صوتية مع وكيل، يستمع GPT Live Voice ويتحدث بدلًا من هذا الهاتف. يستخدم تسجيل دخول Codex (ChatGPT) على الكمبيوتر الذي يشغّل الخادم. ينتقل صوتك بين هذا الهاتف وOpenAI، وتنطق OpenAI ردود الوكيل.",
   "mobile.settings.voice.gptLive.automatic": "تلقائي",
   "mobile.settings.voice.gptLive.choiceFooter":
     "تتحدث OpenAI بهذا الصوت في محادثتك الصوتية التالية. مع «تلقائي» تختار OpenAI الصوت. الوكيل الذي له صوت خاص في «المحادثة الصوتية» يستخدم ذلك الصوت.",

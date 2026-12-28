@@ -134,6 +134,7 @@ export const messages = {
   "mobile.settings.appearance.bubbleStyleSolid": "Voll",
   "mobile.settings.appearance.bubbleStyleTint": "Getönt",
   "mobile.settings.appearance.seeThroughBubbles": "Durchsichtige Blasen",
+  "mobile.settings.appearance.seeThroughBubblesNote": "Ohne Hintergrund sind Blasen immer deckend.",
   "mobile.settings.appearance.backdrop.title": "Hintergrund",
   "mobile.settings.appearance.backdrop.none": "Keiner",
   "mobile.settings.appearance.backdrop.pond": "Koi-Teich",
@@ -163,7 +164,7 @@ export const messages = {
   "mobile.settings.appearance.showMemoryChanges": "Gespeicherte Erinnerungen zeigen",
   "mobile.settings.appearance.showAcpNotes": "Notizen von ACP-Agenten anzeigen",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "Zeigt die Notizen, die Gemini, Grok und andere ACP-Agenten zwischen den Schritten schreiben, als Chatnachrichten.",
+    "Zeigt die Notizen, die Gemini, Grok und andere ACP-Agenten zwischen den Schritten schreiben, als Chatnachrichten. Manche Notizen enthalten die Überlegungen des Agenten.",
   "mobile.settings.appearance.fullVisuals": "Ganze visuelle Vorschauen zeigen",
   "mobile.settings.gestures.title": "Gesten und Haptik",
   "mobile.settings.gestures.drawerSwipe": "Zurückwischen öffnet die Seitenleiste",
@@ -348,7 +349,8 @@ export const messages = {
   "mobile.settings.conversations.title": "Unterhaltungen",
   "mobile.settings.conversations.hiddenChats": "Ausgeblendete Chats",
   "mobile.settings.conversations.largeFiles": "Große Dateien automatisch laden",
-  "mobile.settings.conversations.largeFilesFooter": "{small} – {large}. Das kann viele mobile Daten verbrauchen.",
+  "mobile.settings.conversations.largeFilesFooter":
+    "Lädt Dateien von {small} bis {large} ohne Tippen. Das kann viele mobile Daten verbrauchen.",
   "mobile.settings.conversations.messageField": "Nachrichtenfeld",
   "mobile.settings.conversations.compact": "Kompakt",
   "mobile.settings.conversations.fullSize": "Volle Größe",
@@ -579,7 +581,7 @@ export const messages = {
   "mobile.settings.voice.speed.value": "{speed}×",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
-    "In einem Sprachgespräch mit einem Agenten hört und spricht GPT Live Voice anstelle dieses Telefons. Deine Stimme geht zwischen diesem Telefon und OpenAI hin und her, und OpenAI spricht die Antworten des Agenten.",
+    "In einem Sprachgespräch mit einem Agenten hört und spricht GPT Live Voice anstelle dieses Telefons. Es verwendet die Codex-Anmeldung (ChatGPT) des Computers, auf dem der Server läuft. Deine Stimme geht zwischen diesem Telefon und OpenAI hin und her, und OpenAI spricht die Antworten des Agenten.",
   "mobile.settings.voice.gptLive.automatic": "Automatisch",
   "mobile.settings.voice.gptLive.choiceFooter":
     "OpenAI spricht im nächsten Sprachgespräch mit dieser Stimme. Bei „Automatisch“ wählt OpenAI die Stimme. Ein Agent mit eigener Stimme unter „Sprachgespräch“ verwendet diese Stimme.",

@@ -149,6 +149,7 @@ export const messages = {
   "mobile.settings.appearance.bubbleStyleSolid": "Заливка",
   "mobile.settings.appearance.bubbleStyleTint": "Оттенок",
   "mobile.settings.appearance.seeThroughBubbles": "Прозрачные пузыри",
+  "mobile.settings.appearance.seeThroughBubblesNote": "Без фона пузыри всегда непрозрачные.",
   "mobile.settings.appearance.backdrop.title": "Фон",
   "mobile.settings.appearance.backdrop.none": "Нет",
   "mobile.settings.appearance.backdrop.pond": "Пруд с карпами кои",
@@ -178,7 +179,7 @@ export const messages = {
   "mobile.settings.appearance.showMemoryChanges": "Показывать сохранённые воспоминания",
   "mobile.settings.appearance.showAcpNotes": "Показывать заметки ACP-агентов",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "Показывает как сообщения в чате заметки, которые Gemini, Grok и другие ACP-агенты пишут между шагами.",
+    "Показывает как сообщения в чате заметки, которые Gemini, Grok и другие ACP-агенты пишут между шагами. Некоторые заметки содержат размышления агента.",
   "mobile.settings.appearance.fullVisuals": "Показывать визуальные превью полностью",
   "mobile.settings.gestures.title": "Жесты и отклик",
   "mobile.settings.gestures.drawerSwipe": "Свайп назад открывает боковую панель",
@@ -360,7 +361,7 @@ export const messages = {
   "mobile.settings.conversations.hiddenChats": "Скрытые чаты",
   "mobile.settings.conversations.largeFiles": "Скачивать большие файлы автоматически",
   "mobile.settings.conversations.largeFilesFooter":
-    "{small} – {large}. Это может расходовать много мобильного трафика.",
+    "Скачивает файлы от {small} до {large} без нажатия. Это может расходовать много мобильного трафика.",
   "mobile.settings.conversations.messageField": "Поле сообщения",
   "mobile.settings.conversations.compact": "Компактное",
   "mobile.settings.conversations.fullSize": "Полный размер",
@@ -601,7 +602,7 @@ export const messages = {
   "mobile.settings.voice.speed.value": "{speed}×",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
-    "В голосовом разговоре с агентом GPT Live Voice слушает и говорит вместо этого телефона. Ваш голос идёт между этим телефоном и OpenAI, а OpenAI произносит ответы агента.",
+    "В голосовом разговоре с агентом GPT Live Voice слушает и говорит вместо этого телефона. Он использует вход Codex (ChatGPT) компьютера, на котором работает сервер. Ваш голос идёт между этим телефоном и OpenAI, а OpenAI произносит ответы агента.",
   "mobile.settings.voice.gptLive.automatic": "Автоматически",
   "mobile.settings.voice.gptLive.choiceFooter":
     "OpenAI говорит этим голосом в следующем голосовом разговоре. При выборе «Автоматически» голос выбирает OpenAI. Агент со своим голосом в «Голосовом разговоре» использует этот голос.",

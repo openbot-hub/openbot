@@ -214,6 +214,7 @@ export const messages = {
   "mobile.settings.appearance.bubbleStyleSolid": "ทึบ",
   "mobile.settings.appearance.bubbleStyleTint": "โปร่งแสง",
   "mobile.settings.appearance.seeThroughBubbles": "บับเบิลแบบโปร่งใส",
+  "mobile.settings.appearance.seeThroughBubblesNote": "เมื่อไม่มีฉากหลัง บับเบิลจะทึบเสมอ",
   "mobile.settings.appearance.backdrop.title": "ฉากหลัง",
   "mobile.settings.appearance.backdrop.none": "ไม่มี",
   "mobile.settings.appearance.backdrop.pond": "บ่อปลาคาร์ป",
@@ -241,7 +242,7 @@ export const messages = {
   "mobile.settings.appearance.showMemoryChanges": "แสดงความจำที่บันทึก",
   "mobile.settings.appearance.showAcpNotes": "แสดงบันทึกจากเอเจนต์ ACP",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "แสดงบันทึกที่ Gemini, Grok และเอเจนต์ ACP อื่นๆ เขียนระหว่างขั้นตอนเป็นข้อความแชท",
+    "แสดงบันทึกที่ Gemini, Grok และเอเจนต์ ACP อื่นๆ เขียนระหว่างขั้นตอนเป็นข้อความแชท บันทึกบางรายการมีการคิดของเอเจนต์",
   "mobile.settings.appearance.fullVisuals": "แสดงตัวอย่างภาพแบบเต็ม",
   "mobile.settings.gestures.title": "ท่าทางและการสั่น",
   "mobile.settings.gestures.drawerSwipe": "ปัดย้อนกลับเพื่อเปิดแถบด้านข้าง",
@@ -410,7 +411,8 @@ export const messages = {
   "mobile.settings.conversations.title": "บทสนทนา",
   "mobile.settings.conversations.hiddenChats": "แชทที่ซ่อนไว้",
   "mobile.settings.conversations.largeFiles": "ดาวน์โหลดไฟล์ขนาดใหญ่อัตโนมัติ",
-  "mobile.settings.conversations.largeFilesFooter": "{small} – {large}. อาจใช้อินเทอร์เน็ตมือถือมาก",
+  "mobile.settings.conversations.largeFilesFooter":
+    "ดาวน์โหลดไฟล์ขนาด {small} ถึง {large} โดยไม่ต้องแตะ อาจใช้อินเทอร์เน็ตมือถือมาก",
   "mobile.settings.conversations.messageField": "ช่องข้อความ",
   "mobile.settings.conversations.compact": "กะทัดรัด",
   "mobile.settings.conversations.fullSize": "ขนาดเต็ม",
@@ -628,7 +630,7 @@ export const messages = {
   "mobile.settings.voice.speed.value": "{speed}×",
   "mobile.settings.voice.gptLive.title": "เสียงสด GPT",
   "mobile.settings.voice.gptLive.footer":
-    "ในบทสนทนาด้วยเสียงกับเอเจนต์ เสียงสด GPT จะฟังและพูดแทนโทรศัพท์เครื่องนี้ เสียงของคุณส่งระหว่างโทรศัพท์เครื่องนี้กับ OpenAI และ OpenAI จะพูดคำตอบของเอเจนต์",
+    "ในบทสนทนาด้วยเสียงกับเอเจนต์ เสียงสด GPT จะฟังและพูดแทนโทรศัพท์เครื่องนี้ โดยใช้การลงชื่อเข้าใช้ Codex (ChatGPT) ของคอมพิวเตอร์ที่เรียกใช้เซิร์ฟเวอร์ เสียงของคุณส่งระหว่างโทรศัพท์เครื่องนี้กับ OpenAI และ OpenAI จะพูดคำตอบของเอเจนต์",
   "mobile.settings.voice.gptLive.automatic": "อัตโนมัติ",
   "mobile.settings.voice.gptLive.choiceFooter":
     "OpenAI จะพูดด้วยเสียงนี้ในบทสนทนาด้วยเสียงครั้งถัดไป เมื่อเลือก อัตโนมัติ OpenAI จะเลือกเสียงเอง เอเจนต์ที่มีเสียงของตนเองใน บทสนทนาด้วยเสียง จะใช้เสียงนั้น",

@@ -133,6 +133,7 @@ export const messages = {
   "mobile.settings.appearance.bubbleStyleSolid": "Dolu",
   "mobile.settings.appearance.bubbleStyleTint": "Ton",
   "mobile.settings.appearance.seeThroughBubbles": "Saydam balonlar",
+  "mobile.settings.appearance.seeThroughBubblesNote": "Arka plan yoksa balonlar her zaman opaktır.",
   "mobile.settings.appearance.backdrop.title": "Arka plan",
   "mobile.settings.appearance.backdrop.none": "Yok",
   "mobile.settings.appearance.backdrop.pond": "Koi göleti",
@@ -162,7 +163,7 @@ export const messages = {
   "mobile.settings.appearance.showMemoryChanges": "Kaydedilen anıları göster",
   "mobile.settings.appearance.showAcpNotes": "ACP ajanlarının notlarını göster",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "Gemini, Grok ve diğer ACP ajanlarının adımlar arasında yazdığı notları sohbet mesajı olarak gösterir.",
+    "Gemini, Grok ve diğer ACP ajanlarının adımlar arasında yazdığı notları sohbet mesajı olarak gösterir. Bazı notlar ajanın düşünmesini içerir.",
   "mobile.settings.appearance.fullVisuals": "Görsel önizlemeleri tam göster",
   "mobile.settings.gestures.title": "Hareketler ve titreşim",
   "mobile.settings.gestures.drawerSwipe": "Geri kaydırınca kenar çubuğunu aç",
@@ -342,7 +343,8 @@ export const messages = {
   "mobile.settings.conversations.title": "Konuşma ayarları",
   "mobile.settings.conversations.hiddenChats": "Saklanan sohbetler",
   "mobile.settings.conversations.largeFiles": "Büyük dosyaları otomatik indir",
-  "mobile.settings.conversations.largeFilesFooter": "{small} – {large}. Bu çok mobil veri kullanabilir.",
+  "mobile.settings.conversations.largeFilesFooter":
+    "{small} ile {large} arasındaki dosyaları dokunmadan indirir. Bu çok mobil veri kullanabilir.",
   "mobile.settings.conversations.messageField": "Mesaj alanı",
   "mobile.settings.conversations.compact": "Kompakt",
   "mobile.settings.conversations.fullSize": "Tam boyut",
@@ -565,7 +567,7 @@ export const messages = {
   "mobile.settings.voice.speed.value": "{speed}×",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
-    "Bir ajanla sesli konuşmada GPT Live Voice bu telefonun yerine dinler ve konuşur. Sesiniz bu telefon ile OpenAI arasında gider ve OpenAI ajanın yanıtlarını seslendirir.",
+    "Bir ajanla sesli konuşmada GPT Live Voice bu telefonun yerine dinler ve konuşur. Sunucuyu çalıştıran bilgisayarın Codex (ChatGPT) oturumunu kullanır. Sesiniz bu telefon ile OpenAI arasında gider ve OpenAI ajanın yanıtlarını seslendirir.",
   "mobile.settings.voice.gptLive.automatic": "Otomatik",
   "mobile.settings.voice.gptLive.choiceFooter":
     "OpenAI bir sonraki sesli konuşmanızda bu sesle konuşur. Otomatik seçeneğinde sesi OpenAI seçer. Sesli konuşma ayarında kendi sesi olan bir ajan o sesi kullanır.",

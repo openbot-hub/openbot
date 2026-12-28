@@ -35,6 +35,12 @@ export function WidgetsShortcutsSettingsScreen() {
       ? workspace.agents.find((agent) => agent.serverId === target.serverId && agent.id === target.agentId)?.name
       : undefined,
   );
+  const hasAgents = useMobileWorkspaceSelector((workspace) => workspace.agents.length > 0);
+  const noAgentKey = !hasAgents
+    ? "mobile.settings.shortcuts.card.noAgents"
+    : target
+      ? "mobile.settings.shortcuts.unavailable"
+      : "mobile.settings.shortcuts.card.noAgent.action";
   const showsWidgets = widgetsSupported || widgetsSaved || layoutPreview;
   const showsShortcuts = shortcutsShown || assistantSettings !== null;
   return (
@@ -50,16 +56,7 @@ export function WidgetsShortcutsSettingsScreen() {
             <SettingsRow
               leading={<RowIcon icon={assistantSettings ? Sparkles : Layers} />}
               onPress={() => router.push("/settings/shortcuts")}
-              value={
-                agentLoaded
-                  ? (agentName ??
-                    t(
-                      target
-                        ? "mobile.settings.shortcuts.unavailable"
-                        : "mobile.settings.shortcuts.card.noAgent.action",
-                    ))
-                  : undefined
-              }
+              value={agentLoaded ? (agentName ?? t(noAgentKey)) : undefined}
               supportingText={shortcutsShown ? t("mobile.settings.shortcuts.setup") : undefined}
             >
               <Typography.Paragraph>

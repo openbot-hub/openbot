@@ -135,6 +135,7 @@ export const messages = {
   "mobile.settings.appearance.bubbleStyleSolid": "מלא",
   "mobile.settings.appearance.bubbleStyleTint": "גוון",
   "mobile.settings.appearance.seeThroughBubbles": "בועות שקופות",
+  "mobile.settings.appearance.seeThroughBubblesNote": "בלי רקע, הבועות תמיד אטומות.",
   "mobile.settings.appearance.backdrop.title": "רקע",
   "mobile.settings.appearance.backdrop.none": "ללא",
   "mobile.settings.appearance.backdrop.pond": "בריכת קוי",
@@ -163,7 +164,7 @@ export const messages = {
   "mobile.settings.appearance.showMemoryChanges": "הצגת זיכרונות שנשמרו",
   "mobile.settings.appearance.showAcpNotes": "הצגת הערות של סוכני ACP",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "מציג כהודעות בצ׳אט את ההערות ש-Gemini, Grok וסוכני ACP אחרים כותבים בין הצעדים.",
+    "מציג כהודעות בצ׳אט את ההערות ש-Gemini, Grok וסוכני ACP אחרים כותבים בין הצעדים. חלק מההערות כוללות את החשיבה של הסוכן.",
   "mobile.settings.appearance.fullVisuals": "הצגת תצוגות חזותיות מלאות",
   "mobile.settings.gestures.title": "מחוות ומשוב haptic",
   "mobile.settings.gestures.drawerSwipe": "החלקה חזרה פותחת את סרגל הצד",
@@ -332,7 +333,8 @@ export const messages = {
   "mobile.settings.conversations.title": "שיחות",
   "mobile.settings.conversations.hiddenChats": "צ'אטים מוסתרים",
   "mobile.settings.conversations.largeFiles": "הורדה אוטומטית של קבצים גדולים",
-  "mobile.settings.conversations.largeFilesFooter": "{small} – {large}. הפעולה עשויה לצרוך הרבה נתונים סלולריים.",
+  "mobile.settings.conversations.largeFilesFooter":
+    "מוריד קבצים מ-{small} עד {large} בלי הקשה. הפעולה עשויה לצרוך הרבה נתונים סלולריים.",
   "mobile.settings.conversations.messageField": "שדה ההודעה",
   "mobile.settings.conversations.compact": "קומפקטי",
   "mobile.settings.conversations.fullSize": "גודל מלא",
@@ -556,7 +558,7 @@ export const messages = {
   "mobile.settings.voice.speed.value": "{speed}×",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
-    "בשיחה קולית עם סוכן, GPT Live Voice מאזין ומדבר במקום הטלפון הזה. הקול שלכם עובר בין הטלפון הזה ל-OpenAI, ו-OpenAI מקריא את תשובות הסוכן.",
+    "בשיחה קולית עם סוכן, GPT Live Voice מאזין ומדבר במקום הטלפון הזה. הוא משתמש בכניסה ל-Codex (ChatGPT) של המחשב שמריץ את השרת. הקול שלכם עובר בין הטלפון הזה ל-OpenAI, ו-OpenAI מקריא את תשובות הסוכן.",
   "mobile.settings.voice.gptLive.automatic": "אוטומטי",
   "mobile.settings.voice.gptLive.choiceFooter":
     "OpenAI ידבר בקול הזה בשיחה הקולית הבאה שלכם. במצב אוטומטי, OpenAI בוחר את הקול. סוכן שיש לו קול משלו ב״שיחה קולית״ משתמש בקול הזה.",

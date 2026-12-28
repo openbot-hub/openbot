@@ -135,6 +135,7 @@ export const messages = {
   "mobile.settings.appearance.bubbleStyleSolid": "Vol",
   "mobile.settings.appearance.bubbleStyleTint": "Tint",
   "mobile.settings.appearance.seeThroughBubbles": "Doorzichtige ballonnen",
+  "mobile.settings.appearance.seeThroughBubblesNote": "Zonder achtergrond zijn ballonnen altijd dekkend.",
   "mobile.settings.appearance.backdrop.title": "Achtergrond",
   "mobile.settings.appearance.backdrop.none": "Geen",
   "mobile.settings.appearance.backdrop.pond": "Koivijver",
@@ -164,7 +165,7 @@ export const messages = {
   "mobile.settings.appearance.showMemoryChanges": "Opgeslagen herinneringen tonen",
   "mobile.settings.appearance.showAcpNotes": "Notities van ACP-agents tonen",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "Toont de notities die Gemini, Grok en andere ACP-agents tussen stappen schrijven als chatberichten.",
+    "Toont de notities die Gemini, Grok en andere ACP-agents tussen stappen schrijven als chatberichten. Sommige notities bevatten het denken van de agent.",
   "mobile.settings.appearance.fullVisuals": "Volledige visuele voorbeelden tonen",
   "mobile.settings.gestures.title": "Gebaren en haptiek",
   "mobile.settings.gestures.drawerSwipe": "Veeg terug om de zijbalk te openen",
@@ -345,7 +346,8 @@ export const messages = {
   "mobile.settings.conversations.title": "Gesprekken",
   "mobile.settings.conversations.hiddenChats": "Verborgen chats",
   "mobile.settings.conversations.largeFiles": "Grote bestanden automatisch downloaden",
-  "mobile.settings.conversations.largeFilesFooter": "{small} – {large}. Dit kan veel mobiele data gebruiken.",
+  "mobile.settings.conversations.largeFilesFooter":
+    "Downloadt bestanden van {small} tot {large} zonder tik. Dit kan veel mobiele data gebruiken.",
   "mobile.settings.conversations.messageField": "Berichtveld",
   "mobile.settings.conversations.compact": "Compact",
   "mobile.settings.conversations.fullSize": "Volledige grootte",

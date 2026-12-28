@@ -130,6 +130,7 @@ export const messages = {
   "mobile.settings.appearance.bubbleStyleSolid": "塗りつぶし",
   "mobile.settings.appearance.bubbleStyleTint": "淡色",
   "mobile.settings.appearance.seeThroughBubbles": "透ける吹き出し",
+  "mobile.settings.appearance.seeThroughBubblesNote": "背景がないときは、吹き出しは常に不透明です。",
   "mobile.settings.appearance.backdrop.title": "背景",
   "mobile.settings.appearance.backdrop.none": "なし",
   "mobile.settings.appearance.backdrop.pond": "鯉の池",
@@ -159,7 +160,7 @@ export const messages = {
   "mobile.settings.appearance.showMemoryChanges": "保存した記憶を表示",
   "mobile.settings.appearance.showAcpNotes": "ACP エージェントのメモを表示",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "Gemini、Grok などの ACP エージェントがステップの間に書くメモをチャットメッセージとして表示します。",
+    "Gemini、Grok などの ACP エージェントがステップの間に書くメモをチャットメッセージとして表示します。メモにはエージェントの思考が含まれることがあります。",
   "mobile.settings.appearance.fullVisuals": "ビジュアルのプレビューを全体表示",
   "mobile.settings.gestures.title": "ジェスチャーと触覚",
   "mobile.settings.gestures.drawerSwipe": "戻るスワイプでサイドバーを開く",
@@ -341,7 +342,8 @@ export const messages = {
   "mobile.settings.conversations.title": "会話",
   "mobile.settings.conversations.hiddenChats": "非表示のチャット",
   "mobile.settings.conversations.largeFiles": "大きなファイルを自動でダウンロード",
-  "mobile.settings.conversations.largeFilesFooter": "{small} – {large}. モバイルデータを多く使う場合があります。",
+  "mobile.settings.conversations.largeFilesFooter":
+    "{small}〜{large} のファイルをタップなしでダウンロードします。モバイルデータを多く使う場合があります。",
   "mobile.settings.conversations.messageField": "メッセージ欄",
   "mobile.settings.conversations.compact": "コンパクト",
   "mobile.settings.conversations.fullSize": "フルサイズ",
@@ -561,7 +563,7 @@ export const messages = {
   "mobile.settings.voice.speed.value": "{speed}×",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
-    "エージェントとの音声会話では、このスマートフォンの代わりに GPT Live Voice が聞き取り、話します。あなたの声はこのスマートフォンと OpenAI の間で送られ、OpenAI がエージェントの返信を話します。",
+    "エージェントとの音声会話では、このスマートフォンの代わりに GPT Live Voice が聞き取り、話します。サーバーを実行しているコンピューターの Codex（ChatGPT）のサインインを使います。あなたの声はこのスマートフォンと OpenAI の間で送られ、OpenAI がエージェントの返信を話します。",
   "mobile.settings.voice.gptLive.automatic": "自動",
   "mobile.settings.voice.gptLive.choiceFooter":
     "次の音声会話で OpenAI がこの声で話します。「自動」では OpenAI が声を選びます。「音声会話」で独自の声を持つエージェントは、その声を使います。",

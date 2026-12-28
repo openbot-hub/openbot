@@ -224,6 +224,7 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.appearance.bubbleStyleSolid": "Solid",
   "mobile.settings.appearance.bubbleStyleTint": "Tint",
   "mobile.settings.appearance.seeThroughBubbles": "See-through bubbles",
+  "mobile.settings.appearance.seeThroughBubblesNote": "With no backdrop, bubbles are always solid.",
   "mobile.settings.appearance.backdrop.title": "Backdrop",
   "mobile.settings.appearance.backdrop.none": "None",
   "mobile.settings.appearance.backdrop.pond": "Koi pond",
@@ -253,7 +254,7 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.appearance.showMemoryChanges": "Show saved memories",
   "mobile.settings.appearance.showAcpNotes": "Show notes from ACP agents",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "Show the notes that Gemini, Grok and other ACP agents write between steps as chat messages.",
+    "Show the notes that Gemini, Grok and other ACP agents write between steps as chat messages. Some notes contain the agent's reasoning.",
   "mobile.settings.appearance.fullVisuals": "Show full visual previews",
   "mobile.settings.gestures.title": "Gestures and haptics",
   "mobile.settings.gestures.drawerSwipe": "Swipe back to open sidebar",
@@ -432,7 +433,8 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.conversations.title": "Conversations",
   "mobile.settings.conversations.hiddenChats": "Hidden chats",
   "mobile.settings.conversations.largeFiles": "Download large files automatically",
-  "mobile.settings.conversations.largeFilesFooter": "{small} – {large}. This can use a lot of mobile data.",
+  "mobile.settings.conversations.largeFilesFooter":
+    "Downloads files from {small} to {large} without a tap. This can use a lot of mobile data.",
   "mobile.settings.conversations.messageField": "Message field",
   "mobile.settings.conversations.compact": "Compact",
   "mobile.settings.conversations.fullSize": "Full size",
@@ -658,7 +660,7 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.voice.speed.value": "{speed}×",
   "mobile.settings.voice.gptLive.title": "GPT live voice",
   "mobile.settings.voice.gptLive.footer":
-    "In a voice conversation with an agent, GPT live voice listens and speaks instead of this phone. Your voice goes between this phone and OpenAI, and OpenAI speaks the agent's replies.",
+    "In a voice conversation with an agent, GPT live voice listens and speaks instead of this phone. It uses the Codex (ChatGPT) sign-in of the computer that runs the server. Your voice goes between this phone and OpenAI, and OpenAI speaks the agent's replies.",
   "mobile.settings.voice.gptLive.automatic": "Automatic",
   "mobile.settings.voice.gptLive.choiceFooter":
     "OpenAI speaks with this voice in your next voice conversation. With Automatic, OpenAI chooses the voice. An agent that has its own voice in Voice conversation uses that voice.",

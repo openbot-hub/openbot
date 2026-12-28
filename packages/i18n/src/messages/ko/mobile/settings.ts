@@ -128,6 +128,7 @@ export const messages = {
   "mobile.settings.appearance.bubbleStyleSolid": "채우기",
   "mobile.settings.appearance.bubbleStyleTint": "옅게",
   "mobile.settings.appearance.seeThroughBubbles": "투명한 말풍선",
+  "mobile.settings.appearance.seeThroughBubblesNote": "배경이 없으면 말풍선은 항상 불투명합니다.",
   "mobile.settings.appearance.backdrop.title": "배경",
   "mobile.settings.appearance.backdrop.none": "없음",
   "mobile.settings.appearance.backdrop.pond": "잉어 연못",
@@ -156,7 +157,7 @@ export const messages = {
   "mobile.settings.appearance.showMemoryChanges": "저장된 기억 표시",
   "mobile.settings.appearance.showAcpNotes": "ACP 에이전트 메모 표시",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "Gemini, Grok 및 기타 ACP 에이전트가 단계 사이에 쓰는 메모를 채팅 메시지로 표시합니다.",
+    "Gemini, Grok 및 기타 ACP 에이전트가 단계 사이에 쓰는 메모를 채팅 메시지로 표시합니다. 일부 메모에는 에이전트의 생각이 들어 있습니다.",
   "mobile.settings.appearance.fullVisuals": "시각 자료 미리보기 전체 표시",
   "mobile.settings.gestures.title": "제스처 및 햅틱",
   "mobile.settings.gestures.drawerSwipe": "뒤로 스와이프하여 사이드바 열기",
@@ -331,7 +332,8 @@ export const messages = {
   "mobile.settings.conversations.title": "대화",
   "mobile.settings.conversations.hiddenChats": "숨긴 채팅",
   "mobile.settings.conversations.largeFiles": "큰 파일 자동 다운로드",
-  "mobile.settings.conversations.largeFilesFooter": "{small} – {large}. 모바일 데이터를 많이 쓸 수 있어요.",
+  "mobile.settings.conversations.largeFilesFooter":
+    "{small}~{large} 파일을 탭하지 않아도 다운로드해요. 모바일 데이터를 많이 쓸 수 있어요.",
   "mobile.settings.conversations.messageField": "메시지 입력란",
   "mobile.settings.conversations.compact": "컴팩트",
   "mobile.settings.conversations.fullSize": "전체 크기",
@@ -547,7 +549,7 @@ export const messages = {
   "mobile.settings.voice.speed.value": "{speed}×",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
-    "에이전트와 음성 대화를 할 때 이 휴대폰 대신 GPT Live Voice가 듣고 말합니다. 음성은 이 휴대폰과 OpenAI 사이를 오가며, OpenAI가 에이전트의 답변을 말합니다.",
+    "에이전트와 음성 대화를 할 때 이 휴대폰 대신 GPT Live Voice가 듣고 말합니다. 서버를 실행하는 컴퓨터의 Codex(ChatGPT) 로그인을 사용합니다. 음성은 이 휴대폰과 OpenAI 사이를 오가며, OpenAI가 에이전트의 답변을 말합니다.",
   "mobile.settings.voice.gptLive.automatic": "자동",
   "mobile.settings.voice.gptLive.choiceFooter":
     "다음 음성 대화에서 OpenAI가 이 음성으로 말합니다. 자동을 선택하면 OpenAI가 음성을 고릅니다. 음성 대화에 자기 음성이 있는 에이전트는 그 음성을 씁니다.",
