@@ -14,10 +14,9 @@ export function thinkingTokensOverLimit(message: string): string | null {
 export const OPENCODE_THINKING_LIMIT_PLUGIN: OpenCodePlugin = {
   id: PLUGIN_ID,
   source: `const THINKING_OVER_LIMIT = ${THINKING_OVER_LIMIT};
-const modelsWithoutLimit = new Set();
-const sessionsWithoutLimit = new Set();
-const sessionsToResend = new Set();
-const firstRefusals = new Map();
+const OUTPUT_LIMIT = /\\bmax_(?:completion_|output_)?tokens\\b/iu;
+const refusals = new Map();
+const requestsWithoutLimit = new WeakSet();
 
 const modelKey = (model) => model.providerID + "/" + model.id;
 const answer = (text, response, status) =>
@@ -26,11 +25,22 @@ const answer = (text, response, status) =>
     headers: { "content-type": response.headers.get("content-type") ?? "application/json" },
   });
 
+const leaveOutLimit = async (event) => {
+  if (!refusals.has(modelKey(event.model))) return;
+  const { url, method } = event.request;
+  const { max_completion_tokens: limit, ...body } = await event.request.clone().json();
+  if (limit === undefined) return;
+  const headers = new Headers(event.request.headers);
+  headers.delete("content-length");
+  event.request = new Request(url, { method, headers, body: JSON.stringify(body) });
+  requestsWithoutLimit.add(event.request);
+};
+
 export default {
   id: ${JSON.stringify(PLUGIN_ID)},
   async setup(context) {
     const savedLimits = new Map(Object.entries(context.options.savedLimits ?? {}));
-    const watchedProviders = new Set();
+    const watchedProviders = new Map();
 
     const hasSavedLimit = async (model) => {
       const key = modelKey(model);
@@ -42,43 +52,41 @@ export default {
       return savedLimits.get(key);
     };
 
-    const readResponse = async (event) => {
-      const { model, response, sessionID } = event;
-      if (response.ok) firstRefusals.delete(sessionID);
-      if (response.status !== 400) return;
-      const firstRefusal = firstRefusals.get(sessionID);
-      if (sessionsWithoutLimit.has(sessionID)) {
-        if (firstRefusal === undefined) return;
-        firstRefusals.delete(sessionID);
-        modelsWithoutLimit.delete(modelKey(model));
-        event.response = answer(firstRefusal, response, 400);
-        return;
-      }
-      if (await hasSavedLimit(model)) return;
+    const readRefusal = async (event) => {
+      const { model, request, response } = event;
+      if (response.status !== 400 || (await hasSavedLimit(model))) return;
+      const key = modelKey(model);
       const refusal = await response.clone().text();
-      if (!THINKING_OVER_LIMIT.test(refusal)) return;
-      modelsWithoutLimit.add(modelKey(model));
-      firstRefusals.set(sessionID, refusal);
-      sessionsToResend.add(sessionID);
-      event.response = answer(refusal, response, 503);
+      if (requestsWithoutLimit.has(request)) {
+        const firstRefusal = refusals.get(key);
+        if (firstRefusal === undefined || !OUTPUT_LIMIT.test(refusal)) return;
+        refusals.delete(key);
+        event.response = answer(firstRefusal, response, 400);
+      } else if (THINKING_OVER_LIMIT.test(refusal)) {
+        refusals.set(key, refusal);
+        event.response = answer(refusal, response, 503);
+      }
+    };
+
+    const watchProvider = (providerID) => {
+      const watching =
+        watchedProviders.get(providerID) ??
+        Promise.all([
+          context.session.hook("http.request", leaveOutLimit, { providerID }),
+          context.session.hook("http.response", readRefusal, { providerID }),
+        ]);
+      watchedProviders.set(providerID, watching);
+      return watching;
     };
 
     for (const request of ["context", "compaction", "generate"])
-      await context.session.hook(request, async (event) => {
-        const { model, options, sessionID } = event;
-        sessionsWithoutLimit.delete(sessionID);
-        if (await hasSavedLimit(model).catch(() => true)) return;
-        if (!watchedProviders.has(model.providerID)) {
-          watchedProviders.add(model.providerID);
-          await context.session.hook("http.response", readResponse, { providerID: model.providerID });
-        }
-        if (!modelsWithoutLimit.has(modelKey(model))) return;
-        delete options.maxTokens;
-        sessionsWithoutLimit.add(sessionID);
+      await context.session.hook(request, async ({ model }) => {
+        if (!(await hasSavedLimit(model).catch(() => true))) await watchProvider(model.providerID);
       });
 
     await context.session.hook("retry", (event) => {
-      if (sessionsToResend.delete(event.sessionID)) event.decision = { retry: true, delay: 0 };
+      if (event.decision.retry && THINKING_OVER_LIMIT.test(event.error.message))
+        event.decision = { retry: true, delay: 0 };
     });
   },
 };

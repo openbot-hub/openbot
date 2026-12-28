@@ -1792,16 +1792,18 @@ their thinking budget: HTTP 400, `max_completion_tokens [32000] must be greater 
 [32768]` (#43571). OpenCode sends 32,000 for a model with no output limit, and OpenBot gives it at most
 16,384 for a model with only a context window. The plugin folder `opencode/openbot-thinking-limit` of
 `provider-state` (`opencode-thinking-limit-plugin.ts`) handles only this refusal. Its `http.response` hook
-gives OpenCode status 503, so OpenCode sends the request again with its own timeouts, proxy and Stop.
-The `retry` hook sets the wait to 0, and the request hooks leave the limit out for that model until
-OpenCode restarts. The hook is registered only for a provider with a model that has no saved limit:
+gives OpenCode status 503, so OpenCode sends the request again with its own timeouts, proxy and Stop, and
+the `retry` hook sets the wait to 0. The `http.request` hook then leaves the limit out for that model until
+OpenCode restarts. It changes the HTTP request and not the options of the session, because OpenCode sends
+the same prepared request again for a compaction. The two HTTP hooks are registered only for a provider
+with a model that has no saved limit:
 
 - `savedLimits` in the plugin options says for each model of a custom endpoint if the user saved a Max
   output. A saved Max output always stays.
 - For a model of the user's own OpenCode configuration, a limit of 32,000 counts as not saved, because
   OpenCode reports its default as a limit.
-- When the request without a limit is refused with HTTP 400 too, the plugin gives the first refusal
-  back and forgets the model.
+- When the endpoint refuses the request without a limit because it needs one, the plugin gives the first
+  refusal back and forgets the model. Each other refusal stays as it is.
 
 `openCodeRetryUpdate` hides the retry notice of this refusal. When the refusal stays, the chat shows
 `error.provider.customEndpointThinkingLimit`, or `error.provider.opencodeThinkingLimit` for a model that

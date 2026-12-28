@@ -42,6 +42,8 @@ const THINKING_PATH = "/thinking/v1";
 const THINKING_TOKENS = 32_768;
 const ALWAYS_REFUSED_MODEL = "always-refused";
 const OTHER_REFUSAL_MODEL = "other-refusal";
+const OTHER_SECOND_REFUSAL_MODEL = "other-second-refusal";
+const COMPACTED_MODEL = "compacted";
 const OTHER_REFUSAL = "The parameter top_k is not valid.";
 const thinkingRefusal = (limit: number | null) =>
   `max_completion_tokens [${limit}] must be greater than thinking_budget [${THINKING_TOKENS}]`;
@@ -85,6 +87,12 @@ const thinkingCases: readonly {
     model: { id: OTHER_REFUSAL_MODEL },
     error: `RequestError: Internal error: ${OTHER_REFUSAL}`,
     limits: [32_000, 32_000],
+  },
+  {
+    endpoint: THINKING_ENDPOINT,
+    model: { id: OTHER_SECOND_REFUSAL_MODEL },
+    error: `RequestError: Internal error: ${OTHER_REFUSAL}`,
+    limits: [32_000, null, null],
   },
   { endpoint: OWN_THINKING_ENDPOINT, model: { id: "own-no-limits" }, error: null, limits: [32_000, null, null] },
   {
@@ -381,6 +389,7 @@ const report: Report = {
   thinkingLimits: [],
 };
 let endpointRefusal = jsonRefusal(401, "The API key is invalid");
+let refusesCompaction = false;
 const originalDirectory = process.cwd();
 const root = await mkdtemp(join(tmpdir(), "openbot-opencode-model-e2e-"));
 const clients: AgentClient[] = [];
@@ -536,9 +545,11 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
           ? OTHER_REFUSAL
           : model === ALWAYS_REFUSED_MODEL && limit === null
             ? "max_tokens is required."
-            : limit !== null && limit <= THINKING_TOKENS
-              ? thinkingRefusal(limit)
-              : null;
+            : model === OTHER_SECOND_REFUSAL_MODEL && limit === null
+              ? OTHER_REFUSAL
+              : limit !== null && limit <= THINKING_TOKENS && (model !== COMPACTED_MODEL || refusesCompaction)
+                ? thinkingRefusal(limit)
+                : null;
       if (refused) {
         const answer = jsonRefusal(400, refused);
         response.writeHead(answer.status, { "content-type": answer.type });
@@ -1200,7 +1211,8 @@ try {
         baseUrl: `${origin}${THINKING_PATH}`,
         models: thinkingCases
           .filter((item) => item.endpoint === THINKING_ENDPOINT)
-          .map(({ model }) => ({ ...model, name: model.id })),
+          .map(({ model }) => ({ ...model, name: model.id }))
+          .concat({ id: COMPACTED_MODEL, name: COMPACTED_MODEL }),
       },
     ],
     mcpServers: () => [],
@@ -1226,6 +1238,21 @@ try {
     assert.deepEqual(sentLimits, limits, `Check the output limits of the requests for ${model.id}.`);
     for (const turn of turns) assert.equal(turn.error, error, `Check the chat error for ${model.id}.`);
   }
+  const compactedThread = await startThread(thinking, {
+    cwd: workspace,
+    model: `${THINKING_ENDPOINT}/${COMPACTED_MODEL}`,
+  });
+  assert.equal((await runTurn(thinking, compactedThread, { text: "Say one word.", timeoutMs: 60_000 })).error, null);
+  refusesCompaction = true;
+  const compactionStart = report.requests.length;
+  const compaction = await runTurn(thinking, compactedThread, { text: "/compact", timeoutMs: 60_000 });
+  const compactionLimits = report.requests.slice(compactionStart).map((request) => request.maxCompletionTokens);
+  report.thinkingLimits.push({ model: COMPACTED_MODEL, limits: [...compactionLimits], errors: [compaction.error] });
+  assert.notEqual(compactionLimits.shift(), null, "The first request of the compaction must have a limit.");
+  assert.ok(
+    compactionLimits.length > 0 && compactionLimits.every((limit) => limit === null),
+    "A compaction must go on without the limit after the refusal.",
+  );
   const recovered = sourceText("status.provider.modelRetryRecovered");
   assert.ok(
     !progress.some((notification) => notification.includes(recovered)),

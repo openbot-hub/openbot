@@ -354,7 +354,10 @@ interface OpenCodePluginAddresses {
 function savedOutputLimits(providers: readonly CustomProviderConfig[]): Readonly<Record<string, boolean>> {
   return Object.fromEntries(
     providers.flatMap((provider) =>
-      provider.models.map((model) => [composedCustomModelId(provider.id, model.id), model.maxOutput !== undefined]),
+      provider.models.map(({ id, contextWindow, maxOutput }) => [
+        composedCustomModelId(provider.id, id),
+        contextWindow !== undefined && maxOutput !== undefined,
+      ]),
     ),
   );
 }
