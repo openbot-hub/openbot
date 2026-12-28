@@ -16,11 +16,9 @@ import {
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
 import { useText } from "@openbot/ui/text";
 import { createMemo, createSignal, createStore, For, Show } from "solid-js";
-import { SkillMark } from "./MarketplaceParts";
+import { LibraryRow, SkillMark } from "./MarketplaceParts";
 import type { MarketplaceAgent, MarketplaceModel } from "./marketplace-model";
-import { matches } from "./marketplace-skill-state";
-
-const NO_ICON = { iconUrl: null };
+import { matches, onNewAgents } from "./marketplace-skill-state";
 
 export function libraryEntry(model: MarketplaceModel, skillId: string): LibrarySkill | undefined {
   return model.librarySkills?.()?.find((skill) => skill.id === skillId);
@@ -63,7 +61,7 @@ function SkillsToDelete(props: { skills: readonly LibrarySkill[] }) {
         <For each={props.skills} keyed={(skill) => skill.id}>
           {(skill) => (
             <li>
-              <SkillMark skill={NO_ICON} size="sm" />
+              <SkillMark skill={{ iconUrl: skill().iconUrl ?? null }} size="sm" />
               <span class="marketplace-library-list-name">{skill().name}</span>
             </li>
           )}
@@ -126,7 +124,10 @@ export function UnusedLibrarySkills(props: {
   const [state, setState] = createStore<{ picked: string[]; asking: boolean }>({ picked: [], asking: false });
   const unused = createMemo(() =>
     (props.model.librarySkills?.() ?? []).filter(
-      (skill) => skill.agentIds.length === 0 && matches(props.query, `${skill.name} ${skill.description}`),
+      (skill) =>
+        skill.agentIds.length === 0 &&
+        !onNewAgents(props.model, skill.id) &&
+        matches(props.query, `${skill.name} ${skill.description}`),
     ),
   );
   const picked = () => unused().filter((skill) => state.picked.includes(skill.id));
@@ -202,31 +203,18 @@ export function UnusedLibrarySkills(props: {
             <ul class="marketplace-app-list marketplace-skill-list">
               <For each={unused()} keyed={(skill) => skill.id}>
                 {(skill) => (
-                  <li class="marketplace-app-row marketplace-skill-row">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      class="marketplace-app-row-hit"
-                      aria-label={t("marketplace.open", { name: skill().name })}
-                      onClick={() => props.onOpen(skill().id)}
+                  <LibraryRow
+                    name={skill().name}
+                    iconUrl={skill().iconUrl}
+                    fallback={skill().description || undefined}
+                    onOpen={() => props.onOpen(skill().id)}
+                  >
+                    <Checkbox
+                      aria-label={t("marketplace.skills.library.select", { name: skill().name })}
+                      checked={state.picked.includes(skill().id)}
+                      onChange={(event) => toggle(skill().id, event.currentTarget.checked)}
                     />
-                    <SkillMark skill={NO_ICON} size="md" />
-                    <span class="marketplace-app-row-copy">
-                      <span class="marketplace-skill-name">
-                        <span class="marketplace-app-row-name">{skill().name}</span>
-                      </span>
-                      <Show when={skill().description}>
-                        <span class="marketplace-app-row-tagline">{skill().description}</span>
-                      </Show>
-                    </span>
-                    <span class="marketplace-app-row-status marketplace-skill-row-actions">
-                      <Checkbox
-                        aria-label={t("marketplace.skills.library.select", { name: skill().name })}
-                        checked={state.picked.includes(skill().id)}
-                        onChange={(event) => toggle(skill().id, event.currentTarget.checked)}
-                      />
-                    </span>
-                  </li>
+                  </LibraryRow>
                 )}
               </For>
             </ul>

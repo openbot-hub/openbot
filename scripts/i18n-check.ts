@@ -28,14 +28,21 @@ const CODE_ROOTS = [
 const CODE_EXTENSIONS = /\.(?:ts|tsx)$/;
 const SKIPPED_DIRECTORIES = new Set(["node_modules", "dist", "build", "out", ".expo"]);
 const RELEASED_SOURCE_KEYS = new Set([
+  "error.agent.deleteFolderInUse",
+  "error.agent.deleteFolderLocked",
+  "error.agent.deleteFolderNoPermission",
+  "error.agent.deleteWhenFolderFree",
   "error.team.serverNameHostname",
   "status.agent.feedbackSending",
   "status.agent.deleteAgents",
   "error.update.downloadStalled",
   "error.agent.queueEditRejected",
   "error.agent.claudeSandboxUnavailable",
+  "error.agent.waitBeforeClearContext",
   "error.provider.claudeSafetyBlocked",
   "error.provider.claudeSafetyBlockedKept",
+  "error.provider.codexSafetyBlocked",
+  "error.provider.codexSafetyBlockedKept",
   "error.backend.channelLeadBlocked",
   "error.provider.startStopped",
   "error.backend.taskClosed",
@@ -50,23 +57,23 @@ const RELEASED_SOURCE_KEYS = new Set([
   "error.backend.recipientHidden",
   "error.provider.customEndpointKeyRefused",
   "error.provider.endpointSecretUnreadable",
+  "error.provider.endpointsReadOnly",
   "error.provider.noAnswerAfterSteps",
   "error.connector.protonPassPlan",
   "error.remote.fileSetTooLarge",
   "error.connector.onePasswordRateLimited",
   "error.voice.prepareRequired",
   "error.skill.disableModified",
-  "error.skill.draftExpired",
   "error.skill.publishLocalFirst",
   "error.skill.publishGithub",
   "error.provider.codeLoginRefused",
+  "error.backend.googleAppsNoCredits",
 ]);
 
 const logger = createOpenBotLogger("i18n-check");
 const failures: string[] = [];
 const OBJECT_START = "export const messages = {";
 const LEADING_KEY = /^(?:\s|\/\/[^\n]*)*"([^"\\]+)"\s*:/;
-const KEY_TEXT = /^[\w.-]+$/;
 const KEY_LITERAL = /(["'`])([\w.-]+)(?=\1)/g;
 
 function files(directory: string, match: RegExp): string[] {
@@ -215,13 +222,17 @@ const outOfOrder: string[] = [];
 const fix = process.argv.includes("--fix");
 
 if (fix) writeHantCatalog();
-const { NATIVE_NAMES_FILE, nativeNamesStale, writeNativeNames } = await import("./mobile-native-names");
+const { NATIVE_NAMES_FILE, WEAR_TEXT_FOLDER, nativeNamesStale, writeNativeNames } = await import(
+  "./mobile-native-names"
+);
 
 if (fix) {
   writeNativeNames();
 } else {
   if (nativeNamesStale()) {
-    failures.push(`${NATIVE_NAMES_FILE} is not made from the catalog. Run \`bun run i18n:check --fix\`.`);
+    failures.push(
+      `${NATIVE_NAMES_FILE} or ${WEAR_TEXT_FOLDER}/values*/watch_text.xml is not made from the catalog. Run \`bun run i18n:check --fix\`.`,
+    );
   }
   for (const path of staleHantFiles()) {
     failures.push(`${path} is not made from ${HANT_SOURCE_LOCALE}. Run \`bun run i18n:check --fix\`.`);
@@ -350,16 +361,9 @@ for (const [key, text] of pluginTexts) {
     failures.push(`${key}: add it to en/marketplace.ts with the Marketplace catalog text ${JSON.stringify(text)}.`);
   }
 }
-let joinedCode: string | undefined;
-function usedInCode(key: string): boolean {
-  if (pluginTextKeys.has(key)) return true;
-  if (KEY_TEXT.test(key)) return literals.has(key);
-  joinedCode ??= codeTexts.join("\n");
-  return joinedCode.includes(`"${key}"`) || joinedCode.includes(`'${key}'`) || joinedCode.includes(`\`${key}\``);
-}
 for (const [key, name] of owner) {
   if (RELEASED_SOURCE_KEYS.has(key)) continue;
-  if (!usedInCode(key)) {
+  if (!literals.has(key) && !pluginTextKeys.has(key)) {
     failures.push(`en/${name}.ts: ${key} is not used. Remove it, or name it as a literal where it renders.`);
   }
 }

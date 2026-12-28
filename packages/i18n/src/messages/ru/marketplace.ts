@@ -105,6 +105,8 @@ export const messages = {
   "marketplace.app.reconnect": "Подключить заново",
   "marketplace.app.connectNamed": "Подключить {name}",
   "marketplace.app.reconnectNamed": "Подключить заново: {name}",
+  "marketplace.app.addAgent": "Добавить агента",
+  "marketplace.app.addAgentNamed": "Добавить агента: {name}",
   "marketplace.app.connected": "Подключено",
   "marketplace.app.attention": "Нужно внимание",
 
@@ -494,7 +496,8 @@ export const messages = {
   "marketplace.plugin.obsidian.prompt.recall": "Что сказано в моих заметках о решениях по этому проекту?",
   "marketplace.plugin.obsidian.prompt.save": "Сохраните это решение как новую заметку в моём хранилище.",
   "marketplace.plugin.obsidian.prompt.log": "Добавьте сводку сегодняшней работы в мою заметку «Журнал работы».",
-  "marketplace.plugin.obsidian.hint.apiKey": "В Obsidian откройте Settings > Local REST API и скопируйте API-ключ.",
+  "marketplace.plugin.obsidian.hint.apiKey":
+    "В Obsidian откройте Настройки > Плагины сообщества > Обзор, затем установите и включите плагин «Local REST API with MCP» (автор: Adam Coddington). Скопируйте API-ключ из настроек плагина.",
   "marketplace.plugin.resend.tagline": "Транзакционные письма",
   "marketplace.plugin.resend.description":
     "Resend позволяет агентам отправлять транзакционные письма и проверять доставку через один API. Ключ API с панели Resend передаётся локальному серверу в одной переменной среды.",
@@ -1175,7 +1178,7 @@ export const messages = {
   "marketplace.plugin.crustdata.prompt.jobs": "На какие инженерные позиции эта компания сейчас нанимает?",
   "marketplace.plugin.customerio.tagline": "Данные о сообщениях клиентам",
   "marketplace.plugin.customerio.description":
-    "Customer.io позволяет агентам читать людей, сегменты, кампании, рассылки и метрики сообщений в рабочих пространствах, которые выберет пользователь. Каждый пользователь входит в свой аккаунт Customer.io через браузер, а администратор должен сначала включить MCP для аккаунта.",
+    "Customer.io позволяет агентам читать людей, сегменты, кампании, рассылки и метрики сообщений в рабочих пространствах, которые выберет пользователь. Каждый пользователь входит в свой аккаунт Customer.io через браузер, а администратор должен сначала включить MCP для аккаунта. Для аккаунта в регионе ЕС используйте приложение Customer.io EU.",
   "marketplace.plugin.customerio.app":
     "Люди, сегменты, кампании и метрики сообщений через сервер MCP Customer.io со входом через браузер.",
   "marketplace.plugin.customerio.prompt.campaigns":
@@ -1421,8 +1424,9 @@ export const messages = {
     "Подготовьте черновик страницы «Начало работы» по существующей документации по установке.",
   "marketplace.plugin.godaddy.tagline": "Поиск доменных имён",
   "marketplace.plugin.godaddy.description":
-    "GoDaddy позволяет агентам проверять, свободны ли доменные имена, и предлагать имена по ключевым словам или описанию бизнеса. Он читает только публичные данные о доменах и не может покупать домены или менять DNS. Не требует ни аккаунта, ни ключа.",
-  "marketplace.plugin.godaddy.app": "Проверка доступности доменов и подбор имён через сервер MCP GoDaddy без входа.",
+    "GoDaddy позволяет агентам проверять, свободны ли доменные имена, и предлагать имена по ключевым словам или описанию бизнеса. Не требует ни аккаунта, ни ключа. Это приложение не может открыть ваши домены, почтовые ящики или магазины в GoDaddy: GoDaddy разрешает вход только некоторым приложениям, и OpenBot пока не входит в их число.",
+  "marketplace.plugin.godaddy.app":
+    "Проверка доступности доменов и подбор имён без входа. Открыть ваш аккаунт GoDaddy приложение не может.",
   "marketplace.plugin.godaddy.prompt.availability":
     "Свободен ли northwind-bakery.com? Проверьте также имена в зонах .com, .co и .shop.",
   "marketplace.plugin.godaddy.prompt.suggest": "Предложите десять коротких доменных имён для выездного груминга собак.",
@@ -2631,6 +2635,26 @@ export const messages = {
   "marketplace.plugin.plugent.prompt.orders": "Перечисли заказы магазина, которые оплачены, но не отправлены.",
   "marketplace.plugin.plugent.prompt.invoices":
     "Сделай сводку счетов на покупки из KSeF за прошлый месяц по продавцам.",
+  "marketplace.plugin.customerioEu.tagline": "Данные о сообщениях клиентам",
+  "marketplace.plugin.customerioEu.description":
+    "Customer.io EU позволяет агентам читать людей, сегменты, кампании, рассылки и метрики сообщений в рабочих пространствах, которые выберет пользователь. Каждый пользователь входит в свой аккаунт Customer.io в регионе ЕС через браузер, а администратор должен сначала включить MCP для аккаунта. Для аккаунта в регионе США используйте приложение Customer.io.",
+  "marketplace.plugin.customerioEu.app":
+    "Люди, сегменты, кампании и метрики сообщений через сервер MCP Customer.io для ЕС со входом через браузер.",
+  "marketplace.plugin.customerioEu.prompt.campaigns":
+    "Как показали себя мои активные кампании Customer.io в прошлом месяце?",
+  "marketplace.plugin.customerioEu.prompt.segment": "Сколько людей в сегменте пользователей пробного периода?",
+  "marketplace.plugin.customerioEu.prompt.person": "Покажите профиль и последние сообщения этого клиента.",
+  "marketplace.plugin.monid.tagline": "Платные инструменты данных: интернет, соцсети, компании",
+  "marketplace.plugin.monid.description":
+    "Monid даёт вашим агентам единое место, где можно находить и запускать инструменты данных от многих поставщиков: поиск в интернете, публикации в соцсетях, данные о компаниях. Войдите в свой аккаунт Monid. Поиск и проверка цен бесплатны. Каждый платный инструмент, который запускает агент, расходует ваш баланс Monid, поэтому сначала спросите у агента цену. Ваши запросы проходят через Monid к поставщику инструмента.",
+  "marketplace.plugin.monid.app":
+    "Поиск, проверка цен и платный запуск инструментов данных через сервер MCP Monid со входом через браузер.",
+  "marketplace.plugin.monid.prompt.price":
+    "Найдите через Monid инструмент, который читает публикации в X, и назовите его цену. Не запускайте его.",
+  "marketplace.plugin.monid.prompt.posts":
+    "Найдите через Monid недавние публикации в X об ИИ-агентах и кратко изложите их. Сначала назовите цену.",
+  "marketplace.plugin.monid.prompt.tools":
+    "Какие инструменты с данными о компаниях есть в Monid и сколько стоит каждый?",
   "marketplace.auth.apiKey": "API-ключ",
   "marketplace.auth.personalApiKey": "Личный API-ключ",
   "marketplace.auth.createKey": "Создать ключ",
@@ -2687,6 +2711,7 @@ export const messages = {
   "marketplace.skills.github.openName": "Открыть {repository} на GitHub",
   "marketplace.skills.status.notAdded": "Не добавлен",
   "marketplace.skills.status.on": "Включён: {agents}",
+  "marketplace.skills.status.newAgents": "У новых агентов",
   "marketplace.skills.agentCount": {
     one: "Агентов: {count}",
     few: "Агентов: {count}",
@@ -2713,6 +2738,11 @@ export const messages = {
   "marketplace.skills.addToAgents": "Добавить агентам",
   "marketplace.skills.onOf": "Включён у {have} из {total}",
   "marketplace.skills.chooseAgents": "«{name}» есть у: {agents}. Выбрать агентов",
+  "marketplace.skills.newAgents.choice": "Добавлять и новым агентам",
+  "marketplace.skills.newAgents.title": "Новые агенты",
+  "marketplace.skills.newAgents.description": "Агенты, созданные позже, получат этот навык",
+  "marketplace.skills.newAgents.inline": "новые агенты",
+  "marketplace.skills.newAgents.removeName": "Удалить «{name}» у новых агентов",
   "marketplace.skills.dialog.list": "Агенты с навыком «{name}»",
   "marketplace.skills.dialog.search": {
     one: "Поиск среди {count} агента",
@@ -2793,6 +2823,8 @@ export const messages = {
     many: "{name} удалено у {count} агентов.",
     other: "{name} удалено у {count} агента.",
   },
+  "marketplace.notice.newAgentsOn": "Навык «{name}» добавляется каждому новому агенту.",
+  "marketplace.notice.newAgentsOff": "Навык «{name}» больше не добавляется новым агентам.",
   "marketplace.error.skillPartial": "{name} не изменился у этих агентов: {agents}. {reason}",
   "marketplace.error.openLink": "Ссылка не открылась.",
   "marketplace.error.copyLink": "Ссылку не удалось скопировать.",

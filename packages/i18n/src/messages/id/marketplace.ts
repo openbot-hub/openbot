@@ -91,6 +91,8 @@ export const messages = {
   "marketplace.app.reconnect": "Hubungkan kembali",
   "marketplace.app.connectNamed": "Hubungkan {name}",
   "marketplace.app.reconnectNamed": "Hubungkan kembali {name}",
+  "marketplace.app.addAgent": "Tambah agen",
+  "marketplace.app.addAgentNamed": "Tambah agen untuk {name}",
   "marketplace.app.connected": "Terhubung",
   "marketplace.app.attention": "Perlu perhatian",
   "marketplace.app.partialTitle": "{name} belum lengkap",
@@ -498,7 +500,8 @@ export const messages = {
   "marketplace.plugin.obsidian.prompt.recall": "Apa isi catatan saya tentang keputusan dalam proyek ini?",
   "marketplace.plugin.obsidian.prompt.save": "Simpan keputusan ini sebagai catatan baru di brankas saya.",
   "marketplace.plugin.obsidian.prompt.log": "Tambahkan ringkasan pekerjaan hari ini ke catatan Log kerja saya.",
-  "marketplace.plugin.obsidian.hint.apiKey": "Di Obsidian, buka Settings > Local REST API dan salin kunci API.",
+  "marketplace.plugin.obsidian.hint.apiKey":
+    'Di Obsidian, buka Pengaturan > Plugin komunitas > Telusuri, lalu instal dan aktifkan "Local REST API with MCP" dari Adam Coddington. Salin kunci API dari pengaturan plugin tersebut.',
   "marketplace.plugin.resend.tagline": "Email transaksional",
   "marketplace.plugin.resend.description":
     "Resend memungkinkan agen mengirim email transaksional dan memeriksa pengiriman melalui satu API. Kunci API dari dasbor Resend dikirim ke server lokal sebagai satu variabel lingkungan.",
@@ -1197,7 +1200,7 @@ export const messages = {
   "marketplace.plugin.crustdata.prompt.jobs": "Posisi teknik apa saja yang sedang dibuka perusahaan ini?",
   "marketplace.plugin.customerio.tagline": "Data pesan pelanggan",
   "marketplace.plugin.customerio.description":
-    "Customer.io memungkinkan agen membaca data orang, segmen, kampanye, siaran, dan metrik pesan di ruang kerja yang dipilih pengguna. Setiap pengguna masuk ke akun Customer.io sendiri melalui browser, dan admin harus mengaktifkan MCP untuk akun tersebut terlebih dahulu.",
+    "Customer.io memungkinkan agen membaca data orang, segmen, kampanye, siaran, dan metrik pesan di ruang kerja yang dipilih pengguna. Setiap pengguna masuk ke akun Customer.io sendiri melalui browser, dan admin harus mengaktifkan MCP untuk akun tersebut terlebih dahulu. Untuk akun di wilayah UE, gunakan aplikasi Customer.io EU.",
   "marketplace.plugin.customerio.app":
     "Orang, segmen, kampanye, dan metrik pesan melalui server MCP Customer.io dengan proses masuk di browser.",
   "marketplace.plugin.customerio.prompt.campaigns": "Bagaimana kinerja kampanye Customer.io aktif saya bulan lalu?",
@@ -1443,9 +1446,9 @@ export const messages = {
     "Buat draf halaman panduan memulai berdasarkan dokumentasi instalasi yang ada.",
   "marketplace.plugin.godaddy.tagline": "Pencarian nama domain",
   "marketplace.plugin.godaddy.description":
-    "GoDaddy memungkinkan agen memeriksa ketersediaan nama domain dan menyarankan nama dari kata kunci atau deskripsi bisnis. GoDaddy hanya membaca data domain publik dan tidak dapat membeli domain atau mengubah DNS. Tidak memerlukan akun dan kunci.",
+    "GoDaddy memungkinkan agen memeriksa ketersediaan nama domain dan menyarankan nama dari kata kunci atau deskripsi bisnis. Tidak memerlukan akun dan kunci. Aplikasi ini tidak dapat membuka domain, kotak surat, atau toko GoDaddy milik Anda: GoDaddy hanya mengizinkan beberapa aplikasi untuk masuk, dan OpenBot belum termasuk di antaranya.",
   "marketplace.plugin.godaddy.app":
-    "Pemeriksaan ketersediaan domain dan saran nama melalui server MCP GoDaddy tanpa proses masuk.",
+    "Pemeriksaan ketersediaan domain dan saran nama, tanpa proses masuk. Aplikasi ini tidak dapat membuka akun GoDaddy Anda.",
   "marketplace.plugin.godaddy.prompt.availability":
     "Apakah northwind-bakery.com tersedia? Periksa juga nama .com, .co, dan .shop.",
   "marketplace.plugin.godaddy.prompt.suggest":
@@ -2671,6 +2674,25 @@ export const messages = {
     "Bandingkan trafik situs web kami per channel untuk minggu ini dan minggu lalu.",
   "marketplace.plugin.plugent.prompt.orders": "Tampilkan daftar pesanan toko yang sudah dibayar tetapi belum dikirim.",
   "marketplace.plugin.plugent.prompt.invoices": "Rangkum faktur pembelian bulan lalu dari KSeF berdasarkan penjual.",
+  "marketplace.plugin.customerioEu.tagline": "Data pesan pelanggan",
+  "marketplace.plugin.customerioEu.description":
+    "Customer.io EU memungkinkan agen membaca data orang, segmen, kampanye, siaran, dan metrik pesan di ruang kerja yang dipilih pengguna. Setiap pengguna masuk ke akun Customer.io sendiri di wilayah UE melalui browser, dan admin harus mengaktifkan MCP untuk akun tersebut terlebih dahulu. Untuk akun di wilayah AS, gunakan aplikasi Customer.io.",
+  "marketplace.plugin.customerioEu.app":
+    "Orang, segmen, kampanye, dan metrik pesan melalui server MCP UE Customer.io dengan proses masuk di browser.",
+  "marketplace.plugin.customerioEu.prompt.campaigns": "Bagaimana kinerja kampanye Customer.io aktif saya bulan lalu?",
+  "marketplace.plugin.customerioEu.prompt.segment": "Berapa banyak orang di segmen pengguna uji coba?",
+  "marketplace.plugin.customerioEu.prompt.person": "Tampilkan profil dan pesan terbaru pelanggan ini.",
+  "marketplace.plugin.monid.tagline": "Alat data berbayar untuk web, media sosial, dan perusahaan",
+  "marketplace.plugin.monid.description":
+    "Monid memberi agen Anda satu tempat untuk menemukan dan menjalankan alat data dari banyak penyedia, seperti pencarian web, postingan media sosial, dan data perusahaan. Masuk dengan akun Monid Anda. Pencarian dan pengecekan harga gratis. Setiap alat berbayar yang dijalankan agen memakai saldo Monid Anda, jadi tanyakan harganya kepada agen terlebih dahulu. Permintaan Anda diteruskan melalui Monid ke penyedia alat tersebut.",
+  "marketplace.plugin.monid.app":
+    "Pencarian, pengecekan harga, dan penggunaan berbayar alat data melalui server MCP Monid dengan proses masuk di browser.",
+  "marketplace.plugin.monid.prompt.price":
+    "Gunakan Monid untuk menemukan alat yang membaca postingan X dan beri tahu saya harganya. Jangan jalankan.",
+  "marketplace.plugin.monid.prompt.posts":
+    "Temukan postingan X terbaru tentang agen AI dengan Monid dan rangkum. Beri tahu saya harganya terlebih dahulu.",
+  "marketplace.plugin.monid.prompt.tools":
+    "Alat data perusahaan apa saja yang ada di Monid, dan berapa harga masing-masing?",
   "marketplace.auth.apiKey": "Kunci API",
   "marketplace.auth.personalApiKey": "Kunci API pribadi",
   "marketplace.auth.createKey": "Buat kunci",
@@ -2724,6 +2746,7 @@ export const messages = {
   "marketplace.skills.github.openName": "Buka {repository} di GitHub",
   "marketplace.skills.status.notAdded": "Belum ditambahkan",
   "marketplace.skills.status.on": "Pada {agents}",
+  "marketplace.skills.status.newAgents": "Pada agen baru",
   "marketplace.skills.agentCount": { other: "{count} agen" },
   "marketplace.skills.allAgents": "semua agen",
   "marketplace.skills.agentsTitle": "Agen · {total}",
@@ -2740,6 +2763,11 @@ export const messages = {
   "marketplace.skills.addToAgents": "Tambahkan ke agen",
   "marketplace.skills.onOf": "Pada {have} dari {total}",
   "marketplace.skills.chooseAgents": "{name} ada pada {agents}. Pilih agen",
+  "marketplace.skills.newAgents.choice": "Tambahkan juga ke agen baru",
+  "marketplace.skills.newAgents.title": "Agen baru",
+  "marketplace.skills.newAgents.description": "Agen yang dibuat nanti mendapat keahlian ini",
+  "marketplace.skills.newAgents.inline": "agen baru",
+  "marketplace.skills.newAgents.removeName": "Hapus {name} dari agen baru",
   "marketplace.skills.dialog.list": "Agen yang memiliki {name}",
   "marketplace.skills.dialog.search": { other: "Cari di antara {count} agen" },
   "marketplace.skills.dialog.all": { other: "Semua {count} agen" },
@@ -2776,6 +2804,8 @@ export const messages = {
   "marketplace.notice.serverRemoved": "{name} dihapus.",
   "marketplace.notice.skillInstalled": { other: "{name} dipasang pada {count} agen." },
   "marketplace.notice.skillRemoved": { other: "{name} dihapus dari {count} agen." },
+  "marketplace.notice.newAgentsOn": "{name} ditambahkan ke setiap agen baru.",
+  "marketplace.notice.newAgentsOff": "{name} tidak lagi ditambahkan ke agen baru.",
   "marketplace.error.skillPartial": "{name} tidak berubah pada agen berikut: {agents}. {reason}",
   "marketplace.error.openLink": "Gagal membuka tautan.",
   "marketplace.error.copyLink": "Gagal menyalin tautan.",

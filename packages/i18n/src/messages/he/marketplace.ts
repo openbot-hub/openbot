@@ -112,6 +112,8 @@ export const messages = {
   "marketplace.app.reconnect": "חיבור מחדש",
   "marketplace.app.connectNamed": "חיבור {name}",
   "marketplace.app.reconnectNamed": "חיבור מחדש של {name}",
+  "marketplace.app.addAgent": "הוספת סוכן",
+  "marketplace.app.addAgentNamed": "הוספת סוכן ל-{name}",
   "marketplace.app.connected": "מחובר",
   "marketplace.app.attention": "דורש תשומת לב",
   "marketplace.app.partialTitle": "{name} אינו שלם",
@@ -466,7 +468,8 @@ export const messages = {
   "marketplace.plugin.obsidian.prompt.recall": "מה ההערות שלי אומרות על ההחלטות בפרויקט הזה?",
   "marketplace.plugin.obsidian.prompt.save": "שמור את ההחלטה הזו כהערה חדשה בכספת שלי.",
   "marketplace.plugin.obsidian.prompt.log": "הוסף סיכום של עבודת היום להערה Work log שלי.",
-  "marketplace.plugin.obsidian.hint.apiKey": "ב-Obsidian, יש לפתוח Settings > Local REST API ולהעתיק את מפתח ה-API.",
+  "marketplace.plugin.obsidian.hint.apiKey":
+    'ב-Obsidian, יש לפתוח הגדרות > תוספים קהילתיים > עיון, ואז להתקין ולהפעיל את "Local REST API with MCP" מאת Adam Coddington. יש להעתיק את מפתח ה-API מהגדרות התוסף.',
   "marketplace.plugin.resend.tagline": "אימייל טרנזקציוני",
   "marketplace.plugin.resend.description":
     "Resend מאפשר לסוכנים לשלוח אימייל טרנזקציוני ולבדוק מסירה דרך API אחד. מפתח API מלוח הבקרה של Resend מועבר לשרת המקומי כמשתנה סביבה אחד.",
@@ -1056,7 +1059,7 @@ export const messages = {
   "marketplace.plugin.crustdata.prompt.jobs": "לאילו תפקידי הנדסה החברה הזאת מגייסת כרגע?",
   "marketplace.plugin.customerio.tagline": "נתוני הודעות ללקוחות",
   "marketplace.plugin.customerio.description":
-    "Customer.io מאפשר לסוכנים לקרוא אנשים, סגמנטים, קמפיינים, שידורים ומדדי הודעות בסביבות העבודה שהמשתמש בוחר. כל משתמש מתחבר לחשבון Customer.io שלו דרך הדפדפן, ומנהל צריך קודם להפעיל MCP בחשבון.",
+    "Customer.io מאפשר לסוכנים לקרוא אנשים, סגמנטים, קמפיינים, שידורים ומדדי הודעות בסביבות העבודה שהמשתמש בוחר. כל משתמש מתחבר לחשבון Customer.io שלו דרך הדפדפן, ומנהל צריך קודם להפעיל MCP בחשבון. לחשבון באזור האיחוד האירופי יש להשתמש באפליקציה Customer.io EU.",
   "marketplace.plugin.customerio.app":
     "אנשים, סגמנטים, קמפיינים ומדדי הודעות, דרך שרת MCP של Customer.io עם התחברות בדפדפן.",
   "marketplace.plugin.customerio.prompt.campaigns": "איך הקמפיינים הפעילים שלי ב-Customer.io הצליחו בחודש שעבר?",
@@ -1270,8 +1273,9 @@ export const messages = {
   "marketplace.plugin.gitbook.prompt.draftPage": "נסח דף התחלה מהירה מתיעוד ההתקנה הקיים.",
   "marketplace.plugin.godaddy.tagline": "חיפוש שמות דומיין",
   "marketplace.plugin.godaddy.description":
-    "GoDaddy מאפשר לסוכנים לבדוק אם שמות דומיין זמינים ולהציע שמות לפי מילות מפתח או תיאור עסק. הוא קורא נתוני דומיינים ציבוריים בלבד ולא יכול לקנות דומיינים או לשנות DNS. הוא לא דורש חשבון ולא מפתח.",
-  "marketplace.plugin.godaddy.app": "בדיקת זמינות דומיינים והצעות שמות, דרך שרת MCP של GoDaddy ללא התחברות.",
+    "GoDaddy מאפשר לסוכנים לבדוק אם שמות דומיין זמינים ולהציע שמות לפי מילות מפתח או תיאור עסק. הוא לא דורש חשבון ולא מפתח. האפליקציה הזו לא יכולה לפתוח את הדומיינים, תיבות הדואר או החנויות שלך ב-GoDaddy: רק חלק מהאפליקציות מורשות להתחבר ל-GoDaddy, ו-OpenBot עדיין לא אחת מהן.",
+  "marketplace.plugin.godaddy.app":
+    "בדיקת זמינות דומיינים והצעות שמות, ללא התחברות. האפליקציה לא יכולה לפתוח את חשבון GoDaddy שלך.",
   "marketplace.plugin.godaddy.prompt.availability":
     "האם northwind-bakery.com זמין? בדוק גם את השמות עם .com, .co ו-.shop.",
   "marketplace.plugin.godaddy.prompt.suggest": "הצע עשרה שמות דומיין קצרים לעסק נייד לטיפוח כלבים.",
@@ -2284,6 +2288,24 @@ export const messages = {
   "marketplace.plugin.plugent.prompt.traffic": "השווה את התנועה באתר שלנו לפי ערוץ בין השבוע הזה לשבוע שעבר.",
   "marketplace.plugin.plugent.prompt.orders": "הצג את ההזמנות בחנות ששולמו אך טרם נשלחו.",
   "marketplace.plugin.plugent.prompt.invoices": "סכם לפי מוכר את חשבוניות הרכש מהחודש שעבר ב-KSeF.",
+  "marketplace.plugin.customerioEu.tagline": "נתוני הודעות ללקוחות",
+  "marketplace.plugin.customerioEu.description":
+    "Customer.io EU מאפשר לסוכנים לקרוא אנשים, סגמנטים, קמפיינים, שידורים ומדדי הודעות בסביבות העבודה שהמשתמש בוחר. כל משתמש מתחבר לחשבון Customer.io שלו באזור האיחוד האירופי דרך הדפדפן, ומנהל צריך קודם להפעיל MCP בחשבון. לחשבון באזור ארצות הברית יש להשתמש באפליקציה Customer.io.",
+  "marketplace.plugin.customerioEu.app":
+    "אנשים, סגמנטים, קמפיינים ומדדי הודעות, דרך שרת MCP האירופי של Customer.io עם התחברות בדפדפן.",
+  "marketplace.plugin.customerioEu.prompt.campaigns": "איך הקמפיינים הפעילים שלי ב-Customer.io הצליחו בחודש שעבר?",
+  "marketplace.plugin.customerioEu.prompt.segment": "כמה אנשים יש בסגמנט משתמשי הניסיון?",
+  "marketplace.plugin.customerioEu.prompt.person": "הצג את הפרופיל וההודעות האחרונות של הלקוח הזה.",
+  "marketplace.plugin.monid.tagline": "כלי נתונים בתשלום על הרשת, רשתות חברתיות וחברות",
+  "marketplace.plugin.monid.description":
+    "Monid נותן לסוכנים שלך מקום אחד למצוא ולהפעיל כלי נתונים מספקים רבים, כמו חיפוש ברשת, פוסטים ברשתות חברתיות ונתוני חברות. יש להתחבר עם חשבון Monid שלך. החיפוש ובדיקת המחירים הם בחינם. כל כלי בתשלום שסוכן מפעיל משתמש ביתרת Monid שלך, ולכן כדאי לבקש מהסוכן קודם את המחיר. הבקשות שלך עוברות דרך Monid אל ספק הכלי.",
+  "marketplace.plugin.monid.app":
+    "חיפוש, בדיקת מחירים והפעלה בתשלום של כלי נתונים, דרך שרת MCP של Monid עם התחברות בדפדפן.",
+  "marketplace.plugin.monid.prompt.price":
+    "השתמש ב-Monid כדי למצוא כלי שקורא פוסטים ב-X ואמור לי מה המחיר שלו. אל תפעיל אותו.",
+  "marketplace.plugin.monid.prompt.posts":
+    "מצא עם Monid פוסטים אחרונים ב-X על סוכני AI וסכם אותם. אמור לי קודם מה המחיר.",
+  "marketplace.plugin.monid.prompt.tools": "אילו כלים לנתוני חברות יש ב-Monid, וכמה עולה כל אחד מהם?",
   "marketplace.auth.apiKey": "מפתח API",
   "marketplace.auth.personalApiKey": "מפתח API אישי",
   "marketplace.auth.createKey": "יצירת מפתח",
@@ -2337,6 +2359,7 @@ export const messages = {
   "marketplace.skills.github.openName": "פתיחת {repository} ב-GitHub",
   "marketplace.skills.status.notAdded": "לא נוספה",
   "marketplace.skills.status.on": "פעילה אצל {agents}",
+  "marketplace.skills.status.newAgents": "אצל סוכנים חדשים",
   "marketplace.skills.agentCount": { one: "סוכן אחד", two: "שני סוכנים", other: "{count} סוכנים" },
   "marketplace.skills.allAgents": "כל הסוכנים",
   "marketplace.skills.agentsTitle": "סוכנים · {total}",
@@ -2357,6 +2380,11 @@ export const messages = {
   "marketplace.skills.addToAgents": "הוספה לסוכנים",
   "marketplace.skills.onOf": "פעילה ב-{have} מתוך {total}",
   "marketplace.skills.chooseAgents": "{name} פעילה אצל {agents}. בחירת סוכנים",
+  "marketplace.skills.newAgents.choice": "הוספה גם לסוכנים חדשים",
+  "marketplace.skills.newAgents.title": "סוכנים חדשים",
+  "marketplace.skills.newAgents.description": "סוכנים שייווצרו בהמשך יקבלו את המיומנות הזו",
+  "marketplace.skills.newAgents.inline": "סוכנים חדשים",
+  "marketplace.skills.newAgents.removeName": "הסרת {name} מסוכנים חדשים",
   "marketplace.skills.dialog.list": "סוכנים עם {name}",
   "marketplace.skills.dialog.search": {
     one: "חיפוש בסוכן אחד",
@@ -2417,6 +2445,8 @@ export const messages = {
     two: "{name} הוסרה משני סוכנים.",
     other: "{name} הוסרה מ-{count} סוכנים.",
   },
+  "marketplace.notice.newAgentsOn": "{name} נוספת לכל סוכן חדש.",
+  "marketplace.notice.newAgentsOff": "{name} כבר לא נוספת לסוכנים חדשים.",
   "marketplace.error.skillPartial": "{name} לא השתנתה אצל הסוכנים האלה: {agents}. {reason}",
 
   "marketplace.error.openLink": "לא ניתן לפתוח את הקישור.",

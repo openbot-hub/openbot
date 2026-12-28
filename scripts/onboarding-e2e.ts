@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { bloubAvatarProfile } from "@openbot/brand/bloub-avatar";
 import { OPENCODE_DEFAULT_FREE_MODEL } from "@openbot/contracts/agent-providers";
-import { AGENT_WELCOME_ITEM_TYPE, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
+import { AGENT_WELCOME_ITEM_TYPE, type EventRoutine, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { translateFor } from "@openbot/i18n";
 import { appLanguageOption } from "@openbot/i18n/languages";
 import { ANDROID_PLAY_STORE_URL } from "@openbot/ui/features/mobile-app/android-play-store";
@@ -15,7 +15,7 @@ import { LEFT_PANEL_COLLAPSED_STORAGE_KEY, RAIL_PINS_STORAGE_KEY } from "../src/
 const out = resolve(import.meta.dirname, "../.openbot-build/onboarding-e2e");
 const option = (name: string) => process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
 const storybook = option("storybook");
-assert.ok(storybook, "Pass --storybook=<url> with the URL from bun run storybook.");
+assert.ok(storybook, "Pass --storybook=<url> with the URL from bun run storybook:static.");
 const executablePath = option("browser-executable");
 const only = option("only");
 const [shard = 1, shards = 1] = (option("shard") ?? "1/1").split("/").map(Number);
@@ -642,7 +642,7 @@ try {
       await checkChat(page, task);
       assert.deepEqual((await roster(page)).map((item) => item.name).sort(), ["Atlas", "Delta", "OpenBot", "Relay"]);
       assert.deepEqual(await specialistShapes(page), { Atlas: "meduse", Delta: "carre", Relay: "fantome" });
-      await choice(page, t("onboarding.chat.weekly.review", { name: topic })).waitFor();
+      await weeklyReview(page, topic).waitFor();
       await choice(page, t("onboarding.chat.weekly.once")).waitFor();
       await openSpecialist(page, "Atlas");
     },
@@ -693,6 +693,132 @@ try {
       assert.deepEqual(await specialistShapes(page), { Pixel: "poulpe", Patch: "fantome", Quill: "nuage" });
     },
   );
+
+  await run("Write agents from the history of the connected plan", "new-workspace", async (page) => {
+    const generation = await page.evaluateHandle(() => {
+      const calls: string[] = [];
+      const wait = Promise.withResolvers<void>();
+      window.openbot.generateSetupAgents = async (provider) => {
+        calls.push(provider);
+        await wait.promise;
+        return {
+          requests: 20,
+          agents: [
+            {
+              role: "test",
+              name: "Tessa",
+              job: "Login test repair",
+              intro: "I keep your login tests stable.",
+              instruction: "Reproduce each failed login test before a change.",
+              count: 7,
+            },
+            {
+              role: "test",
+              name: "Bruno",
+              job: "Load tests",
+              intro: "I measure your API under load.",
+              instruction: "Compare each load test with the last result.",
+              count: 4,
+            },
+          ],
+        };
+      };
+      return { calls, release: () => wait.resolve() };
+    });
+    const calls = () => generation.evaluate((item) => [...item.calls]);
+    await choice(page, "Claude").waitFor();
+    assert.deepEqual(await calls(), []);
+    await subscription(page);
+    assert.deepEqual(await calls(), ["claude"]);
+    await answerProfile(page, t("onboarding.chat.goals.customers.label"));
+    await extras(page);
+    const preparing = page
+      .locator(".setup-next")
+      .getByRole("status")
+      .filter({ hasText: t("onboarding.history.preparing") });
+    await preparing.waitFor();
+    assert.equal(await suggestedAgents(page).count(), 0);
+    await page.screenshot({ path: resolve(out, "generating-agents.png") });
+    await generation.evaluate((item) => item.release());
+    const ideas = await uncheckedSuggestions(page);
+    assert.equal(await preparing.count(), 0);
+    await ideas.getByRole("checkbox", { name: /Relay/ }).waitFor();
+    const evidence = { provider: "Claude Code", matches: "7", total: "20" };
+    assert.equal(await ideas.getByTitle(t("onboarding.history.evidence", evidence)).count(), 1);
+    await page.screenshot({ path: resolve(out, "generated-agents.png") });
+    await ideas.getByRole("checkbox", { name: /Tessa/ }).check();
+    assert.equal(await ideas.getByRole("checkbox", { checked: true }).count(), 1);
+    await ideas.getByRole("checkbox", { name: /Bruno/ }).check();
+    await open(page);
+    await checkChat(page, t("onboarding.chat.goals.customers.label"));
+    const agents = (await roster(page)).filter((agent) => agent.name !== "OpenBot");
+    assert.deepEqual(agents.map((agent) => agent.name).toSorted(), ["Bruno", "Tessa"]);
+    assert.equal(new Set(Object.values(await specialistShapes(page))).size, 2);
+    const tessa = agents.find((agent) => agent.name === "Tessa");
+    assert.ok(tessa);
+    const file = await page.evaluate((id) => window.openbot.agent.readAgentInstructions(id), tessa.id);
+    assert.ok(file.text.includes("Reproduce each failed login test before a change."));
+    assert.deepEqual(await calls(), ["claude"]);
+  });
+
+  await run("Wait one minute for the agents and then show the fixed ones", "new-workspace", async (page) => {
+    const generation = await page.evaluateHandle(() => {
+      const wait = Promise.withResolvers<null>();
+      window.openbot.generateSetupAgents = () => wait.promise;
+      return { release: () => wait.resolve(null) };
+    });
+    await page.clock.install();
+    await subscription(page);
+    await answerProfile(page, t("onboarding.chat.goals.customers.label"));
+    await extras(page);
+    const preparing = page.getByRole("status").filter({ hasText: t("onboarding.history.preparing") });
+    await preparing.waitFor();
+    await page.clock.fastForward(50_000);
+    assert.equal(await preparing.count(), 1);
+    assert.equal(await suggestedAgents(page).count(), 0);
+    await page.clock.fastForward(11_000);
+    const ideas = await uncheckedSuggestions(page);
+    assert.equal(await preparing.count(), 0);
+    assert.equal(await ideas.getByRole("checkbox").count(), 3);
+    await generation.evaluate((item) => item.release());
+    await backTo(page, choice(page, "Claude"));
+    await subscription(page);
+    await answerProfile(page, t("onboarding.chat.goals.customers.label"));
+    await extras(page);
+    await uncheckedSuggestions(page);
+  });
+
+  await run("Send the history on resume only after the new notice", "new-workspace", async (page) => {
+    const generation = await page.evaluateHandle(() => {
+      const calls: string[] = [];
+      window.openbot.generateSetupAgents = async (provider) => {
+        calls.push(provider);
+        return null;
+      };
+      return calls;
+    });
+    const resume = choice(page, t("onboarding.chat.resume"));
+    await subscription(page);
+    await button(page, t("onboarding.chat.skip")).click();
+    await resume.waitFor();
+    await resume.click();
+    await goal(page, t("onboarding.chat.goals.customers.label")).waitFor();
+    await page.waitForFunction((calls) => calls.length === 2, generation);
+    await button(page, t("onboarding.chat.skip")).click();
+    await resume.waitFor();
+    await page.evaluate(() => {
+      const write = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        const saved = JSON.parse(value);
+        delete saved?.draft?.historyNotice;
+        write.call(this, key, JSON.stringify(saved));
+      };
+    });
+    await resume.click();
+    await interview(page, t("onboarding.chat.goals.customers.label"));
+    await uncheckedSuggestions(page);
+    assert.deepEqual(await generation.jsonValue(), ["claude", "claude"]);
+  });
 
   await run("Use the goal and a related Python agent when Codex has one common task", "new-workspace", async (page) => {
     await page.evaluate(() => {
@@ -823,7 +949,7 @@ try {
         ({ id, serverId }) => window.openbot.events.listRoutines({ owner: { kind: "agent", id } }, serverId),
         { id: main.id, serverId: LOCAL_SERVER_ID },
       );
-    const review = choice(page, t("onboarding.chat.weekly.review", { name: topic }));
+    const review = weeklyReview(page, topic);
     const instruction = page.getByRole("textbox", { name: t("routine.settings.instruction"), exact: true });
     const title = page.getByPlaceholder(t("routine.settings.namePlaceholder"), { exact: true });
     const expected = t("onboarding.chat.shop.instruction", { topic });
@@ -1215,13 +1341,7 @@ try {
       await composer(page).fill(message);
       await composer(page).press("Enter");
       await example.waitFor({ state: "hidden" });
-      await page.waitForFunction(
-        async ({ id, message }) => {
-          const history = await window.openbot.agent.readConversation(id);
-          return history.messages.some((item) => item.author === "user" && item.text === message);
-        },
-        { id: main.id, message },
-      );
+      await waitForSent(page, main.id, message);
       assert.equal(await firstQuestion(page).count(), 0);
       assert.equal((await roster(page)).length, 1);
     },
@@ -1285,6 +1405,14 @@ try {
 
   await run("Show the connect card for a typed plan and fall back to a free model", "new-workspace", async (page) => {
     const calls = await observeHistory(page);
+    const generations = await page.evaluateHandle(() => {
+      const providers: string[] = [];
+      window.openbot.generateSetupAgents = async (provider) => {
+        providers.push(provider);
+        return null;
+      };
+      return providers;
+    });
     const planAnswer = customAnswer(page, t("onboarding.chat.plan"));
     const gemini = async () => {
       await planAnswer.fill("I pay for Gemini Pro");
@@ -1306,8 +1434,10 @@ try {
     await page.getByRole("radio", { name: /ChatGPT/ }).waitFor();
     assert.equal(await page.getByRole("radio", { checked: true }).count(), 0);
     assert.deepEqual(await calls.jsonValue(), []);
+    assert.deepEqual(await generations.jsonValue(), []);
     await page.getByRole("radio", { name: /ChatGPT/ }).click();
     await page.getByText(t("onboarding.chat.connected", { provider: "ChatGPT" }), { exact: true }).waitFor();
+    assert.deepEqual(await generations.jsonValue(), ["codex"]);
     await button(page, t("common.back")).click();
     await gemini();
     await button(page, t("onboarding.choice.startFreeInstead")).click();
@@ -1523,7 +1653,7 @@ try {
       const question = firstQuestion(page, "Alex");
       await question.waitFor();
       assert.equal(await install.isChecked(), false);
-      await button(page, t("prompt.question.cancel")).click();
+      await button(page, t("prompt.question.skip")).click();
       await question.waitFor({ state: "hidden" });
       await page.keyboard.type("My own question");
       await composer(page).getByText("My own question").waitFor();
@@ -1929,6 +2059,7 @@ try {
       assert.equal(await pending.getByRole("radio").count(), 1);
       await button(page, t("prompt.question.skip")).click();
       await pending.waitFor({ state: "hidden" });
+      assert.equal(await page.evaluate(() => localStorage.getItem("openbot:first-morning")), null);
       assert.equal(await savedChat(page), null);
       assert.equal(
         await page.evaluate(async () => (await window.openbot.notifications.getPreference()).desktopNotifications),
@@ -1937,6 +2068,185 @@ try {
       assert.equal((await roster(page)).filter((agent) => agent.id === main.id).length, 1);
     },
   );
+
+  const morningOffer = (page: Page) =>
+    page.getByRole("radiogroup", { name: t("onboarding.chat.morning.question"), exact: true });
+  const morningRoutines = (page: Page, agentId: string) =>
+    page.evaluate(
+      async ({ id, serverId }) => window.openbot.events.listRoutines({ owner: { kind: "agent", id } }, serverId),
+      { id: agentId, serverId: LOCAL_SERVER_ID },
+    );
+  const scheduleKind = ({ trigger }: EventRoutine) =>
+    trigger.kind === "schedule" ? trigger.schedule.kind : trigger.kind;
+  const savedMorning = (page: Page) => page.evaluate(() => localStorage.getItem("openbot:first-morning"));
+  async function checkDeclinedMorning(page: Page) {
+    const saved = JSON.parse((await savedMorning(page)) ?? "{}");
+    assert.equal(saved.stage, "declined");
+    assert.ok(!("routineId" in saved) && !("task" in saved));
+  }
+  async function morningEvents(page: Page, analytics: CapturedAnalytics, count: number) {
+    const sent = () => analytics.events("first_morning_action");
+    while (sent().length < count) await page.waitForRequest((request) => request.url().startsWith(CAPTURE_URL));
+    for (const { group, result, server_kind } of sent())
+      assert.deepEqual(
+        { group, result, server_kind },
+        { group: "treatment", result: "succeeded", server_kind: "local" },
+      );
+    return sent().map(({ action }) => action);
+  }
+  async function finishFirstTask(page: Page) {
+    await free(page);
+    await answerProfile(page, t("onboarding.chat.goals.shop.label"));
+    await extras(page);
+    await uncheckedSuggestions(page);
+    await open(page);
+    const main = await checkChat(page, t("onboarding.chat.goals.shop.label"));
+    await firstQuestion(page, "Alex").waitFor();
+    assert.equal(await morningOffer(page).count(), 0);
+    await select(page, t("onboarding.chat.goals.shop.first"));
+    await waitForSent(page, main.id, t("onboarding.chat.goals.shop.starter"));
+    await morningOffer(page).waitFor();
+    assert.deepEqual(await morningRoutines(page, main.id), []);
+    return main;
+  }
+
+  await run(
+    "Repeat the first task each morning with one click, change it to weekly, then undo it",
+    "new-workspace-with-morning-offer",
+    async (page) => {
+      const analytics = await captureAnalytics(page);
+      const main = await finishFirstTask(page);
+      await page.screenshot({ path: resolve(out, "morning-offer.png") });
+      await select(page, t("onboarding.chat.morning.yes"));
+      await choice(page, t("onboarding.chat.morning.weekly")).waitFor();
+      await page.screenshot({ path: resolve(out, "morning-saved.png") });
+      const [daily, ...others] = await morningRoutines(page, main.id);
+      assert.ok(daily);
+      assert.deepEqual(others, []);
+      assert.equal(daily.active, true);
+      assert.equal(scheduleKind(daily), "daily");
+      assert.equal(daily.missedPolicy, "run-once");
+      assert.equal(daily.timezone, await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone));
+      assert.ok(daily.instruction.startsWith(t("onboarding.chat.goals.shop.starter")));
+      assert.ok(daily.endsAt);
+      await select(page, t("onboarding.chat.morning.weekly"));
+      await choice(page, t("onboarding.chat.morning.weekly")).waitFor({ state: "hidden" });
+      const [weekly] = await morningRoutines(page, main.id);
+      assert.equal(weekly?.id, daily.id);
+      assert.equal(weekly && scheduleKind(weekly), "weekly");
+      assert.ok(weekly?.endsAt && weekly.endsAt > daily.endsAt);
+      await select(page, t("onboarding.chat.morning.undo"));
+      await notifyQuestion(page).waitFor();
+      assert.deepEqual(await morningRoutines(page, main.id), []);
+      await checkDeclinedMorning(page);
+      assert.deepEqual(await morningEvents(page, analytics, 5), [
+        "eligible",
+        "offered",
+        "accepted",
+        "changed_weekly",
+        "undone",
+      ]);
+      assert.ok(!analytics.bodies.some((body) => body.includes(t("onboarding.chat.goals.shop.starter"))));
+    },
+  );
+
+  await run(
+    "Save the time that the morning offer shows, also when the hour changes before the answer",
+    "new-workspace-with-morning-offer",
+    async (page) => {
+      const tonight = (minutes: number) => new Date(new Date().setHours(4, minutes, 0, 0));
+      await page.clock.setSystemTime(tonight(50));
+      const main = await finishFirstTask(page);
+      await page.clock.setSystemTime(tonight(70));
+      await select(page, t("onboarding.chat.morning.yes"));
+      await choice(page, t("onboarding.chat.morning.undo")).waitFor();
+      const [routine] = await morningRoutines(page, main.id);
+      assert.ok(routine?.trigger.kind === "schedule");
+      assert.deepEqual(routine.trigger.schedule, { kind: "daily", time: "09:00" });
+      const { acceptedAt } = JSON.parse((await savedMorning(page)) ?? "{}");
+      assert.equal(new Date(acceptedAt).getHours(), 5);
+    },
+  );
+
+  await run(
+    "Keep the morning task and see its first result in the chat",
+    "new-workspace-with-morning-offer",
+    async (page) => {
+      const analytics = await captureAnalytics(page);
+      await page.evaluate(() => {
+        window.openbot.auth.listMobileConnectedDevices = async () => {
+          throw new Error("The account service did not answer.");
+        };
+      });
+      const main = await finishFirstTask(page);
+      await select(page, t("onboarding.chat.morning.yes"));
+      await select(page, t("onboarding.chat.morning.phone"));
+      const phones = page.getByRole("heading", { name: t("settings.mobileConnect.phones.title"), exact: true });
+      await phones.waitFor();
+      await page.keyboard.press("Escape");
+      await phones.waitFor({ state: "hidden" });
+      await select(page, t("onboarding.chat.morning.ok"));
+      await notifyQuestion(page).waitFor();
+      const [routine] = await morningRoutines(page, main.id);
+      assert.ok(routine);
+      assert.deepEqual(await morningEvents(page, analytics, 4), ["eligible", "offered", "accepted", "phone"]);
+      await page.evaluate(
+        async ({ agentId, routineId }) => {
+          const { agent } = window.openbot;
+          const other = await agent.createRoutine({
+            agentId,
+            name: "Other",
+            instruction: "Other",
+            active: false,
+            timezone: "UTC",
+            schedule: { kind: "daily", time: "09:00" },
+          });
+          await agent.testRoutine({ agentId, routineId: other.id });
+          const [run] = await agent.listRoutineRuns({ agentId, routineId: other.id, limit: 1 });
+          if (!run) throw new Error("The routine has no run.");
+          agent.listRoutineRuns = async () => [{ ...run, routineId, kind: "scheduled", status: "succeeded" }];
+          await agent.deleteRoutine({ agentId, routineId: other.id });
+        },
+        { agentId: main.id, routineId: routine.id },
+      );
+      assert.deepEqual((await morningEvents(page, analytics, 6)).slice(4), ["run_finished", "opened"]);
+      assert.equal((await morningRoutines(page, main.id)).length, 1);
+    },
+  );
+
+  await run(
+    "Open the time of the morning task, then clear it when its routine is deleted in another place",
+    "new-workspace-with-morning-offer",
+    async (page) => {
+      const main = await finishFirstTask(page);
+      await select(page, t("onboarding.chat.morning.yes"));
+      await choice(page, t("onboarding.chat.morning.undo")).waitFor();
+      const [routine] = await morningRoutines(page, main.id);
+      assert.ok(routine);
+      await select(page, t("onboarding.chat.morning.time"));
+      const name = page.getByRole("textbox", { name: t("routine.settings.name"), exact: true });
+      await name.waitFor();
+      assert.equal(await name.inputValue(), routine.name);
+      await page.screenshot({ path: resolve(out, "morning-time.png") });
+      await page.evaluate(
+        async ({ agentId, routineId, serverId }) => {
+          await window.openbot.events.deleteRoutine({ id: routineId, owner: { kind: "agent", id: agentId } }, serverId);
+          await window.openbot.agent.deleteRoutine({ agentId, routineId });
+        },
+        { agentId: main.id, routineId: routine.id, serverId: LOCAL_SERVER_ID },
+      );
+      await notifyQuestion(page).waitFor();
+      await checkDeclinedMorning(page);
+    },
+  );
+
+  await run("Refuse the morning task and get the usual questions", "new-workspace-with-morning-offer", async (page) => {
+    const main = await finishFirstTask(page);
+    await select(page, t("onboarding.chat.phone.no"));
+    await notifyQuestion(page).waitFor();
+    assert.deepEqual(await morningRoutines(page, main.id), []);
+    await checkDeclinedMorning(page);
+  });
 
   await run("Plan everyday tasks and try the weekly task once", "new-workspace", async (page) => {
     const task = "Plan my week";
@@ -2040,7 +2350,7 @@ try {
     await checkChat(page, t("onboarding.chat.goals.customers.label"));
     const inbox = openInbox(page);
     await inbox.waitFor();
-    const review = choice(page, t("onboarding.chat.weekly.review", { name: topic }));
+    const review = weeklyReview(page, topic);
     await review.waitFor();
     const [first, second] = [await inbox.boundingBox(), await review.boundingBox()];
     assert.ok(first && second && first.y < second.y);

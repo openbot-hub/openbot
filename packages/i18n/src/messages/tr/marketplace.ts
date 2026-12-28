@@ -95,6 +95,8 @@ export const messages = {
   "marketplace.app.reconnect": "Yeniden bağlan",
   "marketplace.app.connectNamed": "{name} bağla",
   "marketplace.app.reconnectNamed": "{name} yeniden bağla",
+  "marketplace.app.addAgent": "Ajan ekle",
+  "marketplace.app.addAgentNamed": "{name} için ajan ekle",
   "marketplace.app.connected": "Bağlı",
   "marketplace.app.attention": "Dikkat gerekiyor",
   "marketplace.app.partialTitle": "{name} tamamlanmadı",
@@ -488,7 +490,7 @@ export const messages = {
   "marketplace.plugin.obsidian.prompt.save": "Bu kararı kasamda yeni bir not olarak kaydet.",
   "marketplace.plugin.obsidian.prompt.log": "Bugünkü çalışmanın özetini İş günlüğü notuma ekle.",
   "marketplace.plugin.obsidian.hint.apiKey":
-    "Obsidian'da Settings > Local REST API bölümünü aç ve API anahtarını kopyala.",
+    'Obsidian\'da Ayarlar > Topluluk Eklentileri > Göz at bölümünü aç, ardından Adam Coddington tarafından geliştirilen "Local REST API with MCP" eklentisini yükle ve etkinleştir. API anahtarını eklentinin ayarlarından kopyala.',
   "marketplace.plugin.resend.tagline": "İşlemsel e-posta",
   "marketplace.plugin.resend.description":
     "Resend, ajanların tek bir API üzerinden işlemsel e-posta göndermesine ve teslimatı kontrol etmesine olanak tanır. Resend panosundaki API anahtarı yerel sunucuya tek bir ortam değişkeni olarak aktarılır.",
@@ -1161,7 +1163,7 @@ export const messages = {
   "marketplace.plugin.crustdata.prompt.jobs": "Bu şirket şu anda hangi mühendislik rolleri için işe alım yapıyor?",
   "marketplace.plugin.customerio.tagline": "Müşteri mesajlaşma verileri",
   "marketplace.plugin.customerio.description":
-    "Customer.io, ajanların kullanıcının seçtiği çalışma alanlarında kişileri, segmentleri, kampanyaları, yayınları ve mesaj metriklerini okumasına olanak tanır. Her kullanıcı tarayıcı üzerinden kendi Customer.io hesabında oturum açar ve önce bir yöneticinin hesap için MCP'yi açması gerekir.",
+    "Customer.io, ajanların kullanıcının seçtiği çalışma alanlarında kişileri, segmentleri, kampanyaları, yayınları ve mesaj metriklerini okumasına olanak tanır. Her kullanıcı tarayıcı üzerinden kendi Customer.io hesabında oturum açar ve önce bir yöneticinin hesap için MCP'yi açması gerekir. AB bölgesindeki bir hesap için Customer.io EU uygulamasını kullanın.",
   "marketplace.plugin.customerio.app":
     "Kişiler, segmentler, kampanyalar ve mesaj metrikleri, tarayıcıyla oturum açarak Customer.io'nun MCP sunucusu üzerinden.",
   "marketplace.plugin.customerio.prompt.campaigns":
@@ -1410,9 +1412,9 @@ export const messages = {
   "marketplace.plugin.gitbook.prompt.draftPage": "Mevcut kurulum belgelerinden bir başlangıç sayfası taslağı hazırla.",
   "marketplace.plugin.godaddy.tagline": "Alan adı arama",
   "marketplace.plugin.godaddy.description":
-    "GoDaddy, ajanların alan adlarının müsait olup olmadığını kontrol etmesine ve anahtar kelimelerden veya bir işletme açıklamasından ad önermesine olanak tanır. Yalnızca herkese açık alan adı verilerini okur; alan adı satın alamaz veya DNS değiştiremez. Hesap veya anahtar gerektirmez.",
+    "GoDaddy, ajanların alan adlarının müsait olup olmadığını kontrol etmesine ve anahtar kelimelerden veya bir işletme açıklamasından ad önermesine olanak tanır. Hesap veya anahtar gerektirmez. Bu uygulama kendi GoDaddy alan adlarınızı, posta kutularınızı veya mağazalarınızı açamaz: GoDaddy yalnızca bazı uygulamaların oturum açmasına izin verir ve OpenBot henüz bunlardan biri değildir.",
   "marketplace.plugin.godaddy.app":
-    "Alan adı müsaitlik kontrolleri ve ad önerileri, oturum açmadan GoDaddy MCP sunucusu üzerinden.",
+    "Alan adı müsaitlik kontrolleri ve ad önerileri, oturum açmadan. Kendi GoDaddy hesabınızı açamaz.",
   "marketplace.plugin.godaddy.prompt.availability":
     "northwind-bakery.com müsait mi? .com, .co ve .shop adlarına da bak.",
   "marketplace.plugin.godaddy.prompt.suggest": "Gezgin köpek kuaförlüğü işletmesi için on kısa alan adı öner.",
@@ -2603,6 +2605,25 @@ export const messages = {
     "Web sitemizin bu haftaki ve geçen haftaki trafiğini kanala göre karşılaştır.",
   "marketplace.plugin.plugent.prompt.orders": "Ödemesi yapılmış ama gönderilmemiş mağaza siparişlerini listele.",
   "marketplace.plugin.plugent.prompt.invoices": "KSeF'teki geçen ayın alış faturalarını satıcıya göre özetle.",
+  "marketplace.plugin.customerioEu.tagline": "Müşteri mesajlaşma verileri",
+  "marketplace.plugin.customerioEu.description":
+    "Customer.io EU, ajanların kullanıcının seçtiği çalışma alanlarında kişileri, segmentleri, kampanyaları, yayınları ve mesaj metriklerini okumasına olanak tanır. Her kullanıcı tarayıcı üzerinden AB bölgesindeki kendi Customer.io hesabında oturum açar ve önce bir yöneticinin hesap için MCP'yi açması gerekir. ABD bölgesindeki bir hesap için Customer.io uygulamasını kullanın.",
+  "marketplace.plugin.customerioEu.app":
+    "Kişiler, segmentler, kampanyalar ve mesaj metrikleri, tarayıcıyla oturum açarak Customer.io'nun AB MCP sunucusu üzerinden.",
+  "marketplace.plugin.customerioEu.prompt.campaigns":
+    "Aktif Customer.io kampanyalarım geçen ay nasıl performans gösterdi?",
+  "marketplace.plugin.customerioEu.prompt.segment": "Deneme kullanıcıları segmentinde kaç kişi var?",
+  "marketplace.plugin.customerioEu.prompt.person": "Bu müşterinin profilini ve son mesajlarını göster.",
+  "marketplace.plugin.monid.tagline": "Ücretli web, sosyal medya ve şirket verisi araçları",
+  "marketplace.plugin.monid.description":
+    "Monid, ajanlarınıza birçok sağlayıcının web araması, sosyal medya gönderileri ve şirket verileri gibi veri araçlarını bulup çalıştırabilecekleri tek bir yer sunar. Monid hesabınızla oturum açın. Arama ve fiyat kontrolü ücretsizdir. Bir ajanın çalıştırdığı her ücretli araç Monid bakiyenizi kullanır; bu yüzden önce ajana fiyatı sorun. İstekleriniz Monid üzerinden aracın sağlayıcısına gider.",
+  "marketplace.plugin.monid.app":
+    "Veri araçlarını arama, fiyat kontrolü ve ücretli çalıştırma, tarayıcıyla oturum açarak Monid'in MCP sunucusu üzerinden.",
+  "marketplace.plugin.monid.prompt.price":
+    "Monid ile X gönderilerini okuyan bir araç bul ve bana fiyatını söyle. Aracı çalıştırma.",
+  "marketplace.plugin.monid.prompt.posts":
+    "Monid ile yapay zekâ ajanları hakkındaki son X gönderilerini bul ve özetle. Önce bana fiyatı söyle.",
+  "marketplace.plugin.monid.prompt.tools": "Monid'de hangi şirket verisi araçları var ve her birinin ücreti ne kadar?",
   "marketplace.auth.apiKey": "API anahtarı",
   "marketplace.auth.personalApiKey": "Kişisel API anahtarı",
   "marketplace.auth.createKey": "Anahtar oluştur",
@@ -2657,6 +2678,7 @@ export const messages = {
   "marketplace.skills.github.openName": "{repository} deposunu GitHub'da aç",
   "marketplace.skills.status.notAdded": "Eklenmedi",
   "marketplace.skills.status.on": "Açık: {agents}",
+  "marketplace.skills.status.newAgents": "Yeni ajanlarda açık",
   "marketplace.skills.agentCount": { one: "{count} ajan", other: "{count} ajan" },
   "marketplace.skills.allAgents": "tüm ajanlar",
   "marketplace.skills.agentsTitle": "Ajanlar · {total}",
@@ -2676,6 +2698,11 @@ export const messages = {
   "marketplace.skills.addToAgents": "Ajanlara ekle",
   "marketplace.skills.onOf": "{total} ajandan {have} tanesinde açık",
   "marketplace.skills.chooseAgents": "{name} şu ajanlarda var: {agents}. Ajanları seç",
+  "marketplace.skills.newAgents.choice": "Yeni ajanlara da ekle",
+  "marketplace.skills.newAgents.title": "Yeni ajanlar",
+  "marketplace.skills.newAgents.description": "Sonradan oluşturulan ajanlar bu beceriyi alır",
+  "marketplace.skills.newAgents.inline": "yeni ajanlar",
+  "marketplace.skills.newAgents.removeName": "{name} becerisini yeni ajanlardan kaldır",
   "marketplace.skills.dialog.list": "{name} becerisine sahip ajanlar",
   "marketplace.skills.dialog.search": { one: "{count} ajan içinde ara", other: "{count} ajan içinde ara" },
   "marketplace.skills.dialog.all": { one: "{count} ajan", other: "Tüm {count} ajan" },
@@ -2723,6 +2750,8 @@ export const messages = {
     one: "{name}, {count} ajandan kaldırıldı.",
     other: "{name}, {count} ajandan kaldırıldı.",
   },
+  "marketplace.notice.newAgentsOn": "{name} her yeni ajana eklenir.",
+  "marketplace.notice.newAgentsOff": "{name} artık yeni ajanlara eklenmez.",
   "marketplace.error.skillPartial": "{name} şu ajanlarda değişmedi: {agents}. {reason}",
   "marketplace.error.openLink": "Bağlantı açılırken bir sorun çıktı.",
   "marketplace.error.copyLink": "Bağlantı kopyalanırken bir sorun çıktı.",

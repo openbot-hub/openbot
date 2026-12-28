@@ -66,6 +66,7 @@ export const messages = {
   "workflow.node.stop": "Hentikan",
   "workflow.node.retry": "Coba lagi",
   "workflow.node.failed": "Gagal",
+  "workflow.node.failedAttempt": "Gagal · percobaan {attempt}",
   "workflow.node.runTime": "{seconds} dtk",
   "workflow.node.name": "Nama langkah",
   "workflow.node.stepsDone": { other: "{count} langkah selesai" },
@@ -75,6 +76,9 @@ export const messages = {
   "workflow.node.result.title": "Hasil",
   "workflow.node.result.copy": "Salin hasil",
   "workflow.node.result.empty": "Tidak ada keluaran",
+  "workflow.node.startWait.retry": "{provider} tidak dapat dimulai. OpenBot mencoba lagi pukul {time}.",
+  "workflow.node.startWait.notReady":
+    "{provider} belum siap. Langkah ini dimulai saat {provider} siap. Untuk memeriksanya, buka Penyedia di komputer yang menjalankan OpenBot.",
   "workflow.node.result.inputShortened": "Masukan terlalu panjang. Langkah ini tidak menerima semuanya.",
   "workflow.node.result.yes": "Ya",
   "workflow.node.result.no": "Tidak",
@@ -106,6 +110,7 @@ export const messages = {
   "workflow.agent.run": "Jalankan langkah",
   "workflow.agent.task": "Tugas",
   "workflow.agent.taskPlaceholder": "Beri tahu agen apa yang harus dilakukan",
+  "workflow.agent.runInThread": "Jalankan di utas terpisah",
   "workflow.agent.pill": "Agen: {name}",
   "workflow.agent.choose": "Pilih agen",
   "workflow.agent.removed": "Agen dihapus",
@@ -385,7 +390,7 @@ export const messages = {
   "workflow.github.event.issue.closed": "Isu ditutup",
   "workflow.github.event.issue.labeled": "Isu diberi label",
   "workflow.github.event.pr.opened": "Pull request dibuka",
-  "workflow.github.event.pr.updated": "Commit baru",
+  "workflow.github.event.pr.updated": "Commit di pull request",
   "workflow.github.event.pr.reviewRequested": "Tinjauan diminta",
   "workflow.github.event.pr.reviewSubmitted": "Tinjauan dikirim",
   "workflow.github.event.pr.checksFailed": "Pemeriksaan gagal",
@@ -517,6 +522,8 @@ export const messages = {
   "workflow.canvas.label": "Kanvas alur kerja: {name}",
   "workflow.canvas.untitled": "Alur kerja tanpa judul",
   "workflow.canvas.opening": "Membuka alur kerja…",
+  "workflow.canvas.failed.title": "Alur kerja ini tidak dapat dibuka",
+  "workflow.canvas.failed.open": "Buka {name}",
   "workflow.canvas.updating": "Memperbarui…",
   "workflow.canvas.copyOf": "Salinan {name}",
   "workflow.canvas.step": "Langkah",
@@ -662,6 +669,7 @@ export const messages = {
   "workflow.runs.cancelConfirm": "Batal",
   "workflow.runs.stopRun": "Hentikan {item}",
   "workflow.runs.retryRun": "Coba lagi {item}",
+  "workflow.runs.retriedAt": "Dicoba lagi · {time}",
   "workflow.runs.removeQueued": "Hapus {item}",
   "workflow.runs.next": "Berikutnya",
   "workflow.runs.stopped": "Dihentikan",
@@ -774,7 +782,9 @@ export const messages = {
   "workflow.builder.change.linked": "Terhubung",
   "workflow.page.failed": "OpenBot gagal melakukan tindakan ini. Coba lagi.",
   "workflow.page.needsNewerApp":
-    "Alur kerja ini berisi langkah dari versi OpenBot yang lebih baru. Perbarui OpenBot untuk mengubahnya.",
+    "Alur kerja ini berisi langkah dari versi OpenBot yang lebih baru. Perbarui aplikasi OpenBot di komputer ini untuk mengubahnya.",
+  "workflow.page.needsReload":
+    "Alur kerja ini berisi langkah dari versi OpenBot yang lebih baru. Muat ulang halaman ini untuk mengubahnya.",
   "workflow.page.manageOnly":
     "Untuk mengubah alur kerja ini, Anda memerlukan izin “Dapat mengelola” untuk setiap agennya.",
 } as const satisfies PartialTranslation<typeof source>;

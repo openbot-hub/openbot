@@ -79,6 +79,8 @@ export const messages = {
   "marketplace.app.reconnect": "Opnieuw koppelen",
   "marketplace.app.connectNamed": "{name} koppelen",
   "marketplace.app.reconnectNamed": "{name} opnieuw koppelen",
+  "marketplace.app.addAgent": "Agent toevoegen",
+  "marketplace.app.addAgentNamed": "Agent voor {name} toevoegen",
   "marketplace.app.connected": "Gekoppeld",
   "marketplace.app.attention": "Actie nodig",
   "marketplace.app.partialTitle": "{name} is niet compleet",
@@ -478,7 +480,8 @@ export const messages = {
   "marketplace.plugin.obsidian.prompt.save": "Sla deze beslissing op als nieuwe notitie in mijn kluis.",
   "marketplace.plugin.obsidian.prompt.log":
     "Voeg een samenvatting van het werk van vandaag toe aan mijn notitie Work log.",
-  "marketplace.plugin.obsidian.hint.apiKey": "Open in Obsidian Settings > Local REST API en kopieer de API-sleutel.",
+  "marketplace.plugin.obsidian.hint.apiKey":
+    'Open in Obsidian Instellingen > Communityplug-ins > Doorbladeren en installeer en activeer "Local REST API with MCP" van Adam Coddington. Kopieer de API-sleutel uit de instellingen van de plug-in.',
   "marketplace.plugin.resend.tagline": "Transactionele e-mail",
   "marketplace.plugin.resend.description":
     "Met Resend kunnen agents transactionele e-mail versturen en de bezorging controleren via één API. Een API-sleutel uit het Resend-dashboard gaat als één omgevingsvariabele naar de lokale server.",
@@ -1174,7 +1177,7 @@ export const messages = {
   "marketplace.plugin.crustdata.prompt.jobs": "Voor welke engineeringfuncties zoekt dit bedrijf nu mensen?",
   "marketplace.plugin.customerio.tagline": "Data over klantberichten",
   "marketplace.plugin.customerio.description":
-    "Met Customer.io lezen agents personen, segmenten, campagnes, broadcasts en berichtmetrics in de workspaces die de gebruiker kiest. Elke gebruiker logt via de browser in op een eigen Customer.io-account, en een beheerder moet MCP eerst voor het account inschakelen.",
+    "Met Customer.io lezen agents personen, segmenten, campagnes, broadcasts en berichtmetrics in de workspaces die de gebruiker kiest. Elke gebruiker logt via de browser in op een eigen Customer.io-account, en een beheerder moet MCP eerst voor het account inschakelen. Gebruik voor een account in de EU-regio de app Customer.io EU.",
   "marketplace.plugin.customerio.app":
     "Personen, segmenten, campagnes en berichtmetrics, via de MCP-server van Customer.io met browserlogin.",
   "marketplace.plugin.customerio.prompt.campaigns": "Hoe presteerden mijn actieve Customer.io-campagnes vorige maand?",
@@ -1426,9 +1429,9 @@ export const messages = {
     "Schrijf een concept voor een pagina Aan de slag op basis van de bestaande installatiedocs.",
   "marketplace.plugin.godaddy.tagline": "Zoeken naar domeinnamen",
   "marketplace.plugin.godaddy.description":
-    "Met GoDaddy controleren agents of domeinnamen beschikbaar zijn en stellen ze namen voor op basis van zoekwoorden of een bedrijfsomschrijving. Ze lezen alleen openbare domeindata en kunnen geen domeinen kopen of DNS wijzigen. Er is geen account en geen sleutel nodig.",
+    "Met GoDaddy controleren agents of domeinnamen beschikbaar zijn en stellen ze namen voor op basis van zoekwoorden of een bedrijfsomschrijving. Er is geen account en geen sleutel nodig. Deze app kan je eigen GoDaddy-domeinen, -mailboxen of -winkels niet openen: bij GoDaddy kunnen maar enkele apps inloggen, en OpenBot hoort daar nog niet bij.",
   "marketplace.plugin.godaddy.app":
-    "Beschikbaarheid van domeinen controleren en namen voorstellen, via de GoDaddy MCP-server zonder login.",
+    "Beschikbaarheid van domeinen controleren en namen voorstellen, zonder login. De app kan je eigen GoDaddy-account niet openen.",
   "marketplace.plugin.godaddy.prompt.availability":
     "Is northwind-bakery.com beschikbaar? Controleer ook de namen met .com, .co en .shop.",
   "marketplace.plugin.godaddy.prompt.suggest": "Stel tien korte domeinnamen voor een mobiel hondentrimbedrijf voor.",
@@ -2658,6 +2661,25 @@ export const messages = {
   "marketplace.plugin.plugent.prompt.orders":
     "Geef een lijst van de winkelbestellingen die betaald maar nog niet verzonden zijn.",
   "marketplace.plugin.plugent.prompt.invoices": "Vat de inkoopfacturen van vorige maand uit KSeF samen per verkoper.",
+  "marketplace.plugin.customerioEu.tagline": "Data over klantberichten",
+  "marketplace.plugin.customerioEu.description":
+    "Met Customer.io EU lezen agents personen, segmenten, campagnes, broadcasts en berichtmetrics in de workspaces die de gebruiker kiest. Elke gebruiker logt via de browser in op een eigen Customer.io-account in de EU-regio, en een beheerder moet MCP eerst voor het account inschakelen. Gebruik voor een account in de VS-regio de app Customer.io.",
+  "marketplace.plugin.customerioEu.app":
+    "Personen, segmenten, campagnes en berichtmetrics, via de EU-MCP-server van Customer.io met browserlogin.",
+  "marketplace.plugin.customerioEu.prompt.campaigns":
+    "Hoe presteerden mijn actieve Customer.io-campagnes vorige maand?",
+  "marketplace.plugin.customerioEu.prompt.segment": "Hoeveel mensen zitten er in het segment proefgebruikers?",
+  "marketplace.plugin.customerioEu.prompt.person": "Toon het profiel en de recente berichten van deze klant.",
+  "marketplace.plugin.monid.tagline": "Betaalde datatools voor web, social media en bedrijven",
+  "marketplace.plugin.monid.description":
+    "Monid geeft je agents één plek om datatools van veel aanbieders te vinden en te gebruiken, zoals zoeken op het web, berichten op social media en bedrijfsgegevens. Log in met je Monid-account. Zoeken en prijzen bekijken is gratis. Elke betaalde tool die een agent uitvoert, gebruikt je Monid-saldo, dus vraag de agent eerst naar de prijs. Je verzoeken gaan via Monid naar de aanbieder van de tool.",
+  "marketplace.plugin.monid.app":
+    "Datatools zoeken, prijzen bekijken en tools betaald uitvoeren, via de MCP-server van Monid met browserlogin.",
+  "marketplace.plugin.monid.prompt.price":
+    "Zoek met Monid een tool die X-berichten leest en vertel me de prijs. Voer de tool niet uit.",
+  "marketplace.plugin.monid.prompt.posts":
+    "Zoek met Monid recente X-berichten over AI-agents en vat ze samen. Vertel me eerst de prijs.",
+  "marketplace.plugin.monid.prompt.tools": "Welke tools voor bedrijfsgegevens heeft Monid, en wat kost elke tool?",
   "marketplace.auth.apiKey": "API-sleutel",
   "marketplace.auth.personalApiKey": "Persoonlijke API-sleutel",
   "marketplace.auth.createKey": "Sleutel maken",
@@ -2711,6 +2733,7 @@ export const messages = {
   "marketplace.skills.github.openName": "{repository} openen op GitHub",
   "marketplace.skills.status.notAdded": "Niet toegevoegd",
   "marketplace.skills.status.on": "Aan op {agents}",
+  "marketplace.skills.status.newAgents": "Op nieuwe agents",
   "marketplace.skills.agentCount": { one: "{count} agent", other: "{count} agents" },
   "marketplace.skills.allAgents": "alle agents",
   "marketplace.skills.agentsTitle": "Agents · {total}",
@@ -2730,6 +2753,11 @@ export const messages = {
   "marketplace.skills.addToAgents": "Aan agents toevoegen",
   "marketplace.skills.onOf": "Aan op {have} van {total}",
   "marketplace.skills.chooseAgents": "{name} staat op {agents}. Agents kiezen",
+  "marketplace.skills.newAgents.choice": "Ook aan nieuwe agents toevoegen",
+  "marketplace.skills.newAgents.title": "Nieuwe agents",
+  "marketplace.skills.newAgents.description": "Agents die je later maakt, krijgen deze vaardigheid",
+  "marketplace.skills.newAgents.inline": "nieuwe agents",
+  "marketplace.skills.newAgents.removeName": "{name} verwijderen van nieuwe agents",
   "marketplace.skills.dialog.list": "Agents met {name}",
   "marketplace.skills.dialog.search": { one: "{count} agent doorzoeken", other: "{count} agents doorzoeken" },
   "marketplace.skills.dialog.all": { one: "{count} agent", other: "Alle {count} agents" },
@@ -2781,6 +2809,8 @@ export const messages = {
     one: "{name} verwijderd van {count} agent.",
     other: "{name} verwijderd van {count} agents.",
   },
+  "marketplace.notice.newAgentsOn": "{name} wordt aan elke nieuwe agent toegevoegd.",
+  "marketplace.notice.newAgentsOff": "{name} wordt niet meer aan nieuwe agents toegevoegd.",
   "marketplace.error.skillPartial": "{name} is niet gewijzigd bij deze agents: {agents}. {reason}",
   "marketplace.error.openLink": "Kan de link niet openen.",
   "marketplace.error.copyLink": "Kan de link niet kopiëren.",

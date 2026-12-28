@@ -90,6 +90,8 @@ export const messages = {
   "marketplace.app.reconnect": "Reconectar",
   "marketplace.app.connectNamed": "Conectar {name}",
   "marketplace.app.reconnectNamed": "Reconectar {name}",
+  "marketplace.app.addAgent": "Adicionar agente",
+  "marketplace.app.addAgentNamed": "Adicionar agente para {name}",
   "marketplace.app.connected": "Conectado",
   "marketplace.app.attention": "Requer atenção",
   "marketplace.app.partialTitle": "{name} não está completo",
@@ -489,7 +491,8 @@ export const messages = {
   "marketplace.plugin.obsidian.prompt.recall": "O que minhas notas dizem sobre as decisões deste projeto?",
   "marketplace.plugin.obsidian.prompt.save": "Salve esta decisão como uma nova nota no meu cofre.",
   "marketplace.plugin.obsidian.prompt.log": "Adicione um resumo do trabalho de hoje à minha nota Registro de trabalho.",
-  "marketplace.plugin.obsidian.hint.apiKey": "No Obsidian, abra Settings > Local REST API e copie a chave de API.",
+  "marketplace.plugin.obsidian.hint.apiKey":
+    'No Obsidian, abra Configurações > Plugins da comunidade > Procurar e instale e ative "Local REST API with MCP", de Adam Coddington. Copie a chave de API nas configurações do plugin.',
   "marketplace.plugin.resend.tagline": "E-mail transacional",
   "marketplace.plugin.resend.description":
     "O Resend permite que agentes enviem e-mails transacionais e verifiquem a entrega por uma única API. Uma chave de API do painel do Resend é passada ao servidor local como uma variável de ambiente.",
@@ -1184,7 +1187,7 @@ export const messages = {
   "marketplace.plugin.crustdata.prompt.jobs": "Para quais vagas de engenharia esta empresa está contratando agora?",
   "marketplace.plugin.customerio.tagline": "Dados de mensagens para clientes",
   "marketplace.plugin.customerio.description":
-    "O Customer.io permite que agentes leiam pessoas, segmentos, campanhas, broadcasts e métricas de mensagens nos espaços de trabalho que o usuário escolhe. Cada usuário entra com a própria conta Customer.io pelo navegador, e um administrador precisa ativar o MCP na conta antes.",
+    "O Customer.io permite que agentes leiam pessoas, segmentos, campanhas, broadcasts e métricas de mensagens nos espaços de trabalho que o usuário escolhe. Cada usuário entra com a própria conta Customer.io pelo navegador, e um administrador precisa ativar o MCP na conta antes. Para uma conta na região da UE, use o app Customer.io EU.",
   "marketplace.plugin.customerio.app":
     "Pessoas, segmentos, campanhas e métricas de mensagens, através do servidor MCP do Customer.io com login pelo navegador.",
   "marketplace.plugin.customerio.prompt.campaigns": "Como minhas campanhas ativas do Customer.io foram no mês passado?",
@@ -1438,9 +1441,9 @@ export const messages = {
     "Rascunhe uma página de primeiros passos a partir da documentação de instalação existente.",
   "marketplace.plugin.godaddy.tagline": "Busca de nomes de domínio",
   "marketplace.plugin.godaddy.description":
-    "A GoDaddy permite que agentes verifiquem se nomes de domínio estão disponíveis e sugiram nomes a partir de palavras-chave ou da descrição de um negócio. Ela lê apenas dados públicos de domínios e não pode comprar domínios nem alterar o DNS. Não precisa de conta nem de chave.",
+    "A GoDaddy permite que agentes verifiquem se nomes de domínio estão disponíveis e sugiram nomes a partir de palavras-chave ou da descrição de um negócio. Não precisa de conta nem de chave. Este app não consegue abrir seus próprios domínios, caixas de e-mail ou lojas da GoDaddy: a GoDaddy só permite o login de alguns apps, e o OpenBot ainda não é um deles.",
   "marketplace.plugin.godaddy.app":
-    "Verificação de disponibilidade de domínios e sugestões de nomes, através do servidor MCP da GoDaddy sem login.",
+    "Verificação de disponibilidade de domínios e sugestões de nomes, sem login. Não consegue abrir sua própria conta da GoDaddy.",
   "marketplace.plugin.godaddy.prompt.availability":
     "O northwind-bakery.com está disponível? Verifique também os nomes .com, .co e .shop.",
   "marketplace.plugin.godaddy.prompt.suggest":
@@ -2685,6 +2688,26 @@ export const messages = {
   "marketplace.plugin.plugent.prompt.orders": "Liste os pedidos da loja que foram pagos, mas não enviados.",
   "marketplace.plugin.plugent.prompt.invoices":
     "Resuma por vendedor as notas fiscais de compra do mês passado no KSeF.",
+  "marketplace.plugin.customerioEu.tagline": "Dados de mensagens para clientes",
+  "marketplace.plugin.customerioEu.description":
+    "O Customer.io EU permite que agentes leiam pessoas, segmentos, campanhas, broadcasts e métricas de mensagens nos espaços de trabalho que o usuário escolhe. Cada usuário entra com a própria conta Customer.io na região da UE pelo navegador, e um administrador precisa ativar o MCP na conta antes. Para uma conta na região dos EUA, use o app Customer.io.",
+  "marketplace.plugin.customerioEu.app":
+    "Pessoas, segmentos, campanhas e métricas de mensagens, através do servidor MCP do Customer.io na UE com login pelo navegador.",
+  "marketplace.plugin.customerioEu.prompt.campaigns":
+    "Como minhas campanhas ativas do Customer.io foram no mês passado?",
+  "marketplace.plugin.customerioEu.prompt.segment": "Quantas pessoas há no segmento de usuários em teste?",
+  "marketplace.plugin.customerioEu.prompt.person": "Mostre o perfil e as mensagens recentes deste cliente.",
+  "marketplace.plugin.monid.tagline": "Ferramentas pagas de dados da web, redes sociais e empresas",
+  "marketplace.plugin.monid.description":
+    "O Monid oferece aos seus agentes um só lugar para encontrar e usar ferramentas de dados de vários provedores, como busca na web, posts de redes sociais e dados de empresas. Entre com sua conta Monid. A busca e a consulta de preços são gratuitas. Cada ferramenta paga que um agente executa usa seu saldo do Monid, então pergunte o preço ao agente antes. Suas solicitações passam pelo Monid até o provedor da ferramenta.",
+  "marketplace.plugin.monid.app":
+    "Busca, consulta de preços e uso pago de ferramentas de dados, através do servidor MCP do Monid com login pelo navegador.",
+  "marketplace.plugin.monid.prompt.price":
+    "Use o Monid para encontrar uma ferramenta que lê posts do X. Me diga o preço dela e não a execute.",
+  "marketplace.plugin.monid.prompt.posts":
+    "Encontre com o Monid posts recentes do X sobre agentes de IA e faça um resumo. Me diga o preço antes.",
+  "marketplace.plugin.monid.prompt.tools":
+    "Quais ferramentas de dados de empresas o Monid tem e quanto custa cada uma?",
   "marketplace.auth.apiKey": "Chave de API",
   "marketplace.auth.personalApiKey": "Chave de API pessoal",
   "marketplace.auth.createKey": "Criar uma chave",
@@ -2737,6 +2760,7 @@ export const messages = {
   "marketplace.skills.github.openName": "Abrir {repository} no GitHub",
   "marketplace.skills.status.notAdded": "Não adicionada",
   "marketplace.skills.status.on": "Ativada em {agents}",
+  "marketplace.skills.status.newAgents": "Em agentes novos",
   "marketplace.skills.agentCount": { one: "{count} agente", other: "{count} agentes" },
   "marketplace.skills.allAgents": "todos os agentes",
   "marketplace.skills.agentsTitle": "Agentes · {total}",
@@ -2756,6 +2780,11 @@ export const messages = {
   "marketplace.skills.addToAgents": "Adicionar a agentes",
   "marketplace.skills.onOf": "Ativada em {have} de {total}",
   "marketplace.skills.chooseAgents": "{name} está em {agents}. Escolher agentes",
+  "marketplace.skills.newAgents.choice": "Adicionar também a agentes novos",
+  "marketplace.skills.newAgents.title": "Agentes novos",
+  "marketplace.skills.newAgents.description": "Os agentes criados depois recebem esta habilidade",
+  "marketplace.skills.newAgents.inline": "agentes novos",
+  "marketplace.skills.newAgents.removeName": "Remover {name} dos agentes novos",
   "marketplace.skills.dialog.list": "Agentes com {name}",
   "marketplace.skills.dialog.search": { one: "Pesquisar {count} agente", other: "Pesquisar {count} agentes" },
   "marketplace.skills.dialog.all": { one: "{count} agente", other: "Todos os {count} agentes" },
@@ -2801,6 +2830,8 @@ export const messages = {
     one: "{name} removido de {count} agente.",
     other: "{name} removido de {count} agentes.",
   },
+  "marketplace.notice.newAgentsOn": "{name} é adicionada a cada agente novo.",
+  "marketplace.notice.newAgentsOff": "{name} não é mais adicionada a agentes novos.",
   "marketplace.error.skillPartial": "{name} ficou como estava nestes agentes: {agents}. {reason}",
   "marketplace.error.openLink": "Falha ao abrir o link.",
   "marketplace.error.copyLink": "Falha ao copiar o link.",

@@ -119,6 +119,8 @@ export const messages = {
   "marketplace.app.reconnect": "إعادة الربط",
   "marketplace.app.connectNamed": "ربط {name}",
   "marketplace.app.reconnectNamed": "إعادة ربط {name}",
+  "marketplace.app.addAgent": "إضافة وكيل",
+  "marketplace.app.addAgentNamed": "إضافة وكيل لـ {name}",
   "marketplace.app.connected": "متصل",
   "marketplace.app.attention": "يحتاج إلى انتباه",
   "marketplace.app.partialTitle": "{name} غير مكتمل",
@@ -481,7 +483,8 @@ export const messages = {
   "marketplace.plugin.obsidian.prompt.recall": "ماذا تقول ملاحظاتي عن القرارات في هذا المشروع؟",
   "marketplace.plugin.obsidian.prompt.save": "احفظ هذا القرار كملاحظة جديدة في خزنتي.",
   "marketplace.plugin.obsidian.prompt.log": "أضف ملخصًا لعمل اليوم إلى ملاحظة Work log.",
-  "marketplace.plugin.obsidian.hint.apiKey": "في Obsidian، افتح Settings > Local REST API وانسخ مفتاح API.",
+  "marketplace.plugin.obsidian.hint.apiKey":
+    'في Obsidian، افتح الإعدادات > إضافات المجتمع > تصفّح، ثم ثبّت "Local REST API with MCP" من Adam Coddington وفعّلها. انسخ مفتاح API من إعدادات الإضافة.',
   "marketplace.plugin.resend.tagline": "البريد الإلكتروني للمعاملات",
   "marketplace.plugin.resend.description":
     "يتيح Resend للوكلاء إرسال رسائل البريد الإلكتروني للمعاملات والتحقق من التسليم عبر واجهة API واحدة. يُمرَّر مفتاح API من لوحة تحكم Resend إلى الخادم المحلي كمتغير بيئة واحد.",
@@ -1113,7 +1116,7 @@ export const messages = {
   "marketplace.plugin.crustdata.prompt.jobs": "ما الوظائف الهندسية التي تعلن عنها هذه الشركة الآن؟",
   "marketplace.plugin.customerio.tagline": "بيانات مراسلة العملاء",
   "marketplace.plugin.customerio.description":
-    "يتيح Customer.io للوكلاء قراءة الأشخاص والشرائح والحملات والبث ومقاييس الرسائل في مساحات العمل التي يختارها المستخدم. يسجّل كل مستخدم الدخول إلى حساب Customer.io الخاص به عبر المتصفح، ويجب أن يفعّل أحد المسؤولين MCP للحساب أولًا.",
+    "يتيح Customer.io للوكلاء قراءة الأشخاص والشرائح والحملات والبث ومقاييس الرسائل في مساحات العمل التي يختارها المستخدم. يسجّل كل مستخدم الدخول إلى حساب Customer.io الخاص به عبر المتصفح، ويجب أن يفعّل أحد المسؤولين MCP للحساب أولًا. إذا كان الحساب في منطقة الاتحاد الأوروبي، فاستخدم تطبيق Customer.io EU.",
   "marketplace.plugin.customerio.app":
     "الأشخاص والشرائح والحملات ومقاييس الرسائل، عبر خادم MCP الخاص بـ Customer.io مع تسجيل الدخول عبر المتصفح.",
   "marketplace.plugin.customerio.prompt.campaigns": "كيف كان أداء حملات Customer.io النشطة لدي الشهر الماضي؟",
@@ -1343,9 +1346,9 @@ export const messages = {
   "marketplace.plugin.gitbook.prompt.draftPage": "اكتب مسودة صفحة بدء الاستخدام من وثائق التثبيت الحالية.",
   "marketplace.plugin.godaddy.tagline": "البحث عن أسماء النطاقات",
   "marketplace.plugin.godaddy.description":
-    "يتيح GoDaddy للوكلاء التحقق من توفر أسماء النطاقات واقتراح أسماء من كلمات مفتاحية أو وصف نشاط تجاري. يقرأ بيانات النطاقات العامة فقط ولا يستطيع شراء النطاقات ولا تغيير DNS. لا يحتاج إلى حساب ولا إلى مفتاح.",
+    "يتيح GoDaddy للوكلاء التحقق من توفر أسماء النطاقات واقتراح أسماء من كلمات مفتاحية أو وصف نشاط تجاري. لا يحتاج إلى حساب ولا إلى مفتاح. لا يستطيع هذا التطبيق فتح نطاقاتك أو صناديق بريدك أو متاجرك على GoDaddy: لا يسمح GoDaddy بتسجيل الدخول إلا لبعض التطبيقات، وOpenBot ليس واحدًا منها بعد.",
   "marketplace.plugin.godaddy.app":
-    "التحقق من توفر النطاقات واقتراح الأسماء، عبر خادم MCP الخاص بـ GoDaddy دون تسجيل دخول.",
+    "التحقق من توفر النطاقات واقتراح الأسماء، دون تسجيل دخول. لا يستطيع فتح حسابك على GoDaddy.",
   "marketplace.plugin.godaddy.prompt.availability":
     "هل northwind-bakery.com متاح؟ تحقق أيضًا من الأسماء بامتدادات .com و.co و.shop.",
   "marketplace.plugin.godaddy.prompt.suggest": "اقترح عشرة أسماء نطاقات قصيرة لنشاط تجميل الكلاب المتنقل.",
@@ -2457,6 +2460,23 @@ export const messages = {
   "marketplace.plugin.plugent.prompt.traffic": "قارن زيارات موقعنا حسب القناة بين هذا الأسبوع والأسبوع الماضي.",
   "marketplace.plugin.plugent.prompt.orders": "اعرض طلبات المتجر المدفوعة التي لم تُشحن.",
   "marketplace.plugin.plugent.prompt.invoices": "لخّص فواتير مشتريات الشهر الماضي من KSeF حسب البائع.",
+  "marketplace.plugin.customerioEu.tagline": "بيانات مراسلة العملاء",
+  "marketplace.plugin.customerioEu.description":
+    "يتيح Customer.io EU للوكلاء قراءة الأشخاص والشرائح والحملات والبث ومقاييس الرسائل في مساحات العمل التي يختارها المستخدم. يسجّل كل مستخدم الدخول إلى حساب Customer.io الخاص به في منطقة الاتحاد الأوروبي عبر المتصفح، ويجب أن يفعّل أحد المسؤولين MCP للحساب أولًا. إذا كان الحساب في منطقة الولايات المتحدة، فاستخدم تطبيق Customer.io.",
+  "marketplace.plugin.customerioEu.app":
+    "الأشخاص والشرائح والحملات ومقاييس الرسائل، عبر خادم MCP الأوروبي الخاص بـ Customer.io مع تسجيل الدخول عبر المتصفح.",
+  "marketplace.plugin.customerioEu.prompt.campaigns": "كيف كان أداء حملات Customer.io النشطة لدي الشهر الماضي؟",
+  "marketplace.plugin.customerioEu.prompt.segment": "كم شخصًا في شريحة مستخدمي الفترة التجريبية؟",
+  "marketplace.plugin.customerioEu.prompt.person": "اعرض الملف الشخصي وآخر رسائل هذا العميل.",
+  "marketplace.plugin.monid.tagline": "أدوات بيانات مدفوعة للويب والشبكات الاجتماعية والشركات",
+  "marketplace.plugin.monid.description":
+    "يمنح Monid وكلاءك مكانًا واحدًا للعثور على أدوات البيانات من مزوّدين كثيرين وتشغيلها، مثل البحث في الويب ومنشورات الشبكات الاجتماعية وبيانات الشركات. سجّل الدخول بحسابك على Monid. البحث والتحقق من الأسعار مجانيان. تستهلك كل أداة مدفوعة يشغّلها الوكيل من رصيدك على Monid، لذا اطلب من الوكيل السعر أولًا. تمر طلباتك عبر Monid إلى مزوّد الأداة.",
+  "marketplace.plugin.monid.app":
+    "البحث عن أدوات البيانات والتحقق من أسعارها وتشغيلها مقابل رسوم، عبر خادم MCP الخاص بـ Monid مع تسجيل الدخول عبر المتصفح.",
+  "marketplace.plugin.monid.prompt.price": "استخدم Monid للعثور على أداة تقرأ منشورات X وأخبرني بسعرها. لا تشغّلها.",
+  "marketplace.plugin.monid.prompt.posts":
+    "ابحث باستخدام Monid عن منشورات حديثة على X حول وكلاء الذكاء الاصطناعي ولخّصها. أخبرني بالسعر أولًا.",
+  "marketplace.plugin.monid.prompt.tools": "ما أدوات بيانات الشركات المتوفرة في Monid، وكم تكلفة كل منها؟",
   "marketplace.auth.apiKey": "مفتاح API",
   "marketplace.auth.personalApiKey": "مفتاح API شخصي",
   "marketplace.auth.createKey": "إنشاء مفتاح",
@@ -2517,6 +2537,7 @@ export const messages = {
   "marketplace.skills.github.openName": "فتح {repository} على GitHub",
   "marketplace.skills.status.notAdded": "غير مضافة",
   "marketplace.skills.status.on": "على {agents}",
+  "marketplace.skills.status.newAgents": "على الوكلاء الجدد",
   "marketplace.skills.agentCount": {
     zero: "لا وكلاء",
     one: "وكيل واحد",
@@ -2547,6 +2568,11 @@ export const messages = {
   "marketplace.skills.addToAgents": "إضافة إلى الوكلاء",
   "marketplace.skills.onOf": "على {have} من {total}",
   "marketplace.skills.chooseAgents": "{name} موجودة على {agents}. اختر الوكلاء",
+  "marketplace.skills.newAgents.choice": "إضافة إلى الوكلاء الجدد أيضًا",
+  "marketplace.skills.newAgents.title": "الوكلاء الجدد",
+  "marketplace.skills.newAgents.description": "يحصل الوكلاء المُنشَؤون لاحقًا على هذه المهارة",
+  "marketplace.skills.newAgents.inline": "الوكلاء الجدد",
+  "marketplace.skills.newAgents.removeName": "إزالة {name} من الوكلاء الجدد",
   "marketplace.skills.dialog.list": "الوكلاء الذين لديهم {name}",
   "marketplace.skills.dialog.search": {
     zero: "البحث في لا وكلاء",
@@ -2646,6 +2672,8 @@ export const messages = {
     many: "أُزيلت {name} من {count} وكيلًا.",
     other: "أُزيلت {name} من {count} وكيل.",
   },
+  "marketplace.notice.newAgentsOn": "تُضاف {name} إلى كل وكيل جديد.",
+  "marketplace.notice.newAgentsOff": "لم تعد {name} تُضاف إلى الوكلاء الجدد.",
   "marketplace.error.skillPartial": "لم تتغير {name} على هؤلاء الوكلاء: {agents}. {reason}",
 
   "marketplace.error.openLink": "تعذّر فتح الرابط.",

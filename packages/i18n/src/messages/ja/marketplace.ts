@@ -85,6 +85,8 @@ export const messages = {
   "marketplace.app.reconnect": "再接続",
   "marketplace.app.connectNamed": "{name} を接続",
   "marketplace.app.reconnectNamed": "{name} を再接続",
+  "marketplace.app.addAgent": "エージェントを追加",
+  "marketplace.app.addAgentNamed": "{name} のエージェントを追加",
   "marketplace.app.connected": "接続済み",
   "marketplace.app.attention": "対応が必要",
   "marketplace.app.partialTitle": "{name} は完了していません",
@@ -490,7 +492,7 @@ export const messages = {
   "marketplace.plugin.obsidian.prompt.save": "この決定を保管庫に新しいノートとして保存してください。",
   "marketplace.plugin.obsidian.prompt.log": "今日の作業のまとめを「作業ログ」ノートに追加してください。",
   "marketplace.plugin.obsidian.hint.apiKey":
-    "Obsidian で Settings > Local REST API を開き、API キーをコピーしてください。",
+    "Obsidian で 設定 > コミュニティプラグイン > 閲覧 を開き、Adam Coddington の「Local REST API with MCP」をインストールして有効にしてください。その後、プラグインの設定から API キーをコピーしてください。",
   "marketplace.plugin.resend.tagline": "トランザクションメール",
   "marketplace.plugin.resend.description":
     "Resend を使うと、エージェントは 1 つの API でトランザクションメールを送信し、配信を確認できます。Resend ダッシュボードの API キーは、1 つの環境変数としてローカルサーバーに渡されます。",
@@ -1184,7 +1186,7 @@ export const messages = {
   "marketplace.plugin.crustdata.prompt.jobs": "この会社は今、どんなエンジニアの職種を募集していますか？",
   "marketplace.plugin.customerio.tagline": "顧客向けメッセージのデータ",
   "marketplace.plugin.customerio.description":
-    "Customer.io を使うと、エージェントはユーザーが選んだワークスペースで、人、セグメント、キャンペーン、ブロードキャスト、メッセージの指標を読み取れます。各ユーザーはブラウザーで自分の Customer.io アカウントにサインインします。先に管理者が、アカウントで MCP をオンにする必要があります。",
+    "Customer.io を使うと、エージェントはユーザーが選んだワークスペースで、人、セグメント、キャンペーン、ブロードキャスト、メッセージの指標を読み取れます。各ユーザーはブラウザーで自分の Customer.io アカウントにサインインします。先に管理者が、アカウントで MCP をオンにする必要があります。EU リージョンのアカウントでは、Customer.io EU アプリを使ってください。",
   "marketplace.plugin.customerio.app":
     "人、セグメント、キャンペーン、メッセージの指標を、ブラウザーでサインインする Customer.io の MCP サーバーで提供します。",
   "marketplace.plugin.customerio.prompt.campaigns": "稼働中の私の Customer.io のキャンペーンは、先月どうでしたか？",
@@ -1440,9 +1442,9 @@ export const messages = {
     "既存のインストール手順のドキュメントから、「はじめに」のページを下書きしてください。",
   "marketplace.plugin.godaddy.tagline": "ドメイン名の検索",
   "marketplace.plugin.godaddy.description":
-    "GoDaddy を使うと、エージェントはドメイン名が取得できるかを確認し、キーワードや事業の説明から名前を提案できます。読み取るのは公開されているドメインのデータだけで、ドメインの購入や DNS の変更はできません。アカウントもキーも不要です。",
+    "GoDaddy を使うと、エージェントはドメイン名が取得できるかを確認し、キーワードや事業の説明から名前を提案できます。アカウントもキーも不要です。このアプリでは、自分の GoDaddy のドメイン、メールボックス、ストアは開けません。GoDaddy は一部のアプリにだけサインインを許可していて、OpenBot はまだその対象ではありません。",
   "marketplace.plugin.godaddy.app":
-    "ドメインの空き状況の確認と名前の提案を、サインイン不要の GoDaddy MCP サーバーで提供します。",
+    "ドメインの空き状況の確認と名前の提案を、サインインなしで提供します。自分の GoDaddy アカウントは開けません。",
   "marketplace.plugin.godaddy.prompt.availability":
     "northwind-bakery.com は取得できますか？.co や .shop のドメイン名も確認してください。",
   "marketplace.plugin.godaddy.prompt.suggest": "犬の出張トリミング事業向けに、短いドメイン名を 10 個提案してください。",
@@ -2667,6 +2669,25 @@ export const messages = {
   "marketplace.plugin.plugent.prompt.traffic": "ウェブサイトのチャネル別トラフィックを、今週と先週で比較してください。",
   "marketplace.plugin.plugent.prompt.orders": "支払い済みでまだ発送していないショップの注文を一覧にしてください。",
   "marketplace.plugin.plugent.prompt.invoices": "KSeF の先月の仕入請求書を、販売者ごとにまとめてください。",
+  "marketplace.plugin.customerioEu.tagline": "顧客向けメッセージのデータ",
+  "marketplace.plugin.customerioEu.description":
+    "Customer.io EU を使うと、エージェントはユーザーが選んだワークスペースで、人、セグメント、キャンペーン、ブロードキャスト、メッセージの指標を読み取れます。各ユーザーはブラウザーで、EU リージョンにある自分の Customer.io アカウントにサインインします。先に管理者が、アカウントで MCP をオンにする必要があります。米国リージョンのアカウントでは、Customer.io アプリを使ってください。",
+  "marketplace.plugin.customerioEu.app":
+    "人、セグメント、キャンペーン、メッセージの指標を、ブラウザーでサインインする Customer.io の EU 向け MCP サーバーで提供します。",
+  "marketplace.plugin.customerioEu.prompt.campaigns": "稼働中の私の Customer.io のキャンペーンは、先月どうでしたか？",
+  "marketplace.plugin.customerioEu.prompt.segment": "トライアルユーザーのセグメントには、何人いますか？",
+  "marketplace.plugin.customerioEu.prompt.person": "この顧客のプロフィールと最近のメッセージを見せてください。",
+  "marketplace.plugin.monid.tagline": "Web、SNS、企業データの有料ツール",
+  "marketplace.plugin.monid.description":
+    "Monid を使うと、エージェントは Web 検索、SNS の投稿、企業データなど、多くの提供元のデータツールを 1 か所で探して実行できます。自分の Monid アカウントでサインインしてください。検索と価格の確認は無料です。エージェントが有料ツールを実行するたびに Monid の残高が使われるため、先にエージェントに価格を聞いてください。リクエストは Monid を経由してツールの提供元に送られます。",
+  "marketplace.plugin.monid.app":
+    "データツールの検索、価格の確認、有料での実行を、ブラウザーでサインインする Monid の MCP サーバーで提供します。",
+  "marketplace.plugin.monid.prompt.price":
+    "Monid で X の投稿を読み取るツールを探して、価格を教えてください。実行はしないでください。",
+  "marketplace.plugin.monid.prompt.posts":
+    "Monid で AI エージェントに関する最近の X の投稿を探して、要約してください。先に価格を教えてください。",
+  "marketplace.plugin.monid.prompt.tools":
+    "Monid にはどんな企業データのツールがありますか？それぞれの料金はいくらですか？",
   "marketplace.auth.apiKey": "API キー",
   "marketplace.auth.personalApiKey": "個人用 API キー",
   "marketplace.auth.createKey": "キーを作成",
@@ -2721,6 +2742,7 @@ export const messages = {
   "marketplace.skills.github.openName": "GitHub で {repository} を開く",
   "marketplace.skills.status.notAdded": "未追加",
   "marketplace.skills.status.on": "{agents} でオン",
+  "marketplace.skills.status.newAgents": "新しいエージェントでオン",
   "marketplace.skills.agentCount": { other: "エージェント {count} 件" },
   "marketplace.skills.allAgents": "すべてのエージェント",
   "marketplace.skills.agentsTitle": "エージェント · {total}",
@@ -2737,6 +2759,11 @@ export const messages = {
   "marketplace.skills.addToAgents": "エージェントに追加",
   "marketplace.skills.onOf": "{total} 件中 {have} 件でオン",
   "marketplace.skills.chooseAgents": "{name} は {agents} にあります。エージェントを選択",
+  "marketplace.skills.newAgents.choice": "新しいエージェントにも追加",
+  "marketplace.skills.newAgents.title": "新しいエージェント",
+  "marketplace.skills.newAgents.description": "今後作成するエージェントにこのスキルが追加されます",
+  "marketplace.skills.newAgents.inline": "新しいエージェント",
+  "marketplace.skills.newAgents.removeName": "新しいエージェントから {name} を削除",
   "marketplace.skills.dialog.list": "{name} を持つエージェント",
   "marketplace.skills.dialog.search": { other: "エージェント {count} 件を検索" },
   "marketplace.skills.dialog.all": { other: "すべてのエージェント ({count} 件)" },
@@ -2773,6 +2800,8 @@ export const messages = {
   "marketplace.notice.serverRemoved": "{name} を削除しました。",
   "marketplace.notice.skillInstalled": { other: "{name} をエージェント {count} 件にインストールしました。" },
   "marketplace.notice.skillRemoved": { other: "{name} をエージェント {count} 件から削除しました。" },
+  "marketplace.notice.newAgentsOn": "{name} は新しいエージェントごとに追加されます。",
+  "marketplace.notice.newAgentsOff": "{name} は新しいエージェントに追加されなくなりました。",
   "marketplace.error.skillPartial": "次のエージェントでは {name} が変更されませんでした: {agents}。{reason}",
 
   "marketplace.error.openLink": "リンクを開けませんでした。",

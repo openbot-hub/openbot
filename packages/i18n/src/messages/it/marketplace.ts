@@ -101,6 +101,8 @@ export const messages = {
   "marketplace.app.reconnect": "Riconnetti",
   "marketplace.app.connectNamed": "Connetti {name}",
   "marketplace.app.reconnectNamed": "Riconnetti {name}",
+  "marketplace.app.addAgent": "Aggiungi agente",
+  "marketplace.app.addAgentNamed": "Aggiungi agente per {name}",
   "marketplace.app.connected": "Connesso",
   "marketplace.app.attention": "Da controllare",
 
@@ -505,7 +507,8 @@ export const messages = {
   "marketplace.plugin.obsidian.prompt.save": "Salva questa decisione come nuova nota nel mio vault.",
   "marketplace.plugin.obsidian.prompt.log":
     "Aggiungi un riepilogo del lavoro di oggi alla mia nota Registro di lavoro.",
-  "marketplace.plugin.obsidian.hint.apiKey": "In Obsidian, apri Settings > Local REST API e copia la chiave API.",
+  "marketplace.plugin.obsidian.hint.apiKey":
+    'In Obsidian, apri Impostazioni > Plugin della comunità > Sfoglia, poi installa e attiva "Local REST API with MCP" di Adam Coddington. Copia la chiave API dalle impostazioni del plugin.',
   "marketplace.plugin.resend.tagline": "Email di tipo transazionale",
   "marketplace.plugin.resend.description":
     "Resend permette agli agenti di inviare email transazionali e controllarne la consegna tramite un'unica API. Una chiave API dalla dashboard di Resend viene passata al server locale come un'unica variabile d'ambiente.",
@@ -1220,7 +1223,7 @@ export const messages = {
   "marketplace.plugin.crustdata.prompt.jobs": "Per quali ruoli di ingegneria sta assumendo ora questa azienda?",
   "marketplace.plugin.customerio.tagline": "Dati sui messaggi ai clienti",
   "marketplace.plugin.customerio.description":
-    "Customer.io permette agli agenti di leggere persone, segmenti, campagne, broadcast e metriche dei messaggi nei workspace scelti dall'utente. Ogni utente accede al proprio account Customer.io dal browser e un amministratore deve prima attivare MCP per l'account.",
+    "Customer.io permette agli agenti di leggere persone, segmenti, campagne, broadcast e metriche dei messaggi nei workspace scelti dall'utente. Ogni utente accede al proprio account Customer.io dal browser e un amministratore deve prima attivare MCP per l'account. Per un account nella regione UE, usa l'app Customer.io EU.",
   "marketplace.plugin.customerio.app":
     "Persone, segmenti, campagne e metriche dei messaggi, tramite il server MCP di Customer.io con accesso dal browser.",
   "marketplace.plugin.customerio.prompt.campaigns":
@@ -1481,9 +1484,9 @@ export const messages = {
     "Scrivi la bozza di una pagina di introduzione partendo dalla documentazione di installazione esistente.",
   "marketplace.plugin.godaddy.tagline": "Ricerca di nomi di dominio",
   "marketplace.plugin.godaddy.description":
-    "GoDaddy permette agli agenti di controllare se i nomi di dominio sono disponibili e di suggerire nomi da parole chiave o dalla descrizione di un'attività. Legge solo dati pubblici sui domini e non può comprare domini né cambiare il DNS. Non richiede né account né chiave.",
+    "GoDaddy permette agli agenti di controllare se i nomi di dominio sono disponibili e di suggerire nomi da parole chiave o dalla descrizione di un'attività. Non richiede né account né chiave. Questa app non può aprire i tuoi domini, le tue caselle di posta o i tuoi negozi GoDaddy: GoDaddy permette l'accesso solo ad alcune app e OpenBot non è ancora tra queste.",
   "marketplace.plugin.godaddy.app":
-    "Controllo della disponibilità dei domini e suggerimenti di nomi, tramite il server MCP di GoDaddy senza accesso.",
+    "Controllo della disponibilità dei domini e suggerimenti di nomi, senza accesso. Non può aprire il tuo account GoDaddy.",
   "marketplace.plugin.godaddy.prompt.availability":
     "northwind-bakery.com è disponibile? Controlla anche i nomi .com, .co e .shop.",
   "marketplace.plugin.godaddy.prompt.suggest":
@@ -2748,6 +2751,25 @@ export const messages = {
   "marketplace.plugin.plugent.prompt.orders": "Elenca gli ordini del negozio pagati ma non spediti.",
   "marketplace.plugin.plugent.prompt.invoices":
     "Riassumi per venditore le fatture di acquisto del mese scorso da KSeF.",
+  "marketplace.plugin.customerioEu.tagline": "Dati sui messaggi ai clienti",
+  "marketplace.plugin.customerioEu.description":
+    "Customer.io EU permette agli agenti di leggere persone, segmenti, campagne, broadcast e metriche dei messaggi nei workspace scelti dall'utente. Ogni utente accede al proprio account Customer.io nella regione UE dal browser e un amministratore deve prima attivare MCP per l'account. Per un account nella regione USA, usa l'app Customer.io.",
+  "marketplace.plugin.customerioEu.app":
+    "Persone, segmenti, campagne e metriche dei messaggi, tramite il server MCP di Customer.io per l'UE con accesso dal browser.",
+  "marketplace.plugin.customerioEu.prompt.campaigns":
+    "Come sono andate il mese scorso le mie campagne Customer.io attive?",
+  "marketplace.plugin.customerioEu.prompt.segment": "Quante persone ci sono nel segmento degli utenti in prova?",
+  "marketplace.plugin.customerioEu.prompt.person": "Mostrami il profilo e i messaggi recenti di questo cliente.",
+  "marketplace.plugin.monid.tagline": "Strumenti a pagamento per dati web, social e aziendali",
+  "marketplace.plugin.monid.description":
+    "Monid offre ai tuoi agenti un unico posto per trovare e usare strumenti di dati di molti fornitori, come ricerca web, post sui social media e dati aziendali. Accedi con il tuo account Monid. La ricerca e il controllo dei prezzi sono gratuiti. Ogni strumento a pagamento che un agente esegue usa il tuo saldo Monid, quindi chiedi prima il prezzo all'agente. Le tue richieste passano da Monid al fornitore dello strumento.",
+  "marketplace.plugin.monid.app":
+    "Ricerca, controllo dei prezzi e uso a pagamento di strumenti di dati, tramite il server MCP di Monid con accesso dal browser.",
+  "marketplace.plugin.monid.prompt.price":
+    "Usa Monid per trovare uno strumento che legge i post di X e dimmi il prezzo. Non eseguirlo.",
+  "marketplace.plugin.monid.prompt.posts":
+    "Trova con Monid i post recenti di X sugli agenti IA e riassumili. Dimmi prima il prezzo.",
+  "marketplace.plugin.monid.prompt.tools": "Quali strumenti per i dati aziendali ha Monid, e quanto costa ciascuno?",
   "marketplace.auth.apiKey": "Chiave API",
   "marketplace.auth.personalApiKey": "Chiave API personale",
   "marketplace.auth.createKey": "Genera una chiave",
@@ -2803,6 +2825,7 @@ export const messages = {
   "marketplace.skills.github.openName": "Apri {repository} su GitHub",
   "marketplace.skills.status.notAdded": "Non aggiunta",
   "marketplace.skills.status.on": "Attiva su {agents}",
+  "marketplace.skills.status.newAgents": "Sui nuovi agenti",
   "marketplace.skills.agentCount": { one: "{count} agente", other: "{count} agenti" },
   "marketplace.skills.allAgents": "tutti gli agenti",
   "marketplace.skills.agentsTitle": "Agenti · {total}",
@@ -2822,6 +2845,11 @@ export const messages = {
   "marketplace.skills.addToAgents": "Aggiungi agli agenti",
   "marketplace.skills.onOf": "Attiva su {have} di {total}",
   "marketplace.skills.chooseAgents": "{name} è su {agents}. Scegli gli agenti",
+  "marketplace.skills.newAgents.choice": "Aggiungi anche ai nuovi agenti",
+  "marketplace.skills.newAgents.title": "Nuovi agenti",
+  "marketplace.skills.newAgents.description": "Gli agenti creati in seguito ricevono questa skill",
+  "marketplace.skills.newAgents.inline": "nuovi agenti",
+  "marketplace.skills.newAgents.removeName": "Rimuovi {name} dai nuovi agenti",
   "marketplace.skills.dialog.list": "Agenti con {name}",
   "marketplace.skills.dialog.search": { one: "Cerca tra {count} agente", other: "Cerca tra {count} agenti" },
   "marketplace.skills.dialog.all": { one: "{count} agente", other: "Tutti i {count} agenti" },
@@ -2871,6 +2899,8 @@ export const messages = {
     many: "{name} è stata rimossa da {count} di agenti.",
     other: "{name} è stata rimossa da {count} agenti.",
   },
+  "marketplace.notice.newAgentsOn": "{name} viene aggiunta a ogni nuovo agente.",
+  "marketplace.notice.newAgentsOff": "{name} non viene più aggiunta ai nuovi agenti.",
   "marketplace.error.skillPartial": "Per questi agenti {name} è rimasta invariata: {agents}. {reason}",
   "marketplace.error.openLink": "Il link non si è aperto.",
   "marketplace.error.copyLink": "Il link non è stato copiato.",

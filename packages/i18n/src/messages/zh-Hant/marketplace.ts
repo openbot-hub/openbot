@@ -88,6 +88,8 @@ export const messages = {
   "marketplace.app.reconnect": "重新接入",
   "marketplace.app.connectNamed": "接入 {name}",
   "marketplace.app.reconnectNamed": "重新接入 {name}",
+  "marketplace.app.addAgent": "新增助手",
+  "marketplace.app.addAgentNamed": "為 {name} 新增助手",
   "marketplace.app.connected": "已接入",
   "marketplace.app.attention": "需要處理",
 
@@ -431,7 +433,8 @@ export const messages = {
   "marketplace.plugin.obsidian.prompt.recall": "我的筆記裡關於這個專案的決定是怎麼寫的？",
   "marketplace.plugin.obsidian.prompt.save": "把這個決定作為新筆記儲存到我的儲存庫。",
   "marketplace.plugin.obsidian.prompt.log": "把今天工作的總結新增到我的「工作日誌」筆記中。",
-  "marketplace.plugin.obsidian.hint.apiKey": "在 Obsidian 中開啟 Settings > Local REST API，然後複製 API 金鑰。",
+  "marketplace.plugin.obsidian.hint.apiKey":
+    "在 Obsidian 中開啟 設定 > 社群外掛 > 瀏覽，安裝並啟用 Adam Coddington 的「Local REST API with MCP」。然後從該外掛的設定中複製 API 金鑰。",
   "marketplace.plugin.resend.tagline": "事務郵件",
   "marketplace.plugin.resend.description":
     "Resend 讓智慧體通過一個 API 傳送事務郵件並檢查送達情況。Resend 控制台中的 API 金鑰會作為一個環境變數傳給本機伺服器。",
@@ -996,7 +999,7 @@ export const messages = {
   "marketplace.plugin.crustdata.prompt.jobs": "這家公司現在在招哪些工程崗位？",
   "marketplace.plugin.customerio.tagline": "客戶訊息資料",
   "marketplace.plugin.customerio.description":
-    "Customer.io 讓助手可以在使用者選擇的工作區中讀取人員、細分、活動、廣播和訊息指標。每位使用者透過瀏覽器登入自己的 Customer.io 帳戶，並且管理員必須先為該帳戶開啟 MCP。",
+    "Customer.io 讓助手可以在使用者選擇的工作區中讀取人員、細分、活動、廣播和訊息指標。每位使用者透過瀏覽器登入自己的 Customer.io 帳戶，並且管理員必須先為該帳戶開啟 MCP。如果帳戶位於歐盟區域，請使用 Customer.io EU 應用。",
   "marketplace.plugin.customerio.app": "透過 Customer.io 的 MCP 伺服器，用瀏覽器登入後檢視人員、細分、活動和訊息指標。",
   "marketplace.plugin.customerio.prompt.campaigns": "我進行中的 Customer.io 活動上個月表現如何？",
   "marketplace.plugin.customerio.prompt.segment": "試用使用者細分裡有多少人？",
@@ -1201,8 +1204,8 @@ export const messages = {
   "marketplace.plugin.gitbook.prompt.draftPage": "根據現有的安裝文件，起草一個入門指南頁面。",
   "marketplace.plugin.godaddy.tagline": "域名搜尋",
   "marketplace.plugin.godaddy.description":
-    "GoDaddy 讓助手可以檢查域名是否可用，並根據關鍵詞或業務描述推薦名稱。它只讀取公開的域名資料，不能購買域名或更改 DNS。不需要帳戶，也不需要金鑰。",
-  "marketplace.plugin.godaddy.app": "透過 GoDaddy MCP 伺服器檢查域名可用性並推薦名稱，無需登入。",
+    "GoDaddy 讓助手可以檢查域名是否可用，並根據關鍵詞或業務描述推薦名稱。不需要帳戶，也不需要金鑰。該應用無法開啟你自己的 GoDaddy 域名、電子郵件或商店：GoDaddy 只允許部分應用登入，OpenBot 目前還不在其中。",
+  "marketplace.plugin.godaddy.app": "檢查域名可用性並推薦名稱，無需登入。無法開啟你自己的 GoDaddy 帳戶。",
   "marketplace.plugin.godaddy.prompt.availability": "northwind-bakery.com 可用嗎？也查一下 .com、.co 和 .shop 的域名。",
   "marketplace.plugin.godaddy.prompt.suggest": "為一家上門狗狗美容的生意推薦十個簡短的域名。",
   "marketplace.plugin.godaddy.prompt.compare":
@@ -2170,6 +2173,21 @@ export const messages = {
   "marketplace.plugin.plugent.prompt.traffic": "按渠道比較我們網站本週和上週的流量。",
   "marketplace.plugin.plugent.prompt.orders": "列出已付款但未發貨的店鋪訂單。",
   "marketplace.plugin.plugent.prompt.invoices": "按賣家彙總 KSeF 中上個月的採購發票。",
+  "marketplace.plugin.customerioEu.tagline": "客戶訊息資料",
+  "marketplace.plugin.customerioEu.description":
+    "Customer.io EU 讓助手可以在使用者選擇的工作區中讀取人員、細分、活動、廣播和訊息指標。每位使用者透過瀏覽器登入自己在歐盟區域的 Customer.io 帳戶，並且管理員必須先為該帳戶開啟 MCP。如果帳戶位於美國區域，請使用 Customer.io 應用。",
+  "marketplace.plugin.customerioEu.app":
+    "透過 Customer.io 的歐盟 MCP 伺服器，用瀏覽器登入後檢視人員、細分、活動和訊息指標。",
+  "marketplace.plugin.customerioEu.prompt.campaigns": "我進行中的 Customer.io 活動上個月表現如何？",
+  "marketplace.plugin.customerioEu.prompt.segment": "試用使用者細分裡有多少人？",
+  "marketplace.plugin.customerioEu.prompt.person": "顯示這位客戶的資料和最近的訊息。",
+  "marketplace.plugin.monid.tagline": "付費的網路、社群媒體和公司資料工具",
+  "marketplace.plugin.monid.description":
+    "Monid 讓你的助手可以在一個地方查詢並執行眾多供應商的資料工具，例如網頁搜尋、社群媒體貼文和公司資料。請用你的 Monid 帳戶登入。搜尋和查詢價格免費。助手每次執行付費工具都會使用你的 Monid 餘額，所以請先向助手詢問價格。你的請求會經由 Monid 傳送給該工具的供應商。",
+  "marketplace.plugin.monid.app": "透過 Monid 的 MCP 伺服器，用瀏覽器登入後搜尋資料工具、查詢價格並付費執行。",
+  "marketplace.plugin.monid.prompt.price": "用 Monid 找一個能讀取 X 貼文的工具，並告訴我價格。不要執行它。",
+  "marketplace.plugin.monid.prompt.posts": "用 Monid 查詢最近關於 AI 智慧體的 X 貼文並總結。先告訴我價格。",
+  "marketplace.plugin.monid.prompt.tools": "Monid 有哪些公司資料工具？每個工具的費用是多少？",
   "marketplace.auth.apiKey": "API 金鑰",
   "marketplace.auth.personalApiKey": "個人版 API 金鑰",
   "marketplace.auth.createKey": "生成金鑰",
@@ -2221,6 +2239,7 @@ export const messages = {
   "marketplace.skills.github.openName": "在 GitHub 上開啟 {repository}",
   "marketplace.skills.status.notAdded": "未新增",
   "marketplace.skills.status.on": "已開啟：{agents}",
+  "marketplace.skills.status.newAgents": "已對新助手開啟",
   "marketplace.skills.agentCount": { other: "{count} 個助手" },
   "marketplace.skills.allAgents": "所有助手",
   "marketplace.skills.agentsTitle": "助手 · {total}",
@@ -2237,6 +2256,11 @@ export const messages = {
   "marketplace.skills.addToAgents": "新增到助手",
   "marketplace.skills.onOf": "已在 {have}/{total} 個助手上開啟",
   "marketplace.skills.chooseAgents": "{name} 已在 {agents} 上。選擇助手",
+  "marketplace.skills.newAgents.choice": "也新增到新助手",
+  "marketplace.skills.newAgents.title": "新助手",
+  "marketplace.skills.newAgents.description": "以後建立的助手會獲得此技能",
+  "marketplace.skills.newAgents.inline": "新助手",
+  "marketplace.skills.newAgents.removeName": "從新助手移除 {name}",
   "marketplace.skills.dialog.list": "擁有 {name} 的助手",
   "marketplace.skills.dialog.search": { other: "搜尋 {count} 個助手" },
   "marketplace.skills.dialog.all": { other: "全部 {count} 個助手" },
@@ -2276,6 +2300,8 @@ export const messages = {
   "marketplace.notice.skillRemoved": {
     other: "已將 {name} 從 {count} 個智慧體中移除。",
   },
+  "marketplace.notice.newAgentsOn": "{name} 會新增到每個新助手。",
+  "marketplace.notice.newAgentsOff": "{name} 不再新增到新助手。",
   "marketplace.error.skillPartial": "{name} 在這些智慧體上沒有更改：{agents}。{reason}",
   "marketplace.error.openLink": "連結打不開。",
   "marketplace.error.copyLink": "連結複製失敗。",

@@ -91,6 +91,8 @@ export const messages = {
   "marketplace.app.reconnect": "เชื่อมต่อใหม่",
   "marketplace.app.connectNamed": "เชื่อมต่อ {name}",
   "marketplace.app.reconnectNamed": "เชื่อมต่อ {name} ใหม่",
+  "marketplace.app.addAgent": "เพิ่มเอเจนต์",
+  "marketplace.app.addAgentNamed": "เพิ่มเอเจนต์สำหรับ {name}",
   "marketplace.app.connected": "เชื่อมต่อแล้ว",
   "marketplace.app.attention": "ต้องตรวจสอบ",
   "marketplace.app.partialTitle": "{name} ยังไม่สมบูรณ์",
@@ -445,7 +447,8 @@ export const messages = {
   "marketplace.plugin.obsidian.prompt.recall": "โน้ตของฉันบอกอะไรเกี่ยวกับการตัดสินใจในโปรเจกต์นี้บ้าง",
   "marketplace.plugin.obsidian.prompt.save": "บันทึกการตัดสินใจนี้เป็นโน้ตใหม่ในห้องนิรภัยของฉัน",
   "marketplace.plugin.obsidian.prompt.log": "เพิ่มสรุปงานของวันนี้ลงในโน้ต Work log ของฉัน",
-  "marketplace.plugin.obsidian.hint.apiKey": "ใน Obsidian ให้เปิด Settings > Local REST API แล้วคัดลอกคีย์ API",
+  "marketplace.plugin.obsidian.hint.apiKey":
+    'ใน Obsidian ให้เปิด การตั้งค่า > ปลั๊กอินโดยชุมชน > เลือกดู แล้วติดตั้งและเปิดใช้ "Local REST API with MCP" โดย Adam Coddington จากนั้นคัดลอกคีย์ API จากการตั้งค่าของปลั๊กอิน',
   "marketplace.plugin.resend.tagline": "อีเมลธุรกรรม",
   "marketplace.plugin.resend.description":
     "Resend ช่วยให้เอเจนต์ส่งอีเมลธุรกรรมและตรวจสอบการนำส่งผ่าน API เดียว คีย์ API จากแดชบอร์ด Resend จะส่งไปยังเซิร์ฟเวอร์ในเครื่องเป็นตัวแปรสภาพแวดล้อมหนึ่งตัว",
@@ -1046,7 +1049,7 @@ export const messages = {
   "marketplace.plugin.crustdata.prompt.jobs": "ตอนนี้บริษัทนี้รับสมัครตำแหน่งวิศวกรรมอะไรบ้าง",
   "marketplace.plugin.customerio.tagline": "ข้อมูลการส่งข้อความถึงลูกค้า",
   "marketplace.plugin.customerio.description":
-    "Customer.io ให้เอเจนต์อ่านบุคคล เซกเมนต์ แคมเปญ บรอดแคสต์ และเมตริกข้อความในเวิร์กสเปซที่ผู้ใช้เลือก ผู้ใช้แต่ละคนลงชื่อเข้าใช้บัญชี Customer.io ของตัวเองผ่านเบราว์เซอร์ และผู้ดูแลต้องเปิด MCP ให้บัญชีก่อน",
+    "Customer.io ให้เอเจนต์อ่านบุคคล เซกเมนต์ แคมเปญ บรอดแคสต์ และเมตริกข้อความในเวิร์กสเปซที่ผู้ใช้เลือก ผู้ใช้แต่ละคนลงชื่อเข้าใช้บัญชี Customer.io ของตัวเองผ่านเบราว์เซอร์ และผู้ดูแลต้องเปิด MCP ให้บัญชีก่อน สำหรับบัญชีในภูมิภาค EU ให้ใช้แอป Customer.io EU",
   "marketplace.plugin.customerio.app":
     "บุคคล เซกเมนต์ แคมเปญ และเมตริกข้อความ ผ่านเซิร์ฟเวอร์ MCP ของ Customer.io โดยลงชื่อเข้าใช้ผ่านเบราว์เซอร์",
   "marketplace.plugin.customerio.prompt.campaigns": "แคมเปญ Customer.io ที่ใช้งานอยู่ของฉันทำผลงานได้อย่างไรในเดือนที่แล้ว",
@@ -1264,8 +1267,8 @@ export const messages = {
   "marketplace.plugin.gitbook.prompt.draftPage": "ร่างหน้าเริ่มต้นใช้งานจากเอกสารการติดตั้งที่มีอยู่",
   "marketplace.plugin.godaddy.tagline": "ค้นหาชื่อโดเมน",
   "marketplace.plugin.godaddy.description":
-    "GoDaddy ให้เอเจนต์ตรวจสอบว่าชื่อโดเมนว่างหรือไม่ และแนะนำชื่อจากคีย์เวิร์ดหรือคำอธิบายธุรกิจ อ่านเฉพาะข้อมูลโดเมนสาธารณะ ซื้อโดเมนหรือเปลี่ยน DNS ไม่ได้ ไม่ต้องมีบัญชีและไม่ต้องใช้คีย์",
-  "marketplace.plugin.godaddy.app": "ตรวจสอบโดเมนที่ว่างและแนะนำชื่อ ผ่านเซิร์ฟเวอร์ MCP ของ GoDaddy โดยไม่ต้องลงชื่อเข้าใช้",
+    "GoDaddy ให้เอเจนต์ตรวจสอบว่าชื่อโดเมนว่างหรือไม่ และแนะนำชื่อจากคีย์เวิร์ดหรือคำอธิบายธุรกิจ ไม่ต้องมีบัญชีและไม่ต้องใช้คีย์ แอปนี้เปิดโดเมน กล่องอีเมล หรือร้านค้าของคุณเองใน GoDaddy ไม่ได้ เพราะ GoDaddy ให้ลงชื่อเข้าใช้ได้เฉพาะบางแอป และ OpenBot ยังไม่ใช่หนึ่งในนั้น",
+  "marketplace.plugin.godaddy.app": "ตรวจสอบโดเมนที่ว่างและแนะนำชื่อ โดยไม่ต้องลงชื่อเข้าใช้ เปิดบัญชี GoDaddy ของคุณเองไม่ได้",
   "marketplace.plugin.godaddy.prompt.availability": "northwind-bakery.com ว่างไหม ช่วยตรวจชื่อ .com, .co และ .shop ด้วย",
   "marketplace.plugin.godaddy.prompt.suggest": "แนะนำชื่อโดเมนสั้น ๆ สิบชื่อสำหรับธุรกิจตัดขนสุนัขเคลื่อนที่",
   "marketplace.plugin.godaddy.prompt.compare":
@@ -2298,6 +2301,22 @@ export const messages = {
   "marketplace.plugin.plugent.prompt.traffic": "เปรียบเทียบการเข้าชมเว็บไซต์ของเราแยกตามช่องทาง ระหว่างสัปดาห์นี้กับสัปดาห์ที่แล้ว",
   "marketplace.plugin.plugent.prompt.orders": "แสดงรายการคำสั่งซื้อของร้านที่ชำระเงินแล้วแต่ยังไม่ได้จัดส่ง",
   "marketplace.plugin.plugent.prompt.invoices": "สรุปใบกำกับภาษีซื้อของเดือนที่แล้วจาก KSeF แยกตามผู้ขาย",
+  "marketplace.plugin.customerioEu.tagline": "ข้อมูลการส่งข้อความถึงลูกค้า",
+  "marketplace.plugin.customerioEu.description":
+    "Customer.io EU ให้เอเจนต์อ่านบุคคล เซกเมนต์ แคมเปญ บรอดแคสต์ และเมตริกข้อความในเวิร์กสเปซที่ผู้ใช้เลือก ผู้ใช้แต่ละคนลงชื่อเข้าใช้บัญชี Customer.io ของตัวเองในภูมิภาค EU ผ่านเบราว์เซอร์ และผู้ดูแลต้องเปิด MCP ให้บัญชีก่อน สำหรับบัญชีในภูมิภาคสหรัฐฯ ให้ใช้แอป Customer.io",
+  "marketplace.plugin.customerioEu.app":
+    "บุคคล เซกเมนต์ แคมเปญ และเมตริกข้อความ ผ่านเซิร์ฟเวอร์ MCP ของ Customer.io สำหรับ EU โดยลงชื่อเข้าใช้ผ่านเบราว์เซอร์",
+  "marketplace.plugin.customerioEu.prompt.campaigns": "แคมเปญ Customer.io ที่ใช้งานอยู่ของฉันทำผลงานได้อย่างไรในเดือนที่แล้ว",
+  "marketplace.plugin.customerioEu.prompt.segment": "เซกเมนต์ผู้ใช้ทดลองใช้มีกี่คน",
+  "marketplace.plugin.customerioEu.prompt.person": "แสดงโปรไฟล์และข้อความล่าสุดของลูกค้ารายนี้",
+  "marketplace.plugin.monid.tagline": "เครื่องมือข้อมูลเว็บ โซเชียล และบริษัทแบบเสียเงิน",
+  "marketplace.plugin.monid.description":
+    "Monid ให้เอเจนต์ของคุณค้นหาและใช้เครื่องมือข้อมูลจากผู้ให้บริการหลายรายได้ในที่เดียว เช่น การค้นหาเว็บ โพสต์บนโซเชียลมีเดีย และข้อมูลบริษัท ลงชื่อเข้าใช้ด้วยบัญชี Monid ของคุณ การค้นหาและการเช็กราคาไม่มีค่าใช้จ่าย เครื่องมือแบบเสียเงินทุกตัวที่เอเจนต์เรียกใช้จะหักจากยอดเงิน Monid ของคุณ จึงควรถามราคาจากเอเจนต์ก่อน คำขอของคุณส่งผ่าน Monid ไปยังผู้ให้บริการเครื่องมือนั้น",
+  "marketplace.plugin.monid.app":
+    "ค้นหา เช็กราคา และเรียกใช้เครื่องมือข้อมูลแบบเสียเงิน ผ่านเซิร์ฟเวอร์ MCP ของ Monid โดยลงชื่อเข้าใช้ผ่านเบราว์เซอร์",
+  "marketplace.plugin.monid.prompt.price": "ใช้ Monid หาเครื่องมือที่อ่านโพสต์บน X แล้วบอกราคาให้ฉัน อย่าเรียกใช้เครื่องมือนั้น",
+  "marketplace.plugin.monid.prompt.posts": "ใช้ Monid หาโพสต์ล่าสุดบน X เกี่ยวกับ AI เอเจนต์แล้วสรุปให้ฉัน บอกราคาให้ฉันก่อน",
+  "marketplace.plugin.monid.prompt.tools": "Monid มีเครื่องมือข้อมูลบริษัทอะไรบ้าง และแต่ละตัวราคาเท่าไร",
   "marketplace.auth.apiKey": "คีย์ API",
   "marketplace.auth.personalApiKey": "คีย์ API ส่วนตัว",
   "marketplace.auth.createKey": "สร้างคีย์",
@@ -2349,6 +2368,7 @@ export const messages = {
   "marketplace.skills.github.openName": "เปิด {repository} บน GitHub",
   "marketplace.skills.status.notAdded": "ยังไม่ได้เพิ่ม",
   "marketplace.skills.status.on": "อยู่ใน {agents}",
+  "marketplace.skills.status.newAgents": "อยู่ในเอเจนต์ใหม่",
   "marketplace.skills.agentCount": { other: "เอเจนต์ {count} ตัว" },
   "marketplace.skills.allAgents": "เอเจนต์ทั้งหมด",
   "marketplace.skills.agentsTitle": "เอเจนต์ · {total}",
@@ -2367,6 +2387,11 @@ export const messages = {
   "marketplace.skills.addToAgents": "เพิ่มให้เอเจนต์",
   "marketplace.skills.onOf": "อยู่ใน {have} จาก {total}",
   "marketplace.skills.chooseAgents": "{name} อยู่ใน {agents} เลือกเอเจนต์",
+  "marketplace.skills.newAgents.choice": "เพิ่มให้เอเจนต์ใหม่ด้วย",
+  "marketplace.skills.newAgents.title": "เอเจนต์ใหม่",
+  "marketplace.skills.newAgents.description": "เอเจนต์ที่สร้างภายหลังจะได้สกิลนี้",
+  "marketplace.skills.newAgents.inline": "เอเจนต์ใหม่",
+  "marketplace.skills.newAgents.removeName": "นำ {name} ออกจากเอเจนต์ใหม่",
   "marketplace.skills.dialog.list": "เอเจนต์ที่มี {name}",
   "marketplace.skills.dialog.search": { other: "ค้นหาเอเจนต์ {count} ตัว" },
   "marketplace.skills.dialog.all": { other: "ทั้งหมด {count} ตัว" },
@@ -2405,6 +2430,8 @@ export const messages = {
   "marketplace.notice.skillRemoved": {
     other: "นำ {name} ออกจากเอเจนต์ {count} ตัวแล้ว",
   },
+  "marketplace.notice.newAgentsOn": "จะเพิ่ม {name} ให้เอเจนต์ใหม่ทุกตัว",
+  "marketplace.notice.newAgentsOff": "จะไม่เพิ่ม {name} ให้เอเจนต์ใหม่อีก",
   "marketplace.error.skillPartial": "{name} ไม่ได้เปลี่ยนในเอเจนต์เหล่านี้: {agents} {reason}",
   "marketplace.error.openLink": "ไม่สามารถเปิดลิงก์ได้",
   "marketplace.error.copyLink": "ไม่สามารถคัดลอกลิงก์ได้",

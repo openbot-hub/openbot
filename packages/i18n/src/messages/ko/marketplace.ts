@@ -78,6 +78,8 @@ export const messages = {
   "marketplace.app.reconnect": "다시 연결",
   "marketplace.app.connectNamed": "{name} 연결",
   "marketplace.app.reconnectNamed": "{name} 다시 연결",
+  "marketplace.app.addAgent": "에이전트 추가",
+  "marketplace.app.addAgentNamed": "{name} 에이전트 추가",
   "marketplace.app.connected": "연결됨",
   "marketplace.app.attention": "확인 필요",
   "marketplace.app.partialTitle": "{name}이(가) 완료되지 않았어요",
@@ -449,7 +451,8 @@ export const messages = {
   "marketplace.plugin.obsidian.prompt.recall": "이 프로젝트의 결정 사항에 대해 내 노트에는 뭐라고 적혀 있어?",
   "marketplace.plugin.obsidian.prompt.save": "이 결정을 내 보관함에 새 노트로 저장해 줘.",
   "marketplace.plugin.obsidian.prompt.log": "오늘 한 작업 요약을 내 작업 로그 노트에 추가해 줘.",
-  "marketplace.plugin.obsidian.hint.apiKey": "Obsidian에서 Settings > Local REST API를 열고 API 키를 복사하세요.",
+  "marketplace.plugin.obsidian.hint.apiKey":
+    'Obsidian에서 설정 > 커뮤니티 플러그인 > 탐색을 열고 Adam Coddington의 "Local REST API with MCP"를 설치한 뒤 활성화하세요. 그런 다음 플러그인 설정에서 API 키를 복사하세요.',
   "marketplace.plugin.resend.tagline": "트랜잭션 이메일",
   "marketplace.plugin.resend.description":
     "Resend를 사용하면 에이전트가 API 하나로 트랜잭션 이메일을 보내고 전송 상태를 확인할 수 있어요. Resend 대시보드의 API 키는 환경 변수 하나로 로컬 서버에 전달돼요.",
@@ -1062,7 +1065,7 @@ export const messages = {
   "marketplace.plugin.crustdata.prompt.jobs": "이 회사가 지금 어떤 엔지니어링 직무를 채용 중이야?",
   "marketplace.plugin.customerio.tagline": "고객 메시징 데이터",
   "marketplace.plugin.customerio.description":
-    "Customer.io를 사용하면 에이전트가 사용자가 고른 워크스페이스에서 사람, 세그먼트, 캠페인, 브로드캐스트, 메시지 지표를 읽을 수 있어요. 사용자는 각자 브라우저에서 자신의 Customer.io 계정으로 로그인하며, 먼저 관리자가 계정에서 MCP를 켜야 해요.",
+    "Customer.io를 사용하면 에이전트가 사용자가 고른 워크스페이스에서 사람, 세그먼트, 캠페인, 브로드캐스트, 메시지 지표를 읽을 수 있어요. 사용자는 각자 브라우저에서 자신의 Customer.io 계정으로 로그인하며, 먼저 관리자가 계정에서 MCP를 켜야 해요. EU 리전의 계정이라면 Customer.io EU 앱을 사용하세요.",
   "marketplace.plugin.customerio.app":
     "사람, 세그먼트, 캠페인, 메시지 지표를 브라우저 로그인 방식의 Customer.io MCP 서버로 제공해요.",
   "marketplace.plugin.customerio.prompt.campaigns": "지난달 내 활성 Customer.io 캠페인의 성과는 어땠어?",
@@ -1284,8 +1287,9 @@ export const messages = {
   "marketplace.plugin.gitbook.prompt.draftPage": "기존 설치 문서로 시작하기 페이지 초안을 써 줘.",
   "marketplace.plugin.godaddy.tagline": "도메인 이름 검색",
   "marketplace.plugin.godaddy.description":
-    "GoDaddy를 사용하면 에이전트가 도메인 이름을 쓸 수 있는지 확인하고, 키워드나 사업 설명으로 이름을 제안할 수 있어요. 공개 도메인 데이터만 읽으며, 도메인을 구매하거나 DNS를 바꿀 수 없어요. 계정도 키도 필요 없어요.",
-  "marketplace.plugin.godaddy.app": "도메인 사용 가능 여부 확인과 이름 제안을 로그인 없이 GoDaddy MCP 서버로 제공해요.",
+    "GoDaddy를 사용하면 에이전트가 도메인 이름을 쓸 수 있는지 확인하고, 키워드나 사업 설명으로 이름을 제안할 수 있어요. 계정도 키도 필요 없어요. 이 앱으로는 내 GoDaddy 도메인, 메일함, 스토어를 열 수 없어요. GoDaddy는 일부 앱에만 로그인을 허용하는데, OpenBot은 아직 포함되지 않아요.",
+  "marketplace.plugin.godaddy.app":
+    "도메인 사용 가능 여부 확인과 이름 제안을 로그인 없이 제공해요. 내 GoDaddy 계정은 열 수 없어요.",
   "marketplace.plugin.godaddy.prompt.availability":
     "northwind-bakery.com을 쓸 수 있어? .com, .co, .shop 이름도 확인해 줘.",
   "marketplace.plugin.godaddy.prompt.suggest": "이동식 반려견 미용 사업에 어울리는 짧은 도메인 이름 열 개를 제안해 줘.",
@@ -2338,6 +2342,23 @@ export const messages = {
   "marketplace.plugin.plugent.prompt.traffic": "우리 웹사이트의 채널별 트래픽을 이번 주와 지난주로 비교해 줘.",
   "marketplace.plugin.plugent.prompt.orders": "결제됐지만 아직 발송되지 않은 쇼핑몰 주문을 나열해 줘.",
   "marketplace.plugin.plugent.prompt.invoices": "KSeF의 지난달 매입 청구서를 판매자별로 요약해 줘.",
+  "marketplace.plugin.customerioEu.tagline": "고객 메시징 데이터",
+  "marketplace.plugin.customerioEu.description":
+    "Customer.io EU를 사용하면 에이전트가 사용자가 고른 워크스페이스에서 사람, 세그먼트, 캠페인, 브로드캐스트, 메시지 지표를 읽을 수 있어요. 사용자는 각자 브라우저에서 EU 리전에 있는 자신의 Customer.io 계정으로 로그인하며, 먼저 관리자가 계정에서 MCP를 켜야 해요. 미국 리전의 계정이라면 Customer.io 앱을 사용하세요.",
+  "marketplace.plugin.customerioEu.app":
+    "사람, 세그먼트, 캠페인, 메시지 지표를 브라우저 로그인 방식의 Customer.io EU MCP 서버로 제공해요.",
+  "marketplace.plugin.customerioEu.prompt.campaigns": "지난달 내 활성 Customer.io 캠페인의 성과는 어땠어?",
+  "marketplace.plugin.customerioEu.prompt.segment": "체험 사용자 세그먼트에 몇 명이 있어?",
+  "marketplace.plugin.customerioEu.prompt.person": "이 고객의 프로필과 최근 메시지를 보여 줘.",
+  "marketplace.plugin.monid.tagline": "웹, 소셜, 기업 데이터 유료 도구",
+  "marketplace.plugin.monid.description":
+    "Monid를 사용하면 에이전트가 웹 검색, 소셜 미디어 게시물, 기업 데이터 등 여러 제공자의 데이터 도구를 한곳에서 찾고 실행할 수 있어요. 내 Monid 계정으로 로그인하세요. 검색과 가격 확인은 무료예요. 에이전트가 유료 도구를 실행할 때마다 Monid 잔액이 사용되니, 먼저 에이전트에게 가격을 물어보세요. 요청은 Monid를 거쳐 도구 제공자에게 전달돼요.",
+  "marketplace.plugin.monid.app":
+    "데이터 도구 검색, 가격 확인, 유료 실행을 브라우저 로그인 방식의 Monid MCP 서버로 제공해요.",
+  "marketplace.plugin.monid.prompt.price": "Monid로 X 게시물을 읽는 도구를 찾아서 가격을 알려 줘. 실행하지는 마.",
+  "marketplace.plugin.monid.prompt.posts":
+    "Monid로 AI 에이전트에 관한 최근 X 게시물을 찾아서 요약해 줘. 가격부터 먼저 알려 줘.",
+  "marketplace.plugin.monid.prompt.tools": "Monid에는 어떤 기업 데이터 도구가 있고, 각각 비용이 얼마야?",
   "marketplace.auth.apiKey": "API 키",
   "marketplace.auth.personalApiKey": "개인 API 키",
   "marketplace.auth.createKey": "키 만들기",
@@ -2389,6 +2410,7 @@ export const messages = {
   "marketplace.skills.github.openName": "GitHub에서 {repository} 열기",
   "marketplace.skills.status.notAdded": "추가 안 됨",
   "marketplace.skills.status.on": "{agents}에서 켜짐",
+  "marketplace.skills.status.newAgents": "새 에이전트에서 켜짐",
   "marketplace.skills.agentCount": { other: "에이전트 {count}개" },
   "marketplace.skills.allAgents": "모든 에이전트",
   "marketplace.skills.agentsTitle": "에이전트 · {total}",
@@ -2405,6 +2427,11 @@ export const messages = {
   "marketplace.skills.addToAgents": "에이전트에 추가",
   "marketplace.skills.onOf": "{total}개 중 {have}개에서 켜짐",
   "marketplace.skills.chooseAgents": "{name}이(가) {agents}에 있어요. 에이전트 선택",
+  "marketplace.skills.newAgents.choice": "새 에이전트에도 추가",
+  "marketplace.skills.newAgents.title": "새 에이전트",
+  "marketplace.skills.newAgents.description": "나중에 만드는 에이전트에 이 스킬이 추가돼요",
+  "marketplace.skills.newAgents.inline": "새 에이전트",
+  "marketplace.skills.newAgents.removeName": "새 에이전트에서 {name} 제거",
   "marketplace.skills.dialog.list": "{name}이(가) 있는 에이전트",
   "marketplace.skills.dialog.search": { other: "에이전트 {count}개 검색" },
   "marketplace.skills.dialog.all": { other: "에이전트 {count}개 모두" },
@@ -2440,6 +2467,8 @@ export const messages = {
   "marketplace.notice.serverRemoved": "{name} 제거됨.",
   "marketplace.notice.skillInstalled": { other: "{name}을(를) 에이전트 {count}개에 설치했어요." },
   "marketplace.notice.skillRemoved": { other: "{name}을(를) 에이전트 {count}개에서 제거했어요." },
+  "marketplace.notice.newAgentsOn": "새 에이전트마다 {name}이(가) 추가돼요.",
+  "marketplace.notice.newAgentsOff": "이제 새 에이전트에 {name}이(가) 추가되지 않아요.",
   "marketplace.error.skillPartial": "다음 에이전트에서는 {name}이(가) 변경되지 않았어요: {agents}. {reason}",
   "marketplace.error.openLink": "링크를 열 수 없어요.",
   "marketplace.error.copyLink": "링크를 복사할 수 없어요.",

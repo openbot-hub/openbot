@@ -90,7 +90,7 @@ export const messages = {
   "settings.chatBackdrop.removeFailed": "背景を削除できませんでした。",
   "settings.chatColor.title": "チャットの色",
   "settings.chatColor.description":
-    "自分のメッセージの吹き出しに色を付けます。サーバーの他のメンバーにも表示されます。",
+    "自分のメッセージの吹き出しに色を付けます。サーバーの他のメンバーにも表示されます。「なし」にすると、吹き出しがエージェントの色になることがあります。",
   "settings.chatColor.yours": "自分のチャットの色",
   "settings.chatColor.agentLabel": "{name}のチャットの色",
   "settings.chatColor.none": "なし",
@@ -110,7 +110,7 @@ export const messages = {
   "settings.chatColor.blue": "青",
   "settings.bubbleStyle.title": "自分の吹き出し",
   "settings.bubbleStyle.description":
-    "エージェントとのチャットでは、自分の吹き出しがエージェントの色になります。表示されるのは自分だけです。",
+    "エージェントとのチャットでは、「塗りつぶし」と「淡色」は自分のチャットの色を使います。「なし」の場合はエージェントの色を使います。このスタイルが表示されるのは自分だけです。",
   "settings.bubbleStyle.solid": "塗りつぶし",
   "settings.bubbleStyle.tint": "淡色",
   "settings.bubbleStyle.classic": "クラシック",
@@ -128,6 +128,13 @@ export const messages = {
   "settings.keepAwake.title": "このコンピュータをスリープさせない",
   "settings.keepAwake.description":
     "電源に接続している間、ルーティンが予定どおりに実行されます。ディスプレイはオフになることがあります。",
+  "settings.keepAwakeOffer.title": "電源接続中はこのコンピュータをスリープさせないようにしますか？",
+  "settings.keepAwakeOffer.body":
+    "スマートフォンやメンバーがエージェントを使えるのは、このコンピュータが起動している間だけです。画面はオフになることがあります。バッテリー使用時やふたを閉じたときは、スリープすることがあります。",
+  "settings.keepAwakeOffer.accept": "スリープさせない",
+  "settings.keepAwakeOffer.decline": "今はしない",
+  "settings.keepAwakeOffer.accepted":
+    "電源接続中、このコンピュータはスリープしません。設定 > アプリの動作 で変更できます。",
   "settings.keepAwakeOnBattery.title": "バッテリー駆動中も",
   "settings.keepAwakeOnBattery.description": "バッテリー駆動中もスリープさせません。バッテリーの消耗が早くなります。",
   "settings.restoreWorkspace.title": "起動時に前回のワークスペースを復元する",
@@ -158,6 +165,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "使用",
   "settings.externalLinks.fallback.title": "{name} を開けませんでした",
   "settings.externalLinks.fallback.description": "リンクは既定のブラウザーで開きました。",
+  "settings.linkSource.title": "OpenBot からのアクセスであることをサイトに伝える",
+  "settings.linkSource.description": "チャットから開くウェブリンクに utm_source=openbot を追加します。",
   "settings.sendShortcut.title": "送信ショートカット",
   "settings.sendShortcut.description": "このデバイスとこのブラウザーでメッセージを送信するキーを選びます。",
   "settings.chatOrder.description":
@@ -176,7 +185,7 @@ export const messages = {
     "メッセージの横にリアクション、返信、その他を表示し、メッセージの間に時刻を表示します。オフにすると、すべての操作と時刻が各メッセージの下に表示されます。",
   "settings.busyMessage.title": "作業中のエージェントの方向を修正",
   "settings.busyMessage.description":
-    "新しいメッセージはキューに入らず、エージェントの現在の作業に加わります。対応していないエージェントでは、キューで待機します。",
+    "新しいメッセージはキューに入らず、エージェントの現在の作業に加わります。対応していないエージェントでは、キューで待機します。エージェントが別のエージェントの依頼を処理している間は、あなたのメッセージはキューで待機します。",
   "settings.agentDefaults.title": "デフォルト",
   "settings.agentDefaults.description": "エージェントごとに変更しない限り、エージェントはこのデフォルトに従います。",
   "settings.agentDefaults.value": "デフォルト: {value}",
@@ -205,6 +214,10 @@ export const messages = {
   "settings.agentModels.changeOnModel": "{model} のエージェントを変更",
   "settings.agentModels.change": { other: "{count} 個のエージェントを変更" },
   "settings.agentModels.newModel": "新しいモデル",
+  "settings.agentModels.keepEffort": "現在の設定を維持",
+  "settings.agentModels.effortReplaced": {
+    other: "{model} には現在の推論の強さがないため、{count} 個のエージェントは{effort}になります。",
+  },
   "settings.agentModels.alreadyUse": { other: "{count} 個のエージェントはすでに使用しています。" },
   "settings.agentModels.cannotUse": {
     other: "{count} 個のエージェントは自分のフォルダー内でのみ動作するため、使用できません。",
@@ -384,13 +397,19 @@ export const messages = {
   "settings.notch.xwayland.title": "再起動が必要です",
   "settings.notch.xwayland.description":
     "Wayland では、ほかのアプリの上に Dynamic Island を表示するために OpenBot が XWayland を使う必要があります。それまでは、アイランドは表示されません。",
+  "settings.notch.xwayland.unsupportedTitle": "このデスクトップでは表示されません",
   "settings.notch.xwayland.unsupported":
     "この Wayland デスクトップでは、Dynamic Island をほかのアプリの上に表示できません。",
   "settings.notch.xwayland.restart": "再起動",
   "settings.notch.idle.title": "待機中のアイランドを表示する",
   "settings.notch.idle.description": "表示する状況がないときに OpenBot のロゴとあいさつを表示します。",
+  "settings.notch.idle.descriptionNotch":
+    "表示する状況がないときに OpenBot のロゴとあいさつを表示します。ノッチのあるディスプレイでは、ポインタをノッチに移動すると表示されます。",
   "settings.notch.displays.title": "追加のディスプレイにも表示する",
   "settings.notch.displays.description": "接続された外部ディスプレイにも Dynamic Island を表示します。",
+  "settings.notch.position.title": "位置",
+  "settings.notch.position.description": "アイランドを画面の好きな場所へドラッグできます。",
+  "settings.notch.position.reset": "リセット",
   "settings.notch.haptics.title": "触覚フィードバック",
   "settings.notch.haptics.description": "Force Touch トラックパッドで Dynamic Island の操作を確認します。",
   "settings.notch.servers.title": "サーバー",
@@ -462,9 +481,6 @@ export const messages = {
   "settings.telemetryOff.confirm": "オフにする",
   "settings.tab.general.title": "一般",
   "settings.tab.general.description": "チャットの動作と OpenBot が共有する内容を設定します。",
-  "settings.tab.agents.title": "エージェント",
-  "settings.tab.agents.description":
-    "エージェントごとに設定しないときに、このコンピューターのエージェントができることを選びます。",
   "settings.tab.notifications.title": "通知",
   "settings.tab.notifications.description": "OpenBot からの知らせ方を選びます。",
   "settings.tab.voice.title": "音声",
@@ -501,8 +517,6 @@ export const messages = {
   "settings.preferences.loadFailed": "設定を読み込めませんでした。",
   "settings.preferences.saveFailed": "この設定を保存できませんでした。もう一度お試しください。",
   "settings.agentSelect.placeholder": "エージェントを選択",
-  "settings.agentSelect.empty": "ローカルのエージェントがありません",
-  "settings.agentSelect.label": "インストール先",
   "settings.disconnect.action": "接続を解除",
   "settings.disconnect.pending": "接続解除中…",
   "settings.mobileConnect.phones.title": "お使いのスマートフォン",
@@ -670,7 +684,7 @@ export const messages = {
   },
   "settings.profile.deletion.sharedServers": {
     other:
-      "ほかの人が使っているサーバーを {count} 台所有しています。ほかの人を削除するか、サーバーを新しいオーナーに譲渡してください。",
+      "ほかの人が使っているサーバーを {count} 台所有しています。各サーバーの「サーバーの設定」>「メンバー」で、ほかの人を削除してください。そこに「所有権を移す」が表示されている場合は、代わりにそのサーバーを新しいオーナーに譲渡できます。",
   },
   "settings.profile.deletion.openBilling": "お支払いを開く",
   "settings.profile.deletion.action": "アカウントを削除",
@@ -764,7 +778,7 @@ export const messages = {
   "settings.updates.actionFailed": "OpenBot をアップデートできませんでした。",
   "settings.updates.autoInstall.title": "アップデートを自動的にインストールする",
   "settings.updates.autoInstall.description":
-    "エージェントがアイドル状態のときに、OpenBot はダウンロード済みのアップデートで再起動します。サーバーのメンバーは短時間切断されます。",
+    "離席中でエージェントがアイドル状態のときに、OpenBot はダウンロード済みのアップデートで再起動します。未保存のテキストがある間は待機し、パスワードを求めることはありません。サーバーのメンバーは短時間切断されます。",
   "settings.updates.idleRestart.title": "OpenBot を再起動",
   "settings.updates.idleRestart.relaunchDescription":
     "どのエージェントも作業していないときに OpenBot を再起動します。それまでルーティンは実行され続けます。",
@@ -792,9 +806,6 @@ export const messages = {
   "settings.hostedSites.deleting": "削除中…",
   "settings.hostedSites.loadFailed": "公開サイトを読み込めませんでした。",
   "settings.hostedSites.deleteFailed": "サイトを削除できませんでした。",
-  "settings.hostedSites.reloadFailed": "公開サイトを再読み込みできませんでした。",
-  "settings.hostedServers.title": "あなたのサーバー",
-  "settings.hostedServers.description": "各サーバーには専用のエージェント、ファイル、ルーティンがあります。",
   "settings.hostedServers.add": "サーバーを追加",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU、{memory} GB メモリー、{disk} GB ストレージ",
   "settings.hostedServers.creating": "作成中…",
@@ -880,11 +891,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "話す言語です。このモデルはこれらの言語のみに対応し、言語を自動で判別しません。",
   "settings.voice.language.parakeetChoose":
-    "Parakeet は話している言語を自動で判別します。違う言語で書かれる場合は、ここで言語を選んでください。音声入力は Whisper large-v3 turbo（{size}）を使い、テキストは停止後に表示されます。",
+    "Parakeet は話している言語を自動で判別します。違う言語で書かれる場合は、ここで言語を選んでください。英語は Parakeet Unified EN（{englishSize}）を使います。中国語と広東語は、言語を自動で判別する Qwen3-ASR（{chineseSize}）を使います。ほかの言語は Whisper large-v3 turbo（{size}）を使います。どちらもテキストは停止後に表示されます。",
   "settings.voice.language.englishOnly":
     "Bark は英語のみ認識します。言語を指定するには Whisper、Cohere または ElevenLabs を使用してください。",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified は英語のみ認識します。言語を指定するには Whisper、Cohere または ElevenLabs を使用してください。",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified は英語のみ認識します。「自動」は Parakeet TDT（{automaticSize}）を使います。中国語と広東語は、言語を自動で判別する Qwen3-ASR（{chineseSize}）を使います。ほかの言語は Whisper large-v3 turbo（{size}）を使います。どちらもテキストは停止後に表示されます。",
   "settings.voice.language.automatic": "自動",
   "settings.voice.pause.title": "送信までの間",
   "settings.voice.pause.description":
@@ -941,8 +952,20 @@ export const messages = {
   "settings.voice.talkKey.recording": "割り当てるキーを押してください",
   "settings.voice.talkKey.refused": "キーをもう 1 つ追加してください",
   "settings.voice.talkKey.reset": "元に戻す",
+  "settings.voice.talkKey.typesNote":
+    "このキーは文字を入力します。カーソルがテキストボックスにあるときは、話し始めません。Ctrl などのキーをもう 1 つ追加するか、元に戻してください。",
+  "settings.voice.talkKey.pressesNote":
+    "このキーは文字を入力し、ボタンを押します。カーソルがテキストボックスやボタンにあるときは、話し始めません。Ctrl などのキーをもう 1 つ追加するか、元に戻してください。",
   "settings.tab.keyboard.title": "キーボード",
   "settings.tab.keyboard.description": "このデバイスのキーボードショートカットを変更します。",
+  "settings.tab.readAloud.title": "読み上げ",
+  "settings.tab.readAloud.description": "このコンピューターのアプリで選択したテキストを音声で聞けます。",
+  "settings.readAloud.voice.title": "読み上げの声",
+  "settings.readAloud.cloudNotice":
+    "OpenBot は読み上げるテキストを {provider} に送信します。認識したパスワードと API キーは送信前に取り除きます。",
+  "settings.readAloud.checkKey": "「設定」>「読み上げ」で {provider} の API キーを確認してください。",
+  "settings.readAloud.keepLoaded.title": "モデルを読み込んだままにする",
+  "settings.readAloud.keepLoaded.description": "読み上げが早く始まりますが、OpenBot のメモリ使用量が増えます。",
   "settings.shortcuts.section": "ショートカット",
   "settings.shortcuts.fixed.section": "固定ショートカット",
   "settings.shortcuts.command.readSelection": "選択したテキストを読み上げる",
@@ -1021,6 +1044,7 @@ export const messages = {
   "settings.voice.model.results": "結果",
   "settings.voice.model.noMatches": "検索に一致するモデルがありません。",
   "settings.voice.model.noSuggested": "あなたのすべての言語に強いモデルはここにありません。",
+  "settings.voice.model.noneKnowsWell": "これらの言語に強いモデルは、まだここにはありません：{languages}",
   "settings.voice.model.gradeHelp":
     "評価は、モデルがあなたの各言語をどれだけよく扱えるかを OpenBot が見積もったもので、A（最良）から C までです。3 つ以上の言語では、行に最も低い評価を表示します。ダッシュは、モデルがその言語に対応していないことを示します。",
   "settings.voice.model.parakeetUltra.description":
@@ -1037,9 +1061,11 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open はタイ語のみ認識します。言語を指定するには Whisper、Cohere または ElevenLabs を使用してください。",
   "settings.voice.languages.title": "優先する言語",
-  "settings.voice.languages.description": "これらの言語に強いモデルが、先頭に「おすすめ」として表示されます。",
+  "settings.voice.languages.description":
+    "これらの言語に強いモデルが、先頭に「おすすめ」として表示されます。Codex ライブ音声も、これらの言語で話されるものとして聞き取ります。",
   "settings.voice.languages.edit": "優先する言語を編集",
-  "settings.voice.languages.dialogDescription": "OpenBot は、これらの言語に最も強い音声モデルを提案します。",
+  "settings.voice.languages.dialogDescription":
+    "OpenBot は、これらの言語に最も強い音声モデルを提案します。Codex ライブ音声も、これらの言語で話されるものとして聞き取ります。",
   "settings.voice.languages.search": "言語を検索",
   "settings.voice.languages.chosen": "あなたの言語",
   "settings.voice.languages.all": "すべての言語",

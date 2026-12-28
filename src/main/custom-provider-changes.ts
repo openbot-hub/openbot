@@ -1,8 +1,10 @@
 import {
+  CUSTOM_PROVIDER_LIMITS,
   type CustomProviderHarness,
   type CustomProviderRestart,
   type CustomProviderResult,
   type CustomProviderSummary,
+  composedCustomModelId,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
   type SaveCustomProviderInput,
   type UnreadableCustomProvider,
@@ -29,7 +31,7 @@ export interface CustomProviderChangeDependencies {
     "list" | "save" | "checkUpdate" | "update" | "remove" | "listUnreadable" | "removeUnreadable"
   >;
   providerRuntimes: Pick<ProviderRuntimeManager, "startCustomProviderHarness">;
-  refreshModelReasoning?: () => Effect.Effect<boolean>;
+  refreshModelReasoning?: () => Effect.Effect<readonly CustomProviderHarness[]>;
 }
 
 export interface CustomProviderChanges {
@@ -44,6 +46,7 @@ export interface CustomProviderChanges {
   peerModelSettingsUpdate(
     input: UpdateCustomProviderInput,
     kept: ReadonlyMap<string, readonly CustomProviderModelSettingKey[]>,
+    listedModels: number,
   ): Effect.Effect<CustomProviderResult, ProviderRuntimeFailure>;
   remove(id: string): Effect.Effect<CustomProviderResult, ProviderRuntimeFailure>;
   listUnreadable(): UnreadableCustomProvider[];
@@ -74,10 +77,11 @@ export function createCustomProviderChanges({
     previous: CustomProviderHarness | undefined,
   ) {
     const current = harnessOf(id);
-    const reasoningChanged = refreshModelReasoning ? yield* refreshModelReasoning() : false;
+    const reasoningChanged = refreshModelReasoning ? yield* refreshModelReasoning() : [];
     const outcome = yield* restart(current, previous);
-    if (reasoningChanged && (current ?? DEFAULT_CUSTOM_PROVIDER_HARNESS) !== "opencode" && previous !== "opencode")
-      yield* service.reloadCustomProviderConfig("opencode");
+    for (const harness of reasoningChanged)
+      if (harness !== (current ?? DEFAULT_CUSTOM_PROVIDER_HARNESS) && harness !== previous)
+        yield* service.reloadCustomProviderConfig(harness);
     yield* providerRuntimes.startCustomProviderHarness(current ?? DEFAULT_CUSTOM_PROVIDER_HARNESS);
     return outcome;
   });
@@ -124,6 +128,13 @@ export function createCustomProviderChanges({
     };
   };
 
+  const withUnlistedModels = (input: UpdateCustomProviderInput, listedModels: number): UpdateCustomProviderInput => {
+    const saved = customProviders.list().find((provider) => provider.id === input.id)?.models ?? [];
+    const sent = new Set(input.models.map((model) => composedCustomModelId(input.id, model.id)));
+    const unlisted = saved.slice(listedModels).filter((model) => !sent.has(composedCustomModelId(input.id, model.id)));
+    return { ...input, models: [...input.models, ...unlisted] };
+  };
+
   return {
     list: () => customProviders.list(),
     save: (input) =>
@@ -148,10 +159,16 @@ export function createCustomProviderChanges({
         })().pipe(Effect.uninterruptible),
       ),
     update: (input) => serialize(() => update(input)),
-    peerUpdate: (input) => serialize(() => update(withSavedModelSettings(input))),
-    peerHarnessUpdate: (input, harness) => serialize(() => update({ ...withSavedModelSettings(input), harness })),
-    peerModelSettingsUpdate: (input, kept) =>
-      serialize(() => update(withKeptModelSettings(input, kept, customProviders.list()))),
+    peerUpdate: (input) =>
+      serialize(() => update(withUnlistedModels(withSavedModelSettings(input), CUSTOM_PROVIDER_LIMITS.models))),
+    peerHarnessUpdate: (input, harness) =>
+      serialize(() =>
+        update({ ...withUnlistedModels(withSavedModelSettings(input), CUSTOM_PROVIDER_LIMITS.models), harness }),
+      ),
+    peerModelSettingsUpdate: (input, kept, listedModels) =>
+      serialize(() =>
+        update(withUnlistedModels(withKeptModelSettings(input, kept, customProviders.list()), listedModels)),
+      ),
     remove: (id) =>
       serialize(() =>
         Effect.fn("CustomProviderChanges.remove")(function* () {
@@ -174,7 +191,19 @@ export function createCustomProviderChanges({
         })().pipe(Effect.uninterruptible),
       ),
     listUnreadable: () => customProviders.listUnreadable(),
-    removeUnreadable: (key) => serialize(() => customProviders.removeUnreadable(key).pipe(toProviderRuntimeFailure)),
+    removeUnreadable: (key) =>
+      serialize(() =>
+        Effect.fn("CustomProviderChanges.removeUnreadable")(function* () {
+          const saved = customProviders.list().length;
+          const unreadable = yield* customProviders.removeUnreadable(key).pipe(toProviderRuntimeFailure);
+          const providers = customProviders.list();
+          if (providers.length > saved) {
+            const oneForEachHarness = new Map(providers.map((provider) => [provider.harness, provider.id]));
+            for (const id of oneForEachHarness.values()) yield* serve(id, undefined).pipe(toProviderRuntimeFailure);
+          }
+          return unreadable;
+        })().pipe(Effect.uninterruptible),
+      ),
   };
 }
 

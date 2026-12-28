@@ -13,7 +13,7 @@ const READ_TRIES = 3;
 
 const RETURN_READ_TIMEOUT_MS = 35_000;
 
-const RESET_GRACE_MS = 30_000;
+export const RESET_GRACE_MS = 30_000;
 
 const USAGE_RECHECK_MS = 15 * 60_000;
 
@@ -75,11 +75,11 @@ export class ModelRecovery {
     this.#known.add(key);
     this.#states.set(key, {
       limit,
-      blockedAt: holding && previous ? previous.blockedAt : now,
+      blockedAt: holding ? previous.blockedAt : now,
       lastBlockedAt: now,
-      strikes: holding && previous ? previous.strikes : recent && previous ? previous.strikes + 1 : 1,
+      strikes: holding ? previous.strikes : recent ? previous.strikes + 1 : 1,
       needsProof: needsProof || previous?.needsProof === true,
-      resetAt: resetAt ?? null,
+      resetAt,
       windowResetAt: null,
       check: null,
       spent: false,
@@ -107,8 +107,18 @@ export class ModelRecovery {
     return this.#states.get(key)?.needsProof === false;
   }
 
+  needsProof(key: string): boolean {
+    return this.#states.get(key)?.needsProof === true;
+  }
+
   seen(key: string): boolean {
-    return this.#states.has(key) || this.#known.has(key);
+    return this.#known.has(key);
+  }
+
+  endProven(key: string): boolean {
+    const state = this.#states.get(key);
+    if (!state?.needsProof) return this.#known.has(key);
+    return [state.resetAt, state.windowResetAt].some((resetAt) => resetAt !== null && Date.now() >= resetAt);
   }
 
   holds(key: string): boolean {
@@ -122,6 +132,10 @@ export class ModelRecovery {
     if (state.timer) clearTimeout(state.timer);
     this.#states.delete(key);
     return state.check !== null;
+  }
+
+  limits(): RecoveryKey[] {
+    return [...this.#states.values()].map(({ limit }) => limit);
   }
 
   forgetAccount(account: string): RecoveryKey[] {
@@ -259,9 +273,8 @@ export function refusedWindowReset(
   knownReset: number | null,
   creditsRefused = false,
 ): number | null {
-  const fullReset = spentWindowReset(
-    provider === "claude" && !creditsRefused ? withoutCreditCoveredLimits(usage) : usage,
-  );
+  const creditsContinue = !creditsRefused && (provider === "claude" || provider === "grok");
+  const fullReset = spentWindowReset(creditsContinue ? withoutCreditCoveredLimits(usage) : usage);
   if (fullReset !== null || provider !== "antigravity") return fullReset;
   const nearlyFullResets = futureResets(usage, ANTIGRAVITY_REFUSED_WINDOW_PERCENT);
   if (nearlyFullResets.length === 0) return null;
