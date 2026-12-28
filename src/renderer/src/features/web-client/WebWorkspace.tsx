@@ -4677,37 +4677,40 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       </Match>
                       <Match when={page() === "game-studio"}>
                         <Show when={target().id} keyed>
-                          {(serverId) => (
-                            <LatePage onClose={closeHostPage}>
-                              <GameStudioScreen
-                                draft={gameStudioDraft()}
-                                ready={gameStudioReady(serverId)}
-                                models={models()}
-                                status={providerAdmin.status()}
-                                preference={creationPreference()}
-                                customProviders={providerSettings()?.customProviders}
-                                agentNames={workspace.profiles().map((agent) => agent.name)}
-                                runtime={runtime}
-                                create={(input) => workspace.runtime.createAgent(input)}
-                                projects={workspace.state.studioProjects}
-                                states={studioProjectStates()}
-                                port={webStudioProjectPort(
-                                  workspace,
-                                  serverId,
-                                  mediaApproval,
-                                  (agentId) => controller.promptSuggestions[composerDraftKey({ agentId, serverId })],
-                                  (id) =>
-                                    studioLimit(hostUsageLimits()?.usageLimits() ?? {}, id, () =>
-                                      usageLimitAskFor(workspace.state.studioProjects.find((agent) => agent.id === id)),
-                                    ),
-                                  () => studioSpeed(serverId),
-                                )}
-                                onConnect={connectGameStudioProvider()}
-                                server={server()}
-                                onCreated={workspace.rememberStudioProject}
-                              />
-                            </LatePage>
-                          )}
+                          {(serverId) => {
+                            const port = webStudioProjectPort(
+                              workspace,
+                              serverId,
+                              mediaApproval,
+                              (agentId) => controller.promptSuggestions[composerDraftKey({ agentId, serverId })],
+                              (id) =>
+                                studioLimit(hostUsageLimits()?.usageLimits() ?? {}, id, () =>
+                                  usageLimitAskFor(workspace.state.studioProjects.find((agent) => agent.id === id)),
+                                ),
+                              () => studioSpeed(serverId),
+                            );
+                            return (
+                              <LatePage onClose={closeHostPage}>
+                                <GameStudioScreen
+                                  draft={gameStudioDraft()}
+                                  ready={gameStudioReady(serverId)}
+                                  models={models()}
+                                  status={providerAdmin.status()}
+                                  preference={creationPreference()}
+                                  customProviders={providerSettings()?.customProviders}
+                                  agentNames={workspace.profiles().map((agent) => agent.name)}
+                                  runtime={runtime}
+                                  create={(input) => workspace.runtime.createAgent(input)}
+                                  projects={workspace.state.studioProjects}
+                                  states={studioProjectStates()}
+                                  port={port}
+                                  onConnect={connectGameStudioProvider()}
+                                  server={server()}
+                                  onCreated={workspace.rememberStudioProject}
+                                />
+                              </LatePage>
+                            );
+                          }}
                         </Show>
                       </Match>
                       <Match when={page() === "email"}>

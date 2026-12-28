@@ -302,6 +302,7 @@ import { type AgentDashboard, dashboardToolSchema, runDashboardTool } from "./da
 import { dataToolErrorMessage, handleDataTool, isDataTool } from "./data-tools";
 import { handleDeleteAgentTool } from "./delete-agent-tool";
 import { callMessageId, type QueuedWait, visualReplyFileName } from "./delivery-content";
+import type { AgentStop } from "./developer-instructions";
 import { READ_DOCUMENT_MAX_FILE_BYTES, readDocumentToolSchema, readPdfText } from "./document-reader";
 import type { DrainScheduler } from "./drain-scheduler";
 import {
@@ -796,7 +797,12 @@ export interface OpenBotToolRouterHooks {
   redactModelText(text: string): string;
   workingAgentIds(): ReadonlySet<string>;
   isDeleting(agentId: string): boolean;
-  interrupt(agentId: string, turnId: string, mayStop: () => boolean): Effect.Effect<boolean, ToolOperationFailed>;
+  interrupt(
+    agentId: string,
+    turnId: string,
+    mayStop: () => boolean,
+    stop: AgentStop,
+  ): Effect.Effect<boolean, ToolOperationFailed>;
   turnActivity(agentId: string, turnId: string | null): { startedAt: number | null; lastEventAt: number | null };
   storedActivity(): ReadonlyMap<string, number>;
   turnStoppedByAgent(turnId: string): boolean;
@@ -1171,7 +1177,7 @@ export class OpenBotToolRouter {
       drain: options.drain,
       hooks: {
         listAgents: () => withoutWorkflowBuilder(options.hooks.listAgents()),
-        interrupt: (agentId, turnId, mayStop) => options.hooks.interrupt(agentId, turnId, mayStop),
+        interrupt: (agentId, turnId, mayStop, stop) => options.hooks.interrupt(agentId, turnId, mayStop, stop),
       },
     });
   }
@@ -3651,12 +3657,7 @@ export class OpenBotToolRouter {
       );
     }
 
-    if (params.tool === "interrupt_agent")
-      return yield* this.#interruptTool.handle(
-        params,
-        senderAgentId,
-        this.#memberRequesters(senderAgentId, params.turnId),
-      );
+    if (params.tool === "interrupt_agent") return yield* this.#interruptTool.handle(params, senderAgentId);
 
     if (params.tool === "read_agent") {
       const args = readAgentToolSchema.parse(params.arguments ?? {});

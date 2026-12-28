@@ -1,7 +1,10 @@
+import { CHAT_VISUAL_FRAME_SANDBOX } from "@openbot/contracts/chat-visual";
 import { browserGamePage } from "@openbot/contracts/game-studio";
 import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
 import { currentText } from "@openbot/ui/text";
+import { onCleanup } from "solid-js";
 import type { PromptSuggestion } from "../conversation/prompt-suggestions";
+import { latestStudioWeb } from "../game-studio/latest-studio-web";
 import type { StudioProjectPort, StudioSpeedPort } from "../game-studio/studio-project-port";
 import { withoutPreviewUrls } from "./web-agent-threads";
 import type { WebWorkspace } from "./web-client-context";
@@ -15,6 +18,11 @@ export function webStudioProjectPort(
   speed: () => StudioSpeedPort | undefined,
 ): StudioProjectPort {
   const { runtime } = workspace;
+  const exportedPages = new Map<string, string>();
+  onCleanup(() => {
+    for (const url of exportedPages.values()) URL.revokeObjectURL(url);
+    exportedPages.clear();
+  });
   const onServer = async <T>(run: () => Promise<T>): Promise<T> => {
     if (workspace.state.host?.hostId !== serverId) throw new Error(currentText().t("webClient.error.hostChanged"));
     return run();
@@ -23,6 +31,35 @@ export function webStudioProjectPort(
     async history(input) {
       const result = await onServer(() => runtime.studioHistory(input));
       return result.kind === "web" ? { kind: "web", html: browserGamePage(result.html) } : result;
+    },
+    async exportWeb(agentId) {
+      const result = await latestStudioWeb(agentId, (input) => onServer(() => runtime.studioHistory(input)));
+      if (result.kind === "failed") return { kind: "failed", problem: "broken" };
+      if (result.kind === "empty") return { kind: "empty" };
+      const url = URL.createObjectURL(new Blob([result.html], { type: "text/html" }));
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "index.html";
+      document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+      const previous = exportedPages.get(agentId);
+      if (previous) URL.revokeObjectURL(previous);
+      exportedPages.set(agentId, url);
+      return { kind: "saved", name: "index.html" };
+    },
+    async openExport(agentId) {
+      const url = exportedPages.get(agentId);
+      if (!url) throw new Error(currentText().t("app.error.actionFailed"));
+      const popup = window.open("about:blank", "_blank");
+      if (!popup) throw new Error(currentText().t("app.error.actionFailed"));
+      popup.opener = null;
+      popup.document.body.style.margin = "0";
+      const frame = popup.document.createElement("iframe");
+      frame.setAttribute("sandbox", CHAT_VISUAL_FRAME_SANDBOX);
+      frame.style.cssText = "border:0;width:100%;height:100vh";
+      frame.src = url;
+      popup.document.body.append(frame);
     },
     share: (input) => onServer(() => runtime.studioShare(input)),
     app: (input) => onServer(() => runtime.studioApp(input)),
