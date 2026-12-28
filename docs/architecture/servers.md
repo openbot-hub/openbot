@@ -22,8 +22,8 @@ Storage > Clean up removes it on this computer.
 A delete does not change the schema. `MailboxStore.deleteStoredFile` sets `deletedAt` on the stored
 attachment, persists, and queues the file path, not the transfer folder, in the file-deletion outbox.
 It keeps a path that another live record uses, and it deletes only a real path under the Transfers
-folder. `resolveAttachment` then returns null, so a file card shows "File not found" and a generated image
-shows its unavailable state. An older app ignores the field. Clear removes the remote-server caches and the `logs/remote`,
+folder. `resolveAttachment` then returns null, so a picture card shows "Image unavailable" after its tries and a
+generated image shows its unavailable state. An older app ignores the field. Clear removes the remote-server caches and the `logs/remote`,
 `logs/update`, `logs/providers`, `logs/agents` and `logs/main` files; it does not enter `logs/remote/transfers`. Runtimes are read-only.
 
 Data retention deletes old history on a server. `createRetentionPolicyStore` keeps the policy in
@@ -645,6 +645,16 @@ and only with chat access to the agent. The client asks the server of the call, 
 selected another server. At a change of server, the web client clears only the unsent texts of the server that
 the user leaves, so the words are there when the user comes back.
 
+When the host does not have `live-voice-unsent-words-v1`, the phone finds the words itself
+(`apps/mobile/src/features/chat/model/gpt-live-words.ts`). It selects the source one time, at the start of
+the call, so the words are never kept twice. It collects the transcripts of the call. Words count as sent only
+when they show in a new user message of the chat: `delegation.created` alone does not prove it, because the
+host can still drop that request. Earlier lines count as sent when they and all that was said after them fit
+the limits of `liveVoicePrompt`. At the end of a call the microphone goes off at once, and the phone waits up
+to 2 seconds for the last transcript and the last request before it stops the session. It does not wait when
+the server is offline or the app is not active. It leaves out a goodbye, and keeps the lines that the voice
+answered, as the host does. The desktop app and the web client have no such fallback.
+
 `live-voice-languages-v1` (protocol 10) adds an optional `languages` to `POST /v1/live-voice/start`: at
 most 9 language codes, the most used language first. Without a hint, OpenAI guesses the language of
 short or noisy speech, and Thai could show in the chat as Portuguese (#16958). The desktop and the
@@ -656,7 +666,8 @@ language field and OpenAI ends a call that has one. The user can still speak a d
 
 A list without the spoken language makes very short speech worse than no list. Thus the client sends
 an empty list when it knows only English from the app and the system (`liveVoiceLanguages`): that is
-the default of most computers and does not show what the user speaks. Gemini live voice gets no list.
+the default of most computers and does not show what the user speaks. In that case Preferred languages
+shows Automatic, and the user can choose English there to send it. Gemini live voice gets no list.
 `gemini-4-live` has `inputAudioTranscription.languageCodes`, but Google describes automatic detection
 only for an empty list, and no test with a real call shows the effect of the codes.
 
@@ -1832,6 +1843,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `agent-task-limit-v1` | Agent task limit: how many tasks run at the same time, 1 to 4, or the host default | `agentAdmin` |
 | `agent-new-chat-v1` | Whether the agent starts a new chat itself when its chat gets long. The read gives the agent's choice or the host default; a change saves the agent's choice. Protocol 9 only | `agentAdmin` |
 | `agent-plan-card-v1` | Whether the agent shows its plan before a long task; reads the value that applies on the host. Protocol 9 only | `agentAdmin` |
+| `agent-auto-continue-v1` | Whether the agent continues unfinished work after its reply (`/v1/admin/agents/auto-continue`, `/update`). On by default. A client does not send this name (`TEAM_HOST_ONLY_CAPABILITIES`), so the routes do not ask for it. Protocol 10 only | `agentAdmin` |
 | `agent-builtin-memory-v1` | Whether the agent uses OpenBot memory (`/v1/admin/agents/builtin-memory`, `/update`). When it is off, the agent gets no saved memories, its memory tools refuse, and the memory review saves no memories; saved memories stay. A user can then connect a memory app such as Mem0. Protocol 10 only | `agentAdmin` |
 | `agent-email-send-v1` | Whether the agent sends email without asking (`/v1/admin/agents/email-send`, `/update`). The read gives `emailEnabled` and `sendWithoutAsking`; while email is off on the host, both are false and the clients hide the switch. The value is the same consent as "Send, don't ask again" and the `sendMode` of `email_mailboxes` (`agentsSendWithoutAsking` of `email-preferences.json`). Owners and admins only. Protocol 10 only | `agentAdmin` |
 | `agent-memory-source-v1` | The memory source of the agent: OpenBot, Off, Hindsight or Mem0 (`/v1/admin/agents/memory-source`, `/update`). An app source needs the agent's own MCP row `memory-<app>-<agentId>` with the app URL and an `#account-` sign-in; the host refuses another row with 400 and limits the row to no agent, so only the memory tools use it. The memory tools then save and find memories in the app; memories that OpenBot saved stay. Off writes the same `memory: false` as `agent-builtin-memory-v1`. Protocol 10 only | `agentAdmin` |
@@ -1922,7 +1934,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `provider-environment-v1` | Read and set the environment variables that each process of the host's Claude, Codex and Gemini starts with. Protocol 9 only | `hostAdmin` |
 | `provider-account-models-v1` | Read the models that each account after the first of the host's providers serves and the provider's own sign-in does not, for the model picker of that account. Protocol 9 only | `hostAdmin` |
 | `provider-account-speeds-v1` | Read the speeds that each account after the first has for the models that the provider's own sign-in also serves, for the speed menu of an agent on that account. Protocol 10 only | `hostAdmin` |
-| `channel-stopped-work-v1` | Read, in each channel and side thread summary, the agents and times of channel work that a provider exit or a restart stopped, for its notification. A person's Stop gives none. Protocol 10 only | none: the channel list and the thread list read it |
+| `channel-stopped-work-v1` | Read, in each channel and side thread summary, the agents and times of channel work that a provider exit or a restart stopped (`stoppedWork`), for its notification. A person's Stop gives none. A host that knows it also sends the work that ended with an error as the optional field `failedWork`, which a client from before it ignores. Protocol 10 only | none: the channel list and the thread list read it |
 | `model-visibility-v1` | Read every model of one provider of the host, and set which of them the model picker shows. Every member reads which models the picker folds under Older models or labels New. Protocol 9 only | `hostAdmin` |
 | `model-visibility-kept-v1` | Every member reads the models that an admin turned off and that the model list keeps because an agent uses them. A client shows each one only in a model choice that holds it. Protocol 10 only | none: the model list reads it |
 | `model-steering-v1` | Every member reads which models of a provider that reports steering for each agent (a custom ACP agent) take a message into the running turn. A model that is not listed does not steer: the client shows "Send now" for it, and the host queues the message. Protocol 9 only | `hostAdmin` |

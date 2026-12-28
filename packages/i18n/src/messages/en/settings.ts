@@ -1112,7 +1112,8 @@ export const messages = defineMessages("settings", {
   "settings.voice.languages.description":
     "Models that know these languages well show first, as suggested. Codex live voice also expects to hear these languages.",
   "settings.voice.languages.edit": "Edit preferred languages",
-  "settings.voice.languages.dialogDescription": "OpenBot suggests the speech models that know these languages best.",
+  "settings.voice.languages.dialogDescription":
+    "OpenBot suggests the speech models that know these languages best. Codex live voice also expects to hear these languages.",
   "settings.voice.languages.search": "Search languages",
   "settings.voice.languages.chosen": "Your languages",
   "settings.voice.languages.all": "All languages",

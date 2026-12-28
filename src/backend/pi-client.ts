@@ -305,6 +305,7 @@ interface PiTurn {
   retried: boolean;
   stopped: boolean;
   failure: string | null;
+  shownFailure: string | null;
   failureCause: CauseCode | null;
   providerForbidden: boolean;
   finishing: boolean;
@@ -449,6 +450,15 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     if (effortRefusal) return effortRefusal;
     if (message && isUnexplainedRefusal(message)) return this.#requestRefused(message);
     return this.#redact(message ?? "Pi model request failed.");
+  }
+
+  #serviceFailure(message: string | null, endpointId: string | null): string | null {
+    if (!message || !PI_SERVER_ERROR.test(message) || isContextTooSmallFailure(message)) return null;
+    const provider =
+      this.provider === "pi"
+        ? this.options.customEndpoints?.().find((candidate) => candidate.id === endpointId)?.name
+        : agentProviderName(this.provider);
+    return provider ? sourceText("error.provider.modelServiceFailure", { provider }) : null;
   }
 
   #requestRefused(message: string): string {
@@ -1419,6 +1429,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       retried: false,
       stopped: false,
       failure: null,
+      shownFailure: null,
       failureCause: null,
       providerForbidden: false,
       finishing: false,
@@ -1757,6 +1768,10 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       }
       turn.failure =
         stop === "error" ? this.#failureText(getString(message, "errorMessage"), getString(message, "provider")) : null;
+      turn.shownFailure =
+        stop === "error"
+          ? this.#serviceFailure(getString(message, "errorMessage"), getString(message, "provider"))
+          : null;
       turn.failureCause = stop === "error" ? piFailureCause(getString(message, "errorMessage")) : null;
       turn.providerForbidden = stop === "error" && isPiForbiddenReply(getString(message, "errorMessage"));
       if (stop === "aborted") turn.stopped = true;
@@ -1818,9 +1833,16 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     turn.finishing = true;
     this.#completeUnendedText(thread, turn);
     if (status === "failed") this.#turnContext.resend(thread.id);
+    const shownMessage = failure === turn.failure ? turn.shownFailure : null;
+    if (failure && shownMessage !== null)
+      logger.warn("A model service failed a Pi request.", {
+        provider: this.provider,
+        reason: this.#redact(failure),
+      });
     if (failure)
       this.#notify("error", thread, {
         error: { message: this.#redact(failure) },
+        ...(shownMessage === null ? {} : { shownMessage }),
         willRetry: false,
         ...(causeCode ? { causeCode } : {}),
         ...(causeCode === "permission" && turn.providerForbidden ? { httpStatus: 403 } : {}),
@@ -2492,6 +2514,7 @@ function isEffortName(name: string): boolean {
 
 const PI_GRAMMAR_LIMIT =
   /\b(?:guided_decoding|structural_tag)\b[^"\n]*\bgrammar\b[^"\n]*\b(?:over|exceeds?|too large)\b/iu;
+const PI_SERVER_ERROR = /^5\d\d\b/u;
 const PI_NO_BODY = /^(?:status code \(no body\))?$/iu;
 const PI_BARE_REFUSAL = /^provider returned (?:an )?error\.?$/iu;
 

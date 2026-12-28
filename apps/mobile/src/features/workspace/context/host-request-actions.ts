@@ -12,6 +12,7 @@ import {
   canAdministerServer,
   type DashboardPageView,
   decodeAgentAdminSettings,
+  decodeAgentAutoContinueSettings,
   decodeAgentBackupModelSettings,
   decodeAgentBuiltinMemorySettings,
   decodeAgentDefaultsOverview,
@@ -68,6 +69,10 @@ import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { AGENT_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-access-v1";
 import { AGENT_ADMIN_CAPABILITY, AGENT_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/agent-admin-v1";
 import { AGENT_ARCHIVED_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-archived-threads-v1";
+import {
+  AGENT_AUTO_CONTINUE_CAPABILITY,
+  AGENT_AUTO_CONTINUE_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-auto-continue-v1";
 import {
   AGENT_BACKUP_MODELS_CAPABILITY,
   AGENT_BACKUP_MODELS_ROUTES,
@@ -244,6 +249,7 @@ import {
   LIVE_VOICE_CAPABILITY,
   LIVE_VOICE_LANGUAGES_CAPABILITY,
   LIVE_VOICE_MODEL_CAPABILITY,
+  LIVE_VOICE_UNSENT_WORDS_CAPABILITY,
 } from "@openbot/contracts/team-protocol/live-voice-v1";
 import {
   MACHINE_RESOURCES_CAPABILITY,
@@ -877,6 +883,7 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
     canDeleteMessages: (serverId) => has(serverId, MESSAGE_DELETE_CAPABILITY),
     canMarkUnreadFrom: (serverId) => has(serverId, CONVERSATION_UNREAD_FROM_CAPABILITY),
     canUseLiveVoice: (serverId) => has(serverId, LIVE_VOICE_CAPABILITY),
+    hostKeepsLiveVoiceWords: (serverId) => has(serverId, LIVE_VOICE_UNSENT_WORDS_CAPABILITY),
     canUseAgentVoices: (serverId) => has(serverId, AGENT_VOICES_CAPABILITY),
     attachmentSupport: (serverId) => {
       const advertised = capabilities.get(serverId) ?? [];
@@ -2178,6 +2185,20 @@ export function createHostRequestActions({
     updateAgentPlanCard: async (input, serverId) => {
       requireCapability(capabilities, serverId, AGENT_PLAN_CARD_CAPABILITY, "mobile.agent.host.unsupported");
       return request("POST", AGENT_PLAN_CARD_ROUTES.update, decodeAgentPlanCardSettings, { ...input }, serverId);
+    },
+    loadAgentAutoContinue: async (agentId, serverId) =>
+      has(serverId, AGENT_AUTO_CONTINUE_CAPABILITY)
+        ? request("POST", AGENT_AUTO_CONTINUE_ROUTES.settings, decodeAgentAutoContinueSettings, { agentId }, serverId)
+        : null,
+    updateAgentAutoContinue: async (input, serverId) => {
+      requireCapability(capabilities, serverId, AGENT_AUTO_CONTINUE_CAPABILITY, "mobile.agent.host.unsupported");
+      return request(
+        "POST",
+        AGENT_AUTO_CONTINUE_ROUTES.update,
+        decodeAgentAutoContinueSettings,
+        { ...input },
+        serverId,
+      );
     },
     loadAgentEmailSend: async (agentId, serverId) =>
       has(serverId, AGENT_EMAIL_SEND_CAPABILITY)

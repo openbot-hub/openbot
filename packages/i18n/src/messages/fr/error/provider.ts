@@ -529,8 +529,6 @@ export const messages = {
     "Gemini s’est arrêté à cause d’une erreur. Renvoyez votre message. S’il s’arrête encore, choisissez un autre modèle ou un autre fournisseur.",
   "error.provider.antigravityConnectionLost":
     "Gemini a perdu la connexion avec son agent et s’est arrêté. Envoyez un message pour continuer.",
-  "error.provider.grokServiceFailure":
-    "Le service Grok est surchargé ou rencontre une erreur. Réessayez dans quelques minutes ou choisissez un autre modèle.",
   "error.provider.grokConnectionFailed":
     "Grok ne parvient pas à se connecter à son service. Vérifiez votre connexion internet, puis renvoyez le message.",
   "error.provider.grokRefused":
@@ -788,6 +786,8 @@ export const messages = {
     "Le compte {provider} de la clé d’API enregistrée n’a pas de solde. Ajoutez du crédit au compte, puis réessayez.",
   "error.provider.keyProviderLowCredit":
     "Le compte {provider} de la clé d’API enregistrée n’a pas assez de crédit pour une réponse de ce modèle. Ajoutez du crédit au compte ou sélectionnez un autre modèle, puis réessayez.",
+  "error.provider.modelServiceFailure":
+    "Le service {provider} est surchargé ou rencontre une erreur. Réessayez dans quelques minutes ou choisissez un autre modèle.",
   "error.provider.modelServiceRefused":
     "Le service du modèle a refusé la requête. Choisissez un autre modèle ou vérifiez votre accès à ce modèle auprès du service.",
   "error.provider.modelServiceRefusedReason":

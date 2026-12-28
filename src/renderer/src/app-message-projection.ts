@@ -278,6 +278,7 @@ export function agentProfilesEqual(left: AgentProfile, right: AgentProfile): boo
     left.allowAutomation === right.allowAutomation &&
     left.allowNewChat === right.allowNewChat &&
     left.quickAcknowledgement === right.quickAcknowledgement &&
+    left.autoContinue === right.autoContinue &&
     left.memory === right.memory &&
     left.fastMode === right.fastMode &&
     left.ultrafast === right.ultrafast &&

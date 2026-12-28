@@ -659,7 +659,8 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.voice.languages.search": "Search languages",
   "mobile.settings.voice.languages.chosen": "Your languages",
   "mobile.settings.voice.languages.all": "All languages",
-  "mobile.settings.voice.languages.footer": "OpenBot suggests the speech models that know these languages best.",
+  "mobile.settings.voice.languages.footer":
+    "OpenBot suggests the speech models that know these languages best. GPT live voice also expects to hear these languages.",
   "mobile.settings.voice.languages.noMatches": "No language matches the search.",
   "mobile.settings.voice.languages.two": "{first} and {second}",
   "mobile.settings.voice.languages.more": "{first}, {second} +{count}",

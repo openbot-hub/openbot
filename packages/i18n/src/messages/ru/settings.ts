@@ -1141,7 +1141,7 @@ export const messages = {
     "Модели, которые хорошо знают эти языки, показываются первыми как рекомендуемые. Живой голос Codex тоже ожидает услышать эти языки.",
   "settings.voice.languages.edit": "Изменить предпочтительные языки",
   "settings.voice.languages.dialogDescription":
-    "OpenBot предлагает речевые модели, которые лучше всего знают эти языки.",
+    "OpenBot предлагает речевые модели, которые лучше всего знают эти языки. Живой голос Codex тоже ожидает услышать эти языки.",
   "settings.voice.languages.search": "Поиск языков",
   "settings.voice.languages.chosen": "Ваши языки",
   "settings.voice.languages.all": "Все языки",

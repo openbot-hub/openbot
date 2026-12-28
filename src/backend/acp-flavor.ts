@@ -561,7 +561,8 @@ function grokTurnFailure(error: unknown, detail: string, redact: (text: string) 
   if (refusal) return sourceText("error.provider.grokRefused", { detail: shownFailureDetail(redact(refusal)) });
   const cause = classifyFailure(detail);
   if (cause === "network") return sourceText("error.provider.grokConnectionFailed");
-  if (cause === "provider_unavailable" || cause === "timeout") return sourceText("error.provider.grokServiceFailure");
+  if (cause === "provider_unavailable" || cause === "timeout")
+    return sourceText("error.provider.modelServiceFailure", { provider: agentProviderName("grok") });
   return detail;
 }
 

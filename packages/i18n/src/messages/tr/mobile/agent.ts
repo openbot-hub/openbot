@@ -491,6 +491,9 @@ export const messages = {
   "mobile.agent.emailSend.label": "E-postaları sormadan gönder",
   "mobile.agent.emailSend.footer":
     "Ajan, onay kartı olmadan hesaplarınızdan e-posta gönderir. Gönderilen her e-postayı sohbette görürsünüz.",
+  "mobile.agent.autoContinue.label": "Bitmemiş işe devam et",
+  "mobile.agent.autoContinue.footer":
+    "Bir yanıttan sonra OpenBot isteğin tamamlanıp tamamlanmadığını kontrol eder ve ajanı yeniden başlatabilir. Kapalıyken ajan yanıtından sonra durur.",
   "mobile.agent.planCard.label": "Uzun görevlerden önce planı göster",
   "mobile.agent.planCard.footer":
     "Uzun bir görevden önce ajan planını gösterir. 10 sn sonra veya Başlat'a bastığınızda başlar.",

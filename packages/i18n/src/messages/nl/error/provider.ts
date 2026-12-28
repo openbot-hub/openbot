@@ -512,8 +512,6 @@ export const messages = {
     "Gemini is gestopt door een fout. Stuur je bericht opnieuw. Stopt het weer, kies dan een ander model of een andere provider.",
   "error.provider.antigravityConnectionLost":
     "Gemini is de verbinding met zijn agent kwijtgeraakt en is gestopt. Stuur een bericht om verder te gaan.",
-  "error.provider.grokServiceFailure":
-    "De Grok-service is druk of heeft een fout. Probeer het over een paar minuten opnieuw of kies een ander model.",
   "error.provider.grokConnectionFailed":
     "Grok kan geen verbinding maken met zijn service. Controleer je internetverbinding en stuur het bericht daarna opnieuw.",
   "error.provider.grokRefused":
@@ -767,6 +765,8 @@ export const messages = {
     "Het {provider}-account van de opgeslagen API-sleutel heeft geen saldo. Voeg tegoed toe aan het account en probeer het opnieuw.",
   "error.provider.keyProviderLowCredit":
     "Het {provider}-account van de opgeslagen API-sleutel heeft niet genoeg tegoed voor een antwoord van dit model. Voeg tegoed toe aan het account of kies een ander model en probeer het opnieuw.",
+  "error.provider.modelServiceFailure":
+    "De {provider}-service is druk of heeft een fout. Probeer het over een paar minuten opnieuw of kies een ander model.",
   "error.provider.modelServiceRefused":
     "De modeldienst heeft het verzoek geweigerd. Kies een ander model of controleer je toegang tot dit model bij de dienst.",
   "error.provider.modelServiceRefusedReason":

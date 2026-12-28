@@ -1176,6 +1176,10 @@ export function sharedWindowsLookup(key: string, read: () => Promise<string>): P
 export function forgetWindowsLookups(): void {
   windowsLookups.clear();
   keptVersionReads.clear();
+  forgetWindowsRegistryPath();
+}
+
+export function forgetWindowsRegistryPath(): void {
   registryPathRead = null;
 }
 
@@ -1617,7 +1621,7 @@ export const agentLaunchPath = Effect.fn("Cli.agentLaunchPath")(function* (calle
 
 const CMD_PATH_MAX_LENGTH = 8191;
 
-const windowsLaunchPath = Effect.fn("Cli.windowsLaunchPath")(function* () {
+export const windowsLaunchPath = Effect.fn("Cli.windowsLaunchPath")(function* () {
   const path = windowsPathWithRegistry(process.env, yield* windowsRegistryPathFolders());
   return path !== null && path.length <= CMD_PATH_MAX_LENGTH ? path : null;
 });

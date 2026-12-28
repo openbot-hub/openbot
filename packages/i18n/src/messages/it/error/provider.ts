@@ -526,8 +526,6 @@ export const messages = {
     "Gemini si è fermato a causa di un errore. Invia di nuovo il messaggio. Se si ferma ancora, scegli un altro modello o un altro provider.",
   "error.provider.antigravityConnectionLost":
     "Gemini ha perso la connessione con il suo agente e si è fermato. Invia un messaggio per continuare.",
-  "error.provider.grokServiceFailure":
-    "Il servizio Grok è occupato o ha un errore. Riprova tra qualche minuto o scegli un altro modello.",
   "error.provider.grokConnectionFailed":
     "Grok non riesce a connettersi al suo servizio. Controlla la connessione a internet, poi invia di nuovo il messaggio.",
   "error.provider.grokRefused":
@@ -782,6 +780,8 @@ export const messages = {
     "L’account {provider} della chiave API salvata non ha credito. Aggiungi credito all’account, poi riprova.",
   "error.provider.keyProviderLowCredit":
     "L’account {provider} della chiave API salvata non ha credito sufficiente per una risposta di questo modello. Aggiungi credito all’account o scegli un altro modello, poi riprova.",
+  "error.provider.modelServiceFailure":
+    "Il servizio {provider} è occupato o ha un errore. Riprova tra qualche minuto o scegli un altro modello.",
   "error.provider.modelServiceRefused":
     "Il servizio del modello ha rifiutato la richiesta. Scegli un altro modello o controlla il tuo accesso a questo modello presso il servizio.",
   "error.provider.modelServiceRefusedReason":

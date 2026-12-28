@@ -2,6 +2,7 @@ import {
   type AgentBackupModels,
   parseSetAgentDefaultChoiceInput,
   parseUpdateAgentAdminSettingsInput,
+  parseUpdateAgentAutoContinueInput,
   parseUpdateAgentBackupModelsInput,
   parseUpdateAgentBuiltinMemoryInput,
   parseUpdateAgentDefaultsInput,
@@ -17,6 +18,7 @@ import {
   withAgentBackupSwitchPercent,
 } from "@openbot/contracts/ipc";
 import { AGENT_ADMIN_CAPABILITY, AGENT_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/agent-admin-v1";
+import { AGENT_AUTO_CONTINUE_ROUTES } from "@openbot/contracts/team-protocol/agent-auto-continue-v1";
 import {
   AGENT_BACKUP_MODEL_EFFORT_CAPABILITY,
   AGENT_BACKUP_MODELS_CAPABILITY,
@@ -241,6 +243,30 @@ export async function routeAgentPlanCard(
     if (read) return json(200, settings.readPlanCard(stringField(body, "agentId")));
     const input = parsedInput(parseUpdateAgentPlanCardInput, body, "Invalid plan card setting.");
     return json(200, await runCauseEffect(settings.updatePlanCard(input)));
+  } catch (error) {
+    if (error instanceof AgentNotFoundError) throw new HttpError(404, error.message);
+    throw error;
+  }
+}
+
+export async function routeAgentAutoContinue(
+  context: TeamApiRequestContext,
+  admin: TeamApiAdmin | undefined,
+  hiddenAgentIds: ReadonlySet<string>,
+): Promise<RouteOutcome> {
+  const { method, url, member, request, json } = context;
+  const read = method === "POST" && url.pathname === AGENT_AUTO_CONTINUE_ROUTES.settings;
+  const update = method === "POST" && url.pathname === AGENT_AUTO_CONTINUE_ROUTES.update;
+  if (!read && !update) return "unmatched";
+  const settings = admin?.agentHost;
+  if (!settings) throw new HttpError(400, sourceText("error.team.agentSettingsUnsupported"));
+  requireAdmin(member);
+  const body = await readJson(request);
+  requireVisibleBodyAgent(body, hiddenAgentIds);
+  try {
+    if (read) return json(200, settings.readAutoContinue(stringField(body, "agentId")));
+    const input = parsedInput(parseUpdateAgentAutoContinueInput, body, "Invalid auto continue setting.");
+    return json(200, await runCauseEffect(settings.updateAutoContinue(input)));
   } catch (error) {
     if (error instanceof AgentNotFoundError) throw new HttpError(404, error.message);
     throw error;

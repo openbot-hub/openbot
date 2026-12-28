@@ -99,7 +99,11 @@ const TASK_COUNTS_SQL = `SELECT
     json_group_array(json_object(
       'agentId', json_extract(task_json, '$.ownerAgentId'), 'at', json_extract(task_json, '$.unexpectedStop.at')
     )) FILTER (WHERE json_extract(task_json, '$.state') = 'paused'
-      AND json_extract(task_json, '$.unexpectedStop.revision') = json_extract(task_json, '$.revision')) AS stopped
+      AND json_extract(task_json, '$.unexpectedStop.revision') = json_extract(task_json, '$.revision')) AS stopped,
+    json_group_array(json_object(
+      'agentId', json_extract(task_json, '$.ownerAgentId'), 'at', json_extract(task_json, '$.failure.at')
+    )) FILTER (WHERE json_extract(task_json, '$.state') = 'failed'
+      AND json_extract(task_json, '$.failure.revision') = json_extract(task_json, '$.revision')) AS failed
   FROM projection_channel_tasks WHERE channel_id = ?`;
 
 const TASK_COUNTS_WITHOUT_AGENTS_SQL = `${TASK_COUNTS_SQL}
@@ -109,6 +113,7 @@ interface TaskCounts {
   running: number;
   open: number;
   stoppedWork: ChannelStoppedWork[];
+  failedWork: ChannelStoppedWork[];
 }
 
 function stoppedWorkOf(stopped: unknown): ChannelStoppedWork[] {
@@ -532,6 +537,7 @@ export class ChannelStore {
       running: Number(row?.running ?? 0),
       open: Number(row?.open ?? 0),
       stoppedWork: stoppedWorkOf(row?.stopped),
+      failedWork: stoppedWorkOf(row?.failed),
     };
     if (keep) this.#taskCounts.set(channelId, (this.#taskCounts.get(channelId) ?? new Map()).set(key, counts));
     return counts;
@@ -653,6 +659,7 @@ export class ChannelStore {
           activeTasks: tasks.running,
           openTasks: tasks.open,
           ...(tasks.stoppedWork.length ? { stoppedWork: tasks.stoppedWork } : {}),
+          ...(tasks.failedWork.length ? { failedWork: tasks.failedWork } : {}),
           lastMessage: latest ? channelPreview(latest, names) : null,
           threads: channel.archived
             ? []
@@ -768,6 +775,7 @@ export class ChannelStore {
         activeTasks: tasks.running,
         openTasks: tasks.open,
         ...(tasks.stoppedWork.length ? { stoppedWork: tasks.stoppedWork } : {}),
+        ...(tasks.failedWork.length ? { failedWork: tasks.failedWork } : {}),
         lastMessage: latest ? channelPreview(latest, names) : null,
         threads: (threads.get(channel.id) ?? []).filter((thread) =>
           channel.members.some((item) => item.agentId === thread.agentId),

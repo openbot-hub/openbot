@@ -256,6 +256,9 @@ export const messages = {
   "agentSettings.agentNewChat.title": "助手自行開啟新對話",
   "agentSettings.agentNewChat.description":
     "當對話變長時，允許助手開啟新對話。它會先儲存筆記。其他助手也可以為它開啟新對話。",
+  "agentSettings.autoContinue.title": "繼續未完成的工作",
+  "agentSettings.autoContinue.description":
+    "回覆後，OpenBot 會檢查請求是否已完成，並可能再次啟動助手。關閉後，助手會在回覆後停止。",
   "agentSettings.quickAcknowledgement.title": "長任務開始前先顯示計劃",
   "agentSettings.quickAcknowledgement.description": "長任務開始前，助手會先顯示計劃。",
   "agentSettings.emailSendWithoutAsking.title": "無需詢問即可傳送郵件",

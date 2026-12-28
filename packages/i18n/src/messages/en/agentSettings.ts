@@ -261,6 +261,9 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.agentNewChat.title": "Agent starts new chats",
   "agentSettings.agentNewChat.description":
     "Let the agent start a new chat when its chat gets long. It saves notes first. Other agents can also start one for it.",
+  "agentSettings.autoContinue.title": "Continue unfinished work",
+  "agentSettings.autoContinue.description":
+    "After a reply, OpenBot checks if the request is done and can start the agent again. When off, the agent stops after its reply.",
   "agentSettings.quickAcknowledgement.title": "Show the plan before long tasks",
   "agentSettings.quickAcknowledgement.description": "Before a long task, the agent shows its plan.",
   "agentSettings.emailSendWithoutAsking.title": "Send email without asking",

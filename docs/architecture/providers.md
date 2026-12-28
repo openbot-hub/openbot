@@ -500,7 +500,11 @@ the next turn. Off starts no review of any kind: not after turns, a pause, a cle
 thread. The counts continue while it is off, so the first turn after it is on again can start a
 review.
 
-The review is one profile-client generation without tools, on the agent's own provider. It uses
+The review is one profile-client generation without tools, on the agent's own provider. When that
+provider's CLI stopped for idleness, the review and the Proactivity checks do not start it again:
+`ProviderRuntime.prepareBackgroundProfile` keeps the saved model list, and the profile client runs in
+its own process, which ends with the generation. When the CLI's file changed since the stop, or after
+any other stop, the provider starts first (#43357). The review uses
 the provider's light model (`lightModel`, Haiku 5.5 for Claude), or the provider's default model
 (`defaultProviderModel`) when no light model is listed, when that model is listed and its standard
 input price in `usage-pricing.ts` is lower than the price of the agent's model, with that model's
@@ -2890,9 +2894,12 @@ The version probe, the agent processes and the sign-in of the CLI get the same `
 `launchPath` (`cliLaunchPath`), so an npm `.cmd` launcher also finds a Node.js that was installed while
 OpenBot was open. The variable keeps the name that the process has (`Path`), because two names that
 differ only in case break some Windows tools. `cmd.exe` cannot find a program with a `PATH` of more
-than 8,191 characters, so a longer result is not used and the start-time `PATH` stays. Custom agents
-and OpenBot's own lookup of MCP server commands (`agentLaunchPath`) keep the start-time `PATH`. A refresh
-by the user and a new start of one provider for a waiting routine read the registry again.
+than 8,191 characters, so a longer result is not used and the start-time `PATH` stays. A refresh by the
+user and a new start of one provider for a waiting routine read the registry again.
+A stdio MCP server gets the same merged `PATH` (`windowsLaunchPath`), and OpenBot looks for its command
+there, so `npx` finds a Node.js that was installed while OpenBot was open. OpenBot does not add these
+folders for a server that has its own `PATH` setting. Each MCP server test reads the registry again.
+Custom agents (`agentLaunchPath`) keep the start-time `PATH`.
 
 OpenBot looks again for the CLI of a `not-installed` or `outdated` provider (`recheckMissingProviders`)
 when the Providers page of this computer opens or gets focus, and when an agent calls `list_models`,

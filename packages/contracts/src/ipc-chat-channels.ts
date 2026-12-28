@@ -141,6 +141,7 @@ export interface ChannelSideThread {
   activeTasks: number;
   openTasks: number;
   stoppedWork?: ChannelStoppedWork[] | undefined;
+  failedWork?: ChannelStoppedWork[] | undefined;
   lastMessage: ChannelPreview | null;
   threads: ChannelThread[];
 }
@@ -191,6 +192,7 @@ export interface ChannelTask {
   seenDependencies?: string[];
   historyScope?: ChannelHistoryScope;
   unexpectedStop?: { revision: number; at: string };
+  failure?: { revision: number; at: string };
 }
 
 export interface ChannelMessage {
@@ -233,6 +235,7 @@ export interface ChannelSummary extends Channel {
   activeTasks: number;
   openTasks?: number;
   stoppedWork?: ChannelStoppedWork[] | undefined;
+  failedWork?: ChannelStoppedWork[] | undefined;
   lastMessage: ChannelPreview | null;
   threads?: ChannelThread[];
 }
@@ -648,6 +651,7 @@ function isChannelSummary(value: unknown): value is ChannelSummary {
     isCount(value.activeTasks) &&
     (value.openTasks === undefined || isCount(value.openTasks)) &&
     (value.stoppedWork === undefined || isChannelStoppedWork(value.stoppedWork)) &&
+    (value.failedWork === undefined || isChannelStoppedWork(value.failedWork)) &&
     (value.lastMessage === null || isChannelPreview(value.lastMessage)) &&
     (value.threads === undefined ||
       (Array.isArray(value.threads) &&
@@ -699,6 +703,7 @@ function isChannelSideThread(value: unknown): value is ChannelSideThread {
     isCount(value.activeTasks) &&
     isCount(value.openTasks) &&
     (value.stoppedWork === undefined || isChannelStoppedWork(value.stoppedWork)) &&
+    (value.failedWork === undefined || isChannelStoppedWork(value.failedWork)) &&
     (value.lastMessage === null || isChannelPreview(value.lastMessage)) &&
     Array.isArray(value.threads) &&
     value.threads.every(isChannelThread)

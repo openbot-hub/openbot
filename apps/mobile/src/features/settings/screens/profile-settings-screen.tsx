@@ -142,15 +142,20 @@ export function ProfileSettingsScreen() {
       void perform("photo", choosePhoto);
       return;
     }
-    Alert.alert(t("mobile.settings.profile.photo"), undefined, [
-      { text: t("mobile.settings.profile.changePhoto"), onPress: () => void perform("photo", choosePhoto) },
-      {
-        text: t("mobile.settings.profile.removePhoto"),
-        style: "destructive",
-        onPress: () => void perform("photo", removePhoto),
-      },
-      { text: t("common.cancel"), style: "cancel" },
-    ]);
+    Alert.alert(
+      t("mobile.settings.profile.photo"),
+      undefined,
+      [
+        { text: t("mobile.settings.profile.changePhoto"), onPress: () => void perform("photo", choosePhoto) },
+        {
+          text: t("mobile.settings.profile.removePhoto"),
+          style: "destructive",
+          onPress: () => void perform("photo", removePhoto),
+        },
+        { text: t("common.cancel"), style: "cancel" },
+      ],
+      { cancelable: true },
+    );
   }
 
   return (

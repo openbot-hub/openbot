@@ -301,7 +301,7 @@ import {
 } from "./agent/agent-removal";
 import { AgentSettingsRefused } from "./agent/agent-settings-refused";
 import { automaticApiReference } from "./agent/api-reference";
-import type { ApprovalAutomationPolicy } from "./agent/approval-automation";
+import { type ApprovalAutomationPolicy, NO_APPROVAL_AUTOMATION } from "./agent/approval-automation";
 import { AttachmentGateway } from "./agent/attachment-gateway";
 import { AGENT_ATTACHMENT_ITEM_TYPE, buildAttentionQueue } from "./agent/attention-queue";
 import {
@@ -493,6 +493,7 @@ import type { NewChatStart } from "./agent/start-new-chat-tool";
 import type { StoppedProgram } from "./agent/stopped-programs";
 import type { StudioShareHost } from "./agent/studio-share";
 import { openStudioStarter } from "./agent/studio-starter";
+import { keepTeammateApprovals } from "./agent/teammate-limits";
 import { TeammateQuestionRelay } from "./agent/teammate-question-relay";
 import {
   agentProviderAccount,
@@ -570,7 +571,13 @@ import { channelSync, toChannelOperationError } from "./channel-effects";
 import { type ChannelImageFile, ChannelImages } from "./channel-images";
 import { ChannelRequestReturns } from "./channel-request-returns";
 import { ChannelRoutineScheduler } from "./channel-routine-scheduler";
-import { ChannelLeadCannotRoute, ChannelService, channelLeadFailureText, channelResultId } from "./channel-service";
+import {
+  ChannelLeadCannotRoute,
+  ChannelService,
+  type ChannelWorkFailure,
+  channelLeadFailureText,
+  channelResultId,
+} from "./channel-service";
 import type { BundledProviderExecutables } from "./cli";
 import { coalescedPasses } from "./coalesced-passes";
 import {
@@ -710,6 +717,7 @@ interface AgentServiceEvents {
   spokenReply: [event: SpokenReplyEvent, memberId: string | null];
   taskReportShown: [report: ShownTaskReport];
   requestAnswered: [requestId: string | number];
+  channelWorkFailed: [failure: ChannelWorkFailure];
   geminiLive: [event: GeminiLiveEvent, memberId: string | null];
 }
 
@@ -1472,7 +1480,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       memories: this.#memories,
       profileClients: this.#profileClients,
       listAgents: () => this.listAgents(),
-      models: (agent) => this.#providers.ensureProvider(agent.provider).pipe(Effect.map(() => this.agentModels(agent))),
+      models: (agent) =>
+        this.#providers.prepareBackgroundProfile(agent.provider).pipe(Effect.map(() => this.agentModels(agent))),
       createProfileClient: (agent) => this.#providers.createProfileClient(agent.provider, agent.providerAccountId),
       usageObserver: (agent, model) =>
         sideSessionUsageObserver("memory-review", this.#store.database.usage, agent.id, agent.provider, model.id),
@@ -1524,7 +1533,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
     const followUpModel: FollowUpModel = {
       profileClients: this.#profileClients,
-      models: (agent) => this.#providers.ensureProvider(agent.provider).pipe(Effect.map(() => this.agentModels(agent))),
+      models: (agent) =>
+        this.#providers.prepareBackgroundProfile(agent.provider).pipe(Effect.map(() => this.agentModels(agent))),
       createProfileClient: (agent) => this.#providers.createProfileClient(agent.provider, agent.providerAccountId),
       usageObserver: (agent, model, sessionId) =>
         sideSessionUsageObserver("follow-up", store.database.usage, agent.id, agent.provider, model.id, sessionId),
@@ -2261,9 +2271,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       hooks: {
         emit: (event) => this.#emit(event),
         listAgents: () => this.listAgents(),
-        deleteAgentData: (agent) => this.#removal.deleteData(agent).pipe(toAgentDuplicationFailed),
+        deleteAgentData: (agent) => this.#removal.deleteUncommittedCopy(agent).pipe(toAgentDuplicationFailed),
         hasAttentionFor: (agentId) => this.#attention.hasAttentionFor(agentId),
         scheduleDrain: (agentId) => this.#drain.scheduleDrain(agentId),
+        keepApprovals: (sourceAgentId, copyId) =>
+          keepTeammateApprovals(approvalAutomation ?? NO_APPROVAL_AUTOMATION, sourceAgentId, copyId).pipe(
+            toAgentDuplicationFailed,
+          ),
         routinesDuplicated: (copies) => this.#routineModels.duplicate(copies),
       },
     });
@@ -2860,6 +2874,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           cause: failureMessages(error).map((message) => this.#mcp.redact(message)),
           pauseMs,
         }),
+      workFailed: (failure) => this.emit("channelWorkFailed", failure),
     });
     this.#channelRequestReturns = new ChannelRequestReturns(this.channels, mailbox, {
       agentExists: (agentId) => this.#store.has(agentId),
@@ -3314,7 +3329,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#steerAgentMessage(recipientAgentId, deliveryId, false).pipe(Effect.asVoid),
         dropRefusedSession: (agentId, externalThreadId, failedTurnImages, refusedFiles) =>
           this.#threads.dropRefusedProviderSession(agentId, externalThreadId, failedTurnImages, refusedFiles),
-        forgetRefusedFiles: (agentId, externalThreadId) => this.#threads.forgetRefusedFiles(agentId, externalThreadId),
+        keepRefusedSound: (agentId, externalThreadId) => this.#threads.keepRefusedSound(agentId, externalThreadId),
+        forgetRefusedInput: (agentId, externalThreadId) => this.#threads.forgetRefusedInput(agentId, externalThreadId),
         listAgents: () => this.listAgents(),
         finishGame: (agent, messageId) => this.#finishGame(agent, messageId),
         redactMcp: (text) => this.#mcp.redact(text),

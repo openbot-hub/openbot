@@ -598,7 +598,8 @@ export const messages = {
   "mobile.settings.voice.languages.search": "ابحث عن لغات",
   "mobile.settings.voice.languages.chosen": "لغاتك",
   "mobile.settings.voice.languages.all": "كل اللغات",
-  "mobile.settings.voice.languages.footer": "يقترح OpenBot نماذج الكلام التي تعرف هذه اللغات أفضل من غيرها.",
+  "mobile.settings.voice.languages.footer":
+    "يقترح OpenBot نماذج الكلام التي تعرف هذه اللغات أفضل من غيرها. ويتوقع GPT Live Voice أيضًا سماع هذه اللغات.",
   "mobile.settings.voice.languages.noMatches": "لا توجد لغة تطابق البحث.",
   "mobile.settings.voice.languages.two": "{first} و{second}",
   "mobile.settings.voice.languages.more": "{first}، {second} +{count}",

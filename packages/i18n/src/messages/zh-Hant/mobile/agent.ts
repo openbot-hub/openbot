@@ -467,6 +467,9 @@ export const messages = {
   "mobile.agent.browserProfile.saveFailed": "OpenBot 無法更改助手的瀏覽器設定檔。",
   "mobile.agent.emailSend.label": "無需詢問即可傳送郵件",
   "mobile.agent.emailSend.footer": "代理無需確認卡片即可從你的帳戶傳送郵件。每封已傳送的郵件都會顯示在聊天中。",
+  "mobile.agent.autoContinue.label": "繼續未完成的工作",
+  "mobile.agent.autoContinue.footer":
+    "回覆後，OpenBot 會檢查請求是否已完成，並可能再次啟動助手。關閉後，助手會在回覆後停止。",
   "mobile.agent.planCard.label": "長任務開始前顯示計劃",
   "mobile.agent.planCard.footer": "長任務開始前，助手會先顯示計劃。10 秒後或你點按「開始」時，任務開始。",
   "mobile.agent.memorySource.title": "記憶",

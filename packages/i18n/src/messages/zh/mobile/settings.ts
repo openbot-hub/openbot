@@ -530,7 +530,8 @@ export const messages = {
   "mobile.settings.voice.languages.search": "搜索语言",
   "mobile.settings.voice.languages.chosen": "你的语言",
   "mobile.settings.voice.languages.all": "所有语言",
-  "mobile.settings.voice.languages.footer": "OpenBot 会推荐最擅长这些语言的语音模型。",
+  "mobile.settings.voice.languages.footer":
+    "OpenBot 会推荐最擅长这些语言的语音模型。GPT Live Voice 也会按这些语言来听。",
   "mobile.settings.voice.languages.noMatches": "没有与搜索匹配的语言。",
   "mobile.settings.voice.languages.two": "{first}和{second}",
   "mobile.settings.voice.languages.more": "{first}、{second} 等 {count} 种",

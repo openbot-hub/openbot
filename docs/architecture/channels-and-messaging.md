@@ -135,11 +135,31 @@ after a start has no list before it: the desktop then shows only the stops of it
 started, which covers its own restart. It shows none of a joined server, and the web client shows none.
 When the provider does not start again and no other provider runs, no recovery follows, so
 `onProviderNotBack` settles the channel work, as it does a person's message in the agent's own chat. The notification uses the level, rules and
-mutes of a channel reply. A task that fails with an error does not use this mark.
+mutes of a channel reply.
+
+A task that fails with an error notifies too, also when the agent wrote nothing (#39644). The host stores
+`failure` with the task revision and the time when a turn ends with an error, a delivery cannot start
+or an assignment cannot be queued. Resume, Reassign and Cancel raise the revision and end the mark. A
+failed answer to another agent's reply (`isReplyTask`) gets no mark, because its parent task takes the work back.
+A start failure for which `DrainScheduler` sends the agent error `delivery_start_failed` gets no mark
+(`startErrorShown`): that error already notifies each client, released ones too, and opens the agent's chat.
+Each channel and side thread summary gives the newest marked failure of each agent as `failedWork`,
+apart from `stoppedWork`, which keeps its released meaning. The field goes to a peer with
+`channel-stopped-work-v1`; a released client drops a field that it does not know. It has no capability
+of its own, because the protocol 10 list is at its limit (`capability-limits.ts`).
+`newChannelStops` reads both, with the text `notification.failed` for a failure. A cut answer of the
+same failure does not notify again (`failureCovers`). No list shows a mark for it: the card of the task
+in the open channel does.
+
+The phone gets this one from the host: `ChannelService` reports each marked failure (`workFailed`),
+`AgentService` emits `channelWorkFailed`, and `PushNotificationService` sends a push of the kind
+`failed` with the `channel` rule, the level, the mutes and the away rule. It goes only to a phone
+with `channel-attention-v1`, and it carries the ID of the thread of that channel, so a tap opens the channel. A
+failure that an open app held goes out only when the task still shows it (`HostService.failedChannelWork`).
 
 The title of a prompt, an approval or
 a takeover on a channel thread names the agent and the channel (`notification.channelTitle`), and a
-click opens the channel. The phone gets no channel reply notification. For a phone that sends
+click opens the channel. The phone gets no notification of a channel reply. For a phone that sends
 `channel-attention-v1`, the host names the channel in the title of a prompt, an approval or a
 takeover on a channel thread (`PushNotificationService` reads `HostService.channelForThread`), and a
 tap opens the channel. An older phone gets the agent name as the title, as before.

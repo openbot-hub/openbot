@@ -118,7 +118,7 @@ function channelAction(input: ChannelCommand, creating: boolean, page: ChannelPa
 }
 
 function summaryWith(summary: ChannelSummary, channel: Channel): ChannelSummary {
-  const { unreadCount, activeTasks, openTasks, stoppedWork, lastMessage, threads } = summary;
+  const { unreadCount, activeTasks, openTasks, stoppedWork, failedWork, lastMessage, threads } = summary;
   return {
     ...channel,
     unreadCount,
@@ -126,6 +126,7 @@ function summaryWith(summary: ChannelSummary, channel: Channel): ChannelSummary 
     lastMessage,
     ...(openTasks === undefined ? {} : { openTasks }),
     ...(stoppedWork === undefined ? {} : { stoppedWork }),
+    ...(failedWork === undefined ? {} : { failedWork }),
     ...(threads === undefined ? {} : { threads }),
   };
 }

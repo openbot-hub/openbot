@@ -109,14 +109,19 @@ export function ComputerStep({ motion, connecting }: { motion: OnboardingMotion;
 
   const explainOtherAccount = () => {
     mobileAnalytics.track("computer_setup_action", { action: "other_account" });
-    Alert.alert(t("mobile.onboarding.computer.otherAccountTitle"), t("mobile.onboarding.server.computerSteps"), [
-      { text: t("common.cancel"), style: "cancel" },
-      {
-        text: t("mobile.onboarding.server.signOut"),
-        style: "destructive",
-        onPress: () => void signOut().catch(() => undefined),
-      },
-    ]);
+    Alert.alert(
+      t("mobile.onboarding.computer.otherAccountTitle"),
+      t("mobile.onboarding.server.computerSteps"),
+      [
+        { text: t("common.cancel"), style: "cancel" },
+        {
+          text: t("mobile.onboarding.server.signOut"),
+          style: "destructive",
+          onPress: () => void signOut().catch(() => undefined),
+        },
+      ],
+      { cancelable: true },
+    );
   };
 
   const offline = connecting ? null : offlineComputer(servers);

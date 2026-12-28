@@ -307,6 +307,14 @@ try {
       "failed",
       refusedText,
     );
+  const serviceText = sourceText("error.provider.modelServiceFailure", { provider: DISPLAY_NAME });
+  for (const failure of ["550 status code (no body)", '503: {"message":"Model overloaded"}'])
+    await guardedCase(
+      `a service failure: ${failure}`,
+      `REFUSAL-400 ${Buffer.from(failure).toString("base64url")}`,
+      "failed",
+      serviceText,
+    );
   for (const reason of [
     "Your organization must be verified to use this model. Click on Verify Organization.",
     "You're out of extra usage. Add more at claude.ai/settings/usage and keep going.",

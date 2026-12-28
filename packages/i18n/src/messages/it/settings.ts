@@ -1110,7 +1110,7 @@ export const messages = {
     "I modelli che conoscono bene queste lingue compaiono per primi, come suggeriti. Anche la voce dal vivo di Codex si aspetta di sentire queste lingue.",
   "settings.voice.languages.edit": "Modifica lingue preferite",
   "settings.voice.languages.dialogDescription":
-    "OpenBot suggerisce i modelli vocali che conoscono meglio queste lingue.",
+    "OpenBot suggerisce i modelli vocali che conoscono meglio queste lingue. Anche la voce dal vivo di Codex si aspetta di sentire queste lingue.",
   "settings.voice.languages.search": "Cerca lingue",
   "settings.voice.languages.chosen": "Le tue lingue",
   "settings.voice.languages.all": "Tutte le lingue",

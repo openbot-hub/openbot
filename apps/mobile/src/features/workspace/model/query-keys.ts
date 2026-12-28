@@ -22,6 +22,7 @@ type AgentRecordPart =
   | "task-limit"
   | "new-chat"
   | "plan-card"
+  | "auto-continue"
   | "email-send"
   | "builtin-memory"
   | "memory-source"
@@ -38,6 +39,7 @@ export const AGENT_SETTINGS_PARTS: readonly string[] = [
   "task-limit",
   "new-chat",
   "plan-card",
+  "auto-continue",
   "email-send",
   "builtin-memory",
   "memory-source",

@@ -111,6 +111,22 @@ Agent and channel rows on Home use `ChatRowHeading` (`features/agents/components
   because a row is opaque.
 - Home shows no server name. The drawer shows the servers.
 
+### Drawer motion
+
+One shared value (`drawerProgress` in `features/servers/components/app-drawer-shell.tsx`, 0 closed, 1 open)
+drives the whole motion on the UI thread, so each part follows the finger and can turn back at any point:
+
+- The page moves with the finger. A release or a tap uses a critically damped spring that keeps the
+  velocity of the finger, and has no bounce.
+- The drawer content grows from 0.97 to 1 from its leading edge and fades in between 12% and 76% of
+  the travel. With reduced motion it does not grow.
+- The header buttons and the bottom field stay in place on the page and move with it. On tablets and
+  foldables in landscape, the page stays mostly visible, so controls that leave look wrong.
+- Animate only `transform` and `opacity` here, and do not put a blur over the page. An animated corner
+  radius draws the shadow again on each frame, so the page gets its full radius at once where the
+  screen corners hide it. Only iPads and iPhones with a Home button round the page during the first
+  15% of the travel.
+
 ### Threads
 
 The Threads screen (`features/servers/screens/server-tasks-screen.tsx`) groups the open threads by
@@ -594,10 +610,12 @@ window backdrop in the Ambient look: a quiet layer, not a wallpaper.
   fixed layer under the clear list (`HomeBackdropBand`, down to the top of the card at rest), so the
   scroll moves nothing in it. The title, the pinned agents and the card scroll together, with no
   parallax: a layer that moves back by the scroll each frame jumps when React renders during the
-  scroll, such as when rows mount. Each row of the card is opaque. With no backdrop, Home keeps its
-  plain list. On Android the bar has no blur or solid surface over the backdrop at rest: it comes in with
-  the scroll while the big title fades out under the bar (`androidSurfaceWithTitle` of
-  `LargeTitleBar`), so the small title always reads over it. The mask of the blur follows the
+  scroll, such as when rows mount. Each row of the card is opaque, and `HomeCardTop` hangs an opaque
+  body below the rounded top, so the card stays whole with few rows or none. The list grows to the
+  full height only to center an empty message: on iOS that adds an empty scroll of the bar height.
+  With no backdrop, Home keeps its plain list. On Android the bar has no blur or solid surface over
+  the backdrop at rest: it comes in with the scroll while the big title fades out under the bar
+  (`androidSurfaceWithTitle` of `LargeTitleBar`), so the small title always reads over it. The mask of the blur follows the
   scroll (`progress` of `AndroidHeaderBlur`), and the blur keeps its full strength: a lower strength
   is grainy, a strength of 0 turns the blur off and flashes, and a fade of a parent snapped.
 - An agent page (`set_backdrop`) shows in a web view with no touches. A build without the web view

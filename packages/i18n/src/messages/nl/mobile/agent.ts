@@ -483,6 +483,9 @@ export const messages = {
   "mobile.agent.emailSend.label": "E-mail verzenden zonder te vragen",
   "mobile.agent.emailSend.footer":
     "De agent verzendt e-mail vanuit je accounts zonder bevestigingskaart. Je ziet elke verzonden e-mail in de chat.",
+  "mobile.agent.autoContinue.label": "Onafgemaakt werk voortzetten",
+  "mobile.agent.autoContinue.footer":
+    "Na een antwoord controleert OpenBot of het verzoek klaar is en kan het de agent opnieuw starten. Als dit uit staat, stopt de agent na zijn antwoord.",
   "mobile.agent.planCard.label": "Plan tonen vóór lange taken",
   "mobile.agent.planCard.footer":
     "Vóór een lange taak toont de agent zijn plan. Hij begint na 10 s, of als je op Starten drukt.",

@@ -771,19 +771,38 @@ function unusedTriggerAnswerText(node: WorkflowNode): string {
   return type === "manual" ? `${text} ${MANUAL_INPUT_HINT}` : text;
 }
 
-function hasManualTriggerBefore(graph: WorkflowGraph, nodeId: string): boolean {
+function stepsBefore(graph: WorkflowGraph, nodeId: string): WorkflowNode[] {
   const nodes = new Map(graph.nodes.map((node) => [node.id, node]));
   const seen = new Set([nodeId]);
   const queue = [nodeId];
+  const before: WorkflowNode[] = [];
   for (const id of queue)
     for (const edge of graph.edges) {
       if (edge.to !== id || edge.type !== "text" || seen.has(edge.from)) continue;
       seen.add(edge.from);
       const node = nodes.get(edge.from);
-      if (node?.kind === "trigger" && triggerTypeOf(node) === "manual") return true;
-      if (node?.kind === "condition" || node?.kind === "approval") queue.push(node.id);
+      if (!node) continue;
+      before.push(node);
+      if (node.kind === "condition" || node.kind === "approval") queue.push(node.id);
     }
-  return false;
+  return before;
+}
+
+const hasManualTrigger = (steps: readonly WorkflowNode[]) =>
+  steps.some((node) => node.kind === "trigger" && triggerTypeOf(node) === "manual");
+
+const RUN_INPUT_TEXT: Partial<Record<WorkflowNodeKind, string>> = {
+  agent: "The agent gets the run input as plain text below the task.",
+  llm: "The model gets the run input as plain text below the prompt.",
+  approval: "The step after the approval gets the run input as plain text.",
+  output: "To send the run input, leave message empty: a message replaces it.",
+};
+
+function manualTemplateText(problem: { field: string; name: string }, kind: WorkflowNodeKind | undefined): string {
+  const placeholder = `{{${problem.name}}}`;
+  const text = `${problem.field} uses ${placeholder}, but a manual trigger has no named fields, so ${placeholder} stays as literal text. Remove it.`;
+  const input = kind && RUN_INPUT_TEXT[kind];
+  return input ? `${text} ${input}` : text;
 }
 
 function newAnswerProblems(
@@ -792,13 +811,20 @@ function newAnswerProblems(
 ): { refusal: string | null; notes: string[] } {
   const known = new Set(workflowAnswerProblems(before).map((problem) => JSON.stringify(problem)));
   const found = workflowAnswerProblems(applied.graph).filter((problem) => !known.has(JSON.stringify(problem)));
+  const literalText = (problem: { nodeId: string; field: string; name: string }) => {
+    const steps = stepsBefore(applied.graph, problem.nodeId);
+    if (!hasManualTrigger(steps) || steps.some(canGiveWorkflowAnswer)) return workflowLiteralTemplateText(problem);
+    return manualTemplateText(problem, applied.graph.nodes.find((node) => node.id === problem.nodeId)?.kind);
+  };
   const named = (problem: WorkflowAnswerProblem) => {
     const text =
       problem.code === "template" && !hasTypedAnswerSource(applied.graph, problem.nodeId)
-        ? workflowLiteralTemplateText(problem)
+        ? literalText(problem)
         : workflowAnswerProblemText(problem);
     const hint =
-      problem.code === "field" && hasManualTriggerBefore(applied.graph, problem.nodeId) ? ` ${MANUAL_INPUT_HINT}` : "";
+      problem.code === "field" && hasManualTrigger(stepsBefore(applied.graph, problem.nodeId))
+        ? ` ${MANUAL_INPUT_HINT}`
+        : "";
     return `Node ${nodeRef(applied.ids, problem.nodeId)}: ${text}${hint}`;
   };
   const unused = newUnusedTriggerAnswer(before, applied.graph);

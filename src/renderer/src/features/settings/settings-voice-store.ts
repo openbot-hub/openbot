@@ -27,6 +27,7 @@ import { toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createStore } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
+import { automaticWithoutPreferredLanguages } from "../conversation/voice-languages";
 import { readAloud, stopSpeech } from "../speech/speech-playback";
 import { changeSpeechSpeed, speechSpeed, updateSpeechSettings } from "../speech/speech-speed";
 import { voicePort } from "./voice-port";
@@ -180,6 +181,11 @@ export function createSettingsVoiceStore(active: () => boolean) {
   }
 
   let saveGeneration = 0;
+
+  function canBeAutomatic(): boolean {
+    const saved = state.settings;
+    return saved !== null && automaticWithoutPreferredLanguages(saved, state.server?.routes.dictation === true);
+  }
 
   function save(patch: Partial<VoiceSettings>): void {
     const current = state.settings;
@@ -407,7 +413,10 @@ export function createSettingsVoiceStore(active: () => boolean) {
     useModel,
     setLanguage: (language: VoiceLanguage) => save({ language }),
     useModelForLanguage: (modelId: VoiceModelId, language: VoiceLanguage) => save({ modelId, language }),
-    setPreferredLanguages: (preferredLanguages: WhisperLanguage[]) => save({ preferredLanguages }),
+    canBeAutomatic,
+    languagesAreAutomatic: () => canBeAutomatic() && !state.settings?.preferredLanguages,
+    setPreferredLanguages: (languages: WhisperLanguage[]) =>
+      save({ preferredLanguages: languages.length > 0 ? languages : null }),
     downloadSpeech,
     cancelSpeech,
     removeSpeech,

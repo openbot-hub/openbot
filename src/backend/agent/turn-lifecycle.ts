@@ -9,6 +9,7 @@ import {
   type AgentStepActivity,
   type AgentSummary,
   type AgentWait,
+  agentAutoContinueEnabled,
   agentProviderDescriptor,
   agentStepActivity,
   type BrowserControlState,
@@ -260,6 +261,7 @@ import {
   refusedSessionFailure,
   refusesSentPicture,
   refusesUnreadableFile,
+  refusesUnreadableSound,
   TEXT_BEFORE_WAKE_ITEM_TYPE,
   type ToolUsageSignal,
   toolActivity,
@@ -632,7 +634,8 @@ export interface TurnHooks {
     failedTurnImages?: readonly string[],
     refusedFiles?: readonly string[],
   ): Effect.Effect<void, TurnOperationFailed>;
-  forgetRefusedFiles(agentId: string, externalThreadId: string): void;
+  keepRefusedSound(agentId: string, externalThreadId: string): void;
+  forgetRefusedInput(agentId: string, externalThreadId: string): void;
   listAgents(): AgentSummary[];
   redactMcp(text: string): string;
   redactMcpKeepingUnscanned(text: string): string;
@@ -1910,6 +1913,11 @@ export class TurnLifecycle {
     const channelId = this.#conversation.channelForThread(threadId);
     if (channelId !== null) return channelLane(channelId);
     return this.#hooks.inMessagingLane(agentId, threadId) ? MESSAGING_LANE : null;
+  }
+
+  #continuesAlone(agentId: string): boolean {
+    const agent = this.#store.get(agentId);
+    return !agent || agentAutoContinueEnabled(agent);
   }
 
   #planContinues(
@@ -3777,6 +3785,7 @@ export class TurnLifecycle {
     if (
       this.#hooks.checkFinish === undefined ||
       this.#hooks.skipsFinishCheck?.(agentId) === true ||
+      !this.#continuesAlone(agentId) ||
       !this.#noAnswerNoticeThread(agentId, threadId)
     )
       return false;
@@ -5702,7 +5711,9 @@ export class TurnLifecycle {
         !refusedPicture && refusesUnreadableFile(running?.client.provider, refusedFailure)
           ? (running?.readFiles ?? [])
           : [];
-      if (status === "completed") this.#hooks.forgetRefusedFiles(agentId, threadId);
+      const refusedSound = refusesUnreadableSound(running?.client.provider, refusedFailure);
+      if (status === "completed") this.#hooks.forgetRefusedInput(agentId, threadId);
+      else if (refusedSound) this.#hooks.keepRefusedSound(agentId, threadId);
       const block = this.#safetyBlockedTurns.get(turnId);
       this.#safetyBlockedTurns.delete(turnId);
       const safetyFailure = block
@@ -5829,18 +5840,20 @@ export class TurnLifecycle {
         return;
       }
       const refusedInGeneral = generalRefusal !== null && refusedFailure === generalRefusal;
-      const channelRunsInNewSession =
-        refused &&
-        !running.produced &&
-        reportedError !== undefined &&
-        (refusedInGeneral || isLostSessionRefusal(running.client.provider, reportedError)) &&
+      const channelMayRunAgain =
         deliveries.length === 1 &&
         deliveries.every(
           ({ channelId, delivery }) =>
             channelId !== undefined &&
             !this.#refusedRetries.has(delivery.id) &&
             !this.#hooks.channelResultPosted(delivery.id),
-        ) &&
+        );
+      const channelRunsInNewSession =
+        refused &&
+        !running.produced &&
+        reportedError !== undefined &&
+        (refusedInGeneral || refusedSound || isLostSessionRefusal(running.client.provider, reportedError)) &&
+        channelMayRunAgain &&
         (yield* this.#channelsKeepDeliveries(deliveries, true));
       if (channelRunsInNewSession) {
         yield* this.#retryRefusedTurn(agentId, threadId, turnId, snapshot, deliveries);
@@ -5851,7 +5864,8 @@ export class TurnLifecycle {
         ? deliveries.filter(({ delivery }) => this.#answeredInTurn(agentId, turnId, delivery))
         : [];
       let continuesAfterRefusal =
-        runsAgainAfterRefusal &&
+        refused &&
+        (runsAgainAfterRefusal || (refusedSound && channelMayRunAgain)) &&
         answeredBeforeRefusal.length < deliveries.length &&
         !limited &&
         failover === undefined &&
@@ -5897,7 +5911,7 @@ export class TurnLifecycle {
         deliveries.length > 0 &&
         (waitsHere || this.#hooks.mayContinueOnBackup(agentId, turnId)) &&
         (yield* this.#channelsKeepDeliveries(deliveries, backupWait));
-      if (continuesAfterRefusal) continuesAfterRefusal = yield* this.#channelsKeepDeliveries(deliveries);
+      if (continuesAfterRefusal) continuesAfterRefusal = yield* this.#channelsKeepDeliveries(deliveries, true);
       const repeatable = limited && deliveries.length > 0 && running !== undefined && (continuing || !running.acted);
       const answeredAtLimit = repeatable
         ? deliveries.filter(({ delivery }) => this.#answeredInTurn(agentId, turnId, delivery))
@@ -6371,6 +6385,7 @@ export class TurnLifecycle {
       const requestTurns = turnIdsOfRequest(turnId, deliveries);
       const mayContinueTurn =
         outcome === "completed" &&
+        this.#continuesAlone(agentId) &&
         !userDeclined &&
         reportedFailure === undefined &&
         running !== undefined &&

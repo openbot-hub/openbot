@@ -25,10 +25,10 @@ import { sourceText } from "@openbot/i18n/source";
 import { fetch } from "expo/fetch";
 import * as Crypto from "expo-crypto";
 import { File, Paths } from "expo-file-system";
-import * as SecureStore from "expo-secure-store";
 import { create } from "zustand";
 import { bodyBytes, createByteFeed, type PcmStream, pcm16WavHead } from "./pcm-stream";
 import { saveVoiceSettings, useVoiceSettings } from "./voice-settings";
+import * as VoiceStorage from "./voice-storage";
 
 const PROBE_TIMEOUT_MS = 8_000;
 const TRANSCRIPTION_TIMEOUT_MS = 120_000;
@@ -80,8 +80,8 @@ function decodeServer(raw: string | null): VoiceServer | null {
 
 export async function loadVoiceServer(): Promise<void> {
   const [server, key] = await Promise.all([
-    SecureStore.getItemAsync(SERVER_KEY),
-    SecureStore.getItemAsync(API_KEY_KEY),
+    VoiceStorage.getItemOnceReadable(SERVER_KEY),
+    VoiceStorage.getItemOnceReadable(API_KEY_KEY),
   ]);
   useVoiceServer.setState({ server: decodeServer(server), hasApiKey: Boolean(key) });
 }
@@ -89,7 +89,7 @@ export async function loadVoiceServer(): Promise<void> {
 let savedKey: Promise<string | null> | null = null;
 
 function readSavedKey(): Promise<string | null> {
-  const read = savedKey ?? SecureStore.getItemAsync(API_KEY_KEY);
+  const read = savedKey ?? VoiceStorage.getItemAsync(API_KEY_KEY);
   savedKey = read;
   read.catch(() => {
     if (savedKey === read) savedKey = null;
@@ -106,10 +106,10 @@ async function keyFor(address: string, apiKey: string | null): Promise<string | 
 export async function saveVoiceServer(server: VoiceServer, apiKey: string | null): Promise<void> {
   const key = await keyFor(server.address, apiKey);
   savedKey = null;
-  if (key) await SecureStore.setItemAsync(API_KEY_KEY, key);
-  else await SecureStore.deleteItemAsync(API_KEY_KEY);
+  if (key) await VoiceStorage.setItemAsync(API_KEY_KEY, key);
+  else await VoiceStorage.deleteItemAsync(API_KEY_KEY);
   savedKey = Promise.resolve(key);
-  await SecureStore.setItemAsync(SERVER_KEY, JSON.stringify(server));
+  await VoiceStorage.setItemAsync(SERVER_KEY, JSON.stringify(server));
   useVoiceServer.setState({ server, hasApiKey: Boolean(key) });
   await stopUnusedRoutes(server);
 }
@@ -127,9 +127,9 @@ async function stopUnusedRoutes(server: VoiceServer | null): Promise<void> {
 
 export async function removeVoiceServer(): Promise<void> {
   savedKey = null;
-  await SecureStore.deleteItemAsync(API_KEY_KEY);
+  await VoiceStorage.deleteItemAsync(API_KEY_KEY);
   savedKey = Promise.resolve(null);
-  await SecureStore.deleteItemAsync(SERVER_KEY);
+  await VoiceStorage.deleteItemAsync(SERVER_KEY);
   useVoiceServer.setState({ server: null, hasApiKey: false });
   await stopUnusedRoutes(null);
 }
