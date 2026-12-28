@@ -63,7 +63,10 @@ export function chatStartsAfterMessage(rows: readonly ConversationMessage[], del
 function startedTurnId(hostRows: readonly ConversationMessage[], delivery: QueueDelivery): string | null {
   const sentAt = Date.parse(delivery.createdAt);
   const joinedRunningTurn = hostRows.some(
-    (row) => row.turnId === delivery.turnId && Date.parse(row.createdAt) < sentAt,
+    (row) =>
+      row.turnId === delivery.turnId &&
+      row.id !== delivery.id &&
+      (row.author === "user" || Date.parse(row.createdAt) < sentAt),
   );
   return joinedRunningTurn ? null : delivery.turnId;
 }

@@ -1110,10 +1110,10 @@ function sentMessageStaysVisible() {
         !removedFromQueue(waiting, queue),
     );
   }
-  const steered = queueOf(sentDeliveryOf("starting", { turnId: TURN }));
+  const steerWaits = queueOf(sentDeliveryOf("starting", { turnId: TURN }));
   check(
     "sent message: the queue card has it while it waits or the agent has not accepted a steer",
-    [queueOf(sentDeliveryOf("queued")), steered].every(
+    [queueOf(sentDeliveryOf("queued")), steerWaits].every(
       (queue) => sentMessagePlace(sent, queue, true) === "hidden" && queueStep(sent, queue) === "waiting",
     ),
   );
@@ -1155,10 +1155,15 @@ function sentMessageStaysVisible() {
   check("sent message: it is above the answer of the turn that it started", shownWith([answer])[0] === row.id, {
     ids: shownWith([answer]),
   });
+  const newerPrompt = { ...userMessage, createdAt: "2026-11-27T10:00:04.000Z" };
+  const steered = [
+    [prompt, answer],
+    [newerPrompt, answer],
+  ].map(shownWith);
   check(
-    "sent message: an accepted steer is below the rows of the running turn",
-    shownWith([prompt, answer]).at(-1) === row.id,
-    { ids: shownWith([prompt, answer]) },
+    "sent message: an accepted steer is below the running turn, also after a reorder of the queue",
+    steered.every((ids) => ids.at(-1) === row.id),
+    { steered },
   );
   check(
     "sent message: an edit in the queue shows its new text",
