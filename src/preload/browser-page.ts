@@ -641,5 +641,10 @@ function matchChromePageValues(
 
 contextBridge.executeInMainWorld({
   func: matchChromePageValues,
-  args: [process.arch, process.versions.chrome, process.getSystemVersion(), PAGE_PROMPT_REFUSED_MARKER],
+  args: [
+    process.arch,
+    process.versions?.chrome ?? "0.0.0.0",
+    typeof process.getSystemVersion === "function" ? process.getSystemVersion() : "",
+    PAGE_PROMPT_REFUSED_MARKER,
+  ],
 });
