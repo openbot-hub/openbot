@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -11,6 +12,7 @@ import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
 import { idleAgentBrowser } from "./provider-fakes/host";
 import { waitFor } from "./wait-for";
 
+const CALL_MARK = "CALL-TOOL";
 const LOCAL_TIME_BLOCK = "<openbot_local_time>\n";
 const OUT = resolve(import.meta.dirname, "../.openbot-build/turn-input-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-turn-input-"));
@@ -34,11 +36,14 @@ const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const FAKE_CODEX = fakeCodexProgram({
   models: [{ model: "gpt-5.5", displayName: "GPT-5.5" }],
   logPath,
+  callMark: CALL_MARK,
   setup: `const control = () => JSON.parse(require("node:fs").readFileSync(${JSON.stringify(controlPath)}, "utf8"));`,
   onMessage: "log({ method: message.method ?? null, id: message.id ?? null, params: message.params ?? null });",
   cases: `
     case "turn/start": {
       const turnId = startTurn(message);
+      const call = markedCall(inputText(message));
+      if (call) return callTool(params.threadId, turnId, call.__tool, { note: call.note });
       write({ method: "thread/tokenUsage/updated", params: { threadId: params.threadId, turnId, tokenUsage: { total: { totalTokens: 1000 }, last: { totalTokens: 1000 }, modelContextWindow: 100000 } } });
       return setTimeout(() => finish(params.threadId, turnId), control().turnMs);
     }
@@ -297,8 +302,70 @@ try {
   assert.equal(await waitFor("the routine run to end", () => settled(runDeliveryId)), "completed");
   const runStart = turnStarts().find((start) => start.text.includes("Say the date of this run."));
   assert.ok(runStart, "the routine run did not start a turn");
+  const startWith = (label: string, text: string) =>
+    waitFor(label, () => turnStarts().find((start) => start.text.includes(text)));
+
+  await runCauseEffect(agents.updateAgent({ agentId: agent.id, allowAutomation: true }));
+  const waitCall = JSON.stringify({ __tool: "await_event", note: "The deploy runs" });
+  await localTimeOf(`Deploy the site. ${CALL_MARK} <<ARGS${waitCall}ARGS>>`, "Asia/Tokyo");
+  const deploy = agents.createRoutine({
+    agentId: agent.id,
+    name: "Deploy finished",
+    instruction: "Check the result of the deploy.",
+    active: false,
+    timezone: "Asia/Tokyo",
+    schedule: { kind: "daily", time: "09:00" },
+    runIn: "thread",
+  });
+  await runCauseEffect(agents.runRoutineFromAutomation({ agentId: agent.id, routineId: deploy.id, payload: "exit 0" }));
+  const wake = await startWith("the wait wake to start", "continues a wait that you opened");
+
+  const person = { id: "local", name: "Alex" };
+  const channelId = randomUUID();
+  const draft = {
+    name: "team",
+    title: "",
+    instructions: "",
+    members: [{ agentId: agent.id }],
+    leadAgentId: agent.id,
+  };
+  await runCauseEffect(agents.channels.command({ type: "save", operationId: randomUUID(), channelId, draft }, person));
+  await runCauseEffect(
+    agents.channels.command(
+      {
+        type: "send",
+        operationId: randomUUID(),
+        channelId,
+        text: "Channel question.",
+        recipientAgentId: agent.id,
+        replyToMessageId: null,
+        attachmentDraftIds: [],
+      },
+      person,
+    ),
+  );
+  const channel = await startWith("the channel turn to start", "Channel question.");
+  const channelRoutine = agents.createChannelRoutine({
+    channelId,
+    name: "Channel clock",
+    instruction: "Say the date in the channel.",
+    active: false,
+    timezone: "Asia/Tokyo",
+    schedule: { kind: "daily", time: "09:00" },
+  });
+  await runCauseEffect(agents.testChannelRoutine({ channelId, routineId: channelRoutine.id }));
+  const channelRun = await startWith("the channel routine run to start", "Say the date in the channel.");
   report.localTime = {
-    blocks: { server, moved, client, invalid, routine: runStart.localTime },
+    blocks: {
+      server,
+      moved,
+      client,
+      invalid,
+      routine: runStart.localTime,
+      wake: wake.localTime,
+      channel: channel.localTime,
+      channelRoutine: channelRun.localTime,
+    },
     routineRun: runStart.text.split("\n").find((line) => line.startsWith("Local time of this run: ")) ?? "",
     passed: false,
   };
@@ -310,6 +377,10 @@ try {
   assert.ok(client?.includes(" in Asia/Tokyo ("), "a turn did not use the zone of the client");
   assert.equal(invalid, null, "a zone that is not valid gave a clock");
   assert.equal(runStart.localTime, null, "a routine run got a second clock");
+  assert.ok(wake.localTime?.includes(" in Asia/Tokyo ("), "a wait wake in the chat has no clock");
+  assert.ok(!wake.text.includes("Local time of this run: "), "a wait wake has two clocks");
+  assert.ok(channel.localTime?.includes(" in America/Los_Angeles ("), "a channel turn has no clock in the server zone");
+  assert.ok(channelRun.localTime?.includes(" in Asia/Tokyo ("), "a channel routine did not use its own zone");
   assert.ok(report.localTime.routineRun.includes(" in Asia/Tokyo ("), "a routine run lost its own clock");
   assert.equal(withoutTurnContext(`${server}\n\nServer zone.`), "Server zone.", "the chat history shows the block");
   report.localTime.passed = true;

@@ -1521,6 +1521,11 @@ export class DrainScheduler {
         }
       }
       const routineRun = delivery.sender.kind === "routine" || channelRoutineRun;
+      const turnTimezone = channelRoutineRun
+        ? this.#channels?.routineTimezone(delivery.id)
+        : delivery.sender.kind === "routine"
+          ? this.#routines.timezoneForDelivery(delivery.id)
+          : this.#routines.deliveryTimezone(delivery.id).timezone;
       const prepareRoutineTools = Effect.fnUntraced(function* (providerThreadId: string) {
         if (!routineRun) return;
         if (client.refreshAppTools) yield* client.refreshAppTools(providerThreadId);
@@ -1821,9 +1826,10 @@ export class DrainScheduler {
               return yield* new DeliveryStartFailed({ cause: new Error(sourceText("error.backend.threadNotFound")) });
           }
           const resendsPersonMessage = delivery.sender.kind === "user" && context.restartedTurnId !== undefined;
-          const localTime = batch.some((item) => item.delivery.sender.kind === "routine")
-            ? null
-            : zonedTime(new Date().toISOString(), this.#routines.deliveryTimezone(delivery.id).timezone);
+          const hasRunClock = batch.some(
+            (item) => item.delivery.sender.kind === "routine" && !this.#routines.continuesWait(item.delivery.id),
+          );
+          const localTime = hasRunClock ? null : zonedTime(new Date().toISOString(), turnTimezone);
           const params = {
             threadId: providerThreadId,
             model: agent.model,
