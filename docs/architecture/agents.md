@@ -976,7 +976,11 @@ data to set the time. The first suggestion can arrive as soon as the alert hours
   one ready suggestion and calculates the next time after delivery.
 
 Delivery reuses the saved result and the private chat or alert path. A stable message ID
-prevents another post after a restart. Reply context is limited to one current offer.
+prevents another post after a restart. The chat message has the short text and, below it, the full
+draft as a quote. Phone and desktop notifications get only the short text. A short answer or a direct
+reply answers one current offer. The agent also gets the draft as background data with the message
+right after the post, and with a later message that names a draft (at most the three newest offers).
+This does not count as an answer.
 The primary agent never needs an extra model call to deliver a message.
 
 A private alert contains no suggestion text. With the main window or browser tab in focus,

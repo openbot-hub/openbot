@@ -1510,11 +1510,14 @@ That request can include redacted excerpts of up to 40 messages that you sent la
 Suggestions start in your private list. You can turn on messages from the primary agent.
 There is no daily message limit. The server uses alert hours, event times, recent suggestions,
 replies and ratings to decide when to contact you. This timing decision runs on the server
-without a model request. Only a chat that you alone can view can receive the suggestion text.
+without a model request. Only a chat that you alone can view can receive the suggestion text and its
+draft. They stay in the chat after the suggestion expires. If you share the chat later, other people
+in it can read them. Notifications do not include the draft.
 A shared chat gets no post. The server can record a clear “No thanks” to a specific suggestion
 as a negative rating. It keeps the draft in your list.
-A private alert contains no evidence. When you reply in a private chat, the agent can receive
-the redacted suggestion and draft to help with your reply. An existing check-in routine continues
+A private alert contains no evidence. With your next message in that private
+chat, your reply to a suggestion or a message that names a draft, the agent can receive the redacted
+suggestion and draft. An existing check-in routine continues
 to run separately until you pause it.
 
 Go to Settings > Proactivity > Servers to choose which servers can check in. All supported

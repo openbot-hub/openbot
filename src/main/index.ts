@@ -2109,13 +2109,17 @@ if (!hasSingleInstanceLock) {
         }
         forwardAgentEvent(LOCAL_SERVER_ID, event);
         for (const post of posts)
-          notifyAgentMessage(LOCAL_SERVER_ID, {
-            type: "turn-completed",
-            agentId: post.agentId,
-            threadId: post.threadId,
-            turnId: post.turnId,
-            status: "completed",
-          });
+          notifyAgentMessage(
+            LOCAL_SERVER_ID,
+            {
+              type: "turn-completed",
+              agentId: post.agentId,
+              threadId: post.threadId,
+              turnId: post.turnId,
+              status: "completed",
+            },
+            post.text,
+          );
       });
       const stopRequestReminders = startRequestReminders({
         agents: service,

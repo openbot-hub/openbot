@@ -485,7 +485,7 @@ export function createRendererForwarders({
       withdrawRequestNotification(key);
   }
 
-  async function notifyAgentEvent(serverId: string, received: AgentEvent): Promise<void> {
+  async function notifyAgentEvent(serverId: string, received: AgentEvent, summary?: string): Promise<void> {
     if (received.type === "follow-ups-changed") {
       if (!received.alert || !replyLevel(serverId)) return;
       const rules = await savedNotificationRules(serverId);
@@ -551,7 +551,7 @@ export function createRendererForwarders({
     const mostOpen = agentId === null ? null : new Map([[agentId, "all" as const]]);
     if (!rules && !notifyLevel(mostOpen)) return;
     const requestKey = notificationRequestKey(serverId, event);
-    if (!requestKey) return showAgentNotification(serverId, event, notifyLevel, null, taskId, rules !== null);
+    if (!requestKey) return showAgentNotification(serverId, event, notifyLevel, null, taskId, rules !== null, summary);
     if (!requestNotifications.has(requestKey)) requestNotifications.set(requestKey, null);
     try {
       await showAgentNotification(serverId, event, notifyLevel, requestKey, null, rules !== null);
@@ -567,17 +567,18 @@ export function createRendererForwarders({
     requestKey: string | null,
     routineTaskId: string | null,
     byRules: boolean,
+    summary?: string,
   ): Promise<void> {
     const preview = notificationPreviewEnabled();
     const answer =
-      preview && event.type === "turn-completed" && event.status === "completed"
+      preview && summary === undefined && event.type === "turn-completed" && event.status === "completed"
         ? routineTaskId
           ? routineTurnAnswer(serverId, event.agentId, routineTaskId, event.turnId)
           : turnAnswer(serverId, event.agentId, event.turnId)
         : null;
     const agentLookup = notificationAgents(serverId);
     const agents = agentLookup instanceof Promise ? await agentLookup : agentLookup;
-    const reply = answer ? await answer : null;
+    const reply = summary ?? (answer ? await answer : null);
     const lookup = eventChannel(serverId, event);
     const channel = lookup instanceof Promise ? await lookup : lookup;
     const levelLookup = byRules ? null : agentNotificationLevels(serverId);
@@ -1018,8 +1019,8 @@ export function createRendererForwarders({
     sendToRenderer(window, IPC_ENDPOINTS.auth.extensionSignInRequestsChanged);
   }
 
-  function notifyAgentMessage(serverId: string, event: AgentEvent): void {
-    void notifyAgentEvent(serverId, event).catch(() => undefined);
+  function notifyAgentMessage(serverId: string, event: AgentEvent, summary: string): void {
+    void notifyAgentEvent(serverId, event, summary).catch(() => undefined);
   }
 
   return {
