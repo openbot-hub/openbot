@@ -209,6 +209,7 @@ you cannot give them the OpenBot secret:
 Svix also sends these headers with the `svix-` prefix. OpenBot accepts both names. The signed bytes
 are `<webhook-id>.<webhook-timestamp>.<body>`. The HMAC key is the base64 data after `whsec_` in the
 secret, as the specification says, or the complete secret as UTF-8 text, as Composio uses it.
+The data after `whsec_` can be base64 or base64url, with or without the `=` padding.
 A secret that an older OpenBot version made is base64url (`-` and `_`, no `=`). Standard Webhooks
 senders need base64, so make a new secret in the routine editor and copy it into the sender.
 
