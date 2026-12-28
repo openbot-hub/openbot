@@ -72,6 +72,10 @@ export const messages = {
   "email.filter.remove": "Убрать фильтр {name}",
   "email.filter.fromName": "От: {name}",
   "email.filter.showAnyone": "Показать письма от всех",
+  "email.filter.anyTag": "Любая метка",
+  "email.sort.label": "Сортировать по",
+  "email.sort.date": "Дате",
+  "email.sort.tags": "Меткам",
 
   "email.senders.label": "Отправители, письма которых идут в {folder}",
   "email.senders.add": "Добавить отправителей",

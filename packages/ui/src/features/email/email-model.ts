@@ -32,6 +32,7 @@ import {
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import type { EmailServerDraft } from "@openbot/team-client/email-server-draft";
+import type { EmailSort } from "@openbot/team-client/email-tag-order";
 
 export interface EmailConnectDraft {
   address: string;
@@ -79,6 +80,8 @@ export interface EmailData {
   accountScope: string | null;
   allInboxes: boolean;
   query: string;
+  tag: string | null;
+  sort: EmailSort;
   threads: EmailListItem[];
   unsearchable: string[];
   loading: boolean;
@@ -133,6 +136,8 @@ export interface EmailModel {
   setAccountScope(accountId: string): void;
   showAllInboxes(): void;
   setQuery(query: string): void;
+  setTagFilter(tagId: string | null): void;
+  setSort(sort: EmailSort): void;
   loadMore(): void;
   select(key: string | null): void;
   preview(key: string | null): void;
@@ -204,6 +209,11 @@ export const EMAIL_FILTER_NAMES = {
   unread: "email.filter.unread",
   attachments: "email.filter.attachments",
 } as const satisfies Record<EmailFilter, AppTextKey>;
+
+export const EMAIL_SORT_NAMES = {
+  date: "email.sort.date",
+  tags: "email.sort.tags",
+} as const satisfies Record<EmailSort, AppTextKey>;
 
 export const FOLDER_ICONS = [
   "📁",

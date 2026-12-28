@@ -31,6 +31,15 @@ import {
   emailDomainCovers,
 } from "@openbot/contracts/ipc";
 import { replacedEmailSender } from "@openbot/team-client/email-host-calls";
+import {
+  type EmailSort,
+  type EmailTagListing,
+  type EmailTagSource,
+  inTagSource,
+  sameTagSource,
+  tagSourcesOf,
+  wholeThreads,
+} from "@openbot/team-client/email-tag-order";
 import { toast } from "@openbot/ui";
 import {
   accountById,
@@ -68,6 +77,7 @@ const INLINE_PICTURE_CACHE = 60;
 const THREAD_FRESH_MS = 30_000;
 const MEMORY_SIZE = 4;
 const PLACE_FRESH_MS = 15_000;
+const UNSORTED = { tag: null, sort: "date", searching: false } as const;
 const WARM_PLACES = ["inbox", "unread", "starred", "sent", "archive"] as const;
 
 interface CachedPlace {
@@ -146,9 +156,7 @@ interface TemplateState {
   pictures: Record<string, string>;
 }
 
-interface Source {
-  accountId: string;
-  folderPath: string;
+interface Source extends EmailTagSource {
   next: number | null;
 }
 
@@ -239,13 +247,10 @@ function newestFirst(items: Iterable<EmailListItem>): EmailListItem[] {
   return [...byKey.values()].sort((left, right) => Date.parse(right.at) - Date.parse(left.at));
 }
 
-function inSource(item: EmailListItem, source: Source): boolean {
-  return item.accountId === source.accountId && item.folderPath === source.folderPath;
-}
-
 function refreshedSource(
   current: readonly EmailListItem[],
   source: Source,
+  sources: readonly Source[],
   page: EmailListPage,
 ): { items: EmailListItem[]; next: number | null } {
   const fresh = page.threads.map(toItem);
@@ -253,7 +258,7 @@ function refreshedSource(
   const oldest = Math.min(...fresh.map((item) => Date.parse(item.at)));
   const freshKeys = new Set(fresh.map((item) => item.key));
   const kept = current.filter(
-    (item) => inSource(item, source) && !freshKeys.has(item.key) && Date.parse(item.at) < oldest,
+    (item) => inTagSource(item, source, sources) && !freshKeys.has(item.key) && Date.parse(item.at) < oldest,
   );
   return { items: [...fresh, ...kept], next: kept.length > 0 ? source.next : page.next };
 }
@@ -262,7 +267,7 @@ function listInput(source: Source, query: string, before: number | null, place: 
   const input: EmailListInput = { accountId: source.accountId, folderPath: source.folderPath };
   if (query !== "") input.query = query;
   if (before !== null) input.before = before;
-  if (place.kind === "tag") input.tagId = place.tagId;
+  if (source.tagId !== null) input.tagId = source.tagId;
   if (place.kind === "starred" || place.kind === "unread") input.flag = place.kind;
   return input;
 }
@@ -292,6 +297,8 @@ const INITIAL: EmailData = {
   accountScope: null,
   allInboxes: false,
   query: "",
+  tag: null,
+  sort: "date",
   threads: [],
   unsearchable: [],
   loading: false,
@@ -447,12 +454,15 @@ export function createEmailController(
     return items.map((item) => (holdsDraft(item, saved) ? { ...item, key } : item));
   }
 
-  function showThreads(items: EmailListItem[], run: number): EmailListItem[] {
-    const place = data.place;
-    const kept = data.keptUnread;
-    const shown = overlay(newestFirst(keepOpenDraft(items)), run).filter((candidate) =>
-      placeMatches(place, candidate, kept),
+  function isListed(candidate: EmailListItem): boolean {
+    return (
+      placeMatches(data.place, candidate, data.keptUnread) && (data.tag === null || candidate.tagIds.includes(data.tag))
     );
+  }
+
+  function showThreads(items: EmailListItem[], run: number): EmailListItem[] {
+    const whole = sources.some((source) => source.tagId !== null) ? wholeThreads(items) : items;
+    const shown = overlay(newestFirst(keepOpenDraft(whole)), run).filter(isListed);
     setData((draft) => {
       reconcile(shown, "key")(draft.threads);
       draft.more = sources.some((source) => source.next !== null);
@@ -464,9 +474,13 @@ export function createEmailController(
     return listedMailboxId(data.overview, data);
   }
 
+  function cacheKeyOf(place: EmailPlace, tag: string | null, sort: EmailSort): string {
+    return JSON.stringify([activeScope(), place, tag, sort]);
+  }
+
   function placeKey(): string | null {
     if (data.query.trim() !== "") return null;
-    return JSON.stringify([activeScope(), data.place]);
+    return cacheKeyOf(data.place, data.tag, data.sort);
   }
 
   function cachePlace(key: string | null, shown: readonly EmailListItem[]): void {
@@ -501,7 +515,7 @@ export function createEmailController(
   }
 
   async function fetchWarmPlace(overview: EmailOverview, place: EmailPlace, key: string, epoch: number) {
-    const targets = currentSources(overview, place, []);
+    const targets = currentSources(overview, place, [], UNSORTED);
     if (targets.length === 0) return;
     const pages = await Promise.all(targets.map((source) => host.list(listInput(source, "", null, place))));
     if (disposed || epoch !== cacheEpoch || places.has(key)) return;
@@ -516,7 +530,7 @@ export function createEmailController(
   }
 
   function warmPlace(overview: EmailOverview, place: EmailPlace, epoch: number): Promise<void> {
-    const key = JSON.stringify([activeScope(), place]);
+    const key = cacheKeyOf(place, null, "date");
     if (places.has(key)) return Promise.resolve();
     const running = warmRuns.get(key);
     if (running) return running;
@@ -535,7 +549,7 @@ export function createEmailController(
     try {
       for (const kind of WARM_PLACES) {
         if (disposed || epoch !== cacheEpoch) return;
-        if (data.loading && placeKey() === JSON.stringify([activeScope(), { kind }])) continue;
+        if (data.loading && placeKey() === cacheKeyOf({ kind }, null, "date")) continue;
         await warmPlace(overview, { kind }, epoch);
       }
     } finally {
@@ -543,17 +557,21 @@ export function createEmailController(
     }
   }
 
-  function currentSources(overview: EmailOverview, place: EmailPlace, known: readonly Source[]): Source[] {
+  function currentSources(
+    overview: EmailOverview,
+    place: EmailPlace,
+    known: readonly Source[],
+    listing: Pick<EmailTagListing, "tag" | "sort" | "searching">,
+  ): Source[] {
     const scope = activeScope();
-    return placeSources(overview, place)
+    const folders = placeSources(overview, place)
       .filter((folder) => scope === null || folder.accountId === scope)
-      .map((folder) => ({
-        accountId: folder.accountId,
-        folderPath: folder.path,
-        next:
-          known.find((source) => source.accountId === folder.accountId && source.folderPath === folder.path)?.next ??
-          null,
-      }));
+      .map((folder) => ({ accountId: folder.accountId, folderPath: folder.path }));
+    const tag = place.kind === "tag" ? place.tagId : listing.tag;
+    return tagSourcesOf(folders, { ...listing, tag, tags: overview.tags }).map((source) => ({
+      ...source,
+      next: known.find((other) => sameTagSource(other, source))?.next ?? null,
+    }));
   }
 
   async function loadThreads(requested: LoadMode): Promise<void> {
@@ -588,7 +606,12 @@ export function createEmailController(
       if (Date.now() - cached.at < PLACE_FRESH_MS) return;
       mode = "refresh";
     }
-    if (mode !== "more") sources = currentSources(overview, data.place, mode === "reset" ? [] : sources);
+    if (mode !== "more")
+      sources = currentSources(overview, data.place, mode === "reset" ? [] : sources, {
+        tag: data.tag,
+        sort: data.sort,
+        searching: query !== "",
+      });
     const targets = mode === "more" ? sources.filter((source) => source.next !== null) : sources;
     if (mode !== "refresh")
       setData((draft) => {
@@ -627,7 +650,7 @@ export function createEmailController(
         );
       } else {
         const items = pages.flatMap(({ source, page }) => {
-          const refreshed = refreshedSource(current, source, page);
+          const refreshed = refreshedSource(current, source, sources, page);
           source.next = refreshed.next;
           return refreshed.items;
         });
@@ -668,6 +691,10 @@ export function createEmailController(
         }
         if (draft.allInboxes && overview.accounts.length < 2) {
           draft.allInboxes = false;
+          placeChanged = true;
+        }
+        if (draft.tag !== null && !overview.tags.some((tag) => tag.id === draft.tag)) {
+          draft.tag = null;
           placeChanged = true;
         }
         if (!placeInScope(overview, draft.place, listedMailboxId(overview, draft))) {
@@ -1155,11 +1182,7 @@ export function createEmailController(
 
   function restoreItems(entries: readonly PendingEdit[], saved: readonly EmailListItem[]): void {
     for (const entry of entries) drop(entry);
-    const place = data.place;
-    const kept = data.keptUnread;
-    const shown = newestFirst([...snapshot(data.threads), ...saved]).filter((candidate) =>
-      placeMatches(place, candidate, kept),
-    );
+    const shown = newestFirst([...snapshot(data.threads), ...saved]).filter(isListed);
     setData((draft) => {
       reconcile(shown, "key")(draft.threads);
     });
@@ -1399,6 +1422,7 @@ export function createEmailController(
       draft.place = linkedPlace(overview, target);
       draft.accountScope = shownMailboxId(overview, target.accountId);
       draft.query = "";
+      draft.tag = null;
       draft.keptUnread = null;
     });
     clearTimeout(searchTimer);
@@ -1512,6 +1536,16 @@ export function createEmailController(
       draft.place = place;
       if (place.kind === "folder") draft.accountScope = place.accountId;
       draft.query = "";
+      draft.tag = null;
+      draft.keptUnread = null;
+    });
+    reload();
+  }
+
+  function setTagFilter(tagId: string | null): void {
+    if (data.tag === tagId) return;
+    setData((draft) => {
+      draft.tag = tagId;
       draft.keptUnread = null;
     });
     reload();
@@ -1522,6 +1556,7 @@ export function createEmailController(
     setData((draft) => {
       draft.accountScope = next;
       draft.allInboxes = false;
+      draft.tag = null;
       if (draft.place.kind === "folder" && (next === null || draft.place.accountId !== next)) {
         draft.place = INBOX;
         draft.query = "";
@@ -1536,6 +1571,7 @@ export function createEmailController(
       draft.allInboxes = true;
       draft.place = INBOX;
       draft.query = "";
+      draft.tag = null;
       draft.keptUnread = null;
     });
     reload();
@@ -1712,6 +1748,14 @@ export function createEmailController(
       if (query.trim() === "") void loadThreads("reset");
       else searchTimer = setTimeout(() => void loadThreads("reset"), SEARCH_DELAY_MS);
     },
+    setTagFilter,
+    setSort(sort) {
+      if (data.sort === sort) return;
+      setData((draft) => {
+        draft.sort = sort;
+      });
+      reload();
+    },
     loadMore() {
       if (data.loading || !data.more) return;
       void loadThreads("more");
@@ -1870,7 +1914,9 @@ export function createEmailController(
         overview.tags = overview.tags.filter((tag) => tag.id !== tagId);
       });
       toast(t("email.toast.deleted", { name }));
-      leaveRemovedPlace((place) => place.kind === "tag" && place.tagId === tagId);
+      const removed = (place: EmailPlace) => place.kind === "tag" && place.tagId === tagId;
+      if (data.tag === tagId && !removed(data.place)) setTagFilter(null);
+      else leaveRemovedPlace(removed);
     },
     async detect(address) {
       try {

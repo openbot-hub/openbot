@@ -71,6 +71,10 @@ export const messages = defineMessages("email", {
   "email.filter.remove": "Remove the {name} filter",
   "email.filter.fromName": "From {name}",
   "email.filter.showAnyone": "Show mail from anyone",
+  "email.filter.anyTag": "Any tag",
+  "email.sort.label": "Sort by",
+  "email.sort.date": "Date",
+  "email.sort.tags": "Tags",
 
   "email.senders.label": "Senders that go to {folder}",
   "email.senders.add": "Add senders",

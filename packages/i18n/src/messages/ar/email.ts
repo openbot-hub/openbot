@@ -72,6 +72,10 @@ export const messages = {
   "email.filter.remove": "إزالة عامل التصفية {name}",
   "email.filter.fromName": "من {name}",
   "email.filter.showAnyone": "عرض البريد من أي شخص",
+  "email.filter.anyTag": "أي وسم",
+  "email.sort.label": "الترتيب حسب",
+  "email.sort.date": "التاريخ",
+  "email.sort.tags": "الوسوم",
 
   "email.senders.label": "المرسلون الذين يذهب بريدهم إلى {folder}",
   "email.senders.add": "إضافة مرسلين",

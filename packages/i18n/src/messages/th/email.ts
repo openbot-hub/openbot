@@ -70,6 +70,10 @@ export const messages = {
   "email.filter.remove": "นำตัวกรอง {name} ออก",
   "email.filter.fromName": "จาก {name}",
   "email.filter.showAnyone": "แสดงอีเมลจากทุกคน",
+  "email.filter.anyTag": "ทุกแท็ก",
+  "email.sort.label": "เรียงตาม",
+  "email.sort.date": "วันที่",
+  "email.sort.tags": "แท็ก",
 
   "email.senders.label": "ผู้ส่งที่อีเมลไปที่ {folder}",
   "email.senders.add": "เพิ่มผู้ส่ง",

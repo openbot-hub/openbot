@@ -71,6 +71,10 @@ export const messages = {
   "email.filter.remove": "{name} 필터 제거",
   "email.filter.fromName": "보낸 사람: {name}",
   "email.filter.showAnyone": "모든 사람의 메일 보기",
+  "email.filter.anyTag": "모든 태그",
+  "email.sort.label": "정렬 기준",
+  "email.sort.date": "날짜",
+  "email.sort.tags": "태그",
 
   "email.senders.label": "{folder}(으)로 가는 보낸 사람",
   "email.senders.add": "보낸 사람 추가",

@@ -72,6 +72,10 @@ export const messages = {
   "email.filter.remove": "Usuń filtr {name}",
   "email.filter.fromName": "Od: {name}",
   "email.filter.showAnyone": "Pokaż pocztę od każdego",
+  "email.filter.anyTag": "Dowolny tag",
+  "email.sort.label": "Sortuj według",
+  "email.sort.date": "Data",
+  "email.sort.tags": "Tagi",
 
   "email.senders.label": "Nadawcy przenoszeni do {folder}",
   "email.senders.add": "Dodaj nadawców",

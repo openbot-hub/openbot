@@ -72,6 +72,10 @@ export const messages = {
   "email.filter.remove": "Remover o filtro {name}",
   "email.filter.fromName": "De {name}",
   "email.filter.showAnyone": "Mostrar e-mails de qualquer pessoa",
+  "email.filter.anyTag": "Qualquer tag",
+  "email.sort.label": "Ordenar por",
+  "email.sort.date": "Data",
+  "email.sort.tags": "Tags",
 
   "email.senders.label": "Remetentes que vão para {folder}",
   "email.senders.add": "Adicionar remetentes",

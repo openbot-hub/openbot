@@ -72,6 +72,10 @@ export const messages = {
   "email.filter.remove": "{name} filtresini kaldır",
   "email.filter.fromName": "Gönderen: {name}",
   "email.filter.showAnyone": "Herkesten gelen e-postaları göster",
+  "email.filter.anyTag": "Tüm etiketler",
+  "email.sort.label": "Sıralama ölçütü",
+  "email.sort.date": "Tarih",
+  "email.sort.tags": "Etiketler",
 
   "email.senders.label": "{folder} klasörüne giden gönderenler",
   "email.senders.add": "Gönderen ekle",

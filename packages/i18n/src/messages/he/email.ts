@@ -71,6 +71,10 @@ export const messages = {
   "email.filter.remove": "הסרת המסנן {name}",
   "email.filter.fromName": "מאת {name}",
   "email.filter.showAnyone": "הצגת דואר מכל שולח",
+  "email.filter.anyTag": "כל תגית",
+  "email.sort.label": "מיון לפי",
+  "email.sort.date": "תאריך",
+  "email.sort.tags": "תגיות",
 
   "email.senders.label": "שולחים שהדואר שלהם עובר אל {folder}",
   "email.senders.add": "הוספת שולחים",

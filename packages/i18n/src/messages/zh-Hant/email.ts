@@ -72,6 +72,10 @@ export const messages = {
   "email.filter.remove": "移除 {name} 篩選",
   "email.filter.fromName": "來自 {name}",
   "email.filter.showAnyone": "顯示所有人的郵件",
+  "email.filter.anyTag": "任何標籤",
+  "email.sort.label": "排序方式",
+  "email.sort.date": "日期",
+  "email.sort.tags": "標籤",
 
   "email.senders.label": "郵件歸入 {folder} 的發件人",
   "email.senders.add": "添加發件人",

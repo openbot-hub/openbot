@@ -72,6 +72,10 @@ export const messages = {
   "email.filter.remove": "{name} フィルターを解除",
   "email.filter.fromName": "差出人: {name}",
   "email.filter.showAnyone": "すべての差出人のメールを表示",
+  "email.filter.anyTag": "すべてのタグ",
+  "email.sort.label": "並べ替え",
+  "email.sort.date": "日付",
+  "email.sort.tags": "タグ",
 
   "email.senders.label": "{folder} に振り分ける差出人",
   "email.senders.add": "差出人を追加",

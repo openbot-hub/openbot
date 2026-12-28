@@ -1,4 +1,5 @@
 import type { EmailOverview } from "@openbot/contracts/ipc";
+import { EMAIL_SORTS } from "@openbot/team-client/email-tag-order";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { Spinner } from "heroui-native";
@@ -32,6 +33,7 @@ import {
   EMAIL_FILTER_NAMES,
   EMAIL_FILTERS,
   EMAIL_PLACE_NAMES,
+  EMAIL_SORT_NAMES,
   type EmailListItem,
   type EmailPlace,
   folderOf,
@@ -39,6 +41,7 @@ import {
   isDraftsFolder,
   placeSources,
   senderLabelIn,
+  sortedTags,
 } from "@/features/email/model/email-model";
 import {
   openConnect,
@@ -99,13 +102,15 @@ export function EmailMailboxScreen() {
   const query = useMailboxState(mailbox, (state) => state.query);
   const filter = useMailboxState(mailbox, (state) => state.filter);
   const sender = useMailboxState(mailbox, (state) => state.sender);
+  const tag = useMailboxState(mailbox, (state) => state.tag);
+  const sort = useMailboxState(mailbox, (state) => state.sort);
   const threads = useMailboxState(mailbox, (state) => state.threads);
   const loading = useMailboxState(mailbox, (state) => state.loading);
   const failed = useMailboxState(mailbox, (state) => state.failed);
   const unsearchable = useMailboxState(mailbox, (state) => state.unsearchable);
   const more = useMailboxState(mailbox, (state) => state.more);
   const visible = useVisibleThreads(mailbox);
-  const arrived = useArrivedKeys(visible, JSON.stringify([place, query, filter, sender]));
+  const arrived = useArrivedKeys(visible, JSON.stringify([place, query, filter, sender, tag, sort]));
   const scroll = useLargeTitleScroll();
   const notice = useMailboxNotice(mailbox, serverId, scroll);
   const insets = useSafeAreaInsets();
@@ -129,7 +134,10 @@ export function EmailMailboxScreen() {
   const viewedFolder =
     place.kind === "folder" && query === "" ? folderOf(overview, place.accountId, place.path) : undefined;
   const senderLabel = useCallback((address: string) => senderLabelIn(threads, address), [threads]);
-  const filtered = query !== "" || filter !== "all" || sender !== null;
+  const tags = sortedTags(overview);
+  const tagName = tags.find((entry) => entry.id === tag)?.name ?? null;
+  const narrowed = filter !== "all" || sender !== null || tag !== null;
+  const filtered = query !== "" || narrowed;
   const canMarkAllRead = !filtered && (place.kind === "inbox" || place.kind === "unread" || place.kind === "folder");
   const unreadSources =
     overview && canMarkAllRead ? placeSources(overview, place).filter((entry) => entry.unread > 0) : [];
@@ -191,13 +199,52 @@ export function EmailMailboxScreen() {
           image: "person.2",
           state: sender === null ? "off" : "on",
         },
+        ...(tags.length === 0
+          ? []
+          : [
+              {
+                id: "tag-menu",
+                title: tagName ?? t("mobile.email.tag.title"),
+                image: "tag",
+                subactions: [
+                  { id: "tag:", title: t("mobile.email.filter.anyTag"), state: tag === null ? "on" : "off" },
+                  ...tags.map(
+                    (entry): MenuAction => ({
+                      id: `tag:${entry.id}`,
+                      title: entry.name,
+                      state: tag === entry.id ? "on" : "off",
+                    }),
+                  ),
+                ],
+              } satisfies MenuAction,
+            ]),
       ],
     },
+    ...(tags.length === 0
+      ? []
+      : [
+          {
+            id: "sort-menu",
+            title: t("mobile.email.sort.label"),
+            image: "arrow.up.arrow.down",
+            subactions: EMAIL_SORTS.map(
+              (value): MenuAction => ({
+                id: `sort:${value}`,
+                title: t(EMAIL_SORT_NAMES[value]),
+                state: sort === value ? "on" : "off",
+              }),
+            ),
+          } satisfies MenuAction,
+        ]),
   ];
   const onFilter = (id: string) => {
     if (id.startsWith("filter:")) {
       const value = EMAIL_FILTERS.find((entry) => `filter:${entry}` === id);
       if (value) mailbox.setFilter(value);
+    } else if (id.startsWith("tag:")) mailbox.setTagFilter(id === "tag:" ? null : id.slice("tag:".length));
+    else if (id.startsWith("sort:")) {
+      const value = EMAIL_SORTS.find((entry) => `sort:${entry}` === id);
+      if (value) mailbox.setSort(value);
     } else if (id === "from") openSenderFilter(serverId);
   };
 
@@ -222,7 +269,7 @@ export function EmailMailboxScreen() {
       id: "filter",
       icon: "line.3.horizontal.decrease",
       androidIcon: ListFilter,
-      label: filter !== "all" || sender !== null ? t("mobile.email.filter.on") : t("mobile.email.filter.label"),
+      label: narrowed ? t("mobile.email.filter.on") : t("mobile.email.filter.label"),
       actions: filterActions,
       onAction: onFilter,
     },
@@ -444,9 +491,11 @@ export function EmailMailboxScreen() {
                       {isIOS ? null : <EmailSearchField value={query} onChange={(value) => mailbox.setQuery(value)} />}
                       <EmailFilterChips
                         filter={filter}
+                        tagName={tagName}
                         looseSender={sender}
                         senderLabel={senderLabel}
                         onClearFilter={() => mailbox.setFilter("all")}
+                        onClearTag={() => mailbox.setTagFilter(null)}
                         onClearSender={() => mailbox.setSender(null)}
                       />
                     </>
