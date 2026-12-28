@@ -6,8 +6,12 @@ import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { fsPromisesWithoutAsarArchives } from "../src/backend/fs-without-asar-archives";
-import { readArchiveEffect, writeImportedFilesEffect } from "../src/main/agent-archive";
-import { emptyInstanceTransferService } from "./instance-transfer-e2e-fixture";
+import { CentralAuthManager } from "../src/main/central-auth-manager";
+import { InstanceTransferService } from "../src/main/instance-transfer-service";
+import { LocalSkillLibrary } from "../src/main/local-skill-library";
+import { SkillMarketplaceService } from "../src/main/skill-marketplace-service";
+import { agentSummary } from "./channel-service-e2e-support";
+import { emptyInstanceTransferService, emptyTransferAgents, transferSettings } from "./instance-transfer-e2e-fixture";
 
 const { lstat, mkdir, readFile, writeFile } = fsPromisesWithoutAsarArchives;
 const [root = "", packedAppPath = "", reportPath = ""] = process.argv.slice(2);
@@ -43,6 +47,13 @@ const sameFile = (folder: string, name: string, bytes: Uint8Array) =>
     () => false,
   );
 
+async function writeFiles(folder: string, contents: ReadonlyMap<string, Buffer>) {
+  for (const [name, bytes] of contents) {
+    await mkdir(dirname(join(folder, name)), { recursive: true });
+    await writeFile(join(folder, name), bytes);
+  }
+}
+
 const isMissing = (path: string) =>
   lstat(path).then(
     () => false,
@@ -60,14 +71,91 @@ async function importInto(name: string, zip: string, prepare?: (shared: string) 
   return { shared, warnings: result.warnings };
 }
 
+async function checkAgent() {
+  const home = join(root, "agent");
+  const packedAgent = (id: string, name: string) =>
+    agentSummary({ id, name, model: "gpt-5", workspacePath: join(home, id) });
+  const source = packedAgent("agent-source", "Editor");
+  const agents = [source];
+  const agentFiles = new Map<string, Buffer>([
+    [PACKED_APP, packedApp],
+    [".agents/skills/packer/SKILL.md", Buffer.from("---\nname: packer\ndescription: Packs an app.\n---\nPack it.\n")],
+    [".agents/skills/packer/tool/app.asar", packedApp],
+  ]);
+  await writeFiles(source.workspacePath, agentFiles);
+
+  const library = new LocalSkillLibrary(join(home, "local-skills"), () => agents);
+  const auth = new CentralAuthManager({
+    apiUrl: "https://example.invalid",
+    storagePath: join(home, "auth.json"),
+    canPersist: () => false,
+    encrypt: (value) => Buffer.from(value),
+    decrypt: (value) => value.toString("utf8"),
+  });
+  const skills = new SkillMarketplaceService(
+    auth,
+    () => agents,
+    () => Effect.void,
+    library,
+  );
+  const transfer = new InstanceTransferService({
+    agents: {
+      ...emptyTransferAgents(agents),
+      restoreMemorySelection: () => undefined,
+      listModels: () => [{ provider: "codex", id: "gpt-5" }],
+      modelListPending: () => false,
+      createAgentProfile: (input) =>
+        Effect.promise(async () => {
+          const created = packedAgent(`agent-imported-${agents.length}`, input.name);
+          await mkdir(created.workspacePath, { recursive: true });
+          agents.push(created);
+          return created;
+        }),
+      updateAgent: (input) =>
+        Effect.sync(() => {
+          const agent = agents.find((item) => item.id === input.agentId);
+          assert.ok(agent);
+          return agent;
+        }),
+      deleteAgent: () => Effect.void,
+      memoryLimit: () => 0,
+      initializeMemorySelection: () => undefined,
+    },
+    skills: {
+      library: () => library,
+      installLocal: (input) => skills.installLocal(input),
+      restoreCatalogSkill: (input) => skills.restoreCatalogSkill(input),
+    },
+    channelActor: () => ({ id: "local", name: "You" }),
+    settings: transferSettings({ providersOff: () => [] }),
+    sharedRoot: join(home, "shared"),
+    userDataPath: home,
+    uploadDirectory: join(home, "uploads"),
+    appVersion: "e2e",
+    timezone: () => "UTC",
+  });
+
+  const zip = join(home, "agent.zip");
+  await runCauseEffect(transfer.exportTo(zip, { agentIds: [source.id], includeFiles: true, includeSettings: false }));
+  const preview = await runCauseEffect(transfer.stage(zip));
+  const result = await runCauseEffect(
+    transfer.apply({ token: preview.token, keys: preview.agents.map(({ key }) => key), includeSettings: false }),
+  );
+  const copy = agents.find((agent) => agent.id === result.agents[0]?.id);
+  pass("the import creates an agent that has .asar files", copy !== undefined && result.skipped.length === 0);
+  if (!copy) return;
+  for (const [name, bytes] of agentFiles)
+    pass(`the imported agent has ${name}`, await sameFile(copy.workspacePath, name, bytes));
+  pass("the agent import has no warnings", result.warnings.length === 0);
+  const installed = await runCauseEffect(skills.listInstalled(copy.id));
+  pass("the imported skill is not changed", installed.length === 1 && installed[0]?.state === "installed");
+}
+
 async function checkTransfer() {
   pass("Electron reads the packed app as a folder", (await patchedFs.lstat(packedAppPath)).isDirectory());
 
   const source = transferIn("source");
-  for (const [name, bytes] of files) {
-    await mkdir(dirname(join(source.shared, name)), { recursive: true });
-    await writeFile(join(source.shared, name), bytes);
-  }
+  await writeFiles(source.shared, files);
   const zip = join(root, "export.zip");
   const exported = await Effect.runPromise(
     source.service
@@ -89,17 +177,7 @@ async function checkTransfer() {
     kept.warnings.length === 1 && kept.warnings[0] === sourceText("error.import.transferSharedKept", { count: 1 }),
   );
 
-  const archive = await runCauseEffect(
-    readArchiveEffect(zip, { files: 100, expandedTooLarge: "too large", invalid: "invalid" }),
-  );
-  const entries = [...archive.entries.values()].flatMap((entry) =>
-    entry.name.startsWith("shared/") ? [[entry.name.slice("shared/".length), entry] as const] : [],
-  );
-  const workspace = join(root, "workspace");
-  const warnings: string[] = [];
-  await runCauseEffect(writeImportedFilesEffect(workspace, archive, entries, "Editor", warnings));
-  pass("agent files get the same .asar file", await sameFile(workspace, PACKED_APP, packedApp));
-  pass("agent files have no warnings", warnings.length === 0);
+  await checkAgent();
 
   const damaged = await readFile(zip);
   const at = damaged.indexOf(files.get("large.asar")?.subarray(-1024) ?? "");

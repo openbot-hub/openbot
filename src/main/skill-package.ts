@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { lstat, readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { SKILL_DESCRIPTION_MAX_LENGTH } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
@@ -8,6 +7,9 @@ import { Effect, Schema } from "effect";
 import { strFromU8, type UnzipFileFilter, unzipSync, type Zippable, zipSync } from "fflate";
 import { parseDocument, parse as parseYaml } from "yaml";
 import { causeHelpers } from "../backend/effect-boundary";
+import { fsPromisesWithoutAsarArchives } from "../backend/fs-without-asar-archives";
+
+const { lstat, readdir, readFile } = fsPromisesWithoutAsarArchives;
 
 export const SKILL_FRONTMATTER = /^---\s*\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/u;
 
