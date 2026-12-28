@@ -85,11 +85,12 @@ import {
 } from "@openbot/team-client/runtime-attention";
 import { markRemoteSync } from "@openbot/team-client/sync-profile";
 import { shownTurnProgress } from "@openbot/team-client/turn-progress";
+import type { AgentProfile } from "@openbot/ui/data";
 import { toAgentProfile } from "@openbot/ui/features/agents/agent-profile";
 import { duplicateSection as duplicateSectionWith } from "@openbot/ui/features/sidebar/duplicate-section";
 import { currentText } from "@openbot/ui/text";
 import { errorReference, type UserErrorDetails } from "@openbot/user-errors";
-import { createEffect, createMemo, createSignal, createStore, onSettled, snapshot } from "solid-js";
+import { createEffect, createMemo, createProjection, createSignal, createStore, onSettled, snapshot } from "solid-js";
 import { joinConsecutiveDeltas, onNextFrame } from "../../delta-frame";
 import {
   cancelQueueEdit,
@@ -194,6 +195,15 @@ function trimToLatestPage(conversation: WebConversation): void {
   page.messages = kept;
   page.references = references;
   page.pageInfo = { ...page.pageInfo, hasOlder: true };
+}
+
+function patchEqualRecord<Value>(target: Record<string, Value>, next: Record<string, Value>): void {
+  for (const key of Object.keys(target)) {
+    if (!Object.hasOwn(next, key)) delete target[key];
+  }
+  for (const [key, value] of Object.entries(next)) {
+    if (!Object.hasOwn(target, key) || !sameData(target[key], value)) target[key] = value;
+  }
 }
 
 function splitProfiles(profiles: ClientAgentSummary[]) {
@@ -874,20 +884,35 @@ export function createWebWorkspace(
               event.snapshot.pendingBrowserTakeovers,
               attentionComplete,
             );
-            draft.contextStates = Object.fromEntries(
-              (event.snapshot.contextStates ?? []).map((context) => [context.agentId, context]),
+            patchEqualRecord(
+              draft.contextStates,
+              Object.fromEntries((event.snapshot.contextStates ?? []).map((context) => [context.agentId, context])),
             );
-            draft.threadContextStates = Object.fromEntries(
-              (event.snapshot.threadContextStates ?? []).map((context) => [context.threadId, context]),
+            patchEqualRecord(
+              draft.threadContextStates,
+              Object.fromEntries(
+                (event.snapshot.threadContextStates ?? []).map((context) => [context.threadId, context]),
+              ),
             );
-            draft.backgroundWork = Object.fromEntries(
-              (event.snapshot.backgroundWork ?? []).map((work) => [
-                backgroundWorkKey(work.agentId, work.taskId),
-                work.since,
-              ]),
+            patchEqualRecord(
+              draft.backgroundWork,
+              Object.fromEntries(
+                (event.snapshot.backgroundWork ?? []).map((work) => [
+                  backgroundWorkKey(work.agentId, work.taskId),
+                  work.since,
+                ]),
+              ),
             );
-            draft.workingAgentIds = (event.snapshot.workingAgents ?? []).map(({ agentId }) => agentId);
-            draft.silentTurns = event.snapshot.silentTurns && silentTurnsById(event.snapshot.silentTurns);
+            const nextWorkingAgentIds = (event.snapshot.workingAgents ?? []).map(({ agentId }) => agentId);
+            if (!sameData(draft.workingAgentIds, nextWorkingAgentIds)) draft.workingAgentIds = nextWorkingAgentIds;
+            const nextSilentTurns = event.snapshot.silentTurns && silentTurnsById(event.snapshot.silentTurns);
+            if (nextSilentTurns === undefined) {
+              if (draft.silentTurns !== undefined) draft.silentTurns = undefined;
+            } else if (draft.silentTurns === undefined) {
+              draft.silentTurns = nextSilentTurns;
+            } else {
+              patchEqualRecord(draft.silentTurns, nextSilentTurns);
+            }
           });
           readWholeApprovals(cutApprovals);
           if (!attentionComplete) readListedPrompts();
@@ -1254,12 +1279,26 @@ export function createWebWorkspace(
       );
     });
   });
-  const profiles = createMemo(() =>
-    shownAgents().map((agent) => {
-      const profile = toAgentProfile(agent);
-      return state.agentsFromFrame ? { ...profile, preview: "" } : profile;
-    }),
+  const storedProfiles = createProjection<AgentProfile[]>(
+    () =>
+      shownAgents().map((agent) => {
+        const profile = toAgentProfile(agent);
+        return state.agentsFromFrame ? { ...profile, preview: "" } : profile;
+      }),
+    [],
+    { key: "id" },
   );
+  let previousProfileNames: readonly string[] = [];
+  const profiles = createMemo<AgentProfile[]>((previous) => {
+    const next = [...storedProfiles];
+    const names = next.map((agent) => agent.name);
+    const unchanged =
+      previous !== undefined &&
+      previous.length === next.length &&
+      previous.every((agent, index) => agent === next[index] && previousProfileNames[index] === names[index]);
+    previousProfileNames = names;
+    return unchanged ? previous : next;
+  });
   const selected = createMemo(() => profiles().find((agent) => agent.id === state.selectedId));
   const conversation = createMemo(() => (state.selectedId ? state.conversations[state.selectedId] : undefined));
 
@@ -1362,24 +1401,31 @@ export function createWebWorkspace(
     setState((draft) => {
       const removed = draft.agents.filter((agent) => !ids.has(agent.id)).map((agent) => agent.id);
       draft.agents = agents;
-      draft.studioProjects = studioProjects;
+      if (!sameData(draft.studioProjects, studioProjects)) draft.studioProjects = studioProjects;
       draft.agentsLoaded = true;
       draft.agentsFromFrame = false;
-      draft.duplicatingAgentIds = draft.duplicatingAgentIds.filter((id) => ids.has(id));
+      const nextDuplicating = draft.duplicatingAgentIds.filter((id) => ids.has(id));
+      if (nextDuplicating.length !== draft.duplicatingAgentIds.length) draft.duplicatingAgentIds = nextDuplicating;
       for (const id of removed) {
         delete draft.conversations[id];
         delete draft.queues[id];
         delete draft.progress[id];
       }
       if (nextSelected === null) draft.selectedId = null;
-      const gone = new Set(removed);
-      draft.sidebarLayout = {
-        ...draft.sidebarLayout,
-        agentOrder: draft.sidebarLayout.agentOrder.filter((id) => !gone.has(id)),
-        agentAssignments: Object.fromEntries(
-          Object.entries(draft.sidebarLayout.agentAssignments).filter(([id]) => !gone.has(id)),
-        ),
-      };
+      if (removed.length > 0) {
+        const gone = new Set(removed);
+        const nextOrder = draft.sidebarLayout.agentOrder.filter((id) => !gone.has(id));
+        const hasRemovedAssignment = Object.keys(draft.sidebarLayout.agentAssignments).some((id) => gone.has(id));
+        if (nextOrder.length !== draft.sidebarLayout.agentOrder.length || hasRemovedAssignment) {
+          draft.sidebarLayout = {
+            ...draft.sidebarLayout,
+            agentOrder: nextOrder,
+            agentAssignments: hasRemovedAssignment
+              ? Object.fromEntries(Object.entries(draft.sidebarLayout.agentAssignments).filter(([id]) => !gone.has(id)))
+              : draft.sidebarLayout.agentAssignments,
+          };
+        }
+      }
     });
     if (selectedArrived && nextSelected) void reopenSyncedAgent(nextSelected);
     return agents;
