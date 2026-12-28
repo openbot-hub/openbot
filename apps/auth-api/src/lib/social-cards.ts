@@ -127,12 +127,12 @@ export function marketplaceListingImageMeta(
   uploadedCard: { width: number; height: number },
 ) {
   const { directory, ids, fallback } = MARKETPLACE_LISTING_CARDS[listing.kind];
-  const designed = ids.has(listing.id)
-    ? { path: `/social/marketplace/${directory}/${listing.id}.png`, alt: listing.alt, ...SHARE_CARD }
-    : fallback;
-  const image = listing.cardUrl
+  const uploaded = listing.cardUrl
     ? { path: listing.cardUrl, alt: listing.alt, type: "image/png" as const, ...uploadedCard }
-    : designed;
+    : fallback;
+  const image = ids.has(listing.id)
+    ? { path: `/social/marketplace/${directory}/${listing.id}.png`, alt: listing.alt, ...SHARE_CARD }
+    : uploaded;
   const { openGraph, twitter } = pageSocialImageMeta(image, siteUrl);
   return [...openGraph, ...twitter];
 }

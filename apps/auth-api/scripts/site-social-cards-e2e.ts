@@ -174,10 +174,11 @@ for (const listing of listings) {
     const pathname = checkedImage(head(id, null), `/social/marketplace/${listing.directory}/${id}.png`);
     assert.deepEqual(pngSize(path.join(publicDirectory, pathname)), { width: 1200, height: 630 });
     used.add(pathname);
-    const uploaded = `/v1/marketplace/${listing.directory}/${id}/card`;
-    assert.equal(metaValue(head(id, uploaded), "og:image"), new URL(uploaded, SITE_URL).toString());
+    checkedImage(head(id, `/v1/marketplace/${listing.directory}/${id}/card`), pathname);
   }
   checkedImage(head("published-by-a-user", null), listing.fallback.path);
+  const uploaded = `/v1/marketplace/${listing.directory}/published-by-a-user/card`;
+  assert.equal(metaValue(head("published-by-a-user", uploaded), "og:image"), new URL(uploaded, SITE_URL).toString());
 }
 
 for (const [label, image] of Object.entries({
