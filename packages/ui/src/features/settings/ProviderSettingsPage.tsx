@@ -25,6 +25,7 @@ import {
   type ProviderAccountPool,
   type ProviderAccountPoolStrategy,
   type ProviderAccountState,
+  type ProviderAccountStatus,
   type ProviderEnvironment,
   type ProviderEnvironmentVariableInput,
   type ProviderModelVisibility,
@@ -34,7 +35,13 @@ import {
   providerEnvironmentProblem,
   type UnreadableCustomProvider,
 } from "@openbot/contracts/ipc";
-import type { AppFormat, AppMessages, AppTextKey, AppTranslate } from "@openbot/i18n";
+import {
+  type AppFormat,
+  type AppMessages,
+  type AppTextKey,
+  type AppTranslate,
+  matchingSourceKeys,
+} from "@openbot/i18n";
 import {
   Badge,
   Button,
@@ -293,9 +300,16 @@ function UpdateAllButton(props: ProviderSettingsPageProps) {
   );
 }
 
+function signInUnreachable(account: ProviderAccountStatus): boolean {
+  return matchingSourceKeys(account.message ?? "").includes("error.provider.geminiSignInCheckUnreachable");
+}
+
+function accountNeedsSignIn(account: ProviderAccountStatus): boolean {
+  return account.state === "signed-out" || (account.state === "error" && !signInUnreachable(account));
+}
+
 function waitingAccounts(option: ProviderPickerOption): number {
-  return (option.accounts ?? []).filter((account) => account.state === "signed-out" || account.state === "error")
-    .length;
+  return (option.accounts ?? []).filter(accountNeedsSignIn).length;
 }
 
 function ProviderList(props: ProviderSettingsPageProps & { onOpen: (id: PageId) => void }) {
@@ -603,7 +617,8 @@ function ProviderPage(props: PageProps) {
     if (!row.available())
       return { status: "idle", label: providerStatusLabel(t, format, option.state, false, runtime) };
     if (waitingAccounts(option) > 0) return { status: "attention", label: t("provider.settings.status.needsSignIn") };
-    if (option.lastError) return { status: "attention", label: t("provider.settings.status.error") };
+    if (option.lastError || option.accounts?.some(signInUnreachable))
+      return { status: "attention", label: t("provider.settings.status.error") };
     return { status: "connected", label: t("provider.status.connected") };
   };
   const subtitle = () => {
@@ -1251,8 +1266,9 @@ function AccountRow(
     Object.hasOwn(ACCOUNT_STATE_TEXT, props.account.state) ? props.account.state : "error";
   const needsSignIn = () => state() === "signed-out" || state() === "error";
   const credentialRefused = () => own() && state() === "error";
-  const signInAgain = () => !own() && !apiKey() && !keyAccount() && needsSignIn();
-  const ownSignIn = () => own() && !keyReplacesOwn() && needsSignIn() && !props.row.signingIn();
+  const signInOffered = () => needsSignIn() && !signInUnreachable(props.account);
+  const signInAgain = () => !own() && !apiKey() && !keyAccount() && signInOffered();
+  const ownSignIn = () => own() && !keyReplacesOwn() && signInOffered() && !props.row.signingIn();
   const savedKeyWaits = () => state() === "signed-out" && props.accounts.some((account) => isApiKeyAccount(account.id));
   const disconnect = () =>
     own() && !keyReplacesOwn() && (state() === "connected" || credentialRefused() || savedKeyWaits())
@@ -1314,7 +1330,7 @@ function AccountRow(
         <Show when={state() !== "connected"}>
           <ItemDescription class={{ "provider-settings-warning": needsSignIn() }}>
             {props.account.message ? sourceText(props.account.message) : t(ACCOUNT_STATE_TEXT[state()])}
-            <Show when={needsSignIn() && !credentialRefused() && agents().length > 0}>
+            <Show when={signInOffered() && !credentialRefused() && agents().length > 0}>
               {` ${t("provider.settings.accountBlocked", { agents: format.list(agents()) })}`}
             </Show>
           </ItemDescription>

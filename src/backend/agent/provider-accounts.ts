@@ -28,11 +28,11 @@ import {
 import { CLAUDE_API_KEY_ACCOUNT_ID } from "@openbot/contracts/team-protocol/claude-api-key-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
-import { Cause, Deferred, Effect, Exit, Fiber, Schema, type Scope, Semaphore } from "effect";
+import { Cause, Deferred, Effect, Exit, Fiber, Schedule, Schema, type Scope, Semaphore } from "effect";
 import { PARTIAL_LIST_RECHECK_MS } from "./../acp-flavor";
 import { geminiRefusedSignIn } from "./../acp-flavor-antigravity";
 import { googleSignInByOpenBot, startAcpAuthentication } from "./../acp-sign-in";
-import type { AgentClient } from "./../agent-client";
+import { type AgentClient, ProviderSignInUnreachableError } from "./../agent-client";
 import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "./../cli";
 import type { ProcessLaunch } from "../process-launch";
 import { type AccountReadResult, CLAUDE_CLI_API_KEY_ACCOUNT_TYPE } from "./../protocol";
@@ -73,6 +73,7 @@ const keyCheckLogger = createOpenBotLogger("provider-key-check");
 
 const ACCOUNT_CHECK_TTL_MS = 5 * 60_000;
 const ACCOUNT_CLI_CONCURRENCY = 4;
+const UNREACHABLE_CHECK_FIRST_RETRY_MS = 5_000;
 
 function accountProcess(
   executable: string,
@@ -198,6 +199,7 @@ export class ProviderAccounts {
   readonly #codeSignIns = new Set<string>();
   readonly #pasteLogins = new Map<string, CliCodeLogin>();
   readonly #checks = new Map<string, Fiber.Fiber<void>>();
+  readonly #uncheckedSignIns = new Set<string>();
   readonly #modelRechecks = new Map<string, Fiber.Fiber<void>>();
   readonly #agentGenerations = new Map<string, number>();
   readonly #clientGenerations = new WeakMap<AgentClient, number>();
@@ -300,12 +302,13 @@ export class ProviderAccounts {
     if (!this.#support(provider)) return undefined;
     const signedOut = this.#host.defaultSignedOut(provider);
     const refusal = signedOut ? null : defaultRefusal;
+    const unreachable = defaultMessage === sourceText("error.provider.geminiSignInCheckUnreachable");
     return [
       {
         id: DEFAULT_PROVIDER_ACCOUNT_ID,
         label: this.#store.defaultLabel(provider),
         email: defaultEmail,
-        state: signedOut ? "signed-out" : refusal ? "error" : "connected",
+        state: unreachable || refusal ? "error" : signedOut ? "signed-out" : "connected",
         message: refusal ?? defaultMessage ?? (signedOut ? null : this.#sharedLoginText(provider)),
         ...(this.#host.defaultUsesApiKey(provider) ? { usesApiKey: true } : {}),
       },
@@ -538,6 +541,7 @@ export class ProviderAccounts {
                 return;
               }
               this.#setState(account.id, { state: "error", message });
+              if (isSignInUnreachable(Cause.squash(cause))) this.#uncheckedSignIns.add(account.id);
             }),
       ),
       Effect.as<string | null>(null),
@@ -554,6 +558,7 @@ export class ProviderAccounts {
           if (code) this.#codeSignIns.delete(account.id);
         }),
       ),
+      Effect.tap(() => (this.#uncheckedSignIns.has(account.id) ? this.#startCheck(account) : Effect.void)),
     );
     const fiber = yield* signIn.pipe(Effect.forkIn(this.#host.scope(), { startImmediately: true }));
     if (fiber.pollUnsafe() === undefined) this.#signIns.set(account.id, fiber);
@@ -881,6 +886,16 @@ export class ProviderAccounts {
     );
   }
 
+  retryWaitingChecks(provider: AgentProviderId): Effect.Effect<void> {
+    return Effect.forEach(
+      this.#store
+        .list(provider)
+        .filter((account) => this.#checks.has(account.id) && this.#states.get(account.id)?.checkFailed),
+      (account) => this.#restartCheck(account),
+      { discard: true },
+    );
+  }
+
   #restartCheck(account: StoredProviderAccount): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
       const running = this.#checks.get(account.id);
@@ -1041,10 +1056,35 @@ export class ProviderAccounts {
     });
   }
 
+  #setCheckFailed(account: StoredProviderAccount, error: unknown): void {
+    this.#checkedCliVersions.delete(account.id);
+    this.#setState(account.id, {
+      state: "error",
+      message: this.#message(account.provider, error),
+      checkFailed: true,
+    });
+  }
+
   #startCheck(account: StoredProviderAccount): Effect.Effect<void> {
-    const provider = account.provider;
     return Effect.gen({ self: this }, function* () {
-      const check = this.#checkPermits.withPermit(this.#check(account)).pipe(
+      const endsSignIn = this.#uncheckedSignIns.has(account.id);
+      const check = this.#checkPermits.withPermit(this.#check(account, endsSignIn)).pipe(
+        Effect.tapError((error) =>
+          isSignInUnreachable(error) ? Effect.sync(() => this.#setCheckFailed(account, error)) : Effect.void,
+        ),
+        Effect.retry({
+          schedule: Schedule.min([
+            Schedule.exponential(UNREACHABLE_CHECK_FIRST_RETRY_MS),
+            Schedule.spaced(ACCOUNT_CHECK_TTL_MS),
+          ]),
+          while: isSignInUnreachable,
+        }),
+        Effect.andThen(endsSignIn ? this.#host.signedIn(account.provider, account.id) : Effect.void),
+        Effect.onExit((exit) =>
+          Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)
+            ? Effect.void
+            : Effect.sync(() => this.#uncheckedSignIns.delete(account.id)),
+        ),
         Effect.catchCause((cause) =>
           Effect.sync(() => {
             const error = Cause.squash(cause);
@@ -1057,12 +1097,7 @@ export class ProviderAccounts {
               this.#setSignedOut(account, this.#signedOutMessage(account));
               return;
             }
-            this.#checkedCliVersions.delete(account.id);
-            this.#setState(account.id, {
-              state: "error",
-              message: this.#message(provider, error),
-              checkFailed: true,
-            });
+            this.#setCheckFailed(account, error);
           }),
         ),
         Effect.ensuring(Effect.sync(() => this.#checks.delete(account.id))),
@@ -1817,6 +1852,7 @@ export class ProviderAccounts {
     ].filter((fiber) => fiber !== undefined);
     this.#signIns.delete(accountId);
     this.#checks.delete(accountId);
+    this.#uncheckedSignIns.delete(accountId);
     this.#modelRechecks.delete(accountId);
     return Fiber.interruptAll(fibers);
   }
@@ -1920,6 +1956,10 @@ function combinedModels(lists: readonly (AgentModelOption[] | undefined)[]): Age
 function homeSupport(provider: AgentProviderId): ProviderHomeAccountSupport | undefined {
   const support = ProviderAccounts.support(provider);
   return isKeyAccountSupport(support) ? undefined : support;
+}
+
+function isSignInUnreachable(error: unknown): boolean {
+  return error instanceof ProviderAccountFailed && error.cause instanceof ProviderSignInUnreachableError;
 }
 
 function isSignInError(error: unknown): boolean {

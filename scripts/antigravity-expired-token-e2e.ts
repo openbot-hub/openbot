@@ -16,6 +16,10 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-expired-
 const FAIL_LIMIT_MS = 20_000;
 const NETWORK_LINE =
   'W1223 00:31:59.260042     275 browser.go:405] token refresh failed due to network error: Post "https://oauth2.googleapis.com/token": dial tcp: connect: connection refused';
+const HANGING_LINES = [
+  "W1226 03:44:54.891440      26 keyring.go:117] keyringAuth: timed out after 15s, skipping keyring auth",
+  'W1226 03:45:09.891205     301 browser.go:404] token refresh failed: Post "https://oauth2.googleapis.com/token": context deadline exceeded',
+];
 const ENDED_LINE =
   'W1223 00:31:59.358258     245 browser.go:407] token refresh failed: oauth2: "invalid_grant" "Bad Request"';
 
@@ -31,6 +35,7 @@ interface Report {
   firstTurn?: TurnResult;
   falseRefusal?: { error: string; clientRunning: boolean; turnAfter: TurnResult };
   unreachable?: { error: string; clientRunning: boolean; turnAfter: TurnResult };
+  hanging?: { error: string; clientRunning: boolean }[];
   ended?: { error: string; clientRunning: boolean };
   refusedStart?: { error: string; elapsedMs: number; processEnded: boolean };
   requests?: LogEntry[];
@@ -101,6 +106,21 @@ try {
   );
   assert.ok(client.running, "Gemini stays signed in when a new process cannot reach Google.");
   assert.equal(turnAfterNetwork.reply, "OK", "The open chat still answers after the network error.");
+
+  report.hanging = [];
+  for (const line of HANGING_LINES) {
+    await writeFile(newProcessRefused, `${ENDED_LINE}\n${line}`);
+    report.hanging.push({ error: await startError(client, workspace), clientRunning: client.running });
+    await rm(newProcessRefused);
+  }
+  assert.deepEqual(
+    report.hanging,
+    HANGING_LINES.map(() => ({
+      error: sourceText("error.provider.geminiSignInCheckUnreachable"),
+      clientRunning: true,
+    })),
+    "A token request that Google does not answer names the network.",
+  );
 
   const endedClient = startClient();
   await startThread(endedClient, { cwd: workspace });

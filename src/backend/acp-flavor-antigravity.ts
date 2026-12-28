@@ -366,12 +366,12 @@ function* antigravityRecentLogs(argv: readonly string[], since: number, suffix =
 }
 
 const GEMINI_TOKEN_REFRESH_FAILED =
-  /\btoken refresh failed(?: due to (?<unreachable>network error)\b|: [^\n]*(?<ended>\binvalid_grant\b))/gu;
+  /\btoken refresh failed(?: due to network error\b|: [^\n]*(?:\b(?<ended>invalid_grant)\b|\bcontext deadline exceeded\b))|\bkeyringAuth: timed out\b/gu;
 
 function antigravitySessionSignInRefusal(argv: readonly string[], pid: number, since: number) {
   for (const log of antigravityRecentLogs(argv, since, `-${pid}.log`)) {
-    const failure = [...log.matchAll(GEMINI_TOKEN_REFRESH_FAILED)].at(-1)?.groups;
-    if (failure) return failure.ended ? "ended" : "unreachable";
+    const failure = [...log.matchAll(GEMINI_TOKEN_REFRESH_FAILED)].at(-1);
+    if (failure) return failure.groups?.ended ? "ended" : "unreachable";
   }
   return null;
 }

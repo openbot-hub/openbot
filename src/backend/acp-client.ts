@@ -2494,11 +2494,15 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         if (keyRefused) return yield* providerFailure(new ProviderSignInError({ message: keyRefused }));
         const blocked = this.options.authBlockedMessage?.();
         if (blocked) return yield* providerFailure(new Error(blocked));
+        const refusal = this.#transport ? this.#sessionSignInRefusal(this.#transport) : null;
         logger.warn("An ACP agent reported no sign-in.", {
           provider: this.provider,
           message: this.#redact(failureText(error)),
+          ...(refusal ? { reason: refusal } : {}),
         });
         this.#signedIn = false;
+        if (refusal === "unreachable")
+          this.#withoutModelsReason = sourceText("error.provider.geminiSignInCheckUnreachable");
         if (this.options.recheckSignIn) yield* Effect.forkIn(this.#recheckSignIn(timeoutMs), this.#scope);
         return;
       }

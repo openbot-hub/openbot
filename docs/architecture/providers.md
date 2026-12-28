@@ -2299,7 +2299,16 @@ account there too.
 `scripts/antigravity-accounts-e2e.ts` checks these cases.
 
 The CLI gives the same `authRequired` answer when it cannot reach Google, and its log then says
-`token may still be valid` (seen with 1.5.19, #18655). So the driver sets `rechecksFirstSignInFailure`:
+`token may still be valid` (seen with 1.5.19, #18655). `sessionSignInRefusal` reads that log for a new chat
+and for each process start (#41207). When the last line names the network or a timeout, the sign-in stays:
+the only account gets the start retries above, and an added account shows the network text in the `error`
+state. OpenBot checks an added account again after 5, 10 and 20 s, and so on up to every 5 minutes. A refresh
+checks it at once. When the first account is out and there is an added account, the added account keeps
+working, a CLI update still completes, and OpenBot checks the first account again in the same way
+(`#recheckFirstAccount`), or at its next message. The settings page shows no "Sign in again" for this text.
+`scripts/antigravity-accounts-e2e.ts` and `scripts/antigravity-expired-token-e2e.ts` check this. Only
+`invalid_grant` ends the sign-in.
+When the log gives no reason, the driver uses `rechecksFirstSignInFailure`:
 the first start that finds no sign-in, also at launch, runs the 5, 10 and 20 s rechecks that other
 providers get only after an idle wake. A recheck that fires while a Gemini start still runs, such as the
 shared launch start of all providers, waits for the same delay again and does not count. A start that works,
