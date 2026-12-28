@@ -2613,6 +2613,7 @@ export class BrowserCdpEngine {
               open: true,
               options: [],
               role: target.getAttribute('role') || '',
+              listboxId: listbox.id || '',
               point: { x: offsetX + hit.cx, y: offsetY + hit.cy },
             };
           }
@@ -2625,7 +2626,11 @@ export class BrowserCdpEngine {
         sessionId,
       );
 
-    const readSelectionState = (expected: { readonly label: string; readonly value: string }) =>
+    const readSelectionState = (expected: {
+      readonly label: string;
+      readonly value: string;
+      readonly listboxId: string;
+    }) =>
       this.#callOnNode(
         send,
         backendNodeId,
@@ -2639,12 +2644,10 @@ export class BrowserCdpEngine {
             return box.width > 0 && box.height > 0;
           };
           const byId = (id) => (typeof root?.getElementById === 'function' ? root.getElementById(id) : null) ?? document.getElementById(id);
-          const ids = [this.getAttribute('aria-controls'), this.getAttribute('aria-owns')]
+          const ids = [this.getAttribute('aria-controls'), this.getAttribute('aria-owns'), expected.listboxId]
             .filter(Boolean)
             .flatMap((v) => v.split(/\\s+/).filter(Boolean));
-          const containers = ids.length > 0
-            ? ids.map(byId).filter(Boolean)
-            : Array.from((typeof root?.querySelectorAll === 'function' ? root : document).querySelectorAll('[role="listbox"]'));
+          const containers = ids.map(byId).filter(Boolean);
           let open = false;
           let selectedInList = false;
           let wrongSelected = false;
@@ -2754,26 +2757,35 @@ export class BrowserCdpEngine {
     this.#pointer = { point: { x, y }, sessionId };
 
     if (located?.role === "menuitem") return;
+    const clickedListboxId = isString(located?.listboxId) ? located.listboxId : "";
     const verifySelection = (raw: unknown): boolean => {
       const rec = recordValue(raw);
-      if (rec?.selectedInList === true) return true;
-      if (rec?.wrongSelected === true) return false;
       const texts = Array.isArray(rec?.texts) ? rec.texts.filter(isString) : [];
       const matchedText = texts.some(
         (text) =>
           (picked.option.label !== "" && readBackMatches(text, picked.option.label)) ||
           (picked.option.value !== "" && readBackMatches(text, picked.option.value)),
       );
+      if (rec?.selectedInList === true || (!editable && matchedText)) return true;
+      if (rec?.wrongSelected === true) return false;
       return matchedText || rec?.open !== true || (editable && rec?.inputEmpty === true);
     };
     const verifyUntil = Math.min(deadline ?? Date.now() + 400, Date.now() + 300);
     let confirmed = verifySelection(
-      yield* readSelectionState({ label: picked.option.label, value: picked.option.value }),
+      yield* readSelectionState({
+        label: picked.option.label,
+        value: picked.option.value,
+        listboxId: clickedListboxId,
+      }),
     );
     while (!confirmed && Date.now() < verifyUntil) {
       yield* Effect.sleep(50);
       confirmed = verifySelection(
-        yield* readSelectionState({ label: picked.option.label, value: picked.option.value }),
+        yield* readSelectionState({
+          label: picked.option.label,
+          value: picked.option.value,
+          listboxId: clickedListboxId,
+        }),
       );
     }
     if (!confirmed) {
