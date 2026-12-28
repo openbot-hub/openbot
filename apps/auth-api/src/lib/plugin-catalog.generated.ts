@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "98d46d3ab519ff7792514bed9d3e9fe5560604ed900a8c5a55f17f58791a4264",
+  catalogSha256: "a7bcb35c8895601615b682f986f5b8469484cf34d37cde0470ee25966d55a4d2",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -187,6 +187,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "lark", version: "1.0.0", featured: false },
     { slug: "launchdarkly", version: "1.0.0", featured: false },
     { slug: "lemlist", version: "1.0.0", featured: false },
+    { slug: "lemongraph", version: "1.0.0", featured: false },
     { slug: "littlebird", version: "1.0.0", featured: false },
     { slug: "localmcp", version: "1.0.0", featured: false },
     { slug: "longbridge", version: "1.0.0", featured: false },
@@ -6459,6 +6460,41 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://www.lemlist.com",
     privacyPolicyUrl: "https://www.lemlist.com/legal/privacy-policy",
     termsUrl: "https://www.lemlist.com/legal/terms",
+    skills: [],
+  },
+  lemongraph: {
+    slug: "lemongraph",
+    name: "Lemongraph",
+    tagline: "Daily plans, action items and context from your inbox",
+    description:
+      "Lemongraph lets agents read today's plan and open action items with their notes, people and source quotes. Agents can also create, edit, take, reassign or complete tasks and review suggestions waiting for your approval. Each user signs in to their own Lemongraph account through the browser. Agents get read and write access to tasks and can approve suggestions that trigger actions in connected tools such as sending email or updating docs, tasks and CRM records.",
+    category: "productivity",
+    creatorName: "Lemongraph",
+    iconUrl: "https://www.lemongraph.dev/favicon-512.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-today", text: "What's on my plate today?" },
+      { id: "prompt-add-task", text: "Remind me to call Sam on Friday." },
+      { id: "prompt-suggestions", text: "Show me the suggestions waiting for my approval." },
+    ],
+    apps: [
+      {
+        id: "app-lemongraph-mcp",
+        name: "Lemongraph",
+        description:
+          "Today's plan, action items, notes and approval suggestions, over Lemongraph's MCP server with browser sign-in.",
+        iconUrl: "https://www.lemongraph.dev/favicon-512.png",
+        server: {
+          name: "lemongraph",
+          transport: "http",
+          url: "https://api.lemongraph.dev/mcp",
+          auth: [{ id: "lemongraph-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://www.lemongraph.dev",
+    privacyPolicyUrl: "https://www.lemongraph.dev/privacy",
+    termsUrl: "https://www.lemongraph.dev/terms",
     skills: [],
   },
   littlebird: {

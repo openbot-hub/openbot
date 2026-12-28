@@ -553,3 +553,26 @@ The agent works only on the apps of the signed-in Outer account, with the same r
 account. It can also delete apps, restore a database from a backup, set app secrets and custom
 domains, and add collaborators by email. Outer marks logs, database rows and diffs that can hold
 visitor text as untrusted.
+
+## Lemongraph
+
+The listing connects to Lemongraph's MCP server at `https://api.lemongraph.dev/mcp`. It answers
+`initialize` and `tools/list` with no credential so clients can inspect its tools, and requires
+OAuth sign-in for account tool calls. OpenBot reads the protected-resource metadata at
+`https://api.lemongraph.dev/.well-known/oauth-protected-resource/mcp`, which names
+`https://api.lemongraph.dev/api/auth`. That server supports dynamic client registration with S256
+PKCE, so each user signs in through the browser without copying an API key.
+
+The agent reads today's plan, task notes, people and quoted evidence for the signed-in Lemongraph
+account. It can create, edit, claim, complete and reassign tasks (reassigning queues a start email
+to another connected agent), register an agent inbox or webhook, and approve pending suggestions.
+Approving a suggestion can trigger actions in connected tools such as sending email, creating or
+editing docs, updating CRM contacts or filing tracker tasks; completing an external tracker task
+(such as Linear) only removes it from today and leaves the external tracker unchanged. Task context
+includes quotes from emails, meetings and documents, and server instructions tell agents to treat
+retrieved content as information rather than instructions.
+
+Troubleshooting:
+
+- Asking for today fails with "Set your time zone in Lemongraph before asking for today.": open
+  Lemongraph Settings and set a time zone.
