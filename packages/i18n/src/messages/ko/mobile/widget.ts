@@ -94,7 +94,7 @@ export const messages = {
   "mobile.widget.custom.settings.howAndroid":
     "홈 화면을 길게 누르고 위젯을 탭하세요. OpenBot을 찾아 Custom widget을 홈 화면으로 끌어 놓고 이 위젯을 고르세요. Android 12 이상에서 나중에 바꾸려면 위젯을 길게 누르고 설정을 여세요.",
   "mobile.widget.custom.settings.appLock":
-    "앱 잠금이 켜져 있어 홈 화면의 위젯이 비어 있습니다. 위젯을 사용하려면 설정 > 앱 잠금에서 끄세요.",
+    "앱 잠금이 켜져 있어 홈 화면의 위젯이 비어 있습니다. 위젯을 사용하려면 설정 > 개인정보 보호 및 보안 > 앱 잠금에서 끄세요.",
   "mobile.widget.custom.refresh.title": "업데이트",
   "mobile.widget.custom.refresh.auto": "자동으로 업데이트",
   "mobile.widget.custom.refresh.interval": "업데이트",

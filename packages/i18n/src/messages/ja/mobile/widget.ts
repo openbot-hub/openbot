@@ -98,7 +98,7 @@ export const messages = {
   "mobile.widget.custom.settings.howAndroid":
     "ホーム画面を長押しして「ウィジェット」をタップします。OpenBot を探して「Custom widget」をホーム画面にドラッグし、このウィジェットを選びます。Android 12 以降で後から変更するには、ウィジェットを長押しして設定を開きます。",
   "mobile.widget.custom.settings.appLock":
-    "アプリロックがオンのため、ホーム画面のウィジェットには何も表示されません。使うには、設定 > アプリロックでオフにしてください。",
+    "アプリロックがオンのため、ホーム画面のウィジェットには何も表示されません。使うには、設定 > プライバシーとセキュリティ > アプリロックでオフにしてください。",
   "mobile.widget.custom.refresh.title": "アップデート",
   "mobile.widget.custom.refresh.auto": "自動で更新",
   "mobile.widget.custom.refresh.interval": "更新",

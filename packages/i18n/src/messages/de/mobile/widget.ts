@@ -98,7 +98,7 @@ export const messages = {
   "mobile.widget.custom.settings.howAndroid":
     "Halte den Startbildschirm gedrückt und tippe auf „Widgets“. Suche OpenBot, ziehe „Custom widget“ auf den Startbildschirm und wähle dieses Widget. Um es ab Android 12 später zu ändern, halte das Widget gedrückt und öffne seine Einstellungen.",
   "mobile.widget.custom.settings.appLock":
-    "Die App-Sperre ist an, daher bleiben deine Widgets auf dem Home-Bildschirm leer. Um sie zu nutzen, schalte sie unter Einstellungen > App-Sperre aus.",
+    "Die App-Sperre ist an, daher bleiben deine Widgets auf dem Home-Bildschirm leer. Um sie zu nutzen, schalte sie unter Einstellungen > Datenschutz und Sicherheit > App-Sperre aus.",
   "mobile.widget.custom.refresh.title": "Aktualisierungen",
   "mobile.widget.custom.refresh.auto": "Automatisch aktualisieren",
   "mobile.widget.custom.refresh.interval": "Aktualisieren",

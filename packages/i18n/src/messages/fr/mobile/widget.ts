@@ -98,7 +98,7 @@ export const messages = {
   "mobile.widget.custom.settings.howAndroid":
     "Maintenez le doigt sur l’écran d’accueil et touchez Widgets. Trouvez OpenBot, faites glisser Custom widget sur l’écran d’accueil et choisissez ce widget. Pour le changer plus tard sous Android 12 ou version ultérieure, maintenez le doigt sur le widget et ouvrez ses paramètres.",
   "mobile.widget.custom.settings.appLock":
-    "Le verrouillage de l’app est activé : vos widgets restent vides sur l’écran d’accueil. Pour les utiliser, désactivez-le dans Réglages > Verrouillage de l’app.",
+    "Le verrouillage de l’app est activé : vos widgets restent vides sur l’écran d’accueil. Pour les utiliser, désactivez-le dans Réglages > Confidentialité et sécurité > Verrouillage de l’app.",
   "mobile.widget.custom.refresh.title": "Mises à jour",
   "mobile.widget.custom.refresh.auto": "Mettre à jour automatiquement",
   "mobile.widget.custom.refresh.interval": "Mettre à jour",

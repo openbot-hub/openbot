@@ -94,7 +94,7 @@ export const messages = defineMessages("mobile.widget", {
   "mobile.widget.custom.settings.howAndroid":
     "Touch and hold the Home Screen and tap Widgets. Find OpenBot, drag Custom widget to the Home Screen and choose this widget. To change it later on Android 12 or later, touch and hold the widget and open its settings.",
   "mobile.widget.custom.settings.appLock":
-    "App lock is on, so your widgets stay empty on the Home Screen. To use them, turn it off in Settings > App lock.",
+    "App lock is on, so your widgets stay empty on the Home Screen. To use them, turn it off in Settings > Privacy and security > App lock.",
   "mobile.widget.custom.refresh.title": "Updates",
   "mobile.widget.custom.refresh.auto": "Update automatically",
   "mobile.widget.custom.refresh.interval": "Update",

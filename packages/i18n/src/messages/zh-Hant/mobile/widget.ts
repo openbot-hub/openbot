@@ -92,7 +92,7 @@ export const messages = {
   "mobile.widget.custom.settings.howAndroid":
     "長按主螢幕並點按「微件」。找到 OpenBot，把「Custom widget」拖到主螢幕，然後選擇該小元件。在 Android 12 或更高版本上，如需以後更改，請長按該小元件並開啟其設定。",
   "mobile.widget.custom.settings.appLock":
-    "應用鎖定已開啟，因此主螢幕上的小元件不會顯示內容。如需使用，請在「設定 > 應用鎖定」中關閉。",
+    "應用鎖定已開啟，因此主螢幕上的小元件不會顯示內容。如需使用，請在「設定 > 隱私與安全 > 應用鎖定」中關閉。",
   "mobile.widget.custom.refresh.title": "更新",
   "mobile.widget.custom.refresh.auto": "自動更新",
   "mobile.widget.custom.refresh.interval": "更新",

@@ -97,7 +97,7 @@ export const messages = {
   "mobile.widget.custom.settings.howAndroid":
     "Ana ekrana dokunup basılı tutun ve Widget’lar’a dokunun. OpenBot’u bulun, Custom widget’ı ana ekrana sürükleyin ve bu widget’ı seçin. Android 12 veya sonraki sürümlerde daha sonra değiştirmek için widget’a dokunup basılı tutun ve ayarlarını açın.",
   "mobile.widget.custom.settings.appLock":
-    "Uygulama kilidi açık olduğu için widget'ların Ana Ekran'da boş kalır. Kullanmak için Ayarlar > Uygulama kilidi bölümünden kapat.",
+    "Uygulama kilidi açık olduğu için widget'ların Ana Ekran'da boş kalır. Kullanmak için Ayarlar > Gizlilik ve güvenlik > Uygulama kilidi bölümünden kapat.",
   "mobile.widget.custom.refresh.title": "Güncellemeler",
   "mobile.widget.custom.refresh.auto": "Otomatik güncelle",
   "mobile.widget.custom.refresh.interval": "Güncelle",

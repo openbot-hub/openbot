@@ -98,7 +98,7 @@ export const messages = {
   "mobile.widget.custom.settings.howAndroid":
     "Houd het startscherm ingedrukt en tik op Widgets. Zoek OpenBot, sleep Custom widget naar het startscherm en kies deze widget. Wil je dit later wijzigen op Android 12 of nieuwer, houd dan de widget ingedrukt en open de instellingen ervan.",
   "mobile.widget.custom.settings.appLock":
-    "App-vergrendeling staat aan, dus je widgets blijven leeg op het beginscherm. Zet deze uit bij Instellingen > App-vergrendeling om ze te gebruiken.",
+    "App-vergrendeling staat aan, dus je widgets blijven leeg op het beginscherm. Zet deze uit bij Instellingen > Privacy en beveiliging > App-vergrendeling om ze te gebruiken.",
   "mobile.widget.custom.refresh.title": "Updates",
   "mobile.widget.custom.refresh.auto": "Automatisch bijwerken",
   "mobile.widget.custom.refresh.interval": "Bijwerken",

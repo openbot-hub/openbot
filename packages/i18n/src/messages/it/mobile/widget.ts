@@ -98,7 +98,7 @@ export const messages = {
   "mobile.widget.custom.settings.howAndroid":
     "Tieni premuto sulla schermata Home e tocca Widget. Trova OpenBot, trascina Custom widget nella schermata Home e scegli questo widget. Per cambiarlo in seguito su Android 12 o versioni successive, tieni premuto il widget e apri le sue impostazioni.",
   "mobile.widget.custom.settings.appLock":
-    "Il blocco app è attivo, quindi i tuoi widget restano vuoti nella schermata Home. Per usarli, disattivalo in Impostazioni > Blocco app.",
+    "Il blocco app è attivo, quindi i tuoi widget restano vuoti nella schermata Home. Per usarli, disattivalo in Impostazioni > Privacy e sicurezza > Blocco app.",
   "mobile.widget.custom.refresh.title": "Aggiornamenti",
   "mobile.widget.custom.refresh.auto": "Aggiorna automaticamente",
   "mobile.widget.custom.refresh.interval": "Aggiorna",

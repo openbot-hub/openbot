@@ -97,7 +97,7 @@ export const messages = {
   "mobile.widget.custom.settings.howAndroid":
     "Sentuh dan tahan Layar Utama, lalu ketuk Widget. Cari OpenBot, seret Custom widget ke Layar Utama, lalu pilih widget ini. Untuk mengubahnya nanti di Android 12 atau lebih baru, sentuh dan tahan widget, lalu buka setelannya.",
   "mobile.widget.custom.settings.appLock":
-    "Kunci aplikasi aktif, jadi widget Anda tetap kosong di Layar Utama. Untuk memakainya, nonaktifkan di Pengaturan > Kunci aplikasi.",
+    "Kunci aplikasi aktif, jadi widget Anda tetap kosong di Layar Utama. Untuk memakainya, nonaktifkan di Pengaturan > Privasi dan keamanan > Kunci aplikasi.",
   "mobile.widget.custom.refresh.title": "Pembaruan",
   "mobile.widget.custom.refresh.auto": "Perbarui otomatis",
   "mobile.widget.custom.refresh.interval": "Perbarui",

@@ -96,7 +96,7 @@ export const messages = {
   "mobile.widget.custom.settings.howAndroid":
     "Przytrzymaj ekran główny i stuknij Widżety. Znajdź OpenBot, przeciągnij Custom widget na ekran główny i wybierz ten widżet. Aby zmienić go później na Androidzie 12 lub nowszym, przytrzymaj widżet i otwórz jego ustawienia.",
   "mobile.widget.custom.settings.appLock":
-    "Blokada aplikacji jest włączona, więc widżety na ekranie głównym pozostają puste. Aby ich używać, wyłącz ją w Ustawienia > Blokada aplikacji.",
+    "Blokada aplikacji jest włączona, więc widżety na ekranie głównym pozostają puste. Aby ich używać, wyłącz ją w Ustawienia > Prywatność i bezpieczeństwo > Blokada aplikacji.",
   "mobile.widget.custom.refresh.title": "Aktualizacje",
   "mobile.widget.custom.refresh.auto": "Aktualizuj automatycznie",
   "mobile.widget.custom.refresh.interval": "Aktualizuj",

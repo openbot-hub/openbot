@@ -92,7 +92,7 @@ export const messages = {
   "mobile.widget.custom.settings.howAndroid":
     "المس الشاشة الرئيسية مطولًا واضغط الأدوات. ابحث عن OpenBot واسحب «Custom widget» إلى الشاشة الرئيسية، ثم اختر هذه الأداة. لتغييرها لاحقًا على Android 12 أو أحدث، المس الأداة مطولًا وافتح إعداداتها.",
   "mobile.widget.custom.settings.appLock":
-    "قفل التطبيق مفعّل، لذلك تبقى أدواتك فارغة على الشاشة الرئيسية. لاستخدامها، أوقفه في الإعدادات > قفل التطبيق.",
+    "قفل التطبيق مفعّل، لذلك تبقى أدواتك فارغة على الشاشة الرئيسية. لاستخدامها، أوقفه في الإعدادات > الخصوصية والأمان > قفل التطبيق.",
   "mobile.widget.custom.refresh.title": "التحديثات",
   "mobile.widget.custom.refresh.auto": "التحديث تلقائيًا",
   "mobile.widget.custom.refresh.interval": "تحديث",

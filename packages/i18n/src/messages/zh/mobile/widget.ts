@@ -91,7 +91,7 @@ export const messages = {
   "mobile.widget.custom.settings.howAndroid":
     "长按主屏幕并点按“微件”。找到 OpenBot，把“Custom widget”拖到主屏幕，然后选择该小组件。在 Android 12 或更高版本上，如需以后更改，请长按该小组件并打开其设置。",
   "mobile.widget.custom.settings.appLock":
-    "应用锁定已开启，因此主屏幕上的小组件不会显示内容。如需使用，请在“设置 > 应用锁定”中关闭。",
+    "应用锁定已开启，因此主屏幕上的小组件不会显示内容。如需使用，请在“设置 > 隐私与安全 > 应用锁定”中关闭。",
   "mobile.widget.custom.refresh.title": "更新",
   "mobile.widget.custom.refresh.auto": "自动更新",
   "mobile.widget.custom.refresh.interval": "更新",
