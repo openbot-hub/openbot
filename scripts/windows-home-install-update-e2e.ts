@@ -1,9 +1,9 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, writeFileSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger } from "@openbot/logging";
 
@@ -26,7 +26,6 @@ if (!localAppData) throw new Error("LOCALAPPDATA is not set.");
 const homeFolder = join(homedir(), "OpenBot");
 const defaultFolder = join(localAppData, "Programs", "OpenBot");
 const nestedFolder = join(defaultFolder, "OpenBot");
-const driverFolder = join(defaultFolder, "resources", "cua-driver", "win32", "x64");
 const chosenFolderName = "openbot-install-e2e";
 const chosenFolder = `C:\\${chosenFolderName}`;
 const uninstallKey = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
@@ -68,7 +67,8 @@ interface CaseResult {
   temporaryFolder?: string;
   message?: string;
   earlierCopyOpened?: boolean;
-  missingAppFiles?: string[];
+  fileLostDuringUpdate?: boolean;
+  lostFileInstalled?: boolean;
 }
 
 const cases: {
@@ -76,7 +76,7 @@ const cases: {
   silentUpdateWithFullTemporaryDrive?: CaseResult;
   silentUpdateWithRunningHelper?: CaseResult;
   temporaryFolderOnOtherDrive?: CaseResult;
-  updateWithHeldDriverFolder?: CaseResult;
+  updateWithLostFile?: CaseResult;
   normalUpdate?: CaseResult;
   earlierUninstallerStops?: CaseResult;
   earlierUninstallerDeletesWorkspaces?: CaseResult;
@@ -348,38 +348,36 @@ async function normalUpdate(visible = false): Promise<void> {
   check(result.missingWorkspaceFiles.length === 0, `The ${kind} update changed the workspaces.`);
 }
 
-async function installedFileSizes(): Promise<Map<string, number>> {
-  const entries = await readdir(defaultFolder, { recursive: true, withFileTypes: true });
-  const files = entries.filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name));
-  return new Map(
-    await Promise.all(files.map(async (file) => [relative(defaultFolder, file), (await stat(file)).size] as const)),
-  );
-}
-
-async function updateWithHeldDriverFolder(): Promise<void> {
-  await removeEverything();
-  check((await runInstaller(newInstaller, "/S")) === 0, "The clean installation failed.");
-  const expected = await installedFileSizes();
+async function updateWithLostFile(): Promise<void> {
   await removeEverything();
   check((await runInstaller(earlierInstaller, "/S")) === 0, "The earlier installer failed.");
-  await mkdir(driverFolder, { recursive: true });
-  const holder = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { cwd: driverFolder, stdio: "ignore" });
+  const file = join(defaultFolder, "LICENSE.electron.txt");
+  check(existsSync(file), "The earlier installer did not install the file that the update loses.");
+  let earlierRemoved = false;
+  let lost = false;
+  const watcher = setInterval(() => {
+    if (!existsSync(file)) earlierRemoved = true;
+    else if (earlierRemoved && !lost) lost = removeCopiedFile(file);
+  }, 20);
+  let exitCode: number;
   try {
-    await once(holder, "spawn");
-    const exitCode = await runInstaller(newInstaller, "--updated /S");
-    const held = holder.exitCode === null;
-    const installed = await installedFileSizes();
-    const missing = [...expected].flatMap(([file, size]) => (installed.get(file) === size ? [] : [file]));
-    cases.updateWithHeldDriverFolder = { exitCode, missingAppFiles: missing };
-    check(held, "The program that holds the driver folder stopped during the update.");
-    check(exitCode === 0, `The update with a held driver folder exited with ${exitCode}.`);
-    check(missing.length === 0, `The update with a held driver folder left out ${missing.length} files.`);
+    exitCode = await runInstaller(newInstaller, "--updated /S");
   } finally {
-    if (holder.exitCode === null) {
-      const stopped = once(holder, "exit");
-      holder.kill();
-      await stopped;
-    }
+    clearInterval(watcher);
+  }
+  const result = { exitCode, fileLostDuringUpdate: lost, lostFileInstalled: existsSync(file) };
+  cases.updateWithLostFile = result;
+  check(lost, "The test did not remove the file during the update.");
+  check(exitCode === 0, `The update with a lost file exited with ${exitCode}.`);
+  check(result.lostFileInstalled, "The update did not install the lost file again.");
+}
+
+function removeCopiedFile(file: string): boolean {
+  try {
+    rmSync(file);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -608,7 +606,7 @@ async function updateRepairsAFolderWithoutBackslash(visible = false): Promise<vo
 let failure: unknown = null;
 try {
   for (const step of [
-    updateWithHeldDriverFolder,
+    updateWithLostFile,
     () => fullTemporaryDrive(true),
     () => fullTemporaryDrive(),
     silentUpdateWithRunningHelper,
