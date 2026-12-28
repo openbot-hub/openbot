@@ -336,4 +336,8 @@ export const messages = {
   "error.agent.retryWorksAgain": "Agen bekerja lagi. Pesan tidak dikirim ulang.",
   "error.agent.retryModelUnavailable": "Model ini belum tersedia untuk agen ini.",
   "error.agent.memorySourceAccount": "Masuk dahulu ke aplikasi memori untuk agen ini.",
+  "error.agent.subagentTimedOut": "Waktu subagen habis.",
+  "error.agent.subagentStartFailed": "Gagal memulai thread subagen.",
+  "error.agent.subagentDisconnected": "Penyedia subagen terputus.",
+  "error.agent.subagentFailed": "Subagen gagal.",
 } as const satisfies PartialTranslation<typeof source>;

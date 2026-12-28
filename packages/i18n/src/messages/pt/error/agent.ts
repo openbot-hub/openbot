@@ -320,4 +320,8 @@ export const messages = {
   "error.agent.retryWorksAgain": "O agente voltou a trabalhar. A mensagem não foi enviada novamente.",
   "error.agent.retryModelUnavailable": "Este modelo não está disponível para este agente agora.",
   "error.agent.memorySourceAccount": "Primeiro entre no app de memória para este agente.",
+  "error.agent.subagentTimedOut": "O tempo limite do subagente esgotou.",
+  "error.agent.subagentStartFailed": "Não foi possível iniciar o tópico do subagente.",
+  "error.agent.subagentDisconnected": "O provedor do subagente foi desconectado.",
+  "error.agent.subagentFailed": "O subagente falhou.",
 } as const satisfies PartialTranslation<typeof source>;

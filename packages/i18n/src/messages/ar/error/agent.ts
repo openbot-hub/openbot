@@ -310,4 +310,8 @@ export const messages = {
   "error.agent.retryWorksAgain": "عاد الوكيل إلى العمل. لم تُرسَل الرسالة مرة أخرى.",
   "error.agent.retryModelUnavailable": "هذا النموذج غير متاح لهذا الوكيل الآن.",
   "error.agent.memorySourceAccount": "سجّل الدخول أولًا إلى تطبيق الذاكرة لهذا الوكيل.",
+  "error.agent.subagentTimedOut": "انتهت مهلة الوكيل الفرعي.",
+  "error.agent.subagentStartFailed": "تعذر بدء سلسلة الوكيل الفرعي.",
+  "error.agent.subagentDisconnected": "انقطع اتصال مزود الوكيل الفرعي.",
+  "error.agent.subagentFailed": "فشل الوكيل الفرعي.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -319,4 +319,8 @@ export const messages = {
   "error.agent.retryWorksAgain": "Agent znowu pracuje. Wiadomość nie została wysłana ponownie.",
   "error.agent.retryModelUnavailable": "Ten model nie jest teraz dostępny dla tego agenta.",
   "error.agent.memorySourceAccount": "Najpierw zaloguj się do aplikacji pamięci dla tego agenta.",
+  "error.agent.subagentTimedOut": "Przekroczono limit czasu subagenta.",
+  "error.agent.subagentStartFailed": "Nie udało się uruchomić wątku subagenta.",
+  "error.agent.subagentDisconnected": "Dostawca subagenta rozłączył się.",
+  "error.agent.subagentFailed": "Subagent zakończył się błędem.",
 } as const satisfies PartialTranslation<typeof source>;

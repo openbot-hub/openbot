@@ -324,4 +324,8 @@ export const messages = {
   "error.agent.retryWorksAgain": "에이전트가 다시 작업 중입니다. 메시지를 다시 보내지 않았습니다.",
   "error.agent.retryModelUnavailable": "지금은 이 에이전트에서 이 모델을 사용할 수 없습니다.",
   "error.agent.memorySourceAccount": "먼저 이 에이전트의 메모리 앱에 로그인하세요.",
+  "error.agent.subagentTimedOut": "하위 에이전트 시간이 초과됐어요.",
+  "error.agent.subagentStartFailed": "하위 에이전트 스레드를 시작하지 못했어요.",
+  "error.agent.subagentDisconnected": "하위 에이전트 제공자 연결이 끊어졌어요.",
+  "error.agent.subagentFailed": "하위 에이전트가 실패했어요.",
 } as const satisfies PartialTranslation<typeof source>;

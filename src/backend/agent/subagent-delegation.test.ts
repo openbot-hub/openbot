@@ -27,6 +27,7 @@ class FakeAgentClient extends EventEmitter implements AgentClient {
   started = false;
   stopped = false;
   onTurnStart?: (client: FakeAgentClient, params: unknown) => void;
+  stopEffect?: () => Effect.Effect<void>;
 
   constructor(provider: AgentProvider) {
     super();
@@ -39,6 +40,7 @@ class FakeAgentClient extends EventEmitter implements AgentClient {
   }
 
   stop(): Effect.Effect<void> {
+    if (this.stopEffect) return this.stopEffect();
     return Effect.sync(() => {
       this.stopped = true;
       this.running = false;
@@ -140,6 +142,7 @@ function makeRunner(
   clientFactory: (provider: AgentProvider, confinement?: ProcessConfinement) => FakeAgentClient,
   updates: ConversationSubagent[],
   redact = (text: string) => text,
+  autoApproves: (agentId: string) => boolean = () => true,
 ) {
   return new DelegatedSubagentRunner({
     listModels: () => MODELS,
@@ -152,6 +155,7 @@ function makeRunner(
     createSubagentClient: (provider, _accountId, _tools, confinement) => clientFactory(provider, confinement),
     sharedRoot: () => "/tmp/openbot-shared",
     writeAreas: () => ["/tmp/openbot-workspace", "/tmp/openbot-shared"],
+    autoApproves,
     upsertSubagent: (_agentId, _threadId, _turnId, row) => {
       updates.push(row);
     },
@@ -202,6 +206,10 @@ describe("subagent-delegation", () => {
         params: {
           item: { id: "step-1", type: "commandExecution", command: "git status --token my-vault-secret" },
         },
+      });
+      fake.emitNotification({
+        method: "item/agentMessage/delta",
+        params: { itemId: "msg-0", delta: "Earlier preamble text. " },
       });
       fake.emitNotification({
         method: "item/agentMessage/delta",
@@ -298,6 +306,74 @@ describe("subagent-delegation", () => {
     expect(client.stopped).toBe(true);
     expect(updates.at(-1)?.status).toBe("stopped");
     expect(runner.activeCount()).toBe(0);
+  });
+
+  it("refuses non-read-only write tools for ask-mode parents and awaits in-flight stop during dispose", async () => {
+    const updates: ConversationSubagent[] = [];
+    const askParent: DelegatedSubagentParent = { ...PARENT_AGENT, access: "full" };
+    const stopGate = { resolve: () => {} };
+    const client = new FakeAgentClient("antigravity");
+    client.stopEffect = () =>
+      Effect.promise(
+        () =>
+          new Promise<void>((resolve) => {
+            stopGate.resolve = () => {
+              client.stopped = true;
+              client.running = false;
+              resolve();
+            };
+          }),
+      );
+    const runner = makeRunner(
+      () => client,
+      updates,
+      (text) => text,
+      () => false,
+    );
+
+    const refused = await Effect.runPromise(
+      runner
+        .run(
+          { agent: askParent, threadId: "thread-ask", turnId: "turn-ask-write" },
+          { provider: "codex", role: "implementation", tools: true, task: "Edit files" },
+        )
+        .pipe(Effect.result),
+    );
+    expect(refused._tag).toBe("Failure");
+    if (refused._tag === "Failure") {
+      expect(refused.failure.reason).toContain("user approval");
+    }
+
+    let notifyStopStarted: (() => void) | null = null;
+    const stopStarted = new Promise<void>((resolve) => {
+      notifyStopStarted = resolve;
+    });
+    client.onTurnStart = () => {
+      runner.stopTurn("turn-dispose");
+      notifyStopStarted?.();
+    };
+    const runPromise = Effect.runPromise(
+      runner
+        .run(
+          { agent: askParent, threadId: "thread-ask", turnId: "turn-dispose" },
+          { provider: "antigravity", role: "research", tools: false, task: "Read-only check" },
+        )
+        .pipe(Effect.result),
+    );
+    await stopStarted;
+
+    let disposeDone = false;
+    const disposePromise = Effect.runPromise(runner.dispose()).then(() => {
+      disposeDone = true;
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(disposeDone).toBe(false);
+    stopGate.resolve();
+    await disposePromise;
+    await runPromise;
+    expect(disposeDone).toBe(true);
+    expect(client.stopped).toBe(true);
   });
 
   it("rejects muse with tools: false and enforces synchronous concurrency limit", async () => {

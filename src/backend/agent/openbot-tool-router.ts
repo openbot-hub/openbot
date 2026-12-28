@@ -3634,7 +3634,7 @@ export class OpenBotToolRouter {
         .delegateTask(
           {
             agent: sender,
-            threadId: executionThreadId,
+            threadId: params.threadId,
             turnId: params.turnId,
           },
           args,

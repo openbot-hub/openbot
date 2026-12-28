@@ -308,4 +308,8 @@ export const messages = {
   "error.agent.retryWorksAgain": "הסוכן שוב עובד. ההודעה לא נשלחה שוב.",
   "error.agent.retryModelUnavailable": "המודל הזה לא זמין עכשיו לסוכן הזה.",
   "error.agent.memorySourceAccount": "יש להתחבר קודם לאפליקציית הזיכרון עבור הסוכן הזה.",
+  "error.agent.subagentTimedOut": "פג הזמן הקצוב של תת-הסוכן.",
+  "error.agent.subagentStartFailed": "הפעלת השרשור של תת-הסוכן נכשלה.",
+  "error.agent.subagentDisconnected": "הספק של תת-הסוכן התנתק.",
+  "error.agent.subagentFailed": "תת-הסוכן נכשל.",
 } as const satisfies PartialTranslation<typeof source>;

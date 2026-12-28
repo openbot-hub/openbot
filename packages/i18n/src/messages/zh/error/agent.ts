@@ -288,4 +288,8 @@ export const messages = {
   "error.agent.retryWorksAgain": "代理已恢复工作。消息没有重新发送。",
   "error.agent.retryModelUnavailable": "此代理现在无法使用该模型。",
   "error.agent.memorySourceAccount": "请先为此助手登录记忆应用。",
+  "error.agent.subagentTimedOut": "子助手已超时。",
+  "error.agent.subagentStartFailed": "子助手线程启动失败。",
+  "error.agent.subagentDisconnected": "子助手提供方已断开连接。",
+  "error.agent.subagentFailed": "子助手执行失败。",
 } as const satisfies PartialTranslation<typeof source>;

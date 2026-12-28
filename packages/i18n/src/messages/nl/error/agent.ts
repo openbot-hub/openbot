@@ -343,4 +343,8 @@ export const messages = {
   "error.agent.retryWorksAgain": "De agent werkt weer. Het bericht is niet opnieuw verzonden.",
   "error.agent.retryModelUnavailable": "Dit model is nu niet beschikbaar voor deze agent.",
   "error.agent.memorySourceAccount": "Log eerst in bij de geheugen-app voor deze agent.",
+  "error.agent.subagentTimedOut": "De subagent heeft een time-out gekregen.",
+  "error.agent.subagentStartFailed": "De subagent-thread kon niet worden gestart.",
+  "error.agent.subagentDisconnected": "De provider van de subagent is verbroken.",
+  "error.agent.subagentFailed": "De subagent is mislukt.",
 } as const satisfies PartialTranslation<typeof source>;

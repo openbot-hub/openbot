@@ -1,8 +1,13 @@
 .conversation-panel[data-settings-panel]:where(:not(.browser-panel-active)) .conversation-header,
 .conversation-panel[data-settings-panel]:where(:not(.browser-panel-active)) .conversation-scroll,
-.conversation-panel[data-settings-panel]:where(:not(.browser-panel-active)) .composer-wrap,
-.conversation-panel[data-settings-panel]:where(:not(.browser-panel-active)) > .subagents-dock {
+.conversation-panel[data-settings-panel]:where(:not(.browser-panel-active)) .composer-wrap {
   width: calc(100% - var(--settings-panel-width, 360px));
+}
+
+.conversation-panel[data-settings-panel]:where(:not(.browser-panel-active)) > .subagents-dock {
+  width: calc(100% - var(--settings-panel-width, 360px) - 2 * var(--openbot-space-3));
+  max-width: none;
+  margin-inline: var(--openbot-space-3) auto;
 }
 
 .conversation-panel[data-settings-panel] .chat-search {
