@@ -8,6 +8,13 @@ export function modelDisplayName(name: string): string {
   return name.slice(0, INPUT_LIMITS.modelName);
 }
 
+export function withKnownModels<Model extends { id: string }>(listed: Model[], known: Model[]): Model[] {
+  const newest = new Map(listed.map((model) => [model.id, model]));
+  if (known.every((model) => newest.has(model.id))) return listed;
+  const knownIds = new Set(known.map((model) => model.id));
+  return [...listed.filter((model) => !knownIds.has(model.id)), ...known.map((model) => newest.get(model.id) ?? model)];
+}
+
 export function opencodeModelRank(model: AgentModelOption): number {
   const recommended = OPENCODE_RECOMMENDED_FREE_MODELS.length;
   if (isFreeOpencodeModel(model.id, model.name)) {

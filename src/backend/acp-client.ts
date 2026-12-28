@@ -111,6 +111,7 @@ import {
   MCP_PROVIDER_FAILURE_TEXT,
   mcpProviderFailureKind,
 } from "./agent/provider-diagnostics";
+import { withKnownModels } from "./agent/provider-models";
 import {
   QUIET_TURN_EMPTY_ANSWER_METHOD,
   ROUTINE_NO_UPDATE_TOOL,
@@ -2434,8 +2435,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     );
     if (listed.length === 0) return listed;
     this.#modelsFromNewerProcess = true;
-    const ids = new Set(listed.map((model) => model.id));
-    return [...listed, ...this.#models.filter((model) => !ids.has(model.id))];
+    return withKnownModels(listed, this.#models);
   });
 
   readonly #initialize = Effect.fn("AcpAgentClient.initialize")(function* (

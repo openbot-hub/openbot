@@ -182,6 +182,7 @@ import {
   MCP_PROVIDER_FAILURE_TEXT,
   mcpProviderFailureKind,
 } from "./provider-diagnostics";
+import { withKnownModels } from "./provider-models";
 import { PROVIDER_FOLDER_KEYS, PROVIDER_MISSING_KEYS } from "./provider-refusal";
 import type { SessionHistoryEnvironment } from "./provider-session-history";
 import { ProviderSignOutBusy } from "./provider-sign-out-busy";
@@ -621,6 +622,7 @@ export class ProviderRuntime implements ProviderPort {
   readonly #lateRelists = new Set<AgentProvider>();
   readonly #heldListTimeouts = new Map<AgentProvider, unknown>();
   #modelsReadAt = 0;
+  #fixedListsReadAt = 0;
   #catalogRefreshes = 0;
   readonly #modelFiles = new Map<AgentProvider, WatchedModelFiles>();
   readonly #relistedAfterFailure = new WeakSet<AgentClient>();
@@ -2066,6 +2068,7 @@ export class ProviderRuntime implements ProviderPort {
       this.#idleRelease?.checkMs ?? PROVIDER_IDLE_CHECK_MS,
     );
     this.#idleCheck.unref();
+    this.#fixedListsReadAt = Date.now();
     this.#watchSignInFiles();
     const providers = BUILT_IN_PROVIDER_DRIVERS.map((driver) => driver.id);
     const canStart = providers.filter((provider) => !this.#off.has(provider) && !this.#startStopped(provider));
@@ -6664,13 +6667,19 @@ export class ProviderRuntime implements ProviderPort {
   readonly #rereadModels = Effect.fn("ProviderRuntime.rereadModels")(function* (this: ProviderRuntime) {
     if (this.#hooks.isStopping() || this.#status.phase !== "ready") return;
     const now = Date.now();
-    if (now - this.#modelsReadAt < MODEL_LIST_REREAD_MS) return;
-    this.#modelsReadAt = now;
-    yield* this.#rereadAccountModels().pipe(Effect.forkIn(this.#scope));
-    yield* this.#rereadStoppedModels().pipe(Effect.forkIn(this.#scope));
+    const listsDue = now - this.#modelsReadAt >= MODEL_LIST_REREAD_MS;
+    const fixedListsDue = now - this.#fixedListsReadAt >= MODEL_LIST_REREAD_MS;
+    if (!listsDue && !fixedListsDue) return;
+    if (listsDue) this.#modelsReadAt = now;
+    if (fixedListsDue) this.#fixedListsReadAt = now;
+    const isDue = (provider: AgentProvider) =>
+      requireProviderDriver(provider).catalog?.listFixedAtStart ? fixedListsDue : listsDue;
+    yield* this.#rereadAccountModels(isDue).pipe(Effect.forkIn(this.#scope));
+    if (fixedListsDue) yield* this.#rereadStoppedModels().pipe(Effect.forkIn(this.#scope));
     const providers = [...this.#clients.keys()].filter(
       (provider) =>
         BUILT_IN_PROVIDER_DRIVERS.find((driver) => driver.id === provider)?.catalog?.relistWhileRunning &&
+        isDue(provider) &&
         !this.#off.has(provider) &&
         !this.#relisting.has(provider),
     );
@@ -6728,21 +6737,19 @@ export class ProviderRuntime implements ProviderPort {
       );
       if (Result.isFailure(result)) logger.warn("A stopped provider did not list its models.", { provider });
       if (Result.isFailure(result) || !result.success.listed || !mayRead()) continue;
-      const { models } = result.success;
-      const ids = new Set(models.map((model) => model.id));
       const previous = this.#modelCatalog.list().filter((model) => model.provider === provider);
-      const known = [...models, ...previous.filter((model) => !ids.has(model.id))];
-      if (isDeepStrictEqual(previous, known)) continue;
-      this.#modelCatalog.replaceProviderModels(provider, known);
+      const models = withKnownModels(result.success.models, previous);
+      if (isDeepStrictEqual(previous, models)) continue;
+      this.#modelCatalog.replaceProviderModels(provider, models);
       yield* this.#hooks.onModelsReread?.(provider) ?? Effect.void;
       this.#setStatus({});
     }
   });
 
-  #rereadAccountModels(): Effect.Effect<void> {
+  #rereadAccountModels(isDue: (provider: AgentProvider) => boolean): Effect.Effect<void> {
     const accounts = new Map<string, AgentProvider>();
     for (const { client, accountId } of this.#confined.values()) {
-      if (accountId === null || this.#off.has(client.provider)) continue;
+      if (accountId === null || this.#off.has(client.provider) || !isDue(client.provider)) continue;
       if (requireProviderDriver(client.provider).catalog?.relistWhileRunning) accounts.set(accountId, client.provider);
     }
     return Effect.forEach(

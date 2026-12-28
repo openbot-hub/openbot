@@ -1642,7 +1642,8 @@ refused model in the same process all give the old list, so a model that a plan 
 until a restart (#16768, checked with the real 1.5.31 and 1.6.4). The driver sets `catalog.listFixedAtStart`:
 the 10-minute read starts a short-lived process, resumes the kept model list session in it, and stops it.
 Later reads of that client keep this list. After an idle stop, `rereadStoppedModels` does the same read with a
-short-lived client. An added account is read while an agent on it runs. These reads only add models, because
+short-lived client. An added account is read while an agent on it runs. These reads have
+their own timer (`#fixedListsReadAt`), because a start of any other provider moves the shared one. These reads only add models, because
 a Gemini list can be partial (#21781). A model that is gone leaves the list at the next provider start. One
 read took about 1.5 s, 250 MB of memory and 1 MB of disk writes on Linux.
 

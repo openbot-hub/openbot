@@ -68,7 +68,8 @@ function handle(message) {
       : process.env.FAKE_AGY_SIGN_IN
         ? [{ id: "oauth-personal", name: "Google" }]
         : [];
-    write({ id: message.id, result: { protocolVersion: 1, agentCapabilities: {}, authMethods } });
+    const agentCapabilities = modelFile ? { loadSession: true, sessionCapabilities: { resume: {} } } : {};
+    write({ id: message.id, result: { protocolVersion: 1, agentCapabilities, authMethods } });
     return;
   }
   if (message.method === "authenticate" && process.env.FAKE_AGY_KEY_AUTH === "hang") return;
@@ -97,9 +98,12 @@ function handle(message) {
     write({ id: message.id, result: { sessionId: "s-" + message.id } });
     return;
   }
-  if (message.method === "session/new") {
+  const resumes = modelFile && message.method === "session/resume";
+  if (modelFile && (resumes || message.method === "session/new"))
+    fs.appendFileSync(modelFile + ".opened", JSON.stringify({ pid: process.pid, method: message.method }) + NL);
+  if (resumes || message.method === "session/new") {
     const answer = () => write({ id: message.id, result: {
-      sessionId: "s-" + message.id,
+      sessionId: resumes ? message.params.sessionId : "s-" + message.id,
       models: { availableModels: models.map((modelId) => ({ modelId, name: modelId })), currentModelId: models[0] },
     } });
     sessions += 1;
@@ -159,7 +163,13 @@ interface ChatSessionOpen {
 }
 
 interface Report {
-  planChange?: { atStart: string[]; whileRunning: string[]; whileStopped: string[]; runningAtEnd: boolean };
+  planChange?: {
+    atStart: string[];
+    whileRunning: string[];
+    newProcessOpened: string[];
+    whileStopped: string[];
+    runningAtEnd: boolean;
+  };
   passed: boolean;
   outages?: {
     short: { first: OutageView; after: OutageView };
@@ -344,11 +354,16 @@ async function readModelsAfterPlanChanges(): Promise<NonNullable<Report["planCha
     await lists("gemini-hydrogen");
     const atStart = listed();
     await setPlan(["gemini-neon", "gemini-hydrogen"]);
-    clockAheadMs += REREAD_AFTER_MS;
+    clockAheadMs += REREAD_AFTER_MS / 2;
+    await runCauseEffect(providers.refreshModels());
+    clockAheadMs += REREAD_AFTER_MS / 2;
     await lists("gemini-neon");
     await runCauseEffect(providers.refreshModels());
     const whileRunning = listed();
     await waitFor("the short-lived process to stop", async () => (await liveProcesses()) === 1);
+    const opened = await readJsonl<{ pid: number; method: string }>(`${file}.opened`);
+    const firstPid = opened[0]?.pid;
+    const newProcessOpened = opened.filter((entry) => entry.pid !== firstPid).map((entry) => entry.method);
     busy = false;
     clockAheadMs += REREAD_AFTER_MS;
     await waitFor("the idle stop", async () => !running() && (await liveProcesses()) === 0);
@@ -356,7 +371,7 @@ async function readModelsAfterPlanChanges(): Promise<NonNullable<Report["planCha
     clockAheadMs += REREAD_AFTER_MS;
     await lists("gemini-carbon");
     await waitFor("the last process to stop", async () => (await liveProcesses()) === 0);
-    return { atStart, whileRunning, whileStopped: listed(), runningAtEnd: running() };
+    return { atStart, whileRunning, newProcessOpened, whileStopped: listed(), runningAtEnd: running() };
   } finally {
     Date.now = systemNow;
     delete process.env.FAKE_AGY_MODELS;
@@ -961,7 +976,8 @@ try {
   assert.deepEqual(report.planChange, {
     atStart: ["gemini-hydrogen"],
     whileRunning: ["gemini-neon", "gemini-hydrogen"],
-    whileStopped: ["gemini-carbon", "gemini-hydrogen", "gemini-neon"],
+    newProcessOpened: ["session/resume"],
+    whileStopped: ["gemini-carbon", "gemini-neon", "gemini-hydrogen"],
     runningAtEnd: false,
   });
 
