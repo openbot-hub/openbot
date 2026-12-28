@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -146,12 +147,17 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
   }, []);
   const settleDrawer = useCallback(() => setDrawerSettled(true), []);
   const pendingServerId = useRef<string | null>(null);
+  const shownPage = useRef({ drawerPage, pageServerId });
+  useLayoutEffect(() => {
+    shownPage.current = { drawerPage, pageServerId };
+  }, [drawerPage, pageServerId]);
   const changeServer = useCallback(
     (serverId: string) => {
       selectServer(serverId);
-      if (drawerPage && pageServerId !== serverId) returnToAgents();
+      const shown = shownPage.current;
+      if (shown.drawerPage && shown.pageServerId !== serverId) returnToAgents();
     },
-    [drawerPage, pageServerId, selectServer],
+    [selectServer],
   );
   const selectPendingServer = useCallback(() => {
     const serverId = pendingServerId.current;

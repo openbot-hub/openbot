@@ -537,13 +537,6 @@ export function senderPictures(avatars: ReadonlyMap<string, string>, remoteConte
   };
 }
 
-export function folderDeletable(overview: EmailOverview | null, folder: EmailFolder, withDrafts: boolean): boolean {
-  return (
-    folder.total === 0 &&
-    !folderTree(overview, folder.accountId, withDrafts).some((entry) => entry.parent === folder.path)
-  );
-}
-
 export function refsParam(refs: readonly EmailMessageRef[]): string {
   return JSON.stringify(refs.map((ref) => ({ folderPath: ref.folderPath, uid: ref.uid })));
 }
