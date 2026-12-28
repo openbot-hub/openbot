@@ -44,6 +44,9 @@ const LINK_AS_TEXT = { type: "text", text: JSON.stringify(LINK) };
 const STATUS = { type: "text", text: "Operation completed successfully" };
 const DATA = { rows: [{ id: 7, title: "Structured row" }] };
 const NO_ITEMS = { result: [] };
+const PHOTO = { type: "image", mimeType: "image/png", data: "iVBORw0KGgoA".repeat(200) };
+const PHOTO_DATA = { result: [STATUS, PHOTO] };
+const PHOTO_NOTE = `[${PHOTO.data.length} characters of base64 data]`;
 const DATA_AS_TEXT = { type: "text", text: JSON.stringify(DATA) };
 const GOOGLE_CALENDAR = "https://calendarmcp.googleapis.com/mcp/v1";
 const FAKE_KEY = "fake-gemini-key-for-this-test";
@@ -57,6 +60,8 @@ const RESULTS: Record<string, DynamicRecord> = {
   data: { content: [STATUS], structuredContent: DATA },
   refusedData: { content: [STATUS], structuredContent: DATA, isError: true },
   onlyData: { content: [], structuredContent: DATA },
+  photo: { content: [STATUS, PHOTO], structuredContent: PHOTO_DATA },
+  onlyPhotoData: { content: [], structuredContent: { data: PHOTO.data } },
   noItems: { content: [], structuredContent: NO_ITEMS },
   plain: { content: [TEXT, PICTURE, FILE] },
   empty: { content: [TEXT], structuredContent: {} },
@@ -72,6 +77,7 @@ const RESULTS: Record<string, DynamicRecord> = {
   large: { content: [{ type: "text", text: "x".repeat(1024 * 1024) }, LINK] },
 };
 
+const STRUCTURED = ["data", "refusedData", "onlyData", "noItems", "photo"];
 const UNCHANGED = ["plain", "empty", "copied", "wrapped", "listed"];
 
 const steps: EvidenceStep[] = [];
@@ -178,9 +184,9 @@ const toolCall = (result: string, id = 1) => ({
 
 function asGeminiText(sentText: string): string {
   let shown = sentText.replaceAll(JSON.stringify(LINK), JSON.stringify(LINK_AS_TEXT));
-  for (const data of [{ count: 2 }, DATA, NO_ITEMS]) {
+  for (const data of [{ count: 2 }, DATA, NO_ITEMS, PHOTO_DATA]) {
     const field = `"structuredContent":${JSON.stringify(data)}`;
-    const item = JSON.stringify({ type: "text", text: JSON.stringify(data) });
+    const item = JSON.stringify({ type: "text", text: JSON.stringify(data).replaceAll(PHOTO.data, PHOTO_NOTE) });
     shown = shown.replaceAll(`}],${field}`, `},${item}],${field}`).replaceAll(`[],${field}`, `[${item}],${field}`);
   }
   return shown;
@@ -273,7 +279,7 @@ try {
 
   for (const shape of ["json", "stream", "split"])
     await step(`a Gemini agent gets each link and the structured data as text: ${shape}`, async () => {
-      for (const result of ["link", "mixed", "failed", "data", "refusedData", "onlyData", "noItems"]) {
+      for (const result of ["link", "mixed", "failed", ...STRUCTURED]) {
         const { text, sent: raw } = await exchange(gateway, "antigravity", rows[shape], toolCall(result));
         assert.ok(!text.includes('"type":"resource_link","uri"'), `${result}: no link item is left`);
         assert.deepEqual(messagesIn(text), messagesIn(asGeminiText(raw)), `${result}: all other parts stay`);
@@ -325,14 +331,7 @@ try {
 
   await step("openbot.tool_call gives the same text", async () => {
     const texts: string[] = [];
-    for (const result of [
-      "link",
-      "data",
-      "refusedData",
-      "onlyData",
-      "noItems",
-      ...UNCHANGED.filter((name) => name !== "plain"),
-    ]) {
+    for (const result of ["link", ...STRUCTURED, ...UNCHANGED.filter((name) => name !== "plain")]) {
       const direct = await exchange(gateway, "antigravity", rows.json, toolCall(result));
       const [message] = messagesIn(direct.text);
       assert.ok(isDynamicRecord(message));
@@ -346,6 +345,8 @@ try {
     }
     const ownCopy = mcpToolCallResponse(CallToolResultSchema.parse(RESULTS.data), true).contentItems;
     assert.deepEqual(ownCopy, [{ type: "inputText", text: STATUS.text }], "Computer Use keeps its own copy only");
+    const onlyData = mcpToolCallResponse(CallToolResultSchema.parse(RESULTS.onlyPhotoData)).contentItems;
+    assert.deepEqual(onlyData, [{ type: "inputText", text: JSON.stringify({ data: PHOTO.data }) }], "the only answer");
     return texts.join(" | ");
   });
 

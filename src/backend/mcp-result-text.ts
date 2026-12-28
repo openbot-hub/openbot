@@ -1,6 +1,8 @@
 import { isDeepStrictEqual } from "node:util";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 
+const BINARY_TEXT_MIN_CHARS = 1_024;
+const BASE64_TEXT = /^[A-Za-z0-9+/]+={0,2}$/u;
 const FIELDS_SENT_AS_BARE_TEXT = new Set(["result", "openbotNote"]);
 
 export function withResultAsText<T extends object>(message: T): T {
@@ -25,6 +27,7 @@ export function dataMissingFromText(content: readonly unknown[], structuredConte
   if (!isDynamicRecord(structuredContent)) return null;
   const fields = Object.entries(structuredContent);
   if (fields.length === 0) return null;
+  if (content.length === 0) return JSON.stringify(structuredContent);
   const texts = content.flatMap((item) =>
     isDynamicRecord(item) && item.type === "text" && isString(item.text) ? [readText(item.text)] : [],
   );
@@ -34,7 +37,18 @@ export function dataMissingFromText(content: readonly unknown[], structuredConte
       (FIELDS_SENT_AS_BARE_TEXT.has(name) &&
         (texts.some((text) => isTextOf(text, value)) || isListOfTexts(value, texts))),
   );
-  return shown ? null : JSON.stringify(structuredContent);
+  return shown ? null : jsonWithoutBinaryText(structuredContent);
+}
+
+export function jsonWithoutBinaryText(data: DynamicRecord): string {
+  return JSON.stringify(data, (_key, value) =>
+    isString(value) && isBinaryText(value) ? `[${value.length} characters of base64 data]` : value,
+  );
+}
+
+function isBinaryText(value: string): boolean {
+  if (value.length < BINARY_TEXT_MIN_CHARS) return false;
+  return (value.startsWith("data:") && value.includes(";base64,")) || BASE64_TEXT.test(value.replace(/\r?\n/gu, ""));
 }
 
 interface ReadText {
