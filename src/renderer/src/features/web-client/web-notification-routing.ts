@@ -19,7 +19,7 @@ import {
   settledRequestKeys,
   teammateTurnCompleted,
 } from "@openbot/team-client/agent-notifications";
-import { channelReplyNotifications } from "@openbot/team-client/channel-notifications";
+import { type ChannelNotificationContent, channelReplyNotifications } from "@openbot/team-client/channel-notifications";
 import {
   notificationAllowed,
   notificationRulesAllow,
@@ -78,6 +78,7 @@ export function createWebNotificationRouting(options: {
   const pictureOf = createWebNotificationIcons(options.pictures);
   const iconOf: WebNotificationIcons = async (hostId, agents, agentId) =>
     webNotificationsShow() ? pictureOf(hostId, agents, agentId) : null;
+  const channelNotices = new Map<string, Promise<void>>();
   const NO_MUTED_AGENTS: ReadonlySet<string> = new Set();
   const applied = new Map<string, number>();
 
@@ -327,12 +328,16 @@ export function createWebNotificationRouting(options: {
           : options.onOpen(hostId, agentId, event.type === "turn-completed" ? event.routineReport?.taskId : undefined),
     });
   }
-  function notifyChannelReplies(hostId: string, previous: ChannelSummary[] | null, next: ChannelSummary[]): void {
+  function allowedChannelReplies(
+    hostId: string,
+    previous: ChannelSummary[] | null,
+    next: ChannelSummary[],
+    agents: ClientAgentSummary[],
+  ): ChannelNotificationContent[] {
     const { muted, level } = untrack(() => notifications.state(hostId));
-    if (muted) return;
+    if (muted) return [];
     const rules = savedRules.get(hostId);
-    const agents = untrack(() => workspace.state.agents);
-    const replies = channelReplyNotifications(previous, next, {
+    return channelReplyNotifications(previous, next, {
       agents,
       translate: options.t,
       level: rules ? "all" : level,
@@ -344,16 +349,25 @@ export function createWebNotificationRouting(options: {
             notificationAllowed(rules, { kind: "channel", agentId, channelId }, "computer", Date.now())
         : null,
     });
-    if (replies.length === 0) return;
-    const agentIds = replies.map((reply) => reply.agentId);
-    void iconsOf(hostId, agents, agentIds).then((icons) =>
-      showWebChannelNotifications({
-        hostId,
-        replies,
-        icons,
-        onOpen: (channelId) => options.onOpenChannel(hostId, channelId),
-      }),
-    );
+  }
+  function notifyChannelReplies(hostId: string, previous: ChannelSummary[] | null, next: ChannelSummary[]): void {
+    const agents = untrack(() => workspace.state.agents);
+    const agentIds = allowedChannelReplies(hostId, previous, next, agents).map((reply) => reply.agentId);
+    if (agentIds.length === 0) return;
+    const pictures = iconsOf(hostId, agents, agentIds);
+    const earlier = channelNotices.get(hostId) ?? Promise.resolve();
+    const shown = earlier
+      .then(async () => {
+        const icons = await pictures;
+        showWebChannelNotifications({
+          hostId,
+          replies: allowedChannelReplies(hostId, previous, next, agents),
+          icons,
+          onOpen: (channelId) => options.onOpenChannel(hostId, channelId),
+        });
+      })
+      .catch(() => undefined);
+    channelNotices.set(hostId, shown);
   }
   function setMuted(hostId: string, muted: boolean, durationMs?: number) {
     if (!muted) requestWebNotificationPermission(true);

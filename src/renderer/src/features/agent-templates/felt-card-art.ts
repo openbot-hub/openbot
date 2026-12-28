@@ -1,7 +1,8 @@
 import { tintRamp } from "@norbert_bodziony/bloub/plush";
 import type { BloubAvatarProfile } from "@openbot/ui/bloub-avatar";
 import openBotMark from "../../assets/felt-card/openbot-mark.svg?url";
-import { CARD_PLACEMENTS, type CardArt, cardShadowColor, loadCardImage } from "./card-art";
+import { loadImageUrl } from "../../avatar-canvas";
+import { CARD_PLACEMENTS, type CardArt, cardShadowColor } from "./card-art";
 
 const WORLDS = import.meta.glob<string>("../../assets/felt-card/world/*.webp", {
   eager: true,
@@ -22,9 +23,9 @@ export async function loadFeltCardArt(profile: BloubAvatarProfile): Promise<Card
   const worldUrl = WORLDS[`../../assets/felt-card/world/${profile.shape}.webp`];
   if (!worldUrl) throw new Error(`The share card has no felt for ${profile.shape}.`);
   const [world, layers, mark] = await Promise.all([
-    loadCardImage(worldUrl),
+    loadImageUrl(worldUrl),
     loadFeltLayers(profile),
-    loadCardImage(openBotMark),
+    loadImageUrl(openBotMark),
   ]);
   return {
     world,
@@ -39,7 +40,7 @@ export async function loadFeltLayers(profile: BloubAvatarProfile): Promise<Canva
   const bodyUrl = BODIES[`../../assets/felt-card/felt/${profile.shape}.webp`];
   const loadEyesUrl = EYES[`../../assets/felt-card/eyes/${profile.shape}-${profile.expression}.webp`];
   if (!bodyUrl || !loadEyesUrl) throw new Error(`There is no felt for ${profile.shape}.`);
-  const [grey, eyes] = await Promise.all([loadCardImage(bodyUrl), loadEyesUrl().then(loadCardImage)]);
+  const [grey, eyes] = await Promise.all([loadImageUrl(bodyUrl), loadEyesUrl().then(loadImageUrl)]);
   return [tinted(grey, profile.color), eyes];
 }
 
