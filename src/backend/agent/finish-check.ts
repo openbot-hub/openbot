@@ -209,8 +209,15 @@ const BrowserPageResult = Schema.Struct({
       ),
     }),
   ),
-  challenge: Schema.optional(Schema.Unknown),
+  challenge: Schema.optional(Schema.Struct({ status: Schema.String })),
 });
+
+function pageMarks({ loading, challenge }: typeof BrowserPageResult.Type): string {
+  const marks = loading ? ["still loading"] : [];
+  if (challenge?.status === "blocked") marks.push("the site blocks this browser");
+  else if (challenge && challenge.status !== "cleared") marks.push("asks for a human check");
+  return marks.length > 0 ? ` (${marks.join(", ")})` : "";
+}
 
 function pageText({ text, diff }: typeof BrowserPageResult.Type): string | null {
   if (text !== undefined) return text;
@@ -231,11 +238,9 @@ export function browserPageSummary(tool: string | null, result: string): string 
   if (!tool || !BROWSER_TOOL.test(tool)) return null;
   const decoded = Schema.decodeUnknownOption(BrowserPageResult)(parsedRecord(result));
   if (Option.isNone(decoded)) return null;
-  const { title, url, loading, challenge } = decoded.value;
-  const text = pageText(decoded.value);
-  if (text === null) return null;
-  const marks = [...(loading ? ["still loading"] : []), ...(challenge === undefined ? [] : ["asks for a human check"])];
-  return `page "${oneLine(title)}" ${url}${marks.length > 0 ? ` (${marks.join(", ")})` : ""}: ${oneLine(text)}`;
+  const page = decoded.value;
+  const text = pageText(page);
+  return text === null ? null : `page "${oneLine(page.title)}" ${page.url}${pageMarks(page)}: ${oneLine(text)}`;
 }
 
 export function routineResultSummary(tool: string | null, result: string): string | null {
