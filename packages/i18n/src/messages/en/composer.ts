@@ -8,6 +8,12 @@ export const messages = defineMessages("composer", {
   "composer.providerWait.offlineTitle": "No internet connection",
   "composer.providerWait.offline": "{provider} cannot reply until this computer is online again.",
   "composer.providerWait.silent": "{provider} has sent no update for {duration}.",
+  "composer.providerWait.noAnswerTitle": "No answer yet",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} sent nothing for some minutes. Retry stops this turn and sends your message again.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} sent nothing for some minutes. Retry is not possible because the agent may have already done some work. Wait, or stop it.",
+  "composer.providerWait.stop": "Stop",
   "composer.notice.dismiss": "Dismiss error",
   "composer.signIn.title": "Sign in required",
   "composer.signIn.body": "Sign in to {provider} to send messages.",
@@ -35,6 +41,9 @@ export const messages = defineMessages("composer", {
   "composer.usageLimit.creditsResets":
     "You used all of your {provider} plan limit. Your agents use your credits until it resets {reset}.",
   "composer.usageLimit.creditsTitle": "Using credits",
+  "composer.usageLimit.groupResets": "You used all of your {provider} limit for {group}. It resets {reset}.",
+  "composer.usageLimit.groupSelectModel":
+    "You used all of your {provider} limit for {group}. Select a different model to continue.",
   "composer.usageLimit.resets": "You used all of your {provider} limit. It resets {reset}.",
   "composer.usageLimit.selectModel": "You used all of your {provider} limit. Select a different model to continue.",
   "composer.usageLimit.title": "Usage limit reached",
@@ -89,6 +98,7 @@ export const messages = defineMessages("composer", {
   "composer.attachment.attachAgain": "Attach {name} again",
   "composer.placeholder.hostSetup": "Complete provider setup on your host to start",
   "composer.placeholder.connectHost": "Connect to your host to start",
+  "composer.placeholder.sendLater": "Write a message. It is sent when {server} is back",
   "composer.placeholder.hostSleeping": "This server is asleep. Press a key or click to wake it",
   "composer.placeholder.hostWaking": "Waking the server…",
   "composer.placeholder.cliSetup": "Complete agent CLI setup to start",
@@ -101,11 +111,13 @@ export const messages = defineMessages("composer", {
   "composer.suggestion.description": "Suggested message: {text}. Press Tab to use it or Esc to remove it.",
   "composer.add.label": "Add to prompt",
   "composer.add.files": "Attach files",
+  "composer.add.tooltip": "Attach files and more",
   "composer.add.teach": "Teach a task",
   "composer.add.skill": "Use a skill",
   "composer.upload.cancel": "Cancel upload",
   "composer.upload.uploading": "Uploading {name}",
   "composer.upload.progress": "{sent} of {total}",
+  "composer.upload.stalled": "No progress. Check your connection.",
   "composer.upload.failed": "Upload failed",
   "composer.upload.retry": "Retry {name}",
   "composer.voice.progress": "Downloading voice model {progress}%",
@@ -113,8 +125,13 @@ export const messages = defineMessages("composer", {
   "composer.voice.limitSoon": "Recording stops in {seconds} seconds.",
   "composer.voice.limitReached": "Recording stopped at the 10-minute limit. What you said is in the message.",
   "composer.voice.microphoneStopped": "The microphone stopped. What you said until then is in the message.",
+  "composer.voice.leftChat":
+    "Recording stopped because you left the message you were speaking into. What you said is in that message.",
+  "composer.voice.stopped.limit": "Recording stopped at the 10-minute limit.",
+  "composer.voice.stopped.microphone": "The microphone stopped.",
+  "composer.voice.stopped.left": "Recording stopped because you left the message you were speaking into.",
   "composer.voice.languageNotice":
-    "Dictation finds the language itself, in 25 European languages such as English. For another language, or when your words come out in the wrong language, use a larger model ({size}). The text then shows after you stop.",
+    "Dictation finds the language itself, in 25 European languages such as English. For another language, or when your words come out in the wrong language, select your language. Dictation then uses a larger model ({size}), and the text shows after you stop.",
   "composer.voice.languageNotice.action": "I speak another language",
   "composer.send.saveQueued": "Save queued message",
   "composer.send.voice": "Send voice message",
@@ -134,6 +151,7 @@ export const messages = defineMessages("composer", {
   "composer.error.editEnded": "The queue edit has ended.",
   "composer.error.keepAttachments": "Could not keep these attachments with the edit.",
   "composer.error.attachmentLimit": "You can attach at most {limit} files.",
+  "composer.error.folderNotAttached": "Folders cannot be attached: {name}. Attach the files that are in the folder.",
   "composer.error.queuedUnavailable": "This queued message is no longer available.",
   "composer.error.holdQueued": "Could not hold the queued message for editing.",
   "composer.error.cancelEdit": "Could not cancel the queue edit. Try again.",
@@ -147,6 +165,9 @@ export const messages = defineMessages("composer", {
   "composer.voice.prepareFailed": "Could not prepare the voice model. Try again.",
   "composer.voice.noSpeechRecorded": "No speech was recorded.",
   "composer.voice.noSpeechDetected": "No speech was detected.",
+  "composer.voice.otherLanguageOffer":
+    "Dictation knows 25 European languages, such as English. If you spoke another language, select it. Dictation then uses a larger model ({size}).",
+  "composer.voice.transcriptTooShort": "Only a small part of this recording was transcribed.",
   "composer.voice.silentMicrophone": "The microphone “{microphone}” sent no sound.",
   "composer.voice.silentMicrophoneUnnamed": "The microphone sent no sound.",
   "composer.voice.silentMicrophoneHelp.mac":
@@ -155,6 +176,7 @@ export const messages = defineMessages("composer", {
     "Open Settings → System → Sound, and select your microphone under Input.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Open the sound settings of your computer, and select your microphone as the input device.",
+  "composer.voice.dictationFailed": "Could not start dictation.",
   "composer.voice.readFailed": "Could not read the reply aloud.",
   "composer.voice.languageUnsupported": "Could not read the reply aloud. This language is not available yet.",
   "composer.error.saveEditTryAgain": "Could not save this edit on this computer. Try again.",

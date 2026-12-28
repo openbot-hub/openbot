@@ -139,6 +139,17 @@ interface ScopeState {
 }
 
 const scopeStates = new Map<string, ScopeState>();
+let generation = 0;
+let deletion: Promise<void> = Promise.resolve();
+
+function scopeState(scope: string): ScopeState {
+  const known = scopeStates.get(scope);
+  if (known) return known;
+  const created: ScopeState = { queues: new Map(), written: new Map(), retired: new Set() };
+  scopeStates.set(scope, created);
+  return created;
+}
+
 let keyLoad: Promise<Crypto.AESEncryptionKey | null> | null = null;
 
 async function storedKey(): Promise<Crypto.AESEncryptionKey | null> {
@@ -258,7 +269,9 @@ function decodeWorkspaceFields(value: DynamicRecord) {
 }
 
 function releasedChannelPage(page: ChannelPage): ChannelPage {
-  const waits = page.waits?.filter((wait) => wait.reason !== "agent-working" && wait.reason !== "queue-held");
+  const waits = page.waits?.filter(
+    (wait) => wait.reason !== "agent-working" && wait.reason !== "queue-held" && wait.reason !== "service-silent",
+  );
   const { waits: _waits, ...rest } = page;
   return waits?.length ? { ...rest, waits } : rest;
 }
@@ -298,7 +311,7 @@ interface SavedSyncLog {
 }
 
 function sameJson(left: unknown, right: unknown): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
+  return left === right || JSON.stringify(left) === JSON.stringify(right);
 }
 
 function logName(base: string, param: string): string | null {
@@ -454,7 +467,7 @@ function pagesDecoder(pagesId: string) {
 function decodeCachedHost(value: unknown): RemoteTeamHost {
   if (!isDynamicRecord(value)) throw new Error("The cached server list is invalid.");
   const { hostId, name, logoKey, devicePublicKey, membershipId, role, memberLimit, hosted, keyChangedAt } = value;
-  const { restartAvailable, storageGb, appearance, hidden } = value;
+  const { restartAvailable, storageGb, appearance, hidden, planRaisesMemberLimit } = value;
   if (
     !isString(hostId) ||
     !isString(name) ||
@@ -476,6 +489,7 @@ function decodeCachedHost(value: unknown): RemoteTeamHost {
     membershipId,
     role,
     ...(memberLimit === undefined ? {} : { memberLimit }),
+    ...(isBoolean(planRaisesMemberLimit) ? { planRaisesMemberLimit } : {}),
     ...(hosted === undefined ? {} : { hosted }),
     ...(hidden === true ? { hidden } : {}),
     ...(isBoolean(restartAvailable) ? { restartAvailable } : {}),
@@ -553,16 +567,12 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
     asciiBytes(asciiJson(part ? [SPLIT_FORMAT, await account, serverId, part] : [FORMAT, await account, serverId]));
   const pageBinding = async (serverId: string, page: Pick<PageFile, "kind" | "id" | "file">) =>
     asciiBytes(asciiJson([PAGE_FORMAT, await account, serverId, PAGE_PART, page.kind, page.id, page.file]));
-  const state = () => {
-    const known = scopeStates.get(scope);
-    if (known) return known;
-    const created: ScopeState = { queues: new Map(), written: new Map(), retired: new Set() };
-    scopeStates.set(scope, created);
-    return created;
-  };
+  const { queues, written, retired } = scopeState(scope);
+  const started = generation;
+  const deleted = deletion;
+  const openKey = () => (started === generation ? cacheKey() : Promise.resolve(null));
   const inOrder = <T>(serverId: string | null, operation: () => Promise<T>): Promise<T> => {
-    const { queues } = state();
-    const result = (queues.get(serverId) ?? Promise.resolve()).then(operation, operation);
+    const result = (queues.get(serverId) ?? deleted).then(operation, operation);
     const tail = result.catch(() => undefined);
     queues.set(serverId, tail);
     void tail.then(() => {
@@ -580,7 +590,7 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
     const handle = new File(file);
     if (!handle.exists) return null;
     try {
-      const text = handle.textSync();
+      const text = await handle.text();
       const sealed = Crypto.AESSealedData.fromCombined(text);
       const plain = await Crypto.aesDecryptAsync(sealed, key, {
         output: "bytes",
@@ -606,8 +616,8 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
   const replaceSealed = async (serverId: string | null, part: CachePart | undefined, text: string) => {
     const { file, next } = await paths(serverId, part);
     const pending = new File(next);
-    pending.writeSync(text);
-    pending.moveSync(new File(file), { overwrite: true });
+    await pending.write(text);
+    await pending.move(new File(file), { overwrite: true });
   };
   const seal = async (
     serverId: string | null,
@@ -639,7 +649,7 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
   const readPageFile = async (key: Crypto.AESEncryptionKey, serverId: string, page: PageFile, directory: string) => {
     const uri = `${directory}${pageFileName(segment(serverId), page.file)}`;
     try {
-      const sealed = Crypto.AESSealedData.fromCombined(new File(uri).bytesSync());
+      const sealed = Crypto.AESSealedData.fromCombined(await new File(uri).bytes());
       const plain = await Crypto.aesDecryptAsync(sealed, key, {
         output: "bytes",
         additionalData: await pageBinding(serverId, page),
@@ -652,14 +662,13 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
   };
   const readPageFiles = (serverId: string, pageFiles: readonly PageFile[]) =>
     inOrder(serverId, async (): Promise<CachedPages | null> => {
-      const key = await cacheKey();
+      const key = await openKey();
       if (!key) return null;
       const directory = await folder();
       const pages = await Promise.all(pageFiles.map((page) => readPageFile(key, serverId, page, directory)));
       const conversations: ConversationPage[] = [];
       const channelPages: ChannelPage[] = [];
       const syncLogs = new Map<string, SyncSeedLog>();
-      const { written } = state();
       const known = written.get(serverId) ?? new Map<string, WrittenPage>();
       for (const [index, read] of pages.entries()) {
         const pageFile = pageFiles[index];
@@ -694,13 +703,13 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
     });
   const readPages = (serverId: string, pagesId: string) =>
     inOrder(serverId, async () => {
-      const key = await cacheKey();
+      const key = await openKey();
       return key ? unseal(key, serverId, PAGES_PART, pagesDecoder(pagesId)) : null;
     });
 
   const readServer = (serverId: string) =>
     inOrder(serverId, async (): Promise<CachedWorkspace | null> => {
-      const key = await cacheKey();
+      const key = await openKey();
       if (!key) return null;
       const legacy = await unseal(key, serverId, undefined, decodeLegacyServer);
       if (legacy) return legacy;
@@ -727,7 +736,7 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
   const earlyServers = new Map<string, Promise<CachedWorkspace | null>>();
   const readHostsNow = (withHeads: boolean) =>
     inOrder(null, async () => {
-      const key = await cacheKey();
+      const key = await openKey();
       const hosts = key ? await unseal(key, null, undefined, decodeCachedHosts) : null;
       if (withHeads)
         for (const host of hosts ?? [])
@@ -759,14 +768,14 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
     writeHosts: (hosts) => {
       earlyHosts = null;
       return inOrder(null, async () => {
-        const key = await cacheKey();
+        const key = await openKey();
         if (key) await seal(null, undefined, key, asciiJson({ format: FORMAT, hosts }));
       });
     },
     write: (serverId, value, warmed, sync) => {
       earlyServers.delete(serverId);
       return inOrder(serverId, async () => {
-        const key = await cacheKey();
+        const key = await openKey();
         if (!key) return false;
         const name = segment(serverId);
         const directory = await folder();
@@ -774,7 +783,6 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
           ...agent,
           provider: agent.provider ?? foreignProvider,
         }));
-        const { written, retired } = state();
         const previous = written.get(serverId) ?? new Map<string, WrittenPage>();
         const listing = FileSystem.readDirectoryAsync(directory).catch(() => null);
         const logOf = (base: string, param: string) => {
@@ -845,17 +853,16 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
         const pending: { page: PageFile; bytes: Uint8Array }[] = [];
         for (const candidate of candidates) {
           const entryKey = `${candidate.kind}\u0000${candidate.id}`;
-          const shell = pageShell(candidate.page);
           const known = previous.get(entryKey);
-          const reuse =
-            known &&
+          let shell: string | undefined;
+          const canReuse =
+            known !== undefined &&
             sameItems(known.messages, candidate.source) &&
-            known.shell === shell &&
             known.log === candidate.log &&
             present.has(pageFileName(name, known.file)) &&
-            !retired.has(pageFileName(name, known.file))
-              ? known
-              : null;
+            !retired.has(pageFileName(name, known.file));
+          if (canReuse) shell = pageShell(candidate.page);
+          const reuse = canReuse && known.shell === shell ? known : null;
           const bytes = reuse ? null : asciiBytes(pageFileJson(candidate.page, candidate.savedLog()));
           const pageLength = reuse ? reuse.length : (bytes?.length ?? 0);
           const file = reuse ? reuse.file : Crypto.randomUUID();
@@ -863,7 +870,13 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
           length += pageLength + asciiJson(pageFile).length + 1;
           if (length > MAX_JSON_LENGTH) break;
           pageFiles.push(pageFile);
-          kept.set(entryKey, { messages: candidate.source, shell, log: candidate.log, file, length: pageLength });
+          kept.set(entryKey, {
+            messages: candidate.source,
+            shell: shell ?? pageShell(candidate.page),
+            log: candidate.log,
+            file,
+            length: pageLength,
+          });
           if (bytes !== null) pending.push({ page: pageFile, bytes });
         }
         const sealedHead = sealText(
@@ -886,7 +899,7 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
           }),
         );
         await headWritten;
-        new File(headNext).moveSync(new File(headFile), { overwrite: true });
+        await new File(headNext).move(new File(headFile), { overwrite: true });
         written.set(serverId, kept);
         const keep = new Set(pageFiles.map((page) => pageFileName(name, page.file)));
         const stale = new Set(serverFileNames(name).filter((file) => !file.startsWith(`${name}~${WORKSPACE_PART}.`)));
@@ -903,7 +916,8 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
     remove: (serverId) => {
       earlyServers.delete(serverId);
       return inOrder(serverId, async () => {
-        state().written.delete(serverId);
+        if (started !== generation) return;
+        written.delete(serverId);
         await deleteFiles(serverId);
         await deleteFiles(serverId, WORKSPACE_PART);
         await deleteFiles(serverId, PAGES_PART);
@@ -930,12 +944,24 @@ export function openWorkspaceCache(scope: string): WorkspaceCache | null {
   return shared.cache;
 }
 
-export async function deleteWorkspaceCaches(): Promise<void> {
+async function deleteKeyAndFiles(): Promise<void> {
+  await LockedKeychain.deleteItemAsync(KEY_NAME).catch(() => undefined);
+  const root = rootDirectory();
+  if (root) await FileSystem.deleteAsync(root, { idempotent: true }).catch(() => undefined);
+}
+
+export function deleteWorkspaceCaches(): Promise<void> {
+  const unfinished = [deletion, ...[...scopeStates.values()].flatMap(({ queues }) => [...queues.values()])];
+  generation += 1;
   shared = null;
   scopeStates.clear();
   earlyKey = null;
   keyLoad = null;
-  await LockedKeychain.deleteItemAsync(KEY_NAME).catch(() => undefined);
-  const root = rootDirectory();
-  if (root) await FileSystem.deleteAsync(root, { idempotent: true }).catch(() => undefined);
+  deletion = (async () => {
+    await deleteKeyAndFiles();
+    await Promise.all(unfinished);
+    await deleteKeyAndFiles();
+    earlyKey = null;
+  })();
+  return deletion;
 }

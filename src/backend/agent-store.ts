@@ -16,14 +16,14 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { avatarFileExtension, isAvatarMimeType, isValidAvatarImage } from "@openbot/contracts/avatar-images";
+import { NEW_AGENT_PREVIEW } from "@openbot/contracts/agent-welcome";
+import { avatarFileExtension, isValidAvatarImage } from "@openbot/contracts/avatar-images";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AgentProfileDraft } from "@openbot/contracts/ipc";
 import {
   AGENT_FOLDER_LIMIT,
   AGENT_PROVIDERS,
   type AgentAccess,
-  type AgentBackupModels,
   type AgentDefaults,
   type AgentModelId,
   type AgentPendingRuntime,
@@ -35,7 +35,6 @@ import {
   type AvatarColor,
   type AvatarHue,
   type AvatarImageInput,
-  type BusyMessageMode,
   type CreateAgentInput,
   DEFAULT_AGENT_ACCESS,
   DEFAULT_AGENT_DEFAULTS,
@@ -48,6 +47,8 @@ import {
   isAgentAccess,
   isAgentAdditionalFolders,
   isAgentBackupModels,
+  isAgentCompactionSize,
+  isAgentMarketplaceProfile,
   isAgentMemorySource,
   isAgentModel,
   isAgentPendingRuntime,
@@ -78,11 +79,16 @@ import { isGeneratedAgentId, isUuidV4, legacyAgentId } from "@openbot/contracts/
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Result, Semaphore, Stream } from "effect";
+import { isPreviewOf, previewText } from "./agent/preview-text";
 import { ProfileCreationRecovery } from "./agent/profile-creation-recovery";
+import { STUDIO_APP_DATA_FOLDER, StudioAppData } from "./agent/studio-app-data";
+import { StudioHistory } from "./agent/studio-history";
 import { isEmptyStoredFile, isHeldTargetError, parseStoredJson, writeFileAtomically } from "./atomic-json-file";
 import { automationRoot } from "./automation-command";
+import { avatarImageUrl, parseAvatarImageUrl } from "./avatar-image-url";
 import type { AgentModelChange } from "./database/agent-roster";
 import { fsPromisesWithoutAsarArchives } from "./fs-without-asar-archives";
+import { LEFT_AGENT_FOLDERS, type LeftAgentFolder, LeftAgentFolders } from "./left-agent-folders";
 import { type OpenBotDatabase, type ProviderSession, stableThreadId } from "./openbot-database";
 import { isPathInside } from "./path-containment";
 import { isRecord } from "./protocol";
@@ -94,23 +100,6 @@ type PersistedStoredAgent = Omit<StoredAgent, "avatarUrl" | "provider" | "access
   provider?: AgentProviderId;
   access?: AgentAccess;
   computerUse?: boolean;
-  additionalFolders?: string[];
-  excludedFolders?: string[];
-  allowAutomation?: boolean;
-  allowNewChat?: boolean;
-  quickAcknowledgement?: boolean;
-  ownBrowserSession?: boolean;
-  browserProfileId?: string;
-  fastMode?: boolean;
-  ultrafast?: boolean;
-  busyMessageMode?: BusyMessageMode;
-  taskLimit?: number;
-  providerAccountId?: string;
-  backupModels?: AgentBackupModels;
-  usageLimitReturn?: AgentUsageLimitReturn;
-  pendingRuntime?: AgentPendingRuntime;
-  pinnedAccountId?: string;
-  hiddenAt?: string;
 };
 type StoredAgentBase = Omit<PersistedStoredAgent, "avatarSeed" | "avatarHue"> & DynamicRecord;
 
@@ -145,8 +134,6 @@ const LEGACY_AVATAR_COLORS = [
   "gray",
 ] as const;
 
-const NEW_AGENT_PREVIEW = "No messages yet";
-const AGENT_PREVIEW_MAX_LENGTH = 180;
 const DEFAULT_AGENT_MODEL: AgentModelId = "gpt-6.3-astra";
 export const DEFAULT_AGENT_PROVIDER: AgentProviderId = "codex";
 const DEFAULT_REASONING_EFFORT: AgentReasoningEffort = "low";
@@ -160,7 +147,10 @@ const logger = createOpenBotLogger("agent-store");
 
 const { rm } = fsPromisesWithoutAsarArchives;
 
-const AGENT_FILES_REMOVAL = { recursive: true, force: true, maxRetries: 10, retryDelay: 150 } as const;
+const AGENT_FILES_REMOVAL = { recursive: true, force: true } as const;
+
+const HELD_AGENT_FILES_WAITS_MS: readonly number[] = [150, 300, 450, 600, 750, 900, 1050, 1200, 1350, 1500];
+const HELD_AGENT_FILES_CODES: ReadonlySet<unknown> = new Set(["EBUSY", "EMFILE", "ENFILE", "ENOTEMPTY", "EPERM"]);
 
 const OWNER_FULL_ACCESS = 0o700;
 
@@ -177,27 +167,36 @@ async function removeAgentFiles(path: string): Promise<void> {
     await rm(path, AGENT_FILES_REMOVAL);
   } catch (error) {
     if (process.platform === "win32" || !isPermissionRefusal(error)) throw error;
-    await grantOwnerFolderAccess(path).catch(() => {
-      throw error;
-    });
+    await grantOwnerFolderAccess(path);
     await rm(path, AGENT_FILES_REMOVAL);
   }
 }
+
+const waitForHeldAgentFiles = Effect.fn("AgentStore.waitForHeldAgentFiles")(function* (
+  removal: Effect.Effect<void, StoredStateFailure>,
+) {
+  for (const wait of HELD_AGENT_FILES_WAITS_MS) {
+    const removed = yield* Effect.result(removal);
+    if (Result.isSuccess(removed)) return;
+    const { cause } = removed.failure;
+    if (!isRecord(cause) || !HELD_AGENT_FILES_CODES.has(cause.code)) return yield* removed.failure;
+    yield* Effect.sleep(wait);
+  }
+  yield* removal;
+});
 
 function isPermissionRefusal(error: unknown): boolean {
   return error instanceof Error && "code" in error && (error.code === "EACCES" || error.code === "EPERM");
 }
 
 async function grantOwnerFolderAccess(path: string): Promise<void> {
-  const entry = await fsPromisesWithoutAsarArchives.lstat(path).catch((error: unknown) => {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") return null;
-    throw error;
-  });
+  const { chmod, lstat, readdir } = fsPromisesWithoutAsarArchives;
+  const entry = await lstat(path).catch(() => null);
   if (!entry?.isDirectory()) return;
   if ((entry.mode & OWNER_FULL_ACCESS) !== OWNER_FULL_ACCESS)
-    await fsPromisesWithoutAsarArchives.chmod(path, entry.mode | OWNER_FULL_ACCESS);
-  for (const child of await fsPromisesWithoutAsarArchives.readdir(path, { withFileTypes: true }))
-    if (child.isDirectory()) await grantOwnerFolderAccess(join(path, child.name));
+    await chmod(path, entry.mode | OWNER_FULL_ACCESS).catch(() => undefined);
+  const children = await readdir(path, { withFileTypes: true }).catch(() => []);
+  for (const child of children) if (child.isDirectory()) await grantOwnerFolderAccess(join(path, child.name));
 }
 
 const HELD_COPIED_FOLDER_WAITS_MS: readonly number[] = [10, 50, 100, 250, 500, 1000, 1000, 2000, 2000, 3000];
@@ -224,6 +223,8 @@ function assignAgentSettings(agent: StoredAgent, source: StoredAgent): void {
     "allowAutomation",
     "allowNewChat",
     "quickAcknowledgement",
+    "autoContinue",
+    "compactChatsAt",
     "memory",
     "memorySource",
     "ultrafast",
@@ -247,10 +248,6 @@ function prepareWorkspace(agent: StoredAgent) {
   return ensureWorkspaceDirectory(agent).pipe(Effect.map((): AgentSummary => ({ ...agent })));
 }
 
-function previewText(text: string) {
-  return text.slice(0, AGENT_PREVIEW_MAX_LENGTH);
-}
-
 export class AgentStore {
   readonly #statePath: string;
   readonly #agentsRoot: string;
@@ -263,6 +260,9 @@ export class AgentStore {
   readonly #automationRoot: string;
   readonly mcpRoot: string;
   readonly #profileCreationRecovery: ProfileCreationRecovery;
+  readonly studioHistory: StudioHistory;
+  readonly studioAppData: StudioAppData;
+  readonly leftFolders: LeftAgentFolders;
   readonly #database: OpenBotDatabase;
   #state: StoredState = { version: 2, examplesInitialized: false, agents: [] };
   readonly #avatarUpdateQueue = Semaphore.makeUnsafe(1);
@@ -292,9 +292,18 @@ export class AgentStore {
     this.#database = database;
     this.#agentDefaults = agentDefaults;
     this.#agentLimit = agentLimit;
+    this.studioHistory = new StudioHistory(
+      join(userDataPath, "app-studio-history"),
+      this.#agentsRoot,
+      (id) => this.get(id),
+      () => this.#agentDefaults().commitCoAuthor,
+    );
+    this.studioAppData = new StudioAppData(join(userDataPath, STUDIO_APP_DATA_FOLDER));
+    this.leftFolders = new LeftAgentFolders(join(userDataPath, LEFT_AGENT_FOLDERS));
     this.#profileCreationRecovery = new ProfileCreationRecovery(
       join(userDataPath, "agent-profile-creations"),
       this.#agentsRoot,
+      (id) => this.leftFolders.has(id),
     );
   }
 
@@ -415,6 +424,7 @@ export class AgentStore {
 
   mayExistInAnyProfile(id: string): boolean {
     if (this.has(id)) return true;
+    if (this.leftFolders.has(id)) return false;
     const legacyId = this.#unclaimedLegacyId(id);
     return [
       join(this.#agentsRoot, id),
@@ -443,6 +453,11 @@ export class AgentStore {
       if (input.avatarHue !== null && !isAvatarHue(input.avatarHue)) throw new Error("Invalid avatar hue.");
       if (input.avatarColor != null && !isAvatarColor(input.avatarColor)) throw new Error("Invalid avatar color.");
       const record = this.#createRecord(`agent-${randomUUID()}`, name, "", description);
+      if (input.setupGuide) {
+        if (name !== "OpenBot" || this.#state.agents.some((agent) => agent.setupGuide))
+          throw new Error(sourceText("error.agent.setupGuideProtected"));
+        record.setupGuide = true;
+      }
       if (input.workspaceOnly) {
         record.access = "workspace";
         record.computerUse = false;
@@ -509,7 +524,14 @@ export class AgentStore {
         );
       record.computerUse = source.computerUse;
       if (source.memory === false) record.memory = false;
+      if (source.autoContinue === false) record.autoContinue = false;
+      if (source.compactChatsAt !== undefined) record.compactChatsAt = source.compactChatsAt;
       if (source.busyMessageMode) record.busyMessageMode = source.busyMessageMode;
+      if (source.quickAcknowledgement !== undefined) record.quickAcknowledgement = source.quickAcknowledgement;
+      if (source.fastMode !== undefined) record.fastMode = source.fastMode;
+      if (source.ultrafast !== undefined) record.ultrafast = source.ultrafast;
+      if (source.providerAccountId !== undefined) record.providerAccountId = source.providerAccountId;
+      if (source.pinnedAccountId !== undefined) record.pinnedAccountId = source.pinnedAccountId;
       if (source.taskLimit !== undefined) record.taskLimit = source.taskLimit;
       if (source.backupModels) record.backupModels = structuredClone(source.backupModels);
       if (source.browserProfileId !== undefined) {
@@ -529,88 +551,81 @@ export class AgentStore {
       const duplicationMarker = this.#duplicationMarkerPath(record.id);
       let stagedAvatarPath: string | null = null;
       const windowsFolderLinks: string[] = [];
-      {
-        const attempt1 = yield* Effect.result(
-          Effect.gen({ self: this }, function* () {
-            try {
-              yield* storedIO(() =>
-                writeFile(duplicationMarker, `${JSON.stringify({ operationId, sourceAgentId: sourceId })}\n`, {
-                  encoding: "utf8",
-                  mode: 0o600,
-                  flag: "wx",
-                }),
-              );
-              yield* storedIO(() =>
-                cp(source.workspacePath, stagedWorkspace, {
-                  recursive: true,
-                  dereference: false,
-                  errorOnExist: true,
-                  force: false,
-                  verbatimSymlinks: true,
-                  filter: skipFolderLinksOnWindows(source.workspacePath, windowsFolderLinks),
-                }),
-              );
-              if (sourceAvatar) {
-                yield* storedIO(() => mkdir(stagedAvatarDirectory, { recursive: true, mode: 0o700 }));
-                const extension = avatarFileExtension(sourceAvatar.mimeType);
-                const avatarCopy = join(stagedAvatarDirectory, `${sourceAvatar.version}.${extension}`);
-                stagedAvatarPath = avatarCopy;
-                yield* storedIO(() => copyFile(sourceAvatar.path, avatarCopy));
-                record.avatarUrl = agentAvatarUrl(record.id, sourceAvatar.version, sourceAvatar.mimeType);
-              }
-              if (
-                duplicationProfileSignature(source) !== sourceProfileSignature ||
-                (yield* workspaceMetadataFingerprintEffect(source.workspacePath)) !== sourceWorkspaceManifest ||
-                (stagedAvatarPath ? yield* fileFingerprintEffect(stagedAvatarPath) : null) !== sourceAvatarSignature ||
-                (sourceAvatar ? yield* fileFingerprintEffect(sourceAvatar.path) : null) !== sourceAvatarSignature
-              ) {
-                throw new Error(sourceText("error.agent.changedWhileDuplicating"));
-              }
-              yield* rewriteInternalWorkspaceSymlinksEffect(
-                source.workspacePath,
-                stagedWorkspace,
-                record.workspacePath,
-              );
-              yield* copyFolderLinksEffect(
-                windowsFolderLinks,
-                source.workspacePath,
-                stagedWorkspace,
-                record.workspacePath,
-              );
-              this.#requireRoomForAgent();
-              record.name = duplicateAgentName(source.name, this.#state.agents);
-              yield* renameCopiedFolderEffect(stagedWorkspace, record.workspacePath);
-              if (sourceAvatar) yield* renameCopiedFolderEffect(stagedAvatarDirectory, avatarDirectory);
-              this.#state.agents.unshift(record);
-              try {
-                this.#persist("agent.duplicated");
-              } catch (error) {
-                this.#state.agents = this.#state.agents.filter((candidate) => candidate.id !== record.id);
-                throw error;
-              }
-              return { ...record };
-            } catch (cause) {
-              return yield* new StoredStateFailure({ cause });
+      const attempt1 = yield* Effect.result(
+        Effect.gen({ self: this }, function* () {
+          try {
+            yield* storedIO(() =>
+              writeFile(duplicationMarker, `${JSON.stringify({ operationId, sourceAgentId: sourceId })}\n`, {
+                encoding: "utf8",
+                mode: 0o600,
+                flag: "wx",
+              }),
+            );
+            yield* storedIO(() =>
+              cp(source.workspacePath, stagedWorkspace, {
+                recursive: true,
+                dereference: false,
+                errorOnExist: true,
+                force: false,
+                verbatimSymlinks: true,
+                filter: skipFolderLinksOnWindows(source.workspacePath, windowsFolderLinks),
+              }),
+            );
+            if (sourceAvatar) {
+              yield* storedIO(() => mkdir(stagedAvatarDirectory, { recursive: true, mode: 0o700 }));
+              const extension = avatarFileExtension(sourceAvatar.mimeType);
+              const avatarCopy = join(stagedAvatarDirectory, `${sourceAvatar.version}.${extension}`);
+              stagedAvatarPath = avatarCopy;
+              yield* storedIO(() => copyFile(sourceAvatar.path, avatarCopy));
+              record.avatarUrl = avatarImageUrl("agent", record.id, sourceAvatar.version, sourceAvatar.mimeType);
             }
-          }),
+            if (
+              duplicationProfileSignature(source) !== sourceProfileSignature ||
+              (yield* workspaceMetadataFingerprintEffect(source.workspacePath)) !== sourceWorkspaceManifest ||
+              (stagedAvatarPath ? yield* fileFingerprintEffect(stagedAvatarPath) : null) !== sourceAvatarSignature ||
+              (sourceAvatar ? yield* fileFingerprintEffect(sourceAvatar.path) : null) !== sourceAvatarSignature
+            ) {
+              throw new Error(sourceText("error.agent.changedWhileDuplicating"));
+            }
+            yield* rewriteInternalWorkspaceSymlinksEffect(source.workspacePath, stagedWorkspace, record.workspacePath);
+            yield* copyFolderLinksEffect(
+              windowsFolderLinks,
+              source.workspacePath,
+              stagedWorkspace,
+              record.workspacePath,
+            );
+            this.#requireRoomForAgent();
+            record.name = duplicateAgentName(source.name, this.#state.agents);
+            yield* renameCopiedFolderEffect(stagedWorkspace, record.workspacePath);
+            if (sourceAvatar) yield* renameCopiedFolderEffect(stagedAvatarDirectory, avatarDirectory);
+            this.#state.agents.unshift(record);
+            try {
+              this.#persist("agent.duplicated");
+            } catch (error) {
+              this.#state.agents = this.#state.agents.filter((candidate) => candidate.id !== record.id);
+              throw error;
+            }
+            return { ...record };
+          } catch (cause) {
+            return yield* new StoredStateFailure({ cause });
+          }
+        }),
+      );
+      if (Result.isFailure(attempt1)) {
+        const error = attempt1.failure.cause;
+        yield* Effect.all(
+          [
+            storedIO(() => rm(stagedWorkspace, { recursive: true, force: true })),
+            storedIO(() => rm(record.workspacePath, { recursive: true, force: true })),
+            storedIO(() => rm(stagedAvatarDirectory, { recursive: true, force: true })),
+            storedIO(() => rm(avatarDirectory, { recursive: true, force: true })),
+            storedIO(() => rm(duplicationMarker, { force: true })),
+          ],
+          { concurrency: "unbounded" },
         );
-        if (Result.isFailure(attempt1)) {
-          const error = attempt1.failure.cause;
-          yield* Effect.all(
-            [
-              storedIO(() => rm(stagedWorkspace, { recursive: true, force: true })),
-              storedIO(() => rm(record.workspacePath, { recursive: true, force: true })),
-              storedIO(() => rm(stagedAvatarDirectory, { recursive: true, force: true })),
-              storedIO(() => rm(avatarDirectory, { recursive: true, force: true })),
-              storedIO(() => rm(duplicationMarker, { force: true })),
-            ],
-            { concurrency: "unbounded" },
-          );
-          throw error;
-        } else {
-          return attempt1.success;
-        }
+        throw error;
       }
+      return attempt1.success;
     } catch (cause) {
       return yield* new StoredStateFailure({ cause });
     }
@@ -845,6 +860,16 @@ export class AgentStore {
         if (input.memory) delete next.memory;
         else next.memory = false;
       }
+      if (input.autoContinue !== undefined) {
+        if (!isBoolean(input.autoContinue)) throw new Error("Invalid auto continue value.");
+        if (input.autoContinue) delete next.autoContinue;
+        else next.autoContinue = false;
+      }
+      if (input.compactChatsAt === null) delete next.compactChatsAt;
+      else if (input.compactChatsAt !== undefined) {
+        if (!isAgentCompactionSize(input.compactChatsAt)) throw new Error("Invalid agent compaction size.");
+        next.compactChatsAt = input.compactChatsAt;
+      }
       if (input.memorySource === null) delete next.memorySource;
       else if (input.memorySource !== undefined) {
         if (!isAgentMemorySource(input.memorySource)) throw new Error("Invalid memory source.");
@@ -1014,9 +1039,17 @@ export class AgentStore {
 
   setMarketplaceSource(agentId: string, source: NonNullable<AgentSummary["marketplaceSource"]>): AgentSummary {
     const agent = this.#requireAgent(agentId);
+    const { marketplaceSource: previousSource, updatedAt: previousUpdatedAt } = agent;
     agent.marketplaceSource = structuredClone(source);
     agent.updatedAt = new Date().toISOString();
-    this.#persist("agent.marketplace-source-updated");
+    try {
+      this.#persist("agent.marketplace-source-updated");
+    } catch (error) {
+      if (previousSource === undefined) delete agent.marketplaceSource;
+      else agent.marketplaceSource = previousSource;
+      agent.updatedAt = previousUpdatedAt;
+      throw error;
+    }
     return { ...agent, marketplaceSource: structuredClone(source) };
   }
 
@@ -1058,7 +1091,7 @@ export class AgentStore {
       yield* writeFileAtomically(target, image.bytes).pipe(
         Effect.mapError(({ cause }) => new StoredStateFailure({ cause })),
       );
-      agent.avatarUrl = agentAvatarUrl(agent.id, version, image.mimeType);
+      agent.avatarUrl = avatarImageUrl("agent", agent.id, version, image.mimeType);
       agent.updatedAt = new Date().toISOString();
       try {
         this.#persist("agent.avatar-updated");
@@ -1078,7 +1111,7 @@ export class AgentStore {
   resolveAvatar(agentId: string): { path: string; mimeType: AvatarImageInput["mimeType"]; version: string } | null {
     const agent = this.#requireAgent(agentId);
     if (!agent.avatarUrl) return null;
-    const parsed = parseAgentAvatarUrl(agent.avatarUrl, agent.id);
+    const parsed = parseAvatarImageUrl(agent.avatarUrl, "agent", agent.id);
     if (!parsed) return null;
     const extension = avatarFileExtension(parsed.mimeType);
     return {
@@ -1088,36 +1121,83 @@ export class AgentStore {
     };
   }
 
+  agentForDeletion(id: string): AgentSummary | undefined {
+    const agent = this.get(id);
+    if (agent?.setupGuide) throw new Error(sourceText("error.agent.setupGuideProtected"));
+    return agent;
+  }
+
   deleteAgent = Effect.fn("AgentStore.deleteAgent")(function* (
     this: AgentStore,
     id: string,
+    reason: "delete" | "rollback-creation" = "delete",
   ): Effect.fn.Return<AgentSummary | null, StoredStateFailure> {
     try {
       validateAgentId(id);
-      const agent = this.#state.agents.find((candidate) => candidate.id === id);
-      for (const path of [
-        join(this.#avatarsRoot, id),
-        `${join(this.#avatarsRoot, id)}.openbot-stage`,
-        join(this.#agentsRoot, id),
-        `${join(this.#agentsRoot, id)}.openbot-stage`,
-      ]) {
-        yield* storedIO(() => removeAgentFiles(path));
-      }
+      const agent = reason === "rollback-creation" ? this.get(id) : this.agentForDeletion(id);
+      yield* waitForHeldAgentFiles(this.#removeAgentFolders(id));
+      return yield* this.#removeAgentRecord(id, agent);
+    } catch (cause) {
+      return yield* new StoredStateFailure({ cause });
+    }
+  }, Effect.uninterruptible).bind(this);
+
+  deleteAgentBeforeItsFolder = Effect.fn("AgentStore.deleteAgentBeforeItsFolder")(function* (
+    this: AgentStore,
+    id: string,
+    providers: LeftAgentFolder["providers"],
+  ) {
+    yield* storedSync(() => validateAgentId(id));
+    const agent = this.get(id);
+    const workspacePath = agent?.workspacePath ?? null;
+    return yield* this.#creationQueue.withPermit(
+      this.leftFolders
+        .save({ agentId: id, workspacePath, providers, noticeShown: false })
+        .pipe(Effect.andThen(this.#removeAgentRecord(id, agent))),
+    );
+  }, Effect.uninterruptible).bind(this);
+
+  removeLeftFolder({ agentId, noticeShown }: LeftAgentFolder): Effect.Effect<void, StoredStateFailure> {
+    const removal = this.#creationQueue.withPermit(
+      Effect.suspend(() => (this.has(agentId) ? Effect.void : this.#removeAgentFolders(agentId))).pipe(
+        Effect.andThen(this.leftFolders.forget(agentId)),
+        Effect.uninterruptible,
+      ),
+    );
+    return noticeShown ? removal : waitForHeldAgentFiles(removal);
+  }
+
+  readonly #removeAgentFolders = Effect.fn("AgentStore.removeAgentFolders")(function* (this: AgentStore, id: string) {
+    const legacyId = this.#unclaimedLegacyId(id);
+    for (const path of [
+      join(this.#avatarsRoot, id),
+      `${join(this.#avatarsRoot, id)}.openbot-stage`,
+      join(this.#agentsRoot, id),
+      `${join(this.#agentsRoot, id)}.openbot-stage`,
+      join(this.#legacyAgentsRoot, id),
+      ...(legacyId === null ? [] : [join(this.#avatarsRoot, legacyId), join(this.#legacyAgentsRoot, legacyId)]),
+    ])
+      yield* storedIO(() => removeAgentFiles(path));
+  });
+
+  readonly #removeAgentRecord = Effect.fn("AgentStore.removeAgentRecord")(function* (
+    this: AgentStore,
+    id: string,
+    agent: AgentSummary | undefined,
+  ): Effect.fn.Return<AgentSummary | null, StoredStateFailure> {
+    try {
       yield* storedIO(() => rm(this.#duplicationMarkerPath(id), { force: true }));
-      const legacyPaths = [join(this.#legacyAgentsRoot, id)];
-      const legacyId = this.#unclaimedLegacyId(id);
-      if (legacyId !== null) {
-        legacyPaths.push(join(this.#avatarsRoot, legacyId), join(this.#legacyAgentsRoot, legacyId));
-      }
-      for (const path of legacyPaths) yield* storedIO(() => removeAgentFiles(path));
+      yield* this.studioHistory.remove(id);
+      yield* this.studioAppData.remove(id);
       const remaining = this.#state.agents.filter((candidate) => candidate.id !== id);
       this.#database.hardDeleteAgent(`agents:hard-delete:${randomUUID()}`, id, agent?.threadId ?? null, remaining);
       this.#state.agents = remaining;
       return agent ? { ...agent } : null;
     } catch (cause) {
+      this.studioAppData.reopen(id);
       return yield* new StoredStateFailure({ cause });
     }
-  }, Effect.uninterruptible).bind(this);
+  });
 
   existing = Effect.fn("AgentStore.existing")(function* (this: AgentStore, id: string) {
     return yield* storedSync(() => this.#requireAgent(id)).pipe(Effect.flatMap(prepareWorkspace));
@@ -1199,29 +1279,16 @@ export class AgentStore {
         }
         return false;
       }
-      {
-        const attempt2 = yield* Effect.result(
-          Effect.gen({ self: this }, function* () {
-            try {
-              yield* storedIO(() => rename(legacyPath, targetPath));
-              if (agent.workspacePath === targetPath) return false;
-              agent.workspacePath = targetPath;
-              return true;
-            } catch (cause) {
-              return yield* new StoredStateFailure({ cause });
-            }
-          }),
-        );
-        if (Result.isFailure(attempt2)) {
-          const error = attempt2.failure.cause;
-          logger.warn("Could not move an agent workspace to its new directory.", toLogValue(error));
-          if (agent.workspacePath === legacyPath) return false;
-          agent.workspacePath = legacyPath;
-          return true;
-        } else {
-          return attempt2.success;
-        }
+      const moved = yield* Effect.result(storedIO(() => rename(legacyPath, targetPath)));
+      if (Result.isFailure(moved)) {
+        logger.warn("Could not move an agent workspace to its new directory.", toLogValue(moved.failure.cause));
+        if (agent.workspacePath === legacyPath) return false;
+        agent.workspacePath = legacyPath;
+        return true;
       }
+      if (agent.workspacePath === targetPath) return false;
+      agent.workspacePath = targetPath;
+      return true;
     } catch (cause) {
       return yield* new StoredStateFailure({ cause });
     }
@@ -1296,7 +1363,7 @@ export class AgentStore {
   ): Effect.fn.Return<void, StoredStateFailure> {
     try {
       if (!agent.avatarUrl) return;
-      const parsed = parseAgentAvatarUrl(agent.avatarUrl, agent.id);
+      const parsed = parseAvatarImageUrl(agent.avatarUrl, "agent", agent.id);
       if (!parsed) return;
       const name = `${parsed.version}.${avatarFileExtension(parsed.mimeType)}`;
       {
@@ -1539,16 +1606,16 @@ export class AgentStore {
     id: string,
   ): Effect.fn.Return<void, StoredStateFailure> {
     try {
-      const apply = this.stageDeletedPreview(id, "");
+      const apply = this.stagePreview(id, "");
       apply?.();
     } catch (cause) {
       return yield* new StoredStateFailure({ cause });
     }
   }, Effect.uninterruptible).bind(this);
 
-  stageDeletedPreview(id: string, replacement: string, expected?: string): (() => void) | undefined {
+  stagePreview(id: string, replacement: string, expected?: string): (() => void) | undefined {
     const agent = this.#requireAgent(id);
-    if (expected !== undefined && agent.preview !== previewText(expected)) return;
+    if (expected !== undefined && !isPreviewOf(agent.preview, expected)) return;
     const preview = previewText(replacement);
     if (preview === agent.preview) return;
     const agents = this.#state.agents.map((item) => (item === agent ? { ...agent, preview } : item));
@@ -1562,52 +1629,49 @@ export class AgentStore {
     this: AgentStore,
   ): Effect.fn.Return<StoredState, StoredStateFailure> {
     try {
-      {
-        const attempt8 = yield* Effect.result(
-          Effect.gen({ self: this }, function* () {
-            try {
-              const contents = yield* storedIO(() => readFile(this.#statePath, "utf8"));
-              if (isEmptyStoredFile(contents)) {
-                const empty: StoredState = { version: 2, examplesInitialized: false, agents: [] };
-                return empty;
-              }
-              const parsed = parseStoredJson(this.#statePath, contents, (value) => (isRecord(value) ? value : null));
-              const stored = isRecord(parsed) ? parsed[LEGACY_AGENTS_STATE_KEY] : null;
-              if (!isRecord(parsed) || !isBoolean(parsed.examplesInitialized) || !Array.isArray(stored)) {
-                throw new Error(sourceText("error.agent.stateCorrupt"));
-              }
-              if (stored.some((agent) => isRecord(agent) && "role" in agent)) {
-                throw new Error(sourceText("error.agent.oldRoleField"));
-              }
-
-              let agents: StoredAgent[];
-              if (parsed.version === 1 && stored.every(isLegacyStoredAgent)) {
-                agents = stored.map(migrateLegacyAgent);
-              } else if (parsed.version === 2 && stored.every(isStoredAgent)) {
-                agents = stored.map(normalizeStoredAgent);
-              } else {
-                throw new Error(sourceText("error.agent.stateCorrupt"));
-              }
-              if (new Set(agents.map((agent) => agent.id)).size !== agents.length) {
-                throw new Error(sourceText("error.agent.duplicateIds"));
-              }
-              const state: StoredState = { version: 2, examplesInitialized: parsed.examplesInitialized, agents };
-              return state;
-            } catch (cause) {
-              return yield* new StoredStateFailure({ cause });
+      const attempt8 = yield* Effect.result(
+        Effect.gen({ self: this }, function* () {
+          try {
+            const contents = yield* storedIO(() => readFile(this.#statePath, "utf8"));
+            if (isEmptyStoredFile(contents)) {
+              const empty: StoredState = { version: 2, examplesInitialized: false, agents: [] };
+              return empty;
             }
-          }),
-        );
-        if (Result.isFailure(attempt8)) {
-          const error = attempt8.failure.cause;
-          if (isRecord(error) && error.code === "ENOENT") {
-            return { version: 2, examplesInitialized: false, agents: [] };
+            const parsed = parseStoredJson(this.#statePath, contents, (value) => (isRecord(value) ? value : null));
+            const stored = isRecord(parsed) ? parsed[LEGACY_AGENTS_STATE_KEY] : null;
+            if (!isRecord(parsed) || !isBoolean(parsed.examplesInitialized) || !Array.isArray(stored)) {
+              throw new Error(sourceText("error.agent.stateCorrupt"));
+            }
+            if (stored.some((agent) => isRecord(agent) && "role" in agent)) {
+              throw new Error(sourceText("error.agent.oldRoleField"));
+            }
+
+            let agents: StoredAgent[];
+            if (parsed.version === 1 && stored.every(isLegacyStoredAgent)) {
+              agents = stored.map(migrateLegacyAgent);
+            } else if (parsed.version === 2 && stored.every(isStoredAgent)) {
+              agents = stored.map(normalizeStoredAgent);
+            } else {
+              throw new Error(sourceText("error.agent.stateCorrupt"));
+            }
+            if (new Set(agents.map((agent) => agent.id)).size !== agents.length) {
+              throw new Error(sourceText("error.agent.duplicateIds"));
+            }
+            const state: StoredState = { version: 2, examplesInitialized: parsed.examplesInitialized, agents };
+            return state;
+          } catch (cause) {
+            return yield* new StoredStateFailure({ cause });
           }
-          throw error;
-        } else {
-          return attempt8.success;
+        }),
+      );
+      if (Result.isFailure(attempt8)) {
+        const error = attempt8.failure.cause;
+        if (isRecord(error) && error.code === "ENOENT") {
+          return { version: 2, examplesInitialized: false, agents: [] };
         }
+        throw error;
       }
+      return attempt8.success;
     } catch (cause) {
       return yield* new StoredStateFailure({ cause });
     }
@@ -1970,6 +2034,7 @@ function isStoredAgent(value: unknown): value is PersistedStoredAgent {
   if (!isRecord(value) || !isStoredAgentBase(value)) return false;
   const record = value;
   return (
+    (record.setupGuide === undefined || record.setupGuide === true) &&
     (record.provider === undefined || isOneOf(AGENT_PROVIDERS, record.provider)) &&
     (record.sessionSettingOverrides === undefined || isAgentSessionSettingOverrides(record.sessionSettingOverrides)) &&
     (record.sessionSettingResets === undefined || isAgentSessionSettingResets(record.sessionSettingResets)) &&
@@ -1981,6 +2046,8 @@ function isStoredAgent(value: unknown): value is PersistedStoredAgent {
     (record.allowNewChat === undefined || isBoolean(record.allowNewChat)) &&
     (record.quickAcknowledgement === undefined || isBoolean(record.quickAcknowledgement)) &&
     (record.memory === undefined || record.memory === false) &&
+    (record.autoContinue === undefined || record.autoContinue === false) &&
+    (record.compactChatsAt === undefined || isAgentCompactionSize(record.compactChatsAt)) &&
     (record.memorySource === undefined || isAgentMemorySource(record.memorySource)) &&
     (record.ownBrowserSession === undefined || isBoolean(record.ownBrowserSession)) &&
     (record.browserProfileId === undefined || isBrowserProfileId(record.browserProfileId)) &&
@@ -2058,6 +2125,14 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
       ? value.quickAcknowledgement
       : reset("quickAcknowledgement", undefined);
   const memory = value.memory === undefined || value.memory === false ? value.memory : reset("memory", undefined);
+  const autoContinue =
+    value.autoContinue === undefined || value.autoContinue === false
+      ? value.autoContinue
+      : reset("autoContinue", undefined);
+  const compactChatsAt =
+    value.compactChatsAt === undefined || isAgentCompactionSize(value.compactChatsAt)
+      ? value.compactChatsAt
+      : reset("compactChatsAt", undefined);
   const memorySource =
     value.memorySource === undefined || isAgentMemorySource(value.memorySource)
       ? value.memorySource
@@ -2139,6 +2214,7 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
       : reset("sessionSettingOverrides", undefined);
   const agent: PersistedStoredAgent = {
     id,
+    ...(value.setupGuide === true ? { setupGuide: true } : {}),
     name: isString(value.name) ? value.name : reset("name", titleFromId(id)),
     title: isString(value.title) ? value.title : reset("title", ""),
     description: isString(value.description) ? value.description : reset("description", ""),
@@ -2167,6 +2243,8 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     ...(allowNewChat === undefined ? {} : { allowNewChat }),
     ...(quickAcknowledgement === undefined ? {} : { quickAcknowledgement }),
     ...(memory === undefined ? {} : { memory }),
+    ...(autoContinue === undefined ? {} : { autoContinue }),
+    ...(compactChatsAt === undefined ? {} : { compactChatsAt }),
     ...(memorySource === undefined ? {} : { memorySource }),
     ...(ownBrowserSession === undefined ? {} : { ownBrowserSession }),
     ...(browserProfileId === undefined ? {} : { browserProfileId }),
@@ -2270,7 +2348,8 @@ function normalizeStoredAgent(agent: PersistedStoredAgent): StoredAgent {
     provider: agent.provider ?? providerForLegacyModel(agent.model),
     access: agent.access ?? DEFAULT_AGENT_ACCESS,
     computerUse: agent.computerUse ?? true,
-    avatarUrl: isString(agent.avatarUrl) && parseAgentAvatarUrl(agent.avatarUrl, agent.id) ? agent.avatarUrl : null,
+    avatarUrl:
+      isString(agent.avatarUrl) && parseAvatarImageUrl(agent.avatarUrl, "agent", agent.id) ? agent.avatarUrl : null,
     ...(agent.marketplaceSource === undefined
       ? {}
       : { marketplaceSource: normalizeMarketplaceSource(agent.marketplaceSource) }),
@@ -2289,41 +2368,11 @@ function normalizeMarketplaceSource(value: unknown): NonNullable<StoredAgent["ma
     version: value.version,
     skillIds: stringList(value.skillIds),
     routineIds: stringList(value.routineIds),
+    ...(isAgentMarketplaceProfile(value.profile) ? { profile: structuredClone(value.profile) } : {}),
   };
 }
 
 function stringList(value: unknown): string[] {
   if (!Array.isArray(value) || !value.every(isString)) throw new Error("The stored marketplace source is invalid.");
   return [...value];
-}
-
-function agentAvatarUrl(agentId: string, version: string, mimeType: string): string {
-  const url = new URL(`openbot-avatar://agent/${encodeURIComponent(agentId)}`);
-  url.searchParams.set("v", version);
-  url.searchParams.set("type", mimeType);
-  return url.toString();
-}
-
-function parseAgentAvatarUrl(
-  value: string,
-  expectedAgentId: string,
-): { version: string; mimeType: AvatarImageInput["mimeType"] } | null {
-  try {
-    const url = new URL(value);
-    const agentId = decodeURIComponent(url.pathname.split("/").filter(Boolean)[0] ?? "");
-    const version = url.searchParams.get("v") ?? "";
-    const mimeType = url.searchParams.get("type") ?? "";
-    if (
-      url.protocol !== "openbot-avatar:" ||
-      url.hostname !== "agent" ||
-      agentId !== expectedAgentId ||
-      !isUuidV4(version) ||
-      !isAvatarMimeType(mimeType)
-    ) {
-      return null;
-    }
-    return { version, mimeType };
-  } catch {
-    return null;
-  }
 }

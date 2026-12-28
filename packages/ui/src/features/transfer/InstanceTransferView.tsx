@@ -28,7 +28,6 @@ import {
   SlidingTabs,
   Sparkles,
   SwitchField,
-  TriangleAlert,
   Upload,
 } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
@@ -36,6 +35,8 @@ import { createMemo, createSignal, createUniqueId, For, onCleanup, Show, untrack
 import { RollingPrice } from "../../rolling-price";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
+import { agentTint } from "../agents/agent-tint";
+import { ImportAlert, ImportNotes, toggled } from "../import/import-parts";
 
 export type InstanceTransferScreen = "home" | "export" | "import";
 export type InstanceExportPhase = "options" | "exporting" | "saved";
@@ -56,12 +57,14 @@ export interface InstanceTransferViewProps {
   screen: InstanceTransferScreen;
   onScreenChange: (screen: InstanceTransferScreen) => void;
   summary: InstanceTransferSummary | null;
+  restoredExportOptions?: InstanceExportOptions | null | undefined;
   exportPhase: InstanceExportPhase;
   exportFileName: string | null;
   exportWarnings: string[];
   exportError: string | null;
   exportProgress?: TransferUploadState | null | undefined;
   onExport: (options: InstanceExportOptions) => void;
+  onReloadSummary?: (() => void) | undefined;
   historyAvailable?: boolean | undefined;
   fullCopyAvailable?: boolean | undefined;
   onShowExport?: (() => void) | undefined;
@@ -155,11 +158,28 @@ type ExportPart = "settings" | "history" | "channels" | "files" | "preferences";
 
 const TEMPLATE_PARTS: ReadonlySet<ExportPart> = new Set(["settings"]);
 
+function exportedParts(options: InstanceExportOptions): ReadonlySet<ExportPart> {
+  return new Set<ExportPart>([
+    ...(options.includeSettings ? (["settings"] as const) : []),
+    ...(options.includeHistory ? (["history"] as const) : []),
+    ...(options.includeChannelMessages ? (["channels"] as const) : []),
+    ...(options.includeFiles ? (["files"] as const) : []),
+    ...(options.includeServerPreferences ? (["preferences"] as const) : []),
+  ]);
+}
+
+function agentsLeftOut(options: InstanceExportOptions, summary: InstanceTransferSummary | null): ReadonlySet<string> {
+  const exported = new Set(options.agentIds);
+  return new Set((summary?.agents ?? []).map((agent) => agent.id).filter((id) => !exported.has(id)));
+}
+
 function ExportScreen(props: InstanceTransferViewProps) {
   const { t, format } = useText();
-  const [excluded, setExcluded] = createSignal<ReadonlySet<string>>(new Set());
+  const restored = untrack(() => props.restoredExportOptions);
+  const leftOut = untrack(() => (restored ? agentsLeftOut(restored, props.summary) : new Set<string>()));
+  const [excluded, setExcluded] = createSignal<ReadonlySet<string>>(leftOut);
   const [choosing, setChoosing] = createSignal(false);
-  const [parts, setParts] = createSignal<ReadonlySet<ExportPart>>(TEMPLATE_PARTS);
+  const [parts, setParts] = createSignal<ReadonlySet<ExportPart>>(restored ? exportedParts(restored) : TEMPLATE_PARTS);
   const agents = () => props.summary?.agents ?? [];
   const selected = createMemo(() => agents().filter((agent) => !excluded().has(agent.id)));
   const busy = () => props.exportPhase === "exporting";
@@ -250,7 +270,7 @@ function ExportScreen(props: InstanceTransferViewProps) {
       <Show when={props.exportError}>
         {(error) => <TransferAlert title={t("settings.transfer.export.failed")} description={error()} />}
       </Show>
-      <Show when={props.summary} fallback={<p class="agent-import-lede">{t("settings.transfer.loading")}</p>}>
+      <Show when={props.summary} fallback={<SummaryPending {...props} />}>
         <div class="instance-transfer-meter">
           <div class="instance-transfer-meter-head">
             <RollingPrice value={fileBytes()} format={format.fileSize} class="instance-transfer-meter-total" />
@@ -317,6 +337,7 @@ function ExportScreen(props: InstanceTransferViewProps) {
               key: agent.id,
               name: agent.name,
               avatar: <AgentAvatar agent={agent} class="storage-row-avatar" />,
+              tint: agentTint(agent),
               skillCount: agent.skillCount,
               routineCount: agent.routineCount,
               memoryCount: agent.memoryCount,
@@ -326,7 +347,7 @@ function ExportScreen(props: InstanceTransferViewProps) {
             }))}
             excluded={excluded()}
             disabled={busy()}
-            onToggle={(key, include) => setExcluded(toggled(excluded(), key, include))}
+            onToggle={(key, include) => setExcluded(toggled(excluded(), key, !include))}
           />
         </Show>
         <NotMoved />
@@ -378,7 +399,7 @@ function ExportSaved(props: {
         <p class="storage-message-description">{props.fileName}</p>
       </Show>
       <Show when={props.warnings.length > 0}>
-        <TransferNotes title={t("settings.transfer.result.warnings")} notes={props.warnings} />
+        <ImportNotes title={t("settings.transfer.result.warnings")} notes={props.warnings} />
       </Show>
       <ol class="agent-import-steps">
         <li class="agent-import-step">
@@ -506,7 +527,7 @@ function ImportReview(props: {
         {(error) => <TransferAlert title={t("settings.transfer.import.failed")} description={error()} />}
       </Show>
       <Show when={props.preview.warnings.length > 0}>
-        <TransferNotes title={t("settings.transfer.import.warnings")} notes={props.preview.warnings} />
+        <ImportNotes title={t("settings.transfer.import.warnings")} notes={props.preview.warnings} />
       </Show>
       <Show when={props.preview.agents.length > 0}>
         <AgentChecklist
@@ -515,6 +536,7 @@ function ImportReview(props: {
             key: agent.key,
             name: agent.name,
             avatar: <AgentAvatar seed={agent.key} url={agent.avatarUrl} class="storage-row-avatar" />,
+            tint: agentTint({ avatarSeed: agent.key, avatarHue: null, avatarUrl: agent.avatarUrl }),
             skillCount: agent.skillCount,
             routineCount: agent.routineCount,
             memoryCount: agent.memoryCount,
@@ -524,7 +546,7 @@ function ImportReview(props: {
           }))}
           excluded={excluded()}
           disabled={props.importing}
-          onToggle={(key, include) => setExcluded(toggled(excluded(), key, include))}
+          onToggle={(key, include) => setExcluded(toggled(excluded(), key, !include))}
         />
       </Show>
       <Show when={props.preview.hasSettings}>
@@ -630,13 +652,13 @@ function ImportResult(props: {
         </section>
       </Show>
       <Show when={props.result.skipped.length > 0}>
-        <TransferNotes
+        <ImportNotes
           title={t("settings.transfer.result.notImported")}
           notes={props.result.skipped.map((entry) => `${entry.name}: ${entry.reason}`)}
         />
       </Show>
       <Show when={props.result.warnings.length > 0}>
-        <TransferNotes title={t("settings.transfer.result.warnings")} notes={props.result.warnings} />
+        <ImportNotes title={t("settings.transfer.result.warnings")} notes={props.result.warnings} />
       </Show>
       <div class="agent-import-actions instance-transfer-start">
         <Button type="button" variant="secondary" onClick={() => props.onDone()}>
@@ -695,6 +717,7 @@ interface ChecklistAgent {
   key: string;
   name: string;
   avatar: JSX.Element;
+  tint: string | undefined;
   skillCount: number;
   routineCount: number;
   memoryCount: number;
@@ -721,6 +744,7 @@ function AgentChecklist(props: {
               <Checkbox
                 id={`${id}-${agent.key}`}
                 checked={!props.excluded.has(agent.key)}
+                tint={agent.tint}
                 disabled={props.disabled}
                 aria-label={t("settings.transfer.includeAgent", { name: agent.name })}
                 onChange={(event) => props.onToggle(agent.key, event.currentTarget.checked)}
@@ -857,32 +881,25 @@ export function TransferUploadProgress(props: { progress: TransferUploadState; d
   );
 }
 
-export function TransferAlert(props: { title: string; description: string }) {
+function SummaryPending(props: Pick<InstanceTransferViewProps, "exportError" | "onReloadSummary">) {
+  const { t } = useText();
   return (
-    <div class="storage-message" role="alert">
-      <TriangleAlert class="storage-message-icon" aria-hidden="true" />
-      <div>
-        <p class="storage-message-title">{props.title}</p>
-        <Show when={props.description !== props.title}>
-          <p class="storage-message-description">{props.description}</p>
-        </Show>
-      </div>
-    </div>
+    <Show
+      when={props.exportError ? props.onReloadSummary : undefined}
+      fallback={<p class="agent-import-lede">{t("settings.transfer.loading")}</p>}
+    >
+      {(reload) => (
+        <Button type="button" size="sm" variant="outline" onClick={() => reload()()}>
+          {t("common.tryAgain")}
+        </Button>
+      )}
+    </Show>
   );
 }
 
-export function TransferNotes(props: { title: string; notes: readonly string[] }) {
-  const { sourceText } = useText();
+export function TransferAlert(props: { title: string; description: string }) {
   return (
-    <div class="storage-message">
-      <TriangleAlert class="storage-message-icon" aria-hidden="true" />
-      <div>
-        <p class="storage-message-title">{props.title}</p>
-        <ul class="agent-import-notes">
-          <For each={props.notes}>{(note) => <li class="storage-message-description">{sourceText(note)}</li>}</For>
-        </ul>
-      </div>
-    </div>
+    <ImportAlert title={props.title} description={props.description === props.title ? undefined : props.description} />
   );
 }
 
@@ -894,13 +911,6 @@ function contentsLabel(agent: ChecklistAgent, t: AppTranslate): string {
   ];
   if (agent.fileCount > 0) parts.push(t("import.count.file", { count: agent.fileCount }));
   return parts.join(" · ");
-}
-
-function toggled(set: ReadonlySet<string>, key: string, include: boolean): ReadonlySet<string> {
-  const next = new Set(set);
-  if (include) next.delete(key);
-  else next.add(key);
-  return next;
 }
 
 function formatDate(value: string, format: AppFormat): string {
