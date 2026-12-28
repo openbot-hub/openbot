@@ -94,6 +94,14 @@ interface FilePreviewPanelProps {
   onClose: () => void;
 }
 
+function isNotSharedBuffer(bytes: Uint8Array): bytes is Uint8Array<ArrayBuffer> {
+  return typeof SharedArrayBuffer === "undefined" || !(bytes.buffer instanceof SharedArrayBuffer);
+}
+
+function previewBlobBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  return isNotSharedBuffer(bytes) ? bytes : new Uint8Array(bytes);
+}
+
 export default function FilePreviewPanel(props: FilePreviewPanelProps) {
   const { t, format } = useText();
   const [panelWidth, setPanelWidth] = createSignal(props.readWidth());
@@ -228,7 +236,7 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
         setPreviewUrl(preview.directUrl || null);
         return;
       }
-      const blob = new Blob([new Uint8Array(preview.bytes).buffer], { type: preview.mimeType });
+      const blob = new Blob([previewBlobBytes(preview.bytes)], { type: preview.mimeType });
       if (preview.kind === "image") {
         let current = true;
         setPreviewUrl(null);
@@ -239,7 +247,9 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
         reader.readAsDataURL(blob);
         return () => {
           current = false;
+          reader.onload = null;
           reader.abort();
+          setPreviewUrl(null);
         };
       }
       const url = URL.createObjectURL(blob);
