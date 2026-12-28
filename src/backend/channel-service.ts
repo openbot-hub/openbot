@@ -136,6 +136,7 @@ export interface ChannelHooks {
   quietTurn?(turnId: string): boolean;
   channelNote?(turnId: string, messageId: string): "result" | "pending" | "running" | null;
   loadedSnapshot?(threadId: string): ConversationSnapshot | undefined;
+  selfStartedOrigins?(turnId: string): readonly string[] | null;
   forgetThread?(threadId: string): Effect.Effect<void, ChannelOperationError>;
   removeFromSidebar?(channelId: string): Effect.Effect<void>;
   steersWhenBusy?(agentId: string): boolean;
@@ -1343,6 +1344,7 @@ export class ChannelService {
       const cancelled = descendants(tasks, selected.rootTaskId);
       const result = yield* this.#cancelTasks(channel, cancelled, operationId);
       yield* this.#settleUnconfirmedStarts(channel.id, cancelled);
+      yield* this.#stopSelfStartedWork(channel.id, cancelled);
       return result;
     }
     if (command.type === "reassign") {
@@ -1374,7 +1376,8 @@ export class ChannelService {
     const result = yield* channelSync(() => this.store.update(channel, { tasks: updated }, operationId));
     this.publish(channel.id);
     yield* this.interruptTasks(channel.id, affected);
-    if (command.type !== "stop") yield* this.#settleUnconfirmedStarts(channel.id, affected);
+    if (command.type === "stop") yield* this.#stopSelfStartedWork(channel.id, affected);
+    else yield* this.#settleUnconfirmedStarts(channel.id, affected);
     yield* this.wake(channel.id);
     return result;
   });
@@ -5002,6 +5005,40 @@ export class ChannelService {
       }
     }
   });
+
+  readonly #stopSelfStartedWork = Effect.fn("ChannelService.stopSelfStartedWork")(function* (
+    this: ChannelService,
+    channelId: string,
+    tasks: readonly ChannelTask[],
+  ) {
+    yield* Effect.forEach(
+      new Set(tasks.flatMap((task) => task.ownerAgentId ?? [])),
+      (agentId) =>
+        channelSync(() => this.#selfStartedTurn(channelId, agentId, tasks)).pipe(
+          Effect.flatMap((turn) => (turn ? this.hooks.interrupt(agentId, turn.id, turn.threadId) : Effect.void)),
+          Effect.catch((failure) => Effect.sync(() => this.hooks.error(failure.cause))),
+        ),
+      { concurrency: "unbounded", discard: true },
+    );
+  });
+
+  #selfStartedTurn(
+    channelId: string,
+    agentId: string,
+    tasks: readonly ChannelTask[],
+  ): { id: string; threadId: string } | null {
+    if (this.store.agentAssignments(channelId, agentId).length === 0) return null;
+    const { threadId } = this.store.context(channelId, agentId);
+    const id = this.hooks.loadedSnapshot?.(threadId)?.activeTurnId;
+    const origins = id ? this.hooks.selfStartedOrigins?.(id) : null;
+    if (!id || !origins) return null;
+    const continuesOtherTask = origins.some((origin) => {
+      const taskId = this.store.turnAssignment(channelId, agentId, origin)?.taskId;
+      const task = taskId === undefined ? undefined : this.store.task(channelId, taskId);
+      return task && !terminal(task) && !stopped(task) && !tasks.some((item) => item.id === task.id);
+    });
+    return continuesOtherTask ? null : { id, threadId };
+  }
 
   private requireMember(channel: Channel, agentId: string): void {
     if (

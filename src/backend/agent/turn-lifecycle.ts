@@ -1158,6 +1158,10 @@ export class TurnLifecycle {
     );
   }
 
+  selfStartedOrigins(turnId: string): readonly string[] | null {
+    return this.selfStartedTurn(turnId) ? (this.#runningTurns.get(turnId)?.continues ?? []) : null;
+  }
+
   hasThreadBackgroundWork(agentId: string, threadId: string): boolean {
     const matches = (id: string) => this.#conversation.publicThreadId(agentId, id) === threadId;
     for (const [id, work] of this.#waitingThreads) if (work.agentId === agentId && matches(id)) return true;
