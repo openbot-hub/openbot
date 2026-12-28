@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { isDeepStrictEqual } from "node:util";
 import type { ConversationMessage, ConversationSnapshot, ImageGenerationInfo } from "@openbot/contracts/ipc";
 import {
   mergeImageGenerationInfo,
@@ -926,14 +925,6 @@ export function mergeImportedMessage(
   };
 }
 
-function isOmittedJsonValue(value: unknown): boolean {
-  return value === undefined || typeof value === "function" || typeof value === "symbol";
-}
-
-function hasToJson(value: DynamicRecord | readonly unknown[]): boolean {
-  return "toJSON" in value && typeof value.toJSON === "function";
-}
-
 function sameJsonNormalized(live: unknown, stored: unknown): boolean {
   if (typeof live === "number") {
     if (!Number.isFinite(live)) return stored === null;
@@ -941,24 +932,22 @@ function sameJsonNormalized(live: unknown, stored: unknown): boolean {
   }
   if (typeof live === "string" || typeof live === "boolean" || live === null) return live === stored;
   if (Array.isArray(live)) {
-    if (hasToJson(live)) return isDeepStrictEqual(JSON.parse(JSON.stringify(live)), stored);
     if (!Array.isArray(stored) || live.length !== stored.length) return false;
     for (let index = 0; index < live.length; index += 1) {
       const item = live[index];
-      if (isOmittedJsonValue(item)) {
+      if (item === undefined) {
         if (stored[index] !== null) return false;
       } else if (!sameJsonNormalized(item, stored[index])) return false;
     }
     return true;
   }
   if (!isDynamicRecord(live)) return false;
-  if (hasToJson(live)) return isDeepStrictEqual(JSON.parse(JSON.stringify(live)), stored);
   if (!isDynamicRecord(stored)) return false;
   if (Object.getPrototypeOf(stored) !== Object.prototype) return false;
   let liveCount = 0;
   for (const key of Object.keys(live)) {
     const value = live[key];
-    if (isOmittedJsonValue(value)) continue;
+    if (value === undefined) continue;
     if (!Object.hasOwn(stored, key) || !sameJsonNormalized(value, stored[key])) return false;
     liveCount += 1;
   }

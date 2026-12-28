@@ -8,7 +8,11 @@ import {
   encodeTeamProtocolV8CurrentHttpRequest,
   encodeTeamProtocolV8CurrentHttpResponse,
 } from "./v8-adapter";
-import { decodeTeamProtocolV8BaseCurrentEvent, encodeTeamProtocolV8BaseCurrentEventValue } from "./v8-base-adapter";
+import {
+  decodeTeamProtocolV8BaseCurrentEvent,
+  encodeTeamProtocolV8BaseCurrentEventValue,
+  type TeamProtocolV8EventEncodeOptions,
+} from "./v8-base-adapter";
 import {
   isTeamWebRtcBodylessRoute,
   isTeamWebRtcRemoteViewerRoute,
@@ -80,37 +84,7 @@ export function decodeTeamProtocolV8WebRtcHttpResponse(method: string, path: str
 export function createTeamProtocolV8Event(
   sequence: number,
   value: unknown,
-  options: {
-    preserveSemanticTags?: boolean;
-    preserveBrowserSecrets?: boolean;
-    browserSignIn?: boolean;
-    browserVaultSkip?: boolean;
-    uiBlocks?: boolean;
-    subagents?: boolean;
-    promptMultiSelect?: boolean;
-    videoGeneration?: boolean;
-    contextUsage?: boolean;
-    backgroundWork?: boolean;
-    planSteps?: boolean;
-    workingAgents?: boolean;
-    silentTurns?: boolean;
-    usageTertiary?: boolean;
-    usageGroups?: boolean;
-    usageReadFailed?: boolean;
-    usageReadFailedReason?: boolean;
-    usageMoney?: boolean;
-    agentPendingRuntime?: boolean;
-    agentSetupGuide?: boolean;
-    memoryChanges?: boolean;
-    turnStartedAt?: boolean;
-    queueHold?: boolean;
-    queueHoldSignIn?: boolean;
-    queueWelcome?: boolean;
-    errorLink?: boolean;
-    turnRetry?: boolean;
-    signInRetry?: boolean;
-    deltaItemType?: boolean;
-  } = {},
+  options: TeamProtocolV8EventEncodeOptions = {},
 ): TeamProtocolV2EventFrame {
   const decoded = decodeTeamProtocolV8BaseCurrentEvent(value);
   if (decoded.kind !== "known") throw new Error("Invalid Team protocol v8 event.");
