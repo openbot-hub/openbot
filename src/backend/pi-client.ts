@@ -317,6 +317,7 @@ interface PiTurn {
   compacting: boolean;
   compactionFailure: string | null;
   cutShort: boolean;
+  overflowed: boolean;
   stalled: string | null;
   repeating: boolean;
   textWatch: RunawayRepetitionWatch;
@@ -1430,6 +1431,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       compacting: false,
       compactionFailure: null,
       cutShort: false,
+      overflowed: false,
       stalled: null,
       repeating: false,
       textWatch: new RunawayRepetitionWatch(),
@@ -1728,6 +1730,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       const stop = getString(message, "stopReason");
       const toolsWillRun = stop !== "error" && stop !== "aborted";
       turn.cutShort = stop === "length";
+      turn.overflowed = false;
       if (turn.writesFileChange && !toolsWillRun)
         this.#notify("openbot/turn-progress", thread, { detail: sourceText("status.messaging.working") });
       turn.writesFileChange = false;
@@ -1791,11 +1794,13 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   #noteCompactionEnd(turn: PiTurn, record: DynamicRecord): void {
     const message = getString(record, "errorMessage");
     const failure = message ? this.#redact(message) : null;
+    const reason = getString(record, "reason");
     turn.compactionFailure = failure?.replace(PI_OVERFLOW_RECOVERY_PREFIX, "") ?? null;
+    turn.overflowed = reason === "overflow";
     if (failure)
       logger.warn("Pi could not compact a chat during a turn.", {
         provider: this.provider,
-        reason: getString(record, "reason"),
+        reason,
         error: failure,
       });
   }
@@ -1881,8 +1886,8 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         id: turn.id,
         status,
         ...(handledCommand ? { handledCommand } : {}),
-        ...(turn.compactionFailure !== null && endsUnfinished(turn)
-          ? { compactionFailure: turn.compactionFailure }
+        ...(turn.compactionFailure !== null && (turn.overflowed || endsUnfinished(turn))
+          ? { compactionFailure: turn.compactionFailure, mayBeFinished: !endsUnfinished(turn) }
           : {}),
       },
     });

@@ -364,6 +364,7 @@ function isPiContextOverflow(provider: AgentProvider, message: string): boolean 
     (classifyFailure(message) === "context_too_long" ||
       isUnreadRequestBody(message) ||
       isCutPiSummary(message) ||
+      isRepeatedPiTruncation(message) ||
       hasNoRoomForReply(message))
   );
 }
@@ -376,6 +377,10 @@ function hasNoRoomForReply(message: string): boolean {
 
 function isCutPiSummary(message: string): boolean {
   return /\bgeneration hit the token cap and the summary is incomplete\b/u.test(message);
+}
+
+function isRepeatedPiTruncation(message: string): boolean {
+  return /^Truncated response recovery failed\b/u.test(message);
 }
 
 function isUnreadRequestBody(message: string): boolean {
