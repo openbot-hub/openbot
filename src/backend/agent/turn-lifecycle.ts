@@ -5645,7 +5645,9 @@ export class TurnLifecycle {
       this.#shownTurnErrors.delete(turnId);
       const saysWhyNoBackup = shownError?.saysWhyNoBackup === true && shownError.message === reportedError;
       this.#turnErrors.delete(turnId);
-      const failureCause = this.#turnCauses.get(turnId);
+      const failureCause = isGeminiLocationRefusal(running?.client.provider, reportedError ?? "")
+        ? "unknown"
+        : this.#turnCauses.get(turnId);
       this.#turnCauses.delete(turnId);
       const followed = this.#followedModels.get(threadId);
       this.#followedModels.delete(threadId);
@@ -6707,7 +6709,6 @@ export class TurnLifecycle {
           const temporary =
             !refused &&
             !limited &&
-            !isGeminiLocationRefusal(running?.client.provider, reportedError ?? "") &&
             (tokenRefused || (failureCause !== undefined && TEMPORARY_REQUEST_CAUSES.has(failureCause)));
           const evidence = turnEvidence(snapshot.messages, turnId, trace, subagents?.subagents, (text) =>
             redactText(this.#hooks.redactMcp(text)),

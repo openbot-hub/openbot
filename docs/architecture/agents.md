@@ -2663,9 +2663,9 @@ this move. A wait for a provider restart starts no move: the restart ends by its
 When Google refuses Gemini because of the network location of the computer (`isGeminiLocationRefusal`), the
 turn has the cause `provider_unavailable` (#43351). The next backup takes over, also after started work, and the
 note gives the location as the reason. The hold is for that agent and model, for 10 minutes, so each Gemini
-backup in the order is tried one time. With no ready backup, the refusal is not shown as temporary: a channel
-lead keeps the provider's text and not `error.backend.channelLeadBusy`, and the note to a teammate that asked
-does not tell it to send the request again.
+backup in the order is tried one time. With no ready backup, the refusal is not handled as temporary: a channel
+lead keeps the provider's text and not `error.backend.channelLeadBusy`, the note to a teammate that asked
+does not tell it to send the request again, and the failure kind of a scheduled routine is `other`.
 
 A task report of the agent's own task (`senderTaskId`, sent by the agent to itself) can also end with
 no text and no step (#19076). The task tab and the report row in the main chat already show the

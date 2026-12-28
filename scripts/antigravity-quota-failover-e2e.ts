@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentEvent, MODEL_SWITCH_ITEM_TYPES } from "@openbot/contracts/ipc";
+import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { THREAD_TITLE_MARKER } from "../src/backend/agent/thread-title";
 import { readJsonLines } from "./complete-lines";
@@ -44,7 +45,7 @@ if (process.argv[2] === "--version") {
 }
 const log = (entry) => fs.appendFileSync(process.env.FAKE_AGY_LOG, JSON.stringify(entry) + NL);
 const write = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + NL);
-const MODELS = ["gemini-quota-a", "gemini-quota-b", "gemini-quota-c", "gemini-quota-d", "gemini-quota-e", "gemini-spent", "gemini-rate", "gemini-rate-b", "gemini-net", "gemini-gone", "gemini-gone-b", "gemini-gone-c", "gemini-gone-d", "gemini-license", "gemini-license-long", "gemini-credits-a", "gemini-credits-b", "gemini-lost", "gemini-lost-b", "gemini-lost-c", "gemini-reset", "gemini-locked-a", "gemini-locked-b", "gemini-parallel", "gemini-asker", "gemini-reply-a", "gemini-reply-b", "gemini-reply-c", "gemini-reply-q", "gemini-open-a", "gemini-open-b", "gemini-open-c", "gemini-open-d", "gemini-open-e", "gemini-open-f", "gemini-open-g", "gemini-open-h", "gemini-forbidden", "gemini-forbidden-page", "gemini-location-a", "gemini-location-b", "gemini-location-c", "gemini-location-d", "gemini-location-e", "gemini-location-f", "gemini-location-g", "gemini-location-h", "gemini-flash", "gemini-quota-held", "gemini-rate-held", "gemini-rate-act"];
+const MODELS = ["gemini-quota-a", "gemini-quota-b", "gemini-quota-c", "gemini-quota-d", "gemini-quota-e", "gemini-spent", "gemini-rate", "gemini-rate-b", "gemini-net", "gemini-gone", "gemini-gone-b", "gemini-gone-c", "gemini-gone-d", "gemini-license", "gemini-license-long", "gemini-credits-a", "gemini-credits-b", "gemini-lost", "gemini-lost-b", "gemini-lost-c", "gemini-reset", "gemini-locked-a", "gemini-locked-b", "gemini-parallel", "gemini-asker", "gemini-reply-a", "gemini-reply-b", "gemini-reply-c", "gemini-reply-q", "gemini-open-a", "gemini-open-b", "gemini-open-c", "gemini-open-d", "gemini-open-e", "gemini-open-f", "gemini-open-g", "gemini-open-h", "gemini-forbidden", "gemini-forbidden-page", "gemini-location-a", "gemini-location-b", "gemini-location-c", "gemini-location-d", "gemini-location-e", "gemini-location-f", "gemini-location-g", "gemini-location-h", "gemini-location-i", "gemini-flash", "gemini-quota-held", "gemini-rate-held", "gemini-rate-act"];
 const servers = new Map();
 const models = { availableModels: MODELS.map((modelId) => ({ modelId, name: modelId })) };
 const current = new Map();
@@ -1105,6 +1106,36 @@ try {
       !replies[0]?.includes("can be temporary"),
       `${name}: the note does not tell the asker to send it again: ${replies[0]}`,
     );
+  }
+
+  {
+    const name = "location refused for a scheduled routine, no backup";
+    const agent = await createIdleAgent({ name, model: "gemini-location-i", description: "Runs a routine." });
+    const routine = agents.createRoutine({
+      agentId: agent.id,
+      name: "City check",
+      instruction: "LOCATION-NOW Name one city.",
+      active: true,
+      timezone: "UTC",
+      schedule: { kind: "daily", time: "09:00" },
+    });
+    database.connection
+      .prepare("UPDATE projection_routine_triggers SET next_run_at = ? WHERE routine_id = ?")
+      .run(new Date(Date.now() - 1_000).toISOString(), routine.id);
+    agents.armRoutines();
+    const streak = await waitFor(`${name}: the failed run`, () => {
+      const saved = database.commandResult(`routine:failure-streak:${routine.id}`);
+      return isDynamicRecord(saved) ? saved : null;
+    });
+    report.cases.push({
+      name,
+      status: String(streak.kind),
+      model: "gemini-location-i",
+      prompts: [],
+      errors: 0,
+      passed: streak.kind === "other",
+    });
+    assert.equal(streak.kind, "other", `${name}: the routine does not handle the refusal as a temporary failure`);
   }
 
   {
