@@ -1773,6 +1773,8 @@ try {
       [{ steps: [], answer: "The limit is 5 per day. I'll use the second key." }, true],
       [{ steps: [], answer: "Preparei a imagem, com um texto curto." }, true],
       [{ steps: [], answer: "Preparé la imagen, con un texto corto." }, true],
+      [{ steps: [], answer: "I'll take option B." }, true],
+      [{ steps: [], answer: "I'll fix it. In production the key expired." }, true],
     ];
     const question = await delegate("Asked", [{ steps: [], answer: "I'm fixing the login bug." }], true, {
       request: "What are you working on?",

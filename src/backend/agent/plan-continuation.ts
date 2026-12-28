@@ -303,7 +303,7 @@ const ASKS_FOR_WORK =
   /(?:^|[.!:\n])\s*(?:(?:hi|hello|hey|please|olá|oi|hola|por favor)[,\s]+(?:[\p{L}]+,\s*)?)?(?:(?:can|could|would|will) you|(?:você\s+)?(?:pode|poderia|consegue)|¿?\s*(?:(?:me|l[oa]s?)\s+)?(?:puedes?|pod[eé]s|podr[ií]as?))(?!\p{L})/iu;
 
 const ACCEPTS_POLITELY =
-  /^(?:yes|sure\s+thing|sounds\s+good|agreed|accepted|no\s+problem|of\s+course|certainly|absolutely|right\s+away|very\s+well|noted|request\s+received|leave\s+it\s+with\s+me|(?:roger|copy)\s+that|(?:thanks|thank\s+you)(?:\s+for\s+the\s+(?:request|details))?|(?:happy|glad)\s+to(?:\s+help)?|sim|claro|com\s+certeza|sem\s+(?:dúvida|problemas?)|combinado|perfeito|ótimo|fechado|tudo\s+(?:bem|certo)|(?:está|tá)\s+(?:bem|bom)|obrigad[oa](?:\s+pelo\s+pedido)?|anotado|de\s+acordo|aceito|pedido\s+aceito|(?:pode\s+)?deixar?\s+comigo|pode\s+contar\s+comigo|(?:recebi|entendi)\s+(?:o|a|seu|sua)\s+(?:pedido|solicitação|tarefa|objetivo)|(?:recebi|entendi)\s+as\s+instruções|em\s+seguida)$/iu;
+  /^(?:yes|sure\s+thing|sounds\s+good|agreed|accepted|no\s+problem|of\s+course|certainly|absolutely|right\s+away|very\s+well|noted|request\s+received|leave\s+it\s+with\s+me|(?:roger|copy)\s+that|(?:thanks|thank\s+you)(?:\s+for\s+the\s+(?:request|details))?|(?:happy|glad)\s+to(?:\s+help)?|sim|com\s+certeza|sem\s+(?:dúvida|problemas?)|combinado|perfeito|ótimo|fechado|tranquilo|tudo\s+(?:bem|certo)|(?:está|tá)\s+(?:bem|bom)|obrigad[oa](?:\s+pelo\s+pedido)?|de\s+acordo|aceito|pedido\s+aceito|(?:pode\s+)?deixar?\s+comigo|pode\s+contar\s+comigo|(?:recebi|entendi)\s+(?:o|a|seu|sua)\s+(?:pedido|solicitação|tarefa|objetivo)|(?:recebi|entendi)\s+as\s+instruções|em\s+seguida)$/iu;
 
 const REPORTS_BACK =
   /\s+(?:and|e)\s+(?:(?:i['’]ll|i will|will|(?:eu\s+)?vou)\s+)?(?:report back|get back to you|te aviso|te avisar|retorno|retornar)(?:\s+(?:soon|when (?:it is|it['’]s|i['’]m|i am) done|quando terminar))?$/iu;
@@ -330,17 +330,23 @@ export function onlyAcknowledgesRequest(answer: string): boolean {
     promisesSpanishWork(clause) ||
     promisesOnlyWork(clause) ||
     announcesStep(clause);
-  const firstAccepted = clauses.findIndex(accepts);
+  const details = new Set(
+    answer.split(/(?<=[.!?…])\s+|\n+/u).flatMap((sentence) => {
+      const parts = answerClauses(sentence);
+      const promised = parts.findIndex(accepts);
+      return promised < 0 ? [] : parts.slice(promised + 1).filter(describesPromisedWork);
+    }),
+  );
   return (
-    firstAccepted >= 0 &&
+    clauses.some(accepts) &&
     clauses.every(
-      (clause, index) =>
+      (clause) =>
         ACKNOWLEDGES.test(clause) ||
         ES_ACKNOWLEDGES.test(clause) ||
         ACCEPTS_POLITELY.test(clause) ||
         onlyRestatesRequest(clause) ||
         accepts(clause) ||
-        (index > firstAccepted && describesPromisedWork(clause)),
+        details.has(clause),
     )
   );
 }
