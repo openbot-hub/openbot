@@ -218,13 +218,14 @@ export function createSetupProviders(
   const [customRevealed, setCustomRevealed] = createSignal(false);
   const freeRow = () =>
     includeFree() || (selectedProvider() === FREE_PROVIDER && providerSelectedByUser() && !customSelected());
+  const requiredRow = () => initial?.provider ?? (props.hostProviders && !customSelected() ? selectedProvider() : null);
   const providerRows = createMemo(() => {
     const kept = keptProviders();
     const host = Boolean(props.hostProviders);
     const rows = onboardingProviderRows(providerOptions(), kept ?? [], freeRow(), host);
-    const saved = initial?.provider;
-    if (kept || !saved || rows.listed.some((option) => option.id === saved)) return rows;
-    return onboardingProviderRows(providerOptions(), [...planRowIds(rows.listed), saved], freeRow(), host);
+    const required = requiredRow();
+    if (!required || rows.listed.some((option) => option.id === required)) return rows;
+    return onboardingProviderRows(providerOptions(), [...planRowIds(rows.listed), required], freeRow(), host);
   });
   const providersReported = createMemo(
     () =>
@@ -244,7 +245,10 @@ export function createSetupProviders(
 
   function keepProviderRows(provider?: AgentProviderId): void {
     const kept = keptProviders() ?? planRowIds(providerRows().listed);
-    const next = provider && provider !== FREE_PROVIDER && !kept.includes(provider) ? [...kept, provider] : kept;
+    const added = [requiredRow(), provider].flatMap((id) =>
+      id && id !== FREE_PROVIDER && !kept.includes(id) ? [id] : [],
+    );
+    const next = added.length > 0 ? [...new Set([...kept, ...added])] : kept;
     if (next !== keptProviders()) setKeptProviders(next);
   }
 
