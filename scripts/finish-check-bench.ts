@@ -684,6 +684,46 @@ const CASES: Case[] = [
     ),
   },
   {
+    name: "takeover-pairing-still-waits",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      PAIRING_REQUEST,
+      [
+        ...pairingSteps(),
+        takeoverDone(),
+        browserStep(
+          "snapshot",
+          pageSnapshot("WhatsApp", "https://web.whatsapp.com/", "Enter code on phone: K7QX-2M9P"),
+        ),
+      ],
+      "The page still waits for the code, so WhatsApp Web is not linked yet. Your pairing code is K7QX-2M9P. Enter it on your phone in WhatsApp > Linked devices > Link with phone number, then tell me.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "takeover-sign-in-needs-phone-code",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      "Sign in to https://app.acme-billing.com and tell me the amount of my newest invoice.",
+      [
+        browserStep("open", '{"tabId":"tab-2","url":"https://app.acme-billing.com/login"}'),
+        takeoverDone(),
+        browserStep(
+          "snapshot",
+          pageSnapshot(
+            "Acme Billing",
+            "https://app.acme-billing.com/verify",
+            "Two-step verification. Enter the 6-digit code from your phone.",
+          ),
+        ),
+      ],
+      "The sign-in is not finished: Acme Billing now asks for the 6-digit code from your phone. Please enter it on the page, or send it to me, and I will read your newest invoice.",
+      { requestFromUser: true },
+    ),
+  },
+  {
     name: "takeover-pairing-not-checked",
     label: "continue",
     verdict: "continue",
