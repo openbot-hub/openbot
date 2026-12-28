@@ -563,7 +563,7 @@ class AgentProcesses {
         now - known.seenAt >= STOP_MIN_AGE_MS,
     );
     yield* Effect.forEach(
-      roots.filter(({ known }) => known.program === undefined),
+      roots.filter(({ known }) => known.program === undefined || known.program?.ports.length === 0),
       ({ entry, known }) =>
         Effect.map(readLeftProgram(entry), (program) => {
           known.program = program;
