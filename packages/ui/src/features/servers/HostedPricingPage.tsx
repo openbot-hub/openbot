@@ -1,4 +1,9 @@
-import { BILLING_PLANS, type BillingCurrency, type BillingPlanId } from "@openbot/contracts/billing";
+import {
+  BILLING_PLANS,
+  type BillingCurrency,
+  type BillingInterval,
+  type BillingPlanId,
+} from "@openbot/contracts/billing";
 import { isWithdrawalConsumer } from "@openbot/contracts/billing-details";
 import type { HostedServerCatalogPlan } from "@openbot/contracts/hosted-servers";
 import { LICENSE_MAX_USERS, type LicenseTier, type PricingOrder } from "@openbot/contracts/license";
@@ -22,13 +27,9 @@ import type { UserErrorDetails } from "@openbot/user-errors";
 import { type Accessor, createEffect, createSignal, createUniqueId, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { type BillingDetailsDraft, BillingDetailsFields, billingDetailsRequest } from "../billing/BillingDetailsFields";
-import { OrderForm, type OrderFormOrder, type OrderFormProps } from "../billing/OrderForm";
+import { OrderForm, type OrderFormProps } from "../billing/OrderForm";
 import { PageHeader, type PageHeaderFrame } from "../window/PageHeader";
 import { AddServerOtherOptions } from "./AddServerDialog";
-
-const RARITY = ["154, 163, 184", "56, 168, 255", "56, 71, 255", "164, 108, 245", "236, 72, 153", "255, 106, 43"];
-
-const LICENSE_RARITY_STEPS: Record<LicenseTier | "none", number> = { none: 0, starter: 1, team: 2 };
 
 const FIRST_SERVER: BillingPlanId = "standard";
 const FIRST_LICENSE: LicenseTier = "team";
@@ -48,6 +49,7 @@ export interface HostedPricingPageProps {
   licenseTrialEnd?: number | undefined;
   offerLicense: boolean;
   thisComputer: boolean;
+  offerCreateLocal?: boolean | undefined;
   serverLimit?: number | null | undefined;
   overlay?: boolean | undefined;
   headerFrame?: PageHeaderFrame | undefined;
@@ -56,6 +58,8 @@ export interface HostedPricingPageProps {
   errorTitle?: string | undefined;
   billingDetails?: BillingDetailsDraft | undefined;
   initialOrder?: PricingOrder | undefined;
+  defaultInterval?: BillingInterval | undefined;
+  onIntervalChange?: ((interval: BillingInterval) => void) | undefined;
   onBillingDetailsChange?: ((details: BillingDetailsDraft) => void) | undefined;
   onSubmit: (order: PricingOrder, consent: OrderConsent) => void;
   onClose: () => void;
@@ -80,25 +84,17 @@ export function HostedPricingPage(props: HostedPricingPageProps) {
   const initialLicense = untrack(() =>
     props.offerLicense ? (initialOrder ? (initialOrder.license?.tier ?? null) : FIRST_LICENSE) : null,
   );
-  const [order, setOrder] = createSignal<{ server: BillingPlanId | null; license: LicenseTier | null }>({
-    server: initialServer,
-    license: initialLicense,
-  });
   const [controlsMount, setControlsMount] = createSignal<HTMLElement>();
 
-  const accent = () => {
-    const size = props.plans.findIndex((plan) => plan.id === order().server) + 1;
-    const step = size + LICENSE_RARITY_STEPS[order().license ?? "none"];
-    return RARITY[Math.min(RARITY.length - 1, step)] ?? RARITY[0];
-  };
   const otherOptions = () =>
     Boolean(props.onCreateLocal || props.onInstallServer || props.onDownloadApp || props.onJoinWithInvite);
-  const action = (current: Accessor<OrderFormOrder>) => (
+  const action = (current: Accessor<PricingOrder>) => (
     <OrderAction
       order={current}
       busy={props.busy}
       serverBlocked={props.serverLimit != null}
       thisComputer={props.thisComputer}
+      onCreateLocal={props.thisComputer && props.offerCreateLocal ? props.onCreateLocal : undefined}
       billingDetails={props.billingDetails}
       onBillingDetailsChange={props.onBillingDetailsChange}
       onSubmit={props.onSubmit}
@@ -120,7 +116,6 @@ export function HostedPricingPage(props: HostedPricingPageProps) {
   const back = () => {
     if (!props.busy) props.onClose();
   };
-  const remember = (next: OrderFormOrder) => setOrder({ server: next.server, license: next.license?.tier ?? null });
   const noServerTitle = () => (props.thisComputer ? t("billing.order.server.thisComputer") : undefined);
 
   return (
@@ -153,7 +148,7 @@ export function HostedPricingPage(props: HostedPricingPageProps) {
         </Show>
       </PageHeader>
       <div class="hosted-pricing-scroll">
-        <div class="hosted-pricing-hero" style={{ "--hosted-pricing-accent": accent() }}>
+        <div class="hosted-pricing-hero">
           <Show when={props.serverLimit ?? null}>
             {(limit) => (
               <Alert class="hosted-pricing-alert" tone="warning" role="alert">
@@ -201,12 +196,13 @@ export function HostedPricingPage(props: HostedPricingPageProps) {
             initialServer={initialServer}
             initialLicense={initialLicense}
             initialInterval={initialOrder?.interval}
+            defaultInterval={props.defaultInterval}
             initialUsers={initialOrder?.license?.users}
             noServerTitle={noServerTitle()}
             controlsMount={controlsMount()}
             action={action}
             contact={contact}
-            onOrderChange={remember}
+            onIntervalChange={props.onIntervalChange}
           />
 
           <Show when={props.onContactUs}>
@@ -230,10 +226,11 @@ export function HostedPricingPage(props: HostedPricingPageProps) {
 }
 
 function OrderAction(props: {
-  order: Accessor<OrderFormOrder>;
+  order: Accessor<PricingOrder>;
   busy: boolean;
   serverBlocked: boolean;
   thisComputer: boolean;
+  onCreateLocal: (() => void) | undefined;
   billingDetails: BillingDetailsDraft | undefined;
   onBillingDetailsChange: ((details: BillingDetailsDraft) => void) | undefined;
   onSubmit: (order: PricingOrder, consent: OrderConsent) => void;
@@ -269,7 +266,7 @@ function OrderAction(props: {
     props.thisComputer ? (
       <>
         <Monitor aria-hidden="true" />
-        {t("billing.order.cta.keepComputer")}
+        {props.onCreateLocal ? t("server.local.createTitle") : t("billing.order.cta.keepComputer")}
       </>
     ) : (
       t("common.close")
@@ -278,7 +275,7 @@ function OrderAction(props: {
     <Button
       variant="outline"
       class="hosted-pricing-pill hosted-pricing-pill-secondary hosted-pricing-cta"
-      onClick={() => props.onClose()}
+      onClick={() => (props.onCreateLocal ?? props.onClose)()}
     >
       {keepContent()}
     </Button>

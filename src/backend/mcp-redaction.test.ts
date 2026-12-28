@@ -2,11 +2,17 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { McpServerConfig } from "@openbot/contracts/ipc";
-import { redactText, registerSecretValue } from "@openbot/logging";
+import { redactText, registerSecretValue, replaceSecretValueGroup } from "@openbot/logging";
 import { Effect } from "effect";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { McpHandoffLog } from "./mcp-handoff-log";
-import { mcpModelTextValues, mcpSecretValues, redactMcpModelText, redactMcpRecord } from "./mcp-redaction";
+import {
+  mcpModelTextValues,
+  mcpSecretValues,
+  modelTextMask,
+  redactMcpModelText,
+  redactMcpRecord,
+} from "./mcp-redaction";
 import { piCustomEndpointSecrets } from "./pi-custom-endpoints";
 import { createPiMcpExtension } from "./pi-mcp";
 
@@ -221,8 +227,10 @@ describe("mcpSecretValues", () => {
       const local = {
         servers: [],
         setThreadId: () => {},
+        linkChildSession: () => {},
         reached: () => false,
         dropped: () => false,
+        unlistedSince: () => false,
         listedWithin: () => false,
         calledSince: () => false,
         renew: () => [],
@@ -333,5 +341,28 @@ describe("mcpModelTextValues", () => {
     expect(handoff.modelTextValues()).toEqual([]);
     handoff.recordSecret(value);
     expect(handoff.modelTextValues()).toEqual([value]);
+  });
+});
+
+describe("an app value that holds a saved number", () => {
+  const appValues = ["Summer-1299", "blue 1299 sky"];
+
+  beforeAll(() => replaceSecretValueGroup("mcp-number-test", [{ values: ["1299"], allowShort: true }]));
+  afterAll(() => replaceSecretValueGroup("mcp-number-test", []));
+
+  it.each(appValues)("is masked whole next to a label in the chat: %s", (value) => {
+    const text = `The passcode is ${value}`;
+    expect(redactMcpModelText(text, appValues)).toBe("The passcode is •••");
+    expect(modelTextMask(appValues).mask(text)).toBe("The passcode is •••");
+  });
+
+  it("is masked whole next to a label in a log or an export", () => {
+    const text = "The passcode is Summer-1299 now";
+    expect(redactText(text)).toBe("The passcode is [redacted] now");
+    expect(redactMcpRecord({ text }, appValues)).toEqual({ text: "The passcode is [redacted] now" });
+  });
+
+  it("keeps the address of a link whose path has the number next to a label", () => {
+    expect(redactText("https://example.com/pin/1299 opens")).toBe("https://example.com[redacted] opens");
   });
 });

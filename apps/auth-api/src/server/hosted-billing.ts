@@ -8,6 +8,7 @@ import { creditPurchaseAlertText, purchaseAlertText } from "./billing-purchase";
 import { BillingSales } from "./billing-sales";
 import { BillingService } from "./billing-service";
 import { vatAlertText } from "./billing-tax";
+import { parseCheckoutIntervalMode } from "./checkout-interval";
 import {
   createLicenseEmailDelivery,
   createWelcomeEmailDelivery,
@@ -16,7 +17,7 @@ import {
 } from "./email-delivery";
 import type { LicenseEmailInput } from "./email-templates";
 import { hostD1Mode, hostD1Rows, hostD1WriteTruth } from "./host-d1";
-import { createHostedPoolAlert } from "./hosted-pool-alert";
+import { BACKEND_TEAM_ROLE_ID, createHostedPoolAlert } from "./hosted-pool-alert";
 import {
   type HostedServerBindings,
   HostedServerService,
@@ -30,8 +31,6 @@ import type { SmtpFailure } from "./smtp-email-delivery";
 import type { WorkerBindings } from "./types";
 import { ViesClient } from "./vies-client";
 
-const CUSTOM_SERVER_OPERATOR_ROLE_ID = "885535120361140275";
-
 export type HostedBillingBindings = HostedServerBindings &
   EmailDeliveryBindings &
   Partial<
@@ -41,6 +40,7 @@ export type HostedBillingBindings = HostedServerBindings &
       | "STRIPE_WEBHOOK_SECRET"
       | "VIES_REQUESTER_VAT_ID"
       | "LICENSE_TRIAL_END"
+      | "CHECKOUT_DEFAULT_INTERVAL"
       | "BILLING_COUNTRY_REQUIRED"
       | "OPENPANEL_CLIENT_ID"
       | "OPENPANEL_CLIENT_SECRET"
@@ -107,6 +107,7 @@ export function createHostedBilling(
         secretKey,
         webhookSecret: bindings.STRIPE_WEBHOOK_SECRET?.trim() || null,
         licenseTrialEnd: parseLicenseTrialEnd(bindings.LICENSE_TRIAL_END),
+        checkoutInterval: parseCheckoutIntervalMode(bindings.CHECKOUT_DEFAULT_INTERVAL),
         countryRequired: bindings.BILLING_COUNTRY_REQUIRED?.trim() === "true",
         fetch: send,
         analytics,
@@ -138,7 +139,7 @@ export function createHostedBilling(
                 const needsSetup =
                   purchase.product === "server" && purchase.custom && purchase.event === "started" && !purchase.trial;
                 options.schedule(
-                  operatorAlert(purchaseAlertText(purchase), needsSetup ? CUSTOM_SERVER_OPERATOR_ROLE_ID : undefined),
+                  operatorAlert(purchaseAlertText(purchase), needsSetup ? BACKEND_TEAM_ROLE_ID : undefined),
                 );
               },
               onCreditPurchase: (purchase) => options.schedule(operatorAlert(creditPurchaseAlertText(purchase))),

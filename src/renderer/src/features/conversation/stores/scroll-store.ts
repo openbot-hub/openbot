@@ -1,3 +1,4 @@
+import { isMeetSpeech } from "@openbot/team-client/meet-transcript";
 import { createScrollFades } from "@openbot/ui/components/createScrollFades";
 import type { AgentMessage } from "@openbot/ui/data";
 import type {
@@ -10,6 +11,7 @@ import {
   chatHistoryBoundaryReached,
   createChatVirtualizer,
 } from "@openbot/ui/features/conversation/createChatVirtualizer";
+import { answersAbovePlacedFiles, placeFilesBelowAnswers } from "@openbot/ui/features/conversation/file-rows";
 import { scrollToLatestMessage } from "@openbot/ui/features/conversation/MessageNavigation";
 import {
   anchorNewMessages,
@@ -26,14 +28,15 @@ import { currentText } from "@openbot/ui/text";
 import type { VirtualItem } from "@tanstack/virtual-core";
 import { createEffect, createMemo, createSignal, mapArray, onCleanup, untrack } from "solid-js";
 import { useShowAcpNotes } from "../../../acp-notes-preference";
-import { foldActivityRows } from "../activity-group-timeline";
+import { actionToast } from "../../../action-toast";
+import { foldActivityRows, topRowIndex } from "../activity-group-timeline";
 import {
   groupAgentMessageMarkers,
   groupMeetTranscripts,
-  isMeetSpeech,
   markOpenAgentMessages,
   teammateTurnAnswers,
 } from "../agent-message-timeline";
+import { conversationRuntime } from "../conversation-runtime";
 import type { ConversationProps, ConversationTarget } from "../conversation-types";
 import { summarizeHostedSiteMessages } from "../hosted-site-timeline";
 import {
@@ -46,6 +49,7 @@ import {
   questionContextRows,
   visualUpdate,
 } from "../narration-rows";
+import { createPlacedPages } from "../placed-pages";
 import {
   expandRoutineRunGroups,
   groupRoutineRunMarkers,
@@ -63,6 +67,7 @@ import { conversationOwnerId } from "./composer-store";
 
 const PROMPT_SEND_HOLD_MS = 2000;
 const LATEST_REST_MS = 1500;
+const UNREAD_DIVIDER_DRAW_FRAMES = 4;
 
 interface ScrollElements {
   scrollElement: () => HTMLDivElement | undefined;
@@ -87,10 +92,12 @@ export interface ScrollStoreDeps {
   arrivalPlacedSendIds: () => ReadonlySet<string>;
   ownSendTimes: () => ReadonlyMap<string, number>;
   handedOverRowKeys: () => ReadonlyMap<string, string>;
+  questionTurnId: () => string | undefined;
   elements: ScrollElements;
   sticky: ScrollStickyState;
   drawLatestFirst: () => boolean;
   keepsLoadedRows: () => boolean;
+  covered: () => boolean;
 }
 
 const ROW_ARRIVALS_SLACK = 200;
@@ -141,8 +148,6 @@ export function createScrollStore(deps: ScrollStoreDeps) {
   });
   const answerTexts = createTurnAnswers(chatMessages);
   const progressRows = (thinking: AgentMessage, shownItem: NarrationItemFilter): AgentMessage[] => {
-    const channel = deps.props.channel;
-    if (!channel) return narrationRows(thinking, deps.props.agent?.provider, shownItem, answerTexts);
     const answeredAt = thinking.turnId ? channelAnswerTimes().get(thinking.turnId) : undefined;
     return turnNarration(thinking, shownItem).filter(
       (row) => !answeredAt || !row.createdAt || row.createdAt <= answeredAt,
@@ -176,33 +181,46 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       equals: (previous, next) => previous === next || (!!previous && !!next && sameList(previous, next)),
     }),
   );
-  const shownMessages = createMemo(() => {
-    const progressUpdates = deps.props.responseStyle === "natural";
-    const narration = rowNarration();
-    const turnRowsList: AgentMessage[][] = [];
-    const listed = chatMessages().flatMap((message, index) => {
-      if (message.kind === "thinking") {
-        const rows = narration[index]?.() ?? shownProgressRows(message);
-        const showsSteps =
-          message.turnId &&
-          !thinkingRowHiddenTurns().has(message.turnId) &&
-          (message.items?.some((item) => item.trim()) || quietRunStepsRow(message));
-        const turnRows = showsSteps ? [...rows, message] : rows;
-        turnRowsList.push(turnRows);
-        return deps.props.channel ? [] : turnRows;
-      }
-      if (message.kind === "memory-changes" && answeredTurns().has(message.turnId)) return [];
-      return silentAgentAnswer(message) || foldedAnswerIds().has(message.id) ? [] : [message];
-    });
-    const shown = deps.props.channel
-      ? placeTurnRowsByTime(listed, turnRowsList)
-      : placeUpdatesAfterSteers(listed, turnRowsList);
-    const complete = progressUpdates ? shown.filter((message) => !held(message)) : shown;
-    return summarizeHostedSiteMessages(
-      withQuestionContext(complete, chatMessages(), deps.props.prompt?.turnId, turnQuestionContext),
-    );
-  });
+  const hasStepText = (message: AgentMessage): boolean => message.items?.some((item) => item.trim()) === true;
+  const rowStepText = mapArray(chatMessages, (message) =>
+    createMemo(() => message.kind === "thinking" && hasStepText(message)),
+  );
+  const shownMessages = createMemo(
+    () => {
+      const progressUpdates = deps.props.responseStyle === "natural";
+      const narration = rowNarration();
+      const stepText = rowStepText();
+      const turnRowsList: AgentMessage[][] = [];
+      const listed = chatMessages().flatMap((message, index) => {
+        if (message.kind === "thinking") {
+          const rows = narration[index]?.() ?? shownProgressRows(message);
+          const showsSteps =
+            message.turnId &&
+            !thinkingRowHiddenTurns().has(message.turnId) &&
+            ((stepText[index]?.() ?? hasStepText(message)) || quietRunStepsRow(message));
+          const turnRows = showsSteps ? [...rows, message] : rows;
+          turnRowsList.push(turnRows);
+          return deps.props.channel ? [] : turnRows;
+        }
+        if (message.kind === "memory-changes" && answeredTurns().has(message.turnId)) return [];
+        return silentAgentAnswer(message) || foldedAnswerIds().has(message.id) ? [] : [message];
+      });
+      const shown = deps.props.channel
+        ? placeTurnRowsByTime(listed, turnRowsList)
+        : placeUpdatesAfterSteers(listed, turnRowsList);
+      const complete = progressUpdates ? shown.filter((message) => !held(message)) : shown;
+      return summarizeHostedSiteMessages(
+        withQuestionContext(complete, chatMessages(), deps.questionTurnId(), turnQuestionContext),
+      );
+    },
+    { equals: sameList },
+  );
+  const placeFiles = (rows: AgentMessage[]): AgentMessage[] =>
+    deps.props.channel ? rows : placeFilesBelowAnswers(rows);
   const routineRunTurns = createMemo(() => routineRunTurnMessages(chatMessages(), shownMessages()));
+  const placedRoutineRunTurns = createMemo(
+    () => new Map([...routineRunTurns()].map(([runId, rows]) => [runId, placeFiles(rows)] as const)),
+  );
   const userRowSeenAt = new Map<string, number>();
   let waitingQuestion:
     | { key: string; owner: string; turnId: string; requestId: string; at: number; closedAt: number | undefined }
@@ -301,7 +319,15 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       ...placePendingByArrival(rows, placed, rowArrivals, deps.ownSendTimes()),
       ...pending.filter((message) => !placedIds.has(message.id)),
     ];
-    return held.size === 0 ? drawn : drawn.filter((message) => !held.has(message.id));
+    return placeFiles(held.size === 0 ? drawn : drawn.filter((message) => !held.has(message.id)));
+  });
+  const placedPages = createPlacedPages(
+    drawnMessages,
+    untrack(() => conversationRuntime(deps.props).visualPage),
+  );
+  const listedMessages = createMemo(() => {
+    const { replyByPage } = placedPages();
+    return replyByPage.size ? drawnMessages().filter((message) => !replyByPage.has(message.id)) : drawnMessages();
   });
   function toggleRoutineRun(marker: RoutineRunToggleMarkerModel): void {
     const key = routineRunToggleKey(marker);
@@ -334,10 +360,11 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     if (!firstUnreadMessageId) return firstUnreadMessageId;
     const start = deps.props.messages.findIndex((message) => message.id === firstUnreadMessageId);
     if (start < 0) return firstUnreadMessageId;
-    const rows = drawnMessages();
+    const rows = listedMessages();
     const meeting = rows.find((row) => row.meetTranscript?.ids.includes(firstUnreadMessageId));
     if (meeting) return meeting.id;
-    const index = rows.findIndex((row) => row.id === firstUnreadMessageId);
+    const answerId = answersAbovePlacedFiles(rows).get(firstUnreadMessageId)?.id ?? firstUnreadMessageId;
+    const index = rows.findIndex((row) => row.id === answerId);
     const answer = rows[index];
     if (answer?.turnId && isTurnAnswer(answer)) {
       let boundary = answer;
@@ -365,14 +392,14 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       state?.agentId === deps.props.agent?.id && state?.threadId === deps.props.agent?.threadId
         ? state?.compaction?.startedAt
         : undefined;
-    const messages = markOpenAgentMessages(drawnMessages(), openAgentMessages(), updateAnswers());
+    const messages = markOpenAgentMessages(listedMessages(), openAgentMessages(), updateAnswers());
     const boundary =
       startedAt === undefined
         ? -1
         : messages.findIndex((message) => message.createdAt && Date.parse(message.createdAt) > startedAt);
     const rows =
       boundary < 0 ? group(messages) : [...group(messages.slice(0, boundary)), ...group(messages.slice(boundary))];
-    return expandRoutineRunGroups(rows, messages, routineRunTurns(), openRoutineRuns());
+    return expandRoutineRunGroups(rows, messages, placedRoutineRunTurns(), openRoutineRuns());
   });
   const rowKey = (message: AgentMessage): string =>
     message.meetTranscript ? message.id : (deps.handedOverRowKeys().get(message.id) ?? message.id);
@@ -388,6 +415,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     });
     timelineMessages().forEach((message, index) => {
       for (const id of groupedMessageIds(message)?.split(" ") ?? []) if (!indexes.has(id)) indexes.set(id, index);
+      for (const id of placedPages().pagesByReply.get(message.id) ?? []) indexes.set(id, index);
     });
     return indexes;
   });
@@ -428,6 +456,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
   createEffect(
     () =>
       deps.props.loaded &&
+      !deps.covered() &&
       (timelineMessages().length === 0 || atHistoryBoundary()) &&
       deps.props.hasOlder &&
       !deps.props.loadingOlder &&
@@ -492,17 +521,19 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     return messages.findLastIndex((message) => message.id === lastId) !== -1;
   }
 
-  function oldestMessageNearView(element = deps.elements.scrollElement()): string | undefined {
+  function oldestMessageNearView(): string | undefined {
+    const element = deps.elements.scrollElement();
     if (!element) return undefined;
     const keepFrom = element.getBoundingClientRect().top - element.clientHeight;
     const rows = untrack(timelineMessages);
-    const storedIds = new Set(deps.props.messages.map((message) => message.id));
+    const storedIds = new Set(deps.props.messages.flatMap((message) => [message.id, ...(message.itemIds ?? [])]));
     let first = rows.length;
     for (const row of element.querySelectorAll<HTMLElement>(".virtual-chat-row[data-index]")) {
       const index = Number(row.dataset.index);
       if (Number.isInteger(index) && index < first && row.getBoundingClientRect().bottom > keepFrom) first = index;
     }
-    return rows.slice(first).find((message) => storedIds.has(message.id))?.id;
+    return rows.slice(topRowIndex(rows, first, untrack(routineRunTurns))).find((message) => storedIds.has(message.id))
+      ?.id;
   }
 
   function updateScrollFade(element = deps.elements.scrollElement()) {
@@ -528,9 +559,9 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     (scrolledAt) => {
       if (scrolledAt === null) return;
       const timer = setTimeout(() => {
-        if (deps.sticky.getStickToLatest()) {
-          deps.props.onRestAtLatest?.(deps.sticky.getStickToLatest, oldestMessageNearView());
-        }
+        if (!deps.sticky.getStickToLatest() || updateHistoryBoundary()) return;
+        const oldestMessageInView = oldestMessageNearView();
+        if (oldestMessageInView) deps.props.onRestAtLatest?.(deps.sticky.getStickToLatest, oldestMessageInView);
       }, LATEST_REST_MS);
       return () => clearTimeout(timer);
     },
@@ -582,6 +613,19 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     }
   }
 
+  function storedUnreadMessageId(boundary: string): string {
+    if (deps.props.messages.some((message) => message.id === boundary)) return boundary;
+    return visitUnread().messageId ?? boundary;
+  }
+
+  let unreadJumpMessageId: string | undefined;
+
+  function takeUnreadJump(messageId: string): boolean {
+    if (unreadJumpMessageId !== messageId) return false;
+    unreadJumpMessageId = undefined;
+    return true;
+  }
+
   async function jumpToUnreadMessages(): Promise<void> {
     const scrollElement = deps.elements.scrollElement();
     const unreadMessagesDivider = deps.elements.unreadMessagesDivider();
@@ -591,18 +635,45 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       if (deps.props.firstUnreadMessageId) await markUnreadMessages();
       return;
     }
-    if (!unreadMessagesDivider && deps.props.onOpenSearchMessage) {
-      await deps.props.onOpenSearchMessage(unreadBoundary);
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    if (!unreadMessagesDivider) {
+      if (!deps.props.onOpenSearchMessage) {
+        const drawnDivider = await drawUnreadDivider(unreadBoundary);
+        if (drawnDivider) await scrollToDrawnUnreadDivider(scrollElement, drawnDivider);
+        else await markUnreadMessages();
+        return;
+      }
+      unreadJumpMessageId = storedUnreadMessageId(unreadBoundary);
+      try {
+        await deps.props.onOpenSearchMessage(unreadJumpMessageId);
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      } finally {
+        unreadJumpMessageId = undefined;
+      }
+      await markUnreadMessages();
+      return;
     }
-    if (!unreadMessagesDivider) return;
-    const divider = unreadMessagesDivider;
+    await scrollToDrawnUnreadDivider(scrollElement, unreadMessagesDivider);
+  }
+
+  async function drawUnreadDivider(boundary: string): Promise<HTMLDivElement | undefined> {
+    const rowIndex = timelineIndexById().get(boundary);
+    if (rowIndex === undefined) return undefined;
+    deps.sticky.setStickToLatest(false);
+    for (let frame = 0; frame < UNREAD_DIVIDER_DRAW_FRAMES; frame += 1) {
+      messageVirtualizer.scrollToIndex(rowIndex);
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      const divider = deps.elements.unreadMessagesDivider();
+      if (divider) return divider;
+    }
+    return undefined;
+  }
+
+  async function scrollToDrawnUnreadDivider(scrollElement: HTMLDivElement, divider: HTMLDivElement): Promise<void> {
     const firstUnreadMessage = divider.nextElementSibling instanceof HTMLElement ? divider.nextElementSibling : divider;
     deps.sticky.setStickToLatest(false);
     scrollToUnreadBoundary(scrollElement, firstUnreadMessage);
     await markUnreadMessages();
     requestAnimationFrame(() => {
-      if (!scrollElement) return;
       const settledBoundary = divider.isConnected ? divider : firstUnreadMessage;
       if (settledBoundary.isConnected) {
         scrollToUnreadBoundary(scrollElement, settledBoundary);
@@ -610,30 +681,41 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     });
   }
 
+  const shownConversation = () => `${deps.props.server?.id ?? "local"}:${conversationOwnerId(deps.props) ?? ""}`;
+
   async function jumpToLatestMessage(): Promise<void> {
     const scrollElement = deps.elements.scrollElement();
     if (!scrollElement) return;
     deps.sticky.setStickToLatest(true);
     clearNewMessages();
     if (deps.props.discontinuous) {
+      const conversation = shownConversation();
       await deps.props.onLoadLatest?.();
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      if (shownConversation() !== conversation) return;
     }
     scrollToLatestMessage(scrollElement);
+  }
+
+  async function leaveOldMessages(): Promise<void> {
+    if (!deps.props.discontinuous) return;
+    try {
+      await jumpToLatestMessage();
+    } catch {
+      actionToast.error(currentText().t("app.errorStatus.messageLoad"));
+    }
   }
 
   return {
     scrollFades,
     shownMessages,
-    virtualScrollMargin,
     showScrollToLatest,
-    setShowScrollToLatest,
     unreadDividerVisible,
-    setUnreadDividerVisible,
     newMessageCount,
     clearNewMessages,
     messageVirtualizer,
     timelineMessages,
+    placedPages,
     toggleRoutineRun,
     toggleActivityGroup,
     toggleAgentMessage,
@@ -647,7 +729,9 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     scheduleUnreadDividerVisibilityUpdate,
     markUnreadMessages,
     jumpToUnreadMessages,
+    takeUnreadJump,
     jumpToLatestMessage,
+    leaveOldMessages,
   };
 }
 
@@ -684,7 +768,19 @@ export function withQuestionContext(
   const turnText = narration(waitingThinking);
   const since = questionContextStart(messages, waitingTurnId);
   const recent = turnText.filter((row) => !since || !row.createdAt || row.createdAt > since);
-  const context = (recent.length > 0 ? recent : turnText.slice(-1)).filter(
+  const answered = messages.filter(
+    (message) => message.turnId === waitingTurnId && Boolean(message.questionPrompt?.resolution),
+  );
+  const answeredAt = answered.reduce<string | undefined>(
+    (latest, message) => (message.createdAt && (!latest || message.createdAt > latest) ? message.createdAt : latest),
+    undefined,
+  );
+  const afterAnswer =
+    answered.length > 0
+      ? turnText.filter((row) => answeredAt && row.createdAt && row.createdAt > answeredAt)
+      : turnText;
+  const fallback = afterAnswer.slice(-1);
+  const context = (recent.length > 0 ? recent : fallback).filter(
     (row, index, all) => !placed.has(row.id) && (index === all.length - 1 || !row.streaming),
   );
   return context.reduce((placedRows, row) => placeInTurn(placedRows, row, waitingTurnId), rows);
