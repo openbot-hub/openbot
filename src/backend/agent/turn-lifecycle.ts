@@ -6830,7 +6830,8 @@ export class TurnLifecycle {
           yield* this.#mailbox.markTerminal(delivery.delivery.id, terminal, reason).pipe(toTurnOperationFailed);
           this.#mailboxSync.syncDeliveryMessage(snapshot, delivery.delivery.id);
         }
-        if (!continuation && terminal !== "failed") this.#restartStops.turnEnded(publicThreadId, turnId);
+        const stoppedForGood = terminal === "interrupted" && !continuation && !requeued;
+        if (terminal === "completed" || stoppedForGood) this.#restartStops.turnEnded(publicThreadId, turnId);
         this.#mailbox.releaseMainLaneAfterFinishCheck(turnId);
         if (
           !continuation &&
