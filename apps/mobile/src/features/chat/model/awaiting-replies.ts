@@ -1,5 +1,11 @@
 import { withCurrentAgentNames } from "@openbot/contracts/chat-tag-references";
-import type { ConversationMessage, QueueChannelRequest, QueueDelivery } from "@openbot/contracts/ipc";
+import {
+  type ConversationMessage,
+  lastRequestIndexByRecipient,
+  lastRequestIndexByThread,
+  type QueueChannelRequest,
+  type QueueDelivery,
+} from "@openbot/contracts/ipc";
 import { markdownPreviewSource, markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
 import type { MobileAgentWait } from "@/features/workspace/model/agent-activity";
 
@@ -12,6 +18,7 @@ export interface AwaitingReply {
   preview: string | null;
   deliveryId: string | null;
   wait: MobileAgentWait | null;
+  threadTitle?: string;
   channel?: { id: string; name: string; agentIds: string[] };
 }
 
@@ -24,6 +31,7 @@ export function awaitingReplies(
 ): AwaitingReply[] {
   const lastUserIndex = messages.findLastIndex((message) => message.author === "user");
   const lastRequestIndex = lastRequestIndexByRecipient(messages);
+  const lastThreadIndex = lastRequestIndexByThread(messages);
   const rows: AwaitingReply[] = [];
   const waitHolders = new Map<string, AwaitingReply>();
   const shown = new Set<string>();
@@ -47,11 +55,14 @@ export function awaitingReplies(
           preview: replyPreview(reply, agentName),
           deliveryId: reply.id,
           wait: null,
+          ...(exchange.recipientThread ? { threadTitle: exchange.recipientThread.title } : {}),
         });
         continue;
       }
       const state = deliveryState(delivery.status);
-      const superseded = index < lastUserIndex || index < (lastRequestIndex.get(delivery.recipientAgentId) ?? index);
+      const thread = exchange.recipientThread;
+      const newestIndex = thread ? lastThreadIndex.get(thread.taskId) : lastRequestIndex.get(delivery.recipientAgentId);
+      const superseded = index < lastUserIndex || index < (newestIndex ?? index);
       if (!state || (state === "failed" && superseded)) continue;
       const row: AwaitingReply = {
         id,
@@ -60,9 +71,10 @@ export function awaitingReplies(
         preview: null,
         deliveryId: null,
         wait: null,
+        ...(thread ? { threadTitle: thread.title } : {}),
       };
       rows.push(row);
-      if (state !== "failed") claimWait(waitHolders, row);
+      if (state !== "failed" && !thread) claimWait(waitHolders, row);
     }
   });
   for (const [agentId, row] of waitHolders) row.wait = waits[agentId] ?? null;
@@ -102,16 +114,6 @@ export function awaitingRepliesEnded(rows: readonly AwaitingReply[]): boolean {
 function claimWait(holders: Map<string, AwaitingReply>, row: AwaitingReply): void {
   const held = holders.get(row.agentId);
   if (!held || row.state === "working" || held.state !== "working") holders.set(row.agentId, row);
-}
-
-function lastRequestIndexByRecipient(messages: readonly ConversationMessage[]): Map<string, number> {
-  const last = new Map<string, number>();
-  messages.forEach((message, index) => {
-    const exchange = message.exchange;
-    if (exchange?.direction !== "outgoing" || exchange.expectsReply === false) return;
-    for (const delivery of exchange.deliveries) last.set(delivery.recipientAgentId, index);
-  });
-  return last;
 }
 
 function deliveryState(status: QueueDelivery["status"]): Exclude<AwaitingReplyState, "replied"> | null {

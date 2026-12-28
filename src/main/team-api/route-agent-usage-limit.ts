@@ -5,6 +5,9 @@ import {
   isReasoningEffort,
   type UpdateAgentInput,
 } from "@openbot/contracts/ipc";
+import { AGENT_BACKUP_HOLD_CAPABILITY } from "@openbot/contracts/team-protocol/agent-backup-hold-v1";
+import { AGENT_PENDING_RUNTIME_CAPABILITY } from "@openbot/contracts/team-protocol/agent-pending-runtime-v1";
+import { AGENT_POOL_ROOM_CAPABILITY } from "@openbot/contracts/team-protocol/agent-pool-room-v1";
 import {
   AGENT_USAGE_LIMIT_CAPABILITY,
   AGENT_USAGE_LIMIT_LIST_LIMIT,
@@ -44,6 +47,20 @@ export async function routeAgentUsageLimit(
       agentFailedModels: (snapshot.agentFailedModels ?? [])
         .filter((failed) => visible(failed) && !hiddenAgentIds.has(failed.agentId))
         .slice(0, AGENT_USAGE_LIMIT_LIST_LIMIT),
+      ...(capabilities.has(AGENT_POOL_ROOM_CAPABILITY)
+        ? {
+            agentsWithPoolRoom: (snapshot.agentsWithPoolRoom ?? [])
+              .filter((agentId) => !hiddenAgentIds.has(agentId))
+              .slice(0, AGENT_USAGE_LIMIT_LIST_LIMIT),
+          }
+        : {}),
+      ...(capabilities.has(AGENT_BACKUP_HOLD_CAPABILITY)
+        ? {
+            agentsWaitingForBackup: (snapshot.agentsWaitingForBackup ?? [])
+              .filter((agentId) => !hiddenAgentIds.has(agentId))
+              .slice(0, AGENT_USAGE_LIMIT_LIST_LIMIT),
+          }
+        : {}),
     });
   }
   const agentId = stringField(body, "agentId");
@@ -66,6 +83,6 @@ export async function routeAgentUsageLimit(
     providerAccountId: account === DEFAULT_PROVIDER_ACCOUNT_ID ? null : account,
     leaveUsageLimit: true,
   };
-  await runCauseEffect(agents.updateAgent(input, undefined, false));
+  await runCauseEffect(agents.updateAgent(input, undefined, capabilities.has(AGENT_PENDING_RUNTIME_CAPABILITY)));
   return json(200, {});
 }

@@ -1,31 +1,41 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   AGENT_PROVIDERS,
+  type AgentModelOption,
+  CONVERSATION_PLAN_ITEM_TYPE,
   type ConversationMessage,
   PLAN_CONTINUATION_ITEM_TYPE,
   TURN_FAILURE_NOTICE_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect } from "effect";
 import { projectChatMessages } from "../apps/mobile/src/features/chat/model/chat-messages";
 import { AcpAgentClient } from "../src/backend/acp-client";
-import { type AcpFlavor, CURSOR_ACP_FLAVOR, customAgentFlavor, HERMES_ACP_FLAVOR } from "../src/backend/acp-flavor";
+import {
+  type AcpFlavor,
+  COPILOT_ACP_FLAVOR,
+  CURSOR_ACP_FLAVOR,
+  customAgentFlavor,
+  HERMES_ACP_FLAVOR,
+} from "../src/backend/acp-flavor";
+import { acpSessionSteers, steerAcpSession } from "../src/backend/acp-session-steering";
 import { turnAnswerOrAnnouncement } from "../src/backend/agent/next-step-note";
+import { generateTextWithoutTools } from "../src/backend/agent/profile-generation";
 import { isMissingProviderSessionError } from "../src/backend/agent/thread-items";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient } from "../src/backend/agent-client";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
-import { type AppServerNotification, getRecord, getString } from "../src/backend/protocol";
+import { type AppServerNotification, getRecord, getString, isRecord } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { CustomAgentStore } from "../src/main/custom-agent-store";
 import {
+  idleAgentBrowser,
   installFakeAgent,
   readJsonl,
   runTurn,
@@ -46,6 +56,8 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/acp-flavor-e2e");
 
 const COMMANDS = ["omp", "other-agent"] as const;
 type Command = (typeof COMMANDS)[number];
+const LOAD_COMMANDS = [...COMMANDS, "droid"] as const;
+type LoadCommand = (typeof LOAD_COMMANDS)[number];
 type Outcome = "replaced" | "kept" | "restored";
 type Expected = readonly [Outcome, number];
 const BOTH_REPLACED: Readonly<Record<Command, Expected>> = { omp: ["replaced", 1], "other-agent": ["replaced", 1] };
@@ -79,6 +91,7 @@ const LOAD_ERRORS = [
   ["model-list-failed", BOTH_KEPT],
   ["damaged-store", BOTH_REPLACED],
   ["damaged-store-bare", CUSTOM_AGENT_ONLY],
+  ["stack-overflow", BOTH_REPLACED],
   ["internal-classified", BOTH_KEPT],
   ["unreadable-store", BOTH_REPLACED],
   ["other-31002", BOTH_KEPT],
@@ -86,20 +99,47 @@ const LOAD_ERRORS = [
   ["invalid-id-other", BOTH_KEPT],
   ["unknown-id", CUSTOM_AGENT_ONLY],
   ["unknown-id-other", BOTH_KEPT],
+  ["droid-unknown", BOTH_KEPT],
+  ["droid-unknown-internal", BOTH_KEPT],
+  ["droid-other-params", BOTH_KEPT],
+  ["history-only", CUSTOM_AGENT_ONLY],
 ] as const satisfies readonly (readonly [string, Readonly<Record<Command, Expected>>])[];
 type LoadError = (typeof LOAD_ERRORS)[number][0];
+
+function expectedFor(
+  command: LoadCommand,
+  loadError: LoadError,
+  expected: Readonly<Record<Command, Expected>>,
+): Expected {
+  if (command !== "droid") return expected[command];
+  return loadError === "droid-unknown" ? ["replaced", 1] : expected["other-agent"];
+}
 
 const BUDGET_NOTICE =
   "No response was returned because static system messages and tool definitions exceed this model's context budget.";
 const CHECK_NOTICE =
   "That content did not pass our automated check. Try asking again - a small rephrase usually helps.";
-const NO_WORK_FLAVORS = ["hermes", "copilot", "other-agent"] as const;
+const QUOTA_ERROR = sourceText("error.provider.antigravityQuotaLocked", {
+  detail:
+    "Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 167h47m26s.",
+});
+const QUOTA_PERIOD_ERROR = sourceText("error.provider.antigravityQuotaReached", {
+  detail: "You have reached your current quota for this period. Your limit will reset in 6 days, 22 hours.",
+});
+const NO_WORK_FLAVORS = ["hermes", "copilot", "agy", "omp", "other-agent"] as const;
 const RESENT_NOTICE = "BUDGET_RESENT";
 const NO_WORK_CASES = [
   ["BUDGET", "context_too_long", BUDGET_NOTICE],
   ["CHECK", "content_blocked", CHECK_NOTICE],
   ["CHECK_USAGE", "content_blocked", CHECK_NOTICE],
   ["BUDGET_QUOTED", null, null],
+  ["QUOTA", "usage_limit", QUOTA_ERROR],
+  ["QUOTA_CODED", "usage_limit", QUOTA_ERROR],
+  ["QUOTA_HEADED", "usage_limit", QUOTA_ERROR],
+  ["QUOTA_PERIOD", "usage_limit", QUOTA_PERIOD_ERROR],
+  ["QUOTA_HEADED_QUOTED", null, null],
+  ["QUOTA_QUOTED", null, null],
+  ["QUOTA_MENTIONED", null, null],
   ["TEXT_ONLY", null, null],
 ] as const;
 
@@ -114,6 +154,42 @@ const CURSOR_CONNECTION_CASES = [
   ["quoted SSL error", `SAY:The last run stopped with Error: ${CURSOR_SSL_ERROR}`, false],
   ["explained SSL error", `SAY:Error: ${CURSOR_SSL_ERROR}\nThis means that the connection broke.`, false],
 ] as const;
+const CURSOR_FAILED = sourceText("error.provider.acpProviderFailed", { provider: "Cursor" });
+const CURSOR_MISSING_RESOURCE =
+  "NonRetriableError: Provider Error We're having trouble finding the resource you requested. If the problem persists, please contact support.";
+const CURSOR_DISK_FULL = "NonRetriableError: Out of disk space. Free some space and try again.";
+const CURSOR_PROVIDER_CASES = [
+  ["provider error reply", `SAY:Error: ${CURSOR_MISSING_RESOURCE}`, "provider_internal_error", CURSOR_FAILED],
+  ["provider error refusal", `REFUSE:${CURSOR_MISSING_RESOURCE}`, "provider_internal_error", CURSOR_FAILED],
+  ["quoted provider error", `SAY:The last run stopped with Error: ${CURSOR_MISSING_RESOURCE}`, null, null],
+  ["disk-full reply", `SAY:Error: ${CURSOR_DISK_FULL}`, null, null],
+  [
+    "disk-full refusal",
+    `REFUSE:${CURSOR_DISK_FULL}`,
+    "provider_internal_error",
+    `RequestError: Internal error: ${CURSOR_DISK_FULL}`,
+  ],
+] as const;
+const CURSOR_PLAN_CASES = [
+  ["used-up plan notice", "Upgrade your plan to continue", "error.provider.acpPlanUsedUp"],
+  ["payment notice", "Add a payment method to continue", "error.provider.acpPaymentNeeded"],
+  ["quoted payment notice", "Cursor said: Add a payment method to continue", null],
+] as const;
+const CURSOR_FOLLOW_UP = "The background build passed.";
+const COPILOT_CREDITS =
+  "You've run out of your included AI credits for the month. Manage budget: https://github.com/settings/copilot/features";
+const COPILOT_PLAN_USED_UP = sourceText("error.provider.acpPlanUsedUp", { provider: "Copilot" });
+const COPILOT_FLAVORS = [
+  { name: "built-in", provider: "copilot", flavor: COPILOT_ACP_FLAVOR },
+  { name: "custom", provider: "acp", flavor: customAgentFlavor("copilot") },
+] as const;
+const COPILOT_STALL_MS = 1_500;
+const COPILOT_BACKGROUND_WORK_MS = 1_000;
+const COPILOT_ERROR_CASES = [
+  ["used-up credits", `COPILOT quota:${COPILOT_CREDITS}`, "usage_limit", COPILOT_PLAN_USED_UP, ""],
+  ["other error", "COPILOT query:The model failed.", "unknown", "The model failed.", ""],
+  ["recovered quota error", "COPILOT quota:No credits.THEN: Done.", null, null, "Error: No credits. Done."],
+] as const;
 const {
   mcpServersLoadWithSession: _waitsForMcpServers,
   enableMcpServers: _changesCursorSettings,
@@ -121,8 +197,21 @@ const {
   ...CURSOR_FAKE_FLAVOR
 } = CURSOR_ACP_FLAVOR;
 
+const PROMPT_ERRORS = [
+  ["history-only", true],
+  ["internal", false],
+] as const;
+
+interface PromptCaseResult {
+  promptError: string;
+  status: string | null;
+  error: string | null;
+  loadedAgain: boolean;
+  missingSession: boolean;
+}
+
 interface CaseResult {
-  command: (typeof COMMANDS)[number];
+  command: LoadCommand;
   loadError: LoadError;
   loads: number;
   outcome: Outcome;
@@ -181,17 +270,52 @@ const HERMES_FAILURES = [
   ["LARGE", "context_too_long"],
   ["PARTIAL_FAILURE", "provider_unavailable"],
   ["PLAN", "usage_limit"],
+  ["CREDITS", "billing"],
+  ["CREDITS_GUIDE", "billing"],
+  ["CREDITS_402", "billing"],
+  ["CREDITS_UNVERIFIED", "billing"],
+  ["CREDITS_AFTER_TEXT", "billing"],
+  ["CREDITS_LIMIT", "usage_limit"],
+  ["CREDITS_THEN_LIMIT", "usage_limit"],
+  ["CREDITS_THEN_LARGE", "context_too_long"],
+  ["CREDITS_MENTIONED", "provider_internal_error"],
   ["SECRET", "permission"],
   ["PRIOR", "provider_internal_error"],
   ["__proto__", "provider_internal_error"],
   ["unknown", "provider_internal_error"],
 ] as const;
 
+const HERMES_NOT_READY = sourceText("error.provider.acpNotReadyBeforeStart", { provider: HERMES_LABEL });
+const HERMES_LOST = sourceText("error.provider.hermesConnectionLost");
+const HERMES_REFUSALS = [
+  { name: "STARTING", start: HERMES_NOT_READY, turn: HERMES_NOT_READY },
+  { name: "DRAINING", start: HERMES_NOT_READY, turn: HERMES_NOT_READY },
+  { name: "TIMED_OUT", start: HERMES_NOT_READY, turn: HERMES_LOST },
+  { name: "NO_DATA", start: HERMES_NOT_READY, turn: HERMES_LOST },
+  { name: "INACCESSIBLE", start: "Gateway inaccessible: authorization", turn: "Gateway inaccessible: authorization" },
+  { name: "LOST_TURN", start: "Send `/discard lost-1` here", turn: "Send `/discard lost-1` here" },
+] as const;
+
+const HERMES_REPORTS_ONLY: ReadonlySet<string> = new Set([
+  "THROTTLED",
+  "TIMED",
+  "FILTERED",
+  "CREDITS",
+  "CREDITS_GUIDE",
+  "CREDITS_402",
+  "CREDITS_UNVERIFIED",
+  "CREDITS_LIMIT",
+  "CREDITS_THEN_LIMIT",
+]);
+
 const HERMES_REPLY_CASES = [
   ["DENIED", "permission"],
   ["LIMIT", "rate_limit"],
   ["BILLING", "billing"],
+  ["BILLING_404", "billing"],
+  ["BILLING_LIMIT", "usage_limit"],
   ["BUSY", "provider_unavailable"],
+  ["MODEL", "model_not_found"],
   ["QUOTED", null],
   ["FOLLOWUP", null],
   ["WITH_USAGE", null],
@@ -219,6 +343,346 @@ interface HermesBlockCase {
   error: string | null;
   answers: string[];
   thoughts: string[];
+}
+
+const HERMES_LATE_REPLY = "The subagent finished. The project has 42 files.";
+const HERMES_LATE_AGENTS = [
+  { name: "built-in", provider: "hermes", flavor: HERMES_ACP_FLAVOR, agentName: "hermes-agent", shown: true },
+  { name: "custom", provider: "acp", flavor: customAgentFlavor("hermes"), agentName: "hermes-agent", shown: true },
+  { name: "wrapper", provider: "acp", flavor: customAgentFlavor("my-agent"), agentName: "hermes-agent", shown: true },
+  { name: "other", provider: "acp", flavor: customAgentFlavor("my-agent"), agentName: "my-agent", shown: false },
+] as const;
+
+interface HermesLateReply {
+  agent: string;
+  heldAfter: Record<string, boolean>;
+  lateTurns: { status: string | null; text: string }[];
+  afterStop: { lateTurns: number; permission: string | null; nextReply: string; laterTurns: number } | null;
+}
+
+function watchLateTurns(client: AgentClient, threadId: string) {
+  const turns: { id: string; status: string | null; text: string }[] = [];
+  client.on("notification", (notification: AppServerNotification) => {
+    if (getString(notification.params, "threadId") !== threadId) return;
+    const turn = getRecord(notification.params, "turn");
+    const id = getString(turn, "id") ?? getString(notification.params, "turnId");
+    if (notification.method === "turn/started" && isRecord(notification.params) && notification.params.unprompted)
+      turns.push({ id: id ?? "", status: null, text: "" });
+    const late = turns.find((candidate) => candidate.id === id);
+    if (!late) return;
+    if (notification.method === "item/completed")
+      late.text += getString(getRecord(notification.params, "item"), "text") ?? "";
+    if (notification.method === "turn/completed") late.status = getString(turn, "status");
+  });
+  return turns;
+}
+
+async function runCopilotSessionWork(
+  name: string,
+  executable: string,
+  cwd: string,
+  provider: "copilot" | "acp",
+  flavor: AcpFlavor,
+) {
+  const client = new AcpAgentClient({ executable, version: "1.0.129", source: "managed" }, 20_000, {
+    provider,
+    flavor,
+    argv: ["--acp"],
+    env: {},
+    label: "Copilot",
+    signInMessage: "Sign in to the fake Copilot.",
+    turnStallMs: COPILOT_STALL_MS,
+    steer: steerAcpSession,
+    steers: acpSessionSteers,
+  });
+  clients.push(client);
+  const subagents = new Map<string, { status: string | null; text: string }>();
+  const ownTurns: { reply: string; status: string | null }[] = [];
+  const steps: (string | null)[] = [];
+  const waits: boolean[] = [];
+  let ownTurn: string | null = null;
+  let ownReply = "";
+  let ownTurnEnded = Promise.withResolvers<void>();
+  client.on("notification", ({ method, params }) => {
+    const turnId = getString(getRecord(params, "turn"), "id") ?? getString(params, "turnId");
+    if (method === "turn/subagents/updated" && isRecord(params) && Array.isArray(params.subagents))
+      for (const subagent of params.subagents)
+        subagents.set(getString(subagent, "title") ?? "", {
+          status: getString(subagent, "status"),
+          text: isRecord(subagent) && Array.isArray(subagent.steps) ? String(subagent.steps.at(-1)?.text ?? "") : "",
+        });
+    if (method === "openbot/background-work" && isRecord(params)) waits.push(params.running === true);
+    if (method === "turn/started" && isRecord(params) && params.unprompted === true) {
+      ownTurn = turnId;
+      ownReply = "";
+    }
+    if (method === "item/completed" && getString(getRecord(params, "item"), "type") === "toolCall")
+      steps.push(getString(getRecord(params, "item"), "name"));
+    if (turnId === null || turnId !== ownTurn) return;
+    if (method === "item/completed") ownReply += getString(getRecord(params, "item"), "text") ?? "";
+    if (method !== "turn/completed") return;
+    ownTurns.push({ reply: ownReply, status: getString(getRecord(params, "turn"), "status") });
+    ownTurnEnded.resolve();
+    ownTurnEnded = Promise.withResolvers();
+  });
+  client.on("request", (request) => client.respond(request.id, { decision: "decline" }));
+  const exited = new Promise<void>((done) => {
+    client.on("exit", () => done());
+  });
+  client.start();
+  const thread = await startThread(client, { cwd });
+  const run = (text: string) => runTurn(client, thread, { text, timeoutMs: 10_000 });
+
+  const parallel = await run("PARALLEL");
+  assert.equal(parallel.reply, "Both agents are done.", `${name}: no subagent text in the reply.`);
+  for (const agent of ["Task alpha", "Task beta"])
+    assert.deepEqual(subagents.get(agent), { status: "completed", text: "Two agents write." }, `${name}: ${agent}.`);
+
+  const wakesFirst = ownTurnEnded.promise;
+  const background = await run(`BACKGROUND FINISHES ${COPILOT_BACKGROUND_WORK_MS}`);
+  assert.deepEqual(background, { reply: "The agent works.", error: null, status: "completed" }, `${name}: background.`);
+  assert.equal(client.runsBackgroundWork(), true, `${name}: a background agent keeps the process.`);
+  assert.equal(subagents.get("Task gamma")?.status, "running", `${name}: the agent works after the reply.`);
+  await wakesFirst;
+  assert.deepEqual(ownTurns, [{ reply: "The agent found 42.", status: "completed" }], `${name}: the later reply.`);
+  assert.deepEqual(subagents.get("Task gamma"), { status: "completed", text: "The result is 42." }, `${name}: result.`);
+  assert.equal(client.runsBackgroundWork(), false, `${name}: no work is left.`);
+
+  const wakesAfterFailure = ownTurnEnded.promise;
+  const failed = await run(`BACKGROUND FAILS FINISHES ${COPILOT_BACKGROUND_WORK_MS}`);
+  assert.deepEqual(failed, { reply: "", error: "The model failed.", status: "failed" }, `${name}: a failed reply.`);
+  assert.equal(subagents.get("Task gamma")?.status, "running", `${name}: a failed reply keeps its agent.`);
+  await wakesAfterFailure;
+  assert.equal(ownTurns.length, 2, `${name}: the agent reports after a failed reply.`);
+
+  const cards = new Map<string, Map<string, string | null>>();
+  client.on("notification", ({ method, params }) => {
+    if (method !== "turn/subagents/updated" || !isRecord(params) || !Array.isArray(params.subagents)) return;
+    const chat = getString(params, "threadId") ?? "";
+    const shown = cards.get(chat) ?? new Map<string, string | null>();
+    cards.set(chat, shown);
+    for (const subagent of params.subagents) shown.set(getString(subagent, "id") ?? "", getString(subagent, "status"));
+  });
+  const otherThread = await startThread(client, { cwd });
+  const wakesTogether = ownTurnEnded.promise;
+  await run(`BACKGROUND FINISHES ${COPILOT_BACKGROUND_WORK_MS * 2}`);
+  await runTurn(client, otherThread, { text: "BACKGROUND", timeoutMs: 10_000 });
+  await wakesTogether;
+  assert.deepEqual([...(cards.get(thread)?.values() ?? [])], ["completed"], `${name}: the first chat's agent ends.`);
+  assert.deepEqual(
+    [...(cards.get(otherThread)?.values() ?? [])],
+    ["running"],
+    `${name}: the other chat's agent works.`,
+  );
+  await runCauseEffect(client.stopBackgroundWork(otherThread));
+
+  const server = await run("SERVER");
+  assert.deepEqual(server, { reply: "The server runs.", error: null, status: "completed" }, `${name}: a server.`);
+  const during = await run("HELLO");
+  assert.deepEqual(during, { reply: "A plain answer.", error: null, status: "completed" }, `${name}: during a server.`);
+  assert.equal(waits.at(-1), true, `${name}: the chat shows the background work.`);
+  await runCauseEffect(client.stopBackgroundWork(thread));
+  assert.equal(waits.at(-1), false, `${name}: Stop ends the background work.`);
+  assert.equal(client.runsBackgroundWork(), false, `${name}: Stop leaves no work.`);
+
+  let slowTurn: string | null = null;
+  const slowStarted = new Promise<void>((started) => {
+    client.on("notification", ({ method, params }) => {
+      if (method !== "item/started" || getString(getRecord(params, "item"), "id") !== "slow-1") return;
+      slowTurn = getString(params, "turnId");
+      started();
+    });
+  });
+  const slow = run("SLOW");
+  await slowStarted;
+  const steer = { threadId: thread, expectedTurnId: slowTurn, input: [{ type: "text", text: "Use blue." }] };
+  await runCauseEffect(client.request("turn/steer", steer, (value) => value));
+  const steered = await slow;
+  assert.deepEqual(steered, { reply: "I read: Use blue.", error: null, status: "completed" }, `${name}: a steer.`);
+
+  const declined = await run("WRITE");
+  assert.equal(declined.reply, "I went on without the file.", `${name}: the agent continues after a decline.`);
+  await run("APP");
+  assert.equal(steps.at(-1), "Run mcp_books_lookup", `${name}: an app tool names its app.`);
+
+  const lost = await run("LOST");
+  assert.equal(lost.status, "failed", `${name}: a lost session fails the message.`);
+  await exited;
+  return { name, parallel, background, failed, server, during, steered, declined, lost, ownTurns, steps, waits };
+}
+
+async function runHermesLateReply(
+  directory: string,
+  workspace: string,
+  agent: (typeof HERMES_LATE_AGENTS)[number],
+): Promise<HermesLateReply> {
+  const executable = join(directory, "bin", "hermes");
+  const log = join(directory, "log.jsonl");
+  await installFakeAgent(executable, "hermes-late-reply", { FAKE_LOG: log, FAKE_AGENT_NAME: agent.agentName });
+  const client = new AcpAgentClient({ executable, version: "1.0.3", source: "managed" }, 20_000, {
+    provider: agent.provider,
+    flavor: agent.flavor,
+    argv: ["acp"],
+    env: {},
+    label: HERMES_LABEL,
+    signInMessage: "Sign in to the fake Hermes.",
+  });
+  try {
+    client.start();
+    const heldAfter: Record<string, boolean> = {};
+    for (const work of ["INLINE", "COMMAND", "DELEGATE"]) {
+      const thread = await startThread(client, { cwd: workspace });
+      await runTurn(client, thread, { text: work, timeoutMs: 10_000 });
+      heldAfter[work] = client.backgroundWorkThreads().includes(thread);
+    }
+    const thread = await startThread(client, { cwd: workspace });
+    const lateTurns = watchLateTurns(client, thread);
+    await runTurn(client, thread, { text: "LATE", timeoutMs: 10_000 });
+    const result = { agent: agent.name, heldAfter, lateTurns, afterStop: null };
+    if (!agent.shown) {
+      await new Promise((next) => setTimeout(next, 3_000));
+      return result;
+    }
+    const stopThread = await startThread(client, { cwd: workspace });
+    const stopped = watchLateTurns(client, stopThread);
+    await runTurn(client, stopThread, { text: "STOP", timeoutMs: 10_000 });
+    await waitForProvider("the late turn to start", () => stopped.length === 1);
+    await runCauseEffect(
+      client.request("turn/interrupt", { threadId: stopThread, turnId: stopped[0]?.id }, (value) => value),
+    );
+    const permission = async () =>
+      (await readJsonl<{ event: string; answer?: string }>(log)).find((entry) => entry.event === "permission");
+    await waitForProvider("the answer of the late approval", async () => (await permission()) !== undefined);
+    const turnsAfterStop = stopped.length;
+    const next = await runTurn(client, stopThread, { text: "PING LATE", timeoutMs: 10_000 });
+    await waitForProvider("the late turn after the next message", () => stopped.length > turnsAfterStop);
+    await waitForProvider("the late turn to end", () => lateTurns[0]?.status === "completed");
+    return {
+      ...result,
+      afterStop: {
+        lateTurns: turnsAfterStop,
+        permission: (await permission())?.answer ?? null,
+        nextReply: next.reply,
+        laterTurns: stopped.length - turnsAfterStop,
+      },
+    };
+  } finally {
+    await stopClients([client]);
+  }
+}
+
+const HERMES_DELETE_PREFIXES: Readonly<Record<string, string>> = {
+  "built-in": "sessions delete local-",
+  custom: "--profile acp sessions delete local-",
+  "custom-profile-last": "--profile work sessions delete local-",
+};
+
+const HERMES_SESSION_AGENTS: readonly {
+  name: string;
+  provider: "hermes" | "acp";
+  flavor: AcpFlavor;
+  argv: readonly string[];
+  env: Readonly<Record<string, string>>;
+}[] = [
+  { name: "built-in", provider: "hermes", flavor: HERMES_ACP_FLAVOR, argv: ["acp"], env: {} },
+  {
+    name: "custom",
+    provider: "acp",
+    flavor: customAgentFlavor("hermes"),
+    argv: ["--profile", "acp", "acp", "--yolo"],
+    env: {},
+  },
+  {
+    name: "custom-profile-last",
+    provider: "acp",
+    flavor: customAgentFlavor("hermes"),
+    argv: ["acp", "--yolo", "--profile", "work"],
+    env: {},
+  },
+  { name: "hermes-acp", provider: "acp", flavor: customAgentFlavor("hermes-acp"), argv: [], env: {} },
+  {
+    name: "deletes over ACP",
+    provider: "hermes",
+    flavor: HERMES_ACP_FLAVOR,
+    argv: ["acp"],
+    env: { FAKE_DELETES: "1" },
+  },
+];
+
+interface HermesHelperSessions {
+  agent: string;
+  created: number;
+  kept: number;
+  chatKept: boolean;
+  chatReply: string;
+  helperReply: string;
+  failedHelper: boolean;
+  commands: string[];
+}
+
+async function runHermesHelperSessions(
+  directory: string,
+  workspace: string,
+  agent: (typeof HERMES_SESSION_AGENTS)[number],
+): Promise<HermesHelperSessions> {
+  const executable = join(directory, "bin", "hermes");
+  const log = join(directory, "log.jsonl");
+  const store = join(directory, "sessions");
+  await installFakeAgent(executable, "hermes-saved-sessions", { FAKE_LOG: log, FAKE_STORE: store, ...agent.env });
+  const createClient = (profileGeneration: boolean) =>
+    new AcpAgentClient({ executable, version: "1.0.3", source: "managed" }, 20_000, {
+      provider: agent.provider,
+      flavor: agent.flavor,
+      argv: agent.argv,
+      env: {},
+      label: HERMES_LABEL,
+      signInMessage: "Sign in to the fake Hermes.",
+      profileGeneration,
+    });
+  const model: AgentModelOption = {
+    provider: agent.provider,
+    id: "scripted",
+    name: "Scripted",
+    description: "",
+    supportedReasoningEfforts: [],
+    defaultReasoningEffort: "medium",
+    reasoningEffortConfigurable: false,
+  };
+  const helper = (prompt: string) => runCauseEffect(generateTextWithoutTools(createClient(true), model, prompt));
+  const client = createClient(false);
+  try {
+    client.start();
+    const chat = await startThread(client, { cwd: workspace });
+    await runTurn(client, chat, { text: "hello", timeoutMs: 10_000 });
+    const helperReply = await helper("OpenBot finish check.");
+    await helper("OpenBot finish check. BUSY");
+    const failedHelper = await helper("OpenBot finish check. FAIL").then(
+      () => false,
+      () => true,
+    );
+    const cleans = agent.name !== "hermes-acp";
+    if (cleans)
+      await waitForProvider(
+        `the ${agent.name} agent to keep only the chat session`,
+        async () => (await readdir(store)).length === 1,
+        30_000,
+      );
+    const chatReply = (await runTurn(client, chat, { text: "again", timeoutMs: 10_000 })).reply;
+    const entries = await readJsonl<{ event: string; args?: string[]; sessionId?: string }>(log);
+    const kept = await readdir(store);
+    return {
+      agent: agent.name,
+      created: entries.filter((entry) => entry.event === "created").length,
+      kept: kept.length,
+      chatKept: kept.includes(chat),
+      chatReply,
+      helperReply,
+      failedHelper,
+      commands: entries.flatMap((entry) => (entry.event === "command" ? [(entry.args ?? []).join(" ")] : [])),
+    };
+  } finally {
+    await stopClients([client]);
+  }
 }
 
 async function runItemsTurn(client: AgentClient, threadId: string, text: string): Promise<HermesBlockCase> {
@@ -269,6 +733,7 @@ interface NextStepNotes {
   history: string[];
   preview: string;
   hiddenNotes: number;
+  steps: string[];
 }
 
 interface RelayPlanContinuation {
@@ -280,6 +745,23 @@ interface RelayPlanContinuation {
   teammateResult: { status: string; teammateWorks: boolean; errors: string[] } | null;
   nextSteps: NextStepNotes[];
   chatAppAnswers: (string | null)[];
+  shortReplies: ShortReplyChat[];
+  channelWork: ChannelWork[];
+}
+
+interface ShortReplyChat {
+  requests: string[];
+  status: string;
+  shown: string[];
+  errors: string[];
+}
+
+interface ChannelWork {
+  kind: string;
+  state: string;
+  error: string | null;
+  shown: string[];
+  failures: number;
 }
 
 const NOTHING_CONTINUED: RelayPlanContinuation = {
@@ -291,13 +773,17 @@ const NOTHING_CONTINUED: RelayPlanContinuation = {
   teammateResult: null,
   nextSteps: [],
   chatAppAnswers: [],
+  shortReplies: [],
+  channelWork: [],
 };
 
 interface Report {
   passed: boolean;
   cases: CaseResult[];
+  promptCases: PromptCaseResult[];
   hermesEmptyReply: HermesCase[];
   hermesFailures: { flavor: string; reason: string; cause: string | null }[];
+  hermesRefusals: { flavor: string; name: string; start: string; turn: string | null }[];
   noWorkNotices: { flavor: string; reply: string; status: string | null; cause: string | null; error: string | null }[];
   cursorConnection: {
     name: string;
@@ -306,11 +792,18 @@ interface Report {
     reply: string;
     error: string | null;
   }[];
+  copilotSessionWork: Awaited<ReturnType<typeof runCopilotSessionWork>>[];
+  copilotErrors: { flavor: string; name: string; cause: string | null; status: string | null; error: string | null }[];
   hermesReasoningBlocks: HermesBlockCase[];
   hermesUnlistedModels: HermesUnlistedModel[];
+  hermesLateReplies: HermesLateReply[];
+  hermesHelperSessions: HermesHelperSessions[];
   relayPlanContinuation: RelayPlanContinuation | null;
   cursorPlanContinuation: RelayPlanContinuation | null;
+  cursorLateSteps: Record<string, string | null>;
   checkedRelay: RelayPlanContinuation | null;
+  checkedOpenCode: RelayPlanContinuation | null;
+  antigravityStepList: RelayPlanContinuation | null;
 }
 
 const RELAY_AGENT_ID = "relay-agent";
@@ -318,33 +811,12 @@ const RELAY_MODEL = `${RELAY_AGENT_ID}/relay`;
 const RELAY_REQUEST = "DISPATCH the report job";
 const UNANSWERED_REQUEST = "Stay silent";
 const CURSOR_VERSION = "2026.12.02-5c6ebdc";
+const ANTIGRAVITY_VERSION = "1.6.1";
 const SETTLED = ["completed", "failed", "interrupted", "cancelled"];
-
-const unusedBrowserCall = () => Effect.die(new Error("Not used by this check."));
-const noBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unusedBrowserCall,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unusedBrowserCall,
-  resolveUploadTarget: unusedBrowserCall,
-  handleDynamicTool: unusedBrowserCall,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
 
 async function runRelayPlanContinuation(
   parent: string,
-  provider: "acp" | "cursor",
+  provider: "acp" | "cursor" | "antigravity" | "opencode",
   model: string,
   finishCheck = false,
 ): Promise<RelayPlanContinuation> {
@@ -356,9 +828,13 @@ async function runRelayPlanContinuation(
   await installFakeAgent(executable, "acp-plan-relay", {
     FAKE_LOG: log,
     FAKE_RELEASE: release,
-    FAKE_VERSION: CURSOR_VERSION,
+    FAKE_VERSION: provider === "antigravity" ? ANTIGRAVITY_VERSION : CURSOR_VERSION,
+    ...(provider === "antigravity" ? { FAKE_AGENT_VERSION: ANTIGRAVITY_VERSION } : {}),
   });
   process.env.OPENBOT_CURSOR_PATH = executable;
+  process.env.OPENBOT_ANTIGRAVITY_PATH = executable;
+  process.env.OPENBOT_OPENCODE_PATH = executable;
+  process.env.GEMINI_HOME = join(root, "gemini");
   process.env.CURSOR_DATA_DIR = join(root, "cursor-data");
   const customAgents = new CustomAgentStore({ path: join(root, "agents.json"), cipher: xorCipher });
   await runCauseEffect(customAgents.load());
@@ -370,7 +846,7 @@ async function runRelayPlanContinuation(
   const agents = new AgentService({
     store,
     mailbox: new MailboxStore(userData, store.sharedRoot, store.database),
-    browser: noBrowser,
+    browser: idleAgentBrowser,
     preferredProvider: provider,
     offProviders: AGENT_PROVIDERS.filter((other) => other !== provider),
     credentials: {
@@ -457,12 +933,155 @@ async function runRelayPlanContinuation(
         hiddenNotes: (await prompts())
           .slice(readerPrompts)
           .filter((prompt) => prompt.text?.includes("Your last message does not stay in the chat")).length,
+        steps: saved.flatMap((message) =>
+          (message.trace?.steps ?? []).flatMap((step) =>
+            step.kind === "tool" ? [step.endedAt === null ? "unfinished" : "finished"] : [],
+          ),
+        ),
       };
+    };
+    const readShortReplies = async (
+      requests: readonly { text: string; ends: string }[],
+      inThread = false,
+    ): Promise<ShortReplyChat> => {
+      const texts = requests.map(({ text }) => text);
+      const writer = await createAgent(texts.join(", "));
+      let threadId = store.list().find((item) => item.id === writer.id)?.threadId ?? "";
+      let taskId: string | undefined;
+      const errorsBefore = errors.length;
+      const shownAfter = (request: string) => {
+        const saved = database.readConversationPage(writer.id, threadId, { type: "latest" }, 200).messages;
+        const sentAt = saved.findLastIndex((message) => message.author === "user" && message.text === request);
+        const shown = saved
+          .slice(sentAt + 1)
+          .flatMap(({ itemType, text }) => (itemType === "commentary" || !text ? [] : [`${itemType}: ${text}`]));
+        return { status: saved[sentAt]?.delivery?.status ?? saved[sentAt]?.status ?? "", shown };
+      };
+      for (const { text, ends } of requests) {
+        if (inThread && taskId === undefined) {
+          const task = await runCauseEffect(agents.startTask({ agentId: writer.id, text }));
+          taskId = task.id;
+          threadId = task.threadId;
+        } else await runCauseEffect(agents.sendMessage({ agentId: writer.id, text, ...(taskId ? { taskId } : {}) }));
+        await waitForProvider(`the request "${text}" to end with "${ends}"`, () => {
+          const { status, shown } = shownAfter(text);
+          return shown.at(-1)?.endsWith(ends) && SETTLED.includes(status) && idle(writer.id);
+        });
+      }
+      const last = texts.at(-1) ?? "";
+      return { requests: texts, ...shownAfter(last), errors: errors.slice(errorsBefore) };
+    };
+    const readRepeatedResult = async (): Promise<ShortReplyChat> => {
+      const [lead, helper] = [await createAgent("Lead"), await createAgent("Helper")];
+      const threadId = store.list().find((item) => item.id === lead.id)?.threadId ?? "";
+      const errorsBefore = errors.length;
+      const results = () => agents.listQueue(lead.id).deliveries.filter((delivery) => delivery.sender.kind === "agent");
+      const settled = (count: number) =>
+        results().length === count && results().every(({ status }) => SETTLED.includes(status)) && idle(lead.id);
+      await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: `DELEGATE ${helper.id} ${lead.id}` }));
+      await waitForProvider("the lead to answer the first result", () => settled(1));
+      await writeFile(release, "");
+      await waitForProvider("the second result to settle", () => settled(2) && idle(helper.id));
+      const saved = database.readConversationPage(lead.id, threadId, { type: "latest" }, 200).messages;
+      return {
+        requests: results().map(({ text }) => text),
+        status: results().at(-1)?.status ?? "",
+        shown: saved.flatMap(({ itemType, text }) =>
+          itemType === "no-answer-notice" || itemType === "turn-failure-notice" ? [`${itemType}: ${text}`] : [],
+        ),
+        errors: errors.slice(errorsBefore),
+      };
+    };
+    if (provider === "opencode") {
+      const work = { text: "DOT WORK", ends: "The report is ready." };
+      const sent = "The report was sent.";
+      const noAnswer = sourceText("error.provider.opencodeReasoningWithoutAnswer");
+      const shortReplies: ShortReplyChat[] = [];
+      for (const requests of [
+        [{ text: "DOT FIRST", ends: noAnswer }],
+        [work, { text: "DOT NEXT", ends: sent }],
+        [work, { text: "DOT DONE", ends: noAnswer }],
+        [{ text: "DOT STEP", ends: sent }],
+      ])
+        shortReplies.push(await readShortReplies(requests));
+      shortReplies.push(await readShortReplies([work, { text: "DOT DONE", ends: noAnswer }], true));
+      shortReplies.push(await readRepeatedResult());
+      return { ...NOTHING_CONTINUED, shortReplies };
+    }
+    const workInChannel = async (kind: string, earlier?: string): Promise<ChannelWork[]> => {
+      const { id: agentId } = await createAgent(`Channel ${kind}`);
+      const person = { id: "local", name: "Alex" };
+      const channelId = randomUUID();
+      const command = (input: Parameters<typeof agents.channels.command>[0]) =>
+        runCauseEffect(agents.channels.command(input, person));
+      let failures = 0;
+      const count = () => {
+        failures += 1;
+      };
+      agents.on("channelWorkFailed", count);
+      await command({
+        type: "save",
+        operationId: randomUUID(),
+        channelId,
+        draft: { name: kind, title: "", instructions: "", members: [{ agentId }], leadAgentId: agentId },
+      });
+      const settled = async (work: string) => {
+        const task = await waitForProvider(`the ${work} channel task to end`, () =>
+          agents.channels.store
+            .tasks(channelId)
+            .find(
+              ({ state, instruction }) =>
+                instruction === `CHANNELWORK ${work}` && ["completed", "failed", "paused"].includes(state),
+            ),
+        );
+        const shown = agents.channels.store
+          .messages(channelId)
+          .filter(({ author, message }) => author.kind === "agent" && message.itemType !== CONVERSATION_PLAN_ITEM_TYPE)
+          .filter(({ message }) => message.itemType !== "commentary")
+          .map(({ message }) => message.text.trim());
+        return { id: task.id, result: { kind, state: task.state, error: task.error, shown, failures } };
+      };
+      const send = async (work: string) => {
+        await command({
+          type: "send",
+          operationId: randomUUID(),
+          channelId,
+          text: `CHANNELWORK ${work}`,
+          recipientAgentId: agentId,
+          replyToMessageId: null,
+          attachmentDraftIds: [],
+        });
+        return settled(work);
+      };
+      if (earlier) await send(earlier);
+      const first = await send(kind);
+      const runs = [first.result];
+      if (first.result.state === "failed") {
+        await writeFile(release, "");
+        await command({
+          type: "resume",
+          operationId: randomUUID(),
+          channelId,
+          taskId: first.id,
+          recipientAgentId: null,
+        });
+        runs.push((await settled(kind)).result);
+      }
+      agents.off("channelWorkFailed", count);
+      return runs;
     };
     const nextSteps: NextStepNotes[] = [];
     if (finishCheck) {
       for (const kind of ["NOTES", "QUOTE", "PLAN", "PRICE"]) nextSteps.push(await readNotesTurns(kind));
       return { ...NOTHING_CONTINUED, nextSteps };
+    }
+    if (provider === "antigravity") {
+      for (const kind of ["STEPS", "OPENSTEPS", "CLOSEDSTEPS", "CLOSEDWORKEDSTEPS", "WORKEDSTEPS", "RESULTSTEPS"])
+        nextSteps.push(await readNotesTurns(kind));
+      const channelWork: ChannelWork[] = [];
+      for (const kind of ["SUBAGENT", "COMMAND", "REPLY"]) channelWork.push(...(await workInChannel(kind)));
+      channelWork.push(...(await workInChannel("BLANK", "SUBAGENT")));
+      return { ...NOTHING_CONTINUED, nextSteps, channelWork };
     }
     const agent = await createAgent("Relay");
     const threadId = store.list().find((item) => item.id === agent.id)?.threadId;
@@ -504,6 +1123,7 @@ async function runRelayPlanContinuation(
     if (provider === "acp")
       for (const kind of ["NOTES", "RESULT", "EMPTY", "FAIL", "STOP", "LATER"])
         nextSteps.push(await readNotesTurns(kind));
+    if (provider === "cursor") for (const kind of ["OPENREAD", "DONEREAD"]) nextSteps.push(await readNotesTurns(kind));
     const readMainChatLinkAnswers = async () => {
       const reader = await createAgent("Reader CHAT");
       const answers: (string | null)[] = [];
@@ -543,6 +1163,8 @@ async function runRelayPlanContinuation(
       unansweredErrors,
       teammateResult,
       nextSteps,
+      shortReplies: [],
+      channelWork: [],
       chatAppAnswers,
       notes: shown
         .slice(turnStart + 1)
@@ -562,15 +1184,24 @@ const root = await mkdtemp(join(tmpdir(), "openbot-acp-flavor-e2e-"));
 const report: Report = {
   passed: false,
   cases: [],
+  promptCases: [],
   hermesEmptyReply: [],
   hermesFailures: [],
+  hermesRefusals: [],
   cursorConnection: [],
+  copilotSessionWork: [],
+  copilotErrors: [],
   hermesReasoningBlocks: [],
   hermesUnlistedModels: [],
+  hermesLateReplies: [],
+  hermesHelperSessions: [],
   noWorkNotices: [],
   relayPlanContinuation: null,
   cursorPlanContinuation: null,
+  cursorLateSteps: {},
   checkedRelay: null,
+  checkedOpenCode: null,
+  antigravityStepList: null,
 };
 const clients: AgentClient[] = [];
 
@@ -580,17 +1211,17 @@ try {
   const stores: CustomAgentStore[] = [];
   const agents: {
     id: string;
-    command: (typeof COMMANDS)[number];
+    command: LoadCommand;
     loadError: LoadError;
     outcome: Outcome;
     loads: number;
     log: string;
   }[] = [];
-  for (const command of COMMANDS) {
+  for (const command of LOAD_COMMANDS) {
     const executable = join(root, "bin", command);
     await installFakeAgent(executable, "session-errors");
     for (const [loadError, expected] of LOAD_ERRORS) {
-      const [outcome, loads] = expected[command];
+      const [outcome, loads] = expectedFor(command, loadError, expected);
       const store = new CustomAgentStore({
         path: join(root, `${command}-${loadError}-agents.json`),
         cipher: xorCipher,
@@ -620,6 +1251,25 @@ try {
         }),
       );
     }
+  }
+  for (const [promptError] of PROMPT_ERRORS) {
+    const id = `prompt-${promptError}`;
+    const store = new CustomAgentStore({ path: join(root, `${id}-agents.json`), cipher: xorCipher });
+    await runCauseEffect(store.load());
+    stores.push(store);
+    await runCauseEffect(
+      store.save({
+        id,
+        name: id,
+        command: join(root, "bin", "other-agent"),
+        args: ["acp"],
+        env: [
+          { name: "FAKE_PROMPT_ERROR", value: promptError },
+          { name: "FAKE_LOG", value: join(root, `${id}.jsonl`) },
+        ],
+        usagePrompt: null,
+      }),
+    );
   }
 
   const driver = requireProviderDriver("acp");
@@ -672,6 +1322,33 @@ try {
     }
   }
 
+  for (const [promptError, ended] of PROMPT_ERRORS) {
+    const id = `prompt-${promptError}`;
+    const model = `${id}/default`;
+    const threadId = await startThread(client, { model, cwd: workspace });
+    const turn = await runTurn(client, threadId, { model, text: "Hello", timeoutMs: 30_000 });
+    const resumed = await runCauseEffect(
+      client.request("thread/resume", { threadId, model, cwd: workspace }, (v) => v),
+    ).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    const requests = await readJsonl<{ method: string }>(join(root, `${id}.jsonl`));
+    const result: PromptCaseResult = {
+      promptError,
+      status: turn.status,
+      error: turn.error,
+      loadedAgain: requests.some((request) => request.method === "session/load"),
+      missingSession: isMissingProviderSessionError(resumed, "acp"),
+    };
+    report.promptCases.push(result);
+    const sendAgain = sourceText("error.provider.acpTurnStuck", { provider: id });
+    assert.equal(result.status, "failed", `${id}: the refused prompt fails the turn.`);
+    assert.equal(result.error === sendAgain, ended, `${id}: the turn error tells the user to send again.`);
+    assert.equal(result.missingSession, ended, `${id}: the next send ${ended ? "opens a new" : "keeps the"} session.`);
+    if (ended) assert.equal(result.loadedAgain, false, `${id}: OpenBot does not load the ended session again.`);
+  }
+
   const hermes = join(root, "hermes", "bin", "hermes");
   await installFakeAgent(hermes, "hermes-empty-reply", { FAKE_LOG: join(root, "hermes.jsonl") });
   for (const command of ["/opt/hermes/bin/hermes-acp", "C:\\hermes\\bin\\hermes-acp.cmd"])
@@ -707,16 +1384,21 @@ try {
       assert.equal(result.error, turn.error, `${name}: the turn error.`);
     }
     let cause: string | null = null;
+    let reportOnly = false;
     hermesClient.on("notification", (n) => {
+      if (n.method === "item/completed" && getRecord(n.params, "item")?.failureReport === true) reportOnly = true;
       if (n.method === "error") cause = getString(n.params, "causeCode");
     });
     for (const [reason, expected] of HERMES_FAILURES) {
       cause = null;
+      reportOnly = false;
       const result = await runTurn(hermesClient, threadId, { text: `FAIL:${reason}`, timeoutMs: 10_000 });
       report.hermesFailures.push({ flavor: entry.name, reason, cause });
       assert.equal(result.status, "failed", reason);
       assert.equal(cause, expected, `${entry.name} ${reason}: ${result.error}`);
+      assert.equal(reportOnly, HERMES_REPORTS_ONLY.has(reason), `${entry.name} ${reason}: the reply is only a report.`);
       assert.ok(result.error);
+      if (reason.startsWith("CREDITS") && expected === "billing") assert.match(result.error, /HTTP 4\d\d: /u);
       assert.doesNotMatch(result.error, /test-secret-value|admitted_turn_failed|__proto__/u);
       if (expected === "provider_internal_error")
         assert.equal(result.error, sourceText("error.provider.hermesTurnFailed"));
@@ -742,6 +1424,11 @@ try {
         assert.match(result.error ?? "", /HTTP [45]\d\d/u);
         assert.doesNotMatch(result.error ?? "", /test-secret-value/u);
         if (reason === "BUSY") assert.match(result.error ?? "", /\[redacted\]/u);
+        if (reason === "MODEL")
+          assert.equal(
+            result.error,
+            sourceText("error.provider.hermesProviderFailed", { detail: "HTTP 404: model 'scripted' not found" }),
+          );
       }
     }
     for (const [prompt, answer, thoughts] of HERMES_REASONING_BLOCK_CASES) {
@@ -759,10 +1446,82 @@ try {
     assert.deepEqual(notice.answers, [], `${entry.name} Hermes, the notice is not the agent's reply.`);
     const recovery = await runTurn(hermesClient, threadId, { text: "ANSWER", timeoutMs: 10_000 });
     assert.deepEqual(recovery, { status: "completed", reply: "Done.", error: null });
+    for (const refusal of HERMES_REFUSALS) {
+      const start = await startThread(hermesClient, { cwd: join(workspace, `REFUSE-${refusal.name}`) }).then(
+        () => "started",
+        (error: unknown) => (error instanceof Error ? error.message : String(error)),
+      );
+      const turn = await runTurn(hermesClient, threadId, { text: `REFUSE-${refusal.name}`, timeoutMs: 10_000 });
+      report.hermesRefusals.push({ flavor: entry.name, name: refusal.name, start, turn: turn.error });
+      const name = `${entry.name} Hermes, ${refusal.name}`;
+      assert.ok(start.includes(refusal.start), `${name} before the message: ${start}`);
+      assert.ok(turn.error?.includes(refusal.turn), `${name} during the message: ${turn.error}`);
+    }
     cause = null;
     const lost = await runTurn(hermesClient, threadId, { text: "FAIL:GATEWAY", timeoutMs: 10_000 });
-    assert.equal(lost.error, sourceText("error.provider.hermesConnectionLost"));
+    assert.equal(lost.error, HERMES_LOST);
     assert.equal(cause, "network");
+  }
+
+  report.hermesHelperSessions = await Promise.all(
+    HERMES_SESSION_AGENTS.map((agent) =>
+      runHermesHelperSessions(join(root, `hermes-sessions-${agent.name.replaceAll(" ", "-")}`), workspace, agent),
+    ),
+  );
+  for (const [index, agent] of HERMES_SESSION_AGENTS.entries()) {
+    const found = report.hermesHelperSessions[index];
+    const prefix = HERMES_DELETE_PREFIXES[agent.name];
+    assert.equal(found?.created, 8, `${agent.name}: one chat, three helpers and four model lists open a session.`);
+    assert.ok(found.chatKept, `${agent.name}: the chat session stays.`);
+    assert.equal(found.chatReply, "Done.", `${agent.name}: the chat goes on.`);
+    assert.equal(found.helperReply, "Done.", `${agent.name}: the helper answers.`);
+    assert.ok(found.failedHelper, `${agent.name}: the failed helper reports its failure.`);
+    assert.equal(found.kept, agent.name === "hermes-acp" ? 8 : 1, `${agent.name}: the sessions that stay.`);
+    assert.equal(found.commands.length, prefix ? 8 : 0, `${agent.name}: seven deletes and one repeat.`);
+    assert.ok(
+      found.commands.every((command) => command.startsWith(prefix ?? "none")),
+      `${agent.name}: the delete uses the profile of the agent.`,
+    );
+  }
+
+  for (const [argv, profile] of [
+    [
+      ["acp", "-p", "work"],
+      ["-p", "work"],
+    ],
+    [["acp", "--profile=work"], ["--profile=work"]],
+    [
+      ["-p", "work", "-m", "scripted", "acp"],
+      ["-p", "work"],
+    ],
+  ] as const)
+    assert.deepEqual(
+      customAgentFlavor("hermes").sessionDeleteCommand?.argv(argv, "local-1"),
+      [...profile, "sessions", "delete", "local-1", "--yes"],
+      `hermes ${argv.join(" ")}: the delete uses the profile of the agent.`,
+    );
+
+  report.hermesLateReplies = await Promise.all(
+    HERMES_LATE_AGENTS.map((agent) => runHermesLateReply(join(root, `hermes-late-${agent.name}`), workspace, agent)),
+  );
+  for (const [index, agent] of HERMES_LATE_AGENTS.entries()) {
+    const late = report.hermesLateReplies[index];
+    const name = `${agent.name} agent, a reply after the turn ended`;
+    assert.deepEqual(
+      late?.lateTurns.map(({ status, text }) => ({ status, text })),
+      agent.shown ? [{ status: "completed", text: HERMES_LATE_REPLY }] : [],
+      `${name}: only the new message opens a turn.`,
+    );
+    assert.deepEqual(
+      late?.heldAfter,
+      { INLINE: false, COMMAND: agent.shown, DELEGATE: agent.shown },
+      `${name}: only background work of Hermes holds the session.`,
+    );
+    if (!agent.shown) continue;
+    assert.equal(late?.afterStop?.lateTurns, 1, `${name}: a stopped late turn does not come back.`);
+    assert.match(late?.afterStop?.permission ?? "", /cancelled/u, `${name}: a stopped late turn gets no approval.`);
+    assert.equal(late?.afterStop?.nextReply, "PONG", `${name}: the next reply has no text of the stopped turn.`);
+    assert.equal(late?.afterStop?.laterTurns, 1, `${name}: a reply after the next message shows again.`);
   }
 
   for (const entry of HERMES_FLAVORS) {
@@ -873,6 +1632,9 @@ try {
   let cursorCause: string | null = null;
   cursorClient.on("notification", (n) => {
     if (n.method === "error") cursorCause = getString(n.params, "causeCode");
+    const step = n.method === "item/completed" ? getRecord(n.params, "item") : null;
+    const stepId = getString(step, "type") === "toolCall" ? getString(step, "id") : null;
+    if (stepId) report.cursorLateSteps[stepId] = getString(step, "status");
   });
   for (const [name, text, lost] of CURSOR_CONNECTION_CASES) {
     cursorCause = null;
@@ -884,9 +1646,115 @@ try {
     assert.equal(result.reply.trim(), lost ? "" : text.slice("SAY:".length), `Cursor ${name}: the agent's reply.`);
   }
 
+  for (const [name, text, cause, error] of CURSOR_PROVIDER_CASES) {
+    cursorCause = null;
+    const result = await runTurn(cursorClient, cursorThread, { text, timeoutMs: 10_000 });
+    report.cursorConnection.push({ name, cause: cursorCause, ...result });
+    assert.equal(result.status, cause ? "failed" : "completed", `Cursor ${name}: the turn status.`);
+    assert.equal(cursorCause, cause, `Cursor ${name}: the failure cause.`);
+    assert.equal(result.error, error, `Cursor ${name}: the turn error.`);
+    assert.equal(result.reply.trim(), cause ? "" : text.slice("SAY:".length), `Cursor ${name}: the agent's reply.`);
+  }
+
+  for (const [name, notice, key] of CURSOR_PLAN_CASES) {
+    cursorCause = null;
+    const result = await runTurn(cursorClient, cursorThread, { text: `CHUNK:${notice}`, timeoutMs: 10_000 });
+    report.cursorConnection.push({ name, cause: cursorCause, ...result });
+    assert.equal(result.status, key ? "failed" : "completed", `Cursor ${name}: the turn status.`);
+    assert.equal(cursorCause, key ? "usage_limit" : null, `Cursor ${name}: the failure cause.`);
+    assert.equal(result.error, key && sourceText(key, { provider: "Cursor" }), `Cursor ${name}: the turn error.`);
+    assert.equal(result.reply.trim(), key ? "" : notice, `Cursor ${name}: the agent's reply.`);
+  }
+
+  cursorCause = null;
+  const followUp = await runTurn(cursorClient, cursorThread, {
+    text: `SAY:Error: ${CURSOR_MISSING_RESOURCE}THEN:${CURSOR_FOLLOW_UP}`,
+    timeoutMs: 10_000,
+  });
+  report.cursorConnection.push({ name: "follow-up after a provider error", cause: cursorCause, ...followUp });
+  assert.equal(followUp.status, "completed", "Cursor follow-up after a provider error: the turn completes.");
+  assert.equal(followUp.error, null, "Cursor follow-up after a provider error: no turn error.");
+  assert.equal(followUp.reply.trim(), CURSOR_FOLLOW_UP, "Cursor follow-up after a provider error: the agent's reply.");
+
+  for (const { name: flavorName, provider, flavor } of COPILOT_FLAVORS) {
+    const copilot = new AcpAgentClient({ executable: cursor, version: "1.0.129", source: "managed" }, 20_000, {
+      provider,
+      flavor,
+      argv: ["--acp"],
+      env: {},
+      label: "Copilot",
+      signInMessage: "Sign in to the fake Copilot.",
+    });
+    clients.push(copilot);
+    copilot.start();
+    const copilotThread = await startThread(copilot, { cwd: workspace });
+    let copilotCause: string | null = null;
+    copilot.on("notification", (n) => {
+      if (n.method === "error") copilotCause = getString(n.params, "causeCode");
+    });
+    for (const [name, text, cause, error, reply] of COPILOT_ERROR_CASES) {
+      copilotCause = null;
+      const result = await runTurn(copilot, copilotThread, { text, timeoutMs: 10_000 });
+      report.copilotErrors.push({
+        flavor: flavorName,
+        name,
+        cause: copilotCause,
+        status: result.status,
+        error: result.error,
+      });
+      assert.equal(result.status, cause ? "failed" : "completed", `${flavorName} Copilot ${name}: the turn status.`);
+      assert.equal(copilotCause, cause, `${flavorName} Copilot ${name}: the failure cause.`);
+      assert.equal(result.error, error, `${flavorName} Copilot ${name}: the turn error.`);
+      assert.equal(result.reply, reply, `${flavorName} Copilot ${name}: the agent's reply.`);
+    }
+  }
+
+  const copilotWork = join(root, "copilot-work", "copilot");
+  await installFakeAgent(copilotWork, "copilot-session-work");
+  report.copilotSessionWork = await Promise.all(
+    COPILOT_FLAVORS.map(({ name, provider, flavor }) =>
+      runCopilotSessionWork(name, copilotWork, workspace, provider, flavor),
+    ),
+  );
+
+  for (const kind of ["OPENREAD", "DONEREAD"]) {
+    const lateStepThread = await startThread(cursorClient, { cwd: workspace });
+    await runTurn(cursorClient, lateStepThread, { text: `READ ${kind}`, timeoutMs: 10_000 });
+  }
+  assert.deepEqual(
+    report.cursorLateSteps,
+    { "late-read-OPENREAD": "interrupted", "late-read-DONEREAD": "completed" },
+    "Cursor: a step that is still open when the turn completes ends as interrupted.",
+  );
+
   report.relayPlanContinuation = await runRelayPlanContinuation(root, "acp", RELAY_MODEL);
   report.checkedRelay = await runRelayPlanContinuation(root, "acp", RELAY_MODEL, true);
+  report.checkedOpenCode = await runRelayPlanContinuation(root, "opencode", "relay", true);
   report.cursorPlanContinuation = await runRelayPlanContinuation(root, "cursor", "relay");
+  report.antigravityStepList = await runRelayPlanContinuation(root, "antigravity", "relay");
+  for (const { kind, desktop, phone, preview } of report.antigravityStepList.nextSteps) {
+    const laterResult = new Map([
+      ["WORKEDSTEPS", "I marked OPS-12 as done."],
+      ["RESULTSTEPS", "The plan was updated on 3 May."],
+    ]).get(kind);
+    const shown = laterResult ? ["Part 1 is ready.", laterResult] : ["The notes say hello."];
+    assert.deepEqual(desktop, shown, `${kind}: the desktop chat shows the reply before the last step list.`);
+    assert.deepEqual(phone, shown, `${kind}: the phone chat shows the reply before the last step list.`);
+    assert.equal(preview, shown.at(-1), `${kind}: the preview shows the reply.`);
+  }
+  const reply = "The notes say hello.";
+  const stepsWithoutAnswer = sourceText("error.provider.channelStepsWithoutAnswer", { provider: "Gemini" });
+  assert.deepEqual(
+    report.antigravityStepList.channelWork,
+    [
+      { kind: "SUBAGENT", state: "completed", error: null, shown: [], failures: 0 },
+      { kind: "COMMAND", state: "completed", error: null, shown: [reply], failures: 0 },
+      { kind: "REPLY", state: "completed", error: null, shown: [reply], failures: 0 },
+      { kind: "BLANK", state: "failed", error: stepsWithoutAnswer, shown: [], failures: 1 },
+      { kind: "BLANK", state: "completed", error: null, shown: [reply], failures: 1 },
+    ],
+    "Gemini: only a blank answer with no work left stops the channel task, and Continue runs it again.",
+  );
   for (const [provider, plan] of [
     ["Relay", report.relayPlanContinuation],
     ["Cursor", report.cursorPlanContinuation],
@@ -911,6 +1779,49 @@ try {
     { status: "completed", teammateWorks: true, errors: [] },
     "Cursor: an empty turn for a teammate result ends quietly while another teammate still works.",
   );
+
+  const noAnswer = sourceText("error.provider.opencodeReasoningWithoutAnswer");
+  const continued = { status: "completed", shown: ["final_answer: The report was sent."], errors: [] };
+  assert.deepEqual(
+    report.checkedOpenCode.shortReplies,
+    [
+      { requests: ["DOT FIRST"], status: "failed", shown: [`turn-failure-notice: ${noAnswer}`], errors: [noAnswer] },
+      { requests: ["DOT WORK", "DOT NEXT"], ...continued },
+      {
+        requests: ["DOT WORK", "DOT DONE"],
+        status: "completed",
+        shown: [`no-answer-notice: ${noAnswer}`],
+        errors: [noAnswer],
+      },
+      { requests: ["DOT STEP"], ...continued, shown: ["final_answer: .", ...continued.shown] },
+      {
+        requests: ["DOT WORK", "DOT DONE"],
+        status: "completed",
+        shown: [`no-answer-notice: ${noAnswer}`],
+        errors: [],
+      },
+      {
+        requests: ["The first part is done.", "All parts are done."],
+        status: "completed",
+        shown: [],
+        errors: [],
+      },
+    ],
+    "OpenCode: a reply of only punctuation continues through the finish check, or shows the no-answer notice, which a thread does not report to the main chat. It ends quietly for a second result of a handled request.",
+  );
+
+  const lateReads = new Map(report.cursorPlanContinuation.nextSteps.map((found) => [found.kind, found]));
+  for (const [kind, shown, preview, step] of [
+    ["OPENREAD", [reply], reply, "unfinished"],
+    ["DONEREAD", [], "READ DONEREAD", "finished"],
+  ] as const) {
+    const found = lateReads.get(kind);
+    assert.deepEqual(found?.desktop, shown, `Cursor ${kind}: the messages of the desktop chat.`);
+    assert.deepEqual(found?.phone, shown, `Cursor ${kind}: the messages of the phone chat.`);
+    assert.deepEqual(found?.notes, shown.length > 0 ? [] : [reply], `Cursor ${kind}: the step notes.`);
+    assert.equal(found?.preview, preview, `Cursor ${kind}: the preview of the chat list.`);
+    assert.deepEqual(found?.steps, [step], `Cursor ${kind}: the saved step.`);
+  }
 
   const announced = (part: number) => `The user wants the notes. Now I will check part ${part} of the file.`;
   const results = [1, 2, 3, 4].map((part) => `Part ${part} costs 42 EUR. Now I will check the next part.`);

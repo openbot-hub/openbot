@@ -56,9 +56,11 @@ export const messages = {
   "channel.conversation.waitLimit": "In attesa - {name} ha raggiunto il limite di utilizzo",
   "channel.conversation.waitLimitReset": "In attesa - {name} ha raggiunto il limite di utilizzo fino a {reset}",
   "channel.conversation.askSomeoneElse": "Chiedi a un altro",
+  "channel.conversation.serviceSilent":
+    "{name} è in attesa di {service}, che non invia nulla da alcuni minuti. Attendi o interrompi il lavoro.",
   "channel.conversation.waitWork": "In attesa - {name} inizia quando termina il lavoro in corso",
   "channel.conversation.waitStart": "In attesa - {name} non ha ancora iniziato",
-  "channel.conversation.waitRestart": "In attesa - {name} inizia dopo il riavvio",
+  "channel.conversation.waitRestart": "In attesa - {name} si riavvia quando le attività in corso sono finite",
   "channel.conversation.waitServerBusy":
     "In attesa - {name} inizia quando questo computer può eseguire un altro thread",
   "channel.conversation.waitOneTurn": "In attesa - il provider di {name} esegue un turno alla volta",
@@ -73,9 +75,10 @@ export const messages = {
   "channel.conversation.waitReasonFull": "Inizia quando termina un'attività in corso",
   "channel.conversation.waitReasonFolder": "{holder} usa prima la cartella {folder}",
   "channel.conversation.waitReasonBrowser": "{holder} usa prima il browser",
+  "channel.conversation.serviceSilentReason": "{service} non invia nulla da alcuni minuti",
   "channel.conversation.waitReasonWork": "Inizia quando termina il lavoro in corso",
   "channel.conversation.waitReasonStart": "Non ha ancora iniziato",
-  "channel.conversation.waitReasonRestart": "Inizia dopo il riavvio",
+  "channel.conversation.waitReasonRestart": "Si riavvia quando le attività in corso sono finite",
   "channel.conversation.waitReasonServerBusy": "Inizia quando questo computer può eseguire un altro thread",
   "channel.conversation.waitReasonOneTurn": "Il suo provider esegue un turno alla volta",
   "channel.conversation.waitReasonLimit": "Ha raggiunto il limite di utilizzo",
@@ -118,13 +121,15 @@ export const messages = {
   "channel.settings.compact.description":
     "I membri conservano un breve riepilogo della sessione del canale e usano meno token.",
   "channel.settings.compact.failed": "Impossibile compattare il contesto del canale.",
+  "channel.settings.compact.started":
+    "La compattazione è iniziata. I membri accorciano il contesto del canale in background.",
   "channel.settings.deleteHistory.title": "Elimina cronologia",
   "channel.settings.deleteHistory.description":
     "I messaggi vengono eliminati e i membri li dimenticano. La configurazione del canale resta.",
   "channel.settings.deleteHistory.button": "Elimina",
   "channel.settings.deleteHistory.confirmTitle": "Eliminare la cronologia di {name}?",
   "channel.settings.deleteHistory.confirmDescription":
-    "Tutti i messaggi e i file di questo canale vengono eliminati da OpenBot e i membri li dimenticano. Non puoi annullare. Membri, istruzioni, memorie, routine e attività non cambiano.",
+    "Tutti i messaggi e i file di questo canale vengono eliminati da OpenBot e i membri li dimenticano. Non puoi annullare. Membri, istruzioni, memorie, routine e attività non cambiano. OpenBot elimina anche la cronologia salvata dal provider CLI. Una parte può restare: Codex archivia soltanto le sue chat, alcuni provider non possono eliminare la propria e un server con una versione precedente la conserva.",
   "channel.settings.deleteHistory.confirm": "Elimina cronologia",
   "channel.settings.deleteHistory.failed": "Impossibile eliminare la cronologia.",
   "channel.settings.routines": "Routine",

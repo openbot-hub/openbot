@@ -1,5 +1,5 @@
 ### Fixed
 
-- On Windows, an update no longer leaves files of OpenBot out without a sign. The installer now checks
-  all files and installs the missing ones, so Computer Use, dictation and remote desktop keep working
-  after an update. An installation that misses files now is repaired by this update.
+- On Windows, an update now installs the files of OpenBot that its first copy left out, so Computer Use,
+  dictation and remote desktop keep working after an update. This update also repairs an installation
+  that misses files now.

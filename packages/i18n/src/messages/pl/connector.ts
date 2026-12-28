@@ -90,6 +90,10 @@ export const messages = {
   "connector.dangerZone": "Strefa zagrożenia",
   "connector.statusUnknown": "Nieznany",
   "connector.readFailed": "Nie udało się odczytać stanu tego połączenia.",
+  "connector.statusReconnecting": "Ponowne łączenie",
+  "connector.summaryReconnecting": "OpenBot ponownie łączy się z {app}",
+  "connector.helpReconnecting":
+    "OpenBot sam ponownie łączy się z {app}. Do tego czasu nie odpowiada tam na wiadomości.",
 
   "connector.slack.title": "Slack",
   "connector.slack.description":
@@ -105,6 +109,12 @@ export const messages = {
     other: "{count} obszaru roboczego wymaga uwagi",
   },
   "connector.slack.attentionDescription": "Poniższy status wyjaśnia, co zrobić.",
+  "connector.slack.noAgentTitle": {
+    one: "{count} obszar roboczy bez agenta",
+    few: "{count} obszary robocze bez agenta",
+    many: "{count} obszarów roboczych bez agenta",
+    other: "{count} obszaru roboczego bez agenta",
+  },
   "connector.slack.connect": "Połącz Slack",
   "connector.slack.addAgent": "Dodaj agenta",
   "connector.slack.actionFailed": "Slack nie przyjął zmiany",
@@ -140,6 +150,8 @@ export const messages = {
   "connector.slack.connectStepReturn": "To okno przejdzie dalej, gdy Slack skończy",
   "connector.slack.connectInSlack": "Połącz w Slacku",
   "connector.slack.connectWaiting": "Czekanie na Slack. Dokończ instalację w przeglądarce.",
+  "connector.slack.connectFailed":
+    "Łączenie z Slack nie zostało ukończone. Wybierz przycisk poniżej, aby spróbować ponownie.",
   "connector.slack.agentStepTitle": "Dodaj Slack Orchestrator",
   "connector.slack.agentStepDescription":
     "Ten nowy agent odpowiada na wszystko, co ludzie wysyłają do @OpenBot w obszarze roboczym {workspace}.",
@@ -191,6 +203,12 @@ export const messages = {
     other: "{count} serwera Discord wymaga uwagi",
   },
   "connector.discord.attentionDescription": "Poniższy status wyjaśnia, co zrobić.",
+  "connector.discord.noAgentTitle": {
+    one: "{count} serwer Discord bez agenta",
+    few: "{count} serwery Discord bez agenta",
+    many: "{count} serwerów Discord bez agenta",
+    other: "{count} serwera Discord bez agenta",
+  },
   "connector.discord.connect": "Połącz Discord",
   "connector.discord.addAgent": "Dodaj agenta",
   "connector.discord.actionFailed": "Discord nie przyjął zmiany",
@@ -226,6 +244,14 @@ export const messages = {
   "connector.discord.connectStepReturn": "To okno przejdzie dalej, gdy Discord skończy",
   "connector.discord.connectInDiscord": "Połącz w Discordzie",
   "connector.discord.connectWaiting": "Czekanie na Discord. Dokończ autoryzację w przeglądarce.",
+  "connector.discord.connectFailed":
+    "Łączenie z Discord nie zostało ukończone. Wybierz przycisk poniżej, aby spróbować ponownie.",
+  "connector.messaging.pasteLinkLabel": "Link ze strony w przeglądarce",
+  "connector.messaging.pasteLinkHint":
+    "OpenBot nie otworzył się z przeglądarki? Na tej stronie wybierz Otwórz OpenBot, potem Kopiuj link, i wklej link tutaj.",
+  "connector.messaging.pasteLinkFinish": "Zakończ łączenie",
+  "connector.messaging.pasteLinkFailed":
+    "Ten link nie zadziałał. Skopiuj link ponownie ze strony w przeglądarce albo zamknij to okno i połącz ponownie.",
   "connector.discord.agentStepTitle": "Dodaj Discord Orchestrator",
   "connector.discord.agentStepDescription":
     "Ten nowy agent odpowiada na wszystko, co ludzie wysyłają do @OpenBot na serwerze {workspace}.",
@@ -302,6 +328,12 @@ export const messages = {
     other: "{count} czatu wymaga uwagi",
   },
   "connector.telegram.attentionDescription": "Poniższy status wyjaśnia, co zrobić.",
+  "connector.telegram.noAgentTitle": {
+    one: "{count} czat bez agenta",
+    few: "{count} czaty bez agenta",
+    many: "{count} czatów bez agenta",
+    other: "{count} czatu bez agenta",
+  },
   "connector.telegram.connect": "Połącz Telegram",
   "connector.telegram.addAgent": "Dodaj agenta",
   "connector.telegram.actionFailed": "Telegram nie przyjął zmiany",
@@ -380,7 +412,6 @@ export const messages = {
     "Połącz numer WhatsApp z tym serwerem. WhatsApp Orchestrator pyta odpowiedniego agenta i odpowiada.",
   "connector.whatsapp.statusConnected": "Połączono",
   "connector.whatsapp.statusAttention": "Wymaga uwagi",
-  "connector.whatsapp.statusReconnecting": "Ponowne łączenie",
   "connector.whatsapp.summaryConnected": {
     one: "{count} numer · odpowiada WhatsApp Orchestrator",
     few: "{count} numery · odpowiada WhatsApp Orchestrator",
@@ -393,7 +424,6 @@ export const messages = {
     many: "{count} numerów · żaden agent jeszcze nie odpowiada",
     other: "{count} numeru · żaden agent jeszcze nie odpowiada",
   },
-  "connector.whatsapp.summaryReconnecting": "OpenBot ponownie łączy się z WhatsApp",
   "connector.whatsapp.attentionTitle": {
     one: "{count} numer wymaga uwagi",
     few: "{count} numery wymagają uwagi",
@@ -401,6 +431,12 @@ export const messages = {
     other: "{count} numeru wymaga uwagi",
   },
   "connector.whatsapp.attentionDescription": "Poniższy status wyjaśnia, co zrobić.",
+  "connector.whatsapp.noAgentTitle": {
+    one: "{count} numer bez agenta",
+    few: "{count} numery bez agenta",
+    many: "{count} numerów bez agenta",
+    other: "{count} numeru bez agenta",
+  },
   "connector.whatsapp.connect": "Połącz WhatsApp",
   "connector.whatsapp.addAgent": "Dodaj agenta",
   "connector.whatsapp.actionFailed": "WhatsApp nie przyjął zmiany",
@@ -429,13 +465,15 @@ export const messages = {
     "Wszystkie numery zostaną odłączone. Nikt nie dotrze już do Twoich agentów przez WhatsApp.",
   "connector.whatsapp.disconnectAllSummaryOrchestrator":
     "Wszystkie numery zostaną odłączone. WhatsApp Orchestrator i jego rozmowy zostaną usunięte z OpenBot.",
+  "connector.whatsapp.disconnectAllSummaryKept":
+    "Wszystkie numery zostaną odłączone. Rozmowy i WhatsApp Orchestrator zostają w OpenBot. Możesz usunąć agenta, jeśli nie jest już potrzebny.",
   "connector.whatsapp.rowAction": "{action}: {name}",
   "connector.whatsapp.ownNumber": "Numer prywatny",
   "connector.whatsapp.ownNumberDescription":
     "Pisać mogą tylko twój czat „Wiadomość do siebie” i osoby, którym pozwolisz. Inne osoby nie dostają odpowiedzi. Gdy jest wyłączone, OpenBot odpowiada nieznanym osobom kodem.",
   "connector.whatsapp.workingMessage": "Wiadomość „Pracuję nad tym…”",
   "connector.whatsapp.workingMessageDescription":
-    "OpenBot wysyła ją, gdy agent pracuje, a potem zastępuje odpowiedzią. Żądanie, które czeka na wcześniejsze, też dostaje wiadomość o oczekiwaniu. Te wiadomości dostaje tylko twój czat „Wiadomość do siebie”, a nie inne czaty i grupy. Wyłącz, aby wysyłać tylko odpowiedź.",
+    "OpenBot wysyła ją, gdy agent pracuje, a potem zastępuje odpowiedzią. Żądanie, które czeka na wcześniejsze, też dostaje wiadomość o oczekiwaniu. Te wiadomości dostaje tylko twój czat „Wiadomość do siebie”, a nie inne czaty i grupy. Gdy „Numer prywatny” jest wyłączony, czat bezpośredni nadal dostaje twój własny tekst „Przekazano członkowi zespołu” oraz krótką wiadomość, gdy żądanie zostanie zatrzymane lub zakończy się bez odpowiedzi. Wyłącz, aby wysyłać tylko odpowiedź.",
   "connector.whatsapp.statusReactions": "Reakcje stanu",
   "connector.whatsapp.statusReactionsDescription":
     "OpenBot reaguje 👀, gdy przychodzi wiadomość, i ✅, gdy odpowiedź jest gotowa. Wyłącz, aby nie wysyłać reakcji.",
@@ -508,6 +546,8 @@ export const messages = {
   "connector.whatsapp.disconnectEffect":
     "Ludzie nie będą już mogli kontaktować się z twoimi agentami przez numer {number}.",
   "connector.whatsapp.removeEffectKept": "Rozmowy i WhatsApp Orchestrator zostają w OpenBot.",
+  "connector.whatsapp.removeEffectKeptLast":
+    "Rozmowy i WhatsApp Orchestrator zostają w OpenBot. Możesz usunąć agenta, jeśli nie jest już potrzebny.",
   "connector.whatsapp.removeEffectDeleted":
     "To ostatni numer, więc WhatsApp Orchestrator i jego rozmowy zostaną usunięte z OpenBot.",
   "connector.whatsapp.keep": "Nie odłączaj",

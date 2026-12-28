@@ -84,6 +84,9 @@ export const messages = {
   "connector.dangerZone": "Área de risco",
   "connector.statusUnknown": "Desconhecido",
   "connector.readFailed": "O OpenBot não conseguiu ler o estado desta conexão.",
+  "connector.statusReconnecting": "Reconectando",
+  "connector.summaryReconnecting": "O OpenBot está se reconectando ao {app}",
+  "connector.helpReconnecting": "O OpenBot se reconecta sozinho ao {app}. Até lá, ele não responde às mensagens de lá.",
   "connector.slack.title": "Slack",
   "connector.slack.description":
     "As pessoas mencionam @OpenBot no Slack ou enviam uma mensagem direta a ele. O Orquestrador do Slack consulta o agente certo e responde.",
@@ -96,6 +99,10 @@ export const messages = {
     other: "{count} espaços de trabalho requerem atenção",
   },
   "connector.slack.attentionDescription": "O status abaixo diz o que fazer.",
+  "connector.slack.noAgentTitle": {
+    one: "{count} espaço de trabalho sem agente",
+    other: "{count} espaços de trabalho sem agente",
+  },
   "connector.slack.connect": "Conectar o Slack",
   "connector.slack.addAgent": "Incluir agente",
   "connector.slack.actionFailed": "O Slack recusou a alteração",
@@ -131,6 +138,8 @@ export const messages = {
   "connector.slack.connectStepReturn": "Esta caixa de diálogo continua quando o Slack terminar",
   "connector.slack.connectInSlack": "Conectar pelo Slack",
   "connector.slack.connectWaiting": "Aguardando o Slack. Conclua a instalação no navegador.",
+  "connector.slack.connectFailed":
+    "A conexão com o Slack não foi concluída. Selecione o botão abaixo para tentar de novo.",
   "connector.slack.agentStepTitle": "Adicionar o Slack Orchestrator",
   "connector.slack.agentStepDescription":
     "Este novo agente responde a tudo o que as pessoas enviam para @OpenBot em {workspace}.",
@@ -175,6 +184,10 @@ export const messages = {
     other: "{count} servidores do Discord precisam de atenção",
   },
   "connector.discord.attentionDescription": "O estado abaixo informa o que fazer.",
+  "connector.discord.noAgentTitle": {
+    one: "{count} servidor do Discord sem agente",
+    other: "{count} servidores do Discord sem agente",
+  },
   "connector.discord.connect": "Conectar Discord",
   "connector.discord.addAgent": "Adicionar agente",
   "connector.discord.actionFailed": "O Discord não aceitou a alteração",
@@ -209,6 +222,14 @@ export const messages = {
   "connector.discord.connectStepReturn": "Esta janela continua quando o Discord terminar",
   "connector.discord.connectInDiscord": "Conectar no Discord",
   "connector.discord.connectWaiting": "Aguardando o Discord. Conclua a autorização no seu navegador.",
+  "connector.discord.connectFailed":
+    "A conexão com o Discord não foi concluída. Selecione o botão abaixo para tentar de novo.",
+  "connector.messaging.pasteLinkLabel": "Link da página do navegador",
+  "connector.messaging.pasteLinkHint":
+    "O OpenBot não abriu a partir do navegador? Nessa página, selecione Abrir OpenBot, depois Copiar link, e cole o link aqui.",
+  "connector.messaging.pasteLinkFinish": "Concluir conexão",
+  "connector.messaging.pasteLinkFailed":
+    "Este link não funcionou. Copie o link de novo da página do navegador, ou feche esta janela e conecte de novo.",
   "connector.discord.agentStepTitle": "Adicionar o Orquestrador do Discord",
   "connector.discord.agentStepDescription":
     "Este novo agente responde a tudo o que as pessoas enviam para @OpenBot em {workspace}.",
@@ -274,6 +295,10 @@ export const messages = {
     other: "{count} chats precisam de atenção",
   },
   "connector.telegram.attentionDescription": "O estado abaixo informa o que fazer.",
+  "connector.telegram.noAgentTitle": {
+    one: "{count} chat sem agente",
+    other: "{count} chats sem agente",
+  },
   "connector.telegram.connect": "Conectar Telegram",
   "connector.telegram.addAgent": "Adicionar agente",
   "connector.telegram.actionFailed": "O Telegram não aceitou a alteração",
@@ -352,7 +377,6 @@ export const messages = {
     "Vincule um número do WhatsApp a este servidor. O Orquestrador do WhatsApp consulta o agente certo e responde.",
   "connector.whatsapp.statusConnected": "Conectado",
   "connector.whatsapp.statusAttention": "Precisa de atenção",
-  "connector.whatsapp.statusReconnecting": "Reconectando",
   "connector.whatsapp.summaryConnected": {
     one: "{count} número · O Orquestrador do WhatsApp responde",
     other: "{count} números · O Orquestrador do WhatsApp responde",
@@ -361,12 +385,15 @@ export const messages = {
     one: "{count} número · Nenhum agente responde ainda",
     other: "{count} números · Nenhum agente responde ainda",
   },
-  "connector.whatsapp.summaryReconnecting": "O OpenBot está se reconectando ao WhatsApp",
   "connector.whatsapp.attentionTitle": {
     one: "{count} número precisa de atenção",
     other: "{count} números precisam de atenção",
   },
   "connector.whatsapp.attentionDescription": "O estado abaixo informa o que fazer.",
+  "connector.whatsapp.noAgentTitle": {
+    one: "{count} número sem agente",
+    other: "{count} números sem agente",
+  },
   "connector.whatsapp.connect": "Vincular WhatsApp",
   "connector.whatsapp.addAgent": "Adicionar agente",
   "connector.whatsapp.actionFailed": "O WhatsApp não aceitou a alteração",
@@ -397,13 +424,15 @@ export const messages = {
     "Todos os números são desconectados. Ninguém poderá falar com seus agentes pelo WhatsApp.",
   "connector.whatsapp.disconnectAllSummaryOrchestrator":
     "Todos os números são desconectados. O Orquestrador do WhatsApp e as conversas dele são excluídos do OpenBot.",
+  "connector.whatsapp.disconnectAllSummaryKept":
+    "Todos os números são desconectados. As conversas e o Orquestrador do WhatsApp continuam no OpenBot. Você pode excluir o agente se não precisar mais dele.",
   "connector.whatsapp.rowAction": "{action}: {name}",
   "connector.whatsapp.ownNumber": "Número pessoal",
   "connector.whatsapp.ownNumberDescription":
     "Só o seu chat “Mensagem para você mesmo” e as pessoas que você permitir podem escrever. Outras pessoas não recebem resposta. Quando desativado, o OpenBot responde a pessoas desconhecidas com um código.",
   "connector.whatsapp.workingMessage": "Mensagem “Trabalhando nisso…”",
   "connector.whatsapp.workingMessageDescription":
-    "O OpenBot a envia enquanto o agente trabalha e depois a substitui pela resposta. Uma solicitação que espera outra anterior também recebe uma mensagem de espera. Só o seu chat “Mensagem para você mesmo” recebe essas mensagens, não os outros chats e grupos. Desative para enviar só a resposta.",
+    "O OpenBot a envia enquanto o agente trabalha e depois a substitui pela resposta. Uma solicitação que espera outra anterior também recebe uma mensagem de espera. Só o seu chat “Mensagem para você mesmo” recebe essas mensagens, não os outros chats e grupos. Com “Número pessoal” desativado, um chat direto ainda recebe o seu próprio texto de “Atribuída a um colega” e uma mensagem curta quando uma solicitação é interrompida ou termina sem resposta. Desative para enviar só a resposta.",
   "connector.whatsapp.statusReactions": "Reações de status",
   "connector.whatsapp.statusReactionsDescription":
     "O OpenBot reage com 👀 quando uma mensagem chega e com ✅ quando a resposta está pronta. Desative para não enviar reações.",
@@ -479,6 +508,8 @@ export const messages = {
     "O OpenBot sai do WhatsApp em {number}. Se o OpenBot estava desligado, remova também o dispositivo em WhatsApp > Dispositivos conectados.",
   "connector.whatsapp.disconnectEffect": "Ninguém poderá mais acessar seus agentes por meio de {number}.",
   "connector.whatsapp.removeEffectKept": "As conversas e o Orquestrador do WhatsApp continuam no OpenBot.",
+  "connector.whatsapp.removeEffectKeptLast":
+    "As conversas e o Orquestrador do WhatsApp continuam no OpenBot. Você pode excluir o agente se não precisar mais dele.",
   "connector.whatsapp.removeEffectDeleted":
     "Este é o último número, então o Orquestrador do WhatsApp e as conversas dele são excluídos do OpenBot.",
   "connector.whatsapp.keep": "Manter vinculado",

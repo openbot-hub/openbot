@@ -12,6 +12,7 @@ import {
   type AgentProviderStatus,
   agentProviderName,
   type ClaudeCompactWindowSetting,
+  CUSTOM_PROVIDER_LIMITS,
   type CustomProviderSummary,
   claudeCompactWindowSizes,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
@@ -57,7 +58,7 @@ import {
   ItemMedia,
   ItemTitle,
   KeyRound,
-  Link,
+  Link2,
   LogIn,
   LogOut,
   Pencil,
@@ -78,7 +79,7 @@ import {
   Switch,
   Text,
   Trash2,
-  UserRoundPlus,
+  UserPlus,
   X,
 } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
@@ -111,6 +112,7 @@ import {
 } from "../../components/provider-row";
 import { useText } from "../../text";
 import { toast } from "../../toast";
+import { useUnsavedEdits } from "../../unsaved-edits";
 import { AccountUsageProviderPace } from "../account/AccountUsageDetails";
 import type {
   AccountUsagePaceChoice,
@@ -118,6 +120,7 @@ import type {
   AccountUsageWindowRow,
 } from "../account/account-usage-view";
 import { providerUpdateAvailable, providerVersionLabel } from "../provider-updates/provider-update";
+import { type DefaultModelControl, DefaultModelRow, resolveDefaultModel } from "./DefaultModelRow";
 import { DangerZone, DetailHeader, type IntegrationStatus } from "./IntegrationLayout";
 import { type KeyDialogText, OpenCodeKeyDialog, type ProviderKeyApi } from "./OpenCodeKeyDialog";
 
@@ -134,14 +137,7 @@ export interface ProviderPromptCache {
   pending: boolean;
   error: string | null;
   onChange: (ttl: PromptCacheTtl) => void;
-  compaction?: ProviderCacheExpiryCompaction | undefined;
-}
-
-export interface ProviderCacheExpiryCompaction {
-  value: boolean | null;
-  pending: boolean;
-  error: string | null;
-  onChange: (enabled: boolean) => void;
+  compaction?: ProviderSwitchSetting | undefined;
 }
 
 export interface ProviderCompactionSize {
@@ -185,6 +181,7 @@ export interface ProviderSettingsPageProps extends ProviderRowHost {
         onChange: (choice: ProviderDefaultChoice) => void;
       }
     | undefined;
+  defaultModel?: DefaultModelControl | undefined;
   disabled?: boolean | undefined;
   onCancelProviderRestart?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
   onChooseInstalledCli?: ((provider: ManagedProviderId, installed: boolean) => void | Promise<void>) | undefined;
@@ -330,6 +327,10 @@ function ProviderList(props: ProviderSettingsPageProps & { onOpen: (id: PageId) 
       ),
     ),
   );
+  const defaultModel = () => {
+    const control = props.defaultModel;
+    return control && resolveDefaultModel(control) ? control : undefined;
+  };
   const connectedRows = () => shown().filter(isConnected);
   const otherRows = () => shown().filter((option) => !isConnected(option));
   const endpoints = () => props.customProviders ?? [];
@@ -354,7 +355,11 @@ function ProviderList(props: ProviderSettingsPageProps & { onOpen: (id: PageId) 
     <>
       <Show when={props.defaultProvider}>
         <ItemGroup class="settings-modal-card">
-          <DefaultProviderRow {...props} />
+          <Show when={defaultModel()} fallback={<DefaultProviderRow {...props} />}>
+            {(control) => (
+              <DefaultModelRow control={control()} customProviders={props.customProviders} disabled={props.disabled} />
+            )}
+          </Show>
         </ItemGroup>
       </Show>
       <SettingsSection
@@ -699,9 +704,7 @@ function ProviderPage(props: PageProps) {
           )}
         </Show>
       </Show>
-      <Show when={!runtimeMissing()}>
-        <UseSection {...props} row={row} />
-      </Show>
+      <UseSection {...props} row={row} />
       <DeleteSection {...props} row={row} />
     </>
   );
@@ -728,7 +731,7 @@ function AlternativeItem(props: { row: ProviderRow; provider: AgentProviderId })
       {(kind) => (
         <DropdownMenu.Item onSelect={props.row.signInAlternative}>
           <Show when={kind() === "address"} fallback={<Smartphone aria-hidden="true" />}>
-            <Link aria-hidden="true" />
+            <Link2 aria-hidden="true" />
           </Show>
           {kind() === "address" ? t("provider.action.pasteAddress") : providerCodeSignInText(t, props.provider)}
         </DropdownMenu.Item>
@@ -840,7 +843,9 @@ function AccountsSection(props: SectionProps) {
         ? API_KEY_ACCOUNT_TEXT[props.option.id]
         : undefined;
   const keyOffered = () => Boolean(hasKeyAccounts(props.option.id) && keyText() && props.accountActions?.connectKey);
-  const addMenuOffered = () => !keyOffered() && (props.row.accountCodeOffered() || apiKeyAccountOffered());
+  const addMenuOffered = () => !keyOffered() && props.row.accountCodeOffered();
+  const addKeyButtonOffered = () => !keyOffered() && apiKeyAccountOffered();
+  const addOtherWayDisabled = () => props.disabled || accounts().length >= maxAccounts() || adding();
   const [keyTarget, setKeyTarget] = createSignal<string | null | undefined>(undefined);
   const keyApi = (accountId: string | null): ProviderKeyApi => ({
     onHost: !props.accountActions?.local,
@@ -849,7 +854,6 @@ function AccountsSection(props: SectionProps) {
       await props.accountActions?.connectKey?.(props.option.id, accountId, key);
     },
     clearProviderApiKey: async () => undefined,
-    openExternal: async () => undefined,
   });
   const [removing, setRemoving] = createSignal<ProviderPickerAccount | null>(null);
   const [resetting, setResetting] = createSignal<ProviderPickerAccount | null>(null);
@@ -960,29 +964,33 @@ function AccountsSection(props: SectionProps) {
             disabled={props.disabled || !props.row.accountsOffered() || accounts().length >= maxAccounts() || adding()}
             onClick={() => (keyOffered() ? setKeyTarget(null) : props.row.addAccount())}
           >
-            <UserRoundPlus aria-hidden="true" />
+            <UserPlus aria-hidden="true" />
             {t("provider.account.add")}
           </Button>
+          <Show when={addKeyButtonOffered()}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={addOtherWayDisabled()}
+              onClick={() => setKeyTarget(null)}
+            >
+              <KeyRound aria-hidden="true" />
+              {t("provider.account.addWithKey")}
+            </Button>
+          </Show>
           <Show when={addMenuOffered()}>
             <DropdownMenu.Root placement="bottom-end" gutter={4} modal={false}>
               <MenuTrigger
                 label={t("provider.account.moreActions", { name: t("provider.account.add") })}
-                disabled={props.disabled || accounts().length >= maxAccounts() || adding()}
+                disabled={addOtherWayDisabled()}
               />
               <DropdownMenu.Portal mount={props.menuMount ?? document.body}>
                 <DropdownMenu.Content>
-                  <Show when={props.row.accountCodeOffered()}>
-                    <DropdownMenu.Item onSelect={props.row.addAccountWithCode}>
-                      <Smartphone aria-hidden="true" />
-                      {t("provider.account.addWithCode")}
-                    </DropdownMenu.Item>
-                  </Show>
-                  <Show when={apiKeyAccountOffered()}>
-                    <DropdownMenu.Item onSelect={() => setKeyTarget(null)}>
-                      <KeyRound aria-hidden="true" />
-                      {t("provider.account.addWithKey")}
-                    </DropdownMenu.Item>
-                  </Show>
+                  <DropdownMenu.Item onSelect={props.row.addAccountWithCode}>
+                    <Smartphone aria-hidden="true" />
+                    {t("provider.account.addWithCode")}
+                  </DropdownMenu.Item>
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
@@ -2063,12 +2071,7 @@ function PromptCacheSection(props: {
                   itemComponent={(item) => <SelectItem item={item.item}>{label(item.item.rawValue)}</SelectItem>}
                 >
                   <SelectTrigger size="sm" aria-labelledby="provider-settings-prompt-cache-label">
-                    <SelectValue<PromptCacheTtl>>
-                      {(state) => {
-                        const selected = state.selectedOption();
-                        return selected ? label(selected) : "";
-                      }}
-                    </SelectValue>
+                    <SelectValue<PromptCacheTtl>>{(state) => label(state.selectedOption())}</SelectValue>
                   </SelectTrigger>
                   <SelectContent mount={props.menuMount} />
                 </Select>
@@ -2077,44 +2080,18 @@ function PromptCacheSection(props: {
           </Show>
         </Item>
         <Show when={props.cache.compaction}>
-          {(compaction) => <CacheExpiryCompactionRow compaction={compaction()} disabled={props.disabled} />}
+          {(compaction) => (
+            <ProviderSwitchRow
+              label={t("provider.settings.cacheExpiryCompaction")}
+              description={t("provider.settings.cacheExpiryCompactionDescription")}
+              labelId="provider-settings-cache-expiry-compaction-label"
+              setting={compaction()}
+              disabled={props.disabled}
+            />
+          )}
         </Show>
       </ItemGroup>
     </SettingsSection>
-  );
-}
-
-function CacheExpiryCompactionRow(props: { compaction: ProviderCacheExpiryCompaction; disabled: boolean | undefined }) {
-  const { t } = useText();
-  return (
-    <Item class="settings-modal-row">
-      <ItemContent>
-        <ItemTitle id="provider-settings-cache-expiry-compaction-label">
-          {t("provider.settings.cacheExpiryCompaction")}
-        </ItemTitle>
-        <Show
-          when={props.compaction.error}
-          fallback={<ItemDescription>{t("provider.settings.cacheExpiryCompactionDescription")}</ItemDescription>}
-        >
-          {(message) => (
-            <ItemDescription class="provider-settings-error" role="alert">
-              {message()}
-            </ItemDescription>
-          )}
-        </Show>
-      </ItemContent>
-      <Show when={props.compaction.value !== null}>
-        <ItemActions>
-          <Switch
-            checked={props.compaction.value === true}
-            disabled={Boolean(props.disabled || props.compaction.pending)}
-            aria-busy={props.compaction.pending ? "true" : "false"}
-            aria-labelledby="provider-settings-cache-expiry-compaction-label"
-            onChange={(enabled: boolean) => props.compaction.onChange(enabled)}
-          />
-        </ItemActions>
-      </Show>
-    </Item>
   );
 }
 
@@ -2177,12 +2154,7 @@ function CompactWindowSection(props: {
                   itemComponent={(item) => <SelectItem item={item.item}>{label(item.item.rawValue)}</SelectItem>}
                 >
                   <SelectTrigger size="sm" aria-labelledby="provider-settings-compact-window-label">
-                    <SelectValue<CompactWindowChoice>>
-                      {(state) => {
-                        const selected = state.selectedOption();
-                        return selected ? label(selected) : "";
-                      }}
-                    </SelectValue>
+                    <SelectValue<CompactWindowChoice>>{(state) => label(state.selectedOption())}</SelectValue>
                   </SelectTrigger>
                   <SelectContent mount={props.menuMount} />
                 </Select>
@@ -2241,40 +2213,47 @@ function VoiceAudioSection(props: { setting: ProviderSwitchSetting; disabled: bo
   );
 }
 
-function ProviderSwitchSection(props: {
-  title: string;
+interface ProviderSwitchRowProps {
   label: string;
   description: string;
   labelId: string;
   setting: ProviderSwitchSetting;
   disabled: boolean | undefined;
-}) {
+}
+
+function ProviderSwitchRow(props: ProviderSwitchRowProps) {
+  return (
+    <Item class="settings-modal-row">
+      <ItemContent>
+        <ItemTitle id={props.labelId}>{props.label}</ItemTitle>
+        <Show when={props.setting.error} fallback={<ItemDescription>{props.description}</ItemDescription>}>
+          {(message) => (
+            <ItemDescription class="provider-settings-error" role="alert">
+              {message()}
+            </ItemDescription>
+          )}
+        </Show>
+      </ItemContent>
+      <Show when={props.setting.value !== null}>
+        <ItemActions>
+          <Switch
+            checked={props.setting.value === true}
+            disabled={Boolean(props.disabled || props.setting.pending)}
+            aria-busy={props.setting.pending ? "true" : "false"}
+            aria-labelledby={props.labelId}
+            onChange={(enabled: boolean) => props.setting.onChange(enabled)}
+          />
+        </ItemActions>
+      </Show>
+    </Item>
+  );
+}
+
+function ProviderSwitchSection(props: ProviderSwitchRowProps & { title: string }) {
   return (
     <SettingsSection title={props.title}>
       <ItemGroup class="settings-modal-card">
-        <Item class="settings-modal-row">
-          <ItemContent>
-            <ItemTitle id={props.labelId}>{props.label}</ItemTitle>
-            <Show when={props.setting.error} fallback={<ItemDescription>{props.description}</ItemDescription>}>
-              {(message) => (
-                <ItemDescription class="provider-settings-error" role="alert">
-                  {message()}
-                </ItemDescription>
-              )}
-            </Show>
-          </ItemContent>
-          <Show when={props.setting.value !== null}>
-            <ItemActions>
-              <Switch
-                checked={props.setting.value === true}
-                disabled={Boolean(props.disabled || props.setting.pending)}
-                aria-busy={props.setting.pending ? "true" : "false"}
-                aria-labelledby={props.labelId}
-                onChange={(enabled: boolean) => props.setting.onChange(enabled)}
-              />
-            </ItemActions>
-          </Show>
-        </Item>
+        <ProviderSwitchRow {...props} />
       </ItemGroup>
     </SettingsSection>
   );
@@ -2308,6 +2287,7 @@ function EnvironmentSection(props: {
     JSON.stringify(rows.map(({ name, value, sensitive, stored }) => ({ name, value, sensitive, stored })));
   const kept = () => draft().filter((row) => !leaving().has(row.id));
   const dirty = () => snapshot(kept()) !== baseline();
+  useUnsavedEdits(dirty);
   const reset = (environment: ProviderEnvironment | null) => {
     const rows = rowsOf(environment);
     setLeaving(new Set<number>());
@@ -2324,6 +2304,8 @@ function EnvironmentSection(props: {
   );
   const busy = () => Boolean(props.disabled || props.control.pending || props.control.value === null);
   const keptNames = () => kept().map((row) => row.name.trim());
+  const hasSavedSecret = (name: string) =>
+    (props.control.value?.variables ?? []).some((variable) => variable.stored && variable.name === name.trim());
   const problem = (row: EnvironmentRow): string | null => {
     if (!isProviderEnvironmentProvider(props.provider)) return null;
     const name = row.name.trim();
@@ -2332,6 +2314,8 @@ function EnvironmentSection(props: {
     if (found === "name") return t("error.provider.environmentNameInvalid", { name: name || "…" });
     if (found === "reserved") return t("error.provider.environmentNameReserved", { name });
     if (found === "duplicate") return t("error.provider.environmentNameDuplicate", { name });
+    if (row.sensitive && !row.stored && row.value === "")
+      return t("error.provider.customAgentEnvValueMissing", { name });
     return null;
   };
   const invalid = () => kept().some((row) => problem(row) !== null);
@@ -2432,7 +2416,7 @@ function EnvironmentSection(props: {
               }}
             >
               <Item class="settings-modal-row provider-environment-row">
-                <div class="provider-environment-fields">
+                <div class="provider-environment-fields" data-own-save={dirty() ? "pending" : "done"}>
                   <Input
                     size="sm"
                     class="provider-environment-mono"
@@ -2442,7 +2426,9 @@ function EnvironmentSection(props: {
                     aria-label={t("provider.settings.environmentNameLabel", { index: index() + 1 })}
                     disabled={busy()}
                     value={row().name}
-                    onValueChange={(value) => update(row().id, { name: value, stored: false })}
+                    onValueChange={(value) =>
+                      update(row().id, { name: value, stored: row().sensitive && hasSavedSecret(value) })
+                    }
                   />
                   <Input
                     size="sm"
@@ -2471,7 +2457,9 @@ function EnvironmentSection(props: {
                       checked={row().sensitive}
                       disabled={busy()}
                       aria-label={t("provider.settings.environmentSensitiveLabel", { name: label(row(), index()) })}
-                      onChange={(on: boolean) => update(row().id, { sensitive: on, stored: on && row().stored })}
+                      onChange={(on: boolean) =>
+                        update(row().id, { sensitive: on, stored: on && hasSavedSecret(row().name) })
+                      }
                     />
                     <span aria-hidden="true">{t("provider.settings.environmentSensitive")}</span>
                   </div>
@@ -2588,6 +2576,7 @@ function ModelsSection(props: { control: ProviderModelVisibilityControl }) {
         </Show>
         <Show when={total() > 0}>
           <Input
+            role="searchbox"
             aria-label={t("provider.settings.modelsSearch")}
             placeholder={t("provider.settings.modelsSearch")}
             value={query()}
@@ -2650,6 +2639,14 @@ function UseSection(props: SectionProps) {
     if (!props.row.available()) return t("provider.settings.connectFirst", { name: props.option.name });
     const name = defaultName();
     return name ? t("provider.settings.startsWith", { name }) : null;
+  };
+  const firstDownloadRuns = () => {
+    const runtime = props.option.runtimeStatus;
+    return (
+      !props.row.off() &&
+      runtime?.version === null &&
+      (runtime.phase === "downloading" || runtime.phase === "finishing")
+    );
   };
   async function setOn(on: boolean) {
     if (!on && usedBy().length > 0) {
@@ -2715,7 +2712,7 @@ function UseSection(props: SectionProps) {
               <ItemActions>
                 <Switch
                   checked={!props.row.off()}
-                  disabled={Boolean(props.disabled || change.pending)}
+                  disabled={Boolean(props.disabled || change.pending || firstDownloadRuns())}
                   aria-busy={change.pending ? "true" : "false"}
                   aria-label={t("provider.aria.use", { name: props.option.name })}
                   onChange={(on: boolean) => void setOn(on)}
@@ -2731,7 +2728,11 @@ function UseSection(props: SectionProps) {
 
 function DeleteSection(props: SectionProps) {
   const { t, format, errorMessage } = useText();
-  const [state, setState] = createStore({ bytes: 0, busy: false });
+  const [state, setState] = createStore<{ bytes: number; busy: boolean; notRemoved: AgentProviderId | null }>({
+    bytes: 0,
+    busy: false,
+    notRemoved: null,
+  });
   const usedBy = () => props.option.usedBy ?? [];
   const offered = () =>
     Boolean(props.onSetProviderOn && props.onRemoveProviderDownload) && isManagedRuntimeProvider(props.option.id);
@@ -2743,31 +2744,36 @@ function DeleteSection(props: SectionProps) {
   let reads = 0;
   async function measure(provider: AgentProviderId, read = props.onMeasureProviderDownload): Promise<number> {
     const serial = ++reads;
-    const bytes = read
-      ? await read(provider).then(
-          (download) => download.bytes,
-          () => 0,
-        )
-      : 0;
-    if (serial === reads)
-      setState((draft) => {
-        draft.bytes = bytes;
-      });
-    return bytes;
+    try {
+      const bytes = read ? (await read(provider)).bytes : 0;
+      if (serial === reads)
+        setState((draft) => {
+          draft.bytes = bytes;
+          draft.notRemoved = null;
+        });
+      return bytes;
+    } catch (error) {
+      if (serial === reads)
+        setState((draft) => {
+          draft.bytes = 0;
+        });
+      throw error;
+    }
   }
   createEffect(
     () => ({ provider: props.option.id, off: offered() && props.row.off(), read: props.onMeasureProviderDownload }),
     ({ provider, off, read }) => {
-      if (off) void measure(provider, read);
+      if (off) void measure(provider, read).catch(() => undefined);
       else
         setState((draft) => {
           draft.bytes = 0;
+          draft.notRemoved = null;
         });
     },
   );
   const description = () =>
     props.row.off() && state.bytes > 0
-      ? t("provider.settings.deleteOff", { name: props.option.name, size: format.fileSize(state.bytes) })
+      ? t("provider.settings.deleteOff", { size: format.fileSize(state.bytes) })
       : t("provider.settings.deleteOn", { name: props.option.name });
   async function remove() {
     const provider = props.option.id;
@@ -2787,14 +2793,23 @@ function DeleteSection(props: SectionProps) {
       if ((await measure(provider)) > 0) await props.onRemoveProviderDownload?.(provider);
     } catch (error) {
       toast.error(errorMessage(error, t("provider.settings.removeDownloadFailed")));
+      setState((draft) => {
+        draft.notRemoved = provider;
+      });
     }
-    await measure(provider);
+    await measure(provider).catch(() => undefined);
     setState((draft) => {
       draft.busy = false;
     });
   }
   return (
-    <Show when={offered() && !props.disabled && (state.busy || onWithDownload() || state.bytes > 0)}>
+    <Show
+      when={
+        offered() &&
+        !props.disabled &&
+        (state.busy || onWithDownload() || state.bytes > 0 || state.notRemoved === props.option.id)
+      }
+    >
       <DangerZone
         title={t("provider.settings.deleteTitle", { name: props.option.name })}
         description={description()}
@@ -2966,6 +2981,11 @@ function CustomEndpointsPage(props: ProviderSettingsPageProps) {
                       {endpoint().hasApiKey ? ` · ${t("customProvider.list.apiKeySaved")}` : ""}
                       {props.customProviderHarnesses ? ` · ${runsOn(endpoint())}` : ""}
                     </ItemDescription>
+                    <Show when={endpoint().models.length > CUSTOM_PROVIDER_LIMITS.models}>
+                      <ItemDescription>
+                        {t("customProvider.list.tooManyModels", { max: CUSTOM_PROVIDER_LIMITS.models })}
+                      </ItemDescription>
+                    </Show>
                   </ItemContent>
                   <Show when={props.onEditCustomProvider || props.onRemoveCustomProvider}>
                     <ItemActions>

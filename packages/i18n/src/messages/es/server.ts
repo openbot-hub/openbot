@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.place": "Dónde se ejecuta la app",
+  "server.mcp.placeLocal": "En el ordenador de este servidor",
+  "server.mcp.placeLocalHint": "Usa una dirección local. Otros ordenadores no pueden conectarse.",
+  "server.mcp.placeRemote": "En otro ordenador o en la nube",
   "server.mcp.relayHint": "Las solicitudes y respuestas pasan por OpenBot. OpenBot no las almacena.",
   "server.connection.planEnded": "El plan de {name} terminó",
   "server.connection.wakeFailed": "No se pudo iniciar {name}",
@@ -26,6 +30,17 @@ export const messages = {
   "server.connection.loadingHint": "Puedes seleccionar otro servidor mientras este se carga.",
   "server.connection.cachedHint":
     "El contenido cargado y los borradores se conservan. Las acciones del servidor se reanudarán tras la reconexión.",
+  "server.connection.waitingMessages": {
+    one: "Se enviará {count} mensaje cuando {name} vuelva.",
+    other: "Se enviarán {count} mensajes cuando {name} vuelva.",
+  },
+  "server.connection.editWaiting": "Mover a borradores",
+  "server.connection.offlineReason":
+    "Es probable que el ordenador esté en reposo o apagado, o que OpenBot esté cerrado en él. OpenBot se conecta de nuevo automáticamente cuando vuelva.",
+  "server.connection.offlineOwnerStep":
+    "Si es un Mac o un ordenador con Windows, activa «{setting}» en sus ajustes de OpenBot. Comprueba también que «{publish}» esté activado.",
+  "server.connection.offlineMemberStep": "Si sigue sin conexión, pide a su propietario que lo encienda.",
+  "server.connection.lastOnline": "Última conexión: {time}",
   "server.connection.computerOffline":
     "{name} está sin conexión. Comprueba que su equipo esté encendido, que OpenBot esté abierto y que Publicar este servidor esté activado en Ajustes del servidor > Miembros.",
   "server.connection.conversationFailed": "No se pudo cargar la conversación. Inténtalo de nuevo.",
@@ -377,6 +392,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "Muestra la página del CRM a propietarios y administradores, permite que los agentes lean el CRM y sincroniza Stripe. Al desactivarlo, los datos se conservan.",
+  "server.settings.appStudio": "App Studio",
+  "server.settings.appStudioDescription":
+    "Muestra App Studio a todos los miembros de este servidor. Pueden crear apps por chat. Al desactivarlo, las apps se conservan. Los miembros en otros ordenadores ven el cambio cuando se conectan de nuevo.",
+  "server.settings.appStudioLoadFailed": "No se pudo cargar el ajuste de App Studio de este servidor.",
   "server.settings.backgroundCompaction": "Compactación en segundo plano",
   "server.settings.backgroundCompactionDescription":
     "Los agentes de Claude y Pi preparan una compactación mientras trabajan, para que un chat largo no tenga que esperarla. Cada compactación preparada es una llamada más al modelo.",
@@ -494,6 +513,9 @@ export const messages = {
   "server.settings.memoryReviewOff": "Desactivada",
   "server.settings.memoryReviewTurns": { one: "Cada {count} turno", other: "Cada {count} turnos" },
   "server.settings.memoryReviewLoadFailed": "No se pudo cargar el ajuste de revisión de recuerdos.",
+  "server.settings.skillLimit": "Habilidades por agente",
+  "server.settings.skillLimitDescription": "Cuántas habilidades puede tener cada agente en este servidor.",
+  "server.settings.skillLimitLoadFailed": "No se pudo cargar el límite de habilidades de este servidor.",
   "server.settings.skillLearning": "Aprendizaje de habilidades",
   "server.settings.skillLearningDescription":
     "Si los agentes de este servidor guardan lo que aprenden como habilidades.",
@@ -510,6 +532,8 @@ export const messages = {
     "Elige los agentes que pueden usar los miembros. Un miembro tiene el acceso más alto de Todos y de sus roles. Los propietarios y administradores pueden usar todos los agentes.",
   "server.settings.remoteOnline": "El host está en línea. Su propietario controla la publicación.",
   "server.settings.remoteOffline": "El host está sin conexión. Su propietario controla la publicación.",
+  "server.settings.thisComputerPublication":
+    "OpenBot publica los servidores de este equipo mientras tienes la sesión iniciada.",
   "server.settings.reachable": "Accesible en línea. Solo las personas invitadas pueden iniciar sesión.",
   "server.settings.notReachable": "No accesible en línea. Los miembros y las invitaciones existentes se conservan.",
   "server.settings.notPublished": "No accesible en línea.",
@@ -654,6 +678,18 @@ export const messages = {
     one: "Este servidor tiene el máximo de {count} miembro. Elimina a un miembro para invitar a otra persona.",
     other: "Este servidor tiene el máximo de {count} miembros. Elimina a un miembro para invitar a otra persona.",
   },
+  "server.invite.planFull": {
+    one: "El plan de este servidor permite {count} miembro, incluido el propietario. Para invitar a más personas, cambia el plan en Facturación.",
+    other:
+      "El plan de este servidor permite {count} miembros, incluido el propietario. Para invitar a más personas, cambia el plan en Facturación.",
+  },
+  "server.invite.planFullAskOwner": {
+    one: "El plan de este servidor permite {count} miembro, incluido el propietario. Para invitar a más personas, pide al propietario que cambie el plan.",
+    other:
+      "El plan de este servidor permite {count} miembros, incluido el propietario. Para invitar a más personas, pide al propietario que cambie el plan.",
+  },
+  "server.invite.planFullLicense":
+    "Tu licencia no tiene usuarios libres, así que una persona nueva también añade 1 usuario a tu licencia.",
   "server.invite.qrLabel": "Código QR de invitación",
   "server.invite.qrDescription": "Escanea este código en OpenBot Mobile para unirte a este servidor.",
   "server.invite.accepted": "Invitación aceptada",
@@ -798,6 +834,8 @@ export const messages = {
   "server.update.dialog.downloadPreparing": "Preparando la descarga…",
   "server.update.dialog.downloadRunning": "{progress} · Los agentes siguen trabajando.",
   "server.update.dialog.downloadDone": "Descargada.",
+  "server.update.dialog.downloadFailed":
+    "La última descarga falló. Si vuelve a fallar, contacta con el administrador del host.",
   "server.update.dialog.restartStep": "Reiniciar {name}",
   "server.update.dialog.restartPending": "Los miembros pierden la conexión durante un minuto aproximadamente.",
   "server.update.dialog.restartWaiting": "Esperando a que termine {reasons}.",
@@ -831,8 +869,18 @@ export const messages = {
   "server.update.reason.fileTransfer": "una transferencia de archivos",
   "server.update.reason.browserControl": "control del navegador por un agente",
   "server.update.reason.updateOperation": "otro paso de actualización",
+  "server.update.reason.temporarySpace": "espacio libre para archivos temporales en el servidor",
   "server.update.reason.initialization": "el inicio de OpenBot",
   "server.update.reason.openQuestion": "una respuesta a la pregunta de un agente",
+  "server.update.reason.computerInUse": "que dejes el ordenador",
+  "server.update.reason.unsavedWork": "texto o archivos sin guardar",
+  "server.update.reason.openWindow": "una ventana de OpenBot abierta",
+  "server.update.reason.openTerminal": "un terminal abierto",
+  "server.update.reason.voiceCall": "una llamada de voz o una grabación",
+  "server.update.reason.battery": "el cargador",
+  "server.update.reason.routineDue": "una rutina que empieza pronto",
+  "server.update.reason.releaseCheck": "una comprobación de la versión",
+  "server.update.reason.clientUse": "una persona que usa este servidor",
   "server.update.reason.other": "otro trabajo",
   "server.restartNotice.waitingTitle": "{name} se reinicia para instalar una actualización",
   "server.restartNotice.waitingVersionTitle": "{name} se reinicia para instalar OpenBot {version}",

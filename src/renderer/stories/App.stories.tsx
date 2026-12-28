@@ -2,7 +2,6 @@ import { OPENCODE_DEFAULT_FREE_MODEL } from "@openbot/contracts/agent-providers"
 import type { AgentEvent, WorkflowNode } from "@openbot/contracts/ipc";
 import type { ServerView } from "@openbot/ui/features/servers/ServerMenu";
 import { currentText } from "@openbot/ui/text";
-import { onCleanup } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { App } from "../src/App";
 import { LANGUAGE_STEP_STORAGE_KEY } from "../src/features/onboarding/language-step";
@@ -22,6 +21,7 @@ import {
   STORY_UPDATE_STATUS,
 } from "./fixtures";
 import { MANY_AGENTS } from "./marketplace-story-support";
+import { useStoredLayoutValue } from "./stored-layout-value";
 
 const [storyLocalServer, storyRemoteServer] = STORY_SERVERS;
 if (!storyLocalServer || !storyRemoteServer) throw new Error("Story server fixtures need a local and a remote server.");
@@ -36,16 +36,6 @@ const meta = {
 
 export default meta;
 type Story = StoryObj<typeof meta>;
-
-function useStoredLayoutValue(key: string, value: string | null): void {
-  const previous = window.localStorage.getItem(key);
-  if (value === null) window.localStorage.removeItem(key);
-  else window.localStorage.setItem(key, value);
-  onCleanup(() => {
-    if (previous === null) window.localStorage.removeItem(key);
-    else window.localStorage.setItem(key, previous);
-  });
-}
 
 function SidebarStatePlayground(props: { compact: boolean; serverView?: ServerView; options?: MockOpenBotOptions }) {
   useStoredLayoutValue(LEFT_PANEL_COLLAPSED_STORAGE_KEY, props.compact ? "true" : "false");
@@ -367,7 +357,7 @@ const firstRun: MockOpenBotOptions = {
     {
       provider: "opencode",
       id: OPENCODE_DEFAULT_FREE_MODEL,
-      name: "Beam",
+      name: "DeepSeek V4.1 Flash Free",
       description: "",
       defaultReasoningEffort: "medium",
       supportedReasoningEfforts: ["medium"],
@@ -389,6 +379,20 @@ export const FirstLaunch: Story = {
 
 export const NewWorkspace: Story = {
   render: () => <FirstRunPlayground options={{ appInfo: { ...STORY_APP_INFO, platform: "linux" } }} />,
+};
+
+export const NewWorkspaceWithMorningOffer: Story = {
+  render: () => (
+    <FirstRunPlayground
+      options={{
+        appInfo: { ...STORY_APP_INFO, platform: "linux" },
+        authState: {
+          status: "signed_in",
+          user: { id: "account-1", email: "person@example.com", name: "Norbert", avatarUrl: null },
+        },
+      }}
+    />
+  ),
 };
 
 export const NewWorkspaceWithSlowGreeting: Story = {
