@@ -171,7 +171,7 @@ function useLimitWaitText() {
   };
 }
 
-export interface ShownLimitWait extends ChannelLimitWait {
+interface ShownLimitWait extends ChannelLimitWait {
   changesModel?: boolean;
 }
 

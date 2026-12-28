@@ -10623,7 +10623,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         if (!agent) return;
         const run = this.#laneRunAgent(agent, this.#mailbox.taskIdForDelivery(deliveryId));
         const wait = this.#usageLimitWait(run, deliveryId);
-        if (!wait || (run === agent && this.#modelChangeEndsLimit(agent))) continue;
+        if (!wait) continue;
         const requesterIds = yield* this.#mailbox.tellRequestersOfLimitWait(
           deliveryId,
           { teammateName: agent.name, providerName: agentProviderName(wait.provider), endsAt: wait.endsAt },
