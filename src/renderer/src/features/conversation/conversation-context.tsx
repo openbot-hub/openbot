@@ -1209,10 +1209,7 @@ const Conversation = createSimpleContext({
       return conversation.messages.length > OPEN_CHAT_RETAINED_MESSAGES;
     }
 
-    async function releaseOlderAgentMessages(
-      stillAtLatest: () => boolean,
-      oldestMessageInView: string | undefined,
-    ): Promise<void> {
+    async function releaseOlderAgentMessages(stillAtLatest: () => boolean, oldestMessageInView: string): Promise<void> {
       const agentId = activeAgent()?.id;
       if (!agentId || !releasesOlderMessages(agentId)) return;
       const request = conversationPageRequests.get(agentId);
@@ -1225,7 +1222,7 @@ const Conversation = createSimpleContext({
         .catch(() => null);
       if (!page || !scopeIsCurrent() || conversationPageRequests.get(agentId) !== request) return;
       if (!stillAtLatest() || activeAgent()?.id !== agentId || !releasesOlderMessages(agentId)) return;
-      if (oldestMessageInView && !page.messages.some((message) => message.id === oldestMessageInView)) return;
+      if (!page.messages.some((message) => message.id === oldestMessageInView)) return;
       applyConversationPage(page, "replace", "latest");
     }
 
