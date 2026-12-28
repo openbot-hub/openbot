@@ -1461,7 +1461,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       memories: this.#memories,
       profileClients: this.#profileClients,
       listAgents: () => this.listAgents(),
-      models: (agent) => this.#providers.ensureProvider(agent.provider).pipe(Effect.map(() => this.agentModels(agent))),
+      models: (agent) =>
+        this.#providers.prepareBackgroundProfile(agent.provider).pipe(Effect.map(() => this.agentModels(agent))),
       createProfileClient: (agent) => this.#providers.createProfileClient(agent.provider, agent.providerAccountId),
       usageObserver: (agent, model) =>
         sideSessionUsageObserver("memory-review", this.#store.database.usage, agent.id, agent.provider, model.id),
@@ -1513,7 +1514,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
     const followUpModel: FollowUpModel = {
       profileClients: this.#profileClients,
-      models: (agent) => this.#providers.ensureProvider(agent.provider).pipe(Effect.map(() => this.agentModels(agent))),
+      models: (agent) =>
+        this.#providers.prepareBackgroundProfile(agent.provider).pipe(Effect.map(() => this.agentModels(agent))),
       createProfileClient: (agent) => this.#providers.createProfileClient(agent.provider, agent.providerAccountId),
       usageObserver: (agent, model, sessionId) =>
         sideSessionUsageObserver("follow-up", store.database.usage, agent.id, agent.provider, model.id, sessionId),

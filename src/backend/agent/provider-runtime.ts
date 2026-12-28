@@ -1084,16 +1084,9 @@ export class ProviderRuntime implements ProviderPort {
       }
       const driver = requireProviderDriver(provider);
       const cliProvider = driver.cliProvider ?? provider;
-      const choice = {
-        bundledExecutable: this.#bundledExecutables[cliProvider],
-        installedChosen: this.#installedChosen.has(cliProvider) || this.#installedFallback.has(cliProvider),
-        preferInstalled: preferInstalled && !this.#copyFallback.has(cliProvider) && !this.#copyChosen.has(cliProvider),
-      };
-      const unchanged = wake ? this.#unchangedWakeCli(provider, choice) : null;
-      if (unchanged && (cliProvider !== "codex" || (yield* isCompleteCodex(unchanged)))) {
-        if (cliProvider === "codex") yield* refreshCodexProxyExceptions(unchanged);
-        return unchanged;
-      }
+      const choice = this.#cliChoice(cliProvider, preferInstalled);
+      const unchanged = wake ? yield* this.#readyWakeCli(provider, choice) : null;
+      if (unchanged) return unchanged;
       this.#wakeClis.delete(provider);
       const { cli, passedOver, unusedCopyVersion } = yield* chooseInstalledFirst(
         (input) => driver.resolveCli({ ...input, launchProcess: this.#credentials.launchProcess }),
@@ -1137,6 +1130,26 @@ export class ProviderRuntime implements ProviderPort {
         }),
       ),
     );
+  });
+
+  #cliChoice(cliProvider: AgentProvider, preferInstalled: boolean): Omit<WakeCli, "cli" | "fileVersion"> {
+    return {
+      bundledExecutable: this.#bundledExecutables[cliProvider],
+      installedChosen: this.#installedChosen.has(cliProvider) || this.#installedFallback.has(cliProvider),
+      preferInstalled: preferInstalled && !this.#copyFallback.has(cliProvider) && !this.#copyChosen.has(cliProvider),
+    };
+  }
+
+  readonly #readyWakeCli = Effect.fn("ProviderRuntime.readyWakeCli")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+    choice: Omit<WakeCli, "cli" | "fileVersion">,
+  ) {
+    const unchanged = this.#unchangedWakeCli(provider, choice);
+    if (!unchanged || (requireProviderDriver(provider).cliProvider ?? provider) !== "codex") return unchanged;
+    if (!(yield* isCompleteCodex(unchanged))) return null;
+    yield* refreshCodexProxyExceptions(unchanged);
+    return unchanged;
   });
 
   #unchangedWakeCli(provider: AgentProvider, choice: Omit<WakeCli, "cli" | "fileVersion">): AgentCliInfo | null {
@@ -1439,6 +1452,17 @@ export class ProviderRuntime implements ProviderPort {
     if (yield* this.#modelCatalog.relist(provider, { quiet: true })) this.#setStatus({});
   }).bind(this);
 
+  readonly prepareBackgroundProfile = Effect.fn("ProviderRuntime.prepareBackgroundProfile")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+  ) {
+    if (this.wakesAfterIdleStop(provider)) {
+      const cliProvider = requireProviderDriver(provider).cliProvider ?? provider;
+      if (yield* this.#readyWakeCli(provider, this.#cliChoice(cliProvider, true))) return;
+    }
+    yield* this.ensureProvider(provider);
+  }).bind(this);
+
   createProfileClient(provider: AgentProvider, accountId?: string): AgentClient {
     return this.#sideClient(provider, accountId, "profile");
   }
@@ -1452,7 +1476,8 @@ export class ProviderRuntime implements ProviderPort {
     if (provider === "acp" && this.#removingCustomRuntime)
       throw new Error(sourceText("error.provider.registryRemoveBusy"));
     const cli = this.#cli.get(provider);
-    if (!cli || !this.#clients.has(provider)) throw new Error(sourceText("error.provider.connectBeforeProfile"));
+    if (!cli || !(this.#clients.has(provider) || this.wakesAfterIdleStop(provider)))
+      throw new Error(sourceText("error.provider.connectBeforeProfile"));
     const account = this.#providerAccounts?.account(provider, accountId) ?? null;
     if (account && !this.#providerAccounts?.supported(provider))
       throw new Error(sourceText("error.provider.accountsUnsupported", { provider: agentProviderName(provider) }));

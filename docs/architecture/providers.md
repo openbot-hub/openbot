@@ -500,7 +500,11 @@ the next turn. Off starts no review of any kind: not after turns, a pause, a cle
 thread. The counts continue while it is off, so the first turn after it is on again can start a
 review.
 
-The review is one profile-client generation without tools, on the agent's own provider. It uses
+The review is one profile-client generation without tools, on the agent's own provider. When that
+provider's CLI stopped for idleness, the review and the Proactivity checks do not start it again:
+`ProviderRuntime.prepareBackgroundProfile` keeps the saved model list, and the profile client runs in
+its own process, which ends with the generation. When the CLI's file changed since the stop, or after
+any other stop, the provider starts first (#43357). The review uses
 the provider's light model (`lightModel`, Haiku 5.5 for Claude), or the provider's default model
 (`defaultProviderModel`) when no light model is listed, when that model is listed and its standard
 input price in `usage-pricing.ts` is lower than the price of the agent's model, with that model's
