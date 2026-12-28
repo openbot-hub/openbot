@@ -8123,6 +8123,12 @@ export class TurnLifecycle {
       .map(({ row }) => row);
   }
 
+  #withHiddenRunning(turnId: string, card: readonly ConversationSubagent[]): readonly ConversationSubagent[] {
+    const hidden = this.#hiddenRunning(turnId);
+    if (hidden.length === 0) return card;
+    return [...card, ...hidden].sort((left, right) => Date.parse(left.startedAt) - Date.parse(right.startedAt));
+  }
+
   #applyCodexRows(
     { agentId, threadId, turnId }: CodexSubagentParent,
     before: readonly ConversationSubagent[],
@@ -8220,7 +8226,7 @@ export class TurnLifecycle {
     }
     const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
     const card = snapshot.messages.find((candidate) => candidate.id === `${turnId}:subagents`)?.subagents ?? [];
-    const current = [...this.#hiddenRunning(turnId), ...card];
+    const current = this.#withHiddenRunning(turnId, card);
     const reported = followsUp ? { ...item, agentsStates: {} } : item;
     const subagents = foldCodexSubagentItem(current, reported, new Date().toISOString());
     if (!subagents) return;
@@ -8260,7 +8266,7 @@ export class TurnLifecycle {
       snapshot.messages.find((candidate) => candidate.id === id)?.subagents ??
       this.#store.database.readConversationMessages(parent.agentId, snapshot.threadId, [id])[0]?.subagents ??
       [];
-    const current = [...this.#hiddenRunning(parent.turnId), ...card];
+    const current = this.#withHiddenRunning(parent.turnId, card);
     const subagents = foldCodexSubagentActivity(current, item, new Date().toISOString());
     if (subagents) this.#applyCodexRows(parent, current, subagents);
     if (!starts) this.#codexChildren.delete(childThreadId);
@@ -8311,7 +8317,7 @@ export class TurnLifecycle {
       if (!working && this.#trackSubagents(parent.agentId, parent.turnId, [])) this.#hooks.emitRuntimeSnapshot();
       return;
     }
-    const current = [...this.#hiddenRunning(parent.turnId), ...card];
+    const current = this.#withHiddenRunning(parent.turnId, card);
     const subagents = endCodexChild(current, childThreadId, turnStatus, new Date().toISOString());
     if (subagents) this.#applyCodexRows(parent, current, subagents);
   }
@@ -8327,7 +8333,7 @@ export class TurnLifecycle {
   #resumeCodexChild(child: string, parent: CodexSubagentParent, owner: CodexChildOwner): void {
     const { agentId, threadId, turnId } = parent;
     const now = new Date().toISOString();
-    const rows = [...this.#hiddenRunning(turnId), ...this.#subagentRows(agentId, threadId, turnId)];
+    const rows = this.#withHiddenRunning(turnId, this.#subagentRows(agentId, threadId, turnId));
     const row = rows.find(({ id }) => id === child);
     const earlier =
       row ??
@@ -8478,7 +8484,7 @@ export class TurnLifecycle {
     this.soundFiles.note(parent.agentId, item);
     const snapshot = this.#conversation.ensureSnapshot(parent.agentId, parent.threadId);
     const card = snapshot.messages.find((candidate) => candidate.id === `${parent.turnId}:subagents`)?.subagents;
-    const current = card && [...this.#hiddenRunning(parent.turnId), ...card];
+    const current = card && this.#withHiddenRunning(parent.turnId, card);
     const subagents = current && foldCodexChildItem(current, childThreadId, item);
     if (subagents) this.#applyCodexRows(parent, current, subagents);
   }

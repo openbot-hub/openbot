@@ -436,6 +436,14 @@ async function crowdedCard(workspace: string): Promise<void> {
     [...Array.from({ length: 21 }, () => "completed"), "running", "running", "running"],
     "The card of a turn with 30 subagents keeps the 3 that still run and the 21 that ended last.",
   );
+  const busy = await startThread(client, { cwd: workspace });
+  const busyCrowd = record(client, busy);
+  assert.equal((await runTurn(client, busy, { text: "busy crowd" })).status, "completed");
+  assert.deepEqual(
+    busyCrowd.events.findLast((event) => event.subagents)?.subagents,
+    ["completed", ...Array.from({ length: 23 }, () => "running")],
+    "With 29 subagents at work, the card also shows the one that ended last.",
+  );
 }
 
 async function heldReadThread(

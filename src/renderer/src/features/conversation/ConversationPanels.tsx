@@ -268,6 +268,12 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
   );
 }
 
+interface OpenSubagent {
+  cardId: string;
+  subagent: ConversationSubagent;
+  left?: true;
+}
+
 export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLButtonElement) => void) | undefined }) {
   const controller = useConversationController();
   const bubbleStyle = useChatBubbleStyle();
@@ -647,7 +653,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     ...(terminalAvailable() ? (["terminal"] as const) : []),
     ...(props.agent || channel ? (["settings"] as const) : []),
   ]);
-  const openSubagent = createMemo<{ cardId: string; subagent: ConversationSubagent } | undefined>((last) => {
+  const openSubagent = createMemo<OpenSubagent | undefined>((last) => {
     const subagentId = panelSubagentId();
     if (!subagentId) return undefined;
     const threads = props.threads;
@@ -663,7 +669,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
         if (card && subagent) return { cardId: card.id, subagent };
         if (card?.subagents && card.id === last?.cardId) cardStays = true;
       }
-    return cardStays && last?.subagent.id === subagentId ? last : undefined;
+    return cardStays && last?.subagent.id === subagentId ? { ...last, left: true } : undefined;
   });
   const teammateThreadTitle = () => {
     const target = panelTeammateThread();
@@ -1107,6 +1113,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   const subagentPane = (split: boolean) => (
     <SubagentPanel
       subagent={openSubagent()?.subagent}
+      left={openSubagent()?.left}
       agentName={props.agent?.name ?? ""}
       onClosePanel={() => closeSidePanelPane("subagent")}
       resizer={paneResizer(split, "subagent-panel")}

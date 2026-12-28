@@ -103,9 +103,10 @@ function send(peer: AcpPeer, session: Session, updates: SessionUpdate[]): void {
   }
 }
 
-function startCrowd(peer: AcpPeer, session: Session, turn: string): void {
+function startCrowd(peer: AcpPeer, session: Session, turn: string, ended: number): void {
+  const childOf = (index: number) => `${session.id}_crowd_${turn}_${index}`;
   for (let index = 1; index <= CROWD; index++) {
-    const childId = `${session.id}_crowd_${turn}_${index}`;
+    const childId = childOf(index);
     const toolCallId = `${childId}_subagent`;
     const call = { toolCallId, title: "subagent", kind: "other" } as const;
     childStatus(session, childId, "created");
@@ -118,9 +119,10 @@ function startCrowd(peer: AcpPeer, session: Session, turn: string): void {
         rawOutput: { output: "Started.", metadata: { status: "running", sessionID: childId } },
       },
     ]);
-    if (index > CROWD_ENDED) continue;
-    childAnswer(session, childId, "Indexed every file.");
-    childStatus(session, childId, "completed");
+  }
+  for (let index = 1; index <= ended; index++) {
+    childAnswer(session, childOf(index), "Indexed every file.");
+    childStatus(session, childOf(index), "completed");
   }
 }
 
@@ -329,7 +331,7 @@ serveFakeAcpAgent({
         text(`${turn}_c`, "Nothing to change."),
       ]);
     } else if (prompt.includes("crowd")) {
-      startCrowd(peer, session, turn);
+      startCrowd(peer, session, turn, prompt.includes("busy") ? 1 : CROWD_ENDED);
       send(peer, session, [text(`${turn}_a`, "I started them.")]);
     } else if (prompt.includes("child")) {
       const silent = prompt.includes("silent");

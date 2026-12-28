@@ -45,12 +45,13 @@ function useSubagents(agentId: string, messageId: string): readonly Conversation
   return useConversationMessage(agentId, messageId)?.subagents ?? NO_SUBAGENTS;
 }
 
-function useOpenSubagent(agentId: string, messageId: string, subagentId: string): ConversationSubagent | undefined {
+function useOpenSubagent(agentId: string, messageId: string, subagentId: string) {
   const subagents = useSubagents(agentId, messageId);
   const shown = subagents.find((candidate) => candidate.id === subagentId);
   const [last, setLast] = useState(shown);
   if (shown && shown !== last) setLast(shown);
-  return shown ?? (subagents.length > 0 && last?.id === subagentId ? last : undefined);
+  const subagent = shown ?? (subagents.length > 0 && last?.id === subagentId ? last : undefined);
+  return { subagent, stateKnown: shown !== undefined || subagent?.status !== "running" };
 }
 
 export function SubagentsScreen() {
@@ -109,13 +110,13 @@ export function SubagentScreen() {
         (candidate) => candidate.id === agentId && (serverId === undefined || candidate.serverId === serverId),
       )?.name ?? "",
   );
-  const subagent = useOpenSubagent(agentId, messageId, subagentId);
-  const now = useSubagentClock(subagent?.status === "running");
+  const { subagent, stateKnown } = useOpenSubagent(agentId, messageId, subagentId);
+  const now = useSubagentClock(stateKnown && subagent?.status === "running");
   if (!subagent) return <SheetScrollView contentContainerClassName="px-5 pb-safe-offset-8 pt-5" />;
   const meta = [
     subagent.agentType === GENERAL_AGENT_TYPE ? null : subagent.agentType,
-    t(SUBAGENT_STATE_LABELS[subagent.status]),
-    subagentDuration(subagentElapsedMs(subagent, now), text),
+    stateKnown ? t(SUBAGENT_STATE_LABELS[subagent.status]) : null,
+    stateKnown ? subagentDuration(subagentElapsedMs(subagent, now), text) : null,
     t("mobile.chat.subagents.stepCount", { count: subagent.steps.length }),
   ]
     .filter(Boolean)
@@ -124,14 +125,16 @@ export function SubagentScreen() {
     <SheetScrollView contentContainerClassName="gap-5 px-5 pb-safe-offset-8 pt-5" keyboardAware={false}>
       <View className="gap-1">
         <View className="flex-row items-start gap-2.5">
-          <View className="h-7 justify-center">
-            <SubagentStatusIcon status={subagent.status} colors={colors} size={20} />
-          </View>
+          {stateKnown ? (
+            <View className="h-7 justify-center">
+              <SubagentStatusIcon status={subagent.status} colors={colors} size={20} />
+            </View>
+          ) : null}
           <Typography.Heading type="h4" className="min-w-0 flex-1" selectable>
             {subagent.title}
           </Typography.Heading>
         </View>
-        <Typography.Paragraph type="body-sm" style={{ color: colors.muted, marginLeft: 30 }}>
+        <Typography.Paragraph type="body-sm" style={{ color: colors.muted, marginLeft: stateKnown ? 30 : 0 }}>
           {meta}
         </Typography.Paragraph>
       </View>

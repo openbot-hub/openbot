@@ -106,12 +106,13 @@ function shownSubagents(subagents: readonly ConversationSubagent[]): readonly Co
     if (isIdentifier(subagent.id) && !byId.has(subagent.id)) byId.set(subagent.id, subagent);
   const unique = [...byId.values()];
   if (unique.length <= CONVERSATION_SUBAGENT_LIMIT) return unique;
-  const newestFirst = [...unique].reverse();
-  const running = newestFirst.filter(({ status }) => status === "running");
-  const lastEndedFirst = newestFirst
+  const running = unique.filter(({ status }) => status === "running");
+  const lastEndedFirst = unique
     .filter(({ status }) => status !== "running")
+    .reverse()
     .sort((left, right) => endTime(right) - endTime(left));
-  const shown = new Set([...running, ...lastEndedFirst].slice(0, CONVERSATION_SUBAGENT_LIMIT));
+  const runningLimit = CONVERSATION_SUBAGENT_LIMIT - Math.min(lastEndedFirst.length, 1);
+  const shown = new Set([...running.slice(0, runningLimit), ...lastEndedFirst].slice(0, CONVERSATION_SUBAGENT_LIMIT));
   return unique.filter((subagent) => shown.has(subagent));
 }
 
