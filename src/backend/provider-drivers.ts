@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { type ClientSideConnection, type InitializeResponse, RequestError } from "@agentclientprotocol/sdk";
-import { compareReleases, isVersion } from "@openbot/contracts/cli-version";
+import { compareReleases, isVersion, olderVersion } from "@openbot/contracts/cli-version";
 import {
   type AgentAuthState,
   type AgentModelOption,
@@ -143,6 +143,10 @@ import {
   openCodeSignInMessage,
 } from "./opencode-config";
 import { OPENCODE_GO_KEY_PLUGIN } from "./opencode-go-key-plugin";
+import {
+  OPENCODE_MEDIA_PROVIDER_PLUGIN,
+  OPENCODE_SENDS_NO_PROVIDER_TEXT_SINCE,
+} from "./opencode-media-provider-plugin";
 import { openCodeModelReadsOnlyText } from "./opencode-model-inputs";
 import { OPENCODE_NUL_TEXT_PLUGIN } from "./opencode-nul-text-plugin";
 import { openCodeLoadsPlugins, writeOpenCodePlugin } from "./opencode-plugin";
@@ -864,6 +868,12 @@ function thinkingLimitPlugin(cli: AgentCliInfo, context: ProviderClientContext):
   return writeOpenCodePlugin(OPENCODE_THINKING_LIMIT_PLUGIN, context.providerStateDirectory, cli.version);
 }
 
+function mediaProviderPlugin(cli: AgentCliInfo, context: ProviderClientContext): string | null {
+  return olderVersion(cli.version, OPENCODE_SENDS_NO_PROVIDER_TEXT_SINCE)
+    ? writeOpenCodePlugin(OPENCODE_MEDIA_PROVIDER_PLUGIN, context.providerStateDirectory, cli.version)
+    : null;
+}
+
 function openCodeSecrets(context: ProviderClientContext): () => readonly string[] {
   const endpointSecrets = openCodeEndpointSecrets(context);
   const accountKey = context.accountEnvironment?.[OPENCODE_ACCOUNT_KEY_VARIABLE];
@@ -1215,6 +1225,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
                 ),
                 nulText: writeOpenCodePlugin(OPENCODE_NUL_TEXT_PLUGIN, context.providerStateDirectory, cli.version),
                 thinkingLimit: thinkingLimitPlugin(cli, context),
+                mediaProvider: mediaProviderPlugin(cli, context),
               },
             ),
             ...keyEnv,

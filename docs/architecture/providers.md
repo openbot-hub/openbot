@@ -1606,6 +1606,14 @@ Zen image model, and the image job would fail with "Invalid credential" (#17402)
 real OpenCode 2.4.2 and the catalogs of 2.4.2 and 2.2.5. `test:opencode-expired-key` checks the
 config with a seeded catalog and with no catalog.
 
+Before 2.5.1, OpenCode adds the text setting `provider: "openrouter"` to an `openrouter` provider that uses the
+OpenAI-compatible package: a custom endpoint with that ID, or the user's own config. It copied the setting into
+each image and video request, and OpenRouter accepts only an object there, so each job failed (#30042). For these
+versions, the plugin folder `opencode/openbot-media-provider` of `provider-state`
+(`opencode-media-provider-plugin.ts`) gives the OpenRouter image and video models an empty `provider` object. A
+`provider` object that the user set on such a model stays, and chat models do not change. Checked with the real
+OpenCode 2.4.5, 2.4.6 and 2.5.0.
+
 OpenCode replaces a picture for a model that reads only text with "ERROR: Cannot read image (this
 model does not support image input). Inform the user.", and the agent then reported that error
 (#25673). So `AcpAgentClient` replaces the pictures of an OpenBot tool result with a neutral note
