@@ -182,8 +182,6 @@ const SELECT_RELOAD_UNKNOWN =
   "The page reloaded before select_option reached the requested option, so the page can now be for another option. Take a snapshot to check the page before you continue.";
 const SELECT_RELOAD_OUT_OF_REACH =
   "The page reloads after each change of this select, so select_option could not reach the requested selection. The select now shows another selection. Use evaluate to select the options and send one change event.";
-const SELECT_RELOAD_OTHER_OPTION =
-  "The page reloaded after the select changed, and the select now shows another option. Call select_option again on the new page.";
 const FIND_REQUESTED_OPTION = `(select, requested) => {
   const options = Array.from(select.options);
   const samePlace = options.length === requested.optionCount ? options[requested.index] : undefined;
@@ -191,6 +189,30 @@ const FIND_REQUESTED_OPTION = `(select, requested) => {
     (requested.uniqueValue || (option.label || option.text) === requested.label));
   if (matches.length === 0 || matches.includes(samePlace)) return samePlace;
   return matches.find(option => option.selected) ?? matches[0];
+}`;
+const WATCH_SELECT_CHANGE = `function() {
+  const watch = { changed: false, note: () => { watch.changed = true; } };
+  globalThis.openbotSelectWatch = watch;
+  this.addEventListener('input', watch.note, true);
+  this.addEventListener('change', watch.note, true);
+  return this.selectedIndex;
+}`;
+const READ_SELECT_CHANGE = `function() {
+  const watch = globalThis.openbotSelectWatch;
+  globalThis.openbotSelectWatch = undefined;
+  this.removeEventListener('input', watch.note, true);
+  this.removeEventListener('change', watch.note, true);
+  return watch.changed;
+}`;
+const SET_REQUESTED_OPTION = `function(requested) {
+  const option = (${FIND_REQUESTED_OPTION})(this, requested);
+  if (option?.value !== requested.value || (!requested.uniqueValue && (option.label || option.text) !== requested.label))
+    throw new Error('Requested select option is no longer available.');
+  if (this.matches(':disabled') || option.matches(':disabled')) throw new Error('A requested option is disabled.');
+  if (option.selected) return;
+  option.selected = true;
+  this.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+  this.dispatchEvent(new Event('change', { bubbles: true }));
 }`;
 const WAIT_TIMEOUT_MS = 30_000;
 const BROWSER_LOCATION_DEFAULT_ACCURACY = 50;
@@ -637,18 +659,14 @@ const RUN_DIALOG_EVENT = "-run-dialog";
 const DIALOG_CLOSED_ERROR = "This dialog is closed. A person answered it, or the page closed it. Read the tab again.";
 const DIALOG_FOR_PERSON_ERROR = "Only a person can answer this dialog in the tab. Ask the user to answer it.";
 
-function selectKeyPath(plan: DynamicRecord, enabledIndices: number[], desiredIndex: number): number[] {
-  const startIndex = isNumber(plan.selectedIndex) ? plan.selectedIndex : -1;
-  const cycleIndices = Array.isArray(plan.typeaheadCycleIndices) ? plan.typeaheadCycleIndices.filter(isNumber) : [];
-  if (cycleIndices.length > 0) {
-    const cycleFromStart = [
-      ...cycleIndices.filter((index) => index > startIndex),
-      ...cycleIndices.filter((index) => index <= startIndex),
-    ];
-    return cycleFromStart.slice(0, cycleFromStart.indexOf(desiredIndex) + 1);
-  }
-  const path = enabledIndices.slice(0, enabledIndices.indexOf(desiredIndex) + 1);
-  return path.length > 1 && path[0] === startIndex ? path.slice(1) : path;
+function oneLetterReaches(labels: string[], enabledIndices: number[], startIndex: number, desiredIndex: number) {
+  const letter = Array.from(labels[desiredIndex]?.trimStart() ?? "")[0];
+  if (letter === undefined || startIndex < 0) return null;
+  const cycle = enabledIndices.filter((index) =>
+    (labels[index] ?? "").trimStart().toLocaleLowerCase().startsWith(letter.toLocaleLowerCase()),
+  );
+  const first = cycle.find((index) => index > startIndex) ?? cycle[0];
+  return first === desiredIndex ? letter : null;
 }
 
 interface RequestedOption {
@@ -2215,7 +2233,6 @@ export class BrowserCdpEngine {
             return {
               kind: 'select',
               multiple: this.multiple,
-              listBox: this.size > 1,
               selectedIndex: this.selectedIndex,
               options: Array.from(this.options, (option, index) => ({
                 index,
@@ -2309,24 +2326,9 @@ export class BrowserCdpEngine {
         if (firstDesiredIndex === undefined || desiredIndices.some((index) => !enabledIndices.includes(index))) {
           return yield* browserFailure(new Error("Select target returned an invalid option plan."));
         }
-        const desiredLabel = options[firstDesiredIndex]?.label ?? "";
-        const desiredInitial = Array.from(desiredLabel)[0]?.toLocaleLowerCase() ?? "";
-        const typeaheadCycleIndices =
-          desiredInitial === ""
-            ? []
-            : enabledIndices.filter((index) =>
-                (options[index]?.label ?? "").toLocaleLowerCase().startsWith(desiredInitial),
-              );
         const plan = {
           multiple: inspected.multiple,
-          listBox: inspected.listBox === true,
-          desiredIndices,
-          desiredLabel,
           selectedIndex: inspected.selectedIndex,
-          typeaheadCycleIndices,
-          enabledIndices,
-          labels: options.map((option) => option.label),
-          values: options.map((option) => option.value),
           id: inspected.id,
           name: inspected.name,
           topFrame: inspected.topFrame,
@@ -2352,16 +2354,12 @@ export class BrowserCdpEngine {
             ? this.#documentGeneration !== documentGeneration
             : this.#frameDocumentGeneration !== frameDocumentGeneration;
         const committed = Effect.suspend(() => (navigated() ? selectGone : Effect.succeed(false)));
-        const path = plan.multiple ? desiredIndices : selectKeyPath(plan, enabledIndices, firstDesiredIndex);
         const reloadedSelect = {
           id: isString(plan.id) ? plan.id : "",
           name: isString(plan.name) ? plan.name : "",
           multiple: plan.multiple,
           inTopFrame,
-          reachedByRepeat:
-            !plan.multiple && Array.isArray(plan.typeaheadCycleIndices) && plan.typeaheadCycleIndices.length > 0,
         };
-        const valueAt = (index: number) => optionValues[index] ?? "";
         reload = {
           navigated,
           committed,
@@ -2370,9 +2368,8 @@ export class BrowserCdpEngine {
               send,
               reloadedSelect,
               {
-                values: desiredIndices.map(valueAt),
-                passedValues: path.slice(0, -1).map(valueAt),
-                reached: reachedRequested || path.length === 1,
+                values: desiredIndices.map((index) => optionValues[index] ?? ""),
+                reached: reachedRequested || (plan.multiple && desiredIndices.length === 1),
               },
               selectGone,
               deadline,
@@ -2380,66 +2377,54 @@ export class BrowserCdpEngine {
         };
         yield* send("DOM.focus", { backendNodeId: resolved.backendNodeId }, resolved.sessionId);
         if (!plan.multiple) {
-          const cycleIndices = Array.isArray(plan.typeaheadCycleIndices)
-            ? plan.typeaheadCycleIndices.filter(isNumber)
-            : [];
-          if (!isString(plan.desiredLabel) || !isNumber(plan.selectedIndex)) {
+          if (!isNumber(plan.selectedIndex)) {
             return yield* browserFailure(new Error("Select target returned an invalid keyboard navigation plan."));
           }
-          const selectedIndex = plan.selectedIndex;
-          const targetRank = enabledIndices.indexOf(firstDesiredIndex);
-          if (firstDesiredIndex !== selectedIndex && cycleIndices.length > 0) {
-            const targetCycleRank = cycleIndices.indexOf(firstDesiredIndex);
-            if (targetCycleRank < 0) {
-              return yield* browserFailure(new Error("Select target returned an invalid typeahead navigation plan."));
-            }
-            const initial = Array.from(plan.desiredLabel)[0];
-            if (!initial) return yield* browserFailure(new Error("Select target returned an empty typeahead key."));
-            yield* this.#callOnNode(
-              send,
-              resolved.backendNodeId,
-              "function() { this.blur(); }",
-              [],
-              resolved.sessionId,
-            );
-            yield* send("DOM.focus", { backendNodeId: resolved.backendNodeId }, resolved.sessionId);
+          if (firstDesiredIndex !== plan.selectedIndex) {
             const center = recordValue(plan.center);
-            let presses = 0;
-            for (let reads = 0; reads <= 2 * cycleIndices.length + 1; reads++) {
-              const state = yield* this.#callOnNode(
+            const followReplacedSelect = Effect.gen({ self: this }, function* () {
+              const connected = yield* this.#callOnNode(
                 send,
                 selectNodeId,
-                `function(requested) {
-                  return { connected: this.isConnected, reached: (${FIND_REQUESTED_OPTION})(this, requested)?.selected === true };
-                }`,
+                "function() { return this.isConnected; }",
+                [],
+                resolved.sessionId,
+              );
+              if (connected === true) return;
+              const replacement = yield* this.#replacementSelectEffect(
+                send,
+                labels,
+                numberValue(center?.x),
+                numberValue(center?.y),
+                resolved.sessionId,
+              );
+              if (replacement === null) return;
+              selectNodeId = replacement;
+              yield* send("DOM.focus", { backendNodeId: selectNodeId }, resolved.sessionId);
+            });
+            const letter = oneLetterReaches(labels, enabledIndices, plan.selectedIndex, firstDesiredIndex);
+            const changedByKey =
+              letter !== null &&
+              (yield* this.#pressSelectLetterEffect(
+                send,
+                selectNodeId,
+                { letter, startIndex: plan.selectedIndex, onPress: () => (reachedRequested = true) },
+                resolved.sessionId,
+                deadline,
+              ));
+            if (!changedByKey) {
+              yield* followReplacedSelect;
+              yield* browserSync(() => assertBeforeDeadline(deadline));
+              yield* this.#callOnNode(
+                send,
+                selectNodeId,
+                SET_REQUESTED_OPTION,
                 [requestedOptions[0]],
                 resolved.sessionId,
               );
-              if (recordValue(state)?.connected !== true) {
-                const replacement = yield* this.#replacementSelectEffect(
-                  send,
-                  labels,
-                  numberValue(center?.x),
-                  numberValue(center?.y),
-                  resolved.sessionId,
-                );
-                if (replacement === null) break;
-                selectNodeId = replacement;
-                yield* send("DOM.focus", { backendNodeId: selectNodeId }, resolved.sessionId);
-                continue;
-              }
-              reachedRequested = recordValue(state)?.reached === true;
-              if (reachedRequested || presses === cycleIndices.length) break;
-              yield* browserSync(() => assertBeforeDeadline(deadline));
-              yield* dispatchTextKey(send, initial, resolved.sessionId);
-              presses++;
+              reachedRequested = true;
             }
-          } else if (firstDesiredIndex !== selectedIndex && (plan.listBox === true || process.platform !== "darwin")) {
-            yield* dispatchShortcut(send, "Home", resolved.sessionId);
-            for (let index = 0; index < targetRank; index++) {
-              if (yield* committed) break;
-              yield* dispatchShortcut(send, "ArrowDown", resolved.sessionId);
-            }
+            yield* followReplacedSelect;
           }
         } else {
           const additiveModifiers = process.platform === "darwin" ? ["Meta"] : ["Control"];
@@ -2491,18 +2476,14 @@ export class BrowserCdpEngine {
             const current = requestedIndices[position];
             return current === undefined || current < 0 ? index : current;
           });
-          const unreachable =
-            !plan.multiple && plan.desiredLabel === ""
-              ? " An option with no label can only be reached by keyboard where a closed select honours arrow keys, which macOS does not."
-              : "";
           return yield* browserFailure(
             new Error(
-              `Native select interaction did not produce the requested selection (expected ${expectedIndices.join(",")}, got ${selectedIndices.join(",")}).${unreachable}`,
+              `Native select interaction did not produce the requested selection (expected ${expectedIndices.join(",")}, got ${selectedIndices.join(",")}).`,
             ),
           );
         }
         reachedRequested = true;
-        return path.length > 1 && inTopFrame && navigated() ? ("reloaded" as const) : undefined;
+        return desiredIndices.length > 1 && inTopFrame && navigated() ? ("reloaded" as const) : undefined;
       }).pipe(
         Effect.catch((failure) =>
           (reload?.committed ?? Effect.succeed(false)).pipe(
@@ -5557,6 +5538,25 @@ export class BrowserCdpEngine {
     }).pipe(Effect.ensuring(send("Runtime.releaseObject", { objectId }, sessionId).pipe(Effect.ignore)));
   });
 
+  readonly #pressSelectLetterEffect = Effect.fn("BrowserCdp.pressSelectLetter")(function* (
+    this: BrowserCdpEngine,
+    send: SendCommand,
+    backendNodeId: number,
+    key: { letter: string; startIndex: number; onPress: () => void },
+    sessionId: string | undefined,
+    deadline: number | undefined,
+  ): Effect.fn.Return<boolean, BrowserOperationError> {
+    yield* this.#callOnNode(send, backendNodeId, "function() { this.blur(); }", [], sessionId);
+    yield* send("DOM.focus", { backendNodeId }, sessionId);
+    yield* browserSync(() => assertBeforeDeadline(deadline));
+    const selectedIndex = yield* this.#callOnNode(send, backendNodeId, WATCH_SELECT_CHANGE, [], sessionId);
+    if (selectedIndex === key.startIndex) {
+      key.onPress();
+      yield* dispatchTextKey(send, key.letter, sessionId);
+    }
+    return (yield* this.#callOnNode(send, backendNodeId, READ_SELECT_CHANGE, [], sessionId)) === true;
+  });
+
   readonly #replacementSelectEffect = Effect.fn("BrowserCdp.replacementSelect")(function* (
     this: BrowserCdpEngine,
     send: SendCommand,
@@ -5595,8 +5595,8 @@ export class BrowserCdpEngine {
   readonly #confirmReloadedSelectEffect = Effect.fn("BrowserCdp.confirmReloadedSelect")(function* (
     this: BrowserCdpEngine,
     send: SendCommand,
-    select: { id: string; name: string; multiple: boolean; inTopFrame: boolean; reachedByRepeat: boolean },
-    requested: { values: string[]; passedValues: string[]; reached: boolean },
+    select: { id: string; name: string; multiple: boolean; inTopFrame: boolean },
+    requested: { values: string[]; reached: boolean },
     selectGone: Effect.Effect<boolean>,
     deadline: number | undefined,
   ): Effect.fn.Return<void, BrowserOperationError> {
@@ -5626,15 +5626,12 @@ export class BrowserCdpEngine {
       selectedValues.every((value, position) => value === requested.values[position])
     )
       return;
-    const partValues = select.multiple ? requested.values : requested.passedValues;
     const postedOnTheWay =
+      select.multiple &&
       selectedValues !== null &&
       selectedValues.length > 0 &&
-      selectedValues.every((value) => partValues.includes(value));
-    if (postedOnTheWay)
-      return yield* browserFailure(
-        new Error(select.reachedByRepeat ? SELECT_RELOAD_OTHER_OPTION : SELECT_RELOAD_OUT_OF_REACH),
-      );
+      selectedValues.every((value) => requested.values.includes(value));
+    if (postedOnTheWay) return yield* browserFailure(new Error(SELECT_RELOAD_OUT_OF_REACH));
     if (!requested.reached) return yield* browserFailure(new Error(SELECT_RELOAD_UNKNOWN));
     this.#actionNote = SELECT_RELOAD_UNCONFIRMED;
   });

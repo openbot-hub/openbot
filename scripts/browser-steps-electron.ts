@@ -234,12 +234,10 @@ async function main(): Promise<void> {
           return await evaluate("location.search");
         `,
       });
-      if (wanted === "Germany" || jumped.outcome.status === "completed") {
-        assert.equal(jumped.outcome.status, "completed", jumped.outcome.error);
-        assert.equal(jumped.outcome.value, `?to=${value}`, "A script continued on the page of another option.");
-      } else assert.match(jumped.outcome.error ?? "", /The page reloaded before select_option reached/u);
+      assert.equal(jumped.outcome.status, "completed", jumped.outcome.error);
+      assert.equal(jumped.outcome.value, `?to=${value}`, "A script opened the page of another option.");
     }
-    recordCases("script-select-stops-on-another-page");
+    recordCases("script-select-opens-only-the-requested-page");
 
     const navigated = await runScript({
       tabId: form.tab.id,
