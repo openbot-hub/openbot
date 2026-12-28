@@ -482,8 +482,9 @@ their client sees.
   renderer asks the host for the `Message-ID` of the newest message of the thread
   (`/v1/email/message-link`). The host reads it from the list cache, or fetches the envelope.
 - To open a link, the client asks the host for the thread (`/v1/email/locate`). The host searches
-  the selectable folders of the mailbox in this order: inbox, archive, all mail, sent, other folders,
-  junk, trash, starred and drafts, up to 60 folders. A search is `SEARCH HEADER Message-ID`; the
+  the selectable folders of the mailbox in this order: inbox, archive, drafts, all mail, sent, other
+  folders, junk, trash and starred, up to 60 folders. Drafts comes before all mail because Gmail shows
+  a draft in both, and only the copy in Drafts opens in the draft editor. A search is `SEARCH HEADER Message-ID`; the
   host keeps only an exact match, then also loads the messages of the same thread in that folder. A folder that the server refuses is skipped; a timeout stops the search. A
   moved message is found in its new folder.
 - The client goes to the folder of the thread, loads the list and opens the thread. When the thread

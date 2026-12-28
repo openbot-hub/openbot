@@ -218,14 +218,14 @@ const LOCATE_FOLDER_LIMIT = 60;
 const LOCATE_ROLE_RANK: Readonly<Record<EmailFolderRole, number>> = {
   inbox: 0,
   archive: 1,
-  all: 2,
-  sent: 3,
-  flagged: 7,
-  junk: 5,
-  trash: 6,
-  drafts: 8,
+  drafts: 2,
+  all: 3,
+  sent: 4,
+  junk: 6,
+  trash: 7,
+  flagged: 8,
 };
-const LOCATE_PLAIN_RANK = 4;
+const LOCATE_PLAIN_RANK = 5;
 const LOCATE_FOLDER_ERRORS: ReadonlySet<EmailErrorCode> = new Set(["missing", "server"]);
 
 function foldersToSearch(list: FolderList): EmailFolder[] {
