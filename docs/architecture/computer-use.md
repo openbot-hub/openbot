@@ -930,17 +930,18 @@ menu opened can hit a wrong item. Remove the text when the pinned driver continu
 `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
 
 When the target window was not in front, the driver only borrows the focus for a foreground `run_steps` or
-`run_script` (#43512, drivers 0.84.1 and 0.87.0, not 0.78.0). It ends that focus after 250 ms without input, or
-after 2 s in total, and refuses the next input with `input interrupted: borrowed focus expired`. But
+`run_script` (#43512, drivers 0.84.1 and 0.87.0, not 0.78.0). It ends that focus after 250 ms without input,
+or after 2 s in total, and refuses the next input with `input interrupted: borrowed focus expired`. But
 `delay_ms` can be up to 2000, so a list with a longer wait stops after its first step. A window that is
 already in front has no such limit. `WINDOWS_FRONT_TIME_RULE` (`src/backend/agent/client-computer-tools.ts`)
 tells agents both limits, on this computer and on a shared Windows computer: short lists with short waits, or
 `bring_to_front` first. After a stop, `withStoppedInputLead` puts text before the driver message on every
 platform: do not run the list again, read the window, then call `bring_to_front` and send only what is
-missing. The failed step can be partly done, because the 2 s limit also applies while the driver types. Other `input interrupted` reasons,
-such as a user who changed the window, keep the driver message. OpenBot does not bring the window forward by
-itself, because the window of the user does not come back after that. Remove both texts when the pinned
-driver keeps the focus during `delay_ms`. `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
+missing. The failed step can be partly done, because the 2 s limit also applies while the driver types. Other
+`input interrupted` reasons, such as a user who changed the window, keep the driver message. OpenBot does not
+bring the window forward by itself, because the window of the user does not come back after that. Remove both
+texts when the pinned driver keeps the focus during `delay_ms`.
+`bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
 
 On Windows, `launch_app` waits 15 s for the shell to start the app (#42740, drivers 0.84.1 to 0.87.0). Then
 the driver stops waiting, but it cannot cancel the launch: the app can be open already, or open later. Its
