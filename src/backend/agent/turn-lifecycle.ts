@@ -2837,7 +2837,10 @@ export class TurnLifecycle {
     )
       return false;
     if (source.provider === "antigravity") this.#settleTextBeforeWake(agentId, threadId, turnId, running.lastNote);
-    if (running.startedBackgroundWork && this.#waitingThreads.has(threadId)) return false;
+    const waitsForWork = running.startedBackgroundWork && this.#waitingThreads.has(threadId);
+    if (source.provider === "antigravity" && (waitsForWork || running.unprompted))
+      this.#answerAroundBackgroundWork(agentId, threadId, turnId, running);
+    if (waitsForWork) return false;
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     if (deliveries.length === 0) {
       if (!running.compacted) this.#noteSelfStartedNoAnswer(agentId, threadId, turnId, source, running);
@@ -3441,6 +3444,24 @@ export class TurnLifecycle {
     for (const message of shown) message.itemType = "final_answer";
     dropEmptyAttempts(messages, turnId);
     if (lastNote !== null && this.#answerWithNarration(messages, turnId, lastNote)) sortConversationMessages(messages);
+  }
+
+  #answerAroundBackgroundWork(agentId: string, threadId: string, turnId: string, running: RunningTurn): void {
+    if (
+      this.#noUpdateTurns.has(turnId) ||
+      this.#continuesQuietTurns(running.continues, []) ||
+      this.#conversation.isRoutineSession(threadId) ||
+      !this.#showsTextBeforeWake(agentId, threadId, turnId)
+    )
+      return;
+    const { messages, threadId: publicThreadId } = this.#threadSnapshot(agentId, threadId);
+    if (
+      messages.some((message) => message.turnId === turnId && isAgentAnswer(message)) ||
+      (running.unprompted && this.#awaitsTeammateInOwnLane(agentId, threadId, publicThreadId))
+    )
+      return;
+    if (this.#answerWithNarration(messages, turnId, running.lastNote))
+      logger.info("A Gemini turn around background work kept its last note as its answer.", { agentId, turnId });
   }
 
   #answerWithNarration(messages: ConversationMessage[], turnId: string, narrationId: string | null): boolean {

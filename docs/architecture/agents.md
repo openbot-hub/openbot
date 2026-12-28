@@ -2790,6 +2790,13 @@ turn keeps an announcement as a step note. It also keeps a line that marks a ste
 only steps were `update_steps`, a line such as "All steps are done." (`closesStepsAfterAnswer`). Other
 text shows as a message. Such a turn can still end with no text. `scripts/acp-flavor-e2e.ts` checks these cases.
 
+The same rule applies around background work (#41289). A Gemini report after a command comes in a turn with no
+message, and an older CLI can end a turn while its command still runs. In both cases
+`#answerAroundBackgroundWork` makes the last note the answer when the turn has none, also when tool steps
+follow it. The last request must be from the user (`#showsTextBeforeWake`). Channels, teammate requests,
+routines and quiet turns keep the note in the steps. `scripts/antigravity-background-command-e2e.ts` checks
+both cases.
+
 An ACP agent can also end a turn with only an announcement, such as "Now I will check part 2", and OpenBot
 then continues the request up to 30 times (#25872). Each announcement was a message, and they hid the answer.
 The last announcement stays a message, so a request never ends with no text, also after a failure, Stop or a
