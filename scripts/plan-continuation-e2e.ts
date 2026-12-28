@@ -777,6 +777,34 @@ try {
     return { turns: turns.length };
   });
 
+  await check("a plan with more than 100 steps keeps its open steps and continues", async () => {
+    const agent = await createAgent("Longplanner");
+    const mark = loggedTurns().length;
+    const names = Array.from({ length: 104 }, (_, index) => `Part ${index + 1}`);
+    const step = (done: number, answer?: string): FakeTurn => ({
+      steps: names.map((text, index) => [text, index < done ? "completed" : "pending"]),
+      ...(answer === undefined ? { noAnswer: true } : { answer }),
+    });
+    const id = await send(agent.id, `Do 104 parts. ${plan(step(102), step(104, "All 104 parts are done."))}`);
+    assert.equal(await settled(id), "completed");
+    const turns = turnsSince(mark);
+    assert.deepEqual(
+      turns.map((turn) => turn.note),
+      [false, true],
+      "One continuation turn runs for the open steps.",
+    );
+    assert.ok(turns[1]?.text.includes("- [pending] Part 103\n- [pending] Part 104"));
+    assert.ok(!turns[1]?.text.includes("Part 102"), "The note names no completed step.");
+    const plans = chatMessages(agent.id).flatMap((message) => (message.plan ? [message.plan.steps] : []));
+    assert.ok(plans.length > 0, "The chat shows the plan.");
+    for (const steps of plans) {
+      assert.equal(steps.length, 100, "The plan stays in the limit.");
+      assert.equal(steps.at(-1)?.text, "Part 104", "The last steps stay.");
+      assert.equal(steps[0]?.text, "Part 5", "The oldest completed steps go first.");
+    }
+    return { turns: turns.length };
+  });
+
   await check("a continuation that does not change the open steps stops the chain", async () => {
     const agent = await createAgent("Stuck");
     const mark = loggedTurns().length;
