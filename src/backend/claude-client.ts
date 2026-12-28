@@ -915,6 +915,10 @@ function unfinishedBackgroundWork(runtime: ThreadRuntime, cause: BackgroundMoveC
   return [...lines].map(([origin, work]) => ({ origin, note: stoppedWorkNote(work, cause) }));
 }
 
+function endedOnlyByUser({ unreportedTasks, userStoppedTasks }: ThreadRuntime): boolean {
+  return unreportedTasks.length > 0 && unreportedTasks.every(({ id }) => userStoppedTasks.has(id));
+}
+
 function stoppedWorkNote(lines: readonly string[], cause: BackgroundStopCause): string {
   const more = lines.length - STOPPED_WORK_LINES;
   return [
@@ -1720,7 +1724,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     runtime.backgroundRoster = next;
     const finished = previousCount > 0 && !tasks.length;
     if (!runtime.activeTurn && finished) {
-      runtime.awaitsResultTurn = true;
+      runtime.awaitsResultTurn = !endedOnlyByUser(runtime);
       this.#threads.awaitOwnTurn(runtime);
     } else if (!runtime.activeTurn && !previousCount && tasks.length) {
       this.#threads.holdForTurn(runtime);

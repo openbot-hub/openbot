@@ -991,6 +991,7 @@ export class TurnLifecycle {
       interim?: true;
     }
   >();
+  readonly #interimReplies = new Map<string, string>();
   readonly #deliveryStarts = new Map<string, DeliveryStart>();
   readonly #turnTimings = new Map<string, TurnTiming>();
   readonly #limitedTurns = new Map<string, number | null>();
@@ -1635,6 +1636,7 @@ export class TurnLifecycle {
     this.#unreadReports.clear();
     this.#selfStartedOrigins.clear();
     this.#lastResults.clear();
+    this.#interimReplies.clear();
     this.#quietTurns.clear();
     this.#followUpTurns.clear();
     this.#failoverTurns.clear();
@@ -3341,9 +3343,12 @@ export class TurnLifecycle {
     });
   }
 
-  #awaitsLaterResult(agentId: string, threadId: string, deliveryId: string): boolean {
-    const last = this.#lastResults.get(`${agentId}\u0000${this.#conversation.publicThreadId(agentId, threadId)}`);
-    return last?.interim === true && last.requests.some(({ delivery }) => delivery.id === deliveryId);
+  #noteInterimReplies(agentId: string, threadId: string, requests: readonly DeliveryContext[]): void {
+    if (!this.#waitingThreads.has(threadId)) return;
+    for (const { delivery } of requests) {
+      const replyId = this.#mailbox.lastReplyId(agentId, delivery.messageId);
+      if (replyId) keepBounded(this.#interimReplies, delivery.id, replyId);
+    }
   }
 
   #answeredInTurn(agentId: string, turnId: string, delivery: QueueDelivery): boolean {
@@ -3443,7 +3448,7 @@ export class TurnLifecycle {
         const answered = previousTurnIds.some((turnId) => this.#answeredInTurn(agentId, turnId, delivery));
         const lastReplyId = this.#mailbox.lastReplyId(agentId, delivery.messageId);
         const onlyInterim =
-          this.#awaitsLaterResult(agentId, threadId, delivery.id) || lastReplyId === earlier?.interimReplyId;
+          lastReplyId === this.#interimReplies.get(delivery.id) || lastReplyId === earlier?.interimReplyId;
         const interimReplyId = onlyInterim ? lastReplyId : undefined;
         if (answered && interimReplyId === undefined) return [];
         const kept = {
@@ -6726,6 +6731,7 @@ export class TurnLifecycle {
           this.#waitingThreads.has(threadId) ? LATER_RESULT_NOT_SENT_NOTE : undefined,
           turnId,
         );
+        this.#noteInterimReplies(agentId, threadId, resulted);
         if (resulted.length > 0)
           keepBounded(this.#lastResults, resultsKey, {
             turnIds: [turnId],
@@ -6791,6 +6797,7 @@ export class TurnLifecycle {
           const skipped: DeliveryContext[] = [];
           for (const request of last.requests) {
             const relayed = yield* this.#relayLaterResult(agentId, turnId, request, laterText, stillWorks);
+            if (relayed === "sent") this.#noteInterimReplies(agentId, threadId, [request]);
             if (relayed !== "none") kept.push(request);
             if (relayed === "skipped") skipped.push(request);
           }

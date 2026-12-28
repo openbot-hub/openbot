@@ -46,6 +46,7 @@ const usageReadModeFile = join(root, "usage-read-mode");
 const addedAccountUsageFile = join(root, "added-account-usage");
 const clockOffsetFile = join(root, "clock-offset");
 const heldTurnFile = join(root, "held-turn-release");
+const partialReportFile = join(root, "partial-report-release");
 const claudeExecutable = join(root, "claude");
 const codexExecutable = join(root, "codex");
 const codexLog = join(root, "codex-turns.jsonl");
@@ -276,6 +277,21 @@ const turn = (message) => {
     };
     endTurn();
     if (input.includes("switch-wait-crash")) return void setTimeout(() => process.exit(1), 1500);
+    if (input.includes("switch-wait-partial")) {
+      const testCallId = "toolu_" + randomUUID().replaceAll("-", "");
+      const tests = { task_id: "bash-" + testCallId, task_type: "local_bash", description: "npm run test" };
+      write({ type: "system", subtype: "task_started", tool_use_id: testCallId, ...tests, session_id: sessionId, uuid: randomUUID() });
+      write({ type: "system", subtype: "background_tasks_changed", tasks: [task, tests], session_id: sessionId, uuid: randomUUID() });
+      const reportTests = () => {
+        if (!fs.existsSync(${JSON.stringify(partialReportFile)})) return setTimeout(reportTests, 25);
+        write({ type: "system", subtype: "background_tasks_changed", tasks: [task], session_id: sessionId, uuid: randomUUID() });
+        write({ type: "system", subtype: "task_notification", task_id: tests.task_id, tool_use_id: testCallId, status: "completed",
+          summary: 'Background command "npm run test" completed (exit code 0)', session_id: sessionId, uuid: randomUUID() });
+        assistant("The tests passed. The build still runs.");
+        result({ is_error: false, result: "The tests passed. The build still runs." });
+      };
+      return reportTests();
+    }
     if (input.includes("switch-wait-forever")) return;
     setTimeout(() => {
       write({ type: "system", subtype: "background_tasks_changed", tasks: [], session_id: sessionId, uuid: randomUUID() });
@@ -506,6 +522,8 @@ process.stdin.on("data", (chunk) => {
     if (!line) continue;
     const message = JSON.parse(line);
     if (message.type === "control_request") {
+      if (message.request?.subtype === "stop_task")
+        write({ type: "system", subtype: "background_tasks_changed", tasks: [], session_id: sessionId, uuid: randomUUID() });
       const refusedModels = fs.existsSync(${JSON.stringify(refusedModelsFile)}) ? JSON.parse(fs.readFileSync(${JSON.stringify(refusedModelsFile)}, "utf8")) : [];
       if (message.request?.subtype === "set_model" && refusedModels.includes(message.request.model)) {
         write({ type: "control_response", response: { subtype: "error", request_id: message.request_id, error: refusedModels.includes("no-credits") ? ${JSON.stringify(CREDITS_REFUSED_MODEL_SWITCH)} : ${JSON.stringify(REFUSED_MODEL_SWITCH)} } });
@@ -847,6 +865,10 @@ class ClaudeStandIn extends EventEmitter<AgentClientEvents> implements AgentClie
     return this.#real.unfinishedBackgroundWork(externalThreadId, cause);
   }
 
+  stopBackgroundWork(externalThreadId: string) {
+    return archiveKeepsWork ? Effect.void : this.#real.stopBackgroundWork(externalThreadId);
+  }
+
   releaseThread(externalThreadId: string) {
     return this.#real.releaseThread(externalThreadId);
   }
@@ -943,6 +965,7 @@ const failing = (models: string[]) => writeFileSync(failingFile, JSON.stringify(
 const refuseModelSwitch = (models: string[]) => writeFileSync(refusedModelsFile, JSON.stringify(models));
 
 let closeBeforeRunAgain = false;
+let archiveKeepsWork = false;
 
 const PARKED_TIMER_MS = 60_000;
 const QUICK_TRY_MS = 15_000;
@@ -3416,7 +3439,9 @@ try {
         await waitFor("the task to be idle", () =>
           service.listTasks(agent.id).tasks.some(({ id, state }) => id === task.id && state === "idle"),
         );
+        archiveKeepsWork = true;
         await runCauseEffect(service.closeTask({ agentId: agent.id, taskId: task.id }));
+        archiveKeepsWork = false;
         return task.threadId;
       };
       const threadId = await startIn();
@@ -3443,21 +3468,28 @@ try {
     });
   }
 
-  for (const answered of [true, false]) {
+  for (const kind of ["answered", "open", "partly reported"] as const) {
+    const answered = kind === "answered";
+    const partial = kind === "partly reported";
     await check(
-      `a move ${answered ? "does not run a teammate's answered request again" : "continues a teammate's open request"}`,
+      `a move ${answered ? "does not run a teammate's answered request again" : `continues a teammate's ${kind} request`}`,
       async () => {
-        const { agent, second } = await agentWithSecondAccount(answered ? "Answerer" : "Worker");
+        const { agent, second } = await agentWithSecondAccount(`Worker${kind.replace(" ", "")}`);
         await runCauseEffect(service.updateAgent({ agentId: agent.id, backupModels: accountBackup(second.id) }));
-        const lead = await createCodex(answered ? "Answered Lead" : "Open Lead");
+        const lead = await createCodex(`Lead ${kind}`);
         const askTeammate = codexTools;
         assert.ok(askTeammate, "The lead ran a turn.");
         await rm(heldTurnFile, { force: true });
+        await rm(partialReportFile, { force: true });
         const before = turns().length;
         const ran = () => turns().slice(before);
+        const answers = () =>
+          service
+            .listQueue(lead.id)
+            .deliveries.filter(({ sender }) => sender.kind === "agent" && sender.agentId === agent.id);
         const { deliveries } = await askTeammate("send_message", {
           recipientAgentIds: [agent.id],
-          text: "switch-wait-forever switch-wait-held: keep the build running.",
+          text: `${partial ? "switch-wait-partial" : "switch-wait-forever"} switch-wait-held: keep the build running.`,
         });
         const request = deliveries[0];
         assert.ok(request, "The request has a delivery.");
@@ -3481,6 +3513,11 @@ try {
             mailbox.getDelivery(request.id)?.delivery.status === "completed" &&
             service.getRuntimeSnapshot().backgroundWork?.some((work) => work.agentId === agent.id),
         );
+        if (partial) {
+          writeFileSync(partialReportFile, "");
+          await waitFor("the partial report", () => answers().length === 2);
+          assert.equal((await send(agent.id, "A question of the user in between.")).status, "completed");
+        }
         await runCauseEffect(
           service.startTask({
             agentId: agent.id,
@@ -3507,15 +3544,29 @@ try {
           ),
           "The agent learns which work stopped.",
         );
-        const answers = service
-          .listQueue(lead.id)
-          .deliveries.filter(({ sender }) => sender.kind === "agent" && sender.agentId === agent.id);
-        assert.equal(answers.length, answered ? 1 : 2, "A final result follows only an interim reply.");
+        const texts = answers().map(({ text }) => text);
+        assert.equal(
+          texts.length,
+          { answered: 1, open: 2, "partly reported": 3 }[kind],
+          "A final result follows only an interim reply.",
+        );
         await restart();
-        return { continued: again.length, answers: answers.map(({ text }) => text) };
+        return { continued: again.length, answers: texts };
       },
     );
   }
+
+  await check("Stop background work applies a waiting account change at once", async () => {
+    const { agent, second } = await agentWithSecondAccount("Stopper");
+    assert.equal((await send(agent.id, "switch-wait-forever: keep the build running.")).status, "completed");
+    await runCauseEffect(service.updateAgent({ agentId: agent.id, providerAccountId: second.id }));
+    assert.equal(agentOf(agent.id).pendingRuntime?.providerAccountId, second.id, "The change waits for the build.");
+    await runCauseEffect(service.stopBackgroundWork(agent.id));
+    await waitFor("the change to apply", () => agentOf(agent.id).providerAccountId === second.id);
+    assert.equal(mailbox.hasUnfinishedDelivery(agent.id), false, "The stopped work does not run again.");
+    await restart();
+    return { providerAccountId: second.id };
+  });
 
   await check("a refused sign-in keeps the message for a retry on another provider", async () => {
     failing([]);
