@@ -11,6 +11,7 @@ import {
   type SendCommand,
   stringValue,
 } from "./browser-cdp-values";
+import { FIND_PICTURE_CAPTCHA } from "./browser-picture-captcha";
 
 export const CHALLENGE_WAIT_MS = 15_000;
 
@@ -80,47 +81,9 @@ const CHALLENGE_SCRIPT = String.raw`(() => {
   })();
   const turnstileField = !turnstilePassed && checkbox === null && has("input[name='cf-turnstile-response']");
   const viewport = { width: innerWidth, height: innerHeight };
-  const pictureCheck = (() => {
-    const pictureWords = /(?<!(?<![a-z])(?:re|h)-?)captcha|图形验证码|圖形驗證碼|图片验证码|圖片驗證碼/i;
-    const fieldWords = /(characters|letters|text|code|digits|numbers) (you see |shown |displayed )?(in|from|on) the (image|picture)/i;
-    const describe = (element, names) => names.map((name) => element.getAttribute(name) || "").join(" ");
-    const gap = (left, right) => {
-      const a = left.getBoundingClientRect();
-      const b = right.getBoundingClientRect();
-      return Math.max(a.left - b.right, b.left - a.right, a.top - b.bottom, b.top - a.bottom, 0);
-    };
-    const pictures = [...document.querySelectorAll("img, canvas, svg, input[type='image']")].filter((element) => {
-      const rect = element.getBoundingClientRect();
-      return rect.width >= 40 && rect.width <= 500 && rect.height >= 15 && rect.height <= 200 && shown(element);
-    });
-    if (pictures.length === 0) return null;
-    const fields = [...document.querySelectorAll("input")].filter(
-      (element) =>
-        ["text", "tel", "number"].includes(element.type) && !element.disabled && !element.readOnly && visible(element),
-    );
-    const near = (picture, field) => gap(picture, field) <= 100;
-    const namedField = fields.find((field) => {
-      const words = describe(field, ["id", "name", "placeholder", "aria-label", "title"]) + " " +
-        [...(field.labels || [])].map((label) => label.textContent || "").join(" ");
-      return (pictureWords.test(words) || fieldWords.test(words)) && pictures.some((picture) => near(picture, field));
-    });
-    const markedPicture = pictures.find((picture) =>
-      pictureWords.test(describe(picture, ["id", "class", "name", "alt", "title", "src"]).slice(0, 2000)),
-    );
-    const fieldBeside = (picture) => {
-      const candidates = fields.filter((field) => near(picture, field));
-      if (candidates.length === 0) return undefined;
-      let container = picture.parentElement;
-      while (container && !candidates.some((field) => container.contains(field))) container = container.parentElement;
-      const inside = candidates.filter((field) => container && container.contains(field));
-      const after = (field) => picture.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING;
-      return inside.find(after) || inside[inside.length - 1];
-    };
-    const field = namedField || (markedPicture && fieldBeside(markedPicture));
-    if (!field) return null;
-    const signIn = [...document.querySelectorAll("input[type='password']")].some(visible);
-    return signIn || short ? { answered: field.value.trim().length > 0 } : null;
-  })();
+  const pictureCaptcha = (${FIND_PICTURE_CAPTCHA})();
+  const signIn = [...document.querySelectorAll("input[type='password']")].some(visible);
+  const pictureCheck = pictureCaptcha && (signIn || short) ? { answered: pictureCaptcha.field.value.trim().length > 0 } : null;
   const found = (vendor, kind, signal) =>
     kind === "block"
       ? { vendor, kind, signal, checkbox: null, puzzle, turnstileField: false, viewport }
@@ -261,7 +224,7 @@ const NEEDS_USER_NEXT =
   "On a task that the user asked for, also in a routine run, try to solve this security check yourself: take a screenshot, then pick its images, move its slider, or type the characters in its picture. Never type account data, a secret, or other text that the page asks for, and do not reload it or send it to a solver service. Only when it stays after 3 tries, a screenshot is refused, or you cannot see its picture, call request_takeover so the user solves it; in a routine run, report it then.";
 
 const PICTURE_NEXT =
-  "The form asks for the characters in a picture. On a task that the user asked for, also in a routine run, solve it yourself before you submit the form and before submit_secret: take a screenshot, read the picture, and type only its characters in the field next to it. When the site refuses them, read the new picture. Never type account data, a secret, or other text in that field, and do not send the picture to a solver service. Only when it stays after 3 tries, a screenshot is refused, or you cannot see the picture, call request_takeover so the user solves it; in a routine run, report it then.";
+  "The form asks for the characters in a picture. On a task that the user asked for, also in a routine run, solve it yourself before you submit the form and before submit_secret: take a screenshot without a ref, read the picture, and type only its characters in the field next to it. When the site refuses them, read the new picture. Never type account data, a secret, or other text in that field, and do not send the picture to a solver service. Only when it stays after 3 tries, a screenshot is refused, or you cannot see the picture, call request_takeover so the user solves it; in a routine run, report it then.";
 
 const PICTURE_AFTER_TAKEOVER_NEXT =
   "The user took over this tab, and the form still asks for the characters in a picture. The site does not block this browser. In one plain sentence, tell the user that the characters are still missing. Call request_takeover again only when the user asks.";

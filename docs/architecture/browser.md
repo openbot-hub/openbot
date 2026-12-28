@@ -1390,7 +1390,8 @@ next step, and blocks evaluation and recording in the opener group until a main-
 which also clears history. While it keeps a password, text, css and role-name targets, text or
 address waits, screenshots and snapshot images are refused, and network and load diagnostics stop.
 One image stays available: `screenshot` without a `ref` shows only the box of a CAPTCHA
-(`browser-captcha-area.ts`), so the agent can solve a check that opens after the password. The host
+(`browser-captcha-area.ts`), so the agent can solve a check that opens after the password. The box can also be a picture that is
+recognized only by the CAPTCHA field next to it (`browser-picture-captcha.ts`). The host
 finds the box, not the agent. It refuses the image when a password field, a frame that is not from a
 CAPTCHA vendor, or an element or text that holds the password touches the box, and it checks again
 after the capture. It cannot see a password that the page draws on a canvas, in a picture or in a closed

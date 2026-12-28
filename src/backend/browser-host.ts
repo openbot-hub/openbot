@@ -752,6 +752,8 @@ function answersHttpSignInPrompt(input: BrowserHttpSignInInput, promptOrigin: st
   return input.origin === undefined ? promptOrigin.startsWith("https:") : input.origin === promptOrigin;
 }
 
+const CAPTCHA_SCREENSHOT_HINT = " To see a CAPTCHA, call screenshot without a ref.";
+
 export class BrowserHost {
   readonly #window: BrowserWindow | null;
   readonly #session: Session;
@@ -3280,7 +3282,9 @@ export class BrowserHost {
     return yield* this.#enqueue(tabId, (tab, keepQueueBlocked) =>
       Effect.gen({ self: this }, function* () {
         yield* browserSync(() => this.#requireNoFilledCard(tab, "Browser screenshot"));
-        yield* browserSync(() => this.#requireNoKeptPassword(tab, "Browser screenshot"));
+        yield* browserSync(() =>
+          this.#requireNoKeptPassword(tab, "Browser screenshot", target ? CAPTCHA_SCREENSHOT_HINT : ""),
+        );
         const image = yield* boundEngineOperation(
           tab,
           this.#elementNotes.withoutPassivePins(tab, tab.engine.screenshot(target, Date.now() + 10_000, true)),
@@ -3705,13 +3709,7 @@ export class BrowserHost {
           Effect.gen({ self: this }, function* () {
             if (mode === "always" && !readsOnlyText) {
               yield* browserSync(() => this.#requireNoFilledCard(tab, "A snapshot image"));
-              yield* browserSync(() =>
-                this.#requireNoKeptPassword(
-                  tab,
-                  "A snapshot image",
-                  " To see a CAPTCHA, call screenshot without a ref.",
-                ),
-              );
+              yield* browserSync(() => this.#requireNoKeptPassword(tab, "A snapshot image", CAPTCHA_SCREENSHOT_HINT));
             }
             let imageUrl: string | null = null;
             const result = yield* readTabSnapshot(
