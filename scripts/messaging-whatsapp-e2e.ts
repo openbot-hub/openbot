@@ -5561,7 +5561,7 @@ async function run() {
       assert.equal(renewed.status, "waiting");
       phone.current().refreshCode(true);
       const byUser = await linkState(messaging, (state) => state.status === "failed", "the end of the link");
-      assert.deepEqual([byUser.code, byUser.error], [null, "refused"]);
+      assert.deepEqual([byUser.code, byUser.error], [null, "timeout"]);
 
       const before = phone.codeRequests;
       await startCodeLink();

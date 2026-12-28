@@ -1511,8 +1511,8 @@ is one linked number (`workspace_id` is the number in digits).
   A pairing code shows only after WhatsApp accepts the request for it. A refusal ends the link with
   `refused`, and the log has the code of the refusal. No answer ends it with `unavailable`. A code ends
   when WhatsApp asks for a new one (`refresh_code`) or the connection closes. The host then requests a
-  new code, at most 5 for each link, and the page shows it at the next read. A number counts as linked
-  only when WhatsApp confirms it: until then a new connection registers again and does not log in.
+  new code, at most 5 for each link, and the page shows it at the next read. When WhatsApp wants the
+  user to ask for the new code, the link ends with `timeout`. A number counts as linked only when WhatsApp confirms it: until then a new connection registers again and does not log in.
 - **Senders.** `whatsapp-senders.ts` applies the rules before anything shows that a message was seen.
   The owner's own chat always counts. On the owner's personal number (the default) nobody else counts
   unless the owner allowed them, and OpenBot never writes to anyone first. On a number used only by

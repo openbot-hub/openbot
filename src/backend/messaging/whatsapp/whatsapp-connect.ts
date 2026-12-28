@@ -127,14 +127,14 @@ export class WhatsAppConnect implements WhatsAppPolicy {
           this.#state = { ...this.#state, qr };
           return;
         }
-        if (!link.codeOnSocket && input.phoneNumber) this.#requestCode(link, input.phoneNumber);
+        if (!link.codeOnSocket && input.phoneNumber) this.#requestCode(link, input.phoneNumber, "unavailable");
       }),
       handle.session.onPairingCodeEnd((end) => {
         if (this.#link !== link || !input.phoneNumber) return;
         link.codeOnSocket = false;
         this.#state = { ...this.#state, code: null };
-        if (end === "refresh") this.#requestCode(link, input.phoneNumber);
-        else if (end === "refresh_by_user") this.#hooks.dispatch(this.#fail(link, "refused"));
+        if (end === "refresh") this.#requestCode(link, input.phoneNumber, "refused");
+        else if (end === "refresh_by_user") this.#hooks.dispatch(this.#fail(link, "timeout"));
       }),
       handle.session.onState((state) => {
         if (this.#link !== link) return;
@@ -155,9 +155,9 @@ export class WhatsAppConnect implements WhatsAppPolicy {
     return timer;
   }
 
-  #requestCode(link: RunningLink, phoneNumber: string): void {
+  #requestCode(link: RunningLink, phoneNumber: string, errorAtLimit: "refused" | "unavailable"): void {
     if (link.codeRequests >= PAIRING_CODES_PER_LINK) {
-      this.#hooks.dispatch(this.#fail(link, "refused"));
+      this.#hooks.dispatch(this.#fail(link, errorAtLimit));
       return;
     }
     link.codeRequests += 1;
