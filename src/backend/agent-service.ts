@@ -1393,11 +1393,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         waitsForUser: (agentId, threadId) => this.#attention.waitsForUser(agentId, threadId),
         activeRoutineIds: (agentId) => this.#routines.activeRoutineIds(agentId),
         awaitsChannelResult: (agentId, taskId) => this.#channelRequestReturns.awaitsResult(agentId, taskId, null),
-        routineReportThread: (agentId, deliveryId) => {
+        routineReportThread: (agentId, deliveryId, runThreadId) => {
           const run = this.#routines.runForDelivery(deliveryId);
-          const route = run && this.#routines.cards.route(run);
-          if (!route?.returnAnswer || !this.#routines.cards.hasSource(agentId, route)) return null;
-          return route.sideThreadId ?? store.get(agentId)?.threadId ?? null;
+          if (!run || run.status === "cancelled") return null;
+          const route = this.#routines.cards.route(run);
+          if (!route?.returnAnswer || !this.#routines.cards.hasSource(agentId, route)) return runThreadId;
+          return route.sideThreadId ?? store.get(agentId)?.threadId ?? runThreadId;
         },
         sideProgress: (taskId) => this.#meet?.taskProgress(taskId),
         sideSessionActive: (taskId) => this.#meet?.hasWorkThread(taskId) ?? false,

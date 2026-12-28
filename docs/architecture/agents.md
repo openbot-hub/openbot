@@ -1035,8 +1035,10 @@ A `start_task` task that a routine run started also keeps the thread open until 
 of the thread (`AgentTasks.#owesRoutineReport`, #43118). The brief stores the turn that sent it (`requestTurnId`),
 also over a restart, so the report goes to the routine thread with the task of the routine, and the answer follows
 the report setting of the run. The pages and files of the task go to the same place as that answer. The last brief
-decides: after a `message_task` from the main chat, the report goes to the main chat. When the routine thread is
-closed, the report goes to the main chat too.
+decides: after a `message_task` from the main chat, the report goes to the main chat. The report of a task from a
+workflow step or from a run that the user stopped also goes to the main chat. When the routine thread closes, the
+reports that wait in it move to the main chat, without the link to the routine. Only reports of one run start in one
+turn, so each answer finds its run.
 It also waits for an open question card in that thread.
 When a provider stops the call of a question in a routine thread, as Devin does after 120 s, the card stays open
 after the run (`LateAnswerTarget.untilNextRun`, #41902). It stays until the user answers it, writes in the thread, the

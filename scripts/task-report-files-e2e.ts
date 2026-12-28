@@ -20,7 +20,7 @@ const step = makeStep(report.steps);
 let routineReportThread: string | null = null;
 const { root, database, store, mailbox, conversation, threads, answers, reportWork, tasks } = await taskTestBench(
   "openbot-task-report-files-",
-  { routineReportThread: () => routineReportThread },
+  { routineReportThread: (_agentId, _deliveryId, runThreadId) => routineReportThread ?? runThreadId },
 );
 
 let call = 0;

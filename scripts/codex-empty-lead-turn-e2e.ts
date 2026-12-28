@@ -1708,6 +1708,35 @@ try {
       },
     );
 
+  await check("the task report of a workflow step in its own thread goes to the main chat (#43118)", async () => {
+    const lead = await createAgent("Workflow batches");
+    const brief = "BATCH-START mode:workflow-step 1";
+    await runCauseEffect(
+      agents.enqueueRoutineHandoff({
+        run: {
+          id: randomUUID(),
+          routineId: "workflow-e2e",
+          routineName: "Flow",
+          scheduledFor: new Date().toISOString(),
+        },
+        agentId: lead.id,
+        text: `BATCH-RULES mode:workflow-step ${calls({ tool: "start_task", arguments: { title: brief, brief } })}`,
+        inThread: true,
+        idempotencyKey: "workflow-batches",
+      }),
+    );
+    const report = await waitFor("the task report", () =>
+      fakeTurns().find((turn) => turn.kind === "report" && turn.mode === "workflow-step"),
+    );
+    await waitFor("the lead to be idle", () => agents.listQueue(lead.id).deliveries.every((d) => ended(d.status)));
+    const { messages } = await runCauseEffect(agents.readConversation(lead.id));
+    const shown = messages.filter(
+      (message) => message.author === "assistant" && message.text === "BATCH-DONE mode:workflow-step 1",
+    ).length;
+    assert.equal(shown, 1, "The main chat shows the answer of the task.");
+    return { turnId: report.turnId, shown };
+  });
+
   for (const [runIn, reports] of [
     ["thread", 0],
     ["chat", 1],

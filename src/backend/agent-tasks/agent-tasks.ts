@@ -181,7 +181,7 @@ export interface AgentTasksHooks {
   waitsForUser(agentId: string, threadId: string): boolean;
   activeRoutineIds(agentId: string): ReadonlySet<string>;
   awaitsChannelResult?: (agentId: string, taskId: string) => boolean;
-  routineReportThread?: (agentId: string, deliveryId: string) => string | null;
+  routineReportThread?: (agentId: string, deliveryId: string, runThreadId: string) => string | null;
   archived(agentId: string, tasks: readonly AgentThreadRecord[]): Effect.Effect<void>;
   turnAnswer(agentId: string, threadId: string, turnId: string): string | null;
   closeTask(agentId: string, taskId: string): Effect.Effect<void, unknown>;
@@ -1235,7 +1235,8 @@ export class AgentTasks implements TaskLanes {
     const idempotencyKey = `message-task:${createHash("sha256")
       .update(JSON.stringify([caller.agentId, params.turnId, params.callId]))
       .digest("hex")}`;
-    if (this.#mailbox.deliveryForKey(idempotencyKey)) return messagedTaskResult(task, false);
+    if (this.#mailbox.deliveryForKey(idempotencyKey))
+      return messagedTaskResult(task, false, this.#routineRunOf(task) !== null);
     const running = task.closedAt === null && !this.#finished(task);
     if (!running && this.#unfinishedTasks(caller.agentId) >= AGENT_STARTED_UNFINISHED_TASKS)
       return openBotToolFailure(
@@ -1274,7 +1275,7 @@ export class AgentTasks implements TaskLanes {
     const waitsForThread = publicHold(this.#hooks.hold(caller.agentId, task.taskId)) === "task-limit";
     if (queued) this.#hooks.messagedTask(caller.agentId, task.threadId, queued);
     this.#hooks.queued(caller.agentId);
-    return messagedTaskResult(task, running, waitsForThread);
+    return messagedTaskResult(task, running, this.#routineRunOf(task) !== null, waitsForThread);
   });
 
   readonly #close = Effect.fn("AgentTasks.close")(function* (
@@ -1404,7 +1405,13 @@ export class AgentTasks implements TaskLanes {
           .flatMap((requestId) => this.#mailbox.requestSenderAgentId(requestId) ?? []),
       ),
     ].map((agentId) => this.#hooks.agent(agentId)?.name ?? agentId);
-    return startedTaskResult(task, waiting, this.publicTask(task).hold, this.limit(task.agentId));
+    return startedTaskResult(
+      task,
+      waiting,
+      this.publicTask(task).hold,
+      this.limit(task.agentId),
+      this.#routineRunOf(task) !== null,
+    );
   }
 
   readonly releaseHeldRequests = Effect.fn("AgentTasks.releaseHeldRequests")(function* (
@@ -1590,7 +1597,7 @@ export class AgentTasks implements TaskLanes {
         const announced = !event.quiet && !event.continues;
         const reports = announced && this.#reportsTurn(task, event);
         const direct = reports && this.#decideDirectReport(task, event);
-        if (!reports && !event.continues) this.#owedToRoutines.delete(task.taskId);
+        if (!reports) this.#owedToRoutines.delete(task.taskId);
         this.#noteShownAnswer(task.taskId, event, direct);
         this.#progress.delete(task.taskId);
         this.#store.setOutcome(
@@ -1911,10 +1918,12 @@ export class AgentTasks implements TaskLanes {
     }
   }
 
-  #routineRunOf(task: AgentThreadRecord): RoutineRunBrief | null {
+  #routineRunOf(task: AgentThreadRecord): (RoutineRunBrief & { reportThreadId: string }) | null {
     const run = this.#startedItself(task) ? this.#mailbox.routineRunOfBrief(task.agentId, task.taskId) : null;
     const thread = run && this.#store.task(run.taskId);
-    return thread?.closedAt === null && !thread.workflowId ? run : null;
+    if (!run || thread?.closedAt !== null) return null;
+    const reportThreadId = this.#hooks.routineReportThread?.(task.agentId, run.deliveryId, thread.threadId) ?? null;
+    return reportThreadId === null ? null : { ...run, reportThreadId };
   }
 
   reportsToThread(agentId: string, taskId: string, threadTaskId: string): boolean {
@@ -1934,11 +1943,7 @@ export class AgentTasks implements TaskLanes {
   }
 
   #resultsThread(task: AgentThreadRecord): string | null {
-    const run = this.#routineRunOf(task);
-    if (!run) return this.#hooks.agent(task.agentId)?.threadId ?? null;
-    return (
-      this.#hooks.routineReportThread?.(task.agentId, run.deliveryId) ?? this.#store.task(run.taskId)?.threadId ?? null
-    );
+    return this.#routineRunOf(task)?.reportThreadId ?? this.#hooks.agent(task.agentId)?.threadId ?? null;
   }
 
   readonly #showTaskResults = Effect.fn("AgentTasks.showTaskResults")(function* (
@@ -2180,17 +2185,21 @@ function branchTitle(sourceTitle: string, titles: readonly string[]): string {
   return `${prefix}${last + 1}`;
 }
 
+const ROUTINE_TASK_REPORT_NOTE =
+  "OpenBot wakes you with a task report to continue this routine. The user does not get the answer of the task from OpenBot, so give the result in your answer to the report.";
+
 function startedTaskResult(
   task: AgentThreadRecord,
   waiting: readonly string[],
   hold: AgentTaskHold | null,
   limit: number,
+  inRoutineRun: boolean,
 ): OpenBotToolResponse {
   const start =
     hold === null
       ? "The task runs in its own conversation beside this chat, and the user can follow it in its tab."
       : `The task is queued and does not run yet: it ${TASK_HOLD_REASON[hold]}.${hold === "task-limit" ? ` This agent can run ${limit} at the same time.` : ""} OpenBot starts it by itself, in its own conversation beside this chat, so do not start it again. Tell the user that it waits and why.`;
-  const note = `${start} When its turn ends, OpenBot shows its final answer to the user in your main chat and wakes you with a task report. When you start more than one task in a turn, their answers come back to you only as task reports. Start the other independent tasks now, do the quick parts yourself, tell the user in one sentence what runs, and end your turn. Do not wait for the task or read it to check progress.`;
+  const note = `${start} When its turn ends, ${inRoutineRun ? ROUTINE_TASK_REPORT_NOTE : "OpenBot shows its final answer to the user in your main chat and wakes you with a task report."} When you start more than one task in a turn, their answers come back to you only as task reports. Start the other independent tasks now, do the quick parts yourself, tell the user in one sentence what runs, and end your turn. Do not wait for the task or read it to check progress.`;
   return openBotToolResult({
     taskId: task.taskId,
     title: task.title,
@@ -2202,7 +2211,12 @@ function startedTaskResult(
   });
 }
 
-function messagedTaskResult(task: AgentThreadRecord, running: boolean, waitsForThread = false): OpenBotToolResponse {
+function messagedTaskResult(
+  task: AgentThreadRecord,
+  running: boolean,
+  inRoutineRun: boolean,
+  waitsForThread = false,
+): OpenBotToolResponse {
   return openBotToolResult({
     taskId: task.taskId,
     title: task.title,
@@ -2211,7 +2225,9 @@ function messagedTaskResult(task: AgentThreadRecord, running: boolean, waitsForT
       : running
         ? "queued after the current turn of the task"
         : "sent",
-    note: "The task answers in its own conversation, and OpenBot shows that answer to the user in your main chat and wakes you with a task report. Continue with other work or end your turn.",
+    note: inRoutineRun
+      ? `The task answers in its own conversation. When its turn ends, ${ROUTINE_TASK_REPORT_NOTE} Continue with other work or end your turn.`
+      : "The task answers in its own conversation, and OpenBot shows that answer to the user in your main chat and wakes you with a task report. Continue with other work or end your turn.",
   });
 }
 
