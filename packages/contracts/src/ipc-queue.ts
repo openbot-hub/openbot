@@ -78,13 +78,7 @@ export function routineRunsTurn(
   deliveries: readonly QueueDelivery[] | undefined,
   turnId: string | null | undefined,
 ): boolean {
-  if (!turnId) return false;
-  return (deliveries ?? []).some(
-    (delivery) =>
-      delivery.sender.kind === "routine" &&
-      (delivery.status === "starting" || delivery.status === "running") &&
-      delivery.turnId === turnId,
-  );
+  return queueWaitCause(deliveries, turnId) === "routine";
 }
 
 export function isRunningAgentRequest({ sender, recipientAgentId, status, expectsReply }: QueueDelivery): boolean {
@@ -96,6 +90,34 @@ export function isRunningAgentRequest({ sender, recipientAgentId, status, expect
   );
 }
 
+export const QUEUE_WAIT_CAUSES = ["agent", "routine"] as const;
+export type QueueWaitCause = (typeof QUEUE_WAIT_CAUSES)[number];
+
+export interface QueueWait {
+  cause: QueueWaitCause;
+  marksUserMessages: boolean;
+}
+
+export function queueWaitCause(
+  deliveries: readonly QueueDelivery[] | undefined,
+  activeTurnId: string | null | undefined,
+): QueueWaitCause | null {
+  if (!activeTurnId) return null;
+  return runningWaitCause((deliveries ?? []).filter((delivery) => delivery.turnId === activeTurnId));
+}
+
+export function runningWaitCause(deliveries: readonly QueueDelivery[]): QueueWaitCause | null {
+  const routineRuns = deliveries.some(
+    ({ sender, status }) => sender.kind === "routine" && (status === "starting" || status === "running"),
+  );
+  if (routineRuns) return "routine";
+  return deliveries.some(isRunningAgentRequest) ? "agent" : null;
+}
+
+export function isQueueWait(value: unknown): value is QueueWait {
+  return isDynamicRecord(value) && isOneOf(QUEUE_WAIT_CAUSES, value.cause) && isBoolean(value.marksUserMessages);
+}
+
 export function isQueueDelivery(value: unknown): value is QueueDelivery {
   return (
     isDynamicRecord(value) &&
@@ -105,7 +127,7 @@ export function isQueueDelivery(value: unknown): value is QueueDelivery {
     isQueueSender(value.sender) &&
     isBoundedString(value.text, INPUT_LIMITS.messageText) &&
     Array.isArray(value.attachments) &&
-    value.attachments.length <= INPUT_LIMITS.attachments &&
+    value.attachments.length <= INPUT_LIMITS.messageAttachments &&
     value.attachments.every(isAttachmentSummary) &&
     (value.replyToMessageId === null || isIdentifier(value.replyToMessageId)) &&
     isOneOf(QUEUE_DELIVERY_STATUSES, value.status) &&

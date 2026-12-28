@@ -13,6 +13,9 @@ export interface UpdatesPort {
     | "restartWhenIdle"
     | "cancelIdleRestart"
     | "restartNow"
+    | "setUnsavedWork"
+    | "getPreference"
+    | "onPreference"
   >;
 }
 

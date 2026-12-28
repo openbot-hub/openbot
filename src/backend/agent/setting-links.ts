@@ -1,4 +1,9 @@
-import { AGENT_PROVIDERS, agentProviderName, PICKER_PROVIDERS } from "@openbot/contracts/agent-providers";
+import {
+  AGENT_PROVIDERS,
+  agentProviderName,
+  PICKER_PROVIDERS,
+  PROMPT_SUGGESTION_PROVIDERS,
+} from "@openbot/contracts/agent-providers";
 import {
   AGENT_PERMISSION_LEVELS,
   type AgentPermissionLevel,
@@ -18,7 +23,7 @@ interface SettingLinkEntry {
 const APP = "OpenBot Settings";
 const AGENT = "agent settings (side panel of the agent's chat)";
 
-const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
+const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }> = {
   "general.send-shortcut": {
     title: "Send shortcut",
     place: `${APP} > General`,
@@ -83,13 +88,15 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   "appearance.chat-color": {
     title: "Chat color",
     place: `${APP} > Appearance`,
-    about: "The color of the user's own message bubbles. People on the user's servers see it too.",
+    about:
+      "The color of the user's own message bubbles. People on the user's servers see it too. With None, the user's bubbles in a chat with an agent can take the agent's color.",
     words: "bubble color accent tint",
   },
   "appearance.bubble-style": {
     title: "Your bubbles",
     place: `${APP} > Appearance`,
-    about: "In a chat with an agent, the user's bubbles take the agent's color.",
+    about:
+      "The style of the user's bubbles in a chat with an agent. Solid and Tint use the user's Chat color, or the color of the agent's avatar when Chat color is None. Classic is the plain bubble with a light tint of the Chat color.",
     words: "bubble color agent color style",
   },
   "appearance.chat-background": {
@@ -116,6 +123,8 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
     place: `${APP} > Proactivity. On the phone, open Settings > Proactivity. It is in the personal settings, not in Server Settings. When the entry is absent, the server needs an update.`,
     about:
       "Choose which agents can follow up on deadlines, replies and next steps. Set alert hours and how much to alert, and allow email, a calendar or GitHub in Sources. Drafts stay private.",
+    steps:
+      "To add a calendar: 1. In Marketplace > Apps, connect Google Calendar or Outlook Calendar and sign in. Proactivity cannot use Apple Calendar or other calendars. 2. Open Proactivity > Sources. On a computer, select Edit next to the server; on the phone, select the server. 3. Under Check calendar meetings, select Add a calendar, then Save. Email and GitHub show on the same page after they are connected. Only the owner or an admin of the server can add these sources.",
     words: "proactive initiative follow-up followups reminders check-ins reach out suggestions automatic nudges",
   },
   "notifications.desktop": {
@@ -150,9 +159,16 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   },
   "voice.dictation-language": {
     title: "Dictation language",
-    place: `${APP} > Voice`,
+    place: `On a computer: ${APP} > Voice. The phone has its own setting: on the phone, open Settings > Voice > Dictation language, in the personal settings, not in Server Settings. When that row is missing, first select Phone recognizer in Settings > Voice > Speech recognition.`,
     about: "The language that dictation listens for.",
     words: "speech language recognition",
+  },
+  "voice.preferred-languages": {
+    title: "Preferred languages",
+    place: `On a computer: ${APP} > Voice > Preferred languages > Edit. On the phone app: Settings > Voice > Preferred languages.`,
+    about:
+      "The languages that the user speaks. Codex (GPT) live voice expects these languages, so a short greeting is less often heard as a wrong one. It is not a full language lock, and Gemini live voice and the web client do not use it. Automatic means that no language is chosen.",
+    words: "live voice conversation call wrong language english only speak greeting recognition",
   },
   "voice.read-replies": {
     title: "Read replies aloud",
@@ -381,6 +397,20 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
     about: "Before a long task, the agent shows its plan.",
     words: "plan card confirm before start",
   },
+  "agent.auto-continue": {
+    title: "Continue unfinished work",
+    place: `${AGENT} > Advanced`,
+    about:
+      "After a reply, OpenBot checks if the request is done and can start the agent again. When off, the agent stops after its reply. It still continues after a lost connection.",
+    words: "finish check second reply automatic continuation stop extra turns disable off",
+  },
+  "agent.compaction-size": {
+    title: "Compact chats at",
+    place: `${AGENT} > Advanced`,
+    about:
+      'The size at which the older turns of this agent\'s chats are summed up. A lower size uses fewer tokens. "Same as provider" uses the size in Server settings > Providers. Only for Claude, ChatGPT, OpenCode, Antigravity, Pi, Inception, DeepSeek and OpenRouter.',
+    words: "context size token limit compaction threshold window usage cost long chat automatic",
+  },
   "agent.builtin-memory": {
     title: "OpenBot memory",
     place: `${AGENT} > Advanced`,
@@ -395,11 +425,12 @@ export interface SettingLinkSummary {
   title: string;
   place: string;
   about: string;
+  steps?: string;
 }
 
 export function settingLinkSummary(id: SettingLinkId): SettingLinkSummary {
-  const { title, place, about } = SETTING_LINKS[id];
-  return { id, title, place, about };
+  const { title, place, about, steps } = SETTING_LINKS[id];
+  return { id, title, place, about, ...(steps ? { steps } : {}) };
 }
 
 const ACCESS_LEVEL_NAMES: Record<AgentPermissionLevel, string> = {
@@ -476,14 +507,16 @@ const proactivityNames = [
   ),
 ];
 
-export function searchSettingLinks(query: string, limit = 5): SettingLinkSummary[] {
-  const ranked = rank(SETTING_LINK_IDS, (id) => SETTING_LINKS[id], terms(query), limit, true);
+const SETTING_LINK_RESULTS = 5;
+
+export function searchSettingLinks(query: string): SettingLinkSummary[] {
+  const ranked = rank(SETTING_LINK_IDS, (id) => SETTING_LINKS[id], terms(query), SETTING_LINK_RESULTS, true);
   const text = normalized(query);
   if (proactivityNames.some((name) => text.includes(name)))
     return [
       settingLinkSummary("proactivity.enabled"),
       ...ranked.filter((id) => id !== "proactivity.enabled").map(settingLinkSummary),
-    ].slice(0, limit);
+    ].slice(0, SETTING_LINK_RESULTS);
   return ranked.map(settingLinkSummary);
 }
 
@@ -541,6 +574,10 @@ const UPDATES_SECTION: NameKeys = {
   computer: "server.settings.updatesTitle",
   phone: "mobile.server.settings.updates",
 };
+const BROWSER_PROFILES_SECTION: NameKeys = {
+  computer: "browser.profiles.title",
+  phone: "mobile.server.route.browserProfiles",
+};
 
 interface ServerPlaceEntry extends SettingLinkEntry {
   section?: NameKeys;
@@ -586,6 +623,17 @@ const REMOTE_DESKTOP_TOOLS = ["sunshine", "moonlight", "vnc", "rdp"];
 const REMOTE_DESKTOP_ACTIONS = ["control", "screen"];
 const UPDATE_WORDS = ["update", "updating", "upgrade", "version", "latest", "newest", "outdated"];
 const UPDATED_ON_SERVER_WORDS = ["openbot", "model", "models"];
+const PROXY_WORDS = ["proxy", "proxies", "socks", "socks5", "residential"];
+const BROWSER_NETWORK_WORDS = ["network", "vpn", "ip", "country", "region"];
+const OTHER_SUGGESTION_WORDS = ["skill", "skills", "learning", "memory", "proactivity", "proactive"];
+const TYPING_HELP_WORDS = ["autocomplete", "autocompletion", "ghost"];
+
+function asksAboutNextMessage(query: readonly string[]): boolean {
+  if (query.some((term) => TYPING_HELP_WORDS.includes(term))) return true;
+  return (
+    query.some((term) => term.startsWith("suggest")) && !query.some((term) => OTHER_SUGGESTION_WORDS.includes(term))
+  );
+}
 
 const SERVER_PLACES: readonly ServerPlaceEntry[] = [
   {
@@ -667,7 +715,7 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     section: MCP_SECTION,
     place: `On a computer: ${SERVER_SETTINGS} > MCP access. On the phone app: Server settings > MCP access. For an external app, select New connection. For another OpenBot server, look for Server links (Linked servers on the phone).`,
     about:
-      "Only the owner or an admin can let an external app send tasks to OpenBot agents and read their replies. Choose only the agents and permissions the app needs. For an app on another computer, select Use the public HTTPS address for this key. An OpenBot Cloud server has this option; on another server, first set up a public HTTPS address. Create the connection and copy the URL and API key into the app. The key is shown only once. To let OpenBot use an external app instead, go to Marketplace > Apps.",
+      "Only the owner or an admin can let an external app send tasks to OpenBot agents and read their replies. Choose only the agents and permissions the app needs. For an app on another computer or in the cloud, select On another computer or in the cloud (on the phone: Use the public HTTPS address for this key). The server must be signed in to OpenBot. Create the connection and copy the URL and API key into the app. The key is shown only once. To let OpenBot use an external app instead, go to Marketplace > Apps.",
     words: "incoming inbound connection endpoint external app apps api key keys scopes https origin link",
     matchesQuery: (query) =>
       (query.includes("mcp") && !query.includes("marketplace")) ||
@@ -698,6 +746,15 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
       "Only the owner or an admin. On: Claude agents load the CLAUDE.md, skills, agents, hooks and plugins from ~/.claude on that server. Off, the default: each turn sends a shorter prompt. Workspace files load either way. A member asks the owner.",
     words: "claude code claude.md home user own personal setup config hooks plugins skills load",
     foundWithoutServerWord: ["claude"],
+  },
+  {
+    title: "Suggest the next message",
+    section: PROVIDERS_SECTION,
+    place: `On a computer (also in a browser at openbot.run/app): ${SERVER_SETTINGS} > Providers > the provider, such as Claude or ChatGPT > Suggestions > Suggest the next message. On the phone app: Server settings > Providers > the provider > Suggest the next message.`,
+    about: `Only the owner or an admin; a member asks the owner. On, the default: after an agent replies in its main chat, the empty message field can show a suggested next message in gray. Tab puts it in the field on a computer, and a space on the phone. A suggestion does not show after each reply. Each suggestion uses one more short model request. It is one switch for the whole server: the user changes it once, on the page of any of these providers, and it applies to all of them: ${PROMPT_SUGGESTION_PROVIDERS.map(agentProviderName).join(", ")}.`,
+    words: ["suggest reply prompt composer gray grey text tab", ...TYPING_HELP_WORDS].join(" "),
+    matchesQuery: asksAboutNextMessage,
+    shownBesideOthers: true,
   },
   {
     title: "Email",
@@ -765,6 +822,18 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     shownBesideOthers: true,
   },
   {
+    title: "Browser proxy",
+    section: BROWSER_PROFILES_SECTION,
+    place: `On a computer (also in a browser at openbot.run/app): ${SERVER_SETTINGS} > Browser profiles. Type a Profile name and select Add. Then, in the menu of that profile: Proxy > New proxy…, and type the address, such as http://127.0.0.1:8080 or socks5://user:password@host:1080. On the phone app: the server's Server settings > Browser profiles > Add profile, then open the profile > Proxy. Last, select that profile in the agent's settings > Advanced > Browser profile, or move the agent with set_browser_profile when the user asks.`,
+    about:
+      "Only the owner or an admin; a member asks them. The OpenBot browser opens the pages of that profile through the proxy, also when the proxy of the computer is off. The Shared profile and Only this agent cannot have a proxy of their own: they use the proxy settings of the computer that runs OpenBot. HTTPS_PROXY in the variables of a provider applies only to that provider and the commands of its agents, not to the browser. A new profile has no sign-ins, so the user signs in to sites again. 127.0.0.1 is the computer that runs OpenBot.",
+    words: ["browser profile", ...PROXY_WORDS, ...BROWSER_NETWORK_WORDS].join(" "),
+    matchesQuery: (query) =>
+      query.some((term) => PROXY_WORDS.includes(term)) ||
+      (query.includes("browser") && query.some((term) => BROWSER_NETWORK_WORDS.includes(term))),
+    shownBesideOthers: true,
+  },
+  {
     title: "Switch server",
     place: `On a computer: ${SERVER_BUTTON}. It shows the picture of the open server. Click it, then click a server in Servers. Ctrl+1 to Ctrl+9 (Command+1 to Command+9 on a Mac) open the servers in that order. In that menu, Server layout > Server rail shows all servers as a list on the left instead.`,
     about: "Each server has its own agents, chats and settings. The desktop app shows one server at a time.",
@@ -783,9 +852,35 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
       (query.some((term) => hits(term, ["agent"])) || !query.some((term) => hits(term, PEOPLE_TERMS))),
     shownBesideOthers: true,
   },
+  {
+    title: "WhatsApp: Personal number",
+    place:
+      "On a computer, in the OpenBot app (also in a browser at openbot.run/app): Marketplace > Apps > WhatsApp, then the Personal number switch under the linked number. On the phone app: Marketplace > Apps > WhatsApp > Personal number.",
+    about:
+      "Only the owner or an admin. On: only the user's “Message yourself” chat and the people that the user allowed reach the agents; unknown people get no reply and no code, and the waiting code requests are deleted. Off: each unknown person who writes gets a code (“This number answers only people that its owner allowed. Give the owner this code”), and the user approves them in Requests. To stop all replies of the number, also to allowed people: Pause on a computer, or turn off Answer messages on the phone app.",
+    words:
+      "code codes pairing pair unknown stranger strangers sender senders contact contacts reply replies answer automatic auto stop block ignore allow allowed people request requests private personal own",
+    matchesQuery: (query) => query.some((term) => term.startsWith("whatsapp")),
+    shownBesideOthers: true,
+  },
 ];
 
-const CHAT_PLACES: readonly SettingLinkEntry[] = [
+interface FilteredPlaceEntry extends SettingLinkEntry {
+  matchesQuery?: (query: readonly string[]) => boolean;
+}
+
+const HANDOFF_WORDS = ["handoff", "handoffs", "handover", "handovers"];
+const DELEGATION_WORDS = ["assignment", "assignments", "delegation", "delegations"];
+const LIMIT_WORDS = ["limit", "limits", "maximum", "max"];
+
+function asksAboutChannelHandoffs(query: readonly string[]): boolean {
+  const names = (words: readonly string[]) => query.some((term) => words.includes(term));
+  if (names(HANDOFF_WORDS) || /\b(hand (off|over)|per request)\b/u.test(query.join(" "))) return true;
+  if (names(DELEGATION_WORDS)) return names([...LIMIT_WORDS, "automatic", "channel"]);
+  return names(["channel", "channels"]) && names([...LIMIT_WORDS, "setting", "settings"]);
+}
+
+const CHAT_PLACES: readonly FilteredPlaceEntry[] = [
   {
     title: "Threads",
     place:
@@ -803,11 +898,16 @@ const CHAT_PLACES: readonly SettingLinkEntry[] = [
     words:
       "talk talking speak spoken live realtime continuous handsfree hands call microphone listen hang hangup goodbye bye end",
   },
+  {
+    title: "Handoffs per request",
+    place:
+      "On a computer (also in a browser at openbot.run/app): open the channel, click its name at the top to open Channel settings, then Handoffs per request. On the phone app: open the channel, tap its name at the top, then Handoffs per request, then Save channel. An archived channel does not have the row. If another channel does not have it, update OpenBot on that computer or phone.",
+    about:
+      "For one channel: how many times its agents can hand work to each other for one request before the task stops and waits for the user. The choices are 8 (default), 16, 32 and 64. Only a person who can chat with every member of the channel can change it. A new limit does not start a stopped task again: on a computer, Continue for longer on the card of the stopped task sets a higher limit and continues the task.",
+    words: ["channel limits automatic hand over", ...HANDOFF_WORDS, ...DELEGATION_WORDS].join(" "),
+    matchesQuery: asksAboutChannelHandoffs,
+  },
 ];
-
-interface PhonePlaceEntry extends SettingLinkEntry {
-  matchesQuery?: (query: readonly string[]) => boolean;
-}
 
 const CAR_WORDS = ["carplay", "car", "cars", "driving"];
 const ONE_SPEAKER_WORDS = [
@@ -825,13 +925,13 @@ const ONE_SPEAKER_WORDS = [
   "people",
 ];
 
-const PHONE_PLACES: readonly PhonePlaceEntry[] = [
+const PHONE_PLACES: readonly FilteredPlaceEntry[] = [
   {
     title: "Shortcuts",
     place:
-      "Only on the iPhone app with iOS 26 or later: Settings > Shortcuts, then tap the agent picture at the top (or None) to choose the agent that the shortcuts use. On an older iOS and on Android, the phone app has no Shortcuts row.",
+      "Only on the iPhone app with iOS 26 or later, in the personal settings, not in Server settings: open the server menu (Open servers) and tap the user's name at the bottom to open Settings, then Widgets and shortcuts > Shortcuts. When Settings has no Widgets and shortcuts row, Shortcuts is directly in Settings. Then tap the agent picture at the top (or None) to choose the agent that the shortcuts use. On an older iOS and on Android, the phone app has no Shortcuts row.",
     about:
-      "The OpenBot actions of the Apple Shortcuts app, Siri and the Action Button: Send Message sends a message without opening the app, Talk to Agent starts a voice conversation, and Open Agent opens the chat. They use the agent chosen in Settings > Shortcuts, and so does the Ask your agent widget. iPhone can show these names in the language of the phone.",
+      "The OpenBot actions of the Apple Shortcuts app, Siri and the Action Button: Send Message sends a message without opening the app, Talk to Agent starts a voice conversation, and Open Agent opens the chat. They use the agent chosen in the Shortcuts row, and so does the Ask your agent widget. iPhone can show these names in the language of the phone.",
     words: "shortcut shortcuts siri",
   },
   {
@@ -863,17 +963,21 @@ function rankPlaces(entries: readonly SettingLinkEntry[], queryTerms: readonly s
   }));
 }
 
-export function searchPhonePlaces(query: string, limit = 2): ServerPlace[] {
+function searchFilteredPlaces(entries: readonly FilteredPlaceEntry[], query: string, limit: number): ServerPlace[] {
   const queryTerms = terms(query);
-  const places = PHONE_PLACES.filter(({ matchesQuery }) => !matchesQuery || matchesQuery(queryTerms));
+  const places = entries.filter(({ matchesQuery }) => !matchesQuery || matchesQuery(queryTerms));
   return rankPlaces(places, queryTerms, limit);
 }
 
-export function searchChatPlaces(query: string, limit = 1): ServerPlace[] {
-  return rankPlaces(CHAT_PLACES, terms(query), limit);
+export function searchPhonePlaces(query: string): ServerPlace[] {
+  return searchFilteredPlaces(PHONE_PLACES, query, 2);
 }
 
-export function searchServerPlaces(query: string, limit = 2): ServerPlace[] {
+export function searchChatPlaces(query: string): ServerPlace[] {
+  return searchFilteredPlaces(CHAT_PLACES, query, 1);
+}
+
+export function searchServerPlaces(query: string): ServerPlace[] {
   const queryTerms = terms(query);
   const asksAboutProviderAccount =
     queryTerms.some((term) => hits(term, ACCOUNT_WORDS)) && queryTerms.some((term) => PROVIDER_WORDS.includes(term));
@@ -890,7 +994,7 @@ export function searchServerPlaces(query: string, limit = 2): ServerPlace[] {
   const scored = queryTerms.filter((term) => !hits(term, SERVER_TERMS));
   const besideOthers = new Set(places.flatMap(({ title, shownBesideOthers }) => (shownBesideOthers ? [title] : [])));
   let others = 0;
-  return rankPlaces(places, scored, places.length).filter(({ title }) => besideOthers.has(title) || ++others <= limit);
+  return rankPlaces(places, scored, places.length).filter(({ title }) => besideOthers.has(title) || ++others <= 2);
 }
 
 type NamesByLanguage = Partial<Record<TranslatedLocale, string>>;

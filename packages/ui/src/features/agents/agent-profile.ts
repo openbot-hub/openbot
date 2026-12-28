@@ -22,6 +22,8 @@ export function toAgentProfile(stored: ClientAgentSummary): AgentProfile {
     ...(stored.allowAutomation === undefined ? {} : { allowAutomation: stored.allowAutomation }),
     ...(stored.allowNewChat === undefined ? {} : { allowNewChat: stored.allowNewChat }),
     ...(stored.quickAcknowledgement === undefined ? {} : { quickAcknowledgement: stored.quickAcknowledgement }),
+    ...(stored.autoContinue === undefined ? {} : { autoContinue: stored.autoContinue }),
+    ...(stored.compactChatsAt === undefined ? {} : { compactChatsAt: stored.compactChatsAt }),
     ...(stored.memory === undefined ? {} : { memory: stored.memory }),
     ...(stored.fastMode === undefined ? {} : { fastMode: stored.fastMode }),
     ...(stored.ultrafast === undefined ? {} : { ultrafast: stored.ultrafast }),
@@ -53,10 +55,7 @@ export function toAgentProfile(stored: ClientAgentSummary): AgentProfile {
 function cleanPreview(preview: string): string {
   if (!preview.trim() || preview === NEW_AGENT_PREVIEW) return "";
   const text = cleanAgentMessageText(preview);
-  const cleaned = markdownPreviewText(text)
-    .replace(/\binbox\s+at\s+zero\b[:,]?\s*/gi, "")
-    .replace(/\s{2,}/g, " ")
-    .trim();
+  const cleaned = markdownPreviewText(text);
   return cleaned || markdownImageNames(text).join(", ");
 }
 

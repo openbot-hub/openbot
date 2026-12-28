@@ -19,10 +19,11 @@ import {
   sameAgentDockDisplayBounds,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, type Logger, toLogValue } from "@openbot/logging";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Deferred, Effect, Schema, Semaphore } from "effect";
 import type { BrowserWindow, Display, Rectangle, Screen } from "electron";
 import { causeHelpers } from "../backend/effect-boundary";
+import { showOverlaysOnAllKwinDesktops } from "./linux-kwin-overlay";
 import { forceActivateX11Window } from "./linux-x11-activation";
 import { setX11InputShape } from "./linux-x11-input-shape";
 import { keepPanelStationary } from "./mac-panel-activation";
@@ -56,9 +57,9 @@ export interface AgentDockWindowControllerOptions {
   ensureMainWindow?: () => Promise<BrowserWindow>;
   presentMainWindow: (window: BrowserWindow) => void;
   sendMessage: (action: AgentDockSendAction) => Effect.Effect<void, AgentDockFailed>;
+  desktopIgnoresWindowShape?: boolean;
   pointerForwarding?: PointerForwardingGate | null;
   topmost?: WindowsTopmostKeeper | null;
-  logger?: Logger;
 }
 
 interface DockWindow {
@@ -93,6 +94,7 @@ export class AgentDockWindowController {
   #displayMatches: DisplayMatch[] = [];
   #drag: { rendererId: number; pointerY: number; windowY: number } | null = null;
   readonly #followedWindows = new WeakSet<BrowserWindow>();
+  readonly #appliedShapes = new WeakMap<BrowserWindow, string>();
   #reopens: number[] = [];
   #destroyed = false;
 
@@ -277,21 +279,29 @@ export class AgentDockWindowController {
     if (!isDeepStrictEqual(entry.window.getBounds(), bounds)) entry.window.setBounds(bounds, false);
   }
 
+  #setShape(window: BrowserWindow, rects: Rectangle[], scaleFactor: number | undefined): void {
+    const key = `${scaleFactor ?? ""}:${shapeKey(rects)}`;
+    if (this.#appliedShapes.get(window) === key) return;
+    window.setShape(rects);
+    this.#appliedShapes.set(window, key);
+  }
+
   #applyShape(entry: DockWindow): void {
     if (!entry.shape) return;
     const rects = entry.shape.map((rect) => zoomedRect(rect, this.#zoom()));
+    const scaleFactor = this.#displayOf(entry)?.scaleFactor;
     if (this.#options.windowKind === "x11") {
-      entry.window.setShape(rects);
+      if (!this.#options.desktopIgnoresWindowShape) this.#setShape(entry.window, rects, scaleFactor);
       this.#scheduleInputShape(entry);
     }
     if (this.#options.windowKind !== "tool") return;
-    if (rects.length > 0) entry.window.setShape(rects);
+    if (rects.length > 0) this.#setShape(entry.window, rects, scaleFactor);
     this.#letPointerThrough(entry);
-    if (rects.length === 0) entry.window.setShape([]);
+    if (rects.length === 0) this.#setShape(entry.window, [], scaleFactor);
   }
 
   #scheduleInputShape(entry: DockWindow): void {
-    if (this.#options.windowKind !== "x11" || entry.inputShapeTimer !== undefined) return;
+    if (entry.inputShapeTimer !== undefined) return;
     entry.inputShapeTimer = setTimeout(() => {
       entry.inputShapeTimer = undefined;
       if (!this.#windows.includes(entry)) return;
@@ -481,9 +491,7 @@ export class AgentDockWindowController {
           return Effect.forEach(opens, (display) =>
             this.#openWindow(display).pipe(
               Effect.catch((error) =>
-                Effect.sync(() =>
-                  (this.#options.logger ?? logger).error("Unable to load the agent dock:", toLogValue(error.cause)),
-                ),
+                Effect.sync(() => logger.error("Unable to load the agent dock:", toLogValue(error.cause))),
               ),
             ),
           );
@@ -510,7 +518,7 @@ export class AgentDockWindowController {
           keepPanelStationary(window);
         }
         if (this.#options.windowKind === "x11") {
-          window.setShape([]);
+          if (!this.#options.desktopIgnoresWindowShape) this.#setShape(window, [], display.scaleFactor);
           const restoreInputShape = () => {
             if (owned()) this.#scheduleInputShape(entry);
           };
@@ -575,7 +583,9 @@ export class AgentDockWindowController {
 
   #show(window: BrowserWindow): void {
     window.showInactive();
-    if (this.#options.windowKind === "x11") window.setVisibleOnAllWorkspaces(true);
+    if (this.#options.windowKind !== "x11") return;
+    window.setVisibleOnAllWorkspaces(true);
+    showOverlaysOnAllKwinDesktops();
   }
 
   destroy(): void {
@@ -643,6 +653,10 @@ function fittedAgentDockBounds(full: Rectangle, edge: AgentDockEdge, extent: Age
     width,
     height: full.height - trim * 2,
   };
+}
+
+function shapeKey(rects: readonly Rectangle[]): string {
+  return rects.map((rect) => `${rect.x},${rect.y},${rect.width},${rect.height}`).join(";");
 }
 
 function zoomedRect(rect: AgentDockInputRect, zoom: number): AgentDockInputRect {

@@ -35,6 +35,10 @@ export function mcpFailureFixableInMarketplace(message: string): boolean {
   return !matchingSourceKeys(message.trim()).some((sourceKey) => MCP_WAIT_KEYS.has(sourceKey));
 }
 
+export function mcpToolsLeftOut(message: string): boolean {
+  return matchingSourceKeys(message.trim()).includes("error.backend.mcpServerToolsLeftOut");
+}
+
 const COMPACTION_REFUSAL_KEYS: ReadonlySet<string> = new Set([
   "error.backend.contextCompactionRefused",
   "error.backend.contextCompactionRefusedStopped",
@@ -213,6 +217,7 @@ export function agentErrorDetails(message: string, readable: string): string | n
 
 export function providerErrorTitle(code: string): string {
   const { t } = currentText();
+  if (code === "agent_folder_held") return t("agent.error.folderHeld");
   const provider = code.split("_", 1)[0];
   return isAgentProvider(provider)
     ? t("agent.error.providerNamed", { provider: agentProviderName(provider) })
