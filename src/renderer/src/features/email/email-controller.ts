@@ -918,7 +918,7 @@ export function createEmailController(
     if (saved.overview === null || saved.failed) return null;
     if (saved.query.trim() === "")
       return { data: saved, places, threads, sources: sources.map((source) => ({ ...source })) };
-    const cached = places.get(JSON.stringify([activeScope(), saved.place]));
+    const cached = places.get(cacheKeyOf(saved.place, saved.tag, saved.sort));
     if (!cached) return null;
     return {
       data: { ...saved, query: "", threads: structuredClone(cached.threads) },
@@ -1749,6 +1749,15 @@ export function createEmailController(
       else searchTimer = setTimeout(() => void loadThreads("reset"), SEARCH_DELAY_MS);
     },
     setTagFilter,
+    clearListing() {
+      if (data.query === "" && data.tag === null) return;
+      setData((draft) => {
+        draft.query = "";
+        draft.tag = null;
+        draft.keptUnread = null;
+      });
+      reload();
+    },
     setSort(sort) {
       if (data.sort === sort) return;
       setData((draft) => {

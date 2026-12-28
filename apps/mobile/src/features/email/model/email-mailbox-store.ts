@@ -1314,11 +1314,9 @@ function createMailbox(serverId: string): EmailMailbox {
         return;
       }
       const { tag } = get();
-      if (effective && tag !== null && !effective.tags.some((entry) => entry.id === tag)) {
-        setTagFilter(null);
-        return;
-      }
-      if (first || accountsChanged || (get().threads.length === 0 && get().failed)) {
+      const tagRemoved = effective !== null && tag !== null && !effective.tags.some((entry) => entry.id === tag);
+      if (tagRemoved) set({ tag: null });
+      if (first || accountsChanged || tagRemoved || (get().threads.length === 0 && get().failed)) {
         void loadThreads("reset").then(() => {
           if (accountsChanged && openKey) void showThreadOf(openKey, true);
         });

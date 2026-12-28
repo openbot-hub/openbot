@@ -231,8 +231,10 @@ export function ListFilterMenu(props: { view: EmailViewState }) {
           </DropdownMenu.RadioGroup>
           <DropdownMenu.Separator />
           <SenderMenu view={props.view} />
-          <Show when={hasTags()}>
+          <Show when={props.view.canFilterTags()}>
             <TagFilterMenu view={props.view} />
+          </Show>
+          <Show when={hasTags()}>
             <SortChoices view={props.view} />
           </Show>
         </DropdownMenu.Content>

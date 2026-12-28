@@ -449,11 +449,14 @@ export function createEmailView(
   };
   const tagFilter = () => (data.tag === null ? undefined : tagById(data.tag));
   const isFiltered = () => state.filter !== "all" || state.sender !== null || data.tag !== null;
+  const canFilterTags = () => tags().length > 0 && data.place.kind !== "tag";
   const clearFilters = () => {
-    setSearching(false);
-    setFilter("all");
-    setSender(null);
-    model.setTagFilter(null);
+    setState((draft) => {
+      draft.searching = false;
+      draft.filter = "all";
+      draft.sender = null;
+    });
+    model.clearListing();
   };
   const canMarkRead = (place: EmailPlace) => unreadSources(place).length > 0;
   const markRead = (place: EmailPlace) => {
@@ -653,6 +656,7 @@ export function createEmailView(
     setSender,
     tagFilter,
     isFiltered,
+    canFilterTags,
     clearFilters,
     setSearching,
     setComposing,

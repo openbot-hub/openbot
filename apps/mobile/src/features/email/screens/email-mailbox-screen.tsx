@@ -199,7 +199,7 @@ export function EmailMailboxScreen() {
           image: "person.2",
           state: sender === null ? "off" : "on",
         },
-        ...(tags.length === 0
+        ...(tags.length === 0 || place.kind === "tag"
           ? []
           : [
               {

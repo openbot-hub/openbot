@@ -137,6 +137,7 @@ export interface EmailModel {
   showAllInboxes(): void;
   setQuery(query: string): void;
   setTagFilter(tagId: string | null): void;
+  clearListing(): void;
   setSort(sort: EmailSort): void;
   loadMore(): void;
   select(key: string | null): void;

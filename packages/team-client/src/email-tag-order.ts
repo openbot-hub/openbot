@@ -1,9 +1,9 @@
-import type { EmailMessageRef } from "@openbot/contracts/ipc";
+import { EMAIL_LIMITS, type EmailThreadSummary } from "@openbot/contracts/ipc";
 
 export const EMAIL_SORTS = ["date", "tags"] as const;
 export type EmailSort = (typeof EMAIL_SORTS)[number];
 
-const TAG_LIST_LIMIT = 24;
+const TAG_LIST_LIMIT = 60;
 
 interface ListedFolder {
   accountId: string;
@@ -49,18 +49,49 @@ export function inTagSource(
   );
 }
 
-export function wholeThreads<T extends { accountId: string; refs: readonly EmailMessageRef[] }>(
-  items: readonly T[],
-): T[] {
-  const seen = new Set<string>();
-  return [...items]
-    .sort((left, right) => right.refs.length - left.refs.length)
-    .filter((item) => {
-      const ids = item.refs.map((ref) => JSON.stringify([item.accountId, ref.folderPath, ref.uid]));
-      if (ids.some((id) => seen.has(id))) return false;
-      for (const id of ids) seen.add(id);
-      return true;
-    });
+type ListedThread = EmailThreadSummary & { key: string };
+
+function messageKeys(thread: ListedThread): string[] {
+  return thread.refs.map((ref) => JSON.stringify([thread.accountId, ref.folderPath, ref.uid]));
+}
+
+function firstUid(thread: ListedThread): number {
+  return thread.refs[0]?.uid ?? Number.POSITIVE_INFINITY;
+}
+
+function mergedThread<T extends ListedThread>(left: T, right: T): T {
+  const newest = Date.parse(right.at) > Date.parse(left.at) ? right : left;
+  const oldest = firstUid(right) < firstUid(left) ? right : left;
+  const refs = new Map(
+    [...oldest.refs, ...(oldest === left ? right : left).refs].map((ref) => [
+      JSON.stringify([ref.folderPath, ref.uid]),
+      ref,
+    ]),
+  );
+  return {
+    ...newest,
+    id: oldest.id,
+    key: oldest.key,
+    subject: oldest.subject,
+    unread: left.unread || right.unread,
+    starred: left.starred || right.starred,
+    attachments: left.attachments || right.attachments,
+    tagIds: [...new Set([...left.tagIds, ...right.tagIds])],
+    count: Math.max(left.count, right.count, refs.size),
+    refs: [...refs.values()].slice(-EMAIL_LIMITS.refs),
+  };
+}
+
+export function wholeThreads<T extends ListedThread>(items: readonly T[]): T[] {
+  const groups = new Map<string, { thread: T }>();
+  for (const item of items) {
+    const group = { thread: item };
+    const overlapping = new Set(messageKeys(item).flatMap((id) => groups.get(id) ?? []));
+    for (const other of overlapping) group.thread = mergedThread(other.thread, group.thread);
+    for (const thread of [item, ...[...overlapping].map((other) => other.thread)])
+      for (const id of messageKeys(thread)) groups.set(id, group);
+  }
+  return [...new Set(groups.values())].map((group) => group.thread);
 }
 
 export function inTagOrder<T extends { tagIds: readonly string[] }>(
