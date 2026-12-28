@@ -4,7 +4,7 @@ import { OPENBOT_MCP_CAPABILITY } from "@openbot/contracts/team-protocol/openbot
 import { Alert, AlertContent, AlertDescription } from "@openbot/ui";
 import { type ServerLinkNode, type ServerLinkState, ServerLinks } from "@openbot/ui/features/servers/ServerLinks";
 import { useText } from "@openbot/ui/text";
-import { createEffect, createMemo, createStore, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createStore, onCleanup, Show, untrack } from "solid-js";
 import type { OpenBotMcpCalls } from "./OpenBotMcpPanel";
 
 export type LinkServer = Pick<
@@ -13,6 +13,8 @@ export type LinkServer = Pick<
 >;
 
 type HostLinks = { hostId: string; links: string[]; issues: McpManagementState["linkIssues"] };
+
+const STARTING_SERVER_READ_MS = 3_000;
 
 function pairKey(first: string, second: string) {
   return [first, second].sort().join("|");
@@ -94,6 +96,13 @@ export function OpenBotMcpLinks(props: {
     `${server.state} ${server.compatibility?.capabilities.includes(OPENBOT_MCP_CAPABILITY) ?? false}`;
   const connections = createMemo(() => JSON.stringify(others().map((server) => [server.id, connectionOf(server)])));
   const readConnections = new Map<string, string>();
+  let startingServerRead: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(startingServerRead));
+
+  function readUnansweredServers() {
+    const unanswered = untrack(() => others().filter((server) => view.hosts[server.id] === "none"));
+    if (unanswered.length) void refresh(unanswered.map((server) => server.id));
+  }
 
   createEffect(connections, () => {
     const changed = untrack(others).filter((server) => {
@@ -102,7 +111,10 @@ export function OpenBotMcpLinks(props: {
       readConnections.set(server.id, connectionOf(server));
       return true;
     });
-    if (changed.length) void refresh(changed.map((server) => server.id));
+    if (!changed.length) return;
+    void refresh(changed.map((server) => server.id));
+    clearTimeout(startingServerRead);
+    startingServerRead = setTimeout(readUnansweredServers, STARTING_SERVER_READ_MS);
   });
 
   const nodes = createMemo((): ServerLinkNode[] => {
