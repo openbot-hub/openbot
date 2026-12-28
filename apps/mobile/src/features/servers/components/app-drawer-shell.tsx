@@ -46,6 +46,7 @@ import {
   useMobileWorkspaceReader,
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
+import { findChatAgent } from "@/features/workspace/model/directory-agents";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
@@ -149,13 +150,23 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
   const pendingServerId = useRef<string | null>(null);
   const navigation = useNavigationContainerRef();
   const workspace = useMobileWorkspaceReader();
+  const openPageServerId = useCallback(
+    (unknownAgentServerId: string) => {
+      const { agents, activeServer } = workspace();
+      return shownServerId(
+        activeAppStack(navigation.current?.getRootState()),
+        (agentId) => findChatAgent(agents, agentId, undefined, activeServer.id)?.serverId ?? unknownAgentServerId,
+      );
+    },
+    [navigation, workspace],
+  );
   const changeServer = useCallback(
     (serverId: string) => {
-      const shown = shownServerId(activeAppStack(navigation.current?.getRootState()), workspace().activeServer.id);
+      const shown = openPageServerId(workspace().activeServer.id);
       selectServer(serverId);
       if (shown !== null && shown !== serverId) returnToAgents();
     },
-    [navigation, selectServer, workspace],
+    [openPageServerId, selectServer, workspace],
   );
   const selectPendingServer = useCallback(() => {
     const serverId = pendingServerId.current;
@@ -184,10 +195,9 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
 
   const closeServerPage = useCallback(
     (serverId: string) => {
-      const stack = activeAppStack(navigation.current?.getRootState());
-      if (shownServerId(stack, activeServerId) === serverId) returnToAgents();
+      if (openPageServerId(serverId) === serverId) returnToAgents();
     },
-    [activeServerId, navigation],
+    [openPageServerId],
   );
   const pushFromAgentList = usePushFromAgentList();
   const navigate = useCallback(
