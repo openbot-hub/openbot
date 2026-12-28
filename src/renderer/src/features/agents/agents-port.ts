@@ -40,7 +40,10 @@ export interface AgentsPort {
     | "updateAgent"
     | "updateAgentAdminSettings"
   >;
-  providerAdmin: Pick<OpenBotDesktopApi["providerAdmin"], "accounts" | "accountUsage" | "hostDefaultProvider">;
+  providerAdmin: Pick<
+    OpenBotDesktopApi["providerAdmin"],
+    "accounts" | "accountUsage" | "hostDefaultProvider" | "setHostDefaultProvider"
+  >;
 }
 
 export function agentsPort(): AgentsPort {

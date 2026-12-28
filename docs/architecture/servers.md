@@ -2019,8 +2019,12 @@ When the account is an owner or admin of the active remote server, the server se
 and the server has no agent, the workspace shows `ServerOnboarding` before the first-agent form, on
 desktop (`WorkspaceServerOnboarding`) and on the web (`WebWorkspace`). It shows the host's providers
 through `hostSetupProviderProps`, and Continue stays blocked until a provider is connected. The form
-then opens with that provider. The choice stays in memory for the server; it is not written to the
-setup file of this computer. A member, the local server, and a host without `providers-v1` open the
+then opens with that provider. Continue also saves the provider as the default of the server
+(`saveServerDefault`), through `default-model-v1` or `provider-default-v1`, so an import and other agents
+with no named provider start on it. It is not written to the setup file of this computer. The picker starts
+on the saved default when that provider is ready, and a provider that the picker selected itself does not
+replace a saved default that can run. When the save fails, a notice says where to set the default, and the
+form still opens. A host without `provider-default-v1` keeps its default. A member, the local server, and a host without `providers-v1` open the
 form directly.
 
 `host-voice-model-v1` gives the dictation model of the host to a remote admin

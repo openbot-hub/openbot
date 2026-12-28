@@ -1,23 +1,29 @@
-import type { AgentModelId, AgentProviderId } from "@openbot/contracts/ipc";
+import type { AgentProviderId } from "@openbot/contracts/ipc";
 import { Button, ErrorReference, IconButton, X } from "@openbot/ui";
 import { SwapLabel } from "@openbot/ui/components/SwapLabel";
 import { useText } from "@openbot/ui/text";
 import { createSignal, createUniqueId, onSettled, Show, untrack } from "solid-js";
 import { listenForEscape } from "./onboarding-escape";
 import { createSetupProviders, SetupProviderPicker, type SetupProviderProps } from "./SetupProviderPicker";
+import type { ServerProviderChoice } from "./save-server-default";
 import { createSetupNext } from "./setup-next";
 
 interface ServerOnboardingProps {
   serverName: string;
   setup: SetupProviderProps;
-  onContinue: (provider: AgentProviderId, model: AgentModelId | null) => void;
+  savedProvider?: AgentProviderId | null | undefined;
+  onContinue: (choice: ServerProviderChoice) => void;
   onClose?: (() => void) | undefined;
 }
 
 export function ServerOnboarding(props: ServerOnboardingProps) {
   const { t } = useText();
   const [screenElement, setScreenElement] = createSignal<HTMLElement | undefined>();
-  const providers = createSetupProviders(untrack(() => props.setup));
+  const providers = createSetupProviders(
+    untrack(() => props.setup),
+    undefined,
+    { savedProvider: () => props.savedProvider },
+  );
   const next = createSetupNext(providers);
   const reasonId = createUniqueId();
 
@@ -44,7 +50,11 @@ export function ServerOnboarding(props: ServerOnboardingProps) {
       next.connectSelected();
       return;
     }
-    props.onContinue(provider, providers.customSelected() ? providers.customModel() : null);
+    props.onContinue({
+      provider,
+      model: providers.customSelected() ? providers.customModel() : null,
+      chosenByUser: providers.providerSelectedByUser(),
+    });
   }
 
   return (

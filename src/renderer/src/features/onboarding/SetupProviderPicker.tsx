@@ -72,6 +72,7 @@ export interface SetupProviderProps {
 
 export interface SetupProviderOptions {
   includeFree?: () => boolean;
+  savedProvider?: () => AgentProviderId | null | undefined;
 }
 
 export interface SetupProviderChoice {
@@ -360,15 +361,18 @@ export function createSetupProviders(
       selectedByUser: providerSelectedByUser(),
       withFree: includeFree(),
       awaited: choiceAwaited(),
+      savedProvider: settings.savedProvider?.(),
     }),
-    ({ options: allOptions, selected, selectedByUser, withFree, awaited }) => {
+    ({ options: allOptions, selected, selectedByUser, withFree, awaited, savedProvider }) => {
       if (awaited) return;
       if (selectedByUser && selected && allOptions.some((provider) => provider.id === selected)) return;
       const options = withFree ? allOptions : allOptions.filter((provider) => provider.id !== FREE_PROVIDER);
       const signedIn = options.find((provider) => provider.state === "available" && !provider.freeModels);
       const selectedReady = options.some((provider) => provider.id === selected && providerReady(provider));
-      if (selectedReady && !(signedIn && selected === FREE_PROVIDER)) return;
+      const saved = options.find((provider) => provider.id === savedProvider && providerReady(provider));
+      if (!saved && selectedReady && !(signedIn && selected === FREE_PROVIDER)) return;
       const ready =
+        saved ??
         signedIn ??
         options.find((provider) => providerReady(provider)) ??
         options.find((provider) => provider.state === "sign-in-required" && !provider.freeModels) ??
@@ -564,6 +568,7 @@ export function createSetupProviders(
     rows: providerRows,
     customInMore,
     selectedProvider,
+    providerSelectedByUser,
     customSelected,
     customModel: () => customModel() ?? firstSavedCustomModel(),
     detectedApi,
