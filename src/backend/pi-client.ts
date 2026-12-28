@@ -253,24 +253,29 @@ const PiSessionUsage = Schema.Struct({
     cacheWrite: Schema.Number,
   }),
 });
+const decodePiSessionUsage = Schema.decodeUnknownSync(PiSessionUsage);
 
 const PiSessionHeader = Schema.Struct({ type: Schema.Literal("session"), cwd: Schema.optional(Schema.String) });
+const decodePiSessionHeader = Schema.decodeUnknownOption(Schema.fromJsonString(PiSessionHeader));
 
 const PI_SESSION_HEADER_BYTES = 65_536;
 
 const PI_SESSION_WRITE_FAILURE = /^ENOENT: no such file or directory, open\b/u;
 
 const PiSessionCost = Schema.Struct({ cost: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)) });
+const decodePiSessionCost = Schema.decodeUnknownOption(PiSessionCost);
 
 const PiContextUsage = Schema.Struct({
   tokens: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
   contextWindow: Schema.Finite.check(Schema.isGreaterThan(0)),
 });
+const decodePiContextUsage = Schema.decodeUnknownOption(PiContextUsage);
 
 const PiUnknownContextUsage = Schema.Struct({
   tokens: Schema.Null,
   contextWindow: Schema.Finite.check(Schema.isGreaterThan(0)),
 });
+const decodePiUnknownContextUsage = Schema.decodeUnknownOption(PiUnknownContextUsage);
 
 function exceedsWindow(usage: typeof PiContextUsage.Type): boolean {
   return usage.tokens > usage.contextWindow;
@@ -520,8 +525,8 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       Effect.map((stats) => getRecord(stats, "contextUsage")),
       Effect.orElseSucceed(() => null),
     );
-    const usage = Schema.decodeUnknownOption(PiContextUsage)(reading);
-    const compactedBefore = Option.isSome(Schema.decodeUnknownOption(PiUnknownContextUsage)(reading));
+    const usage = decodePiContextUsage(reading);
+    const compactedBefore = Option.isSome(decodePiUnknownContextUsage(reading));
     const full = Option.exists(
       usage,
       (value) => value.tokens / value.contextWindow >= CONTEXT_COMPACTION_THRESHOLD && !(noOp && exceedsWindow(value)),
@@ -1599,7 +1604,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
 
   #notifyContextUsage(thread: PiThread, stats: unknown): void {
     const reading = getRecord(stats, "contextUsage");
-    const context = Schema.decodeUnknownOption(PiContextUsage)(reading);
+    const context = decodePiContextUsage(reading);
     if (Option.isSome(context)) {
       if (exceedsWindow(context.value)) return;
       this.#notify("thread/tokenUsage/updated", thread, {
@@ -1611,7 +1616,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       });
       return;
     }
-    const unknown = Schema.decodeUnknownOption(PiUnknownContextUsage)(reading);
+    const unknown = decodePiUnknownContextUsage(reading);
     if (Option.isNone(unknown)) return;
     this.#notify("thread/tokenUsage/updated", thread, {
       tokenUsage: { last: { totalTokens: null }, modelContextWindow: unknown.value.contextWindow },
@@ -1891,9 +1896,9 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     yield* thread.rpc.request({ type: "get_session_stats" }, 2_000).pipe(
       Effect.flatMap((stats) => {
         this.#notifyContextUsage(thread, stats);
-        const cost = Schema.decodeUnknownOption(PiSessionCost)(stats);
+        const cost = decodePiSessionCost(stats);
         return providerSync(() => ({
-          ...Schema.decodeUnknownSync(PiSessionUsage)(stats),
+          ...decodePiSessionUsage(stats),
           cost: Option.isSome(cost) ? cost.value.cost : null,
         }));
       }),
@@ -2398,6 +2403,7 @@ function finiteNumber(value: unknown): number | null {
 }
 
 const PiSessionEntryId = Schema.fromJsonString(Schema.Struct({ id: Schema.String }));
+const decodePiSessionEntryId = Schema.decodeUnknownOption(PiSessionEntryId);
 
 const scopedCompactionFolder = (root: string) =>
   Effect.acquireRelease(
@@ -2414,7 +2420,7 @@ function snapshotPiSession(
     const end = bytes.lastIndexOf(10);
     if (end < 1) return null;
     const last = bytes.subarray(bytes.lastIndexOf(10, end - 1) + 1, end).toString("utf8");
-    const entry = Schema.decodeUnknownOption(PiSessionEntryId)(last);
+    const entry = decodePiSessionEntryId(last);
     if (Option.isNone(entry)) return null;
     await writeFile(path, bytes.subarray(0, end + 1), { mode: 0o600 });
     return { path, leafId: entry.value.id };
@@ -2455,7 +2461,7 @@ function piSessionOpensAtStart(sessionFile: string): Effect.Effect<boolean> {
       const text = buffer.toString("utf8", 0, bytesRead);
       const end = text.indexOf("\n");
       if (end < 0) return false;
-      const header = Schema.decodeUnknownOption(Schema.fromJsonString(PiSessionHeader))(text.slice(0, end));
+      const header = decodePiSessionHeader(text.slice(0, end));
       if (Option.isNone(header)) return false;
       const cwd = header.value.cwd;
       if (!cwd) return true;
@@ -2503,6 +2509,7 @@ const PiErrorBody = Schema.fromJsonString(
     Schema.Struct({ detail: Schema.String }),
   ]),
 );
+const decodePiErrorBody = Schema.decodeUnknownOption(PiErrorBody);
 
 const PI_REFUSAL_REASON_LIMIT = 120;
 
@@ -2515,12 +2522,13 @@ const OpenRouterGuardrailMetadata = Schema.Struct({
 const OpenRouterGuardrailBody = Schema.fromJsonString(
   Schema.Union([OpenRouterGuardrailMetadata, Schema.Struct({ error: OpenRouterGuardrailMetadata })]),
 );
+const decodeOpenRouterGuardrailBody = Schema.decodeUnknownOption(OpenRouterGuardrailBody);
 
 const GUARDRAIL_PATTERN_LIST_LIMIT = 60;
 
 function openRouterGuardrailPatterns(body: string): string | null {
   if (!OPENROUTER_GUARDRAIL_BLOCK.test(body)) return null;
-  const decoded = Schema.decodeUnknownOption(OpenRouterGuardrailBody)(body.trim());
+  const decoded = decodeOpenRouterGuardrailBody(body.trim());
   const metadata = Option.isSome(decoded) ? ("error" in decoded.value ? decoded.value.error : decoded.value) : null;
   let list = "";
   for (const pattern of metadata?.metadata.patterns ?? []) {
@@ -2566,17 +2574,18 @@ const PiErrorWithoutReason = Schema.fromJsonString(
     metadata: Schema.optionalKey(Schema.Struct({ provider_name: Schema.optionalKey(Schema.String) })),
   }),
 );
+const decodePiErrorWithoutReason = Schema.decodeUnknownOption(PiErrorWithoutReason, { onExcessProperty: "error" });
 
 function isUnexplainedRefusal(message: string): boolean {
   const body = /^400\b:?\s*([\s\S]*)$/u.exec(message)?.[1]?.trim();
   if (body === undefined) return false;
   if (PI_NO_BODY.test(body) || PI_GRAMMAR_LIMIT.test(body)) return true;
-  const wrapper = Schema.decodeUnknownOption(PiErrorWithoutReason, { onExcessProperty: "error" })(body);
+  const wrapper = decodePiErrorWithoutReason(body);
   return PI_BARE_REFUSAL.test(Option.isSome(wrapper) ? wrapper.value.message : body);
 }
 
 function piRefusalReason(body: string): string | null {
-  const decoded = Schema.decodeUnknownOption(PiErrorBody)(body.trim());
+  const decoded = decodePiErrorBody(body.trim());
   const text = Option.isSome(decoded)
     ? "error" in decoded.value
       ? typeof decoded.value.error === "string"

@@ -103,9 +103,7 @@ export class ConversationQueries {
   #ensureSearchStateLoaded(): void {
     if (this.#searchStateLoaded) return;
     const row = databaseRow(
-      this.#core.connection
-        .prepare("SELECT backfilled, after_rowid FROM thread_message_search_state WHERE id = 1")
-        .get(),
+      this.#core.statement("SELECT backfilled, after_rowid FROM thread_message_search_state WHERE id = 1").get(),
     );
     if (row) {
       this.#messageSearchBackfilled = requiredNumberColumn(row, "backfilled") === 1;
@@ -115,8 +113,8 @@ export class ConversationQueries {
   }
 
   #saveSearchState(backfilled: boolean, afterRowid: number): void {
-    this.#core.connection
-      .prepare(
+    this.#core
+      .statement(
         `INSERT INTO thread_message_search_state (id, backfilled, after_rowid)
          VALUES (1, ?, ?)
          ON CONFLICT(id) DO UPDATE SET backfilled = excluded.backfilled, after_rowid = excluded.after_rowid`,
@@ -130,8 +128,8 @@ export class ConversationQueries {
   isMessageSearchReady(): boolean {
     this.#ensureSearchStateLoaded();
     if (this.#messageSearchBackfilled) return true;
-    const missing = this.#core.connection
-      .prepare(
+    const missing = this.#core
+      .statement(
         `SELECT 1 FROM projection_thread_messages message
          WHERE message.rowid > ?
            AND NOT EXISTS (
@@ -157,10 +155,9 @@ export class ConversationQueries {
     if (this.#messageSearchBackfilled) return 0;
     const limit = Math.max(1, Math.floor(batchSize));
     return withTransaction(this.#core.connection, () => {
-      const db = this.#core.connection;
       const batch = databaseRows(
-        db
-          .prepare(
+        this.#core
+          .statement(
             `SELECT message.rowid AS message_rowid, message.thread_id, message.message_id
              FROM projection_thread_messages message
              WHERE message.rowid > ?
@@ -182,10 +179,10 @@ export class ConversationQueries {
         return 0;
       }
       const beforeRow = databaseRow(
-        db.prepare("SELECT COALESCE(MAX(search_rowid), 0) AS max_rowid FROM thread_message_search_map").get(),
+        this.#core.statement("SELECT COALESCE(MAX(search_rowid), 0) AS max_rowid FROM thread_message_search_map").get(),
       );
       const beforeMax = beforeRow ? requiredNumberColumn(beforeRow, "max_rowid") : 0;
-      const insertMap = db.prepare(
+      const insertMap = this.#core.statement(
         "INSERT OR IGNORE INTO thread_message_search_map(thread_id, message_id) VALUES (?, ?)",
       );
       let inserted = 0;
@@ -197,14 +194,16 @@ export class ConversationQueries {
         );
       }
       if (inserted > 0) {
-        db.prepare(
-          `INSERT INTO thread_message_search(rowid, text)
-           SELECT fts_map.search_rowid, COALESCE(json_extract(message.message_json, '$.text'), '')
-           FROM thread_message_search_map fts_map
-           JOIN projection_thread_messages message
-             ON message.thread_id = fts_map.thread_id AND message.message_id = fts_map.message_id
-           WHERE fts_map.search_rowid > ?`,
-        ).run(beforeMax);
+        this.#core
+          .statement(
+            `INSERT INTO thread_message_search(rowid, text)
+             SELECT fts_map.search_rowid, COALESCE(json_extract(message.message_json, '$.text'), '')
+             FROM thread_message_search_map fts_map
+             JOIN projection_thread_messages message
+               ON message.thread_id = fts_map.thread_id AND message.message_id = fts_map.message_id
+             WHERE fts_map.search_rowid > ?`,
+          )
+          .run(beforeMax);
       }
       this.#saveSearchState(batch.length < limit, lastRowid);
       return inserted;
@@ -215,8 +214,8 @@ export class ConversationQueries {
     if (!threadId) return { agentId, threadId: null, activeTurnId: null, revision: 0, messages: [] };
     return this.#snapshot(agentId, threadId, () =>
       databaseRows(
-        this.#core.connection
-          .prepare(
+        this.#core
+          .statement(
             `SELECT message_json, status FROM projection_thread_messages
                WHERE thread_id = ? ORDER BY created_at, ordinal, message_id`,
           )
@@ -228,8 +227,8 @@ export class ConversationQueries {
   readTurnConversation(agentId: string, threadId: string, turnId: string): ConversationSnapshot {
     return this.#snapshot(agentId, threadId, () =>
       databaseRows(
-        this.#core.connection
-          .prepare(
+        this.#core
+          .statement(
             `SELECT message_json, status FROM projection_thread_messages
                WHERE thread_id = ? AND turn_id = ? ORDER BY created_at, ordinal, message_id`,
           )
@@ -241,8 +240,8 @@ export class ConversationQueries {
   readLatestTurnId(turnIds: string[]): string | null {
     if (turnIds.length === 0) return null;
     const row = databaseRow(
-      this.#core.connection
-        .prepare(
+      this.#core
+        .statement(
           `SELECT turn_id FROM projection_turns
            WHERE turn_id IN (SELECT value FROM json_each(?))
            ORDER BY started_at DESC, last_event_sequence DESC LIMIT 1`,
@@ -282,8 +281,8 @@ export class ConversationQueries {
 
   readTurnAssistantMessages(agentId: string, turnId: string): ConversationMessage[] {
     const rows = databaseRows(
-      this.#core.connection
-        .prepare(
+      this.#core
+        .statement(
           `SELECT message.message_json FROM projection_turns AS turn
            JOIN projection_threads AS thread ON thread.thread_id = turn.thread_id
            JOIN projection_thread_messages AS message INDEXED BY thread_messages_turn
@@ -352,8 +351,8 @@ export class ConversationQueries {
 
   readSentMessageStats(): SentMessageStats {
     const row = databaseRow(
-      this.#core.connection
-        .prepare(
+      this.#core
+        .statement(
           "SELECT MIN(created_at) AS first_sent_at, COUNT(*) AS sent_count FROM projection_thread_messages WHERE author = 'user' AND item_type IS NOT 'routine'",
         )
         .get(),
@@ -521,16 +520,15 @@ export class ConversationQueries {
     messageIds: readonly string[],
   ): ConversationMessage[] {
     if (!threadId || messageIds.length === 0) return [];
-    const placeholders = messageIds.map(() => "?").join(", ");
     return databaseRows(
-      this.#core.connection
-        .prepare(
+      this.#core
+        .statement(
           `SELECT message_json, status FROM projection_thread_messages
-           WHERE thread_id = ? AND message_id IN (${placeholders})
+           WHERE thread_id = ? AND message_id IN (SELECT value FROM json_each(?))
            AND EXISTS (SELECT 1 FROM projection_threads AS owner WHERE owner.thread_id = projection_thread_messages.thread_id AND owner.agent_id = ?)
-           ORDER BY created_at, ordinal, message_id`,
+           ORDER BY +created_at, ordinal, message_id`,
         )
-        .all(threadId, ...storedMessageIds(this.#core.connection, threadId, messageIds), agentId),
+        .all(threadId, JSON.stringify(storedMessageIds(this.#core.connection, threadId, messageIds)), agentId),
     ).flatMap((row) => decodeConversationMessageJson(requiredStringColumn(row, "message_json"), row.status));
   }
 
