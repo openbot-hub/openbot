@@ -3710,6 +3710,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         listModels: () => this.listModels(),
         hiddenModels: (provider) => this.#hiddenModels?.(provider),
         agentModels: (choice) => this.agentModels(choice),
+        namedAccountModels: (provider, accountId) => this.#namedAccountModels(provider, accountId),
         poolModel: (provider, model) => this.poolModel(provider, model),
         poolsAccount: (provider, accountId) => this.#providers.poolsAccount(provider, accountId),
         providerAccounts: (provider) => this.getStatus().providers?.find((row) => row.id === provider)?.accounts,
@@ -5056,6 +5057,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       .accountModels(agent.provider, agent.providerAccountId)
       .filter((option) => !models.some((model) => model.provider === option.provider && model.id === option.id));
     return own.length ? [...models, ...own] : models;
+  }
+
+  #namedAccountModels(provider: AgentProvider, accountId: string): AgentModelOption[] {
+    const own = this.#accountListConfirmed(provider, accountId)
+      ? this.#providers.listedAccountModels(provider, accountId)
+      : null;
+    return own?.length ? own : this.agentModels({ provider, providerAccountId: accountId });
   }
 
   notifyProviderSettingsChanged(): void {

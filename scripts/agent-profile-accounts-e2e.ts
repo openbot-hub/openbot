@@ -94,7 +94,11 @@ const CATALOG = [
   ...EXTRA_MODELS.map((model, index) => ({ model, displayName: `GPT-6 Extra ${index + 1}` })),
   { model: OTHER_MODEL, displayName: "GPT-6 Sol" },
 ];
-const ACCOUNT_CATALOG = [...CATALOG, { model: ACCOUNT_MODEL, displayName: "GPT-6.1 Sol" }];
+const OWN_SIGN_IN_MODEL = "gpt-6-extra-10";
+const ACCOUNT_CATALOG = [
+  ...CATALOG.filter(({ model }) => model !== OWN_SIGN_IN_MODEL),
+  { model: ACCOUNT_MODEL, displayName: "GPT-6.1 Sol" },
+];
 const ENDPOINT = {
   id: "gateway",
   name: "Gateway",
@@ -1211,7 +1215,7 @@ try {
     const { call, agent } = await createdBy(name, { ...runtime, initialMessage: task });
     if (agent) accountTeammates.push(agent);
     const ranOn = agent ? await waitFor(`${name}'s first turn`, () => firstTaskAccounts(task)[0]) : null;
-    const model = "model" in runtime ? runtime.model : "provider" in runtime ? MODEL : ACCOUNT_MODEL;
+    const model = "model" in runtime ? runtime.model : ACCOUNT_MODEL;
     pass(
       `create_agent runs the first task on the ${account} account: ${name}`,
       call.success &&
@@ -1229,13 +1233,20 @@ try {
     model: ACCOUNT_MODEL,
     providerAccountId: "default",
   });
+  const modelOfOwnSignIn = await createdBy("Model of the own sign-in", {
+    model: OWN_SIGN_IN_MODEL,
+    providerAccountId: second.id,
+  });
   pass(
     "create_agent refuses an account that the provider does not have, or a model that the account does not have, and makes no agent",
     refused(unknownCreateAccount.call, sourceText("error.provider.accountNotFound", { provider: "ChatGPT" })) &&
       refused(otherProviderAccount.call, sourceText("error.provider.accountNotFound", { provider: "Grok" })) &&
       refused(accountWithoutModel.call, "Available models") &&
+      refused(modelOfOwnSignIn.call, "Available models") &&
       store.list().length === agentsBeforeRefusals,
-    [unknownCreateAccount, otherProviderAccount, accountWithoutModel].map(({ call }) => call.text).join("\n"),
+    [unknownCreateAccount, otherProviderAccount, accountWithoutModel, modelOfOwnSignIn]
+      .map(({ call }) => call.text)
+      .join("\n"),
   );
   for (const teammate of [inheritedTeammate.agent, namedTeammate.agent, modelTeammate.agent, ...accountTeammates]) {
     if (!teammate) continue;

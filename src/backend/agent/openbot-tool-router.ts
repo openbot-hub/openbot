@@ -765,6 +765,7 @@ export interface OpenBotToolRouterHooks {
   hiddenModels(provider: AgentProvider): ReadonlySet<string> | undefined;
   agentModels(choice: Pick<AgentModelChoice, "provider" | "providerAccountId">): AgentModelOption[];
   poolModel?(provider: AgentProvider, model: string): AgentModelOption | undefined;
+  namedAccountModels(provider: AgentProvider, accountId: string): AgentModelOption[];
   poolsAccount(provider: AgentProvider, accountId: string | undefined): boolean;
   providerAccounts: ProviderAccountRows;
   providerStatuses(): readonly ProviderStatusRow[];
@@ -5673,9 +5674,7 @@ export class OpenBotToolRouter {
               accountId === undefined
                 ? args
                 : { ...args, provider: accountProvider, model: omitsModel ? caller.model : args.model },
-              accountId === undefined
-                ? listed
-                : this.#hooks.agentModels({ provider: accountProvider, providerAccountId: accountId }),
+              accountId === undefined ? listed : this.#hooks.namedAccountModels(accountProvider, accountId),
               statuses,
               (provider) => this.#hooks.hiddenModels(provider),
               () => this.#hooks.customEndpoints(),

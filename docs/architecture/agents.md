@@ -3354,6 +3354,8 @@ A request can name the account with `providerAccountId`, an id from `list_models
 or of the caller's provider when it names none (#15933). The first task then runs on that account.
 With only an account, the new agent gets the caller's model and effort. OpenBot refuses an account that
 the provider does not have, or a model that the account does not have, before it creates the agent.
+While OpenBot has no confirmed model list of the account, it also accepts the models of the provider's
+own list.
 With pooled accounts, the new agent is pinned to the named account, as with `update_profile`.
 When the caller's provider no longer lists its model, the new agent starts on the user's default only
 when that default is the caller's provider. When it is another provider, when the caller's provider
