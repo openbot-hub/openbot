@@ -3443,6 +3443,80 @@ try {
     });
   }
 
+  for (const answered of [true, false]) {
+    await check(
+      `a move ${answered ? "does not run a teammate's answered request again" : "continues a teammate's open request"}`,
+      async () => {
+        const { agent, second } = await agentWithSecondAccount(answered ? "Answerer" : "Worker");
+        await runCauseEffect(service.updateAgent({ agentId: agent.id, backupModels: accountBackup(second.id) }));
+        const lead = await createCodex(answered ? "Answered Lead" : "Open Lead");
+        const askTeammate = codexTools;
+        assert.ok(askTeammate, "The lead ran a turn.");
+        await rm(heldTurnFile, { force: true });
+        const before = turns().length;
+        const ran = () => turns().slice(before);
+        const { deliveries } = await askTeammate("send_message", {
+          recipientAgentIds: [agent.id],
+          text: "switch-wait-forever switch-wait-held: keep the build running.",
+        });
+        const request = deliveries[0];
+        assert.ok(request, "The request has a delivery.");
+        const started = await waitFor("the teammate's turn", () =>
+          ran().find((turn) => turn.input.includes("switch-wait-held")),
+        );
+        const asked = await waitFor("the request to run", () => {
+          const delivery = mailbox.getDelivery(request.id)?.delivery;
+          return delivery?.status === "running" && delivery.turnId ? delivery : null;
+        });
+        if (answered)
+          await callTool(
+            "send_message",
+            { recipientAgentIds: [lead.id], text: "The answer is 42.", replyToMessageId: asked.messageId },
+            asked.turnId ?? undefined,
+          );
+        writeFileSync(heldTurnFile, "");
+        await waitFor(
+          "the request to end with background work",
+          () =>
+            mailbox.getDelivery(request.id)?.delivery.status === "completed" &&
+            service.getRuntimeSnapshot().backgroundWork?.some((work) => work.agentId === agent.id),
+        );
+        await runCauseEffect(
+          service.startTask({
+            agentId: agent.id,
+            text: "usage-watch: build and watch in the background, then deploy.",
+          }),
+        );
+        await waitFor("the move", () => agentOf(agent.id).providerAccountId === second.id);
+        await waitFor("the old session to end", () => !processRuns(started.pid));
+        await waitFor("the work on the new account to end", () => {
+          const moved = ran().filter((turn) => turn.config !== defaultClaudeConfig);
+          return (
+            moved.length > 0 && service.listQueue(agent.id).deliveries.every(({ status }) => status === "completed")
+          );
+        });
+        assert.equal((await send(agent.id, "What is the state?")).status, "completed");
+        const moved = ran().filter((turn) => turn.config !== defaultClaudeConfig);
+        const again = moved.filter(
+          (turn) => turn.input.includes("Continue the unfinished task") && turn.input.includes("switch-wait-held"),
+        );
+        assert.equal(again.length, answered ? 0 : 1, "Only an open request runs again.");
+        assert.ok(
+          moved.some(
+            (turn) => turn.input.includes("This background work stopped") && turn.input.includes("npm run build"),
+          ),
+          "The agent learns which work stopped.",
+        );
+        const answers = service
+          .listQueue(lead.id)
+          .deliveries.filter(({ sender }) => sender.kind === "agent" && sender.agentId === agent.id);
+        assert.equal(answers.length, answered ? 1 : 2, "A final result follows only an interim reply.");
+        await restart();
+        return { continued: again.length, answers: answers.map(({ text }) => text) };
+      },
+    );
+  }
+
   await check("a refused sign-in keeps the message for a retry on another provider", async () => {
     failing([]);
     writeFileSync(usageWindowFile, "");

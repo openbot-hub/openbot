@@ -752,7 +752,8 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   account out of the pool (#42179).
 - Each move to another provider or account ends all old sessions of the agent, after a running turn. The request
   behind stopped background work goes back in the queue with a list of what stopped, so the agent continues with no
-  new message. In a channel and in a routine thread, the next turn gets the list
+  new message. A teammate's request with a final answer does not run again; an automatic interim reply is not a final
+  answer. In that case, in a channel and in a routine thread, the next turn gets the list
   (`TurnLifecycle.moveBackgroundWork`). After an account is left out, an agent that chose the account itself stays, and
   so does each agent while no account of the pool is ready.
 - Codex keeps the commands of a turn after `turn/interrupt`. So the Stop of a chat turn (`AgentService.interrupt`:

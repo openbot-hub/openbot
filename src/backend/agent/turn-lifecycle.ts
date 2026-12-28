@@ -3341,6 +3341,11 @@ export class TurnLifecycle {
     });
   }
 
+  #awaitsLaterResult(agentId: string, threadId: string, deliveryId: string): boolean {
+    const last = this.#lastResults.get(`${agentId}\u0000${this.#conversation.publicThreadId(agentId, threadId)}`);
+    return last?.interim === true && last.requests.some(({ delivery }) => delivery.id === deliveryId);
+  }
+
   #answeredInTurn(agentId: string, turnId: string, delivery: QueueDelivery): boolean {
     return (
       delivery.sender.kind === "agent" &&
@@ -3435,8 +3440,17 @@ export class TurnLifecycle {
         const continuation = found?.continuations.get(delivery.id);
         if (!continuation) return [];
         const previousTurnIds = [...new Set([...(earlier?.previousTurnIds ?? []), ...continuation.previousTurnIds])];
-        const outcome = earlier?.outcome ? { outcome: earlier.outcome } : {};
-        return [{ deliveryId: delivery.id, continuation: { ...continuation, previousTurnIds, ...outcome } }];
+        const answered = previousTurnIds.some((turnId) => this.#answeredInTurn(agentId, turnId, delivery));
+        const lastReplyId = this.#mailbox.lastReplyId(agentId, delivery.messageId);
+        const onlyInterim =
+          this.#awaitsLaterResult(agentId, threadId, delivery.id) || lastReplyId === earlier?.interimReplyId;
+        const interimReplyId = onlyInterim ? lastReplyId : undefined;
+        if (answered && interimReplyId === undefined) return [];
+        const kept = {
+          ...(earlier?.outcome ? { outcome: earlier.outcome } : {}),
+          ...(interimReplyId ? { interimReplyId } : {}),
+        };
+        return [{ deliveryId: delivery.id, continuation: { ...continuation, previousTurnIds, ...kept } }];
       });
       if (unanswered.length === 0) {
         const earlier = this.#movedWorkNotes.get(snapshot.threadId ?? threadId)?.text;
@@ -7513,6 +7527,7 @@ export class TurnLifecycle {
           ...resume,
           previousTurnIds: [...ids],
           ...(outcome ? { outcome } : {}),
+          ...(earlier?.interimReplyId ? { interimReplyId: earlier.interimReplyId } : {}),
         };
         if (!finishedWork)
           continuation.workSteps = [earlier?.workSteps, resume.workSteps].filter(Boolean).join("\n\n").slice(-6000);
