@@ -3797,7 +3797,11 @@ agent.
   (`chat-link-requests.ts`). A request ends when the user opens another chat or server, or after 10 minutes,
   so a hosted server has time to wake up. A link with no thread opens the main chat. A link to an archived thread
   shows it and does not restore it.
-- The phone app does not open chat links.
+- The phone app gets an `openbot://chat/...` link from the OS (`+native-intent.tsx`, `incoming-links.ts`).
+  `ChatLinkScreen` selects the server and opens the chat or the thread when the phone has a saved copy of
+  the agent or the server is online. When the phone is signed out, the link opens after sign-in. The phone
+  refuses the server ID `local`, because it cannot know which computer made the link. It does not open the
+  `https://openbot.run/app?chat=...` form in the app.
 
 ## Agent templates
 
