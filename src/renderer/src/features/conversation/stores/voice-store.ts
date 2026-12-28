@@ -657,11 +657,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       const message = stoppedHere
         ? `${voiceStopText(stoppedHere)} ${voiceTranscriptionError(error)}`
         : voiceTranscriptionError(error);
-      if (retryable?.earlierText && recordingNotUnderstoodError(error) && !resources.voiceDisposed) {
-        insertTranscript(retryable, retryable.earlierText);
-        retryable = { ...retryable, earlierText: "" };
-      }
-      if (retryable) reportFailure(retryable, message, lasting);
+      if (retryable) reportFailure(withoutHeardText(retryable, error), message, lasting);
       else if (!resources.voiceDisposed && threadKey !== undefined) deps.thread?.reportError(message, { lasting });
       else if (!resources.voiceDisposed) {
         const target = { agentId: targetAgentId, serverId: targetServerId };
@@ -677,6 +673,15 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         deps.setVoicePhase("idle");
       }
     }
+  }
+
+  function withoutHeardText<Recording extends Omit<KeptVoiceRecording, "message">>(
+    recording: Recording,
+    error: unknown,
+  ): Recording {
+    if (!recording.earlierText || !recordingNotUnderstoodError(error) || resources.voiceDisposed) return recording;
+    insertTranscript(recording, recording.earlierText);
+    return { ...recording, earlierText: "" };
   }
 
   function insertTranscript(
@@ -831,7 +836,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     deps.setVoicePhase("transcribing");
     try {
       const rest = await kept.voice.transcribe({ audio: kept.audio }).catch((error: unknown) => {
-        reportFailure({ ...kept, otherLanguage: undefined }, voiceTranscriptionError(error));
+        reportFailure({ ...withoutHeardText(kept, error), otherLanguage: undefined }, voiceTranscriptionError(error));
         return null;
       });
       if (!rest || resources.voiceDisposed) return;
