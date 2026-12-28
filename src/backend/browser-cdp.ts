@@ -2609,7 +2609,12 @@ export class BrowserCdpEngine {
                 win = win.parent;
               }
             }
-            return { open: true, options: [], point: { x: offsetX + hit.cx, y: offsetY + hit.cy } };
+            return {
+              open: true,
+              options: [],
+              role: target.getAttribute('role') || '',
+              point: { x: offsetX + hit.cx, y: offsetY + hit.cy },
+            };
           }
           return {
             open: true,
@@ -2626,6 +2631,13 @@ export class BrowserCdpEngine {
         backendNodeId,
         `function(expected) {
           const root = this.getRootNode();
+          const isVisible = (el) => {
+            if (!el || !el.isConnected || el.hidden) return false;
+            const style = getComputedStyle(el);
+            if (style.display === 'none' || style.visibility === 'hidden') return false;
+            const box = el.getBoundingClientRect();
+            return box.width > 0 && box.height > 0;
+          };
           const byId = (id) => (typeof root?.getElementById === 'function' ? root.getElementById(id) : null) ?? document.getElementById(id);
           const ids = [this.getAttribute('aria-controls'), this.getAttribute('aria-owns')]
             .filter(Boolean)
@@ -2633,24 +2645,28 @@ export class BrowserCdpEngine {
           const containers = ids.length > 0
             ? ids.map(byId).filter(Boolean)
             : Array.from((typeof root?.querySelectorAll === 'function' ? root : document).querySelectorAll('[role="listbox"]'));
+          let open = false;
           let selectedInList = false;
+          let wrongSelected = false;
           for (const owned of containers) {
+            if (isVisible(owned)) open = true;
             for (const node of owned.querySelectorAll('[role="option"], [role="menuitem"]')) {
               const label = (node.getAttribute('aria-label') || node.innerText || node.textContent || '').trim();
               const value = node.getAttribute('data-value') ?? node.getAttribute('value') ?? '';
-              if (label === expected.label && value === expected.value && (node.getAttribute('aria-selected') === 'true' || node.getAttribute('aria-checked') === 'true')) {
-                selectedInList = true;
-                break;
-              }
+              const chosen = node.getAttribute('aria-selected') === 'true' || node.getAttribute('aria-checked') === 'true';
+              if (!chosen) continue;
+              if (label === expected.label && value === expected.value) selectedInList = true;
+              else wrongSelected = true;
             }
           }
+          const inputValue = typeof this.value === 'string' ? this.value.trim() : null;
           const texts = [
-            typeof this.value === 'string' ? this.value : '',
+            inputValue ?? '',
             this.getAttribute('aria-label') || '',
             this.innerText || '',
             this.textContent || '',
           ].map((item) => item.trim()).filter(Boolean);
-          return { selectedInList, texts };
+          return { open, selectedInList, wrongSelected, inputEmpty: inputValue === '', texts };
         }`,
         [expected],
         sessionId,
@@ -2737,15 +2753,18 @@ export class BrowserCdpEngine {
     yield* dispatchMouseClick(send, { x, y }, "left", 1, 0, sessionId, from);
     this.#pointer = { point: { x, y }, sessionId };
 
+    if (located?.role === "menuitem") return;
     const verifySelection = (raw: unknown): boolean => {
       const rec = recordValue(raw);
       if (rec?.selectedInList === true) return true;
+      if (rec?.wrongSelected === true) return false;
       const texts = Array.isArray(rec?.texts) ? rec.texts.filter(isString) : [];
-      return texts.some(
+      const matchedText = texts.some(
         (text) =>
           (picked.option.label !== "" && readBackMatches(text, picked.option.label)) ||
           (picked.option.value !== "" && readBackMatches(text, picked.option.value)),
       );
+      return matchedText || rec?.open !== true || (editable && rec?.inputEmpty === true);
     };
     const verifyUntil = Math.min(deadline ?? Date.now() + 400, Date.now() + 300);
     let confirmed = verifySelection(
@@ -2837,8 +2856,9 @@ export class BrowserCdpEngine {
             }
             return (
               fixedWidthNumeric &&
+              /^\d+$/u.test(actual.trim()) &&
               formatted.replace(/\D/gu, "").length >= 4 &&
-              actual.replace(/\D/gu, "") === formatted.replace(/\D/gu, "")
+              actual.trim() === formatted.replace(/\D/gu, "")
             );
           };
           const first = yield* readVal();

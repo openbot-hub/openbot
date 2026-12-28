@@ -237,6 +237,8 @@ export function rankDatePartChoices(options: readonly ChoiceOption[], iso: strin
       { value: primary, labelOnly: true },
       { value: formatIsoDate(iso, "MMMM"), labelOnly: true },
       { value: formatIsoDate(iso, "MMM"), labelOnly: true },
+      { value: formatIsoDate(iso, "MM"), labelOnly: true },
+      { value: formatIsoDate(iso, "M"), labelOnly: true },
       { value: primary, labelOnly: false },
       { value: formatIsoDate(iso, "MM"), labelOnly: false },
       { value: formatIsoDate(iso, "M"), labelOnly: false },
@@ -244,6 +246,8 @@ export function rankDatePartChoices(options: readonly ChoiceOption[], iso: strin
   } else if (kind === "D") {
     tiers.push(
       { value: primary, labelOnly: true },
+      { value: formatIsoDate(iso, "DD"), labelOnly: true },
+      { value: formatIsoDate(iso, "D"), labelOnly: true },
       { value: primary, labelOnly: false },
       { value: formatIsoDate(iso, "DD"), labelOnly: false },
       { value: formatIsoDate(iso, "D"), labelOnly: false },
@@ -251,6 +255,8 @@ export function rankDatePartChoices(options: readonly ChoiceOption[], iso: strin
   } else if (kind === "Y") {
     tiers.push(
       { value: primary, labelOnly: true },
+      { value: formatIsoDate(iso, "YYYY"), labelOnly: true },
+      { value: formatIsoDate(iso, "YY"), labelOnly: true },
       { value: primary, labelOnly: false },
       { value: formatIsoDate(iso, "YYYY"), labelOnly: false },
       { value: formatIsoDate(iso, "YY"), labelOnly: false },

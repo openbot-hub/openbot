@@ -1427,7 +1427,6 @@ const PAGES: Record<string, string> = {
     <div style="position:relative;margin-top:20px">
       <button id="occluded-trigger" type="button" role="combobox" aria-expanded="true" aria-controls="occluded-list">Pick</button>
       <div id="occluded-list" role="listbox"><div role="option" data-value="cov" style="height:24px">Covered</div></div>
-      <div style="position:fixed;inset:0;pointer-events:auto;z-index:999" id="occluder" hidden></div>
     </div>
     <script>
       const sb = document.getElementById("state-trigger");
