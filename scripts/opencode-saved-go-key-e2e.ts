@@ -225,6 +225,28 @@ async function turnOfNewProcess(accountEnvironment?: Record<string, string>, tex
   return { sentKeys: [...new Set(sentKeys)], reply, error };
 }
 
+async function openFoldersWithOwnGoSettings(): Promise<void> {
+  const client = requireProviderDriver("opencode").createClient(cli, 60_000, {
+    ...NO_PROVIDER_CREDENTIALS,
+    providerStateDirectory: providerState,
+  });
+  clients.push(client);
+  client.start();
+  const folders = {
+    "go-off": { disabled_providers: ["opencode-go"] },
+    "go-blocked": { policies: [{ action: "provider.use", resource: "opencode-go", effect: "deny" }] },
+    "go-address": { provider: { "opencode-go": { options: { baseURL: `http://127.0.0.1:${port}/folder` } } } },
+  };
+  for (const [name, settings] of Object.entries(folders)) {
+    const cwd = join(root, name);
+    await mkdir(cwd);
+    await writeFile(join(cwd, "opencode.json"), JSON.stringify(settings));
+    const opened = await startThread(client, { cwd, model: MODEL });
+    await runTurn(client, opened, { timeoutMs: 40_000, model: MODEL }).catch(() => null);
+  }
+  await runCauseEffect(client.stop());
+}
+
 const report: { passed: boolean; openCodeVersion: string; turns: Record<string, Turn>; storedKeys: string[] } = {
   passed: false,
   openCodeVersion: cli.version,
@@ -270,6 +292,14 @@ try {
   assert.ok(!/sign-in-key|own-old-key/u.test(readFileSync(savedModels, "utf8")), "The saved models have no key.");
   if (process.platform !== "win32")
     assert.equal(statSync(savedModels).mode & 0o777, 0o600, "Only the user can read the saved models.");
+
+  const savedList = readFileSync(savedModels, "utf8");
+  await openFoldersWithOwnGoSettings();
+  assert.equal(
+    readFileSync(savedModels, "utf8"),
+    savedList,
+    "The settings of one folder do not change the saved list.",
+  );
 
   accountServiceDown = true;
   const unreachable = await turnOfNewProcess();

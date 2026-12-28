@@ -8,6 +8,8 @@ export const OPENCODE_ACCOUNT_MODELS_FILE = "saved-models.json";
 export const OPENCODE_ACCOUNT_MODELS_PLUGIN: OpenCodePlugin = {
   id: PLUGIN_ID,
   source: `import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const GO = ${JSON.stringify(OPENCODE_GO_PROVIDER)};
@@ -17,6 +19,21 @@ const DEFAULT_SERVER = "https://opencode.ai/console";
 const ANSWER_LIMIT_MS = 60_000;
 const SECRET_NAME = /authorization|cookie|api[-_]?key|secret|password|token$/iu;
 const SENT_VALUES = new Set(["settings", "headers", "options", "body"]);
+
+const folderSettings = (directory) => {
+  const texts = [];
+  for (let folder = directory; folder !== homedir(); folder = dirname(folder)) {
+    for (const place of [folder, join(folder, ".opencode")])
+      for (const name of ["opencode.json", "opencode.jsonc"])
+        try {
+          texts.push(readFileSync(join(place, name), "utf8"));
+        } catch (error) {
+          if (error.code !== "ENOENT" && error.code !== "ENOTDIR") texts.push(GO);
+        }
+    if (dirname(folder) === folder) break;
+  }
+  return texts;
+};
 
 const withoutSecrets = (value, sent = false) => {
   if (Array.isArray(value)) return value.map((item) => withoutSecrets(item, sent));
@@ -66,20 +83,39 @@ const readSignIn = async (context) => {
     if (!secret) return null;
     const { server = DEFAULT_SERVER, orgID } = credential.metadata ?? {};
     const headers = { authorization: "Bearer " + secret, ...(orgID ? { "x-org-id": orgID } : {}) };
-    return { account: JSON.stringify([connection.id, server, orgID ?? null]), connection, server, headers };
+    return {
+      account: JSON.stringify([connection.id, server, orgID ?? null]),
+      connection,
+      integration: orgID ? ACCOUNT + "#" + orgID : ACCOUNT,
+      server,
+      headers,
+    };
   } catch {
     return null;
   }
 };
 
-const accountHasNoGo = async ({ server, headers }) => {
+const matches = (pattern, value) =>
+  new RegExp("^" + pattern.replace(/[.+^\${}()|[\\]\\\\]/gu, "\\\\$&").replace(/\\*/gu, ".*").replace(/\\?/gu, ".") + "$", "su").test(value);
+
+const blocks = (policies, action, resource) =>
+  policies.findLast((policy) => policy?.action === action && matches(String(policy.resource), resource))?.effect ===
+  "deny";
+
+const accountGivesGo = async ({ server, headers, integration }) => {
   try {
     const address = server.replace(/^https:\\/\\/console\\.opencode\\.ai(?=\\/|$)/u, DEFAULT_SERVER);
     const response = await fetch(address + "/api/v2/config", { headers, signal: AbortSignal.timeout(ANSWER_LIMIT_MS) });
     const answer = await response.json();
-    return response.ok ? !answer?.providers?.[GO] : [401, 403, 404].includes(response.status);
+    if (!response.ok) return [401, 403, 404].includes(response.status) ? false : null;
+    const policies = Array.isArray(answer?.policies) ? answer.policies : [];
+    return (
+      Boolean(answer?.providers?.[GO]) &&
+      !blocks(policies, "provider.use", GO) &&
+      !blocks(policies, "integration.use", integration)
+    );
   } catch {
-    return false;
+    return null;
   }
 };
 
@@ -97,20 +133,21 @@ export default {
     const save = async (info, models, sourceConnection) => {
       const current = await readSignIn(context);
       if (current?.connection.id !== sourceConnection.id) return;
-      const allowed = new Set(
-        (await context.model.list()).data.filter((model) => model.providerID === GO).map((model) => model.id),
-      );
-      const offered = models.filter((model) => allowed.has(model.id));
-      if (offered.length === 0) return forget(current.account);
+      const shown = (await context.model.list()).data.some((model) => model.providerID === GO);
+      if (!shown) {
+        const given = await accountGivesGo(current);
+        if (given === false) forget(current.account);
+        if (!given) return;
+      }
       refusedAccount = null;
-      writeSaved(withoutSecrets({ account: current.account, info, models: offered }));
+      writeSaved(withoutSecrets({ account: current.account, info, models }));
     };
     const check = async (account) => {
       if (checkedAccount === account) return;
       const current = await readSignIn(context);
       if (current?.account !== account) return;
       checkedAccount = account;
-      if (!(await accountHasNoGo(current))) return;
+      if ((await accountGivesGo(current)) !== false) return;
       forget(account);
       await context.provider.reload();
     };
@@ -124,19 +161,21 @@ export default {
 
     await context.provider.transform((providers) => {
       later(followSignIn);
+      const settings = folderSettings(context.location.directory);
       const listed = providers.get(GO);
       if (listed?.sourceConnection) {
         const models = [...listed.models.values()];
-        later(() => save(listed.provider, models, listed.sourceConnection));
+        if (settings.length === 0) later(() => save(listed.provider, models, listed.sourceConnection));
         return;
       }
       if (!signIn || signIn.account === refusedAccount || listed?.provider.settings?.apiKey) return;
       if (providers.list().some((entry) => entry.sourceConnection?.id === signIn.connection.id)) {
-        forget(signIn.account);
+        const { account } = signIn;
+        later(() => check(account));
         return;
       }
       const saved = readSaved();
-      if (saved?.account !== signIn.account) return;
+      if (saved?.account !== signIn.account || settings.some((text) => text.includes(GO))) return;
       providers.add({ info: saved.info, models: saved.models, sourceConnection: signIn.connection });
       later(() => check(saved.account));
     });

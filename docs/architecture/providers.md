@@ -1789,14 +1789,19 @@ own process (no GitHub access, Workspace only) lost the Go models that the share
 OpenCode 2.6.7). With no saved key, OpenBot adds the plugin `openbot-account-models`
 (`opencode-account-models-plugin.ts`):
 
-- After a load from the account, it saves the provider and the models that the account rules allow in
-  `saved-models.json`, next to the plugin. The file has no key. A confined process cannot write it.
+- After a load from the account, it saves the provider and its models in `saved-models.json`, next to
+  the plugin. The file has no key. A confined process cannot write it.
+- All agents share the file, but OpenCode mixes the `opencode.json` of the agent's folder into the
+  provider first. So the plugin does not save in a folder that has its own OpenCode settings, also in a
+  parent folder below the home folder. Without this rule, the Go address of one project got the
+  requests of all agents. In a folder whose settings name `opencode-go`, it adds nothing.
 - When the account's provider is missing, it adds the saved one with its `sourceConnection`. It does so
   only for the same sign-in, account server and workspace, and not when OpenCode reports that the
   sign-in needs the user.
-- The account always wins. A loaded list replaces the saved one. A loaded list with other providers but
-  no Go deletes it. After it adds the saved provider, the plugin asks the account one time with a limit
-  of 60 s. An answer with no Go, or a refusal, deletes the file and removes the provider.
+- Only the account's own answer deletes the file. A loaded list replaces the saved one. When it adds
+  the saved provider, or when Go is missing or hidden after a load, the plugin asks the account one time
+  with a limit of 60 s. An answer with no Go, a rule that blocks Go (`provider.use`,
+  `integration.use`), or a refusal deletes the file and removes the provider.
 
 The first message in such a process still waits for the 4 tries. When OpenCode keeps this list between
 processes, the plugin can go. `scripts/opencode-saved-go-key-e2e.ts` covers it.
