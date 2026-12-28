@@ -12,6 +12,7 @@ import {
   BUG_REPORT_SEVERITIES,
   FEATURE_REQUEST_TYPES,
   FEEDBACK_FINDERS,
+  FEEDBACK_LIMITS,
   FEEDBACK_SURFACES,
 } from "@openbot/contracts/feedback";
 import {
@@ -1059,14 +1060,20 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
       title: z
         .string()
         .min(1)
-        .max(200)
+        .max(FEEDBACK_LIMITS.title)
         .describe("Short summary. For bugs name the operation, symptom and error code. No prefix or private data."),
-      text: z.string().min(1).max(1000).describe("Expected and actual behavior with exact error, or desired feature."),
+      text: z
+        .string()
+        .min(1)
+        .max(FEEDBACK_LIMITS.text)
+        .describe(`Max ${FEEDBACK_LIMITS.text} chars. Expected and actual behavior, exact error, or desired feature.`),
       details: z
         .string()
         .min(1)
-        .max(1000)
-        .describe("Numbered steps taken and last working version if known, or problem the idea solves.")
+        .max(FEEDBACK_LIMITS.text)
+        .describe(
+          `Max ${FEEDBACK_LIMITS.text}. Numbered steps taken, last working version, or problem the idea solves.`,
+        )
         .optional(),
       type: z.enum(FEATURE_REQUEST_TYPES).describe("Ideas only.").optional(),
       area: z.enum(BUG_REPORT_AREAS).optional(),
@@ -1080,7 +1087,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
           "observed for a direct mismatch, reproduced after a safe check, at_risk for a crash or possible lost work.",
         )
         .optional(),
-      operation: z.string().max(80).describe("Exact failed OpenBot tool name without arguments.").optional(),
+      operation: z.string().max(80).describe("Exact failed OpenBot tool name only.").optional(),
       found_by: z.enum(FEEDBACK_FINDERS).optional(),
       surface: z.enum(FEEDBACK_SURFACES).optional(),
       same_as: z.number().int().positive().describe("Comment on the user's own sent issue").optional(),

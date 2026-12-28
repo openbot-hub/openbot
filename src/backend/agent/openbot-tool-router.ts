@@ -680,6 +680,17 @@ function feedbackLimitedNext(limit: { readonly daily: boolean; readonly retryAft
   return `OpenBot did not send it, because ${why}. It can send reports again ${wait}. Tell the user this in one sentence, and give them this link to the same text on GitHub, to check and submit. Do not call send_feedback again before then, and do not send it another way.`;
 }
 
+function feedbackTooLong(fields: Record<"title" | "text" | "details", string>): string | null {
+  const limits = { title: FEEDBACK_LIMITS.title, text: FEEDBACK_LIMITS.text, details: FEEDBACK_LIMITS.text };
+  const problems = (["title", "text", "details"] as const).flatMap((field) =>
+    fields[field].length > limits[field]
+      ? [`${field} has ${fields[field].length} characters. Reduce it to ${limits[field]} characters or fewer.`]
+      : [],
+  );
+  if (problems.length === 0) return null;
+  return `Nothing was sent. ${problems.join(" ")} Keep the most important facts and call send_feedback again.`;
+}
+
 function redactedPhone(phone: FeedbackPhone): FeedbackPhone {
   return {
     platform: phone.platform,
@@ -2461,14 +2472,12 @@ export class OpenBotToolRouter {
     const args = params.arguments;
     if (!isRecord(args) || !isString(args.title) || !isString(args.text))
       throw new Error("title and text must be strings.");
-    const text = (value: unknown) =>
-      isString(value) && value.trim()
-        ? this.#hooks.redactMcp(redactText(value.trim())).slice(0, FEEDBACK_LIMITS.text)
-        : "";
-    const title = this.#hooks
-      .redactMcp(redactText(args.title.replace(/\s+/g, " ").trim()))
-      .slice(0, FEEDBACK_LIMITS.title);
-    if (!title || !text(args.text)) return openBotToolFailure("title and text must not be empty.");
+    const redacted = (value: unknown) =>
+      isString(value) && value.trim() ? this.#hooks.redactMcp(redactText(value.trim())) : "";
+    const title = redacted(args.title.replace(/\s+/g, " "));
+    const text = redacted(args.text);
+    const details = redacted(args.details);
+    if (!title || !text) return openBotToolFailure("title and text must not be empty.");
     const idea = args.kind === "idea";
     if (
       !idea &&
@@ -2482,6 +2491,8 @@ export class OpenBotToolRouter {
             ? "Nothing sent. Help with the current problem. Do not retry or offer a report unless new evidence shows an OpenBot fault or the user explicitly requests one."
             : "Nothing sent. Agent discoveries need verification. Use observed only for a clear OpenBot state mismatch, reproduced for a safe check that confirmed the fault or at_risk for a crash or possible lost work. Use existing evidence. Never repeat a side effect. Otherwise continue helping without a report.",
       });
+    const tooLong = feedbackTooLong({ title, text, details });
+    if (tooLong) return openBotToolFailure(tooLong);
     const agent = this.#requireAgent(senderAgentId);
     const { provider } = agent;
     const providerVersion = this.#hooks.providerVersion(provider) ?? "";
@@ -2492,8 +2503,8 @@ export class OpenBotToolRouter {
         : null;
     const bug = {
       title,
-      description: text(args.text),
-      reproduction: text(args.details),
+      description: text,
+      reproduction: details,
       ...(isOneOf(BUG_REPORT_AREAS, args.area) ? { area: args.area } : {}),
       ...(occurrences !== null
         ? { occurrences }
@@ -2505,8 +2516,8 @@ export class OpenBotToolRouter {
     };
     const feature = {
       title,
-      proposal: text(args.text),
-      problem: text(args.details),
+      proposal: text,
+      problem: details,
       ...(isOneOf(FEATURE_REQUEST_TYPES, args.type) ? { type: args.type } : {}),
     };
     const surface = isOneOf(FEEDBACK_SURFACES, args.surface) ? args.surface : null;

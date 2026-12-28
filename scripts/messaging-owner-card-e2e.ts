@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
   bugReportPlatform,
+  FEEDBACK_LIMITS,
   type Feedback,
   type FeedbackPhone,
   type FeedbackStatus,
@@ -857,6 +858,67 @@ try {
     newReport.text.includes('"sent"') && sent.at(-1)?.sameAs === null,
     newReport.text,
   );
+  await idle();
+
+  const ending = (length: number, end: string) => `${"Word ".repeat(length).slice(0, length - end.length)}${end}`;
+  const { text: textLimit, title: titleLimit } = FEEDBACK_LIMITS;
+  const refuseLong = async (name: string, fields: Record<string, string>, expected: readonly string[]) => {
+    const index = toolLogs().length;
+    const cardsBefore = approvals.length;
+    const reportsBefore = sent.length;
+    await say(`${CALL_MARK} <<ARGS${JSON.stringify({ ...useCase, ...fields })}ARGS>>`);
+    await waitFor(`${name} to get a result or a card`, () => toolLogs()[index] ?? approvals[cardsBefore]);
+    const card = approvals[cardsBefore];
+    if (card) await runCauseEffect(agents.respondToApproval({ requestId: card.requestId, decision: "accept" }));
+    const result = await logged(name, index);
+    pass(
+      `${name}: no card shows, nothing is sent, and the agent gets the length and the limit`,
+      !result.success &&
+        expected.every((part) => result.text.includes(part)) &&
+        approvals.length === cardsBefore &&
+        sent.length === reportsBefore,
+      result.text,
+    );
+    await idle();
+  };
+  await refuseLong(
+    "A report with three long fields",
+    { title: ending(titleLimit + 1, "END"), text: ending(textLimit + 1, "END"), details: ending(1400, "END") },
+    [
+      `title has ${titleLimit + 1}`,
+      `text has ${textLimit + 1}`,
+      "details has 1400",
+      `${textLimit} characters or fewer`,
+    ],
+  );
+  await refuseLong(
+    "A report that is too long after a password is masked",
+    { text: ending(textLimit, "password=ab12cd") },
+    ["text has", `${textLimit} characters or fewer`],
+  );
+  const issueBefore = nextIssue;
+  nextIssue = 9200;
+  const longest = {
+    title: ending(titleLimit, "END-TITLE"),
+    text: ending(textLimit, "END-TEXT"),
+    details: ending(textLimit, "END-DETAILS"),
+  };
+  const longestIndex = toolLogs().length;
+  const longestCard = await nextCard("the card of a report at the limit", () =>
+    say(`${CALL_MARK} <<ARGS${JSON.stringify({ ...useCase, ...longest })}ARGS>>`),
+  );
+  await runCauseEffect(agents.respondToApproval({ requestId: longestCard.requestId, decision: "accept" }));
+  await logged("report at the limit", longestIndex);
+  const longestSent = sent.at(-1);
+  pass(
+    "A report at the limit shows and sends every character",
+    longestSent?.kind === "idea" &&
+      longestSent.title === longest.title &&
+      longestSent.proposal === longest.text &&
+      longestSent.problem === longest.details &&
+      Object.values(longest).every((part) => longestCard.command?.includes(part) === true),
+  );
+  nextIssue = issueBefore;
   await idle();
 
   const familyId = "120363000000000001@g.us";
