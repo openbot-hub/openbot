@@ -2495,6 +2495,63 @@ async function run() {
     );
 
     await reactionStep(
+      "own number direct chat: a note about the agent's own silence reaches no contact, and a real short answer does (#34807)",
+      async () => {
+        const account = messaging.whatsappOverview().accounts[0];
+        assert.ok(account, "No linked number.");
+        const chat = `${MENU_CONTACT}@s.whatsapp.net`;
+        const sentBefore = phone.sent.length;
+        const texts = () =>
+          phone.sent
+            .slice(sentBefore)
+            .flatMap((sent) =>
+              sent.jid === chat && "text" in sent.content && typeof sent.content.text === "string"
+                ? [sent.content.text]
+                : [],
+            );
+        const ask = async (turnId: string, answer: string) => {
+          const asked = message({ chat, text: `question for ${turnId}` });
+          phone.current().receive([asked]);
+          const id = asked.key.id ?? "";
+          await finishMessage(chat, id, turnId, answer);
+          return id;
+        };
+        const notes = [
+          "I ended the turn with no text, as instructed.",
+          "*(Empty output: the request was delegated.)*",
+          "-",
+        ];
+        const answers = [
+          "I ended the turn with no text. The price is 20 euros.",
+          "No answer from the hotel yet, as I said.",
+          "👍",
+        ];
+        try {
+          await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, true));
+          const noteIds: string[] = [];
+          for (const [index, note] of notes.entries()) noteIds.push(await ask(`turn-silence-note-${index}`, note));
+          for (const [index, answer] of answers.entries()) await ask(`turn-short-answer-${index}`, answer);
+          await until(() => texts().includes("👍"), "the last short answer", 30_000);
+          assert.deepEqual(texts(), answers, "The contact got a note about the turn, or lost a real answer.");
+          for (const id of noteIds)
+            assert.ok(
+              !phone.sent.some(
+                (sent) =>
+                  "react" in sent.content && sent.content.react.key?.id === id && sent.content.react.text === "✅",
+              ),
+              "A held note got the done reaction.",
+            );
+          await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, false));
+          await ask("turn-separate-number", "-");
+          await until(() => texts().includes("-"), "the answer of a separate number", 30_000);
+          return { posted: texts() };
+        } finally {
+          await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, account.ownNumber));
+        }
+      },
+    );
+
+    await reactionStep(
       "direct turns: a provider warning after NO_REPLY posts nothing, and a real answer after NO_REPLY is posted (#40796)",
       async () => {
         const chat = `${MENU_CONTACT}@s.whatsapp.net`;
