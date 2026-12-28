@@ -4,7 +4,13 @@ import { itemTypeCountsAsUnread } from "@openbot/contracts/conversation-read";
 import { afterEach, describe, expect, it } from "vitest";
 import { ORDER_KEY_COLUMNS, ORDERED_THREAD_MESSAGES } from "./database/conversation-queries";
 import { refreshThreadOrder } from "./database/thread-message-order";
-import { buildDatabaseAtVersion, healthProblems, latestAppliedVersion, openHarnessDatabase } from "./migration-harness";
+import {
+  buildDatabaseAtVersion,
+  healthProblems,
+  latestAppliedVersion,
+  openHarnessDatabase,
+  schemaVersionsThatChange,
+} from "./migration-harness";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
 
 const databases: DatabaseSync[] = [];
@@ -15,6 +21,12 @@ afterEach(() => {
 const THREAD = "openbot-thread-agent-chief";
 const ORDER_KEYS_VERSION = 40;
 const MIGRATION_VERSION = 92;
+const TABLES = [
+  "projection_threads",
+  "projection_thread_messages",
+  "projection_thread_reads",
+  "projection_thread_read_baselines",
+];
 
 const RELEASED_KEYS = `WITH ranked AS (
   SELECT message_id, created_at, ordinal, NULLIF(turn_id, '') AS turn, CASE
@@ -217,7 +229,7 @@ function expectJoinedOrder(db: DatabaseSync, before: TableRow[]): void {
 }
 
 describe("joined message order migration", () => {
-  it.each(Array.from({ length: MIGRATION_VERSION - 8 }, (_, index) => index + 8))(
+  it.each(schemaVersionsThatChange({ tables: TABLES, from: 8, through: MIGRATION_VERSION - 1 }))(
     "shows a joined message at its own time from schema %i and keeps every message",
     (version) => {
       const db = databaseAt(version);
