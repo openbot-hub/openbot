@@ -539,6 +539,7 @@ interface ActiveTurn {
   sandboxBlockedWarned: boolean;
   sandboxConnectionWarned: boolean;
   unprompted: boolean;
+  endedTasks: readonly ClaudeBackgroundTask[];
   prompt: { requestedId: string | null; message: SDKUserMessage; retries: number } | null;
   messageIds: Set<string>;
   untakenSteerIds: Set<string>;
@@ -854,6 +855,17 @@ function lostBackgroundWork(runtime: ThreadRuntime): LostBackgroundWork | null {
     }),
   ];
   return { tasks, origins };
+}
+
+function backgroundWorkOfCutOwnTurn({
+  activeTurn: turn,
+  config,
+  backgroundRoster,
+  userStoppedTasks,
+}: ThreadRuntime): ClaudeBackgroundTask[] {
+  if (!turn?.unprompted || turn.stopRequested || !config.persistSession || config.profileGeneration) return [];
+  const ended = turn.endedTasks.filter((task) => !backgroundRoster.some(({ id }) => id === task.id));
+  return [...ended, ...backgroundRoster].filter(({ id }) => !userStoppedTasks.has(id));
 }
 
 function lostBackgroundTaskLine(task: ClaudeBackgroundTask, resumable = true): string {
@@ -1523,10 +1535,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const runtimes = this.#threads.clear();
     for (const runtime of runtimes) {
       if (runtime.activeTurn) this.#turnContext.resend(runtime.id);
-      const lost = lostBackgroundWork(runtime);
+      const lostTasks = lostBackgroundWork(runtime)?.tasks ?? backgroundWorkOfCutOwnTurn(runtime);
       runtime.input.close();
       runtime.query.close();
-      if (lost) rememberBackgroundStop(runtime.id, cause, lost.tasks);
+      rememberBackgroundStop(runtime.id, cause, lostTasks);
       if (runtime.activeTurn || runtime.backgroundTasks === 0) continue;
       for (const change of stopSubagents(runtime.subagents, new Date().toISOString()))
         this.#emitSubagents(runtime, change);
@@ -1625,7 +1637,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   }
 
   runsBackgroundWork(): boolean {
-    return [...this.#threads.ids()].some((id) => Boolean(this.#threads.get(id)?.backgroundTasks));
+    return [...this.#threads.ids()].some((id) => {
+      const thread = this.#threads.get(id);
+      return thread !== undefined && (thread.backgroundTasks > 0 || thread.awaitsResultTurn);
+    });
   }
 
   turnsWithOpenWork(): string[] {
@@ -4112,6 +4127,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       sandboxBlockedWarned: false,
       sandboxConnectionWarned: false,
       unprompted,
+      endedTasks: unprompted ? runtime.unreportedTasks : [],
       prompt: null,
       messageIds: new Set<string>(),
       untakenSteerIds: new Set<string>(),

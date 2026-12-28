@@ -1346,7 +1346,11 @@ update wait, as a restart the user asked for waits, before anything is downloade
 wait as a `downloading` runtime with no progress and the message `status.provider.updateWaiting`;
 its Cancel aborts the wait. The wait does not hold new turns, so one long turn does not stop the
 other agents of the provider; the update runs at the first moment with no turn. The check that finds
-that moment also starts the hold, in one step. No turn may start on that provider until the new client is ready: the drain
+that moment also starts the hold, in one step. Background work also makes the update wait, for 4 hours at
+most (`PROVIDER_BACKGROUND_WORK_WAIT_MS`). For Claude, this includes the time between the end of the last
+background task and the turn that Claude starts to report it (`awaitsResultTurn`, #22005). If that turn does
+not come, the idle release closes the thread after 5 minutes and the wait ends. When an update still cuts
+such a turn, the next message tells the agent which work it lost. No turn may start on that provider until the new client is ready: the drain
 scheduler skips an agent whose provider reports `isReplacingCli`, before it can reschedule the
 delivery, and `onProviderResumed` schedules the held deliveries when the replacement ends, after a
 failure as well as after a success.
