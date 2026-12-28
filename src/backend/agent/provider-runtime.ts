@@ -92,7 +92,7 @@ import { isPythonKimiCli, type SignInRegion } from "../kimi-region";
 import { KimiSignInRenewal } from "../kimi-sign-in-renewal";
 import { readKimiUsage } from "../kimi-usage";
 import { McpHandoffLog } from "./../mcp-handoff-log";
-import { grokMcpServerName, providerMcpServerName } from "./../mcp-provider-shapes";
+import { devinMcpServerName, grokMcpServerName, providerMcpServerName } from "./../mcp-provider-shapes";
 import { customProvidersOn, openCodeSignInMessage } from "./../opencode-config";
 import { readOpenCodeGoUsage } from "./../opencode-usage";
 import type { ProcessConfinement } from "../process-confinement";
@@ -6644,8 +6644,11 @@ export class ProviderRuntime implements ProviderPort {
     const word = (text: string) => bounded(text, "(?<![\\w-])", "(?![\\w-])");
     const named = (name: string) => {
       const given = providerMcpServerName(name);
+      const devinName = devinMcpServerName(given);
       return (
-        (name !== "" && word(name)) || (/[A-Za-z0-9]/u.test(given) && (word(given) || word(grokMcpServerName(given))))
+        (name !== "" && word(name)) ||
+        (devinName !== given && word(devinName)) ||
+        (/[A-Za-z0-9]/u.test(given) && (word(given) || word(grokMcpServerName(given))))
       );
     };
     const config = configs.find((row) => named(row.name));

@@ -474,8 +474,21 @@ export function acpMcpServerName(
   return own.includes(renamed) || isReservedMcpServerName(renamed) ? name : renamed;
 }
 
+function joinUnderscores(name: string): string {
+  return name.replace(/_{2,}/gu, "_").replace(/_+$/u, "");
+}
+
+const DEVIN_NAME_HASH_LENGTH = 8;
+
+export function devinMcpServerName(name: string): string {
+  const joined = joinUnderscores(name);
+  if (joined === name) return name;
+  const hash = createHash("sha256").update(name).digest("hex").slice(0, DEVIN_NAME_HASH_LENGTH);
+  return `${joined || "server"}_${hash}`;
+}
+
 export function grokMcpServerName(name: string): string {
-  const joined = name.replace(/_{2,}/gu, "_").replace(/_+$/u, "");
+  const joined = joinUnderscores(name);
   if (joined === "") return "server";
   return /^[A-Za-z_]/u.test(joined) ? joined : `_${joined}`;
 }

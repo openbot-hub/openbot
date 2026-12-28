@@ -28,7 +28,7 @@ import {
   hermesReplyFailure,
 } from "./hermes-turn-failure";
 import { type InventedPromptMatch, matchAntigravityPrompt } from "./invented-prompt";
-import { grokMcpServerName } from "./mcp-provider-shapes";
+import { devinMcpServerName, grokMcpServerName } from "./mcp-provider-shapes";
 import { isRecord, type ThreadItem } from "./protocol";
 import { type AcpOwnWork, VIBE_OWN_WORK } from "./vibe-background-work";
 
@@ -966,6 +966,7 @@ export const DEVIN_ACP_FLAVOR: AcpFlavor = {
     error.code === -32016 ? isRecord(error.data) && error.data["cognition.ai/errorKind"] === "session_not_found" : null,
   steerByPromptCapability: "cognition.ai/midTurnPrompts",
   unloadableOnBareRestoreError: true,
+  mcpServerName: devinMcpServerName,
   mcpToolCallLimitMs: 120_000,
   compactsItself: true,
   turnStallMs: DEVIN_TURN_STALL_MS,
@@ -1211,6 +1212,7 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
   "cursor-agent": { ...CUSTOM_ACP_FLAVOR, trustFolder: trustCursorFolder, turnStallMs: CURSOR_TURN_STALL_MS },
   devin: {
     ...CUSTOM_ACP_FLAVOR,
+    mcpServerName: devinMcpServerName,
     mcpToolCallLimitMs: 120_000,
     compactsItself: true,
     turnStallMs: DEVIN_TURN_STALL_MS,
