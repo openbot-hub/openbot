@@ -45,6 +45,7 @@ const PROBE_TIMEOUT_MS = 8_000;
 const TRANSCRIPTION_TIMEOUT_MS = 120_000;
 const TRANSCRIPTION_TIMEOUT_PER_AUDIO_SECOND_MS = 1_000;
 const WAV_BYTES_PER_SECOND = 32_000;
+const WAV_HEADER_BYTES = 44;
 const SPEECH_TIMEOUT_MS = 120_000;
 const LIST_BODY_LIMIT = 1024 * 1024;
 const SPEECH_BODY_LIMIT = 32 * 1024 * 1024;
@@ -293,7 +294,7 @@ export function transcribeRecording(
       return new VoiceOperationError({ cause: new Error(failure.message) });
     }),
     Effect.flatMap((result) => {
-      const audioSeconds = wav.byteLength / WAV_BYTES_PER_SECOND;
+      const audioSeconds = Math.max(0, wav.byteLength - WAV_HEADER_BYTES) / WAV_BYTES_PER_SECOND;
       if (!isDenseRepeatLoop(result.text, audioSeconds)) return Effect.succeed(result);
       logger.info(`${caller.label} transcription of ${audioSeconds.toFixed(1)}s gave only a repeat loop.`);
       return Effect.fail(new VoiceOperationError({ cause: new Error(sourceText("error.voice.notUnderstood")) }));

@@ -41,6 +41,7 @@ const WHISPER_TOKENS_PER_SECOND = 15;
 const WHISPER_MAXIMUM_TOKENS = 224;
 const TOKEN_LIMIT_SHARE = 0.9;
 const REPEAT_LOOP_COMPRESSION_RATIO = 2.4;
+const LONGEST_LOOP_CHECK_SECONDS = 60;
 const MAXIMUM_LETTERS_PER_SECOND = 12;
 const SHORT_AUDIO_SECONDS = 10;
 const SHORT_AUDIO_MAXIMUM_LETTERS_PER_SECOND = 10;
@@ -470,6 +471,7 @@ function isRepeatLoop({ text, tokens }: Decoded, samples: number): boolean {
 }
 
 function isDenseRepeatLoop(text: string, audioSeconds: number): boolean {
+  if (audioSeconds > LONGEST_LOOP_CHECK_SECONDS) return false;
   const letters = Array.from(text).filter((character) => /[\p{L}\p{N}]/u.test(character)).length;
   const lettersPerSecond =
     audioSeconds <= SHORT_AUDIO_SECONDS ? SHORT_AUDIO_MAXIMUM_LETTERS_PER_SECOND : MAXIMUM_LETTERS_PER_SECOND;
