@@ -292,6 +292,9 @@ const MINIMAX_CALLS = [
 const MINIMAX_IN_TEXT = [
   `The format is:\n\`\`\`\n${minimaxCalls(MINIMAX_SHELL.replaceAll("```", ""))}\n\`\`\``,
   `Each tag starts with ${MINIMAX}`,
+  `A call starts with ${MINIMAX}<invoke name="x"> and ends with ${MINIMAX}</invoke>`,
+  `The log has this line:\n- ${minimaxInvoke("read", "path", "a.ts")}`,
+  `The log has this line:\n> ${minimaxInvoke("read", "path", "a.ts")}`,
   `\`${minimaxInvoke("read", "path", "a.ts")}\``,
   `${minimaxInvoke("read", "path", "a.ts")}\nThe answer is 42.`,
   `${minimaxInvoke("read", "path", "a.ts")}\nThe answer is 42.\n${minimaxInvoke("read", "path", "a.ts")}`,

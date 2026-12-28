@@ -32,6 +32,7 @@ const COMPACTED_CALL_NAME = /^\[Assistant tool call\]:[ \t]*[\w.-]+\(/u;
 export const MINIMAX_MARKER = "]<]minimax[>[";
 const MINIMAX_INVOKE = `${MINIMAX_MARKER}<invoke `;
 const MINIMAX_INVOKE_END = `${MINIMAX_MARKER}</invoke>`;
+const MINIMAX_INVOKE_HEAD = /^<invoke [^<>]*>\s*$/u;
 const MINIMAX_CALLS = `${MINIMAX_MARKER}<tool_call>`;
 const MINIMAX_CALLS_END = `${MINIMAX_MARKER}</tool_call>`;
 const STARTS_WITH_TAG = new RegExp(String.raw`^</?(?:[\w.:-]*$|[|｜]|${TAG_NAME})`, "u");
@@ -162,11 +163,17 @@ function minimaxCallsStart(answer: string): number | null {
   const starts = [MINIMAX_CALLS, MINIMAX_INVOKE].map((opening) => prose.indexOf(opening)).filter((at) => at !== -1);
   if (starts.length === 0) return null;
   const start = Math.min(...starts);
+  const line = answer.slice(answer.lastIndexOf("\n", start - 1) + 1, start);
+  if (line.trim() !== "" && line.replace(LINE_MARKS, "") === "") return null;
   const calls = answer.slice(start).replace(MINIMAX_CALLS, "").trimEnd();
   const body = calls.endsWith(MINIMAX_CALLS_END) ? calls.slice(0, -MINIMAX_CALLS_END.length) : calls;
   const invokes = body.split(MINIMAX_INVOKE_END);
   if (invokes.pop()?.trim() !== "" || invokes.length === 0) return null;
-  return invokes.every((invoke) => invoke.trimStart().startsWith(MINIMAX_INVOKE)) ? start : null;
+  const isInvoke = (invoke: string) => {
+    const [before, head] = invoke.split(MINIMAX_MARKER, 2);
+    return before?.trim() === "" && head !== undefined && MINIMAX_INVOKE_HEAD.test(head);
+  };
+  return invokes.every(isInvoke) ? start : null;
 }
 
 export function mayStartToolText(prefix: string): boolean {
