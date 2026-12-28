@@ -2480,9 +2480,10 @@ When that turn of Middle fails, Lead gets the blocked note (`answerFailedRequest
 person ends the wait with no note, so that no agent starts that work again. Lead always gets Middle's texts
 for earlier answers (`relayHeldAnswers`).
 Requests can form a cycle when a request joined a running turn of its recipient, for example with **Steer**:
-then an answer to one request gives a result that starts the next one. So OpenBot follows the answer back through
-the automatic results that led to it. When it finds a result that it already passed on for the same request, it
-sends no new one (`#comesFromPassedOnResult`, #43915). An answer from another source still goes to the agent that asked.
+then an answer to one request gives a result that starts the next one. So OpenBot follows each answer that a result
+reports back through the automatic results and failure notes that led to it. When all of them come from a result that
+it already passed on for the same request, it sends no new one (`#comesFromPassedOnResult`, #43915). An answer from
+another source still goes to the agent that asked, also when one turn reads both.
 `turnStartedAt` and `lastActivityAt` come from the provider
 notifications that `TurnLifecycle` sees; they are in memory only, so after a restart
 `lastActivityAt` falls back to the newest message for the agent. OpenBot does not record which

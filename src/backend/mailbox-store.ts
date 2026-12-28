@@ -2031,34 +2031,45 @@ export class MailboxStore {
   #releasedResults(agentId: string, requests: readonly AgentRequest[], answerIds: readonly string[]): HandedOnResult[] {
     const handedOn = this.#handedOnCheck();
     return [...new Map(requests.map((request) => [request.id, request])).values()]
-      .filter(
-        (request) =>
-          !handedOn({ recipientAgentId: agentId, messageId: request.id }) &&
-          !this.heldByTask(agentId, request.id) &&
-          !this.#comesFromPassedOnResult(agentId, request.id, answerIds),
-      )
+      .filter(({ id }) => !handedOn({ recipientAgentId: agentId, messageId: id }) && !this.heldByTask(agentId, id))
       .map(({ id, sender }) => ({
         requestId: id,
         requesterId: sender.agentId,
         heldTurnIds: this.#heldAnswerTurnIds(agentId, id, sender.agentId),
-      }));
+      }))
+      .filter(({ requestId, heldTurnIds }) => {
+        const heldAnswerIds = heldTurnIds.flatMap((turnId) => this.#messageIdsOfTurn(agentId, turnId));
+        return !this.#comesFromPassedOnResult(agentId, requestId, [...answerIds, ...heldAnswerIds]);
+      });
   }
 
   #comesFromPassedOnResult(agentId: string, requestId: string, answerIds: readonly string[]): boolean {
-    const sourceTurnIds = this.#sourceTurnIds();
     const behind = new Set(answerIds);
     for (const id of behind) {
       const message = this.#messageById(id);
-      const turnId = sourceTurnIds.get(id);
-      if (!message || !turnId || !isTeammateReply(message)) continue;
+      if (!message || !isTeammateReply(message)) return false;
       const { sender, replyToMessageId } = message;
-      if (this.#state.idempotency[`${AUTO_RESULT_KEY_PREFIX}${turnId}:${replyToMessageId}`] !== id) continue;
-      const readIds = this.#deliveriesOfTurn(sender.agentId, turnId).map(({ messageId }) => messageId);
-      const passedOn = readIds.length > 0 && !readIds.includes(replyToMessageId);
-      if (passedOn && sender.agentId === agentId && replyToMessageId === requestId) return true;
+      const turnId = this.#turnOfAutomaticReply(sender.agentId, id, replyToMessageId);
+      const readIds = turnId === undefined ? [] : this.#messageIdsOfTurn(sender.agentId, turnId);
+      if (readIds.length === 0 || readIds.includes(replyToMessageId)) return false;
+      if (sender.agentId === agentId && replyToMessageId === requestId) continue;
       for (const readId of readIds) behind.add(readId);
     }
-    return false;
+    return true;
+  }
+
+  #turnOfAutomaticReply(agentId: string, messageId: string, requestId: string): string | undefined {
+    const sentWith = (key: string) => this.#state.idempotency[key] === messageId;
+    const turnId = this.#sourceTurnIds().get(messageId);
+    if (turnId) return sentWith(`${AUTO_RESULT_KEY_PREFIX}${turnId}:${requestId}`) ? turnId : undefined;
+    const failed = this.#deliveriesFor(agentId).find(
+      (delivery) => delivery.turnId !== null && sentWith(failedLaterTurnKey(delivery.turnId, requestId)),
+    );
+    return failed?.turnId ?? undefined;
+  }
+
+  #messageIdsOfTurn(agentId: string, turnId: string): string[] {
+    return this.#deliveriesOfTurn(agentId, turnId).map(({ messageId }) => messageId);
   }
 
   #heldAnswerTurnIds(agentId: string, requestId: string, requesterId: string): string[] {
@@ -4176,8 +4187,7 @@ export class MailboxStore {
     if (!delivery || !outcome || request?.sender.kind !== "agent" || request.channelId) return [];
     const teammateId = delivery.recipientAgentId;
     const { turnId } = delivery;
-    const noteKey = (requestId: string) =>
-      `${FAILED_REQUEST_KEY_PREFIX}${turnId?.replaceAll(":", "-") ?? `start-${teammateId}`}-${requestId}`;
+    const noteKey = (requestId: string) => failedLaterTurnKey(turnId ?? `start-${teammateId}`, requestId);
     if (isAnswer(request)) {
       const handedOn = this.handedOnResults(teammateId, [request.id]).filter(
         ({ requestId, requesterId: askingId }) =>
@@ -6792,6 +6802,10 @@ function deliveryRan(delivery: StoredDelivery): boolean {
 
 function sameIdempotencyMark(left: IdempotencyMark, right: IdempotencyMark): boolean {
   return left.source === right.source && left.revision === right.revision;
+}
+
+function failedLaterTurnKey(turnId: string, requestId: string): string {
+  return `${FAILED_REQUEST_KEY_PREFIX}${turnId.replaceAll(":", "-")}-${requestId}`;
 }
 
 function sourceTurnIdOfKey(key: string): string | undefined {
