@@ -175,6 +175,7 @@ import {
   isBalanceDiagnostic,
   isCodexAccountSettingsFailure,
   isGeminiAccountDisabled,
+  isGeminiLocationRefusal,
   isImageCountDiagnostic,
   isLastingGeminiRefusal,
   isPlanLimitDiagnostic,
@@ -6706,6 +6707,7 @@ export class TurnLifecycle {
           const temporary =
             !refused &&
             !limited &&
+            !isGeminiLocationRefusal(running?.client.provider, reportedError ?? "") &&
             (tokenRefused || (failureCause !== undefined && TEMPORARY_REQUEST_CAUSES.has(failureCause)));
           const evidence = turnEvidence(snapshot.messages, turnId, trace, subagents?.subagents, (text) =>
             redactText(this.#hooks.redactMcp(text)),

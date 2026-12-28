@@ -86,6 +86,8 @@ export const messages = {
     "Google hat die Gemini-Anmeldung für diese Anfrage nicht akzeptiert.",
   "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini hat den gespeicherten API-Schlüssel abgelehnt.",
   "status.agent.modelSwitchCauseGeminiVerification": "Google muss dein Konto bestätigen, bevor Gemini antworten kann.",
+  "status.agent.modelSwitchCauseGeminiLocation":
+    "Google lässt Gemini am Netzwerkstandort des Computers, auf dem dieser Agent läuft, nicht arbeiten.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} hat den Durchlauf ohne Antwort beendet. Zu {model} gewechselt.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} hat kein Guthaben mehr. Zu {model} gewechselt. Um es wieder zu nutzen, lade Guthaben auf und wähle es dann aus.",

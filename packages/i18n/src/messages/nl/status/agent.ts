@@ -81,6 +81,8 @@ export const messages = {
     "Google heeft de Gemini-aanmelding voor dit verzoek niet geaccepteerd.",
   "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini heeft de opgeslagen API-sleutel geweigerd.",
   "status.agent.modelSwitchCauseGeminiVerification": "Google moet je account verifiëren voordat Gemini kan antwoorden.",
+  "status.agent.modelSwitchCauseGeminiLocation":
+    "Google staat Gemini niet toe vanaf de netwerklocatie van de computer waarop deze agent draait.",
   "status.agent.modelSwitchedForNoAnswer":
     "{previous} beëindigde de beurt zonder antwoord. Overgeschakeld naar {model}.",
   "status.agent.modelSwitchedForSpentBalance":

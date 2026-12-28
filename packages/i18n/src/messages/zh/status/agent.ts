@@ -67,6 +67,7 @@ export const messages = {
   "status.agent.modelSwitchCauseGeminiSignInRefused": "Google 未接受此请求的 Gemini 登录。",
   "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini 拒绝了已保存的 API 密钥。",
   "status.agent.modelSwitchCauseGeminiVerification": "Gemini 回答前，Google 需要验证你的账号。",
+  "status.agent.modelSwitchCauseGeminiLocation": "Google 不允许在运行此助手的电脑所在的网络位置使用 Gemini。",
   "status.agent.modelSwitchedForNoAnswer": "{previous} 结束本轮对话时没有给出回答。已切换到 {model}。",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} 的额度已用完。已切换到 {model}。要再次使用它，请添加额度，然后选择它。",

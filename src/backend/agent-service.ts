@@ -433,6 +433,7 @@ import {
   geminiAppealLink,
   isBalanceDiagnostic,
   isGeminiAccountDisabled,
+  isGeminiLocationRefusal,
   isLastingGeminiRefusal,
   isPlanLimitDiagnostic,
   providerResetDelayMs,
@@ -2688,7 +2689,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 const cause =
                   failed && isGeminiAccountDisabled(selected.provider, failed.message)
                     ? "permission"
-                    : (failed?.causeCode ?? "unknown");
+                    : failed && !isGeminiLocationRefusal(selected.provider, failed.message)
+                      ? failed.causeCode
+                      : "unknown";
                 const connectionFailed =
                   certificateFailure && (cause === "provider_unavailable" || cause === "unknown");
                 const shown =
@@ -13033,6 +13036,7 @@ const MODEL_SWITCH_CAUSES = [
   ["error.provider.antigravitySignInRefused", "status.agent.modelSwitchCauseGeminiSignInRefused"],
   ["error.provider.geminiKeyRefused", "status.agent.modelSwitchCauseGeminiKeyRefused"],
   ["error.provider.geminiVerificationRequired", "status.agent.modelSwitchCauseGeminiVerification"],
+  ["error.provider.antigravityLocationUnsupported", "status.agent.modelSwitchCauseGeminiLocation"],
 ] as const satisfies readonly (readonly [keyof SourceMessages, keyof SourceMessages])[];
 
 function modelSwitchCause(failure: string, failedProvider: string): string | null {

@@ -410,6 +410,12 @@ export function isGeminiAccountDisabled(provider: string | undefined, message: s
   );
 }
 
+export const GEMINI_LOCATION_UNSUPPORTED = /\bUser location is not supported\b/iu;
+
+export function isGeminiLocationRefusal(provider: string | undefined, message: string): boolean {
+  return provider === "antigravity" && GEMINI_LOCATION_UNSUPPORTED.test(message);
+}
+
 export function isLastingGeminiRefusal(provider: string | undefined, message: string): boolean {
   return isGeminiLicenseRefusal(provider, message) || isGeminiAccountDisabled(provider, message);
 }
