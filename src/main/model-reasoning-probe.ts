@@ -34,10 +34,17 @@ const ollamaEfforts = Effect.fn("ModelReasoningProbe.ollamaEfforts")(function* (
   root: string,
   headers: Headers,
   models: readonly string[],
-): Effect.fn.Return<EndpointEfforts | null, OllamaUnknown> {
+): Effect.fn.Return<EndpointAnswer | null, OllamaUnknown> {
   const found = yield* ollamaCapabilities(root, headers, models);
   return (
-    found && new Map([...found].flatMap(([model, shown]) => (shown.includes("thinking") ? [] : [[model, []] as const])))
+    found && {
+      efforts: new Map(
+        [...found].flatMap(([model, { capabilities }]) =>
+          capabilities.includes("thinking") ? [] : [[model, []] as const],
+        ),
+      ),
+      replacesSaved: [...found.values()].some(({ fromRealOllama }) => fromRealOllama),
+    }
   );
 });
 
@@ -79,7 +86,7 @@ const probeEndpointEfforts: ReasoningProbe = Effect.fn("ModelReasoningProbe.prob
             headers,
             models.map(({ id }) => id),
           ).pipe(Effect.catch(undefinedWhenRefused));
-    if (ollama) return { efforts: ollama, replacesSaved: true };
+    if (ollama) return ollama;
     const unsaved = models.filter((model) => model.reasoningEfforts === undefined).map(({ id }) => id);
     const listed =
       unsaved.length > 0 ? yield* listedEfforts(target, unsaved).pipe(Effect.catch(undefinedWhenRefused)) : null;
@@ -122,7 +129,7 @@ export function createModelReasoningSupport(source: () => readonly CustomProvide
   let known = new Map<string, EndpointAnswer>();
   let latest = 0;
   const key = (provider: CustomProviderConfig) => `${provider.id}\n${provider.baseUrl}`;
-  const comparable = ({ efforts } = NO_ANSWER) => JSON.stringify([...efforts].sort());
+  const comparable = ({ efforts, replacesSaved } = NO_ANSWER) => JSON.stringify([replacesSaved, [...efforts].sort()]);
   return {
     configs: () =>
       source().map((provider) => {
