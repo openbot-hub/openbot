@@ -345,6 +345,23 @@
   line-height: var(--openbot-leading-xs);
 }
 
+.message-preview-table-pages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
+  margin-top: var(--openbot-space-2);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.message-preview-table-page-buttons {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-0-5);
+}
+
 .message-chart-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -401,12 +418,23 @@
   text-align: start;
 }
 
-.message-stat-head-button {
+.ui-button.message-stat-head-button {
+  width: 100%;
+  height: auto;
+  min-height: 0;
   padding: 0;
   border: 0;
+  border-radius: var(--openbot-radius-sm);
+  align-items: flex-start;
+  justify-content: flex-start;
+  white-space: normal;
   background: transparent;
   font: inherit;
   cursor: pointer;
+}
+
+.ui-button.message-stat-head-button:hover:not(:disabled) {
+  background: transparent;
 }
 
 .message-stat-label {

@@ -112,6 +112,26 @@ describe("native interactive chat charts, stats, and tables", () => {
     expect(typelessViews?.type).toBe("bar");
     expect(typelessViews?.views).toHaveLength(2);
 
+    const waterfallViews = parseChatChart(
+      [
+        "type: bar",
+        "variant: waterfall",
+        "views: true",
+        "scenario,Item,Change,Balance",
+        "Base,Start,,100",
+        "Base,Sales,40,",
+        "Base,End,,140",
+        "High,Start,,200",
+        "High,Sales,90,",
+        "High,End,,290",
+      ].join("\n"),
+    );
+    expect(waterfallViews?.views?.[0]?.plot?.kind).toBe("waterfall");
+    expect(waterfallViews?.views?.[1]?.plot?.kind).toBe("waterfall");
+    if (waterfallViews?.views?.[1]?.plot?.kind === "waterfall") {
+      expect(waterfallViews.views[1].plot.intervals[0]?.to).toBe(200);
+    }
+
     const bracketStats = parseDashboardStats("99% | SLA | steady | good | trend: [98%, 99%, 99.5%]");
     expect(bracketStats[0]?.trend).toEqual([98, 99, 99.5]);
   });

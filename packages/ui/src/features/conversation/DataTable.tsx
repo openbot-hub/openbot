@@ -1,7 +1,7 @@
 import { parseInlineSparkline } from "@openbot/contracts/chat-chart";
 import { markdownInlinePlainText } from "@openbot/contracts/markdown-preview-text";
 import { Button, Input } from "@openbot/ui";
-import type { JSX } from "@solidjs/web";
+import { Dynamic, type JSX } from "@solidjs/web";
 import type { Tokens } from "marked";
 import { createMemo, createSignal, createUniqueId, For, onCleanup, Show } from "solid-js";
 import { ScrollEdges } from "../../components/ScrollEdges";
@@ -15,7 +15,7 @@ type SortDirection = "asc" | "desc";
 type SortState = Readonly<{ column: number; direction: SortDirection }>;
 
 const FILTER_MIN_ROWS = 6;
-const CURRENCY_OR_PERCENT = /^[$€£¥+\s]*([-+]?\d[\d,\s]*(?:\.\d+)?)\s*%?$/u;
+const CURRENCY_OR_PERCENT = /^([-+]?)\s*[$€£¥]?\s*([-+]?\d[\d,\s]*(?:\.\d+)?)\s*%?$/u;
 
 function comparableNumber(text: string): number | null {
   const spark = parseInlineSparkline(text);
@@ -25,8 +25,11 @@ function comparableNumber(text: string): number | null {
   const direct = Number(trimmed);
   if (Number.isFinite(direct)) return direct;
   const match = CURRENCY_OR_PERCENT.exec(trimmed);
-  if (!match?.[1]) return null;
-  const parsed = Number(match[1].replaceAll(",", "").replaceAll(" ", ""));
+  if (!match?.[2]) return null;
+  const lead = match[1] ?? "";
+  const body = match[2].replaceAll(",", "").replaceAll(" ", "");
+  if (lead !== "" && (body.startsWith("-") || body.startsWith("+"))) return null;
+  const parsed = Number(`${lead}${body}`);
   return Number.isFinite(parsed) ? parsed : null;
 }
 
@@ -57,17 +60,18 @@ function SparklineCell(props: { text: string; title: string; syncId: string }) {
   });
   const formatValue = (value: number) => format.number(value, { maximumFractionDigits: 2 });
   return (
-    <Show when={Sparkline && parsed()}>
-      {(spark) => (
+    <Show when={parsed() && Sparkline}>
+      {(sparkline) => (
         <div class="message-data-table-sparkline">
-          {Sparkline?.({
-            data: points(),
-            title: props.title,
-            variant: spark().variant,
-            color: tone(),
-            formatValue,
-            syncId: props.syncId,
-          })}
+          <Dynamic
+            component={sparkline()}
+            data={points()}
+            title={props.title}
+            variant={parsed()?.variant ?? "line"}
+            color={tone()}
+            formatValue={formatValue}
+            syncId={props.syncId}
+          />
         </div>
       )}
     </Show>
@@ -86,7 +90,6 @@ export function DataTable(props: {
   const [sort, setSort] = createSignal<SortState | null>(null);
   const [query, setQuery] = createSignal("");
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
-  let table: HTMLTableElement | undefined;
   onCleanup(() => {
     if (copiedTimer) clearTimeout(copiedTimer);
   });
@@ -120,20 +123,22 @@ export function DataTable(props: {
 
   const renderDataCell = (cell: Tokens.TableCell, column: number) => {
     if (cell.header) {
-      const current = sort();
-      const active = current?.column === column ? current.direction : undefined;
+      const active = () => {
+        const current = sort();
+        return current?.column === column ? current.direction : undefined;
+      };
       return (
         <Button
           type="button"
           variant="ghost"
           size="xs"
           class="message-data-table-sort"
-          data-sort={active}
+          data-sort={active()}
           onClick={() => toggleSort(column)}
         >
           <span>{props.renderCell(cell)}</span>
           <span class="message-data-table-sort-mark" aria-hidden="true">
-            {active === "asc" ? "↑" : active === "desc" ? "↓" : "↕"}
+            {active() === "asc" ? "↑" : active() === "desc" ? "↓" : "↕"}
           </span>
         </Button>
       );
@@ -150,7 +155,7 @@ export function DataTable(props: {
     const text =
       format === "markdown"
         ? (whole ?? props.table).raw.replace(/^[ \t]+/gmu, "").trimEnd()
-        : dataTableCsv(whole ? tableTexts(whole) : drawnTexts(table));
+        : dataTableCsv(tableTexts(whole ?? displayedTable()));
     try {
       await navigator.clipboard.writeText(text);
       setCopied(format);
@@ -177,7 +182,6 @@ export function DataTable(props: {
         label={t("chat.table.data")}
       >
         <table
-          ref={(element) => (table = element)}
           class="message-data-table"
           style={`--message-data-table-columns: ${props.table.header.length}`}
           dir={firstTextDirection([...props.table.header, ...props.table.rows.flat()].map((cell) => cell.text))}
@@ -218,10 +222,6 @@ export function DataTable(props: {
       </div>
     </div>
   );
-}
-
-function drawnTexts(table: HTMLTableElement | undefined): string[][] {
-  return [...(table?.rows ?? [])].map((row) => [...row.cells].map((cell) => cell.innerText.trim()));
 }
 
 function tableTexts(table: Tokens.Table): string[][] {

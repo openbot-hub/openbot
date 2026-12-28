@@ -4,6 +4,7 @@ import type { ChartX } from "./chart-types";
 type SyncPoint = Readonly<{ source: string; key: string }>;
 
 const groups = new Map<string, Signal<SyncPoint | null>>();
+const subscribers = new Map<string, number>();
 const writers = new Map<string, string>();
 
 function syncGroup(id: string): Signal<SyncPoint | null> {
@@ -12,6 +13,22 @@ function syncGroup(id: string): Signal<SyncPoint | null> {
   const created = createSignal<SyncPoint | null>(null);
   groups.set(id, created);
   return created;
+}
+
+function retainGroup(id: string): void {
+  syncGroup(id);
+  subscribers.set(id, (subscribers.get(id) ?? 0) + 1);
+}
+
+function dropGroup(id: string): void {
+  const remaining = (subscribers.get(id) ?? 0) - 1;
+  if (remaining > 0) {
+    subscribers.set(id, remaining);
+    return;
+  }
+  subscribers.delete(id);
+  groups.delete(id);
+  writers.delete(id);
 }
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/u;
@@ -50,6 +67,13 @@ export function createChartSync(
 ): () => number | null {
   const source = createUniqueId();
 
+  let retainedId: string | undefined;
+  createEffect(syncId, (nextId) => {
+    if (retainedId !== undefined && retainedId !== nextId) dropGroup(retainedId);
+    if (nextId !== undefined && nextId !== retainedId) retainGroup(nextId);
+    retainedId = nextId;
+  });
+
   const followed = createMemo(() => {
     const id = syncId();
     if (id === undefined) return null;
@@ -62,7 +86,7 @@ export function createChartSync(
   const release = (id: string | undefined) => {
     if (id === undefined || writers.get(id) !== source) return;
     writers.delete(id);
-    syncGroup(id)[1](null);
+    groups.get(id)?.[1](null);
   };
 
   const publish = (id: string, key: string) => {
@@ -84,7 +108,10 @@ export function createChartSync(
       else publish(next.id, next.key);
     },
   );
-  onCleanup(() => release(lastId));
+  onCleanup(() => {
+    release(lastId);
+    if (retainedId !== undefined) dropGroup(retainedId);
+  });
 
   return followed;
 }

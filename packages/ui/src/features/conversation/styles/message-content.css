@@ -1195,17 +1195,26 @@
   white-space: nowrap;
 }
 
-.message-data-table-sort {
+.ui-button.message-data-table-sort {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-start;
   gap: var(--openbot-space-1);
+  height: auto;
+  min-height: 0;
   padding: 0;
   border: 0;
+  white-space: normal;
   background: transparent;
   color: inherit;
   font: inherit;
   text-align: inherit;
   cursor: pointer;
+}
+
+.ui-button.message-data-table-sort:hover:not(:disabled) {
+  background: transparent;
+  color: var(--openbot-text-primary);
 }
 
 .message-data-table-sort-mark {

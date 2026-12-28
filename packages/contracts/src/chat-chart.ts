@@ -27,6 +27,7 @@ export type ChatChartRow = readonly ChatChartCell[];
 export type ChatChartView = Readonly<{
   label: string;
   rows: readonly ChatChartRow[];
+  plot?: ChatChartPresentation["plot"];
   markers?: ChatChartPresentation["markers"];
   forecastAfter?: ChatChartPresentation["forecastAfter"];
 }>;
@@ -477,10 +478,12 @@ export function parseChatChart(source: string, language?: string): ChatChartSpec
   let end = lines.length;
   while (end > start) {
     const line = lines[end - 1] ?? "";
+    if (!OPTION_LINE.test(line) && !UNKNOWN_OPTION_LINE.test(line)) break;
+    end -= 1;
+  }
+  for (const line of lines.slice(end)) {
     const applied = applyOptionLine(line);
     if (applied === "invalid") return null;
-    if (!applied) break;
-    end -= 1;
   }
   const type = options.type ?? (options.views ? "bar" : undefined);
   if (!type) return null;
@@ -503,6 +506,7 @@ export function parseChatChart(source: string, language?: string): ChatChartSpec
       });
       return {
         ...view,
+        ...(presentation.plot ? { plot: presentation.plot } : {}),
         ...(presentation.markers ? { markers: presentation.markers } : {}),
         ...(presentation.forecastAfter !== undefined ? { forecastAfter: presentation.forecastAfter } : {}),
       };

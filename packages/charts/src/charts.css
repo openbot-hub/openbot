@@ -835,21 +835,34 @@
   cursor: pointer;
 }
 
+.openbot-chart-fit:has(> .openbot-chart-views) {
+  display: flex;
+  flex-direction: column;
+}
+
+.openbot-chart-fit:has(> .openbot-chart-views) > .openbot-chart {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+
 .openbot-chart-views {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   justify-self: start;
   width: fit-content;
+  min-width: 0;
+  min-inline-size: 0;
   gap: 4px;
-  margin-bottom: var(--openbot-space-3);
+  margin: 0 0 var(--openbot-space-3);
   padding: 3px;
   border-radius: var(--openbot-radius-md);
   background: var(--openbot-bg-surface);
   border: 1px solid var(--openbot-border);
 }
 
-.openbot-chart-view-tab {
+.ui-button.openbot-chart-view-tab {
   height: 24px;
   padding: 0 10px;
   border: 0;
@@ -866,11 +879,12 @@
     color var(--openbot-duration-fast) var(--openbot-ease-out);
 }
 
-.openbot-chart-view-tab:hover {
+.ui-button.openbot-chart-view-tab:hover:not(:disabled) {
   color: var(--openbot-text-primary);
 }
 
-.openbot-chart-view-tab.is-selected {
+.ui-button.openbot-chart-view-tab.is-selected,
+.ui-button.openbot-chart-view-tab.is-selected:hover:not(:disabled) {
   background: var(--openbot-bg-canvas);
   color: var(--openbot-text-primary);
   box-shadow: 0 1px 2px color-mix(in srgb, black 12%, transparent);

@@ -14,7 +14,7 @@ import {
   mermaidMayLoadRemoteContent,
 } from "@openbot/contracts/chat-preview";
 import { CHAT_VISUAL_MAX_HEIGHT } from "@openbot/contracts/chat-visual";
-import { Button, Dialog, Maximize2, SlidingTabs } from "@openbot/ui";
+import { Button, ChevronLeft, ChevronRight, Dialog, IconButton, Maximize2, SlidingTabs } from "@openbot/ui";
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import { Dynamic, type JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, Errored, For, Match, onSettled, Show, Switch } from "solid-js";
@@ -40,12 +40,24 @@ function ChartSpecTable(props: { spec: ChatChartSpec }) {
   const [viewIndex, setViewIndex] = createSignal(0);
   const [offset, setOffset] = createSignal(0);
   const views = () => props.spec.views;
-  const activeRows = createMemo(() => {
+  const activeViewIndex = () => {
     const list = views();
-    if (!list || list.length === 0) return props.spec.rows;
-    const clamped = Math.min(viewIndex(), list.length - 1);
-    return list[clamped]?.rows ?? props.spec.rows;
+    if (!list || list.length === 0) return 0;
+    return Math.min(viewIndex(), list.length - 1);
+  };
+  const activeView = () => views()?.[activeViewIndex()];
+  const activeSpec = createMemo((): ChatChartSpec => {
+    const view = activeView();
+    if (!view) return props.spec;
+    return {
+      ...props.spec,
+      rows: view.rows,
+      plot: view.plot,
+      markers: view.markers,
+      forecastAfter: view.forecastAfter,
+    };
   });
+  const activeRows = () => activeSpec().rows;
   const count = () => activeRows().length;
   const start = () => (offset() < count() ? offset() : 0);
   const end = () => Math.min(start() + CHART_TABLE_PAGE_SIZE, count());
@@ -56,33 +68,36 @@ function ChartSpecTable(props: { spec: ChatChartSpec }) {
     ),
   );
   const number = (value: number) => format.number(value, { maximumSignificantDigits: 15 });
-  const references = createMemo(() => chatChartReferenceText(props.spec, number));
+  const references = createMemo(() => chatChartReferenceText(activeSpec(), number));
   const cellLabel = (cell: ChatChartCell, row: number, column: number) => {
     const value = typeof cell === "number" ? number(cell) : (cell ?? "");
     if (column !== 0) return value;
-    const note = chatChartRowNote(props.spec, start() + row, t("chart.forecast.label"));
+    const note = chatChartRowNote(activeSpec(), start() + row, t("chart.forecast.label"));
     return note ? `${value} · ${note}` : value;
   };
+  const page = (step: number) => setOffset(Math.max(0, start() + step * CHART_TABLE_PAGE_SIZE));
   return (
     <div class="message-preview-table">
       <Show when={(views()?.length ?? 0) > 1}>
-        <SlidingTabs.Root
-          class="openbot-chart-views"
-          value={String(viewIndex())}
-          onChange={(value: string) => {
-            const parsed = Number(value);
-            if (Number.isInteger(parsed)) {
-              setViewIndex(parsed);
-              setOffset(0);
-            }
-          }}
-        >
-          <SlidingTabs.List class="message-preview-switch" aria-label={props.spec.title || t("chat.table.data")}>
-            <For each={views()} keyed={false}>
-              {(view, index) => <SlidingTabs.Trigger value={String(index)}>{view().label}</SlidingTabs.Trigger>}
-            </For>
-          </SlidingTabs.List>
-        </SlidingTabs.Root>
+        <fieldset class="openbot-chart-views" aria-label={props.spec.title || t("chat.table.data")}>
+          <For each={views()} keyed={false}>
+            {(view, index) => (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                class={["openbot-chart-view-tab", { "is-selected": activeViewIndex() === index }]}
+                aria-pressed={activeViewIndex() === index ? "true" : "false"}
+                onClick={() => {
+                  setViewIndex(index);
+                  setOffset(0);
+                }}
+              >
+                {view().label}
+              </Button>
+            )}
+          </For>
+        </fieldset>
       </Show>
       <Show when={references()}>{(text) => <p class="message-preview-table-ref">{text()}</p>}</Show>
       <ScrollEdges
@@ -124,6 +139,37 @@ function ChartSpecTable(props: { spec: ChatChartSpec }) {
           </tbody>
         </table>
       </ScrollEdges>
+      <Show when={count() > CHART_TABLE_PAGE_SIZE}>
+        <div class="message-preview-table-pages">
+          <span aria-live="polite">
+            {t("dashboard.table.range", {
+              first: format.number(start() + 1),
+              last: format.number(end()),
+              total: format.number(count()),
+            })}
+          </span>
+          <div class="message-preview-table-page-buttons">
+            <IconButton
+              variant="ghost"
+              size="icon-xs"
+              label={t("dashboard.table.previous")}
+              disabled={start() === 0}
+              onClick={() => page(-1)}
+            >
+              <ChevronLeft aria-hidden="true" />
+            </IconButton>
+            <IconButton
+              variant="ghost"
+              size="icon-xs"
+              label={t("dashboard.table.next")}
+              disabled={end() >= count()}
+              onClick={() => page(1)}
+            >
+              <ChevronRight aria-hidden="true" />
+            </IconButton>
+          </div>
+        </div>
+      </Show>
     </div>
   );
 }

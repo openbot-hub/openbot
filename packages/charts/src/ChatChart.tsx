@@ -286,6 +286,7 @@ export function ChatChart(props: ChatChartProps) {
     return {
       ...props.spec,
       rows: view.rows,
+      plot: view.plot,
       markers: view.markers,
       forecastAfter: view.forecastAfter,
     };

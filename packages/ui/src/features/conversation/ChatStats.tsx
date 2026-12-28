@@ -1,6 +1,7 @@
 import { type DashboardStatTile, parseDashboardStats, parseStreamingDashboardStats } from "@openbot/contracts/ipc";
 import { Button } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
+import { Dynamic } from "@solidjs/web";
 import { createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 import { useSparklineView } from "./chat-chart-view";
 
@@ -57,18 +58,21 @@ function ChatStatTile(props: {
           </Button>
         )}
       </Show>
-      <Show when={Sparkline && points().length >= 2}>
-        <div class="message-stat-sparkline">
-          {Sparkline?.({
-            data: points(),
-            title: props.tile.label || props.tile.value,
-            variant: "line",
-            color: toneColor(props.tile.tone),
-            formatValue,
-            onHoverChange: setHovered,
-            syncId: props.syncId,
-          })}
-        </div>
+      <Show when={points().length >= 2 && Sparkline}>
+        {(sparkline) => (
+          <div class="message-stat-sparkline">
+            <Dynamic
+              component={sparkline()}
+              data={points()}
+              title={props.tile.label || props.tile.value}
+              variant="line"
+              color={toneColor(props.tile.tone)}
+              formatValue={formatValue}
+              onHoverChange={setHovered}
+              syncId={props.syncId}
+            />
+          </div>
+        )}
       </Show>
     </div>
   );

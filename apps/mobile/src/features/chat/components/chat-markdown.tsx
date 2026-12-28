@@ -943,13 +943,12 @@ function MarkdownTable({
     const cellNumber = (raw: string): number | null => {
       const spark = parseInlineSparkline(raw);
       if (spark) return spark.values.at(-1) ?? null;
-      const cleaned = raw
-        .trim()
-        .replace(/^[$€£¥+\s]+/u, "")
-        .replace(/%$/u, "")
-        .replaceAll(",", "");
-      if (cleaned === "") return null;
-      const parsed = Number(cleaned);
+      const match = /^([-+]?)\s*[$€£¥]?\s*([-+]?\d[\d,\s]*(?:\.\d+)?)\s*%?$/u.exec(raw.trim());
+      if (!match?.[2]) return null;
+      const lead = match[1] ?? "";
+      const body = match[2].replaceAll(",", "").replaceAll(" ", "");
+      if (lead !== "" && (body.startsWith("-") || body.startsWith("+"))) return null;
+      const parsed = Number(`${lead}${body}`);
       return Number.isFinite(parsed) ? parsed : null;
     };
     return [...token.rows].sort((left, right) => {
@@ -1004,7 +1003,7 @@ function MarkdownTable({
       const last = spark.values.at(-1) ?? 0;
       const min = Math.min(...spark.values);
       const max = Math.max(...spark.values);
-      const span = Math.max(max - min, 1);
+      const span = max - min || 1;
       const color = last > first ? goodColor : last < first ? badColor : accentColor;
       const bars = sourceEntries([...spark.values], (point) => String(point));
       return (
@@ -1057,6 +1056,7 @@ function MarkdownTable({
       return (
         <Pressable
           key={offset}
+          accessibilityRole="button"
           className="px-3 py-2"
           style={{ width: (contentWidths[column] ?? TABLE_COLUMN_MIN_WIDTH) * grow }}
           onPress={() => toggleSort(column)}
@@ -1621,7 +1621,7 @@ function ChatStatsStrip({ tiles }: { tiles: readonly DashboardStatTile[] }) {
           const trend = tile.trend ?? [];
           const min = trend.length >= 2 ? Math.min(...trend) : 0;
           const max = trend.length >= 2 ? Math.max(...trend) : 1;
-          const span = Math.max(max - min, 1);
+          const span = max - min || 1;
           const bars = sourceEntries(trend, (point) => String(point));
           return (
             <View
