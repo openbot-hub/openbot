@@ -7582,7 +7582,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (!threadId) return;
     this.emit("notification", {
       method: SUBAGENTS_UPDATED_METHOD,
-      params: { threadId, turnId: change.turnId, subagents: change.subagents },
+      params: {
+        threadId,
+        turnId: change.turnId,
+        subagents: change.subagents,
+        ...(change.left.length > 0 ? { left: change.left } : {}),
+      },
     });
   }
 

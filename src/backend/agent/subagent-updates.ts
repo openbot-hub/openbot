@@ -17,6 +17,10 @@ export function subagentsFromNotification(params: unknown): ConversationSubagent
   return clampConversationSubagents(params.subagents);
 }
 
+export function leftSubagentsFromNotification(params: unknown): ConversationSubagent[] {
+  return isRecord(params) && isConversationSubagents(params.left) ? params.left : [];
+}
+
 function subagentToolStep(name: string, input: unknown): { kind: ConversationSubagentStepKind; text: string } {
   const fields = isRecord(input) ? input : {};
   const field = (key: string) => (isString(fields[key]) ? fields[key] : "");
@@ -114,6 +118,7 @@ const CLAUDE_SUBAGENT_TOOLS = new Set(["Agent", "Task"]);
 export interface SubagentChange {
   turnId: string;
   subagents: ConversationSubagent[];
+  left: ConversationSubagent[];
   resumed: string[];
   detached: boolean;
 }
@@ -122,6 +127,10 @@ export function subagentChange(state: SubagentState, turnId: string | undefined)
   const turn = turnId ? state.turns.get(turnId) : undefined;
   if (!turnId || !turn) return null;
   const subagents = clampConversationSubagents(turn.subagents) ?? [];
+  const shown = new Set(subagents.map(({ id }) => id));
+  const left = clampConversationSubagents(
+    turn.subagents.filter(({ id, status }) => status !== "running" && !shown.has(id)),
+  );
   const resumed = subagents.flatMap(({ id }) => (state.resumed.has(id) ? [id] : []));
   if (turn.ended && turn.subagents.every((subagent) => subagent.status !== "running")) {
     state.turns.delete(turnId);
@@ -133,7 +142,7 @@ export function subagentChange(state: SubagentState, turnId: string | undefined)
     }
     for (const [alias, id] of state.aliases) if (!state.turnOf.has(id)) state.aliases.delete(alias);
   }
-  return { turnId, subagents, resumed, detached: turn.detached === true };
+  return { turnId, subagents, left: left ?? [], resumed, detached: turn.detached === true };
 }
 
 export function subagentFor(state: SubagentState, id: unknown): ConversationSubagent | undefined {
@@ -371,15 +380,18 @@ export function stopSubagents(state: SubagentState, now: string, turnIds?: Reado
   });
 }
 
-export function failedEarlier(
-  previous: readonly ConversationSubagent[] | undefined,
-  { id, endedAt }: ConversationSubagent,
-): boolean {
-  const shown = previous?.find((subagent) => subagent.id === id);
-  if (shown) return shown.status === "failed";
-  return (
-    previous?.some((subagent) => endedAt !== null && subagent.endedAt !== null && subagent.endedAt > endedAt) === true
-  );
+export function newSubagentFailures(
+  previous: readonly ConversationSubagent[],
+  shown: readonly ConversationSubagent[],
+  left: readonly ConversationSubagent[],
+): ConversationSubagent[] {
+  const before = new Map(previous.map((subagent) => [subagent.id, subagent.status]));
+  const lastChange = previous
+    .flatMap(({ startedAt, endedAt }) => [startedAt, endedAt ?? ""])
+    .reduce((latest, time) => (time > latest ? time : latest), "");
+  const failsNow = ({ id, status, endedAt }: ConversationSubagent) =>
+    status === "failed" && (before.has(id) ? before.get(id) !== "failed" : (endedAt ?? "") >= lastChange);
+  return [...shown.filter(failsNow), ...left.filter((subagent) => before.has(subagent.id) && failsNow(subagent))];
 }
 
 export function stopRunningSubagents(

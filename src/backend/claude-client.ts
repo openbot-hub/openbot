@@ -5176,6 +5176,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         threadId: runtime.id,
         ...(change.detached ? {} : { turnId: change.turnId }),
         subagents: change.subagents,
+        ...(change.left.length > 0 ? { left: change.left } : {}),
         ...(change.resumed.length > 0 ? { resumed: change.resumed } : {}),
       },
     });
