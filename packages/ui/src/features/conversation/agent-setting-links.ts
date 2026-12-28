@@ -68,6 +68,11 @@ export const AGENT_SETTING_LINK_ROWS: Record<AgentSettingLinkId, AgentSettingLin
     page: "advanced",
     match: "agentSettings.quickAcknowledgement.title",
   },
+  "agent.auto-continue": {
+    title: "agentSettings.autoContinue.title",
+    page: "advanced",
+    match: "agentSettings.autoContinue.title",
+  },
   "agent.builtin-memory": {
     title: "agentSettings.builtinMemory.title",
     page: "advanced",
@@ -121,8 +126,7 @@ export function revealSettingRow(root: HTMLElement, label: string): boolean {
   target.scrollIntoView({ block: "center" });
   const control = target.matches("button")
     ? target
-    : // A switch is an input, so `input` also finds it.
-      target.querySelector<HTMLElement>("button:not(:disabled), input, select");
+    : target.querySelector<HTMLElement>("button:not(:disabled), input, select");
   control?.focus({ preventScroll: true });
   return true;
 }

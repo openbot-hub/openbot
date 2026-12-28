@@ -248,20 +248,6 @@ function useCallChat(serverId: string, agentId: string): SpokenWordsChat {
   );
 }
 
-function useKeepUnsentWords(serverId: string, agentId: string): (words: string) => boolean {
-  const workspace = useMobileWorkspaceReader();
-  const { toast } = useToast();
-  return useCallback(
-    (words: string) => {
-      if (!workspace().servers.some((server) => server.id === serverId)) return false;
-      appendComposerDraft({ kind: "agent", serverId, id: agentId }, words);
-      toast.show({ label: currentText().t("mobile.chat.liveVoice.lastWordsKept") });
-      return true;
-    },
-    [workspace, toast, serverId, agentId],
-  );
-}
-
 function GptVoiceCall({ request, online, source }: RunnerProps) {
   const workspace = useMobileWorkspaceReader();
   const foreground = useCallForeground();
@@ -269,9 +255,9 @@ function GptVoiceCall({ request, online, source }: RunnerProps) {
   const voice = useVoiceSettings((state) => state.gptLiveVoice);
   const model = useVoiceSettings((state) => state.gptLiveModel);
   const recognition = useActiveRecognition();
+  const { toast } = useToast();
   const { serverId, id: agentId } = request.target;
   const chat = useCallChat(serverId, agentId);
-  const keepWords = useKeepUnsentWords(serverId, agentId);
   const live = useGptLiveConversation({
     active: true,
     enabled: true,
@@ -284,14 +270,20 @@ function GptVoiceCall({ request, online, source }: RunnerProps) {
     voice,
     model,
     serverId,
-    chat,
-    keepWords,
     startSession: (input) =>
       workspace().startLiveVoice(
         { ...input, languages: spokenLanguages(takesDictationLanguage(recognition)) },
         serverId,
       ),
     stopSession: (sessionId) => workspace().stopLiveVoice(sessionId, serverId),
+    chat,
+    hostKeepsWords: () => workspace().hostKeepsLiveVoiceWords(serverId),
+    keepWords: (words) => {
+      if (!workspace().servers.some((server) => server.id === serverId)) return;
+      appendComposerDraft({ kind: "agent", serverId, id: agentId }, words);
+      toast.show({ label: currentText().t("mobile.chat.liveVoice.wordsKept") });
+    },
+    canOpenProviders: () => !request.owner && workspace().canManageProviders(serverId),
     onPhoneVoice: () => {
       markGptLiveMissing(serverId);
       const current = useVoiceCall.getState().request;

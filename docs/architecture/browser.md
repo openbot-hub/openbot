@@ -44,7 +44,9 @@ base64 data only for frames that the frame pacer selects. The gateway keeps the 
 on each connection. If the viewer has acknowledged that frame, the gateway skips a new frame
 with the same JPEG bytes and the same viewport size. A change in size must reach the viewer
 because the host uses the frame size to calculate click coordinates. A new connection always
-gets its first frame.
+gets its first frame. The WebRTC bridge sends the payloads of the `desktop` channel one at a time
+(`sendInOrder` in `team-webrtc.ts`). Otherwise a small new frame overtakes the parts of a large older
+one, the viewer names a frame that the gateway has forgotten, and the gateway ignores each click.
 
 An owner or admin gets the host controls of a desktop remote admin. Shared components keep their
 desktop port as the default and take injected calls: `web-server-settings.ts` gives
@@ -142,12 +144,42 @@ the first number, the tool explains how to copy the full reference. It sends no 
 The Chrome extension gives references such as `e2`. Both forms pass the shared argument check, because
 a `run_script` step does not name its tab. The browser that owns the tab then looks up the reference.
 
+Chromium gives a frame from another site its own debugger session. The host asks for these sessions on
+the page and again on each frame that attaches, because one request covers only the frames directly
+inside it. Nested frames are often ads, so they never change how the host reads the page itself. A
+snapshot reads the page and its direct frames first and decides on waits, images and the empty page
+note. Then it adds the nested frames, in the same limit of 12 documents. A role, text or CSS target and
+a text wait look in nested frames only when the page and its direct frames have no match. Each of these
+reads of a nested frame stops after 1 second, so a frozen ad cannot hold the page. A wait for a quiet
+page ignores nested frames.
+
+A frame on another origin of the same site, such as `idmsa.apple.com` in `appstoreconnect.apple.com`,
+stays in the process of the page and gets no session. A node of such a frame does not resolve in the
+automation world of the page. `resolveInOwnFrame` then tries the worlds of the other frames of the
+session (#42604), and the scan for documents that hold uploaded files reads those worlds too. CSS and
+visible text targets do not look in such a frame. `bun run test:browser --scenario=typing-focus` and
+`--scenario=file-input-pages` cover it.
+
 Targeted typing checks that the target still holds focus before the End key, the text, and the
 Enter key. A page focus or input handler that moves focus stops it with an error that says if the
 text is already in the field. The check also reads each frame element that holds the target,
 because a frame in another process can keep its active element after the page takes focus.
 `bun run test:browser --scenario=typing-focus` covers it and writes
 `.openbot-build/browser-typing-focus.json`.
+
+Targeted typing in a rich-text field sends each character as a key, also a character that is not on a
+US keyboard, such as Korean or Japanese. A Google editor reads keys, and can lose a word that goes in as
+one insert with no key events: a selected Google Sheets cell lost the first word, and the tool reported
+success (#43143). This text still goes in as one insert, or as one paste when it has a line break:
+
+- Text with a bracket or a quote, because a code editor completes it.
+- Text over 500 characters, because each key takes about 3 ms. The limit is 128 characters for text that
+  a US keyboard can type.
+- Runs of Thai, Hindi, Arabic and other scripts with combining marks. TinyMCE mixes up a composition at
+  the end of its content, so targeted typing does not use one.
+
+Inputs and text areas get keys only for the characters of a US keyboard, up to 128 characters.
+`bun run test:browser --scenario=typing-at-focus` covers it.
 
 Typing with no target sends keys to the focus, and a line break is an Enter key press. That lets one
 call fill the rows of a canvas grid. When the focus is a text field that the user can see, text with a
@@ -267,8 +299,15 @@ window over the user's apps with no click (Electron pull request 56372). On Wind
 this request pending until the page stops it. It does not refuse it, because a site can ask again after
 each refusal. All other passkey requests still open Windows Hello, also after a click of the agent. On
 macOS and Linux, where Electron has no passkey window, the preload refuses the other requests at once,
-except those that a security key can answer. `bun run test:browser-fingerprint` covers this with a virtual
-passkey device; CI does not run it.
+except those that a security key can answer.
+
+A page can also ask to create a passkey in the background after a sign-in
+(`navigator.credentials.create()` with `mediation: "conditional"`), and wait for the answer before it goes
+on. Chrome opens no window for it and refuses it at once when no password manager can save the passkey.
+Electron sends it to the system as a normal request and can wait for 3 minutes or more. On all systems,
+the tab preload refuses this request at once with `NotAllowedError`, so the sign-in can go on. All other
+requests to create a passkey go to Electron. `bun run test:browser-fingerprint` covers these requests with
+a virtual passkey device; CI does not run it.
 
 An agent tab refuses cookie banners (`browser-consent.ts`). On `dom-ready`, the host runs a small
 script of its own in an isolated world of the main frame. For up to 15 seconds, it looks for one
@@ -899,7 +938,7 @@ it.
 | Not shown and idle 2 min | Stays open and loaded, but its page is frozen with `Page.setWebLifecycleState`: timers, animation and scripts stop. The next use (agent call, preview, live view, takeover or recording) makes it active again first. A tab that a page opened (a `target=_blank` link or `window.open`) is frozen too. A tab with an open dialog or a pending restore, a tab with a live link to its opener, and a tab that has such a linked tab are not frozen. On Linux a hidden tab stays visible to its page, so only the freeze stops its media. |
 | Selected, but the main window is hidden or minimized for 2 min, or the app is hidden on macOS | Frozen in the same way, but it does not go to sleep or close. It runs again when the window shows. A tab that a person watches from another device is not frozen. A tab whose page sends data (`POST`, `PUT` or `PATCH`), or sent data in the last 2 min, is not frozen, so an upload can finish. |
 | Not shown, 15 s after the turn of its agent ends | Frozen in the same way, if no chat that owns or shares the tab runs a turn and its page sent no data in these 15 s. |
-| Idle 15 min (5 min when memory is low) | Stays open, but its page unloads and its renderer process ends. The next use loads the page again. A tab that a page opened does not unload. Its opener can sleep after the last linked popup closes. |
+| Idle 15 min (5 min when memory is low) | Stays open, but its page unloads and its renderer process ends. The page first runs its own `beforeunload`, so a site such as Discord can save its sign-in. The next use loads the page again. A tab that a page opened does not unload. Its opener can sleep after the last linked popup closes. |
 | Close the selected tab while the browser is hidden | The replacement stays asleep until a person shows it or an agent uses it. |
 | Agent tab idle 1 hour while no chat of its agent runs | Closes, and the agent learns why on its next call. A tab that a person opened, a tab that an agent opened with `open` `keep: true` (for a page that the user wants to see), the shown tab, and a tab with typed text, picked upload files, a dialog, a teach recording or a sign-in takeover stay. At the tab limit, the least recently used tab that may close this way closes after 2 min idle. The `keep` mark is saved in the state file (`kept`). |
 | More than 3 idle tabs loaded | The least recently used ones beyond 3 sleep as above once they are idle for 2 min. A tab in use (shown to a person, busy, held, recording, playing audio, or with a secret) does not count. |
@@ -908,6 +947,18 @@ it.
 | Profile cleared or deleted | Every tab in that profile is closed, then its data is cleared. |
 | Takeover held | No agent tool touches that tab, `close_tab` included. |
 | Renderer crashed | Stays open. The next browser call loads the page again (see below). |
+
+While the OpenBot window itself has nothing to draw, Chromium draws a hidden view about one time each
+second, also with `backgroundThrottling` off, and the page still reports that it is visible. A capture
+makes Chromium draw the page. So while an agent turn
+uses a hidden tab, the host captures one pixel of it, waits 33 ms and starts again
+(`BrowserHost.#syncFrameHolds`), and its animations and games run at the full frame rate. The images are
+not used. The wait is necessary: a crashed page answers at once, and a loop with no wait blocks the main
+process. Do not use `beginFrameSubscription` for this: it copies each full picture into the main process,
+which then stalls the OpenBot window. The hold ends when the turn ends, when a view shows the tab, or
+when the idle check throttles or freezes the tab; the next agent call on the tab starts it again. On
+Linux with a hidden main window, the views stay visible in the background window and get no hold,
+because without a GPU the drawing uses the CPU of the server for the full turn.
 
 A tab has sound only while a person can see it on the host computer: it is the selected tab, the browser
 panel, the browser window or the picture-in-picture window shows it, and that window is not hidden or
@@ -933,6 +984,8 @@ the crash and says that refs from before it are stale. A `run_script` that runs 
 stops at once with `page_crashed`, and its final snapshot loads the page again. Before, the step
 waited for its timeout. A tab with a secret, a typed card, a takeover or user control is not loaded
 again, because a reload could send a form again or lose the work of the person.
+A close waits 10 seconds for earlier calls and then forces the page closed. From then on, the tab
+refuses the calls that still wait: a load in a closing page whose renderer crashed stops the whole app.
 `bun run test:browser-steps` covers the crash, the settle wait and the bot check, and writes
 `.openbot-build/browser-steps-e2e/report.json`.
 
@@ -1022,9 +1075,10 @@ that the page added before the picker starts still gets them. A click on an elem
 note keeps the note text, the element label, the page URL (with no fragment), a CSS selector, a short
 part of the outer HTML, the element text and, when the page has one, its source location. The host
 removes secrets from the text with the tab's `scrubText`, and the limits are in
-`BROWSER_ELEMENT_NOTE_LIMITS`. A secret tab or a tab with a typed secret cannot pick. An agent
-input action on the tab (`act`, an input tool or step, `fill_card`) stops the picker first, so the
-picker does not catch the agent's clicks and keys. The notes stay.
+`BROWSER_ELEMENT_NOTE_LIMITS`. A tab has at most 20 notes: the picker stops when note 20 is saved, and
+a new start then fails with a message. A secret tab or a tab with a typed secret cannot pick. An agent
+input action on the tab (`act`, an input tool or step, `fill_card`, `submit_secret`) stops the picker
+first, so the picker does not catch the agent's clicks and keys. The notes stay.
 
 When the picker stops and the page has unsent notes, the numbered pins stay on the page as a passive
 layer, so the user can still see which elements the notes refer to. The passive layer is `inert` and
@@ -1116,7 +1170,7 @@ For a page's own `alert` with no watch, the engine calls the reply callback of E
 | Person answers first | `handle_dialog` fails with "This dialog is closed". |
 | Tab closed or browser destroyed | The engine detaches its debugger, so the tab queue drains. Then it cancels every box of the tab, a person's box too, also a box that shows after the close: Electron keeps a box open after its page closes. |
 | `prompt()` | Electron has no prompt box: its own `prompt` throws "prompt() is not supported.". The tab preload replaces `prompt` in each frame where it runs. After a trusted `pointerdown` or `keydown` in that document, the next 3 `prompt()` calls get `null` (Cancel) and write a fixed console marker; with no new input, it throws the same error as Electron's own `prompt`. So a page that asks again until it gets text stops, also when it shows an alert or waits for a request between the prompts, and a page that calls `prompt()` while it loads and then reloads itself loads once. In a child frame, Electron writes its own `prompt` again after the preload, so the preload puts its replacement back at `DOMContentLoaded` when the value is still Electron's native `prompt`. The host turns both into an error note in the agent's action result that says not to try again. After a Cancel, the page code goes on, so the note for the marker says to check the page before the agent reports the result. The note for Electron's error says that the action did not finish, and to tell the user to do the step in their own browser. A person sees no box. |
-| `beforeunload` | No box and no dialog ID. Electron keeps the page and sends `will-prevent-unload` at once. OpenBot never lets the page go by itself, because that loses text that was not saved. A reload, Back, Forward or a new address fails at once: a person reads `error.backend.browserPageKeptOpen`, and an agent reads `NAVIGATION_REFUSED`. When an agent's click or key starts the navigation, the action is a success with `LEAVE_REFUSED_NOTE`. `close_tab` closes the page with no question. |
+| `beforeunload` | No box and no dialog ID. Electron keeps the page and sends `will-prevent-unload` at once. OpenBot never lets the page go by itself, because that loses text that was not saved. A reload, Back, Forward or a new address fails at once: a person reads `error.backend.browserPageKeptOpen`, and an agent reads `NAVIGATION_REFUSED`. When an agent's click or key starts the navigation, the action is a success with `LEAVE_REFUSED_NOTE`. A tab that sleeps or closes, and a quit of the app, run the page's `beforeunload` so that the page can save its data, but the page cannot refuse and there is no question (`closeAfterPageLeaves`). Chromium ends a handler that does not return after 1 s. The host waits until the page is gone before it loads the tab again or clears the data of its session, so the page cannot write data back later. |
 
 The agent never gets a dialog id for a dialog that an `evaluate`, `wait_for`, or `fill_fields` call opens,
 or one in a cross-origin frame. A `confirm` there stays native. An `alert` there in an agent tab gets
@@ -1155,6 +1209,11 @@ the original files. OpenBot makes no copy, so these uploads have no size limit, 
 not count toward the limits. The tool result tells the agent to keep the files and the tab until the site
 finishes. If a file changes after the page gets it, Chromium refuses to send it. OpenBot never deletes an
 original file. `bun run test:browser --scenario=upload-quota` covers both paths.
+
+The target can be a point, for a drop area that has no ref in the snapshot. OpenBot clicks the point and
+catches the file window in every frame of the page, because a frame of another site reports it in its own
+debugger session. Such an upload belongs to the top document of the tab, not to one file input (#41085).
+`bun run test:browser --scenario=file-input-pages` covers the frame types.
 
 ### Several live views of one tab
 
@@ -1244,7 +1303,10 @@ version (`apps/auth-api/src/server/mobile-features-config.ts`).
 
 Before the first ordinary `request_takeover` on a tab, the host checks for saved logins that
 the agent can use on the current origin. It skips this check if the agent already called
-`list_logins` or `submit_secret` there in this turn. If a login matches, the host tells the
+`list_logins` or `submit_secret` there in this turn. It also skips the check, in later turns
+too, after it filled a saved login in the tab, until the tab closes, changes its owner agent or
+goes to another site. So a code or another step after the password goes to the user at the
+first request. If a login matches, the host tells the
 agent to use `list_logins` and `submit_secret`. The check itself returns no account details
 and fills no fields. The host waits up to 15 seconds or the remaining provider time, whichever
 is shorter. If the check times out, the user can take over. During a login lookup the host
@@ -1258,6 +1320,14 @@ response. The secret travels through a dedicated typed IPC endpoint or the optio
 `browser-secret-handoff` Team API capability, never a prompt answer or provider tool argument.
 Frozen protocol projections continue to show ordinary takeover to older clients. Current codecs
 carry validated metadata beside those projections. There is no database schema change.
+The host sets the optional `letters` field on an `otp` request: the card then takes letters and digits
+and keeps the typed case. Without the field, and for `authenticator`, the card takes digits only.
+
+When an entry stops, the page goes to the user. If the user then selects "I'm done", the result keeps
+the reason why the entry stopped, and also says that the user finished the step and if the tab moved to
+another page. The host compares the tab address, without its query, from the start of the takeover and
+from "I'm done", before it loads a protected page again (`takeoverMoved`). So a reload does not count as
+a move. The address does not go to the agent, and a move does not prove that the site accepted the step.
 
 A password can also go to the Vault of the server that runs the agent. The local app sends
 `saveToVault` over IPC. A remote client sends the same submit on `browser-secret-vault-v1`; the
@@ -1265,6 +1335,12 @@ released route keeps its fields. A host with `vault-member-save-v1` takes the sa
 an older host takes it only from an owner or admin. The card shows the save box checked on every
 password request, and for a member of an older host, or an older host without the route, it shows
 the box off with the reason.
+The host saves the password as soon as the entry ends, also when it could not confirm the entry and the
+page goes to the user. After an unconfirmed entry it does not replace a different password of a login
+with the same site and user name, and it saves nothing when the field did not keep the password. The
+chat then shows that the password was not saved, and the agent gets the reason. The Vault service
+remembers in memory which password it saved after an unconfirmed entry. The next typed password can
+replace that one, until OpenBot fills it.
 
 `openbot_browser.request_vault_item` asks the user to add a login, a card or contact info that the
 Vault does not have. The attention registry surfaces a `form` UI block with `uiBlock.vault.kind`.
@@ -1277,7 +1353,13 @@ same card, which opens its Vault item form with the agent's values and answers t
 form's field ids. Another remote client shows the ordinary form. Messaging threads refuse the tool.
 
 The browser host owns the protection state and serializes entry behind existing browser work. CDP
-resolves fields before consent and checks the document and origin again before entry. The host
+resolves fields before consent and checks the document and origin again before entry. After it enters a
+password, the field must hold the exact value, or the same number of one mask character (`*`, `•` or
+`●`), because some pages keep the real value in another field. A value of
+another length fails. With `submission=click`, the host waits for the page to turn the button on: up to
+7 seconds after a password, because a robot check can keep the button off for some seconds after each
+change of a field, and 2 seconds after a code, because a page can send a code by itself, refuse it and
+turn the button on again. The host
 ends a running recording and keeps the part before the entry for `recording_stop` (`stoppedReason:
 "secret-entry"`), suppresses page diagnostics, blocks inspection and capture, rejects remote input,
 and invalidates existing live-view streams. Capture protection remains after same-document navigation

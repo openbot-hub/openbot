@@ -433,14 +433,10 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
         </Show>
         <Show when={previewKind() === "markdown" && !rawSource()}>
           <MarkdownFilePreview
-            class="file-preview-markdown"
-            renderedClass="message-markdown"
-            truncatedClass="file-preview-truncated"
             selectionQuoteId={props.selectionQuoteId}
             body={text().value}
             truncated={text().truncated}
             agents={props.agents}
-            onSelectAgent={() => undefined}
             onOpenLink={props.onOpenLink}
             onOpenSharedFile={props.onOpenSharedFile}
             onOpenWorkspaceFile={props.onOpenWorkspaceFile}
@@ -490,6 +486,9 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
             src={previewUrl() ?? undefined}
             name={title()}
             class={previewKind() === "audio" ? "file-preview-audio" : "file-preview-video"}
+            onOpenFile={
+              props.allowExternalOpen === false ? undefined : () => runToolbarAction("open", props.onOpenExternally)
+            }
           />
         </Show>
         <Show when={previewKind() === "spreadsheet"}>

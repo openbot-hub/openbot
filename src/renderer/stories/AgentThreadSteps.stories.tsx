@@ -1,6 +1,5 @@
 import type { AgentApproval, AgentTask } from "@openbot/contracts/ipc";
-import type { AgentMessage } from "@openbot/ui/data";
-import type { AgentStep } from "@openbot/ui/features/conversation/AgentSteps";
+import type { AgentMessage, AgentStep } from "@openbot/ui/data";
 import { AgentThreadView } from "@openbot/ui/features/conversation/threads/AgentThreadView";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { STORY_AGENT } from "./fixtures";
@@ -11,6 +10,7 @@ interface ThreadStepsArgs {
   steps: AgentStep[];
   answerId: string | null;
   running: boolean;
+  stepsOpen: boolean;
   approval?: AgentApproval | undefined;
 }
 
@@ -52,8 +52,9 @@ function ThreadSteps(props: ThreadStepsArgs) {
           messageId === props.answerId ? { durationMs: 26_000, failed: 1, closesTurn: true } : undefined
         }
         traceAbove={() => ({ spans: () => [], keyboard: "mac" })}
-        stepsOpenByDefault
+        stepsOpenByDefault={props.stepsOpen}
         approval={props.approval}
+        subagents={{ selectedId: null, onOpen: noAction }}
         onCopyMessage={noAction}
         onDraftChange={noAction}
         onSend={async () => true}
@@ -82,5 +83,6 @@ export const StepsBecomeAnswer: Story = {
     steps: [{ id: "step-1", kind: "thinking", text: "Reading the plan" }],
     answerId: null,
     running: true,
+    stepsOpen: true,
   },
 };

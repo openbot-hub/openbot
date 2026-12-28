@@ -49,6 +49,7 @@ export interface BrowserHostTab {
   popupFailure?: BrowserTab["popupFailure"];
   permissionRequest?: BrowserPermissionRequest | undefined;
   closing?: boolean;
+  pageClosing?: boolean;
   ownerThreadId: string | null;
   ownerAgentId: string | null;
   sharedThreadIds?: Set<string>;
@@ -63,6 +64,8 @@ export interface BrowserHostTab {
   pendingOperations: number;
   opening?: boolean;
   crashes?: number;
+  crashProcessLimit?: number | null;
+  processLimitHits?: number | null;
   endingSilentPage?: boolean;
   documents: number;
   challengeWait?: { document: number; waitedMs: number };
@@ -88,6 +91,7 @@ export interface BrowserHostTab {
   activeToolTurns?: Map<string, string>;
   personPressedAt?: number | undefined;
   takeoverInputAt?: number;
+  takeoverStartPage?: string;
   focusOnVisible: boolean;
   focusOnCommit?: boolean | undefined;
   focusedAtPageClose?: boolean | undefined;
@@ -121,6 +125,7 @@ interface BrowserHttpSignInPrompt extends BrowserHttpSignInRealm {
 export type KeepQueueBlocked = (work: Effect.Effect<unknown, BrowserOperationError>) => void;
 
 export function restoreWebContentsFocus(previous: WebContents | null, controlled: WebContents): void {
+  if (!BrowserWindow.getFocusedWindow()) return;
   const current = webContents.getFocusedWebContents();
   if (current && current !== controlled) return;
   if (previous && !previous.isDestroyed()) {
@@ -131,8 +136,7 @@ export function restoreWebContentsFocus(previous: WebContents | null, controlled
 }
 
 export function restoreFocusTakenByPage(previous: WebContents | null, page: WebContents): void {
-  if (previous && !page.isDestroyed() && page.isFocused() && BrowserWindow.getFocusedWindow())
-    restoreWebContentsFocus(previous, page);
+  if (previous && !page.isDestroyed() && page.isFocused()) restoreWebContentsFocus(previous, page);
 }
 
 export function hasHistoryEntry(contents: WebContents, offset: -1 | 1): boolean {
@@ -195,6 +199,13 @@ function publicElementNotes(tab: BrowserHostTab): BrowserElementNotes | undefine
   const state = tab.elementNotes;
   if (!state || tab.secret || (!state.picking && !state.notes.length)) return undefined;
   return { picking: state.picking, notes: state.notes.map((note) => ({ ...note })) };
+}
+
+export function currentPageWithoutQuery(tab: BrowserHostTab): string {
+  const address = currentTabUrl(tab);
+  if (!URL.canParse(address)) return address;
+  const { origin, pathname, hash } = new URL(address);
+  return `${origin}${pathname}${hash}`;
 }
 
 export function currentTabUrl(tab: BrowserHostTab): string {

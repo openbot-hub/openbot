@@ -18,7 +18,6 @@ import {
 import { cachedStatement } from "./database/statement-cache";
 import type { OpenBotDatabase } from "./openbot-database";
 import {
-  type DueRoutine,
   type ImportedRoutineRun,
   type OwnedRoutine,
   type OwnedRoutineRun,
@@ -59,13 +58,6 @@ function nextAgentReportKey(agentId: string, turnId: string): string {
 }
 
 const HIDDEN_AGENT_ROUTINE_PAUSE_COMMAND_ID = "routine:hidden-agent-pause:v1";
-
-export interface DueRoutineTrigger {
-  routine: Routine;
-  triggerId: string;
-  nextRunAt: string;
-  schedule: DueRoutine["schedule"];
-}
 
 export class AgentRoutineStore extends RoutineStore {
   readonly #legacyChat = new Map<string, { sequence: number; legacyChat: boolean }>();
@@ -155,7 +147,7 @@ export class AgentRoutineStore extends RoutineStore {
     return toRoutine(this.createRoutine(agentId, fields, now));
   }
 
-  update(input: UpdateRoutineInput & { legacyChat?: boolean }, now = new Date()): Routine {
+  update(input: UpdateRoutineInput & { legacyChat?: boolean; timezone?: string }, now = new Date()): Routine {
     const { agentId, ...fields } = input;
     return toRoutine(this.updateRoutine(agentId, fields, now));
   }
@@ -187,6 +179,29 @@ export class AgentRoutineStore extends RoutineStore {
     return routineIds;
   }
 
+  pauseAfterFailures(agentId: string, routineId: string, now: Date): Routine | null {
+    const pausedAt = now.toISOString();
+    const paused = this.database.dispatch(
+      `routine:pause-after-failures:${routineId}:${pausedAt}`,
+      [
+        {
+          aggregateType: this.tables.routineAggregate,
+          aggregateId: routineId,
+          eventType: "routine.paused-after-failures",
+          payload: { agentId, pausedAt },
+        },
+      ],
+      (db, sequences) => {
+        const pause = db.prepare(
+          `UPDATE ${this.tables.routineTable} SET active = 0, updated_at = ?, last_event_sequence = ?
+           WHERE routine_id = ? AND agent_id = ? AND active = 1`,
+        );
+        return Number(pause.run(pausedAt, sequences[0] ?? 0, routineId, agentId).changes) > 0;
+      },
+    );
+    return paused ? this.get(agentId, routineId) : null;
+  }
+
   importRuns(agentId: string, routineId: string, runs: readonly ImportedRoutineRun[]): string[] {
     return this.importRunRows(routineId, agentId, runs);
   }
@@ -209,8 +224,8 @@ export class AgentRoutineStore extends RoutineStore {
       `SELECT step.run_id, step.agent_id, step.status, step.error FROM routine_flow_steps AS step
        JOIN projection_routine_runs AS run ON run.run_id = step.run_id
        WHERE step.run_id IN (SELECT value FROM json_each(?))
-         AND step.agent_id <> run.agent_id AND step.status <> 'skipped'
-       ORDER BY step.created_at, step.step_id`,
+         AND step.agent_id <> run.agent_id
+       ORDER BY step.created_at, step.rowid`,
     ).all(JSON.stringify(ended.map((run) => run.id)));
     for (const row of databaseRows(rows)) {
       const runId = requiredStringColumn(row, "run_id");
@@ -313,13 +328,8 @@ export class AgentRoutineStore extends RoutineStore {
     return new Set(this.openRunRows(agentId).flatMap((run) => (run.handleId ? [run.handleId] : [])));
   }
 
-  due(now = new Date(), excludedAgentIds: ReadonlySet<string> = new Set()): DueRoutineTrigger[] {
-    return this.dueRoutines(now, excludedAgentIds).map((entry) => ({
-      routine: toRoutine(entry.routine),
-      triggerId: entry.triggerId,
-      nextRunAt: entry.nextRunAt,
-      schedule: entry.schedule,
-    }));
+  due(now = new Date(), excludedAgentIds: ReadonlySet<string> = new Set()): Routine[] {
+    return this.dueRoutines(now, excludedAgentIds).map(toRoutine);
   }
 
   createRun(

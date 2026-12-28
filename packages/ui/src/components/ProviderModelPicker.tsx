@@ -17,6 +17,7 @@ import type {
   ProviderRuntimeStatus,
 } from "@openbot/contracts/ipc";
 import {
+  accountModelSpeed,
   agentProviderCliName,
   agentProviderName,
   customAgentIdOfModel,
@@ -72,6 +73,7 @@ import {
   providerAvailability,
   providerTurnedOff,
   providerUsable,
+  REASONING_LABEL,
   splitServiceName,
 } from "./provider-model-options";
 import { SwapLabel, type SwapMotion } from "./SwapLabel";
@@ -200,18 +202,6 @@ const RUNTIME_ACTION_LABEL = {
   Download: "common.download",
 } as const satisfies Record<string, AppTextKey>;
 
-export const REASONING_LABEL = {
-  none: "provider.effort.none",
-  minimal: "provider.effort.minimal",
-  low: "provider.effort.low",
-  medium: "provider.effort.medium",
-  high: "provider.effort.high",
-  xhigh: "provider.effort.xhigh",
-  max: "provider.effort.max",
-  ultra: "provider.effort.ultra",
-  persistent: "provider.effort.persistent",
-} as const satisfies Record<AgentReasoningEffort, AppTextKey>;
-
 const TRIGGER_SWAP: SwapMotion = {
   distance: 6,
   blur: 6,
@@ -288,7 +278,18 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   const customIds = createMemo(() => customProviderIds(props.customProviders ?? []));
   const modelOption = (provider: string, id: string) =>
     findModelOption(props.modelOptions, props.agentStatus?.providers, provider, id);
-  const selectedModel = createMemo(() => modelOption(props.provider, props.value));
+  const selectedModel = createMemo(() => {
+    const option = modelOption(props.provider, props.value);
+    const accounts = props.agentStatus?.providers?.find((row) => row.id === props.provider)?.accounts;
+    const speed = accountModelSpeed(accounts, props.providerAccountId, props.value);
+    if (!option || !speed) return option;
+    const { fastServiceTier: _fast, ultrafastServiceTier: _ultrafast, ...rest } = option;
+    return {
+      ...rest,
+      ...(speed.fastServiceTier ? { fastServiceTier: speed.fastServiceTier } : {}),
+      ...(speed.ultrafastServiceTier ? { ultrafastServiceTier: speed.ultrafastServiceTier } : {}),
+    };
+  });
   const selectedFixed = createMemo(() => fixedModelSettings(selectedModel()));
   const activeProvider = (): RailId =>
     props.provider === "acp" || isCustomEndpointModel(props.provider, props.value, customIds())
@@ -1348,8 +1349,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                                         ? provider === "openrouter"
                                           ? t("provider.picker.openrouterNoMatches")
                                           : t("provider.picker.noMatches")
-                                        : // Meta sends a signed-in Muse account an empty list where Muse is not offered (#5983).
-                                          provider === "muse"
+                                        : provider === "muse"
                                           ? t("provider.picker.museNoModels")
                                           : t("provider.picker.noModels", { name: railName(provider, t) })
                                     }
