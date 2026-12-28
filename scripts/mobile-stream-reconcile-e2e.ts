@@ -13,6 +13,7 @@ import {
   chatStartsAfterMessage,
   queueStep,
   removedFromQueue,
+  rowsBeforeTurn,
   sentMessagePlace,
   sentMessageRow,
 } from "../apps/mobile/src/features/chat/model/sent-messages";
@@ -1096,7 +1097,7 @@ function sentDeliveryOf(status: QueueDelivery["status"], change: Partial<QueueDe
 }
 
 function sentMessageStaysVisible() {
-  const queueOf = (...deliveries: QueueDelivery[]) => ({ deliveries, loaded: true });
+  const queueOf = (...deliveries: QueueDelivery[]) => ({ deliveries, loaded: true, changing: false });
   const sent = { messageId: "sent-1" };
   const waiting = { ...sent, queue: "waiting" as const };
   for (const status of ["starting", "running", "completed", "failed", "interrupted"] as const) {
@@ -1119,7 +1120,7 @@ function sentMessageStaysVisible() {
   check(
     "sent message: the card shows it until the queue lists it",
     sentMessagePlace(sent, queueOf(), true) === "pending-card" &&
-      sentMessagePlace(waiting, { deliveries: undefined, loaded: false }, false) === "pending-card",
+      sentMessagePlace(waiting, { deliveries: undefined, loaded: false, changing: false }, false) === "pending-card",
   );
   check(
     "sent message: a message removed from the queue does not come back",
@@ -1127,20 +1128,31 @@ function sentMessageStaysVisible() {
       (queue) => removedFromQueue(waiting, queue) && sentMessagePlace(waiting, queue, true) === "hidden",
     ),
   );
+  check(
+    "sent message: a delete that the host can still refuse keeps the copy",
+    !removedFromQueue(waiting, { ...queueOf(), changing: true }),
+  );
   const delivery = sentDeliveryOf("completed");
   const later = { ...userMessage, id: "later", createdAt: "2026-11-27T10:05:00.000Z" };
   check(
     "sent message: only a finished later row proves that the chat starts after it",
     chatStartsAfterMessage([later], delivery) &&
       !chatStartsAfterMessage([{ ...later, status: "streaming" }], delivery) &&
+      !chatStartsAfterMessage([{ ...later, turnId: undefined }], delivery) &&
       !chatStartsAfterMessage([{ ...later, id: delivery.id }, later], delivery) &&
       !chatStartsAfterMessage([userMessage], delivery),
   );
   const row = { id: "outbox:c1", kind: "message" as const, author: "user" as const, body: "Old", streaming: false };
+  const copy = { text: "Old", files: [], queue: "left" as const };
+  check(
+    "sent message: its own answer is not above it",
+    !rowsBeforeTurn([{ ...row, turnId: TURN }], sentDeliveryOf("running", { turnId: TURN })).has(row.id) &&
+      rowsBeforeTurn([{ ...row, turnId: NEW_THREAD }], sentDeliveryOf("running", { turnId: TURN })).has(row.id),
+  );
   check(
     "sent message: an edit in the queue shows its new text",
-    sentMessageRow(row, { text: "Old", files: [] }, sentDeliveryOf("running", { text: "New" })).body === "New" &&
-      sentMessageRow(row, { text: "Old", files: [] }, sentDeliveryOf("running", { text: "Old" })) === row,
+    sentMessageRow(row, copy, sentDeliveryOf("running", { text: "New" })).body === "New" &&
+      sentMessageRow(row, copy, sentDeliveryOf("running", { text: "Old" })) === row,
   );
 }
 

@@ -112,6 +112,7 @@ import {
   keptOutOfChat,
   queueStep,
   removedFromQueue,
+  rowsBeforeTurn,
   sentDelivery,
   sentMessagePlace,
   sentMessageRow,
@@ -447,9 +448,10 @@ export function ChatView({
   const sendingToQueue = Boolean(sendingMessage && queueSends.current.has(sendingMessage.clientMessageId));
   const queueDeliveries = queue?.deliveries;
   const queueLoaded = queue?.loaded ?? false;
+  const queueChanging = queue?.busy ?? false;
   const sentQueue = useMemo(
-    () => ({ deliveries: queueDeliveries, loaded: queueLoaded }),
-    [queueDeliveries, queueLoaded],
+    () => ({ deliveries: queueDeliveries, loaded: queueLoaded, changing: queueChanging }),
+    [queueDeliveries, queueLoaded, queueChanging],
   );
   const sentToQueue =
     outboxMessages.find(
@@ -582,7 +584,7 @@ export function ChatView({
     }
     if (queueExits.current.has(id) || message.queue === "left") continue;
     queueExits.current.add(id);
-    sendBaselines.current.set(id, new Set(projectedMessages.map((item) => item.id)));
+    sendBaselines.current.set(id, rowsBeforeTurn(projectedMessages, sentDelivery(message, sentQueue)));
   }
   const pendingMessages = useMemo(
     () =>
@@ -652,7 +654,12 @@ export function ChatView({
       if (removedFromQueue(message, sentQueue)) return true;
       const delivery = sentDelivery(message, sentQueue);
       if (delivery && keptOutOfChat(delivery)) return false;
-      if (retainFiles(message, projectedMessages)) return true;
+      if (
+        message.queue === undefined
+          ? retainFiles(message, projectedMessages)
+          : projectedMessages.some((row) => row.id === message.messageId)
+      )
+        return true;
       return Boolean(delivery && chatSettled && chatStartsAfterMessage(conversationMessages ?? [], delivery));
     });
     for (const message of received) {

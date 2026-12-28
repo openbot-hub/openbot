@@ -1,5 +1,5 @@
 import type { ConversationMessage, QueueDelivery } from "@openbot/contracts/ipc";
-import type { ChatBubbleMessage } from "./chat-messages";
+import type { ChatBubbleMessage, ChatMessage } from "./chat-messages";
 import type { OutboxMessage } from "./outbox";
 import { awaitsSteerAnswer } from "./queue-edit-draft";
 
@@ -8,6 +8,7 @@ type SentMessagePlace = "chat" | "pending-card" | "hidden";
 export interface SentMessageQueue {
   deliveries: readonly QueueDelivery[] | undefined;
   loaded: boolean;
+  changing: boolean;
 }
 
 export function sentDelivery(
@@ -48,22 +49,35 @@ export function queueStep(
 export function removedFromQueue(message: Pick<OutboxMessage, "messageId" | "queue">, queue: SentMessageQueue) {
   const delivery = sentDelivery(message, queue);
   if (delivery) return delivery.status === "cancelled";
-  return message.queue === "waiting" && queue.loaded;
+  return message.queue === "waiting" && queue.loaded && !queue.changing;
 }
 
 export function chatStartsAfterMessage(rows: readonly ConversationMessage[], delivery: QueueDelivery): boolean {
   const sentAt = Date.parse(delivery.createdAt);
   return (
     !rows.some((row) => row.id === delivery.id) &&
-    rows.some((row) => row.status !== "streaming" && Date.parse(row.createdAt) > sentAt)
+    rows.some((row) => row.turnId && row.status !== "streaming" && Date.parse(row.createdAt) > sentAt)
+  );
+}
+
+export function rowsBeforeTurn(rows: readonly ChatMessage[], delivery: QueueDelivery | undefined): ReadonlySet<string> {
+  const turnId = delivery?.turnId ?? null;
+  return new Set(rows.flatMap((row) => (turnId !== null && "turnId" in row && row.turnId === turnId ? [] : [row.id])));
+}
+
+function sameFiles(delivery: QueueDelivery, files: OutboxMessage["files"]): boolean {
+  return (
+    delivery.attachments.length === files.length &&
+    delivery.attachments.every((item, index) => item.name === files[index]?.name && item.size === files[index]?.size)
   );
 }
 
 export function sentMessageRow(
   row: ChatBubbleMessage,
-  message: Pick<OutboxMessage, "text" | "files">,
+  message: Pick<OutboxMessage, "text" | "files" | "queue">,
   delivery: QueueDelivery | undefined,
 ): ChatBubbleMessage {
-  if (!delivery || (delivery.text === message.text && delivery.attachments.length === message.files.length)) return row;
+  if (!delivery || message.queue === undefined) return row;
+  if (delivery.text === message.text && sameFiles(delivery, message.files)) return row;
   return { ...row, body: delivery.text, attachments: delivery.attachments };
 }
