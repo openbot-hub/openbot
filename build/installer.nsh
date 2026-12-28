@@ -32,7 +32,19 @@
   ${andIf} ${FileExists} "$1\resources\app.asar"
     HideWindow
     ${StdUtils.ExecShellAsUser} $0 "$1\${APP_EXECUTABLE_FILENAME}" "open" ""
+    ${if} $0 != "ok"
+    ${andIf} $0 != "fallback"
+      Exec '"$1\${APP_EXECUTABLE_FILENAME}"'
+    ${endIf}
   ${endIf}
+!macroend
+
+!macro customAppCannotBeClosed
+  !ifndef BUILD_UNINSTALLER
+    ${if} ${Silent}
+      !insertmacro openBotStartRestoredApp
+    ${endIf}
+  !endif
 !macroend
 
 ; This replaces the check after the earlier version is removed, so it keeps that check first.
@@ -40,7 +52,7 @@
   ${if} ${Errors}
     DetailPrint `Uninstall was not successful. Not able to launch uninstaller!`
   ${elseIf} $R0 != 0
-    MessageBox MB_OK|MB_ICONEXCLAMATION "$(uninstallFailed): $R0"
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$(uninstallFailed): $R0" /SD IDOK
     DetailPrint `Uninstall was not successful. Uninstaller error code: $R0.`
     SetErrorLevel 2
     !insertmacro openBotStartRestoredApp
@@ -255,7 +267,7 @@
           ${if} $3 == "\"
             StrCpy $R8 $R8 -1
           ${endIf}
-          MessageBox MB_OK|MB_ICONEXCLAMATION "$(openBotUpdateSpace)"
+          MessageBox MB_OK|MB_ICONEXCLAMATION "$(openBotUpdateSpace)" /SD IDOK
           SetErrorLevel 2
           !insertmacro openBotStartRestoredApp
           Quit

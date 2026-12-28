@@ -190,7 +190,8 @@ accepts the first signed update.
 find one remaining OpenBot process, the installer does not stop it, and the update fails with
 "Failed to uninstall old application files"
 ([electron-builder#10454](https://github.com/electron-userland/electron-builder/issues/10454)). When you upgrade
-electron-builder, keep this patch until the new version has the fix. Then delete it.
+electron-builder, keep this part until the new version has the fix. Always keep the part that calls
+`customAppCannotBeClosed`: electron-builder has no such hook.
 
 `patches/electron-updater@6.8.11.patch` changes how a Linux AppImage update replaces the AppImage
 (`AppImageUpdater.doInstall`). electron-updater 6.8 deletes the AppImage first and then moves the
@@ -217,6 +218,12 @@ copy shows "Install failed" with Restart, from the install record `update-instal
 Windows). An automatic install does not try that version again, also when it is a required update:
 the restored copy would otherwise close and open again at each failed attempt. Restart in the app,
 or a newer version, installs it.
+
+An automatic update installs silently, so nobody can answer a message. The messages about a failed
+uninstall and about free space then close by themselves. When the update stops because a program in the installation folder does not
+close, the `customAppCannotBeClosed` hook starts the earlier OpenBot. The hook is in
+`build/installer.nsh`, and `patches/app-builder-lib@26.18.0.patch` calls it. In a visible update, the
+messages wait for a click.
 
 The `InstallLocation` registry value can have no backslash after the drive letter, such as
 `D:OpenBot`. The `/D=` option accepts that value, and Git Bash removes the backslash of
