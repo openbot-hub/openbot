@@ -54,16 +54,22 @@ run_openbot_cli routine delete "Ada" "$routine_id"
 
 The `instructions` command prints `AGENTS.md`. The `--set` option replaces it with a file or reads
 from standard input if the file name is `-`. For `routine update`, use `--resume` to start a paused
-routine again. Use `--name`, `--instruction` or `--schedule` to change it.
+routine again. Use `--name`, `--instruction` or `--schedule` to change it. `routine list` hides email
+addresses and secrets. OpenBot refuses an update that saves such a mask over the real value.
 
-`list` shows the agents that allow local scripts. For `<agent>`, enter the exact ID or a unique
+`list` shows the agents that allow local scripts. With `--json`, it also shows the
+[status](#get-v1agents) of each agent. For `<agent>`, enter the exact ID or a unique
 name. The command ignores case in names. Use `default` for `<accountId>` to use the provider's
 own sign-in.
 
 - `run` returns the delivery ID when OpenBot queues the message. Give this ID to `status` to
   check the delivery later. Use `-` to read the task from standard input.
-- Add `--wait` to get the answer when the turn ends. The default wait is `30m`. Use `--timeout`
+- Add `--wait` to get the answer when all work of the task ends. After a turn that used tools, OpenBot can
+  check the answer for up to 30 seconds and can continue the task in more turns. The command waits for
+  that too, so you can start a new chat when it returns. The default wait is `30m`. Use `--timeout`
   with a value such as `90s`, `5m` or `2h` to change it. The task continues after a timeout.
+- When OpenBot continued the task, the text output shows the earlier answers before the last one. With
+  `--json`, they are in [`earlierAnswers`](#get-v1agentsagentiddeliveriesdeliveryid).
 - To retry a message, use the same `--id <key>` on each attempt. Otherwise, each call sends a
   new message. See `POST /v1/agents/:agentId/messages` below.
 - Add `--json` to get one JSON object. The object includes `ok` and `exitCode`. A command error
@@ -71,7 +77,7 @@ own sign-in.
 
 | Code | Result |
 | --- | --- |
-| 0 | The command succeeded. With `run --wait`, the agent finished the turn. |
+| 0 | The command succeeded. With `run --wait`, the agent finished the task. |
 | 1 | The turn failed, was stopped or was cancelled, OpenBot refused the request, or the delivery is unknown. |
 | 2 | Check the arguments. If more than one agent has this name, use the ID. |
 | 3 | The agent waits for a person: a question, an approval or a browser takeover, also of an earlier turn that this task waits behind. Answer it in OpenBot or through the routes below, then use `status`. A question with `detached: true` does not cause this code. |
@@ -135,11 +141,33 @@ Responses remove secrets from text. These ID fields always have their real value
 
 ### `GET /v1/agents`
 
-The agents that allow local scripts, with their routines:
+The agents that allow local scripts, with their status and routines:
 
 ```json
-[{ "id": "agent-1", "name": "Ada", "routines": [{ "id": "routine-1", "name": "Wake", "active": false }] }]
+[
+  {
+    "id": "agent-1",
+    "name": "Ada",
+    "status": "working",
+    "turnStartedAt": "2026-12-26T09:00:00.000Z",
+    "queuedMessages": 1,
+    "routines": [{ "id": "routine-1", "name": "Wake", "active": false }]
+  }
+]
 ```
+
+`status` is the first of these values that applies:
+
+| Status | Meaning |
+| --- | --- |
+| `needs-person` | The agent waits for a person: a question, an approval or a browser takeover. Read it with [`pending`](#get-v1agentsagentidpending). A question with `detached: true` does not cause this status. |
+| `working` | The agent runs a turn, in any of its chats, starts one, or compacts its context, or OpenBot checks its last answer. |
+| `queued` | Messages wait in the main chat and no turn runs, for example at a usage limit or before the next turn of a plan. |
+| `ready` | No turn runs and no message waits in the main chat. An agent that waits for a teammate's result is also `ready`. |
+
+`turnStartedAt` is the start of the oldest turn that runs now, in UTC. It is `null` when no turn runs,
+while a turn starts, while the agent compacts its context, and while OpenBot checks its last answer. `queuedMessages` counts the messages
+that wait in the main chat, also a message whose plan waits for its next turn. This read does not count against the request limit, so a script can repeat it.
 
 ### `POST /v1/agents/:agentId/routines/:routineId/run`
 
@@ -155,18 +183,35 @@ routine or has this routine. A run with `waitId` wakes only that wait. When no s
 the run starts without a wait. The run's input repeats the request and the agent's note, so the
 agent can continue the request.
 
-A side thread that the user opened can open a wait too. The wait continues in the side thread where it
-opened. A run with the `waitId` of a side-thread wait runs in that side thread. Any other run that
-wakes a side-thread wait stays in its usual place, and the side thread gets its own message with
+A wait that opens after a run started wakes when that run ends, or at once when the run ended earlier
+in the same turn. The chat of the wait gets a message with the end status of the run and its answer.
+This applies to each end: success, failure, an interruption, a stop, or a pause of the routine before
+the run started. When the routine is deleted, the wait stays open. A run wakes a wait only once.
+A run that a local script started does not do this: its event came before the wait. A wait that a
+routine run opened in its own thread does not wake this way: it stays open for the next run.
+
+A run can start or end while an earlier wake of the wait is in progress. When the wait is still open
+after that wake, the run wakes it too, after the run ends.
+
+A side thread can open a wait too, also one that the agent started with `start_task`. The wait continues in the side thread where it
+opened. A run with a `waitId` runs in the chat of that wait, the main chat or the side thread, also
+when the routine has its own thread or its own model. That one turn does the routine task and
+continues the wait, with the agent's model. The status of the run shows in that chat. When the chat is busy, the run waits for its current turn.
+When the agent closes the wait in that turn, the chat shows its answer, also when the routine task says to
+report nothing. While an earlier wake of the wait is in progress, the run goes to its usual place.
+Any other run that wakes a wait stays in its usual place, and the chat of the wait gets its own message with
 the run's instruction and the wait. That message continues the wait; it does not do the routine task again. An archived side thread opens again. When the side thread is
 gone, or no more side threads can be open, the wait continues in the run's place. A channel or
 messaging conversation cannot open a wait.
 
-Answer: `202 { "runId": string, "deliveryId": string | null }`.
+Answer: `202 { "runId": string, "deliveryId": string | null, "status"?: "cancelled", "reason"?: string }`.
 
 `202` means that the run is in the queue, not that it ran. When the agent's provider account is at
 its usage limit, the run waits in the queue, with its payload, and starts after the reset. A routine
-set to skip at the limit drops the run instead, and its run history shows it as cancelled.
+set to skip at the limit drops the run instead: the answer has `"status": "cancelled"` and
+`"reason": "Skipped: usage limit reached"`, and the run history shows the run as cancelled with that
+reason. A run that OpenBot cancels before it is in the queue for another cause also has
+`"status": "cancelled"`. A run in the queue has no `status` and no `reason`.
 
 | Status | Reason |
 | --- | --- |
@@ -178,6 +223,11 @@ set to skip at the limit drops the run instead, and its run history shows it as 
 | 413 | The body is larger than 32 KiB, or the payload is longer than 4,000 characters. |
 | 415 | `Content-Type` is not `application/json`. |
 | 429 | The agent got its limit of messages and runs from local scripts in the last hour (30 by default). |
+
+OpenBot does not close a wait itself. The wake asks the agent to close the wait when the request is
+done. When the wait is still open after that turn, the next user message in its chat reminds the agent
+one time for each wake. The main chat reminds the agent of a wait whose request came from a routine
+thread or is gone.
 
 An agent can have at most 20 open waits. `openbot.list_waits` shows an agent's open waits with their
 IDs, and `openbot.close_wait` closes one by ID. With `agentId`, both tools act on another local
@@ -201,6 +251,14 @@ from a bridge, read the question with [`pending`](#get-v1agentsagentidpending) a
 `202 { "messageId": string, "deliveries": [{ "id": string, "recipientAgentId": string,
 "status": string, "position": number | null }] }`.
 
+`202` means that the message is in the queue, not that the agent got it. When the agent's provider
+needs a sign-in, the message waits in the queue, the user's phone gets one notice, and the message
+starts after the sign-in. To see if it ended, read its
+[delivery](#get-v1agentsagentiddeliveriesdeliveryid). When the provider does not start for another
+reason, OpenBot does not store the message and returns `500 { "error": string }` with the reason,
+with secrets masked. Send it again with the same `clientMessageId`. An `error` of `internal error`
+means that OpenBot has no reason to show; its log has the details.
+
 Keep `clientMessageId` (1–128 characters) stable when you retry the same message. The normal queue
 returns the first receipt for that agent and key for 24 hours, including after a restart. Use a new
 key for new work. Attachments are not supported by this route.
@@ -212,8 +270,13 @@ against the request limit. OpenBot returns `404` if the delivery no longer exist
 to another agent.
 
 The delivery can be `queued`, `starting` or `running`. Its final `status` is `completed`, `failed`,
-`interrupted` or `cancelled`. The `answer` field stays `null` until the delivery ends. It then
-contains the last answer of the turn, or `null` if there was no answer.
+`interrupted` or `cancelled`. The delivery stays `running` while OpenBot checks the answer or continues
+the task in another turn. The `answer` field stays `null` until the delivery ends. It then
+contains the last answer of the last turn, or `null` if there was no answer.
+
+When OpenBot continued the task, the last answer can be only what is new, or a short line that confirms
+the result. `earlierAnswers` then contains the answers of the earlier turns, oldest first. The field is
+absent when there are none.
 
 ```json
 {
@@ -277,7 +340,10 @@ file, as for `GET`.
 ### `GET /v1/agents/:agentId/routines`
 
 The agent's routines, with all fields: `id`, `name`, `instruction`, `active`, `timezone`,
-`trigger.schedule`, the policies and the times.
+`trigger.schedule`, the policies and the times. The name and the instruction are secret-redacted: a
+mask such as `[redacted]` or `[redacted-email]` stands in place of a secret or an email address. Only
+a routine with such a mask has `hiddenFields`, the list of its masked fields: `name`, `instruction` or
+both. `openbot-cli routine list` shows `has hidden text` at the end of its line.
 
 ### `POST /v1/agents/:agentId/routines`
 
@@ -297,7 +363,11 @@ Send the fields to change: `name`, `instruction`, `active`, `schedule`, `limitPo
 `missedPolicy` or `runIn`. Fields that you leave out keep their values. `{ "active": false }` pauses
 the routine and `{ "active": true }` resumes it. A pause also cancels the runs of the routine that
 did not start. A routine of another agent, or one that is gone,
-gives `400`. A successful response is `200` with the routine.
+gives `400`. A `name` or `instruction` that contains a mask in place of a hidden value gives `409`, and
+the routine does not change. Send the text with the real values, or change the routine in OpenBot. When
+the stored text has the word `[redacted]` itself and also a hidden secret, OpenBot cannot know which one
+a script kept: to remove only the secret, change the routine in OpenBot. The instructions route has the
+same limit. A successful response is `200` with the routine.
 
 ### `POST /v1/agents/:agentId/routines/:routineId/delete`
 
@@ -400,12 +470,17 @@ only the owner or an admin can press (a danger button or a button with confirm),
 approval that only the owner can give. These answers return `403`; ask the person to answer in
 OpenBot.
 
-All request bodies have a 32 KiB limit, except the instructions route (256 KiB). Messages and routine runs share a limit of accepted
-requests per agent per hour, including message retries. The limit is 30 by default; change it in
-Server Settings › Agent defaults › Local scripts › Requests an hour: 30, 60, 120, 300 or 1,000. Agent
-creations use the limit too. Reads, attention responses, settings, profile, instruction and routine
-changes, and new chats do not use that limit. Routine runs and routine creations have no retry key;
-retrying one can do it twice.
+Request bodies have a 32 KiB limit, with these exceptions: 1 MiB to send a message, answer a prompt,
+create a teammate, or create or change a routine, and 256 KiB for the instructions route. A larger
+body gives `413` with the limit. A message, the answers to a prompt together, a teammate's
+`initialMessage` and a routine `instruction` can have up to 100,000 characters; a longer text gives
+`400`.
+
+Messages and routine runs share a limit of accepted requests per agent per hour, including message
+retries. The limit is 30 by default; change it in Server Settings › Agent defaults › Local scripts ›
+Requests an hour: 30, 60, 120, 300 or 1,000. Agent creations use the limit too. Reads, attention
+responses, settings, profile, instruction and routine changes, and new chats do not use that limit.
+Routine runs and routine creations have no retry key; retrying one can do it twice.
 
 ## Windows
 

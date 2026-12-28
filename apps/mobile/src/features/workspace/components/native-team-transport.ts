@@ -25,6 +25,7 @@ import {
 import { supportLog } from "@/features/support/model/support-log";
 import { liveVoiceWebRtc } from "@/features/voice/model/live-voice-webrtc";
 import { countQueuedBytes } from "@/features/workspace/model/channel-send-queue";
+import { trackFileChannel } from "@/features/workspace/model/file-packets";
 import { referencedError } from "@/features/workspace/model/referenced-error";
 import { createReadScheduler } from "@/features/workspace/model/request-lanes";
 import { rememberSignalHome, signalHomeOf, signalHomesGeneration } from "@/features/workspace/model/signal-homes";
@@ -55,7 +56,7 @@ export interface NativeTeamTransportHandlers {
 export interface NativeTeamTransport {
   client: RemoteTeamTransportRef;
   setActive(active: boolean): void;
-  close(): void;
+  close(options: { keepsSession: boolean }): void;
 }
 
 export const nativeTeamTransportAvailable = liveVoiceWebRtc !== null;
@@ -74,7 +75,9 @@ function installRuntime(webrtc: NonNullable<typeof liveVoiceWebRtc>): void {
   webrtc.registerGlobals();
   runtime.RTCPeerConnection = class extends webrtc.RTCPeerConnection {
     override createDataChannel(...options: Parameters<RTCPeerConnection["createDataChannel"]>) {
-      return countQueuedBytes(super.createDataChannel(...options));
+      const channel = super.createDataChannel(...options);
+      trackFileChannel(options[0], channel);
+      return countQueuedBytes(channel);
     }
   };
 }
@@ -112,6 +115,7 @@ export function createNativeTeamTransport(
   if (!webrtc) return null;
   installRuntime(webrtc);
   let closed = false;
+  let endsSession = options.endsSession;
   let appliedActive: boolean | null = null;
   let previousPeerClosed: Promise<void> = Promise.resolve();
   const tickets = createBootstrapTickets(() => directory);
@@ -133,8 +137,7 @@ export function createNativeTeamTransport(
         handlers.current.onPhase("ticket");
         return ticket;
       },
-      endSession: (sessionId) =>
-        options.endsSession ? runTeamEffect(directory.endSession(sessionId)) : Promise.resolve(),
+      endSession: (sessionId) => (endsSession ? runTeamEffect(directory.endSession(sessionId)) : Promise.resolve()),
       onConnectionUpdate: async (update) => {
         if (update.state !== "online") {
           views.disconnect(update.message);
@@ -174,6 +177,8 @@ export function createNativeTeamTransport(
     createRemoteTeamPeer(actions, {
       clientProtocol: TEAM_WEB_CLIENT_PROTOCOL,
       clientKind: "phone",
+      wireSavings: "requests",
+      conditionalReads: true,
       signalHomes: {
         get: (target) => (target === hostId ? knownSignalHome : undefined),
         set: (target, signalUrl) => {
@@ -243,14 +248,6 @@ export function createNativeTeamTransport(
         );
       return { kept: result.kept === true };
     },
-    async disconnect() {
-      const result = await run({ type: "disconnect" });
-      if (!result.ok)
-        throw referencedError(
-          result.error ?? currentText().t("mobile.workspace.error.disconnectFailed"),
-          result.reference,
-        );
-    },
     networkChanged(change) {
       if (closed) return;
       if (change === "changed") peer.networkChanged();
@@ -266,6 +263,9 @@ export function createNativeTeamTransport(
       peer.setActive(appliedActive ?? true);
       previousPeerClosed = previous.dispose().catch(() => undefined);
       handlers.current.onNewPage();
+    },
+    cancelDownload(file) {
+      void peer.cancelDownload(file).catch(() => undefined);
     },
     async request(method, path, decode, body = {}, upload, onUploadProgress, largeDownload, download) {
       const started = Date.now();
@@ -332,9 +332,10 @@ export function createNativeTeamTransport(
       if (value) tickets.startEarly(hostId);
       peer.setActive(value);
     },
-    close() {
+    close({ keepsSession }) {
       if (closed) return;
       closed = true;
+      if (keepsSession) endsSession = false;
       stopNetworkWatch();
       views.disconnect(null);
       desktopStreams.disconnect(null);

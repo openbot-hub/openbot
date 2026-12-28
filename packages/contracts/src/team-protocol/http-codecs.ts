@@ -1,7 +1,7 @@
 import { TEAM_API_ROUTES } from "../team-api-routes";
 import { decodeAgentCreateOperation } from "./agent-create-operation-v1";
-import { decodeApprovalAnswerScope } from "./approval-request-scope-v1";
 import { isAgentCreateRoute } from "./current";
+import { splitAttachmentIds } from "./message-attachments-v1";
 import { withQueueResponseWelcome } from "./queue-welcome-v1";
 import { teamRoutePathname } from "./route-pathname";
 import {
@@ -51,9 +51,11 @@ import {
   decodeTeamProtocolV8CurrentHttpResponse,
   encodeTeamProtocolV8CurrentHttpRequest,
   encodeTeamProtocolV8CurrentHttpResponse,
+  encodeTeamProtocolV8CurrentHttpResponseValue,
 } from "./v8-adapter";
 import { decodeTeamProtocolSupportV9, TEAM_PROTOCOL_V9 } from "./v9";
 import { decodeTeamProtocolSupportV10, TEAM_PROTOCOL_V10 } from "./v10";
+import { requestFieldsV10 } from "./v10-request-fields";
 
 export interface TeamHttpCodecOptions {
   preserveSemanticTags?: boolean;
@@ -67,7 +69,9 @@ export interface TeamHttpCodecOptions {
   usageGroups?: boolean;
   usageReadFailed?: boolean;
   usageReadFailedReason?: boolean;
+  usageMoney?: boolean;
   agentPendingRuntime?: boolean;
+  agentSetupGuide?: boolean;
   memoryChanges?: boolean;
   turnStartedAt?: boolean;
   queueHold?: boolean;
@@ -94,6 +98,13 @@ export interface TeamHttpCodec {
   encodeRequest(method: string, path: string, value: unknown, options: TeamHttpCodecOptions): string;
   decodeRequest(method: string, path: string, value: unknown, options: TeamHttpCodecOptions): DecodedRequest;
   encodeResponse(method: string, path: string, status: number, value: unknown, options: TeamHttpCodecOptions): string;
+  encodeResponseValue?(
+    method: string,
+    path: string,
+    status: number,
+    value: unknown,
+    options: TeamHttpCodecOptions,
+  ): unknown;
   decodeResponse(method: string, path: string, status: number, value: unknown, queueWelcome?: boolean): DecodedResponse;
 }
 
@@ -136,6 +147,7 @@ const V8_CODEC: TeamHttpCodec = {
   encodeRequest: encodeTeamProtocolV8CurrentHttpRequest,
   decodeRequest: decodeTeamProtocolV8CurrentHttpRequest,
   encodeResponse: encodeTeamProtocolV8CurrentHttpResponse,
+  encodeResponseValue: encodeTeamProtocolV8CurrentHttpResponseValue,
   decodeResponse: decodeTeamProtocolV8CurrentHttpResponse,
 };
 
@@ -156,6 +168,10 @@ const V9_CODEC: TeamHttpCodec = {
     isCompatibilityRead(method, path, status)
       ? JSON.stringify(decodeTeamProtocolSupportV9(value))
       : V8_CODEC.encodeResponse(method, path, status, value, options),
+  encodeResponseValue: (method, path, status, value, options) =>
+    isCompatibilityRead(method, path, status)
+      ? decodeTeamProtocolSupportV9(value)
+      : encodeTeamProtocolV8CurrentHttpResponseValue(method, path, status, value, options),
   decodeResponse: (method, path, status, value) =>
     isCompatibilityRead(method, path, status)
       ? { ...decodeTeamProtocolSupportV9(value) }
@@ -164,19 +180,24 @@ const V9_CODEC: TeamHttpCodec = {
 
 const V10_CODEC: TeamHttpCodec = {
   ...V9_CODEC,
-  encodeRequest: (method, path, value, options) => {
-    const scope = decodeApprovalAnswerScope(method, path, value);
+  encodeRequest: (method, path, input, options) => {
+    const value = splitAttachmentIds(method, path, input);
+    const fields = requestFieldsV10(method, path, value);
     const encoded = V9_CODEC.encodeRequest(method, path, value, options);
-    return scope.scope ? JSON.stringify({ ...JSON.parse(encoded), ...scope }) : encoded;
+    return fields ? JSON.stringify({ ...JSON.parse(encoded), ...fields }) : encoded;
   },
   decodeRequest: (method, path, value, options) => ({
     ...V9_CODEC.decodeRequest(method, path, value, options),
-    ...decodeApprovalAnswerScope(method, path, value),
+    ...requestFieldsV10(method, path, value),
   }),
   encodeResponse: (method, path, status, value, options) =>
     isCompatibilityRead(method, path, status)
       ? JSON.stringify(decodeTeamProtocolSupportV10(value))
       : V9_CODEC.encodeResponse(method, path, status, value, options),
+  encodeResponseValue: (method, path, status, value, options) =>
+    isCompatibilityRead(method, path, status)
+      ? decodeTeamProtocolSupportV10(value)
+      : encodeTeamProtocolV8CurrentHttpResponseValue(method, path, status, value, options),
   decodeResponse: (method, path, status, value, queueWelcome) => {
     if (isCompatibilityRead(method, path, status)) return { ...decodeTeamProtocolSupportV10(value) };
     const decoded = V9_CODEC.decodeResponse(method, path, status, value);
