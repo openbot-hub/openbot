@@ -137,6 +137,7 @@ import {
   isClaudeNoResponsePlaceholder,
 } from "./claude-history";
 import { claudeSkillsLostAtCompaction, lostSkillsNote } from "./claude-lost-skills";
+import { claudeLoopbackBypass } from "./claude-mcp-tools";
 import { claudePermissionRuleHook } from "./claude-permission-rule";
 import {
   appendClaudeCompaction,
@@ -173,6 +174,7 @@ import {
 import {
   type AgentCliInfo,
   claudeRestoresUsageTotals,
+  claudeTakesNullToolFields,
   claudeTakesPromptSnapshotFlag,
   cliLaunchPath,
   cliPathEnvironment,
@@ -190,6 +192,7 @@ import {
   type McpDropReporter,
   type McpEndpointSource,
   type McpServerSource,
+  type McpToolFilter,
   type McpToolRuntimeSource,
   providerMcpServerName,
   type ResolvedMcpServer,
@@ -200,6 +203,8 @@ import {
   withSavedCommandNames,
 } from "./mcp-provider-shapes";
 import { type StdioMcpRelay, startStdioMcpRelay } from "./mcp-stdio-relay";
+import { McpToolCheck } from "./mcp-tool-check";
+import { startMcpToolFilterRelay } from "./mcp-tool-filter-relay";
 import { MAX_RUNS, untakenRunId } from "./message-run-ids";
 import { isQuietLine } from "./messaging/messaging-prompt";
 import { PendingServerRequests } from "./pending-server-requests";
@@ -300,6 +305,7 @@ const claudeFlagSettings = Effect.fn("claudeFlagSettings")(function* (
   sources: NonNullable<Options["settingSources"]>,
   processEnvironment: NodeJS.ProcessEnv,
   excludedInstructionFiles: readonly string[],
+  usesToolFilter: boolean,
 ) {
   const projectFiles = [
     ...(sources.includes("project") ? [join(cwd, ".claude", "settings.json")] : []),
@@ -335,14 +341,18 @@ const claudeFlagSettings = Effect.fn("claudeFlagSettings")(function* (
         ...claudeWorkspaceInstructionExcludes(cwd, excludedInstructionFiles),
       ]
     : [];
+  const env = {
+    ...(firstPartyApi && isClaudeAutoToolSearch(environmentValue("ENABLE_TOOL_SEARCH"))
+      ? { ENABLE_TOOL_SEARCH: "true" }
+      : {}),
+    ...(usesToolFilter ? claudeLoopbackBypass(environmentValue) : {}),
+  };
   const settings: Settings = {
     ...(ownAttribution ? {} : { attribution: { commit: "", pr: "" } }),
     disableRemoteControl: true,
     switchModelsOnFlag: false,
     skillOverrides: Object.fromEntries(overrides.filter(([skill]) => !ownSkills.has(skill) && !ownOverride(skill))),
-    ...(firstPartyApi && isClaudeAutoToolSearch(environmentValue("ENABLE_TOOL_SEARCH"))
-      ? { env: { ENABLE_TOOL_SEARCH: "true" } }
-      : {}),
+    ...(Object.keys(env).length > 0 ? { env } : {}),
     ...(memoryExcludes.length > 0 ? { claudeMdExcludes: memoryExcludes } : {}),
   };
   return {
@@ -1339,6 +1349,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   #sideloadFlagsRefused = false;
   #running = false;
   #scope = Scope.makeUnsafe();
+  #mcpToolCheck: McpToolCheck;
 
   constructor(
     cli: AgentCliInfo,
@@ -1365,6 +1376,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.#turnContext = turnContext;
     this.#compactWindow = compactWindow;
     this.#cli = cli;
+    this.#mcpToolCheck = this.#newMcpToolCheck();
     this.#sdkLaunch = claudeSdkLaunch(cli.executable);
     this.#createQuery = createQuery;
     this.#requestTimeoutMs = requestTimeoutMs;
@@ -1398,6 +1410,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
 
   get running(): boolean {
     return this.#running;
+  }
+
+  #newMcpToolCheck(): McpToolCheck {
+    return new McpToolCheck(claudeTakesNullToolFields(this.#cli.version) ? "claude" : "claude-strict", this.#scope);
   }
 
   #contextAfterCompaction(threadId: string): HookCallbackMatcher {
@@ -1482,7 +1498,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
 
   start(): void {
     if (this.#running) return;
-    if (this.#scope.state._tag === "Closed") this.#scope = Scope.makeUnsafe();
+    if (this.#scope.state._tag === "Closed") {
+      this.#scope = Scope.makeUnsafe();
+      this.#mcpToolCheck = this.#newMcpToolCheck();
+    }
     this.#sideloadFlagsRefused = false;
     this.#running = true;
   }
@@ -2824,6 +2843,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           config.agentId,
         ).pipe(toProviderClientOperationError);
     const handoff = usable ? claudeMcpServers(usable, CLAUDE_MCP_USER_AGENT) : null;
+    const toolFilters = usable ? yield* this.#mcpToolCheck.httpToolFilters(usable) : [];
     const stateDirectory = this.#stateDirectory;
     const userSetup = !config.profileGeneration && this.#userSetup();
     const skillPlugin =
@@ -2912,6 +2932,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           settingSources,
           cliEnvironment,
           config.excludedInstructionFiles,
+          toolFilters.length > 0,
         );
     const openBotFlagEnvironment = { ...openBotSettings.env, ...pinnedSettings.env };
     const flagSettings: Settings = {
@@ -2947,7 +2968,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             )
           : null
         : null;
-    const mcpRelays: StdioMcpRelay[] = [];
+    const mcpRelays: ClaudeMcpRelay[] = [];
     const closeMcpRelays = closeClaudeMcpRelays(mcpRelays);
     const relayedServers =
       handoff && !config.workspaceOnly
@@ -2962,7 +2983,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             mcpRelays,
           ).pipe(Effect.onError(() => closeMcpRelays))
         : handoff?.servers;
-    const claudeServers = relayedServers && withSavedCommandNames(relayedServers, usable ?? []);
+    const filteredServers =
+      relayedServers &&
+      (yield* filterClaudeMcpTools(relayedServers, toolFilters, mcpRelays).pipe(Effect.onError(() => closeMcpRelays)));
+    const claudeServers = filteredServers && withSavedCommandNames(filteredServers, usable ?? []);
     const mcpConfigFile =
       claudeServers && stateDirectory && !sideloadFlagsRefused && Object.keys(claudeServers).length > 0
         ? yield* writeClaudeMcpConfig(stateDirectory, threadId, claudeServers).pipe(
@@ -2983,7 +3007,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       yield* removeQueryFiles;
       return yield* this.#stoppedBeforeStart();
     }
-    if (handoff) this.#reportMcpDrops?.(this.provider, handoff.dropped);
+    if (handoff)
+      this.#reportMcpDrops?.(this.provider, [...handoff.dropped, ...toolFilters.map((filter) => filter.drop)]);
     const mcpServers = claudeServers
       ? { ...(mcpConfigFile || sideloadFlagsRefused ? {} : claudeServers), ...openBotServers }
       : {};
@@ -5939,7 +5964,7 @@ const relayClaudeStdioMcpServers = Effect.fn("ClaudeAgentClient.relayStdioMcpSer
   servers: Record<string, ClaudeMcpServer>,
   environment: NodeJS.ProcessEnv,
   launchProcess: ProcessLaunch | undefined,
-  relays: StdioMcpRelay[],
+  relays: ClaudeMcpRelay[],
 ) {
   const inherited = Object.fromEntries(
     Object.entries(environment).filter((entry): entry is [string, string] => entry[1] !== undefined),
@@ -5970,7 +5995,39 @@ const relayClaudeStdioMcpServers = Effect.fn("ClaudeAgentClient.relayStdioMcpSer
   return relayed;
 });
 
-function closeClaudeMcpRelays(relays: StdioMcpRelay[]): Effect.Effect<void> {
+const filterClaudeMcpTools = Effect.fn("ClaudeAgentClient.filterMcpTools")(function* (
+  servers: Record<string, ClaudeMcpServer>,
+  filters: readonly McpToolFilter[],
+  relays: ClaudeMcpRelay[],
+) {
+  const filtered = { ...servers };
+  for (const { server: name, accepts } of filters) {
+    const server = servers[name];
+    if (server?.type !== "http") continue;
+    const headers = Object.entries(server.headers).map(([header, value]) => ({ name: header, value }));
+    const relay = yield* startMcpToolFilterRelay({ type: "http", name, url: server.url, headers }, accepts).pipe(
+      Effect.uninterruptible,
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          queryLogger.warn("Claude gets an MCP server with tools that it refuses.", { error: error.cause });
+          return null;
+        }),
+      ),
+    );
+    if (!relay) continue;
+    relays.push({ close: () => relay.close });
+    filtered[name] = {
+      type: "http",
+      url: relay.server.url,
+      headers: Object.fromEntries(relay.server.headers.map((header) => [header.name, header.value])),
+    };
+  }
+  return filtered;
+});
+
+type ClaudeMcpRelay = Pick<StdioMcpRelay, "close">;
+
+function closeClaudeMcpRelays(relays: ClaudeMcpRelay[]): Effect.Effect<void> {
   return Effect.suspend(() =>
     Effect.forEach(relays.splice(0), (relay) => relay.close().pipe(Effect.ignore), {
       concurrency: "unbounded",

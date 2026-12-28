@@ -85,7 +85,7 @@ export type McpDropReporter = (provider: AgentProviderId, drops: readonly McpSer
 
 export interface McpToolFilter {
   server: string;
-  accepts: (name: string, inputSchema: unknown) => boolean;
+  accepts: (name: string, inputSchema: unknown, tool: unknown) => boolean;
 }
 
 export interface McpHandoff<T> {
