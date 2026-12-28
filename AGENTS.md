@@ -51,7 +51,10 @@ and state which default you set aside. Do not argue by citing this file.
   Logs, exports and the other send paths still mask them everywhere. Decided by the developer on
   2026-12-16. A saved value of fewer than 4 characters is not masked on any path, because it hides
   ordinary numbers and words (`MIN_SHORT_SECRET_LENGTH`). The rules for labeled passwords and key
-  formats still apply to it. Decided by the developer on 2026-12-28.
+  formats still apply to it. Decided by the developer on 2026-12-28. The password of a Vault login is
+  masked only after OpenBot fills it, or types it in a page and saves it, until the app stops
+  (`VaultService`). Vault API keys, card numbers and two-step keys are masked from the start. Decided by
+  the developer on 2026-12-28.
 - **Keep PolyForm Noncommercial 1.0.0.** Do not add incompatible dependencies or relicense files.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md#security-sensitive-changes) when a change touches the trust

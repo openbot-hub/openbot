@@ -1862,7 +1862,9 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
   start. When an agent has a key folder from 0.69 or earlier, or from a save without a Vault, each key
   for that agent only is also readable in that folder, `agent-api-keys/<agentId>/<NAME>`: a link to the
   Vault file, or, where Windows does not allow links, a copy of the key that is readable only by the user
-  and follows the same rules. API keys are redacted from logs, exports and diagnostics. A password that the
+  and follows the same rules. API keys are redacted from logs, exports and diagnostics. The password of a
+  login is redacted there only after OpenBot fills it, or types it in a page and saves it, and until
+  OpenBot stops. A saved value of fewer than 4 characters is not redacted. A password that the
   user types into the secure sign-in card goes to the Vault only while Save to Vault is checked. On a
   joined server, the box starts checked, any member can save, and the password goes to that server's
   Vault, not to the Vault of the computer where it was typed. All agents of that server can then sign
