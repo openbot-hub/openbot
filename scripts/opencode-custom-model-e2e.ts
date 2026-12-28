@@ -338,7 +338,27 @@ const WORDED_REFUSALS: readonly { id: string; message: string; levels: string | 
     message: "Invalid verbosity for this reasoning effort. Supported values are: low, high",
     levels: null,
   },
+  {
+    id: "chinese",
+    message: "该模型始终思考，不支持关闭思考；请使用 low、high 或 max。",
+    levels: "low, high, max",
+  },
+  {
+    id: "chinese-names-refused",
+    message: "推理强度 medium 不受支持，仅支持：low、high、max",
+    levels: "low, high, max",
+  },
+  { id: "chinese-traditional", message: "此模型不支援關閉思考；請使用 low 或 high。", levels: "low, high" },
+  {
+    id: "chinese-refused-value-listed",
+    message: "思考强度 medium 暂不可用；请使用 low、medium 或 high。",
+    levels: null,
+  },
 ];
+const OTHER_SETTING_REFUSAL = {
+  id: "chinese-other-setting",
+  message: "该推理模型不支持此 service_tier；请使用 low 或 max。",
+};
 const VISION_MODEL = "vision-model";
 const TEXT_MODEL = "text-model";
 const VENDOR_MODELS = ["@cf/openai/gpt-oss-120b", "OpenAI GPT OSS 120B"] as const;
@@ -510,7 +530,8 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
       );
       return;
     }
-    const worded = path.startsWith(WORDED_PATH) && WORDED_REFUSALS.find(({ id }) => id === model);
+    const worded =
+      path.startsWith(WORDED_PATH) && [...WORDED_REFUSALS, OTHER_SETTING_REFUSAL].find(({ id }) => id === model);
     if (worded) {
       const refused = jsonRefusal(400, worded.message);
       response.writeHead(refused.status, { "content-type": refused.type });
@@ -1019,7 +1040,7 @@ try {
         id: WORDED_ENDPOINT,
         name: "Worded",
         baseUrl: `${origin}${WORDED_PATH}`,
-        models: WORDED_REFUSALS.map(({ id }) => ({ id, name: id })),
+        models: [...WORDED_REFUSALS, OTHER_SETTING_REFUSAL].map(({ id }) => ({ id, name: id })),
       },
     ],
     mcpServers: () => [],
@@ -1027,13 +1048,12 @@ try {
   });
   clients.push(wordedClient);
   wordedClient.start();
-  report.effortRefusals = await Promise.all(
-    WORDED_REFUSALS.map(async ({ id, message }) => {
-      const session = await startThread(wordedClient, { cwd: workspace, model: `${WORDED_ENDPOINT}/${id}` });
-      const { error } = await runTurn(wordedClient, session, { effort: "medium", timeoutMs: 60_000 });
-      return { message, error };
-    }),
-  );
+  const shownRefusal = async ({ id, message }: { id: string; message: string }) => {
+    const session = await startThread(wordedClient, { cwd: workspace, model: `${WORDED_ENDPOINT}/${id}` });
+    const { error } = await runTurn(wordedClient, session, { effort: "medium", timeoutMs: 60_000 });
+    return { message, error };
+  };
+  report.effortRefusals = await Promise.all(WORDED_REFUSALS.map(shownRefusal));
   assert.deepEqual(
     report.effortRefusals.map(({ error }) => error),
     WORDED_REFUSALS.map(({ levels }) =>
@@ -1042,6 +1062,12 @@ try {
         : sourceText("error.provider.customEndpointEffortNeeded", { levels, provider: "Worded" }),
     ),
     "An effort refusal must show the accepted efforts only when the endpoint lists them clearly.",
+  );
+  const otherSetting = await shownRefusal(OTHER_SETTING_REFUSAL);
+  report.effortRefusals.push(otherSetting);
+  assert.ok(
+    otherSetting.error?.includes(OTHER_SETTING_REFUSAL.message),
+    `A refusal of another setting must keep its own text: ${otherSetting.error}`,
   );
   await stopClients([wordedClient]);
 

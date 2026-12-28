@@ -18,7 +18,7 @@ import { createOpenBotLogger, type LogValue, redactSecrets, redactText } from "@
 import { type CauseCode, classifyFailure, httpStatusCause, structuredCause } from "@openbot/telemetry";
 import { Cause, Deferred, Effect, Exit, Fiber, Option, Schema, Scope, Semaphore } from "effect";
 import { shownFailureDetail } from "./acp-flavor";
-import { endpointConnectionFailure } from "./acp-flavor-opencode";
+import { chineseAcceptedEfforts, endpointConnectionFailure } from "./acp-flavor-opencode";
 import { CONTEXT_COMPACTION_THRESHOLD } from "./agent/context-compaction";
 import { withoutTurnContext } from "./agent/developer-instructions";
 import { secretElicitationField } from "./agent/prompts";
@@ -2546,6 +2546,8 @@ const PI_EFFORT_REFUSAL =
   /^400\b[\s\S]*?\bunsupported value:\s*[\\'"`]*(\w+)[\s\S]*?\bsupported values are:([^.\n]*)/iu;
 
 function piAcceptedEfforts(message: string): readonly string[] {
+  const chinese = /^400\b/u.test(message) ? chineseAcceptedEfforts(message) : null;
+  if (chinese) return chinese;
   const [, refused = "", accepted = ""] = PI_EFFORT_REFUSAL.exec(message) ?? [];
   if (!isEffortName(refused) || /\bverbosity\b/iu.test(message)) return [];
   const names = new Set(accepted.toLowerCase().match(/[a-z]+/gu));
