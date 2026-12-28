@@ -23,6 +23,17 @@
   Pop $0
 !macroend
 
+!macro openBotStartWhenShellFails RESULT FILE ARGUMENTS
+  ${if} ${RESULT} != "ok"
+  ${andIf} ${RESULT} != "fallback"
+    Exec '"${FILE}" ${ARGUMENTS}'
+  ${endIf}
+!macroend
+
+!macro customAfterStartApp
+  !insertmacro openBotStartWhenShellFails $0 "$appExe" "$startAppArgs"
+!macroend
+
 !macro openBotStartRestoredApp
   ReadRegStr $1 SHCTX "${INSTALL_REGISTRY_KEY}" InstallLocation
   ${if} ${isUpdated}
@@ -32,10 +43,7 @@
   ${andIf} ${FileExists} "$1\resources\app.asar"
     HideWindow
     ${StdUtils.ExecShellAsUser} $0 "$1\${APP_EXECUTABLE_FILENAME}" "open" ""
-    ${if} $0 != "ok"
-    ${andIf} $0 != "fallback"
-      Exec '"$1\${APP_EXECUTABLE_FILENAME}"'
-    ${endIf}
+    !insertmacro openBotStartWhenShellFails $0 "$1\${APP_EXECUTABLE_FILENAME}" ""
   ${endIf}
 !macroend
 
@@ -405,6 +413,7 @@
       StrCpy $1 ""
     ${endif}
     ${StdUtils.ExecShellAsUser} $0 "$launchLink" "open" "$1"
+    !insertmacro openBotStartWhenShellFails $0 "$appExe" "$1"
   FunctionEnd
 
   Function openBotSkipFinishPageInUpdate
