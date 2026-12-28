@@ -400,8 +400,9 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       const ending = signal ? `signal ${signal}` : `code ${code ?? "unknown"}`;
       const fail = () => {
         const cause = signal ? lastSignalCause : (lastCrash ?? lastRecord);
-        const detail = cause?.replace(LOG_TIMESTAMP_PREFIX, "") ?? null;
-        const unshownOutput = cause === null ? lastRecord : null;
+        const line = (cause ?? lastRecord)?.replace(LOG_TIMESTAMP_PREFIX, "") ?? null;
+        const detail = cause === null ? null : line;
+        const unshownOutput = cause === null ? line : null;
         this.#fail(
           new AgentProcessExitError(`Codex App Server exited with ${ending}.`, detail, { unshownOutput }),
           child,

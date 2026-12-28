@@ -388,7 +388,8 @@ export function reportsMissingKimiGitBash(output: string): boolean {
 }
 
 export function knownProcessExitText(error: AgentProcessExitError, redact: (text: string) => string): string | null {
-  const detailed = `${error.withDetail(redact).message} ${error.unshownOutput(redact) ?? ""}`;
+  const unshown = error.unshownOutput(redact)?.slice(0, EXIT_DETAIL_LIMIT) ?? "";
+  const detailed = `${error.withDetail(redact).message} ${unshown}`;
   if (OPENCODE_NEWER_DATABASE.test(detailed)) return sourceText("error.provider.opencodeDatabaseNewer");
   if (CODEX_STATE_BUSY.test(detailed)) return sourceText("error.provider.codexStateBusy");
   if (GROK_DEFAULT_MODEL_NOT_ALLOWED.test(detailed)) return sourceText("error.provider.grokDefaultModelNotAllowed");
