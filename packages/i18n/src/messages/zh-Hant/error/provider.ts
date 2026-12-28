@@ -450,7 +450,6 @@ export const messages = {
   "error.provider.antigravityTurnStopped":
     "Gemini 因出錯而停止。請重新發送你的訊息。如果再次停止，請選擇其他模型或供應商。",
   "error.provider.antigravityConnectionLost": "Gemini 與其代理的連線已斷開，已停止。請傳送一條訊息以繼續。",
-  "error.provider.grokServiceFailure": "Grok 服務繁忙或出錯。請過幾分鐘再試，或選擇其他模型。",
   "error.provider.grokConnectionFailed": "Grok 無法連線到其服務。請檢查網路連線，然後重新發送訊息。",
   "error.provider.grokRefused": "Grok 模型拒絕了此請求。請修改請求，或為此智慧體選擇其他模型，然後重試。\n{detail}",
   "error.provider.antigravityRemoteWindowsSignIn":
@@ -689,6 +688,7 @@ export const messages = {
   "error.provider.keyProviderNoBalance": "已儲存 API 金鑰的 {provider} 帳戶沒有餘額。請為帳戶儲值，然後重試。",
   "error.provider.keyProviderLowCredit":
     "已儲存 API 金鑰的 {provider} 帳戶餘額不足以支付該模型的回覆。請為帳戶儲值，或選擇其他模型，然後重試。",
+  "error.provider.modelServiceFailure": "{provider} 服務繁忙或出錯。請過幾分鐘再試，或選擇其他模型。",
   "error.provider.modelServiceRefused": "模型服務拒絕了該請求。請選擇其他模型，或在該服務中檢查你對此模型的存取權限。",
   "error.provider.modelServiceRefusedReason":
     "模型服務拒絕了該請求：{reason}。請選擇其他模型，或在該服務中檢查你對此模型的存取權限。",

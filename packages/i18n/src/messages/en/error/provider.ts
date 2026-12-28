@@ -498,8 +498,6 @@ export const messages = defineMessages("error.provider", {
     "Gemini stopped because of an error. Send your message again. If it stops again, choose another model or provider.",
   "error.provider.antigravityConnectionLost":
     "Gemini lost the connection to its agent and stopped. Send a message to continue.",
-  "error.provider.grokServiceFailure":
-    "The Grok service is busy or has an error. Try again in a few minutes, or choose another model.",
   "error.provider.grokConnectionFailed":
     "Grok cannot connect to its service. Check your internet connection, then send the message again.",
   "error.provider.grokRefused":
@@ -752,6 +750,8 @@ export const messages = defineMessages("error.provider", {
     "The {provider} account of the saved API key has no balance. Add credit to the account, then try again.",
   "error.provider.keyProviderLowCredit":
     "The {provider} account of the saved API key does not have enough credit for a reply from this model. Add credit to the account, or select a different model, then try again.",
+  "error.provider.modelServiceFailure":
+    "The {provider} service is busy or has an error. Try again in a few minutes, or choose another model.",
   "error.provider.modelServiceRefused":
     "The model service refused the request. Select a different model, or check your access to this model at the service.",
   "error.provider.modelServiceRefusedReason":
