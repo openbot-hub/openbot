@@ -803,10 +803,15 @@ export const messages = {
   "mobile.chat.healthRequest.share": "한 번 공유",
   "mobile.chat.healthRequest.save": "한 번 저장",
   "mobile.chat.healthRequest.alwaysAllow": "항상 허용",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "이 루틴 항상 허용",
   "mobile.chat.healthRequest.decline": "공유 안 함",
   "mobile.chat.healthRequest.declineSave": "저장 안 함",
   "mobile.chat.healthRequest.alwaysAllowedRead": "앱을 사용하는 동안 이 에이전트가 묻지 않고 건강 데이터를 읽어요.",
   "mobile.chat.healthRequest.alwaysAllowedWrite": "앱을 사용하는 동안 이 에이전트가 묻지 않고 건강 앱에 저장해요.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "이 채팅이 열려 있는 동안 이 루틴이 묻지 않고 건강 데이터를 읽어요.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "이 채팅이 열려 있는 동안 이 루틴이 묻지 않고 건강 앱에 저장해요.",
   "mobile.chat.healthRequest.askEveryTime": "매번 묻기",
   "mobile.chat.healthRequest.reading": "건강 앱을 읽는 중이에요…",
   "mobile.chat.healthRequest.loading": "건강 앱 요청을 불러오는 중이에요…",

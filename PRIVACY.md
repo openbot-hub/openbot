@@ -291,7 +291,11 @@ metadata, and no clinical record. **Save once** asks iOS for write access to the
 the entries in Apple Health on that phone; the server gets only whether each entry was saved. **Always
 allow** does the same and saves on that phone that the agent may read, or save, without a tap while
 the app is in use and the chat is open, when this person's own message started the request, until the
-person taps **Ask every time**. Automatic answers never open the Apple Health permission sheet.
+person taps **Ask every time**. This choice does not cover routines. On the card of a routine run,
+**Always allow this routine** saves on that phone that this one routine may read, or save, without a
+tap while the app is in use and the chat of the run is open, until the person taps **Ask every time**
+on a card of that routine. This choice stays when somebody changes the routine. A run that another
+person's message joined asks again. Automatic answers never open the Apple Health permission sheet.
 Sign-out, session expiry and server removal delete these choices. The server gives the answer to the
 agent's provider as the result of the agent's request, so the provider gets the health values and can
 keep them in its session history. The server does not store the read values or a typed answer in the

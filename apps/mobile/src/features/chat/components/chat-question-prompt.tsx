@@ -64,6 +64,8 @@ export function ChatQuestionPrompt({
   serverId,
   prompt,
   uiBlock,
+  agentId,
+  routineId,
   controller,
   canSend,
   onActivate,
@@ -72,6 +74,8 @@ export function ChatQuestionPrompt({
   serverId: string;
   prompt: ConversationQuestionPrompt;
   uiBlock?: ConversationUiBlock | undefined;
+  agentId?: string | undefined;
+  routineId?: string | undefined;
   controller?: QuestionPromptController;
   canSend: boolean;
   onActivate?: () => void;
@@ -107,6 +111,8 @@ export function ChatQuestionPrompt({
         prompt={prompt}
         uiBlock={uiBlock}
         request={healthRequest}
+        agentId={agentId}
+        routineId={routineId}
         controller={controller}
         canSend={canSend}
         onActivate={onActivate}
