@@ -82,7 +82,7 @@ function updateSteps(peer: AcpPeer, sessionId: string, status: "in_progress" | "
   peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
 }
 
-function workInChannel(peer: AcpPeer, sessionId: string, kind: string): string {
+function workInChannel(peer: AcpPeer, sessionId: string, kind: string) {
   if (kind === "BLANK" && existsSync(process.env.FAKE_RELEASE ?? "")) return "The notes say hello.";
   stepLists += 1;
   const step = (title: string, toolKind: "execute" | "other", status: "completed" | "failed" | "in_progress") =>
