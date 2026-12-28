@@ -611,7 +611,9 @@ export const messages = {
   "error.provider.codexSafetyBlockedAdvice":
     "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו: {reason} שלח את הבקשה שוב במילים אחרות. אם {provider} חוסם גם את ההודעות הבאות שלך, התחל צ'אט חדש.",
   "error.provider.codexSafetyBlockedThreadAdvice":
-    "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו: {reason} שלח את הבקשה שוב במילים אחרות. אם {provider} חוסם גם את ההודעות הבאות שלך, השתמש בצ'אט הראשי או בשרשור צדדי חדש, או התחל שיחה חדשה בהגדרות הערוץ.",
+    "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו: {reason} שלח את הבקשה שוב במילים אחרות. אם {provider} חוסם גם את ההודעות הבאות שלך, השתמש בצ'אט הראשי או בשרשור צדדי חדש.",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו: {reason} שלח את הבקשה שוב במילים אחרות. אם {provider} חוסם גם את ההודעות הבאות שלך, התחל שיחה חדשה בהגדרות הערוץ.",
   "error.provider.codexSafetyBlockedLinkedChatAdvice":
     "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו: {reason} שלח את הבקשה שוב במילים אחרות. אם {provider} חוסם גם את ההודעות הבאות שלך, בחר ספק אחר לסוכן.",
   "error.provider.codexSafetyBlocked":

@@ -571,7 +571,9 @@ export const messages = {
   "error.provider.codexSafetyBlockedAdvice":
     "{provider} 因其安全規則攔截了此訊息：{reason} 請換一種說法重新發送你的請求。如果 {provider} 也攔截你後續的訊息，請開始新對話。",
   "error.provider.codexSafetyBlockedThreadAdvice":
-    "{provider} 因其安全規則攔截了此訊息：{reason} 請換一種說法重新發送你的請求。如果 {provider} 也攔截你後續的訊息，請使用主聊天或新的側邊執行緒，或在頻道設定中開始新對話。",
+    "{provider} 因其安全規則攔截了此訊息：{reason} 請換一種說法重新發送你的請求。如果 {provider} 也攔截你後續的訊息，請使用主聊天或新的側邊執行緒。",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider} 因其安全規則攔截了此訊息：{reason} 請換一種說法重新發送你的請求。如果 {provider} 也攔截你後續的訊息，請在頻道設定中開始新對話。",
   "error.provider.codexSafetyBlockedLinkedChatAdvice":
     "{provider} 因其安全規則攔截了此訊息：{reason} 請換一種說法重新發送你的請求。如果 {provider} 也攔截你後續的訊息，請為該智慧體選擇其他供應商。",
   "error.provider.codexSafetyBlocked":

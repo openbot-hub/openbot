@@ -627,7 +627,9 @@ export const messages = defineMessages("error.provider", {
   "error.provider.codexSafetyBlockedAdvice":
     "{provider} blocked this message because of its safety rules: {reason} Send your request again with different words. If {provider} keeps blocking your messages, start a new chat.",
   "error.provider.codexSafetyBlockedThreadAdvice":
-    "{provider} blocked this message because of its safety rules: {reason} Send your request again with different words. If {provider} keeps blocking your messages, use the main chat or a new side thread, or start a new conversation in the channel settings.",
+    "{provider} blocked this message because of its safety rules: {reason} Send your request again with different words. If {provider} keeps blocking your messages, use the main chat or a new side thread.",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider} blocked this message because of its safety rules: {reason} Send your request again with different words. If {provider} keeps blocking your messages, start a new conversation in the channel settings.",
   "error.provider.codexSafetyBlockedLinkedChatAdvice":
     "{provider} blocked this message because of its safety rules: {reason} Send your request again with different words. If {provider} keeps blocking your messages, choose another provider for the agent.",
   "error.provider.codexSafetyBlocked":

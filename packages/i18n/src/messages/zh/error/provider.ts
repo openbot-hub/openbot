@@ -570,7 +570,9 @@ export const messages = {
   "error.provider.codexSafetyBlockedAdvice":
     "{provider} 因其安全规则拦截了此消息：{reason} 请换一种说法重新发送你的请求。如果 {provider} 也拦截你后续的消息，请开始新对话。",
   "error.provider.codexSafetyBlockedThreadAdvice":
-    "{provider} 因其安全规则拦截了此消息：{reason} 请换一种说法重新发送你的请求。如果 {provider} 也拦截你后续的消息，请使用主聊天或新的侧边线程，或在频道设置中开始新对话。",
+    "{provider} 因其安全规则拦截了此消息：{reason} 请换一种说法重新发送你的请求。如果 {provider} 也拦截你后续的消息，请使用主聊天或新的侧边线程。",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider} 因其安全规则拦截了此消息：{reason} 请换一种说法重新发送你的请求。如果 {provider} 也拦截你后续的消息，请在频道设置中开始新对话。",
   "error.provider.codexSafetyBlockedLinkedChatAdvice":
     "{provider} 因其安全规则拦截了此消息：{reason} 请换一种说法重新发送你的请求。如果 {provider} 也拦截你后续的消息，请为该智能体选择其他服务商。",
   "error.provider.codexSafetyBlocked":

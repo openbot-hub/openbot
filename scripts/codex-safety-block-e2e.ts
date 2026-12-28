@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -119,9 +120,11 @@ const COMPACTION_UNINTENDED = `Error running remote compact task: ${UNINTENDED}`
 const USAGE_POLICY = "Invalid prompt: your prompt was flagged as potentially violating our usage policy.";
 const USAGE_POLICY_WITH_LINK = `${USAGE_POLICY} Please try again with a different prompt: https://platform.openai.com/docs/guides/reasoning#advice-on-prompting`;
 const REJECTED_REPLAY = "Request blocked.";
-const LONGEST_REASON = `${"word ".repeat(31)}word.`;
+const BANNER_LIMIT = 300;
+const LONGEST_REASON = `${"w".repeat(84)}.`;
 const blockNotices = (reason: string) => ({
   mainChat: sourceText("error.provider.codexSafetyBlockedAdvice", { provider: "ChatGPT", reason }),
+  channel: sourceText("error.provider.codexSafetyBlockedChannelAdvice", { provider: "ChatGPT", reason }),
   thread: sourceText("error.provider.codexSafetyBlockedThreadAdvice", { provider: "ChatGPT", reason }),
   linkedChat: sourceText("error.provider.codexSafetyBlockedLinkedChatAdvice", { provider: "ChatGPT", reason }),
 });
@@ -151,8 +154,11 @@ const STOPPED_LINKED_CHAT = sourceText("error.provider.codexLinkedChatStopped", 
 });
 
 try {
-  for (const [name, notice] of Object.entries(blockNotices(LONGEST_REASON)))
-    assert.ok(userErrorMessage(notice, PHONE_FALLBACK) === notice, `${name}: the notice is too long to show`);
+  for (const locale of TRANSLATED_LOCALES)
+    for (const [name, notice] of Object.entries(blockNotices(LONGEST_REASON))) {
+      const { length } = localizeSourceText(notice, locale);
+      assert.ok(length <= BANNER_LIMIT, `${name} in ${locale}: ${length} characters do not fit in the error banner`);
+    }
   for (const locale of TRANSLATED_LOCALES.filter((entry) => entry !== "en"))
     for (const [name, notice] of Object.entries(BLOCKED)) {
       const shown = localizeSourceText(notice, locale);
@@ -312,7 +318,7 @@ try {
     agents.readTask(agent.id, sideTask.id).messages.some((message) => message.text === "Done."),
   );
   const threadBlocks: Array<[string, Control, number]> = [
-    ["a blocked side thread that keeps the message", { block: SHORT, tool: true, revert: true }, 0],
+    ["a blocked side thread that keeps the message", { block: LONG, tool: true, revert: true }, 0],
     ["a blocked follow-up in that side thread", { block: SHORT, revert: true }, 1],
   ];
   for (const [name, control, reverts] of threadBlocks) {
@@ -364,6 +370,41 @@ try {
   await writeFile(controlPath, JSON.stringify({ block: SHORT, revert: true }));
   assert.equal((await runCauseEffect(receive("client-message-3"))).status, "queued");
   await waitFor("the linked chat to show the block", () => errors.includes(BLOCKED.linkedChat));
+
+  const channelId = randomUUID();
+  const owner = { id: "local", name: "Alex" };
+  await runCauseEffect(
+    agents.channels.command(
+      {
+        type: "save",
+        operationId: randomUUID(),
+        channelId,
+        draft: {
+          name: "reviews",
+          title: "",
+          instructions: "Answer each request.",
+          members: [{ agentId: agent.id }],
+          leadAgentId: agent.id,
+        },
+      },
+      owner,
+    ),
+  );
+  await runCauseEffect(
+    agents.channels.command(
+      {
+        type: "send",
+        operationId: randomUUID(),
+        channelId,
+        text: "Hello.",
+        recipientAgentId: agent.id,
+        replyToMessageId: null,
+        attachmentDraftIds: [],
+      },
+      owner,
+    ),
+  );
+  await waitFor("the channel to show the block", () => errors.includes(BLOCKED.channel));
 
   const mainBlocks: Array<[string, Control]> = [
     ["a kept block in the main chat", { block: SHORT, tool: true }],

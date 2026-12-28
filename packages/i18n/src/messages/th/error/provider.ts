@@ -574,7 +574,9 @@ export const messages = {
   "error.provider.codexSafetyBlockedAdvice":
     "{provider} บล็อกข้อความนี้ตามกฎความปลอดภัย: {reason} ส่งคำขออีกครั้งด้วยถ้อยคำอื่น หาก {provider} บล็อกข้อความถัดไปของคุณด้วย ให้เริ่มแชทใหม่",
   "error.provider.codexSafetyBlockedThreadAdvice":
-    "{provider} บล็อกข้อความนี้ตามกฎความปลอดภัย: {reason} ส่งคำขออีกครั้งด้วยถ้อยคำอื่น หาก {provider} บล็อกข้อความถัดไปของคุณด้วย ให้ใช้แชทหลักหรือเธรดย่อยใหม่ หรือเริ่มบทสนทนาใหม่ในการตั้งค่าช่อง",
+    "{provider} บล็อกข้อความนี้ตามกฎความปลอดภัย: {reason} ส่งคำขออีกครั้งด้วยถ้อยคำอื่น หาก {provider} บล็อกข้อความถัดไปของคุณด้วย ให้ใช้แชทหลักหรือเธรดย่อยใหม่",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider} บล็อกข้อความนี้ตามกฎความปลอดภัย: {reason} ส่งคำขออีกครั้งด้วยถ้อยคำอื่น หาก {provider} บล็อกข้อความถัดไปของคุณด้วย ให้เริ่มบทสนทนาใหม่ในการตั้งค่าช่อง",
   "error.provider.codexSafetyBlockedLinkedChatAdvice":
     "{provider} บล็อกข้อความนี้ตามกฎความปลอดภัย: {reason} ส่งคำขออีกครั้งด้วยถ้อยคำอื่น หาก {provider} บล็อกข้อความถัดไปของคุณด้วย ให้เลือกผู้ให้บริการอื่นสำหรับเอเจนต์",
   "error.provider.codexSafetyBlocked":

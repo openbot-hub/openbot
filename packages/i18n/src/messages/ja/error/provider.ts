@@ -656,7 +656,9 @@ export const messages = {
   "error.provider.codexSafetyBlockedAdvice":
     "{provider} が安全ルールによりこのメッセージをブロックしました: {reason} 別の言葉でもう一度リクエストを送ってください。次のメッセージも {provider} にブロックされる場合は、新しいチャットを開始してください。",
   "error.provider.codexSafetyBlockedThreadAdvice":
-    "{provider} が安全ルールによりこのメッセージをブロックしました: {reason} 別の言葉でもう一度リクエストを送ってください。次のメッセージも {provider} にブロックされる場合は、メインチャットか新しいサイドスレッドを使うか、チャンネル設定で新しい会話を開始してください。",
+    "{provider} が安全ルールによりこのメッセージをブロックしました: {reason} 別の言葉でもう一度リクエストを送ってください。次のメッセージも {provider} にブロックされる場合は、メインチャットか新しいサイドスレッドを使ってください。",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider} が安全ルールによりこのメッセージをブロックしました: {reason} 別の言葉でもう一度リクエストを送ってください。次のメッセージも {provider} にブロックされる場合は、チャンネル設定で新しい会話を開始してください。",
   "error.provider.codexSafetyBlockedLinkedChatAdvice":
     "{provider} が安全ルールによりこのメッセージをブロックしました: {reason} 別の言葉でもう一度リクエストを送ってください。次のメッセージも {provider} にブロックされる場合は、エージェントに別のプロバイダーを選択してください。",
   "error.provider.codexSafetyBlocked":

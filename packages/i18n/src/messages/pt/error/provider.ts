@@ -644,11 +644,13 @@ export const messages = {
   "error.provider.codexRequestRefused":
     "O {provider} recusou a solicitação deste chat e não informou a causa. Isso pode acontecer em um chat longo com muitas imagens. O OpenBot iniciou uma nova sessão do {provider} com o histórico do chat. Tente novamente.",
   "error.provider.codexSafetyBlockedAdvice":
-    "O {provider} bloqueou esta mensagem por causa das regras de segurança dele: {reason} Envie sua solicitação de novo com outras palavras. Se o {provider} também bloquear suas próximas mensagens, inicie um novo chat.",
+    "O {provider} bloqueou esta mensagem por causa das regras de segurança dele: {reason} Envie sua solicitação de novo com outras palavras. Se o {provider} continuar bloqueando, inicie um novo chat.",
   "error.provider.codexSafetyBlockedThreadAdvice":
-    "O {provider} bloqueou esta mensagem por causa das regras de segurança dele: {reason} Envie sua solicitação de novo com outras palavras. Se o {provider} também bloquear suas próximas mensagens, use o chat principal ou uma nova thread paralela, ou inicie uma nova conversa nas configurações do canal.",
+    "O {provider} bloqueou esta mensagem por causa das regras de segurança dele: {reason} Envie sua solicitação de novo com outras palavras. Se o {provider} continuar bloqueando, use o chat principal ou uma nova thread paralela.",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "O {provider} bloqueou esta mensagem por causa das regras de segurança dele: {reason} Envie sua solicitação de novo com outras palavras. Se o {provider} continuar bloqueando, inicie uma nova conversa nas configurações do canal.",
   "error.provider.codexSafetyBlockedLinkedChatAdvice":
-    "O {provider} bloqueou esta mensagem por causa das regras de segurança dele: {reason} Envie sua solicitação de novo com outras palavras. Se o {provider} também bloquear suas próximas mensagens, escolha outro provedor para o agente.",
+    "O {provider} bloqueou esta mensagem por causa das regras de segurança dele: {reason} Envie sua solicitação de novo com outras palavras. Se o {provider} continuar bloqueando, escolha outro provedor para o agente.",
   "error.provider.codexSafetyBlocked":
     "O {provider} bloqueou esta mensagem por causa das regras de segurança dele: {reason} O agente não vê mais esta mensagem, então ela não impede suas próximas mensagens. Envie sua solicitação de novo com outras palavras.",
   "error.provider.codexSafetyBlockedKept":

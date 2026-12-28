@@ -414,7 +414,8 @@ const PROMPT_HOOK_PROVIDERS: ReadonlySet<AgentProviderId> = new Set(["codex", "c
 const PROMPT_BLOCK_TEXT = /^UserPromptSubmit operation blocked by hook(?::|$)/u;
 const PROMPT_BLOCK_ORIGINAL = "\n\nOriginal prompt: ";
 const SAFETY_BLOCK_REVERT_TIMEOUT_MS = 10_000;
-const SAFETY_BLOCK_REASON_LIMIT = 160;
+const SAFETY_BLOCK_REASON_LIMIT = 85;
+const STOPPED_CONVERSATION_REASON_LIMIT = 160;
 
 interface SafetyBlock {
   provider: AgentProviderId;
@@ -425,12 +426,14 @@ interface SafetyBlock {
 const STOPPED_CONVERSATION_TEXT = {
   mainChat: "error.provider.codexChatStopped",
   sideThread: "error.provider.codexConversationStopped",
+  channel: "error.provider.codexConversationStopped",
   linkedChat: "error.provider.codexLinkedChatStopped",
 } as const;
 type ConversationPlace = keyof typeof STOPPED_CONVERSATION_TEXT;
 const CODEX_SAFETY_BLOCK_TEXT = {
   mainChat: "error.provider.codexSafetyBlockedAdvice",
   sideThread: "error.provider.codexSafetyBlockedThreadAdvice",
+  channel: "error.provider.codexSafetyBlockedChannelAdvice",
   linkedChat: "error.provider.codexSafetyBlockedLinkedChatAdvice",
 } as const;
 
@@ -456,10 +459,10 @@ function promptBlockReason(text: string): string {
   return (original < 0 ? text : text.slice(0, original)).trim();
 }
 
-function shortSafetyReason(reason: string): string {
+function shortSafetyReason(reason: string, limit: number): string {
   const text = reason.trim().split("\n")[0]?.trim() ?? "";
-  if (text.length <= SAFETY_BLOCK_REASON_LIMIT) return text;
-  const head = text.slice(0, SAFETY_BLOCK_REASON_LIMIT);
+  if (text.length <= limit) return text;
+  const head = text.slice(0, limit);
   const sentenceEnd = head.lastIndexOf(". ");
   return sentenceEnd > 0 ? head.slice(0, sentenceEnd + 1) : `${head.slice(0, -1).trimEnd()}…`;
 }
@@ -481,15 +484,22 @@ function carriesHandoff(item: DynamicRecord): boolean {
 function safetyBlockText(block: SafetyBlock, reason: string, dropped: boolean, place: ConversationPlace): string {
   const provider = agentProviderName(block.provider);
   if (block.provider === "claude") {
-    if (place === "sideThread") return sourceText("error.provider.claudeSafetyBlockedThreadAdvice", { provider });
+    if (place === "sideThread" || place === "channel")
+      return sourceText("error.provider.claudeSafetyBlockedThreadAdvice", { provider });
     if (place === "linkedChat") return sourceText("error.provider.claudeSafetyBlockedLinkedChatAdvice", { provider });
     return dropped
       ? sourceText("error.provider.claudeSafetyBlockedDroppedAdvice", { provider })
       : sourceText("error.provider.claudeSafetyBlockedKeptAdvice", { provider });
   }
-  const shortReason = shortSafetyReason(reason);
-  if (block.stopsConversation) return sourceText(STOPPED_CONVERSATION_TEXT[place], { provider, reason: shortReason });
-  return sourceText(CODEX_SAFETY_BLOCK_TEXT[place], { provider, reason: shortReason });
+  if (block.stopsConversation)
+    return sourceText(STOPPED_CONVERSATION_TEXT[place], {
+      provider,
+      reason: shortSafetyReason(reason, STOPPED_CONVERSATION_REASON_LIMIT),
+    });
+  return sourceText(CODEX_SAFETY_BLOCK_TEXT[place], {
+    provider,
+    reason: shortSafetyReason(reason, SAFETY_BLOCK_REASON_LIMIT),
+  });
 }
 
 function isRefusedGeminiToken(provider: string | undefined, message: string): boolean {
@@ -7282,7 +7292,8 @@ export class TurnLifecycle {
 
   #conversationPlace(agentId: string, threadId: string | null): ConversationPlace {
     const publicThreadId = threadId === null ? null : this.#conversation.publicThreadId(agentId, threadId);
-    if (this.#conversation.isSideThread(publicThreadId)) return "sideThread";
+    if (this.#conversation.isTaskThread(publicThreadId)) return "sideThread";
+    if (this.#conversation.channelForThread(publicThreadId) !== null) return "channel";
     return this.#conversation.isExecutionThread(publicThreadId) ? "linkedChat" : "mainChat";
   }
 

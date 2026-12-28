@@ -644,7 +644,9 @@ export const messages = {
   "error.provider.codexSafetyBlockedAdvice":
     "{provider}, güvenlik kuralları nedeniyle bu mesajı engelledi: {reason} İsteğinizi farklı kelimelerle yeniden gönderin. {provider} sonraki mesajlarınızı da engellerse yeni bir sohbet başlatın.",
   "error.provider.codexSafetyBlockedThreadAdvice":
-    "{provider}, güvenlik kuralları nedeniyle bu mesajı engelledi: {reason} İsteğinizi farklı kelimelerle yeniden gönderin. {provider} sonraki mesajlarınızı da engellerse ana sohbeti ya da yeni bir yan konuyu kullanın veya kanal ayarlarında yeni bir konuşma başlatın.",
+    "{provider}, güvenlik kuralları nedeniyle bu mesajı engelledi: {reason} İsteğinizi farklı kelimelerle yeniden gönderin. {provider} sonraki mesajlarınızı da engellerse ana sohbeti ya da yeni bir yan konuyu kullanın.",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider}, güvenlik kuralları nedeniyle bu mesajı engelledi: {reason} İsteğinizi farklı kelimelerle yeniden gönderin. {provider} sonraki mesajlarınızı da engellerse kanal ayarlarında yeni bir konuşma başlatın.",
   "error.provider.codexSafetyBlockedLinkedChatAdvice":
     "{provider}, güvenlik kuralları nedeniyle bu mesajı engelledi: {reason} İsteğinizi farklı kelimelerle yeniden gönderin. {provider} sonraki mesajlarınızı da engellerse ajan için başka bir sağlayıcı seçin.",
   "error.provider.codexSafetyBlocked":

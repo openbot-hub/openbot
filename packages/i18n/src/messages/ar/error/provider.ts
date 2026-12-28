@@ -616,7 +616,9 @@ export const messages = {
   "error.provider.codexSafetyBlockedAdvice":
     "حظر {provider} هذه الرسالة بسبب قواعد الأمان الخاصة به: {reason} أرسل طلبك مرة أخرى بكلمات مختلفة. إذا حظر {provider} رسائلك التالية أيضًا، فابدأ دردشة جديدة.",
   "error.provider.codexSafetyBlockedThreadAdvice":
-    "حظر {provider} هذه الرسالة بسبب قواعد الأمان الخاصة به: {reason} أرسل طلبك مرة أخرى بكلمات مختلفة. إذا حظر {provider} رسائلك التالية أيضًا، فاستخدم الدردشة الرئيسية أو سلسلة جانبية جديدة، أو ابدأ محادثة جديدة من إعدادات القناة.",
+    "حظر {provider} هذه الرسالة بسبب قواعد الأمان الخاصة به: {reason} أرسل طلبك مرة أخرى بكلمات مختلفة. إذا حظر {provider} رسائلك التالية أيضًا، فاستخدم الدردشة الرئيسية أو سلسلة جانبية جديدة.",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "حظر {provider} هذه الرسالة بسبب قواعد الأمان الخاصة به: {reason} أرسل طلبك مرة أخرى بكلمات مختلفة. إذا حظر {provider} رسائلك التالية أيضًا، فابدأ محادثة جديدة من إعدادات القناة.",
   "error.provider.codexSafetyBlockedLinkedChatAdvice":
     "حظر {provider} هذه الرسالة بسبب قواعد الأمان الخاصة به: {reason} أرسل طلبك مرة أخرى بكلمات مختلفة. إذا حظر {provider} رسائلك التالية أيضًا، فاختر مزوّدًا آخر للوكيل.",
   "error.provider.codexSafetyBlocked":
