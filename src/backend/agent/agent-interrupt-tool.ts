@@ -5,15 +5,17 @@ import { Effect } from "effect";
 import { z } from "zod";
 import type { AgentStore } from "../agent-store";
 import type { ChannelService } from "../channel-service";
-import type { DeliveryContext, MailboxStore } from "../mailbox-store";
+import { type DeliveryContext, INTERRUPT_NOTICE_END, type MailboxStore } from "../mailbox-store";
 import type { DynamicToolCallParams } from "../protocol";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { DrainScheduler } from "./drain-scheduler";
 import type { MailboxSync } from "./mailbox-sync";
-import { openBotToolFailure, openBotToolResult } from "./routine-tools";
+import { openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 import { toolCallIdempotencyKey } from "./tool-call-idempotency";
 import { ToolOperationFailed, toolStep, toToolOperationFailed } from "./tool-operation";
 import { unknownAgentMessage } from "./unknown-agent";
+
+const STARTING_TURN_WAIT_MS = 30_000;
 
 export const interruptAgentToolSchema = z.strictObject({
   agentId: z.string().trim().min(1).max(INPUT_LIMITS.identifier),
@@ -70,9 +72,9 @@ export class AgentInterruptTool {
 
     let cancelledMessages = yield* toolStep(() => this.#cancelQueuedFrom(agentId, callerAgentId));
     if (this.#mailbox.startingDeliveryForAgent(agentId, null)) {
-      const task = this.#drain.taskFor(agentId);
-      if (task) {
-        yield* task.pipe(toToolOperationFailed);
+      const start = this.#drain.mainLaneTaskFor(agentId);
+      if (start) {
+        yield* Effect.interruptible(Effect.ignore(start)).pipe(Effect.timeoutOption(STARTING_TURN_WAIT_MS));
         cancelledMessages += yield* toolStep(() => this.#cancelQueuedFrom(agentId, callerAgentId));
       }
     }
@@ -128,7 +130,7 @@ export class AgentInterruptTool {
         interruptedTurnId: null,
         cancelledMessages,
         runningTasks,
-        note: "This agent still runs tasks. This tool cannot stop them. The user can stop a task with Stop in its tab in the agent's chat header.",
+        note: "This agent still runs tasks. This tool cannot stop them. The user can stop a task: in the agent's chat, open the running thread from its tab or from the thread menu in the chat header, then use Stop in the message box. For a routine run, use Stop in the menu of its routine card.",
       });
     }
 
@@ -163,18 +165,13 @@ export class AgentInterruptTool {
   }
 
   #cancelQueuedFrom(agentId: string, callerAgentId: string): number {
-    const deliveryIds = this.#mailbox
-      .listQueue(agentId)
-      .deliveries.filter(
-        (delivery) =>
-          delivery.status === "queued" &&
-          delivery.sender.kind === "agent" &&
-          delivery.sender.agentId === callerAgentId &&
-          !(delivery.replyToMessageId && delivery.expectsReply === false),
-      )
-      .map((delivery) => delivery.id);
+    const deliveryIds = this.#mailbox.queuedRequestIdsFrom(agentId, callerAgentId);
     try {
-      for (const deliveryId of deliveryIds) this.#mailbox.cancelNow(agentId, deliveryId);
+      for (const deliveryId of deliveryIds) {
+        this.#mailbox.cancelNow(agentId, deliveryId);
+        Effect.runFork(this.#drain.withdrawLimitWaitNotes(deliveryId, agentId));
+        Effect.runFork(this.#drain.relayHeldAnswers(deliveryId));
+      }
     } finally {
       if (deliveryIds.length > 0) this.#mailboxSync.emitQueue(agentId);
     }
@@ -195,7 +192,7 @@ export class AgentInterruptTool {
         ? `I interrupted your turn for my message ${messageId}.`
         : "I interrupted the turn that you ran for my message.",
       reason ? `Reason: ${reason}` : null,
-      "Do not resume that work unless I send you a new request. I do not need a result for it, and I do not need a reply to this notice.",
+      INTERRUPT_NOTICE_END,
     ]
       .filter(Boolean)
       .join("\n");

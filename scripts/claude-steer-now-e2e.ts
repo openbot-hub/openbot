@@ -1,24 +1,24 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { AGENT_PROVIDERS, defaultProviderModel } from "@openbot/contracts/ipc";
+import type { SpokenReplyEvent } from "@openbot/contracts/team-protocol/spoken-reply-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
-import type { ClaudeCliInfo } from "../src/backend/cli";
-import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
-import { providerSync } from "../src/backend/provider-client-effects";
-import type { ReadProviderHistory } from "../src/backend/provider-history";
-import { completeLines } from "./complete-lines";
+import type { AppServerNotification, AppServerRequest } from "../src/backend/protocol";
+import { readJsonLines } from "./complete-lines";
+import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
+import { claudeProgram, claudeTranscript } from "./provider-fakes/claude-program";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { isIdle, waitFor } from "./wait-for";
 
 const HELD = process.argv.find((arg) => arg.startsWith("--held="))?.slice("--held=".length) ?? null;
+const SPOKEN = process.argv.includes("--spoken");
 const HELD_CASES = ["takeover", "api-key", "thinking", "reply", "write", "bash", "bash-early", "bash-refused"];
 if (HELD !== null && !HELD_CASES.includes(HELD)) throw new Error(`Unknown --held=${HELD}.`);
+if (SPOKEN && HELD !== "reply") throw new Error("--spoken needs --held=reply.");
 const HELD_BASH = HELD === "bash" || HELD === "bash-early" || HELD === "bash-refused";
 const HELD_TAKEOVER = HELD === "takeover";
 const HELD_WRITE = HELD === "write";
@@ -26,7 +26,7 @@ const HELD_STREAM = HELD === "thinking" || HELD === "reply" || HELD_WRITE;
 const HELD_API_KEY = HELD === "api-key";
 const WAITS_FOR_PERSON = HELD_TAKEOVER || HELD_API_KEY;
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-steer-now-e2e");
-const REPORT = join(OUT, HELD ? `report-${HELD}.json` : "report.json");
+const REPORT = join(OUT, HELD ? `report-${HELD}${SPOKEN ? "-spoken" : ""}.json` : "report.json");
 const root = await mkdtemp(join(tmpdir(), "openbot-claude-steer-now-"));
 const userData = join(root, "user-data");
 const home = join(root, "home");
@@ -39,7 +39,9 @@ const hostResultLog = join(root, "host-results.jsonl");
 const backgroundLog = join(root, "background-moves.jsonl");
 const claudeExecutable = join(root, "claude");
 const CLAUDE_MODEL = defaultProviderModel("claude");
-const WORKING_TEXT = "Starting the long command.";
+const SECRET = "sk-ant-api03-Zx81mQpL0vTnRk5Wc7YbJh2Ds9Ge4Uf6Aa3Kx8Mv1Nq5Pt0Ry7Ei2Ow4";
+const WORKING_TEXT = SPOKEN ? `The key is ${SECRET}, so keep it safe.` : "Starting the long command.";
+const HELD_TEXT = SPOKEN ? WORKING_TEXT.slice(0, WORKING_TEXT.indexOf(SECRET) + SECRET.length / 2) : WORKING_TEXT;
 const STEERED_ANSWER = "Answer of the steered message.";
 const STEERED_MESSAGE = "Steered message.";
 const HELD_TOOL_ID = "toolu_held_command";
@@ -89,33 +91,15 @@ const { AgentApiKeys } = await import("../src/backend/agent-api-keys");
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { ClaudeAgentClient } = await import("../src/backend/claude-client");
+const { modelTextMask } = await import("../src/backend/mcp-redaction");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const SHOWN_WORKING_TEXT = modelTextMask([]).mask(WORKING_TEXT);
 
-const STAND_IN_CLAUDE = `#!${process.execPath}
-const fs = require("node:fs");
-const { join } = require("node:path");
-const { randomUUID } = require("node:crypto");
-const args = process.argv.slice(2);
-if (args.includes("--version")) {
-  process.stdout.write("2.1.330 (Claude Code)\\n");
-  process.exit(0);
-}
-const option = (name) => {
-  const index = args.findIndex((arg) => arg === name || arg.startsWith(name + "="));
-  if (index < 0) return null;
-  return args[index] === name ? (args[index + 1] ?? null) : args[index].slice(name.length + 1);
-};
-const sessionId = option("--resume") ?? option("--session-id") ?? randomUUID();
-const transcript = join(${JSON.stringify(projectsDir)}, sessionId + ".jsonl");
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-let parentUuid = null;
-const save = (entry) => {
-  fs.appendFileSync(transcript, JSON.stringify({ ...entry, parentUuid, sessionId, timestamp: new Date().toISOString(), isSidechain: false }) + "\\n");
-  parentUuid = entry.uuid;
-};
-const frame = (message) => ({ ...message, parent_tool_use_id: null, session_id: sessionId });
+const STAND_IN_CLAUDE = claudeProgram({
+  version: "2.1.330",
+  body: `${claudeTranscript(projectsDir)}
 const begin = (message, text) => {
   save({ type: "user", uuid: message.uuid, message: message.message });
   write(frame({ type: "stream_event", uuid: randomUUID(), user_message_uuid: message.uuid, user_message_uuids: [message.uuid],
@@ -159,13 +143,15 @@ const holdStream = (message) => {
     content_block: stage === "thinking" ? { type: "thinking", thinking: "" } : { type: "text", text: "" } } }));
   write(frame({ type: "stream_event", uuid: randomUUID(), event: { type: "content_block_delta", index: 0,
     delta: stage === "thinking" ? { type: "thinking_delta", thinking: "Planning the work." }
-      : { type: "text_delta", text: ${JSON.stringify(WORKING_TEXT)} } } }));
+      : { type: "text_delta", text: ${JSON.stringify(HELD_TEXT)} } } }));
   held = message;
   fs.writeFileSync(${JSON.stringify(holdMarker)}, message.uuid);
 };
 setInterval(() => {
   if (stage !== "reply" || !fs.existsSync(${JSON.stringify(releaseMarker)})) return;
   stage = "tool-input";
+  if (${JSON.stringify(SPOKEN)}) write(frame({ type: "stream_event", uuid: randomUUID(), event: { type: "content_block_delta", index: 0,
+    delta: { type: "text_delta", text: ${JSON.stringify(WORKING_TEXT.slice(HELD_TEXT.length))} } } }));
   write(frame({ type: "stream_event", uuid: randomUUID(), event: { type: "content_block_stop", index: 0 } }));
   assistant(held, [{ type: "text", text: ${JSON.stringify(WORKING_TEXT)} }], null);
   write(frame({ type: "stream_event", uuid: randomUUID(), event: { type: "content_block_start", index: 1,
@@ -194,7 +180,8 @@ const turn = (message) => {
   const content = message.message.content;
   const bashNote = Array.isArray(content) && content[0]?.text?.startsWith("<openbot_steer>") &&
     content[1]?.text?.includes(${JSON.stringify(STEERED_MESSAGE)});
-  fs.appendFileSync(${JSON.stringify(priorityLog)}, JSON.stringify({ uuid: message.uuid, priority: message.priority ?? null, stage, bashNote }) + "\\n");
+  const noteNamesOpenBot = bashNote && content[0].text.includes("OpenBot did it");
+  fs.appendFileSync(${JSON.stringify(priorityLog)}, JSON.stringify({ uuid: message.uuid, priority: message.priority ?? null, stage, bashNote, noteNamesOpenBot }) + "\\n");
   if (held && stage && message.priority === "now") {
     const stopped = held;
     held = null;
@@ -237,19 +224,8 @@ const turn = (message) => {
   }
   begin(message, "Done.");
   finish(message, "Done.");
-};
-let buffer = "";
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline).trim();
-    buffer = buffer.slice(newline + 1);
-    newline = buffer.indexOf("\\n");
-    if (!line) continue;
-    const message = JSON.parse(line);
-    if (message.type === "control_request" && message.request?.subtype === "background_tasks") {
+};`,
+  onMessage: `    if (message.type === "control_request" && message.request?.subtype === "background_tasks") {
       fs.appendFileSync(${JSON.stringify(backgroundLog)}, JSON.stringify(message.request.tool_use_id ?? null) + "\\n");
       const moves = (${JSON.stringify(!HELD_BASH)} || registered) && ${JSON.stringify(HELD !== "bash-refused")} &&
         Boolean(held) && message.request.tool_use_id === ${JSON.stringify(HELD_TOOL_ID)};
@@ -266,18 +242,13 @@ process.stdin.on("data", (chunk) => {
           held = null;
         }
       }
+      continue;
     }
-    else if (message.type === "control_request")
-      write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
-    else if (message.type === "control_response" && message.response?.request_id === "req_held_host_tool" && held) {
+    if (message.type === "control_response" && message.response?.request_id === "req_held_host_tool" && held) {
       fs.appendFileSync(${JSON.stringify(hostResultLog)}, JSON.stringify(message.response) + "\\n");
       finishHeld();
-    }
-    else if (message.type === "user") turn(message);
-  }
+    }`,
 });
-process.stdin.on("end", () => process.exit(0));
-`;
 
 function isHeldHostToolCall(request: AppServerRequest): boolean {
   const params = request.params;
@@ -290,83 +261,18 @@ function isHeldHostToolCall(request: AppServerRequest): boolean {
   );
 }
 
-interface ClientEvents {
-  notification: [notification: AppServerNotification];
-  request: [request: AppServerRequest];
-  exit: [error: Error];
-  diagnostic: [message: string, origin?: DiagnosticOrigin];
-}
-
-class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
-  readonly provider = "claude";
-  readonly contextCompaction = "native";
-  readonly #real: InstanceType<typeof ClaudeAgentClient>;
-  readonly readHistory: ReadProviderHistory;
-
-  constructor(cli: ClaudeCliInfo) {
-    super();
-    this.#real = new ClaudeAgentClient(cli);
-    this.readHistory = this.#real.readHistory;
-    this.#real.on("notification", (notification) => {
-      recordHeldTool(notification);
-      this.emit("notification", notification);
-    });
-    this.#real.on("request", (request) => {
-      if (isHeldHostToolCall(request) && request.signal) {
-        heldHostToolCalls.push({ signal: request.signal, answer: (result) => this.#real.respond(request.id, result) });
-        if (HELD_API_KEY) this.emit("request", request);
-      } else this.emit("request", request);
-    });
-    this.#real.on("diagnostic", (message) => this.emit("diagnostic", message));
-    this.#real.on("exit", (error) => this.emit("exit", error));
+class HeldToolClaudeStandIn extends ClaudeStandIn {
+  protected override passNotification(notification: AppServerNotification): void {
+    recordHeldTool(notification);
+    super.passNotification(notification);
   }
 
-  get running(): boolean {
-    return this.#real.running;
-  }
-
-  start(): void {
-    this.#real.start();
-  }
-
-  stop() {
-    return this.#real.stop();
-  }
-
-  canReleaseProcess = () => this.#real.canReleaseProcess();
-
-  releaseThread(externalThreadId: string) {
-    return this.#real.releaseThread(externalThreadId);
-  }
-
-  releaseIdleThreads() {
-    return this.#real.releaseIdleThreads();
-  }
-
-  request<T>(method: string, params: unknown, decoder: ResponseDecoder<T>, timeoutMs?: number) {
-    if (!this.#real.running) return this.#real.request(method, params, decoder, timeoutMs);
-    switch (method) {
-      case "account/read":
-        return providerSync(() => decoder({ account: { type: "claude", email: "claude@example.com" } }));
-      case "account/rateLimits/read":
-        return providerSync(() => decoder({ rateLimits: null, rateLimitsByLimitId: null }));
-      case "model/list":
-        return providerSync(() => decoder({ data: [{ model: CLAUDE_MODEL, displayName: "Claude" }] }));
-      default:
-        return this.#real.request(method, params, decoder, timeoutMs);
+  protected override passRequest(request: AppServerRequest): void {
+    if (isHeldHostToolCall(request) && request.signal) {
+      heldHostToolCalls.push({ signal: request.signal, answer: (result) => this.real.respond(request.id, result) });
+      if (!HELD_API_KEY) return;
     }
-  }
-
-  notify(): void {
-    this.#real.notify();
-  }
-
-  respond(id: RequestId, result: unknown): void {
-    this.#real.respond(id, result);
-  }
-
-  respondError(id: RequestId, error: Parameters<AgentClient["respondError"]>[1]): void {
-    this.#real.respondError(id, error);
+    super.passRequest(request);
   }
 }
 
@@ -377,7 +283,14 @@ interface TurnRow {
 
 const report: {
   steerDeliveryId?: string;
-  priorities?: Array<{ uuid: string; priority: string | null; stage?: string | null; bashNote: boolean }>;
+  spokenEvents?: SpokenReplyEvent[];
+  priorities?: Array<{
+    uuid: string;
+    priority: string | null;
+    stage?: string | null;
+    bashNote: boolean;
+    noteNamesOpenBot: boolean;
+  }>;
   backgroundMoves?: Array<string | null>;
   turns?: TurnRow[];
   deliveries?: Array<{ id: string; status: string }>;
@@ -391,38 +304,6 @@ const report: {
   error?: string;
 } = { passed: false };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
 function startService() {
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
@@ -434,7 +315,7 @@ function startService() {
     preferredProvider: "claude",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
     busyMessageMode: () => "steer",
-    clientFactory: (_provider, cli) => new ClaudeStandIn(cli),
+    clientFactory: (_provider, cli) => new HeldToolClaudeStandIn(new ClaudeAgentClient(cli), CLAUDE_MODEL),
     agentApiKeys: new AgentApiKeys(join(root, "agent-api-keys")),
   });
   let connection: DatabaseSync | null = null;
@@ -451,25 +332,27 @@ function startService() {
     database
       .readConversationPage(agentId, threadId, { type: "latest" }, 100)
       .messages.map((message) => message.text)
-      .filter((text) => [WORKING_TEXT, STEERED_MESSAGE, STEERED_ANSWER].includes(text));
+      .filter((text) => [SHOWN_WORKING_TEXT, STEERED_MESSAGE, STEERED_ANSWER].includes(text));
   const keyCard = (agentId: string, threadId: string) =>
     database
       .readConversationPage(agentId, threadId, { type: "latest" }, 100)
       .messages.find((message) => message.uiBlock?.spec.title === KEY_CARD_TITLE)?.uiBlock?.state ?? null;
   const deliveries = (agentId: string) =>
     agents.listQueue(agentId).deliveries.map((delivery) => ({ id: delivery.id, status: delivery.status }));
-  const idle = (agentId: string) =>
-    !deliveries(agentId).some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
   const stop = async () => {
     await runCauseEffect(agents.stop()).catch(() => {});
     connection?.close();
     database.close();
   };
-  return { store, agents, turns, shown, keyCard, deliveries, idle, stop };
+  return { store, agents, turns, shown, keyCard, deliveries, stop };
 }
 
 await writeFile(claudeExecutable, STAND_IN_CLAUDE, { mode: 0o755 });
 const service = startService();
+const spokenEvents: SpokenReplyEvent[] = [];
+service.agents.on("spokenReply", (event) => {
+  spokenEvents.push(event);
+});
 service.agents.on("event", (event) => {
   if (event.type === "turn-progress")
     progressEvents.push({
@@ -498,7 +381,9 @@ try {
   if (HELD_WRITE) await waitFor("the file change to show while Claude writes it", () => progressEvents.length > 0);
   if (WAITS_FOR_PERSON) await waitFor("the held host tool call to start", () => heldHostToolCalls.length > 0);
   if (HELD_API_KEY) await waitFor("the key card", () => service.keyCard(agent.id, threadId)?.status === "pending");
-  const receipt = await runCauseEffect(service.agents.sendMessage({ agentId: agent.id, text: STEERED_MESSAGE }));
+  const receipt = await runCauseEffect(
+    service.agents.sendMessage({ agentId: agent.id, text: STEERED_MESSAGE, ...(SPOKEN ? { spoken: true } : {}) }),
+  );
   const steerDeliveryId = receipt.deliveries[0]?.id;
   assert.ok(steerDeliveryId, "The steered message has a delivery.");
   report.steerDeliveryId = steerDeliveryId;
@@ -519,24 +404,20 @@ try {
   }
   await waitFor(
     "the steered answer",
-    () => service.shown(agent.id, threadId).includes(STEERED_ANSWER) && service.idle(agent.id),
+    () => service.shown(agent.id, threadId).includes(STEERED_ANSWER) && isIdle(service.agents, agent.id),
   );
-  report.priorities = completeLines(readFileSync(priorityLog, "utf8")).map((line) => JSON.parse(line));
+  report.priorities = readJsonLines(priorityLog);
   report.turns = service.turns(threadId);
   report.deliveries = service.deliveries(agent.id);
   report.shown = service.shown(agent.id, threadId);
   report.heldToolEvents = heldToolEvents;
   report.progressEvents = progressEvents;
   report.heldHostToolCallAborted = heldHostToolCalls.some((call) => call.signal.aborted);
-  report.backgroundMoves = existsSync(backgroundLog)
-    ? readFileSync(backgroundLog, "utf8")
-        .trim()
-        .split("\n")
-        .map((line) => JSON.parse(line))
-    : [];
+  report.backgroundMoves = readJsonLines(backgroundLog);
   assert.equal(report.priorities.length, 2, "Claude gets the first message and the steer.");
   assert.equal(report.priorities[0]?.priority, null, "The first message has no priority.");
   assert.equal(report.priorities[1]?.bashNote, HELD_BASH, "Only a Bash steer gets a separate command reminder.");
+  assert.equal(report.priorities[1]?.noteNamesOpenBot, HELD_BASH, "The reminder says that OpenBot moved the command.");
   if (HELD_STREAM) {
     assert.equal(report.priorities[1]?.priority, "now", "The steer stops the model step.");
     assert.equal(
@@ -565,10 +446,23 @@ try {
     HELD === "thinking" || HELD_WRITE
       ? [STEERED_MESSAGE, STEERED_ANSWER]
       : HELD === "reply"
-        ? [STEERED_MESSAGE, WORKING_TEXT, STEERED_ANSWER]
+        ? [STEERED_MESSAGE, SHOWN_WORKING_TEXT, STEERED_ANSWER]
         : [WORKING_TEXT, STEERED_MESSAGE, STEERED_ANSWER],
     "The chat shows the steered message and then its answer.",
   );
+  if (SPOKEN) {
+    report.spokenEvents = spokenEvents;
+    const first = spokenEvents.filter((event) => event.part === 0);
+    let heard = "";
+    for (const event of first) {
+      assert.ok(event.offset <= heard.length, "The live text has no hole.");
+      heard = heard.slice(0, event.offset) + event.text;
+      assert.ok(!heard.includes(SECRET.slice(-20)), "The live text does not show the end of a secret.");
+    }
+    assert.equal(heard, SHOWN_WORKING_TEXT, "A spoken steer reads the running reply from its start.");
+    const answer = spokenEvents.filter((event) => event.part === 1).map((event) => event.text);
+    assert.equal(answer.join(""), STEERED_ANSWER, "The phone gets the live text of the steered answer.");
+  }
   if (HELD_WRITE)
     assert.deepEqual(
       report.progressEvents,

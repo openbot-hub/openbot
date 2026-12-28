@@ -1,13 +1,15 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
+import { MANAGED_SKILL_FOLDERS } from "@openbot/contracts/agent-providers";
 import { HOME_SKILL_ID_PREFIX } from "@openbot/contracts/ipc";
 import { Effect, Option, Schema } from "effect";
 import { readSkillFrontmatter } from "./skill-frontmatter";
 
 export const HOME_SKILL_FOLDER = ".agents/skills";
-const MAX_HOME_SKILLS = 200;
+export const MAX_SESSION_HOME_SKILLS = 200;
 export const SKILL_OWNERSHIP_MARKER = ".openbot-managed.json";
+const SKILLS_LOCK_FILE = ".openbot/skills-lock.json";
 const MAX_SKILL_FILE_BYTES = 256 * 1024;
 
 export interface HomeSkill {
@@ -24,8 +26,8 @@ class HomeSkillReadFailed extends Schema.TaggedError<HomeSkillReadFailed>()("Hom
 const optionalRead = <A>(operation: () => Promise<A>) =>
   Effect.tryPromise({ try: operation, catch: (cause) => new HomeSkillReadFailed({ cause }) }).pipe(Effect.option);
 
-export function homeSkillRoot(home = homedir()): string {
-  return join(home, HOME_SKILL_FOLDER);
+export function homeSkillRoot(): string {
+  return join(homedir(), HOME_SKILL_FOLDER);
 }
 
 function isHomeSkillSlug(slug: string): boolean {
@@ -53,6 +55,42 @@ export const skillFolderNames = Effect.fn("HomeSkills.folderNames")(function* (d
   return names;
 });
 
+const decodeSkillsLock = Schema.decodeUnknownSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      skills: Schema.Record(
+        Schema.String,
+        Schema.Struct({ slug: Schema.String, folders: Schema.optionalKey(Schema.Array(Schema.String)) }),
+      ),
+    }),
+  ),
+);
+
+async function installedSkillFolders(workspacePath: string): Promise<Set<string>> {
+  const lock = decodeSkillsLock(await readFile(join(workspacePath, SKILLS_LOCK_FILE), "utf8"));
+  return new Set(Object.values(lock.skills).flatMap((skill) => [skill.slug, ...(skill.folders ?? [])]));
+}
+
+export async function holdsOnlyInstalledSkills(workspacePath: string): Promise<boolean> {
+  const entries = await readdir(workspacePath, { recursive: true, withFileTypes: true });
+  const files = new Set(
+    entries
+      .filter((entry) => !entry.isDirectory())
+      .map((entry) => relative(workspacePath, join(entry.parentPath, entry.name)).split(sep).join("/")),
+  );
+  const installed = files.delete(SKILLS_LOCK_FILE) ? await installedSkillFolders(workspacePath) : new Set<string>();
+  return [...files].every((file) => {
+    const root = MANAGED_SKILL_FOLDERS.find((folder) => file.startsWith(`${folder}/`));
+    if (!root) return false;
+    const [slug = "", ...inside] = file.slice(root.length + 1).split("/");
+    if (installed.has(slug)) return inside.length > 0;
+    const name = inside.join("/");
+    return (
+      (name === "SKILL.md" || name === SKILL_OWNERSHIP_MARKER) && files.has(`${root}/${slug}/${SKILL_OWNERSHIP_MARKER}`)
+    );
+  });
+}
+
 export const userSkillFolderNames = Effect.fn("HomeSkills.userFolderNames")(function* (directory: string) {
   const names: string[] = [];
   for (const name of yield* skillFolderNames(directory)) {
@@ -63,10 +101,11 @@ export const userSkillFolderNames = Effect.fn("HomeSkills.userFolderNames")(func
   return names;
 });
 
-export const listHomeSkills = Effect.fn("HomeSkills.list")(function* () {
+export const listHomeSkills = Effect.fn("HomeSkills.list")(function* (limit: number) {
   const root = homeSkillRoot();
   const skills: HomeSkill[] = [];
-  for (const slug of [...(yield* skillFolderNames(root))].slice(0, MAX_HOME_SKILLS)) {
+  for (const slug of yield* skillFolderNames(root)) {
+    if (skills.length >= limit) break;
     const directory = join(root, slug);
     const file = join(directory, "SKILL.md");
     const size = yield* optionalRead(() => stat(file));

@@ -10,6 +10,7 @@ import {
   WIDGET_ICONS,
   WIDGET_LABEL_GAP,
   WIDGET_RING_SIZE,
+  WIDGET_SEMANTIC_SHADES,
   WIDGET_STACK_SPACING,
   WIDGET_TEXT_STYLES,
   type WidgetBackground,
@@ -24,6 +25,7 @@ import {
   type WidgetTextStyle,
   type WidgetValue,
   widgetContrast,
+  widgetHexColor,
   widgetTextSlots,
 } from "@openbot/contracts/custom-widget-design";
 
@@ -42,11 +44,6 @@ const WIDGET_FIT_TOLERANCE = 4;
 
 const WIDGET_PICTURE_TONES = { dark: "#595959", light: "#C8C8C8" } as const;
 
-const WIDGET_SEMANTIC_SHADES: Record<WidgetAppearance, Record<WidgetSemanticColor, string>> = {
-  light: { primary: "#000000", secondary: "#3C3C4399", tertiary: "#3C3C434D" },
-  dark: { primary: "#FFFFFF", secondary: "#EBEBF599", tertiary: "#EBEBF54D" },
-};
-
 export const WIDGET_SYSTEM_BACKGROUND: Record<WidgetAppearance, string> = { light: "#FFFFFF", dark: "#1C1C1E" };
 
 const LARGE_TEXT_SIZE = WIDGET_TEXT_STYLES.title3.size;
@@ -59,25 +56,14 @@ function alphaOf(value: string): number {
   return value.length === 9 ? channel(value, 6) / 255 : 1;
 }
 
-function hexOf(red: number, green: number, blue: number): string {
-  return `#${[red, green, blue]
-    .map((part) =>
-      Math.round(Math.min(255, Math.max(0, part)))
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")
-    .toUpperCase()}`;
-}
-
 function compositeWidgetColor(foreground: string, background: string): string {
   const alpha = alphaOf(foreground);
   const mix = (at: number) => channel(foreground, at) * alpha + channel(background, at) * (1 - alpha);
-  return hexOf(mix(0), mix(2), mix(4));
+  return widgetHexColor(mix(0), mix(2), mix(4));
 }
 
 function dimWidgetColor(value: string, dim: number): string {
-  return hexOf(channel(value, 0) * (1 - dim), channel(value, 2) * (1 - dim), channel(value, 4) * (1 - dim));
+  return widgetHexColor(channel(value, 0) * (1 - dim), channel(value, 2) * (1 - dim), channel(value, 4) * (1 - dim));
 }
 
 export function widgetColorShade(value: WidgetColor, appearance: WidgetAppearance): string {
@@ -342,6 +328,7 @@ function estimateWidgetTextWidth(
 interface FitContext {
   values: Readonly<Record<string, WidgetValue>>;
   problems: WidgetDesignProblem[];
+  heights: Map<WidgetNode, number>;
 }
 
 function fixedWidth(node: WidgetNode): number | null {
@@ -377,6 +364,12 @@ function textHeight(
 }
 
 function minHeight(node: WidgetNode, width: number, path: string, fit: FitContext): number {
+  const height = contentHeight(node, width, path, fit);
+  fit.heights.set(node, height);
+  return height;
+}
+
+function contentHeight(node: WidgetNode, width: number, path: string, fit: FitContext): number {
   switch (node.type) {
     case "text":
       return textHeight(node.text, node, width, fit.values);
@@ -452,7 +445,7 @@ function checkFit(
   const width = size.width - 2 * WIDGET_CONTENT_MARGIN;
   const height = size.height - 2 * WIDGET_CONTENT_MARGIN;
   const path = `design.families.${family}`;
-  const fit: FitContext = { values, problems };
+  const fit: FitContext = { values, problems, heights: new Map() };
   const rootWidth = fixedWidth(node);
   if (rootWidth !== null && rootWidth > width + WIDGET_FIT_TOLERANCE)
     problems.push({
@@ -465,6 +458,16 @@ function checkFit(
       path,
       message: `needs about ${Math.ceil(needed)} pt of height, but the ${family} widget has ${height} pt inside its margins (${size.width}x${size.height} pt minus 16 pt on each side). Remove parts, use smaller text styles or fewer lines, or less spacing.`,
     });
+}
+
+export function widgetContentHeights(
+  node: WidgetNode,
+  width: number,
+  values: FitContext["values"],
+): ReadonlyMap<WidgetNode, number> {
+  const fit: FitContext = { values, problems: [], heights: new Map() };
+  minHeight(node, width, "", fit);
+  return fit.heights;
 }
 
 export function checkCustomWidgetDesign(design: CustomWidgetDesign): WidgetDesignProblem[] {

@@ -6,7 +6,8 @@ import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type BrowserTab } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { installFakeAgent, readJsonl, waitForProvider } from "./provider-fakes/host";
+import { GAME_STUDIO_PROMPT } from "../src/renderer/src/features/game-studio/game-studio-prompt";
+import { idleAgentBrowser, installFakeAgent, readJsonl, waitForProvider } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/browser-check-approval-e2e");
 const SITE = "shop.example.test";
@@ -30,27 +31,12 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
 const tabs: BrowserTab[] = [];
-const unused = () => Effect.die(new Error("Not used by this check."));
 const browser: AgentBrowserHost = {
+  ...idleAgentBrowser,
   listTabs: () => tabs,
   toolCanUseTab: () => true,
   untriedCheckHost: () => `www.${SITE}`,
   beginTakeover: () => Effect.succeed(false),
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
 };
 const database = new OpenBotDatabase(join(root, "user-data"));
 const store = new AgentStore(join(root, "user-data"), home, database);
@@ -133,6 +119,25 @@ try {
   await runCauseEffect(agents.respondToApproval({ requestId: await approval(), decision: "decline" }));
   assert.match(await answered(3), /Do not try it yourself/u);
   assert.equal(agents.listMemories(agent.id).length, 0, "A decline saved a memory.");
+
+  await waitForProvider("the agent to be idle", async () => idle());
+  const project = await runCauseEffect(
+    agents.createAgent({
+      name: "My app",
+      description: GAME_STUDIO_PROMPT,
+      avatarSeed: "app",
+      avatarHue: null,
+      initialMessage: "ask-takeover",
+    }),
+  );
+  assert.match(await answered(4), /App Studio cannot show a browser step/u);
+  const { pendingApprovals, pendingBrowserTakeovers } = agents.getRuntimeSnapshot();
+  assert.equal(pendingApprovals.length + pendingBrowserTakeovers.length, 0, "App Studio waits for a hidden card.");
+  await waitForProvider("the App Studio turn to end", async () =>
+    agents
+      .listQueue(project.id)
+      .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status)),
+  );
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

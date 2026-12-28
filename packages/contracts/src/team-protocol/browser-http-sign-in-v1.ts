@@ -52,8 +52,8 @@ export type BrowserHttpSignInAnswer = { tabId: string } & (
   | { cancel: true }
 );
 
-export function answerWithoutOrigin(answer: BrowserHttpSignInAnswer): BrowserHttpSignInAnswer {
-  if ("cancel" in answer) return answer;
+export function remoteHttpSignInAnswer(answer: BrowserHttpSignInAnswer): BrowserHttpSignInAnswer {
+  if ("cancel" in answer || answer.origin?.startsWith("http:")) return answer;
   return { tabId: answer.tabId, username: answer.username, password: answer.password };
 }
 

@@ -1,4 +1,4 @@
-import { isKnownAgentProvider } from "@openbot/contracts/agent-providers";
+import { agentProviderDescriptor, agentSteersTurns, isKnownAgentProvider } from "@openbot/contracts/agent-providers";
 import type {
   AgentApproval,
   AgentRuntimeApproval,
@@ -8,6 +8,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import {
   type AgentStatus,
+  type AgentSteeringModel,
   type AgentTask,
   type AvatarColor,
   CHANNEL_CHATS_CAPABILITY,
@@ -19,13 +20,15 @@ import {
   type ClientAgentSummary,
   type ConversationMessage,
   type ConversationSnapshot,
-  isAgentStatus,
-  isClientAgentModelOption,
+  decodeAgentSteeringModels,
   isClientAgentSummary,
   isConversationReadState,
   isConversationWithReadState,
   isQueuedMessageReceipt,
+  isQueueSnapshot,
   isSidebarLayoutSnapshot,
+  type QueueDelivery,
+  routineRunsTurn,
   type SidebarLayoutSnapshot,
   sidebarFolderAncestors,
   sidebarFolderParents,
@@ -45,6 +48,7 @@ import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-t
 import { AGENT_THREAD_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-files-v1";
 import { AGENT_THREAD_READS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-reads-v1";
 import { AGENT_WELCOME_CAPABILITY, TEAM_AGENT_CREATE_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/current";
+import { MODEL_STEERING_CAPABILITY, MODEL_STEERING_ROUTES } from "@openbot/contracts/team-protocol/model-steering-v1";
 import { PENDING_APPROVAL_CAPABILITY } from "@openbot/contracts/team-protocol/pending-approval-v1";
 import {
   SIDEBAR_FOLDERS_CAPABILITY,
@@ -72,13 +76,16 @@ import {
 import { readSidebarPins, setAgentColor } from "@openbot/team-client/team-admin-requests";
 import {
   discardAttachmentDraft,
+  interruptAgentTurn,
   listAgentTasks,
   markAgentThreadRead,
   readAgentTask,
   readPendingApproval,
+  reorderQueue,
   respondToApproval,
   sendAgentTaskMessage,
   startAgentTask,
+  steerQueuedMessage,
   type TeamApiRequest,
   TeamRequestError,
   teamChannelsApi,
@@ -92,6 +99,7 @@ import { type AgentPicture, createAgentPictures } from "./agent-pictures";
 import { createAgentSettingsApi } from "./agent-settings";
 import { track, withResult } from "./analytics";
 import { createAttachmentMedia, type HostFile } from "./attachment-media";
+import { createChatDrafts } from "./chat-drafts";
 
 export interface OpenChat {
   agentId: string;
@@ -104,7 +112,32 @@ export interface OpenChat {
   activeTurnId: string | null;
   sending: boolean;
   error: string | null;
+  loadError: string | null;
+  queue: QueueDelivery[];
+  steers: boolean | null;
+  queueAction: string | null;
 }
+
+function emptyChat(agentId: string, taskId: string | null, draftThread: boolean, status: OpenChat["status"]): OpenChat {
+  return {
+    agentId,
+    taskId,
+    draftThread,
+    status,
+    messages: [],
+    threadId: null,
+    revision: -1,
+    activeTurnId: null,
+    sending: false,
+    error: null,
+    loadError: null,
+    queue: [],
+    steers: null,
+    queueAction: null,
+  };
+}
+
+export type QueuedMessageAction = "steer" | "sendNow";
 
 interface SidebarPin {
   kind: "agent" | "channel";
@@ -119,6 +152,7 @@ export interface OpenChannel {
   tasks: ChannelTask[];
   sending: boolean;
   error: string | null;
+  loadError: string | null;
 }
 
 interface WorkspaceFolder {
@@ -150,7 +184,6 @@ export interface WorkspaceState {
 }
 
 export const decodeAgents = guardedListDecoder(isClientAgentSummary, "agents");
-const decodeModels = guardedListDecoder(isClientAgentModelOption, "models");
 const SIDEBAR_LAYOUT_CAPABILITY = "sidebar-layout";
 const CHANNEL_READ_INTERVAL_MS = 250;
 const SYNC_FIRST_READ_MS = 2_000;
@@ -170,9 +203,44 @@ export function isChatMessage(message: ConversationMessage): boolean {
   return SHOWN_ITEM_TYPES.has(message.itemType) && (message.text.length > 0 || files);
 }
 
+function waitingDeliveries(queue: readonly QueueDelivery[]): QueueDelivery[] {
+  return queue
+    .filter((delivery) => delivery.status === "queued")
+    .sort(
+      (a, b) =>
+        (a.position ?? Number.MAX_SAFE_INTEGER) - (b.position ?? Number.MAX_SAFE_INTEGER) ||
+        a.createdAt.localeCompare(b.createdAt),
+    );
+}
+
+export function queuedUserDelivery(chat: OpenChat, message: ConversationMessage): QueueDelivery | null {
+  if (chat.taskId !== null || message.author !== "user") return null;
+  return chat.queue.find((delivery) => delivery.id === message.id && delivery.status === "queued") ?? null;
+}
+
+export function queuedMessageAction(chat: OpenChat, deliveryId: string): QueuedMessageAction | null {
+  if (chat.taskId !== null || chat.activeTurnId === null || chat.steers === null) return null;
+  const waiting = waitingDeliveries(chat.queue);
+  const delivery = waiting.find((entry) => entry.id === deliveryId);
+  if (!delivery || delivery.editing) return null;
+  if (chat.steers) return routineRunsTurn(chat.queue, chat.activeTurnId) ? null : "steer";
+  const head = waiting[0];
+  return head && head.id !== deliveryId && head.editing ? null : "sendNow";
+}
+
 function withoutHostPreview(message: ConversationMessage): ConversationMessage {
   if (!message.attachments) return message;
   return { ...message, attachments: message.attachments.map((attachment) => ({ ...attachment, previewUrl: null })) };
+}
+
+interface ConversationDelta {
+  threadId: string;
+  turnId: string;
+  messageId: string;
+  delta: string;
+  createdAt: string;
+  revision: number;
+  itemType?: string;
 }
 
 export interface WorkspaceSyncLink {
@@ -188,6 +256,7 @@ export function createWorkspace(
   syncLink?: WorkspaceSyncLink,
 ) {
   const media = createAttachmentMedia(download);
+  const drafts = createChatDrafts();
   const [state, setState] = createStore<WorkspaceState>({
     status: "loading",
     error: null,
@@ -222,6 +291,7 @@ export function createWorkspace(
   let syncPaused = false;
   const request: TeamApiRequest = (method, path, decode, body, upload) =>
     hostRequest(method, path, decode, body, upload).finally(() => sync?.wrote(method, path));
+  const settings = createAgentSettingsApi(request, capabilities);
   const pictures = createAgentPictures(request, (agentId, picture) =>
     setState((draft) => {
       draft.pictures[agentId] = picture;
@@ -231,6 +301,12 @@ export function createWorkspace(
     request(method, path, (value) => value, body);
   let readsTimer: ReturnType<typeof setTimeout> | null = null;
   let chatGeneration = 0;
+  let queueReads = 0;
+  let steeringShows = 0;
+  let steeringRead: Promise<AgentSteeringModel[] | null> | null = null;
+  let chatReads = 0;
+  let deltasDuringRead: ConversationDelta[] = [];
+  let shownPage: { threadId: string | null; revision: number } | null = null;
   const createOperationId = retryOperationIds(() => crypto.randomUUID());
   const channelsApi = has(CHANNEL_CHATS_CAPABILITY) ? teamChannelsApi(request) : null;
   const changedChannels = new Set<string>();
@@ -339,6 +415,7 @@ export function createWorkspace(
         draft.channel.throughSequence = page.throughSequence;
         draft.channel.tasks = page.tasks;
         draft.channel.status = "ready";
+        draft.channel.loadError = null;
         const row = draft.channels.find((channel) => channel.id === channelId);
         if (row) row.unreadCount = 0;
       });
@@ -356,7 +433,7 @@ export function createWorkspace(
       setState((draft) => {
         if (!draft.channel) return;
         draft.channel.status = "failed";
-        draft.channel.error = error instanceof Error ? error.message : currentText().t("extension.chat.loadFailed");
+        draft.channel.loadError = error instanceof Error ? error.message : currentText().t("extension.chat.loadFailed");
       });
     }
   }
@@ -371,6 +448,7 @@ export function createWorkspace(
         tasks: [],
         sending: false,
         error: null,
+        loadError: null,
       };
     });
     flush();
@@ -401,6 +479,7 @@ export function createWorkspace(
       if (!draft.channel) return;
       draft.channel.sending = true;
       draft.channel.error = null;
+      draft.channel.loadError = null;
       draft.channel.messages.push({
         id: `pending-${operationId}`,
         channelId,
@@ -433,7 +512,7 @@ export function createWorkspace(
       await reloadChannel();
     } catch (error) {
       void track("message_send", { target: "channel", result: "failed" });
-      if (state.channel?.channelId !== channelId) return;
+      if (state.channel?.channelId !== channelId) throw error;
       setState((draft) => {
         if (!draft.channel) return;
         draft.channel.messages = draft.channel.messages.filter((entry) => entry.id !== `pending-${operationId}`);
@@ -479,17 +558,29 @@ export function createWorkspace(
   }
 
   async function load(): Promise<void> {
+    if (state.status === "failed")
+      setState((draft) => {
+        draft.status = "loading";
+        draft.error = null;
+      });
     try {
       await sync?.ready(SYNC_FIRST_READ_MS);
       const [agents, colors, pins] = await Promise.all([
         sync?.agents() ?? request("GET", TEAM_API_ROUTES.agents.all, decodeAgents),
         has(AGENT_COLORS_CAPABILITY)
-          ? request("POST", AGENT_COLORS_ROUTES.read, decodeAgentColorsSnapshot, {}).then((value) => value.agents)
-          : Promise.resolve([]),
+          ? request("POST", AGENT_COLORS_ROUTES.read, decodeAgentColorsSnapshot, {}).then(
+              (value) => value.agents,
+              () => null,
+            )
+          : null,
         has(SIDEBAR_PINS_CAPABILITY)
-          ? (sync?.sidebarPins()?.items ?? runTeamEffect(readSidebarPins(request)).then((value) => value.items))
-          : Promise.resolve([]),
-        readReads(),
+          ? (sync?.sidebarPins()?.items ??
+            runTeamEffect(readSidebarPins(request)).then(
+              (value) => value.items,
+              () => null,
+            ))
+          : null,
+        readReads().catch(() => undefined),
         readLayout().catch(() => undefined),
         readChannels().catch(() => undefined),
         readMemberId().catch(() => undefined),
@@ -500,9 +591,10 @@ export function createWorkspace(
       );
       setState((draft) => {
         draft.agents = agents;
-        draft.colors = Object.fromEntries(colors.map((entry) => [entry.agentId, entry.color]));
-        draft.pins = pins.map((pin) => ({ kind: pin.kind, id: pin.id }));
+        if (colors) draft.colors = Object.fromEntries(colors.map((entry) => [entry.agentId, entry.color]));
+        if (pins) draft.pins = pins.map((pin) => ({ kind: pin.kind, id: pin.id }));
         draft.status = "ready";
+        draft.error = null;
       });
       pictures.load(agents);
     } catch (error) {
@@ -513,7 +605,16 @@ export function createWorkspace(
     }
   }
 
-  function setMessages(snapshot: ConversationSnapshot): void {
+  function startChat(): void {
+    chatGeneration += 1;
+    deltasDuringRead = [];
+    shownPage = null;
+  }
+
+  function setMessages(snapshot: ConversationSnapshot): boolean {
+    const older = shownPage?.threadId === snapshot.threadId && snapshot.revision < shownPage.revision;
+    if (older && state.chat?.status !== "failed") return false;
+    shownPage = { threadId: snapshot.threadId, revision: snapshot.revision };
     setState((draft) => {
       const chat = draft.chat;
       if (!chat) return;
@@ -522,7 +623,10 @@ export function createWorkspace(
       chat.revision = snapshot.revision;
       chat.activeTurnId = snapshot.activeTurnId;
       chat.status = "ready";
+      chat.loadError = null;
     });
+    for (const delta of deltasDuringRead) applyDelta(delta);
+    return true;
   }
 
   async function readMainChat(agentId: string): Promise<ConversationSnapshot> {
@@ -543,22 +647,126 @@ export function createWorkspace(
     if (!chat || chat.draftThread) return;
     const generation = chatGeneration;
     const { agentId, taskId } = chat;
+    chatReads += 1;
     try {
       const snapshot =
         taskId === null
           ? await readMainChat(agentId)
           : await runTeamEffect(readAgentTask(request, { agentId, taskId }));
       if (generation !== chatGeneration) return;
-      setMessages(snapshot);
+      const shown = setMessages(snapshot);
+      if (shown && taskId === null) void readQueue(agentId, snapshot, generation);
       void markRead(agentId, taskId, snapshot.messages.at(-1)?.id ?? null);
     } catch (error) {
       if (generation !== chatGeneration) return;
       setState((draft) => {
         if (!draft.chat) return;
         draft.chat.status = "failed";
-        draft.chat.error = error instanceof Error ? error.message : currentText().t("extension.chat.loadFailed");
+        draft.chat.loadError = error instanceof Error ? error.message : currentText().t("extension.chat.loadFailed");
       });
+    } finally {
+      chatReads -= 1;
+      if (chatReads === 0) deltasDuringRead = [];
     }
+  }
+
+  async function readQueue(agentId: string, snapshot: ConversationSnapshot, generation: number): Promise<void> {
+    const read = ++queueReads;
+    const waits = snapshot.messages.some((message) => message.delivery?.status === "queued");
+    const value = waits ? await raw("GET", TEAM_API_ROUTES.agent.queue(agentId)).catch(() => null) : null;
+    const queue = isQueueSnapshot(value) && value.agentId === agentId ? value.deliveries : [];
+    if (generation !== chatGeneration || read !== queueReads) return;
+    showQueue(agentId, queue);
+  }
+
+  function showQueue(agentId: string, queue: QueueDelivery[]): void {
+    setState((draft) => {
+      if (draft.chat) draft.chat.queue = queue;
+    });
+    if (queue.some((delivery) => delivery.status === "queued")) void showSteering(agentId);
+  }
+
+  async function showSteering(agentId: string): Promise<void> {
+    const agent = state.agents.find((entry) => entry.id === agentId);
+    if (!agent) return;
+    const generation = chatGeneration;
+    const show = ++steeringShows;
+    const steers = await agentSteers(agent);
+    if (generation !== chatGeneration || show !== steeringShows) return;
+    setState((draft) => {
+      if (draft.chat) draft.chat.steers = steers;
+    });
+  }
+
+  async function agentSteers(agent: ClientAgentSummary): Promise<boolean | null> {
+    const reported =
+      isKnownAgentProvider(agent.provider) && agentProviderDescriptor(agent.provider).steer === "reported";
+    const models = reported && has(MODEL_STEERING_CAPABILITY) ? await steeringModels() : [];
+    if (!models) return null;
+    return agentSteersTurns(
+      { provider: agent.provider, model: agent.model },
+      models.map((model) => ({ ...model, steersTurns: true })),
+    );
+  }
+
+  function forgetSteering(): void {
+    steeringRead = null;
+    setState((draft) => {
+      if (draft.chat) draft.chat.steers = null;
+    });
+  }
+
+  async function steeringModels(): Promise<AgentSteeringModel[] | null> {
+    steeringRead ??= request("POST", MODEL_STEERING_ROUTES.list, decodeAgentSteeringModels, {}).catch(() => null);
+    const read = steeringRead;
+    const models = await read;
+    if (steeringRead !== read) return steeringModels();
+    if (!models) steeringRead = null;
+    return models;
+  }
+
+  async function sendQueuedNow(deliveryId: string): Promise<void> {
+    const chat = state.chat;
+    if (!chat || chat.queueAction !== null) return;
+    const action = queuedMessageAction(chat, deliveryId);
+    const turnId = chat.activeTurnId;
+    if (!action || turnId === null) return;
+    const { agentId } = chat;
+    const generation = chatGeneration;
+    const waiting = waitingDeliveries(chat.queue);
+    setState((draft) => {
+      if (!draft.chat) return;
+      draft.chat.queueAction = deliveryId;
+      draft.chat.error = null;
+    });
+    let failed = false;
+    try {
+      if (action === "steer") {
+        await runTeamEffect(steerQueuedMessage(request, { agentId, deliveryId, expectedTurnId: turnId }));
+      } else {
+        if (waiting[0]?.id !== deliveryId) {
+          const deliveryIds = [
+            deliveryId,
+            ...waiting.filter((entry) => entry.id !== deliveryId).map((entry) => entry.id),
+          ];
+          await runTeamEffect(reorderQueue(request, { agentId, deliveryIds }));
+        }
+        if (state.chat?.activeTurnId === turnId) await runTeamEffect(interruptAgentTurn(request, agentId, turnId));
+      }
+    } catch {
+      failed = true;
+    }
+    if (generation !== chatGeneration) return;
+    setState((draft) => {
+      if (draft.chat) draft.chat.queueAction = null;
+    });
+    await reloadChat();
+    const after = state.chat;
+    if (!failed || generation !== chatGeneration || !after || after.activeTurnId !== turnId) return;
+    if (!after.messages.some((message) => message.id === deliveryId && message.delivery?.status === "queued")) return;
+    setState((draft) => {
+      if (draft.chat) draft.chat.error = currentText().t("extension.chat.sendNowFailed");
+    });
   }
 
   async function markRead(agentId: string, taskId: string | null, throughMessageId: string | null) {
@@ -586,21 +794,10 @@ export function createWorkspace(
   }
 
   function openChat(agentId: string, taskId: string | null): void {
-    chatGeneration += 1;
+    startChat();
     sync?.focus(taskId === null ? agentId : null);
     setState((draft) => {
-      draft.chat = {
-        agentId,
-        taskId,
-        draftThread: false,
-        status: "loading",
-        messages: [],
-        threadId: null,
-        revision: -1,
-        activeTurnId: null,
-        sending: false,
-        error: null,
-      };
+      draft.chat = emptyChat(agentId, taskId, false, "loading");
     });
     flush();
     void reloadChat();
@@ -608,27 +805,16 @@ export function createWorkspace(
   }
 
   function newThread(agentId: string): void {
-    chatGeneration += 1;
+    startChat();
     sync?.focus(null);
     setState((draft) => {
-      draft.chat = {
-        agentId,
-        taskId: null,
-        draftThread: true,
-        status: "ready",
-        messages: [],
-        threadId: null,
-        revision: -1,
-        activeTurnId: null,
-        sending: false,
-        error: null,
-      };
+      draft.chat = emptyChat(agentId, null, true, "ready");
     });
     flush();
   }
 
   function closeChat(): void {
-    chatGeneration += 1;
+    startChat();
     sync?.focus(null);
     setState((draft) => {
       draft.chat = null;
@@ -647,6 +833,7 @@ export function createWorkspace(
       if (!draft.chat) return;
       draft.chat.sending = true;
       draft.chat.error = null;
+      draft.chat.loadError = null;
       draft.chat.messages.push({
         id: `pending-${clientMessageId}`,
         author: "user",
@@ -688,7 +875,7 @@ export function createWorkspace(
       if (generation === chatGeneration) await reloadChat();
     } catch (error) {
       void track("message_send", { target, result: "failed" });
-      if (generation !== chatGeneration) return;
+      if (generation !== chatGeneration) throw error;
       setState((draft) => {
         if (!draft.chat) return;
         draft.chat.messages = draft.chat.messages.filter((message) => message.id !== `pending-${clientMessageId}`);
@@ -725,15 +912,7 @@ export function createWorkspace(
   }
 
   async function agentCatalog(): Promise<{ models: ClientAgentModelOption[]; status: AgentStatus } | null> {
-    if (!has(TEAM_AGENT_CREATE_MODEL_CAPABILITY)) return null;
-    const [models, status] = await Promise.all([
-      request("GET", TEAM_API_ROUTES.agents.models, decodeModels),
-      request("GET", TEAM_API_ROUTES.agents.status, (value) => {
-        if (!isAgentStatus(value)) throw new Error(currentText().t("extension.connection.requestFailed"));
-        return value;
-      }),
-    ]);
-    return { models, status };
+    return has(TEAM_AGENT_CREATE_MODEL_CAPABILITY) ? settings.catalog() : null;
   }
 
   async function createAgent(draft: FirstAgentDraft): Promise<string> {
@@ -783,15 +962,12 @@ export function createWorkspace(
     return agent.id;
   }
 
-  function appendDelta(event: {
-    threadId: string;
-    turnId: string;
-    messageId: string;
-    delta: string;
-    createdAt: string;
-    revision: number;
-    itemType?: string;
-  }): boolean {
+  function appendDelta(event: ConversationDelta): boolean {
+    if (chatReads > 0) deltasDuringRead.push(event);
+    return applyDelta(event);
+  }
+
+  function applyDelta(event: ConversationDelta): boolean {
     let stale = false;
     setState((draft) => {
       const chat = draft.chat;
@@ -892,6 +1068,7 @@ export function createWorkspace(
   }
 
   function connection(update: RemoteTeamConnectionUpdate): void {
+    if (update.state !== "online") forgetSteering();
     if (!sync) return;
     if (update.state !== "online") {
       syncPaused = true;
@@ -910,6 +1087,9 @@ export function createWorkspace(
       case "agents-changed":
         setState((draft) => {
           draft.agents = event.agents;
+          if (draft.status !== "failed") return;
+          draft.status = "ready";
+          draft.error = null;
         });
         pictures.load(event.agents);
         return;
@@ -942,6 +1122,20 @@ export function createWorkspace(
         setState((draft) => {
           draft.threads[event.snapshot.agentId] = event.snapshot.tasks;
         });
+        return;
+      case "queue-changed":
+        if (mainChatOf(event.snapshot.agentId)) {
+          queueReads += 1;
+          showQueue(event.snapshot.agentId, event.snapshot.deliveries);
+        }
+        return;
+      case "status":
+        forgetSteering();
+        if (chat && mainChatOf(chat.agentId) && chat.queue.some((delivery) => delivery.status === "queued"))
+          void showSteering(chat.agentId);
+        return;
+      case "queue-invalidated":
+        if (mainChatOf(event.agentId)) void reloadChat();
         return;
       case "turn-started":
         if (mainChatOf(event.agentId))
@@ -1019,7 +1213,7 @@ export function createWorkspace(
     createAgent,
     createFolder,
     request,
-    settings: createAgentSettingsApi(request, capabilities),
+    settings,
     foldersAvailable: () => has(SIDEBAR_LAYOUT_CAPABILITY),
     channelsAvailable: () => channelsApi !== null,
     openChannel,
@@ -1027,13 +1221,35 @@ export function createWorkspace(
     reloadChannel,
     sendToChannel,
     createChannel,
+    saveChannelFile: async (attachment: AttachmentSummary) => {
+      const channelId = state.channel?.channelId;
+      await media.save(attachment).catch(() =>
+        setState((draft) => {
+          if (draft.channel?.channelId === channelId && draft.channel)
+            draft.channel.error = currentText().t("attachment.error.download");
+        }),
+      );
+    },
     clearChannelError: () =>
       setState((draft) => {
-        if (draft.channel) draft.channel.error = null;
+        if (!draft.channel) return;
+        draft.channel.error = null;
+        draft.channel.loadError = null;
       }),
+    saveChatFile: async (attachment: AttachmentSummary) => {
+      const generation = chatGeneration;
+      await media.save(attachment).catch(() =>
+        setState((draft) => {
+          if (generation === chatGeneration && draft.chat)
+            draft.chat.error = currentText().t("attachment.error.download");
+        }),
+      );
+    },
     clearChatError: () =>
       setState((draft) => {
-        if (draft.chat) draft.chat.error = null;
+        if (!draft.chat) return;
+        draft.chat.error = null;
+        draft.chat.loadError = null;
       }),
     handleEvent,
     connection,
@@ -1041,6 +1257,7 @@ export function createWorkspace(
     syncedAgents: () => sync?.agents() ?? null,
     syncAvailable: () => sync !== null,
     reloadChat,
+    sendQueuedNow,
     answerPrompt,
     answerApproval,
     threadsAvailable: () => has(AGENT_TASKS_CAPABILITY),
@@ -1049,6 +1266,7 @@ export function createWorkspace(
     discardImage,
     chatTakesImages,
     media,
+    drafts,
     dispose: () => {
       media.dispose();
       pictures.dispose();

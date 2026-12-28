@@ -3,15 +3,15 @@ import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runti
 
 export const HOSTED_SITE_UPLOAD_LIMITS = {
   files: 20,
-  totalBytes: 2 * 1024 * 1024,
-  fileBytes: 1024 * 1024,
+  totalBytes: 25 * 1024 * 1024,
+  fileBytes: 25 * 1024 * 1024,
   pathLength: 240,
   uploadLifetimeMs: 15 * 60_000,
 } as const;
 
-export const HOSTED_SITE_UNLINKED_LIMIT = 1;
+export const HOSTED_SITE_UNLINKED_LIMIT = 3;
 
-export const HOSTED_SITE_SHARED_FREE_LIMIT = 1;
+export const HOSTED_SITE_SHARED_FREE_LIMIT = 3;
 
 export const HOSTED_SITE_ACCOUNT_LIMIT = 300;
 
@@ -135,6 +135,7 @@ export interface HostedSiteRouteManifest {
   expiresAt: number | null;
   spaFallback: boolean;
   files: Record<string, HostedSiteRouteFile>;
+  accountKey?: string;
 }
 
 export function hostedSiteDeploymentPrefix(siteId: string, deploymentId: string | null): string {
@@ -184,5 +185,6 @@ export function decodeHostedSiteRouteManifest(value: unknown): HostedSiteRouteMa
     expiresAt: value.expiresAt,
     spaFallback: value.spaFallback,
     files,
+    ...(isString(value.accountKey) ? { accountKey: value.accountKey } : {}),
   };
 }

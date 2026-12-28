@@ -1,13 +1,10 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { createServer as createHttpServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
 import { join } from "node:path";
 import type { BrowserTab } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { redactText } from "@openbot/logging";
 import { app, type BrowserWindow } from "electron";
 import { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -21,6 +18,7 @@ import {
   listenOnLoopback,
   writeFixtureReport,
 } from "./browser-electron-fixture";
+import { selfSignedCertificate } from "./self-signed-certificate";
 
 const PUBLIC_HOST = "public-camera.example";
 const DIGEST_NONCE = "fixture-nonce";
@@ -34,7 +32,7 @@ app.commandLine.appendSwitch("host-resolver-rules", `MAP ${PUBLIC_HOST} 127.0.0.
 const USERNAME = "fixture-user";
 const PASSWORD = "fixture-password";
 const WRONG_PASSWORD = "fixture-wrong";
-const { cases, phase, recordCases, currentPhase } = fixtureProgress(runId);
+const { phase, recordCases, passedReport, reportFailure } = fixtureProgress(runId);
 const requests: { path: string; authorization: "none" | "right" | "wrong" }[] = [];
 
 const md5 = (text: string) => createHash("md5").update(text).digest("hex");
@@ -112,28 +110,7 @@ void launchFixture(fixtureRoot, main);
 async function main(): Promise<void> {
   phase("entry-start");
   try {
-    const keyPath = join(fixtureRoot, "key.pem");
-    const certificatePath = join(fixtureRoot, "certificate.pem");
-    execFileSync(
-      "openssl",
-      [
-        "req",
-        "-x509",
-        "-newkey",
-        "rsa:2048",
-        "-nodes",
-        "-days",
-        "1",
-        "-subj",
-        "/CN=127.0.0.1",
-        "-keyout",
-        keyPath,
-        "-out",
-        certificatePath,
-      ],
-      { stdio: "ignore" },
-    );
-    secureServer = createHttpsServer({ key: await readFile(keyPath), cert: await readFile(certificatePath) }, site);
+    secureServer = createHttpsServer(selfSignedCertificate(fixtureRoot, "127.0.0.1"), site);
     const secureOrigin = `https://127.0.0.1:${await listenOnLoopback(secureServer)}`;
     const plainOrigin = `http://127.0.0.1:${await listenOnLoopback(plain)}`;
     await app.whenReady();
@@ -169,6 +146,7 @@ async function main(): Promise<void> {
     const snapshot = await runCauseEffect(host.snapshot(tab.id));
     assert.equal(snapshot.challenge?.vendor, "http-sign-in");
     assert.equal(snapshot.challenge?.status, "needs-user");
+    assert.equal(snapshot.emptyPageNote, undefined, "A page that needs a sign-in has the empty page note.");
     assert.match(snapshot.challenge?.next ?? "", /request_takeover/u);
     recordCases("snapshot-tells-agent-to-ask-for-takeover");
 
@@ -240,6 +218,7 @@ async function main(): Promise<void> {
     const publicSnapshot = await runCauseEffect(host.snapshot(publicTab.id));
     assert.equal(publicSnapshot.challenge?.vendor, "http-sign-in");
     assert.equal(publicSnapshot.challenge?.status, "blocked");
+    assert.equal(publicSnapshot.emptyPageNote, undefined, "A page that needs a sign-in has the empty page note.");
     assert.doesNotMatch(publicSnapshot.challenge?.next ?? "", /call request_takeover:/u);
     await runCauseEffect(host.loadUrl(publicTab.id, `${publicOrigin}/open`));
     await settled(publicTab.id, (current) => current.title === "open");
@@ -258,28 +237,15 @@ async function main(): Promise<void> {
     assert.equal(tabOf(frameTab.id)?.httpSignIn, undefined);
     recordCases("frame-prompt-not-shown");
 
-    const report = {
-      status: "passed",
-      runId,
-      sourceSha: argument("source-sha"),
-      harnessRuntime: argument("harness-runtime"),
-      bunVersion: argument("bun-version"),
-      electron: process.versions.electron,
-      cases,
-      scope:
-        "Owned hidden native process, temporary profile, and loopback HTTP and HTTPS fixture sites with HTTP Basic and Digest sign-in; a public-looking name mapped to loopback by host-resolver-rules. BrowserHost only: no Team API transport, no renderer, no real site, no proxy.",
-    };
-    await writeFixtureReport(reportPath, report);
+    await writeFixtureReport(
+      reportPath,
+      passedReport({
+        scope:
+          "Owned hidden native process, temporary profile, and loopback HTTP and HTTPS fixture sites with HTTP Basic and Digest sign-in; a public-looking name mapped to loopback by host-resolver-rules. BrowserHost only: no Team API transport, no renderer, no real site, no proxy.",
+      }),
+    );
   } catch (error) {
-    await writeFixtureReport(reportPath, {
-      status: "failed",
-      runId,
-      sourceSha: argument("source-sha"),
-      phase: currentPhase(),
-      cases,
-      reason: redactText(String(error)),
-    });
-    process.exitCode = 1;
+    await reportFailure(reportPath, error);
   } finally {
     phase("native-cleanup");
     await destroyFixture(browser, window);

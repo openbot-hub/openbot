@@ -90,7 +90,6 @@ export const messages = {
     "Автоматическое продление этого сервера возобновится. Его агенты, диалоги и файлы сохраняются.",
   "billing.lifecycle.dataStays": "Продление отключено. Ваши данные сохранятся, когда тариф закончится.",
   "billing.lifecycle.deleteServer": "Удалить сервер…",
-  "billing.lifecycle.plansDescription": "Управляйте каждым сервером отдельно. При отмене продления данные сохраняются.",
   "billing.lifecycle.actions": "Действия для {name}",
   "billing.lifecycle.serverLabel": "Сервер",
   "billing.lifecycle.renewalLabel": "Следующее продление",
@@ -112,8 +111,6 @@ export const messages = {
   "billing.lifecycle.deleteTitle": "Удалить {name}?",
   "billing.lifecycle.saving": "Сохранение…",
   "billing.lifecycle.failed": "Не удалось подтвердить изменение. Обновите раздел «Оплата» и повторите попытку.",
-  "billing.lifecycle.label": "Предпросмотр дизайна · Только имитация действий",
-  "billing.lifecycle.reset": "Сбросить предпросмотр",
   "billing.license.title": "Лицензия",
   "billing.license.description": "Для работы в компании. Сервер в неё не входит.",
   "billing.license.loadFailed": "Не удалось загрузить лицензию.",
@@ -134,6 +131,8 @@ export const messages = {
   "billing.license.reminder.credits": "{starter} со Starter или {team} с Team на {people} человек.",
   "billing.license.reminder.supportTitle": "Поддержка будущих обновлений",
   "billing.license.reminder.support": "Покупка лицензии помогает нам исправлять ошибки и добавлять новые функции.",
+  "billing.license.reminder.price": "От {price} в месяц",
+  "billing.license.reminder.priceYearly": "От {price} в месяц при оплате за год",
   "billing.license.buy": "Купить лицензию",
   "billing.license.offer.title": "Коммерческая лицензия",
   "billing.license.offer.description": "Starter для 1 пользователя или Team для {count} и более пользователей.",
@@ -142,6 +141,7 @@ export const messages = {
   "billing.license.buy.confirm": "Перейти к оплате",
   "billing.license.trial.until": "Бесплатно до {date}",
   "billing.license.trial.confirm": "Начать бесплатно",
+  "billing.license.dueToday": "К оплате сегодня, без НДС",
   "billing.license.work.used": "Пользователи: {used} из {users}",
   "billing.license.tier.starter.title": "Лицензия Starter",
   "billing.license.tier.team.title": "Лицензия Team",
@@ -307,6 +307,13 @@ export const messages = {
   "billing.license.invite.title": "Добавить пользователя в лицензию?",
   "billing.license.invite.description": "Это приглашение добавит в лицензию 1 пользователя: на {price} больше в месяц.",
   "billing.license.invite.confirm": "Добавить и пригласить",
+  "billing.license.invite.linkDescription":
+    "Чтобы новый человек вошёл по этой ссылке, добавьте в лицензию 1 пользователя: на {price} больше в месяц.",
+  "billing.license.invite.linkOneUser":
+    "Ваша лицензия рассчитана на 1 пользователя. Чтобы новый человек вошёл по этой ссылке, переведите её на Team (пользователей: {users}): на {price} больше в месяц.",
+  "billing.license.invite.linkNote":
+    "Люди, которые уже пользуются вашими серверами, могут войти по ссылке без доплаты. Пока лицензия заполнена, новый человек не сможет войти по ней.",
+  "billing.license.invite.linkOnly": "Только ссылка",
   "billing.license.invite.oneUser":
     "Ваша лицензия рассчитана на 1 пользователя. Это приглашение переведёт её на Team (пользователей: {users}): на {price} больше в месяц.",
   "billing.license.invite.confirmTeam": "Перейти на Team и пригласить",
@@ -331,6 +338,9 @@ export const messages = {
   "billing.details.businessMissing": "Укажите название компании и адрес.",
   "billing.details.countryMissing": "Выберите страну для счёта.",
   "billing.details.saveFailed": "Не удалось сохранить платёжные данные",
+  "billing.countryPrompt.title": "Перед оплатой",
+  "billing.countryPrompt.description":
+    "Выберите страну для счёта. OpenBot нужна она, чтобы рассчитать НДС для этого платежа.",
   "billing.credits.noTarget": "Нет результатов для «{query}»",
   "billing.credits.yours": "Личный счёт",
   "billing.credits.role.owner": "Владелец",

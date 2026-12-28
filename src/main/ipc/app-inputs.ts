@@ -8,6 +8,7 @@ import type {
   AgentDockPresentation,
   AgentMemoryLimitPreference,
   AgentProviderId,
+  AgentSkillLimitPreference,
   AppBehaviorPreferenceChange,
   AppFontFamily,
   AvatarColor,
@@ -39,11 +40,9 @@ import type {
   MarketplaceSkillSort,
   MemoryReviewPreference,
   NotificationPreference,
-  PublishHostedSiteInput,
   RemoteNetworkRoutePreference,
   RemoteSessionReusePreference,
   RendererTimingReport,
-  ReplaceHostedSiteInput,
   SaveSetupInput,
   SetAgentDockInteractiveInput,
   SetAgentDockXWaylandInput,
@@ -55,15 +54,15 @@ import type {
   SetDynamicIslandInteractiveInput,
   SetEnabledSkillInput,
   SetupHistoryProvider,
-  SubmitMarketplaceAgentInput,
-  SubmitSkillInput,
   TelemetryPreference,
   UninstallSkillInput,
+  UnsavedWorkKind,
   UpdatePreferenceChange,
   VerifyEmailCodeInput,
 } from "@openbot/contracts/ipc";
 import {
   decodeExternalLinkTarget,
+  EXTERNAL_DESTINATION_IDS,
   GITHUB_SKILL_ID_MAX_LENGTH,
   IDLE_RESTART_TARGETS,
   isAgentDefaults,
@@ -77,6 +76,7 @@ import {
   isAgentMemoryLimit,
   isAgentModel,
   isAgentProvider,
+  isAgentSkillLimit,
   isAppAppearance,
   isAppFontFamily,
   isAppInterfaceSize,
@@ -96,6 +96,7 @@ import {
   isDynamicIslandPresentation,
   isDynamicIslandPublishWake,
   isMemoryReviewInterval,
+  isReasoningEffort,
   isRemoteNetworkRoute,
   isSkillCategory,
   LIBRARY_SKILL_DELETE_LIMIT,
@@ -103,6 +104,7 @@ import {
   QUIT_GUARDS,
   RENDERER_TIMING_LIMITS,
   SETUP_HISTORY_PROVIDERS,
+  UNSAVED_WORK_KINDS,
 } from "@openbot/contracts/ipc";
 import { isReferralCode } from "@openbot/contracts/referral";
 import {
@@ -114,7 +116,6 @@ import {
   isString,
 } from "@openbot/contracts/runtime-values";
 import { validateProfileName } from "@openbot/contracts/validation";
-import { parseAvatarImage } from "./avatar-inputs";
 import { isObject, optionalBoolean, requireString } from "./validation";
 
 export function parseSetupHistoryProvider(input: unknown): SetupHistoryProvider {
@@ -128,7 +129,10 @@ export function parseSetup(input: unknown): SaveSetupInput {
   if (!isAgentProvider(provider)) throw new Error("Unknown provider.");
   const model = input.preferredModel;
   if (model !== null && !isAgentModel(model)) throw new Error("Unknown model.");
-  return { preferredProvider: provider, preferredModel: model };
+  const effort = input.preferredReasoningEffort;
+  if (effort === undefined) return { preferredProvider: provider, preferredModel: model };
+  if (model === null || !isReasoningEffort(effort)) throw new Error("Unknown reasoning effort.");
+  return { preferredProvider: provider, preferredModel: model, preferredReasoningEffort: effort };
 }
 
 export function parseProviderId(input: unknown): AgentProviderId {
@@ -186,6 +190,11 @@ export function parseAgentDefaults(input: unknown): AgentDefaults {
 
 export function parseAgentMemoryLimitPreference(input: unknown): AgentMemoryLimitPreference {
   if (!isDynamicRecord(input) || !isAgentMemoryLimit(input.limit)) throw new Error("Agent memory limit is required.");
+  return { limit: input.limit };
+}
+
+export function parseAgentSkillLimitPreference(input: unknown): AgentSkillLimitPreference {
+  if (!isDynamicRecord(input) || !isAgentSkillLimit(input.limit)) throw new Error("Agent skill limit is required.");
   return { limit: input.limit };
 }
 
@@ -287,12 +296,22 @@ export function parseIdleRestartTarget(input: unknown): IdleRestartTarget {
   return input;
 }
 
+export function parseUnsavedWork(input: unknown): UnsavedWorkKind[] {
+  if (!Array.isArray(input) || input.length > UNSAVED_WORK_KINDS.length)
+    throw new Error("A list of unsaved work is required.");
+  return input.map((kind) => {
+    if (!isOneOf(UNSAVED_WORK_KINDS, kind)) throw new Error("A kind of unsaved work is required.");
+    return kind;
+  });
+}
+
 const APP_BEHAVIOR_SWITCHES = [
   "launchAtLogin",
   "keepRunningInBackground",
   "showInDock",
   "keepAwake",
   "keepAwakeOnBattery",
+  "keepAwakeOfferAnswered",
   "useGpu",
 ] as const;
 
@@ -453,50 +472,8 @@ export function parseMacAutomationTargets(input: unknown): readonly MacAutomatio
   return [...new Set(input)];
 }
 
-const SOCIAL_DESTINATIONS = [
-  "threads",
-  "instagram",
-  "tiktok",
-  "facebook",
-  "linkedin",
-  "reddit",
-  "x-post",
-  "threads-post",
-  "linkedin-post",
-  "reddit-post",
-  "facebook-post",
-  "instagram-post",
-  "tiktok-post",
-] as const satisfies readonly ExternalDestination[];
-
-function isSocialDestination(input: unknown): input is (typeof SOCIAL_DESTINATIONS)[number] {
-  return SOCIAL_DESTINATIONS.some((destination) => destination === input);
-}
-
 export function parseExternalDestination(input: unknown): ExternalDestination {
-  if (
-    input !== "agent-setup" &&
-    input !== "claude-install" &&
-    input !== "hermes-install" &&
-    input !== "opencode-install" &&
-    input !== "opencode-auth" &&
-    input !== "feedback" &&
-    input !== "report-problem" &&
-    input !== "message" &&
-    input !== "changelog" &&
-    input !== "guides" &&
-    input !== "discord" &&
-    input !== "github" &&
-    input !== "x" &&
-    !isSocialDestination(input) &&
-    input !== "grok-bot-export" &&
-    input !== "hosted-server-contact" &&
-    input !== "download" &&
-    input !== "chrome-extension" &&
-    input !== "mac-screen-recording"
-  ) {
-    throw new Error("Unknown external destination.");
-  }
+  if (!isOneOf(EXTERNAL_DESTINATION_IDS, input)) throw new Error("Unknown external destination.");
   return input;
 }
 
@@ -568,17 +545,6 @@ export function parseMarketplaceAgentQuery(input: unknown): MarketplaceAgentQuer
   };
 }
 
-export function parseSubmitSkill(input: unknown): SubmitSkillInput {
-  if (!isObject(input) || !isSkillCategory(input.category)) throw new Error("Invalid skill submission.");
-  return {
-    draftId: requireString(input.draftId, "draftId"),
-    ...creatorAvatarOption(input),
-    category: input.category,
-    icon: parseAvatarImage(input.icon),
-    ...(input.skillId === undefined ? {} : { skillId: requireString(input.skillId, "skillId") }),
-  };
-}
-
 export function requireSkillId(value: unknown): string {
   return requireString(value, "skillId", GITHUB_SKILL_ID_MAX_LENGTH);
 }
@@ -624,44 +590,9 @@ export function parseSetEnabledSkill(input: unknown): SetEnabledSkillInput {
   };
 }
 
-export function parsePublishHostedSite(input: unknown): PublishHostedSiteInput {
-  if (!isObject(input)) throw new Error("Invalid site publication.");
-  const spaFallback = optionalBoolean(input.spaFallback, "spaFallback");
-  return {
-    sourcePath: requireString(input.sourcePath, "sourcePath", INPUT_LIMITS.path),
-    title: requireString(input.title, "title", 120),
-    description: requireString(input.description, "description", 500),
-    ...(spaFallback !== undefined ? { spaFallback } : {}),
-  };
-}
-
-export function parseReplaceHostedSite(input: unknown): ReplaceHostedSiteInput {
-  if (!isObject(input)) throw new Error("Invalid site replacement.");
-  const spaFallback = optionalBoolean(input.spaFallback, "spaFallback");
-  return {
-    siteId: requireString(input.siteId, "siteId", INPUT_LIMITS.identifier),
-    sourcePath: requireString(input.sourcePath, "sourcePath", INPUT_LIMITS.path),
-    title: requireString(input.title, "title", 120),
-    description: requireString(input.description, "description", 500),
-    ...(spaFallback !== undefined ? { spaFallback } : {}),
-  };
-}
-
 export function parseDeleteHostedSite(input: unknown): DeleteHostedSiteInput {
   if (!isObject(input)) throw new Error("Invalid site deletion.");
   return { siteId: requireString(input.siteId, "siteId", INPUT_LIMITS.identifier) };
-}
-
-export function parseSubmitMarketplaceAgent(input: unknown): SubmitMarketplaceAgentInput {
-  if (!isObject(input)) throw new Error("Invalid agent submission.");
-  const category = input.category;
-  if (category !== undefined && !isSkillCategory(category)) throw new Error("Unknown agent category.");
-  return {
-    agentId: requireString(input.agentId, "agentId"),
-    ...(input.listingId === undefined ? {} : { listingId: requireString(input.listingId, "listingId") }),
-    ...(category ? { category } : {}),
-    ...creatorAvatarOption(input),
-  };
 }
 
 export function parseInstallMarketplaceAgent(input: unknown): InstallMarketplaceAgentInput {
@@ -674,9 +605,4 @@ export function parseInstallMarketplaceAgent(input: unknown): InstallMarketplace
     timezone: requireString(input.timezone, "timezone", 255),
     receiptId: requireString(input.receiptId, "receiptId", INPUT_LIMITS.identifier),
   };
-}
-
-function creatorAvatarOption(input: DynamicRecord): { showCreatorAvatar?: boolean } {
-  const showCreatorAvatar = optionalBoolean(input.showCreatorAvatar, "showCreatorAvatar");
-  return showCreatorAvatar === undefined ? {} : { showCreatorAvatar };
 }
