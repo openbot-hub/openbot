@@ -39,6 +39,7 @@ import {
 import {
   GEMINI_INVALID_ARGUMENT,
   GEMINI_UNREADABLE_HISTORY,
+  isContextTooSmallFailure,
   isImageCountDiagnostic,
   isImageTooLargeDiagnostic,
   isImageTooSmallDiagnostic,
@@ -350,7 +351,11 @@ function isClaudeContextOverflow(provider: AgentProvider, message: string): bool
 export function isCodexContextOverflow(provider: AgentProvider, message: string, errorInfo: string | null): boolean {
   return (
     provider === "codex" &&
-    (errorInfo === "contextWindowExceeded" || /\bran out of room in the model's context window\b/iu.test(message))
+    (errorInfo === "contextWindowExceeded" ||
+      /\bran out of room in the model's context window\b|\bmaximum context length\b|\bexceeds the context window\b/iu.test(
+        message,
+      ) ||
+      isContextTooSmallFailure(message))
   );
 }
 
