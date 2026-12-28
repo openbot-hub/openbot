@@ -213,7 +213,7 @@ import {
   isRecord,
   PROVIDER_STOPPED_WAITING,
 } from "../protocol";
-import { rememberNewest } from "../remember-newest";
+import { rememberNewest, rememberNewestEntry } from "../remember-newest";
 import { handleRoutineFlowTool, type RoutineFlowTools } from "../routine-flows/routine-flow-tools";
 import { firstSkills } from "../skill-list-limit";
 import type { StoredStateFailure } from "../stored-state-effects";
@@ -1797,12 +1797,8 @@ export class OpenBotToolRouter {
     const notes = checked?.turnId === turnId ? checked.notes : new Map<string, MissingChatToolsNote>();
     if (note === null) notes.delete(server);
     else notes.set(server, note);
-    this.#missingChatTools.delete(threadId);
-    if (notes.size === 0) return;
-    this.#missingChatTools.set(threadId, { turnId, notes });
-    const [oldest] = this.#missingChatTools.keys();
-    if (this.#missingChatTools.size > REMEMBERED_THREAD_LIMIT && oldest !== undefined)
-      this.#missingChatTools.delete(oldest);
+    if (notes.size === 0) this.#missingChatTools.delete(threadId);
+    else rememberNewestEntry(this.#missingChatTools, threadId, { turnId, notes }, REMEMBERED_THREAD_LIMIT);
   }
 
   #mcpSearchNote(client: AgentClient, threadId: string): string | null {

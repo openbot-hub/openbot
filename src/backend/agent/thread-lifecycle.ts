@@ -303,8 +303,7 @@ function repairKey(threadId: string, server: string): string {
 
 function chatHasTestedTools(chat: readonly string[] | "loaded", tested: TestedMcpTools): boolean {
   if (chat === "loaded") return true;
-  const names = new Set(chat.map((name) => name.slice(0, MCP_PROBE_TOOL_NAME_LENGTH)));
-  return chat.length === tested.toolCount && tested.tools.every((name) => names.has(name));
+  return chat.length === tested.toolCount && toolsMissingFrom(chat, tested.tools).length === 0;
 }
 
 function isMcpStart(chat: ThreadMcpTools): chat is "starting" | "retrying" | "failed" {
