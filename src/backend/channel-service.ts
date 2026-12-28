@@ -161,7 +161,6 @@ export interface ChannelHooks {
 }
 
 interface SummaryPause {
-  readonly leadModel: string;
   readonly summaryVersion: number;
   readonly failures: number;
   readonly until: number;
@@ -324,7 +323,7 @@ export class ChannelService {
   readonly #commandFibers = new Set<Fiber.Fiber<Channel | void, ChannelOperationError | MessageDeleteRefused>>();
   readonly #events = new Set<Fiber.Fiber<void>>();
   readonly #summaries = new Map<string, Fiber.Fiber<void>>();
-  readonly #summaryPauses = new Map<string, SummaryPause>();
+  readonly #summaryPauses = new Map<string, Map<string, SummaryPause>>();
   #stopped = false;
   readonly #wakeAgain = new Set<string>();
   readonly #resourceQueue = new Set<string>();
@@ -3341,10 +3340,9 @@ export class ChannelService {
       .filter((agent) => agent.id !== lead.id && channel.members.some((member) => member.agentId === agent.id));
     const fiber = Effect.runSync(
       Effect.forkIn(
-        this.#history.summarizeAhead(channelId, lead, fallbacks, packet?.budget).pipe(
-          Effect.tap(() => Effect.sync(() => this.#summaryPauses.delete(channelId))),
-          Effect.catch((failure) => Effect.sync(() => this.#pauseSummary(channelId, lead, failure.cause))),
-        ),
+        this.#history
+          .summarizeAhead(channelId, lead, fallbacks, packet?.budget)
+          .pipe(Effect.catch((failure) => Effect.sync(() => this.#pauseSummary(channelId, lead, failure.cause)))),
         this.#scope,
         { startImmediately: true },
       ),
@@ -3356,17 +3354,16 @@ export class ChannelService {
   }
 
   #summaryPause(channelId: string, lead: AgentSummary): SummaryPause | null {
-    const pause = this.#summaryPauses.get(channelId);
-    return pause?.leadModel === summaryLeadModel(lead) && pause.summaryVersion === this.store.summary(channelId).version
-      ? pause
-      : null;
+    const pause = this.#summaryPauses.get(channelId)?.get(summaryLeadModel(lead));
+    return pause?.summaryVersion === this.store.summary(channelId).version ? pause : null;
   }
 
   #pauseSummary(channelId: string, lead: AgentSummary, error: unknown): void {
     const failures = (this.#summaryPause(channelId, lead)?.failures ?? 0) + 1;
     const pauseMs = summaryPauseMs(failures);
-    this.#summaryPauses.set(channelId, {
-      leadModel: summaryLeadModel(lead),
+    const pauses = this.#summaryPauses.get(channelId) ?? new Map<string, SummaryPause>();
+    this.#summaryPauses.set(channelId, pauses);
+    pauses.set(summaryLeadModel(lead), {
       summaryVersion: this.store.summary(channelId).version,
       failures,
       until: Date.now() + pauseMs,
