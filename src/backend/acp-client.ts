@@ -1696,7 +1696,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     sessionId: string,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     const thread = this.#threads.get(sessionId);
-    if (!thread || thread.activeTurn || !this.#holdsPrompt(thread)) return;
+    if (!thread || thread.activeTurn || this.#openingTurns.has(sessionId) || !this.#holdsPrompt(thread)) return;
     if (!this.#closesSessions || !this.#loadsSessions) return yield* this.#cancelSession(thread);
     yield* this.#threads.releaseNow(thread);
   });
