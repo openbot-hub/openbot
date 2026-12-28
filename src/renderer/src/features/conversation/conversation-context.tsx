@@ -13,7 +13,11 @@ import {
   openExchangesOutside,
 } from "@openbot/contracts/ipc";
 import { THREAD_MESSAGE_SEARCH_PAGE_LIMIT } from "@openbot/contracts/team-protocol/thread-message-search-v1";
-import { appendCleanAgentMessageDelta, hasAgentMessageCitationMarker } from "@openbot/team-client/agent-message-text";
+import {
+  appendCleanAgentMessageDelta,
+  cleanAgentMessageText,
+  hasAgentMessageCitationMarker,
+} from "@openbot/team-client/agent-message-text";
 import { createVisibleMessageSearch, isNextStepContinuationNotice } from "@openbot/team-client/conversation-visibility";
 import type { AgentMessage, ComposerThreadMessageMatch } from "@openbot/ui/data";
 import { currentText } from "@openbot/ui/text";
@@ -886,9 +890,11 @@ const Conversation = createSimpleContext({
           ? undefined
           : messages.find((message) => message.kind === "thinking" && message.itemIds?.includes(event.messageId));
         const thinkingItemIndex = thinking?.itemIds?.indexOf(event.messageId) ?? -1;
-        const previousCleaned =
-          existing?.body ?? (thinkingItemIndex >= 0 ? thinking?.items?.[thinkingItemIndex] : "") ?? "";
-        const previousRaw = rawAgentMessageBodies.get(messageKey) ?? previousCleaned;
+        const storedBody =
+          existing?.body ?? (thinkingItemIndex >= 0 ? thinking?.items?.[thinkingItemIndex] : undefined);
+        const storedRaw = rawAgentMessageBodies.get(messageKey);
+        const previousRaw = storedRaw ?? storedBody ?? "";
+        const previousCleaned = storedBody ?? (storedRaw === undefined ? "" : cleanAgentMessageText(storedRaw));
         const previousHadMarker =
           rawAgentMessageHasMarkers.get(messageKey) ?? hasAgentMessageCitationMarker(previousRaw);
         const cleanedResult = appendCleanAgentMessageDelta(
