@@ -2631,6 +2631,31 @@ renamed or removed, so the rules stay on those paths. The CLI reads `.github/ins
 `.github/copilot-instructions.md` as well; a confined process can write them, as it can write
 `AGENTS.md`.
 
+OpenBot asks Copilot for its session events on `initialize` (`COPILOT_CLIENT_META` in
+`copilot-session-events.ts`). A Copilot custom agent uses the same rules (`COPILOT_SESSION_EVENTS`).
+Checked with Copilot CLI 1.0.129:
+
+- A subagent writes on the session of its parent. Its updates have
+  `_meta["github.com/copilot"].agentId`. `#subagentUpdate` moves them to the subagent's card
+  (`SessionSubagents`), so they are not in the agent's reply. A finished subagent that gets more work
+  sends no second `subagent.started`, so `assistant.turn_start` with its `agentId` starts it again.
+- Copilot does not answer `session/prompt` while a background shell or agent runs. The root event
+  `assistant.idle` tells that the reply is complete, so `#endReplyWhenIdle` ends the turn and the
+  prompt outlives it. The chat then shows background work. A later reply of Copilot opens a turn of its
+  own (`#catchHeldReply`). A failed reply also keeps its background agents.
+- A new `session/prompt` after `assistant.idle` ends the held prompt with `cancelled` and keeps the
+  background work. During a reply, it stops the running command, so OpenBot does not steer with it.
+  Copilot announces `_meta.steering`, and `_session/steering` moves a running command to the background.
+  A CLI that does not announce it keeps the message in the queue.
+- "Stop background work" closes the session, because `session/cancel` does not end a background shell.
+  The next message loads the session again. An idle session with a held prompt stays open for 4 hours.
+- A declined action ends the Copilot turn with the text "Info: Operation cancelled by user". OpenBot
+  hides this text and sends `DECLINED_ACTION_NOTE` in the same turn, at most 5 times.
+- `tool.execution_start` gives the MCP server and tool of a call, and tells which steps are searches.
+- After "session event delivery failed: session not found" or "session lock unavailable", each later
+  prompt of that process fails. OpenBot ends the process, and the next message loads the session in a
+  new one. These two texts are from t3code #26651. OpenBot did not see them in a real run.
+
 No frozen Team API protocol knows `copilot`. The host hides Copilot agents, models, status, and
 sign-in state from peers below protocol 8, as for Devin.
 

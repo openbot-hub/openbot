@@ -19,6 +19,7 @@ import {
   customAgentFlavor,
   HERMES_ACP_FLAVOR,
 } from "../src/backend/acp-flavor";
+import { acpSessionSteers, steerAcpSession } from "../src/backend/acp-session-steering";
 import { turnAnswerOrAnnouncement } from "../src/backend/agent/next-step-note";
 import { generateTextWithoutTools } from "../src/backend/agent/profile-generation";
 import { isMissingProviderSessionError } from "../src/backend/agent/thread-items";
@@ -166,6 +167,8 @@ const COPILOT_FLAVORS = [
   { name: "built-in", provider: "copilot", flavor: COPILOT_ACP_FLAVOR },
   { name: "custom", provider: "acp", flavor: customAgentFlavor("copilot") },
 ] as const;
+const COPILOT_STALL_MS = 1_500;
+const COPILOT_BACKGROUND_WORK_MS = 1_000;
 const COPILOT_ERROR_CASES = [
   ["used-up credits", `COPILOT quota:${COPILOT_CREDITS}`, "usage_limit", COPILOT_PLAN_USED_UP, ""],
   ["other error", "COPILOT query:The model failed.", "unknown", "The model failed.", ""],
@@ -356,6 +359,119 @@ function watchLateTurns(client: AgentClient, threadId: string) {
     if (notification.method === "turn/completed") late.status = getString(turn, "status");
   });
   return turns;
+}
+
+async function runCopilotSessionWork(
+  name: string,
+  executable: string,
+  cwd: string,
+  provider: "copilot" | "acp",
+  flavor: AcpFlavor,
+) {
+  const client = new AcpAgentClient({ executable, version: "1.0.129", source: "managed" }, 20_000, {
+    provider,
+    flavor,
+    argv: ["--acp"],
+    env: {},
+    label: "Copilot",
+    signInMessage: "Sign in to the fake Copilot.",
+    turnStallMs: COPILOT_STALL_MS,
+    steer: steerAcpSession,
+    steers: acpSessionSteers,
+  });
+  clients.push(client);
+  const subagents = new Map<string, { status: string | null; text: string }>();
+  const ownTurns: { reply: string; status: string | null }[] = [];
+  const steps: (string | null)[] = [];
+  const waits: boolean[] = [];
+  let ownTurn: string | null = null;
+  let ownReply = "";
+  let ownTurnEnded = Promise.withResolvers<void>();
+  client.on("notification", ({ method, params }) => {
+    const turnId = getString(getRecord(params, "turn"), "id") ?? getString(params, "turnId");
+    if (method === "turn/subagents/updated" && isRecord(params) && Array.isArray(params.subagents))
+      for (const subagent of params.subagents)
+        subagents.set(getString(subagent, "title") ?? "", {
+          status: getString(subagent, "status"),
+          text: isRecord(subagent) && Array.isArray(subagent.steps) ? String(subagent.steps.at(-1)?.text ?? "") : "",
+        });
+    if (method === "openbot/background-work" && isRecord(params)) waits.push(params.running === true);
+    if (method === "turn/started" && isRecord(params) && params.unprompted === true) {
+      ownTurn = turnId;
+      ownReply = "";
+    }
+    if (method === "item/completed" && getString(getRecord(params, "item"), "type") === "toolCall")
+      steps.push(getString(getRecord(params, "item"), "name"));
+    if (turnId === null || turnId !== ownTurn) return;
+    if (method === "item/completed") ownReply += getString(getRecord(params, "item"), "text") ?? "";
+    if (method !== "turn/completed") return;
+    ownTurns.push({ reply: ownReply, status: getString(getRecord(params, "turn"), "status") });
+    ownTurnEnded.resolve();
+    ownTurnEnded = Promise.withResolvers();
+  });
+  client.on("request", (request) => client.respond(request.id, { decision: "decline" }));
+  const exited = new Promise<void>((done) => {
+    client.on("exit", () => done());
+  });
+  client.start();
+  const thread = await startThread(client, { cwd });
+  const run = (text: string) => runTurn(client, thread, { text, timeoutMs: 10_000 });
+
+  const parallel = await run("PARALLEL");
+  assert.equal(parallel.reply, "Both agents are done.", `${name}: no subagent text in the reply.`);
+  for (const agent of ["Task alpha", "Task beta"])
+    assert.deepEqual(subagents.get(agent), { status: "completed", text: "Two agents write." }, `${name}: ${agent}.`);
+
+  const wakesFirst = ownTurnEnded.promise;
+  const background = await run(`BACKGROUND FINISHES ${COPILOT_BACKGROUND_WORK_MS}`);
+  assert.deepEqual(background, { reply: "The agent works.", error: null, status: "completed" }, `${name}: background.`);
+  assert.equal(client.runsBackgroundWork(), true, `${name}: a background agent keeps the process.`);
+  assert.equal(subagents.get("Task gamma")?.status, "running", `${name}: the agent works after the reply.`);
+  await wakesFirst;
+  assert.deepEqual(ownTurns, [{ reply: "The agent found 42.", status: "completed" }], `${name}: the later reply.`);
+  assert.deepEqual(subagents.get("Task gamma"), { status: "completed", text: "The result is 42." }, `${name}: result.`);
+  assert.equal(client.runsBackgroundWork(), false, `${name}: no work is left.`);
+
+  const wakesAfterFailure = ownTurnEnded.promise;
+  const failed = await run(`BACKGROUND FAILS FINISHES ${COPILOT_BACKGROUND_WORK_MS}`);
+  assert.deepEqual(failed, { reply: "", error: "The model failed.", status: "failed" }, `${name}: a failed reply.`);
+  assert.equal(subagents.get("Task gamma")?.status, "running", `${name}: a failed reply keeps its agent.`);
+  await wakesAfterFailure;
+  assert.equal(ownTurns.length, 2, `${name}: the agent reports after a failed reply.`);
+
+  const server = await run("SERVER");
+  assert.deepEqual(server, { reply: "The server runs.", error: null, status: "completed" }, `${name}: a server.`);
+  const during = await run("HELLO");
+  assert.deepEqual(during, { reply: "A plain answer.", error: null, status: "completed" }, `${name}: during a server.`);
+  assert.equal(waits.at(-1), true, `${name}: the chat shows the background work.`);
+  await runCauseEffect(client.stopBackgroundWork(thread));
+  assert.equal(waits.at(-1), false, `${name}: Stop ends the background work.`);
+  assert.equal(client.runsBackgroundWork(), false, `${name}: Stop leaves no work.`);
+
+  let slowTurn: string | null = null;
+  const slowStarted = new Promise<void>((started) => {
+    client.on("notification", ({ method, params }) => {
+      if (method !== "item/started" || getString(getRecord(params, "item"), "id") !== "slow-1") return;
+      slowTurn = getString(params, "turnId");
+      started();
+    });
+  });
+  const slow = run("SLOW");
+  await slowStarted;
+  const steer = { threadId: thread, expectedTurnId: slowTurn, input: [{ type: "text", text: "Use blue." }] };
+  await runCauseEffect(client.request("turn/steer", steer, (value) => value));
+  const steered = await slow;
+  assert.deepEqual(steered, { reply: "I read: Use blue.", error: null, status: "completed" }, `${name}: a steer.`);
+
+  const declined = await run("WRITE");
+  assert.equal(declined.reply, "I went on without the file.", `${name}: the agent continues after a decline.`);
+  await run("APP");
+  assert.equal(steps.at(-1), "Run mcp_books_lookup", `${name}: an app tool names its app.`);
+
+  const lost = await run("LOST");
+  assert.equal(lost.status, "failed", `${name}: a lost session fails the message.`);
+  await exited;
+  return { name, parallel, background, failed, server, during, steered, declined, lost, ownTurns, steps, waits };
 }
 
 async function runHermesLateReply(
@@ -629,6 +745,7 @@ interface Report {
     reply: string;
     error: string | null;
   }[];
+  copilotSessionWork: Awaited<ReturnType<typeof runCopilotSessionWork>>[];
   copilotErrors: { flavor: string; name: string; cause: string | null; status: string | null; error: string | null }[];
   hermesReasoningBlocks: HermesBlockCase[];
   hermesUnlistedModels: HermesUnlistedModel[];
@@ -958,6 +1075,7 @@ const report: Report = {
   hermesFailures: [],
   hermesRefusals: [],
   cursorConnection: [],
+  copilotSessionWork: [],
   copilotErrors: [],
   hermesReasoningBlocks: [],
   hermesUnlistedModels: [],
@@ -1476,6 +1594,14 @@ try {
       assert.equal(result.reply, reply, `${flavorName} Copilot ${name}: the agent's reply.`);
     }
   }
+
+  const copilotWork = join(root, "copilot-work", "copilot");
+  await installFakeAgent(copilotWork, "copilot-session-work");
+  report.copilotSessionWork = await Promise.all(
+    COPILOT_FLAVORS.map(({ name, provider, flavor }) =>
+      runCopilotSessionWork(name, copilotWork, workspace, provider, flavor),
+    ),
+  );
 
   for (const kind of ["OPENREAD", "DONEREAD"]) {
     const lateStepThread = await startThread(cursorClient, { cwd: workspace });

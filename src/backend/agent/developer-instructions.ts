@@ -588,6 +588,14 @@ export const CONTINUED_REQUEST_NOTE = [
   "</openbot_continued_request>",
 ].join("\n");
 
+const DECLINED_ACTION_START = "<openbot_declined_action>";
+
+export const DECLINED_ACTION_NOTE = [
+  DECLINED_ACTION_START,
+  "OpenBot note, not a message from the user. The last action was declined, and this stopped your work. Do not try that action again, and do not reach the same result in a different way. Continue the rest of the last request without it. If you cannot continue without it, tell the user what you need. Do not mention this note.",
+  "</openbot_declined_action>",
+].join("\n");
+
 const OPENBOT_STOP_START = "<openbot_stop>";
 
 export type OpenBotStop =
@@ -678,6 +686,7 @@ export function isTurnContextBlock(text: string): boolean {
     SESSION_RELOAD_START,
     REPEATED_REQUEST_START,
     CONTINUED_REQUEST_START,
+    DECLINED_ACTION_START,
     OPENBOT_STOP_START,
     STOPPED_PROGRAMS_START,
     "<openbot_lost_background_work>",
@@ -686,7 +695,7 @@ export function isTurnContextBlock(text: string): boolean {
 
 export function withoutTurnContext(text: string): string {
   return text.replace(
-    /^(?:<(openbot_api_reference|openbot_saved_memories|openbot_saved_memories_update|openbot_section_teammates|openbot_agent_instructions|openbot_saved_logins|openbot_agent_context|openbot_turn_style|openbot_reply_language|openbot_steer|openbot_background_wake|openbot_session_reload|openbot_repeated_request|openbot_continued_request|openbot_stop|openbot_stopped_programs)>\n[\s\S]*?\n<\/\1>\n*)+/u,
+    /^(?:<(openbot_api_reference|openbot_saved_memories|openbot_saved_memories_update|openbot_section_teammates|openbot_agent_instructions|openbot_saved_logins|openbot_agent_context|openbot_turn_style|openbot_reply_language|openbot_steer|openbot_background_wake|openbot_session_reload|openbot_repeated_request|openbot_continued_request|openbot_declined_action|openbot_stop|openbot_stopped_programs)>\n[\s\S]*?\n<\/\1>\n*)+/u,
     "",
   );
 }
