@@ -4544,7 +4544,11 @@ export class MailboxStore {
         joinedAt !== undefined && joinsRetriedTurnAt !== undefined && joinedAt < joinsRetriedTurnAt
           ? joinsRetriedTurnAt
           : joinedAt;
-      const firstStart = delivery && !deliveryShownAt(delivery) && !deliveryRan(delivery) ? { takenAt } : {};
+      const startsOutsideJoinedTurn = delivery?.retriedTurn?.steeredAt !== undefined;
+      const firstStart =
+        delivery && !deliveryShownAt(delivery) && (startsOutsideJoinedTurn || !deliveryRan(delivery))
+          ? { takenAt }
+          : {};
       yield* this.#updateDeliveryEffect(deliveryId, ["queued"], {
         status: "starting",
         error: null,

@@ -120,8 +120,8 @@ class Chat {
     this.host.sync.emitQueue(this.agentId);
   }
 
-  async refuseTurn(ids: readonly string[]): Promise<void> {
-    for (const id of ids) await runCauseEffect(this.host.mailbox.requeueRefused(id));
+  async refuseTurn(ids: readonly string[], startsTogether = true): Promise<void> {
+    for (const id of ids) await runCauseEffect(this.host.mailbox.requeueRefused(id, undefined, false, startsTogether));
     this.host.sync.emitQueue(this.agentId);
     await clockTick();
   }
@@ -132,7 +132,8 @@ class Chat {
     const joinsRetriedTurnAt = mailbox.getDelivery(opening)?.shownAt;
     assert.ok(joinsRetriedTurnAt, "a message that starts has a shown time");
     await runCauseEffect(mailbox.markStarting(joined, { joinsRetriedTurnAt }));
-    for (const id of [opening, joined]) await runCauseEffect(mailbox.markRunning(id, turnId));
+    const startedAt = new Date().toISOString();
+    for (const id of [opening, joined]) await runCauseEffect(mailbox.markRunning(id, turnId, startedAt));
     sync.emitQueue(this.agentId);
     await clockTick();
   }
@@ -357,6 +358,29 @@ const CASES: Record<string, (chat: Chat) => Promise<void>> = {
     await chat.turn("later");
     const expected = ["task", "joined", "answer", ...turns("later")];
     chat.expectOrder(expected, "after the second start");
+    await chat.restart();
+    chat.expectOrder(expected, "after the restart");
+  },
+  "a joined message that was refused two times starts alone and its reply is last and unread": async (chat) => {
+    const task = await chat.send("task");
+    await chat.start(task, "turn-refused");
+    const joined = await chat.send("joined");
+    await chat.steer(joined, "turn-refused");
+    await chat.start(joined, "turn-refused");
+    await chat.refuseTurn([task, joined]);
+    await chat.startRefusedAgain(task, joined, "turn-again");
+    await chat.refuseTurn([task, joined], false);
+    await chat.start(task, "turn-task");
+    await chat.say("turn-task", "task answer");
+    await chat.finish(task);
+    await chat.turn("update");
+    chat.readThrough("turn-update:update answer");
+    await chat.start(joined, "turn-joined");
+    await chat.say("turn-joined", "joined answer");
+    await chat.finish(joined);
+    const expected = ["task", "task answer", ...turns("update"), "joined", "joined answer"];
+    chat.expectOrder(expected, "after the message ran alone");
+    assert.deepEqual(chat.unread(), { count: 1, first: "joined answer" }, "the reply is unread");
     await chat.restart();
     chat.expectOrder(expected, "after the restart");
   },
