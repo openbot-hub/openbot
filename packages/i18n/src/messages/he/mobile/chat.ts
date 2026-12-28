@@ -236,6 +236,8 @@ export const messages = {
   "mobile.chat.attachment.nameTooLong": "יש לבחור קובץ עם שם קצר יותר.",
   "mobile.chat.attachment.damaged": "הקובץ המצורף פגום. יש לבחור אותו שוב.",
   "mobile.chat.attachment.tooLarge": "{name} גדול מ-{limit}.",
+  "mobile.chat.attachment.totalTooLarge":
+    "בטלפון הזה, הקבצים בהודעה אחת יכולים להגיע ל-{limit} בסך הכול. יש לשלוח את שאר הקבצים בהודעה חדשה.",
   "mobile.chat.attachment.cameraPermission": "יש לאפשר גישה למצלמה בהגדרות כדי לצלם תמונה.",
   "mobile.chat.attachment.cameraUnavailable": "אין מצלמה במכשיר הזה.",
   "mobile.chat.attachment.photoNotLoaded":
@@ -567,6 +569,8 @@ export const messages = {
   "mobile.chat.outbox.waitingForFailed": "ממתין להודעה שלא נשלחה",
   "mobile.chat.outbox.retryHeld": "נסה שוב לשלוח את ההודעה שלא נשלחה",
   "mobile.chat.outbox.failed": "לא נשלח",
+  "mobile.chat.outbox.expired": "ההודעה הזו חיכתה יותר מ-24 שעות. לשלוח אותה עכשיו?",
+  "mobile.chat.outbox.sendNow": "שליחה עכשיו",
   "mobile.chat.outbox.cancelSend": "לא לשלוח",
   "mobile.chat.outbox.menuHint": "מציג את האפשרויות להודעה הזו.",
   "mobile.chat.outbox.unconfirmed":
@@ -582,6 +586,7 @@ export const messages = {
   "mobile.chat.reply.to": "תשובה אל: {text}",
   "mobile.chat.reply.attachment": "קובץ מצורף",
   "mobile.chat.reply.unavailable": "ההודעה אינה זמינה",
+  "mobile.chat.reply.showOriginal": "הצגת ההודעה המקורית",
   "mobile.chat.reply.stillWorking": "עדיין בעבודה",
   "mobile.chat.question.inputRequired": "נדרש קלט. {question}",
   "mobile.chat.activity.waitingForAnswer": "ממתין לתשובתך",
@@ -635,6 +640,12 @@ export const messages = {
     two: "{provider} לא שלח עדכון במשך שתי דקות.",
     other: "{provider} לא שלח עדכון במשך {count} דקות.",
   },
+  "mobile.chat.noAnswerTitle": "אין עדיין תשובה",
+  "mobile.chat.noAnswerRetry":
+    "{provider} לא שלח דבר במשך כמה דקות. ניסיון חוזר עוצר את התור הזה ושולח שוב את ההודעה שלך.",
+  "mobile.chat.noAnswerWorked":
+    "{provider} לא שלח דבר במשך כמה דקות. אי אפשר לנסות שוב כי ייתכן שהסוכן כבר ביצע חלק מהעבודה. אפשר להמתין או לעצור אותו.",
+  "mobile.chat.noAnswerStop": "עצירה",
   "mobile.chat.thinking.titleLive": "חושב",
   "mobile.chat.thinking.titleDone": "חשב במשך {duration}",
   "mobile.chat.thinking.summary": "חשב במשך {duration} · {steps}",

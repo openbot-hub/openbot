@@ -142,6 +142,8 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
   };
   const file = () => (props.directory ? null : props.preview);
   const previewKind = () => file()?.previewKind;
+  const [failedImage, setFailedImage] = createSignal<FilePreview | null>(null);
+  const imageUnavailable = () => failedImage() !== null && failedImage() === file();
   const pageUrl = () => (previewKind() === "text" ? props.pageUrl : null) ?? null;
   const pageHtml = () => (previewKind() === "text" ? props.pageHtml : null) ?? null;
   const hasPage = () => pageHtml() !== null || pageUrl() !== null;
@@ -473,9 +475,26 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
           </Show>
         </Show>
         <Show when={previewKind() === "image" && previewUrl()}>
-          <div class="file-preview-image-wrap">
-            <img class="file-preview-image" src={previewUrl() ?? ""} alt={title()} />
-          </div>
+          <Show
+            when={!imageUnavailable()}
+            fallback={
+              <div class="file-preview-unsupported">
+                <File />
+                <strong>{t("chat.image.unavailable")}</strong>
+              </div>
+            }
+          >
+            <div class="file-preview-image-wrap">
+              <img
+                class="file-preview-image"
+                src={previewUrl() ?? ""}
+                alt={title()}
+                onError={(event) => {
+                  if (event.currentTarget.isConnected) setFailedImage(file());
+                }}
+              />
+            </div>
+          </Show>
         </Show>
         <Show when={previewKind() === "pdf" && previewUrl()}>
           <iframe class="file-preview-pdf" title={title()} src={previewUrl() ?? ""} />
@@ -486,6 +505,9 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
             src={previewUrl() ?? undefined}
             name={title()}
             class={previewKind() === "audio" ? "file-preview-audio" : "file-preview-video"}
+            onOpenFile={
+              props.allowExternalOpen === false ? undefined : () => runToolbarAction("open", props.onOpenExternally)
+            }
           />
         </Show>
         <Show when={previewKind() === "spreadsheet"}>

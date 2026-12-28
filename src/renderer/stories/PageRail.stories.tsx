@@ -1,5 +1,6 @@
 import type { CreditsState } from "@openbot/contracts/credits";
 import type { MachineMetrics } from "@openbot/contracts/ipc";
+import type { AccountsMenu } from "@openbot/ui/features/account/AccountMenu";
 import { accountUsageProviderRows } from "@openbot/ui/features/account/account-usage-view";
 import { createRailCreditMove, creditsRailMenu } from "@openbot/ui/features/credits/credits-store";
 import { RailMoveCreditsDialog } from "@openbot/ui/features/credits/MoveCreditsDialog";
@@ -85,6 +86,7 @@ const readFailedRows = accountUsageProviderRows({
       primary: { usedPercent: 28, windowDurationMins: 300, resetsAt: nowSeconds + 2 * 3_600 },
       secondary: { usedPercent: 15, windowDurationMins: 10_080, resetsAt: nowSeconds + 4 * 86_400 },
     },
+    { id: "claude", primary: null, secondary: null, readFailed: true, readFailedCause: "connection" },
     { id: "grok", primary: null, secondary: null, readFailed: true },
   ],
 });
@@ -193,6 +195,7 @@ function RailPreview(props: {
   email?: boolean;
   emailNotice?: boolean;
   serverLoad?: ServerLoad;
+  accounts?: AccountsMenu;
 }) {
   const { t } = useText();
   const [current, setCurrent] = createSignal<PageRailPage | null>("agents");
@@ -286,6 +289,7 @@ function RailPreview(props: {
               onSetMuted={fn()}
               onOpenNotificationSettings={fn()}
               onOpenSettings={fn()}
+              accounts={props.accounts}
             />
           }
           help={
@@ -344,6 +348,21 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
+
+export const Accounts: Story = {
+  args: {
+    creditBalance: 1250,
+    accounts: {
+      active: { id: "studio", email: "alex@studio.example", name: "Alex Rivera", avatarUrl: null },
+      saved: [
+        { id: "personal", email: "alex.rivera@example.com", name: "Alex Rivera", avatarUrl: null, expired: false },
+        { id: "client", email: "alex@client.example", name: null, avatarUrl: null, expired: true },
+      ],
+      onSwitch: fn(),
+      onAdd: fn(),
+    },
+  },
+};
 
 export const SettingsNotice: Story = {
   args: { updateReady: true },

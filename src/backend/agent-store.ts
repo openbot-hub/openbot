@@ -47,6 +47,8 @@ import {
   isAgentAccess,
   isAgentAdditionalFolders,
   isAgentBackupModels,
+  isAgentCompactionSize,
+  isAgentMarketplaceProfile,
   isAgentMemorySource,
   isAgentModel,
   isAgentPendingRuntime,
@@ -79,6 +81,7 @@ import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Result, Semaphore, Stream } from "effect";
 import { isPreviewOf, previewText } from "./agent/preview-text";
 import { ProfileCreationRecovery } from "./agent/profile-creation-recovery";
+import { STUDIO_APP_DATA_FOLDER, StudioAppData } from "./agent/studio-app-data";
 import { StudioHistory } from "./agent/studio-history";
 import { isEmptyStoredFile, isHeldTargetError, parseStoredJson, writeFileAtomically } from "./atomic-json-file";
 import { automationRoot } from "./automation-command";
@@ -164,9 +167,7 @@ async function removeAgentFiles(path: string): Promise<void> {
     await rm(path, AGENT_FILES_REMOVAL);
   } catch (error) {
     if (process.platform === "win32" || !isPermissionRefusal(error)) throw error;
-    await grantOwnerFolderAccess(path).catch(() => {
-      throw error;
-    });
+    await grantOwnerFolderAccess(path);
     await rm(path, AGENT_FILES_REMOVAL);
   }
 }
@@ -189,15 +190,13 @@ function isPermissionRefusal(error: unknown): boolean {
 }
 
 async function grantOwnerFolderAccess(path: string): Promise<void> {
-  const entry = await fsPromisesWithoutAsarArchives.lstat(path).catch((error: unknown) => {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") return null;
-    throw error;
-  });
+  const { chmod, lstat, readdir } = fsPromisesWithoutAsarArchives;
+  const entry = await lstat(path).catch(() => null);
   if (!entry?.isDirectory()) return;
   if ((entry.mode & OWNER_FULL_ACCESS) !== OWNER_FULL_ACCESS)
-    await fsPromisesWithoutAsarArchives.chmod(path, entry.mode | OWNER_FULL_ACCESS);
-  for (const child of await fsPromisesWithoutAsarArchives.readdir(path, { withFileTypes: true }))
-    if (child.isDirectory()) await grantOwnerFolderAccess(join(path, child.name));
+    await chmod(path, entry.mode | OWNER_FULL_ACCESS).catch(() => undefined);
+  const children = await readdir(path, { withFileTypes: true }).catch(() => []);
+  for (const child of children) if (child.isDirectory()) await grantOwnerFolderAccess(join(path, child.name));
 }
 
 const HELD_COPIED_FOLDER_WAITS_MS: readonly number[] = [10, 50, 100, 250, 500, 1000, 1000, 2000, 2000, 3000];
@@ -224,6 +223,8 @@ function assignAgentSettings(agent: StoredAgent, source: StoredAgent): void {
     "allowAutomation",
     "allowNewChat",
     "quickAcknowledgement",
+    "autoContinue",
+    "compactChatsAt",
     "memory",
     "memorySource",
     "ultrafast",
@@ -260,6 +261,7 @@ export class AgentStore {
   readonly mcpRoot: string;
   readonly #profileCreationRecovery: ProfileCreationRecovery;
   readonly studioHistory: StudioHistory;
+  readonly studioAppData: StudioAppData;
   readonly leftFolders: LeftAgentFolders;
   readonly #database: OpenBotDatabase;
   #state: StoredState = { version: 2, examplesInitialized: false, agents: [] };
@@ -296,6 +298,7 @@ export class AgentStore {
       (id) => this.get(id),
       () => this.#agentDefaults().commitCoAuthor,
     );
+    this.studioAppData = new StudioAppData(join(userDataPath, STUDIO_APP_DATA_FOLDER));
     this.leftFolders = new LeftAgentFolders(join(userDataPath, LEFT_AGENT_FOLDERS));
     this.#profileCreationRecovery = new ProfileCreationRecovery(
       join(userDataPath, "agent-profile-creations"),
@@ -521,6 +524,8 @@ export class AgentStore {
         );
       record.computerUse = source.computerUse;
       if (source.memory === false) record.memory = false;
+      if (source.autoContinue === false) record.autoContinue = false;
+      if (source.compactChatsAt !== undefined) record.compactChatsAt = source.compactChatsAt;
       if (source.busyMessageMode) record.busyMessageMode = source.busyMessageMode;
       if (source.quickAcknowledgement !== undefined) record.quickAcknowledgement = source.quickAcknowledgement;
       if (source.fastMode !== undefined) record.fastMode = source.fastMode;
@@ -855,6 +860,16 @@ export class AgentStore {
         if (input.memory) delete next.memory;
         else next.memory = false;
       }
+      if (input.autoContinue !== undefined) {
+        if (!isBoolean(input.autoContinue)) throw new Error("Invalid auto continue value.");
+        if (input.autoContinue) delete next.autoContinue;
+        else next.autoContinue = false;
+      }
+      if (input.compactChatsAt === null) delete next.compactChatsAt;
+      else if (input.compactChatsAt !== undefined) {
+        if (!isAgentCompactionSize(input.compactChatsAt)) throw new Error("Invalid agent compaction size.");
+        next.compactChatsAt = input.compactChatsAt;
+      }
       if (input.memorySource === null) delete next.memorySource;
       else if (input.memorySource !== undefined) {
         if (!isAgentMemorySource(input.memorySource)) throw new Error("Invalid memory source.");
@@ -1024,9 +1039,17 @@ export class AgentStore {
 
   setMarketplaceSource(agentId: string, source: NonNullable<AgentSummary["marketplaceSource"]>): AgentSummary {
     const agent = this.#requireAgent(agentId);
+    const { marketplaceSource: previousSource, updatedAt: previousUpdatedAt } = agent;
     agent.marketplaceSource = structuredClone(source);
     agent.updatedAt = new Date().toISOString();
-    this.#persist("agent.marketplace-source-updated");
+    try {
+      this.#persist("agent.marketplace-source-updated");
+    } catch (error) {
+      if (previousSource === undefined) delete agent.marketplaceSource;
+      else agent.marketplaceSource = previousSource;
+      agent.updatedAt = previousUpdatedAt;
+      throw error;
+    }
     return { ...agent, marketplaceSource: structuredClone(source) };
   }
 
@@ -1165,11 +1188,13 @@ export class AgentStore {
     try {
       yield* storedIO(() => rm(this.#duplicationMarkerPath(id), { force: true }));
       yield* this.studioHistory.remove(id);
+      yield* this.studioAppData.remove(id);
       const remaining = this.#state.agents.filter((candidate) => candidate.id !== id);
       this.#database.hardDeleteAgent(`agents:hard-delete:${randomUUID()}`, id, agent?.threadId ?? null, remaining);
       this.#state.agents = remaining;
       return agent ? { ...agent } : null;
     } catch (cause) {
+      this.studioAppData.reopen(id);
       return yield* new StoredStateFailure({ cause });
     }
   });
@@ -2021,6 +2046,8 @@ function isStoredAgent(value: unknown): value is PersistedStoredAgent {
     (record.allowNewChat === undefined || isBoolean(record.allowNewChat)) &&
     (record.quickAcknowledgement === undefined || isBoolean(record.quickAcknowledgement)) &&
     (record.memory === undefined || record.memory === false) &&
+    (record.autoContinue === undefined || record.autoContinue === false) &&
+    (record.compactChatsAt === undefined || isAgentCompactionSize(record.compactChatsAt)) &&
     (record.memorySource === undefined || isAgentMemorySource(record.memorySource)) &&
     (record.ownBrowserSession === undefined || isBoolean(record.ownBrowserSession)) &&
     (record.browserProfileId === undefined || isBrowserProfileId(record.browserProfileId)) &&
@@ -2098,6 +2125,14 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
       ? value.quickAcknowledgement
       : reset("quickAcknowledgement", undefined);
   const memory = value.memory === undefined || value.memory === false ? value.memory : reset("memory", undefined);
+  const autoContinue =
+    value.autoContinue === undefined || value.autoContinue === false
+      ? value.autoContinue
+      : reset("autoContinue", undefined);
+  const compactChatsAt =
+    value.compactChatsAt === undefined || isAgentCompactionSize(value.compactChatsAt)
+      ? value.compactChatsAt
+      : reset("compactChatsAt", undefined);
   const memorySource =
     value.memorySource === undefined || isAgentMemorySource(value.memorySource)
       ? value.memorySource
@@ -2208,6 +2243,8 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     ...(allowNewChat === undefined ? {} : { allowNewChat }),
     ...(quickAcknowledgement === undefined ? {} : { quickAcknowledgement }),
     ...(memory === undefined ? {} : { memory }),
+    ...(autoContinue === undefined ? {} : { autoContinue }),
+    ...(compactChatsAt === undefined ? {} : { compactChatsAt }),
     ...(memorySource === undefined ? {} : { memorySource }),
     ...(ownBrowserSession === undefined ? {} : { ownBrowserSession }),
     ...(browserProfileId === undefined ? {} : { browserProfileId }),
@@ -2331,6 +2368,7 @@ function normalizeMarketplaceSource(value: unknown): NonNullable<StoredAgent["ma
     version: value.version,
     skillIds: stringList(value.skillIds),
     routineIds: stringList(value.routineIds),
+    ...(isAgentMarketplaceProfile(value.profile) ? { profile: structuredClone(value.profile) } : {}),
   };
 }
 

@@ -526,7 +526,11 @@ export interface EmailSendInput {
   draft?: EmailMessageRef;
 }
 
-export type EmailSendResult = { ok: true } | { ok: false; error: EmailErrorCode };
+export type EmailSendResult = { ok: true; sentId?: string } | { ok: false; error: EmailErrorCode };
+
+export interface EmailSentFromResult {
+  from: string | null;
+}
 
 const EMAIL_DRAFT_FOLDER_NAMES: readonly string[] = ["drafts", "draft"];
 
@@ -716,6 +720,28 @@ export function emailReplyFrom(owner: EmailOwner, messages: readonly EmailMessag
     replyFromWith(owner, messages, canSendFromEmailAddress) ??
     owner.address
   );
+}
+
+const PLAIN_MAIL_TAGS = new Set(["html", "head", "meta", "body", "div", "p", "br", "span"]);
+const MAIL_TAG = /<\/?([a-z][^\s/<>]*)((?:"[^"]*"|'[^']*'|[^"'<>])*)>/giu;
+const MAIL_DOCTYPE = /^\s*<!doctype[^<>]*>/iu;
+const MAIL_MARKUP = /<[/!?a-z]/iu;
+const MAIL_ATTRIBUTE = /([^\s=/"'<>]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>]+))?/gu;
+const PLAIN_MAIL_ATTRIBUTE = /^(?:charset|class|clear|content|dir|http-equiv|id|lang|name|data-[\w-]+)$/iu;
+
+export function isFormattedEmailHtml(html: string): boolean {
+  let formatted = false;
+  const rest = html.replace(MAIL_DOCTYPE, "").replace(MAIL_TAG, (_tag, name: string, attributes: string) => {
+    formatted ||=
+      !PLAIN_MAIL_TAGS.has(name.toLowerCase()) ||
+      [...attributes.matchAll(MAIL_ATTRIBUTE)].some((match) => !PLAIN_MAIL_ATTRIBUTE.test(match[1] ?? ""));
+    return "";
+  });
+  return formatted || MAIL_MARKUP.test(rest);
+}
+
+export function hasEmailFormatting(message: Pick<EmailMessage, "html" | "template">): boolean {
+  return message.template !== undefined || (message.html !== undefined && isFormattedEmailHtml(message.html));
 }
 
 export function emailReplyRecipient(message: Pick<EmailMessage, "from" | "replyTo">): EmailPerson {
@@ -1629,7 +1655,12 @@ export function isEmailSuggestResult(value: unknown): value is EmailSuggestResul
 
 export function isEmailSendResult(value: unknown): value is EmailSendResult {
   if (!isDynamicRecord(value)) return false;
-  return value.ok === true || (value.ok === false && isErrorCode(value.error));
+  if (value.ok === true) return isOptional(value.sentId, isEmailMessageId);
+  return value.ok === false && isErrorCode(value.error);
+}
+
+export function isEmailSentFromResult(value: unknown): value is EmailSentFromResult {
+  return isDynamicRecord(value) && isNullable(value.from, isEmailAddress);
 }
 
 export function isEmailNoReplyAddress(address: string): boolean {

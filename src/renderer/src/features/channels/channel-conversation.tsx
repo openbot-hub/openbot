@@ -12,9 +12,10 @@ import type { AgentMessage } from "@openbot/ui/data";
 import { unloadedHistory } from "@openbot/ui/features/conversation/ChatScrollRail";
 import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
 import { useText } from "@openbot/ui/text";
-import { createEffect, createMemo, untrack } from "solid-js";
+import { createEffect, createMemo, mapArray, untrack } from "solid-js";
 import { agentMessagesEqual } from "../../app-message-projection";
 import { channelAwaitingReplies } from "../../awaiting-replies";
+import { isConnectionDrop } from "../../ui-errors";
 import type {
   AgentSettingsRequest,
   ConversationChannelSource,
@@ -36,6 +37,7 @@ import {
   channelApproval,
   channelBrowserTakeover,
   channelConversationRows,
+  channelEntryMessage,
   channelMessageHasContent,
   channelWorkers,
   channelWorkingTurns,
@@ -111,6 +113,9 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     return heldByLimit().filter((wait) => wait.agentId !== cardAgentId);
   });
 
+  const convertedEntries = mapArray(entries, (entry) => createMemo(() => channelEntryMessage(entry(), sourceText)), {
+    keyed: (entry) => entry.id,
+  });
   let rowsById = new Map<string, AgentMessage>();
   let drawn = false;
   const ownRow = (row: AgentMessage) =>
@@ -118,8 +123,15 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
   const messages = createMemo((): AgentMessage[] => {
     const current = page();
     if (!current) return [];
+    const currentEntries = entries();
+    const converted = convertedEntries();
     const next = new Map<string, AgentMessage>();
-    const mappedRows = channelConversationRows(entries(), current.tasks, sourceText);
+    const mappedRows = channelConversationRows(
+      currentEntries,
+      current.tasks,
+      sourceText,
+      (entry, index) => converted[index]?.() ?? channelEntryMessage(entry, sourceText),
+    );
     const lastKnown = mappedRows.findLastIndex((mapped) => rowsById.has(mapped.id));
     const rows = mappedRows.map((mapped, index) => {
       const known = rowsById.get(mapped.id);
@@ -205,7 +217,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     _target?: unknown,
     clientMessageId?: string,
   ): Promise<SendMessageResult> {
-    if (!env.connectionReady()) return { error: t("error.kind.network") };
+    if (!env.connectionReady()) return { error: t("error.kind.network"), notDelivered: true };
     if (readOnly()) return { error: t("error.backend.channelArchived") };
     const baseline = page()?.throughSequence ?? null;
     const sequenceBefore = baseline ?? 0;
@@ -228,7 +240,8 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
       return messageId ? { messageId } : { unconfirmed: true };
     } catch (error) {
       const details = errorDetails(error, t("chat.errorStatus.send"));
-      return { error: details.message, reference: details.reference };
+      const failure = { error: details.message, reference: details.reference };
+      return isConnectionDrop(error) ? { ...failure, connectionDrop: true } : failure;
     }
   }
 
@@ -268,6 +281,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     loading: () => selected() && channels.state.loading,
     name: () => parentName() ?? page()?.channel.name ?? summary()?.name ?? "",
     readOnly,
+    sendsLater: () => !channels.isDraft(channelId) && !readOnly(),
     ownMessage: ownRow,
     author: (message) => {
       const id = message.senderAgentId ?? "";

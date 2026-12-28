@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFileSync, statSync } from "node:fs";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { agentProviderName, type ProviderAccountState } from "@openbot/contracts/ipc";
@@ -120,6 +121,8 @@ export async function checkProviderAccountReload(): Promise<void> {
   let claudeUsageRefused = false;
   let claudeUsageReads = 0;
   let claudeUsageResetsAt: number | null = null;
+  let claudeUsageError: string | null = null;
+  const claudeUsageLogs = join(root, "claude-state", "claude-usage-log");
 
   const clientFactory: AgentClientFactory = (provider, cli, _, accountEnvironment) => {
     const environment = (id: Provider) => ({ [homeVars[id]]: defaultHome(id), ...accountEnvironment });
@@ -127,8 +130,16 @@ export async function checkProviderAccountReload(): Promise<void> {
     assert.equal(provider, "claude");
     return new ClaudeAgentClient(
       cli,
-      claudeUsageQuery(() => {
+      claudeUsageQuery((debugFile) => {
         if (claudeUsageRefused || claudeUsageResetsAt !== null) claudeUsageReads += 1;
+        if (claudeUsageRefused && claudeUsageError !== null) {
+          assert.ok(debugFile);
+          assert.equal(statSync(debugFile).mode & 0o077, 0, "Only the user can read the log of the usage read.");
+          appendFileSync(
+            debugFile,
+            `2026-12-27T00:00:00.000Z [ERROR] Failed to fetch MCP registry: connect ECONNREFUSED 127.0.0.1:9\n2026-12-27T00:00:00.000Z [ERROR] Failed to load usage data: ${claudeUsageError}\n`,
+          );
+        }
         if (claudeUsageRefused) return { rate_limits_available: true };
         if (claudeUsageResetsAt === null) return { rate_limits_available: false };
         const resets_at = new Date(claudeUsageResetsAt).toISOString();
@@ -392,6 +403,39 @@ export async function checkProviderAccountReload(): Promise<void> {
     assert.deepEqual(await shownUsage(), numbers);
     assert.equal(claudeUsageReads, readsInWait + 2, "A wake after a good read adds no read.");
     results.push({ name: "a wake ends the wait after a failed usage read for each account", passed: true });
+
+    claudeUsageRefused = true;
+    for (const [error, cause] of [
+      ["Request failed with status code 429", "rateLimited"],
+      ["Request failed with status code 403", "refused"],
+      ["getaddrinfo ENOTFOUND api.anthropic.com", "connection"],
+      ["connect ENETUNREACH 160.79.104.10:443", "connection"],
+      ["connect EHOSTUNREACH 160.79.104.10:443", "connection"],
+      ["Proxy connection ended before receiving CONNECT response", "connection"],
+      ["Request failed with status code 500", undefined],
+      ["A text of a newer Claude Code with sk-ant-oat01-secret", undefined],
+    ] as const) {
+      claudeUsageError = error;
+      skewMs += 6 * 60 * MINUTE;
+      const { limits } = await runCauseEffect(awake.usage());
+      const claude = limits.filter((limit) => limit.id === "claude");
+      assert.deepEqual(
+        claude.map((limit) => [limit.readFailed, limit.readFailedCause]),
+        [
+          [true, cause],
+          [true, cause],
+        ],
+        `Each Claude account names the cause of: ${error}`,
+      );
+      assert.ok(!JSON.stringify(limits).includes(error), "The text of the log does not leave the reader.");
+      assert.deepEqual(await readdir(claudeUsageLogs), [], "No log of a usage read stays.");
+    }
+    claudeUsageError = null;
+    skewMs += 5 * MINUTE;
+    await allowUsage();
+    awake.recheckAfterWake();
+    assert.deepEqual(await shownUsage(), numbers);
+    results.push({ name: "a failed Claude usage read names its cause and keeps no log", passed: true });
 
     skewMs += 6 * 60 * MINUTE;
     await refuseUsage();

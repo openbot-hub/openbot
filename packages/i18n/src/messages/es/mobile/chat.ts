@@ -235,6 +235,8 @@ export const messages = {
   "mobile.chat.attachment.nameTooLong": "Elige un archivo con un nombre más corto.",
   "mobile.chat.attachment.damaged": "El archivo adjunto está dañado. Vuelve a seleccionarlo.",
   "mobile.chat.attachment.tooLarge": "{name} ocupa más de {limit}.",
+  "mobile.chat.attachment.totalTooLarge":
+    "En este teléfono, los archivos de un mensaje pueden ocupar {limit} en total. Envía los demás en un mensaje nuevo.",
   "mobile.chat.attachment.cameraPermission": "Permite el acceso a la cámara en Ajustes para hacer una foto.",
   "mobile.chat.attachment.cameraUnavailable": "Este dispositivo no tiene cámara.",
   "mobile.chat.attachment.photoNotLoaded":
@@ -574,6 +576,8 @@ export const messages = {
   "mobile.chat.outbox.waitingForFailed": "Espera al mensaje que no se envió",
   "mobile.chat.outbox.retryHeld": "Reintentar el mensaje que no se envió",
   "mobile.chat.outbox.failed": "No enviado",
+  "mobile.chat.outbox.expired": "Este mensaje esperó más de 24 horas. ¿Enviarlo ahora?",
+  "mobile.chat.outbox.sendNow": "Enviar ahora",
   "mobile.chat.outbox.cancelSend": "No enviar",
   "mobile.chat.outbox.menuHint": "Muestra las opciones de este mensaje.",
   "mobile.chat.outbox.unconfirmed":
@@ -590,6 +594,7 @@ export const messages = {
   "mobile.chat.reply.to": "Respuesta a: {text}",
   "mobile.chat.reply.attachment": "Archivo adjunto",
   "mobile.chat.reply.unavailable": "Mensaje no disponible",
+  "mobile.chat.reply.showOriginal": "Mostrar el mensaje original",
   "mobile.chat.reply.stillWorking": "Sigue trabajando en esto",
   "mobile.chat.question.inputRequired": "Se necesita una respuesta. {question}",
   "mobile.chat.activity.waitingForAnswer": "Esperando tu respuesta",
@@ -643,6 +648,12 @@ export const messages = {
     one: "{provider} no ha enviado nada en {count} minuto.",
     other: "{provider} no ha enviado nada en {count} minutos.",
   },
+  "mobile.chat.noAnswerTitle": "Aún no hay respuesta",
+  "mobile.chat.noAnswerRetry":
+    "{provider} no ha enviado nada en varios minutos. Al reintentar, se detiene este turno y se envía tu mensaje de nuevo.",
+  "mobile.chat.noAnswerWorked":
+    "{provider} no ha enviado nada en varios minutos. No se puede reintentar porque es posible que el agente ya haya hecho parte del trabajo. Espera o detenlo.",
+  "mobile.chat.noAnswerStop": "Detener",
   "mobile.chat.thinking.titleLive": "Pensando",
   "mobile.chat.thinking.titleDone": "Pensó durante {duration}",
   "mobile.chat.thinking.summary": "Pensó durante {duration} · {steps}",

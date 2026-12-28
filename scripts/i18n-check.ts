@@ -26,6 +26,7 @@ const SKIPPED_DIRECTORIES = new Set(["node_modules", "dist", "build", "out", ".e
 const RELEASED_SOURCE_KEYS = new Set([
   "error.agent.deleteFolderInUse",
   "error.agent.deleteFolderLocked",
+  "error.agent.deleteFolderNoPermission",
   "error.agent.deleteWhenFolderFree",
   "error.team.serverNameHostname",
   "status.agent.feedbackSending",
@@ -36,6 +37,8 @@ const RELEASED_SOURCE_KEYS = new Set([
   "error.agent.waitBeforeClearContext",
   "error.provider.claudeSafetyBlocked",
   "error.provider.claudeSafetyBlockedKept",
+  "error.provider.codexSafetyBlocked",
+  "error.provider.codexSafetyBlockedKept",
   "error.backend.channelLeadBlocked",
   "error.provider.startStopped",
   "error.backend.taskClosed",
@@ -215,13 +218,17 @@ const outOfOrder: string[] = [];
 const fix = process.argv.includes("--fix");
 
 if (fix) writeHantCatalog();
-const { NATIVE_NAMES_FILE, nativeNamesStale, writeNativeNames } = await import("./mobile-native-names");
+const { NATIVE_NAMES_FILE, WEAR_TEXT_FOLDER, nativeNamesStale, writeNativeNames } = await import(
+  "./mobile-native-names"
+);
 
 if (fix) {
   writeNativeNames();
 } else {
   if (nativeNamesStale()) {
-    failures.push(`${NATIVE_NAMES_FILE} is not made from the catalog. Run \`bun run i18n:check --fix\`.`);
+    failures.push(
+      `${NATIVE_NAMES_FILE} or ${WEAR_TEXT_FOLDER}/values*/watch_text.xml is not made from the catalog. Run \`bun run i18n:check --fix\`.`,
+    );
   }
   for (const path of staleHantFiles()) {
     failures.push(`${path} is not made from ${HANT_SOURCE_LOCALE}. Run \`bun run i18n:check --fix\`.`);

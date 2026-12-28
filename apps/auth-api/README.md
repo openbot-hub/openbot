@@ -310,6 +310,12 @@ number of attempts and status. An `accepted` status means the mail service accep
 An `unknown` status means the service might have accepted it. Do not retry an uncertain send.
 If the Worker cannot check the suppression list, it leaves the notice pending until the next check.
 
+The emails about a failed renewal payment use `billing_payment_reminders`: one row for each
+subscription, with its next email (`stage`) and the time to send it. The Worker claims the row before
+each send, so two checks send one email. `read_at` is the time of the last Stripe read: an older read
+that ends later does not change the row. It tries one email up to three times and does not retry an
+uncertain send. The Worker needs migration `0118_billing_payment_reminders.sql` before it starts.
+
 License emails (the first payment, a failed renewal payment, and the end of a license) go from
 `EMAIL_LICENSE_FROM`. The SMTP account must be allowed to send as that address: on Private Email,
 make it an alias of the `EMAIL_SMTP_USERNAME` mailbox. An empty value uses `EMAIL_FROM`, as production

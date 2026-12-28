@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
@@ -15,6 +16,7 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { userErrorMessage } from "@openbot/user-errors";
 import { Effect } from "effect";
 import { McpGateway } from "../src/backend/agent/mcp-gateway";
+import { codexMcpFailureKind, MCP_PROVIDER_FAILURE_TEXT } from "../src/backend/agent/provider-diagnostics";
 import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import {
@@ -31,6 +33,7 @@ import { installFakeAgent, runTurn, startThread, stopClients } from "./provider-
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/mcp-start-alert-e2e");
 const FALLBACK = "The agent could not continue. Try again.";
+const NOTICE_LIMIT = 300;
 const LONGEST_NAME = "N".repeat(INPUT_LIMITS.mcpServerName);
 
 interface Alert {
@@ -41,7 +44,16 @@ interface Alert {
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-mcp-start-alert-e2e-"));
-const report: { passed: boolean; alerts: Record<string, Alert>; error?: string } = { passed: false, alerts: {} };
+const report: {
+  passed: boolean;
+  alerts: Record<string, Alert>;
+  toolsLeftOut?: string[];
+  noToolListTest?: string | null;
+  error?: string;
+} = {
+  passed: false,
+  alerts: {},
+};
 const clients: AgentClient[] = [];
 const database = new OpenBotDatabase(join(root, "data"));
 let gateway: McpGateway | undefined;
@@ -96,6 +108,35 @@ async function dropsOf(name: string): Promise<Record<string, McpServerDrop[]>> {
       sourceText("error.backend.mcpServerStartAbandoned", { provider: "Gemini" }),
     ),
   };
+}
+
+async function testWithoutToolList(opened: McpGateway): Promise<string | null> {
+  const withoutToolList = createServer(async (request, response) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const { id, method } = JSON.parse(Buffer.concat(chunks).toString() || "{}");
+    if (id === undefined) return void response.writeHead(request.method === "POST" ? 202 : 405).end();
+    const result =
+      method === "initialize"
+        ? {
+            protocolVersion: "2025-06-18",
+            capabilities: { tools: {} },
+            serverInfo: { name: "design", version: "1" },
+          }
+        : { isError: true, content: [{ type: "text", text: "No window open" }] };
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({ jsonrpc: "2.0", id, result }));
+  });
+  await new Promise<void>((ready) => withoutToolList.listen(0, "127.0.0.1", ready));
+  const address = withoutToolList.address();
+  assert.ok(address && typeof address === "object");
+  try {
+    const url = `http://127.0.0.1:${address.port}/mcp`;
+    return (await runCauseEffect(opened.inspect(server("Design", { transport: "http", url, command: "" })))).error;
+  } finally {
+    withoutToolList.closeAllConnections();
+    withoutToolList.close();
+  }
 }
 
 async function geminiDrops(failing: McpServerConfig): Promise<McpServerDrop[]> {
@@ -163,6 +204,45 @@ try {
       assert.doesNotMatch(alert.text, /\/home\/|ENOENT/u, "The alert has no raw cause.");
     }
   }
+
+  for (const cause of [
+    "Unexpected response type",
+    "invalid tools/list result: missing field `tools`",
+    "Mcp error: -32603: No window open",
+  ]) {
+    const kind = codexMcpFailureKind(`MCP client for \`openbot_Design\` failed to start: MCP startup failed: ${cause}`);
+    assert.equal(kind, "no_tool_list", `Codex says "${cause}" when it gets no tool list.`);
+  }
+  const noToolList = alertOf("no tool list", [
+    {
+      name: LONGEST_NAME,
+      reason: "failed_in_provider",
+      detail: sourceText(MCP_PROVIDER_FAILURE_TEXT.no_tool_list, { provider: "ChatGPT", name: LONGEST_NAME }),
+    },
+  ]);
+  assert.deepEqual(noToolList.keys, ["error.backend.mcpServerNoToolListInProvider"]);
+  assert.ok(noToolList.shown.includes(LONGEST_NAME), "The alert names the app.");
+  assert.ok(noToolList.shown.length <= NOTICE_LIMIT, "The notice shows the full alert.");
+  assert.equal(
+    codexMcpFailureKind("MCP startup failed: Mcp error: -32001: HTTP 503 service unavailable"),
+    "unavailable",
+    "A known cause keeps its own text.",
+  );
+  report.noToolListTest = await testWithoutToolList(opened);
+  assert.equal(report.noToolListTest, sourceText("error.backend.mcpServerNoToolList"));
+
+  const leftOut = Array.from({ length: 12 }, (_, index) => `UpdateIssueTemplate${index}`);
+  const alertsBefore = sent.length;
+  opened.reportDrops("kimi", [{ name: LONGEST_NAME, reason: "tools_left_out", detail: leftOut.join(", ") }]);
+  const leftOutAlerts = sent.slice(alertsBefore).map(({ text }) => userErrorMessage(text, FALLBACK));
+  report.toolsLeftOut = leftOutAlerts;
+  assert.ok(leftOutAlerts.length > 1, "A long list of tools uses more than one alert.");
+  assert.ok(!leftOutAlerts.includes(FALLBACK), "Each alert is short enough to show.");
+  for (const tool of leftOut)
+    assert.ok(
+      leftOutAlerts.some((text) => new RegExp(`${tool}\\b`, "u").test(text)),
+      `An alert names ${tool}.`,
+    );
 
   const computerUse = alertOf(
     "computer use",

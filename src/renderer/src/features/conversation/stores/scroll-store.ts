@@ -97,6 +97,7 @@ export interface ScrollStoreDeps {
   sticky: ScrollStickyState;
   drawLatestFirst: () => boolean;
   keepsLoadedRows: () => boolean;
+  covered: () => boolean;
 }
 
 const ROW_ARRIVALS_SLACK = 200;
@@ -455,6 +456,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
   createEffect(
     () =>
       deps.props.loaded &&
+      !deps.covered() &&
       (timelineMessages().length === 0 || atHistoryBoundary()) &&
       deps.props.hasOlder &&
       !deps.props.loadingOlder &&
@@ -524,7 +526,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     if (!element) return undefined;
     const keepFrom = element.getBoundingClientRect().top - element.clientHeight;
     const rows = untrack(timelineMessages);
-    const storedIds = new Set(deps.props.messages.map((message) => message.id));
+    const storedIds = new Set(deps.props.messages.flatMap((message) => [message.id, ...(message.itemIds ?? [])]));
     let first = rows.length;
     for (const row of element.querySelectorAll<HTMLElement>(".virtual-chat-row[data-index]")) {
       const index = Number(row.dataset.index);
@@ -557,9 +559,9 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     (scrolledAt) => {
       if (scrolledAt === null) return;
       const timer = setTimeout(() => {
-        if (deps.sticky.getStickToLatest()) {
-          deps.props.onRestAtLatest?.(deps.sticky.getStickToLatest, oldestMessageNearView());
-        }
+        if (!deps.sticky.getStickToLatest() || updateHistoryBoundary()) return;
+        const oldestMessageInView = oldestMessageNearView();
+        if (oldestMessageInView) deps.props.onRestAtLatest?.(deps.sticky.getStickToLatest, oldestMessageInView);
       }, LATEST_REST_MS);
       return () => clearTimeout(timer);
     },

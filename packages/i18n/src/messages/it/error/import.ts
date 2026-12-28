@@ -58,6 +58,17 @@ export const messages = {
     other:
       "{name}: {count} skill vengono escluse perché i nomi delle loro cartelle sono percorsi completi del computer.",
   },
+  "error.import.agentsWithoutItems": {
+    one: "{count} agente non ha skill né routine nell’esportazione ({names}). Se ne aveva, crea una nuova esportazione e importa quel file al suo posto. Ogni importazione aggiunge una nuova copia di un agente.",
+    many: "{count} di agenti non hanno skill né routine nell’esportazione ({names}). Se ne avevano, crea una nuova esportazione e importa quel file al suo posto. Ogni importazione aggiunge una nuova copia di un agente.",
+    other:
+      "{count} agenti non hanno skill né routine nell’esportazione ({names}). Se ne avevano, crea una nuova esportazione e importa quel file al suo posto. Ogni importazione aggiunge una nuova copia di un agente.",
+  },
+  "error.import.unlistedSkillsSkipped": {
+    one: "{count} skill viene esclusa perché non è nell’elenco dell’esportazione (agenti: {names}). Per averla, crea una nuova esportazione e importa quel file al suo posto.",
+    other:
+      "{count} skill vengono escluse perché non sono nell’elenco dell’esportazione (agenti: {names}). Per averle, crea una nuova esportazione e importa quel file al suo posto.",
+  },
   "error.import.onlyFullPaths":
     "Tutti i nomi dei file nell’esportazione sono percorsi completi del computer, quindi non si può importare nulla. Rifai l’esportazione con l’agente di esportazione OpenBot.",
   "error.import.transferChannelThreadsLeftOut": "I thread di {name} non vengono trasferiti, solo la chat principale.",
@@ -87,6 +98,8 @@ export const messages = {
     "Un file di trasferimento deve pesare meno di 64 GB e contenere meno di 500.000 file. Disattiva i file del workspace o esporta meno agenti.",
   "error.import.transferHostUpdate":
     "Questo server accetta file di trasferimento sotto i 2 GB e con meno di 50.000 file. Aggiorna il server per inviare un file più grande.",
+  "error.import.transferMessagesHostUpdate":
+    "Questo server usa una versione precedente di OpenBot che non può importare i messaggi delle chat e dei canali. Per conservarli, aggiorna il server prima di importare questo file.",
   "error.import.transferAgentInvalid": "L'agente {number} nel file non è valido, quindi viene saltato.",
   "error.import.transferSettingsInvalid":
     "Le impostazioni dell'app nel file non sono valide, quindi non vengono importate.",

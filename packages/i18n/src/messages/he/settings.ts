@@ -125,6 +125,13 @@ export const messages = {
   "settings.showInDock.description": "כשהאפשרות כבויה, סמל ה-Dock מוצג רק כשחלון של OpenBot פתוח.",
   "settings.keepAwake.title": "השארת המחשב הזה ער",
   "settings.keepAwake.description": "שגרות רצות בזמן כשהמחשב מחובר לחשמל. התצוגה עדיין יכולה להיכבות.",
+  "settings.keepAwakeOffer.title": "להשאיר את המחשב הזה ער כשהוא מחובר לחשמל?",
+  "settings.keepAwakeOffer.body":
+    "הטלפון שלך והחברים יכולים להגיע לסוכנים שלך רק כשהמחשב הזה ער. המסך עדיין יכול להיכבות. על סוללה או כשהמכסה סגור, המחשב עדיין יכול לעבור למצב שינה.",
+  "settings.keepAwakeOffer.accept": "להשאיר ער",
+  "settings.keepAwakeOffer.decline": "לא, תודה",
+  "settings.keepAwakeOffer.accepted":
+    "המחשב הזה נשאר ער כשהוא מחובר לחשמל. אפשר לשנות זאת בהגדרות > התנהגות האפליקציה.",
   "settings.keepAwakeOnBattery.title": "גם על סוללה",
   "settings.keepAwakeOnBattery.description": "השארת המחשב ער גם בעבודה על סוללה. הסוללה מתרוקנת מהר יותר.",
   "settings.restoreWorkspace.title": "שחזור סביבת העבודה האחרונה בהפעלה",
@@ -783,7 +790,7 @@ export const messages = {
   "settings.updates.actionFailed": "לא ניתן לעדכן את OpenBot.",
   "settings.updates.autoInstall.title": "התקנת עדכונים אוטומטית",
   "settings.updates.autoInstall.description":
-    "OpenBot מופעל מחדש לתוך עדכון שהורד כשהסוכנים אינם פעילים. חברים בשרתים שלך מנותקים לזמן קצר.",
+    "OpenBot מופעל מחדש לתוך עדכון שהורד כשאינך ליד המחשב והסוכנים אינם פעילים. הוא ממתין כל עוד יש טקסט שלא נשמר, ואף פעם לא מבקש סיסמה. חברים בשרתים שלך מנותקים לזמן קצר.",
   "settings.updates.idleRestart.title": "הפעלה מחדש של OpenBot",
   "settings.updates.idleRestart.relaunchDescription": "OpenBot מופעל מחדש כשאף סוכן לא עובד. שגרות ממשיכות לרוץ עד אז.",
   "settings.updates.idleRestart.updateDescription":
@@ -900,11 +907,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "השפה שבה מדברים. המודל הזה מכיר רק את השפות האלה ואינו מזהה את השפה בעצמו.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet מזהה בעצמו את השפה המדוברת. אם הוא כותב בשפה הלא נכונה, יש לבחור כאן את השפה שלך. אנגלית משתמשת ב-Parakeet Unified EN ({englishSize}). שפות אחרות משתמשות ב-Whisper large-v3 turbo ({size}), שמציג את הטקסט רק אחרי שעוצרים.",
+    "Parakeet מזהה בעצמו את השפה המדוברת. אם הוא כותב בשפה הלא נכונה, יש לבחור כאן את השפה שלך. אנגלית משתמשת ב-Parakeet Unified EN ({englishSize}). סינית וקנטונזית משתמשות ב-Qwen3-ASR ({chineseSize}), שמזהה בעצמו את השפה. שפות אחרות משתמשות ב-Whisper large-v3 turbo ({size}). שניהם מציגים את הטקסט רק אחרי שעוצרים.",
   "settings.voice.language.englishOnly":
     "Bark מזהה אנגלית בלבד. כדי להגדיר שפה, יש להשתמש ב-Whisper, ב-Cohere או ב-ElevenLabs.",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified מזהה אנגלית בלבד. הבחירה האוטומטית משתמשת ב-Parakeet TDT ({automaticSize}). שפות אחרות משתמשות ב-Whisper large-v3 turbo ({size}), שמציג את הטקסט רק אחרי שעוצרים.",
+    "Parakeet Unified מזהה אנגלית בלבד. הבחירה האוטומטית משתמשת ב-Parakeet TDT ({automaticSize}). סינית וקנטונזית משתמשות ב-Qwen3-ASR ({chineseSize}), שמזהה בעצמו את השפה. שפות אחרות משתמשות ב-Whisper large-v3 turbo ({size}). שניהם מציגים את הטקסט רק אחרי שעוצרים.",
   "settings.voice.language.automatic": "אוטומטי",
   "settings.voice.pause.title": "השהיה לפני שליחה",
   "settings.voice.pause.description":
@@ -1094,7 +1101,8 @@ export const messages = {
   "settings.voice.languages.description":
     "מודלים שמכירים היטב את השפות האלה מופיעים ראשונים, כמוצעים. גם הקול החי של Codex מצפה לשמוע את השפות האלה.",
   "settings.voice.languages.edit": "עריכת שפות מועדפות",
-  "settings.voice.languages.dialogDescription": "OpenBot מציע את מודלי הדיבור שמכירים את השפות האלה הכי טוב.",
+  "settings.voice.languages.dialogDescription":
+    "OpenBot מציע את מודלי הדיבור שמכירים את השפות האלה הכי טוב. גם הקול החי של Codex מצפה לשמוע את השפות האלה.",
   "settings.voice.languages.search": "חיפוש שפות",
   "settings.voice.languages.chosen": "השפות שלך",
   "settings.voice.languages.all": "כל השפות",

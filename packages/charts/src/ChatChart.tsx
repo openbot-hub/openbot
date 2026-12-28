@@ -12,7 +12,7 @@ import { BarChart } from "./BarChart";
 import { CandlestickChart } from "./CandlestickChart";
 import { ComposedChart, type ComposedSeries } from "./ComposedChart";
 import { useChartFormat } from "./chart-format";
-import { ExternalChartTable } from "./chart-parts";
+import { ExternalChartTable, hasNamedSeries } from "./chart-parts";
 import type {
   ChartCell,
   ChartMarker,
@@ -270,7 +270,7 @@ function ChartDrawing(props: ChatChartProps) {
   const tasks = createMemo(() => ganttTasks(props.spec), { lazy: true });
   const column = (index: number) => props.spec.columns[index] ?? "";
   const xLabel = () => column(0);
-  const seriesSize = () => plotSize(props.fit, series().length > 1);
+  const seriesSize = () => plotSize(props.fit, hasNamedSeries(series()));
   const references = createMemo(() => chatChartReferences(props.spec, format()));
   const lines = createMemo(() => referenceLines(props.spec, references().target));
   const areas = createMemo(() => referenceAreas(props.spec, references().range));
@@ -281,7 +281,7 @@ function ChartDrawing(props: ChatChartProps) {
   const brush = () => props.spec.brush && (!props.fit || props.fit.height >= MIN_BRUSH_HEIGHT);
   const trendSize = () => {
     const fit = props.fit;
-    const sized = plotSize(fit, profitLoss() || series().length > 1);
+    const sized = plotSize(fit, profitLoss() || hasNamedSeries(series()));
     if (!fit || !brush()) return sized;
     return {
       ...sized,

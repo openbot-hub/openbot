@@ -76,8 +76,10 @@ import {
   type BrowserViewportInput,
   LEAVE_REFUSED_NOTE,
   NAVIGATION_REFUSED,
+  SECURE_ENTRY_TIMEOUT_MS,
   SNAPSHOT_NAVIGATED_MESSAGE,
   type SnapshotReadResult,
+  SUBMIT_BUTTON_WAIT_MS,
 } from "./browser-cdp";
 import { CardValueScrub } from "./browser-cdp-snapshot";
 import { refuseCookieBanners, stopCookieBanners } from "./browser-consent";
@@ -90,11 +92,14 @@ import {
   browserFailure,
   browserSync,
   pageLoadFailure,
+  SUBMIT_BUTTON_NOT_READY,
+  secureInputFailure,
 } from "./browser-effects";
 import { BrowserElementNotePicker } from "./browser-element-notes";
 import {
   type BrowserHostTab,
   type BrowserPreviewPage,
+  currentPageWithoutQuery,
   currentTabUrl,
   hasHistoryEntry,
   type KeepQueueBlocked,
@@ -227,7 +232,7 @@ import { pageHoldsUnsentText, watchUserEdits } from "./browser-unsent-text";
 import { coalescedPasses } from "./coalesced-passes";
 import { downloadFileName, uniqueDownloadPath } from "./download-path";
 import { runCauseEffect } from "./effect-boundary";
-import type { HostProcessLimit } from "./host-memory";
+import type { HostMemoryKind, HostProcessLimit } from "./host-memory";
 import {
   BROWSER_VALUE_MORE,
   BROWSER_VALUE_TEXT_LIMIT,
@@ -360,6 +365,7 @@ const IDLE_TAB_FREEZE_MS = 2 * 60_000;
 const TURN_END_TAB_FREEZE_MS = 15_000;
 const IDLE_TAB_CLOSE_MS = 60 * 60_000;
 const ROOM_TAB_IDLE_MS = 2 * 60_000;
+const GLOBAL_BROWSER_TAB_LIMIT = INPUT_LIMITS.browserTabs * 2;
 const UNSENT_TEXT_CHECK_MS = 2_000;
 const IDLE_UNLOAD_NOTE =
   "Note: this tab was not used for some time, so its page was unloaded to free memory and loaded again from its address. Scripts that you injected, page variables, form input and the tab history from before are gone. Set them up again if you need them. An idle tab unloads sooner when several other tabs are open: close the tabs that you no longer need.";
@@ -479,6 +485,13 @@ const BROWSER_WEB_PREFERENCES = {
 
 const SHOWS_VIEWS_IN_BACKGROUND = process.platform === "linux";
 const SECURE_SUBMIT_ALERT_LIMIT = 3;
+const NEW_DOCUMENT_WAIT_MS = 5_000;
+
+function newDocumentWaitMs(error: BrowserOperationError, sinceTypedMs: number): number {
+  if (secureInputFailure(error)?.reason !== SUBMIT_BUTTON_NOT_READY) return NEW_DOCUMENT_WAIT_MS;
+  return Math.min(NEW_DOCUMENT_WAIT_MS, Math.max(0, SUBMIT_BUTTON_WAIT_MS - sinceTypedMs));
+}
+
 const PAGE_ALERT_ACCEPTED = "The page showed an alert. OpenBot pressed OK so the app stays usable. Alert text: ";
 const PAGE_PROMPT_REFUSED_MARKER = "openbot:page-prompt-refused";
 const ELECTRON_PROMPT_ERROR = "prompt() is not supported.";
@@ -487,10 +500,14 @@ const PAGE_PROMPT_CANCELED =
 const PAGE_PROMPT_FAILED =
   "The page asked for text in a prompt() pop-up. The OpenBot browser cannot show this pop-up, so the page did not get the text and its action did not finish. Do not try this action again. Tell the user to do this step in their own browser.";
 
-function alertTextWithoutSecrets(alerts: readonly string[], secrets: readonly string[]): string | undefined {
+function alertTextWithoutSecrets(
+  alerts: readonly string[],
+  secrets: readonly string[],
+  anyCase: boolean,
+): string | undefined {
   if (alerts.length === 0) return undefined;
   const scrub = new CardValueScrub();
-  for (const value of secrets) scrub.addDocumentSecret(value, false);
+  for (const value of secrets) scrub.addDocumentSecret(value, false, anyCase);
   return alerts.map((text) => scrub.text(text)).join("\n");
 }
 
@@ -525,6 +542,9 @@ function keepNewPagesDrawing(contents: WebContents): void {
 const MIN_HIDDEN_VIEWPORT = { width: 800, height: 600 };
 const ONE_PIXEL = { x: 0, y: 0, width: 1, height: 1 };
 const HELD_FRAME_PAUSE_MS = 33;
+const MAX_HELD_FRAME_PAUSE_MS = 250;
+const FRAME_HOLD_ACTIVITY_MS = 30_000;
+const MAX_CONCURRENT_FRAME_CAPTURES = 2;
 const CHROME_TOOLBAR_HEIGHT = 85;
 
 function browserWebPreferences(preload: string | undefined) {
@@ -635,7 +655,8 @@ function cookieUrl(cookie: Electron.Cookie, host: string): string {
   return `${cookie.secure ? "https" : "http"}://${host}${cookie.path ?? "/"}`;
 }
 
-function urlCarriesSecret(url: string, secret: string): boolean {
+function urlCarriesSecret(url: string, secret: string, anyCase = false): boolean {
+  if (anyCase) return urlCarriesSecret(url.toLowerCase(), secret.toLowerCase());
   if (url.includes(secret)) return true;
   try {
     if (decodeURIComponent(url.replaceAll("+", " ")).includes(secret)) return true;
@@ -706,6 +727,10 @@ function drivenByAgent(state: BrowserControlState, tab: BrowserHostTab): boolean
   );
 }
 
+function activelyDrivenByAgent(state: BrowserControlState, tab: BrowserHostTab): boolean {
+  return state.sessions.some((session) => session.tabId === tab.id);
+}
+
 const THIS_CHAT = "this chat";
 const NO_CHAT = "none";
 const OTHER_CHAT_TABS_NOTE =
@@ -756,6 +781,8 @@ export class BrowserHost {
   readonly #siteVisitListeners = new Set<(...args: BrowserHostEvents["siteVisited"]) => void>();
   readonly #controls = new BrowserControlSessions();
   readonly #frameHolds = new WeakMap<WebContents, symbol>();
+  readonly #frameHoldActive = new Set<WebContents>();
+  readonly #frameHoldLimit = Semaphore.makeUnsafe(MAX_CONCURRENT_FRAME_CAPTURES);
   readonly #elementNotes = new BrowserElementNotePicker(() => this.#emitChanged());
   readonly #reservedDownloadPaths = new Set<string>();
   #downloadNotes: BrowserDownloadNote[] = [];
@@ -813,7 +840,9 @@ export class BrowserHost {
   readonly #memoryLow: () => boolean;
   readonly #idleMemoryLow: Effect.Effect<boolean>;
   readonly #memoryCritical: () => boolean;
+  readonly #memoryHost: HostMemoryKind;
   readonly #tabLimit: () => number;
+  readonly #totalTabLimit: () => number;
   readonly #processLimit: HostProcessLimit | null;
   #launchProcessLimit: { limit: number; runningPids: ReadonlySet<number> } | null = null;
   readonly #idleTabSweep: NodeJS.Timeout;
@@ -841,7 +870,9 @@ export class BrowserHost {
       memoryLow?: () => boolean;
       idleMemoryLow?: Effect.Effect<boolean>;
       memoryCritical?: () => boolean;
+      memoryHost?: HostMemoryKind;
       tabLimit?: () => number;
+      totalTabLimit?: () => number;
       processLimit?: HostProcessLimit;
       browserProfile?: (agentId: string) => AgentBrowserProfile;
       profileExists?: (profileId: string) => boolean;
@@ -889,7 +920,9 @@ export class BrowserHost {
     this.#memoryLow = options.memoryLow ?? (() => false);
     this.#idleMemoryLow = options.idleMemoryLow ?? Effect.sync(this.#memoryLow);
     this.#memoryCritical = options.memoryCritical ?? (() => false);
+    this.#memoryHost = options.memoryHost ?? "server";
     this.#tabLimit = options.tabLimit ?? (() => INPUT_LIMITS.browserTabs);
+    this.#totalTabLimit = options.totalTabLimit ?? (() => Math.max(this.#tabLimit(), GLOBAL_BROWSER_TAB_LIMIT));
     this.#processLimit = options.processLimit ?? null;
     this.#awakeTabGraceMs = options.tabSleep?.awakeGraceMs ?? AWAKE_TAB_GRACE_MS;
     this.#lowMemoryTabSleepMs = options.tabSleep?.lowMemoryMs ?? LOW_MEMORY_TAB_SLEEP_MS;
@@ -1058,19 +1091,35 @@ export class BrowserHost {
     ownerAgentId: string | null,
     openedBy: "person" | "agent" | "call",
   ) {
-    const now = Date.now();
-    const candidates = this.#ownedTabs(ownerThreadId, ownerAgentId)
-      .filter((tab) => this.#mayAutoClose(tab, now, this.#roomTabIdleMs))
-      .sort((left, right) => left.lastUsedAt - right.lastUsedAt);
-    if (candidates.length === 0) return;
     const runningThreadIds = new Set(this.#runningThreadIds());
     if (openedBy === "agent" && ownerThreadId !== null) runningThreadIds.delete(ownerThreadId);
     const running = this.#runningOwners(runningThreadIds);
-    for (const tab of candidates) {
-      if (this.#hasTabCapacity(ownerThreadId, ownerAgentId)) return;
-      if (!this.#mayAutoClose(tab, Date.now(), this.#roomTabIdleMs, running)) continue;
-      if (yield* this.#autoClose(tab, "room"))
-        logger.info("Closed the least recently used browser tab at the tab limit.");
+    if (!this.#hasOwnedTabCapacity(ownerThreadId, ownerAgentId)) {
+      const now = Date.now();
+      const candidates = this.#ownedTabs(ownerThreadId, ownerAgentId)
+        .filter((tab) => this.#mayAutoClose(tab, now, this.#roomTabIdleMs))
+        .sort((left, right) => left.lastUsedAt - right.lastUsedAt);
+      for (const tab of candidates) {
+        if (this.#hasOwnedTabCapacity(ownerThreadId, ownerAgentId)) break;
+        if (!this.#mayAutoClose(tab, Date.now(), this.#roomTabIdleMs, running)) continue;
+        if (yield* this.#autoClose(tab, "room"))
+          logger.info("Closed the least recently used browser tab at the tab limit.");
+      }
+    }
+    if (!this.#hasGlobalTabCapacity()) {
+      const now = Date.now();
+      const candidates = this.#awakeTabs()
+        .filter((tab) => this.#mayAutoClose(tab, now, this.#roomTabIdleMs))
+        .sort((left, right) => left.lastUsedAt - right.lastUsedAt);
+      const allRunning = this.#runningOwners(this.#runningThreadIds());
+      for (const ownerFilter of openedBy === "agent" && ownerThreadId !== null ? [allRunning, running] : [allRunning]) {
+        for (const tab of candidates) {
+          if (this.#hasGlobalTabCapacity()) return;
+          if (!this.#mayAutoClose(tab, Date.now(), this.#roomTabIdleMs, ownerFilter)) continue;
+          if (yield* this.#autoClose(tab, "room"))
+            logger.info("Closed the least recently used browser tab at the tab limit.");
+        }
+      }
     }
   });
 
@@ -1465,6 +1514,10 @@ export class BrowserHost {
     return () => this.#siteVisitListeners.delete(listener);
   }
 
+  activeDownloadCount(): number {
+    return this.#activeDownloads;
+  }
+
   getControlState(): BrowserControlState {
     return this.#controls.state();
   }
@@ -1647,9 +1700,9 @@ export class BrowserHost {
   ): Effect.fn.Return<BrowserTab, BrowserOperationError> {
     if (this.#memoryLow()) {
       if (this.#ownedTabs(ownerThreadId, ownerAgentId).some((tab) => !tab.pendingRestore)) {
-        return yield* browserFailure(new Error(sourceText("error.backend.browserLowMemory")));
+        return yield* browserFailure(new Error(this.#lowMemoryText()));
       }
-      if (this.#memoryCritical()) return yield* browserFailure(new Error(sourceText("error.backend.browserNoMemory")));
+      if (this.#memoryCritical()) return yield* browserFailure(new Error(this.#noMemoryText()));
     }
     const normalizedUrl = yield* browserSync(() => normalizeBrowserUrl(url));
     const tabSession = privateSession || !ownerAgentId ? undefined : yield* this.#agentTabSession(ownerAgentId);
@@ -1657,7 +1710,11 @@ export class BrowserHost {
     if (!this.#hasTabCapacity(ownerThreadId, ownerAgentId))
       yield* this.#makeRoom(ownerThreadId, ownerAgentId, openedBy);
     if (!this.#hasTabCapacity(ownerThreadId, ownerAgentId)) {
-      return yield* browserFailure(new Error(sourceText("error.backend.browserTabLimit", { limit: this.#tabLimit() })));
+      return yield* browserFailure(
+        new Error(
+          sourceText("error.backend.browserTabLimit", { limit: this.#tabLimitFor(ownerThreadId, ownerAgentId) }),
+        ),
+      );
     }
     const previouslyFocused = focus ? null : this.#focusedContentsOutsideTabs();
     const tab = this.#createTab(
@@ -1698,8 +1755,8 @@ export class BrowserHost {
           Effect.ensuring(Effect.sync(() => (tab.opening = false))),
         );
         if (focus) {
-          this.#focusTab(tab);
-          setImmediate(() => this.#focusTab(tab));
+          this.#focusTabInFocusedApp(tab);
+          setImmediate(() => this.#focusTabInFocusedApp(tab));
         } else restoreWebContentsFocus(previouslyFocused, tab.contents);
       }).pipe(
         Effect.catch((operationFailure) =>
@@ -1741,16 +1798,44 @@ export class BrowserHost {
   }).bind(this);
 
   #hasTabCapacity(ownerThreadId: string | null, ownerAgentId: string | null): boolean {
+    return this.#hasOwnedTabCapacity(ownerThreadId, ownerAgentId) && this.#hasGlobalTabCapacity();
+  }
+
+  #hasOwnedTabCapacity(ownerThreadId: string | null, ownerAgentId: string | null): boolean {
     return this.#ownedTabs(ownerThreadId, ownerAgentId).length < this.#tabLimit();
   }
 
+  #hasGlobalTabCapacity(): boolean {
+    return this.#awakeTabs().length < this.#totalTabLimit();
+  }
+
+  #lowMemoryText(): string {
+    return sourceText(
+      this.#memoryHost === "computer" ? "error.backend.browserLowMemoryComputer" : "error.backend.browserLowMemory",
+    );
+  }
+
+  #noMemoryText(): string {
+    return sourceText(
+      this.#memoryHost === "computer" ? "error.backend.browserNoMemoryComputer" : "error.backend.browserNoMemory",
+    );
+  }
+
+  #tabLimitFor(ownerThreadId: string | null, ownerAgentId: string | null): number {
+    return this.#hasOwnedTabCapacity(ownerThreadId, ownerAgentId) ? this.#totalTabLimit() : this.#tabLimit();
+  }
+
+  #liveTabs(): BrowserHostTab[] {
+    return [...this.#tabs.values()].filter((tab) => !tab.closing && !tab.contents.isDestroyed());
+  }
+
+  #awakeTabs(): BrowserHostTab[] {
+    return this.#liveTabs().filter((tab) => !tab.pendingRestore);
+  }
+
   #ownedTabs(ownerThreadId: string | null, ownerAgentId: string | null): BrowserHostTab[] {
-    return [...this.#tabs.values()].filter(
-      (tab) =>
-        !tab.closing &&
-        !tab.contents.isDestroyed() &&
-        tab.ownerThreadId === ownerThreadId &&
-        (tab.ownerAgentId === null || tab.ownerAgentId === ownerAgentId),
+    return this.#liveTabs().filter(
+      (tab) => tab.ownerThreadId === ownerThreadId && (tab.ownerAgentId === null || tab.ownerAgentId === ownerAgentId),
     );
   }
 
@@ -1833,7 +1918,7 @@ export class BrowserHost {
               }),
             ),
           );
-          this.#focusTab(tab);
+          this.#focusTabInFocusedApp(tab);
         }),
       true,
     );
@@ -2175,6 +2260,7 @@ export class BrowserHost {
   ): Effect.fn.Return<boolean, BrowserOperationError> {
     const tab = this.#tabs.get(tabId);
     if (!tab) return yield* browserFailure(new Error(sourceText("error.backend.browserTabNotFound")));
+    tab.takeoverStartPage = currentPageWithoutQuery(tab);
     const reloaded = yield* this.#leaveSilentPage(tabId);
     if (reloaded) yield* this.#reloadPage(tabId).pipe(Effect.timeoutOption(CRASH_RELOAD_TIMEOUT_MS), Effect.ignore);
     if (this.#tabs.get(tabId) !== tab || tab.closing)
@@ -2519,7 +2605,12 @@ export class BrowserHost {
         this.#agentCodeReaches(tab, [url.origin]) ||
         (yield* this.#agentCodeCanRead(tab, [fieldOrigin], entry.servedByWorker));
       return {
-        request: { method: args.method, origin: fieldOrigin, digits: args.method === "password" ? 6 : args.digits },
+        request: {
+          method: args.method,
+          origin: fieldOrigin,
+          digits: args.method === "password" ? 6 : args.digits,
+          ...(args.method === "otp" ? { letters: true as const } : {}),
+        },
         agentScriptedOrigin,
         agentScriptTabs: agentScriptedOrigin ? this.#agentScriptTabs(params, tab, [url.origin, fieldOrigin]) : [],
         vaultFillable:
@@ -2547,8 +2638,10 @@ export class BrowserHost {
             yield* browserSync(requireIsolated);
             const length = vault && codeFields === 1 ? "4,12" : args.digits;
             const digits = new RegExp(`^[0-9]{${length}}$`, "u");
+            if (args.method === "otp" && !new RegExp(`^[0-9A-Za-z]{${length}}$`, "u").test(secret))
+              return yield* browserFailure(new Error(sourceText("error.backend.authCodeRequired")));
             if (
-              (args.method !== "password" && !digits.test(secret)) ||
+              (args.method === "authenticator" && !digits.test(secret)) ||
               (withCode && (!vault || code === undefined || !digits.test(code)))
             )
               return yield* browserFailure(new Error(sourceText("error.backend.authDigitsRequired")));
@@ -2562,7 +2655,8 @@ export class BrowserHost {
                   : [secret, ...(filledCode === undefined ? [] : spread(filledCode, codeFields))];
             const secrets = filledCode === undefined ? [secret] : [secret, filledCode];
             const keepPassword = args.method === "password" && entry.keepsPassword;
-            for (const value of secrets) entry.hide(value, false);
+            const anyCase = args.method === "otp";
+            for (const value of secrets) entry.hide(value, false, anyCase);
             protection.submitted = true;
             this.#invalidateViews(tab);
             protection.running = true;
@@ -2573,37 +2667,38 @@ export class BrowserHost {
             let stayed = false;
             let codeCleared = false;
             let stopWaiting = () => {};
-            let valuesTyped = false;
+            let valuesTypedAt: number | undefined;
             let movedInPage = false;
             const contents = tab.contents;
             const addressBefore = contents.getURL();
             const blockLeak = (event: { url: string; isMainFrame: boolean; preventDefault: () => void }) => {
               const address = this.#addressOpenToOthers(tab, event);
-              if (!secrets.some((value) => urlCarriesSecret(address, value))) return;
+              if (!secrets.some((value) => urlCarriesSecret(address, value, anyCase))) return;
               leaked = true;
               event.preventDefault();
               stopWaiting();
             };
-            const waitForNewDocument = Effect.callback<void>((resume) => {
-              const cleanup = () => {
-                clearTimeout(timer);
-                stopWaiting = () => {};
-                contents.off("did-navigate", finish);
-                contents.off("destroyed", finish);
-              };
-              const finish = () => {
-                cleanup();
-                resume(Effect.void);
-              };
-              const timer = setTimeout(() => {
-                stayed = true;
-                finish();
-              }, 5_000);
-              stopWaiting = finish;
-              contents.once("did-navigate", finish);
-              contents.once("destroyed", finish);
-              return Effect.sync(cleanup);
-            });
+            const waitForNewDocument = (waitMs = NEW_DOCUMENT_WAIT_MS) =>
+              Effect.callback<void>((resume) => {
+                const cleanup = () => {
+                  clearTimeout(timer);
+                  stopWaiting = () => {};
+                  contents.off("did-navigate", finish);
+                  contents.off("destroyed", finish);
+                };
+                const finish = () => {
+                  cleanup();
+                  resume(Effect.void);
+                };
+                const timer = setTimeout(() => {
+                  stayed = true;
+                  finish();
+                }, waitMs);
+                stopWaiting = finish;
+                contents.once("did-navigate", finish);
+                contents.once("destroyed", finish);
+                return Effect.sync(cleanup);
+              });
             const blockFrameRedirectLeak = (event: ElectronEvent<WebContentsWillRedirectEventParams>) => {
               if (!event.isMainFrame) blockLeak(event);
             };
@@ -2616,8 +2711,12 @@ export class BrowserHost {
                 args.tabId,
                 (_tab, keepQueueBlocked) =>
                   Effect.gen({ self: this }, function* () {
-                    const requirePageMovedOn = Effect.fnUntraced(function* (error: BrowserOperationError) {
-                      if (!protection.replaced && !leaked && !contents.isDestroyed()) yield* waitForNewDocument;
+                    const requirePageMovedOn = Effect.fnUntraced(function* (
+                      error: BrowserOperationError,
+                      typedAt: number,
+                    ) {
+                      if (!protection.replaced && !leaked && !contents.isDestroyed())
+                        yield* waitForNewDocument(newDocumentWaitMs(error, Date.now() - typedAt));
                       if (protection.replaced && !leaked) return;
                       if (leaked || contents.isDestroyed() || contents.getURL() === addressBefore) return yield* error;
                       movedInPage = yield* boundEngineOperation(
@@ -2631,24 +2730,29 @@ export class BrowserHost {
                     });
                     yield* boundEngineOperation(
                       tab,
-                      entry.enter(values, vault, () => {
-                        valuesTyped = true;
+                      entry.enter(values, vault, args.method !== "password" || withCode, () => {
+                        valuesTypedAt ??= Date.now();
                       }),
-                      10_000,
+                      SECURE_ENTRY_TIMEOUT_MS,
                       "Authentication submission timed out.",
                       keepQueueBlocked,
-                    ).pipe(Effect.catch((error) => (valuesTyped ? requirePageMovedOn(error) : Effect.fail(error))));
-                    if (!protection.replaced && !leaked && !movedInPage) yield* waitForNewDocument;
+                    ).pipe(
+                      Effect.catch((error) =>
+                        valuesTypedAt === undefined ? Effect.fail(error) : requirePageMovedOn(error, valuesTypedAt),
+                      ),
+                    );
+                    if (!protection.replaced && !leaked && !movedInPage) yield* waitForNewDocument();
                     if (!protection.replaced) {
                       const cleared = yield* boundEngineOperation(
                         tab,
-                        entry.clear(secrets, keepPassword),
+                        entry.clear(secrets, keepPassword, anyCase),
                         10_000,
                         "Authentication field cleanup timed out.",
                         keepQueueBlocked,
                       ).pipe(Effect.catch(() => Effect.succeed(false)));
                       if (!protection.replaced && (cleared || !leaked)) {
-                        for (const value of secrets) entry.hide(value, !cleared || (keepPassword && value === secret));
+                        for (const value of secrets)
+                          entry.hide(value, !cleared || (keepPassword && value === secret), anyCase);
                         kept = true;
                         shown = !cleared;
                         codeCleared = cleared && (args.method !== "password" || withCode);
@@ -2672,7 +2776,7 @@ export class BrowserHost {
                   contents.off("will-frame-navigate", blockLeak);
                   contents.off("will-redirect", blockFrameRedirectLeak);
                   protection.running = false;
-                  pageAlert = alertTextWithoutSecrets(protection.pageAlerts, secrets);
+                  pageAlert = alertTextWithoutSecrets(protection.pageAlerts, secrets, anyCase);
                   tab.diagnostics.clearDiagnostics();
                   if (protection.replaced) {
                     tab.contents.navigationHistory.clear();
@@ -2947,6 +3051,11 @@ export class BrowserHost {
 
   takeoverSignInArrived(tabId: string): boolean {
     return this.#takeoverSignInTabIds.has(tabId);
+  }
+
+  takeoverMoved(tabId: string): boolean {
+    const tab = this.#liveTab(tabId);
+    return tab?.takeoverStartPage !== undefined && currentPageWithoutQuery(tab) !== tab.takeoverStartPage;
   }
 
   takeoverRecovery(tabId: string): Effect.Effect<boolean> | undefined {
@@ -5308,7 +5417,6 @@ export class BrowserHost {
     contents.on("did-start-loading", () => this.#emitPageChange());
     contents.on("dom-ready", () => {
       watchUserEdits(contents);
-      void contents.insertCSS(":where(html) { scrollbar-gutter: stable; }").catch(() => undefined);
       if (this.#agentRunsTab(tab)) refuseCookieBanners(contents);
       if (this.#tabs.get(tab.id) === tab) this.#elementNotes.pageLoaded(tab);
     });
@@ -5384,7 +5492,7 @@ export class BrowserHost {
       focusPageAtCommit = false;
       if (this.#activeTabId !== tab.id || contents.isDestroyed()) return true;
       if (!this.#viewShown(tab.view)) tab.focusOnVisible = true;
-      else if (BrowserWindow.getFocusedWindow()) this.#focusTab(tab);
+      else this.#focusTabInFocusedApp(tab);
       return true;
     };
     contents.on("did-start-navigation", (details) => {
@@ -5463,10 +5571,10 @@ export class BrowserHost {
             ? sourceText("error.backend.popupUnsupportedType")
             : !isAllowedMainUrl(url)
               ? sourceText("error.backend.popupUnsupportedAddress")
-              : !this.#hasTabCapacity(tab.ownerThreadId, tab.ownerAgentId)
+              : !this.#hasOwnedTabCapacity(tab.ownerThreadId, tab.ownerAgentId)
                 ? sourceText("error.backend.popupTabLimit")
                 : this.#memoryLow()
-                  ? sourceText("error.backend.browserLowMemory")
+                  ? this.#lowMemoryText()
                   : undefined;
       if (failure) {
         tab.popupFailure = { id: randomUUID(), message: failure };
@@ -5505,12 +5613,18 @@ export class BrowserHost {
           this.#tabs.set(popup.id, popup);
           this.#bindTabEvents(popup);
           tab.popupFailure = undefined;
-          if (this.#tabWatched(tab) || !this.#pageWatched()) this.#activeTabId = popup.id;
           popup.focusOnVisible = this.#tabHasFocus();
-          this.#syncAttachedView();
-          this.#emitChanged();
-          this.#schedulePersist();
           const created = popup;
+          const showCreated = () => {
+            if (this.#tabs.get(created.id) !== created) return;
+            if (this.#tabWatched(tab) || !this.#pageWatched()) this.#activeTabId = created.id;
+            this.#syncAttachedView();
+            this.#emitChanged();
+            this.#schedulePersist();
+          };
+          const chromiumFocusCanRaiseWindow = !BrowserWindow.getFocusedWindow();
+          if (chromiumFocusCanRaiseWindow) setImmediate(showCreated);
+          else showCreated();
           setImmediate(() => restoreFocusTakenByPage(previouslyFocused, created.contents));
           void runCauseEffect(
             enqueueTabOperation(
@@ -5792,26 +5906,58 @@ export class BrowserHost {
 
   #syncFrameHolds(): void {
     const state = this.#controls.state();
+    const now = Date.now();
     for (const tab of this.#tabs.values()) {
       const { contents } = tab;
-      if (contents.isDestroyed()) continue;
-      const used = Boolean(tab.activeToolTurns?.size) || drivenByAgent(state, tab);
+      if (contents.isDestroyed()) {
+        this.#frameHoldActive.delete(contents);
+        continue;
+      }
+      const recentlyUsed = Boolean(tab.activeToolTurns?.size) && (tab.frameHoldUntil ?? 0) > now;
+      const used = recentlyUsed || activelyDrivenByAgent(state, tab);
       const hold = used && !tab.closing && !tab.view.getVisible() && !contents.getBackgroundThrottling();
-      if (!hold) this.#frameHolds.delete(contents);
-      else if (!this.#frameHolds.has(contents)) this.#holdFrames(tab);
+      if (!hold) {
+        this.#frameHolds.delete(contents);
+        this.#frameHoldActive.delete(contents);
+      } else if (!this.#frameHolds.has(contents)) {
+        this.#holdFrames(tab);
+      }
     }
   }
 
-  #holdFrames({ contents, scope }: BrowserHostTab): void {
+  #holdFrames(tab: BrowserHostTab): void {
+    const { contents, scope } = tab;
     const hold = Symbol("frame-hold");
     this.#frameHolds.set(contents, hold);
+    this.#frameHoldActive.add(contents);
+    const keepHolding = () => {
+      if (contents.isDestroyed() || this.#frameHolds.get(contents) !== hold) return false;
+      const active =
+        activelyDrivenByAgent(this.#controls.state(), tab) ||
+        (Boolean(tab.activeToolTurns?.size) && (tab.frameHoldUntil ?? 0) > Date.now());
+      if (active) return true;
+      this.#frameHolds.delete(contents);
+      this.#frameHoldActive.delete(contents);
+      return false;
+    };
+    const pauseMs = () =>
+      Math.min(MAX_HELD_FRAME_PAUSE_MS, HELD_FRAME_PAUSE_MS * Math.max(1, this.#frameHoldActive.size));
     Effect.runFork(
-      Effect.tryPromise(() => contents.capturePage(ONE_PIXEL)).pipe(
-        Effect.ignore,
-        Effect.andThen(Effect.sleep(HELD_FRAME_PAUSE_MS)),
-        Effect.repeat({ while: () => !contents.isDestroyed() && this.#frameHolds.get(contents) === hold }),
-        Effect.forkIn(scope, { startImmediately: true }),
-      ),
+      this.#frameHoldLimit
+        .withPermits(1)(Effect.tryPromise(() => contents.capturePage(ONE_PIXEL)).pipe(Effect.ignore))
+        .pipe(
+          Effect.andThen(Effect.suspend(() => Effect.sleep(pauseMs()))),
+          Effect.repeat({ while: keepHolding }),
+          Effect.ensuring(
+            Effect.sync(() => {
+              if (this.#frameHolds.get(contents) === hold) {
+                this.#frameHolds.delete(contents);
+                this.#frameHoldActive.delete(contents);
+              }
+            }),
+          ),
+          Effect.forkIn(scope, { startImmediately: true }),
+        ),
     );
   }
 
@@ -5838,6 +5984,10 @@ export class BrowserHost {
     if (this.#target !== "picture-in-picture" || !overlay || !window || window.isDestroyed()) return;
     window.contentView.removeChildView(overlay);
     window.contentView.addChildView(overlay);
+  }
+
+  #focusTabInFocusedApp(tab: BrowserHostTab): void {
+    if (BrowserWindow.getFocusedWindow()) this.#focusTab(tab);
   }
 
   #focusTab(tab: BrowserHostTab): void {
@@ -6139,6 +6289,7 @@ export class BrowserHost {
   #noteToolTurn(tab: BrowserHostTab, params: DynamicToolCallParams): void {
     tab.activeToolTurns ??= new Map();
     tab.activeToolTurns.set(params.threadId, params.turnId);
+    tab.frameHoldUntil = Date.now() + FRAME_HOLD_ACTIVITY_MS;
     if (this.#fittedTab === tab) this.#fitHeldPage();
     this.#syncFrameHolds();
   }

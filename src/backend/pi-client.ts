@@ -7,6 +7,7 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { agentProviderName, type KeyOnlyProviderId } from "@openbot/contracts/agent-providers";
 import {
   CUSTOM_PROVIDER_REASONING_EFFORTS,
+  customProviderOfModel,
   decodedModelId,
   encodedModelId,
   type McpServerConfig,
@@ -50,10 +51,11 @@ import {
   usableMcpServers,
 } from "./mcp-provider-shapes";
 import {
+  type ModelTextMask,
   mcpModelTextValues,
   mcpSecretValues,
   mcpShownServerOrigins,
-  redactMcpModelText,
+  modelTextMask,
   redactMcpRecord,
   redactMcpValues,
 } from "./mcp-redaction";
@@ -105,6 +107,7 @@ import type {
   ReadProviderHistory,
 } from "./provider-history";
 import { skipSystemSleep, sleepMeasuringSystemSleep } from "./system-sleep";
+import { TURN_SILENCE_NOTICE_MS, type TurnSilence, turnSilenceSince } from "./turn-silence";
 import { withWindowsBlockNamed } from "./windows-file-block";
 import { stopProcessTree } from "./windows-process-tree";
 
@@ -304,6 +307,7 @@ interface PiTurn {
   retried: boolean;
   stopped: boolean;
   failure: string | null;
+  shownFailure: string | null;
   failureCause: CauseCode | null;
   providerForbidden: boolean;
   finishing: boolean;
@@ -316,6 +320,7 @@ interface PiTurn {
   compacting: boolean;
   compactionFailure: string | null;
   cutShort: boolean;
+  overflowed: boolean;
   stalled: string | null;
   repeating: boolean;
   textWatch: RunawayRepetitionWatch;
@@ -369,6 +374,13 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   readonly #released = new Map<string, unknown>();
   readonly #secrets = new Set<string>();
   readonly #mcpValues = new Set<string>();
+  #keptRedaction: {
+    configs: readonly McpServerConfig[];
+    secretsSize: number;
+    mcpValuesSize: number;
+    secretValues: string[];
+    modelTextMask: ModelTextMask | null;
+  } | null = null;
   readonly #opening = Semaphore.makeUnsafe(1);
   readonly #starting = new Set<PiRpc>();
   #keptModelListing: KeptPiModelListing | null = null;
@@ -383,6 +395,15 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     super();
     this.provider = options.keyProvider?.id ?? "pi";
   }
+  turnSilence(threadId: string, turnId: string): TurnSilence | null {
+    const turn = this.#threads.get(threadId)?.turn;
+    if (!turn || turn.id !== turnId || turn.finishing || turn.stopped || turn.stalled) return null;
+    if (turn.openTools.size > 0 || turn.waitingOnUser > 0 || turn.compacting) return null;
+    const model = getString(this.#threads.get(threadId)?.params, "model");
+    const service = customProviderOfModel(model, this.options.customEndpoints?.() ?? [])?.name;
+    return { ...turnSilenceSince(turn.lastActivityAt, TURN_SILENCE_NOTICE_MS), ...(service ? { service } : {}) };
+  }
+
   get running(): boolean {
     return this.#running;
   }
@@ -440,6 +461,15 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     if (effortRefusal) return effortRefusal;
     if (message && isUnexplainedRefusal(message)) return this.#requestRefused(message);
     return this.#redact(message ?? "Pi model request failed.");
+  }
+
+  #serviceFailure(message: string | null, endpointId: string | null): string | null {
+    if (!message || !PI_SERVER_ERROR.test(message) || isContextTooSmallFailure(message)) return null;
+    const provider =
+      this.provider === "pi"
+        ? this.options.customEndpoints?.().find((candidate) => candidate.id === endpointId)?.name
+        : agentProviderName(this.provider);
+    return provider ? sourceText("error.provider.modelServiceFailure", { provider }) : null;
   }
 
   #requestRefused(message: string): string {
@@ -529,14 +559,46 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     yield* thread.rpc.request({ type: "abort" }, PI_COMPACTION_CANCEL_TIMEOUT_MS).pipe(Effect.ignore);
   });
 
-  #secretValues(configs = this.options.mcpServers?.() ?? []): string[] {
-    return withJsonForms([...this.#secrets, ...this.#mcpValues, ...mcpSecretValues(configs)]);
+  #redactionCache(configs: readonly McpServerConfig[]) {
+    const kept = this.#keptRedaction;
+    if (
+      kept &&
+      kept.configs === configs &&
+      kept.secretsSize === this.#secrets.size &&
+      kept.mcpValuesSize === this.#mcpValues.size
+    ) {
+      return kept;
+    }
+    const next: {
+      configs: readonly McpServerConfig[];
+      secretsSize: number;
+      mcpValuesSize: number;
+      secretValues: string[];
+      modelTextMask: ModelTextMask | null;
+    } = {
+      configs,
+      secretsSize: this.#secrets.size,
+      mcpValuesSize: this.#mcpValues.size,
+      secretValues: withJsonForms([...this.#secrets, ...this.#mcpValues, ...mcpSecretValues(configs)]),
+      modelTextMask: null,
+    };
+    this.#keptRedaction = next;
+    return next;
   }
 
-  #modelTextValues(configs: readonly McpServerConfig[]): string[] {
+  #secretValues(configs = this.options.mcpServers?.() ?? []): string[] {
+    return this.#redactionCache(configs).secretValues;
+  }
+
+  #modelTextMask(configs: readonly McpServerConfig[]): ModelTextMask {
+    const cache = this.#redactionCache(configs);
+    if (cache.modelTextMask) return cache.modelTextMask;
     const shown = mcpShownServerOrigins(configs);
     const mcpValues = [...this.#mcpValues].filter((value) => !shown.has(value));
-    return withJsonForms([...this.#secrets, ...mcpValues, ...mcpModelTextValues(configs)]);
+    cache.modelTextMask = modelTextMask(
+      withJsonForms([...this.#secrets, ...mcpValues, ...mcpModelTextValues(configs)]),
+    );
+    return cache.modelTextMask;
   }
 
   readonly stop = Effect.fn("PiAgentClient.stop")(function* (this: PiAgentClient) {
@@ -1410,6 +1472,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       retried: false,
       stopped: false,
       failure: null,
+      shownFailure: null,
       failureCause: null,
       providerForbidden: false,
       finishing: false,
@@ -1422,6 +1485,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       compacting: false,
       compactionFailure: null,
       cutShort: false,
+      overflowed: false,
       stalled: null,
       repeating: false,
       textWatch: new RunawayRepetitionWatch(),
@@ -1720,6 +1784,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       const stop = getString(message, "stopReason");
       const toolsWillRun = stop !== "error" && stop !== "aborted";
       turn.cutShort = stop === "length";
+      turn.overflowed = false;
       if (turn.writesFileChange && !toolsWillRun)
         this.#notify("openbot/turn-progress", thread, { detail: sourceText("status.messaging.working") });
       turn.writesFileChange = false;
@@ -1746,6 +1811,10 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       }
       turn.failure =
         stop === "error" ? this.#failureText(getString(message, "errorMessage"), getString(message, "provider")) : null;
+      turn.shownFailure =
+        stop === "error"
+          ? this.#serviceFailure(getString(message, "errorMessage"), getString(message, "provider"))
+          : null;
       turn.failureCause = stop === "error" ? piFailureCause(getString(message, "errorMessage")) : null;
       turn.providerForbidden = stop === "error" && isPiForbiddenReply(getString(message, "errorMessage"));
       if (stop === "aborted") turn.stopped = true;
@@ -1783,11 +1852,13 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   #noteCompactionEnd(turn: PiTurn, record: DynamicRecord): void {
     const message = getString(record, "errorMessage");
     const failure = message ? this.#redact(message) : null;
+    const reason = getString(record, "reason");
     turn.compactionFailure = failure?.replace(PI_OVERFLOW_RECOVERY_PREFIX, "") ?? null;
+    turn.overflowed = reason === "overflow";
     if (failure)
       logger.warn("Pi could not compact a chat during a turn.", {
         provider: this.provider,
-        reason: getString(record, "reason"),
+        reason,
         error: failure,
       });
   }
@@ -1805,9 +1876,16 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     turn.finishing = true;
     this.#completeUnendedText(thread, turn);
     if (status === "failed") this.#turnContext.resend(thread.id);
+    const shownMessage = failure === turn.failure ? turn.shownFailure : null;
+    if (failure && shownMessage !== null)
+      logger.warn("A model service failed a Pi request.", {
+        provider: this.provider,
+        reason: this.#redact(failure),
+      });
     if (failure)
       this.#notify("error", thread, {
         error: { message: this.#redact(failure) },
+        ...(shownMessage === null ? {} : { shownMessage }),
         willRetry: false,
         ...(causeCode ? { causeCode } : {}),
         ...(causeCode === "permission" && turn.providerForbidden ? { httpStatus: 403 } : {}),
@@ -1873,8 +1951,8 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         id: turn.id,
         status,
         ...(handledCommand ? { handledCommand } : {}),
-        ...(turn.compactionFailure !== null && endsUnfinished(turn)
-          ? { compactionFailure: turn.compactionFailure }
+        ...(turn.compactionFailure !== null && (turn.overflowed || endsUnfinished(turn))
+          ? { compactionFailure: turn.compactionFailure, mayBeFinished: !endsUnfinished(turn) }
           : {}),
       },
     });
@@ -2208,24 +2286,25 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
 
   #safeParams(method: string, params: DynamicRecord): LogValue {
     const configs = this.options.mcpServers?.() ?? [];
-    const safe = withOwnIds(redactMcpRecord(params, this.#secretValues(configs)), params);
-    if (!isRecord(safe)) return safe;
     const delta = MODEL_TEXT_DELTAS.has(method) && isString(params.delta) ? params.delta : null;
+    const record = delta === null ? params : (({ delta: _delta, ...rest }) => rest)(params);
+    const safe = withOwnIds(redactMcpRecord(record, this.#secretValues(configs)), params);
+    if (!isRecord(safe)) return safe;
     if (delta === null && !isModelTextItem(params.item)) return safe;
-    const modelTextValues = this.#modelTextValues(configs);
+    const mask = this.#modelTextMask(configs);
     return {
       ...safe,
-      ...(delta === null ? {} : { delta: redactMcpModelText(delta, modelTextValues) }),
-      ...(isRecord(safe.item) ? { item: withSafeModelText(safe.item, params.item, modelTextValues) } : {}),
+      ...(delta === null ? {} : { delta: mask.mask(delta) }),
+      ...(isRecord(safe.item) ? { item: withSafeModelText(safe.item, params.item, mask) } : {}),
     };
   }
 
   #safeItems(items: ThreadItem[]): ThreadItem[] {
     const configs = this.options.mcpServers?.() ?? [];
     const values = this.#secretValues(configs);
-    const modelTextValues = this.#modelTextValues(configs);
+    const mask = this.#modelTextMask(configs);
     return items.flatMap((item) => {
-      const value = withSafeModelText(withOwnIds(redactMcpRecord(item, values), item), item, modelTextValues);
+      const value = withSafeModelText(withOwnIds(redactMcpRecord(item, values), item), item, mask);
       return isRecord(value) && isString(value.type) ? [{ ...value, type: value.type }] : [];
     });
   }
@@ -2266,12 +2345,12 @@ function isModelTextItem(item: unknown): item is DynamicRecord {
   return isRecord(item) && isString(item.type) && MODEL_TEXT_ITEMS.has(item.type);
 }
 
-function withSafeModelText(safe: LogValue, original: unknown, values: readonly string[]): LogValue {
+function withSafeModelText(safe: LogValue, original: unknown, mask: ModelTextMask): LogValue {
   if (!isRecord(safe) || !isModelTextItem(original)) return safe;
-  const text = isString(original.text) ? { text: redactMcpModelText(original.text, values) } : {};
+  const text = isString(original.text) ? { text: mask.mask(original.text) } : {};
   const summary =
     Array.isArray(original.summary) && original.summary.every(isString)
-      ? { summary: original.summary.map((part) => redactMcpModelText(part, values)) }
+      ? { summary: original.summary.map((part) => mask.mask(part)) }
       : {};
   return { ...safe, ...text, ...summary };
 }
@@ -2479,6 +2558,7 @@ function isEffortName(name: string): boolean {
 
 const PI_GRAMMAR_LIMIT =
   /\b(?:guided_decoding|structural_tag)\b[^"\n]*\bgrammar\b[^"\n]*\b(?:over|exceeds?|too large)\b/iu;
+const PI_SERVER_ERROR = /^5\d\d\b/u;
 const PI_NO_BODY = /^(?:status code \(no body\))?$/iu;
 const PI_BARE_REFUSAL = /^provider returned (?:an )?error\.?$/iu;
 

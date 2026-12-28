@@ -1352,6 +1352,7 @@ async function main(): Promise<void> {
       issuer: "https://mcp.canva.com",
       scopesSupported: ["read"],
     };
+    const swiggy = { issuer: "https://mcp.swiggy.com/auth", scopesSupported: ["mcp:tools"] };
     const link = "openbot://mcp-auth";
     const tries = (...addresses: string[]) =>
       addresses.flatMap((address) => [`register ${address}`, `page ${address}`]).concat(`token ${addresses.at(-1)}`);
@@ -1508,6 +1509,20 @@ async function main(): Promise<void> {
         scope: null,
       },
     ];
+    for (const service of ["im", "food", "dineout"]) {
+      for (const client of ["web", "app"] as const) {
+        octoparseCases.push({
+          entry: await newRelicCase(`swiggy-${service}-${client}-skips-hosted-return`, {
+            ...swiggy,
+            mcpUrl: `https://mcp.swiggy.com/${service}`,
+            offeredRedirect: MCP_SIGN_IN_RETURN_URLS[client],
+            storedClientRedirects: [MCP_SIGN_IN_RETURN_URLS[client]],
+          }),
+          expected: tries(loopback),
+          scope: null,
+        });
+      }
+    }
     for (const { entry, expected, scope } of octoparseCases) {
       check(entry, entry.attempts.at(-1)?.error === null, `the sign-in failed: ${entry.attempts.at(-1)?.error}`);
       check(entry, entry.redirects.join() === expected.join(), `the addresses were ${entry.redirects.join()}`);

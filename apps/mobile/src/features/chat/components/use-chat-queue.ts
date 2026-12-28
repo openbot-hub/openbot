@@ -1,4 +1,3 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentTask,
   type ConversationMessage,
@@ -11,7 +10,6 @@ import { isQueueEditRejected } from "@openbot/contracts/team-protocol/queue-edit
 import { type MobileTextKey, sourceText } from "@openbot/i18n/mobile";
 import { replaceEqualDeep, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
-import * as SecureStore from "expo-secure-store";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMobileSession, useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { useAgentWaits } from "@/features/workspace/components/use-agent-activity";
@@ -32,12 +30,13 @@ import {
   writeQueueAttachment,
 } from "../model/queue-edit-attachment-files";
 import {
-  decodeQueueEditDraft,
+  awaitsSteerAnswer,
   orderedQueue,
   type QueueEditDraft,
   QueueEditDraftError,
   type StoredQueueAttachment,
 } from "../model/queue-edit-draft";
+import { deleteQueueEdit, readQueueEdit, saveQueueEdit } from "../model/queue-edit-storage";
 import { uploadChatAttachments } from "../model/upload-chat-attachments";
 import type { ChatAttachment } from "./use-chat-attachments";
 import { useContextUsage } from "./use-context-usage";
@@ -137,7 +136,7 @@ export function useChatQueue(
   activeTurnRef.current = activeTurnId;
   const [restored] = useState(() => {
     try {
-      return { edit: decodeQueueEditDraft(SecureStore.getItem(storageKey)), error: null };
+      return { edit: readQueueEdit(storageKey), error: null };
     } catch (cause) {
       const { t, errorMessage } = currentText();
       return {
@@ -170,6 +169,7 @@ export function useChatQueue(
     () => orderedQueue((query.data?.deliveries ?? []).filter((item) => !isQueuedAgentReply(item))),
     [query.data],
   );
+  const steering = useMemo(() => (query.data?.deliveries ?? []).filter(awaitsSteerAnswer), [query.data]);
   const replies = useMemo(() => orderedQueue((query.data?.deliveries ?? []).filter(isQueuedAgentReply)), [query.data]);
   const { hiddenReplyIds, hideReplies } = useHiddenReplies();
   const waits = useAgentWaits(serverId, online);
@@ -188,7 +188,7 @@ export function useChatQueue(
     const timer = setTimeout(() => {
       try {
         if (editRef.current !== edit) return;
-        SecureStore.setItem(storageKey, JSON.stringify(edit));
+        saveQueueEdit(storageKey, edit);
       } catch (cause) {
         const { t, errorMessage } = currentText();
         setError({ text: errorMessage(cause, t("mobile.chat.queue.saveEditFailed")), cause });
@@ -200,7 +200,7 @@ export function useChatQueue(
     () => () => {
       if (editRef.current) {
         try {
-          SecureStore.setItem(storageKey, JSON.stringify(editRef.current));
+          saveQueueEdit(storageKey, editRef.current);
         } catch {}
       }
     },
@@ -264,7 +264,7 @@ export function useChatQueue(
     [online, refresh, showChange, putQueue, queryClient, queryKey],
   );
   const clearEdit = useCallback(async () => {
-    await SecureStore.deleteItemAsync(storageKey);
+    await deleteQueueEdit(storageKey);
     const previous = editRef.current;
     editRef.current = null;
     setEdit(null);
@@ -293,7 +293,7 @@ export function useChatQueue(
         addedAttachments: [],
       };
       await run(async (reply) => {
-        SecureStore.setItem(storageKey, JSON.stringify(next));
+        saveQueueEdit(storageKey, next);
         editRef.current = next;
         setEdit(next);
         const currentQueue = await workspace()
@@ -319,7 +319,7 @@ export function useChatQueue(
             text: currentDelivery.text,
             keepAttachmentIds: currentDelivery.attachments.map((file) => file.id),
           };
-          SecureStore.setItem(storageKey, JSON.stringify(ready));
+          saveQueueEdit(storageKey, ready);
           editRef.current = ready;
           setEdit(ready);
         }
@@ -349,7 +349,7 @@ export function useChatQueue(
         }
         if (editRef.current?.editId !== current.editId) throw new Error(currentText().t("mobile.chat.queue.editEnded"));
         const next = { ...editRef.current, addedAttachments };
-        SecureStore.setItem(storageKey, JSON.stringify(next));
+        saveQueueEdit(storageKey, next);
         editRef.current = next;
         setEdit(next);
         await Promise.allSettled(
@@ -378,8 +378,9 @@ export function useChatQueue(
           await clearEdit();
           return;
         }
-        if (edit.keepAttachmentIds.length + files.length > INPUT_LIMITS.attachments)
-          throw new Error(currentText().t("mobile.chat.attachment.limit", { limit: INPUT_LIMITS.attachments }));
+        const limit = workspace().attachmentLimit(serverId);
+        if (edit.keepAttachmentIds.length + files.length > limit)
+          throw new Error(currentText().t("mobile.chat.attachment.limit", { limit }));
         await uploadChatAttachments(files, {
           upload: async (file) => {
             const stored = edit.addedAttachments.find((item) => item.id === file.id);
@@ -407,7 +408,7 @@ export function useChatQueue(
               attachmentDraftIds: ids,
             };
             const next = { ...edit, text, pendingSave };
-            SecureStore.setItem(storageKey, JSON.stringify(next));
+            saveQueueEdit(storageKey, next);
             editRef.current = next;
             setEdit(next);
             reply.snapshot = await workspace().editQueue(agentId, serverId, pendingSave);
@@ -429,12 +430,14 @@ export function useChatQueue(
       attachments,
       changeAttachments,
       attachmentSupport: () => workspace().attachmentSupport(serverId),
+      attachmentLimit: () => workspace().attachmentLimit(serverId),
       editUnavailable,
       discardFinishedEdit: () =>
         run(async () => {
           if (editUnavailable) await clearEdit();
         }),
       queued,
+      steering,
       replies,
       waiting,
       hideWaiting: () => hideReplies(waiting.map((row) => row.id)),
@@ -450,6 +453,7 @@ export function useChatQueue(
       error:
         error?.text ?? (query.error ? text.errorMessage(query.error, text.t("mobile.chat.queue.loadFailed")) : null),
       errorCause: error ? error.cause : (query.error ?? undefined),
+      loaded: query.data !== undefined,
       loading: online && query.isPending,
       canEdit: canEditQueue,
       canRunAsThread,
@@ -536,6 +540,7 @@ export function useChatQueue(
       attachments,
       changeAttachments,
       queued,
+      steering,
       replies,
       waiting,
       hideReplies,

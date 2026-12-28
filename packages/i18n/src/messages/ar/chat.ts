@@ -315,6 +315,12 @@ export const messages = {
   "chat.usageLimit.onHold": "الرسالة معلّقة",
   "chat.usageLimit.bodyReset": "لم تبدأ رسالتك بعد. أرسلها إلى نموذج آخر الآن، أو انتظر حتى {reset}.",
   "chat.usageLimit.body": "لم تبدأ رسالتك بعد. أرسلها إلى نموذج آخر الآن، أو انتظر حتى ينتهي الحد.",
+  "chat.usageLimit.connectBodyReset":
+    "لم تبدأ رسالتك بعد. ستبدأ تلقائيًا في {reset}. لإرسالها الآن، سجّل الدخول إلى مزوّد آخر.",
+  "chat.usageLimit.connectBody":
+    "لم تبدأ رسالتك بعد. ستبدأ تلقائيًا عندما ينتهي الحد. لإرسالها الآن، سجّل الدخول إلى مزوّد آخر.",
+  "chat.usageLimit.connect": "تسجيل الدخول إلى مزوّد آخر",
+  "chat.usageLimit.continued": "تم إرسال الرسالة إلى {model}",
   "chat.usageLimit.channelBodyReset":
     "لم يبدأ {name} هذا العمل بعد. انقل {name} إلى نموذج آخر الآن، أو انتظر حتى {reset}.",
   "chat.usageLimit.channelBody":
@@ -604,6 +610,7 @@ export const messages = {
   "chat.video.didNotComplete": "لم يكتمل إنشاء الفيديو.",
   "chat.video.previewUnavailable": "الفيديو الذي تم إنشاؤه غير متاح.",
   "chat.video.didNotLoad": "لم يتم تحميل هذا الفيديو.",
+  "chat.video.noPicture": "لا يمكن لـ OpenBot عرض صورة لهذا الملف. لا يزال الصوت يعمل.",
   "chat.video.play": "تشغيل الفيديو",
   "chat.video.pause": "إيقاف الفيديو مؤقتًا",
   "chat.video.position": "موضع الفيديو",
@@ -710,10 +717,14 @@ export const messages = {
   "chat.errorStatus.deleteMessage": "تعذّر حذف الرسالة",
   "chat.errorStatus.send": "تعذّر إرسال الرسالة",
   "chat.send.failed": "لم تُرسل",
+  "chat.send.connectionLost": "انقطع الاتصال بالخادم. اختر «إعادة المحاولة» لإرسالها مرة أخرى.",
   "chat.send.unconfirmed": "لم يتم التأكيد. تحقق من الدردشة قبل أن ترسلها مرة أخرى.",
   "chat.send.edit": "تعديل",
   "chat.send.dismiss": "نقل إلى مربع الرسالة",
   "chat.send.waitingForFailed": "في انتظار الرسالة التي لم تُرسل",
+  "chat.send.held": "ستُرسل عند عودة {server}",
+  "chat.send.expired": "انتظرت هذه الرسالة أكثر من 24 ساعة. هل تريد إرسالها الآن؟",
+  "chat.send.now": "إرسال الآن",
   "chat.history.olderFailed": "تعذّر تحميل الرسائل الأقدم.",
   "chat.messageUnavailable": "لم تعد هذه الرسالة متاحة.",
   "chat.activity.workingIn": "يعمل في {channel}",

@@ -48,6 +48,7 @@ interface Report {
   openPrompt?: Record<string, Seen[]>;
   limits?: { name: string; notice: string; texts: string[] }[];
   fullChat?: { answers: string[]; sessionsWhileCommandRan: number; sessionsAfterReport: number };
+  typedCompact?: { steerRefusal: string; sessionsWhileBusy: number; sessionsAfter: number; nextPrompt: string };
   vibeOwnWork?: Record<string, { disabledTools: string; held: boolean[]; seen: Seen[] }>;
   macMemory?: { heldAtWarning: boolean; heldAtCritical: boolean };
   failure?: string;
@@ -522,7 +523,7 @@ async function openService(name: string, env: Record<string, string>) {
     await runCauseEffect(service.stop());
     database.close();
   };
-  return { service, store, database, log, close };
+  return { service, mailbox, store, database, log, close };
 }
 
 async function limitAfterCommand(name: string, notice: string): Promise<NonNullable<Report["limits"]>[number]> {
@@ -609,8 +610,69 @@ async function commandInFullChat(): Promise<NonNullable<Report["fullChat"]>> {
   }
 }
 
+async function typedCompactInBusyChat(): Promise<NonNullable<Report["typedCompact"]>> {
+  const { service, mailbox, store, database, log, close } = await openService("typed-compact", {});
+  try {
+    await runCauseEffect(service.initialize());
+    const agent = await runCauseEffect(
+      service.createAgent({
+        name: "Typed compact",
+        description: "Gets a typed compact command.",
+        avatarSeed: "typed-compact",
+        avatarHue: null,
+        provider: "antigravity",
+        model: "gemini-fake",
+        initialMessage: "linger",
+      }),
+    );
+    const threadId = () => store.get(agent.id)?.threadId ?? "";
+    const sessions = () => database.listProviderSessions(threadId()).length;
+    const prompts = async () => (await readJsonl<LogEntry>(log)).filter((entry) => entry.event === "prompt");
+    const send = async (text: string) => {
+      const receipt = await runCauseEffect(
+        service.sendMessage({ agentId: agent.id, text }, { id: "member-1", name: "Alice" }),
+      );
+      return receipt.deliveries[0]?.id ?? "";
+    };
+    const status = (deliveryId: string) => mailbox.getDelivery(deliveryId)?.delivery.status;
+    const activeTurn = () => database.readActiveTurnId(agent.id, threadId());
+    await waitFor(async () => (await prompts()).length === 1 && activeTurn() === null, "the first answer ends");
+    const work = await send("Keep the blue logo and work slowly");
+    await waitFor(() => status(work) === "running" && activeTurn() !== null, "the slow turn runs");
+    const compact = await send("/compact");
+    const turnId = activeTurn() ?? "";
+    const steer = service.steerQueuedMessage({ agentId: agent.id, deliveryId: compact, expectedTurnId: turnId });
+    const steerRefusal = await runCauseEffect(steer).then(
+      () => "",
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+    assert.equal(steerRefusal, "Wait for the active turn and queue to finish before compacting the context.");
+    assert.equal(status(compact), "queued", "A typed /compact must wait for the running turn.");
+    const sessionsWhileBusy = sessions();
+    assert.equal(sessionsWhileBusy, 1);
+    const sessionId = (await prompts())[0]?.sessionId ?? "";
+    await writeFile(join(finishDir, `${sessionId}.end`), "");
+    await waitFor(() => status(compact) === "completed" && sessions() === 2, "the typed /compact compacts the chat");
+    await waitFor(
+      () =>
+        service.getRuntimeSnapshot().contextStates?.find((state) => state.agentId === agent.id)?.compaction?.status ===
+        "completed",
+      "the chat shows the finished compaction",
+    );
+    await send("What color is the logo?");
+    await waitFor(async () => (await prompts()).length === 3, "the next message reaches the agent");
+    const nextPrompt = (await prompts())[2]?.text ?? "";
+    assert.match(nextPrompt, /Keep the blue logo and work slowly/u, "The new session must get the earlier chat.");
+    assert.ok(!(await prompts()).some((entry) => entry.text?.includes("/compact")), "The model must not get /compact.");
+    return { steerRefusal, sessionsWhileBusy, sessionsAfter: sessions(), nextPrompt: nextPrompt.slice(-600) };
+  } finally {
+    await close();
+  }
+}
+
 async function serviceCases() {
   report.fullChat = await commandInFullChat();
+  report.typedCompact = await typedCompactInBusyChat();
   const limited = "RESOURCE_EXHAUSTED (code 429): 5-hour third-party usage limit reached.";
   report.limits = [
     await limitAfterCommand(

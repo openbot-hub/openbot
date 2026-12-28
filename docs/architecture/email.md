@@ -86,7 +86,9 @@ and thread routes already take one `accountId`, so they need no change.
   Fastmail and other providers allow. An entry without `aliases` reads as no aliases. The list does
   not contain the primary address, and each address is there once (case is ignored). OpenBot does
   not verify an alias with the provider: the SMTP server can refuse a From address that it does not
-  allow, and the send then fails with the server error.
+  allow, and the send then fails with the server error. Gmail does not refuse it: it sends the email
+  from another address of the account. So OpenBot reads the sender from the Sent copy after the send
+  (see [Sender check](#sender-check)).
 - `aliasesFound` records that OpenBot looked for the aliases of the account; an entry without it
   reads as false. It stays in the store and is not in the `EmailAccount` contract. While it is false
   and Email is on, `email-aliases.ts` runs once in the background, after the account is added or
@@ -335,6 +337,11 @@ or on the joined server, also while the Email page is closed.
 The renderer controller (`src/renderer/src/features/email/email-controller.ts`) shows each own edit
 before the host answers.
 
+- A mail server answers `OK` to a move of a message number that is no longer in the folder. The host
+  looks for the messages before a move. When the server does not confirm the new numbers, it also
+  checks after the move that they left; All Mail and Starred keep their mail, so they have no second
+  check. The messages that are there move. When one is gone, the change gives `missing`; when the
+  server ignores the move, it gives `server`.
 - Flags, tags and moves change the cached lists, and the side panel counts change with them. Each
   count change is an overlay that stays on each overview load that started before the edit settled.
   A failure drops the overlay and loads the overview again.
@@ -361,6 +368,13 @@ Drafts stay in the IMAP Drafts folder of the account. OpenBot keeps no copy in S
   headers of the old one when `replyTo` is `null` or the original message is gone. It returns the new
   ref. When the old draft is gone, or its delete fails, the save still succeeds. A `replaces` ref
   outside the Drafts folder returns `missing`.
+- OpenBot saves drafts as text only. So a draft with formatting cannot be changed in OpenBot: the
+  Drafts place shows it with a note, and the reply box of its thread starts empty. Gmail adds an HTML
+  part to each draft, so `isFormattedEmailHtml` (`packages/contracts`) looks for tags and attributes
+  that the text does not keep, such as a table, a link, a picture or a `style`. An older client can
+  still save over such a draft. The host then APPENDs the text copy and does not delete the original.
+  When the host leaves out the HTML of a draft, because it is too large to read or to send to a joined
+  client, it sets `truncated`, so the draft cannot be changed.
 - `email:delete-draft` deletes a draft. A send with `draft` deletes that draft after the server
   accepts the mail.
 - The composer and the reply box save 1.5 s after the last change, and at once when they close or the
@@ -380,6 +394,28 @@ Drafts stay in the IMAP Drafts folder of the account. OpenBot keeps no copy in S
 | Sent folder | The folder with the `\Sent` role: the flag of the server, else a name that `imapflow` knows. When no folder has the role, a top-level or `INBOX` child folder named `已發送` or `已傳送` gets it (`email-folders.ts`), because `imapflow` does not know these names. |
 | Archive | The folder with the `\Archive` role. Gmail: `\All`. Else an `Archive` folder that the service makes once. |
 | Replies in a thread | A thread also reads the messages in the Sent folder whose `In-Reply-To` or `References` name the thread (the 10 newest IDs), and in Drafts for the thread view. Sent and Drafts are searched in parallel, on their own pooled clients, and a folder with no messages in the folder list is not searched. When the list gave the message IDs of all thread refs, the search starts with the read of the thread; it is done again only when the read gives other IDs. |
+
+## Sender check
+
+Gmail accepts a From address that is not in its "Send mail as" list, and replaces it with no error.
+
+- When the server is Gmail (`savesSent`) and `from` is not the address of the Gmail sign-in (the
+  username, or the primary address when the username is not an address), the send result has
+  `sentId`, the Message-ID of the email. The send result does not wait for the check, so a client
+  that goes to the background does not show a sent email as failed.
+- The client then asks `/v1/email/sent-from` (`EmailService.sentFrom`). The host looks for the
+  Message-ID in the 16 newest messages of Sent, at 0, 1, 2 and 4 s, and gives the From address of the
+  copy, or null when no copy is there. A failed look counts as no copy. The check ends after 8 s
+  (`SENDER_CHECK_TIMEOUT_MS`), also when the connection hangs.
+- The Email page and the phone show a message only when the address is another one.
+- `email_send` waits for the check. Its result names the address that Sent shows. When no copy is
+  there or the look fails, a note says that the sender is not confirmed. The email stays sent.
+  "Send, don't ask again" is saved before the check.
+- `sentId` is the sign that the host has the route. There is no capability for it, because the
+  protocol 10 list is full (`TEAM_PROTOCOL_V10_CAPABILITY_LIMIT`). An older client ignores `sentId`,
+  and an older host does not send it.
+- An alias with a domain that is not ASCII gets no check, because Sent shows the domain in another
+  form.
 
 ## Joined servers
 
@@ -878,6 +914,13 @@ The answers go through `redactMcpForAgent`, and the subject and text of a sent m
   refused send, draft mode, Email off, and the folders, tags, rules, icons and order of
   `email_mailboxes` and `email_organize`, and the signatures and templates of `email_templates`
   with a template send. It writes `.openbot-build/email-agent-tools-e2e/report.json`.
+- `scripts/email-move-e2e.ts` moves mail on a local IMAP server: old message numbers, a server that
+  ignores a move or does not confirm it, mail that arrived after the folder was opened, and the undo
+  of an archive from All Mail. It writes `.openbot-build/email-move-e2e/report.json`.
+- `scripts/email-draft-formatting-e2e.ts` saves drafts on a local IMAP server: a draft with
+  formatting stays in Drafts after a save, and a draft with plain HTML or text only is replaced. It
+  also checks which drafts the desktop and the phone let the user change. It writes
+  `.openbot-build/email-draft-formatting-e2e/report.json`.
 - `scripts/email-live-smoke.ts` drives the service against a real mailbox
   (`EMAIL_SMOKE_ADDRESS`, `EMAIL_SMOKE_PASSWORD`) and writes
   `.openbot-build/email-live-smoke/report.json`. Its step `first-sync-progress` records the

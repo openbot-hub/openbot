@@ -44,6 +44,7 @@ import { ProviderModelPicker } from "../../components/ProviderModelPicker";
 import { findModelOption, providerAccountName } from "../../components/provider-accounts";
 import { currentText, useText } from "../../text";
 import { formatUsageReset } from "../account/account-usage-view";
+import { BackupModelsCopy, type BackupModelsCopyProps } from "./BackupModelsCopy";
 import { UiBlockCard } from "./ui-blocks/UiBlockCard";
 
 export type BackupModelState = "ready" | "limit" | "unavailable";
@@ -191,6 +192,7 @@ export interface BackupModelsPageProps {
   source: BackupModelSource;
   picker?: BackupModelPicker | undefined;
   switchPercentEditable?: boolean | undefined;
+  copy?: Pick<BackupModelsCopyProps, "agentId" | "agents" | "calls"> | undefined;
   onChange: (next: AgentBackupModels | null) => void;
 }
 
@@ -448,6 +450,21 @@ export function BackupModelsPage(props: BackupModelsPageProps) {
       <Text as="p" class="agent-settings-runtime-note" variant="caption" tone="muted">
         {t("agentSettings.backupModels.note", { model: props.ownModel, name: props.agentName })}
       </Text>
+      <Show when={props.copy}>
+        {(copy) => (
+          <Show when={props.value}>
+            {(value) => (
+              <BackupModelsCopy
+                {...copy()}
+                agentName={props.agentName}
+                own={props.own}
+                ownModel={props.ownModel}
+                value={value()}
+              />
+            )}
+          </Show>
+        )}
+      </Show>
     </div>
   );
 }
@@ -461,6 +478,7 @@ export interface UsageLimitAskCardProps {
   rememberable: boolean;
   workspaceOnlyNote?: boolean | undefined;
   onSend: (option: BackupModelOption, remember: boolean) => Promise<void>;
+  onConnect?: ((trigger: HTMLElement) => void) | undefined;
   onWait: () => void | Promise<void>;
 }
 
@@ -484,6 +502,8 @@ export function UsageLimitAskCard(props: UsageLimitAskCardProps) {
       return reset
         ? t("chat.usageLimit.channelBodyReset", { name, reset })
         : t("chat.usageLimit.channelBody", { name });
+    if (props.onConnect)
+      return reset ? t("chat.usageLimit.connectBodyReset", { reset }) : t("chat.usageLimit.connectBody");
     return reset ? t("chat.usageLimit.bodyReset", { reset }) : t("chat.usageLimit.body");
   };
   async function send(option: BackupModelOption): Promise<void> {
@@ -527,6 +547,13 @@ export function UsageLimitAskCard(props: UsageLimitAskCardProps) {
           <Button type="button" variant="ghost" size="sm" disabled={sending()} onClick={() => void wait()}>
             {t("chat.usageLimit.wait")}
           </Button>
+          <Show when={props.onConnect}>
+            {(connect) => (
+              <Button type="button" size="sm" onClick={(event) => connect()(event.currentTarget)}>
+                {t("chat.usageLimit.connect")}
+              </Button>
+            )}
+          </Show>
           <Show when={picked()}>
             {(option) => (
               <Button type="button" size="sm" disabled={sending()} onClick={() => void send(option())}>

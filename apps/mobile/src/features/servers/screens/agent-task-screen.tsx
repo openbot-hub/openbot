@@ -559,7 +559,12 @@ function AgentTaskChat({
     setSelectingMessageId((current) => (current === message.id ? null : message.id));
   }, []);
   const dismissSelection = useCallback(() => setSelectingMessageId(null), []);
-  const attachments = useChatAttachments([], undefined, () => readWorkspace().attachmentSupport(serverId));
+  const attachments = useChatAttachments(
+    [],
+    undefined,
+    () => readWorkspace().attachmentSupport(serverId),
+    () => readWorkspace().attachmentLimit(serverId),
+  );
   const menuProgress = useSharedValue(0);
   const [awaitingTurn, setAwaitingTurn] = useState(false);
   const ready = isDraft || Boolean(openedConversation);
@@ -662,9 +667,10 @@ function AgentTaskChat({
     const files = filesAllowed ? attachments.items : [];
     if ((!text && files.length === 0) || !canSend || (sending && (isDraft || files.length > 0))) return false;
     if (answersQuestion && files.length === 0 && questionForm.disabled) return false;
-    if (files.length > INPUT_LIMITS.attachments) {
+    const limit = attachments.limit();
+    if (files.length > limit) {
       void haptics.notification("error");
-      setSendError(t("mobile.chat.attachment.limit", { limit: INPUT_LIMITS.attachments }));
+      setSendError(t("mobile.chat.attachment.limit", { limit }));
       return false;
     }
     setDraft("");
@@ -966,6 +972,7 @@ function AgentTaskChat({
           catchingUp={catchingUp}
           appActive={appActive}
           activeTurnId={activeTurnId}
+          outsideMainChat
           questionForm={questionForm.messageId ? questionForm : undefined}
           activityAccessory={taskNotes}
           approvals={approvals}

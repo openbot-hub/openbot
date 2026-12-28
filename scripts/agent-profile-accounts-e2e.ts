@@ -3,8 +3,9 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type AgentSummary, usageReadingEvent } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, type AgentEvent, type AgentSummary, usageReadingEvent } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
+import { sourceText } from "@openbot/i18n/source";
 import type { z } from "zod";
 import type {
   createAgentToolSchema,
@@ -33,6 +34,12 @@ const accountsRoot = join(root, "provider-accounts");
 const sharedLoginFile = join(root, "own-login-is-team-b");
 const fakeCodex = join(root, "codex");
 const fakeGrok = join(root, "bin", "grok");
+const fakePi = join(root, "bin", "pi");
+const fakeHermes = join(root, "bin", "hermes");
+const hermesLog = join(root, "hermes.jsonl");
+const hermesBroken = join(root, "hermes-is-broken");
+const hermesHangs = join(root, "hermes-hangs");
+const hermesSlowVersion = join(root, "hermes-version-is-slow");
 const fakeLog = join(root, "codex.jsonl");
 const releaseFile = join(root, "release-held-turn");
 
@@ -40,6 +47,8 @@ process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
 process.env.OPENBOT_GROK_PATH = fakeGrok;
+process.env.OPENBOT_PI_PATH = fakePi;
+process.env.OPENBOT_HERMES_PATH = fakeHermes;
 mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
@@ -57,6 +66,7 @@ const MODEL = "gpt-6-luna";
 const OTHER_MODEL = "gpt-6-sol";
 const ACCOUNT_MODEL = "gpt-6.1-sol";
 const GROK_MODEL = "grok-4.6";
+const RUNNING_PROVIDERS: readonly string[] = ["codex", "grok", "pi", "deepseek"];
 const MEMBER = { id: "member-remote", name: "Sam" };
 const RESETS_AT = Math.floor(Date.now() / 1_000) + 7_200;
 const OWN_LIMITS = {
@@ -148,6 +158,7 @@ interface ProfileToolBody {
     models?: { id: string }[];
     omittedModels?: number;
     turnedOffModels?: { models: string[]; omittedModels?: number; reason: string };
+    accountsNote?: string;
     accounts?: { id: string; label: string | null; state: string; models?: { id: string }[] }[];
   }[];
   model?: string;
@@ -156,6 +167,7 @@ interface ProfileToolBody {
   backupModels?: { automatic: boolean; order: ChoiceBody[] } | null;
   usageLimitReturn?: unknown;
   note?: string;
+  unavailableProviders?: { provider: string; state: string }[];
   customProviders?: {
     settings: string;
     endpoints: { id: string; name: string; provider: string; models: string[]; message?: string }[];
@@ -192,6 +204,12 @@ const pass = makePass(report.checks);
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 await installFakeAgent(fakeGrok, "grok-settings-hang", {});
+await installFakeAgent(fakeHermes, "paused-hermes", {
+  FAKE_LOG: hermesLog,
+  FAKE_BROKEN: hermesBroken,
+  FAKE_HANGS: hermesHangs,
+  FAKE_SLOW_VERSION: hermesSlowVersion,
+});
 const accounts = new ProviderAccountStore(join(userData, "openbot-provider-accounts-v1.json"), accountsRoot);
 await runCauseEffect(accounts.load());
 const second = await runCauseEffect(accounts.create("codex"));
@@ -208,8 +226,12 @@ const agents = new AgentService({
   browser: idleAgentBrowser,
   providerAccounts: accounts,
   preferredProvider: "codex",
-  offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex" && provider !== "grok"),
-  credentials: { ...NO_PROVIDER_CREDENTIALS, customProviders: () => [ENDPOINT] },
+  offProviders: AGENT_PROVIDERS.filter((provider) => !RUNNING_PROVIDERS.includes(provider)),
+  credentials: {
+    ...NO_PROVIDER_CREDENTIALS,
+    apiKey: (provider) => (provider === "deepseek" ? "sk-deepseek-e2e-key" : null),
+    customProviders: () => [ENDPOINT],
+  },
   hiddenModels: (provider) => (provider === "codex" ? turnedOff : undefined),
   personCanAdminister: (personId) => personId !== MEMBER.id,
   channelRemotePerson: (personId) => personId === MEMBER.id,
@@ -310,6 +332,11 @@ try {
     listed.text,
   );
   pass(
+    "list_models says that an account row leaves out the provider's own models",
+    Boolean(codexModels(listed)?.accountsNote) && !listed.text.includes('"modelsNotRead":true'),
+    listed.text,
+  );
+  pass(
     "list_models has no account email or folder",
     !listed.text.includes("@") &&
       !listed.text.includes("redacted") &&
@@ -381,6 +408,11 @@ try {
     cardsBefore.every(({ reading }) => reading.limits.every((limit) => limit.accountId !== second.id)),
     JSON.stringify(cardsBefore),
   );
+  pass(
+    "a card says that it leaves accounts out only when the person who asked can read more accounts",
+    cardsBefore[0]?.reading.accountsLeftOut === true && cardsBefore[1]?.reading.accountsLeftOut === undefined,
+    JSON.stringify(cardsBefore),
+  );
   await callTool("read usage twice in one turn", coordinator.id, "read_usage", { __calls: 2 });
   const cardsAfterTwoReads = await usageCards();
   pass("two reads in one turn keep one card", cardsAfterTwoReads.length === 3, JSON.stringify(cardsAfterTwoReads));
@@ -418,6 +450,7 @@ try {
     "a card in a chat that no member can see has every account, and the agent does not list them again",
     privateCard?.reading.limits.some((limit) => limit.accountId === second.id && limit.primary?.usedPercent === 91) ===
       true &&
+      privateCard?.reading.accountsLeftOut === undefined &&
       privateUsage.text.includes("on a card") &&
       !usage.text.includes("on a card"),
     JSON.stringify(privateCard),
@@ -519,6 +552,113 @@ try {
     !listedAll.text.includes(ENDPOINT.baseUrl) && !listedAll.text.includes(ENDPOINT.apiKey),
     listedAll.text,
   );
+
+  const providerState = (id: string) => agents.getStatus().providers?.find((row) => row.id === id)?.state;
+  const beforeInstall = await callTool("list DeepSeek before Pi is installed", coordinator.id, "list_models", {
+    provider: "deepseek",
+  });
+  pass(
+    "list_models says that DeepSeek is not installed while the Pi CLI is missing",
+    beforeInstall.body?.unavailableProviders?.[0]?.state === "not-installed" && providerState("pi") === "not-installed",
+    beforeInstall.text,
+  );
+  await installFakeAgent(fakePi, "pi-models", { FAKE_LIST_MS: "300" });
+  const afterInstall = await callTool("list DeepSeek after Pi is installed", coordinator.id, "list_models", {
+    provider: "deepseek",
+  });
+  pass(
+    "list_models finds a CLI that was installed while OpenBot runs, and waits for its models",
+    afterInstall.body?.providers?.[0]?.models?.[0]?.id === "deepseek-flash" && providerState("pi") === "not-installed",
+    afterInstall.text,
+  );
+  const piBackup = await callTool("back up to Pi without a list", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    backupModels: { automatic: true, order: [{ provider: "pi", model: "local/small" }] },
+  });
+  pass(
+    "update_profile finds the CLI of a backup model that was installed while OpenBot runs",
+    piBackup.success &&
+      storedAgent(worker.id).backupModels?.order[0]?.provider === "pi" &&
+      providerState("pi") === "available",
+    piBackup.text,
+  );
+
+  const hermesStarts = () => readJsonLines<{ event: string }>(hermesLog).length;
+  const hermesRow = () => agents.getStatus().providers?.find((row) => row.id === "hermes");
+  const paused = sourceText("error.provider.startPaused", { provider: "Hermes" });
+  const pauseHermes = async () => {
+    await writeFile(hermesBroken, "");
+    await runCauseEffect(agents.setProviderOn("hermes", true));
+    await waitFor("the first Hermes start to fail", () => hermesRow()?.state === "error");
+    for (let check = 0; check < 2; check += 1) await runCauseEffect(agents.refreshProviders({ automatic: true }));
+    assert.equal(hermesRow()?.message, paused);
+  };
+  const listHermes = (name: string) => callTool(name, coordinator.id, "list_models", { provider: "hermes" });
+  const alerts: string[] = [];
+  const noteAlert = (event: AgentEvent) => {
+    if (event.type === "error") alerts.push(event.code);
+  };
+  await pauseHermes();
+  await rm(hermesBroken);
+  const recovered = await listHermes("list Hermes after it works again");
+  pass(
+    "list_models starts a provider that OpenBot paused after failed starts, and waits for its models",
+    recovered.body?.providers?.[0]?.models?.[0]?.id === "custom:scripted" && hermesRow()?.state === "available",
+    recovered.text,
+  );
+  await runCauseEffect(agents.setProviderOn("hermes", false));
+  await pauseHermes();
+  const startsBefore = hermesStarts();
+  agents.on("event", noteAlert);
+  const stillBroken = await listHermes("list Hermes while it does not start");
+  const askedAgain = await listHermes("list Hermes again at once");
+  agents.off("event", noteAlert);
+  pass(
+    "list_models tries a paused provider that stays broken one time, with no alert and no new try at once",
+    hermesStarts() === startsBefore + 1 &&
+      alerts.length === 0 &&
+      [stillBroken, askedAgain].every(({ body }) => body?.unavailableProviders?.[0]?.state === "error") &&
+      hermesRow()?.message === paused,
+    JSON.stringify({ starts: hermesStarts() - startsBefore, alerts, answer: askedAgain.text }),
+  );
+  const askWhileHermesHangs = async (name: string) => {
+    await pauseHermes();
+    await rm(hermesBroken);
+    await writeFile(hermesHangs, "");
+    const starts = hermesStarts();
+    const answer = listHermes(name);
+    await waitFor("the hanging Hermes start", () => hermesStarts() > starts);
+    await rm(hermesHangs);
+    return { answer };
+  };
+  await runCauseEffect(agents.setProviderOn("hermes", false));
+  const turnedOffWhileAsked = await askWhileHermesHangs("list Hermes while it hangs and is turned off");
+  await runCauseEffect(agents.setProviderOn("hermes", false));
+  await turnedOffWhileAsked.answer;
+  pass("The user can turn a provider off while an agent's start of it hangs", hermesRow()?.off === true);
+  await pauseHermes();
+  await writeFile(hermesSlowVersion, "");
+  const startsBeforeVersion = hermesStarts();
+  const slowVersion = listHermes("list Hermes while its version is slow and it is turned off");
+  await waitFor("the slow version read", () => hermesRow()?.state === "checking");
+  await runCauseEffect(agents.setProviderOn("hermes", false));
+  await slowVersion;
+  await rm(hermesSlowVersion);
+  pass(
+    "The user can turn a provider off while an agent's start of it reads the version",
+    hermesRow()?.off === true && hermesStarts() === startsBeforeVersion,
+    JSON.stringify({ row: hermesRow(), starts: hermesStarts() - startsBeforeVersion }),
+  );
+  const refreshedWhileAsked = await askWhileHermesHangs("list Hermes while it hangs and is refreshed");
+  await runCauseEffect(agents.refreshProviders({ automatic: false }));
+  const refreshedRow = hermesRow();
+  await refreshedWhileAsked.answer;
+  pass(
+    "A refresh by the user finds a repaired provider while an agent's start of it hangs",
+    refreshedRow?.state === "available",
+    JSON.stringify(refreshedRow),
+  );
+  await runCauseEffect(agents.setProviderOn("hermes", false));
 
   const updated = await callTool("set account and backups", coordinator.id, "update_profile", {
     agentId: worker.id,

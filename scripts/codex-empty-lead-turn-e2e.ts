@@ -66,7 +66,8 @@ type FakeCall =
       tool: "send_message";
       arguments: { recipientAgentIds: string[]; text: string; expectsReply: boolean; replyToMessageId?: string };
     }
-  | { tool: "send_to_channel"; arguments: { channelId: string; text: string; recipientAgentIds: string[] } };
+  | { tool: "send_to_channel"; arguments: { channelId: string; text: string; recipientAgentIds: string[] } }
+  | { tool: "start_task"; arguments: { title: string; brief: string } };
 
 const calls = (...items: FakeCall[]) => `<<CALLS${JSON.stringify(items)}CALLS>>`;
 
@@ -196,6 +197,16 @@ const decide = (text, model) => {
   const refusal = [...text.matchAll(/--- collaborator message ---\\nTEAMMATE-REFUSED (.+)/g)].at(-1);
   if (refusal) return { kind: "refused", calls: [], empty: false, fail: true, error: JSON.parse(refusal[1]), reply: "" };
   if (text.includes(${JSON.stringify(THREAD_TITLE_MARKER)})) return { kind: "title", calls: [], empty: false, reply: '{"title":"Work"}' };
+  const batchDone = /BATCH-DONE mode:([a-z-]+) (\\d)/.exec(text);
+  if (batchDone) {
+    const [, mode, batch] = batchDone;
+    if (!text.includes("--- routine task ---") || !text.includes("BATCH-RULES mode:" + mode)) return { kind: "report", mode, calls: [{ tool: "routine_no_update", arguments: {} }], empty: true, reply: "" };
+    if (batch === "3") return { kind: "chat", mode, calls: [], empty: false, reply: "All batches are done." };
+    const next = "BATCH-START mode:" + mode + " " + (Number(batch) + 1);
+    return { kind: "start", mode, calls: [{ tool: "start_task", arguments: { title: next, brief: next } }], empty: false, reply: "Batch " + batch + " is done." };
+  }
+  const batchStart = text.includes("BATCH-RULES") ? null : /BATCH-START mode:([a-z-]+ \\d)/.exec(text);
+  if (batchStart) return { kind: "chat", calls: [], empty: false, reply: "BATCH-DONE mode:" + batchStart[1] };
   const wake = /WAIT-CHECK mode:([a-z-]+)/.exec(text);
   if (wake) {
     const mode = wake[1];
@@ -293,6 +304,7 @@ const decide = (text, model) => {
     case "turn/start": {
       const turnId = "turn-" + process.pid + "-" + (++turns);
       const text = inputText(message);
+      if (text.includes("mode:channel-start-refused")) return write({ id: message.id, error: { code: -32600, message: "The start was refused." } });
       const turn = { threadId: params.threadId, turnId, ...decide(text, params.model) };
       if (turn.kind !== "title") log({ turnId, model: params.model, kind: turn.kind, mode: turn.mode ?? null, empty: turn.empty, repeatFraming: text.includes("already sent you a result for it"), emptyNote: text.includes(EMPTY_NOTE), quietHint: turn.quietHint, shownHint: turn.shownHint, shownNote: turn.shownNote });
       startTurn(message, turnId);
@@ -845,6 +857,12 @@ async function stepsInChannel(leadId: string, mode: string, from: "person" | "ro
   return {
     task,
     stoppedWork: () => agents.channels.store.list(person.id).find((item) => item.id === channelId)?.stoppedWork,
+    failedWork: () => agents.channels.store.list(person.id).find((item) => item.id === channelId)?.failedWork,
+    startErrors: () =>
+      events
+        .slice(since)
+        .filter((event) => event.type === "error" && event.code === "delivery_start_failed" && event.agentId === leadId)
+        .length,
     resume: (taskId: string) =>
       command({ type: "resume", operationId: randomUUID(), channelId, taskId, recipientAgentId: null }),
     runs: (turnMode = mode) => fakeTurns().filter((turn) => turn.mode === turnMode).length,
@@ -1026,6 +1044,52 @@ async function askChannelFromRoutine(
     reports: mainChat.filter((message) => message.author === "assistant" && message.text === "Team done.").length,
     inThread: inThread.length,
     files: inThread.flatMap((message) => message.attachments?.map((attachment) => attachment.name) ?? []),
+    errors: errorsFor(leadId, since),
+  };
+}
+
+async function startBatchesFromRoutine(leadId: string, runIn: "chat" | "thread") {
+  const mode = `routine-batches-${runIn}`;
+  const since = events.length;
+  const first = `BATCH-START mode:${mode} 1`;
+  const routine = agents.createRoutine({
+    agentId: leadId,
+    name: "Work in batches",
+    instruction: `BATCH-RULES mode:${mode} Do 3 batches, one task for each. ${calls({
+      tool: "start_task",
+      arguments: { title: first, brief: first },
+    })}`,
+    active: false,
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "09:00" },
+    runIn,
+  });
+  await runCauseEffect(agents.testRoutine({ agentId: leadId, routineId: routine.id }));
+  const thread = () => agents.listTasks(leadId).tasks.find((task) => task.routineId === routine.id);
+  const threadMessages = () => {
+    const task = thread();
+    return task ? agents.readTask(leadId, task.id).messages : [];
+  };
+  const answersIn = (messages: readonly ConversationMessage[]) =>
+    messages
+      .filter((message) => message.author === "assistant" && message.text.includes("done."))
+      .map(({ text }) => text);
+  await waitFor("the last batch or a lost report", () =>
+    fakeTurns().some((turn) => turn.mode === mode && (turn.kind === "report" || turn.kind === "chat")),
+  );
+  await waitFor(
+    "the routine thread to close",
+    () =>
+      thread()?.state === "closed" && agents.listQueue(leadId).deliveries.every((delivery) => ended(delivery.status)),
+  );
+  const main = await waitFor("the reports in the main chat", async () => {
+    const { messages } = await runCauseEffect(agents.readConversation(leadId));
+    return runIn === "thread" || answersIn(messages).includes("All batches are done.") ? messages : null;
+  });
+  return {
+    inThread: answersIn(threadMessages()),
+    inMainChat: answersIn(main),
+    rawInMainChat: main.filter((message) => message.text.includes("BATCH-DONE")).length,
     errors: errorsFor(leadId, since),
   };
 }
@@ -1632,6 +1696,52 @@ try {
     assert.deepEqual(outcome.status, ["completed"]);
     assert.deepEqual(outcome.errors, []);
     return outcome;
+  });
+
+  for (const runIn of ["thread", "chat"] as const)
+    await check(
+      `a task report comes back to the routine that started the task, with its report in "${runIn}" (#43118)`,
+      async () => {
+        const lead = await createAgent(`Batches ${runIn}`);
+        const answers = ["Batch 1 is done.", "Batch 2 is done.", "All batches are done."];
+        const outcome = await startBatchesFromRoutine(lead.id, runIn);
+        assert.deepEqual(outcome, {
+          inThread: answers,
+          inMainChat: runIn === "chat" ? answers : [],
+          rawInMainChat: 0,
+          errors: [],
+        });
+        return outcome;
+      },
+    );
+
+  await check("the task report of a workflow step in its own thread goes to the main chat (#43118)", async () => {
+    const lead = await createAgent("Workflow batches");
+    const brief = "BATCH-START mode:workflow-step 1";
+    await runCauseEffect(
+      agents.enqueueRoutineHandoff({
+        run: {
+          id: randomUUID(),
+          routineId: "workflow-e2e",
+          routineName: "Flow",
+          scheduledFor: new Date().toISOString(),
+        },
+        agentId: lead.id,
+        text: `BATCH-RULES mode:workflow-step ${calls({ tool: "start_task", arguments: { title: brief, brief } })}`,
+        inThread: true,
+        idempotencyKey: "workflow-batches",
+      }),
+    );
+    const report = await waitFor("the task report", () =>
+      fakeTurns().find((turn) => turn.kind === "report" && turn.mode === "workflow-step"),
+    );
+    await waitFor("the lead to be idle", () => agents.listQueue(lead.id).deliveries.every((d) => ended(d.status)));
+    const { messages } = await runCauseEffect(agents.readConversation(lead.id));
+    const shown = messages.filter(
+      (message) => message.author === "assistant" && message.text === "BATCH-DONE mode:workflow-step 1",
+    ).length;
+    assert.equal(shown, 1, "The main chat shows the answer of the task.");
+    return { turnId: report.turnId, shown };
   });
 
   for (const [runIn, reports] of [
@@ -2481,6 +2591,21 @@ try {
     assert.equal(outcome.delivery, "failed", JSON.stringify(outcome));
     assert.ok(outcome.errors.includes(NO_ANSWER), JSON.stringify(outcome));
     return outcome;
+  });
+
+  await check("in a channel, work that cannot start notifies one time, with the start error (#39644)", async () => {
+    let reported = 0;
+    const count = () => {
+      reported += 1;
+    };
+    agents.on("channelWorkFailed", count);
+    const channel = await stepsInChannel(lead.id, "channel-start-refused", "person");
+    const failed = await channel.task(lead.id, "failed");
+    await waitFor("the start error", () => channel.startErrors() > 0);
+    agents.off("channelWorkFailed", count);
+    const outcome = { startErrors: channel.startErrors(), reported, failedWork: channel.failedWork() ?? null };
+    assert.deepEqual(outcome, { startErrors: 1, reported: 0, failedWork: null }, JSON.stringify(outcome));
+    return { ...outcome, error: failed.error };
   });
 
   await check("in a channel, work stops and is marked when the provider does not come back (#6741)", async () => {
