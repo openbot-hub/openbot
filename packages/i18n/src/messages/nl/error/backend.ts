@@ -576,6 +576,12 @@ export const messages = {
     "De titel of tekst van de pagina is leeg of te lang, of de bronnen of routine zijn ongeldig.",
   "error.backend.dashboardPageMasked":
     "OpenBot verbergt geheimen wanneer het een pagina toont en zou een deel van de tekst in {field} verbergen op regel {line}, teken {column}. Daar kan een opgeslagen wachtwoord, pincode of sleutel deel zijn van een woord of een kleur, of kan een veld een geheime naam hebben zoals key. Wijzig dat deel en schrijf de pagina daarna opnieuw.",
+  "error.backend.dashboardPageSavedValue":
+    "OpenBot verbergt geheimen wanneer het een pagina toont en zou een deel van de tekst in {field} verbergen op regel {line}, teken {column}. Een wachtwoord, pincode of sleutel die in OpenBot is opgeslagen, komt daar overeen, ook als het maar een deel van een getal, een woord of een kleur is. Is het een deel van een woord of een kleur, gebruik dan een andere en schrijf de pagina daarna opnieuw. Zijn het gegevens, schrijf ze dan niet in een andere vorm om deze controle te omzeilen: vertel de gebruiker welke regel overeenkomt met een opgeslagen waarde, zonder de waarde te noemen.",
+  "error.backend.dashboardPageSecretName":
+    "OpenBot verbergt geheimen wanneer het een pagina toont en zou een deel van de tekst in {field} verbergen op regel {line}, teken {column}. De tekst daar lijkt op een geheim: een veld heeft een naam zoals key, token of password, of een woord heeft de vorm van een API-sleutel. Hernoem dat veld of wijzig dat woord en schrijf de pagina daarna opnieuw.",
+  "error.backend.dashboardPageUnreadableList":
+    "OpenBot controleert een pagina op geheimen voordat het die opslaat en kan de lijst of het object in de tekst van {field} op regel {line}, teken {column} niet lezen. Daar is geen geheim gevonden, maar het is geen geldige JSON, bijvoorbeeld door een extra komma, een ontbrekend haakje of een variabele. Schrijf de hele lijst als geldige JSON en schrijf de pagina daarna opnieuw.",
   "error.backend.workflowFolderLimit": "Een server kan maximaal {limit} workflowmappen hebben.",
   "error.backend.workflowFolderPlacementLimit": "Er staan te veel workflows in mappen.",
   "error.backend.sectionNameDuplicate": "Namen van secties moeten uniek zijn.",

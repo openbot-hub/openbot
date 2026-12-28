@@ -485,6 +485,12 @@ export const messages = {
   "error.backend.dashboardPageContent": "页面标题或正文为空或过长，或者其来源或例行任务无效。",
   "error.backend.dashboardPageMasked":
     "OpenBot 显示页面时会隐藏密钥，{field} 文本中第 {line} 行第 {column} 个字符处的一部分会被隐藏。那里可能有已保存的密码、PIN 或密钥是某个单词或颜色的一部分，或者某个字段的名称是 key 这样的机密名称。请修改该部分，然后重新写入页面。",
+  "error.backend.dashboardPageSavedValue":
+    "OpenBot 显示页面时会隐藏密钥，{field} 文本中第 {line} 行第 {column} 个字符处的一部分会被隐藏。那里与 OpenBot 中保存的密码、PIN 或密钥匹配，即使它只是某个数字、单词或颜色的一部分。如果它是单词或颜色的一部分，请换用其他单词或颜色，然后重新写入页面。如果它是数据，请勿换一种形式书写来绕过此检查：请告诉用户哪一行与已保存的值匹配，但不要说出该值。",
+  "error.backend.dashboardPageSecretName":
+    "OpenBot 显示页面时会隐藏密钥，{field} 文本中第 {line} 行第 {column} 个字符处的一部分会被隐藏。那里的文本看起来像机密信息：某个字段的名称是 key、token 或 password 之类，或者某个单词具有 API 密钥的格式。请重命名该字段或修改该单词，然后重新写入页面。",
+  "error.backend.dashboardPageUnreadableList":
+    "OpenBot 在保存页面前会检查其中是否有机密信息，但无法读取 {field} 文本中第 {line} 行第 {column} 个字符处的列表或对象。那里没有发现机密信息，但它不是有效的 JSON，例如有多余的逗号、缺少括号或包含变量。请将整个列表写成有效的 JSON，然后重新写入页面。",
   "error.backend.workflowFolderLimit": "一台服务器最多可有 {limit} 个工作流文件夹。",
   "error.backend.workflowFolderPlacementLimit": "文件夹中的工作流过多。",
   "error.backend.sectionNameDuplicate": "分区名称不能重复。",

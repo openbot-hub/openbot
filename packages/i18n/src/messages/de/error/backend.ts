@@ -594,6 +594,12 @@ export const messages = {
     "Titel oder Text der Seite ist leer oder zu lang, oder ihre Quellen oder Routine sind ungültig.",
   "error.backend.dashboardPageMasked":
     "OpenBot verbirgt Geheimnisse, wenn es eine Seite zeigt, und würde einen Teil von {field} in Zeile {line}, Zeichen {column} verbergen. Dort kann ein gespeichertes Passwort, eine PIN oder ein Schlüssel Teil eines Wortes oder einer Farbe sein, oder ein Feld hat dort einen geheimen Namen wie key. Ändere diese Stelle und schreibe die Seite dann erneut.",
+  "error.backend.dashboardPageSavedValue":
+    "OpenBot verbirgt Geheimnisse, wenn es eine Seite zeigt, und würde einen Teil von {field} in Zeile {line}, Zeichen {column} verbergen. Dort passt ein in OpenBot gespeichertes Passwort, eine PIN oder ein Schlüssel, auch wenn es nur Teil einer Zahl, eines Wortes oder einer Farbe ist. Ist es Teil eines Wortes oder einer Farbe, verwende ein anderes Wort oder eine andere Farbe und schreibe die Seite dann erneut. Gehört es zu den Daten, schreibe es nicht in anderer Form, um diese Prüfung zu umgehen: Sage dem Nutzer, welche Zeile zu einem gespeicherten Wert passt, ohne den Wert zu nennen.",
+  "error.backend.dashboardPageSecretName":
+    "OpenBot verbirgt Geheimnisse, wenn es eine Seite zeigt, und würde einen Teil von {field} in Zeile {line}, Zeichen {column} verbergen. Der Text dort sieht wie ein Geheimnis aus: Ein Feld hat einen Namen wie key, token oder password, oder ein Wort hat das Format eines API-Schlüssels. Benenne das Feld um oder ändere das Wort und schreibe die Seite dann erneut.",
+  "error.backend.dashboardPageUnreadableList":
+    "OpenBot prüft eine Seite vor dem Speichern auf Geheimnisse und kann die Liste oder das Objekt in {field} in Zeile {line}, Zeichen {column} nicht lesen. Dort wurde kein Geheimnis gefunden, aber es ist kein gültiges JSON, zum Beispiel wegen eines überzähligen Kommas, einer fehlenden Klammer oder einer Variablen. Schreibe die ganze Liste als gültiges JSON und schreibe die Seite dann erneut.",
   "error.backend.workflowFolderLimit": "Ein Server kann bis zu {limit} Workflow-Ordner haben.",
   "error.backend.workflowFolderPlacementLimit": "In den Ordnern sind zu viele Workflows.",
   "error.backend.sectionNameDuplicate": "Abschnittsnamen müssen eindeutig sein.",

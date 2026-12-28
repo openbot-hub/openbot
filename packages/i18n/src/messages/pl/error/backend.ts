@@ -558,6 +558,12 @@ export const messages = {
     "Tytuł lub tekst strony jest pusty albo za długi, albo jej źródła lub rutyna są nieprawidłowe.",
   "error.backend.dashboardPageMasked":
     "OpenBot ukrywa sekrety, gdy pokazuje stronę, i ukryłby część tekstu {field} w wierszu {line}, znak {column}. W tym miejscu zapisane hasło, PIN lub klucz może być częścią słowa lub koloru albo pole może mieć tajną nazwę, na przykład key. Zmień ten fragment, a potem zapisz stronę ponownie.",
+  "error.backend.dashboardPageSavedValue":
+    "OpenBot ukrywa sekrety, gdy pokazuje stronę, i ukryłby część tekstu {field} w wierszu {line}, znak {column}. W tym miejscu pasuje hasło, PIN lub klucz zapisany w OpenBot, nawet jeśli jest tylko częścią liczby, słowa lub koloru. Jeśli to część słowa lub koloru, użyj innego, a potem zapisz stronę ponownie. Jeśli to dane, nie zapisuj ich w innej formie, aby ominąć to sprawdzenie: powiedz użytkownikowi, który wiersz pasuje do zapisanej wartości, bez podawania tej wartości.",
+  "error.backend.dashboardPageSecretName":
+    "OpenBot ukrywa sekrety, gdy pokazuje stronę, i ukryłby część tekstu {field} w wierszu {line}, znak {column}. Tekst w tym miejscu wygląda jak sekret: pole ma nazwę taką jak key, token lub password albo słowo ma format klucza API. Zmień nazwę tego pola lub to słowo, a potem zapisz stronę ponownie.",
+  "error.backend.dashboardPageUnreadableList":
+    "OpenBot sprawdza przed zapisaniem, czy na stronie są sekrety, i nie może odczytać listy lub obiektu w tekście {field} w wierszu {line}, znak {column}. Nie znaleziono tam sekretu, ale to nie jest poprawny JSON, na przykład z powodu zbędnego przecinka, brakującego nawiasu lub zmiennej. Zapisz całą listę jako poprawny JSON, a potem zapisz stronę ponownie.",
   "error.backend.workflowFolderLimit": "Serwer może mieć maksymalnie {limit} folderów przepływów pracy.",
   "error.backend.workflowFolderPlacementLimit": "W folderach jest za dużo przepływów pracy.",
   "error.backend.sectionNameDuplicate": "Nazwy sekcji muszą być unikalne.",

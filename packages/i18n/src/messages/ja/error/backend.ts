@@ -576,6 +576,12 @@ export const messages = {
     "ページのタイトルまたは本文が空か長すぎます。または、ソースかルーティンが無効です。",
   "error.backend.dashboardPageMasked":
     "OpenBot はページを表示するときにシークレットを隠すため、{field} のテキストの {line} 行目 {column} 文字目からの部分が隠されます。そこでは、保存したパスワード、PIN、またはキーが単語や色の一部になっているか、フィールドに key などのシークレット名が付いている可能性があります。その部分を変更してから、ページをもう一度書き込んでください。",
+  "error.backend.dashboardPageSavedValue":
+    "OpenBot はページを表示するときにシークレットを隠すため、{field} のテキストの {line} 行目 {column} 文字目からの部分が隠されます。そこは、OpenBot に保存したパスワード、PIN、またはキーと一致しています。数字、単語、色の一部だけの場合もあります。単語や色の一部であれば、別のものに変えてから、ページをもう一度書き込んでください。データであれば、この確認を避けるために別の形で書かないでください。保存した値と一致する行をユーザーに伝え、値そのものは伝えないでください。",
+  "error.backend.dashboardPageSecretName":
+    "OpenBot はページを表示するときにシークレットを隠すため、{field} のテキストの {line} 行目 {column} 文字目からの部分が隠されます。そこのテキストはシークレットのように見えます。フィールドに key、token、password などの名前が付いているか、単語が API キーの形式になっています。そのフィールドの名前か単語を変更してから、ページをもう一度書き込んでください。",
+  "error.backend.dashboardPageUnreadableList":
+    "OpenBot はページを保存する前にシークレットがないか確認しますが、{field} のテキストの {line} 行目 {column} 文字目にあるリストまたはオブジェクトを読み取れません。そこにシークレットは見つかりませんでしたが、余分なコンマ、足りない括弧、変数などのため、有効な JSON ではありません。リスト全体を有効な JSON で書いてから、ページをもう一度書き込んでください。",
   "error.backend.workflowFolderLimit": "1 つのサーバーに置けるワークフローのフォルダーは {limit} 個までです。",
   "error.backend.workflowFolderPlacementLimit": "フォルダー内のワークフローが多すぎます。",
   "error.backend.sectionNameDuplicate": "セクション名は重複しないようにしてください。",

@@ -573,6 +573,12 @@ export const messages = {
     "El título o el texto de la página está vacío o es demasiado largo, o sus fuentes o su rutina no son válidas.",
   "error.backend.dashboardPageMasked":
     "OpenBot oculta los secretos cuando muestra una página y ocultaría parte del texto de {field} en la línea {line}, carácter {column}. Allí, una contraseña, un PIN o una clave guardados pueden formar parte de una palabra o de un color, o un campo puede tener un nombre secreto como key. Cambia esa parte y vuelve a escribir la página.",
+  "error.backend.dashboardPageSavedValue":
+    "OpenBot oculta los secretos cuando muestra una página y ocultaría parte del texto de {field} en la línea {line}, carácter {column}. Allí coincide una contraseña, un PIN o una clave guardados en OpenBot, aunque solo sea parte de un número, una palabra o un color. Si es parte de una palabra o de un color, usa otro y vuelve a escribir la página. Si son datos, no los escribas de otra forma para evitar esta comprobación: dile al usuario qué línea coincide con un valor guardado, sin decir el valor.",
+  "error.backend.dashboardPageSecretName":
+    "OpenBot oculta los secretos cuando muestra una página y ocultaría parte del texto de {field} en la línea {line}, carácter {column}. El texto de allí parece un secreto: un campo tiene un nombre como key, token o password, o una palabra tiene el formato de una clave de API. Cambia el nombre de ese campo o esa palabra y vuelve a escribir la página.",
+  "error.backend.dashboardPageUnreadableList":
+    "OpenBot busca secretos en una página antes de guardarla y no puede leer la lista o el objeto del texto de {field} en la línea {line}, carácter {column}. No se encontró ningún secreto allí, pero no es JSON válido, por ejemplo, por una coma de más, un corchete que falta o una variable. Escribe la lista completa como JSON válido y vuelve a escribir la página.",
   "error.backend.workflowFolderLimit": "Un servidor puede tener hasta {limit} carpetas de flujos de trabajo.",
   "error.backend.workflowFolderPlacementLimit": "Hay demasiados flujos de trabajo en las carpetas.",
   "error.backend.sectionNameDuplicate": "Los nombres de las secciones deben ser únicos.",

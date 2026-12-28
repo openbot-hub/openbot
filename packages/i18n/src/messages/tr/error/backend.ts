@@ -548,6 +548,12 @@ export const messages = {
     "Sayfanın başlığı veya metni boş ya da çok uzun ya da kaynakları veya rutini geçersiz.",
   "error.backend.dashboardPageMasked":
     "OpenBot bir sayfayı gösterirken gizli bilgileri gizler ve {field} metninin {line}. satır, {column}. karakterindeki bir kısmını gizlerdi. Orada kayıtlı bir parola, PIN veya anahtar bir kelimenin ya da rengin parçası olabilir veya bir alanın key gibi gizli bir adı olabilir. O kısmı değiştirin, sonra sayfayı yeniden yazın.",
+  "error.backend.dashboardPageSavedValue":
+    "OpenBot bir sayfayı gösterirken gizli bilgileri gizler ve {field} metninin {line}. satır, {column}. karakterindeki bir kısmını gizlerdi. OpenBot'ta kayıtlı bir parola, PIN veya anahtar, yalnızca bir sayının, kelimenin ya da rengin parçası olsa bile orayla eşleşiyor. Bir kelimenin veya rengin parçasıysa başka birini kullanın, sonra sayfayı yeniden yazın. Veriyse bu denetimi aşmak için başka bir biçimde yazmayın: Kullanıcıya hangi satırın kayıtlı bir değerle eşleştiğini, değeri belirtmeden söyleyin.",
+  "error.backend.dashboardPageSecretName":
+    "OpenBot bir sayfayı gösterirken gizli bilgileri gizler ve {field} metninin {line}. satır, {column}. karakterindeki bir kısmını gizlerdi. Oradaki metin gizli bir bilgiye benziyor: Bir alanın key, token veya password gibi bir adı var ya da bir kelime API anahtarı biçiminde. O alanı yeniden adlandırın veya o kelimeyi değiştirin, sonra sayfayı yeniden yazın.",
+  "error.backend.dashboardPageUnreadableList":
+    "OpenBot bir sayfayı kaydetmeden önce gizli bilgi arar ve {field} metninin {line}. satır, {column}. karakterindeki listeyi veya nesneyi okuyamıyor. Orada gizli bilgi bulunmadı, ancak fazladan bir virgül, eksik bir ayraç veya bir değişken gibi bir nedenle geçerli JSON değil. Listenin tamamını geçerli JSON olarak yazın, sonra sayfayı yeniden yazın.",
   "error.backend.workflowFolderLimit": "Bir sunucuda en fazla {limit} iş akışı klasörü olabilir.",
   "error.backend.workflowFolderPlacementLimit": "Klasörlerde çok fazla iş akışı var.",
   "error.backend.sectionNameDuplicate": "Bölüm adları benzersiz olmalı.",

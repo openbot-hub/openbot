@@ -579,6 +579,12 @@ export const messages = {
     "Le titre ou le texte de la page est vide ou trop long, ou ses sources ou sa routine ne sont pas valides.",
   "error.backend.dashboardPageMasked":
     "OpenBot masque les secrets quand il affiche une page et masquerait une partie du texte de {field} à la ligne {line}, caractère {column}. À cet endroit, un mot de passe, un code PIN ou une clé enregistrés peuvent faire partie d’un mot ou d’une couleur, ou un champ peut avoir un nom secret comme key. Modifiez cette partie, puis écrivez de nouveau la page.",
+  "error.backend.dashboardPageSavedValue":
+    "OpenBot masque les secrets quand il affiche une page et masquerait une partie du texte de {field} à la ligne {line}, caractère {column}. Un mot de passe, un code PIN ou une clé enregistrés dans OpenBot correspondent à cet endroit, même s’il ne s’agit que d’une partie d’un nombre, d’un mot ou d’une couleur. S’il s’agit d’une partie d’un mot ou d’une couleur, utilisez-en une autre, puis écrivez de nouveau la page. S’il s’agit de données, ne les écrivez pas sous une autre forme pour contourner cette vérification : dites à l’utilisateur quelle ligne correspond à une valeur enregistrée, sans donner la valeur.",
+  "error.backend.dashboardPageSecretName":
+    "OpenBot masque les secrets quand il affiche une page et masquerait une partie du texte de {field} à la ligne {line}, caractère {column}. Le texte à cet endroit ressemble à un secret : un champ a un nom comme key, token ou password, ou un mot a le format d’une clé d’API. Renommez ce champ ou modifiez ce mot, puis écrivez de nouveau la page.",
+  "error.backend.dashboardPageUnreadableList":
+    "OpenBot recherche des secrets dans une page avant de l’enregistrer et ne peut pas lire la liste ou l’objet du texte de {field} à la ligne {line}, caractère {column}. Aucun secret n’y a été trouvé, mais ce n’est pas du JSON valide, par exemple à cause d’une virgule en trop, d’un crochet manquant ou d’une variable. Écrivez la liste entière en JSON valide, puis écrivez de nouveau la page.",
   "error.backend.workflowFolderLimit": "Un serveur peut avoir jusqu’à {limit} dossiers de workflows.",
   "error.backend.workflowFolderPlacementLimit": "Il y a trop de workflows dans les dossiers.",
   "error.backend.sectionNameDuplicate": "Les noms de section doivent être uniques.",

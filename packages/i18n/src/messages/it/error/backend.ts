@@ -573,6 +573,12 @@ export const messages = {
     "Il titolo o il testo della pagina è vuoto o troppo lungo, oppure le sue fonti o la sua routine non sono valide.",
   "error.backend.dashboardPageMasked":
     "OpenBot nasconde i segreti quando mostra una pagina e nasconderebbe parte del testo di {field} alla riga {line}, carattere {column}. Lì una password, un PIN o una chiave salvati possono essere parte di una parola o di un colore, oppure un campo può avere un nome segreto come key. Cambia quella parte, poi scrivi di nuovo la pagina.",
+  "error.backend.dashboardPageSavedValue":
+    "OpenBot nasconde i segreti quando mostra una pagina e nasconderebbe parte del testo di {field} alla riga {line}, carattere {column}. Lì corrisponde una password, un PIN o una chiave salvati in OpenBot, anche se è solo parte di un numero, di una parola o di un colore. Se è parte di una parola o di un colore, usane un altro, poi scrivi di nuovo la pagina. Se è un dato, non scriverlo in un'altra forma per aggirare questo controllo: di' all'utente quale riga corrisponde a un valore salvato, senza indicare il valore.",
+  "error.backend.dashboardPageSecretName":
+    "OpenBot nasconde i segreti quando mostra una pagina e nasconderebbe parte del testo di {field} alla riga {line}, carattere {column}. Il testo lì sembra un segreto: un campo ha un nome come key, token o password, oppure una parola ha il formato di una chiave API. Rinomina quel campo o cambia quella parola, poi scrivi di nuovo la pagina.",
+  "error.backend.dashboardPageUnreadableList":
+    "OpenBot cerca segreti in una pagina prima di salvarla e non può leggere l'elenco o l'oggetto nel testo di {field} alla riga {line}, carattere {column}. Lì non è stato trovato nessun segreto, ma non è JSON valido, per esempio per una virgola di troppo, una parentesi mancante o una variabile. Scrivi l'elenco completo come JSON valido, poi scrivi di nuovo la pagina.",
   "error.backend.workflowFolderLimit": "Un server può avere al massimo {limit} cartelle di workflow.",
   "error.backend.workflowFolderPlacementLimit": "Ci sono troppi workflow nelle cartelle.",
   "error.backend.sectionNameDuplicate": "Ogni sezione deve avere un nome diverso.",

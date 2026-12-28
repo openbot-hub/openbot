@@ -14,7 +14,14 @@ import {
   withoutDashboardPageAgents,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, redactSecrets, redactText, toLogValue } from "@openbot/logging";
+import {
+  createOpenBotLogger,
+  redactSecrets,
+  redactSecretsBesidesSavedValues,
+  redactSecretsKeepingUnscanned,
+  redactText,
+  toLogValue,
+} from "@openbot/logging";
 import { Effect } from "effect";
 import { z } from "zod";
 import {
@@ -171,26 +178,53 @@ function routineError(
 
 const SHOWN_TEXT_FIELDS = ["title", "markdown", "html"] as const;
 
+type MaskedRefusalKey =
+  | "error.backend.dashboardPageMasked"
+  | "error.backend.dashboardPageSavedValue"
+  | "error.backend.dashboardPageSecretName"
+  | "error.backend.dashboardPageUnreadableList";
+
 interface HiddenPart {
-  field: (typeof SHOWN_TEXT_FIELDS)[number];
-  line: number;
-  column: number;
+  start: number;
+  refusal: MaskedRefusalKey;
 }
 
-function hiddenPartWhenShown(args: DashboardPageToolArguments): HiddenPart | undefined {
+function hiddenPartRefusal(args: DashboardPageToolArguments): string | undefined {
   for (const field of SHOWN_TEXT_FIELDS) {
     const text = args[field];
     if (text === undefined) continue;
     const shown = redactSecrets(text);
-    if (shown !== text) return { field, ...lineAndColumn(text, hiddenPartStart(text, shown)) };
+    if (shown === text) continue;
+    const { start, refusal } = hiddenPart(text, shown);
+    return sourceText(refusal, { field, ...lineAndColumn(text, start) });
   }
   return undefined;
 }
 
+function hiddenPart(text: string, shown: string): HiddenPart {
+  const precise = redactSecretsKeepingUnscanned(text);
+  if (precise === text)
+    return { start: firstMask(text, shown).start, refusal: "error.backend.dashboardPageUnreadableList" };
+  const { start, kind } = firstMask(text, precise);
+  if (kind !== "exact") return { start: firstMask(text, shown).start, refusal: "error.backend.dashboardPageMasked" };
+  const besidesSaved = redactSecretsBesidesSavedValues(text);
+  const secretName = besidesSaved !== text && firstMask(text, besidesSaved).start === start;
+  return {
+    start,
+    refusal: secretName ? "error.backend.dashboardPageSecretName" : "error.backend.dashboardPageSavedValue",
+  };
+}
+
 const MASK_START = "[redacted";
+const UNSCANNED_MASK = "[redacted-unscanned]";
 const SPACE = /\s/u;
 
-function hiddenPartStart(text: string, shown: string): number {
+interface FirstMask {
+  start: number;
+  kind: "exact" | "unscanned" | "unknown";
+}
+
+function firstMask(text: string, shown: string): FirstMask {
   let textIndex = 0;
   let shownIndex = 0;
   while (textIndex < text.length) {
@@ -203,8 +237,18 @@ function hiddenPartStart(text: string, shown: string): number {
   }
   const mask = shown.lastIndexOf(MASK_START, shownIndex);
   const maskedBefore = shownIndex - mask;
-  if (mask !== -1 && maskedBefore < MASK_START.length) return Math.max(0, textIndex - maskedBefore);
-  return textAfterRewrittenPart(text, shown, textIndex, shownIndex) ?? textIndex;
+  if (mask !== -1 && maskedBefore < MASK_START.length)
+    return maskAt(text, shown, mask, Math.max(0, textIndex - maskedBefore));
+  const nextMask = shown.indexOf(MASK_START, shownIndex);
+  const start = nextMask === -1 ? undefined : textAfterRewrittenPart(text, shown, textIndex, shownIndex, nextMask);
+  return start === undefined ? { start: textIndex, kind: "unknown" } : maskAt(text, shown, nextMask, start);
+}
+
+function maskAt(text: string, shown: string, mask: number, start: number): FirstMask {
+  if (!shown.startsWith(UNSCANNED_MASK, mask)) return { start, kind: "exact" };
+  let listStart = start;
+  while (listStart > 0 && SPACE.test(text.charAt(listStart))) listStart -= 1;
+  return { start: listStart, kind: "unscanned" };
 }
 
 const MASK_CONTEXT_LENGTH = 40;
@@ -214,12 +258,14 @@ function textAfterRewrittenPart(
   shown: string,
   textIndex: number,
   shownIndex: number,
+  mask: number,
 ): number | undefined {
-  const mask = shown.indexOf(MASK_START, shownIndex);
-  if (mask === -1) return undefined;
-  for (let start = Math.max(shownIndex, mask - MASK_CONTEXT_LENGTH); start < mask; start += 1) {
-    const end = textEndOf(text, shown.slice(start, mask), textIndex);
-    if (end !== undefined) return end;
+  const quoted = shown[mask - 1] === '"';
+  const contextEnd = quoted ? mask - 1 : mask;
+  if (contextEnd <= shownIndex) return textIndex;
+  for (let start = Math.max(shownIndex, mask - MASK_CONTEXT_LENGTH); start < contextEnd; start += 1) {
+    const end = textEndOf(text, shown.slice(start, contextEnd), textIndex);
+    if (end !== undefined) return quoted && text[end] === '"' ? end + 1 : end;
   }
   return undefined;
 }
@@ -296,8 +342,8 @@ function writeChange(
   if (args.pageId !== undefined && !existing) return { error: NO_PAGE };
   if (existing && existing.agentId !== agentId) return { error: NOT_YOURS };
   if (args.markdown !== undefined && args.html !== undefined) return { error: "Give markdown or html, not both." };
-  const hiddenPart = hiddenPartWhenShown(args);
-  if (hiddenPart) return { error: sourceText("error.backend.dashboardPageMasked", { ...hiddenPart }) };
+  const hiddenRefusal = hiddenPartRefusal(args);
+  if (hiddenRefusal) return { error: hiddenRefusal };
   const title = args.title ?? existing?.title;
   const replacing = args.replace === undefined ? undefined : replacement(args.replace, args, existing);
   if (replacing && "error" in replacing) return replacing;

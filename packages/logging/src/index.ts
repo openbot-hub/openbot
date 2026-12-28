@@ -195,10 +195,18 @@ export function containsSecret(value: string): boolean {
 }
 
 export function containsSecretBesidesSavedValues(value: string): boolean {
+  return withoutSavedValues(() => containsSecret(value));
+}
+
+export function redactSecretsBesidesSavedValues(value: string): string {
+  return withoutSavedValues(() => redactSecretsKeepingUnscanned(value));
+}
+
+function withoutSavedValues<T>(run: () => T): T {
   const pattern = registeredSecretPattern;
   registeredSecretPattern = null;
   try {
-    return containsSecret(value);
+    return run();
   } finally {
     registeredSecretPattern = pattern;
   }

@@ -539,6 +539,12 @@ export const messages = {
     "페이지 제목이나 본문이 비어 있거나 너무 길어요. 또는 출처나 루틴이 올바르지 않아요.",
   "error.backend.dashboardPageMasked":
     "OpenBot은 페이지를 보여 줄 때 비밀 값을 숨기므로 {field} 텍스트의 {line}번째 줄, {column}번째 문자부터 일부가 숨겨져요. 그곳에서 저장된 비밀번호, PIN 또는 키가 단어나 색상의 일부이거나, 필드 이름이 key 같은 비밀 이름일 수 있어요. 그 부분을 바꾼 다음 페이지를 다시 작성하세요.",
+  "error.backend.dashboardPageSavedValue":
+    "OpenBot은 페이지를 보여 줄 때 비밀 값을 숨기므로 {field} 텍스트의 {line}번째 줄, {column}번째 문자부터 일부가 숨겨져요. OpenBot에 저장된 비밀번호, PIN 또는 키가 그곳과 일치해요. 숫자, 단어 또는 색상의 일부일 수도 있어요. 단어나 색상의 일부이면 다른 것으로 바꾼 다음 페이지를 다시 작성하세요. 데이터이면 이 확인을 피하려고 다른 형태로 쓰지 마세요. 어느 줄이 저장된 값과 일치하는지 사용자에게 알려 주되, 값은 말하지 마세요.",
+  "error.backend.dashboardPageSecretName":
+    "OpenBot은 페이지를 보여 줄 때 비밀 값을 숨기므로 {field} 텍스트의 {line}번째 줄, {column}번째 문자부터 일부가 숨겨져요. 그곳의 텍스트가 비밀 값처럼 보여요. 필드 이름이 key, token, password 같거나 단어가 API 키 형식이에요. 그 필드 이름이나 단어를 바꾼 다음 페이지를 다시 작성하세요.",
+  "error.backend.dashboardPageUnreadableList":
+    "OpenBot은 페이지를 저장하기 전에 비밀 값이 있는지 확인하는데, {field} 텍스트의 {line}번째 줄, {column}번째 문자에 있는 목록이나 객체를 읽을 수 없어요. 그곳에서 비밀 값은 찾지 못했지만, 불필요한 쉼표, 빠진 괄호 또는 변수 등으로 인해 올바른 JSON이 아니에요. 전체 목록을 올바른 JSON으로 쓴 다음 페이지를 다시 작성하세요.",
   "error.backend.workflowFolderLimit": "서버 하나에는 워크플로 폴더를 최대 {limit}개까지 둘 수 있어요.",
   "error.backend.workflowFolderPlacementLimit": "폴더에 있는 워크플로가 너무 많아요.",
   "error.backend.sectionNameDuplicate": "섹션 이름은 고유해야 해요.",

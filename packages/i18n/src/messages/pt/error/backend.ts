@@ -580,6 +580,12 @@ export const messages = {
     "O título ou o texto da página está vazio ou é longo demais, ou suas fontes ou sua rotina não são válidas.",
   "error.backend.dashboardPageMasked":
     "O OpenBot oculta segredos quando mostra uma página e ocultaria parte do texto de {field} na linha {line}, caractere {column}. Ali, uma senha, um PIN ou uma chave salvos podem fazer parte de uma palavra ou de uma cor, ou um campo pode ter um nome secreto, como key. Altere essa parte e depois escreva a página de novo.",
+  "error.backend.dashboardPageSavedValue":
+    "O OpenBot oculta segredos quando mostra uma página e ocultaria parte do texto de {field} na linha {line}, caractere {column}. Uma senha, um PIN ou uma chave salvos no OpenBot correspondem a esse ponto, mesmo que sejam só parte de um número, de uma palavra ou de uma cor. Se for parte de uma palavra ou de uma cor, use outra e depois escreva a página de novo. Se forem dados, não os escreva de outra forma para contornar esta verificação: diga ao usuário qual linha corresponde a um valor salvo, sem informar o valor.",
+  "error.backend.dashboardPageSecretName":
+    "O OpenBot oculta segredos quando mostra uma página e ocultaria parte do texto de {field} na linha {line}, caractere {column}. O texto ali parece um segredo: um campo tem um nome como key, token ou password, ou uma palavra tem o formato de uma chave de API. Renomeie esse campo ou altere essa palavra e depois escreva a página de novo.",
+  "error.backend.dashboardPageUnreadableList":
+    "O OpenBot procura segredos em uma página antes de salvá-la e não consegue ler a lista ou o objeto no texto de {field} na linha {line}, caractere {column}. Nenhum segredo foi encontrado ali, mas não é um JSON válido, por exemplo, por causa de uma vírgula a mais, um colchete que falta ou uma variável. Escreva a lista inteira como JSON válido e depois escreva a página de novo.",
   "error.backend.workflowFolderLimit": "Um servidor pode ter até {limit} pastas de fluxos de trabalho.",
   "error.backend.workflowFolderPlacementLimit": "Há fluxos de trabalho demais nas pastas.",
   "error.backend.sectionNameDuplicate": "Os nomes das seções devem ser únicos.",

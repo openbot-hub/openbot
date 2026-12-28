@@ -488,6 +488,12 @@ export const messages = {
   "error.backend.dashboardPageContent": "頁面標題或正文為空或過長，或者其來源或例行任務無效。",
   "error.backend.dashboardPageMasked":
     "OpenBot 顯示頁面時會隱藏金鑰，{field} 文字中第 {line} 行第 {column} 個字元處的一部分會被隱藏。那裡可能有已儲存的密碼、PIN 或金鑰是某個單詞或顏色的一部分，或者某個欄位的名稱是 key 這樣的機密名稱。請修改該部分，然後重新寫入頁面。",
+  "error.backend.dashboardPageSavedValue":
+    "OpenBot 顯示頁面時會隱藏金鑰，{field} 文字中第 {line} 行第 {column} 個字元處的一部分會被隱藏。那裡與 OpenBot 中儲存的密碼、PIN 或金鑰匹配，即使它只是某個數字、單詞或顏色的一部分。如果它是單詞或顏色的一部分，請換用其他單詞或顏色，然後重新寫入頁面。如果它是資料，請勿換一種形式書寫來繞過此檢查：請告訴使用者哪一行與已儲存的值匹配，但不要說出該值。",
+  "error.backend.dashboardPageSecretName":
+    "OpenBot 顯示頁面時會隱藏金鑰，{field} 文字中第 {line} 行第 {column} 個字元處的一部分會被隱藏。那裡的文字看起來像機密資訊：某個欄位的名稱是 key、token 或 password 之類，或者某個單詞具有 API 金鑰的格式。請重新命名該欄位或修改該單詞，然後重新寫入頁面。",
+  "error.backend.dashboardPageUnreadableList":
+    "OpenBot 在儲存頁面前會檢查其中是否有機密資訊，但無法讀取 {field} 文字中第 {line} 行第 {column} 個字元處的清單或物件。那裡沒有發現機密資訊，但它不是有效的 JSON，例如有多餘的逗號、缺少括號或包含變數。請將整個清單寫成有效的 JSON，然後重新寫入頁面。",
   "error.backend.workflowFolderLimit": "一台伺服器最多可有 {limit} 個工作流資料夾。",
   "error.backend.workflowFolderPlacementLimit": "資料夾中的工作流過多。",
   "error.backend.sectionNameDuplicate": "分區名稱不能重複。",

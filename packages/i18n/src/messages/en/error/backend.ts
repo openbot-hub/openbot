@@ -573,6 +573,12 @@ export const messages = defineMessages("error.backend", {
     "The page title or text is empty or too long, or its sources or routine are not valid.",
   "error.backend.dashboardPageMasked":
     "OpenBot hides secrets when it shows a page, and it would hide part of the {field} text at line {line}, character {column}. A saved password, PIN or key can be part of a word or a colour there, or a field there can have a secret name such as key. Change that part, then write the page again.",
+  "error.backend.dashboardPageSavedValue":
+    "OpenBot hides secrets when it shows a page, and it would hide part of the {field} text at line {line}, character {column}. A password, PIN or key that is saved in OpenBot matches there, even if it is only part of a number, a word or a colour. If it is part of a word or a colour, use a different one, then write the page again. If it is data, do not write it in another form to get it past this check: tell the user which line matches a saved value, without the value.",
+  "error.backend.dashboardPageSecretName":
+    "OpenBot hides secrets when it shows a page, and it would hide part of the {field} text at line {line}, character {column}. The text there looks like a secret: a field has a name such as key, token or password, or a word has the format of an API key. Rename that field or change that word, then write the page again.",
+  "error.backend.dashboardPageUnreadableList":
+    "OpenBot checks a page for secrets before it saves it, and it cannot read the list or object in the {field} text at line {line}, character {column}. No secret was found there, but it is not valid JSON, for example because of an extra comma, a missing bracket or a variable. Write the full list as valid JSON, then write the page again.",
   "error.backend.workflowFolderLimit": "A server can have up to {limit} workflow folders.",
   "error.backend.workflowFolderPlacementLimit": "Too many workflows are in folders.",
   "error.backend.sectionNameDuplicate": "Section names must be unique.",

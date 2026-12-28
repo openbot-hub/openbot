@@ -582,6 +582,12 @@ export const messages = {
     "Judul atau teks halaman kosong atau terlalu panjang, atau sumber atau rutinitasnya tidak valid.",
   "error.backend.dashboardPageMasked":
     "OpenBot menyembunyikan rahasia saat menampilkan halaman. Sebagian teks {field} di baris {line}, karakter {column} akan disembunyikan. Kata sandi, PIN, atau kunci tersimpan mungkin merupakan bagian dari kata atau warna di sana. Mungkin juga ada kolom dengan nama rahasia seperti key. Ubah bagian itu, lalu tulis ulang halaman.",
+  "error.backend.dashboardPageSavedValue":
+    "OpenBot menyembunyikan rahasia saat menampilkan halaman. Sebagian teks {field} di baris {line}, karakter {column} akan disembunyikan. Kata sandi, PIN, atau kunci yang tersimpan di OpenBot cocok di sana, meskipun hanya bagian dari angka, kata, atau warna. Jika itu bagian dari kata atau warna, gunakan yang lain, lalu tulis ulang halaman. Jika itu data, jangan menulisnya dalam bentuk lain untuk melewati pemeriksaan ini: beri tahu pengguna baris mana yang cocok dengan nilai tersimpan, tanpa menyebutkan nilainya.",
+  "error.backend.dashboardPageSecretName":
+    "OpenBot menyembunyikan rahasia saat menampilkan halaman. Sebagian teks {field} di baris {line}, karakter {column} akan disembunyikan. Teks di sana terlihat seperti rahasia: sebuah kolom memiliki nama seperti key, token, atau password, atau sebuah kata memiliki format kunci API. Ganti nama kolom itu atau ubah kata itu, lalu tulis ulang halaman.",
+  "error.backend.dashboardPageUnreadableList":
+    "OpenBot memeriksa rahasia di halaman sebelum menyimpannya, dan tidak dapat membaca daftar atau objek dalam teks {field} di baris {line}, karakter {column}. Tidak ada rahasia yang ditemukan di sana, tetapi itu bukan JSON yang valid, misalnya karena koma berlebih, tanda kurung yang hilang, atau variabel. Tulis seluruh daftar sebagai JSON yang valid, lalu tulis ulang halaman.",
   "error.backend.workflowFolderLimit": "Satu server dapat memiliki hingga {limit} folder alur kerja.",
   "error.backend.workflowFolderPlacementLimit": "Terlalu banyak alur kerja di dalam folder.",
   "error.backend.sectionNameDuplicate": "Nama bagian harus unik.",
