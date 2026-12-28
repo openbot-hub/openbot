@@ -289,8 +289,7 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     place: "OpenBot > Credits (the credits button in the narrow bar on the left, or Help > What are credits?)",
     about:
       "A short explainer of OpenBot credits: they pay for pictures, videos and voices that agents make, chats do not use them, each media model has its own price, and packs of credits can be bought. Google app calls of agents also use the server's credits after the free calls of each month; the explainer does not show this, the Google apps server place does.",
-    words:
-      "credits credit tokens token price prices cost costs pay balance buy pack packs media picture video free gmail calendar",
+    words: "credits credit tokens token price prices cost costs pay balance buy pack packs media picture video free",
   },
   "agent.model": {
     title: "Agent model",
@@ -579,6 +578,10 @@ const BROWSER_PROFILES_SECTION: NameKeys = {
   computer: "browser.profiles.title",
   phone: "mobile.server.route.browserProfiles",
 };
+const GOOGLE_APPS_SECTION: NameKeys = {
+  computer: "settings.googleApps.title",
+  phone: "mobile.server.route.googleApps",
+};
 
 interface ServerPlaceEntry extends SettingLinkEntry {
   section?: NameKeys;
@@ -626,8 +629,23 @@ const UPDATE_WORDS = ["update", "updating", "upgrade", "version", "latest", "new
 const UPDATED_ON_SERVER_WORDS = ["openbot", "model", "models"];
 const PROXY_WORDS = ["proxy", "proxies", "socks", "socks5", "residential"];
 const BROWSER_NETWORK_WORDS = ["network", "vpn", "ip", "country", "region"];
+const GOOGLE_APP_WORDS = ["google", "gmail", "calendar", "drive"];
+const CREDIT_WORDS = ["credit", "credits"];
+const GOOGLE_APP_USE_WORDS = [
+  ...CREDIT_WORDS,
+  ...["call", "calls", "limit", "limits", "quota", "usage", "cost", "price", "stopped"],
+];
 const OTHER_SUGGESTION_WORDS = ["skill", "skills", "learning", "memory", "proactivity", "proactive"];
 const TYPING_HELP_WORDS = ["autocomplete", "autocompletion", "ghost"];
+
+function asksAboutGoogleAppUse(query: readonly string[]): boolean {
+  return (
+    (query.includes("google") && query.some((term) => ["app", "apps"].includes(term))) ||
+    (query.some((term) => GOOGLE_APP_WORDS.includes(term)) &&
+      query.some((term) => GOOGLE_APP_USE_WORDS.includes(term))) ||
+    (query.includes("server") && query.some((term) => CREDIT_WORDS.includes(term)))
+  );
+}
 
 function asksAboutNextMessage(query: readonly string[]): boolean {
   if (query.some((term) => TYPING_HELP_WORDS.includes(term))) return true;
@@ -713,11 +731,13 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
   },
   {
     title: "Google apps",
+    section: GOOGLE_APPS_SECTION,
     place: `On a computer: ${SERVER_SETTINGS} > Google apps. On the phone app: the server's Server settings > Google apps.`,
     about:
       "Only the owner or an admin, and only on a server with OpenBot 0.88.0 or newer; a member asks the owner. The calls that agents make to Gmail, Google Calendar and Google Drive this month. Each server gets free calls each month; after them, calls use the server's OpenBot credits. When the server has no credits or reaches its monthly credit limit, these calls stop. Here the owner or admin changes the monthly credit limit, and on a computer also buys credits.",
-    words: "google gmail calendar calls credit credits limit usage buy balance",
-    foundWithoutServerWord: ["google", "gmail", "calendar"],
+    words: ["buy balance", ...GOOGLE_APP_WORDS, ...GOOGLE_APP_USE_WORDS].join(" "),
+    matchesQuery: asksAboutGoogleAppUse,
+    shownBesideOthers: true,
   },
   {
     title: "MCP access",
