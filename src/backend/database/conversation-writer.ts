@@ -221,7 +221,8 @@ export class ConversationWriter {
       return this.#threadRevision(threadId);
     }
     if (!threadId) return snapshot.revision;
-    const live = snapshot.messages.filter((candidate) => candidate.id === input.messageId);
+    const found = snapshot.messages.findLast((candidate) => candidate.id === input.messageId);
+    const live = found ? [found] : [];
     const [message] = withStoredIds(this.#core.connection, threadId, live);
     if (!message) return this.#threadRevision(threadId);
     keepNewMessagesAfterStored(this.#core.connection, threadId, [message]);
@@ -254,13 +255,14 @@ export class ConversationWriter {
         const skipOrderRefresh =
           sameKey && stored.keyed === 1 && message.author === "assistant" && !message.steered && !message.exchange;
         const orderBefore = skipOrderRefresh ? null : readOrderInputs(db, threadId, [message.id]);
+        const messageJson = JSON.stringify(message);
         if (sameKey) {
           this.#core
             .statement(
               `UPDATE projection_thread_messages SET status = ?, message_json = ?, last_event_sequence = ?
                WHERE thread_id = ? AND message_id = ?`,
             )
-            .run(message.status, JSON.stringify(message), sequence, threadId, message.id);
+            .run(message.status, messageJson, sequence, threadId, message.id);
         } else {
           const ordinal = stored ? requiredNumberColumn(stored, "ordinal") : nextOrdinal(this.#core, threadId);
           this.#core
@@ -274,7 +276,7 @@ export class ConversationWriter {
               message.itemType ?? null,
               message.createdAt,
               ordinal,
-              JSON.stringify(message),
+              messageJson,
               sequence,
             );
         }
@@ -1054,16 +1056,6 @@ function supersedeStreamedMessageEvents(
 ): void {
   const { threadId, messageId, eventType } = event;
   const previous =
-    databaseRow(
-      core
-        .statement(
-          `SELECT e.sequence, e.command_id FROM projection_thread_messages m
-         JOIN orchestration_events e ON e.sequence = m.last_event_sequence
-         WHERE m.thread_id = ? AND m.message_id = ? AND e.aggregate_type = 'thread' AND e.aggregate_id = ?
-           AND e.event_type = ? AND e.sequence < ? AND json_extract(e.payload_json, '$.streamedMessage.id') = ?`,
-        )
-        .get(threadId, messageId, threadId, eventType, retainedSequence, messageId),
-    ) ??
     (rememberedSequence === undefined
       ? undefined
       : databaseRow(
@@ -1074,7 +1066,17 @@ function supersedeStreamedMessageEvents(
                  AND sequence < ? AND json_extract(payload_json, '$.streamedMessage.id') = ?`,
             )
             .get(rememberedSequence, threadId, eventType, retainedSequence, messageId),
-        ));
+        )) ??
+    databaseRow(
+      core
+        .statement(
+          `SELECT e.sequence, e.command_id FROM projection_thread_messages m
+         JOIN orchestration_events e ON e.sequence = m.last_event_sequence
+         WHERE m.thread_id = ? AND m.message_id = ? AND e.aggregate_type = 'thread' AND e.aggregate_id = ?
+           AND e.event_type = ? AND e.sequence < ? AND json_extract(e.payload_json, '$.streamedMessage.id') = ?`,
+        )
+        .get(threadId, messageId, threadId, eventType, retainedSequence, messageId),
+    );
   if (!previous) return;
   core.statement("DELETE FROM orchestration_events WHERE sequence = ?").run(requiredNumberColumn(previous, "sequence"));
   deleteReceiptsOf(core.connection, [requiredStringColumn(previous, "command_id")]);
