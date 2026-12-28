@@ -1650,6 +1650,24 @@ export class MailboxStore {
       .map((delivery) => delivery.id);
   }
 
+  queuedRequestIdsFrom(agentId: string, senderAgentId: string): string[] {
+    const messages = this.#messagesById();
+    return this.#queuedFor(agentId)
+      .filter((delivery) => {
+        const message = messages.get(delivery.messageId);
+        return (
+          message?.sender.kind === "agent" &&
+          message.sender.agentId === senderAgentId &&
+          !message.channelId &&
+          !message.messaging &&
+          !isHiddenTrigger(message) &&
+          !waitsForPlanContinuation(delivery) &&
+          (!isAnswer(message) || this.#isThreadRequest(agentId, message))
+        );
+      })
+      .map((delivery) => delivery.id);
+  }
+
   queuedTaskIds(agentId: string): string[] {
     const ids = new Set<string>();
     const messages = this.#messagesById();
