@@ -905,6 +905,7 @@ export class ThreadLifecycle {
       const replaceSession = (reason: "configuration-change" | "held-session") =>
         Effect.gen({ self: this }, function* () {
           const replacement = yield* this.startProviderThread(currentAgent, client, publicThreadId, reason);
+          yield* this.#releaseFromOtherClient(session.externalSessionId, client);
           yield* this.#releaseProviderSession(session.externalSessionId, client);
           yield* threadStep(() => {
             this.#forgetSession(session.externalSessionId);

@@ -1951,6 +1951,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         isAgentBusy: (agentId) => this.#runsTurn(agentId),
         isAgentClientBusy: (agentId, client) =>
           this.#turn.runsTurnsOf(client) ||
+          this.#mailbox.startingDeliveriesForAgent(agentId).length > 0 ||
+          this.#runsTurnWithoutClient(agentId) ||
           this.#compaction.heldThreads(agentId).some((threadId) => {
             const holder = this.#conversation.openClientFor(threadId);
             return holder === undefined || holder === client;
@@ -12425,6 +12427,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     client.endReplacedTurn?.(session, shownTurnId);
     return { turnActive: false };
   });
+
+  #runsTurnWithoutClient(agentId: string): boolean {
+    return [...this.#conversation.activeSnapshots()].some(
+      ([id, { activeTurnId }]) => id === agentId && activeTurnId && !this.#turn.turnClient(activeTurnId),
+    );
+  }
 
   #runningTurnClient(turnId: string): AgentClient | null {
     const client = this.#turn.turnClient(turnId);

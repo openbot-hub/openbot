@@ -470,6 +470,7 @@ async function leftOutSteps(secondId: string, thirdId: string) {
   await waitFor("the held turn to run", () => entries().some((entry) => entry.name === "busy"));
   await pool([DEFAULT_PROVIDER_ACCOUNT_ID, thirdId]);
   await waitFor("the waiting change to apply", () => accountOf(queued) !== DEFAULT_PROVIDER_ACCOUNT_ID);
+  await waitFor("the process on the left-out account to stop", () => !live().includes(queuedWork.pid));
   step("a waiting change does not keep an agent on a left-out account", queued, () => {
     assert.ok(!live().includes(queuedWork.pid), "The process on the left-out account still runs.");
   });
@@ -1006,8 +1007,8 @@ try {
   step("the pool move runs after the background work ends", worker, () => {
     assert.equal(accountOf(worker), second.id, "The agent did not move after its background work ended.");
   });
-  await ownProcessSteps(second.id);
   await leftOutSteps(second.id, third.id);
+  await ownProcessSteps(second.id);
   await signedOutPoolSteps(second.id, third.id);
   await builderKeySteps([second.id, third.id]);
   report.passed = report.steps.every((entry) => entry.passed);
