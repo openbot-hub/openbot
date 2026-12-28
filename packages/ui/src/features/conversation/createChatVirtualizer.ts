@@ -146,9 +146,13 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     unmeasuredRows.clear();
   };
 
-  const drawRowsFrom = (index: number): void => {
+  const readDistanceFromEnd = (): number | undefined => {
     const element = options.getScrollElement();
-    const distanceFromEnd = element ? element.scrollHeight - element.scrollTop : undefined;
+    return element ? element.scrollHeight - element.scrollTop : undefined;
+  };
+
+  const drawRowsFrom = (index: number, distanceFromEnd = readDistanceFromEnd()): void => {
+    const element = options.getScrollElement();
     drawFrom = index;
     flush(refresh);
     const drawnHeights = [...unmeasuredRows]
@@ -197,6 +201,26 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     keys.length < previousKeys.length &&
     previousKeys.endsWith(`\n${keys}`) &&
     stableItems.has(options.getItemKey(count - 1));
+
+  const addsOlderRows = (count: number): boolean => {
+    const previousCount = virtualizer.options.count;
+    return (
+      previousCount > 0 &&
+      count > previousCount &&
+      !options.stickToLatest?.() &&
+      !`${itemKeys}\n`.startsWith(`${options.getItemKey(0)}\n`) &&
+      `\n${itemKeys}`.endsWith(`\n${options.getItemKey(count - 1)}`)
+    );
+  };
+
+  const drawOlderRows = (distanceFromEnd: number): void => {
+    if (!untrack(virtualized)) {
+      drawRowsFrom(0, distanceFromEnd);
+      return;
+    }
+    flush(refresh);
+    virtualizer._willUpdate();
+  };
 
   const drawLatestRowsFirst = (count: number): void => {
     stopDrawingEarlierRows();
@@ -311,9 +335,10 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
         keys: Array.from({ length: count }, (_, index) => String(options.getItemKey(index))).join("\n"),
         scrollMargin: options.scrollMargin(),
         kept: options.keptIndexes?.() ?? [],
+        olderRowsDistanceFromEnd: untrack(() => (addsOlderRows(count) ? readDistanceFromEnd() : undefined)),
       };
     },
-    ({ count, keys, scrollMargin, kept }) => {
+    ({ count, keys, scrollMargin, kept, olderRowsDistanceFromEnd }) => {
       untrack(() => {
         keptPageIndexes = kept;
         const previousKeys = itemKeys;
@@ -333,6 +358,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
         syncScrollEndThreshold(virtualizer);
         virtualizer.setOptions({
           ...virtualizer.options,
+          anchorTo: olderRowsDistanceFromEnd === undefined || virtualized() ? "end" : "start",
           followOnAppend: options.followLatest || options.stickToLatest?.() === false ? false : "auto",
           count,
           getScrollElement: options.getScrollElement,
@@ -345,7 +371,9 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
             untrack(() => options.onChange?.(instance));
           },
         });
-        virtualizer._willUpdate();
+        virtualizer.options.anchorTo = "end";
+        if (olderRowsDistanceFromEnd === undefined) virtualizer._willUpdate();
+        else queueMicrotask(() => drawOlderRows(olderRowsDistanceFromEnd));
       });
       scheduleRefresh();
     },
