@@ -1,4 +1,5 @@
 import { type ChatChartPresentation, chatChartPresentation, TRUE_VALUE } from "./chat-chart-presentation";
+import { isNumber } from "./runtime-values";
 
 export const CHAT_CHART_LANGUAGE = "chart";
 
@@ -103,6 +104,7 @@ const NUMBER_SPACING = /[\s_]/gu;
 const CURRENCY_PREFIX = /^([-+]?)[$€£¥]/u;
 const PERCENT_SUFFIX = /%$/u;
 const GROUPED_NUMBER = /^[-+]?\d{1,3}(,\d{3})+(\.\d+)?$/u;
+const YEAR_NAME = /^(19|20)\d{2}$/u;
 const MISSING_VALUE = /^(-|—|n\/?a|null|none)$/iu;
 
 const CHAT_CHART_TYPE_ALIASES: ReadonlyMap<string, ChatChartType> = new Map([
@@ -220,6 +222,26 @@ function daySpan(rows: readonly ChatChartRow[], columns: readonly number[]): num
   return (Math.max(...times) - Math.min(...times)) / DAY_MS;
 }
 
+function hasFlowCycle(rows: readonly ChatChartRow[]): boolean {
+  const targets = new Map<ChatChartCell | undefined, (ChatChartCell | undefined)[]>();
+  const incoming = new Map<ChatChartCell | undefined, number>();
+  for (const [source, target, value] of rows) {
+    if (source === target || !isNumber(value) || value <= 0) continue;
+    targets.set(source, [...(targets.get(source) ?? []), target]);
+    incoming.set(source, incoming.get(source) ?? 0);
+    incoming.set(target, (incoming.get(target) ?? 0) + 1);
+  }
+  const ready = [...incoming].flatMap(([node, count]) => (count === 0 ? [node] : []));
+  for (const node of ready) {
+    for (const target of targets.get(node) ?? []) {
+      const left = (incoming.get(target) ?? 0) - 1;
+      incoming.set(target, left);
+      if (left === 0) ready.push(target);
+    }
+  }
+  return ready.length < incoming.size;
+}
+
 function columnKinds(rule: ColumnRule, count: number): ColumnKind[] | null {
   const required = rule.required.length;
   const optional = rule.optional?.length ?? 0;
@@ -260,6 +282,10 @@ function isDataRow(cells: readonly string[], kinds: readonly ColumnKind[]): bool
   return kinds.every((kind, index) => parseCell(cells[index] ?? "", kind) !== undefined);
 }
 
+function areMeasurements(cells: readonly string[]): boolean {
+  return cells.every((cell) => isNumber(parseNumber(cell))) && !cells.every((cell) => YEAR_NAME.test(cell));
+}
+
 function splitHeader(
   table: readonly (readonly string[])[],
   type: ChatChartType,
@@ -267,7 +293,8 @@ function splitHeader(
   const first = table[0];
   if (!first) return null;
   const kinds = columnKinds(COLUMN_RULES[type], first.length);
-  if (kinds && HEADERLESS_TYPES.has(type) && isDataRow(first, kinds)) {
+  const headerless = HEADERLESS_TYPES.has(type) || (kinds?.[0] === "label" && areMeasurements(first.slice(1)));
+  if (kinds && headerless && isDataRow(first, kinds)) {
     return { header: first.map(() => ""), body: table };
   }
   if (first.some((name) => name === "")) return null;
@@ -339,6 +366,7 @@ export function parseChatChart(source: string, language?: string): ChatChartSpec
   }
   const dateColumns = DATE_COLUMNS[type];
   if (dateColumns && daySpan(rows, dateColumns) > CHAT_CHART_MAX_DAYS) return null;
+  if (type === "sankey" && hasFlowCycle(rows)) return null;
   return {
     type,
     title: options.title,

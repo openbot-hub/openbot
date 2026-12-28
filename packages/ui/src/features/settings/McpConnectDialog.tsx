@@ -70,7 +70,6 @@ export function McpConnectDialog(props: McpConnectDialogProps) {
           onTest={props.onSignIn}
           onConnected={props.onConnected}
           onCancel={props.onCancel}
-          connectOnOpen
           stepper={props.signInStepper}
           hostName={props.signInHostName}
           onCancelSignIn={props.onCancelSignIn}
@@ -106,7 +105,6 @@ export function McpConnectDialog(props: McpConnectDialogProps) {
             onConnected={props.onConnected}
             onCancel={props.onCancel}
             onOpenUrl={props.onOpenUrl}
-            connectOnOpen
           />
         )}
       </Match>

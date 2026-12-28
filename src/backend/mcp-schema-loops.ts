@@ -1,4 +1,4 @@
-import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, decodeURIComponentSafely, isDynamicRecord } from "@openbot/contracts/runtime-values";
 
 const DATA_KEYS = new Set(["const", "default", "enum", "examples"]);
 
@@ -6,7 +6,11 @@ const SCHEMA_MAPS = new Set(["properties", "patternProperties", "$defs", "defini
 
 const RECURSIVE_KEYS = ["$recursiveRef", "$dynamicRef"];
 
+const DEFINITIONS = new Set(["$defs", "definitions"]);
+
 const MAX_DEPTH = 256;
+
+const MAX_EXPANDED_REFS = 8;
 
 const ROOT_URI = "https://openbot.invalid/tool-input";
 
@@ -23,20 +27,12 @@ interface RefTarget {
 function pointerTarget(resource: DynamicRecord, pointer: string): DynamicRecord | undefined {
   let node: unknown = resource;
   for (const raw of pointer === "" ? [] : pointer.slice(1).split("/")) {
-    const token = safeDecode(raw).replaceAll("~1", "/").replaceAll("~0", "~");
+    const token = decodeURIComponentSafely(raw).replaceAll("~1", "/").replaceAll("~0", "~");
     if (Array.isArray(node) && /^(?:0|[1-9]\d*)$/u.test(token)) node = node[Number(token)];
     else if (isDynamicRecord(node) && Object.hasOwn(node, token)) node = node[token];
     else return undefined;
   }
   return isDynamicRecord(node) ? node : undefined;
-}
-
-function safeDecode(text: string): string {
-  try {
-    return decodeURIComponent(text);
-  } catch {
-    return text;
-  }
 }
 
 function withoutFragment(reference: string, base: string): string | undefined {
@@ -64,7 +60,7 @@ function schemaResources(schema: unknown): SchemaResources {
     if (!isDynamicRecord(node)) return;
     let here = base;
     if (typeof node.$id === "string" && node.$id.startsWith("#"))
-      keep(`${base}#${safeDecode(node.$id.slice(1))}`, node);
+      keep(`${base}#${decodeURIComponentSafely(node.$id.slice(1))}`, node);
     else if (typeof node.$id === "string") {
       const id = withoutFragment(node.$id, base);
       if (id !== undefined) {
@@ -73,7 +69,7 @@ function schemaResources(schema: unknown): SchemaResources {
       }
     }
     bases.set(node, here);
-    if (typeof node.$anchor === "string") keep(`${here}#${safeDecode(node.$anchor)}`, node);
+    if (typeof node.$anchor === "string") keep(`${here}#${decodeURIComponentSafely(node.$anchor)}`, node);
     for (const [key, value] of Object.entries(node)) {
       if (DATA_KEYS.has(key)) continue;
       if (SCHEMA_MAPS.has(key) && isDynamicRecord(value)) {
@@ -102,7 +98,7 @@ function resolvedRef(ref: string, base: string, resources: SchemaResources): Ref
   const node =
     fragment === "" || fragment.startsWith("/")
       ? pointerTarget(resource, fragment)
-      : resources.byUri.get(`${uri}#${safeDecode(fragment)}`);
+      : resources.byUri.get(`${uri}#${decodeURIComponentSafely(fragment)}`);
   return node === undefined ? undefined : { key, node };
 }
 
@@ -134,4 +130,53 @@ export function hasSchemaLoop(schema: unknown): boolean {
     });
   };
   return loops(schema);
+}
+
+export function expandedSchemaExceeds(schema: unknown, limit: number): boolean {
+  const resources = schemaResources(schema);
+  const open = new Set<string>();
+  let bytes = 0;
+  const add = (value: unknown) => {
+    bytes += Buffer.byteLength(JSON.stringify(value) ?? "");
+  };
+  const measure = (node: unknown, depth: number): void => {
+    if (bytes > limit || depth > MAX_DEPTH) return;
+    if (Array.isArray(node)) {
+      bytes += 2 + Math.max(0, node.length - 1);
+      for (const item of node) measure(item, depth + 1);
+      return;
+    }
+    if (!isDynamicRecord(node)) {
+      add(node);
+      return;
+    }
+    const target =
+      typeof node.$ref === "string"
+        ? refTarget(node.$ref, resources.bases.get(node) ?? ROOT_URI, resources)
+        : undefined;
+    const expands = target !== undefined && !open.has(target.key) && open.size < MAX_EXPANDED_REFS;
+    if (expands) {
+      open.add(target.key);
+      measure(target.node, depth + 1);
+      open.delete(target.key);
+    } else bytes += 2;
+    const entries = Object.entries(node).filter(([key]) => !DEFINITIONS.has(key) && !(expands && key === "$ref"));
+    bytes += expands ? entries.length : Math.max(0, entries.length - 1);
+    for (const [key, value] of entries) {
+      add(key);
+      bytes += 1;
+      if (DATA_KEYS.has(key)) add(value);
+      else if (SCHEMA_MAPS.has(key) && isDynamicRecord(value)) {
+        const children = Object.entries(value);
+        bytes += 2 + Math.max(0, children.length - 1);
+        for (const [name, child] of children) {
+          add(name);
+          bytes += 1;
+          measure(child, depth + 1);
+        }
+      } else measure(value, depth + 1);
+    }
+  };
+  measure(schema, 0);
+  return bytes > limit;
 }

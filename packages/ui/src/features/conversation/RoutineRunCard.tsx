@@ -10,17 +10,8 @@ import {
 import { createMemo, Show } from "solid-js";
 import type { RoutineRunCardControls, RoutineRunMarkerModel } from "../../data";
 import { useText } from "../../text";
+import { ROUTINE_RUN_STATUS_LABEL } from "./RoutineRunHistory";
 import { RunGroup, type RunGroupModel, type RunRow, type RunStatus } from "./RunGroup";
-
-const STATUS = {
-  queued: "routine.runStatus.queued",
-  running: "routine.runStatus.running",
-  "needs-attention": "routine.runStatus.needsAttention",
-  succeeded: "routine.runStatus.succeeded",
-  failed: "routine.runStatus.failed",
-  cancelled: "routine.runStatus.cancelled",
-  interrupted: "routine.runStatus.interrupted",
-} as const;
 
 const ICON = {
   queued: "queued",
@@ -61,7 +52,7 @@ export function routineGroupModel(
       const controls = props.controls?.(run);
       const request = controls?.request && REQUEST[controls.request];
       const status = request ? "waiting" : ICON[run.status];
-      const stateLabel = t(request?.[0] ?? STATUS[run.status]);
+      const stateLabel = t(request?.[0] ?? ROUTINE_RUN_STATUS_LABEL[run.status]);
       const details = controls?.details?.();
       const completed =
         !details && status === "completed" && controls?.onExpand
@@ -74,7 +65,7 @@ export function routineGroupModel(
           if (progress) return { text: sourceText(progress), glyph: "tool" };
           if (details?.instruction) return { text: details.instruction, glyph: "text" };
         }
-        if (status === "failed") {
+        if (status === "failed" || run.status === "interrupted") {
           const failure = props.failure?.(run.runId);
           if (failure) return { text: sourceText(failure) };
         }
@@ -116,6 +107,47 @@ export function RoutineRunCard(props: RoutineCardProps) {
     );
   };
   return <RunGroup group={group()} menu={menu} />;
+}
+
+export interface LegacyRoutineRunCardProps {
+  run: RoutineRunMarkerModel;
+  failure?: ((runId: string) => string | undefined) | undefined;
+  onToggleMessages?: (() => void) | undefined;
+  onOpenThread?: (() => void) | undefined;
+  onOpenRoutine?: RoutineCardProps["onOpenRoutine"];
+}
+
+function legacyRunRow(props: LegacyRoutineRunCardProps, { t, sourceText }: ReturnType<typeof useText>): RunRow {
+  const { run } = props;
+  const stateLabel = t(ROUTINE_RUN_STATUS_LABEL[run.status]);
+  const failure = run.status === "failed" || run.status === "interrupted" ? props.failure?.(run.runId) : undefined;
+  const startedAt = run.previousTransitions?.[0]?.timestamp ?? run.timestamp;
+  const finishedAt = startedAt === run.timestamp ? undefined : run.timestamp;
+  const toggle = props.onToggleMessages;
+  return {
+    id: run.runId,
+    title: run.routineName,
+    status: ICON[run.status],
+    stateLabel,
+    startedAt,
+    endedAt: runningRoutine(run) ? null : finishedAt,
+    text: failure ? sourceText(failure) : stateLabel,
+    expanded: toggle ? run.expanded === true : undefined,
+    description: !toggle && props.onOpenThread ? t("chat.marker.openRoutineThread") : undefined,
+    onOpen: toggle ?? props.onOpenThread,
+  };
+}
+
+export function LegacyRoutineRunCard(props: LegacyRoutineRunCardProps) {
+  const text = useText();
+  const group = createMemo((): RunGroupModel => ({ kind: "routines", rows: [legacyRunRow(props, text)] }));
+  const controls = () => ({ onOpenThread: props.onToggleMessages ? props.onOpenThread : undefined });
+  return (
+    <RunGroup
+      group={group()}
+      menu={() => <RoutineMenu run={props.run} controls={controls()} openSettings={props.onOpenRoutine} />}
+    />
+  );
 }
 
 export function RoutineMenu(props: {

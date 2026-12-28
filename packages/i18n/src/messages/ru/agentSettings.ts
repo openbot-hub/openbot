@@ -55,6 +55,7 @@ export const messages = {
   "agentSettings.folders.inShared": "Папка {folder} находится в общей папке, поэтому {agent} уже может её изменять",
   "agentSettings.folders.inFolder": "Папка {folder} находится в уже добавленной папке {parent}",
   "agentSettings.folders.protected": "Нельзя добавить папку {folder}: в ней данные OpenBot или файлы других агентов",
+  "agentSettings.folders.wholeDrive": "{folder} — это весь диск. Добавьте папку внутри него",
   "agentSettings.folders.missing": "На этом компьютере нет папки {folder}",
   "agentSettings.folders.limit": {
     one: "Можно добавить не больше {count} папки",
@@ -107,8 +108,13 @@ export const messages = {
   "agentSettings.backupModels.intro":
     "Если {model} достигнет лимита использования до того, как {name} начнёт писать, {name} спросит вас, какую модель использовать.",
   "agentSettings.backupModels.introAutomatic":
-    "Если {model} достигнет лимита использования или расходов, {name} переключится на первую доступную модель по порядку. {name} также переключится, если {model} завершится с ошибкой провайдера до того, как {name} начнёт писать.",
+    "Если {model} достигнет лимита использования или расходов, {name} переключится на первую доступную модель по порядку. {name} также может переключиться, если {model} завершится с ошибкой провайдера.",
+  "agentSettings.backupModels.introLowUsage":
+    "Если у {model} останется не более {percent} лимита использования, {name} начнёт следующее сообщение на первой доступной модели по порядку. После обновления лимита {name} вернётся к {model}. {name} также может переключиться, если {model} завершится с ошибкой провайдера.",
   "agentSettings.backupModels.ask": "Спрашивать перед переключением",
+  "agentSettings.backupModels.switchAt": "Переключать",
+  "agentSettings.backupModels.switchAtLimit": "При лимите",
+  "agentSettings.backupModels.switchAtPercent": "Осталось {percent}",
   "agentSettings.backupModels.order": "Порядок",
   "agentSettings.backupModels.listLabel": "Резервные модели по порядку",
   "agentSettings.backupModels.position": "Резервная модель {position}",
@@ -124,6 +130,20 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "Если лимит использования остановит {name} после начала работы, {name} продолжит ту же работу на первой доступной модели из списка. Когда лимит закончится или через 10 минут после ошибки провайдера, {name} вернётся к {model}.",
+  "agentSettings.backupModels.copy": "Копировать агентам с {model}",
+  "agentSettings.backupModels.copyTitle": {
+    one: "Скопировать {count} агенту?",
+    few: "Скопировать {count} агентам?",
+    many: "Скопировать {count} агентам?",
+    other: "Скопировать {count} агента?",
+  },
+  "agentSettings.backupModels.copyDescription":
+    "Резервные модели этих агентов будут заменены списком {name}. Их собственная модель не изменится.",
+  "agentSettings.backupModels.copyConfirm": "Копировать список",
+  "agentSettings.backupModels.copyReading": "Проверка агентов…",
+  "agentSettings.backupModels.copyNone": "Другим агентам с {model} этот список не нужен.",
+  "agentSettings.backupModels.copyUnread": "Не удалось проверить: {names}.",
+  "agentSettings.backupModels.copyFailed": "Не удалось скопировать: {names}. {reason}",
   "agentSettings.groups.brain": "Мозг",
   "agentSettings.groups.knows": "Знает",
   "agentSettings.groups.does": "Делает",
@@ -196,7 +216,7 @@ export const messages = {
     "У агента полный доступ к компьютеру; он работает из своего рабочего пространства и общей папки.",
 
   "agentSettings.runtime.askNote":
-    "Агент спрашивает вас, прежде чем использовать инструмент OpenBot или опубликовать сайт, а также когда его провайдер запрашивает одобрение.",
+    "Агент спрашивает вас перед важными действиями, например перед публикацией сайта, а также когда его провайдер запрашивает одобрение.",
   "agentSettings.runtime.fullNote": "Он действует без подтверждений, кроме вопросов, которые задаёт вам.",
 
   "agentSettings.access.workspace": "Рабочее пространство",
@@ -213,16 +233,15 @@ export const messages = {
 
   "agentSettings.notificationLevel.title": "Уведомлять меня",
   "agentSettings.notificationLevel.server": "{level} (по умолчанию на сервере)",
-  "agentSettings.notificationLevel.note":
-    "Этот выбор действует только для вас и на всех ваших устройствах. Если уведомления сервера выключены или выбрано «Ничего», этот агент тоже молчит.",
+  "agentSettings.notificationLevel.note": "Этот выбор действует только для вас и на всех ваших устройствах.",
   "agentSettings.newChat.title": "Новый чат",
 
   "agentSettings.newChat.description":
-    "Агент начнёт заново, но при необходимости найдёт сообщения этого чата. Настройки сохранятся.",
+    "Агент начнёт заново в основном чате, но при необходимости найдёт прежние сообщения. Побочные ветки и настройки сохранятся.",
   "agentSettings.newChat.button": "Запустить",
   "agentSettings.newChat.confirmTitle": "Начать новый чат с агентом {name}?",
   "agentSettings.newChat.confirmDescription":
-    "Агент начнёт с чистого листа, но при необходимости сможет посмотреть этот чат. Сообщения останутся видны над разделителем. Инструкции, модель, инструменты, память, рабочее пространство и браузер не изменятся.",
+    "Агент начнёт с чистого листа в основном чате, но при необходимости сможет посмотреть прежние сообщения. Сообщения останутся видны над разделителем. Побочные ветки, инструкции, модель, инструменты, память, рабочее пространство и браузер не изменятся.",
   "agentSettings.newChat.confirm": "Запустить новый чат",
   "agentSettings.newChat.failed": "Новый чат не удалось начать.",
   "agentSettings.newChat.busy": "Агент работает. Чтобы начать новый чат, дождитесь окончания или остановите агента.",
@@ -232,7 +251,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "Удалить",
   "agentSettings.deleteHistory.confirmTitle": "Удалить историю чата с {name}?",
   "agentSettings.deleteHistory.confirmDescription":
-    "Все сообщения и файлы этого чата будут удалены из OpenBot, и агент их забудет. Это нельзя отменить. Побочные ветки, инструкции, модель, инструменты, воспоминания, рабочая папка и браузер не изменятся.",
+    "Все сообщения и файлы этого чата будут удалены из OpenBot, и агент их забудет. Это нельзя отменить. Побочные ветки, инструкции, модель, инструменты, воспоминания, рабочая папка и браузер не изменятся. OpenBot также удаляет историю, которую хранит CLI-провайдер. Часть может остаться: Codex только архивирует свои чаты, некоторые провайдеры не могут удалить свою историю, а сервер со старой версией её сохраняет.",
   "agentSettings.deleteHistory.confirm": "Удалить историю",
   "agentSettings.deleteHistory.failed": "Не удалось удалить историю.",
   "agentSettings.deleteAgent.title": "Удалить агента",
@@ -251,7 +270,12 @@ export const messages = {
   "agentSettings.links.usage": "Расход",
 
   "agentSettings.links.apps": "Приложения",
-  "agentSettings.links.appsScope": "Все агенты",
+  "agentSettings.links.appsCount": {
+    one: "{used} из {count} приложения",
+    few: "{used} из {count} приложений",
+    many: "{used} из {count} приложений",
+    other: "{used} из {count} приложения",
+  },
   "agentSettings.links.memories": "Воспоминания",
   "agentSettings.links.memoriesCount": {
     one: "сохранено: {count}",
@@ -286,8 +310,10 @@ export const messages = {
   "agentSettings.checkIn.failed": "Не удалось изменить проверку. Повторите попытку.",
   "agentSettings.runtime.workspaceNote":
     "Режим «Рабочее пространство» ограничивает запись рабочим пространством агента, общей папкой и временными папками. Чтение и сеть остаются доступны.",
+  "agentSettings.runtime.workspaceNoteClaude":
+    "Режим «Только рабочее пространство» ограничивает запись рабочим пространством агента, общей папкой и временными папками. Чтение остаётся доступным, но команды не могут подключаться к другим компьютерам напрямую, например по ssh или к базе данных. Для таких подключений выберите «Полный доступ».",
   "agentSettings.runtime.workspaceEnforcedCommand":
-    "Если команде нужно записать данные за пределами рабочего пространства, сначала она спросит вас.",
+    "Если команде нужно записать данные за пределами рабочего пространства или нужен GPU на Mac, сначала она спросит вас. Если вы согласитесь, только эта команда выполнится вне песочницы.",
   "agentSettings.runtime.workspaceEnforcedClaude":
     "Изменение файла за пределами рабочего пространства сначала требует вашего подтверждения. Команда не может записывать за его пределами.",
   "agentSettings.runtime.workspaceUnlimited":
@@ -299,7 +325,11 @@ export const messages = {
     "Разрешить скриптам на хосте отправлять сообщения, запускать регулярные задачи, отвечать на вопросы и подтверждать или отклонять запросы на разрешение",
   "agentSettings.agentNewChat.title": "Агент начинает новые чаты",
   "agentSettings.agentNewChat.description":
-    "Агент может начать новый чат, когда его чат становится длинным. Сначала он сохраняет заметки.",
+    "Агент может начать новый чат, когда его чат становится длинным. Сначала он сохраняет заметки. Другие агенты тоже могут начать для него новый чат.",
+  "agentSettings.autoContinue.title": "Продолжать незавершённую работу",
+  "agentSettings.autoContinue.description":
+    "После ответа OpenBot проверяет, выполнен ли запрос, и может снова запустить агента. Если выключено, агент останавливается после ответа.",
+  "agentSettings.compactionSize.provider": "Как у провайдера",
   "agentSettings.quickAcknowledgement.title": "Показывать план перед долгими задачами",
   "agentSettings.quickAcknowledgement.description": "Перед долгой задачей агент показывает свой план.",
   "agentSettings.emailSendWithoutAsking.title": "Отправлять письма без вопроса",

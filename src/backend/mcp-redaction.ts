@@ -3,11 +3,11 @@ import { MASKED_VALUE } from "@openbot/contracts/masked-text";
 import {
   isSecretName,
   type LogValue,
-  longestSpacedSecretLength,
   longestSpacedValue,
   redactPostText,
   redactText,
   registerSecretValue,
+  secretHoldBackLength,
   toSecretSafeValue,
   wholeTokenMask,
 } from "@openbot/logging";
@@ -39,19 +39,24 @@ export function redactMcpRecord(record: unknown, values: Iterable<string>): LogV
 }
 
 export function redactMcpModelText(text: string, values: Iterable<string>): string {
-  return wholeValueMask(values)(redactPostText(text));
+  const masked = [...values].filter(isMaskedValue);
+  return wholeTokenMask(masked, MASK)(redactPostText(text, masked));
 }
 
 export interface ModelTextMask {
   mask(text: string): string;
-  holdBack: number;
+  readonly holdBack: number;
 }
 
 export function modelTextMask(values: readonly string[]): ModelTextMask {
-  const maskWholeValues = wholeValueMask(values);
+  const masked = values.filter(isMaskedValue);
+  const maskWholeValues = wholeTokenMask(masked, MASK);
+  const longestValue = longestSpacedValue(values);
   return {
-    mask: (text) => maskWholeValues(redactPostText(text)),
-    holdBack: Math.max(longestSpacedSecretLength(), longestSpacedValue(values)),
+    mask: (text) => maskWholeValues(redactPostText(text, masked)),
+    get holdBack() {
+      return Math.max(secretHoldBackLength(), longestValue);
+    },
   };
 }
 
@@ -59,10 +64,6 @@ const CONFIG_LITERALS = new Set(["true", "false", "null", "none"]);
 
 function isMaskedValue(value: string): boolean {
   return value.length >= 4 && !CONFIG_LITERALS.has(value.toLowerCase());
-}
-
-function wholeValueMask(values: Iterable<string>): (text: string) => string {
-  return wholeTokenMask([...values].filter(isMaskedValue), MASK);
 }
 
 function maskValues(text: string, values: Iterable<string>): string {
