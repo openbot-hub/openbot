@@ -9,6 +9,7 @@ import {
   spawnMspConnection,
 } from "@muse-code/sdk";
 import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
+import type { McpServerConfig } from "@openbot/contracts/ipc";
 import { isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
@@ -43,10 +44,11 @@ import {
 } from "./mcp-provider-shapes";
 import {
   isInheritedProfileValue,
+  type ModelTextMask,
   mcpModelTextValues,
   mcpSecretValues,
   mcpShownServerOrigins,
-  redactMcpModelText,
+  modelTextMask,
   redactMcpValues,
 } from "./mcp-redaction";
 import { McpToolCheck } from "./mcp-tool-check";
@@ -179,6 +181,14 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
   readonly #opening = new Set<MuseAgentClient>();
   readonly #secrets = new Set<string>();
   readonly #mcpValues = new Set<string>();
+  #keptRedaction: {
+    configs: readonly McpServerConfig[];
+    secretsSize: number;
+    mcpValuesSize: number;
+    secretValues: string[];
+    modelTextValues: string[] | null;
+    modelTextMask: ModelTextMask | null;
+  } | null = null;
   readonly #schemaChecks: McpToolCheck;
   readonly #diagnostics = createDiagnosticStream({
     redact: (value) => this.#redact(value),
@@ -519,16 +529,53 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     });
   });
 
-  #redactionValues(): string[] {
+  #redactionCache() {
     const configs = this.#options.mcpServers?.() ?? [];
-    return withJsonForms([...this.#ownSecrets(), ...this.#mcpValues, ...mcpSecretValues(configs)]);
+    const secrets = this.#ownSecrets();
+    const kept = this.#keptRedaction;
+    if (
+      kept &&
+      kept.configs === configs &&
+      kept.secretsSize === secrets.size &&
+      kept.mcpValuesSize === this.#mcpValues.size
+    ) {
+      return kept;
+    }
+    const next: {
+      configs: readonly McpServerConfig[];
+      secretsSize: number;
+      mcpValuesSize: number;
+      secretValues: string[];
+      modelTextValues: string[] | null;
+      modelTextMask: ModelTextMask | null;
+    } = {
+      configs,
+      secretsSize: secrets.size,
+      mcpValuesSize: this.#mcpValues.size,
+      secretValues: withJsonForms([...secrets, ...this.#mcpValues, ...mcpSecretValues(configs)]),
+      modelTextValues: null,
+      modelTextMask: null,
+    };
+    this.#keptRedaction = next;
+    return next;
   }
 
-  #modelTextValues(): string[] {
-    const configs = this.#options.mcpServers?.() ?? [];
-    const shown = mcpShownServerOrigins(configs);
+  #redactionValues(): string[] {
+    return this.#redactionCache().secretValues;
+  }
+
+  #modelTextMask(): { values: string[]; mask: ModelTextMask } {
+    const cache = this.#redactionCache();
+    if (cache.modelTextValues && cache.modelTextMask) {
+      return { values: cache.modelTextValues, mask: cache.modelTextMask };
+    }
+    const shown = mcpShownServerOrigins(cache.configs);
     const mcpValues = [...this.#mcpValues].filter((value) => !shown.has(value));
-    return withJsonForms([...this.#ownSecrets(), ...mcpValues, ...mcpModelTextValues(configs)]);
+    const values = withJsonForms([...this.#ownSecrets(), ...mcpValues, ...mcpModelTextValues(cache.configs)]);
+    const mask = modelTextMask(values);
+    cache.modelTextValues = values;
+    cache.modelTextMask = mask;
+    return { values, mask };
   }
 
   #ownSecrets(): Set<string> {
@@ -934,8 +981,8 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
         const values = this.#redactionValues();
         return { values, text: (value) => this.#redact(value, values) };
       }
-      const values = this.#modelTextValues();
-      return { values, text: (value) => redactMcpModelText(value, values) };
+      const { values, mask } = this.#modelTextMask();
+      return { values, text: (value) => mask.mask(value) };
     };
   }
 

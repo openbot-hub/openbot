@@ -125,6 +125,8 @@ export class DatabaseCore {
     if (this.#db) forgetStatements(this.#db);
     this.#db?.close();
     this.#db = null;
+    this.#lastReservedSequence = 0;
+    this.#sequenceReservedThrough = 0;
   }
 
   get connection(): DatabaseSync {
@@ -181,11 +183,20 @@ export class DatabaseCore {
           JSON.stringify(result ?? null),
         );
       }
+      const last = sequences.at(-1);
+      if (last !== undefined && last > this.#lastReservedSequence) {
+        this.#lastReservedSequence = last;
+        if (last > this.#sequenceReservedThrough) this.#sequenceReservedThrough = last;
+      }
       return result;
     });
   }
 
   reserveSequence(): number {
+    if (this.#lastReservedSequence < this.#sequenceReservedThrough) {
+      this.#lastReservedSequence += 1;
+      return this.#lastReservedSequence;
+    }
     const stored = this.#storedSequence();
     const next = (stored > this.#sequenceReservedThrough ? stored : this.#lastReservedSequence) + 1;
     if (next > this.#sequenceReservedThrough) {

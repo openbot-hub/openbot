@@ -3,7 +3,7 @@ import { analyticsTokens, type ConversationTurnTrace } from "@openbot/contracts/
 import { markdownPreviewSource, markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
 import type { AgentMessage, AgentStep, AgentStepsFacts, TraceSpan } from "@openbot/ui/data";
 import { silentAgentAnswer } from "@openbot/ui/features/conversation/new-message-tally";
-import { createMemo } from "solid-js";
+import { createMemo, untrack } from "solid-js";
 import type { TurnStepLines } from "./turn-step-lines";
 
 const NO_STEPS: AgentStep[] = [];
@@ -318,7 +318,7 @@ export function createTurnSteps(deps: {
     const thoughtIds = new Set([...thinking.values()].flatMap((message) => message.itemIds ?? []));
     for (const id of seenAt.keys()) if (!thoughtIds.has(id)) seenAt.delete(id);
     for (const id of seenReplies.keys()) if (!turnOfReply.has(id)) seenReplies.delete(id);
-    const lines = deps.lines() ?? {};
+    const lines = untrack(() => deps.lines()) ?? {};
     for (const cache of [lists, fullLists])
       for (const turnId of cache.keys())
         if (!thinking.has(turnId) && !memory.has(turnId) && !lines[turnId] && !traces.has(turnId)) cache.delete(turnId);

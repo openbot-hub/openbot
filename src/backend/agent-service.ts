@@ -4749,7 +4749,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   enabledMcpServers(agentId?: string | null): McpServerConfig[] {
-    return this.#mcpServersFor(this.#mcp.enabled(), agentId);
+    const enabled = this.#mcp.enabled();
+    if (agentId === undefined) return enabled;
+    return this.#mcpServersFor(enabled, agentId);
   }
 
   #mcpServersFor(configs: readonly McpServerConfig[], agentId: string | null | undefined): McpServerConfig[] {

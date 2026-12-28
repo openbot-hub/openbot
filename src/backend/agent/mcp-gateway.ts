@@ -81,7 +81,6 @@ import {
   mcpModelTextValues,
   mcpSecretValues,
   modelTextMask,
-  redactMcpModelText,
   redactMcpValues,
 } from "../mcp-redaction";
 import { McpServerError, type McpServerStore } from "../mcp-server-store";
@@ -157,6 +156,19 @@ interface KeptModelTextMask {
   mask: ModelTextMask;
 }
 
+interface KeptMcpValues {
+  servers: readonly McpServerConfig[];
+  handoffRevision: number;
+  values: readonly string[];
+}
+
+interface KeptEnabledServers {
+  servers: readonly McpServerConfig[];
+  computerUse: McpServerConfig | null;
+  github: McpServerConfig | null;
+  configs: McpServerConfig[];
+}
+
 export class McpGateway {
   readonly #servers: McpServerStore;
   readonly #computerUseMcpServer: (agentId?: string) => McpServerConfig | null;
@@ -165,6 +177,8 @@ export class McpGateway {
   readonly #oauth: McpOAuthAuthority | null;
   readonly #handoff = new McpHandoffLog();
   #keptModelTextMask: KeptModelTextMask | null = null;
+  #keptSecretValues: KeptMcpValues | null = null;
+  #keptEnabled: KeptEnabledServers | null = null;
   readonly #reportedDrops = new Set<string>();
   readonly #reportedMissingCommands = new Map<string, string>();
   readonly #testedTools = new Map<string, string>();
@@ -949,8 +963,18 @@ export class McpGateway {
   }
 
   enabled(): McpServerConfig[] {
-    const configured = this.#servers.listEnabled();
-    return this.#handoff.record([...configured, ...this.#builtIn(configured)]);
+    const servers = this.#servers.listKept();
+    const computerUse = this.#computerUseMcpServer();
+    const github = this.#githubConnector?.mcpServer() ?? null;
+    const kept = this.#keptEnabled;
+    if (kept?.servers === servers && kept.computerUse === computerUse && kept.github === github) return kept.configs;
+    const configured = servers.filter((config) => config.enabled);
+    const builtIn: McpServerConfig[] = [];
+    if (computerUse) builtIn.push(computerUse);
+    if (github && !configured.some((config) => config.name === github.name)) builtIn.push(github);
+    const configs = this.#handoff.record([...configured, ...builtIn]);
+    this.#keptEnabled = { servers, computerUse, github, configs };
+    return configs;
   }
 
   builtIn(): McpServerConfig[] {
@@ -1050,7 +1074,7 @@ export class McpGateway {
   }
 
   redactModelText(text: string): string {
-    return redactMcpModelText(text, this.#modelTextValues());
+    return this.modelTextMask().mask(text);
   }
 
   modelTextMask(): ModelTextMask {
@@ -1063,12 +1087,14 @@ export class McpGateway {
     return mask;
   }
 
-  #secretValues(): string[] {
-    return [...mcpSecretValues(this.#servers.list()), ...this.#handoff.values()];
-  }
-
-  #modelTextValues(): string[] {
-    return [...mcpModelTextValues(this.#servers.list()), ...this.#handoff.modelTextValues()];
+  #secretValues(): readonly string[] {
+    const servers = this.#servers.listKept();
+    const handoffRevision = this.#handoff.valuesRevision();
+    const kept = this.#keptSecretValues;
+    if (kept?.servers === servers && kept.handoffRevision === handoffRevision) return kept.values;
+    const values = [...mcpSecretValues(servers), ...this.#handoff.values()];
+    this.#keptSecretValues = { servers, handoffRevision, values };
+    return values;
   }
 }
 

@@ -73,7 +73,21 @@ const Turns = createSimpleContext({
       >
     >({ ...seed?.turnProgress });
     const turnProgress = () => turnProgressStore;
-    const [turnStepLines, setTurnStepLines] = createSignal<TurnStepLines>({});
+    const [turnStepLinesStore, setTurnStepLinesStore] = createStore<Record<string, TurnStepLines[string]>>({});
+    const turnStepLines = (): TurnStepLines => turnStepLinesStore;
+    const setTurnStepLines = (next: TurnStepLines | ((current: TurnStepLines) => TurnStepLines)) => {
+      setTurnStepLinesStore((draft) => {
+        const current: TurnStepLines = untrack(() => ({ ...draft }));
+        const resolved = typeof next === "function" ? next(current) : next;
+        if (resolved === current) return;
+        for (const key of Object.keys(draft)) {
+          if (!(key in resolved)) delete draft[key];
+        }
+        for (const [key, value] of Object.entries(resolved)) {
+          if (draft[key] !== value) draft[key] = value;
+        }
+      });
+    };
     const [failedTurns, setFailedTurns] = createSignal<Record<string, string | undefined>>(seed?.failedTurns ?? {});
     const [contextStates, setContextStates] = createSignal<Record<string, AgentContextState>>({});
     const [threadContextStates, setThreadContextStates] = createSignal<Record<string, AgentContextState>>({});

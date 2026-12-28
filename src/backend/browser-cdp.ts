@@ -685,6 +685,8 @@ export class BrowserCdpEngine {
   readonly #screencastViews = new Set<ScreencastView>();
   readonly #screencastChange = Semaphore.makeUnsafe(1);
   #screencastLimits: ScreencastLimits | undefined;
+  #lastScreencastAckAt = 0;
+  #screencastAckTimer: ReturnType<typeof setTimeout> | null = null;
   #sentScale = 1;
   #sentScaleDrawn = true;
   #navigationGeneration = 0;
@@ -3573,9 +3575,26 @@ export class BrowserCdpEngine {
     const metadata = recordValue(params.metadata);
     const data = stringValue(params.data);
     const frameSessionId = numberValue(params.sessionId);
-    void this.#contents.debugger
-      .sendCommand("Page.screencastFrameAck", { sessionId: frameSessionId }, sessionId || undefined)
-      .catch(() => undefined);
+    const ack = () => {
+      this.#lastScreencastAckAt = Date.now();
+      if (this.#contents.isDestroyed() || this.#screencastViews.size === 0) return;
+      void this.#contents.debugger
+        .sendCommand("Page.screencastFrameAck", { sessionId: frameSessionId }, sessionId || undefined)
+        .catch(() => undefined);
+    };
+    const wait = this.#lastScreencastAckAt + 33 - Date.now();
+    if (this.#screencastAckTimer !== null) {
+      clearTimeout(this.#screencastAckTimer);
+      this.#screencastAckTimer = null;
+    }
+    if (wait <= 0) {
+      ack();
+    } else {
+      this.#screencastAckTimer = setTimeout(() => {
+        this.#screencastAckTimer = null;
+        ack();
+      }, wait);
+    }
     if (!data) return;
     const picture = {
       data,
@@ -3592,7 +3611,13 @@ export class BrowserCdpEngine {
 
   #removeScreencastView(view: ScreencastView): void {
     this.#screencastViews.delete(view);
-    if (this.#screencastViews.size === 0) this.#contents.debugger.off("message", this.#showScreencastFrame);
+    if (this.#screencastViews.size === 0) {
+      this.#contents.debugger.off("message", this.#showScreencastFrame);
+      if (this.#screencastAckTimer !== null) {
+        clearTimeout(this.#screencastAckTimer);
+        this.#screencastAckTimer = null;
+      }
+    }
   }
 
   readonly #restartScreencast = Effect.fn("BrowserCdp.restartScreencast")(function* (

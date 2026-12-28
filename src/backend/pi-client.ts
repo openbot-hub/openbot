@@ -50,10 +50,11 @@ import {
   usableMcpServers,
 } from "./mcp-provider-shapes";
 import {
+  type ModelTextMask,
   mcpModelTextValues,
   mcpSecretValues,
   mcpShownServerOrigins,
-  redactMcpModelText,
+  modelTextMask,
   redactMcpRecord,
   redactMcpValues,
 } from "./mcp-redaction";
@@ -372,6 +373,13 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   readonly #released = new Map<string, unknown>();
   readonly #secrets = new Set<string>();
   readonly #mcpValues = new Set<string>();
+  #keptRedaction: {
+    configs: readonly McpServerConfig[];
+    secretsSize: number;
+    mcpValuesSize: number;
+    secretValues: string[];
+    modelTextMask: ModelTextMask | null;
+  } | null = null;
   readonly #opening = Semaphore.makeUnsafe(1);
   readonly #starting = new Set<PiRpc>();
   #keptModelListing: KeptPiModelListing | null = null;
@@ -548,14 +556,46 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     yield* thread.rpc.request({ type: "abort" }, PI_COMPACTION_CANCEL_TIMEOUT_MS).pipe(Effect.ignore);
   });
 
-  #secretValues(configs = this.options.mcpServers?.() ?? []): string[] {
-    return withJsonForms([...this.#secrets, ...this.#mcpValues, ...mcpSecretValues(configs)]);
+  #redactionCache(configs: readonly McpServerConfig[]) {
+    const kept = this.#keptRedaction;
+    if (
+      kept &&
+      kept.configs === configs &&
+      kept.secretsSize === this.#secrets.size &&
+      kept.mcpValuesSize === this.#mcpValues.size
+    ) {
+      return kept;
+    }
+    const next: {
+      configs: readonly McpServerConfig[];
+      secretsSize: number;
+      mcpValuesSize: number;
+      secretValues: string[];
+      modelTextMask: ModelTextMask | null;
+    } = {
+      configs,
+      secretsSize: this.#secrets.size,
+      mcpValuesSize: this.#mcpValues.size,
+      secretValues: withJsonForms([...this.#secrets, ...this.#mcpValues, ...mcpSecretValues(configs)]),
+      modelTextMask: null,
+    };
+    this.#keptRedaction = next;
+    return next;
   }
 
-  #modelTextValues(configs: readonly McpServerConfig[]): string[] {
+  #secretValues(configs = this.options.mcpServers?.() ?? []): string[] {
+    return this.#redactionCache(configs).secretValues;
+  }
+
+  #modelTextMask(configs: readonly McpServerConfig[]): ModelTextMask {
+    const cache = this.#redactionCache(configs);
+    if (cache.modelTextMask) return cache.modelTextMask;
     const shown = mcpShownServerOrigins(configs);
     const mcpValues = [...this.#mcpValues].filter((value) => !shown.has(value));
-    return withJsonForms([...this.#secrets, ...mcpValues, ...mcpModelTextValues(configs)]);
+    cache.modelTextMask = modelTextMask(
+      withJsonForms([...this.#secrets, ...mcpValues, ...mcpModelTextValues(configs)]),
+    );
+    return cache.modelTextMask;
   }
 
   readonly stop = Effect.fn("PiAgentClient.stop")(function* (this: PiAgentClient) {
@@ -2247,20 +2287,20 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     if (!isRecord(safe)) return safe;
     const delta = MODEL_TEXT_DELTAS.has(method) && isString(params.delta) ? params.delta : null;
     if (delta === null && !isModelTextItem(params.item)) return safe;
-    const modelTextValues = this.#modelTextValues(configs);
+    const mask = this.#modelTextMask(configs);
     return {
       ...safe,
-      ...(delta === null ? {} : { delta: redactMcpModelText(delta, modelTextValues) }),
-      ...(isRecord(safe.item) ? { item: withSafeModelText(safe.item, params.item, modelTextValues) } : {}),
+      ...(delta === null ? {} : { delta: mask.mask(delta) }),
+      ...(isRecord(safe.item) ? { item: withSafeModelText(safe.item, params.item, mask) } : {}),
     };
   }
 
   #safeItems(items: ThreadItem[]): ThreadItem[] {
     const configs = this.options.mcpServers?.() ?? [];
     const values = this.#secretValues(configs);
-    const modelTextValues = this.#modelTextValues(configs);
+    const mask = this.#modelTextMask(configs);
     return items.flatMap((item) => {
-      const value = withSafeModelText(withOwnIds(redactMcpRecord(item, values), item), item, modelTextValues);
+      const value = withSafeModelText(withOwnIds(redactMcpRecord(item, values), item), item, mask);
       return isRecord(value) && isString(value.type) ? [{ ...value, type: value.type }] : [];
     });
   }
@@ -2301,12 +2341,12 @@ function isModelTextItem(item: unknown): item is DynamicRecord {
   return isRecord(item) && isString(item.type) && MODEL_TEXT_ITEMS.has(item.type);
 }
 
-function withSafeModelText(safe: LogValue, original: unknown, values: readonly string[]): LogValue {
+function withSafeModelText(safe: LogValue, original: unknown, mask: ModelTextMask): LogValue {
   if (!isRecord(safe) || !isModelTextItem(original)) return safe;
-  const text = isString(original.text) ? { text: redactMcpModelText(original.text, values) } : {};
+  const text = isString(original.text) ? { text: mask.mask(original.text) } : {};
   const summary =
     Array.isArray(original.summary) && original.summary.every(isString)
-      ? { summary: original.summary.map((part) => redactMcpModelText(part, values)) }
+      ? { summary: original.summary.map((part) => mask.mask(part)) }
       : {};
   return { ...safe, ...text, ...summary };
 }

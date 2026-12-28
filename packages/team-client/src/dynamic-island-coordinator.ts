@@ -30,6 +30,7 @@ type ServerRuntime = DynamicIslandPresentationInput & {
   resolvedPrompts: Map<string, string>;
   dismissedFailures: Map<string, string>;
   rawMessageBodies: Map<string, string>;
+  dirtyLiveMessageAgents: Set<string>;
   receivedRuntimeSnapshot: boolean;
   attentionComplete: boolean;
   planSteps: AgentRuntimePlanStep[];
@@ -132,6 +133,7 @@ export class DynamicIslandCoordinator {
       resolvedPrompts,
       dismissedFailures,
       rawMessageBodies,
+      dirtyLiveMessageAgents: new Set(),
       receivedRuntimeSnapshot: previous?.receivedRuntimeSnapshot ?? false,
       attentionComplete: previous?.attentionComplete ?? false,
       planSteps: previous?.planSteps ?? [],
@@ -184,19 +186,29 @@ export class DynamicIslandCoordinator {
         if (progress && progress.turnId !== event.snapshot.activeTurnId)
           delete runtime.turnProgress[event.snapshot.agentId];
         deleteDynamicIslandMessageBodies(runtime.rawMessageBodies, event.snapshot.agentId);
+        runtime.dirtyLiveMessageAgents.delete(event.snapshot.agentId);
         for (const message of event.snapshot.messages) {
           const key = dynamicIslandMessageKey(event.snapshot.agentId, message.id);
           if (message.author !== "user" && message.status === "streaming") {
             runtime.rawMessageBodies.set(key, message.text);
           } else runtime.rawMessageBodies.delete(key);
         }
-        const messages = event.snapshot.messages.flatMap(toDynamicIslandMessage);
         const anchorId = runtime.incomingMessageAnchors.get(event.snapshot.agentId);
         const receivedConversation = runtime.receivedConversations.has(event.snapshot.agentId);
-        const latest = messages.at(-1);
-        if (latest) runtime.liveMessages[event.snapshot.agentId] = [latest];
-        else if (event.snapshot.messages.length === 0) runtime.liveMessages[event.snapshot.agentId] = [];
-        if (serverId !== activeServerId) {
+        let latest: DynamicIslandMessageSource | undefined;
+        if (serverId === activeServerId) {
+          for (let index = event.snapshot.messages.length - 1; index >= 0; index -= 1) {
+            const candidate = event.snapshot.messages[index];
+            if (!candidate) continue;
+            const converted = toDynamicIslandMessage(candidate);
+            if (converted.length > 0) {
+              latest = converted[converted.length - 1];
+              break;
+            }
+          }
+        } else {
+          const messages = event.snapshot.messages.flatMap(toDynamicIslandMessage);
+          latest = messages.at(-1);
           if (anchorId) {
             const anchorIndex = messages.findIndex((message) => message.id === anchorId);
             if (anchorIndex >= 0) {
@@ -210,6 +222,8 @@ export class DynamicIslandCoordinator {
           } else if (receivedConversation) this.#recordIncoming(runtime, event.snapshot.agentId, messages);
           else if (bufferedLive && latest) this.#recordIncoming(runtime, event.snapshot.agentId, [latest]);
         }
+        if (latest) runtime.liveMessages[event.snapshot.agentId] = [latest];
+        else if (event.snapshot.messages.length === 0) runtime.liveMessages[event.snapshot.agentId] = [];
         if (latest) runtime.incomingMessageAnchors.set(event.snapshot.agentId, latest.id);
         else if (event.snapshot.messages.length === 0) runtime.incomingMessageAnchors.delete(event.snapshot.agentId);
         runtime.receivedConversations.add(event.snapshot.agentId);
@@ -222,8 +236,7 @@ export class DynamicIslandCoordinator {
           const key = dynamicIslandMessageKey(event.agentId, event.messageId);
           const rawBody = (runtime.rawMessageBodies.get(key) ?? existing.body) + event.delta;
           runtime.rawMessageBodies.set(key, rawBody);
-          const updated = { ...existing, body: cleanAgentMessageText(rawBody) };
-          runtime.liveMessages[event.agentId] = messages.map((message) => (message === existing ? updated : message));
+          runtime.dirtyLiveMessageAgents.add(event.agentId);
         }
         return;
       }
@@ -377,6 +390,7 @@ export class DynamicIslandCoordinator {
     const ordered = serverOrder.flatMap((serverId) => {
       const stored = this.#servers.get(serverId);
       if (!stored) return [];
+      this.#materializeDirtyLiveMessages(stored);
       const runtime = {
         ...stored,
         failedTurns: undismissedFailures(stored),
@@ -411,12 +425,26 @@ export class DynamicIslandCoordinator {
       resolvedPrompts: new Map(),
       dismissedFailures: new Map(),
       rawMessageBodies: new Map(),
+      dirtyLiveMessageAgents: new Set(),
       receivedRuntimeSnapshot: false,
       attentionComplete: false,
       planSteps: [],
     };
     this.#servers.set(serverId, runtime);
     return runtime;
+  }
+
+  #materializeDirtyLiveMessages(runtime: ServerRuntime): void {
+    if (runtime.dirtyLiveMessageAgents.size === 0) return;
+    for (const agentId of runtime.dirtyLiveMessageAgents) {
+      const messages = runtime.liveMessages[agentId];
+      if (!messages || messages.length === 0) continue;
+      runtime.liveMessages[agentId] = messages.map((message) => {
+        const raw = runtime.rawMessageBodies.get(dynamicIslandMessageKey(agentId, message.id));
+        return raw === undefined ? message : { ...message, body: cleanAgentMessageText(raw) };
+      });
+    }
+    runtime.dirtyLiveMessageAgents.clear();
   }
 
   #recordIncoming(runtime: ServerRuntime, agentId: string, messages: DynamicIslandMessageSource[]): void {
