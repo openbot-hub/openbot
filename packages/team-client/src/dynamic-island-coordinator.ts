@@ -674,7 +674,7 @@ export function reconcileQueuesWithRuntimeWork(
         ...existing.deliveries.filter(
           (delivery) =>
             ((delivery.status !== "starting" && delivery.status !== "running") ||
-              (delivery.turnId === activeTurns.get(agentId) && !runtime[agentId])) &&
+              delivery.turnId === activeTurns.get(agentId)) &&
             !activeIds.has(delivery.id),
         ),
       ],
