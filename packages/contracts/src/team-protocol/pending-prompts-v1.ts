@@ -23,6 +23,7 @@ export const PENDING_PROMPTS_ROUTES = {
 export const PENDING_PROMPTS_LIMIT = 200;
 
 const PENDING_PROMPTS_BYTES_LIMIT = AGENT_RUNTIME_SNAPSHOT_BYTES_LIMIT;
+const PENDING_PROMPTS_SURELY_WHOLE_BYTES = PENDING_PROMPTS_BYTES_LIMIT / 2;
 
 const requestId: AdminDecoder = (value) => {
   if (typeof value === "number" && Number.isFinite(value)) return value;
@@ -73,4 +74,11 @@ export function pendingPromptsWithinLimits(prompts: readonly AgentRuntimePrompt[
     kept.push(prompt);
   }
   return kept;
+}
+
+export function pendingPromptsSurelyWhole(prompts: readonly AgentRuntimePrompt[]): boolean {
+  return (
+    prompts.length < PENDING_PROMPTS_LIMIT &&
+    new TextEncoder().encode(JSON.stringify(prompts)).byteLength < PENDING_PROMPTS_SURELY_WHOLE_BYTES
+  );
 }
