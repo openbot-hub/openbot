@@ -708,6 +708,8 @@ await scenario(
     const bundle = zipSync({
       "SKILL.md": Buffer.from(skillMarkdown("First.", "Revision 2.")),
       [`skills/${child}/SKILL.md`]: Buffer.from(childText),
+      [`skills/${child}/a.md`]: Buffer.from("First note."),
+      [`skills/${child}/z.md`]: Buffer.from("Last note."),
     });
     await Effect.runPromise(library.reviseFromBundle(skillId, 1, bundle));
     await Effect.runPromise(service.install(input));
@@ -716,10 +718,18 @@ await scenario(
     const target = join(workspace, ".claude/skills", child);
     const edit = skillMarkdown("Extra.", "Edited child.");
     context.heldFolders.add(held);
-    context.editBeforeBackup(target, () => writeFile(join(target, "SKILL.md"), edit));
+    const newer = skillMarkdown("Extra.", "Saved after the removal.");
+    context.editBeforeBackup(target, async () => {
+      assert.equal(existsSync(held), false, "The held folder was removed in place.");
+      await mkdir(held);
+      await writeFile(join(held, "SKILL.md"), newer);
+      await writeFile(join(target, "SKILL.md"), edit);
+    });
     const refusal = await onWindows(() => failure(service.install(input)));
     assert.equal(refusal, REFUSED);
-    assert.equal(await readFile(join(held, "SKILL.md"), "utf8"), childText);
+    assert.equal(await readFile(join(held, "SKILL.md"), "utf8"), newer);
+    assert.equal(await readFile(join(held, "a.md"), "utf8"), "First note.");
+    assert.equal(await readFile(join(held, "z.md"), "utf8"), "Last note.");
     assert.equal(await readFile(join(target, "SKILL.md"), "utf8"), edit);
     assert.equal(await installedState(context), "modified@2");
     const replace = await onWindows(() => failure(service.install({ ...input, replaceModified: true })));

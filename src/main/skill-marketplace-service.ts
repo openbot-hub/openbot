@@ -1452,11 +1452,8 @@ const replaceTargets = Effect.fn("SkillMarketplace.replaceTargets")(function* (
         continue;
       }
       if (item.previous) {
-        yield* (
-          item.written
-            ? overwriteSkillFolder(item.target, item.previous)
-            : writeFiles(item.target, item.previous.files, item.previous.executable)
-        ).pipe(Effect.ignore);
+        if (item.written) yield* overwriteSkillFolder(item.target, item.previous).pipe(Effect.ignore);
+        else yield* restoreMissingFiles(item.target, item.previous);
         continue;
       }
       if (item.written) yield* skillIO(() => rm(item.target, { recursive: true, force: true }));
@@ -1478,15 +1475,23 @@ const writeFiles = Effect.fn("SkillMarketplace.writeFiles")(function* (
   root: string,
   files: Record<string, Uint8Array>,
   executable: ReadonlySet<string>,
+  flag: "w" | "wx" = "w",
 ) {
   for (const [name, bytes] of Object.entries(files)) {
     const path = resolve(root, name);
     if (!path.startsWith(`${resolve(root)}/`) && !path.startsWith(`${resolve(root)}\\`))
       return yield* new SkillMarketplaceFailure({ cause: new Error("Unsafe skill path.") });
     yield* skillIO(() => mkdir(dirname(path), { recursive: true, mode: 0o700 }));
-    yield* skillIO(() => writeFile(path, bytes, { mode: executable.has(name) ? 0o700 : 0o600 }));
+    yield* skillIO(() => writeFile(path, bytes, { flag, mode: executable.has(name) ? 0o700 : 0o600 }));
   }
 });
+
+const restoreMissingFiles = (root: string, { files, executable }: SkillFolderContent) =>
+  Effect.forEach(
+    Object.entries(files),
+    ([name, bytes]) => writeFiles(root, { [name]: bytes }, executable, "wx").pipe(Effect.ignore),
+    { discard: true },
+  );
 
 const hasUnexpectedSkillFiles = Effect.fn("SkillMarketplace.checkFiles")(function* (
   root: string,
