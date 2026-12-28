@@ -298,7 +298,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
   const selectedRows = (): SelectedRows | undefined => {
     if (!untrack(virtualized)) return undefined;
     const selection = document.getSelection();
-    if (!selection || selection.isCollapsed || selection.rangeCount === 0) return undefined;
+    if (!selection || selection.rangeCount === 0) return undefined;
     const scrollElement = virtualizer.scrollElement ?? options.getScrollElement();
     if (!scrollElement) return undefined;
     const range = selection.getRangeAt(0);

@@ -4,7 +4,6 @@ export function modelPickerFit(header: HTMLElement, overflows: () => boolean, re
   let step = 0;
   let sliding = false;
   let released = false;
-  let frame = 0;
   const show = (next: number) => {
     if (step === next) return false;
     step = next;
@@ -29,7 +28,7 @@ export function modelPickerFit(header: HTMLElement, overflows: () => boolean, re
     }
     return { to: step, mutated };
   };
-  const runFit = () => {
+  const fit = () => {
     if (released || sliding) return;
     step = Math.max(0, MODEL_FIT.indexOf(header.dataset.modelFit ?? ""));
     const from = step;
@@ -57,19 +56,8 @@ export function modelPickerFit(header: HTMLElement, overflows: () => boolean, re
       if (!released) remeasure();
     });
   };
-  const fit = () => {
-    if (released || sliding || frame !== 0) return;
-    frame = requestAnimationFrame(() => {
-      frame = 0;
-      runFit();
-    });
-  };
   const stop = () => {
     released = true;
-    if (frame !== 0) {
-      cancelAnimationFrame(frame);
-      frame = 0;
-    }
   };
   return { fit, stop };
 }

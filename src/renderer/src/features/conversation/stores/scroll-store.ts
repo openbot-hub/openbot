@@ -514,10 +514,10 @@ export function createScrollStore(deps: ScrollStoreDeps) {
 
   function lastRenderedMessageId(root: HTMLElement): string | null {
     for (let row = root.lastElementChild; row !== null; row = row.previousElementSibling) {
+      const marks = row.querySelectorAll("[data-chat-search-message]");
+      if (marks.length > 0) return marks[marks.length - 1]?.getAttribute("data-chat-search-message") ?? null;
       const own = row.getAttribute("data-chat-search-message");
       if (own) return own;
-      const marked = row.querySelector("[data-chat-search-message]");
-      if (marked) return marked.getAttribute("data-chat-search-message");
     }
     return null;
   }
