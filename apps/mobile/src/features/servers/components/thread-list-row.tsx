@@ -8,7 +8,6 @@ import { useCSSVariable, useUniwind } from "uniwind";
 import { AGENT_WAIT_STATE } from "@/features/agents/components/agent-wait-badge";
 import { ThinkingTextGradient } from "@/features/chat/components/thinking-text-gradient";
 import { useContextCompaction } from "@/features/chat/components/use-context-usage";
-import { leafActions, sameMenu } from "@/features/servers/components/task-list-row";
 import { ThreadAgentAvatar } from "@/features/servers/components/thread-agent-avatar";
 import { agentTaskHoldText, agentTaskStatus } from "@/features/servers/model/agent-task-text";
 import { type ThreadLiveState, threadLiveState } from "@/features/servers/model/thread-list";
@@ -211,5 +210,20 @@ function ThreadListRowContent({
         </MenuView>
       )}
     </View>
+  );
+}
+
+function sameMenu(previous: ThreadRowMenu | undefined, next: ThreadRowMenu | undefined): boolean {
+  if (!previous || !next) return previous === next;
+  return previous.onAction === next.onAction && JSON.stringify(previous.actions) === JSON.stringify(next.actions);
+}
+
+function leafActions(actions: readonly MenuAction[]): { id: string; title: string }[] {
+  return actions.flatMap((action) =>
+    action.subactions
+      ? leafActions(action.subactions)
+      : action.attributes?.disabled || action.attributes?.hidden
+        ? []
+        : [{ id: action.id ?? action.title, title: action.title }],
   );
 }
