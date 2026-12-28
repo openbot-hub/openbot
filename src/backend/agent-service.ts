@@ -608,7 +608,7 @@ import { type FollowUpModel, followUpComposer, followUpFailureReason, followUpRe
 import { FollowUps } from "./follow-ups/service";
 import type { FollowUpSources } from "./follow-ups/sources";
 import { GMAIL_MCP_URL } from "./gmail-drafts";
-import { holdsOnlyManagedSkills } from "./home-skills";
+import { holdsOnlyInstalledSkills } from "./home-skills";
 import { type HostMemory, lowMemoryStopText } from "./host-memory";
 import type { SignInRegion } from "./kimi-region";
 import type { LeftAgentFolder } from "./left-agent-folders";
@@ -7819,7 +7819,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#routines.listFor(id).length ||
       this.#memories.listFor(id).length
         ? Effect.succeed(false)
-        : Effect.promise(() => holdsOnlyManagedSkills(workspacePath).catch(() => false)),
+        : Effect.promise(() => holdsOnlyInstalledSkills(workspacePath).catch(() => false)),
     );
   }
 

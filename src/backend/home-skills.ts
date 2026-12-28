@@ -9,6 +9,7 @@ import { readSkillFrontmatter } from "./skill-frontmatter";
 export const HOME_SKILL_FOLDER = ".agents/skills";
 export const MAX_SESSION_HOME_SKILLS = 200;
 export const SKILL_OWNERSHIP_MARKER = ".openbot-managed.json";
+const SKILLS_LOCK_FILE = ".openbot/skills-lock.json";
 const MAX_SKILL_FILE_BYTES = 256 * 1024;
 
 export interface HomeSkill {
@@ -54,18 +55,38 @@ export const skillFolderNames = Effect.fn("HomeSkills.folderNames")(function* (d
   return names;
 });
 
-export async function holdsOnlyManagedSkills(workspacePath: string): Promise<boolean> {
+const decodeSkillsLock = Schema.decodeUnknownSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      skills: Schema.Record(
+        Schema.String,
+        Schema.Struct({ slug: Schema.String, folders: Schema.optionalKey(Schema.Array(Schema.String)) }),
+      ),
+    }),
+  ),
+);
+
+async function installedSkillFolders(workspacePath: string): Promise<Set<string>> {
+  const lock = decodeSkillsLock(await readFile(join(workspacePath, SKILLS_LOCK_FILE), "utf8"));
+  return new Set(Object.values(lock.skills).flatMap((skill) => [skill.slug, ...(skill.folders ?? [])]));
+}
+
+export async function holdsOnlyInstalledSkills(workspacePath: string): Promise<boolean> {
   const entries = await readdir(workspacePath, { recursive: true, withFileTypes: true });
-  const files = entries
-    .filter((entry) => !entry.isDirectory())
-    .map((entry) => relative(workspacePath, join(entry.parentPath, entry.name)).split(sep).join("/"));
-  const known = new Set(files);
-  return files.every((file) => {
-    const [, folder, name] = /^(.+)\/[^/]+\/([^/]+)$/u.exec(file) ?? [];
-    if (name !== "SKILL.md" && name !== SKILL_OWNERSHIP_MARKER) return false;
+  const files = new Set(
+    entries
+      .filter((entry) => !entry.isDirectory())
+      .map((entry) => relative(workspacePath, join(entry.parentPath, entry.name)).split(sep).join("/")),
+  );
+  const installed = files.delete(SKILLS_LOCK_FILE) ? await installedSkillFolders(workspacePath) : new Set<string>();
+  return [...files].every((file) => {
+    const root = MANAGED_SKILL_FOLDERS.find((folder) => file.startsWith(`${folder}/`));
+    if (!root) return false;
+    const [slug = "", ...inside] = file.slice(root.length + 1).split("/");
+    if (installed.has(slug)) return inside.length > 0;
+    const name = inside.join("/");
     return (
-      MANAGED_SKILL_FOLDERS.some((managed) => managed === folder) &&
-      known.has(`${file.slice(0, -name.length)}${SKILL_OWNERSHIP_MARKER}`)
+      (name === "SKILL.md" || name === SKILL_OWNERSHIP_MARKER) && files.has(`${root}/${slug}/${SKILL_OWNERSHIP_MARKER}`)
     );
   });
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -146,7 +146,10 @@ const { SidebarLayoutStore } = await import("../src/backend/sidebar-layout-store
 
 stubElectron("agent-create-retry-electron-boundary", HOST_VERSION);
 
+const { LocalSkillLibrary } = await import("../src/main/local-skill-library");
 const { managedSkillsAt } = await import("../src/main/managed-skill-service");
+const { createNewAgentSkillsStore } = await import("../src/main/new-agent-skills-store");
+const { SkillMarketplaceService } = await import("../src/main/skill-marketplace-service");
 const { TeamApiServer } = await import("../src/main/team-api-server");
 const { TeamStore } = await import("../src/main/team-store");
 const { isThreeGamePage, threeGameHost } = await import("../src/main/three-game-builder");
@@ -178,6 +181,22 @@ let host: Host | null = null;
 let agentLimit = 500;
 
 const managedSkills = managedSkillsAt(resolve("resources/managed-skills"));
+const skillLibrary = new LocalSkillLibrary(join(root, "skill-library"), () => host?.agents.listAgents() ?? []);
+const skillMarketplace = new SkillMarketplaceService(
+  {
+    requestAuthorized: () => Effect.die("Not used."),
+    downloadAuthorized: () => Effect.die("Not used."),
+    resolveApiUrl: (value) => value,
+  },
+  () => host?.agents.listAgents() ?? [],
+  () => Effect.void,
+  skillLibrary,
+  undefined,
+  undefined,
+  undefined,
+  undefined,
+  createNewAgentSkillsStore(join(root, "new-agent-skills.json")),
+);
 const copiedApps = new Set<string>();
 let ownerReached: boolean | "never" = true;
 const studioShare: StudioShareHost = {
@@ -214,6 +233,7 @@ async function startHost(userData = readyUserData, on: readonly AgentProviderId[
     studioShare,
     prepareAgentWorkspace: (agent) =>
       Effect.forEach(managedSkills, (skill) => skill.syncAgent(agent), { discard: true }),
+    installNewAgentSkills: (agentId) => skillMarketplace.installForNewAgent(agentId),
   });
   const events: AgentEvent[] = [];
   agents.on("event", (event) => events.push(event));
@@ -657,14 +677,30 @@ try {
         protocol: TEAM_PROTOCOL_V10,
         body: { kind: "copy", agentId, url: "https://closed-app.openbot.site/" },
       });
+    const [author] = current().agents.listAgents();
+    assert.ok(author);
+    await mkdir(join(author.workspacePath, "default-skill"));
+    await writeFile(
+      join(author.workspacePath, "default-skill/SKILL.md"),
+      "---\nname: Default skill\ndescription: A skill for each new agent.\n---\nSay hello.",
+    );
+    const { id: skillId } = await runCauseEffect(skillLibrary.create(author.id, "default-skill"));
+    await runCauseEffect(skillMarketplace.setNewAgentSkill({ skillId, enabled: true }));
     const empty = await quietProject("Empty copy");
     const emptyWorkspace = current()
       .agents.listAgents()
       .find((agent) => agent.id === empty)?.workspacePath;
     assert.ok(emptyWorkspace);
+    assert.deepEqual(
+      [".claude/skills/default-skill/SKILL.md", ".openbot/skills-lock.json"].filter(
+        (file) => !existsSync(join(emptyWorkspace, file)),
+      ),
+      [],
+      "The empty project did not get the skill for new agents.",
+    );
     assert.ok(
-      existsSync(join(emptyWorkspace, ".claude/skills")),
-      "OpenBot did not put its own skills in the empty project.",
+      (await readdir(join(emptyWorkspace, ".claude/skills"))).length > 1,
+      "The empty project did not get the skills of OpenBot.",
     );
     assert.deepEqual((await copy(empty, memberToken)).body, { kind: "not-copied", problem: "closed" });
     assert.ok(agentIds().includes(empty), "A failed copy of a member deleted the empty project of the owner.");
@@ -694,6 +730,7 @@ try {
     assert.deepEqual((await copy(used)).body, { kind: "not-copied", problem: "closed" });
     assert.equal(await readFile(join(workspace, "notes.md"), "utf8"), "My notes");
     assert.ok(agentIds().includes(used), "The failed copy deleted a project with work in it.");
+    await runCauseEffect(skillMarketplace.setNewAgentSkill({ skillId, enabled: false }));
     return { emptyDeleted: true, usedKept: true, keptForMember: true, keptForRunningCopy: true };
   });
 

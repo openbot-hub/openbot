@@ -58,6 +58,7 @@ function StudioAnswers(props: AnswersDialogProps) {
   const [view, setView] = createSignal("summary");
   const [rows, setRows] = createSignal(ROWS_SHOWN);
   const [deleting, setDeleting] = createSignal(false);
+  const count = createMemo(() => props.count);
   let closed = false;
   let loading = false;
   let shownTotal: number | undefined;
@@ -68,11 +69,8 @@ function StudioAnswers(props: AnswersDialogProps) {
     if (loading) return;
     loading = true;
     setFailed(false);
-    const { id, onRead, started } = untrack(() => ({
-      id: props.project.id,
-      onRead: props.onRead,
-      started: props.count,
-    }));
+    const started = untrack(count);
+    const { id, onRead } = untrack(() => ({ id: props.project.id, onRead: props.onRead }));
     try {
       const result = await readAllAnswers(onRead, id);
       if (closed) return;
@@ -84,10 +82,9 @@ function StudioAnswers(props: AnswersDialogProps) {
     } finally {
       loading = false;
     }
-    const latest = untrack(() => props.count);
+    const latest = untrack(count);
     if (latest !== started && latest !== shownTotal) void load();
   }
-  const count = createMemo(() => props.count);
   createEffect(count, (latest) => {
     if (latest !== shownTotal) void load();
   });
