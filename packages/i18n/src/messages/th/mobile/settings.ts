@@ -628,7 +628,8 @@ export const messages = {
   "mobile.settings.voice.languages.search": "ค้นหาภาษา",
   "mobile.settings.voice.languages.chosen": "ภาษาของคุณ",
   "mobile.settings.voice.languages.all": "ทุกภาษา",
-  "mobile.settings.voice.languages.footer": "OpenBot แนะนำโมเดลเสียงพูดที่รู้จักภาษาเหล่านี้ดีที่สุด",
+  "mobile.settings.voice.languages.footer":
+    "OpenBot แนะนำโมเดลเสียงพูดที่รู้จักภาษาเหล่านี้ดีที่สุด เสียงสด GPT จะคาดว่าได้ยินภาษาเหล่านี้ด้วย",
   "mobile.settings.voice.languages.noMatches": "ไม่มีภาษาที่ตรงกับการค้นหา",
   "mobile.settings.voice.languages.two": "{first} และ {second}",
   "mobile.settings.voice.languages.more": "{first}, {second} +{count}",

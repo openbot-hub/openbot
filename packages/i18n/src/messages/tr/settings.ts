@@ -1070,7 +1070,8 @@ export const messages = {
   "settings.voice.languages.description":
     "Bu dilleri iyi bilen modeller, önerilen olarak en üstte gösterilir. Codex canlı ses de bu dilleri duymayı bekler.",
   "settings.voice.languages.edit": "Tercih edilen dilleri düzenle",
-  "settings.voice.languages.dialogDescription": "OpenBot bu dilleri en iyi bilen konuşma modellerini önerir.",
+  "settings.voice.languages.dialogDescription":
+    "OpenBot bu dilleri en iyi bilen konuşma modellerini önerir. Codex canlı ses de bu dilleri duymayı bekler.",
   "settings.voice.languages.search": "Dil ara",
   "settings.voice.languages.chosen": "Dilleriniz",
   "settings.voice.languages.all": "Tüm diller",

@@ -1043,7 +1043,8 @@ export const messages = {
   "settings.voice.languages.description":
     "이 언어를 잘 아는 모델이 맨 위에 추천으로 표시됩니다. Codex 라이브 음성도 이 언어를 예상하고 듣습니다.",
   "settings.voice.languages.edit": "선호 언어 편집",
-  "settings.voice.languages.dialogDescription": "OpenBot이 이 언어를 가장 잘 아는 음성 모델을 추천합니다.",
+  "settings.voice.languages.dialogDescription":
+    "OpenBot이 이 언어를 가장 잘 아는 음성 모델을 추천합니다. Codex 라이브 음성도 이 언어를 예상하고 듣습니다.",
   "settings.voice.languages.search": "언어 검색",
   "settings.voice.languages.chosen": "내 언어",
   "settings.voice.languages.all": "모든 언어",

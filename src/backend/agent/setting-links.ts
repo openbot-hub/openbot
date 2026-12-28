@@ -163,6 +163,13 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     about: "The language that dictation listens for.",
     words: "speech language recognition",
   },
+  "voice.preferred-languages": {
+    title: "Preferred languages",
+    place: `On a computer: ${APP} > Voice > Preferred languages > Edit. On the phone app: Settings > Voice > Preferred languages.`,
+    about:
+      "The languages that the user speaks. Codex (GPT) live voice expects these languages, so a short greeting is less often heard as a wrong one. It is not a full language lock, and Gemini live voice and the web client do not use it. Automatic means that no language is chosen.",
+    words: "live voice conversation call wrong language english only speak greeting recognition",
+  },
   "voice.read-replies": {
     title: "Read replies aloud",
     place: `On a computer: ${APP} > Voice. The phone app has no switch that reads replies aloud automatically: there, the user touches and holds one reply, then taps Read aloud.`,

@@ -227,6 +227,7 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
   );
   const server = () => props.store.state.server;
   const serverDictates = () => server()?.routes.dictation === true;
+  const chosenLanguages = () => (props.store.languagesAreAutomatic() ? [] : preferredLanguages());
   const serverSpeaks = () => server()?.routes.speech === true;
   const serverSpeakNote = () => {
     if (!serverSpeaks()) return undefined;
@@ -270,7 +271,10 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
     if (languageChoosesModel()) props.store.useModelForLanguage(parakeetLanguageModel(language), language);
     else props.store.setLanguage(language);
   };
-  const preferredText = () => format.list(preferredLanguages().map((language) => t(LANGUAGE_NAMES[language])));
+  const preferredText = () =>
+    chosenLanguages().length > 0
+      ? format.list(chosenLanguages().map((language) => t(LANGUAGE_NAMES[language])))
+      : t("settings.voice.language.automatic");
 
   const speech = () => props.store.state.speech;
   const elevenLabsKeySaved = () => props.store.state.statuses[ELEVENLABS_VOICE_MODEL_ID]?.phase === "ready";
@@ -806,7 +810,8 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
       </Show>
       <Show when={panel.languages}>
         <VoiceLanguagesDialog
-          chosen={preferredLanguages()}
+          chosen={chosenLanguages()}
+          canBeAutomatic={props.store.canBeAutomatic()}
           onChange={(languages) => props.store.setPreferredLanguages(languages)}
           onClose={() =>
             setPanel((current) => {

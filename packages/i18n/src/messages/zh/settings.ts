@@ -1005,7 +1005,8 @@ export const messages = {
   "settings.voice.languages.description":
     "最擅长这些语言的模型会作为推荐，显示在最前面。Codex 实时语音也会按这些语言来听。",
   "settings.voice.languages.edit": "编辑首选语言",
-  "settings.voice.languages.dialogDescription": "OpenBot 会推荐最擅长这些语言的语音模型。",
+  "settings.voice.languages.dialogDescription":
+    "OpenBot 会推荐最擅长这些语言的语音模型。Codex 实时语音也会按这些语言来听。",
   "settings.voice.languages.search": "搜索语言",
   "settings.voice.languages.chosen": "你的语言",
   "settings.voice.languages.all": "所有语言",
