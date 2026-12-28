@@ -1,5 +1,5 @@
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { getString } from "./protocol";
 
 export const SHOW_MESSAGE_TOOL = "show_message";
 const CLAUDE_SHOW_MESSAGE_TOOL = `mcp__openbot__${SHOW_MESSAGE_TOOL}`;
@@ -17,10 +17,27 @@ export const SHOW_MESSAGE_TOOL_DEFINITION = {
   shape: { text: z.string().trim().min(1).describe("The full message, in the user's language.") },
 };
 
+const showMessageInput = z.strictObject(SHOW_MESSAGE_TOOL_DEFINITION.shape);
+
 export function isShowMessageCall(name: string): boolean {
   return name === CLAUDE_SHOW_MESSAGE_TOOL;
 }
 
 export function shownMessageText(call: { name: string; input: unknown }): string {
-  return isShowMessageCall(call.name) ? (getString(call.input, "text")?.trim() ?? "") : "";
+  return isShowMessageCall(call.name) ? messageText(call.input) : "";
+}
+
+export function showMessageResult(input: unknown): CallToolResult {
+  return messageText(input)
+    ? { content: [{ type: "text", text: "Shown to the user." }] }
+    : {
+        content: [
+          { type: "text", text: "Nothing was shown. Call it again with only text, a string that is not empty." },
+        ],
+        isError: true,
+      };
+}
+
+function messageText(input: unknown): string {
+  return showMessageInput.safeParse(input).data?.text ?? "";
 }

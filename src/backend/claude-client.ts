@@ -153,6 +153,7 @@ import {
   isShowMessageCall,
   SHOW_MESSAGE_TOOL,
   SHOW_MESSAGE_TOOL_DEFINITION,
+  showMessageResult,
   shownMessageText,
 } from "./claude-show-message";
 import {
@@ -5627,8 +5628,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
 
   #createOpenBotServers(threadId: string, channelTools: boolean) {
     const call = (namespace: string, name: string, args: unknown, signal?: AbortSignal) => {
-      if (name === SHOW_MESSAGE_TOOL)
-        return Promise.resolve<CallToolResult>({ content: [{ type: "text", text: "Shown to the user." }] });
+      if (name === SHOW_MESSAGE_TOOL) return Promise.resolve(showMessageResult(args));
       const direct = channelTools && name === "tool_call" ? claudeBridgedToolName(`mcp__openbot__${name}`, args) : "";
       return CLAUDE_TERMINAL_CHANNEL_TOOLS.includes(direct)
         ? Promise.resolve(bridgedTerminalChannelTool(direct))
