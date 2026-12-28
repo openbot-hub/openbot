@@ -25,7 +25,7 @@ export function createWebAttachmentFiles(
   const readPage = visualPageQueue(remote);
   return {
     async download(id: string, progress?: RemoteDownloadWatch): Promise<void> {
-      const held = await media.file(id);
+      const held = await media.file(id, progress);
       save(
         held
           ? { name: held.name, blob: new Blob([held.blob], { type: "application/octet-stream" }) }

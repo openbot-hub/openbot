@@ -138,8 +138,9 @@ mock. The separate web preview implements the browser runtime with that same moc
   play button; the click downloads the whole file, then the player starts. Larger files keep only
   Download. Only PNG, JPEG, GIF, WebP, AVIF, MP3 and MOV get an object URL, typed from that list and
   not from the host's file type: an object URL has the app origin, so HTML, SVG and XHTML never get
-  one. At most 2 files download at the same time. The URLs share a 64 MB cache, and the least
-  recently used URL is revoked first. A host change or an unmount revokes all of them. An image
+  one. At most 2 files download at the same time. Download and Open use a
+  load that already runs, and start it at once when it still waits. Download shows its progress.
+  The URLs share a 64 MB cache, and the least recently used URL is revoked first. A host change or an unmount revokes all of them. An image
   thumbnail opens the preview panel, not the image viewer.
 - Visual replies and HTML files: the browser has no page URL, so `web-attachments.ts` downloads
   the HTML file (8 MB or less, HTML type on the attachment and the file) and the frame shows it as

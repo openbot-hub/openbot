@@ -12,6 +12,7 @@ import {
 } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import { TEAM_PROTOCOL_V2_MAX_FILE_BYTES } from "@openbot/contracts/team-protocol/v2";
 import { base64ToBytes, bytesToBase64 } from "@openbot/team-client/base64";
+import type { RemoteDownloadWatch } from "@openbot/team-client/remote-peer";
 import type { AttachmentMediaSource } from "@openbot/ui/features/conversation/AttachmentCards";
 import { createEffect, createRoot, createStore } from "solid-js";
 import { createDownloadLimit } from "./web-download-limit";
@@ -31,7 +32,7 @@ interface WebMediaFile {
 }
 
 export interface WebAttachmentMedia extends AttachmentMediaSource {
-  file(attachmentId: string): Promise<WebMediaFile | null>;
+  file(attachmentId: string, progress?: RemoteDownloadWatch): Promise<WebMediaFile | null>;
   keep(attachment: AttachmentSummary, bytes: Uint8Array<ArrayBuffer>): void;
   copyUrl(attachmentId: string): string | undefined;
   readonly withCopies: AttachmentMediaSource;
@@ -60,6 +61,7 @@ export function createWebAttachmentMedia(
   const entries = new Map<string, Entry>();
   const [shown, setShown] = createStore<Record<string, string>>({});
   const loading = new Map<string, Promise<boolean>>();
+  const joinedProgress = new Map<string, RemoteDownloadWatch["onProgress"]>();
   let cachedHost = "";
   let total = 0;
   let generation = 0;
@@ -108,6 +110,9 @@ export function createWebAttachmentMedia(
   const limitFor = (type: string, size: "thumbnail" | "generated") =>
     playableMediaKind(type) ? mediaBytes : size === "generated" ? WEB_GENERATED_IMAGE_BYTES : WEB_THUMBNAIL_BYTES;
 
+  const progressOf = (key: string, size: number): RemoteDownloadWatch | undefined =>
+    size > 0 ? { size, onProgress: (received, total) => joinedProgress.get(key)?.(received, total) } : undefined;
+
   async function download(attachment: AttachmentSummary, type: string, limit: number, key: string, copy = false) {
     const started = generation;
     return (copy ? copyLimited : limited)(async () => {
@@ -116,7 +121,7 @@ export function createWebAttachmentMedia(
         const file: WebFile =
           copy && remote.downloadPreview
             ? await remote.downloadPreview(attachment.id)
-            : await remote.download(attachment.id);
+            : await remote.download(attachment.id, progressOf(key, attachment.size));
         const bytes = base64ToBytes(file.base64);
         if (bytes.byteLength > limit || generation !== started) return false;
         store(key, entryFor(attachment, copy && SHOWN_MEDIA_TYPES.has(file.mimeType) ? file.mimeType : type, bytes));
@@ -124,7 +129,7 @@ export function createWebAttachmentMedia(
       } catch {
         return false;
       }
-    });
+    }, key);
   }
 
   const loadOnce = (key: string, start: () => Promise<boolean>) => {
@@ -212,11 +217,16 @@ export function createWebAttachmentMedia(
       load: (attachment, size) => load(attachment, size, true),
     },
     load: (attachment, size) => load(attachment, size),
-    async file(attachmentId) {
+    async file(attachmentId, progress) {
       if (disposed) return null;
       const key = `${currentHost()}:${attachmentId}`;
       const running = loading.get(key);
-      if (running && !(await running)) return null;
+      if (running) {
+        if (progress) joinedProgress.set(key, progress.onProgress);
+        limited.startNow(key);
+        const loaded = await running.finally(() => joinedProgress.delete(key));
+        if (!loaded) return null;
+      }
       const entry = entries.get(key);
       return entry ? { name: entry.name, blob: entry.blob } : null;
     },
