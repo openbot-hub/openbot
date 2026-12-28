@@ -148,6 +148,16 @@ describe("Vault secret redaction", () => {
     expect(containsPostSecret(text)).toBe(false);
   });
 
+  it("keeps a saved PIN in ordinary text, masks it next to a label and finds it before a publish", async () => {
+    const vault = service();
+    await Effect.runPromise(vault.load());
+    await Effect.runPromise(vault.save({ ...API_KEY, name: "APP_PIN", key: "1299" }));
+    expect(redactPostText("It costs $1299.")).toBe("It costs $1299.");
+    expect(redactPostText("The PIN is 1299.")).toBe("The PIN is [redacted].");
+    expect(containsSecret("It costs $1299.")).toBe(true);
+    expect(containsPostSecret("It costs $1299.")).toBe(true);
+  });
+
   it("redacts the new password of a filled login and stops when the login is deleted", async () => {
     const vault = service();
     await Effect.runPromise(vault.load());
