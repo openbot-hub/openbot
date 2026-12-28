@@ -28,7 +28,10 @@ export interface DetectedChallenge {
   signal: string;
   checkbox: { x: number; y: number } | null;
   puzzle: boolean;
+  answered: boolean;
 }
+
+const PICTURE_VENDOR = "picture";
 
 const CHALLENGE_SCRIPT = String.raw`(() => {
   const body = document.body;
@@ -77,6 +80,47 @@ const CHALLENGE_SCRIPT = String.raw`(() => {
   })();
   const turnstileField = !turnstilePassed && checkbox === null && has("input[name='cf-turnstile-response']");
   const viewport = { width: innerWidth, height: innerHeight };
+  const pictureCheck = (() => {
+    const pictureWords = /(?<!(?<![a-z])(?:re|h)-?)captcha|图形验证码|圖形驗證碼|图片验证码|圖片驗證碼/i;
+    const fieldWords = /(characters|letters|text|code|digits|numbers) (you see |shown |displayed )?(in|from|on) the (image|picture)/i;
+    const describe = (element, names) => names.map((name) => element.getAttribute(name) || "").join(" ");
+    const gap = (left, right) => {
+      const a = left.getBoundingClientRect();
+      const b = right.getBoundingClientRect();
+      return Math.max(a.left - b.right, b.left - a.right, a.top - b.bottom, b.top - a.bottom, 0);
+    };
+    const pictures = [...document.querySelectorAll("img, canvas, svg, input[type='image']")].filter((element) => {
+      const rect = element.getBoundingClientRect();
+      return rect.width >= 40 && rect.width <= 500 && rect.height >= 15 && rect.height <= 200 && shown(element);
+    });
+    if (pictures.length === 0) return null;
+    const fields = [...document.querySelectorAll("input")].filter(
+      (element) =>
+        ["text", "tel", "number"].includes(element.type) && !element.disabled && !element.readOnly && visible(element),
+    );
+    const near = (picture, field) => gap(picture, field) <= 100;
+    const namedField = fields.find((field) => {
+      const words = describe(field, ["id", "name", "placeholder", "aria-label", "title"]) + " " +
+        [...(field.labels || [])].map((label) => label.textContent || "").join(" ");
+      return (pictureWords.test(words) || fieldWords.test(words)) && pictures.some((picture) => near(picture, field));
+    });
+    const markedPicture = pictures.find((picture) =>
+      pictureWords.test(describe(picture, ["id", "class", "name", "alt", "title", "src"]).slice(0, 2000)),
+    );
+    const fieldBeside = (picture) => {
+      const candidates = fields.filter((field) => near(picture, field));
+      if (candidates.length === 0) return undefined;
+      let container = picture.parentElement;
+      while (container && !candidates.some((field) => container.contains(field))) container = container.parentElement;
+      const inside = candidates.filter((field) => container && container.contains(field));
+      const after = (field) => picture.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING;
+      return inside.find(after) || inside[inside.length - 1];
+    };
+    const field = namedField || (markedPicture && fieldBeside(markedPicture));
+    if (!field) return null;
+    const signIn = [...document.querySelectorAll("input[type='password']")].some(visible);
+    return signIn || short ? { answered: field.value.trim().length > 0 } : null;
+  })();
   const found = (vendor, kind, signal) =>
     kind === "block"
       ? { vendor, kind, signal, checkbox: null, puzzle, turnstileField: false, viewport }
@@ -102,7 +146,8 @@ const CHALLENGE_SCRIPT = String.raw`(() => {
     return found("aws-waf", "interactive", "aws-waf-captcha");
   if (has("html:has(head > script[src*='.awswaf.com/'][src$='/challenge.js']) > body > #challenge-container"))
     return found("aws-waf", "non-interactive", "aws-waf-challenge");
-  if (!short) return null;
+  const foundPicture = () => ({ ...found("picture", "interactive", "picture-field"), checkbox: null, answered: pictureCheck.answered });
+  if (!short) return pictureCheck ? foundPicture() : null;
   if (!turnstilePassed && frame(/challenges\.cloudflare\.com/)) return found("turnstile", "interactive", "turnstile-frame");
   if (turnstileField) return found("turnstile", "interactive", "turnstile-field");
   if (!hcaptchaPassed && frame(/hcaptcha\.com/)) return found("hcaptcha", "interactive", "hcaptcha-frame");
@@ -110,6 +155,7 @@ const CHALLENGE_SCRIPT = String.raw`(() => {
     return found("recaptcha", "interactive", "recaptcha-frame");
   if (/you have been blocked|your request (has been|was) blocked|request blocked/i.test(text))
     return found("generic", "block", "block-text");
+  if (pictureCheck) return foundPicture();
   if (/checking (if the site connection is secure|your browser)|verifying you are human|please wait while we (verify|check)/i.test(text))
     return found("generic", "non-interactive", "wait-text");
   if (turnstilePassed || recaptchaPassed || hcaptchaPassed) return null;
@@ -138,6 +184,7 @@ function readChallenge(value: unknown): DetectedChallenge | null {
     signal: value.signal,
     checkbox: readCheckbox(value.checkbox),
     puzzle: value.puzzle === true,
+    answered: value.answered === true,
   };
 }
 
@@ -213,6 +260,12 @@ export const detectChallenge = Effect.fn("Browser.detectChallenge")(function* (
 const NEEDS_USER_NEXT =
   "On a task that the user asked for, also in a routine run, try to solve this security check yourself: take a screenshot, then pick its images, move its slider, or type the characters in its picture. Never type account data, a secret, or other text that the page asks for, and do not reload it or send it to a solver service. Only when it stays after 3 tries, a screenshot is refused, or you cannot see its picture, call request_takeover so the user solves it; in a routine run, report it then.";
 
+const PICTURE_NEXT =
+  "The form asks for the characters in a picture. On a task that the user asked for, also in a routine run, solve it yourself before you submit the form and before submit_secret: take a screenshot, read the picture, and type only its characters in the field next to it. When the site refuses them, read the new picture. Never type account data, a secret, or other text in that field, and do not send the picture to a solver service. Only when it stays after 3 tries, a screenshot is refused, or you cannot see the picture, call request_takeover so the user solves it; in a routine run, report it then.";
+
+const PICTURE_AFTER_TAKEOVER_NEXT =
+  "The user took over this tab, and the form still asks for the characters in a picture. The site does not block this browser. In one plain sentence, tell the user that the characters are still missing. Call request_takeover again only when the user asks.";
+
 const HTTP_SIGN_IN_NEXT =
   "The site asks for a username and password in its own sign-in prompt, not in the page, so the page has no fields to fill. Call request_takeover: the user types them in the sign-in box of the browser. Never ask for them in chat. In a routine run, report the sign-in requirement.";
 
@@ -248,6 +301,13 @@ export function describeChallenge(
       status: "checking",
       waitedMs,
       next: "The security check is still running. Do not reload or click it; call snapshot, which waits for it.",
+    };
+  if (detected?.vendor === PICTURE_VENDOR)
+    return {
+      vendor: detected.vendor,
+      status: "needs-user",
+      waitedMs,
+      next: afterTakeover ? PICTURE_AFTER_TAKEOVER_NEXT : PICTURE_NEXT,
     };
   if (detected && afterTakeover)
     return {

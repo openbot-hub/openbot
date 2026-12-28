@@ -340,7 +340,13 @@ Sourcepoint) are not handled. `bun run test:browser --scenario=cookie-banner` co
 Each snapshot also looks for a bot check (`browser-challenge.ts`). It reads the DOM of the main frame
 in an isolated world: vendor markers of the interstitial page (Cloudflare, DataDome, PerimeterX,
 Imperva, Akamai, AWS WAF) and, only on a short page, captcha frames and phrases such as "verify you
-are human". A long page that only mentions a captcha does not count. Akamai markers also count only
+are human". A long page that only mentions a captcha does not count. A picture CAPTCHA that the site makes
+itself has no vendor marker. It counts when a visible text field is at most 100 px from a picture, and
+the name or label of the field, or the picture itself, says that it is a CAPTCHA. The page must also
+have a password field or be short, so a comment form below an article does not count. Its `next` tells the
+agent to type the characters before it submits the form. While the field has text, the snapshot has no
+`challenge`, but the tab remembers the try, so a refused answer does not show the approval card again. After a
+takeover, this check does not read as a site block. Akamai markers also count only
 when they are visible on a short page, because Akamai can leave them, hidden, on the normal page after its
 check passed, and an empty view of a web app (such as a mail search with no results) is short too. A check that passes by itself
 (`non-interactive`) makes the tab read wait: it reads the page again every second for up to 15

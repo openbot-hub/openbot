@@ -278,7 +278,7 @@ export const readTabSnapshot = Effect.fn("BrowserTab.readTabSnapshot")(function*
           ? priorWaitMs
           : 0;
     const checking = CHALLENGE_WAIT_MS - sharedWaitMs > CHALLENGE_POLL_MS;
-    const detected = result.challenge;
+    const detected = result.challenge?.answered ? null : result.challenge;
     const origin = URL.canParse(result.snapshot.url) ? new URL(result.snapshot.url).origin : "";
     if (detected) tab.checkOrigin = origin;
     else delete tab.checkOrigin;
@@ -301,7 +301,7 @@ export const readTabSnapshot = Effect.fn("BrowserTab.readTabSnapshot")(function*
       clickOnce,
       afterTakeover,
     );
-    if (!detected) tab.triedCheckOrigin = undefined;
+    if (!result.challenge) tab.triedCheckOrigin = undefined;
     tab.untriedCheckOrigin = challenge?.status === "needs-user" && tab.triedCheckOrigin !== origin ? origin : undefined;
     if (challenge) result.snapshot.challenge = challenge;
     else if (tab.httpSignIn || tab.insecureHttpSignIn) {

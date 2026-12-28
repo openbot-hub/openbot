@@ -676,6 +676,35 @@ async function main(): Promise<void> {
     measurements.stuckCheckboxSecondSnapshotMs = stuckClickAgain.ms;
     recordCases("challenge-click-once-per-document");
 
+    phase("picture-captcha");
+    for (const path of ["/picture-captcha", "/picture-captcha-marked"]) {
+      const picture = await readPage("navigate", { tabId: settleTab.id, url: `${origin}${path}` });
+      assert.equal(picture.page.challenge?.status, "needs-user", `A picture CAPTCHA was not reported: ${path}`);
+      assert(picture.ms < 5_000, `A picture CAPTCHA waited: ${picture.ms} ms.`);
+      assert.equal(host.untriedCheckHost(settleTab.id), "127.0.0.1", `A new picture CAPTCHA read as tried: ${path}`);
+    }
+    recordCases("snapshot-reports-picture-captcha");
+    const typedAnswer = await runScript({ tabId: settleTab.id, script: 'await type("#answer", "wrong");' });
+    assert.equal(typedAnswer.result.success, true, `The answer was not typed: ${toolText(typedAnswer.result)}`);
+    const answeredPicture = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
+    assert.equal(answeredPicture.page.challenge, undefined, "A picture CAPTCHA with an answer still read as a check.");
+    await readPage("navigate", { tabId: settleTab.id, url: `${origin}/picture-captcha-marked?again` });
+    assert.equal(host.untriedCheckHost(settleTab.id), undefined, "A refused answer made the check read as untried.");
+    recordCases("picture-captcha-stays-tried-after-an-answer");
+    host.endTakeover(settleTab.id, true);
+    const afterTakeover = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
+    assert.equal(
+      afterTakeover.page.challenge?.status,
+      "needs-user",
+      "A picture CAPTCHA after a takeover read as a site block.",
+    );
+    recordCases("picture-captcha-after-takeover-is-not-a-block");
+    for (const path of ["/picture-captcha-article", "/recaptcha-logo-sign-in", "/message-code-sign-in"]) {
+      const other = await readPage("navigate", { tabId: settleTab.id, url: `${origin}${path}` });
+      assert.equal(other.page.challenge, undefined, `A page with no picture CAPTCHA to solve read as a check: ${path}`);
+    }
+    recordCases("snapshot-ignores-pages-with-no-picture-captcha");
+
     phase("modal");
     const modal = await readPage("navigate", { tabId: settleTab.id, url: `${origin}/modal` });
     measurements.modalOutsideButtonInSnapshot = names(modal.page).includes("Outside");
@@ -1178,6 +1207,20 @@ const PAGES: Record<string, string> = {
     <script>document.addEventListener("click", () => parent.postMessage("turnstile-click", "*"));</script></body>`,
   "/article": `<!doctype html><meta charset="utf-8"><title>Article</title><h1>Article</h1>
     <p>${"This article explains how a captcha asks you to verify you are human. ".repeat(40)}</p>`,
+  "/picture-captcha": pictureCaptchaPage(
+    `<label>Captcha<input name="captcha"></label>${pictureTag("")}`,
+    `<script>window.settings = "${"x".repeat(9_000)}";</script>`,
+  ),
+  "/picture-captcha-marked": pictureCaptchaPage(
+    `${pictureTag('id="captchaImage"')}<label>Enter the text<input id="answer" name="code"></label>`,
+  ),
+  "/picture-captcha-article": `<!doctype html><meta charset="utf-8"><title>Article</title><h1>Article</h1>
+    <p>${"This is a long article with a comment form at its end. ".repeat(60)}</p>
+    <form><label>Captcha<input name="captcha"></label>${pictureTag('id="captcha"')}</form>`,
+  "/recaptcha-logo-sign-in": pictureCaptchaPage(pictureTag('alt="Protected by reCAPTCHA"')),
+  "/message-code-sign-in": pictureCaptchaPage(
+    `${pictureTag('alt="Company logo"')}<label>Code from the text message<input name="verificationCode"></label>`,
+  ),
   "/modal": `<!doctype html><meta charset="utf-8"><title>Modal</title>
     <button type="button">Outside</button>
     <dialog><p>Confirm</p><button type="button">Inside</button></dialog>
@@ -1199,6 +1242,18 @@ function checkboxCaptchaPage(passes: boolean, shadow = false, selfPass = false):
           document.querySelector("[name=cf-turnstile-response]").value = "fixture-token";
       });
     </script>`;
+}
+
+function pictureTag(attributes: string): string {
+  const drawing = `<svg xmlns='http://www.w3.org/2000/svg' width='120' height='40'><text x='10' y='28'>K7PX</text></svg>`;
+  return `<img ${attributes} width="120" height="40" src="data:image/svg+xml,${encodeURIComponent(drawing)}">`;
+}
+
+function pictureCaptchaPage(check: string, extra = ""): string {
+  return `<!doctype html><meta charset="utf-8"><title>Sign in</title>
+    <form><p><label>Username<input name="username"></label></p>
+    <p><label>Password<input type="password" name="password"></label></p>
+    <p>${check}</p><button>Sign in</button></form>${extra}`;
 }
 
 function formPage(): string {
