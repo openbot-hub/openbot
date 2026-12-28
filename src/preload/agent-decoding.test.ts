@@ -1,10 +1,11 @@
-import type { AgentModelOption } from "@openbot/contracts/ipc";
+import { type AgentModelOption, decodeOpenRequestTimes } from "@openbot/contracts/ipc";
 import { defaultFollowUpSettings } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import { defaultAssistanceSettings } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { describe, expect, it } from "vitest";
 import {
   decodeAgentStatusFromMain,
   decodeAssistanceFromMain,
+  decodeFollowUpControlsFromMain,
   decodeFollowUpServerStatusFromMain,
   decodeFollowUpStatusFromMain,
   decodeFollowUpsFromMain,
@@ -39,6 +40,26 @@ describe("Meet speech models at the desktop boundary", () => {
   });
 });
 
+describe("open request times at the desktop boundary", () => {
+  const time = { id: "prompt:agent:1", askedAt: "2026-12-24T10:00:00.000Z" };
+  it("passes valid times and drops malformed ones", () => {
+    expect(
+      decodeOpenRequestTimes([
+        time,
+        { ...time, chatOnly: true },
+        { ...time, chatOnly: "yes" },
+        { ...time, askedAt: "soon" },
+        { ...time, id: "" },
+        { id: "a".repeat(5_000) },
+        null,
+      ]),
+    ).toEqual([time, { ...time, chatOnly: true }]);
+  });
+  it("rejects a value that is not a list", () => {
+    for (const invalid of [null, {}, "times"]) expect(() => decodeOpenRequestTimes(invalid)).toThrow();
+  });
+});
+
 describe("follow-ups at the desktop boundary", () => {
   const snapshot = {
     preferences: null,
@@ -64,6 +85,44 @@ describe("follow-ups at the desktop boundary", () => {
     expect(decodeFollowUpServerStatusFromMain(server)).toEqual(server);
     for (const invalid of [{ items: [] }, { revision: -1 }, { included: 1 }, { preferences: {} }])
       expect(() => decodeFollowUpServerStatusFromMain({ ...server, ...invalid })).toThrow();
+  });
+  it("accepts complete proactivity controls and rejects private or malformed fields", () => {
+    const at = "2028-01-03T08:00:00.000Z";
+    const event = {
+      id: "event",
+      agentId: "agent",
+      title: "Planning",
+      reason: "Meeting with Kim",
+      startAt: at,
+      state: "open",
+      snoozedUntil: null,
+    };
+    const controls = {
+      revision: 1,
+      attention: "low",
+      mailboxes: [{ mailboxId: "support", agentId: "agent" }],
+      calendars: [{ calendarId: "work", agentId: "agent" }],
+      calendarAccounts: [{ id: "work", name: "Work", agentIds: ["agent"] }],
+      calendarIssue: null,
+      events: [event],
+      cleared: { count: 2, at },
+    };
+    expect(decodeFollowUpControlsFromMain(controls)).toEqual(controls);
+    const { cleared: _, ...incomplete } = controls;
+    expect(() => decodeFollowUpControlsFromMain(incomplete)).toThrow();
+    for (const invalid of [
+      { url: "https://calendar.example.test" },
+      { revision: -1 },
+      { attention: "loud" },
+      { calendarIssue: "token" },
+      { mailboxes: [{ mailboxId: "support", agentId: "agent", secret: "private" }] },
+      { calendarAccounts: [{ id: "work", name: "Work", agentIds: null, headers: [] }] },
+      { events: [{ ...event, people: ["Kim"] }] },
+      { events: [{ ...event, startAt: "2028-01-03" }] },
+      { events: [{ ...event, state: "deleted" }] },
+      { cleared: { count: 2, at, items: [] } },
+    ])
+      expect(() => decodeFollowUpControlsFromMain({ ...controls, ...invalid })).toThrow();
   });
   it("accepts an empty private list", () => {
     expect(decodeFollowUpsFromMain(snapshot)).toEqual(snapshot);

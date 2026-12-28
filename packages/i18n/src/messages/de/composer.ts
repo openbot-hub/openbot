@@ -11,6 +11,12 @@ export const messages = {
   "composer.providerWait.offlineTitle": "Keine Internetverbindung",
   "composer.providerWait.offline": "{provider} kann erst antworten, wenn dieser Computer wieder online ist.",
   "composer.providerWait.silent": "{provider} hat seit {duration} nichts gesendet.",
+  "composer.providerWait.noAnswerTitle": "Noch keine Antwort",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} hat seit einigen Minuten nichts gesendet. „Erneut versuchen“ stoppt diesen Durchlauf und sendet deine Nachricht noch einmal.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} hat seit einigen Minuten nichts gesendet. Ein neuer Versuch ist nicht möglich, weil der Agent vielleicht schon etwas erledigt hat. Warte oder stoppe ihn.",
+  "composer.providerWait.stop": "Stoppen",
   "composer.notice.dismiss": "Fehler ausblenden",
   "composer.signIn.title": "Anmeldung erforderlich",
   "composer.signIn.body": "Melde dich bei {provider} an, um Nachrichten zu senden.",
@@ -39,6 +45,10 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "Du hast das Planlimit von {provider} erreicht. Deine Agenten nutzen dein Guthaben, bis es {reset} zurückgesetzt wird.",
   "composer.usageLimit.creditsTitle": "Guthaben wird genutzt",
+  "composer.usageLimit.groupResets":
+    "Du hast das Limit von {provider} für {group} erreicht. Es wird {reset} zurückgesetzt.",
+  "composer.usageLimit.groupSelectModel":
+    "Du hast das Limit von {provider} für {group} erreicht. Wähle ein anderes Modell, um fortzufahren.",
   "composer.usageLimit.resets": "Du hast das Limit von {provider} erreicht. Es wird {reset} zurückgesetzt.",
   "composer.usageLimit.selectModel":
     "Du hast das Limit von {provider} erreicht. Wähle ein anderes Modell, um fortzufahren.",
@@ -72,6 +82,7 @@ export const messages = {
   "composer.token.unavailableMcp": "Nicht verfügbarer MCP-Server {name}",
   "composer.voice.stop": "Sprachaufnahme stoppen",
   "composer.voice.cancel": "Sprachaufnahme abbrechen",
+  "composer.voice.cancelStart": "Spracheingabe abbrechen",
   "composer.voice.preparing": "Sprachmodell wird heruntergeladen",
   "composer.voice.starting": "Sprachaufnahme wird gestartet",
   "composer.voice.requesting": "Mikrofonzugriff wird angefordert",
@@ -90,8 +101,11 @@ export const messages = {
   "composer.reply.cancel": "Antwort abbrechen",
   "composer.attachment.remove": "{name} entfernen",
   "composer.attachment.adding": "{name} wird hinzugefügt",
+  "composer.attachment.missing": "Nicht mehr verfügbar. Erneut anhängen.",
+  "composer.attachment.attachAgain": "{name} erneut anhängen",
   "composer.placeholder.hostSetup": "Schließe die Einrichtung des Anbieters auf deinem Host ab, um zu beginnen",
   "composer.placeholder.connectHost": "Verbinde dich mit deinem Host, um zu beginnen",
+  "composer.placeholder.sendLater": "Schreibe eine Nachricht. Sie wird gesendet, wenn {server} wieder da ist",
   "composer.placeholder.hostSleeping": "Dieser Server ruht. Drücke eine Taste oder klicke, um ihn aufzuwecken",
   "composer.placeholder.hostWaking": "Server wird aufgeweckt…",
   "composer.placeholder.cliSetup": "Schließe die Einrichtung der Agenten-CLI ab, um zu beginnen",
@@ -105,11 +119,13 @@ export const messages = {
     "Vorgeschlagene Nachricht: {text}. Drücke Tab, um sie zu verwenden, oder Esc, um sie zu entfernen.",
   "composer.add.label": "Zur Anweisung hinzufügen",
   "composer.add.files": "Dateien anhängen",
+  "composer.add.tooltip": "Dateien anhängen und mehr",
   "composer.add.teach": "Aufgabe beibringen",
   "composer.add.skill": "Fähigkeit verwenden",
   "composer.upload.cancel": "Upload abbrechen",
   "composer.upload.uploading": "{name} wird hochgeladen",
   "composer.upload.progress": "{sent} von {total}",
+  "composer.upload.stalled": "Kein Fortschritt. Verbindung prüfen.",
   "composer.upload.failed": "Upload fehlgeschlagen",
   "composer.upload.retry": "{name} erneut hochladen",
   "composer.voice.progress": "Sprachmodell wird heruntergeladen: {progress}%",
@@ -118,8 +134,14 @@ export const messages = {
   "composer.voice.limitReached":
     "Die Aufnahme wurde beim Limit von 10 Minuten beendet. Das Gesagte steht in der Nachricht.",
   "composer.voice.microphoneStopped": "Das Mikrofon hat aufgehört. Das bis dahin Gesagte steht in der Nachricht.",
+  "composer.voice.leftChat":
+    "Die Aufnahme wurde beendet, weil du die Nachricht verlassen hast, die du diktiert hast. Das Gesagte steht in dieser Nachricht.",
+  "composer.voice.stopped.limit": "Die Aufnahme wurde beim Limit von 10 Minuten beendet.",
+  "composer.voice.stopped.microphone": "Das Mikrofon hat aufgehört.",
+  "composer.voice.stopped.left":
+    "Die Aufnahme wurde beendet, weil du die Nachricht verlassen hast, die du diktiert hast.",
   "composer.voice.languageNotice":
-    "Das Diktat erkennt die Sprache selbst, in 25 europäischen Sprachen wie Englisch. Für eine andere Sprache, oder wenn deine Worte in der falschen Sprache erscheinen, verwende ein größeres Modell ({size}). Der Text erscheint dann erst nach dem Stoppen.",
+    "Das Diktat erkennt die Sprache selbst, in 25 europäischen Sprachen wie Englisch. Für eine andere Sprache, oder wenn deine Worte in der falschen Sprache erscheinen, wähle deine Sprache. Das Diktat verwendet dann ein größeres Modell ({size}), und der Text erscheint erst nach dem Stoppen.",
   "composer.voice.languageNotice.action": "Ich spreche eine andere Sprache",
   "composer.send.saveQueued": "Nachricht in der Warteschlange speichern",
   "composer.send.voice": "Sprachnachricht senden",
@@ -139,6 +161,8 @@ export const messages = {
   "composer.error.editEnded": "Die Bearbeitung der Warteschlange ist beendet.",
   "composer.error.keepAttachments": "Diese Anhänge konnten bei der Bearbeitung nicht beibehalten werden.",
   "composer.error.attachmentLimit": "Du kannst höchstens {limit} Dateien anhängen.",
+  "composer.error.folderNotAttached":
+    "Ordner können nicht angehängt werden: {name}. Hänge die Dateien aus dem Ordner an.",
   "composer.error.queuedUnavailable": "Diese Nachricht in der Warteschlange ist nicht mehr verfügbar.",
   "composer.error.holdQueued": "Die Nachricht in der Warteschlange konnte nicht zur Bearbeitung angehalten werden.",
   "composer.error.cancelEdit": "Die Bearbeitung der Warteschlange konnte nicht abgebrochen werden. Versuche es erneut.",
@@ -154,6 +178,9 @@ export const messages = {
   "composer.voice.prepareFailed": "Das Sprachmodell konnte nicht vorbereitet werden. Versuche es erneut.",
   "composer.voice.noSpeechRecorded": "Es wurde keine Sprache aufgenommen.",
   "composer.voice.noSpeechDetected": "Es wurde keine Sprache erkannt.",
+  "composer.voice.otherLanguageOffer":
+    "Das Diktat kennt 25 europäische Sprachen wie Englisch. Wenn du eine andere Sprache gesprochen hast, wähle sie aus. Das Diktat verwendet dann ein größeres Modell ({size}).",
+  "composer.voice.transcriptTooShort": "Nur ein kleiner Teil dieser Aufnahme wurde transkribiert.",
   "composer.voice.silentMicrophone": "Das Mikrofon „{microphone}“ hat keinen Ton gesendet.",
   "composer.voice.silentMicrophoneUnnamed": "Das Mikrofon hat keinen Ton gesendet.",
   "composer.voice.silentMicrophoneHelp.mac":
@@ -162,6 +189,7 @@ export const messages = {
     "Öffne Einstellungen → System → Sound und wähle unter Eingabe dein Mikrofon.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Öffne die Toneinstellungen deines Computers und wähle dein Mikrofon als Eingabegerät.",
+  "composer.voice.dictationFailed": "Das Diktat konnte nicht gestartet werden.",
   "composer.voice.readFailed": "Die Antwort konnte nicht vorgelesen werden.",
   "composer.voice.languageUnsupported":
     "Die Antwort konnte nicht vorgelesen werden. Diese Sprache ist noch nicht verfügbar.",

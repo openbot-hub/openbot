@@ -1,5 +1,5 @@
 import type { ConversationSubagent, ConversationSubagentStatus } from "@openbot/contracts/ipc";
-import type { AppTextKey, AppTranslate } from "@openbot/i18n";
+import type { AppTextKey } from "@openbot/i18n";
 import { Button, TriangleAlert, X } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
@@ -27,12 +27,13 @@ const GENERAL_AGENT_TYPE = "general-purpose";
 export interface SubagentGroupProps {
   subagents: readonly ConversationSubagent[];
   selectedId?: string | null | undefined;
-  onOpen: (subagentId: string) => void;
+  onOpen?: ((subagentId: string) => void) | undefined;
+  startFolded?: boolean | undefined;
 }
 
 export function subagentGroupModel(
   subagents: readonly ConversationSubagent[],
-  t: AppTranslate,
+  { t, sourceText }: ReturnType<typeof useText>,
   onOpen?: (id: string) => void,
 ): RunGroupModel {
   return {
@@ -50,8 +51,8 @@ export function subagentGroupModel(
         endedAt,
         stateLabel,
         glyph: step?.kind,
-        text: status === "failed" ? (subagent.error ?? stateLabel) : (step?.text ?? stateLabel),
-        description: t("chat.subagents.open", { title, state: stateLabel.toLocaleLowerCase() }),
+        text: status === "failed" && subagent.error ? sourceText(subagent.error) : (step?.text ?? stateLabel),
+        description: onOpen ? t("chat.subagents.open", { title, state: stateLabel.toLocaleLowerCase() }) : undefined,
         onOpen: onOpen ? () => onOpen(id) : undefined,
       };
     }),
@@ -59,22 +60,24 @@ export function subagentGroupModel(
 }
 
 export function SubagentGroup(props: SubagentGroupProps) {
-  const { t } = useText();
-  const group = createMemo(() => subagentGroupModel(props.subagents, t, props.onOpen));
-  return <RunGroup group={group()} selectedId={props.selectedId} />;
+  const text = useText();
+  const group = createMemo(() => subagentGroupModel(props.subagents, text, props.onOpen));
+  return <RunGroup group={group()} selectedId={props.selectedId} startFolded={props.startFolded} />;
 }
 
 export interface SubagentPanelProps {
   subagent: ConversationSubagent | undefined;
+  left?: boolean | undefined;
   agentName: string;
   onClosePanel: () => void;
   resizer?: JSX.Element;
 }
 
 export function SubagentPanel(props: SubagentPanelProps) {
-  const { t } = useText();
+  const { t, sourceText } = useText();
   const duration = useDuration();
-  const now = createClock(() => props.subagent?.status === "running");
+  const stateKnown = () => !props.left || props.subagent?.status !== "running";
+  const now = createClock(() => props.subagent?.status === "running" && stateKnown());
   return (
     <aside
       id="subagent-panel"
@@ -98,14 +101,16 @@ export function SubagentPanel(props: SubagentPanelProps) {
         {(subagent) => (
           <section class="subagents-panel-detail" aria-label={subagent().title}>
             <div class="subagents-panel-head">
-              <RunStatusIcon status={subagent().status} label={t(STATE_LABEL[subagent().status])} />
+              <Show when={stateKnown()}>
+                <RunStatusIcon status={subagent().status} label={t(STATE_LABEL[subagent().status])} />
+              </Show>
               <h3 dir="auto">{subagent().title}</h3>
             </div>
             <p class="subagents-panel-meta">
               {[
                 subagent().agentType === GENERAL_AGENT_TYPE ? null : subagent().agentType,
-                t(STATE_LABEL[subagent().status]),
-                duration(elapsedMs(subagent(), now())),
+                stateKnown() ? t(STATE_LABEL[subagent().status]) : null,
+                stateKnown() ? duration(elapsedMs(subagent(), now())) : null,
                 t("chat.subagents.stepCount", { count: subagent().steps.length }),
               ]
                 .filter(Boolean)
@@ -125,7 +130,8 @@ export function SubagentPanel(props: SubagentPanelProps) {
               <ol class="subagents-step-list" aria-label={t("chat.subagents.steps", { title: subagent().title })}>
                 <For each={subagent().steps} keyed={(step) => step.id}>
                   {(step, index) => {
-                    const live = () => subagent().status === "running" && index() === subagent().steps.length - 1;
+                    const live = () =>
+                      stateKnown() && subagent().status === "running" && index() === subagent().steps.length - 1;
                     return (
                       <li class="subagents-step" data-kind={step().kind}>
                         <StepGlyph kind={step().kind} class="subagents-step-glyph" />
@@ -147,7 +153,7 @@ export function SubagentPanel(props: SubagentPanelProps) {
                 {(error) => (
                   <p class="subagents-error">
                     <TriangleAlert class="subagents-error-icon" aria-hidden="true" />
-                    {error()}
+                    {sourceText(error())}
                   </p>
                 )}
               </Show>

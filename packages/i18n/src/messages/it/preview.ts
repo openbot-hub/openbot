@@ -7,7 +7,7 @@ export const messages = {
   "preview.panel.copy": "Copia il testo contenuto nel file",
   "preview.panel.openExternally": "Apri il file con un’altra app",
   "preview.panel.download": "Scarica questo file",
-  "preview.panel.reveal": "Mostra nel Finder",
+  "preview.panel.reveal": "Mostra nella cartella",
   "preview.panel.transfer.title": "Download dal server",
   "preview.panel.transfer.speed": "{size}/s",
   "preview.panel.transfer.timeLeft": "mancano {time}",
@@ -26,6 +26,9 @@ export const messages = {
   "preview.tooLarge.title": "File troppo grande per l'anteprima",
   "preview.tooLarge.description":
     "L'anteprima arriva fino a 100 MB. Puoi aprire questo file con la sua app predefinita.",
+  "preview.tooLarge.pageDescription":
+    "Le pagine HTML si vedono qui fino a {megabytes} MB. Apri il file fuori da OpenBot per vederlo.",
+  "preview.opening": "Apertura di {name}…",
   "preview.spreadsheet.readFailed": "Non è stato possibile leggere questo foglio di calcolo.",
   "preview.spreadsheet.tooLarge":
     "Questo foglio di calcolo è troppo grande per l’anteprima. Apri o scarica il file per vederlo tutto.",

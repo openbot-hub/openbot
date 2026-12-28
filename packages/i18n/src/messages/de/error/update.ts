@@ -19,14 +19,20 @@ export const messages = {
   "error.update.downloadFailed": "Die Aktualisierung konnte nicht heruntergeladen werden. Versuche es erneut.",
   "error.update.signatureNotConfirmed":
     "OpenBot konnte die Aktualisierung nicht prüfen. Versuche es erneut. Wenn der Fehler bleibt, lade OpenBot von openbot.run/download herunter.",
+  "error.update.macSignatureRejected":
+    "macOS konnte die Signatur des Updates nicht prüfen. Lade OpenBot von openbot.run/download herunter und installiere es manuell.",
   "error.update.checkFailed": "Es konnte nicht nach Aktualisierungen gesucht werden. Versuche es erneut.",
   "error.update.checkStalled": "Die Suche nach Aktualisierungen reagiert nicht mehr. Versuche es erneut.",
   "error.update.checkOffline":
     "Der Aktualisierungsdienst konnte nicht erreicht werden. Prüfe deine Internetverbindung und versuche es erneut.",
   "error.update.checkUnavailable":
     "Der Aktualisierungsdienst hat nicht geantwortet. OpenBot versucht es in einigen Minuten automatisch erneut.",
+  "error.update.checkUnavailableLater":
+    "Der Aktualisierungsdienst hat nicht geantwortet. OpenBot versucht es in etwa einer Stunde automatisch erneut.",
   "error.update.checkNoRelease":
     "Für diese Plattform wurde keine veröffentlichte Aktualisierung gefunden. OpenBot versucht es in einigen Minuten automatisch erneut.",
+  "error.update.checkNoReleaseLater":
+    "Für diese Plattform wurde keine veröffentlichte Aktualisierung gefunden. OpenBot versucht es in etwa einer Stunde automatisch erneut.",
   "error.update.managedByNix":
     "Nix installiert Aktualisierungen für diese Kopie von OpenBot. Aktualisiere sie mit Nix.",
   "error.update.managedByHost":
