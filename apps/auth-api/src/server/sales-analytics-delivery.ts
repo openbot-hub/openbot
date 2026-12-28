@@ -84,6 +84,31 @@ const BOOLEAN_TEXT = ["true", "false"] as const;
 const SALES_ANALYTICS_EVENT_NAMES = ["billing_action", "revenue", "billing_snapshot", BILLING_HISTORY_EVENT] as const;
 type SalesAnalyticsEventName = (typeof SALES_ANALYTICS_EVENT_NAMES)[number];
 
+const BILLING_SNAPSHOT_COUNTS = [
+  "mrr",
+  "arr",
+  "overdue_mrr",
+  "renewing_mrr",
+  "cancel_scheduled_mrr",
+  "trial_mrr",
+  "paying_accounts",
+  "paid_servers",
+  "cancellations_scheduled",
+  "checkout_mature_accounts",
+  "checkout_converted_accounts",
+  "checkout_pending_accounts",
+  "skipped_subscriptions",
+  "license_mrr",
+  "license_renewing_mrr",
+  "license_cancel_scheduled_mrr",
+  "license_overdue_mrr",
+  "license_trial_mrr",
+  "license_accounts",
+  "licensed_users",
+  "total_mrr",
+  "total_arr",
+] as const;
+
 const SALES_ANALYTICS_EVENT_PROPERTIES = {
   billing_action: [
     "action",
@@ -93,6 +118,7 @@ const SALES_ANALYTICS_EVENT_PROPERTIES = {
     "direction",
     "entry_point",
     "interval",
+    "default_interval",
     "currency",
     "amount",
     "original_amount",
@@ -123,27 +149,7 @@ const SALES_ANALYTICS_EVENT_PROPERTIES = {
     "recovery",
     ...FIRST_TOUCH_PROPERTIES,
   ],
-  billing_snapshot: [
-    "snapshot_date",
-    "as_of",
-    "reported_at",
-    "currency",
-    "mrr",
-    "arr",
-    "overdue_mrr",
-    "paying_accounts",
-    "paid_servers",
-    "cancellations_scheduled",
-    "checkout_mature_accounts",
-    "checkout_converted_accounts",
-    "checkout_pending_accounts",
-    "skipped_subscriptions",
-    "license_mrr",
-    "license_accounts",
-    "licensed_users",
-    "total_mrr",
-    "total_arr",
-  ],
+  billing_snapshot: ["snapshot_date", "as_of", "reported_at", "currency", ...BILLING_SNAPSHOT_COUNTS],
   billing_history: [
     "event_key",
     "action",
@@ -164,6 +170,7 @@ const SALES_ANALYTICS_EVENT_PROPERTIES = {
     "cancel_at_period_end",
     "payment_kind",
     "end_reason",
+    "before_first_payment",
     "direction",
     "reactivated",
     "failure_reason",
@@ -273,7 +280,9 @@ export class SalesAnalyticsDelivery {
           uncertain: 0,
           pending: rows.length,
         };
-        if (!this.#clientId || !this.#clientSecret) return summary;
+        const clientId = this.#clientId;
+        const clientSecret = this.#clientSecret;
+        if (!clientId || !clientSecret) return summary;
 
         const identified = new Set<string>();
         for (const row of rows) {
@@ -282,9 +291,9 @@ export class SalesAnalyticsDelivery {
           summary.claimed += 1;
           if (claimed.profile_id && !identified.has(claimed.profile_id) && isPaidEvent(claimed)) {
             identified.add(claimed.profile_id);
-            await this.#identify(claimed.profile_id);
+            await this.#identify(claimed.profile_id, clientId, clientSecret);
           }
-          const outcome = await this.#send(claimed);
+          const outcome = await this.#send(claimed, clientId, clientSecret);
           await this.#recordOutcome(claimed, outcome, now);
           summary[outcome.status] += 1;
         }
@@ -295,10 +304,7 @@ export class SalesAnalyticsDelivery {
     });
   }
 
-  async #identify(profileId: string): Promise<void> {
-    const clientId = this.#clientId;
-    const clientSecret = this.#clientSecret;
-    if (!clientId || !clientSecret) return;
+  async #identify(profileId: string, clientId: string, clientSecret: string): Promise<void> {
     try {
       const email = await readAccountEmail(this.#database, profileId);
       if (!email) return;
@@ -319,7 +325,7 @@ export class SalesAnalyticsDelivery {
     }
   }
 
-  async #send(row: LedgerEvent): Promise<DeliveryOutcome> {
+  async #send(row: LedgerEvent, clientId: string, clientSecret: string): Promise<DeliveryOutcome> {
     let properties: SalesAnalyticsProperties;
     try {
       const parsed = JSON.parse(row.properties_json);
@@ -337,11 +343,6 @@ export class SalesAnalyticsDelivery {
 
     let response: Response;
     try {
-      const clientId = this.#clientId;
-      const clientSecret = this.#clientSecret;
-      if (!clientId || !clientSecret) {
-        return { status: "uncertain", httpStatus: null, retryAt: null, error: "credentials_unavailable" };
-      }
       response = await this.#fetch(`${OPENPANEL_API_URL}/track`, {
         method: "POST",
         headers: {
@@ -504,21 +505,7 @@ function eventPropertyValuesAreValid(name: SalesAnalyticsEventName, properties: 
           "amount",
           "original_amount",
           "amount_usd",
-          "mrr",
-          "arr",
-          "overdue_mrr",
-          "paying_accounts",
-          "paid_servers",
-          "cancellations_scheduled",
-          "checkout_mature_accounts",
-          "checkout_converted_accounts",
-          "checkout_pending_accounts",
-          "skipped_subscriptions",
-          "license_mrr",
-          "license_accounts",
-          "licensed_users",
-          "total_mrr",
-          "total_arr",
+          ...BILLING_SNAPSHOT_COUNTS,
           "as_of",
           "reported_at",
         ].includes(key)
@@ -536,7 +523,7 @@ function eventPropertyValuesAreValid(name: SalesAnalyticsEventName, properties: 
     if (key === "entry_point" && !isOneOf(HOSTED_SERVER_ENTRY_POINTS, value)) return false;
     if (key === "action" && !isOneOf(actions, value)) return false;
     if (key === "plan" && !isOneOf(BILLING_PLANS, value)) return false;
-    if (key === "interval" && !isOneOf(BILLING_INTERVALS, value)) return false;
+    if (["interval", "default_interval"].includes(key) && !isOneOf(BILLING_INTERVALS, value)) return false;
     if (["currency", "original_currency"].includes(key) && !isOneOf(BILLING_CURRENCIES, value)) return false;
     if (key === "payment_kind" && !isOneOf(BILLING_PAYMENT_KINDS, value)) return false;
     if (key === "recovery" && !isOneOf(BILLING_RECOVERY_KINDS, value)) return false;
@@ -545,7 +532,8 @@ function eventPropertyValuesAreValid(name: SalesAnalyticsEventName, properties: 
     if (["fx_date", "snapshot_date"].includes(key) && !DATE_PATTERN.test(value)) return false;
     if (key === "status" && !isOneOf(BILLING_SUBSCRIPTION_STATUSES, value)) return false;
     if (key === "source" && !isOneOf(BILLING_HISTORY_SOURCES, value)) return false;
-    if (["cancel_at_period_end", "reactivated"].includes(key) && !isOneOf(BOOLEAN_TEXT, value)) return false;
+    if (["cancel_at_period_end", "reactivated", "before_first_payment"].includes(key) && !isOneOf(BOOLEAN_TEXT, value))
+      return false;
     if (key === "end_reason" && !isOneOf(PLAN_END_REASONS, value)) return false;
     if (key === "period_end" && !PERIOD_END_PATTERN.test(value)) return false;
     if (key === "subscription_id" && !STRIPE_SUBSCRIPTION_ID_PATTERN.test(value)) return false;

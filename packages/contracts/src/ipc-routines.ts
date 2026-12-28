@@ -1,6 +1,6 @@
 import { INPUT_LIMITS } from "./input-limits";
 import { integerInRange } from "./ipc-bounded-values";
-import { isBoolean, isDynamicRecord, isOneOf, isString } from "./runtime-values";
+import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 
 export type RoutineIntervalUnit = "minutes" | "hours" | "days";
 
@@ -154,6 +154,27 @@ export function isRoutinePausedByRun(value: unknown): value is RoutinePausedByRu
   return isDynamicRecord(value) && isString(value.scheduledFor) && !Number.isNaN(Date.parse(value.scheduledFor));
 }
 
+export const ROUTINE_FAILURE_KINDS = ["sign-in", "billing", "model", "temporary", "reported", "other"] as const;
+export type RoutineFailureKind = (typeof ROUTINE_FAILURE_KINDS)[number];
+
+export interface RoutineFailureHold {
+  state: "slowed" | "paused";
+  kind: RoutineFailureKind;
+  failures: number;
+  nextAt: string | null;
+}
+
+export function isRoutineFailureHold(value: unknown): value is RoutineFailureHold {
+  return (
+    isDynamicRecord(value) &&
+    isOneOf(["slowed", "paused"] as const, value.state) &&
+    isOneOf(ROUTINE_FAILURE_KINDS, value.kind) &&
+    isNumber(value.failures) &&
+    integerInRange(value.failures, 1, Number.MAX_SAFE_INTEGER) &&
+    (value.nextAt === null || (isString(value.nextAt) && !Number.isNaN(Date.parse(value.nextAt))))
+  );
+}
+
 export const ROUTINE_END_REASONS = ["done", "cutoff"] as const;
 export type RoutineEndReason = (typeof ROUTINE_END_REASONS)[number];
 
@@ -182,6 +203,7 @@ export interface RoutineFields {
   runIn?: RoutineRunPlace;
   checkScript?: string;
   pausedByRun?: RoutinePausedByRun;
+  failureHold?: RoutineFailureHold;
   endsAt?: string;
   ended?: RoutineEnded;
   createdAt: string;
@@ -206,6 +228,7 @@ export function isRoutineFields(value: unknown): value is RoutineFields {
     (value.runIn === undefined || isOneOf(ROUTINE_RUN_PLACES, value.runIn)) &&
     (value.checkScript === undefined || isRoutineCheckScriptName(value.checkScript)) &&
     (value.pausedByRun === undefined || isRoutinePausedByRun(value.pausedByRun)) &&
+    (value.failureHold === undefined || isRoutineFailureHold(value.failureHold)) &&
     (value.endsAt === undefined || isRoutineEndTime(value.endsAt)) &&
     (value.ended === undefined || isRoutineEnded(value.ended)) &&
     isString(value.createdAt) &&
@@ -217,14 +240,16 @@ export function isRoutine(value: unknown): value is Routine {
   return isDynamicRecord(value) && isRoutineFields(value) && isString(value.agentId);
 }
 
-export type RoutineRunStatus =
-  | "queued"
-  | "running"
-  | "needs-attention"
-  | "succeeded"
-  | "failed"
-  | "interrupted"
-  | "cancelled";
+export const ROUTINE_RUN_STATUSES = [
+  "queued",
+  "running",
+  "needs-attention",
+  "succeeded",
+  "failed",
+  "interrupted",
+  "cancelled",
+] as const;
+export type RoutineRunStatus = (typeof ROUTINE_RUN_STATUSES)[number];
 
 export const ROUTINE_MISSED_COUNT_LIMIT = 999;
 
@@ -235,6 +260,16 @@ export interface RoutineMissedRuns {
 
 export const ROUTINE_RUN_SOURCES = ["test", "script", "webhook"] as const;
 export type RoutineRunSource = (typeof ROUTINE_RUN_SOURCES)[number];
+
+export interface RoutineLinkedFailure {
+  agentId: string;
+  agentName: string;
+  error: string | null;
+}
+
+export interface RoutineLinkedSkip extends RoutineLinkedFailure {
+  more: number;
+}
 
 export interface RoutineRunFields {
   id: string;
@@ -248,6 +283,9 @@ export interface RoutineRunFields {
   status: RoutineRunStatus;
   error: string | null;
   missed?: RoutineMissedRuns;
+  quiet?: boolean;
+  linkedFailure?: RoutineLinkedFailure;
+  linkedSkip?: RoutineLinkedSkip;
   createdAt: string;
   updatedAt: string;
 }
@@ -268,15 +306,28 @@ export function isRoutineRunFields(value: unknown): value is RoutineRunFields {
     isString(value.scheduledFor) &&
     isString(value.routineName) &&
     isString(value.instruction) &&
-    isOneOf(
-      ["queued", "running", "needs-attention", "succeeded", "failed", "interrupted", "cancelled"] as const,
-      value.status,
-    ) &&
+    isOneOf(ROUTINE_RUN_STATUSES, value.status) &&
     (value.error === null || isString(value.error)) &&
     (value.missed === undefined || isRoutineMissedRuns(value.missed)) &&
+    (value.quiet === undefined || typeof value.quiet === "boolean") &&
+    (value.linkedFailure === undefined || isRoutineLinkedFailure(value.linkedFailure)) &&
+    (value.linkedSkip === undefined || isRoutineLinkedSkip(value.linkedSkip)) &&
     isString(value.createdAt) &&
     isString(value.updatedAt)
   );
+}
+
+function isRoutineLinkedFailure(value: unknown): value is RoutineLinkedFailure {
+  return (
+    isDynamicRecord(value) &&
+    isString(value.agentId) &&
+    isString(value.agentName) &&
+    (value.error === null || isString(value.error))
+  );
+}
+
+function isRoutineLinkedSkip(value: unknown): value is RoutineLinkedSkip {
+  return isDynamicRecord(value) && Number.isSafeInteger(value.more) && isRoutineLinkedFailure(value);
 }
 
 function isRoutineMissedRuns(value: unknown): value is RoutineMissedRuns {
@@ -384,16 +435,7 @@ export interface RoutineCalendar {
   runs: RoutineCalendarRun[];
 }
 
-const ROUTINE_CALENDAR_RUN_STATUSES = [
-  "scheduled",
-  "queued",
-  "running",
-  "needs-attention",
-  "succeeded",
-  "failed",
-  "interrupted",
-  "cancelled",
-] as const;
+const ROUTINE_CALENDAR_RUN_STATUSES = ["scheduled", ...ROUTINE_RUN_STATUSES] as const;
 
 function isRoutineCalendarOwner(value: unknown): value is RoutineCalendarOwner {
   if (!isDynamicRecord(value)) return false;
