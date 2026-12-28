@@ -1072,11 +1072,10 @@ export class ChannelStore {
     if (!states.length) return false;
     const placeholders = states.map(() => "?").join(", ");
     return (
-      this.database.connection
-        .prepare(
-          `SELECT 1 FROM projection_channel_assignments WHERE json_extract(assignment_json, '$.state') IN (${placeholders}) LIMIT 1`,
-        )
-        .get(...states) !== undefined
+      cachedStatement(
+        this.database.connection,
+        `SELECT 1 FROM projection_channel_assignments WHERE json_extract(assignment_json, '$.state') IN (${placeholders}) LIMIT 1`,
+      ).get(...states) !== undefined
     );
   }
 
@@ -1084,13 +1083,12 @@ export class ChannelStore {
     if (!states.length) return false;
     const placeholders = states.map(() => "?").join(", ");
     return (
-      this.database.connection
-        .prepare(
-          `SELECT 1 FROM projection_channel_assignments
-            WHERE json_extract(assignment_json, '$.agentId') = ?
-              AND json_extract(assignment_json, '$.state') IN (${placeholders}) LIMIT 1`,
-        )
-        .get(agentId, ...states) !== undefined
+      cachedStatement(
+        this.database.connection,
+        `SELECT 1 FROM projection_channel_assignments
+          WHERE json_extract(assignment_json, '$.agentId') = ?
+            AND json_extract(assignment_json, '$.state') IN (${placeholders}) LIMIT 1`,
+      ).get(agentId, ...states) !== undefined
     );
   }
 
@@ -1102,18 +1100,17 @@ export class ChannelStore {
     const placeholders = states.map(() => "?").join(", ");
     const ranking = states.map((_, index) => `WHEN ? THEN ${index}`).join(" ");
     return databaseRows(
-      this.database.connection
-        .prepare(
-          `SELECT assignments.assignment_json AS assignment_json, channels.channel_json AS channel_json
-             FROM projection_channel_assignments AS assignments
-             JOIN projection_channels AS channels ON channels.channel_id = assignments.channel_id
-            WHERE json_extract(assignments.assignment_json, '$.agentId') = ?
-              AND json_extract(assignments.assignment_json, '$.state') IN (${placeholders})
-              AND COALESCE(json_extract(channels.channel_json, '$.archived'), 0) = 0
-            ORDER BY CASE json_extract(assignments.assignment_json, '$.state') ${ranking} END,
-                     assignments.rowid`,
-        )
-        .all(agentId, ...states, ...states),
+      cachedStatement(
+        this.database.connection,
+        `SELECT assignments.assignment_json AS assignment_json, channels.channel_json AS channel_json
+           FROM projection_channel_assignments AS assignments
+           JOIN projection_channels AS channels ON channels.channel_id = assignments.channel_id
+          WHERE json_extract(assignments.assignment_json, '$.agentId') = ?
+            AND json_extract(assignments.assignment_json, '$.state') IN (${placeholders})
+            AND COALESCE(json_extract(channels.channel_json, '$.archived'), 0) = 0
+          ORDER BY CASE json_extract(assignments.assignment_json, '$.state') ${ranking} END,
+                   assignments.rowid`,
+      ).all(agentId, ...states, ...states),
     )
       .map((row) => ({
         assignment: decodeAssignment(JSON.parse(requiredStringColumn(row, "assignment_json"))),
