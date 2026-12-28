@@ -68,6 +68,7 @@ import { conversationOwnerId } from "./composer-store";
 const PROMPT_SEND_HOLD_MS = 2000;
 const LATEST_REST_MS = 1500;
 const UNREAD_DIVIDER_DRAW_FRAMES = 4;
+const PLAYBACK_END_EVENTS = ["pause", "ended", "emptied", "error"];
 
 interface ScrollElements {
   scrollElement: () => HTMLDivElement | undefined;
@@ -111,6 +112,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
   const [unreadDividerVisible, setUnreadDividerVisible] = createSignal<boolean>();
   const [newMessageCount, setNewMessageCount] = createSignal(0);
   const [usedPageIds, setUsedPageIds] = createSignal<ReadonlySet<string>>(new Set());
+  const [playingMedia, setPlayingMedia] = createSignal<ReadonlyMap<HTMLMediaElement, string>>(new Map());
   let unreadVisibilityFrame: number | undefined;
   let firstRenderedIndex = 0;
   let newMessages: NewMessageTally = { count: 0, anchorId: undefined };
@@ -446,6 +448,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
         newMessages = anchorNewMessages(rows);
         setNewMessageCount(0);
         setUsedPageIds(new Set<string>());
+        setPlayingMedia(new Map<HTMLMediaElement, string>());
         return;
       }
       newMessages = tallyNewMessages(newMessages, rows, deps.sticky.getStickToLatest());
@@ -472,10 +475,32 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     if (untrack(usedPageIds).has(messageId)) return;
     setUsedPageIds((ids) => new Set([...ids, messageId]));
   }
-  const usedPageIndexes = createMemo(
+
+  function notePlayback(event: Event): void {
+    const media = event.target;
+    if (!(media instanceof HTMLMediaElement)) return;
+    const row = media.closest<HTMLElement>(".virtual-chat-row[data-index]");
+    const messageId = row ? untrack(timelineMessages)[Number(row.dataset.index)]?.id : undefined;
+    const plays = !media.paused && !media.ended && !media.error;
+    if (plays) for (const type of PLAYBACK_END_EVENTS) media.addEventListener(type, notePlayback);
+    setPlayingMedia((current) => {
+      const next = new Map(current);
+      if (plays && messageId) next.set(media, messageId);
+      else next.delete(media);
+      return next;
+    });
+  }
+
+  function watchPlayback(list: HTMLElement): void {
+    list.addEventListener("play", notePlayback, true);
+  }
+
+  const mediaPlays = createMemo(() => [...playingMedia().values()].some((id) => timelineIndexById().has(id)));
+  const keptRowIndexes = createMemo(
     () => {
       const indexes = timelineIndexById();
-      return [...usedPageIds()].flatMap((id) => indexes.get(id) ?? []);
+      const keptIds = [...usedPageIds(), ...playingMedia().values()];
+      return [...new Set(keptIds.flatMap((id) => indexes.get(id) ?? []))];
     },
     { equals: (left, right) => left.length === right.length && left.every((index, at) => index === right[at]) },
   );
@@ -490,7 +515,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       return message ? rowKey(message) : index;
     },
     scrollMargin: virtualScrollMargin,
-    keptIndexes: usedPageIndexes,
+    keptIndexes: keptRowIndexes,
     stickToLatest: deps.sticky.getStickToLatest,
     followLatest: deps.sticky.followLatest,
     drawLatestFirst: deps.drawLatestFirst,
@@ -546,6 +571,8 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     if (remaining <= 80) clearNewMessages();
   }
 
+  const restsAtLatest = (): boolean => deps.sticky.getStickToLatest() && !untrack(mediaPlays);
+
   createEffect(
     () =>
       deps.props.loaded &&
@@ -553,15 +580,14 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       !deps.props.loadingOlder &&
       !deps.props.discontinuous &&
       !deps.keepsLoadedRows() &&
+      !mediaPlays() &&
       !deps.props.messages.slice(-50).some(isMeetSpeech)
         ? latestScrollAt()
         : null,
     (scrolledAt) => {
       if (scrolledAt === null) return;
       const timer = setTimeout(() => {
-        if (deps.sticky.getStickToLatest()) {
-          deps.props.onRestAtLatest?.(deps.sticky.getStickToLatest, oldestMessageNearView());
-        }
+        if (restsAtLatest()) deps.props.onRestAtLatest?.(restsAtLatest, oldestMessageNearView());
       }, LATEST_REST_MS);
       return () => clearTimeout(timer);
     },
@@ -722,6 +748,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     updateAnswers,
     timelineIndexById,
     keepPageDrawn,
+    watchPlayback,
     unreadBoundaryMessageId,
     updateScrollFade,
     updateVirtualScrollMargin,

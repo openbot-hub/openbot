@@ -1244,6 +1244,7 @@ export function createConversationViewScope(props: ConversationProps) {
     updateAnswers,
     timelineIndexById,
     keepPageDrawn,
+    watchPlayback,
     unreadBoundaryMessageId,
     updateScrollFade,
     updateVirtualScrollMargin,
@@ -3491,6 +3492,7 @@ export function createConversationViewScope(props: ConversationProps) {
   }
   const setVirtualRootElement = (element: HTMLDivElement) => {
     virtualRoot = element;
+    watchPlayback(element);
     updateVirtualScrollMargin();
     scrollResizeObserver?.observe(element);
   };
