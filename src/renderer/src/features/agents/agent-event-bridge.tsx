@@ -1,5 +1,6 @@
 import { providerDisplayName } from "@openbot/contracts/agent-providers";
 import {
+  AGENT_TASKS_SYNC_NAME,
   type AgentEvent,
   type AgentRuntimeSnapshot,
   type AttachmentSummary,
@@ -532,7 +533,6 @@ export function AgentEventBridge() {
         return;
       }
       case "runtime-snapshot":
-        if (activeServerId() !== LOCAL_SERVER_ID) agentTasks.reload();
         if (activeServerId() !== LOCAL_SERVER_ID || !snapshotReceived) void channels.resync();
         applyAgentRuntimeSnapshot(event.snapshot);
         return;
@@ -779,6 +779,7 @@ export function AgentEventBridge() {
     const synced = parseSyncName(name);
     if (synced?.base === ROUTINES_SYNC_COLLECTION.name && synced.param !== null)
       refreshRoutineIds(synced.param, serverId);
+    else if (name === AGENT_TASKS_SYNC_NAME) agentTasks.reload();
     else if (name === AGENTS_SYNC_COLLECTION.name)
       return applySynced(serverId, agent.listAgents(serverId), applyStoredAgents);
     else if (name === CONVERSATION_READS_SYNC_COLLECTION.name) {
