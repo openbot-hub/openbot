@@ -147,7 +147,7 @@ export function threeGameHost(libraryPath: string): GameBuildHost {
           await writeFile(target, browserGamePage(await readFile(join(workspace, WEB_GAME_FILE), "utf8")));
           return target;
         },
-        catch: () => failure("The web game was not exported."),
+        catch: (cause) => failure("The web game was not exported.", cause),
       }).pipe(Effect.result);
       if (saved._tag === "Failure") return { result: { kind: "failed" as const, problem: saved.failure.problem } };
       return { result: { kind: "saved" as const, name: basename(saved.success) }, path: saved.success } satisfies {
