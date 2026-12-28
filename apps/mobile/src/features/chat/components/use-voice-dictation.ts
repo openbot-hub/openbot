@@ -106,7 +106,7 @@ const CALL_AUDIO_CATEGORY = {
 
 let cachedAvailable: boolean | null = null;
 
-function recognitionAvailable(): boolean {
+export function recognitionAvailable(): boolean {
   if (!speechRecognition) return false;
   if (isIOS) return true;
   if (cachedAvailable !== null) return cachedAvailable;
