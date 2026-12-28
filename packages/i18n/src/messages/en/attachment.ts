@@ -3,7 +3,6 @@ import { defineMessages } from "../../message";
 export const messages = defineMessages("attachment", {
   "attachment.openFile": "Open file",
   "attachment.preview": "Preview {name}",
-  "attachment.notFound": "File not found",
   "attachment.download": "Download {name}",
   "attachment.downloadProgress": "{received} of {total}",
   "attachment.stopDownload": "Stop download of {name}, {percent}%",

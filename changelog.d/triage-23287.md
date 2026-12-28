@@ -7,5 +7,4 @@
 - A model or provider change that you make in the app while background work runs in the agent's chat
   or tasks now waits until that work ends and the agent reads its result. Your messages continue on
   the current model until then. The chat header says so with "After background work", where you can
-  keep the current model. The automatic return to the agent's own model after a usage limit
-  waits in the same way.
+  keep the current model.

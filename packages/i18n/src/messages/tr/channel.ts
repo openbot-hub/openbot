@@ -5,6 +5,7 @@ export const messages = {
   "channel.retry.backupModel": "Yedek model",
   "channel.parallel.label": "Aynı anda çalışan aracılar",
   "channel.parallel.default": "{count} (varsayılan)",
+  "channel.handoffs.label": "İstek başına aktarım",
   "channel.retry.when": "Aracı yanıt vermedi",
   "channel.retry.wait": "Beni bekle",
   "channel.retry.backup": "Yeniden dene, sonra yedek modeli kullan",
@@ -35,10 +36,13 @@ export const messages = {
   "channel.stoppedTask.label": "{name} adına durdurulan görev",
   "channel.stoppedTask.reassignLabel": "{name} adlı kişinin durdurulan görevini yeniden ata",
   "channel.stoppedTask.cancel": "Görevi iptal et",
-  "channel.stoppedTask.assignmentLoop":
-    "{names} bu görevi birbirine çok fazla kez aktardı. Döngüyü önlemek için durduruldu.",
-  "channel.stoppedTask.assignmentLoopMembers":
-    "Üyeler bu görevi birbirine çok fazla kez aktardı. Döngüyü önlemek için durduruldu.",
+  "channel.stoppedTask.handoffs": { one: "{count} aktarımdan sonra durdu", other: "{count} aktarımdan sonra durdu" },
+  "channel.stoppedTask.continueLonger": "Daha uzun devam et",
+  "channel.stoppedTask.handoffMenu": "Bu kanal durmadan önceki aktarımlar",
+  "channel.stoppedTask.handoffsNow": {
+    one: "Bu kanal artık {count} aktarımdan sonra duruyor.",
+    other: "Bu kanal artık {count} aktarımdan sonra duruyor.",
+  },
   "channel.conversation.noMembers": "İşe başlamak için kanal ayarlarından ajan ekleyin.",
   "channel.conversation.waitFull": "Bekliyor - {name}, devam eden bir görev bitince başlayacak",
   "channel.conversation.waitPlace": "Bekliyor - {name}, yer açılınca başlayacak. Şu an çalışanlar: {working}",
@@ -50,7 +54,7 @@ export const messages = {
   "channel.conversation.askSomeoneElse": "Başkasına sor",
   "channel.conversation.waitWork": "Bekliyor - {name}, mevcut işi bitince başlayacak",
   "channel.conversation.waitStart": "Bekliyor - {name} henüz başlamadı",
-  "channel.conversation.waitRestart": "Bekliyor - {name}, yeniden başladıktan sonra başlayacak",
+  "channel.conversation.waitRestart": "Bekliyor - {name}, çalışan görevler bitince yeniden başlatılır",
   "channel.conversation.waitServerBusy":
     "Bekliyor - {name}, bu bilgisayar bir mesaj dizisi daha çalıştırabildiğinde başlayacak",
   "channel.conversation.waitOneTurn": "Bekliyor - {name} sağlayıcısı aynı anda tek tur çalıştırır",
@@ -63,7 +67,7 @@ export const messages = {
   "channel.conversation.waitReasonBrowser": "Önce {holder} tarayıcıyı kullanıyor",
   "channel.conversation.waitReasonWork": "Mevcut işi bitince başlayacak",
   "channel.conversation.waitReasonStart": "Henüz başlamadı",
-  "channel.conversation.waitReasonRestart": "Yeniden başladıktan sonra başlayacak",
+  "channel.conversation.waitReasonRestart": "Çalışan görevler bitince yeniden başlatılır",
   "channel.conversation.waitReasonServerBusy": "Bu bilgisayar bir mesaj dizisi daha çalıştırabildiğinde başlayacak",
   "channel.conversation.waitReasonOneTurn": "Sağlayıcısı aynı anda tek tur çalıştırır",
   "channel.conversation.waitReasonLimit": "Kullanım sınırına ulaştı",
@@ -101,12 +105,13 @@ export const messages = {
   "channel.settings.compact.description":
     "Üyeler kanal oturumlarının kısa bir özetini tutar ve daha az token kullanır.",
   "channel.settings.compact.failed": "Kanal bağlamı sıkıştırılamadı.",
+  "channel.settings.compact.started": "Sıkıştırma başladı. Üyeler kanal bağlamını arka planda kısaltır.",
   "channel.settings.deleteHistory.title": "Geçmişi sil",
   "channel.settings.deleteHistory.description": "Mesajlar silinir ve üyeler onları unutur. Kanal kurulumu kalır.",
   "channel.settings.deleteHistory.button": "Sil",
   "channel.settings.deleteHistory.confirmTitle": "{name} geçmişi silinsin mi?",
   "channel.settings.deleteHistory.confirmDescription":
-    "Bu kanalın tüm mesajları ve dosyaları OpenBot'tan silinir ve üyeler onları unutur. Bu işlem geri alınamaz. Üyeler, talimatlar, anılar, rutinler ve görevler değişmez.",
+    "Bu kanalın tüm mesajları ve dosyaları OpenBot'tan silinir ve üyeler onları unutur. Bu işlem geri alınamaz. Üyeler, talimatlar, anılar, rutinler ve görevler değişmez. OpenBot, CLI sağlayıcısının sakladığı geçmişi de siler. Bir kısmı kalabilir: Codex sohbetlerini yalnızca arşivler, bazı sağlayıcılar kendi geçmişini silemez ve eski sürümlü bir sunucu bu geçmişi saklar.",
   "channel.settings.deleteHistory.confirm": "Geçmişi sil",
   "channel.settings.deleteHistory.failed": "Geçmiş silinemedi.",
   "channel.settings.routines": "Rutinler",

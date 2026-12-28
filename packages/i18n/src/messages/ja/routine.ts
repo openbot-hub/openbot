@@ -28,9 +28,15 @@ export const messages = {
   "routine.summary.weeklySentence": "毎週{weekday} {time}",
   "routine.summary.monthly": "毎月 {day} 日 {time}",
   "routine.summary.monthlySentence": "毎月 {day} 日 {time}",
-  "routine.summary.intervalMinutes": "{amount} 分ごと",
-  "routine.summary.intervalHours": "{amount} 時間ごと",
-  "routine.summary.intervalDays": "{amount} 日ごと",
+  "routine.summary.intervalMinutes": {
+    other: "{count} 分ごと",
+  },
+  "routine.summary.intervalHours": {
+    other: "{count} 時間ごと",
+  },
+  "routine.summary.intervalDays": {
+    other: "{count} 日ごと",
+  },
   "routine.summary.advanced": "詳細なスケジュール",
   "routine.summary.cron": "Cron {expression}",
 
@@ -121,6 +127,15 @@ export const messages = {
   "routine.history.skipped": { other: "{count} 件スキップ: 予定時刻に実行されませんでした" },
   "routine.history.skippedMore": { other: "{count} 件を超えてスキップ: 予定時刻に実行されませんでした" },
   "routine.history.ranLate": "{time} に遅れて実行",
+  "routine.history.nothingNew": "新しい情報なし",
+  "routine.history.linkedFailed": "{name} が失敗しました: {reason}",
+  "routine.history.linkedUnfinished": "{name} は完了しませんでした。",
+  "routine.history.linkedNotStarted": "{name} は開始しませんでした",
+  "routine.history.linkedNotStartedMore": {
+    other: "{name} とほか {count} 件のエージェントは開始しませんでした",
+  },
+  "routine.history.notStarted.noReport": "前のエージェントが報告を書かずに終了しました",
+  "routine.history.notStarted.notFinished": "前のエージェントが完了しませんでした",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Webhook のリクエストを読み込めませんでした。",
 
@@ -159,7 +174,6 @@ export const messages = {
   "routine.card.timeZone": "{city} 時間",
   "routine.card.saved": "保存しました",
   "routine.card.saveFailed": "スケジュールを保存できませんでした。",
-  "routine.card.deleted": "このルーティンは削除されました。",
   "routine.card.created": "ルーティンを作成しました",
   "routine.card.updated": "ルーティンを更新しました",
   "routine.card.open": "ルーティン {name} を開く",
@@ -344,6 +358,10 @@ export const messages = {
   "routine.settings.instructionPlaceholderChannel": "このチャンネルが行うことを説明してください。",
   "routine.settings.instructionNoUpdateHint":
     "報告することがないときに何も送らないようにするには、[[no-update]] と答えるようエージェントに指示してください。",
+  "routine.settings.model.agent": "エージェントと同じ ({model}、{effort})",
+  "routine.settings.model.own": "別のモデル",
+  "routine.settings.model.saveFailed":
+    "ルーティンは保存されましたが、モデルは保存されていません。もう一度お試しください。",
   "routine.settings.limitPolicy": "アカウントが上限に達している場合",
   "routine.settings.limitPolicy.wait": "待機してリセット後に実行",
   "routine.settings.limitPolicy.skip": "この実行をスキップ",

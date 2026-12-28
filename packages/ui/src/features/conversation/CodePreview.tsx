@@ -26,9 +26,11 @@ type PreviewView = "preview" | "code";
 
 export function CodePreview(props: {
   block: MessageCodeBlock;
+  copyText?: (() => string) | undefined;
   document?: boolean | undefined;
   kind: CodePreviewKind;
   streaming?: boolean;
+  takeArrival?: (() => boolean) | undefined;
   onOpenLink: (url: string) => void;
   remoteContent?: boolean | undefined;
 }) {
@@ -55,22 +57,26 @@ export function CodePreview(props: {
   let resize: HTMLDivElement | undefined;
   let views: HTMLDivElement | undefined;
 
-  createEffect(
+  const diagramRequest = createMemo(
     () => {
-      diagramAttempt();
+      const attempt = diagramAttempt();
       return props.kind === "mermaid" && !props.streaming && !remoteBlocked()
-        ? { source: props.block.code, scheme: documentColorScheme() }
+        ? { source: props.block.code, scheme: documentColorScheme(), attempt }
         : null;
     },
-    (drawn) => {
-      const run = ++diagramRun;
-      if (drawn === null) return;
-      setDiagram({ status: "drawing" });
-      void mermaidDiagram(drawn.source, drawn.scheme).then((result) => {
-        if (run === diagramRun) setDiagram(result);
-      });
+    {
+      equals: (previous, next) =>
+        previous?.source === next?.source && previous?.scheme === next?.scheme && previous?.attempt === next?.attempt,
     },
   );
+  createEffect(diagramRequest, (drawn) => {
+    const run = ++diagramRun;
+    if (drawn === null) return;
+    setDiagram({ status: "drawing" });
+    void mermaidDiagram(drawn.source, drawn.scheme).then((result) => {
+      if (run === diagramRun) setDiagram(result);
+    });
+  });
   onSettled(() => () => {
     diagramRun += 1;
   });
@@ -111,7 +117,12 @@ export function CodePreview(props: {
                   </p>
                 }
               >
-                <Dynamic component={view()} spec={spec()} title={title()} />
+                <Dynamic
+                  component={view()}
+                  spec={spec()}
+                  title={title()}
+                  takeArrival={fill ? undefined : props.takeArrival}
+                />
               </Errored>
             )}
           </Show>
@@ -217,6 +228,7 @@ export function CodePreview(props: {
     >
       <CodeBlock
         block={props.block}
+        copyText={props.copyText}
         document={props.document}
         streaming={props.streaming}
         canWrap={!previewable() || view() === "code"}

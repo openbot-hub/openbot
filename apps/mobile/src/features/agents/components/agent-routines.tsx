@@ -1,5 +1,5 @@
 import type { RoutineSchedule } from "@openbot/contracts/ipc";
-import { routineOnceInstant } from "@openbot/team-client/routine-schedule";
+import { routineOnceCompleted, sameZoneClock } from "@openbot/team-client/routine-schedule";
 import {
   ROUTINE_EVERY_DAY,
   routineScheduleToDraft,
@@ -19,7 +19,7 @@ import { type MobileText, useText } from "@/shared/lib/text";
 import { AlarmClock, CircleCheck, Webhook } from "@/shared/ui/icons";
 import { isWebhookRoutine, type RoutineRecord, saveRoutineActive } from "./agent-record-editor";
 import { RoutineActiveSwitch } from "./routine-active-switch";
-import { routineEndText, routineEndTimePassed } from "./routine-end-time";
+import { routineEndText, routineEndTimePassed, routineFailureHoldText } from "./routine-end-time";
 import { routineDaysText } from "./routine-schedule-fields";
 import { TRIGGER_TEXT } from "./routine-trigger-picker";
 
@@ -120,6 +120,7 @@ function RoutineCard({
   const [success, muted] = useCSSVariable(["--openbot-success-text", "--openbot-text-grouped-secondary"]);
   const completed = routineCompleted(routine);
   const endPassed = routineEndTimePassed(routine);
+  const holdText = routineFailureHoldText(routine, text);
   const Icon = completed ? CircleCheck : isWebhookRoutine(routine) ? Webhook : AlarmClock;
   const summary = [routineSummary(routine, completed, text), routineEndText(routine, text)]
     .filter((part) => part !== null)
@@ -129,7 +130,7 @@ function RoutineCard({
       <View className="flex-row items-center gap-3 pr-4">
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${routine.name}, ${summary}`}
+          accessibilityLabel={[routine.name, summary, holdText].filter(Boolean).join(", ")}
           className="min-h-12 min-w-0 flex-1 flex-row items-center gap-3 py-3 pl-4"
           style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
           onPress={() => {
@@ -140,9 +141,14 @@ function RoutineCard({
           <Icon size={20} color={String(active ? success : muted)} />
           <View className="min-w-0 flex-1 gap-1">
             <Typography.Paragraph numberOfLines={1}>{routine.name}</Typography.Paragraph>
-            <Typography.Paragraph type="body-xs" numberOfLines={2} className="text-grouped-secondary">
+            <Typography.Paragraph type="body-xs" numberOfLines={3} className="text-grouped-secondary">
               {summary}
             </Typography.Paragraph>
+            {holdText ? (
+              <Typography.Paragraph type="body-xs" className="text-warning-text">
+                {holdText}
+              </Typography.Paragraph>
+            ) : null}
             {endPassed ? (
               <Typography.Paragraph type="body-xs" numberOfLines={2} className="text-grouped-secondary">
                 {text.t("mobile.agent.record.endTime.resumeHint")}
@@ -167,17 +173,22 @@ function routineSchedule(routine: RoutineRecord): RoutineSchedule | null {
 
 function routineCompleted(routine: RoutineRecord): boolean {
   const schedule = routineSchedule(routine);
-  if (routine.active || schedule?.kind !== "once") return false;
-  return Date.parse(routine.updatedAt) >= routineOnceInstant(schedule, routine.timezone).getTime();
+  return schedule !== null && routineOnceCompleted({ ...routine, schedule });
 }
 
 function routineSummary(routine: RoutineRecord, completed: boolean, text: MobileText): string {
   const { t, format } = text;
   const schedule = routineSchedule(routine);
   if (!schedule) return t(TRIGGER_TEXT.webhook.title);
+  const city = otherZoneCity(routine.timezone);
   const clock = (time: string) => {
     const [hour = 0, minute = 0] = time.split(":").map(Number);
-    return format.date(Date.UTC(2000, 0, 1, hour, minute), { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+    const shown = format.date(Date.UTC(2000, 0, 1, hour, minute), {
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone: "UTC",
+    });
+    return city ? `${shown} · ${t("mobile.server.routines.zoneTime", { city })}` : shown;
   };
   const draft = routineScheduleToDraft(schedule);
   const someDays =
@@ -197,4 +208,14 @@ function routineSummary(routine: RoutineRecord, completed: boolean, text: Mobile
   }
   if (completed) parts.unshift(t("mobile.server.routines.status.completed"));
   return parts.join(" · ");
+}
+
+function otherZoneCity(timeZone: string): string | undefined {
+  try {
+    new Intl.DateTimeFormat(undefined, { timeZone });
+  } catch {
+    return undefined;
+  }
+  if (sameZoneClock(timeZone, Intl.DateTimeFormat().resolvedOptions().timeZone)) return undefined;
+  return (timeZone.split("/").at(-1) ?? timeZone).replaceAll("_", " ");
 }

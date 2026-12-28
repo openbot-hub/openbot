@@ -56,7 +56,9 @@ export function encodeTeamProtocolV8WebRtcHttpResponse(
     usageGroups?: boolean;
     usageReadFailed?: boolean;
     usageReadFailedReason?: boolean;
+    usageMoney?: boolean;
     agentPendingRuntime?: boolean;
+    agentSetupGuide?: boolean;
     memoryChanges?: boolean;
     turnStartedAt?: boolean;
     queueHold?: boolean;
@@ -90,11 +92,15 @@ export function createTeamProtocolV8Event(
     contextUsage?: boolean;
     backgroundWork?: boolean;
     planSteps?: boolean;
+    workingAgents?: boolean;
+    silentTurns?: boolean;
     usageTertiary?: boolean;
     usageGroups?: boolean;
     usageReadFailed?: boolean;
     usageReadFailedReason?: boolean;
+    usageMoney?: boolean;
     agentPendingRuntime?: boolean;
+    agentSetupGuide?: boolean;
     memoryChanges?: boolean;
     turnStartedAt?: boolean;
     queueHold?: boolean;
@@ -102,6 +108,7 @@ export function createTeamProtocolV8Event(
     queueWelcome?: boolean;
     errorLink?: boolean;
     turnRetry?: boolean;
+    signInRetry?: boolean;
     deltaItemType?: boolean;
   } = {},
 ): TeamProtocolV2EventFrame {

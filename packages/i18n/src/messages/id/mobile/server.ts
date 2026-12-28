@@ -60,7 +60,7 @@ export const messages = {
   "mobile.server.incomingMcp.noAgentsMatch": "Tidak ada agen yang cocok.",
   "mobile.server.incomingMcp.next": "Berikutnya",
   "mobile.server.incomingMcp.permissions": "Izin",
-  "mobile.server.incomingMcp.moreOptions": "Opsi lainnya",
+  "mobile.server.incomingMcp.moreOptions": "Saluran, rutinitas, dan lainnya",
   "mobile.server.incomingMcp.fewerOptions": "Lebih sedikit opsi",
   "mobile.server.incomingMcp.resources": "Sumber daya",
   "mobile.server.incomingMcp.resourceIds": "ID sumber daya",
@@ -415,6 +415,7 @@ export const messages = {
   "mobile.server.routines.status.paused": "Dijeda",
   "mobile.server.routines.status.failed": "Gagal",
   "mobile.server.routines.status.completed": "Selesai",
+  "mobile.server.routines.zoneTime": "Waktu {city}",
   "mobile.server.threads.unsupported": "Host ini tidak mendukung utas. Perbarui OpenBot di host.",
   "mobile.server.threads.agentLabel": "Mulai utas dengan {name}",
   "mobile.server.threads.section.needsYou": "Perlu perhatian Anda",
@@ -441,7 +442,8 @@ export const messages = {
   "mobile.server.threads.state.failed": "Gagal",
   "mobile.server.threads.state.interrupted": "Dihentikan",
   "mobile.server.threads.hold.threadLimit": { other: "Menunggu utas kosong. Saat ini {count} utas berjalan." },
-  "mobile.server.threads.hold.agentRestarting": "Menunggu agen dimulai ulang.",
+  "mobile.server.threads.hold.agentRestarting":
+    "Menunggu. Agen dimulai ulang sendiri saat tugas yang berjalan selesai.",
   "mobile.server.threads.hold.usageLimit": "Menunggu batas penggunaan penyedia direset.",
   "mobile.server.threads.hold.serverBusy":
     "Menunggu. Host menjalankan giliran sebanyak yang dimungkinkan oleh kapasitas memorinya.",
@@ -456,13 +458,20 @@ export const messages = {
   "mobile.server.threads.actions": "Tindakan utas",
   "mobile.server.threads.stop": "Hentikan utas",
   "mobile.server.threads.close": "Arsipkan",
+  "mobile.server.threads.archiveFinished.title": "Arsipkan utas selesai",
+  "mobile.server.threads.archiveFinished.day": "Lebih dari 1 hari",
+  "mobile.server.threads.archiveFinished.threeDays": "Lebih dari 3 hari",
+  "mobile.server.threads.archiveFinished.week": "Lebih dari 1 minggu",
+  "mobile.server.threads.archiveFinished.all": "Semua yang selesai",
+  "mobile.server.threads.archiveFinished.done": { other: "{count} utas diarsipkan" },
+  "mobile.server.threads.archiveFinished.undo": "Urungkan",
   "mobile.server.threads.reopen": "Pulihkan",
-  "mobile.server.threads.closedNote": "Utas ini diarsipkan. Pulihkan untuk mengirim pesan.",
   "mobile.server.threads.queued": "Pesan yang menunggu di utas ini",
   "mobile.server.threads.failedTitle": "Utas gagal",
   "mobile.server.threads.failedBody": "Penyedia tidak memberi alasan. Kirim pesan untuk mencoba lagi.",
   "mobile.server.threads.messagePlaceholder": "Kirim pesan ke utas",
   "mobile.server.threads.continuePlaceholder": "Lanjutkan utas",
+  "mobile.server.threads.restorePlaceholder": "Kirim pesan untuk memulihkan utas ini",
   "mobile.server.threads.notFound": "Utas ini sudah tidak ada di server.",
   "mobile.server.threads.error.start": "Gagal memulai utas.",
   "mobile.server.threads.error.send": "Gagal mengirim pesan ke utas.",
@@ -531,6 +540,14 @@ export const messages = {
   "mobile.server.members.permanentLimit": "Cabut tautan undangan permanen sebelum membuat tautan baru.",
   "mobile.server.members.full":
     "Server ini telah mencapai batas {limit} anggota. Hapus satu anggota untuk mengundang orang baru.",
+  "mobile.server.members.planFull": {
+    other:
+      "Paket server ini mengizinkan {count} anggota, termasuk pemilik. Untuk mengundang lebih banyak orang, ganti paket di OpenBot di komputer Anda.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    other:
+      "Paket server ini mengizinkan {count} anggota, termasuk pemilik. Untuk mengundang lebih banyak orang, minta pemilik mengganti paket.",
+  },
   "mobile.server.members.inviteUsed": "Undangan diterima. Anggota telah bergabung ke server ini.",
   "mobile.server.members.inviteSent": "Undangan dikirim ke {email}.",
   "mobile.server.members.permanentCreated":
@@ -558,15 +575,13 @@ export const messages = {
   "mobile.server.route.settings": "Pengaturan server",
   "mobile.server.route.invite": "Undang orang",
   "mobile.server.route.member": "Anggota",
-  "mobile.server.route.timezone": "Zona waktu",
   "mobile.server.route.signalHome": "Server Signal",
   "mobile.server.route.personality": "Kepribadian agen",
   "mobile.server.route.agents": "Agen",
   "mobile.server.route.voiceModel": "Pengenalan ucapan",
   "mobile.server.settings.storage": "Penyimpanan",
-  "mobile.server.route.storage": "Penyimpanan",
-  "mobile.server.route.storageFiles": "Semua file",
   "mobile.server.storage.group.workspaces": "Ruang kerja agen",
+  "mobile.server.storage.group.shared": "Folder bersama",
   "mobile.server.storage.group.files": "File obrolan",
   "mobile.server.storage.group.chats": "Riwayat obrolan",
   "mobile.server.storage.group.downloads": "Unduhan",
@@ -609,6 +624,7 @@ export const messages = {
   "mobile.server.library.fileType": "Jenis file",
   "mobile.server.library.emptyTitle": "Belum ada file",
   "mobile.server.library.emptyBody": "File yang Anda lampirkan dan yang dibuat agen muncul di sini.",
+  "mobile.server.library.leftOut": "Beberapa file tidak ditampilkan. Pustaka menampilkan hingga {limit} file.",
   "mobile.server.library.noMatches": "Tidak ada file yang cocok",
   "mobile.server.library.showInChat": "Tampilkan di obrolan",
   "mobile.server.library.share": "Bagikan",
@@ -640,9 +656,7 @@ export const messages = {
   "mobile.server.library.folders.fileGone": "File ini sudah tidak ada di server atau Anda tidak dapat memindahkannya.",
   "mobile.server.library.folders.unsupported":
     "Server ini tidak memiliki folder Pustaka. Perbarui server untuk menggunakannya.",
-  "mobile.server.route.providers": "Penyedia",
   "mobile.server.route.provider": "Penyedia",
-  "mobile.server.route.providerModels": "Model",
   "mobile.server.route.acpRegistry": "Registri ACP",
   "mobile.server.route.mcpServer": "Server MCP",
   "mobile.server.members.rowLabel": "{name}, {role}",
@@ -712,6 +726,10 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "São Paulo",
   "mobile.server.settings.voiceModelDescription":
     "Agen di server ini menggunakan model ini untuk mentranskripsikan audio video yang tidak memiliki teks terjemahan.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "Bahasa yang Anda gunakan saat berbicara. Model ini hanya mengenali bahasa berikut dan tidak mendeteksinya secara otomatis.",
+  "mobile.server.settings.voiceLanguageAutomatic":
+    "Bahasa yang Anda gunakan saat berbicara. Opsi Otomatis mendeteksinya dari rekaman.",
   "mobile.server.settings.voiceModelLoading": "Memuat pengenalan ucapan…",
   "mobile.server.settings.voiceModelLoadFailed": "Gagal memuat model pengenalan ucapan server.",
   "mobile.server.settings.voiceModelSaveFailed": "Gagal mengubah model pengenalan ucapan. Coba lagi.",
@@ -786,6 +804,12 @@ export const messages = {
   "mobile.server.settings.memoryReviewOff": "Nonaktif",
   "mobile.server.settings.memoryReviewTurns": { other: "Setiap {count} giliran" },
   "mobile.server.settings.memoryReviewLoadFailed": "Gagal memuat pengaturan tinjauan memori.",
+  "mobile.server.settings.skillLimit": "Keahlian per agen",
+  "mobile.server.settings.skillLimitDescription": "Jumlah keahlian yang dapat dimiliki setiap agen di server ini.",
+  "mobile.server.settings.skillLimitLoadFailed": "Gagal memuat batas keahlian server ini.",
+  "mobile.server.settings.skillLimitSaveFailed": "Gagal menyimpan batas keahlian. Coba lagi.",
+  "mobile.server.settings.skillLimitUnsupported":
+    "Perbarui OpenBot di server ini agar dapat mengubah batas keahlian dari sini.",
   "mobile.server.settings.skillLearning": "Pembelajaran keahlian",
   "mobile.server.settings.skillLearningDescription":
     "Tentukan apakah agen di server ini menyimpan hal yang dipelajari sebagai keahlian.",
@@ -918,7 +942,6 @@ export const messages = {
     "Otomatis menggunakan pengaturan proksi komputer yang menjalankan server. Perubahan menutup tab profil yang terbuka.",
   "mobile.server.browserProxies.shareHint":
     "Untuk menggunakan komputer Anda, bagikan melalui aplikasi desktop OpenBot.",
-  "mobile.server.route.vault": "Brankas",
   "mobile.server.settings.vault": "Brankas",
   "mobile.server.vault.unavailable": "Hubungkan ke server ini sebagai pemilik atau admin untuk mengelola Brankas.",
   "mobile.server.vault.unsupported": "Perbarui OpenBot di server ini agar dapat mengelola Brankas dari sini.",
@@ -988,8 +1011,14 @@ export const messages = {
   "mobile.server.vault.billingContact": "Alamat penagihan",
   "mobile.server.vault.billingNone": "Tidak ada",
   "mobile.server.vault.fillSites": "Situs yang disetujui",
-  "mobile.server.vault.fillSitesFooter":
-    "Agen mengisi data kartu ini di situs tersebut tanpa meminta persetujuan. Hapus situs agar agen kembali meminta izin pemilik.",
+  "mobile.server.vault.payWithoutAsking": "Bayar tanpa bertanya",
+  "mobile.server.vault.cardLimitPayment": "Batas per pembayaran (USD)",
+  "mobile.server.vault.cardLimitDay": "Batas per hari (USD)",
+  "mobile.server.vault.cardLimitInvalid": "Masukkan jumlah lebih dari 0, misalnya 50 atau 12.50.",
+  "mobile.server.vault.cardLimitOverDay": "Ini lebih dari batas harian.",
+  "mobile.server.vault.cardSpent": "{spent} dari {limit} hari ini",
+  "mobile.server.vault.cardAsks": "Agen meminta izin sebelum setiap pembayaran",
+  "mobile.server.vault.fillSitesFooter": "Agen bertanya kepada pemilik sebelum memakai kartu ini di situs lain.",
   "mobile.server.vault.remove": "Hapus",
   "mobile.server.vault.removeSite": "Hapus {site}",
   "mobile.server.vault.fullName": "Nama lengkap",
@@ -1093,6 +1122,8 @@ export const messages = {
   "mobile.server.connectors.statusExpired": "Kedaluwarsa",
   "mobile.server.connectors.statusPaused": "Dijeda",
   "mobile.server.connectors.readFailed": "Gagal membaca status koneksi ini.",
+  "mobile.server.connectors.helpReconnecting":
+    "OpenBot menghubungkan kembali ke {app} secara otomatis. Sampai tersambung, OpenBot tidak membalas pesan di sana.",
   "mobile.server.connectors.loadFailedTitle": "Gagal memuat konektor ini",
   "mobile.server.connectors.actionFailed": "Gagal mengubah koneksi {name}. Coba lagi.",
   "mobile.server.connectors.openFailed": "Gagal membuka halaman dari server.",
@@ -1130,7 +1161,7 @@ export const messages = {
     "{host} menghapus kunci API dan kata sandi utama. Agen di {host} tidak dapat lagi mengisi data masuk dari Bitwarden.",
   "mobile.server.connectors.github.title": "GitHub",
   "mobile.server.connectors.github.description":
-    "Semua agen di {host} dapat menggunakan repositori, isu, dan pull request GitHub Anda, serta gh dan git.",
+    "Agen di {host} dapat menggunakan repositori, isu, dan pull request GitHub Anda, serta gh dan git.",
   "mobile.server.connectors.github.unavailable": "OpenBot di server ini tidak dapat menghubungkan GitHub.",
   "mobile.server.connectors.github.connect": "Hubungkan GitHub",
   "mobile.server.connectors.github.codeTitle": "Ketik kode ini di GitHub",
@@ -1139,6 +1170,8 @@ export const messages = {
   "mobile.server.connectors.github.copyAndOpen": "Salin kode dan buka GitHub",
   "mobile.server.connectors.github.accountTitle": "Akun",
   "mobile.server.connectors.github.connectedAs": "Terhubung sebagai @{login}",
+  "mobile.server.connectors.github.agentsFooter":
+    "Mencakup alat GitHub, gh, dan git. Agen masih dapat menemukan info masuk GitHub yang tersimpan di komputer tempatnya berjalan.",
   "mobile.server.connectors.github.chooseRepositories": "Pilih repositori",
   "mobile.server.connectors.github.repositoriesFooter":
     "Agen hanya dapat menggunakan repositori yang sudah dipasangi aplikasi GitHub OpenBot.",
@@ -1370,7 +1403,7 @@ export const messages = {
     "Hanya Anda melalui obrolan “Kirim pesan ke diri sendiri” dan orang yang Anda izinkan yang dapat mengirim pesan. Orang lain tidak mendapat balasan. Jika opsi ini nonaktif, OpenBot membalas orang yang tidak dikenal dengan kode.",
   "mobile.server.connectors.whatsapp.workingMessage": "Pesan “Sedang dikerjakan…”",
   "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "OpenBot mengirimnya saat agen bekerja, lalu menggantinya dengan jawaban. Permintaan yang menunggu permintaan sebelumnya juga mendapat pesan tunggu. Pesan ini hanya dikirim ke obrolan “Kirim pesan ke diri sendiri”, tidak ke obrolan lain atau grup. Nonaktifkan untuk mengirim jawaban saja.",
+    "OpenBot mengirimnya saat agen bekerja, lalu menggantinya dengan jawaban. Permintaan yang menunggu permintaan sebelumnya juga mendapat pesan tunggu. Pesan ini hanya dikirim ke obrolan “Kirim pesan ke diri sendiri”, tidak ke obrolan lain atau grup. Jika “Nomor pribadi” nonaktif, obrolan langsung tetap mendapat teks Anda sendiri untuk “Ditugaskan ke rekan tim”, dan pesan singkat saat permintaan dihentikan atau berakhir tanpa jawaban. Nonaktifkan untuk mengirim jawaban saja.",
   "mobile.server.connectors.whatsapp.statusReactions": "Reaksi status",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "OpenBot memberi reaksi 👀 saat pesan masuk dan ✅ saat jawaban siap. Nonaktifkan agar tidak ada reaksi yang dikirim.",
@@ -1418,6 +1451,8 @@ export const messages = {
     "Penautan lain sedang berlangsung. Tunggu hingga selesai, lalu coba lagi.",
   "mobile.server.connectors.whatsapp.failedUnavailable":
     "OpenBot tidak dapat menghubungi WhatsApp. Periksa koneksi internet.",
+  "mobile.server.connectors.whatsapp.failedDeclined":
+    "WhatsApp tidak menerima koneksi dari OpenBot. Tunggu beberapa menit, lalu coba lagi.",
   "mobile.server.connectors.whatsapp.tryAgain": "Coba lagi",
   "mobile.server.connectors.whatsapp.agentStepDescription":
     "Agen baru ini menjawab pesan untuk OpenBot di {number} dan di tiap nomor yang Anda tautkan nanti.",
@@ -1429,6 +1464,8 @@ export const messages = {
   "mobile.server.connectors.whatsapp.disconnectEffect":
     "Pengguna tidak dapat lagi menghubungi agen Anda melalui {number}.",
   "mobile.server.connectors.whatsapp.removeEffectKept": "Percakapan dan WhatsApp Orchestrator tetap ada di OpenBot.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "Percakapan dan WhatsApp Orchestrator tetap ada di OpenBot. Anda dapat menghapus agen jika tidak lagi membutuhkannya.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "Ini nomor terakhir, jadi WhatsApp Orchestrator dan percakapannya dihapus dari OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Tetap tertaut",
@@ -1689,6 +1726,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "Gagal memuat variabel {name}.",
   "mobile.server.environment.invalid": "Perbaiki nama terlebih dahulu.",
   "mobile.server.providers.disconnect": "Putuskan koneksi",
+  "mobile.server.providers.deleteTitle": "Hapus {name}",
+  "mobile.server.providers.deleteBody":
+    "Menghapus CLI yang diunduh OpenBot untuk {name} ({size}). Akun, data masuk, dan agen tetap ada.",
   "mobile.server.providers.disconnectTitle": "Putuskan koneksi {name}?",
   "mobile.server.providers.disconnectBody":
     "OpenBot mengeluarkan Anda dari {provider} di server. Agen menunggu hingga Anda menghubungkan {provider} kembali.",
@@ -1728,7 +1768,7 @@ export const messages = {
     "Atau gunakan kunci API Anthropic. Kunci ini berfungsi tanpa paket Claude. Anthropic membebankan biaya setiap permintaan ke kunci tersebut.",
   "mobile.server.providers.claudePlanHint": "Masuk ke Claude memerlukan paket Claude yang mencakup Claude Code.",
   "mobile.server.providers.museKeyInUse":
-    "Muse menggunakan kunci ini, bukan data masuk Anda. Untuk menggunakan data masuk Anda, hapus kunci.",
+    "Muse Code menggunakan kunci ini, bukan data masuk Anda. Untuk menggunakan data masuk Anda, hapus kunci.",
   "mobile.server.providers.sectionUse": "Gunakan",
   "mobile.server.providers.useProvider": "Gunakan {name}",
   "mobile.server.providers.turnOnToUse": "Aktifkan {name} untuk menggunakannya.",
@@ -1884,10 +1924,12 @@ export const messages = {
   "mobile.server.customProviders.modelNameLabel": "Nama tampilan model {position}",
   "mobile.server.customProviders.removeModel": "Hapus model {position}",
   "mobile.server.customProviders.addModel": "Tambah model",
+  "mobile.server.customProviders.tooManyModels":
+    "Satu endpoint dapat memiliki maksimal {max} model. Edit endpoint ini dan hapus model yang tidak Anda perlukan.",
   "mobile.server.customProviders.modelIdRequired": "Masukkan ID model.",
   "mobile.server.customProviders.modelIdDuplicate": "Penyedia ini sudah mencantumkan {id}.",
   "mobile.server.customProviders.modelIdInvalid":
-    "ID model ini tidak dapat digunakan. Hapus spasi, tanda kutip, dan tanda baca lainnya.",
+    "ID model ini tidak dapat digunakan. Hapus tanda kutip dan tanda baca lainnya.",
   "mobile.server.customProviders.headers": "Header",
   "mobile.server.customProviders.headersHint": "Opsional. Server mengirimnya bersama setiap permintaan ke endpoint.",
   "mobile.server.customProviders.headersKeptHint":
@@ -1910,6 +1952,18 @@ export const messages = {
   "mobile.server.customProviders.removeBody": "Agen di server ini tidak lagi dapat menggunakan modelnya.",
   "mobile.server.customProviders.removeFailed": "OpenBot gagal menghapus endpoint ini.",
   "mobile.server.customProviders.removeFailedTitle": "Gagal menghapus endpoint",
+  "mobile.server.customProviders.unreadableUnnamed": "Endpoint tanpa nama",
+  "mobile.server.customProviders.unreadable":
+    "OpenBot tidak dapat membaca endpoint tersimpan ini, sehingga agen tidak dapat menggunakan modelnya. Hapus, lalu tambahkan lagi.",
+  "mobile.server.customProviders.unreadableRemoveBody":
+    "Alamat, model, dan kunci API yang tersimpan akan dihapus. Tindakan ini tidak dapat dibatalkan.",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot tidak dapat membaca file berisi endpoint tersimpan Anda, sehingga agen tidak dapat menggunakan modelnya. Mulai daftar baru, lalu tambahkan lagi endpoint Anda. OpenBot menyimpan file lama.",
+  "mobile.server.customProviders.newList": "Mulai daftar baru",
+  "mobile.server.customProviders.newListTitle": "Mulai daftar baru?",
+  "mobile.server.customProviders.newListBody":
+    "Daftar baru kosong, jadi Anda harus menambahkan lagi endpoint dan kunci API-nya. OpenBot menyimpan file lama.",
+  "mobile.server.customProviders.newListFailed": "Tidak dapat memulai daftar baru.",
   "mobile.server.mcp.unsupported": "Perbarui OpenBot di server ini agar dapat mengelola server MCP dari sini.",
   "mobile.server.mcp.accessUnsupported":
     "Perbarui OpenBot di server ini untuk memilih siapa yang mendapat akses ke server MCP.",
@@ -1929,7 +1983,7 @@ export const messages = {
   "mobile.server.mcp.stdioDescription": "Server menjalankan perintah ini di komputer server.",
   "mobile.server.mcp.httpDescription": "Semua penyedia dapat menggunakan server MCP HTTP.",
   "mobile.server.mcp.providerLimit":
-    "Hanya Claude dan Codex. Penyedia lain tidak mendapat akses ke server yang menentukan direktori kerja.",
+    "Sebagian penyedia tidak mendapat server ini karena tidak dapat menjalankannya di direktori kerja.",
   "mobile.server.mcp.command": "Perintah",
   "mobile.server.mcp.commandHint": "Hanya nama program. Masukkan setiap kata setelahnya di bagian Argumen.",
   "mobile.server.mcp.arguments": "Argumen",
@@ -1977,6 +2031,33 @@ export const messages = {
   "mobile.server.mcp.signInHere": "Server MCP ini meminta Anda masuk. Ketuk Masuk, lalu uji lagi.",
   "mobile.server.mcp.signInNotOffered":
     "Server ini tidak mengizinkan OpenBot masuk. Anda tidak perlu masuk jika server menerima kunci di alamat atau header. Ketuk Uji koneksi untuk memeriksa apakah alat ditemukan. Jika tidak ada alat, gunakan cara lain untuk terhubung, seperti server MCP lokal.",
+  "mobile.server.mcp.signInApp.needed":
+    "Server masuk tidak dapat mendaftarkan OpenBot sebagai aplikasi. Penyebabnya bukan akun Anda. Buka Aplikasi untuk masuk di halaman ini, tambahkan aplikasi Anda sendiri, lalu ketuk Masuk.",
+  "mobile.server.mcp.signInApp.neededSaveFirst":
+    "Server masuk tidak dapat mendaftarkan OpenBot sebagai aplikasi. Penyebabnya bukan akun Anda. Simpan server ini terlebih dahulu. Lalu buka lagi, ketuk Uji koneksi, dan tambahkan aplikasi untuk masuk.",
+  "mobile.server.mcp.signInApp.neededOnComputer":
+    "Server masuk tidak dapat mendaftarkan OpenBot sebagai aplikasi. Penyebabnya bukan akun Anda. Di OpenBot pada komputer, buka server ini di Marketplace > Aplikasi, klik Uji koneksi, lalu tambahkan aplikasi untuk masuk. Setelah itu, masuk di sini.",
+  "mobile.server.mcp.signInApp.title": "Aplikasi untuk masuk",
+  "mobile.server.mcp.signInApp.description":
+    "Gunakan aplikasi OAuth yang Anda daftarkan ke penyedia server. OpenBot menggunakannya jika server tidak dapat mendaftarkan OpenBot secara otomatis. Kosongkan agar OpenBot dapat mendaftar sendiri.",
+  "mobile.server.mcp.signInApp.loadFailed": "Gagal membaca aplikasi untuk masuk.",
+  "mobile.server.mcp.signInApp.callbackUrl": "URL callback",
+  "mobile.server.mcp.signInApp.callbackUrlHint":
+    "Tambahkan URL persis seperti ini ke daftar URL pengalihan yang diizinkan aplikasi.",
+  "mobile.server.mcp.signInApp.callbackUrlUnavailable": "URL callback tidak tersedia.",
+  "mobile.server.mcp.signInApp.copyCallbackUrl": "Salin URL callback",
+  "mobile.server.mcp.signInApp.clientId": "ID klien",
+  "mobile.server.mcp.signInApp.clientSecret": "Rahasia klien",
+  "mobile.server.mcp.signInApp.clientSecretHint": "Opsional. Hanya untuk aplikasi yang memiliki rahasia.",
+  "mobile.server.mcp.signInApp.clientSecretSaved": "Rahasia tersimpan. Masukkan rahasia baru untuk menggantinya.",
+  "mobile.server.mcp.signInApp.clientSecretRemoved": "Rahasia akan dihapus saat Anda menyimpan aplikasi.",
+  "mobile.server.mcp.signInApp.removeClientSecret": "Hapus rahasia",
+  "mobile.server.mcp.signInApp.scopes": "Cakupan",
+  "mobile.server.mcp.signInApp.scopesHint": "Opsional. Pisahkan setiap cakupan dengan spasi.",
+  "mobile.server.mcp.signInApp.save": "Simpan aplikasi",
+  "mobile.server.mcp.signInApp.remove": "Hapus aplikasi",
+  "mobile.server.mcp.signInApp.removeTitle": "Hapus aplikasi untuk masuk?",
+  "mobile.server.mcp.signInApp.removeBody": "Tindakan ini juga mengeluarkan OpenBot dari server MCP ini.",
   "mobile.server.mcp.signedInDescription": "{server} sudah masuk ke server MCP ini.",
   "mobile.server.mcp.signOut": "Keluar",
   "mobile.server.mcp.saveFailed": "Gagal menyimpan perubahan. Coba lagi.",
@@ -2022,6 +2103,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Belum ada penyedia yang melaporkan batasnya.",
   "mobile.server.planLimits.notReported": "Tidak ada data penggunaan",
   "mobile.server.planLimits.readFailed": "Gagal membaca penggunaan",
+  "mobile.server.planLimits.sameAccount": "Akun sama dengan {name}",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "Batas",
   "mobile.server.planLimits.window.weekly": "Mingguan",
@@ -2034,9 +2116,10 @@ export const messages = {
   "mobile.server.planLimits.window.total": "Total",
   "mobile.server.planLimits.window.cursorModels": "Model Cursor",
   "mobile.server.planLimits.window.otherModels": "Model lain",
+  "mobile.server.planLimits.money.balance": "Saldo",
+  "mobile.server.planLimits.money.spentThisMonth": "Terpakai bulan ini",
   "mobile.server.settings.updates": "Pembaruan",
   "mobile.server.settings.updateAvailable": "Pembaruan tersedia",
-  "mobile.server.route.updates": "Pembaruan",
   "mobile.server.update.hostTitle": "OpenBot di {name}",
   "mobile.server.update.version": "OpenBot {version}",
   "mobile.server.update.status.idle": "Periksa pembaruan untuk menemukan rilis terbaru.",
@@ -2074,6 +2157,7 @@ export const messages = {
   "mobile.server.update.cancel": "Batalkan pembaruan",
   "mobile.server.update.scheduledTitle": "{name} dimulai ulang saat agennya tidak aktif",
   "mobile.server.update.scheduledNowTitle": "{name} dimulai ulang setelah pembaruan diunduh",
+  "mobile.server.update.waitingTitle": "Pembaruan untuk {name}",
   "mobile.server.update.requestedBy": "{member} meminta pembaruan ini.",
   "mobile.server.update.automatic": "{name} memasang pembaruan secara otomatis.",
   "mobile.server.update.autoDownloadTitle": "Unduh pembaruan secara otomatis",
@@ -2115,13 +2199,13 @@ export const messages = {
   "mobile.server.update.reason.fileTransfer": "transfer file",
   "mobile.server.update.reason.browserControl": "kendali browser oleh agen",
   "mobile.server.update.reason.updateOperation": "langkah pembaruan lain",
+  "mobile.server.update.reason.temporarySpace": "ruang kosong untuk file sementara di server",
   "mobile.server.update.reason.initialization": "proses memulai OpenBot",
   "mobile.server.update.reason.other": "pekerjaan lain",
   "mobile.server.update.actionFailed": "Tindakan server gagal.",
   "mobile.server.update.actionFailedTitle": "Gagal menyelesaikan tindakan pembaruan",
   "mobile.server.update.unavailable": "Hubungkan ke server ini untuk melihat pembaruan OpenBot.",
   "mobile.server.update.loading": "Memuat pembaruan…",
-  "mobile.server.route.sites": "Situs",
   "mobile.server.settings.sites": "Situs",
   "mobile.server.settings.siteCount": { other: "{count} dari {limit}" },
   "mobile.server.sites.usage": { other: "{used} dari {count} situs" },
@@ -2232,7 +2316,6 @@ export const messages = {
   "mobile.server.audit.roleMemberRemoved": "{member} dihapus dari {role}",
   "mobile.server.audit.agentLevel": "{agent} untuk {role}: {change}",
   "mobile.server.settings.importAgents": "Impor agen",
-  "mobile.server.route.import": "Impor agen",
   "mobile.server.import.unsupported": "Perbarui OpenBot di server ini agar dapat mengimpor agen dari sini.",
   "mobile.server.import.unavailable": "Hubungkan ke server ini untuk mengimpor agen.",
   "mobile.server.import.count.agent": { other: "{count} agen" },
@@ -2291,6 +2374,8 @@ export const messages = {
   "mobile.server.import.importAgents": "Impor {agents}",
   "mobile.server.import.importBoth": "Impor {agents} dan {channels}",
   "mobile.server.import.importing": "Mengimpor…",
+  "mobile.server.import.waitForResult":
+    "Agen dapat muncul sebelum OpenBot selesai mengimpor file, keahlian, memori, dan saluran. Tunggu hasilnya. Jangan mulai impor lagi.",
   "mobile.server.import.applyFailed": "Impor tidak selesai.",
   "mobile.server.import.duplicatesTitle": "Impor agen duplikat?",
   "mobile.server.import.duplicatesBody":
@@ -2306,10 +2391,8 @@ export const messages = {
   "mobile.server.import.notImportedTitle": "Tidak diimpor",
   "mobile.server.import.resultWarnings": "Beberapa item tidak dipindahkan",
   "mobile.server.settings.transfer": "Transfer",
-  "mobile.server.route.transfer": "Transfer",
   "mobile.server.route.transferExport": "Ekspor",
   "mobile.server.route.transferImport": "Impor",
-  "mobile.server.route.transferCopy": "Salin ke server lain",
   "mobile.server.transfer.unsupported": "Perbarui OpenBot di server ini agar dapat mentransfernya dari sini.",
   "mobile.server.transfer.unavailable": "Hubungkan ke server ini sebagai pemilik atau admin untuk mentransfernya.",
   "mobile.server.transfer.title": "Pindahkan server ini ke komputer lain",
@@ -2433,28 +2516,18 @@ export const messages = {
   "mobile.server.dashboard.reconnect": "Hubungkan kembali untuk memuat Dasbor.",
   "mobile.server.dashboard.loading": "Memuat Dasbor…",
   "mobile.server.dashboard.loadFailed": "Gagal memuat Dasbor.",
-  "mobile.server.dashboard.empty": "Minta agen menambahkan grafik, angka, atau catatan ke Dasbor.",
-  "mobile.server.dashboard.options": "Opsi untuk {title}",
-  "mobile.server.dashboard.askUpdate": "Minta {agent} memperbarui",
-  "mobile.server.dashboard.remove": "Hapus",
   "mobile.server.dashboard.moveUp": "Pindah ke atas",
   "mobile.server.dashboard.moveDown": "Pindah ke bawah",
-  "mobile.server.dashboard.chartUnavailable": "Grafik tidak dapat ditampilkan.",
-  "mobile.server.dashboard.up": "Naik",
-  "mobile.server.dashboard.down": "Turun",
-  "mobile.server.dashboard.flat": "Tidak berubah",
-  "mobile.server.dashboard.trend": "Tren",
-  "mobile.server.dashboard.autoUpdate": "Diperbarui otomatis",
-  "mobile.server.dashboard.autoUpdateFailed": "Pembaruan otomatis terakhir gagal",
   "mobile.server.dashboard.source": "{agent} · “{request}”",
   "mobile.server.dashboard.updatedNow": "Baru saja diperbarui",
   "mobile.server.dashboard.updatedMinutes": { other: "Diperbarui {count} menit lalu" },
   "mobile.server.dashboard.updatedHours": { other: "Diperbarui {count} jam lalu" },
   "mobile.server.dashboard.updatedDays": { other: "Diperbarui {count} hari lalu" },
   "mobile.server.dashboard.updatedOn": "Diperbarui pada {date}",
-  "mobile.server.dashboard.askUpdatePrompt": "Perbarui kartu Dasbor “{title}” (ID {id}) dengan data terkini.",
-  "mobile.server.dashboard.changeFailed": "Perubahan Dasbor tidak tersimpan.",
-  "mobile.server.dashboard.tryAgain": "Coba lagi.",
+  "mobile.server.dashboard.dataTable": "Tabel data",
+  "mobile.server.dashboard.pageStatic":
+    "Ditampilkan tanpa skrip dan konten jarak jauh karena konten jarak jauh dinonaktifkan di server ini.",
+  "mobile.server.dashboard.quote": "Kutip",
   "mobile.server.providers.updateAllFailedTitle": "Beberapa pembaruan gagal dimulai",
   "mobile.server.route.googleApps": "Aplikasi Google",
   "mobile.server.googleApps.unsupported":
@@ -2482,6 +2555,7 @@ export const messages = {
   "mobile.server.googleApps.balance": "Saldo",
   "mobile.server.googleApps.addCredits": "Tambahkan kredit",
   "mobile.server.googleApps.addCreditsHint": "Pindahkan kredit dari akun Anda ke server ini.",
+  "mobile.server.googleApps.noBuyInApp": "Anda tidak dapat membeli kredit di aplikasi.",
   "mobile.server.googleApps.limitSection": "Batas kredit bulanan",
   "mobile.server.googleApps.limit": "Batas kredit bulanan",
   "mobile.server.googleApps.limitAmount": "Batas",

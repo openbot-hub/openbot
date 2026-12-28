@@ -38,6 +38,8 @@ import {
   chatRowIndex,
   keptIdSet,
   latestReadBoundaryMessage,
+  NO_CHANGED_INDEX,
+  oneChangedIndex,
   projectChatMessages,
   withCompactionMarker,
   withFailureReasons,
@@ -129,6 +131,7 @@ export function MobileChatView({
   useAgentBackdrops({
     serverId: agent.serverId,
     agentId: agent.id,
+    online: server?.state === "online" && foreground,
     messages: conversation?.messages,
     memberId,
     accountUserId,
@@ -159,6 +162,11 @@ export function MobileChatView({
     [conversation?.references, memberId, accountUserId],
   );
   const tasks = useOpenAgentTasks(agent.serverId, agent.id);
+  const continuedAnswerIds = tasks.flatMap((task) => task.continuedAnswerId ?? []).join("\n");
+  const stillWorkingMessageIds = useMemo(
+    () => new Set(continuedAnswerIds ? continuedAnswerIds.split("\n") : []),
+    [continuedAnswerIds],
+  );
   const threadMenu = useChatThreadMenu(agent, MAIN_THREAD_ID);
   const contextMeter = useComposerContextMeter({ serverId: agent.serverId, agentId: agent.id });
   const pins = useMessagePins(agent.serverId, agent.id);
@@ -247,13 +255,10 @@ export function MobileChatView({
   );
   const [historyLoadFailed, setHistoryLoadFailed] = useState(false);
   const [catchingUp, setCatchingUp] = useState(false);
-  const [focus, setFocus] = useState<{ messageId: string; loaded: boolean; unread: boolean } | null>(() =>
-    focusMessageId
-      ? { messageId: focusMessageId, loaded: false, unread: false }
-      : firstUnreadMessageId
-        ? { messageId: firstUnreadMessageId, loaded: false, unread: true }
-        : null,
-  );
+  const [focus, setFocus] = useState<{ messageId: string; loaded: boolean; unread: boolean } | null>(() => {
+    const messageId = focusMessageId ?? firstUnreadMessageId;
+    return messageId ? { messageId, loaded: false, unread: !focusMessageId } : null;
+  });
   const focusRef = useRef(focus);
   focusRef.current = focus;
   const focusEnded = useRef(false);
@@ -272,7 +277,8 @@ export function MobileChatView({
     const stored = () =>
       Boolean(messageId && conversationStore.get(agent.id)?.messages.some((message) => message.id === messageId));
     const stillFocused = () => request.current === id && focusRef.current?.messageId === messageId;
-    const readAround = (target: string) => loadConversationAround(agent.id, target, agent.serverId, stillFocused);
+    const readAround = async (target: string) =>
+      (await loadConversationAround(agent.id, target, agent.serverId, stillFocused)) === "loaded";
     const readLatest = async () => {
       if (conversationStore.isUpToDate(agent.id)) return;
       const kept = Boolean(conversationStore.get(agent.id));
@@ -359,6 +365,11 @@ export function MobileChatView({
         : loadConversation(agent.id, agent.serverId).then(() => undefined),
     [agent.id, agent.serverId, loadLatestMessages, loadConversation],
   );
+  const loadMessage = useCallback(
+    (messageId: string, stillWanted: () => boolean) =>
+      loadConversationAround(agent.id, messageId, agent.serverId, () => !covered.current && stillWanted()),
+    [agent.id, agent.serverId, loadConversationAround, covered],
+  );
   const loadOlder = useCallback(() => {
     void loadOlderMessages(agent.id, agent.serverId);
   }, [agent.id, agent.serverId, loadOlderMessages]);
@@ -412,37 +423,89 @@ export function MobileChatView({
     },
     [agent.id, agent.serverId, markAgentUnreadFrom],
   );
-  const lastMarkUnreadIds = useRef<ReadonlySet<string>>(NO_MESSAGE_IDS);
+  const lastMarkUnread = useRef<{
+    messages: readonly NonNullable<typeof conversation>["messages"][number][] | null;
+    ids: ReadonlySet<string>;
+  }>({ messages: null, ids: NO_MESSAGE_IDS });
   const markUnreadMessageIds = useMemo(() => {
-    const ids = (conversation?.messages ?? [])
+    const all = conversation?.messages ?? [];
+    const previous = lastMarkUnread.current.messages;
+    if (previous) {
+      const index = oneChangedIndex(previous, all);
+      if (index === NO_CHANGED_INDEX) return lastMarkUnread.current.ids;
+      if (index !== null) {
+        const before = previous[index];
+        const after = all[index];
+        if (
+          before &&
+          after &&
+          before.id === after.id &&
+          (before.author !== "user" && itemTypeCountsAsUnread(before.itemType)) ===
+            (after.author !== "user" && itemTypeCountsAsUnread(after.itemType))
+        ) {
+          lastMarkUnread.current.messages = all;
+          return lastMarkUnread.current.ids;
+        }
+      }
+    }
+    const ids = all
       .filter((message) => message.author !== "user" && itemTypeCountsAsUnread(message.itemType))
       .map((message) => message.id);
-    lastMarkUnreadIds.current = keptIdSet(lastMarkUnreadIds.current, ids);
-    return lastMarkUnreadIds.current;
+    const kept = keptIdSet(lastMarkUnread.current.ids, ids);
+    lastMarkUnread.current = { messages: all, ids: kept };
+    return kept;
   }, [conversation?.messages]);
   const unreadLineMessageId = unreadLine?.agentId === agent.id ? unreadLine.messageId : null;
-  const lastUnreadLineIds = useRef<ReadonlySet<string> | null>(null);
+  const lastUnreadLine = useRef<{
+    messages: readonly NonNullable<typeof conversation>["messages"][number][] | null;
+    lineId: string | null;
+    ids: ReadonlySet<string> | null;
+  }>({ messages: null, lineId: null, ids: null });
   const unreadLineMessageIds = useMemo(() => {
     const all = conversation?.messages ?? [];
-    const start = unreadLineMessageId ? all.findIndex((message) => message.id === unreadLineMessageId) : -1;
-    lastUnreadLineIds.current =
+    if (!unreadLineMessageId) {
+      lastUnreadLine.current = { messages: all, lineId: null, ids: null };
+      return null;
+    }
+    const previous = lastUnreadLine.current;
+    if (previous.messages && previous.lineId === unreadLineMessageId) {
+      const index = oneChangedIndex(previous.messages, all);
+      if (index === NO_CHANGED_INDEX) return previous.ids;
+      if (index !== null && previous.messages[index]?.id === all[index]?.id) {
+        lastUnreadLine.current.messages = all;
+        return previous.ids;
+      }
+    }
+    const start = all.findIndex((message) => message.id === unreadLineMessageId);
+    const kept =
       start < 0
         ? null
         : keptIdSet(
-            lastUnreadLineIds.current,
+            previous.ids,
             all.slice(start).map((message) => message.id),
           );
-    return lastUnreadLineIds.current;
+    lastUnreadLine.current = { messages: all, lineId: unreadLineMessageId, ids: kept };
+    return kept;
   }, [unreadLineMessageId, conversation?.messages]);
-  const openPrompts = messages.filter(
-    (message) =>
-      message.kind === "question" &&
-      !message.prompt.resolution &&
-      ((Boolean(conversation?.activeTurnId) && message.turnId === conversation?.activeTurnId) ||
-        hostAwaitsQuestion(threadWaits, agent.id, message.turnId, message.prompt.requestId)),
+  const openPrompts = useMemo(
+    () =>
+      messages.filter(
+        (message) =>
+          message.kind === "question" &&
+          !message.prompt.resolution &&
+          ((Boolean(conversation?.activeTurnId) && message.turnId === conversation?.activeTurnId) ||
+            hostAwaitsQuestion(threadWaits, agent.id, message.turnId, message.prompt.requestId)),
+      ),
+    [messages, conversation?.activeTurnId, threadWaits, agent.id],
   );
-  const openPromptKey = JSON.stringify(openPrompts.map((message) => message.id));
-  const openPromptIds = useMemo(() => new Set<string>(JSON.parse(openPromptKey)), [openPromptKey]);
+  const lastOpenPromptIds = useRef<ReadonlySet<string> | null>(null);
+  const openPromptIds = useMemo(() => {
+    lastOpenPromptIds.current = keptIdSet(
+      lastOpenPromptIds.current,
+      openPrompts.map((message) => message.id),
+    );
+    return lastOpenPromptIds.current;
+  }, [openPrompts]);
   const newestPrompt = openPrompts.at(-1);
   const [promptSelection, setPromptSelection] = useState<{ promptId: string; newestId: string | undefined } | null>(
     null,
@@ -488,6 +551,7 @@ export function MobileChatView({
   const mentionReferences = useAgentMentionReferences(agent.serverId, agent.id);
   const returnUnsentPreview = useCallback((text: string) => appendComposerDraft(target, text), [target]);
   const questionForm = useQuestionPrompt(
+    agent.serverId,
     agent.id,
     activePrompt?.kind === "question" ? activePrompt : undefined,
     showsOnline(server) && !viewOnly,
@@ -569,6 +633,7 @@ export function MobileChatView({
       markUnreadMessageIds={markUnreadMessageIds}
       togglePin={pins.enabled ? togglePin : undefined}
       pinnedMessageIds={pinnedMessageIds}
+      stillWorkingMessageIds={stillWorkingMessageIds}
       unreadLineMessageIds={unreadLineMessageIds}
       sendToChannel={sendToChannel}
       questionForm={questionForm}
@@ -589,14 +654,15 @@ export function MobileChatView({
       olderLoading={conversation?.olderLoading ?? false}
       olderError={conversation?.olderError ?? false}
       loadOlder={loadOlder}
-      focusMessageId={focus && (!focus.unread || focus.loaded) ? focus.messageId : null}
+      focusMessageId={focus?.messageId ?? null}
       focusUnread={focus?.unread ?? false}
-      holdOpening={online && Boolean(canPlaceFocus)}
+      focusPending={Boolean(focus) && !canPlaceFocus}
       catchingUp={catchingUp}
       onFocusPlaced={clearFocus}
       detached={detached}
       showLatestMessages={showLatestMessages}
       loadPrompt={loadPrompt}
+      loadMessage={loadMessage}
       onLeave={onLeave}
       onSwipeForward={swipeForward}
       onPullPastEnd={pullOn ? openInfo : null}

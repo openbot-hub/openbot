@@ -1,4 +1,11 @@
-import { type CodexLiveVoice, SPEECH_SPEEDS, type SpeechVoice, WHISPER_LANGUAGES } from "@openbot/contracts/ipc";
+import {
+  CODEX_LIVE_MODEL_NAMES,
+  type CodexLiveModel,
+  type CodexLiveVoice,
+  SPEECH_SPEEDS,
+  type SpeechVoice,
+  WHISPER_LANGUAGES,
+} from "@openbot/contracts/ipc";
 import type { MobileTranslate } from "@openbot/i18n/mobile";
 import { isRunningInExpoGo } from "expo";
 import { router } from "expo-router";
@@ -32,8 +39,9 @@ import { liveVoiceWebRtc } from "../model/live-voice-webrtc";
 import { checkRecognitionModels } from "../model/recognition-models";
 import { canChangeReplySpeed } from "../model/reply-voice";
 import { conversationAudioSupported, speechNative } from "../model/speech-native";
+import { useCanBeAutomatic } from "../model/spoken-languages";
 import { playVoiceCue } from "../model/voice-cues";
-import { chosenModelId, usePreferredLanguages, voiceModel } from "../model/voice-models";
+import { chosenModelId, useChosenLanguages, voiceModel } from "../model/voice-models";
 import {
   loadCarVoiceProfile,
   loadVoiceProfile,
@@ -55,18 +63,20 @@ export function gptLiveVoiceLabel(voice: CodexLiveVoice | null, t: MobileTransla
   return voice ? voice.charAt(0).toUpperCase() + voice.slice(1) : t("mobile.settings.voice.gptLive.automatic");
 }
 
+export function gptLiveModelLabel(model: CodexLiveModel | null, t: MobileTranslate): string {
+  return model ? CODEX_LIVE_MODEL_NAMES[model] : t("mobile.settings.voice.gptLive.modelAutomatic");
+}
+
 const layoutPreview = __DEV__ && isRunningInExpoGo();
 
 export function ChoiceRow({
   checked,
   disabled,
-  supportingText,
   label,
   onPress,
 }: {
   checked: boolean;
   disabled?: boolean;
-  supportingText?: string;
   label: string;
   onPress: () => void;
 }) {
@@ -76,7 +86,6 @@ export function ChoiceRow({
       checked={checked}
       disclosure={false}
       disabled={disabled}
-      supportingText={supportingText}
       trailing={checked ? <Check size={18} color={accent} /> : null}
       onPress={onPress}
     >
@@ -244,6 +253,7 @@ function GptLiveSection({ onError }: { onError: (message: string, cause: unknown
   const ready = useVoiceSettings((state) => state.ready);
   const enabled = useVoiceSettings((state) => state.gptLive);
   const voice = useVoiceSettings((state) => state.gptLiveVoice);
+  const model = useVoiceSettings((state) => state.gptLiveModel);
   return (
     <>
       <SettingsSection footer={t("mobile.settings.voice.gptLive.footer")}>
@@ -270,6 +280,12 @@ function GptLiveSection({ onError }: { onError: (message: string, cause: unknown
             >
               <Typography.Paragraph>{t("mobile.settings.voice.voice")}</Typography.Paragraph>
             </SettingsRow>
+            <SettingsRow
+              supportingText={gptLiveModelLabel(model, t)}
+              onPress={() => router.push({ pathname: "/settings/voice-choice", params: { engine: "gpt-live-model" } })}
+            >
+              <Typography.Paragraph>{t("mobile.settings.voice.gptLive.model")}</Typography.Paragraph>
+            </SettingsRow>
           </SettingsSection>
           <SettingsSection
             title={t("mobile.settings.voice.gptLive.serversTitle")}
@@ -291,9 +307,9 @@ export function VoiceSettingsScreen() {
   const elevenLabsModel = useVoiceSettings((state) => state.elevenLabsModel);
   const hasKey = useVoiceSettings((state) => state.hasElevenLabsKey);
   const ready = useVoiceSettings((state) => state.ready);
-  const languages = usePreferredLanguages();
   const canRecognize = modelCaptureAvailable() || layoutPreview;
   const activeRecognition = useActiveRecognition();
+  const languages = useChosenLanguages(useCanBeAutomatic(takesDictationLanguage(activeRecognition)));
   const showsDictationLanguage =
     speechRecognition !== null && (!canRecognize || takesDictationLanguage(activeRecognition));
   const [error, setError] = useState<{ text: string; cause: unknown } | null>(null);
@@ -368,7 +384,7 @@ export function VoiceSettingsScreen() {
         />
       ) : null}
       <ConversationSection onError={showError} />
-      {speechNative || layoutPreview ? <CueSoundsSection onError={showError} /> : null}
+      <CueSoundsSection onError={showError} />
       {liveVoiceWebRtc || layoutPreview ? <GptLiveSection onError={showError} /> : null}
       <SaveError error={error?.text ?? preview.error} cause={error?.cause} className="px-4" />
     </SettingsContent>

@@ -15,6 +15,8 @@ export interface AgentsPort {
     | "updateAgentNewChat"
     | "getAgentPlanCard"
     | "updateAgentPlanCard"
+    | "getAgentAutoContinue"
+    | "updateAgentAutoContinue"
     | "getAgentBuiltinMemory"
     | "updateAgentBuiltinMemory"
     | "getAgentFastMode"
@@ -36,7 +38,7 @@ export interface AgentsPort {
     | "updateAgent"
     | "updateAgentAdminSettings"
   >;
-  providerAdmin: Pick<OpenBotDesktopApi["providerAdmin"], "accounts" | "accountUsage">;
+  providerAdmin: Pick<OpenBotDesktopApi["providerAdmin"], "accounts" | "accountUsage" | "hostDefaultProvider">;
 }
 
 export function agentsPort(): AgentsPort {

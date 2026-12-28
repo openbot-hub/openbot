@@ -98,11 +98,16 @@ export function ServerSitesScreen() {
       if (active) openSite(site);
       return;
     }
-    Alert.alert(site.title, site.hostname, [
-      ...(active ? [{ text: t("common.open"), onPress: () => openSite(site) }] : []),
-      { text: t("common.delete"), style: "destructive" as const, onPress: () => confirmDelete(site) },
-      { text: t("common.cancel"), style: "cancel" as const },
-    ]);
+    Alert.alert(
+      site.title,
+      site.hostname,
+      [
+        ...(active ? [{ text: t("common.open"), onPress: () => openSite(site) }] : []),
+        { text: t("common.delete"), style: "destructive" as const, onPress: () => confirmDelete(site) },
+        { text: t("common.cancel"), style: "cancel" as const },
+      ],
+      { cancelable: true },
+    );
   }
 
   if (!list && query.isError)
@@ -122,7 +127,7 @@ export function ServerSitesScreen() {
         title={list ? t("mobile.server.sites.usage", { used: list.used, count: list.limit }) : undefined}
         footer={t("mobile.server.sites.expiryNote")}
       >
-        {query.isPending && !query.isError ? (
+        {query.isPending ? (
           <SettingsRow disclosure={false}>
             <Typography.Paragraph className="text-grouped-secondary">
               {t("mobile.server.sites.loading")}

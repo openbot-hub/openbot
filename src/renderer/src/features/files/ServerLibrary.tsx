@@ -7,10 +7,11 @@ import {
 } from "@openbot/contracts/ipc";
 import { AGENT_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-access-v1";
 import { LIBRARY_FOLDERS_CAPABILITY } from "@openbot/contracts/team-protocol/library-folders-v1";
+import { leavesFilesOut } from "@openbot/team-client/stored-files";
 import { classifyFailure } from "@openbot/telemetry";
 import type { AgentProfile } from "@openbot/ui/data";
 import type { AttachmentMediaSource } from "@openbot/ui/features/conversation/AttachmentCards";
-import type { FileTransferProgress } from "@openbot/ui/features/conversation/FilePreviewPanel";
+import type { FileTransferProgress } from "@openbot/ui/features/conversation/FileTransferTooltip";
 import type { StoredFileAction, StoredFileRow } from "@openbot/ui/features/files/files-view";
 import { LibraryPage } from "@openbot/ui/features/files/LibraryPage";
 import { useText } from "@openbot/ui/text";
@@ -60,13 +61,14 @@ export interface ServerLibraryProps {
   onOpenUrl: (url: string) => void;
   mediaSource?: AttachmentMediaSource | undefined;
   opensFiles?: boolean | undefined;
+  onPlayGame?: ((agentId: string) => void) | undefined;
 }
 
 export function ServerLibrary(props: ServerLibraryProps) {
   const { t, errorMessage } = useText();
   const platform = usePlatform();
   const storage = createStorageUsage(() => ({ serverId: props.serverId, input: LIBRARY_FILES_INPUT }), props.calls);
-  const agents = createServerAgents(() => props.serverId, props.calls);
+  const { agents, reload: reloadAgents } = createServerAgents(() => props.serverId, props.calls);
   const remoteChatContent = useRemoteChatContent();
   const [viewing, setViewing] = createSignal<Viewing | null>(null);
   const agentIds = createMemo(() => new Set((agents() ?? []).map((agent) => agent.id)));
@@ -183,10 +185,14 @@ export function ServerLibrary(props: ServerLibraryProps) {
           {(serverId) => (
             <LibraryPage
               files={storage.state.usage?.files ?? []}
+              leavesFilesOut={leavesFilesOut(storage.state.usage)}
               agents={agents()}
               loading={storage.scanState() === "scanning" && !storage.state.usage}
               error={storage.error()}
-              onRetry={() => void storage.refresh(true)}
+              onRetry={() => {
+                reloadAgents();
+                void storage.refresh(true);
+              }}
               canDelete={canDelete()}
               macWindowControls={macWindowControls()}
               onOpen={(file, origin) => void open(file, origin)}
@@ -204,6 +210,7 @@ export function ServerLibrary(props: ServerLibraryProps) {
               mediaSource={props.mediaSource}
               pictureUrl={thumbnailUrl}
               opensFiles={props.opensFiles}
+              onPlayGame={props.onPlayGame}
             />
           )}
         </Show>

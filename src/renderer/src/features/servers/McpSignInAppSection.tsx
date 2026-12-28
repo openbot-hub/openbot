@@ -1,6 +1,7 @@
 import type { McpSignInAppState, SaveMcpSignInAppInput } from "@openbot/contracts/ipc";
 import { Button, CopyButton, Field, Input, SettingsSection, Text, Trash2 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
+import { useUnsavedEdits } from "@openbot/ui/unsaved-edits";
 import { createEffect, createStore, onCleanup, Show, untrack } from "solid-js";
 
 export interface McpPanelSignInApp {
@@ -32,6 +33,7 @@ export function McpSignInAppSection(props: {
   disabled: boolean;
   onStored?: ((stored: McpSignInAppState) => void) | undefined;
   bindSaveDraft?: (save: SaveMcpSignInAppDraft | undefined) => void;
+  focusOnLoad?: boolean | undefined;
 }) {
   const { t, errorMessage } = useText();
   const [state, setState] = createStore<AppFormState>({
@@ -46,6 +48,8 @@ export function McpSignInAppSection(props: {
     error: "",
   });
   let loadRun = 0;
+  let clientIdInput: HTMLInputElement | undefined;
+  let focused = false;
 
   function show(stored: McpSignInAppState): void {
     setState((current) => {
@@ -84,7 +88,17 @@ export function McpSignInAppSection(props: {
     state.scope.trim() !== (app()?.scope ?? "") ||
     state.clientSecret !== "" ||
     state.clearSecret;
+  useUnsavedEdits(changed);
   const locked = () => props.disabled || state.busy !== null || state.stored === null;
+
+  createEffect(
+    () => (props.focusOnLoad && !focused && !locked() ? clientIdInput : undefined),
+    (input) => {
+      if (!input) return;
+      focused = true;
+      input.focus();
+    },
+  );
 
   let running: Promise<boolean> = Promise.resolve(true);
 
@@ -236,6 +250,10 @@ export function McpSignInAppSection(props: {
         </Field>
         <Field label={t("mcp.panel.clientId")}>
           <Input
+            ref={(element: HTMLInputElement) => {
+              clientIdInput = element;
+            }}
+            data-own-save={changed() ? "pending" : "done"}
             size="md"
             autocomplete="off"
             spellcheck={false}
@@ -297,6 +315,7 @@ export function McpSignInAppSection(props: {
             autocomplete="off"
             spellcheck={false}
             value={state.scope}
+            data-own-save={changed() ? "pending" : "done"}
             disabled={locked()}
             onValueChange={(value) =>
               setState((current) => {

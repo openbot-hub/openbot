@@ -1,6 +1,8 @@
 import type { AgentProviderId, AgentProviderRef } from "@openbot/contracts/agent-providers";
+import type { FeedbackOutcome } from "@openbot/contracts/feedback";
 import type { GoogleApp, GoogleAppsStop } from "@openbot/contracts/google-apps-usage";
 import type {
+  AccountUsage,
   AgentAccess,
   AgentExchangeSummary,
   AgentInstructionsChange,
@@ -32,6 +34,7 @@ import type {
   ModelSwitchReason,
   QueueDeliveryStatus,
   RoutineConversationEvent,
+  RoutinePausedNotice,
   RoutineRunConversationEvent,
   SettingLinkId,
   SkillConversationEvent,
@@ -62,6 +65,7 @@ export type AgentStep =
 export interface AgentStepsFacts {
   durationMs: number;
   failed: number;
+  closesTurn: boolean;
 }
 
 export type TraceSpanKind = "model" | "tool" | "waiting" | "handoff";
@@ -117,6 +121,7 @@ export interface AgentMessageMarkerModel {
   replyToMessageId: string | null;
   expectsReply: boolean;
   senderTaskId?: string;
+  recipientThread?: { taskId: string; title: string };
   expanded?: boolean;
 }
 
@@ -205,6 +210,7 @@ export type ChatActionMarkerModel =
     }
   | { kind: "marketplace-suggestion"; appId: string; timestamp: string }
   | { kind: "setting-link"; settingId: SettingLinkId; timestamp: string }
+  | { kind: "usage-reading"; usage: AccountUsage; timestamp: string }
   | { kind: "google-apps-stop"; stop: GoogleAppsStop; app: GoogleApp; timestamp: string }
   | { kind: "dashboard-page"; action: DashboardPageEventAction; pageId: string; title: string; timestamp: string }
   | { kind: "custom-widget"; action: "created" | "updated"; name: string; timestamp: string }
@@ -218,6 +224,7 @@ export type ChatActionMarkerModel =
       number: number;
       url: string;
       withdrawn: boolean;
+      outcome?: FeedbackOutcome | null;
       timestamp: string;
     }
   | { kind: "context-reset"; timestamp: string }
@@ -227,6 +234,7 @@ export type ChatActionMarkerModel =
   | { kind: "plan-continuation"; text: string; stopped: boolean; timestamp: string }
   | { kind: "no-answer"; text: string; timestamp: string }
   | { kind: "sign-in-failure"; provider: AgentProviderId; text: string; timestamp: string }
+  | (RoutinePausedNotice & { kind: "routine-paused"; text: string; timestamp: string })
   | {
       kind: "instructions-change";
       agentId: string | null;
@@ -247,11 +255,6 @@ export interface MessageCitation {
   host?: string;
 }
 
-export interface MessageReactionSummary {
-  emojis: MessageReaction[];
-  overflowCount?: number;
-}
-
 export type MeetTranscriptModel = MeetTranscript<AgentMessage>;
 
 export interface AgentMessage {
@@ -259,6 +262,7 @@ export interface AgentMessage {
   meetSpeaker?: string;
   id: string;
   turnId?: string | undefined;
+  turnStartedAt?: string | undefined;
   author: "you" | "agent";
   body: string;
   time: string;
@@ -272,6 +276,7 @@ export interface AgentMessage {
   senderMember?: ConversationMessageSender | undefined;
   replyToMessageId?: string | null | undefined;
   steered?: true | undefined;
+  channelHandoff?: true | undefined;
   attachments?: AttachmentSummary[] | undefined;
   voiceRecording?: AttachmentSummary | undefined;
   imageGeneration?: ImageGenerationInfo | undefined;
@@ -283,7 +288,6 @@ export interface AgentMessage {
   exchange?: AgentExchangeSummary | undefined;
   reaction?: MessageReaction | null | undefined;
   reactions?: ConversationReaction[];
-  reactionSummary?: MessageReactionSummary;
   routine?:
     | {
         routineId: string;
@@ -305,6 +309,7 @@ export interface AgentMessage {
 
 export interface AgentProfile {
   id: string;
+  setupGuide?: true;
   name: string;
   title: string;
   description: string;
@@ -318,6 +323,7 @@ export interface AgentProfile {
   allowAutomation?: boolean | undefined;
   allowNewChat?: boolean | undefined;
   quickAcknowledgement?: boolean | undefined;
+  autoContinue?: boolean | undefined;
   memory?: boolean | undefined;
   ownBrowserSession?: boolean | undefined;
   browserProfileId?: string | undefined;
