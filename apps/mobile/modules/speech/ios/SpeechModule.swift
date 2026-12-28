@@ -342,6 +342,7 @@ private final class SpeechCapture {
   private var framesSinceInterim = 0
   private var interimRunning = false
   private var segmentNumber = 0
+  private var firstSegmentAfterSplit = 0
   private var voicedFrames = 0
   private var settled: (segment: Int, voiced: Int, text: String)?
   /// Each start, finish and cancel makes the work of the session before it stale.
@@ -888,7 +889,7 @@ private final class SpeechCapture {
       let known = self.settled.flatMap { $0.segment == number && $0.voiced == voiced ? $0.text : nil }
       let text = known ?? recognizer.decode(samples)
       self.queue.async {
-        guard own == self.session else { return }
+        guard own == self.session, number >= self.firstSegmentAfterSplit else { return }
         self.send("onCaptureText", ["text": text, "final": true, "settled": true])
       }
     }
@@ -924,6 +925,7 @@ private final class SpeechCapture {
   func split() {
     guard mode == "transcribe" else { return }
     nextSegment()
+    firstSegmentAfterSplit = segmentNumber
   }
 
   /// Shows the words of the segment so far. One runs at a time, so a slow phone skips some.

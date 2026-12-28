@@ -18,6 +18,13 @@ const isIdentifier = (value: unknown): value is string => isString(value) && val
 const isCount = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
+export function sharedLength(left: string, right: string): number {
+  const length = Math.min(left.length, right.length);
+  let index = 0;
+  while (index < length && left[index] === right[index]) index += 1;
+  return index;
+}
+
 export function spokenReplyEvent(value: unknown): SpokenReplyEvent | null {
   if (!isDynamicRecord(value) || value.type !== SPOKEN_REPLY_EVENT) return null;
   const { agentId, threadId, turnId, part, offset, text, ended } = value;

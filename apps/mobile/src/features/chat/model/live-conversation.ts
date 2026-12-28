@@ -1,6 +1,6 @@
 import type { ConversationMessage, QueueDelivery } from "@openbot/contracts/ipc";
 import { speechTextFromMarkdown } from "@openbot/contracts/speech-text";
-import { sharedLength } from "./spoken-reply";
+import { sharedLength } from "@openbot/contracts/team-protocol/spoken-reply-v1";
 
 export type LiveConversationPhase = "starting" | "listening" | "sending" | "thinking" | "speaking" | "offline";
 

@@ -241,6 +241,7 @@ internal class SpeechCapture(
   private var framesSinceInterim = 0
   private var interimRunning = false
   private var segmentNumber = 0
+  private var firstSegmentAfterSplit = 0
   private var voicedFrames = 0
   private var settled: SettledText? = null
   @Volatile private var session = 0
@@ -477,7 +478,9 @@ internal class SpeechCapture(
   }
 
   fun split() {
-    if (mode == "transcribe") reset()
+    if (mode != "transcribe") return
+    reset()
+    firstSegmentAfterSplit = segmentNumber
   }
 
   private fun stopRecord() {
@@ -572,7 +575,9 @@ internal class SpeechCapture(
       val known = settled?.takeIf { it.segment == number && it.voiced == voiced }?.text
       val text = known ?: decode(samples)
       executor.execute {
-        if (own == session) send("onCaptureText", mapOf("text" to text, "final" to true, "settled" to true))
+        if (own == session && number >= firstSegmentAfterSplit) {
+          send("onCaptureText", mapOf("text" to text, "final" to true, "settled" to true))
+        }
       }
     }
   }

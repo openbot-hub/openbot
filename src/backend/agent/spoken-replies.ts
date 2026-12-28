@@ -1,4 +1,8 @@
-import { SPOKEN_REPLY_EVENT, type SpokenReplyEvent } from "@openbot/contracts/team-protocol/spoken-reply-v1";
+import {
+  SPOKEN_REPLY_EVENT,
+  type SpokenReplyEvent,
+  sharedLength,
+} from "@openbot/contracts/team-protocol/spoken-reply-v1";
 import type { ModelTextMask } from "../mcp-redaction";
 import { isQuietLine, mayBecomeQuietLine } from "../messaging/messaging-prompt";
 import { getString, isRecord } from "../protocol";
@@ -13,13 +17,6 @@ export interface SpokenRepliesHooks {
   agentForThread(threadId: string): string | undefined;
   publicThreadId(agentId: string, threadId: string): string;
   emit(event: SpokenReplyEvent): void;
-}
-
-function commonLength(left: string, right: string): number {
-  const length = Math.min(left.length, right.length);
-  let index = 0;
-  while (index < length && left[index] === right[index]) index += 1;
-  return index;
 }
 
 function withoutQuietLine(text: string, ended: boolean): string {
@@ -58,7 +55,7 @@ export class SpokenReplies {
     const spokenBefore = withoutQuietLine(shown, false);
     const spoken = withoutQuietLine(text, ended);
     if (spoken === spokenBefore && !ended) return;
-    const offset = spoken.startsWith(spokenBefore) ? spokenBefore.length : commonLength(spokenBefore, spoken);
+    const offset = spoken.startsWith(spokenBefore) ? spokenBefore.length : sharedLength(spokenBefore, spoken);
     this.#hooks.emit({
       type: SPOKEN_REPLY_EVENT,
       agentId,

@@ -1,4 +1,4 @@
-import type { SpokenReplyEvent } from "@openbot/contracts/team-protocol/spoken-reply-v1";
+import { type SpokenReplyEvent, sharedLength } from "@openbot/contracts/team-protocol/spoken-reply-v1";
 
 interface SpokenPart {
   text: string;
@@ -37,13 +37,6 @@ export function spokenMarkdown(parts: readonly SpokenPart[]): {
     ended,
     last: filled.at(-1)?.text ?? "",
   };
-}
-
-export function sharedLength(left: string, right: string): number {
-  const length = Math.min(left.length, right.length);
-  let index = 0;
-  while (index < length && left[index] === right[index]) index += 1;
-  return index;
 }
 
 export function withWholeAnswer(all: string, last: string, answer: string): string {

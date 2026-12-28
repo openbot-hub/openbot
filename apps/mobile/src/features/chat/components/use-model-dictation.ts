@@ -386,7 +386,7 @@ export function useModelDictation({
         )
           return;
         current.transcript = applyDictationResult(current.transcript, { isFinal: final, text });
-        showText(current, spokenText(current.transcript), settled);
+        showText(current, spokenText(current.transcript), current.engine === "speech" ? settled : settled === true);
       }),
       module.addListener("onCaptureEnd", ({ error }) => {
         const current = session.current;

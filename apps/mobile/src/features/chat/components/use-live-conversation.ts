@@ -641,7 +641,8 @@ function createController({
 
   function hearLateWords(current: LateWords, text: string, settled: boolean | undefined): void {
     if (dictation()?.capture && current.voiced < LATE_WORDS_VOICED_FRAMES) return;
-    if (comparableWords(text).replace(/ /g, "").length < INTERRUPTION_MIN_LETTERS) return;
+    const letters = comparableWords(text).replace(/ /g, "").length;
+    if (letters < (waitsForLateWords() ? 1 : INTERRUPTION_MIN_LETTERS)) return;
     continueTurn(text);
     heardSettled = settled;
     waitForPause(text);
@@ -654,9 +655,10 @@ function createController({
     if (!text.trim()) return;
     const pause = turnEndSilence();
     const early = mayEndEarly(text);
+    const heardWordsAt = performance.now();
     pauseTimer = setTimeout(
       () => {
-        if (early) endTurnEarly(performance.now());
+        if (early) endTurnEarly(heardWordsAt);
         else endTurn();
       },
       early ? finishedTurnPause(pause, RECOGNIZER_TURN_PAUSE_MS) : pause,
