@@ -3085,8 +3085,9 @@ asks Claude to wait for the completion notice after it replies. This helps preve
 when the command has no output yet. Claude Code reports each `backgroundTasks` move as "manually
 backgrounded by user", so the block also says that OpenBot moved the command, why the Bash result is
 wrong, and what to tell a user who asks. A note that only denies the Bash result is not sufficient:
-Claude Haiku then told users that it could not tell who moved the command. Slash commands get no such
-block.
+Claude Haiku then told users that it could not tell who moved the command. When the text for
+Claude starts with `/`, as for a skill command, it gets no such block. For these moves, one sentence in
+the Claude part of `developerInstructionParts` says that OpenBot made the move and not the user.
 
 A Claude agent can resume an ended subagent with `SendMessage`. Claude Code keeps its `task_id`, but the new
 run has a new `run_id`, and its messages name the `SendMessage` call in `tool_use_id`. So

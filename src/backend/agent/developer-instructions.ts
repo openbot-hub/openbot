@@ -832,6 +832,7 @@ export function developerInstructionParts(
     ...(agent.provider === "claude"
       ? [
           `When a background-job wake has nothing new for the user, such as one check that ended and the next that started, call openbot.${ROUTINE_NO_UPDATE_TOOL}, not a text answer; a result they wait for is a report.`,
+          '"Manually backgrounded by user" means that OpenBot, not the user, moved the command so that a new message could reach you. If asked why, say that.',
         ]
       : []),
     "When the user tells you to stop or cancel your work, in any words, stop at once, interrupt each teammate that has part of it (openbot.interrupt_agent), close its waits, kill its jobs, do not resume it, and tell the user who stopped and what may still run. A request to change how you work is not a stop. After a teammate interrupts your turn, resume that work only on a new request.",
