@@ -1,5 +1,6 @@
 import { CHAT_BACKGROUND_PRESETS, CHAT_COLOR_PRESETS } from "@openbot/brand/chat-colors";
 import { APP_INTERFACE_SIZES, type AppInterfaceSize, type AvatarColor, isAvatarColor } from "@openbot/contracts/ipc";
+import { useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { useRef, useState } from "react";
@@ -8,28 +9,18 @@ import { useUniwind } from "uniwind";
 import { UsageSegments } from "@/features/agents/components/usage-segments";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
 import { readableOn } from "@/features/onboarding/model/onboarding-colors";
+import { AnimationsSections } from "@/features/settings/components/animations-sections";
 import { AppIconSection } from "@/features/settings/components/app-icon-row";
 import { AppearancePreview } from "@/features/settings/components/appearance-preview";
 import { ChatBackdropSection } from "@/features/settings/components/chat-backdrop-section";
 import { MessageColorPicker } from "@/features/settings/components/message-color-picker";
-import { PreferenceSwitchSection } from "@/features/settings/components/preference-switch-section";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
-import { SettingsPicker, SettingsSwitch } from "@/features/settings/components/settings-controls";
+import { SettingsPicker } from "@/features/settings/components/settings-controls";
 import { SettingsPictureChoice } from "@/features/settings/components/settings-picture-choice";
 import { MessageColorPicture, ThemePicture } from "@/features/settings/components/settings-pictures";
 import { type Appearance, saveAppearance, useAppearance } from "@/features/settings/model/appearance";
 import { useChatBackdrop } from "@/features/settings/model/chat-backdrop";
 import { saveChatBackground, useChatBackground } from "@/features/settings/model/chat-background";
-import {
-  saveAcpNotesDisplayPreference,
-  saveMemoryChangesDisplayPreference,
-  saveSubagentsDisplayPreference,
-  saveThinkingDisplayPreference,
-  useAcpNotesDisplayPreference,
-  useMemoryChangesDisplayPreference,
-  useSubagentsDisplayPreference,
-  useThinkingDisplayPreference,
-} from "@/features/settings/model/chat-details";
 import {
   type MessageColorMode,
   type MessageColorStyle,
@@ -39,14 +30,8 @@ import {
   useCustomMessageColor,
   useMessageColor,
 } from "@/features/settings/model/message-color";
-import {
-  saveRoutineCollapsePreference,
-  useRoutineCollapsePreference,
-} from "@/features/settings/model/routine-collapse";
-import type { SwitchPreference } from "@/features/settings/model/secure-preference";
 import { saveTextSize } from "@/features/settings/model/text-size";
 import { useTextSize } from "@/features/settings/model/text-size-store";
-import { saveFullVisualPreference, useFullVisualPreference } from "@/features/settings/model/visual-preview";
 import { PauseSlider } from "@/features/voice/components/pause-slider";
 import { CHAT_COLOR_NAMES } from "@/shared/lib/chat-color-names";
 import { haptics } from "@/shared/lib/haptics";
@@ -54,13 +39,14 @@ import { useSaveFailure } from "@/shared/lib/save-failure";
 import { useText } from "@/shared/lib/text";
 import { Check } from "@/shared/ui/icons";
 
-type AppearanceTab = "theme" | "colors" | "backdrop" | "chat";
+type AppearanceTab = "theme" | "colors" | "backdrop" | "motion";
 
 export function AppearanceSettingsScreen() {
   const { t } = useText();
   const { theme } = useUniwind();
   const dark = theme === "dark";
-  const [tab, setTab] = useState<AppearanceTab>("theme");
+  const { tab: openTab } = useLocalSearchParams<{ tab?: string }>();
+  const [tab, setTab] = useState<AppearanceTab>(openTab === "motion" ? "motion" : "theme");
   return (
     <SettingsContent>
       <View className="gap-3">
@@ -70,7 +56,7 @@ export function AppearanceSettingsScreen() {
             { value: "theme", label: t("mobile.settings.appearance.theme") },
             { value: "colors", label: t("mobile.settings.appearance.tab.colors") },
             { value: "backdrop", label: t("mobile.settings.appearance.backdrop.title") },
-            { value: "chat", label: t("mobile.settings.appearance.tab.chat") },
+            { value: "motion", label: t("mobile.settings.appearance.tab.motion") },
           ]}
           value={tab}
           accessibilityLabel={t("mobile.settings.appearance.title")}
@@ -91,7 +77,7 @@ export function AppearanceSettingsScreen() {
         </>
       ) : null}
       {tab === "backdrop" ? <ChatBackdropSection dark={dark} /> : null}
-      {tab === "chat" ? <ChatSections dark={dark} /> : null}
+      {tab === "motion" ? <AnimationsSections dark={dark} /> : null}
     </SettingsContent>
   );
 }
@@ -101,11 +87,7 @@ function ThemeSection() {
   const { value, ready } = useAppearance();
   const { failure, fail, clear } = useSaveFailure();
   return (
-    <SettingsSection
-      title={t("mobile.settings.appearance.theme")}
-      failure={failure}
-      footer={t("mobile.settings.appearance.footer")}
-    >
+    <SettingsSection failure={failure}>
       <SettingsPictureChoice<Appearance>
         label={t("mobile.settings.appearance.theme")}
         value={value}
@@ -150,7 +132,7 @@ function MessageColorSection({ dark }: { dark: boolean }) {
     <SettingsSection
       title={t("mobile.settings.appearance.messageColor")}
       failure={failure}
-      footer={t("mobile.settings.appearance.messageColorFooter")}
+      footer={messageColor.mode === "custom" ? t("mobile.settings.appearance.messageColorFooter") : undefined}
     >
       <SettingsPictureChoice<MessageColorMode>
         label={t("mobile.settings.appearance.messageColor")}
@@ -266,11 +248,7 @@ function ChatBackgroundSection({ dark }: { dark: boolean }) {
     <SettingsSection
       title={t("mobile.settings.appearance.chatBackground")}
       failure={failure}
-      footer={
-        backdropShown
-          ? t("mobile.settings.appearance.chatBackgroundBackdropFooter")
-          : t("mobile.settings.appearance.chatBackgroundFooter")
-      }
+      footer={backdropShown ? t("mobile.settings.appearance.chatBackgroundBackdropFooter") : undefined}
     >
       <View
         className="flex-row flex-wrap gap-3 px-4 py-3"
@@ -313,83 +291,6 @@ function ChatBackgroundSection({ dark }: { dark: boolean }) {
   );
 }
 
-function ChatDetailsSection({ dark }: { dark: boolean }) {
-  const { t } = useText();
-  const { failure, fail, clear } = useSaveFailure();
-  const details = [
-    {
-      label: t("mobile.settings.appearance.showThinking"),
-      state: useThinkingDisplayPreference(),
-      save: saveThinkingDisplayPreference,
-    },
-    {
-      label: t("mobile.settings.appearance.showSubagents"),
-      state: useSubagentsDisplayPreference(),
-      save: saveSubagentsDisplayPreference,
-    },
-    {
-      label: t("mobile.settings.appearance.showMemoryChanges"),
-      state: useMemoryChangesDisplayPreference(),
-      save: saveMemoryChangesDisplayPreference,
-    },
-  ] satisfies { label: string; state: SwitchPreference; save: (enabled: boolean) => Promise<void> }[];
-  return (
-    <SettingsSection
-      title={t("mobile.settings.appearance.replyDetails")}
-      failure={failure}
-      footer={t("mobile.settings.appearance.replyDetailsFooter")}
-    >
-      {details.map(({ label, state, save }) => (
-        <SettingsRow key={label}>
-          <SettingsSwitch
-            value={state.enabled}
-            disabled={!state.ready || state.saving}
-            label={label}
-            dark={dark}
-            onValueChange={(enabled) => {
-              clear();
-              void save(enabled).catch(fail);
-            }}
-          />
-        </SettingsRow>
-      ))}
-    </SettingsSection>
-  );
-}
-
-function ChatSections({ dark }: { dark: boolean }) {
-  const { t } = useText();
-  const acpNotes = useAcpNotesDisplayPreference();
-  const routineCollapse = useRoutineCollapsePreference();
-  const fullVisual = useFullVisualPreference();
-  return (
-    <>
-      <ChatDetailsSection dark={dark} />
-      <PreferenceSwitchSection
-        label={t("mobile.settings.appearance.showAcpNotes")}
-        footer={t("mobile.settings.appearance.showAcpNotesFooter")}
-        preference={acpNotes}
-        save={saveAcpNotesDisplayPreference}
-        dark={dark}
-      />
-      <PreferenceSwitchSection
-        label={t("mobile.settings.appearance.collapseRoutines")}
-        footer={t("mobile.settings.appearance.collapseRoutinesFooter")}
-        preference={routineCollapse}
-        save={saveRoutineCollapsePreference}
-        dark={dark}
-      />
-      <PreferenceSwitchSection
-        label={t("mobile.settings.appearance.fullVisuals")}
-        footer={t("mobile.settings.appearance.fullVisualsFooter")}
-        preference={fullVisual}
-        save={saveFullVisualPreference}
-        dark={dark}
-      />
-    </>
-  );
-}
-
 function TextSizeSection() {
   const { t, format } = useText();
   const ready = useTextSize((state) => state.ready);
@@ -402,7 +303,7 @@ function TextSizeSection() {
     APP_INTERFACE_SIZES[Math.min(APP_INTERFACE_SIZES.length - 1, Math.max(0, Math.round(index)))] ?? saved;
   const label = t("mobile.settings.appearance.textSize");
   return (
-    <SettingsSection failure={failure} footer={t("mobile.settings.appearance.textSizeFooter")}>
+    <SettingsSection failure={failure}>
       <View className="gap-3 px-4 py-3">
         <View className="flex-row items-center justify-between">
           <Typography.Paragraph>{label}</Typography.Paragraph>

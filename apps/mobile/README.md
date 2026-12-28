@@ -307,7 +307,7 @@ entry stops timers, and iOS system overlays do not restart them. Ordinary RTC fa
 the directory. Session revocation and membership actions still refresh it. A stored session is shown
 while startup validation runs; an invalid credential clears that login, while network failures retain it.
 
-The app lock (Settings > App lock) uses a 4-digit PIN, the phone's biometrics with the phone
+The app lock (Settings > Privacy and security > App lock) uses a 4-digit PIN, the phone's biometrics with the phone
 passcode as fallback (`expo-local-authentication`, Android strong biometrics only), or both. The
 settings are in the after-first-unlock Keychain items, so a start in the background reads them and
 starts locked. The PIN is stored as a salted PBKDF2-SHA256 hash, and the failed attempts are stored

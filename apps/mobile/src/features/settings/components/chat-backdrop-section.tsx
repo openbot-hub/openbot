@@ -129,9 +129,7 @@ export function ChatBackdropSection({ dark }: { dark: boolean }) {
     {
       id: "photo",
       label: t("mobile.settings.appearance.backdrop.photo"),
-      supportingText: photo
-        ? t("mobile.settings.appearance.backdrop.photoChange")
-        : t("mobile.settings.appearance.backdrop.photoChoose"),
+      supportingText: photo && choice === "photo" ? t("mobile.settings.appearance.backdrop.photoChange") : undefined,
       leading: (
         <Dot>
           {photo ? (
@@ -154,11 +152,7 @@ export function ChatBackdropSection({ dark }: { dark: boolean }) {
 
   return (
     <>
-      <SettingsSection
-        title={t("mobile.settings.appearance.backdrop.title")}
-        failure={failure}
-        footer={t("mobile.settings.appearance.backdrop.footer")}
-      >
+      <SettingsSection failure={failure}>
         {options.map((option) => (
           <SettingsRow
             key={option.id}
@@ -173,8 +167,9 @@ export function ChatBackdropSection({ dark }: { dark: boolean }) {
           </SettingsRow>
         ))}
       </SettingsSection>
-      <SettingsSection footer={t("mobile.settings.appearance.backdrop.strengthFooter")}>
+      <SettingsSection>
         <View className="gap-2 px-4 py-3">
+          <Typography.Paragraph>{t("mobile.settings.appearance.backdrop.strength")}</Typography.Paragraph>
           <PauseSlider
             value={strength}
             minimum={CHAT_BACKDROP_STRENGTH.min}
@@ -196,8 +191,6 @@ export function ChatBackdropSection({ dark }: { dark: boolean }) {
             </Typography>
           </View>
         </View>
-      </SettingsSection>
-      <SettingsSection footer={t("mobile.settings.appearance.seeThroughBubblesNote")}>
         <SettingsRow>
           <SettingsSwitch
             value={seeThrough}

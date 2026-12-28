@@ -524,15 +524,36 @@ respective media or identity roles. Do not replace these with foreground/backgro
 - Favor composition and shared variants over copying styled JSX between screens.
 - Keep status and instructional copy evidence-based. Do not introduce badges, alerts, or lifecycle requirements that cannot be derived from the actual session, connectivity, or persistence implementation.
 
+### Settings structure
+
+The first page of Settings has the profile, the account (Billing, Credits, Invite friends) and three
+groups with no captions: the app (Appearance, Conversations, Notifications, Voice, Proactivity), the
+phone (Gestures and haptics, Widgets and shortcuts, Low power mode, Language), and Privacy and
+security with Support and About. Add a new setting to one of these pages. Do not add a row to the
+first page for one switch, and do not link to one page from two places.
+
+- A label must be clear without help. Add text only for a privacy effect, a cost, a limit or a reason
+  why a control is off, in one short sentence. Put it in `description` when it is about one row, and
+  in `footer` when it is about the group.
+- Put related switches in one group (`PreferenceSwitchSection`), not one group for each switch.
+- Keep the options of a switch that is off on the page, but disabled, such as Reply haptics with Haptics
+  off. An option that is not shown looks removed.
+- Show the current value on the row (`value`) when it is one short word. Use `SettingsPicker` for a
+  short list of values, not one row for each value.
+- A row that needs a native module must also show in Expo Go in development: add `layoutPreview`
+  (`src/shared/lib/expo-go.ts`) to its condition. It is off in every other build.
+- Do not give a group a caption that repeats the page title, the tab or its only row.
+
 ### Appearance settings
 
 Settings › Appearance is a Studio: a live preview of a chat (`AppearancePreview`), then four tabs
 (`UsageSegments`): Theme (theme, text size, app icon), Colors (message color, bubble style, chat
-background), Backdrop (scene, strength, See-through bubbles) and Chat (reply details, routine
-collapse, full visuals). Each tab holds the sections of one topic, so the page stays short. The
-preview follows every setting, the text size too, so add a new appearance setting to a tab and to
-the preview when it changes how a chat looks. The preview and the tabs scroll with the page: a
-sticky header would stick under the native bar.
+background), Backdrop (scene, strength, See-through bubbles) and Motion (full or reduced motion, and
+the animations). Each tab holds the sections of one topic, so the page stays short. The preview
+follows every setting, the text size too, so add a new appearance setting to a tab and to the preview
+when it changes how a chat looks. What a chat shows (reply details, routine collapse, full visuals) is
+in Settings › Conversations, and the preview follows it too. The preview and the tabs scroll with the
+page: a sticky header would stick under the native bar.
 
 ### Language scene
 
@@ -583,7 +604,8 @@ switching on and off around the start level. iOS gives the battery level in step
   only when the user saw the first block. A change that the user makes in Settings shows no block.
 - This is an exception to the rule for the state Done ("No toast or badge"): the phone makes this
   change, not the user.
-- A build without the `ExpoBattery` native module does not show the setting.
+- A build without the `ExpoBattery` native module does not show the setting. Expo Go in development
+  shows it, but the mode never starts there.
 
 ### Proactivity
 
