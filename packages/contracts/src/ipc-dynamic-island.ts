@@ -36,12 +36,6 @@ export const DYNAMIC_ISLAND_POSITIONS_LIMIT = 16;
 export const DYNAMIC_ISLAND_DRAG_PHASES = ["start", "move", "end"] as const;
 export type DynamicIslandDragPhase = (typeof DYNAMIC_ISLAND_DRAG_PHASES)[number];
 
-export interface DynamicIslandDragInput {
-  phase: DynamicIslandDragPhase;
-  pillWidth?: number | undefined;
-  pillHeight?: number | undefined;
-}
-
 export const DYNAMIC_ISLAND_EXPAND_DIRECTIONS = ["down", "up"] as const;
 export type DynamicIslandExpandDirection = (typeof DYNAMIC_ISLAND_EXPAND_DIRECTIONS)[number];
 
@@ -282,13 +276,8 @@ export function isDynamicIslandPositions(value: unknown): value is DynamicIsland
   );
 }
 
-export function isDynamicIslandDragInput(value: unknown): value is DynamicIslandDragInput {
-  return (
-    isDynamicRecord(value) &&
-    (value.phase === "start" || value.phase === "move" || value.phase === "end") &&
-    (value.pillWidth === undefined || (isPositiveFiniteNumber(value.pillWidth) && value.pillWidth <= 2000)) &&
-    (value.pillHeight === undefined || (isPositiveFiniteNumber(value.pillHeight) && value.pillHeight <= 2000))
-  );
+export function isDynamicIslandDragPhase(value: unknown): value is DynamicIslandDragPhase {
+  return value === "start" || value === "move" || value === "end";
 }
 
 export function isDynamicIslandLayout(value: unknown): value is DynamicIslandLayout {

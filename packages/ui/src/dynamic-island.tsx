@@ -1,5 +1,5 @@
 import type {
-  DynamicIslandDragInput,
+  DynamicIslandDragPhase,
   DynamicIslandExpandDirection,
   DynamicIslandNotchSize,
 } from "@openbot/contracts/ipc";
@@ -54,7 +54,7 @@ export interface DynamicIslandProps {
   displayMode?: DynamicIslandDisplayMode | undefined;
   expandDirection?: DynamicIslandExpandDirection | undefined;
   notchSize?: DynamicIslandNotchSize | undefined;
-  onDrag?: ((input: DynamicIslandDragInput) => void) | undefined;
+  onDrag?: ((phase: DynamicIslandDragPhase) => void) | undefined;
   ariaLive?: "off" | "polite" | "assertive" | undefined;
   class?: string;
 }
@@ -99,6 +99,7 @@ export const DYNAMIC_ISLAND_COMPACT_EAR_TRACK_WIDTH = 38;
 export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
   const text = useText();
   const panelId = `dynamic-island-${createUniqueId()}`;
+  let rootSection: HTMLElement | undefined;
   let shell: HTMLDivElement | undefined;
   let sizeTarget: HTMLDivElement | undefined;
   let silhouetteRoot: HTMLSpanElement | undefined;
@@ -221,8 +222,7 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
   function handleShellPointerDown(event: PointerEvent): void {
     const onDrag = props.onDrag;
     const shellElement = shell;
-    if (!onDrag || !shellElement || event.button !== 0 || activeDragCleanup) return;
-    if (isDragBlockedTarget(event.target)) return;
+    if (!onDrag || !shellElement || viewState() !== "compact" || event.button !== 0 || activeDragCleanup) return;
     if (hoverExpandTimer !== undefined) {
       clearTimeout(hoverExpandTimer);
       hoverExpandTimer = undefined;
@@ -237,7 +237,7 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
     const step = () => {
       if (moved) {
         moved = false;
-        onDrag({ phase: "move" });
+        onDrag("move");
       }
       frame = requestAnimationFrame(step);
     };
@@ -253,12 +253,7 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
         try {
           shellElement.setPointerCapture(pointerId);
         } catch {}
-        const rect = shellElement.getBoundingClientRect();
-        onDrag({
-          phase: "start",
-          ...(rect.width > 0 ? { pillWidth: rect.width } : {}),
-          ...(rect.height > 0 ? { pillHeight: rect.height } : {}),
-        });
+        onDrag("start");
         frame = requestAnimationFrame(step);
       }
       moved = true;
@@ -277,7 +272,8 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
         if (shellElement.hasPointerCapture(pointerId)) shellElement.releasePointerCapture(pointerId);
       } catch {}
       setIsDragging(false);
-      onDrag({ phase: "end" });
+      onDrag("end");
+      if (!rootSection?.matches(":hover")) endHover();
       if (suppressClickTimer !== undefined) clearTimeout(suppressClickTimer);
       suppressClickTimer = setTimeout(() => {
         suppressClickTimer = undefined;
@@ -424,6 +420,7 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
 
   return (
     <section
+      ref={rootSection}
       class={cx("dynamic-island", props.class, props.displayMode === "island" && "dynamic-island-external")}
       style={dynamicIslandStyle(props)}
       data-slot="dynamic-island"
@@ -751,6 +748,10 @@ function createSmoothSizeResize(options: SmoothSizeResizeOptions): void {
     compactContentAnimating = false;
     const container = options.container();
     container?.removeAttribute("data-resizing");
+    if (previousSilhouette && !silhouetteGeometryMatches(previousSilhouette, targetSilhouette)) {
+      previousSilhouette = targetSilhouette;
+      writeSilhouetteGeometry(options.silhouette(), targetSilhouette);
+    }
     settleCompactResize();
   }
 
@@ -925,16 +926,6 @@ function readElementSize(element: HTMLElement): { width: number; height: number 
 function writeContainerSize(container: HTMLElement, size: { width: number; height: number }): void {
   container.style.width = `${size.width}px`;
   container.style.height = `${size.height}px`;
-}
-
-function isDragBlockedTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false;
-  if (target.closest(".dynamic-island-toggle")) return false;
-  if (
-    target.closest("button, a, input, textarea, select, [role='button'], [role='menuitem'], [contenteditable='true']")
-  )
-    return true;
-  return getComputedStyle(target).userSelect !== "none";
 }
 
 function writeSilhouetteGeometry(

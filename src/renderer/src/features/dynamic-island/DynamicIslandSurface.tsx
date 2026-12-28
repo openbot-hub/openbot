@@ -1,7 +1,7 @@
 import type {
   AppVariant,
   DynamicIslandAction,
-  DynamicIslandDragInput,
+  DynamicIslandDragPhase,
   DynamicIslandLayout,
   DynamicIslandPreference,
   DynamicIslandPresentation,
@@ -189,15 +189,15 @@ export function DynamicIslandSurface() {
     return dynamicIslandPort().dynamicIsland.setInteractive({ interactive, keyboard: interactive && keyboardInside });
   }
 
-  function handleDrag(input: DynamicIslandDragInput): void {
-    if (input.phase === "start") {
+  function handleDrag(phase: DynamicIslandDragPhase): void {
+    if (phase === "start") {
       dragging = true;
       void syncInteractive();
     }
     void dynamicIslandPort()
-      .dynamicIsland.drag(input)
+      .dynamicIsland.drag(phase)
       .catch(() => undefined);
-    if (input.phase === "end") {
+    if (phase === "end") {
       dragging = false;
       pointerInside = anchor?.matches(":hover") ?? false;
       if (viewState() === "compact" && !pointerInside && !focusInside) applyQueuedPresentation();

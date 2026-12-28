@@ -6,7 +6,7 @@ import type {
   DynamicIslandAction,
   DynamicIslandAgentIdentity,
   DynamicIslandApprovalItem,
-  DynamicIslandDragInput,
+  DynamicIslandDragPhase,
   DynamicIslandExpandDirection,
   DynamicIslandFailureItem,
   DynamicIslandPresentation,
@@ -98,7 +98,7 @@ export interface OpenBotDynamicIslandProps {
   suppressInitialHover?: boolean;
   onStateChange: (state: DynamicIslandViewState, reason: DynamicIslandStateChangeReason) => void;
   onAction: (action: DynamicIslandAction) => Promise<boolean> | undefined;
-  onDrag?: ((input: DynamicIslandDragInput) => void) | undefined;
+  onDrag?: ((phase: DynamicIslandDragPhase) => void) | undefined;
   actionError?: UserErrorDetails | undefined;
   onHaptic?: () => void;
   inlineReply?: boolean | undefined;

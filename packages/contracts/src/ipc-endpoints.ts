@@ -436,7 +436,7 @@ import type {
 import type {
   BrowserTakeoverPage,
   DynamicIslandAction,
-  DynamicIslandDragInput,
+  DynamicIslandDragPhase,
   DynamicIslandGeometry,
   DynamicIslandLayout,
   DynamicIslandPreference,
@@ -1201,7 +1201,7 @@ export const IPC_ENDPOINTS = {
     openBrowserTakeover: request<BrowserTakeoverPage, void>()("dynamic-island:open-browser-takeover"),
     setInteractive: request<SetDynamicIslandInteractiveInput, void>()("dynamic-island:set-interactive"),
     setInputRegion: request<AgentDockInputRect[], void>()("dynamic-island:set-input-region"),
-    drag: request<DynamicIslandDragInput, void>()("dynamic-island:drag"),
+    drag: request<DynamicIslandDragPhase, void>()("dynamic-island:drag"),
     setXWayland: request<SetAgentDockXWaylandInput, void>()("dynamic-island:set-xwayland"),
   },
   browserDock: {

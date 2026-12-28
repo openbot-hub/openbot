@@ -3,7 +3,7 @@ import type {
   AgentDockInputRect,
   DynamicIslandAction,
   DynamicIslandDisplayPosition,
-  DynamicIslandDragInput,
+  DynamicIslandDragPhase,
   DynamicIslandLayout,
   DynamicIslandNotchSize,
   DynamicIslandPreference,
@@ -96,11 +96,11 @@ interface DynamicIslandDragState {
   startCursor: Point;
   startPillCenterX: number;
   startPillTop: number;
-  pillWidth: number;
   armedForSnap: boolean;
   snapped: boolean;
   position: { x: number; y: number } | null;
   moved: boolean;
+  committing: boolean;
 }
 
 export class DynamicIslandWindowController {
@@ -238,7 +238,7 @@ export class DynamicIslandWindowController {
     return display ? { ...this.#placement(display).layout } : { ...DEFAULT_DYNAMIC_ISLAND_LAYOUT };
   }
 
-  drag(rendererId: number, input: DynamicIslandDragInput): Effect.Effect<void, DynamicIslandFailed> {
+  drag(rendererId: number, phase: DynamicIslandDragPhase): Effect.Effect<void, DynamicIslandFailed> {
     const entry = [...this.#windows].find(
       ([, candidate]) => !candidate.isDestroyed() && candidate.webContents.id === rendererId,
     );
@@ -246,51 +246,40 @@ export class DynamicIslandWindowController {
     const [displayId, window] = entry;
     const display = this.#options.getDisplays().find((candidate) => candidate.id === displayId);
     const cursor = this.#options.getCursorScreenPoint();
-    if (input.phase === "start") {
+    if (phase === "start") {
       if (!display) return Effect.void;
-      const saved = this.#savedPositionFor(display);
-      const placement = this.#placement(display);
-      const windowBounds = window.getBounds();
-      const notchSize = this.#notchSize(display);
-      const pillWidth = Math.min(
-        DYNAMIC_ISLAND_INNER_WIDTH,
-        Math.max(1, input.pillWidth ?? DYNAMIC_ISLAND_DEFAULT_COMPACT_WIDTH),
-      );
-      const innerRoom = Math.max(0, DYNAMIC_ISLAND_INNER_WIDTH - pillWidth);
-      const startPillCenterX =
-        windowBounds.x + DYNAMIC_ISLAND_EDGE_MARGIN + placement.layout.alignX * innerRoom + pillWidth / 2;
-      const compactHeight = dynamicIslandCompactHeight(
-        placement.layout.detached ? undefined : notchSize?.height,
-        this.#preference.heightPercent,
-      );
-      const startPillTop =
-        placement.layout.expandDirection === "up"
-          ? windowBounds.y + windowBounds.height - DYNAMIC_ISLAND_VERTICAL_PAD - compactHeight
-          : placement.layout.detached || !notchSize
-            ? windowBounds.y + DYNAMIC_ISLAND_VERTICAL_PAD
-            : windowBounds.y;
+      const saved = this.#positionFor(display);
+      const notchHeight = this.#notchSize(display)?.height;
+      const compactHeight = dynamicIslandCompactHeight(undefined, this.#preference.heightPercent);
+      const range = dynamicIslandDragRange(display, this.#topMode(), compactHeight, notchHeight);
+      const startPillCenterX = saved
+        ? range.minCenterX + clamp01(saved.x) * (range.maxCenterX - range.minCenterX)
+        : range.defaultCenterX;
+      const startPillTop = saved
+        ? range.minPillTop + clamp01(saved.y) * (range.maxPillTop - range.minPillTop)
+        : range.defaultPillTop;
       this.#drag = {
         rendererId,
         displayId,
         startCursor: { x: cursor.x, y: cursor.y },
         startPillCenterX,
         startPillTop,
-        pillWidth,
         armedForSnap: saved !== null,
         snapped: saved === null,
         position: saved ? { x: saved.x, y: saved.y } : null,
         moved: false,
+        committing: false,
       };
       this.#cancelCollapse(displayId);
       return Effect.void;
     }
     const drag = this.#drag;
-    if (!drag || drag.rendererId !== rendererId) return Effect.void;
+    if (!drag || drag.committing || drag.rendererId !== rendererId) return Effect.void;
     if (display && (drag.moved || cursor.x !== drag.startCursor.x || cursor.y !== drag.startCursor.y)) {
       const topMode = this.#topMode();
       const notchHeight = this.#notchSize(display)?.height;
       const compactHeight = dynamicIslandCompactHeight(undefined, this.#preference.heightPercent);
-      const range = dynamicIslandDragRange(display, topMode, drag.pillWidth, compactHeight, notchHeight);
+      const range = dynamicIslandDragRange(display, topMode, compactHeight, notchHeight);
       const targetCenterX = clamp(
         drag.startPillCenterX + (cursor.x - drag.startCursor.x),
         range.minCenterX,
@@ -322,14 +311,17 @@ export class DynamicIslandWindowController {
         };
       }
       drag.moved = true;
-      const placement = this.#placement(display, drag.pillWidth);
+      const placement = this.#placement(display);
       this.#syncLayout(displayId, window, placement.layout);
       placeWindow(window, this.#windowBounds(placement, true));
       if (this.#options.windowKind === "x11") this.#applyShape(displayId, window);
     }
-    if (input.phase !== "end") return Effect.void;
-    this.#drag = null;
-    if (!display || !drag.moved) return Effect.void;
+    if (phase !== "end") return Effect.void;
+    if (!display || !drag.moved) {
+      this.#drag = null;
+      return Effect.void;
+    }
+    drag.committing = true;
     const connected = new Set(this.#options.getDisplays().map((candidate) => candidate.id));
     const nextPosition = drag.position;
     return this.#updatePreference((current) => {
@@ -349,6 +341,11 @@ export class DynamicIslandWindowController {
     }).pipe(
       Effect.tap((saved) =>
         Effect.sync(() => sendToRenderer(this.#options.getMainWindow(), IPC_ENDPOINTS.dynamicIsland.preference, saved)),
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (this.#drag === drag) this.#drag = null;
+        }),
       ),
       Effect.asVoid,
     );
@@ -373,7 +370,7 @@ export class DynamicIslandWindowController {
     );
     if (!entry) return;
     const [displayId, window] = entry;
-    if (!interactive && this.#drag?.rendererId === rendererId) return;
+    if (!interactive && this.#drag?.rendererId === rendererId && !this.#drag.committing) return;
     if (interactive) this.#interactiveDisplays.add(displayId);
     else this.#interactiveDisplays.delete(displayId);
     const display = this.#options.getDisplays().find((candidate) => candidate.id === displayId);
@@ -413,7 +410,11 @@ export class DynamicIslandWindowController {
       displayId,
       setTimeout(() => {
         this.#collapseTimers.delete(displayId);
-        if (this.#interactiveDisplays.has(displayId) || this.#drag?.displayId === displayId || window.isDestroyed())
+        if (
+          this.#interactiveDisplays.has(displayId) ||
+          (this.#drag?.displayId === displayId && !this.#drag.committing) ||
+          window.isDestroyed()
+        )
           return;
         const current = this.#options.getDisplays().find((candidate) => candidate.id === displayId);
         if (!current) return;
@@ -483,16 +484,13 @@ export class DynamicIslandWindowController {
     return saved ? { x: saved.x, y: saved.y } : null;
   }
 
-  #placement(display: Display, pillWidth?: number): DynamicIslandPlacement {
-    const activePillWidth =
-      pillWidth ?? (this.#drag?.displayId === display.id ? this.#drag.pillWidth : DYNAMIC_ISLAND_DEFAULT_COMPACT_WIDTH);
+  #placement(display: Display): DynamicIslandPlacement {
     return dynamicIslandPlacement(
       display,
       this.#topMode(),
       this.#positionFor(display),
       this.#notchSize(display)?.height,
       this.#preference.heightPercent,
-      activePillWidth,
     );
   }
 
@@ -624,7 +622,7 @@ export class DynamicIslandWindowController {
             placement,
             this.#interactiveDisplays.has(display.id) ||
               this.#collapseTimers.has(display.id) ||
-              this.#drag?.displayId === display.id,
+              (this.#drag?.displayId === display.id && !this.#drag.committing),
           ),
         );
         if (this.#options.windowKind === "x11") this.#applyShape(display.id, current);
@@ -718,7 +716,7 @@ export class DynamicIslandWindowController {
       const interactive =
         this.#interactiveDisplays.has(display.id) ||
         this.#collapseTimers.has(display.id) ||
-        this.#drag?.displayId === display.id;
+        (this.#drag?.displayId === display.id && !this.#drag.committing);
       const expected = this.#windowBounds(this.#placement(current), interactive);
       const { x, y } = window.getBounds();
       if (x === expected.x && y === expected.y) return;
@@ -839,12 +837,11 @@ function clamp01(value: number): number {
 function dynamicIslandDragRange(
   display: Pick<Display, "bounds" | "workArea">,
   topMode: "screen" | "work-area",
-  pillWidth: number,
   compactHeight: number,
   notchHeight: number | undefined,
 ) {
   const clampedPillW = Math.min(
-    pillWidth,
+    DYNAMIC_ISLAND_DEFAULT_COMPACT_WIDTH,
     Math.max(1, display.workArea.width - DYNAMIC_ISLAND_EDGE_MARGIN * 2),
     DYNAMIC_ISLAND_INNER_WIDTH,
   );
@@ -883,7 +880,6 @@ export function dynamicIslandPlacement(
   position: { x: number; y: number } | null,
   notchHeight: number | undefined,
   heightPercent: number,
-  pillWidth = DYNAMIC_ISLAND_DEFAULT_COMPACT_WIDTH,
 ): DynamicIslandPlacement {
   if (position === null) {
     const x = Math.round(display.bounds.x + (display.bounds.width - DYNAMIC_ISLAND_WINDOW_SIZE.width) / 2);
@@ -904,7 +900,7 @@ export function dynamicIslandPlacement(
     DYNAMIC_ISLAND_COMPACT_WINDOW_HEIGHT,
     compactH + DYNAMIC_ISLAND_COMPACT_WINDOW_HOVER_ROOM,
   );
-  const range = dynamicIslandDragRange(display, topMode, pillWidth, compactH, notchHeight);
+  const range = dynamicIslandDragRange(display, topMode, compactH, notchHeight);
   const pillCenterX = range.minCenterX + clamp01(position.x) * (range.maxCenterX - range.minCenterX);
   const windowX =
     display.workArea.width >= DYNAMIC_ISLAND_WINDOW_SIZE.width

@@ -2,7 +2,7 @@ import {
   type AgentDockInputRect,
   DEFAULT_DYNAMIC_ISLAND_LAYOUT,
   type DynamicIslandAction,
-  type DynamicIslandDragInput,
+  type DynamicIslandDragPhase,
   type DynamicIslandPreference,
   IDLE_DYNAMIC_ISLAND_PRESENTATION,
 } from "@openbot/contracts/ipc";
@@ -45,7 +45,7 @@ function event(senderId: number, url = "openbot-app://app/helper.html?surface=dy
 
 function register() {
   const regions: Array<[number, AgentDockInputRect[]]> = [];
-  const drags: Array<[number, DynamicIslandDragInput]> = [];
+  const drags: Array<[number, DynamicIslandDragPhase]> = [];
   const xwayland: boolean[] = [];
   const saved: DynamicIslandPreference[] = [];
   const actions: DynamicIslandAction[] = [];
@@ -174,23 +174,18 @@ describe("dynamic island handlers", () => {
     expect(() => call("getLayout", OTHER_ID)).toThrow("outside the Dynamic Island renderer");
     expect(call("getLayout", ISLAND_ID)).toEqual(DEFAULT_DYNAMIC_ISLAND_LAYOUT);
 
-    expect(() => call("drag", MAIN_ID, { phase: "start" })).toThrow("outside the Dynamic Island renderer");
-    expect(() => call("drag", OTHER_ID, { phase: "start" })).toThrow("outside the Dynamic Island renderer");
-    for (const invalid of [
-      { phase: "drag" },
-      { phase: "start", pillWidth: 0 },
-      { phase: "start", pillWidth: 5000 },
-      { phase: "start", pillHeight: -10 },
-    ]) {
-      expect(() => call("drag", ISLAND_ID, invalid)).toThrow("drag input is invalid");
+    expect(() => call("drag", MAIN_ID, "start")).toThrow("outside the Dynamic Island renderer");
+    expect(() => call("drag", OTHER_ID, "start")).toThrow("outside the Dynamic Island renderer");
+    for (const invalid of ["drag", { phase: "start" }, null, 1]) {
+      expect(() => call("drag", ISLAND_ID, invalid)).toThrow("drag phase is invalid");
     }
-    await call("drag", ISLAND_ID, { phase: "start", pillWidth: 212, pillHeight: 32 });
-    await call("drag", ISLAND_ID, { phase: "move" });
-    await call("drag", ISLAND_ID, { phase: "end" });
+    await call("drag", ISLAND_ID, "start");
+    await call("drag", ISLAND_ID, "move");
+    await call("drag", ISLAND_ID, "end");
     expect(drags).toEqual([
-      [ISLAND_ID, { phase: "start", pillWidth: 212, pillHeight: 32 }],
-      [ISLAND_ID, { phase: "move" }],
-      [ISLAND_ID, { phase: "end" }],
+      [ISLAND_ID, "start"],
+      [ISLAND_ID, "move"],
+      [ISLAND_ID, "end"],
     ]);
   });
 });
