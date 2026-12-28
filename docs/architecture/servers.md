@@ -1745,7 +1745,7 @@ routes, the open answer and `browser-changed` do not carry `httpSignIn`: the fro
 protocol leave it out. Such a connection cannot answer an `http:` prompt (404). Only the client sends
 this capability (`TEAM_CLIENT_ONLY_CAPABILITIES`): an `http:` prompt comes only from a host that knows
 it, so for such a prompt the client adds `origin` to the answer (`remoteHttpSignInAnswer`), and the
-host refuses an answer for a prompt of another origin. The prompt says that the
+host refuses an answer for a prompt of another origin, or with no `origin` for an `http:` prompt. The prompt says that the
 connection is not secure. For a Basic or Digest prompt on any other plain HTTP page, the host sends
 no prompt, and a snapshot gives the agent a `blocked` `http-sign-in` challenge that tells it to send
 the user to their own browser.

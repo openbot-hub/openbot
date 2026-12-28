@@ -745,6 +745,11 @@ export interface BrowserAgentChat {
   sideThread: { taskId: string; title: string } | null;
 }
 
+function answersHttpSignInPrompt(input: BrowserHttpSignInInput, promptOrigin: string): boolean {
+  if ("cancel" in input) return true;
+  return input.origin === undefined ? promptOrigin.startsWith("https:") : input.origin === promptOrigin;
+}
+
 export class BrowserHost {
   readonly #window: BrowserWindow | null;
   readonly #session: Session;
@@ -2011,7 +2016,7 @@ export class BrowserHost {
   ): Effect.fn.Return<void, BrowserOperationError> {
     const tab = yield* this.#requireTab(input.tabId);
     const prompt = tab.httpSignIn;
-    if (!prompt || ("origin" in input && input.origin !== undefined && input.origin !== prompt.origin))
+    if (!prompt || !answersHttpSignInPrompt(input, prompt.origin))
       return yield* browserFailure(new Error(sourceText("error.backend.browserHttpSignInInactive")));
     delete tab.httpSignIn;
     this.#emitChanged();

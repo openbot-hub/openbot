@@ -204,6 +204,12 @@ async function main(): Promise<void> {
     );
     assert.deepEqual(tabOf(cameraTab.id)?.httpSignIn, { origin: plainOrigin });
     recordCases("answer-for-another-origin-refused");
+    await assert.rejects(
+      runCauseEffect(host.answerHttpSignIn({ tabId: cameraTab.id, username: USERNAME, password: PASSWORD })),
+      (error: unknown) => String(error).includes(sourceText("error.backend.browserHttpSignInInactive")),
+    );
+    assert.deepEqual(tabOf(cameraTab.id)?.httpSignIn, { origin: plainOrigin });
+    recordCases("local-http-answer-without-origin-refused");
     await runCauseEffect(
       host.answerHttpSignIn({ tabId: cameraTab.id, username: USERNAME, password: PASSWORD, origin: plainOrigin }),
     );

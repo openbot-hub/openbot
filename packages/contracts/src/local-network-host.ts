@@ -1,17 +1,19 @@
 const LOCAL_NAME_SUFFIXES = [".localhost", ".local", ".lan", ".home.arpa", ".internal"];
 
-function isLocalIpv4(host: string): boolean {
-  const parts = host.split(".");
-  if (parts.length !== 4 || !parts.every((part) => /^\d{1,3}$/u.test(part) && Number(part) <= 255)) return false;
-  const [a = 0, b = 0] = parts.map(Number);
+export function isPrivateIpv4(hostname: string): boolean {
+  const octets = hostname.split(".").map(Number);
+  if (octets.length !== 4 || octets.some((octet) => !Number.isInteger(octet) || octet < 0 || octet > 255)) return false;
+  const [first = 0, second = 0] = octets;
   return (
-    a === 127 ||
-    a === 10 ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168) ||
-    (a === 169 && b === 254) ||
-    (a === 100 && b >= 64 && b <= 127)
+    first === 10 ||
+    (first === 172 && second >= 16 && second <= 31) ||
+    (first === 192 && second === 168) ||
+    (first === 100 && second >= 64 && second <= 127)
   );
+}
+
+function isLocalIpv4(host: string): boolean {
+  return host.startsWith("127.") || host.startsWith("169.254.") || isPrivateIpv4(host);
 }
 
 function isLocalIpv6(address: string): boolean {
