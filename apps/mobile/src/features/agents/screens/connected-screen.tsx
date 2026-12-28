@@ -649,6 +649,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     items.length === 0 &&
     !hasPins &&
     !sidebar?.error;
+  const showsEmptyMessage = items.length === 0 && (!hasSelectedServer || activeAgents.length === 0);
   const addAgent = () => {
     void haptics.impact("soft");
     router.push("/add-agent");
@@ -1092,7 +1093,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                   contentContainerStyle={{
                     paddingTop: scroll.ownsInset ? headerHeight : 0,
                     paddingBottom: insets.bottom + HOME_SEARCH_HEIGHT + 24,
-                    ...(items.length > 0 ? null : { flexGrow: 1 }),
+                    ...(showsEmptyMessage ? { flexGrow: 1 } : null),
                   }}
                   sharedValues={listSharedValues}
                   contentInsetAdjustmentBehavior={scroll.ownsInset ? "never" : "always"}
@@ -1203,6 +1204,9 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                             {t("mobile.agent.home.noServersBody")}
                           </Typography.Paragraph>
                         </View>
+                        <Button size="md" onPress={onboarding.setUpComputer}>
+                          <Button.Label>{t("mobile.onboarding.computer.title")}</Button.Label>
+                        </Button>
                         <Button size="md" variant="secondary" onPress={openDrawer}>
                           <Button.Label>{t("mobile.agent.home.openServers")}</Button.Label>
                         </Button>

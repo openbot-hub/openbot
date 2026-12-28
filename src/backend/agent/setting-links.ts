@@ -1,4 +1,9 @@
-import { AGENT_PROVIDERS, agentProviderName, PICKER_PROVIDERS } from "@openbot/contracts/agent-providers";
+import {
+  AGENT_PROVIDERS,
+  agentProviderName,
+  PICKER_PROVIDERS,
+  PROMPT_SUGGESTION_PROVIDERS,
+} from "@openbot/contracts/agent-providers";
 import {
   AGENT_PERMISSION_LEVELS,
   type AgentPermissionLevel,
@@ -157,6 +162,13 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     place: `On a computer: ${APP} > Voice. The phone has its own setting: on the phone, open Settings > Voice > Dictation language, in the personal settings, not in Server Settings. When that row is missing, first select Phone recognizer in Settings > Voice > Speech recognition.`,
     about: "The language that dictation listens for.",
     words: "speech language recognition",
+  },
+  "voice.preferred-languages": {
+    title: "Preferred languages",
+    place: `On a computer: ${APP} > Voice > Preferred languages > Edit. On the phone app: Settings > Voice > Preferred languages.`,
+    about:
+      "The languages that the user speaks. Codex (GPT) live voice expects these languages, so a short greeting is less often heard as a wrong one. It is not a full language lock, and Gemini live voice and the web client do not use it. Automatic means that no language is chosen.",
+    words: "live voice conversation call wrong language english only speak greeting recognition",
   },
   "voice.read-replies": {
     title: "Read replies aloud",
@@ -385,6 +397,20 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     about: "Before a long task, the agent shows its plan.",
     words: "plan card confirm before start",
   },
+  "agent.auto-continue": {
+    title: "Continue unfinished work",
+    place: `${AGENT} > Advanced`,
+    about:
+      "After a reply, OpenBot checks if the request is done and can start the agent again. When off, the agent stops after its reply. It still continues after a lost connection.",
+    words: "finish check second reply automatic continuation stop extra turns disable off",
+  },
+  "agent.compaction-size": {
+    title: "Compact chats at",
+    place: `${AGENT} > Advanced`,
+    about:
+      'The size at which the older turns of this agent\'s chats are summed up. A lower size uses fewer tokens. "Same as provider" uses the size in Server settings > Providers. Only for Claude, ChatGPT, OpenCode, Antigravity, Pi, Inception, DeepSeek and OpenRouter.',
+    words: "context size token limit compaction threshold window usage cost long chat automatic",
+  },
   "agent.builtin-memory": {
     title: "OpenBot memory",
     place: `${AGENT} > Advanced`,
@@ -548,6 +574,10 @@ const UPDATES_SECTION: NameKeys = {
   computer: "server.settings.updatesTitle",
   phone: "mobile.server.settings.updates",
 };
+const BROWSER_PROFILES_SECTION: NameKeys = {
+  computer: "browser.profiles.title",
+  phone: "mobile.server.route.browserProfiles",
+};
 
 interface ServerPlaceEntry extends SettingLinkEntry {
   section?: NameKeys;
@@ -593,6 +623,17 @@ const REMOTE_DESKTOP_TOOLS = ["sunshine", "moonlight", "vnc", "rdp"];
 const REMOTE_DESKTOP_ACTIONS = ["control", "screen"];
 const UPDATE_WORDS = ["update", "updating", "upgrade", "version", "latest", "newest", "outdated"];
 const UPDATED_ON_SERVER_WORDS = ["openbot", "model", "models"];
+const PROXY_WORDS = ["proxy", "proxies", "socks", "socks5", "residential"];
+const BROWSER_NETWORK_WORDS = ["network", "vpn", "ip", "country", "region"];
+const OTHER_SUGGESTION_WORDS = ["skill", "skills", "learning", "memory", "proactivity", "proactive"];
+const TYPING_HELP_WORDS = ["autocomplete", "autocompletion", "ghost"];
+
+function asksAboutNextMessage(query: readonly string[]): boolean {
+  if (query.some((term) => TYPING_HELP_WORDS.includes(term))) return true;
+  return (
+    query.some((term) => term.startsWith("suggest")) && !query.some((term) => OTHER_SUGGESTION_WORDS.includes(term))
+  );
+}
 
 const SERVER_PLACES: readonly ServerPlaceEntry[] = [
   {
@@ -707,6 +748,15 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     foundWithoutServerWord: ["claude"],
   },
   {
+    title: "Suggest the next message",
+    section: PROVIDERS_SECTION,
+    place: `On a computer (also in a browser at openbot.run/app): ${SERVER_SETTINGS} > Providers > the provider, such as Claude or ChatGPT > Suggestions > Suggest the next message. On the phone app: Server settings > Providers > the provider > Suggest the next message.`,
+    about: `Only the owner or an admin; a member asks the owner. On, the default: after an agent replies in its main chat, the empty message field can show a suggested next message in gray. Tab puts it in the field on a computer, and a space on the phone. A suggestion does not show after each reply. Each suggestion uses one more short model request. It is one switch for the whole server: the user changes it once, on the page of any of these providers, and it applies to all of them: ${PROMPT_SUGGESTION_PROVIDERS.map(agentProviderName).join(", ")}.`,
+    words: ["suggest reply prompt composer gray grey text tab", ...TYPING_HELP_WORDS].join(" "),
+    matchesQuery: asksAboutNextMessage,
+    shownBesideOthers: true,
+  },
+  {
     title: "Email",
     place:
       "On a computer, in the OpenBot app (also in a browser at openbot.run/app): the Email page. It is in More (the button after the page buttons at the top of the narrow bar on the left) > Email, and in that bar when it is pinned. With no mailbox, an owner or an admin sees Connect an email account on that page; with a mailbox, the mailbox menu at the top of the Mailboxes column has Add account. When Email is not there, an owner or an admin turns on Server settings > General > Email first. The phone app has no Email page.",
@@ -769,6 +819,18 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     matchesQuery: (query) =>
       query.some((term) => hits(term, UPDATE_WORDS)) &&
       query.some((term) => hits(term, SERVER_TERMS) || UPDATED_ON_SERVER_WORDS.includes(term)),
+    shownBesideOthers: true,
+  },
+  {
+    title: "Browser proxy",
+    section: BROWSER_PROFILES_SECTION,
+    place: `On a computer (also in a browser at openbot.run/app): ${SERVER_SETTINGS} > Browser profiles. Type a Profile name and select Add. Then, in the menu of that profile: Proxy > New proxy…, and type the address, such as http://127.0.0.1:8080 or socks5://user:password@host:1080. On the phone app: the server's Server settings > Browser profiles > Add profile, then open the profile > Proxy. Last, select that profile in the agent's settings > Advanced > Browser profile, or move the agent with set_browser_profile when the user asks.`,
+    about:
+      "Only the owner or an admin; a member asks them. The OpenBot browser opens the pages of that profile through the proxy, also when the proxy of the computer is off. The Shared profile and Only this agent cannot have a proxy of their own: they use the proxy settings of the computer that runs OpenBot. HTTPS_PROXY in the variables of a provider applies only to that provider and the commands of its agents, not to the browser. A new profile has no sign-ins, so the user signs in to sites again. 127.0.0.1 is the computer that runs OpenBot.",
+    words: ["browser profile", ...PROXY_WORDS, ...BROWSER_NETWORK_WORDS].join(" "),
+    matchesQuery: (query) =>
+      query.some((term) => PROXY_WORDS.includes(term)) ||
+      (query.includes("browser") && query.some((term) => BROWSER_NETWORK_WORDS.includes(term))),
     shownBesideOthers: true,
   },
   {
@@ -867,9 +929,9 @@ const PHONE_PLACES: readonly FilteredPlaceEntry[] = [
   {
     title: "Shortcuts",
     place:
-      "Only on the iPhone app with iOS 26 or later: Settings > Shortcuts, then tap the agent picture at the top (or None) to choose the agent that the shortcuts use. On an older iOS and on Android, the phone app has no Shortcuts row.",
+      "Only on the iPhone app with iOS 26 or later, in the personal settings, not in Server settings: open the server menu (Open servers) and tap the user's name at the bottom to open Settings, then Widgets and shortcuts > Shortcuts. When Settings has no Widgets and shortcuts row, Shortcuts is directly in Settings. Then tap the agent picture at the top (or None) to choose the agent that the shortcuts use. On an older iOS and on Android, the phone app has no Shortcuts row.",
     about:
-      "The OpenBot actions of the Apple Shortcuts app, Siri and the Action Button: Send Message sends a message without opening the app, Talk to Agent starts a voice conversation, and Open Agent opens the chat. They use the agent chosen in Settings > Shortcuts, and so does the Ask your agent widget. iPhone can show these names in the language of the phone.",
+      "The OpenBot actions of the Apple Shortcuts app, Siri and the Action Button: Send Message sends a message without opening the app, Talk to Agent starts a voice conversation, and Open Agent opens the chat. They use the agent chosen in the Shortcuts row, and so does the Ask your agent widget. iPhone can show these names in the language of the phone.",
     words: "shortcut shortcuts siri",
   },
   {

@@ -42,7 +42,7 @@ const CONFIG_CONFLICT_RETRIES = 2;
 
 const CONFIG_CONFLICT_RETRY_MS = 250;
 
-const MODEL_LOAD_WAIT_MS = 30_000;
+const MODEL_LOAD_WAIT_MS = 45_000;
 
 export interface AcpModel {
   id: string;

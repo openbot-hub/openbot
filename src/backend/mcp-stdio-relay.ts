@@ -19,6 +19,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
+import { ChunkedServerResponse } from "./chunked-server-response";
 import { cliSpawnTarget } from "./cli";
 import {
   boundedError,
@@ -496,7 +497,7 @@ export const startStdioMcpRelay = Effect.fn("StdioMcpRelay.start")(function* (la
       }),
     );
 
-  const server = createServer(handle);
+  const server = createServer({ ServerResponse: ChunkedServerResponse }, handle);
   yield* providerCall(
     () =>
       new Promise<void>((resolve, reject) => {

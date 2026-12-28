@@ -27,6 +27,7 @@ import {
   unreadableContentDiagnostic,
 } from "./agent/provider-diagnostics";
 import { refusedSessionFailure } from "./agent/thread-items";
+import { thinkingTokensOverLimit } from "./opencode-thinking-limit-plugin";
 import { isRecord, type ThreadItem } from "./protocol";
 import { endsWithToolCall, mayStartToolText, withoutLeftoverToolTags, withoutToolCallEnding } from "./text-tool-call";
 
@@ -166,6 +167,7 @@ function openCodeRetryUpdate(update: SessionUpdate, redact: (text: string) => st
   const cause = typeof type === "string" ? OPENCODE_RETRY_CAUSES.get(type) : undefined;
   if (cause === undefined) return null;
   const message = String(retry.error.message ?? "");
+  if (thinkingTokensOverLimit(message) !== null) return null;
   const attempt = Math.max(1, retry.attempt - 1);
   if (cause === "unreachable") return { attempt, cause, connection: connectionFailure(message) };
   if (cause === "rateLimited")
@@ -558,6 +560,8 @@ function openCodeRequestFailure(
   }
   if (isRecord(error.data) && error.data.errorName === "provider.free-limit")
     return openCodeFreeLimitText(error.data.retryAfterMs);
+  if (isRecord(error.data) && error.data.errorName === "provider.go-active")
+    return sourceText("error.provider.opencodeFreeLimitWithGo");
   if (!endpoint && isRecord(error.data) && error.data.errorName === "provider.go-access")
     return goRefusal(redact(reason), sourceText("error.provider.opencodeGoRequestRefused"));
   if (/\bapi key has expired\b[\s\S]*\bopencode console\b/iu.test(detail))
@@ -589,6 +593,13 @@ function openCodeRequestFailure(
   if (isContextTooSmallFailure(reason)) {
     log(`OpenCode request does not fit the model's context window: ${reason}`);
     return sourceText("error.provider.opencodeContextTooSmall");
+  }
+  const thinkingTokens = thinkingTokensOverLimit(reason);
+  if (thinkingTokens) {
+    logger.warn("A model's thinking does not fit its output limit.", { reason: redact(reason) });
+    return endpoint
+      ? sourceText("error.provider.customEndpointThinkingLimit", { provider: endpoint.name, tokens: thinkingTokens })
+      : sourceText("error.provider.opencodeThinkingLimit", { tokens: thinkingTokens });
   }
   const tokensPerMinute = requestOverTokensPerMinute(reason);
   if (tokensPerMinute) {
@@ -651,6 +662,7 @@ const OPENCODE_ERROR_CAUSES: Readonly<Record<string, CauseCode>> = {
   "provider.auth": "authentication",
   "provider.rate-limit": "rate_limit",
   "provider.free-limit": "usage_limit",
+  "provider.go-active": "usage_limit",
   "provider.go-limit": "usage_limit",
   "provider.chatgpt-limit": "usage_limit",
   "provider.quota": "usage_limit",
@@ -669,15 +681,24 @@ const OPENCODE_ERROR_CAUSES: Readonly<Record<string, CauseCode>> = {
   SseError: "provider_internal_error",
 };
 
-const OPENCODE_PLAN_LIMITS: ReadonlySet<string> = new Set(["provider.go-limit", "provider.budget-limit"]);
+const OPENCODE_FREE_LIMITS: ReadonlySet<unknown> = new Set(["provider.free-limit", "provider.go-active"]);
+
+const OPENCODE_PLAN_LIMITS: ReadonlySet<unknown> = new Set([
+  ...OPENCODE_FREE_LIMITS,
+  "provider.go-limit",
+  "provider.budget-limit",
+]);
 
 function isOpenCodePlanLimit(error: unknown): boolean {
-  return (
-    error instanceof RequestError &&
-    isRecord(error.data) &&
-    typeof error.data.errorName === "string" &&
-    OPENCODE_PLAN_LIMITS.has(error.data.errorName)
-  );
+  return error instanceof RequestError && isRecord(error.data) && OPENCODE_PLAN_LIMITS.has(error.data.errorName);
+}
+
+function openCodeFreeLimitResetsAt(error: unknown): number | null {
+  if (!(error instanceof RequestError) || !isRecord(error.data) || !OPENCODE_FREE_LIMITS.has(error.data.errorName))
+    return null;
+  const delay = error.data.retryAfterMs;
+  if (typeof delay !== "number" || shownLimitWait(delay, FREE_LIMIT_LONGEST_RESET_MS) === null) return null;
+  return Math.ceil((Date.now() + delay) / 1_000);
 }
 
 function openCodeFailureCause(error: unknown, endpoint: AcpCustomEndpoint | null): CauseCode | null {
@@ -779,6 +800,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   shownFailure: openCodeShownFailure,
   failureCause: (error, _answer, endpoint) => openCodeFailureCause(error, endpoint),
   planLimit: isOpenCodePlanLimit,
+  planLimitResetsAt: openCodeFreeLimitResetsAt,
   limitRetryAfter: (error) =>
     error instanceof RequestError && isRecord(error.data)
       ? limitRetryAfter(error.data.errorName, error.data.retryAfterMs)

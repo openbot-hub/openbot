@@ -5,6 +5,7 @@ import type { AppInterfaceSizePreference, SetAppInterfaceSizePreferenceInput } f
 import type { AppLanguagePreference, SetAppLanguagePreferenceInput } from "./app-language";
 import type { AppLogoColorPreference, SetAppLogoColorPreferenceInput } from "./app-logo-color";
 import type {
+  BillingPaymentDue,
   BillingPlanChangePreview,
   BillingPlanChangeRequest,
   BillingPlanMoveRequest,
@@ -36,6 +37,7 @@ import type { FollowUpPreferences } from "./follow-up-preferences";
 import type {
   GameEngineStatus,
   SaveGameAppResult,
+  StudioCaptureArea,
   StudioHistoryInput,
   StudioHistoryResult,
   StudioShareInput,
@@ -61,8 +63,10 @@ import type { AgentAccessChange, AgentAccessSnapshot } from "./ipc-agent-access"
 import type {
   AddedAgent,
   AgentAdminSettings,
+  AgentAutoContinueSettings,
   AgentBackupModelSettings,
   AgentBuiltinMemorySettings,
+  AgentCompactionSizeSettings,
   AgentDefaultsOverview,
   AgentEmailSendSettings,
   AgentFastModeSettings,
@@ -71,8 +75,10 @@ import type {
   AgentPlanCardSettings,
   SetAgentDefaultChoiceInput,
   UpdateAgentAdminSettingsInput,
+  UpdateAgentAutoContinueInput,
   UpdateAgentBackupModelsInput,
   UpdateAgentBuiltinMemoryInput,
+  UpdateAgentCompactionSizeInput,
   UpdateAgentDefaultsInput,
   UpdateAgentEmailSendInput,
   UpdateAgentFastModeInput,
@@ -224,6 +230,7 @@ import type {
   NavigationSwipeDirection,
   ProviderRuntimeSnapshot,
   RendererTimingReport,
+  SavedAccountsState,
   SaveSetupInput,
   SentMessageStats,
   SetAnalyticsPreferenceInput,
@@ -234,6 +241,7 @@ import type {
   TelemetryPreference,
   TestCompanySignInInput,
   TestCompanySignInResult,
+  UnsavedWorkKind,
   UpdatePreference,
   UpdatePreferenceChange,
   UpdateRestartMode,
@@ -464,6 +472,7 @@ import type {
   EmailSaveResult,
   EmailSendInput,
   EmailSendResult,
+  EmailSentFromResult,
   EmailSettings,
   EmailSignatureCardInput,
   EmailSignatureCardList,
@@ -628,6 +637,7 @@ import type {
   OnePasswordConnectorStatus,
   OnePasswordHostConnectInput,
 } from "./ipc-onepassword-connector";
+import type { OpenRequestTime } from "./ipc-open-requests";
 import type { PasswordManagerConnectInput, PasswordManagerId, PasswordManagerStatus } from "./ipc-password-managers";
 import type { PromptCacheTtl, PromptCacheTtlSetting } from "./ipc-prompt-cache";
 import type { PromptSuggestionsSetting } from "./ipc-prompt-suggestions";
@@ -901,6 +911,7 @@ import type { McpManagementInput, McpManagementState } from "./openbot-mcp";
 import type { AcceptedOwnerTransfer, OwnerTransfer } from "./owner-transfer";
 import type { PluginCatalog } from "./plugin-catalog";
 import type { ReferralPageRequest, ReferralState } from "./referral";
+import type { StudioAppInput, StudioAppResult } from "./studio-apps";
 import type { AgentActiveQueues } from "./team-protocol/agent-active-queues-v1";
 import type { BrowserSiteDataClear } from "./team-protocol/browser-site-data-v1";
 import type { ChannelCompactAvailability } from "./team-protocol/channel-compact-availability-v1";
@@ -1154,6 +1165,8 @@ export const IPC_ENDPOINTS = {
   gameStudio: {
     history: scopedRequest<StudioHistoryInput, StudioHistoryResult>()("game-studio:history"),
     share: scopedRequest<StudioShareInput, StudioShareResult>()("game-studio:share"),
+    app: scopedRequest<StudioAppInput, StudioAppResult>()("game-studio:app"),
+    capture: request<StudioCaptureArea, Uint8Array>()("game-studio:capture"),
     engine: request<undefined, GameEngineStatus>()("game-studio:engine"),
     build: request<{ agentId: string }, void>()("game-studio:build"),
     saveApp: request<{ agentId: string }, SaveGameAppResult>()("game-studio:save-app"),
@@ -1807,6 +1820,7 @@ export const IPC_ENDPOINTS = {
   },
   billing: {
     getState: request<undefined, BillingState>()("billing:get-state"),
+    getPaymentDue: request<undefined, BillingPaymentDue>()("billing:get-payment-due"),
     openPortal: request<BillingPortalRequest, void>()("billing:open-portal"),
     buyStorage: request<BillingStorageRequest, BillingState>()("billing:buy-storage"),
     previewPlanChange: request<BillingPlanChangeRequest, BillingPlanChangePreview>()("billing:preview-plan-change"),
@@ -1894,6 +1908,11 @@ export const IPC_ENDPOINTS = {
     cancelAccountDeletion: request<undefined, AccountDeletionStatus>()("auth:cancel-account-deletion"),
     revokeMobileConnectedDevice: request<string, void>()("auth:revoke-mobile-connected-device"),
     logout: request<undefined, CentralAuthState>()("auth:logout"),
+    getAccounts: request<undefined, SavedAccountsState>()("auth:get-accounts"),
+    confirmAccount: request<string, boolean>()("auth:confirm-account"),
+    switchAccount: request<string, void>()("auth:switch-account"),
+    startAddingAccount: request<undefined, void>()("auth:start-adding-account"),
+    cancelAddingAccount: request<undefined, void>()("auth:cancel-adding-account"),
     openCompanySignIn: request<undefined, CentralAuthState>()("auth:open-company-sign-in"),
     openHumanCheck: request<undefined, boolean>()("auth:open-human-check"),
     getCompanySignIn: request<string, CompanySignInSettings>()("auth:company-sign-in:get"),
@@ -1917,6 +1936,7 @@ export const IPC_ENDPOINTS = {
     ),
     unsnoozeExtensionSignIn: request<undefined, void>()("auth:unsnooze-extension-sign-in"),
     event: event<CentralAuthState>()("auth:event"),
+    accountsChanged: event<SavedAccountsState>()("auth:accounts-changed"),
     ownerTransfersChanged: event<undefined>()("auth:owner-transfers-changed"),
     extensionSignInRequestsChanged: event<undefined>()("auth:extension-sign-in-requests-changed"),
   },
@@ -1931,6 +1951,7 @@ export const IPC_ENDPOINTS = {
     restartWhenIdle: request<IdleRestartTarget, UpdateStatus>()("update:restart-when-idle"),
     cancelIdleRestart: request<undefined, UpdateStatus>()("update:cancel-idle-restart"),
     restartNow: request<undefined, UpdateStatus>()("update:restart-now"),
+    setUnsavedWork: request<UnsavedWorkKind[], void>()("update:set-unsaved-work"),
     event: event<UpdateStatus>()("update:event"),
     preference: event<UpdatePreference>()("update:preference-event"),
   },
@@ -1964,6 +1985,7 @@ export const IPC_ENDPOINTS = {
       "agent:session-settings:reset",
     ),
     listInstalledSkills: scopedRequest<string, InstalledSkill[]>()("agent:list-installed-skills"),
+    listOpenRequestTimes: scopedQuery<OpenRequestTime[]>()("agent:open-request-times:list"),
     listChannels: scopedQuery<ChannelSummary[]>()("agent:channels:list"),
     readChannel: scopedRequest<ChannelReadInput, ChannelPage>()("agent:channels:read"),
     channelCommand: scopedRequest<ChannelCommand, Channel>()("agent:channels:command"),
@@ -2254,6 +2276,7 @@ export const IPC_ENDPOINTS = {
     suggest: scopedRequest<EmailSuggestInput, EmailSuggestResult>()("email:suggest"),
     messageLink: scopedRequest<EmailMessageLinkInput, EmailMessageLinkResult>()("email:message-link"),
     locate: scopedRequest<EmailLocateInput, EmailLocateResult>()("email:locate"),
+    sentFrom: scopedRequest<EmailLocateInput, EmailSentFromResult>()("email:sent-from"),
   },
   routineModels: {
     list: scopedRequest<ListRoutineModelsInput, RoutineModelEntry[], "required">()("routine-models:list"),
@@ -2372,6 +2395,7 @@ export const IPC_ENDPOINTS = {
   },
   servers: {
     list: request<undefined, ServerSummary[]>()("servers:list"),
+    accountServerIds: request<undefined, string[] | null>()("servers:account-server-ids"),
     select: request<string, ServerSummary[]>()("servers:select"),
     reorder: request<ReorderServersInput, ServerSummary[]>()("servers:reorder"),
     setMuted: request<SetServerMutedInput, ServerSummary[]>()("servers:set-muted"),
@@ -2428,6 +2452,14 @@ export const IPC_ENDPOINTS = {
     getAgentPlanCard: scopedRequest<string, AgentPlanCardSettings>()("agent:admin:get-plan-card"),
     updateAgentPlanCard: scopedRequest<UpdateAgentPlanCardInput, AgentPlanCardSettings>()(
       "agent:admin:update-plan-card",
+    ),
+    getAgentAutoContinue: scopedRequest<string, AgentAutoContinueSettings>()("agent:admin:get-auto-continue"),
+    updateAgentAutoContinue: scopedRequest<UpdateAgentAutoContinueInput, AgentAutoContinueSettings>()(
+      "agent:admin:update-auto-continue",
+    ),
+    getAgentCompactionSize: scopedRequest<string, AgentCompactionSizeSettings>()("agent:admin:get-compaction-size"),
+    updateAgentCompactionSize: scopedRequest<UpdateAgentCompactionSizeInput, AgentCompactionSizeSettings>()(
+      "agent:admin:update-compaction-size",
     ),
     getAgentEmailSend: scopedRequest<string, AgentEmailSendSettings>()("agent:admin:get-email-send"),
     updateAgentEmailSend: scopedRequest<UpdateAgentEmailSendInput, AgentEmailSendSettings>()(

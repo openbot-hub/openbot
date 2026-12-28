@@ -1,6 +1,6 @@
 import { fileReferenceName, fileReferenceTone, fileUrlPath, isFileReference } from "@openbot/brand/file-reference";
 import { attachmentReferenceAt } from "@openbot/contracts/attachment-references";
-import { nestedMarkdownFence } from "@openbot/contracts/chat-code-fence";
+import { holdsInnerFence, MARKDOWN_FENCE_START, nestedMarkdownFence } from "@openbot/contracts/chat-code-fence";
 import { type ChatLink, parseChatLinkUrl } from "@openbot/contracts/chat-links";
 import { chatMathMarked, type MathToken } from "@openbot/contracts/chat-math-marked";
 import { type ChatPageToken, splitChatPages } from "@openbot/contracts/chat-page-links";
@@ -12,7 +12,7 @@ import { lexStreamedMarkdown, type StreamedMarkdown } from "@openbot/contracts/m
 import { isLineBreakTag, replyTables, tableCellLines } from "@openbot/contracts/markdown-tables";
 import { lexWrappedReply } from "@openbot/contracts/markdown-wrapper-tags";
 import { isMaskedLinkTarget } from "@openbot/contracts/masked-text";
-import { decodeURIComponentSafely } from "@openbot/contracts/runtime-values";
+import { decodeURIComponentSafely, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Button, Checkbox, Image as ImageIcon, InlineFileNameText, LayoutDashboard } from "@openbot/ui";
 import { ReferenceChip } from "@openbot/ui/reference-chip";
 import { Dynamic, type JSX } from "@solidjs/web";
@@ -52,6 +52,7 @@ type MarkdownMessageTextProps = Omit<RichMessageTextProps, "showCitationFooter">
   streaming?: boolean;
   arriving?: boolean | undefined;
   cut?: boolean | undefined;
+  wholeBody?: (() => string) | undefined;
   pages?: MessagePages | undefined;
   chatLinkAgent?: ((link: ChatLink) => ComposerAgent | undefined) | undefined;
   imagesAsLinks?: boolean | undefined;
@@ -70,8 +71,9 @@ const PRIMARY_ACTION_TITLE = "primary";
 
 type MarkdownContentProps = Omit<
   MarkdownMessageTextProps,
-  "body" | "showCitationFooter" | "streaming" | "streamingTailAfter" | "agentReply" | "agentText" | "cut"
+  "body" | "showCitationFooter" | "streaming" | "streamingTailAfter" | "agentReply" | "agentText" | "cut" | "wholeBody"
 > & {
+  wholeBlock?: ((token: SourceToken) => SourceToken) | undefined;
   fromAgent?: boolean | undefined;
   lineBreakTags?: boolean | undefined;
   fileDirectory: FileDirectoryContext | null;
@@ -102,6 +104,8 @@ interface MarkdownTokenByType {
   attachmentTag: AttachmentTagToken;
   chatPage: ChatPageToken;
 }
+
+type SourceToken = Tokens.Code | Tokens.Table;
 
 interface AttachmentTagToken extends Tokens.Generic {
   type: "attachmentTag";
@@ -171,6 +175,7 @@ function headingLevel(depth: number): 1 | 2 | 3 | 4 | 5 | 6 {
   return 6;
 }
 
+const WHOLE_PREVIEW_CHARACTERS = 100_000;
 const LEXER_CACHE_LIMIT = 200;
 const LEXER_CACHE_CHARACTERS = 2 * 1024 * 1024;
 
@@ -224,12 +229,35 @@ export function replyTokens(body: string): Token[] {
   return lexBlockTokens(body, replyMarkdown, true);
 }
 
+export function lexStreamingReply(source: string, previous: StreamedMarkdown | undefined): StreamedMarkdown {
+  const body = source.replace(/\r\n?/gu, "\n");
+  if (previous?.parser === replyMarkdown && previous.body === body) return previous;
+  const wrapped = lexWrappedReply(replyMarkdown, body, { previous });
+  const tokens = wrapped ?? lexStreamedMarkdown(replyMarkdown, body, previous);
+  return { body, tokens, parser: replyMarkdown };
+}
+
 export function sentMessageTokens(body: string): Token[] {
   return lexBlockTokens(body);
 }
 
 export function markdownBlocks(body: string): DashboardPageBlocks {
   return dashboardPageBlocks(lexBlockTokens(body));
+}
+
+function sourceBlocks(tokens: Token[]): SourceToken[] {
+  const blocks: SourceToken[] = [];
+  void markdown.walkTokens(tokens, (token) => {
+    if (tokenIs(token, "code") || tokenIs(token, "table")) blocks.push(token);
+  });
+  return blocks;
+}
+
+function endsWithBlock(tokens: Token[], block: SourceToken): boolean {
+  const last = tokens.findLast((token) => token.type !== "space" && token.type !== "def");
+  if (!last || last === block) return last === block;
+  if (tokenIs(last, "list")) return endsWithBlock(last.items.at(-1)?.tokens ?? [], block);
+  return tokenIs(last, "blockquote") && endsWithBlock(last.tokens, block);
 }
 
 export function MarkdownMessageText(props: MarkdownMessageTextProps) {
@@ -249,6 +277,22 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
     streamed = { body, tokens, parser };
     return tokens;
   });
+  const heldBlocks = createMemo(() => (props.wholeBody ? sourceBlocks(tokens()) : []));
+  const wholeBlock = (token: SourceToken): SourceToken => {
+    const body = props.wholeBody?.();
+    const index = heldBlocks().findLastIndex((block) => block.type === token.type && block.raw === token.raw);
+    const held = heldBlocks()[index];
+    if (!held || body === undefined) return token;
+    const nests = MARKDOWN_FENCE_START.test(token.raw);
+    if (!holdsInnerFence(token.raw) && !endsWithBlock(tokens(), held)) return token;
+    const parser = props.math === false ? markdownWithoutMath : props.agentReply ? replyMarkdown : markdown;
+    for (let end = nests ? body.length : props.body.length + WHOLE_PREVIEW_CHARACTERS; ; end *= 2) {
+      const tokens = lexBlockTokens(body.slice(0, end), parser, fromAgentText());
+      const whole = sourceBlocks(tokens)[index];
+      if (whole?.type !== token.type || !whole.raw.startsWith(token.raw.trimEnd())) return token;
+      if (end >= body.length || !endsWithBlock(tokens, whole)) return whole;
+    }
+  };
   const shownTokens = createMemo(() => {
     const all = tokens();
     if (props.excerpt)
@@ -261,6 +305,7 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
   const contentProps = createMemo(
     (): MarkdownContentProps => ({
       fromAgent: fromAgentText(),
+      wholeBlock: props.wholeBody ? wholeBlock : undefined,
       pages: props.pages,
       chatLinkAgent: props.chatLinkAgent,
       imagesAsLinks: props.imagesAsLinks,
@@ -354,7 +399,9 @@ function MarkdownBlocks(props: {
   streamingTailAfter?: number | undefined;
 }) {
   const tokens = createMemo(() => props.tokens);
-  const directories = createMemo(() => (props.agentReply ? replyFileDirectories(tokens()) : undefined));
+  const directories = createMemo(() => (props.agentReply ? replyFileDirectories(tokens()) : undefined), {
+    equals: sameFileDirectories,
+  });
   const tailAfter = createTailOffsets(tokens, () => props.streamingTailAfter);
   const renderedTokens = createMemo<{ linkDefinitions: string; items: RenderedToken[] }>((previous) => {
     const values = tokens();
@@ -384,9 +431,12 @@ function MarkdownBlocks(props: {
           const token = item().token;
           if (tokenIs(token, type)) return token;
         };
+        const directory = createMemo(() => directories()?.get(item().index), {
+          equals: (previous, next) => previous?.path === next?.path && previous?.kind === next?.kind,
+        });
         const content = createMemo(() => {
-          const directory = directories()?.get(item().index);
-          return directory ? { ...props.content, fileDirectory: directory } : props.content;
+          const dir = directory();
+          return dir ? { ...props.content, fileDirectory: dir } : props.content;
         });
         const after = () => tailAfter()[item().index];
         const streamingContainer = () => {
@@ -406,6 +456,7 @@ function MarkdownBlocks(props: {
               {(token) => (
                 <MarkdownTable
                   token={token()}
+                  linkDefinitions={props.linkDefinitions}
                   content={content()}
                   streaming={item().streaming}
                   agentReply={props.agentReply}
@@ -444,12 +495,14 @@ function MarkdownBlocks(props: {
                 <div class="message-markdown-page">{untrack(() => content().pages)?.render(messageId)}</div>
               )}
             </Match>
-            <Match when={item()} keyed>
-              {(block) => (
+            <Match when={item().token.type} keyed>
+              {(type) => (
                 <MarkdownTextBlock
-                  token={block.token}
+                  type={type}
+                  token={item().token}
+                  linkDefinitions={props.linkDefinitions}
                   content={content()}
-                  streaming={block.streaming}
+                  streaming={item().streaming}
                   streamingTailAfter={after()}
                 />
               )}
@@ -463,15 +516,28 @@ function MarkdownBlocks(props: {
 
 function MarkdownCode(props: { token: Tokens.Code; content: MarkdownContentProps; streaming: boolean }) {
   const codePreviewKind = useCodePreviewKind();
-  const block = createMemo((): MessageCodeBlock => {
-    const [language = "", ...name] = props.token.lang?.trim().split(/\s+/u) ?? [];
-    const filename = name.join(" ");
-    return { type: "code", language, code: props.token.text, ...(filename ? { filename } : {}) };
+  const language = createMemo(() => props.token.lang?.trim().split(/\s+/u)[0] ?? "");
+  const wholeToken = (): Tokens.Code => {
+    const whole = props.content.wholeBlock?.(props.token);
+    return whole && tokenIs(whole, "code") ? whole : props.token;
+  };
+  const previewToken = createMemo(() => {
+    if (!codePreviewKind(language())) return;
+    const token = props.streaming ? props.token : wholeToken();
+    return token === props.token || token.text.length <= WHOLE_PREVIEW_CHARACTERS ? token : undefined;
   });
+  const block = createMemo((): MessageCodeBlock => {
+    const [, ...name] = props.token.lang?.trim().split(/\s+/u) ?? [];
+    const filename = name.join(" ");
+    const { text } = previewToken() ?? props.token;
+    return { type: "code", language: language(), code: text, ...(filename ? { filename } : {}) };
+  });
+  const copyText = () => untrack(() => wholeToken().text);
   const preview = createMemo(
     () => {
-      const kind = codePreviewKind(block().language);
-      return kind && { kind, source: props.streaming ? undefined : props.token.raw };
+      const kind = codePreviewKind(language());
+      const token = previewToken();
+      return kind && token && { kind, source: props.streaming ? undefined : token.raw };
     },
     { equals: (previous, next) => previous?.kind === next?.kind && previous?.source === next?.source },
   );
@@ -483,7 +549,11 @@ function MarkdownCode(props: { token: Tokens.Code; content: MarkdownContentProps
     return first;
   };
   return (
-    <Switch fallback={<CodeBlock block={block()} streaming={props.streaming} document={props.content.document} />}>
+    <Switch
+      fallback={
+        <CodeBlock block={block()} copyText={copyText} streaming={props.streaming} document={props.content.document} />
+      }
+    >
       <Match when={props.content.excerpt}>
         <pre class="message-markdown-excerpt-code" dir="ltr">
           <code>{props.token.text}</code>
@@ -496,6 +566,7 @@ function MarkdownCode(props: { token: Tokens.Code; content: MarkdownContentProps
         {({ kind }) => (
           <CodePreview
             block={block()}
+            copyText={copyText}
             kind={kind}
             document={props.content.document}
             streaming={props.streaming}
@@ -510,79 +581,93 @@ function MarkdownCode(props: { token: Tokens.Code; content: MarkdownContentProps
 }
 
 function MarkdownTextBlock(props: {
+  type: Token["type"];
   token: Token;
+  linkDefinitions: string;
   content: MarkdownContentProps;
   streaming?: boolean;
   streamingTailAfter?: number | undefined;
 }) {
-  const token = props.token;
-  switch (token.type) {
+  switch (props.type) {
     case "heading": {
-      if (!tokenIs(token, "heading")) return token.raw;
-      const level = headingLevel(token.depth);
+      const heading = () => (tokenIs(props.token, "heading") ? props.token : undefined);
+      const level = () => headingLevel(heading()?.depth ?? 1);
+      const tokens = () => heading()?.tokens ?? [];
       return (
         <Dynamic
-          component={`h${level}`}
+          component={`h${level()}`}
           class="message-markdown-heading"
-          data-level={level}
-          dir={proseDirection(token.tokens)}
+          data-level={level()}
+          dir={proseDirection(tokens())}
         >
           <MarkdownInline
-            tokens={token.tokens}
+            tokens={tokens()}
+            linkDefinitions={props.linkDefinitions}
             content={props.content}
             streaming={props.streaming}
-            streamingTailAfter={tailInside(token, token.tokens, props.streamingTailAfter)}
+            streamingTailAfter={tailInside(props.token, tokens(), props.streamingTailAfter)}
           />
         </Dynamic>
       );
     }
     case "paragraph": {
-      if (!tokenIs(token, "paragraph")) return token.raw;
+      const paragraph = () => (tokenIs(props.token, "paragraph") ? props.token : undefined);
+      const tokens = () => paragraph()?.tokens ?? [];
       return (
-        <p dir={proseDirection(token.tokens)}>
+        <p dir={proseDirection(tokens())}>
           <MarkdownInline
-            tokens={token.tokens}
+            tokens={tokens()}
+            linkDefinitions={props.linkDefinitions}
             content={props.content}
             streaming={props.streaming}
-            streamingTailAfter={tailInside(token, token.tokens, props.streamingTailAfter)}
+            streamingTailAfter={tailInside(props.token, tokens(), props.streamingTailAfter)}
           />
         </p>
       );
     }
     case "blockMath": {
-      if (!tokenIs(token, "blockMath")) return token.raw;
-      return <MathFormula tex={token.text} raw={token.raw} display block />;
+      const math = () => (tokenIs(props.token, "blockMath") ? props.token : undefined);
+      return <MathFormula tex={math()?.text ?? ""} raw={props.token.raw} display block />;
     }
     case "hr":
       return <hr />;
     case "html":
       return (
         <span class="message-markdown-raw-html" dir="ltr">
-          {token.raw}
+          {props.token.raw}
         </span>
       );
     case "text": {
-      if (!tokenIs(token, "text")) return token.raw;
-      return token.tokens ? (
-        <MarkdownInline
-          tokens={token.tokens}
-          content={props.content}
-          streaming={props.streaming}
-          streamingTailAfter={tailInside(token, token.tokens, props.streamingTailAfter)}
-        />
-      ) : (
-        <RichText
-          body={token.text}
-          content={props.content}
-          streaming={props.streaming}
-          streamingTailAfter={props.streamingTailAfter}
-        />
+      const textToken = () => (tokenIs(props.token, "text") ? props.token : undefined);
+      const tokens = () => textToken()?.tokens;
+      return (
+        <Show
+          when={tokens()}
+          fallback={
+            <RichText
+              body={textToken()?.text ?? props.token.raw}
+              content={props.content}
+              streaming={props.streaming}
+              streamingTailAfter={props.streamingTailAfter}
+            />
+          }
+        >
+          {(inlineTokens) => (
+            <MarkdownInline
+              tokens={inlineTokens()}
+              linkDefinitions={props.linkDefinitions}
+              content={props.content}
+              streaming={props.streaming}
+              streamingTailAfter={tailInside(props.token, inlineTokens(), props.streamingTailAfter)}
+            />
+          )}
+        </Show>
       );
     }
     default:
       return (
         <RichText
-          body={token.raw}
+          body={props.token.raw}
           content={props.content}
           streaming={props.streaming}
           streamingTailAfter={props.streamingTailAfter}
@@ -659,6 +744,7 @@ function MarkdownList(props: {
 
 function MarkdownTable(props: {
   token: Tokens.Table;
+  linkDefinitions: string;
   content: MarkdownContentProps;
   streaming: boolean;
   agentReply?: boolean | undefined;
@@ -681,10 +767,15 @@ function MarkdownTable(props: {
       headers().length >= 3 &&
       rows().every((row) => row.slice(1).every((cell) => cell.text === "✓" || cell.text === "—")),
   );
+  const wholeTable = () => {
+    const whole = untrack(() => props.content.wholeBlock?.(props.token));
+    return whole && whole !== props.token && tokenIs(whole, "table") ? whole : undefined;
+  };
   const lineBreakContent = createMemo((): MarkdownContentProps => ({ ...props.content, lineBreakTags: true }));
   const renderCell = (cell: Tokens.TableCell) => (
     <MarkdownInline
       tokens={cell.tokens}
+      linkDefinitions={props.linkDefinitions}
       content={props.content.fromAgent && tableCellLines(cell.text).length > 1 ? lineBreakContent() : props.content}
       streaming={cell === rows().at(-1)?.[streamingCellIndex()]}
     />
@@ -712,17 +803,42 @@ function MarkdownTable(props: {
         <ComparisonTable table={table()} renderCell={renderCell} />
       </Match>
       <Match when={replyTable()}>
-        <DataTable table={table()} renderCell={renderCell} />
+        <DataTable table={table()} wholeTable={wholeTable} renderCell={renderCell} />
       </Match>
     </Switch>
   );
+}
+
+function sameTokenValue(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (typeof left === "number" && typeof right === "number") return left === right;
+  if (Array.isArray(left)) {
+    if (!Array.isArray(right) || left.length !== right.length) return false;
+    for (let index = 0; index < left.length; index += 1) {
+      if (!sameTokenValue(left[index], right[index])) return false;
+    }
+    return true;
+  }
+  if (!isDynamicRecord(left) || !isDynamicRecord(right)) return false;
+  let leftCount = 0;
+  for (const key of Object.keys(left)) {
+    const value = left[key];
+    if (value === undefined) continue;
+    if (!Object.hasOwn(right, key) || !sameTokenValue(value, right[key])) return false;
+    leftCount += 1;
+  }
+  let rightCount = 0;
+  for (const key of Object.keys(right)) {
+    if (right[key] !== undefined) rightCount += 1;
+  }
+  return leftCount === rightCount;
 }
 
 function keptCells(earlier: Tokens.TableCell[] | undefined, cells: Tokens.TableCell[]): Tokens.TableCell[] {
   if (!earlier) return cells;
   const next = cells.map((cell, index) => {
     const before = earlier[index];
-    return before && before.text === cell.text && JSON.stringify(before) === JSON.stringify(cell) ? before : cell;
+    return before && before.text === cell.text && sameTokenValue(before, cell) ? before : cell;
   });
   return next.length === earlier.length && next.every((cell, index) => cell === earlier[index]) ? earlier : next;
 }
@@ -733,8 +849,17 @@ function linkWebUrl(token: Tokens.Link, mailLinks: boolean): string | null {
   return mailAddress ?? safeBrowserUrl(token.href);
 }
 
+interface RenderedInlineToken {
+  token: Token;
+  streaming: boolean;
+  semanticTag: string | null;
+  precedesSemanticTag: boolean;
+  linkUrl: string | null;
+}
+
 function MarkdownInline(props: {
   tokens: Token[];
+  linkDefinitions?: string | undefined;
   content: MarkdownContentProps;
   streaming?: boolean | undefined;
   streamingTailAfter?: number | undefined;
@@ -746,19 +871,34 @@ function MarkdownInline(props: {
   const tailAfter = createTailOffsets(tokens, () => props.streamingTailAfter);
   const streaming = createMemo(() => props.streaming === true);
   const mailLinks = createMemo(() => props.content.mailLinks === true);
-  const renderedTokens = createMemo(() => {
+  const renderedTokens = createMemo<{ linkDefinitions: string; items: RenderedInlineToken[] }>((previous) => {
     const values = tokens();
-    const markerTokenIndexes = streaming() ? incompleteEmphasisMarkerTokenIndexes(values) : new Set<number>();
-    return values.map((token, index) => ({
-      token,
-      streaming: markerTokenIndexes.has(index),
-      semanticTag: index > 0 && textTokenEndsWithTagMarker(values[index - 1]) ? semanticChatTag(token) : null,
-      precedesSemanticTag: textTokenEndsWithTagMarker(token) && semanticChatTag(values[index + 1]) !== null,
-      linkUrl: tokenIs(token, "link") ? linkWebUrl(token, mailLinks()) : null,
-    }));
+    const linkDefinitions = props.linkDefinitions ?? "";
+    const earlierItems = previous && previous.linkDefinitions === linkDefinitions ? previous.items : [];
+    const markerTokenIndexes = streaming() ? incompleteEmphasisMarkerTokenIndexes(values) : undefined;
+    const mail = mailLinks();
+    const items = values.map((token, index) => {
+      const tokenStreaming = markerTokenIndexes?.has(index) ?? false;
+      const semanticTag = index > 0 && textTokenEndsWithTagMarker(values[index - 1]) ? semanticChatTag(token) : null;
+      const precedesSemanticTag = textTokenEndsWithTagMarker(token) && semanticChatTag(values[index + 1]) !== null;
+      const linkUrl = tokenIs(token, "link") ? linkWebUrl(token, mail) : null;
+      const earlier = earlierItems[index];
+      if (
+        earlier &&
+        earlier.token.raw === token.raw &&
+        earlier.token.type === token.type &&
+        earlier.streaming === tokenStreaming &&
+        earlier.semanticTag === semanticTag &&
+        earlier.precedesSemanticTag === precedesSemanticTag &&
+        earlier.linkUrl === linkUrl
+      )
+        return earlier;
+      return { token, streaming: tokenStreaming, semanticTag, precedesSemanticTag, linkUrl };
+    });
+    return { linkDefinitions, items };
   });
   return (
-    <For each={renderedTokens()}>
+    <For each={renderedTokens().items}>
       {(item, index) => {
         const token = item.token;
         const after = () => tailAfter()[index()];
@@ -769,6 +909,7 @@ function MarkdownInline(props: {
               <strong>
                 <MarkdownInline
                   tokens={token.tokens}
+                  linkDefinitions={props.linkDefinitions}
                   content={props.content}
                   streamingTailAfter={tailInside(token, token.tokens, after())}
                 />
@@ -780,6 +921,7 @@ function MarkdownInline(props: {
               <em>
                 <MarkdownInline
                   tokens={token.tokens}
+                  linkDefinitions={props.linkDefinitions}
                   content={props.content}
                   streamingTailAfter={tailInside(token, token.tokens, after())}
                 />
@@ -791,6 +933,7 @@ function MarkdownInline(props: {
               <del>
                 <MarkdownInline
                   tokens={token.tokens}
+                  linkDefinitions={props.linkDefinitions}
                   content={props.content}
                   streamingTailAfter={tailInside(token, token.tokens, after())}
                 />
@@ -875,6 +1018,7 @@ function MarkdownInline(props: {
                 ) : (
                   <MarkdownInline
                     tokens={token.tokens}
+                    linkDefinitions={props.linkDefinitions}
                     content={{ ...props.content, onOpenImage: undefined }}
                     streamingTailAfter={tailInside(token, token.tokens, after())}
                   />
@@ -979,6 +1123,7 @@ function MarkdownInline(props: {
             return token.tokens ? (
               <MarkdownInline
                 tokens={token.tokens}
+                linkDefinitions={props.linkDefinitions}
                 content={props.content}
                 streaming={item.streaming}
                 streamingTailAfter={tailInside(token, token.tokens, after())}
@@ -1538,34 +1683,75 @@ function workspaceFileTarget(value: string): string | null {
   return path;
 }
 
-function replyFileDirectories(tokens: Token[]) {
-  if (!tokens.some((token) => /[/\\] *`/u.test(token.raw))) return;
-  const directories = new Map<number, FileDirectoryContext>();
-  let start = 0;
-  for (let end = 0; end <= tokens.length; end += 1) {
-    const token = tokens[end];
-    if (token && token.type !== "code" && token.type !== "table") continue;
-    const directory = messageFileDirectory(tokens.slice(start, end));
-    if (directory) {
-      for (let index = start; index < end; index += 1) directories.set(index, directory);
-    }
-    start = end + 1;
-  }
-  return directories;
-}
+const DIRECTORY_CODE_HINT = /[/\\][\s>]*`/u;
+const blockDirectoryContexts = new WeakMap<Token, Map<string, FileDirectoryContext> | null>();
 
-function messageFileDirectory(tokens: Token[]): FileDirectoryContext | null {
-  if (!tokens.some((token) => /[/\\] *`/u.test(token.raw))) return null;
+function tokenFileDirectories(token: Token): Map<string, FileDirectoryContext> | null {
+  const known = blockDirectoryContexts.get(token);
+  if (known !== undefined) return known;
+  if (!DIRECTORY_CODE_HINT.test(token.raw)) {
+    blockDirectoryContexts.set(token, null);
+    return null;
+  }
   const contexts = new Map<string, FileDirectoryContext>();
-  void markdown.walkTokens(tokens, (token) => {
-    if (!tokenIs(token, "codespan") || !/[/\\]$/u.test(token.text)) return;
-    const path = token.text.trim();
+  void markdown.walkTokens([token], (candidate) => {
+    if (!tokenIs(candidate, "codespan") || !/[/\\]$/u.test(candidate.text)) return;
+    const path = candidate.text.trim();
     const shared = sharedFileTarget(`${path}file`);
     const workspace = workspaceFileTarget(`${path}file`);
     if (shared) contexts.set(path, { path, kind: "shared" });
     else if (workspace) contexts.set(path, { path, kind: "workspace" });
   });
-  return contexts.size === 1 ? (contexts.values().next().value ?? null) : null;
+  const result = contexts.size > 0 ? contexts : null;
+  blockDirectoryContexts.set(token, result);
+  return result;
+}
+
+function sameFileDirectories(
+  left: Map<number, FileDirectoryContext> | undefined,
+  right: Map<number, FileDirectoryContext> | undefined,
+): boolean {
+  if (left === right) return true;
+  if (!left || !right || left.size !== right.size) return false;
+  for (const [index, entry] of left) {
+    const other = right.get(index);
+    if (!other || other.path !== entry.path || other.kind !== entry.kind) return false;
+  }
+  return true;
+}
+
+function replyFileDirectories(tokens: Token[]) {
+  const directories = new Map<number, FileDirectoryContext>();
+  let start = 0;
+  for (let end = 0; end <= tokens.length; end += 1) {
+    const token = tokens[end];
+    if (token && token.type !== "code" && token.type !== "table") continue;
+    const directory = messageFileDirectory(tokens, start, end);
+    if (directory) {
+      for (let index = start; index < end; index += 1) directories.set(index, directory);
+    }
+    start = end + 1;
+  }
+  return directories.size > 0 ? directories : undefined;
+}
+
+function messageFileDirectory(tokens: Token[], start = 0, end = tokens.length): FileDirectoryContext | null {
+  let found: FileDirectoryContext | null = null;
+  for (let index = start; index < end; index += 1) {
+    const token = tokens[index];
+    if (!token) continue;
+    const contexts = tokenFileDirectories(token);
+    if (!contexts) continue;
+    for (const context of contexts.values()) {
+      if (!found) {
+        found = context;
+        continue;
+      }
+      if (found.path !== context.path) return null;
+      found = context;
+    }
+  }
+  return found;
 }
 
 const ABSOLUTE_PATH = /^(?:~[/\\]|[/\\]|[A-Za-z]:[/\\])/u;

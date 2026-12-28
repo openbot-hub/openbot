@@ -1,6 +1,7 @@
 import { attachmentFileExtension } from "@openbot/contracts/attachment-files";
 import { IMAGE_SIZE_HEADER_BYTES, imageSizeFromBytes, knownImageSize } from "@openbot/contracts/image-size";
 import type { AttachmentSummary } from "@openbot/contracts/ipc";
+import { canPreviewCopyAttachment } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import type { MobileTranslate } from "@openbot/i18n/mobile";
 import { MOBILE_ATTACHMENT_BYTES, type RemoteFileUpload } from "@openbot/team-client/remote-peer";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -35,6 +36,7 @@ import {
   savedDownloadOf,
   useAttachmentDownload,
 } from "../model/large-files";
+import { photoLibraryUri } from "../model/photo-library-uri";
 import { shareTypeOptions } from "../model/share-file-type";
 import { shareFilesNative } from "../model/share-files-native";
 import { fileWantedOrDropped, holdFile, mediaCopyFile, mediaFile, requestFile, writeMediaFile } from "./use-media-file";
@@ -343,10 +345,9 @@ function attachmentFileQuery(
 }
 
 const COPY_MIN_BYTES = 256 * 1024;
-const COPY_TYPES = new Set(["image/jpeg", "image/png"]);
 
 function hasCopy(attachment: AttachmentSummary) {
-  return COPY_TYPES.has(attachment.mimeType) && attachment.size > COPY_MIN_BYTES;
+  return attachment.size > COPY_MIN_BYTES && canPreviewCopyAttachment(attachment, attachment.mimeType);
 }
 
 async function loadAttachmentCopy(
@@ -363,7 +364,7 @@ async function loadAttachmentCopy(
   try {
     file.parentDirectory.create({ intermediates: true, idempotent: true });
     await writeMediaFile(file, copy.base64);
-    return { ...copy, fileUri: file.uri };
+    return { ...copy, base64: "", fileUri: file.uri };
   } catch {
     try {
       if (file.exists) file.delete();
@@ -535,7 +536,7 @@ export function useAttachmentFile(
       const data = await loadTapped();
       folder = newShareFolder();
       const file = await writeCopy(folder, photoFileName(attachment, data.mimeType), data);
-      await MediaLibrary.Asset.create(file.uri);
+      await MediaLibrary.Asset.create(photoLibraryUri(file.uri));
       return true;
     } catch (error) {
       showFileFailure(error, t("mobile.chat.attachment.saveImageFailed"), text);
@@ -606,7 +607,7 @@ export function useAttachmentFiles(serverId: string, attachments: readonly Attac
         const own = new Directory(folder, String(index));
         own.create({ intermediates: true, idempotent: true });
         const file = await writeCopy(own, photoFileName(attachment, data.mimeType), data);
-        await MediaLibrary.Asset.create(file.uri);
+        await MediaLibrary.Asset.create(photoLibraryUri(file.uri));
       }
       return true;
     } catch (error) {

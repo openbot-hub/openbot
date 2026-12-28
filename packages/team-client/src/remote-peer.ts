@@ -58,8 +58,18 @@ import {
 import { FRAME_DEFLATE_CAPABILITY } from "@openbot/contracts/team-protocol/frame-deflate-v1";
 import { readInlineFileBody } from "@openbot/contracts/team-protocol/inline-file-bodies-v1";
 import type { LiveVoiceEvent } from "@openbot/contracts/team-protocol/live-voice-v1";
+import {
+  hasTooManyAttachmentIds,
+  MESSAGE_ATTACHMENTS_CAPABILITY,
+  mergeMoreAttachments,
+  RELEASED_MESSAGE_ATTACHMENTS,
+} from "@openbot/contracts/team-protocol/message-attachments-v1";
 import { addNearPayments } from "@openbot/contracts/team-protocol/near-payment-v1";
-import { optionalTeamEvent, optionalTeamEventToCurrent } from "@openbot/contracts/team-protocol/optional-events";
+import {
+  eventSkipsMessageExtensions,
+  optionalTeamEvent,
+  optionalTeamEventToCurrent,
+} from "@openbot/contracts/team-protocol/optional-events";
 import { addPromptAnsweringAgents } from "@openbot/contracts/team-protocol/prompt-answered-by-v1";
 import { addPromptCloseReasons } from "@openbot/contracts/team-protocol/prompt-close-reason-v1";
 import { addPromptQuestionDetails } from "@openbot/contracts/team-protocol/prompt-detail-v1";
@@ -156,7 +166,7 @@ const peerCall = <A>(operation: () => Promise<A> | A) =>
 const peerDecode = <A>(operation: () => A) => Effect.try({ try: operation, catch: peerError });
 const deviceFileError = () => new FileTransferError({ message: sourceText("error.remote.attachmentChanged") });
 
-import { createRemoteFileReceiver, type NativeDownloadDigest } from "./file-download";
+import { createRemoteFileReceiver, type NativeDownloadDigest, type ReceivedFile } from "./file-download";
 import {
   createRemoteFileSender,
   FileTransferError,
@@ -201,6 +211,7 @@ export type RemoteLargeDownload = {
   maxBytes: number;
   mimeType?: string | undefined;
   file?: string | undefined;
+  binary?: boolean | undefined;
 };
 
 export type RemoteTeamCommand<Upload extends RemoteFileUpload = RemoteFileUpload> =
@@ -229,6 +240,7 @@ export interface RemoteTeamCommandResult {
   ok: boolean;
   status?: number;
   body?: TeamProtocolV2Json;
+  binaryFile?: ReceivedFile | undefined;
   error?: string;
   reference?: string;
   kept?: boolean;
@@ -294,10 +306,12 @@ function decodeRemoteLargeDownload(value: unknown): RemoteLargeDownload | null {
   if (!isDynamicRecord(value) || !isNumber(value.maxBytes)) return null;
   if (!(value.mimeType === undefined || isString(value.mimeType))) return null;
   if (!(value.file === undefined || (isString(value.file) && value.file.length > 0))) return null;
+  if (!(value.binary === undefined || typeof value.binary === "boolean")) return null;
   return {
     maxBytes: value.maxBytes,
     ...(value.mimeType === undefined ? {} : { mimeType: value.mimeType }),
     ...(value.file === undefined ? {} : { file: value.file }),
+    ...(value.binary === undefined ? {} : { binary: value.binary }),
   };
 }
 
@@ -434,12 +448,14 @@ type ChannelKind = "rpc" | "events" | "files" | "desktop";
 interface PeerResponse {
   status: number;
   body: TeamProtocolV2Json;
+  binaryFile?: ReceivedFile | undefined;
 }
 
 interface PendingRequest {
   method: string;
   path: string;
   checkSequence: number;
+  binary: boolean;
   resolve: (value: PeerResponse) => void;
   reject: (error: Error) => void;
   timer: ClientTimer;
@@ -1196,7 +1212,13 @@ export function createRemoteTeamPeer(
                 },
               },
         );
-        return { commandId: command.id, ok: true, status: response.status, body: response.body };
+        return {
+          commandId: command.id,
+          ok: true,
+          status: response.status,
+          body: response.body,
+          ...(response.binaryFile === undefined ? {} : { binaryFile: response.binaryFile }),
+        };
       }).pipe(Effect.result);
       if (Result.isSuccess(result)) return result.success;
       const error = result.failure;
@@ -2192,15 +2214,45 @@ export function createRemoteTeamPeer(
           pending.reject(new Error("The host returned an invalid response."));
         } else if (inline) {
           clientRuntime.clearTimeout(pending.timer);
-          pending.resolve({
-            status: frame.result.status,
-            body: { name: inline.name, mimeType: inline.mimeType, base64: inline.inline },
-          });
+          if (pending.binary) {
+            try {
+              const binaryFile: ReceivedFile = {
+                name: inline.name,
+                mimeType: inline.mimeType,
+                base64: "",
+                bytes: base64ToBytes(inline.inline),
+              };
+              pending.resolve({
+                status: frame.result.status,
+                body: { name: inline.name, mimeType: inline.mimeType, base64: "" },
+                binaryFile,
+              });
+            } catch (error) {
+              pending.reject(peerError(error));
+            }
+          } else {
+            pending.resolve({
+              status: frame.result.status,
+              body: { name: inline.name, mimeType: inline.mimeType, base64: inline.inline },
+            });
+          }
         } else if (isDynamicRecord(frame.result.file) && isString(frame.result.file.transferId)) {
           clientRuntime.clearTimeout(pending.timer);
           const status = frame.result.status;
           void runPeerEffect(downloads.take(frame.result.file.transferId)).then(
-            (file) => pending.resolve({ status, body: { ...file } }),
+            (file) => {
+              const jsonBody: TeamProtocolV2Json = {
+                name: file.name,
+                mimeType: file.mimeType,
+                base64: file.base64,
+                ...("file" in file ? { file: file.file } : {}),
+              };
+              pending.resolve({
+                status,
+                body: jsonBody,
+                ...("bytes" in file && file.bytes !== undefined ? { binaryFile: file } : {}),
+              });
+            },
             (error: unknown) => pending.reject(error instanceof Error ? error : peerError(error)),
           );
         } else if (checksConnection && frame.result.status === 200) {
@@ -2309,7 +2361,8 @@ export function createRemoteTeamPeer(
         return yield* new RemotePeerError({ message: sourceText("error.remote.malformedEvent") });
       state.lastEventSequence = frame.sequence;
       if (decoded.status === "known") {
-        withWireBlockExtensions(state, decoded.event, frame.payload);
+        if (!eventSkipsMessageExtensions(decoded.event.type))
+          withWireBlockExtensions(state, decoded.event, frame.payload);
         const event = state.hostCapabilities.includes(QUEUE_WELCOME_CAPABILITY)
           ? yield* peerDecode(() => withQueueEventWelcome(decoded.event, frame.payload))
           : decoded.event;
@@ -2525,6 +2578,10 @@ export function createRemoteTeamPeer(
       if (protocolRead) state.hostProtocolRead = protocolRead;
       else if (state.hostProtocol === undefined && state.hostProtocolRead)
         yield* Deferred.await(state.hostProtocolRead);
+      if (hasTooManyAttachmentIds(body) && !state.hostCapabilities.includes(MESSAGE_ATTACHMENTS_CAPABILITY))
+        return yield* new RemotePeerError({
+          message: sourceText("error.attachment.tooMany", { limit: RELEASED_MESSAGE_ATTACHMENTS }),
+        });
       const delivery = upload && onUploadProgress ? trackUploadDelivery(state, onUploadProgress) : null;
       const requestId = createTeamRequestId((size) => crypto.getRandomValues(new Uint8Array(size)));
       const releaseDownload =
@@ -2535,6 +2592,7 @@ export function createRemoteTeamPeer(
               largeDownload.mimeType,
               downloadTarget(largeDownload.file),
               requestId,
+              largeDownload.binary === true,
             );
       const stopDownloadWatch = download ? downloads.watch(download.size, download.onProgress, requestId) : null;
       return yield* Effect.gen(function* () {
@@ -2671,6 +2729,7 @@ export function createRemoteTeamPeer(
               method,
               path,
               checkSequence,
+              binary: largeDownload?.binary === true && largeDownload.file === undefined,
               resolve,
               reject,
               profile: startRemoteRequest(method, path, payload),
@@ -3393,6 +3452,7 @@ function sendsBlockExtensions(state: PeerState): boolean {
 
 function withWireAttachmentDimensions<T>(decoded: T, wire: unknown): T {
   addVoiceRecordings(decoded, wire);
+  mergeMoreAttachments(decoded, wire);
   addAttachmentDimensions(decoded, wire);
   return decoded;
 }

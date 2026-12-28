@@ -170,6 +170,27 @@ export const messages = {
   "onboarding.chat.notify.question": "Posso avisar você quando terminar uma tarefa ou precisar da sua resposta?",
   "onboarding.chat.notify.yes": "Sim, me avise",
   "onboarding.chat.notify.no": "Não, prefiro verificar por conta própria",
+  "onboarding.chat.morning.question": "Faço isso de novo pela manhã?",
+  "onboarding.chat.morning.detail": "Primeira vez: {when}. Última vez: {last}. Você pode parar quando quiser.",
+  "onboarding.chat.morning.yes": "Sim, faça toda manhã",
+  "onboarding.chat.morning.done": "Pronto. Próxima vez: {when}.",
+  "onboarding.chat.morning.saved": "Pronto. Está salvo.",
+  "onboarding.chat.morning.end": "Última vez: {date}.",
+  "onboarding.chat.morning.endMissing":
+    "Está salvo, mas sem último dia. O OpenBot vai tentar definir o último dia de novo.",
+  "onboarding.chat.morning.local":
+    "Este computador precisa estar ligado e com o OpenBot aberto. Se estiver em repouso nesse horário, faço a tarefa quando ele voltar.",
+  "onboarding.chat.morning.remote":
+    "O computador que executa {server} precisa estar ligado e com o OpenBot aberto. Se estiver em repouso nesse horário, faço a tarefa quando ele voltar.",
+  "onboarding.chat.morning.phone": "Receber o resultado no celular",
+  "onboarding.chat.morning.time": "Mudar o horário",
+  "onboarding.chat.morning.weekly": "Melhor uma vez por semana",
+  "onboarding.chat.morning.undo": "Desfazer",
+  "onboarding.chat.morning.ok": "Está ótimo",
+  "onboarding.chat.morning.failed": "Não deu certo.",
+  "onboarding.chat.morning.retry": "Tente de novo.",
+  "onboarding.chat.morning.instruction":
+    "{task}\n\nIsto repete uma tarefa da nossa conversa. Use o que você já sabe e não pergunte de novo. Diga só o que é novo desde a última vez. Se não houver nada novo, responda com uma linha curta.",
   "onboarding.chat.phone.question": "Quer falar comigo também pelo celular?",
   "onboarding.chat.phone.no": "Agora não",
   "onboarding.chat.phone.later": "Você pode abrir o código QR na nossa conversa.",

@@ -189,8 +189,8 @@ const knownIceServers = new Map<
 >();
 const preparedPeers = new Map<string, PreparedPeer>();
 const dataChannelNames = ["rpc", "events", "files", "desktop"] as const;
-const DATA_CHANNEL_QUEUE_BYTES = 256 * 1024;
-const DATA_CHANNEL_LOW_BYTES = 64 * 1024;
+const DATA_CHANNEL_QUEUE_BYTES = 1024 * 1024;
+const DATA_CHANNEL_LOW_BYTES = 256 * 1024;
 const EGRESS_QUEUE_BYTES = 4 * 1024 * 1024;
 const TRANSPORT_PROGRESS_INTERVAL_MS = 1_000;
 const CHANNEL_STALL_MS = 60_000;

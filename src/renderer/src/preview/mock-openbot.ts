@@ -68,6 +68,7 @@ import {
   type AvatarHue,
   agentAccessAuditChanges,
   agentAutoApprovalEnabled,
+  agentAutoContinueEnabled,
   agentAutomationAllowed,
   agentBrowserProfile,
   agentComputerUseEnabled,
@@ -187,6 +188,8 @@ import {
   nextBrowserProfileHue,
   normalizeMcpConfig,
   type OpenBotDesktopApi,
+  openRequestId,
+  openRequestTimes,
   type PinnedMessage,
   type PinnedMessagesSnapshot,
   PLAN_CONTINUATION_ITEM_TYPE,
@@ -234,6 +237,7 @@ import {
   withAgentVoiceChange,
 } from "@openbot/contracts/ipc";
 import { withoutMcpAccountFragment } from "@openbot/contracts/mcp-accounts";
+import { type StudioAnswer, studioAppPatch } from "@openbot/contracts/studio-apps";
 import { ACTIVE_QUEUE_STATUSES } from "@openbot/contracts/team-protocol/agent-active-queues-v1";
 import type { FollowUpControls, FollowUpControlsChange } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
 import {
@@ -246,6 +250,7 @@ import {
   defaultAssistanceSettings,
 } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { sourceText } from "@openbot/i18n/source";
+import { nextRoutineOccurrence } from "@openbot/team-client/routine-schedule";
 import { STORY_MARKETPLACE_AGENTS } from "@openbot/ui/features/marketplace/marketplace-story-fixtures";
 import {
   AGENT_IMPORT_PREVIEW,
@@ -644,6 +649,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     showInDock: true,
     keepAwake: false,
     keepAwakeOnBattery: false,
+    keepAwakeOfferAnswered: false,
     quitGuard: "working",
     useGpu: true,
     useGpuAtStart: true,
@@ -667,6 +673,9 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   const interfaceSizeListeners = new Set<(preference: AppInterfaceSizePreference) => void>();
   const approvalAutomationListeners = new Set<(preference: ApprovalAutomationPreference) => void>();
   const sharedGames = new Map<string, StudioShareResult>();
+  const savedGames = new Map<string, Record<string, string>>();
+  const savedAnswers = new Map<string, StudioAnswer[]>();
+  const copyableGames = new Set<string>();
   let dynamicIslandPreference: DynamicIslandPreference = { ...DEFAULT_DYNAMIC_ISLAND_PREFERENCE };
   let dynamicIslandPresentation: DynamicIslandPresentation = { serverId: "local", mode: "idle" };
   let agentStatus = clone(options.agentStatus ?? STORY_AGENT_STATUS);
@@ -1602,6 +1611,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   }): Routine {
     const now = new Date().toISOString();
     const routineId = crypto.randomUUID();
+    const nextRunAt = nextRoutineOccurrence(input.schedule, input.timezone, new Date()).toISOString();
     return {
       id: routineId,
       agentId: input.agentId,
@@ -1618,7 +1628,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         id: crypto.randomUUID(),
         routineId,
         schedule: input.schedule,
-        nextRunAt: new Date(Date.now() + 3_600_000).toISOString(),
+        nextRunAt,
         createdAt: now,
         updatedAt: now,
       },
@@ -1927,6 +1937,34 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         if (kind === "stop") sharedGames.delete(agentId);
         return sharedGames.get(agentId) ?? { kind: "private" };
       },
+      app: async (input) => {
+        if (input.kind === "remix") {
+          if (input.allow === true) copyableGames.add(input.agentId);
+          if (input.allow === false) copyableGames.delete(input.agentId);
+          return { kind: "remix", allowed: copyableGames.has(input.agentId) };
+        }
+        if (input.kind === "copy") return { kind: "copied", name: "Star Chaser" };
+        const saved = savedGames.get(input.agentId) ?? {};
+        if (input.kind === "read") return { kind: "saved", text: JSON.stringify(saved), next: null, revision: 0 };
+        const answers = savedAnswers.get(input.agentId) ?? [];
+        if (input.kind === "overview") return { kind: "overview", answers: answers.length, canChange: true };
+        if (input.kind === "answers")
+          return { kind: "answers", answers, next: null, total: answers.length, stale: false };
+        if (input.kind === "clear-answers") savedAnswers.delete(input.agentId);
+        else if (input.kind === "answer") {
+          const { form, fields } = input;
+          const answer = { id: crypto.randomUUID(), at: Date.now(), form, test: true, fields };
+          savedAnswers.set(input.agentId, [...answers, answer]);
+        } else if (input.kind === "clear") savedGames.delete(input.agentId);
+        else {
+          const patch = studioAppPatch(JSON.parse(input.text));
+          if (!patch) return { kind: "again" };
+          const kept = Object.entries(patch.clear ? {} : saved).filter(([key]) => !patch.remove.includes(key));
+          savedGames.set(input.agentId, { ...Object.fromEntries(kept), ...patch.set });
+        }
+        return { kind: "written" };
+      },
+      capture: async () => new Uint8Array(),
       engine: async () => IDLE_GAME_ENGINE,
       build: async () => undefined,
       saveApp: async () => ({ kind: "saved", name: "My app.app" }),
@@ -2557,11 +2595,6 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         );
         const agent: ClientAgentSummary = {
           ...target,
-          name: detail.name,
-          title: detail.title,
-          description: detail.description,
-          avatarSeed: detail.avatarSeed,
-          avatarHue: detail.avatarHue,
           marketplaceSource: {
             listingId: detail.id,
             versionId: detail.versionId,
@@ -2979,6 +3012,21 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       updateAgentPlanCard: async (input) => {
         await api.agent.updateAgent(input);
         return api.agent.getAgentPlanCard(input.agentId);
+      },
+      getAgentAutoContinue: async (agentId) => {
+        const agent = requireMockAgent(agentId);
+        return { autoContinue: agentAutoContinueEnabled(agent) };
+      },
+      updateAgentAutoContinue: async (input) => {
+        await api.agent.updateAgent(input);
+        return api.agent.getAgentAutoContinue(input.agentId);
+      },
+      getAgentCompactionSize: async (agentId) => ({
+        compactChatsAt: requireMockAgent(agentId).compactChatsAt ?? null,
+      }),
+      updateAgentCompactionSize: async (input) => {
+        await api.agent.updateAgent(input);
+        return api.agent.getAgentCompactionSize(input.agentId);
       },
       getAgentEmailSend: async (agentId) => {
         requireMockAgent(agentId);
@@ -3426,6 +3474,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
           liveVoice,
           spokenVoice,
           memorySource,
+          compactChatsAt,
           ...updates
         } = input;
         const updated: ClientAgentSummary = withAgentVoiceChange(
@@ -3450,6 +3499,8 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         else if (chatColor) updated.chatColor = chatColor;
         if (memorySource === null) delete updated.memorySource;
         else if (memorySource) updated.memorySource = memorySource;
+        if (compactChatsAt === null) delete updated.compactChatsAt;
+        else if (compactChatsAt) updated.compactChatsAt = compactChatsAt;
         if (updates.fastMode !== undefined && !(updates.fastMode && updates.ultrafast)) delete updated.ultrafast;
         if (!updated.fastMode) delete updated.ultrafast;
         agents = agents.map((agent) => (agent.id === updated.id ? updated : agent));
@@ -4411,6 +4462,15 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       respondToCreditsHold: async () => null,
       setCreditsAskMuted: async () => undefined,
       readCreditsAskMuted: async () => ({ muted: false }),
+      listOpenRequestTimes: async () =>
+        openRequestTimes(
+          (runtimeSnapshot?.pendingPrompts ?? []).map((prompt) => ({
+            id: openRequestId("question", prompt.agentId, prompt.requestId),
+            kind: "question",
+            updatedAt: null,
+            askedAt: new Date(Date.now() - 20 * 60_000).toISOString(),
+          })),
+        ),
       listPendingPrompts: async () => (runtimeSnapshot ? clone(runtimeSnapshot.pendingPrompts) : []),
       respondToBrowserSecret: async (input) => {
         for (const listener of agentListeners)
@@ -4486,6 +4546,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         emit(updateListeners, updateStatus);
         return clone(updateStatus);
       },
+      setUnsavedWork: async () => undefined,
       onEvent: (listener) => {
         updateListeners.add(listener);
         return () => updateListeners.delete(listener);

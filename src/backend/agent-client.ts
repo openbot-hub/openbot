@@ -14,6 +14,7 @@ import type { RelayedMcpToolOutcome } from "./mcp-stdio-relay";
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder, RpcError } from "./protocol";
 import type { ProviderClientOperationError } from "./provider-client-effects";
 import type { ReadProviderHistory } from "./provider-history";
+import type { TurnSilence } from "./turn-silence";
 
 export type AgentProvider = AgentProviderId;
 
@@ -74,6 +75,8 @@ export interface ModelResponseSignal {
   precedesCalls: boolean;
 }
 
+export type BackgroundMoveCause = "accountLeftOut" | "agentMoved";
+
 export interface UnfinishedBackgroundWork {
   readonly origin: string | null;
   readonly note: string;
@@ -104,6 +107,7 @@ export interface AgentClient {
   readonly mcpToolsFixedAtStart?: (externalThreadId: string) => boolean;
   readonly threadOpen?: (externalThreadId: string) => boolean;
   keepsEffort?(externalThreadId: string, model: string): boolean;
+  changeModelForNextTurn?(externalThreadId: string, model: string, effort: string): Effect.Effect<void>;
   readonly catalogAsMcpTools?: (model: string) => boolean;
   readonly toolCallRunsHiddenMcpTools?: (model: string) => boolean;
   readonly quietAnswerMarker?: (externalThreadId: string) => boolean;
@@ -120,6 +124,7 @@ export interface AgentClient {
   readonly backgroundWorkThreads?: () => readonly string[];
   readonly turnsWithOpenWork?: () => readonly string[];
   runsTurn?(externalThreadId: string, turnId: string): boolean;
+  turnSilence?(externalThreadId: string, turnId: string): TurnSilence | null;
   unsentPrompt?(externalThreadId: string): UnsentPrompt | null;
   runsTypedCommand?(externalThreadId: string, text: string): Effect.Effect<boolean>;
   blockedThreads?(): ReadonlySet<string>;
@@ -141,6 +146,7 @@ export interface AgentClient {
   releaseThread?(externalThreadId: string, resumes?: boolean): Effect.Effect<void, ProviderClientOperationError>;
   forgetBackgroundStop?(externalThreadId: string): void;
   refreshAppTools?(externalThreadId: string): Effect.Effect<void>;
+  connectMcpServers?(externalThreadId: string): Effect.Effect<void>;
   callRelayedMcpTool?(
     externalThreadId: string,
     config: McpServerConfig,
@@ -175,7 +181,7 @@ export interface AgentClient {
   releaseFolderProcesses?(folder: string): Effect.Effect<boolean | null>;
   releaseQuietBackgroundThreads?(options?: QuietBackgroundRelease): Effect.Effect<void, ProviderClientOperationError>;
   stopBackgroundWork?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;
-  unfinishedBackgroundWork?(externalThreadId: string): UnfinishedBackgroundWork[];
+  unfinishedBackgroundWork?(externalThreadId: string, cause: BackgroundMoveCause): UnfinishedBackgroundWork[];
   readSessionSettings?(
     externalThreadId: string,
   ): Effect.Effect<AgentSessionSettingsSnapshot, ProviderClientOperationError>;
