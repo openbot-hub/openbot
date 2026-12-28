@@ -153,6 +153,15 @@ export interface PanelsStoreDeps {
 
 export function createPanelsStore(deps: PanelsStoreDeps) {
   const scopeActive = createScopeGuard();
+  let stopFileOpening = () => {};
+  function nextFilePreviewGeneration(): number {
+    stopFileOpening();
+    return deps.nextFilePreviewGeneration();
+  }
+  function invalidateFilePreviewGeneration(): void {
+    stopFileOpening();
+    deps.invalidateFilePreviewGeneration();
+  }
   const [skillSettingsRequest, setSkillSettingsRequest] = createSignal<{ agentId: string; skillId: string } | null>(
     null,
   );
@@ -325,7 +334,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
         const inMain = from < 0 && (panels.side[agentId]?.panes ?? []).includes(pane);
         if (from >= 0) {
           removeSplitPane(pane, agentId);
-          deps.invalidateFilePreviewGeneration();
+          invalidateFilePreviewGeneration();
         }
         if (!inMain) showInMainGroup(pane, agentId);
         updateSidePanel(agentId, (state) => ({ ...state, panes: placeBefore(state.panes, pane, target.before) }));
@@ -380,7 +389,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
   function showRightPanel(mode: RightPanelMode, agentId = panelOwnerId(deps.props)) {
     if (!agentId) return;
     if (mode === "browser-pip") deps.setBrowserWindowOpen(false);
-    if (mode !== "file-preview") deps.invalidateFilePreviewGeneration();
+    if (mode !== "file-preview") invalidateFilePreviewGeneration();
     if (isSidePanelPane(mode) && splitIndex(agentId, mode) >= 0) {
       selectSplitPane(agentId, mode);
       return;
@@ -548,9 +557,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     if (deps.composerErrorOf(target) === message) deps.setComposerError(null, target);
   }
 
-  let stopFileOpening = () => {};
   function trackFileOpening(name: string, opening: Promise<unknown>, tab: OpeningFileTab | null) {
-    stopFileOpening();
     if (tab?.quiet) return;
     let toastId: string | number | undefined;
     const timer = setTimeout(() => {
@@ -572,7 +579,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     if (!ownerAgentId || !target || !canPreviewAttachment(attachment)) return;
     const threadId = openingThreadId;
     const tab = openingTab(place);
-    const generation = deps.nextFilePreviewGeneration();
+    const generation = nextFilePreviewGeneration();
     if (!tab?.quiet) clearFileError(target, threadId);
     try {
       const opening = deps.props.runtime?.previewAttachment?.(attachment) ?? attachmentFilePreview(attachment);
@@ -659,7 +666,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
   }
 
   function fileRequest(ownerId: string) {
-    const generation = deps.nextFilePreviewGeneration();
+    const generation = nextFilePreviewGeneration();
     const active = () => scopeActive() && deps.currentFilePreviewGeneration() === generation;
     const belongsToView = () => active() && panelOwnerId(deps.props) === ownerId;
     function accepts(file: FilePreview): boolean {
@@ -830,7 +837,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     const target = currentConversationTarget(deps.props);
     if (!agentId || !ownerAgentId || !target) return;
     const tab = openingTab(place);
-    const generation = deps.nextFilePreviewGeneration();
+    const generation = nextFilePreviewGeneration();
     if (!tab?.quiet) deps.setComposerError(null, target);
     void conversationRuntime(deps.props)
       .agent.listWorkspaceDirectory({ agentId, path })
@@ -916,7 +923,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     if (!ownerAgentId || !tab) return;
     const shown = deps.sidebarFilePreview();
     if (shown?.ownerAgentId === ownerAgentId && filePreviewKey(shown.source) === key) {
-      deps.invalidateFilePreviewGeneration();
+      invalidateFilePreviewGeneration();
       updateSidePanel(ownerAgentId, (state) => ({ ...state, file: key, selected: null }));
       setActiveRightPanel("file-preview", ownerAgentId);
       return;
@@ -1009,8 +1016,8 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
           });
     void read.then(
       (preview) => {
-        const overLimit = preview.bytes === null && file.preview?.bytes;
-        if (!current() || overLimit || (!options.afterEdit && file.preview && samePreview(preview, file.preview))) {
+        const lostPreview = preview.previewKind === "none" && file.preview?.bytes;
+        if (!current() || lostPreview || (!options.afterEdit && file.preview && samePreview(preview, file.preview))) {
           releaseFilePreviewPage(preview.pageUrl);
           return;
         }
@@ -1091,7 +1098,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
   }
 
   function clearSidebarFilePreview() {
-    deps.invalidateFilePreviewGeneration();
+    invalidateFilePreviewGeneration();
     deps.setSidebarFilePreview(null);
   }
 
@@ -1140,6 +1147,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     reattachBrowserWindow,
     hideBrowserPanel,
     openFileFromThread,
+    invalidateFilePreviewGeneration,
     previewAttachment,
     openAttachedCopy,
     attachmentAction,

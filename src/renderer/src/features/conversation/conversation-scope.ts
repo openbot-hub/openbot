@@ -401,6 +401,7 @@ export function createConversationViewScope(props: ConversationProps) {
     openInstructionsSettings,
     agentSettingRowRequest,
     openAgentSettingRow,
+    invalidateFilePreviewGeneration,
     handleAgentSettingRowRequest,
     routineSettingsRequest,
     activeRightPanel,
@@ -2942,7 +2943,7 @@ export function createConversationViewScope(props: ConversationProps) {
     const previousAgentId = lastPanelAgentId;
     lastPanelAgentId = agentId;
     clearRoutineSettingsRequest();
-    resources.filePreviewRequestGeneration += 1;
+    invalidateFilePreviewGeneration();
     const preview = untrack(sidebarFilePreview);
     if (preview && preview.ownerAgentId !== agentId) {
       setSidebarFilePreview(null);
