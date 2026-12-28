@@ -132,6 +132,12 @@ function hermesCustomProvider(id: string, name: string): string | undefined {
   return id.slice(HERMES_CUSTOM_PREFIX.length, id.length - suffix.length) || undefined;
 }
 
+function withoutAddedModelId(id: string, name: string): string {
+  const addedId = ` (${id})`;
+  const start = name.lastIndexOf(addedId);
+  return start > 0 && /^(?: \d+)?$/.test(name.slice(start + addedId.length)) ? name.slice(0, start) : name;
+}
+
 function modelTier(model: PickerModel): 0 | 1 {
   return model.free ? 0 : 1;
 }
@@ -159,6 +165,7 @@ export function pickerModels(
       .filter((endpoint) => (endpoint.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS) === "pi")
       .map((endpoint) => [endpoint.id, endpoint.name]),
   );
+  const hermesRows = new Set<string>();
   return options
     .filter((model) => !variantIds.has(model.id))
     .flatMap((model) => {
@@ -197,14 +204,17 @@ export function pickerModels(
       let group: string | undefined;
       if (model.provider === "hermes") {
         const provider = name.indexOf(" · ");
-        const customProvider = hermesCustomProvider(model.id, name);
+        const bareName = withoutAddedModelId(model.id, name);
+        const customProvider = hermesCustomProvider(model.id, bareName);
         if (provider > 0) {
           service = name.slice(0, provider);
           name = name.slice(provider + 3);
         } else if (customProvider) {
           service = providerLabel(customProvider);
           group = `${HERMES_CUSTOM_PREFIX}${customProvider}`;
+          if (!hermesRows.has(`${service} · ${bareName}`)) name = bareName;
         }
+        hermesRows.add(`${service} · ${name}`);
       }
       const firstCharacter = name.search(/[^\s:–—-]/);
       name = firstCharacter < 0 ? model.id : name.slice(firstCharacter);
