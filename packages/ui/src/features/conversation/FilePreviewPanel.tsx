@@ -237,7 +237,7 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
     () => {
       const preview = file();
       if (!preview || !BLOB_PREVIEW_KINDS.has(preview.previewKind)) return null;
-      const directUrl = props.sourceUrl || (preview.previewKind === "pdf" ? props.pageUrl : null);
+      const directUrl = props.sourceUrl || preview.mediaUrl || (preview.previewKind === "pdf" ? props.pageUrl : null);
       return { directUrl, kind: preview.previewKind, bytes: preview.bytes, mimeType: preview.mimeType };
     },
     (preview) => {

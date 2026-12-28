@@ -105,6 +105,7 @@ import { EMAIL_DRAFTS_CODECS } from "./email-drafts-v1";
 import { EMAIL_CODECS } from "./email-v1";
 import { EVENTS_CODECS } from "./events-v1";
 import { FEEDBACK_WITHDRAW_CODECS } from "./feedback-withdraw-v1";
+import { FILE_RANGES_CODECS } from "./file-ranges-v1";
 import { FOCUS_USE_CODECS } from "./focus-use-v1";
 import { FOLLOW_UP_CONTROLS_CODECS } from "./follow-up-controls-v1";
 import { FOLLOW_UP_CODECS } from "./follow-ups-v1";
@@ -377,6 +378,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   [STUDIO_APPS_ROUTE, STUDIO_APPS_CODEC],
   ...WORKSPACE_PATH_FIND_CODECS,
   ...SPREADSHEET_CELLS_CODECS,
+  ...FILE_RANGES_CODECS,
   ...AGENT_HOST_SETTINGS_CODECS,
   ...AGENT_BACKUP_MODELS_CODECS,
   ...AGENT_TASK_LIMIT_CODECS,

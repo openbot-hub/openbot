@@ -204,6 +204,7 @@ import {
 } from "./email-v1";
 import { EVENTS_CAPABILITY } from "./events-v1";
 import { FEEDBACK_WITHDRAW_CAPABILITY } from "./feedback-withdraw-v1";
+import { FILE_RANGES_CAPABILITY } from "./file-ranges-v1";
 import { FOCUS_USE_CAPABILITY } from "./focus-use-v1";
 import { FOLLOW_UP_CONTROLS_CAPABILITY } from "./follow-up-controls-v1";
 import { FOLLOW_UPS_CAPABILITY } from "./follow-ups-v1";
@@ -1386,6 +1387,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [AGENT_COMPACTION_SIZE_CAPABILITY, V10],
   [BROWSER_LOCAL_HTTP_SIGN_IN_CAPABILITY, V10],
   [WHATSAPP_NOTICE_LANGUAGE_CAPABILITY, V10],
+  [FILE_RANGES_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);
@@ -1406,6 +1408,7 @@ export const TEAM_CLIENT_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string
   CONTEXT_ESTIMATE_CAPABILITY,
   BROWSER_LOCAL_HTTP_SIGN_IN_CAPABILITY,
   EMAIL_SEND_REFUSALS_CAPABILITY,
+  AGENT_TASK_CONTINUED_ANSWER_CAPABILITY,
 ]);
 export const TEAM_HOST_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>([
   OUTLOOK_MCP_CAPABILITY,
@@ -1416,6 +1419,7 @@ export const TEAM_HOST_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>(
   AGENT_COMPACTION_SIZE_CAPABILITY,
   TEAM_BROWSER_VIEW_FILE_CHOOSER_CAPABILITY,
   WHATSAPP_NOTICE_LANGUAGE_CAPABILITY,
+  FILE_RANGES_CAPABILITY,
 ]);
 export const TEAM_HOST_CAPABILITIES: readonly TeamCurrentCapability[] = TEAM_CURRENT_CAPABILITIES.filter(
   (capability) => !TEAM_CLIENT_ONLY_CAPABILITIES.has(capability),

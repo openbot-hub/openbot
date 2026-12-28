@@ -1916,7 +1916,7 @@ export class TeamApiServer {
       if ((await this.#routeRemoteScreen(context)) === "handled") return;
       if ((await this.#routeDirect(context)) === "handled") return;
       if ((await this.#routeBrowser(context)) === "handled") return;
-      if ((await this.#routeFiles(context)) === "handled") return;
+      if ((await this.#routeFiles(context, hidden)) === "handled") return;
       const { channels, agents } = this.#options;
       if ((await routeChannels(context, channels, agents, hidden)) === "handled") return;
       if ((await routeChannelThreads(context, channels, hidden)) === "handled") return;
@@ -2451,8 +2451,9 @@ export class TeamApiServer {
     });
   }
 
-  #routeFiles(context: TeamApiRequestContext): Promise<RouteOutcome> {
+  #routeFiles(context: TeamApiRequestContext, hiddenAgentIds: ReadonlySet<string>): Promise<RouteOutcome> {
     return routeFiles(context, {
+      hiddenAgentIds,
       agents: this.#options.agents,
       mailbox: this.#options.mailbox,
       attachmentPreviews: this.#options.attachmentPreviews,

@@ -1263,7 +1263,8 @@ function samePreview(next: FilePreview, shown: FilePreview): boolean {
     next.name !== shown.name ||
     next.size !== shown.size ||
     next.mimeType !== shown.mimeType ||
-    next.previewKind !== shown.previewKind
+    next.previewKind !== shown.previewKind ||
+    next.mediaUrl !== shown.mediaUrl
   )
     return false;
   if (!next.bytes || !shown.bytes) return next.bytes === shown.bytes;

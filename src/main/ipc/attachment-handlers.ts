@@ -130,6 +130,7 @@ export interface AttachmentIpcDependencies {
     | "stopAttachmentDownload"
     | "downloadSharedFile"
     | "downloadWorkspaceFile"
+    | "previewMediaFile"
     | "uploadAttachment"
     | "finishAttachmentDraft"
   >;
@@ -394,6 +395,10 @@ export function attachmentIpcHandlers({
         local: ({ path, maxBytes }) => previewLocal(service.resolveSharedFile(path, { followLinks: true }), maxBytes),
         remote: async (parsed, serverId) => {
           const generation = filePreviewPages.generation;
+          const media = await runCauseEffect(
+            remoteServers.previewMediaFile({ kind: "shared", path: parsed.path }, serverId),
+          );
+          if (media) return media;
           const downloaded = await runCauseEffect(
             remoteServers.downloadSharedFile(parsed.path, serverId, parsed.maxBytes),
           );
@@ -405,14 +410,16 @@ export function attachmentIpcHandlers({
           previewLocal(service.resolveLocalWorkspaceFile(agentId, path, { exactPath: exactPath === true }), maxBytes),
         remote: async (parsed, serverId) => {
           const generation = filePreviewPages.generation;
-          const downloaded = await runCauseEffect(
-            remoteServers.downloadWorkspaceFile(
-              parsed.agentId,
-              parsed.path,
+          const exactPath = parsed.exactPath === true;
+          const media = await runCauseEffect(
+            remoteServers.previewMediaFile(
+              { kind: "workspace", agentId: parsed.agentId, path: parsed.path, exactPath },
               serverId,
-              parsed.maxBytes,
-              parsed.exactPath === true,
             ),
+          );
+          if (media) return media;
+          const downloaded = await runCauseEffect(
+            remoteServers.downloadWorkspaceFile(parsed.agentId, parsed.path, serverId, parsed.maxBytes, exactPath),
           );
           return filePreviewFromBytes(downloaded.name, downloaded.bytes, generation);
         },
