@@ -5,6 +5,7 @@ import { join, resolve, sep } from "node:path";
 import { sourceText } from "@openbot/i18n/source";
 import { teeLogLines } from "@openbot/logging";
 import { Effect, Result } from "effect";
+import { SESSION_MODELS_RETRY_DELAYS_MS } from "../src/backend/acp-client";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
 import { ProviderRuntime } from "../src/backend/agent/provider-runtime";
 import type { AgentClient, AgentProvider } from "../src/backend/agent-client";
@@ -18,7 +19,10 @@ import {
   requireProviderDriver,
 } from "../src/backend/provider-drivers";
 import { sweepProviderTemp } from "../src/backend/provider-temp";
-import { completeLines } from "./complete-lines";
+import { restartActivityGeneration } from "../src/backend/restart-activity";
+import { isProcessAlive } from "./dev-automation/registry-files";
+import { readJsonl, startThread } from "./provider-fakes/host";
+import { waitFor as waitForLabel } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-start-e2e");
 const WAIT_MS = 15_000;
@@ -27,6 +31,15 @@ const FIRST_INSTALL_START_TIMEOUT_MS = 4_000;
 const FIRST_INSTALL_UNPACK_MS = 6_000;
 const KEY_AUTH_START_TIMEOUT_MS = 2_000;
 const FAKE_VERSION = "1.5.4";
+const NETWORK_FAILURE =
+  'failed to get load code assist response: Post "https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist": net/http: TLS handshake timeout';
+const ACCOUNT_REFUSED = "failed to get load code assist response: PERMISSION_DENIED (code 403): not eligible";
+const SERVICE_BUSY = "failed to get load code assist response: UNAVAILABLE (code 503): The service is unavailable.";
+const HUNG_SESSION = "hung";
+const START_RETRIES_MS = 5_000 + 10_000 + 20_000;
+const QUICK_STARTS = 4;
+const SHORT_BACKGROUND_RETRY_MS = 500;
+const REREAD_AFTER_MS = 11 * 60_000;
 
 const FAKE_AGY = `#!/usr/bin/env node
 const fs = require("node:fs");
@@ -44,6 +57,12 @@ fs.appendFileSync(process.env.FAKE_AGY_LOG, JSON.stringify({
   pid: process.pid, TMP: process.env.TMP, TEMP: process.env.TEMP, TMPDIR: process.env.TMPDIR, unpacked,
 }) + NL);
 let sessions = 0;
+const modelFile = process.env.FAKE_AGY_MODELS;
+const models = modelFile ? JSON.parse(fs.readFileSync(modelFile, "utf8")) : ["gemini-fake"];
+const modelOptions = (currentValue) => modelFile ? { configOptions: [{
+  id: "model", name: "Model", category: "model", type: "select", currentValue,
+  options: models.map((value) => ({ value, name: value })),
+}] } : {};
 const write = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + NL);
 function handle(message) {
   if (message.id === undefined) return;
@@ -53,7 +72,8 @@ function handle(message) {
       : process.env.FAKE_AGY_SIGN_IN
         ? [{ id: "oauth-personal", name: "Google" }]
         : [];
-    write({ id: message.id, result: { protocolVersion: 1, agentCapabilities: {}, authMethods } });
+    const agentCapabilities = modelFile ? { loadSession: true, sessionCapabilities: { resume: {} } } : {};
+    write({ id: message.id, result: { protocolVersion: 1, agentCapabilities, authMethods } });
     return;
   }
   if (message.method === "authenticate" && process.env.FAKE_AGY_KEY_AUTH === "hang") return;
@@ -68,10 +88,32 @@ function handle(message) {
     write({ id: message.id, error: { code: -32000, message: "Authentication required" } });
     return;
   }
-  if (message.method === "session/new") {
+  const outage = path.resolve(temp, "../..") + ".outage";
+  if (message.method === "session/new" && fs.existsSync(outage) && fs.readFileSync(outage, "utf8") === "${HUNG_SESSION}") {
+    fs.appendFileSync(outage + ".hung", process.pid + NL);
+    return;
+  }
+  if (message.method === "session/new" && fs.existsSync(outage)) {
+    const flag = (name) => process.argv.find((arg) => arg.startsWith(name)).slice(name.length);
+    const logs = path.join(flag("--gemini-dir="), flag("--app-data-dir="), "log");
+    fs.mkdirSync(logs, { recursive: true });
+    fs.appendFileSync(path.join(logs, "acp-server-20261221_225446-" + process.pid + ".log"),
+      "E1221 22:54:46.801046 132 server.go:947] failed to get model config: " + fs.readFileSync(outage, "utf8") + NL);
+    write({ id: message.id, result: { sessionId: "s-" + message.id } });
+    return;
+  }
+  if (modelFile && message.method === "session/set_config_option") {
+    write({ id: message.id, result: modelOptions(message.params.value) });
+    return;
+  }
+  const resumes = modelFile && message.method === "session/resume";
+  if (modelFile && (resumes || message.method === "session/new"))
+    fs.appendFileSync(modelFile + ".opened", JSON.stringify({ pid: process.pid, method: message.method }) + NL);
+  if (resumes || message.method === "session/new") {
     const answer = () => write({ id: message.id, result: {
-      sessionId: "s-" + message.id,
-      models: { availableModels: [{ modelId: "gemini-fake", name: "Gemini Fake" }], currentModelId: "gemini-fake" },
+      sessionId: resumes ? message.params.sessionId : "s-" + message.id,
+      models: { availableModels: models.map((modelId) => ({ modelId, name: modelId })), currentModelId: models[0] },
+      ...modelOptions(models[0]),
     } });
     sessions += 1;
     const hold = process.env.FAKE_AGY_HOLD;
@@ -114,8 +156,40 @@ interface StartEntry {
   unpacked: string;
 }
 
+interface OutageView {
+  spawns: number;
+  state: string | undefined;
+  message: string | null | undefined;
+  connectionState?: string | undefined;
+  signInPending?: boolean | undefined;
+}
+
+interface ChatSessionOpen {
+  opened: boolean;
+  error: string | null;
+  elapsedMs: number;
+  spawns: number;
+}
+
 interface Report {
+  planChange?: {
+    atStart: string[];
+    openChatTakes: { unknown: boolean; neon: boolean };
+    whileRunning: string[];
+    newProcessOpened: string[];
+    whileStopped: string[];
+    runningAtEnd: boolean;
+  };
   passed: boolean;
+  outages?: {
+    short: { first: OutageView; after: OutageView };
+    long: { after: OutageView; startErrors: number; restartActivity: number; workInHungStart: number };
+    requestInLongOutage: { waiting: OutageView; restartPending: boolean; notBack: number; nextRequest: OutageView };
+    refusedAccount: { first: OutageView; after: OutageView };
+    signInDuringOutage: { afterRetryTime: OutageView; afterCancel: OutageView };
+    hungStartAfterSignIn: { signedIn: OutageView; after: OutageView };
+  };
+  chatSessionOutages?: Record<"short" | "long" | "refused" | "providerStopped", ChatSessionOpen>;
   stoppedProcess?: { tempRoot: string; envInRoot: boolean; unpackedWhileRunning: boolean; leftAfterStop: string[] };
   startCap?: { attempts: number; spawns: number; state: string | undefined; message: string | null | undefined };
   automaticRefresh?: { spawns: number };
@@ -180,36 +254,17 @@ interface Report {
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-antigravity-start-e2e-"));
+const systemNow = Date.now.bind(Date);
 const log = join(root, "agy.jsonl");
 const report: Report = { passed: false };
 process.env.FAKE_AGY_LOG = log;
 process.env.GEMINI_HOME = join(root, "gemini");
 
-async function starts(): Promise<StartEntry[]> {
-  const text = await readFile(log, "utf8").catch(() => "");
-  return completeLines(text)
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-}
-
-async function waitFor(label: string, check: () => Promise<boolean>, waitMs = WAIT_MS): Promise<void> {
-  const deadline = Date.now() + waitMs;
-  while (!(await check())) {
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((resume) => setTimeout(resume, 50));
-  }
-}
+const starts = () => readJsonl<StartEntry>(log);
+const waitFor = (label: string, check: () => Promise<boolean>, waitMs = WAIT_MS) =>
+  waitForLabel(label, check, waitMs, 50);
 
 const entries = (path: string): Promise<string[]> => readdir(path).catch(() => []);
-
-function running(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 function runtime(
   tempRoot: string,
@@ -217,6 +272,12 @@ function runtime(
   isStopping: () => boolean = () => false,
   firstInstall = false,
   savedKey: string | null = null,
+  outage: {
+    unreachableRetryMs?: number;
+    onNotBack?: () => void;
+    onError?: (code: string) => void;
+    idle?: { isBusy: () => boolean; afterMs: number; checkMs: number };
+  } = {},
 ): { providers: ProviderRuntime; store: AgentStore } {
   const store = new AgentStore(join(root, "profile"), join(root, "home"), new OpenBotDatabase(join(root, "profile")));
   const providers = new ProviderRuntime({
@@ -232,7 +293,7 @@ function runtime(
       onProviderLost: () => undefined,
       onClientStopped: () => Effect.void,
       isStopping,
-      isProviderBusy: () => false,
+      isProviderBusy: () => outage.idle?.isBusy() ?? false,
       isAgentBusy: () => false,
       isProviderAssigned: () => true,
       onAgentClientLost: () => Effect.void,
@@ -240,10 +301,13 @@ function runtime(
       onProviderResumed: () => undefined,
       onProviderActivated: () => Effect.void,
       captureConfigRevision: () => 0,
+      onProviderNotBack: () => outage.onNotBack?.(),
     },
     emit: () => undefined,
-    emitError: () => undefined,
+    emitError: (code) => outage.onError?.(code),
     requestTimeoutMs: 5_000,
+    ...(outage.unreachableRetryMs === undefined ? {} : { unreachableRetryMs: outage.unreachableRetryMs }),
+    ...(outage.idle ? { idleRelease: outage.idle } : {}),
     ...(firstInstall ? { longStartTimeoutMs: FIRST_INSTALL_START_TIMEOUT_MS } : {}),
     ...(savedKey ? { longStartTimeoutMs: KEY_AUTH_START_TIMEOUT_MS } : {}),
     preferredProvider: "antigravity",
@@ -274,6 +338,152 @@ async function installFakeAgy(installRoot: string): Promise<string> {
   await writeFile(path, FAKE_AGY);
   await chmod(path, 0o755);
   return path;
+}
+
+async function readModelsAfterPlanChanges(): Promise<NonNullable<Report["planChange"]>> {
+  const file = join(root, "plan-models.json");
+  const setPlan = (models: readonly string[]) => writeFile(file, JSON.stringify(models));
+  let clockAheadMs = 0;
+  let busy = true;
+  Date.now = () => systemNow() + clockAheadMs;
+  process.env.FAKE_AGY_MODELS = file;
+  await setPlan(["gemini-hydrogen"]);
+  const { providers } = runtime(join(root, "temp-plan"), () => Number.MAX_SAFE_INTEGER, undefined, false, null, {
+    idle: { isBusy: () => busy, afterMs: REREAD_AFTER_MS, checkMs: 50 },
+  });
+  const listed = () =>
+    providers
+      .listModels()
+      .filter((model) => model.provider === "antigravity")
+      .map((model) => model.id);
+  const lists = (model: string) => waitFor(`the list to have ${model}`, async () => listed().includes(model));
+  const running = () => providers.currentClient("antigravity") !== null;
+  const ownClient = requireProviderDriver("antigravity").createClient(
+    { executable, version: FAKE_VERSION, source: "managed" },
+    WAIT_MS,
+    {
+      ...NO_PROVIDER_CREDENTIALS,
+      providerTempDirectory: join(root, "temp-own-client"),
+      availableDiskBytes: () => Number.MAX_SAFE_INTEGER,
+    },
+  );
+  const openChatWith = async (threadId: string, model: string) => {
+    const input = [{ type: "text", text: "Hello" }];
+    const turn = ownClient.request("turn/start", { threadId, input, model }, (value) => value);
+    return Result.isSuccess(await Effect.runPromise(Effect.result(turn)));
+  };
+  const liveProcesses = async () => (await starts()).filter((entry) => isProcessAlive(entry.pid)).length;
+  try {
+    await runCauseEffect(providers.start());
+    await lists("gemini-hydrogen");
+    const atStart = listed();
+    ownClient.start();
+    const threadId = await startThread(ownClient, { cwd: root, model: "gemini-hydrogen" });
+    await setPlan(["gemini-neon", "gemini-hydrogen"]);
+    const openChatTakes = {
+      unknown: await openChatWith(threadId, "gemini-unknown"),
+      neon: await openChatWith(threadId, "gemini-neon"),
+    };
+    await runCauseEffect(ownClient.stop());
+    clockAheadMs += REREAD_AFTER_MS / 2;
+    await runCauseEffect(providers.refreshModels());
+    clockAheadMs += REREAD_AFTER_MS / 2;
+    await lists("gemini-neon");
+    await runCauseEffect(providers.refreshModels());
+    const whileRunning = listed();
+    await waitFor("the short-lived process to stop", async () => (await liveProcesses()) === 1);
+    const opened = await readJsonl<{ pid: number; method: string }>(`${file}.opened`);
+    const lastPid = opened.at(-1)?.pid;
+    const newProcessOpened = opened.filter((entry) => entry.pid === lastPid).map((entry) => entry.method);
+    busy = false;
+    clockAheadMs += REREAD_AFTER_MS;
+    await waitFor("the idle stop", async () => !running() && (await liveProcesses()) === 0);
+    await setPlan(["gemini-carbon", "gemini-hydrogen"]);
+    clockAheadMs += REREAD_AFTER_MS;
+    await lists("gemini-carbon");
+    await waitFor("the last process to stop", async () => (await liveProcesses()) === 0);
+    return { atStart, openChatTakes, whileRunning, newProcessOpened, whileStopped: listed(), runningAtEnd: running() };
+  } finally {
+    Date.now = systemNow;
+    delete process.env.FAKE_AGY_MODELS;
+    await runCauseEffect(ownClient.stop());
+    await stopAll(providers);
+  }
+}
+
+async function startInOutage(name: string, cause: string, unreachableRetryMs?: number) {
+  const tempRoot = join(root, `temp-outage-${name}`);
+  const outage = `${tempRoot}.outage`;
+  await writeFile(outage, cause);
+  const seen = { notBack: 0, startErrors: 0 };
+  const { providers } = runtime(tempRoot, () => Number.MAX_SAFE_INTEGER, undefined, false, null, {
+    ...(unreachableRetryMs === undefined ? {} : { unreachableRetryMs }),
+    onNotBack: () => {
+      seen.notBack += 1;
+    },
+    onError: (code) => {
+      if (code === "antigravity_start_failed") seen.startErrors += 1;
+    },
+  });
+  const view = async (): Promise<OutageView> => {
+    const row = antigravityRow(providers);
+    const spawns = (await starts()).filter((entry) => entry.TMP.startsWith(`${tempRoot}${sep}`)).length;
+    return {
+      spawns,
+      state: row?.state,
+      message: row?.message,
+      connectionState: row?.connectionState,
+      signInPending: row?.signInPending,
+    };
+  };
+  await runCauseEffect(providers.ensureProvider("antigravity").pipe(Effect.ignore));
+  return {
+    providers,
+    view,
+    seen,
+    first: await view(),
+    end: () => rm(outage),
+    lastPid: async () => (await starts()).findLast((entry) => entry.TMP.startsWith(`${tempRoot}${sep}`))?.pid,
+    setCause: (next: string) => writeFile(outage, next),
+    hasHungStart: async () => (await readFile(`${outage}.hung`, "utf8").catch(() => "")) !== "",
+  };
+}
+
+async function openChatInOutage(
+  name: string,
+  cause: string,
+  during: (outage: {
+    end: () => Promise<void>;
+    providers: ProviderRuntime;
+    emptySessions: (count: number) => Promise<true>;
+  }) => Promise<void>,
+): Promise<ChatSessionOpen> {
+  const tempRoot = join(root, `temp-chat-outage-${name}`);
+  const outage = `${tempRoot}.outage`;
+  const { providers } = runtime(tempRoot, () => Number.MAX_SAFE_INTEGER);
+  await runCauseEffect(providers.ensureProvider("antigravity"));
+  const client = providers.clientFor("antigravity");
+  assert.ok(client, "Gemini starts before the outage.");
+  const spawned = async () => (await starts()).filter((entry) => entry.TMP.startsWith(`${tempRoot}${sep}`));
+  const before = (await spawned()).length;
+  const emptySessions = (count: number) =>
+    waitFor(`${count} chat sessions with no models`, async () => {
+      const logs = await entries(join(root, "gemini", "antigravity-acp", "log"));
+      const answered = (await spawned()).filter(({ pid }) => logs.some((name) => name.endsWith(`-${pid}.log`)));
+      return answered.length === count;
+    });
+  await writeFile(outage, cause);
+  const startedAt = Date.now();
+  const [opened] = await Promise.all([
+    startThread(client, { cwd: root, model: "gemini-fake" }).then(
+      () => ({ opened: true, error: null }),
+      (error: unknown) => ({ opened: false, error: error instanceof Error ? error.message : String(error) }),
+    ),
+    during({ end: () => rm(outage), providers, emptySessions }),
+  ]);
+  const result = { ...opened, elapsedMs: Date.now() - startedAt, spawns: (await spawned()).length - before };
+  await stopAll(providers);
+  return result;
 }
 
 const executable = join(root, "agy", FAKE_VERSION, "bin", "antigravity");
@@ -417,6 +627,139 @@ try {
     diagnostics.some((line) => line.includes("A provider did not start.") && line.includes('"stage":"initialize"')),
   );
 
+  process.env.FAKE_AGY_UNPACK_MS = "0";
+  await rm(log, { force: true });
+  const [short, long, request, refusedAccount, signIn, signedIn] = await Promise.all([
+    startInOutage("short", NETWORK_FAILURE),
+    startInOutage("long", NETWORK_FAILURE, SHORT_BACKGROUND_RETRY_MS),
+    startInOutage("request", NETWORK_FAILURE),
+    startInOutage("refused", ACCOUNT_REFUSED),
+    startInOutage("sign-in", NETWORK_FAILURE),
+    startInOutage("signed-in", NETWORK_FAILURE),
+  ]);
+  process.env.FAKE_AGY_SIGN_IN = "wait";
+  let outagePageOpened = false;
+  await runCauseEffect(
+    signIn.providers.connectProvider("antigravity", async () => {
+      outagePageOpened = true;
+    }),
+  );
+  await waitFor("the Google page to open during the outage", async () => outagePageOpened);
+  delete process.env.FAKE_AGY_SIGN_IN;
+  await short.end();
+  await waitFor("Gemini to start by itself", async () => (await short.view()).state === "available", 5_000 + WAIT_MS);
+  const afterShort = await short.view();
+  const spawnsInLongOutage = async (count: number) =>
+    waitFor(
+      `start ${count} in the long outage`,
+      async () => (await long.view()).spawns >= count,
+      START_RETRIES_MS + WAIT_MS,
+    );
+  await spawnsInLongOutage(QUICK_STARTS + 1);
+  const activityBefore = restartActivityGeneration();
+  await spawnsInLongOutage(QUICK_STARTS + 2);
+  await long.setCause(HUNG_SESSION);
+  await waitFor("a background start to hang", long.hasHungStart);
+  const workInHungStart = long.providers.activeProcessCount();
+  await long.setCause(NETWORK_FAILURE);
+  await spawnsInLongOutage((await long.view()).spawns + 1);
+  const restartActivity = restartActivityGeneration() - activityBefore;
+  const startErrors = long.seen.startErrors;
+  await long.end();
+  await waitFor("Gemini to start by itself after a long outage", async () => (await long.view()).state === "available");
+  const afterLong = await long.view();
+  await waitFor("the quick start retries to end", async () => {
+    const { spawns, state } = await request.view();
+    return spawns === QUICK_STARTS && state === "error";
+  });
+  const waiting = await request.view();
+  const restartPending = request.providers.restartPending("antigravity");
+  const notBack = request.seen.notBack;
+  await request.end();
+  await runCauseEffect(request.providers.ensureProvider("antigravity"));
+  const afterRetryTime = await signIn.view();
+  assert.equal(afterRetryTime.connectionState, "connecting", "a start retry does not end an open sign-in");
+  assert.equal(afterRetryTime.signInPending, true, "the open sign-in keeps its Cancel");
+  assert.equal(afterRetryTime.spawns, 2, "one start without a network and one sign-in");
+  await signIn.end();
+  await runCauseEffect(signIn.providers.cancelProviderSignIn("antigravity"));
+  await waitFor("Gemini to start after the cancelled sign-in", async () => {
+    const { state, signInPending } = await signIn.view();
+    return signInPending !== true && state === "available";
+  });
+  await waitFor("the quick start retries before the sign-in to end", async () => {
+    const { spawns, state } = await signedIn.view();
+    return spawns === QUICK_STARTS && state === "error";
+  });
+  await signedIn.end();
+  process.env.FAKE_AGY_SIGN_IN = "done";
+  await runCauseEffect(signedIn.providers.connectProvider("antigravity", async () => undefined));
+  await waitFor("the sign-in after the outage", async () => (await signedIn.view()).state === "available");
+  delete process.env.FAKE_AGY_SIGN_IN;
+  const afterSignIn = await signedIn.view();
+  await signedIn.setCause(HUNG_SESSION);
+  const signedInPid = await signedIn.lastPid();
+  assert.ok(signedInPid);
+  process.kill(signedInPid);
+  await waitFor("a restart after the sign-in to hang", signedIn.hasHungStart);
+  await waitFor("the hung restart to time out", async () => (await signedIn.view()).state === "error", 2 * WAIT_MS);
+  const afterHungStart = await signedIn.view();
+  report.outages = {
+    short: { first: short.first, after: afterShort },
+    long: { after: afterLong, startErrors, restartActivity, workInHungStart },
+    requestInLongOutage: { waiting, restartPending, notBack, nextRequest: await request.view() },
+    refusedAccount: { first: refusedAccount.first, after: await refusedAccount.view() },
+    signInDuringOutage: { afterRetryTime, afterCancel: await signIn.view() },
+    hungStartAfterSignIn: { signedIn: afterSignIn, after: afterHungStart },
+  };
+  for (const outage of [short, long, request, refusedAccount, signIn, signedIn]) await stopAll(outage.providers);
+  assert.equal(short.first.state, "error");
+  assert.equal(short.first.message, sourceText("error.provider.serviceUnreachable", { provider: "Gemini" }));
+  assert.equal(afterShort.spawns, 2, "one start without a network, then one retry that connected");
+  assert.equal(startErrors, QUICK_STARTS - 1, "the background retries show no error message");
+  assert.equal(restartActivity, 0, "the background retries do not delay an update of the server");
+  assert.equal(workInHungStart, 0, "a running background retry is not work that an update waits for");
+  assert.equal(waiting.message, sourceText("error.provider.serviceUnreachable", { provider: "Gemini" }));
+  assert.equal(restartPending, false, "a wait for a background retry does not hold the lost answers");
+  assert.equal(notBack, 1, "the agents learn that Gemini did not come back");
+  assert.equal(report.outages.requestInLongOutage.nextRequest.state, "available", "the next request starts Gemini");
+  assert.equal(report.outages.requestInLongOutage.nextRequest.spawns, QUICK_STARTS + 1);
+  assert.notEqual(
+    afterHungStart.message,
+    sourceText("error.provider.serviceUnreachable", { provider: "Gemini" }),
+    "a sign-in ends the outage, so a later hung start is not a network failure",
+  );
+  assert.equal(refusedAccount.first.message, sourceText("error.provider.geminiModelsAccountRefused"));
+  assert.deepEqual(report.outages.refusedAccount.after, refusedAccount.first, "a refused account gets no retry");
+
+  const [chatShort, chatLong, chatRefused, chatStopped] = await Promise.all([
+    openChatInOutage("short", SERVICE_BUSY, async ({ end, emptySessions }) => {
+      await emptySessions(2);
+      await end();
+    }),
+    openChatInOutage("long", NETWORK_FAILURE, async () => undefined),
+    openChatInOutage("refused", ACCOUNT_REFUSED, async () => undefined),
+    openChatInOutage("stopped", NETWORK_FAILURE, async ({ providers, emptySessions }) => {
+      await emptySessions(2);
+      await stopAll(providers);
+    }),
+  ]);
+  report.chatSessionOutages = {
+    short: chatShort,
+    long: chatLong,
+    refused: chatRefused,
+    providerStopped: chatStopped,
+  };
+  assert.equal(chatShort.error, null, "a chat opens after a short outage");
+  assert.equal(chatShort.spawns, 3, "the try after 5 s has the models");
+  assert.equal(chatLong.error, sourceText("error.provider.acpModelsNotLoaded", { provider: "Gemini" }));
+  assert.equal(chatLong.spawns, SESSION_MODELS_RETRY_DELAYS_MS.length + 1, "each try is a new process");
+  assert.equal(chatRefused.error, sourceText("error.provider.geminiModelsAccountRefused"));
+  assert.equal(chatRefused.spawns, 1, "a chat of a refused account gets no retry");
+  assert.equal(chatStopped.opened, false);
+  assert.equal(chatStopped.spawns, 2, "a stopped provider starts no more session processes");
+  assert.ok(chatStopped.elapsedMs < 4_000, "a stop ends the 5 s wait");
+
   process.env.FAKE_AGY_UNPACK_MS = "2000";
   await rm(log, { force: true });
   let stopping = false;
@@ -445,11 +788,10 @@ try {
   };
   for (const client of left) await runCauseEffect(client.stop());
   assert.equal(left.length, 0, "the disposed runtime holds no client");
-  await waitFor("the key change's process to stop", async () => !running(keyChangeStart.pid));
+  await waitFor("the key change's process to stop", async () => !isProcessAlive(keyChangeStart.pid));
   report.disposeDuringKeyChange.processStopped = true;
 
   process.env.FAKE_AGY_UNPACK_MS = "0";
-  delete process.env.FAKE_AGY_HOLD;
   await rm(log, { force: true });
   let refreshStopping = false;
   const refreshing = runtime(
@@ -492,9 +834,9 @@ try {
     previousProcessStopped: false,
   };
   assert.equal(refreshLeft.length, 0, "the disposed runtime holds no client");
-  await waitFor("the new process to stop", async () => !running(newStart.pid));
+  await waitFor("the new process to stop", async () => !isProcessAlive(newStart.pid));
   report.disposeDuringCatalogRefresh.newProcessStopped = true;
-  await waitFor("the previous process to stop", async () => !running(previousStart.pid));
+  await waitFor("the previous process to stop", async () => !isProcessAlive(previousStart.pid));
   report.disposeDuringCatalogRefresh.previousProcessStopped = true;
 
   process.env.FAKE_AGY_UNPACK_MS = String(FIRST_INSTALL_UNPACK_MS);
@@ -661,9 +1003,20 @@ try {
   assert.equal(chatError, sourceText("error.provider.geminiSettingsUnreadable"));
   assert.equal(laterRow?.message, sourceText("error.provider.geminiSettingsUnreadable"));
 
+  await rm(log, { force: true });
+  report.planChange = await readModelsAfterPlanChanges();
+  assert.deepEqual(report.planChange, {
+    atStart: ["gemini-hydrogen"],
+    openChatTakes: { unknown: false, neon: true },
+    whileRunning: ["gemini-neon", "gemini-hydrogen"],
+    newProcessOpened: ["session/resume"],
+    whileStopped: ["gemini-carbon", "gemini-neon", "gemini-hydrogen"],
+    runningAtEnd: false,
+  });
+
   report.passed = true;
 } finally {
-  for (const entry of await starts()) if (running(entry.pid)) process.kill(entry.pid);
+  for (const entry of await starts()) if (isProcessAlive(entry.pid)) process.kill(entry.pid);
   await mkdir(OUT, { recursive: true });
   await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await rm(root, { recursive: true, force: true });

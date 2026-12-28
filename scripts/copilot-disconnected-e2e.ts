@@ -146,6 +146,8 @@ const admin: TeamApiAdmin = {
     runtimes: manager,
     customProviders: {
       list: unused,
+      listUnreadable: unused,
+      removeUnreadable: unused,
       save: unused,
       peerUpdate: unused,
       peerHarnessUpdate: unused,

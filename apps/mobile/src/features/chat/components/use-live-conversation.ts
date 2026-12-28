@@ -5,9 +5,17 @@ import {
   type ChannelTask,
   type ConversationMessage,
   isAgentAnswer,
+  isSpeechLanguage,
   latestTurnAnswer,
   type QueueDelivery,
 } from "@openbot/contracts/ipc";
+import type { SpokenReplyEvent } from "@openbot/contracts/team-protocol/spoken-reply-v1";
+import {
+  comparableWords,
+  GOODBYE_LIMIT_MS,
+  type VoiceCallEnding,
+  voiceCallEnding,
+} from "@openbot/contracts/voice-call-ending";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { useEffect, useId, useRef, useState } from "react";
 import { BackHandler } from "react-native";
@@ -24,7 +32,14 @@ import { scheduleOnRN } from "react-native-worklets";
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import { useCarPlayConnected } from "@/features/car-play/car-play-native";
 import { supportLog } from "@/features/support/model/support-log";
-import { type ReplyReading, replyVoiceFailureText, streamReply } from "@/features/voice/model/reply-voice";
+import {
+  prepareReplyVoice,
+  type ReplyReading,
+  type ReplyVoiceFailure,
+  readReply,
+  replyVoiceFailureText,
+  streamReply,
+} from "@/features/voice/model/reply-voice";
 import { conversationAudioSupported, speechNative } from "@/features/voice/model/speech-native";
 import { playVoiceCue, voiceCuesOn } from "@/features/voice/model/voice-cues";
 import {
@@ -35,41 +50,48 @@ import {
   useVoiceProfile,
 } from "@/features/voice/model/voice-profile";
 import { useVoiceSettings } from "@/features/voice/model/voice-settings";
+import { subscribeSpokenReplies } from "@/features/workspace/model/spoken-reply-events";
 import { haptics } from "@/shared/lib/haptics";
 import { isIOS } from "@/shared/lib/platform";
 import { currentText } from "@/shared/lib/text";
-import { type LiveConversationPhase, liveReplyTurn } from "../model/live-conversation";
+import {
+  finishedTurnPause,
+  type LiveConversationPhase,
+  liveReplyTurn,
+  RECOGNIZER_TURN_PAUSE_MS,
+  SETTLED_TURN_PAUSE_MS,
+  STREAMED_TURN_PAUSE_MS,
+  soundsFinished,
+} from "../model/live-conversation";
 import type { OutboxMessage } from "../model/outbox";
+import { type SpokenTurn, spokenMarkdown, withSpokenReply, withWholeAnswer } from "../model/spoken-reply";
 import { useVoiceDictation, type VoiceDictation } from "./use-voice-dictation";
 
 const REPLY_GRACE_MS = 5_000;
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 export const PRESENCE_OPEN = { duration: 460, easing: EASE_OUT, reduceMotion: ReduceMotion.System };
 export const PRESENCE_CLOSE = { duration: 400, easing: EASE_OUT, reduceMotion: ReduceMotion.System };
+export const CLOSE_LIMIT_MS = PRESENCE_CLOSE.duration + 200;
 const SPEAKING_PULSE_MS = 420;
 const MAX_TURN_MS = 60_000;
 const INTERRUPTION_CONFIRM_MS = 2_500;
 const INTERRUPTION_MIN_LETTERS = 3;
+const STREAMED_TEXT_STABLE_MS = 250;
+const LATE_WORDS_VOICED_FRAMES = 2;
+const LATE_WORDS_LIMIT_MS = 10_000;
 const SHORT_LISTEN_MS = 2_000;
 const SHORT_LISTEN_LIMIT = 3;
-
-function letters(text: string): string {
-  return text
-    .toLocaleLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
-}
 
 const UNSPACED_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
 
 function echoesReply(said: string, reply: string): boolean {
-  const spoken = letters(reply);
+  const spoken = comparableWords(reply);
   if (UNSPACED_SCRIPT.test(said)) return spoken.includes(said);
   return ` ${spoken} `.includes(` ${said} `);
 }
 
 function interruptsReply(heard: string, reply: string): boolean {
-  const said = letters(heard);
+  const said = comparableWords(heard);
   return said.replace(/ /g, "").length >= INTERRUPTION_MIN_LETTERS && !echoesReply(said, reply);
 }
 
@@ -83,6 +105,14 @@ function speakingPulse(level: SharedValue<number>): void {
       ReduceMotion.System,
     ),
   );
+}
+
+interface LateWords {
+  until: number;
+  limit: number;
+  voiced: number;
+  ending: boolean;
+  timer: ReturnType<typeof setTimeout> | null;
 }
 
 interface PendingReply {
@@ -99,6 +129,21 @@ export interface LiveChannel {
   leadAgentId: string | null;
 }
 
+function isProgressUpdate(
+  message: ConversationMessage,
+  turnId: string,
+  provider: AgentProviderRef | undefined,
+): boolean {
+  return (
+    message.turnId === turnId &&
+    message.author === "assistant" &&
+    message.itemType === "commentary" &&
+    message.status === "completed" &&
+    Boolean(message.text.trim()) &&
+    isProgressBubbleItemId(message.id, provider)
+  );
+}
+
 interface LiveConversationInput {
   enabled: boolean;
   online: boolean;
@@ -107,10 +152,12 @@ interface LiveConversationInput {
   background: boolean;
   endsOnBack: boolean;
   conversation: { messages: readonly ConversationMessage[]; activeTurnId: string | null } | null;
+  agentName: string;
   provider: AgentProviderRef | undefined;
   channel: LiveChannel | null;
   deliveries: readonly Pick<QueueDelivery, "messageId" | "turnId">[];
   outboxMessages: readonly OutboxMessage[];
+  agent: { serverId: string; agentId: string } | null;
   send: (text: string) => OutboxMessage | null;
 }
 
@@ -123,6 +170,7 @@ interface LiveConversationState {
   exit: "cancel" | null;
   speakerId: string | null;
   spoke: boolean;
+  betweenUpdates?: boolean;
 }
 
 const CLOSED: LiveConversationState = {
@@ -134,6 +182,7 @@ const CLOSED: LiveConversationState = {
   exit: null,
   speakerId: null,
   spoke: false,
+  betweenUpdates: false,
 };
 
 export interface LiveConversation extends LiveConversationState {
@@ -150,6 +199,7 @@ export interface LiveConversation extends LiveConversationState {
 
 export function useLiveConversation(input: LiveConversationInput): LiveConversation {
   const [state, setState] = useState(CLOSED);
+  const [replyHeld, setReplyHeld] = useState(false);
   const inputRef = useRef(input);
   inputRef.current = input;
   const presence = useSharedValue(0);
@@ -160,6 +210,7 @@ export function useLiveConversation(input: LiveConversationInput): LiveConversat
       input: () => inputRef.current,
       dictation: () => dictationRef.current,
       setState,
+      setReplyHeld,
       presence,
       speechLevel,
     }),
@@ -178,6 +229,16 @@ export function useLiveConversation(input: LiveConversationInput): LiveConversat
     controller.followReply({ conversation, channel, deliveries, outboxMessages });
   }, [controller, conversation, channel, deliveries, outboxMessages]);
 
+  const serverId = input.agent?.serverId;
+  const agentId = input.agent?.agentId;
+  useEffect(
+    () =>
+      subscribeSpokenReplies((from, event) => {
+        if (from === serverId && event.agentId === agentId) controller.spokenReply(event);
+      }),
+    [controller, serverId, agentId],
+  );
+
   useEffect(() => {
     controller.recognizerPhase(dictation.phase);
   }, [controller, dictation.phase]);
@@ -195,7 +256,7 @@ export function useLiveConversation(input: LiveConversationInput): LiveConversat
 
   const interruptions = useVoiceSettings((current) => current.interruptions);
   const voiceProcessing = isIOS || interruptions;
-  const converses = state.open && (!state.muted || state.phase === "speaking");
+  const converses = state.open && (!state.muted || state.phase === "speaking" || replyHeld);
   const onlyMyVoice = useVoiceSettings((current) => current.onlyMyVoice);
   const voiceProfile = useVoiceProfile((current) => current.embedding);
   const profileReady = useVoiceProfile((current) => current.ready);
@@ -216,7 +277,7 @@ export function useLiveConversation(input: LiveConversationInput): LiveConversat
   useEffect(() => {
     const module = speechNative;
     if (!converses || !module || !conversationAudioSupported) return;
-    module.setConversation?.(true, voiceProcessing);
+    module.setConversation(true, voiceProcessing);
     const subscriptions = [
       module.addListener("onCaptureLevel", ({ speaking }) => controller.voice(speaking)),
       module.addListener("onInterruption", controller.interrupted),
@@ -226,7 +287,7 @@ export function useLiveConversation(input: LiveConversationInput): LiveConversat
     ];
     return () => {
       for (const subscription of subscriptions) subscription.remove();
-      module.setConversation?.(false, false);
+      module.setConversation(false, false);
     };
   }, [controller, converses, voiceProcessing]);
 
@@ -245,6 +306,7 @@ export function useLiveConversation(input: LiveConversationInput): LiveConversat
 
   return {
     ...state,
+    phase: state.betweenUpdates ? "thinking" : state.phase,
     available,
     micOpen: dictation.phase === "listening",
     level: state.phase === "speaking" ? speechLevel : dictation.level,
@@ -287,33 +349,48 @@ function createController({
   input,
   dictation,
   setState,
+  setReplyHeld,
   presence,
   speechLevel,
 }: {
   input: () => LiveConversationInput;
   dictation: () => VoiceDictation | null;
   setState: (change: (current: LiveConversationState) => LiveConversationState) => void;
+  setReplyHeld: (held: boolean) => void;
   presence: SharedValue<number>;
   speechLevel: SharedValue<number>;
 }) {
   let open = false;
   let exiting = false;
+  let closeTimer: ReturnType<typeof setTimeout> | null = null;
   let phase: LiveConversationPhase = "starting";
   let muted = false;
   let heard = "";
   let pending: PendingReply | null = null;
   let reading: ReplyReading | null = null;
+  let held = false;
+  let betweenUpdates = false;
+  let heardPart: string | null = null;
   let readIds: string[] = [];
   let speakerId: string | null = null;
   const readTexts = new Map<string, string>();
   let readUpdates: { turnId: string; ids: Set<string> } | null = null;
+  let spokenTurn: SpokenTurn | null = null;
+  let spokenFrom: { turnId: string; part: number } | null = null;
+  let spokenText = "";
   let generation = 0;
   let pauseTimer: ReturnType<typeof setTimeout> | null = null;
   let userSpokeAt: number | null = null;
   let heardAt: number | null = null;
+  let heardChangedAt = 0;
+  let heardSettled: boolean | undefined;
+  let late: LateWords | null = null;
+  let quietStop = false;
+  let answerComplete = false;
   let watching = false;
   let interruption: { reply: string; timer: ReturnType<typeof setTimeout> } | null = null;
   let graceTimer: ReturnType<typeof setTimeout> | null = null;
+  let goodbyeTimer: ReturnType<typeof setTimeout> | null = null;
   let sessionListened = false;
   let cueStarted = false;
   let cueDue = false;
@@ -326,13 +403,18 @@ function createController({
   const update = (change: Partial<LiveConversationState>) => setState((current) => ({ ...current, ...change }));
   const setPhase = (next: LiveConversationPhase) => {
     phase = next;
-    update({ phase: next });
+    betweenUpdates = false;
+    update({ phase: next, betweenUpdates });
   };
   const setMuted = (next: boolean) => {
     muted = next;
     update({ muted: next });
   };
   const setCaption = (caption: string) => update({ caption });
+  const setHeld = (next: boolean) => {
+    held = next;
+    setReplyHeld(next);
+  };
 
   const turnEndSilence = () => useVoiceSettings.getState().turnPauseMs;
   const hearsVoice = () => conversationAudioSupported && dictation()?.capture === true;
@@ -340,16 +422,15 @@ function createController({
   function stopWatching(): void {
     if (!watching) return;
     watching = false;
-    speechNative?.cancelCapture?.();
+    speechNative?.cancelCapture();
   }
 
   function watchForInterruption(): void {
     const native = speechNative;
-    if (watching || muted || !open || exiting || phase !== "speaking" || interruption) return;
+    if (watching || muted || !open || exiting || phase !== "speaking" || interruption || goodbyeTimer) return;
     if (!conversationAudioSupported || !useVoiceSettings.getState().interruptions) return;
     const current = dictation();
-    if (!native?.startCapture || current?.phase !== "idle" || !current.liveText || !native.conversationDuplex?.())
-      return;
+    if (!native || current?.phase !== "idle" || !current.liveText || !native.conversationDuplex()) return;
     watching = true;
     native.startCapture("monitor").catch(() => {
       watching = false;
@@ -362,6 +443,7 @@ function createController({
   }
 
   function replyText(): string {
+    if (spokenText) return spokenText;
     return readIds.map((id) => readTexts.get(id) ?? "").join("\n\n");
   }
 
@@ -371,15 +453,53 @@ function createController({
     dictation()?.cancel();
     if (!open || exiting || phase !== "speaking") return;
     supportLog.add("info", "app", "Voice conversation: no words after an interruption, the reply continues");
-    speechNative?.resumePlayback?.();
-    speakingPulse(speechLevel);
+    continuePlayback();
+  }
+
+  function continuePlayback(): void {
+    speechNative?.resumePlayback();
+    if (!betweenUpdates) speakingPulse(speechLevel);
     watchForInterruption();
+  }
+
+  function holdReply(): void {
+    if (!conversationAudioSupported || !reading || heardPart === null) {
+      stopSpeaking();
+      return;
+    }
+    stopWatching();
+    cancelAnimation(speechLevel);
+    speechLevel.set(0);
+    speechNative?.pausePlayback();
+    setHeld(true);
+  }
+
+  function waitForNextUpdate(): void {
+    if (phase !== "speaking" || held) return;
+    cancelAnimation(speechLevel);
+    speechLevel.set(0);
+    betweenUpdates = true;
+    update({ betweenUpdates, caption: "" });
+  }
+
+  function continueHeldReply(messages: readonly ConversationMessage[]): void {
+    const unchanged = messages.every((message) => message.text.startsWith(readTexts.get(message.id)?.trimEnd() ?? ""));
+    if (!unchanged) {
+      stopSpeaking();
+      return;
+    }
+    setHeld(false);
+    setPhase("speaking");
+    if (interruption) return;
+    setCaption(heardPart ?? "");
+    continuePlayback();
   }
 
   function acceptInterruption(text: string): void {
     clearInterruption();
     cueDue = false;
     supportLog.add("info", "app", "Voice conversation: the user interrupted the reply");
+    skipSpokenParts();
     generation += 1;
     clearTimers();
     stopSpeaking();
@@ -393,20 +513,165 @@ function createController({
     update({ caption: text, error: null });
   }
 
+  function mayEndEarly(text: string): boolean {
+    const { channel, agentName } = input();
+    return !channel && soundsFinished(text) && !voiceCallEnding(text, agentName);
+  }
+
+  function endsEarly(quietMs: number, now: number): boolean {
+    if (!mayEndEarly(heard)) return false;
+    const pause = turnEndSilence();
+    if (heardSettled !== undefined) return heardSettled && quietMs >= finishedTurnPause(pause, SETTLED_TURN_PAUSE_MS);
+    return (
+      quietMs >= finishedTurnPause(pause, STREAMED_TURN_PAUSE_MS) && now - heardChangedAt >= STREAMED_TEXT_STABLE_MS
+    );
+  }
+
   function checkTurnEnd(now: number): void {
     if (phase !== "listening" || !heard.trim() || heardAt === null) return;
     if (now - heardAt >= MAX_TURN_MS) {
       endTurn();
       return;
     }
-    if (hearsVoice() && now - (userSpokeAt ?? heardAt) >= turnEndSilence()) endTurn();
+    if (!hearsVoice()) return;
+    const quietMs = now - (userSpokeAt ?? heardAt);
+    if (quietMs >= turnEndSilence()) endTurn();
+    else if (endsEarly(quietMs, now)) endTurnEarly(userSpokeAt ?? now);
+    else if (heardSettled && endsEarly(turnEndSilence(), now)) checkTurnEndAfter(quietMs);
+  }
+
+  function checkTurnEndAfter(quietMs: number): void {
+    if (pauseTimer) clearTimeout(pauseTimer);
+    const wait = finishedTurnPause(turnEndSilence(), SETTLED_TURN_PAUSE_MS) - quietMs;
+    pauseTimer = setTimeout(() => checkTurnEnd(performance.now()), Math.max(0, Math.ceil(wait)));
+  }
+
+  function endTurnEarly(spokeAt: number): void {
+    const text = heard.trim();
+    if (!dictation()?.split()) return;
+    clearTimers();
+    void haptics.selection();
+    const until = spokeAt + turnEndSilence();
+    late = { until, limit: performance.now() + LATE_WORDS_LIMIT_MS, voiced: 0, ending: false, timer: null };
+    waitForLateWords(late);
+    setPhase("sending");
+    deliver(text);
+  }
+
+  function waitForLateWords(current: LateWords): void {
+    if (current.timer) clearTimeout(current.timer);
+    current.timer = setTimeout(
+      () => {
+        if (late === current) stopLateWords();
+      },
+      Math.max(0, Math.min(current.until, current.limit) - performance.now()),
+    );
+  }
+
+  function forgetLateWords(): void {
+    if (late?.timer) clearTimeout(late.timer);
+    late = null;
+  }
+
+  function stopLateWords(): void {
+    const current = late;
+    if (!current) return;
+    if (current.ending) {
+      if (muted) followWithoutLateWords(current);
+      return;
+    }
+    if (current.timer) clearTimeout(current.timer);
+    current.ending = true;
+    quietStop = true;
+    const finished = dictation()?.finish(true);
+    if (finished && phase === "thinking" && !muted && current.voiced >= LATE_WORDS_VOICED_FRAMES)
+      void finished.then(() => followWithoutLateWords(current));
+    else followWithoutLateWords(current);
+  }
+
+  function followWithoutLateWords(current: LateWords): void {
+    if (late !== current) return;
+    forgetLateWords();
+    if (phase === "thinking") followReply();
+  }
+
+  function waitsForLateWords(): boolean {
+    if (!late) return false;
+    if (late.voiced >= LATE_WORDS_VOICED_FRAMES) return true;
+    return !(useVoiceSettings.getState().interruptions && speechNative?.conversationDuplex() === true);
+  }
+
+  function skipSpokenParts(): void {
+    if (!spokenTurn) return;
+    const { turnId } = spokenTurn;
+    spokenFrom = { turnId, part: spokenTurn.parts.length };
+    const { conversation, provider } = input();
+    const notes = (conversation?.messages ?? []).filter((message) => isProgressUpdate(message, turnId, provider));
+    const known = readUpdates?.turnId === turnId ? readUpdates.ids : [];
+    readUpdates = { turnId, ids: new Set([...known, ...notes.map((message) => message.id)]) };
+  }
+
+  function completeAnswer(): void {
+    if (phase === "speaking") pending = null;
+    else answerComplete = true;
+  }
+
+  function stopUnheardAnswer(): void {
+    for (const id of readIds) readUpdates?.ids.delete(id);
+    stopSpeaking();
+  }
+
+  function continueTurn(text: string): void {
+    forgetLateWords();
+    supportLog.add("info", "app", "Voice conversation: the user continued after the turn was sent");
+    skipSpokenParts();
+    generation += 1;
+    clearTimers();
+    stopSpeaking();
+    pending = null;
+    cueDue = false;
+    setPhase("listening");
+    setSpeaker(null);
+    heard = text;
+    heardAt = performance.now();
+    heardChangedAt = heardAt;
+    userSpokeAt = heardAt;
+    update({ caption: text, error: null, spoke: true });
+  }
+
+  function hearLateWords(current: LateWords, text: string, settled: boolean | undefined): void {
+    if (dictation()?.capture && current.voiced < LATE_WORDS_VOICED_FRAMES) return;
+    const letters = comparableWords(text).replace(/ /g, "").length;
+    if (letters < (waitsForLateWords() ? 1 : INTERRUPTION_MIN_LETTERS)) return;
+    continueTurn(text);
+    heardSettled = settled;
+    waitForPause(text);
+  }
+
+  function waitForPause(text: string): void {
+    if (hearsVoice()) return;
+    if (pauseTimer) clearTimeout(pauseTimer);
+    pauseTimer = null;
+    if (!text.trim()) return;
+    const pause = turnEndSilence();
+    const early = mayEndEarly(text);
+    const heardWordsAt = performance.now();
+    pauseTimer = setTimeout(
+      () => {
+        if (early) endTurnEarly(heardWordsAt);
+        else endTurn();
+      },
+      early ? finishedTurnPause(pause, RECOGNIZER_TURN_PAUSE_MS) : pause,
+    );
   }
 
   function clearTimers(): void {
     if (pauseTimer) clearTimeout(pauseTimer);
     if (graceTimer) clearTimeout(graceTimer);
+    if (goodbyeTimer) clearTimeout(goodbyeTimer);
     pauseTimer = null;
     graceTimer = null;
+    goodbyeTimer = null;
   }
 
   function stopSpeaking(): void {
@@ -415,11 +680,16 @@ function createController({
     speechLevel.set(0);
     reading?.stop();
     reading = null;
+    heardPart = null;
+    if (held) setHeld(false);
     readIds = [];
     readTexts.clear();
+    spokenText = "";
+    answerComplete = false;
   }
 
   function drop(): void {
+    skipSpokenParts();
     generation += 1;
     clearInterruption();
     clearTimers();
@@ -427,12 +697,21 @@ function createController({
     pending = null;
   }
 
+  function releaseDictation(): void {
+    if (!late && !quietStop) return;
+    forgetLateWords();
+    quietStop = false;
+    dictation()?.cancel(true);
+  }
+
   function listen(): void {
     const recognizing = interruption !== null && dictation()?.phase !== "idle";
     if (watching && dictation()?.capture && !muted && open) watching = false;
     if (phase === "thinking" || phase === "speaking") cueDue = true;
     drop();
+    releaseDictation();
     heard = "";
+    heardSettled = undefined;
     heardAt = null;
     userSpokeAt = null;
     update({ spoke: false });
@@ -459,6 +738,11 @@ function createController({
   function deliver(text: string): void {
     if (!text) {
       listen();
+      return;
+    }
+    const ending = voiceCallEnding(text, input().agentName);
+    if (ending) {
+      leave(text, ending);
       return;
     }
     const message = input().send(text);
@@ -488,43 +772,110 @@ function createController({
     followReply();
   }
 
-  function readAnswer(answer: ConversationMessage, complete: boolean, settled = false): void {
-    if (!reading) {
-      const own = generation;
-      reading = streamReply({
+  function leave(text: string, ending: VoiceCallEnding): void {
+    pending = null;
+    setPhase("thinking");
+    update({ caption: text, error: null });
+    const own = generation;
+    const finish = () => {
+      if (own === generation) end();
+    };
+    goodbyeTimer = setTimeout(finish, GOODBYE_LIMIT_MS);
+    reading = readReply(
+      ending.goodbye,
+      {
         onPart: (part) => {
           if (own !== generation) return;
-          if (phase !== "speaking") {
+          setPhase("speaking");
+          speakingPulse(speechLevel);
+          setCaption(part);
+        },
+        onDone: finish,
+        onError: finish,
+      },
+      undefined,
+      isSpeechLanguage(ending.language) ? ending.language : undefined,
+    );
+  }
+
+  function openReading(): ReplyReading {
+    if (!reading) {
+      const own = generation;
+      const handlers = {
+        onPart: (part: string) => {
+          if (own !== generation) return;
+          heardPart = part;
+          if (held) return;
+          if (phase !== "speaking" || betweenUpdates) {
             if (pauseTimer) clearTimeout(pauseTimer);
             pauseTimer = null;
             setPhase("speaking");
-            speakingPulse(speechLevel);
+            if (answerComplete) pending = null;
+            if (!interruption) speakingPulse(speechLevel);
+            stopLateWords();
             watchForInterruption();
           }
           if (!interruption) setCaption(part);
         },
-        onDone: () => {
-          if (own === generation && open) listen();
+        onPartDone: () => {
+          if (own === generation && held) stopSpeaking();
         },
-        onError: (failure, reason) => {
+        onCaughtUp: () => {
+          if (own === generation) waitForNextUpdate();
+        },
+        onDone: () => {
           if (own !== generation || !open) return;
+          if (held) stopSpeaking();
+          else listen();
+        },
+        onError: (failure: ReplyVoiceFailure, reason: string | null) => {
+          if (own !== generation || !open) return;
+          if (held) {
+            stopSpeaking();
+            return;
+          }
           listen();
           update({ error: replyVoiceFailureText(failure, reason) });
         },
-      });
+      };
+      reading = streamReply(handlers, undefined, undefined, true);
     }
+    return reading;
+  }
+
+  function readAnswer(answer: ConversationMessage, complete: boolean, settled = false): void {
+    if (held) stopSpeaking();
+    const voice = openReading();
     if (!readTexts.has(answer.id)) readIds.push(answer.id);
     readTexts.set(answer.id, answer.text);
-    reading.update(replyText(), complete, settled && readIds.at(-1) === answer.id);
-    if (complete) pending = null;
+    voice.update(replyText(), complete, settled && readIds.at(-1) === answer.id);
+    if (complete) completeAnswer();
+  }
+
+  function readSpokenTurn(turn: SpokenTurn, answer: ConversationMessage | null): boolean {
+    if (turn.broken && !spokenText) return false;
+    const firstPart = spokenFrom?.turnId === turn.turnId ? spokenFrom.part : 0;
+    const { settled, all, last } = spokenMarkdown(turn.parts.slice(firstPart));
+    if (!all) return false;
+    const voice = openReading();
+    if (answer) {
+      spokenText = withWholeAnswer(all, last, answer.text);
+      voice.update(spokenText, true);
+      completeAnswer();
+      return true;
+    }
+    spokenText = all;
+    if (settled) voice.update(settled, false, true);
+    if (all !== settled) voice.update(all, false);
+    return true;
   }
 
   function endWithoutAnswer(): void {
-    if (!reading) {
+    if (!reading || held) {
       listen();
       return;
     }
-    pending = null;
+    completeAnswer();
     reading.update(replyText(), true);
   }
 
@@ -538,6 +889,7 @@ function createController({
   ): void {
     const current = pending;
     if (!current || (phase !== "thinking" && phase !== "speaking")) return;
+    if (phase === "thinking" && !reading && waitsForLateWords()) return;
     const outboxMessage = outboxMessages.find((message) => message.clientMessageId === current.clientMessageId);
     if (outboxMessage && (outboxMessage.state === "failed" || outboxMessage.returned || outboxMessage.stopped)) {
       listen();
@@ -553,45 +905,48 @@ function createController({
     current.turnId ??= current.messageId ? liveReplyTurn(conversation.messages, deliveries, current.messageId) : null;
     const turnId = current.turnId;
     const active = turnId !== null && conversation.activeTurnId === turnId;
-    if (
-      readIds.some(
-        (id) =>
-          !readUpdates?.ids.has(id) &&
-          !conversation.messages.some(
-            (message) => message.id === id && message.turnId === turnId && isAgentAnswer(message),
-          ),
-      )
-    ) {
-      stopSpeaking();
+    if (turnId && spokenTurn?.turnId === turnId && readIds.length === 0) {
+      const latest = active ? undefined : latestTurnAnswer(conversation.messages, turnId);
+      const answer = latest && isAgentAnswer(latest) && latest.status !== "streaming" ? latest : null;
+      if (readSpokenTurn(spokenTurn, answer)) {
+        if (answer || active || latest) forgetGrace(current);
+        else waitForAnswer(current);
+        return;
+      }
+      if (active && !spokenTurn.broken) {
+        forgetGrace(current);
+        return;
+      }
+    }
+    const provider = input().provider;
+    const becameStep = readIds.some(
+      (id) =>
+        !readUpdates?.ids.has(id) &&
+        !conversation.messages.some(
+          (message) =>
+            message.id === id &&
+            message.turnId === turnId &&
+            (isAgentAnswer(message) || isProgressUpdate(message, turnId, provider)),
+        ),
+    );
+    if (held && !becameStep) continueHeldReply(conversation.messages);
+    else if (becameStep && !held) {
+      holdReply();
       if (phase === "speaking") {
         setPhase("thinking");
         setCaption("");
       }
     }
     const answer = turnId ? latestTurnAnswer(conversation.messages, turnId) : undefined;
-    const provider = input().provider;
     if (turnId && readUpdates?.turnId !== turnId) readUpdates = { turnId, ids: new Set() };
     for (const update of conversation.messages)
-      if (
-        turnId &&
-        readUpdates &&
-        update.turnId === turnId &&
-        update.author === "assistant" &&
-        update.itemType === "commentary" &&
-        update.status === "completed" &&
-        update.text.trim() &&
-        !readTexts.has(update.id) &&
-        !readUpdates.ids.has(update.id) &&
-        isProgressBubbleItemId(update.id, provider)
-      ) {
+      if (turnId && readUpdates && !readUpdates.ids.has(update.id) && isProgressUpdate(update, turnId, provider)) {
         readUpdates.ids.add(update.id);
         readAnswer(update, false, true);
       }
     if (answer && (answer.status === "streaming" || answer.status === "completed")) {
-      current.endedAt = null;
-      if (graceTimer) clearTimeout(graceTimer);
-      graceTimer = null;
-      readAnswer(answer, answer.status === "completed" && !active);
+      forgetGrace(current);
+      readAnswer(answer, answer.status === "completed" && !active, answer.status === "completed");
       return;
     }
     if (answer) {
@@ -599,11 +954,13 @@ function createController({
       return;
     }
     if (!turnId || active) {
-      current.endedAt = null;
-      if (graceTimer) clearTimeout(graceTimer);
-      graceTimer = null;
+      forgetGrace(current);
       return;
     }
+    waitForAnswer(current);
+  }
+
+  function waitForAnswer(current: PendingReply): void {
     if (current.endedAt !== null) return;
     current.endedAt = Date.now();
     const own = generation;
@@ -612,9 +969,19 @@ function createController({
     }, REPLY_GRACE_MS);
   }
 
+  function forgetGrace(current: PendingReply): void {
+    current.endedAt = null;
+    if (graceTimer) clearTimeout(graceTimer);
+    graceTimer = null;
+  }
+
   function recognizerPhase(next: VoiceDictation["phase"]): void {
     const before = previousRecognizerPhase;
     previousRecognizerPhase = next;
+    if (next === "idle") {
+      quietStop = false;
+      if (late) followWithoutLateWords(late);
+    }
     if (next === "listening") {
       sessionListened = true;
       listeningSince ??= performance.now();
@@ -671,7 +1038,7 @@ function createController({
   }
 
   function connection(online: boolean): void {
-    if (!open || exiting) return;
+    if (!open || exiting || goodbyeTimer) return;
     if (!online && phase !== "offline") {
       drop();
       dictation()?.cancel();
@@ -685,13 +1052,44 @@ function createController({
   }
 
   function closed(): void {
+    if (closeTimer) clearTimeout(closeTimer);
+    closeTimer = null;
+    if (!exiting) return;
+    forgetLateWords();
     open = false;
     exiting = false;
     setState(() => CLOSED);
   }
 
+  function end(): void {
+    if (!open || exiting) return;
+    exiting = true;
+    drop();
+    dictation()?.cancel();
+    if (cueStarted && voiceCuesOn()) void playVoiceCue("end", "separate");
+    update({ exit: "cancel" });
+    void haptics.selection();
+    mobileAnalytics.track("voice_conversation_action", {
+      action: "end",
+      server_kind: "remote",
+      result: "succeeded",
+      duration_ms: performance.now() - startedAt,
+      turn_count: turns,
+    });
+    closeTimer = setTimeout(closed, CLOSE_LIMIT_MS);
+    presence.set(
+      withTiming(0, PRESENCE_CLOSE, (finished) => {
+        if (finished) scheduleOnRN(closed);
+      }),
+    );
+  }
+
   return {
-    hear(text: string): void {
+    hear(text: string, settled?: boolean): void {
+      if (late && open && !exiting && phase === "thinking") {
+        hearLateWords(late, text, settled);
+        return;
+      }
       if (interruption) {
         if (interruptsReply(text, interruption.reply)) acceptInterruption(text);
         return;
@@ -699,30 +1097,39 @@ function createController({
       if (!open || (phase !== "listening" && phase !== "sending")) return;
       const changed = text.trim() !== heard.trim();
       heard = text;
+      heardSettled = settled;
       update({ caption: text });
-      if (phase === "sending" || !changed) return;
+      if (phase === "sending" || (!changed && !settled)) return;
       const now = performance.now();
+      if (changed) heardChangedAt = now;
       if (text.trim()) heardAt ??= now;
-      if (hearsVoice()) {
-        checkTurnEnd(now);
-        return;
-      }
-      if (pauseTimer) clearTimeout(pauseTimer);
-      pauseTimer = text.trim() ? setTimeout(endTurn, turnEndSilence()) : null;
+      if (changed) waitForPause(text);
       checkTurnEnd(now);
     },
     voice(speaking: boolean): void {
+      if (late && open && !exiting && !muted && phase === "thinking") {
+        if (!speaking || late.ending) return;
+        late.voiced += 1;
+        if (late.voiced === LATE_WORDS_VOICED_FRAMES) {
+          late.limit = performance.now() + MAX_TURN_MS;
+          if (reading) stopUnheardAnswer();
+        }
+        late.until = performance.now() + turnEndSilence();
+        waitForLateWords(late);
+        return;
+      }
       if (!open || exiting || muted || phase !== "listening" || interruption) return;
       const now = performance.now();
       if (speaking) {
         if (userSpokeAt === null) update({ spoke: true });
         userSpokeAt = now;
+        if (heardSettled) heardSettled = false;
       }
       checkTurnEnd(now);
     },
     interrupted(): void {
       if (!open || exiting || phase !== "speaking" || !watching || interruption) {
-        speechNative?.resumePlayback?.();
+        if (!held) speechNative?.resumePlayback();
         return;
       }
       watching = false;
@@ -730,10 +1137,16 @@ function createController({
       speechLevel.set(0);
       void haptics.impact("light");
       interruption = { reply: replyText(), timer: setTimeout(resumeReply, INTERRUPTION_CONFIRM_MS) };
-      if (!dictation()?.capture) speechNative?.cancelCapture?.();
+      if (!dictation()?.capture) speechNative?.cancelCapture();
       if (!dictation()?.start("")) resumeReply();
     },
     followReply,
+    spokenReply(event: SpokenReplyEvent): void {
+      if (!open || exiting) return;
+      spokenTurn = withSpokenReply(spokenTurn, event);
+      if (pending) forgetGrace(pending);
+      followReply();
+    },
     recognizerPhase,
     connection,
     start(): void {
@@ -744,6 +1157,7 @@ function createController({
       muted = false;
       cueStarted = false;
       cueDue = true;
+      prepareReplyVoice();
       startedAt = performance.now();
       turns = 0;
       setState(() => ({ ...CLOSED, open: true }));
@@ -764,12 +1178,14 @@ function createController({
       if (!open || exiting) return;
       setMuted(!muted);
       void haptics.selection();
+      if (muted && held) stopSpeaking();
       if (phase === "speaking") {
         if (muted) {
           if (interruption) resumeReply();
           stopWatching();
         } else watchForInterruption();
       }
+      if (muted) stopLateWords();
       if (phase !== "listening") return;
       if (muted) {
         generation += 1;
@@ -791,36 +1207,22 @@ function createController({
     },
     interrupt(): void {
       if (!open || exiting || (phase !== "thinking" && phase !== "speaking")) return;
+      if (goodbyeTimer) {
+        end();
+        return;
+      }
       void haptics.impact("light");
       listen();
       cueDue = false;
     },
-    end(): void {
-      if (!open || exiting) return;
-      exiting = true;
-      drop();
-      dictation()?.cancel();
-      if (cueStarted && voiceCuesOn()) void playVoiceCue("end", "separate");
-      update({ exit: "cancel" });
-      void haptics.selection();
-      mobileAnalytics.track("voice_conversation_action", {
-        action: "end",
-        server_kind: "remote",
-        result: "succeeded",
-        duration_ms: performance.now() - startedAt,
-        turn_count: turns,
-      });
-      presence.set(
-        withTiming(0, PRESENCE_CLOSE, (finished) => {
-          if (finished) scheduleOnRN(closed);
-        }),
-      );
-    },
+    end,
     dispose(): void {
+      if (closeTimer) clearTimeout(closeTimer);
       if (open) stopSpeaking();
       generation += 1;
       clearInterruption();
       clearTimers();
+      forgetLateWords();
       open = false;
     },
   };
