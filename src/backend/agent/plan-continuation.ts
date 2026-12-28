@@ -30,7 +30,6 @@ export interface FinishCheckPending {
   continuations: number;
   earlierGaps: readonly string[];
   replaces?: StepContinuationKind;
-  openStep?: string;
   openSteps?: readonly string[];
   elseStops?: true;
 }
@@ -696,13 +695,12 @@ export class PlanContinuation {
     const checkBefore = (replaces: StepContinuationKind, elseStops = false): FinishCheckPending => {
       const step = { replaces, ...(elseStops ? { elseStops: true as const } : {}) };
       this.#keep(key, { ...base, kind: "finishCheck", shown: this.#shown(count, idleTurns), ...step });
-      const openStep = open[0]?.text;
       return {
         kind: "check",
         continuations: count,
         earlierGaps,
         ...step,
-        ...(openStep === undefined ? {} : { openStep, openSteps: open.map((step) => step.text) }),
+        openSteps: open.map((step) => step.text),
       };
     };
     const stopUnlessUserMustAct = () => (input.checkPlan ? checkBefore("plan", true) : STOPPED);

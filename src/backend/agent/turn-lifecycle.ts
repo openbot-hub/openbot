@@ -2187,7 +2187,8 @@ export class TurnLifecycle {
     onlyStopsPlan: boolean,
     nextTurnWaits: () => boolean,
   ): Effect.Effect<FinishCheckOutcome> {
-    const { continuations, earlierGaps, openStep, openSteps = [] } = pending;
+    const { continuations, earlierGaps, openSteps = [] } = pending;
+    const openStep = openSteps[0];
     const check = this.#hooks.checkFinish;
     if (!check) return Effect.succeed(NO_VERDICT);
     const redact = (text: string) => redactText(this.#hooks.redactMcp(text));
