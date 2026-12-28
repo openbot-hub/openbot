@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "98d46d3ab519ff7792514bed9d3e9fe5560604ed900a8c5a55f17f58791a4264",
+  catalogSha256: "2eddab5ffe2d89c6c6dfd99c1ff0c43ace1977e6703bb0cd2cd95e768f7adbc4",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -152,6 +152,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "fellow", version: "1.0.0", featured: false },
     { slug: "fireflies", version: "1.0.0", featured: false },
     { slug: "floot", version: "1.0.0", featured: false },
+    { slug: "fluence", version: "1.0.0", featured: false },
     { slug: "folk", version: "1.0.0", featured: false },
     { slug: "freee", version: "1.0.0", featured: false },
     { slug: "futu", version: "1.0.0", featured: false },
@@ -5157,6 +5158,57 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://floot.com",
     privacyPolicyUrl: "https://floot.com/privacy",
     termsUrl: "https://floot.com/terms",
+    skills: [],
+  },
+  fluence: {
+    slug: "fluence",
+    name: "Fluence",
+    tagline: "GPU cloud and VMs",
+    description:
+      "Fluence lets agents find GPU offers and manage GPU instances, virtual machines, and volumes in the account of the connected user. Each user connects with an API key from their own Fluence account. Agents can do what the key allows, which can include creating resources that use account balance and deleting them.",
+    category: "coding",
+    creatorName: "Fluence",
+    iconUrl: "https://raw.githubusercontent.com/fluencelabs/fluence-plugins/main/assets/fluence-icon.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-gpu-offers", text: "What are the cheapest on-demand RTX 5090 offers right now?" },
+      { id: "prompt-running-instances", text: "List my running instances and their GPU types." },
+      { id: "prompt-volumes", text: "Which volumes do I have, and in which regions?" },
+    ],
+    apps: [
+      {
+        id: "app-fluence-mcp",
+        name: "Fluence",
+        description:
+          "GPU offers, GPU instances, virtual machines, and volumes, over Fluence's MCP server with an API key.",
+        iconUrl: "https://raw.githubusercontent.com/fluencelabs/fluence-plugins/main/assets/fluence-icon.png",
+        server: {
+          name: "fluence",
+          transport: "http",
+          url: "https://api.fluence.dev/mcp",
+          auth: [
+            {
+              id: "fluence-key",
+              kind: "key",
+              label: "API key",
+              fields: [
+                {
+                  id: "api-key",
+                  label: "API key",
+                  header: "X-API-KEY",
+                  hint: "In the Fluence console, create an API key.",
+                },
+              ],
+              docsUrl: "https://console.fluence.ai",
+              docsLabel: "Create a key",
+            },
+          ],
+        },
+      },
+    ],
+    websiteUrl: "https://fluence.ai",
+    privacyPolicyUrl: "https://console.fluence.ai/files/FLUENCE_PRIVACY_POLICY.pdf",
+    termsUrl: "https://console.fluence.ai/files/FLUENCE_TERMS_OF_SERVICE.pdf",
     skills: [],
   },
   folk: {
