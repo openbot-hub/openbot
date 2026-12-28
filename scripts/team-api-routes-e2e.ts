@@ -25,6 +25,7 @@ import type { CreditMediaModel } from "@openbot/contracts/credit-media";
 import { FEEDBACK_CHECK_CAPABILITY, feedbackChatPath } from "@openbot/contracts/feedback";
 import { defaultFollowUpPreferences } from "@openbot/contracts/follow-up-preferences";
 import { GAME_STUDIO_PROFILE, type StudioShareInput } from "@openbot/contracts/game-studio";
+import type { StudioAppInput, StudioAppResult } from "@openbot/contracts/studio-apps";
 import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   AGENT_TEMPLATE_LIMITS,
@@ -385,6 +386,7 @@ import {
 } from "@openbot/contracts/team-protocol/app-studio-setting-v1";
 import { STUDIO_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/studio-history-v1";
 import { STUDIO_SHARE_CAPABILITY, STUDIO_SHARE_CODEC, STUDIO_SHARE_ROUTE } from "@openbot/contracts/team-protocol/studio-share-v1";
+import { STUDIO_APPS_CAPABILITY, STUDIO_APPS_CODEC, STUDIO_APPS_ROUTE } from "@openbot/contracts/team-protocol/studio-apps-v1";
 import { SYNC_CAPABILITY } from "@openbot/contracts/team-protocol/sync-v1";
 import {
   BACKGROUND_COMPACTION_CAPABILITY,
@@ -17255,6 +17257,99 @@ try {
           { kind: "stop", agentId: "agent-ada" },
         ]),
       [shared, stopped, wrongKind, unknownGame, older, viewer, viewerStatus].map(summary),
+    );
+  }
+
+  {
+    const setup = { token: bobToken, protocol: TEAM_PROTOCOL_V10, capabilities: [] };
+    const asked: StudioAppInput[] = [];
+    const answers: Extract<StudioAppResult, { kind: "answers" }> = {
+      kind: "answers",
+      answers: [{ id: "answer-1", at: 1_800_000_000_000, form: "main", test: false, fields: { Name: "Ola" } }],
+      next: null,
+      total: 1,
+      stale: false,
+    };
+    const results: Record<StudioAppInput["kind"], StudioAppResult> = {
+      read: { kind: "saved", text: '{"habits":["Water"]}', next: null, revision: 3 },
+      overview: { kind: "overview", answers: 1, canChange: true },
+      write: { kind: "written" },
+      clear: { kind: "written" },
+      answers,
+      answer: { kind: "written" },
+      "clear-answers": { kind: "written" },
+      remix: { kind: "remix", allowed: true },
+      copy: { kind: "copied", name: "Duck Hop" },
+    };
+    fakeAgents.studioApp = (input) => {
+      asked.push(input);
+      return Effect.succeed(results[input.kind]);
+    };
+    const agentId = "agent-ada";
+    const inputs: StudioAppInput[] = [
+      { kind: "read", agentId, from: 0 },
+      { kind: "answers", agentId, from: 0 },
+      { kind: "overview", agentId },
+      { kind: "write", agentId, id: "save-1", part: 0, last: true, text: "{}" },
+      { kind: "clear", agentId },
+      { kind: "answer", agentId, form: "main", fields: { Name: "Ola" } },
+      { kind: "clear-answers", agentId },
+      { kind: "remix", agentId, allow: true },
+      { kind: "copy", agentId, url: "https://duck-hop.openbot.site/" },
+    ];
+    const post = (json: StudioAppInput | Record<string, unknown>) =>
+      call("POST", STUDIO_APPS_ROUTE, { ...setup, json: { ...json } });
+    accessLevels = { revision: 11, everyone: { [agentId]: "chat" }, roles: [] };
+    const chatting = [];
+    for (const input of inputs) chatting.push(await post(input));
+    const reached = asked.splice(0);
+    const refused = [
+      await post({ kind: "copy", agentId }),
+      await post({ kind: "publish", agentId }),
+      await post({ kind: "read", agentId: "agent-that-is-gone", from: 0 }),
+    ];
+    const refusedReached = asked.splice(0);
+    const advertised = field((await call("GET", TEAM_API_ROUTES.compatibility, setup)).body, "capabilities");
+    accessLevels = { revision: 12, everyone: { [agentId]: "view" }, roles: [] };
+    const viewing = [];
+    for (const input of inputs) viewing.push(await post(input));
+    const viewed = asked.splice(0);
+    accessLevels = { revision: 13, everyone: {}, roles: [] };
+    delete fakeAgents.studioApp;
+    check(
+      "a member who can chat with an app saves its data, reads its answers, lets people copy it and makes a copy",
+      chatting.every(
+        ({ status, body }, index) =>
+          status === 200 &&
+          isDeepStrictEqual(body, results[inputs[index]?.kind ?? "clear"]) &&
+          STUDIO_APPS_CODEC.response(200, body) !== undefined,
+      ) && isDeepStrictEqual(reached, inputs),
+      chatting.map(summary),
+    );
+    check(
+      "a member who can only view an app reads its data and answers, learns that it cannot change it, and changes nothing",
+      isDeepStrictEqual(
+        viewing.map(({ status }) => status),
+        [200, 200, 200, 200, 403, 200, 403, 403, 403],
+      ) &&
+        isDeepStrictEqual(viewing[2]?.body, { kind: "overview", answers: 1, canChange: false }) &&
+        [viewing[3], viewing[5]].every((saved) => isDeepStrictEqual(saved?.body, { kind: "unavailable" })) &&
+        isDeepStrictEqual(viewed, inputs.slice(0, 3)),
+      viewing.map(summary),
+    );
+    check(
+      "a wrong app request and an unknown app are refused before the host does anything",
+      isDeepStrictEqual(
+        refused.map(({ status }) => status),
+        [400, 400, 404],
+      ) && refusedReached.length === 0,
+      refused.map(summary),
+    );
+    check(
+      "the host advertises studio-apps-v1, and a client does not send it back",
+      list(advertised).includes(STUDIO_APPS_CAPABILITY) &&
+        !teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10).some((capability) => capability === STUDIO_APPS_CAPABILITY),
+      [advertised],
     );
   }
 

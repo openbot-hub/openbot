@@ -340,12 +340,20 @@ export function requireVisibleBodyAgent(body: DynamicRecord, hiddenAgentIds: Rea
   }
 }
 
+export function hasAgentLevel(
+  context: Pick<TeamApiRequestContext, "agentLevel">,
+  agentId: string,
+  required: Exclude<AgentAccessLevel, "none">,
+): boolean {
+  return agentAccessRank(context.agentLevel(agentId)) >= agentAccessRank(required);
+}
+
 export function requireAgentLevel(
   context: Pick<TeamApiRequestContext, "agentLevel">,
   agentId: string,
   required: Exclude<AgentAccessLevel, "none">,
 ): void {
-  if (agentAccessRank(context.agentLevel(agentId)) >= agentAccessRank(required)) return;
+  if (hasAgentLevel(context, agentId, required)) return;
   throw new HttpError(
     403,
     sourceText(required === "manage" ? "error.team.agentManageDenied" : "error.team.agentViewOnly"),

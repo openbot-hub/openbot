@@ -18,6 +18,7 @@ export interface DuplicationHooks {
   hasAttentionFor(agentId: string): boolean;
   scheduleDrain(agentId: string): void;
   keepApprovals(sourceAgentId: string, copyId: string): Effect.Effect<void, AgentDuplicationFailed>;
+  keepStudioCopy(sourceAgentId: string, copyId: string): Effect.Effect<void, AgentDuplicationFailed>;
   routinesDuplicated(copies: ReadonlyMap<string, { id: string }>): void;
 }
 
@@ -93,6 +94,7 @@ export class DuplicationGate {
         this.#pendingOperations.set(copied.id, { operationId, sourceAgentId });
       });
       yield* this.#hooks.keepApprovals(sourceAgentId, copied.id);
+      yield* this.#hooks.keepStudioCopy(sourceAgentId, copied.id);
       yield* duplicationStep(() => {
         this.#assertSourceUnchanged(sourceAgentId, signature);
         this.#memories.duplicate(sourceAgentId, copied.id);

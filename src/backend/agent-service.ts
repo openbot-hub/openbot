@@ -253,6 +253,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { OUTLOOK_MAIL_MCP_URL } from "@openbot/contracts/outlook-mcp";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
+import type { StudioAppInput, StudioAppResult } from "@openbot/contracts/studio-apps";
 import { AGENT_THREAD_READS_LIMIT } from "@openbot/contracts/team-protocol/agent-thread-reads-v1";
 import type { AttentionQueueItem } from "@openbot/contracts/team-protocol/attention-queue-v1";
 import { browserPermissionRequests } from "@openbot/contracts/team-protocol/browser-permissions-v1";
@@ -608,6 +609,7 @@ import { type FollowUpModel, followUpComposer, followUpFailureReason, followUpRe
 import { FollowUps } from "./follow-ups/service";
 import type { FollowUpSources } from "./follow-ups/sources";
 import { GMAIL_MCP_URL } from "./gmail-drafts";
+import { holdsOnlyInstalledSkills } from "./home-skills";
 import { type HostMemory, lowMemoryStopText } from "./host-memory";
 import type { SignInRegion } from "./kimi-region";
 import type { LeftAgentFolder } from "./left-agent-folders";
@@ -988,7 +990,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #pendingUserSends = new Map<string, Deferred.Deferred<QueuedMessageReceipt, AgentLifecycleFailed>>();
   readonly #pendingTaskStarts = new Map<string, Deferred.Deferred<AgentTask, AgentLifecycleFailed>>();
   readonly #pendingAgentCreates = new Map<string, Deferred.Deferred<AgentSummary, AgentLifecycleFailed>>();
-  readonly #quietAgentCreates = new Map<string, { agentId: string; createdAt: number }>();
+  readonly #quietAgentCreates = new Map<string, { agentId: string; creatorId: string | null; createdAt: number }>();
+  readonly #copyingStudioApps = new Set<string>();
   readonly #store: AgentStore;
   readonly #mailbox: MailboxStore;
   readonly #browser: AgentBrowserHost;
@@ -2268,13 +2271,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       hooks: {
         emit: (event) => this.#emit(event),
         listAgents: () => this.listAgents(),
-        deleteAgentData: (agent) => this.#removal.deleteUncommittedCopy(agent).pipe(toAgentDuplicationFailed),
+        deleteAgentData: (agent) =>
+          this.#removal
+            .deleteUncommittedCopy(agent)
+            .pipe(toAgentDuplicationFailed, Effect.andThen(this.#removeSharedStudioApp(agent.id))),
         hasAttentionFor: (agentId) => this.#attention.hasAttentionFor(agentId),
         scheduleDrain: (agentId) => this.#drain.scheduleDrain(agentId),
         keepApprovals: (sourceAgentId, copyId) =>
           keepTeammateApprovals(approvalAutomation ?? NO_APPROVAL_AUTOMATION, sourceAgentId, copyId).pipe(
             toAgentDuplicationFailed,
           ),
+        keepStudioCopy: (sourceAgentId, copyId) =>
+          this.copiedStudioApp(sourceAgentId) && this.#studioShare
+            ? this.#studioShare.markCopied(copyId).pipe(toAgentDuplicationFailed)
+            : Effect.void,
         routinesDuplicated: (copies) => this.#routineModels.duplicate(copies),
       },
     });
@@ -3609,6 +3619,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       visualPreview: options.visualPreview,
       gamePlaytest: options.gamePlaytest,
       gameBuild: options.gameBuild,
+      studioShare,
       remoteChatContent: options.remoteChatContent,
       setCommitCoAuthor: options.setCommitCoAuthor,
       screenCapture: options.screenCapture,
@@ -5737,7 +5748,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           yield* this.#store.studioHistory.save(agent.id, "after");
         }
         if (input.quietStart || input.starter) {
-          if (idempotencyKey) this.#quietAgentCreates.set(idempotencyKey, { agentId: agent.id, createdAt: Date.now() });
+          if (idempotencyKey)
+            this.#quietAgentCreates.set(idempotencyKey, {
+              agentId: agent.id,
+              creatorId: sender && !("agentId" in sender) ? sender.id : null,
+              createdAt: Date.now(),
+            });
           this.#emit({ type: "agents-changed", agents: this.listAgents() });
           return this.#store.get(agent.id) ?? agent;
         }
@@ -7735,6 +7751,92 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (input.kind === "share" && this.#studioBusy(agent.id))
       return Effect.succeed({ kind: "refused", problem: "busy" });
     return this.#studioShare.request(input, agent);
+  }
+
+  studioApp(
+    input: StudioAppInput,
+    sender?: ConversationMessageSender,
+  ): Effect.Effect<StudioAppResult, { readonly cause: unknown }> {
+    const agent = this.#store.get(input.agentId);
+    if (!agent || !isStudioProject(agent)) return Effect.succeed({ kind: "unavailable" });
+    if (input.kind === "remix") return this.#studioRemix(agent.id, input.allow);
+    if (input.kind === "copy") return this.#copyIntoStudioProject(agent, input.url, sender);
+    const answer = this.#store.studioAppData.request(input);
+    const opensAnswers = input.kind === "overview" || (input.kind === "answers" && input.from === 0);
+    if (!this.#studioShare || !(opensAnswers || input.kind === "clear-answers")) return answer;
+    return this.#studioShare.collectAnswers(agent.id).pipe(
+      Effect.forkIn(this.#scope),
+      Effect.flatMap(Fiber.join),
+      Effect.timeoutOrElse({ duration: ANSWERS_WAIT_MS, orElse: () => Effect.succeed(false) }),
+      Effect.flatMap((reached) =>
+        !reached && input.kind === "clear-answers"
+          ? Effect.succeed<StudioAppResult>({ kind: "unavailable" })
+          : answer.pipe(Effect.map((result) => (result.kind === "answers" ? { ...result, stale: !reached } : result))),
+      ),
+    );
+  }
+
+  #studioRemix(agentId: string, allow: boolean | null): Effect.Effect<StudioAppResult, { readonly cause: unknown }> {
+    const share = this.#studioShare;
+    if (!share) return Effect.succeed({ kind: "unavailable" });
+    const change = allow === null ? Effect.void : share.allowRemix(agentId, allow);
+    return change.pipe(Effect.map(() => ({ kind: "remix", allowed: share.allowsRemix(agentId) })));
+  }
+
+  #copyIntoStudioProject(
+    agent: AgentSummary,
+    url: string,
+    sender: ConversationMessageSender | undefined,
+  ): Effect.Effect<StudioAppResult, { readonly cause: unknown }> {
+    return Effect.suspend(() => {
+      if (this.#copyingStudioApps.has(agent.id)) return Effect.succeed({ kind: "not-copied", problem: "failed" });
+      this.#copyingStudioApps.add(agent.id);
+      return this.#copyStudioApp(agent, url, sender).pipe(
+        Effect.ensuring(Effect.sync(() => this.#copyingStudioApps.delete(agent.id))),
+      );
+    });
+  }
+
+  #madeStudioProject(agentId: string, sender: ConversationMessageSender | undefined): boolean {
+    if (!sender) return true;
+    return [...this.#quietAgentCreates.values()].some(
+      (created) => created.agentId === agentId && created.creatorId === sender.id,
+    );
+  }
+
+  readonly #copyStudioApp = Effect.fn("AgentService.copyStudioApp")(function* (
+    this: AgentService,
+    agent: AgentSummary,
+    url: string,
+    sender: ConversationMessageSender | undefined,
+  ): Effect.fn.Return<StudioAppResult, { readonly cause: unknown }> {
+    if (!this.#studioShare) return { kind: "unavailable" };
+    if (this.#studioBusy(agent.id)) return { kind: "not-copied", problem: "failed" };
+    const copied = yield* this.#studioShare.copy(url, agent, { godot: !!this.#gameBuild?.godot });
+    if (copied.kind === "not-copied") {
+      if (this.#madeStudioProject(agent.id, sender) && (yield* this.#isUnusedStudioProject(agent)))
+        yield* this.#deleteAgentAndPlaces(agent.id).pipe(Effect.ignore);
+      return copied;
+    }
+    const finish = this.#finishGame(agent);
+    if (this.#gameBuild?.ready(gameProject(agent)) === false)
+      Effect.runFork(finish.pipe(Effect.ignore, Effect.forkIn(this.#scope)));
+    else yield* finish;
+    return copied;
+  });
+
+  #isUnusedStudioProject({ id, workspacePath }: AgentSummary): Effect.Effect<boolean> {
+    return Effect.suspend(() =>
+      this.#mailbox.hasConversationActivity(id) ||
+      this.#routines.listFor(id).length ||
+      this.#memories.listFor(id).length
+        ? Effect.succeed(false)
+        : Effect.promise(() => holdsOnlyInstalledSkills(workspacePath).catch(() => false)),
+    );
+  }
+
+  copiedStudioApp(agentId: string): boolean {
+    return !!this.#studioShare?.isCopied(agentId);
   }
 
   readonly finishStudioGame = Effect.fn("AgentService.finishStudioGame")(function* (
@@ -12956,6 +13058,7 @@ export class AgentLifecycleFailed extends Schema.TaggedError<AgentLifecycleFaile
 const ENSURE_MESSAGE_PROVIDER = "ensure message provider";
 const POOL_READ_INTERVAL_MS = 4 * 60_000;
 const PROVIDER_ACCOUNT_REMOVAL_POLL_MS = 1_000;
+const ANSWERS_WAIT_MS = 8_000;
 
 type ModelMove =
   | "return"

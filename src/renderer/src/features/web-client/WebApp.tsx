@@ -53,6 +53,7 @@ import { clearStoredComposerDrafts } from "../conversation/composer-draft-storag
 import { clearSavedSends } from "../conversation/stores/pending-send-storage";
 import { clearStorageUsageCache } from "../files/storage-usage";
 import { forgetFirstRun } from "../first-morning/first-morning-store";
+import { forgetUnsavedAppData } from "../game-studio/studio-app-data";
 import { AnalyticsConsentRow, ConsentNotice } from "../onboarding/AnalyticsConsent";
 import { createOnboardingTeam, onboardingSessionSeed } from "../onboarding/onboarding-avatars";
 import { SignInScene } from "../onboarding/SignInScene";
@@ -356,6 +357,7 @@ function WebAppContent() {
     if (ended) {
       clearStoredComposerDrafts();
       clearSavedSends();
+      forgetUnsavedAppData();
       clearServerLastOnline();
       forgetFirstRun();
       clearStoredQueueEdit();

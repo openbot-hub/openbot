@@ -117,3 +117,5 @@ export const AVATAR_IMAGE_LIMITS = {
   storedBytes: 512 * 1024,
   outputPixels: 512,
 } as const;
+
+export const PAGE_FILE_LIMIT = 24 * 1_024 * 1_024;

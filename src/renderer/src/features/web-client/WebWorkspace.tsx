@@ -4667,6 +4667,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 states={studioProjectStates()}
                                 port={webStudioProjectPort(
                                   workspace,
+                                  serverId,
                                   mediaApproval,
                                   (agentId) => controller.promptSuggestions[composerDraftKey({ agentId, serverId })],
                                   (id) =>

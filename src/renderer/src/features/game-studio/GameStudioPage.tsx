@@ -100,6 +100,8 @@ export function GameStudioPage(props: { serverId: string }) {
       studioLimit(turns.usageLimits(), id, () => limitAsk(agents.studioProjects().find((agent) => agent.id === id))),
     history: (input) => localGameStudio().history(input, props.serverId),
     share: (input) => localGameStudio().share(input, props.serverId),
+    app: (input) => localGameStudio().app(input, props.serverId),
+    capture: (area) => localGameStudio().capture(area),
     changeModel: (id, choice) => agents.updateAgent(id, choice),
     get speed() {
       return speed();
