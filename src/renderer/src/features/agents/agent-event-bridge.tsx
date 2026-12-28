@@ -81,7 +81,6 @@ import { createAgentEventSounds } from "./agent-event-sounds";
 import {
   attentionAgentId,
   attentionEventKey,
-  attentionKey,
   keepEqualList,
   keepEqualRecord,
   reconcileAttentionApprovals,
@@ -402,7 +401,6 @@ export function AgentEventBridge() {
         return;
       case "turn-completed": {
         completedTurnByAgent.set(event.agentId, event.turnId);
-        if (promptListRead !== "idle") endedDuringPromptListRead.add(`turn:${event.turnId}`);
         const bannerKey = composerDraftKey({ agentId: event.agentId, serverId: activeServerId() });
         errorBanners.clearAtTurnEnd(
           bannerKey,
@@ -433,21 +431,6 @@ export function AgentEventBridge() {
           if (!snapshot) return current;
           const next = queueAfterTurnCompleted(snapshot, event.turnId);
           return next === snapshot ? current : { ...current, [event.agentId]: next };
-        });
-        setPendingPrompts((current) => {
-          const key = attentionKey(event.agentId, event.threadId);
-          const pending = current[key];
-          const submittedRequestKey = submittedPromptRequests()[event.agentId];
-          if (
-            pending?.type === "browser-takeover-requested" ||
-            (pending?.type === "prompt" &&
-              (pending.detached ||
-                activeServerId() !== LOCAL_SERVER_ID ||
-                promptRequestKey(pending.turnId, pending.requestId) === submittedRequestKey))
-          ) {
-            return current;
-          }
-          return pending ? withoutAttention(current, (candidate) => attentionEventKey(candidate) === key) : current;
         });
         setApprovals((current) =>
           current.filter(
@@ -484,7 +467,7 @@ export function AgentEventBridge() {
         return;
       case "agent-input-resolved":
         if (event.kind === "prompt") {
-          if (promptListRead !== "idle") endedDuringPromptListRead.add(`request:${event.requestId}`);
+          if (promptListRead !== "idle") endedDuringPromptListRead.add(String(event.requestId));
           settleTypedAnswers((request) => request.requestId === String(event.requestId));
           setPendingPrompts((current) =>
             withoutAttention(
@@ -668,16 +651,11 @@ export function AgentEventBridge() {
     askedDuringPromptListRead.clear();
     const scope = promptListScope;
     const serverId = activeServerId();
-    const local = serverId === LOCAL_SERVER_ID;
     void agentsPort()
       .agent.listPendingPrompts(serverId)
       .then((prompts) => {
         if (scope !== promptListScope || serverId !== activeServerId()) return;
-        const open = prompts.filter(
-          (prompt) =>
-            !endedDuringPromptListRead.has(`request:${prompt.requestId}`) &&
-            (!local || prompt.detached === true || !endedDuringPromptListRead.has(`turn:${prompt.turnId}`)),
-        );
+        const open = prompts.filter((prompt) => !endedDuringPromptListRead.has(String(prompt.requestId)));
         flush(() =>
           setPendingPrompts((pending) =>
             withListedPrompts(pending, open, submittedPromptRequests(), askedDuringPromptListRead),
