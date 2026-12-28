@@ -71,6 +71,7 @@ export const messages = {
   "workflow.node.stop": "Arrêter",
   "workflow.node.retry": "Réessayer",
   "workflow.node.failed": "Échec",
+  "workflow.node.failedAttempt": "Échec · tentative {attempt}",
   "workflow.node.runTime": "{seconds} s",
   "workflow.node.name": "Nom de l’étape",
   "workflow.node.stepsDone": { one: "{count} étape faite", other: "{count} étapes faites" },
@@ -80,6 +81,9 @@ export const messages = {
   "workflow.node.result.title": "Résultat",
   "workflow.node.result.copy": "Copier le résultat",
   "workflow.node.result.empty": "Aucune sortie",
+  "workflow.node.startWait.retry": "{provider} n’a pas démarré. OpenBot réessaiera à {time}.",
+  "workflow.node.startWait.notReady":
+    "{provider} n’est pas prêt. Cette étape commence quand {provider} est prêt. Pour vérifier, ouvrez Fournisseurs sur l’ordinateur qui exécute OpenBot.",
   "workflow.node.result.inputShortened": "L’entrée était trop longue. Cette étape ne l’a pas reçue en entier.",
   "workflow.node.result.yes": "Oui",
   "workflow.node.result.no": "Non",
@@ -113,6 +117,7 @@ export const messages = {
   "workflow.agent.run": "Lancer l’étape",
   "workflow.agent.task": "Tâche",
   "workflow.agent.taskPlaceholder": "Dites à l’agent quoi faire",
+  "workflow.agent.runInThread": "Exécuter dans un fil séparé",
   "workflow.agent.pill": "Agent : {name}",
   "workflow.agent.choose": "Choisir un agent",
   "workflow.agent.removed": "Agent supprimé",
@@ -686,6 +691,7 @@ export const messages = {
   "workflow.runs.cancelConfirm": "Annuler",
   "workflow.runs.stopRun": "Arrêter {item}",
   "workflow.runs.retryRun": "Réessayer {item}",
+  "workflow.runs.retriedAt": "Réessayé · {time}",
   "workflow.runs.removeQueued": "Retirer {item}",
   "workflow.runs.next": "Suivant",
   "workflow.runs.stopped": "Arrêté",
@@ -798,6 +804,8 @@ export const messages = {
   "workflow.builder.change.linked": "Relié",
   "workflow.page.failed": "OpenBot n’a pas pu effectuer cette action. Réessayez.",
   "workflow.page.needsNewerApp":
-    "Ce workflow contient des étapes d’une version plus récente d’OpenBot. Mettez OpenBot à jour pour le modifier.",
+    "Ce workflow contient des étapes d’une version plus récente d’OpenBot. Mettez à jour l’app OpenBot sur cet ordinateur pour le modifier.",
+  "workflow.page.needsReload":
+    "Ce workflow contient des étapes d’une version plus récente d’OpenBot. Rechargez cette page pour le modifier.",
   "workflow.page.manageOnly": "Pour modifier ce workflow, il vous faut l’accès Gérer sur chacun de ses agents.",
 } as const satisfies PartialTranslation<typeof source>;

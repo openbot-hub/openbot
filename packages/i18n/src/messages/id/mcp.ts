@@ -30,6 +30,7 @@ export const messages = {
   "mcp.signIn.pageDescription": "Halaman ini terbuka di browser di {host}. Masuk di sini.",
   "mcp.signIn.copyHint": "Jika halaman tidak dimuat, salin tautan dan buka di browser lain.",
   "mcp.signIn.copyLink": "Salin tautan",
+  "mcp.signIn.otherDevice": "Masuk di perangkat lain?",
   "mcp.signIn.pasteHint":
     "Jika Anda masuk di perangkat lain, salin alamat yang ditampilkan browser setelah selesai, lalu tempel di sini.",
   "mcp.test.connected": { other: "Terhubung · {count} alat" },
@@ -110,11 +111,14 @@ export const messages = {
   "mcp.panel.useAddress": "Gunakan alamat ini",
   "mcp.panel.signInTo": "Masuk ke {name}",
   "mcp.panel.noSignInNeeded": "Anda tidak perlu masuk untuk menggunakan {name}. Layanan sudah siap digunakan.",
+  "mcp.panel.signInAppNeeded":
+    "Server masuk tidak dapat mendaftarkan OpenBot sebagai aplikasi. Untuk masuk, tambahkan aplikasi di bagian Aplikasi untuk masuk.",
+  "mcp.panel.signInAppNeededTools": {
+    other:
+      "Server merespons dan memiliki {count} alat. Server masuk tidak dapat mendaftarkan OpenBot sebagai aplikasi. Untuk masuk, tambahkan aplikasi di bagian Aplikasi untuk masuk.",
+  },
   "mcp.panel.signInWaiting": {
     other: "Selesaikan proses masuk di browser Anda. OpenBot berhenti menunggu setelah {count} menit.",
-  },
-  "mcp.panel.signInWaitingOn": {
-    other: "Membuka halaman masuk di {host}. OpenBot berhenti menunggu setelah {count} menit.",
   },
   "mcp.panel.addSignInApp": "Tambahkan aplikasi untuk masuk",
   "mcp.panel.appTitle": "Aplikasi untuk masuk",

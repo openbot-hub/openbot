@@ -1,12 +1,14 @@
 import type { AppTextKey, AppTranslate } from "@openbot/i18n";
-import { Button, Check, Copy, LabelTooltip, LabelTooltipTrigger, WrapText } from "@openbot/ui";
+import { Button, LabelTooltip, LabelTooltipTrigger, toast, WrapText } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { type ShjBuiltinLanguage, type ShjToken, tokenize } from "@speed-highlight/core";
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show, untrack } from "solid-js";
 import { ScrollEdges } from "../../components/ScrollEdges";
 import { observeNearScreen, observeOnScreen } from "../../on-screen";
 import { useText } from "../../text";
+import { CopyStateIcons } from "./CopyStateIcons";
 import { keepHighlightRanges, selectionEndsIn } from "./code-highlight-ranges";
+import { type SettledCode, settledCodeStart } from "./code-highlight-settled";
 
 export interface MessageCodeBlock {
   type: "code";
@@ -30,6 +32,7 @@ interface HighlightedCode {
   language: ShjBuiltinLanguage;
   lines: CodeLine[];
   restarts: boolean[];
+  settled?: SettledCode | undefined;
 }
 
 const LANGUAGE_ALIASES = new Map<string, ShjBuiltinLanguage>(
@@ -141,6 +144,7 @@ const LANGUAGE_LABELS: Partial<Record<ShjBuiltinLanguage, string>> = {
 
 export function CodeBlock(props: {
   block: MessageCodeBlock;
+  copyText?: (() => string) | undefined;
   document?: boolean | undefined;
   streaming?: boolean | undefined;
   previewTitle?: string | undefined;
@@ -227,12 +231,13 @@ export function CodeBlock(props: {
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(props.block.code);
+      await navigator.clipboard.writeText(props.copyText?.() ?? props.block.code);
       setCopied(true);
       if (copiedTimer) clearTimeout(copiedTimer);
       copiedTimer = setTimeout(() => setCopied(false), 1_500);
     } catch {
       setCopied(false);
+      toast.error(t("app.clipboard.copyFailed"));
     }
   };
 
@@ -311,14 +316,7 @@ export function CodeBlock(props: {
             aria-label={copied() ? t("chat.code.copied") : t("chat.code.copy")}
             onClick={() => void copy()}
           >
-            <span class="message-code-copy-icons" aria-hidden="true">
-              <span data-visible={!copied() ? "true" : undefined}>
-                <Copy />
-              </span>
-              <span data-visible={copied() ? "true" : undefined}>
-                <Check />
-              </span>
-            </span>
+            <CopyStateIcons copied={copied()} />
             <span>{copied() ? t("common.copied") : t("common.copy")}</span>
           </Button>
           {props.trailingActions}
@@ -407,6 +405,12 @@ function reusedCodeLines(code: string, highlightedLines: CodeLine[], current: Co
   });
 }
 
+function lineCount(code: string, end: number) {
+  let count = 0;
+  for (let start = 0; start < end; start = code.indexOf("\n", start) + 1) count += 1;
+  return count;
+}
+
 const EMBEDDING_LANGUAGES = new Set<ShjBuiltinLanguage>(["html", "md", "leanpub-md"]);
 
 async function highlightedCode(
@@ -436,8 +440,11 @@ async function highlightedCode(
       }
     }
   }
-  const whole = await tokenizedCode(code, language);
-  return { code, language, lines: whole?.lines ?? plainCodeLines(code), restarts: whole?.restarts ?? [] };
+  const settled = settledCodeStart(language, earlier, code);
+  const kept = earlier?.lines.slice(0, lineCount(code, settled.length)) ?? [];
+  const rest = await tokenizedCode(code.slice(settled.length), language);
+  if (!rest) return { code, language, lines: plainCodeLines(code), restarts: [] };
+  return { code, language, lines: [...kept, ...rest.lines], restarts: rest.restarts, settled };
 }
 
 async function tokenizedCode(

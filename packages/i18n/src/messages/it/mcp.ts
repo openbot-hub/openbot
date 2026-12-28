@@ -30,6 +30,7 @@ export const messages = {
   "mcp.signIn.pageDescription": "Questa pagina è aperta nel browser su {host}. Accedi da lì.",
   "mcp.signIn.copyHint": "Se la pagina non si carica, copia il link e aprilo in un altro browser.",
   "mcp.signIn.copyLink": "Copia link",
+  "mcp.signIn.otherDevice": "Accesso da un altro dispositivo?",
   "mcp.signIn.pasteHint":
     "Se accedi da un altro dispositivo, copia l'indirizzo che il suo browser mostra alla fine e incollalo qui.",
   "mcp.test.connected": {
@@ -114,15 +115,17 @@ export const messages = {
   "mcp.panel.useAddress": "Usa questo indirizzo",
   "mcp.panel.signInTo": "Accedi con {name}",
   "mcp.panel.noSignInNeeded": "{name} non richiede l’accesso. Funziona già.",
+  "mcp.panel.signInAppNeeded":
+    "Il server di accesso non può registrare OpenBot come app. Per accedere, aggiungi un’app di accesso nella sezione App per l’accesso.",
+  "mcp.panel.signInAppNeededTools": {
+    one: "Il server risponde e ha {count} tool. Il suo server di accesso non può registrare OpenBot come app. Per accedere, aggiungi un’app di accesso nella sezione App per l’accesso.",
+    other:
+      "Il server risponde e ha {count} tool. Il suo server di accesso non può registrare OpenBot come app. Per accedere, aggiungi un’app di accesso nella sezione App per l’accesso.",
+  },
   "mcp.panel.signInWaiting": {
     one: "Completa l’accesso nel browser. OpenBot smette di aspettare dopo {count} minuto.",
     many: "Completa l’accesso nel browser. OpenBot smette di aspettare dopo {count} di minuti.",
     other: "Completa l’accesso nel browser. OpenBot smette di aspettare dopo {count} minuti.",
-  },
-  "mcp.panel.signInWaitingOn": {
-    one: "Sto aprendo la pagina di accesso su {host}. OpenBot smette di attendere dopo {count} minuto.",
-    many: "Sto aprendo la pagina di accesso su {host}. OpenBot smette di attendere dopo {count} di minuti.",
-    other: "Sto aprendo la pagina di accesso su {host}. OpenBot smette di attendere dopo {count} minuti.",
   },
   "mcp.panel.addSignInApp": "Aggiungi un'app di accesso",
   "mcp.panel.appTitle": "App per l’accesso",

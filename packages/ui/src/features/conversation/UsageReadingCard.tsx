@@ -4,7 +4,7 @@ import { ChartArea } from "@openbot/ui";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { useText } from "../../text";
 import { AccountUsageWindowList } from "../account/AccountUsageDetails";
-import { accountUsageProviderRows, accountUsageRowKey } from "../account/account-usage-view";
+import { accountUsageProviderRows, accountUsageRowKey, accountUsageUnreadText } from "../account/account-usage-view";
 import { UiBlockCard } from "./ui-blocks/UiBlockCard";
 
 const CLOCK_INTERVAL_MS = 30_000;
@@ -42,11 +42,18 @@ export function UsageReadingCard(props: {
               <strong class="account-usage-provider-name" title={row().name}>
                 {row().name}
               </strong>
+              <Show when={row().sameAccountAs}>
+                {(earlier) => (
+                  <span class="account-usage-provider-meta usage-reading-same-account">
+                    {t("account.usage.sameAccount", { name: earlier() })}
+                  </span>
+                )}
+              </Show>
               <Show
                 when={row().windows.length > 0}
                 fallback={
                   <span class="account-usage-provider-meta usage-reading-unread">
-                    {row().readFailed ? t("account.usage.readFailed") : t("account.usage.notReported")}
+                    {accountUsageUnreadText(row(), t)}
                   </span>
                 }
               >

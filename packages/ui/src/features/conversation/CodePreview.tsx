@@ -26,9 +26,11 @@ type PreviewView = "preview" | "code";
 
 export function CodePreview(props: {
   block: MessageCodeBlock;
+  copyText?: (() => string) | undefined;
   document?: boolean | undefined;
   kind: CodePreviewKind;
   streaming?: boolean;
+  takeArrival?: (() => boolean) | undefined;
   onOpenLink: (url: string) => void;
   remoteContent?: boolean | undefined;
 }) {
@@ -111,7 +113,12 @@ export function CodePreview(props: {
                   </p>
                 }
               >
-                <Dynamic component={view()} spec={spec()} title={title()} />
+                <Dynamic
+                  component={view()}
+                  spec={spec()}
+                  title={title()}
+                  takeArrival={fill ? undefined : props.takeArrival}
+                />
               </Errored>
             )}
           </Show>
@@ -217,6 +224,7 @@ export function CodePreview(props: {
     >
       <CodeBlock
         block={props.block}
+        copyText={props.copyText}
         document={props.document}
         streaming={props.streaming}
         canWrap={!previewable() || view() === "code"}

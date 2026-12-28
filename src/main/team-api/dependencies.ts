@@ -12,6 +12,8 @@ import type {
   NotificationException,
   NotificationRules,
   RemoteControlAccess,
+  RemoteControlPolicy,
+  RemoteControlPolicySettings,
   RemoveNotificationExceptionInput,
   RoutineResultConnectionOption,
   RoutineResultDestination,
@@ -33,6 +35,7 @@ import type { TeamClientUseKind } from "@openbot/contracts/team-protocol/client-
 import type { WatchRelaySetup } from "@openbot/contracts/team-protocol/watch-relay-v1";
 import type { WorkflowSpotEvent } from "@openbot/contracts/team-protocol/workflow-presence-v1";
 import type { Logger } from "@openbot/logging";
+import type { HostLocalServer, HostLocalServerList } from "@openbot/team-client/team-admin-requests";
 import type { Effect } from "effect";
 import type { AgentService } from "../../backend/agent-service";
 import type { BrowserHost } from "../../backend/browser-host";
@@ -136,6 +139,19 @@ import type { WorkflowFileExporter } from "../workflow-file-export";
 import type { WorkflowFoldersService } from "../workflow-folders-service";
 import type { TeamApiGeminiLiveVoice } from "./route-gemini-live-voice";
 
+export type ChannelSettingsMethod =
+  | "listChannelMemories"
+  | "createChannelMemory"
+  | "updateChannelMemory"
+  | "deleteChannelMemory"
+  | "clearChannelMemories"
+  | "listChannelRoutines"
+  | "createChannelRoutine"
+  | "updateChannelRoutine"
+  | "deleteChannelRoutine"
+  | "testChannelRoutine"
+  | "listChannelRoutineRuns";
+
 type TeamApiAgentMethods = Pick<
   AgentService,
   | "preferredProvider"
@@ -143,6 +159,7 @@ type TeamApiAgentMethods = Pick<
   | "getStatus"
   | "getRuntimeSnapshot"
   | "getUsage"
+  | "refreshUsage"
   | "getAnalytics"
   | "getHostAnalytics"
   | "getMemberMessageStats"
@@ -173,23 +190,15 @@ type TeamApiAgentMethods = Pick<
   | "archiveMemory"
   | "restoreMemory"
   | "listRoutines"
+  | "listRoutineModels"
   | "mainChatRoutineIds"
+  | "setRoutineModel"
   | "createRoutine"
   | "updateRoutine"
   | "deleteRoutine"
   | "testRoutine"
   | "listRoutineRuns"
-  | "listChannelMemories"
-  | "createChannelMemory"
-  | "updateChannelMemory"
-  | "deleteChannelMemory"
-  | "clearChannelMemories"
-  | "listChannelRoutines"
-  | "createChannelRoutine"
-  | "updateChannelRoutine"
-  | "deleteChannelRoutine"
-  | "testChannelRoutine"
-  | "listChannelRoutineRuns"
+  | ChannelSettingsMethod
   | "setAvatar"
   | "resolveAvatar"
   | "readConversation"
@@ -250,6 +259,7 @@ type TeamApiAgentMethods = Pick<
 
 export type TeamApiAgents = TeamApiAgentMethods & {
   studioHistory?: AgentService["studioHistory"];
+  runningTurnSteps?: AgentService["runningTurnSteps"];
   studioShare?: AgentService["studioShare"];
   routineCalendarRows?: AgentService["routineCalendarRows"];
   followUps?: Pick<
@@ -303,9 +313,7 @@ export interface TeamApiConnectors {
   >;
   messaging: Pick<
     MessagingService,
-    | "slackOverview"
-    | "discordOverview"
-    | "telegramOverview"
+    | "overview"
     | "connectSlackWorkspace"
     | "connectDiscordGuild"
     | "connectTelegramChat"
@@ -362,6 +370,7 @@ export type TeamApiProviderAccounts = Pick<
   ProviderAccountsHost,
   | "list"
   | "models"
+  | "speeds"
   | "pools"
   | "setPool"
   | "poolStrategies"
@@ -472,6 +481,7 @@ export type TeamApiAgentTasks = Pick<
   | "stopTask"
   | "stopRoutineRun"
   | "closeTask"
+  | "archiveTasks"
   | "reopenTask"
   | "renameTask"
   | "deleteTask"
@@ -479,6 +489,7 @@ export type TeamApiAgentTasks = Pick<
   | "markTaskRead"
   | "branchTask"
   | "runQueuedMessageAsTask"
+  | "setTaskModel"
 >;
 
 export type TeamApiBrowserProfiles = BrowserProfileService;
@@ -560,17 +571,6 @@ export interface ProviderDefaultSetting {
   effort: AgentReasoningEffort | null;
 }
 
-interface TeamApiLocalServer {
-  serverId: string;
-  name: string;
-  published: boolean;
-}
-
-interface TeamApiLocalServerList {
-  servers: TeamApiLocalServer[];
-  limit: number;
-}
-
 export interface TeamApiAdmin {
   acpRegistry?: {
     [Method in "search" | "listInstalled" | "status" | "install" | "cancel" | "uninstall"]: OmitThisParameter<
@@ -591,6 +591,8 @@ export interface TeamApiAdmin {
   >;
   skills?: Pick<
     SkillMarketplaceService,
+    | "newAgentSkills"
+    | "setNewAgentSkill"
     | "listInstalled"
     | "install"
     | "uninstall"
@@ -600,7 +602,7 @@ export interface TeamApiAdmin {
     | "deleteLibrarySkills"
     | "localLibrary"
   >;
-  sharedTables?: Pick<AgentService, "listTables" | "deleteTable">;
+  sharedTables?: Pick<AgentService, "listTables" | "readTable" | "deleteTable">;
   marketplaceAgents?: Pick<AgentMarketplaceService, "install">;
   agentTemplates?: Pick<AgentTemplateService, "install" | "preview" | "publish" | "unpublish">;
   providers?: TeamApiProviders;
@@ -619,16 +621,20 @@ export interface TeamApiAdmin {
   restart?: { request(memberId: string): void };
   ownerTransfer?: true;
   timezone?: Pick<ServerTimezonePreferenceStore, "get" | "set">;
-  voiceModel?: Pick<HostVoiceModelService, "snapshot" | "change">;
+  voiceModel?: Pick<HostVoiceModelService, "snapshot" | "change" | "setLanguage">;
   signalHome?: Pick<HostSignalHomeService, "snapshot" | "set">;
   turnLimits?: Pick<HostTurnLimitsPreferenceStore, "get" | "set">;
   agentLimit?: Pick<HostAgentLimitSetting, "get" | "set">;
   personality?: Pick<ServerPersonalityPreferenceStore, "get" | "set">;
   sharedInstructions?: Pick<ServerSharedInstructionsPreferenceStore, "get" | "set">;
+  remoteControlPolicy?: {
+    get(): RemoteControlPolicySettings;
+    set(policy: RemoteControlPolicy): Effect.Effect<RemoteControlPolicySettings, RemoteWorkflowError>;
+  };
   hostKey?: { rotate(): Effect.Effect<{ publicKey: string }, RemoteWorkflowError> };
   localServers?: {
-    list(): Effect.Effect<TeamApiLocalServerList, RemoteWorkflowError>;
-    create(name: string): Effect.Effect<TeamApiLocalServer, RemoteWorkflowError>;
+    list(): Effect.Effect<HostLocalServerList, RemoteWorkflowError>;
+    create(name: string): Effect.Effect<HostLocalServer, RemoteWorkflowError>;
     delete(serverId: string): Effect.Effect<void, RemoteWorkflowError>;
   };
   memoryLimit?: AgentMemoryLimitSetting;
@@ -690,7 +696,13 @@ interface TeamApiProviders {
   credentials: Pick<ProviderCredentialStore, "status" | "set" | "clear">;
   runtimes: Pick<
     ProviderRuntimeManager,
-    "getStatus" | "download" | "cancel" | "checkForUpdates" | "startKeyProviderCli"
+    | "getStatus"
+    | "download"
+    | "cancel"
+    | "checkForUpdates"
+    | "startKeyProviderCli"
+    | "measureDownload"
+    | "removeDownload"
   >;
   customProviders: PeerCustomProviderChanges;
   pasteSignIn: boolean;

@@ -86,6 +86,31 @@ words and redaction marks as `•••`. A reply that is only an HTML page or o
 shows the page title, else its headings, else its visible text, without styles and scripts
 (`replyPreview`); secrets are redacted after this step. The Live Activity shows the same lead, without this HTML step. Otherwise it is the fixed desktop text, such as "Finished working.".
 
+A question, an approval, a browser takeover or a provider sign-in that still waits gets a reminder after
+15 minutes and one last reminder after 4 hours (`RequestReminders` in
+`packages/team-client/src/request-reminders.ts`). The first step covers a user who missed the
+notification, and the last step covers a user who was away for some hours. A request never gets more
+than two reminders. The reminder uses the text, preview, redaction, levels and mutes of the first
+notification, and replaces it. Requests of one server that are due within 10 minutes share one
+notification. A step also counts when nothing shows, because the app has focus or the agent is muted,
+so an old request does not notify when the mute ends. The clock check runs each minute. After a gap of
+more than 3 minutes (sleep) it waits 2 minutes, so an answer from another device can come first, and
+then sends one reminder for all missed steps. An answer, a cancelled turn or a new runtime snapshot
+without the request closes the reminder.
+
+- The desktop app shows reminders for this computer and for its joined servers
+  (`src/main/request-reminder-service.ts`). A host sends the reminder of its own requests to the
+  registered phones through `PushNotificationService`, with the same away rules and no change on the
+  wire. A Live Activity that shows the request does not replace a reminder.
+- Requests of this computer end with the process, so nothing is saved for them. For joined servers,
+  `openbot-request-reminders-v1.json` keeps the request key, the time and the number of sent steps, not
+  the text, so a restart sends no reminder again. Entries older than 7 days are dropped.
+- The web client runs the same class (`web-request-reminders.ts`) while a tab is open. It keeps the same
+  values in `localStorage` for each account, and one tab claims each step, so two tabs show one
+  reminder. Sign-out deletes them.
+- An app sign-in (MCP) has no event for its end, so it gets no reminder. A provider sign-in gets one on
+  the phone only, as its first notification does.
+
 Channels are an exception. The desktop and the web client notify an agent reply in a channel from
 the channel list (`channelReplyNotifications`), because the channel service consumes the
 `turn-completed` event of a channel thread. On a host with `channel-attention-v1`, each summary names
@@ -96,7 +121,23 @@ ends (its newest message is an agent's and stopped streaming, and `openTasks` is
 channel has unread messages. Work that writes many messages, asks a question on the way, or passes
 parts to other agents thus notifies once, at its end. The desktop reads the agent list for a
 notification only when a reply is new, and it reads no channel list for a server whose replies
-cannot notify. The title of a prompt, an approval or
+cannot notify.
+
+Work that stops with no person's Stop also notifies (#6741). When the provider process exits, or
+OpenBot restarts, during a channel turn, the host pauses the task and stores `unexpectedStop` with the
+task revision and the time. Each later change of the task raises the revision, so Stop, Continue,
+Reassign and Cancel end the mark. A Stop by a person never sets it. On a host with
+`channel-stopped-work-v1`, each channel and side thread summary gives the newest marked stop of each
+agent as `stoppedWork` (agent and time). `newChannelStops` compares the times with the list before it,
+so one stop notifies once. The agent, level and rule filters run first, then each chat keeps one
+notification with a stop before a reply, so a muted agent never hides another agent's stop or reply. The first list
+after a start has no list before it: the desktop then shows only the stops of its own host since it
+started, which covers its own restart. It shows none of a joined server, and the web client shows none.
+When the provider does not start again and no other provider runs, no recovery follows, so
+`onProviderNotBack` settles the channel work, as it does a person's message in the agent's own chat. The notification uses the level, rules and
+mutes of a channel reply. A task that fails with an error does not use this mark.
+
+The title of a prompt, an approval or
 a takeover on a channel thread names the agent and the channel (`notification.channelTitle`), and a
 click opens the channel. The phone gets no channel reply notification. For a phone that sends
 `channel-attention-v1`, the host names the channel in the title of a prompt, an approval or a
@@ -239,8 +280,8 @@ the preview from the task through `/v1/agent-tasks/read`. The web client notifie
 tells the phone. A host does not send the event of another side thread, and a client without the
 capability gets nothing, as before.
 
-The notification data has the thread of the event, not a task id, and the phone does not know the
-thread of an agent's own chat. So the app (`outside-target.ts`, used by `(app)/_layout.tsx`) opens
+The notification data has the thread of the event, not a task id, and a tap can come before the phone
+has the agent. So the app (`outside-target.ts`, used by `(app)/_layout.tsx`) opens
 the channel whose thread it is, or the side thread when the phone has read the agent's thread list.
 Else it opens the agent's chat at once and reads the thread list from the host
 (`agent-tasks-v1`); when the thread is a side thread, it opens on top of that chat. While the app is
@@ -276,10 +317,38 @@ that shows, ignores an update older than the last one, and opens the seal with t
 active host that the app writes into `live-update-keys.json`. A seal that it cannot open shows the
 fallback view as stale. A host advertises the capability only when it has an Android sender.
 
+Android has no time limit for the view, so the host does not apply the limits of an iPhone activity
+(8 hours for updates, 12 hours for the registration). It sends updates while there is something to
+show, and an idle state ends the view. The registration also ends when the phone removes it, when the
+session closes, when the member loses access, and when the Worker answers `410` for a closed session
+or a Firebase token that no longer reaches the app. The phone thus keeps a removal that did not reach
+the host until the host gets it or leaves the server list. Each update can start a background refresh
+of the app, which registers again. While the phone stays away, that registration does not send an
+unchanged view again before 4 minutes after the last update. A view that the phone publishes itself in
+the background is stale after 5 minutes. The phone renews that time when it publishes again after 30
+seconds or more (`renewedStaleDate`), so the host update comes first.
+
+A reply shows as a notification or on the Live Update, not on both. The Live Update is silent and the
+host does not know if it shows, so on Android the notification comes first. While the first send of a
+reply notification runs, `LiveActivityPushService` holds a view that would show that reply. When the
+relay takes the notification, `PushNotificationService` keeps the unread count and the first unread
+message of that agent for the phone session (`notifiedReplies`, in memory), and the Live Update does
+not count these replies. With nothing else to show, the host sends an urgent `end`. When the send
+fails, or the host sends no notification for the reply, the Live Update shows the reply. Work,
+questions, approvals, browser steps, failed turns and side threads do not use this rule. After an
+`end`, the Live Update comes back when the app runs and has something to show.
+
+The app uses the same rule, because each push starts a background refresh that could show the Live
+Update again. Before `use-live-activity.ts` shows a message view on Android, it reads the reply
+notifications of the main chats that Android shows now. It keeps the unread replies of their agents in
+`live-activity-dismissals.json` (`notifiedUnread`), so they stay off the Live Update after the user
+swipes the notification away or the app restarts. A new reply without a notification shows again.
+
 ## Android notifications
 
 An Android phone gets the same notifications in the same conditions, through Firebase Cloud
-Messaging. The host does not check the Android Live Update before it sends a notification. The phone registers with
+Messaging. The host does not check the Android Live Update before it sends a notification; a reply that
+sent a notification stays off the Live Update ([Android Live Updates](#android-live-updates)). The phone registers with
 every connected server that supports `push-notifications-android-v1`
 (`POST /v1/push-notifications/android-registration`): the Firebase token of the app, the secret of
 that host, the language, the level, a mute end, the preview switch, and the sound. A registration
@@ -364,6 +433,19 @@ ask a question: the routing model used that outcome to answer the person as Coor
 model that still returns the old `question` outcome routes to the lead, so the coordinator posts only
 routing failures. A message that mentions a member that can take work is never idle: routing that
 returns idle gives it to the mentioned members, as a person who is named in a group chat answers.
+A message of a person that names nobody and stops, pauses or corrects open work goes to that task (`taskIds`), in any
+language, also when a member that is not the lead works on it (#7704). A stop for everyone goes to each open task. The
+running turn of each task is interrupted, its open subtasks pause, and its owner gets the message as a follow-up. The task
+itself does not stay paused. When routing names several tasks, the host uses their root tasks, because a subtask gets the
+text of a message only when the message belongs to that subtask. When the owner of the root is deleted, the first named
+subtask gets the message and the others only pause. One failed interrupt does not keep the other members at work. The prompt gives routing the parent of each open task,
+says if the same person asked for it (`samePerson`), and lists the kinds of message that go to it (`accepts`: `stop`,
+`correction`). A task accepts none when it or its root is paused or failed. It accepts only `stop` when a running owner
+of it or its subtasks keeps messages until its turn ends ("Queue" is on, or the provider cannot steer). Routing answers
+with the kind (`message`), and the host checks it on the tasks as they are after routing. When a task does not accept the
+kind, the message becomes a new task of each owner, or of the lead for stopped work. An addition, a new request, a
+question about the work and an unclear message are routed by area. For a routine run or a message from another agent, the
+prompt has none of this: no rule, no kinds and no extra task fields. Thus these do not stop or correct the work of a person.
 An existing task that routing selects keeps its instruction, and the new message is its follow-up.
 Each selected owner or existing task adds one channel message from the lead, so the selection is
 visible and the user can correct it. Deterministic selection adds no message, and a lead that selects
@@ -389,8 +471,12 @@ task continues only when no root task is stopped. When the message has a recipie
 own stopped (or else failed) task continues first. Older open work does not block it, and a member
 that still works stays as it is. A resumed task keeps its instruction; the dispatch and the packet
 add the new message as a follow-up line. A child task gets the follow-up only when the message
-replies to that task, because a new child task has the request of its parent. A request that needs routing in a channel with no lead stops with the reason
-`channelLeadRequired`. A save that sets a new lead queues these requests again, and the lead routes
+replies to that task, because a new child task has the request of its parent. In a channel with no lead, a request with
+no opening address goes to each member that it mentions anywhere in the text (a tag, a typed "@Name" or `@everyone`), except a member
+that the person cannot chat with (`#assignWithoutLead`). It adds no dispatch message. In a channel with a lead, the lead routes such a
+request, because a later mention can only talk about a member. A request in a channel with no lead that mentions nobody stops with the reason
+`channelLeadRequired`. **Continue** on a stopped request reads its mentions again,
+and a follow-up that mentions a member gives the stopped request to that member. A save that sets a new lead queues these requests again, and the lead routes
 them. A lead change does not move a task that already has an owner. The member packet names the lead
 (`leadAgentId`).
 
@@ -438,7 +524,7 @@ the sending agent as a member author with the id `agent:<agentId>`. The assignme
 from it starts with "Request from OpenBot teammate <name> (<agentId>)" (`assignmentText`), so the
 member does not read the agent's words as the user's. A follow-up under that line names its
 sender, such as "Follow-up from the user". Routing is the same as for a person's request: each named recipient and each opening @mention gets a root task, and with none the
-lead routes it. A channel without a lead refuses a request that names nobody
+lead routes it. A channel without a lead gives the request to each member that it mentions anywhere, and refuses a request that names nobody
 (`channelLeadRequired`). The command does not go through `parseChannelCommand`, so no client can
 post as an agent. The tool call id gives the operation id, so a retried call posts no second
 message. Inside a channel task, `send_to_channel` is refused; use `channel_assign` or
@@ -494,7 +580,9 @@ is open. The reply goes to the main chat of the agent when the request came from
 the side thread is archived or deleted, and for a request sent before this id was kept (#15476). When
 the owner (or the lead) is the sending agent, the result is a message from that agent to itself. Its
 prompt calls it the result of the agent's own channel request, the chat shows it once as the incoming
-card, and a restart during its turn queues it again one time, as for a teammate result. No result is
+card, and a restart during its turn queues it again one time, as for a teammate result. The prompt lets the
+agent end that turn with `routine_no_update` when the work is complete and its instructions keep channel
+results in the channel (#39570). A blocked or paused result still goes to the user. No result is
 sent when one of the two agents was deleted. When the lead moves a request into an open
 task, the request message gets the `taskId` of that task, and the cancelled routing task (it has
 no owner) sends nothing; the open task sends the result. Each member task of a request with more
@@ -507,7 +595,7 @@ name, and no task. It starts no task and no member answers it; the members read 
 history. The released channel codecs already accept that author kind, so a joined client and a phone
 decode the note. The step id gives the operation id, so a step that a restart resumes posts no second
 note. A missing or an archived channel fails the step. Only this computer offers the target, and over
-the Team API only an owner or admin can add or change one (`adminNodes` in `route-workflows.ts`).
+the Team API only an owner or admin can add or change one (`workflowChangeNeedsAdmin` in `workflow-access.ts`).
 
 A member can also change its channel when a person asks: `channel_add_member`,
 `channel_remove_member`, `channel_set_instructions`, and `channel_list_routines`,
@@ -690,6 +778,42 @@ answer keeps its commentary, because a turn that answers and then calls a tool h
 The member packet and the `channel_assign` tool say to do the assignment alone, and to assign only when
 the person asks for another member or for help, or when a part clearly needs another member's role.
 
+### Channel side threads
+
+A channel can have side threads next to its main chat, as an agent has. The UI calls them threads. A
+side thread is a row of `projection_channels` whose `channel_json` has `parentChannelId`, so it needs no
+migration: its messages, tasks, assignments, read positions, summaries and agent contexts are keyed by
+channel ID, as those of a channel are. The row keeps only its title (`name`), archived state, revision and
+creation time. `ChannelStore` adds the members, the lead, the instructions, the folders and the other
+settings of the parent when it reads the row. A change of the parent thus applies to each thread, and
+`ChannelService` refuses a settings change of a thread. Archive, restore and delete of a channel also
+do the same to its threads. A thread that a person archived before the channel stays archived. A delete
+first stops the work of the channel and of each thread, and then erases them. So a delete that is
+refused erases nothing, and no thread can be made while the channel is deleted.
+
+- `ChannelStore.ids()` gives all rows, for retention, scheduling and restart recovery. `listedIds()`,
+  `list()` and `summaries()` give ordinary channels only. Use `ids()` only for work that must reach
+  threads too.
+- One agent can work in the main chat and in several threads at the same time, up to "Parallel threads
+  per agent". Each thread has its own agent context. The context packet names the parent channel and
+  the thread title. Channel memories, routines and the settings tools of an agent act on the parent.
+- The first message makes the thread and gives it its title (`channelThreadTitle`). A tab that has no
+  message yet exists only on that device.
+- An event or a notification of a thread names the parent channel and the thread (`sideThreadId`), so a
+  view that does not know threads opens the channel.
+- `channel-threads-v1` adds `POST /v1/channel-threads/list` and `/v1/channel-threads/command` (create,
+  rename, archive, restore, delete). A member who sees the channel can use them, but only an owner or an
+  admin can delete. Messages go through the channel routes with the thread ID. The list has pages of 500
+  threads in the order of their IDs (`next`, `after`), after the host removes the threads of hidden
+  channels. `readChannelThreadPages` reads all of them.
+- A client without the capability never gets a thread as a channel. The host puts the agent contexts of
+  the threads in `ChannelSummary.threads` of the parent, so the client shows their approvals and questions
+  in the channel. A change of a thread also sends the sync row of its channel to these clients. The phone app, the watch and the browser extension have no thread view, so the capability
+  is in `TEAM_COMPUTER_ONLY_CAPABILITIES`.
+- An instance transfer does not carry the threads. The export says so for each channel that has some.
+
+`bun run test:channel-threads` checks the store, the service and the old-client view.
+
 ### How a channel keeps context
 
 `ChannelHistory.prepare` (`src/backend/channel-history.ts`) makes the packet of each turn.
@@ -719,6 +843,15 @@ the person asks for another member or for help, or when a part clearly needs ano
   recent message still streams does the summary wait.
 - The task facts in the packet have no instruction or expected result: the assignment block gives
   them.
+- A member can end only its own channel session (#14032). It calls `openbot.start_new_chat` in a
+  channel task, and its "Agent starts new chats" setting must be on. The session ends in the lane of
+  that channel (`AgentService.#startRequestedChannelContext`), when the task is complete and the
+  member has no other started task, turn or background work there. The request ends when the task
+  stops or fails without an automatic retry, and it is in memory only, so a restart drops it. The next
+  task gets a complete packet with the summary and the recent messages. The channel gets no
+  "New conversation" marker, because the other members keep their sessions. The rules in the first packet
+  tell the member to call the tool before `channel_result`: that result ends the turn, and without
+  the rule Claude Haiku and Sonnet did not follow "Start a new chat after each task."
 - The summary block is reference only. The request messages of the task are always in "Referenced
   messages", not only in the summary (#3557).
 - A delta has no replies of the member that gets it: its session already has them (#3905). It has no
@@ -737,8 +870,14 @@ the person asks for another member or for help, or when a part clearly needs ano
   characters a token). Attachments and images are not in this estimate. When the last usage and that
   text are over 80% of the window, the session compacts first.
 - A channel with no lead summarizes with the model of the member that gets the packet.
-- A change to `supersededAt` only does not reset the summary or the contexts. A text edit resets them
+- A change to `superseded` only does not reset the summary or the contexts. A text edit resets them
   (#3761).
+- When a change or a deletion resets the summary, `ChannelStore.#summaryBefore` takes the newest stored
+  summary that ends before the changed message, so one edit does not summarize the whole channel again
+  (#17978). It reads the `channel.summarized` events back from the current version and stops at the
+  first missing version: a reset to the start has no event, so an older summary can hold changed text.
+  It does not go back past the last "New chat" or a deleted history. With no such summary, the
+  summary starts from the first message again.
 - The summary uses the lead's provider. `backgroundModel` (`src/backend/agent/background-model.ts`)
   selects the provider's light model (Haiku 5.5 for Claude), or its default model when no light model is
   listed, when that price is lower than the price of the lead's model, as a memory review does. When the
@@ -753,10 +892,20 @@ the person asks for another member or for help, or when a part clearly needs ano
   (`src/main/agent-import-manifest.ts`) has no field for it, so an imported channel starts with it off.
 - The folders of a channel (`Channel.folders`, at most 8 host paths, in `channel_json`, so no
   migration) let each member agent change files and run commands there (#3711). `setChannelFolderSource`
-  in `src/backend/agent/workspace-sandbox.ts` feeds `effectiveAgentFolders`, which adds the folders of
-  each channel that an agent is a member of to its own folders. The writable roots, the attachment
-  gateway and the workspace file access use it, so the folders also apply to the agent's own chats and
-  tasks. `ChannelStore` keeps the member folders in a cache. A projection or a delete clears it only
+  in `src/backend/agent/workspace-sandbox.ts` feeds `effectiveAgentFolders`, which adds channel folders
+  to the agent's own folders. A provider session gets only the folders of its own channel, and a thread
+  of a channel gets the folders of that channel (#15280):
+  `ThreadLifecycle.withThreadFolders` finds the channel of the thread, and the session start, the
+  resume, the tool fingerprint, the instructions, the turn sandbox and the automatic answer to a
+  confined write use that list. The agent's own chats, side threads and routines get no channel folder.
+  A user who wants the folder there adds it to the agent's own folders. Code that knows only the agent
+  uses the folders of all its channels: the attachment gateway, the workspace file access, site
+  publishing, the excluded folders, `writeAreas`, the check script of a routine, and the confined
+  process of an agent. That process serves all threads of the agent, and its key has the writable
+  roots, so a list for each thread would stop the work of the other threads. Thus the process of a
+  "Workspace only" agent of such a provider can still write to a channel folder from another chat.
+  A channel turn cannot start a side thread, so a side thread never needs the folders of a channel.
+  `ChannelStore` keeps the member folders in a cache. A projection or a delete clears it only
   when the folders, the member list or the archived state of a channel change, and then the member
   agents unload their loaded threads, as for an agent folder change. A row that does not decode gives
   no folders. The packet gives the folders in the channel facts with a rule line, and a line when the
@@ -787,6 +936,13 @@ the person asks for another member or for help, or when a part clearly needs ano
   generation slot of `ProfileClients`. A packet starts it also then, with the budget of its agent,
   and with that agent when the channel has no lead. A deleted channel stops the summary. It uses the member's
   reasoning effort only on the member's own model.
+- A failed background summary saves nothing, so the next one sends the same messages again. The channel
+  thus waits 1 minute after the first failure, 5 minutes after the second and 15 minutes after each later
+  one (`summaryPauseMs`, #43181). The pause is in memory, for each channel and each agent that
+  summarizes it: a channel with no lead uses the agent of the packet. It ends early when that agent or
+  its provider, account or model changes, when the saved summary changes, and at a restart. A summary
+  that is saved starts the count again; a check with nothing to summarize does not. Turns never wait
+  for it. The log line "A background channel summary failed." gives the chain of causes, with the provider's own error and secrets masked.
 - The log line "A channel packet was prepared." gives the size of each part (`packetParts`,
   `deltaParts`): assignment, memories, summary, referenced messages, transcript, and the count of
   kept and left-out messages. `otherCharacters` is the rest: the rules and the JSON facts. It never
@@ -995,8 +1151,13 @@ must not reach any host. Only Signal has it (`TELEGRAM_BOT_TOKENS`), and the con
   `message_thread_id`, the ID of its first message. A forum topic is one conversation, a direct chat
   is one, and a basic group finds the chain in an in-memory reply map, which a restart forgets. A
   mention starts or continues a conversation; a reply without a mention continues only a linked one.
-  Telegram has no history API, so `TelegramChatState` keeps the names and last messages it saw, in
-  memory. One Telegram Orchestrator (`telegram-orchestrator.ts`) answers every chat. A new
+  Telegram has no history API, so `TelegramChatState` keeps the names it saw in memory and the
+  messages in `projection_messaging_history`, with the Telegram ID of each file but not the file.
+  `messaging_history` with `filesOf` (a message ID) downloads the files of that one message through
+  `getFile` (`TelegramAdapter.messageWithFiles`) to `<userData>/telegram/files/<connection id>/`, and
+  a later read shows the path. A failure is not saved, so the next call tries again. The call has its
+  own limit of 2 minutes and keeps the place checks of `messaging_history`. `SavedMessagingFiles`
+  deletes the copies as it does for WhatsApp: over 2 GB for one chat, after 90 days, and at a disconnect. One Telegram Orchestrator (`telegram-orchestrator.ts`) answers every chat. A new
   conversation in a group, and a direct message, go first to the workflows' Telegram triggers (in a
   direct chat, only the triggers with a text filter); a message that starts a run does not go to the
   orchestrator ([events.md](events.md#workflow-telegram-triggers)).
@@ -1024,10 +1185,12 @@ transport for its events. `messaging-types.ts` is the seam; the core never reads
   teammate has the request, for example "Teammate Sales is working on it". It says that the teammate
   starts after its current work when the request waits behind other work: an active delivery in its
   lane, other work first in the queue (also a request from an earlier chat message), or a drain
-  scheduler hold for other work. It goes in the
+  scheduler hold for other work. A WhatsApp contact does not get this status (see **Quiet end**). The
+  orchestrator goes in the
   sidebar's Integrations section, which `MessagingService` creates the first time; the renderer shows
-  that section collapsed. A disconnect deletes the orchestrator that no other connected place uses
-  (`AgentService.deleteAgent`, which also removes its links), and then the section when no agent is
+  that section collapsed. A WhatsApp unlink keeps the orchestrator (`disconnectWhatsAppNumber` with
+  `keepOrchestrator`), and the next linked number uses it. Every other disconnect deletes the orchestrator
+  that no other connected place uses (`AgentService.deleteAgent`, which also removes its links), and then the section when no agent is
   assigned to it. It checks first that the agent can be deleted, so a busy orchestrator stops the
   disconnect before the token is revoked or the place unlinked.
 - **Execution threads.** Each Slack thread is a link with its own execution thread in
@@ -1096,10 +1259,16 @@ transport for its events. `messaging-types.ts` is the seam; the core never reads
   "Message yourself" chat does not alert the owner, so the agent says only that it left a note. The
   routine marker `[[no-update]]` works the same way here (`isQuietLine`), because users put it in the
   instructions of an agent, and `messaging_post` refuses a text that is only one of these tokens.
-  `finalPost` then keeps the reaction and posts
+  A provider can add its own warning after the token: Hermes does it for each `NO_REPLY` in an ACP
+  session. An answer that is a token line and then only one line that starts with "⚠" is also quiet
+  (`isProviderWarningAfterQuietLine`). Other text after a first token line is posted.
+  For a quiet answer, `finalPost` keeps the reaction and posts
   nothing, and the adapter's `remove` deletes the status post. An adapter without `remove` edits it
   to the no-answer text. A follow-up turn that ends quiet with no answer, such as a wake after background
   work with nothing to tell (#37414), ends in the same way. A person's own request keeps the no-answer text.
+  The bridge never takes a quiet answer (`routine_quiet_answer`) as the text to post (`isAgentAnswer`), so
+  text that OpenBot folds in its own chat after a `routine_no_update` call does not reach the chat app
+  (#35580).
 - **Quiet end.** On a personal WhatsApp number, a post in another person's chat shows as the
   owner's own message (`WhatsAppConnect.postsAsOwner`). There OpenBot posts no waiting or
   "Working on it…" post: WhatsApp shows "This message was deleted" for each deleted post, and a
@@ -1109,8 +1278,11 @@ transport for its events. `messaging-types.ts` is the seam; the core never reads
   OpenBot. A status post that an earlier version made is still deleted at the end. When a later part
   of an answer that replaced such a post fails, the WhatsApp adapter reports
   `WhatsAppAnswerPartlySent`: the post holds the first part, so OpenBot leaves it. The owner's
-  "Message yourself" chat, a number only for OpenBot, Slack, Telegram and Discord still get the
-  status post and the text.
+  "Message yourself" chat, Slack, Telegram and Discord still get the status post and the text. On a
+  number only for OpenBot, another person's direct chat gets no status post, but it gets the stopped
+  and no-answer texts. A request that goes to a teammate gets only its ✅ there, because the default
+  text names an agent (#41006). When the owner wrote an own "Assigned to a teammate" text, the chat
+  gets that text (`MessagingService.#handoffText`).
 - **Order.** The external conversations of an agent run one turn at a time in `MESSAGING_LANE`, beside
   its own chat. On a provider that runs one turn at a time (`concurrentTurns: false`) they keep the own
   chat's lane, so Slack requests wait behind the agent's own work, in queue order, and behind its
@@ -1158,6 +1330,12 @@ the token and does the platform work for the hosts:
   with the same link, so main reports only its first delivery. The web client reports the same result
   from its tab hand-off. The connect dialog shows an error for a refused link, and after 10 minutes
   with no result, which is the life of the account service's sign-in state.
+- **Copied link.** When "Open OpenBot" on the return page opens nothing, the page offers "Copy link", and
+  the desktop connect dialog has a field for it while it waits (`messaging:finish-install`). Main finishes
+  it as the opened link: on this computer, then on the joined server. A refused copy keeps the install
+  waiting and sends no result. The page does not offer it after its own automatic open, because Firefox
+  gives the page no event while it asks for permission. Reconnect uses the same dialog when it opens the
+  install page.
 - **Events.** Signal keeps one Gateway connection (`@discordjs/ws`) with the guilds, guild messages
   and direct messages intents, and no privileged intent. It passes on only a guild message that
   mentions the bot or the bot's own role, and a press of an OpenBot button, which it acknowledges to
@@ -1267,10 +1445,14 @@ is one linked number (`workspace_id` is the number in digits).
   as sent after a slow ack. Before each post, Baileys asks WhatsApp for the devices of the recipient and
   of this number. When no answer comes in 60 seconds, or the answer has no device of the recipient,
   nothing goes out and the send fails with `WhatsAppNoDeviceList` (`no_device_list`). It never goes to
-  only some of the devices. The agent's tool says that nothing was sent, a routine result waits and is
-  tried again, and an answer is tried up to 5 times, with its files after it, before the agent's chat says
-  that the person did not get it. Posts wait up to 5 minutes
-  for the socket, keep at least a second between posts to one chat, and get their message id before
+  only some of the devices. When the answer lists the number of the recipient with an empty device list
+  and no LID, the number has no WhatsApp account, for example because the contact was saved without its
+  country code. The send then fails with `no_account`, as the account check before the post does: it is
+  refused, not tried again, and the agent tells the user to correct the number. For `no_device_list`,
+  the agent's tool says that nothing was sent, a routine result waits and is tried again, and an answer
+  is tried up to 5 times, with its files after it, before the agent's chat says that the person did not
+  get it. Posts wait up to 5 minutes for the socket, keep at least a second between posts to one chat,
+  and get their message id before
   the send, so an echo in the owner's own chat is never read as a request.
 - **Link.** `WhatsAppConnect` pairs a new device in a new store (QR code, or a pairing code for a
   phone number); the page reads the link state about every second. When the device opens, the store
@@ -1281,6 +1463,11 @@ is one linked number (`workspace_id` is the number in digits).
   unless the owner allowed them, and OpenBot never writes to anyone first. On a number used only by
   OpenBot, an unknown direct sender gets one pairing code; at most three requests wait, for an hour,
   in memory. Groups count only when allowed (migration 51, `projection_messaging_allowed_senders`).
+  A Brazilian or Mexican number has two forms, and only one has the WhatsApp account
+  (`whatsAppNumberForms`). A saved contact can have the other form, and it stays as the user saved it.
+  Before a post, `postPlaceId` asks WhatsApp which form has the account and uses it for the send, the
+  saved post and the reply. With no connection or no answer, the saved form stays in use, and the next
+  post asks again. `messaging_history` reads both forms.
 - **Messages.** `whatsapp-events.ts` turns a message into an `InboundMessage`: a direct chat is
   keyed by the phone number (LID forms are mapped through `remoteJidAlt`, `participantAlt` and the
   LID mapping), is one conversation (`dm`), and in a group a mention starts a conversation keyed by

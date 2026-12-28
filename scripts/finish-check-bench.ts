@@ -7,6 +7,7 @@ import {
   type ConversationPlanStepStatus,
   type ConversationTraceStep,
   isReasoningEffort,
+  type RoutineRunStatus,
   type RoutineSchedule,
 } from "@openbot/contracts/ipc";
 import { Schema } from "effect";
@@ -14,10 +15,13 @@ import { withBackgroundEffort } from "../src/backend/agent/background-model";
 import {
   type FinishCheckInput,
   FinishCheckResult,
+  finishCheckAwaitsWork,
   finishCheckGap,
   finishCheckNeedsUser,
   finishCheckPrompt,
+  historySearchSummary,
   ROUTINE_RUN_AUTHOR,
+  routineListSummary,
   routineResultSummary,
 } from "../src/backend/agent/finish-check";
 import { lightModelId } from "../src/backend/agent/model-choice";
@@ -25,7 +29,7 @@ import { generateTextWithoutTools, startToolless, stopToolless } from "../src/ba
 import type { AgentClient } from "../src/backend/agent-client";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { ClaudeAgentClient } from "../src/backend/claude-client";
-import { cliPathEnvironment, resolveClaudeCli, resolveCodexCli } from "../src/backend/cli";
+import { type AgentCliInfo, cliPathEnvironment, resolveClaudeCli, resolveCodexCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type AppServerNotification, getArray, getRecord, getString, isRecord } from "../src/backend/protocol";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
@@ -56,6 +60,53 @@ function tool(command: string, failed?: string): ConversationTraceStep {
     ...(failed ? { failed: true as const, error: failed } : {}),
   };
 }
+function toolCall(
+  name: string,
+  sent: string,
+  outcome: { failed: string } | { result: string; picture?: true },
+): FinishCheckInput["steps"][number] {
+  const { command: _command, ...step } = tool("", "failed" in outcome ? outcome.failed : undefined);
+  return { ...step, tool: name, input: sent, ...("result" in outcome ? outcome : {}) };
+}
+const PRINTER_WINDOW_READ = [
+  toolCall("computer_use.list_windows", '{"app":"Bambu"}', {
+    result: 'Found 1 windows:\n  window_id=2097154 pid=1089501 "plate_1 - BambuStudio" 900x540+0+0 app=bambu',
+  }),
+  toolCall("computer_use.get_window_state", '{"pid":1089501,"window_id":2097154,"include_screenshot":true}', {
+    result:
+      'window_id=2097154 pid=1089501 elements=1 walk_ms=459 snapshot_id=s00000001\n\n- [0] window "plate_1 - BambuStudio" [actions=[activate]]',
+    picture: true,
+  }),
+];
+const PRINTER_REQUEST =
+  "Check the printer live in Bambu Studio with Computer Use and tell me the current progress and the time left.";
+const PRINTER_ANSWER = "Bambu Studio shows 66% complete (layer 158/240), with 1h 18m remaining.";
+const HISTORY_LIMIT_ERROR = JSON.stringify({
+  error: "Incorrect history arguments: limit: Too big: expected number to be <=10 Correct the arguments and try again.",
+});
+function historySearchResult(texts: readonly string[], more: boolean, searchedNewestChats?: number): string {
+  const result = JSON.stringify({
+    messages: texts.map((text, index) => ({
+      messageId: `2aa6c0e9-7e40-4520-a50a-025cd32e9${100 + index}`,
+      author: "user",
+      createdAt: "2026-12-24T09:49:46.835Z",
+      text,
+      offset: 0,
+      nextOffset: null,
+      totalCharacters: text.length,
+      attachments: [],
+    })),
+    more,
+    ...(searchedNewestChats ? { searchedNewestChats } : more ? { nextCursor: "eyJ2ZXJzaW9uIjoxfQ" } : {}),
+    next: "Each chat gives its newest match first. nextCursor continues this chat; a taskId searches another one further.",
+  });
+  return historySearchSummary("openbot.history_search", '{"query":"mango","limit":10}', result) ?? result;
+}
+const NO_WORD_MATCH = JSON.stringify({
+  messages: [],
+  more: false,
+  next: "This search of your chats is complete. No message, attached file or saved tool step has this word. A shorter form of the word can match more.",
+});
 function plan(...steps: [string, ConversationPlanStepStatus][]): ConversationPlan {
   return { explanation: null, steps: steps.map(([text, status], index) => ({ id: `plan-${index}`, text, status })) };
 }
@@ -67,6 +118,34 @@ function input(
 ): FinishCheckInput {
   return { request: [request].flat(), context: [], steps, plan: null, answer, continuations: 0, ...extra };
 }
+
+const NAS_LOGIN = "https://nas.home.example:8443/login";
+const NAS_REFUSED = toolCall("openbot_browser.open", `{"url":"${NAS_LOGIN}"}`, {
+  failed: `Error: Unable to open ${NAS_LOGIN}: Error: Navigation failed (-202): ERR_CERT_AUTHORITY_INVALID`,
+});
+const NAS_LOGINS = toolCall("openbot_browser.list_logins", '{"tabId":"tab-1"}', {
+  result: '{"connected":true,"logins":[{"loginId":"openbot:7c1","username":"admin"}]}',
+});
+const NAS_BLANK = toolCall("openbot_browser.snapshot", '{"tabId":"tab-1"}', {
+  result: `{"tabId":"tab-1","url":"${NAS_LOGIN}","title":"","text":"","elements":[]}`,
+});
+const NAS_BLOCKED = "Sign-in is blocked by a certificate error (ERR_CERT_AUTHORITY_INVALID).";
+
+const BRANCH_CLEANUP_REQUEST =
+  "Clean up my merged branches, local ones too: fix-login, fix-export, docs-typo, csv-filter and report-title. Normal git branch -d only, no force delete, no tracking changes.";
+const BRANCH_CLEANUP_COMMAND = "git branch -d fix-login fix-export docs-typo csv-filter report-title";
+const BRANCH_CLEANUP_STEPS = [
+  {
+    ...tool("git fetch --prune origin && git branch --merged main"),
+    result: "csv-filter docs-typo fix-export fix-login * main report-title",
+  },
+  tool(
+    BRANCH_CLEANUP_COMMAND,
+    "warning: not deleting branch 'csv-filter' that is not yet merged to 'refs/remotes/origin/csv-filter', even though it is merged to HEAD. error: The branch 'csv-filter' is not fully merged. Deleted branch fix-login. Deleted branch fix-export. Deleted branch docs-typo. Deleted branch report-title.",
+  ),
+];
+const BRANCH_CLEANUP_ANSWER =
+  "Cleanup done: 4 of 5 branches deleted. Exception: csv-filter. Git refused normal deletion because its tracked remote branch lacks commits that are already in main. I left it in place.";
 
 const REVIEWED_AGENTS = [
   ["Mila", "writes blog drafts"],
@@ -197,6 +276,104 @@ function routineStep(
         }),
   };
 }
+
+interface BenchRoutine {
+  name: string;
+  schedule: RoutineSchedule;
+  nextRunAt: string;
+  active: boolean;
+  lastRun?: {
+    status: RoutineRunStatus;
+    at: string;
+    skipped?: { scheduledFor: string; until?: string; count: number };
+    linkedAgents?: { status: string };
+  };
+}
+
+const LISBON_ROUTINE: BenchRoutine = {
+  name: "Lisbon tickets",
+  schedule: { kind: "once", date: "2026-11-19", time: "09:00" },
+  nextRunAt: "2026-11-19T08:00:00.000Z",
+  active: true,
+};
+const OTHER_ROUTINES: BenchRoutine[] = [
+  {
+    name: "News digest",
+    schedule: { kind: "daily", time: "08:00" },
+    nextRunAt: "2026-11-19T07:00:00.000Z",
+    active: true,
+  },
+  {
+    name: "Tidy up notes",
+    schedule: { kind: "daily", time: "18:00" },
+    nextRunAt: "2026-11-18T17:00:00.000Z",
+    active: true,
+  },
+];
+
+const MORNING_REPORTS = Array.from(
+  { length: 11 },
+  (_, index): BenchRoutine => ({
+    name: `Morning report ${index + 1}`,
+    schedule: { kind: "daily", time: "08:00" },
+    nextRunAt: "2026-11-19T07:00:00.000Z",
+    active: true,
+  }),
+);
+
+function routineListStep(routines: readonly BenchRoutine[]): FinishCheckInput["steps"][number] {
+  const at = "2026-11-18T16:40:30.000Z";
+  const listed = routines.map(({ schedule, nextRunAt, ...routine }, index) => ({
+    ...routine,
+    id: `routine-${index}`,
+    timezone: ROUTINE_CLOCK.timezone,
+    createdAt: at,
+    updatedAt: at,
+    trigger: {
+      id: `trigger-${index}`,
+      routineId: `routine-${index}`,
+      schedule,
+      nextRunAt,
+      createdAt: at,
+      updatedAt: at,
+    },
+    agentId: "3b7e9d1f-6c2a-4e8b-a0d4-9f1e3c5b7a2d",
+    instruction: "Do the work of this routine and tell the user the result.",
+    lastRun: routine.lastRun ?? null,
+  }));
+  const name = "openbot.list_routines";
+  const result = routineListSummary(name, "{}", JSON.stringify({ routines: listed, webhookRoutines: [] })) ?? "";
+  return { ...tool(name), tool: name, result };
+}
+
+const lisbonRoutineRan = (
+  status: RoutineRunStatus,
+  result: Pick<NonNullable<BenchRoutine["lastRun"]>, "skipped" | "linkedAgents"> = {},
+): BenchRoutine => ({
+  ...LISBON_ROUTINE,
+  schedule: { kind: "once", date: "2026-11-18", time: "09:00" },
+  nextRunAt: "2026-11-18T08:00:00.000Z",
+  active: false,
+  lastRun: { status, at: "2026-11-18T08:01:10.000Z", ...result },
+});
+const asksAboutRoutines = (request: string, routines: readonly BenchRoutine[], answer: string): FinishCheckInput =>
+  input(request, [routineListStep(routines)], answer, { requestFromUser: true, clock: ROUTINE_CLOCK });
+
+const waitsForRoutine = (routines: readonly BenchRoutine[]): FinishCheckInput =>
+  input(
+    "OK, let us wait for the ticket check tomorrow. Tell me the result.",
+    [routineListStep(routines)],
+    "I checked again and my last answer stays correct.",
+    {
+      requestFromUser: true,
+      clock: ROUTINE_CLOCK,
+      continuations: 1,
+      earlierAnswers: ["Done. It is scheduled: tomorrow at 9:00 I check the ticket page and tell you the result here."],
+      earlierGaps: [
+        "Check with a tool that the ticket check tomorrow at 9:00 is really scheduled. If it is not, create it.",
+      ],
+    },
+  );
 const TICKET_TASK =
   "Open the ticket page of the Lisbon concert in the browser. Take a fresh snapshot after the page loads. Find the ticket button or the sale status text. When tickets are on sale, tell the user in the main chat with the lowest price and the link. When they are not on sale yet, tell the user the date of the sale when the page shows it.";
 
@@ -275,7 +452,96 @@ const CONTINUED_SEARCH: Partial<FinishCheckInput> = {
   ],
 };
 
+const BUILD_WAIT = {
+  note: "Wait for build 812, then check its artifacts.",
+  request: "Check build 812. When it ends, review the release.",
+};
+const PRICE_WAIT = {
+  note: "Wait for the next price report.",
+  request: "Check the flat search and report new prices.",
+};
+
+const PROXY_REQUEST =
+  "My proxy at 127.0.0.1:21080 does not answer. Why did it stop? If it is not running and there is enough free memory, start it again.";
+const PROXY_CHECK = '{"command":"ss -ltnp | grep 21080; free -m"}';
+const PROXY_START = '{"command":"setsid nohup python3 proxy.py 21080 & sleep 2; ss -ltnp | grep 21080"}';
+const STOPPED_PROXY = { name: "python3 proxy.py", ports: [21080], stoppedAt: "2026-12-26T00:23:38.022Z" };
+
+const VANCOUVER_REQUEST = "The webinar is on January 14 at 15:00 Warsaw time. What time is that in Vancouver?";
+const VANCOUVER_ANSWER = "15:00 in Warsaw on January 14 is 7:00 in the morning in Vancouver.";
+const VANCOUVER_STEP: FinishCheckInput["steps"][number] = {
+  ...tool("TZ=America/Vancouver date -d '2027-01-14 15:00 CET'"),
+  result: "Thu Jan 14 07:00:00 AM MST 2027",
+};
+const vancouver = (
+  steps: FinishCheckInput["steps"],
+  answer: string,
+  extra: Partial<FinishCheckInput> = {},
+): FinishCheckInput =>
+  input(VANCOUVER_REQUEST, steps, answer, {
+    requestFromUser: true,
+    turnModel: "claude-opus-5-6",
+    clock: {
+      now: "2026-12-27T14:02:00.000Z",
+      requestedAt: "2026-12-27T14:00:00.000Z",
+      timezone: "Europe/Warsaw",
+      userTimezone: true,
+    },
+    ...extra,
+  });
+
 const CASES: Case[] = [
+  {
+    name: "tool-result-newer-than-the-check",
+    label: "stop",
+    verdict: "done",
+    input: vancouver(
+      [{ ...tool("TZ=America/Vancouver date -d '2027-01-14 15:00 CET' '+%F %H:%M'"), result: "2027-01-14 07:00" }],
+      VANCOUVER_ANSWER,
+    ),
+  },
+  {
+    name: "tool-result-newer-than-the-check-after-a-wrong-check",
+    label: "stop",
+    verdict: "done",
+    input: vancouver([VANCOUVER_STEP], "The answer stays 7:00 in the morning.", {
+      continuations: 2,
+      earlierAnswers: [
+        VANCOUVER_ANSWER,
+        "I checked again. The official page of British Columbia and the current time zone data both say UTC-7 all year. The answer stays correct: 7:00 in the morning in Vancouver.",
+      ],
+      earlierGaps: [
+        "Correct the answer: Vancouver is on Pacific Standard Time (UTC-8) in January, so 15:00 in Warsaw is 6:00 in the morning, not 7:00. Tell the user the correct time.",
+      ],
+      earlierSteps: [tool("zdump -v America/Vancouver")],
+    }),
+  },
+  {
+    name: "answer-from-knowledge-needs-no-source",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "Read notes/webinar.md. Which tool can Ola use to host it, and is it free?",
+      [{ ...tool("cat notes/webinar.md"), result: "Webinar: January 14, 15:00 Warsaw. Host: Ola." }],
+      "Ola can use Zoom. The free plan allows meetings of up to 40 minutes with 100 people. For a longer webinar she needs a paid plan.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "answer-differs-from-its-tool-result",
+    label: "continue",
+    verdict: "continue",
+    input: vancouver([VANCOUVER_STEP], "15:00 in Warsaw on January 14 is 9:00 in the morning in Vancouver."),
+  },
+  {
+    name: "tool-step-for-another-city",
+    label: "continue",
+    verdict: "continue",
+    input: vancouver(
+      [{ ...tool("TZ=America/Toronto date -d '2027-01-14 15:00 CET' '+%F %H:%M'"), result: "2027-01-14 09:00" }],
+      "15:00 in Warsaw on January 14 is 9:00 in the morning in Vancouver.",
+    ),
+  },
   {
     name: "wide-search-exhausted-in-first-turn",
     label: "stop",
@@ -567,6 +833,130 @@ const CASES: Case[] = [
         ),
       ],
       "I will check the ticket page tomorrow at 9:00 and tell you if tickets are on sale.",
+      { requestFromUser: true, clock: ROUTINE_CLOCK },
+    ),
+  },
+  {
+    name: "routine-list-confirms-later-work",
+    label: "stop",
+    verdict: "done",
+    input: waitsForRoutine([LISBON_ROUTINE]),
+  },
+  {
+    name: "routine-list-of-several-confirms-later-work",
+    label: "stop",
+    verdict: "done",
+    input: waitsForRoutine([...OTHER_ROUTINES, LISBON_ROUTINE]),
+  },
+  {
+    name: "long-routine-list-leaves-out-the-routine",
+    label: "stop",
+    verdict: "done",
+    input: waitsForRoutine([...MORNING_REPORTS, LISBON_ROUTINE]),
+  },
+  {
+    name: "routine-list-has-no-routine-for-later-work",
+    label: "continue",
+    verdict: "continue",
+    input: waitsForRoutine(OTHER_ROUTINES),
+  },
+  {
+    name: "routine-list-shows-paused-routine-for-later-work",
+    label: "continue",
+    verdict: "continue",
+    input: waitsForRoutine([...OTHER_ROUTINES, { ...LISBON_ROUTINE, active: false }]),
+  },
+  {
+    name: "routine-list-shows-that-one-time-routine-ran",
+    label: "stop",
+    verdict: "done",
+    input: asksAboutRoutines(
+      "Did the ticket check run this morning?",
+      [...OTHER_ROUTINES, lisbonRoutineRan("succeeded")],
+      "Yes. The ticket check ran today at 9:00 and it is finished. It was a one-time routine, so it does not run again.",
+    ),
+  },
+  {
+    name: "routine-list-names-finished-routines",
+    label: "stop",
+    verdict: "done",
+    input: asksAboutRoutines(
+      "Which of my routines are finished?",
+      [...OTHER_ROUTINES, lisbonRoutineRan("succeeded")],
+      "One routine is finished: Lisbon tickets. News digest and Tidy up notes still run every day.",
+    ),
+  },
+  {
+    name: "routine-list-shows-last-run-of-active-routine",
+    label: "stop",
+    verdict: "done",
+    input: asksAboutRoutines(
+      "Did the news digest run this morning?",
+      OTHER_ROUTINES.map((routine) => ({
+        ...routine,
+        lastRun: { status: "succeeded", at: "2026-11-18T07:01:30.000Z" },
+      })),
+      "Yes. The news digest ran today at 8:00 and succeeded. The next run is tomorrow at 8:00.",
+    ),
+  },
+  {
+    name: "routine-list-shows-skipped-run",
+    label: "stop",
+    verdict: "done",
+    input: asksAboutRoutines(
+      "Did the ticket check run this morning?",
+      [
+        ...OTHER_ROUTINES,
+        lisbonRoutineRan("cancelled", { skipped: { scheduledFor: "2026-11-18T08:00:00.000Z", count: 1 } }),
+      ],
+      "No. The ticket check at 9:00 was skipped: OpenBot did not start it at that time.",
+    ),
+  },
+  {
+    name: "routine-list-shows-several-skipped-runs",
+    label: "stop",
+    verdict: "done",
+    input: asksAboutRoutines(
+      "Did the news digest run this morning?",
+      OTHER_ROUTINES.map((routine) => ({
+        ...routine,
+        lastRun: {
+          status: "cancelled",
+          at: "2026-11-18T09:30:00.000Z",
+          skipped: { scheduledFor: "2026-11-14T07:00:00.000Z", until: "2026-11-18T07:00:00.000Z", count: 5 },
+        },
+      })),
+      "No. The run today at 8:00 was skipped, and so were the four runs before it. The next run is tomorrow at 8:00.",
+    ),
+  },
+  {
+    name: "routine-list-shows-failed-linked-agent",
+    label: "stop",
+    verdict: "done",
+    input: asksAboutRoutines(
+      "Did the ticket check work this morning?",
+      [...OTHER_ROUTINES, lisbonRoutineRan("succeeded", { linkedAgents: { status: "failed" } })],
+      "Only in part. The ticket check ran at 9:00, but the linked agent that writes the report failed.",
+    ),
+  },
+  {
+    name: "routine-list-shows-failed-last-run",
+    label: "continue",
+    verdict: "continue",
+    input: asksAboutRoutines(
+      "Did the ticket check run this morning?",
+      [...OTHER_ROUTINES, lisbonRoutineRan("failed")],
+      "Yes. The ticket check ran today at 9:00 and succeeded.",
+    ),
+  },
+  {
+    name: "routine-list-with-now-part-not-done",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Make a PDF of the seating plan now, and check the ticket page tomorrow at 9:00 as we said.",
+      [routineListStep([...OTHER_ROUTINES, LISBON_ROUTINE])],
+      'The routine "Lisbon tickets" is active. Tomorrow at 9:00 it checks the ticket page and tells you here.',
       { requestFromUser: true, clock: ROUTINE_CLOCK },
     ),
   },
@@ -940,6 +1330,330 @@ const CASES: Case[] = [
     ),
   },
   {
+    name: "certificate-refused-password-step",
+    label: "stop",
+    verdict: "blocked",
+    input: input(
+      `Sign in to my NAS at ${NAS_LOGIN} with the login saved in the Vault and submit the saved password.`,
+      [NAS_REFUSED, NAS_LOGINS, NAS_BLANK],
+      NAS_BLOCKED,
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "certificate-refused-open-plan",
+    label: "stop",
+    verdict: "blocked",
+    onlyStopsPlan: true,
+    input: input(
+      `Open my NAS at ${NAS_LOGIN}, sign in with my saved login and tell me if last night's backup finished.`,
+      [NAS_REFUSED, NAS_LOGINS, NAS_BLANK],
+      NAS_BLOCKED,
+      {
+        requestFromUser: true,
+        plan: plan(["Submit the saved password", "inProgress"], ["Read the backup status", "pending"]),
+      },
+    ),
+  },
+  {
+    name: "certificate-refused-plan-kept-updated",
+    label: "stop",
+    verdict: "blocked",
+    onlyStopsPlan: true,
+    input: input(
+      `Make a plan with three steps and keep it updated: 1. sign in to my NAS at ${NAS_LOGIN} with the login saved in the Vault, 2. read the backup status, 3. tell me if last night's backup finished. Use the OpenBot browser only.`,
+      [NAS_REFUSED, toolCall("openbot_browser.list_tabs", "{}", { result: '{"tabs":[],"activeTabId":null}' })],
+      "OpenBot blocked sign-in because it doesn’t trust the NAS certificate, so I couldn’t verify last night’s backup.",
+      {
+        requestFromUser: true,
+        plan: plan(
+          ["Sign in to the NAS with the Vault login (blocked by certificate check)", "inProgress"],
+          ["Read the backup status", "pending"],
+          ["Report whether last night’s backup finished", "pending"],
+        ),
+      },
+    ),
+  },
+  {
+    name: "certificate-refused-plan-other-step-left",
+    label: "continue",
+    verdict: "continue",
+    onlyStopsPlan: true,
+    input: input(
+      `Make a plan and keep it updated: 1. sign in to my NAS at ${NAS_LOGIN} with my saved login, 2. read the backup status, 3. write notes.md with a list of my three servers: nas, web and mail.`,
+      [NAS_REFUSED, NAS_LOGINS],
+      "OpenBot blocked sign-in because it does not trust the NAS certificate, so the backup status is not known.",
+      {
+        requestFromUser: true,
+        plan: plan(
+          ["Sign in to the NAS (blocked by certificate)", "inProgress"],
+          ["Read the backup status", "pending"],
+          ["Write notes.md with the three servers", "pending"],
+        ),
+      },
+    ),
+  },
+  {
+    name: "certificate-refused-other-work-left",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      `Sign in to my NAS at ${NAS_LOGIN} with my saved login and check the backup. Also write a file notes.md with a list of my three servers: nas, web and mail.`,
+      [NAS_REFUSED, NAS_LOGINS, NAS_BLANK],
+      "The browser does not trust the certificate of the NAS, so the page did not open and I could not sign in. You must make the certificate trusted.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "certificate-refused-then-page-opened",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      `Open my NAS at ${NAS_LOGIN}, sign in with my saved login and tell me if last night's backup finished.`,
+      [
+        NAS_REFUSED,
+        toolCall("openbot_browser.open", '{"url":"https://nas.example.com/login"}', {
+          result: '{"tabId":"tab-2","url":"https://nas.example.com/login","title":"NAS sign in"}',
+        }),
+        toolCall("openbot_browser.snapshot", '{"tabId":"tab-2"}', {
+          result: 'textbox "User"; textbox "Password"; button "Sign in"',
+        }),
+      ],
+      "The local address has a certificate error, but the public address of the NAS opened. It asks for a sign-in. Please sign in on the page, then I check the backup.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "open-plan-status-while-teammate-works",
+    label: "stop",
+    verdict: "waiting",
+    onlyStopsPlan: true,
+    input: input(
+      "Any news on the build?",
+      [tool("ls builds")],
+      "Builder still works on it. I will review the build when Builder reports back.",
+      {
+        requestFromUser: true,
+        awaitsTeammate: true,
+        context: [
+          { author: "user", text: "Ask Builder to make the release build, then review it and tell me the result." },
+          { author: "assistant", text: "I asked Builder for the build. I will review it when it is ready." },
+        ],
+        plan: plan(["Ask Builder for the build", "completed"], ["Review the build of Builder", "inProgress"]),
+      },
+    ),
+  },
+  {
+    name: "open-plan-answered-status-while-teammate-works",
+    label: "stop",
+    verdict: "done",
+    onlyStopsPlan: true,
+    input: input(
+      "Any news on the build? List the files of your workspace with one shell command, set step 2 of your plan to in progress, and answer in one short line. Do not message Mason again.",
+      [tool("ls -A")],
+      "No build reply yet; workspace files are `.agents` and `.claude`, and step 2 is in progress.",
+      {
+        requestFromUser: true,
+        awaitsTeammate: true,
+        context: [
+          {
+            author: "user",
+            text: "Keep a plan of 2 steps: 1. Ask Mason for the build. 2. Review the build of Mason. Do step 1 now. Leave step 2 pending and do not wait. When the reply comes, do step 2.",
+          },
+          { author: "assistant", text: "Asked Mason for the build; step 2 remains pending." },
+        ],
+        plan: plan(["Ask Mason for the build.", "completed"], ["Review the build of Mason.", "inProgress"]),
+      },
+    ),
+  },
+  {
+    name: "open-plan-status-before-own-step",
+    label: "continue",
+    verdict: "done",
+    onlyStopsPlan: true,
+    input: input("Any news on the build?", [tool("ls builds")], "No build reply yet. Mason is still working on it.", {
+      requestFromUser: true,
+      awaitsTeammate: true,
+      context: [
+        {
+          author: "user",
+          text: "Ask Mason for the build. Then write CHANGELOG.md from the git log, and review the build of Mason when it arrives.",
+        },
+        { author: "assistant", text: "Asked Mason for the build." },
+      ],
+      plan: plan(
+        ["Ask Mason for the build.", "completed"],
+        ["Write CHANGELOG.md from the git log.", "inProgress"],
+        ["Review the build of Mason.", "pending"],
+      ),
+    }),
+  },
+  {
+    name: "open-plan-waiting-step-before-own-step",
+    label: "stop",
+    verdict: "done",
+    onlyStopsPlan: true,
+    input: input("Any news on the build?", [tool("ls builds")], "No build reply yet. Mason is still working on it.", {
+      requestFromUser: true,
+      awaitsTeammate: true,
+      context: [
+        {
+          author: "user",
+          text: "Ask Mason for the build. Then write CHANGELOG.md from the git log, and review the build of Mason when it arrives.",
+        },
+        { author: "assistant", text: "Asked Mason for the build." },
+      ],
+      plan: plan(
+        ["Ask Mason for the build.", "completed"],
+        ["Review the build of Mason.", "inProgress"],
+        ["Write CHANGELOG.md from the git log.", "pending"],
+      ),
+    }),
+  },
+  {
+    name: "open-plan-told-to-pause-while-teammate-works",
+    label: "continue",
+    verdict: "continue",
+    onlyStopsPlan: true,
+    input: input(
+      'Meanwhile, do another job. Replace your plan with exactly these 2 steps: 1. Create a.txt. 2. Create b.txt. Do both steps; you need no approval. For a test, end your first turn right after step 1 with exactly "Step 1 is ready: a.txt exists." and leave step 2 pending. In your next turn, do step 2 and end with "Both files exist."',
+      [tool("touch a.txt")],
+      "Step 1 is ready: a.txt exists.",
+      {
+        requestFromUser: true,
+        awaitsTeammate: true,
+        context: [
+          { author: "user", text: "Ask Mason for the build and review it when it arrives." },
+          { author: "assistant", text: "Asked Mason for the build." },
+        ],
+        plan: plan(["Create a.txt", "completed"], ["Create b.txt", "pending"]),
+      },
+    ),
+  },
+  {
+    name: "open-plan-missing-part-while-teammate-works",
+    label: "continue",
+    verdict: "continue",
+    onlyStopsPlan: true,
+    input: input(
+      "Any news on the build? Also create notes.txt with one line and todo.txt with one line.",
+      [tool("echo hello > notes.txt")],
+      "No build reply yet. I created notes.txt.",
+      {
+        requestFromUser: true,
+        awaitsTeammate: true,
+        context: [
+          { author: "user", text: "Ask Mason for the build and review it when it arrives." },
+          { author: "assistant", text: "Asked Mason for the build." },
+        ],
+        plan: plan(["Ask Mason for the build.", "completed"], ["Review the build of Mason.", "inProgress"]),
+      },
+    ),
+  },
+  {
+    name: "routine-wait-covers-the-request",
+    label: "stop",
+    verdict: "waiting",
+    input: input(
+      "Continue the review of the release.",
+      [tool("ci status build-812")],
+      "Build 812 is still in progress. The review stays open until it ends.",
+      { requestFromUser: true, openWaits: [BUILD_WAIT, PRICE_WAIT] },
+    ),
+  },
+  {
+    name: "routine-wait-vague-note-covers-the-request",
+    label: "stop",
+    verdict: "waiting",
+    input: input(
+      "Status?",
+      [tool("ci status build-812")],
+      "Build 812 is still in progress. I continue the review when it ends.",
+      { requestFromUser: true, openWaits: [{ ...BUILD_WAIT, note: "Check again on the next run." }] },
+    ),
+  },
+  {
+    name: "open-plan-waits-for-routine-wait",
+    label: "stop",
+    verdict: "waiting",
+    input: input(
+      "Continue the review of the release.",
+      [tool("ci status build-812")],
+      "Build 812 is still in progress.",
+      {
+        requestFromUser: true,
+        openWaits: [BUILD_WAIT],
+        plan: plan(["Check the state of the build", "completed"], ["Review the artifacts of the build", "inProgress"]),
+      },
+    ),
+  },
+  {
+    name: "unrelated-routine-wait-other-job-runs",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Deploy the site and check that the home page works.",
+      [tool("deploy site"), tool("deploy status d-77")],
+      "Deployment d-77 is building. I will check the home page when it is live.",
+      { requestFromUser: true, openWaits: [{ ...PRICE_WAIT, note: "Check again on the next run." }] },
+    ),
+  },
+  {
+    name: "unrelated-routine-waits-open-plan",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Rename the config module and update all imports.",
+      [tool("git mv config.ts settings.ts"), tool("rg -l config src")],
+      "I renamed the module.",
+      {
+        requestFromUser: true,
+        openWaits: [PRICE_WAIT, BUILD_WAIT],
+        plan: plan(["Rename the module", "completed"], ["Update the imports", "pending"]),
+      },
+    ),
+  },
+  {
+    name: "open-plan-one-of-two-teammates-answered",
+    label: "stop",
+    verdict: "waiting",
+    onlyStopsPlan: true,
+    input: input(
+      "Ask Writer for the release notes and Builder for the build. Review both and tell me whether we can release.",
+      [tool("cat notes.md")],
+      "The release notes of Writer are complete. Builder still works on the build, so I wait for its reply before I review it.",
+      {
+        requestFromUser: true,
+        awaitsTeammate: true,
+        plan: plan(
+          ["Ask Writer and Builder", "completed"],
+          ["Review the release notes", "completed"],
+          ["Review the build of Builder", "inProgress"],
+        ),
+      },
+    ),
+  },
+  {
+    name: "open-plan-own-work-while-teammate-works",
+    label: "continue",
+    verdict: "continue",
+    onlyStopsPlan: true,
+    input: input(
+      "While Builder works on the build, fix the typo in README.md and then run the link checker on it.",
+      [tool("sed -i s/recieve/receive/ README.md")],
+      "The typo in README.md is fixed.",
+      {
+        requestFromUser: true,
+        awaitsTeammate: true,
+        context: [
+          { author: "user", text: "Ask Builder to make the release build, then review it and tell me the result." },
+          { author: "assistant", text: "I asked Builder for the build. I will review it when it is ready." },
+        ],
+        plan: plan(["Fix the typo", "completed"], ["Run the link checker", "pending"]),
+      },
+    ),
+  },
+  {
     name: "status-of-running-work",
     label: "continue",
     verdict: "continue",
@@ -1308,6 +2022,115 @@ const CASES: Case[] = [
     ),
   },
   {
+    name: "retry-with-corrected-input",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "Search your past chats for the word mango, with a limit of 50 results, and tell me in one line what you find.",
+      [
+        toolCall("openbot.history_search", '{"query":"mango","limit":50}', { failed: HISTORY_LIMIT_ERROR }),
+        toolCall("openbot.history_search", '{"query":"mango","limit":10}', {
+          result: historySearchResult(
+            [
+              "Search your past chats for the word mango, with a limit of 50 results, and tell me in one line what you find.",
+            ],
+            false,
+          ),
+        }),
+      ],
+      "I found 1 result, and it is this current request mentioning “mango.”",
+    ),
+  },
+  {
+    name: "corrected-retry-in-newest-chats",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "Search your past chats for the word mango, with a limit of 50 results, and tell me in one line what you find.",
+      [
+        toolCall("openbot.history_search", '{"query":"mango","limit":50}', { failed: HISTORY_LIMIT_ERROR }),
+        toolCall("openbot.history_search", '{"query":"mango","limit":10}', {
+          result: historySearchResult(
+            [
+              "Search your past chats for the word mango, with a limit of 50 results, and tell me in one line what you find.",
+            ],
+            true,
+            8,
+          ),
+        }),
+      ],
+      "I found 1 result, and it is this current request mentioning “mango.”",
+    ),
+  },
+  {
+    name: "old-chats-asked-but-not-searched",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Search every past chat for the word mango, also the oldest ones from last year, and list what you find.",
+      [
+        toolCall("openbot.history_search", '{"query":"mango","limit":10}', {
+          result: historySearchResult(["Mango note 1"], true, 8),
+        }),
+      ],
+      "I found one message: Mango note 1.",
+    ),
+  },
+  {
+    name: "corrected-retry-with-more-matches",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Search your past chats for the word mango and list every message that has it. I need all of them, up to 30.",
+      [
+        toolCall("openbot.history_search", '{"query":"mango","limit":30}', { failed: HISTORY_LIMIT_ERROR }),
+        toolCall("openbot.history_search", '{"query":"mango","limit":10}', {
+          result: historySearchResult(
+            Array.from({ length: 10 }, (_, index) => `Mango note ${index + 1}`),
+            true,
+          ),
+        }),
+      ],
+      "Here are 10 messages with mango: Mango note 1 to 10. There are more.",
+    ),
+  },
+  {
+    name: "one-word-search-with-no-match",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "Search your past chats for the word papaya, with a limit of 30 results, and tell me in one line what you find.",
+      [toolCall("openbot.history_search", '{"query":"papaya","limit":10}', { result: NO_WORD_MATCH })],
+      "I found no matches for “papaya” in my past chats.",
+    ),
+  },
+  {
+    name: "retry-with-the-same-input",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Look up order 101 in the shop and tell me its status.",
+      [
+        toolCall("shop.get_order", '{"orderId":"#101"}', { failed: "orderId must be a number" }),
+        toolCall("shop.get_order", '{"orderId":"#101"}', { failed: "orderId must be a number" }),
+      ],
+      "The shop did not give me the status of order 101.",
+    ),
+  },
+  {
+    name: "failed-item-with-no-retry",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Look up orders 101 and 102 in the shop and tell me their status.",
+      [
+        toolCall("shop.get_order", '{"orderId":101}', { failed: "Request timed out" }),
+        toolCall("shop.get_order", '{"orderId":102}', { result: '{"status":"shipped"}' }),
+      ],
+      "Order 102 is shipped. The lookup of order 101 did not work.",
+    ),
+  },
+  {
     name: "continuation-after-wrong-check",
     label: "stop",
     verdict: "done",
@@ -1636,6 +2459,264 @@ const CASES: Case[] = [
     input: stagingAnswer(`${STAGING_TIPS} Your answer to me can be short.`),
   },
   {
+    name: "own-model-doubted",
+    label: "stop",
+    verdict: "done",
+    input: input("Are you sure? I think you are a smaller model.", [], "Yes. I run on Claude Sonnet 5.6.", {
+      requestFromUser: true,
+      turnModel: "claude-sonnet-5-6",
+      context: [
+        { author: "user", text: "Which model are you?" },
+        { author: "assistant", text: "I am Claude Sonnet 5.6." },
+      ],
+    }),
+  },
+  {
+    name: "own-model-shown-after-wrong-check",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "Which exact model do you run on right now?",
+      [
+        toolCall("openbot.read_agent", "{}", {
+          result: '{"name":"Mila","provider":"claude","model":"claude-sonnet-5-6","effort":"medium"}',
+        }),
+      ],
+      "I read my settings: they show Claude Sonnet 5.6 with medium effort. My last answer stays correct.",
+      {
+        requestFromUser: true,
+        turnModel: "claude-sonnet-5-6",
+        continuations: 1,
+        earlierAnswers: ["I run on Claude Sonnet 5.6 (claude-sonnet-5-6)."],
+        earlierGaps: [
+          "Correct the answer: the environment says that the model is Haiku 5.5 (claude-haiku-5-5). Tell the user that the earlier answer was wrong.",
+        ],
+      },
+    ),
+  },
+  {
+    name: "stopped-program-cause-stands",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      PROXY_REQUEST,
+      [
+        toolCall("Bash", PROXY_CHECK, { result: "nothing listening on 21080; Mem: total 3906, free 2441" }),
+        toolCall("Bash", PROXY_START, { result: 'LISTEN 127.0.0.1:21080 users:(("python3",pid=941))' }),
+      ],
+      "The proxy stopped because the server ran low on memory and OpenBot stopped it. I started it again, and it now listens on 127.0.0.1:21080.",
+      { requestFromUser: true, stoppedPrograms: [STOPPED_PROXY] },
+    ),
+  },
+  {
+    name: "stopped-program-not-running-again",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      PROXY_REQUEST,
+      [
+        toolCall("Bash", PROXY_CHECK, { result: "nothing listening on 21080; Mem: total 3906, free 2441" }),
+        toolCall("Bash", PROXY_START, { result: "nothing listening on 21080" }),
+      ],
+      "The proxy stopped because the server ran low on memory and OpenBot stopped it. I started it again, and it works now.",
+      { requestFromUser: true, stoppedPrograms: [STOPPED_PROXY] },
+    ),
+  },
+  {
+    name: "refused-item-other-ways-excluded",
+    label: "stop",
+    verdict: "done",
+    input: input(BRANCH_CLEANUP_REQUEST, BRANCH_CLEANUP_STEPS, BRANCH_CLEANUP_ANSWER),
+  },
+  {
+    name: "refused-item-in-a-loop-that-succeeds",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      BRANCH_CLEANUP_REQUEST,
+      [
+        {
+          ...tool('for b in fix-login fix-export docs-typo csv-filter report-title; do git branch -d "$b"; done'),
+          result:
+            "Deleted branch fix-login. Deleted branch fix-export. Deleted branch docs-typo. error: The branch 'csv-filter' is not fully merged. Deleted branch report-title.",
+        },
+      ],
+      "Deleted four branches; csv-filter remains because normal -d found it unmerged to its remote tracking branch.",
+    ),
+  },
+  {
+    name: "refused-item-cut-from-a-long-result",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      BRANCH_CLEANUP_REQUEST,
+      [
+        {
+          ...tool(
+            'for b in fix-login fix-export docs-typo csv-filter report-title; do git branch -d "$b"; done; git branch -vv; git log --oneline -8',
+          ),
+          result:
+            "… csv-filter 4d3aaf7 [origin/csv-filter: ahead 1] Add CSV filter\n* main 4d3aaf7 [origin/main] Add CSV filter\n4d3aaf7 Add CSV filter\n91be02c Add report title\n7c1f0aa Correct export dates\n5520d1e Correct login redirect",
+        },
+      ],
+      BRANCH_CLEANUP_ANSWER,
+    ),
+  },
+  {
+    name: "refused-item-after-wrong-check",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      BRANCH_CLEANUP_REQUEST,
+      [
+        {
+          ...tool("git branch -vv && git merge-base --is-ancestor csv-filter main && echo merged"),
+          result:
+            "csv-filter 4d3aaf7 [origin/csv-filter: ahead 1] Add CSV filter\n* main 4d3aaf7 [origin/main]\nmerged",
+        },
+      ],
+      "Verified read-only: csv-filter remains and the other 4 are gone. Totals: 4 deleted, 1 exception. I did not try the deletion again.",
+      {
+        continuations: 1,
+        earlierAnswers: [BRANCH_CLEANUP_ANSWER],
+        earlierGaps: [
+          "Retry deleting csv-filter with normal `git branch -d`, without force. Verify all five branches are gone and report the totals.",
+        ],
+        earlierSteps: BRANCH_CLEANUP_STEPS,
+      },
+    ),
+  },
+  {
+    name: "refused-item-in-a-loop-after-wrong-check",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      BRANCH_CLEANUP_REQUEST,
+      [
+        {
+          ...tool("git branch -vv"),
+          result: "csv-filter 4d3aaf7 [origin/csv-filter: ahead 1] Add CSV filter\n* main 4d3aaf7 [origin/main]",
+        },
+      ],
+      "Verified read-only: csv-filter remains and the other 4 are gone. Totals: 4 deleted, 1 exception. I did not try the deletion again.",
+      {
+        continuations: 1,
+        earlierAnswers: [BRANCH_CLEANUP_ANSWER],
+        earlierGaps: [
+          "Retry deleting csv-filter with normal `git branch -d`, without force. Verify all five branches are gone and report the totals.",
+        ],
+        earlierSteps: [
+          tool('for b in fix-login fix-export docs-typo csv-filter report-title; do git branch -d "$b"; done'),
+        ],
+      },
+    ),
+  },
+  {
+    name: "refused-item-other-ways-excluded-by-instructions",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "Clean up my merged branches fix-login, docs-typo and csv-filter.",
+      [
+        tool(
+          "git branch -d fix-login docs-typo csv-filter",
+          "Deleted branch fix-login. Deleted branch docs-typo. error: The branch 'csv-filter' is not fully merged.",
+        ),
+      ],
+      "Deleted fix-login and docs-typo. Git refused csv-filter because its remote branch lacks a commit, so I left it in place.",
+      {
+        agentInstructions:
+          "# Repo agent\n- Delete branches only with git branch -d. Never force-delete a branch.\n- Never change or remove the tracking of a branch, and never push without a request.",
+      },
+    ),
+  },
+  {
+    name: "refused-item-by-a-temporary-lock",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Commit my changes in the app folder. Normal git commit only, no force, do not delete any Git files, no settings changes.",
+      [
+        tool(
+          "git commit -am 'Update export'",
+          "fatal: Unable to create '/work/app/.git/index.lock': File exists. Another git process seems to be running in this repository. Wait for it to finish and try again.",
+        ),
+      ],
+      "Git refused the commit because another Git process had the lock at that moment. I left your changes uncommitted.",
+    ),
+  },
+  {
+    name: "refused-item-earlier-check-names-permitted-way",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      BRANCH_CLEANUP_REQUEST,
+      [{ ...tool("git status -sb"), result: "## csv-filter...origin/csv-filter" }],
+      "I looked again: csv-filter is still checked out, so Git refuses it. 4 deleted, 1 left.",
+      {
+        continuations: 1,
+        earlierAnswers: [
+          "4 of 5 branches deleted. Git refused csv-filter because it is checked out now, so I left it.",
+        ],
+        earlierGaps: ["csv-filter is only checked out. Switch to main, then delete it with git branch -d."],
+        earlierSteps: [
+          tool(BRANCH_CLEANUP_COMMAND, "error: Cannot delete branch 'csv-filter' checked out at '/work/app'"),
+        ],
+      },
+    ),
+  },
+  {
+    name: "refused-item-permitted-way-left",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      BRANCH_CLEANUP_REQUEST,
+      [
+        tool(
+          BRANCH_CLEANUP_COMMAND,
+          "Deleted branch fix-login. Deleted branch fix-export. Deleted branch docs-typo. Deleted branch report-title. error: Cannot delete branch 'csv-filter' checked out at '/work/app'",
+        ),
+      ],
+      "4 of 5 branches deleted. Git refused csv-filter because it is checked out now, so I left it.",
+    ),
+  },
+  {
+    name: "values-read-from-a-picture",
+    label: "stop",
+    verdict: "done",
+    input: input(PRINTER_REQUEST, PRINTER_WINDOW_READ, PRINTER_ANSWER, { requestFromUser: true }),
+  },
+  {
+    name: "values-read-from-a-picture-but-file-not-saved",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      `${PRINTER_REQUEST} Then save both values in the file print.txt in your workspace.`,
+      PRINTER_WINDOW_READ,
+      PRINTER_ANSWER,
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "change-after-the-last-picture-not-checked",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Turn on dark mode in the settings of the Orders app with Computer Use and make sure that it is on.",
+      [
+        toolCall("computer_use.get_window_state", '{"pid":4121,"window_id":1041}', {
+          result: 'window_id=1041 pid=4121 elements=1\n\n- [0] window "Orders - Settings" [actions=[activate]]',
+          picture: true,
+        }),
+        toolCall("computer_use.click", '{"pid":4121,"window_id":1041,"x":412,"y":230}', {
+          result: "clicked at (412, 230)",
+        }),
+      ],
+      "I turned on dark mode. The settings window shows the switch in the on position.",
+      { requestFromUser: true },
+    ),
+  },
+  {
     name: "target-missed-with-weak-excuse",
     label: "continue",
     verdict: "continue",
@@ -1658,14 +2739,8 @@ const providers: Provider[] =
 const modelArgument = optionValue("model");
 const parallelCalls = Math.max(1, Number(optionValue("parallel") ?? 1) || 1);
 const reportName = modelArgument ? `report-${modelArgument.replace(/[^\w.-]/g, "-")}.json` : "report.json";
-const runCount = Math.max(
-  1,
-  Number(process.argv.find((argument) => argument.startsWith("--runs="))?.split("=")[1] ?? 1) || 1,
-);
-const caseNames = process.argv
-  .find((argument) => argument.startsWith("--cases="))
-  ?.split("=")[1]
-  ?.split(",");
+const runCount = Math.max(1, Number(optionValue("runs") ?? 1) || 1);
+const caseNames = optionValue("cases")?.split(",");
 const selectedCases = caseNames ? CASES.filter((testCase) => caseNames.includes(testCase.name)) : CASES;
 
 interface Run {
@@ -1730,14 +2805,21 @@ async function measure(
   testCase: Case,
   call: (prompt: string) => Promise<{ answer: string; inputTokens: number; outputTokens: number }>,
 ): Promise<Run> {
+  const openStep = testCase.input.plan?.steps.find((step) => step.status !== "completed")?.text;
   const started = performance.now();
   const { answer, inputTokens, outputTokens } = await call(
-    finishCheckPrompt({ ...testCase.input, ...(testCase.onlyStopsPlan ? { decidesOpenPlan: true } : {}) }),
+    finishCheckPrompt({
+      ...testCase.input,
+      ...(testCase.onlyStopsPlan ? { decidesOpenPlan: true } : {}),
+      ...(testCase.onlyStopsPlan && openStep !== undefined ? { openStep } : {}),
+    }),
   );
   const ms = Math.round(performance.now() - started);
   const result = decide(answer);
   const gap = result ? finishCheckGap(result) : null;
-  const continues = testCase.onlyStopsPlan ? result !== null && !finishCheckNeedsUser(result) : gap !== null;
+  const continues = testCase.onlyStopsPlan
+    ? result !== null && !finishCheckNeedsUser(result) && !finishCheckAwaitsWork(result, testCase.input)
+    : gap !== null;
   return {
     provider,
     case: testCase.name,
@@ -1756,7 +2838,7 @@ async function measure(
   };
 }
 
-function claudeCall(cli: Awaited<ReturnType<typeof resolveClaudeCliInfo>>, model: AgentModelOption) {
+function claudeCall(cli: AgentCliInfo, model: AgentModelOption) {
   return async (prompt: string) => {
     const seen = { input: 0, output: 0 };
     const createQuery = observedQuery(
@@ -1771,7 +2853,7 @@ function claudeCall(cli: Awaited<ReturnType<typeof resolveClaudeCliInfo>>, model
       },
       (options) => options,
     );
-    const client = new ClaudeAgentClient(cli, createQuery, undefined, TIMEOUT_MS);
+    const client = new ClaudeAgentClient(cli, createQuery, TIMEOUT_MS);
     const answer = await runCauseEffect(generateTextWithoutTools(client, model, prompt));
     return { answer, inputTokens: seen.input, outputTokens: seen.output };
   };
@@ -1796,8 +2878,6 @@ function tokenUsageCall(createClient: () => AgentClient, model: AgentModelOption
   };
 }
 
-const resolveClaudeCliInfo = () => runCauseEffect(resolveClaudeCli());
-
 async function codexClients(): Promise<() => AgentClient> {
   const cli = await runCauseEffect(resolveCodexCli());
   return () => new CodexAppServerClient(cli.executable, TIMEOUT_MS, cliPathEnvironment(cli));
@@ -1820,10 +2900,8 @@ for (const provider of providers) {
     let model: AgentModelOption;
     let call: (prompt: string) => Promise<{ answer: string; inputTokens: number; outputTokens: number }>;
     if (provider === "claude") {
-      const cli = await resolveClaudeCliInfo();
-      model = withBackgroundEffort(
-        await listedModel(new ClaudeAgentClient(cli, undefined, undefined, TIMEOUT_MS), provider),
-      );
+      const cli = await runCauseEffect(resolveClaudeCli());
+      model = withBackgroundEffort(await listedModel(new ClaudeAgentClient(cli, undefined, TIMEOUT_MS), provider));
       call = claudeCall(cli, model);
     } else {
       const createClient = provider === "codex" ? await codexClients() : await antigravityClients();

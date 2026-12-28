@@ -116,6 +116,12 @@ export const messages = {
     many: "{count} gotowych",
     other: "{count} gotowego",
   },
+  "chat.subagents.stopped": {
+    one: "{count} zatrzymany",
+    few: "{count} zatrzymane",
+    many: "{count} zatrzymanych",
+    other: "{count} zatrzymanego",
+  },
   "chat.subagents.failed": {
     one: "{count} nieudany",
     few: "{count} nieudane",
@@ -255,6 +261,10 @@ export const messages = {
     "Poproś właściciela lub administratora o podniesienie limitu albo poczekaj do następnego miesiąca.",
   "chat.googleAppsStop.credits":
     "Gmail, Google Calendar i Google Drive wymagają kredytów po {free} darmowych wywołaniach w miesiącu.",
+  "chat.googleAppsStop.creditsNoCount":
+    "Gmail, Google Calendar i Google Drive wymagają kredytów po darmowych wywołaniach w miesiącu.",
+  "chat.googleAppsStop.search": "Wyszukiwanie liczy się jako {search} wywołań.",
+  "chat.googleAppsStop.resets": "Nowe darmowe wywołania zaczną się {date}.",
   "chat.googleAppsStop.balance": "Ten serwer ma {amount}.",
   "chat.googleAppsStop.creditsMember": "Poproś właściciela lub administratora o zakup kredytów.",
   "chat.googleAppsStop.thanks": "Dziękuję!",
@@ -272,6 +282,12 @@ export const messages = {
     "Praca nad twoją wiadomością jeszcze się nie zaczęła. Wyślij ją teraz do innego modelu albo poczekaj do {reset}.",
   "chat.usageLimit.body":
     "Praca nad twoją wiadomością jeszcze się nie zaczęła. Wyślij ją teraz do innego modelu albo poczekaj, aż limit się skończy.",
+  "chat.usageLimit.connectBodyReset":
+    "Praca nad twoją wiadomością jeszcze się nie zaczęła. Zacznie się sama: {reset}. Aby wysłać ją teraz, zaloguj się u innego dostawcy.",
+  "chat.usageLimit.connectBody":
+    "Praca nad twoją wiadomością jeszcze się nie zaczęła. Zacznie się sama, gdy limit się skończy. Aby wysłać ją teraz, zaloguj się u innego dostawcy.",
+  "chat.usageLimit.connect": "Zaloguj się u innego dostawcy",
+  "chat.usageLimit.continued": "Wysłano wiadomość do {model}",
   "chat.usageLimit.channelBodyReset":
     "{name} jeszcze nie zaczął tej pracy. Przełącz {name} teraz na inny model albo poczekaj do {reset}.",
   "chat.usageLimit.channelBody":
@@ -535,6 +551,7 @@ export const messages = {
   "chat.video.didNotComplete": "Generowanie wideo nie zostało ukończone.",
   "chat.video.previewUnavailable": "Wygenerowane wideo jest niedostępne.",
   "chat.video.didNotLoad": "Nie udało się wczytać tego wideo.",
+  "chat.video.noPicture": "OpenBot nie może pokazać obrazu z tego pliku. Dźwięk nadal działa.",
   "chat.video.play": "Odtwórz wideo",
   "chat.video.pause": "Wstrzymaj wideo",
   "chat.video.position": "Pozycja wideo",
@@ -619,6 +636,7 @@ export const messages = {
   "chat.selection.send": "Wyślij instrukcję edycji",
   "chat.row.label": "Wiadomość od: {name}",
   "chat.row.pinned": "Przypięta",
+  "chat.row.stillWorking": "Nadal nad tym pracuje",
   "chat.row.openChat": "Otwórz czat: {name}",
   "chat.row.reactions": "Reakcje: {emoji}",
   "chat.row.agentReaction": "{name} reaguje: {emoji}",
@@ -641,10 +659,14 @@ export const messages = {
   "chat.errorStatus.deleteMessage": "Nie udało się usunąć wiadomości",
   "chat.errorStatus.send": "Nie udało się wysłać wiadomości",
   "chat.send.failed": "Nie wysłano",
+  "chat.send.connectionLost": "Połączenie z serwerem zostało przerwane. Wybierz „Ponów”, aby wysłać ją ponownie.",
   "chat.send.unconfirmed": "Niepotwierdzone. Sprawdź czat, zanim wyślesz ponownie.",
   "chat.send.edit": "Edytuj",
-  "chat.send.dismiss": "Odrzuć",
+  "chat.send.dismiss": "Przenieś do pola wiadomości",
   "chat.send.waitingForFailed": "Czeka na niewysłaną wiadomość",
+  "chat.send.held": "Zostanie wysłana, gdy {server} wróci",
+  "chat.send.expired": "Ta wiadomość czekała ponad 24 godziny. Wysłać ją teraz?",
+  "chat.send.now": "Wyślij teraz",
   "chat.history.olderFailed": "Nie udało się wczytać starszych wiadomości.",
   "chat.messageUnavailable": "Ta wiadomość nie jest już dostępna.",
   "chat.activity.workingIn": "Pracuje w: {channel}",
@@ -668,7 +690,6 @@ export const messages = {
   "chat.suggestion.detailsNamed": "Otwórz {name} w Marketplace",
   "chat.suggestion.dismissed": "Odrzucono propozycję: {name}.",
   "chat.suggestion.undo": "Cofnij",
-  "chat.suggestion.localOnly": "Połącz {name} w OpenBot na swoim komputerze.",
   "chat.suggestion.unavailable": "Ten serwer nie może połączyć {name}.",
   "chat.suggestion.notAllowed": "Tylko właściciel serwera lub administrator może połączyć {name}.",
   "chat.mcpSignIn.notNeeded": "{name} działa teraz bez logowania.",

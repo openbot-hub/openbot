@@ -19,8 +19,10 @@ import {
   followUpDateFormat,
   followUpSnoozeText,
   formatAlertHour,
+  needsPrimaryAgent,
   offerLabel,
   primarySelection,
+  proposedPrimarySelection,
 } from "@openbot/team-client/follow-ups";
 import {
   ArrowUpRight,
@@ -52,6 +54,7 @@ import {
   Textarea,
 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
+import { useUnsavedEdits } from "@openbot/ui/unsaved-edits";
 import { Dynamic } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 import type { FollowUpSettingsAction } from "./FollowUpsPanel";
@@ -171,12 +174,20 @@ export function AssistancePanel(props: PanelProps) {
 function PrimaryAgents(props: PanelProps & { multipleServers: boolean }) {
   const { t } = useText();
   const [open, setOpen] = createSignal(false);
+  let details: HTMLDetailsElement | undefined;
   createEffect(
     () => props.viewDetails,
     (view) => view?.("settings"),
   );
+  createEffect(
+    () => props.proposedPrimary,
+    (proposal) => {
+      if (proposal && details) details.open = true;
+    },
+  );
   const chosen = createMemo(() => {
     const loaded = props.groups.filter((group) => group.assistance && group.snapshot);
+    if (loaded.some(needsPrimaryAgent)) return t("followUps.selectAgain");
     const names = loaded.flatMap(({ assistance, snapshot }) => {
       const id = assistance?.settings.agentId;
       return snapshot?.agents.find((agent) => agent.id === id)?.name ?? [];
@@ -186,6 +197,7 @@ function PrimaryAgents(props: PanelProps & { multipleServers: boolean }) {
   });
   return (
     <details
+      ref={details}
       class="follow-up-data"
       aria-label={t("followUps.primary")}
       onToggle={(event) => {
@@ -223,7 +235,10 @@ function PrimaryAgents(props: PanelProps & { multipleServers: boolean }) {
 
 type AccountDraft = { revision: number; accountRevision: number; value: string };
 
-function PrimaryForm(props: ServerControls & Pick<PanelProps, "selectMount"> & { multipleServers: boolean }) {
+type PrimaryFormProps = ServerControls &
+  Pick<PanelProps, "selectMount" | "proposedPrimary" | "clearProposedPrimary"> & { multipleServers: boolean };
+
+function PrimaryForm(props: PrimaryFormProps) {
   const { t, format } = useText();
   const prefix = createUniqueId();
   let limits: HTMLDivElement | undefined;
@@ -273,15 +288,30 @@ function PrimaryForm(props: ServerControls & Pick<PanelProps, "selectMount"> & {
   };
   const update = (patch: Partial<AssistanceSettings>) =>
     setDraft({ ...current(), settings: { ...settings(), ...patch } });
+  createEffect(
+    () => {
+      const proposal = props.proposedPrimary;
+      if (proposal?.serverId !== props.group.id) return null;
+      return {
+        selection: proposedPrimarySelection(props.snapshot, proposal.agentId),
+        clear: props.clearProposedPrimary,
+      };
+    },
+    (proposal) => {
+      if (!proposal) return;
+      const { selection, clear } = proposal;
+      clear();
+      if (selection) untrack(() => update(selection));
+    },
+  );
   const command = () => assistanceUpdate(props.snapshot, current());
   const [accountDraft, setAccountDraft] = createSignal<AccountDraft | null>(null);
   const accountEditing = () => !!account() && !!accountDraft();
-  createEffect(
-    () => !!draft() || accountEditing(),
-    (editing) => {
-      if (editing && limits) reveal(limits);
-    },
-  );
+  const edited = () => !!draft() || accountEditing();
+  useUnsavedEdits(edited);
+  createEffect(edited, (editing) => {
+    if (editing && limits) reveal(limits);
+  });
   const locked = () => props.pending || stale() || accountEditing();
   const busy = () => props.pending || !!draft();
   const resetDisabled = () => busy() || accountEditing();
@@ -405,7 +435,7 @@ function PrimaryForm(props: ServerControls & Pick<PanelProps, "selectMount"> & {
       </Show>
       <div ref={limits} class="follow-up-settings-rows follow-up-limits">
         <div id={`${prefix}-details`} hidden={!details()}>
-          <fieldset class="follow-up-settings-rows" disabled={locked()}>
+          <fieldset data-own-save={draft() ? "pending" : "done"} class="follow-up-settings-rows" disabled={locked()}>
             <LimitInput
               value={current().limit}
               spent={props.snapshot.usage.costMicros}
@@ -537,7 +567,6 @@ function LimitInput(props: { account?: boolean; spent: number; value: string; on
     return format.number(value / 100, { useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2 });
   };
   const describedBy = () => (invalid() ? id : undefined);
-  const invalidAttribute = (): "true" | "false" => (invalid() ? "true" : "false");
   return (
     <Item class="settings-modal-row">
       <ItemContent>
@@ -560,7 +589,7 @@ function LimitInput(props: { account?: boolean; spent: number; value: string; on
           size="sm"
           inputmode="decimal"
           placeholder={t("followUps.noLimit")}
-          aria-invalid={invalidAttribute()}
+          aria-invalid={aria(invalid())}
           aria-describedby={describedBy()}
           value={dollars()}
           onValueChange={(value) => {
@@ -605,7 +634,11 @@ function AccountLimit(props: {
       props.setDraft(null);
   }
   return (
-    <fieldset class="follow-up-settings-rows follow-up-account-limit" disabled={props.disabled}>
+    <fieldset
+      class="follow-up-settings-rows follow-up-account-limit"
+      disabled={props.disabled}
+      data-own-save={props.draft ? "pending" : "done"}
+    >
       <LimitInput
         account
         spent={props.account.costMicros}

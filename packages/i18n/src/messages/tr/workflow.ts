@@ -71,6 +71,7 @@ export const messages = {
   "workflow.node.stop": "Durdur",
   "workflow.node.retry": "Tekrar dene",
   "workflow.node.failed": "Başarısız",
+  "workflow.node.failedAttempt": "Başarısız · {attempt}. deneme",
   "workflow.node.runTime": "{seconds} sn",
   "workflow.node.name": "Adım adı",
   "workflow.node.stepsDone": { one: "{count} adım bitti", other: "{count} adım bitti" },
@@ -80,6 +81,9 @@ export const messages = {
   "workflow.node.result.title": "Sonuç",
   "workflow.node.result.copy": "Sonucu kopyala",
   "workflow.node.result.empty": "Çıktı yok",
+  "workflow.node.startWait.retry": "{provider} başlamadı. OpenBot yeniden deneyecek: {time}.",
+  "workflow.node.startWait.notReady":
+    "{provider} hazır değil. Bu adım, {provider} hazır olduğunda başlar. Kontrol etmek için OpenBot'u çalıştıran bilgisayarda Sağlayıcılar sayfasını açın.",
   "workflow.node.result.inputShortened": "Girdi çok uzundu. Bu adım girdinin tamamını almadı.",
   "workflow.node.result.yes": "Evet",
   "workflow.node.result.no": "Hayır",
@@ -113,6 +117,7 @@ export const messages = {
   "workflow.agent.run": "Adımı çalıştır",
   "workflow.agent.task": "Görev",
   "workflow.agent.taskPlaceholder": "Ajana ne yapacağını söyleyin",
+  "workflow.agent.runInThread": "Ayrı bir dizide çalıştır",
   "workflow.agent.pill": "Ajan: {name}",
   "workflow.agent.choose": "Ajan seç",
   "workflow.agent.removed": "Ajan kaldırıldı",
@@ -684,6 +689,7 @@ export const messages = {
   "workflow.runs.cancelConfirm": "İptal",
   "workflow.runs.stopRun": "{item} öğesini durdur",
   "workflow.runs.retryRun": "{item} öğesini yeniden dene",
+  "workflow.runs.retriedAt": "Yeniden denendi · {time}",
   "workflow.runs.removeQueued": "{item} öğesini kaldır",
   "workflow.runs.next": "Sıradaki",
   "workflow.runs.stopped": "Durduruldu",
@@ -794,6 +800,8 @@ export const messages = {
   "workflow.builder.change.linked": "Bağlandı",
   "workflow.page.failed": "OpenBot bunu yapamadı. Tekrar deneyin.",
   "workflow.page.needsNewerApp":
-    "Bu iş akışında daha yeni bir OpenBot sürümünden adımlar var. Değiştirmek için OpenBot'u güncelleyin.",
+    "Bu iş akışında daha yeni bir OpenBot sürümünden adımlar var. Değiştirmek için bu bilgisayardaki OpenBot uygulamasını güncelleyin.",
+  "workflow.page.needsReload":
+    "Bu iş akışında daha yeni bir OpenBot sürümünden adımlar var. Değiştirmek için bu sayfayı yeniden yükleyin.",
   "workflow.page.manageOnly": "Bu iş akışını değiştirmek için her bir ajanı üzerinde Yönetme erişiminiz olmalı.",
 } as const satisfies PartialTranslation<typeof source>;

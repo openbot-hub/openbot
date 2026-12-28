@@ -29,6 +29,7 @@ export const messages = {
   "mcp.signIn.pageDescription": "Esta página está abierta en el navegador de {host}. Inicia sesión aquí.",
   "mcp.signIn.copyHint": "Si la página no carga, copia el enlace y ábrelo en otro navegador.",
   "mcp.signIn.copyLink": "Copiar enlace",
+  "mcp.signIn.otherDevice": "¿Iniciaste sesión en otro dispositivo?",
   "mcp.signIn.pasteHint":
     "Si inicias sesión en otro dispositivo, copia la dirección que muestra su navegador al final y pégala aquí.",
   "mcp.test.connected": {
@@ -113,13 +114,16 @@ export const messages = {
   "mcp.panel.useAddress": "Usar esta dirección",
   "mcp.panel.signInTo": "Iniciar sesión en {name}",
   "mcp.panel.noSignInNeeded": "{name} no necesita iniciar sesión. Ya funciona.",
+  "mcp.panel.signInAppNeeded":
+    "El servidor de inicio de sesión no puede registrar OpenBot como aplicación. Para iniciar sesión, añade una app de inicio de sesión en la sección App de inicio de sesión.",
+  "mcp.panel.signInAppNeededTools": {
+    one: "El servidor responde y tiene {count} herramienta. Su servidor de inicio de sesión no puede registrar OpenBot como aplicación. Para iniciar sesión, añade una app de inicio de sesión en la sección App de inicio de sesión.",
+    other:
+      "El servidor responde y tiene {count} herramientas. Su servidor de inicio de sesión no puede registrar OpenBot como aplicación. Para iniciar sesión, añade una app de inicio de sesión en la sección App de inicio de sesión.",
+  },
   "mcp.panel.signInWaiting": {
     one: "Completa el inicio de sesión en tu navegador. OpenBot deja de esperar después de {count} minuto.",
     other: "Completa el inicio de sesión en tu navegador. OpenBot deja de esperar después de {count} minutos.",
-  },
-  "mcp.panel.signInWaitingOn": {
-    one: "Abriendo la página de inicio de sesión en {host}. OpenBot deja de esperar después de {count} minuto.",
-    other: "Abriendo la página de inicio de sesión en {host}. OpenBot deja de esperar después de {count} minutos.",
   },
   "mcp.panel.addSignInApp": "Añadir app de inicio de sesión",
   "mcp.panel.appTitle": "App de inicio de sesión",

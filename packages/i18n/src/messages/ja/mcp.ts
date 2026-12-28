@@ -30,6 +30,7 @@ export const messages = {
   "mcp.signIn.pageDescription": "このページは {host} のブラウザーで開いています。ここでサインインしてください。",
   "mcp.signIn.copyHint": "ページが読み込まれない場合は、リンクをコピーして別のブラウザーで開いてください。",
   "mcp.signIn.copyLink": "リンクをコピー",
+  "mcp.signIn.otherDevice": "別のデバイスでサインインしましたか？",
   "mcp.signIn.pasteHint":
     "別のデバイスでサインインした場合は、最後にそのブラウザーに表示されたアドレスをコピーしてここに貼り付けてください。",
   "mcp.test.connected": { other: "接続済み · ツール {count} 個" },
@@ -110,11 +111,14 @@ export const messages = {
   "mcp.panel.useAddress": "このアドレスを使う",
   "mcp.panel.signInTo": "{name} にサインイン",
   "mcp.panel.noSignInNeeded": "{name} はサインイン不要です。このまま使えます。",
+  "mcp.panel.signInAppNeeded":
+    "サインインサーバーは OpenBot をアプリとして登録できません。サインインするには、「サインインアプリ」セクションでサインインアプリを追加してください。",
+  "mcp.panel.signInAppNeededTools": {
+    other:
+      "サーバーは応答し、ツールが {count} 個あります。サインインサーバーは OpenBot をアプリとして登録できません。サインインするには、「サインインアプリ」セクションでサインインアプリを追加してください。",
+  },
   "mcp.panel.signInWaiting": {
     other: "ブラウザーでサインインを完了してください。OpenBot は {count} 分後に待機をやめます。",
-  },
-  "mcp.panel.signInWaitingOn": {
-    other: "{host} でサインインページを開いています。OpenBot は {count} 分後に待機をやめます。",
   },
   "mcp.panel.addSignInApp": "サインインアプリを追加",
   "mcp.panel.appTitle": "サインインアプリ",

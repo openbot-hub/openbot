@@ -1,4 +1,5 @@
 import { type FollowUpPreferences, isFollowUpPreferences } from "@openbot/contracts/follow-up-preferences";
+import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import {
   ATTENTION_LEVELS,
   FOLLOW_UP_CALENDAR_ISSUES,
@@ -7,12 +8,13 @@ import {
 import {
   defaultFollowUpSettings,
   FOLLOW_UP_ISSUES,
+  FOLLOW_UP_LIMITS,
   type FollowUpItem,
   type FollowUpSettings,
   isFollowUpItem,
   isFollowUpSettings,
 } from "@openbot/contracts/team-protocol/follow-ups-v1";
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 import { databaseRow, databaseRows, optionalStringColumn, requiredStringColumn } from "../database/database-rows";
 import { withTransaction } from "../database/sqlite-transaction";
 import type { OpenBotDatabase } from "../openbot-database";
@@ -37,9 +39,11 @@ const Signal = Schema.Struct({
   ),
   retryAt: Schema.optional(Schema.String),
   attempts: Schema.optional(Schema.Int),
+  tries: Schema.optional(Schema.Int),
   mail: Schema.NullOr(Mail),
   mailReview: Schema.optional(Schema.Struct({ key: Schema.String, answer: Schema.String })),
   result: Schema.optional(Schema.Boolean),
+  waitsFor: Schema.optional(Schema.Array(Schema.String)),
 });
 export type FollowUpSignal = typeof Signal.Type;
 
@@ -76,6 +80,7 @@ const Entry = Schema.Struct({
   notifiedAt: Schema.optional(Schema.String),
   privateAlerted: Schema.optional(Schema.Boolean),
   edited: Schema.Boolean,
+  retired: Schema.optional(Schema.Boolean),
   verifyAt: Schema.NullOr(Schema.String),
   verificationFailed: Schema.optional(Schema.Boolean),
 });
@@ -140,6 +145,9 @@ const CalendarSource = Schema.Struct({
 });
 export type FollowUpCalendar = typeof CalendarSource.Type;
 
+const Cleared = Schema.Struct({ entry: Entry, updatedAt: Schema.String });
+const QuietSource = Schema.Struct({ key: Schema.String, empty: Schema.Int, at: Schema.String });
+
 const State = Schema.Struct({
   attention: Schema.optional(Schema.Literals(ATTENTION_LEVELS)),
   mailboxes: Schema.optional(Schema.Array(MailboxSource)),
@@ -147,7 +155,7 @@ const State = Schema.Struct({
   cleared: Schema.optional(
     Schema.Struct({
       at: Schema.String,
-      items: Schema.Array(Schema.Struct({ entry: Entry, updatedAt: Schema.String })),
+      items: Schema.Array(Cleared),
     }),
   ),
   posts: Schema.optional(Schema.Array(Post)),
@@ -162,10 +170,9 @@ const State = Schema.Struct({
   pending: Schema.Array(Signal),
   watches: Schema.Array(Pull),
   items: Schema.Array(Entry),
+  olderItems: Schema.optional(Schema.Array(Entry)),
   reviewed: Schema.Array(Schema.String),
-  quietSources: Schema.optional(
-    Schema.Array(Schema.Struct({ key: Schema.String, empty: Schema.Int, at: Schema.String })),
-  ),
+  quietSources: Schema.optional(Schema.Array(QuietSource)),
   reviewAt: Schema.NullOr(Schema.String),
   lastCheckedAt: Schema.NullOr(Schema.String),
   issue: Schema.NullOr(Schema.Literals(FOLLOW_UP_ISSUES)),
@@ -175,7 +182,70 @@ const State = Schema.Struct({
   privateAlertDay: Schema.optional(Schema.String),
 });
 const decode = Schema.decodeUnknownSync(State);
+const decodeOption = Schema.decodeUnknownOption(State);
 export type FollowUpState = typeof State.Type;
+
+type Repair = (value: unknown) => unknown;
+const whole = <S extends Schema.Decoder<unknown>>(schema: S): Repair => {
+  const read = Schema.decodeUnknownOption(schema);
+  return (value) => (Option.isSome(read(value)) ? value : undefined);
+};
+const wholeEntry = whole(Entry);
+const wholeCleared = whole(Cleared);
+const wholeUnwatched = whole(Unwatched);
+const repairEntry: Repair = (value) =>
+  wholeEntry(value) ??
+  (isDynamicRecord(value) && isDynamicRecord(value.item)
+    ? wholeEntry({ ...value, previous: undefined, item: { ...value.item, previous: undefined } })
+    : undefined);
+const repairCleared: Repair = (value) =>
+  wholeCleared(value) ??
+  (isDynamicRecord(value) ? wholeCleared({ ...value, entry: repairEntry(value.entry) }) : undefined);
+const repairUnwatched: Repair = (value) =>
+  wholeUnwatched(value) ??
+  (isDynamicRecord(value) && Array.isArray(value.items)
+    ? wholeUnwatched({ ...value, items: value.items.flatMap((entry) => repairEntry(entry) ?? []) })
+    : undefined);
+const PARKED_REPAIRS = { items: repairEntry, watches: whole(Pull), pending: whole(Signal) };
+const STATE_REPAIRS = {
+  ...PARKED_REPAIRS,
+  olderItems: repairEntry,
+  posts: whole(Post),
+  unwatched: repairUnwatched,
+  mailboxes: whole(MailboxSource),
+  calendars: whole(CalendarSource),
+  quietSources: whole(QuietSource),
+};
+const CLEARED_REPAIRS = { items: repairCleared };
+
+export interface UnreadableFollowUp {
+  list: string;
+  position: number;
+}
+
+function removeUnreadable(stored: DynamicRecord) {
+  const removed: UnreadableFollowUp[] = [];
+  const keepReadable = (owner: DynamicRecord, repairs: Record<string, Repair>, path = ""): DynamicRecord => {
+    const kept = { ...owner };
+    for (const [name, repair] of Object.entries(repairs)) {
+      const entries = owner[name];
+      if (!Array.isArray(entries)) continue;
+      kept[name] = entries.flatMap((value: unknown, position) => {
+        const repaired = repair(value);
+        if (repaired !== value) removed.push({ list: `${path}${name}`, position });
+        return repaired ?? [];
+      });
+    }
+    return kept;
+  };
+  const { parked, cleared } = stored;
+  const state = decode({
+    ...keepReadable(stored, STATE_REPAIRS),
+    ...(isDynamicRecord(parked) ? { parked: keepReadable(parked, PARKED_REPAIRS, "parked.") } : {}),
+    ...(isDynamicRecord(cleared) ? { cleared: keepReadable(cleared, CLEARED_REPAIRS, "cleared.") } : {}),
+  });
+  return { state: state.cleared?.items.length === 0 ? { ...state, cleared: undefined } : state, removed };
+}
 
 export function initialState(timezone?: string | null): FollowUpState {
   return {
@@ -210,14 +280,52 @@ export function readsMailbox(
   return mailPairs(state).some((pair) => pair.mailboxId === mailboxId && pair.agentId === agentId);
 }
 
+function splitItems(state: FollowUpState): FollowUpState {
+  if (state.items.length <= FOLLOW_UP_LIMITS.items) return state;
+  const first = new Set(
+    [...state.items]
+      .sort(
+        (a, b) =>
+          Number(a.item.state !== "open") - Number(b.item.state !== "open") ||
+          b.item.updatedAt.localeCompare(a.item.updatedAt),
+      )
+      .slice(0, FOLLOW_UP_LIMITS.items),
+  );
+  return {
+    ...state,
+    items: state.items.filter((entry) => first.has(entry)),
+    olderItems: state.items.filter((entry) => !first.has(entry)),
+  };
+}
+
+function joinItems({ olderItems, ...state }: FollowUpState): FollowUpState {
+  return olderItems?.length ? { ...state, items: [...state.items, ...olderItems] } : state;
+}
+
 export class FollowUpStore {
-  constructor(private readonly database: Pick<OpenBotDatabase, "connection">) {}
+  constructor(
+    private readonly database: Pick<OpenBotDatabase, "connection">,
+    private readonly removed?: (entries: readonly UnreadableFollowUp[]) => void,
+  ) {}
 
   read(memberId: string): FollowUpState | null {
     const row = databaseRow(
       this.database.connection.prepare("SELECT state_json FROM proactive_follow_ups WHERE member_id = ?").get(memberId),
     );
-    return row && decode(JSON.parse(requiredStringColumn(row, "state_json")));
+    return row && this.#readState(memberId, requiredStringColumn(row, "state_json"));
+  }
+
+  #readState(memberId: string, json: string): FollowUpState {
+    const stored = JSON.parse(json);
+    const complete = decodeOption(stored);
+    if (Option.isSome(complete)) return joinItems(complete.value);
+    if (!isDynamicRecord(stored)) return decode(stored);
+    const { state, removed } = removeUnreadable(stored);
+    this.database.connection
+      .prepare("UPDATE proactive_follow_ups SET state_json = ? WHERE member_id = ?")
+      .run(JSON.stringify(state), memberId);
+    this.removed?.(removed);
+    return joinItems(state);
   }
 
   adoptLocal(localId: string, memberId: string): FollowUpState | null {
@@ -233,7 +341,7 @@ export class FollowUpStore {
         this.database.connection
           .prepare("UPDATE proactive_assistance SET member_id = ? WHERE member_id = ?")
           .run(memberId, localId);
-      return row && decode(JSON.parse(requiredStringColumn(row, "state_json")));
+      return row && this.#readState(memberId, requiredStringColumn(row, "state_json"));
     });
   }
 
@@ -243,7 +351,13 @@ export class FollowUpStore {
         `INSERT INTO proactive_follow_ups (member_id, state_json, next_due_at) VALUES (?, ?, ?)
        ON CONFLICT(member_id) DO UPDATE SET state_json = excluded.state_json, next_due_at = excluded.next_due_at`,
       )
-      .run(memberId, JSON.stringify(state), due);
+      .run(memberId, JSON.stringify(splitItems(state)), due);
+  }
+
+  postpone(memberId: string, due: string): void {
+    this.database.connection
+      .prepare("UPDATE proactive_follow_ups SET next_due_at = ? WHERE member_id = ?")
+      .run(due, memberId);
   }
 
   forget(memberId: string): void {
@@ -283,17 +397,20 @@ export class FollowUpStore {
     ).map((row) => requiredStringColumn(row, "member_id"));
   }
 
-  openItemMembers(agentId: string): string[] {
+  resultMembers(agentId: string): string[] {
     return databaseRows(
       this.database.connection
         .prepare(
           `SELECT member_id FROM proactive_follow_ups
            WHERE json_extract(state_json,'$.settings.enabled') = 1
-           AND EXISTS (SELECT 1 FROM json_each(state_json,'$.items')
+           AND (EXISTS (SELECT 1 FROM json_each(state_json,'$.items')
              WHERE json_extract(value,'$.item.agentId') = ? AND json_extract(value,'$.item.state') = 'open'
-             AND json_extract(value,'$.item.source') = 'chat')`,
+             AND json_extract(value,'$.item.source') = 'chat')
+           OR EXISTS (SELECT 1 FROM json_each(state_json,'$.pending')
+             WHERE json_extract(value,'$.agentId') = ? AND json_extract(value,'$.mail') IS NULL
+             AND json_extract(value,'$.result') IS NULL))`,
         )
-        .all(agentId),
+        .all(agentId, agentId),
     ).map((row) => requiredStringColumn(row, "member_id"));
   }
 

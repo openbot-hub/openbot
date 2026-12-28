@@ -45,9 +45,8 @@ import {
   progressUpdateIds,
 } from "@/features/chat/model/chat-messages";
 import type { MentionSkill } from "@/features/chat/model/mention-skills";
-import { answerlessTurnSummaries, chatTurnSummaries, type TurnStepsSummary } from "@/features/chat/model/turn-thinking";
+import { answerlessTurnSummaries, summarizeTurns, type TurnStepsSummary } from "@/features/chat/model/turn-thinking";
 import { useProgressUpdates } from "@/features/chat/model/use-progress-updates";
-import { useChatBackgroundColor } from "@/features/settings/model/chat-background";
 import { useChatRowShown, useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
 import { liveVoiceWebRtc } from "@/features/voice/model/live-voice-webrtc";
 import { replyVoiceReady } from "@/features/voice/model/reply-voice";
@@ -118,7 +117,7 @@ import {
   QuestionSecretComposer,
 } from "./browser-secret-card";
 import { ChatAttachmentPanel } from "./chat-attachment-panel";
-import { ChatBackdropLayer, useChatBackdropBase } from "./chat-backdrop-layer";
+import { ChatBackdropLayer, useChatScreenBackground } from "./chat-backdrop-layer";
 import { ChatBackdropUndo } from "./chat-backdrop-undo";
 import type { OutboxRowStatus } from "./chat-outbox-status";
 import { ChatQueueButton } from "./chat-queue-button";
@@ -166,6 +165,7 @@ export interface ChatViewProps {
   markUnreadMessageIds?: ReadonlySet<string>;
   togglePin?: (messageId: string, pinned: boolean) => Promise<void>;
   pinnedMessageIds?: ReadonlySet<string>;
+  stillWorkingMessageIds?: ReadonlySet<string>;
   unreadLineMessageIds?: ReadonlySet<string> | null;
   sendToChannel?: {
     channels: readonly { id: string; name: string }[];
@@ -285,6 +285,7 @@ export function ChatView({
   markUnreadMessageIds,
   togglePin,
   pinnedMessageIds,
+  stillWorkingMessageIds,
   unreadLineMessageIds = null,
   sendToChannel,
   questionForm,
@@ -368,14 +369,13 @@ export function ChatView({
   const server = useMobileWorkspaceSelector((current) => current.servers.find((item) => item.id === target.serverId));
   const insets = useSafeAreaInsets();
   const keyboardOffset = composerKeyboardOffset(insets.bottom);
-  const [foreground, muted, fieldBackground, raised, action, actionForeground, background] = useThemeColor([
+  const [foreground, muted, fieldBackground, raised, action, actionForeground] = useThemeColor([
     "foreground",
     "muted",
     "default",
     "surface-tertiary",
     "accent",
     "accent-foreground",
-    "background",
   ]);
   const [replyTarget, setReplyTarget] = useState<ChatBubbleMessage | null>(null);
   const [selection, setSelection] = useState<{ message: ChatBubbleMessage; selected: string } | null>(null);
@@ -405,8 +405,7 @@ export function ChatView({
   const queryClient = useQueryClient();
   const [skillPickerVersion, setSkillPickerVersion] = useState(0);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
-  const composerAttachments = useChatAttachments([], undefined, () => workspace().attachmentSupport(target.serverId));
-  const attachments = composerAttachments;
+  const attachments = useChatAttachments([], undefined, () => workspace().attachmentSupport(target.serverId));
   const [messageAliases, setMessageAliases] = useState<ReadonlyMap<string, string>>(new Map());
   const hostMessageIds = useMemo(
     () => new Map([...messageAliases].map(([hostId, rowId]) => [rowId, hostId])),
@@ -487,7 +486,14 @@ export function ChatView({
   const agentTurnSummaries = useMemo(() => {
     lastTurnSummaries.current =
       conversationMessages && target.kind === "agent"
-        ? chatTurnSummaries(conversationMessages, conversationTurnId, turnLines, bubbleIds, lastTurnSummaries.current)
+        ? summarizeTurns(
+            conversationMessages,
+            conversationTurnId,
+            true,
+            turnLines,
+            bubbleIds,
+            lastTurnSummaries.current,
+          )
         : undefined;
     return lastTurnSummaries.current;
   }, [conversationMessages, conversationTurnId, turnLines, bubbleIds, target.kind]);
@@ -499,7 +505,6 @@ export function ChatView({
   const rowShown = useChatRowShown(turnSummaries);
   const thinkingAgentId = target.kind === "agent" ? target.id : null;
   const thinkingChannelId = target.kind === "channel" ? target.id : null;
-  const opensTurns = thinkingAgentId !== null || thinkingChannelId !== null;
   const openTurn = useCallback(
     (turnId: string) => {
       if (thinkingAgentId) router.push({ pathname: "/turn-thinking", params: { agentId: thinkingAgentId, turnId } });
@@ -661,20 +666,21 @@ export function ChatView({
   const answersQuestion = Boolean(
     questionForm?.question && !questionForm.question.isSecret && questionForm.replyInChat,
   );
+  const opensAnswerKeyboard = answersQuestion && !questionForm?.replyRestored;
   const [answerFocusVersion, setAnswerFocusVersion] = useState(0);
   useEffect(() => {
-    if (answersQuestion) setAnswerFocusVersion((version) => version + 1);
-  }, [answersQuestion]);
+    if (opensAnswerKeyboard) setAnswerFocusVersion((version) => version + 1);
+  }, [opensAnswerKeyboard]);
   const composerRequest = useComposerRequest((state) => state.request);
   useEffect(() => {
     if (!isFocused || !composerRequest) return;
     const request = takeComposerRequest({ kind: target.kind, serverId: target.serverId, id: target.id });
     if (!request) return;
     const files = request.files ?? [];
-    void composerAttachments
+    void attachments
       .addShared(request.text, files, (text) => setDraft((current) => (current ? `${current}\n${text}` : text)))
       .finally(() => deleteComposerFiles(files));
-  }, [isFocused, composerRequest, target.kind, target.serverId, target.id, composerAttachments.addShared, setDraft]);
+  }, [isFocused, composerRequest, target.kind, target.serverId, target.id, attachments.addShared, setDraft]);
   const composerFocus = useComposerRequest((state) => state.focus);
   const [handoffFocusVersion, setHandoffFocusVersion] = useState(0);
   useEffect(() => {
@@ -817,76 +823,19 @@ export function ChatView({
       ? target
       : (target.members.find((member) => member.id === (live.speakerId ?? channelLeadAgentId)) ?? null);
   const showBrowserRequests = serverOnline && foregroundVisit && isFocused && !readOnly;
-  const {
-    available: liveAvailable,
-    open: liveOpen,
-    exit: liveExit,
-    phase: livePhase,
-    muted: liveMuted,
-    micOpen: liveMicOpen,
-    level: liveLevel,
-    presence: livePresence,
-    start: liveStart,
-    toggleMute: liveToggleMute,
-    interrupt: liveInterrupt,
-    end: liveEnd,
-    sendNow: liveSendNow,
-    error: liveError,
-    caption: liveCaption,
-    spoke: liveSpoke,
-  } = live;
   const voiceName = voiceAgent?.name ?? target.name;
   const liveVoiceSetup =
     (voiceMissing || (!voiceDictationAvailable && modelCaptureAvailable())) &&
     (conversation !== null || liveChannel !== null);
   const composerVoice = useMemo((): ComposerVoice | undefined => {
-    if (!liveAvailable && !liveOpen && !liveVoiceSetup) return undefined;
-    const source = {
-      available: liveAvailable,
-      open: liveOpen,
-      exit: liveExit,
-      phase: livePhase,
-      muted: liveMuted,
-      micOpen: liveMicOpen,
-      level: liveLevel,
-      presence: livePresence,
-      start: liveStart,
-      toggleMute: liveToggleMute,
-      interrupt: liveInterrupt,
-      end: liveEnd,
-      sendNow: liveSendNow,
-      error: liveError,
-      caption: liveCaption,
-      spoke: liveSpoke,
-    };
-    if (!liveAvailable && !liveOpen)
-      return { ...liveVoice(source, voiceName, t), available: true, start: openDictationSettings };
+    if (!live.available && !live.open && !liveVoiceSetup) return undefined;
+    if (!live.available && !live.open)
+      return { ...liveVoice(live, voiceName, t), available: true, start: openDictationSettings };
     return {
-      ...liveVoice(source, voiceName, t),
-      start: () => (usesGptLive || replyVoiceReady() ? liveStart() : showReplyVoiceMissing()),
+      ...liveVoice(live, voiceName, t),
+      start: () => (usesGptLive || replyVoiceReady() ? live.start() : showReplyVoiceMissing()),
     };
-  }, [
-    liveAvailable,
-    liveOpen,
-    liveExit,
-    livePhase,
-    liveMuted,
-    liveMicOpen,
-    liveLevel,
-    livePresence,
-    liveStart,
-    liveToggleMute,
-    liveInterrupt,
-    liveEnd,
-    liveSendNow,
-    liveError,
-    liveCaption,
-    liveSpoke,
-    voiceName,
-    usesGptLive,
-    liveVoiceSetup,
-    t,
-  ]);
+  }, [live, voiceName, usesGptLive, liveVoiceSetup, t]);
   const voiceAgentId = voiceAgent?.id;
   const voiceAvatarSeed = voiceAgent?.avatarSeed;
   const voiceAvatarHue = voiceAgent?.avatarHue;
@@ -917,9 +866,7 @@ export function ChatView({
       ? questionForm
       : undefined;
   const dark = useColorScheme() === "dark";
-  const backdropBase = useChatBackdropBase();
-  const pickedBackground = useChatBackgroundColor();
-  const chatBackground = backdropBase ?? pickedBackground ?? background;
+  const chatBackground = useChatScreenBackground();
   const voiceColors = useMemo(
     () =>
       voiceAgent
@@ -1081,7 +1028,7 @@ export function ChatView({
     const submittedReply = replyTarget;
     setReplyTarget(null);
     const replaces = takeEditedMessages();
-    if (selection && body && files.length === 0) {
+    if (selection && body) {
       deliver(
         serializeSelectionInstruction(body, selectionQuote),
         hostMessageId(selection.message.id),
@@ -1208,8 +1155,8 @@ export function ChatView({
           message,
           online: serverOnline,
           heldByFailed,
-          heldBy,
-          showStatus: message.state === "failed" || message === lastWaiting,
+          heldBy: message === lastWaiting ? heldBy : null,
+          showStatus: heldByFailed || message.state === "failed" || message === lastWaiting,
           retry: () => outbox.retry(message.clientMessageId),
           retryHeld: () => {
             if (heldBy) outbox.retry(heldBy.clientMessageId);
@@ -1286,6 +1233,13 @@ export function ChatView({
     () => (pinnedMessageIds ? new Set([...pinnedMessageIds].map((id) => messageAliases.get(id) ?? id)) : undefined),
     [pinnedMessageIds, messageAliases],
   );
+  const stillWorkingRowIds = useMemo(
+    () =>
+      stillWorkingMessageIds
+        ? new Set([...stillWorkingMessageIds].map((id) => messageAliases.get(id) ?? id))
+        : undefined,
+    [stillWorkingMessageIds, messageAliases],
+  );
   const selectText = useCallback((message: ChatBubbleMessage) => {
     Keyboard.dismiss();
     setSelection((current) => (current?.message.id === message.id ? null : { message, selected: "" }));
@@ -1347,7 +1301,7 @@ export function ChatView({
                 />
               ) : null}
               <ChatMessageList
-                bubbleSurface={String(chatBackground)}
+                bubbleSurface={chatBackground}
                 swipeGesture={target.kind === "agent" ? swipeForwardGesture : undefined}
                 pullGesture={endPull.gesture}
                 pullShift={endPull.shift}
@@ -1378,8 +1332,8 @@ export function ChatView({
                 appActive={appActive}
                 activeTurnId={activeTurnId}
                 turnSummaries={turnSummaries}
-                onOpenTurn={opensTurns ? openTurn : undefined}
-                onOpenNextTurn={opensTurns ? openNextTurn : undefined}
+                onOpenTurn={openTurn}
+                onOpenNextTurn={openNextTurn}
                 onOpenSubagents={thinkingAgentId ? openSubagents : undefined}
                 onOpenMemoryChanges={thinkingAgentId ? openMemoryChanges : undefined}
                 onKeepWorking={target.kind === "agent" && writable ? keepWorking : undefined}
@@ -1414,6 +1368,7 @@ export function ChatView({
                 markUnreadMessageIds={markUnreadMessageIds}
                 onTogglePin={togglePin ? togglePinListMessage : undefined}
                 pinnedMessageIds={pinnedRowIds}
+                stillWorkingMessageIds={stillWorkingRowIds}
                 unreadLineMessageIds={unreadLineMessageIds}
                 sendChannels={sendToChannel?.channels}
                 onSendToChannel={sendToChannel && !readOnly ? sendMessageToChannel : undefined}

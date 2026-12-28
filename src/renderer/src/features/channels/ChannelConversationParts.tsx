@@ -44,6 +44,14 @@ function useOpenChannel(channelId: string) {
   };
 }
 
+function useChannelSettings(channelId: string) {
+  const channels = useChannels();
+  return () => {
+    const page = channels.settingsPage();
+    return page?.channel.id === channelId ? page : null;
+  };
+}
+
 interface WaitText {
   name: string;
   sentence: string;
@@ -55,6 +63,16 @@ function useWaitText(channelId: string) {
   const { t, format } = useText();
   const agentName = (id: string | undefined) =>
     id === undefined ? undefined : channels.agents().find((agent) => agent.id === id)?.name;
+  const waitsFull = (name: string): WaitText => ({
+    name,
+    sentence: t("channel.conversation.waitFull", { name }),
+    reason: t("channel.conversation.waitReasonFull"),
+  });
+  const waitsWork = (name: string): WaitText => ({
+    name,
+    sentence: t("channel.conversation.waitWork", { name }),
+    reason: t("channel.conversation.waitReasonWork"),
+  });
   return (wait: ChannelTaskWait): WaitText | null => {
     const name = agentName(wait.agentId);
     if (!name) return null;
@@ -72,11 +90,7 @@ function useWaitText(channelId: string) {
           sentence: t("channel.conversation.waitFolder", { name, folder: wait.folderName, holder }),
           reason: t("channel.conversation.waitReasonFolder", { folder: wait.folderName, holder }),
         };
-      return {
-        name,
-        sentence: t("channel.conversation.waitFull", { name }),
-        reason: t("channel.conversation.waitReasonFull"),
-      };
+      return waitsFull(name);
     }
     if (wait.reason === "channel-full") {
       const working = (wait.workingAgentIds ?? []).flatMap((id) => agentName(id) ?? []);
@@ -86,25 +100,11 @@ function useWaitText(channelId: string) {
             sentence: t("channel.conversation.waitPlace", { name, working: format.list(working) }),
             reason: t("channel.conversation.waitReasonPlace"),
           }
-        : {
-            name,
-            sentence: t("channel.conversation.waitFull", { name }),
-            reason: t("channel.conversation.waitReasonFull"),
-          };
+        : waitsFull(name);
     }
-    if (wait.reason === "agent-working")
-      return {
-        name,
-        sentence: t("channel.conversation.waitWork", { name }),
-        reason: t("channel.conversation.waitReasonWork"),
-      };
+    if (wait.reason === "agent-working") return waitsWork(name);
     if (wait.reason === "queue-held") {
-      if (wait.hold === "agent-busy" || wait.hold === "task-limit")
-        return {
-          name,
-          sentence: t("channel.conversation.waitWork", { name }),
-          reason: t("channel.conversation.waitReasonWork"),
-        };
+      if (wait.hold === "agent-busy" || wait.hold === "task-limit") return waitsWork(name);
       if (wait.hold === "agent-restarting")
         return {
           name,
@@ -187,10 +187,18 @@ export function ChannelErrorNotice() {
   );
 }
 
-export function ChannelHeaderTitle(props: { channelId: string; onOpenSettings: () => void }) {
+export function ChannelHeaderTitle(props: {
+  channelId: string;
+  onOpenSettings: () => void;
+  onOpenChat?: (() => void) | undefined;
+  selected?: boolean | undefined;
+}) {
   const channels = useChannels();
   const { t } = useText();
-  const page = useOpenChannel(props.channelId);
+  const open = useOpenChannel(props.channelId);
+  const page = () => (open() ? channels.settingsPage() : null);
+  const tab = () => (props.selected === undefined ? undefined : "");
+  const selected = () => (props.selected ? "" : undefined);
   return (
     <Show when={page()}>
       {(current) => (
@@ -198,9 +206,11 @@ export function ChannelHeaderTitle(props: { channelId: string; onOpenSettings: (
           variant="ghost"
           size="sm"
           class="conversation-title channel-title no-drag"
-          aria-label={t("channel.settings.title")}
-          onClick={props.onOpenSettings}
-          disabled={current().channel.archived}
+          data-tab={tab()}
+          data-selected={selected()}
+          aria-label={props.onOpenChat ? t("conversation.header.mainChat") : t("channel.settings.title")}
+          onClick={() => (props.onOpenChat ?? props.onOpenSettings)()}
+          disabled={current().channel.archived && !props.onOpenChat}
         >
           <ChannelAvatar
             members={current().channel.members}
@@ -222,7 +232,8 @@ export function ChannelHeaderTitle(props: { channelId: string; onOpenSettings: (
 
 export function ChannelEmptyState(props: { channelId: string }) {
   const channels = useChannels();
-  const page = useOpenChannel(props.channelId);
+  const open = useOpenChannel(props.channelId);
+  const page = () => (open() ? channels.settingsPage() : null);
   return (
     <Show when={page()}>
       {(current) => (
@@ -392,7 +403,7 @@ export function ChannelSettingsPane(
   createEffect(panelWidth, (width) => {
     props.onWidthChange(width);
   });
-  const page = useOpenChannel(props.channelId);
+  const page = useChannelSettings(props.channelId);
   createEffect(
     () => page()?.channel.archived === true,
     (archived) => {

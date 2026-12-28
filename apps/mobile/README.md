@@ -267,7 +267,8 @@ so it survives a restart. Each chat sends its messages one at a time and in orde
 online. An agent message carries a `clientMessageId` when the host advertises `message-client-id-v1`,
 and a channel message uses the same id as its `operationId`, so a repeat after a lost reply stores
 the message once. A message that the host refused shows `Not sent`, and its menu adds Retry; it holds
-the later messages of its chat, which show `Waits for the message that was not sent`. A refused message writes its failure kind,
+the later messages of its chat, which each show `Waits for the message that was not sent`, also
+while the server is offline. A refused message writes its failure kind,
 its file count and its size to the support log, without the error text, which can name a file. A message that the host may have stored is not repeated when
 the host cannot drop a repeat, or 12 hours after its first attempt; it shows `Not confirmed` and tells
 the user to touch and hold it, where its menu has Edit and Don't send. This
@@ -636,9 +637,7 @@ and composer growth into the blank space before shifting content at the end of t
 Streaming Markdown uses a bounded reveal pool (four active nodes, batches every 32 ms). It renders
 the complete received text without a second typewriter queue. Reduced motion skips movement.
 The floating composer uses the existing Expo glass components with an opaque accessibility fallback.
-Mobile file attachments are currently disabled by `CHAT_ATTACHMENTS_ENABLED` in
-`use-chat-attachments.ts`. The plus button shows a native Coming soon dialog; large pasted text
-stays in the input. When enabled, the native menu on the plus button opens Files. The plus button and input share one row; there is
+The native menu on the plus button opens Files. The plus button and input share one row; there is
 no separate paste button. The native multiline input grows to five lines, then scrolls internally;
 its height limit follows the system font scale. Large text pasted into the input becomes a text attachment.
 Photos, videos and other files pasted into the input become attachments through the local
@@ -1396,7 +1395,7 @@ of both platforms is required before release.
 ### Event catalog
 
 Every event has `surface=mobile`, `platform=ios|android`, `environment=production`,
-`event_schema_version=9`, `app_version` and `build_number`. Operation outcomes use `result` and,
+`event_schema_version=10`, `app_version` and `build_number`. Operation outcomes use `result` and,
 where available, `duration_ms`. Failure codes are fixed categories, never raw error text.
 
 | Event | Meaning |
@@ -1409,7 +1408,7 @@ where available, `duration_ms`. Failure codes are fixed categories, never raw er
 | `message_send` | Host receipt or failure, attachment count, reply flag, provider/model/reasoning metadata when known |
 | `agent_input_action` | Submission of a structured prompt answer or an approval decision (`accept` or `decline`); no answer contents, command or path |
 | `attachment_action` | Local file selection, upload, removal; result, count and coarse size bucket when known |
-| `agent_action` | Create, update, duplicate or delete |
+| `agent_action` | Create, update, duplicate or delete; `refusal` on a failed create |
 | `routine_action` | Create, update or delete, including enabling/disabling through update |
 | `memory_action` | Create, update or delete |
 | `search_action` | One summary when a search screen closes after using a query/filter; final result count, no query |
@@ -1421,7 +1420,8 @@ where available, `duration_ms`. Failure codes are fixed categories, never raw er
 | `account_sign_in_started` | Email sign-in code request (also a resend); `method=email`, `result` is `code_sent` or `failed`, duration |
 | `account_sign_in_completed` | Email sign-in code check; `method=email`, result, duration |
 | `hosted_server_plans_action` | Hosted server plans sheet `viewed` and `closed`, or a server in setup opened (`setup_opened`); `entry_point` is `drawer` or `onboarding` when known. The mobile sheet has no purchase |
-| `onboarding_step` | First-run `step` (`hello`, `server`, `agent`, `look`, `name`, `role`, `task`, `ready`) with `action` `viewed`, `next`, `back` or `skipped` |
+| `computer_setup_action` | From generation 10, the "Set up your computer" step: `action` is `link_shared`, `link_copied`, `link_emailed`, `checked`, `connected`, `other_account` or `resumed`; `result` is `succeeded`, `failed`, `cancelled`, `rate_limited`, `not_found` or `offline` when the action has one |
+| `onboarding_step` | First-run `step` (`hello`, `server`, `computer` from generation 10, `agent`, `look`, `name`, `role`, `task`, `ready`) with `action` `viewed`, `next`, `back` or `skipped` |
 | `onboarding_completed` | First run ended; `skipped` is true when the user skipped it |
 | `notification_settings_action` | Notifications turned on or off, preview, thread replies or Live Activities switched (`enabled`), or the phone's permission prompt answered (`permission` is `granted`, `denied` or `undetermined`) |
 | `live_activity_action` | The app started or ended a Live Activity or an Android Live Update; updates are not counted |

@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, type WorkflowStep } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import {
   idleAgentBrowser,
@@ -69,7 +69,7 @@ interface RunReport {
 
 const report: {
   passed: boolean;
-  networkReturns?: RunReport & { chatWhileRefused: string };
+  networkReturns?: RunReport & { chatWhileRefused: string; startWait: WorkflowStep["startWait"] | null };
   networkStays?: RunReport;
   signInEnded?: RunReport & { providerWhileWaiting: string; statusWhileWaiting: string; refusalsBeforeSignIn: number };
   teammateReplies?: {
@@ -140,6 +140,9 @@ try {
 
   await writeFile(refused, NETWORK_LINE);
   const returning = await startRun("Network returns");
+  const startWait = await waitForProvider("the reason of the wait", () => agents.deliveryStartWait(returning), 60_000);
+  assert.equal(startWait.provider, "Gemini", "The wait names the provider.");
+  assert.ok(startWait.retryAt && Date.parse(startWait.retryAt) > Date.now(), "The wait has the time of the next try.");
   await waitForProvider("more refusals than the quick tries", async () => (await refusals()) >= 10, 60_000);
   assert.equal(geminiState(), "available", "Gemini stays signed in while Google cannot be reached.");
   const chat = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Are you there?" }));
@@ -147,7 +150,8 @@ try {
   const chatWhileRefused = await waitForProvider("the chat message to end", () => ended(chatId), 60_000);
   assert.equal(chatWhileRefused, "completed", "The open chat answers while new processes cannot reach Google.");
   await rm(refused);
-  report.networkReturns = { ...(await result(returning, 0)), chatWhileRefused };
+  report.networkReturns = { ...(await result(returning, 0)), chatWhileRefused, startWait };
+  assert.equal(agents.deliveryStartWait(returning), null, "A run that ended has no wait.");
   assert.equal(report.networkReturns.status, "completed", "The run finishes when the network returns.");
 
   await writeFile(refused, NETWORK_LINE);
@@ -227,9 +231,12 @@ try {
     20_000,
   );
   await rm(refused);
-  await waitForProvider("the reply to finish", () => ended(returned.replyId) === "completed", 60_000);
+  await waitForProvider(
+    "a teammate's reply to wake the agent when the network returns",
+    () => ended(returned.replyId) === "completed",
+    60_000,
+  );
   const networkReturns = delivery(returned.replyId)?.status ?? "missing";
-  assert.equal(networkReturns, "completed", "A teammate's reply wakes the agent when the network returns.");
 
   const beforeMissed = await refusals();
   const missed = await replyWhileRefused("the missed result");

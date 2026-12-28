@@ -10,6 +10,7 @@ import {
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { decodeQueueEditRequest, type QueueEditRequest } from "@openbot/contracts/team-protocol/queue-edit-v1";
 import { skillExamplePrompt } from "@openbot/ui/components/SkillPreview";
+import { saveLocalStorageToDisk } from "../../local-storage-save";
 import type { ComposerDraft } from "./conversation-types";
 
 export const EMPTY_DRAFT: ComposerDraft = {
@@ -43,6 +44,15 @@ export function appendSkillCreationRequest(draft: ComposerDraft): ComposerDraft 
 export function appendDraftText(draft: ComposerDraft, text: string): ComposerDraft {
   const trimmed = text.trim();
   return trimmed ? appendDraftLine(draft, trimmed) : draft;
+}
+
+export function appendRestoredDraft(draft: ComposerDraft, restored: ComposerDraft): ComposerDraft {
+  const kept = new Set(draft.attachments.map((attachment) => attachment.id));
+  return {
+    text: draft.text.trim() ? appendDraftText(draft, restored.text).text : restored.text,
+    attachments: [...draft.attachments, ...restored.attachments.filter((attachment) => !kept.has(attachment.id))],
+    replyToMessageId: draft.replyToMessageId ?? restored.replyToMessageId,
+  };
 }
 
 function appendDraftLine(draft: ComposerDraft, line: string): ComposerDraft {
@@ -190,6 +200,7 @@ function decodeStoredThreadQueueEdit(value: unknown): StoredThreadQueueEdit | nu
 
 export function storeThreadQueueEdit(edit: StoredThreadQueueEdit): void {
   window.localStorage.setItem(THREAD_QUEUE_EDIT_STORAGE_KEY, JSON.stringify(edit));
+  saveLocalStorageToDisk();
 }
 
 export function clearStoredThreadQueueEdit(): void {

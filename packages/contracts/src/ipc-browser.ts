@@ -95,16 +95,6 @@ export interface BrowserElementPickerLabels {
   openNote: string;
 }
 
-export const BROWSER_ELEMENT_PICKER_LABEL_KEYS = [
-  "placeholder",
-  "add",
-  "save",
-  "remove",
-  "close",
-  "parent",
-  "openNote",
-] as const satisfies readonly (keyof BrowserElementPickerLabels)[];
-
 export type BrowserElementNotesChange = { tabId: string } & (
   | { kind: "start"; labels: BrowserElementPickerLabels }
   | { kind: "stop" }
@@ -421,6 +411,11 @@ export type BrowserNavigationDirection = "back" | "forward";
 export type BrowserNavigateInput =
   | { tabId: string; direction: BrowserNavigationDirection }
   | { tabId: string; url: string };
+
+export interface BrowserLiveViewStart {
+  tabId: string;
+  viewport?: { width: number; height: number } | undefined;
+}
 
 export interface BrowserVisibilityInput {
   visible: boolean;

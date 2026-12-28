@@ -9,6 +9,7 @@ export const CUSTOM_PROVIDER_LIMITS = {
   apiKey: 4_096,
   baseUrl: 2_048,
   models: 64,
+  listedModels: 1_024,
   headers: 32,
   contextWindowMin: 1_024,
   contextWindowMax: 100_000_000,
@@ -191,7 +192,6 @@ export function isCustomProviderSummary(value: unknown): value is CustomProvider
     (value.headerNames === undefined || isHeaderNames(value.headerNames)) &&
     (value.harness === undefined || isCustomProviderHarness(value.harness)) &&
     Array.isArray(value.models) &&
-    value.models.length <= CUSTOM_PROVIDER_LIMITS.models &&
     value.models.every(isCustomProviderModel)
   );
 }
@@ -280,11 +280,6 @@ export function firstSavedChatModel(
   const listed = endpoints.flatMap((endpoint) => endpoint.models.map((model) => ({ id: model.id, endpoint })));
   const first = firstChatModel(listed);
   return first ? savedCustomModelId(first.endpoint.id, first.endpoint.harness, first.id) : null;
-}
-
-export function isCustomProviderModelId(modelId: string, providerIds: ReadonlySet<string>): boolean {
-  const separator = modelId.indexOf("/");
-  return separator > 0 && providerIds.has(modelId.slice(0, separator));
 }
 
 export function customProviderOfModel<T extends { readonly id: string }>(

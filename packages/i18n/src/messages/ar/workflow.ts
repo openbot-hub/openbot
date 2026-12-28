@@ -89,6 +89,7 @@ export const messages = {
   "workflow.node.stop": "إيقاف",
   "workflow.node.retry": "إعادة المحاولة",
   "workflow.node.failed": "فشل",
+  "workflow.node.failedAttempt": "فشل · المحاولة {attempt}",
   "workflow.node.runTime": "{seconds} s",
   "workflow.node.name": "اسم الخطوة",
   "workflow.node.stepsDone": {
@@ -105,6 +106,9 @@ export const messages = {
   "workflow.node.result.title": "النتيجة",
   "workflow.node.result.copy": "نسخ النتيجة",
   "workflow.node.result.empty": "لا توجد مخرجات",
+  "workflow.node.startWait.retry": "لم يبدأ {provider}. سيعيد OpenBot المحاولة في {time}.",
+  "workflow.node.startWait.notReady":
+    "{provider} غير جاهز. تبدأ هذه الخطوة عندما يصبح {provider} جاهزًا. للتحقق منه، افتح المزوّدون على الكمبيوتر الذي يشغّل OpenBot.",
   "workflow.node.result.inputShortened": "كان الإدخال طويلاً جداً. لم تحصل هذه الخطوة عليه كاملاً.",
   "workflow.node.result.yes": "نعم",
   "workflow.node.result.no": "لا",
@@ -138,6 +142,7 @@ export const messages = {
   "workflow.agent.run": "تشغيل الخطوة",
   "workflow.agent.task": "المهمة",
   "workflow.agent.taskPlaceholder": "أخبر الوكيل بما يجب أن يفعله",
+  "workflow.agent.runInThread": "التشغيل في سلسلة منفصلة",
   "workflow.agent.pill": "الوكيل: {name}",
   "workflow.agent.choose": "اختيار وكيل",
   "workflow.agent.removed": "تمت إزالة الوكيل",
@@ -747,6 +752,7 @@ export const messages = {
   "workflow.runs.cancelConfirm": "إلغاء",
   "workflow.runs.stopRun": "إيقاف {item}",
   "workflow.runs.retryRun": "إعادة محاولة {item}",
+  "workflow.runs.retriedAt": "أُعيدت المحاولة · {time}",
   "workflow.runs.removeQueued": "إزالة {item}",
   "workflow.runs.next": "التالي",
   "workflow.runs.stopped": "متوقف",
@@ -862,6 +868,8 @@ export const messages = {
   "workflow.builder.change.removed": "تمت الإزالة",
   "workflow.builder.change.linked": "تم الربط",
   "workflow.page.failed": "تعذّر على OpenBot تنفيذ هذا. حاول مرة أخرى.",
-  "workflow.page.needsNewerApp": "يحتوي سير العمل هذا على خطوات من إصدار أحدث من OpenBot. حدّث OpenBot لتغييره.",
+  "workflow.page.needsNewerApp":
+    "يحتوي سير العمل هذا على خطوات من إصدار أحدث من OpenBot. حدّث تطبيق OpenBot على هذا الحاسوب لتغييره.",
+  "workflow.page.needsReload": "يحتوي سير العمل هذا على خطوات من إصدار أحدث من OpenBot. أعد تحميل هذه الصفحة لتغييره.",
   "workflow.page.manageOnly": "لتغيير سير العمل هذا، تحتاج إلى إذن «يمكنه الإدارة» على كل وكيل فيه.",
 } as const satisfies PartialTranslation<typeof source>;

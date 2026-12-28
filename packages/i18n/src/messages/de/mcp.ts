@@ -30,6 +30,7 @@ export const messages = {
   "mcp.signIn.pageDescription": "Diese Seite ist im Browser auf {host} geöffnet. Melde dich hier an.",
   "mcp.signIn.copyHint": "Wenn die Seite nicht lädt, kopiere den Link und öffne ihn in einem anderen Browser.",
   "mcp.signIn.copyLink": "Link kopieren",
+  "mcp.signIn.otherDevice": "Auf einem anderen Gerät angemeldet?",
   "mcp.signIn.pasteHint":
     "Wenn du dich auf einem anderen Gerät anmeldest, kopiere am Ende die Adresse aus dessen Browser und füge sie hier ein.",
   "mcp.test.connected": {
@@ -114,13 +115,16 @@ export const messages = {
   "mcp.panel.useAddress": "Diese Adresse nutzen",
   "mcp.panel.signInTo": "Bei {name} anmelden",
   "mcp.panel.noSignInNeeded": "{name} braucht keine Anmeldung. Es funktioniert bereits.",
+  "mcp.panel.signInAppNeeded":
+    "Der Anmeldeserver kann OpenBot nicht als Anwendung registrieren. Füge zum Anmelden im Bereich Anmelde-App eine Anmelde-App hinzu.",
+  "mcp.panel.signInAppNeededTools": {
+    one: "Der Server antwortet und hat {count} Werkzeug. Sein Anmeldeserver kann OpenBot nicht als Anwendung registrieren. Füge zum Anmelden im Bereich Anmelde-App eine Anmelde-App hinzu.",
+    other:
+      "Der Server antwortet und hat {count} Werkzeuge. Sein Anmeldeserver kann OpenBot nicht als Anwendung registrieren. Füge zum Anmelden im Bereich Anmelde-App eine Anmelde-App hinzu.",
+  },
   "mcp.panel.signInWaiting": {
     one: "Schließe die Anmeldung im Browser ab. OpenBot wartet höchstens {count} Minute.",
     other: "Schließe die Anmeldung im Browser ab. OpenBot wartet höchstens {count} Minuten.",
-  },
-  "mcp.panel.signInWaitingOn": {
-    one: "Die Anmeldeseite wird auf {host} geöffnet. OpenBot wartet höchstens {count} Minute.",
-    other: "Die Anmeldeseite wird auf {host} geöffnet. OpenBot wartet höchstens {count} Minuten.",
   },
   "mcp.panel.addSignInApp": "Anmelde-App hinzufügen",
   "mcp.panel.appTitle": "Anmelde-App",

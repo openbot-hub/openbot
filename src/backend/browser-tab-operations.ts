@@ -108,6 +108,7 @@ export const enqueueTabOperation = Effect.fn("BrowserTab.enqueue")(function* <A>
           yield* Deferred.await(previous);
           yield* Deferred.succeed(started, undefined);
           if (cancelled) return yield* Effect.interrupt;
+          if (tab.pageClosing) return yield* browserFailure(new Error("Browser tab was closed."));
           if (heldByUser(tab.id)) return yield* browserFailure(new BrowserUserControlHeld(tab.id));
           if (tab.secret?.submitted && !allowProtected) {
             return yield* browserFailure(
@@ -474,6 +475,7 @@ export const runTabAction = Effect.fn("BrowserTab.action")(
                 Effect.ensuring(Effect.sync(watch.end)),
               ),
             );
+          keepQueueBlocked(Effect.sync(tab.engine.watchLeaveRefusal()));
           let dialogReturned = false;
           const startedAt = Date.now();
           const deadline = startedAt + timeoutMs;

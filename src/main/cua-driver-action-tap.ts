@@ -5,7 +5,7 @@ import { Transform, type TransformCallback } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, type Logger, toLogValue } from "@openbot/logging";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Result } from "effect";
 import {
   type ExecutableLaunch,
@@ -27,8 +27,25 @@ import {
   snapshotKey,
   type WindowReadScope,
 } from "./cua-driver-element-cursor";
+import {
+  type FinderFolderLaunch,
+  finderFolderLaunch,
+  launchAfterOpeningFolders,
+  type OpenFinderFolders,
+} from "./cua-driver-finder-folders";
+import {
+  desktopInputsOf,
+  INPUT_LIMIT_MS,
+  InputWatch,
+  inputLimitMs,
+  mentionsHeldDesktop,
+  stepsLimitMs,
+  UNFINISHED_INPUT_ANSWER,
+} from "./cua-driver-input-watch";
 import { takesWindowPicture, withoutLockedScreenPicture, writesPictureInScript } from "./cua-driver-locked-screen";
 import { parseAnswerLine, rewriteCallAnswer } from "./cua-driver-structured-text";
+import { WindowControls } from "./cua-driver-window-controls";
+import type { LinuxDesktopShell } from "./linux-desktop-entry";
 
 const MAX_REQUEST_LINE_BYTES = 1_048_576;
 
@@ -38,6 +55,8 @@ const NEWLINE = 0x0a;
 const SLOW_CALL_MS = 5_000;
 
 const MAX_SCREENSHOT_WINDOWS = 32;
+
+const MAX_PICTURED_SESSIONS = 64;
 
 const COMPUTER_USE_SESSION_IDLE_MS = 60_000;
 
@@ -50,8 +69,9 @@ const MAX_ELEMENT_SNAPSHOTS = 64;
 const ELEMENT_READ_SESSION_ID = "openbot-agent-cursor";
 const APP_READ_SESSION_ID = "openbot-app-launch";
 const APP_READ_TIMEOUT_MS = 5_000;
+const GIVE_UP_FLUSH_MS = 1_000;
 
-const defaultLogger = createOpenBotLogger("cua-driver-tap");
+const logger = createOpenBotLogger("cua-driver-tap");
 
 export interface ObservedAction {
   tool: string;
@@ -87,12 +107,13 @@ interface ObservedRequest {
   pointer: ObservedPointer | "unplaced" | null;
   sessionId: string | null;
   session: DriverSession | null;
-  connection: "begins" | "ends" | null;
+  connection: "begins" | "begins-versioned" | "ends" | null;
   typesText: boolean;
   input: boolean;
   controls: boolean;
   element: ElementTarget | null;
   readScope: WindowReadScope | null;
+  limitMs: number | null;
 }
 
 interface DriverSession {
@@ -222,6 +243,7 @@ const NOTHING: ObservedRequest = {
   controls: false,
   element: null,
   readScope: null,
+  limitMs: null,
 };
 const TOOL_LIST: ObservedRequest = { ...NOTHING, list: true };
 
@@ -285,7 +307,8 @@ function readRequest(line: string, at: number, screenshotWidth: (windowId: numbe
   if (!isDynamicRecord(parsed)) return NOTHING;
   const sessionId = typeof parsed.session_id === "string" ? parsed.session_id : null;
   if (parsed.method === "list") return { ...TOOL_LIST, sessionId };
-  if (parsed.method === "session_begin") return { ...NOTHING, sessionId, connection: "begins" };
+  if (parsed.method === "session_begin")
+    return { ...NOTHING, sessionId, connection: isVersionedSessionBegin(parsed) ? "begins-versioned" : "begins" };
   if (parsed.method === "session_end") return { ...NOTHING, sessionId, connection: "ends" };
   if (parsed.method !== "call") return { ...NOTHING, sessionId };
   const tool = parsed.name;
@@ -316,7 +339,12 @@ function readRequest(line: string, at: number, screenshotWidth: (windowId: numbe
     controls: CONTROL_TOOLS.has(tool),
     element: elementOf(tool, args, sessionId, at),
     readScope,
+    limitMs: inputLimitMs(tool, args),
   };
+}
+
+function isVersionedSessionBegin({ args, session_id }: DynamicRecord): boolean {
+  return isDynamicRecord(args) && args.version !== undefined && session_id === undefined;
 }
 
 const START_SESSION_TOOL = "start_session";
@@ -338,7 +366,7 @@ function readSteps(
   at: number,
   screenshotWidth: (windowId: number) => number | null,
   sessionId: string | null,
-): Pick<ObservedRequest, "action" | "pointer" | "typesText" | "input" | "controls" | "element"> {
+): Pick<ObservedRequest, "action" | "pointer" | "typesText" | "input" | "controls" | "element" | "limitMs"> {
   let context = windowOf(args);
   let action: ObservedAction | null = null;
   let pointer: ObservedPointer | "unplaced" | null = null;
@@ -346,9 +374,11 @@ function readSteps(
   let typesText = false;
   let input = false;
   let controls = false;
+  const tools: string[] = [];
   for (const raw of Array.isArray(args.steps) ? args.steps : []) {
     const step = readStep(raw);
     if (!step) continue;
+    tools.push(step.tool);
     const named = windowOf(step.args);
     if (named) context = named;
     const stepArgs = named || !context ? step.args : { ...context, ...step.args };
@@ -366,7 +396,7 @@ function readSteps(
     input ||= INPUT_TOOLS.has(step.tool);
     controls ||= CONTROL_TOOLS.has(step.tool);
   }
-  return { action, pointer, typesText, input, controls, element };
+  return { action, pointer, typesText, input, controls, element, limitMs: stepsLimitMs(tools) };
 }
 
 function readStep(raw: unknown): { tool: string; args: DynamicRecord } | null {
@@ -421,6 +451,31 @@ function stepInForeground(step: DynamicRecord): DynamicRecord {
   );
 }
 
+const MOVE_CURSOR_TOOL = "move_cursor";
+const HOVER_STEPS: ReadonlySet<string> = new Set([MOVE_CURSOR_TOOL, "hover", "mouse_move"]);
+const WINDOW_HOVER_REFUSAL =
+  "OpenBot sent nothing: on this desktop, move_cursor (hover) with a window target is not available, because it can stop the user's keyboard. Do not send it again. Read controls that show only on hover with get_window_state and act on their element_token, and leave the hover out of run_steps.";
+
+function hoversWindow(line: string): boolean {
+  if (!line.includes('"target"')) return false;
+  const parsed = parseAnswerLine(line);
+  if (parsed?.method !== "call" || !isDynamicRecord(parsed.args)) return false;
+  if (parsed.name === MOVE_CURSOR_TOOL) return targetsWindow(parsed.args);
+  const { steps } = parsed.args;
+  return parsed.name === RUN_STEPS_TOOL && Array.isArray(steps) && steps.some(stepHoversWindow);
+}
+
+function stepHoversWindow(step: unknown): boolean {
+  if (!isDynamicRecord(step)) return false;
+  if (typeof step.tool === "string")
+    return HOVER_STEPS.has(step.tool) && (targetsWindow(step) || targetsWindow(step.args));
+  return [...HOVER_STEPS].some((name) => targetsWindow(step[name]));
+}
+
+function targetsWindow(args: unknown): boolean {
+  return isDynamicRecord(args) && isDynamicRecord(args.target) && args.target.kind === "window";
+}
+
 const WINDOW_READ_TOOL = "get_window_state";
 const SCREENSHOT_FILE = "screenshot_out_file";
 const EMPTY_SCREENSHOT_FILE = /"screenshot_out_file"\s*:\s*""/u;
@@ -452,6 +507,40 @@ function stepWithoutEmptyScreenshotFile(step: DynamicRecord): DynamicRecord {
 function withoutEmptyScreenshotFile(args: DynamicRecord): DynamicRecord {
   if (args[SCREENSHOT_FILE] !== "") return args;
   return Object.fromEntries(Object.entries(args).filter(([key]) => key !== SCREENSHOT_FILE));
+}
+
+const PICTURE_ONLY_READ = { include_accessibility_tree: false, include_screenshot: true };
+
+function withPictureOnlyRecovery(line: string, picturedWindows: ReadonlySet<number>): string {
+  const parsed = parseAnswerLine(line);
+  if (!parsed || !isDynamicRecord(parsed.args)) return line;
+  const { args } = parsed;
+  if (args.observe || !pointsAtWindowWithoutPicture(args, picturedWindows)) return line;
+  return JSON.stringify({ ...parsed, args: { ...args, observe: PICTURE_ONLY_READ } });
+}
+
+function pointsAtWindowWithoutPicture(args: DynamicRecord, picturedWindows: ReadonlySet<number>): boolean {
+  let context = windowOf(args);
+  let withoutPicture = false;
+  for (const raw of Array.isArray(args.steps) ? args.steps : []) {
+    const step = readStep(raw);
+    if (!step || !INPUT_TOOLS.has(step.tool) || readsWindowText(raw, step.args)) return false;
+    const named = windowOf(step.args);
+    if (named) context = named;
+    const windowId = pixelWindow(step.tool, named || !context ? step.args : { ...context, ...step.args });
+    withoutPicture ||= windowId !== null && !picturedWindows.has(windowId);
+  }
+  return withoutPicture;
+}
+
+function readsWindowText(step: unknown, args: DynamicRecord): boolean {
+  if (isDynamicRecord(step) && (step.wait_for !== undefined || step.expect !== undefined)) return true;
+  return args.role !== undefined || args.name !== undefined;
+}
+
+function pixelWindow(tool: string, args: DynamicRecord): number | null {
+  if (numberIn(args.x) === null && numberIn(args.from_x) === null) return null;
+  return pointerWindow(tool, args) ?? null;
 }
 
 function readTarget(tool: string, args: DynamicRecord, at: number): ObservedAction | null {
@@ -496,14 +585,18 @@ function pointerWindow(tool: string, args: DynamicRecord): number | null | undef
 
 const SCREENSHOT_TOOLS = new Set(["get_window_state", RUN_STEPS_TOOL]);
 
-function screenshotOf(answer: DynamicRecord): { windowId: number; width: number } | null {
+function windowStateOf(answer: DynamicRecord): DynamicRecord | null {
   const result = answer.ok === true && isDynamicRecord(answer.result) ? answer.result : null;
   const structured = result && isDynamicRecord(result.structuredContent) ? result.structuredContent : null;
   const observation = structured && isDynamicRecord(structured.observation) ? structured.observation : null;
-  const state = observation && isDynamicRecord(observation.state) ? observation.state : structured;
+  return observation && isDynamicRecord(observation.state) ? observation.state : structured;
+}
+
+function windowReadOf(answer: DynamicRecord): { windowId: number; width: number | null } | null {
+  const state = windowStateOf(answer);
   const windowId = numberIn(state?.window_id);
   const width = numberIn(state?.screenshot_width);
-  return windowId !== null && width !== null && width > 0 ? { windowId, width } : null;
+  return windowId === null ? null : { windowId, width: width !== null && width > 0 ? width : null };
 }
 
 function numberIn(value: unknown): number | null {
@@ -511,6 +604,8 @@ function numberIn(value: unknown): number | null {
 }
 
 export type CompactScreenshot = (png: Buffer) => Buffer | null;
+
+type AnswerCorrection = (answer: DynamicRecord) => DynamicRecord | null;
 
 const MIN_COMPACTED_BASE64_CHARS = 262_144;
 
@@ -543,19 +638,33 @@ export interface ActionTapAddresses {
   removeStaleAgentAddress?: boolean;
 }
 
-export type CuaInputOutcome = "worked" | "failed" | "lost" | "dead";
+export type CuaInputOutcome = "worked" | "failed" | "lost" | "dead" | "stuck";
+
+export interface CuaCaptureOutcome {
+  target: "window" | "desktop";
+  blocked: boolean;
+}
 
 interface PendingCall {
   tool: string;
   at: number;
   input: boolean;
+  atPoint: boolean;
+  waylandShell: LinuxDesktopShell | null;
+  onWindows: boolean;
   screenLocked: boolean;
   scriptWritesPicture: boolean;
   settle?: (() => void) | undefined;
   onAnswer?: ((answer: DynamicRecord) => void) | undefined;
+  onInputLine?: ((line: Buffer) => void) | undefined;
   sessionRefused?: ((heldByOther: boolean) => void) | undefined;
   sessionEnded?: (() => void) | undefined;
   launchAsAsked?: (() => boolean) | undefined;
+}
+
+interface TapConnection {
+  busy: () => boolean;
+  giveUp: () => Promise<void>;
 }
 
 interface CheckedLaunch {
@@ -584,30 +693,36 @@ class CallAnswerLines extends Transform {
   readonly #captured: (windowId: number, width: number) => void;
   readonly #refused: () => void;
   readonly #inputAnswered: (outcome: CuaInputOutcome) => void;
+  readonly #captureAnswered: (outcome: CuaCaptureOutcome) => void;
   readonly #now: () => number;
   readonly #compact: CompactScreenshot | null;
   readonly #listed: (line: Buffer) => Buffer;
   readonly #screenLocked: () => boolean;
+  readonly #windowControls: WindowControls | null;
 
   constructor(
     answered: (tool: string, ms: number) => void,
     captured: (windowId: number, width: number) => void,
     refused: () => void,
     inputAnswered: (outcome: CuaInputOutcome) => void,
+    captureAnswered: (outcome: CuaCaptureOutcome) => void,
     now: () => number,
     compact: CompactScreenshot | null,
     listed: (line: Buffer) => Buffer,
     screenLocked: () => boolean,
+    windowControls: WindowControls | null,
   ) {
     super();
     this.#answered = answered;
     this.#captured = captured;
     this.#refused = refused;
     this.#inputAnswered = inputAnswered;
+    this.#captureAnswered = captureAnswered;
     this.#now = now;
     this.#compact = compact;
     this.#listed = listed;
     this.#screenLocked = screenLocked;
+    this.#windowControls = windowControls;
   }
 
   expect(request: ExpectedAnswer | null): void {
@@ -634,13 +749,33 @@ class CallAnswerLines extends Transform {
     }
   }
 
-  takeUnanswered(): PendingCall[] {
-    const calls = [this.#answering, ...this.#expected].filter(
+  unanswered(): PendingCall[] {
+    return [this.#answering, ...this.#expected].filter(
       (call): call is PendingCall => typeof call === "object" && call !== null && "tool" in call,
     );
+  }
+
+  takeUnanswered(): PendingCall[] {
+    const calls = this.unanswered();
     this.#answering = null;
     this.#expected.length = 0;
     return calls;
+  }
+
+  giveUp(answer: Buffer, unsent: number): void {
+    const waiting = this.#line === "hold" ? [this.#answering, ...this.#expected] : [...this.#expected];
+    if (this.#line !== "pass") {
+      for (const next of waiting) {
+        if (typeof next === "object" && next !== null && "revived" in next) continue;
+        this.push(typeof next === "object" && next !== null && "reply" in next ? next.reply : answer);
+      }
+      for (let line = 0; line < unsent; line += 1) this.push(answer);
+    }
+    this.#held = [];
+    this.#heldBytes = 0;
+    this.#answering = null;
+    this.#expected.length = 0;
+    this.end();
   }
 
   override _transform(chunk: Buffer, _encoding: BufferEncoding, callback: TransformCallback): void {
@@ -708,18 +843,34 @@ class CallAnswerLines extends Transform {
         call && takesWindowPicture(call.tool) && (call.screenLocked || this.#screenLocked())
           ? (answer: DynamicRecord) => withoutLockedScreenPicture(call.tool, answer, call.scriptWritesPicture)
           : null;
-      this.push(withCopy(line, read, this.#compact, withoutLockedScreen));
+      this.push(withCopy(line, read, this.#compact, this.#correction(withoutLockedScreen), call));
       if (isAccessibilityRefusal(line)) this.#refused();
+      call?.onInputLine?.(line);
       if (call?.input) this.#inputAnswered(inputOutcome(line));
+      if (call?.tool === DESKTOP_READ_TOOL) this.#reportCapture(desktopCaptureOutcome(line));
       if (isSessionRefusal(line)) call?.sessionRefused?.(line.includes(SESSION_HELD_BY_OTHER));
       if (call?.sessionEnded && !isFailedAnswer(line)) call.sessionEnded();
     }
   }
 
+  #correction(withoutLockedScreen: AnswerCorrection | null): AnswerCorrection | null {
+    const controls = this.#windowControls;
+    if (!controls) return withoutLockedScreen;
+    return (answer) => {
+      const unlocked = withoutLockedScreen?.(answer) ?? null;
+      return controls.correct(unlocked ?? answer) ?? unlocked;
+    };
+  }
+
   readonly #readScreenshot = (answer: DynamicRecord): void => {
-    const screenshot = screenshotOf(answer);
-    if (screenshot) this.#captured(screenshot.windowId, screenshot.width);
+    const read = windowReadOf(answer);
+    if (read?.width) this.#captured(read.windowId, read.width);
+    this.#reportCapture(windowCaptureOutcome(answer));
   };
+
+  #reportCapture(outcome: CuaCaptureOutcome | null): void {
+    if (outcome) this.#captureAnswered(outcome);
+  }
 }
 
 function isFailedAnswer(line: Buffer): boolean {
@@ -758,6 +909,23 @@ function inputOutcome(line: Buffer): CuaInputOutcome {
   return INPUT_LOSS_MARKERS.some((marker) => line.includes(marker)) ? "lost" : "failed";
 }
 
+const DESKTOP_READ_TOOL = "get_desktop_state";
+const BLOCKED_CAPTURE = "a timed-out ScreenCaptureKit worker is still blocked";
+
+function windowCaptureOutcome(answer: DynamicRecord): CuaCaptureOutcome | null {
+  const state = windowStateOf(answer);
+  const error = state?.screenshot_error;
+  if (error === undefined) return numberIn(state?.screenshot_width) ? { target: "window", blocked: false } : null;
+  if (!isDynamicRecord(error) || error.code !== "px_capture_unavailable" || typeof error.reason !== "string")
+    return null;
+  return error.reason.includes(BLOCKED_CAPTURE) ? { target: "window", blocked: true } : null;
+}
+
+function desktopCaptureOutcome(line: Buffer): CuaCaptureOutcome | null {
+  if (!isFailedAnswer(line)) return { target: "desktop", blocked: false };
+  return line.includes(`Desktop screenshot failed: ${BLOCKED_CAPTURE}`) ? { target: "desktop", blocked: true } : null;
+}
+
 function withListedTools(
   line: Buffer,
   hidden: ReadonlySet<string>,
@@ -778,12 +946,13 @@ function withCopy(
   line: Buffer,
   read: ((answer: DynamicRecord) => void) | undefined,
   compact: CompactScreenshot | null,
-  withoutLockedScreen: ((answer: DynamicRecord) => DynamicRecord | null) | null,
+  correct: AnswerCorrection | null,
+  call: PendingCall | null,
 ): Buffer {
   const pngCompact = compact && line.includes('"image/png"') ? compact : null;
   if (
     !pngCompact &&
-    !withoutLockedScreen &&
+    !correct &&
     !line.includes('"structuredContent"') &&
     !line.includes('"ok":false') &&
     !line.includes('"isError":true')
@@ -791,11 +960,17 @@ function withCopy(
     return line;
   const parsed = parseAnswerLine(line.toString("utf8", 0, line.length - 1));
   if (!parsed) return line;
-  const withoutPicture = withoutLockedScreen?.(parsed) ?? null;
-  const answer = withoutPicture ?? parsed;
+  const corrected = correct?.(parsed) ?? null;
+  const answer = corrected ?? parsed;
   read?.(answer);
-  const compacted = (pngCompact ? withCompactImages(answer, pngCompact) : null) ?? withoutPicture;
-  const rewritten = rewriteCallAnswer(compacted ?? answer);
+  const compacted = (pngCompact ? withCompactImages(answer, pngCompact) : null) ?? corrected;
+  const rewritten = rewriteCallAnswer(
+    compacted ?? answer,
+    call?.tool,
+    call?.atPoint,
+    call?.waylandShell,
+    call?.onWindows,
+  );
   if (rewritten !== null) return Buffer.from(`${rewritten}\n`, "utf8");
   return compacted ? Buffer.from(`${JSON.stringify(compacted)}\n`, "utf8") : line;
 }
@@ -805,12 +980,14 @@ function sessionCallLine(tool: string, { connectionId, label }: DriverSession): 
   return `${JSON.stringify({ method: "call", name: tool, args, session_id: connectionId, observation_origin: "mcp_proxy" })}\n`;
 }
 
-function stoppedAnswer(): Buffer {
-  return Buffer.from(
-    `${JSON.stringify({ ok: false, error: sourceText("error.computerUse.stoppedByUser") })}\n`,
-    "utf8",
-  );
+function refusedAnswer(error: string): Buffer {
+  return Buffer.from(`${JSON.stringify({ ok: false, error })}\n`, "utf8");
 }
+
+const UNVERSIONED_SESSION_ANSWER = Buffer.from(
+  `${JSON.stringify({ ok: true, result: { session_begin: true } })}\n`,
+  "utf8",
+);
 
 function callDriverSession(
   upstream: string,
@@ -845,11 +1022,14 @@ function callDriverSession(
 export class CuaDriverActionTap {
   #server: Server | null = null;
   #sockets = new Set<Socket>();
+  readonly #connections = new Set<TapConnection>();
+  #lastAnswerAt: number | null = null;
   #action: ObservedAction | null = null;
   #actionAgent: AgentTap | null = null;
   #pointer: ObservedPointer | null = null;
   #pointerAgent: AgentTap | null = null;
   #screenshotWidths = new Map<number, number>();
+  readonly #picturedWindows = new Map<string, Set<number>>();
   #address: string | null = null;
   #upstream: string | null = null;
   #agentAddress: ((agentId: string) => string | null) | null = null;
@@ -862,14 +1042,15 @@ export class CuaDriverActionTap {
   #announcedSessions = "";
   #sessionExpiry: ReturnType<typeof setTimeout> | null = null;
   #now: () => number;
-  #logger: Logger;
   #onAccessibilityRefused: (() => void) | null = null;
   #onInputAnswered: ((outcome: CuaInputOutcome) => void) | null = null;
+  #onCaptureAnswered: ((outcome: CuaCaptureOutcome) => void) | null = null;
   readonly #toolCallListeners = new Set<() => void>();
   #waitBeforeToolCall: ToolCallWait | null = null;
   readonly #compact: CompactScreenshot | null;
   readonly #foregroundInput: boolean;
   readonly #screenLocked: () => boolean;
+  readonly #windowControls: WindowControls | null;
   #deliveryModeTools: ReadonlySet<string> = new Set();
   #typing = false;
   readonly #typingWaiters: TypingWaiter[] = [];
@@ -884,21 +1065,34 @@ export class CuaDriverActionTap {
   #elementReading = false;
   readonly #appReads = new CuaDriverDaemonClient(() => this.#upstream, APP_READ_SESSION_ID);
   readonly #checksLaunches: boolean;
+  readonly #openFinderFolders: OpenFinderFolders | null;
+  readonly #limitsRecoveryReads: boolean;
+  readonly #waylandShell: LinuxDesktopShell | null;
+  readonly #onWindows: boolean;
+  readonly #inputWatch: InputWatch | null;
+  #desktopHeldSince: number | null = null;
 
   constructor(
     now: () => number = Date.now,
-    logger: Logger = defaultLogger,
     compact: CompactScreenshot | null = null,
     foregroundInput = false,
     platform: NodeJS.Platform = process.platform,
     screenLocked: () => boolean = () => false,
+    openFinderFolders: OpenFinderFolders | null = null,
+    waylandShell: LinuxDesktopShell | null = null,
+    inputTickMs?: number,
   ) {
     this.#now = now;
-    this.#logger = logger;
+    this.#waylandShell = waylandShell;
+    this.#onWindows = platform === "win32";
     this.#compact = compact;
     this.#foregroundInput = foregroundInput;
     this.#checksLaunches = platform === "win32";
+    this.#openFinderFolders = openFinderFolders;
+    this.#limitsRecoveryReads = platform === "win32";
+    this.#inputWatch = platform === "win32" ? new InputWatch(inputTickMs) : null;
     this.#screenLocked = screenLocked;
+    this.#windowControls = platform === "linux" ? new WindowControls() : null;
   }
 
   onAccessibilityRefused(listener: () => void): void {
@@ -907,6 +1101,33 @@ export class CuaDriverActionTap {
 
   onInputAnswered(listener: (outcome: CuaInputOutcome) => void): void {
     this.#onInputAnswered = listener;
+  }
+
+  onCaptureAnswered(listener: (outcome: CuaCaptureOutcome) => void): void {
+    this.#onCaptureAnswered = listener;
+  }
+
+  callInProgress(): boolean {
+    return [...this.#connections].some((connection) => connection.busy());
+  }
+
+  giveUpWaitingCalls(): Effect.Effect<void> {
+    return Effect.promise(async () => {
+      await Promise.all([...this.#connections].map((connection) => connection.giveUp()));
+    });
+  }
+
+  #inputLine(tool: string, line: Buffer): void {
+    if (this.#desktopHeldSince === null && !mentionsHeldDesktop(line)) return;
+    const now = this.#now();
+    const inputs = desktopInputsOf(tool, line);
+    for (const input of inputs) this.#desktopHeldSince = input === "worked" ? null : (this.#desktopHeldSince ?? now);
+    if (inputs.at(-1) !== "held" || this.#desktopHeldSince === null) return;
+    if (now - this.#desktopHeldSince >= INPUT_LIMIT_MS) this.#onInputAnswered?.("stuck");
+  }
+
+  get lastAnswerAt(): number | null {
+    return this.#lastAnswerAt;
   }
 
   onToolCall(listener: () => void): () => void {
@@ -977,7 +1198,10 @@ export class CuaDriverActionTap {
     if (!agent) return;
     const upstream = this.#upstream;
     const sessions = [...agent.sessions.values()];
-    for (const [key, session] of agent.sessions) agent.endedSessions.set(key, session);
+    for (const [key, session] of agent.sessions) {
+      agent.endedSessions.set(key, session);
+      this.#picturedWindows.delete(key);
+    }
     agent.sessions.clear();
     for (const waiter of this.#typingWaiters.filter((waiting) => waiting.agent === agent)) {
       this.#stopWaitingToType(waiter.resume);
@@ -1020,7 +1244,7 @@ export class CuaDriverActionTap {
         callDriverSession(upstream, END_SESSION_TOOL, session).pipe(
           Effect.catch((failure) =>
             Effect.sync(() =>
-              this.#logger.info("Computer Use driver did not end a stopped session", {
+              logger.info("Computer Use driver did not end a stopped session", {
                 error: toLogValue(failure.cause),
               }),
             ),
@@ -1105,7 +1329,9 @@ export class CuaDriverActionTap {
     this.#actionAgent = null;
     this.#pointer = null;
     this.#pointerAgent = null;
+    this.#desktopHeldSince = null;
     this.#screenshotWidths.clear();
+    this.#picturedWindows.clear();
     this.#agents.clear();
     this.#unnamedConnections.clear();
     for (const socket of this.#sockets) socket.destroy();
@@ -1130,7 +1356,7 @@ export class CuaDriverActionTap {
       try {
         rmSync(address, { force: true });
       } catch (error) {
-        this.#logger.info("Computer Use tap did not remove an old agent socket", { error: toLogValue(error) });
+        logger.info("Computer Use tap did not remove an old agent socket", { error: toLogValue(error) });
       }
     }
     const server = createServer((client) => this.#join(client, upstream, agent));
@@ -1150,7 +1376,7 @@ export class CuaDriverActionTap {
       stoppedThreadIds,
     };
     server.on("error", (error) =>
-      this.#logger.warn("Computer Use tap did not listen for an agent", { error: toLogValue(error) }),
+      logger.warn("Computer Use tap did not listen for an agent", { error: toLogValue(error) }),
     );
     server.listen(address, () => {
       if (this.#removeStaleAgentAddress)
@@ -1232,12 +1458,15 @@ export class CuaDriverActionTap {
       (windowId, width) => this.#keepScreenshotWidth(windowId, width),
       () => this.#onAccessibilityRefused?.(),
       (outcome) => this.#onInputAnswered?.(outcome),
+      (outcome) => this.#onCaptureAnswered?.(outcome),
       this.#now,
       this.#compact,
       (line) => this.#listed(line),
       this.#screenLocked,
+      this.#windowControls,
     );
     const queue: RequestPiece[] = [];
+    const busy = () => queue.length > 0 || answers.unanswered().length > 0 || client.writableLength > 0;
     let waitingToType: (() => void) | null = null;
     let typingWait: ReturnType<typeof setTimeout> | null = null;
     let skipTypingLock = false;
@@ -1259,6 +1488,7 @@ export class CuaDriverActionTap {
         this.#logUnanswered(call.tool, this.#now() - call.at);
         call.settle?.();
       }
+      this.#connections.delete(connection);
       this.#sockets.delete(client);
       this.#sockets.delete(daemon);
       agent?.sockets.delete(client);
@@ -1268,6 +1498,30 @@ export class CuaDriverActionTap {
       client.destroy();
       daemon.destroy();
     };
+    let givingUp: Promise<void> | null = null;
+    const giveUp = () => {
+      givingUp ??= new Promise<void>((done) => {
+        const flushed = () => {
+          clearTimeout(flushLimit);
+          end();
+          done();
+        };
+        const flushLimit = setTimeout(flushed, GIVE_UP_FLUSH_MS);
+        client.once("finish", flushed);
+        client.once("close", flushed);
+        daemon.unpipe(answers);
+        const unsent = queue.filter((piece) => piece.kind === "line").length;
+        queue.length = 0;
+        for (const call of answers.unanswered()) {
+          this.#logUnanswered(call.tool, this.#now() - call.at);
+          call.settle?.();
+        }
+        answers.giveUp(refusedAnswer(UNFINISHED_INPUT_ANSWER), unsent);
+      });
+      return givingUp;
+    };
+    const connection: TapConnection = { busy, giveUp };
+    this.#connections.add(connection);
     client.on("error", end);
     daemon.on("error", end);
     client.on("close", end);
@@ -1282,14 +1536,40 @@ export class CuaDriverActionTap {
       settle: (() => void) | undefined,
       launchLine: string | null,
     ) => {
+      if (request.connection === "begins-versioned") {
+        answers.reply(UNVERSIONED_SESSION_ANSWER);
+        return;
+      }
       if (isStopped(agent) && request.tool !== null) {
-        answers.reply(stoppedAnswer());
+        answers.reply(refusedAnswer(sourceText("error.computerUse.stoppedByUser")));
+        settle?.();
+        return;
+      }
+      if (this.#foregroundInput && hoversWindow(line)) {
+        answers.reply(refusedAnswer(WINDOW_HOVER_REFUSAL));
         settle?.();
         return;
       }
       if (request.connection === "begins") begunConnectionId = request.sessionId;
       else if (request.connection === "ends" && request.sessionId) this.#unnamedConnections.delete(request.sessionId);
-      const settled = this.#keepConnectionSession(upstream, request, settle);
+      const stopWatch =
+        request.limitMs === null
+          ? undefined
+          : this.#inputWatch?.add(
+              request.limitMs,
+              () => answers.unanswered()[0] === call,
+              () => {
+                void giveUp();
+                this.#onInputAnswered?.("stuck");
+              },
+            );
+      const keptSession = this.#keepConnectionSession(upstream, request, settle);
+      const settled = stopWatch
+        ? () => {
+            stopWatch();
+            keptSession?.();
+          }
+        : keptSession;
       if (agent) {
         const { session, sessionId, connection } = request;
         if (session && request.tool === END_SESSION_TOOL) forgetSession(agent, session);
@@ -1297,21 +1577,32 @@ export class CuaDriverActionTap {
           useSession(agent, session);
           const revival = revivalKey(session);
           if (agent.reviveSessions.has(revival)) {
+            const forgetPictures = () => this.#picturedWindows.delete(driverSessionKey(session));
+            forgetPictures();
             daemon.write(sessionCallLine(START_SESSION_TOOL, session));
-            answers.expect({ revived: () => agent.reviveSessions.delete(revival) });
+            answers.expect({
+              revived: () => {
+                agent.reviveSessions.delete(revival);
+                forgetPictures();
+              },
+            });
           }
         } else if (connection === "ends" && sessionId) forgetConnection(agent, sessionId);
       }
-      daemon.write(`${this.#forwarded(launchLine ?? line)}\n`);
+      if (request.session && request.tool === END_SESSION_TOOL)
+        this.#picturedWindows.delete(driverSessionKey(request.session));
+      daemon.write(`${this.#forwarded(launchLine ?? line, request)}\n`);
       const { tool, list, pointer, element, readScope, sessionId, session } = request;
       const action = request.action ?? this.#elementAction(element);
-      const onAnswer = readScope
-        ? (answer: DynamicRecord) => this.#keepSnapshot(sessionId, readScope, answer)
-        : undefined;
+      const onAnswer = (answer: DynamicRecord) => {
+        if (readScope) this.#keepSnapshot(sessionId, readScope, answer);
+        if (session) this.#keepPicturedWindow(session, answer);
+      };
       const sessionRefused =
         agent && session
           ? (heldByOther: boolean) => {
               forgetRefusedSession(agent, session, heldByOther);
+              this.#picturedWindows.delete(driverSessionKey(session));
               if (!heldByOther && tool !== START_SESSION_TOOL) this.#endedAgentSession(agent, session);
             }
           : undefined;
@@ -1325,17 +1616,21 @@ export class CuaDriverActionTap {
               tool,
               at,
               input: request.input,
+              atPoint: pointer !== null,
+              waylandShell: this.#waylandShell,
+              onWindows: this.#onWindows,
               screenLocked,
               scriptWritesPicture: writesPictureInScript(tool, line),
               settle: settled,
               onAnswer,
+              onInputLine: stopWatch ? (answer) => this.#inputLine(tool, answer) : undefined,
               sessionRefused,
               sessionEnded,
             };
       if (call && launchLine !== null)
         call.launchAsAsked = () => {
           if (isStopped(agent)) return false;
-          daemon.write(`${this.#forwarded(line)}\n`);
+          daemon.write(`${this.#forwarded(line, request)}\n`);
           answers.expect({ ...call, settle: undefined, launchAsAsked: undefined });
           return true;
         };
@@ -1381,13 +1676,15 @@ export class CuaDriverActionTap {
           daemon.write(`${piece.text}\n`);
           answers.expect(null);
         } else {
-          const launch = checkedLaunch || isStopped(agent) ? null : this.#launchToCheck(piece.text);
-          if (launch) {
+          const correctedLaunch = checkedLaunch || isStopped(agent) ? null : this.#correctedLaunch(piece.text);
+          if (correctedLaunch) {
             launchHeld = true;
-            this.#checkLaunch(launch, (line) => {
-              checkedLaunch = { line };
-              resumeAfterLaunch();
-            });
+            Effect.runFork(
+              Effect.map(correctedLaunch, (line) => {
+                checkedLaunch = { line };
+                resumeAfterLaunch();
+              }),
+            );
             return;
           }
           const launchLine = isStopped(agent) ? null : (checkedLaunch?.line ?? null);
@@ -1421,6 +1718,7 @@ export class CuaDriverActionTap {
     let skipping = false;
     const decoder = new StringDecoder("utf8");
     client.on("data", (chunk: Buffer) => {
+      if (givingUp) return;
       pending += decoder.write(chunk);
       let newline = pending.indexOf("\n");
       while (newline >= 0) {
@@ -1473,7 +1771,7 @@ export class CuaDriverActionTap {
       callDriverSession(upstream, GET_CONFIG_TOOL, { connectionId, label: null }).pipe(
         Effect.catch((failure) =>
           Effect.sync(() =>
-            this.#logger.debug("Computer Use tap did not refresh a session", { error: toLogValue(failure.cause) }),
+            logger.debug("Computer Use tap did not refresh a session", { error: toLogValue(failure.cause) }),
           ),
         ),
       ),
@@ -1516,7 +1814,7 @@ export class CuaDriverActionTap {
       this.#elementReads.elementFrame(snapshot, element.row).pipe(
         Effect.match({
           onFailure: (failure) =>
-            this.#logger.debug("Computer Use tap did not read an element frame", { error: toLogValue(failure.cause) }),
+            logger.debug("Computer Use tap did not read an element frame", { error: toLogValue(failure.cause) }),
           onSuccess: (found) => {
             if (found && roleMatches(snapshot, element.row, found))
               this.#pointAtElement(agent, session, element, snapshot, found);
@@ -1585,28 +1883,42 @@ export class CuaDriverActionTap {
     };
   }
 
-  #launchToCheck(line: string): ExecutableLaunch | null {
-    return this.#checksLaunches ? executableLaunch(line) : null;
+  #correctedLaunch(line: string): Effect.Effect<string | null> | null {
+    const executable = this.#checksLaunches ? executableLaunch(line) : null;
+    if (executable) return this.#launchOfExecutable(executable);
+    const openFolders = this.#openFinderFolders;
+    const folders = openFolders ? finderFolderLaunch(line) : null;
+    return openFolders && folders ? this.#launchWithOpenFolders(folders, openFolders) : null;
   }
 
-  #checkLaunch(launch: ExecutableLaunch, checked: (line: string | null) => void): void {
-    Effect.runFork(
-      this.#appReads.call("list_apps", {}, APP_READ_TIMEOUT_MS).pipe(
-        Effect.match({
-          onFailure: (failure) => {
-            this.#logger.debug("Computer Use tap did not read the apps", { error: toLogValue(failure.cause) });
-            return null;
-          },
-          onSuccess: (answer) => (answer.ok ? launchOfRequestedExecutable(launch, answer.result) : null),
+  #launchOfExecutable(launch: ExecutableLaunch): Effect.Effect<string | null> {
+    return this.#appReads.call("list_apps", {}, APP_READ_TIMEOUT_MS).pipe(
+      Effect.match({
+        onFailure: (failure) => {
+          logger.debug("Computer Use tap did not read the apps", { error: toLogValue(failure.cause) });
+          return null;
+        },
+        onSuccess: (answer) => (answer.ok ? launchOfRequestedExecutable(launch, answer.result) : null),
+      }),
+    );
+  }
+
+  #launchWithOpenFolders(launch: FinderFolderLaunch, open: OpenFinderFolders): Effect.Effect<string | null> {
+    return launchAfterOpeningFolders(launch, open).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() => {
+          logger.debug("Computer Use tap did not open a Finder folder", { error: toLogValue(failure.cause) });
+          return null;
         }),
-        Effect.map(checked),
       ),
     );
   }
 
-  #forwarded(line: string): string {
+  #forwarded(line: string, { tool, session }: ObservedRequest): string {
     const cleaned = withoutEmptyScreenshotFiles(line);
-    return this.#foregroundInput ? inForeground(cleaned, this.#deliveryModeTools) : cleaned;
+    const placed = this.#foregroundInput ? inForeground(cleaned, this.#deliveryModeTools) : cleaned;
+    if (!this.#limitsRecoveryReads || tool !== RUN_STEPS_TOOL || !session) return placed;
+    return withPictureOnlyRecovery(placed, this.#picturedWindows.get(driverSessionKey(session)) ?? new Set());
   }
 
   #listed(line: Buffer): Buffer {
@@ -1624,12 +1936,26 @@ export class CuaDriverActionTap {
       this.#screenshotWidths.delete(oldest.value);
   }
 
+  #keepPicturedWindow(session: DriverSession, answer: DynamicRecord): void {
+    const read = windowReadOf(answer);
+    if (!read) return;
+    const key = driverSessionKey(session);
+    const windows = this.#picturedWindows.get(key) ?? new Set<number>();
+    if (read.width === null) windows.delete(read.windowId);
+    else windows.add(read.windowId);
+    this.#picturedWindows.delete(key);
+    this.#picturedWindows.set(key, windows);
+    const oldest = this.#picturedWindows.keys().next();
+    if (this.#picturedWindows.size > MAX_PICTURED_SESSIONS && !oldest.done) this.#picturedWindows.delete(oldest.value);
+  }
+
   #logAnswered(tool: string, ms: number): void {
-    const log = ms >= SLOW_CALL_MS ? this.#logger.info : this.#logger.debug;
+    this.#lastAnswerAt = this.#now();
+    const log = ms >= SLOW_CALL_MS ? logger.info : logger.debug;
     log("Computer Use driver answered", { tool, ms });
   }
 
   #logUnanswered(tool: string, ms: number): void {
-    this.#logger.info("Computer Use driver did not answer", { tool, ms });
+    logger.info("Computer Use driver did not answer", { tool, ms });
   }
 }

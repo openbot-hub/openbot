@@ -1,4 +1,9 @@
-import { attachmentMimeTypeForName, playableMediaKind } from "@openbot/contracts/attachment-files";
+import { fileReferenceTone } from "@openbot/brand/file-reference";
+import {
+  attachmentMimeTypeForName,
+  isOpenableAttachmentName,
+  playableMediaKind,
+} from "@openbot/contracts/attachment-files";
 import { type AttachmentSummary, canPreviewAttachment } from "@openbot/contracts/ipc";
 import {
   AudioLines,
@@ -17,7 +22,6 @@ import {
 } from "@openbot/ui";
 import { createEffect, createSignal, For, Match, Show, Switch, untrack } from "solid-js";
 import { useText } from "../../text";
-import { attachmentReferenceTone } from "./AttachmentReference";
 import { MediaFilePreview } from "./MediaFilePreview";
 import type { VideoStageMenu } from "./VideoStage";
 
@@ -52,6 +56,8 @@ export function AttachmentCards(props: {
   onAction: (attachment: AttachmentSummary, action: "open" | "reveal" | "download") => void;
 }) {
   const { t, format } = useText();
+  const opensOutsideApp = (attachment: AttachmentSummary) =>
+    props.mediaSource === undefined && isOpenableAttachmentName(attachment.name);
   const [missing, setMissing] = createSignal<ReadonlySet<string>>(new Set());
   const mediaKind = (attachment: AttachmentSummary) =>
     playableMediaKind(attachment.mimeType || attachmentMimeTypeForName(attachment.name));
@@ -171,6 +177,7 @@ export function AttachmentCards(props: {
               onError={() => markUnplayable(attachment())}
               menu={videoMenu()}
               onDownload={() => props.onAction(attachment(), "download")}
+              onOpenFile={opensOutsideApp(attachment()) ? () => props.onAction(attachment(), "open") : undefined}
             />
           );
           return (
@@ -200,7 +207,7 @@ export function AttachmentCards(props: {
                   fallback={
                     <span
                       class="attachment-file-visual"
-                      data-file-tone={attachmentReferenceTone(attachment().name)}
+                      data-file-tone={fileReferenceTone(attachment().name)}
                       aria-hidden="true"
                     >
                       <Show when={mediaKind(attachment())} fallback={<FileText />}>
@@ -213,7 +220,7 @@ export function AttachmentCards(props: {
                 >
                   <span
                     class="attachment-file-visual attachment-file-image"
-                    data-file-tone={attachmentReferenceTone(attachment().name)}
+                    data-file-tone={fileReferenceTone(attachment().name)}
                   >
                     <img
                       src={imageUrl(attachment()) ?? ""}

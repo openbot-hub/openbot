@@ -116,6 +116,12 @@ export const messages = {
     many: "{count} готово",
     other: "{count} готово",
   },
+  "chat.subagents.stopped": {
+    one: "{count} остановлен",
+    few: "{count} остановлено",
+    many: "{count} остановлено",
+    other: "{count} остановлено",
+  },
   "chat.subagents.failed": {
     one: "{count} с ошибкой",
     few: "{count} с ошибкой",
@@ -250,6 +256,10 @@ export const messages = {
     "Попросите владельца или администратора увеличить его или подождите до следующего месяца.",
   "chat.googleAppsStop.credits":
     "Gmail, Google Calendar и Google Drive требуют кредиты после {free} бесплатных вызовов в месяц.",
+  "chat.googleAppsStop.creditsNoCount":
+    "Gmail, Google Calendar и Google Drive требуют кредиты после бесплатных вызовов за месяц.",
+  "chat.googleAppsStop.search": "Поиск считается как {search} вызовов.",
+  "chat.googleAppsStop.resets": "Новые бесплатные вызовы начнутся {date}.",
   "chat.googleAppsStop.balance": "На этом сервере {amount}.",
   "chat.googleAppsStop.creditsMember": "Попросите владельца или администратора купить кредиты.",
   "chat.googleAppsStop.thanks": "Спасибо!",
@@ -267,6 +277,12 @@ export const messages = {
     "Ваше сообщение ещё не запущено. Отправьте его другой модели сейчас или подождите до {reset}.",
   "chat.usageLimit.body":
     "Ваше сообщение ещё не запущено. Отправьте его другой модели сейчас или подождите, пока лимит сбросится.",
+  "chat.usageLimit.connectBodyReset":
+    "Ваше сообщение ещё не запущено. Оно запустится само: {reset}. Чтобы отправить его сейчас, войдите к другому провайдеру.",
+  "chat.usageLimit.connectBody":
+    "Ваше сообщение ещё не запущено. Оно запустится само, когда лимит сбросится. Чтобы отправить его сейчас, войдите к другому провайдеру.",
+  "chat.usageLimit.connect": "Войти к другому провайдеру",
+  "chat.usageLimit.continued": "Сообщение отправлено в {model}",
   "chat.usageLimit.channelBodyReset":
     "{name} ещё не начал эту работу. Переключите {name} на другую модель сейчас или подождите до {reset}.",
   "chat.usageLimit.channelBody":
@@ -530,6 +546,7 @@ export const messages = {
   "chat.video.didNotComplete": "Создание видео не завершено.",
   "chat.video.previewUnavailable": "Созданное видео недоступно.",
   "chat.video.didNotLoad": "Не удалось загрузить это видео.",
+  "chat.video.noPicture": "OpenBot не может показать изображение для этого файла. Звук воспроизводится.",
   "chat.video.play": "Воспроизвести видео",
   "chat.video.pause": "Приостановить видео",
   "chat.video.position": "Позиция в видео",
@@ -614,6 +631,7 @@ export const messages = {
   "chat.selection.send": "Отправить инструкцию по правке",
   "chat.row.label": "Сообщение от {name}",
   "chat.row.pinned": "Закреплено",
+  "chat.row.stillWorking": "Ещё работает над этим",
   "chat.row.openChat": "Открыть чат агента {name}",
   "chat.row.reactions": "Реакции — {emoji}",
   "chat.row.agentReaction": "{name} отреагировал(а): {emoji}",
@@ -636,10 +654,14 @@ export const messages = {
   "chat.errorStatus.deleteMessage": "Не удалось удалить сообщение",
   "chat.errorStatus.send": "Не удалось отправить сообщение",
   "chat.send.failed": "Отправка не удалась",
+  "chat.send.connectionLost": "Соединение с сервером прервалось. Выберите «Повторить», чтобы отправить его снова.",
   "chat.send.unconfirmed": "Не подтверждено. Прежде чем отправлять снова, проверьте чат.",
   "chat.send.edit": "Изменить",
-  "chat.send.dismiss": "Убрать",
+  "chat.send.dismiss": "Вернуть в поле сообщения",
   "chat.send.waitingForFailed": "Ожидает неотправленное сообщение",
+  "chat.send.held": "Отправится, когда {server} вернётся",
+  "chat.send.expired": "Это сообщение ждало больше 24 часов. Отправить сейчас?",
+  "chat.send.now": "Отправить",
   "chat.history.olderFailed": "Не удалось загрузить более старые сообщения.",
   "chat.messageUnavailable": "Этого сообщения больше нет.",
   "chat.activity.workingIn": "Работаю в {channel}",
@@ -663,7 +685,6 @@ export const messages = {
   "chat.suggestion.detailsNamed": "Открыть {name} в маркетплейсе",
   "chat.suggestion.dismissed": "Предложение «{name}» убрано.",
   "chat.suggestion.undo": "Вернуть",
-  "chat.suggestion.localOnly": "Подключите {name} в OpenBot на своём компьютере.",
   "chat.suggestion.unavailable": "Этот сервер не может подключить {name}.",
   "chat.suggestion.notAllowed": "Подключить {name} может только владелец сервера или администратор.",
   "chat.mcpSignIn.notNeeded": "{name} теперь работает без входа.",

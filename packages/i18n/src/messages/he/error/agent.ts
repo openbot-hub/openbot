@@ -11,7 +11,7 @@ export const messages = {
     "ארגומנטים שגויים להיסטוריה: {detail} תקן את הארגומנטים ונסה שוב. openbot.tool_describe מחזיר את הסכמה.",
   "error.agent.toolRequestInvalid": "ארגומנטים לא תקינים לגילוי כלים. יש להשתמש בסכימה המוצהרת ובשם כלי מקורי מלא.",
   "error.agent.mcpTaskToolsOff":
-    "הכלי לא רץ. הכלים של OpenBot כבויים במשימה ששלח שרת אחר או אפליקציה. רק האצלה פועלת, כשהגישה של השולח מתירה אותה. אין לנסות כלים אחרים של OpenBot במשימה הזו. יש לתת את התשובה כטקסט. אם כלי של השרת ששלח את המשימה מקבל קבצים, אפשר לשלוח בו קבצים.",
+    "הכלי לא רץ. הכלים של OpenBot כבויים במשימה ששלח שרת אחר או אפליקציה. רק האצלה פועלת, כשהגישה של השולח מתירה אותה. אין לנסות כלים אחרים של OpenBot במשימה הזו. יש לתת את התשובה כטקסט.",
   "error.agent.toolCallArgumentsNotObject":
     "הכלי לא רץ. ב-tool_call, arguments חייב להיות אובייקט JSON ולא טקסט. יש לשלוח את הקריאה שוב עם arguments כאובייקט.",
   "error.agent.toolCallDiscoveryTool":
@@ -52,6 +52,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "לא ניתן לקרוא את קובץ ההנחיות.",
   "error.agent.instructionsSaveFailed": "לא ניתן לשמור את קובץ ההנחיות.",
   "error.agent.profileGenerationBusy": "יצירת הפרופיל עמוסה. יש לנסות שוב בעוד רגע.",
+  "error.agent.routineHiddenText":
+    "בשגרה הזו יש חלקים שסקריפטים לא יכולים לראות, כמו כתובות אימייל או מפתחות, והעדכון היה מוחק אותם. יש לשלוח את הטקסט עם הערכים האמיתיים, או לשנות את השגרה ב-OpenBot.",
   "error.agent.instructionsChanged": "הסוכן שינה את קובץ ההנחיות. השינוי האחרון שלך לא נשמר. יש לבצע אותו שוב.",
   "error.agent.initialMessageRequired": "נדרשת הודעה ראשונית.",
   "error.agent.initialMessageTooLong": "ההודעה הראשונית ארוכה מדי.",
@@ -88,6 +90,8 @@ export const messages = {
   "error.agent.reasoningEffortUnsupported":
     'המודל "{model}" אינו תומך ברמת החשיבה "{effort}". הרמות הנתמכות: {efforts}.',
   "error.agent.reasoningEffortNotConfigurable": 'למודל "{model}" אין הגדרה של רמת חשיבה, ולכן אי אפשר לשנות אותה.',
+  "error.agent.reasoningEffortsPending":
+    'OpenBot עדיין לא קרא את רמות החשיבה של המודל "{model}". יש להגדיר עכשיו את המודל בלי רמה, ולהגדיר את הרמה שוב בעוד כמה דקות.',
   "error.agent.providerNotConnected": "{provider} אינו מחובר. יש לחבר אותו בהגדרות השרת ← ספקים.",
   "error.agent.noStartingModelInSettings":
     "אין מודל זמין ב-{provider}, וגם לאף ספק מחובר אחר אין. יש להתחבר לספק, או לשנות את ספק ברירת המחדל בהגדרות השרת ← ספקים.",
@@ -166,6 +170,10 @@ export const messages = {
     "תוכנה אחרת עדיין משתמשת בתיקייה של הסוכן הזה, למשל תוכנה שהסוכן הפעיל. יש לסגור את התוכנה הזו או להפעיל מחדש את המחשב שהסוכן הזה פועל בו, ואז למחוק את הסוכן שוב.",
   "error.agent.deleteFolderNoPermission":
     "ל-OpenBot אין הרשאה להסיר חלק מהקבצים בתיקייה של הסוכן הזה. יש לבקש ממנהל המחשב שהסוכן הזה פועל בו להסיר אותם, ואז למחוק את הסוכן שוב.",
+  "error.agent.deletedFolderHeld":
+    "תוכנה אחרת עדיין משתמשת בתיקייה של סוכן שנמחק. סגרו את התוכנה הזו ו-OpenBot יסיר את התיקייה בעצמו.",
+  "error.agent.deletedFolderRefused":
+    "Windows סירב להסיר חלק מהקבצים של סוכן שנמחק. סגרו תוכנות שהסוכן הפעיל, או הפעילו מחדש את המחשב שבו הוא פעל, ו-OpenBot יסיר את הקבצים בעצמו. אם נשארים קבצים בתיקייה Agents של OpenBot, בקשו ממנהל המחשב להסיר אותם.",
   "error.agent.deleteWhenFolderFree":
     "עבודה אחרת ב-OpenBot עדיין משתמשת בתיקייה של הסוכן הזה. OpenBot ימחק את הסוכן הזה כשהעבודה הזו תסתיים. אם OpenBot נסגר או מופעל מחדש לפני כן, יש למחוק את הסוכן שוב.",
   "error.agent.duplicationBusy": "הסוכן הזה כבר משוכפל.",
@@ -200,6 +208,21 @@ export const messages = {
     "אף מודל גיבוי לא יכול להמשיך עכשיו: כל אחד מהם הגיע למגבלת השימוש או נכשל לפני זמן קצר. מודלים של חשבון אחד יכולים לחלוק מגבלה אחת. כדי להמשיך עכשיו, הוסיפו מודל גיבוי מספק אחר או מחשבון אחר, או חכו לאיפוס המגבלה.",
   "error.agent.backupModelsWorkspaceOnly":
     "אף מודל גיבוי לא יכול להמשיך עכשיו: ב-Windows וב-Linux, מודלי הגיבוי של הסוכן הזה לא עובדים עם „סביבת עבודה בלבד”. כדי להמשיך עכשיו, שנו את ההרשאות ל„גישה מלאה” בהגדרות הסוכן, הוסיפו מודל גיבוי של Claude או ChatGPT, או חכו לאיפוס המגבלה.",
+  "error.agent.backupModelsProviderPaused":
+    "אף מודל גיבוי לא יכול להמשיך עכשיו: הספק של מודל גיבוי לא הופעל כמה פעמים ברציפות. OpenBot מנסה להפעיל אותו שוב. כשהוא מופעל, שלח את ההודעה שוב. אם הוא לא מופעל, רענן את הספקים או המתן לאיפוס.",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\nאף מודל גיבוי לא המשיך את העבודה: כל אחד מהם הגיע למגבלה שלו או נכשל לפני זמן קצר. הוסיפו מודל של ספק אחר בהגדרות הסוכן.",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\nאף מודל גיבוי לא המשיך את העבודה: מודל גיבוי לא עובד כאן עם „סביבת עבודה בלבד”. הוסיפו מודל גיבוי של Claude או ChatGPT בהגדרות הסוכן.",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\nאף מודל גיבוי לא המשיך את העבודה: הספק של מודל גיבוי לא הופעל כמה פעמים ברציפות. OpenBot מנסה להפעיל אותו שוב.",
+  "error.agent.backupNoteStarting":
+    "{detail}\n\nאף מודל גיבוי לא המשיך את העבודה: הספק של מודל גיבוי עדיין היה בתהליך הפעלה. נסו שוב בעוד רגע.",
+  "error.agent.backupNoteSignIn":
+    "{detail}\n\nאף מודל גיבוי לא המשיך את העבודה: צריך להתחבר לספק של מודל גיבוי. התחברו אליו ונסו שוב.",
+  "error.agent.backupNoteShort": "{detail}\n\nאף מודל גיבוי לא היה מוכן.",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\nאף מודל גיבוי לא המשיך את העבודה: אף אחד מהם לא זמין עכשיו. בדקו את „מודלי גיבוי” בהגדרות הסוכן.",
   "error.agent.taskLimitLocalOnly": "אפשר להגדיר את מגבלת המשימות רק במחשב שמריץ את הסוכן.",
   "error.agent.localScriptsOff": "הסוכן הזה אינו מאפשר סקריפטים מקומיים.",
   "error.agent.localScriptsRateLimited":
@@ -231,6 +254,8 @@ export const messages = {
     "Claude לא יכול להשתמש בארגז חול במחשב הזה, ולכן מצב סביבת עבודה בלבד לא עובד איתו. יש לבחור גישה מלאה או ספק אחר בהגדרות הסוכן.",
   "error.agent.claudeSandboxBlocked":
     "מצב סביבת עבודה בלבד דורש את ארגז החול של Claude, ש-Claude לא מצליח להפעיל במחשב הזה, ולכן הפקודות של הסוכן נכשלות. יש לבחור גישה מלאה או ספק אחר בהגדרות הסוכן.",
+  "error.agent.claudeSandboxConnectionBlocked":
+    "פקודה לא הצליחה להתחבר למחשב אחר. במצב סביבת עבודה בלבד, ארגז החול של Claude לא מאפשר לפקודות להתחבר ישירות למחשבים אחרים, למשל עם ssh או למסד נתונים. כדי לאפשר את החיבורים האלה, יש לבחור גישה מלאה או ספק אחר בהגדרות הסוכן.",
   "error.agent.claudeModelRestricted": "הארגון שלך לא מאפשר את {requested}, ולכן Claude משתמש ב-{effective}.",
   "error.agent.claudeSkillsBlocked":
     "הגדרות Claude של הארגון שלך לא מאפשרות לסוכן הזה להשתמש במיומנויות שלו במחשב הזה. הסוכן עדיין יכול לשוחח ולהשתמש בכלים האחרים שלו.",
@@ -243,6 +268,8 @@ export const messages = {
   "error.agent.creditMediaNotSaved": "הקובץ נוצר, אבל OpenBot לא הצליח לשמור אותו בצ׳אט.",
   "error.agent.mcpServerDeclined": "המשתמש לא אישר את שינוי שרת ה-MCP הזה. דבר לא השתנה.",
   "error.agent.mcpToolDeclined": "המשתמש לא אישר את הקריאה לכלי MCP הזה. הכלי לא הופעל.",
+  "error.agent.mcpServerNotForAgent":
+    "האפליקציה {name} לא מופעלת עבור הסוכן הזה. המשתמש יכול לבחור את הסוכנים שיכולים להשתמש בה בחנות, אפליקציות, {name}, סוכנים.",
   "error.agent.mcpServerNotSaved": "שרת ה-MCP לא הגיב, ולכן לא נשמר. {error}",
   "error.agent.mcpServerKeysMove":
     "שרת ה-MCP {name} מחזיק מפתחות עבור השרת הנוכחי שלו. יש לבקש מהמשתמש לשנות את הכתובת, הפקודה, הארגומנטים או שיטת ההעברה שלו בחנות, אפליקציות, {name}.",
@@ -273,6 +300,8 @@ export const messages = {
   "error.agent.terminalNoAgent": "התיקייה של הסוכן הזה לא נמצאת במחשב הזה.",
   "error.agent.terminalFailed": "לא ניתן היה להפעיל את המסוף.",
   "error.agent.retryUnavailable": "אי אפשר לנסות שוב את התור הזה עכשיו.",
+  "error.agent.retryAfterWork": "הסוכן כבר ביצע חלק מהעבודה בתור הזה. עצור אותו ושלח שוב את ההודעה.",
+  "error.agent.retryWorksAgain": "הסוכן שוב עובד. ההודעה לא נשלחה שוב.",
   "error.agent.retryModelUnavailable": "המודל הזה לא זמין עכשיו לסוכן הזה.",
   "error.agent.memorySourceAccount": "יש להתחבר קודם לאפליקציית הזיכרון עבור הסוכן הזה.",
 } as const satisfies PartialTranslation<typeof source>;

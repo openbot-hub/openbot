@@ -34,6 +34,7 @@ import type {
   ModelSwitchReason,
   QueueDeliveryStatus,
   RoutineConversationEvent,
+  RoutinePausedNotice,
   RoutineRunConversationEvent,
   SettingLinkId,
   SkillConversationEvent,
@@ -120,6 +121,7 @@ export interface AgentMessageMarkerModel {
   replyToMessageId: string | null;
   expectsReply: boolean;
   senderTaskId?: string;
+  recipientThread?: { taskId: string; title: string };
   expanded?: boolean;
 }
 
@@ -232,6 +234,7 @@ export type ChatActionMarkerModel =
   | { kind: "plan-continuation"; text: string; stopped: boolean; timestamp: string }
   | { kind: "no-answer"; text: string; timestamp: string }
   | { kind: "sign-in-failure"; provider: AgentProviderId; text: string; timestamp: string }
+  | (RoutinePausedNotice & { kind: "routine-paused"; text: string; timestamp: string })
   | {
       kind: "instructions-change";
       agentId: string | null;
@@ -250,11 +253,6 @@ export interface MessageCitation {
   label: string;
   url: string;
   host?: string;
-}
-
-export interface MessageReactionSummary {
-  emojis: MessageReaction[];
-  overflowCount?: number;
 }
 
 export type MeetTranscriptModel = MeetTranscript<AgentMessage>;
@@ -290,7 +288,6 @@ export interface AgentMessage {
   exchange?: AgentExchangeSummary | undefined;
   reaction?: MessageReaction | null | undefined;
   reactions?: ConversationReaction[];
-  reactionSummary?: MessageReactionSummary;
   routine?:
     | {
         routineId: string;
