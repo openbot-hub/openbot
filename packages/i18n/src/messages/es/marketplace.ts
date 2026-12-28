@@ -316,6 +316,14 @@ export const messages = {
   "marketplace.plugin.hindsight.prompt.reflect":
     "Reflexiona sobre mis recuerdos de Hindsight: ¿qué patrones ves en mi trabajo del último mes?",
   "marketplace.plugin.hindsight.hint.apiKey": "Crea una clave en la página Connect de Hindsight Cloud.",
+  "marketplace.plugin.knowzMemory.tagline": "Una sola memoria para todos tus agentes",
+  "marketplace.plugin.knowzMemory.description":
+    "Knowz Memory convierte Knowz en la memoria de tus agentes de OpenBot, sea cual sea el modelo que usen. Tú eliges qué bóvedas de Knowz puede leer o cambiar cada agente, escribes reglas sobre qué se guarda y dónde, y proteges las bóvedas que los agentes no deben cambiar. Selecciona Conectar y luego dile a un agente: Configura mi memoria de Knowz. El agente te pregunta dónde guardar los recuerdos: en una cuenta de Knowz o, sin cuenta, en un archivo en este Mac. Necesita la app de OpenBot en un Mac y Node.js 22.18 o posterior. Instala un pequeño programa de código abierto de Knowz que se ejecuta en segundo plano, y OpenBot se reinicia al final. Después, los agentes no ven lo que OpenBot recordaba antes, hasta que lo copies a Knowz. Puedes volver a la memoria de OpenBot en cualquier momento.",
+  "marketplace.plugin.knowzMemory.app":
+    "Configura Knowz como la memoria de tus agentes, la comprueba y abre sus ajustes, con un servidor local de Knowz. Necesita la app de OpenBot en un Mac y Node.js.",
+  "marketplace.plugin.knowzMemory.prompt.setup": "Configura mi memoria de Knowz.",
+  "marketplace.plugin.knowzMemory.prompt.settings": "Abre los ajustes de mi memoria de Knowz.",
+  "marketplace.plugin.knowzMemory.prompt.check": "Comprueba si mi memoria de Knowz funciona.",
   "marketplace.plugin.figma.tagline": "Diseños y prototipos",
   "marketplace.plugin.figma.description":
     "Figma permite a los agentes leer archivos de diseño, inspeccionar componentes, estilos y variables, y entregar especificaciones de producción a los ingenieros. Se conecta al servidor MCP de la aplicación de escritorio de Figma, en este equipo. El servidor solo puede leer diseños; la escritura está en desarrollo.",

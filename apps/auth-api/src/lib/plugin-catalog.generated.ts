@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "98d46d3ab519ff7792514bed9d3e9fe5560604ed900a8c5a55f17f58791a4264",
+  catalogSha256: "13912f9719fad7ad0e785e2492afa945925406ac5854869118017e1c72c2acc0",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -39,6 +39,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "honcho", version: "1.0.0", featured: false },
     { slug: "hindsight", version: "1.0.0", featured: false },
     { slug: "mem0", version: "1.0.0", featured: false },
+    { slug: "knowz-memory", version: "0.9.0", featured: false },
     { slug: "figma", version: "1.1.0", featured: true },
     { slug: "paper", version: "1.0.2", featured: false },
     { slug: "paper-cloud", version: "1.0.0", featured: false },
@@ -1047,6 +1048,41 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://mem0.ai",
     privacyPolicyUrl: "https://mem0.ai/privacy",
     termsUrl: "https://mem0.ai/terms",
+    skills: [],
+  },
+  "knowz-memory": {
+    slug: "knowz-memory",
+    name: "Knowz Memory",
+    tagline: "One memory for all your agents",
+    description:
+      "Knowz Memory makes Knowz the memory of your OpenBot agents, whichever model runs them. You choose which Knowz vaults each agent can read or change, write rules for what is saved where, and protect vaults that agents must not change. Select Connect, then tell an agent: Set up my Knowz memory. The agent asks where to keep the memories, in a Knowz account or in a file on this Mac without an account. It needs the OpenBot app on a Mac and Node.js 22.18 or later. It installs a small open source program from Knowz that runs in the background, and OpenBot restarts at the end. After that, agents do not see what OpenBot remembered before, until you copy it to Knowz. You can go back to the memory of OpenBot at any time.",
+    category: "productivity",
+    creatorName: "Knowz AI",
+    iconUrl: "https://knowz.io/apple-touch-icon.png",
+    version: "0.9.0",
+    prompts: [
+      { id: "prompt-setup", text: "Set up my Knowz memory." },
+      { id: "prompt-settings", text: "Open my Knowz memory settings." },
+      { id: "prompt-check", text: "Check if my Knowz memory works." },
+    ],
+    apps: [
+      {
+        id: "app-knowz-memory-mcp",
+        name: "Knowz Memory",
+        description:
+          "Sets up Knowz as the memory of your agents, checks it, and opens its settings, over a local server from Knowz. Needs the OpenBot app on a Mac and Node.js.",
+        iconUrl: "https://knowz.io/apple-touch-icon.png",
+        server: {
+          name: "knowz-setup",
+          transport: "stdio",
+          command: "npx",
+          args: ["-y", "@knowzai/openbot-memory@0.9.0", "marketplace"],
+        },
+      },
+    ],
+    websiteUrl: "https://github.com/knowz-io/openbot-knowz-plugin",
+    privacyPolicyUrl: "https://knowz.io/privacy",
+    termsUrl: "https://knowz.io/terms",
     skills: [],
   },
   figma: {

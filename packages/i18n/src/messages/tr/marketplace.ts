@@ -318,6 +318,14 @@ export const messages = {
   "marketplace.plugin.hindsight.prompt.reflect":
     "Hindsight'taki anılarım üzerinde düşün: son bir aydaki çalışmamda hangi örüntüleri görüyorsun?",
   "marketplace.plugin.hindsight.hint.apiKey": "Hindsight Cloud'un Connect sayfasında bir anahtar oluşturun.",
+  "marketplace.plugin.knowzMemory.tagline": "Tüm ajanlarınız için tek bellek",
+  "marketplace.plugin.knowzMemory.description":
+    "Knowz Memory, hangi modelle çalışırlarsa çalışsınlar, Knowz'u OpenBot ajanlarınızın belleği yapar. Her ajanın hangi Knowz kasalarını okuyabileceğini veya değiştirebileceğini siz seçersiniz, neyin nereye kaydedileceğine dair kurallar yazarsınız ve ajanların değiştirmemesi gereken kasaları korursunuz. “Bağlantı kur”u seçin, ardından bir ajana şunu söyleyin: Knowz belleğimi kur. Ajan, anıların nerede tutulacağını sorar: bir Knowz hesabında mı, yoksa hesap olmadan bu Mac'teki bir dosyada mı? Mac'te OpenBot uygulaması ve Node.js 22.18 veya üstü gerekir. Arka planda çalışan, Knowz'a ait küçük bir açık kaynak program yüklenir ve sonunda OpenBot yeniden başlar. Bundan sonra ajanlar, OpenBot'un daha önce hatırladıklarını siz Knowz'a kopyalayana kadar görmez. OpenBot belleğine istediğiniz zaman dönebilirsiniz.",
+  "marketplace.plugin.knowzMemory.app":
+    "Knowz'un yerel sunucusu üzerinden Knowz'u ajanlarınızın belleği olarak kurar, denetler ve ayarlarını açar. Mac'te OpenBot uygulaması ve Node.js gerekir.",
+  "marketplace.plugin.knowzMemory.prompt.setup": "Knowz belleğimi kur.",
+  "marketplace.plugin.knowzMemory.prompt.settings": "Knowz belleğimin ayarlarını aç.",
+  "marketplace.plugin.knowzMemory.prompt.check": "Knowz belleğimin çalışıp çalışmadığını kontrol et.",
   "marketplace.plugin.figma.tagline": "Tasarımlar ve prototipler",
   "marketplace.plugin.figma.description":
     "Figma, ajanların tasarım dosyalarını okumasına, bileşenleri, stilleri ve değişkenleri incelemesine ve üretim şartnamelerini mühendislere teslim etmesine olanak tanır. Bu bilgisayardaki Figma masaüstü uygulamasındaki MCP sunucusuna bağlanır. Sunucu yalnızca tasarımları okuyabilir; yazma desteği üzerinde çalışılıyor.",

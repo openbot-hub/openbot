@@ -291,6 +291,14 @@ export const messages = {
   "marketplace.plugin.hindsight.prompt.reflect":
     "내 Hindsight 기억을 되돌아봐 주세요. 지난 한 달 동안 내 작업에서 어떤 패턴이 보이나요?",
   "marketplace.plugin.hindsight.hint.apiKey": "Hindsight Cloud의 Connect 페이지에서 키를 만드세요.",
+  "marketplace.plugin.knowzMemory.tagline": "모든 에이전트를 위한 하나의 메모리",
+  "marketplace.plugin.knowzMemory.description":
+    "Knowz Memory를 사용하면 에이전트가 어떤 모델로 실행되든 Knowz가 OpenBot 에이전트의 메모리가 돼요. 에이전트마다 읽거나 바꿀 수 있는 Knowz 보관함을 고르고, 무엇을 어디에 저장할지 규칙을 쓰고, 에이전트가 바꾸면 안 되는 보관함을 보호할 수 있어요. “연결”을 선택한 다음 에이전트에게 이렇게 말해 주세요: 내 Knowz 메모리를 설정해 줘. 에이전트가 메모리를 어디에 보관할지 물어봐요. Knowz 계정에 보관하거나, 계정 없이 이 Mac의 파일에 보관할 수 있어요. Mac에 설치된 OpenBot 앱과 Node.js 22.18 이상이 필요해요. 백그라운드에서 실행되는 Knowz의 작은 오픈 소스 프로그램을 설치하고, 마지막에 OpenBot이 다시 시작돼요. 그 후에는 OpenBot이 전에 기억한 내용을 Knowz로 복사할 때까지 에이전트가 볼 수 없어요. 언제든지 OpenBot의 메모리로 돌아갈 수 있어요.",
+  "marketplace.plugin.knowzMemory.app":
+    "Knowz의 로컬 서버로 Knowz를 에이전트의 메모리로 설정하고, 확인하고, 설정을 열어요. Mac에 설치된 OpenBot 앱과 Node.js가 필요해요.",
+  "marketplace.plugin.knowzMemory.prompt.setup": "내 Knowz 메모리를 설정해 줘.",
+  "marketplace.plugin.knowzMemory.prompt.settings": "내 Knowz 메모리 설정을 열어 줘.",
+  "marketplace.plugin.knowzMemory.prompt.check": "내 Knowz 메모리가 작동하는지 확인해 줘.",
   "marketplace.plugin.figma.tagline": "디자인 및 프로토타입",
   "marketplace.plugin.figma.description":
     "Figma를 사용하면 에이전트가 디자인 파일을 읽고, 컴포넌트, 스타일, 변수를 살펴보고, 개발자에게 제작 명세를 전달할 수 있어요. 이 컴퓨터의 Figma 데스크톱 앱에 있는 MCP 서버에 연결해요. 서버는 디자인을 읽기만 할 수 있고, 쓰기 지원은 준비 중이에요.",

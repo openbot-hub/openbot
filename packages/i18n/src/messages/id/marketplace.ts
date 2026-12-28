@@ -318,6 +318,14 @@ export const messages = {
   "marketplace.plugin.hindsight.prompt.reflect":
     "Telaah memori Hindsight saya. Pola apa yang terlihat dari pekerjaan saya bulan lalu?",
   "marketplace.plugin.hindsight.hint.apiKey": "Buat kunci di halaman Connect di Hindsight Cloud.",
+  "marketplace.plugin.knowzMemory.tagline": "Satu memori untuk semua agen Anda",
+  "marketplace.plugin.knowzMemory.description":
+    "Knowz Memory menjadikan Knowz sebagai memori agen OpenBot Anda, apa pun model yang menjalankannya. Anda memilih brankas Knowz yang dapat dibaca atau diubah oleh tiap agen, menulis aturan tentang apa yang disimpan dan di mana, serta melindungi brankas yang tidak boleh diubah agen. Pilih Hubungkan, lalu katakan kepada agen: Siapkan memori Knowz saya. Agen akan menanyakan tempat menyimpan memori: di akun Knowz, atau di file di Mac ini tanpa akun. Diperlukan aplikasi OpenBot di Mac dan Node.js 22.18 atau yang lebih baru. Program kecil sumber terbuka dari Knowz akan dipasang dan berjalan di latar belakang, lalu OpenBot dimulai ulang di akhir. Setelah itu, agen tidak melihat apa yang diingat OpenBot sebelumnya sampai Anda menyalinnya ke Knowz. Anda dapat kembali ke memori OpenBot kapan saja.",
+  "marketplace.plugin.knowzMemory.app":
+    "Menyiapkan Knowz sebagai memori agen Anda, memeriksanya, dan membuka pengaturannya melalui server lokal dari Knowz. Memerlukan aplikasi OpenBot di Mac dan Node.js.",
+  "marketplace.plugin.knowzMemory.prompt.setup": "Siapkan memori Knowz saya.",
+  "marketplace.plugin.knowzMemory.prompt.settings": "Buka pengaturan memori Knowz saya.",
+  "marketplace.plugin.knowzMemory.prompt.check": "Periksa apakah memori Knowz saya berfungsi.",
   "marketplace.plugin.figma.tagline": "Desain dan prototipe",
   "marketplace.plugin.figma.description":
     "Figma memungkinkan agen membaca file desain, memeriksa komponen, gaya, dan variabel, serta menyerahkan spesifikasi produksi kepada pengembang. Koneksi menggunakan server MCP di aplikasi desktop Figma pada komputer ini. Saat ini server hanya dapat membaca desain. Dukungan penulisan sedang dikembangkan.",

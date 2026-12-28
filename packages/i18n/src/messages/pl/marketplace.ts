@@ -324,6 +324,14 @@ export const messages = {
   "marketplace.plugin.hindsight.prompt.reflect":
     "Przeanalizuj moje wspomnienia w Hindsight: jakie wzorce widzisz w mojej pracy z ostatniego miesiąca?",
   "marketplace.plugin.hindsight.hint.apiKey": "Utwórz klucz na stronie Connect w Hindsight Cloud.",
+  "marketplace.plugin.knowzMemory.tagline": "Jedna pamięć dla wszystkich twoich agentów",
+  "marketplace.plugin.knowzMemory.description":
+    "Knowz Memory sprawia, że Knowz staje się pamięcią twoich agentów OpenBot, niezależnie od modelu, na którym działają. Wybierasz, które sejfy Knowz każdy agent może odczytywać lub zmieniać, piszesz reguły określające, co i gdzie jest zapisywane, oraz chronisz sejfy, których agenci nie mogą zmieniać. Wybierz Połącz, a potem powiedz agentowi: Skonfiguruj moją pamięć Knowz. Agent zapyta, gdzie przechowywać wspomnienia: na koncie Knowz czy, bez konta, w pliku na tym Macu. Potrzebujesz aplikacji OpenBot na Macu i Node.js w wersji 22.18 lub nowszej. Zostanie zainstalowany mały program open source od Knowz, który działa w tle, a na końcu OpenBot uruchomi się ponownie. Od tej chwili agenci nie widzą tego, co OpenBot zapamiętał wcześniej, dopóki nie skopiujesz tego do Knowz. W każdej chwili możesz wrócić do pamięci OpenBot.",
+  "marketplace.plugin.knowzMemory.app":
+    "Konfiguruje Knowz jako pamięć twoich agentów, sprawdza ją i otwiera jej ustawienia przez lokalny serwer od Knowz. Wymaga aplikacji OpenBot na Macu i Node.js.",
+  "marketplace.plugin.knowzMemory.prompt.setup": "Skonfiguruj moją pamięć Knowz.",
+  "marketplace.plugin.knowzMemory.prompt.settings": "Otwórz ustawienia mojej pamięci Knowz.",
+  "marketplace.plugin.knowzMemory.prompt.check": "Sprawdź, czy moja pamięć Knowz działa.",
   "marketplace.plugin.figma.tagline": "Projekty i prototypy",
   "marketplace.plugin.figma.description":
     "Figma pozwala agentom czytać pliki projektów, sprawdzać komponenty, style i zmienne oraz przekazywać specyfikacje produkcyjne inżynierom. Łączy się z serwerem MCP w aplikacji desktopowej Figma na tym komputerze. Serwer może tylko czytać projekty; obsługa zapisu jest w przygotowaniu.",

@@ -325,6 +325,14 @@ export const messages = {
   "marketplace.plugin.hindsight.prompt.reflect":
     "Поразмышляй над моими воспоминаниями в Hindsight: какие закономерности ты видишь в моей работе за последний месяц?",
   "marketplace.plugin.hindsight.hint.apiKey": "Создайте ключ на странице Connect в Hindsight Cloud.",
+  "marketplace.plugin.knowzMemory.tagline": "Одна память для всех ваших агентов",
+  "marketplace.plugin.knowzMemory.description":
+    "Knowz Memory делает Knowz памятью ваших агентов OpenBot, на какой бы модели они ни работали. Вы выбираете, какие хранилища Knowz каждый агент может читать или изменять, пишете правила о том, что и где сохраняется, и защищаете хранилища, которые агенты не должны изменять. Нажмите «Подключить», затем скажите агенту: Настрой мою память Knowz. Агент спросит, где хранить воспоминания: в аккаунте Knowz или, без аккаунта, в файле на этом Mac. Нужны приложение OpenBot на Mac и Node.js 22.18 или новее. Устанавливается небольшая программа Knowz с открытым исходным кодом, которая работает в фоне, а в конце OpenBot перезапускается. После этого агенты не видят того, что OpenBot запомнил раньше, пока вы не скопируете это в Knowz. Вернуться к памяти OpenBot можно в любой момент.",
+  "marketplace.plugin.knowzMemory.app":
+    "Настраивает Knowz как память ваших агентов, проверяет её и открывает её настройки через локальный сервер Knowz. Нужны приложение OpenBot на Mac и Node.js.",
+  "marketplace.plugin.knowzMemory.prompt.setup": "Настрой мою память Knowz.",
+  "marketplace.plugin.knowzMemory.prompt.settings": "Открой настройки моей памяти Knowz.",
+  "marketplace.plugin.knowzMemory.prompt.check": "Проверь, работает ли моя память Knowz.",
   "marketplace.plugin.figma.tagline": "Макеты и прототипы",
   "marketplace.plugin.figma.description":
     "Figma позволяет агентам читать файлы дизайна, изучать компоненты, стили и переменные и передавать инженерам производственные спецификации. Она подключается к серверу MCP в приложении Figma для компьютера на этом компьютере. Сервер может только читать дизайны; поддержка записи в разработке.",
