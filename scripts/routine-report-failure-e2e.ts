@@ -1793,6 +1793,9 @@ try {
     lookalikes,
   );
   const callText = "await tools.openbot.routine_no_update({})";
+  const minimax = "]<]minimax[>[";
+  const minimaxCall = (tool: string, input: string) =>
+    `${minimax}<tool_call>\n${minimax}<invoke name="${tool}">${input}${minimax}</invoke>\n${minimax}</tool_call>`;
   const fenced = (code: string, language = "js") => `\`\`\`${language}\n${code}\n\`\`\``;
   const callForms = [
     callText,
@@ -1807,6 +1810,8 @@ try {
     JSON.stringify({ name: "openbot.routine_no_update", arguments: {} }),
     JSON.stringify({ function: "openbot_routine_no_update", parameters: {} }),
     fenced("await routine_no_update({})"),
+    minimaxCall("openbot.routine_no_update", ""),
+    minimaxCall("execute", `${minimax}<code>${callText}${minimax}</code>`),
     `await tools.execute({ code: "${callText}" })`,
   ];
   const unstreamedForms = [
