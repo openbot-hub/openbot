@@ -863,8 +863,8 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
               {outcome()}
             </span>
             <Show when={answeredBy() && props.questions.at(-1) === question()}>
-              <span class="ui-block-subtitle" dir={interfaceDirection()} aria-hidden="true">
-                {statusTitle()}
+              <span class="ui-block-subtitle" aria-hidden="true">
+                <bdi dir={interfaceDirection()}>{statusTitle()}</bdi>
               </span>
             </Show>
           </div>
