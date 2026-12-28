@@ -1317,6 +1317,13 @@ letters. `src/backend/windows-link-folder.ts` makes that private folder in the h
 Gemini CLI, so it keeps the permissions of the home folder. The keys and the pairing data stay in the state folder. When
 the junction cannot be made, OpenBot logs a warning with no path and uses the original path.
 
+Windows refuses the screen copy with `DuplicateOutput() test failed [0x80070005]` when it is locked or
+shows an administrator prompt, but also when the screen is only off (#39950). Sunshine then turns the
+screen on, waits 500 ms and tries again. It prints `Failed to locate an output device` only when that
+try fails too. So the host stops Sunshine and tells the user to unlock Windows only after both lines, in
+that order. A locked computer still gets this answer in about 2 s, not after three starts of 20 s.
+`scripts/remote-desktop-stale-slot-e2e.ts` checks both cases with a stand-in for Sunshine.
+
 A Windows host lets Sunshine pick a hardware encoder, and some hardware encoders
 (AMD AMF on some drivers) pass Sunshine's start probe but never send a frame that the viewer can
 decode (#14210). When no frame came before the stall, the viewer is the only session of a Windows
