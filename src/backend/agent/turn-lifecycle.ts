@@ -1914,8 +1914,8 @@ export class TurnLifecycle {
   }
 
   #continuesAlone(agentId: string): boolean {
-    const agent = this.#hooks.listAgents().find((candidate) => candidate.id === agentId);
-    return agent === undefined || agentAutoContinueEnabled(agent);
+    const agent = this.#store.get(agentId);
+    return !agent || agentAutoContinueEnabled(agent);
   }
 
   #planContinues(
