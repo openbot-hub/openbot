@@ -35,6 +35,7 @@ import {
   ProviderTurnActiveError,
   RequestTimeoutError,
 } from "./agent-client";
+import { agentScopeLowMemoryStopText } from "./agent-process-scope";
 import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "./cli";
 import { runCauseEffect } from "./effect-boundary";
 import { isMissingFileError } from "./file-errors";
@@ -698,15 +699,15 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     this.#threads.delete(thread.id);
     if (thread.turn)
       yield* thread.turn.stopped || error instanceof PiProcessClosedError
-        ? this.#endAfterExit(thread)
+        ? this.#endAfterExit(thread, error)
         : this.#finish(thread, "failed", error.message, "provider_exited");
     yield* this.#close(thread);
   });
 
-  #endAfterExit(thread: PiThread) {
-    return thread.turn?.stopped
-      ? this.#finish(thread, "interrupted")
-      : this.#finish(thread, "failed", sourceText("error.provider.piThreadStopped"), "provider_exited");
+  #endAfterExit(thread: PiThread, exit: unknown) {
+    if (thread.turn?.stopped) return this.#finish(thread, "interrupted");
+    const lowMemory = agentScopeLowMemoryStopText(exit, agentProviderName(this.provider));
+    return this.#finish(thread, "failed", lowMemory ?? sourceText("error.provider.piThreadStopped"), "provider_exited");
   }
 
   readonly #markIdle = Effect.fn("PiAgentClient.markIdle")(function* (
@@ -1413,7 +1414,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       thread.turn !== turn
         ? Effect.void
         : turn.stopped || failure.cause instanceof PiProcessClosedError
-          ? this.#endAfterExit(thread)
+          ? this.#endAfterExit(thread, failure.cause)
           : this.#finish(thread, "failed", this.#redact(String(failure.cause)), classifyFailure(failure.cause));
     let answered = false;
     yield* Effect.forkIn(

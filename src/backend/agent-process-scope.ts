@@ -27,7 +27,8 @@ class AgentScopeWatchFailed extends Schema.TaggedError<AgentScopeWatchFailed>()(
 }) {}
 
 let userManagerCgroup: string | null = null;
-let shortageAt: number | null = null;
+const lowMemoryStops = new WeakSet<object>();
+const lowMemoryExits = new WeakSet<Error>();
 
 export function useAgentProcessScopes(): void {
   if (process.platform !== "linux") return;
@@ -45,15 +46,18 @@ export function placeInAgentProcessScope(child: ChildProcess): void {
   );
   child.once("exit", (_code, signal) => {
     Effect.runFork(Fiber.interrupt(placing));
-    if (signal === "SIGKILL" && oomKills.roseJustNow()) shortageAt = Date.now();
+    if (signal === "SIGKILL" && oomKills.roseJustNow()) lowMemoryStops.add(child);
     oomKills.close();
   });
 }
 
-export function agentScopeLowMemoryStopText(provider: string): string | null {
-  const at = shortageAt;
-  shortageAt = null;
-  if (at === null || Date.now() - at > OOM_EXIT_WINDOW_MS) return null;
+export function withLowMemoryExit<E extends Error>(child: object, exit: E): E {
+  if (lowMemoryStops.has(child)) lowMemoryExits.add(exit);
+  return exit;
+}
+
+export function agentScopeLowMemoryStopText(exit: unknown, provider: string): string | null {
+  if (!(exit instanceof Error) || !lowMemoryExits.has(exit)) return null;
   return sourceText("error.provider.lowMemoryStoppedComputer", { provider });
 }
 

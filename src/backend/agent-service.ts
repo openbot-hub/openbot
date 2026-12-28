@@ -1917,9 +1917,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             yield* this.#warmGenerations.ownerStopped(client);
             yield* this.#turn.interruptTurnsOf(client);
           }),
-        lowMemoryStopText: (provider) => {
+        lowMemoryStopText: (provider, exit) => {
           const name = agentProviderDescriptor(provider).displayName;
-          return lowMemoryStopText(hostMemory, name) ?? agentScopeLowMemoryStopText(name);
+          return lowMemoryStopText(hostMemory, name) ?? agentScopeLowMemoryStopText(exit, name);
         },
         onAgentClientLost: (agentId, client, lowMemoryStop) =>
           Effect.gen({ self: this }, function* () {

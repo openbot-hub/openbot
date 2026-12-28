@@ -8,6 +8,7 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { Deferred, Effect } from "effect";
 import { retryRefusedRequestsTyped } from "./acp-typed-retry";
 import { AgentProcessExitError, type DiagnosticOrigin, ProviderExitedBeforeStartError } from "./agent-client";
+import { withLowMemoryExit } from "./agent-process-scope";
 import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "./cli";
 import { LineTooLongError, limitLineLength, PROVIDER_LINE_LIMIT_BYTES } from "./jsonl";
 import type { SpawnTarget } from "./process-confinement";
@@ -246,7 +247,7 @@ export class AcpConnection {
     child.once("exit", (code, signal) => {
       if (this.#process === child && !this.#stopping) this.#unexpectedExits.add(ended);
       const suffix = signal ? `signal ${signal}` : `code ${code ?? "unknown"}`;
-      this.#fail(new Error(`ACP process exited with ${suffix}.`), child);
+      this.#fail(withLowMemoryExit(child, new Error(`ACP process exited with ${suffix}.`)), child);
       Deferred.doneUnsafe(exited, Effect.void);
     });
   }

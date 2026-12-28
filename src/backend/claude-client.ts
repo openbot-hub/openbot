@@ -1,4 +1,4 @@
-import { execFile, spawn } from "node:child_process";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { randomUUID, type UUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
@@ -120,6 +120,7 @@ import {
   reportsMissingClaudeSession,
   type UnfinishedBackgroundWork,
 } from "./agent-client";
+import { agentScopeLowMemoryStopText, withLowMemoryExit } from "./agent-process-scope";
 import { OPENBOT_BROWSER_NAMESPACE } from "./browser-tools";
 import { CHANNEL_TOOL_DEFINITIONS } from "./channel-tools";
 import { claudeContextCategories } from "./claude-context-categories";
@@ -5553,12 +5554,14 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           ? this.#credentialRefusal(String(error), folderMessage)
           : null;
       const crashed = message === String(error) && claudeProcessExited(error) && classifyFailure(message) === "unknown";
+      const lowMemory = crashed ? agentScopeLowMemoryStopText(error, agentProviderName("claude")) : null;
       this.emit("notification", {
         method: "error",
         params: {
           threadId: runtime.id,
           turnId: turn.id,
-          message,
+          message: lowMemory ?? message,
+          ...(lowMemory ? { lowMemory: true } : {}),
           ...(endpointBilling && message === endpointBilling.full ? { shownMessage: endpointBilling.shown } : {}),
           ...(blocked
             ? { causeCode: "provider_unavailable" }
@@ -6280,6 +6283,7 @@ const CLAUDE_SETTINGS_FILE_UNREADABLE = /\bSettings file not found: [^\n]*claude
 
 class ClaudeStderrTail {
   #text = "";
+  #child: ChildProcess | null = null;
   readonly #decoder = new StringDecoder("utf8");
   readonly #throughWrapper: boolean;
 
@@ -6292,12 +6296,17 @@ class ClaudeStderrTail {
     if (this.#text.length > 2 * CLAUDE_STDERR_TAIL_CHARS) this.#text = this.#text.slice(-CLAUDE_STDERR_TAIL_CHARS);
   }
 
+  follow(child: ChildProcess): void {
+    this.#child = child;
+  }
+
   addTo(error: unknown): unknown {
     if (!(error instanceof Error) || !CLAUDE_PROCESS_EXIT.test(error.message)) return error;
     if (this.#throughWrapper && CLAUDE_SETTINGS_FILE_UNREADABLE.test(this.#text))
       return new Error(sourceText("error.provider.claudeCannotReadOpenBotFiles"), { cause: error });
     const text = redactText(this.#text).slice(-CLAUDE_STDERR_TAIL_CHARS).trim();
-    return text ? new Error(`${error.message}. stderr: ${text}`, { cause: error }) : error;
+    const exit = text ? new Error(`${error.message}. stderr: ${text}`, { cause: error }) : error;
+    return this.#child ? withLowMemoryExit(this.#child, exit) : exit;
   }
 
   explain<A>(operation: Promise<A>): Promise<A> {
@@ -6312,6 +6321,7 @@ function spawnClaudeProcessGroup(
   const launch = withParentDeathSignal(command, args, { cwd, env });
   const child = spawn(launch.command, launch.args, { cwd, env, stdio: ["pipe", "pipe", "pipe"], detached: true });
   endProcessGroupOnExit(child);
+  stderr.follow(child);
   child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
   child.stderr.on("error", () => {});
   return stopOnSdkAbort(child, signal);

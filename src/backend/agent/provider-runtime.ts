@@ -502,7 +502,7 @@ export interface ProviderHooks {
   isProviderAssignedToListedAgent?(provider: AgentProvider): boolean;
   afterIdleCheck?(): Effect.Effect<void>;
   onAgentClientLost(agentId: string, client: AgentClient, lowMemoryStop: string | null): Effect.Effect<void>;
-  lowMemoryStopText?(provider: AgentProvider): string | null;
+  lowMemoryStopText?(provider: AgentProvider, exit: Error): string | null;
   sharedRoot(): string;
   onProviderResumed(provider: AgentProvider): void;
   onProviderHeld?(provider: AgentProvider): void;
@@ -6070,7 +6070,7 @@ export class ProviderRuntime implements ProviderPort {
     const detailed = this.#withExitDetail(exit);
     const lowMemoryStop =
       KILLED.test(exit.message) && KILLED.test(detailed.message)
-        ? (this.#hooks.lowMemoryStopText?.(client.provider) ?? null)
+        ? (this.#hooks.lowMemoryStopText?.(client.provider, exit) ?? null)
         : null;
     if (lowMemoryStop !== null) {
       logger.warn("A provider stopped while the server was low on memory.", {

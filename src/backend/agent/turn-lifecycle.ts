@@ -4843,6 +4843,7 @@ export class TurnLifecycle {
         const userErrorKind = notification.method === "error" ? classifyUserError(message) : null;
         const answerCutOff = userErrorKind === "cut-off";
         const processCutAnswer = isRecord(params) && params.answerCut === true;
+        const lowMemoryStop = isRecord(params) && params.lowMemory === true;
         const streamDroppedAfterOutput =
           userErrorKind === "interrupted" &&
           source.provider === "codex" &&
@@ -4863,7 +4864,9 @@ export class TurnLifecycle {
           const held = this.#compactionFailures.get(errorTurnId);
           const reason =
             held?.message ??
-            (answerCutOff || streamDroppedAfterOutput ? message : sourceText("error.agent.answerCutOff"));
+            (answerCutOff || streamDroppedAfterOutput || lowMemoryStop
+              ? message
+              : sourceText("error.agent.answerCutOff"));
           if (!held) this.#compactionFailures.set(errorTurnId, { message: reason, context, exited: true });
           this.#turnErrors.set(errorTurnId, reason);
           return;
