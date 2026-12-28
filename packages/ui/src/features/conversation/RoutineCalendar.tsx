@@ -12,6 +12,7 @@ import {
   calendarWeekStart,
   clockChangeDay,
 } from "@openbot/team-client/routine-calendar-dates";
+import { intervalMilliseconds } from "@openbot/team-client/routine-schedule";
 import {
   Alert,
   AlertActions,
@@ -53,6 +54,7 @@ export interface RoutineCalendarRoutine {
   name: string;
   agentIds: string[];
   schedule: RoutineSchedule;
+  paused?: boolean;
   kind?: "workflow";
 }
 
@@ -102,19 +104,31 @@ const UPCOMING_LIMIT = 6;
 const REPEATING_LIMIT = 5;
 const MOST_CALENDAR_RUNS_PER_DAY = 3;
 
-const ONE_RUN_PER_DAY_SCHEDULES: ReadonlySet<RoutineSchedule["kind"]> = new Set([
-  "once",
-  "daily",
-  "weekdays",
-  "weekly",
-  "monthly",
-]);
+const ONE_DAY = intervalMilliseconds(1, "days");
+const ONE_TIME_CRON = /^\s*\d+\s+\d+\s/u;
+
+function runsAtMostOnceADay(schedule: RoutineSchedule): boolean {
+  switch (schedule.kind) {
+    case "hourly":
+      return false;
+    case "interval":
+      return intervalMilliseconds(schedule.amount, schedule.unit) >= ONE_DAY;
+    case "advanced":
+      return (
+        schedule.time.kind === "at-time" || intervalMilliseconds(schedule.time.amount, schedule.time.unit) >= ONE_DAY
+      );
+    case "custom":
+      return ONE_TIME_CRON.test(schedule.expression);
+    default:
+      return true;
+  }
+}
 
 function repeatingRoutineIds(entries: readonly CalendarEntry[]): ReadonlySet<string> {
   const repeating = new Set<string>();
   const runsPerDay = new Map<string, number>();
   for (const { routine, day } of entries) {
-    if (repeating.has(routine.id) || ONE_RUN_PER_DAY_SCHEDULES.has(routine.schedule.kind)) continue;
+    if (repeating.has(routine.id) || runsAtMostOnceADay(routine.schedule)) continue;
     const key = `${routine.id}@${day}`;
     const runs = (runsPerDay.get(key) ?? 0) + 1;
     runsPerDay.set(key, runs);
@@ -123,7 +137,7 @@ function repeatingRoutineIds(entries: readonly CalendarEntry[]): ReadonlySet<str
   return repeating;
 }
 
-function repeatingOrder(entry: RepeatingRoutine): number {
+function repeatingOrder(entry: RepeatingRoutine) {
   if (entry.failedToday > 0) return 0;
   return entry.paused ? 2 : 1;
 }
@@ -187,14 +201,22 @@ export function RoutineCalendar(props: RoutineCalendarProps) {
 
   const repeatingIds = createMemo(() => repeatingRoutineIds(entries()));
 
+  const failuresToday = createMemo<{ day: CalendarDay; counts: ReadonlyMap<string, number> }>((previous) => {
+    const day = today();
+    const todayEntries = entries().filter((entry) => entry.day === day);
+    if (todayEntries.length === 0 && previous?.day === day) return previous;
+    const counts = new Map<string, number>();
+    for (const { routine, run } of todayEntries) {
+      if (run.status === "failed") counts.set(routine.id, (counts.get(routine.id) ?? 0) + 1);
+    }
+    return { day, counts };
+  });
   const repeating = createMemo(() => {
     const found = new Map<string, RepeatingRoutine>();
-    for (const { routine, agents, run, day } of entries()) {
-      if (!repeatingIds().has(routine.id)) continue;
-      const known = found.get(routine.id) ?? { routine, agents, failedToday: 0, paused: false };
-      if (run.status === "failed" && day === today()) known.failedToday += 1;
-      if (run.status === "paused") known.paused = true;
-      found.set(routine.id, known);
+    for (const { routine, agents } of entries()) {
+      if (!repeatingIds().has(routine.id) || found.has(routine.id)) continue;
+      const failedToday = failuresToday().counts.get(routine.id) ?? 0;
+      found.set(routine.id, { routine, agents, failedToday, paused: routine.paused === true });
     }
     return [...found.values()].sort((left, right) => repeatingOrder(left) - repeatingOrder(right));
   });
