@@ -379,10 +379,7 @@ export function decodeTeamProtocolV8BaseCurrentHttpRequest(
   path: string,
   value: unknown,
 ): TeamProtocolV8BaseJsonObject {
-  return toCurrentAgentKeysObjectForPath(
-    path,
-    structuredClone(decodeTeamProtocolV8BaseHttpRequest(method, path, value)),
-  );
+  return toCurrentAgentKeysObjectForPath(path, decodeTeamProtocolV8BaseHttpRequest(method, path, value));
 }
 
 export function encodeTeamProtocolV8BaseCurrentHttpResponseValue(
@@ -420,12 +417,9 @@ export function decodeTeamProtocolV8BaseCurrentHttpResponse(
 ): TeamProtocolV8BaseJsonValue {
   if (status < 400 && isInstalledSkillsRoute(method, path)) {
     const wireValue: TeamProtocolV8BaseJsonValue = copyJsonValue(value);
-    return toCurrentAgentKeysForResponsePath(path, structuredClone(wireValue));
+    return toCurrentAgentKeysForResponsePath(path, wireValue);
   }
-  return toCurrentAgentKeysForResponsePath(
-    path,
-    structuredClone(decodeTeamProtocolV8BaseHttpResponse(method, path, status, value)),
-  );
+  return toCurrentAgentKeysForResponsePath(path, decodeTeamProtocolV8BaseHttpResponse(method, path, status, value));
 }
 
 function isAgentStatusRoute(method: string, path: string): boolean {

@@ -241,7 +241,7 @@ const logger = createOpenBotLogger("team-webrtc-host-peer");
 const MAXIMUM_BUFFERED_EVENTS = 2_000;
 const MAXIMUM_PENDING_SYNC_CONTROLS = 256;
 const INLINE_COMPATIBILITY_REQUEST_ID = "auth-compatibility";
-const MAXIMUM_BUFFERED_EVENT_CHARACTERS = 32 * 1024 * 1024;
+const MAXIMUM_BUFFERED_EVENT_CHARACTERS = 8 * 1024 * 1024;
 const MAXIMUM_KEPT_RESPONSES = 1_000;
 const INLINE_FILE_BODY_PEER_BUDGET_BYTES = 2 * 1024 * 1024;
 const MAXIMUM_KEPT_RESPONSE_CHARACTERS = 4 * 1024 * 1024;
@@ -469,6 +469,7 @@ export class TeamWebRtcHostPeer {
     this.#bridge.off("pathLost", this.#onPathLost);
     this.#bridge.off("pathRestored", this.#onPathRestored);
     yield* this.#closeLocalSession(false, dropped);
+    this.#clearEvents();
     this.#forgetResponses();
     this.#peerId = null;
     this.#pendingConnection = null;
@@ -1678,6 +1679,10 @@ export class TeamWebRtcHostPeer {
     this.#eventsReconnectAttempts = 0;
     this.#eventsSocket?.close();
     this.#eventsSocket = null;
+    this.#clearEvents();
+    this.#forgetResponses();
+    this.#pendingSyncControls = [];
+    this.#eventResetPending = false;
     if (this.#localSessionId) {
       this.#store.closeRemoteSession(this.#localSessionId, dropped);
     }

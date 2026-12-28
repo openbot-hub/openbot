@@ -851,6 +851,7 @@ export class ChannelService {
     yield* this.images.removeAll(channelId);
     this.#pumps.delete(channelId);
     this.#acceptedContexts.delete(channelId);
+    this.#activeAssignments.delete(channelId);
     this.#wakeAgain.delete(channelId);
     this.#waitingForAgents.delete(channelId);
     this.hooks.changed(channelId, revision + 1);
