@@ -249,6 +249,7 @@ import {
   LIVE_VOICE_CAPABILITY,
   LIVE_VOICE_LANGUAGES_CAPABILITY,
   LIVE_VOICE_MODEL_CAPABILITY,
+  LIVE_VOICE_UNSENT_WORDS_CAPABILITY,
 } from "@openbot/contracts/team-protocol/live-voice-v1";
 import {
   MACHINE_RESOURCES_CAPABILITY,
@@ -882,6 +883,7 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
     canDeleteMessages: (serverId) => has(serverId, MESSAGE_DELETE_CAPABILITY),
     canMarkUnreadFrom: (serverId) => has(serverId, CONVERSATION_UNREAD_FROM_CAPABILITY),
     canUseLiveVoice: (serverId) => has(serverId, LIVE_VOICE_CAPABILITY),
+    hostKeepsLiveVoiceWords: (serverId) => has(serverId, LIVE_VOICE_UNSENT_WORDS_CAPABILITY),
     canUseAgentVoices: (serverId) => has(serverId, AGENT_VOICES_CAPABILITY),
     attachmentSupport: (serverId) => {
       const advertised = capabilities.get(serverId) ?? [];

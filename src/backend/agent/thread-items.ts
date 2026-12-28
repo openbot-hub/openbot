@@ -485,6 +485,10 @@ export function refusesUnreadableFile(provider: AgentProvider | undefined, refus
   );
 }
 
+export function refusesUnreadableSound(provider: AgentProvider | undefined, refusedFailure: string | null): boolean {
+  return provider === "codex" && refusedFailure === sourceText("error.provider.codexAudioUnreadable");
+}
+
 function isGeneralOpenCodeRefusal(provider: AgentProvider, refusedFailure: string | null): boolean {
   if (provider !== "opencode" || refusedFailure === null) return false;
   return (
@@ -496,6 +500,7 @@ function isGeneralOpenCodeRefusal(provider: AgentProvider, refusedFailure: strin
 export function continuesInNewSession(provider: AgentProvider, refusedFailure: string | null): boolean {
   return (
     refusesUnreadableFile(provider, refusedFailure) ||
+    refusesUnreadableSound(provider, refusedFailure) ||
     isGeneralOpenCodeRefusal(provider, refusedFailure) ||
     refusedFailure === sourceText("error.provider.antigravitySessionRejected") ||
     ((runsOnPiClient(provider) || provider === "antigravity") &&

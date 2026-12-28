@@ -427,6 +427,8 @@ type MobileBrowserTabAction =
   | { type: "open"; url: string; ownerAgentId: string; ownerThreadId: string | null }
   | { type: "close"; tabId: string };
 
+export type AroundLoad = "loaded" | "missing" | "cancelled";
+
 export interface MobileWorkspaceContextValue {
   browserViewSupport: (serverId: string) => MobileBrowserViewSupport;
   openBrowserView: (
@@ -966,6 +968,7 @@ export interface MobileWorkspaceContextValue {
   browseChannelFolders: (channelId: string, path: string | null, serverId: string) => Promise<AgentFolderBrowse>;
   startNewChat: (agentId: string, serverId: string) => Promise<void>;
   canUseLiveVoice: (serverId: string) => boolean;
+  hostKeepsLiveVoiceWords: (serverId: string) => boolean;
   canUseAgentVoices: (serverId: string) => boolean;
   loadAgentVoices: (serverId: string) => Promise<AgentVoiceEntry[]>;
   setAgentLiveVoice: (agentId: string, live: CodexLiveVoice | null, serverId: string) => Promise<AgentVoiceEntry[]>;
@@ -1107,7 +1110,7 @@ export interface MobileWorkspaceContextValue {
     messageId: string,
     serverId: string,
     stillFocused: () => boolean,
-  ) => Promise<boolean>;
+  ) => Promise<AroundLoad>;
   loadLatestMessages: (agentId: string, serverId?: string) => Promise<void>;
   loadOlderMessages: (agentId: string, serverId?: string) => Promise<void>;
   respondToPrompt: (agentId: string, input: RespondToPromptInput) => Promise<void>;
@@ -1179,6 +1182,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canDeleteMessages"
   | "canMarkUnreadFrom"
   | "canUseLiveVoice"
+  | "hostKeepsLiveVoiceWords"
   | "canUseAgentVoices"
   | "attachmentSupport"
   | "canStartNewChat"

@@ -158,12 +158,20 @@ export interface ChannelHooks {
   error(error: unknown): void;
   routingFailed?(failure: { channelId: string; taskId: string; lead: AgentSummary | undefined; error: unknown }): void;
   summaryFailed?(failure: { channelId: string; lead: AgentSummary; error: unknown; pauseMs: number }): void;
+  workFailed?(failure: ChannelWorkFailure): void;
 }
 
 interface SummaryPause {
   readonly summaryVersion: number;
   readonly failures: number;
   readonly until: number;
+}
+
+export interface ChannelWorkFailure {
+  channelId: string;
+  taskId: string;
+  agentId: string;
+  at: string;
 }
 
 class ChannelRoutingError extends Schema.TaggedError<ChannelRoutingError>()("ChannelRoutingError", {
@@ -2734,17 +2742,29 @@ export class ChannelService {
       messages.push({ ...request, message: { ...request.message, text, attachments } });
     }
     const tasks: ChannelTask[] = [];
+    let failed: ChannelTask | undefined;
     if (latest) {
       const clearDrafts = !snapshot || delivery !== undefined;
       const task = clearDrafts ? { ...latest, attachmentDraftIds: [] } : latest;
       if (snapshot && latest.state === "queued" && latest.revision === taskRevision) {
-        tasks.push(
-          { ...task, error: "Could not queue this assignment. Resume to try again.", state: "failed" },
-          ...releasedParent(snapshot, latest, "failed"),
-        );
+        failed = failedTask(task, "Could not queue this assignment. Resume to try again.");
+        tasks.push(failed, ...releasedParent(snapshot, latest, "failed"));
       } else if (clearDrafts) tasks.push(task);
     }
+    this.#ensureThread(failed);
     this.store.update(this.store.get(channelId), { assignments: [assignment], messages, tasks });
+    this.#reportFailure(failed);
+  }
+
+  #ensureThread(task: ChannelTask | undefined): void {
+    if (task?.ownerAgentId && this.hooks.agents().some((agent) => agent.id === task.ownerAgentId))
+      this.store.context(task.channelId, task.ownerAgentId);
+  }
+
+  #reportFailure(task: ChannelTask | undefined): void {
+    if (task?.state !== "failed" || task.failure?.revision !== task.revision || !task.ownerAgentId) return;
+    const { channelId, id: taskId, ownerAgentId: agentId, failure } = task;
+    this.hooks.workFailed?.({ channelId, taskId, agentId, at: failure.at });
   }
 
   #resourceWait(
@@ -2766,7 +2786,11 @@ export class ChannelService {
     };
   }
 
-  deliveryFailed(deliveryId: string, reason: string): Effect.Effect<void, ChannelOperationError> {
+  deliveryFailed(
+    deliveryId: string,
+    reason: string,
+    { startErrorShown = false }: { startErrorShown?: boolean } = {},
+  ): Effect.Effect<void, ChannelOperationError> {
     return Effect.gen({ self: this }, function* () {
       this.#deltas.delete(deliveryId);
       this.#preparedChanges.delete(deliveryId);
@@ -2776,16 +2800,17 @@ export class ChannelService {
       if (!assignment || !activeAssignment(assignment)) return;
       const tasks = yield* channelSync(() => this.store.tasks(assignment.channelId));
       const task = tasks.find((item) => item.id === assignment.taskId);
-      yield* channelSync(() =>
+      const failed =
+        task?.revision === assignment.taskRevision ? failedTask(task, reason, !startErrorShown) : undefined;
+      yield* channelSync(() => {
+        this.#ensureThread(failed);
         this.store.update(this.store.get(assignment.channelId), {
           assignments: [{ ...assignment, state: "failed" }],
-          tasks:
-            task?.revision === assignment.taskRevision
-              ? [{ ...task, state: "failed", error: reason }, ...releasedParent(tasks, task, "failed")]
-              : [],
-        }),
-      );
+          tasks: failed ? [failed, ...releasedParent(tasks, failed, "failed")] : [],
+        });
+      });
       this.publish(assignment.channelId);
+      this.#reportFailure(failed);
       yield* this.#releaseHeldAgents([assignment.agentId]);
     });
   }
@@ -3730,18 +3755,20 @@ export class ChannelService {
             : state === "interrupted"
               ? "paused"
               : "failed";
-        updated.push({
-          ...task,
-          state: nextState,
-          revision: nextState === "queued" ? task.revision + 1 : task.revision,
-          retry: nextState === "waiting" || nextState === "queued" ? undefined : task.retry,
-          error:
-            state === "failed"
-              ? (deliveryError ?? "The agent could not complete this task.")
-              : state === "interrupted"
-                ? sourceText("error.backend.channelTaskStopped")
-                : (deliveryError ?? task.error),
-        });
+        updated.push(
+          nextState === "failed"
+            ? failedTask(task, deliveryError ?? "The agent could not complete this task.")
+            : {
+                ...task,
+                state: nextState,
+                revision: nextState === "queued" ? task.revision + 1 : task.revision,
+                retry: nextState === "waiting" || nextState === "queued" ? undefined : task.retry,
+                error:
+                  state === "interrupted"
+                    ? sourceText("error.backend.channelTaskStopped")
+                    : (deliveryError ?? task.error),
+              },
+        );
         if (nextState === "completed" && task.rootTaskId === task.id)
           updated.push(
             ...tasks
@@ -3758,6 +3785,7 @@ export class ChannelService {
       );
       this.resolveAssignmentTerminal(assignment.id);
       this.publish(channelId);
+      this.#reportFailure(updated.find((item) => item.id === task.id));
       yield* this.#releaseHeldAgents([assignment.agentId]);
     });
   }
@@ -5314,6 +5342,11 @@ export function channelResultId(assignment: ChannelAssignment): string {
 
 function settled(task: ChannelTask, state: string = task.state): boolean {
   return state === "completed" || (state === "failed" && isReplyTask(task));
+}
+
+function failedTask(task: ChannelTask, error: string, notifies = true): ChannelTask {
+  const failure = { revision: task.revision, at: new Date().toISOString() };
+  return { ...task, state: "failed", error, ...(notifies && !isReplyTask(task) ? { failure } : {}) };
 }
 
 function cancelledTask(task: ChannelTask): ChannelTask {

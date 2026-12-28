@@ -69,6 +69,8 @@ export const messages = {
   "status.agent.modelSwitchCauseGeminiSignInRefused": "Google לא קיבלה את ההתחברות ל-Gemini עבור הבקשה הזו.",
   "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini דחה את מפתח ה-API השמור.",
   "status.agent.modelSwitchCauseGeminiVerification": "נדרש אימות של החשבון שלך ב-Google לפני ש-Gemini יוכל לענות.",
+  "status.agent.modelSwitchCauseGeminiLocation":
+    "חברת Google לא מאפשרת ל-Gemini לפעול ממיקום הרשת של המחשב שמריץ את הסוכן הזה.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} סיים את התור בלי תשובה. עבר אל {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "ל-{previous} לא נשארו קרדיטים. עבר ל-{model}. כדי להשתמש בו שוב, הוסף קרדיטים ואז בחר בו.",

@@ -77,6 +77,7 @@ export const messages = {
   "status.agent.modelSwitchCauseGeminiSignInRefused": "Google ไม่ยอมรับการลงชื่อเข้าใช้ Gemini สำหรับคำขอนี้",
   "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini ปฏิเสธ API key ที่บันทึกไว้",
   "status.agent.modelSwitchCauseGeminiVerification": "Google ต้องยืนยันบัญชีของคุณก่อน Gemini จะตอบได้",
+  "status.agent.modelSwitchCauseGeminiLocation": "Google ไม่อนุญาตให้ Gemini ทำงานจากตำแหน่งเครือข่ายของคอมพิวเตอร์ที่รันเอเจนต์นี้",
   "status.agent.modelSwitchedForNoAnswer": "{previous} จบรอบโดยไม่มีคำตอบ สลับไปใช้ {model}",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} ไม่มีเครดิตเหลือ สลับไปใช้ {model} หากต้องการใช้อีกครั้ง ให้เติมเครดิตแล้วเลือกโมเดลนั้น",

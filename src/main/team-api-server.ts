@@ -508,6 +508,8 @@ import {
   SIDEBAR_PINS_CAPABILITY,
 } from "@openbot/contracts/team-protocol/sidebar-pins-v1";
 import { addSkillSuggestionNames } from "@openbot/contracts/team-protocol/skill-learning-v1";
+import { SPOKEN_MESSAGE_CAPABILITY } from "@openbot/contracts/team-protocol/spoken-message-v1";
+import type { SpokenReplyEvent } from "@openbot/contracts/team-protocol/spoken-reply-v1";
 import {
   noticeTurnsForPeer,
   STOPPED_NOTICE_TURN_CAPABILITY,
@@ -1021,6 +1023,7 @@ interface TeamProtocolIssue {
 }
 
 type MemberWireEvent =
+  | SpokenReplyEvent
   | MachineAlertEvent
   | ClientBrowserCommandEvent
   | ClientComputerEvent
@@ -1111,6 +1114,7 @@ export class TeamApiServer {
   #stopMachineAlertListener: (() => void) | null = null;
   #stopLiveVoiceListener: (() => void) | null = null;
   #stopGeminiLiveListener: (() => void) | null = null;
+  #stopSpokenReplyListener: (() => void) | null = null;
   #stopClientBrowserListener: (() => void) | null = null;
   #stopClientComputerListener: (() => void) | null = null;
   readonly #liveVoiceSessions = new TeamLiveVoiceSessions();
@@ -1268,6 +1272,10 @@ export class TeamApiServer {
         if (event.type === "ended") this.#geminiLiveSessions.remove(event.sessionId);
         if (memberId) this.#sendMemberEvent(memberId, GEMINI_LIVE_VOICE_CAPABILITY, geminiLiveVoiceWireEvent(event));
       }) ?? null;
+    this.#stopSpokenReplyListener =
+      this.#options.spokenReplies?.subscribe((event, memberId) => {
+        if (memberId) this.#sendMemberEvent(memberId, SPOKEN_MESSAGE_CAPABILITY, event);
+      }) ?? null;
     this.#stopClientBrowserListener =
       this.#options.clientBrowser?.subscribe((memberId, sessionId, event) =>
         this.#sendMemberEvent(memberId, CLIENT_BROWSER_CAPABILITY, event, sessionId),
@@ -1314,6 +1322,8 @@ export class TeamApiServer {
     this.#stopLiveVoiceListener = null;
     this.#stopGeminiLiveListener?.();
     this.#stopGeminiLiveListener = null;
+    this.#stopSpokenReplyListener?.();
+    this.#stopSpokenReplyListener = null;
     this.#stopClientBrowserListener?.();
     this.#stopClientBrowserListener = null;
     this.#stopClientComputerListener?.();

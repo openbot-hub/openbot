@@ -3,8 +3,16 @@ import { randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import type { AgentEvent, AgentProviderState, AgentRuntimeSnapshot, AgentSummary } from "@openbot/contracts/ipc";
+import type {
+  AgentEvent,
+  AgentProviderState,
+  AgentRuntimeSnapshot,
+  AgentSummary,
+  NotificationException,
+  NotificationRules,
+} from "@openbot/contracts/ipc";
 import type { AndroidLiveUpdateRelayPush, LiveActivityRelayPush } from "@openbot/contracts/live-activity-relay";
+import { TEAM_CHANNEL_ATTENTION_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import { FOLLOW_UPS_CAPABILITY, type FollowUpsEvent } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import { optionalRouteCodec } from "@openbot/contracts/team-protocol/optional-routes";
 import { ASSISTANCE_CAPABILITY } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
@@ -19,10 +27,12 @@ import {
   LIVE_ACTIVITY_SECRET_BYTES,
   liveActivityKeys,
 } from "@openbot/team-client/live-activity-seal";
+import { defaultNotificationDefaults, notificationException } from "@openbot/team-client/notification-rules";
 import { openPushNotification, pushNotificationKeys } from "@openbot/team-client/push-notification-seal";
 import { Effect } from "effect";
 import { openSealedLiveActivity } from "../apps/mobile/src/features/live-activity/model/live-activity-open";
 import { ProviderSignInWaits } from "../src/backend/agent/provider-sign-in-waits";
+import type { ChannelWorkFailure } from "../src/backend/channel-service";
 import type { FollowUpPost } from "../src/backend/follow-ups/service";
 import { LiveActivityPushService } from "../src/main/live-activity-push";
 import {
@@ -153,7 +163,16 @@ const liveActivity = new LiveActivityPushService({
 const signInWaits = new ProviderSignInWaits((agentId) => agentId === AGENT_A || agentId === AGENT_B);
 
 const followUps = new EventEmitter<{ changed: [string, FollowUpsEvent, readonly FollowUpPost[], string?] }>();
+const channelFailures = new EventEmitter<{ channelWorkFailed: [ChannelWorkFailure] }>();
+const failedTasks = new Set<string>();
+let memberRules: NotificationRules | null = null;
+let usedElsewhereAt: number | null = null;
+let computerInUse = false;
 const phones: PushNotificationService = new PushNotificationService({
+  channelFailures,
+  failedChannelWork: ({ taskId, agentId }) =>
+    failedTasks.has(taskId) ? { channel: { id: "channel-1", name: "Launch" }, threadId: `channel-${agentId}` } : null,
+  memberRules: () => memberRules,
   followUps: {
     subscribe(listener) {
       followUps.on("changed", listener);
@@ -176,8 +195,8 @@ const phones: PushNotificationService = new PushNotificationService({
     }),
   hiddenAgentIds: () => new Set(),
   memberActive: (memberId) => memberId === MEMBER,
-  lastUseElsewhere: () => null,
-  atHostComputer: () => false,
+  lastUseElsewhere: () => usedElsewhereAt,
+  atHostComputer: () => computerInUse,
   liveActivityShows: (sessionId, subject, alert, startedAt) =>
     liveActivity.showsEvent(sessionId, subject, alert, startedAt),
   replyNotificationSettled: (sessionId) => liveActivity.replyNotificationSettled(sessionId),
@@ -787,6 +806,71 @@ try {
     assert.equal(content?.threadId, AGENT_B);
     return { said, iphone, content };
   });
+
+  await step("failed channel work sends one notification that names the channel (#39644)", async () => {
+    const capabilities = [TEAM_CHANNEL_ATTENTION_CAPABILITY];
+    const fail = (taskId: string, agentId = AGENT_A) => {
+      failedTasks.add(taskId);
+      channelFailures.emit("channelWorkFailed", { channelId: "channel-1", taskId, agentId, at: "2026-10-30" });
+    };
+    const quiet: string[] = [];
+    const staysQuiet = async (name: string) => {
+      const from = sent.length;
+      fail(name);
+      await new Promise((settled) => setTimeout(settled, 50));
+      assert.equal(sent.length, from, `A phone got a notification: ${name}.`);
+      quiet.push(name);
+    };
+    phones.remove(IPHONE);
+    registerAndroid(true, capabilities);
+    const from = sent.length;
+    fail("task-1");
+    assert.deepEqual(await sendsUntil(ANDROID, from, `failed ${AGENT_A}`), [`failed ${AGENT_A}`]);
+    const request = sent[from];
+    assert.ok(request);
+    const { title, body, threadId, kind } = openedContent(request);
+    assert.deepEqual(
+      { title, body, threadId, kind },
+      { title: "Agent A in Launch", body: "Stopped with an error.", threadId: `channel-${AGENT_A}`, kind: "failed" },
+    );
+
+    registerAndroid(true, []);
+    await staysQuiet("a phone that cannot open a channel");
+    registerAndroid(true, capabilities, "needs-me");
+    await staysQuiet("the level Needs me");
+    registerAndroid(true, capabilities);
+    usedElsewhereAt = Date.now() + clockOffset;
+    await staysQuiet("a person who uses another device");
+    usedElsewhereAt = null;
+    computerInUse = true;
+    await staysQuiet("a person at the host computer");
+    computerInUse = false;
+    const rules = (...exceptions: NotificationException[]): NotificationRules => ({
+      saved: true,
+      defaults: { ...defaultNotificationDefaults(), updatedAt: 1 },
+      exceptions,
+    });
+    memberRules = rules(notificationException("channel", "channel-1", "nothing"));
+    await staysQuiet("a muted channel");
+    memberRules = rules(notificationException("agent", AGENT_A, "nothing"));
+    await staysQuiet("a muted agent");
+    memberRules = rules();
+    const allowed = sent.length;
+    fail("task-2");
+    await sendsUntil(ANDROID, allowed, `failed ${AGENT_A}`);
+    memberRules = null;
+
+    registerAndroid(false, capabilities);
+    const held = sent.length;
+    fail("task-3");
+    fail("task-4", AGENT_B);
+    failedTasks.delete("task-3");
+    assert.equal(sent.length, held, "An open app got a notification.");
+    phones.disconnected(ANDROID);
+    const left = await sendsUntil(ANDROID, held, `failed ${AGENT_B}`);
+    assert.deepEqual(left, [`failed ${AGENT_B}`], "Work that runs again still sent its failure.");
+    return { title, body, threadId, quiet, left };
+  });
   passed = true;
 } catch (cause) {
   error = cause instanceof Error ? cause.message : String(cause);
@@ -795,6 +879,7 @@ try {
   await Effect.runPromise(liveActivity.dispose());
   const listenersRemaining =
     events.listenerCount("event") +
+    channelFailures.listenerCount("channelWorkFailed") +
     signInWaits.listenerCount("signInWait") +
     signInWaits.listenerCount("mcpSignInWait");
   if (listenersRemaining !== 0) passed = false;

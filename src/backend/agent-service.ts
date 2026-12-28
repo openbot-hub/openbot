@@ -267,6 +267,7 @@ import {
 import type { ProviderAccountsPart } from "@openbot/contracts/team-protocol/provider-accounts-events-v1";
 import type { QueueEditRequest } from "@openbot/contracts/team-protocol/queue-edit-v1";
 import type { RunningTurnStepsEvent } from "@openbot/contracts/team-protocol/running-turn-steps-v1";
+import type { SpokenReplyEvent } from "@openbot/contracts/team-protocol/spoken-reply-v1";
 import { matchingSourceKeys, type SourceMessages, sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText, toLogValue } from "@openbot/logging";
 import { meetCommand } from "@openbot/team-client/meet-transcript";
@@ -433,6 +434,7 @@ import {
   geminiAppealLink,
   isBalanceDiagnostic,
   isGeminiAccountDisabled,
+  isGeminiLocationRefusal,
   isLastingGeminiRefusal,
   isPlanLimitDiagnostic,
   providerResetDelayMs,
@@ -487,6 +489,7 @@ import type { AgentSidebar, AgentSidebarUnpin } from "./agent/sidebar-tools";
 import { SilentTurns } from "./agent/silent-turns";
 import type { SkillInstallSource, SkillLearner } from "./agent/skill-learning";
 import type { LocalSkillTools } from "./agent/skill-tools";
+import { SPOKEN_TEXT_METHOD, SpokenReplies } from "./agent/spoken-replies";
 import type { NewChatStart } from "./agent/start-new-chat-tool";
 import type { StoppedProgram } from "./agent/stopped-programs";
 import type { StudioShareHost } from "./agent/studio-share";
@@ -569,7 +572,13 @@ import { channelSync, toChannelOperationError } from "./channel-effects";
 import { type ChannelImageFile, ChannelImages } from "./channel-images";
 import { ChannelRequestReturns } from "./channel-request-returns";
 import { ChannelRoutineScheduler } from "./channel-routine-scheduler";
-import { ChannelLeadCannotRoute, ChannelService, channelLeadFailureText, channelResultId } from "./channel-service";
+import {
+  ChannelLeadCannotRoute,
+  ChannelService,
+  type ChannelWorkFailure,
+  channelLeadFailureText,
+  channelResultId,
+} from "./channel-service";
 import type { BundledProviderExecutables } from "./cli";
 import { coalescedPasses } from "./coalesced-passes";
 import {
@@ -706,8 +715,10 @@ interface AgentServiceEvents {
   creditMedia: [report: CreditMediaReport];
   contextCompaction: [report: AgentContextCompactionReport];
   liveVoice: [event: VoiceLiveEvent, memberId: string | null];
+  spokenReply: [event: SpokenReplyEvent, memberId: string | null];
   taskReportShown: [report: ShownTaskReport];
   requestAnswered: [requestId: string | number];
+  channelWorkFailed: [failure: ChannelWorkFailure];
   geminiLive: [event: GeminiLiveEvent, memberId: string | null];
 }
 
@@ -1046,6 +1057,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #liveVoice: LiveVoice;
   readonly #geminiLive: GeminiLiveVoice;
   readonly #liveVoiceRelayed = new Map<string, LiveVoiceRelayed>();
+  readonly #spokenDeliveries = new Set<string>();
+  readonly #spokenReplies = new SpokenReplies({
+    textMask: () => this.#mcp.modelTextMask(),
+    agentForThread: (threadId) => this.#conversation.agentForThread(threadId),
+    publicThreadId: (agentId, threadId) => this.#conversation.publicThreadId(agentId, threadId),
+    emit: (event) => {
+      for (const memberId of this.#spokenTurnMembers(event.turnId)) this.emit("spokenReply", event, memberId);
+    },
+  });
   readonly #fromChrome = new Set<string>();
   readonly #channelPeople = new Map<string, Set<string>>();
   readonly #clientComputer: ClientComputer | null;
@@ -1461,7 +1481,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       memories: this.#memories,
       profileClients: this.#profileClients,
       listAgents: () => this.listAgents(),
-      models: (agent) => this.#providers.ensureProvider(agent.provider).pipe(Effect.map(() => this.agentModels(agent))),
+      models: (agent) =>
+        this.#providers.prepareBackgroundProfile(agent.provider).pipe(Effect.map(() => this.agentModels(agent))),
       createProfileClient: (agent) => this.#providers.createProfileClient(agent.provider, agent.providerAccountId),
       usageObserver: (agent, model) =>
         sideSessionUsageObserver("memory-review", this.#store.database.usage, agent.id, agent.provider, model.id),
@@ -1513,7 +1534,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
     const followUpModel: FollowUpModel = {
       profileClients: this.#profileClients,
-      models: (agent) => this.#providers.ensureProvider(agent.provider).pipe(Effect.map(() => this.agentModels(agent))),
+      models: (agent) =>
+        this.#providers.prepareBackgroundProfile(agent.provider).pipe(Effect.map(() => this.agentModels(agent))),
       createProfileClient: (agent) => this.#providers.createProfileClient(agent.provider, agent.providerAccountId),
       usageObserver: (agent, model, sessionId) =>
         sideSessionUsageObserver("follow-up", store.database.usage, agent.id, agent.provider, model.id, sessionId),
@@ -1757,6 +1779,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               return;
             }
             if (this.#scope.state._tag === "Closed") return;
+            if (notification.method === SPOKEN_TEXT_METHOD) {
+              this.#spokenReplies.handle(notification.params);
+              return;
+            }
             const notificationThreadId = getString(notification.params, "threadId") ?? "__global__";
             let perThread = this.#notificationQueues.get(client);
             const existingQueue = perThread?.get(notificationThreadId);
@@ -2679,7 +2705,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 const cause =
                   failed && isGeminiAccountDisabled(selected.provider, failed.message)
                     ? "permission"
-                    : (failed?.causeCode ?? "unknown");
+                    : failed && !isGeminiLocationRefusal(selected.provider, failed.message)
+                      ? failed.causeCode
+                      : "unknown";
                 const connectionFailed =
                   certificateFailure && (cause === "provider_unavailable" || cause === "unknown");
                 const shown =
@@ -2849,6 +2877,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           cause: failureMessages(error).map((message) => this.#mcp.redact(message)),
           pauseMs,
         }),
+      workFailed: (failure) => this.emit("channelWorkFailed", failure),
     });
     this.#channelRequestReturns = new ChannelRequestReturns(this.channels, mailbox, {
       agentExists: (agentId) => this.#store.has(agentId),
@@ -3023,6 +3052,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const turnInputHooks: TurnInputHooks = {
       tagReferences: (agentId, threadId) => this.#tagReferences(agentId, threadId),
       liveVoiceRelayed: (deliveryId) => this.#liveVoiceRelayed.get(deliveryId) ?? null,
+      spoken: (deliveryId) => this.#spokenDeliveries.has(deliveryId),
       fromChrome: (deliveryId) => this.#fromChrome.has(deliveryId),
       appChrome: (agentId, threadId, deliveries) => this.#tools.appChrome(agentId, threadId, deliveries),
       sendsVoiceAudio: (provider) => this.#sendsVoiceAudio?.(provider) === true,
@@ -3302,7 +3332,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#steerAgentMessage(recipientAgentId, deliveryId, false).pipe(Effect.asVoid),
         dropRefusedSession: (agentId, externalThreadId, failedTurnImages, refusedFiles) =>
           this.#threads.dropRefusedProviderSession(agentId, externalThreadId, failedTurnImages, refusedFiles),
-        forgetRefusedFiles: (agentId, externalThreadId) => this.#threads.forgetRefusedFiles(agentId, externalThreadId),
+        keepRefusedSound: (agentId, externalThreadId) => this.#threads.keepRefusedSound(agentId, externalThreadId),
+        forgetRefusedInput: (agentId, externalThreadId) => this.#threads.forgetRefusedInput(agentId, externalThreadId),
         listAgents: () => this.listAgents(),
         finishGame: (agent, messageId) => this.#finishGame(agent, messageId),
         redactMcp: (text) => this.#mcp.redact(text),
@@ -11433,6 +11464,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         this.#liveVoiceRelayed.delete(deliveryId);
       }
     }
+    if (input.spoken === true) {
+      this.#spokenDeliveries.add(delivery.delivery.id);
+      for (const deliveryId of this.#spokenDeliveries) {
+        if (this.#spokenDeliveries.size <= LIVE_VOICE_RELAYED_LIMIT) break;
+        this.#spokenDeliveries.delete(deliveryId);
+      }
+    }
     if (task && this.#tasks.threadId(task.taskId) === null) {
       yield* this.cancelQueuedMessage(agent.id, delivery.delivery.id);
       if (idempotencyKey) this.#mailbox.forgetIdempotencyKey(idempotencyKey);
@@ -11514,6 +11552,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#drain.scheduleDrain(agent.id);
     return receipt;
   }, Effect.uninterruptible).bind(this);
+
+  #spokenTurnMembers(turnId: string): Set<string | null> {
+    const members = new Set<string | null>();
+    for (const deliveryId of this.#spokenDeliveries) {
+      const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
+      if (delivery?.turnId === turnId) members.add(this.#mailbox.senderMember(delivery.messageId)?.id ?? null);
+    }
+    return members;
+  }
 
   #tagReferences(agentId: string, threadId: string | null): TagReferenceSource {
     return {
@@ -13023,6 +13070,7 @@ const MODEL_SWITCH_CAUSES = [
   ["error.provider.antigravitySignInRefused", "status.agent.modelSwitchCauseGeminiSignInRefused"],
   ["error.provider.geminiKeyRefused", "status.agent.modelSwitchCauseGeminiKeyRefused"],
   ["error.provider.geminiVerificationRequired", "status.agent.modelSwitchCauseGeminiVerification"],
+  ["error.provider.antigravityLocationUnsupported", "status.agent.modelSwitchCauseGeminiLocation"],
 ] as const satisfies readonly (readonly [keyof SourceMessages, keyof SourceMessages])[];
 
 function modelSwitchCause(failure: string, failedProvider: string): string | null {

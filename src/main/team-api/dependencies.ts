@@ -32,6 +32,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import type { McpManagementInput, McpManagementState } from "@openbot/contracts/openbot-mcp";
 import type { TeamClientUseKind } from "@openbot/contracts/team-protocol/client-kind-v1";
+import type { SpokenReplyEvent } from "@openbot/contracts/team-protocol/spoken-reply-v1";
 import type { WatchRelaySetup } from "@openbot/contracts/team-protocol/watch-relay-v1";
 import type { WorkflowSpotEvent } from "@openbot/contracts/team-protocol/workflow-presence-v1";
 import type { Logger } from "@openbot/logging";
@@ -815,6 +816,10 @@ export type TeamApiNearWallet = Pick<
   | "receiveSignature"
 >;
 
+interface TeamApiSpokenReplies {
+  subscribe(listener: (event: SpokenReplyEvent, memberId: string | null) => void): () => void;
+}
+
 export type TeamApiLiveVoice = Pick<AgentService, "prepareVoiceAgent" | "startLiveVoice" | "stopLiveVoice"> & {
   subscribe(listener: (event: VoiceLiveEvent, memberId: string | null) => void): () => void;
 };
@@ -885,6 +890,7 @@ export interface TeamApiOptions {
   backgroundProcesses?: TeamApiBackgroundProcesses;
   liveVoice?: TeamApiLiveVoice;
   geminiLive?: TeamApiGeminiLiveVoice;
+  spokenReplies?: TeamApiSpokenReplies;
   voiceTranscription?: TeamApiVoiceTranscription;
   clientBrowser?: TeamApiClientBrowser;
   clientComputer?: TeamApiClientComputer;

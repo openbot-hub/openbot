@@ -454,7 +454,6 @@ export const messages = {
     "Google ไม่อนุญาตให้ Gemini ทำงานจากตำแหน่งเครือข่ายของคอมพิวเตอร์ที่รันเอเจนต์นี้ ใช้ Gemini บนคอมพิวเตอร์เครื่องอื่น หรือเลือกผู้ให้บริการอื่นให้เอเจนต์นี้\n{detail}",
   "error.provider.antigravityTurnStopped": "Gemini หยุดเพราะเกิดข้อผิดพลาด ส่งข้อความอีกครั้ง หากหยุดอีก ให้เลือกโมเดลหรือผู้ให้บริการอื่น",
   "error.provider.antigravityConnectionLost": "Gemini ขาดการเชื่อมต่อกับเอเจนต์และหยุดทำงาน ส่งข้อความเพื่อดำเนินการต่อ",
-  "error.provider.grokServiceFailure": "บริการ Grok ไม่ว่างหรือเกิดข้อผิดพลาด ลองอีกครั้งในอีกสักครู่ หรือเลือกโมเดลอื่น",
   "error.provider.grokConnectionFailed": "Grok เชื่อมต่อบริการไม่ได้ ตรวจสอบการเชื่อมต่ออินเทอร์เน็ต แล้วส่งข้อความอีกครั้ง",
   "error.provider.grokRefused": "โมเดล Grok ปฏิเสธคำขอนี้ เปลี่ยนคำขอ หรือเลือกโมเดลอื่นให้เอเจนต์นี้ แล้วลองอีกครั้ง\n{detail}",
   "error.provider.antigravityRemoteWindowsSignIn":
@@ -693,6 +692,7 @@ export const messages = {
   "error.provider.keyProviderNoBalance": "บัญชี {provider} ของ API key ที่บันทึกไว้ไม่มียอดเงินคงเหลือ เพิ่มเครดิตในบัญชี แล้วลองอีกครั้ง",
   "error.provider.keyProviderLowCredit":
     "บัญชี {provider} ของ API key ที่บันทึกไว้มีเครดิตไม่พอสำหรับคำตอบจากโมเดลนี้ เพิ่มเครดิตในบัญชี หรือเลือกโมเดลอื่น แล้วลองอีกครั้ง",
+  "error.provider.modelServiceFailure": "บริการ {provider} ไม่ว่างหรือเกิดข้อผิดพลาด ลองอีกครั้งในอีกสักครู่ หรือเลือกโมเดลอื่น",
   "error.provider.modelServiceRefused": "บริการโมเดลปฏิเสธคำขอ เลือกโมเดลอื่น หรือตรวจสอบสิทธิ์การเข้าถึงโมเดลนี้ที่บริการ",
   "error.provider.modelServiceRefusedReason":
     "บริการโมเดลปฏิเสธคำขอ: {reason} เลือกโมเดลอื่น หรือตรวจสอบสิทธิ์การเข้าถึงโมเดลนี้ที่บริการ",

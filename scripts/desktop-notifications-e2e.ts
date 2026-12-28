@@ -640,6 +640,35 @@ try {
     return { shown: shownSince(from) };
   });
 
+  await step("Failed channel work uses the rule of its channel on the computer (#39644)", async () => {
+    const failure: AgentEvent = { ...finished, status: "failed" };
+    const allowed = (rules: NotificationRules, channelWork = true) =>
+      desktopRulesAgentEventLevel(failure, localServer(), true, rules, {
+        now: Date.now(),
+        channelId: "channel-1",
+        channelWork,
+      }) !== null;
+    const phoneOnly = putNotificationException(savedRules(), {
+      ...notificationException("channel", "channel-1", "default"),
+      devices: { computer: false, phone: true },
+    });
+    const result = {
+      allKinds: allowed(savedRules()),
+      phoneOnly: allowed(phoneOnly),
+      withoutFailed: allowed(savedRules(withoutKind("failed"))),
+      withoutChannel: allowed(savedRules(withoutKind("channel"))),
+      ownChat: allowed(savedRules(withoutKind("channel")), false),
+    };
+    assert.deepEqual(result, {
+      allKinds: true,
+      phoneOnly: false,
+      withoutFailed: true,
+      withoutChannel: false,
+      ownChat: true,
+    });
+    return result;
+  });
+
   await step("Saved rules decide the desktop notification of a workflow", async () => {
     const from = shown.length;
     const notice = { kind: "output" as const, workflowId: "workflow-1", workflowTitle: "Report", text: "" };

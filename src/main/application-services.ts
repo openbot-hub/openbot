@@ -4819,6 +4819,7 @@ export async function createApplicationServices({
     signInWaits: service.signInWaits,
     workflowNotices,
     taskReports: service,
+    channelFailures: service,
     agentsReady: () => agentInitialization.awaitRoster(),
     events,
     skills,
@@ -4872,6 +4873,12 @@ export async function createApplicationServices({
       },
     },
     geminiLive,
+    spokenReplies: {
+      subscribe: (listener) => {
+        service.on("spokenReply", listener);
+        return () => service.off("spokenReply", listener);
+      },
+    },
     clientBrowser,
     clientComputer,
     voiceTranscription: {
@@ -5169,12 +5176,15 @@ export async function createApplicationServices({
       if (rules) {
         const thread = event.type === "thread-turn-completed" ? event : null;
         const shown = thread ? thread.turn : event;
+        const channelWork =
+          shown.type === "turn-completed" && shown.threadId ? host.channelForThread(shown.threadId) : null;
         const threadId = agentEventRequestThread(shown);
         return (
           desktopRulesAgentEventLevel(shown, local, notificationPreference.get().desktopNotifications, rules, {
             now: Date.now(),
             sideThread: thread !== null && !thread.routine,
-            channelId: threadId === null ? null : (host.channelForThread(threadId)?.id ?? null),
+            channelId: threadId === null ? (channelWork?.id ?? null) : (host.channelForThread(threadId)?.id ?? null),
+            channelWork: channelWork !== null,
             hiddenAgentIds: new Set(service.listHiddenAgents().agents.map((agent) => agent.agentId)),
           }) !== null
         );

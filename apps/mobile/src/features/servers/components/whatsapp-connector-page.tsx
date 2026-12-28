@@ -200,47 +200,55 @@ export function WhatsAppConnectorPage({
     ]);
   };
   const senderOptions = (workspaceId: string, sender: WhatsAppSender, name: string) =>
-    Alert.alert(name, senderDetail(sender), [
-      { text: t("common.cancel"), style: "cancel" as const },
-      ...(sender.kind !== "group" || sender.everyMessage === undefined || sender.readOnly
-        ? []
-        : [
-            {
-              text: t(
-                sender.everyMessage
-                  ? "mobile.server.connectors.whatsapp.answerMentionsOnly"
-                  : "mobile.server.connectors.whatsapp.answerEveryMessage",
-              ),
-              onPress: () =>
-                run(() =>
-                  setWhatsAppGroupEveryMessage(
-                    { workspaceId, groupId: sender.id, everyMessage: !sender.everyMessage },
-                    serverId,
+    Alert.alert(
+      name,
+      senderDetail(sender),
+      [
+        { text: t("common.cancel"), style: "cancel" as const },
+        ...(sender.kind !== "group" || sender.everyMessage === undefined || sender.readOnly
+          ? []
+          : [
+              {
+                text: t(
+                  sender.everyMessage
+                    ? "mobile.server.connectors.whatsapp.answerMentionsOnly"
+                    : "mobile.server.connectors.whatsapp.answerEveryMessage",
+                ),
+                onPress: () =>
+                  run(() =>
+                    setWhatsAppGroupEveryMessage(
+                      { workspaceId, groupId: sender.id, everyMessage: !sender.everyMessage },
+                      serverId,
+                    ),
                   ),
+              },
+            ]),
+        ...(sender.readOnly === undefined
+          ? []
+          : [
+              {
+                text: t(
+                  sender.readOnly
+                    ? "mobile.server.connectors.whatsapp.allowWork"
+                    : "mobile.server.connectors.whatsapp.makeReadOnly",
                 ),
-            },
-          ]),
-      ...(sender.readOnly === undefined
-        ? []
-        : [
-            {
-              text: t(
-                sender.readOnly
-                  ? "mobile.server.connectors.whatsapp.allowWork"
-                  : "mobile.server.connectors.whatsapp.makeReadOnly",
-              ),
-              onPress: () =>
-                run(() =>
-                  setWhatsAppSenderReadOnly({ workspaceId, senderId: sender.id, readOnly: !sender.readOnly }, serverId),
-                ),
-            },
-          ]),
-      {
-        text: t("mobile.server.connectors.whatsapp.removeSender"),
-        style: "destructive" as const,
-        onPress: () => run(() => removeWhatsAppSender({ workspaceId, senderId: sender.id }, serverId)),
-      },
-    ]);
+                onPress: () =>
+                  run(() =>
+                    setWhatsAppSenderReadOnly(
+                      { workspaceId, senderId: sender.id, readOnly: !sender.readOnly },
+                      serverId,
+                    ),
+                  ),
+              },
+            ]),
+        {
+          text: t("mobile.server.connectors.whatsapp.removeSender"),
+          style: "destructive" as const,
+          onPress: () => run(() => removeWhatsAppSender({ workspaceId, senderId: sender.id }, serverId)),
+        },
+      ],
+      { cancelable: true },
+    );
   const senderDetail = (sender: WhatsAppSender) => {
     if (sender.readOnly) return t("mobile.server.connectors.whatsapp.readOnlyDetail");
     if (sender.kind === "group" && sender.everyMessage)
@@ -270,6 +278,7 @@ export function WhatsAppConnectorPage({
         { text: t("mobile.server.connectors.whatsapp.deny"), style: "destructive", onPress: () => answer(false) },
         { text: t("mobile.server.connectors.whatsapp.approve"), onPress: () => answer(true) },
       ],
+      { cancelable: true },
     );
   };
   const deniedIn = (workspaceId: string, settings: WhatsAppAccount) => {

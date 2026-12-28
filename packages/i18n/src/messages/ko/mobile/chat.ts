@@ -573,6 +573,7 @@ export const messages = {
   "mobile.chat.reply.to": "답장 대상: {text}",
   "mobile.chat.reply.attachment": "첨부 파일",
   "mobile.chat.reply.unavailable": "메시지를 사용할 수 없음",
+  "mobile.chat.reply.showOriginal": "원본 메시지 보기",
   "mobile.chat.reply.stillWorking": "아직 작업 중이에요",
   "mobile.chat.question.inputRequired": "입력이 필요해요. {question}",
   "mobile.chat.activity.waitingForAnswer": "답변을 기다리는 중",

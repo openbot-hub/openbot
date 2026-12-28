@@ -357,6 +357,7 @@ export class QueueControls {
             ? { steerDuringCommand: true }
             : {}),
           ...(provider === "claude" && busyModeSteer && !userSteer ? { waitsForRunningTools: true } : {}),
+          ...(provider === "claude" && this.#hooks.spoken(input.deliveryId) ? { speaksReply: true } : {}),
           input: [
             ...(note ? [{ type: "text" as const, text: note }] : []),
             ...deliveryPromptInput(context, {
@@ -400,6 +401,7 @@ export class QueueControls {
               tags: this.#hooks.tagReferences(agent.id, publicThreadId),
               liveVoice: this.#hooks.liveVoiceRelayed(input.deliveryId),
               personInMcpTask: personWritesInMcpTask(this.#mailbox, context.delivery),
+              spoken: this.#hooks.spoken(input.deliveryId),
               fromChrome: this.#hooks.fromChrome(input.deliveryId),
               appChrome: this.#hooks.appChrome(agent.id, publicThreadId, [
                 ...this.#mailbox.findDeliveriesByTurn(agent.id, turnId),

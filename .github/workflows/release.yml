@@ -42,6 +42,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      actions: read
       contents: read
     outputs:
       release_version: ${{ steps.release.outputs.version }}
@@ -95,21 +96,15 @@ jobs:
           echo "version=$package_version" >> "$GITHUB_OUTPUT"
           echo "tag=v$package_version" >> "$GITHUB_OUTPUT"
 
-      # The share of installs that electron-updater offers the new release to at first. The
-      # `RELEASE_STAGING_PERCENTAGE` repository variable overrides the default; 100 releases to all.
-      # Checked here, so that a wrong value stops the run before the builds.
-      # docs/RELEASING.md#staged-rollout
       - name: Read the rollout percentage
         id: rollout
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
           RELEASE_STAGING_PERCENTAGE: ${{ vars.RELEASE_STAGING_PERCENTAGE }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
         run: |
-          percentage="${RELEASE_STAGING_PERCENTAGE:-10}"
-          if [[ ! "$percentage" =~ ^(0|[1-9][0-9]?|100)$ ]]; then
-            echo "RELEASE_STAGING_PERCENTAGE must be a whole number from 0 to 100." >&2
-            exit 1
-          fi
+          percentage="$(bun scripts/first-rollout-percentage.ts "$RELEASE_VERSION")"
           echo "The release goes to $percentage% of installs at first."
           echo "percentage=$percentage" >> "$GITHUB_OUTPUT"
 
@@ -1088,7 +1083,7 @@ jobs:
           compression-level: 0
 
   publish:
-    name: Publish GitHub Release
+    name: Publish ${{ needs.validate.outputs.release_tag }} to ${{ needs.validate.outputs.staging_percentage }}%
     needs: [validate, repository-check, repository-check-api, macos, windows, linux, docker]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
