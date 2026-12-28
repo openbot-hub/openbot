@@ -1003,15 +1003,15 @@ with no reason. Reassign waits for the old assignment to finish stopping. Cancel
 failed task: it sets every open task of the same root to `cancelled`, interrupts active work, and
 keeps the messages. A parent waits for each task that it delegated, so a cancel always ends the whole
 run, and a cancelled routine run records `cancelled`. The host refuses Cancel for a task that is not
-stopped or failed. A person's Stop and Cancel also end the running turn that the owner of an affected
-task started itself in that channel (`#stopSelfStartedWork`), for example after a background command
-ended: no assignment points to such a turn, so it would hold the next messages and a provider change.
-A turn that answers a message goes on, and so does a turn whose known origin is another open task.
-The clients show Cancel without a confirmation, once for each run, and only on a host that
-advertises `channel-task-cancel-v1`; a host rejects `cancel` from a peer without it. Restart
-recovery checks accepted provider work before retrying. Unknown outcomes require attention. Command,
-assignment, and result IDs prevent duplicate dispatch and visible results; external side effects do
-not have an exactly-once guarantee.
+stopped or failed. A person's Stop and Cancel also end the running turn that an agent of the task
+branch started itself in that channel (`#stopSelfStartedWork`; completed parts and earlier owners
+count too), for example after a background command ended: no assignment points to such a turn, so it
+would hold the next messages and a provider change. A turn that answers a message goes on, and so
+does a turn whose known origin is another open task. The clients show Cancel without a confirmation,
+once for each run, and only on a host that advertises `channel-task-cancel-v1`; a host rejects
+`cancel` from a peer without it. Restart recovery checks accepted provider work before retrying.
+Unknown outcomes require attention. Command, assignment, and result IDs prevent duplicate dispatch
+and visible results; external side effects do not have an exactly-once guarantee.
 
 Desktop IPC and remote desktop transports expose `channel-chats-v1` as an optional capability with
 separate payload codecs. Released Team API adapters keep their existing meaning. A host advertises

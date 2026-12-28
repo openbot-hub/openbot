@@ -1344,7 +1344,7 @@ export class ChannelService {
       const cancelled = descendants(tasks, selected.rootTaskId);
       const result = yield* this.#cancelTasks(channel, cancelled, operationId);
       yield* this.#settleUnconfirmedStarts(channel.id, cancelled);
-      yield* this.#stopSelfStartedWork(channel.id, cancelled);
+      yield* this.#stopSelfStartedWork(channel.id, taskBranch(tasks, selected.rootTaskId));
       return result;
     }
     if (command.type === "reassign") {
@@ -1376,7 +1376,7 @@ export class ChannelService {
     const result = yield* channelSync(() => this.store.update(channel, { tasks: updated }, operationId));
     this.publish(channel.id);
     yield* this.interruptTasks(channel.id, affected);
-    if (command.type === "stop") yield* this.#stopSelfStartedWork(channel.id, affected);
+    if (command.type === "stop") yield* this.#stopSelfStartedWork(channel.id, taskBranch(tasks, selected.id));
     else yield* this.#settleUnconfirmedStarts(channel.id, affected);
     yield* this.wake(channel.id);
     return result;
@@ -5011,8 +5011,13 @@ export class ChannelService {
     channelId: string,
     tasks: readonly ChannelTask[],
   ) {
+    const taskIds = new Set(tasks.map((task) => task.id));
+    const assignments = yield* channelSync(() => this.store.assignments(channelId));
     yield* Effect.forEach(
-      new Set(tasks.flatMap((task) => task.ownerAgentId ?? [])),
+      new Set([
+        ...tasks.flatMap((task) => task.ownerAgentId ?? []),
+        ...assignments.flatMap((item) => (taskIds.has(item.taskId) ? [item.agentId] : [])),
+      ]),
       (agentId) =>
         channelSync(() => this.#selfStartedTurn(channelId, agentId, tasks)).pipe(
           Effect.flatMap((turn) => (turn ? this.hooks.interrupt(agentId, turn.id, turn.threadId) : Effect.void)),
@@ -5568,6 +5573,9 @@ function dependenciesOutside(tasks: readonly ChannelTask[], item: ChannelTask): 
 }
 
 export function descendants(tasks: readonly ChannelTask[], id: string): ChannelTask[] {
+  return taskBranch(tasks, id).filter((task) => !terminal(task));
+}
+function taskBranch(tasks: readonly ChannelTask[], id: string): ChannelTask[] {
   const selected = new Set([id]);
   for (let changed = true; changed; ) {
     changed = false;
@@ -5577,7 +5585,7 @@ export function descendants(tasks: readonly ChannelTask[], id: string): ChannelT
         changed = true;
       }
   }
-  return tasks.filter((task) => selected.has(task.id) && !terminal(task));
+  return tasks.filter((task) => selected.has(task.id));
 }
 function branchWithoutReplacedWork(tasks: readonly ChannelTask[], id: string): ChannelTask[] {
   const byId = new Map(tasks.map((task) => [task.id, task]));

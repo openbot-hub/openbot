@@ -157,13 +157,16 @@ const endTurn = (turn) => {
     write({ method: "item/completed", params: { threadId, turnId, item } });
   }
   write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
-  if (turn.selfStart) setTimeout(() => startOwnTurn(threadId, turn.selfStart), 100);
+  if (turn.selfStart) setTimeout(() => startOwnTurn(threadId, turn.selfStart, turn.selfStart === "chained" ? turnId : null), 100);
 };
-const startOwnTurn = (threadId, mode) => {
+const startOwnTurn = (threadId, mode, origin) => {
   const turnId = "turn-" + process.pid + "-" + (++turns);
   log({ turnId, model: PRIMARY, kind: "self-started", mode, empty: true });
-  write({ method: "turn/started", params: { threadId, unprompted: true, turn: { id: turnId } } });
-  if (mode === "open-command") {
+  write({ method: "turn/started", params: { threadId, unprompted: true, ...(origin ? { continues: [origin] } : {}), turn: { id: turnId } } });
+  if (mode === "chained") {
+    write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
+    setTimeout(() => startOwnTurn(threadId, "open-command", turnId), 100);
+  } else if (mode === "open-command") {
     const command = { type: "commandExecution", id: "command-" + turnId, command: "sleep 900", cwd: "/", status: "inProgress" };
     write({ method: "item/started", params: { threadId, turnId, item: command } });
   } else if (mode === "narration") endTurn({ threadId, turnId, kind: "narration", after: true, calls: [], empty: false, reply: "" });
@@ -249,6 +252,12 @@ const decide = (text, model) => {
       }
     }
     if (mode === "channel-own-work-failed") return { kind: "result", mode, calls: [], empty: false, fail: true, selfStart: "open-command", reply: "" };
+    if (mode === "channel-own-work-held") return { kind: "result", mode, calls: [], empty: false, hold: RELEASE + "-own-work-held", reply: "Team done." };
+    if (mode === "channel-own-work-lead" || mode === "channel-own-work-chained") {
+      const assign = { tool: "channel_assign", arguments: { recipientAgentId: (/helper:([a-z0-9-]+)/.exec(text) || [])[1], task: "TEAM-RESULT mode:" + (mode === "channel-own-work-lead" ? "channel-own-work-done" : "channel-own-work-held"), expectedResult: "A result", sourceMessageIds: [(/"requestMessageId":"([^"]+)"/.exec(text) || [])[1]] } };
+      if (run > 1) return { kind: "result", mode, calls: [], empty: false, fail: true, reply: "" };
+      return { kind: "result", mode, calls: [assign], empty: false, selfStart: mode === "channel-own-work-chained" ? "chained" : null, reply: "Asked the helper." };
+    }
     if (mode === "channel-own-work-refused") return { kind: "result", mode, calls: [], empty: false, fail: true, reply: "" };
     if (mode === "channel-own-work-done") return { kind: "result", mode, calls: [], empty: false, selfStart: "open-command", reply: "Started." };
     if (mode === "channel-own-work-busy") return { kind: "result", mode, calls: [], empty: false, hold: RELEASE + "-own-work-busy", reply: "Team done." };
@@ -873,7 +882,15 @@ async function stepsInChannel(leadId: string, mode: string, from: "person" | "ro
         .filter((event) => event.type === "error" && event.code === "delivery_start_failed" && event.agentId === leadId)
         .length,
     channelId,
-    activeTurn: () => database.readActiveTurnId(leadId, agents.channels.store.context(channelId, leadId).threadId),
+    activeTurn: (agentId = leadId) =>
+      database.readActiveTurnId(agentId, agents.channels.store.context(channelId, agentId).threadId),
+    ownTurn: (agentId = leadId) =>
+      waitFor("the agent's own turn", () => {
+        const active = database.readActiveTurnId(agentId, agents.channels.store.context(channelId, agentId).threadId);
+        return fakeTurns().find((turn) => turn.turnId === active && turn.mode === "open-command")?.turnId;
+      }),
+    reassign: (taskId: string, recipientAgentId: string) =>
+      command({ type: "reassign", operationId: randomUUID(), channelId, taskId, recipientAgentId }),
     send: async (text: string) => {
       const known = new Set(agents.channels.store.tasks(channelId).map((item) => item.id));
       await command({
@@ -2365,10 +2382,10 @@ try {
   await check("in a channel, Cancel ends the work that the agent started itself (#43707)", async () => {
     const channel = await stepsInChannel(lead.id, "channel-own-work-failed", "person");
     const failed = await channel.task(lead.id, "failed");
-    const ownTurn = await waitFor("the agent's own turn", () => channel.activeTurn() ?? undefined);
+    const ownTurn = await channel.ownTurn();
     const other = await stepsInChannel(lead.id, "channel-own-work-failed", "person");
     const otherFailed = await other.task(lead.id, "failed");
-    const otherTurn = await waitFor("the own turn in the other channel", () => other.activeTurn() ?? undefined);
+    const otherTurn = await other.ownTurn();
     const next = await channel.send("TEAM-RESULT mode:channel-own-work-next");
     const waited = channel.state(next);
     await channel.end("cancel", failed.id);
@@ -2392,7 +2409,7 @@ try {
   await check("in a channel, Stop on a waiting message ends the agent's own work (#43707)", async () => {
     const channel = await stepsInChannel(lead.id, "channel-own-work-done", "person");
     const done = await channel.task(lead.id, "completed");
-    await waitFor("the agent's own turn", () => channel.activeTurn() ?? undefined);
+    await channel.ownTurn();
     const waiting = await channel.send("TEAM-RESULT mode:channel-own-work-next");
     assert.equal(channel.state(waiting), "queued");
     await channel.end("stop", waiting);
@@ -2400,6 +2417,45 @@ try {
     const next = await channel.send("TEAM-RESULT mode:channel-own-work-next");
     await waitFor("the next message to complete", () => channel.state(next) === "completed");
     return { done: channel.state(done.id), stopped: channel.state(waiting), next: channel.state(next) };
+  });
+
+  await check("in a channel, Stop keeps own work that continues another open task (#43707)", async () => {
+    const channel = await stepsInChannel(lead.id, "channel-own-work-chained", "person", alpha.id);
+    const ownTurn = await channel.ownTurn();
+    const open = await channel.task(lead.id, "waiting");
+    const waiting = await channel.send("TEAM-RESULT mode:channel-own-work-next");
+    await channel.end("stop", waiting);
+    assert.equal(channel.state(waiting), "paused");
+    assert.equal(channel.activeTurn(), ownTurn, "The own work of the open task goes on.");
+    await channel.end("stop", open.id);
+    await waitFor("the own work of the stopped task to end", () => channel.activeTurn() === null);
+    writeFileSync(`${releaseFile}-own-work-held`, "");
+    return { open: channel.state(open.id), waiting: channel.state(waiting) };
+  });
+
+  await check("in a channel, Cancel ends the own work of a helper that completed its part (#43707)", async () => {
+    const channel = await stepsInChannel(lead.id, "channel-own-work-lead", "person", alpha.id);
+    const failed = await channel.task(lead.id, "failed");
+    const helped = await channel.task(alpha.id, "completed");
+    await channel.ownTurn(alpha.id);
+    await channel.end("cancel", failed.id);
+    await waitFor("the helper to be idle", () => channel.activeTurn(alpha.id) === null);
+    return { cancelled: channel.state(failed.id), helped: channel.state(helped.id) };
+  });
+
+  await check("in a channel, Cancel after a reassign ends the own work of both agents (#43707)", async () => {
+    const channel = await stepsInChannel(lead.id, "channel-own-work-failed", "person", alpha.id);
+    const failed = await channel.task(lead.id, "failed");
+    await channel.ownTurn();
+    await channel.reassign(failed.id, alpha.id);
+    await channel.task(alpha.id, "failed");
+    await channel.ownTurn(alpha.id);
+    await channel.end("cancel", failed.id);
+    await waitFor(
+      "both agents to be idle",
+      () => channel.activeTurn() === null && channel.activeTurn(alpha.id) === null,
+    );
+    return { cancelled: channel.state(failed.id) };
   });
 
   await check("in a channel, Cancel of a failed task keeps the answer to another message (#43707)", async () => {

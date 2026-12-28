@@ -1159,7 +1159,14 @@ export class TurnLifecycle {
   }
 
   selfStartedOrigins(turnId: string): readonly string[] | null {
-    return this.selfStartedTurn(turnId) ? (this.#runningTurns.get(turnId)?.continues ?? []) : null;
+    const running = this.#runningTurns.get(turnId);
+    if (!running || !this.selfStartedTurn(turnId)) return null;
+    const origins = new Set([...running.reports.values(), ...running.continues]);
+    for (const origin of origins) {
+      if (origins.size >= REQUEST_SEARCH_TURN_LIMIT) break;
+      for (const earlier of this.#selfStartedOrigins.get(origin)?.origins ?? []) origins.add(earlier);
+    }
+    return [...origins];
   }
 
   hasThreadBackgroundWork(agentId: string, threadId: string): boolean {
