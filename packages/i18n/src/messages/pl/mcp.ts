@@ -10,7 +10,7 @@ export const messages = {
   "mcp.connect.useKey": "Użyj klucza API zamiast tego",
   "mcp.connect.useSignIn": "Zaloguj się zamiast tego",
   "mcp.connect.keyDescription":
-    "Wklej dane uwierzytelniające z konta {name}. OpenBot połączy się za ich pomocą i przechowa je na: {host}.",
+    "Wklej dane uwierzytelniające dla {name}. OpenBot połączy się za ich pomocą i przechowa je na: {host}.",
   "mcp.connect.thisComputer": "ten komputer",
   "mcp.connect.noCredentialDescription":
     "{name} nie wymaga danych uwierzytelniających. OpenBot połączy się raz, aby sprawdzić, jakie narzędzia oferuje.",
@@ -27,9 +27,11 @@ export const messages = {
     "Zaloguj się do konta {name}. OpenBot otrzyma narzędzia dostępne dla tego konta, ale nie hasło.",
   "mcp.signIn.waiting": "Oczekiwanie na przeglądarkę…",
   "mcp.signIn.continue": "Przejdź do {name}",
+  "mcp.signIn.connectAgain": "Połącz ponownie",
   "mcp.signIn.pageDescription": "Ta strona jest otwarta w przeglądarce na: {host}. Zaloguj się tutaj.",
   "mcp.signIn.copyHint": "Jeśli strona się nie wczytuje, skopiuj link i otwórz go w innej przeglądarce.",
   "mcp.signIn.copyLink": "Kopiuj link",
+  "mcp.signIn.otherDevice": "Zalogowano na innym urządzeniu?",
   "mcp.signIn.pasteHint":
     "Jeśli logujesz się na innym urządzeniu, skopiuj na końcu adres z jego przeglądarki i wklej go tutaj.",
   "mcp.test.connected": {
@@ -116,17 +118,20 @@ export const messages = {
   "mcp.panel.useAddress": "Użyj tego adresu",
   "mcp.panel.signInTo": "Zaloguj się do {name}",
   "mcp.panel.noSignInNeeded": "{name} nie wymaga logowania. Już działa.",
+  "mcp.panel.signInAppNeeded":
+    "Serwer logowania nie może zarejestrować OpenBot jako aplikacji. Aby się zalogować, dodaj aplikację logowania w sekcji Aplikacja logowania.",
+  "mcp.panel.signInAppNeededTools": {
+    one: "Serwer odpowiada i ma {count} narzędzie. Jego serwer logowania nie może zarejestrować OpenBot jako aplikacji. Aby się zalogować, dodaj aplikację logowania w sekcji Aplikacja logowania.",
+    few: "Serwer odpowiada i ma {count} narzędzia. Jego serwer logowania nie może zarejestrować OpenBot jako aplikacji. Aby się zalogować, dodaj aplikację logowania w sekcji Aplikacja logowania.",
+    many: "Serwer odpowiada i ma {count} narzędzi. Jego serwer logowania nie może zarejestrować OpenBot jako aplikacji. Aby się zalogować, dodaj aplikację logowania w sekcji Aplikacja logowania.",
+    other:
+      "Serwer odpowiada i ma {count} narzędzia. Jego serwer logowania nie może zarejestrować OpenBot jako aplikacji. Aby się zalogować, dodaj aplikację logowania w sekcji Aplikacja logowania.",
+  },
   "mcp.panel.signInWaiting": {
     one: "Dokończ logowanie w przeglądarce. OpenBot przestanie czekać po {count} minucie.",
     few: "Dokończ logowanie w przeglądarce. OpenBot przestanie czekać po {count} minutach.",
     many: "Dokończ logowanie w przeglądarce. OpenBot przestanie czekać po {count} minutach.",
     other: "Dokończ logowanie w przeglądarce. OpenBot przestanie czekać po {count} minuty.",
-  },
-  "mcp.panel.signInWaitingOn": {
-    one: "Otwieranie strony logowania na: {host}. OpenBot przestanie czekać po {count} minucie.",
-    few: "Otwieranie strony logowania na: {host}. OpenBot przestanie czekać po {count} minutach.",
-    many: "Otwieranie strony logowania na: {host}. OpenBot przestanie czekać po {count} minutach.",
-    other: "Otwieranie strony logowania na: {host}. OpenBot przestanie czekać po {count} minuty.",
   },
   "mcp.panel.addSignInApp": "Dodaj aplikację logowania",
   "mcp.panel.appTitle": "Aplikacja logowania",

@@ -11,6 +11,10 @@ export const messages = {
   "status.messaging.stalled":
     "Agen tidak menunjukkan kemajuan dalam waktu lama sehingga OpenBot mengakhiri permintaan ini. Kirim ulang pesan.",
   "status.messaging.noAnswer": "OpenBot selesai tanpa jawaban tertulis.",
+  "status.messaging.answerNotPosted":
+    "Agen sudah selesai, tetapi OpenBot tidak dapat memastikan bahwa jawabannya sudah diposting di sini. Jika Anda tidak melihatnya, kirim ulang pesan Anda.",
+  "status.messaging.answerNotConfirmed":
+    "OpenBot tidak dapat memastikan bahwa jawaban ini sudah diposting sehingga penerima mungkin tidak mendapatkannya.",
   "status.messaging.noAgent": "Belum ada agen yang dapat menjawab di sini. Tambahkan Slack Orchestrator di OpenBot.",
   "status.messaging.delegated": "Rekan tim sedang mengerjakannya. Jawaban akan muncul di sini.",
   "status.messaging.delegatedBehindOtherWork":
@@ -66,6 +70,7 @@ export const messages = {
     "Belum ada agen yang dapat menjawab di sini. Tambahkan WhatsApp Orchestrator di OpenBot.",
   "status.messaging.whatsappApprovalMenu": "Balas 1 untuk menyetujui atau 2 untuk menolak.",
   "status.messaging.whatsappStopMenu": "Balas stop untuk menghentikan.",
+  "status.messaging.whatsappQuotedMedia": "Lampiran",
   "status.messaging.whatsappPairingCode":
     "Nomor ini hanya menjawab orang yang diizinkan pemiliknya. Berikan kode ini kepada pemilik: {code}",
   "status.messaging.whatsappPairingApproved": "Anda kini dapat mengirim permintaan ke nomor ini.",

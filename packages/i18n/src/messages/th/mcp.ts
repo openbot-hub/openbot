@@ -9,7 +9,7 @@ export const messages = {
   "mcp.connect.getKey": "รับคีย์",
   "mcp.connect.useKey": "ใช้ API key แทน",
   "mcp.connect.useSignIn": "ลงชื่อเข้าใช้แทน",
-  "mcp.connect.keyDescription": "วางข้อมูลรับรองจากบัญชี {name} ของคุณ OpenBot จะใช้เชื่อมต่อและเก็บไว้บน {host}",
+  "mcp.connect.keyDescription": "วางข้อมูลรับรองสำหรับ {name} OpenBot จะใช้เชื่อมต่อและเก็บไว้บน {host}",
   "mcp.connect.thisComputer": "คอมพิวเตอร์เครื่องนี้",
   "mcp.connect.noCredentialDescription": "{name} ไม่ต้องใช้ข้อมูลรับรอง OpenBot จะเชื่อมต่อหนึ่งครั้งเพื่อดูว่ามีเครื่องมือใดบ้าง",
   "mcp.connect.connect": "เชื่อมต่อ",
@@ -23,9 +23,11 @@ export const messages = {
   "mcp.signIn.description": "ลงชื่อเข้าใช้บัญชี {name} ของคุณ OpenBot จะได้รับเครื่องมือที่บัญชีนั้นเข้าถึงได้ โดยไม่ได้รับรหัสผ่าน",
   "mcp.signIn.waiting": "กำลังรอเบราว์เซอร์…",
   "mcp.signIn.continue": "ไปที่ {name}",
+  "mcp.signIn.connectAgain": "เชื่อมต่ออีกครั้ง",
   "mcp.signIn.pageDescription": "หน้านี้เปิดอยู่ในเบราว์เซอร์บน {host} ลงชื่อเข้าใช้ที่นี่",
   "mcp.signIn.copyHint": "หากหน้าไม่โหลด ให้คัดลอกลิงก์แล้วเปิดในเบราว์เซอร์อื่น",
   "mcp.signIn.copyLink": "คัดลอกลิงก์",
+  "mcp.signIn.otherDevice": "ลงชื่อเข้าใช้บนอุปกรณ์อื่นแล้วใช่ไหม",
   "mcp.signIn.pasteHint": "หากลงชื่อเข้าใช้บนอุปกรณ์อื่น ให้คัดลอกที่อยู่ที่เบราว์เซอร์ของอุปกรณ์นั้นแสดงในตอนท้าย แล้ววางที่นี่",
   "mcp.test.connected": { other: "เชื่อมต่อแล้ว · {count} เครื่องมือ" },
   "mcp.test.noTools": "เชื่อมต่อแล้ว แต่เซิร์ฟเวอร์ไม่มีเครื่องมือ ตรวจสอบว่าเปิดเครื่องมือใดไว้ในการตั้งค่าของบริการนั้น แล้วทดสอบอีกครั้ง",
@@ -102,8 +104,13 @@ export const messages = {
   "mcp.panel.useAddress": "ใช้ที่อยู่นี้",
   "mcp.panel.signInTo": "ลงชื่อเข้าใช้ {name}",
   "mcp.panel.noSignInNeeded": "{name} ไม่ต้องลงชื่อเข้าใช้ ใช้งานได้เลย",
+  "mcp.panel.signInAppNeeded":
+    "เซิร์ฟเวอร์ลงชื่อเข้าใช้ลงทะเบียน OpenBot เป็นแอปไม่ได้ หากต้องการลงชื่อเข้าใช้ ให้เพิ่มแอปลงชื่อเข้าใช้ในส่วนแอปลงชื่อเข้าใช้",
+  "mcp.panel.signInAppNeededTools": {
+    other:
+      "เซิร์ฟเวอร์ตอบกลับและมีเครื่องมือ {count} รายการ เซิร์ฟเวอร์ลงชื่อเข้าใช้ลงทะเบียน OpenBot เป็นแอปไม่ได้ หากต้องการลงชื่อเข้าใช้ ให้เพิ่มแอปลงชื่อเข้าใช้ในส่วนแอปลงชื่อเข้าใช้",
+  },
   "mcp.panel.signInWaiting": { other: "ลงชื่อเข้าใช้ในเบราว์เซอร์ให้เสร็จ OpenBot จะหยุดรอหลังจาก {count} นาที" },
-  "mcp.panel.signInWaitingOn": { other: "กำลังเปิดหน้าลงชื่อเข้าใช้บน {host} OpenBot จะหยุดรอหลังจาก {count} นาที" },
   "mcp.panel.addSignInApp": "เพิ่มแอปลงชื่อเข้าใช้",
   "mcp.panel.appTitle": "แอปลงชื่อเข้าใช้",
   "mcp.panel.appDescription":

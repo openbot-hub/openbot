@@ -9,8 +9,7 @@ export const messages = {
   "mcp.connect.getKey": "키 발급받기",
   "mcp.connect.useKey": "대신 API 키 사용",
   "mcp.connect.useSignIn": "대신 로그인",
-  "mcp.connect.keyDescription":
-    "{name} 계정의 인증 정보를 붙여넣으세요. OpenBot이 이 정보로 연결하고 {host}에 보관해요.",
+  "mcp.connect.keyDescription": "{name}용 인증 정보를 붙여넣으세요. OpenBot이 이 정보로 연결하고 {host}에 보관해요.",
   "mcp.connect.thisComputer": "이 컴퓨터",
   "mcp.connect.noCredentialDescription":
     "{name}은(는) 인증 정보가 필요 없어요. OpenBot이 한 번 연결해 제공하는 도구를 확인해요.",
@@ -27,9 +26,11 @@ export const messages = {
     "{name} 계정에 로그인하세요. OpenBot은 해당 계정이 접근할 수 있는 도구를 사용하며, 비밀번호는 받지 않아요.",
   "mcp.signIn.waiting": "브라우저를 기다리는 중…",
   "mcp.signIn.continue": "{name}(으)로 계속",
+  "mcp.signIn.connectAgain": "다시 연결",
   "mcp.signIn.pageDescription": "이 페이지는 {host}의 브라우저에서 열려 있어요. 여기에서 로그인하세요.",
   "mcp.signIn.copyHint": "페이지가 열리지 않으면 링크를 복사해 다른 브라우저에서 여세요.",
   "mcp.signIn.copyLink": "링크 복사",
+  "mcp.signIn.otherDevice": "다른 기기에서 로그인했나요?",
   "mcp.signIn.pasteHint":
     "다른 기기에서 로그인했다면 마지막에 그 브라우저에 표시된 주소를 복사해 여기에 붙여 넣으세요.",
   "mcp.test.connected": { other: "연결됨 · 도구 {count}개" },
@@ -109,11 +110,14 @@ export const messages = {
   "mcp.panel.useAddress": "이 주소 사용",
   "mcp.panel.signInTo": "{name}에 로그인",
   "mcp.panel.noSignInNeeded": "{name}은(는) 로그인이 필요 없어요. 지금 그대로 작동해요.",
+  "mcp.panel.signInAppNeeded":
+    "로그인 서버가 OpenBot을 앱으로 등록할 수 없어요. 로그인하려면 로그인 앱 섹션에서 로그인 앱을 추가하세요.",
+  "mcp.panel.signInAppNeededTools": {
+    other:
+      "서버가 응답하고 도구가 {count}개 있어요. 로그인 서버가 OpenBot을 앱으로 등록할 수 없어요. 로그인하려면 로그인 앱 섹션에서 로그인 앱을 추가하세요.",
+  },
   "mcp.panel.signInWaiting": {
     other: "브라우저에서 로그인을 완료하세요. OpenBot은 {count}분 후 대기를 중지해요.",
-  },
-  "mcp.panel.signInWaitingOn": {
-    other: "{host}에서 로그인 페이지를 여는 중이에요. OpenBot은 {count}분 후 대기를 중지해요.",
   },
   "mcp.panel.addSignInApp": "로그인 앱 추가",
   "mcp.panel.appTitle": "로그인 앱",

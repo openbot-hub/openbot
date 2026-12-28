@@ -133,6 +133,9 @@ export const messages = {
   "provider.picker.customCounts": "{endpoints} · {agents}",
   "provider.picker.agentModel": "Ajanın modeli",
   "provider.picker.model": "Model",
+  "provider.picker.threadModel": "Mesaj dizisi modeli",
+  "provider.picker.threadOnly": "Yalnızca bu mesaj dizisi",
+  "provider.picker.sameAsAgent": "Ajanla aynı",
   "provider.picker.title": "Ajan için model seçin",
   "provider.picker.providers": "Model sağlayıcılar",
   "provider.picker.downloading": "İndiriliyor %{percent}",
@@ -282,7 +285,6 @@ export const messages = {
   "provider.account.moreActions": "{name} için diğer eylemler",
   "provider.account.renameLabel": "{name} adı",
   "provider.account.signInAgain": "Tekrar oturum aç",
-  "provider.account.cancelSignIn": "Oturum açmayı iptal et",
   "provider.account.finishSignIn": "Oturum açma işlemini tarayıcıda tamamlayın.",
   "provider.account.remove": "Hesabı kaldır",
   "provider.account.disconnect": "Bağlantıyı kes",
@@ -417,8 +419,7 @@ export const messages = {
   "provider.settings.deleteTitle": "{name} sil",
   "provider.settings.deleteOn":
     "{name} kapatılır ve OpenBot'un indirdiği CLI silinir. Hesaplar, oturumlar ve ajanlar kalır.",
-  "provider.settings.deleteOff":
-    "OpenBot'un {name} için indirdiği CLI silinir ({size}). Hesaplar, oturumlar ve ajanlar kalır.",
+  "provider.settings.deleteOff": "OpenBot'un indirdiği CLI silinir ({size}). Hesaplar, oturumlar ve ajanlar kalır.",
   "provider.settings.removeDownloadFailed": "İndirme kaldırılamadı.",
   "provider.settings.disconnectLocalOnly":
     "OpenBot bu bilgisayarda {provider} oturumunu kapatır. Terminalindeki {provider} CLI kendi oturumunu korur.",

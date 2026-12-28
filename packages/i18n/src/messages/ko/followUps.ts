@@ -83,7 +83,7 @@ export const messages = {
   "followUps.approvalUnconfirmed": "기한 내에 {person} 님이 ‘{subject}’을(를) 승인했는지 확인하지 못했습니다.",
   "followUps.next": "다음 확인 {time}",
   "followUps.watchAgain": "다시 추적",
-  "followUps.pending": "검토 대기 중 · {total}",
+  "followUps.pending": "에이전트가 확인할 메시지 · {total}",
   "followUps.provider": "모델이 검토를 완료하지 못했어요. OpenBot이 나중에 다시 시도해요.",
   "followUps.capacity": "사용 가능한 에이전트를 기다리고 있어요.",
   "followUps.budget": "하루 검토 한도에 도달했어요. 내일 다시 확인해요.",
@@ -155,6 +155,7 @@ export const messages = {
   "followUps.reserveUnknown":
     "제공자가 남은 사용량을 알려 주지 않습니다. 확인을 허용하려면 예비 사용량을 0%로 설정하세요.",
   "followUps.modelPause": "확인을 재개하려면 에이전트와 모델을 다시 선택하세요.",
+  "followUps.selectAgain": "다시 선택하세요",
   "followUps.reviewFailed": "모델에서 확인을 완료하지 못했습니다.",
   "followUps.conflict": "일정 충돌",
   "followUps.conflictTiming": "약속 시간은 {meeting}이고 도착 시간은 {arrival}이에요.",

@@ -1,4 +1,3 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { GlassView } from "expo-glass-effect";
 import { Typography } from "heroui-native";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
@@ -176,18 +175,18 @@ export function ChatAttachmentPanel({
   const cameraWidth = Math.min(440, safeWidth - BAR_INSET * 2);
   const [keyboardInset] = useState(() => Math.max(0, (Keyboard.metrics()?.height ?? 0) - keyboardOffset));
   const rowCount = 3 + (onUseSkill ? 1 : 0) + (context ? 1 : 0);
-  const roomTop = height - insets.top - keyboardInset - CAMERA_TOP_GAP;
-  const openBottom = Math.max(
-    anchor.bottom,
-    Math.min(
-      anchor.barTop + MENU_GAP,
-      roomTop - Math.max(MIN_CAMERA_HEIGHT, optionsHeight(rowCount, Boolean(context))),
-    ),
-  );
-  const rise = openBottom - anchor.bottom;
+  const roomTop = height - insets.top - CAMERA_TOP_GAP;
+  const bottomWithin = (top: number) =>
+    Math.max(
+      anchor.bottom,
+      Math.min(anchor.barTop + MENU_GAP, top - Math.max(MIN_CAMERA_HEIGHT, optionsHeight(rowCount, Boolean(context)))),
+    );
+  const optionsRise = bottomWithin(roomTop - keyboardInset) - anchor.bottom;
+  const cameraBottom = bottomWithin(roomTop);
+  const cameraRise = cameraBottom - anchor.bottom;
   const cameraMaxHeight = Math.max(
-    Math.min(MIN_CAMERA_HEIGHT, roomTop - openBottom),
-    roomTop - NATIVE_BAR_HEIGHT - openBottom,
+    Math.min(MIN_CAMERA_HEIGHT, roomTop - cameraBottom),
+    roomTop - NATIVE_BAR_HEIGHT - cameraBottom,
   );
   const cameraMinHeight = Math.min(MIN_RESIZED_CAMERA_HEIGHT, cameraMaxHeight);
   const [cameraInitialHeight] = useState(() =>
@@ -270,7 +269,7 @@ export function ChatAttachmentPanel({
       opacity: liquidGlassAvailable ? 1 : interpolate(presented, [0, 0.35], [0, 1], Extrapolation.CLAMP),
       transform: [
         { translateX: END_X * presented * (optionsShift + (cameraShift - optionsShift) * shape) },
-        { translateY: -rise },
+        { translateY: -(optionsRise + (cameraRise - optionsRise) * shape) },
       ],
     };
   });
@@ -293,6 +292,7 @@ export function ChatAttachmentPanel({
       dismiss();
       return;
     }
+    Keyboard.dismiss();
     setMode("camera");
     morph.set(withSpring(1, MORPH));
   }
@@ -465,7 +465,7 @@ export function ChatAttachmentPanel({
                 }}
                 onScanPagesChange={keepScannedPages}
                 restoredPages={scannedPages.current}
-                pageRoom={INPUT_LIMITS.attachments - attachments.items.length}
+                pageRoom={attachments.limit() - attachments.items.length}
               />
             ) : null}
           </Animated.View>

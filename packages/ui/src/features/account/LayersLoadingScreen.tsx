@@ -3,7 +3,8 @@ import { stillFacesEnabled } from "../../document-rendering";
 import { useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import type { AppLoadingScreenProps } from "./AppLoadingScreen";
-import { LAND_MS, type LayersMotion, RISE_MS, sameMarks, startLayers } from "./layers-motion";
+import { RISE_MS } from "./layers-frame";
+import { LAND_MS, type LayersMotion, sameMarks, startLayers } from "./layers-motion";
 import { takeLayersSeat } from "./layers-run";
 import type { AppWindowView, FoundWindow, WindowDrawing } from "./window-drawing";
 
@@ -120,7 +121,17 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
       const drawn = seat.drawing.sheets.filter((other) => other.name === sheet.name)[nth];
       return drawn && !sameMarks(drawn.marks, sheet.marks);
     });
-    await Promise.race([view.drawPictures({ ...found, sheets: changed }), wait(PICTURES_LIMIT_MS)]);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), PICTURES_LIMIT_MS);
+    try {
+      await Promise.race([
+        view.drawPictures({ ...found, sheets: changed }, controller.signal),
+        wait(PICTURES_LIMIT_MS),
+      ]);
+    } finally {
+      window.clearTimeout(timer);
+      controller.abort();
+    }
     keepPictures(seat.drawing, found);
     return found;
   }

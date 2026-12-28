@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { existsSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -13,7 +15,9 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { ProviderSignInError } from "../src/backend/provider-client-effects";
 import { BUILT_IN_PROVIDER_DRIVERS, NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
-import { completeLines } from "./complete-lines";
+import { isProcessAlive } from "./dev-automation/registry-files";
+import { readJsonl } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-accounts-e2e");
 const SAVED_KEY = "fake-gemini-key-for-the-first-account";
@@ -80,6 +84,15 @@ log({
   wsl: process.env.WSL_DISTRO_NAME ?? null,
   tokenAtStart: token !== null && fs.existsSync(token),
 });
+if (process.argv.includes("--login")) {
+  process.stdout.write("Open this page to sign in:" + NL + "${GOOGLE_PAGE}" + NL + "Paste the authorization code:" + NL);
+  process.stdin.once("data", () => {
+    fs.mkdirSync(path.dirname(token), { recursive: true });
+    fs.writeFileSync(token, JSON.stringify({ token: { access_token: "code", refresh_token: "code" }, auth_method: "consumer" }));
+    process.exit(0);
+  });
+  return;
+}
 let keyAuthenticated = false;
 const listsAllModels =
   !fs.existsSync(process.env.FAKE_AGY_FULL_HOMES) ||
@@ -114,6 +127,13 @@ function handle(message) {
         return write({ id: message.id, result: {} });
       }
       if (!token || !openPage(message.id)) return;
+      if (fs.existsSync(process.env.FAKE_AGY_SIGN_IN_LOG)) {
+        const logs = path.join(home, appDataDir, "log");
+        fs.mkdirSync(logs, { recursive: true });
+        fs.writeFileSync(token, JSON.stringify({ token: { access_token: "refused", refresh_token: "refused" } }));
+        fs.writeFileSync(path.join(logs, "cli-" + process.pid + ".log"), fs.readFileSync(process.env.FAKE_AGY_SIGN_IN_LOG, "utf8") + NL);
+        return;
+      }
       const wait = setInterval(() => {
         if (!fs.existsSync(process.env.FAKE_AGY_APPROVE)) return;
         clearInterval(wait);
@@ -211,6 +231,7 @@ interface Report {
   pool?: { error: string; savedPoolIgnored: boolean; turnedOff: boolean };
   idleUsage?: { processesStarted: number };
   idleReset?: { resetPassed: boolean; usageReads: number; processesStarted: number; freshReading: boolean };
+  idleAsked?: Record<"soon" | "polled" | "asked", number> & { failed: boolean; processesStarted: number };
   idleVerify?: Record<
     "unverified" | "waiting" | "verified",
     { sent: number; reading: boolean; verifyAccount: boolean }
@@ -219,6 +240,7 @@ interface Report {
     "afterReconnect" | "offline" | "recovered",
     { sent: number; reading: boolean; verifyAccount: boolean; failed: boolean }
   >;
+  signInAfterExit?: { joinsWithSameEnvironment: boolean; joinsWithChangedEnvironment: boolean };
   busyReconnect?: { error: string; loggedOut: boolean; agentProcessKept: boolean };
   reconnect?: { logoutFirst: boolean; agentProcessStopped: boolean; accountState: string | undefined };
   remove?: { folderLeft: boolean; rows: number };
@@ -246,8 +268,47 @@ interface Report {
     keyChecks: string[];
     removed: { key: string | null; rows: number };
   };
+  refusedNewAccount?: RefusedNewAccount;
   updateWithoutModels?: Record<string, UpdateWithoutModels>;
   shortGoogleFailure?: ShortFailure;
+}
+
+type RefusedRow = Pick<ProviderAccountStatus, "state" | "message"> | null;
+
+interface RefusedNewAccount {
+  error: string | null;
+  added: RefusedRow;
+  tokenLeft: boolean;
+  afterLaterCheck: RefusedRow;
+  afterSecondRefusal: RefusedRow;
+  sameRowAfterSecondRefusal: boolean;
+  afterRetry: RefusedRow;
+  tokenLeftAfterRetry: boolean;
+  afterRetryAndLaterCheck: RefusedRow;
+  networkError: string | null;
+  afterNetworkFailure: RefusedRow;
+  afterCancel: RefusedRow;
+  stored: number[];
+  geminiAfterSignOut: string | undefined;
+  afterGoodSignIn: RefusedRow;
+  storedAfterRemoval: number;
+  afterCanceledRetry: RefusedRow;
+  codeSignInError: string | null | undefined;
+  afterCodeSignIn: RefusedRow;
+  tokenLeftAfterCodeSignIn: boolean;
+  afterAppRestart: RefusedAfterAppRestart;
+}
+
+interface RefusedAfterAppRestart {
+  firstStart: string | undefined;
+  firstAccount: string | undefined;
+  row: RefusedRow;
+  afterRetry: RefusedRow;
+  tokenLeftAfterRetry: boolean;
+  sameRowAfterNextRefusal: boolean;
+  stored: number;
+  geminiAfterSignOut: string | undefined;
+  savedAfterGoodSignIn: string | undefined;
 }
 
 interface UpdateWithoutModels {
@@ -278,6 +339,7 @@ const verifyFlag = join(root, "verify");
 const offlineFlag = join(root, "offline");
 const fullHomes = join(root, "full-homes.json");
 const withoutModels = join(root, "without-models.json");
+const signInLog = join(root, "sign-in-log");
 const defaultHome = join(root, "default-gemini");
 const defaultData = join(defaultHome, "antigravity-acp");
 const report: Report = { passed: false };
@@ -290,6 +352,7 @@ process.env.FAKE_AGY_OFFLINE = offlineFlag;
 process.env.FAKE_AGY_FULL_HOMES = fullHomes;
 process.env.FAKE_AGY_FREE_HOME = defaultHome;
 process.env.FAKE_AGY_WITHOUT_MODELS = withoutModels;
+process.env.FAKE_AGY_SIGN_IN_LOG = signInLog;
 process.env.GEMINI_HOME = defaultHome;
 delete process.env.OPENBOT_ANTIGRAVITY_PATH;
 
@@ -311,36 +374,8 @@ globalThis.fetch = Object.assign(
   { preconnect: sendRequest.preconnect },
 );
 
-async function entries(): Promise<LogEntry[]> {
-  const text = await readFile(log, "utf8").catch(() => "");
-  return completeLines(text)
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-}
-
-async function exists(path: string): Promise<boolean> {
-  return stat(path).then(
-    () => true,
-    () => false,
-  );
-}
-
-function isRunning(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function until(what: string, done: () => Promise<boolean>): Promise<void> {
-  const deadline = Date.now() + 15_000;
-  while (!(await done())) {
-    assert.ok(Date.now() < deadline, `Timed out: ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-}
+const entries = () => readJsonl<LogEntry>(log);
+const until = (what: string, done: () => Promise<boolean>) => waitFor(what, done, 15_000, 50);
 
 async function cli(version: string): Promise<string> {
   const executable = join(root, "antigravity", version, "bin", "antigravity");
@@ -422,6 +457,15 @@ function createRuntime(
 
 function accountRows(runtime: ProviderRuntime): ProviderAccountStatus[] | undefined {
   return runtime.status().providers?.find((row) => row.id === "antigravity")?.accounts;
+}
+
+async function exitUntilStopped(runtime: ProviderRuntime): Promise<void> {
+  while (runtime.status().phase !== "blocked") {
+    await until("the shared process", async () => runtime.currentClient("antigravity") !== null);
+    const shared = runtime.currentClient("antigravity");
+    assert.ok(shared instanceof EventEmitter);
+    shared.emit("exit", new Error("The shared process stopped."));
+  }
 }
 
 async function stop(runtime: ProviderRuntime): Promise<void> {
@@ -581,6 +625,26 @@ async function updateWithoutModels(
   }
 }
 
+async function joinsAfterSignIn(name: string, changesEnvironment: boolean): Promise<boolean> {
+  const { accounts, added } = await geminiFolders(name, { versions: [], log: "", addedAccount: true });
+  assert.ok(added);
+  const gemini = createRuntime(await cli("1.6.1"), accounts, null);
+  try {
+    const created = await runCauseEffect(
+      agents.createAgent({ name: `Agent ${name}`, description: "", avatarSeed: "exit", avatarHue: null }),
+    );
+    const agent = { ...created, provider: "antigravity" as const, providerAccountId: added.id };
+    await runCauseEffect(gemini.ensureAgentClient(agent));
+    await exitUntilStopped(gemini);
+    if (changesEnvironment) await runCauseEffect(gemini.reloadAgentEnvironment());
+    await runCauseEffect(gemini.connectProvider("antigravity", openPage));
+    await until("the sign-in after the exit", async () => gemini.currentClient("antigravity") !== null);
+    return gemini.agentClientCurrent(agent);
+  } finally {
+    await stop(gemini);
+  }
+}
+
 interface ShortFailure {
   ownAfterRestart: string | null;
   updateError: string | null;
@@ -657,6 +721,189 @@ async function openPage(url: string): Promise<void> {
   await writeFile(approve, "");
 }
 
+function signInLogLine(fields: string): string {
+  return `I1213 17:00:00.000000 1 auth.go:1] [auth-login] attempt=1 done auth_method=consumer ${fields} outcome=error`;
+}
+
+async function refusedAfterAppRestart(name: string): Promise<RefusedAfterAppRestart> {
+  const accounts = new ProviderAccountStore(join(root, `${name}-accounts.json`), join(root, `${name}-accounts`));
+  await runCauseEffect(accounts.load());
+  const [account] = accounts.list("antigravity");
+  assert.ok(account, "the refused account is saved");
+  const gemini = createRuntime(await cli("1.6.2"), accounts, null);
+  const provider = () => gemini.status().providers?.find((candidate) => candidate.id === "antigravity")?.state;
+  const row = (): RefusedRow => {
+    const added = accountRows(gemini)?.[1];
+    return added ? { state: added.state, message: added.message } : null;
+  };
+  const refuse = async (accountId: string | null) => {
+    await writeFile(
+      signInLog,
+      signInLogLine("error_kind=ineligible error_stage=validate failure_kind=verification_required"),
+    );
+    await Effect.runPromiseExit(gemini.signInProviderAccountOnHost("antigravity", accountId, openPage));
+    await rm(approve, { force: true });
+    await rm(signInLog, { force: true });
+  };
+  const ownToken = join(root, `${name}-gemini`, "antigravity-acp", TOKEN_FILE);
+  const savedToken = await readFile(ownToken, "utf8");
+  try {
+    await rm(ownToken);
+    await runCauseEffect(gemini.ensureProvider("antigravity").pipe(Effect.ignore));
+    const firstStart = provider();
+    await writeFile(ownToken, savedToken, { mode: 0o600 });
+    await until("the first account after a short failure at the start", async () => {
+      const own = accountRows(gemini)?.[0]?.state;
+      return own === "connected" && row()?.state === "signed-out";
+    }).catch(() => undefined);
+    const firstAccount = accountRows(gemini)?.[0]?.state;
+    const afterStart = row();
+    await refuse(account.id);
+    const afterRetry = row();
+    const tokenLeftAfterRetry = existsSync(join(accounts.home(account), "antigravity-acp", TOKEN_FILE));
+    await refuse(null);
+    const stored = accounts.list("antigravity");
+    await runCauseEffect(gemini.signOutProvider("antigravity"));
+    const geminiAfterSignOut = provider();
+    await runCauseEffect(gemini.connectProvider("antigravity", openPage));
+    await until("the first account to sign in again", async () => accountRows(gemini)?.[0]?.state === "connected");
+    await rm(approve, { force: true });
+    await rm(withoutModels, { force: true });
+    await runCauseEffect(gemini.signInProviderAccountOnHost("antigravity", account.id, openPage));
+    const file: { accounts: { refusedSignIn?: string }[] } = JSON.parse(
+      await readFile(join(root, `${name}-accounts.json`), "utf8"),
+    );
+    return {
+      firstStart,
+      firstAccount,
+      row: afterStart,
+      afterRetry,
+      tokenLeftAfterRetry,
+      sameRowAfterNextRefusal: stored[0]?.id === account.id,
+      stored: stored.length,
+      geminiAfterSignOut,
+      savedAfterGoodSignIn: file.accounts[0]?.refusedSignIn,
+    };
+  } finally {
+    await stop(gemini);
+  }
+}
+
+async function refusedNewAccount(): Promise<RefusedNewAccount> {
+  const { accounts } = await geminiFolders("refused-add", { versions: [], log: "", addedAccount: false });
+  const gemini = createRuntime(await cli("1.6.2"), accounts, null);
+  const realNow = Date.now;
+  let laterMs = 0;
+  Date.now = () => realNow() + laterMs;
+  const stored: number[] = [];
+  const row = (): RefusedRow => {
+    const added = accountRows(gemini)?.[1];
+    return added ? { state: added.state, message: added.message } : null;
+  };
+  const add = async (fields: string | null, accountId: string | null = null) => {
+    if (fields) await writeFile(signInLog, signInLogLine(fields));
+    else await rm(signInLog, { force: true });
+    const error = failureText(
+      await Effect.runPromiseExit(gemini.signInProviderAccountOnHost("antigravity", accountId, openPage)),
+    );
+    await rm(approve, { force: true });
+    stored.push(accounts.list("antigravity").length);
+    return error;
+  };
+  const refusedRow = () => {
+    const [account] = accounts.list("antigravity");
+    assert.ok(account, "the refused account stays in the list");
+    return account;
+  };
+  const laterCheck = async () => {
+    const home = accounts.home(refusedRow());
+    const starts = async () =>
+      (await entries()).filter((entry) => entry.home === home && entry.event === "start").length;
+    const before = await starts();
+    laterMs += 6 * 60_000;
+    await runCauseEffect(gemini.restartProviderWhenIdle("antigravity"));
+    await until("the later account check", async () => (await starts()) > before && row()?.state === "signed-out");
+    return row();
+  };
+  try {
+    await runCauseEffect(gemini.ensureProvider("antigravity"));
+    const error = await add("error_kind=ineligible error_stage=validate failure_kind=ineligible");
+    const added = row();
+    const first = refusedRow();
+    const tokenLeft = existsSync(join(accounts.home(first), "antigravity-acp", TOKEN_FILE));
+    const afterLaterCheck = await laterCheck();
+    await add("error_kind=ineligible error_stage=validate failure_kind=verification_required");
+    const afterSecondRefusal = row();
+    const sameRowAfterSecondRefusal = refusedRow().id === first.id;
+    await add("error_kind=other error_stage=validate failure_kind=tos_violation", first.id);
+    const afterRetry = row();
+    const tokenLeftAfterRetry = existsSync(join(accounts.home(first), "antigravity-acp", TOKEN_FILE));
+    const afterRetryAndLaterCheck = await laterCheck();
+    await rm(signInLog, { force: true });
+    await runCauseEffect(gemini.connectProviderAccount("antigravity", first.id, () => Promise.resolve()));
+    await runCauseEffect(gemini.cancelProviderAccountSignIn("antigravity", first.id));
+    const afterCanceledRetry = row();
+    const networkError = await add("error_kind=net_error error_stage=load_code_assist");
+    const afterNetworkFailure = row();
+    await rm(signInLog, { force: true });
+    await runCauseEffect(gemini.connectProviderAccount("antigravity", null, () => Promise.resolve()));
+    const canceled = accounts.list("antigravity").at(-1);
+    assert.ok(canceled && canceled.id !== first.id);
+    await runCauseEffect(gemini.cancelProviderAccountSignIn("antigravity", canceled.id));
+    const afterCancel = row();
+    stored.push(accounts.list("antigravity").length);
+    await runCauseEffect(gemini.signOutProvider("antigravity"));
+    const geminiAfterSignOut = gemini.status().providers?.find((provider) => provider.id === "antigravity")?.state;
+    await runCauseEffect(gemini.connectProvider("antigravity", openPage));
+    await until("the first account to sign in again", async () => accountRows(gemini)?.[0]?.state === "connected");
+    await rm(approve, { force: true });
+    assert.equal(await add(null, first.id), null);
+    const afterGoodSignIn = row();
+    await runCauseEffect(gemini.removeProviderAccount("antigravity", first.id));
+    const storedAfterRemoval = accounts.list("antigravity").length;
+    laterMs = 0;
+    const code = await runCauseEffect(gemini.startProviderAccountCodeLogin("antigravity", null));
+    const codeHome = accounts.home(refusedRow());
+    await writeFile(withoutModels, JSON.stringify({ home: codeHome, versions: ["1.6.2"], log: REFUSED_LOG }));
+    gemini.submitProviderAccountCodeLogin("antigravity", code.accountId, "4/fake-code");
+    const codeResult = () => gemini.providerAccountCodeLoginStatus("antigravity", code.accountId).result;
+    await until("the code sign-in to end", async () => codeResult() !== null);
+    const codeSignInError = codeResult()?.error;
+    const afterCodeSignIn = row();
+    const tokenLeftAfterCodeSignIn = existsSync(join(codeHome, "antigravity-acp", TOKEN_FILE));
+    await stop(gemini);
+    return {
+      error,
+      added,
+      tokenLeft,
+      afterLaterCheck,
+      afterSecondRefusal,
+      sameRowAfterSecondRefusal,
+      afterRetry,
+      tokenLeftAfterRetry,
+      afterRetryAndLaterCheck,
+      networkError,
+      afterNetworkFailure,
+      afterCancel,
+      stored,
+      geminiAfterSignOut,
+      afterGoodSignIn,
+      storedAfterRemoval,
+      afterCanceledRetry,
+      codeSignInError,
+      afterCodeSignIn,
+      tokenLeftAfterCodeSignIn,
+      afterAppRestart: await refusedAfterAppRestart("refused-add"),
+    };
+  } finally {
+    Date.now = realNow;
+    await rm(withoutModels, { force: true });
+    await rm(signInLog, { force: true });
+    await rm(approve, { force: true });
+    await stop(gemini);
+  }
+}
+
 function startedIn(entry: LogEntry, home: string): boolean {
   const geminiDir = entry.argv?.find((arg) => arg.startsWith("--gemini-dir="))?.slice("--gemini-dir=".length);
   return (
@@ -679,8 +926,7 @@ try {
   assert.equal(runtime.status().providers?.find((row) => row.id === "antigravity")?.state, "available");
   const oldExit = await Effect.runPromiseExit(runtime.connectProviderAccount("antigravity", null, openPage));
   assert.ok(Exit.isFailure(oldExit));
-  const oldError = Cause.squash(oldExit.cause);
-  const connectError = oldError instanceof Error && oldError.cause instanceof Error ? oldError.cause.message : "";
+  const connectError = failureText(oldExit) ?? "";
   report.oldRuntime = { accounts: accountRows(runtime) !== undefined, connectError };
   assert.equal(report.oldRuntime.accounts, false);
   assert.equal(connectError, sourceText("error.provider.accountsUnsupported", { provider: "Gemini" }));
@@ -694,7 +940,7 @@ try {
     refreshTokenKept: importedToken.token?.refresh_token === "first-account",
     accessToken: importedToken.token?.access_token,
     authState: JSON.parse(await readFile(join(defaultData, "cache", "acp-auth-state.json"), "utf8")),
-    marker: await exists(join(defaultData, MARKER)),
+    marker: existsSync(join(defaultData, MARKER)),
     legacyKept: (await readFile(join(defaultData, LEGACY_TOKEN_FILE), "utf8")) === defaultLegacy,
   };
   assert.equal(report.tokenImport.tokenAtFirstStart, true, "the copy is made before the CLI starts");
@@ -721,7 +967,7 @@ try {
   const [account] = store.list("antigravity");
   assert.ok(account);
   const accountHome = store.home(account);
-  const tokenInAccount = await exists(join(accountHome, "antigravity-acp", TOKEN_FILE));
+  const tokenInAccount = existsSync(join(accountHome, "antigravity-acp", TOKEN_FILE));
   report.signIn = { pageOpened: [...pageOpened], accountState: accountRows(runtime)?.[1]?.state, tokenInAccount };
   assert.deepEqual(pageOpened, [GOOGLE_PAGE_WITH_CHOOSER], "Google shows the account chooser for a new account");
   assert.equal(report.signIn.accountState, "connected");
@@ -800,12 +1046,11 @@ try {
   );
 
   const poolExit = await Effect.runPromiseExit(runtime.setProviderAccountPool("antigravity", true, []));
-  const poolError = Exit.isFailure(poolExit) ? Cause.squash(poolExit.cause) : null;
   await runCauseEffect(store.setPool("antigravity", { leftOut: [] }));
   const savedPoolIgnored = runtime.accountPool("antigravity") === null;
   await runCauseEffect(runtime.setProviderAccountPool("antigravity", false, []));
   report.pool = {
-    error: poolError instanceof Error && poolError.cause instanceof Error ? poolError.cause.message : "",
+    error: failureText(poolExit) ?? "",
     savedPoolIgnored,
     turnedOff: store.pool("antigravity") === null,
   };
@@ -819,18 +1064,17 @@ try {
   );
   const agent = { ...created, provider: "antigravity" as const, providerAccountId: account.id };
   await runCauseEffect(runtime.ensureAgentClient(agent));
-  assert.ok(runtime.runsOnOwnProcess(agent.id), "the agent runs on the account's own process");
+  assert.ok(runtime.runsOnOwnProcess(agent), "the agent runs on the account's own process");
   await rm(log, { force: true });
   busyAgents.add(agent.id);
   const busyExit = await Effect.runPromiseExit(
     runtime.signInProviderAccountOnHost("antigravity", account.id, openPage),
   );
   busyAgents.delete(agent.id);
-  const busyError = Exit.isFailure(busyExit) ? Cause.squash(busyExit.cause) : null;
   report.busyReconnect = {
-    error: busyError instanceof Error && busyError.cause instanceof Error ? busyError.cause.message : "",
+    error: failureText(busyExit) ?? "",
     loggedOut: (await entries()).some((entry) => entry.event === "logout"),
-    agentProcessKept: runtime.runsOnOwnProcess(agent.id),
+    agentProcessKept: runtime.runsOnOwnProcess(agent),
   };
   assert.equal(report.busyReconnect.error, sourceText("error.provider.cliBusyReconnect", { provider: "Gemini" }));
   assert.equal(report.busyReconnect.loggedOut, false);
@@ -843,7 +1087,7 @@ try {
   );
   report.reconnect = {
     logoutFirst: reconnect[0]?.event === "logout" && reconnect[1]?.methodId === "oauth-personal",
-    agentProcessStopped: !runtime.runsOnOwnProcess(agent.id),
+    agentProcessStopped: !runtime.runsOnOwnProcess(agent),
     accountState: accountRows(runtime)?.[1]?.state,
   };
   assert.ok(report.reconnect.logoutFirst);
@@ -899,6 +1143,24 @@ try {
   };
   Date.now = () => clockNow() + skewMs;
   try {
+    const accountReads = async () =>
+      (await entries()).filter((entry) => entry.event === "usage" && entry.target === accountToken).length;
+    const startsBeforeAsk = count(await entries(), "start");
+    const ask = async () => {
+      const before = await accountReads();
+      const { failedAccountIds } = await runCauseEffect(idleRuntime.readUsageNow("antigravity"));
+      return { sent: (await accountReads()) - before, failed: failedAccountIds.includes(account.id) };
+    };
+    const soon = await ask();
+    const polled = await readAfter(2);
+    const asked = await ask();
+    report.idleAsked = {
+      soon: soon.sent,
+      polled: polled.sent,
+      asked: asked.sent,
+      failed: asked.failed,
+      processesStarted: count(await entries(), "start") - startsBeforeAsk,
+    };
     await writeFile(verifyFlag, "");
     const unverified = await readAfter((Date.parse(FAR_RESET) - clockNow()) / 60_000 + 1);
     await rm(verifyFlag);
@@ -908,6 +1170,11 @@ try {
   } finally {
     Date.now = clockNow;
   }
+  assert.deepEqual(
+    report.idleAsked,
+    { soon: 0, polled: 0, asked: 1, failed: false, processesStarted: 0 },
+    "a refresh by the user reads the usage of an idle account again after a minute, a poll does not",
+  );
   assert.ok(report.idleVerify.unverified.verifyAccount, "an idle account shows that Google must verify it");
   assert.equal(report.idleVerify.waiting.sent, 0, "no read half a minute after the failed read");
   assert.equal(
@@ -946,7 +1213,7 @@ try {
   );
 
   await runCauseEffect(runtime.removeProviderAccount("antigravity", account.id));
-  report.remove = { folderLeft: await exists(accountHome), rows: accountRows(runtime)?.length ?? 0 };
+  report.remove = { folderLeft: existsSync(accountHome), rows: accountRows(runtime)?.length ?? 0 };
   assert.equal(report.remove.folderLeft, false);
   assert.equal(report.remove.rows, 1);
 
@@ -993,7 +1260,9 @@ try {
   const pidsIn = async (home: string) =>
     new Set((await entries()).filter((entry) => entry.home === home).map((entry) => entry.pid));
   await until("the account checks to end", async () =>
-    [...(await pidsIn(store.home(unread))), ...(await pidsIn(store.home(readAccount)))].every((pid) => !isRunning(pid)),
+    [...(await pidsIn(store.home(unread))), ...(await pidsIn(store.home(readAccount)))].every(
+      (pid) => !isProcessAlive(pid),
+    ),
   );
   const afterShortCheck = ownModels(unread.id);
   await writeFile(fullHomes, JSON.stringify([store.home(unread)]));
@@ -1042,7 +1311,7 @@ try {
     await until("the account check after a restart", async () => {
       const row = accountRows(accountsRuntime)?.find((entry) => entry.id === unread.id);
       const checks = (await entries()).filter((entry) => entry.home === store.home(unread) && entry.event === "start");
-      return row?.state === "connected" && checks.length > 0 && checks.every(({ pid }) => !isRunning(pid));
+      return row?.state === "connected" && checks.length > 0 && checks.every(({ pid }) => !isProcessAlive(pid));
     });
     await rm(log, { force: true });
     await startAgent("after-restart", unread.id);
@@ -1074,7 +1343,7 @@ try {
   const restart = (await entries()).find((entry) => entry.event === "start" && entry.home === defaultHome);
   report.noSecondImport = {
     tokenAtStart: restart?.tokenAtStart,
-    tokenFile: await exists(join(defaultData, TOKEN_FILE)),
+    tokenFile: existsSync(join(defaultData, TOKEN_FILE)),
     legacyUnchanged: (await readFile(join(defaultData, LEGACY_TOKEN_FILE), "utf8")) === defaultLegacy,
   };
   assert.equal(report.noSecondImport.tokenAtStart, false, "the process started");
@@ -1091,8 +1360,8 @@ try {
   runtime = createRuntime(await cli("1.5.4"), store);
   await runCauseEffect(runtime.ensureProvider("antigravity"));
   report.otherSignIn = {
-    tokenFile: await exists(join(keyData, TOKEN_FILE)),
-    marker: await exists(join(keyData, MARKER)),
+    tokenFile: existsSync(join(keyData, TOKEN_FILE)),
+    marker: existsSync(join(keyData, MARKER)),
     legacyUnchanged: (await readFile(join(keyData, LEGACY_TOKEN_FILE), "utf8")) === keyLegacy,
     started: (await entries()).some((entry) => entry.event === "start" && startedIn(entry, keyHome)),
   };
@@ -1124,10 +1393,9 @@ try {
   await writeFile(join(sameData, TOKEN_FILE), ownToken(SAME_EMAIL), { mode: 0o600 });
   const sameExit = await Effect.runPromiseExit(runtime.signInProviderAccountOnHost("antigravity", null, openPage));
   delete process.env.FAKE_AGY_EMAIL;
-  const sameError = Exit.isFailure(sameExit) ? Cause.squash(sameExit.cause) : null;
   report.sameLogin = {
     ownEmailAtStart,
-    error: sameError instanceof Error && sameError.cause instanceof Error ? sameError.cause.message : "",
+    error: failureText(sameExit) ?? "",
     stored: sameStore.list("antigravity").length,
     rows: accountRows(runtime)?.length ?? 0,
   };
@@ -1138,7 +1406,6 @@ try {
 
   await rm(log, { force: true });
   const refusedExit = await Effect.runPromiseExit(runtime.connectProviderAccountKey("antigravity", null, REFUSED_KEY));
-  const refusedError = Exit.isFailure(refusedExit) ? Cause.squash(refusedExit.cause) : null;
   const storedAfterRefused = sameStore.list("antigravity").length;
   await runCauseEffect(runtime.connectProviderAccountKey("antigravity", null, ACCOUNT_KEY));
   const [keyAccount] = sameStore.list("antigravity");
@@ -1149,7 +1416,7 @@ try {
   const keyAccountRow = accountRows(runtime)?.find((row) => row.id === keyAccount.id);
   await runCauseEffect(runtime.removeProviderAccount("antigravity", keyAccount.id));
   report.keyAccount = {
-    refused: refusedError instanceof Error && refusedError.cause instanceof Error ? refusedError.cause.message : "",
+    refused: failureText(refusedExit) ?? "",
     storedAfterRefused,
     row: keyAccountRow,
     accountProcesses: keyAccountProcesses.length,
@@ -1178,6 +1445,53 @@ try {
   assert.deepEqual(report.keyAccount.removed, { key: null, rows: 1 });
   await stop(runtime);
   runtime = undefined;
+
+  report.refusedNewAccount = await refusedNewAccount();
+  const refusedSignIn = {
+    state: "signed-out",
+    message: sourceText("error.provider.geminiSignInAccountRefused"),
+  } as const;
+  const refusedAfterCode = {
+    state: "signed-out",
+    message: sourceText("error.provider.geminiModelsAccountRefused"),
+  } as const;
+  assert.deepEqual(
+    report.refusedNewAccount,
+    {
+      error: refusedSignIn.message,
+      added: refusedSignIn,
+      tokenLeft: false,
+      afterLaterCheck: refusedSignIn,
+      afterSecondRefusal: { state: "signed-out", message: sourceText("error.provider.geminiSignInVerifyAccount") },
+      sameRowAfterSecondRefusal: true,
+      afterRetry: refusedSignIn,
+      tokenLeftAfterRetry: false,
+      afterRetryAndLaterCheck: refusedSignIn,
+      networkError: sourceText("error.provider.geminiSignInGoogleUnreachable"),
+      afterNetworkFailure: refusedSignIn,
+      afterCancel: refusedSignIn,
+      stored: [1, 1, 1, 1, 1, 1],
+      geminiAfterSignOut: "sign-in-required",
+      afterGoodSignIn: { state: "connected", message: null },
+      storedAfterRemoval: 0,
+      afterCanceledRetry: refusedSignIn,
+      codeSignInError: refusedAfterCode.message,
+      afterCodeSignIn: refusedAfterCode,
+      tokenLeftAfterCodeSignIn: false,
+      afterAppRestart: {
+        firstStart: "sign-in-required",
+        firstAccount: "connected",
+        row: refusedAfterCode,
+        afterRetry: { state: "signed-out", message: sourceText("error.provider.geminiSignInVerifyAccount") },
+        tokenLeftAfterRetry: false,
+        sameRowAfterNextRefusal: true,
+        stored: 1,
+        geminiAfterSignOut: "sign-in-required",
+        savedAfterGoodSignIn: undefined,
+      },
+    },
+    "a new account that Google refuses stays in the list with the reason",
+  );
 
   const both = ["1.6.1", "1.6.2"];
   const refused = sourceText("error.provider.geminiModelsAccountRefused");
@@ -1255,6 +1569,17 @@ try {
     ownAgentAfterAccess: null,
   });
   const noModels = sourceText("error.provider.geminiNoModels");
+  report.signInAfterExit = {
+    joinsWithSameEnvironment: await joinsAfterSignIn("exit-same", false),
+    joinsWithChangedEnvironment: await joinsAfterSignIn("exit-changed", true),
+  };
+  assert.ok(report.signInAfterExit.joinsWithSameEnvironment, "a sign-in of the first account does not hold the agent");
+  assert.equal(
+    report.signInAfterExit.joinsWithChangedEnvironment,
+    false,
+    "new turns do not join a process that has the old variables",
+  );
+
   report.shortGoogleFailure = await shortGoogleFailure();
   assert.deepEqual(
     report.shortGoogleFailure,
@@ -1299,10 +1624,7 @@ try {
   assert.equal(onlyAccountLost.ownAgentAfterAccess, null);
   assert.equal(
     brokenCli.updateError,
-    sourceText("error.provider.cliUpdateFailed", {
-      provider: "Gemini",
-      reason: sourceText("error.provider.geminiNoModels"),
-    }),
+    sourceText("error.provider.cliUpdateFailed", { provider: "Gemini", reason: noModels }),
   );
   assert.equal(brokenCli.version, "1.6.1", "a CLI that loses the models of a working account is not kept");
   assert.equal(brokenCli.ownAgent, null, "the own account keeps its working process");
@@ -1311,7 +1633,7 @@ try {
     network.updateError,
     sourceText("error.provider.cliUpdateFailed", {
       provider: "Gemini",
-      reason: sourceText("error.provider.serviceUnreachableRefresh", { provider: "Gemini" }),
+      reason: sourceText("error.provider.serviceUnreachable", { provider: "Gemini" }),
     }),
     "a network failure does not count as an account without models",
   );

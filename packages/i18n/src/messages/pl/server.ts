@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.place": "Gdzie działa aplikacja",
+  "server.mcp.placeLocal": "Na komputerze tego serwera",
+  "server.mcp.placeLocalHint": "Używa adresu lokalnego. Inne komputery nie mogą się połączyć.",
+  "server.mcp.placeRemote": "Na innym komputerze lub w chmurze",
   "server.mcp.relayHint": "Żądania i odpowiedzi przechodzą przez OpenBot. OpenBot ich nie przechowuje.",
   "server.connection.planEnded": "Plan serwera {name} wygasł",
   "server.connection.wakeFailed": "Nie udało się uruchomić: {name}",
@@ -26,6 +30,19 @@ export const messages = {
   "server.connection.loadingHint": "Możesz wybrać inny serwer, gdy ten się wczytuje.",
   "server.connection.cachedHint":
     "Wczytana zawartość i wersje robocze są zachowane. Działania serwera wznowią się po ponownym połączeniu.",
+  "server.connection.waitingMessages": {
+    one: "{count} wiadomość zostanie wysłana, gdy {name} wróci.",
+    few: "{count} wiadomości zostaną wysłane, gdy {name} wróci.",
+    many: "{count} wiadomości zostanie wysłanych, gdy {name} wróci.",
+    other: "{count} wiadomości zostanie wysłane, gdy {name} wróci.",
+  },
+  "server.connection.editWaiting": "Przenieś do szkiców",
+  "server.connection.offlineReason":
+    "Komputer jest prawdopodobnie uśpiony lub wyłączony albo OpenBot jest na nim zamknięty. OpenBot połączy się ponownie automatycznie, gdy komputer wróci.",
+  "server.connection.offlineOwnerStep":
+    "Jeśli to Mac lub komputer z Windows, włącz „{setting}” w jego ustawieniach OpenBot. Sprawdź też, czy opcja „{publish}” jest włączona.",
+  "server.connection.offlineMemberStep": "Jeśli nadal jest offline, poproś właściciela o jego uruchomienie.",
+  "server.connection.lastOnline": "Ostatnio online: {time}",
   "server.connection.computerOffline":
     "{name} jest offline. Sprawdź, czy jego komputer jest włączony, OpenBot jest otwarty, a opcja Opublikuj ten serwer jest włączona w Ustawienia serwera > Członkowie.",
   "server.connection.conversationFailed": "Nie udało się wczytać rozmowy. Spróbuj ponownie.",
@@ -530,6 +547,8 @@ export const messages = {
     "Wybierz agentów, których mogą używać członkowie. Członek dostaje najwyższy dostęp spośród roli Wszyscy i swoich ról. Właściciele i administratorzy mogą używać wszystkich agentów.",
   "server.settings.remoteOnline": "Host jest online. Publikacją zarządza jego właściciel.",
   "server.settings.remoteOffline": "Host jest offline. Publikacją zarządza jego właściciel.",
+  "server.settings.thisComputerPublication":
+    "OpenBot publikuje serwery na tym komputerze, dopóki konto jest zalogowane.",
   "server.settings.reachable": "Dostępny online. Zalogować się mogą tylko zaproszone osoby.",
   "server.settings.notReachable": "Niedostępny online. Obecni członkowie i zaproszenia pozostają.",
   "server.settings.notPublished": "Niedostępny online.",
@@ -699,6 +718,22 @@ export const messages = {
     many: "Ten serwer ma maksymalną liczbę członków ({count}). Usuń członka, aby zaprosić nową osobę.",
     other: "Ten serwer ma maksymalną liczbę członków ({count}). Usuń członka, aby zaprosić nową osobę.",
   },
+  "server.invite.planFull": {
+    one: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, zmień plan w sekcji Rozliczenia.",
+    few: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, zmień plan w sekcji Rozliczenia.",
+    many: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, zmień plan w sekcji Rozliczenia.",
+    other:
+      "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, zmień plan w sekcji Rozliczenia.",
+  },
+  "server.invite.planFullAskOwner": {
+    one: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, poproś właściciela o zmianę planu.",
+    few: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, poproś właściciela o zmianę planu.",
+    many: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, poproś właściciela o zmianę planu.",
+    other:
+      "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, poproś właściciela o zmianę planu.",
+  },
+  "server.invite.planFullLicense":
+    "Twoja licencja nie ma wolnego użytkownika, więc nowa osoba doda też 1 użytkownika do twojej licencji.",
   "server.invite.qrLabel": "Kod QR zaproszenia",
   "server.invite.qrDescription": "Zeskanuj ten kod w OpenBot Mobile, aby dołączyć do tego serwera.",
   "server.invite.accepted": "Zaproszenie przyjęte",
@@ -845,6 +880,8 @@ export const messages = {
   "server.update.dialog.downloadPreparing": "Przygotowywanie pobierania…",
   "server.update.dialog.downloadRunning": "{progress} · Agenci pracują dalej.",
   "server.update.dialog.downloadDone": "Pobrano.",
+  "server.update.dialog.downloadFailed":
+    "Ostatnie pobieranie nie powiodło się. Jeśli znowu się nie uda, skontaktuj się z administratorem hosta.",
   "server.update.dialog.restartStep": "Uruchom ponownie {name}",
   "server.update.dialog.restartPending": "Członkowie stracą połączenie na około minutę.",
   "server.update.dialog.restartWaiting": "Restart czeka na: {reasons}.",
@@ -877,8 +914,18 @@ export const messages = {
   "server.update.reason.fileTransfer": "transfer pliku",
   "server.update.reason.browserControl": "sterowanie przeglądarką przez agenta",
   "server.update.reason.updateOperation": "inny krok aktualizacji",
+  "server.update.reason.temporarySpace": "wolne miejsce na pliki tymczasowe na serwerze",
   "server.update.reason.initialization": "uruchomienie OpenBot",
   "server.update.reason.openQuestion": "odpowiedź na pytanie agenta",
+  "server.update.reason.computerInUse": "twoje odejście od komputera",
+  "server.update.reason.unsavedWork": "niezapisany tekst lub pliki",
+  "server.update.reason.openWindow": "otwarte okno OpenBot",
+  "server.update.reason.openTerminal": "otwarty terminal",
+  "server.update.reason.voiceCall": "rozmowę głosową lub nagrywanie",
+  "server.update.reason.battery": "podłączenie zasilacza",
+  "server.update.reason.routineDue": "rutynę, która wkrótce się zacznie",
+  "server.update.reason.releaseCheck": "sprawdzenie wydania",
+  "server.update.reason.clientUse": "osobę, która korzysta z tego serwera",
   "server.update.reason.other": "inną pracę",
   "server.restartNotice.waitingTitle": "{name} uruchomi się ponownie, aby zainstalować aktualizację",
   "server.restartNotice.waitingVersionTitle": "{name} uruchomi się ponownie, aby zainstalować OpenBot {version}",

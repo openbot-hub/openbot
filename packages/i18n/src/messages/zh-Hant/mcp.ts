@@ -10,7 +10,7 @@ export const messages = {
   "mcp.connect.getKey": "取得一個金鑰",
   "mcp.connect.useKey": "改用 API 金鑰",
   "mcp.connect.useSignIn": "改為登入",
-  "mcp.connect.keyDescription": "貼上你的 {name} 帳號中的憑據。OpenBot 會用它連線，並將其儲存在{host}。",
+  "mcp.connect.keyDescription": "貼上 {name} 的憑據。OpenBot 會用它連線，並將其儲存在{host}。",
   "mcp.connect.thisComputer": "本機",
   "mcp.connect.noCredentialDescription": "{name} 不需要憑據。OpenBot 會連線一次，以檢視它提供哪些工具。",
   "mcp.connect.connect": "接入",
@@ -24,9 +24,11 @@ export const messages = {
   "mcp.signIn.description": "登入你的 {name} 帳號。OpenBot 會獲得該帳號可使用的工具，但不會獲得密碼。",
   "mcp.signIn.waiting": "等待瀏覽器響應…",
   "mcp.signIn.continue": "繼續前往 {name}",
+  "mcp.signIn.connectAgain": "重新連線",
   "mcp.signIn.pageDescription": "該頁面已在 {host} 的瀏覽器中開啟，請在這裡登入。",
   "mcp.signIn.copyHint": "如果頁面無法載入，請複製連結並在其他瀏覽器中開啟。",
   "mcp.signIn.copyLink": "複製連結",
+  "mcp.signIn.otherDevice": "已在其他裝置上登入？",
   "mcp.signIn.pasteHint": "如果你在其他裝置上登入，請在完成後複製該裝置瀏覽器顯示的地址並貼上到這裡。",
   "mcp.test.connected": {
     other: "已接入 · 共 {count} 個工具",
@@ -104,11 +106,13 @@ export const messages = {
   "mcp.panel.useAddress": "使用此地址",
   "mcp.panel.signInTo": "登入到 {name}",
   "mcp.panel.noSignInNeeded": "{name} 無需登入，可以直接使用。",
+  "mcp.panel.signInAppNeeded": "登入伺服器無法將 OpenBot 註冊為應用。要登入，請在「登入用應用」部分新增登入應用。",
+  "mcp.panel.signInAppNeededTools": {
+    other:
+      "伺服器有響應，共有 {count} 個工具。登入伺服器無法將 OpenBot 註冊為應用。要登入，請在「登入用應用」部分新增登入應用。",
+  },
   "mcp.panel.signInWaiting": {
     other: "請在瀏覽器中完成登入。{count} 分鐘後 OpenBot 將停止等待。",
-  },
-  "mcp.panel.signInWaitingOn": {
-    other: "正在{host}上開啟登入頁面。{count} 分鐘後 OpenBot 將停止等待。",
   },
   "mcp.panel.addSignInApp": "新增登入應用",
   "mcp.panel.appTitle": "登入用應用",

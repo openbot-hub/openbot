@@ -118,6 +118,9 @@ export const messages = {
   "provider.picker.customCounts": "{endpoints} · {agents}",
   "provider.picker.agentModel": "Agentmodel",
   "provider.picker.model": "Model",
+  "provider.picker.threadModel": "Threadmodel",
+  "provider.picker.threadOnly": "Alleen deze thread",
+  "provider.picker.sameAsAgent": "Zelfde als agent",
   "provider.picker.title": "Kies agentmodel",
   "provider.picker.providers": "Modelaanbieders",
   "provider.picker.downloading": "Downloaden {percent}",
@@ -265,7 +268,6 @@ export const messages = {
   "provider.account.moreActions": "Meer acties voor {name}",
   "provider.account.renameLabel": "Naam van {name}",
   "provider.account.signInAgain": "Opnieuw inloggen",
-  "provider.account.cancelSignIn": "Inloggen annuleren",
   "provider.account.finishSignIn": "Rond het inloggen af in de browser.",
   "provider.account.remove": "Account verwijderen",
   "provider.account.disconnect": "Verbreken",
@@ -455,7 +457,7 @@ export const messages = {
   "provider.settings.deleteOn":
     "Zet {name} uit en verwijdert de CLI die OpenBot heeft gedownload. Accounts, aanmeldingen en agents blijven.",
   "provider.settings.deleteOff":
-    "Verwijdert de CLI die OpenBot voor {name} heeft gedownload ({size}). Accounts, aanmeldingen en agents blijven.",
+    "Verwijdert de CLI die OpenBot heeft gedownload ({size}). Accounts, aanmeldingen en agents blijven.",
   "provider.settings.endpoints": "Endpoints",
   "provider.settings.noEndpoints": "Geen endpoints.",
   "provider.settings.endpointModels": { one: "{url} · 1 model", other: "{url} · {count} modellen" },

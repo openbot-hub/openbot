@@ -9,8 +9,7 @@ export const messages = {
   "mcp.connect.getKey": "Obtener clave",
   "mcp.connect.useKey": "Usar una clave de API en su lugar",
   "mcp.connect.useSignIn": "Iniciar sesión en su lugar",
-  "mcp.connect.keyDescription":
-    "Pega una credencial de tu cuenta de {name}. OpenBot se conecta con ella y la guarda en {host}.",
+  "mcp.connect.keyDescription": "Pega la credencial de {name}. OpenBot se conecta con ella y la guarda en {host}.",
   "mcp.connect.thisComputer": "este equipo",
   "mcp.connect.noCredentialDescription":
     "{name} no solicita credenciales. OpenBot se conecta una vez para ver qué herramientas ofrece.",
@@ -27,9 +26,11 @@ export const messages = {
     "Inicia sesión en tu cuenta de {name}. OpenBot obtiene las herramientas a las que puede acceder esa cuenta, pero no la contraseña.",
   "mcp.signIn.waiting": "Esperando al navegador…",
   "mcp.signIn.continue": "Continuar en {name}",
+  "mcp.signIn.connectAgain": "Volver a conectar",
   "mcp.signIn.pageDescription": "Esta página está abierta en el navegador de {host}. Inicia sesión aquí.",
   "mcp.signIn.copyHint": "Si la página no carga, copia el enlace y ábrelo en otro navegador.",
   "mcp.signIn.copyLink": "Copiar enlace",
+  "mcp.signIn.otherDevice": "¿Iniciaste sesión en otro dispositivo?",
   "mcp.signIn.pasteHint":
     "Si inicias sesión en otro dispositivo, copia la dirección que muestra su navegador al final y pégala aquí.",
   "mcp.test.connected": {
@@ -114,13 +115,16 @@ export const messages = {
   "mcp.panel.useAddress": "Usar esta dirección",
   "mcp.panel.signInTo": "Iniciar sesión en {name}",
   "mcp.panel.noSignInNeeded": "{name} no necesita iniciar sesión. Ya funciona.",
+  "mcp.panel.signInAppNeeded":
+    "El servidor de inicio de sesión no puede registrar OpenBot como aplicación. Para iniciar sesión, añade una app de inicio de sesión en la sección App de inicio de sesión.",
+  "mcp.panel.signInAppNeededTools": {
+    one: "El servidor responde y tiene {count} herramienta. Su servidor de inicio de sesión no puede registrar OpenBot como aplicación. Para iniciar sesión, añade una app de inicio de sesión en la sección App de inicio de sesión.",
+    other:
+      "El servidor responde y tiene {count} herramientas. Su servidor de inicio de sesión no puede registrar OpenBot como aplicación. Para iniciar sesión, añade una app de inicio de sesión en la sección App de inicio de sesión.",
+  },
   "mcp.panel.signInWaiting": {
     one: "Completa el inicio de sesión en tu navegador. OpenBot deja de esperar después de {count} minuto.",
     other: "Completa el inicio de sesión en tu navegador. OpenBot deja de esperar después de {count} minutos.",
-  },
-  "mcp.panel.signInWaitingOn": {
-    one: "Abriendo la página de inicio de sesión en {host}. OpenBot deja de esperar después de {count} minuto.",
-    other: "Abriendo la página de inicio de sesión en {host}. OpenBot deja de esperar después de {count} minutos.",
   },
   "mcp.panel.addSignInApp": "Añadir app de inicio de sesión",
   "mcp.panel.appTitle": "App de inicio de sesión",
