@@ -1398,6 +1398,12 @@ try {
   await check("a wrong command line exits 2 also when the app is stopped", ["agent", "foo", "Ada"], 2, (run) =>
     run.stderr.includes("Usage:"),
   );
+  await check(
+    "agent avatar validates options before connecting when the app is stopped",
+    ["agent", "avatar", "Ada", "--size", "10", "--json"],
+    2,
+    (run) => parsed(run).ok === false && parsed(run).error.includes("--size"),
+  );
   const exposed = [token, newToken].some((credential) => outputs.some((line) => line.includes(credential)));
   checks.push({ name: "Keep both credentials out of all responses", detail: null, passed: !exposed });
   assert(

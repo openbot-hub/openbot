@@ -80,7 +80,7 @@ async function connection() {
 }
 
 /** @param {Connection} target @param {"GET"|"POST"} method @param {string} path @param {unknown} [body] @param {number} [timeout] */
-async function request(target, method, path, body, timeout = 30000) {
+async function sendRequest(target, method, path, body, timeout = 30000) {
   const payload = JSON.stringify(body);
   for (let attempt = 0; ; attempt++) {
     const headers = new Headers();
@@ -92,11 +92,11 @@ async function request(target, method, path, body, timeout = 30000) {
       body: payload,
       signal: AbortSignal.timeout(timeout),
     }).catch(() => undefined);
+    if (reply?.ok) return reply;
     const data = await reply?.json().catch((cause) => {
       if (cause instanceof SyntaxError) return null;
       throw cause;
     });
-    if (reply?.ok) return data;
     const message = reply
       ? typeof data?.error === "string"
         ? data.error
@@ -114,43 +114,24 @@ async function request(target, method, path, body, timeout = 30000) {
   }
 }
 
+/** @param {Connection} target @param {"GET"|"POST"} method @param {string} path @param {unknown} [body] @param {number} [timeout] */
+async function request(target, method, path, body, timeout = 30000) {
+  const reply = await sendRequest(target, method, path, body, timeout);
+  return reply.json().catch((cause) => {
+    if (cause instanceof SyntaxError) return null;
+    throw cause;
+  });
+}
+
 /** @param {Connection} target @param {string} path @param {number} [timeout] */
 async function requestBinary(target, path, timeout = 30000) {
-  for (let attempt = 0; ; attempt++) {
-    const headers = new Headers();
-    headers.set("Authorization", `Bearer ${target.token}`);
-    const reply = await fetch(target.url + path, {
-      method: "GET",
-      headers,
-      signal: AbortSignal.timeout(timeout),
-    }).catch(() => undefined);
-    if (reply?.ok) {
-      return {
-        bytes: Buffer.from(await reply.arrayBuffer()),
-        etag: reply.headers.get("etag"),
-        frames: reply.headers.get("x-avatar-frames"),
-        fps: reply.headers.get("x-avatar-fps"),
-      };
-    }
-    const data = await reply?.json().catch((cause) => {
-      if (cause instanceof SyntaxError) return null;
-      throw cause;
-    });
-    const message = reply
-      ? typeof data?.error === "string"
-        ? data.error
-        : `HTTP ${reply.status}`
-      : `OpenBot does not answer at ${target.url}.`;
-    if (reply && reply.status !== 401) {
-      throw new CliError(message, reply.status === 403 ? EXIT.unreachable : EXIT.failed);
-    }
-    const next = attempt === 0 ? await connection().catch(() => undefined) : undefined;
-    if (!next || (next.token === target.token && next.url === target.url)) {
-      throw new CliError(message, EXIT.unreachable, true);
-    }
-    target.token = next.token;
-    target.url = next.url;
-  }
+  const reply = await sendRequest(target, "GET", path, undefined, timeout);
+  return {
+    bytes: Buffer.from(await reply.arrayBuffer()),
+    etag: reply.headers.get("etag"),
+    frames: reply.headers.get("x-avatar-frames"),
+    fps: reply.headers.get("x-avatar-fps"),
+  };
 }
 
 /** @param {Connection} target @returns {Promise<ListedAgent[]>} */
@@ -446,23 +427,6 @@ async function agentSetupCommand(rest, flags) {
     };
   }
   if (rest.length > 2) throw new CliError(USAGE, EXIT.usage);
-  const target = await connection();
-  const agent = await findAgent(target, reference);
-  if (action === "profile") {
-    const body = Object.fromEntries(
-      ["name", "title", "description"].flatMap((key) => {
-        const value = flagText(flags, `--${key}`);
-        return value === undefined ? [] : [[key, value]];
-      }),
-    );
-    if (Object.keys(body).length === 0) throw new CliError(USAGE, EXIT.usage);
-    const updated = await request(target, "POST", `${agentPath(agent)}/profile`, body);
-    return {
-      result: { agent: updated },
-      exitCode: EXIT.done,
-      text: `${updated.name}: ${updated.title || "no title"}. ${updated.description}`,
-    };
-  }
   if (action === "avatar") {
     const out = flagText(flags, "--out");
     const sizeText = flagText(flags, "--size");
@@ -475,6 +439,8 @@ async function agentSetupCommand(rest, flags) {
     const structured = flags.has("--json");
     if (out === "-" && structured) throw new CliError("Do not combine --out - with --json.", EXIT.usage);
     if (out === undefined && !structured) throw new CliError("Specify --out <file|-> or --json.", EXIT.usage);
+    const target = await connection();
+    const agent = await findAgent(target, reference);
     const query = new URLSearchParams();
     if (sizeText !== undefined) query.set("size", String(size));
     if (stateText !== undefined) query.set("state", stateText.trim());
@@ -516,6 +482,23 @@ async function agentSetupCommand(rest, flags) {
       result: { ...metadata, pngBase64: bytes.toString("base64") },
       exitCode: EXIT.done,
       text: "",
+    };
+  }
+  const target = await connection();
+  const agent = await findAgent(target, reference);
+  if (action === "profile") {
+    const body = Object.fromEntries(
+      ["name", "title", "description"].flatMap((key) => {
+        const value = flagText(flags, `--${key}`);
+        return value === undefined ? [] : [[key, value]];
+      }),
+    );
+    if (Object.keys(body).length === 0) throw new CliError(USAGE, EXIT.usage);
+    const updated = await request(target, "POST", `${agentPath(agent)}/profile`, body);
+    return {
+      result: { agent: updated },
+      exitCode: EXIT.done,
+      text: `${updated.name}: ${updated.title || "no title"}. ${updated.description}`,
     };
   }
   const source = flagText(flags, "--set");
