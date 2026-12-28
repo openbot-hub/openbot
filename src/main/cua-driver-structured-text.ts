@@ -101,12 +101,13 @@ export function rewriteCallAnswer(
   tool?: string,
   atPoint = false,
   waylandShell: LinuxDesktopShell | null = null,
+  onWindows = false,
 ): string | null {
   if (parsed.ok === false) return refusalWithMessage(parsed);
   if (parsed.ok !== true) return null;
   const changed =
     withUnconfirmedPress(parsed.result, tool) ??
-    withBrowserSetupHint(parsed.result) ??
+    withBrowserSetupHint(parsed.result, onWindows) ??
     withDisabledControlLead(parsed.result, tool) ??
     withUnsentClickLead(parsed.result, tool, atPoint) ??
     withUnconfirmedTyping(parsed.result) ??

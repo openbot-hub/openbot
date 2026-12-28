@@ -594,6 +594,14 @@ is `false` (#36324). `withBrowserSetupHint` then corrects the text and removes t
 agent finds the prompts with `list_windows`, and asks the person to cancel them before one more try.
 The detail can be inside `cause` when the driver also turned remote debugging on.
 
+On Windows, the driver finds the page of a window by its position. Its calculation differs from Chromium when
+displays have a different scale and align at the bottom or right edge. No position matches then, so the driver
+compares titles. It refuses with `browser_binding_ambiguous` (`titles_ambiguous`) when more than one browser window
+has a tab with a matching title, and gives a read-only connection when only one has it (#42993). The position is
+correct on the main display. `withBrowserSetupHint` tells the agent to move the window there, to connect one more
+time and to tell the person. A task that only reads the page keeps the read-only connection. If the window still
+does not connect, the agent uses the window tools. A `windows_share_frame` refusal keeps the hint of the driver.
+
 On macOS, run `bun run prepare:cua-driver` and `bun scripts/computer-use-chrome-e2e.ts`.
 The check opens a temporary Chrome profile with a local test sign-in. It checks refusal, access,
 persistence and revocation. Add `--allow-mutations` to let the driver enable remote debugging
