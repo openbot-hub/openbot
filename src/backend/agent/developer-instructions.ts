@@ -766,6 +766,10 @@ export function restartStoppedProgramsNote(
   ].join("\n");
 }
 
+export function restartWakeText(note: StopNote): string {
+  return `OpenBot started this turn after a restart. The user did not write this message.\n\n${note.text}`;
+}
+
 export const RESTART_STOPPED_WORK_NOTE = [
   "<openbot_lost_background_work>",
   "OpenBot note, not a message from the user. OpenBot restarted or was closed, for example for an update. Background work that you had left running in this chat stopped, and it does not report back on its own. Your earlier steps in this chat show which work it was.",

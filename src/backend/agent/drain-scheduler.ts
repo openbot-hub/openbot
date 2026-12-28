@@ -78,7 +78,7 @@ import {
   type TaskReportState,
   zonedTime,
 } from "./delivery-content";
-import { localTimeBlock, type StopNote } from "./developer-instructions";
+import { localTimeBlock, restartWakeText, type StopNote } from "./developer-instructions";
 import type { DuplicationGate } from "./duplication-gate";
 import { handoffHasHistory, unsentHandoff } from "./handoff-history";
 import type { LiveVoiceRelayed } from "./live-voice";
@@ -1729,7 +1729,9 @@ export class DrainScheduler {
         if (reminder) {
           const thread = this.#conversation.publicThreadId(agent.id, providerThreadId);
           const restartNote = ref ? undefined : this.#hooks.restartNote(thread);
-          const text = mainLane && (ref ? this.#hooks.reminderText(agent, thread, ref) : restartNote?.text);
+          const text =
+            mainLane &&
+            (ref ? this.#hooks.reminderText(agent, thread, ref) : restartNote && restartWakeText(restartNote));
           if (!text) throw new ReminderCancelled();
           if (restartNote) sentStopNotes.set(providerThreadId, restartNote);
           return [{ type: "text" as const, text }];

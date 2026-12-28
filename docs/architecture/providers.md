@@ -850,7 +850,8 @@ A stop of OpenBot ends the background work of each provider. `RestartStops`
 - **After the start:** the note waits for the next turn of its chat, on the path of `openBotStopNote`. When
   OpenBot was closed for 30 minutes or less (`RESTART_WAKE_LIMIT_MS`), it also starts a turn in the agent's main
   chat. This turn is a reminder delivery with no reference, which an older release cancels. The chat does not
-  show its message. When another message starts first, it takes the note, and the wake ends with no turn.
+  show its message. Its prompt starts with plain text (`restartWakeText`): the history import gives a prompt that
+  starts with an OpenBot tag another turn, and the answer then shows two times. When another message starts first, it takes the note, and the wake ends with no turn.
 - The note stays in the file until a turn accepts it. A new context or a deleted agent removes it. A thread that
   works on a teammate's request gets no note, because its request already goes back as interrupted.
 - A crash, a power loss or a forced stop saves nothing.

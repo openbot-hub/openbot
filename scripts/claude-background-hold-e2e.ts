@@ -805,6 +805,11 @@ try {
   step("a restart wakes the agent once with the work that stopped", () => {
     assert.ok(wake.line?.includes("OpenBot restarted or was closed"), wake.line);
     assert.ok(wake.line?.includes(`bg-${restartWorker.pid}`), wake.line);
+    assert.match(
+      wake.line ?? "",
+      /"OpenBot started this turn after a restart\./,
+      "The prompt starts with plain text, or the history import shows the answer again.",
+    );
     assert.equal(starts().at(-1)?.resume, restartWorker.sessionId, "The wake resumes the same session.");
     assert.ok(woken.messages.some((message) => message.text === "The background check stopped at the restart."));
     assert.deepEqual(
