@@ -3116,8 +3116,8 @@ runs after that lock is free, so a slow start does not hold the switches of the 
 The answer to "on" comes after the save, while the provider still starts in the background: a joined
 desktop waits 15 s for an answer, and a start can take 30 s or more. Status events bring the result of the
 start. The start is not in the scope of the runtime, because the stop of the app waits for that scope.
-The switch is local IPC only; released Team API adapters stay unchanged. Remote
-clients receive the host's filtered model list.
+Admins of a joined server use the same switch through `provider-use-v1`. Remote clients receive the
+host's filtered model list.
 
 ### Provider variables
 

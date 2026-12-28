@@ -54,7 +54,7 @@ import { matchingSourceKeys, sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { classifyFailure } from "@openbot/telemetry";
 import { classifyUserError } from "@openbot/user-errors";
-import { Deferred, Effect, Exit, Fiber, Result, Schema, Scope, Semaphore } from "effect";
+import { Cause, Deferred, Effect, Exit, Fiber, Result, Schema, Scope, Semaphore } from "effect";
 import { PARTIAL_LIST_RECHECK_MS } from "./../acp-flavor";
 import { geminiAccountWithoutModels, geminiRefusedAccount } from "../acp-flavor-antigravity";
 import { isOpenCodeInternalFailure, isOpenCodeStarting, OPENCODE_INTERNAL_FAILURE } from "./../acp-flavor-opencode";
@@ -2383,7 +2383,16 @@ export class ProviderRuntime implements ProviderPort {
 
   startInBackground(provider: AgentProvider): Effect.Effect<void> {
     return this.refreshProvider(provider).pipe(
-      Effect.ignore,
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          const error = Cause.squash(cause);
+          const reason = error instanceof ProviderOperationFailed ? error.cause : error;
+          logger.warn("The start of a provider that was turned on failed.", {
+            provider,
+            message: reason instanceof Error ? this.#redactMcp(reason.message) : "unknown",
+          });
+        }),
+      ),
       Effect.forkDetach({ startImmediately: true }),
       Effect.asVoid,
     );
