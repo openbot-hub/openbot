@@ -28,7 +28,6 @@ import {
 } from "../protocol";
 import { AgentSettingsRefused } from "./agent-settings-refused";
 import {
-  DELEGATE_TASK_ROLES,
   DELEGATE_TASK_TOOL,
   type DelegateTaskInput,
   type DelegateTaskRole,
@@ -56,13 +55,7 @@ import {
 
 const logger = createOpenBotLogger("subagent-delegation");
 
-export {
-  DELEGATE_TASK_ROLES,
-  DELEGATE_TASK_TOOL,
-  type DelegateTaskInput,
-  type DelegateTaskRole,
-  delegateTaskToolSchema,
-};
+export { DELEGATE_TASK_TOOL, type DelegateTaskInput, delegateTaskToolSchema };
 
 const MAX_DELEGATED_SUBAGENTS = 6;
 const MAX_STOPPED_TURNS = 200;

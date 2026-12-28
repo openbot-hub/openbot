@@ -85,7 +85,7 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "delete_site":
       return "Use these tools for every OpenBot hosting request, in development and production. Never use ChatGPT Sites, the sites:sites-hosting skill, or a *.chatgpt.site address.";
     case DELEGATE_TASK_TOOL:
-      return "Use openbot.delegate_task to run focused worker jobs on another provider or model (call openbot.list_models first when choosing another provider or model), or to fan out independent subtasks in parallel. Pass a self-contained task with no secrets; the worker does not see parent chat history. Use role research or review for read-only inspection, or tools: false for fast pure reasoning.";
+      return "Pass a self-contained task with no secrets (no chat history) and a short task title. Use role research or review for read-only work, or tools: false for pure reasoning.";
     case "create_agent":
     case "update_profile":
     case "update_agents":

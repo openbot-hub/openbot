@@ -626,7 +626,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: DELEGATE_TASK_TOOL,
     description:
-      "Run a scoped subagent job using any connected provider and model (from list_models) and return its result. The worker receives only task, not conversation history, and appears live in the chat subagent card. Give a short task title (no provider or model prefix; OpenBot shows the provider icon). Call multiple times in parallel for independent subtasks. Set tools: false for fast pure reasoning without workspace tools. Never include secrets in task.",
+      "Run a scoped subagent job on any connected provider or model (from list_models). Pass a self-contained task with no secrets and a short task title (no provider/model prefix). Call in parallel for independent subtasks; set tools: false for pure reasoning.",
     shape: delegateTaskToolSchema.shape,
   },
   {
