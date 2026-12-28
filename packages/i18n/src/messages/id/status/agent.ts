@@ -391,6 +391,8 @@ export const messages = {
   "status.agent.health.submit": "Kirim",
   "status.agent.health.shared": "Data kesehatan dibagikan",
   "status.agent.health.saved": "Disimpan ke Apple Health",
+  "status.agent.health.lateDenied": "Tidak diizinkan di Apple Health: {entries}",
+  "status.agent.health.lateFailed": "Tidak disimpan ke Apple Health: {entries}",
   "status.agent.vaultExpiryHint": "MM/YY",
   "status.agent.vaultField.website": "Situs web",
   "status.agent.vaultField.username": "Nama pengguna atau email",

@@ -300,6 +300,8 @@ export const messages = {
   "status.agent.health.submit": "Wyślij",
   "status.agent.health.shared": "Dane zdrowotne udostępnione",
   "status.agent.health.saved": "Zapisano w aplikacji Zdrowie",
+  "status.agent.health.lateDenied": "Brak zgody w aplikacji Zdrowie: {entries}",
+  "status.agent.health.lateFailed": "Nie zapisano w aplikacji Zdrowie: {entries}",
   "status.agent.nextStepContinues": "Agent zatrzymał się przed następnym krokiem. Kontynuuje ({current} z {limit}).",
   "status.agent.planContinues": "Plan ma otwarte kroki. Agent kontynuuje ({current} z {limit}).",
   "status.agent.planStopped": "Agent zatrzymał się z otwartymi krokami w planie. Wyślij wiadomość, aby kontynuować.",

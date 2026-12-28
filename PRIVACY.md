@@ -295,10 +295,13 @@ person taps **Ask every time**. Automatic answers never open the Apple Health pe
 Sign-out, session expiry and server removal delete these choices. The server gives the answer to the
 agent's provider as the result of the agent's request, so the provider gets the health values and can
 keep them in its session history. The server does not store the read values or a typed answer in the
-SQLite database: the card keeps only that the data was shared or saved. The agent's reply, which can
-name the values, is stored like any other message. The phone does not keep a copy of the values, read
-Apple Health in the background, or send health data to the account service or analytics. OpenBot can
-only read the types that the person allowed in the Apple Health permission sheet, and iOS does not
+SQLite database: the card keeps only that the data was shared or saved. When the person answers after
+the agent stopped waiting, the chat gets a message that the data was shared, or which entry types were
+saved, with no values. The server then keeps the read values in memory only, until the agent asks for
+them again, for at most 30 minutes. A restart, a new chat, or the end of the thread or the agent
+deletes them. The agent's reply, which can name the values, is stored like any other message. The
+phone does not keep a copy of the values, read Apple Health in the background, or send health data to
+the account service or analytics. OpenBot can only read the types that the person allowed in the Apple Health permission sheet, and iOS does not
 tell OpenBot which read types the person turned off.
 A page in the OpenBot browser can ask for the location. The browser asks the person first, and a page
 gets nothing until the person selects **Allow**. On the computer that runs the browser, Allow lets the

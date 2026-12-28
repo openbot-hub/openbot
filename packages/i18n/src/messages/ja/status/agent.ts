@@ -273,6 +273,8 @@ export const messages = {
   "status.agent.health.submit": "送信",
   "status.agent.health.shared": "ヘルスケアデータを共有しました",
   "status.agent.health.saved": "ヘルスケアに保存しました",
+  "status.agent.health.lateDenied": "ヘルスケアで許可されていません: {entries}",
+  "status.agent.health.lateFailed": "ヘルスケアに保存されませんでした: {entries}",
   "status.agent.nextStepContinues": "エージェントが次のステップの前で止まりました。続けます（{current}/{limit}）。",
   "status.agent.planContinues": "プランに未完了のステップがあります。エージェントが続けます（{current}/{limit}）。",
   "status.agent.planStopped":

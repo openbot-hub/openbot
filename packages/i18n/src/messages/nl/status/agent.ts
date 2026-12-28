@@ -296,6 +296,8 @@ export const messages = {
   "status.agent.health.submit": "Versturen",
   "status.agent.health.shared": "Gezondheidsgegevens gedeeld",
   "status.agent.health.saved": "Opgeslagen in Gezondheid",
+  "status.agent.health.lateDenied": "Niet toegestaan in Gezondheid: {entries}",
+  "status.agent.health.lateFailed": "Niet opgeslagen in Gezondheid: {entries}",
   "status.agent.vaultExpiryHint": "MM/JJ",
   "status.agent.vaultField.website": "Website",
   "status.agent.vaultField.username": "Gebruikersnaam of e-mail",

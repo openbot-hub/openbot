@@ -9,6 +9,7 @@ import {
   type HealthType,
   type HealthUnit,
   type HealthWorkoutActivity,
+  type HealthWriteRequest,
   type HealthWriteResult,
   isHealthRangeType,
   isHealthTotalType,
@@ -1031,6 +1032,7 @@ type HealthReadData = Partial<Record<Exclude<HealthType, "workouts">, HealthSeri
 
 type HealthToolResult =
   | { status: "declined"; next: string }
+  | { status: "expired"; next: string }
   | { status: "notSaved"; text: string; next: string }
   | { status: "saved"; entries: { type: HealthType; status: HealthWriteResult | undefined }[]; next: string }
   | { status: "shared"; text: string; next: string }
@@ -1123,6 +1125,52 @@ export function healthAnswered(request: UiBlockHealthRequest, response: UiBlockR
 
 function healthToolResult(blockId: string, value: HealthToolResult): DynamicToolResult {
   return openBotToolResult({ blockId, ...value });
+}
+
+const HEALTH_CARD_OPEN_NOTE =
+  "The user has not answered on the iPhone yet. The card stays open in the chat until the user answers it or writes a new message, you show a new card or question in this chat, or OpenBot restarts.";
+
+export function healthCardOpenNote(request: UiBlockHealthRequest): string {
+  return request.action === "read"
+    ? `${HEALTH_CARD_OPEN_NOTE} When the user shares the data, a message in this chat says so, with no values. Then call read_health again with the same types, start and interval: that call returns the data at once, with no new card. Do not call it before that message. End your turn unless other work does not need the data.`
+    : `${HEALTH_CARD_OPEN_NOTE} When the user answers, a message in this chat says which entries were saved. Do not call write_health for these entries again before that message: they can be saved twice. Do not say that they are saved. End your turn unless other work does not need them.`;
+}
+
+export function healthExpiredResult(blockId: string, request: UiBlockHealthRequest): DynamicToolResult {
+  const next =
+    request.action === "read"
+      ? "The user did not answer in time and the card is closed. Do not call read_health again in this run. Say in your report that the Health data is missing."
+      : "The user did not answer in time and the card is closed. The iPhone can still have saved the entries. Do not call write_health for them again in this run. Say in your report that the user must look in Apple Health before they are saved again.";
+  return { ...healthToolResult(blockId, { status: "expired", next }), success: false };
+}
+
+export function healthLateAnswerText(
+  title: string,
+  request: UiBlockHealthRequest,
+  response: UiBlockResponse | null,
+): string {
+  const text = healthAnswerText(response);
+  if (!text) return "";
+  const lines = request.action === "read" ? [sourceText("status.agent.health.shared")] : lateWriteLines(request, text);
+  return [title ? quoted(title) : "", ...lines].filter(Boolean).join("\n\n");
+}
+
+function lateWriteLines(request: HealthWriteRequest, text: string): string[] {
+  const results = decodeHealthWriteAnswer(text, request.entries.length)?.results;
+  const entries = (status: HealthWriteResult) =>
+    request.entries
+      .flatMap((entry, index) => ((results?.[index] ?? "failed") === status ? [`${index + 1}. \`${entry.type}\``] : []))
+      .join(", ");
+  const saved = entries("saved");
+  const denied = entries("denied");
+  const failed = entries("failed");
+  return [
+    saved && (denied || failed)
+      ? `${sourceText("status.agent.health.saved")}: ${saved}`
+      : saved && sourceText("status.agent.health.saved"),
+    denied && sourceText("status.agent.health.lateDenied", { entries: denied }),
+    failed && sourceText("status.agent.health.lateFailed", { entries: failed }),
+  ].filter(Boolean);
 }
 
 function healthResultValue(request: UiBlockHealthRequest, text: string): HealthToolResult {

@@ -264,6 +264,8 @@ export const messages = {
   "status.agent.health.submit": "发送",
   "status.agent.health.shared": "已共享健康数据",
   "status.agent.health.saved": "已保存到“健康”",
+  "status.agent.health.lateDenied": "“健康”未允许：{entries}",
+  "status.agent.health.lateFailed": "未保存到“健康”：{entries}",
   "status.agent.vaultExpiryHint": "MM/YY",
   "status.agent.vaultField.website": "网站",
   "status.agent.vaultField.username": "用户名或邮箱",

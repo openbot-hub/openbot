@@ -96,7 +96,7 @@ import { ForbiddenAttentionAnswer } from "../src/backend/agent/inactive-attentio
 import { healthFormSpec, locationFormSpec } from "../src/backend/agent/prompts";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import type { RequestId } from "../src/backend/protocol";
+import type { AppServerRequest, RequestId } from "../src/backend/protocol";
 import { decodeRemoteBody } from "../src/main/remote-server-http";
 import { makeResultStep, type ResultStep } from "./e2e-report";
 import { idleAttentionOptions } from "./provider-fakes/host";
@@ -849,6 +849,90 @@ try {
     await answer(id, {}, MEMBER);
     assert.equal(client.answers.get(id)?.value?.status, "declined");
     assert.equal(message?.uiBlock?.state.status, "closed");
+  });
+
+  await step("a late Apple Health answer reaches the agent once, with no value in the chat (#41682)", async () => {
+    const show = (turnId: string, health: UiBlockHealthRequest, limits: Partial<AppServerRequest> = {}) => {
+      const spec = healthFormSpec("To see how you slept", health);
+      assert(spec);
+      const id = nextRequest++;
+      const request = { id, method: "item/tool/call", params: { threadId: THREAD, turnId }, ...limits };
+      registry.surfaceUiBlock(client, request, { blockId: `block-${id}`, spec, health });
+      const message = snapshot.messages.find((candidate) => candidate.id === `question-prompt:${turnId}:${id}`);
+      return { id, message };
+    };
+    const phoneRead = { health: [encodeHealthReadAnswer(PHONE_HEALTH)] };
+    const value = (result: ReturnType<typeof registry.repeatedHealthRead>) => {
+      const item = result?.contentItems[0];
+      return item?.type === "inputText" ? JSON.parse(item.text) : null;
+    };
+    const again = (health: UiBlockHealthRequest = HEALTH_READ) =>
+      value(registry.repeatedHealthRead("agent-1", THREAD, health));
+    const laterEnd = { ...HEALTH_READ, end: "2026-12-03T09:00:00.000Z" };
+
+    const expired = show("turn-health-late-0", HEALTH_WRITE, { detachAfterMs: 10 });
+    await client.answered(expired.id);
+    assert.equal(client.answers.get(expired.id)?.value?.status, "expired");
+    assert.match(client.answers.get(expired.id)?.value?.next ?? "", /look in Apple Health/);
+    assert.equal(expired.message?.uiBlock?.state.status, "expired");
+
+    lateAnswersOn = true;
+    try {
+      const read = show("turn-health-late-1", HEALTH_READ, { detachAfterMs: 10 });
+      await client.answered(read.id);
+      assert.equal(client.answers.get(read.id)?.value?.status, "waiting");
+      assert.equal(read.message?.uiBlock?.state.status, "pending");
+      registry.clearForTurn(THREAD, "turn-health-late-1", true);
+      assert.equal(again()?.status, "waiting", "a repeated call must not replace the open card");
+      const count = lateAnswers.length;
+      await answer(read.id, phoneRead, MEMBER);
+      assert.equal(lateAnswers.length, count + 1);
+      assert.equal(lateAnswers.at(-1)?.text, "> To see how you slept\n\nHealth data shared");
+      assert.equal(again({ ...HEALTH_READ, types: ["steps"] }), null, "another request must ask the person");
+      registry.closeDetachedPrompts("agent-1", THREAD, true, false);
+      const shared = again(laterEnd);
+      assert.equal(shared?.status, "shared");
+      assert.equal(shared?.end, HEALTH_READ.end);
+      assert.equal(shared?.data?.steps?.values?.[0]?.sum, 8417);
+      assert.equal(again(), null, "the values are given more than once");
+
+      const abort = show("turn-health-late-2", HEALTH_READ);
+      registry.cancelRequest(client, abort.id, true);
+      assert.equal(abort.message?.uiBlock?.state.status, "pending", "the provider's stop closed the card");
+      await answer(abort.id, phoneRead, MEMBER);
+      registry.expireDetached("agent-1", THREAD);
+      assert.equal(again(), null, "the values stay after the thread ends");
+
+      const write = show("turn-health-late-3", HEALTH_WRITE, { detachAfterMs: 10 });
+      await client.answered(write.id);
+      await answer(write.id, { health: [encodeHealthWriteAnswer({ results: ["saved", "denied", "failed"] })] }, MEMBER);
+      const written =
+        "Saved to Apple Health: 1. `weight`\n\nNot allowed in Apple Health: 2. `water`\n\nNot saved to Apple Health: 3. `workouts`";
+      assert.equal(lateAnswers.at(-1)?.text, `> To see how you slept\n\n${written}`);
+
+      const typed = show("turn-health-late-4", HEALTH_WRITE, { detachAfterMs: 10 });
+      await client.answered(typed.id);
+      await answer(typed.id, { health: ["I weighed 72.9 kg"] });
+      assert.ok(!lateAnswers.at(-1)?.text.includes("72.9"), "the typed answer is in the chat");
+      assert.match(
+        lateAnswers.at(-1)?.text ?? "",
+        /Not saved to Apple Health: 1\. `weight`, 2\. `water`, 3\. `workouts`$/,
+      );
+
+      const declined = show("turn-health-late-5", HEALTH_READ, { detachAfterMs: 10 });
+      await client.answered(declined.id);
+      const before = lateAnswers.length;
+      registry.takeClosedQuestions("agent-1", THREAD);
+      await answer(declined.id, {}, MEMBER);
+      assert.equal(lateAnswers.length, before, "a late decline starts a new turn");
+      assert.deepEqual(registry.takeClosedQuestions("agent-1", THREAD), ["Apple Health"]);
+      const seen = JSON.stringify({ snapshot, events, lateAnswers });
+      for (const secret of ["8417", "12093", "Europe/Warsaw", "64.2", "72.9"])
+        assert.ok(!seen.includes(secret), `the health value ${secret} is in the chat`);
+    } finally {
+      lateAnswersOn = false;
+      lateAnswers.length = 0;
+    }
   });
 
   await step("a chat message closes the block, and the card says why (#7678)", async () => {

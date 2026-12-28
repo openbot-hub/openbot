@@ -277,6 +277,8 @@ export const messages = {
   "status.agent.health.submit": "Enviar",
   "status.agent.health.shared": "Dados de saúde compartilhados",
   "status.agent.health.saved": "Salvo no Saúde",
+  "status.agent.health.lateDenied": "Sem permissão no Saúde: {entries}",
+  "status.agent.health.lateFailed": "Não salvo no Saúde: {entries}",
   "status.agent.nextStepContinues": "O agente parou antes da próxima etapa. Ele continua ({current} de {limit}).",
   "status.agent.planContinues": "O plano tem etapas abertas. O agente continua ({current} de {limit}).",
   "status.agent.planStopped": "O agente parou com etapas abertas no plano. Envie uma mensagem para continuar.",

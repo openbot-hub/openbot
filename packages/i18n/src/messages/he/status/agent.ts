@@ -272,6 +272,8 @@ export const messages = {
   "status.agent.health.submit": "שליחה",
   "status.agent.health.shared": "נתוני הבריאות שותפו",
   "status.agent.health.saved": "נשמר ב״בריאות״",
+  "status.agent.health.lateDenied": "אין הרשאה ב״בריאות״: {entries}",
+  "status.agent.health.lateFailed": "לא נשמר ב״בריאות״: {entries}",
   "status.agent.vaultExpiryHint": "MM/YY",
   "status.agent.vaultField.website": "אתר",
   "status.agent.vaultField.username": "שם משתמש או אימייל",

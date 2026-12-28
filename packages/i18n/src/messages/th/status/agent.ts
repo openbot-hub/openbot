@@ -278,6 +278,8 @@ export const messages = {
   "status.agent.health.submit": "ส่ง",
   "status.agent.health.shared": "แชร์ข้อมูลสุขภาพแล้ว",
   "status.agent.health.saved": "บันทึกลงในแอปสุขภาพแล้ว",
+  "status.agent.health.lateDenied": "ไม่ได้รับอนุญาตในแอปสุขภาพ: {entries}",
+  "status.agent.health.lateFailed": "ไม่ได้บันทึกลงในแอปสุขภาพ: {entries}",
   "status.agent.vaultExpiryHint": "ดด/ปป",
   "status.agent.vaultField.website": "เว็บไซต์",
   "status.agent.vaultField.username": "ชื่อผู้ใช้หรืออีเมล",

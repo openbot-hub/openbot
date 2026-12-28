@@ -384,6 +384,8 @@ export const messages = defineMessages("status.agent", {
   "status.agent.health.submit": "Send",
   "status.agent.health.shared": "Health data shared",
   "status.agent.health.saved": "Saved to Apple Health",
+  "status.agent.health.lateDenied": "Not allowed in Apple Health: {entries}",
+  "status.agent.health.lateFailed": "Not saved to Apple Health: {entries}",
   "status.agent.vaultExpiryHint": "MM/YY",
   "status.agent.vaultField.website": "Website",
   "status.agent.vaultField.username": "Username or email",

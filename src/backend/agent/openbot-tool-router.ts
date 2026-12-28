@@ -1953,6 +1953,8 @@ export class OpenBotToolRouter {
       );
     const prepared = params.tool === "read_health" ? healthReadRequest(params) : healthWriteRequest(params);
     if ("error" in prepared) return openBotToolFailure(`${prepared.error}\nCorrect the arguments and retry.`);
+    const repeated = this.#attention.repeatedHealthRead(agentId, threadId, prepared.health);
+    if (repeated) return repeated;
     const spec = healthFormSpec(prepared.reason, prepared.health);
     if (!spec) return openBotToolFailure("OpenBot could not show this card. Use a shorter reason and retry.");
     this.#attention.surfaceUiBlock(client, request, { blockId: randomUUID(), spec, health: prepared.health });
