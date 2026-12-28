@@ -1185,8 +1185,8 @@ try {
     name: "News on WhatsApp",
   });
   pass(
-    "With a chat selected, the agent hears its name and no note (#43630)",
-    sent.body?.answersSentTo === "Ana · Message yourself" && sent.body.answersSentToNote === undefined,
+    "With a chat selected, the agent hears its app and name and no note (#43630)",
+    sent.body?.answersSentTo === "WhatsApp: Ana · Message yourself" && sent.body.answersSentToNote === undefined,
     sent.text,
   );
   agents.messaging.store.updateConnection(connectionId, { enabled: false });
@@ -1196,9 +1196,27 @@ try {
   });
   pass(
     "With the chat app off, the agent hears that the answers do not arrive (#43630)",
-    off.body?.routines?.[0]?.answersSentTo === "Ana · Message yourself (off)" &&
+    off.body?.routines?.[0]?.answersSentTo === "WhatsApp: Ana · Message yourself (off)" &&
       off.body.answersSentToNote?.includes("do not arrive there") === true,
     off.text,
+  );
+  const agentChat = agents.messaging.store.ensureConnection("whatsapp-agent", "wa-e2e", agent.name);
+  agents.messaging.store.updateConnection(agentChat.connectionId, { enabled: true });
+  new RoutineResultStore(database).setDestination(newsId, {
+    connectionId: agentChat.connectionId,
+    platform: "whatsapp-agent",
+    connectionName: agent.name,
+    placeId: "user:48600100200",
+    placeName: agent.name,
+  });
+  const sameName = await callTool("list the news of the WhatsApp agent", agent.id, {
+    __tool: "list_routines",
+    routineId: newsId,
+  });
+  pass(
+    "A WhatsApp chat with the name of the agent still reads as WhatsApp (#43630)",
+    sameName.body?.routines?.[0]?.answersSentTo === `WhatsApp: ${agent.name} · ${agent.name}`,
+    sameName.text,
   );
   report.passed = true;
 } catch (error) {

@@ -638,7 +638,7 @@ import type { McpSignInAddressOutcome, McpSignInOpener } from "./mcp-oauth-provi
 import { McpServerStore } from "./mcp-server-store";
 import type { MessageDeleteAccess, MessageDeleteRefused } from "./message-delete";
 import type { MessagePinRefused } from "./message-pins";
-import { isAnswer, MessagingThreads, toMessagingThreadFailed } from "./messaging/messaging-threads";
+import { isAnswer, MessagingThreads, PLATFORM_NAMES, toMessagingThreadFailed } from "./messaging/messaging-threads";
 import type { NearWallet } from "./near-wallet";
 import type { CustomProviderConfig } from "./opencode-config";
 import type { PasswordVault } from "./password-vault";
@@ -1733,7 +1733,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         answerPlace: (routineId) => {
           const { store } = this.messaging;
           const saved = routineResults.destination(routineId);
-          if (saved) return { ...saved, off: !store.connection(saved.connectionId)?.enabled };
+          if (saved)
+            return {
+              ...saved,
+              app: PLATFORM_NAMES[saved.platform],
+              off: !store.connection(saved.connectionId)?.enabled,
+            };
           return store.connections().some((connection) => connection.enabled) ? "openbot" : null;
         },
         signInFailed: (account) => this.#accountsThatAnswered.delete(runAccountKey(account)),

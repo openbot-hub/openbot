@@ -102,7 +102,7 @@ const ANSWERS_PLACE_OFF_NOTE =
   "answersSentTo with (off): the connection of that chat is off, so the answers do not arrive there. They stay in OpenBot until the user turns the connection on or selects another chat in Send answers to. Tell the user.";
 
 export type RoutineAnswerPlace =
-  | (Pick<RoutineResultDestination, "connectionName" | "placeName"> & { off: boolean })
+  | (Pick<RoutineResultDestination, "connectionName" | "placeName"> & { app: string; off: boolean })
   | "openbot";
 
 interface RoutineAnswers {
@@ -112,7 +112,7 @@ interface RoutineAnswers {
 export function routineAnswersSentTo(place: RoutineAnswerPlace | null): RoutineAnswers {
   if (!place) return {};
   if (place === "openbot") return { answersSentTo: null };
-  return { answersSentTo: `${place.connectionName} · ${place.placeName}${place.off ? " (off)" : ""}` };
+  return { answersSentTo: `${place.app}: ${place.connectionName} · ${place.placeName}${place.off ? " (off)" : ""}` };
 }
 
 export function routineAnswersNote(places: readonly (RoutineAnswerPlace | null)[]): { answersSentToNote?: string } {
