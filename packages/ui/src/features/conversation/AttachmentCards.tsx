@@ -10,6 +10,7 @@ import {
   Button,
   Download,
   ExternalLink,
+  Eye,
   FileNameText,
   FileText,
   Film,
@@ -25,10 +26,20 @@ import { useText } from "../../text";
 import { createImageLoadRetry } from "./image-load-retry";
 import { MediaFilePreview } from "./MediaFilePreview";
 import type { VideoStageMenu } from "./VideoStage";
+import { createViewportVisibility } from "./viewport-visibility";
+
+export interface AttachmentMediaLoadOptions {
+  priority?: boolean | undefined;
+  signal?: AbortSignal | undefined;
+}
 
 export interface AttachmentMediaSource {
   url(attachmentId: string): string | undefined;
-  load(attachment: AttachmentSummary, limit?: "thumbnail" | "generated"): Promise<boolean>;
+  load(
+    attachment: AttachmentSummary,
+    limit?: "thumbnail" | "generated",
+    options?: AttachmentMediaLoadOptions,
+  ): Promise<boolean>;
   thumbnailLimit: number;
   thumbnailLimitFor?(attachment: AttachmentSummary): number;
   generatedImageLimit: number;
@@ -52,6 +63,9 @@ export const REMOTE_PREVIEW_URL = /^openbot-remote-attachment:/;
 export function AttachmentCards(props: {
   attachments: AttachmentSummary[];
   mediaSource?: AttachmentMediaSource | undefined;
+  copyUrl?: ((attachment: AttachmentSummary) => string | undefined) | undefined;
+  deferredImages?: ReadonlySet<string> | undefined;
+  onShowPicture?: ((attachment: AttachmentSummary) => void) | undefined;
   downloads?: AttachmentDownloads | undefined;
   onPreview: (attachment: AttachmentSummary, origin: HTMLElement) => void;
   onAction: (attachment: AttachmentSummary, action: "open" | "reveal" | "download") => void;
@@ -105,11 +119,6 @@ export function AttachmentCards(props: {
     if (imageUnavailable) return t("chat.image.unavailable");
     return format.fileSize(attachment.size);
   };
-  const mediaPreload = (attachment: AttachmentSummary) => {
-    if (mediaKind(attachment) === "video")
-      return REMOTE_PREVIEW_URL.test(attachment.previewUrl ?? "") ? "none" : "metadata";
-    return attachment.previewUrl ? "none" : "metadata";
-  };
   const loadMedia = async (attachment: AttachmentSummary) => {
     const source = props.mediaSource;
     if (!source || loadingMedia().has(attachment.id)) return;
@@ -130,28 +139,64 @@ export function AttachmentCards(props: {
     <div class="message-attachments">
       <For each={props.attachments} keyed={(attachment) => attachment.id}>
         {(attachment) => {
+          const isDeferredImage = () => props.deferredImages?.has(attachment().id) === true;
+          const canShowPicture = () =>
+            isDeferredImage() && Boolean(attachment().previewUrl) && props.onShowPicture !== undefined;
+          const imageViewport = createViewportVisibility("600px 0px", false);
+          const videoViewport = createViewportVisibility("500px 0px", true);
           createEffect(
             () => {
               const source = props.mediaSource;
-              if (!source || attachment().previewUrl || attachment().previewKind !== "image") return;
+              if (
+                !imageViewport.visible() ||
+                !source ||
+                attachment().previewUrl ||
+                attachment().previewKind !== "image" ||
+                isDeferredImage()
+              )
+                return;
               if (attachment().size <= thumbnailLimitFor(source, attachment())) return source;
             },
             (source) => {
-              if (source) void source.load(untrack(attachment));
+              if (!source) return;
+              const controller = new AbortController();
+              void source.load(untrack(attachment), "thumbnail", { signal: controller.signal });
+              return () => controller.abort();
             },
           );
-          const imageRetry = createImageLoadRetry(() => attachment().previewUrl);
+          const [failedCopyUrl, setFailedCopyUrl] = createSignal<string>();
+          const preferredCopyUrl = () => {
+            const copy = props.copyUrl?.(attachment());
+            return copy && copy !== imageUrl(attachment()) && copy !== failedCopyUrl() ? copy : undefined;
+          };
+          const thumbnailSrc = () => preferredCopyUrl() ?? imageUrl(attachment());
+          const imageRetry = createImageLoadRetry(() => thumbnailSrc());
           const [failedImageUrl, setFailedImageUrl] = createSignal<string>();
-          const imageUnavailable = () => failedImageUrl() !== undefined && failedImageUrl() === attachment().previewUrl;
+          const imageUnavailable = () => failedImageUrl() !== undefined && failedImageUrl() === imageUrl(attachment());
           const showsImage = () =>
+            !isDeferredImage() &&
             attachment().previewKind === "image" &&
-            Boolean(imageUrl(attachment())) &&
+            Boolean(thumbnailSrc()) &&
             !imageRetry.waiting() &&
             !imageUnavailable();
           const imageFailed = () => {
-            const url = attachment().previewUrl;
+            const copy = preferredCopyUrl();
+            if (copy) {
+              setFailedCopyUrl(copy);
+              return;
+            }
+            const url = imageUrl(attachment());
             if (url && !imageRetry.failed()) setFailedImageUrl(url);
           };
+          const mediaPreload = () => {
+            if (mediaKind(attachment()) === "video") {
+              if (REMOTE_PREVIEW_URL.test(attachment().previewUrl ?? "")) return "none";
+              return videoViewport.visible() ? "metadata" : "none";
+            }
+            return attachment().previewUrl ? "none" : "metadata";
+          };
+          const actionCount = () =>
+            canShowPicture() || (canLoadMedia(attachment()) && mediaKind(attachment()) === "audio") ? "3" : undefined;
           let card: HTMLDivElement | undefined;
           const previews = () => canPreviewAttachment(attachment());
           const videoMenu = (): VideoStageMenu => {
@@ -171,13 +216,15 @@ export function AttachmentCards(props: {
               actions,
             };
           };
+          const openFileAction = () =>
+            opensOutsideApp(attachment()) ? () => props.onAction(attachment(), "open") : undefined;
           const player = () => (
             <MediaFilePreview
               kind={mediaKind(attachment())}
               src={imageUrl(attachment())}
               name={attachment().name}
               class="attachment-media-player"
-              preload={mediaPreload(attachment())}
+              preload={mediaPreload()}
               autoplay={playRequested().has(attachment().id)}
               attachmentId={attachment().id}
               loading={loadingMedia().has(attachment().id)}
@@ -186,13 +233,18 @@ export function AttachmentCards(props: {
               onError={() => markUnplayable(attachment())}
               menu={videoMenu()}
               onDownload={() => props.onAction(attachment(), "download")}
-              onOpenFile={opensOutsideApp(attachment()) ? () => props.onAction(attachment(), "open") : undefined}
+              onOpenFile={openFileAction()}
             />
           );
           return (
             <div
-              ref={card}
+              ref={(element) => {
+                card = element;
+                imageViewport.observe(element);
+                videoViewport.observe(element);
+              }}
               class="message-attachment"
+              data-actions={actionCount()}
               data-media={mediaKind(attachment()) ?? undefined}
               data-player={showsVideo(attachment()) ? "video" : undefined}
               data-download={download(attachment())?.phase}
@@ -230,13 +282,7 @@ export function AttachmentCards(props: {
                     class="attachment-file-visual attachment-file-image"
                     data-file-tone={fileReferenceTone(attachment().name)}
                   >
-                    <img
-                      src={imageUrl(attachment()) ?? ""}
-                      alt=""
-                      loading="lazy"
-                      decoding="async"
-                      onError={imageFailed}
-                    />
+                    <img src={thumbnailSrc() ?? ""} alt="" loading="lazy" decoding="async" onError={imageFailed} />
                   </span>
                 </Show>
                 <span class="attachment-file-copy">
@@ -246,6 +292,20 @@ export function AttachmentCards(props: {
                   <small>{status(attachment(), imageUnavailable())}</small>
                 </span>
               </Button>
+              <Show when={canShowPicture()}>
+                <LabelTooltip content={t("attachment.showPicture", { name: attachment().name })}>
+                  <LabelTooltipTrigger
+                    as={Button}
+                    variant="ghost"
+                    type="button"
+                    class="attachment-open-button"
+                    aria-label={t("attachment.showPicture", { name: attachment().name })}
+                    onClick={() => props.onShowPicture?.(attachment())}
+                  >
+                    <Eye />
+                  </LabelTooltipTrigger>
+                </LabelTooltip>
+              </Show>
               <Show when={canLoadMedia(attachment()) && mediaKind(attachment()) === "audio"}>
                 <Button
                   variant="ghost"

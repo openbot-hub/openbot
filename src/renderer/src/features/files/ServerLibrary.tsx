@@ -20,6 +20,8 @@ import { actionToast } from "../../action-toast";
 import { usePlatform } from "../../platform";
 import {
   attachmentFilePreview,
+  canPreviewCopyImage,
+  localAttachmentCopyUrl,
   openedAttachmentUrl,
   remoteAttachmentUrlWith,
 } from "../conversation/attachment-preview";
@@ -43,7 +45,8 @@ const VIEWER_WIDTH = 4000;
 
 function thumbnailUrl(file: StoredFileRow): string | null {
   if (file.previewUrl === null || file.previewKind !== "image") return file.previewUrl;
-  return remoteAttachmentUrlWith(file.previewUrl, "preview");
+  if (!canPreviewCopyImage(file)) return file.previewUrl;
+  return localAttachmentCopyUrl(file.previewUrl) ?? remoteAttachmentUrlWith(file.previewUrl, "preview");
 }
 
 interface Viewing {

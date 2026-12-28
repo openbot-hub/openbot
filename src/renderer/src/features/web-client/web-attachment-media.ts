@@ -30,11 +30,27 @@ interface WebMediaFile {
   blob: Blob;
 }
 
+export interface WebAttachmentMediaLoadOptions {
+  priority?: boolean | undefined;
+  signal?: AbortSignal | undefined;
+}
+
 export interface WebAttachmentMedia extends AttachmentMediaSource {
+  load(
+    attachment: AttachmentSummary,
+    limit?: "thumbnail" | "generated",
+    options?: WebAttachmentMediaLoadOptions,
+  ): Promise<boolean>;
   file(attachmentId: string): Promise<WebMediaFile | null>;
   keep(attachment: AttachmentSummary, bytes: Uint8Array<ArrayBuffer>): void;
   copyUrl(attachmentId: string): string | undefined;
-  readonly withCopies: AttachmentMediaSource;
+  readonly withCopies: AttachmentMediaSource & {
+    load(
+      attachment: AttachmentSummary,
+      limit?: "thumbnail" | "generated",
+      options?: WebAttachmentMediaLoadOptions,
+    ): Promise<boolean>;
+  };
   dispose(): void;
 }
 
@@ -44,6 +60,12 @@ interface Entry {
   blob: Blob;
   bytes: number;
   object: boolean;
+}
+
+interface LoadingJob {
+  promise: Promise<boolean>;
+  controller: AbortController;
+  callers: number;
 }
 
 export function createWebAttachmentMedia(
@@ -59,7 +81,8 @@ export function createWebAttachmentMedia(
   const cacheBytes = mediaBytes + CACHE_BYTES;
   const entries = new Map<string, Entry>();
   const [shown, setShown] = createStore<Record<string, string>>({});
-  const loading = new Map<string, Promise<boolean>>();
+  const loading = new Map<string, LoadingJob>();
+  const noPreview = new Set<string>();
   let cachedHost = "";
   let total = 0;
   let generation = 0;
@@ -67,9 +90,11 @@ export function createWebAttachmentMedia(
 
   const clear = () => {
     for (const entry of entries.values()) if (entry.object) urls.revoke(entry.url);
+    for (const job of loading.values()) job.controller.abort();
     setShown(() => ({}));
     entries.clear();
     loading.clear();
+    noPreview.clear();
     total = 0;
     generation += 1;
   };
@@ -95,7 +120,7 @@ export function createWebAttachmentMedia(
       }
     });
   };
-  const limited = createDownloadLimit(CONCURRENT_DOWNLOADS);
+  const limited = createDownloadLimit(CONCURRENT_DOWNLOADS, false, 1);
   const copyLimited = createDownloadLimit(CONCURRENT_COPY_DOWNLOADS, true);
 
   const entryFor = (attachment: AttachmentSummary, type: string, bytes: Uint8Array<ArrayBuffer>): Entry => {
@@ -107,27 +132,85 @@ export function createWebAttachmentMedia(
   };
   const limitFor = (type: string, size: "thumbnail" | "generated") =>
     playableMediaKind(type) ? mediaBytes : size === "generated" ? WEB_GENERATED_IMAGE_BYTES : WEB_THUMBNAIL_BYTES;
+  const fullImageLimit = Math.max(WEB_GENERATED_IMAGE_BYTES, ATTACHMENT_PREVIEW_SOURCE_BYTES);
 
-  async function download(attachment: AttachmentSummary, type: string, limit: number, key: string, copy = false) {
+  async function download(
+    attachment: AttachmentSummary,
+    type: string,
+    limit: number,
+    key: string,
+    copy = false,
+    priority = false,
+    signal?: AbortSignal,
+    negativeKey?: string,
+  ) {
     const started = generation;
-    return (copy ? copyLimited : limited)(async () => {
-      try {
-        if (generation !== started) return false;
-        const file: WebFile =
-          copy && remote.downloadPreview
-            ? await remote.downloadPreview(attachment.id)
-            : await remote.download(attachment.id);
-        const bytes = base64ToBytes(file.base64);
-        if (bytes.byteLength > limit || generation !== started) return false;
-        store(key, entryFor(attachment, copy && SHOWN_MEDIA_TYPES.has(file.mimeType) ? file.mimeType : type, bytes));
-        return true;
-      } catch {
-        return false;
-      }
-    });
+    try {
+      return await (copy ? copyLimited : limited)(
+        async () => {
+          try {
+            if (generation !== started || disposed || signal?.aborted) return false;
+            const file: WebFile =
+              copy && remote.downloadPreview
+                ? await remote.downloadPreview(attachment.id)
+                : await remote.download(attachment.id);
+            const bytes = file.bytes ?? base64ToBytes(file.base64);
+            if (bytes.byteLength > limit || generation !== started || disposed) {
+              if (copy && negativeKey && generation === started && !disposed && !signal?.aborted)
+                noPreview.add(negativeKey);
+              return false;
+            }
+            store(
+              key,
+              entryFor(attachment, copy && SHOWN_MEDIA_TYPES.has(file.mimeType) ? file.mimeType : type, bytes),
+            );
+            return true;
+          } catch {
+            if (copy && negativeKey && generation === started && !disposed && !signal?.aborted)
+              noPreview.add(negativeKey);
+            return false;
+          }
+        },
+        { priority, signal },
+      );
+    } catch {
+      return false;
+    }
   }
 
-  const loadOnce = (key: string, start: () => Promise<boolean>) => {
+  const awaitJob = (key: string, job: LoadingJob, signal: AbortSignal | undefined): Promise<boolean> => {
+    if (!signal) return job.promise;
+    if (signal.aborted) {
+      job.callers -= 1;
+      if (job.callers <= 0) {
+        if (loading.get(key) === job) loading.delete(key);
+        job.controller.abort();
+      }
+      return Promise.resolve(false);
+    }
+    return new Promise<boolean>((resolve) => {
+      let settled = false;
+      const finish = (value: boolean) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      };
+      const onAbort = () => {
+        job.callers -= 1;
+        if (job.callers <= 0) {
+          if (loading.get(key) === job) loading.delete(key);
+          job.controller.abort();
+        }
+        finish(false);
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+      void job.promise.then(finish, () => finish(false));
+    });
+  };
+
+  const loadOnce = (key: string, start: (signal: AbortSignal) => Promise<boolean>, signal?: AbortSignal) => {
+    if (signal?.aborted) return Promise.resolve(false);
     const entry = entries.get(key);
     if (entry) {
       entries.delete(key);
@@ -135,12 +218,21 @@ export function createWebAttachmentMedia(
       return Promise.resolve(true);
     }
     const running = loading.get(key);
-    if (running) return running;
-    const job = start().finally(() => {
+    if (running) {
+      running.callers += 1;
+      return awaitJob(key, running, signal);
+    }
+    const controller = new AbortController();
+    const job: LoadingJob = {
+      promise: Promise.resolve(false),
+      controller,
+      callers: 1,
+    };
+    job.promise = start(controller.signal).finally(() => {
       if (loading.get(key) === job) loading.delete(key);
     });
     loading.set(key, job);
-    return job;
+    return awaitJob(key, job, signal);
   };
   const copyKey = (host: string, attachmentId: string) => `${host}:copy:${attachmentId}`;
   const shownUrl = (key: string) => (disposed ? undefined : shown[key]);
@@ -166,31 +258,59 @@ export function createWebAttachmentMedia(
     });
     return copiesKnown;
   };
+  const waitForCopies = (signal: AbortSignal | undefined): Promise<boolean> => {
+    const waiting = whenCopiesKnown().then(() => !disposed && !signal?.aborted);
+    if (!signal) return waiting;
+    if (signal.aborted) return Promise.resolve(false);
+    return new Promise<boolean>((resolve) => {
+      let settled = false;
+      const finish = (ready: boolean) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener("abort", onAbort);
+        resolve(ready);
+      };
+      const onAbort = () => finish(false);
+      signal.addEventListener("abort", onAbort, { once: true });
+      void waiting.then(finish, () => finish(false));
+    });
+  };
   const fullUrl = (id: string) => shownUrl(`${hostId()}:${id}`);
   const load = (
     attachment: AttachmentSummary,
     size: "thumbnail" | "generated" = "thumbnail",
     copied = false,
+    options?: WebAttachmentMediaLoadOptions,
   ): Promise<boolean> => {
+    const signal = options?.signal;
+    if (disposed || signal?.aborted) return Promise.resolve(false);
     const host = currentHost();
     const key = `${host}:${attachment.id}`;
     const type = shownMediaType(attachment);
     if (!type) return Promise.resolve(false);
-    const limit = limitFor(type, size);
+    const playable = playableMediaKind(type) !== null;
+    const limit =
+      !copied && size === "generated" && options?.priority && !playable ? fullImageLimit : limitFor(type, size);
+    const wholePriority = Boolean(options?.priority || (!copied && size === "generated") || playable);
     const whole = () =>
-      attachment.size > limit ? Promise.resolve(false) : loadOnce(key, () => download(attachment, type, limit, key));
-    if (!copied || size !== "thumbnail" || !remote.downloadPreview || !copies) return whole();
+      attachment.size > limit
+        ? Promise.resolve(false)
+        : loadOnce(key, (jobSignal) => download(attachment, type, limit, key, false, wholePriority, jobSignal), signal);
+    if (!copied || !remote.downloadPreview || !copies) return whole();
     const supported = copies();
     if (supported === undefined)
-      return whenCopiesKnown().then(() => (disposed ? false : load(attachment, size, copied)));
+      return waitForCopies(signal).then((ready) => (ready ? load(attachment, size, copied, options) : false));
     if (!supported) return whole();
-    if (entries.has(key) || playableMediaKind(type) || type === SVG_MIME_TYPE) return whole();
+    if (entries.has(key) || playable || type === SVG_MIME_TYPE || noPreview.has(key)) return whole();
     if (attachment.size > limit && !hasCopy(attachment, type)) return Promise.resolve(false);
     const copy = copyKey(host, attachment.id);
     const started = generation;
-    return loadOnce(copy, () => download(attachment, type, WEB_COPY_BYTES, copy, true)).then(
-      (shown) => shown || (generation === started && !disposed && whole()),
-    );
+    const copyPriority = Boolean(options?.priority);
+    return loadOnce(
+      copy,
+      (jobSignal) => download(attachment, type, WEB_COPY_BYTES, copy, true, copyPriority, jobSignal, key),
+      signal,
+    ).then((shown) => shown || (generation === started && !disposed && !signal?.aborted && whole()));
   };
   const limits = {
     thumbnailLimit: WEB_THUMBNAIL_BYTES,
@@ -209,14 +329,17 @@ export function createWebAttachmentMedia(
           ? ATTACHMENT_PREVIEW_SOURCE_BYTES
           : WEB_THUMBNAIL_BYTES,
       url: (id) => fullUrl(id) ?? shownUrl(copyKey(hostId(), id)),
-      load: (attachment, size) => load(attachment, size, true),
+      load: (attachment, size, options) => load(attachment, size, true, options),
     },
-    load: (attachment, size) => load(attachment, size),
+    load: (attachment, size, options) => load(attachment, size, false, options),
     async file(attachmentId) {
       if (disposed) return null;
       const key = `${currentHost()}:${attachmentId}`;
       const running = loading.get(key);
-      if (running && !(await running)) return null;
+      if (running) {
+        running.callers += 1;
+        if (!(await running.promise)) return null;
+      }
       const entry = entries.get(key);
       return entry ? { name: entry.name, blob: entry.blob } : null;
     },
@@ -224,7 +347,8 @@ export function createWebAttachmentMedia(
       if (disposed) return;
       const key = `${currentHost()}:${attachment.id}`;
       const type = shownMediaType(attachment);
-      if (!type || entries.has(key) || loading.has(key) || bytes.byteLength > limitFor(type, "generated")) return;
+      const keepLimit = type ? (playableMediaKind(type) ? mediaBytes : fullImageLimit) : 0;
+      if (!type || entries.has(key) || loading.has(key) || bytes.byteLength > keepLimit) return;
       store(key, entryFor(attachment, type, bytes));
     },
     dispose() {

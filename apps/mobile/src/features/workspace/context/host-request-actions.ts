@@ -692,7 +692,7 @@ interface SavedDownload {
   promise: Promise<RemoteFileUpload>;
   ended: Promise<void>;
   wanted: ((() => boolean) | undefined)[];
-  status: { cancelled: boolean };
+  status: { cancelled: boolean; tapped: boolean };
   cancel: (error: Error) => void;
 }
 
@@ -702,16 +702,16 @@ function startSavedDownload(
   savedKey: string,
   file: string,
   wanted: SavedDownload["wanted"],
-  run: (cancelled: () => boolean) => Promise<RemoteFileUpload>,
+  tapped: boolean,
+  run: (status: SavedDownload["status"]) => Promise<RemoteFileUpload>,
 ): Promise<RemoteFileUpload> {
   let cancel: SavedDownload["cancel"] = () => undefined;
   const stopped = new Promise<never>((_, reject) => {
     cancel = reject;
   });
   const previous = savedDownloads.get(savedKey)?.ended;
-  const status = { cancelled: false };
-  const cancelled = () => status.cancelled;
-  const started = previous ? previous.then(() => run(cancelled)) : run(cancelled);
+  const status = { cancelled: false, tapped };
+  const started = previous ? previous.then(() => run(status)) : run(status);
   const entry: SavedDownload = {
     file,
     promise: Promise.race([started, stopped]),
@@ -907,7 +907,9 @@ export function createHostRequestActions({
   queryClient,
   queryScope,
   capabilities,
+  keptCapabilities,
   attachmentDownloads,
+  attachmentCopyDownloads,
   largeAttachmentDownloads,
   synced,
 }: {
@@ -918,7 +920,9 @@ export function createHostRequestActions({
   queryClient: QueryClient;
   queryScope: QueryScope;
   capabilities: ServerCapabilities;
+  keptCapabilities: ServerCapabilities;
   attachmentDownloads: DownloadQueue;
+  attachmentCopyDownloads: DownloadQueue;
   largeAttachmentDownloads: DownloadQueue;
   synced: WorkspaceSyncCollections;
 }) {
@@ -2552,39 +2556,49 @@ export function createHostRequestActions({
       const running = savedKey ? savedDownloads.get(savedKey) : undefined;
       if (running && !running.status.cancelled) {
         running.wanted.push(wanted);
-        if (tapped) queue.prioritize(key);
+        if (tapped) {
+          running.status.tapped = true;
+          queue.prioritize(key);
+        }
         return running.promise;
       }
       const wants = [wanted];
       const stillWanted = () => wants.some((check) => check?.() !== false);
-      const download = async (cancelled: () => boolean) => {
-        const stopUnwanted = () => {
-          if (cancelled() || !stillWanted()) throw new Error(sourceText("error.remote.downloadStopped"));
-        };
-        stopUnwanted();
+      const stopUnwanted = (status: SavedDownload["status"]) => {
+        if (status.cancelled || !stillWanted()) throw new Error(sourceText("error.remote.downloadStopped"));
+      };
+      const waitAndDownload = async (status: SavedDownload["status"]) => {
+        stopUnwanted(status);
         await whenConnected(serverId);
-        stopUnwanted();
-        return request(
-          "GET",
-          TEAM_API_ROUTES.attachment(attachmentId),
-          (value) => decodeHostFile(value, largeDownload?.file),
-          undefined,
-          serverId,
-          undefined,
-          undefined,
-          largeDownload,
-          progress && {
-            size: progress.size,
-            onProgress: (received, total) => {
-              if (!cancelled()) progress.onProgress(received, total);
-            },
+        stopUnwanted(status);
+        return queue.run(
+          key,
+          async () => {
+            stopUnwanted(status);
+            await whenConnected(serverId);
+            stopUnwanted(status);
+            return request(
+              "GET",
+              TEAM_API_ROUTES.attachment(attachmentId),
+              (value) => decodeHostFile(value, largeDownload?.file),
+              undefined,
+              serverId,
+              undefined,
+              undefined,
+              largeDownload,
+              progress && {
+                size: progress.size,
+                onProgress: (received, total) => {
+                  if (!status.cancelled) progress.onProgress(received, total);
+                },
+              },
+            );
           },
+          status.tapped,
         );
       };
-      if (!savedKey || !file) return queue.run(key, () => download(() => false), tapped);
-      return startSavedDownload(savedKey, file, wants, (cancelled) =>
-        queue.run(key, () => download(cancelled), tapped),
-      );
+      if (!savedKey || !file) return waitAndDownload({ cancelled: false, tapped: Boolean(tapped) });
+      return startSavedDownload(savedKey, file, wants, Boolean(tapped), waitAndDownload);
     },
     cancelAttachmentDownload: (serverId, attachmentId) => {
       const prefix = `${attachmentDownloadKey(serverId, attachmentId)}\n`;
@@ -2596,10 +2610,26 @@ export function createHostRequestActions({
         cancelDownload(serverId, entry.file);
       }
     },
-    hasAttachmentCopies: (serverId) => has(serverId, ATTACHMENT_PREVIEW_CAPABILITY),
-    downloadAttachmentCopy: (serverId, attachmentId, wanted) =>
-      attachmentDownloads.run(`${attachmentDownloadKey(serverId, attachmentId)}\ncopy`, async () => {
+    hasAttachmentCopies: (serverId) =>
+      hasCapability(
+        capabilities.has(serverId) ? capabilities : keptCapabilities,
+        serverId,
+        ATTACHMENT_PREVIEW_CAPABILITY,
+      ),
+    downloadAttachmentCopy: async (serverId, attachmentId, wanted) => {
+      const stopUnwanted = () => {
         if (wanted?.() === false) throw new Error(sourceText("error.remote.downloadStopped"));
+      };
+      stopUnwanted();
+      try {
+        await whenConnected(serverId);
+      } catch (error) {
+        if (error instanceof Error && isConnectionStop(error)) throw error;
+        return null;
+      }
+      stopUnwanted();
+      return attachmentCopyDownloads.run(`${attachmentDownloadKey(serverId, attachmentId)}\ncopy`, async () => {
+        stopUnwanted();
         try {
           return await request(
             "GET",
@@ -2612,10 +2642,16 @@ export function createHostRequestActions({
           if (error instanceof Error && isConnectionStop(error)) throw error;
           return null;
         }
-      }),
+      });
+    },
     prioritizeAttachmentDownload: (serverId, attachmentId) => {
       const key = attachmentDownloadKey(serverId, attachmentId);
+      const prefix = `${key}\n`;
+      for (const [savedKey, entry] of savedDownloads) {
+        if (savedKey.startsWith(prefix)) entry.status.tapped = true;
+      }
       attachmentDownloads.prioritize(key);
+      attachmentCopyDownloads.prioritize(`${key}\ncopy`);
       largeAttachmentDownloads.prioritize(key);
     },
     downloadMessageFile: (serverId, file) =>

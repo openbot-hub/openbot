@@ -1,5 +1,5 @@
 import { playableMediaKind } from "@openbot/contracts/attachment-files";
-import { Deferred, Effect, Semaphore } from "effect";
+import { Deferred, Effect, Exit } from "effect";
 import type { RemoteWorkflowError } from "./remote-service-effects";
 
 const REMOTE_ATTACHMENT_CACHE_BYTES = 64 * 1024 * 1024;
@@ -17,6 +17,7 @@ export interface RemoteAttachmentCacheLimits {
   bytes: number;
   ttlMs: number;
   previewsPerServer: number;
+  newestFirst?: boolean;
 }
 
 const FILE_LIMITS: RemoteAttachmentCacheLimits = {
@@ -26,9 +27,10 @@ const FILE_LIMITS: RemoteAttachmentCacheLimits = {
 };
 
 export const REMOTE_ATTACHMENT_PREVIEW_LIMITS: RemoteAttachmentCacheLimits = {
-  bytes: 48 * 1024 * 1024,
+  bytes: 96 * 1024 * 1024,
   ttlMs: 60 * 60_000,
   previewsPerServer: 6,
+  newestFirst: true,
 };
 
 export class AttachmentDownloadStopped extends Error {
@@ -48,6 +50,7 @@ interface PendingDownload {
   serverId: string;
   request: Deferred.Deferred<RemoteAttachment, RemoteWorkflowError>;
   waiting: boolean;
+  takenOver: boolean;
 }
 
 interface CacheEntry {
@@ -56,10 +59,66 @@ interface CacheEntry {
   storedAt: number;
 }
 
+class PermitGate {
+  readonly #limit: number;
+  readonly #newestFirst: boolean;
+  #taken = 0;
+  readonly #waiters: Array<() => void> = [];
+
+  constructor(limit: number, newestFirst: boolean) {
+    this.#limit = limit;
+    this.#newestFirst = newestFirst;
+  }
+
+  withPermit<A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> {
+    return Effect.uninterruptibleMask((restore) =>
+      Effect.suspend(() => {
+        if (this.#taken < this.#limit) {
+          this.#taken += 1;
+          return restore(effect).pipe(Effect.ensuring(Effect.sync(() => this.#release())));
+        }
+        let acquired = false;
+        return restore(
+          Effect.callback<void>((resume) => {
+            const grant = () => {
+              acquired = true;
+              resume(Effect.void);
+            };
+            this.#waiters.push(grant);
+            return Effect.sync(() => {
+              const index = this.#waiters.indexOf(grant);
+              if (index !== -1) this.#waiters.splice(index, 1);
+            });
+          }),
+        ).pipe(
+          Effect.onExit((exit) =>
+            Effect.sync(() => {
+              if (Exit.isFailure(exit) && acquired) {
+                acquired = false;
+                this.#release();
+              }
+            }),
+          ),
+          Effect.andThen(restore(effect).pipe(Effect.ensuring(Effect.sync(() => this.#release())))),
+        );
+      }),
+    );
+  }
+
+  #release(): void {
+    const next = this.#newestFirst ? this.#waiters.pop() : this.#waiters.shift();
+    if (next) {
+      next();
+      return;
+    }
+    this.#taken -= 1;
+  }
+}
+
 export class RemoteAttachmentCache {
   readonly #entries = new Map<string, CacheEntry>();
   readonly #pending = new Map<string, PendingDownload>();
-  readonly #downloads = new Map<string, Semaphore.Semaphore>();
+  readonly #downloads = new Map<string, PermitGate>();
   readonly #generations = new Map<string, number>();
   #epoch = 0;
   readonly #limits: RemoteAttachmentCacheLimits;
@@ -67,6 +126,17 @@ export class RemoteAttachmentCache {
 
   constructor(limits: RemoteAttachmentCacheLimits = FILE_LIMITS) {
     this.#limits = limits;
+  }
+
+  peek(serverId: string, attachmentId: string): RemoteAttachment | null {
+    this.#removeExpired();
+    const key = JSON.stringify([serverId, attachmentId]);
+    const entry = this.#entries.get(key);
+    if (!entry) return null;
+    this.#delete(key, entry);
+    this.#entries.set(key, { ...entry, storedAt: performance.now() });
+    this.#bytes += entry.attachment.bytes.byteLength;
+    return entry.attachment;
   }
 
   readonly get = Effect.fn("RemoteAttachments.get")(function* (
@@ -77,24 +147,19 @@ export class RemoteAttachmentCache {
     preview = false,
     queued = preview,
   ) {
-    this.#removeExpired();
+    const cached = this.peek(serverId, attachmentId);
+    if (cached) return cached;
     const key = JSON.stringify([serverId, attachmentId]);
-    const entry = this.#entries.get(key);
-    if (entry) {
-      this.#delete(key, entry);
-      this.#entries.set(key, { ...entry, storedAt: performance.now() });
-      this.#bytes += entry.attachment.bytes.byteLength;
-      return entry.attachment;
-    }
     const pending = this.#pending.get(key);
-    if (pending && (queued || !preview || !pending.waiting)) return yield* Deferred.await(pending.request);
+    if (pending && (queued || !pending.waiting)) return yield* Deferred.await(pending.request);
     const generation = this.#generation(serverId);
     if (pending) {
       pending.waiting = false;
+      pending.takenOver = true;
       return yield* this.#settle(key, serverId, generation, pending.request, download(), preview);
     }
     const request = Deferred.makeUnsafe<RemoteAttachment, RemoteWorkflowError>();
-    const next: PendingDownload = { serverId, request, waiting: queued };
+    const next: PendingDownload = { serverId, request, waiting: queued, takenOver: false };
     this.#pending.set(key, next);
     const transfer = queued
       ? Effect.raceFirst(
@@ -110,7 +175,7 @@ export class RemoteAttachmentCache {
           Deferred.await(request),
         )
       : download();
-    return yield* this.#settle(key, serverId, generation, request, transfer, preview);
+    return yield* this.#settle(key, serverId, generation, request, transfer, preview, next);
   });
 
   #settle(
@@ -120,17 +185,19 @@ export class RemoteAttachmentCache {
     request: Deferred.Deferred<RemoteAttachment, RemoteWorkflowError>,
     transfer: Effect.Effect<RemoteAttachment, RemoteWorkflowError>,
     preview: boolean,
+    owner?: PendingDownload,
   ): Effect.Effect<RemoteAttachment, RemoteWorkflowError> {
     return transfer.pipe(
       Effect.tap((attachment) =>
         Effect.sync(() => {
-          if (this.#generation(serverId) === generation) this.#store(key, serverId, attachment, preview);
+          if (!owner?.takenOver && this.#generation(serverId) === generation)
+            this.#store(key, serverId, attachment, preview);
         }),
       ),
-      Effect.onExit((exit) => Deferred.done(request, exit)),
+      Effect.onExit((exit) => (owner?.takenOver ? Effect.void : Deferred.done(request, exit))),
       Effect.ensuring(
         Effect.sync(() => {
-          if (this.#pending.get(key)?.request === request) this.#pending.delete(key);
+          if (!owner?.takenOver && this.#pending.get(key)?.request === request) this.#pending.delete(key);
         }),
       ),
     );
@@ -171,10 +238,10 @@ export class RemoteAttachmentCache {
     this.#bytes = 0;
   }
 
-  #downloadPermits(serverId: string): Semaphore.Semaphore {
+  #downloadPermits(serverId: string): PermitGate {
     let permits = this.#downloads.get(serverId);
     if (!permits) {
-      permits = Semaphore.makeUnsafe(this.#limits.previewsPerServer);
+      permits = new PermitGate(this.#limits.previewsPerServer, this.#limits.newestFirst === true);
       this.#downloads.set(serverId, permits);
     }
     return permits;

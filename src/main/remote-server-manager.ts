@@ -364,6 +364,16 @@ const HOST_RESTART_RETRY_MS = 30 * 60_000;
 const REMOTE_PICTURES_DIRECTORY = "remote-pictures";
 const REMOTE_AGENTS_SYNC_WAIT_MS = 15_000;
 const AGENT_LOOKS_WAIT_MS = 1_000;
+const NO_PREVIEW_ENTRIES = 4096;
+
+function hostRequestStatus(error: unknown): number | null {
+  let current = error;
+  for (let depth = 0; depth < 4 && current instanceof Error; depth += 1) {
+    if (current instanceof RemoteRequestError) return current.status;
+    current = current.cause;
+  }
+  return null;
+}
 function savedComputerName(name: string): string | undefined {
   try {
     return clientComputerName(name);
@@ -395,6 +405,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   readonly #attachments = new RemoteAttachmentCache();
   readonly #attachmentPreviews = new RemoteAttachmentCache(REMOTE_ATTACHMENT_PREVIEW_LIMITS);
   readonly #attachmentPieces = new RemoteAttachmentPieces();
+  readonly #noPreview = new Set<string>();
   readonly #pictures: RemotePictureCache;
   readonly #attachmentStops = new Map<string, Set<Deferred.Deferred<never, RemoteWorkflowError>>>();
   readonly #localLevels: LocalNotificationLevels | null;
@@ -1324,6 +1335,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#attachments.forget(serverId);
     this.#attachmentPreviews.forget(serverId);
     this.#attachmentPieces.forget(serverId);
+    this.#forgetNoPreview(serverId);
   }
 
   readonly syncRemoteHosts = Effect.fn("RemoteManager.syncRemoteHosts")(
@@ -2169,6 +2181,21 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#attachments.forget(serverId);
     this.#attachmentPreviews.forget(serverId);
     this.#attachmentPieces.forget(serverId);
+    this.#forgetNoPreview(serverId);
+  }
+
+  #forgetNoPreview(serverId: string): void {
+    const prefix = `[${JSON.stringify(serverId)},`;
+    for (const key of this.#noPreview) if (key.startsWith(prefix)) this.#noPreview.delete(key);
+  }
+
+  #rememberNoPreview(key: string): void {
+    this.#noPreview.delete(key);
+    this.#noPreview.add(key);
+    for (const oldest of this.#noPreview) {
+      if (this.#noPreview.size <= NO_PREVIEW_ENTRIES) break;
+      this.#noPreview.delete(oldest);
+    }
   }
 
   #forgetPictures(serverId: string): void {
@@ -3068,7 +3095,10 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       attachmentId: string,
       serverId: string,
     ): Effect.fn.Return<RemoteAttachment, RemoteWorkflowError, RemoteRequest> {
-      if (!this.supportsCapability(serverId, ATTACHMENT_PREVIEW_CAPABILITY))
+      const cachedFull = this.#attachments.peek(serverId, attachmentId);
+      if (cachedFull) return cachedFull;
+      const key = JSON.stringify([serverId, attachmentId]);
+      if (!this.supportsCapability(serverId, ATTACHMENT_PREVIEW_CAPABILITY) || this.#noPreview.has(key))
         return yield* this.downloadAttachment(attachmentId, serverId, true);
       const server = yield* remoteDecode(() => this.#store.require(serverId));
       return yield* this.#attachmentPreviews
@@ -3081,6 +3111,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
                 const response = yield* this.#client.fetch(
                   server,
                   new URL(TEAM_API_ROUTES.attachmentPreview(attachmentId), server.apiUrl),
+                  {},
+                  false,
                 );
                 return {
                   bytes: yield* remoteCall(() => response.arrayBuffer().then((buffer) => new Uint8Array(buffer))),
@@ -3091,7 +3123,12 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
             ),
           true,
         )
-        .pipe(Effect.catch(() => this.downloadAttachment(attachmentId, serverId, true)));
+        .pipe(
+          Effect.catch((error) => {
+            if (hostRequestStatus(error) === 415) this.#rememberNoPreview(key);
+            return this.downloadAttachment(attachmentId, serverId, true);
+          }),
+        );
     },
     (operation) => this.#owned(operation),
   ).bind(this);
@@ -3155,6 +3192,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       attachmentId: string,
       serverId: string,
     ): Effect.fn.Return<number, RemoteWorkflowError, RemoteRequest> {
+      if (this.#attachments.has(serverId, attachmentId) || this.#attachmentPreviews.has(serverId, attachmentId))
+        return 200;
       const server = yield* remoteDecode(() => this.#store.require(serverId));
       const route = this.supportsCapability(serverId, ATTACHMENT_PREVIEW_CAPABILITY)
         ? TEAM_API_ROUTES.attachmentPreview(attachmentId)
@@ -3322,6 +3361,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       this.#attachments.clear();
       this.#attachmentPreviews.clear();
       this.#attachmentPieces.clear();
+      this.#noPreview.clear();
       if (this.#remoteViewerProxy) yield* this.#remoteViewerProxy.stop().pipe(Effect.catch(() => Effect.void));
       if (this.#webrtcTransport) yield* this.#webrtcTransport.stop().pipe(Effect.catch(() => Effect.void));
       yield* Scope.close(this.#scope, Exit.void);
@@ -3352,6 +3392,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       this.#attachments.clear();
       this.#attachmentPreviews.clear();
       this.#attachmentPieces.clear();
+      this.#noPreview.clear();
       yield* this.#pictures.clear();
       for (const server of this.#store.servers)
         if (server.transport === "webrtc-v2") this.#syncedLevels.delete(server.id);

@@ -332,7 +332,7 @@ function KeptAttachmentRow({
 }) {
   const { t } = useText();
   const image = showsAsImage(attachment);
-  const file = useAttachmentFile(serverId, attachment, image);
+  const file = useAttachmentFile(serverId, attachment, image, false, true);
   return (
     <SettingsRow
       leading={<AttachmentThumbnail name={attachment.name} uri={image ? file.uri : null} />}
