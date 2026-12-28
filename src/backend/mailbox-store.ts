@@ -2012,7 +2012,7 @@ export class MailboxStore {
   handedOnResults(agentId: string, messageIds: readonly string[]): HandedOnResult[] {
     const requests = messageIds.flatMap((id) => this.#requestsBehindAnswer(agentId, id));
     const earlier = requests.filter(({ id }) => !messageIds.includes(id));
-    return this.#releasedResults(agentId, earlier);
+    return this.#releasedResults(agentId, earlier, messageIds);
   }
 
   heldResultsAfter(deliveryId: string): (HandedOnResult & { agentId: string })[] {
@@ -2025,17 +2025,17 @@ export class MailboxStore {
     const requests = asked
       ? this.#requestsBehindRequest(message, recipientAgentId)
       : this.#requestsBehindAnswer(agentId, message.id);
-    return this.#releasedResults(agentId, requests).map((result) => ({ ...result, agentId }));
+    return this.#releasedResults(agentId, requests, [message.id]).map((result) => ({ ...result, agentId }));
   }
 
-  #releasedResults(agentId: string, requests: readonly AgentRequest[]): HandedOnResult[] {
+  #releasedResults(agentId: string, requests: readonly AgentRequest[], answerIds: readonly string[]): HandedOnResult[] {
     const handedOn = this.#handedOnCheck();
     return [...new Map(requests.map((request) => [request.id, request])).values()]
       .filter(
         (request) =>
           !handedOn({ recipientAgentId: agentId, messageId: request.id }) &&
           !this.heldByTask(agentId, request.id) &&
-          !(this.#hasPassedOnResult(agentId, request.id) && this.#isBehindItself(request)),
+          !this.#comesFromPassedOnResult(agentId, request.id, answerIds),
       )
       .map(({ id, sender }) => ({
         requestId: id,
@@ -2044,28 +2044,21 @@ export class MailboxStore {
       }));
   }
 
-  #hasPassedOnResult(agentId: string, requestId: string): boolean {
-    const requestTurnId = this.deliveryForMessage(requestId, agentId)?.delivery.turnId;
-    const ownTurnIds = requestTurnId ? this.attemptTurnIds(agentId, requestTurnId) : [];
+  #comesFromPassedOnResult(agentId: string, requestId: string, answerIds: readonly string[]): boolean {
     const sourceTurnIds = this.#sourceTurnIds();
-    return this.#state.messages.some((message) => {
-      if (message.replyToMessageId !== requestId) return false;
-      if (message.sender.kind !== "agent" || message.sender.agentId !== agentId) return false;
-      const turnId = sourceTurnIds.get(message.id);
-      return (
-        turnId !== undefined &&
-        !ownTurnIds.includes(turnId) &&
-        this.#state.idempotency[`${AUTO_RESULT_KEY_PREFIX}${turnId}:${requestId}`] === message.id
-      );
-    });
-  }
-
-  #isBehindItself(request: AgentRequest): boolean {
-    const requestsBehind = ({ id, sender }: AgentRequest) =>
-      this.#requestsOfTurn(sender.agentId, this.#sourceTurnIds().get(id));
-    const behind = new Map(requestsBehind(request).map((found) => [found.id, found]));
-    for (const next of behind.values()) for (const found of requestsBehind(next)) behind.set(found.id, found);
-    return behind.has(request.id);
+    const behind = new Set(answerIds);
+    for (const id of behind) {
+      const message = this.#messageById(id);
+      const turnId = sourceTurnIds.get(id);
+      if (!message || !turnId || !isTeammateReply(message)) continue;
+      const { sender, replyToMessageId } = message;
+      if (this.#state.idempotency[`${AUTO_RESULT_KEY_PREFIX}${turnId}:${replyToMessageId}`] !== id) continue;
+      const readIds = this.#deliveriesOfTurn(sender.agentId, turnId).map(({ messageId }) => messageId);
+      const passedOn = readIds.length > 0 && !readIds.includes(replyToMessageId);
+      if (passedOn && sender.agentId === agentId && replyToMessageId === requestId) return true;
+      for (const readId of readIds) behind.add(readId);
+    }
+    return false;
   }
 
   #heldAnswerTurnIds(agentId: string, requestId: string, requesterId: string): string[] {

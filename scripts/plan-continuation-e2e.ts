@@ -8471,9 +8471,20 @@ try {
     const lead = await createAgent("Cyclelead");
     const first = await createAgent("Cyclefirst");
     const second = await createAgent("Cyclesecond");
+    const helper = await createAgent("Cyclehelper");
     const release = join(root, "cycle-turn");
+    const helperRelease = join(root, "cycle-helper");
     const question = "Which format?";
-    const work = plan({ steps: [], answer: "I asked.", calls: [messageTo(first.id, question)] });
+    const data = plan({
+      steps: [],
+      answer: `Collected. ${plan({ steps: [], answer: "The data is ready." })}`,
+      holdUntil: helperRelease,
+    });
+    const work = plan({
+      steps: [],
+      answer: "I asked.",
+      calls: [messageTo(first.id, question), messageTo(helper.id, data)],
+    });
     const joined = plan({
       steps: [],
       answer: "The export has started.",
@@ -8497,8 +8508,25 @@ try {
       current.service.steerQueuedMessage({ agentId: first.id, deliveryId: asked.id, expectedTurnId: turnId }),
     );
     await writeFile(release, "");
-    const agentIds = [lead.id, first.id, second.id];
-    await waitFor("the end of the joined turn", () => turnEvent("turn-completed", turnId) && queuesEnded(...agentIds));
+    await waitFor("the end of the joined turn", () => turnEvent("turn-completed", turnId));
+    await writeFile(helperRelease, "");
+    const agentIds = [lead.id, first.id, second.id, helper.id];
+    const gets = (agentId: string, part: string) =>
+      chatMessages(agentId).filter(
+        ({ exchange, text }) => exchange?.direction === "incoming" && !text.includes("<<PLAN") && text.includes(part),
+      ).length;
+    const turns = () => turnsSince(mark).length;
+    const resultsEnd = () => {
+      let seen = -1;
+      return waitFor("the end of the automatic results", () => {
+        assert.ok(turns() < 40, `The agents send each other results without end: ${turns()} turns.`);
+        const quiet = queuesEnded(...agentIds) && seen === turns();
+        seen = turns();
+        return quiet;
+      });
+    };
+    await waitFor("the result of the helper", () => gets(first.id, "The data is ready.") > 0);
+    await resultsEnd();
     await send(
       first.id,
       `Answer the question. ${plan({
@@ -8517,19 +8545,10 @@ try {
         ],
       })}`,
     );
-    const gets = (agentId: string, part: string) =>
-      chatMessages(agentId).filter(({ exchange, text }) => exchange?.direction === "incoming" && text.includes(part))
-        .length;
     await waitFor("the result", () => gets(first.id, "The PNG export is ready.") > 0);
-    const turns = () => turnsSince(mark).length;
-    let seen = -1;
-    await waitFor("the end of the automatic results", () => {
-      assert.ok(turns() < 30, `The agents send each other results without end: ${turns()} turns.`);
-      const quiet = queuesEnded(...agentIds) && seen === turns();
-      seen = turns();
-      return quiet;
-    });
-    assert.equal(gets(first.id, "The PNG export is ready."), 1, "The agent that asked gets the result one time.");
+    await resultsEnd();
+    for (const part of ["The data is ready.", "The PNG export is ready."])
+      assert.equal(gets(first.id, part), 1, `The agent that asked gets this result one time: ${part}`);
     return { turns: turns() };
   });
 
