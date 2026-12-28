@@ -3659,7 +3659,11 @@ The format is `openbot-import.json` plus `agents/<key>/`
 folders. `resources/agent-import/grok-bot/SKILL.md` writes it and `src/main/agent-import-manifest.ts`
 reads it; both are a product contract, so add only optional fields and raise `version` for a change
 of meaning. A `skills` entry that is only a folder name means `agents/<key>/skills/<name>`, because an
-export agent can write it that way. The renderer never names a path: `agent-import:choose` opens the
+export agent can write it that way. An export agent can also leave out what it cannot read, or not
+name a skill folder that is in the file. So `stage` and `apply` put two notices before the other
+warnings. One names the agents whose lists have no skills and no routines. The other gives the number
+of skill folders that `skills` does not name, and their agents; these skills are not imported. Each
+notice has three agent names at most. The renderer never names a path: `agent-import:choose` opens the
 dialog in main, and
 `AgentImportService` keeps the checked export under a single-use token, with the SHA-256 of its size
 and central directory; `apply` refuses a file that changed. `src/main/agent-archive.ts` reads only the

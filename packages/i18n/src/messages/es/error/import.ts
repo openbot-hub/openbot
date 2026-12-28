@@ -57,6 +57,16 @@ export const messages = {
     one: "{name}: se omite {count} habilidad porque el nombre de su carpeta es una ruta completa del equipo.",
     other: "{name}: se omiten {count} habilidades porque los nombres de sus carpetas son rutas completas del equipo.",
   },
+  "error.import.agentsWithoutItems": {
+    one: "{count} agente no tiene habilidades ni rutinas en la exportación: {names}. Si tenía alguna, haz una exportación nueva e importa ese archivo en su lugar. Cada importación añade una copia nueva de un agente.",
+    other:
+      "{count} agentes no tienen habilidades ni rutinas en la exportación: {names}. Si tenían alguna, haz una exportación nueva e importa ese archivo en su lugar. Cada importación añade una copia nueva de un agente.",
+  },
+  "error.import.unlistedSkillsSkipped": {
+    one: "Se omite {count} habilidad porque no figura en la lista de la exportación. Agentes: {names}. Para obtenerla, haz una exportación nueva e importa ese archivo en su lugar.",
+    other:
+      "Se omiten {count} habilidades porque no figuran en la lista de la exportación. Agentes: {names}. Para obtenerlas, haz una exportación nueva e importa ese archivo en su lugar.",
+  },
   "error.import.onlyFullPaths":
     "Todos los nombres de archivo de la exportación son rutas completas del equipo, así que no se puede importar nada. Vuelve a hacer la exportación con el agente de exportación de OpenBot.",
   "error.import.transferChannelThreadsLeftOut": "Los hilos de {name} no se transfieren; solo su chat principal.",

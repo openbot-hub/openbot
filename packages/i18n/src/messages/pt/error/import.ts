@@ -58,6 +58,16 @@ export const messages = {
     other:
       "{name}: {count} habilidades foram deixadas de fora porque os nomes das pastas são caminhos completos do computador.",
   },
+  "error.import.agentsWithoutItems": {
+    one: "{count} agente não tem habilidades nem rotinas na exportação: {names}. Se ele tinha alguma, faça uma nova exportação e importe esse arquivo no lugar deste. Cada importação adiciona uma nova cópia de um agente.",
+    other:
+      "{count} agentes não têm habilidades nem rotinas na exportação: {names}. Se eles tinham alguma, faça uma nova exportação e importe esse arquivo no lugar deste. Cada importação adiciona uma nova cópia de um agente.",
+  },
+  "error.import.unlistedSkillsSkipped": {
+    one: "{count} habilidade foi deixada de fora porque não está na lista da exportação. Agentes: {names}. Para trazê-la, faça uma nova exportação e importe esse arquivo no lugar deste.",
+    other:
+      "{count} habilidades foram deixadas de fora porque não estão na lista da exportação. Agentes: {names}. Para trazê-las, faça uma nova exportação e importe esse arquivo no lugar deste.",
+  },
   "error.import.onlyFullPaths":
     "Todos os nomes de arquivo da exportação são caminhos completos do computador, então nada pode ser importado. Faça a exportação de novo com o agente de exportação do OpenBot.",
   "error.import.transferChannelThreadsLeftOut": "As threads de {name} não são transferidas, só o chat principal.",

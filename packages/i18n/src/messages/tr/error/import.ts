@@ -57,6 +57,16 @@ export const messages = {
     one: "{name}: klasör adı tam bir bilgisayar yolu olduğu için {count} beceri dışarıda bırakıldı.",
     other: "{name}: klasör adları tam bilgisayar yolları olduğu için {count} beceri dışarıda bırakıldı.",
   },
+  "error.import.agentsWithoutItems": {
+    one: "Dışa aktarmada {count} ajanın becerisi ve rutini yok: {names}. Önceden varsa yeni bir dışa aktarma yapın ve onun yerine o dosyayı içe aktarın. Her içe aktarma, ajanın yeni bir kopyasını ekler.",
+    other:
+      "Dışa aktarmada {count} ajanın becerisi ve rutini yok: {names}. Önceden varsa yeni bir dışa aktarma yapın ve onun yerine o dosyayı içe aktarın. Her içe aktarma, ajanın yeni bir kopyasını ekler.",
+  },
+  "error.import.unlistedSkillsSkipped": {
+    one: "Dışa aktarma listesinde olmadığı için {count} beceri dışarıda bırakıldı. Ajanlar: {names}. Eklemek için yeni bir dışa aktarma yapın ve onun yerine o dosyayı içe aktarın.",
+    other:
+      "Dışa aktarma listesinde olmadıkları için {count} beceri dışarıda bırakıldı. Ajanlar: {names}. Eklemek için yeni bir dışa aktarma yapın ve onun yerine o dosyayı içe aktarın.",
+  },
   "error.import.onlyFullPaths":
     "Dışa aktarmadaki tüm dosya adları tam bilgisayar yolları olduğu için hiçbir şey içe aktarılamaz. Dışa aktarmayı OpenBot dışa aktarma ajanıyla yeniden yapın.",
   "error.import.transferChannelThreadsLeftOut":
