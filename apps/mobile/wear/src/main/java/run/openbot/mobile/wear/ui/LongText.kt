@@ -24,6 +24,7 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffoldDefaults
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.TransformationSpec
+import java.text.BreakIterator
 
 private val TEXT_INSET = 14.dp
 private val PARAGRAPH_GAP = 6.dp
@@ -48,6 +49,22 @@ class TextLines(
     if (cache.size > CACHED_TEXTS) cache.clear()
     return cache.getOrPut(text to kind) { measured(text, kind) }
   }
+
+  fun shortened(text: String, kind: LongTextKind, limit: Int): List<TextLine> {
+    val lines = of(text, kind)
+    if (lines.size <= limit) return lines
+    val last = lines[limit - 1]
+    return lines.take(limit - 1) + last.copy(text = withEllipsis(last.text, style(kind)))
+  }
+
+  private fun withEllipsis(line: String, style: TextStyle): String {
+    val characters = BreakIterator.getCharacterInstance().apply { setText(line) }
+    var end = characters.last()
+    while (end > 0 && !fits(line.take(end).trimEnd() + ELLIPSIS, style)) end = characters.previous()
+    return line.take(end).trimEnd() + ELLIPSIS
+  }
+
+  private fun fits(line: String, style: TextStyle): Boolean = measurer.measure(line, style, softWrap = false).size.width <= widthPx
 
   private fun measured(text: String, kind: LongTextKind): List<TextLine> {
     val sourceLines = text.lines().map(String::trimEnd)
@@ -96,7 +113,7 @@ fun TransformingLazyColumnScope.longText(
   align: TextAlign = TextAlign.Start,
   limit: Int = Int.MAX_VALUE,
 ) {
-  val measured = lines.of(text, kind).limited(limit)
+  val measured = lines.shortened(text, kind, limit)
   val style = lines.style(kind).copy(color = color, textAlign = align)
   items(measured.size, key = { index -> "$key-$index" }) { index -> LineItem(spec, measured[index], style) }
 }
@@ -108,12 +125,6 @@ fun TransformingLazyColumnScope.note(
   text: String,
   color: Color = WatchTones.Secondary,
 ) = longText(spec, lines, key, text, LongTextKind.Small, color, TextAlign.Center)
-
-fun List<TextLine>.limited(limit: Int): List<TextLine> {
-  if (size <= limit) return this
-  val last = this[limit - 1]
-  return take(limit - 1) + last.copy(text = last.text.dropLast(2).trimEnd() + ELLIPSIS)
-}
 
 @Composable
 private fun TransformingLazyColumnItemScope.LineItem(spec: TransformationSpec, line: TextLine, style: TextStyle) {

@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -55,6 +56,7 @@ import androidx.wear.compose.material3.lazy.TransformationSpec
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filter
 import run.openbot.mobile.wear.R
 import run.openbot.mobile.wear.core.AgentStateKind
 import run.openbot.mobile.wear.core.AgentStateStyle
@@ -138,15 +140,18 @@ fun rememberArmed(id: String): Boolean {
   return armedId == id
 }
 
-private suspend fun TransformingLazyColumnState.keepTop() {
-  var atTop = true
-  snapshotFlow { isScrollInProgress to canScrollBackward }.collect { (scrolling, belowTop) ->
-    if (scrolling || !belowTop || !atTop) {
-      if (scrolling || !belowTop) atTop = !belowTop
-    } else {
-      atTop = false
-      scrollToItem(0)
-    }
+private data class ListPlace(val laidOut: Boolean, val scrolling: Boolean, val belowTop: Boolean)
+
+@Composable
+private fun KeepTop(state: TransformingLazyColumnState) {
+  var atTop by rememberSaveable { mutableStateOf(true) }
+  LaunchedEffect(state) {
+    snapshotFlow { ListPlace(state.layoutInfo.visibleItems.isNotEmpty(), state.isScrollInProgress, state.canScrollBackward) }
+      .filter { it.laidOut }
+      .collect { place ->
+        val movedByContent = atTop && place.belowTop && !place.scrolling
+        if (movedByContent) state.scrollToItem(0) else if (place.scrolling || !place.belowTop) atTop = !place.belowTop
+      }
   }
 }
 
@@ -156,7 +161,7 @@ fun WatchScreen(
   content: TransformingLazyColumnScope.(TransformationSpec) -> Unit,
 ) {
   val state = rememberTransformingLazyColumnState()
-  LaunchedEffect(state) { state.keepTop() }
+  KeepTop(state)
   val spec = rememberTransformationSpec()
   val list: @Composable BoxScope.(PaddingValues) -> Unit = { padding ->
     TransformingLazyColumn(
@@ -293,7 +298,7 @@ fun TransformingLazyColumnItemScope.PreviewCard(
     transformation = SurfaceTransformation(spec),
   ) {
     Column(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = text }) {
-      measured.limited(limit).forEach { line ->
+      lines.shortened(text, kind, limit).forEach { line ->
         Text(line.text, modifier = staysInsideRound(), style = lines.style(kind), maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
     }
@@ -345,11 +350,11 @@ fun UnreadBadge(count: Int, compact: Boolean = false) {
 }
 
 @Composable
-fun Note(text: String, color: Color = WatchTones.Secondary, modifier: Modifier = Modifier) {
+fun Note(text: String) {
   Text(
     text = text,
-    modifier = modifier.fillMaxWidth(),
-    color = color,
+    modifier = Modifier.fillMaxWidth(),
+    color = WatchTones.Secondary,
     style = MaterialTheme.typography.bodySmall,
     textAlign = TextAlign.Center,
   )
