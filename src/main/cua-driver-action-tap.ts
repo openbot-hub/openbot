@@ -43,9 +43,11 @@ import {
   UNFINISHED_INPUT_ANSWER,
 } from "./cua-driver-input-watch";
 import { takesWindowPicture, withoutLockedScreenPicture, writesPictureInScript } from "./cua-driver-locked-screen";
+import { type ClickedSteps, DRAG_TOOL, describedAsClick, pointClick } from "./cua-driver-point-click";
 import { parseAnswerLine, rewriteCallAnswer } from "./cua-driver-structured-text";
 import { WindowControls } from "./cua-driver-window-controls";
 import type { LinuxDesktopShell } from "./linux-desktop-entry";
+import { type OpenWindows, windowsOpenWindows } from "./windows-open-windows";
 
 const MAX_REQUEST_LINE_BYTES = 1_048_576;
 
@@ -509,6 +511,65 @@ function withoutEmptyScreenshotFile(args: DynamicRecord): DynamicRecord {
   return Object.fromEntries(Object.entries(args).filter(([key]) => key !== SCREENSHOT_FILE));
 }
 
+const CLICK_TOOL = "click";
+const PRESS_STEP = "press";
+
+interface PlacedClicks {
+  line: string;
+  clickedSteps: ClickedSteps | null;
+  refusal: string | null;
+}
+
+function withPointClicks(line: string, open: OpenWindows): PlacedClicks {
+  const unchanged = { line, clickedSteps: null, refusal: null };
+  if (!line.includes(`"${CLICK_TOOL}"`) && !line.includes(`"${PRESS_STEP}"`)) return unchanged;
+  const parsed = parseAnswerLine(line);
+  if (parsed?.method !== "call" || !isDynamicRecord(parsed.args)) return unchanged;
+  const { args } = parsed;
+  if (parsed.name === CLICK_TOOL) {
+    const click = pointClick(args, args, open);
+    if (!click) return unchanged;
+    if ("refusal" in click) return { ...unchanged, refusal: click.refusal };
+    const changed = JSON.stringify({ ...parsed, name: DRAG_TOOL, args: click.press });
+    return { line: changed, clickedSteps: new Map([[0, { endsCall: true, afterInput: false }]]), refusal: null };
+  }
+  if (parsed.name !== RUN_STEPS_TOOL || !Array.isArray(args.steps)) return unchanged;
+  const mode = args.delivery_mode === FOREGROUND ? { delivery_mode: FOREGROUND } : {};
+  let context = windowOf(args);
+  const clickedSteps = new Map<number, { endsCall: boolean; afterInput: boolean }>();
+  const steps: unknown[] = [];
+  let actions = 0;
+  for (const [index, raw] of args.steps.entries()) {
+    steps.push(raw);
+    if (!isDynamicRecord(raw)) continue;
+    context = windowOfChecks(raw.wait_for) ?? context;
+    const step = readStep(raw);
+    if (!step) {
+      context = windowOfChecks(raw.expect) ?? context;
+      continue;
+    }
+    actions += 1;
+    const target = isDynamicRecord(step.args.target) ? windowOf(step.args.target) : null;
+    const named = windowOf(step.args);
+    context = named ?? context ?? target;
+    if (step.tool !== CLICK_TOOL && (step.tool !== PRESS_STEP || step.args.key !== undefined)) continue;
+    const click = pointClick({ ...mode, ...step.args }, named ?? target ?? context ?? {}, open);
+    if (!click) continue;
+    if ("refusal" in click) return { ...unchanged, refusal: click.refusal };
+    const endsCall = index === args.steps.length - 1 && raw.expect === undefined;
+    clickedSteps.set(index, { endsCall, afterInput: actions > 1 });
+    const checks = Object.entries(raw).filter(([key]) => STEP_KEYS.has(key));
+    steps[index] = { ...Object.fromEntries(checks), tool: DRAG_TOOL, args: click.press };
+  }
+  if (clickedSteps.size === 0) return unchanged;
+  return { line: JSON.stringify({ ...parsed, args: { ...args, steps } }), clickedSteps, refusal: null };
+}
+
+function windowOfChecks(checks: unknown): DynamicRecord | null {
+  const windows = (Array.isArray(checks) ? checks : [checks]).filter(isDynamicRecord).map(windowOf);
+  return windows.findLast((window) => window !== null) ?? null;
+}
+
 const PICTURE_ONLY_READ = { include_accessibility_tree: false, include_screenshot: true };
 
 function withPictureOnlyRecovery(line: string, picturedWindows: ReadonlySet<number>): string {
@@ -654,6 +715,7 @@ interface PendingCall {
   onWindows: boolean;
   screenLocked: boolean;
   scriptWritesPicture: boolean;
+  clickedSteps?: ClickedSteps | null;
   settle?: (() => void) | undefined;
   onAnswer?: ((answer: DynamicRecord) => void) | undefined;
   onInputLine?: ((line: Buffer) => void) | undefined;
@@ -843,7 +905,9 @@ class CallAnswerLines extends Transform {
         call && takesWindowPicture(call.tool) && (call.screenLocked || this.#screenLocked())
           ? (answer: DynamicRecord) => withoutLockedScreenPicture(call.tool, answer, call.scriptWritesPicture)
           : null;
-      this.push(withCopy(line, read, this.#compact, this.#correction(withoutLockedScreen), call));
+      this.push(
+        withCopy(line, read, this.#compact, this.#correction(withoutLockedScreen, call?.clickedSteps ?? null), call),
+      );
       if (isAccessibilityRefusal(line)) this.#refused();
       call?.onInputLine?.(line);
       if (call?.input) this.#inputAnswered(inputOutcome(line));
@@ -853,7 +917,11 @@ class CallAnswerLines extends Transform {
     }
   }
 
-  #correction(withoutLockedScreen: AnswerCorrection | null): AnswerCorrection | null {
+  #correction(
+    withoutLockedScreen: AnswerCorrection | null,
+    clickedSteps: ClickedSteps | null,
+  ): AnswerCorrection | null {
+    if (clickedSteps) return (answer) => describedAsClick(withoutLockedScreen?.(answer) ?? answer, clickedSteps);
     const controls = this.#windowControls;
     if (!controls) return withoutLockedScreen;
     return (answer) => {
@@ -1070,6 +1138,7 @@ export class CuaDriverActionTap {
   readonly #waylandShell: LinuxDesktopShell | null;
   readonly #onWindows: boolean;
   readonly #inputWatch: InputWatch | null;
+  readonly #openWindows: OpenWindows | null;
   #desktopHeldSince: number | null = null;
 
   constructor(
@@ -1081,6 +1150,7 @@ export class CuaDriverActionTap {
     openFinderFolders: OpenFinderFolders | null = null,
     waylandShell: LinuxDesktopShell | null = null,
     inputTickMs?: number,
+    openWindows: OpenWindows = windowsOpenWindows,
   ) {
     this.#now = now;
     this.#waylandShell = waylandShell;
@@ -1091,6 +1161,7 @@ export class CuaDriverActionTap {
     this.#openFinderFolders = openFinderFolders;
     this.#limitsRecoveryReads = platform === "win32";
     this.#inputWatch = platform === "win32" ? new InputWatch(inputTickMs) : null;
+    this.#openWindows = platform === "win32" ? openWindows : null;
     this.#screenLocked = screenLocked;
     this.#windowControls = platform === "linux" ? new WindowControls() : null;
   }
@@ -1550,6 +1621,13 @@ export class CuaDriverActionTap {
         settle?.();
         return;
       }
+      const asked = launchLine ?? line;
+      const clicks = this.#openWindows ? withPointClicks(asked, this.#openWindows) : null;
+      if (clicks?.refusal) {
+        answers.reply(refusedAnswer(clicks.refusal));
+        settle?.();
+        return;
+      }
       if (request.connection === "begins") begunConnectionId = request.sessionId;
       else if (request.connection === "ends" && request.sessionId) this.#unnamedConnections.delete(request.sessionId);
       const stopWatch =
@@ -1591,7 +1669,7 @@ export class CuaDriverActionTap {
       }
       if (request.session && request.tool === END_SESSION_TOOL)
         this.#picturedWindows.delete(driverSessionKey(request.session));
-      daemon.write(`${this.#forwarded(launchLine ?? line, request)}\n`);
+      daemon.write(`${this.#forwarded(clicks?.line ?? asked, request)}\n`);
       const { tool, list, pointer, element, readScope, sessionId, session } = request;
       const action = request.action ?? this.#elementAction(element);
       const onAnswer = (answer: DynamicRecord) => {
@@ -1621,6 +1699,7 @@ export class CuaDriverActionTap {
               onWindows: this.#onWindows,
               screenLocked,
               scriptWritesPicture: writesPictureInScript(tool, line),
+              clickedSteps: clicks?.clickedSteps ?? null,
               settle: settled,
               onAnswer,
               onInputLine: stopWatch ? (answer) => this.#inputLine(tool, answer) : undefined,

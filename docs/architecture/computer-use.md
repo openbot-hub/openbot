@@ -1065,6 +1065,26 @@ picture, the agent gets one more picture. A read that the agent asks for does no
 pinned driver takes only a picture here, the rewrite can go. Check it with
 `bun scripts/computer-use-locked-screen-e2e.ts`.
 
+### Windows clicks in a browser that the driver does not know
+
+The Windows driver knows a Chromium window only by the classes `Chrome_WidgetWin_*` and `CefBrowser*` (0.78.0 to
+0.87.0). Yandex Browser has the class `YandexBrowser_WidgetWin_1`. There, a background click at a point goes to the
+smallest button or link whose bounds contain the point, also when it is scrolled out of view. A click on the X of a
+tab can thus press a page button (#42710).
+
+For a class that ends in `_WidgetWin_<number>` and that the driver does not know, the tap
+(`src/main/cua-driver-point-click.ts`) sends a left or middle background click as a `drag` from the point to the same
+point. The driver posts it as one press and release. The answer still says click.
+
+- With only a `pid`, the tap looks for such a window of that process. With only `app` or `window`, the driver finds
+  the window by process name and title. When that can be such a browser, the tap sends nothing and asks for `window_id`.
+- `drag` checks the desktop again after the press, so a click that opens a list or a menu arrives but answers `input
+  interrupted`. The tap reports it as sent and unverified, but after an earlier step it can be unsent and stays an error.
+
+The tap refuses a click with `capture_id`. It cannot change a click inside `run_script`, or in a window of another class
+that shows web content. Check it with `bun scripts/computer-use-locked-screen-e2e.ts`. For each pinned driver, compare
+its texts with `POSTED_PRESS`, `DRIVER_DRAG_HINT` and `INTERRUPTED`. When a pinned driver knows the class, the rule can go.
+
 ### Pictures while Windows is locked
 
 On Windows, the driver copies the area of a window from the screen when it cannot capture the window

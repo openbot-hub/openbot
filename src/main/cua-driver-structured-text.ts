@@ -23,7 +23,7 @@ const CLICK_SENT_LEAD =
   "The click was sent. The driver could not confirm the result, because another window came to the front. That window is often the menu, dropdown or dialog that the click opened. It is a separate window, so get_window_state of the target does not show it and looks unchanged. Call get_desktop_state now and continue from what the screen shows. Do not send the click again before that. A typing call that ends this way sent only its click, and no text.";
 
 const RUN_SCRIPT_TOOL = "run_script";
-const MENU_STOPPED_REPORT = "input interrupted: target opened a menu";
+export const MENU_STOPPED_REPORT = "input interrupted: target opened a menu";
 
 const MENU_STOPPED_LEAD =
   "The app opened a menu, and then the driver refused the next input in this call. The calls before that took effect, so do not run this script or step list again. Call get_window_state for the same window now. If it does not show the menu, call get_desktop_state to see if the menu is still open. If it is open, choose the item in a separate call with the same pid and window_id, not in run_script or run_steps. If it is closed, or the click has no effect, call invoke_menu with the full path to the item. For each later menu, open it and choose its item in separate calls too.";
