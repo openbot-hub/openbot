@@ -32,7 +32,7 @@ import {
   Show,
   untrack,
 } from "solid-js";
-import { firstTextDirection, plainTextDirection } from "../content-direction";
+import { firstTextDirection } from "../content-direction";
 import { useCardAccent } from "../features/conversation/CardAgent";
 import {
   MarkdownInlineText,
@@ -42,6 +42,7 @@ import {
 } from "../features/conversation/MarkdownMessageText";
 import { type SendShortcut, sendShortcutAriaKey, submitsOnEnter } from "../features/conversation/send-shortcut";
 import { type ClosedUiBlockStatus, StatusMark } from "../features/conversation/ui-blocks/card-status";
+import { DirectedText } from "../features/conversation/ui-blocks/DirectedText";
 import { OptionAnswers } from "../features/conversation/ui-blocks/OptionAnswers";
 import { OptionMark } from "../features/conversation/ui-blocks/OptionMark";
 import {
@@ -557,14 +558,16 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
 
   function QuestionText(textProps: { question: string }) {
     return (
-      <Show when={!props.plainText} fallback={textProps.question}>
-        <MarkdownInlineText
-          body={textProps.question}
-          agents={[]}
-          onSelectAgent={() => {}}
-          onOpenLink={props.onOpenLink}
-        />
-      </Show>
+      <bdi dir={markdownDirection(textProps.question) ?? "auto"}>
+        <Show when={!props.plainText} fallback={textProps.question}>
+          <MarkdownInlineText
+            body={textProps.question}
+            agents={[]}
+            onSelectAgent={() => {}}
+            onOpenLink={props.onOpenLink}
+          />
+        </Show>
+      </bdi>
     );
   }
 
@@ -591,9 +594,11 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
                     <StatusMark status={givenStatus(earlier)} />
                   </span>
                   <span class="ui-block-option-text">
-                    <span dir={markdownDirection(earlier.question) ?? "auto"}>{questionLabel(earlier.question)}</span>{" "}
-                    <span class="question-prompt-given-value" dir={plainTextDirection(givenAnswer(earlier))}>
-                      {givenAnswer(earlier)}
+                    <span>
+                      <bdi dir={markdownDirection(earlier.question) ?? "auto"}>{questionLabel(earlier.question)}</bdi>
+                    </span>{" "}
+                    <span class="question-prompt-given-value">
+                      <DirectedText text={givenAnswer(earlier)} />
                     </span>
                   </span>
                 </li>
@@ -610,10 +615,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
               when={!isBlockQuestion(question().question)}
               fallback={<QuestionBody question={question().question} onOpenLink={props.onOpenLink} />}
             >
-              <Questionnaire.Title
-                class="ui-block-title question-prompt-title"
-                dir={markdownDirection(question().question) ?? "auto"}
-              >
+              <Questionnaire.Title class="ui-block-title question-prompt-title">
                 <QuestionText question={question().question} />
               </Questionnaire.Title>
             </Show>
@@ -624,11 +626,8 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
             </Show>
             <Show when={detail(question())}>
               {(text) => (
-                <Questionnaire.Description
-                  class="ui-block-subtitle question-prompt-detail"
-                  dir={plainTextDirection(text())}
-                >
-                  {text()}
+                <Questionnaire.Description class="ui-block-subtitle question-prompt-detail">
+                  <DirectedText text={text()} />
                 </Questionnaire.Description>
               )}
             </Show>
@@ -678,18 +677,12 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
                     {(icon) => <OptionIcon>{icon()(option.label)}</OptionIcon>}
                   </Show>
                   <span class="ui-block-option-text">
-                    <span
-                      class="ui-block-option-label question-prompt-option-label"
-                      dir={plainTextDirection(optionText(question(), option.label))}
-                    >
-                      {optionText(question(), option.label)}
+                    <span class="ui-block-option-label question-prompt-option-label">
+                      <DirectedText text={optionText(question(), option.label)} />
                     </span>
                     <Show when={option.description}>
-                      <span
-                        class="ui-block-option-meta question-prompt-option-description"
-                        dir={plainTextDirection(optionText(question(), option.description))}
-                      >
-                        {optionText(question(), option.description)}
+                      <span class="ui-block-option-meta question-prompt-option-description">
+                        <DirectedText text={optionText(question(), option.description)} />
                       </span>
                     </Show>
                   </span>
@@ -846,21 +839,12 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
               when={!isBlockQuestion(question().question)}
               fallback={<QuestionBody question={question().question} onOpenLink={props.onOpenLink} />}
             >
-              <h2
-                id={titleId}
-                class="ui-block-title question-prompt-title"
-                dir={markdownDirection(question().question) ?? "auto"}
-              >
+              <h2 id={titleId} class="ui-block-title question-prompt-title">
                 <QuestionText question={question().question} />
               </h2>
             </Show>
-            <span
-              class="ui-block-outcome"
-              dir={plainTextDirection(outcome())}
-              role={answered() ? undefined : "status"}
-              data-status={status()}
-            >
-              {outcome()}
+            <span class="ui-block-outcome" role={answered() ? undefined : "status"} data-status={status()}>
+              <DirectedText text={outcome()} />
             </span>
             <Show when={answeredBy() && props.questions.at(-1) === question()}>
               <span class="ui-block-subtitle" aria-hidden="true">
@@ -892,7 +876,9 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
         <Show when={unsentAnswer(question())}>
           {(text) => (
             <div class="question-prompt-unsent">
-              <span dir={plainTextDirection(text())}>{text()}</span>
+              <span>
+                <DirectedText text={text()} />
+              </span>
               <CopyButton
                 iconOnly
                 value={text()}
