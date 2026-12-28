@@ -103,6 +103,8 @@ export const messages = {
   "email.thread.attachments": "Anexos",
   "email.attachment.save": "Salvar {name}",
   "email.thread.truncated": "Esta mensagem é longa demais para mostrar por inteiro.",
+  "email.thread.draftNotEditable":
+    "Você não pode alterar este rascunho aqui, porque ele tem formatação ou anexos, ou é longo demais. Altere-o no app de email em que você o escreveu.",
   "email.thread.content": "Conteúdo da mensagem",
   "email.thread.showPictures": "Mostrar imagens",
   "email.thread.loading": "Carregando a conversa",

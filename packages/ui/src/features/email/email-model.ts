@@ -27,6 +27,7 @@ import {
   type EmailThreadSummary,
   emailDraftsFolder,
   emailReplyRecipient,
+  hasEmailFormatting,
   isEmailAddress,
   isEmailDomain,
 } from "@openbot/contracts/ipc";
@@ -725,7 +726,8 @@ export function newestDraft(messages: readonly EmailMessage[]): EmailMessage | u
 }
 
 export function editableDraft(message: EmailMessage | undefined): EmailMessage | undefined {
-  return message && message.attachments.length === 0 && !message.truncated ? message : undefined;
+  if (!message || message.attachments.length > 0 || message.truncated || hasEmailFormatting(message)) return undefined;
+  return message;
 }
 
 export function validAddresses(list: readonly string[]): string[] {

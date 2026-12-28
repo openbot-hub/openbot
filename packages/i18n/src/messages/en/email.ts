@@ -102,6 +102,8 @@ export const messages = defineMessages("email", {
   "email.thread.attachments": "Attachments",
   "email.attachment.save": "Save {name}",
   "email.thread.truncated": "This message is too long to show in full.",
+  "email.thread.draftNotEditable":
+    "You cannot change this draft here, because it has formatting or attachments, or is too long. Change it in the email app where you wrote it.",
   "email.thread.content": "Message content",
   "email.thread.showPictures": "Show pictures",
   "email.thread.loading": "Loading the thread",
