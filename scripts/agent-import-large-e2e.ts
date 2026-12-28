@@ -539,6 +539,7 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
         missingAgent("emptylists", { skills: [], routines: [] }),
         missingAgent("exporter"),
         missingAgent("last"),
+        missingAgent("whole", { skills: ["agents/whole/skills"] }),
         missingAgent("invalid", { routines: [invalidRoutine] }),
         missingAgent("fullpath", { skills: ["agents/fullpath/skills/C:/Users/someone/plan"] }),
       ],
@@ -551,6 +552,9 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
         "unlisted/skills/two",
         "unlisted/skills/two/skills/child",
         "exporter/skills/openbot-export",
+        "exporter/skills/tools/openbot-export",
+        "whole/skills",
+        "whole/skills/child",
       ],
     ),
   );

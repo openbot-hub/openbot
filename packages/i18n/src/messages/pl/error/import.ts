@@ -64,18 +64,18 @@ export const messages = {
     other: "{name}: pominięto {count} umiejętności, ponieważ nazwy ich folderów to pełne ścieżki komputera.",
   },
   "error.import.agentsWithoutItems": {
-    one: "{count} agent nie ma w eksporcie umiejętności ani rutyn: {names}. Jeśli jakieś miał, utwórz nowy eksport i zaimportuj zamiast tego nowy plik. Każdy import dodaje nową kopię agenta.",
-    few: "{count} agentów nie ma w eksporcie umiejętności ani rutyn: {names}. Jeśli jakieś mieli, utwórz nowy eksport i zaimportuj zamiast tego nowy plik. Każdy import dodaje nową kopię agenta.",
-    many: "{count} agentów nie ma w eksporcie umiejętności ani rutyn: {names}. Jeśli jakieś mieli, utwórz nowy eksport i zaimportuj zamiast tego nowy plik. Każdy import dodaje nową kopię agenta.",
+    one: "{count} agent nie ma w eksporcie umiejętności ani rutyn ({names}). Jeśli jakieś miał, utwórz nowy eksport i zaimportuj zamiast tego nowy plik. Każdy import dodaje nową kopię agenta.",
+    few: "{count} agentów nie ma w eksporcie umiejętności ani rutyn ({names}). Jeśli jakieś mieli, utwórz nowy eksport i zaimportuj zamiast tego nowy plik. Każdy import dodaje nową kopię agenta.",
+    many: "{count} agentów nie ma w eksporcie umiejętności ani rutyn ({names}). Jeśli jakieś mieli, utwórz nowy eksport i zaimportuj zamiast tego nowy plik. Każdy import dodaje nową kopię agenta.",
     other:
-      "{count} agenta nie ma w eksporcie umiejętności ani rutyn: {names}. Jeśli jakieś mieli, utwórz nowy eksport i zaimportuj zamiast tego nowy plik. Każdy import dodaje nową kopię agenta.",
+      "{count} agenta nie ma w eksporcie umiejętności ani rutyn ({names}). Jeśli jakieś mieli, utwórz nowy eksport i zaimportuj zamiast tego nowy plik. Każdy import dodaje nową kopię agenta.",
   },
   "error.import.unlistedSkillsSkipped": {
-    one: "Pominięto {count} umiejętność, ponieważ nie ma jej na liście w eksporcie. Agenci: {names}. Aby ją dodać, utwórz nowy eksport i zaimportuj zamiast tego nowy plik.",
-    few: "Pominięto {count} umiejętności, ponieważ nie ma ich na liście w eksporcie. Agenci: {names}. Aby je dodać, utwórz nowy eksport i zaimportuj zamiast tego nowy plik.",
-    many: "Pominięto {count} umiejętności, ponieważ nie ma ich na liście w eksporcie. Agenci: {names}. Aby je dodać, utwórz nowy eksport i zaimportuj zamiast tego nowy plik.",
+    one: "Pominięto {count} umiejętność, ponieważ nie ma jej na liście w eksporcie (agenci: {names}). Aby ją dodać, utwórz nowy eksport i zaimportuj zamiast tego nowy plik.",
+    few: "Pominięto {count} umiejętności, ponieważ nie ma ich na liście w eksporcie (agenci: {names}). Aby je dodać, utwórz nowy eksport i zaimportuj zamiast tego nowy plik.",
+    many: "Pominięto {count} umiejętności, ponieważ nie ma ich na liście w eksporcie (agenci: {names}). Aby je dodać, utwórz nowy eksport i zaimportuj zamiast tego nowy plik.",
     other:
-      "Pominięto {count} umiejętności, ponieważ nie ma ich na liście w eksporcie. Agenci: {names}. Aby je dodać, utwórz nowy eksport i zaimportuj zamiast tego nowy plik.",
+      "Pominięto {count} umiejętności, ponieważ nie ma ich na liście w eksporcie (agenci: {names}). Aby je dodać, utwórz nowy eksport i zaimportuj zamiast tego nowy plik.",
   },
   "error.import.onlyFullPaths":
     "Wszystkie nazwy plików w eksporcie to pełne ścieżki komputera, więc nie można nic zaimportować. Utwórz eksport ponownie za pomocą agenta eksportu OpenBot.",

@@ -59,14 +59,14 @@ export const messages = {
     other: "{name}: {count} Fähigkeiten werden ausgelassen, weil ihre Ordnernamen vollständige Computerpfade sind.",
   },
   "error.import.agentsWithoutItems": {
-    one: "{count} Agent hat im Export keine Fähigkeiten und keine Routinen: {names}. Falls er welche hatte, erstelle einen neuen Export und importiere stattdessen diese Datei. Jeder Import fügt eine neue Kopie eines Agenten hinzu.",
+    one: "{count} Agent hat im Export keine Fähigkeiten und keine Routinen ({names}). Falls er welche hatte, erstelle einen neuen Export und importiere stattdessen diese Datei. Jeder Import fügt eine neue Kopie eines Agenten hinzu.",
     other:
-      "{count} Agenten haben im Export keine Fähigkeiten und keine Routinen: {names}. Falls sie welche hatten, erstelle einen neuen Export und importiere stattdessen diese Datei. Jeder Import fügt eine neue Kopie eines Agenten hinzu.",
+      "{count} Agenten haben im Export keine Fähigkeiten und keine Routinen ({names}). Falls sie welche hatten, erstelle einen neuen Export und importiere stattdessen diese Datei. Jeder Import fügt eine neue Kopie eines Agenten hinzu.",
   },
   "error.import.unlistedSkillsSkipped": {
-    one: "{count} Fähigkeit wird ausgelassen, weil sie im Export nicht aufgeführt ist. Agenten: {names}. Um sie zu erhalten, erstelle einen neuen Export und importiere stattdessen diese Datei.",
+    one: "{count} Fähigkeit wird ausgelassen, weil sie im Export nicht aufgeführt ist (Agenten: {names}). Um sie zu erhalten, erstelle einen neuen Export und importiere stattdessen diese Datei.",
     other:
-      "{count} Fähigkeiten werden ausgelassen, weil sie im Export nicht aufgeführt sind. Agenten: {names}. Um sie zu erhalten, erstelle einen neuen Export und importiere stattdessen diese Datei.",
+      "{count} Fähigkeiten werden ausgelassen, weil sie im Export nicht aufgeführt sind (Agenten: {names}). Um sie zu erhalten, erstelle einen neuen Export und importiere stattdessen diese Datei.",
   },
   "error.import.onlyFullPaths":
     "Alle Dateinamen im Export sind vollständige Computerpfade, daher kann nichts importiert werden. Erstelle den Export erneut mit dem OpenBot-Export-Agenten.",

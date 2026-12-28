@@ -58,14 +58,14 @@ export const messages = {
     other: "{name}: {count} vaardigheden worden overgeslagen, omdat hun mapnamen volledige computerpaden zijn.",
   },
   "error.import.agentsWithoutItems": {
-    one: "{count} agent heeft geen vaardigheden en geen routines in de export: {names}. Had die er wel, maak dan een nieuwe export en importeer dat bestand in plaats van dit. Elke import voegt een nieuwe kopie van een agent toe.",
+    one: "{count} agent heeft geen vaardigheden en geen routines in de export ({names}). Had die er wel, maak dan een nieuwe export en importeer dat bestand in plaats van dit. Elke import voegt een nieuwe kopie van een agent toe.",
     other:
-      "{count} agents hebben geen vaardigheden en geen routines in de export: {names}. Hadden ze die wel, maak dan een nieuwe export en importeer dat bestand in plaats van dit. Elke import voegt een nieuwe kopie van een agent toe.",
+      "{count} agents hebben geen vaardigheden en geen routines in de export ({names}). Hadden ze die wel, maak dan een nieuwe export en importeer dat bestand in plaats van dit. Elke import voegt een nieuwe kopie van een agent toe.",
   },
   "error.import.unlistedSkillsSkipped": {
-    one: "{count} vaardigheid wordt overgeslagen, omdat die niet in de lijst van de export staat. Agents: {names}. Maak een nieuwe export en importeer dat bestand in plaats van dit om die te krijgen.",
+    one: "{count} vaardigheid wordt overgeslagen, omdat die niet in de lijst van de export staat (agents: {names}). Maak een nieuwe export en importeer dat bestand in plaats van dit om die te krijgen.",
     other:
-      "{count} vaardigheden worden overgeslagen, omdat ze niet in de lijst van de export staan. Agents: {names}. Maak een nieuwe export en importeer dat bestand in plaats van dit om ze te krijgen.",
+      "{count} vaardigheden worden overgeslagen, omdat ze niet in de lijst van de export staan (agents: {names}). Maak een nieuwe export en importeer dat bestand in plaats van dit om ze te krijgen.",
   },
   "error.import.onlyFullPaths":
     "Alle bestandsnamen in de export zijn volledige computerpaden, dus er kan niets worden geïmporteerd. Maak de export opnieuw met de OpenBot-exportagent.",

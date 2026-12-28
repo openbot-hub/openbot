@@ -895,19 +895,18 @@ function filesUnder(entries: Map<string, ArchiveEntry>, folder: string): Array<[
 }
 
 function countUnlistedSkills(names: string[], agents: readonly ImportAgent[]): ReadonlyMap<string, number> {
-  const skillFolders = names
+  const listed = new Set(agents.flatMap((agent) => agent.skills.map((skill) => `${skill}/`)));
+  const inZip = names
     .filter((name) => /^agents\/[^/]+\/skills\/.+\/SKILL\.md$/u.test(name))
-    .map((name) => name.slice(0, -"/SKILL.md".length));
-  const listed = new Set(
-    agents.flatMap((agent) => [...agent.skills, `agents/${agent.key}/skills/${EXPORT_SKILL_NAME}`]),
-  );
-  const known = new Set([...listed, ...skillFolders]);
+    .map((name) => name.slice(0, -"SKILL.md".length));
   const counts = new Map<string, number>();
-  for (const folder of skillFolders) {
-    const parts = folder.split("/");
-    const key = parts[1] ?? "";
-    const insideSkill = parts.some((_, length) => length > 3 && known.has(parts.slice(0, length).join("/")));
-    if (!listed.has(folder) && !insideSkill) counts.set(key, (counts.get(key) ?? 0) + 1);
+  let outerSkill: string | null = null;
+  for (const folder of [...new Set([...listed, ...inZip])].sort()) {
+    if (outerSkill !== null && folder.startsWith(outerSkill)) continue;
+    outerSkill = folder;
+    if (listed.has(folder) || folder.endsWith(`/${EXPORT_SKILL_NAME}/`)) continue;
+    const key = folder.split("/", 2)[1] ?? "";
+    counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   return counts;
 }

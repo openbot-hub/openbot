@@ -53,11 +53,11 @@ export const messages = {
   },
   "error.import.agentsWithoutItems": {
     other:
-      "匯出中有 {count} 個助手沒有技能和自動化任務：{names}。如果原來有，請重新匯出，並改為匯入新檔案。每次匯入都會新增助手的新副本。",
+      "匯出中有 {count} 個助手沒有技能和自動化任務（{names}）。如果原來有，請重新匯出，並改為匯入新檔案。每次匯入都會新增助手的新副本。",
   },
   "error.import.unlistedSkillsSkipped": {
     other:
-      "{count} 個技能不會匯入，因為匯出的清單中沒有它們。助手：{names}。如需這些技能，請重新匯出，並改為匯入新檔案。",
+      "{count} 個技能不會匯入，因為匯出的清單中沒有它們（助手：{names}）。如需這些技能，請重新匯出，並改為匯入新檔案。",
   },
   "error.import.onlyFullPaths":
     "匯出中的所有檔名都是完整的電腦路徑，因此無法匯入任何內容。請使用 OpenBot 匯出助手重新匯出。",
