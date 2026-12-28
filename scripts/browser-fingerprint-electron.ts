@@ -265,6 +265,18 @@ async function main(): Promise<void> {
       assert.equal(userAgentData.method, "function getHighEntropyValues() { [native code] }");
       recordCases("navigator-user-agent-data-matches-client-hints");
 
+      const insecureUrl = `http://${INSECURE_HOST}:${fixturePort}/plain`;
+      const insecureTab = await runCauseEffect(host.open(insecureUrl, THREAD_ID, "fixture-agent"));
+      const insecureContents = webContents.getAllWebContents().find((item) => item.getURL() === insecureUrl);
+      assert(insecureContents, "Missing insecure fixture contents.");
+      try {
+        assert.equal(await page(insecureContents, "isSecureContext", z.boolean()), false);
+        assert.equal(await page(insecureContents, "typeof navigator.userAgentData", z.string()), "undefined");
+      } finally {
+        await runCauseEffect(host.close(insecureTab.id));
+      }
+      recordCases("insecure-page-has-no-user-agent-data");
+
       const getter = await page(
         contents,
         "Object.getOwnPropertyDescriptor(window, 'outerWidth').get.toString()",

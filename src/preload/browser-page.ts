@@ -68,9 +68,11 @@ function matchChromePageValues(
   const installUserAgentData = (target: typeof globalThis): void => {
     const prototype = target.Navigator.prototype;
     if ("userAgentData" in prototype) return;
+    if (!target.isSecureContext) return;
     const platform = onMac ? "macOS" : onWindows ? "Windows" : "Linux";
     const numbers = /^(\d+)(?:\.(\d+))?(?:\.(\d+))?/u.exec(systemVersion);
-    const platformVersion = onLinux || !numbers ? "" : `${numbers[1]}.${numbers[2] ?? 0}.${numbers[3] ?? 0}`;
+    const platformVersion =
+      onLinux || onWindows || !numbers ? "" : `${numbers[1]}.${numbers[2] ?? 0}.${numbers[3] ?? 0}`;
     const highEntropy = {
       architecture: hostArch === "arm64" ? "arm" : hostArch === "x64" ? "x86" : "",
       bitness: hostArch === "arm64" || hostArch === "x64" ? "64" : "",
