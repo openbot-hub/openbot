@@ -97,11 +97,22 @@ export function OpenBotMcpLinks(props: {
   const connections = createMemo(() => JSON.stringify(others().map((server) => [server.id, connectionOf(server)])));
   const readConnections = new Map<string, string>();
   let startingServerRead: ReturnType<typeof setTimeout> | undefined;
-  onCleanup(() => clearTimeout(startingServerRead));
+  let closed = false;
+  onCleanup(() => {
+    closed = true;
+    clearTimeout(startingServerRead);
+  });
 
   function readUnansweredServers() {
     const unanswered = untrack(() => others().filter((server) => view.hosts[server.id] === "none"));
     if (unanswered.length) void refresh(unanswered.map((server) => server.id));
+  }
+
+  async function readChangedServers(ids: readonly string[]) {
+    await refresh(ids);
+    if (closed) return;
+    clearTimeout(startingServerRead);
+    startingServerRead = setTimeout(readUnansweredServers, STARTING_SERVER_READ_MS);
   }
 
   createEffect(connections, () => {
@@ -111,10 +122,7 @@ export function OpenBotMcpLinks(props: {
       readConnections.set(server.id, connectionOf(server));
       return true;
     });
-    if (!changed.length) return;
-    void refresh(changed.map((server) => server.id));
-    clearTimeout(startingServerRead);
-    startingServerRead = setTimeout(readUnansweredServers, STARTING_SERVER_READ_MS);
+    if (changed.length) void readChangedServers(changed.map((server) => server.id));
   });
 
   const nodes = createMemo((): ServerLinkNode[] => {
