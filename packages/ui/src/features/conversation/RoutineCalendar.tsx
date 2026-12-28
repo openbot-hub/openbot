@@ -114,9 +114,7 @@ function runsAtMostOnceADay(schedule: RoutineSchedule): boolean {
     case "interval":
       return intervalMilliseconds(schedule.amount, schedule.unit) >= ONE_DAY;
     case "advanced":
-      return (
-        schedule.time.kind === "at-time" || intervalMilliseconds(schedule.time.amount, schedule.time.unit) >= ONE_DAY
-      );
+      return schedule.time.kind === "at-time" || (schedule.time.unit === "hours" && schedule.time.amount >= 24);
     case "custom":
       return ONE_TIME_CRON.test(schedule.expression);
     default:
