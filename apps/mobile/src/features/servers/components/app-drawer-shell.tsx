@@ -1,5 +1,4 @@
-import { BlurView } from "expo-blur";
-import { type Href, router, usePathname } from "expo-router";
+import { type Href, router, useGlobalSearchParams, useNavigationContainerRef, usePathname } from "expo-router";
 import { useThemeColor } from "heroui-native/hooks";
 import {
   createContext,
@@ -7,11 +6,12 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { Pressable, useWindowDimensions, View } from "react-native";
+import { BackHandler, Platform, Pressable, useWindowDimensions, View } from "react-native";
 import {
   Gesture,
   GestureDetector,
@@ -21,7 +21,6 @@ import {
   usePanGesture,
 } from "react-native-gesture-handler";
 import Animated, {
-  Extrapolation,
   interpolate,
   ReduceMotion,
   useAnimatedReaction,
@@ -36,12 +35,20 @@ import { drawerPerfProbe, UiFrameMeter } from "@/features/screen-metrics/drawer-
 import { AppDrawerShownOnUIContext } from "@/features/servers/components/app-drawer-activity";
 import { ServerDrawerContent } from "@/features/servers/components/server-drawer-content";
 import {
+  activeAppStack,
+  drawerNavigation,
+  drawerRoutePath,
+  isDrawerPage,
+  usePushFromAgentList,
+} from "@/features/servers/model/drawer-navigation";
+import { useDrawerSwipePreference } from "@/features/settings/model/drawer-swipe";
+import {
   useMobileWorkspaceActions,
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
-import { isAndroid } from "@/shared/lib/platform";
+import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { END_X } from "@/shared/lib/text-direction";
 
@@ -49,6 +56,7 @@ interface AppDrawerContextValue {
   openDrawer: () => void;
   closeDrawer: () => void;
   openingGesture: PanGesture;
+  nativeBackEnabled: boolean;
   setOpeningBlocked: (blocked: boolean) => void;
 }
 
@@ -57,20 +65,39 @@ const DRAWER_SURFACE_MIN_RADIUS = 34;
 const DRAWER_SURFACE_ROUNDING_PROGRESS = 0.15;
 const NAVIGATE_AT_PROGRESS = 0.05;
 const DRAWER_SURFACE_ELEVATION = 16;
+const DRAWER_SPRING = { mass: 1, stiffness: 440, damping: 42, energyThreshold: 1e-5, overshootClamping: true } as const;
+const PAGE_TOUCH_PROGRESS = 0.02;
+const DRAWER_CONTENT_SCALE = 0.97;
+const DRAWER_CONTENT_FADE = { start: 0.12, end: 0.76 } as const;
 
 type DrawerPhase = "closed" | "moving" | "open";
+
+function drawerContentOpacity(progress: number): number {
+  "worklet";
+  const { start, end } = DRAWER_CONTENT_FADE;
+  const remaining = 1 - Math.min(1, Math.max(0, (progress - start) / (end - start)));
+  return 1 - remaining * remaining;
+}
 
 function triggerDrawerHaptic(): void {
   void haptics.impact();
 }
 
+function returnToAgents(): void {
+  router.dismissTo("/connected");
+}
+
 export function AppDrawerShell({ children }: PropsWithChildren) {
   const pathname = usePathname();
+  const params = useGlobalSearchParams();
+  const drawerPage = isDrawerPage(pathname, params);
+  const pageServerId = params.serverId;
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { session } = useMobileSession();
   const { t } = useText();
   const activeServerId = useMobileWorkspaceSelector((current) => current.activeServer.id);
+  const selectedPage = pathname === "/connected" || (drawerPage && pageServerId === activeServerId) ? pathname : null;
   const servers = useMobileWorkspaceSelector((current) => current.servers);
   const localServerKind = useMobileWorkspaceSelector((current) => current.localServerKind);
   const { leaveServer, removeServer, deleteLocalServer, setServerHidden, reorderServers, selectServer } =
@@ -79,9 +106,7 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
   const reducedMotion = useReducedMotion();
   const drawerSpring = useMemo(
     () => ({
-      dampingRatio: 0.8,
-      duration: 300,
-      overshootClamping: true,
+      ...DRAWER_SPRING,
       reduceMotion: reducedMotion ? ReduceMotion.Always : ReduceMotion.System,
     }),
     [reducedMotion],
@@ -97,19 +122,48 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
   const drawerWidth = Math.min(360, Math.max(280, width - endInset - 52));
   const drawerSideInset = Math.max(startInset, 18);
   const surfaceCornerRadius = Math.max(DRAWER_SURFACE_MIN_RADIUS, insets.top, insets.right, insets.bottom, insets.left);
+  const cornersHiddenByScreen = isAndroid || (!(Platform.OS === "ios" && Platform.isPad) && insets.bottom > 0);
 
   const drawerOpenOnUI = useSharedValue(false);
+  const drawerClosing = useSharedValue(false);
+  const moveDrawer = useCallback(
+    (open: boolean, finish: (finished?: boolean) => void, velocity = 0) => {
+      "worklet";
+      drawerClosing.set(!open);
+      if (open) drawerOpenOnUI.set(true);
+      drawerProgress.set(withSpring(open ? 1 : 0, { ...drawerSpring, velocity }, finish));
+    },
+    [drawerClosing, drawerOpenOnUI, drawerProgress, drawerSpring],
+  );
+  useAnimatedReaction(
+    () => drawerClosing.get() && drawerProgress.get() <= PAGE_TOUCH_PROGRESS,
+    (pageTouchable, before) => {
+      if (pageTouchable && !before) drawerOpenOnUI.set(false);
+    },
+  );
   const commitDrawerState = useCallback((open: boolean) => {
     setDrawerOpen(open);
     if (!open) setDrawerSettled(false);
   }, []);
   const settleDrawer = useCallback(() => setDrawerSettled(true), []);
   const pendingServerId = useRef<string | null>(null);
+  const shownPage = useRef({ drawerPage, pageServerId });
+  useLayoutEffect(() => {
+    shownPage.current = { drawerPage, pageServerId };
+  }, [drawerPage, pageServerId]);
+  const changeServer = useCallback(
+    (serverId: string) => {
+      selectServer(serverId);
+      const shown = shownPage.current;
+      if (shown.drawerPage && shown.pageServerId !== serverId) returnToAgents();
+    },
+    [selectServer],
+  );
   const selectPendingServer = useCallback(() => {
     const serverId = pendingServerId.current;
     pendingServerId.current = null;
-    if (serverId) selectServer(serverId);
-  }, [selectServer]);
+    if (serverId) changeServer(serverId);
+  }, [changeServer]);
   const finishOpening = useCallback(
     (finished?: boolean) => {
       "worklet";
@@ -130,12 +184,36 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
     [commitDrawerState, drawerOpenOnUI, selectPendingServer],
   );
 
+  const navigation = useNavigationContainerRef();
+  const closeServerPage = useCallback(
+    (serverId: string) => {
+      const stack = activeAppStack(navigation.current?.getRootState());
+      const route = stack?.routes[stack.index];
+      if (
+        route?.params &&
+        "serverId" in route.params &&
+        route.params.serverId === serverId &&
+        isDrawerPage(drawerRoutePath(route.name), route.params)
+      )
+        returnToAgents();
+    },
+    [navigation],
+  );
+  const pushFromAgentList = usePushFromAgentList();
+  const navigate = useCallback(
+    (href: Href) => {
+      const action = drawerNavigation(pathname, params, href);
+      if (action === "push") pushFromAgentList(href);
+      else if (action) router[action](href);
+    },
+    [params, pathname, pushFromAgentList],
+  );
   const pendingHref = useRef<Href | null>(null);
-  const pushPendingHref = useCallback(() => {
+  const navigatePendingHref = useCallback(() => {
     const href = pendingHref.current;
     pendingHref.current = null;
-    if (href) router.push(href);
-  }, []);
+    if (href) navigate(href);
+  }, [navigate]);
   useEffect(
     () => () => {
       pendingHref.current = null;
@@ -148,7 +226,7 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
     (ready, before) => {
       if (!ready || before) return;
       navigatePending.set(false);
-      scheduleOnRN(pushPendingHref);
+      scheduleOnRN(navigatePendingHref);
     },
   );
   const finishClosingAndNavigate = useCallback(
@@ -157,23 +235,22 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
       finishClosing(finished);
       if (!navigatePending.get()) return;
       navigatePending.set(false);
-      scheduleOnRN(pushPendingHref);
+      scheduleOnRN(navigatePendingHref);
     },
-    [finishClosing, navigatePending, pushPendingHref],
+    [finishClosing, navigatePending, navigatePendingHref],
   );
 
   const openDrawer = useCallback(() => {
     triggerDrawerHaptic();
-    drawerOpenOnUI.set(true);
     setDrawerOpen(true);
-    drawerProgress.set(withSpring(1, drawerSpring, finishOpening));
-  }, [drawerOpenOnUI, drawerProgress, drawerSpring, finishOpening]);
+    moveDrawer(true, finishOpening);
+  }, [finishOpening, moveDrawer]);
 
   const closeDrawer = useCallback(() => {
     if (!drawerOpenOnUI.get()) return;
     triggerDrawerHaptic();
-    drawerProgress.set(withSpring(0, drawerSpring, finishClosing));
-  }, [drawerOpenOnUI, drawerProgress, drawerSpring, finishClosing]);
+    moveDrawer(false, finishClosing);
+  }, [drawerOpenOnUI, finishClosing, moveDrawer]);
 
   useEffect(() => {
     if (session) return;
@@ -197,52 +274,74 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
     },
   );
 
-  const openingEnabled = useSharedValue(false);
+  const swipeOpensDrawer = useDrawerSwipePreference((state) => state.enabled);
   const [openingBlocked, setOpeningBlocked] = useState(false);
+  const nativeBackEnabled = isIOS && !swipeOpensDrawer && !openingBlocked;
+  const swipeTarget = useSharedValue<"sidebar" | "agents" | null>(null);
   useEffect(() => {
-    openingEnabled.set(!openingBlocked && pathname === "/connected");
-  }, [openingBlocked, openingEnabled, pathname]);
+    if (openingBlocked) swipeTarget.set(null);
+    else if (pathname === "/connected") swipeTarget.set("sidebar");
+    else if (!drawerPage || nativeBackEnabled) swipeTarget.set(null);
+    else swipeTarget.set(swipeOpensDrawer ? "sidebar" : "agents");
+  }, [drawerPage, nativeBackEnabled, openingBlocked, pathname, swipeOpensDrawer, swipeTarget]);
+  useEffect(() => {
+    if (!isAndroid || !session || (!drawerOpen && (!drawerPage || openingBlocked))) return;
+    const back = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (drawerOpen) closeDrawer();
+      else if (swipeOpensDrawer) openDrawer();
+      else returnToAgents();
+      return true;
+    });
+    return () => back.remove();
+  }, [closeDrawer, drawerOpen, drawerPage, openDrawer, openingBlocked, session, swipeOpensDrawer]);
   const openingConfig = useMemo<PanGestureConfig>(
     () => ({
       onTouchesDown: (event) => {
         "worklet";
-        if (!openingEnabled.get() || drawerOpenOnUI.get()) GestureStateManager.fail(event.handlerTag);
+        if (!swipeTarget.get() || drawerOpenOnUI.get()) GestureStateManager.fail(event.handlerTag);
       },
       activeOffsetX: 12 * END_X,
       failOffsetX: -10 * END_X,
       failOffsetY: [-10, 10],
       onActivate: () => {
         "worklet";
+        drawerClosing.set(false);
         dragStart.set(drawerProgress.get());
       },
       onUpdate: (event) => {
         "worklet";
+        if (swipeTarget.get() !== "sidebar") return;
         drawerProgress.set(Math.min(1, Math.max(0, dragStart.get() + (event.translationX * END_X) / drawerWidth)));
       },
       onDeactivate: (event) => {
         "worklet";
         const velocity = (event.velocityX * END_X) / drawerWidth;
-        const projected = drawerProgress.get() + velocity / 6;
-        const shouldOpen = !event.canceled && projected > 0.45;
+        const target = swipeTarget.get();
+        const progress = target === "agents" ? (event.translationX * END_X) / drawerWidth : drawerProgress.get();
+        const completed = !event.canceled && progress + velocity / 6 > 0.45;
+        if (target === "agents") {
+          if (completed) scheduleOnRN(returnToAgents);
+          return;
+        }
+        const shouldOpen = target === "sidebar" && completed;
         if (shouldOpen) {
-          drawerOpenOnUI.set(true);
           scheduleOnRN(triggerDrawerHaptic);
           scheduleOnRN(commitDrawerState, true);
         }
-        drawerProgress.set(
-          withSpring(shouldOpen ? 1 : 0, { ...drawerSpring, velocity }, shouldOpen ? finishOpening : undefined),
-        );
+        moveDrawer(shouldOpen, shouldOpen ? finishOpening : finishClosing, velocity);
       },
     }),
     [
       commitDrawerState,
       dragStart,
+      drawerClosing,
       drawerOpenOnUI,
       drawerProgress,
-      drawerSpring,
       drawerWidth,
+      finishClosing,
       finishOpening,
-      openingEnabled,
+      moveDrawer,
+      swipeTarget,
     ],
   );
   const openingGesture = usePanGesture(openingConfig);
@@ -257,6 +356,7 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
         .failOffsetX(12 * END_X)
         .failOffsetY([-12, 12])
         .onStart(() => {
+          drawerClosing.set(false);
           dragStart.set(drawerProgress.get());
         })
         .onUpdate((event) => {
@@ -267,45 +367,36 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
           const projected = drawerProgress.get() + velocity / 6;
           const shouldOpen = !success || projected > 0.55;
           if (!shouldOpen) scheduleOnRN(triggerDrawerHaptic);
-          drawerProgress.set(
-            withSpring(shouldOpen ? 1 : 0, { ...drawerSpring, velocity }, shouldOpen ? finishOpening : finishClosing),
-          );
+          moveDrawer(shouldOpen, shouldOpen ? finishOpening : finishClosing, velocity);
         }),
-    [dragStart, drawerOpenOnUI, drawerProgress, drawerSpring, drawerWidth, finishClosing, finishOpening],
+    [dragStart, drawerClosing, drawerOpenOnUI, drawerProgress, drawerWidth, finishClosing, finishOpening, moveDrawer],
   );
 
-  const surfaceStyle = useAnimatedStyle(() =>
-    isAndroid
-      ? { transform: [{ translateX: drawerProgress.get() * drawerWidth * END_X }] }
-      : {
-          borderRadius: interpolate(
-            drawerProgress.get(),
-            [0, DRAWER_SURFACE_ROUNDING_PROGRESS],
-            [0, surfaceCornerRadius],
-            Extrapolation.CLAMP,
-          ),
-          transform: [{ translateX: drawerProgress.get() * drawerWidth * END_X }],
-        },
-  );
-  const androidSurfaceEdgeStyle = useAnimatedStyle(() => {
-    const shown = drawerProgress.get() > 0;
-    return { borderRadius: shown ? surfaceCornerRadius : 0, elevation: shown ? DRAWER_SURFACE_ELEVATION : 0 };
+  const surfaceStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: drawerProgress.get() * drawerWidth * END_X }],
+  }));
+  const surfaceEdgeStyle = useAnimatedStyle(() => {
+    const progress = drawerProgress.get();
+    const rounding = cornersHiddenByScreen
+      ? Number(progress > 0)
+      : Math.min(1, Math.max(0, progress / DRAWER_SURFACE_ROUNDING_PROGRESS));
+    return {
+      borderRadius: rounding * surfaceCornerRadius,
+      elevation: isAndroid && progress > 0 ? DRAWER_SURFACE_ELEVATION : 0,
+    };
   });
   const drawerStyle = useAnimatedStyle(() => ({
-    opacity: isAndroid && drawerProgress.get() <= 0 ? 0 : interpolate(drawerProgress.get(), [0, 1], [0.55, 1]),
-    transform: [{ translateX: interpolate(drawerProgress.get(), [0, 1], [-24 * END_X, 0]) }],
+    opacity: drawerContentOpacity(drawerProgress.get()),
+    transform: [{ scale: reducedMotion ? 1 : interpolate(drawerProgress.get(), [0, 1], [DRAWER_CONTENT_SCALE, 1]) }],
   }));
   const scrimStyle = useAnimatedStyle(() => ({
     opacity: interpolate(drawerProgress.get(), [0, 1], [0, 0.5]),
-  }));
-  const blurStyle = useAnimatedStyle(() => ({
-    opacity: drawerProgress.get(),
   }));
   const scrimTouchStyle = useAnimatedStyle(() => ({
     pointerEvents: drawerOpenOnUI.get() ? "auto" : "none",
   }));
   const contentTouchStyle = useAnimatedStyle(() => ({
-    pointerEvents: drawerOpenOnUI.get() || drawerProgress.get() > 0 ? "none" : "auto",
+    pointerEvents: drawerOpenOnUI.get() || drawerProgress.get() > PAGE_TOUCH_PROGRESS ? "none" : "auto",
   }));
 
   const navigateAfterClosing = useCallback(
@@ -313,40 +404,32 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
       if (pendingHref.current) return;
       if (!drawerOpenOnUI.get() || reducedMotion) {
         closeDrawer();
-        router.push(href);
+        navigate(href);
         return;
       }
       pendingHref.current = href;
       navigatePending.set(true);
       triggerDrawerHaptic();
-      drawerProgress.set(withSpring(0, drawerSpring, finishClosingAndNavigate));
+      moveDrawer(false, finishClosingAndNavigate);
     },
-    [
-      closeDrawer,
-      drawerOpenOnUI,
-      drawerProgress,
-      drawerSpring,
-      finishClosingAndNavigate,
-      navigatePending,
-      reducedMotion,
-    ],
+    [closeDrawer, drawerOpenOnUI, finishClosingAndNavigate, moveDrawer, navigate, navigatePending, reducedMotion],
   );
 
   const selectServerAndClose = useCallback(
     (serverId: string) => {
       if (!drawerOpenOnUI.get()) {
-        selectServer(serverId);
+        changeServer(serverId);
         return;
       }
       pendingServerId.current = serverId;
       closeDrawer();
     },
-    [closeDrawer, drawerOpenOnUI, selectServer],
+    [changeServer, closeDrawer, drawerOpenOnUI],
   );
 
   const contextValue = useMemo(
-    () => ({ closeDrawer, openDrawer, openingGesture, setOpeningBlocked }),
-    [closeDrawer, openDrawer, openingGesture],
+    () => ({ closeDrawer, openDrawer, openingGesture, nativeBackEnabled, setOpeningBlocked }),
+    [closeDrawer, nativeBackEnabled, openDrawer, openingGesture],
   );
   useEffect(() => drawerPerfProbe?.attach({ open: openDrawer, close: closeDrawer }), [openDrawer, closeDrawer]);
 
@@ -365,10 +448,10 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
                 {
                   bottom: 0,
                   left: 0,
-                  paddingBottom: Math.max(insets.bottom, 12),
                   paddingLeft: drawerSideInset,
                   position: "absolute",
                   top: 0,
+                  transformOrigin: END_X === 1 ? "left center" : "right center",
                   width: drawerWidth,
                 },
                 drawerStyle,
@@ -379,13 +462,16 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
             >
               <ServerDrawerContent
                 activeServerId={activeServerId}
+                selectedPage={selectedPage}
                 muted={muted}
                 open={drawerSettled}
                 servers={servers}
                 session={session}
+                bottomInset={insets.bottom}
                 sideInset={drawerSideInset}
                 topInset={insets.top}
                 onNavigate={navigateAfterClosing}
+                onServerUnavailable={closeServerPage}
                 onLeave={leaveServer}
                 onRemove={removeServer}
                 onDelete={deleteLocalServer}
@@ -399,17 +485,14 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
             <GestureDetector gesture={openingGesture}>
               <Animated.View
                 className="flex-1 overflow-hidden bg-background"
-                style={
-                  isAndroid
-                    ? [{ borderCurve: "continuous" }, androidSurfaceEdgeStyle, surfaceStyle]
-                    : [
-                        {
-                          borderCurve: "continuous",
-                          boxShadow: `${-12 * END_X}px 0 32px rgba(0, 0, 0, 0.28)`,
-                        },
-                        surfaceStyle,
-                      ]
-                }
+                style={[
+                  {
+                    borderCurve: "continuous",
+                    ...(isAndroid ? null : { boxShadow: `${-12 * END_X}px 0 32px rgba(0, 0, 0, 0.28)` }),
+                  },
+                  surfaceEdgeStyle,
+                  surfaceStyle,
+                ]}
               >
                 <Animated.View collapsable={false} className="flex-1" style={contentTouchStyle}>
                   {children}
@@ -420,11 +503,6 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
                   accessibilityElementsHidden={!drawerOpen}
                   importantForAccessibility={drawerOpen ? "auto" : "no-hide-descendants"}
                 >
-                  {isAndroid ? null : (
-                    <Animated.View className="absolute inset-0" pointerEvents="none" style={blurStyle}>
-                      <BlurView intensity={5} style={{ flex: 1 }} tint="systemThickMaterial" />
-                    </Animated.View>
-                  )}
                   <Animated.View className="absolute inset-0 bg-drawer-scrim" pointerEvents="none" style={scrimStyle} />
                   <Pressable
                     accessibilityRole="button"

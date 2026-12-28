@@ -1,8 +1,19 @@
+import { fileReferenceTone } from "@openbot/brand/file-reference";
 import { type ChatTagKind, chatTagReferences } from "@openbot/contracts/chat-tag-references";
-import type { AttachmentSummary } from "@openbot/contracts/ipc";
+import { type AttachmentSummary, mailLinkAddress } from "@openbot/contracts/ipc";
 import { isMaskedLinkTarget } from "@openbot/contracts/masked-text";
 import type { AppTextKey } from "@openbot/i18n";
-import { AppWindow, ArrowUp, Blocks, Button, Puzzle, Split, TextQuote } from "@openbot/ui";
+import {
+  AppWindow,
+  ArrowUp,
+  Blocks,
+  Button,
+  InlineFileNameText,
+  isInlineFileNameCut,
+  Puzzle,
+  Split,
+  TextQuote,
+} from "@openbot/ui";
 import { ReferenceChip } from "@openbot/ui/reference-chip";
 import { usesTouchLayout } from "@openbot/ui/utils";
 import type { JSX } from "@solidjs/web";
@@ -11,7 +22,7 @@ import type { ComposerAgent, ComposerSkill, MessageCitation } from "../../data";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { AnchoredTooltip } from "./AnchoredTooltip";
-import { AttachmentReferenceVisual, attachmentReferenceTone } from "./AttachmentReference";
+import { AttachmentReferenceVisual } from "./AttachmentReference";
 import { LinkIcon } from "./ConversationIcons";
 import { messageFileReferences } from "./FileReference";
 import {
@@ -31,7 +42,7 @@ export interface RichMessageTextProps {
   onSelectAgent: (agentId: string) => void;
   onOpenLink: (url: string) => void;
   onOpenAttachment?: ((attachment: AttachmentSummary) => void) | undefined;
-  onOpenSharedFile?: ((path: string, asWritten?: string) => void) | undefined;
+  onOpenSharedFile?: ((path: string, asWritten?: string, cutPath?: string) => void) | undefined;
   onOpenWorkspaceFile?: ((path: string, asWritten?: string) => void) | undefined;
   onOpenQuote?: ((messageId: string, text: string) => void) | undefined;
   onOpenTag?: ((kind: "tab" | "thread" | "dashboard", id: string) => void) | undefined;
@@ -48,6 +59,8 @@ const UNAVAILABLE_TAG_LABELS = {
 } as const satisfies Record<UnavailableTagKind, AppTextKey>;
 
 type UnavailableTagKind = Exclude<ChatTagKind, "quote" | "tab" | "thread">;
+
+const EMPTY_TAIL_OFFSETS: (number | undefined)[] = [];
 
 export function RichMessageText(props: RichMessageTextProps) {
   const { t } = useText();
@@ -66,14 +79,20 @@ export function RichMessageText(props: RichMessageTextProps) {
   const parts = createMemo(() =>
     richMessageParts(props.body, taggedAgents(), skillList() ?? [], citationsByNumber(), attachmentsById()),
   );
+  const partEntries = createMemo<RichMessagePartEntry[]>((previous) => reuseRichMessagePartEntries(previous, parts()), {
+    equals: samePartEntries,
+  });
   const trail = useStreamingReveal();
   const tailAfter = createMemo(
-    () =>
-      streamingTailOffsets(
+    () => {
+      const after = props.streamingTailAfter;
+      if (after === undefined) return EMPTY_TAIL_OFFSETS;
+      return streamingTailOffsets(
         parts().map((part) => (plainTextPart(part) ? part.text.length : Number.POSITIVE_INFINITY)),
-        props.streamingTailAfter,
+        after,
         streamingTrailReach(trail?.() ?? []),
-      ),
+      );
+    },
     { equals: sameStreamingTailOffsets },
   );
   const citations = createMemo(() => (props.citations ?? []).filter((citation) => safeBrowserUrl(citation.url)));
@@ -85,7 +104,7 @@ export function RichMessageText(props: RichMessageTextProps) {
   } | null>(null);
 
   const openTooltip = (anchor: HTMLElement, content: string, onlyWhenTruncated = false) => {
-    if (onlyWhenTruncated && anchor.scrollWidth <= anchor.clientWidth + 1) {
+    if (onlyWhenTruncated && anchor.scrollWidth <= anchor.clientWidth + 1 && !isInlineFileNameCut(anchor)) {
       setTooltip(null);
       return;
     }
@@ -106,8 +125,17 @@ export function RichMessageText(props: RichMessageTextProps) {
 
   return (
     <>
-      <For each={parts()}>
-        {(part, index) => {
+      <For each={partEntries()}>
+        {(entry, index) => {
+          if (entry.kind === "plain") {
+            const plainText = () => parts()[index()]?.text ?? "";
+            return (
+              <Show when={tailAfter()[index()] !== undefined} fallback={plainText()}>
+                <StreamingTailText body={plainText()} after={tailAfter()[index()] ?? 0} />
+              </Show>
+            );
+          }
+          const part = entry.part;
           const attachment = part.attachment;
           const sharedPath = part.sharedPath;
           if (attachment || sharedPath) {
@@ -117,7 +145,7 @@ export function RichMessageText(props: RichMessageTextProps) {
                 variant="ghost"
                 type="button"
                 class="message-file-reference"
-                data-file-tone={attachmentReferenceTone(name)}
+                data-file-tone={fileReferenceTone(name)}
                 aria-label={attachment ? t("chat.file.openAttached", { name }) : t("chat.file.openShared", { name })}
                 aria-describedby={tooltipId}
                 data-cuelume-tap="open"
@@ -132,13 +160,11 @@ export function RichMessageText(props: RichMessageTextProps) {
                   if (!usesTouchLayout()) setTooltip(null);
                   else openTooltip(event.currentTarget, name, true);
                   if (attachment) props.onOpenAttachment?.(attachment);
-                  else if (sharedPath) props.onOpenSharedFile?.(sharedPath);
+                  else if (sharedPath) props.onOpenSharedFile?.(sharedPath, undefined, part.sharedCutPath);
                 }}
               >
                 <AttachmentReferenceVisual name={name} />
-                <span class="inline-file-reference-name" dir="auto">
-                  {name}
-                </span>
+                <InlineFileNameText name={name} />
               </Button>
             );
           }
@@ -209,39 +235,36 @@ export function RichMessageText(props: RichMessageTextProps) {
               </span>
             );
           }
-          if (part.citation) {
+          const citation = part.citation;
+          if (citation) {
             return (
               <span class="message-citation">
                 <a
                   class="message-citation-mark"
-                  href={part.citation.url}
+                  href={citation.url}
                   data-cuelume-navigate=""
                   data-cuelume-emphasis="subtle"
-                  aria-label={t("chat.citation.open", { number: part.citation.number, label: part.citation.label })}
+                  aria-label={t("chat.citation.open", { number: citation.number, label: citation.label })}
                   aria-describedby={tooltipId}
-                  onPointerEnter={(event) => openTooltip(event.currentTarget, part.citation?.label ?? "")}
-                  onMouseEnter={(event) => openTooltip(event.currentTarget, part.citation?.label ?? "")}
+                  onPointerEnter={(event) => openTooltip(event.currentTarget, citation.label)}
+                  onMouseEnter={(event) => openTooltip(event.currentTarget, citation.label)}
                   onPointerLeave={(event) => closeTooltip(event.currentTarget)}
                   onMouseLeave={(event) => closeTooltip(event.currentTarget)}
-                  onFocus={(event) => openTooltip(event.currentTarget, part.citation?.label ?? "")}
+                  onFocus={(event) => openTooltip(event.currentTarget, citation.label)}
                   onBlur={(event) => closeTooltip(event.currentTarget)}
                   onKeyDown={closeTooltipOnEscape}
                   onClick={(event) => {
                     event.preventDefault();
                     setTooltip(null);
-                    props.onOpenLink(part.citation?.url ?? "");
+                    props.onOpenLink(citation.url);
                   }}
                 >
-                  {part.citation.number}
+                  {citation.number}
                 </a>
               </span>
             );
           }
-          return (
-            <Show when={tailAfter()[index()] !== undefined} fallback={part.text}>
-              <StreamingTailText body={part.text} after={tailAfter()[index()] ?? 0} />
-            </Show>
-          );
+          return null;
         }}
       </For>
       <Show when={props.showCitationFooter !== false && citations().length > 0}>
@@ -291,7 +314,17 @@ export function RichMessageText(props: RichMessageTextProps) {
 
 function StreamingTailText(props: { body: string; after: number }) {
   const trail = useStreamingReveal();
-  const parts = createMemo(() => splitStreamingTrail(props.body, trail?.() ?? [], props.after));
+  const parts = createMemo<{ prefix: string; chunks: { text: string; revealedAt: number }[] }>((previous) => {
+    const next = splitStreamingTrail(props.body, trail?.() ?? [], props.after);
+    if (!previous) return next;
+    const chunks = next.chunks.map((chunk) => {
+      const prior = previous.chunks.find(
+        (candidate) => candidate.revealedAt === chunk.revealedAt && candidate.text === chunk.text,
+      );
+      return prior ?? chunk;
+    });
+    return { prefix: next.prefix, chunks };
+  });
 
   return (
     <>
@@ -333,7 +366,7 @@ export function MessageLink(props: {
     >
       <span class="message-link-icon" aria-hidden="true">
         <LinkIcon />
-        <Show when={props.favicon !== false}>
+        <Show when={props.favicon !== false && !isMailLink(props.url)}>
           <img
             src={faviconUrl(props.url)}
             alt=""
@@ -374,7 +407,45 @@ interface RichMessagePart {
   citation?: MessageCitation;
   attachment?: AttachmentSummary;
   sharedPath?: string;
+  sharedCutPath?: string | undefined;
   url?: string;
+}
+
+type RichMessagePartEntry = { readonly kind: "plain" } | { readonly kind: "rich"; readonly part: RichMessagePart };
+
+function sameRichMessagePart(left: RichMessagePart, right: RichMessagePart): boolean {
+  return (
+    left.text === right.text &&
+    left.agent === right.agent &&
+    left.skill === right.skill &&
+    left.mcpName === right.mcpName &&
+    left.quote?.messageId === right.quote?.messageId &&
+    left.quote?.text === right.quote?.text &&
+    left.reference?.kind === right.reference?.kind &&
+    left.reference?.id === right.reference?.id &&
+    left.unavailableKind === right.unavailableKind &&
+    left.citation === right.citation &&
+    left.attachment === right.attachment &&
+    left.sharedPath === right.sharedPath &&
+    left.sharedCutPath === right.sharedCutPath &&
+    left.url === right.url
+  );
+}
+
+function samePartEntries(left: readonly RichMessagePartEntry[], right: readonly RichMessagePartEntry[]): boolean {
+  return left.length === right.length && left.every((entry, index) => entry === right[index]);
+}
+
+function reuseRichMessagePartEntries(
+  previous: readonly RichMessagePartEntry[] | undefined,
+  next: readonly RichMessagePart[],
+): RichMessagePartEntry[] {
+  return next.map((part, index) => {
+    const prior = previous?.[index];
+    if (plainTextPart(part) && !part.url) return prior?.kind === "plain" ? prior : { kind: "plain" };
+    if (prior?.kind === "rich" && sameRichMessagePart(prior.part, part)) return prior;
+    return { kind: "rich", part };
+  });
 }
 
 function sameAgentNames(left: ComposerAgent[], right: ComposerAgent[]): boolean {
@@ -465,7 +536,7 @@ function referencedMessageParts(body: string, attachmentsById: Map<string, Attac
     if (reference.kind === "attachment") {
       parts.push({ text: reference.name, attachment: reference.attachment });
     } else {
-      parts.push({ text: reference.name, sharedPath: reference.path });
+      parts.push({ text: reference.name, sharedPath: reference.path, sharedCutPath: reference.cutPath });
     }
     cursor = reference.end;
   }
@@ -479,7 +550,7 @@ function citedMessageParts(body: string, citationsByNumber: Map<number, MessageC
   const expression = /\[(\d+)\]/gu;
   let cursor = 0;
   for (const match of body.matchAll(expression)) {
-    const index = match.index ?? 0;
+    const index = match.index;
     const number = Number(match[1]);
     const citation = citationsByNumber.get(number);
     if (!citation) continue;
@@ -496,7 +567,7 @@ function linkedMessageParts(body: string): RichMessagePart[] {
   const parts: RichMessagePart[] = [];
   let cursor = 0;
   for (const match of body.matchAll(expression)) {
-    const index = match.index ?? 0;
+    const index = match.index;
     if (index > cursor) parts.push({ text: body.slice(cursor, index) });
     const markdownUrl = match[2];
     const rawUrl = match[3];
@@ -530,16 +601,16 @@ export function safeBrowserUrl(value: string): string | null {
   }
 }
 
+function isMailLink(value: string): boolean {
+  return mailLinkAddress(value) !== null;
+}
+
 function faviconUrl(value: string): string {
   return `${new URL(value).origin}/favicon.ico`;
 }
 
 function citationHost(value: string): string {
-  try {
-    return new URL(value).hostname.replace(/^www\./u, "");
-  } catch {
-    return value;
-  }
+  return new URL(value).hostname.replace(/^www\./u, "");
 }
 
 interface AgentTagMatcher {
@@ -569,11 +640,10 @@ function taggedMessageParts(body: string, agents: ComposerAgent[]) {
   if (!body.includes("@")) return [{ text: body, agent: undefined }];
   const matcher = agentTagMatcher(agents);
   if (!matcher) return [{ text: body, agent: undefined }];
-  matcher.expression.lastIndex = 0;
   const parts: Array<{ text: string; agent: ComposerAgent | undefined }> = [];
   let cursor = 0;
   for (const match of body.matchAll(matcher.expression)) {
-    const index = match.index ?? 0;
+    const index = match.index;
     if (index > 0 && /[\p{L}\p{N}_@]/u.test(body.charAt(index - 1))) continue;
     if (index > cursor) parts.push({ text: body.slice(cursor, index), agent: undefined });
     const name = match[1] ?? "";

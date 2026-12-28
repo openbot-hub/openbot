@@ -1,6 +1,7 @@
 import { attachmentFileExtension } from "@openbot/contracts/attachment-files";
 import { IMAGE_SIZE_HEADER_BYTES, imageSizeFromBytes, knownImageSize } from "@openbot/contracts/image-size";
 import type { AttachmentSummary } from "@openbot/contracts/ipc";
+import { canPreviewCopyAttachment } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import type { MobileTranslate } from "@openbot/i18n/mobile";
 import { MOBILE_ATTACHMENT_BYTES, type RemoteFileUpload } from "@openbot/team-client/remote-peer";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -23,6 +24,7 @@ import { inShareSheetTurn } from "@/shared/lib/share-sheet-turn";
 import { showPermissionSheet } from "@/shared/lib/state-feedback";
 import { currentText, type MobileText, useText } from "@/shared/lib/text";
 import { FileText } from "@/shared/ui/icons";
+import { showsAsImage } from "../model/attachment-groups";
 import { noteChatMediaWritten } from "../model/chat-media-folder";
 import { createImageDimensionCache } from "../model/image-dimension-cache";
 import { type ImageDimensions, imageDimensions } from "../model/image-dimensions";
@@ -34,6 +36,7 @@ import {
   savedDownloadOf,
   useAttachmentDownload,
 } from "../model/large-files";
+import { photoLibraryUri } from "../model/photo-library-uri";
 import { shareTypeOptions } from "../model/share-file-type";
 import { shareFilesNative } from "../model/share-files-native";
 import { fileWantedOrDropped, holdFile, mediaCopyFile, mediaFile, requestFile, writeMediaFile } from "./use-media-file";
@@ -60,10 +63,6 @@ function knownDimensions(attachment: AttachmentSummary): ImageDimensions | null 
 
 export function thumbhashPlaceholder(attachment: Pick<AttachmentSummary, "thumbhash">) {
   return attachment.thumbhash ? { thumbhash: attachment.thumbhash } : undefined;
-}
-
-export function showsAsImage(attachment: Pick<AttachmentSummary, "kind" | "previewKind">): boolean {
-  return attachment.kind === "image" || attachment.previewKind === "image";
 }
 
 export function savesToPhotos(attachment: Pick<AttachmentSummary, "kind">): boolean {
@@ -346,10 +345,9 @@ function attachmentFileQuery(
 }
 
 const COPY_MIN_BYTES = 256 * 1024;
-const COPY_TYPES = new Set(["image/jpeg", "image/png"]);
 
 function hasCopy(attachment: AttachmentSummary) {
-  return COPY_TYPES.has(attachment.mimeType) && attachment.size > COPY_MIN_BYTES;
+  return attachment.size > COPY_MIN_BYTES && canPreviewCopyAttachment(attachment, attachment.mimeType);
 }
 
 async function loadAttachmentCopy(
@@ -366,7 +364,7 @@ async function loadAttachmentCopy(
   try {
     file.parentDirectory.create({ intermediates: true, idempotent: true });
     await writeMediaFile(file, copy.base64);
-    return { ...copy, fileUri: file.uri };
+    return { ...copy, base64: "", fileUri: file.uri };
   } catch {
     try {
       if (file.exists) file.delete();
@@ -422,6 +420,16 @@ function photoFileName(attachment: AttachmentSummary, mimeType: string) {
     .trim();
   return `${stem || "image"}.${imageExtension(attachment, mimeType)}`;
 }
+
+export const PLACEHOLDER_IMAGE: AttachmentSummary = {
+  id: "image-placeholder",
+  name: "Image",
+  size: 0,
+  kind: "image",
+  mimeType: "image/png",
+  previewKind: "image",
+  previewUrl: null,
+};
 
 export function useAttachmentFile(
   serverId: string,
@@ -528,7 +536,7 @@ export function useAttachmentFile(
       const data = await loadTapped();
       folder = newShareFolder();
       const file = await writeCopy(folder, photoFileName(attachment, data.mimeType), data);
-      await MediaLibrary.Asset.create(file.uri);
+      await MediaLibrary.Asset.create(photoLibraryUri(file.uri));
       return true;
     } catch (error) {
       showFileFailure(error, t("mobile.chat.attachment.saveImageFailed"), text);
@@ -599,7 +607,7 @@ export function useAttachmentFiles(serverId: string, attachments: readonly Attac
         const own = new Directory(folder, String(index));
         own.create({ intermediates: true, idempotent: true });
         const file = await writeCopy(own, photoFileName(attachment, data.mimeType), data);
-        await MediaLibrary.Asset.create(file.uri);
+        await MediaLibrary.Asset.create(photoLibraryUri(file.uri));
       }
       return true;
     } catch (error) {
@@ -734,6 +742,21 @@ export function showFileFailure(error: unknown, title: string, text: Pick<Mobile
     title,
     error instanceof Error ? text.sourceText(error.message) : text.t("mobile.chat.tryAgain"),
   );
+}
+
+export async function shareDownloadedAttachment(name: string, download: (uri: string) => Promise<RemoteFileUpload>) {
+  const folder = newShareFolder();
+  try {
+    const target = shareCopy(folder, name);
+    const data = await download(target.uri);
+    await shareLocalAttachment({
+      name: data.name || name,
+      mimeType: data.mimeType,
+      ...(data.file?.ref === target.uri ? { uri: target.uri } : { base64: data.base64 }),
+    });
+  } finally {
+    if (folder.exists) folder.delete();
+  }
 }
 
 export async function shareLocalAttachment(file: { name: string; mimeType: string; base64?: string; uri?: string }) {
