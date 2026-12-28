@@ -69,7 +69,7 @@ const nth = z
   .exactOptional();
 
 const browserTargetSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("ref"), ref: elementRef, revision }),
+  z.object({ kind: z.literal("ref"), ref: elementRef, revision: revision.describe("Required for kind=ref.") }),
   z.object({
     kind: z.literal("role"),
     role: nonBlankString(64),
@@ -286,13 +286,13 @@ export const BROWSER_TOOL_DEFINITIONS = [
   }),
   browserTool({
     name: "submit_secret",
-    description: `Fill a saved password or authenticator code with loginId from list_logins. Otherwise request secure input. Use otp for email or SMS. Select a method first and check a fresh snapshot. Never pass a secret. The user authorizes one submission to the shown origin. Use takeover for unclear methods or (without loginId) code lengths, recovery or nonnumeric codes, ${passkeysRefused ? "or " : "passkeys or "}bank approval. Use fill_card for cards.`,
+    description: `Fill a saved password or authenticator code with loginId from list_logins. Otherwise request secure input. Use otp for email or SMS. Select a method first and check a fresh snapshot. Never pass a secret. The user authorizes one submission to the shown origin. Use takeover for unclear methods or (without loginId) code lengths, recovery or symbol codes, ${passkeysRefused ? "or " : "passkeys or "}bank approval. Use fill_card for cards.`,
     shape: {
       tabId,
       method: z
         .enum(["password", "otp", "authenticator"])
         .describe(
-          "Selects the card: password for an account password; otp for a numeric email/SMS code; authenticator for a numeric authenticator-app code. Generic 2FA labels or masked inputs do not establish the method.",
+          "Selects the card: password for an account password; otp for an email/SMS code; authenticator for a numeric authenticator-app code. Generic 2FA labels or masked inputs do not establish the method.",
         ),
       targets: z
         .array(browserTargetSchema)
@@ -574,7 +574,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
   browserTool({
     name: "set_environment",
     description:
-      "Set a memory-bounded viewport, color scheme, and reduced-motion emulation without changing browser identity or user agent.",
+      "Set the viewport, color scheme, and reduced motion; the user agent stays. reducedMotion false or system follows the OS.",
     shape: {
       tabId,
       preset: z.enum(["fill", "desktop", "tablet", "mobile", "custom"]).optional(),
@@ -582,7 +582,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
       height: z.number().int().min(240).max(INPUT_LIMITS.browserDimension).optional(),
       deviceScaleFactor: z.number().min(0.5).max(4).optional(),
       colorScheme: z.enum(["light", "dark", "system"]).optional(),
-      reducedMotion: z.boolean().optional(),
+      reducedMotion: z.union([z.boolean(), z.enum(["reduce", "no-preference", "system"])]).optional(),
     },
   }),
   browserTool({
@@ -657,6 +657,11 @@ export type BrowserToolArguments<Name extends BrowserToolCall["tool"]> = Extract
   { tool: Name }
 >["args"];
 
+export function parseBrowserToolCall<Name extends BrowserToolCall["tool"]>(
+  tool: Name,
+  value: unknown,
+): Extract<BrowserToolCall, { tool: Name }>;
+export function parseBrowserToolCall(tool: string, value: unknown): BrowserToolCall;
 export function parseBrowserToolCall(tool: string, value: unknown): BrowserToolCall {
   const definition = BROWSER_TOOL_DEFINITIONS.find((candidate) => candidate.name === tool);
   if (!definition) throw new Error(`Unknown browser tool: ${tool}`);

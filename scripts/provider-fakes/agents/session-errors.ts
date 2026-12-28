@@ -1,16 +1,8 @@
 import { type AcpError, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
 const LOAD_ERRORS: Readonly<Partial<Record<string, (sessionId: string) => AcpError>>> = {
-  unsupported: (sessionId) => ({
-    code: -32603,
-    message: "Internal error",
-    data: { details: `Unsupported ACP session: ${sessionId}` },
-  }),
-  "unsupported-other": () => ({
-    code: -32603,
-    message: "Internal error",
-    data: { details: "Unsupported ACP session: another-session" },
-  }),
+  unsupported: (sessionId) => internalError(`Unsupported ACP session: ${sessionId}`),
+  "unsupported-other": () => internalError("Unsupported ACP session: another-session"),
   "not-found": (sessionId) => ({ code: -32002, message: "Resource not found", data: { uri: sessionId } }),
   "session-not-found": (sessionId) => ({ code: -32002, message: "Resource not found", data: { sessionId } }),
   "session-not-found-other": () => ({
@@ -18,14 +10,11 @@ const LOAD_ERRORS: Readonly<Partial<Record<string, (sessionId: string) => AcpErr
     message: "Resource not found",
     data: { sessionId: "another-session" },
   }),
-  internal: () => ({ code: -32603, message: "Internal error", data: { details: "database is locked" } }),
-  "damaged-store": () => ({
-    code: -32603,
-    message: "Internal error",
-    data: {
-      details: "create_acp_agent: Failed to load the resumed session's node headers: database disk image is malformed",
-    },
-  }),
+  internal: () => internalError("database is locked"),
+  "damaged-store": () =>
+    internalError(
+      "create_acp_agent: Failed to load the resumed session's node headers: database disk image is malformed",
+    ),
   "damaged-store-bare": () => ({ code: -32603, message: "Internal error" }),
   "stack-overflow": () => ({ code: -32603, message: "Maximum call stack size exceeded" }),
   "internal-classified": () => ({
@@ -39,16 +28,8 @@ const LOAD_ERRORS: Readonly<Partial<Record<string, (sessionId: string) => AcpErr
       "Invalid Unified session store: 1 validation error for RuntimeStateV3\ncore_plugins.1.capabilities.skills.0.name\n  Value error, skill name must be an Agent Skill name or a Runtime-qualified namespace:name alias [type=value_error, input_value='vibe-security:code-review-changes', input_type=str]",
   }),
   "other-31002": () => ({ code: -31002, message: "Invalid API key. Please check your API key and try again." }),
-  "invalid-id": (sessionId) => ({
-    code: -32603,
-    message: "Internal error",
-    data: { details: invalidSessionIdentifier(sessionId) },
-  }),
-  "invalid-id-other": () => ({
-    code: -32603,
-    message: "Internal error",
-    data: { details: invalidSessionIdentifier("another-session") },
-  }),
+  "invalid-id": (sessionId) => internalError(invalidSessionIdentifier(sessionId)),
+  "invalid-id-other": () => internalError(invalidSessionIdentifier("another-session")),
   "unknown-id": (sessionId) => ({ code: -32602, message: `Session not found: ${sessionId}` }),
   "unknown-id-other": () => ({ code: -32602, message: "Session not found: another-session" }),
   "droid-unknown": () => ({ code: -32602, message: "Invalid params", data: "Unknown session identifier" }),
@@ -72,6 +53,17 @@ const LOAD_ERRORS: Readonly<Partial<Record<string, (sessionId: string) => AcpErr
   "model-refused-in-message": () => ({ code: -32603, message: "Internal error: Could not restore model model-a" }),
   "model-refused-alias": () => internalError("Could not restore model opus"),
   "model-list-failed": () => internalError("Failed to load model list"),
+  "history-only": () => HISTORY_ONLY,
+};
+
+const HISTORY_ONLY: AcpError = {
+  code: -32603,
+  message: "Internal error: Execution could not be confirmed stopped. This session is history-only.",
+};
+
+const PROMPT_ERRORS: Readonly<Partial<Record<string, AcpError>>> = {
+  "history-only": HISTORY_ONLY,
+  internal: internalError("database is locked"),
 };
 
 function invalidSessionIdentifier(sessionId: string): string {
@@ -88,6 +80,7 @@ const FIRST_LOAD_ERRORS: Readonly<Partial<Record<string, () => AcpError>>> = {
 };
 
 const mode = process.env.FAKE_LOAD_ERROR ?? "";
+const promptError = PROMPT_ERRORS[process.env.FAKE_PROMPT_ERROR ?? ""];
 let sessions = 0;
 let loads = 0;
 serveFakeAcpAgent(
@@ -109,6 +102,10 @@ serveFakeAcpAgent(
       if (firstError) peer.fail(request, firstError());
       else if (error) peer.fail(request, error(request.params.sessionId ?? ""));
       else peer.reply(request, {});
+    },
+    "session/prompt": (request, peer) => {
+      if (promptError) peer.fail(request, promptError);
+      else peer.reply(request, { stopReason: "end_turn" });
     },
   },
   { onRequest: (request) => logEntry({ method: request.method, sessionId: request.params.sessionId ?? null }) },

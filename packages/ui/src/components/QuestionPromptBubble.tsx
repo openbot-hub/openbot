@@ -2,6 +2,7 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentPromptQuestion,
   type AgentPromptResolution,
+  answeredPromptResolution,
   MCP_ELICITATION_DECISION_QUESTION_ID,
 } from "@openbot/contracts/ipc";
 import {
@@ -40,12 +41,21 @@ import { type SendShortcut, sendShortcutAriaKey, submitsOnEnter } from "../featu
 import { type ClosedUiBlockStatus, StatusMark } from "../features/conversation/ui-blocks/card-status";
 import { OptionAnswers } from "../features/conversation/ui-blocks/OptionAnswers";
 import { OptionMark } from "../features/conversation/ui-blocks/OptionMark";
-import { optionIndexForKey } from "../features/conversation/ui-blocks/ui-block-support";
+import {
+  choiceNamed,
+  ignoreEarlyPointerAnswers,
+  optionIndexForKey,
+} from "../features/conversation/ui-blocks/ui-block-support";
 
 export interface QuestionPromptComposerAnswer {
   available: () => boolean;
   answer: (text: string) => boolean;
   step: () => { current: number; total: number };
+}
+
+export interface SentQuestionAnswers {
+  answers: Record<string, string[]>;
+  accepted: () => Promise<boolean>;
 }
 
 export interface QuestionPromptBubbleProps {
@@ -63,14 +73,14 @@ export interface QuestionPromptBubbleProps {
   optionIcon?: (label: string) => JSX.Element;
   optionHint?: (label: string) => string | undefined;
   customIcon?: () => JSX.Element;
-  pending?: boolean;
-  readOnly?: boolean;
   resolution?: AgentPromptResolution | null;
   elementRef?: (element: HTMLDivElement | undefined) => void;
   sendShortcut?: SendShortcut | undefined;
   onSubmit: (answers: Record<string, string[]>) => Promise<boolean>;
+  sent?: SentQuestionAnswers | undefined;
   resetOnSubmit?: boolean;
   quietSubmit?: boolean;
+  ignoresEarlyClicks?: boolean;
   onResolutionPresented?: () => void;
   onOpenLink: (url: string) => void;
   registerComposerAnswer?: ((answer: QuestionPromptComposerAnswer) => () => void) | undefined;
@@ -96,6 +106,18 @@ function acceptsComposerAnswer(question: AgentPromptQuestion): boolean {
   return !question.isSecret && question.id !== MCP_ELICITATION_DECISION_QUESTION_ID;
 }
 
+function enteredAnswers(questions: readonly AgentPromptQuestion[], answers: Record<string, string[]>) {
+  const picks: Record<string, string[]> = {};
+  const drafts: Record<string, string> = {};
+  for (const question of questions) {
+    const labels = new Set(question.options?.map((option) => option.label));
+    const values = answers[question.id] ?? [];
+    picks[question.id] = values.filter((value) => labels.has(value));
+    drafts[question.id] = values.find((value) => !labels.has(value)) ?? "";
+  }
+  return { picks, drafts };
+}
+
 const hasOptions = (question: AgentPromptQuestion) => (question.options?.length ?? 0) > 0;
 
 function motionDuration(element: HTMLElement, property: string, fallback: number): number {
@@ -106,23 +128,9 @@ function motionDuration(element: HTMLElement, property: string, fallback: number
   return fallback;
 }
 
-function summaryResolution(questions: AgentPromptQuestion[], answers: Record<string, string[]>): AgentPromptResolution {
-  if (Object.keys(answers).length === 0) return { status: "cancelled" };
-  return {
-    status: "answered",
-    responses: Object.fromEntries(
-      questions.map((question) => {
-        const values = answers[question.id] ?? [];
-        if (values.length === 0) return [question.id, { status: "skipped" }];
-        return [question.id, question.isSecret ? { status: "answered" } : { status: "answered", answers: [...values] }];
-      }),
-    ),
-  };
-}
-
 function QuestionBody(props: { question: string; onOpenLink: (url: string) => void }) {
   return (
-    <div class="question-prompt-body">
+    <div class="question-prompt-body message-markdown">
       <MarkdownMessageText body={props.question} agents={[]} onSelectAgent={() => {}} onOpenLink={props.onOpenLink} />
     </div>
   );
@@ -159,14 +167,18 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
   const isBlockQuestion = (text: string) => !props.plainText && text.trim().includes("\n");
   const allowsText = (question: AgentPromptQuestion) => !hasOptions(question) || props.allowCustomAnswer !== false;
   const answerLimit = () => Math.min(props.answerLimit ?? INPUT_LIMITS.promptAnswerText, INPUT_LIMITS.promptAnswerText);
+  const sent = untrack(() => props.sent);
+  const entered = sent && untrack(() => enteredAnswers(props.questions, sent.answers));
   const [state, setState] = createStore<PromptState>({
-    step: untrack(() => (props.resolution ? props.questions.length : 0)),
-    picks: untrack(() =>
-      Object.fromEntries(Object.entries(props.initialPicks ?? {}).map(([id, values]) => [id, [...values]])),
+    step: untrack(() => (props.resolution ? props.questions.length : sent ? props.questions.length - 1 : 0)),
+    picks: untrack(
+      () =>
+        entered?.picks ??
+        Object.fromEntries(Object.entries(props.initialPicks ?? {}).map(([id, values]) => [id, [...values]])),
     ),
-    drafts: untrack(() => ({ ...props.drafts })),
+    drafts: untrack(() => ({ ...props.drafts, ...entered?.drafts })),
     holding: false,
-    submitting: false,
+    submitting: sent !== undefined,
     advancing: false,
     announced: "",
     sent: null,
@@ -182,16 +194,22 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
   const resolution = () => props.resolution ?? state.sent;
   const resolved = () => resolution() !== null;
   const index = () => Math.min(state.step, Math.max(0, total() - 1));
-  const busy = () => Boolean(props.readOnly || props.pending || state.submitting || resolved());
-  const sending = () => Boolean(props.pending || (state.submitting && !props.quietSubmit));
-  const locked = () => Boolean(props.readOnly || sending() || resolved());
+  const busy = () => state.submitting || resolved();
+  const sending = () => state.submitting && !props.quietSubmit;
+  const locked = () => sending() || resolved();
   const position = (page: number): PagePosition => {
     const step = resolved() ? total() : state.step;
     return page < step ? "prev" : page === step ? "current" : "next";
   };
 
-  function answerOf(question: AgentPromptQuestion): string[] {
+  function typedAnswer(question: AgentPromptQuestion): string {
     const typed = allowsText(question) ? (state.drafts[question.id]?.trim() ?? "") : "";
+    if (question.id !== MCP_ELICITATION_DECISION_QUESTION_ID) return typed;
+    return choiceNamed(typed, question.options, sourceText);
+  }
+
+  function answerOf(question: AgentPromptQuestion): string[] {
+    const typed = typedAnswer(question);
     const picked = state.picks[question.id] ?? [];
     if (!question.multiSelect) return typed ? [typed] : picked.slice(0, 1);
     const labels = (question.options ?? []).map((option) => option.label).filter((label) => picked.includes(label));
@@ -316,9 +334,13 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
       draft.holding = false;
       draft.submitting = true;
     });
+    await finishSubmit(result, () => props.onSubmit(result));
+  }
+
+  async function finishSubmit(result: Record<string, string[]>, accepted: () => Promise<boolean>): Promise<void> {
     let completed = false;
     try {
-      completed = await props.onSubmit(result);
+      completed = await accepted();
     } catch {
       completed = false;
     }
@@ -329,7 +351,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
       if (reset) {
         draft.picks = {};
         draft.drafts = {};
-      } else if (completed) draft.sent = summaryResolution(props.questions, result);
+      } else if (completed) draft.sent = answeredPromptResolution(props.questions, result);
     });
     if (!completed) return;
     props.onDraftsChange?.(undefined);
@@ -423,6 +445,11 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     goOn(page, [...picked, value]);
     return true;
   }
+
+  onSettled(() => {
+    if (sent) void finishSubmit(sent.answers, sent.accepted);
+    if (card && props.ignoresEarlyClicks) ignoreEarlyPointerAnswers(card, () => !resolved());
+  });
 
   onSettled(() =>
     props.registerComposerAnswer?.({

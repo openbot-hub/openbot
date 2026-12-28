@@ -70,6 +70,7 @@ export const messages = defineMessages("workflow", {
   "workflow.node.stop": "Stop",
   "workflow.node.retry": "Retry",
   "workflow.node.failed": "Failed",
+  "workflow.node.failedAttempt": "Failed · attempt {attempt}",
   "workflow.node.runTime": "{seconds} s",
   "workflow.node.name": "Step name",
   "workflow.node.stepsDone": { one: "{count} step done", other: "{count} steps done" },
@@ -687,6 +688,7 @@ export const messages = defineMessages("workflow", {
   "workflow.runs.cancelConfirm": "Cancel",
   "workflow.runs.stopRun": "Stop {item}",
   "workflow.runs.retryRun": "Retry {item}",
+  "workflow.runs.retriedAt": "Retried · {time}",
   "workflow.runs.removeQueued": "Remove {item}",
   "workflow.runs.next": "Next",
   "workflow.runs.stopped": "Stopped",
@@ -795,6 +797,8 @@ export const messages = defineMessages("workflow", {
   "workflow.builder.change.removed": "Removed",
   "workflow.builder.change.linked": "Connected",
   "workflow.page.failed": "OpenBot could not do this. Try again.",
-  "workflow.page.needsNewerApp": "This workflow has steps from a newer OpenBot. Update OpenBot to change it.",
+  "workflow.page.needsNewerApp":
+    "This workflow has steps from a newer OpenBot. Update the OpenBot app on this computer to change it.",
+  "workflow.page.needsReload": "This workflow has steps from a newer OpenBot. Reload this page to change it.",
   "workflow.page.manageOnly": "To change this workflow, you need “Can manage” on each of its agents.",
 });

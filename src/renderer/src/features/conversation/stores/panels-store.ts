@@ -7,6 +7,7 @@ import {
   type FilePreview,
   type WorkspaceDirectory,
 } from "@openbot/contracts/ipc";
+import { decodeURIComponentSafely } from "@openbot/contracts/runtime-values";
 import { ATTACHMENT_PREVIEW_CAPABILITY } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import { matchingSourceKeys } from "@openbot/i18n";
 import type { AgentSettingLinkId, AgentSettingReveal } from "@openbot/ui/features/conversation/agent-setting-links";
@@ -20,7 +21,13 @@ import { actionToast } from "../../../action-toast";
 import { createScopeGuard } from "../../../scope-lifetime";
 import { serverSupportsCapability } from "../../servers/server-capabilities";
 import { createAttachmentDownloads } from "../attachment-downloads";
-import { attachmentFilePreview, localAttachmentCopyUrl, remoteAttachmentUrlWith } from "../attachment-preview";
+import {
+  attachmentFilePreview,
+  canPreviewCopyImage,
+  localAttachmentCopyUrl,
+  openedAttachmentUrl,
+  remoteAttachmentUrlWith,
+} from "../attachment-preview";
 import { BROWSER_PIP_STORAGE_KEY, BROWSER_WINDOW_STORAGE_KEY, storeBounds } from "../browser-bounds-storage";
 import { releaseFilePreviewPage } from "../conversation-port";
 import { conversationRuntime } from "../conversation-runtime";
@@ -34,7 +41,7 @@ import type {
   SidePanelPane,
 } from "../conversation-types";
 import { agentSkillsMode } from "../installed-skills-source";
-import { decodedPath, SHARED_FOLDER_PATH } from "../message-image-files";
+import { SHARED_FOLDER_PATH } from "../message-image-files";
 import { filePreviewQuoteId } from "../quoted-text";
 import { currentConversationTarget, panelOwnerId } from "./composer-store";
 
@@ -129,9 +136,6 @@ export interface PanelsStoreDeps {
   setRightPanels: (update: (current: Record<string, RightPanelMode>) => Record<string, RightPanelMode>) => void;
   panels: Store<SidePanelsState>;
   setPanels: StoreSetter<SidePanelsState>;
-  settingsProvider: () => import("@openbot/contracts/ipc").AgentProviderId;
-  settingsModel: () => import("@openbot/contracts/ipc").AgentModelId;
-  settingsReasoning: () => import("@openbot/contracts/ipc").AgentReasoningEffort;
   setBrowserPipBounds: (bounds: BrowserBounds | null) => void;
   browserWindowOpen: () => boolean;
   setBrowserWindowOpen: (open: boolean) => void;
@@ -586,7 +590,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     copyUrl: (image) => {
       const server = deps.props.server;
       const url = image.previewUrl;
-      if (!url) return undefined;
+      if (!url || !canPreviewCopyImage(image)) return undefined;
       const local = localAttachmentCopyUrl(url);
       if (local) return local;
       if (server?.kind !== "remote" || !serverSupportsCapability(server, ATTACHMENT_PREVIEW_CAPABILITY))
@@ -594,7 +598,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
       const copy = remoteAttachmentUrlWith(url, "preview");
       return copy === url ? undefined : copy;
     },
-    fullUrl: (image) => image.previewUrl,
+    fullUrl: (image) => openedAttachmentUrl(image.previewUrl) ?? image.previewUrl,
   };
   const imageCopies = () => (deps.props.runtime ? deps.props.runtime.imageCopies : remoteImageCopies);
 
@@ -717,7 +721,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     const copy = attachment && (() => openAttachedCopy(attachment, place));
     const after = fallback ?? copy;
     const next = SHARED_FOLDER_PATH.test(path)
-      ? () => openSharedFile(decodedPath(path), place, after, undefined, lookup.copyWhenMissing)
+      ? () => openSharedFile(decodeURIComponentSafely(path), place, after, undefined, lookup.copyWhenMissing)
       : after;
     const tab = openingTab(place);
     const request = fileRequest(ownerAgentId);
@@ -1144,7 +1148,8 @@ export function filePreviewKey(source: SidebarFilePreview["source"]): string {
 }
 
 function filePreviewError(error: unknown, path: string): string {
-  const name = decodedPath(path).replaceAll("\\", "/").split("/").pop() || t("attachment.error.fileFallback");
+  const name =
+    decodeURIComponentSafely(path).replaceAll("\\", "/").split("/").pop() || t("attachment.error.fileFallback");
   if (error instanceof Error && /\bENOENT\b/u.test(error.message)) {
     return t("attachment.error.fileNotFound", { name });
   }
@@ -1198,7 +1203,7 @@ function rootedLink(link: string): boolean {
 }
 
 function pageLinkPath(documentPath: string, link: string): string | null {
-  const relative = decodedPath(link.split(/[?#]/u, 1)[0] ?? "");
+  const relative = decodeURIComponentSafely(link.split(/[?#]/u, 1)[0] ?? "");
   if (!relative || /[\0\r\n]/u.test(relative)) return null;
   const parts = documentPath.split(/[/\\]/u).slice(0, -1);
   const isRoot = () => parts.length === 1 && /^(?:|~|[A-Za-z]:)$/u.test(parts[0] ?? "");
@@ -1215,7 +1220,7 @@ function sharedSiblingPath(documentPath: string, link: string): string | null {
   if (rootedLink(link)) return null;
   const end = Math.max(documentPath.lastIndexOf("/"), documentPath.lastIndexOf("\\"));
   if (end < 0) return null;
-  return `${documentPath.slice(0, end + 1)}${decodedPath(link)}`;
+  return `${documentPath.slice(0, end + 1)}${decodeURIComponentSafely(link)}`;
 }
 
 function samePreview(next: FilePreview, shown: FilePreview): boolean {

@@ -74,6 +74,7 @@ export const messages = {
   "chat.subagents.progress": "{finished} sur {total}",
   "chat.subagents.progressLabel": "Sous-agents terminés",
   "chat.subagents.done": { one: "{count} terminé", other: "{count} terminés" },
+  "chat.subagents.stopped": { one: "{count} arrêté", other: "{count} arrêtés" },
   "chat.subagents.failed": { one: "{count} en échec", other: "{count} en échec" },
   "chat.subagents.state.running": "En cours",
   "chat.subagents.state.completed": "Terminé",
@@ -188,6 +189,10 @@ export const messages = {
     "Demandez à un propriétaire ou un administrateur de l'augmenter, ou attendez le mois prochain.",
   "chat.googleAppsStop.credits":
     "Gmail, Google Calendar et Google Drive nécessitent des crédits après les {free} appels gratuits de chaque mois.",
+  "chat.googleAppsStop.creditsNoCount":
+    "Gmail, Google Calendar et Google Drive nécessitent des crédits après les appels gratuits de chaque mois.",
+  "chat.googleAppsStop.search": "Une recherche compte pour {search} appels.",
+  "chat.googleAppsStop.resets": "Les nouveaux appels gratuits commencent le {date}.",
   "chat.googleAppsStop.balance": "Ce serveur a {amount}.",
   "chat.googleAppsStop.creditsMember": "Demandez à un propriétaire ou un administrateur d'acheter des crédits.",
   "chat.googleAppsStop.thanks": "Merci !",
@@ -205,6 +210,12 @@ export const messages = {
     "Votre message n’a pas démarré. Envoyez-le maintenant à un autre modèle, ou attendez jusqu’à {reset}.",
   "chat.usageLimit.body":
     "Votre message n’a pas démarré. Envoyez-le maintenant à un autre modèle, ou attendez la fin de la limite.",
+  "chat.usageLimit.connectBodyReset":
+    "Votre message n’a pas démarré. Il démarrera tout seul : {reset}. Pour l’envoyer maintenant, connectez-vous à un autre fournisseur.",
+  "chat.usageLimit.connectBody":
+    "Votre message n’a pas démarré. Il démarrera tout seul à la fin de la limite. Pour l’envoyer maintenant, connectez-vous à un autre fournisseur.",
+  "chat.usageLimit.connect": "Se connecter à un autre fournisseur",
+  "chat.usageLimit.continued": "Message envoyé à {model}",
   "chat.usageLimit.channelBodyReset":
     "{name} n’a pas commencé ce travail. Passez {name} à un autre modèle maintenant, ou attendez {reset}.",
   "chat.usageLimit.channelBody":
@@ -429,6 +440,7 @@ export const messages = {
   "chat.video.didNotComplete": "La génération de la vidéo ne s’est pas terminée.",
   "chat.video.previewUnavailable": "La vidéo générée est indisponible.",
   "chat.video.didNotLoad": "Cette vidéo ne s’est pas chargée.",
+  "chat.video.noPicture": "OpenBot ne peut pas afficher d’image pour ce fichier. Le son fonctionne quand même.",
   "chat.video.play": "Lire la vidéo",
   "chat.video.pause": "Mettre la vidéo en pause",
   "chat.video.position": "Position dans la vidéo",
@@ -539,10 +551,15 @@ export const messages = {
   "chat.errorStatus.deleteMessage": "Impossible de supprimer le message",
   "chat.errorStatus.send": "Impossible d’envoyer le message",
   "chat.send.failed": "Non envoyé",
+  "chat.send.connectionLost":
+    "La connexion au serveur s’est interrompue. Sélectionnez « Réessayer » pour l’envoyer à nouveau.",
   "chat.send.unconfirmed": "Non confirmé. Vérifiez la discussion avant de l’envoyer à nouveau.",
   "chat.send.edit": "Modifier",
   "chat.send.dismiss": "Déplacer vers la zone de message",
   "chat.send.waitingForFailed": "En attente du message non envoyé",
+  "chat.send.held": "Sera envoyé au retour de {server}",
+  "chat.send.expired": "Ce message a attendu plus de 24 heures. L’envoyer maintenant ?",
+  "chat.send.now": "Envoyer",
   "chat.history.olderFailed": "Les messages plus anciens n’ont pas pu être chargés.",
   "chat.messageUnavailable": "Ce message n’est plus disponible.",
   "chat.activity.workingIn": "Travaille dans {channel}",
@@ -567,7 +584,6 @@ export const messages = {
   "chat.suggestion.detailsNamed": "Ouvrir {name} dans la Marketplace",
   "chat.suggestion.dismissed": "Suggestion {name} ignorée.",
   "chat.suggestion.undo": "Annuler",
-  "chat.suggestion.localOnly": "Connectez {name} dans OpenBot sur votre propre ordinateur.",
   "chat.suggestion.unavailable": "Ce serveur ne peut pas connecter {name}.",
   "chat.suggestion.notAllowed": "Seul le propriétaire du serveur ou un administrateur peut connecter {name}.",
   "chat.mcpSignIn.notNeeded": "{name} fonctionne maintenant sans connexion.",

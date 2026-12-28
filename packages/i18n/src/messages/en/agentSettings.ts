@@ -105,6 +105,15 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "When a usage limit stops {name} after it starts to work, {name} continues the same work on the first available model in the order. It goes back to {model} when the limit ends, or 10 minutes after a provider error.",
+  "agentSettings.backupModels.copy": "Copy to agents on {model}",
+  "agentSettings.backupModels.copyTitle": { one: "Copy to {count} agent?", other: "Copy to {count} agents?" },
+  "agentSettings.backupModels.copyDescription":
+    "This replaces the backup models of these agents with the list of {name}. Their own model does not change.",
+  "agentSettings.backupModels.copyConfirm": "Copy list",
+  "agentSettings.backupModels.copyReading": "Checking the agents…",
+  "agentSettings.backupModels.copyNone": "No other agent on {model} needs this list.",
+  "agentSettings.backupModels.copyUnread": "Could not check {names}.",
+  "agentSettings.backupModels.copyFailed": "Could not copy to {names}: {reason}",
   "agentSettings.groups.brain": "Brain",
   "agentSettings.groups.knows": "Knows",
   "agentSettings.groups.does": "Does",
@@ -177,7 +186,7 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.runtime.fullAccessNote":
     "The agent runs with full computer access from its workspace and the shared folder.",
   "agentSettings.runtime.askNote":
-    "It asks you before it uses an OpenBot tool or publishes a site, and when its provider asks for approval.",
+    "It asks you before sensitive actions, such as publishing a site, and when its provider asks for approval.",
   "agentSettings.runtime.fullNote": "It acts without asking, except for questions it puts to you.",
 
   "agentSettings.access.workspace": "Workspace only",
@@ -212,7 +221,7 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.deleteHistory.button": "Delete",
   "agentSettings.deleteHistory.confirmTitle": "Delete the chat history with {name}?",
   "agentSettings.deleteHistory.confirmDescription":
-    "All messages and files of this chat go from OpenBot, and the agent forgets them. You cannot undo this. Side threads, instructions, model, tools, memories, workspace, and browser do not change.",
+    "All messages and files of this chat go from OpenBot, and the agent forgets them. You cannot undo this. Side threads, instructions, model, tools, memories, workspace, and browser do not change. OpenBot also deletes the history that the CLI provider keeps of this chat. Some of it can stay: Codex only archives its chats, some providers cannot delete theirs, and a server with an older version keeps it.",
   "agentSettings.deleteHistory.confirm": "Delete history",
   "agentSettings.deleteHistory.failed": "Could not delete the history.",
   "agentSettings.deleteAgent.title": "Delete agent",
@@ -261,6 +270,10 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.agentNewChat.title": "Agent starts new chats",
   "agentSettings.agentNewChat.description":
     "Let the agent start a new chat when its chat gets long. It saves notes first. Other agents can also start one for it.",
+  "agentSettings.autoContinue.title": "Continue unfinished work",
+  "agentSettings.autoContinue.description":
+    "After a reply, OpenBot checks if the request is done and can start the agent again. When off, the agent stops after its reply.",
+  "agentSettings.compactionSize.provider": "Same as provider",
   "agentSettings.quickAcknowledgement.title": "Show the plan before long tasks",
   "agentSettings.quickAcknowledgement.description": "Before a long task, the agent shows its plan.",
   "agentSettings.emailSendWithoutAsking.title": "Send email without asking",

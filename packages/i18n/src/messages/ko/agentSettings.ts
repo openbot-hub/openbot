@@ -103,6 +103,15 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "작업을 시작한 뒤 사용 한도로 {name}이(가) 멈추면, 순서에서 처음으로 사용 가능한 모델로 같은 작업을 이어가요. 한도가 끝나거나 제공자 오류 후 10분이 지나면 {model}(으)로 돌아가요.",
+  "agentSettings.backupModels.copy": "{model} 에이전트에 복사",
+  "agentSettings.backupModels.copyTitle": { other: "에이전트 {count}개에 복사할까요?" },
+  "agentSettings.backupModels.copyDescription":
+    "이 에이전트들의 백업 모델을 {name}의 목록으로 바꿔요. 에이전트의 자체 모델은 바뀌지 않아요.",
+  "agentSettings.backupModels.copyConfirm": "목록 복사",
+  "agentSettings.backupModels.copyReading": "에이전트 확인 중…",
+  "agentSettings.backupModels.copyNone": "{model}을(를) 쓰는 다른 에이전트 중 이 목록이 필요한 에이전트가 없어요.",
+  "agentSettings.backupModels.copyUnread": "{names}을(를) 확인하지 못했어요.",
+  "agentSettings.backupModels.copyFailed": "{names}에 복사하지 못했어요: {reason}",
   "agentSettings.groups.brain": "두뇌",
   "agentSettings.groups.knows": "아는 것",
   "agentSettings.groups.does": "하는 일",
@@ -171,7 +180,7 @@ export const messages = {
   "agentSettings.runtime.notAvailable": "아직 사용할 수 없음",
   "agentSettings.runtime.fullAccessNote": "에이전트가 워크스페이스와 공유 폴더에서 컴퓨터 전체 접근 권한으로 실행돼요.",
   "agentSettings.runtime.askNote":
-    "OpenBot 도구를 사용하거나 사이트를 게시하기 전, 그리고 제공자가 승인을 요청할 때 먼저 물어봐요.",
+    "사이트 게시 같은 민감한 작업을 하기 전, 그리고 제공자가 승인을 요청할 때 먼저 물어봐요.",
   "agentSettings.runtime.fullNote": "에이전트가 직접 묻는 질문을 제외하고는 묻지 않고 실행해요.",
   "agentSettings.access.workspace": "워크스페이스만",
   "agentSettings.access.ask": "먼저 묻기",
@@ -202,7 +211,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "삭제",
   "agentSettings.deleteHistory.confirmTitle": "{name}님과의 채팅 기록을 삭제할까요?",
   "agentSettings.deleteHistory.confirmDescription":
-    "이 채팅의 모든 메시지와 파일이 OpenBot에서 삭제되고 에이전트도 잊어요. 되돌릴 수 없어요. 사이드 스레드, 지침, 모델, 도구, 메모리, 작업 공간, 브라우저는 바뀌지 않아요.",
+    "이 채팅의 모든 메시지와 파일이 OpenBot에서 삭제되고 에이전트도 잊어요. 되돌릴 수 없어요. 사이드 스레드, 지침, 모델, 도구, 메모리, 작업 공간, 브라우저는 바뀌지 않아요. CLI 제공자가 저장한 기록도 OpenBot이 삭제해요. 일부는 남을 수 있어요. Codex는 채팅을 보관만 하고, 일부 제공자는 기록을 삭제할 수 없고, 이전 버전의 서버에는 기록이 남아요.",
   "agentSettings.deleteHistory.confirm": "기록 삭제",
   "agentSettings.deleteHistory.failed": "기록을 삭제할 수 없어요.",
   "agentSettings.deleteAgent.title": "에이전트 삭제",
@@ -249,6 +258,10 @@ export const messages = {
   "agentSettings.agentNewChat.title": "에이전트가 새 채팅 시작",
   "agentSettings.agentNewChat.description":
     "채팅이 길어지면 에이전트가 새 채팅을 시작하도록 허용해요. 먼저 메모를 저장해요. 다른 에이전트도 이 에이전트의 새 채팅을 시작할 수 있어요.",
+  "agentSettings.autoContinue.title": "끝나지 않은 작업 계속하기",
+  "agentSettings.autoContinue.description":
+    "답변 후 OpenBot이 요청이 끝났는지 확인하고 에이전트를 다시 시작할 수 있어요. 끄면 에이전트가 답변 후 멈춰요.",
+  "agentSettings.compactionSize.provider": "제공자와 동일",
   "agentSettings.quickAcknowledgement.title": "긴 작업 전에 계획 표시",
   "agentSettings.quickAcknowledgement.description": "긴 작업 전에 에이전트가 계획을 보여줘요.",
   "agentSettings.emailSendWithoutAsking.title": "묻지 않고 이메일 보내기",

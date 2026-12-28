@@ -6,9 +6,7 @@ export const messages = {
   "error.team.ownerEmailRequired": "请使用创建此主机的 OpenBot 邮箱登录。",
   "error.team.hostNotConfigured": "团队主机尚未配置。",
   "error.team.alreadyConfigured": "团队服务器已经配置过了。",
-  "error.team.identityCreateFailed": "团队身份创建失败。",
   "error.team.accountChangedDuringCreate": "创建该服务器期间，已登录的账户发生了变化。",
-  "error.team.notConfigured": "此 OpenBot 尚未配置。",
   "error.team.keyRotationMissing": "没有等待中的服务器密钥更改。",
   "error.team.serverNotActive": "该服务器已不是当前登录账户的活动服务器。",
   "error.team.newServerHasWallet":
@@ -93,6 +91,7 @@ export const messages = {
   "error.team.chatColorsUnsupported": "当前连接不支持聊天颜色。",
   "error.team.routineRunPlaceUnsupported": "当前连接无法更改自动化任务的运行位置。",
   "error.team.routinePauseReasonsUnsupported": "当前连接无法显示自动化任务暂停的原因。",
+  "error.team.routineFailureHoldsUnsupported": "此连接无法显示 OpenBot 降低了哪些自动化任务的频率或暂停了哪些任务。",
   "error.team.activeQueuesUnsupported": "此连接无法显示所有智能体的队列。",
   "error.team.routinesOnceUnsupported": "当前连接无法保存只运行一次的自动化任务。",
   "error.team.routineRunCommandUnsupported": "当前连接无法提供自动化任务的运行命令。",

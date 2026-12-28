@@ -13,7 +13,7 @@ export interface GameStudioHost {
   engine: GameEngine | undefined;
   builder: GameBuildHost;
   engineStatus: () => GameEngineStatus;
-  saveApp: (project: GameProject, title: string) => Promise<SaveGameAppResult>;
+  saveApp: (project: GameProject, title: string, copied: boolean) => Promise<SaveGameAppResult>;
 }
 
 export function createGameStudioHost(headless: boolean, threeLibrary: string, translate: AppTranslate): GameStudioHost {
@@ -34,9 +34,9 @@ export function createGameStudioHost(headless: boolean, threeLibrary: string, tr
     engine,
     builder: godot ?? threeGameHost(threeLibrary),
     engineStatus: () => engine?.status() ?? IDLE_GAME_ENGINE,
-    saveApp: async (project, title) => {
+    saveApp: async (project, title, copied) => {
       if (!godot) return { kind: "failed", problem: "broken" };
-      const { result, path } = await runCauseEffect(godot.saveApp(project, title, app.getPath("downloads")));
+      const { result, path } = await runCauseEffect(godot.saveApp(project, title, app.getPath("downloads"), copied));
       if (path) shell.showItemInFolder(path);
       return result;
     },

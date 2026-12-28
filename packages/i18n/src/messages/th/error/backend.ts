@@ -67,6 +67,7 @@ export const messages = {
   "error.backend.browserHttpSignInInactive": "เว็บไซต์นี้ไม่ได้ขอให้ลงชื่อเข้าใช้แล้ว โหลดหน้าใหม่เพื่อลองอีกครั้ง",
   "error.backend.browserHttpSignInUnsupported": "โฮสต์ระยะไกลนี้รับการลงชื่อเข้าใช้เว็บไซต์ไม่ได้",
   "error.backend.browserElementNotesUnavailable": "บันทึกบนองค์ประกอบของหน้าใช้ไม่ได้ในแท็บหรือโฮสต์นี้",
+  "error.backend.browserElementNotesLimit": "แท็บนี้มีบันทึกได้ไม่เกิน {limit} รายการ ส่งหรือลบบันทึกเพื่อเพิ่มรายการใหม่",
   "error.backend.sharedDataLocalOnly": "ข้อมูลที่แชร์จัดการบนคอมพิวเตอร์ที่รันเอเจนต์เหล่านี้",
   "error.backend.browserUrlProtocol": "อนุญาตเฉพาะ URL เบราว์เซอร์แบบ HTTP(S) เท่านั้น",
   "error.backend.sunshineNotReady": "Sunshine ไม่พร้อมใช้งาน",
@@ -176,6 +177,8 @@ export const messages = {
   "error.backend.routineRunGone": "การรันงานประจำนี้ไม่มีอยู่แล้ว",
   "error.backend.routineProviderFailures":
     "คำขอไปยังผู้ให้บริการล้มเหลวในการเรียกใช้ “{name}” ตามกำหนดเวลา 3 ครั้งล่าสุด กำหนดเวลายังทำงานอยู่ ตรวจสอบประวัติการเรียกใช้และโมเดลของเอเจนต์",
+  "error.backend.routineProviderFailuresSlowed":
+    "คำขอไปยังผู้ให้บริการล้มเหลวในการเรียกใช้ “{name}” ตามกำหนดเวลา 3 ครั้งล่าสุด OpenBot จะรันน้อยลงจนกว่าจะมีการรันที่สำเร็จ ตรวจสอบประวัติการเรียกใช้และโมเดลของเอเจนต์",
   "error.backend.routineRunFailedNoReason": "การรันหยุดพร้อมข้อผิดพลาด แต่ไม่มีเหตุผลแจ้งมา เปิดการรันเพื่อดูว่าเอเจนต์ทำอะไรไปบ้าง",
   "error.backend.routineRunNotStarted": "OpenBot เปิดโฟลเดอร์ของเอเจนต์ไม่ได้ จึงไม่ได้เริ่มการรันนี้",
   "error.backend.turnNotStarted": "ผู้ให้บริการไม่ได้เริ่มรอบนี้",
@@ -379,6 +382,8 @@ export const messages = {
     "เซิร์ฟเวอร์หยุดด้วยรหัสออก {code} ก่อนตอบและไม่ได้เขียนข้อความข้อผิดพลาด OpenBot เริ่มเซิร์ฟเวอร์ด้วยตัวแปรสภาพแวดล้อมน้อยกว่าเทอร์มินัล และไม่ได้เริ่มในโฟลเดอร์ของเทอร์มินัล หากเซิร์ฟเวอร์ต้องใช้ตัวแปร เช่น คีย์ API ให้เพิ่มชื่อตัวแปรใน ส่งผ่านตัวแปรสภาพแวดล้อม แล้วเซิร์ฟเวอร์จะได้รับค่าจากคอมพิวเตอร์ที่รัน OpenBot หากเซิร์ฟเวอร์อ่านไฟล์จากโฟลเดอร์ ให้ตั้ง ไดเรกทอรีทำงาน เป็นโฟลเดอร์นั้น แล้วจะมีเพียงเอเจนต์ Claude และ Codex ที่ได้รับเซิร์ฟเวอร์นี้",
   "error.backend.mcpServerDownloadFailed":
     "เซิร์ฟเวอร์ไม่เริ่มทำงาน เพราะดาวน์โหลดไม่สำเร็จ ตรวจสอบการเชื่อมต่ออินเทอร์เน็ต แล้วลองอีกครั้ง",
+  "error.backend.mcpServerCaFileUnusable":
+    "เซิร์ฟเวอร์ไม่เริ่มทำงาน เพราะไม่พบไฟล์ใบรับรอง {path} หรือไฟล์ไม่ถูกต้อง แก้ไขหรือลบบรรทัด cafile ในไฟล์ .npmrc หรือ .bunfig.toml ในโฟลเดอร์หลักของคอมพิวเตอร์ที่รัน OpenBot แล้วลองอีกครั้ง",
   "error.backend.mcpServerFailedToStart": "เซิร์ฟเวอร์ไม่เริ่มทำงาน: {reason}",
   "error.backend.mcpServerProgramMissing":
     "OpenBot ไม่สามารถเริ่มเซิร์ฟเวอร์ MCP {name} ได้ เพราะไม่ได้ติดตั้งโปรแกรมของเซิร์ฟเวอร์บนคอมพิวเตอร์ที่รัน OpenBot ติดตั้งแอปที่ให้ {name} บนคอมพิวเตอร์เครื่องนั้น หรือปิด {name} ใน มาร์เก็ตเพลส, แอป",
@@ -386,6 +391,8 @@ export const messages = {
     "{provider} ใช้เซิร์ฟเวอร์ MCP {name} ไม่ได้เพราะไม่ยอมรับชื่อเครื่องมือ {tool} ผู้ให้บริการรายอื่นยังคงใช้ {name} ได้",
   "error.backend.mcpServerToolSchemaUnsupported":
     "{provider} ใช้เซิร์ฟเวอร์ MCP {name} ไม่ได้ เพราะเครื่องมือ {tool} มีรูปแบบอินพุตที่ {provider} ไม่รองรับ เอเจนต์ {provider} ทำงานโดยไม่มี {name} เอเจนต์ที่ใช้ผู้ให้บริการอื่นยังใช้ได้",
+  "error.backend.mcpServerToolsLeftOut":
+    "{provider} ไม่รองรับเครื่องมือเหล่านี้ของเซิร์ฟเวอร์ MCP {name}: {tools} เครื่องมืออื่นของ {name} ยังใช้ได้ เอเจนต์ที่ใช้ผู้ให้บริการอื่นใช้เครื่องมือได้ทั้งหมด",
   "error.backend.mcpServerToolCheckPending":
     "เอเจนต์ของ {provider} ไม่ใช้เซิร์ฟเวอร์ MCP {name} ในแชทนี้ เพราะ {name} ไม่ได้ส่งรายการเครื่องมือมาทันเวลา แชทถัดไปใช้ {name} ได้เมื่อ OpenBot ตรวจเครื่องมือของมันแล้ว",
   "error.backend.mcpServerStartAbandoned":
@@ -411,6 +418,20 @@ export const messages = {
     "{provider} ไม่สามารถเริ่มเซิร์ฟเวอร์ MCP {name} ได้ เพราะเซิร์ฟเวอร์ไม่พร้อมใช้งานในขณะนี้ รอสักครู่ แล้วเริ่มแชทใหม่เพื่อลองอีกครั้ง",
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} ไม่สามารถเข้าถึงเซิร์ฟเวอร์ MCP {name} ได้ เปิด {name} ใน มาร์เก็ตเพลส, แอป แล้วตรวจสอบว่าที่อยู่ถูกต้องและเซิร์ฟเวอร์กำลังทำงาน จากนั้นเริ่มแชทใหม่เพื่อลองอีกครั้ง",
+  "error.backend.mcpServerNoToolListInProvider":
+    "{provider} เข้าถึงเซิร์ฟเวอร์ MCP {name} ได้ แต่ไม่ได้รับรายการเครื่องมือที่ใช้งานได้ ตรวจสอบว่าแอปที่รันเซิร์ฟเวอร์เปิดอยู่ พร้อมใช้งาน และเป็นเวอร์ชันล่าสุด รอหนึ่งนาที แล้วส่งข้อความใหม่",
+  "error.backend.mcpServerProgramNotFoundForProvider":
+    "{provider} ไม่สามารถเริ่มเซิร์ฟเวอร์ MCP {name} ได้ เพราะ OpenBot หาโปรแกรมของเซิร์ฟเวอร์ไม่พบ เริ่มแชทใหม่เพื่อลองอีกครั้ง หากยังเริ่มไม่ได้ ให้เปิด {name} ใน มาร์เก็ตเพลส, แอป เลือก “แก้ไข” แล้วตรวจสอบคำสั่ง",
+  "error.backend.mcpServerNameConflictForProvider":
+    "{provider} ใช้เซิร์ฟเวอร์ MCP {name} ไม่ได้ เพราะเซิร์ฟเวอร์ MCP อีกตัวมีชื่อเดียวกันสำหรับ {provider} เปิด {name} ใน มาร์เก็ตเพลส, แอป เลือก “แก้ไข” แล้วตั้งชื่ออื่น",
+  "error.backend.mcpServerWorkingDirectoryForProvider":
+    "{provider} เริ่มเซิร์ฟเวอร์ MCP {name} ไม่ได้ เพราะ {provider} เริ่มเซิร์ฟเวอร์ในไดเรกทอรีทำงานไม่ได้ เอเจนต์ที่ใช้ผู้ให้บริการอื่นยังใช้ {name} ได้",
+  "error.backend.mcpServerWorkingDirectoryConfinedForProvider":
+    "{provider} ไม่สามารถเริ่มเซิร์ฟเวอร์ MCP {name} ได้ เพราะเอเจนต์ที่ใช้ “เฉพาะเวิร์กสเปซ” เริ่มเซิร์ฟเวอร์ MCP ในไดเรกทอรีทำงานไม่ได้ ล้างไดเรกทอรีทำงานของ {name} หรือเลือก “เข้าถึงเต็มรูปแบบ” ในการตั้งค่าเอเจนต์",
+  "error.backend.mcpServerOverLimitForProvider":
+    "เอเจนต์ของ {provider} ไม่ได้รับเซิร์ฟเวอร์ MCP {name} เพราะใช้เซิร์ฟเวอร์ MCP ได้จำนวนจำกัด หากต้องการใช้ {name} ให้ปิดเซิร์ฟเวอร์ MCP ที่เอเจนต์ไม่ต้องใช้",
+  "error.backend.mcpServerConnectionForProvider":
+    "{provider} ใช้เซิร์ฟเวอร์ MCP {name} ไม่ได้ เพราะ OpenBot เตรียมการเชื่อมต่อของเซิร์ฟเวอร์ไม่ได้ รีสตาร์ต OpenBot แล้วลองอีกครั้ง",
   "error.backend.githubToolsNotStarted":
     "{provider} ไม่ได้รับเครื่องมือ GitHub เพราะ GitHub ไม่ตอบ เปิด GitHub ใน มาร์เก็ตเพลส, แอป แล้วเชื่อมต่ออีกครั้งหากระบบขอ จากนั้นเริ่มแชทใหม่เพื่อลองอีกครั้ง",
   "error.backend.computerUseNotStarted":
@@ -445,6 +466,8 @@ export const messages = {
     "เซิร์ฟเวอร์นี้ต้องการการตรวจสอบเบราว์เซอร์ที่ตั้งค่าคุกกี้ OpenBot เก็บคุกกี้นี้ไว้ไม่ได้ จึงเชื่อมต่อไม่ได้ ขอให้เจ้าของเซิร์ฟเวอร์ปิดการตรวจสอบนี้สำหรับที่อยู่นี้ หรือใช้ที่อยู่อื่น",
   "error.backend.mcpServerIncompatible":
     "มีบางอย่างตอบที่ที่อยู่นี้ แต่ไม่ได้ตอบเป็นเซิร์ฟเวอร์ MCP ผ่าน Streamable HTTP ตรวจสอบ URL และอัปเดตแอปที่รันเซิร์ฟเวอร์",
+  "error.backend.mcpServerNoToolList":
+    "เซิร์ฟเวอร์ตอบกลับ แต่ไม่ได้ให้รายการเครื่องมือที่ OpenBot ใช้ได้ ตรวจสอบว่าแอปที่รันเซิร์ฟเวอร์เปิดอยู่ พร้อมใช้งาน และเป็นเวอร์ชันล่าสุด แล้วทดสอบอีกครั้ง",
   "error.backend.mcpServerKeyNotAccepted": "เซิร์ฟเวอร์ไม่ยอมรับคีย์ API ตรวจสอบคีย์ แล้วลองอีกครั้ง",
   "error.backend.mcpRemoteBridge":
     "{reason} คำสั่งนี้รันบริดจ์ mcp-remote ให้เลือก Streamable HTTP ด้วย URL {url} แทน แล้ว OpenBot จะลงชื่อเข้าใช้ให้คุณ",
@@ -566,8 +589,14 @@ export const messages = {
   "error.backend.browserPageKeptOpen": "หน้านี้ยังเปิดอยู่เพราะมีการเปลี่ยนแปลงที่ยังไม่ได้บันทึก บันทึก หรือปิดแท็บเพื่อทิ้งการเปลี่ยนแปลง",
   "error.backend.browserLowMemory":
     "เซิร์ฟเวอร์นี้มีหน่วยความจำเหลือน้อย เบราว์เซอร์จึงเปิดแท็บเพิ่มไม่ได้ ปิดแท็บ หรือรอให้เอเจนต์อื่นทำงานเสร็จ",
+  "error.backend.browserLowMemoryComputer":
+    "คอมพิวเตอร์นี้มีหน่วยความจำเหลือน้อย เบราว์เซอร์จึงเปิดแท็บเพิ่มไม่ได้ ปิดแท็บ หรือรอให้เอเจนต์อื่นทำงานเสร็จ",
   "error.backend.browserNoMemory":
     "เซิร์ฟเวอร์นี้หน่วยความจำใกล้หมด เบราว์เซอร์จึงเปิดแท็บไม่ได้ในขณะนี้ รอให้เอเจนต์อื่นทำงานเสร็จ แล้วลองอีกครั้ง",
+  "error.backend.browserNoMemoryComputer":
+    "คอมพิวเตอร์นี้หน่วยความจำใกล้หมด เบราว์เซอร์จึงเปิดแท็บไม่ได้ในขณะนี้ รอให้เอเจนต์อื่นทำงานเสร็จ แล้วลองอีกครั้ง",
+  "error.backend.browserProcessLimit":
+    "เบราว์เซอร์เรียกใช้หน้านี้ไม่ได้ อาจเป็นเพราะเซิร์ฟเวอร์นี้ถึงขีดจำกัดของโปรเซสและเธรด {limit} รายการแล้ว ขอให้เจ้าของเซิร์ฟเวอร์เพิ่มขีดจำกัดนี้ เช่น ขีดจำกัดโปรเซสของคอนเทนเนอร์ แล้วรีสตาร์ท OpenBot {detail}",
   "error.backend.browserOpenFailed": "ไม่สามารถเปิด {url} ได้: {reason}",
   "error.backend.popupSecureInput":
     "ป๊อปอัปถูกบล็อกระหว่างการป้อนข้อมูลแบบปลอดภัย ป้อนข้อมูลแบบปลอดภัยให้เสร็จหรือยกเลิก แล้วลองอีกครั้งจากหน้าเว็บ",
@@ -581,6 +610,7 @@ export const messages = {
   "error.backend.authDigitsRange": "รหัสยืนยันตัวตนต้องมี 4–12 หลัก",
   "error.backend.authExpired": "คำขอยืนยันตัวตนหมดอายุแล้ว",
   "error.backend.authDigitsRequired": "ป้อนตัวเลขให้ครบตามจำนวนที่ขอ",
+  "error.backend.authCodeRequired": "ป้อนรหัสให้ครบ",
   "error.backend.browserViewProtected": "มุมมองเบราว์เซอร์ได้รับการป้องกันระหว่างการยืนยันตัวตน",
   "error.backend.browserPreviewPageChanged": "หน้าเบราว์เซอร์เปลี่ยนไประหว่างการแสดงตัวอย่าง ลองอีกครั้ง",
   "error.backend.browserInputProtected": "การป้อนข้อมูลในเบราว์เซอร์ได้รับการป้องกันระหว่างการยืนยันตัวตน",

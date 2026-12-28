@@ -48,6 +48,11 @@ export const messages = {
   "webClient.otherTab.title": "{name} terbuka di tab lain",
   "webClient.otherTab.description": "OpenBot hanya dapat menggunakan satu tab untuk setiap server pada satu waktu.",
   "webClient.otherTab.useHere": "Gunakan di sini",
+  "webClient.identityChanged.title": "{name} memiliki identitas baru",
+  "webClient.identityChanged.description":
+    "Browser ini mengenal identitas yang berbeda untuk {name}. Ini wajar jika pemilik menyiapkan ulang server. Tanyakan kepada pemilik sebelum memercayai identitas baru ini.",
+  "webClient.identityChanged.code": "Kode identitas baru: {code}",
+  "webClient.identityChanged.trust": "Percayai identitas baru",
   "webClient.agent.modelsFailed": "Gagal memuat model server.",
   "webClient.agent.refreshFailed": "Agen dibuat, tetapi ruang kerja gagal disegarkan. Muat ulang sebelum mencoba lagi.",
   "webClient.agent.unconfirmed":
