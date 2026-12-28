@@ -121,6 +121,7 @@ import type {
 import { readMistralUsage } from "./mistral-usage";
 import { MuseAgentClient } from "./muse-client";
 import { acceptsConnections, isPublicAddress } from "./network-address";
+import { OPENCODE_ACCOUNT_MODELS_PLUGIN } from "./opencode-account-models-plugin";
 import {
   openCodeAgentDefaultsEnv,
   openCodeUserConfigFiles,
@@ -1196,6 +1197,11 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
               openCodeGoKey(context),
               {
                 goKey: savedGoKeyPlugin(cli, context),
+                accountModels: writeOpenCodePlugin(
+                  OPENCODE_ACCOUNT_MODELS_PLUGIN,
+                  context.providerStateDirectory,
+                  cli.version,
+                ),
                 nulText: writeOpenCodePlugin(OPENCODE_NUL_TEXT_PLUGIN, context.providerStateDirectory, cli.version),
               },
             ),

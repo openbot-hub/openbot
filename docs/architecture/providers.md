@@ -1643,8 +1643,9 @@ The refusal is not final while OpenCode still loads the plugins of the agent's f
 custom providers after its plugins. It waits up to 5 s for them on each request, then answers with the
 same -32602, although it lists the model a moment later (#35690, OpenCode 2.6.6). A loaded OpenCode
 refuses a missing model in less than 0.3 s. So the flavor sets `loadingRefusalMs`: when a refusal took
-at least 4 s, `applyConfig` asks for the model again, for up to 30 s (`MODEL_LOAD_WAIT_MS`). A quick
-refusal, or a refusal at the end of that time, fails the turn as before. When OpenCode answers only
+at least 4 s, `applyConfig` asks for the model again, for up to 45 s (`MODEL_LOAD_WAIT_MS`). A quick
+refusal, or a refusal at the end of that time, fails the turn as before. The 45 s cover the four tries
+of the account's provider list (see `openbot-account-models` below). When OpenCode answers only
 after it finished its load (anomalyco/opencode#68905), this wait can go.
 
 The CLI reports no Go quota over ACP. `readOpenCodeGoUsage` (`src/backend/opencode-usage.ts`)
@@ -1780,6 +1781,25 @@ models and with no `sourceConnection`, and without the `x-org-id` header of the 
 the workspace of the sign-in and not that of the saved key (#37284).
 `scripts/opencode-saved-go-key-e2e.ts` drives a real OpenCode (`OPENBOT_REAL_OPENCODE_PATH`), checked
 with 2.2.5, 2.4.5 and 2.6.7.
+
+With an account sign-in, OpenCode 2 reads the `opencode-go` provider from `/api/v2/config` of the account
+service. Each try has a limit of 5 s, and it stops after 4 tries, about 27 s. The result is only in the
+memory of that process, and a failure stays for 5 minutes. So on a slow connection, an agent with its
+own process (no GitHub access, Workspace only) lost the Go models that the shared process had (#43459,
+OpenCode 2.6.7). With no saved key, OpenBot adds the plugin `openbot-account-models`
+(`opencode-account-models-plugin.ts`):
+
+- After a load from the account, it saves the provider and the models that the account rules allow in
+  `saved-models.json`, next to the plugin. The file has no key. A confined process cannot write it.
+- When the account's provider is missing, it adds the saved one with its `sourceConnection`. It does so
+  only for the same sign-in, account server and workspace, and not when OpenCode reports that the
+  sign-in needs the user.
+- The account always wins. A loaded list replaces the saved one. A loaded list with other providers but
+  no Go deletes it. After it adds the saved provider, the plugin asks the account one time with a limit
+  of 60 s. An answer with no Go, or a refusal, deletes the file and removes the provider.
+
+The first message in such a process still waits for the 4 tries. When OpenCode keeps this list between
+processes, the plugin can go. `scripts/opencode-saved-go-key-e2e.ts` covers it.
 
 When OpenBot cannot write the plugin, the client's `savedKeyShadowed` option reads the newest active
 row read-only (`readOpenCodeStoredKey` in `opencode-usage.ts`). When that key differs from the saved
