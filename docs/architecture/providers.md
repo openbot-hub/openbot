@@ -2058,8 +2058,8 @@ folders. With thousands of chats it passes the thread limit of a process and sto
 does not send `session/list` to watch a Gemini chat:
 
 - To see if a chat changed, `readAntigravityLastStep` reads the number of the last step in
-  `conversations/<id>.db`. The CLI changes the `updatedAt` of a chat when it adds a step. A busy file is
-  read again at the next check. When the CLI has no such file format, OpenBot sends `session/list` as before.
+  `conversations/<id>.db`. The CLI changes the `updatedAt` of a chat when it adds a step. After a read error,
+  the next check reads the file again. Only when the file has another format, OpenBot sends `session/list` as before.
 - `conversation_summaries.db` is not used for this: it is up to 1 second late, and with 1.6.1 a row
   can have the year 0001.
 - To see if a silent process still answers, OpenBot sends `session/resume` for a chat that does not
