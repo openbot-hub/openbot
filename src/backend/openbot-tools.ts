@@ -661,7 +661,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "update_agents",
     description:
-      "Give several local OpenBot agents the same provider, model, reasoning effort, backup models, access, Computer Use, or notifications setting in one call, from the user's request. Each agent gets the checks of update_profile. A failure for one agent does not stop or undo the others. The result has ok with the new settings, or the error, for each agent id. An unlisted provider or model fails the whole call. backupModels works as in update_profile and leaves out each agent's own model. Tell the user which agents failed and why. You can restrict access to workspace and turn Computer Use off; only the user can widen them again. Call list_models before you change a model or backup models.",
+      "Give several local agents the same provider, model, reasoning effort, backup models, access, Computer Use, or notifications setting in one call, from the user's request. Each agent gets the checks of update_profile. A failure for one agent does not stop or undo the others. The result has the new settings or the error of each agent. Except in backupModels, an unlisted provider or model fails the whole call. backupModels works as in update_profile, without each agent's own model. Tell the user which agents failed and why. You can restrict access to workspace and turn Computer Use off; only the user can widen them again. Call list_models before you change a model or backup models.",
     shape: updateAgentsToolSchema.shape,
   },
   {

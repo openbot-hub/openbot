@@ -1626,17 +1626,13 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       updateAgentAdminSettings: (input, serverId) =>
         runTeamRequest(updateAgentAdminSettings(hostRequest(serverId), input)),
     }),
+    (reload, serverId) => providerAdmin.readAccounts(reload, serverId),
   );
   const conversationAgent = createMemo(() => {
     const selected = workspace.selected();
     const host = providerAdmin.hostAccounts.host();
     const agent = selected && host ? withHostProfileAccount(selected, host) : selected;
     return agent && agentWithAdminSettings(agent, remoteAgentAdmin);
-  });
-  const conversationAgents = createMemo(() => {
-    const host = providerAdmin.hostAccounts.host();
-    const profiles = workspace.profiles();
-    return host ? profiles.map((profile) => withHostProfileAccount(profile, host)) : profiles;
   });
   const serverSettings = createWebServerSettings({
     server,
@@ -5658,7 +5654,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   onOpenDashboardPage={dashboardPageOpener()}
                   firstChat={firstMorningCard()}
                   agent={conversationAgent()}
-                  agents={conversationAgents()}
+                  agents={workspace.profiles()}
                   mentionAgents={mentionAgents()}
                   availableRoutineIds={availableRoutineIds()}
                   routines={routineSnapshot()?.routines}

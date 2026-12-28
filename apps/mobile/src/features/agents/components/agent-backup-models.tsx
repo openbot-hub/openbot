@@ -13,6 +13,7 @@ import {
   withAgentBackupSwitchPercent,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
+import { agentOwnModel } from "@openbot/team-client/backup-model-copies";
 import { useQuery } from "@tanstack/react-query";
 import { router, useNavigation } from "expo-router";
 import { Typography } from "heroui-native";
@@ -196,14 +197,17 @@ function useBackupModelEditor(props: AgentHostFieldsProps) {
   const ownAccount =
     accounts?.agents.find((entry) => entry.agentId === agent.id)?.accountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
   const own: AgentModelChoice | null =
-    current.usageLimitReturn ??
-    (agent.provider && agent.model
-      ? {
-          provider: agent.provider,
-          model: agent.model,
-          ...(ownAccount === DEFAULT_PROVIDER_ACCOUNT_ID ? {} : { providerAccountId: ownAccount }),
-        }
-      : null);
+    agent.provider && agent.model
+      ? agentOwnModel(
+          {
+            provider: agent.provider,
+            model: agent.model,
+            ...(ownAccount === DEFAULT_PROVIDER_ACCOUNT_ID ? {} : { providerAccountId: ownAccount }),
+            pendingRuntime: agent.pendingRuntime,
+          },
+          current.usageLimitReturn,
+        )
+      : current.usageLimitReturn;
   const ownModel = own
     ? (models.data?.find((candidate) => candidate.provider === own.provider && candidate.id === own.model)?.name ??
       own.model)
@@ -219,7 +223,6 @@ function useBackupModelEditor(props: AgentHostFieldsProps) {
       own,
       ownModel,
       backupModels: current.backupModels,
-      accounts,
       entries: order.map((choice) => option(choice, true)),
       addable: all(own ? [own, ...order] : order).filter(
         (candidate) =>
@@ -450,7 +453,6 @@ export function AgentBackupModelsPage(props: AgentHostFieldsProps) {
           own={editor.own}
           ownModel={ownModel}
           backupModels={editor.backupModels}
-          accounts={editor.accounts}
           enabled={enabled}
         />
       ) : null}

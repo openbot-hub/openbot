@@ -24,11 +24,12 @@ import { AGENT_HOST_SETTINGS_CAPABILITY } from "@openbot/contracts/team-protocol
 import { AGENT_NEW_CHAT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-new-chat-v1";
 import { AGENT_PLAN_CARD_CAPABILITY } from "@openbot/contracts/team-protocol/agent-plan-card-v1";
 import { AGENT_SPEED_CAPABILITY } from "@openbot/contracts/team-protocol/agent-speed-v1";
+import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import type { BackupModelCalls } from "@openbot/team-client/backup-model-copies";
 import type { AgentProfile } from "@openbot/ui/data";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
-import { serverCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
+import { remoteAdminServer, serverCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
 import { type AgentsPort, agentsPort } from "./agents-port";
 
 export type RemoteAgentAdminCalls = Pick<
@@ -114,6 +115,8 @@ function sameJson(left: unknown, right: unknown): boolean {
 export function createRemoteAgentAdmin(
   target: () => { server: ServerSummary; agentId: string; updatedAt?: string | null } | null,
   calls: () => RemoteAgentAdminCalls = () => agentsPort().agent,
+  readAccounts: AgentsPort["providerAdmin"]["accounts"] = (reload, serverId) =>
+    agentsPort().providerAdmin.accounts(reload, serverId),
 ) {
   const cache = new Map<string, CachedAgentAdmin>();
   const [cacheRevision, setCacheRevision] = createSignal(0);
@@ -349,7 +352,9 @@ export function createRemoteAgentAdmin(
       const server = target()?.server;
       if (!server || !serverCanAdminister(server, AGENT_BACKUP_MODELS_CAPABILITY)) return undefined;
       const api = calls();
+      const accountsServer = remoteAdminServer(server, PROVIDER_ACCOUNTS_CAPABILITY);
       return {
+        ...(accountsServer ? { accounts: () => readAccounts(["accounts"], accountsServer.id) } : {}),
         read: (agentId) => api.getAgentBackupModels(agentId, server.id),
         write: async (agentId, backupModels) => {
           const settings = await api.updateAgentBackupModels({ agentId, backupModels }, server.id);

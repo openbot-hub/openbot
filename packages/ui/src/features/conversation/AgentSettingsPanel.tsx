@@ -45,7 +45,7 @@ import {
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
-import type { BackupModelCalls } from "@openbot/team-client/backup-model-copies";
+import { agentOwnModel, type BackupModelCalls } from "@openbot/team-client/backup-model-copies";
 import {
   ArrowLeftRight,
   Bell,
@@ -957,12 +957,16 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     return { agentId: props.agent.id, agents, calls };
   };
 
-  const ownModel = (): AgentModelChoice =>
-    props.agent.usageLimitReturn ?? {
+  const ownModel = (): AgentModelChoice => {
+    const returnTo = props.agent.usageLimitReturn;
+    if (returnTo && agentOwnModel(props.agent, returnTo) === returnTo) return returnTo;
+    const providerAccountId = agentNextProviderAccountId(props.agent);
+    return {
       provider: draft.runtime.provider,
       model: draft.runtime.model,
-      ...(props.agent.providerAccountId ? { providerAccountId: props.agent.providerAccountId } : {}),
+      ...(providerAccountId ? { providerAccountId } : {}),
     };
+  };
   const ownModelName = () => {
     const own = ownModel();
     return findModelOption(props.modelOptions, props.agentStatus.providers, own.provider, own.model)?.name ?? own.model;

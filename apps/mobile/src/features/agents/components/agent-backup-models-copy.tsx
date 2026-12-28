@@ -1,15 +1,11 @@
-import type {
-  AgentBackupModelSettings,
-  AgentBackupModels,
-  AgentModelChoice,
-  HostProviderAccounts,
-} from "@openbot/contracts/ipc";
+import type { AgentBackupModelSettings, AgentBackupModels, AgentModelChoice } from "@openbot/contracts/ipc";
 import {
   type BackupModelCopy,
   readBackupModelCopies,
   writeBackupModelCopies,
 } from "@openbot/team-client/backup-model-copies";
 import { useQueryClient } from "@tanstack/react-query";
+import { useNavigation } from "expo-router";
 import { Typography } from "heroui-native";
 import { useRef, useState } from "react";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
@@ -34,14 +30,12 @@ export function AgentBackupModelsCopy({
   own,
   ownModel,
   backupModels,
-  accounts,
   enabled,
 }: {
   agent: MobileAgent;
   own: AgentModelChoice;
   ownModel: string;
   backupModels: AgentBackupModels;
-  accounts: HostProviderAccounts | null;
   enabled: boolean;
 }) {
   const { t, format, errorMessage } = useText();
@@ -52,6 +46,7 @@ export function AgentBackupModelsCopy({
   const { failure, fail, clear } = useSaveFailure();
   const [working, setWorking] = useState(false);
   const pending = useRef(false);
+  const navigation = useNavigation();
   const { serverId } = agent;
   const others = agents.filter((candidate) => candidate.serverId === serverId && candidate.id !== agent.id);
   if (others.length === 0) return null;
@@ -78,7 +73,7 @@ export function AgentBackupModelsCopy({
     }
   }
 
-  const write = (copies: readonly BackupModelCopy<MobileAgent>[]) =>
+  const write = (copies: readonly BackupModelCopy<MobileAgent>[], unchecked: string | null) =>
     runOnce(async () => {
       const failures = await writeBackupModelCopies(copies, async (agentId, models) => {
         const saved = await workspace.updateAgentBackupModels({ agentId, backupModels: models }, serverId);
@@ -89,7 +84,8 @@ export function AgentBackupModelsCopy({
       });
       const [first] = failures;
       if (!first) {
-        void haptics.notification("success");
+        if (unchecked) fail(undefined, unchecked);
+        else void haptics.notification("success");
         return;
       }
       fail(
@@ -103,26 +99,31 @@ export function AgentBackupModelsCopy({
 
   const check = () =>
     runOnce(async () => {
-      const candidates = others.map((candidate) => {
-        const accountId = accounts?.agents.find((entry) => entry.agentId === candidate.id)?.accountId;
-        return { ...candidate, ...(accountId ? { providerAccountId: accountId } : {}) };
+      const result = await readBackupModelCopies({ agentId: agent.id, own, backupModels }, others, {
+        read: (agentId) => workspace.loadAgentBackupModels(agentId, serverId),
+        accounts: () => workspace.loadProviderAccounts(serverId),
+      }).catch((error: unknown) => {
+        fail(error, errorMessage(error, t("mobile.agent.backupModels.readFailed")));
+        return null;
       });
-      const { copies, unread } = await readBackupModelCopies(
-        { agentId: agent.id, own, backupModels },
-        candidates,
-        (agentId) => workspace.loadAgentBackupModels(agentId, serverId),
-      );
-      if (unread.length > 0) fail(undefined, t("mobile.agent.backupModels.copyUnread", { names: names(unread) }));
+      if (!result || !navigation.isFocused()) return;
+      const { copies, unread } = result;
+      const unchecked = unread.length > 0 ? t("mobile.agent.backupModels.copyUnread", { names: names(unread) }) : null;
       if (copies.length === 0) {
-        if (unread.length === 0) showConfirmSheet(t("mobile.agent.backupModels.copyNone", { model: ownModel }));
+        if (unchecked) fail(undefined, unchecked);
+        else showConfirmSheet(t("mobile.agent.backupModels.copyNone", { model: ownModel }));
         return;
       }
       showConfirmSheet(
         t("mobile.agent.backupModels.copyTitle", { count: copies.length }),
-        `${names(copies.map((copy) => copy.agent))}\n\n${t("mobile.agent.backupModels.copyDescription", { name: agent.name })}`,
+        [
+          names(copies.map((copy) => copy.agent)),
+          t("mobile.agent.backupModels.copyDescription", { name: agent.name }),
+          ...(unchecked ? [unchecked] : []),
+        ].join("\n\n"),
         [
           { text: t("common.cancel"), style: "cancel" },
-          { text: t("mobile.agent.backupModels.copyConfirm"), onPress: () => void write(copies) },
+          { text: t("mobile.agent.backupModels.copyConfirm"), onPress: () => void write(copies, unchecked) },
         ],
       );
     });

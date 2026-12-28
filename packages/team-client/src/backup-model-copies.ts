@@ -6,6 +6,7 @@ import {
   type AgentUsageLimitReturn,
   agentBackupModelFields,
   DEFAULT_PROVIDER_ACCOUNT_ID,
+  type HostProviderAccounts,
 } from "@openbot/contracts/ipc";
 
 const REQUESTS_AT_ONCE = 4;
@@ -29,6 +30,7 @@ export interface BackupModelCopySource {
 }
 
 export interface BackupModelCalls {
+  accounts?: (() => Promise<Pick<HostProviderAccounts, "agents"> | null>) | undefined;
   read: (agentId: string) => Promise<AgentBackupModelSettings | null>;
   write: (agentId: string, backupModels: AgentBackupModels | null) => Promise<unknown>;
 }
@@ -54,9 +56,22 @@ function sameChoice(left: OwnModel, right: OwnModel): boolean {
   );
 }
 
-function ownModel(agent: BackupModelCopyAgent, returnTo: AgentUsageLimitReturn | null): OwnModel {
+export function agentOwnModel<Model extends OwnModel>(
+  agent: Model & { pendingRuntime?: AgentPendingRuntime | undefined },
+  returnTo: AgentUsageLimitReturn | null | undefined,
+): Model | AgentPendingRuntime | AgentUsageLimitReturn {
   const next = agent.pendingRuntime ?? agent;
   return returnTo && sameChoice(next, agent) ? returnTo : next;
+}
+
+async function withAccounts<Agent extends BackupModelCopyAgent>(
+  agents: readonly Agent[],
+  accounts: BackupModelCalls["accounts"],
+): Promise<readonly Agent[]> {
+  const host = await accounts?.();
+  if (!host) return agents;
+  const accountIds = new Map(host.agents.map(({ agentId, accountId }) => [agentId, accountId]));
+  return agents.map((agent) => ({ ...agent, providerAccountId: accountIds.get(agent.id) }));
 }
 
 function withoutOwnModel(models: AgentBackupModels, own: OwnModel): AgentBackupModels | null {
@@ -80,9 +95,12 @@ async function forEachAtOnce<Item>(items: readonly Item[], run: (item: Item) => 
 export async function readBackupModelCopies<Agent extends BackupModelCopyAgent>(
   source: BackupModelCopySource,
   agents: readonly Agent[],
-  read: BackupModelCalls["read"],
+  { read, accounts }: Pick<BackupModelCalls, "read" | "accounts">,
 ): Promise<{ copies: BackupModelCopy<Agent>[]; unread: Agent[] }> {
-  const others = agents.filter((agent) => agent.id !== source.agentId);
+  const others = await withAccounts(
+    agents.filter((agent) => agent.id !== source.agentId),
+    accounts,
+  );
   const settings = new Map<string, AgentBackupModelSettings | null>();
   await forEachAtOnce(others, async (agent) => {
     settings.set(agent.id, await read(agent.id).catch(() => null));
@@ -95,7 +113,7 @@ export async function readBackupModelCopies<Agent extends BackupModelCopyAgent>(
       unread.push(agent);
       continue;
     }
-    const own = ownModel(agent, saved.usageLimitReturn);
+    const own = agentOwnModel(agent, saved.usageLimitReturn);
     if (!sameModel(own, source.own)) continue;
     const backupModels = withoutOwnModel(source.backupModels, own);
     if (!sameBackupModels(saved.backupModels, backupModels)) copies.push({ agent, backupModels });

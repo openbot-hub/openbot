@@ -3281,7 +3281,8 @@ The settings page, the admin route `agent-backup-models-v1`, and the `update_pro
 phone) copies the list, the automatic setting and the "Switch at" percentage to the other agents with
 the same provider and model (`packages/team-client/src/backup-model-copies.ts`). It reads each agent
 through `agent-backup-models-v1`, because an agent on a backup matches by the model in
-`usageLimitReturn`, and leaves out the own model of each agent. It then writes agent by agent, so a
+`usageLimitReturn`, and leaves out the own model of each agent. It reads the accounts of the agents first and stops when that
+fails, because the own model includes the account. It then writes agent by agent, so a
 failed write does not stop the others.
 When the list is automatic, `UsageLimitGate` and `AgentService.#usageLimitMove` move the agent to the
 first ready model in the order that no hold covers. `usageLimitReturn` keeps the model the agent

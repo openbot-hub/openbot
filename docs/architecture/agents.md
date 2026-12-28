@@ -3364,7 +3364,8 @@ access, Computer Use, or notifications setting in one call. The backup list of e
 that agent's own model. Each agent gets the checks of `update_profile`
 and its own `updateAgent` write, in order. A failure for one agent does not stop or undo the others,
 and the result reports `ok` with the new settings, or the error, for each agent id. A provider or
-model that is not listed fails the whole call before any write.
+model that is not listed fails the whole call before any write. A backup model that is not listed fails
+only the agents whose saved list does not have it.
 `openbot.delete_agent` deletes up to 20 other local agents in one call, with their chats and files,
 through the same steps as the app's Delete agent: `AgentService.deleteAgent`, then the sidebar and
 Library places. A deletion cannot be undone, so the tool asks the owner on one owner-only card

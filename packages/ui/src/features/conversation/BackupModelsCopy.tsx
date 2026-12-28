@@ -36,6 +36,8 @@ export interface BackupModelsCopyProps {
   calls: BackupModelCalls;
 }
 
+const SHOWN_NAMES = 5;
+
 interface CopyDialog {
   open: boolean;
   reading: boolean;
@@ -49,7 +51,14 @@ export function BackupModelsCopy(props: BackupModelsCopyProps) {
   let calls: BackupModelCalls | undefined;
   let request = 0;
 
-  const names = (agents: readonly { name: string }[]) => format.list(agents.map((agent) => agent.name));
+  const names = (agents: readonly { name: string }[]) => {
+    const all = agents.map((agent) => agent.name);
+    if (all.length <= SHOWN_NAMES + 1) return format.list(all);
+    return t("server.mcp.agentsMore", {
+      names: format.list(all.slice(0, SHOWN_NAMES)),
+      count: all.length - SHOWN_NAMES,
+    });
+  };
   const nothingToCopy = () => !dialog.reading && dialog.copies.length === 0;
   const title = () =>
     dialog.copies.length > 0
@@ -57,6 +66,7 @@ export function BackupModelsCopy(props: BackupModelsCopyProps) {
       : t("agentSettings.backupModels.copy", { model: props.ownModel });
   const description = () => {
     if (dialog.reading) return t("agentSettings.backupModels.copyReading");
+    if (nothingToCopy() && dialog.problem) return undefined;
     return nothingToCopy()
       ? t("agentSettings.backupModels.copyNone", { model: props.ownModel })
       : t("agentSettings.backupModels.copyDescription", { name: props.agentName });
@@ -78,8 +88,19 @@ export function BackupModelsCopy(props: BackupModelsCopyProps) {
       state.copies = [];
       state.problem = null;
     });
-    const { copies, unread } = await readBackupModelCopies(source, props.agents, calls.read);
-    if (current !== request) return;
+    const result = await readBackupModelCopies(source, props.agents, calls).catch((error: unknown) => {
+      if (current !== request) return null;
+      setDialog((state) => {
+        state.reading = false;
+        state.problem = {
+          message: errorMessage(error, t("settings.agentDefaults.loadFailed")),
+          reference: errorReference(error),
+        };
+      });
+      return null;
+    });
+    if (!result || current !== request) return;
+    const { copies, unread } = result;
     setDialog((state) => {
       state.reading = false;
       state.copies = copies;
