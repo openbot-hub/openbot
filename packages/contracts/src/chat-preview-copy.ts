@@ -26,7 +26,7 @@ const BLOCK_TAGS = new Set([
 ]);
 const SKIPPED_TAGS =
   "audio, canvas, iframe, input, noscript, object, script, select, style, svg, template, textarea, video";
-const TAGS_WITHOUT_TEXT = new Set(["br", "hr", "img", "td", "th"]);
+const TAGS_WITHOUT_TEXT = new Set(["hr", "td", "th"]);
 const WRAPPED_BLOCKS = "h1, h2, h3, h4, h5, h6, ol, pre, table, ul";
 const CLOSED_DETAILS = "details:not([open])";
 const BOLD_TAGS = "b, strong, th, h1, h2, h3, h4, h5, h6";
@@ -47,12 +47,13 @@ function writeSelection(event: ClipboardEvent, page: Document): void {
   if (page.activeElement?.closest("input, textarea, select")) return;
   const editable = page.activeElement?.closest('[contenteditable]:not([contenteditable="false"])');
   if (event.type === "cut" && !editable) return;
+  const text = selection.toString();
+  if (!text.trim()) return;
   const copy = page.createElement("div");
   for (let index = 0; index < selection.rangeCount; index += 1) {
     copy.append(copyRange(selection.getRangeAt(index), page, view));
   }
-  if (!hasContent(copy)) return;
-  event.clipboardData.setData("text/plain", selection.toString());
+  event.clipboardData.setData("text/plain", text);
   event.clipboardData.setData("text/html", copy.innerHTML);
   event.preventDefault();
   if (event.type === "cut") page.execCommand("delete");
@@ -111,12 +112,16 @@ function copyElement(element: Element, into: Node, range: Range, view: PageWindo
   if (element.matches(`${CLOSED_DETAILS} > :not(summary)`)) return;
   const tag = element.localName;
   const page = element.ownerDocument;
+  if (tag === "br") {
+    into.appendChild(page.createElement("br"));
+    return;
+  }
   if (tag === "img") {
     if (PICTURE_DATA.test(element.getAttribute("src") ?? "")) into.appendChild(keptElement(element, page));
     return;
   }
   const ownLine = !/^(inline|contents)/u.test(style.display);
-  const kept = tag === "br" || INLINE_TAGS.has(tag) || BLOCK_TAGS.has(tag);
+  const kept = INLINE_TAGS.has(tag) || BLOCK_TAGS.has(tag);
   const line = ownLine && !BLOCK_TAGS.has(tag) ? page.createElement("div") : null;
   const copy = kept ? keptElement(element, page) : line;
   copyChildren(element, copy ?? into, range, view);
