@@ -6,9 +6,7 @@ export const messages = {
   "error.team.ownerEmailRequired": "ลงชื่อเข้าใช้ด้วยอีเมล OpenBot ที่สร้างโฮสต์นี้",
   "error.team.hostNotConfigured": "ยังไม่ได้ตั้งค่าโฮสต์ทีม",
   "error.team.alreadyConfigured": "ตั้งค่าเซิร์ฟเวอร์ทีมไว้แล้ว",
-  "error.team.identityCreateFailed": "ไม่สามารถสร้างข้อมูลระบุตัวตนของทีม",
   "error.team.accountChangedDuringCreate": "บัญชีที่ลงชื่อเข้าใช้เปลี่ยนไประหว่างที่กำลังสร้างเซิร์ฟเวอร์นี้",
-  "error.team.notConfigured": "ยังไม่ได้ตั้งค่า OpenBot นี้",
   "error.team.keyRotationMissing": "ไม่มีการเปลี่ยนคีย์เซิร์ฟเวอร์ที่รออยู่",
   "error.team.serverNotActive": "เซิร์ฟเวอร์นี้ไม่ใช่เซิร์ฟเวอร์ที่ใช้งานอยู่ของบัญชีที่ลงชื่อเข้าใช้แล้ว",
   "error.team.newServerHasWallet":
@@ -93,6 +91,7 @@ export const messages = {
   "error.team.chatColorsUnsupported": "การเชื่อมต่อนี้ไม่รองรับสีแชท",
   "error.team.routineRunPlaceUnsupported": "การเชื่อมต่อนี้ไม่สามารถเปลี่ยนตำแหน่งที่งานประจำทำงาน",
   "error.team.routinePauseReasonsUnsupported": "การเชื่อมต่อนี้ไม่สามารถแสดงเหตุผลที่งานประจำหยุดชั่วคราว",
+  "error.team.routineFailureHoldsUnsupported": "การเชื่อมต่อนี้ไม่สามารถแสดงว่า OpenBot ลดความถี่หรือหยุดงานประจำใดชั่วคราว",
   "error.team.activeQueuesUnsupported": "การเชื่อมต่อนี้ไม่สามารถแสดงคิวของเอเจนต์ทั้งหมด",
   "error.team.routinesOnceUnsupported": "การเชื่อมต่อนี้ไม่สามารถบันทึกงานประจำที่ทำงานครั้งเดียว",
   "error.team.routineRunCommandUnsupported": "การเชื่อมต่อนี้ไม่สามารถให้คำสั่งเรียกใช้ของงานประจำ",

@@ -240,7 +240,7 @@ function ChannelChat({
   const channelWaits = useChannelWaits(serverId, channelId);
   const waitSummaryLabel = useChannelWaitSummary(channelWaits);
   const statusNotes = useMemo(
-    () => (waitSummaryLabel ? [] : channelWaits.rows.map((row) => row.sentence)),
+    () => channelWaits.rows.filter((row) => !waitSummaryLabel || row.silentService).map((row) => row.sentence),
     [waitSummaryLabel, channelWaits.rows],
   );
   const statusSummary = useMemo(
@@ -394,6 +394,7 @@ function ChannelChat({
     [serverId, channelId],
   );
   const questionForm = useQuestionPrompt(
+    serverId,
     promptAgentId,
     activePrompt?.kind === "question" ? activePrompt : undefined,
     showsOnline(server) && canSend,

@@ -11,6 +11,12 @@ export const messages = {
   "composer.providerWait.offlineTitle": "Tidak ada koneksi internet",
   "composer.providerWait.offline": "{provider} tidak dapat membalas hingga komputer ini kembali online.",
   "composer.providerWait.silent": "{provider} belum mengirim pembaruan selama {duration}.",
+  "composer.providerWait.noAnswerTitle": "Belum ada jawaban",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} tidak mengirim apa pun selama beberapa menit. Coba lagi akan menghentikan giliran ini dan mengirim ulang pesan Anda.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} tidak mengirim apa pun selama beberapa menit. Tidak dapat mencoba lagi karena agen mungkin sudah mengerjakan sebagian tugas. Tunggu, atau hentikan.",
+  "composer.providerWait.stop": "Hentikan",
   "composer.notice.dismiss": "Tutup pesan kesalahan",
   "composer.signIn.title": "Perlu masuk",
   "composer.signIn.body": "Masuk ke {provider} untuk mengirim pesan.",
@@ -98,6 +104,7 @@ export const messages = {
   "composer.attachment.attachAgain": "Lampirkan lagi {name}",
   "composer.placeholder.hostSetup": "Selesaikan penyiapan penyedia di host Anda untuk memulai",
   "composer.placeholder.connectHost": "Hubungkan ke host Anda untuk memulai",
+  "composer.placeholder.sendLater": "Tulis pesan. Pesan dikirim saat {server} kembali",
   "composer.placeholder.hostSleeping": "Server ini sedang tidur. Tekan tombol atau klik untuk mengaktifkannya",
   "composer.placeholder.hostWaking": "Mengaktifkan server…",
   "composer.placeholder.cliSetup": "Selesaikan penyiapan CLI agen untuk memulai",
@@ -124,8 +131,13 @@ export const messages = {
   "composer.voice.limitSoon": "Rekaman berhenti dalam {seconds} detik.",
   "composer.voice.limitReached": "Rekaman berhenti karena mencapai batas 10 menit. Ucapan Anda sudah ada dalam pesan.",
   "composer.voice.microphoneStopped": "Mikrofon berhenti. Ucapan Anda hingga saat itu sudah ada dalam pesan.",
+  "composer.voice.leftChat":
+    "Rekaman berhenti karena Anda meninggalkan pesan yang sedang Anda diktekan. Ucapan Anda ada dalam pesan tersebut.",
+  "composer.voice.stopped.limit": "Rekaman berhenti karena mencapai batas 10 menit.",
+  "composer.voice.stopped.microphone": "Mikrofon berhenti.",
+  "composer.voice.stopped.left": "Rekaman berhenti karena Anda meninggalkan pesan yang sedang Anda diktekan.",
   "composer.voice.languageNotice":
-    "Dikte mendeteksi bahasa secara otomatis dari 25 bahasa Eropa, termasuk bahasa Inggris. Untuk bahasa lain, atau jika ucapan Anda ditulis dalam bahasa yang salah, gunakan model yang lebih besar ({size}). Teks akan muncul setelah Anda berhenti.",
+    "Dikte mendeteksi bahasa secara otomatis dari 25 bahasa Eropa, termasuk bahasa Inggris. Untuk bahasa lain, atau jika ucapan Anda ditulis dalam bahasa yang salah, pilih bahasa Anda. Dikte kemudian menggunakan model yang lebih besar ({size}), dan teks akan muncul setelah Anda berhenti.",
   "composer.voice.languageNotice.action": "Saya menggunakan bahasa lain",
   "composer.send.saveQueued": "Simpan pesan dalam antrean",
   "composer.send.voice": "Kirim pesan suara",

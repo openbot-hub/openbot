@@ -3,13 +3,9 @@ import { createHash } from "node:crypto";
 import { basename } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { stripVTControlCharacters } from "node:util";
-import {
-  Client as ModernClient,
-  StreamableHTTPClientTransport as ModernHttpTransport,
-} from "@modelcontextprotocol/client";
-import { getDefaultEnvironment } from "@modelcontextprotocol/client/stdio";
 import { extractWWWAuthenticateParams, UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { getDefaultEnvironment } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import {
   AccessDeniedError,
@@ -27,12 +23,15 @@ import type { FetchLike, Transport } from "@modelcontextprotocol/sdk/shared/tran
 import { type CallToolRequest, ErrorCode, type JSONRPCMessage, McpError } from "@modelcontextprotocol/sdk/types.js";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { GITHUB_CONNECTOR_MCP_SERVER_ID, hasMcpCredentialHeader, type McpServerConfig } from "@openbot/contracts/ipc";
+import { parseRecord } from "@openbot/contracts/json-value";
 import { isOutlookMcpUrl } from "@openbot/contracts/outlook-mcp";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
+import { createOpenBotLogger } from "@openbot/logging";
 import crossSpawn from "cross-spawn";
 import { Effect, Exit, Result, Schema, Scope, Semaphore } from "effect";
 import { z } from "zod";
+import { forgetWindowsRegistryPath } from "./cli";
 import { causeHelpers } from "./effect-boundary";
 import { asksForApproval } from "./mcp-approval-relay";
 import {
@@ -66,6 +65,8 @@ import { forgetLearnedServers } from "./mcp-stdio-lists";
 import { withMicrosoftGraphMcpFetch } from "./microsoft-graph-mcp";
 import { UNTRUSTED_CERTIFICATE_CODES } from "./tls-certificate-errors";
 
+const logger = createOpenBotLogger("mcp-probe");
+
 const MCP_PROBE_TIMEOUT_MS = 30_000;
 
 export const MCP_STDIO_PROBE_TIMEOUT_MS = 60_000;
@@ -74,17 +75,14 @@ function probeTimeoutMs(config: McpServerConfig) {
   return config.transport === "stdio" ? MCP_STDIO_PROBE_TIMEOUT_MS : MCP_PROBE_TIMEOUT_MS;
 }
 
-interface McpProbeResult {
-  toolCount: number;
-  error: string | null;
-}
-
 type McpProbeNeed = "sign_in" | "key";
 
 const MCP_PROBE_TOOL_NAMES = 50;
 export const MCP_PROBE_TOOL_NAME_LENGTH = 128;
 
-export interface McpProbeOutcome extends McpProbeResult {
+export interface McpProbeOutcome {
+  toolCount: number;
+  error: string | null;
   tools: string[];
   toolSignature: string;
   needs: McpProbeNeed | null;
@@ -100,17 +98,6 @@ const { io: probeIo, rewrap: toMcpProbeFailure } = causeHelpers(McpProbeFailure)
 
 export type McpSignInPlace = "here" | "host";
 
-export const testMcpServer = Effect.fnUntraced(function* (
-  config: McpServerConfig,
-  timeoutMs = probeTimeoutMs(config),
-  tools: McpToolRuntimes = NO_MCP_TOOL_RUNTIMES,
-  oauth?: Pick<McpOAuthAuthority, "accessToken" | "signIn">,
-  signInPlace: McpSignInPlace | null = null,
-) {
-  const { toolCount, error } = yield* inspectMcpServer(config, timeoutMs, tools, oauth, signInPlace);
-  return { toolCount, error } satisfies McpProbeResult;
-});
-
 export const inspectMcpServer = Effect.fnUntraced(function* (
   config: McpServerConfig,
   timeoutMs = probeTimeoutMs(config),
@@ -121,6 +108,7 @@ export const inspectMcpServer = Effect.fnUntraced(function* (
   onRefusedAccount?: (token: string) => void,
 ) {
   clearMcpCommandCache();
+  forgetWindowsRegistryPath();
   forgetLearnedServers();
   return yield* Effect.acquireUseRelease(
     Effect.sync(() => (config.transport === "http" ? (oauth?.signIn(config.url) ?? null) : null)),
@@ -714,6 +702,15 @@ const LISTED_TOOLS_PAGE = z.object({
 });
 
 const connectAndCountModernEffect = Effect.fnUntraced(function* (server: ResolvedMcpServer, timeoutMs: number) {
+  const { Client: ModernClient, StreamableHTTPClientTransport: ModernHttpTransport } = yield* Effect.tryPromise({
+    try: () => import("@modelcontextprotocol/client"),
+    catch: (cause) => new McpProbeFailure({ cause }),
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: timeoutMs,
+      orElse: () => Effect.fail(new McpProbeFailure({ cause: new McpTimeout(timeoutMs) })),
+    }),
+  );
   return yield* countOverEffect(timeoutMs, () => {
     const client = new ModernClient(PROBE_CLIENT_INFO, {
       capabilities: {},
@@ -955,7 +952,7 @@ class TailedStdioTransport implements Transport {
 
 export type McpToolRule = (name: string, inputSchema: unknown) => "unsupported_schema" | "unsupported_tool_name" | null;
 
-export interface UnsupportedMcpTool {
+interface UnsupportedMcpTool {
   reason: NonNullable<ReturnType<McpToolRule>>;
   detail: string;
 }
@@ -1006,7 +1003,7 @@ const countToolsEffect = Effect.fnUntraced(function* (client: ProbeClient, check
   for (;;) {
     const page = yield* probeIo((signal) =>
       client.listTools(cursor === undefined ? undefined : { cursor }, { signal }),
-    );
+    ).pipe(Effect.mapError(unreadableToolList));
     for (const tool of page.tools) {
       if (names.length < MCP_PROBE_TOOL_NAMES) names.push(tool.name.slice(0, MCP_PROBE_TOOL_NAME_LENGTH));
       toolDigests.push(sha256(sortedKeysJson([tool.name, tool.description ?? null, tool.inputSchema ?? null])));
@@ -1061,15 +1058,30 @@ function createTransport(
       requestInit: { headers },
     });
   }
+  const launchEnvironment = mcpLaunchEnvironment(server);
   return new TailedStdioTransport({
     command: server.command ?? config.command,
     args: server.args,
     ...(server.workingDirectory ? { cwd: server.workingDirectory } : {}),
     env: {
       ...getDefaultEnvironment(),
-      ...mcpLaunchEnvironment(server),
+      ...windowsSystemEnvironment(launchEnvironment),
+      ...launchEnvironment,
     },
   });
+}
+
+const WINDOWS_SYSTEM_VARIABLES = ["COMSPEC", "PATHEXT", "PROGRAMDATA", "PROGRAMFILES(X86)", "PROGRAMW6432", "WINDIR"];
+
+function windowsSystemEnvironment(launchEnvironment: Record<string, string>): Record<string, string> {
+  if (process.platform !== "win32") return {};
+  const configured = new Set(Object.keys(launchEnvironment).map((name) => name.toUpperCase()));
+  const environment: Record<string, string> = {};
+  for (const name of WINDOWS_SYSTEM_VARIABLES) {
+    const value = process.env[name];
+    if (value !== undefined && !configured.has(name)) environment[name] = value;
+  }
+  return environment;
 }
 
 function handoffUrl(server: ResolvedMcpServer): string {
@@ -1258,6 +1270,20 @@ function unreadableInitialize(failure: McpProbeFailure, transport: Pick<Transpor
     : failure;
 }
 
+class McpToolListUnreadable extends Error {
+  constructor() {
+    super("The server answered tools/list with a result that is not a tool list.");
+  }
+}
+
+function unreadableToolList(failure: McpProbeFailure): McpProbeFailure {
+  if (!(failure.cause instanceof z.core.$ZodError)) return failure;
+  logger.warn("An MCP server gave no tool list that OpenBot can read.", {
+    message: failure.cause.message.slice(0, 500),
+  });
+  return new McpProbeFailure({ cause: new McpToolListUnreadable() });
+}
+
 class McpServerExit extends Error {
   constructor(
     readonly output: string,
@@ -1321,6 +1347,8 @@ function describeMcpErrorText(error: unknown, config: McpServerConfig, host: str
   }
   if (config.id === GITHUB_CONNECTOR_MCP_SERVER_ID && isGitHubToolServerUnreachable(error))
     return GITHUB_TOOL_SERVER_UNREACHABLE;
+  const refusal = config.id === GITHUB_CONNECTOR_MCP_SERVER_ID ? gitHubConnectionRefusal(error) : null;
+  if (refusal) return refusal;
   const status = httpStatus(error);
   if (status !== null) return httpStatusMessage(status, host);
   if (config.transport === "http" && isNetworkFailure(error)) return sourceText("error.backend.mcpServerUnreachable");
@@ -1328,6 +1356,7 @@ function describeMcpErrorText(error: unknown, config: McpServerConfig, host: str
     return hasMcpCredentialHeader(config)
       ? sourceText("error.backend.mcpServerKeyNotAccepted")
       : sourceText("error.backend.mcpServerIncompatible");
+  if (error instanceof McpToolListUnreadable) return sourceText("error.backend.mcpServerNoToolList");
   const message = error instanceof Error ? error.message : String(error);
   if (message.includes("ENOENT")) return sourceText("error.backend.mcpCommandNotFound", { command: config.command });
   return redactMcpSecrets(message, config);
@@ -1408,6 +1437,12 @@ function isGitHubToolServerUnreachable(error: unknown): boolean {
   return causeChain(error).some(
     (current) => current instanceof StreamableHTTPError && current.message.includes(GITHUB_TOOL_SERVER_NETWORK_FAILURE),
   );
+}
+
+function gitHubConnectionRefusal(error: unknown): string | null {
+  if (!(error instanceof StreamableHTTPError) || (error.code !== 502 && error.code !== 503)) return null;
+  const body = parseRecord(error.message.slice(error.message.indexOf("{")));
+  return typeof body?.error === "string" ? body.error : null;
 }
 
 function describeConnectionFailure(error: unknown, url: string): string | null {

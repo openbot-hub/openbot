@@ -1,6 +1,7 @@
 import { fileReferenceBadge, fileReferenceName, fileReferenceTone } from "@openbot/brand/file-reference";
 import { type ChatChartSpec, chatChartHeading, chatChartSource } from "@openbot/contracts/chat-chart";
 import { chatMathStart } from "@openbot/contracts/chat-math";
+import type { MathToken } from "@openbot/contracts/chat-math-marked";
 import { isChatPageToken, splitChatPages } from "@openbot/contracts/chat-page-links";
 import { chatPreviewKind } from "@openbot/contracts/chat-preview";
 import { chatTagReferences } from "@openbot/contracts/chat-tag-references";
@@ -44,7 +45,7 @@ import { PLAIN_BUBBLE_SHARE } from "@/features/settings/model/message-color";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { ChartView } from "@/shared/components/chart-view";
 import { useFontScale } from "@/shared/lib/font-scale";
-import { graphemes } from "@/shared/lib/graphemes";
+import { graphemeCount, graphemes } from "@/shared/lib/graphemes";
 import { haptics } from "@/shared/lib/haptics";
 import { useLoopingMotionPreference } from "@/shared/lib/motion";
 import { hasComplexScript, hasTallScript, withoutLineHeight } from "@/shared/lib/tall-script";
@@ -76,7 +77,7 @@ import { plainMentionParts } from "../model/chat-mentions";
 import { storeCodePreview } from "../model/code-preview-store";
 import { FILE_TONE_COLORS } from "../model/file-tone-colors";
 import { isMessageFileLink, isMessageFileReference, messageLinkFilePath, webLink } from "../model/message-file-target";
-import { createReplyReveal, finishedReplyReveal, receivedTable } from "../model/reply-reveal";
+import { createReplyReveal, finishedReplyReveal, receivedTable, staticReplyReveal } from "../model/reply-reveal";
 import { tableCsv } from "../model/table-copy";
 import { useSolidChatFill } from "./chat-bubble-fill";
 import { ChatCodeBlock } from "./chat-code-block";
@@ -108,12 +109,6 @@ interface MarkdownTokenByType {
   image: Tokens.Image;
   blockMath: MathToken;
   inlineMath: MathToken;
-}
-
-interface MathToken extends Tokens.Generic {
-  type: "blockMath" | "inlineMath";
-  text: string;
-  display: boolean;
 }
 
 const NO_BREAK_SPACE = "\u00a0";
@@ -383,6 +378,8 @@ const CODE_PIECE_MAX_LENGTH = 12;
 
 function codePieces(text: string): string[] {
   return (text.match(/[^\s\-/._]*(?:[\s\-/._]+|$)/gu) ?? []).flatMap((piece) => {
+    if (!piece) return [];
+    if (piece.length <= CODE_PIECE_MAX_LENGTH) return [piece];
     const characters = graphemes(piece);
     if (!characters.length) return [];
     const chunks: string[] = [];
@@ -826,10 +823,7 @@ function ListParagraph({ tokens, presentation }: { tokens: Token[]; presentation
                   { maxWidth: "100%" },
                 ]}
               >
-                {inline(run, {
-                  ...presentation,
-                  animateTail: presentation.animateTail,
-                })}
+                {inline(run, presentation)}
               </Text>
             );
           })}
@@ -854,16 +848,42 @@ function withAlpha(color: string, alpha: string): string {
   return /^#[0-9a-f]{6}$/iu.test(color) ? `${color}${alpha}` : color;
 }
 
-function tableWordEms(word: string): number {
-  return graphemes(word).reduce(
-    (total, letter) => total + (TABLE_WORD_CAPITAL.test(letter) ? TABLE_WORD_CAPITAL_WIDTH : TABLE_WORD_LETTER_WIDTH),
-    0,
-  );
+function tableWordEms(word: string) {
+  let total = 0;
+  for (const letter of graphemes(word)) {
+    total += TABLE_WORD_CAPITAL.test(letter) ? TABLE_WORD_CAPITAL_WIDTH : TABLE_WORD_LETTER_WIDTH;
+  }
+  return total;
 }
 
-function longestTableWordEms(cell: Tokens.TableCell | undefined): number {
-  const shown = decodeHtmlEntities(markdownInlineTokensText(cell?.tokens ?? []));
-  return Math.max(0, ...shown.split(TABLE_WORD_BREAK).map(tableWordEms));
+interface TableCellMetrics {
+  plainLineMax: number;
+  breakLineMax: number;
+  longestWordEms: number;
+}
+
+const tableCellMetricsCache = new WeakMap<Tokens.TableCell, TableCellMetrics>();
+
+function tableCellMetrics(cell: Tokens.TableCell | undefined): TableCellMetrics {
+  if (!cell) return { plainLineMax: 0, breakLineMax: 0, longestWordEms: 0 };
+  const cached = tableCellMetricsCache.get(cell);
+  if (cached) return cached;
+  const plainLineMax = graphemeCount(decodeHtmlEntities(cell.text));
+  const lines = tableCellLines(cell.text);
+  let breakLineMax = 0;
+  for (const line of lines) {
+    const length = graphemeCount(decodeHtmlEntities(line));
+    if (length > breakLineMax) breakLineMax = length;
+  }
+  const shown = decodeHtmlEntities(markdownInlineTokensText(cell.tokens));
+  let longestWordEms = 0;
+  for (const word of shown.split(TABLE_WORD_BREAK)) {
+    const ems = tableWordEms(word);
+    if (ems > longestWordEms) longestWordEms = ems;
+  }
+  const metrics = { plainLineMax, breakLineMax, longestWordEms };
+  tableCellMetricsCache.set(cell, metrics);
+  return metrics;
 }
 
 function useTableCardColor(presentation: TextPresentation): string {
@@ -903,11 +923,14 @@ function MarkdownTable({
   const contentWidths = useMemo(
     () =>
       sizing.header.map((_, column) => {
-        const cells = [sizing.header, ...sizing.rows].map((row) => row[column]);
-        const texts = cells.map((cell) => cell?.text ?? "");
-        const lines = agentReply ? texts.flatMap(tableCellLines) : texts;
-        const longest = Math.max(...lines.map((line) => graphemes(decodeHtmlEntities(line)).length));
-        const longestWordEms = Math.max(...cells.map(longestTableWordEms));
+        let longest = 0;
+        let longestWordEms = 0;
+        for (let rowIndex = -1; rowIndex < sizing.rows.length; rowIndex += 1) {
+          const metrics = tableCellMetrics(rowIndex < 0 ? sizing.header[column] : sizing.rows[rowIndex]?.[column]);
+          const lineMax = agentReply ? metrics.breakLineMax : metrics.plainLineMax;
+          if (lineMax > longest) longest = lineMax;
+          if (metrics.longestWordEms > longestWordEms) longestWordEms = metrics.longestWordEms;
+        }
         return Math.min(
           TABLE_COLUMN_MAX_WIDTH,
           Math.max(
@@ -1465,8 +1488,8 @@ function parseChatBody(body: string, finished: boolean, looseTables: boolean, ag
 export function chatMarkdownHasTable(
   body: string,
   finished: boolean,
-  looseTables = false,
-  agentReply = false,
+  looseTables: boolean,
+  agentReply: boolean,
 ): boolean {
   if (!body.includes("|") && !body.includes("```") && !body.includes("~~~")) return false;
   return parseChatBody(body, finished, looseTables, agentReply).some(
@@ -1576,9 +1599,11 @@ export const ChatMarkdown = memo(function ChatMarkdown({
           )),
     [blocks, body, finished, inlineOnly, looseTables, agentReply, math, pageIds],
   );
+  const hasPlayback = Boolean(playback);
   const reveal = useMemo(
-    () => (finished ? finishedReplyReveal(tokens) : createReplyReveal(tokens)),
-    [tokens, finished],
+    () =>
+      !hasPlayback ? staticReplyReveal(tokens) : finished ? finishedReplyReveal(tokens) : createReplyReveal(tokens),
+    [tokens, finished, hasPlayback],
   );
   const { tokens: visibleTokens, playing, flushed } = useReplyPlayback(reveal, playback);
   const themeForeground = useThemeColor("foreground");

@@ -403,8 +403,63 @@ export class ConversationQueries {
       this.#latestReplies.delete(threadId);
       return { activeTurnId: null, latestMessage: null };
     }
-    const activeTurnId = optionalStringColumn(thread, "active_turn_id");
-    const revision = requiredNumberColumn(thread, "last_event_sequence");
+    return this.#resolveConversationRuntime(
+      agentId,
+      threadId,
+      optionalStringColumn(thread, "active_turn_id"),
+      requiredNumberColumn(thread, "last_event_sequence"),
+    );
+  }
+
+  readConversationRuntimes(
+    pairs: readonly { agentId: string; threadId: string }[],
+  ): Map<string, { activeTurnId: string | null; latestMessage: ConversationMessage | null }> {
+    const results = new Map<string, { activeTurnId: string | null; latestMessage: ConversationMessage | null }>();
+    if (pairs.length === 0) return results;
+    if (pairs.length === 1) {
+      const pair = pairs[0];
+      if (pair) results.set(pair.threadId, this.readConversationRuntime(pair.agentId, pair.threadId));
+      return results;
+    }
+    const threadRows = new Map<string, { agentId: string; activeTurnId: string | null; revision: number }>();
+    const rows = databaseRows(
+      this.#core
+        .statement(
+          `SELECT thread_id, agent_id, active_turn_id, last_event_sequence
+           FROM projection_threads
+           WHERE thread_id IN (SELECT value FROM json_each(?))`,
+        )
+        .all(JSON.stringify(pairs.map((pair) => pair.threadId))),
+    );
+    for (const row of rows) {
+      const threadId = requiredStringColumn(row, "thread_id");
+      threadRows.set(threadId, {
+        agentId: requiredStringColumn(row, "agent_id"),
+        activeTurnId: optionalStringColumn(row, "active_turn_id"),
+        revision: requiredNumberColumn(row, "last_event_sequence"),
+      });
+    }
+    for (const pair of pairs) {
+      const thread = threadRows.get(pair.threadId);
+      if (!thread || thread.agentId !== pair.agentId) {
+        this.#latestReplies.delete(pair.threadId);
+        results.set(pair.threadId, { activeTurnId: null, latestMessage: null });
+        continue;
+      }
+      results.set(
+        pair.threadId,
+        this.#resolveConversationRuntime(pair.agentId, pair.threadId, thread.activeTurnId, thread.revision),
+      );
+    }
+    return results;
+  }
+
+  #resolveConversationRuntime(
+    agentId: string,
+    threadId: string,
+    activeTurnId: string | null,
+    revision: number,
+  ): { activeTurnId: string | null; latestMessage: ConversationMessage | null } {
     const cached = !this.#core.connection.isTransaction;
     const known = cached ? this.#latestReplies.get(threadId) : undefined;
     if (known?.agentId === agentId && known.revision === revision) {
@@ -414,14 +469,14 @@ export class ConversationQueries {
       `SELECT message.message_json, message.status
                    FROM projection_thread_messages message
                    WHERE message.thread_id = ?
-                     AND json_extract(message.message_json, '$.author') IN ('assistant', 'agent')
-                     AND COALESCE(json_extract(message.message_json, '$.itemType'), '') != 'commentary'
-                     AND COALESCE(json_extract(message.message_json, '$.itemType'), '') != 'question_prompt'
-                     AND COALESCE(json_extract(message.message_json, '$.itemType'), '') != 'agent_attachment'
-                     AND COALESCE(json_extract(message.message_json, '$.itemType'), '') NOT LIKE '${CHAT_VISUAL_ITEM_TYPE_PREFIX}%'
-                     AND COALESCE(json_extract(message.message_json, '$.itemType'), '') != 'plan'
-                     AND COALESCE(json_extract(message.message_json, '$.itemType'), '') != 'subagents'
-                     AND COALESCE(json_extract(message.message_json, '$.itemType'), '') != '${ROUTINE_QUIET_ANSWER_ITEM_TYPE}'
+                     AND message.author IN ('assistant', 'agent')
+                     AND COALESCE(message.item_type, '') != 'commentary'
+                     AND COALESCE(message.item_type, '') != 'question_prompt'
+                     AND COALESCE(message.item_type, '') != 'agent_attachment'
+                     AND COALESCE(message.item_type, '') NOT LIKE '${CHAT_VISUAL_ITEM_TYPE_PREFIX}%'
+                     AND COALESCE(message.item_type, '') != 'plan'
+                     AND COALESCE(message.item_type, '') != 'subagents'
+                     AND COALESCE(message.item_type, '') != '${ROUTINE_QUIET_ANSWER_ITEM_TYPE}'
                      AND json_extract(message.message_json, '$.senderAgentId') IS NULL
                    ORDER BY message.created_at DESC, message.ordinal DESC, message.message_id DESC
                    LIMIT 1 OFFSET ?`,
@@ -603,6 +658,16 @@ export class ConversationQueries {
         .all(threadId, agentId),
     );
     return rows.flatMap((row) => decodeConversationMessageJson(requiredStringColumn(row, "message_json"), row.status));
+  }
+
+  readConversationHeader(agentId: string, threadId: string | null) {
+    const thread = threadId ? this.#thread(agentId, threadId) : null;
+    return {
+      agentId,
+      threadId,
+      activeTurnId: thread?.active_turn_id ?? null,
+      revision: thread?.last_event_sequence ?? 0,
+    };
   }
 
   readConversationMetadata(agentId: string, threadId: string | null, options: ConversationMarkerExclusions) {
@@ -926,7 +991,7 @@ export class ConversationQueries {
           )
           .all(threadId, PAGE_MESSAGE_LIMIT + 1),
       );
-      return wholeGroups(rows, limit, PAGE_MESSAGE_LIMIT).reverse();
+      return newestRows(rows, limit).reverse();
     }
     if (anchor.type === "before") {
       const cursor = this.#pageCursor(threadId, anchor.cursor);
@@ -941,7 +1006,7 @@ export class ConversationQueries {
           )
           .all(threadId, ...pageKeyValues(cursor), PAGE_MESSAGE_LIMIT + 1),
       );
-      return wholeGroups(rows, limit, PAGE_MESSAGE_LIMIT).reverse();
+      return newestRows(rows, limit).reverse();
     }
     const anchorRow = databaseRow(
       this.#core
@@ -1116,6 +1181,11 @@ export const ORDER_KEY_DESC =
 
 const PAGE_MESSAGE_LIMIT = 100;
 const LATEST_REPLY_TRIES = 20;
+
+function newestRows(rows: readonly DynamicRecord[], target: number): DynamicRecord[] {
+  const whole = wholeGroups(rows, target, PAGE_MESSAGE_LIMIT);
+  return whole.length < target ? rows.slice(0, PAGE_MESSAGE_LIMIT) : whole;
+}
 
 function wholeGroups(rows: readonly DynamicRecord[], target: number, cap: number): DynamicRecord[] {
   const taken: DynamicRecord[] = [];

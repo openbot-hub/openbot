@@ -4,6 +4,7 @@ import type {
   AgentEvent,
   AgentFailedModel,
   AgentModelChoice,
+  AgentRuntimeSilentTurn,
   AgentRuntimeWorkItem,
   AgentWaitsSnapshot,
   CreditsHold,
@@ -60,21 +61,60 @@ const Turns = createSimpleContext({
     const [turnProgressStore, setTurnProgress] = createStore<
       Record<
         string,
-        { turnId: string; detail: string; running?: boolean; activity?: string; retry?: TurnRetryWait } | undefined
+        | {
+            turnId: string;
+            detail: string;
+            running?: boolean;
+            activity?: string;
+            retry?: TurnRetryWait;
+            openCount?: number;
+          }
+        | undefined
       >
     >({ ...seed?.turnProgress });
     const turnProgress = () => turnProgressStore;
-    const [turnStepLines, setTurnStepLines] = createSignal<TurnStepLines>({});
+    const [turnStepLinesStore, setTurnStepLinesStore] = createStore<Record<string, TurnStepLines[string]>>({});
+    const turnStepOrder = new Set<string>();
+    const turnStepLines = (): TurnStepLines => turnStepLinesStore;
+    const setTurnStepLines = (next: TurnStepLines | ((current: TurnStepLines) => TurnStepLines)) => {
+      setTurnStepLinesStore((draft) => {
+        const current: Record<string, TurnStepLines[string]> = untrack(() => {
+          const ordered: Record<string, TurnStepLines[string]> = {};
+          for (const key of turnStepOrder) {
+            const value = draft[key];
+            if (value !== undefined) ordered[key] = value;
+          }
+          return ordered;
+        });
+        const resolved = typeof next === "function" ? next(current) : next;
+        if (resolved === current) return;
+        for (const key of Object.keys(draft)) {
+          if (!(key in resolved)) {
+            delete draft[key];
+            turnStepOrder.delete(key);
+          }
+        }
+        for (const [key, value] of Object.entries(resolved)) {
+          if (draft[key] !== value) {
+            draft[key] = value;
+            turnStepOrder.delete(key);
+            turnStepOrder.add(key);
+          }
+        }
+      });
+    };
     const [failedTurns, setFailedTurns] = createSignal<Record<string, string | undefined>>(seed?.failedTurns ?? {});
     const [contextStates, setContextStates] = createSignal<Record<string, AgentContextState>>({});
     const [threadContextStates, setThreadContextStates] = createSignal<Record<string, AgentContextState>>({});
     const [usageLimits, setUsageLimits] = createSignal<Record<string, number | null>>({});
+    const [silentTurns, setSilentTurns] = createSignal<Record<string, AgentRuntimeSilentTurn> | undefined>();
     const [subagentTurns, setSubagentTurns] = createSignal<Record<string, string>>({});
     const [backgroundWork, setBackgroundWork] = createSignal<Record<string, number>>({});
     const [usageLimitedModels, setUsageLimitedModels] = createSignal<AgentModelChoice[]>([]);
     const [failedModels, setFailedModels] = createSignal<AgentModelChoice[]>([]);
     const [agentFailedModels, setAgentFailedModels] = createSignal<AgentFailedModel[]>([]);
     const [agentsWithPoolRoom, setAgentsWithPoolRoom] = createSignal<string[]>([]);
+    const [agentsWaitingForBackup, setAgentsWaitingForBackup] = createSignal<string[]>([]);
     const [workingAgentIds, setWorkingAgentIds] = createSignal<string[]>([]);
     const [workElsewhere, setWorkElsewhere] = createSignal<AgentRuntimeWorkItem[]>([]);
     const [waitedUsageLimits, setWaitedUsageLimits] = createSignal<Record<string, number | null>>({});
@@ -273,11 +313,14 @@ const Turns = createSimpleContext({
       threadId: string | null,
       requestId: string | number,
       answers: Record<string, string[]>,
+      onError?: PromptAnswerOptions["onError"],
     ): Promise<boolean> {
       const prompt = pendingPrompts()[attentionKey(agentId, threadId)];
       if (prompt?.type !== "prompt" || String(prompt.requestId) !== String(requestId)) return false;
       const own = agentList().some((agent) => agent.id === agentId && agent.threadId === threadId);
-      return submitPromptAnswers(agentId, own ? agentId : attentionKey(agentId, threadId), prompt, answers);
+      return submitPromptAnswers(agentId, own ? agentId : attentionKey(agentId, threadId), prompt, answers, {
+        onError,
+      });
     }
 
     async function submitPromptAnswers(
@@ -684,6 +727,8 @@ const Turns = createSimpleContext({
       setThreadContextStates,
       usageLimits,
       setUsageLimits,
+      silentTurns,
+      setSilentTurns,
       subagentTurns,
       setSubagentTurns,
       backgroundWork,
@@ -696,6 +741,8 @@ const Turns = createSimpleContext({
       setAgentFailedModels,
       agentsWithPoolRoom,
       setAgentsWithPoolRoom,
+      agentsWaitingForBackup,
+      setAgentsWaitingForBackup,
       workingAgentIds,
       setWorkingAgentIds,
       workElsewhere,

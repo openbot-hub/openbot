@@ -6,9 +6,7 @@ export const messages = {
   "error.team.ownerEmailRequired": "Zaloguj się adresem e-mail OpenBot, którym utworzono tego hosta.",
   "error.team.hostNotConfigured": "Host zespołu nie jest skonfigurowany.",
   "error.team.alreadyConfigured": "Serwer zespołu jest już skonfigurowany.",
-  "error.team.identityCreateFailed": "Nie udało się utworzyć tożsamości zespołu.",
   "error.team.accountChangedDuringCreate": "Zalogowane konto zmieniło się podczas tworzenia tego serwera.",
-  "error.team.notConfigured": "Ten OpenBot nie został skonfigurowany.",
   "error.team.keyRotationMissing": "Żadna zmiana klucza serwera nie czeka.",
   "error.team.serverNotActive": "Ten serwer nie jest już aktywnym serwerem zalogowanego konta.",
   "error.team.newServerHasWallet":
@@ -101,6 +99,8 @@ export const messages = {
   "error.team.chatColorsUnsupported": "To połączenie nie obsługuje kolorów czatu.",
   "error.team.routineRunPlaceUnsupported": "To połączenie nie może zmienić miejsca uruchamiania rutyny.",
   "error.team.routinePauseReasonsUnsupported": "To połączenie nie może pokazać, dlaczego rutyna jest wstrzymana.",
+  "error.team.routineFailureHoldsUnsupported":
+    "To połączenie nie może pokazać, które rutyny OpenBot spowolnił lub wstrzymał.",
   "error.team.activeQueuesUnsupported": "To połączenie nie może pokazać kolejek wszystkich agentów.",
   "error.team.routinesOnceUnsupported": "To połączenie nie może zapisać jednorazowych rutyn.",
   "error.team.routineRunCommandUnsupported": "To połączenie nie może podać polecenia uruchomienia rutyny.",

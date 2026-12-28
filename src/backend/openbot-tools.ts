@@ -78,6 +78,7 @@ import {
 import { LOCAL_SKILL_TOOL_DEFINITIONS } from "./agent/skill-tools";
 import { startNewChatToolSchema } from "./agent/start-new-chat-tool";
 import { PREVIOUS_GAME_FILE_TOOL } from "./agent/studio-history";
+import { STUDIO_VISITOR_DATA_TOOL } from "./agent/studio-visitor-data";
 import { ANSWER_TEAMMATE_QUESTION_TOOL, answerTeammateQuestionToolSchema } from "./agent/teammate-question-relay";
 import { READ_USAGE_TOOL, readUsageToolSchema } from "./agent/usage-tool";
 import { readVideoToolShape } from "./agent/video-reader";
@@ -224,7 +225,8 @@ const uiChoices = z.array(uiLabelSchema).min(1).max(UI_BLOCK_LIMITS.selectOption
 export const routineNoUpdateToolSchema = z.object({ forNextAgent: z.string().trim().nullish() });
 
 export const routineReportFailureToolSchema = z.object({
-  reason: z.string().trim().min(1).max(INPUT_LIMITS.routineFailureReason).describe("Why, in one short line"),
+  reason: z.string().trim().max(INPUT_LIMITS.routineFailureReason).nullish(),
+  withdraw: z.boolean().nullish(),
 });
 
 export const ACKNOWLEDGE_REQUEST_ACTIONS = { start: "start", alternative: "alternative", cancel: "cancel" } as const;
@@ -298,7 +300,10 @@ export const removeApiKeyToolSchema = z.strictObject({ name: apiKeyNameSchema })
 export const sendGmailDraftToolSchema = z.strictObject({
   draftId: z
     .string()
-    .regex(/^[A-Za-z0-9_-]{1,128}$/u)
+    .trim()
+    .min(1)
+    .max(512)
+    .refine((value) => value !== "." && value !== ".." && !/\p{Cs}/u.test(value), "Invalid Gmail draft id.")
     .describe("The draft id from create_draft, such as r123456789."),
 });
 
@@ -464,7 +469,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "dashboard",
     description:
-      'Dashboard cards. list with cardId includes chart lines. Only add or remove on request. add needs title, request (user words), refresh and chart (chart lines), number (optional caption, change, progress, trend, sparkline), numbers (2-4 values) or text. By cardId: update title/request/content, move before another card or last, resize cols/rows 1-4, remove. refresh {command,everySeconds} runs in your workspace now and every 10-86400 s with no model; never call a model or agent from it (a routine can write a file that it prints). It prints chart lines, number with optional caption on line 2, JSON like {"number":"7","trend":[3,7]} or numbers fields, or text. refresh null stops.',
+      'Dashboard cards. list with cardId includes chart lines. Add/remove only on request. add needs title, request (user words), refresh and chart (lines), number (optional caption, change, progress, trend, sparkline), 2-4 numbers or text. By cardId: update title/request/content, move before a card/last, resize cols/rows 1-4, remove. refresh {command,everySeconds} runs in your workspace now and every 10-86400 s; no model or agent calls in it (a routine can write a file it prints). Print chart lines, number with caption on line 2, JSON like {"number":"7","trend":[3,7]} or numbers fields, or Markdown text, never empty: with no rows, say so; failed read: exit 1. refresh null stops.',
     shape: dashboardToolSchema.shape,
   },
   {
@@ -474,6 +479,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   PLAYTEST_GAME_TOOL,
   PREVIOUS_GAME_FILE_TOOL,
+  STUDIO_VISITOR_DATA_TOOL,
   {
     name: "html_preview",
     description: `Privately preview HTML before html_render. Check the screenshot, height and console and fix errors. ${VISUAL_PAGE_RULES}`,
@@ -607,7 +613,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "list_agents",
     description:
-      "List local agents: name, title, description (300 chars; read_agent: all), status, queuedMessages, queuedBecause, turnStartedAt, waitingFor (approval, answer, browser), waitingForAgents, lastActivityAt, openWaits. Changed files are not tracked.",
+      "List local agents: name, title, description (300 chars; read_agent: all), status, queuedMessages, queued{Thread,Channel}Messages, queuedBecause, turnStartedAt, waitingFor (user), waitingForAgents, lastActivityAt, openWaits. No changed files.",
     shape: {},
   },
   {
@@ -655,7 +661,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "update_agents",
     description:
-      "Give several local OpenBot agents the same provider, model, reasoning effort, access, Computer Use, or notifications setting in one call, from the user's request. Each agent gets the checks of update_profile and its own change, one after the other. A failure for one agent does not stop the others and does not undo the earlier changes. The result has updated and failed counts and, for each agent id, ok with its new settings or the error. A provider or model that list_models does not list fails the whole call. Tell the user which agents failed and why. You can restrict access to workspace and turn Computer Use off; only the user can widen them again. Call list_models before you change a model.",
+      "Give several local agents the same provider, model, reasoning effort, backup models, access, Computer Use, or notifications setting in one call, from the user's request. Each agent gets the checks of update_profile. A failure for one agent does not stop or undo the others. The result has the new settings or the error of each agent. Except in backupModels, an unlisted provider or model fails the whole call. backupModels works as in update_profile, without each agent's own model. Tell the user which agents failed and why. You can restrict access to workspace and turn Computer Use off; only the user can widen them again. Call list_models before you change a model or backup models.",
     shape: updateAgentsToolSchema.shape,
   },
   {
@@ -719,7 +725,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
         .min(1)
         .max(64)
         .describe(
-          "End time of a temporary routine, such as a follow-up. ISO 8601 with offset, e.g. 2026-12-24T18:00:00+01:00. OpenBot then stops it and tells the user, with no model turn. If done earlier, call complete_routine.",
+          "End time of a temporary routine; a once schedule has none. ISO 8601 with offset, e.g. 2026-12-24T18:00:00+01:00. OpenBot then stops it and tells the user. If done earlier, call complete_routine.",
         )
         .optional(),
     },
@@ -781,7 +787,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
         .max(64)
         .nullable()
         .describe(
-          "End time, ISO 8601 with offset; null removes it. Only a person's message can move it later, remove it, or resume an ended routine.",
+          "ISO 8601 with offset; null removes it. A once schedule has none. Only a person's message can extend or remove it, or resume an ended routine.",
         )
         .optional(),
     },
@@ -814,14 +820,17 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: ROUTINE_NO_UPDATE_TOOL,
     description:
-      "Only when nothing is for the user: a scheduled, script or webhook routine run with nothing to report, or a teammate's update or task report with nothing new. Write no text before or with it; it sends no notification. A requested reminder, message or result is a report, unless the task's conditions say to send nothing. A Test run shows your answer.",
+      "Only when nothing is for the user: a scheduled, script or webhook routine run, a teammate's update, a task report, or an event for a wait you keep open. Write no text before or with it; it sends no notification. A requested reminder, message or result is a report, unless the task's conditions say to send nothing. A Test run shows your answer.",
     shape: { forNextAgent: z.string().optional() },
   },
   {
     name: ROUTINE_REPORT_FAILURE_TOOL,
     description:
       "Only in a routine run whose task could not be done, such as when a server, file or service it needs is not available. OpenBot ends the run as failed with your reason. Still give your answer. Not when it was done or nothing failed, also with bad news.",
-    shape: routineReportFailureToolSchema.shape,
+    shape: {
+      reason: z.string().max(INPUT_LIMITS.routineFailureReason).optional().describe("Why, one line."),
+      withdraw: z.boolean().optional(),
+    },
   },
   {
     name: AWAIT_EVENT_TOOL,

@@ -178,19 +178,14 @@ export class ConversationRuntime {
     }
     const evicted = this.#evictedSnapshots.get(agentId);
     if (!evicted) return undefined;
-    const retained = evicted.snapshot?.deref();
-    const snapshot = retained ?? this.#store.database.readLatestConversation(agentId, evicted.threadId);
-    if (retained) this.#restoreEvictedSnapshot(agentId, snapshot);
-    else this.#keepSnapshot(agentId, snapshot);
+    const snapshot =
+      evicted.snapshot?.deref() ?? this.#store.database.readLatestConversation(agentId, evicted.threadId);
+    this.#keepSnapshot(agentId, snapshot);
     return this.#snapshots.get(agentId) ?? snapshot;
   }
 
   loadedSnapshot(agentId: string): ConversationSnapshot | undefined {
     return this.#snapshots.get(agentId);
-  }
-
-  snapshotToUpdate(agentId: string): ConversationSnapshot | undefined {
-    return this.snapshot(agentId);
   }
 
   setSnapshot(agentId: string, snapshot: ConversationSnapshot): void {
@@ -275,11 +270,6 @@ export class ConversationRuntime {
     this.#evictCachedSnapshots();
   }
 
-  #restoreEvictedSnapshot(agentId: string, snapshot: ConversationSnapshot): void {
-    this.#evictedSnapshots.delete(agentId);
-    this.#keepSnapshot(agentId, snapshot);
-  }
-
   #dropCachedSnapshot(agentId: string): void {
     const cached = this.#cachedSnapshots.get(agentId);
     if (!cached) return;
@@ -332,7 +322,6 @@ export class ConversationRuntime {
       if (oldest.kind === "agent") {
         const cached = this.#cachedSnapshots.get(oldest.id);
         if (cached?.snapshot.activeTurnId) trim(cached);
-        else if (cached?.snapshot.messages.some(hasActiveDelivery)) untrimmable.add(cached);
         else {
           if (cached?.snapshot.threadId) {
             this.#evictedSnapshots.set(oldest.id, evictedSnapshot(cached.snapshot.threadId, cached.snapshot, cached));
@@ -725,10 +714,18 @@ export class ConversationRuntime {
   #removedMessageIds(snapshot: ConversationSnapshot): string[] {
     const cached = this.#cachedSnapshot(snapshot);
     if (!cached) return [];
-    const currentIds = new Set(snapshot.messages.map((message) => message.id));
-    return [...cached.messageSignatures.keys()].filter(
-      (messageId) => !currentIds.has(messageId) && !cached.omittedMessageIds.has(messageId),
-    );
+    const currentIds = new Set<string>();
+    let allTracked = true;
+    for (const message of snapshot.messages) {
+      currentIds.add(message.id);
+      if (allTracked && !cached.messageSignatures.has(message.id)) allTracked = false;
+    }
+    if (allTracked && currentIds.size === cached.messageSignatures.size) return [];
+    const removed: string[] = [];
+    for (const messageId of cached.messageSignatures.keys()) {
+      if (!currentIds.has(messageId) && !cached.omittedMessageIds.has(messageId)) removed.push(messageId);
+    }
+    return removed;
   }
 
   publishConversation(snapshot: ConversationSnapshot, signature?: string): void {
@@ -1110,7 +1107,18 @@ function boundedConversationSnapshot(
         messages: snapshot.messages.filter((message) => retained.has(message)),
       };
   const messages = bounded.messages;
-  const retainedIds = new Set(messages.map((message) => message.id));
+  const messageSignatures = new Map<string, string>();
+  for (const message of messages) messageSignatures.set(message.id, digests.signature(message));
+  const omittedMessageIds = new Set<string>();
+  if (!retainedAllMessages) {
+    for (const message of snapshot.messages) {
+      if (!messageSignatures.has(message.id)) omittedMessageIds.add(message.id);
+    }
+  }
+  const outsideWindowMessageIds = new Set<string>();
+  for (const message of completedMessages) {
+    if (!recent.has(message)) outsideWindowMessageIds.add(message.id);
+  }
   return {
     snapshot: bounded,
     bytes: completedBytes,
@@ -1119,11 +1127,9 @@ function boundedConversationSnapshot(
       signature !== undefined && bounded === snapshot ? signature : conversationContentSignature(bounded, digests.hash),
     textSize: textSize(bounded),
     activeTurnId: bounded.activeTurnId,
-    messageSignatures: new Map(messages.map((message) => [message.id, digests.signature(message)])),
-    omittedMessageIds: new Set(
-      snapshot.messages.flatMap((message) => (retainedIds.has(message.id) ? [] : [message.id])),
-    ),
-    outsideWindowMessageIds: new Set(completedMessages.flatMap((message) => (recent.has(message) ? [] : [message.id]))),
+    messageSignatures,
+    omittedMessageIds,
+    outsideWindowMessageIds,
     windowedFrom: undefined,
   };
 }
@@ -1219,7 +1225,6 @@ interface PendingReplacedMessageEmit {
 }
 
 interface MessageDigests {
-  readonly json: (message: ConversationMessage) => string;
   readonly hash: (message: ConversationMessage) => string;
   readonly signature: (message: ConversationMessage) => string;
   readonly bytes: (message: ConversationMessage) => number;
@@ -1256,7 +1261,6 @@ function messageDigests(): MessageDigests {
     return size;
   };
   return {
-    json,
     hash,
     signature: (message) => {
       let signature = signatures.get(message);

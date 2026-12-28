@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { createServer as createTcpServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -18,6 +17,8 @@ import type { CustomProviderConfig } from "../src/backend/opencode-config";
 import { getArray, getString, isRecord } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { createModelReasoningSupport } from "../src/main/model-reasoning-probe";
+import { freePort } from "./free-port";
+import { isolateOpenCodeHome } from "./opencode-agent-harness";
 import { runTurn, startThread, stopClients } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-custom-model");
@@ -35,6 +36,82 @@ const IFM_ENDPOINT = "ifm";
 const IFM_PATH = "/ifm/v1";
 const IFM_MODEL = "IFM/K2-Horizon-375B-A23B";
 const IFM_REFUSAL = "Add a supported thinking field to each assistant message in the multi-turn conversation history";
+const THINKING_ENDPOINT = "thinking";
+const OWN_THINKING_ENDPOINT = "own-thinking";
+const THINKING_PATH = "/thinking/v1";
+const MAX_TOKENS_ENDPOINT = "thinking-max-tokens";
+const MAX_TOKENS_PATH = `${THINKING_PATH}/gateway.ai.cloudflare.com`;
+const REPEATED_REFUSAL_MODEL = "repeated-refusal";
+const THINKING_TOKENS = 32_768;
+const ALWAYS_REFUSED_MODEL = "always-refused";
+const OTHER_REFUSAL_MODEL = "other-refusal";
+const OTHER_SECOND_REFUSAL_MODEL = "other-second-refusal";
+const COMPACTED_MODEL = "compacted";
+const OTHER_REFUSAL = "The parameter top_k is not valid.";
+const thinkingRefusal = (limit: number | null) =>
+  `max_completion_tokens [${limit}] must be greater than thinking_budget [${THINKING_TOKENS}]`;
+const needsSetting = sourceText("error.provider.customEndpointThinkingLimit", {
+  provider: "Thinking",
+  tokens: String(THINKING_TOKENS),
+});
+const thinkingCases: readonly {
+  endpoint: string;
+  model: { id: string; contextWindow?: number; maxOutput?: number };
+  error: string | null;
+  limits: readonly (number | null)[];
+}[] = [
+  { endpoint: THINKING_ENDPOINT, model: { id: "no-limits" }, error: null, limits: [32_000, null, null] },
+  {
+    endpoint: THINKING_ENDPOINT,
+    model: { id: "window-only", contextWindow: 1_000_000 },
+    error: null,
+    limits: [16_384, null, null],
+  },
+  {
+    endpoint: THINKING_ENDPOINT,
+    model: { id: "saved-small", contextWindow: 1_000_000, maxOutput: 16_384 },
+    error: needsSetting,
+    limits: [16_384, 16_384],
+  },
+  {
+    endpoint: THINKING_ENDPOINT,
+    model: { id: "saved-large", contextWindow: 1_000_000, maxOutput: 65_536 },
+    error: null,
+    limits: [65_536, 65_536],
+  },
+  {
+    endpoint: THINKING_ENDPOINT,
+    model: { id: ALWAYS_REFUSED_MODEL },
+    error: needsSetting,
+    limits: [32_000, null, 32_000, null],
+  },
+  {
+    endpoint: THINKING_ENDPOINT,
+    model: { id: REPEATED_REFUSAL_MODEL },
+    error: needsSetting,
+    limits: [32_000, null, 32_000, null],
+  },
+  { endpoint: MAX_TOKENS_ENDPOINT, model: { id: "max-tokens" }, error: null, limits: [32_000, null, null] },
+  {
+    endpoint: THINKING_ENDPOINT,
+    model: { id: OTHER_REFUSAL_MODEL },
+    error: `RequestError: Internal error: ${OTHER_REFUSAL}`,
+    limits: [32_000, 32_000],
+  },
+  {
+    endpoint: THINKING_ENDPOINT,
+    model: { id: OTHER_SECOND_REFUSAL_MODEL },
+    error: `RequestError: Internal error: ${OTHER_REFUSAL}`,
+    limits: [32_000, null, null],
+  },
+  { endpoint: OWN_THINKING_ENDPOINT, model: { id: "own-no-limits" }, error: null, limits: [32_000, null, null] },
+  {
+    endpoint: OWN_THINKING_ENDPOINT,
+    model: { id: "own-saved", contextWindow: 1_000_000, maxOutput: 16_384 },
+    error: sourceText("error.provider.opencodeThinkingLimit", { tokens: String(THINKING_TOKENS) }),
+    limits: [16_384, 16_384],
+  },
+];
 const LONGEST_PROVIDER_NAME = "V".repeat(80);
 const CHAT_ERROR_LIMIT = 300;
 
@@ -220,6 +297,48 @@ const NONE_FIRST_MODEL = "none-first-model";
 const UNLISTED_MODEL = "unlisted-model";
 const CHOSEN_MODEL = "chosen-model";
 const LISTED_EFFORTS: readonly string[] = ["low", "high", "max"];
+const WORDED_ENDPOINT = "worded";
+const WORDED_PATH = "/worded/v1";
+const WORDED_REFUSALS: readonly { id: string; message: string; levels: string | null }[] = [
+  {
+    id: "should-be-one-of",
+    message: "reasoning_effort should be one of ['low', 'high', 'max'], got medium",
+    levels: "low, high, max",
+  },
+  {
+    id: "supported-levels",
+    message: 'reasoning_effort "medium" is not supported by the chat template, supported levels: low, high, xhigh',
+    levels: "low, high, xhigh",
+  },
+  {
+    id: "must-be-one-of",
+    message: "reasoning_effort must be one of off (or none), low, high, or max.",
+    levels: "none, low, high, max",
+  },
+  {
+    id: "allowed-values",
+    message: "Property reasoning_effort has an invalid value: medium. Allowed values are: none ,high ,max",
+    levels: "none, high, max",
+  },
+  {
+    id: "supported-types",
+    message: "Unexpected reasoning effort high. Supported types are xhigh (default), medium, and low.",
+    levels: "low, medium, xhigh",
+  },
+  { id: "no-list", message: EFFORT_REFUSAL, levels: null },
+  { id: "unknown-name", message: "reasoning_effort must be one of low, x-high, max", levels: null },
+  {
+    id: "refused-value-listed",
+    message: "reasoning_effort 'medium' is not supported with tools. Supported values are: low, medium, high",
+    levels: null,
+  },
+  { id: "only-none", message: "reasoning_effort is invalid. Allowed values are: none", levels: null },
+  {
+    id: "verbosity",
+    message: "Invalid verbosity for this reasoning effort. Supported values are: low, high",
+    levels: null,
+  },
+];
 const VISION_MODEL = "vision-model";
 const TEXT_MODEL = "text-model";
 const VENDOR_MODELS = ["@cf/openai/gpt-oss-120b", "OpenAI GPT OSS 120B"] as const;
@@ -264,13 +383,23 @@ interface Report {
   turns: { reply: string; error: string | null; status: string | null }[];
   refusals: { name: string; status: number; error: string | null }[];
   longestRefusal?: Record<string, number>;
+  effortRefusals?: { message: string; error: string | null }[];
   paymentRefusals?: { endpoint: string; error: string | null; cause: string | null }[];
   limitRefusals?: { endpoint: string; error: string | null; shown: string | null; cause: string | null }[];
+  thinkingLimits: { model: string; limits: (number | null)[]; errors: (string | null)[] }[];
   error?: string;
 }
 
-const report: Report = { passed: false, requests: [], ollamaRequests: [], turns: [], refusals: [] };
+const report: Report = {
+  passed: false,
+  requests: [],
+  ollamaRequests: [],
+  turns: [],
+  refusals: [],
+  thinkingLimits: [],
+};
 let endpointRefusal = jsonRefusal(401, "The API key is invalid");
+let refusesCompaction = false;
 const originalDirectory = process.cwd();
 const root = await mkdtemp(join(tmpdir(), "openbot-opencode-model-e2e-"));
 const clients: AgentClient[] = [];
@@ -284,7 +413,7 @@ async function readRequest(request: IncomingMessage): Promise<Omit<Request, "pat
   const text = Buffer.concat(chunks).toString("utf8");
   const value = text ? JSON.parse(text) : null;
   const payload = isRecord(value) ? value : {};
-  const { max_completion_tokens: limit, stream } = payload;
+  const { max_tokens: maxTokens, max_completion_tokens: limit = maxTokens, stream } = payload;
   return {
     stream: stream === true,
     model: getString(payload, "model"),
@@ -381,6 +510,13 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
       );
       return;
     }
+    const worded = path.startsWith(WORDED_PATH) && WORDED_REFUSALS.find(({ id }) => id === model);
+    if (worded) {
+      const refused = jsonRefusal(400, worded.message);
+      response.writeHead(refused.status, { "content-type": refused.type });
+      response.end(refused.body);
+      return;
+    }
     const refusal = paymentRefusals.find(({ id }) => path.startsWith(`${PAYMENT_PATH}${id}`));
     if (refusal) {
       response.writeHead(402, { "content-type": "application/json" });
@@ -411,6 +547,27 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
       response.writeHead(400, { "content-type": "application/json" });
       response.end(JSON.stringify({ error: { message: EFFORT_REFUSAL, type: "invalid_request_error" } }));
       return;
+    }
+    if (path.startsWith(THINKING_PATH)) {
+      const { maxCompletionTokens: limit } = read;
+      const refused =
+        model === OTHER_REFUSAL_MODEL
+          ? OTHER_REFUSAL
+          : model === REPEATED_REFUSAL_MODEL
+            ? thinkingRefusal(32_000)
+            : model === ALWAYS_REFUSED_MODEL && limit === null
+              ? "max_tokens is required."
+              : model === OTHER_SECOND_REFUSAL_MODEL && limit === null
+                ? OTHER_REFUSAL
+                : limit !== null && limit <= THINKING_TOKENS && (model !== COMPACTED_MODEL || refusesCompaction)
+                  ? thinkingRefusal(limit)
+                  : null;
+      if (refused) {
+        const answer = jsonRefusal(400, refused);
+        response.writeHead(answer.status, { "content-type": answer.type });
+        response.end(answer.body);
+        return;
+      }
     }
     if (path.startsWith(IFM_PATH) && read.earlierThinking.some((text) => (text === null) === (model === IFM_MODEL))) {
       response.writeHead(400, { "content-type": "application/json" });
@@ -447,15 +604,6 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
   });
 });
 
-async function freePort(): Promise<number> {
-  const probe = createTcpServer();
-  await new Promise<void>((listening) => probe.listen(0, "127.0.0.1", listening));
-  const address = probe.address();
-  await new Promise<void>((closed) => probe.close(() => closed()));
-  if (!address || typeof address === "string") throw new Error("The port probe has no port.");
-  return address.port;
-}
-
 let cliPath: string | null = null;
 try {
   await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
@@ -464,16 +612,7 @@ try {
   const origin = `http://127.0.0.1:${address.port}`;
   const baseUrl = `${origin}/v1`;
 
-  for (const [name, folder] of [
-    ["HOME", "home"],
-    ["XDG_CONFIG_HOME", "config"],
-    ["XDG_DATA_HOME", "data"],
-    ["XDG_STATE_HOME", "state"],
-    ["XDG_CACHE_HOME", "cache"],
-  ] as const) {
-    process.env[name] = join(root, folder);
-    await mkdir(join(root, folder), { recursive: true });
-  }
+  await isolateOpenCodeHome(root);
   await mkdir(join(root, "config", "opencode"), { recursive: true });
   await writeFile(
     join(root, "config", "opencode", "opencode.json"),
@@ -484,6 +623,21 @@ try {
         agent: { build: { prompt: "Answer in one sentence." } },
         permission: { skill: "deny" },
         small_model: `${ENDPOINT}/${DEFAULT_MODEL}`,
+        provider: {
+          [OWN_THINKING_ENDPOINT]: {
+            npm: "@ai-sdk/openai-compatible",
+            name: "Own thinking",
+            options: { baseURL: `${origin}${THINKING_PATH}`, apiKey: KEY },
+            models: Object.fromEntries(
+              thinkingCases
+                .filter((item) => item.endpoint === OWN_THINKING_ENDPOINT)
+                .map(({ model: { id, contextWindow: context, maxOutput: output } }) => [
+                  id,
+                  { name: id, ...(context && output ? { limit: { context, output } } : {}) },
+                ]),
+            ),
+          },
+        },
       },
       null,
       2,
@@ -696,7 +850,6 @@ try {
     "OpenCode must refuse the PDF for that model.",
   );
 
-  assert.ok(report.requests.length > 0, "The endpoint got no request.");
   const known = new Set([
     AGENT_MODEL,
     EFFORT_MODEL,
@@ -821,8 +974,8 @@ try {
   report.turns.push(refusedTurn);
   assert.equal(
     refusedTurn.error,
-    sourceText("error.provider.customEndpointEffortRefused", { provider: gateway.name }),
-    "A refusal that names thinking_effort must show the effort message.",
+    sourceText("error.provider.customEndpointEffortNeeded", { levels: "low, high, max", provider: gateway.name }),
+    "A refusal that names thinking_effort must show the accepted efforts.",
   );
   await stopClients([beforeList]);
 
@@ -857,6 +1010,40 @@ try {
     assert.ok(sentEfforts.length > 0, "The endpoint got no request for the resumed chat.");
     for (const request of sentEfforts) assert.equal(request.reasoningEffort, sent);
   }
+
+  const wordedClient = requireProviderDriver("opencode").createClient(cli, 60_000, {
+    apiKey: () => null,
+    customProviders: () => [
+      {
+        ...endpoint,
+        id: WORDED_ENDPOINT,
+        name: "Worded",
+        baseUrl: `${origin}${WORDED_PATH}`,
+        models: WORDED_REFUSALS.map(({ id }) => ({ id, name: id })),
+      },
+    ],
+    mcpServers: () => [],
+    providerStateDirectory: join(root, "worded-state"),
+  });
+  clients.push(wordedClient);
+  wordedClient.start();
+  report.effortRefusals = await Promise.all(
+    WORDED_REFUSALS.map(async ({ id, message }) => {
+      const session = await startThread(wordedClient, { cwd: workspace, model: `${WORDED_ENDPOINT}/${id}` });
+      const { error } = await runTurn(wordedClient, session, { effort: "medium", timeoutMs: 60_000 });
+      return { message, error };
+    }),
+  );
+  assert.deepEqual(
+    report.effortRefusals.map(({ error }) => error),
+    WORDED_REFUSALS.map(({ levels }) =>
+      levels === null
+        ? sourceText("error.provider.customEndpointEffortRefused", { provider: "Worded" })
+        : sourceText("error.provider.customEndpointEffortNeeded", { levels, provider: "Worded" }),
+    ),
+    "An effort refusal must show the accepted efforts only when the endpoint lists them clearly.",
+  );
+  await stopClients([wordedClient]);
 
   const paid = requireProviderDriver("opencode").createClient(cli, 60_000, {
     apiKey: () => null,
@@ -1025,6 +1212,66 @@ try {
       `Check the thinking field of the earlier reply for ${model}.`,
     );
   }
+
+  const thinking = requireProviderDriver("opencode").createClient(cli, 60_000, {
+    apiKey: () => null,
+    customProviders: () =>
+      [
+        { id: THINKING_ENDPOINT, path: THINKING_PATH, others: [{ id: COMPACTED_MODEL, name: COMPACTED_MODEL }] },
+        { id: MAX_TOKENS_ENDPOINT, path: MAX_TOKENS_PATH, others: [] },
+      ].map(({ id, path, others }) => ({
+        ...endpoint,
+        id,
+        name: "Thinking",
+        baseUrl: `${origin}${path}`,
+        models: thinkingCases
+          .filter((item) => item.endpoint === id)
+          .map(({ model }) => ({ ...model, name: model.id }))
+          .concat(others),
+      })),
+    mcpServers: () => [],
+    providerStateDirectory: join(root, "provider-state"),
+  });
+  clients.push(thinking);
+  const progress: string[] = [];
+  thinking.on("notification", (notification) => progress.push(JSON.stringify(notification)));
+  thinking.start();
+  for (const { endpoint: id, model, error, limits } of thinkingCases) {
+    const start = report.requests.length;
+    const thinkingThread = await startThread(thinking, { cwd: workspace, model: `${id}/${model.id}` });
+    const turns = [];
+    for (const text of ["Say one word.", "Say another word."])
+      turns.push(await runTurn(thinking, thinkingThread, { effort: "medium", text, timeoutMs: 60_000 }));
+    report.turns.push(...turns);
+    const sentLimits = report.requests.slice(start).map((request) => request.maxCompletionTokens);
+    report.thinkingLimits.push({
+      model: `${id}/${model.id}`,
+      limits: sentLimits,
+      errors: turns.map((turn) => turn.error),
+    });
+    assert.deepEqual(sentLimits, limits, `Check the output limits of the requests for ${model.id}.`);
+    for (const turn of turns) assert.equal(turn.error, error, `Check the chat error for ${model.id}.`);
+  }
+  const compactedThread = await startThread(thinking, {
+    cwd: workspace,
+    model: `${THINKING_ENDPOINT}/${COMPACTED_MODEL}`,
+  });
+  assert.equal((await runTurn(thinking, compactedThread, { text: "Say one word.", timeoutMs: 60_000 })).error, null);
+  refusesCompaction = true;
+  const compactionStart = report.requests.length;
+  const compaction = await runTurn(thinking, compactedThread, { text: "/compact", timeoutMs: 60_000 });
+  const compactionLimits = report.requests.slice(compactionStart).map((request) => request.maxCompletionTokens);
+  report.thinkingLimits.push({ model: COMPACTED_MODEL, limits: [...compactionLimits], errors: [compaction.error] });
+  assert.notEqual(compactionLimits.shift(), null, "The first request of the compaction must have a limit.");
+  assert.ok(
+    compactionLimits.length > 0 && compactionLimits.every((limit) => limit === null),
+    "A compaction must go on without the limit after the refusal.",
+  );
+  const recovered = sourceText("status.provider.modelRetryRecovered");
+  assert.ok(
+    !progress.some((notification) => notification.includes(recovered)),
+    "The chat must not show the request that OpenBot sends again.",
+  );
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

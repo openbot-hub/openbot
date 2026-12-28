@@ -51,7 +51,6 @@ import {
 import { useShowAcpNotes } from "../../acp-notes-preference";
 import { actionToast } from "../../action-toast";
 import { useShowAgentSteps } from "../../agent-steps-preference";
-import { toAgentMessages } from "../../app-message-projection";
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { readPanelWidth, savePanelWidth } from "../../components/panel-width-storage";
 import { usePlatform } from "../../platform";
@@ -63,13 +62,20 @@ import { agentConversationKey } from "../conversation/conversation-keys";
 import { latestVisibleAgentMessageId } from "../conversation/conversation-read-state";
 import { droppedFiles } from "../conversation/dropped-files";
 import { classicThreadRows, naturalThreadRows } from "../conversation/narration-rows";
-import { importPastedFiles, type PastePreview, pastePreviewTracker } from "../conversation/stores/composer-actions";
+import { createProjectedAgentMessages } from "../conversation/projected-agent-messages";
+import {
+  importPastedFiles,
+  type PastePreview,
+  pastePreviewTracker,
+  withoutUploadingFiles,
+} from "../conversation/stores/composer-actions";
 import { createThreadQuestionCard } from "../conversation/ThreadQuestionCard";
 import { linesUntilTrace, type TurnStepLines } from "../conversation/turn-step-lines";
-import { createTurnSteps } from "../conversation/turn-steps";
+import { createTurnAnswers, createTurnSteps, sameList } from "../conversation/turn-steps";
 import { createTurnStreamHold } from "../conversation/turn-stream-hold";
 import { useTurnTrace } from "../conversation/turn-trace";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
+import { reportUnsavedWork } from "../updates/unsaved-work";
 import { createPageHeaderFrame } from "../window/page-header-frame";
 import type { TaskEvent, TasksSource } from "./tasks-port";
 
@@ -87,17 +93,20 @@ export interface TasksVoiceControls {
   replaceError: (shown: string | null, next: string | null) => void;
   focus: () => void;
   openTaskId: () => string | null;
+  taskDraft: (taskId: string) => string;
   appendTaskTranscript: (taskId: string, text: string) => void;
   sendTask: (taskId: string) => Promise<void>;
 }
 
 export interface TaskFiles {
   accepted: () => boolean;
+  limit: () => number;
   import: (data: AttachmentDataInput[], serverId: string) => Promise<DraftAttachment[]>;
   discard: (id: string, serverId: string) => Promise<void>;
 }
 
-export type TasksVoiceAdapter = TasksVoice & {
+export type TasksVoiceAdapter = Omit<TasksVoice, "stopNotice"> & {
+  stopNoticeFor: (taskId: string | undefined) => string | null;
   submit: () => void;
   taskId: string | undefined;
   startTask: (taskId: string) => void;
@@ -234,6 +243,7 @@ export function TasksView(props: TasksViewProps) {
       else delete byTask[key];
     });
   }
+  reportUnsavedWork("tasks", () => (state.draft.trim() !== "" || state.startFiles.length > 0 ? ["draft"] : []));
 
   const setText = (key: string, text: string) => updateDraft(key, { text });
   const rowFilesOf = (key: string) => rowAttachments(textOf(key), filesOf(key));
@@ -253,24 +263,30 @@ export function TasksView(props: TasksViewProps) {
     };
     const port = props.files;
     if (!port || !filesAccepted()) return fallback();
+    const added = withoutUploadingFiles(
+      files,
+      untrack(() => pendingImagesOf(key)),
+    );
+    if (!added.length) return;
     const current = generation;
     const serverId = untrack(() => props.serverId);
     const previews = pastePreviewTracker(key, setPastePreviews);
     try {
       const imported = await importPastedFiles(
-        files,
+        added,
         () => filesOf(key).length,
         (data) => port.import(data, serverId),
         previews.onAccepted,
+        port.limit(),
       );
       if (current !== generation || (key !== START_FILES && !taskOf(key))) {
         discardFiles(imported, serverId);
         return;
       }
-      const accepted = imported.slice(0, Math.max(0, INPUT_LIMITS.attachments - filesOf(key).length));
+      const accepted = imported.slice(0, Math.max(0, port.limit() - filesOf(key).length));
       discardFiles(imported.slice(accepted.length), serverId);
       if (accepted.length < imported.length)
-        actionToast.error(currentText().t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.attachments }));
+        actionToast.error(currentText().t("composer.error.attachmentLimit", { limit: port.limit() }));
       if (!accepted.length) return fallback();
       updateDraft(key, { attachments: [...filesOf(key), ...accepted] });
       const references = accepted.map((file) => serializeAttachmentReference(file.name, file.id)).join(" ");
@@ -478,11 +494,9 @@ export function TasksView(props: TasksViewProps) {
         if (draft.pending?.id === start.task.id) draft.pending = null;
         if (draft.took?.taskId === start.task.id) draft.took = null;
         if (draft.selectedId === start.task.id) draft.selectedId = null;
-        if (!draft.draft.trim()) {
-          draft.draft = start.text;
-          draft.agentId = start.task.agentId;
-          draft.focusRequest += 1;
-        }
+        draft.draft = draft.draft.trim() ? `${start.text}\n\n${draft.draft}` : start.text;
+        draft.agentId = start.task.agentId;
+        draft.focusRequest += 1;
         draft.startError = errorMessage(error, t("conversation.tasks.error.start"));
       });
       returnStartFiles(start.attachments);
@@ -649,6 +663,7 @@ export function TasksView(props: TasksViewProps) {
       const taskId = state.selectedId;
       return taskId && !taskId.startsWith("pending:") ? taskId : null;
     },
+    taskDraft: textOf,
     appendTaskTranscript: (taskId, text) => {
       setText(taskId, appendVoiceTranscript(textOf(taskId), text));
       setState((draft) => {
@@ -688,6 +703,10 @@ export function TasksView(props: TasksViewProps) {
       get modelProgress() {
         return adapter.modelProgress;
       },
+      get stopNotice() {
+        return adapter.stopNoticeFor(undefined);
+      },
+      onDismissStopNotice: adapter.onDismissStopNotice,
       onStart: adapter.onStart,
       onCancel: adapter.onCancel,
       onFinish: adapter.onFinish,
@@ -714,6 +733,10 @@ export function TasksView(props: TasksViewProps) {
       get modelProgress() {
         return adapter.modelProgress;
       },
+      get stopNotice() {
+        return adapter.stopNoticeFor(taskId);
+      },
+      onDismissStopNotice: adapter.onDismissStopNotice,
       onStart: () => adapter.startTask(taskId),
       onCancel: adapter.onCancel,
       onFinish: adapter.onFinish,
@@ -734,6 +757,7 @@ export function TasksView(props: TasksViewProps) {
         draft.took = null;
         draft.agentId = "";
       });
+      setPastePreviews([]);
       listRequests.clear();
       readRequests.clear();
       untrack(() => loadLists(props.agents.map((agent) => agent.id)));
@@ -794,18 +818,28 @@ export function TasksView(props: TasksViewProps) {
       return current && !current.id.startsWith("pending:") ? current : null;
     };
     const owner = () => agentOf(task()?.agentId ?? "");
-    const convertedMessages = createMemo(() => {
-      const conversation = state.conversations[taskId];
-      const shown = conversation?.messages.filter((message) => message.questionPrompt?.resolution !== null);
-      return shown ? toAgentMessages(shown, task()?.agentId) : [];
-    });
+    const visibleMessages = createMemo(
+      () =>
+        state.conversations[taskId]?.messages.filter((message) => message.questionPrompt?.resolution !== null) ?? [],
+    );
+    const convertedMessages = createProjectedAgentMessages(visibleMessages, () => task()?.agentId);
     const messages = createProjection<AgentMessage[]>(() => convertedMessages(), [], { key: "id" });
     const streamHeld = createTurnStreamHold(() => hosted()?.activeTurnId);
     const showAcpNotes = useShowAcpNotes();
-    const shownMessages = createMemo(() =>
-      props.responseStyle === "natural"
-        ? naturalThreadRows(messages, (owner() ?? props.agents[0])?.provider, streamHeld, showAcpNotes())
-        : classicThreadRows(messages, (owner() ?? props.agents[0])?.provider),
+    const answerTexts = createTurnAnswers(() => messages);
+    const shownMessages = createMemo(
+      () =>
+        props.responseStyle === "natural"
+          ? naturalThreadRows(
+              messages,
+              (owner() ?? props.agents[0])?.provider,
+              streamHeld,
+              showAcpNotes(),
+              false,
+              answerTexts,
+            )
+          : classicThreadRows(messages, (owner() ?? props.agents[0])?.provider, false, answerTexts),
+      { equals: sameList },
     );
     const questionCard = createThreadQuestionCard({
       agents: () => props.agents,

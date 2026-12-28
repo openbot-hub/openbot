@@ -23,7 +23,9 @@ import {
   reconcileQueuesWithRuntimeWork,
   workOutsideMainChat,
 } from "@openbot/team-client/dynamic-island-coordinator";
+import { routinePausedAlert } from "@openbot/team-client/routine-failure-text";
 import { approvalIsCut } from "@openbot/team-client/runtime-attention";
+import { shownTurnProgress } from "@openbot/team-client/turn-progress";
 import { classifyFailure, type NotificationMetadata } from "@openbot/telemetry";
 import { toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
@@ -45,11 +47,16 @@ import { useChannels } from "../channels/channels-context";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { useConversation } from "../conversation/conversation-context";
 import { useConversationController } from "../conversation/conversation-controller-context";
-import { agentConversationKey, composerDraftKey, promptRequestKey } from "../conversation/conversation-keys";
+import {
+  agentConversationKey,
+  composerDraftKey,
+  promptRequestKey,
+  typedPromptAnswersRequest,
+} from "../conversation/conversation-keys";
 import { latestIncomingConversationMessage } from "../conversation/conversation-read-state";
 import { createPromptSuggestionTracker } from "../conversation/prompt-suggestions";
 import { noteSocialFollowReplyCompleted } from "../conversation/social-follow-prompt";
-import { appendTurnStepLine } from "../conversation/turn-step-lines";
+import { appendTurnStepLine, withRunningTurnSteps } from "../conversation/turn-step-lines";
 import { serverCanManageMcp } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { appSettingLinkTarget } from "../settings/setting-link-targets";
@@ -74,12 +81,12 @@ import { createAgentEventSounds } from "./agent-event-sounds";
 import {
   attentionAgentId,
   attentionEventKey,
-  attentionKey,
   keepEqualList,
   keepEqualRecord,
   reconcileAttentionApprovals,
   reconcileAttentionPrompts,
   sameData,
+  silentTurnsById,
   withListedPrompts,
   withoutAttention,
 } from "./agent-runtime-snapshot";
@@ -87,6 +94,14 @@ import { useAgents } from "./agents-context";
 import { agentsPort } from "./agents-port";
 import { showMcpStartFailureToast } from "./mcp-start-failure-toast";
 import { showModelSwitchErrorToast } from "./model-switch-error-toast";
+
+const DEFERRED_FLUSH_EVENTS: ReadonlySet<AgentEvent["type"]> = new Set([
+  "conversation-delta",
+  "agent-task-conversation-delta",
+  "turn-progress",
+  "agent-task-step",
+  "running-turn-steps",
+]);
 
 const agentBackdropPage = {
   title: (message: ConversationMessage) => message.text,
@@ -153,18 +168,21 @@ export function AgentEventBridge() {
     setTurnStepLines,
     setFailedTurns,
     setUsageLimits,
+    setSilentTurns,
     setSubagentTurns,
     setBackgroundWork,
     setUsageLimitedModels,
     setFailedModels,
     setAgentFailedModels,
     setAgentsWithPoolRoom,
+    setAgentsWaitingForBackup,
     setWorkingAgentIds,
     setWorkElsewhere,
     setWaitedUsageLimits,
     setContextStates,
     setThreadContextStates,
     setQueues,
+    pendingPrompts,
     setPendingPrompts,
     setPresentedPromptResolutions,
     submittedPromptRequests,
@@ -208,10 +226,11 @@ export function AgentEventBridge() {
 
   function handleAgentEvent(event: AgentEvent) {
     if (
-      event.type !== "conversation-delta" &&
-      event.type !== "turn-progress" &&
-      event.type !== "agent-task-step" &&
-      event.type !== "agent-task-conversation-delta"
+      event.type === "conversation" ||
+      event.type === "conversation-page" ||
+      event.type === "conversation-invalidated" ||
+      event.type === "turn-started" ||
+      event.type === "turn-completed"
     ) {
       flushConversationDeltas();
     }
@@ -284,16 +303,7 @@ export function AgentEventBridge() {
         }
         return;
       case "conversation-invalidated":
-        {
-          const request = ++readRefresh;
-          const serverId = activeServerId();
-          void agentsPort()
-            .agent.listConversationReads()
-            .then((reads) => {
-              if (request === readRefresh && serverId === activeServerId()) applyConversationReads(reads);
-            })
-            .catch(() => undefined);
-        }
+        void reloadSyncedCollection(activeServerId(), CONVERSATION_READS_SYNC_COLLECTION.name);
         return;
       case "conversation-delta":
         applyConversationDelta(event);
@@ -305,14 +315,16 @@ export function AgentEventBridge() {
           );
         return;
       case "turn-progress": {
-        const detail = cleanAgentMessageText(event.detail);
+        const shown = shownTurnProgress(event);
+        const detail = cleanAgentMessageText(shown.detail);
         setTurnProgress((current) => {
           const progress = current[event.agentId];
           if (
             progress?.turnId === event.turnId &&
             progress.detail === detail &&
             progress.running === (event.running ? true : undefined) &&
-            progress.activity === (event.activity || undefined) &&
+            progress.activity === (shown.activity || undefined) &&
+            progress.openCount === shown.openCount &&
             sameData(progress.retry, event.retry)
           ) {
             return;
@@ -321,11 +333,22 @@ export function AgentEventBridge() {
             turnId: event.turnId,
             detail,
             ...(event.running ? { running: true } : {}),
-            ...(event.activity ? { activity: event.activity } : {}),
+            ...(shown.activity ? { activity: shown.activity } : {}),
+            ...(shown.openCount ? { openCount: shown.openCount } : {}),
             ...(event.retry ? { retry: event.retry } : {}),
           };
         });
-        setTurnStepLines((current) => appendTurnStepLine(current, event.turnId, detail, event.error));
+        setTurnStepLines((current) =>
+          appendTurnStepLine(
+            current,
+            event.turnId,
+            cleanAgentMessageText(event.detail),
+            event.error,
+            undefined,
+            undefined,
+            event.callId,
+          ),
+        );
         return;
       }
       case "queue-changed":
@@ -345,11 +368,14 @@ export function AgentEventBridge() {
         );
         return;
       case "agent-task-step": {
-        const { turnId, step, error } = event;
+        const { turnId, step, error, callId } = event;
         const detail = cleanAgentMessageText(event.detail);
-        setTurnStepLines((current) => appendTurnStepLine(current, turnId, detail, error, Date.now(), step));
+        setTurnStepLines((current) => appendTurnStepLine(current, turnId, detail, error, Date.now(), step, callId));
         return;
       }
+      case "running-turn-steps":
+        setTurnStepLines((current) => withRunningTurnSteps(current, event));
+        return;
       case "agent-tasks-changed":
       case "agent-task-conversation":
       case "agent-task-conversation-delta":
@@ -383,7 +409,6 @@ export function AgentEventBridge() {
         return;
       case "turn-completed": {
         completedTurnByAgent.set(event.agentId, event.turnId);
-        if (promptListRead !== "idle") endedDuringPromptListRead.add(`turn:${event.turnId}`);
         const bannerKey = composerDraftKey({ agentId: event.agentId, serverId: activeServerId() });
         errorBanners.clearAtTurnEnd(
           bannerKey,
@@ -414,21 +439,6 @@ export function AgentEventBridge() {
           if (!snapshot) return current;
           const next = queueAfterTurnCompleted(snapshot, event.turnId);
           return next === snapshot ? current : { ...current, [event.agentId]: next };
-        });
-        setPendingPrompts((current) => {
-          const key = attentionKey(event.agentId, event.threadId);
-          const pending = current[key];
-          const submittedRequestKey = submittedPromptRequests()[event.agentId];
-          if (
-            pending?.type === "browser-takeover-requested" ||
-            (pending?.type === "prompt" &&
-              (pending.detached ||
-                activeServerId() !== LOCAL_SERVER_ID ||
-                promptRequestKey(pending.turnId, pending.requestId) === submittedRequestKey))
-          ) {
-            return current;
-          }
-          return pending ? withoutAttention(current, (candidate) => attentionEventKey(candidate) === key) : current;
         });
         setApprovals((current) =>
           current.filter(
@@ -465,7 +475,8 @@ export function AgentEventBridge() {
         return;
       case "agent-input-resolved":
         if (event.kind === "prompt") {
-          if (promptListRead !== "idle") endedDuringPromptListRead.add(`request:${event.requestId}`);
+          if (promptListRead !== "idle") endedDuringPromptListRead.add(String(event.requestId));
+          settleTypedAnswers((request) => request.requestId === String(event.requestId));
           setPendingPrompts((current) =>
             withoutAttention(
               current,
@@ -499,6 +510,13 @@ export function AgentEventBridge() {
             ? t("notification.subagentFailedFor", { task: event.title })
             : t("notification.subagentFailed"),
         });
+        return;
+      }
+      case "routine-paused": {
+        const agent = agentList().find((candidate) => candidate.id === event.agentId);
+        if (!agent?.notifications || soundLevel(event.agentId) === "nothing" || platform.secondaryWindow) return;
+        if (!platform.appFocused() || isAgentChatOpen(event.agentId)) return;
+        toast.error(agent.name, { description: routinePausedAlert(currentText().t, event.name, event.reason) });
         return;
       }
       case "model-switch-error": {
@@ -581,6 +599,7 @@ export function AgentEventBridge() {
         };
         if (event.code === "mcp_server_not_started") {
           showMcpStartFailureToast(activeServerId(), toastKey, {
+            message: event.message,
             ...(serverCanManageMcp(activeServer()) && mcpFailureFixableInMarketplace(event.message)
               ? {
                   action: {
@@ -617,6 +636,19 @@ export function AgentEventBridge() {
       });
   }
 
+  function settleTypedAnswers(settled: (request: { promptKey: string; requestId: string }) => boolean): void {
+    const serverId = activeServerId();
+    conversationController.settleTypedPromptAnswers((key) => {
+      const request = typedPromptAnswersRequest(key);
+      return request?.serverId === serverId && settled(request);
+    });
+  }
+
+  function settleAnswersNotIn(open: readonly { turnId: string; requestId: string | number }[]): void {
+    const openKeys = new Set(open.map((prompt) => promptRequestKey(prompt.turnId, prompt.requestId)));
+    settleTypedAnswers((request) => !openKeys.has(request.promptKey));
+  }
+
   function readListedPrompts(): void {
     if (promptListRead !== "idle") {
       promptListRead = "again";
@@ -627,21 +659,20 @@ export function AgentEventBridge() {
     askedDuringPromptListRead.clear();
     const scope = promptListScope;
     const serverId = activeServerId();
-    const local = serverId === LOCAL_SERVER_ID;
     void agentsPort()
       .agent.listPendingPrompts(serverId)
       .then((prompts) => {
         if (scope !== promptListScope || serverId !== activeServerId()) return;
-        const open = prompts.filter(
-          (prompt) =>
-            !endedDuringPromptListRead.has(`request:${prompt.requestId}`) &&
-            (!local || prompt.detached === true || !endedDuringPromptListRead.has(`turn:${prompt.turnId}`)),
-        );
+        const open = prompts.filter((prompt) => !endedDuringPromptListRead.has(String(prompt.requestId)));
         flush(() =>
           setPendingPrompts((pending) =>
             withListedPrompts(pending, open, submittedPromptRequests(), askedDuringPromptListRead),
           ),
         );
+        settleAnswersNotIn([
+          ...open,
+          ...Object.values(pendingPrompts()).flatMap((pending) => (pending?.type === "prompt" ? [pending] : [])),
+        ]);
       })
       .catch(() => undefined)
       .finally(() => {
@@ -693,6 +724,9 @@ export function AgentEventBridge() {
     setFailedModels((current) => keepEqualList(current, [...(snapshot.failedModels ?? [])]));
     setAgentFailedModels((current) => keepEqualList(current, [...(snapshot.agentFailedModels ?? [])]));
     setAgentsWithPoolRoom((current) => keepEqualList(current, [...(snapshot.agentsWithPoolRoom ?? [])]));
+    const silentTurns = snapshot.silentTurns && silentTurnsById(snapshot.silentTurns);
+    setSilentTurns((current) => (current && silentTurns ? keepEqualRecord(current, silentTurns) : silentTurns));
+    setAgentsWaitingForBackup((current) => keepEqualList(current, [...(snapshot.agentsWaitingForBackup ?? [])]));
     setSubagentTurns((current) =>
       keepEqualRecord(
         current,
@@ -721,7 +755,8 @@ export function AgentEventBridge() {
       ),
     );
     setPendingPrompts((current) => reconcileAttentionPrompts(current, snapshot, submittedPromptRequests()));
-    if (!snapshot.attentionComplete) readListedPrompts();
+    if (snapshot.attentionComplete) settleAnswersNotIn(snapshot.pendingPrompts);
+    else readListedPrompts();
     setApprovalsComplete(snapshot.attentionComplete);
     setApprovals((current) => {
       const next = reconcileAttentionApprovals(current, snapshot);
@@ -789,6 +824,10 @@ export function AgentEventBridge() {
       rendererPerfCount(`agent.event ${event.type}`);
       if (event.type === "channels-changed") {
         void channels.changed(event.channelId);
+        return;
+      }
+      if (DEFERRED_FLUSH_EVENTS.has(event.type)) {
+        handleAgentEvent(event);
         return;
       }
       flush(() => handleAgentEvent(event));

@@ -1,5 +1,5 @@
 import type { MessagingPlatform } from "@openbot/contracts/ipc";
-import { isNoUpdateAnswer } from "../agent/routine-quiet-runs";
+import { isNoUpdateAnswer, mayBecomeNoUpdateAnswer } from "../agent/routine-quiet-runs";
 import { memoryPromptLine } from "../memory-store";
 
 export interface MessagingContextMessage {
@@ -25,7 +25,6 @@ export interface MessagingPromptInput {
   text: string;
   context: readonly MessagingContextMessage[];
   replyTo: MessagingContextMessage | null;
-  skippedFiles: readonly string[];
   memories: readonly { id: string; text: string }[];
   guidanceRead: boolean;
 }
@@ -58,6 +57,11 @@ export type ExternalChatReader = "owner" | "others" | "contact-as-owner";
 export function isQuietLine(text: string): boolean {
   const line = text.trim().replace(/^[`*_"']+|[`*_"'.]+$/g, "");
   return line === QUIET_ANSWER || isNoUpdateAnswer(line);
+}
+
+export function mayBecomeQuietLine(text: string): boolean {
+  const line = text.trim().replace(/^[`*_"']+/, "");
+  return QUIET_ANSWER.startsWith(line) || mayBecomeNoUpdateAnswer(line) || isQuietLine(line);
 }
 
 const CONTEXT_MESSAGES = 30;
@@ -122,7 +126,6 @@ export function messagingPromptText(input: MessagingPromptInput): string {
         : `This message mentions you: answer it. Do not answer ${QUIET_ANSWER}.`,
     );
   lines.push("--- message ---", input.text || "(The message has no text.)");
-  if (input.skippedFiles.length) lines.push(`Files that were not given to you: ${input.skippedFiles.join(", ")}.`);
   return lines.filter((line) => line !== null).join("\n");
 }
 

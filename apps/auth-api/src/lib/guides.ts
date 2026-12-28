@@ -21,6 +21,15 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
   imageLayout: "headline",
   articles: publishedFirst([
     {
+      slug: "server-links",
+      title: "Server Links: Let Agents on Different OpenBot Servers Work Together",
+      description:
+        "Link two of your OpenBot servers so their agents can send each other tasks and files. Set up Server Links, run a first task and control access.",
+      publishedAt: "2026-12-28",
+      author: NEWS_AUTHOR,
+      imageHeadline: { topic: "SERVER LINKS", lines: ["Agents across", "your servers."] },
+    },
+    {
       slug: "ai-agents-for-content-creation",
       title: "Build a Content Research Team With Codex, Claude, and Grok",
       description:

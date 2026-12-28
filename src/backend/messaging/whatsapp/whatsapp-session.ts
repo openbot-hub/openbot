@@ -28,6 +28,7 @@ import {
   type WAVersion,
 } from "@openbot/whatsapp/baileys";
 import { Effect } from "effect";
+import { rememberNewestEntry } from "../../remember-newest";
 import {
   MessagingAdapterError,
   WhatsAppFailureSend,
@@ -122,6 +123,7 @@ const NO_LID_TTL_MS = 10 * 60_000;
 const CHAT_MEMORY_LIMIT = 1_000;
 const SEND_ATTEMPTS = 3;
 const NO_DEVICE_LIST = "no_device_list";
+const NO_ACCOUNT = "no_account";
 const CHAT_PACING_MS = 1_000;
 const ECHO_TTL_MS = 20 * 60_000;
 const ECHO_LIMIT = 5_000;
@@ -229,16 +231,8 @@ export class WhatsAppSession {
     return this.#state;
   }
 
-  get openedAt(): number {
-    return this.#openedAt;
-  }
-
   upsertWindow(): WhatsAppUpsertWindow {
     return { openedAt: this.#openedAt, synced: this.#historySentAtOpen, now: this.#now() };
-  }
-
-  get store(): WhatsAppAuthStore {
-    return this.#store;
   }
 
   socket(): WhatsAppSocket | null {
@@ -311,7 +305,13 @@ export class WhatsAppSession {
     this.#started = false;
     if (socket)
       yield* Effect.tryPromise({ try: () => socket.logout(), catch: (cause) => cause }).pipe(
-        Effect.catch(() => Effect.void),
+        Effect.catch((error) =>
+          Effect.sync(() =>
+            logger.warn("WhatsApp could not log out.", {
+              reason: fixedText(error instanceof Error ? error.message : undefined),
+            }),
+          ),
+        ),
       );
     this.#dropSocket();
     this.#setState("stopped");
@@ -682,10 +682,14 @@ export class WhatsAppSession {
         if (typeof result === "object" && result.error)
           throw attempt > 1 ? new Error("not_confirmed") : new WhatsAppRefusedError(result.error);
         if (sent.message) this.#store.putOutbound(sent.key.id, sent.message);
-        if (isPnUser(jid)) remember(this.#postChats, messageId, address);
+        if (isPnUser(jid)) rememberNewestEntry(this.#postChats, messageId, address, CHAT_MEMORY_LIMIT);
         if (result === "timeout" && needsConfirmation) throw new WhatsAppPostUnconfirmed(sent.key.id);
         return sent;
       } catch (error) {
+        if (error instanceof Error && error.message === NO_ACCOUNT) {
+          logger.warn("A WhatsApp post was not sent: the number has no WhatsApp account.");
+          throw stopped(attempt > 1 ? "not_confirmed" : NO_ACCOUNT);
+        }
         if (!(error instanceof Error) || error.message !== NO_DEVICE_LIST) throw error;
         logger.warn("A WhatsApp post was not sent: WhatsApp gave no device list.");
         throw attempt > 1 ? new Error("not_confirmed") : new WhatsAppNoDeviceList();
@@ -712,7 +716,7 @@ export class WhatsAppSession {
       }),
     ]).finally(() => clearTimeout(timer));
     if (lid) return lid;
-    if (lid === null) remember(this.#noLid, jid, this.#now());
+    if (lid === null) rememberNewestEntry(this.#noLid, jid, this.#now(), CHAT_MEMORY_LIMIT);
     else logger.warn("WhatsApp: no LID for a contact in time; the post goes to the phone number.");
     return jid;
   }
@@ -777,13 +781,6 @@ function onAddress(content: AnyMessageContent, jid: string, address: string): An
   if ("react" in content && content.react.key)
     return { ...content, react: { ...content.react, key: onKey(content.react.key, jid, address) } };
   return content;
-}
-
-function remember<V>(memory: Map<string, V>, key: string, value: V): void {
-  memory.delete(key);
-  memory.set(key, value);
-  const oldest = memory.size > CHAT_MEMORY_LIMIT ? memory.keys().next().value : undefined;
-  if (oldest !== undefined) memory.delete(oldest);
 }
 
 function onKey<K extends WAMessageKey>(key: K, jid: string, address: string): K {

@@ -1,5 +1,6 @@
 import type {
   AgentAdminSettings,
+  AgentAutoContinueSettings,
   AgentBackupModelSettings,
   AgentBackupModels,
   AgentBuiltinMemorySettings,
@@ -15,6 +16,7 @@ import type {
   UpdateAgentInput,
 } from "@openbot/contracts/ipc";
 import { AGENT_ADMIN_CAPABILITY } from "@openbot/contracts/team-protocol/agent-admin-v1";
+import { AGENT_AUTO_CONTINUE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-auto-continue-v1";
 import { AGENT_BACKUP_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-backup-models-v1";
 import { AGENT_BUILTIN_MEMORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-builtin-memory-v1";
 import { AGENT_FAST_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
@@ -22,9 +24,12 @@ import { AGENT_HOST_SETTINGS_CAPABILITY } from "@openbot/contracts/team-protocol
 import { AGENT_NEW_CHAT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-new-chat-v1";
 import { AGENT_PLAN_CARD_CAPABILITY } from "@openbot/contracts/team-protocol/agent-plan-card-v1";
 import { AGENT_SPEED_CAPABILITY } from "@openbot/contracts/team-protocol/agent-speed-v1";
+import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
+import type { BackupModelCalls } from "@openbot/team-client/backup-model-copies";
+import type { AgentProfile } from "@openbot/ui/data";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
-import { serverCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
+import { remoteAdminServer, serverCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
 import { type AgentsPort, agentsPort } from "./agents-port";
 
 export type RemoteAgentAdminCalls = Pick<
@@ -39,6 +44,8 @@ export type RemoteAgentAdminCalls = Pick<
   | "updateAgentNewChat"
   | "getAgentPlanCard"
   | "updateAgentPlanCard"
+  | "getAgentAutoContinue"
+  | "updateAgentAutoContinue"
   | "getAgentBuiltinMemory"
   | "updateAgentBuiltinMemory"
   | "getAgentFastMode"
@@ -60,6 +67,7 @@ interface CachedAgentAdmin {
   backupModels?: AgentBackupModelSettings;
   newChat?: AgentNewChatSettings;
   planCard?: AgentPlanCardSettings;
+  autoContinue?: AgentAutoContinueSettings;
   builtinMemory?: AgentBuiltinMemorySettings;
   fastMode?: AgentFastModeSettings;
 }
@@ -76,6 +84,7 @@ interface RemoteAdminSelection {
   backup: boolean;
   newChat: boolean;
   planCard: boolean;
+  autoContinue: boolean;
   builtinMemory: boolean;
   fastMode: boolean;
 }
@@ -93,6 +102,7 @@ function sameSelection(left: RemoteAdminSelection | null, right: RemoteAdminSele
     left.backup === right.backup &&
     left.newChat === right.newChat &&
     left.planCard === right.planCard &&
+    left.autoContinue === right.autoContinue &&
     left.builtinMemory === right.builtinMemory &&
     left.fastMode === right.fastMode
   );
@@ -105,6 +115,8 @@ function sameJson(left: unknown, right: unknown): boolean {
 export function createRemoteAgentAdmin(
   target: () => { server: ServerSummary; agentId: string; updatedAt?: string | null } | null,
   calls: () => RemoteAgentAdminCalls = () => agentsPort().agent,
+  readAccounts: AgentsPort["providerAdmin"]["accounts"] = (reload, serverId) =>
+    agentsPort().providerAdmin.accounts(reload, serverId),
 ) {
   const cache = new Map<string, CachedAgentAdmin>();
   const [cacheRevision, setCacheRevision] = createSignal(0);
@@ -127,6 +139,7 @@ export function createRemoteAgentAdmin(
         backup: serverCanAdminister(server, AGENT_BACKUP_MODELS_CAPABILITY),
         newChat: serverCanAdminister(server, AGENT_NEW_CHAT_CAPABILITY),
         planCard: serverCanAdminister(server, AGENT_PLAN_CARD_CAPABILITY),
+        autoContinue: serverCanAdminister(server, AGENT_AUTO_CONTINUE_CAPABILITY),
         builtinMemory: serverCanAdminister(server, AGENT_BUILTIN_MEMORY_CAPABILITY),
         fastMode: serverHasFastMode(server),
       };
@@ -185,6 +198,7 @@ export function createRemoteAgentAdmin(
   let backupReadGeneration = 0;
   let newChatReadGeneration = 0;
   let planCardReadGeneration = 0;
+  let autoContinueReadGeneration = 0;
   let builtinMemoryReadGeneration = 0;
   let fastModeReadGeneration = 0;
 
@@ -218,6 +232,7 @@ export function createRemoteAgentAdmin(
     const backupGen = ++backupReadGeneration;
     const newChatGen = ++newChatReadGeneration;
     const planCardGen = ++planCardReadGeneration;
+    const autoContinueGen = ++autoContinueReadGeneration;
     const builtinMemoryGen = ++builtinMemoryReadGeneration;
     const fastModeGen = ++fastModeReadGeneration;
 
@@ -226,10 +241,20 @@ export function createRemoteAgentAdmin(
     const needBackup = current.backup && !(versionMatches && cached.backupModels !== undefined);
     const needNewChat = current.newChat;
     const needPlanCard = current.planCard;
+    const needAutoContinue = current.autoContinue;
     const needBuiltinMemory = current.builtinMemory && !(versionMatches && cached.builtinMemory !== undefined);
     const needFastMode = current.fastMode && !(versionMatches && cached.fastMode !== undefined);
 
-    if (!needAdmin && !needHost && !needBackup && !needNewChat && !needPlanCard && !needBuiltinMemory && !needFastMode)
+    if (
+      !needAdmin &&
+      !needHost &&
+      !needBackup &&
+      !needNewChat &&
+      !needPlanCard &&
+      !needAutoContinue &&
+      !needBuiltinMemory &&
+      !needFastMode
+    )
       return;
 
     const settled = <T>(promise: Promise<T> | null): Promise<T | null> =>
@@ -241,9 +266,10 @@ export function createRemoteAgentAdmin(
       settled(needBackup ? api.getAgentBackupModels(agentId, serverId) : null),
       settled(needNewChat ? api.getAgentNewChat(agentId, serverId) : null),
       settled(needPlanCard ? api.getAgentPlanCard(agentId, serverId) : null),
+      settled(needAutoContinue ? api.getAgentAutoContinue(agentId, serverId) : null),
       settled(needBuiltinMemory ? api.getAgentBuiltinMemory(agentId, serverId) : null),
       settled(needFastMode ? api.getAgentFastMode(agentId, serverId) : null),
-    ]).then(([settings, hostSettings, backupModels, newChat, planCard, builtinMemory, fastMode]) => {
+    ]).then(([settings, hostSettings, backupModels, newChat, planCard, autoContinue, builtinMemory, fastMode]) => {
       if (generation !== readGeneration) return;
       const prior = cache.get(requestKey);
       const sameConnection = prior !== undefined && prior.connectionKey === connectionKey;
@@ -279,6 +305,10 @@ export function createRemoteAgentAdmin(
       if (planCard !== null && planCardGen === planCardReadGeneration) {
         if (!sameJson(entry.planCard, planCard)) changed = true;
         entry.planCard = planCard;
+      }
+      if (autoContinue !== null && autoContinueGen === autoContinueReadGeneration) {
+        if (!sameJson(entry.autoContinue, autoContinue)) changed = true;
+        entry.autoContinue = autoContinue;
       }
       if (builtinMemory !== null && builtinMemoryGen === builtinMemoryReadGeneration) {
         if (!sameJson(entry.builtinMemory, builtinMemory)) changed = true;
@@ -318,6 +348,21 @@ export function createRemoteAgentAdmin(
       if (selection()?.requestKey === JSON.stringify([server.id, agentId])) backupReadGeneration += 1;
       updateCachedField(server.id, agentId, "backupModels", settings);
     },
+    backupModelCalls(): BackupModelCalls | undefined {
+      const server = target()?.server;
+      if (!server || !serverCanAdminister(server, AGENT_BACKUP_MODELS_CAPABILITY)) return undefined;
+      const api = calls();
+      const accountsServer = remoteAdminServer(server, PROVIDER_ACCOUNTS_CAPABILITY);
+      return {
+        ...(accountsServer ? { accounts: () => readAccounts(["accounts"], accountsServer.id) } : {}),
+        read: (agentId) => api.getAgentBackupModels(agentId, server.id),
+        write: async (agentId, backupModels) => {
+          const settings = await api.updateAgentBackupModels({ agentId, backupModels }, server.id);
+          if (cache.has(JSON.stringify([server.id, agentId])))
+            updateCachedField(server.id, agentId, "backupModels", settings);
+        },
+      };
+    },
     allowNewChat: (): boolean | undefined => (selection()?.newChat ? activeEntry()?.newChat?.allowNewChat : undefined),
     async updateNewChat(agentId: string, allowNewChat: boolean): Promise<void> {
       const server = target()?.server;
@@ -336,6 +381,16 @@ export function createRemoteAgentAdmin(
       const settings = await calls().updateAgentPlanCard({ agentId, quickAcknowledgement }, server.id);
       if (selection()?.requestKey === JSON.stringify([server.id, agentId])) planCardReadGeneration += 1;
       updateCachedField(server.id, agentId, "planCard", settings);
+    },
+    autoContinue: (): boolean | undefined =>
+      selection()?.autoContinue ? activeEntry()?.autoContinue?.autoContinue : undefined,
+    async updateAutoContinue(agentId: string, autoContinue: boolean): Promise<void> {
+      const server = target()?.server;
+      if (server?.kind !== "remote" || !serverCanAdminister(server, AGENT_AUTO_CONTINUE_CAPABILITY))
+        throw new Error(currentText().t("agent.error.adminOnly"));
+      const settings = await calls().updateAgentAutoContinue({ agentId, autoContinue }, server.id);
+      if (selection()?.requestKey === JSON.stringify([server.id, agentId])) autoContinueReadGeneration += 1;
+      updateCachedField(server.id, agentId, "autoContinue", settings);
     },
     memory: (): boolean | undefined => (selection()?.builtinMemory ? activeEntry()?.builtinMemory?.memory : undefined),
     async updateBuiltinMemory(agentId: string, memory: boolean): Promise<void> {
@@ -383,6 +438,7 @@ export async function updateRemoteAgent(
     | "updateBackupModels"
     | "updateNewChat"
     | "updatePlanCard"
+    | "updateAutoContinue"
     | "updateBuiltinMemory"
     | "updateFastMode"
   >,
@@ -397,6 +453,7 @@ export async function updateRemoteAgent(
     backupModels,
     allowNewChat,
     quickAcknowledgement,
+    autoContinue,
     memory,
     fastMode,
     ultrafast,
@@ -417,12 +474,42 @@ export async function updateRemoteAgent(
   if (backupModels !== undefined) await admin.updateBackupModels(agentId, backupModels);
   if (allowNewChat !== undefined) await admin.updateNewChat(agentId, allowNewChat);
   if (quickAcknowledgement !== undefined) await admin.updatePlanCard(agentId, quickAcknowledgement);
+  if (autoContinue !== undefined) await admin.updateAutoContinue(agentId, autoContinue);
   if (memory !== undefined) await admin.updateBuiltinMemory(agentId, memory);
   if (fastMode !== undefined) await admin.updateFastMode(agentId, fastMode, ultrafast === true);
   if (Object.keys(fields).length) await updateProfile({ agentId, ...fields });
 }
 
 export type RemoteAgentAdmin = ReturnType<typeof createRemoteAgentAdmin>;
+
+export function agentWithAdminSettings(agent: AgentProfile, admin: RemoteAgentAdmin): AgentProfile {
+  const settings = admin.settings();
+  const allowAutomation = admin.automation();
+  const busyMessageMode = admin.busyMessageMode();
+  const backupModels = admin.backupModels();
+  const usageLimitReturn = admin.usageLimitReturn();
+  const quickAcknowledgement = admin.quickAcknowledgement();
+  const autoContinue = admin.autoContinue();
+  const memory = admin.memory();
+  const fastMode = admin.fastMode();
+  const ultrafast = admin.ultrafast();
+  const computerUse = admin.computerUse();
+  const allowNewChat = admin.allowNewChat();
+  return {
+    ...agent,
+    ...(settings ? { access: settings.access } : {}),
+    ...(allowAutomation === undefined ? {} : { allowAutomation }),
+    ...(busyMessageMode ? { busyMessageMode } : {}),
+    ...(backupModels ? { backupModels } : {}),
+    ...(usageLimitReturn ? { usageLimitReturn } : {}),
+    ...(quickAcknowledgement === undefined ? {} : { quickAcknowledgement }),
+    ...(autoContinue === undefined ? {} : { autoContinue }),
+    ...(memory === undefined ? {} : { memory }),
+    ...(typeof fastMode === "boolean" ? { fastMode, ultrafast } : {}),
+    ...(computerUse === undefined ? {} : { computerUse }),
+    ...(allowNewChat === undefined ? {} : { allowNewChat }),
+  };
+}
 
 function serverHasFastMode(server: Parameters<typeof serverSupportsCapability>[0]): boolean {
   return (

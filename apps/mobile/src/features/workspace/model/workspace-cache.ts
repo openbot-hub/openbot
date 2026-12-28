@@ -269,7 +269,9 @@ function decodeWorkspaceFields(value: DynamicRecord) {
 }
 
 function releasedChannelPage(page: ChannelPage): ChannelPage {
-  const waits = page.waits?.filter((wait) => wait.reason !== "agent-working" && wait.reason !== "queue-held");
+  const waits = page.waits?.filter(
+    (wait) => wait.reason !== "agent-working" && wait.reason !== "queue-held" && wait.reason !== "service-silent",
+  );
   const { waits: _waits, ...rest } = page;
   return waits?.length ? { ...rest, waits } : rest;
 }
@@ -309,7 +311,7 @@ interface SavedSyncLog {
 }
 
 function sameJson(left: unknown, right: unknown): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
+  return left === right || JSON.stringify(left) === JSON.stringify(right);
 }
 
 function logName(base: string, param: string): string | null {
@@ -588,7 +590,7 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
     const handle = new File(file);
     if (!handle.exists) return null;
     try {
-      const text = handle.textSync();
+      const text = await handle.text();
       const sealed = Crypto.AESSealedData.fromCombined(text);
       const plain = await Crypto.aesDecryptAsync(sealed, key, {
         output: "bytes",
@@ -614,8 +616,8 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
   const replaceSealed = async (serverId: string | null, part: CachePart | undefined, text: string) => {
     const { file, next } = await paths(serverId, part);
     const pending = new File(next);
-    pending.writeSync(text);
-    pending.moveSync(new File(file), { overwrite: true });
+    await pending.write(text);
+    await pending.move(new File(file), { overwrite: true });
   };
   const seal = async (
     serverId: string | null,
@@ -647,7 +649,7 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
   const readPageFile = async (key: Crypto.AESEncryptionKey, serverId: string, page: PageFile, directory: string) => {
     const uri = `${directory}${pageFileName(segment(serverId), page.file)}`;
     try {
-      const sealed = Crypto.AESSealedData.fromCombined(new File(uri).bytesSync());
+      const sealed = Crypto.AESSealedData.fromCombined(await new File(uri).bytes());
       const plain = await Crypto.aesDecryptAsync(sealed, key, {
         output: "bytes",
         additionalData: await pageBinding(serverId, page),
@@ -851,17 +853,16 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
         const pending: { page: PageFile; bytes: Uint8Array }[] = [];
         for (const candidate of candidates) {
           const entryKey = `${candidate.kind}\u0000${candidate.id}`;
-          const shell = pageShell(candidate.page);
           const known = previous.get(entryKey);
-          const reuse =
-            known &&
+          let shell: string | undefined;
+          const canReuse =
+            known !== undefined &&
             sameItems(known.messages, candidate.source) &&
-            known.shell === shell &&
             known.log === candidate.log &&
             present.has(pageFileName(name, known.file)) &&
-            !retired.has(pageFileName(name, known.file))
-              ? known
-              : null;
+            !retired.has(pageFileName(name, known.file));
+          if (canReuse) shell = pageShell(candidate.page);
+          const reuse = canReuse && known.shell === shell ? known : null;
           const bytes = reuse ? null : asciiBytes(pageFileJson(candidate.page, candidate.savedLog()));
           const pageLength = reuse ? reuse.length : (bytes?.length ?? 0);
           const file = reuse ? reuse.file : Crypto.randomUUID();
@@ -869,7 +870,13 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
           length += pageLength + asciiJson(pageFile).length + 1;
           if (length > MAX_JSON_LENGTH) break;
           pageFiles.push(pageFile);
-          kept.set(entryKey, { messages: candidate.source, shell, log: candidate.log, file, length: pageLength });
+          kept.set(entryKey, {
+            messages: candidate.source,
+            shell: shell ?? pageShell(candidate.page),
+            log: candidate.log,
+            file,
+            length: pageLength,
+          });
           if (bytes !== null) pending.push({ page: pageFile, bytes });
         }
         const sealedHead = sealText(
@@ -892,7 +899,7 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
           }),
         );
         await headWritten;
-        new File(headNext).moveSync(new File(headFile), { overwrite: true });
+        await new File(headNext).move(new File(headFile), { overwrite: true });
         written.set(serverId, kept);
         const keep = new Set(pageFiles.map((page) => pageFileName(name, page.file)));
         const stale = new Set(serverFileNames(name).filter((file) => !file.startsWith(`${name}~${WORKSPACE_PART}.`)));
