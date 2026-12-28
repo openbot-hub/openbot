@@ -412,6 +412,9 @@ export const messages = {
     "Tampilkan logo dan sapaan OpenBot saat tidak ada status aktif. Pada layar berponi, arahkan kursor ke poni untuk melihatnya.",
   "settings.notch.displays.title": "Tampilkan di layar tambahan",
   "settings.notch.displays.description": "Tampilkan Dynamic Island di layar eksternal yang terhubung.",
+  "settings.notch.position.title": "Posisi",
+  "settings.notch.position.description": "Seret Dynamic Island ke mana saja di layar.",
+  "settings.notch.position.reset": "Reset",
   "settings.notch.haptics.title": "Umpan balik haptik",
   "settings.notch.haptics.description":
     "Gunakan trackpad Force Touch untuk mengonfirmasi interaksi dengan Dynamic Island.",

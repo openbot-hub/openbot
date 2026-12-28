@@ -95,6 +95,7 @@ import {
   dialog,
   globalShortcut,
   Menu,
+  type MenuItemConstructorOptions,
   Notification,
   nativeImage,
   powerMonitor,
@@ -1510,25 +1511,36 @@ export async function createApplicationServices({
         loadWindow: (window, display) => loadDynamicIslandRenderer(window, display, appVariant),
         getDisplays: () => overlayScreen.getAllDisplays(),
         getPrimaryDisplay: () => overlayScreen.getPrimaryDisplay(),
+        getCursorScreenPoint: () => overlayScreen.getCursorScreenPoint(),
         getMainWindow: windows.getMainWindow,
         getFocusedWindow: () => BrowserWindow.getFocusedWindow(),
         ensureMainWindow: windows.ensureMainWindow,
         presentMainWindow: showMainWindow,
         performHaptic: () => macHapticFeedback.performAlignment(),
-        showContextMenu: (window) =>
-          Menu.buildFromTemplate([
-            {
-              label: language.translate("menu.hideDynamicIsland"),
+        showContextMenu: (window, displayId) => {
+          const items: MenuItemConstructorOptions[] = [];
+          if (dynamicIsland?.hasCustomPosition(displayId)) {
+            items.push({
+              label: language.translate("menu.resetDynamicIslandPosition"),
               click: () =>
-                void runCauseEffect(
-                  (dynamicIsland?.hide() ?? Effect.void).pipe(
-                    Effect.andThen(
-                      setAboveAppsXWayland(app.getPath("userData"), "dynamic-island", false).pipe(Effect.ignore),
-                    ),
+                void runCauseEffect(dynamicIsland.resetPosition(displayId)).catch((error: unknown) =>
+                  logger.warn("The Dynamic Island position did not reset.", toLogValue(error)),
+                ),
+            });
+          }
+          items.push({
+            label: language.translate("menu.hideDynamicIsland"),
+            click: () =>
+              void runCauseEffect(
+                (dynamicIsland?.hide() ?? Effect.void).pipe(
+                  Effect.andThen(
+                    setAboveAppsXWayland(app.getPath("userData"), "dynamic-island", false).pipe(Effect.ignore),
                   ),
-                ).catch((error: unknown) => logger.warn("The Dynamic Island did not turn off.", toLogValue(error))),
-            },
-          ]).popup({ window }),
+                ),
+              ).catch((error: unknown) => logger.warn("The Dynamic Island did not turn off.", toLogValue(error))),
+          });
+          Menu.buildFromTemplate(items).popup({ window });
+        },
         pointerForwarding,
         topmost,
         performCriticalAction: (action) =>

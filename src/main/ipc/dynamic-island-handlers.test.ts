@@ -1,6 +1,8 @@
 import {
   type AgentDockInputRect,
+  DEFAULT_DYNAMIC_ISLAND_LAYOUT,
   type DynamicIslandAction,
+  type DynamicIslandDragInput,
   type DynamicIslandPreference,
   IDLE_DYNAMIC_ISLAND_PRESENTATION,
 } from "@openbot/contracts/ipc";
@@ -34,6 +36,7 @@ const PREFERENCE: DynamicIslandPreference = {
   heightPercent: 100,
   serverVisibility: {},
   newServersVisible: true,
+  positions: [],
 };
 
 function event(senderId: number, url = "openbot-app://app/helper.html?surface=dynamic-island") {
@@ -42,6 +45,7 @@ function event(senderId: number, url = "openbot-app://app/helper.html?surface=dy
 
 function register() {
   const regions: Array<[number, AgentDockInputRect[]]> = [];
+  const drags: Array<[number, DynamicIslandDragInput]> = [];
   const xwayland: boolean[] = [];
   const saved: DynamicIslandPreference[] = [];
   const actions: DynamicIslandAction[] = [];
@@ -67,6 +71,11 @@ function register() {
       setInputRegion: (rendererId, rects) => {
         regions.push([rendererId, rects]);
       },
+      getLayout: () => DEFAULT_DYNAMIC_ISLAND_LAYOUT,
+      drag: (rendererId, input) =>
+        Effect.sync(() => {
+          drags.push([rendererId, input]);
+        }),
     },
     setXWayland: (enabled) =>
       Effect.sync(() => {
@@ -81,7 +90,7 @@ function register() {
     if (!listener) throw new Error(`No handler for ${name}.`);
     return listener(event(senderId), payload);
   };
-  return { regions, xwayland, saved, actions, call };
+  return { regions, drags, xwayland, saved, actions, call };
 }
 
 beforeEach(() => registrations.clear());
@@ -157,5 +166,31 @@ describe("dynamic island handlers", () => {
     const listener = registrations.get("dynamicIsland:setInputRegion");
     expect(() => listener?.(event(ISLAND_ID, "https://evil.example/"), [])).toThrow("untrusted renderer");
     expect(regions).toEqual([]);
+  });
+
+  it("handles layout reads and drag updates only from the island renderer", async () => {
+    const { drags, call } = register();
+    expect(() => call("getLayout", MAIN_ID)).toThrow("outside the Dynamic Island renderer");
+    expect(() => call("getLayout", OTHER_ID)).toThrow("outside the Dynamic Island renderer");
+    expect(call("getLayout", ISLAND_ID)).toEqual(DEFAULT_DYNAMIC_ISLAND_LAYOUT);
+
+    expect(() => call("drag", MAIN_ID, { phase: "start" })).toThrow("outside the Dynamic Island renderer");
+    expect(() => call("drag", OTHER_ID, { phase: "start" })).toThrow("outside the Dynamic Island renderer");
+    for (const invalid of [
+      { phase: "drag" },
+      { phase: "start", pillWidth: 0 },
+      { phase: "start", pillWidth: 5000 },
+      { phase: "start", pillHeight: -10 },
+    ]) {
+      expect(() => call("drag", ISLAND_ID, invalid)).toThrow("drag input is invalid");
+    }
+    await call("drag", ISLAND_ID, { phase: "start", pillWidth: 212, pillHeight: 32 });
+    await call("drag", ISLAND_ID, { phase: "move" });
+    await call("drag", ISLAND_ID, { phase: "end" });
+    expect(drags).toEqual([
+      [ISLAND_ID, { phase: "start", pillWidth: 212, pillHeight: 32 }],
+      [ISLAND_ID, { phase: "move" }],
+      [ISLAND_ID, { phase: "end" }],
+    ]);
   });
 });
