@@ -274,6 +274,7 @@ export function MarketplaceModal(props: MarketplaceModalProps) {
           <McpConnectDialog
             subject={pending.subject}
             flows={pending.flows}
+            hindsightCloud={pending.hindsightCloud}
             onTest={controller.testPluginApp}
             onSignIn={controller.signInPluginApp}
             onConnected={(config) => pending.settle(config)}

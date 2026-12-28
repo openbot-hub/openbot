@@ -61,7 +61,7 @@ export function memorySourceChanges(agentId: string, listener: () => void) {
   return (agents: readonly ClientAgentSummary[]) => {
     const agent = agents.find((row) => row.id === agentId);
     if (!agent) return;
-    const choice = `${agentMemoryChoice(agent)}:${agent.memorySource?.mcpServerId ?? ""}:${agent.memorySource?.bankId ?? ""}`;
+    const choice = `${agentMemoryChoice(agent)}:${agent.memorySource?.mcpServerId ?? ""}:${agent.memorySource?.bankId ?? ""}:${JSON.stringify(agent.memorySource?.recallBankIds ?? [])}`;
     if (seen !== undefined && seen !== choice) listener();
     seen = choice;
   };

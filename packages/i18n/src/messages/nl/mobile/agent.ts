@@ -514,6 +514,16 @@ export const messages = {
   "mobile.agent.memorySource.bankPlaceholder": "Standaard voor deze agent",
   "mobile.agent.memorySource.urlInvalid": "Voer een http://- of https://-serveradres in.",
   "mobile.agent.memorySource.bankInvalid": "Voer een kortere naam voor de geheugenbank in.",
+  "mobile.agent.memorySource.sharedOption": "{name} op {host}",
+  "mobile.agent.memorySource.notConnected": "Niet verbonden",
+  "mobile.agent.memorySource.sharedUnavailable":
+    "Deze agent kan deze server nu niet gebruiken. Controleer de app en de toegang voor agents.",
+  "mobile.agent.memorySource.banks": "Geheugenbanken",
+  "mobile.agent.memorySource.recallBanks": "Meer banken doorzoeken",
+  "mobile.agent.memorySource.recallBanksHint":
+    "Voer één bank per regel in, maximaal {count}. De agent doorzoekt deze banken en slaat alleen op in de eigen geheugenbank.",
+  "mobile.agent.memorySource.recallBanksInvalid":
+    "Voer maximaal {count} verschillende banken in, zonder de eigen geheugenbank van de agent.",
   "mobile.agent.builtinMemory.label": "OpenBot-geheugen",
   "mobile.agent.builtinMemory.footer":
     "De agent bewaart en leest zijn eigen herinneringen. Zet dit uit om alleen een geheugen-app zoals Mem0 te gebruiken. Bewaarde herinneringen blijven.",

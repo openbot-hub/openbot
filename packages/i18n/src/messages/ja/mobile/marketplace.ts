@@ -151,4 +151,12 @@ export const messages = {
   "mobile.marketplace.try.skillNotAdded": "試すには、スキルをエージェントに追加してください。",
   "mobile.marketplace.try.skillNotReady": "試すには、エージェントでこのスキルを有効にするか更新してください。",
   "mobile.marketplace.try.appNotConnected": "試すには、アプリを接続してください。",
+  "mobile.marketplace.app.hindsightServer": "接続先",
+  "mobile.marketplace.app.hindsightCloud": "Hindsight Cloud",
+  "mobile.marketplace.app.hindsightSelfHosted": "セルフホストサーバー",
+  "mobile.marketplace.app.hindsightCloudNote":
+    "このアプリは Hindsight Cloud に接続します。メモリーはあなたの Hindsight アカウントに送られます。",
+  "mobile.marketplace.app.hindsightSelfHostedNote":
+    "このアプリは {host} に接続します。メモリーは Hindsight Cloud ではなく、そのサーバーに送られます。",
+  "mobile.marketplace.app.hindsightAddressHint": "OpenBot を実行しているコンピューターがこのアドレスを開きます。",
 } as const satisfies PartialTranslation<typeof source>;

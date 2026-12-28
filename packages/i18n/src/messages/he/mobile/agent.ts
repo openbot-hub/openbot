@@ -506,6 +506,15 @@ export const messages = {
   "mobile.agent.memorySource.bankPlaceholder": "ברירת המחדל לסוכן זה",
   "mobile.agent.memorySource.urlInvalid": "יש להזין כתובת שרת שמתחילה ב-http:// או https://.",
   "mobile.agent.memorySource.bankInvalid": "יש להזין שם קצר יותר למאגר הזיכרון.",
+  "mobile.agent.memorySource.sharedOption": "{name} על {host}",
+  "mobile.agent.memorySource.notConnected": "לא מחובר",
+  "mobile.agent.memorySource.sharedUnavailable":
+    "הסוכן הזה לא יכול להשתמש בשרת הזה כרגע. יש לבדוק את האפליקציה ואת גישת הסוכנים אליה.",
+  "mobile.agent.memorySource.banks": "מאגרי זיכרון",
+  "mobile.agent.memorySource.recallBanks": "מאגרים נוספים לחיפוש",
+  "mobile.agent.memorySource.recallBanksHint":
+    "יש להזין מאגר אחד בכל שורה, עד {count}. הסוכן מחפש במאגרים האלה ושומר רק במאגר הזיכרון שלו.",
+  "mobile.agent.memorySource.recallBanksInvalid": "יש להזין עד {count} מאגרים שונים, בלי מאגר הזיכרון של הסוכן עצמו.",
   "mobile.agent.builtinMemory.label": "הזיכרון של OpenBot",
   "mobile.agent.builtinMemory.footer":
     "הסוכן שומר וקורא את הזיכרונות שלו. כבו כדי להשתמש רק באפליקציית זיכרון, כמו Mem0. הזיכרונות השמורים נשארים.",

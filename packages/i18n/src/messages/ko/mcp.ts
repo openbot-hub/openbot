@@ -177,4 +177,13 @@ export const messages = {
   "mcp.installLink.refused.credentials":
     "링크에 헤더나 환경 변수가 있습니다. OpenBot은 링크에서 키를 받지 않습니다. 서버는 로그인을 사용해야 합니다.",
   "mcp.installLink.refused.url": "링크의 서버 주소가 올바른 http 또는 https 주소가 아닙니다.",
+  "mcp.hindsight.selfHosted": "자체 호스팅",
+  "mcp.hindsight.cloudDescription":
+    "{host}의 OpenBot이 Hindsight Cloud에 연결합니다. 에이전트가 저장한 메모리는 내 Hindsight Cloud 계정으로 전송됩니다.",
+  "mcp.hindsight.cloudReplacesSelfHosted":
+    "이후 이 서버를 메모리로 사용하는 에이전트는 메모리를 Hindsight Cloud로 전송합니다.",
+  "mcp.hindsight.selfHostedDescription":
+    "{host}의 OpenBot이 {address}에 연결합니다. 에이전트가 저장한 메모리는 Hindsight Cloud가 아닌 이 서버로 전송됩니다.",
+  "mcp.hindsight.selfHostedNoAddress":
+    "Hindsight 서버 주소를 입력하세요. 에이전트가 저장한 메모리는 Hindsight Cloud가 아닌 해당 서버로 전송됩니다.",
 } as const satisfies PartialTranslation<typeof source>;

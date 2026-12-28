@@ -162,4 +162,12 @@ export const messages = {
   "mcp.installLink.refused.transport": "เซิร์ฟเวอร์ใช้ SSE OpenBot เชื่อมต่อได้เฉพาะเซิร์ฟเวอร์ MCP แบบ Streamable HTTP",
   "mcp.installLink.refused.credentials": "ลิงก์มีส่วนหัวหรือตัวแปรสภาพแวดล้อม OpenBot ไม่รับคีย์จากลิงก์ เซิร์ฟเวอร์ต้องใช้การลงชื่อเข้าใช้",
   "mcp.installLink.refused.url": "ที่อยู่เซิร์ฟเวอร์ในลิงก์ไม่ใช่ที่อยู่ http หรือ https ที่ถูกต้อง",
+  "mcp.hindsight.selfHosted": "โฮสต์เอง",
+  "mcp.hindsight.cloudDescription":
+    "OpenBot บน{host}เชื่อมต่อกับ Hindsight Cloud ความจำที่เอเจนต์บันทึกจะไปยังบัญชี Hindsight Cloud ของคุณ",
+  "mcp.hindsight.cloudReplacesSelfHosted": "หลังจากนั้น เอเจนต์ที่ใช้เซิร์ฟเวอร์นี้เป็นความจำจะส่งความจำไปยัง Hindsight Cloud",
+  "mcp.hindsight.selfHostedDescription":
+    "OpenBot บน{host}เชื่อมต่อกับ {address} ความจำที่เอเจนต์บันทึกจะไปยังเซิร์ฟเวอร์นี้ ไม่ใช่ Hindsight Cloud",
+  "mcp.hindsight.selfHostedNoAddress":
+    "ป้อนที่อยู่เซิร์ฟเวอร์ Hindsight ของคุณ ความจำที่เอเจนต์บันทึกจะไปยังเซิร์ฟเวอร์นั้น ไม่ใช่ Hindsight Cloud",
 } as const satisfies PartialTranslation<typeof source>;

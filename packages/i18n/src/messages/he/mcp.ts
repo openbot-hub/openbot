@@ -174,4 +174,13 @@ export const messages = {
   "mcp.installLink.refused.credentials":
     "הקישור מכיל כותרות או משתני סביבה. OpenBot לא מקבל מפתחות מקישור. השרת חייב להשתמש בכניסה.",
   "mcp.installLink.refused.url": "כתובת השרת בקישור אינה כתובת http או https תקינה.",
+  "mcp.hindsight.selfHosted": "אירוח עצמי",
+  "mcp.hindsight.cloudDescription":
+    "OpenBot שפועל על {host} מתחבר אל Hindsight Cloud. זיכרונות שסוכנים שומרים נשלחים לחשבון Hindsight Cloud שלך.",
+  "mcp.hindsight.cloudReplacesSelfHosted":
+    "לאחר מכן, סוכנים שמשתמשים בשרת הזה לזיכרון ישלחו את הזיכרונות שלהם אל Hindsight Cloud.",
+  "mcp.hindsight.selfHostedDescription":
+    "OpenBot שפועל על {host} מתחבר אל {address}. זיכרונות שסוכנים שומרים נשלחים לשרת הזה, ולא אל Hindsight Cloud.",
+  "mcp.hindsight.selfHostedNoAddress":
+    "יש להזין את הכתובת של שרת Hindsight שלך. זיכרונות שסוכנים שומרים נשלחים לאותו שרת, ולא אל Hindsight Cloud.",
 } as const satisfies PartialTranslation<typeof source>;

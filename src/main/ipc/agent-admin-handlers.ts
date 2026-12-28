@@ -288,7 +288,7 @@ export function agentAdminIpcHandlers({
         local: (input) => runCauseEffect(hostSettings.updateMemorySource(input)),
         remote: (input, serverId) => {
           if (
-            input.bankId !== undefined &&
+            (input.bankId !== undefined || input.recallBankIds !== undefined) &&
             !remoteServers.supportsCapability(serverId, AGENT_MEMORY_SOURCE_SELF_HOSTED_CAPABILITY)
           )
             throw new Error(sourceText("error.team.agentSettingsUnsupported"));

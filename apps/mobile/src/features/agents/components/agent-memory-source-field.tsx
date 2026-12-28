@@ -1,9 +1,12 @@
 import {
   AGENT_MEMORY_APP_NAMES,
   AGENT_MEMORY_CHOICES,
+  AGENT_MEMORY_RECALL_BANK_LIMIT,
   type AgentMemoryApp,
   type AgentMemoryChoice,
+  type AgentMemorySourceAccount,
   type AgentMemorySourceSettings,
+  agentMemoryAppAccountId,
   agentMemoryAppConfig,
   agentMemoryAppServerId,
   agentMemoryAppSupportsSelfHosted,
@@ -12,6 +15,8 @@ import {
   hindsightSingleBankUrl,
   isAgentMemoryApp,
   isAgentMemoryBankId,
+  isAgentMemoryChoice,
+  isAgentMemoryRecallBankIds,
   isValidMemoryAppUrl,
   type UpdateAgentMemorySourceInput,
 } from "@openbot/contracts/ipc";
@@ -39,13 +44,32 @@ import { useText } from "@/shared/lib/text";
 
 type MemoryChoiceInput = Partial<AgentMemorySourceSettings> & Pick<AgentMemorySourceSettings, "memory">;
 
-function memorySourceInput(agentId: string, memory: AgentMemoryChoice, bankId?: string): UpdateAgentMemorySourceInput {
+type SharedServerOption = `shared:${string}`;
+type MemoryOption = AgentMemoryChoice | SharedServerOption;
+
+function sharedServerOption(server: AgentMemorySourceAccount): SharedServerOption {
+  return `shared:${server.mcpServerId}`;
+}
+
+function recallBankLines(value: string): string[] {
+  return value
+    .split(/\r?\n/u)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+function memorySourceInput(
+  agentId: string,
+  memory: AgentMemoryChoice,
+  account?: AgentMemorySourceAccount | null,
+): UpdateAgentMemorySourceInput {
   return isAgentMemoryApp(memory)
     ? {
         agentId,
         memory,
-        mcpServerId: agentMemoryAppServerId(memory, agentId),
-        ...(memory === "hindsight" && bankId ? { bankId } : {}),
+        mcpServerId: account?.mcpServerId ?? agentMemoryAppServerId(memory, agentId),
+        ...(memory === "hindsight" && account?.bankId ? { bankId: account.bankId } : {}),
+        ...(memory === "hindsight" && account?.recallBankIds ? { recallBankIds: account.recallBankIds } : {}),
       }
     : { agentId, memory };
 }
@@ -68,12 +92,14 @@ export function AgentMemorySourceField(props: AgentHostFieldsProps) {
   const [apiKey, setApiKey] = useState("");
   const [removeApiKey, setRemoveApiKey] = useState(false);
   const [bankId, setBankId] = useState("");
+  const [recallBanks, setRecallBanks] = useState("");
+  const [banksServerId, setBanksServerId] = useState<string | null>(null);
   const [address, setAddress] = useState("");
   const { current, enabled, error, errorCause, save } = useAgentHostRecord<
     AgentMemorySourceSettings,
     MemoryChoiceInput
   >(props, "memory-source", workspace.loadAgentMemorySource, (input, serverId) =>
-    workspace.updateAgentMemorySource(memorySourceInput(input.agentId, input.memory, input.account?.bankId), serverId),
+    workspace.updateAgentMemorySource(memorySourceInput(input.agentId, input.memory, input.account), serverId),
   );
   if (!current) return null;
   const settings = current;
@@ -87,14 +113,40 @@ export function AgentMemorySourceField(props: AgentHostFieldsProps) {
         ? t("mobile.agent.memorySource.off")
         : t("mobile.agent.memorySource.openbot");
 
+  const sharedAccount = settings.account?.shared ? settings.account : null;
+  const currentOption: MemoryOption = sharedAccount ? sharedServerOption(sharedAccount) : settings.memory;
+  const sharedServers = (settings.sharedServers ?? []).filter(
+    (server) => server.signedIn && server.mcpServerId !== sharedAccount?.mcpServerId,
+  );
+  const sharedServerName = (server: AgentMemorySourceAccount) => {
+    const host = agentMemoryServerHostLabel(server.url);
+    return host ? t("mobile.agent.memorySource.sharedOption", { name: server.name, host }) : server.name;
+  };
+  const canEditBanks =
+    canSelfHosted &&
+    settings.memory === "hindsight" &&
+    settings.account?.signedIn === true &&
+    settings.sharedServers !== undefined &&
+    !hindsightSingleBankUrl(settings.account.url ?? "");
+
+  const editingBanks = canEditBanks && banksServerId === settings.account?.mcpServerId;
+
   const supportsLocal = (app: AgentMemoryApp) => canSelfHosted && agentMemoryAppSupportsSelfHosted(app);
 
   const choices = AGENT_MEMORY_CHOICES.filter(
-    (choice) => !isAgentMemoryApp(choice) || canRelay || supportsLocal(choice) || choice === settings.memory,
+    (choice) => !isAgentMemoryApp(choice) || canRelay || supportsLocal(choice) || choice === currentOption,
   );
+  const options: { value: MemoryOption; label: string }[] = [
+    ...choices.map((choice) => ({ value: choice, label: choiceName(choice) })),
+    ...(sharedAccount ? [sharedAccount, ...sharedServers] : sharedServers).map((server) => ({
+      value: sharedServerOption(server),
+      label: sharedServerName(server),
+    })),
+  ];
 
   function openLocalEditor(app: AgentMemoryApp) {
     const existing = settings.memory === app ? settings.account : null;
+    setBanksServerId(null);
     setEditingLocal(app);
     setServerUrl(existing?.selfHosted && existing.url ? existing.url : HINDSIGHT_LOCAL_DEFAULT_URL);
     setApiKey("");
@@ -107,6 +159,7 @@ export function AgentMemorySourceField(props: AgentHostFieldsProps) {
   async function signIn(app: AgentMemoryApp) {
     if (signingIn || connectingLocal) return;
     setEditingLocal(null);
+    setBanksServerId(null);
     setLocalError(null);
     setSigningIn(app);
     setAddress("");
@@ -215,13 +268,59 @@ export function AgentMemorySourceField(props: AgentHostFieldsProps) {
     );
   }
 
-  function choose(next: AgentMemoryChoice) {
-    if (busy || next === settings.memory) return;
+  function openBanksEditor() {
+    setEditingLocal(null);
+    setBankId(settings.account?.bankId ?? "");
+    setRecallBanks((settings.account?.recallBankIds ?? []).join("\n"));
+    setLocalError(null);
+    relay.setError(null);
+    setBanksServerId(settings.account?.mcpServerId ?? null);
+  }
+
+  async function saveBanks() {
+    const account = settings.account;
+    if (!account || !editingBanks || busy) return;
+    const primary = bankId.trim();
+    if (primary && !isAgentMemoryBankId(primary)) {
+      setLocalError(t("mobile.agent.memorySource.bankInvalid"));
+      return;
+    }
+    const recallBankIds = recallBankLines(recallBanks);
+    if (!isAgentMemoryRecallBankIds(recallBankIds, primary || agentMemoryAppAccountId(agent.id))) {
+      setLocalError(t("mobile.agent.memorySource.recallBanksInvalid", { count: AGENT_MEMORY_RECALL_BANK_LIMIT }));
+      return;
+    }
+    setLocalError(null);
+    const { bankId: _bankId, recallBankIds: _recallBankIds, ...connection } = account;
+    const updated = await save(settings, {
+      memory: settings.memory,
+      account: {
+        ...connection,
+        ...(primary ? { bankId: primary } : {}),
+        recallBankIds,
+      },
+    });
+    if (updated && relay.mounted.current) setBanksServerId(null);
+  }
+
+  function choose(next: MemoryOption) {
+    if (busy || next === currentOption) return;
+    const shared = sharedServers.find((server) => sharedServerOption(server) === next);
+    if (shared) {
+      setEditingLocal(null);
+      setBanksServerId(null);
+      setLocalError(null);
+      relay.setError(null);
+      void save(settings, { memory: "hindsight", account: shared });
+      return;
+    }
+    if (!isAgentMemoryChoice(next)) return;
     if (isAgentMemoryApp(next)) {
       confirmConnect(next);
       return;
     }
     setEditingLocal(null);
+    setBanksServerId(null);
     setLocalError(null);
     void save(settings, { memory: next });
   }
@@ -236,22 +335,26 @@ export function AgentMemorySourceField(props: AgentHostFieldsProps) {
       settings.account.hasApiKey &&
       settings.account.url === serverUrl.trim(),
   );
-  const secondRowValue = settings.account?.selfHosted
-    ? settings.account.signedIn
-      ? (agentMemoryServerHostLabel(settings.account.url) ?? t("mobile.agent.memorySource.connected"))
-      : t("mobile.agent.memorySource.connect")
-    : settings.account?.signedIn
-      ? t("mobile.agent.memorySource.signedIn")
-      : t("mobile.agent.memorySource.signIn");
+  const secondRowValue = sharedAccount
+    ? sharedAccount.signedIn
+      ? (agentMemoryServerHostLabel(sharedAccount.url) ?? t("mobile.agent.memorySource.connected"))
+      : t("mobile.agent.memorySource.notConnected")
+    : settings.account?.selfHosted
+      ? settings.account.signedIn
+        ? (agentMemoryServerHostLabel(settings.account.url) ?? t("mobile.agent.memorySource.connected"))
+        : t("mobile.agent.memorySource.connect")
+      : settings.account?.signedIn
+        ? t("mobile.agent.memorySource.signedIn")
+        : t("mobile.agent.memorySource.signIn");
 
   return (
     <>
       <SettingsGroupRow>
         <SettingsRow
           trailing={
-            <SettingsPicker<AgentMemoryChoice>
-              value={settings.memory}
-              options={choices.map((choice) => ({ value: choice, label: choiceName(choice) }))}
+            <SettingsPicker<MemoryOption>
+              value={currentOption}
+              options={options}
               enabled={!busy}
               dark={theme === "dark"}
               label={t("mobile.agent.memorySource.title")}
@@ -266,9 +369,12 @@ export function AgentMemorySourceField(props: AgentHostFieldsProps) {
         <SettingsGroupRow>
           <SettingsRow
             value={secondRowValue}
-            disabled={busy || (!canRelay && !supportsLocal(currentApp))}
+            description={
+              sharedAccount && !sharedAccount.signedIn ? t("mobile.agent.memorySource.sharedUnavailable") : undefined
+            }
+            disabled={!sharedAccount && (busy || (!canRelay && !supportsLocal(currentApp)))}
             onPress={
-              canRelay || supportsLocal(currentApp)
+              !sharedAccount && (canRelay || supportsLocal(currentApp))
                 ? () =>
                     settings.account?.selfHosted && supportsLocal(currentApp)
                       ? openLocalEditor(currentApp)
@@ -278,11 +384,68 @@ export function AgentMemorySourceField(props: AgentHostFieldsProps) {
           >
             <Typography.Paragraph>
               {t(
-                settings.account?.selfHosted ? "mobile.agent.memorySource.server" : "mobile.agent.memorySource.account",
+                sharedAccount || settings.account?.selfHosted
+                  ? "mobile.agent.memorySource.server"
+                  : "mobile.agent.memorySource.account",
                 { name: AGENT_MEMORY_APP_NAMES[currentApp] },
               )}
             </Typography.Paragraph>
           </SettingsRow>
+        </SettingsGroupRow>
+      ) : null}
+      {canEditBanks && !editingBanks && !editingLocal ? (
+        <SettingsGroupRow>
+          <SettingsRow
+            value={settings.account?.bankId ?? t("mobile.agent.memorySource.bankPlaceholder")}
+            disabled={busy}
+            onPress={openBanksEditor}
+          >
+            <Typography.Paragraph>{t("mobile.agent.memorySource.banks")}</Typography.Paragraph>
+          </SettingsRow>
+        </SettingsGroupRow>
+      ) : null}
+      {editingBanks ? (
+        <SettingsGroupRow>
+          <View className="gap-3 py-3">
+            <SheetFormField
+              label={t("mobile.agent.memorySource.bank")}
+              placeholder={t("mobile.agent.memorySource.bankPlaceholder")}
+              value={bankId}
+              editable={!busy}
+              autoCapitalize="none"
+              autoCorrect={false}
+              onChangeText={(value) => {
+                setBankId(value);
+                setLocalError(null);
+              }}
+            />
+            <SheetFormField
+              label={t("mobile.agent.memorySource.recallBanks")}
+              hint={t("mobile.agent.memorySource.recallBanksHint", { count: AGENT_MEMORY_RECALL_BANK_LIMIT })}
+              value={recallBanks}
+              multiline
+              editable={!busy}
+              autoCapitalize="none"
+              autoCorrect={false}
+              onChangeText={(value) => {
+                setRecallBanks(value);
+                setLocalError(null);
+              }}
+            />
+            <SettingsRow disclosure={false} disabled={busy} onPress={() => void saveBanks()}>
+              <Typography.Paragraph className="text-accent">{t("common.save")}</Typography.Paragraph>
+            </SettingsRow>
+            <SettingsRow
+              disclosure={false}
+              disabled={busy}
+              onPress={() => {
+                setBanksServerId(null);
+                setLocalError(null);
+              }}
+            >
+              <Typography.Paragraph>{t("common.cancel")}</Typography.Paragraph>
+            </SettingsRow>
+          </View>
         </SettingsGroupRow>
       ) : null}
       {editingLocal ? (

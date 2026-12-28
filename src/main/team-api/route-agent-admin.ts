@@ -316,7 +316,10 @@ export async function routeAgentMemorySource(
   try {
     if (read) return json(200, settings.readMemorySource(stringField(body, "agentId")));
     const input = parsedInput(parseUpdateAgentMemorySourceInput, body, "Invalid memory source.");
-    if (input.bankId !== undefined && !capabilities.has(AGENT_MEMORY_SOURCE_SELF_HOSTED_CAPABILITY))
+    if (
+      (input.bankId !== undefined || input.recallBankIds !== undefined) &&
+      !capabilities.has(AGENT_MEMORY_SOURCE_SELF_HOSTED_CAPABILITY)
+    )
       throw new HttpError(400, sourceText("error.team.agentSettingsUnsupported"));
     return json(200, await runCauseEffect(settings.updateMemorySource(input)));
   } catch (error) {

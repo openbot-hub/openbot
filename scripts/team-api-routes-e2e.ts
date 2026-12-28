@@ -19,6 +19,7 @@ import { createServer, request as httpRequest } from "node:http";
 import { connect } from "node:net";
 import { constants, homedir, tmpdir } from "node:os";
 import { join, parse, resolve } from "node:path";
+import { text as requestText } from "node:stream/consumers";
 import { isDeepStrictEqual } from "node:util";
 import { itemTypeCountsAsUnread } from "@openbot/contracts/conversation-read";
 import type { CreditMediaModel } from "@openbot/contracts/credit-media";
@@ -30,6 +31,8 @@ import {
   AGENT_TEMPLATE_LIMITS,
   type AccountUsageLimit,
   AGENT_MEMORY_APP_URLS,
+  AGENT_MEMORY_RECALL_BANK_LIMIT,
+  decodeAgentMemorySourceSettings,
   AGENT_PROVIDERS,
   AGENT_RUNTIME_SNAPSHOT_BYTES_LIMIT,
   type AgentEvent,
@@ -46,6 +49,7 @@ import {
   agentMemoryAppAccountId,
   agentMemoryAppConfig,
   agentMemoryAppServerId,
+  marketplaceHindsightConfig,
   decodeHostVaultState,
   isValidMemoryAppUrl,
   type BitwardenConnectorStatus,
@@ -1108,6 +1112,10 @@ import { createAgentDefaultsPreferenceStore } from "../src/main/agent-defaults-p
 import { createAgentDefaultsSettings } from "../src/main/agent-defaults-settings";
 import { createAgentFolders } from "../src/main/agent-folders";
 import { handleExternalMemoryTool } from "../src/backend/agent/external-memory";
+import { McpGateway } from "../src/backend/agent/mcp-gateway";
+import { mcpServersFromGateway } from "../src/backend/agent/mcp-tools";
+import { McpServerStore } from "../src/backend/mcp-server-store";
+import { NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
 import { createAgentHostSettings } from "../src/main/agent-host-settings";
 import { AgentImportService } from "../src/main/agent-import-service";
 import { createAgentInstructionsFiles } from "../src/main/agent-instructions-files";
@@ -1235,7 +1243,8 @@ import { VoiceOperationError } from "../src/main/voice-model-service";
 import { visibleWatchChannels } from "../src/main/watch-relay-commands";
 import { CODEX_FILE_CHANGE_PATH, codexFileChangeApproval } from "./file-change-approval-target-e2e";
 import { emptyInstanceTransferService } from "./instance-transfer-e2e-fixture";
-import { mcpServerConfig } from "./mcp-e2e-support";
+import { listenOnLoopback, toolText as memoryToolText } from "./electron-fixture";
+import { answerMcp, json as mcpJson, mcpServerConfig, redirectFetch, rpcRequest } from "./mcp-e2e-support";
 import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/team-api-routes-e2e");
@@ -1691,6 +1700,163 @@ const memorySourceMcpServers: McpServerConfig[] = [];
 const DEFAULT_MEMORY_APP_ROW = mcpServerConfig({ name: "Hindsight" });
 const memorySourceAccess = new Map<string, McpServerAccess>();
 const memorySourceSignedOut = new Set<string>();
+
+async function checkMarketplaceHindsight(database: OpenBotDatabase) {
+  const key = randomUUID();
+  let required: string | undefined;
+  let missingBank: string | undefined;
+  const banks = new Map<string, string>();
+  const requests: unknown[] = [];
+  const tools = ["retain", "recall"].map((name) => ({ name, inputSchema: { type: "object" } }));
+  const server = createServer((request, response) => {
+    if (request.method !== "POST") return void response.writeHead(405).end();
+    if (request.headers.authorization !== required) return mcpJson(response, 401, { error: "Invalid key" });
+    void requestText(request)
+      .then((body) => {
+        const message = parseJson(body);
+        const rpc = rpcRequest.parse(message);
+        if (rpc.method !== "tools/call") return answerMcp(response, rpc, "Hindsight", tools);
+        const name = field(message, "params", "name");
+        const args = field(message, "params", "arguments");
+        const bank = field(args, "bank_id");
+        requests.push([name, bank]);
+        const id = String(bank ?? request.url);
+        if (name === "retain") banks.set(id, String(field(args, "content")));
+        const isError = id === missingBank;
+        const text = `${isError ? "Unknown bank" : (banks.get(id) ?? "empty")} ${key}`;
+        mcpJson(response, 200, { jsonrpc: "2.0", id: rpc.id, result: { isError, content: [{ type: "text", text }] } });
+      })
+      .catch(() => response.writeHead(500).end());
+  });
+  const url = `http://127.0.0.1:${await listenOnLoopback(server)}/mcp`;
+  let cloudRequests = 0;
+  const restoreFetch = redirectFetch(({ hostname }) => {
+    if (hostname !== "api.hindsight.ai" && hostname !== "api.hindsight.vectorize.io") return null;
+    cloudRequests++;
+    return new URL(url);
+  });
+  const gateway = new McpGateway({
+    servers: new McpServerStore(database),
+    credentials: NO_PROVIDER_CREDENTIALS,
+    computerUseMcpServer: () => null,
+    logger: createOpenBotLogger("hindsight-e2e", (line) => logged.push(line)),
+    hooks: { emitError: () => undefined, refreshAllAgentRuntimes: () => Effect.void },
+  });
+  try {
+    const base = mcpServerConfig({ name: "hindsight", url: "https://api.hindsight.vectorize.io/mcp" });
+    const blank = marketplaceHindsightConfig(base, url, "");
+    const open = await runCauseEffect(gateway.test({ config: blank }));
+    const [row] = await runCauseEffect(gateway.save({ config: blank }));
+    assert.ok(row);
+    required = `Bearer ${key}`;
+    const keyed = marketplaceHindsightConfig(row, url, key);
+    const accepted = await runCauseEffect(gateway.test({ config: keyed }));
+    const refused = await runCauseEffect(gateway.test({ config: marketplaceHindsightConfig(row, url, "wrong") }));
+    const saved = await runCauseEffect(gateway.save({ config: keyed }));
+    check(
+      "Marketplace Hindsight connects without a key and with a bearer key and reports 401 for a wrong key",
+      open.toolCount === 2 &&
+        accepted.toolCount === 2 &&
+        refused.error?.includes("401") === true &&
+        saved.length === 1 &&
+        saved[0]?.id === row.id,
+    );
+    let allowed = true;
+    const servers = mcpServersFromGateway(gateway, undefined, undefined, () => allowed);
+    const call = (agentId: string, tool: "remember" | "search_memories") =>
+      Effect.runPromise(
+        handleExternalMemoryTool({
+          agentId,
+          params: {
+            threadId: "thread-1",
+            turnId: "turn-1",
+            callId: randomUUID(),
+            namespace: "openbot",
+            tool,
+            arguments: tool === "remember" ? { text: "The tent is blue" } : { query: "tent" },
+          },
+          source: { app: "hindsight", mcpServerId: row.id, bankId: "P", recallBankIds: ["X", "Y"] },
+          servers,
+          redact: (value) => gateway.redactForAgent(value),
+        }),
+      );
+    const retained = await call("agent-ada", "remember");
+    const recalled = await call("agent-oc", "search_memories");
+    const parts = list(field(parseJson(memoryToolText(recalled)), "results"));
+    check(
+      "Two agents share one Marketplace server. Only P receives the fact. Each result names its bank and masks the key.",
+      retained.success &&
+        recalled.success &&
+        isDeepStrictEqual(requests.slice(0, 2), [
+          ["retain", "P"],
+          ["recall", "P"],
+        ]) &&
+        isDeepStrictEqual(requests.slice(2).sort(), [
+          ["recall", "X"],
+          ["recall", "Y"],
+        ]) &&
+        isDeepStrictEqual(
+          parts.map((part) => field(part, "bankId")),
+          ["P", "X", "Y"],
+        ) &&
+        String(field(parts[0], "results")).includes("The tent is blue") &&
+        ![memoryToolText(retained), memoryToolText(recalled), ...logged].some((line) => line.includes(key)),
+    );
+    requests.length = 0;
+    missingBank = "X";
+    const partial = await call("agent-oc", "search_memories");
+    const partialParts = list(field(parseJson(memoryToolText(partial)), "results"));
+    check(
+      "A missing extra bank reports its error and keeps the results before and after it",
+      partial.success &&
+        String(field(partialParts[0], "results")).includes("The tent is blue") &&
+        field(partialParts[1], "bankId") === "X" &&
+        String(field(partialParts[1], "error")).includes("Unknown bank") &&
+        field(partialParts[2], "bankId") === "Y" &&
+        String(field(partialParts[2], "results")).includes("empty") &&
+        !memoryToolText(partial).includes(key),
+    );
+    requests.length = 0;
+    missingBank = "P";
+    const missingPrimary = await call("agent-oc", "search_memories");
+    check(
+      "A missing primary bank fails the search before the other banks",
+      !missingPrimary.success &&
+        memoryToolText(missingPrimary).includes("Unknown bank") &&
+        !memoryToolText(missingPrimary).includes(key) &&
+        isDeepStrictEqual(requests, [["recall", "P"]]),
+    );
+    missingBank = undefined;
+    requests.length = 0;
+    allowed = false;
+    const denied = await call("agent-oc", "search_memories");
+    check(
+      "Revoked access stops a shared memory search before it reaches the server",
+      !denied.success && !requests.length,
+    );
+    allowed = true;
+    await runCauseEffect(gateway.save({ config: marketplaceHindsightConfig(row, `${url}/single/`, key) }));
+    const single = await call("agent-oc", "search_memories");
+    check(
+      "A single-bank address gets one recall without bank_id",
+      single.success && isDeepStrictEqual(requests, [["recall", undefined]]),
+    );
+    required = "Bearer changed";
+    const failed = await call("agent-oc", "search_memories");
+    check("A refused memory key reports 401", !failed.success && memoryToolText(failed).includes("401"));
+    await new Promise<void>((done) => server.close(() => done()));
+    const offline = await call("agent-oc", "search_memories");
+    check(
+      "An offline server fails the search and no request went to Hindsight Cloud",
+      !offline.success && Boolean(field(parseJson(memoryToolText(offline)), "error")) && cloudRequests === 0,
+    );
+    await runCauseEffect(gateway.remove({ mcpServerId: row.id }));
+  } finally {
+    restoreFetch();
+    if (server.listening) server.close();
+    await Effect.runPromise(gateway.close());
+  }
+}
 
 const agents = [
   agent("agent-ada", "Ada", "claude", "claude-sonnet-4-5"),
@@ -4936,6 +5102,10 @@ try {
         mcpAccess: {
           revision: () => 0,
           get: (mcpServerId) => memorySourceAccess.get(mcpServerId) ?? DEFAULT_MCP_SERVER_ACCESS,
+          allowsAgent: (mcpServerId, agentId) => {
+            const allowed = memorySourceAccess.get(mcpServerId)?.agents;
+            return !allowed || (agentId !== null && allowed.includes(agentId));
+          },
           set: (change) =>
             Effect.sync(() => {
               record("mcpAccessSet", change.mcpServerId, change.access.agents);
@@ -10386,7 +10556,8 @@ try {
     });
     check(
       "an admin reads that the memory source is OpenBot for an agent with no own value",
-      adminRead.status === 200 && isDeepStrictEqual(adminRead.body, { memory: "openbot", account: null }),
+      adminRead.status === 200 &&
+        isDeepStrictEqual(adminRead.body, { memory: "openbot", account: null, sharedServers: [] }),
       summary(adminRead),
     );
     const unsupported = await call("POST", AGENT_MEMORY_SOURCE_ROUTES.settings, {
@@ -10480,6 +10651,7 @@ try {
     });
     const hindsightSettings = {
       memory: "hindsight",
+      sharedServers: [],
       account: { mcpServerId: hindsightId, name: "Hindsight", signedIn: true },
     };
     check(
@@ -10525,6 +10697,7 @@ try {
     memorySourceSignedOut.delete(hindsightId);
     const localHindsightSettings = {
       memory: "hindsight",
+      sharedServers: [],
       account: {
         mcpServerId: hindsightId,
         name: "Hindsight",
@@ -10551,6 +10724,9 @@ try {
       [summary(adminLocalHindsight), summary(readLocalHindsight)],
     );
     const externalToolCalls: Array<{ tool: string; args: unknown }> = [];
+    const finishedBanks: string[] = [];
+    let activeBanks = 0;
+    let peakBanks = 0;
     const multiBankConfig = agentMemoryAppConfig("hindsight", "agent-ada", {
       url: localHindsightUrl,
       apiKey: "local-hindsight-token",
@@ -10560,7 +10736,7 @@ try {
     });
     const runExternalTool = (
       configs: Array<typeof multiBankConfig>,
-      source: { app: "hindsight"; mcpServerId: string; bankId?: string },
+      source: { app: "hindsight"; mcpServerId: string; bankId?: string; recallBankIds?: string[] },
       tool: string,
       args: { text?: string; query?: string },
     ) =>
@@ -10578,10 +10754,22 @@ try {
           source,
           servers: {
             list: () => configs,
+            allowsAgent: () => false,
             signIns: () => [],
             redact: (value) => value,
             callTool: (_config, calledTool, calledArgs) => {
               externalToolCalls.push({ tool: calledTool, args: calledArgs });
+              if (calledTool === "recall")
+                return Effect.gen(function* () {
+                  const bank = String(calledArgs.bank_id);
+                  activeBanks++;
+                  peakBanks = Math.max(peakBanks, activeBanks);
+                  yield* Effect.yieldNow;
+                  if (bank === "bank-1") yield* Effect.yieldNow;
+                  activeBanks--;
+                  finishedBanks.push(bank);
+                  return { result: { content: [{ type: "text" as const, text: `${bank} `.repeat(2_000) }] } };
+                });
               return Effect.succeed({ result: { content: [{ type: "text", text: "ok" }] } });
             },
           },
@@ -10606,11 +10794,27 @@ try {
       "search_memories",
       { query: "fact" },
     );
+    const privateCloud = agentMemoryAppConfig("hindsight", "agent-ada");
+    const signedOutError = sourceText("error.backend.memorySourceSignedOut", { name: "Hindsight" });
+    for (const configs of [[], [{ ...privateCloud, enabled: false }], [privateCloud]]) {
+      const recall = await runExternalTool(
+        configs,
+        { app: "hindsight", mcpServerId: privateCloud.id },
+        "search_memories",
+        { query: "fact" },
+      );
+      check(
+        "A missing, disabled or signed-out private Cloud account keeps the released sign-in error",
+        !recall.success && field(parseJson(memoryToolText(recall)), "error") === signedOutError,
+      );
+    }
     check(
       "external memory tools route local Hindsight without OAuth, honor custom bankId, omit bank_id on single-bank URLs, reject invalid URLs, and fail when disabled",
       localRemember.success &&
         singleRemember.success &&
         !disabledRecall.success &&
+        field(parseJson(memoryToolText(disabledRecall)), "error") ===
+          sourceText("error.backend.memorySourceUnavailable", { name: "Hindsight" }) &&
         isDeepStrictEqual(externalToolCalls, [
           { tool: "retain", args: { bank_id: "shared-bank", content: "Remember this fact" } },
           { tool: "retain", args: { content: "Single bank fact" } },
@@ -10620,6 +10824,34 @@ try {
         !isValidMemoryAppUrl("http://localhost:8888/mcp#frag") &&
         isValidMemoryAppUrl("http://localhost:8888/mcp"),
       [localRemember, singleRemember, disabledRecall, externalToolCalls],
+    );
+    const recallBankIds = Array.from({ length: AGENT_MEMORY_RECALL_BANK_LIMIT }, (_, index) => `bank-${index + 1}`);
+    const longRecall = await runExternalTool(
+      [multiBankConfig],
+      { app: "hindsight", mcpServerId: multiBankConfig.id, bankId: "primary", recallBankIds },
+      "search_memories",
+      { query: "fact" },
+    );
+    const bankParts = list(field(parseJson(memoryToolText(longRecall)), "results"));
+    check(
+      "Recall finishes the primary bank first and reads four extra banks at a time in list order",
+      longRecall.success &&
+        finishedBanks[0] === "primary" &&
+        finishedBanks[1] !== "bank-1" &&
+        peakBanks === 4 &&
+        isDeepStrictEqual(
+          bankParts.map((part) => field(part, "bankId")),
+          ["primary", ...recallBankIds],
+        ) &&
+        bankParts.every((part, index) => {
+          const answer = field(part, "results");
+          return (
+            typeof answer === "string" &&
+            answer.startsWith(String(field(part, "bankId"))) &&
+            answer.length === (index === 0 ? 8_000 : 1_000)
+          );
+        }),
+      { finishedBanks, peakBanks },
     );
     const adminOff = await call("POST", AGENT_MEMORY_SOURCE_ROUTES.update, {
       token: adaToken,
@@ -10635,7 +10867,7 @@ try {
     check(
       "an admin turns memory off, the app source goes, and the older OpenBot memory route reads off",
       adminOff.status === 200 &&
-        isDeepStrictEqual(adminOff.body, { memory: "off", account: null }) &&
+        isDeepStrictEqual(adminOff.body, { memory: "off", account: null, sharedServers: [] }) &&
         isDeepStrictEqual(builtinOff.body, { memory: false }) &&
         isDeepStrictEqual(callsOf("updateAgent").at(-1), [
           { agentId: "agent-ada", memory: false, memorySource: null },
@@ -10651,9 +10883,150 @@ try {
     });
     check(
       "an admin sets the memory source back to OpenBot",
-      adminOpenBot.status === 200 && isDeepStrictEqual(adminOpenBot.body, { memory: "openbot", account: null }),
+      adminOpenBot.status === 200 &&
+        isDeepStrictEqual(adminOpenBot.body, { memory: "openbot", account: null, sharedServers: [] }),
       summary(adminOpenBot),
     );
+    const sharedId = "mcp-hindsight";
+    const shared = marketplaceHindsightConfig(
+      { ...DEFAULT_MEMORY_APP_ROW, id: sharedId },
+      `${localHindsightUrl}?token=private-query`,
+      "test-shared-key",
+    );
+    memorySourceMcpServers.push(shared);
+    memorySourceSignedOut.add(sharedId);
+    const sharedSource = { memory: "hindsight", mcpServerId: sharedId, bankId: "P" };
+    const memoryRequest = (input?: DynamicRecord, capabilities = selfHostedCapabilities) =>
+      call("POST", input ? AGENT_MEMORY_SOURCE_ROUTES.update : AGENT_MEMORY_SOURCE_ROUTES.settings, {
+        protocol: TEAM_PROTOCOL_V10,
+        capabilities,
+        token: adaToken,
+        json: { agentId: "agent-ada", ...input },
+      });
+    const accessChanges = callsOf("mcpAccessSet").length;
+    const otherAccess = { ...DEFAULT_MCP_SERVER_ACCESS, agents: ["agent-oc"] };
+    memorySourceAccess.set(sharedId, otherAccess);
+    const denied = await memoryRequest(sharedSource);
+    const hidden = await memoryRequest();
+    const unrelated = await memoryRequest({ ...sharedSource, mcpServerId: "github" });
+    check(
+      "Hindsight excludes unrelated rows and denies an agent without access",
+      errorIs(denied, 400, sourceText("error.agent.mcpServerNotForAgent", { name: "Hindsight" })) &&
+        isDeepStrictEqual(field(hidden.body, "sharedServers"), []) &&
+        errorIs(unrelated, 400, sourceText("error.agent.memorySourceAccount")),
+    );
+    const granted = { ...otherAccess, agents: ["agent-ada", "agent-oc"] };
+    memorySourceAccess.set(sharedId, granted);
+    const offered = await memoryRequest();
+    const offer = decodeAgentMemorySourceSettings(offered.body).sharedServers?.[0];
+    const missingBanks = await memoryRequest(
+      { memory: "hindsight", mcpServerId: sharedId, recallBankIds: ["X"] },
+      sourceCapabilities,
+    );
+    check(
+      "Only accessible servers appear in settings. No key is present. Bank updates require the existing self-hosted capability.",
+      offer?.shared === true &&
+        offer.mcpServerId === sharedId &&
+        offer.signedIn &&
+        offer.url === localHindsightUrl &&
+        !JSON.stringify(offered.body).includes("private-query") &&
+        !JSON.stringify(offered.body).includes("test-shared-key") &&
+        errorIs(missingBanks, 400, sourceText("error.team.agentSettingsUnsupported")),
+    );
+    const beforeBadBanks = callsOf("updateAgent").length;
+    for (const recallBankIds of [
+      ["P"],
+      ["X", "X"],
+      [" X"],
+      [""],
+      [42],
+      Array.from({ length: AGENT_MEMORY_RECALL_BANK_LIMIT + 1 }, (_, i) => String(i)),
+    ]) {
+      const invalid = await memoryRequest({ ...sharedSource, recallBankIds });
+      check(
+        "An invalid recall bank list cannot change the memory source",
+        invalid.status === 400 && callsOf("updateAgent").length === beforeBadBanks,
+      );
+    }
+    const withBanks = await memoryRequest({ ...sharedSource, recallBankIds: ["X", "Y"] });
+    const readBack = await memoryRequest();
+    const changedPrimary = await memoryRequest({ ...sharedSource, bankId: "X" });
+    const cleared = await memoryRequest({ ...sharedSource, recallBankIds: [] });
+    check(
+      "Shared banks read back. Omission keeps the remaining banks and an empty list clears them.",
+      withBanks.status === 200 &&
+        isDeepStrictEqual(withBanks.body, readBack.body) &&
+        field(readBack.body, "account", "shared") === true &&
+        field(readBack.body, "account", "selfHosted") === undefined &&
+        isDeepStrictEqual(field(readBack.body, "account", "recallBankIds"), ["X", "Y"]) &&
+        isDeepStrictEqual(field(changedPrimary.body, "account", "recallBankIds"), ["Y"]) &&
+        cleared.status === 200 &&
+        field(cleared.body, "account", "recallBankIds") === undefined &&
+        !JSON.stringify(readBack.body).includes("test-shared-key"),
+    );
+    memorySourceAccess.set(sharedId, otherAccess);
+    const revoked = await memoryRequest();
+    check(
+      "A lost grant marks the current shared account unavailable",
+      field(revoked.body, "account", "shared") === true &&
+        field(revoked.body, "account", "signedIn") === false &&
+        isDeepStrictEqual(field(revoked.body, "sharedServers"), []),
+    );
+    memorySourceAccess.set(sharedId, granted);
+    for (const memory of ["off", "openbot"]) {
+      const selected = await memoryRequest(sharedSource);
+      const switched = await memoryRequest({ memory });
+      check(
+        `Switching from the shared server to ${memory} keeps the row and its access`,
+        selected.status === 200 &&
+          switched.status === 200 &&
+          field(switched.body, "account") === null &&
+          memorySourceMcpServers.includes(shared) &&
+          memorySourceAccess.get(sharedId) === granted,
+      );
+    }
+    check("Changing a shared memory source never writes app access", callsOf("mcpAccessSet").length === accessChanges);
+    for (const url of [AGENT_MEMORY_APP_URLS.hindsight, localHindsightUrl]) {
+      await memoryRequest(sharedSource);
+      const own = agentMemoryAppConfig("hindsight", "agent-ada", { url });
+      memorySourceMcpServers.push(own);
+      const privateSource = await memoryRequest({ memory: "hindsight", mcpServerId: own.id, recallBankIds: ["X"] });
+      const kept = await memoryRequest({ memory: "hindsight", mcpServerId: own.id }, selfHostedCapabilities);
+      const restored = await memoryRequest();
+      const back = await memoryRequest(sharedSource);
+      check(
+        "A private server can replace the shared server. A released client keeps the list. Only private rows are removed.",
+        privateSource.status === 200 &&
+          kept.status === 200 &&
+          isDeepStrictEqual(field(kept.body, "account", "recallBankIds"), ["X"]) &&
+          isDeepStrictEqual(field(restored.body, "account", "recallBankIds"), ["X"]) &&
+          back.status === 200 &&
+          field(back.body, "account", "recallBankIds") === undefined &&
+          memorySourceMcpServers.includes(shared) &&
+          !memorySourceMcpServers.includes(own) &&
+          memorySourceAccess.get(sharedId) === granted,
+      );
+    }
+    const cloud = { ...DEFAULT_MEMORY_APP_ROW, id: "hindsight-cloud", url: "https://api.hindsight.vectorize.io/mcp" };
+    memorySourceMcpServers.push(cloud);
+    const cloudSource = { ...sharedSource, mcpServerId: cloud.id };
+    const oauth = await memoryRequest(cloudSource);
+    memorySourceSignedOut.add(cloud.id);
+    const noSignIn = await memoryRequest(cloudSource);
+    const disconnected = await memoryRequest();
+    cloud.headers = [{ key: "Authorization", value: "Bearer hsk_example_key" }];
+    const keyed = await memoryRequest(cloudSource);
+    check(
+      "The original Marketplace Cloud row needs a sign-in or a saved key",
+      oauth.status === 200 &&
+        noSignIn.status === 400 &&
+        isDeepStrictEqual(field(disconnected.body, "sharedServers"), [offer]) &&
+        field(disconnected.body, "account", "signedIn") === false &&
+        keyed.status === 200 &&
+        !JSON.stringify(keyed.body).includes("hsk_example_key"),
+    );
+    await memoryRequest({ memory: "openbot" });
+    await checkMarketplaceHindsight(database);
     memorySourceMcpServers.length = 0;
   }
 

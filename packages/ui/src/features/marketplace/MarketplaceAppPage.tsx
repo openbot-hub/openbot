@@ -291,7 +291,11 @@ function AccountRow(props: {
   const busy = () => model().appBusy(props.app.id);
   const signInAgain = () => void model().reconnectApp(props.app, props.entry.id, props.account.id);
   const signInNeeded = () => props.account.signInNeeded || !props.account.signedIn;
-  const above = () => props.account.renamable || signInNeeded();
+  const above = () => props.account.renamable || signInNeeded() || props.account.address !== undefined;
+  const status = () =>
+    props.account.address
+      ? t("marketplace.app.setup.desktopConnected", { address: props.account.address })
+      : t("mcp.status.signedIn");
   return (
     <Item class="settings-modal-row">
       <ItemMedia>
@@ -311,7 +315,7 @@ function AccountRow(props: {
           />
         </Show>
         <Show when={!signInNeeded()}>
-          <ItemDescription>{t("mcp.status.signedIn")}</ItemDescription>
+          <ItemDescription>{status()}</ItemDescription>
         </Show>
       </ItemContent>
       <ItemActions>
@@ -336,6 +340,12 @@ function AccountRow(props: {
                   <DropdownMenu.Item onSelect={() => setRenaming(true)}>
                     <Pencil aria-hidden="true" />
                     {t("common.rename")}
+                  </DropdownMenu.Item>
+                </Show>
+                <Show when={props.account.address && !signInNeeded()}>
+                  <DropdownMenu.Item onSelect={signInAgain}>
+                    <LogIn aria-hidden="true" />
+                    {t("marketplace.app.connectAgain")}
                   </DropdownMenu.Item>
                 </Show>
                 <Show when={signInNeeded()}>
@@ -402,6 +412,8 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
   const description = () => {
     const name = props.entry.name;
     const held = connection().held;
+    const { address } = connection();
+    if (address) return t("marketplace.app.setup.desktopConnected", { address });
     switch (setup()) {
       case "account":
         return held && !connection().signInNeeded
@@ -421,6 +433,7 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
   };
   const action = (): AppTextKey | null => {
     if (!connection().held || !model().canConnectApps()) return null;
+    if (connection().address) return "marketplace.app.connectAgain";
     switch (setup()) {
       case "account":
         return "provider.account.signInAgain";

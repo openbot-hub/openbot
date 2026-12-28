@@ -59,9 +59,10 @@ export function modelTextMask(values: readonly string[]): ModelTextMask {
 }
 
 const CONFIG_LITERALS = new Set(["true", "false", "null", "none"]);
+const MIN_MCP_VALUE_LENGTH = 4;
 
 function isMaskedValue(value: string): boolean {
-  return value.length >= 4 && !CONFIG_LITERALS.has(value.toLowerCase());
+  return value.length >= MIN_MCP_VALUE_LENGTH && !CONFIG_LITERALS.has(value.toLowerCase());
 }
 
 function wholeValueMask(values: Iterable<string>): (text: string) => string {
@@ -77,12 +78,18 @@ function maskValues(text: string, values: Iterable<string>): string {
   return result;
 }
 
+function bearerToken(key: string, value: string): string | undefined {
+  return key.trim().toLowerCase() === "authorization" ? /^Bearer\s+(.+)$/iu.exec(value.trim())?.[1] : undefined;
+}
+
 export function registerMcpSecretValues(config: McpServerConfig): void {
   for (const [name, value] of Object.entries(mcpEnvironment(config))) {
     if (isSecretName(name)) registerSecretValue(value);
   }
   for (const pair of config.headers) {
     if (isSecretName(pair.key)) registerSecretValue(pair.value);
+    const token = bearerToken(pair.key, pair.value);
+    if (token && token.length >= MIN_MCP_VALUE_LENGTH) registerSecretValue(token, { allowShort: true });
   }
 }
 
@@ -92,10 +99,14 @@ export function mcpSecretValues(configs: readonly McpServerConfig[]): string[] {
     for (const [name, value] of Object.entries(mcpEnvironment(config))) {
       if (!isInheritedProfileValue(name, value)) values.add(value);
     }
-    for (const pair of config.headers) values.add(pair.value);
+    for (const pair of config.headers) {
+      values.add(pair.value);
+      const token = bearerToken(pair.key, pair.value);
+      if (token) values.add(token);
+    }
     for (const value of urlQueryValues(config.url)) values.add(value);
   }
-  return [...values].filter((value) => value.length >= 4);
+  return [...values].filter((value) => value.length >= MIN_MCP_VALUE_LENGTH);
 }
 
 export function mcpModelTextValues(configs: readonly McpServerConfig[]): string[] {

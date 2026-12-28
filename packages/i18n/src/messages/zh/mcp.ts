@@ -162,4 +162,12 @@ export const messages = {
   "mcp.installLink.refused.transport": "该服务器使用 SSE。OpenBot 只连接 Streamable HTTP MCP 服务器。",
   "mcp.installLink.refused.credentials": "链接包含请求头或环境变量。OpenBot 不接受来自链接的密钥。服务器必须使用登录。",
   "mcp.installLink.refused.url": "链接中的服务器地址不是有效的 http 或 https 地址。",
+  "mcp.hindsight.selfHosted": "自托管",
+  "mcp.hindsight.cloudDescription":
+    "{host}上的 OpenBot 会连接到 Hindsight Cloud。助手保存的记忆会发送到你的 Hindsight Cloud 账户。",
+  "mcp.hindsight.cloudReplacesSelfHosted": "之后，使用此服务器作为记忆的助手会将记忆发送到 Hindsight Cloud。",
+  "mcp.hindsight.selfHostedDescription":
+    "{host}上的 OpenBot 会连接到 {address}。助手保存的记忆会发送到此服务器，而不是 Hindsight Cloud。",
+  "mcp.hindsight.selfHostedNoAddress":
+    "请输入你的 Hindsight 服务器地址。助手保存的记忆会发送到该服务器，而不是 Hindsight Cloud。",
 } as const satisfies PartialTranslation<typeof source>;

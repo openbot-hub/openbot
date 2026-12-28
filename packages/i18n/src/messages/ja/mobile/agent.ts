@@ -512,6 +512,16 @@ export const messages = {
   "mobile.agent.memorySource.bankPlaceholder": "このエージェントの既定",
   "mobile.agent.memorySource.urlInvalid": "http:// または https:// で始まるサーバーアドレスを入力してください。",
   "mobile.agent.memorySource.bankInvalid": "メモリーバンク名はもっと短く入力してください。",
+  "mobile.agent.memorySource.sharedOption": "{host} の {name}",
+  "mobile.agent.memorySource.notConnected": "未接続",
+  "mobile.agent.memorySource.sharedUnavailable":
+    "このエージェントは現在このサーバーを使えません。アプリとエージェントのアクセス権を確認してください。",
+  "mobile.agent.memorySource.banks": "メモリーバンク",
+  "mobile.agent.memorySource.recallBanks": "検索するその他のバンク",
+  "mobile.agent.memorySource.recallBanksHint":
+    "1 行に 1 つ、最大 {count} 個のバンクを入力してください。エージェントはこれらのバンクを検索し、自分のメモリーバンクだけに保存します。",
+  "mobile.agent.memorySource.recallBanksInvalid":
+    "異なるバンクを {count} 個まで入力してください。エージェント自身のメモリーバンクは含めないでください。",
   "mobile.agent.builtinMemory.label": "OpenBot のメモリー",
   "mobile.agent.builtinMemory.footer":
     "エージェントが自分のメモリーを保存して読み込みます。Mem0 などのメモリーアプリだけを使うにはオフにします。保存済みのメモリーは残ります。",

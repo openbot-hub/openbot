@@ -298,6 +298,16 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.memorySource.bankPlaceholder": "Default for this agent",
   "agentSettings.memorySource.urlInvalid": "Enter an http:// or https:// server address.",
   "agentSettings.memorySource.bankInvalid": "Enter a shorter memory bank name.",
+  "agentSettings.memorySource.sharedDescription":
+    "{agent} saves and finds its memories on the {name} server from the Marketplace. Agents that use the same memory bank share memories.",
+  "agentSettings.memorySource.sharedEmpty":
+    "{agent} has no {name} server to use. Connect one in Marketplace > Apps, or give {agent} access to it there.",
+  "agentSettings.memorySource.moreBanks": "More memory banks",
+  "agentSettings.memorySource.moreBanksDescription":
+    "{agent} also finds memories in these banks. It saves only to its own memory bank.",
+  "agentSettings.memorySource.moreBanksHint": "One bank on each line, up to {limit}",
+  "agentSettings.memorySource.moreBanksInvalid":
+    "Enter up to {limit} different banks. Do not include the agent's own memory bank.",
   "agentSettings.memorySource.readFailed": "Could not read the memory setting.",
   "agentSettings.browserProfile.label": "Browser profile",
   "agentSettings.browserProfile.shared": "Shared",

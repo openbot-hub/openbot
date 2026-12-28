@@ -507,6 +507,16 @@ export const messages = {
   "mobile.agent.memorySource.bankPlaceholder": "Bawaan untuk agen ini",
   "mobile.agent.memorySource.urlInvalid": "Masukkan alamat server http:// atau https://.",
   "mobile.agent.memorySource.bankInvalid": "Gunakan nama bank memori yang lebih pendek.",
+  "mobile.agent.memorySource.sharedOption": "{name} di {host}",
+  "mobile.agent.memorySource.notConnected": "Tidak terhubung",
+  "mobile.agent.memorySource.sharedUnavailable":
+    "Agen ini tidak bisa memakai server ini sekarang. Periksa aplikasi dan akses agennya.",
+  "mobile.agent.memorySource.banks": "Bank memori",
+  "mobile.agent.memorySource.recallBanks": "Bank lain untuk dicari",
+  "mobile.agent.memorySource.recallBanksHint":
+    "Masukkan satu bank per baris, maksimal {count}. Agen mencari di bank ini dan hanya menyimpan ke bank memorinya sendiri.",
+  "mobile.agent.memorySource.recallBanksInvalid":
+    "Masukkan maksimal {count} bank yang berbeda, tanpa bank memori milik agen sendiri.",
   "mobile.agent.builtinMemory.label": "Memori OpenBot",
   "mobile.agent.builtinMemory.footer":
     "Agen menyimpan dan membaca memorinya sendiri. Nonaktifkan untuk hanya menggunakan aplikasi memori seperti Mem0. Memori yang tersimpan tetap ada.",

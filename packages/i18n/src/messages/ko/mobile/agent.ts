@@ -505,6 +505,16 @@ export const messages = {
   "mobile.agent.memorySource.bankPlaceholder": "이 에이전트 기본값",
   "mobile.agent.memorySource.urlInvalid": "http:// 또는 https:// 서버 주소를 입력하세요.",
   "mobile.agent.memorySource.bankInvalid": "메모리 뱅크 이름을 더 짧게 입력하세요.",
+  "mobile.agent.memorySource.sharedOption": "{host}의 {name}",
+  "mobile.agent.memorySource.notConnected": "연결 안 됨",
+  "mobile.agent.memorySource.sharedUnavailable":
+    "이 에이전트는 지금 이 서버를 사용할 수 없습니다. 앱과 에이전트 접근 권한을 확인하세요.",
+  "mobile.agent.memorySource.banks": "메모리 뱅크",
+  "mobile.agent.memorySource.recallBanks": "추가로 검색할 뱅크",
+  "mobile.agent.memorySource.recallBanksHint":
+    "한 줄에 하나씩, 최대 {count}개의 뱅크를 입력하세요. 에이전트는 이 뱅크를 검색하고 자신의 메모리 뱅크에만 저장합니다.",
+  "mobile.agent.memorySource.recallBanksInvalid":
+    "서로 다른 뱅크를 최대 {count}개까지 입력하세요. 에이전트 자신의 메모리 뱅크는 제외하세요.",
   "mobile.agent.builtinMemory.label": "OpenBot 메모리",
   "mobile.agent.builtinMemory.footer":
     "에이전트가 자신의 메모리를 저장하고 읽어요. Mem0 같은 메모리 앱만 쓰려면 끄세요. 저장된 메모리는 그대로 남아요.",

@@ -62,6 +62,7 @@ export interface MarketplaceAppAccount {
   signInNeeded: boolean;
   signedIn: boolean;
   renamable: boolean;
+  address?: string | undefined;
 }
 
 export interface MarketplaceAppConnection {
@@ -71,6 +72,7 @@ export interface MarketplaceAppConnection {
   multipleAccounts: boolean;
   keySaved?: boolean;
   paused?: boolean;
+  address?: string | undefined;
 }
 
 export type MarketplaceApp =

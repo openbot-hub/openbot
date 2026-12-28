@@ -165,4 +165,12 @@ export const messages = {
   "mcp.installLink.refused.credentials":
     "連結包含請求標頭或環境變數。OpenBot 不接受來自連結的金鑰。伺服器必須使用登入。",
   "mcp.installLink.refused.url": "連結中的伺服器地址不是有效的 http 或 https 地址。",
+  "mcp.hindsight.selfHosted": "自託管",
+  "mcp.hindsight.cloudDescription":
+    "{host}上的 OpenBot 會連線到 Hindsight Cloud。助手儲存的記憶會發送到你的 Hindsight Cloud 帳戶。",
+  "mcp.hindsight.cloudReplacesSelfHosted": "之後，使用此伺服器作為記憶的助手會將記憶傳送到 Hindsight Cloud。",
+  "mcp.hindsight.selfHostedDescription":
+    "{host}上的 OpenBot 會連線到 {address}。助手儲存的記憶會發送到此伺服器，而不是 Hindsight Cloud。",
+  "mcp.hindsight.selfHostedNoAddress":
+    "請輸入你的 Hindsight 伺服器地址。助手儲存的記憶會發送到該伺服器，而不是 Hindsight Cloud。",
 } as const satisfies PartialTranslation<typeof source>;

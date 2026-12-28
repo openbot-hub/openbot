@@ -1,3 +1,13 @@
+.mcp-hindsight-tabs.ui-sliding-tabs {
+  display: flex;
+  width: 100%;
+}
+
+.mcp-hindsight-tabs > .ui-sliding-tabs-trigger {
+  min-width: 0;
+  flex: 1;
+}
+
 .mcp-connect-card {
   display: flex;
   flex-direction: column;

@@ -188,4 +188,13 @@ export const messages = {
   "mcp.installLink.refused.credentials":
     "Ссылка содержит заголовки или переменные окружения. OpenBot не принимает ключи из ссылки. Сервер должен использовать вход.",
   "mcp.installLink.refused.url": "Адрес сервера в ссылке не является допустимым адресом http или https.",
+  "mcp.hindsight.selfHosted": "Свой сервер",
+  "mcp.hindsight.cloudDescription":
+    "OpenBot на {host} подключается к Hindsight Cloud. Воспоминания, которые сохраняют агенты, попадают в ваш аккаунт Hindsight Cloud.",
+  "mcp.hindsight.cloudReplacesSelfHosted":
+    "После этого агенты, которые используют этот сервер для памяти, будут отправлять свои воспоминания в Hindsight Cloud.",
+  "mcp.hindsight.selfHostedDescription":
+    "OpenBot на {host} подключается к {address}. Воспоминания, которые сохраняют агенты, попадают на этот сервер, а не в Hindsight Cloud.",
+  "mcp.hindsight.selfHostedNoAddress":
+    "Введите адрес своего сервера Hindsight. Воспоминания, которые сохраняют агенты, попадают на этот сервер, а не в Hindsight Cloud.",
 } as const satisfies PartialTranslation<typeof source>;

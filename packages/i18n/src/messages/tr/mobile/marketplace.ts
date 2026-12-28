@@ -148,4 +148,12 @@ export const messages = {
   "mobile.marketplace.try.skillNotAdded": "Denemek için beceriyi bir ajana ekleyin.",
   "mobile.marketplace.try.skillNotReady": "Denemek için bu beceriyi bir ajanda açın veya güncelleyin.",
   "mobile.marketplace.try.appNotConnected": "Denemek için uygulamayı bağlayın.",
+  "mobile.marketplace.app.hindsightServer": "Bağlanılacak yer",
+  "mobile.marketplace.app.hindsightCloud": "Hindsight Cloud",
+  "mobile.marketplace.app.hindsightSelfHosted": "Kendi sunucum",
+  "mobile.marketplace.app.hindsightCloudNote":
+    "Bu uygulama Hindsight Cloud'a bağlanır. Anılar Hindsight hesabınıza gider.",
+  "mobile.marketplace.app.hindsightSelfHostedNote":
+    "Bu uygulama {host} sunucusuna bağlanır. Anılar Hindsight Cloud'a değil, o sunucuya gider.",
+  "mobile.marketplace.app.hindsightAddressHint": "Bu adresi OpenBot'u çalıştıran bilgisayar açar.",
 } as const satisfies PartialTranslation<typeof source>;

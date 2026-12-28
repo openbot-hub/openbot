@@ -191,4 +191,13 @@ export const messages = {
   "mcp.installLink.refused.credentials":
     "Link zawiera nagłówki lub zmienne środowiskowe. OpenBot nie przyjmuje kluczy z linku. Serwer musi używać logowania.",
   "mcp.installLink.refused.url": "Adres serwera w linku nie jest poprawnym adresem http ani https.",
+  "mcp.hindsight.selfHosted": "Własny serwer",
+  "mcp.hindsight.cloudDescription":
+    "OpenBot na {host} łączy się z Hindsight Cloud. Wspomnienia zapisywane przez agentów trafiają na Twoje konto Hindsight Cloud.",
+  "mcp.hindsight.cloudReplacesSelfHosted":
+    "Agenci, którzy używają tego serwera jako pamięci, będą potem wysyłać swoje wspomnienia do Hindsight Cloud.",
+  "mcp.hindsight.selfHostedDescription":
+    "OpenBot na {host} łączy się z {address}. Wspomnienia zapisywane przez agentów trafiają na ten serwer, a nie do Hindsight Cloud.",
+  "mcp.hindsight.selfHostedNoAddress":
+    "Wpisz adres swojego serwera Hindsight. Wspomnienia zapisywane przez agentów trafiają na ten serwer, a nie do Hindsight Cloud.",
 } as const satisfies PartialTranslation<typeof source>;

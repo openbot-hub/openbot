@@ -184,4 +184,13 @@ export const messages = {
   "mcp.installLink.refused.credentials":
     "Il link contiene header o variabili d’ambiente. OpenBot non accetta chiavi da un link. Il server deve usare l’accesso.",
   "mcp.installLink.refused.url": "L’indirizzo del server nel link non è un indirizzo http o https valido.",
+  "mcp.hindsight.selfHosted": "Self-hosted",
+  "mcp.hindsight.cloudDescription":
+    "OpenBot su {host} si connette a Hindsight Cloud. I ricordi salvati dagli agenti vanno nel tuo account Hindsight Cloud.",
+  "mcp.hindsight.cloudReplacesSelfHosted":
+    "Gli agenti che usano questo server come memoria invieranno poi i loro ricordi a Hindsight Cloud.",
+  "mcp.hindsight.selfHostedDescription":
+    "OpenBot su {host} si connette a {address}. I ricordi salvati dagli agenti vanno su questo server, non su Hindsight Cloud.",
+  "mcp.hindsight.selfHostedNoAddress":
+    "Inserisci l'indirizzo del tuo server Hindsight. I ricordi salvati dagli agenti vanno su quel server, non su Hindsight Cloud.",
 } as const satisfies PartialTranslation<typeof source>;

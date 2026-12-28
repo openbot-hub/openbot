@@ -144,4 +144,12 @@ export const messages = {
   "mobile.marketplace.try.skillNotAdded": "사용해 보려면 에이전트에 스킬을 추가하세요.",
   "mobile.marketplace.try.skillNotReady": "사용해 보려면 에이전트에서 이 스킬을 켜거나 업데이트하세요.",
   "mobile.marketplace.try.appNotConnected": "사용해 보려면 앱을 연결하세요.",
+  "mobile.marketplace.app.hindsightServer": "연결 대상",
+  "mobile.marketplace.app.hindsightCloud": "Hindsight Cloud",
+  "mobile.marketplace.app.hindsightSelfHosted": "자체 호스팅 서버",
+  "mobile.marketplace.app.hindsightCloudNote":
+    "이 앱은 Hindsight Cloud에 연결합니다. 메모리는 내 Hindsight 계정으로 전송됩니다.",
+  "mobile.marketplace.app.hindsightSelfHostedNote":
+    "이 앱은 {host}에 연결합니다. 메모리는 Hindsight Cloud가 아닌 해당 서버로 전송됩니다.",
+  "mobile.marketplace.app.hindsightAddressHint": "OpenBot을 실행하는 컴퓨터가 이 주소를 엽니다.",
 } as const satisfies PartialTranslation<typeof source>;

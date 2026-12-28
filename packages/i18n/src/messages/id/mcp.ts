@@ -183,4 +183,13 @@ export const messages = {
   "mcp.installLink.refused.credentials":
     "Tautan ini berisi header atau variabel lingkungan. OpenBot tidak menerima kunci dari tautan. Server harus meminta pengguna untuk masuk.",
   "mcp.installLink.refused.url": "Alamat server dalam tautan bukan alamat http atau https yang valid.",
+  "mcp.hindsight.selfHosted": "Server sendiri",
+  "mcp.hindsight.cloudDescription":
+    "OpenBot di {host} terhubung ke Hindsight Cloud. Memori yang disimpan agen masuk ke akun Hindsight Cloud Anda.",
+  "mcp.hindsight.cloudReplacesSelfHosted":
+    "Setelah itu, agen yang memakai server ini untuk memori akan mengirim memorinya ke Hindsight Cloud.",
+  "mcp.hindsight.selfHostedDescription":
+    "OpenBot di {host} terhubung ke {address}. Memori yang disimpan agen masuk ke server ini, bukan ke Hindsight Cloud.",
+  "mcp.hindsight.selfHostedNoAddress":
+    "Masukkan alamat server Hindsight Anda. Memori yang disimpan agen masuk ke server itu, bukan ke Hindsight Cloud.",
 } as const satisfies PartialTranslation<typeof source>;

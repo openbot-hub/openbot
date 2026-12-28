@@ -180,4 +180,13 @@ export const messages = defineMessages("mcp", {
   "mcp.installLink.refused.credentials":
     "The link contains headers or environment variables. OpenBot does not take keys from a link. The server must use sign-in.",
   "mcp.installLink.refused.url": "The server address in the link is not a valid http or https address.",
+  "mcp.hindsight.selfHosted": "Self-hosted",
+  "mcp.hindsight.cloudDescription":
+    "OpenBot on {host} connects to Hindsight Cloud. Memories that agents save go to your Hindsight Cloud account.",
+  "mcp.hindsight.cloudReplacesSelfHosted":
+    "Agents that use this server for Memory will then send their memories to Hindsight Cloud.",
+  "mcp.hindsight.selfHostedDescription":
+    "OpenBot on {host} connects to {address}. Memories that agents save go to this server, not to Hindsight Cloud.",
+  "mcp.hindsight.selfHostedNoAddress":
+    "Enter the address of your Hindsight server. Memories that agents save go to that server, not to Hindsight Cloud.",
 });

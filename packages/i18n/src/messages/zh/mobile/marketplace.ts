@@ -140,4 +140,11 @@ export const messages = {
   "mobile.marketplace.try.skillNotAdded": "请先把该技能添加给一个助手，再试用。",
   "mobile.marketplace.try.skillNotReady": "请在某个助手上开启或更新此技能，再试用。",
   "mobile.marketplace.try.appNotConnected": "连接应用后才能试用。",
+  "mobile.marketplace.app.hindsightServer": "连接到",
+  "mobile.marketplace.app.hindsightCloud": "Hindsight Cloud",
+  "mobile.marketplace.app.hindsightSelfHosted": "自托管服务器",
+  "mobile.marketplace.app.hindsightCloudNote": "此应用连接到 Hindsight Cloud。记忆会发送到你的 Hindsight 账户。",
+  "mobile.marketplace.app.hindsightSelfHostedNote":
+    "此应用连接到 {host}。记忆会发送到该服务器，而不是 Hindsight Cloud。",
+  "mobile.marketplace.app.hindsightAddressHint": "运行 OpenBot 的电脑会打开此地址。",
 } as const satisfies PartialTranslation<typeof source>;

@@ -1,4 +1,4 @@
-import type { McpServerConfig } from "@openbot/contracts/ipc";
+import { isValidMemoryAppUrl, type McpServerConfig, marketplaceHindsightConfig } from "@openbot/contracts/ipc";
 import { applyMcpFlow, type McpAuthValues } from "@openbot/contracts/mcp-connect-flows";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -83,11 +83,37 @@ export function usePluginConnect(serverId: string, app: MobilePluginApp | null, 
       });
   }
 
+  function connectSelfHosted(url: string, apiKey: string) {
+    if (!app || state.phase !== "idle") return;
+    if (!isValidMemoryAppUrl(url)) {
+      setCause(undefined);
+      setError(t("mobile.agent.memorySource.urlInvalid"));
+      return;
+    }
+    return run(() => testAndSave(marketplaceHindsightConfig(pluginAppConfig(app), url, apiKey)));
+  }
+
+  function clearError() {
+    setError(null);
+    setCause(undefined);
+    relay.setError(null);
+  }
+
   async function paste(address: string) {
     setError(null);
     setCause(undefined);
     await relay.paste(address);
   }
 
-  return { state, error, errorCause, connect, paste, pasting: relay.pasting, reopen: relay.reopen };
+  return {
+    state,
+    error,
+    errorCause,
+    connect,
+    connectSelfHosted,
+    clearError,
+    paste,
+    pasting: relay.pasting,
+    reopen: relay.reopen,
+  };
 }

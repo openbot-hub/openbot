@@ -1,4 +1,8 @@
-import type { McpServerConfig } from "@openbot/contracts/ipc";
+import {
+  HINDSIGHT_MARKETPLACE_APP_ID,
+  isMarketplaceHindsightServer,
+  type McpServerConfig,
+} from "@openbot/contracts/ipc";
 import { isMcpAppAccount } from "@openbot/contracts/mcp-accounts";
 import { isListingUrl, type McpAuthValues, mcpFlowFields } from "@openbot/contracts/mcp-connect-flows";
 import type {
@@ -7,6 +11,10 @@ import type {
   MobilePluginAuthField,
   MobilePluginAuthFlow,
 } from "./plugin-catalog.generated";
+
+export function isHindsightApp(app: MobilePluginApp): boolean {
+  return app.id === HINDSIGHT_MARKETPLACE_APP_ID;
+}
 
 export type PluginConnectMethod =
   | { kind: "none" }
@@ -60,6 +68,7 @@ export function pluginKeyLinkError(
 }
 
 function isPluginAppConfig(config: McpServerConfig, app: MobilePluginApp): boolean {
+  if (isHindsightApp(app)) return isMarketplaceHindsightServer(config);
   const server = app.server;
   if (config.transport !== server.transport) return false;
   if (server.transport === "http") {

@@ -522,6 +522,16 @@ export const messages = {
   "mobile.agent.memorySource.bankPlaceholder": "Bu ajan için varsayılan",
   "mobile.agent.memorySource.urlInvalid": "Bir http:// veya https:// sunucu adresi girin.",
   "mobile.agent.memorySource.bankInvalid": "Daha kısa bir bellek bankası adı girin.",
+  "mobile.agent.memorySource.sharedOption": "{host} üzerinde {name}",
+  "mobile.agent.memorySource.notConnected": "Bağlı değil",
+  "mobile.agent.memorySource.sharedUnavailable":
+    "Bu ajan şu anda bu sunucuyu kullanamıyor. Uygulamayı ve ajan erişimini kontrol edin.",
+  "mobile.agent.memorySource.banks": "Bellek bankaları",
+  "mobile.agent.memorySource.recallBanks": "Aranacak diğer bankalar",
+  "mobile.agent.memorySource.recallBanksHint":
+    "Her satıra bir banka girin, en fazla {count}. Ajan bu bankalarda arar ve yalnızca kendi bellek bankasına kaydeder.",
+  "mobile.agent.memorySource.recallBanksInvalid":
+    "Ajanın kendi bellek bankası hariç en fazla {count} farklı banka girin.",
   "mobile.agent.builtinMemory.label": "OpenBot belleği",
   "mobile.agent.builtinMemory.footer":
     "Ajan kendi belleklerini kaydeder ve okur. Yalnızca Mem0 gibi bir bellek uygulaması kullanmak için kapatın. Kayıtlı bellekler kalır.",

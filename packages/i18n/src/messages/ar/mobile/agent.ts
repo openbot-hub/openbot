@@ -551,6 +551,15 @@ export const messages = {
   "mobile.agent.memorySource.bankPlaceholder": "الافتراضي لهذا الوكيل",
   "mobile.agent.memorySource.urlInvalid": "أدخل عنوان خادم يبدأ بـ http:// أو https://.",
   "mobile.agent.memorySource.bankInvalid": "أدخل اسمًا أقصر لبنك الذاكرة.",
+  "mobile.agent.memorySource.sharedOption": "{name} على {host}",
+  "mobile.agent.memorySource.notConnected": "غير متصل",
+  "mobile.agent.memorySource.sharedUnavailable":
+    "لا يمكن لهذا الوكيل استخدام هذا الخادم الآن. تحقق من التطبيق ومن وصول الوكلاء إليه.",
+  "mobile.agent.memorySource.banks": "بنوك الذاكرة",
+  "mobile.agent.memorySource.recallBanks": "بنوك إضافية للبحث",
+  "mobile.agent.memorySource.recallBanksHint":
+    "أدخل بنكًا واحدًا في كل سطر، بحد أقصى {count}. يبحث الوكيل في هذه البنوك ويحفظ في بنك الذاكرة الخاص به فقط.",
+  "mobile.agent.memorySource.recallBanksInvalid": "أدخل بنوكًا مختلفة بحد أقصى {count}، دون بنك الذاكرة الخاص بالوكيل.",
   "mobile.agent.builtinMemory.label": "ذاكرة OpenBot",
   "mobile.agent.builtinMemory.footer":
     "يحفظ الوكيل ذكرياته ويقرؤها. أوقفها لاستخدام تطبيق ذاكرة فقط، مثل Mem0. تبقى الذكريات المحفوظة.",

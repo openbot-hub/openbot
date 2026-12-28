@@ -307,6 +307,16 @@ export const messages = {
   "agentSettings.memorySource.bankPlaceholder": "Predeterminado para este agente",
   "agentSettings.memorySource.urlInvalid": "Introduce una dirección de servidor http:// o https://.",
   "agentSettings.memorySource.bankInvalid": "Introduce un nombre más corto para el banco de memoria.",
+  "agentSettings.memorySource.sharedDescription":
+    "{agent} guarda y busca sus recuerdos en el servidor de {name} del Marketplace. Los agentes que usan el mismo banco de memoria comparten recuerdos.",
+  "agentSettings.memorySource.sharedEmpty":
+    "{agent} no tiene ningún servidor de {name} disponible. Conecta uno en Marketplace > Apps o dale acceso a {agent} allí.",
+  "agentSettings.memorySource.moreBanks": "Más bancos de memoria",
+  "agentSettings.memorySource.moreBanksDescription":
+    "{agent} también busca recuerdos en estos bancos. Solo guarda en su propio banco de memoria.",
+  "agentSettings.memorySource.moreBanksHint": "Un banco por línea, hasta {limit}",
+  "agentSettings.memorySource.moreBanksInvalid":
+    "Introduce hasta {limit} bancos distintos, sin incluir el banco de memoria propio del agente.",
   "agentSettings.memorySource.readFailed": "No se pudo leer el ajuste de memoria.",
   "agentSettings.browserProfile.label": "Perfil del navegador",
   "agentSettings.browserProfile.shared": "Compartido",

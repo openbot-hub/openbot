@@ -78,6 +78,7 @@ export function mcpAccessIds(mcpServers: readonly { id: string }[], coversGitHub
 export interface McpAccessControl {
   revision(): number;
   get(mcpServerId: string): McpServerAccess;
+  allowsAgent(mcpServerId: string, agentId: string | null): boolean;
   set(
     change: SetMcpAccessInput,
     existing: ReadonlySet<string>,

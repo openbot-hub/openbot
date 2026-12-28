@@ -504,6 +504,16 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.memorySource.bankPlaceholder": "Default for this agent",
   "mobile.agent.memorySource.urlInvalid": "Enter an http:// or https:// server address.",
   "mobile.agent.memorySource.bankInvalid": "Enter a shorter memory bank name.",
+  "mobile.agent.memorySource.sharedOption": "{name} on {host}",
+  "mobile.agent.memorySource.notConnected": "Not connected",
+  "mobile.agent.memorySource.sharedUnavailable":
+    "This agent cannot use this server now. Check the app and its agent access.",
+  "mobile.agent.memorySource.banks": "Memory banks",
+  "mobile.agent.memorySource.recallBanks": "More banks to search",
+  "mobile.agent.memorySource.recallBanksHint":
+    "Enter one bank on each line, up to {count}. The agent searches these banks and saves only to its own memory bank.",
+  "mobile.agent.memorySource.recallBanksInvalid":
+    "Enter up to {count} different banks. Do not include the agent's own memory bank.",
   "mobile.agent.builtinMemory.label": "OpenBot memory",
   "mobile.agent.builtinMemory.footer":
     "The agent saves and reads its own memories. Turn off to use only a memory app, such as Mem0. Saved memories stay.",
