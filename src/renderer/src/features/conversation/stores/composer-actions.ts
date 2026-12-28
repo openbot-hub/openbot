@@ -589,7 +589,6 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       deps.editingDraftBackup() ?? EMPTY_DRAFT,
       deps.editingOriginalAttachmentIds(),
       changed,
-      attachmentLimit(),
     );
     for (const attachment of dropped) discardDraft(conversationRuntime(deps.props).agent, attachment.id, serverId);
     deps.setDrafts((current) => ({ ...current, [composerDraftKey(target)]: next }));
@@ -983,8 +982,8 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     if (!target || deps.currentEditingDeliveryId()) return;
     const failed = deps.pendingSends.list(target).find((send) => send.clientMessageId === clientMessageId);
     if (!failed || !pendingSendRestorable(failed)) return;
-    if (appendRestoredDraft(deps.currentDraft(), failed.draft).attachments.length > attachmentLimit()) {
-      deps.setComposerError(t("composer.error.attachmentLimit", { limit: attachmentLimit() }), target);
+    if (appendRestoredDraft(deps.currentDraft(), failed.draft).attachments.length > INPUT_LIMITS.messageAttachments) {
+      deps.setComposerError(t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.messageAttachments }), target);
       return;
     }
     const removed = deps.pendingSends.remove(target, clientMessageId);

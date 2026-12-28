@@ -25,7 +25,6 @@ import { usePaymentDue } from "./features/billing/payment-due-context";
 import { useChannels } from "./features/channels/channels-context";
 import { WorkspaceChannelConversation } from "./features/channels/WorkspaceChannelConversation";
 import { ConnectorsProvider } from "./features/connectors/connectors-context";
-import { serverAttachmentLimit } from "./features/conversation/attachment-limit";
 import { useConversation } from "./features/conversation/conversation-context";
 import { useConversationController } from "./features/conversation/conversation-controller-context";
 import { useDirectMessages } from "./features/conversation/direct-messages-context";
@@ -461,7 +460,7 @@ export function WorkspaceShell(props: {
       nextStep={memberComputerOffline() ? offlineNextStep(activeServer()?.role) : null}
       lastOnline={hostUnavailable() ? serverLastOnline(activeServer()?.id ?? "") : null}
       waitingMessages={controller.pendingSends.heldCount(activeServer()?.id ?? "")}
-      onEditWaiting={heldSendsMover(controller, activeServer()?.id ?? "", serverAttachmentLimit(activeServer()))}
+      onEditWaiting={heldSendsMover(controller, activeServer()?.id ?? "")}
       reference={connectionFailure()?.reference ?? null}
       updateVersion={activeServer()?.hostRestart?.version ?? null}
       phase={connectionPhase()}

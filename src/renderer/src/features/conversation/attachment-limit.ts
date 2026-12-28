@@ -5,7 +5,9 @@ import {
 } from "@openbot/contracts/team-protocol/message-attachments-v1";
 
 export function serverAttachmentLimit(server: ServerSummary | null | undefined) {
-  return messageAttachmentLimit(
-    server?.kind !== "remote" || Boolean(server.compatibility?.capabilities.includes(MESSAGE_ATTACHMENTS_CAPABILITY)),
-  );
+  const capabilities =
+    server?.kind === "remote" && server.state === "online" && !server.capabilitiesPending
+      ? server.compatibility?.capabilities
+      : undefined;
+  return messageAttachmentLimit(!capabilities || capabilities.includes(MESSAGE_ATTACHMENTS_CAPABILITY));
 }

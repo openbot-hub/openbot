@@ -140,10 +140,6 @@ import {
   MEMBER_MESSAGE_STATS_CAPABILITY,
   MEMBER_MESSAGE_STATS_ROUTE,
 } from "@openbot/contracts/team-protocol/member-message-stats-v1";
-import {
-  MESSAGE_ATTACHMENTS_CAPABILITY,
-  messageAttachmentLimit,
-} from "@openbot/contracts/team-protocol/message-attachments-v1";
 import { MESSAGE_DELETE_CAPABILITY } from "@openbot/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "@openbot/contracts/team-protocol/message-pins-v1";
 import { NEAR_WALLET_CAPABILITY } from "@openbot/contracts/team-protocol/near-wallet-v1";
@@ -350,6 +346,7 @@ import { createShortcut } from "../../keyboard-shortcut-preference";
 import { LatePage, LateWindow } from "../../LateScreen";
 import { queuedDeliveriesInOrder } from "../../queue-reconciliation";
 import { createHostCreationDefault } from "../agents/host-creation-default";
+import { serverAttachmentLimit } from "../conversation/attachment-limit";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { dashboardModelPicker } from "../dashboard/dashboard-model-picker";
 import { createFollowUps } from "../follow-ups/FollowUps";
@@ -2767,8 +2764,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       );
     },
   );
-  const attachmentLimit = () =>
-    messageAttachmentLimit(workspace.state.capabilities.includes(MESSAGE_ATTACHMENTS_CAPABILITY));
+  const attachmentLimit = () => serverAttachmentLimit(server());
   const channelsPort = createWebChannelsPort(
     workspace.runtime,
     workspace.onHostEvent,
@@ -4196,7 +4192,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         nextStep={connectionNextStep()}
         lastOnline={workspace.state.hostOffline ? serverLastOnline(server()?.id ?? "") : null}
         waitingMessages={controller.pendingSends.heldCount(server()?.id ?? "")}
-        onEditWaiting={heldSendsMover(controller, server()?.id ?? "", attachmentLimit())}
+        onEditWaiting={heldSendsMover(controller, server()?.id ?? "")}
         reference={connectionDetail()?.reference ?? null}
         phase={phase()}
         remainingSeconds={

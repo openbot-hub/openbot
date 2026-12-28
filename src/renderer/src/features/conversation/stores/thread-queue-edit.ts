@@ -7,7 +7,6 @@ import type { AgentThreadQueue } from "@openbot/ui/features/conversation/threads
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createSignal } from "solid-js";
 import { actionToast } from "../../../action-toast";
-import { serverAttachmentLimit } from "../attachment-limit";
 import {
   clearStoredThreadQueueEdit,
   copyComposerDraft,
@@ -248,7 +247,6 @@ export function createThreadQueue(deps: ThreadQueueDeps) {
       edit.backup,
       edit.originalAttachmentIds,
       changed,
-      serverAttachmentLimit(deps.props.server),
     );
     discard(
       dropped.map((attachment) => attachment.id),
