@@ -73,6 +73,7 @@ export function decodeEntities(text: string): string {
 }
 
 const ANY_TAG = /<[^>]+>/gu;
+const LINK_OR_ANY_TAG = /<a\s[^<>"']*(?:(?:"[^"<]*"|'[^'<]*')[^<>"']*)*>|<[^>]+>/giu;
 
 function withLineBreaks(html: string): string {
   return withoutElements(html, /<(style|script)/giu, (name) => `[^>]*>[\\s\\S]*?</${name}>`).replace(
@@ -90,6 +91,7 @@ export function htmlToText(html: string): string {
 export interface TextLink {
   at: number;
   address: string;
+  hasText: boolean;
 }
 
 function linkAddress(tag: string): string | null {
@@ -106,7 +108,7 @@ function saysAddress(label: string, address: string): boolean {
 }
 
 export function htmlToTextWithLinks(html: string): { text: string; links: TextLink[] } {
-  const visible = withLineBreaks(html);
+  const visible = withLineBreaks(withoutComments(html));
   const parts: string[] = [];
   const links: TextLink[] = [];
   let length = 0;
@@ -126,13 +128,14 @@ export function htmlToTextWithLinks(html: string): { text: string; links: TextLi
     const label = pending.join("");
     const shown = label.trimEnd();
     append(shown);
-    if (address && !saysAddress(shown.trim(), address)) links.push({ at: length, address });
+    const words = shown.trim();
+    if (address && !saysAddress(words, address)) links.push({ at: length, address, hasText: words !== "" });
     append(label.slice(shown.length));
     pending = [];
     address = null;
   };
   let at = 0;
-  for (const match of visible.slice(0, visible.lastIndexOf(">") + 1).matchAll(ANY_TAG)) {
+  for (const match of visible.slice(0, visible.lastIndexOf(">") + 1).matchAll(LINK_OR_ANY_TAG)) {
     pending.push(decodeEntities(visible.slice(at, match.index)));
     at = match.index + match[0].length;
     if (!/^<\/?a[\s>]/iu.test(match[0])) continue;

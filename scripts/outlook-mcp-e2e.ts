@@ -262,10 +262,14 @@ async function runMailMcpChecks() {
         "<p><a href=mailto:help@example.com>Contact</a> <a href=mailto:me@example.com>me@example.com</a></p>",
         '<p><a href="https://openbot.run">https://openbot.run</a></p>',
         '<p><a href="https://shop.example.com/buy"><img src="https://img.example.com/buy.png"></a>Next</p>',
+        '<p><a title="Next >" href="https://news.example.com/next">Next page</a></p>',
+        '<!--[if mso]><a href="https://hidden.example.com">Hidden</a><![endif]-->',
         '<p><a href="javascript:alert(1)">Script</a> <a href="#top">Top</a> <a name="end">End</a></p>',
+        '<p><a href="https://social.example.com/us"><img src="https://img.example.com/social.png"></a></p>',
       ].join(""),
       long: `${Array.from({ length: 70 }, (_, index) => story(index)).join("")}<p>${unsubscribe}</p>`,
-      hostile: `${"<a ".repeat(400_000)}${"<a href='".repeat(100_000)}${"<a href=https://x.example.com>\n\n\n".repeat(20_000)}`,
+      wordy: `<p>${"word ".repeat(5_000)}</p><p>${unsubscribe}</p>`,
+      hostile: `${'<a "'.repeat(100_001)}${`<a ${"x'y' ".repeat(100_000)}`}${"<a ".repeat(400_000)}${"<a href='".repeat(100_000)}${"<a href=https://x.example.com>\n\n\n".repeat(20_000)}`,
     };
     const htmlMessage = (id: string, receivedDateTime: string) => ({
       id,
@@ -308,8 +312,9 @@ async function runMailMcpChecks() {
         "",
         "Contact (mailto:help@example.com) me@example.com",
         "https://openbot.run",
-        "(https://shop.example.com/buy) Next",
-        "Script Top End",
+        "(link with no text: https://shop.example.com/buy) Next",
+        "Next page (https://news.example.com/next)",
+        "Script Top End (link with no text: https://social.example.com/us)",
       ].join("\n"),
     );
 
@@ -321,6 +326,8 @@ async function runMailMcpChecks() {
     assert.ok(long.includes("Story 0. Read more\n"));
     assert.equal(long.match(/https:/gu)?.length, 54);
     assert.ok(long.endsWith("[link addresses left out: 17]"));
+
+    assert.ok((await bodyOf("wordy")).endsWith("…[truncated]\n…[link addresses left out: 1]"));
 
     const { messages } = z
       .object({ messages: z.array(messageDetailSchema.extend({ id: z.string() })) })

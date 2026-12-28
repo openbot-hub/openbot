@@ -1447,8 +1447,8 @@ function limitedBody(text: string): string {
 
 function htmlBodyWithLinkAddresses(html: string, budget: LinkAddressBudget): string {
   const { text, links } = htmlToTextWithLinks(html);
-  const inBody = links.filter((link) => link.at <= MAX_BODY_CHARS);
-  const kept = inBody
+  const kept = links
+    .filter((link) => link.at <= MAX_BODY_CHARS)
     .reverse()
     .filter(({ address }) => {
       if (address.length > budget.chars) return false;
@@ -1462,12 +1462,12 @@ function htmlBodyWithLinkAddresses(html: string, budget: LinkAddressBudget): str
   for (const link of kept) {
     shown += body.slice(at, link.at);
     at = link.at;
-    const before = /\S$/u.test(shown) ? " " : "";
+    const before = /\S/u.test(shown.slice(-1)) ? " " : "";
     const after = /^[\p{L}\p{N}(]/u.test(body.slice(at, at + 2)) ? " " : "";
-    shown += `${before}(${link.address})${after}`;
+    shown += `${before}(${link.hasText ? "" : "link with no text: "}${link.address})${after}`;
   }
   shown += body.slice(at);
-  const leftOut = inBody.length - kept.length;
+  const leftOut = links.length - kept.length;
   return leftOut > 0 ? `${shown}\n…[link addresses left out: ${leftOut}]` : shown;
 }
 

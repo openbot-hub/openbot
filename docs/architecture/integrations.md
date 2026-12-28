@@ -778,7 +778,8 @@ and work or school Microsoft 365 accounts without requiring a Copilot license:
   confirmation card and sends the draft through Microsoft Graph only after owner or admin approval
   and only when the draft's `changeKey` has not changed.
 - `get_message` and `get_conversation` return an HTML email as text, with each `http`, `https` and
-  `mailto` link address in parentheses after its link text. The words have their own limit of 24,000
+  `mailto` link address in parentheses after its link text. A link with only a picture says `link with
+  no text`, and links in HTML comments are not shown. The words have their own limit of 24,000
   characters for each email. The addresses share a separate limit of 24,000 characters for each call,
   so long tracking links cannot cut the words. The newest email and the last links of each email get
   their addresses first, because the unsubscribe link is usually at the end. The text says how many
