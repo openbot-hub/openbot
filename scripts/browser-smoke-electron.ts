@@ -1631,6 +1631,21 @@ async function main(): Promise<void> {
       throw new Error(`V2 ${selectAllKey} did not select the field text: ${toolError(selectAll)} (${selectAllRange})`);
     }
     await v2Contents.executeJavaScript(
+      "(() => { const field = Object.assign(document.createElement('input'), { ariaLabel: 'Key field' }); field.dataset.keys = ''; field.onkeydown = event => { if (event.key !== 'Shift') field.dataset.keys += [event.key, event.code, event.keyCode].join(' ') + '|'; }; document.body.appendChild(field); field.focus(); return true; })()",
+      true,
+    );
+    for (const key of ["2", "Digit2", "a", "KeyA", "/", "Slash", "Shift+Digit2"]) {
+      const pressed = await callBrowserTool(browser, "press", { tabId: v2Tab.id, key });
+      if (!pressed.success) throw new Error(`V2 press ${key} failed: ${toolError(pressed)}`);
+    }
+    const pressedKeys = await v2Contents.executeJavaScript(
+      "(() => { const field = document.querySelector('[aria-label=\"Key field\"]'); const result = field.dataset.keys + field.value; field.remove(); return result; })()",
+      true,
+    );
+    if (pressedKeys !== "2 Digit2 50|2 Digit2 50|a KeyA 65|a KeyA 65|/ Slash 191|/ Slash 191|@ Digit2 50|22aa//@") {
+      throw new Error(`V2 press did not send the key, code and number of a US keyboard: ${pressedKeys}`);
+    }
+    await v2Contents.executeJavaScript(
       "document.body.appendChild(Object.assign(document.createElement('button'), { ariaLabel: 'Expired click', onclick: () => { document.querySelector('output').textContent = 'expired-click-ran'; } })); document.querySelector('output').textContent = 'expired-click-idle'; true",
       true,
     );

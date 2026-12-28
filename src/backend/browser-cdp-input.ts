@@ -145,8 +145,10 @@ export const dispatchShortcut = Effect.fn("Browser.dispatchShortcut")(function* 
     if (!modifier) return yield* browserFailure(new Error(`Invalid browser shortcut: ${shortcut}`));
     modifierNames.push(modifier);
   }
-  const { text: keyText, ...normalized } = yield* browserSync(() => normalizeKey(key));
   const modifiers = modifierMask(modifierNames);
+  const { text: keyText, ...normalized } = yield* browserSync(() =>
+    normalizeKey(key, (modifiers & SHIFT_MODIFIER) !== 0),
+  );
   const shiftOnly = modifiers === SHIFT_MODIFIER;
   const character = keyText ?? (key.length === 1 ? (shiftOnly ? shiftedLetter(key) : key) : undefined);
   const keyInfo = shiftOnly && keyText === undefined && character ? { ...normalized, key: character } : normalized;
@@ -259,6 +261,15 @@ const US_KEYS: ReadonlyMap<string, UsKey> = new Map<string, UsKey>([
     ],
   ),
 ]);
+
+const PLAIN_CHARACTERS = charactersByCode(false);
+const SHIFTED_CHARACTERS = charactersByCode(true);
+
+function charactersByCode(shift: boolean): ReadonlyMap<string, string> {
+  return new Map(
+    [...US_KEYS].filter(([, usKey]) => usKey.shift === shift).map(([character, usKey]) => [usKey.code, character]),
+  );
+}
 
 const PHYSICAL_KEY_CODES: ReadonlyMap<string, number> = new Map<string, number>([
   ...[...US_KEYS.values()].map((usKey): [string, number] => [usKey.code, usKey.keyCode]),
@@ -471,14 +482,17 @@ function modifierKeyCode(modifier: string): number | undefined {
   return KEY_ALIASES[modifier.toLowerCase()]?.[2];
 }
 
-function normalizeKey(key: string): {
+function normalizeKey(
+  name: string,
+  shift: boolean,
+): {
   key: string;
   code: string;
   windowsVirtualKeyCode?: number | undefined;
   nativeVirtualKeyCode?: number | undefined;
   text?: string;
 } {
-  const alias = KEY_ALIASES[key.toLowerCase()];
+  const alias = KEY_ALIASES[name.toLowerCase()];
   if (alias) {
     const nativeVirtualKeyCode = macNativeVirtualKeyCode(alias[0]);
     return {
@@ -489,12 +503,14 @@ function normalizeKey(key: string): {
       ...(nativeVirtualKeyCode === undefined ? {} : { nativeVirtualKeyCode }),
     };
   }
-  if (!/^[\w\-.,/;='[\]`]{1,20}$/u.test(key)) throw new Error(`Unsupported browser key: ${key}`);
-  const upper = key.length === 1 ? key.toUpperCase() : key;
-  const usKey = key.length === 1 ? US_KEYS.get(key) : undefined;
+  if (!/^[\w\-.,/;='[\]`]{1,20}$/u.test(name)) throw new Error(`Unsupported browser key: ${name}`);
+  const text = (shift ? SHIFTED_CHARACTERS : PLAIN_CHARACTERS).get(name);
+  const key = text ?? name;
+  const usKey = US_KEYS.get(key);
   return {
+    ...(text === undefined ? {} : { text }),
     key,
-    code: key.length === 1 && /[a-z]/i.test(key) ? `Key${upper}` : upper,
+    code: usKey?.code ?? name,
     ...(usKey ? { windowsVirtualKeyCode: usKey.keyCode } : {}),
   };
 }
