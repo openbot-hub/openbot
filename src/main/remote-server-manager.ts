@@ -1353,7 +1353,6 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#attachments.forget(serverId);
     this.#attachmentPreviews.forget(serverId);
     this.#attachmentPieces.forget(serverId);
-    this.#fileStreams.forget(serverId);
     this.#forgetNoPreview(serverId);
   }
 

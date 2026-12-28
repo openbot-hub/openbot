@@ -24,8 +24,9 @@ export class RemoteFileStreams {
 
   add(stream: RemoteFileStream): string {
     const { serverId, file, info } = stream;
+    const agentId = file.kind === "workspace" ? file.agentId : null;
     const id = `file-${createHash("sha256")
-      .update(JSON.stringify([serverId, hostFileRangePath(file, info.version, { start: 0, length: info.size })]))
+      .update(JSON.stringify([serverId, agentId, file.path, info.version]))
       .digest("hex")}`;
     this.#streams.delete(id);
     this.#streams.set(id, stream);
