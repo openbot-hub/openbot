@@ -91,7 +91,6 @@ export function ConversationSideThread(props: {
     copiedMessageId,
     branchThread,
     messagePins,
-    changeMarkerActions,
     openWaitingAgent,
     shownSubagentId,
     toggleSubagentPanel,
@@ -283,7 +282,9 @@ export function ConversationSideThread(props: {
   const settingLinkCard = useThreadSettingLinkCard();
   const usageReadingCard = useThreadUsageReadingCard();
   const dashboardPageCard = useThreadDashboardPageCard();
-  const webhookRoutineCard = useThreadWebhookRoutineCard(() => (props.teammate ? [] : messages));
+  const { webhookRoutineCard, threadMarkerActions } = useThreadWebhookRoutineCard(() =>
+    props.teammate ? [] : messages,
+  );
   const paymentRecordCard = useThreadNearPaymentCard();
   const visualReplyCard = useThreadVisualReplyCard(draftKey, undefined, () => props.threadId);
   const questionCard = createThreadQuestionCard({
@@ -426,7 +427,7 @@ export function ConversationSideThread(props: {
             onSelectAgent={view.onSelectAgent}
             onOpenWaitingAgent={openWaitingAgent}
             onOpenWaitingChannel={view.onOpenChannel}
-            changeMarkerActions={forOwnThread(() => changeMarkerActions)}
+            changeMarkerActions={forOwnThread(() => threadMarkerActions)}
             onPreview={(attachment) => fromThread(() => void previewAttachment(attachment))}
             onAttachmentAction={(attachment, action) => fromThread(() => attachmentAction(attachment, action))}
             remoteContent={remoteChatContent.enabled(view.server?.id ?? LOCAL_SERVER_ID)}

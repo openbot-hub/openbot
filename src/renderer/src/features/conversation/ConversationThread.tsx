@@ -95,7 +95,6 @@ export function ConversationThread() {
     copyMessage,
     copiedMessageId,
     branchThread,
-    changeMarkerActions,
     shownSubagentId,
     toggleSubagentPanel,
     channel,
@@ -285,7 +284,7 @@ export function ConversationThread() {
   const settingLinkCard = useThreadSettingLinkCard();
   const usageReadingCard = useThreadUsageReadingCard();
   const dashboardPageCard = useThreadDashboardPageCard();
-  const webhookRoutineCard = useThreadWebhookRoutineCard(() => messages);
+  const { webhookRoutineCard, threadMarkerActions } = useThreadWebhookRoutineCard(() => messages);
   const paymentRecordCard = useThreadNearPaymentCard();
   const visualReplyCard = useThreadVisualReplyCard(
     threadComposer.openDraftKey,
@@ -406,7 +405,7 @@ export function ConversationThread() {
               fromThread(() => openThreadFile(kind, agentId, path, asWritten, cutPath))
             }
             onSelectAgent={props.onSelectAgent}
-            changeMarkerActions={changeMarkerActions}
+            changeMarkerActions={threadMarkerActions}
             onPreview={(attachment) => fromThread(() => void previewAttachment(attachment))}
             onAttachmentAction={(attachment, action) => fromThread(() => attachmentAction(attachment, action))}
             mediaSource={props.runtime?.attachmentMedia}

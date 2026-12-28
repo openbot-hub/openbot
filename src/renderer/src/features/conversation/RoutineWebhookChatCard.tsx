@@ -12,13 +12,14 @@ import type {
   WebhookSecret,
 } from "@openbot/contracts/ipc-events";
 import type { AgentMessage, ChatActionMarkerModel } from "@openbot/ui/data";
+import type { ChangeMarkerActions } from "@openbot/ui/features/conversation/ChatActionMarker";
 import {
   RoutineWebhookCard,
   type RoutineWebhookCardProps,
   type RoutineWebhookCardState,
 } from "@openbot/ui/features/conversation/RoutineWebhookCard";
 import { useText } from "@openbot/ui/text";
-import { createEffect, createMemo, createProjection, createStore, Show } from "solid-js";
+import { createEffect, createMemo, createProjection, createStore, merge, Show } from "solid-js";
 import { remoteRoutineRecovery } from "../servers/server-capabilities";
 import { useConversationViewScope } from "./conversation-scope";
 import type { ConversationProps } from "./conversation-types";
@@ -181,7 +182,7 @@ export function ConversationWebhookRoutineCard(props: {
 }
 
 export function useThreadWebhookRoutineCard(messages: () => readonly AgentMessage[]) {
-  const { props: view } = useConversationViewScope();
+  const { props: view, changeMarkerActions } = useConversationViewScope();
   const cards = createWebhookRoutineCards(view, messages);
   const shown = createProjection<Record<string, true>>(
     () =>
@@ -190,12 +191,18 @@ export function useThreadWebhookRoutineCard(messages: () => readonly AgentMessag
       ),
     {},
   );
-  return (message: AgentMessage) =>
-    shown[message.id] ? (
-      <Show when={cards.card(message, message.actionMarker)}>
-        {(card) => <ConversationWebhookRoutineCard cards={cards} card={card()} />}
-      </Show>
-    ) : undefined;
+  const hasRoutine: ChangeMarkerActions["hasRoutine"] = (marker) =>
+    changeMarkerActions.hasRoutine?.(marker) === true ||
+    ("routineId" in marker && cards.state.routines.some((routine) => routine.id === marker.routineId));
+  return {
+    webhookRoutineCard: (message: AgentMessage) =>
+      shown[message.id] ? (
+        <Show when={cards.card(message, message.actionMarker)}>
+          {(card) => <ConversationWebhookRoutineCard cards={cards} card={card()} />}
+        </Show>
+      ) : undefined,
+    threadMarkerActions: merge(changeMarkerActions, { hasRoutine }),
+  };
 }
 
 interface RoutineWebhookChatCardProps {
