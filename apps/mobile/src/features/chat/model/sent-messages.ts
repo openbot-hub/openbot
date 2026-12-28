@@ -1,5 +1,5 @@
 import type { ConversationMessage, QueueDelivery } from "@openbot/contracts/ipc";
-import type { ChatBubbleMessage, ChatMessage } from "./chat-messages";
+import type { ChatBubbleMessage } from "./chat-messages";
 import type { OutboxMessage } from "./outbox";
 import { awaitsSteerAnswer } from "./queue-edit-draft";
 
@@ -57,28 +57,6 @@ export function chatStartsAfterMessage(rows: readonly ConversationMessage[], del
   return (
     !rows.some((row) => row.id === delivery.id) &&
     rows.some((row) => row.turnId && row.status !== "streaming" && Date.parse(row.createdAt) > sentAt)
-  );
-}
-
-function startedTurnId(hostRows: readonly ConversationMessage[], delivery: QueueDelivery): string | null {
-  const sentAt = Date.parse(delivery.createdAt);
-  const joinedRunningTurn = hostRows.some(
-    (row) =>
-      row.turnId === delivery.turnId &&
-      row.id !== delivery.id &&
-      (row.author === "user" || Date.parse(row.createdAt) < sentAt),
-  );
-  return joinedRunningTurn ? null : delivery.turnId;
-}
-
-export function rowsAboveSentMessage(
-  rows: readonly ChatMessage[],
-  hostRows: readonly ConversationMessage[],
-  delivery: QueueDelivery | undefined,
-): ReadonlySet<string> {
-  const ownTurnId = delivery ? startedTurnId(hostRows, delivery) : null;
-  return new Set(
-    rows.flatMap((row) => (ownTurnId !== null && "turnId" in row && row.turnId === ownTurnId ? [] : [row.id])),
   );
 }
 

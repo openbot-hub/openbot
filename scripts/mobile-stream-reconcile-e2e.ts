@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import type { AgentEvent, ConversationMessage, ConversationPage, QueueDelivery } from "@openbot/contracts/ipc";
 import type { LiveVoiceEvent } from "@openbot/contracts/team-protocol/live-voice-v1";
 import { createOpenBotLogger } from "@openbot/logging";
-import { presentChatMessages, projectChatMessages } from "../apps/mobile/src/features/chat/model/chat-messages";
+import { projectChatMessages } from "../apps/mobile/src/features/chat/model/chat-messages";
 import { createSpokenWords } from "../apps/mobile/src/features/chat/model/gpt-live-words";
 import { replyCatchUpStep } from "../apps/mobile/src/features/chat/model/reply-catch-up";
 import { savedChatWorks } from "../apps/mobile/src/features/chat/model/reply-reveal";
@@ -13,7 +13,6 @@ import {
   chatStartsAfterMessage,
   queueStep,
   removedFromQueue,
-  rowsAboveSentMessage,
   sentMessagePlace,
   sentMessageRow,
 } from "../apps/mobile/src/features/chat/model/sent-messages";
@@ -1110,10 +1109,10 @@ function sentMessageStaysVisible() {
         !removedFromQueue(waiting, queue),
     );
   }
-  const steerWaits = queueOf(sentDeliveryOf("starting", { turnId: TURN }));
+  const steered = queueOf(sentDeliveryOf("starting", { turnId: TURN }));
   check(
     "sent message: the queue card has it while it waits or the agent has not accepted a steer",
-    [queueOf(sentDeliveryOf("queued")), steerWaits].every(
+    [queueOf(sentDeliveryOf("queued")), steered].every(
       (queue) => sentMessagePlace(sent, queue, true) === "hidden" && queueStep(sent, queue) === "waiting",
     ),
   );
@@ -1144,27 +1143,6 @@ function sentMessageStaysVisible() {
   );
   const row = { id: "outbox:c1", kind: "message" as const, author: "user" as const, body: "Old", streaming: false };
   const copy = { text: "Old", files: [], queue: "left" as const };
-  const answer = { ...userMessage, id: "answer", author: "assistant" as const, createdAt: "2026-11-27T10:00:05.000Z" };
-  const prompt = { ...userMessage, createdAt: "2026-11-27T09:59:00.000Z" };
-  const shownWith = (hostRows: ConversationMessage[]) => {
-    const running = sentDeliveryOf("running", { turnId: TURN });
-    const rows = projectChatMessages(hostRows);
-    const baseline = rowsAboveSentMessage(rows, hostRows, running);
-    return presentChatMessages(rows, [{ message: row, baseline, serverId: running.id }], new Map()).map(({ id }) => id);
-  };
-  check("sent message: it is above the answer of the turn that it started", shownWith([answer])[0] === row.id, {
-    ids: shownWith([answer]),
-  });
-  const newerPrompt = { ...userMessage, createdAt: "2026-11-27T10:00:04.000Z" };
-  const steered = [
-    [prompt, answer],
-    [newerPrompt, answer],
-  ].map(shownWith);
-  check(
-    "sent message: an accepted steer is below the running turn, also after a reorder of the queue",
-    steered.every((ids) => ids.at(-1) === row.id),
-    { steered },
-  );
   check(
     "sent message: an edit in the queue shows its new text",
     sentMessageRow(row, copy, sentDeliveryOf("running", { text: "New" })).body === "New" &&
