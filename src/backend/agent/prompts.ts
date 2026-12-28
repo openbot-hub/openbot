@@ -736,7 +736,6 @@ export function answersOutsideChoices(params: unknown, answers: Readonly<Record<
 }
 
 function mcpAnswerChoices(params: unknown, question: AgentPromptQuestion): string[] | null {
-  if (question.isSecret) return null;
   if (question.id === MCP_ELICITATION_DECISION_QUESTION_ID) return question.options?.map(({ label }) => label) ?? null;
   const property = getRecord(getRecord(getRecord(params, "requestedSchema"), "properties"), question.id);
   if (!property) return null;

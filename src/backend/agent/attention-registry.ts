@@ -1632,7 +1632,13 @@ export class AttentionRegistry {
       const typedOutsideChoices =
         mcpAnswers === null ||
         (!pending.detached && !pending.uiBlock && answersOutsideChoices(pending.params, answers));
-      const typedTarget = typedOutsideChoices ? this.#lateAnswerTarget(pending.agentId, pending.publicThreadId) : null;
+      const typedText = typedOutsideChoices
+        ? lateAnswerText(
+            pending.questions.filter((question) => !question.isSecret),
+            answers,
+          )
+        : "";
+      const typedTarget = typedText ? this.#lateAnswerTarget(pending.agentId, pending.publicThreadId) : null;
       if (typedOutsideChoices && !typedTarget)
         throw new UnlistedPromptAnswer(sourceText("error.backend.promptChoiceOnly"));
       const uiBlockResponse = pending.uiBlock ? uiBlockAnswer(pending.uiBlock.spec, answers, responder) : null;
@@ -1746,16 +1752,7 @@ export class AttentionRegistry {
               : lateAnswerText(pending.questions, answers) || skippedLateAnswerText(pending.questions, answers);
       if (pending.detached && lateAnswer)
         this.#sendLateAnswer(pending.agentId, pending.detached, lateAnswer, responder?.sender);
-      if (typedTarget)
-        this.#sendLateAnswer(
-          pending.agentId,
-          typedTarget,
-          lateAnswerText(
-            pending.questions.filter((question) => !question.isSecret),
-            answers,
-          ),
-          responder?.sender,
-        );
+      if (typedTarget) this.#sendLateAnswer(pending.agentId, typedTarget, typedText, responder?.sender);
       this.#emitRuntimeSnapshot();
     });
   }).bind(this);

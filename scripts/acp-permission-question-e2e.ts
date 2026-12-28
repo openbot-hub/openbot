@@ -337,6 +337,21 @@ try {
   assert.equal(mixed.sentToAgent.length, 1);
   assert.equal(mixed.sentToAgent[0]?.includes("e2e-password"), false, "A private answer must not go to the agent.");
 
+  const secretTitle = { approval_choice: { ...APPROVAL_FIELD, title: "Allow OpenBot to use reset_password?" } };
+  const secretLabel = await answerAppForm(
+    "typed choice, title with a secret word",
+    { approval_choice: ["allow once"] },
+    { fields: secretTitle },
+  );
+  assert.deepEqual(secretLabel.content, { approval_choice: "ALLOW_ONCE" });
+  const secretText = await answerAppForm(
+    "typed text, title with a secret word",
+    { approval_choice: ["e2e-private"] },
+    { fields: secretTitle },
+  );
+  assert.equal(secretText.refusal, sourceText("error.backend.promptChoiceOnly"), "Private text keeps the form open.");
+  assert.deepEqual(secretText.sentToAgent, []);
+
   const freeText = await answerAppForm(
     "free text field",
     { approval_choice: ["Allow once"], note: ["any text"], notify: ["No"] },
