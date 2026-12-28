@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rename, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, symlink, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
@@ -105,6 +105,55 @@ let restarts = 0;
 let permitted = false;
 let user = owner;
 const actions = { team, user: () => user, agents: () => [agent], busy: () => !permitted };
+const leftId = "agent-6f0c9a51-3f0d-4a55-9a0e-0f1f6b1f7c11";
+const leftFolder = join(home, "OpenBot", "Agents", leftId);
+async function deletedServerWithLeftFolder(name: string, whileDeleted?: () => Promise<void>) {
+  const profile = join(root, name);
+  const removal = join(profile, "agent-folder-removals", `${leftId}.json`);
+  await mkdir(join(profile, "agent-folder-removals"), { recursive: true });
+  await writeFile(join(profile, "openbot.db"), name);
+  await writeFile(
+    removal,
+    JSON.stringify({ version: 1, workspacePath: leftFolder, providers: ["cursor"], noticeShown: false }),
+  );
+  await mkdir(leftFolder, { recursive: true });
+  await writeFile(join(leftFolder, "note.txt"), "left");
+  const leftTeam = new TeamStore(join(profile, TEAM_STORE_FILE));
+  await runCauseEffect(leftTeam.initialize());
+  const leftActions = { ...actions, team: leftTeam, agents: () => [], busy: () => false };
+  let trashed = 0;
+  const open = async () => {
+    const server = new DefaultServer({
+      home,
+      userData: profile,
+      serverFiles: [],
+      trash: (path) => rename(path, join(trash, `${name}-${trashed++}`)),
+      warn: (cause) => assert.fail(String(cause)),
+    });
+    await runCauseEffect(server.load());
+    return server;
+  };
+  await runCauseEffect((await open()).request(leftActions, () => false));
+  await whileDeleted?.();
+  const server = await open();
+  assert.equal(existsSync(removal), false);
+  assert.equal(existsSync(leftFolder), false);
+  return { server, removal, actions: leftActions, database: join(profile, "openbot.db") };
+}
+const leftRestored = await deletedServerWithLeftFolder("left-restored");
+await runCauseEffect(leftRestored.server.recover(leftRestored.actions, () => false, "restore"));
+assert.ok(existsSync(leftRestored.removal));
+assert.equal(await readFile(join(leftFolder, "note.txt"), "utf8"), "left");
+const leftGone = await deletedServerWithLeftFolder("left-gone", () =>
+  rename(leftFolder, join(trash, "closed-by-hand")),
+);
+await runCauseEffect(leftGone.server.recover(leftGone.actions, () => false, "restore"));
+assert.equal(await readFile(leftGone.database, "utf8"), "left-gone");
+const leftDiscarded = await deletedServerWithLeftFolder("left-discarded");
+await runCauseEffect(leftDiscarded.server.recover(leftDiscarded.actions, () => false, "discard"));
+assert.equal(existsSync(leftFolder), false);
+assert.equal(existsSync(leftDiscarded.database), false);
+assert.ok((await readdir(trash)).some((entry) => entry.startsWith("left-discarded-")));
 function localService(state: DefaultServer) {
   return new LocalServers({
     defaultServer: {
@@ -405,6 +454,96 @@ assert.equal(expiryWarnings, 1);
 assert.equal(discarded.deleted, true);
 assert.equal(discarded.recoveryAvailable(owner.id), false);
 await assert.rejects(runCauseEffect(discarded.recover(standaloneActions, () => false, "restore")));
+const accountServersFile = join(root, "account-servers.json");
+const addressServer = {
+  id: "office",
+  name: "office",
+  apiUrl: "https://office.invalid",
+  username: "person",
+  encryptedToken: "",
+  fingerprint: fingerprint("office"),
+  remoteDesktopAvailable: false,
+  role: "member" as const,
+};
+const joinedServer = (id: string) => ({
+  id,
+  name: id,
+  apiUrl: "",
+  username: "",
+  encryptedToken: "",
+  publicKey: `key-${id}`,
+  fingerprint: fingerprint(`key-${id}`),
+  remoteDesktopAvailable: false,
+  role: "member" as const,
+  transport: "webrtc-v2" as const,
+});
+await writeFile(
+  accountServersFile,
+  JSON.stringify({
+    version: 2,
+    activeServerId: "a-2",
+    servers: [addressServer, joinedServer("a-2"), joinedServer("a-1")],
+  }),
+);
+let signedInAccount = "account-a";
+let savedAccounts: Set<string> | null = new Set(["account-b"]);
+async function openAccountServers() {
+  const servers = new RemoteServerManager(accountServersFile, cipher, {
+    ...account,
+    getAccountId: () => signedInAccount,
+    savedAccountIds: () => savedAccounts,
+  });
+  await runCauseEffect(servers.initialize());
+  return servers;
+}
+function changeAccount(servers: RemoteServerManager, accountId: string) {
+  savedAccounts = new Set(["account-a", "account-b"].filter((id) => id !== accountId));
+  signedInAccount = accountId;
+  servers.openSignedInAccount();
+}
+function serversOf(servers: RemoteServerManager) {
+  return servers
+    .list()
+    .map((server) => server.id)
+    .join();
+}
+const accountServers = await openAccountServers();
+assert.equal(accountServers.activeServerId, "a-2");
+const serversOfA = serversOf(accountServers);
+assert.ok(serversOfA.endsWith("a-2,a-1"), serversOfA);
+changeAccount(accountServers, "account-b");
+assert.equal(accountServers.activeServerId, LOCAL_SERVER_ID);
+assert.ok(!serversOf(accountServers).includes("a-"), "a second account must not see the servers of the first");
+assert.ok(serversOf(accountServers).includes("office"), "a server with an address must stay for all accounts");
+await runCauseEffect(accountServers.stop());
+const restartedAccountServers = await openAccountServers();
+assert.ok(!serversOf(restartedAccountServers).includes("a-"));
+changeAccount(restartedAccountServers, "account-a");
+assert.equal(serversOf(restartedAccountServers), serversOfA, "the server order must survive a switch and a restart");
+assert.equal(restartedAccountServers.activeServerId, "a-2");
+savedAccounts = null;
+signedInAccount = "account-b";
+restartedAccountServers.openSignedInAccount();
+signedInAccount = "account-a";
+restartedAccountServers.openSignedInAccount();
+assert.equal(serversOf(restartedAccountServers), serversOfA, "an unknown account list must not delete servers");
+await runCauseEffect(restartedAccountServers.stop());
+const accountStore = new RemoteServerStore({ path: accountServersFile, cipher });
+await runCauseEffect(accountStore.load());
+assert.equal(accountStore.accountId, "account-a");
+assert.equal(accountStore.require("a-1").publicKey, "key-a-1", "the pinned host key must survive a switch");
+const sharingSaved = runCauseEffect(accountStore.setComputerSharing("a-1", "ask"));
+accountStore.openAccount("account-b");
+await Promise.all([sharingSaved, runCauseEffect(accountStore.persist())]);
+assert.equal(accountStore.computerSharing("a-1"), null, "computer sharing must not move to another account");
+await runCauseEffect(accountStore.load());
+accountStore.openAccount("account-a");
+assert.equal(accountStore.computerSharing("a-1"), "ask", "a switch during a write must keep computer sharing");
+accountStore.openAccount("account-b");
+accountStore.keepAccounts(new Set());
+accountStore.openAccount("account-a");
+assert.ok(!accountStore.has("a-1"), "a removed account must not keep its servers");
+
 await writeFile(
   join(out, "report.json"),
   JSON.stringify(
@@ -419,11 +558,13 @@ await writeFile(
       incompleteArchiveSurvivedExpiry: true,
       replacementKeptAfterDiscard: true,
       manualDiscard: true,
+      leftAgentFolder: true,
       retentionDays: 30,
       restarts,
       moved: moved.size,
       retried: failures,
       remainingServers: after.list().length,
+      serversPerAccount: true,
     },
     null,
     2,

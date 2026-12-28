@@ -113,6 +113,19 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "כשמגבלת שימוש עוצרת את {name} אחרי שהתחיל לעבוד, {name} ממשיך באותה עבודה במודל הזמין הראשון לפי הסדר. הוא חוזר ל-{model} כשהמגבלה מסתיימת, או 10 דקות אחרי שגיאת ספק.",
+  "agentSettings.backupModels.copy": "העתקה לסוכנים עם {model}",
+  "agentSettings.backupModels.copyTitle": {
+    one: "להעתיק לסוכן {count}?",
+    two: "להעתיק ל-{count} סוכנים?",
+    other: "להעתיק ל-{count} סוכנים?",
+  },
+  "agentSettings.backupModels.copyDescription":
+    "הפעולה מחליפה את מודלי הגיבוי של הסוכנים האלה ברשימה של {name}. המודל שלהם לא משתנה.",
+  "agentSettings.backupModels.copyConfirm": "העתקת הרשימה",
+  "agentSettings.backupModels.copyReading": "הסוכנים נבדקים…",
+  "agentSettings.backupModels.copyNone": "אף סוכן אחר עם {model} לא צריך את הרשימה הזו.",
+  "agentSettings.backupModels.copyUnread": "לא ניתן היה לבדוק את {names}.",
+  "agentSettings.backupModels.copyFailed": "לא ניתן היה להעתיק אל {names}: {reason}",
   "agentSettings.groups.brain": "מוח",
   "agentSettings.groups.knows": "יודע",
   "agentSettings.groups.does": "עושה",
@@ -183,8 +196,7 @@ export const messages = {
   "agentSettings.runtime.workingDirectory": "תיקיית עבודה",
   "agentSettings.runtime.notAvailable": "עדיין לא זמין",
   "agentSettings.runtime.fullAccessNote": "הסוכן פועל עם גישה מלאה למחשב מתוך סביבת העבודה שלו והתיקייה המשותפת.",
-  "agentSettings.runtime.askNote":
-    "הוא שואל אותך לפני שהוא משתמש בכלי של OpenBot או מפרסם אתר, וכשהספק שלו מבקש אישור.",
+  "agentSettings.runtime.askNote": "הוא שואל אותך לפני פעולות רגישות, כמו פרסום אתר, וכשהספק שלו מבקש אישור.",
   "agentSettings.runtime.fullNote": "הוא פועל בלי לשאול, מלבד שאלות שהוא מפנה אליך.",
 
   "agentSettings.access.workspace": "סביבת עבודה בלבד",
@@ -201,8 +213,7 @@ export const messages = {
 
   "agentSettings.notificationLevel.title": "התראות אליי",
   "agentSettings.notificationLevel.server": "ברירת המחדל של השרת ({level})",
-  "agentSettings.notificationLevel.note":
-    "הבחירה הזו היא רק שלך וחלה בכל המכשירים שלך. כשהשרת מושתק או מוגדר ל״ללא״, גם הסוכן הזה שותק.",
+  "agentSettings.notificationLevel.note": "הבחירה הזו היא רק שלך וחלה בכל המכשירים שלך.",
 
   "agentSettings.newChat.title": "צ'אט חדש",
   "agentSettings.newChat.description":
@@ -219,7 +230,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "מחיקה",
   "agentSettings.deleteHistory.confirmTitle": "למחוק את היסטוריית הצ'אט עם {name}?",
   "agentSettings.deleteHistory.confirmDescription":
-    "כל ההודעות והקבצים של הצ'אט הזה יימחקו מ-OpenBot, והסוכן ישכח אותם. אי אפשר לבטל את הפעולה. שרשורים צדדיים, הוראות, מודל, כלים, זיכרונות, סביבת עבודה ודפדפן לא משתנים.",
+    "כל ההודעות והקבצים של הצ'אט הזה יימחקו מ-OpenBot, והסוכן ישכח אותם. אי אפשר לבטל את הפעולה. שרשורים צדדיים, הוראות, מודל, כלים, זיכרונות, סביבת עבודה ודפדפן לא משתנים. OpenBot מוחק גם את ההיסטוריה שספק ה-CLI שומר. חלק ממנה עשוי להישאר: Codex רק מעביר את הצ'אטים שלו לארכיון, חלק מהספקים לא יכולים למחוק את ההיסטוריה שלהם, ושרת עם גרסה ישנה יותר שומר אותה.",
   "agentSettings.deleteHistory.confirm": "מחיקת היסטוריה",
   "agentSettings.deleteHistory.failed": "לא ניתן למחוק את ההיסטוריה.",
   "agentSettings.deleteAgent.title": "מחיקת הסוכן",
@@ -237,7 +248,11 @@ export const messages = {
 
   "agentSettings.links.usage": "שימוש",
   "agentSettings.links.apps": "אפליקציות",
-  "agentSettings.links.appsScope": "כל הסוכנים",
+  "agentSettings.links.appsCount": {
+    one: "{used} מתוך אפליקציה אחת",
+    two: "{used} מתוך שתי אפליקציות",
+    other: "{used} מתוך {count} אפליקציות",
+  },
   "agentSettings.links.memories": "זיכרונות",
   "agentSettings.links.memoriesCount": { one: "אחד נשמר", two: "שניים נשמרו", other: "{count} נשמרו" },
   "agentSettings.links.skills": "מיומנויות",
@@ -252,6 +267,8 @@ export const messages = {
   "agentSettings.checkIn.failed": "לא ניתן לשנות את הבדיקה היזומה. נסה שוב.",
   "agentSettings.runtime.workspaceNote":
     "סביבת עבודה בלבד מגבילה כתיבה לסביבת העבודה של הסוכן הזה, לתיקייה המשותפת ולתיקיות הזמניות. קריאה ורשת נשארות זמינות.",
+  "agentSettings.runtime.workspaceNoteClaude":
+    "סביבת עבודה בלבד מגבילה כתיבה לסביבת העבודה של הסוכן הזה, לתיקייה המשותפת ולתיקיות הזמניות. קריאה נשארת זמינה, אבל פקודות לא יכולות להתחבר ישירות למחשבים אחרים, למשל עם ssh או למסד נתונים. לחיבורים האלה, יש לבחור גישה מלאה.",
   "agentSettings.runtime.workspaceEnforcedCommand":
     "פקודה שחייבת לכתוב בחוץ, או שצריכה את ה-GPU ב-Mac, שואלת אותך קודם. אם תאשר, רק הפקודה הזו תפעל מחוץ לארגז החול.",
   "agentSettings.runtime.workspaceEnforcedClaude": "עריכת קובץ בחוץ שואלת אותך קודם. פקודה אינה יכולה לכתוב בחוץ.",
@@ -265,6 +282,10 @@ export const messages = {
   "agentSettings.agentNewChat.title": "הסוכן מתחיל צ'אטים חדשים",
   "agentSettings.agentNewChat.description":
     "לאפשר לסוכן להתחיל צ'אט חדש כשהצ'אט שלו מתארך. קודם הוא שומר הערות. גם סוכנים אחרים יכולים להתחיל לו צ'אט חדש.",
+  "agentSettings.autoContinue.title": "המשך עבודה שלא הושלמה",
+  "agentSettings.autoContinue.description":
+    "אחרי תשובה, OpenBot בודק אם הבקשה הושלמה ויכול להפעיל את הסוכן שוב. כשהאפשרות כבויה, הסוכן עוצר אחרי התשובה שלו.",
+  "agentSettings.compactionSize.provider": "כמו אצל הספק",
   "agentSettings.quickAcknowledgement.title": "הצגת התוכנית לפני משימות ארוכות",
   "agentSettings.quickAcknowledgement.description": "לפני משימה ארוכה, הסוכן מציג את התוכנית שלו.",
   "agentSettings.emailSendWithoutAsking.title": "שליחת אימייל בלי לשאול",

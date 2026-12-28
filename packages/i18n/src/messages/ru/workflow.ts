@@ -83,6 +83,7 @@ export const messages = {
   "workflow.node.stop": "Остановить",
   "workflow.node.retry": "Повторить",
   "workflow.node.failed": "Ошибка",
+  "workflow.node.failedAttempt": "Ошибка · попытка {attempt}",
   "workflow.node.runTime": "{seconds} с",
   "workflow.node.name": "Название шага",
   "workflow.node.stepsDone": {
@@ -133,6 +134,7 @@ export const messages = {
   "workflow.agent.run": "Запустить шаг",
   "workflow.agent.task": "Задача",
   "workflow.agent.taskPlaceholder": "Скажите агенту, что делать",
+  "workflow.agent.runInThread": "Запускать в отдельной ветке",
   "workflow.agent.pill": "Агент: {name}",
   "workflow.agent.choose": "Выберите агента",
   "workflow.agent.removed": "Агент удалён",
@@ -579,6 +581,8 @@ export const messages = {
   "workflow.canvas.label": "Холст рабочего процесса: {name}",
   "workflow.canvas.untitled": "Рабочий процесс без названия",
   "workflow.canvas.opening": "Открытие рабочего процесса…",
+  "workflow.canvas.failed.title": "Не удалось открыть этот рабочий процесс",
+  "workflow.canvas.failed.open": "Открыть {name}",
   "workflow.canvas.updating": "Обновление…",
   "workflow.canvas.copyOf": "{name} (копия)",
   "workflow.canvas.step": "Шаг",
@@ -734,6 +738,7 @@ export const messages = {
   "workflow.runs.cancelConfirm": "Отмена",
   "workflow.runs.stopRun": "Остановить {item}",
   "workflow.runs.retryRun": "Повторить {item}",
+  "workflow.runs.retriedAt": "Повтор · {time}",
   "workflow.runs.removeQueued": "Убрать {item}",
   "workflow.runs.next": "Следующий",
   "workflow.runs.stopped": "Остановлен",
@@ -849,6 +854,8 @@ export const messages = {
   "workflow.builder.change.linked": "Соединено",
   "workflow.page.failed": "OpenBot не смог это сделать. Повторите попытку.",
   "workflow.page.needsNewerApp":
-    "В этом рабочем процессе есть шаги из более новой версии OpenBot. Обновите OpenBot, чтобы изменить его.",
+    "В этом рабочем процессе есть шаги из более новой версии OpenBot. Обновите приложение OpenBot на этом компьютере, чтобы изменить его.",
+  "workflow.page.needsReload":
+    "В этом рабочем процессе есть шаги из более новой версии OpenBot. Перезагрузите эту страницу, чтобы изменить его.",
   "workflow.page.manageOnly": "Чтобы изменить этот рабочий процесс, нужен доступ на управление каждым из его агентов.",
 } as const satisfies PartialTranslation<typeof source>;

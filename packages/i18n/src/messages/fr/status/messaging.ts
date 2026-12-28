@@ -11,6 +11,10 @@ export const messages = {
   "status.messaging.stalled":
     "L’agent n’a montré aucun progrès pendant longtemps, donc OpenBot a arrêté cette demande. Envoyez le message à nouveau.",
   "status.messaging.noAnswer": "OpenBot a terminé sans réponse écrite.",
+  "status.messaging.answerNotPosted":
+    "L’agent a terminé, mais OpenBot n’a pas pu confirmer que la réponse a été publiée ici. Si vous ne la voyez pas, envoyez à nouveau votre message.",
+  "status.messaging.answerNotConfirmed":
+    "OpenBot n’a pas pu confirmer que cette réponse a été publiée, la personne ne l’a donc peut-être pas reçue.",
   "status.messaging.noAgent": "Aucun agent ne peut encore répondre ici. Ajoutez l’Orchestrateur Slack dans OpenBot.",
   "status.messaging.delegated": "Un coéquipier s’en occupe. La réponse arrivera ici.",
   "status.messaging.delegatedBehindOtherWork":
@@ -66,6 +70,7 @@ export const messages = {
     "Aucun agent ne peut encore répondre ici. Ajoutez l’Orchestrateur WhatsApp dans OpenBot.",
   "status.messaging.whatsappApprovalMenu": "Répondez 1 pour approuver ou 2 pour refuser.",
   "status.messaging.whatsappStopMenu": "Répondez « stop » pour arrêter.",
+  "status.messaging.whatsappQuotedMedia": "Pièce jointe",
   "status.messaging.whatsappPairingCode":
     "Ce numéro répond uniquement aux personnes autorisées par son propriétaire. Donnez ce code au propriétaire : {code}",
   "status.messaging.whatsappPairingApproved": "Vous pouvez maintenant envoyer des demandes à ce numéro.",

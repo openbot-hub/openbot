@@ -26,9 +26,11 @@ export const messages = {
     "Connectez-vous à votre compte {name}. OpenBot obtient les outils accessibles à ce compte, sans mot de passe.",
   "mcp.signIn.waiting": "En attente du navigateur…",
   "mcp.signIn.continue": "Continuer vers {name}",
+  "mcp.signIn.connectAgain": "Reconnecter",
   "mcp.signIn.pageDescription": "Cette page est ouverte dans le navigateur de {host}. Connectez-vous ici.",
   "mcp.signIn.copyHint": "Si la page ne se charge pas, copiez le lien et ouvrez-le dans un autre navigateur.",
   "mcp.signIn.copyLink": "Copier le lien",
+  "mcp.signIn.otherDevice": "Connecté sur un autre appareil ?",
   "mcp.signIn.pasteHint":
     "Si vous vous connectez sur un autre appareil, copiez l’adresse que son navigateur affiche à la fin et collez-la ici.",
   "mcp.test.connected": { one: "Connecté · {count} outil", other: "Connecté · {count} outils" },
@@ -120,10 +122,6 @@ export const messages = {
   "mcp.panel.signInWaiting": {
     one: "Terminez la connexion dans votre navigateur. OpenBot cesse d’attendre après {count} minute.",
     other: "Terminez la connexion dans votre navigateur. OpenBot cesse d’attendre après {count} minutes.",
-  },
-  "mcp.panel.signInWaitingOn": {
-    one: "Ouverture de la page de connexion sur {host}. OpenBot cesse d’attendre après {count} minute.",
-    other: "Ouverture de la page de connexion sur {host}. OpenBot cesse d’attendre après {count} minutes.",
   },
   "mcp.panel.addSignInApp": "Ajouter une app de connexion",
   "mcp.panel.appTitle": "App de connexion",

@@ -71,6 +71,7 @@ export const messages = {
   "workflow.node.stop": "Ferma",
   "workflow.node.retry": "Riprova",
   "workflow.node.failed": "Non riuscito",
+  "workflow.node.failedAttempt": "Non riuscito · tentativo {attempt}",
   "workflow.node.runTime": "{seconds} s",
   "workflow.node.name": "Nome del passaggio",
   "workflow.node.stepsDone": { one: "{count} passaggio fatto", other: "{count} passaggi fatti" },
@@ -116,6 +117,7 @@ export const messages = {
   "workflow.agent.run": "Esegui passo",
   "workflow.agent.task": "Attività",
   "workflow.agent.taskPlaceholder": "Dì all'agente cosa fare",
+  "workflow.agent.runInThread": "Esegui in un thread separato",
   "workflow.agent.pill": "Agente: {name}",
   "workflow.agent.choose": "Scegli agente",
   "workflow.agent.removed": "Agente rimosso",
@@ -542,6 +544,8 @@ export const messages = {
   "workflow.canvas.label": "Canvas del flusso di lavoro: {name}",
   "workflow.canvas.untitled": "Flusso di lavoro senza titolo",
   "workflow.canvas.opening": "Apertura del flusso di lavoro…",
+  "workflow.canvas.failed.title": "Impossibile aprire questo flusso di lavoro",
+  "workflow.canvas.failed.open": "Apri {name}",
   "workflow.canvas.updating": "Aggiornamento…",
   "workflow.canvas.copyOf": "Copia di {name}",
   "workflow.canvas.step": "Passo",
@@ -687,6 +691,7 @@ export const messages = {
   "workflow.runs.cancelConfirm": "Annulla",
   "workflow.runs.stopRun": "Ferma {item}",
   "workflow.runs.retryRun": "Riprova {item}",
+  "workflow.runs.retriedAt": "Riprovato · {time}",
   "workflow.runs.removeQueued": "Rimuovi {item}",
   "workflow.runs.next": "Prossimo",
   "workflow.runs.stopped": "Fermata",
@@ -798,7 +803,9 @@ export const messages = {
   "workflow.builder.change.linked": "Collegato",
   "workflow.page.failed": "OpenBot non è riuscito a completare l'operazione. Riprova.",
   "workflow.page.needsNewerApp":
-    "Questo flusso di lavoro ha passaggi di una versione più recente di OpenBot. Aggiorna OpenBot per modificarlo.",
+    "Questo flusso di lavoro ha passaggi di una versione più recente di OpenBot. Aggiorna l’app OpenBot su questo computer per modificarlo.",
+  "workflow.page.needsReload":
+    "Questo flusso di lavoro ha passaggi di una versione più recente di OpenBot. Ricarica questa pagina per modificarlo.",
   "workflow.page.manageOnly":
     "Per modificare questo flusso di lavoro, ti serve l'accesso Gestione a ciascuno dei suoi agenti.",
 } as const satisfies PartialTranslation<typeof source>;
