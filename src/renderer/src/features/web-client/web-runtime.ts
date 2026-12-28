@@ -459,6 +459,11 @@ export interface WebFile {
   name: string;
   mimeType: string;
   base64: string;
+  bytes?: Uint8Array<ArrayBuffer> | undefined;
+}
+
+export function webFileBytes(file: WebFile): Uint8Array<ArrayBuffer> {
+  return file.bytes ?? base64ToBytes(file.base64);
 }
 
 interface WebEarlyReads {
@@ -1091,7 +1096,7 @@ export function createWebWorkspaceRuntime(
       ? request("POST", PROVIDER_MODEL_SOURCE_ROUTES.list, {}).then(decodeProviderModelSources, () => [])
       : [];
   }
-  async function request(
+  async function requestResult(
     method: string,
     path: string,
     body: TeamProtocolV2Json = {},
@@ -1144,7 +1149,27 @@ export function createWebWorkspaceRuntime(
           currentText().t("webClient.error.requestIncomplete"),
         result.status === undefined ? unsentReference(result) : referenceFrom("http", result.status),
       );
-    return result.body;
+    return result;
+  }
+  async function request(
+    method: string,
+    path: string,
+    body: TeamProtocolV2Json = {},
+    upload?: RemoteFileUploadSource,
+    largeDownload?: RemoteLargeDownload,
+    download?: RemoteDownloadWatch,
+  ) {
+    return (await requestResult(method, path, body, upload, largeDownload, download)).body;
+  }
+  async function requestFile(
+    method: string,
+    path: string,
+    body: TeamProtocolV2Json = {},
+    largeDownload?: RemoteLargeDownload,
+    download?: RemoteDownloadWatch,
+  ) {
+    const result = await requestResult(method, path, body, undefined, largeDownload, download);
+    return result.binaryFile ?? result.body;
   }
   async function teamApi<T>(
     method: string,
@@ -2171,37 +2196,37 @@ export function createWebWorkspaceRuntime(
     },
     async download(id, progress) {
       return decodeWebFile(
-        await request("GET", TEAM_API_ROUTES.attachment(id), {}, undefined, WEB_FILE_DOWNLOAD, progress),
+        await requestFile("GET", TEAM_API_ROUTES.attachment(id), {}, WEB_BINARY_FILE_DOWNLOAD, progress),
       );
     },
     async downloadPreview(id) {
       return decodeWebFile(
-        await request("GET", TEAM_API_ROUTES.attachmentPreview(id), {}, undefined, WEB_FILE_DOWNLOAD),
+        await requestFile("GET", TEAM_API_ROUTES.attachmentPreview(id), {}, WEB_BINARY_FILE_DOWNLOAD),
       );
     },
     async downloadPoster(id) {
-      return decodeWebFile(await request("GET", attachmentPosterPath(id), {}, undefined, WEB_FILE_DOWNLOAD));
+      return decodeWebFile(await requestFile("GET", attachmentPosterPath(id), {}, WEB_BINARY_FILE_DOWNLOAD));
     },
     async sharedFile(path) {
       const query = new URLSearchParams({ path });
       return decodeWebFile(
-        await request("GET", `${TEAM_API_ROUTES.sharedFiles}?${query}`, {}, undefined, WEB_FILE_DOWNLOAD),
+        await requestFile("GET", `${TEAM_API_ROUTES.sharedFiles}?${query}`, {}, WEB_BINARY_FILE_DOWNLOAD),
       );
     },
     async workspaceFile(agentId, path, options) {
       const query = new URLSearchParams({ botId: agentId, path });
       if (options?.exactPath) query.set(WORKSPACE_FILE_EXACT_PATH_QUERY, "1");
       return decodeWebFile(
-        await request("GET", `${TEAM_API_ROUTES.workspaceFiles}?${query}`, {}, undefined, WEB_FILE_DOWNLOAD),
+        await requestFile("GET", `${TEAM_API_ROUTES.workspaceFiles}?${query}`, {}, WEB_BINARY_FILE_DOWNLOAD),
       );
     },
     async studioHistory(input) {
       if (!capabilities.includes(STUDIO_HISTORY_CAPABILITY)) return { kind: "unavailable" };
-      const waits = input.kind === "preview" ? WEB_FILE_DOWNLOAD : undefined;
-      const value = await request("POST", STUDIO_HISTORY_ROUTE, input, undefined, waits);
+      const waits = input.kind === "preview" ? WEB_BINARY_FILE_DOWNLOAD : undefined;
+      const value = await requestFile("POST", STUDIO_HISTORY_ROUTE, input, waits);
       if (isStudioHistoryResult(value)) return value;
       if (input.kind !== "preview") throw new Error(currentText().t("error.team.requestFailed"));
-      return { kind: "web", html: new TextDecoder().decode(base64ToBytes(decodeWebFile(value).base64)) };
+      return { kind: "web", html: new TextDecoder().decode(webFileBytes(decodeWebFile(value))) };
     },
     async studioShare(input) {
       if (!capabilities.includes(STUDIO_SHARE_CAPABILITY)) return { kind: "unavailable" };
@@ -2610,6 +2635,7 @@ export function createWebWorkspaceRuntime(
 
 const WEB_FILE_BYTES = TEAM_PROTOCOL_V2_MAX_FILE_BYTES;
 const WEB_FILE_DOWNLOAD: RemoteLargeDownload = { maxBytes: WEB_FILE_BYTES };
+const WEB_BINARY_FILE_DOWNLOAD: RemoteLargeDownload = { maxBytes: WEB_FILE_BYTES, binary: true };
 
 interface ChannelPicture {
   source: string;
@@ -2631,12 +2657,27 @@ function channelPictureVersion(source: string, channelId: string): string | null
 
 export function decodeWebFile(value: unknown): WebFile {
   if (!isDynamicRecord(value)) throw new Error(currentText().t("error.remote.invalidData"));
+  const name = requiredString(value, "name");
+  const mimeType = requiredString(value, "mimeType");
+  if (value.bytes instanceof Uint8Array) {
+    if (value.bytes.byteLength > WEB_FILE_BYTES) throw new Error(currentText().t("error.remote.fileTooLarge"));
+    const bytes =
+      value.bytes.buffer instanceof ArrayBuffer
+        ? new Uint8Array(value.bytes.buffer, value.bytes.byteOffset, value.bytes.byteLength)
+        : new Uint8Array(value.bytes);
+    return {
+      name,
+      mimeType,
+      base64: isString(value.base64) ? value.base64 : "",
+      bytes,
+    };
+  }
   const base64 = requiredString(value, "base64");
   const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
   if ((base64.length / 4) * 3 - padding > WEB_FILE_BYTES) throw new Error(currentText().t("error.remote.fileTooLarge"));
   return {
-    name: requiredString(value, "name"),
-    mimeType: requiredString(value, "mimeType"),
+    name,
+    mimeType,
     base64,
   };
 }

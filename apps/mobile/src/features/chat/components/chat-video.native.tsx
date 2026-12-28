@@ -22,6 +22,7 @@ import { inShareSheetTurn } from "@/shared/lib/share-sheet-turn";
 import { type MobileText, useText } from "@/shared/lib/text";
 import { Play, VideoOff } from "@/shared/ui/icons";
 import { attachmentFrame, FILL, FRAME_RADIUS, MAX_FRAME_WIDTH } from "../model/attachment-frame";
+import { photoLibraryUri } from "../model/photo-library-uri";
 import { playbackTime } from "../model/playback-time";
 import { shareTypeOptions } from "../model/share-file-type";
 import {
@@ -224,7 +225,7 @@ export function VideoFileViewer({
         const MediaLibrary = await import("expo-media-library").catch(() => null);
         if (!MediaLibrary) throw new Error(t("mobile.chat.attachment.photosNeedUpdate"));
         if (!(await MediaLibrary.requestPermissionsAsync(true, ["video"])).granted) throw new PhotosAccessDenied();
-        await MediaLibrary.Asset.create(uri);
+        await MediaLibrary.Asset.create(photoLibraryUri(uri));
       },
       t("mobile.chat.video.saveFailed"),
       text,

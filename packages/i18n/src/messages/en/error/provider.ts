@@ -289,6 +289,8 @@ export const messages = defineMessages("error.provider", {
     'The endpoint "{provider}" needs an API key. Add the key in Server settings → Providers, then try again.',
   "error.provider.customEndpointEffortRefused":
     'The endpoint "{provider}" refused the reasoning effort of this model. In Server settings → Providers, edit "{provider}". Under Efforts, keep only the efforts that this model accepts, or select No reasoning. Then try again.',
+  "error.provider.customEndpointThinkingLimit":
+    'This model needs an output limit above {tokens} tokens for its thinking. In Server settings → Providers, edit "{provider}" and set Context window and a larger Max output for this model. Or choose a lower effort or another model.',
   "error.provider.customEndpointEffortNeeded":
     'This model needs one of these reasoning efforts: {levels}. In Server settings → Providers, edit "{provider}". Under Efforts, select only these levels. Then try again.',
   "error.provider.customEndpointNotFound":
@@ -364,6 +366,8 @@ export const messages = defineMessages("error.provider", {
     "The model's reply was cut off or was not valid. Send your message again, or choose another model.\n{detail}",
   "error.provider.opencodeOutputLimit":
     "The model's reply was longer than its output limit three times, so the turn stopped. Choose a lower effort or another model, then send your message again.",
+  "error.provider.opencodeThinkingLimit":
+    "This model needs an output limit above {tokens} tokens for its thinking. Choose a lower effort or another model, or set a larger output limit for this model in your OpenCode configuration. Then try again.",
   "error.provider.opencodeOutputLimitEndpoint":
     "The model's reply was longer than its output limit three times, so the turn stopped. In Settings, open Custom provider, click Edit on this endpoint, and set a larger Max output for this model. Or choose a lower effort or another model.",
   "error.provider.opencodeOutputLimitEndpointNoLowerEffort":

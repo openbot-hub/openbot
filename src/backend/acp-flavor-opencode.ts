@@ -27,6 +27,7 @@ import {
   unreadableContentDiagnostic,
 } from "./agent/provider-diagnostics";
 import { refusedSessionFailure } from "./agent/thread-items";
+import { thinkingTokensOverLimit } from "./opencode-thinking-limit-plugin";
 import { isRecord, type ThreadItem } from "./protocol";
 import { endsWithToolCall, mayStartToolText, withoutLeftoverToolTags, withoutToolCallEnding } from "./text-tool-call";
 
@@ -166,6 +167,7 @@ function openCodeRetryUpdate(update: SessionUpdate, redact: (text: string) => st
   const cause = typeof type === "string" ? OPENCODE_RETRY_CAUSES.get(type) : undefined;
   if (cause === undefined) return null;
   const message = String(retry.error.message ?? "");
+  if (thinkingTokensOverLimit(message) !== null) return null;
   const attempt = Math.max(1, retry.attempt - 1);
   if (cause === "unreachable") return { attempt, cause, connection: connectionFailure(message) };
   if (cause === "rateLimited")
@@ -591,6 +593,13 @@ function openCodeRequestFailure(
   if (isContextTooSmallFailure(reason)) {
     log(`OpenCode request does not fit the model's context window: ${reason}`);
     return sourceText("error.provider.opencodeContextTooSmall");
+  }
+  const thinkingTokens = thinkingTokensOverLimit(reason);
+  if (thinkingTokens) {
+    logger.warn("A model's thinking does not fit its output limit.", { reason: redact(reason) });
+    return endpoint
+      ? sourceText("error.provider.customEndpointThinkingLimit", { provider: endpoint.name, tokens: thinkingTokens })
+      : sourceText("error.provider.opencodeThinkingLimit", { tokens: thinkingTokens });
   }
   const tokensPerMinute = requestOverTokensPerMinute(reason);
   if (tokensPerMinute) {

@@ -295,6 +295,8 @@ export const messages = {
     "Endpoint „{provider}” wymaga klucza API. Dodaj klucz w Ustawieniach serwera → Dostawcy, a potem spróbuj ponownie.",
   "error.provider.customEndpointEffortRefused":
     "Endpoint „{provider}” odrzucił wysiłek rozumowania tego modelu. W Ustawieniach serwera → Dostawcy edytuj „{provider}”. W polu Wysiłek zostaw tylko poziomy, które ten model przyjmuje, albo wybierz Bez rozumowania. Potem spróbuj ponownie.",
+  "error.provider.customEndpointThinkingLimit":
+    "Ten model potrzebuje na rozumowanie limitu wyjścia powyżej {tokens} tokenów. W Ustawieniach serwera → Dostawcy edytuj „{provider}” i ustaw Okno kontekstu oraz większe Maks. wyjście dla tego modelu. Możesz też wybrać mniejszy wysiłek lub inny model.",
   "error.provider.customEndpointEffortNeeded":
     "Ten model wymaga jednego z tych poziomów wysiłku rozumowania: {levels}. W Ustawieniach serwera → Dostawcy edytuj „{provider}”. W polu Wysiłek wybierz tylko te poziomy. Potem spróbuj ponownie.",
   "error.provider.customEndpointNotFound":
@@ -374,6 +376,8 @@ export const messages = {
     "Odpowiedź modelu została przerwana lub była nieprawidłowa. Wyślij wiadomość ponownie lub wybierz inny model.\n{detail}",
   "error.provider.opencodeOutputLimit":
     "Odpowiedź modelu trzy razy przekroczyła jego limit wyjścia, więc tura została zatrzymana. Wybierz mniejszy wysiłek lub inny model, a potem wyślij wiadomość ponownie.",
+  "error.provider.opencodeThinkingLimit":
+    "Ten model potrzebuje na rozumowanie limitu wyjścia powyżej {tokens} tokenów. Wybierz mniejszy wysiłek lub inny model albo ustaw większy limit wyjścia dla tego modelu w konfiguracji OpenCode. Potem spróbuj ponownie.",
   "error.provider.opencodeOutputLimitEndpoint":
     "Odpowiedź modelu trzy razy przekroczyła jego limit wyjścia, więc tura została zatrzymana. W Ustawieniach otwórz Własny dostawca, kliknij Edytuj przy tym punkcie końcowym i ustaw większe Maks. wyjście dla tego modelu. Możesz też wybrać mniejszy wysiłek lub inny model.",
   "error.provider.opencodeOutputLimitEndpointNoLowerEffort":

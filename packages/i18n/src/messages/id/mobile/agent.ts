@@ -147,6 +147,7 @@ export const messages = {
   "mobile.agent.info.addMemory": "Tambahkan memori",
   "mobile.agent.info.routinePaused": "Dijeda",
   "mobile.agent.info.noRoutines": "Belum ada rutinitas.",
+  "mobile.agent.info.webhooksForAdmins": "Hanya pemilik server atau admin yang melihat rutinitas webhook.",
   "mobile.agent.info.addRoutine": "Tambahkan rutinitas",
   "mobile.agent.info.skillsUnsupported": "Host ini tidak mendukung keahlian. Perbarui OpenBot di host.",
   "mobile.agent.info.noSkills": "Belum ada keahlian.",
@@ -239,7 +240,7 @@ export const messages = {
   "mobile.agent.webhook.secretUrlHint":
     "Berikan URL ini kepada pengirim yang tidak dapat membuat tanda tangan OpenBot, seperti Tally atau Gumroad. URL ini menerima isi permintaan berupa JSON apa pun atau data formulir.",
   "mobile.agent.webhook.copyFailed": "Gagal menyalin. Coba lagi.",
-  "mobile.agent.webhook.rotate": "Buat ulang rahasia penandatanganan",
+  "mobile.agent.webhook.newSecret": "Buat baru",
   "mobile.agent.webhook.events": "Peristiwa",
   "mobile.agent.webhook.filterEvents": "Filter peristiwa",
   "mobile.agent.webhook.eventsAll": "Semua peristiwa",
@@ -389,7 +390,7 @@ export const messages = {
   "mobile.agent.runtime.usageLimitWindow": "Batas {window}",
   "mobile.agent.runtime.usageLimitResets": "{limit} · Direset {time}",
   "mobile.agent.runtime.pendingWait":
-    "Model ini dimulai saat pekerjaan agen yang sedang berjalan selesai, juga di utas samping. Sampai saat itu, pesan baru menunggu.",
+    "Model ini dimulai saat pekerjaan agen yang sedang berjalan selesai, juga di utas samping. Sampai saat itu, pesan baru menunggu. Selama pekerjaan latar belakang, model saat ini menjawabnya.",
   "mobile.agent.runtime.keepCurrent": "Pertahankan model saat ini",
   "mobile.agent.access.title": "Akses",
   "mobile.agent.access.label": "Akses agen",

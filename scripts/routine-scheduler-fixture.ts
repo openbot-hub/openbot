@@ -71,7 +71,7 @@ export function startTestScheduler(services: Services, options: TestHooks = {}) 
     syncMailboxMessages: ignore,
     queueHold: () => null,
     scheduleDrain: ignore,
-    awaitDrain: () => undefined,
+    endStarts: () => undefined,
     interrupt: () => Effect.void,
     waitThread: () => null,
     routineThread: () => null,

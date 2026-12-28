@@ -462,6 +462,7 @@ export interface MobileWorkspaceContextValue {
   canRetryMessage: (serverId: string) => boolean;
   canDeleteMessages: (serverId: string) => boolean;
   canMarkUnreadFrom: (serverId: string) => boolean;
+  attachmentLimit: (serverId: string) => number;
   attachmentSupport: (serverId: string) => AttachmentSupport;
   changeQueue: (
     agentId: string,
@@ -787,6 +788,7 @@ export interface MobileWorkspaceContextValue {
   deleteAgentRoutine: (agentId: string, routineId: string, serverId: string) => Promise<void>;
   testAgentRoutine: (agentId: string, routineId: string, serverId: string) => Promise<void>;
   canManageEvents: (serverId: string) => boolean;
+  webhookRoutinesHidden: (serverId: string) => boolean;
   canManageMissedRuns: (serverId: string) => boolean;
   canUseOnceRoutines: (serverId: string) => boolean;
   canManageRoutineResults: (serverId: string) => boolean;
@@ -1184,6 +1186,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canUseLiveVoice"
   | "hostKeepsLiveVoiceWords"
   | "canUseAgentVoices"
+  | "attachmentLimit"
   | "attachmentSupport"
   | "canStartNewChat"
   | "canCompactContext"
@@ -1317,6 +1320,7 @@ type ServerCheckKey =
   | "canAddMarketplaceAgents"
   | "canUpdateMarketplaceAgents"
   | "canManageEvents"
+  | "webhookRoutinesHidden"
   | "canManageMissedRuns"
   | "canUseOnceRoutines"
   | "canManageRoutineResults"

@@ -169,7 +169,7 @@ function openbotGuidance(namespace: string, tool: string): string {
       return "openbot.list_media_models (with tool_call) gives the model ids, options and prices; use them when the user names a model, an option or a price. Each call makes one file and spends credits: make no variants that the user did not ask for. To edit a picture, give its local path in images. When the user declines or skips, tell the user and do not try again. Use plain words, not field names.";
     case "dashboard":
     case "dashboard_page":
-      return "Use dashboard for recurring numbers, dashboard_page for reports. List first and update a match. chart takes bare lines; a refresh replaces them all. Add change, trend (with sparkline labels and unit) or progress. Fewer errors is down and good. Follow openbot-charts.";
+      return "Use dashboard for recurring numbers, dashboard_page for reports. List first and update a match. chart takes bare lines; a refresh replaces them all. Add change, trend (with sparkline labels and unit) or progress. Fewer errors is down and good. Follow openbot-charts. To open a chat from a card or page, link its name to chatLink from openbot.list_agents: set AGENT_ID and TASK_ID (from start_task or history_search), or cut &chatThread=TASK_ID for the main chat.";
     case "set_backdrop":
       return "Check the page with openbot.html_preview first when you can. Give matching bubbles colors unless the user wants the page only.";
     case PROACTIVITY_TOOL:
@@ -209,6 +209,7 @@ function openbotGuidance(namespace: string, tool: string): string {
         "Start one openbot.start_task for each independent part of a request that takes more than a few steps, such as research, a review or a build, in the same turn, so they run at the same time. Also start one for background work, a free chat, or a topic the user comes back to. Do quick parts yourself. Do not start a task for work this turn needs next, or for work on the same files as another running task: tasks share your workspace. A task has its own browser tabs.",
         "Keep one thread per topic: send a follow-up on an open thread in the OpenBot note with openbot.message_task. Ask the brief for a compact final answer. Say in one sentence what runs, then end your turn. Do not wait for, poll or read a running task.",
         "A finished task comes back as a task report. If the user already saw its answer, do not repeat it: continue work that needs it. Else give the result, combined after the last. Use openbot.message_task to continue or correct a task, history_read with its taskId when a report is cut, and openbot.close_task to stop an unneeded task. Leave finished tasks open.",
+        "To let the user open a thread from a reply, link its title to its chatLink. An id alone is not a link.",
       ].join("\n");
     case "request_api_key":
     case "list_api_keys":

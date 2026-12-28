@@ -31,6 +31,7 @@ import { flush } from "solid-js";
 import { playActionSound } from "../../../action-sounds";
 import { claimDictatedSend, forgetDictatedMessage } from "../../speech/speech-replies";
 import { rememberAttachmentKinds } from "../attachment-analytics";
+import { serverAttachmentLimit } from "../attachment-limit";
 import { type PastedComposerCopy, rememberComposerFile } from "../composer-clipboard";
 import {
   appendRestoredDraft,
@@ -189,6 +190,7 @@ export async function importPastedFiles(
   attached: () => number,
   importData: (data: AttachmentDataInput[]) => Promise<DraftAttachment[]>,
   onAccepted?: (files: readonly File[]) => void,
+  limit: number = INPUT_LIMITS.attachments,
 ): Promise<DraftAttachment[]> {
   const originals = await Promise.all(files);
   const refuse = (message: string) =>
@@ -196,8 +198,7 @@ export async function importPastedFiles(
       message,
       originals.map(({ name, size }) => ({ name, size })),
     );
-  if (originals.length + attached() > INPUT_LIMITS.attachments)
-    throw refuse(t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.attachments }));
+  if (originals.length + attached() > limit) throw refuse(t("composer.error.attachmentLimit", { limit }));
   const tooLarge = originals.find((file) => file.size > ATTACHMENT_LIMITS.fileBytes);
   if (tooLarge) throw refuse(t("error.attachment.namedFileTooLarge", { name: tooLarge.name }));
   if (originals.reduce((total, file) => total + file.size, 0) > ATTACHMENT_LIMITS.totalBytes)
@@ -234,11 +235,13 @@ function pastedReferences(attachments: readonly DraftAttachment[], source?: Clip
   return rewriteAttachmentReferences(source.text, ({ attachmentId }) => bySource.get(attachmentId));
 }
 
-function attachmentSlots(draft: ComposerDraft): number {
-  return Math.max(INPUT_LIMITS.attachments - draft.attachments.length, 0);
-}
-
 export function createComposerActions(deps: ComposerActionsDeps) {
+  const attachmentLimit = () => serverAttachmentLimit(deps.props.server);
+
+  function attachmentSlots(draft: ComposerDraft): number {
+    return Math.max(attachmentLimit() - draft.attachments.length, 0);
+  }
+
   function storeQueueEdit(edit: StoredQueueEdit): void {
     if (deps.persistQueueEdit) window.localStorage.setItem(QUEUE_EDIT_STORAGE_KEY, JSON.stringify(edit));
   }
@@ -323,7 +326,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       },
     }));
     if (accepted.length < selected.length) {
-      const exceeded = t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.attachments });
+      const exceeded = t("composer.error.attachmentLimit", { limit: attachmentLimit() });
       deps.refuseUpload(target, selected.slice(accepted.length), exceeded);
     }
     deps.setShowComposerActions(false);
@@ -366,6 +369,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
         () => draft().attachments.length,
         (data) => agent.importAttachmentData(data, target.serverId),
         previews.onAccepted,
+        attachmentLimit(),
       );
       const retained = await addAttachments(imported, target);
       if (retained.length === 0) return fallback();
@@ -866,8 +870,8 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       deps.props.agentStatus.providers?.some((status) => status.id === provider && status.state === "outdated")
     )
       return false;
-    if (draft.attachments.length > INPUT_LIMITS.attachments) {
-      deps.setComposerError(t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.attachments }), target);
+    if (draft.attachments.length > attachmentLimit()) {
+      deps.setComposerError(t("composer.error.attachmentLimit", { limit: attachmentLimit() }), target);
       return false;
     }
     if (
@@ -978,8 +982,8 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     if (!target || deps.currentEditingDeliveryId()) return;
     const failed = deps.pendingSends.list(target).find((send) => send.clientMessageId === clientMessageId);
     if (!failed || !pendingSendRestorable(failed)) return;
-    if (appendRestoredDraft(deps.currentDraft(), failed.draft).attachments.length > INPUT_LIMITS.attachments) {
-      deps.setComposerError(t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.attachments }), target);
+    if (appendRestoredDraft(deps.currentDraft(), failed.draft).attachments.length > INPUT_LIMITS.messageAttachments) {
+      deps.setComposerError(t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.messageAttachments }), target);
       return;
     }
     const removed = deps.pendingSends.remove(target, clientMessageId);

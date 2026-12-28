@@ -2091,7 +2091,7 @@ last change moved (not for a progress line), or a screen that
 shows them opens. The optional `agent-thread-files-v1` capability
 (`packages/contracts/src/team-protocol/agent-thread-files-v1.ts`, host route `routeAgentThreadFiles` in
 `src/main/team-api/route-agent-threads.ts`) adds `POST /v1/agent-threads/{start-with-files,send-with-files}`:
-a start or a message with up to 10 attachment drafts that the member uploaded with `POST /v1/attachments`,
+a start or a message with up to 50 attachment drafts that the member uploaded with `POST /v1/attachments`,
 and text that can be empty. The answers are the frozen `agent-tasks-v1` task and receipt. The team client
 uses these routes only for a message with files, so a message without files still works on an older host.
 A joined desktop refuses files for a server without the capability with `error.backend.threadRemoteUnsupported`,
@@ -2600,6 +2600,13 @@ work to a member, changed the channel or belongs to a routine run still complete
 after the last step also completes the task, also when only a memory, a plan update, a history read or
 a note to the agent's own chat follows it. A plan or a subagent card alone does not. The failed turn keeps
 the memories that the agent saved in it.
+Gemini (Antigravity) has this check only in channels (`CHANNEL_NO_ANSWER_CHECKED_PROVIDERS`, #40360). Its CLI
+tries again after an empty answer, but accepts an answer of only line breaks
+(google-antigravity/antigravity-cli#2010). `update_steps` counts as a plan update. When only such steps follow the
+last note of a Gemini channel turn, the note becomes the answer (`#answerChannelWithLastNote`), as in the agent's own
+chat. The ACP client sends `workContinues` with the end of a turn that leaves its own command open or that started a
+subagent or a schedule. Both rules skip such a turn, but not a later request.
+`scripts/acp-flavor-e2e.ts` checks these cases.
 A turn that a failed sign-in, a rate limit, a payment error (`billing`, such as a spending limit), a
 provider that does not answer, a dropped connection or a timeout ended after work started continues
 on the backup model, with the work steps of the turn, as after a usage limit, when the agent is set
@@ -2948,6 +2955,16 @@ does not carry the flag. The route leaves out a model that the server's model pi
 A host before it does not advertise the capability, so the client keeps "Send now" and the host queues the message. `scripts/custom-agent-steer-e2e.ts` checks the catalog,
 a steer, a `promptRequired` answer and an agent without the extension.
 
+The chat shows a turn as one block at the time of its first message. A steered message (`steered`)
+starts a new part of its turn: that message and the later messages of the turn show at its time, below
+the teammate updates that came before it. `sortConversationMessages` (memory and phone),
+`thread-message-order.ts` (the saved order keys, `turn:<id>#<part>`) and migration 92 use the same rule.
+A message that waited in the queue shows at the time when the agent took it for a turn (`takenAt` in the
+mailbox), so a later turn shows below the turn that ran before it and its reply is unread. A message
+that goes back to the queue before it runs shows its send time again. Migration 92 also moves the read
+markers of the chats that it reorders: no unread message becomes read, and a fully read chat stays read.
+`scripts/question-steer-order-e2e.ts` checks the order and the unread state.
+
 A steered message joins work that the model already does, and a model that gets it as plain user
 text can drop that work. `QueueControls.steer` therefore puts the `<openbot_steer>` block
 (`steerNote` in `src/backend/agent/developer-instructions.ts`) in front of a message from the person
@@ -3279,7 +3296,9 @@ others. A `query` searches all models by the words of their id or name and retur
 most. `create_agent` and `update_profile` still accept each catalog model, and an unknown model
 error names the same short list. A provider
 that can hold more than one account also lists its accounts, with the provider's own sign-in
-(`default`) first: the id, the name the user gave it (or null), and the state. It never lists the
+(`default`) first: the id, the name the user gave it (or null), and the state. The `models` of an added
+account are only the ones that the provider's own list does not have; `accountsNote` says this in the answer, and
+`modelsNotRead` marks an account whose list OpenBot has not read yet. It never lists the
 account email, credentials or account folders. The read-only `openbot.read_usage` returns the plan usage
 that the usage rail shows, from the same paced reads (`AgentService.getUsage`): for each account, the
 percent left and the reset time of each window. An account with no reading is `unavailable`, and a
@@ -3791,11 +3810,19 @@ agent.
 - On a Dashboard card or page, both forms open the chat in the app, on the desktop and in the web client
   (`DashboardScreen`). A link to an agent of the shown server is a chip with the picture of that agent
   (`chatLinkAgent` of `MarkdownMessageText`). Another web link stays a text link.
+- Agents get the web form (`src/backend/agent/app-links.ts`). `start_task` returns the `chatLink` of its thread, and
+  `list_agents` returns one `chatLink` pattern with `AGENT_ID` and `TASK_ID` in the place of the IDs, so a script can
+  make the links of a card. The web form also opens from a chat reply and from an HTML Dashboard page, where the
+  `openbot://` form does not. A host with no server identity gives no link.
 - The client selects the server, waits until its agents are loaded, and then opens the chat
   (`chat-link-requests.ts`). A request ends when the user opens another chat or server, or after 10 minutes,
   so a hosted server has time to wake up. A link with no thread opens the main chat. A link to an archived thread
   shows it and does not restore it.
-- The phone app does not open chat links.
+- The phone app gets an `openbot://chat/...` link from the OS (`+native-intent.tsx`, `incoming-links.ts`).
+  `ChatLinkScreen` selects the server and opens the chat or the thread when the phone has a saved copy of
+  the agent or the server is online. When the phone is signed out, the link opens after sign-in. The phone
+  refuses the server ID `local`, because it cannot know which computer made the link. It does not open the
+  `https://openbot.run/app?chat=...` form in the app.
 
 ## Agent templates
 

@@ -237,6 +237,7 @@ import {
 import { AgentInterruptTool } from "./agent-interrupt-tool";
 import type { AgentMemories } from "./agent-memories";
 import { AgentSettingsRefused } from "./agent-settings-refused";
+import { type AgentAppLinks, agentChatUrlPattern } from "./app-links";
 import { type ApprovalAutomationPolicy, NO_APPROVAL_AUTOMATION } from "./approval-automation";
 import type { AttachmentGateway } from "./attachment-gateway";
 import type { AgentPersonWait, AttentionRegistry, CodexSubagentLookup, SurfacedUiBlock } from "./attention-registry";
@@ -305,7 +306,6 @@ import { READ_DOCUMENT_MAX_FILE_BYTES, readDocumentToolSchema, readPdfText } fro
 import type { DrainScheduler } from "./drain-scheduler";
 import {
   type AgentEmail,
-  type AgentEmailLinks,
   AgentEmailTools,
   EMAIL_AUTO_SEND_AFTER_MS,
   EMAIL_SEND_ACTION_ID,
@@ -895,7 +895,7 @@ export interface OpenBotToolRouterOptions {
   crm?: (() => CrmHandle | null) | undefined;
   crmAgentVisibleToMembers?: ((agentId: string) => boolean) | undefined;
   email?: (() => AgentEmail | null) | undefined;
-  emailLinks?: (() => AgentEmailLinks | null) | undefined;
+  appLinks?: (() => AgentAppLinks | null) | undefined;
   personCanAdminister?: ((personId: string) => boolean) | undefined;
   mcpServerOwners?: McpServerOwnerHooks | undefined;
   apiKeys?: AgentApiKeys | null | undefined;
@@ -1047,6 +1047,7 @@ export class OpenBotToolRouter {
   readonly #agentFolders: () => AgentFolderGrants | null;
   readonly #crm: () => CrmHandle | null;
   readonly #crmAgentVisibleToMembers: (agentId: string) => boolean;
+  readonly #appLinks: () => AgentAppLinks | null;
   readonly #email: AgentEmailTools;
   readonly #personCanAdminister: (personId: string) => boolean;
   readonly #mcpServerOwners: McpServerOwnerHooks | null;
@@ -1151,7 +1152,8 @@ export class OpenBotToolRouter {
     this.#agentFolders = options.agentFolders ?? (() => null);
     this.#crm = options.crm ?? (() => null);
     this.#crmAgentVisibleToMembers = options.crmAgentVisibleToMembers ?? (() => true);
-    this.#email = new AgentEmailTools(options.email ?? (() => null), options.emailLinks);
+    this.#appLinks = options.appLinks ?? (() => null);
+    this.#email = new AgentEmailTools(options.email ?? (() => null), this.#appLinks);
     this.#personCanAdminister = options.personCanAdminister ?? (() => true);
     this.#mcpServerOwners = options.mcpServerOwners ?? null;
     this.#apiKeys = options.apiKeys ?? null;
@@ -3576,7 +3578,8 @@ export class OpenBotToolRouter {
           ...(openWaits.has(agent.id) ? { openWaits: openWaits.get(agent.id) } : {}),
         };
       });
-      return openBotToolResult({ agents });
+      const chatLink = agentChatUrlPattern(this.#appLinks());
+      return openBotToolResult({ agents, ...(chatLink === null ? {} : { chatLink }) });
     }
 
     if (params.tool === "list_models") {

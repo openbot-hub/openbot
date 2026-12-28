@@ -83,6 +83,13 @@ export function desktopChatEventRoutinesApi(
     : undefined;
 }
 
+export function chatEventRoutinesApi(
+  server: ServerSummary | undefined,
+  runtime: ConversationRuntime | undefined,
+): EventRoutinesApi | undefined {
+  return runtime ? runtime.admin?.eventRoutines : desktopChatEventRoutinesApi(server, undefined);
+}
+
 export function desktopEventRoutinesApi(
   serverId: string,
   recovery = false,

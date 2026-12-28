@@ -146,6 +146,7 @@ import { OPENCODE_GO_KEY_PLUGIN } from "./opencode-go-key-plugin";
 import { openCodeModelReadsOnlyText } from "./opencode-model-inputs";
 import { OPENCODE_NUL_TEXT_PLUGIN } from "./opencode-nul-text-plugin";
 import { openCodeLoadsPlugins, writeOpenCodePlugin } from "./opencode-plugin";
+import { OPENCODE_THINKING_LIMIT_PLUGIN } from "./opencode-thinking-limit-plugin";
 import {
   checkOpenCodeGoKey,
   hasOpenCodeMediaSignIn,
@@ -716,6 +717,7 @@ interface ProviderModelCatalog {
   readonly partialListAtStart?: true;
   readonly relistAfterStart?: true;
   readonly relistWhileRunning?: true;
+  readonly accountListsFollowCli?: true;
   readonly emptyEffortsAreFixed?: true;
   modelName?(id: string): string | null;
   modelRank?(model: AgentModelOption): number;
@@ -856,6 +858,10 @@ function savedGoKeyPlugin(cli: AgentCliInfo, context: ProviderClientContext): st
   return openCodeGoKey(context)
     ? writeOpenCodePlugin(OPENCODE_GO_KEY_PLUGIN, context.providerStateDirectory, cli.version)
     : null;
+}
+
+function thinkingLimitPlugin(cli: AgentCliInfo, context: ProviderClientContext): string | null {
+  return writeOpenCodePlugin(OPENCODE_THINKING_LIMIT_PLUGIN, context.providerStateDirectory, cli.version);
 }
 
 function openCodeSecrets(context: ProviderClientContext): () => readonly string[] {
@@ -1040,7 +1046,12 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       keyAccount: { variable: "ANTHROPIC_API_KEY", checkKey: checkAnthropicApiKey },
       modelHasOwnUsageWindow: claudeHasOwnWeeklyLimit,
     },
-    catalog: { modelName: claudeModelName, modelFields: serviceTierFields, relistWhileRunning: true },
+    catalog: {
+      modelName: claudeModelName,
+      modelFields: serviceTierFields,
+      relistWhileRunning: true,
+      accountListsFollowCli: true,
+    },
     resolveCli: resolveClaudeCli,
     createClient: (cli, requestTimeoutMs, context) =>
       new ClaudeAgentClient(
@@ -1203,6 +1214,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
                   cli.version,
                 ),
                 nulText: writeOpenCodePlugin(OPENCODE_NUL_TEXT_PLUGIN, context.providerStateDirectory, cli.version),
+                thinkingLimit: thinkingLimitPlugin(cli, context),
               },
             ),
             ...keyEnv,
@@ -1290,6 +1302,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
           ...opencodeEnv(cli),
           ...openCodeConfigEnv(OPENCODE_PROFILE_CONFIG, openCodeEndpoints(context), openCodeGoKey(context), {
             goKey: savedGoKeyPlugin(cli, context),
+            thinkingLimit: thinkingLimitPlugin(cli, context),
           }),
           ...clearedInheritedOpenCodeKeyEnv(openCodeGoKey(context)),
         }),

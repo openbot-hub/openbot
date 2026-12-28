@@ -13,7 +13,11 @@ import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
-import { type MobileAgent, useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
+import {
+  type MobileAgent,
+  useMobileWorkspaceActions,
+  useMobileWorkspaceSelector,
+} from "@/features/workspace/context/mobile-workspace-context";
 import { haptics } from "@/shared/lib/haptics";
 import { type MobileText, useText } from "@/shared/lib/text";
 import { AlarmClock, CircleCheck, Webhook } from "@/shared/ui/icons";
@@ -35,6 +39,7 @@ export function AgentRoutines({
   const { t, errorMessage } = useText();
   const workspace = useMobileWorkspaceActions();
   const queryClient = useQueryClient();
+  const webhooksHidden = useMobileWorkspaceSelector((current) => current.webhookRoutinesHidden(agent.serverId));
   const [pending, setPending] = useState<ReadonlyMap<string, boolean>>(new Map());
 
   function setActive(routine: RoutineRecord, active: boolean) {
@@ -80,7 +85,7 @@ export function AgentRoutines({
           }
         />
       ))}
-      <SettingsSection>
+      <SettingsSection footer={webhooksHidden ? t("mobile.agent.info.webhooksForAdmins") : undefined}>
         {!routines.length ? (
           <SettingsRow>
             <Typography.Paragraph className="text-grouped-secondary">

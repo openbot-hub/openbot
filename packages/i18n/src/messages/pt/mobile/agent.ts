@@ -156,6 +156,7 @@ export const messages = {
   "mobile.agent.info.addMemory": "Nova memória",
   "mobile.agent.info.routinePaused": "Em pausa",
   "mobile.agent.info.noRoutines": "Nenhuma rotina ainda.",
+  "mobile.agent.info.webhooksForAdmins": "Só o proprietário do servidor ou um administrador vê as rotinas de webhook.",
   "mobile.agent.info.addRoutine": "Nova rotina",
   "mobile.agent.info.skillsUnsupported":
     "Este anfitrião não oferece suporte a habilidades. Atualize o OpenBot no anfitrião.",
@@ -253,7 +254,7 @@ export const messages = {
   "mobile.agent.webhook.secretUrlHint":
     "Dê esta URL a um remetente que não pode criar a assinatura do OpenBot, como o Tally ou o Gumroad. Ela aceita qualquer corpo JSON ou um corpo de formulário.",
   "mobile.agent.webhook.copyFailed": "Não foi possível copiar. Tente de novo.",
-  "mobile.agent.webhook.rotate": "Regenerar segredo de assinatura",
+  "mobile.agent.webhook.newSecret": "Novo segredo",
   "mobile.agent.webhook.events": "Eventos",
   "mobile.agent.webhook.filterEvents": "Filtrar eventos",
   "mobile.agent.webhook.eventsAll": "Todos os eventos",
@@ -407,7 +408,7 @@ export const messages = {
   "mobile.agent.runtime.usageLimitWindow": "Limite ({window})",
   "mobile.agent.runtime.usageLimitResets": "{limit} · Renova em {time}",
   "mobile.agent.runtime.pendingWait":
-    "Este modelo começa quando o trabalho atual do agente terminar, também nas threads laterais. Até lá, as novas mensagens aguardam.",
+    "Este modelo começa quando o trabalho atual do agente terminar, também nas threads laterais. Até lá, as novas mensagens aguardam. Durante o trabalho em segundo plano, o modelo atual responde.",
   "mobile.agent.runtime.keepCurrent": "Manter o modelo atual",
   "mobile.agent.access.title": "Acesso",
   "mobile.agent.access.label": "Acesso concedido ao agente",

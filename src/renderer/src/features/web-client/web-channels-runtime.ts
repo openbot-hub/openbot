@@ -1,4 +1,3 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AgentEvent, AttachmentSummary, TeamRealtimeEvent } from "@openbot/contracts/ipc";
 import { currentText } from "@openbot/ui/text";
 import { onCleanup } from "solid-js";
@@ -36,6 +35,7 @@ export function createWebChannelsPort(
   routinesOnceEnabled: () => boolean,
   webhookDomainEnabled: () => boolean,
   routinesOnceTimezoneEnabled: () => boolean,
+  attachmentLimit: () => number,
 ): ChannelsPort {
   const attachmentMedia = createWebAttachmentMedia(remote, hostId);
   onCleanup(() => attachmentMedia.dispose());
@@ -53,8 +53,8 @@ export function createWebChannelsPort(
       })
     : undefined;
   async function importAttachments(chosen: File[]): Promise<AttachmentSummary[]> {
-    if (chosen.length > INPUT_LIMITS.attachments)
-      throw new Error(currentText().t("webClient.error.attachmentLimit", { limit: INPUT_LIMITS.attachments }));
+    const limit = attachmentLimit();
+    if (chosen.length > limit) throw new Error(currentText().t("webClient.error.attachmentLimit", { limit }));
     const serverId = hostId();
     const uploaded: AttachmentSummary[] = [];
     try {

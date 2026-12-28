@@ -2522,9 +2522,9 @@ export class ThreadLifecycle {
     threadId: string,
     reloadProvider: AgentProvider | null = null,
   ) {
-    this.#threadRuntimeRefreshes.set(threadId, (this.#threadRuntimeRefreshes.get(threadId) ?? 0) + 1);
     const sessions = this.#store.database.listProviderSessions(threadId).filter((one) => one.state === "active");
     if (reloadProvider && sessions.length > 0 && sessions.every((one) => one.provider === reloadProvider)) {
+      this.#countRuntimeRefresh(threadId);
       for (const session of sessions) {
         yield* this.#releaseProviderSession(session.externalSessionId, undefined, true);
         if (!RUNTIME_RELOADED_ON_RESUME.has(session.provider)) this.#hooks.endThreadWork(session.externalSessionId);
@@ -2532,14 +2532,34 @@ export class ThreadLifecycle {
       }
       return;
     }
-    this.#store.database.deactivateProviderSessions(threadId);
     this.#failedTurnImages.delete(threadId);
     this.#refusedFiles.delete(threadId);
     this.#refusedSounds.delete(threadId);
-    for (const session of sessions) yield* this.endSession(session.externalSessionId);
+    yield* this.endSessions(this.deactivateSessions(threadId));
   }, Effect.uninterruptible);
 
-  readonly endSession = Effect.fn("ThreadLifecycle.endSession")(function* (
+  #countRuntimeRefresh(threadId: string): void {
+    this.#threadRuntimeRefreshes.set(threadId, (this.#threadRuntimeRefreshes.get(threadId) ?? 0) + 1);
+  }
+
+  deactivateSessions(threadId: string): ProviderSession[] {
+    this.#countRuntimeRefresh(threadId);
+    const sessions = this.#store.database.listProviderSessions(threadId).filter((one) => one.state === "active");
+    this.#store.database.deactivateProviderSessions(threadId);
+    return sessions;
+  }
+
+  readonly endSessions = Effect.fn("ThreadLifecycle.endSessions")(function* (
+    this: ThreadLifecycle,
+    sessions: readonly ProviderSession[],
+  ) {
+    yield* Effect.forEach(sessions, (session) => this.#endSession(session.externalSessionId), {
+      concurrency: "unbounded",
+      discard: true,
+    });
+  }, Effect.uninterruptible).bind(this);
+
+  readonly #endSession = Effect.fn("ThreadLifecycle.endSession")(function* (
     this: ThreadLifecycle,
     externalSessionId: string,
   ) {
@@ -2550,7 +2570,7 @@ export class ThreadLifecycle {
     this.#compaction.forgetThread(externalSessionId);
     this.#pendingHandoffs.delete(externalSessionId);
     this.#routineSources.delete(externalSessionId);
-  }, Effect.uninterruptible).bind(this);
+  }, Effect.uninterruptible);
 
   #bindSession(
     agent: AgentSummary,

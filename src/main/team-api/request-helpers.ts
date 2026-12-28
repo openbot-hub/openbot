@@ -476,6 +476,16 @@ export function stringArray(
   return item;
 }
 
+export function attachmentIds(value: DynamicRecord, field: "attachmentDraftIds" | "keepAttachmentIds"): string[] {
+  const more = field === "attachmentDraftIds" ? "moreAttachmentDraftIds" : "moreKeepAttachmentIds";
+  const ids = [
+    ...stringArray(value, field, INPUT_LIMITS.messageAttachments),
+    ...stringArray(value, more, INPUT_LIMITS.messageAttachments),
+  ];
+  if (ids.length > INPUT_LIMITS.messageAttachments) throw new HttpError(400, `${field} must be a string array.`);
+  return ids;
+}
+
 export function promptRequestId(value: unknown): string | number {
   if (isNumber(value) && Number.isSafeInteger(value)) return value;
   if (isString(value) && value.length > 0 && value.length <= INPUT_LIMITS.identifier) {

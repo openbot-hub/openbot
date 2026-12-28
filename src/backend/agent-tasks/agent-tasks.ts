@@ -168,6 +168,7 @@ export interface ShownTaskReport {
 export interface AgentTasksHooks {
   emit(event: AgentEvent): void;
   agent(agentId: string): AgentSummary | undefined;
+  chatLink?: (agentId: string, taskId: string) => string | null;
   defaultTaskLimit(): number;
   hold(agentId: string, taskId: string): string | null;
   queued(agentId: string): void;
@@ -1411,6 +1412,7 @@ export class AgentTasks implements TaskLanes {
       this.publicTask(task).hold,
       this.limit(task.agentId),
       this.#routineRunOf(task) !== null,
+      this.#hooks.chatLink?.(task.agentId, task.taskId) ?? null,
     );
   }
 
@@ -1459,6 +1461,13 @@ export class AgentTasks implements TaskLanes {
     this.changed(task.agentId);
     yield* this.releaseHeldRequests(task);
   });
+
+  backgroundWorkStopped(taskId: string): void {
+    const task = this.#store.task(taskId);
+    if (!task || task.closedAt !== null || this.#mailbox.taskBusy(task.agentId, taskId)) return;
+    this.#store.setOutcome(taskId, "interrupted");
+    this.changed(task.agentId);
+  }
 
   reportsLostWork(taskId: string): boolean {
     const task = this.#store.task(taskId);
@@ -1752,8 +1761,9 @@ export class AgentTasks implements TaskLanes {
   #skippableReport(task: AgentThreadRecord, event: AgentTurnCompletedEvent): boolean {
     if (event.status !== "completed") return false;
     const { messages } = this.#conversation.ensureSnapshot(task.agentId, task.threadId);
-    const turnEnd = messages.findLastIndex((message) => message.turnId === event.turnId) + 1;
-    return turnEnd > 0 && runResults(messages.slice(0, turnEnd)).results.length === 0;
+    const turnStart = messages.findIndex((message) => message.turnId === event.turnId);
+    const throughTurn = messages.filter((message, index) => index < turnStart || message.turnId === event.turnId);
+    return turnStart >= 0 && runResults(throughTurn).results.length === 0;
   }
 
   #decideDirectReport(task: AgentThreadRecord, event: AgentTurnCompletedEvent): boolean {
@@ -2147,8 +2157,12 @@ function resultCopyId(chatThreadId: string, taskThreadId: string, result: Conver
 
 function runResults(messages: readonly ConversationMessage[]): { results: ConversationMessage[]; complete: boolean } {
   const run = messages.slice(
-    messages.findLastIndex((message) => (message.author === "user" || message.author === "agent") && !message.steered) +
-      1,
+    messages.findLastIndex(
+      (message) =>
+        (message.author === "user" || message.author === "agent") &&
+        !message.steered &&
+        message.delivery?.status !== "queued",
+    ) + 1,
   );
   const pages = new Set(
     new Map(run.filter((message) => chatVisualReply(message)).map((page) => [page.text, page])).values(),
@@ -2204,6 +2218,7 @@ function startedTaskResult(
   hold: AgentTaskHold | null,
   limit: number,
   inRoutineRun: boolean,
+  chatLink: string | null,
 ): OpenBotToolResponse {
   const start =
     hold === null
@@ -2213,6 +2228,7 @@ function startedTaskResult(
   return openBotToolResult({
     taskId: task.taskId,
     title: task.title,
+    ...(chatLink === null ? {} : { chatLink }),
     ...(hold === null ? {} : { state: "queued" }),
     note:
       waiting.length === 0

@@ -493,6 +493,8 @@ but its sign-in page then answers `Invalid redirect URI.` OpenBot does not see t
 fallback of a refused registration does not start. The servers in `LOOPBACK_ONLY_MCP_SERVERS`,
 matched by resource and issuer, get only the loopback addresses, which Canva accepts. The phone app
 takes that return with its own listener or the paste field, and the web client shows the paste field.
+Swiggy (#43589; Instamart, Food and Dineout) is in the same list: it registers the hosted address with
+201, and its sign-in page then says `Oops, this client isn't whitelisted yet`.
 
 GoDaddy (#22921) lists its tools with no sign-in, but lets only the apps that it knows sign in. It
 answers OpenBot's registration with 401 and refuses the client document with `client_id`. For the

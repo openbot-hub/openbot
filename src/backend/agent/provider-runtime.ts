@@ -4270,7 +4270,7 @@ export class ProviderRuntime implements ProviderPort {
       withholdsGitHub: own.withholdsGitHub === true,
     });
     if (own.account && this.#providerAccounts)
-      yield* this.#providerAccounts.agentStarted(own.account, client, signedIn, generation);
+      yield* this.#providerAccounts.agentStarted(own.account, client, signedIn, generation, cli.version);
     return client;
   }, Effect.uninterruptible);
 

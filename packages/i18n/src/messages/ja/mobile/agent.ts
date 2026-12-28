@@ -148,6 +148,7 @@ export const messages = {
   "mobile.agent.info.addMemory": "メモリーを追加",
   "mobile.agent.info.routinePaused": "一時停止中",
   "mobile.agent.info.noRoutines": "ルーティンはまだありません。",
+  "mobile.agent.info.webhooksForAdmins": "Webhook ルーティンを表示できるのはサーバーの所有者または管理者だけです。",
   "mobile.agent.info.addRoutine": "ルーティンを追加",
   "mobile.agent.info.skillsUnsupported": "このホストはスキルに対応していません。ホストの OpenBot を更新してください。",
   "mobile.agent.info.noSkills": "スキルはまだありません。",
@@ -242,7 +243,7 @@ export const messages = {
   "mobile.agent.webhook.secretUrlHint":
     "OpenBot の署名を作成できない送信元（Tally や Gumroad など）には、この URL を渡します。任意の JSON 本文またはフォーム形式の本文を受け付けます。",
   "mobile.agent.webhook.copyFailed": "コピーできませんでした。もう一度お試しください。",
-  "mobile.agent.webhook.rotate": "署名シークレットを再生成",
+  "mobile.agent.webhook.newSecret": "新規作成",
   "mobile.agent.webhook.events": "イベント",
   "mobile.agent.webhook.filterEvents": "イベントを絞り込む",
   "mobile.agent.webhook.eventsAll": "すべてのイベント",
@@ -394,7 +395,7 @@ export const messages = {
   "mobile.agent.runtime.usageLimitWindow": "{window}の上限",
   "mobile.agent.runtime.usageLimitResets": "{limit} · {time} にリセット",
   "mobile.agent.runtime.pendingWait":
-    "このモデルは、サイドスレッドも含めてエージェントの現在の作業が終わると使われます。それまで新しいメッセージは待機します。",
+    "このモデルは、サイドスレッドも含めてエージェントの現在の作業が終わると使われます。それまで新しいメッセージは待機します。バックグラウンド作業の間は、現在のモデルが返信します。",
   "mobile.agent.runtime.keepCurrent": "現在のモデルのままにする",
   "mobile.agent.access.title": "アクセス",
   "mobile.agent.access.label": "エージェントのアクセス",

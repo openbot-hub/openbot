@@ -1,4 +1,4 @@
-import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
 import type { NearWalletDesktopApi } from "@openbot/contracts/ipc";
 import {
   type AgentEvent,
@@ -41,6 +41,10 @@ import {
   LIVE_VOICE_MODEL_CAPABILITY,
   LIVE_VOICE_THREADS_CAPABILITY,
 } from "@openbot/contracts/team-protocol/live-voice-v1";
+import {
+  MESSAGE_ATTACHMENTS_CAPABILITY,
+  messageAttachmentLimit,
+} from "@openbot/contracts/team-protocol/message-attachments-v1";
 import { NEAR_WALLET_CAPABILITY } from "@openbot/contracts/team-protocol/near-wallet-v1";
 import { ROUTINE_CHECK_SCRIPTS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-check-scripts-v1";
 import { ROUTINE_END_TIMES_CAPABILITY } from "@openbot/contracts/team-protocol/routine-end-times-v1";
@@ -371,8 +375,9 @@ export function createWebConversationRuntime(
   async function importPick(files: readonly File[]) {
     const serverId = hostId();
     const { t } = currentText();
-    if (files.length > INPUT_LIMITS.attachments) {
-      refuseImport(serverId, files, t("webClient.error.attachmentLimit", { limit: INPUT_LIMITS.attachments }));
+    const limit = messageAttachmentLimit(hasCapability(MESSAGE_ATTACHMENTS_CAPABILITY));
+    if (files.length > limit) {
+      refuseImport(serverId, files, t("webClient.error.attachmentLimit", { limit }));
       return;
     }
     const generation = cancelGeneration;
@@ -715,7 +720,7 @@ export function createWebConversationRuntime(
       mediaSource: attachmentMedia.withCopies,
       copyUrl: (image) => attachmentMedia.copyUrl(image.id),
       fullUrl: (image) => attachmentMedia.url(image.id),
-      loadFull: (image) => attachmentMedia.load(image, "generated"),
+      loadFull: (image) => attachmentMedia.load(image, "generated", { priority: true }),
       loadOriginal: files.original,
     },
     visualPage: files.visualPage,

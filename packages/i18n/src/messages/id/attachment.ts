@@ -11,6 +11,7 @@ export const messages = {
   "attachment.retryDownload": "Coba unduh {name} lagi",
   "attachment.open": "Buka {name}",
   "attachment.loadMedia": "Putar {name}",
+  "attachment.showPicture": "Tampilkan {name}",
   "attachment.previewUnavailable": "Pratinjau tidak tersedia.",
   "attachment.error.preview": "Gagal menampilkan pratinjau {name}. Coba lagi.",
   "attachment.error.download": "Gagal mengunduh lampiran. Coba lagi.",

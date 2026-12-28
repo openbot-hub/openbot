@@ -109,6 +109,7 @@ export class QueueControls {
     agentId: string,
     input: QueueEditRequest,
     sender?: ConversationMessageSender,
+    shownAttachments?: number,
   ): Effect.fn.Return<QueueSnapshot, QueueOperationFailed> {
     const finished = yield* queueStep(() =>
       this.#mailbox.finishedQueueEditAction(agentId, input.deliveryId, input.editId),
@@ -171,6 +172,7 @@ export class QueueControls {
             input.attachmentDraftIds,
             input.editId,
             sender,
+            shownAttachments,
           )
           .pipe(toQueueOperationFailed);
         const snapshot = this.#conversation.snapshot(agentId);
@@ -191,6 +193,7 @@ export class QueueControls {
     this: QueueControls,
     input: UpdateQueuedMessageInput,
     sender?: ConversationMessageSender,
+    shownAttachments?: number,
   ): Effect.fn.Return<void, QueueOperationFailed> {
     if (this.#hooks.channelAssignment(input.deliveryId))
       return yield* new QueueOperationFailed({ cause: new Error(sourceText("error.backend.useChannelTaskControls")) });
@@ -203,6 +206,7 @@ export class QueueControls {
         input.attachmentDraftIds,
         undefined,
         sender,
+        shownAttachments,
       )
       .pipe(toQueueOperationFailed);
     const snapshot = this.#conversation.snapshot(input.agentId);

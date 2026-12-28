@@ -177,7 +177,7 @@ function QueuedAttachmentRow({ attachment, serverId }: { attachment: AttachmentS
   const { t, format } = useText();
   const muted = useThemeColor("muted");
   const image = showsAsImage(attachment);
-  const file = useAttachmentFile(serverId, attachment, image);
+  const file = useAttachmentFile(serverId, attachment, image, false, true);
   return (
     <SettingsRow
       disclosure={false}

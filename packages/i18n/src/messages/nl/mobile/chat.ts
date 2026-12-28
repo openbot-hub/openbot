@@ -225,6 +225,8 @@ export const messages = {
   "mobile.chat.attachment.nameTooLong": "Kies een bestand met een kortere naam.",
   "mobile.chat.attachment.damaged": "De bijlage is beschadigd. Selecteer de bijlage opnieuw.",
   "mobile.chat.attachment.tooLarge": "{name} is groter dan {limit}.",
+  "mobile.chat.attachment.totalTooLarge":
+    "Op deze telefoon mogen de bestanden in één bericht samen {limit} zijn. Stuur de andere bestanden in een nieuw bericht.",
   "mobile.chat.attachment.cameraPermission": "Sta cameratoegang toe in Instellingen om een foto te maken.",
   "mobile.chat.attachment.cameraUnavailable": "Dit apparaat heeft geen camera.",
   "mobile.chat.attachment.photoNotLoaded":

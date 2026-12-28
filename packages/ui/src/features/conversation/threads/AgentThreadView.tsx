@@ -166,6 +166,7 @@ const MARKER_ROW_KINDS: ReadonlySet<ChatActionMarkerModel["kind"]> = new Set([
   "vault-change",
   "context-reset",
   "sign-in-failure",
+  "routine-lifecycle",
   "routine-paused",
   "routine-run",
   "routine-run-cards",
@@ -1438,17 +1439,24 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                           data-chat-search-message={message().id}
                           data-chat-search-group={groupedMessageIds(message())}
                         >
-                          <ChatActionMarker
-                            marker={marker()}
-                            agents={props.agents}
-                            onSelectAgent={(agentId, tabId) => props.onSelectAgent?.(agentId, tabId)}
-                            routineCard={props.changeMarkerActions?.routineCard}
-                            hasRoutine={props.changeMarkerActions?.hasRoutine}
-                            routineAvailable={props.changeMarkerActions?.hasRoutine?.(marker())}
-                            onOpenRoutine={props.changeMarkerActions?.onOpenRoutine}
-                            onOpenSkill={props.changeMarkerActions?.onOpenSkill}
-                            onOpenInstructions={props.changeMarkerActions?.onOpenInstructions}
-                          />
+                          <Show
+                            when={card()}
+                            fallback={
+                              <ChatActionMarker
+                                marker={marker()}
+                                agents={props.agents}
+                                onSelectAgent={(agentId, tabId) => props.onSelectAgent?.(agentId, tabId)}
+                                routineCard={props.changeMarkerActions?.routineCard}
+                                hasRoutine={props.changeMarkerActions?.hasRoutine}
+                                routineAvailable={props.changeMarkerActions?.hasRoutine?.(marker())}
+                                onOpenRoutine={props.changeMarkerActions?.onOpenRoutine}
+                                onOpenSkill={props.changeMarkerActions?.onOpenSkill}
+                                onOpenInstructions={props.changeMarkerActions?.onOpenInstructions}
+                              />
+                            }
+                          >
+                            {card()}
+                          </Show>
                         </article>
                       )}
                     </Show>

@@ -11485,7 +11485,6 @@
   "mobile.settings.voice.gptLive.model": ["nl"],
   "mobile.settings.voice.gptLive.modelAutomatic": ["nl"],
   "mobile.settings.voice.gptLive.modelFooter": ["nl"],
-  "mobile.settings.voice.gptLive.serversFooter": ["nl"],
   "mobile.settings.voice.gptLive.serversTitle": ["nl"],
   "mobile.settings.voice.gptLive.status.offline": ["nl"],
   "mobile.settings.voice.gptLive.status.ready": ["nl"],

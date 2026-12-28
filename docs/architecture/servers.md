@@ -1772,7 +1772,9 @@ or `PASSIVE_PATTERNS`. Use from another session of the member stops the phone pu
 and use keeps a hosted server running. A client sends some `POST` reads by itself: on a timer, on a
 host event such as `runtime-snapshot`, or when a page loads. Put each such read route in
 `PASSIVE_TEAM_API_ROUTES` in the change that adds it, so that an open client that nobody uses does not stop the
-phone push. Keep a route that changes data out of the list. `scripts/computer-activity-e2e.ts` checks
+phone push. Keep a route that changes data out of the list. `/v1/follow-ups/status` and
+`/v1/follow-ups/server` are exceptions, because clients send both by themselves; the route calls
+`clientUsed` when the server request saves a choice of the person. `scripts/computer-activity-e2e.ts` checks
 both cases through the Team API.
 
 ### Focus use

@@ -263,6 +263,7 @@ import { MEMBER_ACCOUNT_USAGE_CAPABILITY } from "./member-account-usage-v1";
 import { MEMBER_MESSAGE_STATS_CAPABILITY } from "./member-message-stats-v1";
 import { TEAM_MEMORY_CHANGES_CAPABILITY } from "./memory-changes-v1";
 import { MEMORY_REVIEW_CAPABILITY } from "./memory-review-v1";
+import { MESSAGE_ATTACHMENTS_CAPABILITY } from "./message-attachments-v1";
 import { TEAM_MESSAGE_CLIENT_ID_CAPABILITY } from "./message-client-id-v1";
 import { MESSAGE_DELETE_CAPABILITY } from "./message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "./message-pins-v1";
@@ -1374,6 +1375,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [AGENT_BACKUP_HOLD_CAPABILITY, V10],
   [GEMINI_LIVE_VOICE_EARLY_ANSWERS_CAPABILITY, V10],
   [STUDIO_APPS_CAPABILITY, V10],
+  [MESSAGE_ATTACHMENTS_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);
@@ -1389,11 +1391,13 @@ export const TEAM_CLIENT_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string
   SYNC_ONLY_RELOAD_CAPABILITY,
   GEMINI_LIVE_VOICE_EARLY_ANSWERS_CAPABILITY,
   MCP_LINK_CHECK_CAPABILITY,
+  SKILL_LONG_LISTS_CAPABILITY,
 ]);
 export const TEAM_HOST_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>([
   OUTLOOK_MCP_CAPABILITY,
   AGENT_AUTO_CONTINUE_CAPABILITY,
   STUDIO_APPS_CAPABILITY,
+  EMAIL_ORDER_CAPABILITY,
 ]);
 export const TEAM_HOST_CAPABILITIES: readonly TeamCurrentCapability[] = TEAM_CURRENT_CAPABILITIES.filter(
   (capability) => !TEAM_CLIENT_ONLY_CAPABILITIES.has(capability),
@@ -1450,7 +1454,10 @@ export const TEAM_COMPUTER_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<stri
 ]);
 export const TEAM_WATCH_CAPABILITIES: ReadonlySet<string> = new Set<string>(
   TEAM_CURRENT_CAPABILITIES.filter(
-    (capability) => !TEAM_COMPUTER_ONLY_CAPABILITIES.has(capability) && !TEAM_HOST_ONLY_CAPABILITIES.has(capability),
+    (capability) =>
+      !TEAM_COMPUTER_ONLY_CAPABILITIES.has(capability) &&
+      !TEAM_HOST_ONLY_CAPABILITIES.has(capability) &&
+      capability !== MESSAGE_ATTACHMENTS_CAPABILITY,
   ),
 );
 export const TEAM_PROTOCOL_V9_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>(

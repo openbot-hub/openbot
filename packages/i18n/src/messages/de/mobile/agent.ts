@@ -150,6 +150,7 @@ export const messages = {
   "mobile.agent.info.addMemory": "Erinnerung hinzufügen",
   "mobile.agent.info.routinePaused": "Pausiert",
   "mobile.agent.info.noRoutines": "Noch keine Routinen.",
+  "mobile.agent.info.webhooksForAdmins": "Nur der Serverbesitzer oder ein Admin sieht Webhook-Routinen.",
   "mobile.agent.info.addRoutine": "Routine hinzufügen",
   "mobile.agent.info.skillsUnsupported":
     "Dieser Host unterstützt keine Fähigkeiten. Aktualisiere OpenBot auf dem Host.",
@@ -247,7 +248,7 @@ export const messages = {
   "mobile.agent.webhook.secretUrlHint":
     "Gib diese URL einem Absender, der die OpenBot-Signatur nicht erstellen kann, z. B. Tally oder Gumroad. Sie akzeptiert jeden JSON-Body oder einen Formular-Body.",
   "mobile.agent.webhook.copyFailed": "Kopieren fehlgeschlagen. Versuche es erneut.",
-  "mobile.agent.webhook.rotate": "Signaturgeheimnis neu erstellen",
+  "mobile.agent.webhook.newSecret": "Neues Geheimnis",
   "mobile.agent.webhook.events": "Ereignisse",
   "mobile.agent.webhook.filterEvents": "Ereignisse filtern",
   "mobile.agent.webhook.eventsAll": "Alle Ereignisse",
@@ -403,7 +404,7 @@ export const messages = {
   "mobile.agent.runtime.usageLimitWindow": "Limit ({window})",
   "mobile.agent.runtime.usageLimitResets": "{limit} · Wird am {time} zurückgesetzt",
   "mobile.agent.runtime.pendingWait":
-    "Dieses Modell startet, wenn die aktuelle Arbeit des Agenten fertig ist, auch in Neben-Threads. Bis dahin warten neue Nachrichten.",
+    "Dieses Modell startet, wenn die aktuelle Arbeit des Agenten fertig ist, auch in Neben-Threads. Bis dahin warten neue Nachrichten. Während Hintergrundarbeit beantwortet das aktuelle Modell sie.",
   "mobile.agent.runtime.keepCurrent": "Aktuelles Modell behalten",
   "mobile.agent.access.title": "Zugriff",
   "mobile.agent.access.label": "Agentenzugriff",

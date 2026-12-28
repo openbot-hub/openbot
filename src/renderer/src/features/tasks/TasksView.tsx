@@ -100,6 +100,7 @@ export interface TasksVoiceControls {
 
 export interface TaskFiles {
   accepted: () => boolean;
+  limit: () => number;
   import: (data: AttachmentDataInput[], serverId: string) => Promise<DraftAttachment[]>;
   discard: (id: string, serverId: string) => Promise<void>;
 }
@@ -276,15 +277,16 @@ export function TasksView(props: TasksViewProps) {
         () => filesOf(key).length,
         (data) => port.import(data, serverId),
         previews.onAccepted,
+        port.limit(),
       );
       if (current !== generation || (key !== START_FILES && !taskOf(key))) {
         discardFiles(imported, serverId);
         return;
       }
-      const accepted = imported.slice(0, Math.max(0, INPUT_LIMITS.attachments - filesOf(key).length));
+      const accepted = imported.slice(0, Math.max(0, port.limit() - filesOf(key).length));
       discardFiles(imported.slice(accepted.length), serverId);
       if (accepted.length < imported.length)
-        actionToast.error(currentText().t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.attachments }));
+        actionToast.error(currentText().t("composer.error.attachmentLimit", { limit: port.limit() }));
       if (!accepted.length) return fallback();
       updateDraft(key, { attachments: [...filesOf(key), ...accepted] });
       const references = accepted.map((file) => serializeAttachmentReference(file.name, file.id)).join(" ");

@@ -25,6 +25,7 @@ import { chooseAndroidCustomWidget, useSavedCustomWidgets } from "@/features/wid
 import { customWidgetKey } from "@/features/widgets/model/custom-widget-props";
 import { widgetKit } from "@/features/widgets/widget-kit";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
+import { layoutPreview } from "@/shared/lib/expo-go";
 import { haptics } from "@/shared/lib/haptics";
 import { isAndroid } from "@/shared/lib/platform";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
@@ -340,7 +341,7 @@ export function CustomWidgetScreen() {
           <Typography.Paragraph>{t("mobile.widget.custom.settings.openChat")}</Typography.Paragraph>
         </SettingsRow>
       </SettingsSection>
-      {isAndroid && kit ? (
+      {isAndroid && (kit || layoutPreview) ? (
         <SettingsSection footer={t("mobile.widget.custom.settings.androidFooter")}>
           <SettingsRow
             checked={shownOnAndroid}
@@ -348,7 +349,7 @@ export function CustomWidgetScreen() {
             trailing={shownOnAndroid ? <Check size={18} color={ink} /> : null}
             onPress={() => {
               void haptics.selection();
-              chooseAndroidCustomWidget(kit.dir, key);
+              if (kit) chooseAndroidCustomWidget(kit.dir, key);
             }}
           >
             <Typography.Paragraph>{t("mobile.widget.custom.settings.androidUse")}</Typography.Paragraph>

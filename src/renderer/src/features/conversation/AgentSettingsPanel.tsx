@@ -128,6 +128,7 @@ interface AgentSettingsPanelProps
   routines?: AgentRoutinesApi | undefined;
   routineRunPlace?: boolean | undefined;
   routineCards?: boolean | undefined;
+  webhookRoutinesHidden?: boolean | undefined;
   routinesOnce?: boolean | undefined;
   routineCheckScripts?: boolean | undefined;
   routineEndTimes?: boolean | undefined;
@@ -426,6 +427,11 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       };
     },
   );
+
+  const listsWebhookRoutines = createMemo(() => routinesShown() && routinesPort().events !== undefined);
+  createEffect(listsWebhookRoutines, (lists, listed) => {
+    if (lists && listed === false) untrack(() => loadRoutinesCount(routinesPort()));
+  });
 
   let memoriesLoad = 0;
   function loadMemoriesCount(port: MemoriesPort): void {
@@ -788,6 +794,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
         <div class="agent-routines-overlay">
           <AgentRoutinesSettings
             port={routinesPort()}
+            webhooksHidden={props.webhookRoutinesHidden}
             modelPicker={routineModelPicker()}
             onCountChange={(count) =>
               setDraft((state) => {

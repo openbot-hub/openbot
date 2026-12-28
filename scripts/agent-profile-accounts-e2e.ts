@@ -158,6 +158,7 @@ interface ProfileToolBody {
     models?: { id: string }[];
     omittedModels?: number;
     turnedOffModels?: { models: string[]; omittedModels?: number; reason: string };
+    accountsNote?: string;
     accounts?: { id: string; label: string | null; state: string; models?: { id: string }[] }[];
   }[];
   model?: string;
@@ -328,6 +329,11 @@ try {
     listedAccounts[1]?.models?.map((model) => model.id).join(",") === ACCOUNT_MODEL &&
       listedAccounts[0]?.models === undefined &&
       codexModels(listed)?.models?.some((model) => model.id === ACCOUNT_MODEL) === false,
+    listed.text,
+  );
+  pass(
+    "list_models says that an account row leaves out the provider's own models",
+    Boolean(codexModels(listed)?.accountsNote) && !listed.text.includes('"modelsNotRead":true'),
     listed.text,
   );
   pass(

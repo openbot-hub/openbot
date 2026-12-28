@@ -231,6 +231,8 @@ export const messages = {
   "mobile.chat.attachment.nameTooLong": "Adı daha kısa bir dosya seçin.",
   "mobile.chat.attachment.damaged": "Ek hasarlı. Yeniden seçin.",
   "mobile.chat.attachment.tooLarge": "{name} {limit}'tan daha büyük.",
+  "mobile.chat.attachment.totalTooLarge":
+    "Bu telefonda bir mesajdaki dosyaların toplamı {limit} olabilir. Diğer dosyaları yeni bir mesajla gönderin.",
   "mobile.chat.attachment.cameraPermission": "Fotoğraf çekmek için Ayarlar'dan kameraya erişim izni verin.",
   "mobile.chat.attachment.cameraUnavailable": "Bu cihazda kamera yok.",
   "mobile.chat.attachment.photoNotLoaded":

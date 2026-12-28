@@ -270,7 +270,6 @@ export class DynamicIslandCoordinator {
         runtime.activeTurns[event.agentId] = null;
         this.#endTurnDeliveries(runtime, event.agentId, event.turnId);
         if (runtime.turnProgress[event.agentId]?.turnId === event.turnId) delete runtime.turnProgress[event.agentId];
-        runtime.pendingPrompts[event.agentId] = undefined;
         runtime.pendingApprovals[event.agentId] = undefined;
         if (event.status === "failed") runtime.failedTurns[event.agentId] = event.turnId;
         else delete runtime.failedTurns[event.agentId];
