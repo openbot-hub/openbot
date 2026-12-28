@@ -99,14 +99,27 @@ export function letterCodeCharacters(text: string): string {
 
 export function pastedLetterCode(text: string, length: number): string {
   const characters = letterCodeCharacters(text);
-  if (characters.length <= length) return characters;
+  if (characters.length <= length || /^[0-9]+$/u.test(characters)) return characters.slice(0, length);
   const words = (text.match(/[0-9A-Za-z]+/gu) ?? []).filter((word) => word.length === length);
-  const word = words.find((item) => /^[0-9]+$/u.test(item)) ?? words.find((item) => /[0-9]/u.test(item));
-  if (word) return word;
-  const digits = text.replace(/[^0-9]/gu, "");
-  if (digits.length === length) return digits;
-  const capitals = words.filter((item) => item === item.toUpperCase());
-  return capitals.length === 1 ? (capitals[0] ?? "") : "";
+  const digits = characters.replace(/[^0-9]/gu, "");
+  const capitals = words.filter((word) => /^[A-Z]+$/u.test(word));
+  return (
+    words.find((word) => /^[0-9]+$/u.test(word)) ??
+    splitCode(text, length, "[0-9]+") ??
+    words.find((word) => /[0-9]/u.test(word)) ??
+    splitCode(text, length, "(?=[A-Za-z]*[0-9])[0-9A-Za-z]+") ??
+    (digits.length === length ? digits : capitals.length === 1 ? capitals[0] : undefined) ??
+    ""
+  );
+}
+
+function splitCode(text: string, length: number, group: string): string | undefined {
+  const separator = "(?:[^\\S\\n]{1,2}|[-\\u2010-\\u2015.·•_])";
+  const code = new RegExp(`(?<![0-9A-Za-z])${group}(?:${separator}${group})*(?![0-9A-Za-z])`, "gu");
+  return text
+    .match(code)
+    ?.map(letterCodeCharacters)
+    .find((characters) => characters.length === length);
 }
 
 export function isUuidV4(value: string): boolean {

@@ -1,9 +1,4 @@
-import {
-  letterCodeCharacters,
-  ONE_TIME_CODE_ALPHABET,
-  ONE_TIME_CODE_LENGTH,
-  pastedLetterCode,
-} from "@openbot/contracts/validation";
+import { ONE_TIME_CODE_ALPHABET, ONE_TIME_CODE_LENGTH, pastedLetterCode } from "@openbot/contracts/validation";
 import { Check, Input } from "@openbot/ui";
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import { createEffect, createMemo, createSignal, createUniqueId, For, flush, Show, untrack } from "solid-js";
@@ -301,8 +296,7 @@ export function OtpInput(props: OtpInputProps) {
           onPaste={(event) => {
             event.preventDefault();
             if (disabled()) return;
-            const text = event.clipboardData?.getData("text") ?? "";
-            const value = props.letters ? pastedLetterCode(text, length()) : sanitize(text);
+            const value = sanitize(event.clipboardData?.getData("text") ?? "");
             insert(value, value.length === length() ? 0 : active());
           }}
         />
@@ -357,7 +351,7 @@ export function OtpInput(props: OtpInputProps) {
   );
 
   function sanitize(value: string): string {
-    if (props.letters) return letterCodeCharacters(value).slice(0, length());
+    if (props.letters) return pastedLetterCode(value, length());
     return value
       .toUpperCase()
       .split("")
