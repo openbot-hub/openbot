@@ -8,7 +8,7 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { Deferred, Effect } from "effect";
 import { retryRefusedRequestsTyped } from "./acp-typed-retry";
 import { AgentProcessExitError, type DiagnosticOrigin, ProviderExitedBeforeStartError } from "./agent-client";
-import { withLowMemoryExit } from "./agent-process-scope";
+import { isPlacedInAgentScope, withLowMemoryExit } from "./agent-process-scope";
 import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "./cli";
 import { LineTooLongError, limitLineLength, PROVIDER_LINE_LIMIT_BYTES } from "./jsonl";
 import type { SpawnTarget } from "./process-confinement";
@@ -35,6 +35,7 @@ interface ProcessEnd {
   ending: string;
   detail: string | null;
   windowsBlock?: WindowsBlockedStartError | null;
+  child?: StreamedProcess;
 }
 export type AcpFailureContext = "beforePrompt" | "serverLost" | "request";
 export interface AcpConnectionOptions {
@@ -60,6 +61,7 @@ export interface AcpConnectionOptions {
 
 export class AcpConnection {
   #process: StreamedProcess | null = null;
+  #started: StreamedProcess | null = null;
   #connection: ClientSideConnection | null = null;
   #ended: Deferred.Deferred<ProcessEnd> | null = null;
   #stopping = false;
@@ -141,6 +143,7 @@ export class AcpConnection {
       },
     );
     this.#process = child;
+    this.#started = child;
     this.#startedAt = spawnedAt;
     this.#lastOutputAt = Date.now();
     const wrote = () => {
@@ -230,6 +233,7 @@ export class AcpConnection {
         Effect.succeed({
           ending: signal ? `signal ${signal}` : `exit code ${code ?? "unknown"}`,
           detail: crashDiagnostic ?? blockDiagnostic ?? causeDiagnostic ?? lastDiagnostic,
+          child,
         }),
       );
     });
@@ -315,6 +319,7 @@ export class AcpConnection {
             { cause: error },
           )
         : null;
+      if (exit && ending?.child) withLowMemoryExit(ending.child, exit);
       if (context === "beforePrompt" && this.#unexpectedExits.has(ended))
         return new ProviderExitedBeforeStartError(this.options.label(), exit);
       return exit ?? error;
@@ -331,14 +336,19 @@ export class AcpConnection {
     );
   });
 
+  awaitScopedExitAfterClose(error: unknown): Effect.Effect<void> {
+    return this.#started && isPlacedInAgentScope(this.#started) ? this.awaitExitAfterClose(error) : Effect.void;
+  }
+
   explainClose(error: unknown, providerLost: boolean): unknown {
     if (!this.#ended || !isClosedConnection(error)) return error;
     if (this.#stopping && !providerLost) return error;
-    return new AgentProcessExitError(
+    const exit = new AgentProcessExitError(
       sourceText("error.provider.acpProcessStopped", { provider: this.options.label() }),
       null,
       { cause: error },
     );
+    return this.#started ? withLowMemoryExit(this.#started, exit) : exit;
   }
 
   #connectionLost(reason: unknown, child: StreamedProcess): void {

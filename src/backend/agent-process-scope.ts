@@ -27,6 +27,7 @@ class AgentScopeWatchFailed extends Schema.TaggedError<AgentScopeWatchFailed>()(
 }) {}
 
 let userManagerCgroup: string | null = null;
+const placedInScope = new WeakSet<object>();
 const lowMemoryStops = new WeakSet<object>();
 const lowMemoryExits = new WeakSet<Error>();
 
@@ -39,6 +40,7 @@ export function placeInAgentProcessScope(child: ChildProcess): void {
   const pid = child.pid;
   const manager = userManagerCgroup;
   if (manager === null || pid === undefined) return;
+  placedInScope.add(child);
   const unit = `openbot-agent-${pid}-${randomBytes(4).toString("hex")}.scope`;
   const oomKills = scopeOomKills(`/sys/fs/cgroup${manager}/${AGENT_SCOPE_SLICE}/${unit}/memory.events`);
   const placing = Effect.runFork(
@@ -49,6 +51,10 @@ export function placeInAgentProcessScope(child: ChildProcess): void {
     if (signal === "SIGKILL" && oomKills.roseJustNow()) lowMemoryStops.add(child);
     oomKills.close();
   });
+}
+
+export function isPlacedInAgentScope(child: object): boolean {
+  return placedInScope.has(child);
 }
 
 export function withLowMemoryExit<E extends Error>(child: object, exit: E): E {
