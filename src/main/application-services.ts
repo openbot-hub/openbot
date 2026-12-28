@@ -3306,7 +3306,7 @@ export async function createApplicationServices({
     clientComputer,
     crm: () => crmHandle,
     email: () => emailHandle,
-    emailLinks: () => {
+    appLinks: () => {
       const serverId = teamStore.getIdentity()?.serverId;
       return serverId ? { serverId, webOrigin: agentTemplateShareOrigin(new URL(centralAuthApiUrl()).origin) } : null;
     },
