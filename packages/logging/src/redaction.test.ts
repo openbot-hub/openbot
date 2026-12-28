@@ -546,6 +546,45 @@ describe("replaceSecretValueGroup", () => {
     expect(redactText("shrt")).toBe("shrt");
   });
 
+  it("keeps ordinary text when a saved value has fewer than 4 characters", () => {
+    replaceSecretValueGroup("test-tiny", [{ values: ["1", "a", "30", "128"], allowShort: true }]);
+    const text = "1. Meet at 4:30pm, pay $1,128 for a ticket, v0.96.1";
+    try {
+      expect(redactPostText(text)).toBe(text);
+      expect(redactText(text)).toBe(text);
+      expect(redactText('{"total":1,"limit":128}')).toBe('{"total":1,"limit":128}');
+    } finally {
+      replaceSecretValueGroup("test-tiny", []);
+    }
+  });
+
+  it("masks a saved value of 4 characters", () => {
+    replaceSecretValueGroup("test-pin", [{ values: ["4071"], allowShort: true }]);
+    try {
+      expect(redactPostText("the PIN is 4071.")).toBe("the PIN is [redacted].");
+      expect(redactText("the PIN is 4071.")).not.toContain("4071");
+    } finally {
+      replaceSecretValueGroup("test-pin", []);
+    }
+  });
+
+  it("masks a saved PIN that is a number in JSON and keeps the other data", () => {
+    replaceSecretValueGroup("test-json-pin", [{ values: ["4071"], allowShort: true }]);
+    const json = '{"count":4071,"ids":[4071,-4071.5,7],"text":"a \\"4071\\" b","name":"Ada"}';
+    const masked =
+      '{"count":"[redacted]","ids":["[redacted]","[redacted]",7],"text":"a \\"[redacted]\\" b","name":"Ada"}';
+    try {
+      expect(redactText(json)).toBe(masked);
+      expect(redactSecrets(`Result: ${json}`)).toBe(`Result: ${masked}`);
+      expect(redactText('{"count":4071,"clientSecret":"hunter2hunter2"}')).toBe(
+        '{"count":"[redacted]","clientSecret":"[redacted]"}',
+      );
+      expect(redactText('{"count":4071,"headers":{"X-Tenant":"tenant-secret"},}')).toBe("[redacted-unscanned]");
+    } finally {
+      replaceSecretValueGroup("test-json-pin", []);
+    }
+  });
+
   it("masks a saved multi-line key whole and each of its lines alone", () => {
     const lines = [
       "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW",

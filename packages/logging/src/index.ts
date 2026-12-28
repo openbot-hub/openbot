@@ -42,6 +42,7 @@ const MAX_PARAM_LENGTH = 2_000;
 const UNSERIALIZABLE = "[unserializable]";
 
 const MIN_REGISTERED_SECRET_LENGTH = 8;
+const MIN_SHORT_SECRET_LENGTH = 4;
 const RULE_WORD =
   /password|passwd|passphrase|secret|token|credential|authorization|cookie|api[_-]?key|private[_-]?key|signing[_-]?key|bearer|basic|digest|headers|keys?/iu;
 const TOKEN_CHARACTER = /[A-Za-z0-9._~+/@%-]/u;
@@ -95,8 +96,9 @@ export function replaceSecretValueGroup(group: string, sets: readonly SecretValu
 }
 
 function addSecretForms(forms: Set<string>, values: Iterable<string>, options: { allowShort?: boolean }): void {
+  const minimumLength = options.allowShort ? MIN_SHORT_SECRET_LENGTH : MIN_REGISTERED_SECRET_LENGTH;
   for (const value of values) {
-    if (!value || (!options.allowShort && value.length < MIN_REGISTERED_SECRET_LENGTH)) continue;
+    if (value.length < minimumLength) continue;
     for (const form of [value, JSON.stringify(value).slice(1, -1), uriEncoded(value), ...tokenLines(value)]) {
       if (form) forms.add(form);
     }
@@ -448,7 +450,19 @@ function redactEmbeddedJson(value: string, emails: boolean, unscanned: Unscanned
 
 const parseLogValue: (text: string) => LogValue = JSON.parse;
 
+const JSON_STRING_OR_VALUE_MARKER = new RegExp(String.raw`"(?:[^"\\]+|\\.)*"?|${VALUE_MARKER}`, "gsu");
+
+function quoteBareValueMarkers(json: string): string {
+  return json.replace(JSON_STRING_OR_VALUE_MARKER, (part) => (part === VALUE_MARKER ? `"${part}"` : part));
+}
+
 function parseRedacted(candidate: string, emails: boolean): string | null {
+  const redacted = redactParsedJson(candidate, emails);
+  if (redacted !== null || !candidate.includes(VALUE_MARKER)) return redacted;
+  return redactParsedJson(quoteBareValueMarkers(candidate), emails);
+}
+
+function redactParsedJson(candidate: string, emails: boolean): string | null {
   try {
     const parsed = parseLogValue(candidate);
     const converted = convertValue(parsed, new Set<object>(), { emails, unscanned: "drop" });
