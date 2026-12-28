@@ -56,7 +56,10 @@ function isTextOf({ text, json }: ReadText, value: unknown): boolean {
 
 function isListOfTexts(value: unknown, texts: readonly ReadText[]): boolean {
   return (
-    Array.isArray(value) && value.length === texts.length && texts.every((text, index) => isTextOf(text, value[index]))
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.length === texts.length &&
+    texts.every((text, index) => isTextOf(text, value[index]))
   );
 }
 

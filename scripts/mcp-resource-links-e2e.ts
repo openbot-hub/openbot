@@ -43,6 +43,7 @@ const FILE = { type: "resource", resource: { uri: "file:///notes.txt", mimeType:
 const LINK_AS_TEXT = { type: "text", text: JSON.stringify(LINK) };
 const STATUS = { type: "text", text: "Operation completed successfully" };
 const DATA = { rows: [{ id: 7, title: "Structured row" }] };
+const NO_ITEMS = { result: [] };
 const DATA_AS_TEXT = { type: "text", text: JSON.stringify(DATA) };
 const GOOGLE_CALENDAR = "https://calendarmcp.googleapis.com/mcp/v1";
 const FAKE_KEY = "fake-gemini-key-for-this-test";
@@ -56,6 +57,7 @@ const RESULTS: Record<string, DynamicRecord> = {
   data: { content: [STATUS], structuredContent: DATA },
   refusedData: { content: [STATUS], structuredContent: DATA, isError: true },
   onlyData: { content: [], structuredContent: DATA },
+  noItems: { content: [], structuredContent: NO_ITEMS },
   plain: { content: [TEXT, PICTURE, FILE] },
   empty: { content: [TEXT], structuredContent: {} },
   copied: {
@@ -176,7 +178,7 @@ const toolCall = (result: string, id = 1) => ({
 
 function asGeminiText(sentText: string): string {
   let shown = sentText.replaceAll(JSON.stringify(LINK), JSON.stringify(LINK_AS_TEXT));
-  for (const data of [{ count: 2 }, DATA]) {
+  for (const data of [{ count: 2 }, DATA, NO_ITEMS]) {
     const field = `"structuredContent":${JSON.stringify(data)}`;
     const item = JSON.stringify({ type: "text", text: JSON.stringify(data) });
     shown = shown.replaceAll(`}],${field}`, `},${item}],${field}`).replaceAll(`[],${field}`, `[${item}],${field}`);
@@ -271,7 +273,7 @@ try {
 
   for (const shape of ["json", "stream", "split"])
     await step(`a Gemini agent gets each link and the structured data as text: ${shape}`, async () => {
-      for (const result of ["link", "mixed", "failed", "data", "refusedData", "onlyData"]) {
+      for (const result of ["link", "mixed", "failed", "data", "refusedData", "onlyData", "noItems"]) {
         const { text, sent: raw } = await exchange(gateway, "antigravity", rows[shape], toolCall(result));
         assert.ok(!text.includes('"type":"resource_link","uri"'), `${result}: no link item is left`);
         assert.deepEqual(messagesIn(text), messagesIn(asGeminiText(raw)), `${result}: all other parts stay`);
@@ -323,7 +325,14 @@ try {
 
   await step("openbot.tool_call gives the same text", async () => {
     const texts: string[] = [];
-    for (const result of ["link", "data", "refusedData", "onlyData", ...UNCHANGED.filter((name) => name !== "plain")]) {
+    for (const result of [
+      "link",
+      "data",
+      "refusedData",
+      "onlyData",
+      "noItems",
+      ...UNCHANGED.filter((name) => name !== "plain"),
+    ]) {
       const direct = await exchange(gateway, "antigravity", rows.json, toolCall(result));
       const [message] = messagesIn(direct.text);
       assert.ok(isDynamicRecord(message));
