@@ -382,7 +382,7 @@ const IDLE_CLOSED_TAB_ERROR = (tabId: string) =>
 const ROOM_CLOSED_TAB_ERROR = (tabId: string) =>
   `Browser tab ${tabId} is closed: OpenBot closed it to make room for a new tab, because the browser reached its tab limit and this tab was the one used least recently. The browser did not fail. Open the address again if you still need the page.`;
 const PERSON_CLOSED_TAB_ERROR = (tabId: string) =>
-  `Browser tab ${tabId} is closed: a person closed it in the OpenBot browser. The browser did not fail. Ask the user before you open the address again.`;
+  `Browser tab ${tabId} is closed: a person closed it in the OpenBot browser. The browser did not fail. Open the address again if you still need the page.`;
 const SETTINGS_CLOSED_TAB_ERROR = (tabId: string) =>
   `Browser tab ${tabId} is closed: a change to the browser profile, proxy or site data in OpenBot settings closed it, together with the other open tabs of that profile. The browser did not fail. Open the address again if you still need the page.`;
 const OPENER_CLOSED_TAB_ERROR = (tabId: string) =>
