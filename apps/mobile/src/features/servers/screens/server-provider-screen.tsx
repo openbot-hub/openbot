@@ -969,7 +969,7 @@ function ProviderAccountsSection({
         const name = accountName(account, index, accounts);
         const member = !isPlanlessAccount(provider, account);
         const leftOut = member && pool?.leftOut.includes(account.id) === true;
-        const inUse = member && !leftOut && pool?.inUse === account.id;
+        const inUse = member && !leftOut && poolStrategy !== "spread" && pool?.inUse === account.id;
         return (
           <SettingsRow
             key={account.id}

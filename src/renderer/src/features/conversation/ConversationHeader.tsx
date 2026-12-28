@@ -215,6 +215,7 @@ export function ConversationHeader() {
         accountChoice: true,
         confirmsSelection: accountPick() === undefined,
         providerAccountId: threadPicker.shownAccountId(),
+        poolAccountId: props.agent ? (threadPicker.shownAccountId() ?? DEFAULT_PROVIDER_ACCOUNT_ID) : undefined,
         workspaceOnly: props.agent ? workspaceAccessEnforced(props.agent) : false,
         accountUsage: props.accountUsage,
         onChange: threadModel() ? threadPicker.chooseModel : selectAndConfirmModel,

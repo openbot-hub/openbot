@@ -24,7 +24,7 @@ import {
   usageRemainingPercent,
   usageTone,
 } from "@openbot/team-client/plan-limits";
-import { isPlanlessAccount, providerAccountName } from "../../components/provider-accounts";
+import { isPlanlessAccount, poolAccountInUse, providerAccountName } from "../../components/provider-accounts";
 import { currentText, type TextValue } from "../../text";
 
 type UsageText = Pick<TextValue, "t" | "format">;
@@ -50,6 +50,7 @@ export interface AccountUsageProviderRow {
   name: string;
   accountName?: string | undefined;
   pool?: "active" | "member" | "excluded" | undefined;
+  inUse: boolean;
   remainingPercent: number | null;
   tone: PlanLimitTone;
   windows: AccountUsageWindowRow[];
@@ -214,6 +215,7 @@ function usageRow(
     accountId,
     accountName,
     pool: !pool ? undefined : excluded ? "excluded" : pool.inUse === id ? "active" : "member",
+    inUse: !excluded && poolAccountInUse(pool) === id,
     name:
       accounts.length > 1 && accountName
         ? `${agentProviderName(provider)} · ${accountName}`

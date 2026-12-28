@@ -61,7 +61,13 @@ import { formatUsageReset, usageWindowLabel } from "../features/account/account-
 import { Check, ChevronDown } from "../icons";
 import { currentText, type TextValue, useText } from "../text";
 import { createScrollFades } from "./createScrollFades";
-import { findModelOption, isApiKeyAccount, isPlanlessAccount, providerAccountName } from "./provider-accounts";
+import {
+  findModelOption,
+  isApiKeyAccount,
+  isPlanlessAccount,
+  poolAccountInUse,
+  providerAccountName,
+} from "./provider-accounts";
 import {
   customProviderIds,
   groupPickerModels,
@@ -114,6 +120,7 @@ interface ProviderModelPickerProps {
   onManageProviders?: ((trigger: HTMLElement) => void) | undefined;
   accountChoice?: boolean;
   providerAccountId?: string | null | undefined;
+  poolAccountId?: string | undefined;
   accountUsage?: AccountUsage | null | undefined;
   workspaceOnly?: boolean | undefined;
   foreignProvider?: ForeignProviderId | undefined;
@@ -235,14 +242,19 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     );
     const accountsText = t("provider.account.count", { count: members.length });
     const summary = t("provider.account.poolCount", { accounts: accountsText });
+    const agentAccount =
+      pool.strategy === "spread" && rail === props.provider
+        ? members.find((account) => account.id === props.poolAccountId)?.id
+        : undefined;
+    const shown = agentAccount ?? poolAccountInUse(pool);
     return {
       inUse: pool.inUse,
       models: pool.accountModels
         ? members.flatMap((account) => (account.state === "connected" ? (account.models ?? []) : []))
         : [],
       summary:
-        pool.inUse && accounts.some((account) => account.id === pool.inUse)
-          ? t("provider.account.poolInUse", { pool: summary, name: providerAccountName(t, accounts, pool.inUse) })
+        shown && accounts.some((account) => account.id === shown)
+          ? t("provider.account.poolInUse", { pool: summary, name: providerAccountName(t, accounts, shown) })
           : summary,
     };
   };
