@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -101,7 +102,20 @@ interface StepReport {
 }
 
 const events: { code: string; agentId?: string; message: string }[] = [];
-const report: { steps: StepReport[]; passed: boolean; error?: string } = { steps: [], passed: false };
+interface ChannelStepReport {
+  name: string;
+  state: string;
+  error: string | null;
+  revision: number;
+  turnStarts: Array<{ threadId: string | null; carriesStep: boolean; carriesSoundNote: boolean }>;
+  passed: boolean;
+}
+
+const report: { steps: StepReport[]; channelSteps: ChannelStepReport[]; passed: boolean; error?: string } = {
+  steps: [],
+  channelSteps: [],
+  passed: false,
+};
 
 const protocol = () => readCodexRequests(logPath);
 
@@ -378,6 +392,110 @@ try {
     assert.ok(start?.carriesHistory, `${next.result.name}: the chat history lost earlier messages`);
     assert.ok(!start?.carriesImage, `${next.result.name}: the new session got the refused picture`);
     next.result.passed = true;
+  }
+
+  {
+    const person = { id: "local", name: "Alex" };
+    const channelId = randomUUID();
+    await runCauseEffect(
+      agents.channels.command(
+        {
+          type: "save",
+          operationId: randomUUID(),
+          channelId,
+          draft: {
+            name: "Clip reviews",
+            title: "",
+            instructions: "",
+            members: [{ agentId: agent.id }],
+            leadAgentId: agent.id,
+          },
+        },
+        person,
+      ),
+    );
+    const channelSession = () => {
+      const thread = agents.channels.store.executionThreads().find((entry) => entry.channelId === channelId);
+      return thread
+        ? (store.database.activeProviderSession(thread.threadId, "codex")?.externalSessionId ?? null)
+        : null;
+    };
+    const askInChannel = async (name: string, text: string, control: (current: string) => Control) => {
+      const previous = channelSession();
+      await writeFile(controlPath, JSON.stringify(control(previous ?? "")));
+      const before = protocol().length;
+      await runCauseEffect(
+        agents.channels.command(
+          {
+            type: "send",
+            operationId: randomUUID(),
+            channelId,
+            text,
+            recipientAgentId: agent.id,
+            replyToMessageId: null,
+            attachmentDraftIds: [],
+          },
+          person,
+        ),
+      );
+      const task = await waitFor(`${name} to end`, () =>
+        agents.channels.store
+          .tasks(channelId)
+          .find(
+            (item) =>
+              item.parentTaskId === null &&
+              agents.channels.store.message(channelId, item.requestMessageId)?.message.text === text &&
+              (item.state === "completed" || item.state === "failed" || item.state === "paused"),
+          ),
+      );
+      const server = session.slice(0, session.lastIndexOf("-"));
+      const starts = turnStarts(protocol().slice(before)).filter(
+        (line) => line.threadId?.startsWith(`${server}-`) && line.input.includes(text),
+      );
+      const result = {
+        name,
+        state: task.state,
+        error: task.error ?? null,
+        revision: task.revision,
+        turnStarts: starts.map((line) => ({
+          threadId: line.threadId,
+          carriesStep: line.input.includes(STEP),
+          carriesSoundNote: line.input.includes(JSON.stringify(REFUSED_SOUND_NOTE).slice(1, -1)),
+        })),
+        passed: false,
+      };
+      report.channelSteps.push(result);
+      return { result, previous };
+    };
+
+    const first = await askInChannel("a first channel request", "Look at the first picture.", () => ({}));
+    assert.equal(first.result.state, "completed", `${first.result.name}: ${first.result.error}`);
+    first.result.passed = true;
+
+    for (const tool of [true, false]) {
+      const { result, previous } = await askInChannel(
+        tool ? "a channel task continues after a step" : "a channel task runs again with no output",
+        tool ? "Review the channel clip." : "Review the next channel clip.",
+        (current) => ({ poisoned: { [current]: UNREADABLE }, tool }),
+      );
+      assert.equal(result.state, "completed", `${result.name}: ${result.error ?? result.state}`);
+      assert.equal(result.revision, 0, `${result.name}: the task got a new revision`);
+      assert.equal(result.turnStarts.length, 2, `${result.name}: the request did not run exactly twice`);
+      assert.equal(result.turnStarts[0]?.threadId, previous, `${result.name}: the first try used another session`);
+      assert.notEqual(result.turnStarts[1]?.threadId, previous, `${result.name}: the retry kept the broken session`);
+      assert.equal(result.turnStarts[1]?.carriesStep, tool, `${result.name}: the finished step in the new session`);
+      assert.ok(result.turnStarts[1]?.carriesSoundNote, `${result.name}: the agent was not told about the sound`);
+      result.passed = true;
+    }
+
+    const { result } = await askInChannel("a channel task is refused again", "Review the last channel clip.", () => ({
+      every: UNREADABLE,
+      tool: true,
+    }));
+    assert.equal(result.state, "failed", `${result.name}: the task did not fail`);
+    assert.equal(result.error, unreadableText, `${result.name}: the failure text`);
+    assert.equal(result.turnStarts.length, 2, `${result.name}: OpenBot did not stop after one continuation`);
+    result.passed = true;
   }
 
   report.passed = true;

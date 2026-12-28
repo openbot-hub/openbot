@@ -5711,9 +5711,9 @@ export class TurnLifecycle {
         !refusedPicture && refusesUnreadableFile(running?.client.provider, refusedFailure)
           ? (running?.readFiles ?? [])
           : [];
+      const refusedSound = refusesUnreadableSound(running?.client.provider, refusedFailure);
       if (status === "completed") this.#hooks.forgetRefusedInput(agentId, threadId);
-      else if (refusesUnreadableSound(running?.client.provider, refusedFailure))
-        this.#hooks.keepRefusedSound(agentId, threadId);
+      else if (refusedSound) this.#hooks.keepRefusedSound(agentId, threadId);
       const block = this.#safetyBlockedTurns.get(turnId);
       this.#safetyBlockedTurns.delete(turnId);
       const safetyFailure = block
@@ -5840,18 +5840,20 @@ export class TurnLifecycle {
         return;
       }
       const refusedInGeneral = generalRefusal !== null && refusedFailure === generalRefusal;
-      const channelRunsInNewSession =
-        refused &&
-        !running.produced &&
-        reportedError !== undefined &&
-        (refusedInGeneral || isLostSessionRefusal(running.client.provider, reportedError)) &&
+      const channelMayRunAgain =
         deliveries.length === 1 &&
         deliveries.every(
           ({ channelId, delivery }) =>
             channelId !== undefined &&
             !this.#refusedRetries.has(delivery.id) &&
             !this.#hooks.channelResultPosted(delivery.id),
-        ) &&
+        );
+      const channelRunsInNewSession =
+        refused &&
+        !running.produced &&
+        reportedError !== undefined &&
+        (refusedInGeneral || refusedSound || isLostSessionRefusal(running.client.provider, reportedError)) &&
+        channelMayRunAgain &&
         (yield* this.#channelsKeepDeliveries(deliveries, true));
       if (channelRunsInNewSession) {
         yield* this.#retryRefusedTurn(agentId, threadId, turnId, snapshot, deliveries);
@@ -5862,7 +5864,8 @@ export class TurnLifecycle {
         ? deliveries.filter(({ delivery }) => this.#answeredInTurn(agentId, turnId, delivery))
         : [];
       let continuesAfterRefusal =
-        runsAgainAfterRefusal &&
+        refused &&
+        (runsAgainAfterRefusal || (refusedSound && channelMayRunAgain)) &&
         answeredBeforeRefusal.length < deliveries.length &&
         !limited &&
         failover === undefined &&
@@ -5908,7 +5911,7 @@ export class TurnLifecycle {
         deliveries.length > 0 &&
         (waitsHere || this.#hooks.mayContinueOnBackup(agentId, turnId)) &&
         (yield* this.#channelsKeepDeliveries(deliveries, backupWait));
-      if (continuesAfterRefusal) continuesAfterRefusal = yield* this.#channelsKeepDeliveries(deliveries);
+      if (continuesAfterRefusal) continuesAfterRefusal = yield* this.#channelsKeepDeliveries(deliveries, true);
       const repeatable = limited && deliveries.length > 0 && running !== undefined && (continuing || !running.acted);
       const answeredAtLimit = repeatable
         ? deliveries.filter(({ delivery }) => this.#answeredInTurn(agentId, turnId, delivery))
