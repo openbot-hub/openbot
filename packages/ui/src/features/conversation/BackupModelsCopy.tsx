@@ -13,7 +13,7 @@ import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
 import { AgentFace } from "../agents/AgentFace";
 
-export type BackupModelsCopyAgent = Pick<
+type BackupModelsCopyAgent = Pick<
   AgentProfile,
   | "id"
   | "name"

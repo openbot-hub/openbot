@@ -353,7 +353,8 @@ export function createRemoteAgentAdmin(
         read: (agentId) => api.getAgentBackupModels(agentId, server.id),
         write: async (agentId, backupModels) => {
           const settings = await api.updateAgentBackupModels({ agentId, backupModels }, server.id);
-          if (server.kind === "remote") updateCachedField(server.id, agentId, "backupModels", settings);
+          if (cache.has(JSON.stringify([server.id, agentId])))
+            updateCachedField(server.id, agentId, "backupModels", settings);
         },
       };
     },
