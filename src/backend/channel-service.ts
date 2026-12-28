@@ -157,6 +157,14 @@ export interface ChannelHooks {
   routinesChanged?(channelId: string): void;
   error(error: unknown): void;
   routingFailed?(failure: { channelId: string; taskId: string; lead: AgentSummary | undefined; error: unknown }): void;
+  summaryFailed?(failure: { channelId: string; lead: AgentSummary; error: unknown; pauseMs: number }): void;
+}
+
+interface SummaryPause {
+  readonly leadModel: string;
+  readonly summaryVersion: number;
+  readonly failures: number;
+  readonly until: number;
 }
 
 class ChannelRoutingError extends Schema.TaggedError<ChannelRoutingError>()("ChannelRoutingError", {
@@ -182,6 +190,9 @@ const ROUTING_TEXT_CHARACTERS = 600;
 const ROUTING_REQUEST_BYTES = 20_000;
 const ROUTING_PROMPT_CHARACTERS = 120_000;
 const QUEUE_START_NOTICE_MS = 60_000;
+const FIRST_SUMMARY_PAUSE_MS = 60_000;
+const SECOND_SUMMARY_PAUSE_MS = 5 * 60_000;
+const LONGEST_SUMMARY_PAUSE_MS = 15 * 60_000;
 const EARLIER_ANSWER_CHARACTERS = 2_000;
 const OPEN_WORK_ROUTING =
   ' Each entry of tasks lists in accepts the kinds of message that go to it: "stop" is a message that stops or pauses its work, and "correction" is a message that changes or limits what it was asked to do. For a message of a kind that the entry accepts, return the id of that entry in taskIds and the kind as message, not its owner, and never the id of task, which is the new message itself. A stop of the whole request goes to the parent entry. Return each entry that the message is for: a stop for everyone or for all work is for all entries, and a stop that does not say which work is for each entry with samePerson true, or for the only entry when there is one. When a message is for one entry and more than one fits, take one with samePerson true. Each other message is a new request that you route by area, also when its member is busy: a stop or a correction that no fitting entry accepts, something more to make or to add to the work, work in the area of another member, a question about the work, or an unclear message.';
@@ -313,6 +324,7 @@ export class ChannelService {
   readonly #commandFibers = new Set<Fiber.Fiber<Channel | void, ChannelOperationError | MessageDeleteRefused>>();
   readonly #events = new Set<Fiber.Fiber<void>>();
   readonly #summaries = new Map<string, Fiber.Fiber<void>>();
+  readonly #summaryPauses = new Map<string, SummaryPause>();
   #stopped = false;
   readonly #wakeAgain = new Set<string>();
   readonly #resourceQueue = new Set<string>();
@@ -787,6 +799,7 @@ export class ChannelService {
           this.#startNoticeTimers.delete(channelId);
           const summary = this.#summaries.get(channelId);
           if (summary) yield* Fiber.interrupt(summary);
+          this.#summaryPauses.delete(channelId);
           yield* Effect.gen({ self: this }, function* () {
             const tasks = yield* channelSync(() => this.store.tasks(channelId));
             for (const task of tasks) this.#tryTasks.delete(task.id);
@@ -3322,20 +3335,15 @@ export class ChannelService {
       : undefined;
     if (!channel || channel.archived || !lead) return;
     if (!packet && this.hooks.spareGeneration?.() === false) return;
+    if ((this.#summaryPause(channelId, lead)?.until ?? 0) > Date.now()) return;
     const fallbacks = this.hooks
       .agents()
       .filter((agent) => agent.id !== lead.id && channel.members.some((member) => member.agentId === agent.id));
     const fiber = Effect.runSync(
       Effect.forkIn(
         this.#history.summarizeAhead(channelId, lead, fallbacks, packet?.budget).pipe(
-          Effect.catch((failure) =>
-            Effect.sync(() =>
-              logger.warn("A background channel summary failed.", {
-                channelId,
-                reason: failure.cause instanceof Error ? failure.cause.message : String(failure.cause),
-              }),
-            ),
-          ),
+          Effect.tap(() => Effect.sync(() => this.#summaryPauses.delete(channelId))),
+          Effect.catch((failure) => Effect.sync(() => this.#pauseSummary(channelId, lead, failure.cause))),
         ),
         this.#scope,
         { startImmediately: true },
@@ -3345,6 +3353,25 @@ export class ChannelService {
     fiber.addObserver(() => {
       if (this.#summaries.get(channelId) === fiber) this.#summaries.delete(channelId);
     });
+  }
+
+  #summaryPause(channelId: string, lead: AgentSummary): SummaryPause | null {
+    const pause = this.#summaryPauses.get(channelId);
+    return pause?.leadModel === summaryLeadModel(lead) && pause.summaryVersion === this.store.summary(channelId).version
+      ? pause
+      : null;
+  }
+
+  #pauseSummary(channelId: string, lead: AgentSummary, error: unknown): void {
+    const failures = (this.#summaryPause(channelId, lead)?.failures ?? 0) + 1;
+    const pauseMs = summaryPauseMs(failures);
+    this.#summaryPauses.set(channelId, {
+      leadModel: summaryLeadModel(lead),
+      summaryVersion: this.store.summary(channelId).version,
+      failures,
+      until: Date.now() + pauseMs,
+    });
+    this.hooks.summaryFailed?.({ channelId, lead, error, pauseMs });
   }
 
   #dispatchEvent(operation: Effect.Effect<void, ChannelOperationError>): void {
@@ -5121,6 +5148,15 @@ function routingRequest(text: string): string {
 
 function routingTaskState({ revision, ownerAgentId, state }: ChannelTask): string {
   return JSON.stringify({ revision, ownerAgentId, state });
+}
+
+function summaryLeadModel({ id, provider, providerAccountId, model }: AgentSummary): string {
+  return JSON.stringify([id, provider, providerAccountId ?? null, model]);
+}
+
+function summaryPauseMs(failures: number): number {
+  if (failures === 1) return FIRST_SUMMARY_PAUSE_MS;
+  return failures === 2 ? SECOND_SUMMARY_PAUSE_MS : LONGEST_SUMMARY_PAUSE_MS;
 }
 
 function routingTimedOut(error: unknown): boolean {

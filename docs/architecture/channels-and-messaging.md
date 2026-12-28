@@ -932,6 +932,12 @@ refused erases nothing, and no thread can be made while the channel is deleted.
   generation slot of `ProfileClients`. A packet starts it also then, with the budget of its agent,
   and with that agent when the channel has no lead. A deleted channel stops the summary. It uses the member's
   reasoning effort only on the member's own model.
+- A failed background summary saves nothing, so the next one sends the same messages again. The channel
+  thus waits 1 minute after the first failure, 5 minutes after the second and 15 minutes after each later
+  one (`summaryPauseMs`, #43181). The pause is in memory, for each channel. It ends early when the
+  lead or its provider, account or model changes, when the saved summary changes, and at a restart. A
+  summary that is saved starts the count again. Turns never wait for it. The log line "A background
+  channel summary failed." gives the chain of causes, with the provider's own error and secrets masked.
 - The log line "A channel packet was prepared." gives the size of each part (`packetParts`,
   `deltaParts`): assignment, memories, summary, referenced messages, transcript, and the count of
   kept and left-out messages. `otherCharacters` is the rest: the rules and the JSON facts. It never

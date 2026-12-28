@@ -2836,6 +2836,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ...(lead ? { provider: lead.provider, model: lead.model, effort: lead.reasoningEffort } : {}),
           cause: failureMessages(error).map((message) => this.#mcp.redact(message)),
         }),
+      summaryFailed: ({ channelId, lead, error, pauseMs }) =>
+        logger.warn("A background channel summary failed.", {
+          channelId,
+          provider: lead.provider,
+          model: backgroundModel(lead, this.agentModels(lead))?.id ?? lead.model,
+          cause: failureMessages(error).map((message) => this.#mcp.redact(message)),
+          pauseMs,
+        }),
     });
     this.#channelRequestReturns = new ChannelRequestReturns(this.channels, mailbox, {
       agentExists: (agentId) => this.#store.has(agentId),
