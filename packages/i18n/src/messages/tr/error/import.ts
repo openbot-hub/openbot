@@ -85,6 +85,7 @@ export const messages = {
     "{name}: sunucuda “{skill}” becerisi zaten var, bu yüzden ajan o beceriyi kullanır. Bir yöneticiden onu güncellemesini isteyin.",
   "error.import.skillRenamed":
     '{name}: "{skill}" becerisinin adı başka bir becerinin adına çok benziyor, bu yüzden "{renamed}" olarak kaydedildi.',
+  "error.import.hermesSkillSkipped": '{name}: "{skill}" becerisi atlandı. {reason}',
   "error.import.transferRemoteTooLarge":
     "Katılınan bir sunucu için aktarım dosyası 100 MB'tan küçük olmalıdır. Çalışma alanı dosyalarını kapatın veya daha az ajan dışa aktarın.",
   "error.import.transferNotFile": "Bu dosya bir OpenBot aktarım dosyası değil.",

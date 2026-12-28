@@ -544,6 +544,8 @@ export const messages = {
   "workflow.canvas.label": "Tela do fluxo de trabalho: {name}",
   "workflow.canvas.untitled": "Fluxo de trabalho sem título",
   "workflow.canvas.opening": "Abrindo fluxo de trabalho…",
+  "workflow.canvas.failed.title": "Não foi possível abrir este fluxo de trabalho",
+  "workflow.canvas.failed.open": "Abrir {name}",
   "workflow.canvas.updating": "Atualizando…",
   "workflow.canvas.copyOf": "Cópia de {name}",
   "workflow.canvas.step": "Etapa",

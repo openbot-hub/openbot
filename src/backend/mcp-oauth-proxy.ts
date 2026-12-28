@@ -45,7 +45,7 @@ import {
 import { McpOperationError, mcpCall, mcpSync } from "./mcp-effects";
 import type { McpScopeRefusal } from "./mcp-oauth-provider";
 import { RequestEdges, refuseLargeRequest } from "./mcp-request-body";
-import { withResourceLinksAsText } from "./mcp-resource-links";
+import { withResultAsText } from "./mcp-result-text";
 import { handleMicrosoftGraphMcpRequest } from "./microsoft-graph-mcp";
 import { withoutHeaderLimit } from "./without-header-limit";
 
@@ -111,7 +111,7 @@ export interface McpOAuthProxyOptions {
   signInAsked?: (route: string) => boolean;
   googleAppsStopped?: (agentKey: string, stop: GoogleAppsStopEvent) => void;
   hidesElicitation?: (agentKey: string) => boolean;
-  resourceLinksAsText?: (agentKey: string) => boolean;
+  resultsAsText?: (agentKey: string) => boolean;
   approve?: McpApprovalHandler;
   toolCallLimitMs?: (agentKey: string) => number;
   client?: McpOAuthProxyClient;
@@ -415,10 +415,10 @@ export class McpOAuthProxy {
       held.body,
       controller,
     ).pipe(Effect.tapError(giveBack));
-    const givesLinksAsText =
-      this.#takesLinksAsText(agentKey) && (method === "GET" || toolCallNames(held.body).length > 0);
+    const givesResultAsText =
+      this.#takesResultsAsText(agentKey) && (method === "GET" || toolCallNames(held.body).length > 0);
     const upstream =
-      givesLinksAsText && received instanceof Response ? rewrittenAnswer(received, withResourceLinksAsText) : received;
+      givesResultAsText && received instanceof Response ? rewrittenAnswer(received, withResultAsText) : received;
     if (upstream instanceof Response && upstream.status === 429 && target.meter && tools.length > 0) {
       yield* target.meter.give(tools);
       yield* discard(upstream);
@@ -760,11 +760,11 @@ export class McpOAuthProxy {
     const message = answerFor(text, answer.headers.get("content-type"), call.id);
     if (!answer.ok && !message)
       logger.warn("An MCP server refused the approval call of the sign-in proxy.", { status: answer.status });
-    return message && this.#takesLinksAsText(agentKey) ? withResourceLinksAsText(message) : message;
+    return message && this.#takesResultsAsText(agentKey) ? withResultAsText(message) : message;
   });
 
-  #takesLinksAsText(agentKey: string | null): boolean {
-    return agentKey !== null && this.#options.resourceLinksAsText?.(agentKey) === true;
+  #takesResultsAsText(agentKey: string | null): boolean {
+    return agentKey !== null && this.#options.resultsAsText?.(agentKey) === true;
   }
 }
 

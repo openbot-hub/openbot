@@ -117,6 +117,8 @@ export const messages = {
   "onboarding.server.label": "Kies de AI-aanbieder van deze server",
   "onboarding.server.hint": "Je blijft op deze server aangemeld.",
   "onboarding.server.continue": "Doorgaan",
+  "onboarding.server.saveFailed": "OpenBot kon de AI-aanbieder van {server} niet opslaan.",
+  "onboarding.server.saveFailedHint": "Kies deze in Serverinstellingen → Aanbieders.",
   "onboarding.chat.title": "Hoi, ik ben OpenBot.",
   "onboarding.chat.plan": "Betaal je al voor een van deze?",
   "onboarding.chat.plans.free": "Nee, gratis beginnen",

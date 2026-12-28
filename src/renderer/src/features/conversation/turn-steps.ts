@@ -111,18 +111,75 @@ interface TimedStepInputs {
 export const sameList = <T>(left: readonly T[], right: readonly T[]): boolean =>
   left.length === right.length && left.every((value, index) => value === right[index]);
 
-function sameTimedStepInputs(left: TimedStepInputs, right: TimedStepInputs): boolean {
-  return (
-    left.thoughts === right.thoughts &&
-    left.answerAt === right.answerAt &&
-    sameList(left.lines, right.lines) &&
-    sameList(left.traceSteps, right.traceSteps) &&
-    sameList(left.items, right.items) &&
-    sameList(left.itemIds, right.itemIds) &&
-    sameList(left.itemCreatedAt, right.itemCreatedAt) &&
-    sameList(left.itemStreaming, right.itemStreaming) &&
-    sameList(left.answerTexts, right.answerTexts)
-  );
+function matchesTimedStepInputs(
+  known: TimedStepInputs,
+  thoughts: AgentMessage | undefined,
+  items: readonly string[],
+  itemIds: readonly (string | undefined)[] | undefined,
+  itemCreatedAt: readonly (string | undefined)[] | undefined,
+  itemStreaming: readonly (boolean | undefined)[] | undefined,
+  answer: TurnAnswer | undefined,
+  lines: TurnStepLines[string] | undefined,
+  traceSteps: ConversationTurnTrace["steps"] | undefined,
+): boolean {
+  const lineCount = lines?.length ?? 0;
+  const traceCount = traceSteps?.length ?? 0;
+  if (
+    known.thoughts !== thoughts ||
+    known.answerAt !== answer?.at ||
+    known.items.length !== items.length ||
+    known.lines.length !== lineCount * 4 ||
+    known.traceSteps.length !== traceCount * 5
+  )
+    return false;
+  const answerTexts = answer?.texts;
+  if (known.answerTexts.length !== (answerTexts?.size ?? 0)) return false;
+  for (let index = 0; index < items.length; index += 1) {
+    if (
+      known.items[index] !== items[index] ||
+      known.itemIds[index] !== itemIds?.[index] ||
+      known.itemCreatedAt[index] !== itemCreatedAt?.[index] ||
+      known.itemStreaming[index] !== itemStreaming?.[index]
+    )
+      return false;
+  }
+  if (answerTexts) {
+    let index = 0;
+    for (const text of answerTexts) {
+      if (known.answerTexts[index] !== text) return false;
+      index += 1;
+    }
+  }
+  if (lines) {
+    for (let index = 0; index < lineCount; index += 1) {
+      const line = lines[index];
+      const offset = index * 4;
+      if (
+        !line ||
+        known.lines[offset] !== line.id ||
+        known.lines[offset + 1] !== line.text ||
+        known.lines[offset + 2] !== line.error ||
+        known.lines[offset + 3] !== line.at
+      )
+        return false;
+    }
+  }
+  if (traceSteps) {
+    for (let index = 0; index < traceCount; index += 1) {
+      const step = traceSteps[index];
+      const offset = index * 5;
+      if (
+        !step ||
+        known.traceSteps[offset] !== step.id ||
+        known.traceSteps[offset + 1] !== step.kind ||
+        known.traceSteps[offset + 2] !== step.text ||
+        known.traceSteps[offset + 3] !== step.startedAt ||
+        known.traceSteps[offset + 4] !== step.error
+      )
+        return false;
+    }
+  }
+  return true;
 }
 
 function storedSpans(
@@ -377,27 +434,41 @@ export function createTurnSteps(deps: {
     const { thinking, traces } = sources();
     const thoughts = thinking.get(turnId);
     const items = thoughts?.items ?? [];
+    const rawItemIds = thoughts?.itemIds;
+    const rawItemCreatedAt = thoughts?.itemCreatedAt;
+    const rawItemStreaming = thoughts?.itemStreaming;
+    const rawLines = deps.lines()?.[turnId];
+    const rawTraceSteps = traces.get(turnId)?.steps;
     const liftable = mayLiftVisual(thoughts);
     const answer = liftable ? turnAnswerLookup.get(turnId) : undefined;
+    const known = knownTimed.get(turnId);
+    if (
+      known &&
+      matchesTimedStepInputs(
+        known.inputs,
+        thoughts,
+        items,
+        rawItemIds,
+        rawItemCreatedAt,
+        rawItemStreaming,
+        answer,
+        rawLines,
+        rawTraceSteps,
+      )
+    ) {
+      return known.timed;
+    }
     const inputs: TimedStepInputs = {
       thoughts,
       items: [...items],
-      itemIds: items.map((_, index) => thoughts?.itemIds?.[index]),
-      itemCreatedAt: items.map((_, index) => thoughts?.itemCreatedAt?.[index]),
-      itemStreaming: items.map((_, index) => thoughts?.itemStreaming?.[index]),
+      itemIds: items.map((_, index) => rawItemIds?.[index]),
+      itemCreatedAt: items.map((_, index) => rawItemCreatedAt?.[index]),
+      itemStreaming: items.map((_, index) => rawItemStreaming?.[index]),
       answerTexts: [...(answer?.texts ?? [])],
       answerAt: answer?.at,
-      lines: (deps.lines()?.[turnId] ?? []).flatMap((line) => [line.id, line.text, line.error, line.at]),
-      traceSteps: (traces.get(turnId)?.steps ?? []).flatMap((step) => [
-        step.id,
-        step.kind,
-        step.text,
-        step.startedAt,
-        step.error,
-      ]),
+      lines: (rawLines ?? []).flatMap((line) => [line.id, line.text, line.error, line.at]),
+      traceSteps: (rawTraceSteps ?? []).flatMap((step) => [step.id, step.kind, step.text, step.startedAt, step.error]),
     };
-    const known = knownTimed.get(turnId);
-    if (known && sameTimedStepInputs(known.inputs, inputs)) return known.timed;
     const timed = freshTimedSteps(turnId, thoughts, answer, liftable);
     knownTimed.set(turnId, { inputs, timed });
     return timed;

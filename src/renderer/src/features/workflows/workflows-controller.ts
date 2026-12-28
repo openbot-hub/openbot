@@ -184,6 +184,10 @@ function rememberLastWorkflow(hostKey: string, workflowId: string): void {
   const key = lastWorkflowKey(hostKey);
   if (readStored(key) !== workflowId) writeStored(key, workflowId);
 }
+function forgetLastWorkflow(hostKey: string, workflowId: string, fallback: string | undefined): void {
+  const key = lastWorkflowKey(hostKey);
+  if (readStored(key) === workflowId) writeStored(key, fallback ?? null);
+}
 
 const tabsKey = (hostKey: string) => `openbot:workflow-tabs:${hostKey}`;
 function readTabs(hostKey: string | undefined): readonly string[] {
@@ -434,6 +438,17 @@ export function createWorkflowsController(
   };
 
   let library: readonly WorkflowSummary[] | undefined;
+  const failedOpens = new Set<string>();
+  let lastSaved = hostKey === undefined ? undefined : (readStored(lastWorkflowKey(hostKey)) ?? undefined);
+  let earlierLast: string | undefined;
+  const saveLast = (workflowId: string) => {
+    if (hostKey === undefined || failedOpens.has(workflowId)) return;
+    if (lastSaved !== workflowId) earlierLast = lastSaved;
+    lastSaved = workflowId;
+    rememberLastWorkflow(hostKey, workflowId);
+    const entry = cache.get(hostKey);
+    if (entry) entry.last = workflowId;
+  };
   const read = async (workflowId: string, agentId?: string, listed?: readonly WorkflowSummary[], ticket?: number) => {
     const superseded = () => workflowId !== current || (ticket !== undefined && ticket !== opens);
     const seen = edits;
@@ -464,11 +479,7 @@ export function createWorkflowsController(
     const detail = shown && known && next.revision < known.revision ? shown : next;
     const newer = known !== undefined && next.revision > known.revision;
     const idle = seen === edits && writing === 0 && pending === undefined;
-    if (hostKey !== undefined) {
-      rememberLastWorkflow(hostKey, workflowId);
-      const entry = cache.get(hostKey);
-      if (entry) entry.last = workflowId;
-    }
+    saveLast(workflowId);
     const value = {
       detail,
       runs: open && shown ? (sameRunPage(open.runs, page) ? open.runs : page) : page,
@@ -1111,10 +1122,10 @@ export function createWorkflowsController(
     leaveShown("");
     setNone(true);
   };
-  const workflowAfter = (workflowId: string) => {
-    const listed = untrack(shownSummaries);
-    const rest = listed.filter((summary) => summary.id !== workflowId);
-    const ids = untrack(shownTabs);
+  const workflowAfter = (workflowId: string, skipped?: ReadonlySet<string>) => {
+    const listed = shownSummaries();
+    const rest = listed.filter((summary) => summary.id !== workflowId && !skipped?.has(summary.id));
+    const ids = shownTabs();
     const at = ids.indexOf(workflowId);
     const neighbor = [...ids.slice(at + 1), ...ids.slice(0, Math.max(at, 0)).reverse()].find((id) =>
       rest.some((summary) => summary.id === id),
@@ -1149,7 +1160,7 @@ export function createWorkflowsController(
       (shown?.id === workflowId ? shown.title : undefined) ??
       untrack(summaries).find((summary) => summary.id === workflowId)?.title ??
       "";
-    const next = workflowAfter(workflowId);
+    const next = untrack(() => workflowAfter(workflowId));
     const wasOpen = workflowId === current;
     showDeleting(workflowId, true);
     if (wasOpen) {
@@ -1365,6 +1376,36 @@ export function createWorkflowsController(
   const hostDownload = host.downloadMedia;
   const downloadMedia = hostDownload ? (attachmentId: string) => reported(hostDownload(attachmentId)) : undefined;
 
+  const markOpenFailed = (workflowId: string) => {
+    failedOpens.add(workflowId);
+    closePreview();
+    if (hostKey === undefined) return;
+    const fallback = earlierLast !== undefined && !failedOpens.has(earlierLast) ? earlierLast : undefined;
+    forgetLastWorkflow(hostKey, workflowId, fallback);
+    if (lastSaved === workflowId) lastSaved = fallback;
+    const entry = cache.get(hostKey);
+    if (entry?.last !== workflowId) return;
+    if (fallback === undefined) delete entry.last;
+    else entry.last = fallback;
+  };
+  const workflowAfterFailure = (workflowId: string) => {
+    const next = workflowAfter(workflowId, failedOpens);
+    return shownSummaries().find((summary) => summary.id === next);
+  };
+  const retryOpen = (workflowId: string): Promise<boolean> =>
+    read(workflowId).then(
+      (next) => {
+        if (next === undefined || disposed) return false;
+        failedOpens.delete(workflowId);
+        saveLast(workflowId);
+        return true;
+      },
+      (error: unknown) => {
+        report(error);
+        return false;
+      },
+    );
+
   return {
     detail: () => stored()?.detail,
     unsaved,
@@ -1384,5 +1425,8 @@ export function createWorkflowsController(
     spots,
     github,
     props,
+    markOpenFailed,
+    workflowAfterFailure,
+    retryOpen,
   };
 }

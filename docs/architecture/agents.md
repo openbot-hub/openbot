@@ -399,7 +399,8 @@ run, so a person can start a run that waits at a limit on another model. #3409 a
 of the agent with the model of the run. `DrainScheduler` uses that copy for the holds, the provider
 process and the turn of the routine's lane, so a run on another provider can work beside the main chat.
 An agent with its own provider process (Workspace only, an added account or withheld GitHub access) has
-one process. A run on another provider then waits until the other turns end, and the main chat waits for the run.
+one process for each provider and account that its work uses. So a thread or routine on another account or
+provider works beside the main chat and the other threads, up to the thread limits (#43153).
 
 `RoutineModels.lastRunAgent` gives the model that the last run started on. Use it, and not the agent,
 to find the session, the provider process or a running turn of a routine thread.
@@ -1957,8 +1958,8 @@ The frozen `agent-tasks-v1` wire carries 1 to 4, so the host sends a higher limi
 descriptor has `concurrentTurns: false` (custom ACP agents) gets 1, and its chat and tasks run one
 turn at a time. Other task messages wait with a `hold` reason: `task-limit`, `agent-restarting`,
 `usage-limit`, `server-busy`, `agent-busy` or `one-turn`. `agent-restarting` means that a restart of the
-provider, or of the agent's own process after an MCP server change, waits for the running tasks. A thread that waits because the agent's own process serves another
-account or has older settings gets `agent-busy`, because it waits for the agent's own work (#41521). The server-wide `TurnSlots` limit is
+provider, or of the agent's own process after an MCP server change, waits for the running tasks. A thread that waits because the agent's own process for its
+account has older settings gets `agent-busy`, because it waits for the agent's own work (#41521). The server-wide `TurnSlots` limit is
 separate: `MemoryHold.turnLimit` gives the `turnLimit` that an owner or admin chose (1 to
 `HOST_TURN_LIMIT_MAX`, 128, also above the automatic value, or `"unlimited"` for no limit), else the
 memory value of a server (2, 8 or 16), else no limit on a desktop computer. Low memory still holds a new turn. Server Settings > General
@@ -2444,6 +2445,17 @@ already went out with `send_message`. During and after this run, an acknowledgem
 note. Before this run, a reply closes the request as always.
 `scripts/plan-continuation-e2e.ts` checks these cases.
 
+The check sees a browser page result as its title, address and page text (`browserPageSummary`), not as
+the tab and viewport fields that come first in the result. When the result has only what changed since the
+earlier read, the check sees the changed text. A page that still loads or asks for a human check is marked.
+
+When the request had a completed browser takeover (a `request_takeover` step in any turn of the request,
+or the message that a late takeover sends), the check gets one more rule. A fresh tool result that shows the
+end state of the request, such as the signed-in account or the linked session, completes the steps that only
+led to it: a pairing code, a QR code, a password or a phone number step, also when the request asked for the
+code. An item that the request wants for a later use, and work after the sign-in, are still checked. The rule
+says nothing about a sign-in that is not finished: a page that still waits for the user stays "user" (#32372).
+
 When its own tools fail, the agent checks its teammates. When a teammate reports that it is blocked
 or waits for the user, the requester does not repeat that work or send the same request again; it
 gives the user the blocker and the unblock action. A blocked task reply adds a fourth line,
@@ -2488,6 +2500,11 @@ of a reply. When Worker fails, Middle gets a blocked note and Lead gets the resu
 When that turn of Middle fails, Lead gets the blocked note (`answerFailedRequest`). A Stop or cancel by a
 person ends the wait with no note, so that no agent starts that work again. Lead always gets Middle's texts
 for earlier answers (`relayHeldAnswers`).
+Requests can form a cycle when a request joined a running turn of its recipient, for example with **Steer**:
+then an answer to one request gives a result that starts the next one. So OpenBot follows each answer that a result
+reports back through the automatic results and failure notes that led to it. When all of them come from a result that
+it already passed on for the same request, it sends no new one (`#comesFromPassedOnResult`, #43915). An answer from
+another source still goes to the agent that asked, also when one turn reads both.
 `turnStartedAt` and `lastActivityAt` come from the provider
 notifications that `TurnLifecycle` sees; they are in memory only, so after a restart
 `lastActivityAt` falls back to the newest message for the agent. OpenBot does not record which
@@ -2499,8 +2516,13 @@ caller's queued requests to the target, in its main chat and in its threads
 turn drains the queue as it completes. It does not stop a thread that starts or runs.
 When the target is still starting a turn, it cancels them before it waits for the start, and again
 after the wait, because a start that fails puts its request back in the queue. It keeps the caller's
-answers, because the target can hold them (see below). Then it queues a notice from the caller with `expectsReply` false. The notice
-starts one short turn on an idle target, so the provider thread records why the work stopped.
+answers, because the target can hold them (see below). The stop sends no message and starts no turn, so the target is idle after it, unless
+other work waits (#8361). The hidden `<openbot_stop>` note (`openBotStopNote`) goes before the next
+prompt of that provider thread. It names the caller and its message, gives the reason as collaborator
+input, and says not to resume the work without a new request. The chat does not show it. The note is in
+memory only: a restart before the next prompt loses it, and the interrupted request does not run again.
+Before this change, the stop queued a message for the target. `INTERRUPT_NOTICE_END` in `mailbox-store.ts`
+still finds the messages that an older version stored.
 
 An agent can start a side thread in a teammate: `openbot.send_message` with `newThreadTitle` and one
 recipient (#7559). `AgentTasks.startForTeammate` creates the thread in the recipient's task list, with the

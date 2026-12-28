@@ -214,6 +214,12 @@ released clients, so do not change it.
   waits until the cooldown ends. A throttle maps to `server`, so the account does not show a sign-in
   error. The text match does not apply to a failure with the response code `AUTHENTICATIONFAILED`:
   wrong credentials stay a sign-in error.
+- When the server refuses an IMAP sign-in because IMAP is off for the mailbox (`IMAP_OFF_PATTERN` in
+  `email-errors.ts`), the code stays `auth` or `app-password`, and `EmailAccountResult` adds the optional
+  `reason` `imap-off`. The screens then say that IMAP is off. A client ignores a reason that it does not
+  know. A reply that also names the credentials, such as "invalid credentials or IMAP is disabled" from
+  Yandex, gets no reason. A new `EmailErrorCode` is not possible here: released clients refuse a result
+  with an unknown code.
 - Errors map to `EmailErrorCode`. The message is a catalog key. Server text never reaches the user
   or the log.
 - A send (`SmtpPool.send`, `sendFailure` in `email-errors.ts`) maps a 5xx SMTP reply to the part that
@@ -480,6 +486,10 @@ their client sees.
   junk, trash, starred and drafts, up to 60 folders. A search is `SEARCH HEADER Message-ID`; the
   host keeps only an exact match, then also loads the messages of the same thread in that folder. A folder that the server refuses is skipped; a timeout stops the search. A
   moved message is found in its new folder.
+- Gmail shows a draft in Drafts and also in all mail. When the host finds the message in all mail or
+  starred, it also searches Drafts, and gives that copy in the optional field `draft`. A client with
+  drafts opens `draft` first, because only a copy in Drafts opens in the draft editor. `thread` stays
+  the copy in all mail: a phone app from before this field shows a thread in Drafts as an empty page.
 - The client goes to the folder of the thread, loads the list and opens the thread. When the thread
   is older than the first page, the client adds it to the list.
 - The desktop gets an `openbot://email/...` link from the OS (`deep-link-router.ts`, the
@@ -488,8 +498,8 @@ their client sees.
   global server ID maps to the `local` server.
 - The web client reads the link from the address at start, removes it from the address, and opens
   it after sign-in.
-- For an email link in a chat, the phone shows a sheet to open the email on a computer,
-  with a button that opens the web link.
+- The phone opens the thread, or the draft in the compose sheet. When it cannot open the email, it
+  shows a button that opens the web link.
 
 ## Cc, Bcc and attachments
 

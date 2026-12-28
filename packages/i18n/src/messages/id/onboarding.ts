@@ -119,6 +119,8 @@ export const messages = {
   "onboarding.server.label": "Pilih penyedia AI untuk server ini",
   "onboarding.server.hint": "Data masuk tetap ada di server ini.",
   "onboarding.server.continue": "Lanjutkan",
+  "onboarding.server.saveFailed": "OpenBot tidak dapat menyimpan penyedia AI untuk {server}.",
+  "onboarding.server.saveFailedHint": "Pilih di Pengaturan server → Penyedia.",
   "onboarding.chat.title": "Halo, saya OpenBot.",
   "onboarding.chat.plan": "Apakah Anda sudah membayar salah satu dari ini?",
   "onboarding.chat.plans.free": "Belum, mulai gratis",

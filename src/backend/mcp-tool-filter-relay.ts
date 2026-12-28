@@ -111,7 +111,7 @@ function withAcceptedTools(message: DynamicRecord, accepts: McpToolFilter["accep
   const { result } = message;
   if (!isDynamicRecord(result) || !Array.isArray(result.tools)) return message;
   const tools = result.tools.filter(
-    (tool: unknown) => !isDynamicRecord(tool) || !isString(tool.name) || accepts(tool.name, tool.inputSchema),
+    (tool: unknown) => !isDynamicRecord(tool) || !isString(tool.name) || accepts(tool.name, tool.inputSchema, tool),
   );
   return tools.length === result.tools.length ? message : { ...message, result: { ...result, tools } };
 }

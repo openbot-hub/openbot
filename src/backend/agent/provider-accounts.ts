@@ -177,7 +177,7 @@ export interface ProviderAccountsHost {
     accountEnvironment: Readonly<Record<string, string>>,
     model?: string,
   ): Effect.Effect<AccountUsage, ProviderAccountFailed> | undefined;
-  readModels(client: AgentClient): Effect.Effect<AgentModelOption[] | null>;
+  readModels(client: AgentClient, newProcess?: true): Effect.Effect<AgentModelOption[] | null>;
   resetCredits(client: AgentClient): number | null | undefined;
   consumeUsageReset(client: AgentClient): Effect.Effect<ProviderUsageResetOutcome, ProviderAccountFailed>;
   changed(): void;
@@ -1466,7 +1466,7 @@ export class ProviderAccounts {
         this.#host.agentClients(provider, accountId).filter((client) => this.#isCurrentAgent(accountId, client));
       const client = started ?? current().at(-1);
       if (!client || !current().includes(client)) return;
-      const models = yield* this.#host.readModels(client);
+      const models = yield* this.#host.readModels(client, started ? undefined : true);
       if (!models?.length || !current().includes(client) || !this.#states.has(accountId)) return;
       this.#clientModels.set(client, models);
       this.#agentListedGenerations.set(accountId, this.agentGeneration(accountId));

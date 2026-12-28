@@ -1733,6 +1733,23 @@ closes the prompt, and a cancel keeps the page. The desktop and the web client s
 popover under the address bar of the browser view and of the browser window, and mobile shows it above the live view, only
 when the host has the capability. The host never sends the answer back or records it.
 
+`browser-local-http-sign-in` (protocol 10) also lets the prompt show for a plain HTTP page on the
+local network (#27997), such as a camera, a router or a NAS. The host decides this from the URL host
+only, with no DNS lookup (`isLocalNetworkHost` in `packages/contracts/src/local-network-host.ts`):
+loopback, the private, CGNAT and link-local IPv4 ranges, IPv6 ULA and link-local addresses, and the
+names `localhost`, `*.local`, `*.lan`, `*.home.arpa`, `*.internal` and single-label names. A tab
+whose browser profile uses a proxy never gets the prompt over HTTP. The released `browser-http-sign-in` decoder
+refuses the whole list when one origin is not HTTPS, so the host removes each `http:` prompt for a
+connection without the new capability, in both routes and in `browser-http-sign-in-changed`. The tab
+routes, the open answer and `browser-changed` do not carry `httpSignIn`: the frozen tab keys of each
+protocol leave it out. Such a connection cannot answer an `http:` prompt (404). Only the client sends
+this capability (`TEAM_CLIENT_ONLY_CAPABILITIES`): an `http:` prompt comes only from a host that knows
+it, so for such a prompt the client adds `origin` to the answer (`remoteHttpSignInAnswer`), and the
+host refuses an answer for a prompt of another origin, or with no `origin` for an `http:` prompt. The prompt says that the
+connection is not secure. For a Basic or Digest prompt on any other plain HTTP page, the host sends
+no prompt, and a snapshot gives the agent a `blocked` `http-sign-in` challenge that tells it to send
+the user to their own browser.
+
 `browser-vault-skip-v1` (protocol 9 only) adds `vaultSkip` beside the frozen takeover projection, in
 the `browser-takeover-requested` event and in `pendingBrowserTakeovers`. The host sets it on a password
 or code card when the host did not fill a saved login (#7262): `agent-script` or `field-kind` when
@@ -2002,8 +2019,13 @@ When the account is an owner or admin of the active remote server, the server se
 and the server has no agent, the workspace shows `ServerOnboarding` before the first-agent form, on
 desktop (`WorkspaceServerOnboarding`) and on the web (`WebWorkspace`). It shows the host's providers
 through `hostSetupProviderProps`, and Continue stays blocked until a provider is connected. The form
-then opens with that provider. The choice stays in memory for the server; it is not written to the
-setup file of this computer. A member, the local server, and a host without `providers-v1` open the
+then opens with that provider. Continue also saves the provider as the default of the server
+(`saveServerDefault`), through `default-model-v1` or `provider-default-v1`, so an import and other agents
+with no named provider start on it. It is not written to the setup file of this computer. On a host with
+`default-model-v1`, the picker starts on the saved default when that provider is ready. A provider that the
+picker selected itself does not replace a saved default that can run; the built-in default, ChatGPT with no
+model, counts only while ChatGPT is connected. When the save fails, a notice says where to set the default, and the
+form still opens. A host without `provider-default-v1` keeps its default. A member, the local server, and a host without `providers-v1` open the
 form directly.
 
 `host-voice-model-v1` gives the dictation model of the host to a remote admin
@@ -2616,7 +2638,7 @@ An agent that works for a member keeps to the member's levels too. In a turn tha
 started, `list_agents` lists, and `send_message` reaches, only the agents where the member has `chat`
 or more (`OpenBotToolRouter.#reachableAgents`). An agent that the member cannot use reads as an
 unknown id, so the refusal does not name it. The message that such an agent sends to another agent,
-its automatic result, the note about a failed request, its interrupt notice and a task that it starts
+its automatic result, the note about a failed request and a task that it starts
 keep the IDs of those members (`requesterIds` in the stored message), so each next agent in the chain
 keeps to the same levels. The field is optional JSON in `message_json`: there is no migration, and an
 older build ignores it. This is a routing rule for the OpenBot tools, not a wall between agents: an

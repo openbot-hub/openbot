@@ -344,6 +344,10 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "Este agente já tem {count} esperas abertas. Feche uma espera com openbot.close_wait antes de abrir outra.",
   "error.backend.agentWaitGone": "Esta espera não está aberta. O agente a fechou ou alguém a cancelou.",
+  "error.backend.agentWaitOtherAgent":
+    "Esta espera está aberta, mas pertence a outro agente. Para fechá-la, chame openbot.close_wait de novo com agentId {agentId}.",
+  "error.backend.agentWaitUnknown":
+    "Nenhuma espera aberta tem este ID. A espera já foi fechada ou o ID está errado. O resultado traz as esperas abertas.",
   "error.backend.agentWaitNoRequest": "Uma espera precisa de uma mensagem para continuar. Este turno não tem mensagem.",
   "error.backend.agentWaitOwnChatOnly":
     "Abra uma espera no seu próprio chat ou em uma thread lateral. Uma conversa de canal ou de mensagens não pode esperar.",
@@ -387,6 +391,12 @@ export const messages = {
     "Primeiro, entre na sua conta OpenBot. O OpenBot precisa dela para concluir um login no Google.",
   "error.backend.googleSignInUnavailable":
     "O OpenBot não conseguiu concluir o login no Google. Tente de novo mais tarde.",
+  "error.backend.googleSignInHostRemoved":
+    "Este OpenBot foi removido da sua conta, então não consegue concluir o login no Google. Conecte-o de novo para continuar.",
+  "error.backend.googleSignInOtherAccount":
+    "Este OpenBot pertence a outra conta do OpenBot. Entre com essa conta para conectar os apps do Google.",
+  "error.backend.googleSignInServerDeleted":
+    "O servidor local deste computador foi excluído, então não consegue concluir o login no Google. Restaure o servidor para continuar.",
   "error.backend.googleMcpDailyLimit":
     "{service} atingiu o limite de hoje do OpenBot para esta conta Google. Volta a funcionar amanhã.",
   "error.backend.googleMcpLimited": "O Google limitou o uso de {service} por enquanto. Tente de novo mais tarde.",

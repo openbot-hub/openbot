@@ -6,6 +6,8 @@ import type {
   DynamicIslandAction,
   DynamicIslandAgentIdentity,
   DynamicIslandApprovalItem,
+  DynamicIslandDragPhase,
+  DynamicIslandExpandDirection,
   DynamicIslandFailureItem,
   DynamicIslandPresentation,
   DynamicIslandPromptItem,
@@ -85,6 +87,7 @@ export interface OpenBotDynamicIslandProps {
   presentation: DynamicIslandPresentation;
   state: DynamicIslandViewState;
   displayMode?: "notch" | "island";
+  expandDirection?: DynamicIslandExpandDirection | undefined;
   builtInDisplay?: boolean;
   notchSize?: DynamicIslandNotchSize | undefined;
   variant?: AppVariant;
@@ -95,6 +98,7 @@ export interface OpenBotDynamicIslandProps {
   suppressInitialHover?: boolean;
   onStateChange: (state: DynamicIslandViewState, reason: DynamicIslandStateChangeReason) => void;
   onAction: (action: DynamicIslandAction) => Promise<boolean> | undefined;
+  onDrag?: ((phase: DynamicIslandDragPhase) => void) | undefined;
   actionError?: UserErrorDetails | undefined;
   onHaptic?: () => void;
   inlineReply?: boolean | undefined;
@@ -602,7 +606,9 @@ export function OpenBotDynamicIsland(props: OpenBotDynamicIslandProps): JSX.Elem
           ariaLive={config().ariaLive}
           state={props.state}
           displayMode={props.displayMode}
+          expandDirection={props.expandDirection}
           notchSize={islandNotchSize()}
+          onDrag={props.onDrag}
           extendedHoverArea={props.extendedHoverArea}
           suppressInitialHover={props.suppressInitialHover}
           onStateChange={changeState}

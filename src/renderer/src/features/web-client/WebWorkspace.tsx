@@ -489,6 +489,7 @@ import { FirstMorningPrompt } from "../first-morning/FirstMorningPrompt";
 import { createFirstMorning } from "../first-morning/first-morning-controller";
 import { startFirstMorning } from "../first-morning/first-morning-store";
 import { hostSetupProviderProps } from "../onboarding/host-setup-provider-props";
+import { chosenServerDefault, saveServerDefault } from "../onboarding/save-server-default";
 import { createRoutineTimezonePrompt } from "../schedule/routine-timezone-prompt";
 import type { ScheduleRoutine } from "../schedule/SchedulePanel";
 import { scheduleRoutinePorts } from "../schedule/schedule-routine-create";
@@ -4677,37 +4678,40 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       </Match>
                       <Match when={page() === "game-studio"}>
                         <Show when={target().id} keyed>
-                          {(serverId) => (
-                            <LatePage onClose={closeHostPage}>
-                              <GameStudioScreen
-                                draft={gameStudioDraft()}
-                                ready={gameStudioReady(serverId)}
-                                models={models()}
-                                status={providerAdmin.status()}
-                                preference={creationPreference()}
-                                customProviders={providerSettings()?.customProviders}
-                                agentNames={workspace.profiles().map((agent) => agent.name)}
-                                runtime={runtime}
-                                create={(input) => workspace.runtime.createAgent(input)}
-                                projects={workspace.state.studioProjects}
-                                states={studioProjectStates()}
-                                port={webStudioProjectPort(
-                                  workspace,
-                                  serverId,
-                                  mediaApproval,
-                                  (agentId) => controller.promptSuggestions[composerDraftKey({ agentId, serverId })],
-                                  (id) =>
-                                    studioLimit(hostUsageLimits()?.usageLimits() ?? {}, id, () =>
-                                      usageLimitAskFor(workspace.state.studioProjects.find((agent) => agent.id === id)),
-                                    ),
-                                  () => studioSpeed(serverId),
-                                )}
-                                onConnect={connectGameStudioProvider()}
-                                server={server()}
-                                onCreated={workspace.rememberStudioProject}
-                              />
-                            </LatePage>
-                          )}
+                          {(serverId) => {
+                            const port = webStudioProjectPort(
+                              workspace,
+                              serverId,
+                              mediaApproval,
+                              (agentId) => controller.promptSuggestions[composerDraftKey({ agentId, serverId })],
+                              (id) =>
+                                studioLimit(hostUsageLimits()?.usageLimits() ?? {}, id, () =>
+                                  usageLimitAskFor(workspace.state.studioProjects.find((agent) => agent.id === id)),
+                                ),
+                              () => studioSpeed(serverId),
+                            );
+                            return (
+                              <LatePage onClose={closeHostPage}>
+                                <GameStudioScreen
+                                  draft={gameStudioDraft()}
+                                  ready={gameStudioReady(serverId)}
+                                  models={models()}
+                                  status={providerAdmin.status()}
+                                  preference={creationPreference()}
+                                  customProviders={providerSettings()?.customProviders}
+                                  agentNames={workspace.profiles().map((agent) => agent.name)}
+                                  runtime={runtime}
+                                  create={(input) => workspace.runtime.createAgent(input)}
+                                  projects={workspace.state.studioProjects}
+                                  states={studioProjectStates()}
+                                  port={port}
+                                  onConnect={connectGameStudioProvider()}
+                                  server={server()}
+                                  onCreated={workspace.rememberStudioProject}
+                                />
+                              </LatePage>
+                            );
+                          }}
                         </Show>
                       </Match>
                       <Match when={page() === "email"}>
@@ -5438,6 +5442,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                           (request) => request.agentId === task.agentId && request.threadId === task.threadId,
                         )
                       }
+                      compactingThread={(threadId) =>
+                        workspace.state.threadContextStates[threadId]?.compaction?.status === "running"
+                      }
                       onOpenInChat={(task) => {
                         agentThreads()?.tabs.open(task.agentId, task.id);
                         setMobilePane("conversation");
@@ -5454,13 +5461,17 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     <ServerOnboarding
                       serverName={server()?.name ?? ""}
                       setup={hostSetupProviderProps(settings())}
-                      onContinue={(provider, model) => {
-                        const id = server()?.id;
-                        if (id)
-                          setServerSetupChoices((current) => ({
-                            ...current,
-                            [id]: { preferredProvider: provider, preferredModel: model },
-                          }));
+                      saved={creationPreference()}
+                      onContinue={(choice) => {
+                        const current = server();
+                        if (!current) return;
+                        void saveServerDefault(providerAdmin.hostDefaultProviderCalls, current, settings(), choice);
+                        const preference = chosenServerDefault(
+                          creationPreference(),
+                          choice,
+                          settings().customProviders,
+                        );
+                        setServerSetupChoices((choices) => ({ ...choices, [current.id]: preference }));
                       }}
                       onClose={
                         returnHostId()

@@ -84,6 +84,7 @@ export const messages = {
     "{name}: el servidor ya tiene la habilidad «{skill}», por lo que el agente usa esa habilidad. Pide a un administrador que la actualice.",
   "error.import.skillRenamed":
     "{name}: el nombre de la habilidad «{skill}» se parece demasiado al de otra habilidad, por lo que se guarda como «{renamed}».",
+  "error.import.hermesSkillSkipped": "{name}: se omite la habilidad «{skill}». {reason}",
   "error.import.transferRemoteTooLarge":
     "Un archivo de transferencia para un servidor al que te uniste debe ocupar menos de 100 MB. Desactiva los archivos del espacio de trabajo o exporta menos agentes.",
   "error.import.transferNotFile": "Este archivo no es un archivo de transferencia de OpenBot.",

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { TEAM_USAGE_MONEY_CAPABILITY } from "@openbot/contracts/team-protocol/usage-money-v1";
+import { execFileSync } from "node:child_process";
 import { createDecipheriv, createHash, pbkdf2Sync, randomBytes, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import {
@@ -17,6 +18,7 @@ import {
 import { open as openFile } from "node:fs/promises";
 import { createServer, request as httpRequest } from "node:http";
 import { connect } from "node:net";
+import { createServer as createTlsServer } from "node:tls";
 import { constants, homedir, tmpdir } from "node:os";
 import { join, parse, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -161,6 +163,7 @@ import {
   withWhatsAppWorkingMessages,
   DISCONNECTED_GITHUB_CONNECTOR,
   type GitHubConnectorStatus,
+  EMAIL_IMAP_OFF_REASON,
   type RoutineModelChoice,
   type ThreadModelChoice,
 } from "@openbot/contracts/ipc";
@@ -352,6 +355,7 @@ import {
 import {
   BROWSER_HTTP_SIGN_IN_CAPABILITY,
   BROWSER_HTTP_SIGN_IN_ROUTES,
+  BROWSER_LOCAL_HTTP_SIGN_IN_CAPABILITY,
 } from "@openbot/contracts/team-protocol/browser-http-sign-in-v1";
 import {
   BROWSER_PERMISSIONS_CAPABILITY,
@@ -845,7 +849,11 @@ import { PROVIDERS_ADMIN_CAPABILITY, PROVIDERS_ADMIN_ROUTES } from "@openbot/con
 import { PROVIDERS_V5_CAPABILITY, PROVIDERS_V5_ROUTES } from "@openbot/contracts/team-protocol/providers-v5";
 import { PROVIDERS_V8_CAPABILITY, PROVIDERS_V8_ROUTES } from "@openbot/contracts/team-protocol/providers-v8";
 import { QueueEditRejectedError, TEAM_QUEUE_EDIT_CAPABILITY } from "@openbot/contracts/team-protocol/queue-edit-v1";
-import { QUEUE_HOLD_CAPABILITY, QUEUE_HOLD_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/queue-hold-v1";
+import {
+  QUEUE_HOLD_CAPABILITY,
+  QUEUE_HOLD_SIGN_IN_CAPABILITY,
+  QUEUE_HOLD_WORK_CAPABILITY,
+} from "@openbot/contracts/team-protocol/queue-hold-v1";
 import {
   QUEUE_WELCOME_CAPABILITY,
   supportsQueueWelcome,
@@ -1019,6 +1027,7 @@ import {
   WHATSAPP_FAILURE_NOTICES_CAPABILITY,
   WHATSAPP_FAILURE_NOTICES_CODECS,
   WHATSAPP_FAILURE_NOTICES_ROUTES,
+  WHATSAPP_NOTICE_LANGUAGE_CAPABILITY,
 } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import {
   WHATSAPP_READ_ONLY_CAPABILITY,
@@ -1061,6 +1070,7 @@ import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, replaceSecretValueGroup, teeLogLines } from "@openbot/logging";
 import { AgentTaskConversations } from "@openbot/team-client/agent-task-conversations";
+import { decodeRemoteEmailAccountResult } from "@openbot/team-client/email-decoding";
 import { planLimitRows } from "@openbot/team-client/plan-limits";
 import { buildRoutineCalendar } from "@openbot/team-client/routine-calendar";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
@@ -1439,6 +1449,49 @@ const DETECTED_SERVER = {
 };
 const DETECTED_AGENT = { id: "gemini", name: "Gemini CLI", command: "/usr/local/bin/gemini", args: ["--acp"] };
 let providerDefault: ProviderDefaultSetting = { provider: "codex", model: null, effort: null };
+
+async function startRefusingImapServer(directory: string, reply: string): Promise<{ port: number; stop: () => void }> {
+  const files = mkdtempSync(join(directory, "imap-"));
+  const key = join(files, "key.pem");
+  const cert = join(files, "cert.pem");
+  execFileSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-keyout",
+      key,
+      "-out",
+      cert,
+      "-days",
+      "1",
+      "-subj",
+      "/CN=127.0.0.1",
+    ],
+    { stdio: "ignore" },
+  );
+  const server = createTlsServer({ key: readFileSync(key), cert: readFileSync(cert) }, (socket) => {
+    let buffer = "";
+    socket.on("error", () => undefined);
+    socket.write("* OK [CAPABILITY IMAP4rev1] ready\r\n");
+    socket.on("data", (chunk) => {
+      buffer += chunk.toString("utf8");
+      const lines = buffer.split("\r\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        const [tag, command] = line.split(" ");
+        socket.write(`${tag} ${command?.toUpperCase() === "LOGIN" ? reply : "OK done"}\r\n`);
+      }
+    });
+  });
+  await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("The IMAP server has no port.");
+  return { port: address.port, stop: () => server.close() };
+}
 
 function check(name: string, passed: boolean, detail: unknown = null): void {
   checks.push({ name, passed, detail });
@@ -7383,6 +7436,50 @@ try {
       adminDetect.status === 200 && field(adminDetect.body, "imap", "host") === "imap.gmail.com",
       summary(adminDetect),
     );
+    const refusedSignIn = async (reply: string) => {
+      const server = await startRefusingImapServer(root, reply);
+      try {
+        const imap = { host: "127.0.0.1", port: server.port, security: "tls" };
+        return await call("POST", EMAIL_ROUTES.addAccount, {
+          token: adaToken,
+          json: {
+            address: "imap-off@example.com",
+            name: "",
+            username: "imap-off@example.com",
+            password: "app-password-e2e",
+            imap,
+            smtp: imap,
+          },
+          ...email,
+        });
+      } finally {
+        server.stop();
+      }
+    };
+    const [imapOff, wrongPassword, eitherCause] = await Promise.all([
+      refusedSignIn(
+        "NO [ALERT] You are yet to enable IMAP for your account. Please contact your administrator (Failure)",
+      ),
+      refusedSignIn("NO [AUTHENTICATIONFAILED] Invalid credentials(Failure)"),
+      refusedSignIn("NO [AUTHENTICATIONFAILED] LOGIN invalid credentials or IMAP is disabled"),
+    ]);
+    check(
+      "a mailbox with IMAP off keeps the released error code and adds only a fixed reason",
+      imapOff.status === 200 &&
+        isDeepStrictEqual(imapOff.body, { ok: false, error: "auth", reason: EMAIL_IMAP_OFF_REASON }) &&
+        isDeepStrictEqual(wrongPassword.body, { ok: false, error: "auth" }),
+      [summary(imapOff), summary(wrongPassword)],
+    );
+    check(
+      "a reply that names wrong credentials or IMAP off does not say that IMAP is off",
+      isDeepStrictEqual(eitherCause.body, { ok: false, error: "auth" }),
+      summary(eitherCause),
+    );
+    check(
+      "a client accepts a refused mail account with no reason and with a reason that it does not know",
+      decodeRemoteEmailAccountResult({ ok: false, error: "auth" }).ok === false &&
+        decodeRemoteEmailAccountResult({ ok: false, error: "auth", reason: "from-a-newer-host" }).ok === false,
+    );
     const invalid = await Promise.all([
       call("POST", EMAIL_ROUTES.detect, { token: adaToken, json: { address: "not an address" }, ...email }),
       call("POST", EMAIL_ROUTES.list, { token: bobToken, json: {}, ...email }),
@@ -13309,6 +13406,49 @@ try {
         isDeepStrictEqual(cancelled.body, { tabs: [] }),
       summary(cancelled),
     );
+    const sitePrompt = { tabId: "tab-site", origin: "https://files.example.com", refused: false };
+    const cameraPrompt = { tabId: "tab-camera", origin: "http://192.168.1.20", refused: false };
+    const localHttp = {
+      capabilities: [BROWSER_HTTP_SIGN_IN_CAPABILITY, BROWSER_LOCAL_HTTP_SIGN_IN_CAPABILITY],
+      protocol: TEAM_PROTOCOL_V10,
+    };
+    const cameraSignIn = (body: Json | undefined) => {
+      const camera = list(body).find((tab) => field(tab, "id") === "tab-camera");
+      return camera === undefined ? "missing" : field(camera, "httpSignIn");
+    };
+    browserTabs = [
+      siteTab("tab-site", "https://files.example.com", false),
+      siteTab("tab-camera", "http://192.168.1.20", false),
+    ];
+    const oldState = await call("POST", BROWSER_HTTP_SIGN_IN_ROUTES.state, { token: bobToken, json: {}, ...v10 });
+    const newState = await call("POST", BROWSER_HTTP_SIGN_IN_ROUTES.state, { token: bobToken, json: {}, ...localHttp });
+    const oldTabs = await call("GET", TEAM_API_ROUTES.browser.tabs, { token: bobToken, ...v10 });
+    check(
+      "a client without browser-local-http-sign-in gets no http: prompt in the prompt or tab list; a client with it gets it",
+      isDeepStrictEqual(oldState.body, { tabs: [sitePrompt] }) &&
+        isDeepStrictEqual(newState.body, { tabs: [sitePrompt, cameraPrompt] }) &&
+        cameraSignIn(oldTabs.body) === undefined,
+      [summary(oldState), summary(newState), cameraSignIn(oldTabs.body)],
+    );
+    const localAnswersBefore = callsOf("answerHttpSignIn").length;
+    const oldAnswer = await call("POST", BROWSER_HTTP_SIGN_IN_ROUTES.answer, {
+      token: bobToken,
+      json: { tabId: "tab-camera", username: "bob", password: "e2e-password" },
+      ...v10,
+    });
+    const newAnswer = await call("POST", BROWSER_HTTP_SIGN_IN_ROUTES.answer, {
+      token: bobToken,
+      json: { tabId: "tab-camera", username: "bob", password: "e2e-password", origin: "http://192.168.1.20" },
+      ...localHttp,
+    });
+    check(
+      "a client without browser-local-http-sign-in cannot answer an http: prompt; a client with it answers with the origin",
+      errorIs(oldAnswer, 404, sourceText("error.backend.browserHttpSignInInactive")) &&
+        newAnswer.status === 200 &&
+        isDeepStrictEqual(newAnswer.body, { tabs: [sitePrompt] }) &&
+        isDeepStrictEqual(callsOf("answerHttpSignIn").slice(localAnswersBefore), [["tab-camera", "answer", 3, 12]]),
+      [summary(oldAnswer), summary(newAnswer)],
+    );
     browserTabs = savedTabs;
   }
 
@@ -13609,6 +13749,61 @@ try {
         signInOlder.status === 200 &&
         field(signInOlder.body, "hold") === undefined,
       [summary(restartOnly), summary(signInOlder)],
+    );
+    for (const workHold of [{ reason: "turn-limit" }, { reason: "agent-busy" }] as const) {
+      queueSnapshotHold = { agentId: "agent-ada", hold: workHold };
+      const work = await read(withHold);
+      const workDecoded =
+        work.status === 200 ? decodeTeamProtocolV8CurrentHttpResponse("GET", path, 200, work.body) : null;
+      const workless = await read(
+        teamCapabilityHeaders(TEAM_PROTOCOL_V10, capabilitiesWithout(QUEUE_HOLD_WORK_CAPABILITY)),
+      );
+      const workOlder = await read(undefined, TEAM_PROTOCOL_V9);
+      check(
+        `a client with queue-hold-work-v1 reads why the main chat queue waits (${workHold.reason}), and its decoder keeps it`,
+        CLIENT_CAPABILITIES.includes(QUEUE_HOLD_WORK_CAPABILITY) &&
+          work.status === 200 &&
+          isDeepStrictEqual(field(work.body, "hold"), workHold) &&
+          isQueueSnapshot(workDecoded) &&
+          isDeepStrictEqual(workDecoded.hold, workHold),
+        [summary(work), workDecoded],
+      );
+      check(
+        `a client without queue-hold-work-v1, and a protocol 9 client, do not get the ${workHold.reason} hold`,
+        workless.status === 200 &&
+          field(workless.body, "hold") === undefined &&
+          isDeepStrictEqual(field(workless.body, "deliveries"), field(work.body, "deliveries")) &&
+          workOlder.status === 200 &&
+          field(workOlder.body, "hold") === undefined,
+        [summary(workless), summary(workOlder)],
+      );
+    }
+    const workEvent = {
+      type: "queue-changed",
+      snapshot: { ...queueSnapshot("agent-ada"), hold: { reason: "server-busy" } },
+    } as const;
+    const workEventWith = encodeTeamProtocolV8BaseCurrentEvent(workEvent, {
+      queueHold: true,
+      queueHoldSignIn: true,
+      queueHoldWork: true,
+    });
+    const workEventWithout = encodeTeamProtocolV8BaseCurrentEvent(workEvent, {
+      queueHold: true,
+      queueHoldSignIn: true,
+    });
+    const decodedWorkEvent = workEventWith ? decodeTeamProtocolV8BaseCurrentEvent(JSON.parse(workEventWith)) : null;
+    const decodedWorkEventWithout = workEventWithout
+      ? decodeTeamProtocolV8BaseCurrentEvent(JSON.parse(workEventWithout))
+      : null;
+    check(
+      "a queue-changed event keeps the main chat work hold only for a client with queue-hold-work-v1",
+      decodedWorkEvent?.kind === "known" &&
+        decodedWorkEvent.event.type === "queue-changed" &&
+        isDeepStrictEqual(decodedWorkEvent.event.snapshot.hold, { reason: "server-busy" }) &&
+        decodedWorkEventWithout?.kind === "known" &&
+        decodedWorkEventWithout.event.type === "queue-changed" &&
+        decodedWorkEventWithout.event.snapshot.hold === undefined,
+      [workEventWith, workEventWithout],
     );
     queueSnapshotHold = null;
   }
@@ -21660,6 +21855,8 @@ try {
       "WhatsApp failure notices require protocol 10, the capability and an administrator",
       JSON.stringify(compatibility.body).includes(WHATSAPP_FAILURE_NOTICES_CAPABILITY) &&
         !JSON.stringify(older.body).includes(WHATSAPP_FAILURE_NOTICES_CAPABILITY) &&
+        JSON.stringify(compatibility.body).includes(WHATSAPP_NOTICE_LANGUAGE_CAPABILITY) &&
+        !JSON.stringify(older.body).includes(WHATSAPP_NOTICE_LANGUAGE_CAPABILITY) &&
         errorIs(unsupported, 400, sourceText("error.team.connectorsUnsupported")) &&
         errorIs(memberList, 403, sourceText("error.team.adminRequired")) &&
         errorIs(memberUpdate, 403, sourceText("error.team.adminRequired")),
@@ -21673,8 +21870,15 @@ try {
     assert.deepEqual((await read()).numbers[0]?.failureNotices, DEFAULT_WHATSAPP_FAILURE_NOTICES);
     assert.ok(!calls.some((entry) => entry.method === "whatsapp.setFailureNotices"));
     const saved = await call("POST", update, { ...admin, json: updateCodec.request(input) });
+    const withScope = await call("POST", list, {
+      ...admin,
+      capabilities: [WHATSAPP_FAILURE_NOTICES_CAPABILITY, WHATSAPP_NOTICE_LANGUAGE_CAPABILITY],
+      json: {},
+    });
+    assert.deepEqual(decodeHostWhatsAppFailureNotices(withScope.body), await read());
     const { reply: overview, plain } = await releasedWhatsAppOverview();
     assert.ok(!JSON.stringify(overview.body).includes("failureNotices"));
+    assert.ok(!JSON.stringify(overview.body).includes("noticeLanguageForAll"));
     const settings = await read();
     const merged = withWhatsAppSettings(plain, null, null, null, null, settings);
     assert.deepEqual(merged.accounts[0]?.failureNotices, notices);

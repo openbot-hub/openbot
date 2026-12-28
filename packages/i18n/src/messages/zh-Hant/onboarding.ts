@@ -115,6 +115,8 @@ export const messages = {
   "onboarding.server.label": "選擇此伺服器的 AI 供應商",
   "onboarding.server.hint": "登入資訊保留在此伺服器上。",
   "onboarding.server.continue": "下一步",
+  "onboarding.server.saveFailed": "OpenBot 無法儲存 {server} 的 AI 供應商。",
+  "onboarding.server.saveFailedHint": "請在「伺服器設定 > 供應商」中選擇。",
   "onboarding.chat.title": "你好，我是 OpenBot。",
   "onboarding.chat.plan": "你已經在為其中某一項付費嗎？",
   "onboarding.chat.plans.free": "沒有，免費開始",

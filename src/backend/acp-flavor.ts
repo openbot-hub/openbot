@@ -16,7 +16,7 @@ import { NETWORK_FAILURE_TEXT } from "./acp-sign-in";
 import type { GeneratedMediaKind } from "./agent/image-generation";
 import { PLAN_APPROVE, PLAN_STOP, PLAN_UNANSWERED, planApprovalQuestion } from "./agent/plan-approval";
 import type { PlanUpdateStep } from "./agent/plan-updates";
-import { isSpentBalanceDiagnostic, isUsageLimitDiagnostic } from "./agent/provider-diagnostics";
+import { GOOGLE_TIMED_QUOTA, isSpentBalanceDiagnostic, isUsageLimitDiagnostic } from "./agent/provider-diagnostics";
 import { reportsMissingKimiGitBash } from "./agent-client";
 import { copilotReadPaths } from "./copilot-path-request";
 import {
@@ -211,6 +211,7 @@ export interface AcpFlavor {
   closeKeepsSession?: true;
   probeCloseDelayMs?: number;
   sessionFiles?(argv: readonly string[], sessionId: string): readonly string[];
+  sessionLastStep?(argv: readonly string[], sessionId: string): string | null | undefined;
   sessionDeleteCommand?: {
     argv(agentArgv: readonly string[], sessionId: string): readonly string[] | null;
     busy: RegExp;
@@ -223,6 +224,7 @@ export interface AcpFlavor {
   modelHearsAudio?(modelId: string): boolean;
   sessionProcesses?: true;
   modelsLoadWithSession?: true;
+  listFixedAtStart?: true;
   sessionProcessesBefore?: string;
   estimatedContext?: { readonly agentBefore: string; readonly windowTokens: number };
   computerUseSessionProcesses?: true;
@@ -318,7 +320,7 @@ export interface AcpFlavor {
   trustFolder?(cwd: string, env: NodeJS.ProcessEnv): void;
   mcpToolCallLimitMs?: number;
   ignoresMcpProgress?: true;
-  mcpResourceLinksAsText?: true;
+  mcpResultsAsText?: true;
   mcpToolsFixedAtStart?: true;
   catalogAsMcpTools?: true;
   toolCallRunsHiddenMcpTools?: true;
@@ -1123,8 +1125,27 @@ const CUSTOM_NO_WORK_NOTICES: readonly { text: RegExp; causeCode: CauseCode }[] 
   },
 ];
 
+const WARNING_LINE =
+  /^\u26A0\uFE0F? (?:Agent execution error: )?(?:[^\n]*?RESOURCE_EXHAUSTED \(code 429\): )?([^\n]+)$/u;
+
+const HEADED_QUOTA = /^(?:\u26A0\uFE0F? )?Usage Limit Reached\n\n([^\n]*\bquota\b[^\n]*)$/u;
+
+function googleQuotaNotice(reply: string): string | null {
+  const headed = HEADED_QUOTA.exec(reply)?.[1];
+  if (headed !== undefined) return headed;
+  const detail = WARNING_LINE.exec(reply)?.[1];
+  return detail !== undefined && GOOGLE_TIMED_QUOTA.exec(detail)?.index === 0 ? detail : null;
+}
+
 const customReportedFailure: NonNullable<AcpFlavor["failureFromReply"]> = (answer, _response, redact) => {
   const reply = answer.trim();
+  const quota = googleQuotaNotice(reply);
+  if (quota !== null) {
+    const key = GOOGLE_TIMED_QUOTA.test(quota)
+      ? "error.provider.antigravityQuotaLocked"
+      : "error.provider.antigravityQuotaReached";
+    return { causeCode: "usage_limit", message: sourceText(key, { detail: shownFailureDetail(redact(quota)) }) };
+  }
   const notice = CUSTOM_NO_WORK_NOTICES.find(({ text }) => text.test(reply));
   return notice ? { causeCode: notice.causeCode, message: shownFailureDetail(redact(reply)) } : null;
 };

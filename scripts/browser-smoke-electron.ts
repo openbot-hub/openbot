@@ -37,6 +37,7 @@ import { answerSiteData, runSiteDataRestartScenario, runSiteDataScenario } from 
 import { waitForPresentedFrame } from "./browser-smoke-frames";
 import { SECRET_PARTS, SKIP_TASK_SCENARIOS_FLAG, type TaskScenario } from "./browser-smoke-tasks";
 import { parseBrowserToolText } from "./browser-snapshot-text";
+import { runUndrawnCaptureScenario } from "./browser-undrawn-capture";
 import { writeJsonReport } from "./electron-fixture";
 
 let cachedPageVersion = 1;
@@ -812,6 +813,7 @@ const SCENARIOS = [
   "late-draw",
   "upload-quota",
   "site-data",
+  "undrawn-capture",
   "tab-sound",
   "styled-radio",
   "screenshot-format",
@@ -948,6 +950,8 @@ async function main(): Promise<void> {
         } else if (scenario === "site-data") {
           await runSiteDataScenario(browser, origin);
           await runSiteDataRestartScenario(origin, temporaryRoot);
+        } else if (scenario === "undrawn-capture") {
+          await runUndrawnCaptureScenario(browser, origin);
         } else if (scenario === "tab-sound") {
           await runTabSoundScenario(browser, origin, window);
         } else if (scenario === "no-scripts") {
@@ -998,6 +1002,7 @@ async function main(): Promise<void> {
     await runUnlessTask("late-draw", () => runLateDrawScenario(browser, origin));
     await runUnlessTask("screenshot-format", () => runScreenshotFormatScenario(browser, origin, temporaryRoot));
     await runUnlessTask("site-data", () => runSiteDataScenario(browser, origin));
+    await runUnlessTask("undrawn-capture", () => runUndrawnCaptureScenario(browser, origin));
     const documentChangedTabs: string[] = [];
     const retainedDocumentChanges: Array<{ tabId: string; documentIds: ReadonlySet<string> }> = [];
     browser.onDocumentChanged((tabId, documentIds) => {

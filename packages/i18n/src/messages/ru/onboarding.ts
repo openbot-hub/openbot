@@ -120,6 +120,8 @@ export const messages = {
   "onboarding.server.label": "Выберите ИИ-провайдера для этого сервера",
   "onboarding.server.hint": "Сеанс сохраняется на этом сервере.",
   "onboarding.server.continue": "Далее",
+  "onboarding.server.saveFailed": "OpenBot не удалось сохранить провайдера ИИ для {server}.",
+  "onboarding.server.saveFailedHint": "Выберите его в разделе Настройки сервера → Провайдеры.",
   "onboarding.chat.title": "Привет, я OpenBot.",
   "onboarding.chat.plan": "Вы уже платите за что-то из этого?",
   "onboarding.chat.plans.free": "Нет, начать бесплатно",

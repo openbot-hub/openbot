@@ -1927,6 +1927,7 @@ export class ChannelStore {
       (db) => {
         this.#forgetCounts(channelId);
         this.#forgetWork(channelId);
+        this.#completedMessageChanges.delete(channelId);
         this.#unreadableChannels.delete(channelId);
         this.#validatedMessages.delete(channelId);
         this.#replaceMemberFolders(db, channelId, null);

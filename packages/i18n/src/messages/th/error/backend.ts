@@ -286,6 +286,9 @@ export const messages = {
   "error.backend.routineFlowLinkLimit": "งานประจำหนึ่งมีการเชื่อมต่อได้ไม่เกิน {limit} รายการ",
   "error.backend.agentWaitLimit": "เอเจนต์นี้มีการรอที่เปิดอยู่แล้ว {count} รายการ ปิดการรอด้วย openbot.close_wait ก่อนเปิดรายการใหม่",
   "error.backend.agentWaitGone": "การรอนี้ไม่ได้เปิดอยู่ เอเจนต์ปิดไปแล้ว หรือมีคนยกเลิก",
+  "error.backend.agentWaitOtherAgent":
+    "การรอนี้เปิดอยู่ แต่เป็นของเอเจนต์อื่น หากต้องการปิด ให้เรียก openbot.close_wait อีกครั้งพร้อม agentId {agentId}",
+  "error.backend.agentWaitUnknown": "ไม่มีการรอที่เปิดอยู่ที่มี id นี้ การรอปิดไปแล้ว หรือ id ไม่ถูกต้อง ผลลัพธ์แสดงการรอที่เปิดอยู่",
   "error.backend.agentWaitNoRequest": "การรอต้องมีข้อความเพื่อทำต่อ รอบนี้ไม่มีข้อความ",
   "error.backend.agentWaitOwnChatOnly": "เปิดการรอในแชทของคุณเองหรือในเธรดย่อย ช่องหรือบทสนทนาในแอปส่งข้อความรอไม่ได้",
   "error.backend.agentWaitNoteRequired": "ใส่โน้ตสั้น ๆ ที่บอกว่ารอเพื่ออะไร",
@@ -322,6 +325,11 @@ export const messages = {
     "เซิร์ฟเวอร์ลงชื่อเข้าใช้ไม่ยอมรับ OpenBot ตอนทำการลงชื่อเข้าใช้ให้เสร็จ ลงชื่อเข้าใช้อีกครั้ง: OpenBot จะลงทะเบียนกับเซิร์ฟเวอร์ใหม่",
   "error.backend.googleSignInNeedsAccount": "ลงชื่อเข้าใช้บัญชี OpenBot ก่อน OpenBot ต้องใช้บัญชีนี้เพื่อลงชื่อเข้าใช้ Google ให้เสร็จ",
   "error.backend.googleSignInUnavailable": "OpenBot ลงชื่อเข้าใช้ Google ไม่สำเร็จ ลองอีกครั้งภายหลัง",
+  "error.backend.googleSignInHostRemoved":
+    "OpenBot นี้ถูกนำออกจากบัญชีของคุณแล้ว จึงลงชื่อเข้าใช้ Google ไม่ได้ เชื่อมต่ออีกครั้งเพื่อดำเนินการต่อ",
+  "error.backend.googleSignInOtherAccount": "OpenBot นี้เป็นของบัญชี OpenBot อื่น ลงชื่อเข้าใช้ด้วยบัญชีนั้นเพื่อเชื่อมต่อแอป Google",
+  "error.backend.googleSignInServerDeleted":
+    "เซิร์ฟเวอร์ในเครื่องบนคอมพิวเตอร์นี้ถูกลบแล้ว จึงลงชื่อเข้าใช้ Google ไม่ได้ กู้คืนเซิร์ฟเวอร์เพื่อดำเนินการต่อ",
   "error.backend.googleMcpDailyLimit": "{service} ใช้ถึงขีดจำกัดของ OpenBot สำหรับบัญชี Google นี้แล้ววันนี้ ใช้ได้อีกครั้งพรุ่งนี้",
   "error.backend.googleMcpLimited": "Google จำกัดการใช้ {service} ชั่วคราว ลองอีกครั้งภายหลัง",
   "error.backend.googleAppsLimitReached":

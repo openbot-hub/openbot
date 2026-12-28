@@ -40,6 +40,7 @@ import type {
   StudioCaptureArea,
   StudioHistoryInput,
   StudioHistoryResult,
+  StudioRemoteExportInput,
   StudioShareInput,
   StudioShareResult,
 } from "./game-studio";
@@ -436,7 +437,9 @@ import type {
 import type {
   BrowserTakeoverPage,
   DynamicIslandAction,
+  DynamicIslandDragPhase,
   DynamicIslandGeometry,
+  DynamicIslandLayout,
   DynamicIslandPreference,
   DynamicIslandPresentation,
   DynamicIslandPublishWake,
@@ -1170,6 +1173,9 @@ export const IPC_ENDPOINTS = {
     engine: request<undefined, GameEngineStatus>()("game-studio:engine"),
     build: request<{ agentId: string }, void>()("game-studio:build"),
     saveApp: request<{ agentId: string }, SaveGameAppResult>()("game-studio:save-app"),
+    exportWeb: request<{ agentId: string }, SaveGameAppResult>()("game-studio:export-web"),
+    exportRemoteWeb: request<StudioRemoteExportInput, SaveGameAppResult>()("game-studio:export-remote-web"),
+    openExport: request<{ agentId: string }, void>()("game-studio:open-export"),
     engineStatus: event<GameEngineStatus>()("game-studio:engine-status"),
     openWindow: request<ChatWindowTarget, void>()("game-studio:open-window"),
     closeWindow: request<ChatWindowTarget, void>()("game-studio:close-window"),
@@ -1188,6 +1194,8 @@ export const IPC_ENDPOINTS = {
     presentation: event<DynamicIslandPresentation>()("dynamic-island:presentation"),
     preference: event<DynamicIslandPreference>()("dynamic-island:preference"),
     geometry: event<DynamicIslandGeometry>()("dynamic-island:geometry"),
+    getLayout: request<undefined, DynamicIslandLayout>()("dynamic-island:get-layout"),
+    layout: event<DynamicIslandLayout>()("dynamic-island:layout"),
     getBuiltInDisplayGeometry: request<undefined, DynamicIslandGeometry>()(
       "dynamic-island:get-built-in-display-geometry",
     ),
@@ -1197,6 +1205,7 @@ export const IPC_ENDPOINTS = {
     openBrowserTakeover: request<BrowserTakeoverPage, void>()("dynamic-island:open-browser-takeover"),
     setInteractive: request<SetDynamicIslandInteractiveInput, void>()("dynamic-island:set-interactive"),
     setInputRegion: request<AgentDockInputRect[], void>()("dynamic-island:set-input-region"),
+    drag: request<DynamicIslandDragPhase, void>()("dynamic-island:drag"),
     setXWayland: request<SetAgentDockXWaylandInput, void>()("dynamic-island:set-xwayland"),
   },
   browserDock: {

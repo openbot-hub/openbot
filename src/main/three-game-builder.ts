@@ -8,6 +8,7 @@ import { GameBuildFailed, type GameBuildHost, type GameProject } from "../backen
 import { writeFileAtomically } from "../backend/atomic-json-file";
 import { isFullDisk } from "./game-engine";
 import { type GameSource, gameSources, readTextFile } from "./game-sources";
+import { exportGameWeb } from "./game-web-export";
 
 const PAGE_START = "<script data-openbot-three>";
 const SCRIPT_ADDRESS = /(<script\b[^>]*\bsrc\s*=\s*)(?:"([^"]+)"|'([^']+)')/giu;
@@ -104,5 +105,12 @@ export function threeGameBuild(libraryPath: string): GameBuildHost["build"] {
 }
 
 export function threeGameHost(libraryPath: string): GameBuildHost {
-  return { godot: false, ready: () => true, prepare: () => Effect.void, build: threeGameBuild(libraryPath) };
+  const build = threeGameBuild(libraryPath);
+  return {
+    godot: false,
+    ready: () => true,
+    prepare: () => Effect.void,
+    build,
+    exportWeb: (project, title, folder) => exportGameWeb(build, project, title, folder),
+  };
 }

@@ -115,6 +115,8 @@ export const messages = {
   "onboarding.server.label": "בחירת ספק הבינה המלאכותית של השרת הזה",
   "onboarding.server.hint": "הכניסה נשמרת בשרת הזה.",
   "onboarding.server.continue": "המשך",
+  "onboarding.server.saveFailed": "OpenBot לא הצליח לשמור את ספק ה-AI של {server}.",
+  "onboarding.server.saveFailedHint": "אפשר לבחור אותו בהגדרות השרת ← ספקים.",
   "onboarding.chat.title": "שלום, אני OpenBot.",
   "onboarding.chat.plan": "יש לך כבר מינוי בתשלום לאחד מאלה?",
   "onboarding.chat.plans.free": "לא, להתחיל בחינם",

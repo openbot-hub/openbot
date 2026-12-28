@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, open, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { AVATAR_IMAGE_LIMITS } from "@openbot/contracts/input-limits";
 import {
@@ -24,6 +23,7 @@ import { Deferred, Effect, Exit, Result } from "effect";
 import type { AgentService } from "../backend/agent-service";
 import type { ChannelService } from "../backend/channel-service";
 import { runCauseEffect } from "../backend/effect-boundary";
+import { fsPromisesWithoutAsarArchives } from "../backend/fs-without-asar-archives";
 import { diskSpace } from "../backend/storage-usage";
 import {
   type ArchiveEntry,
@@ -49,6 +49,8 @@ import { type ArchiveOperationError, archiveCall, archiveFailure, archiveSync } 
 import type { LocalSkillLibrary } from "./local-skill-library";
 import type { SkillMarketplaceFailure } from "./skill-marketplace-service";
 import { validTimezone } from "./valid-timezone";
+
+const { mkdir, open, rm, writeFile } = fsPromisesWithoutAsarArchives;
 
 const SKILL_STAGING = ".openbot/import-skills";
 const IMPORTED_FILES = "imported";

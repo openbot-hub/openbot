@@ -113,6 +113,7 @@ export interface BrowserHostTab {
     | { origin: string; submitted: boolean; replaced: boolean; running: boolean; pageAlerts: string[] }
     | undefined;
   httpSignIn?: BrowserHttpSignInPrompt | undefined;
+  insecureHttpSignIn?: true | undefined;
   mainFrameRequestUrl?: string | undefined;
   httpSignInAnswer?: (BrowserHttpSignInRealm & { username: string; password: string }) | undefined;
   elementNotes?: BrowserHostElementNotes | undefined;

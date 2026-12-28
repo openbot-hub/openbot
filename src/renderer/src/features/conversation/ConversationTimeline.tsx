@@ -2043,6 +2043,14 @@ export function ConversationTimeline() {
                                 : undefined
                             }
                             onOpenQuote={openQuote}
+                            onQuote={
+                              channel?.readOnly()
+                                ? undefined
+                                : (text) => {
+                                    const currentMessage = message();
+                                    if (currentMessage) quoteSelection(currentMessage.id, text);
+                                  }
+                            }
                             onOpenTag={openTaggedReference}
                             onDownload={(attachment) => attachmentAction(attachment, "download")}
                             mediaSource={runtime.attachmentMedia}

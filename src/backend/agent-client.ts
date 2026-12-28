@@ -53,7 +53,15 @@ export interface CommandWaitResult {
 
 export type CommandWaitTarget = { readonly newCommands: number } | { readonly sessionIds: readonly string[] };
 
-export type ThreadMcpTools = readonly string[] | "loaded" | "pending" | "unreadable";
+export type ThreadMcpTools =
+  | readonly string[]
+  | "loaded"
+  | "starting"
+  | "retrying"
+  | "failed"
+  | "off"
+  | "pending"
+  | "unreadable";
 
 export interface UnsentPrompt {
   readonly handoff: string | undefined;
@@ -126,6 +134,7 @@ export interface AgentClient {
   runsTurn?(externalThreadId: string, turnId: string): boolean;
   turnSilence?(externalThreadId: string, turnId: string): TurnSilence | null;
   unsentPrompt?(externalThreadId: string): UnsentPrompt | null;
+  failedStartWasUnsent?(externalThreadId: string): boolean;
   runsTypedCommand?(externalThreadId: string, text: string): Effect.Effect<boolean>;
   blockedThreads?(): ReadonlySet<string>;
   mustResume?(externalThreadId: string): boolean;
@@ -340,13 +349,23 @@ export function unsupportedKernelReason(
 
 const EXIT_DETAIL_LIMIT = 300;
 
+interface ProcessExitErrorOptions extends ErrorOptions {
+  readonly unshownOutput?: string | null;
+}
+
 export class AgentProcessExitError extends Error {
   readonly #detail: string | null;
+  readonly #unshownOutput: string | null;
 
-  constructor(message: string, detail: string | null = null, options?: ErrorOptions) {
+  constructor(message: string, detail: string | null = null, options?: ProcessExitErrorOptions) {
     super(message, options);
     this.name = "AgentProcessExitError";
     this.#detail = detail;
+    this.#unshownOutput = options?.unshownOutput ?? null;
+  }
+
+  unshownOutput(redact: (text: string) => string): string | null {
+    return this.#unshownOutput ? redact(this.#unshownOutput) || null : null;
   }
 
   shownDetail(redact: (text: string) => string): string | null {
@@ -378,7 +397,8 @@ export function reportsMissingKimiGitBash(output: string): boolean {
 }
 
 export function knownProcessExitText(error: AgentProcessExitError, redact: (text: string) => string): string | null {
-  const detailed = error.withDetail(redact).message;
+  const unshown = error.unshownOutput(redact)?.slice(0, EXIT_DETAIL_LIMIT) ?? "";
+  const detailed = `${error.withDetail(redact).message} ${unshown}`;
   if (OPENCODE_NEWER_DATABASE.test(detailed)) return sourceText("error.provider.opencodeDatabaseNewer");
   if (CODEX_STATE_BUSY.test(detailed)) return sourceText("error.provider.codexStateBusy");
   if (GROK_DEFAULT_MODEL_NOT_ALLOWED.test(detailed)) return sourceText("error.provider.grokDefaultModelNotAllowed");

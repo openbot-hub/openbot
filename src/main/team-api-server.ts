@@ -352,7 +352,6 @@ import {
   EMAIL_LINKS_CAPABILITY,
   EMAIL_MULTI_ACCOUNT_CAPABILITY,
   EMAIL_ORDER_CAPABILITY,
-  EMAIL_SEND_REFUSALS_CAPABILITY,
   EMAIL_SENT_RECIPIENT_CAPABILITY,
   EMAIL_SIGNATURE_CARDS_CAPABILITY,
   EMAIL_SUGGEST_CAPABILITY,
@@ -469,7 +468,11 @@ import { PROVIDER_USE_CAPABILITY } from "@openbot/contracts/team-protocol/provid
 import { PROVIDERS_V8_CAPABILITY } from "@openbot/contracts/team-protocol/providers-v8";
 import { PUSH_NOTIFICATION_VOICE_CALL_CAPABILITY } from "@openbot/contracts/team-protocol/push-notification-voice-call-v1";
 import { PUSH_NOTIFICATION_WORKFLOWS_CAPABILITY } from "@openbot/contracts/team-protocol/push-notification-workflows-v1";
-import { QUEUE_HOLD_CAPABILITY, QUEUE_HOLD_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/queue-hold-v1";
+import {
+  QUEUE_HOLD_CAPABILITY,
+  QUEUE_HOLD_SIGN_IN_CAPABILITY,
+  QUEUE_HOLD_WORK_CAPABILITY,
+} from "@openbot/contracts/team-protocol/queue-hold-v1";
 import { QUEUE_WELCOME_CAPABILITY } from "@openbot/contracts/team-protocol/queue-welcome-v1";
 import { TEAM_REASONING_EFFORTS_CAPABILITY } from "@openbot/contracts/team-protocol/reasoning-efforts-v1";
 import {
@@ -609,7 +612,10 @@ import {
 import { VOICE_TRANSCRIPTION_CAPABILITY } from "@openbot/contracts/team-protocol/voice-transcription-v1";
 import { WATCH_RELAY_TEAM_CAPABILITY } from "@openbot/contracts/team-protocol/watch-relay-v1";
 import { WHATSAPP_AGENT_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-agent-connector-v1";
-import { WHATSAPP_FAILURE_NOTICES_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
+import {
+  WHATSAPP_FAILURE_NOTICES_CAPABILITY,
+  WHATSAPP_NOTICE_LANGUAGE_CAPABILITY,
+} from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-read-only-v1";
 import { WHATSAPP_UNLINK_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-unlink-v1";
 import { WORK_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/work-recovery-v1";
@@ -743,7 +749,13 @@ import { routeAttentionQueue } from "./team-api/route-attention-queue";
 import { routeBackgroundCompaction } from "./team-api/route-background-compaction";
 import { routeBackgroundProcesses } from "./team-api/route-background-processes";
 import { routeBitwardenConnector } from "./team-api/route-bitwarden-connector";
-import { hiddenTabTest, routeBrowser, teamBrowserTabs, visibleControlState } from "./team-api/route-browser";
+import {
+  hiddenTabTest,
+  routeBrowser,
+  teamBrowserTabs,
+  teamHttpSignInPrompts,
+  visibleControlState,
+} from "./team-api/route-browser";
 import { routeBrowserProfiles } from "./team-api/route-browser-profiles";
 import { routeBrowserProxies } from "./team-api/route-browser-proxies";
 import { routeBrowsingMemory } from "./team-api/route-browsing-memory";
@@ -1190,7 +1202,11 @@ export class TeamApiServer {
         ]),
       channelHiddenAgentIds: (member) => this.hiddenAgentIds(TEAM_PROTOCOL_V10, TEAM_WATCH_CAPABILITIES, member),
       openSession: (input) => store.openRemoteSession(input),
-      closeSession: (sessionId) => store.closeRemoteSession(sessionId),
+      closeSession: (sessionId) => {
+        this.#sessionUse.delete(sessionId);
+        this.#sessionFocus.delete(sessionId);
+        store.closeRemoteSession(sessionId);
+      },
     };
   }
 
@@ -1441,6 +1457,7 @@ export class TeamApiServer {
     const client = sentClient ?? (sessionId ? this.#sessionUse.get(sessionId)?.client : undefined);
     this.#options.onMemberUse?.(memberId, client);
     if (!sessionId) return;
+    this.#sessionUse.delete(sessionId);
     this.#sessionUse.set(sessionId, { memberId, at: now, client });
     pruneSessions(this.#sessionUse, now);
   }
@@ -1460,6 +1477,7 @@ export class TeamApiServer {
     const previous = this.#sessionFocus.get(sessionId);
     const start = previous && now - previous.at <= FOCUS_GAP_MS ? previous.since : now;
     const since = Math.max(start, this.#sessionUse.get(sessionId)?.at ?? 0);
+    this.#sessionFocus.delete(sessionId);
     this.#sessionFocus.set(sessionId, { since, at: now });
     pruneSessions(this.#sessionFocus, now);
     if (now - since < FOCUS_USE_LIMIT_MS) this.#lastClientUseAt = now;
@@ -1499,6 +1517,10 @@ export class TeamApiServer {
       for (const hub of waiting) if (!waits(hub)) hub.sessionEnded(sessionId);
       if (waiting.some(waits)) continue;
       this.#clientReconnects.delete(sessionId);
+      if (!signedIn && !dropped) {
+        this.#sessionUse.delete(sessionId);
+        this.#sessionFocus.delete(sessionId);
+      }
     }
   }
 
@@ -2588,6 +2610,7 @@ export class TeamApiServer {
         agentSetupGuide: capabilities.has(AGENT_SETUP_GUIDE_CAPABILITY),
         queueHold: capabilities.has(QUEUE_HOLD_CAPABILITY),
         queueHoldSignIn: capabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY),
+        queueHoldWork: capabilities.has(QUEUE_HOLD_WORK_CAPABILITY),
         queueWelcome: capabilities.has(QUEUE_WELCOME_CAPABILITY),
         errorLink: capabilities.has(AGENT_ERROR_LINK_CAPABILITY),
         turnRetry: capabilities.has(AGENT_TURN_RETRY_CAPABILITY),
@@ -3254,8 +3277,8 @@ export class TeamApiServer {
       return tabs ? { ...event, tabs } : event;
     }
     if (event.type === "browser-http-sign-in-changed") {
-      const tabs = this.#shownTabRows(connection, event.tabs, access);
-      return tabs ? { ...event, tabs } : event;
+      const visible = teamHttpSignInPrompts(event.tabs, connection.capabilities);
+      return { ...event, tabs: this.#shownTabRows(connection, visible, access) ?? visible };
     }
     if (event.type === "browser-control-changed") {
       const tabIds = event.state.sessions.flatMap((session) => (session.tabId === null ? [] : [session.tabId]));
@@ -3891,6 +3914,7 @@ export class TeamApiServer {
       agentSetupGuide: route.capabilities.has(AGENT_SETUP_GUIDE_CAPABILITY),
       queueHold: route.capabilities.has(QUEUE_HOLD_CAPABILITY),
       queueHoldSignIn: route.capabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY),
+      queueHoldWork: route.capabilities.has(QUEUE_HOLD_WORK_CAPABILITY),
       queueWelcome: route.capabilities.has(QUEUE_WELCOME_CAPABILITY),
     };
     const projected = Boolean(
@@ -4424,6 +4448,7 @@ export class TeamApiServer {
         if (capability === WHATSAPP_WORKING_MESSAGE_CAPABILITY) return this.#options.connectors !== undefined;
         if (capability === WHATSAPP_STATUS_REACTIONS_CAPABILITY) return this.#options.connectors !== undefined;
         if (capability === WHATSAPP_FAILURE_NOTICES_CAPABILITY) return this.#options.connectors !== undefined;
+        if (capability === WHATSAPP_NOTICE_LANGUAGE_CAPABILITY) return this.#options.connectors !== undefined;
         if (capability === WHATSAPP_READ_ONLY_CAPABILITY) return this.#options.connectors !== undefined;
         if (capability === WHATSAPP_AGENT_CONNECTOR_CAPABILITY) return this.#options.connectors !== undefined;
         if (capability === ONEPASSWORD_CONNECTOR_CAPABILITY) return this.#options.onePasswordConnector !== undefined;
@@ -4695,8 +4720,7 @@ export class TeamApiServer {
           capability === EMAIL_TEMPLATES_CAPABILITY ||
           capability === EMAIL_SIGNATURE_CARDS_CAPABILITY ||
           capability === EMAIL_DOMAIN_RULES_CAPABILITY ||
-          capability === EMAIL_LINKS_CAPABILITY ||
-          capability === EMAIL_SEND_REFUSALS_CAPABILITY
+          capability === EMAIL_LINKS_CAPABILITY
         )
           return this.#options.email !== undefined;
         if (capability === WORKFLOWS_GITHUB_CAPABILITY) return this.#options.workflows?.github !== undefined;
@@ -4872,6 +4896,10 @@ function requestClientKind(request: IncomingMessage): TeamClientUseKind {
 function pruneSessions(sessions: Map<string, { at: number }>, now: number): void {
   if (sessions.size <= SESSION_USE_LIMIT) return;
   for (const [sessionId, use] of sessions) if (now - use.at > SESSION_USE_MAX_AGE_MS) sessions.delete(sessionId);
+  for (const sessionId of sessions.keys()) {
+    if (sessions.size <= SESSION_USE_LIMIT) return;
+    sessions.delete(sessionId);
+  }
 }
 
 function forgetOldestOverLimit(values: Set<string>, limit: number): void {
@@ -5091,6 +5119,7 @@ const EVENT_ENCODING_CAPABILITIES = [
   TEAMMATE_THREADS_CAPABILITY,
   QUEUE_HOLD_CAPABILITY,
   QUEUE_HOLD_SIGN_IN_CAPABILITY,
+  QUEUE_HOLD_WORK_CAPABILITY,
   QUEUE_WELCOME_CAPABILITY,
   AGENT_ERROR_LINK_CAPABILITY,
   TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY,

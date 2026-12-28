@@ -286,6 +286,9 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "此智慧體已有 {count} 個未結束的等待。請先用 openbot.close_wait 關閉一個等待，再開啟新的。",
   "error.backend.agentWaitGone": "該等待未開啟。助手已將其關閉，或有人取消了它。",
+  "error.backend.agentWaitOtherAgent":
+    "該等待仍未結束，但屬於另一個助手。要關閉它，請使用 agentId {agentId} 再次呼叫 openbot.close_wait。",
+  "error.backend.agentWaitUnknown": "沒有使用此 ID 的未結束等待。該等待已關閉，或 ID 有誤。結果中列出了未結束的等待。",
   "error.backend.agentWaitNoRequest": "等待需要一條訊息才能繼續。這一輪沒有訊息。",
   "error.backend.agentWaitOwnChatOnly": "請在自己的對話或側邊執行緒中開啟等待。頻道或訊息對話無法等待。",
   "error.backend.agentWaitNoteRequired": "請寫一條簡短的備註，說明該等待的用途。",
@@ -322,6 +325,11 @@ export const messages = {
     "完成登入時，登入伺服器未接受 OpenBot。請重新登入，OpenBot 會重新向伺服器註冊。",
   "error.backend.googleSignInNeedsAccount": "請先登入你的 OpenBot 帳戶。OpenBot 需要它來完成 Google 登入。",
   "error.backend.googleSignInUnavailable": "OpenBot 無法完成 Google 登入。請稍後重試。",
+  "error.backend.googleSignInHostRemoved":
+    "本 OpenBot 已從你的帳戶中移除，因此無法完成 Google 登入。請重新連線以繼續。",
+  "error.backend.googleSignInOtherAccount": "本 OpenBot 屬於另一個 OpenBot 帳戶。請使用該帳戶登入以連線 Google 應用。",
+  "error.backend.googleSignInServerDeleted":
+    "這台電腦上的本機伺服器已被刪除，因此無法完成 Google 登入。請恢復該伺服器以繼續。",
   "error.backend.googleMcpDailyLimit": "{service} 已達到此 Google 帳號今天的 OpenBot 限額。明天即可再次使用。",
   "error.backend.googleMcpLimited": "Google 暫時限制了 {service} 的使用。請稍後重試。",
   "error.backend.googleAppsLimitReached":

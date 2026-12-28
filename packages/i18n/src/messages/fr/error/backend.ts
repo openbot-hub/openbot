@@ -351,6 +351,10 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "Cet agent a déjà {count} attentes ouvertes. Fermez une attente avec openbot.close_wait avant d’en ouvrir une autre.",
   "error.backend.agentWaitGone": "Cette attente n’est pas ouverte. L’agent l’a fermée, ou quelqu’un l’a annulée.",
+  "error.backend.agentWaitOtherAgent":
+    "Cette attente est ouverte, mais elle appartient à un autre agent. Pour la fermer, appelez de nouveau openbot.close_wait avec agentId {agentId}.",
+  "error.backend.agentWaitUnknown":
+    "Aucune attente ouverte n’a cet identifiant. L’attente est déjà fermée, ou l’identifiant est incorrect. Le résultat contient les attentes ouvertes.",
   "error.backend.agentWaitNoRequest": "Une attente a besoin d’un message pour continuer. Ce tour n’a pas de message.",
   "error.backend.agentWaitOwnChatOnly":
     "Ouvrez une attente dans votre propre discussion ou dans un fil secondaire. Une conversation de canal ou de messagerie ne peut pas attendre.",
@@ -393,6 +397,12 @@ export const messages = {
   "error.backend.googleSignInNeedsAccount":
     "Connectez-vous d’abord à votre compte OpenBot. OpenBot en a besoin pour terminer une connexion à Google.",
   "error.backend.googleSignInUnavailable": "OpenBot n’a pas pu terminer la connexion à Google. Réessayez plus tard.",
+  "error.backend.googleSignInHostRemoved":
+    "Cet OpenBot a été retiré de votre compte, il ne peut donc pas terminer une connexion à Google. Reconnectez-le pour continuer.",
+  "error.backend.googleSignInOtherAccount":
+    "Cet OpenBot appartient à un autre compte OpenBot. Connectez-vous avec ce compte pour connecter les apps Google.",
+  "error.backend.googleSignInServerDeleted":
+    "Le serveur local de cet ordinateur a été supprimé, il ne peut donc pas terminer une connexion à Google. Restaurez le serveur pour continuer.",
   "error.backend.googleMcpDailyLimit":
     "{service} a atteint la limite du jour d’OpenBot pour ce compte Google. Le service fonctionnera de nouveau demain.",
   "error.backend.googleMcpLimited": "Google limite l’utilisation de {service} pour le moment. Réessayez plus tard.",

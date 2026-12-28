@@ -160,8 +160,8 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "html_render":
     case "html_preview":
       return [
-        "OpenBot renders GitHub-flavored Markdown tables: a header row, a separator row with three or more dashes per column, and one or more data rows. A fenced ```mermaid block shows a diagram. A fenced ```html block shows a static page next to its code: inline CSS, inline SVG, and data: URLs only, with no scripts or network loads.",
-        "Draw data with a fenced ```chart block (openbot-charts), not a page. When a custom chart, table, diagram, collage or mockup needs scripts, use openbot.html_preview, then openbot.html_render. It shows above the answer, or between paragraphs where its link is alone on a line. Add only what it omits.",
+        "OpenBot renders Markdown tables (sortable, filterable, `spark: n1,n2,n3` cells), fenced ```stats KPI strips, ```chart blocks (paired synced charts, `views: true` tabs), ```mermaid diagrams, and static ```html blocks.",
+        "Use native ```stats, ```chart (openbot-charts), or tables first. Use openbot.html_preview then openbot.html_render only when scripts, custom calculators, maps, or collages are needed. It shows above the answer, or between paragraphs where its link is alone on a line. Add only what it omits.",
       ].join("\n");
     case "list_media_models":
     case "generate_image":
@@ -224,7 +224,7 @@ function openbotGuidance(namespace: string, tool: string): string {
     case READ_USAGE_TOOL:
       return "For a limit that the user set, read before each large step, not in a loop. To go on after a reset, create a one-time routine.";
     case "interrupt_agent":
-      return "openbot.list_agents reports each agent's status, queuedMessages, turnStartedAt, and lastActivityAt. openbot.interrupt_agent takes the agent id and a short reason. It stops only a turn that works on your message, cancels your requests still queued for that agent, and sends the agent a notice. Do not interrupt work only because it is slow.";
+      return "openbot.list_agents reports each agent's status, queuedMessages, turnStartedAt, and lastActivityAt. openbot.interrupt_agent takes the agent id and a short reason. It stops only a turn that works on your message, cancels your requests still queued for that agent, and starts no new turn there. Do not interrupt work only because it is slow.";
     case "list_agents":
     case "send_message":
       return [

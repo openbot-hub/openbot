@@ -210,9 +210,15 @@ function shownInThread(message: AgentMessage): boolean {
   );
 }
 
-export function agentThreadHoldText(task: AgentTask, limit: number, t: TextValue["t"]): string | null {
+export function agentThreadHoldText(
+  task: AgentTask,
+  limit: number,
+  t: TextValue["t"],
+  compacting: boolean,
+): string | null {
   if (task.state !== "queued" || task.hold === null) return null;
   if (task.hold === "task-limit") return t("conversation.threads.hold.threadLimit", { count: limit });
+  if (task.hold === "agent-busy" && compacting) return t("chat.compaction.running");
   return t(HOLD_TEXT[task.hold]);
 }
 
@@ -328,6 +334,7 @@ export interface AgentThreadViewProps {
   approvalCard?: ((approval: AgentApproval) => JSX.Element | undefined) | undefined;
   modelPicker?: JSX.Element | undefined;
   context?: ContextUsageView | undefined;
+  compacting?: boolean | undefined;
   onCompactContext?: (() => Promise<void>) | undefined;
   waitsForAnswer?: boolean | undefined;
   locationAsked?: boolean | undefined;
@@ -1146,7 +1153,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     if (props.approval) return props.approval.turnId === last.turnId;
     return props.waitsForAnswer === true && attention.toArray().length > 0;
   });
-  const hold = () => (props.task ? agentThreadHoldText(props.task, props.limit, t) : null);
+  const compacting = () => props.compacting ?? props.context?.compacting === true;
+  const hold = () => (props.task ? agentThreadHoldText(props.task, props.limit, t, compacting()) : null);
   const editingQueued = () => Boolean(props.queue?.editingDeliveryId);
   const sendLabel = () =>
     t(recording() ? "composer.send.voice" : editingQueued() ? "composer.send.saveQueued" : "composer.send.message");
@@ -1490,6 +1498,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                             onAttachmentAction={props.onAttachmentAction}
                             onOpenSharedFile={sharedFileOpener(props.agent.id)}
                             onOpenWorkspaceFile={workspaceFileOpener(props.agent.id)}
+                            onQuote={canSend() ? (text) => quoteSelection(message().id, text) : undefined}
                             mediaSource={props.mediaSource}
                             imageCopies={props.imageCopies}
                             downloads={props.downloads}

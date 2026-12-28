@@ -556,7 +556,13 @@ asks for a ticket before the page opens, so a refusal shows before the user give
 account service refuses the stored credential (`host_unauthorized`), before the page or at a later
 code exchange or refresh, the host registers once and asks for the ticket once more
 ([`google-host.ts`](../../src/main/google-host.ts)). Any other ticket failure keeps the credential,
-writes a log line and gets the "try again later" text. To add a
+writes a log line and gets the "try again later" text. When the registration fails for a cause that
+a retry does not fix, the user gets that cause: a host that its owner removed from the account
+(`host_removed`), a host of another account (`host_owner_mismatch` or the local owner check), or a
+deleted local server. For a removed host on this computer, the Marketplace dialog shows **Connect
+again**: it registers the host again as a user action (`events:connect-again`,
+`host.refreshRegistration()`, the same path as the webhook "Connect again"), then opens the Google
+page. The host is not published. To add a
 Google server, add its URL and scopes to `GOOGLE_MCP_SCOPES` and its scopes to the OAuth consent
 screen of the OpenBot Google Cloud project. `bun run test:mcp-google-broker` checks the sign-in.
 
@@ -771,6 +777,14 @@ and work or school Microsoft 365 accounts without requiring a Copilot license:
   `openbot.send_outlook_draft` (`src/backend/outlook-drafts.ts`), which displays the Send
   confirmation card and sends the draft through Microsoft Graph only after owner or admin approval
   and only when the draft's `changeKey` has not changed.
+- `get_message` and `get_conversation` return an HTML email as text, with each `http`, `https` and
+  `mailto` link address in parentheses after its link text. A link with only a picture says `link with
+  no text`, and links in HTML comments are not shown. The words have their own limit of 24,000
+  characters for each email. The addresses share a separate limit of 24,000 characters for each call,
+  so long tracking links cannot cut the words. The newest email and the last links of each email get
+  their addresses first, because the unsubscribe link is usually at the end. The text says how many
+  addresses are left out. Microsoft Safe Links stay as they are, so Microsoft still checks the link when
+  it is opened.
 - `list_folders` reads the mail folders at every level, because `/me/mailFolders` returns only the
   top level. It returns at most 100 folders at a time with their paths; `skip` and `parentFolder`
   reach the others. It sends at most 3 requests at the same time, because Microsoft allows 4 for each
@@ -883,7 +897,8 @@ back. The client gates the default WhatsApp page on this capability (`hostWhatsA
 host that does not have it, the page shows only the linked-device (legacy) flow.
 
 The host uses its current language for status messages, approval buttons and WhatsApp reply
-instructions. It keeps agent answers and the commands `stop`, `1` and `2` unchanged. The optional
+instructions. A linked WhatsApp number with a notice language uses that language for them. The host
+keeps agent answers and the commands `stop`, `1` and `2` unchanged. The optional
 capability `messaging-status-v1` lets an admin read and set up to seven messages for one connection at
 `POST /v1/admin/connectors/status-messages`. The request identifies the platform and workspace.
 Omit `texts` to read the settings. Send only the fields that changed. An empty field restores its default. The host stores the
@@ -928,8 +943,15 @@ older hosts. Each change updates only the fields that the client sends. The host
 the number's credentials when it links again.
 
 By default, the host uses its current language for failure notices. Groups get a short notice.
-The agent's main chat keeps the safe reason. The notice language applies to failures and full
-queues on that number. The `failed` and `busy` fields of `messaging-status-v1` replace the
+The agent's main chat keeps the safe reason. The notice language applies to all automatic
+messages of that number: the code for a new person, the approval, welcome and status messages, the
+approval and stop instructions, failures and full queues. The first welcome message of a new number
+uses the host language, because the owner can select a language only after the link. The capability
+`whatsapp-notice-language-v1` has no route. It tells a client that the language applies to all these
+messages. On a host without it, the language applies only to failures and full queues, and the client
+does not show the description of the wider scope. The defaults in the reply of `messaging-status-v1`
+stay in the host language, and the client shows them in the notice language of the number.
+The `failed` and `busy` fields of `messaging-status-v1` replace the
 respective notices in all chats that get them. Clear a field to restore its default.
 With private group notices on, OpenBot clears its 👀 reaction and sends no ❌ or
 failure text to the group. It sends the notice, group name and time to the linked number's own

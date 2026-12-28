@@ -360,6 +360,10 @@ export const messages = {
     "Dieser Agent hat bereits {count} offene Wartevorgänge. Schließe einen Wartevorgang mit openbot.close_wait, bevor du einen neuen öffnest.",
   "error.backend.agentWaitGone":
     "Dieser Wartevorgang ist nicht offen. Der Agent hat ihn geschlossen, oder jemand hat ihn abgebrochen.",
+  "error.backend.agentWaitOtherAgent":
+    "Dieser Wartevorgang ist offen, gehört aber zu einem anderen Agenten. Rufe openbot.close_wait noch einmal mit agentId {agentId} auf, um ihn zu schließen.",
+  "error.backend.agentWaitUnknown":
+    "Kein offener Wartevorgang hat diese ID. Er ist bereits geschlossen, oder die ID ist falsch. Das Ergebnis enthält die offenen Wartevorgänge.",
   "error.backend.agentWaitNoRequest":
     "Ein Wartevorgang braucht eine Nachricht, um fortzufahren. Dieser Durchlauf hat keine Nachricht.",
   "error.backend.agentWaitOwnChatOnly":
@@ -406,6 +410,12 @@ export const messages = {
     "Melde dich zuerst bei deinem OpenBot-Konto an. OpenBot braucht es, um eine Google-Anmeldung abzuschließen.",
   "error.backend.googleSignInUnavailable":
     "OpenBot konnte die Google-Anmeldung nicht abschließen. Versuche es später erneut.",
+  "error.backend.googleSignInHostRemoved":
+    "Dieser OpenBot wurde aus deinem Konto entfernt, daher kann er keine Google-Anmeldung abschließen. Verbinde ihn erneut, um fortzufahren.",
+  "error.backend.googleSignInOtherAccount":
+    "Dieser OpenBot gehört zu einem anderen OpenBot-Konto. Melde dich mit diesem Konto an, um Google-Apps zu verbinden.",
+  "error.backend.googleSignInServerDeleted":
+    "Der lokale Server auf diesem Computer wurde gelöscht, daher kann er keine Google-Anmeldung abschließen. Stelle den Server wieder her, um fortzufahren.",
   "error.backend.googleMcpDailyLimit":
     "{service} hat das heutige OpenBot-Limit für dieses Google-Konto erreicht. Ab morgen funktioniert es wieder.",
   "error.backend.googleMcpLimited":

@@ -336,6 +336,10 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "Agen ini sudah memiliki {count} penantian aktif. Tutup satu penantian dengan openbot.close_wait sebelum membuka yang baru.",
   "error.backend.agentWaitGone": "Penantian ini tidak aktif. Agen telah menutupnya atau seseorang membatalkannya.",
+  "error.backend.agentWaitOtherAgent":
+    "Penantian ini aktif, tetapi milik agen lain. Untuk menutupnya, panggil lagi openbot.close_wait dengan agentId {agentId}.",
+  "error.backend.agentWaitUnknown":
+    "Tidak ada penantian aktif dengan ID ini. Penantian sudah ditutup, atau ID-nya salah. Hasilnya memuat penantian yang aktif.",
   "error.backend.agentWaitNoRequest": "Penantian memerlukan pesan untuk melanjutkan. Giliran ini tidak memiliki pesan.",
   "error.backend.agentWaitOwnChatOnly":
     "Buka penantian di obrolan Anda sendiri atau di utas samping. Saluran atau percakapan di aplikasi perpesanan tidak dapat menunggu.",
@@ -378,6 +382,12 @@ export const messages = {
   "error.backend.googleSignInNeedsAccount":
     "Masuk ke akun OpenBot terlebih dahulu. OpenBot memerlukan akun ini untuk menyelesaikan proses masuk dengan Google.",
   "error.backend.googleSignInUnavailable": "OpenBot gagal menyelesaikan proses masuk dengan Google. Coba lagi nanti.",
+  "error.backend.googleSignInHostRemoved":
+    "OpenBot ini telah dihapus dari akun Anda sehingga tidak dapat menyelesaikan proses masuk dengan Google. Hubungkan kembali untuk melanjutkan.",
+  "error.backend.googleSignInOtherAccount":
+    "OpenBot ini milik akun OpenBot lain. Masuk dengan akun tersebut untuk menghubungkan aplikasi Google.",
+  "error.backend.googleSignInServerDeleted":
+    "Server lokal di komputer ini telah dihapus sehingga tidak dapat menyelesaikan proses masuk dengan Google. Pulihkan server untuk melanjutkan.",
   "error.backend.googleMcpDailyLimit":
     "{service} telah mencapai batas harian OpenBot untuk akun Google ini. Layanan dapat digunakan lagi besok.",
   "error.backend.googleMcpLimited": "Google membatasi penggunaan {service} untuk sementara. Coba lagi nanti.",

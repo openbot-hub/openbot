@@ -120,6 +120,8 @@ export const messages = {
   "onboarding.server.label": "Choisissez le fournisseur d’IA de ce serveur",
   "onboarding.server.hint": "La connexion reste sur ce serveur.",
   "onboarding.server.continue": "Continuer",
+  "onboarding.server.saveFailed": "OpenBot n’a pas pu enregistrer le fournisseur d’IA de {server}.",
+  "onboarding.server.saveFailedHint": "Choisissez-le dans Réglages du serveur → Fournisseurs.",
   "onboarding.chat.title": "Bonjour, je suis OpenBot.",
   "onboarding.chat.plan": "Payez-vous déjà l’un de ces services ?",
   "onboarding.chat.plans.free": "Non, commencer gratuitement",

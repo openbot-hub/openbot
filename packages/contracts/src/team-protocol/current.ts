@@ -102,7 +102,7 @@ import { BACKGROUND_PROCESSES_CAPABILITY } from "./background-processes-v1";
 import { BITWARDEN_CONNECTOR_CAPABILITY } from "./bitwarden-connector-v1";
 import { BROWSER_EGRESS_CAPABILITY } from "./browser-egress-v1";
 import { BROWSER_ELEMENT_NOTES_CAPABILITY } from "./browser-element-notes-v1";
-import { BROWSER_HTTP_SIGN_IN_CAPABILITY } from "./browser-http-sign-in-v1";
+import { BROWSER_HTTP_SIGN_IN_CAPABILITY, BROWSER_LOCAL_HTTP_SIGN_IN_CAPABILITY } from "./browser-http-sign-in-v1";
 import { TEAM_BROWSER_NAVIGATION_CAPABILITY } from "./browser-navigation-v1";
 import { BROWSER_PAGE_STATE_CAPABILITY } from "./browser-page-state-v1";
 import { BROWSER_PERMISSIONS_CAPABILITY } from "./browser-permissions-v1";
@@ -332,7 +332,7 @@ import { PUSH_NOTIFICATION_WORKFLOWS_CAPABILITY } from "./push-notification-work
 import { ANDROID_PUSH_NOTIFICATIONS_CAPABILITY } from "./push-notifications-android-v1";
 import { PUSH_NOTIFICATIONS_CAPABILITY } from "./push-notifications-v1";
 import { TEAM_QUEUE_EDIT_CAPABILITY } from "./queue-edit-v1";
-import { QUEUE_HOLD_CAPABILITY, QUEUE_HOLD_SIGN_IN_CAPABILITY } from "./queue-hold-v1";
+import { QUEUE_HOLD_CAPABILITY, QUEUE_HOLD_SIGN_IN_CAPABILITY, QUEUE_HOLD_WORK_CAPABILITY } from "./queue-hold-v1";
 import { QUEUE_WELCOME_CAPABILITY } from "./queue-welcome-v1";
 import { QUIET_TURN_CAPABILITY } from "./quiet-turn-v1";
 import { TEAM_REASONING_EFFORTS_CAPABILITY } from "./reasoning-efforts-v1";
@@ -459,7 +459,10 @@ import { FILE_REQUEST_ID_CAPABILITY } from "./webrtc-framing";
 import { WHATSAPP_AGENT_CONNECTOR_CAPABILITY } from "./whatsapp-agent-connector-v1";
 import { WHATSAPP_CONNECTOR_CAPABILITY } from "./whatsapp-connector-v1";
 import { WHATSAPP_EVERY_MESSAGE_CAPABILITY } from "./whatsapp-every-message-v1";
-import { WHATSAPP_FAILURE_NOTICES_CAPABILITY } from "./whatsapp-failure-notices-v1";
+import {
+  WHATSAPP_FAILURE_NOTICES_CAPABILITY,
+  WHATSAPP_NOTICE_LANGUAGE_CAPABILITY,
+} from "./whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CAPABILITY } from "./whatsapp-read-only-v1";
 import { WHATSAPP_STATUS_REACTIONS_CAPABILITY } from "./whatsapp-status-reactions-v1";
 import { WHATSAPP_UNLINK_CAPABILITY } from "./whatsapp-unlink-v1";
@@ -1381,6 +1384,9 @@ const TEAM_CAPABILITY_REGISTRY = [
   [MESSAGE_ATTACHMENTS_CAPABILITY, V10],
   [CHANNEL_TASK_WAITS_V4_CAPABILITY, V10],
   [AGENT_COMPACTION_SIZE_CAPABILITY, V10],
+  [BROWSER_LOCAL_HTTP_SIGN_IN_CAPABILITY, V10],
+  [WHATSAPP_NOTICE_LANGUAGE_CAPABILITY, V10],
+  [QUEUE_HOLD_WORK_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);
@@ -1399,6 +1405,9 @@ export const TEAM_CLIENT_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string
   SKILL_LONG_LISTS_CAPABILITY,
   CHANNEL_TASK_WAITS_V4_CAPABILITY,
   CONTEXT_ESTIMATE_CAPABILITY,
+  BROWSER_LOCAL_HTTP_SIGN_IN_CAPABILITY,
+  EMAIL_SEND_REFUSALS_CAPABILITY,
+  QUEUE_HOLD_WORK_CAPABILITY,
 ]);
 export const TEAM_HOST_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>([
   OUTLOOK_MCP_CAPABILITY,
@@ -1407,6 +1416,9 @@ export const TEAM_HOST_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>(
   EMAIL_ORDER_CAPABILITY,
   AGENT_QUIET_START_CAPABILITY,
   AGENT_COMPACTION_SIZE_CAPABILITY,
+  TEAM_BROWSER_VIEW_FILE_CHOOSER_CAPABILITY,
+  WHATSAPP_NOTICE_LANGUAGE_CAPABILITY,
+  ROUTINES_ONCE_TIMEZONE_CAPABILITY,
 ]);
 export const TEAM_HOST_CAPABILITIES: readonly TeamCurrentCapability[] = TEAM_CURRENT_CAPABILITIES.filter(
   (capability) => !TEAM_CLIENT_ONLY_CAPABILITIES.has(capability),

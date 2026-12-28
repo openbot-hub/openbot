@@ -90,6 +90,44 @@ describe("redactMcpRecord", () => {
     expect(redactMcpRecord({ pin: 48291375, count: 3 }, ["48291375"])).toEqual({ pin: "•••", count: 3 });
   });
 
+  it("masks negative numbers, floats, regex metacharacters, overlapping secrets, __proto__, and mutated arrays", () => {
+    const values = ["-123", "1.23", "tok+a.b*c?", "ab12", "ab12cd34"];
+    const withProto = JSON.parse('{"__proto__":"tok+a.b*c?","safe":"ok"}');
+    expect(
+      redactMcpRecord(
+        {
+          neg: -123,
+          smallNeg: -99,
+          smallPos: 999,
+          float: 1.23,
+          meta: "key=tok+a.b*c? end",
+          overlap: "ab12cd34 and ab12",
+        },
+        values,
+      ),
+    ).toEqual({
+      neg: "•••",
+      smallNeg: -99,
+      smallPos: 999,
+      float: "•••",
+      meta: "key=••• end",
+      overlap: "•••cd34 and •••",
+    });
+    const protoResult = redactMcpRecord(withProto, values);
+    expect(typeof protoResult === "object" && protoResult !== null && Object.hasOwn(protoResult, "__proto__")).toBe(
+      true,
+    );
+    expect(
+      typeof protoResult === "object" && protoResult !== null
+        ? Object.getOwnPropertyDescriptor(protoResult, "__proto__")?.value
+        : undefined,
+    ).toBe("•••");
+    values.push("later-secret-99");
+    expect(redactMcpRecord({ text: "later-secret-99 and tok+a.b*c?" }, values)).toEqual({
+      text: "••• and •••",
+    });
+  });
+
   it("redacts a secret key before a known value changes its name", () => {
     const record = { refresh_token: "abc123def456", mode: "token auth" };
     expect(redactMcpRecord(record, ["token"])).toEqual({ "refresh_•••": "[redacted]", mode: "••• auth" });

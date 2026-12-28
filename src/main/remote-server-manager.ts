@@ -66,6 +66,7 @@ import type {
   UpdateTeamMemberInput,
 } from "@openbot/contracts/ipc";
 import {
+  AGENT_TASKS_SYNC_NAME,
   type AgentNotificationLevelsSnapshot,
   agentVoiceChangeBody,
   type BrowserComputerSharing,
@@ -706,6 +707,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#webrtcTransport?.on("eventReset", (serverId) => {
       this.#refresh.resetTaskConversations(serverId);
       this.sync.reset(serverId);
+      this.emit("syncChanged", serverId, AGENT_TASKS_SYNC_NAME);
     });
     this.#webrtcTransport?.on("error", (serverId, code, message) => {
       const hostedStarting = this.#awaitsHostedStart(serverId);

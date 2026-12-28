@@ -349,6 +349,10 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "このエージェントにはすでに開いている待機が {count} 件あります。別の待機を開く前に、openbot.close_wait で待機を閉じてください。",
   "error.backend.agentWaitGone": "この待機は開いていません。エージェントが閉じたか、誰かがキャンセルしました。",
+  "error.backend.agentWaitOtherAgent":
+    "この待機は開いていますが、別のエージェントのものです。閉じるには、agentId {agentId} を指定して openbot.close_wait をもう一度呼び出してください。",
+  "error.backend.agentWaitUnknown":
+    "この ID の開いている待機はありません。待機がすでに閉じられているか、ID が間違っています。結果に開いている待機の一覧があります。",
   "error.backend.agentWaitNoRequest": "待機を続行するにはメッセージが必要です。このターンにはメッセージがありません。",
   "error.backend.agentWaitOwnChatOnly":
     "待機は自分のチャットかサイドスレッドで開いてください。チャンネルやメッセージングの会話は待機できません。",
@@ -392,6 +396,12 @@ export const messages = {
     "先に OpenBot アカウントにサインインしてください。Google へのサインインを完了するために必要です。",
   "error.backend.googleSignInUnavailable":
     "OpenBot は Google へのサインインを完了できませんでした。後でもう一度お試しください。",
+  "error.backend.googleSignInHostRemoved":
+    "この OpenBot はアカウントから削除されたため、Google へのサインインを完了できません。続けるには、もう一度接続してください。",
+  "error.backend.googleSignInOtherAccount":
+    "この OpenBot は別の OpenBot アカウントのものです。Google アプリを接続するには、そのアカウントでサインインしてください。",
+  "error.backend.googleSignInServerDeleted":
+    "このコンピューターのローカルサーバーは削除されたため、Google へのサインインを完了できません。続けるには、サーバーを復元してください。",
   "error.backend.googleMcpDailyLimit":
     "{service} はこの Google アカウントの今日の OpenBot 上限に達しました。明日また使えます。",
   "error.backend.googleMcpLimited": "Google が {service} の利用を一時的に制限しています。後でもう一度お試しください。",

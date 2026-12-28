@@ -540,6 +540,8 @@ export const messages = {
   "workflow.canvas.label": "แคนวาสเวิร์กโฟลว์: {name}",
   "workflow.canvas.untitled": "เวิร์กโฟลว์ไม่มีชื่อ",
   "workflow.canvas.opening": "กำลังเปิดเวิร์กโฟลว์…",
+  "workflow.canvas.failed.title": "เปิดเวิร์กโฟลว์นี้ไม่ได้",
+  "workflow.canvas.failed.open": "เปิด {name}",
   "workflow.canvas.updating": "กำลังอัปเดต…",
   "workflow.canvas.copyOf": "สำเนา {name}",
   "workflow.canvas.step": "ขั้นตอน",
