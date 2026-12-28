@@ -655,6 +655,7 @@ export const messages = {
   "error.backend.authDigitsRange": "Kimlik doğrulama kodları 4–12 hane gerektirir.",
   "error.backend.authExpired": "Kimlik doğrulama isteği zaman aşımına uğradı.",
   "error.backend.authDigitsRequired": "İstenen sayıda hane girin.",
+  "error.backend.authCodeRequired": "Kodun tamamını girin.",
   "error.backend.browserViewProtected": "Kimlik doğrulama sürerken tarayıcı görünümü korumada.",
   "error.backend.browserPreviewPageChanged": "Tarayıcı sayfası önizleme sırasında değişti. Tekrar deneyin.",
   "error.backend.browserInputProtected": "Kimlik doğrulama sürerken tarayıcı girdisi korumada.",

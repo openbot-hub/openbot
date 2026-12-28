@@ -694,6 +694,7 @@ export const messages = {
   "error.backend.authDigitsRange": "Kode autentikasi harus terdiri dari 4–12 digit.",
   "error.backend.authExpired": "Permintaan autentikasi kedaluwarsa.",
   "error.backend.authDigitsRequired": "Masukkan jumlah digit yang diminta.",
+  "error.backend.authCodeRequired": "Masukkan kode lengkap.",
   "error.backend.browserViewProtected": "Tampilan browser dilindungi selama autentikasi.",
   "error.backend.browserPreviewPageChanged": "Halaman browser berubah selama pratinjau. Coba lagi.",
   "error.backend.browserInputProtected": "Input browser dilindungi selama autentikasi.",

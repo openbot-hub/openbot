@@ -1356,6 +1356,37 @@ try {
     return { relayed: relayed.status, malformed: "invalid" };
   });
 
+  await step(
+    "browser-secret-handoff: a code request with letters keeps its released fields; a bad value fails closed",
+    async () => {
+      const request = { ...takeover, secret: { method: "otp" as const, origin: "https://app.example.com", digits: 6 } };
+      const codeEvent = (letters: boolean) =>
+        scopedEvent("browser-takeover-requested", teamCapabilitiesForProtocol(TEAM_PROTOCOL_V9), () =>
+          hostAgents.emit("event", {
+            type: "browser-takeover-requested",
+            request: letters ? { ...request, secret: { ...request.secret, letters: true } } : request,
+          }),
+        );
+      const wire = await codeEvent(true);
+      const secret = record(record(wire.request, "request").secret, "secret");
+      assert.deepEqual(secret, { ...request.secret, letters: true });
+      const olderHost = await codeEvent(false);
+      const read = (event: unknown) => {
+        const decoded = decodeTeamProtocolV8BaseCurrentEvent(event);
+        assert.ok(decoded.kind === "known" && decoded.event.type === "browser-takeover-requested");
+        return decoded.event.request.secret;
+      };
+      assert.deepEqual(read(wire), { ...request.secret, letters: true });
+      assert.deepEqual(read(olderHost), request.secret);
+      const malformed = {
+        ...wire,
+        request: { ...record(wire.request, "request"), secret: { ...secret, letters: "yes" } },
+      };
+      assert.equal(decodeTeamProtocolV8BaseCurrentEvent(malformed).kind, "invalid");
+      return { fields: Object.keys(secret).sort(), malformed: "invalid" };
+    },
+  );
+
   const verificationLink = "https://accounts.google.com/v3/signin/continue?sarp=1&scc=1&plt=team-api-e2e";
   const accountError = {
     type: "error",

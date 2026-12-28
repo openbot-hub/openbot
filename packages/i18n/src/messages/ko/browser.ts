@@ -94,6 +94,7 @@ export const messages = {
   "browser.secret.submitOnce": "{origin}에 한 번만 제출",
   "browser.secret.notAddedToChat": "이 값은 채팅에 추가되지 않아요.",
   "browser.secret.codeLength": "{digits}자리 코드",
+  "browser.secret.codeCharacters": "{digits}자 코드",
   "browser.secret.password": "비밀번호",
   "browser.secret.signInPage": "로그인 페이지",
   "browser.secret.openSignInPage": "브라우저에서 로그인 페이지 열기",

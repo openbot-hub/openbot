@@ -93,6 +93,18 @@ export function normalizeOneTimeCode(value: string): string | null {
     : null;
 }
 
+export function letterCodeCharacters(text: string): string {
+  return text.replace(/[^0-9A-Za-z]/gu, "");
+}
+
+export function pastedLetterCode(text: string, length: number): string {
+  const characters = letterCodeCharacters(text);
+  if (characters.length <= length) return characters;
+  const words = (text.match(/[0-9A-Za-z]+/gu) ?? []).filter((word) => word.length === length && /[0-9]/u.test(word));
+  const digitsOnly = words.find((word) => !/[A-Za-z]/u.test(word));
+  return digitsOnly ?? words[0] ?? text.replace(/[^0-9]/gu, "").slice(0, length);
+}
+
 export function isUuidV4(value: string): boolean {
   return UUID_V4_PATTERN.test(value);
 }

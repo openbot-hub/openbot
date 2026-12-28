@@ -631,6 +631,7 @@ export const messages = {
   "error.backend.authDigitsRange": "تتطلب رموز المصادقة من 4 إلى 12 رقمًا.",
   "error.backend.authExpired": "انتهت صلاحية طلب المصادقة.",
   "error.backend.authDigitsRequired": "أدخل العدد المطلوب من الأرقام.",
+  "error.backend.authCodeRequired": "أدخل الرمز كاملًا.",
   "error.backend.browserViewProtected": "عرض المتصفح محمي أثناء المصادقة.",
   "error.backend.browserPreviewPageChanged": "تغيّرت صفحة المتصفح أثناء المعاينة. حاول مرة أخرى.",
   "error.backend.browserInputProtected": "إدخال المتصفح محمي أثناء المصادقة.",

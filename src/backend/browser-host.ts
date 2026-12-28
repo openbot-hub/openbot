@@ -2536,7 +2536,12 @@ export class BrowserHost {
         this.#agentCodeReaches(tab, [url.origin]) ||
         (yield* this.#agentCodeCanRead(tab, [fieldOrigin], entry.servedByWorker));
       return {
-        request: { method: args.method, origin: fieldOrigin, digits: args.method === "password" ? 6 : args.digits },
+        request: {
+          method: args.method,
+          origin: fieldOrigin,
+          digits: args.method === "password" ? 6 : args.digits,
+          ...(args.method === "otp" ? { letters: true as const } : {}),
+        },
         agentScriptedOrigin,
         agentScriptTabs: agentScriptedOrigin ? this.#agentScriptTabs(params, tab, [url.origin, fieldOrigin]) : [],
         vaultFillable:
@@ -2564,8 +2569,10 @@ export class BrowserHost {
             yield* browserSync(requireIsolated);
             const length = vault && codeFields === 1 ? "4,12" : args.digits;
             const digits = new RegExp(`^[0-9]{${length}}$`, "u");
+            if (args.method === "otp" && !new RegExp(`^[0-9A-Za-z]{${length}}$`, "u").test(secret))
+              return yield* browserFailure(new Error(sourceText("error.backend.authCodeRequired")));
             if (
-              (args.method !== "password" && !digits.test(secret)) ||
+              (args.method === "authenticator" && !digits.test(secret)) ||
               (withCode && (!vault || code === undefined || !digits.test(code)))
             )
               return yield* browserFailure(new Error(sourceText("error.backend.authDigitsRequired")));

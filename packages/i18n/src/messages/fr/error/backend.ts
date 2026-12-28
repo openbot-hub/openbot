@@ -693,6 +693,7 @@ export const messages = {
   "error.backend.authDigitsRange": "Les codes d’authentification doivent comporter de 4 à 12 chiffres.",
   "error.backend.authExpired": "La demande d’authentification a expiré.",
   "error.backend.authDigitsRequired": "Saisissez le nombre de chiffres demandé.",
+  "error.backend.authCodeRequired": "Saisissez le code complet.",
   "error.backend.browserViewProtected": "La vue du navigateur est protégée pendant l’authentification.",
   "error.backend.browserPreviewPageChanged": "La page du navigateur a changé pendant l’aperçu. Réessayez.",
   "error.backend.browserInputProtected": "La saisie du navigateur est protégée pendant l’authentification.",

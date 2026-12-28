@@ -709,6 +709,7 @@ export const messages = {
   "error.backend.authDigitsRange": "Authentifizierungscodes benötigen 4–12 Ziffern.",
   "error.backend.authExpired": "Die Authentifizierungsanfrage ist abgelaufen.",
   "error.backend.authDigitsRequired": "Gib die angeforderte Anzahl an Ziffern ein.",
+  "error.backend.authCodeRequired": "Gib den vollständigen Code ein.",
   "error.backend.browserViewProtected": "Die Browseransicht ist während der Authentifizierung geschützt.",
   "error.backend.browserPreviewPageChanged":
     "Die Browserseite wurde während der Vorschau geändert. Versuche es erneut.",

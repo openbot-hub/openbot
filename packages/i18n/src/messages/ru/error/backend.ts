@@ -668,6 +668,7 @@ export const messages = {
   "error.backend.authDigitsRange": "Коды аутентификации состоят из 4–12 цифр.",
   "error.backend.authExpired": "Срок действия запроса аутентификации истёк.",
   "error.backend.authDigitsRequired": "Введите нужное количество цифр.",
+  "error.backend.authCodeRequired": "Введите код полностью.",
   "error.backend.browserViewProtected": "Окно браузера защищено во время аутентификации.",
   "error.backend.browserPreviewPageChanged": "Страница браузера изменилась во время превью. Повторите попытку.",
   "error.backend.browserInputProtected": "Ввод в браузере защищён во время аутентификации.",

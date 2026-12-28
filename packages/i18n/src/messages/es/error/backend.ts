@@ -684,6 +684,7 @@ export const messages = {
   "error.backend.authDigitsRange": "Los códigos de autenticación requieren entre 4 y 12 dígitos.",
   "error.backend.authExpired": "La solicitud de autenticación caducó.",
   "error.backend.authDigitsRequired": "Introduce el número de dígitos solicitado.",
+  "error.backend.authCodeRequired": "Introduce el código completo.",
   "error.backend.browserViewProtected": "La vista del navegador está protegida durante la autenticación.",
   "error.backend.browserPreviewPageChanged":
     "La página del navegador cambió durante la vista previa. Inténtalo de nuevo.",

@@ -691,6 +691,7 @@ export const messages = {
   "error.backend.authDigitsRange": "Verificatiecodes moeten 4–12 cijfers hebben.",
   "error.backend.authExpired": "Het verificatieverzoek is verlopen.",
   "error.backend.authDigitsRequired": "Voer het gevraagde aantal cijfers in.",
+  "error.backend.authCodeRequired": "Voer de volledige code in.",
   "error.backend.browserViewProtected": "De browserweergave is beveiligd tijdens de verificatie.",
   "error.backend.browserPreviewPageChanged":
     "De browserpagina is gewijzigd tijdens de voorvertoning. Probeer het opnieuw.",

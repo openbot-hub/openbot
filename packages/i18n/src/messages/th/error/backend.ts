@@ -606,6 +606,7 @@ export const messages = {
   "error.backend.authDigitsRange": "รหัสยืนยันตัวตนต้องมี 4–12 หลัก",
   "error.backend.authExpired": "คำขอยืนยันตัวตนหมดอายุแล้ว",
   "error.backend.authDigitsRequired": "ป้อนตัวเลขให้ครบตามจำนวนที่ขอ",
+  "error.backend.authCodeRequired": "ป้อนรหัสให้ครบ",
   "error.backend.browserViewProtected": "มุมมองเบราว์เซอร์ได้รับการป้องกันระหว่างการยืนยันตัวตน",
   "error.backend.browserPreviewPageChanged": "หน้าเบราว์เซอร์เปลี่ยนไประหว่างการแสดงตัวอย่าง ลองอีกครั้ง",
   "error.backend.browserInputProtected": "การป้อนข้อมูลในเบราว์เซอร์ได้รับการป้องกันระหว่างการยืนยันตัวตน",

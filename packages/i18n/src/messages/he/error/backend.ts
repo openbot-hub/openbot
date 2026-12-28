@@ -623,6 +623,7 @@ export const messages = {
   "error.backend.authDigitsRange": "קודי אימות דורשים 4–12 ספרות.",
   "error.backend.authExpired": "תוקף בקשת האימות פג.",
   "error.backend.authDigitsRequired": "יש להזין את מספר הספרות המבוקש.",
+  "error.backend.authCodeRequired": "יש להזין את הקוד המלא.",
   "error.backend.browserViewProtected": "תצוגת הדפדפן מוגנת בזמן אימות.",
   "error.backend.browserPreviewPageChanged": "דף הדפדפן השתנה במהלך התצוגה המקדימה. יש לנסות שוב.",
   "error.backend.browserInputProtected": "קלט הדפדפן מוגן בזמן אימות.",

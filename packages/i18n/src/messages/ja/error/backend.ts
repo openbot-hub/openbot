@@ -687,6 +687,7 @@ export const messages = {
   "error.backend.authDigitsRange": "認証コードは 4〜12 桁である必要があります。",
   "error.backend.authExpired": "認証要求の有効期限が切れました。",
   "error.backend.authDigitsRequired": "指定された桁数の数字を入力してください。",
+  "error.backend.authCodeRequired": "コード全体を入力してください。",
   "error.backend.browserViewProtected": "認証中はブラウザービューが保護されています。",
   "error.backend.browserPreviewPageChanged": "プレビュー中にブラウザーのページが変わりました。もう一度お試しください。",
   "error.backend.browserInputProtected": "認証中はブラウザーへの入力が保護されています。",

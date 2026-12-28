@@ -1306,6 +1306,8 @@ response. The secret travels through a dedicated typed IPC endpoint or the optio
 `browser-secret-handoff` Team API capability, never a prompt answer or provider tool argument.
 Frozen protocol projections continue to show ordinary takeover to older clients. Current codecs
 carry validated metadata beside those projections. There is no database schema change.
+The host sets the optional `letters` field on an `otp` request: the card then takes letters and digits
+and keeps the typed case. Without the field, and for `authenticator`, the card takes digits only.
 
 When an entry stops, the page goes to the user. If the user then selects "I'm done", the result keeps
 the reason why the entry stopped, and also says that the user finished the step and if the tab moved to

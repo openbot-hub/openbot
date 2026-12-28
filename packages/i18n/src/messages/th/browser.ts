@@ -95,6 +95,7 @@ export const messages = {
   "browser.secret.submitOnce": "ส่งหนึ่งครั้งไปยัง {origin}",
   "browser.secret.notAddedToChat": "ค่านี้จะไม่ถูกเพิ่มลงในแชท",
   "browser.secret.codeLength": "รหัส {digits} หลัก",
+  "browser.secret.codeCharacters": "รหัส {digits} อักขระ",
   "browser.secret.password": "รหัสผ่าน",
   "browser.secret.saveToVaultOn": "บันทึกลงห้องนิรภัยบน {server}",
   "browser.secret.saveToVaultLocal": "บันทึกลงห้องนิรภัยบนคอมพิวเตอร์เครื่องนี้",

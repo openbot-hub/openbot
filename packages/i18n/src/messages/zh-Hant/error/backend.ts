@@ -587,6 +587,7 @@ export const messages = {
   "error.backend.authDigitsRange": "認證驗證碼需要 4–12 位數字。",
   "error.backend.authExpired": "認證請求已過期。",
   "error.backend.authDigitsRequired": "輸入要求位數的數字。",
+  "error.backend.authCodeRequired": "輸入完整的驗證碼。",
   "error.backend.browserViewProtected": "認證期間，瀏覽器檢視受到保護。",
   "error.backend.browserPreviewPageChanged": "預覽期間瀏覽器頁面發生了變化。請重試。",
   "error.backend.browserInputProtected": "認證期間，瀏覽器輸入受到保護。",
