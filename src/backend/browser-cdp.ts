@@ -2647,7 +2647,14 @@ export class BrowserCdpEngine {
           const ids = [this.getAttribute('aria-controls'), this.getAttribute('aria-owns'), expected.listboxId]
             .filter(Boolean)
             .flatMap((v) => v.split(/\\s+/).filter(Boolean));
-          const containers = ids.map(byId).filter(Boolean);
+          const visibleFallback =
+            ids.length > 0
+              ? []
+              : Array.from(
+                  (typeof root?.querySelectorAll === 'function' ? root : document).querySelectorAll('[role="listbox"]'),
+                ).filter(isVisible);
+          const containers =
+            ids.length > 0 ? ids.map(byId).filter(Boolean) : visibleFallback.length === 1 ? visibleFallback : [];
           let open = false;
           let selectedInList = false;
           let wrongSelected = false;
