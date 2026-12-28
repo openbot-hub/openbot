@@ -559,7 +559,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     (scrolledAt) => {
       if (scrolledAt === null) return;
       const timer = setTimeout(() => {
-        if (!deps.sticky.getStickToLatest()) return;
+        if (!deps.sticky.getStickToLatest() || updateHistoryBoundary()) return;
         const oldestMessageInView = oldestMessageNearView();
         if (oldestMessageInView) deps.props.onRestAtLatest?.(deps.sticky.getStickToLatest, oldestMessageInView);
       }, LATEST_REST_MS);
