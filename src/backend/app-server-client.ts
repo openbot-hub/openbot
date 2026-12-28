@@ -635,8 +635,10 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     if (!server) return [];
     if (server.runtimeStatus === "disabled") return "off";
     if (server.runtimeStatus === "starting" || server.runtimeStatus === "notStarted") return "starting";
-    if (server.toolsError || (server.runtimeStatus && server.runtimeStatus !== "connected")) return "failed";
-    return Object.values(server.tools).map((tool) => tool.name);
+    const tools = Object.values(server.tools).map((tool) => tool.name);
+    const connected = !server.toolsError && (!server.runtimeStatus || server.runtimeStatus === "connected");
+    if (connected) return tools;
+    return tools.length > 0 ? "pending" : "failed";
   }).bind(this);
 
   #observeMcpStartupStatus(method: string, params: unknown): void {
