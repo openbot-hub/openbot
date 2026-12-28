@@ -34,6 +34,7 @@ import {
   type AgentSessionSettingsSnapshot,
   type AgentSessionSettingValue,
   COMPUTER_USE_MCP_SERVER_ID,
+  COMPUTER_USE_MCP_SERVER_NAME,
   decodedModelId,
   encodedModelId,
   isReasoningEffort,
@@ -3616,7 +3617,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               },
               cwd: server.cwd ? resolve(cwd, server.cwd) : cwd,
               launchProcess: this.options.launchProcess,
-              resourceLinksAsText: this.#flavor.mcpResourceLinksAsText,
+              resultsAsText: server.name === COMPUTER_USE_MCP_SERVER_NAME ? undefined : this.#flavor.mcpResultsAsText,
               onStartAbandoned: () =>
                 this.#reportFailedMcpServer(
                   cwd,

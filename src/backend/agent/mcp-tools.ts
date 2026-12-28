@@ -24,6 +24,7 @@ import type { McpSignInAddressOutcome, McpSignInOffer } from "../mcp-oauth-provi
 import type { McpProbeOutcome, McpToolArguments, McpToolCallResult } from "../mcp-probe";
 import { providerMcpServerName } from "../mcp-provider-shapes";
 import { redactMcpSecrets } from "../mcp-redaction";
+import { dataMissingFromText } from "../mcp-result-text";
 import type { DynamicToolResult } from "../protocol";
 import type { McpGateway, McpGatewayFailed } from "./mcp-gateway";
 import { type MissingChatTools, type MissingChatToolsNote, missingChatToolsNote } from "./missing-chat-tools";
@@ -244,7 +245,7 @@ export function mcpServerNotForAgent(servers: AgentMcpServers, agentId: string, 
   return servers.redact(sourceText("error.agent.mcpServerNotForAgent", { name: found.config.name }));
 }
 
-export function mcpToolCallResponse(answer: McpToolCallResult): DynamicToolResult {
+export function mcpToolCallResponse(answer: McpToolCallResult, copiesItsData = false): DynamicToolResult {
   const decoded = CallToolResultSchema.safeParse(answer);
   if (!decoded.success) return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(answer) }] };
   const result = decoded.data;
@@ -255,8 +256,10 @@ export function mcpToolCallResponse(answer: McpToolCallResult): DynamicToolResul
         ? { type: "inputImage", imageUrl: `data:${item.mimeType};base64,${item.data}` }
         : { type: "inputText", text: JSON.stringify(item) },
   );
-  if (contentItems.length === 0)
-    contentItems.push({ type: "inputText", text: JSON.stringify(result.structuredContent ?? {}) });
+  const data =
+    copiesItsData && contentItems.length > 0 ? null : dataMissingFromText(result.content, result.structuredContent);
+  if (data !== null) contentItems.push({ type: "inputText", text: data });
+  if (contentItems.length === 0) contentItems.push({ type: "inputText", text: "{}" });
   return { success: result.isError !== true, contentItems };
 }
 

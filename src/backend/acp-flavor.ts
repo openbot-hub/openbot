@@ -320,7 +320,7 @@ export interface AcpFlavor {
   trustFolder?(cwd: string, env: NodeJS.ProcessEnv): void;
   mcpToolCallLimitMs?: number;
   ignoresMcpProgress?: true;
-  mcpResourceLinksAsText?: true;
+  mcpResultsAsText?: true;
   mcpToolsFixedAtStart?: true;
   catalogAsMcpTools?: true;
   toolCallRunsHiddenMcpTools?: true;

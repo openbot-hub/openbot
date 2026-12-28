@@ -1885,7 +1885,7 @@ export class OpenBotToolRouter {
       return openBotToolFailure(servers.redact(profileToolErrorMessage(outcome.failure.cause)));
     return "error" in outcome.success
       ? openBotToolFailure(servers.redact(outcome.success.error))
-      : mcpToolCallResponse(outcome.success.result);
+      : mcpToolCallResponse(outcome.success.result, computerUse);
   });
 
   #describeFailure(tool: string, error: unknown) {
