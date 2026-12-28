@@ -42,10 +42,6 @@ export function inspectOpenBotSchema(db: DatabaseSync): OpenBotSchemaInspection 
   };
 }
 
-export function openBotDatabaseNeedsMigration(db: DatabaseSync): boolean {
-  return inspectOpenBotSchema(db).needsMigration;
-}
-
 export function migrateOpenBotDatabase(db: DatabaseSync, options: OpenBotMigrationOptions = {}): void {
   if (applyOpenBotMigrations(db, options)) assertQuickCheck(db);
 }
@@ -67,7 +63,7 @@ export function applyOpenBotMigrations(db: DatabaseSync, options: OpenBotMigrati
     try {
       if (migration.disableForeignKeys) {
         violations ??= readOldForeignKeyViolations(db);
-        violations = runMigration(db, migration, appliedAt, violations);
+        violations = runMigrationWithoutForeignKeys(db, migration, appliedAt, violations);
       } else {
         runMigrationWithForeignKeys(db, migration, appliedAt);
         violations = undefined;
@@ -108,7 +104,7 @@ function validateMigrationRegistry(): void {
   }
 }
 
-export function hasExistingSchema(db: DatabaseSync): boolean {
+function hasExistingSchema(db: DatabaseSync): boolean {
   return Boolean(
     db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' LIMIT 1").get(),
   );
@@ -166,13 +162,13 @@ function runMigrationWithForeignKeys(db: DatabaseSync, migration: OpenBotMigrati
   });
 }
 
-function runMigration(
+function runMigrationWithoutForeignKeys(
   db: DatabaseSync,
   migration: OpenBotMigration,
   appliedAt: string,
   violationsBefore: ReadonlyMap<string, number>,
 ): Map<string, number> {
-  if (migration.disableForeignKeys) db.exec("PRAGMA foreign_keys = OFF");
+  db.exec("PRAGMA foreign_keys = OFF");
   try {
     return withTransaction(db, () => {
       migration.up(db, appliedAt);
@@ -180,7 +176,7 @@ function runMigration(
       return assertForeignKeys(db, violationsBefore);
     });
   } finally {
-    if (migration.disableForeignKeys) db.exec("PRAGMA foreign_keys = ON");
+    db.exec("PRAGMA foreign_keys = ON");
   }
 }
 
