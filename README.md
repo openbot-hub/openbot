@@ -19,6 +19,12 @@ OpenBot is ready for production use. A new release ships almost every day.
 > after the explicit first-launch consent.
 > Run only agents and tasks you trust, keep backups, and review [Security](#security) before use.
 
+## See it run
+
+Agents chatting in threads, a command waiting for approval, the task inbox, a workflow canvas and the CRM. Recorded from the project's own Storybook stories, with their sample data, in a headless browser.
+
+![OpenBot: agent threads, approvals, tasks, workflows and CRM](docs/images/gifs/openbot.gif)
+
 ## What works
 
 - Prompt-driven agent creation and editing on desktop and mobile, with editable instructions, avatar, and section review before saving.
