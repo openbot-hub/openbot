@@ -352,7 +352,6 @@ import {
   EMAIL_LINKS_CAPABILITY,
   EMAIL_MULTI_ACCOUNT_CAPABILITY,
   EMAIL_ORDER_CAPABILITY,
-  EMAIL_SEND_REFUSALS_CAPABILITY,
   EMAIL_SENT_RECIPIENT_CAPABILITY,
   EMAIL_SIGNATURE_CARDS_CAPABILITY,
   EMAIL_SUGGEST_CAPABILITY,
@@ -4699,8 +4698,7 @@ export class TeamApiServer {
           capability === EMAIL_TEMPLATES_CAPABILITY ||
           capability === EMAIL_SIGNATURE_CARDS_CAPABILITY ||
           capability === EMAIL_DOMAIN_RULES_CAPABILITY ||
-          capability === EMAIL_LINKS_CAPABILITY ||
-          capability === EMAIL_SEND_REFUSALS_CAPABILITY
+          capability === EMAIL_LINKS_CAPABILITY
         )
           return this.#options.email !== undefined;
         if (capability === WORKFLOWS_GITHUB_CAPABILITY) return this.#options.workflows?.github !== undefined;
