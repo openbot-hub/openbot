@@ -7,7 +7,7 @@ export const messages = {
   "error.email.tooLargeToSend": "Este e-mail é grande demais para enviar a este cliente.",
   "error.email.auth": "O servidor de e-mail não aceita este nome de usuário e senha.",
   "error.email.imapOff":
-    "O IMAP está desativado nesta caixa de e-mail, por isso o OpenBot não pode lê-la. Ative o IMAP nas configurações do seu provedor de e-mail ou verifique se o seu plano o inclui.",
+    "O IMAP está desativado nesta caixa de correio, por isso o OpenBot não pode lê-la. Ative o IMAP nas configurações do seu provedor de e-mail ou verifique se o seu plano o inclui.",
   "error.email.appPassword":
     "Este provedor precisa de uma senha de app, não da sua senha normal. Crie uma senha de app nas configurações da sua conta e use-a aqui.",
   "error.email.appPasswordRefused":

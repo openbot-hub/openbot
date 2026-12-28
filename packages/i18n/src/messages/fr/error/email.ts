@@ -7,7 +7,7 @@ export const messages = {
   "error.email.tooLargeToSend": "Cet e-mail est trop volumineux pour être envoyé à ce client.",
   "error.email.auth": "Le serveur de messagerie n’accepte pas ce nom d’utilisateur et ce mot de passe.",
   "error.email.imapOff":
-    "IMAP est désactivé pour cette boîte mail, OpenBot ne peut donc pas la lire. Activez IMAP dans les réglages de votre fournisseur de messagerie ou vérifiez que votre offre l’inclut.",
+    "IMAP est désactivé pour cette boîte aux lettres, OpenBot ne peut donc pas la lire. Activez IMAP dans les réglages de votre fournisseur de messagerie ou vérifiez que votre offre l’inclut.",
   "error.email.appPassword":
     "Ce fournisseur exige un mot de passe d’application, pas votre mot de passe habituel. Créez un mot de passe d’application dans les réglages de votre compte et utilisez-le ici.",
   "error.email.appPasswordRefused":

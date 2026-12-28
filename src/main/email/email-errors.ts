@@ -96,6 +96,7 @@ const MICROSOFT_BLOCK_PATTERN = /basicauthblocked|5\.7\.139|basic authentication
 const APP_PASSWORD_PATTERN = /application[- ]specific password|app[- ]password|web login required|webloginrequired/iu;
 const IMAP_OFF_PATTERN =
   /\byet to enable imap\b|\bnot enabled for imap\b|\bimap (?:access |service )?(?:is |has been )?(?:currently )?(?:disabled|not enabled|turned off)\b/iu;
+const CREDENTIALS_PATTERN = /\bcredentials?\b|\bpasswords?\b|\buser ?names?\b/iu;
 const AUTH_TEXT_PATTERN = /authenticat|invalid credentials|login failed|logon failure|incorrect password/iu;
 
 interface FailureRecord {
@@ -159,7 +160,8 @@ function failureText(record: FailureRecord): string {
 }
 
 function isImapOffRefusal(record: FailureRecord): boolean {
-  return record.authenticationFailed && IMAP_OFF_PATTERN.test(failureText(record).replace(/\s+/gu, " "));
+  const reply = `${record.responseText} ${record.response}`.replace(/\s+/gu, " ");
+  return record.authenticationFailed && IMAP_OFF_PATTERN.test(reply) && !CREDENTIALS_PATTERN.test(reply);
 }
 
 function isThrottle(record: FailureRecord): boolean {

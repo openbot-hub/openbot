@@ -7452,11 +7452,12 @@ try {
         server.stop();
       }
     };
-    const [imapOff, wrongPassword] = await Promise.all([
+    const [imapOff, wrongPassword, eitherCause] = await Promise.all([
       refusedSignIn(
         "NO [ALERT] You are yet to enable IMAP for your account. Please contact your administrator (Failure)",
       ),
       refusedSignIn("NO [AUTHENTICATIONFAILED] Invalid credentials(Failure)"),
+      refusedSignIn("NO [AUTHENTICATIONFAILED] LOGIN invalid credentials or IMAP is disabled"),
     ]);
     check(
       "a mailbox with IMAP off keeps the released error code and adds only a fixed reason",
@@ -7464,6 +7465,11 @@ try {
         isDeepStrictEqual(imapOff.body, { ok: false, error: "auth", reason: EMAIL_IMAP_OFF_REASON }) &&
         isDeepStrictEqual(wrongPassword.body, { ok: false, error: "auth" }),
       [summary(imapOff), summary(wrongPassword)],
+    );
+    check(
+      "a reply that names wrong credentials or IMAP off does not say that IMAP is off",
+      isDeepStrictEqual(eitherCause.body, { ok: false, error: "auth" }),
+      summary(eitherCause),
     );
     check(
       "a client accepts a refused mail account with no reason and with a reason that it does not know",
