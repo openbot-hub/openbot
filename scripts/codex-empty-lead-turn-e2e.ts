@@ -169,6 +169,7 @@ const startOwnTurn = (threadId, mode, origin) => {
   } else if (mode === "open-command") {
     const command = { type: "commandExecution", id: "command-" + turnId, command: "sleep 900", cwd: "/", status: "inProgress" };
     write({ method: "item/started", params: { threadId, turnId, item: command } });
+    if (origin) write({ method: "openbot/turn-continues", params: { threadId, turnId, continues: null } });
   } else if (mode === "narration") endTurn({ threadId, turnId, kind: "narration", after: true, calls: [], empty: false, reply: "" });
   else if (mode === "placeholder") endTurn({ threadId, turnId, kind: "chat", calls: [], empty: false, reply: "No response requested." });
   else endTurn({ threadId, turnId, kind: "step-empty", calls: [], empty: true, step: true, reply: "" });
@@ -338,6 +339,11 @@ const decide = (text, model) => {
       }
       return callNext(turn);
     }
+    case "turn/interrupt": {
+      appendFileSync(LOG + ".interrupts", JSON.stringify(params.turnId) + "\\n");
+      reply(message, {});
+      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
+    }
     case "turn/steer": {
       appendFileSync(LOG + ".steers", JSON.stringify(inputText(message)) + "\\n");
       reply(message, { turnId: params.expectedTurnId });
@@ -398,6 +404,9 @@ const report: {
 function fakeTurns(): FakeTurn[] {
   return readJsonLines(fakeLog);
 }
+
+const wasStopped = (turnId: string | null) =>
+  readJsonLines<string>(`${fakeLog}.interrupts`).some((id) => id === turnId);
 
 function reportToolAnswer(turnId: string): string {
   const calls: { turnId: string; answer: string }[] = readJsonLines(`${fakeLog}.tools`);
@@ -2393,12 +2402,12 @@ try {
     const outcome = {
       waited,
       cancelled: channel.state(failed.id),
-      ownTurnRuns: channel.activeTurn() === ownTurn,
-      otherChannelRuns: other.activeTurn() === otherTurn,
+      ownTurnStopped: wasStopped(ownTurn),
+      otherChannelStopped: wasStopped(otherTurn),
     };
     assert.deepEqual(
       outcome,
-      { waited: "queued", cancelled: "cancelled", ownTurnRuns: false, otherChannelRuns: true },
+      { waited: "queued", cancelled: "cancelled", ownTurnStopped: true, otherChannelStopped: false },
       JSON.stringify(outcome),
     );
     await other.end("cancel", otherFailed.id);
@@ -2426,9 +2435,10 @@ try {
     const waiting = await channel.send("TEAM-RESULT mode:channel-own-work-next");
     await channel.end("stop", waiting);
     assert.equal(channel.state(waiting), "paused");
-    assert.equal(channel.activeTurn(), ownTurn, "The own work of the open task goes on.");
+    assert.equal(wasStopped(ownTurn), false, "The own work of the open task goes on.");
     await channel.end("stop", open.id);
     await waitFor("the own work of the stopped task to end", () => channel.activeTurn() === null);
+    assert.equal(wasStopped(ownTurn), true);
     writeFileSync(`${releaseFile}-own-work-held`, "");
     return { open: channel.state(open.id), waiting: channel.state(waiting) };
   });
@@ -2464,7 +2474,7 @@ try {
     const busy = await channel.send("TEAM-RESULT mode:channel-own-work-busy");
     const answering = await waitFor("the other message to run", () => channel.activeTurn() ?? undefined);
     await channel.end("cancel", failed.id);
-    assert.equal(channel.activeTurn(), answering, "The turn that answers a message goes on.");
+    assert.equal(wasStopped(answering), false, "The turn that answers a message goes on.");
     writeFileSync(`${releaseFile}-own-work-busy`, "");
     await waitFor("the other message to complete", () => channel.state(busy) === "completed");
     return { cancelled: channel.state(failed.id), busy: channel.state(busy) };

@@ -1161,7 +1161,8 @@ export class TurnLifecycle {
   selfStartedOrigins(turnId: string): readonly string[] | null {
     const running = this.#runningTurns.get(turnId);
     if (!running || !this.selfStartedTurn(turnId)) return null;
-    const origins = new Set([...running.reports.values(), ...running.continues]);
+    const recorded = this.#selfStartedOrigins.get(turnId)?.origins ?? [];
+    const origins = new Set([...running.reports.values(), ...running.continues, ...recorded]);
     for (const origin of origins) {
       if (origins.size >= REQUEST_SEARCH_TURN_LIMIT) break;
       for (const earlier of this.#selfStartedOrigins.get(origin)?.origins ?? []) origins.add(earlier);
