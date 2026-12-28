@@ -440,6 +440,7 @@ import {
   withServerAgents,
 } from "@/features/workspace/model/workspace-records";
 import type {
+  AroundLoad,
   MobileAgent,
   MobileServer,
   MobileServerDirectoryState,
@@ -1719,7 +1720,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     [loadConversation],
   );
   const loadConversationAround = useCallback(
-    async (agentId: string, messageId: string, serverId: string, stillFocused: () => boolean) => {
+    async (agentId: string, messageId: string, serverId: string, stillFocused: () => boolean): Promise<AroundLoad> => {
       const generation = loadGeneration.current;
       const page = await request(
         "GET",
@@ -1730,10 +1731,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       );
       if (page.agentId !== agentId) throw new Error("The server returned a page for another conversation.");
       if (generation !== loadGeneration.current || removedServers.current.has(serverId) || !stillFocused())
-        return false;
-      if (!page.messages.some((message) => message.id === messageId)) return false;
+        return "cancelled";
+      if (!page.messages.some((message) => message.id === messageId)) return "missing";
       conversationStore.applyAround(page);
-      return true;
+      return "loaded";
     },
     [request, conversationStore],
   );

@@ -736,6 +736,7 @@ export const messages = {
   "mobile.chat.reply.to": "رد على: {text}",
   "mobile.chat.reply.attachment": "مرفق",
   "mobile.chat.reply.unavailable": "الرسالة غير متاحة",
+  "mobile.chat.reply.showOriginal": "إظهار الرسالة الأصلية",
   "mobile.chat.reply.stillWorking": "لا يزال العمل جاريًا",
   "mobile.chat.question.inputRequired": "مطلوب إدخال. {question}",
   "mobile.chat.activity.waitingForAnswer": "في انتظار إجابتك",

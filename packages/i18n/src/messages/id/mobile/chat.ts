@@ -604,6 +604,7 @@ export const messages = {
   "mobile.chat.reply.to": "Balas: {text}",
   "mobile.chat.reply.attachment": "Lampiran",
   "mobile.chat.reply.unavailable": "Pesan tidak tersedia",
+  "mobile.chat.reply.showOriginal": "Tampilkan pesan asli",
   "mobile.chat.reply.stillWorking": "Masih mengerjakan ini",
   "mobile.chat.question.inputRequired": "Perlu masukan. {question}",
   "mobile.chat.activity.waitingForAnswer": "Menunggu jawaban Anda",

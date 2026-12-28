@@ -582,6 +582,7 @@ export const messages = {
   "mobile.chat.reply.to": "Yanıtlanan: {text}",
   "mobile.chat.reply.attachment": "Eklenti",
   "mobile.chat.reply.unavailable": "Mesaja ulaşılamıyor",
+  "mobile.chat.reply.showOriginal": "Asıl mesajı göster",
   "mobile.chat.reply.stillWorking": "Hâlâ bunun üzerinde çalışıyor",
   "mobile.chat.question.inputRequired": "Girdi gerekiyor. {question}",
   "mobile.chat.activity.waitingForAnswer": "Cevabınız bekleniyor",
