@@ -97,34 +97,38 @@ export function letterCodeCharacters(text: string): string {
   return text.replace(/[^0-9A-Za-z]/gu, "");
 }
 
-const CODE_PART = "[A-Za-z]*[0-9][0-9A-Za-z]*";
-const CODE_SPACE = "[^\\S\\n]{1,2}";
-const CODE_DASH = "[-\\u2010-\\u2015.·•_]";
-const WHOLE_CODE = codePattern(CODE_PART);
-const SPLIT_DIGIT_CODES = [codePattern("[0-9]+", CODE_SPACE), codePattern("[0-9]{3,}", CODE_DASH)];
-const SPLIT_LETTER_CODES = [codePattern(CODE_PART, CODE_SPACE), codePattern(CODE_PART, CODE_DASH)];
-
-function codePattern(part: string, separator?: string): RegExp {
-  const more = separator ? `(?:${separator}${part})+` : "";
-  return new RegExp(`(?<![0-9A-Za-z])${part}${more}(?![0-9A-Za-z])`, "gu");
-}
-
 export function pastedLetterCode(text: string, length: number): string {
   const characters = letterCodeCharacters(text);
   if (characters.length <= length) return characters;
-  const find = (pattern: RegExp) =>
-    [...text.matchAll(pattern)]
-      .map((match) => ({ at: match.index, code: letterCodeCharacters(match[0]) }))
-      .filter(({ code }) => code.length === length);
-  const letterCodes = SPLIT_LETTER_CODES.flatMap(find).filter(({ code }) => /[A-Za-z]/u.test(code));
-  const codes = [...find(WHOLE_CODE), ...SPLIT_DIGIT_CODES.flatMap(find), ...letterCodes].sort((a, b) => a.at - b.at);
-  const code = codes.find((item) => !/^[A-Za-z]+[0-9]+$/u.test(item.code)) ?? codes[0];
-  if (code) return code.code;
+  const words = [...text.matchAll(/[0-9A-Za-z]+/gu)].map((match) => ({ at: match.index, text: match[0] }));
+  const codes = words.flatMap((_, index) => codeAt(text, words, index, length) ?? []);
+  const code = codes.find((item) => !/^[A-Za-z]+[0-9]+$/u.test(item)) ?? codes[0];
+  if (code) return code;
   const digits = characters.replace(/[^0-9]/gu, "");
-  const capitals = (text.match(/[0-9A-Za-z]+/gu) ?? []).filter(
-    (word) => word.length === length && /^[A-Z]+$/u.test(word),
-  );
-  return digits.length !== length && capitals.length === 1 && capitals[0] ? capitals[0] : digits.slice(0, length);
+  if (digits.length === length || digits === characters) return digits.slice(0, length);
+  const capitals = words.filter((word) => word.text.length === length && /^[A-Z]+$/u.test(word.text));
+  return capitals.length === 1 ? (capitals[0]?.text ?? "") : "";
+}
+
+function codeAt(text: string, words: { at: number; text: string }[], index: number, length: number): string | null {
+  const size = words[index]?.text.length ?? 0;
+  const count = length / size;
+  const parts = words.slice(index, index + count);
+  if (parts.length !== count || parts.some((part) => part.text.length !== size)) return null;
+  const code = parts.map((part) => part.text).join("");
+  if (!/[0-9]/u.test(code)) return null;
+  if (count === 1) return code;
+  const gapAfter = (word: number) =>
+    text.slice((words[word]?.at ?? 0) + (words[word]?.text.length ?? 0), words[word + 1]?.at);
+  const gaps = parts.slice(1).map((_, part) => gapAfter(index + part));
+  const spaced = gaps.every((gap) => /^[^\S\n]{1,2}$/u.test(gap)) && parts.every((part) => /[0-9]/u.test(part.text));
+  const dashed = size > 2 && gaps.every((gap) => /^[-\u2010-\u2015.·•_]$/u.test(gap));
+  const next = words[index + count]?.text ?? "";
+  const continues =
+    next.length >= size &&
+    /[0-9]/u.test(next) &&
+    /^(?:[^\S\n]|[-\u2010-\u2015.·•_])$/u.test(gapAfter(index + count - 1));
+  return (spaced || dashed) && !continues ? code : null;
 }
 
 export function isUuidV4(value: string): boolean {
