@@ -40,6 +40,9 @@ const ACCESS_CHOICE = "Choose how I get access.";
 const RANGE_COMPARISON = "One repository is safer and all repositories need no later change, so I recommend one.";
 const RANGE_CHOICE = "Choose which repositories I can read.";
 const TWO_CARDS = "TWO-CARDS-WITH-HIDDEN-THINKING";
+const STEERED_TASK = "STEERED-TASK";
+const STEER = "Is the setting on in this screenshot?";
+const STEER_ANSWER = "Yes, the screenshot shows that the setting is on.";
 const REPORT = "Here is the full research summary with its table and links.";
 const JOINED_REPORT = "The comparison is complete, and both sources agree.";
 const QUIET_REPORT = "The part is in stock, so you can order it today.";
@@ -213,6 +216,20 @@ const CARDS = [
   [${JSON.stringify(ACCESS_COMPARISON)}, ${JSON.stringify(ACCESS_CHOICE)}, ["App", "Token"]],
   [${JSON.stringify(RANGE_COMPARISON)}, ${JSON.stringify(RANGE_CHOICE)}, ["One", "All"]],
 ];
+let steeredTask = null;
+const answerSteer = (message) => {
+  toolResult(message, "toolu_before_steer");
+  streamReply(message, [{ type: "text", text: ${JSON.stringify(STEER_ANSWER)} }, { type: "tool_use", id: "toolu_after_steer", name: "Bash", input: { command: "true" } }], "tool_use");
+  toolResult(message, "toolu_after_steer");
+  streamReply(message, [{ type: "text", text: SECOND_NOTE }, { type: "tool_use", id: "toolu_last", name: "Bash", input: { command: "true" } }], "tool_use");
+  toolResult(message, "toolu_last");
+  streamReply(message, [{ type: "text", text: TOOL_ANSWER }]);
+  write(frame({ type: "result", subtype: "success", is_error: false, result: TOOL_ANSWER, uuid: randomUUID(),
+    user_message_uuid: steeredTask.uuid, user_message_uuids: [steeredTask.uuid, message.uuid], terminal_reason: "completed",
+    duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 },
+    permission_denials: [] }));
+  steeredTask = null;
+};
 let openCard = null;
 const askCard = (message, index) => {
   if (index === CARDS.length) {
@@ -257,6 +274,15 @@ const turn = (message) => {
   const text = JSON.stringify(message.message);
   log({ prompt: text });
   save({ type: "user", uuid: message.uuid, message: message.message });
+  if (steeredTask) {
+    answerSteer(message);
+    return;
+  }
+  if (text.includes(${JSON.stringify(STEERED_TASK)})) {
+    steeredTask = message;
+    streamReply(message, [{ type: "text", text: FIRST_NOTE }, { type: "tool_use", id: "toolu_before_steer", name: "Bash", input: { command: "true" } }], "tool_use");
+    return;
+  }
   if (text.includes("BROKEN-STREAM-THINKING-ANSWER")) {
     brokenStream(PRIVATE_THINKING);
     assistant(message, [{ type: "text", text: BROKEN_STREAM_ANSWER }]);
@@ -356,16 +382,28 @@ type CardViews = Record<
   string[]
 >;
 
+type SteerViews = Record<"classic" | "natural" | "phoneClassic" | "phoneNatural", string[]>;
+
 const report: {
   cases: Record<string, CaseResult>;
   cards: Record<string, CardViews>;
+  steer: SteerViews | null;
   fileOrder: Record<string, Record<"phone" | "desktopNatural" | "desktopClassic", string[]>>;
   phoneSentOrder: Record<"afterAnswer" | "beforeAnswer", string[]> | null;
   afterRestart: { importedTurns: number; shown: string[] } | null;
   passed: boolean;
   failures: string[];
   error?: string;
-} = { cases: {}, cards: {}, fileOrder: {}, phoneSentOrder: null, afterRestart: null, passed: false, failures: [] };
+} = {
+  cases: {},
+  cards: {},
+  steer: null,
+  fileOrder: {},
+  phoneSentOrder: null,
+  afterRestart: null,
+  passed: false,
+  failures: [],
+};
 
 const prompts = (): string[] =>
   readJsonLines<unknown>(logPath).flatMap((entry) => (isRecord(entry) && isString(entry.prompt) ? [entry.prompt] : []));
@@ -380,6 +418,7 @@ const openWorkspace = () => {
     mailbox,
     browser,
     preferredProvider: "claude",
+    busyMessageMode: () => "steer",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
     clientFactory: (_provider, cli) => new BackgroundClaudeStandIn(new ClaudeAgentClient(cli), CLAUDE_MODEL),
   });
@@ -851,6 +890,36 @@ try {
           `two cards, "${state}": ${view} shows ${JSON.stringify(shown)}, not ${JSON.stringify(texts)}.`,
         );
     }
+  const steeredTurn = () => {
+    const page = database.readConversationPage(agent.id, threadId, { type: "latest" }, 200).messages;
+    return page.slice(page.findLastIndex((message) => message.author === "user" && message.text === STEERED_TASK));
+  };
+  await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: STEERED_TASK }));
+  await waitFor("the note before the steer", () => steeredTurn().some((message) => message.text === FIRST_NOTE));
+  await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: STEER }));
+  await waitFor("the steered turn to end", () => steeredTurn().some(isAnswer) && isIdle(agents, agent.id));
+  const steeredMessages = steeredTurn();
+  const steeredRows = toAgentMessages(steeredMessages);
+  const phoneTexts = (updates?: Parameters<typeof projectChatMessages>[3]) =>
+    projectChatMessages(steeredMessages, null, null, updates).flatMap((row) =>
+      row.kind === "message" ? [row.body] : [],
+    );
+  const desktopTexts = (rows: DesktopRow[]) => rows.flatMap((row) => (row.kind === "text" ? [row.body] : []));
+  report.steer = {
+    classic: desktopTexts(classicThreadRows(steeredRows, "claude")),
+    natural: desktopTexts(naturalThreadRows(steeredRows, "claude", () => false)),
+    phoneClassic: phoneTexts(),
+    phoneNatural: phoneTexts({ provider: () => "claude" }),
+  };
+  const classicSteer = [STEERED_TASK, STEER, STEER_ANSWER, TOOL_ANSWER];
+  const naturalSteer = [STEERED_TASK, FIRST_NOTE, STEER, STEER_ANSWER, SECOND_NOTE, TOOL_ANSWER];
+  for (const [view, texts] of Object.entries(report.steer)) {
+    const expected = view.endsWith("atural") ? naturalSteer : classicSteer;
+    if (JSON.stringify(texts) !== JSON.stringify(expected))
+      report.failures.push(
+        `a message sent during a turn: ${view} shows ${JSON.stringify(texts)}, not ${JSON.stringify(expected)}.`,
+      );
+  }
   const shownReport = [{ text: REPORT, progress: true }];
   for (const [label, name] of [
     ["an empty thinking block", "REPORT-THEN-EMPTY-THINKING-FOLLOW-UP"],
