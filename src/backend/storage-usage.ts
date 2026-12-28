@@ -19,6 +19,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { isOneOf } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
+import { queryFiles } from "@openbot/team-client/stored-files";
 import { Effect, Exit, Fiber, Result, Scope, Semaphore } from "effect";
 import {
   type StoragePlacement,
@@ -234,20 +235,13 @@ function libraryFilesFirst(sortedRows: readonly StoredFileRow[], libraryFiles: R
   return sortedRows.filter((row) => kept.has(row) || (!inLibrary(row) && room-- > 0));
 }
 
-function newestFirst(rows: readonly StoredFileRow[]): StoredFileRow[] {
-  return rows
-    .map((row) => ({ row, time: Date.parse(row.createdAt) }))
-    .sort((left, right) => right.time - left.time)
-    .map((entry) => entry.row);
-}
-
 function libraryList(
   rows: readonly StoredFileRow[],
   libraryFiles: ReadonlySet<string>,
 ): Pick<StorageUsage, "files" | "truncated"> {
   const missing = rows.filter((row) => row.status === "missing");
   const present = rows.filter((row) => row.status !== "missing");
-  const shown = libraryFilesFirst(newestFirst(present), libraryFiles);
+  const shown = libraryFilesFirst(queryFiles(present, { search: "", type: "all", sort: "newest" }), libraryFiles);
   return {
     files: [...shown, ...missing.slice(0, STORAGE_LIMITS.files - shown.length)],
     truncated: present.length > STORAGE_LIMITS.files,
