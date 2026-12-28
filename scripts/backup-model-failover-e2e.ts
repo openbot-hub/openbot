@@ -6501,6 +6501,67 @@ try {
     }
   };
 
+  const skippingChannelRoutine = async (leadId: string, name: string, instruction: string) => {
+    const channelId = randomUUID();
+    const draft = { name, title: "", instructions: "Answer.", leadAgentId: leadId, members: [{ agentId: leadId }] };
+    const save = { channelId, operationId: randomUUID(), type: "save" as const, draft };
+    await runCauseEffect(service.channels.command(save, { id: "local", name: "Alex" }));
+    const routineId = service.createChannelRoutine({
+      channelId,
+      name,
+      instruction,
+      active: true,
+      timezone: "UTC",
+      schedule: farSchedule(),
+      limitPolicy: "skip",
+      missedPolicy: "run-once",
+    }).id;
+    makeDue("projection_channel_routine_triggers", [routineId]);
+    const run = await waitFor(`the run of ${name} to end`, () => {
+      const [latest] = service.listChannelRoutineRuns({ channelId, routineId }, true);
+      return latest && ["succeeded", "failed", "cancelled"].includes(latest.status) ? latest : null;
+    });
+    return { status: run.status, error: run.error, provider: agentOf(leadId).provider };
+  };
+  const ranOnBackup = { status: "succeeded", error: null, provider: "claude" };
+
+  await check(
+    "a channel routine set to skip runs on a ready backup when the lead's model is at its limit",
+    async () => {
+      await restart();
+      const lead = await createCodex("Held Lead", automaticBackups);
+      const alone = await createCodex("Held Lead Alone");
+      const spender = await createCodex("Limit Spender");
+      await submit(spender.id, "usage-empty case:hold");
+      await waitFor("the model to be held", () => service.getRuntimeSnapshot().usageLimitedModels?.length);
+      const moved = await skippingChannelRoutine(lead.id, "Held orders", "Check the orders.");
+      const skipped = await skippingChannelRoutine(alone.id, "Held orders alone", "Check the orders.");
+      assert.deepEqual(moved, ranOnBackup, "The run uses the backup.");
+      assert.deepEqual(
+        skipped,
+        { status: "cancelled", error: sourceText("status.agent.routineSkippedUsageLimit"), provider: "codex" },
+        "Without a backup, the run is skipped.",
+      );
+      await deleteAgentsWithWaitingWork();
+      return { moved, skipped };
+    },
+  );
+
+  for (const [when, instruction] of [
+    ["before it works", "usage-empty case:channel-skip-empty"],
+    ["after it works", "usage-partial case:channel-skip-partial"],
+  ] as const)
+    await check(
+      `a channel routine set to skip continues on the backup when its run reaches the limit ${when}`,
+      async () => {
+        await restart();
+        const lead = await createCodex(`Limit Lead ${when}`, automaticBackups);
+        const moved = await skippingChannelRoutine(lead.id, `Limit orders ${when}`, instruction);
+        assert.deepEqual(moved, ranOnBackup, "The backup finishes the run.");
+        return { moved };
+      },
+    );
+
   await check("a scheduled run with no connection fails after 10 minutes and frees the chat", async () => {
     const agent = await createReady("OfflineAlone");
     const { lost, next, minutes, ran } = await runWithLostConnection(agent.id);
