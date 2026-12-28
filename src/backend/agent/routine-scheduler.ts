@@ -473,6 +473,14 @@ export class RoutineScheduler implements RoutineDueSource {
     return route?.sideThreadId ?? undefined;
   }
 
+  reportThreadId(deliveryId: string): string | null {
+    const run = this.runForDelivery(deliveryId);
+    if (!run) return null;
+    const route = this.cards.route(run);
+    if (!route?.returnAnswer || !this.cards.hasSource(run.agentId, route)) return null;
+    return route.sideThreadId ?? this.#store.get(run.agentId)?.threadId ?? null;
+  }
+
   skippedBefore(run: RoutineRun): SkippedRoutineRuns | null {
     if (run.kind !== "scheduled" || run.source !== undefined) return null;
     const { rows, complete } = this.#routines.skippedBefore(run);

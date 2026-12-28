@@ -79,10 +79,14 @@ export class MessagePins {
   findByQuote(
     threadId: string,
     quote: string,
-    options: { turnMessages: ReadonlySet<string>; pinned: boolean },
+    options: { turnMessages: ReadonlySet<string>; pinned: boolean; inRoutineRun: boolean },
   ): ConversationMessage | null {
     const matches = this.#store.database
-      .threadMessagesContaining(threadId, quote, { limit: QUOTE_MATCH_LIMIT, pinnedOnly: !options.pinned })
+      .threadMessagesContaining(threadId, quote, {
+        limit: QUOTE_MATCH_LIMIT,
+        pinnedOnly: !options.pinned,
+        skipRoutineInstructions: options.pinned && options.inRoutineRun,
+      })
       .filter(canPin);
     const earlier = matches.find((message) => !options.turnMessages.has(message.id));
     return earlier ?? (options.pinned ? null : (matches[0] ?? null));
@@ -150,6 +154,22 @@ export class MessagePins {
     const taskId = this.#tasks.taskForThread(threadId);
     return taskId !== null && this.#tasks.has(agentId, taskId);
   }
+}
+
+const LEADING_MARKS = /^[^\p{L}\p{N}]+/u;
+const QUOTATION_MARK = /[>"'`\p{Pi}\p{Pf}\p{Ps}]/u;
+
+function withoutLeadingMarks(text: string): string {
+  return text.replace(LEADING_MARKS, "").toLowerCase();
+}
+
+function isQuotation(line: string): boolean {
+  return QUOTATION_MARK.test(line.match(LEADING_MARKS)?.[0] ?? "");
+}
+
+export function hasLineWithQuote(text: string, quote: string): boolean {
+  const start = withoutLeadingMarks(quote);
+  return text.split("\n").some((line) => !isQuotation(line) && withoutLeadingMarks(line).startsWith(start));
 }
 
 function canPin(message: ConversationMessage): boolean {

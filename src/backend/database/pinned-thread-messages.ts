@@ -102,11 +102,14 @@ export function threadMessagesContaining(
   db: DatabaseSync,
   threadId: string,
   quote: string,
-  options: { limit: number; pinnedOnly: boolean },
+  options: { limit: number; pinnedOnly: boolean; skipRoutineInstructions?: boolean },
 ): ConversationMessage[] {
   const pinnedFilter = options.pinnedOnly
     ? `AND EXISTS (SELECT 1 FROM projection_pinned_thread_messages AS pins
          WHERE pins.thread_id = messages.thread_id AND pins.message_id = messages.message_id)`
+    : "";
+  const instructionFilter = options.skipRoutineInstructions
+    ? "AND json_extract(messages.message_json, '$.source') IS NOT 'routine'"
     : "";
   return databaseRows(
     db
@@ -114,6 +117,7 @@ export function threadMessagesContaining(
         `SELECT messages.message_json FROM projection_thread_messages AS messages
          WHERE messages.thread_id = ? AND instr(lower(json_extract(messages.message_json, '$.text')), lower(?)) > 0
            ${pinnedFilter}
+           ${instructionFilter}
          ORDER BY messages.ordinal DESC LIMIT ?`,
       )
       .all(threadId, quote, options.limit),
