@@ -570,6 +570,11 @@ export const messages = {
   "mobile.chat.outbox.expired": "Bu mesaj 24 saatten uzun süre bekledi. Şimdi gönderilsin mi?",
   "mobile.chat.outbox.sendNow": "Şimdi gönder",
   "mobile.chat.outbox.cancelSend": "Gönderme",
+  "mobile.chat.outbox.cancelTitle": "Bu mesaj gönderilmesin mi?",
+  "mobile.chat.outbox.cancelBody":
+    "Mesaj ve dosyaları bu telefondan silinir. Ardından onu bekleyen mesajlar gönderilebilir.",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "Sunucu bu mesajı almış olabilir. Mesaj yalnızca bu telefondan kaldırılır. Ardından onu bekleyen mesajlar gönderilebilir.",
   "mobile.chat.outbox.menuHint": "Bu mesajın seçeneklerini gösterir.",
   "mobile.chat.outbox.unconfirmed":
     "Onaylanmadı. Sohbeti kontrol edin, ardından düzenlemek veya iptal etmek için mesaja basılı tutun.",

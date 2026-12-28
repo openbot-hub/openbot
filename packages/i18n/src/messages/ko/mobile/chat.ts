@@ -562,6 +562,11 @@ export const messages = {
   "mobile.chat.outbox.expired": "이 메시지는 24시간 넘게 대기했어요. 지금 보낼까요?",
   "mobile.chat.outbox.sendNow": "지금 보내기",
   "mobile.chat.outbox.cancelSend": "보내지 않기",
+  "mobile.chat.outbox.cancelTitle": "이 메시지를 보내지 않을까요?",
+  "mobile.chat.outbox.cancelBody":
+    "메시지와 파일이 이 휴대폰에서 삭제돼요. 그런 다음 이 메시지를 기다리던 메시지를 보낼 수 있어요.",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "서버가 이 메시지를 이미 받았을 수 있어요. 이 휴대폰에서만 삭제돼요. 그런 다음 이 메시지를 기다리던 메시지를 보낼 수 있어요.",
   "mobile.chat.outbox.menuHint": "이 메시지의 옵션을 보여 줘요.",
   "mobile.chat.outbox.unconfirmed": "확인되지 않았어요. 채팅을 확인한 다음 메시지를 길게 눌러 수정하거나 취소하세요.",
   "mobile.chat.outbox.editFailed": "편집할 메시지를 열 수 없어요.",

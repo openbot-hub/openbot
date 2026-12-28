@@ -150,6 +150,7 @@ export interface RoutineRunMarkerModel extends Omit<RoutineRunConversationEvent,
   previousTransitions?: Array<RoutineRunMarkerTransition>;
   expanded?: boolean;
   card?: boolean;
+  foldedReport?: { messageIds: string[]; text: string };
 }
 
 interface RoutineRunList {

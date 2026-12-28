@@ -572,6 +572,11 @@ export const messages = {
   "mobile.chat.outbox.expired": "ההודעה הזו חיכתה יותר מ-24 שעות. לשלוח אותה עכשיו?",
   "mobile.chat.outbox.sendNow": "שליחה עכשיו",
   "mobile.chat.outbox.cancelSend": "לא לשלוח",
+  "mobile.chat.outbox.cancelTitle": "לא לשלוח את ההודעה הזו?",
+  "mobile.chat.outbox.cancelBody":
+    "הפעולה מוחקת את ההודעה ואת הקבצים שלה מהטלפון הזה. אחר כך אפשר לשלוח את ההודעות שממתינות לה.",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "ייתכן שההודעה הזו כבר הגיעה לשרת. הפעולה מסירה אותה רק מהטלפון הזה. אחר כך אפשר לשלוח את ההודעות שממתינות לה.",
   "mobile.chat.outbox.menuHint": "מציג את האפשרויות להודעה הזו.",
   "mobile.chat.outbox.unconfirmed":
     "לא אושר. יש לבדוק את הצ'אט, ואז ללחוץ לחיצה ארוכה על ההודעה כדי לערוך או לבטל אותה.",

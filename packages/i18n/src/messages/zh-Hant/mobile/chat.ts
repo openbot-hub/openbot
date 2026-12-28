@@ -555,6 +555,10 @@ export const messages = {
   "mobile.chat.outbox.expired": "這條訊息已等待超過 24 小時。現在傳送嗎？",
   "mobile.chat.outbox.sendNow": "立即傳送",
   "mobile.chat.outbox.cancelSend": "取消傳送",
+  "mobile.chat.outbox.cancelTitle": "不傳送這條訊息？",
+  "mobile.chat.outbox.cancelBody": "這會從這部手機上刪除該訊息及其檔案。之後，等待它的訊息就可以傳送。",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "伺服器可能已經收到這條訊息。此操作僅從這部手機上移除它。之後，等待它的訊息就可以傳送。",
   "mobile.chat.outbox.menuHint": "顯示此訊息的選項。",
   "mobile.chat.outbox.unconfirmed": "尚未確認。請先檢視對話，然後長按該訊息進行編輯或取消。",
   "mobile.chat.outbox.editFailed": "無法開啟訊息進行編輯。",

@@ -592,6 +592,11 @@ export const messages = {
   "mobile.chat.outbox.expired": "Pesan ini sudah menunggu lebih dari 24 jam. Kirim sekarang?",
   "mobile.chat.outbox.sendNow": "Kirim sekarang",
   "mobile.chat.outbox.cancelSend": "Jangan kirim",
+  "mobile.chat.outbox.cancelTitle": "Jangan kirim pesan ini?",
+  "mobile.chat.outbox.cancelBody":
+    "Pesan ini dan filenya akan dihapus dari ponsel ini. Setelah itu, pesan yang menunggunya dapat dikirim.",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "Server mungkin sudah menerima pesan ini. Pesan ini hanya dihapus dari ponsel ini. Setelah itu, pesan yang menunggunya dapat dikirim.",
   "mobile.chat.outbox.menuHint": "Menampilkan opsi untuk pesan ini.",
   "mobile.chat.outbox.unconfirmed":
     "Belum dikonfirmasi. Periksa obrolan, lalu sentuh dan tahan pesan untuk mengedit atau membatalkannya.",

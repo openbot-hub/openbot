@@ -542,6 +542,10 @@ export const messages = {
   "mobile.chat.outbox.expired": "ข้อความนี้รอมานานกว่า 24 ชั่วโมงแล้ว ส่งตอนนี้ไหม",
   "mobile.chat.outbox.sendNow": "ส่งตอนนี้",
   "mobile.chat.outbox.cancelSend": "ไม่ต้องส่ง",
+  "mobile.chat.outbox.cancelTitle": "ไม่ส่งข้อความนี้ใช่ไหม",
+  "mobile.chat.outbox.cancelBody": "ข้อความและไฟล์ในข้อความจะถูกลบออกจากโทรศัพท์เครื่องนี้ จากนั้นจะส่งข้อความที่รออยู่ได้",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "เซิร์ฟเวอร์อาจได้รับข้อความนี้แล้ว ข้อความจะถูกลบออกจากโทรศัพท์เครื่องนี้เท่านั้น จากนั้นจะส่งข้อความที่รออยู่ได้",
   "mobile.chat.outbox.menuHint": "แสดงตัวเลือกสำหรับข้อความนี้",
   "mobile.chat.outbox.unconfirmed": "ยังไม่ได้รับการยืนยัน ตรวจสอบแชท แล้วแตะข้อความค้างไว้เพื่อแก้ไขหรือยกเลิก",
   "mobile.chat.outbox.editFailed": "เปิดข้อความเพื่อแก้ไขไม่ได้",

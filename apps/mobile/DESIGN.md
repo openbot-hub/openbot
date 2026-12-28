@@ -701,7 +701,7 @@ Every state that is not the success path uses one rule for its kind. Use the sha
 | Blocking | A sheet that the user cannot close, with one action | `BlockingOverlay`, `BlockingSheet` |
 | Confirm | Bottom sheet with a puzzled Bloub, title, body, the action (red when it deletes) and Cancel | `showConfirmSheet` |
 | Done | No toast or badge. The changed row or screen shows the result, with a success haptic | `haptics` |
-| Message not sent | A line under the bubble with visible Retry and Edit | chat outbox status |
+| Message not sent | A line under the bubble with visible Retry, Edit and Don't send, which asks first | chat outbox status |
 | Agent problem | A notice on the right edge of the timeline, colored by the cause, with one action under it | chat event rows |
 
 The HeroUI `secondary` button keeps its rounded-square shape, which matches the squircle tiles in
