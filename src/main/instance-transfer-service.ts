@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { lstat, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { type AgentProviderId, agentProviderName, MANAGED_SKILL_FOLDERS } from "@openbot/contracts/agent-providers";
@@ -100,6 +99,7 @@ import { copyManifestBytes, copyTail, ZIP_TAIL_BYTES, zipDirectory } from "@open
 import { Cause, Deferred, Effect, Result } from "effect";
 import { zipSync } from "fflate";
 import { isMissingFileError } from "../backend/file-errors";
+import { fsPromisesWithoutAsarArchives } from "../backend/fs-without-asar-archives";
 import { SKILL_OWNERSHIP_MARKER } from "../backend/home-skills";
 import type { ImportedRoutineRun } from "../backend/routine-store";
 import { diskSpace } from "../backend/storage-usage";
@@ -187,6 +187,8 @@ import {
   unreadableTransferFile,
 } from "./transfer-zip-writer";
 import { validTimezone } from "./valid-timezone";
+
+const { lstat, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } = fsPromisesWithoutAsarArchives;
 
 const ARCHIVE: ArchiveLimits = {
   files: INSTANCE_TRANSFER_LIMITS.files,

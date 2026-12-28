@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { type FileHandle, mkdir, open, rm, stat, writeFile } from "node:fs/promises";
+import type { FileHandle } from "node:fs/promises";
 import { dirname, extname, isAbsolute, resolve } from "node:path";
 import { Readable, Transform, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -9,6 +9,7 @@ import { AGENT_IMPORT_LIMITS, type AvatarImageInput } from "@openbot/contracts/i
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Exit, Schema } from "effect";
 import { strFromU8, zipSync } from "fflate";
+import { fsPromisesWithoutAsarArchives } from "../backend/fs-without-asar-archives";
 import { isPathInside } from "../backend/path-containment";
 import { type ArchiveOperationError, archiveCall, archiveFailure, archiveResult, archiveSync } from "./archive-effects";
 import {
@@ -18,6 +19,8 @@ import {
   quotedSkillMarkdown,
   MAX_BYTES as SKILL_MAX_BYTES,
 } from "./skill-package";
+
+const { mkdir, open, rm, stat, writeFile } = fsPromisesWithoutAsarArchives;
 
 export interface ArchiveLimits {
   files: number;

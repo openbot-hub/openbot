@@ -406,7 +406,7 @@
     "test:workflow-schedule": "bun scripts/workflow-schedule-e2e.ts",
     "test:workflow-team-api": "bun scripts/workflow-team-api-e2e.ts",
     "test:workflow-concurrency": "bun scripts/workflow-concurrency-e2e.ts",
-    "test:instance-transfer": "bun scripts/instance-transfer-everything-e2e.ts && bun scripts/instance-transfer-mcp-address-e2e.ts",
+    "test:instance-transfer": "bun scripts/instance-transfer-asar-e2e.ts && bun scripts/instance-transfer-everything-e2e.ts && bun scripts/instance-transfer-mcp-address-e2e.ts",
     "test:transfer-part-stall": "bun scripts/transfer-part-stall-e2e.ts",
     "test:transfer-part-reconnect": "bun scripts/transfer-part-reconnect-e2e.ts",
     "test:antigravity-accounts": "bun scripts/antigravity-accounts-e2e.ts",
