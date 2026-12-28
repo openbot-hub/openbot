@@ -68,6 +68,7 @@ export interface UsageLimitHooks {
   ): Effect.Effect<ModelAccountUsage | null, UsageReadFailed>;
   held(agentIds: readonly string[]): Effect.Effect<void>;
   waits(agentId: string): boolean;
+  paused(agentId: string, deliveryIds: readonly string[]): Effect.Effect<void>;
   released(limit: UsageLimitKey): Effect.Effect<void>;
   signInCoversAccount(provider: AgentProvider): boolean;
   readsUsage(provider: AgentProvider): boolean;
@@ -763,6 +764,7 @@ export class UsageLimitGate {
     backupWait = false,
     creditsRefused = false,
     providerText: string | null = null,
+    pausedDeliveryIds: readonly string[] = [],
   ) {
     const agent = this.#agent(agentId);
     if (!agent) return;
@@ -810,6 +812,7 @@ export class UsageLimitGate {
     this.#hooks.emitRuntimeSnapshot();
     if (limit.resetsAt !== null) {
       this.#announce(agentId, limit);
+      yield* this.#hooks.paused(agentId, pausedDeliveryIds);
       yield* this.#readStatedLimit(key, limit).pipe(Effect.forkIn(this.#scope));
       return;
     }
@@ -819,6 +822,7 @@ export class UsageLimitGate {
           if (this.#limits.get(key) === limit) this.#announce(agentId, limit);
         }),
       ),
+      Effect.andThen(this.#hooks.paused(agentId, pausedDeliveryIds)),
       Effect.forkIn(this.#scope),
     );
   }).bind(this);

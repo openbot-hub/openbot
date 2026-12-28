@@ -5666,6 +5666,104 @@ try {
       }
     });
 
+  const messagesFrom = (senderId: string, recipientId: string) =>
+    service
+      .listQueue(recipientId)
+      .deliveries.filter(({ sender }) => sender.kind === "agent" && sender.agentId === senderId);
+  const waitsAtLimit = (agentId: string, deliveryId: string) => () =>
+    mailbox.getDelivery(deliveryId)?.delivery.status === "queued" &&
+    service.getRuntimeSnapshot().usageLimits?.some((limit) => limit.agentId === agentId);
+
+  await check(
+    "a task that stops at a usage limit tells the sender one time, and its result still arrives",
+    async () => {
+      failing([]);
+      await deleteAgentsWithWaitingWork();
+      await restart();
+      try {
+        const lead = await createCodex("Pause Lead");
+        const callTool = codexTools;
+        assert.ok(callTool, "The Codex agent ran a turn.");
+        const mate = await createCodex("Pause Mate");
+        await runCauseEffect(
+          service.updateAgent({
+            agentId: mate.id,
+            provider: "grok",
+            model: GROK_MODEL,
+            backupModels: { automatic: false, order: [] },
+          }),
+        );
+        const { deliveries } = await callTool("send_message", {
+          recipientAgentIds: [mate.id],
+          text: "Review this. case:grok-limit-429",
+        });
+        const task = deliveries[0];
+        assert.ok(task, "The request has a delivery.");
+        assert.equal(task.queuedBecause, undefined, "The limit is not known when the request goes out.");
+        const note = await waitFor("the note to reach the sender", () => messagesFrom(mate.id, lead.id)[0]);
+        assert.equal(note.replyToMessageId, null, "The note is not the answer.");
+        for (const part of ["Pause Mate", "Grok", "usage limit", "continues by itself"])
+          assert.ok(note.text.includes(part), `The note says "${part}".`);
+        assert.equal(mailbox.getDelivery(task.id)?.delivery.status, "queued", "The task still waits.");
+
+        const prompts = () =>
+          readJsonLines<{ event: string }>(grokLog).filter(({ event }) => event === "prompt").length;
+        const tried = prompts();
+        await submit(mate.id, "Try again.");
+        await waitFor("Grok to refuse the task again", () => prompts() > tried);
+        await waitFor("the task to wait again", waitsAtLimit(mate.id, task.id));
+        await runCauseEffect(
+          service.updateAgent({
+            agentId: mate.id,
+            backupModels: { automatic: true, order: [{ provider: "claude", model: PRIMARY }] },
+          }),
+        );
+        const result = await waitFor("the result to reach the sender", () =>
+          messagesFrom(mate.id, lead.id).find(({ replyToMessageId }) => replyToMessageId !== null),
+        );
+        assert.equal(messagesFrom(mate.id, lead.id).length, 2, "The sender gets one note and one result.");
+        assert.ok(!result.text.includes("OpenBot note"), "The result is the teammate's own answer.");
+        return { note: note.text, result: result.text };
+      } finally {
+        await deleteAgentsWithWaitingWork();
+        await restart();
+      }
+    },
+  );
+
+  await check("a paused task gives the reset time, and sends no note to a sender at the same limit", async () => {
+    failing([]);
+    await deleteAgentsWithWaitingWork();
+    await restart();
+    const limitEnd = Math.floor(Date.now() / 1000) + 2 * 60 * 60;
+    try {
+      const lead = await createReady("ResetLead");
+      const limitedLead = await createCodex("Limited Lead");
+      const limitedTool = codexTools;
+      assert.ok(limitedTool, "The Codex agent ran a turn.");
+      const mate = await createCodex("Reset Mate");
+      const other = await createCodex("Reset Other");
+      writeFileSync(usageWindowFile, String(limitEnd));
+      const sent = await limitedTool("send_message", {
+        recipientAgentIds: [other.id],
+        text: "usage-limited case:same-limit",
+      });
+      const held = sent.deliveries[0];
+      assert.ok(held, "The request of the limited sender has a delivery.");
+      await callTool("send_message", { recipientAgentIds: [mate.id], text: "usage-limited case:known-reset" });
+      const note = await waitFor("the note to reach the sender", () => messagesFrom(mate.id, lead.id)[0]);
+      const until = Date.parse(/resets at (\S+Z)/u.exec(note.text)?.[1] ?? "");
+      assert.ok(until >= limitEnd * 1_000 && until <= limitEnd * 1_000 + 60_000, "The note gives the reset time.");
+      await waitFor("the other task to wait", waitsAtLimit(other.id, held.id));
+      assert.deepEqual(messagesFrom(other.id, limitedLead.id), [], "A sender that waits too gets no note.");
+      return { note: note.text };
+    } finally {
+      writeFileSync(usageWindowFile, "");
+      await deleteAgentsWithWaitingWork();
+      await restart();
+    }
+  });
+
   await check("a message that waits for a model change behind a side thread tells the sender why", async () => {
     failing([]);
     await deleteAgentsWithWaitingWork();

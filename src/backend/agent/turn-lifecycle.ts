@@ -6045,7 +6045,16 @@ export class TurnLifecycle {
         );
         releaseTaskQueue();
         if (!running?.credentialReplaced)
-          yield* this.#usageLimits.reached(agentId, resetsAt, model, run, backupWait, creditsRefused, heldText);
+          yield* this.#usageLimits.reached(
+            agentId,
+            resetsAt,
+            model,
+            run,
+            backupWait,
+            creditsRefused,
+            heldText,
+            resumed.deliveries.map(({ delivery }) => delivery.id),
+          );
         this.#hooks.scheduleDrain(agentId);
         return;
       }
@@ -6078,7 +6087,16 @@ export class TurnLifecycle {
           running?.failureReports,
         );
         if (!running?.credentialReplaced)
-          yield* this.#usageLimits.reached(agentId, resetsAt, model, run, backupWait, creditsRefused, heldText);
+          yield* this.#usageLimits.reached(
+            agentId,
+            resetsAt,
+            model,
+            run,
+            backupWait,
+            creditsRefused,
+            heldText,
+            waiting.map(({ delivery }) => delivery.id),
+          );
         this.#hooks.scheduleDrain(agentId);
         return;
       }

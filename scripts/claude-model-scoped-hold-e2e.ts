@@ -135,6 +135,7 @@ const gate = new UsageLimitGate({
       ),
     held: () => Effect.void,
     waits: () => true,
+    paused: () => Effect.void,
     released: () => Effect.void,
     signInCoversAccount: () => false,
     readsUsage: () => true,

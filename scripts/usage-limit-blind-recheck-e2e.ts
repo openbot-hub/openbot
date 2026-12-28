@@ -122,6 +122,7 @@ const gate = new UsageLimitGate({
       }),
     held: () => Effect.void,
     waits: (agentId) => !notWaiting.has(agentId),
+    paused: () => Effect.void,
     released: ({ model }) => Effect.sync(() => void released.push(model)),
     signInCoversAccount: () => false,
     readsUsage: () => true,

@@ -2966,6 +2966,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           );
         },
         waits: (agentId) => this.#waitsAtLimit(agentId),
+        paused: (agentId, deliveryIds) => this.#tellRequestersOfLimitWait(agentId, deliveryIds),
         released: (limit) =>
           this.channels.wake().pipe(
             Effect.catch((failure) => Effect.sync(() => this.#emitError("usage_limit_release_failed", failure.cause))),
@@ -10338,11 +10339,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       case "endpoint-reload":
       case "stopped-turn":
         return { reason: "provider-restart", provider };
-      case "usage-limit": {
-        if (this.#movesOffLimit(agentId, deliveryId)) return null;
-        const reached = this.#usageLimits.reachedLimit(usageLimitOf(agentModelChoice(run)), agentId);
-        return reached && { reason: "usage-limit", provider, endsAt: reached.endsAt };
-      }
+      case "usage-limit":
+        return this.#usageLimitWait(run, deliveryId);
       case "machine":
         return this.#mailbox.laneActive(agentId, laneId)
           ? null
@@ -10353,6 +10351,40 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         return null;
     }
   }
+
+  #usageLimitWait(run: AgentSummary, deliveryId: string): Extract<ProviderWait, { reason: "usage-limit" }> | null {
+    if (this.#movesOffLimit(run.id, deliveryId)) return null;
+    const reached = this.#usageLimits.reachedLimit(usageLimitOf(agentModelChoice(run)), run.id);
+    return reached && { reason: "usage-limit", provider: run.provider, endsAt: reached.endsAt };
+  }
+
+  readonly #tellRequestersOfLimitWait = Effect.fn("AgentService.tellRequestersOfLimitWait")(
+    function* (this: AgentService, agentId: string, deliveryIds: readonly string[]) {
+      for (const deliveryId of deliveryIds) {
+        const agent = this.#store.get(agentId);
+        if (!agent) return;
+        const run = this.#laneRunAgent(agent, this.#mailbox.taskIdForDelivery(deliveryId));
+        const wait = this.#usageLimitWait(run, deliveryId);
+        if (!wait) continue;
+        const requesterIds = yield* this.#mailbox.tellRequestersOfLimitWait(
+          deliveryId,
+          { teammateName: agent.name, providerName: agentProviderName(wait.provider), endsAt: wait.endsAt },
+          (taskId) => this.#tasks.threadId(taskId) !== null,
+          (id) => this.#store.has(id) && (this.#usageLimits.mayDrain(id) || !this.#waitsAtLimit(id)),
+        );
+        for (const requesterId of requesterIds) {
+          this.#mailboxSync.emitQueue(requesterId);
+          this.#drain.scheduleDrain(requesterId);
+        }
+      }
+    },
+    (effect, agentId) =>
+      effect.pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() => this.#emitError("usage_limit_note_failed", failure.cause, agentId)),
+        ),
+      ),
+  ).bind(this);
 
   queuedWait(deliveryId: string): QueuedWait | null {
     const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;

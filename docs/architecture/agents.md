@@ -3196,6 +3196,12 @@ When no turn runs and the message waits for the recipient's provider, `queuedBec
 backup model takes the message at once. When all turn slots are in use or memory is low, `queuedBecause` is
 `server-busy`, and the `note` says which of the two holds the message (#41026). When a queued model, provider or
 account change holds the message, `queuedBecause` is `model-change`, with a `note` (#42196).
+When a usage limit stops a turn that already runs a teammate's request or handoff, the task goes back to the
+queue and the sender gets an OpenBot note with the provider and the reset time, when OpenBot knows it
+(`MailboxStore.tellRequestersOfLimitWait`, #43161). The note has no `replyToMessageId`, so it does not count as
+the answer. The sender gets no note when a backup model or another account takes the task at once, or when the
+sender waits at a usage limit too. A new try that does no new work sends no second note, and a note that the
+sender did not read yet is withdrawn when the task starts again.
 The person can steer any queued answer into the running turn from the waiting block on desktop, the
 web and mobile; it has no other queue action. That is the person's choice, so it can take one answer
 of a group before the others.

@@ -75,6 +75,8 @@ const FAILED_REQUEST_REASON_LIMIT = 2_000;
 const BLOCKED_REQUEST_UNBLOCK =
   "Unblock: The model service blocked this request before the teammate answered. Do not send it again unchanged. Tell the user to change the words, or to choose a different model for the teammate. If an ordinary request was blocked by mistake, the user can contact the model provider.";
 const FAILED_REQUEST_KEY_PREFIX = "failed-request:";
+const LIMIT_WAIT_KEY_PREFIX = "limit-wait:";
+const LIMIT_WAIT_NOTE_END = "Do not send the request again. This note needs no reply.";
 export const AUTO_RESULT_KEY_PREFIX = "auto-result:";
 export const CHANNEL_RETURN_KEY_PREFIX = "channel-request-result:";
 export const SKIPPABLE_TASK_REPORT_KEY_PREFIX = "skippable-task-report:";
@@ -401,6 +403,12 @@ export interface UnsavedMessageThread {
   makeRoom(): void;
   save(): void;
   saved(): void;
+}
+
+interface LimitWait {
+  teammateName: string;
+  providerName: string;
+  endsAt: number | null;
 }
 
 interface EnqueueInput {
@@ -4179,6 +4187,74 @@ export class MailboxStore {
     return [requesterId];
   }, Effect.uninterruptible).bind(this);
 
+  tellRequestersOfLimitWait = Effect.fn("MailboxStore.tellRequestersOfLimitWait")(function* (
+    this: MailboxStore,
+    deliveryId: string,
+    limit: LimitWait,
+    taskOpen: (taskId: string) => boolean,
+    mayTell: (agentId: string) => boolean,
+  ): Effect.fn.Return<string[], StoredStateFailure> {
+    const delivery = this.#deliveryById(deliveryId);
+    const message = delivery && this.#messageById(delivery.messageId);
+    if (delivery?.status !== "queued" || message?.sender.kind !== "agent" || message.channelId) return [];
+    const teammateId = delivery.recipientAgentId;
+    const workDone = createHash("sha256")
+      .update(delivery.resumeAfterUsageLimit?.workSteps ?? "")
+      .digest("hex")
+      .slice(0, 16);
+    const requests = isAnswer(message)
+      ? this.handedOnResults(teammateId, [message.id]).flatMap(({ requestId }) => this.#messageById(requestId) ?? [])
+      : [message];
+    const told: string[] = [];
+    for (const request of requests) {
+      if (request.sender.kind !== "agent") continue;
+      const requesterId = request.sender.agentId;
+      const originAgentId = this.chainOriginAgentId(request.id);
+      const idempotencyKey = `${LIMIT_WAIT_KEY_PREFIX}${deliveryId}:${request.id}:${workDone}`;
+      if (
+        this.#state.idempotency[idempotencyKey] !== undefined ||
+        requesterId === teammateId ||
+        !mayTell(requesterId) ||
+        !originAgentId ||
+        originAgentId === teammateId ||
+        (request.expectsReply === false && !isPlainHandoff(request)) ||
+        this.hasResultFrom(teammateId, request.id)
+      )
+        continue;
+      const answerTaskId = this.answerTaskId(teammateId, request.id, [requesterId]);
+      const senderTaskId = this.teammateThreadOfRequest(teammateId, request.id);
+      yield* this.enqueue({
+        sender: { kind: "agent", agentId: teammateId },
+        ...(request.requesterIds ? { requesterIds: request.requesterIds } : {}),
+        recipientAgentIds: [requesterId],
+        text: limitWaitNote(request, limit),
+        replyToMessageId: null,
+        ...(answerTaskId && taskOpen(answerTaskId) ? { taskId: answerTaskId } : {}),
+        ...(senderTaskId ? { senderTaskId } : {}),
+        expectsReply: false,
+        idempotencyKey,
+      });
+      told.push(requesterId);
+    }
+    return told;
+  }, Effect.uninterruptible).bind(this);
+
+  withdrawLimitWaitNotes(deliveryId: string): Effect.Effect<string[], StoredStateFailure> {
+    return storedSync(() => {
+      const withdrawn: string[] = [];
+      for (const [key, messageId] of Object.entries(this.#state.idempotency)) {
+        if (!key.startsWith(`${LIMIT_WAIT_KEY_PREFIX}${deliveryId}:`)) continue;
+        for (const note of this.#deliveriesOfMessage(messageId)) {
+          if (note.status !== "queued") continue;
+          this.forgetIdempotencyKey(key);
+          this.cancelNow(note.recipientAgentId, note.id);
+          withdrawn.push(note.recipientAgentId);
+        }
+      }
+      return withdrawn;
+    });
+  }
+
   hasAgentMessageFromTurnTo(
     agentId: string,
     turnId: string,
@@ -6728,7 +6804,8 @@ function isPlainHandoff(message: StoredMessage): boolean {
     message.senderTaskId === undefined &&
     message.messaging === undefined &&
     message.messagingReturn === undefined &&
-    !message.text.endsWith(INTERRUPT_NOTICE_END)
+    !message.text.endsWith(INTERRUPT_NOTICE_END) &&
+    !message.text.endsWith(LIMIT_WAIT_NOTE_END)
   );
 }
 
@@ -6746,6 +6823,15 @@ function unfinishedLaterTurnNote(reason: string): string {
     `Result: OpenBot note, not written by this teammate: the teammate sent you an earlier message for this request. Its later turn for the same request did not finish. ${reason}`,
     "Evidence: none",
     "Unblock: If the earlier message does not have the result that you need, ask the teammate for it. Do not send the whole request again.",
+  ].join("\n");
+}
+
+function limitWaitNote(request: StoredMessage, { teammateName, providerName, endsAt }: LimitWait): string {
+  const reset = endsAt === null ? "" : ` at ${new Date(endsAt).toISOString()}`;
+  return [
+    `OpenBot note, not written by this teammate: ${teammateName}'s model on ${providerName} reached its usage limit, so your message ${request.id} waits and its work is not finished.`,
+    `The work continues by itself when the limit resets${reset}, or when ${teammateName} moves to another account or model.${request.expectsReply === false ? "" : " The result then comes to you."}`,
+    `Tell the user that this work waits and why. They can choose another model for ${teammateName}. ${LIMIT_WAIT_NOTE_END}`,
   ].join("\n");
 }
 
