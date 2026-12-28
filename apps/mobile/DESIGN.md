@@ -111,6 +111,22 @@ Agent and channel rows on Home use `ChatRowHeading` (`features/agents/components
   because a row is opaque.
 - Home shows no server name. The drawer shows the servers.
 
+### Drawer motion
+
+One shared value (`drawerProgress` in `features/servers/components/app-drawer-shell.tsx`, 0 closed, 1 open)
+drives the whole motion on the UI thread, so each part follows the finger and can turn back at any point:
+
+- The page moves with the finger. A release or a tap uses a critically damped spring that keeps the
+  velocity of the finger, and has no bounce.
+- The drawer content grows from 0.97 to 1 from its leading edge and fades in between 12% and 76% of
+  the travel. With reduced motion it does not grow.
+- The header buttons and the bottom field stay in place on the page and move with it. On tablets and
+  foldables in landscape, the page stays mostly visible, so controls that leave look wrong.
+- Animate only `transform` and `opacity` here, and do not put a blur over the page. An animated corner
+  radius draws the shadow again on each frame, so the page gets its full radius at once where the
+  screen corners hide it. Only iPads and iPhones with a Home button round the page during the first
+  15% of the travel.
+
 ### Threads
 
 The Threads screen (`features/servers/screens/server-tasks-screen.tsx`) groups the open threads by
