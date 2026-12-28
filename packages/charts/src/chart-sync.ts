@@ -14,10 +14,33 @@ function syncGroup(id: string): Signal<SyncPoint | null> {
   return created;
 }
 
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/u;
+const ISO_MONTH = /^\d{4}-\d{2}$/u;
+
+function localDayKey(date: Date): string {
+  const year = String(date.getFullYear()).padStart(4, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `d:${year}-${month}-${day}`;
+}
+
 export function xKey(value: ChartX | null): string | null {
   if (value === null) return null;
-  if (value instanceof Date) return `d:${value.getTime()}`;
-  return typeof value === "number" ? `n:${value}` : `s:${value}`;
+  if (value instanceof Date) {
+    if (
+      value.getHours() === 0 &&
+      value.getMinutes() === 0 &&
+      value.getSeconds() === 0 &&
+      value.getMilliseconds() === 0
+    ) {
+      return localDayKey(value);
+    }
+    return `t:${value.getTime()}`;
+  }
+  if (typeof value === "number") return `n:${value}`;
+  if (ISO_DAY.test(value)) return `d:${value}`;
+  if (ISO_MONTH.test(value)) return `d:${value}-01`;
+  return `s:${value}`;
 }
 
 export function createChartSync(

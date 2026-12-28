@@ -1,4 +1,13 @@
-import { chatChartFenceType, chatChartHeading, parseChatChart } from "@openbot/contracts/chat-chart";
+import {
+  type ChatChartCell,
+  type ChatChartSpec,
+  chatChartFenceType,
+  chatChartHeading,
+  chatChartReferenceText,
+  chatChartRowNote,
+  parseChatChart,
+  parseStreamingChatChart,
+} from "@openbot/contracts/chat-chart";
 import {
   CHAT_HTML_PREVIEW_TEXT_PROPERTIES,
   chatHtmlPreviewDocument,
@@ -8,7 +17,7 @@ import { CHAT_VISUAL_MAX_HEIGHT } from "@openbot/contracts/chat-visual";
 import { Button, Dialog, Maximize2, SlidingTabs } from "@openbot/ui";
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import { Dynamic, type JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, Errored, Match, onSettled, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, Errored, For, Match, onSettled, Show, Switch } from "solid-js";
 import { ScrollEdges } from "../../components/ScrollEdges";
 import { documentColorScheme } from "../../document-color-scheme";
 import { useText } from "../../text";
@@ -22,7 +31,108 @@ import { type MermaidDiagram, mermaidDiagram } from "./mermaid-diagram";
 import { safeBrowserUrl } from "./RichMessageText";
 
 type DiagramState = { status: "drawing" } | MermaidDiagram;
-type PreviewView = "preview" | "code";
+type PreviewView = "preview" | "table" | "code";
+
+const CHART_TABLE_PAGE_SIZE = 50;
+
+function ChartSpecTable(props: { spec: ChatChartSpec }) {
+  const { t, format } = useText();
+  const [viewIndex, setViewIndex] = createSignal(0);
+  const [offset, setOffset] = createSignal(0);
+  const views = () => props.spec.views;
+  const activeRows = createMemo(() => {
+    const list = views();
+    if (!list || list.length === 0) return props.spec.rows;
+    const clamped = Math.min(viewIndex(), list.length - 1);
+    return list[clamped]?.rows ?? props.spec.rows;
+  });
+  const count = () => activeRows().length;
+  const start = () => (offset() < count() ? offset() : 0);
+  const end = () => Math.min(start() + CHART_TABLE_PAGE_SIZE, count());
+  const rows = createMemo(() => activeRows().slice(start(), end()));
+  const align = createMemo(() =>
+    props.spec.columns.map((_, index) =>
+      activeRows().every((row) => typeof row[index] !== "string") ? "right" : undefined,
+    ),
+  );
+  const number = (value: number) => format.number(value, { maximumSignificantDigits: 15 });
+  const references = createMemo(() => chatChartReferenceText(props.spec, number));
+  const cellLabel = (cell: ChatChartCell, row: number, column: number) => {
+    const value = typeof cell === "number" ? number(cell) : (cell ?? "");
+    if (column !== 0) return value;
+    const note = chatChartRowNote(props.spec, start() + row, t("chart.forecast.label"));
+    return note ? `${value} · ${note}` : value;
+  };
+  return (
+    <div class="message-preview-table">
+      <Show when={(views()?.length ?? 0) > 1}>
+        <SlidingTabs.Root
+          class="openbot-chart-views"
+          value={String(viewIndex())}
+          onChange={(value: string) => {
+            const parsed = Number(value);
+            if (Number.isInteger(parsed)) {
+              setViewIndex(parsed);
+              setOffset(0);
+            }
+          }}
+        >
+          <SlidingTabs.List class="message-preview-switch" aria-label={props.spec.title || t("chat.table.data")}>
+            <For each={views()} keyed={false}>
+              {(view, index) => <SlidingTabs.Trigger value={String(index)}>{view().label}</SlidingTabs.Trigger>}
+            </For>
+          </SlidingTabs.List>
+        </SlidingTabs.Root>
+      </Show>
+      <Show when={references()}>{(text) => <p class="message-preview-table-ref">{text()}</p>}</Show>
+      <ScrollEdges
+        axis="x"
+        class="message-table-frame"
+        viewClass="message-data-table-scroll"
+        label={t("chat.table.data")}
+      >
+        <table
+          class="message-data-table"
+          style={`--message-data-table-columns: ${props.spec.columns.length}`}
+          aria-label={props.spec.title || t("chat.table.data")}
+        >
+          <thead>
+            <tr>
+              <For each={props.spec.columns} keyed={false}>
+                {(column, index) => (
+                  <th scope="col" data-align={align()[index]} dir="auto">
+                    {column()}
+                  </th>
+                )}
+              </For>
+            </tr>
+          </thead>
+          <tbody>
+            <For each={rows()} keyed={false}>
+              {(row, rowIndex) => (
+                <tr>
+                  <For each={row()} keyed={false}>
+                    {(cell, column) => (
+                      <td data-align={align()[column]} dir="auto">
+                        {cellLabel(cell(), rowIndex, column)}
+                      </td>
+                    )}
+                  </For>
+                </tr>
+              )}
+            </For>
+          </tbody>
+        </table>
+      </ScrollEdges>
+    </div>
+  );
+}
+
+function completedLines(text: string): string {
+  if (text.endsWith("\n")) return text;
+  const lastBreak = text.lastIndexOf("\n");
+  return lastBreak < 0 ? "" : text.slice(0, lastBreak + 1);
+}
 
 export function CodePreview(props: {
   block: MessageCodeBlock;
@@ -31,16 +141,30 @@ export function CodePreview(props: {
   kind: CodePreviewKind;
   streaming?: boolean;
   takeArrival?: (() => boolean) | undefined;
+  syncId?: string | undefined;
+  onQuote?: ((text: string) => void) | undefined;
   onOpenLink: (url: string) => void;
   remoteContent?: boolean | undefined;
 }) {
   const { t } = useText();
   const chartView = useChatChartView();
-  const chart = createMemo(() =>
-    props.kind === "chart" && !props.streaming ? parseChatChart(props.block.code, props.block.language) : null,
-  );
-  const chartUndrawn = () => props.kind === "chart" && !props.streaming && chart() === null;
-  const chartFailed = () => chartUndrawn() && chatChartFenceType(props.block.language) === undefined;
+  const chartSource = createMemo(() => {
+    if (props.kind !== "chart") return "";
+    return props.streaming ? completedLines(props.block.code) : props.block.code;
+  });
+  const chart = createMemo(() => {
+    if (props.kind !== "chart") return null;
+    const source = chartSource();
+    if (!source) return null;
+    return props.streaming
+      ? parseStreamingChatChart(source, props.block.language)
+      : parseChatChart(source, props.block.language);
+  });
+  const chartFailed = () =>
+    props.kind === "chart" &&
+    !props.streaming &&
+    chart() === null &&
+    chatChartFenceType(props.block.language) === undefined;
   const [remoteAllowed, setRemoteAllowed] = createSignal(false);
   const remoteBlocked = () =>
     props.kind === "mermaid" &&
@@ -94,7 +218,11 @@ export function CodePreview(props: {
     const failure = diagramFailure();
     return failure?.status === "invalid" ? failure.message : "";
   };
-  const previewable = () => !props.streaming && !diagramFailure() && !chartUndrawn();
+  const previewable = () => {
+    if (props.kind === "chart") return chart() !== null;
+    return !props.streaming && !diagramFailure();
+  };
+  const showTableTab = () => props.kind === "chart" && !props.streaming && chart() !== null;
   const chartHeading = createMemo(() => {
     const spec = chart();
     return spec ? chatChartHeading(spec, t("chat.preview.chartTitle")) : "";
@@ -121,6 +249,9 @@ export function CodePreview(props: {
                   component={view()}
                   spec={spec()}
                   title={title()}
+                  syncId={props.syncId}
+                  streaming={props.streaming}
+                  onSelectPoint={props.onQuote}
                   takeArrival={fill ? undefined : props.takeArrival}
                 />
               </Errored>
@@ -183,6 +314,11 @@ export function CodePreview(props: {
             </Match>
           </Switch>
         </SlidingTabs.Content>
+        <Show when={showTableTab()}>
+          <SlidingTabs.Content value="table" class="message-preview-view">
+            <Show when={chart()}>{(spec) => <ChartSpecTable spec={spec()} />}</Show>
+          </SlidingTabs.Content>
+        </Show>
         <SlidingTabs.Content value="code" class="message-preview-view">
           {code}
         </SlidingTabs.Content>
@@ -223,8 +359,8 @@ export function CodePreview(props: {
       ref={card}
       class="message-preview"
       data-preview-kind={props.kind}
-      value={view()}
-      onChange={(value: string) => setView(value === "code" ? "code" : "preview")}
+      value={view() === "table" && !showTableTab() ? "preview" : view()}
+      onChange={(value: string) => setView(value === "code" ? "code" : value === "table" ? "table" : "preview")}
     >
       <CodeBlock
         block={props.block}
@@ -232,11 +368,14 @@ export function CodePreview(props: {
         document={props.document}
         streaming={props.streaming}
         canWrap={!previewable() || view() === "code"}
-        previewTitle={view() === "preview" ? chartHeading() : undefined}
+        previewTitle={view() !== "code" ? chartHeading() : undefined}
         actions={
           <Show when={previewable()}>
             <SlidingTabs.List class="message-preview-switch" aria-label={t("chat.preview.switchLabel")}>
               <SlidingTabs.Trigger value="preview">{t("chat.preview.preview")}</SlidingTabs.Trigger>
+              <Show when={showTableTab()}>
+                <SlidingTabs.Trigger value="table">{t("chat.preview.table")}</SlidingTabs.Trigger>
+              </Show>
               <SlidingTabs.Trigger value="code">{t("chat.preview.code")}</SlidingTabs.Trigger>
             </SlidingTabs.List>
           </Show>

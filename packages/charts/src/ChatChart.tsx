@@ -6,8 +6,9 @@ import {
   normalizeChatChartDate,
 } from "@openbot/contracts/chat-chart";
 import type { AppFormat } from "@openbot/i18n";
+import { Button } from "@openbot/ui/button";
 import { useText } from "@openbot/ui/text";
-import { createMemo, Match, Switch } from "solid-js";
+import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import { BarChart } from "./BarChart";
 import { CandlestickChart } from "./CandlestickChart";
 import { ComposedChart, type ComposedSeries } from "./ComposedChart";
@@ -46,7 +47,14 @@ export type ChatChartFit = Readonly<{
   spreadLabels?: boolean;
 }>;
 
-export type ChatChartProps = Readonly<{ spec: ChatChartSpec; title: string; fit?: ChatChartFit | undefined }>;
+export type ChatChartProps = Readonly<{
+  spec: ChatChartSpec;
+  title: string;
+  fit?: ChatChartFit | undefined;
+  syncId?: string | undefined;
+  streaming?: boolean | undefined;
+  onSelectPoint?: ((summary: string) => void) | undefined;
+}>;
 
 type ChartSize = { height?: number; legend?: boolean };
 
@@ -242,18 +250,85 @@ function gaugeMax(spec: ChatChartSpec): number {
   return Math.max(100, amount(spec.rows[0]?.[0]));
 }
 
+function pointSummary(
+  spec: ChatChartSpec,
+  title: string,
+  viewLabel: string | undefined,
+  index: number,
+  format: ChartValueFormat,
+): string | null {
+  const row = spec.rows[index];
+  if (!row) return null;
+  const x = text(row[0]);
+  const parts = spec.columns.slice(1).flatMap((name, offset) => {
+    const cell = row[offset + 1];
+    if (cell === null || cell === undefined) return [];
+    const formatted = typeof cell === "number" ? format(cell) : String(cell);
+    return [name ? `${name} ${formatted}` : formatted];
+  });
+  if (parts.length === 0) return null;
+  const heading = [title || spec.title, viewLabel ? `(${viewLabel})` : ""].filter(Boolean).join(" ");
+  return heading ? `${heading} — ${x}: ${parts.join(", ")}` : `${x}: ${parts.join(", ")}`;
+}
+
 export function ChatChart(props: ChatChartProps) {
+  const [selectedView, setSelectedView] = createSignal(0);
+  const views = () => props.spec.views;
+  const activeViewIndex = () => {
+    const list = views();
+    if (!list || list.length === 0) return 0;
+    return Math.min(selectedView(), list.length - 1);
+  };
+  const activeView = () => views()?.[activeViewIndex()];
+  const activeSpec = createMemo((): ChatChartSpec => {
+    const view = activeView();
+    if (!view) return props.spec;
+    return {
+      ...props.spec,
+      rows: view.rows,
+      markers: view.markers,
+      forecastAfter: view.forecastAfter,
+    };
+  });
   return (
     <ExternalChartTable value={() => props.fit?.externalTable === true}>
-      <ChartDrawing {...props} />
+      <Show when={(views()?.length ?? 0) > 1}>
+        <fieldset class="openbot-chart-views" aria-label={props.title}>
+          <For each={views()} keyed={false}>
+            {(view, index) => (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                class={["openbot-chart-view-tab", { "is-selected": activeViewIndex() === index }]}
+                aria-pressed={activeViewIndex() === index ? "true" : "false"}
+                onClick={() => setSelectedView(index)}
+              >
+                {view().label}
+              </Button>
+            )}
+          </For>
+        </fieldset>
+      </Show>
+      <ChartDrawing {...props} spec={activeSpec()} viewLabel={activeView()?.label} />
     </ExternalChartTable>
   );
 }
 
-function ChartDrawing(props: ChatChartProps) {
+function ChartDrawing(props: ChatChartProps & Readonly<{ viewLabel?: string | undefined }>) {
   const text = useText();
   const { formatValue } = useChartFormat();
   const format = createMemo(() => unitFormat(props.spec.unit, formatValue, text.format));
+  const effectiveSyncId = () => props.syncId ?? props.spec.sync;
+  const animate = () => (props.streaming ? false : undefined);
+  const selectRow = () => {
+    const onSelect = props.onSelectPoint;
+    if (!onSelect) return undefined;
+    return (index: number) => {
+      const summary = pointSummary(props.spec, props.title, props.viewLabel, index, format());
+      if (summary) onSelect(summary);
+    };
+  };
   const datedRows = createMemo(() => chartRows(props.spec, true), { lazy: true });
   const rows = createMemo(() => chartRows(props.spec, false), { lazy: true });
   const series = createMemo(() => valueSeries(props.spec));
@@ -323,6 +398,9 @@ function ChartDrawing(props: ChatChartProps) {
           profitLoss={profitLoss()}
           trendLine={props.spec.trend}
           brush={brush()}
+          syncId={effectiveSyncId()}
+          animate={animate()}
+          onSelectPoint={selectRow()}
         />
       </Match>
       <Match when={props.spec.plot?.kind === "composed"}>
@@ -337,6 +415,9 @@ function ChartDrawing(props: ChatChartProps) {
           referenceLines={lines()}
           referenceAreas={areas()}
           formatValue={format()}
+          syncId={effectiveSyncId()}
+          animate={animate()}
+          onSelectPoint={selectRow()}
         />
       </Match>
       <Match when={props.spec.plot?.kind === "rings"}>
@@ -381,6 +462,9 @@ function ChartDrawing(props: ChatChartProps) {
           referenceAreas={areas()}
           trendLine={props.spec.trend}
           formatValue={format()}
+          syncId={effectiveSyncId()}
+          animate={animate()}
+          onSelectPoint={selectRow()}
         />
       </Match>
       <Match when={props.spec.type === "radar"}>

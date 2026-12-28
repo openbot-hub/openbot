@@ -7,6 +7,7 @@ import {
   chatChartSource,
   isChatChartLanguage,
   parseChatChart,
+  parseStreamingChatChart,
 } from "@openbot/contracts/chat-chart";
 import type { Token, Tokens } from "marked";
 
@@ -29,6 +30,11 @@ export function closedChatChart(token: Token): ChatChartSpec | null {
   const spec = parseChatChart(chatChartSource(token.text, token.lang));
   parsedCharts.set(token, spec);
   return spec;
+}
+
+export function streamingChatChart(token: Token): ChatChartSpec | null {
+  if (!isCode(token) || !isChatChartLanguage(token.lang)) return null;
+  return parseStreamingChatChart(chatChartSource(token.text, token.lang));
 }
 
 function cellText(cell: ChatChartCell, formatNumber: FormatNumber): string {

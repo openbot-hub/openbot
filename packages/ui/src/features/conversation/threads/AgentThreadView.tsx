@@ -1490,6 +1490,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                             onAttachmentAction={props.onAttachmentAction}
                             onOpenSharedFile={sharedFileOpener(props.agent.id)}
                             onOpenWorkspaceFile={workspaceFileOpener(props.agent.id)}
+                            onQuote={(text) => quoteSelection(message().id, text)}
                             mediaSource={props.mediaSource}
                             imageCopies={props.imageCopies}
                             downloads={props.downloads}
