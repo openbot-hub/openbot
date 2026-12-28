@@ -154,7 +154,7 @@ export type EmailRefreshResult = "updated" | "failed" | "superseded";
 
 type LoadMode = "reset" | "refresh" | "more";
 
-export type LinkedEmailTarget = { kind: "thread"; key: string } | { kind: "draft"; item: EmailListItem };
+type LinkedEmailTarget = { kind: "thread"; key: string } | { kind: "draft"; item: EmailListItem };
 
 export interface EmailMailbox {
   store: StoreApi<MailboxState>;
