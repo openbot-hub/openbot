@@ -45,6 +45,10 @@ const LONGEST_LOOP_CHECK_SECONDS = 60;
 const MAXIMUM_LETTERS_PER_SECOND = 12;
 const SHORT_AUDIO_SECONDS = 10;
 const SHORT_AUDIO_MAXIMUM_LETTERS_PER_SECOND = 10;
+const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+const PHRASE_COPIES = 3;
+const LONGEST_PHRASE_LETTERS = 200;
+const REPEATED_PHRASE_SHARE = 0.5;
 const REPEATED_LETTER_RUN = 10;
 const REPEATED_LETTER_SHARE = 0.6;
 const MAXIMUM_LEADING_SILENCE_SAMPLES = SAMPLE_RATE;
@@ -471,12 +475,31 @@ function isRepeatLoop({ text, tokens }: Decoded, samples: number): boolean {
   return (stoppedAtLimit && compressionRatio(text) > REPEAT_LOOP_COMPRESSION_RATIO) || isMostlyOneRepeatedLetter(text);
 }
 
+function repeatsOnePhrase(text: string): boolean {
+  const letters = Array.from(text.toLowerCase()).filter((character) => LETTER_OR_DIGIT.test(character));
+  const needed = letters.length * REPEATED_PHRASE_SHARE;
+  const longestPhrase = Math.min(LONGEST_PHRASE_LETTERS, Math.floor(letters.length / PHRASE_COPIES));
+  for (let phrase = 1; phrase <= longestPhrase; phrase += 1) {
+    const enough = Math.max(needed, phrase * PHRASE_COPIES) - phrase;
+    let run = 0;
+    for (let index = phrase; index < letters.length; index += 1) {
+      run = letters[index] === letters[index - phrase] ? run + 1 : 0;
+      if (run >= enough) return true;
+    }
+  }
+  return false;
+}
+
 function isDenseRepeatLoop(text: string, audioSeconds: number): boolean {
   if (audioSeconds > LONGEST_LOOP_CHECK_SECONDS) return false;
-  const letters = Array.from(text).filter((character) => /[\p{L}\p{N}]/u.test(character)).length;
+  const letters = Array.from(text).filter((character) => LETTER_OR_DIGIT.test(character)).length;
   const lettersPerSecond =
     audioSeconds <= SHORT_AUDIO_SECONDS ? SHORT_AUDIO_MAXIMUM_LETTERS_PER_SECOND : MAXIMUM_LETTERS_PER_SECOND;
-  return letters > audioSeconds * lettersPerSecond && compressionRatio(text) > REPEAT_LOOP_COMPRESSION_RATIO;
+  return (
+    letters > audioSeconds * lettersPerSecond &&
+    compressionRatio(text) > REPEAT_LOOP_COMPRESSION_RATIO &&
+    repeatsOnePhrase(text)
+  );
 }
 
 function isMostlyOneRepeatedLetter(text: string): boolean {

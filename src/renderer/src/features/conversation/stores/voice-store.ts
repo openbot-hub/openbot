@@ -36,6 +36,7 @@ import type { ComposerDraft, ConversationProps, ConversationTarget, VoiceLiveTra
 import {
   microphoneName,
   noSpeechText,
+  recordingNotUnderstoodError,
   silentMicrophoneText,
   type VoiceStop,
   type VoiceStopReason,
@@ -656,6 +657,10 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       const message = stoppedHere
         ? `${voiceStopText(stoppedHere)} ${voiceTranscriptionError(error)}`
         : voiceTranscriptionError(error);
+      if (retryable?.earlierText && recordingNotUnderstoodError(error) && !resources.voiceDisposed) {
+        insertTranscript(retryable, retryable.earlierText);
+        retryable = { ...retryable, earlierText: "" };
+      }
       if (retryable) reportFailure(retryable, message, lasting);
       else if (!resources.voiceDisposed && threadKey !== undefined) deps.thread?.reportError(message, { lasting });
       else if (!resources.voiceDisposed) {
@@ -672,6 +677,24 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         deps.setVoicePhase("idle");
       }
     }
+  }
+
+  function insertTranscript(
+    { target, threadKey }: Pick<KeptVoiceRecording, "target" | "threadKey">,
+    text: string,
+  ): void {
+    if (threadKey !== undefined) {
+      deps.thread?.appendTranscript(threadKey, text);
+      return;
+    }
+    if (!deps.props.runtime) noteDictatedMessage(target, text, { channel: deps.props.channel?.id === target.agentId });
+    const key = composerDraftKey(target);
+    deps.setDrafts((current) => {
+      const draft = current[key] ?? EMPTY_DRAFT;
+      return { ...current, [key]: { ...draft, text: appendVoiceTranscript(draft.text, text) } };
+    });
+    if (conversationOwnerId(deps.props) === target.agentId && (deps.props.server?.id ?? "local") === target.serverId)
+      deps.setComposerFocusRequest((current) => current + 1);
   }
 
   function reportFailure(recording: Omit<KeptVoiceRecording, "message">, message: string, lasting = false): void {
@@ -818,19 +841,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         reportFailure({ ...kept, otherLanguage }, currentText().t("composer.voice.noSpeechDetected"));
         return;
       }
-      if (threadKey !== undefined) {
-        deps.thread?.appendTranscript(threadKey, text);
-        return;
-      }
-      if (!deps.props.runtime)
-        noteDictatedMessage(target, text, { channel: deps.props.channel?.id === target.agentId });
-      const key = composerDraftKey(target);
-      deps.setDrafts((current) => {
-        const draft = current[key] ?? EMPTY_DRAFT;
-        return { ...current, [key]: { ...draft, text: appendVoiceTranscript(draft.text, text) } };
-      });
-      if (conversationOwnerId(deps.props) === target.agentId && (deps.props.server?.id ?? "local") === target.serverId)
-        deps.setComposerFocusRequest((current) => current + 1);
+      insertTranscript(kept, text);
     } finally {
       if (!resources.voiceDisposed) deps.setVoicePhase("idle");
     }
