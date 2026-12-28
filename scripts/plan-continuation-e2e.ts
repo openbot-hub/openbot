@@ -1635,7 +1635,7 @@ try {
     "Understood. I will do it now.",
     "Recebido. Vou corrigir o parser agora.",
     "¡Entendido! Voy a corregir el parser ahora.",
-    "I'll publish the image now.",
+    "I'll go ahead and publish the image.",
     "Vou usar o navegador para publicar a imagem.",
     "Entendido. Voy a publicar la imagen, con un texto corto.",
   ])
@@ -1780,6 +1780,8 @@ try {
       [{ steps: [], answer: "I'll publish the image in two hours." }, true],
       [{ steps: [], answer: "Vou publicar a imagem em uma hora." }, true],
       [{ steps: [], answer: "Voy a publicar la imagen en una hora." }, true],
+      [{ steps: [], answer: "I'll publish the image at five." }, true],
+      [{ steps: [], answer: "Vou publicar a imagem às duas." }, true],
       [{ steps: [], answer: "I'll fix it. In production the key expired." }, true],
     ];
     const question = await delegate("Asked", [{ steps: [], answer: "I'm fixing the login bug." }], true, {
