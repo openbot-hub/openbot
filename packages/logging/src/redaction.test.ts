@@ -632,6 +632,20 @@ describe("replaceSecretValueGroup", () => {
       }
     });
 
+    it("does not split a longer saved value or a key that holds the number", () => {
+      replaceSecretValueGroup("test-longer", [{ values: ["Summer-1299", "blue 1299 sky"], allowShort: true }]);
+      try {
+        for (const redact of [redactPostText, redactText]) {
+          expect(redact("The passcode is Summer-1299")).toBe("The passcode is [redacted]");
+          expect(redact("The passcode is blue 1299 sky")).toBe("The passcode is [redacted]");
+          expect(redact("The api key is sk-abcd-1299-efghijkl")).toBe("The api key is [redacted]");
+        }
+        expect(redactPostText("The passcode is MySummer-1299")).toBe("The passcode is MySummer-[redacted]");
+      } finally {
+        replaceSecretValueGroup("test-longer", []);
+      }
+    });
+
     it("is masked when the label is also a saved value", () => {
       replaceSecretValueGroup("test-label", [{ values: ["passcode", "openbot"], allowShort: true }]);
       try {

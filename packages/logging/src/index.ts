@@ -60,6 +60,7 @@ const LABEL_AFTER_NUMBER = new RegExp(String.raw`^(?:(?!\p{N})${SAME_FIELD}){0,1
 const LABEL_NAME = new RegExp(NUMBER_LABEL, "iu");
 const LABEL_REACH = 80;
 const LABELED_NUMBER = "\uFDD0";
+const LABEL_AFTER_HOLD_BACK = 48;
 const RULE_WORD =
   /password|passwd|passphrase|secret|token|credential|authorization|cookie|api[_-]?key|private[_-]?key|signing[_-]?key|bearer|basic|digest|headers|keys?/iu;
 const TOKEN_CHARACTER = /[A-Za-z0-9._~+/@%-]/u;
@@ -197,7 +198,7 @@ function numberPattern(numbers: readonly string[]): RegExp | null {
   return new RegExp(`(?<!${edge})(?:${numbers.join("|")})(?!${edge})`, "gu");
 }
 
-function markLabeledNumbers(value: string): string {
+function markLabeledNumbers(value: string, masksLonger: (start: number, end: number) => boolean): string {
   const pattern = savedValues.labeledNumbers;
   if (!pattern) return value;
   return value.replace(pattern, (number: string, start: number) => {
@@ -205,7 +206,22 @@ function markLabeledNumbers(value: string): string {
     const labeled =
       LABEL_BEFORE_NUMBER.test(value.slice(Math.max(0, start - LABEL_REACH), start)) ||
       LABEL_AFTER_NUMBER.test(value.slice(end, end + LABEL_REACH));
-    return labeled ? LABELED_NUMBER : number;
+    return labeled && !isInLongerValue(value, start, number, masksLonger) ? LABELED_NUMBER : number;
+  });
+}
+
+function isInLongerValue(
+  text: string,
+  start: number,
+  number: string,
+  masksLonger: (start: number, end: number) => boolean,
+): boolean {
+  return savedValues.values.some((longer) => {
+    for (let offset = longer.indexOf(number); offset >= 0; offset = longer.indexOf(number, offset + 1)) {
+      const from = start - offset;
+      if (from >= 0 && text.startsWith(longer, from) && masksLonger(from, from + longer.length)) return true;
+    }
+    return false;
   });
 }
 
@@ -240,8 +256,8 @@ export function longestSpacedValue(values: Iterable<string>): number {
   return longest;
 }
 
-export function longestSpacedSecretLength(): number {
-  return longestSpacedSecret;
+export function secretHoldBackLength(): number {
+  return savedValues.labeledNumbers ? Math.max(longestSpacedSecret, LABEL_AFTER_HOLD_BACK) : longestSpacedSecret;
 }
 
 function uriEncoded(value: string): string | null {
@@ -289,10 +305,9 @@ export function containsSecretBesidesSavedValues(value: string): boolean {
 }
 
 export function redactPostText(value: string): string {
-  return maskWholeRegisteredSecrets(applyKeyFormatRules(markLabeledNumbers(value))).replaceAll(
-    LABELED_NUMBER,
-    "[redacted]",
-  );
+  const text = applyKeyFormatRules(value);
+  const marked = markLabeledNumbers(text, (start, end) => isWholeToken(text, start, end));
+  return maskWholeRegisteredSecrets(marked).replaceAll(LABELED_NUMBER, "[redacted]");
 }
 
 const POST_TOKEN_CHARACTER = /[\p{L}\p{N}._~+@%-]/u;
@@ -365,7 +380,7 @@ function isWholeToken(value: string, start: number, end: number): boolean {
 type UnscannedText = "drop" | "keepPastScanBound" | "keep";
 
 function redact(value: string, emails: boolean, unscanned: UnscannedText = "drop"): string {
-  const marked = markRegisteredSecrets(markLabeledNumbers(value)).replaceAll(LABELED_NUMBER, VALUE_MARKER);
+  const marked = markRegisteredSecrets(markLabeledNumbers(value, () => true)).replaceAll(LABELED_NUMBER, VALUE_MARKER);
   const redacted =
     redactSerializedJson(marked, emails) ?? applyTextRules(redactEmbeddedJson(marked, emails, unscanned), emails);
   return marked === value ? redacted : redacted.replace(MARKERS, "[redacted]");
