@@ -145,6 +145,7 @@ import {
 import { OPENCODE_GO_KEY_PLUGIN } from "./opencode-go-key-plugin";
 import { openCodeModelReadsOnlyText } from "./opencode-model-inputs";
 import { OPENCODE_NUL_TEXT_PLUGIN } from "./opencode-nul-text-plugin";
+import { noteOpenCodeChatOpened, OPENCODE_OLD_SUBAGENT_PLUGIN } from "./opencode-old-subagent-plugin";
 import { openCodeLoadsPlugins, writeOpenCodePlugin } from "./opencode-plugin";
 import { OPENCODE_THINKING_LIMIT_PLUGIN } from "./opencode-thinking-limit-plugin";
 import {
@@ -1175,6 +1176,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         ...acpAgentOptions(context),
         endsQuietWithCallText: context.endsQuietWithCallText,
         judgeUnfinishedReply: context.judgeUnfinishedReply,
+        sessionOpened: (sessionId) => noteOpenCodeChatOpened(context.providerStateDirectory, sessionId),
         provider: "opencode",
         flavor: OPENCODE_ACP_FLAVOR,
         argv: ["acp"],
@@ -1214,6 +1216,9 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
                   cli.version,
                 ),
                 nulText: writeOpenCodePlugin(OPENCODE_NUL_TEXT_PLUGIN, context.providerStateDirectory, cli.version),
+                oldSubagent: confinement
+                  ? null
+                  : writeOpenCodePlugin(OPENCODE_OLD_SUBAGENT_PLUGIN, context.providerStateDirectory, cli.version),
                 thinkingLimit: thinkingLimitPlugin(cli, context),
               },
             ),

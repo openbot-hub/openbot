@@ -1962,6 +1962,16 @@ An earlier version, or a job that the version does not send, still uses the poll
 The watch is in memory. A background task that ends while OpenBot is closed, or after OpenBot
 loaded the session again, shows only in OpenCode's own store.
 
+OpenCode sends the approval request of a subagent only when it saw that subagent start since it last
+opened the chat. After a restart, or after OpenBot closed an idle chat and opened it again, a
+continued older subagent waited for an approval that never came (#43609, OpenCode 2.4.5 and 2.6.7).
+So OpenBot adds the plugin `openbot-old-subagent` (`opencode-old-subagent-plugin.ts`). OpenBot writes
+the time of each `session/new`, `session/load` and `session/resume` to `opened-chats.json`, next to
+the plugin. The plugin refuses a `subagent` call whose `sessionID` is older than that time, and tells
+the agent to start a new subagent with the context it needs. A Workspace only agent does not get the
+plugin, because its commands need no approval from OpenCode. When OpenCode sends these requests
+itself, the plugin can go.
+
 Kimi Code sends these turns itself with a message ID since 2.11.0 (`backgroundTurnsSentSince` of
 `KIMI_ACP_FLAVOR` and of the custom `kimi` agent), so OpenBot uses the live updates. The replay cannot be
 used for these versions: live text has the ID `msg_<turn>_<step>` and replayed text has

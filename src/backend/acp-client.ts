@@ -894,6 +894,7 @@ export interface AcpProviderOptions {
   promptSuggestions?: (() => boolean) | undefined;
   endsQuietWithCallText?: ((threadId: string, turnId: string, answer: string) => boolean) | undefined;
   judgeUnfinishedReply?: JudgeUnfinishedReply | undefined;
+  sessionOpened?: (sessionId: string) => void;
   history?: AcpHistoryPersistence | undefined;
   label?: string;
   flavor: AcpFlavor;
@@ -3595,6 +3596,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     connection: ClientSideConnection,
     sessionId: string,
   ) {
+    this.options.sessionOpened?.(sessionId);
     const notice = this.#flavor.openedSessionNotice;
     if (!notice) return;
     yield* providerCall(() => connection.extNotification(notice.method, { sessionId, ...notice.params })).pipe(
