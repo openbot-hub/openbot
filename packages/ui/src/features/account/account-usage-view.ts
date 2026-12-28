@@ -21,6 +21,7 @@ import {
   reportedUsageWindows,
   sharedLoginAccountId,
   USAGE_READ_FAILED_CAUSE_TEXT,
+  type UsageReadingAge,
   usageLimitAccounts,
   usageRemainingPercent,
   usageTone,
@@ -122,17 +123,28 @@ export function accountUsageProviderRows(
 
 const POOL_ORDER = ["active", "member", "excluded"] as const;
 
-export function joinSharedAccountRows(rows: readonly AccountUsageProviderRow[]): AccountUsageProviderRow[] {
+function poolRank({ pool }: AccountUsageProviderRow): number {
+  return pool ? POOL_ORDER.indexOf(pool) : POOL_ORDER.length;
+}
+
+export function joinSharedAccountRows(
+  rows: readonly AccountUsageProviderRow[],
+  age: UsageReadingAge,
+): AccountUsageProviderRow[] {
   return joinSharedLoginRows(
     rows,
+    age,
     (provider) => rows.find((row) => row.provider === provider && row.sameAccountAs !== null)?.accountId ?? null,
-    (reading, own, added) => ({
-      ...reading,
-      name: own.name,
-      accountName: own.accountName,
-      pool: POOL_ORDER.find((pool) => own.pool === pool || added.pool === pool),
-      sameAccountAs: added.accountName ?? null,
-    }),
+    (reading, own, added) => {
+      const [named, other] = poolRank(added) < poolRank(own) ? [added, own] : [own, added];
+      return {
+        ...reading,
+        name: named.name,
+        accountName: named.accountName,
+        pool: named.pool,
+        sameAccountAs: other.accountName ?? null,
+      };
+    },
   );
 }
 

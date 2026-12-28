@@ -3788,9 +3788,12 @@ email and workspace, the row of the own sign-in shows `status.provider.codexAcco
 (`#sharedLoginText`). OpenBot sees a `codex login` in a terminal when it reads the own account again.
 The usage popover, the usage card in a chat and the plan limits of the phone join the two rows into one
 row of the own sign-in, which names the added account (`joinSharedLoginRows` in
-`packages/team-client/src/plan-limits.ts`). The row shows the reading with the least left. When the reset
-times of the two readings differ by more than 5 minutes, the readings are of two allowances: the two rows
-stay, and the added account names the own sign-in. Settings > Providers always shows both accounts.
+`packages/team-client/src/plan-limits.ts`). The row shows the latest reading: the one with
+the most windows that did not reset yet, then the one with the least left. When the reset times of the two
+readings differ by more than 5 minutes, the readings are of two allowances: the two rows stay, and the added
+account names the own sign-in. A live reading ignores a window that reset already. A saved usage card joins
+the rows only when all its reset times match, because the logins can change after the card. The row has the
+name of the account that the pool uses. Settings > Providers always shows both accounts.
 `read_usage` lists both accounts and gives the added account `sharesQuotaWith`. They find the row from
 the released status text (`sharedLoginAccountId` in `packages/team-client/src/plan-limits.ts`), because the
 protocol 10 capability list of the web client is full. A host before v0.96.2 does not send the text, so

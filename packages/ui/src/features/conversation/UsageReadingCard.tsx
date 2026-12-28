@@ -31,6 +31,7 @@ export function UsageReadingCard(props: {
       accountUsageProviderRows(props.usage, props.providers, text).filter((row) =>
         read.has(`${row.provider}\n${row.accountId ?? ""}`),
       ),
+      { kind: "saved" },
     );
   });
   return (

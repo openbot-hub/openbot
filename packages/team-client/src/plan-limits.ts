@@ -234,8 +234,11 @@ interface SharedLoginRow {
 
 export type JoinedLoginRow<Row extends SharedLoginRow> = Row & { joinedAccountId?: string };
 
+export type UsageReadingAge = { kind: "live"; nowMs: number } | { kind: "saved" };
+
 export function joinSharedLoginRows<Row extends SharedLoginRow>(
   rows: readonly Row[],
+  age: UsageReadingAge,
   sharedAccountOf: (provider: AgentProviderId) => string | null,
   joined: (reading: Row, own: Row, added: Row) => Row = (reading) => reading,
 ): JoinedLoginRow<Row>[] {
@@ -244,34 +247,77 @@ export function joinSharedLoginRows<Row extends SharedLoginRow>(
     if (sharedId === null || (row.accountId !== null && row.accountId !== sharedId)) return [row];
     const own = rows.find((other) => other.provider === row.provider && other.accountId === null);
     const added = rows.find((other) => other.provider === row.provider && other.accountId === sharedId);
-    if (!own || !added || !resetTimesAgree(own.windows, added.windows)) return [row];
+    if (!own || !added) return [row];
+    const oneAllowance =
+      age.kind === "live"
+        ? liveResetsAgree(own.windows, added.windows, age.nowMs)
+        : savedResetsMatch(own.windows, added.windows);
+    if (!oneAllowance) return [row];
     if (row !== own) return [];
-    const reading = readsLower(added, own) ? added : own;
+    const nowMs = age.kind === "live" ? age.nowMs : 0;
+    const reading = readsLater(added, own, nowMs) ? added : own;
     return [{ ...joined(reading, own, added), accountId: null, joinedAccountId: sharedId }];
   });
 }
 
-function resetTimesAgree(own: readonly SharedLoginWindow[], added: readonly SharedLoginWindow[]): boolean {
+function sameReset(first: number, second: number): boolean {
+  return Math.abs(first - second) <= SAME_RESET_SECONDS;
+}
+
+function savedResetsMatch(own: readonly SharedLoginWindow[], added: readonly SharedLoginWindow[]): boolean {
+  return (
+    own.length > 0 &&
+    own.length === added.length &&
+    own.every((window) =>
+      added.some(
+        (other) =>
+          other.durationMins === window.durationMins &&
+          other.resetsAt !== null &&
+          window.resetsAt !== null &&
+          sameReset(other.resetsAt, window.resetsAt),
+      ),
+    )
+  );
+}
+
+function liveResetsAgree(
+  own: readonly SharedLoginWindow[],
+  added: readonly SharedLoginWindow[],
+  nowMs: number,
+): boolean {
   return own.every((window) => {
-    const reset = startedReset(window);
+    const reset = startedReset(window, nowMs);
     const others = added.flatMap((other) => {
-      const otherReset = other.durationMins === window.durationMins ? startedReset(other) : null;
+      const otherReset = other.durationMins === window.durationMins ? startedReset(other, nowMs) : null;
       return otherReset === null ? [] : [otherReset];
     });
-    return (
-      reset === null || others.length === 0 || others.some((other) => Math.abs(other - reset) <= SAME_RESET_SECONDS)
-    );
+    return reset === null || others.length === 0 || others.some((other) => sameReset(other, reset));
   });
 }
 
-function startedReset(window: SharedLoginWindow): number | null {
-  return window.durationMins === null || window.remainingPercent === 100 ? null : window.resetsAt;
+function isPastReset(window: SharedLoginWindow, nowMs: number): boolean {
+  return window.resetsAt !== null && window.resetsAt * 1_000 <= nowMs;
 }
 
-function readsLower(row: SharedLoginRow, other: SharedLoginRow): boolean {
-  const lowest = ({ windows }: SharedLoginRow) => Math.min(101, ...windows.map((window) => window.remainingPercent));
-  const readings = ({ windows, money }: SharedLoginRow) => windows.length + money.length;
-  return lowest(row) < lowest(other) || (lowest(row) === lowest(other) && readings(row) > readings(other));
+function startedReset(window: SharedLoginWindow, nowMs: number): number | null {
+  if (window.durationMins === null || window.remainingPercent === 100 || isPastReset(window, nowMs)) return null;
+  return window.resetsAt;
+}
+
+function readsLater(row: SharedLoginRow, other: SharedLoginRow, nowMs: number): boolean {
+  const rank = ({ windows, money }: SharedLoginRow) => {
+    const current = windows.filter((window) => !isPastReset(window, nowMs));
+    return [
+      current.length,
+      -Math.min(101, ...current.map((window) => window.remainingPercent)),
+      windows.length + money.length,
+    ];
+  };
+  const otherRank = rank(other);
+  const difference = rank(row)
+    .map((value, index) => value - (otherRank[index] ?? 0))
+    .find((value) => value !== 0);
+  return difference !== undefined && difference > 0;
 }
 
 export function usageLimitAccounts(usage: AccountUsage | null | undefined): HostProviderAccounts["providers"] {

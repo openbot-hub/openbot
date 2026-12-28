@@ -15,6 +15,7 @@ import {
   planLimitWindowKind,
   sharedLoginAccountId,
   USAGE_READ_FAILED_CAUSE_TEXT,
+  type UsageReadingAge,
 } from "@openbot/team-client/plan-limits";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
@@ -55,7 +56,10 @@ export function usePlanLimits(serverId: string, { poll = true }: { poll?: boolea
   useEffect(() => {
     if (account && reading) savePlanLimits(account, serverId, reading);
   }, [account, serverId, reading]);
-  const rows = useMemo(() => planLimitAccountRows(limits.data?.usage, limits.data?.accounts ?? null), [limits.data]);
+  const rows = useMemo(
+    () => planLimitAccountRows(limits.data?.usage, limits.data?.accounts ?? null, { kind: "live", nowMs: Date.now() }),
+    [limits.data],
+  );
   const notReported = useMemo(
     () => (accounts ? planLimitsNotReported(limits.data?.accounts ?? null, rows) : []),
     [accounts, limits.data, rows],
@@ -77,8 +81,11 @@ function accountsOf(accounts: PlanLimits["accounts"], provider: AgentProviderId)
 export function planLimitAccountRows(
   usage: PlanLimits["usage"] | undefined,
   accounts: PlanLimits["accounts"],
+  age: UsageReadingAge,
 ): JoinedLoginRow<PlanLimitRow>[] {
-  return joinSharedLoginRows(planLimitRows(usage), (provider) => sharedLoginAccountId(accountsOf(accounts, provider)));
+  return joinSharedLoginRows(planLimitRows(usage), age, (provider) =>
+    sharedLoginAccountId(accountsOf(accounts, provider)),
+  );
 }
 
 function planLimitsNotReported(accounts: PlanLimits["accounts"], rows: readonly PlanLimitRow[]): AgentProviderId[] {

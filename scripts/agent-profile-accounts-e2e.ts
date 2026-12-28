@@ -12,7 +12,12 @@ import {
 } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
-import { joinSharedLoginRows, planLimitRows, sharedLoginAccountId } from "@openbot/team-client/plan-limits";
+import {
+  joinSharedLoginRows,
+  planLimitRows,
+  sharedLoginAccountId,
+  type UsageReadingAge,
+} from "@openbot/team-client/plan-limits";
 import type { z } from "zod";
 import type {
   createAgentToolSchema,
@@ -481,8 +486,8 @@ try {
       !sharedUsage.text.includes("@"),
     sharedUsage.text,
   );
-  const usageRowsOf = (reading: AccountUsage) =>
-    joinSharedLoginRows(planLimitRows(reading), (provider) =>
+  const usageRowsOf = (reading: AccountUsage, age: UsageReadingAge = { kind: "live", nowMs: Date.now() }) =>
+    joinSharedLoginRows(planLimitRows(reading), age, (provider) =>
       sharedLoginAccountId(agents.getStatus().providers?.find((status) => status.id === provider)?.accounts),
     ).filter((row) => row.provider === "codex");
   const sharedReading = (await usageCards()).at(-1)?.reading ?? { limits: [] };
@@ -518,6 +523,30 @@ try {
     "one row shows the reading of the added account when the first account has none",
     usageRowsOf(unread).length === 1 && usageRowsOf(unread)[0]?.remainingPercent === 9,
     JSON.stringify(usageRowsOf(unread)),
+  );
+  const readingAfterReset = (usedPercent: number) => ({
+    limits: sharedReading.limits.map((limit) =>
+      limit.id === "codex" && limit.accountId === undefined && limit.primary
+        ? { ...limit, primary: { ...limit.primary, usedPercent, resetsAt: RESETS_AT + 18_000 } }
+        : limit,
+    ),
+  });
+  const minuteAfterReset: UsageReadingAge = { kind: "live", nowMs: (RESETS_AT + 60) * 1_000 };
+  pass(
+    "after a reset one row shows the new reading, not the old one of the other account",
+    [0, 3].every((usedPercent) => {
+      const rows = usageRowsOf(readingAfterReset(usedPercent), minuteAfterReset);
+      return rows.length === 1 && rows[0]?.windows[0]?.remainingPercent === 100 - usedPercent;
+    }),
+    JSON.stringify(usageRowsOf(readingAfterReset(3), minuteAfterReset)),
+  );
+  pass(
+    "a saved card joins equal readings, and keeps two rows for readings that do not match",
+    usageRowsOf(sharedReading, { kind: "saved" }).length === 1 &&
+      [unread, otherReset, readingAfterReset(0)].every(
+        (reading) => usageRowsOf(reading, { kind: "saved" }).length === 2,
+      ),
+    JSON.stringify(usageRowsOf(unread, { kind: "saved" })),
   );
   const sharedMemberUsage = await callTool(
     "read usage of one login for a member",

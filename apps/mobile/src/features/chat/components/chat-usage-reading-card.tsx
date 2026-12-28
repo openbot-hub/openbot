@@ -11,7 +11,7 @@ export function ChatUsageReadingCard({ serverId, usage }: { serverId: string; us
   const { t } = useText();
   const card = useChatCardSurface();
   const { accounts } = usePlanLimits(serverId, { poll: false });
-  const rows = useMemo(() => planLimitAccountRows(usage, accounts), [usage, accounts]);
+  const rows = useMemo(() => planLimitAccountRows(usage, accounts, { kind: "saved" }), [usage, accounts]);
   return (
     <View className={`w-full max-w-[92%] gap-4 self-start rounded-[20px] ${card.fillClass} p-4`} style={card.style}>
       <Typography weight="medium">{t("mobile.server.planLimits.title")}</Typography>

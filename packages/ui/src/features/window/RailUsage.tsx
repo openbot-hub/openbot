@@ -36,7 +36,7 @@ function order(a: Row, b: Row) {
 }
 
 export function usageRingLayout(accountRows: readonly Row[], slots: number) {
-  const rows = joinSharedAccountRows(accountRows);
+  const rows = joinSharedAccountRows(accountRows, { kind: "live", nowMs: Date.now() });
   const providers = new Set(
     rows
       .filter((row) => row.reportsUsage && (accountUsageRowHasReading(row) || row.readFailed))
