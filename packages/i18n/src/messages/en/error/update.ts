@@ -15,13 +15,19 @@ export const messages = defineMessages("error.update", {
   "error.update.downloadFailed": "Could not download the update. Try again.",
   "error.update.signatureNotConfirmed":
     "OpenBot could not verify the update. Try again. If this error continues, download OpenBot from openbot.run/download.",
+  "error.update.macSignatureRejected":
+    "macOS could not verify the update’s signature. Download OpenBot from openbot.run/download and install it manually.",
   "error.update.checkFailed": "Could not check for updates. Try again.",
   "error.update.checkStalled": "The update check stopped responding. Try again.",
   "error.update.checkOffline": "Could not reach the update service. Check your internet connection, then try again.",
   "error.update.checkUnavailable":
     "The update service did not answer. OpenBot tries again on its own in a few minutes.",
+  "error.update.checkUnavailableLater":
+    "The update service did not answer. OpenBot tries again on its own in about an hour.",
   "error.update.checkNoRelease":
     "No published update was found for this platform. OpenBot tries again on its own in a few minutes.",
+  "error.update.checkNoReleaseLater":
+    "No published update was found for this platform. OpenBot tries again on its own in about an hour.",
   "error.update.managedByNix": "Nix installs updates for this copy of OpenBot. Update it with Nix.",
   "error.update.managedByHost":
     "Updates on this Mac are installed by the host. The update stays ready until the host's maintenance runs.",

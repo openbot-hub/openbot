@@ -2,6 +2,7 @@ import type { AgentEvent, ClientAgentSummary } from "@openbot/contracts/ipc";
 import { teammateTurnCompleted } from "@openbot/team-client/agent-notifications";
 import { TASK_SOUND_CHOICES, type TaskSoundChoice } from "@openbot/ui/features/settings/app-settings";
 import { play, unlock } from "cuelume";
+import { playCompletionTone } from "./completion-tone";
 
 const TASK_SOUND_STORAGE_KEY = "openbot:task-sound";
 const COMPLETION_SOUND_STORAGE_KEY = "openbot:completion-sound-enabled";
@@ -10,27 +11,45 @@ const COMPLETION_SOUND_DURATION_SECONDS = 0.22;
 let completionAudioContext: AudioContext | undefined;
 
 type NotificationAgent = Pick<ClientAgentSummary, "id" | "notifications">;
-type PreferenceStorage = Pick<Storage, "getItem">;
 
 let unsavedPreference: TaskSoundChoice | undefined;
+let cachedTaskSound: TaskSoundChoice | undefined;
 
-export function readTaskSound(storage?: PreferenceStorage): TaskSoundChoice {
+function clearCachedTaskSound(event: StorageEvent): void {
+  if (event.key === null || event.key === TASK_SOUND_STORAGE_KEY || event.key === COMPLETION_SOUND_STORAGE_KEY) {
+    cachedTaskSound = undefined;
+  }
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", clearCachedTaskSound);
+  import.meta.hot?.dispose(() => {
+    window.removeEventListener("storage", clearCachedTaskSound);
+  });
+}
+
+export function readTaskSound(): TaskSoundChoice {
   if (unsavedPreference !== undefined) return unsavedPreference;
+  if (cachedTaskSound !== undefined) return cachedTaskSound;
   try {
-    const source = storage ?? window.localStorage;
-    if (source.getItem(COMPLETION_SOUND_STORAGE_KEY) === "false") return "off";
-    const saved = source.getItem(TASK_SOUND_STORAGE_KEY);
-    return TASK_SOUND_CHOICES.find((choice) => choice === saved && choice !== "off") ?? "classic";
+    if (window.localStorage.getItem(COMPLETION_SOUND_STORAGE_KEY) === "false") {
+      cachedTaskSound = "off";
+      return "off";
+    }
+    const saved = window.localStorage.getItem(TASK_SOUND_STORAGE_KEY);
+    const choice = TASK_SOUND_CHOICES.find((item) => item === saved && item !== "off") ?? "classic";
+    cachedTaskSound = choice;
+    return choice;
   } catch {
     return "classic";
   }
 }
 
-export function setTaskSound(choice: TaskSoundChoice, storage?: Pick<Storage, "setItem">): void {
+export function setTaskSound(choice: TaskSoundChoice): void {
+  cachedTaskSound = choice;
   try {
-    const target = storage ?? window.localStorage;
-    target.setItem(COMPLETION_SOUND_STORAGE_KEY, String(choice !== "off"));
-    target.setItem(TASK_SOUND_STORAGE_KEY, choice);
+    window.localStorage.setItem(COMPLETION_SOUND_STORAGE_KEY, String(choice !== "off"));
+    window.localStorage.setItem(TASK_SOUND_STORAGE_KEY, choice);
     unsavedPreference = undefined;
   } catch {
     unsavedPreference = choice;
@@ -43,12 +62,8 @@ function shouldPlayCompletionSound(event: AgentEvent, agents: NotificationAgent[
   return agents.some((agent) => agent.id === event.agentId && agent.notifications);
 }
 
-export function playCompletionSoundForAgentEvent(
-  event: AgentEvent,
-  agents: NotificationAgent[],
-  storage?: PreferenceStorage,
-): void {
-  if (shouldPlayCompletionSound(event, agents)) playSoundChoice(readTaskSound(storage));
+export function playCompletionSoundForAgentEvent(event: AgentEvent, agents: NotificationAgent[]): void {
+  if (shouldPlayCompletionSound(event, agents)) playSoundChoice(readTaskSound());
 }
 
 export function playSoundChoice(choice: TaskSoundChoice): void {
@@ -56,35 +71,32 @@ export function playSoundChoice(choice: TaskSoundChoice): void {
   else if (choice !== "off") play("success", { theme: choice, force: true });
 }
 
+let cuelumeUnlocked = false;
+let cuelumeUnlocking = false;
+
 export function unlockCompletionSound(): void {
   const choice = readTaskSound();
-  if (choice !== "off" && choice !== "classic") void unlock();
+  const needsCuelume = choice !== "off" && choice !== "classic" && !cuelumeUnlocked && !cuelumeUnlocking;
+  if (!needsCuelume && completionAudioContext?.state === "running") return;
+  if (needsCuelume) {
+    cuelumeUnlocking = true;
+    void unlock().then(
+      (unlocked) => {
+        cuelumeUnlocking = false;
+        cuelumeUnlocked = unlocked;
+      },
+      () => {
+        cuelumeUnlocking = false;
+        cuelumeUnlocked = false;
+      },
+    );
+  }
   try {
     completionAudioContext ??= new AudioContext();
     if (completionAudioContext.state !== "running") void completionAudioContext.resume().catch(() => undefined);
   } catch {
     completionAudioContext = undefined;
   }
-}
-
-let preparing = false;
-
-function whenIdle(callback: () => void): void {
-  if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(callback);
-  else window.setTimeout(callback, 0);
-}
-
-export function prepareCompletionSound(): void {
-  if (completionAudioContext || preparing || readTaskSound() !== "classic") return;
-  preparing = true;
-  whenIdle(() => {
-    preparing = false;
-    try {
-      completionAudioContext ??= new AudioContext();
-    } catch {
-      completionAudioContext = undefined;
-    }
-  });
 }
 
 export async function appSoundContext(): Promise<AudioContext> {
@@ -99,6 +111,10 @@ export async function appSoundContext(): Promise<AudioContext> {
 }
 
 async function playClassicTone(): Promise<void> {
+  if (!completionAudioContext) {
+    await playCompletionTone().catch(() => undefined);
+    return;
+  }
   try {
     const context = await appSoundContext();
 

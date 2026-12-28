@@ -1,4 +1,10 @@
-import { canAdministerServer, libraryFolderPath, type StoredFileRow } from "@openbot/contracts/ipc";
+import {
+  canAdministerServer,
+  libraryFolderOfFile,
+  libraryFolderPath,
+  STORAGE_LIMITS,
+  type StoredFileRow,
+} from "@openbot/contracts/ipc";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import {
   FILE_TYPE_FILTER_VALUES,
@@ -6,13 +12,15 @@ import {
   type FileTypeFilter,
   fileTypeCounts,
   fileTypeOf,
+  leavesFilesOut,
   queryFiles,
 } from "@openbot/team-client/stored-files";
 import { router, useLocalSearchParams } from "expo-router";
 import { Chip, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, useWindowDimensions, View, type ViewInstance } from "react-native";
+import { Pressable, RefreshControl, useWindowDimensions, View, type ViewInstance } from "react-native";
+import { ScrollView } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCSSVariable, useUniwind } from "uniwind";
@@ -21,6 +29,7 @@ import { useAttachmentFile } from "@/features/chat/components/attachment-preview
 import { ChatGalleryTile } from "@/features/chat/components/chat-image-gallery";
 import { ChatImageViewerProvider, isViewableImage } from "@/features/chat/components/chat-image-viewer";
 import { useAttachmentPreview } from "@/features/chat/components/use-attachment-preview";
+import { useAppDrawer } from "@/features/servers/components/app-drawer-shell";
 import { LibraryPathCapsule, useLibraryCapsuleRoom } from "@/features/servers/components/library-path-capsule";
 import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
 import { ServerUnavailableView } from "@/features/servers/components/server-unavailable-view";
@@ -83,7 +92,7 @@ function isLibraryPicture(file: StoredFileRow): boolean {
 }
 
 export function ServerLibraryScreen() {
-  const { t } = useText();
+  const { t, format } = useText();
   const { serverId } = useLocalSearchParams<{ serverId: string }>();
   const server = useMobileWorkspaceSelector((workspace) => workspace.servers.find((item) => item.id === serverId));
   const agents = useMobileWorkspaceSelector((workspace) => workspace.agents);
@@ -109,6 +118,13 @@ export function ServerLibraryScreen() {
     [storedPlace, snapshot, living, removedFilesExist],
   );
   const placeFiles = useMemo(() => filesOfPlace(files, place, snapshot, living), [files, place, snapshot, living]);
+  const placeLeavesFilesOut = useMemo(
+    () =>
+      leavesFilesOut(query.data) &&
+      (place.kind !== "folder" ||
+        (snapshot !== null && files.every((file) => libraryFolderOfFile(snapshot, file) !== undefined))),
+    [query.data, place, files, snapshot],
+  );
   const counts = useMemo(() => fileTypeCounts(placeFiles), [placeFiles]);
   const selected = counts[type] > 0 ? type : "all";
   const shown = useMemo(
@@ -272,9 +288,9 @@ export function ServerLibraryScreen() {
               </>
             }
             ListFooterComponent={
-              query.data?.truncated ? (
+              placeLeavesFilesOut ? (
                 <Typography.Paragraph className="px-5 pt-3 text-muted" style={typeScale.caption}>
-                  {t("mobile.agent.files.truncated")}
+                  {t("mobile.server.library.leftOut", { limit: format.number(STORAGE_LIMITS.files) })}
                 </Typography.Paragraph>
               ) : undefined
             }
@@ -310,15 +326,17 @@ function TypeFilters({
   value: FileTypeFilter;
   onChange: (type: FileTypeFilter) => void;
 }) {
+  const { openingGesture } = useAppDrawer();
   const { t, format } = useText();
   const [foreground, background] = useThemeColor(["foreground", "background"]);
   const types = FILE_TYPE_FILTER_VALUES.filter((type) => type === "all" || counts[type] > 0);
   return (
     <ScrollView
       horizontal
+      block={openingGesture}
       showsHorizontalScrollIndicator={false}
       accessibilityLabel={t("mobile.server.library.fileType")}
-      contentContainerClassName="gap-2 px-5 pb-3"
+      contentContainerStyle={{ gap: 8, paddingHorizontal: 20, paddingBottom: 12 }}
     >
       {types.map((type) => {
         const active = type === value;
