@@ -2,7 +2,6 @@ import type { AgentProviderId, AgentProviderRef } from "@openbot/contracts/agent
 import type { FeedbackOutcome } from "@openbot/contracts/feedback";
 import type { GoogleApp, GoogleAppsStop } from "@openbot/contracts/google-apps-usage";
 import type {
-  AccountUsage,
   AgentAccess,
   AgentExchangeSummary,
   AgentInstructionsChange,
@@ -39,6 +38,7 @@ import type {
   SettingLinkId,
   SkillConversationEvent,
   SkillSuggestionEvent,
+  UsageReading,
   VideoGenerationInfo,
 } from "@openbot/contracts/ipc";
 import type { MeetTranscript } from "@openbot/team-client/meet-transcript";
@@ -210,7 +210,7 @@ export type ChatActionMarkerModel =
     }
   | { kind: "marketplace-suggestion"; appId: string; timestamp: string }
   | { kind: "setting-link"; settingId: SettingLinkId; timestamp: string }
-  | { kind: "usage-reading"; usage: AccountUsage; timestamp: string }
+  | { kind: "usage-reading"; usage: UsageReading; timestamp: string }
   | { kind: "google-apps-stop"; stop: GoogleAppsStop; app: GoogleApp; timestamp: string }
   | { kind: "dashboard-page"; action: DashboardPageEventAction; pageId: string; title: string; timestamp: string }
   | { kind: "custom-widget"; action: "created" | "updated"; name: string; timestamp: string }

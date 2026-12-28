@@ -3292,8 +3292,10 @@ When a person asked for the turn in their own chat with the agent, the reading a
 (`usage-reading` item, `usage-reading-events.ts`): one card for each turn, and a second read in the turn
 updates it. A routine, an agent message and a channel turn post no card. The card has no money amounts and
 no account labels: each client adds the names that it knows. When a member who is not an admin can open the
-chat, the card has only each provider's own sign-in and the accounts that this agent uses. OpenBot checks this
-when it saves the card, not again when a member gets access later.
+chat, the card has only each provider's own sign-in and the accounts that this agent uses. When this rule
+removes accounts, the saved card has `accountsLeftOut` and the card says that some accounts are not shown. It
+gives no count and no names. OpenBot checks this when it saves the card, not again when a member gets access
+later. A client that does not know the field shows the card without the note.
 `update_profile` takes the
 agent's `providerAccountId`, or `providerAccountEmail` when the user names the account by its email:
 OpenBot finds the account with that email on this computer, so the saved emails do not go to the

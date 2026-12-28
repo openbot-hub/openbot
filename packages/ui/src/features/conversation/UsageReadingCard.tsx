@@ -1,5 +1,5 @@
 import { ProviderLogo } from "@openbot/brand";
-import type { AccountUsage, AgentProviderStatus } from "@openbot/contracts/ipc";
+import type { AgentProviderStatus, UsageReading } from "@openbot/contracts/ipc";
 import { ChartArea } from "@openbot/ui";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { useText } from "../../text";
@@ -10,7 +10,7 @@ import { UiBlockCard } from "./ui-blocks/UiBlockCard";
 const CLOCK_INTERVAL_MS = 30_000;
 
 export function UsageReadingCard(props: {
-  usage: AccountUsage;
+  usage: UsageReading;
   providers: readonly AgentProviderStatus[] | undefined;
 }) {
   const text = useText();
@@ -63,6 +63,9 @@ export function UsageReadingCard(props: {
           )}
         </For>
       </ul>
+      <Show when={props.usage.accountsLeftOut}>
+        <p class="usage-reading-left-out">{t("account.usage.accountsLeftOut")}</p>
+      </Show>
     </UiBlockCard>
   );
 }

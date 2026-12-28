@@ -1,4 +1,4 @@
-import type { AccountUsage } from "@openbot/contracts/ipc";
+import type { UsageReading } from "@openbot/contracts/ipc";
 import { planLimitRows } from "@openbot/team-client/plan-limits";
 import { Typography } from "heroui-native";
 import { useMemo } from "react";
@@ -8,7 +8,7 @@ import { usePlanLimits } from "@/features/servers/model/plan-limits";
 import { useText } from "@/shared/lib/text";
 import { useChatCardSurface } from "./chat-bubble-fill";
 
-export function ChatUsageReadingCard({ serverId, usage }: { serverId: string; usage: AccountUsage }) {
+export function ChatUsageReadingCard({ serverId, usage }: { serverId: string; usage: UsageReading }) {
   const { t } = useText();
   const card = useChatCardSurface();
   const { accounts } = usePlanLimits(serverId, { poll: false });
@@ -19,6 +19,11 @@ export function ChatUsageReadingCard({ serverId, usage }: { serverId: string; us
       {rows.map((row) => (
         <PlanLimitDetails key={`${row.provider}-${row.accountId ?? ""}`} row={row} accounts={accounts} />
       ))}
+      {usage.accountsLeftOut ? (
+        <Typography type="body-xs" className="text-grouped-secondary">
+          {t("mobile.server.planLimits.accountsLeftOut")}
+        </Typography>
+      ) : null}
     </View>
   );
 }

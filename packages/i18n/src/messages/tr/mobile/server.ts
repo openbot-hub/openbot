@@ -1687,6 +1687,8 @@ export const messages = {
   "mobile.server.planLimits.notReported": "Kullanım verisi yok",
   "mobile.server.planLimits.readFailed": "Kullanım okunamadı",
   "mobile.server.planLimits.sameAccount": "{name} ile aynı hesap",
+  "mobile.server.planLimits.accountsLeftOut":
+    "Bu sohbeti başka kişiler de açabilir, bu yüzden bazı hesaplar burada gösterilmiyor. Ajan listesinin üstündeki “Plan limitleri” görebildiğin tüm hesapları gösterir.",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "Limit",
   "mobile.server.planLimits.window.weekly": "Haftalık",

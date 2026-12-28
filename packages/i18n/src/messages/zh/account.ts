@@ -18,6 +18,8 @@ export const messages = {
   "account.usage.poolOn": "已启用账号池",
   "account.usage.poolOff": "已关闭账号池",
   "account.usage.sameAccount": "与 {name} 是同一账户",
+  "account.usage.accountsLeftOut":
+    "其他人也可以打开此聊天，因此这里没有显示部分账户。窗口边缘的用量圆环会显示你可以查看的所有账户。",
   "account.usage.session": "会话",
   "account.usage.windowLeft": "{window}剩余",
   "account.usage.resetsIn": "距重置",

@@ -18,6 +18,8 @@ export const messages = {
   "account.usage.poolOn": "Pula włączona",
   "account.usage.poolOff": "Pula wyłączona",
   "account.usage.sameAccount": "To samo konto co {name}",
+  "account.usage.accountsLeftOut":
+    "Inne osoby mogą otworzyć ten czat, dlatego niektóre konta nie są tu widoczne. Pierścienie użycia przy krawędzi okna pokazują wszystkie konta, które możesz zobaczyć.",
   "account.usage.session": "Sesja",
   "account.usage.windowLeft": "Pozostało · {window}",
   "account.usage.resetsIn": "Reset za",

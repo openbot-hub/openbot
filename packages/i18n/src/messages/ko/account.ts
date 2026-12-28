@@ -18,6 +18,8 @@ export const messages = {
   "account.usage.poolOn": "풀 사용",
   "account.usage.poolOff": "풀 사용 안 함",
   "account.usage.sameAccount": "{name}과(와) 같은 계정",
+  "account.usage.accountsLeftOut":
+    "다른 사람도 이 채팅을 열 수 있어서 일부 계정은 여기에 표시되지 않습니다. 창 가장자리의 사용량 링에는 내가 볼 수 있는 모든 계정이 표시됩니다.",
   "account.usage.session": "세션",
   "account.usage.windowLeft": "{window} 잔여량",
   "account.usage.resetsIn": "초기화까지",

@@ -18,6 +18,7 @@ export const messages = {
   "account.usage.poolOn": "เปิดพูล",
   "account.usage.poolOff": "ปิดพูล",
   "account.usage.sameAccount": "บัญชีเดียวกับ {name}",
+  "account.usage.accountsLeftOut": "คนอื่นเปิดแชทนี้ได้ จึงไม่แสดงบางบัญชีที่นี่ วงแหวนการใช้งานที่ขอบหน้าต่างแสดงทุกบัญชีที่คุณดูได้",
   "account.usage.session": "เซสชัน",
   "account.usage.windowLeft": "{window} ที่เหลือ",
   "account.usage.resetsIn": "รีเซ็ตใน",

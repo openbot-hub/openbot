@@ -80,7 +80,6 @@ import type {
   UpdateAgentInput,
 } from "@openbot/contracts/ipc";
 import {
-  type AccountUsage,
   type AgentBackupModelChoice,
   type AgentMemorySource,
   type AgentPermissionLevel,
@@ -113,13 +112,13 @@ import {
   settingLinkItemType,
   skillConversationEventItemType,
   USAGE_READING_ITEM_TYPE,
+  type UsageReading,
   usageReadingText,
   VAULT_CHANGE_ITEM_TYPE,
   withoutWorkflowBuilder,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
 import { isOneOf, isString } from "@openbot/contracts/runtime-values";
-import { usageWithoutMoney } from "@openbot/contracts/team-protocol/usage-money-v1";
 import { isUiBlockId, normalizeUiBlockSpec } from "@openbot/contracts/ui-blocks";
 import { sourceText } from "@openbot/i18n/source";
 import {
@@ -475,7 +474,7 @@ import {
   READ_USAGE_TOOL,
   readUsageToolSchema,
   type UsageToolRequest,
-  usageOfAccounts,
+  usageCardReading,
   usageToolPayload,
 } from "./usage-tool";
 import { READ_VIDEO_DEFAULT_FRAMES, readVideoToolSchema, type VideoReaderHost } from "./video-reader";
@@ -3602,9 +3601,11 @@ export class OpenBotToolRouter {
           senderAgentId,
           executionThreadId,
           params.turnId,
-          usageOfAccounts({
+          usageCardReading({
             ...read,
-            onlyAccountsOf: this.#crmAgentVisibleToMembers(senderAgentId) ? [reader] : onlyAccountsOf,
+            reader,
+            onlyAccountsOf,
+            membersCanOpenChat: this.#crmAgentVisibleToMembers(senderAgentId),
           }),
         ) === payload.accounts.length;
       const answer = {
@@ -5363,8 +5364,7 @@ export class OpenBotToolRouter {
     });
   }
 
-  #postUsageCard(agentId: string, threadId: string, turnId: string, usage: AccountUsage): number {
-    const shown = usageWithoutMoney(usage);
+  #postUsageCard(agentId: string, threadId: string, turnId: string, shown: UsageReading): number {
     const accounts = planLimitRows(shown).length;
     if (accounts === 0) return 0;
     this.#postSystemCard(agentId, threadId, turnId, {

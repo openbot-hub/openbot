@@ -402,6 +402,11 @@ try {
     cardsBefore.every(({ reading }) => reading.limits.every((limit) => limit.accountId !== second.id)),
     JSON.stringify(cardsBefore),
   );
+  pass(
+    "a card says that it leaves accounts out only when the person who asked can read more accounts",
+    cardsBefore[0]?.reading.accountsLeftOut === true && cardsBefore[1]?.reading.accountsLeftOut === undefined,
+    JSON.stringify(cardsBefore),
+  );
   await callTool("read usage twice in one turn", coordinator.id, "read_usage", { __calls: 2 });
   const cardsAfterTwoReads = await usageCards();
   pass("two reads in one turn keep one card", cardsAfterTwoReads.length === 3, JSON.stringify(cardsAfterTwoReads));
@@ -439,6 +444,7 @@ try {
     "a card in a chat that no member can see has every account, and the agent does not list them again",
     privateCard?.reading.limits.some((limit) => limit.accountId === second.id && limit.primary?.usedPercent === 91) ===
       true &&
+      privateCard?.reading.accountsLeftOut === undefined &&
       privateUsage.text.includes("on a card") &&
       !usage.text.includes("on a card"),
     JSON.stringify(privateCard),
