@@ -14,6 +14,7 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -28,8 +29,9 @@ private val TEXT_INSET = 14.dp
 private val PARAGRAPH_GAP = 6.dp
 private val MEASURE_SLACK = 2.dp
 private const val CACHED_TEXTS = 16
+private const val ELLIPSIS = "\u2026"
 
-enum class LongTextKind { Body, Small, Code }
+enum class LongTextKind { Title, Body, Small, Code }
 
 data class TextLine(val text: String, val paragraph: String?, val startsParagraph: Boolean)
 
@@ -76,6 +78,7 @@ fun rememberTextLines(): TextLines {
   val widthPx = with(LocalDensity.current) { (screen - padding * 2 - TEXT_INSET * 2 - MEASURE_SLACK).roundToPx() }
   val styles =
     mapOf(
+      LongTextKind.Title to MaterialTheme.typography.titleMedium,
       LongTextKind.Body to MaterialTheme.typography.bodyMedium,
       LongTextKind.Small to MaterialTheme.typography.bodySmall,
       LongTextKind.Code to MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
@@ -89,10 +92,27 @@ fun TransformingLazyColumnScope.longText(
   key: String,
   text: String,
   kind: LongTextKind = LongTextKind.Body,
+  color: Color = Color.White,
+  align: TextAlign = TextAlign.Start,
+  limit: Int = Int.MAX_VALUE,
 ) {
-  val measured = lines.of(text, kind)
-  val style = lines.style(kind)
+  val measured = lines.of(text, kind).limited(limit)
+  val style = lines.style(kind).copy(color = color, textAlign = align)
   items(measured.size, key = { index -> "$key-$index" }) { index -> LineItem(spec, measured[index], style) }
+}
+
+fun TransformingLazyColumnScope.note(
+  spec: TransformationSpec,
+  lines: TextLines,
+  key: String,
+  text: String,
+  color: Color = WatchTones.Secondary,
+) = longText(spec, lines, key, text, LongTextKind.Small, color, TextAlign.Center)
+
+fun List<TextLine>.limited(limit: Int): List<TextLine> {
+  if (size <= limit) return this
+  val last = this[limit - 1]
+  return take(limit - 1) + last.copy(text = last.text.dropLast(2).trimEnd() + ELLIPSIS)
 }
 
 @Composable
@@ -103,8 +123,8 @@ private fun TransformingLazyColumnItemScope.LineItem(spec: TransformationSpec, l
       Modifier.fillMaxWidth()
         .then(roundTextModifier(spec))
         .clearAndSetSemantics { line.paragraph?.let { contentDescription = it } }
-        .padding(start = TEXT_INSET, end = TEXT_INSET, top = if (line.startsParagraph) PARAGRAPH_GAP else 0.dp),
-    color = Color.White,
+        .padding(start = TEXT_INSET, end = TEXT_INSET, top = if (line.startsParagraph) PARAGRAPH_GAP else 0.dp)
+        .then(staysInsideRound()),
     style = style,
   )
 }

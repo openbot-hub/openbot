@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -19,12 +20,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnItemScope
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonColors
@@ -58,6 +62,10 @@ import run.openbot.mobile.wear.core.AgentStateTint
 import run.openbot.mobile.wear.core.WatchAgent
 
 const val ARM_DELAY_MS = 600L
+const val SOFT_CONTAINER_ALPHA = 0.3f
+private const val DISABLED_CONTAINER_RATIO = 0.4f
+const val DISABLED_SOFT_CONTAINER_ALPHA = SOFT_CONTAINER_ALPHA * DISABLED_CONTAINER_RATIO
+private const val DISABLED_CONTENT_ALPHA = 0.5f
 
 @Composable
 fun WatchIcon(@DrawableRes icon: Int, modifier: Modifier = Modifier, tint: Color = Color.Unspecified, size: Dp = 24.dp) {
@@ -91,21 +99,33 @@ fun onTint(tint: Color): Color = if (WatchTones.luminance(tint) > 0.6f) Color.Bl
 @Composable
 fun tintedColors(tint: Color): ButtonColors {
   val content = onTint(tint)
-  return ButtonDefaults.buttonColors(
-    containerColor = tint,
-    contentColor = content,
-    secondaryContentColor = content,
-    iconColor = content,
-  )
+  return buttonColors(container = tint, content = content, icon = content)
 }
 
 @Composable
-fun tonalColors(content: Color = Color.Unspecified): ButtonColors =
-  if (content == Color.Unspecified) {
-    ButtonDefaults.filledTonalButtonColors()
-  } else {
-    ButtonDefaults.filledTonalButtonColors(contentColor = content, iconColor = content)
-  }
+fun softColors(tint: Color = LocalTint.current): ButtonColors =
+  buttonColors(container = tint.copy(alpha = SOFT_CONTAINER_ALPHA), content = Color.White, icon = WatchTones.soft(tint))
+
+@Composable
+fun softWarningColors(tint: Color): ButtonColors {
+  val content = WatchTones.soft(tint)
+  return buttonColors(container = tint.copy(alpha = SOFT_CONTAINER_ALPHA), content = content, icon = content)
+}
+
+@Composable
+private fun buttonColors(container: Color, content: Color, icon: Color): ButtonColors {
+  val disabledContent = Color.White.copy(alpha = DISABLED_CONTENT_ALPHA)
+  return ButtonDefaults.buttonColors(
+    containerColor = container,
+    contentColor = content,
+    secondaryContentColor = content,
+    iconColor = icon,
+    disabledContainerColor = container.copy(alpha = container.alpha * DISABLED_CONTAINER_RATIO),
+    disabledContentColor = disabledContent,
+    disabledSecondaryContentColor = disabledContent,
+    disabledIconColor = disabledContent,
+  )
+}
 
 @Composable
 fun rememberArmed(id: String): Boolean {
@@ -118,12 +138,25 @@ fun rememberArmed(id: String): Boolean {
   return armedId == id
 }
 
+private suspend fun TransformingLazyColumnState.keepTop() {
+  var atTop = true
+  snapshotFlow { isScrollInProgress to canScrollBackward }.collect { (scrolling, belowTop) ->
+    if (scrolling || !belowTop || !atTop) {
+      if (scrolling || !belowTop) atTop = !belowTop
+    } else {
+      atTop = false
+      scrollToItem(0)
+    }
+  }
+}
+
 @Composable
 fun WatchScreen(
   edgeButton: (@Composable BoxScope.() -> Unit)? = null,
   content: TransformingLazyColumnScope.(TransformationSpec) -> Unit,
 ) {
   val state = rememberTransformingLazyColumnState()
+  LaunchedEffect(state) { state.keepTop() }
   val spec = rememberTransformationSpec()
   val list: @Composable BoxScope.(PaddingValues) -> Unit = { padding ->
     TransformingLazyColumn(
@@ -168,11 +201,10 @@ fun TransformingLazyColumnScope.roundItem(spec: TransformationSpec, key: Any? = 
 fun TransformingLazyColumnItemScope.ActionButton(
   spec: TransformationSpec,
   title: String,
-  @DrawableRes icon: Int?,
+  @DrawableRes icon: Int,
   onClick: () -> Unit,
   enabled: Boolean = true,
-  colors: ButtonColors = tonalColors(),
-  secondary: String? = null,
+  colors: ButtonColors = softColors(),
 ) {
   Button(
     onClick = onClick,
@@ -180,10 +212,49 @@ fun TransformingLazyColumnItemScope.ActionButton(
     enabled = enabled,
     colors = colors,
     transformation = SurfaceTransformation(spec),
-    icon = icon?.let { { WatchIcon(it, size = 20.dp) } },
-    secondaryLabel = secondary?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
-    label = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-  )
+  ) {
+    Row(
+      Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+    ) {
+      WatchIcon(icon, tint = if (enabled) colors.iconColor else colors.disabledIconColor, size = 20.dp)
+      Text(
+        title,
+        modifier = Modifier.weight(1f, fill = false),
+        style = MaterialTheme.typography.labelMedium,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = TextAlign.Center,
+      )
+    }
+  }
+}
+
+@Composable
+fun TransformingLazyColumnItemScope.OptionButton(
+  spec: TransformationSpec,
+  option: String,
+  lines: Int,
+  enabled: Boolean,
+  onClick: () -> Unit,
+) {
+  Button(
+    onClick = onClick,
+    modifier = listButtonModifier(spec),
+    enabled = enabled,
+    colors = softColors(),
+    transformation = SurfaceTransformation(spec),
+  ) {
+    Text(
+      option,
+      modifier = Modifier.fillMaxWidth(),
+      style = MaterialTheme.typography.labelMedium,
+      maxLines = lines,
+      overflow = TextOverflow.Ellipsis,
+      textAlign = TextAlign.Center,
+    )
+  }
 }
 
 @Composable
@@ -203,13 +274,17 @@ fun TransformingLazyColumnItemScope.SectionHeader(spec: TransformationSpec, titl
 @Composable
 fun TransformingLazyColumnItemScope.PreviewCard(
   spec: TransformationSpec,
+  lines: TextLines,
   text: String,
-  lines: Int,
+  limit: Int,
   onOpen: () -> Unit,
-  monospaced: Boolean = false,
+  kind: LongTextKind = LongTextKind.Body,
   onFits: ((Boolean) -> Unit)? = null,
 ) {
-  val fits by rememberUpdatedState(onFits)
+  val report by rememberUpdatedState(onFits)
+  val measured = lines.of(text, kind)
+  val fits = measured.size <= limit
+  LaunchedEffect(fits) { report?.invoke(fits) }
   Card(
     onClick = onOpen,
     modifier = Modifier.fillMaxWidth().transformedHeight(this, spec).minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding),
@@ -217,19 +292,11 @@ fun TransformingLazyColumnItemScope.PreviewCard(
     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
     transformation = SurfaceTransformation(spec),
   ) {
-    Text(
-      text = text,
-      modifier = Modifier.fillMaxWidth(),
-      style =
-        if (monospaced) {
-          MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
-        } else {
-          MaterialTheme.typography.bodyMedium
-        },
-      maxLines = lines,
-      overflow = TextOverflow.Ellipsis,
-      onTextLayout = { layout -> fits?.invoke(!layout.hasVisualOverflow) },
-    )
+    Column(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = text }) {
+      measured.limited(limit).forEach { line ->
+        Text(line.text, modifier = staysInsideRound(), style = lines.style(kind), maxLines = 1, overflow = TextOverflow.Ellipsis)
+      }
+    }
   }
 }
 

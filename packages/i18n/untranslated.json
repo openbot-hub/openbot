@@ -11781,6 +11781,7 @@
     "tr",
     "zh"
   ],
+  "mobile.watch.android.signIn": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
   "mobile.watch.android.takeover.onPhone": [
     "ar",
     "de",
