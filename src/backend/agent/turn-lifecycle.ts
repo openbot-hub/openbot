@@ -792,11 +792,6 @@ const NO_VERDICT: FinishCheckOutcome = { kind: "noVerdict" };
 
 const WAITS_FOR_USER: FinishCheckOutcome = { kind: "waitsForUser" };
 
-function openPlanWork(plan: ConversationPlan | null, gap: string | null): string[] {
-  const steps = plan?.steps.filter((step) => step.status !== "completed").map((step) => step.text) ?? [];
-  return gap === null ? steps : [...steps, gap];
-}
-
 type MissingAnswer = "report" | "answer" | "answerAfterTeammateReply";
 
 interface HeldNoAnswerNotice {
@@ -2192,7 +2187,7 @@ export class TurnLifecycle {
     onlyStopsPlan: boolean,
     nextTurnWaits: () => boolean,
   ): Effect.Effect<FinishCheckOutcome> {
-    const { continuations, earlierGaps, openStep } = pending;
+    const { continuations, earlierGaps, openStep, openSteps = [] } = pending;
     const check = this.#hooks.checkFinish;
     if (!check) return Effect.succeed(NO_VERDICT);
     const redact = (text: string) => redactText(this.#hooks.redactMcp(text));
@@ -2367,7 +2362,10 @@ export class TurnLifecycle {
             return CHECK_ENDS;
           }
           if (pending.elseStops || !awaitsTeammate || result.verdict !== "continue" || !stepMustWait(result))
-            return { kind: "noVerdict", openWork: openPlanWork(input.plan, finishCheckGap(result)) };
+            return {
+              kind: "noVerdict",
+              openWork: [...openSteps.map(redact), finishCheckGap(result)].filter((work) => work !== null),
+            };
         }
         if (result.verdict === "continue" && result.otherSubject === true) {
           logger.info("A finish check asked for work on an earlier topic of the chat, so the request ends.", {

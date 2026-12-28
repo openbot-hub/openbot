@@ -31,6 +31,7 @@ export interface FinishCheckPending {
   earlierGaps: readonly string[];
   replaces?: StepContinuationKind;
   openStep?: string;
+  openSteps?: readonly string[];
   elseStops?: true;
 }
 
@@ -701,7 +702,7 @@ export class PlanContinuation {
         continuations: count,
         earlierGaps,
         ...step,
-        ...(openStep === undefined ? {} : { openStep }),
+        ...(openStep === undefined ? {} : { openStep, openSteps: open.map((step) => step.text) }),
       };
     };
     const stopUnlessUserMustAct = () => (input.checkPlan ? checkBefore("plan", true) : STOPPED);

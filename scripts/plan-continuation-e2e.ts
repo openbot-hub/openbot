@@ -326,8 +326,11 @@ const answer = (message) => {
       }
       if (text.includes(ROUTINE_CHECK)) {
         const rest = /<<ROUTINE([\\s\\S]*?)ROUTINE>>/.exec(text);
-        log({ method: "routineCheck", text });
-        return finish({ threadId: params.threadId, turnId, script: { steps: [], answer: rest ? rest[1] : "No answer." } });
+        const key = rest ? rest[1] : "";
+        const earlier = fs.readFileSync(LOG, "utf8").split("\\n").filter(Boolean).map((line) => JSON.parse(line)).filter((entry) => entry.method === "routineCheck" && entry.key === key).length;
+        log({ method: "routineCheck", key, text });
+        const answers = rest ? JSON.parse(key) : [];
+        return finish({ threadId: params.threadId, turnId, script: { steps: [], answer: rest ? JSON.stringify(answers[Math.min(earlier, answers.length - 1)]) : "No answer." } });
       }
       if (text.includes(CHECK)) {
         const named = /<<VERDICT([\\s\\S]*?)VERDICT>>/.exec(text);
@@ -4075,16 +4078,20 @@ try {
       answer: "The build still runs. The routine releases the export fix when it ends.",
     }));
   const notReleased = (part: string): Verdict => ({ verdict: "continue", missing: `Release the ${part}.` });
+  interface RoutineRest {
+    leftNow: string;
+    routineDoesRest: boolean;
+  }
   const asksWithRoutine = async (
     agentId: string,
     text: string,
     verdict: Verdict,
-    rest: { leftNow: string; routineDoesRest: boolean } | null,
+    rest: RoutineRest | readonly RoutineRest[] | null,
     turns: FakeTurn[],
   ) => {
     const mark = loggedTurns().length;
     const checks = loggedRoutineChecks().length;
-    const scripted = rest ? `<<ROUTINE${JSON.stringify(rest)}ROUTINE>>` : "";
+    const scripted = rest ? `<<ROUTINE${JSON.stringify([rest].flat())}ROUTINE>>` : "";
     const id = await send(agentId, `${text} ${verdicts(verdict)} ${scripted} ${plan(...turns)}`);
     assert.equal(await settled(id), "completed");
     return { notes: turnsSince(mark).map((turn) => turn.note), checks: loggedRoutineChecks().slice(checks) };
@@ -4119,8 +4126,28 @@ try {
     );
     assert.deepEqual(planned.notes, [false], "An open plan step that the routine does later does not continue.");
     assert.ok(planned.checks[0]?.text.includes("- Release the export fix"), "The check knows the open plan step.");
+    const handedOver = await asksWithRoutine(
+      agent.id,
+      "Write the note, start the build and release it.",
+      { verdict: "done" },
+      [{ leftNow: "Start the build.", routineDoesRest: false }, covered],
+      [
+        {
+          steps: [
+            ["Write the note", "completed"],
+            ["Release the new build", "pending"],
+          ],
+          commands: ["write note"],
+          answer: "The note is written.",
+        },
+        { steps: [], commands: ["start build"], answer: "The build runs. The routine releases it when it ends." },
+        ...saysRoutineWaits(),
+      ],
+    );
+    assert.deepEqual(handedOver.notes, [false, true], "The step of an earlier turn also ends with the routine.");
+    assert.ok(handedOver.checks[1]?.text.includes("- Release the new build"), "The check knows the step.");
     assert.equal(stopLines(agent.id).length, 0, "The chat does not say that the agent stopped.");
-    return { turns: [waited.notes, planned.notes] };
+    return { turns: [waited.notes, planned.notes, handedOver.notes] };
   });
 
   await check("work that an active routine does not do still continues", async () => {
