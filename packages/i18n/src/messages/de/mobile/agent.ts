@@ -403,7 +403,7 @@ export const messages = {
   "mobile.agent.runtime.usageLimitWindow": "Limit ({window})",
   "mobile.agent.runtime.usageLimitResets": "{limit} · Wird am {time} zurückgesetzt",
   "mobile.agent.runtime.pendingWait":
-    "Dieses Modell startet, wenn die aktuelle Arbeit des Agenten fertig ist, auch in Neben-Threads. Bis dahin warten neue Nachrichten.",
+    "Dieses Modell startet, wenn die aktuelle Arbeit des Agenten fertig ist, auch in Neben-Threads. Bis dahin warten neue Nachrichten. Während Hintergrundarbeit beantwortet das aktuelle Modell sie.",
   "mobile.agent.runtime.keepCurrent": "Aktuelles Modell behalten",
   "mobile.agent.access.title": "Zugriff",
   "mobile.agent.access.label": "Agentenzugriff",
