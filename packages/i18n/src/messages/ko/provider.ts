@@ -241,6 +241,12 @@ export const messages = {
   "provider.deepseekKey.descriptionHost":
     "DeepSeek 모델을 사용하려면 호스트에 DeepSeek API 키를 저장하세요. OpenBot은 다운로드한 Pi CLI에서 모델을 실행해요.",
   "provider.deepseekKey.label": "DeepSeek API 키",
+  "provider.greenptKey.title": "GreenPT API 키",
+  "provider.greenptKey.description":
+    "GreenPT 모델을 사용하려면 이 컴퓨터에 GreenPT API 키를 저장하세요. OpenBot은 다운로드한 Pi CLI에서 모델을 실행해요.",
+  "provider.greenptKey.descriptionHost":
+    "GreenPT 모델을 사용하려면 호스트에 GreenPT API 키를 저장하세요. OpenBot은 다운로드한 Pi CLI에서 모델을 실행해요.",
+  "provider.greenptKey.label": "GreenPT API 키",
   "provider.openrouterKey.title": "OpenRouter API 키",
   "provider.openrouterKey.description":
     "OpenRouter 모델을 사용하려면 이 컴퓨터에 OpenRouter API 키를 저장하세요. OpenBot은 다운로드한 Pi CLI에서 모델을 실행해요.",

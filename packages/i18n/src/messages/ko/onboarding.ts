@@ -56,6 +56,7 @@ export const messages = {
   "onboarding.provider.museCodePlan": "Muse Code 요금제 또는 Meta API 키",
   "onboarding.provider.inceptionKey": "Inception API 키로 쓰는 Mercury 모델",
   "onboarding.provider.deepseekKey": "DeepSeek API 키로 쓰는 DeepSeek 모델",
+  "onboarding.provider.greenptKey": "GreenPT API 키로 쓰는 GreenPT 모델",
   "onboarding.provider.openrouterKey": "OpenRouter API 키로 쓰는 다양한 모델",
   "onboarding.provider.tryFree": "무료로 사용해 보기",
   "onboarding.provider.noSignIn": "로그인 필요 없음",

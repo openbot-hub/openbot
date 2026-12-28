@@ -963,6 +963,7 @@ export const messages = {
   "error.provider.museSignIn": "Log in bij Muse Code op de hostcomputer om door te gaan.",
   "error.provider.inceptionSignIn": "Voeg een Inception-API-sleutel toe om door te gaan.",
   "error.provider.deepseekSignIn": "Voeg een DeepSeek-API-sleutel toe om door te gaan.",
+  "error.provider.greenptSignIn": "Voeg een GreenPT-API-sleutel toe om door te gaan.",
   "error.provider.openrouterKeyLimit":
     "Dit verzoek overschrijdt de bestedingslimiet van de opgeslagen OpenRouter-API-sleutel. Controleer de limiet op de pagina Keys in OpenRouter.",
   "error.provider.openrouterInFlightBudget":

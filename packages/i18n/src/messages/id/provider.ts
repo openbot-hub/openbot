@@ -240,6 +240,12 @@ export const messages = {
   "provider.deepseekKey.descriptionHost":
     "Simpan kunci API DeepSeek di host untuk menggunakan model DeepSeek. OpenBot menjalankannya di CLI Pi yang diunduhnya.",
   "provider.deepseekKey.label": "Kunci API DeepSeek",
+  "provider.greenptKey.title": "Kunci API GreenPT",
+  "provider.greenptKey.description":
+    "Simpan kunci API GreenPT di komputer ini untuk menggunakan model GreenPT. OpenBot menjalankannya di CLI Pi yang diunduhnya.",
+  "provider.greenptKey.descriptionHost":
+    "Simpan kunci API GreenPT di host untuk menggunakan model GreenPT. OpenBot menjalankannya di CLI Pi yang diunduhnya.",
+  "provider.greenptKey.label": "Kunci API GreenPT",
   "provider.openrouterKey.title": "Kunci API OpenRouter",
   "provider.openrouterKey.description":
     "Simpan kunci API OpenRouter di komputer ini untuk menggunakan model yang disediakan OpenRouter. OpenBot menjalankannya di CLI Pi yang diunduhnya.",

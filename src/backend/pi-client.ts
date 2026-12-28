@@ -208,6 +208,7 @@ interface KeptPiModelListing {
 
 const PI_CATALOG_KEY_VARIABLES: Record<KeyOnlyProviderId, string | null> = {
   inception: null,
+  greenpt: null,
   deepseek: "DEEPSEEK_API_KEY",
   openrouter: "OPENROUTER_API_KEY",
 };

@@ -239,6 +239,12 @@ export const messages = {
   "provider.deepseekKey.descriptionHost":
     "在主機上儲存 DeepSeek API 金鑰，即可使用 DeepSeek 模型。OpenBot 會在它下載的 Pi CLI 中執行這些模型。",
   "provider.deepseekKey.label": "DeepSeek API 金鑰",
+  "provider.greenptKey.title": "GreenPT API 金鑰",
+  "provider.greenptKey.description":
+    "在這台電腦上儲存 GreenPT API 金鑰，即可使用 GreenPT 模型。OpenBot 會在它下載的 Pi CLI 中執行這些模型。",
+  "provider.greenptKey.descriptionHost":
+    "在主機上儲存 GreenPT API 金鑰，即可使用 GreenPT 模型。OpenBot 會在它下載的 Pi CLI 中執行這些模型。",
+  "provider.greenptKey.label": "GreenPT API 金鑰",
   "provider.openrouterKey.title": "OpenRouter API 金鑰",
   "provider.openrouterKey.description":
     "在這台電腦上儲存 OpenRouter API 金鑰，即可使用 OpenRouter 提供的模型。OpenBot 會在它下載的 Pi CLI 中執行這些模型。",

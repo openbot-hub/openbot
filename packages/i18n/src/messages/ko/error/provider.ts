@@ -951,6 +951,7 @@ export const messages = {
   "error.provider.museSignIn": "계속하려면 호스트 컴퓨터에서 Muse Code에 로그인하세요.",
   "error.provider.inceptionSignIn": "계속하려면 Inception API 키를 추가하세요.",
   "error.provider.deepseekSignIn": "계속하려면 DeepSeek API 키를 추가하세요.",
+  "error.provider.greenptSignIn": "계속하려면 GreenPT API 키를 추가하세요.",
   "error.provider.openrouterKeyLimit":
     "이 요청은 저장된 OpenRouter API 키의 지출 한도를 초과합니다. OpenRouter의 Keys 페이지에서 한도를 확인하세요.",
   "error.provider.openrouterInFlightBudget":

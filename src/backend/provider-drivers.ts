@@ -919,6 +919,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
     authState: (account) => ({ kind: "pi", email: account?.email ?? null }),
   },
   keyOnlyDriver("inception"),
+  keyOnlyDriver("greenpt"),
   keyOnlyDriver("deepseek"),
   { ...keyOnlyDriver("openrouter"), catalog: { modelFields: serviceTierFields, relistWhileRunning: true } },
   {

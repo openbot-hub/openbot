@@ -990,6 +990,7 @@ export const messages = {
   "error.provider.museSignIn": "Melde dich auf dem Host-Computer bei Muse Code an, um fortzufahren.",
   "error.provider.inceptionSignIn": "Füge einen Inception-API-Schlüssel hinzu, um fortzufahren.",
   "error.provider.deepseekSignIn": "Füge einen DeepSeek-API-Schlüssel hinzu, um fortzufahren.",
+  "error.provider.greenptSignIn": "Füge einen GreenPT-API-Schlüssel hinzu, um fortzufahren.",
   "error.provider.openrouterKeyLimit":
     "Diese Anfrage überschreitet das Ausgabenlimit des gespeicherten OpenRouter-API-Schlüssels. Prüfe das Limit in OpenRouter unter „Keys“.",
   "error.provider.openrouterInFlightBudget":

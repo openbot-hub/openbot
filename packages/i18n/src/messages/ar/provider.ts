@@ -262,6 +262,12 @@ export const messages = {
   "provider.deepseekKey.descriptionHost":
     "احفظ مفتاح DeepSeek API على المضيف لاستخدام نماذج DeepSeek. يشغّلها OpenBot في Pi CLI الذي ينزّله.",
   "provider.deepseekKey.label": "مفتاح DeepSeek API",
+  "provider.greenptKey.title": "مفتاح GreenPT API",
+  "provider.greenptKey.description":
+    "احفظ مفتاح GreenPT API على هذا الحاسوب لاستخدام نماذج GreenPT. يشغّلها OpenBot في Pi CLI الذي ينزّله.",
+  "provider.greenptKey.descriptionHost":
+    "احفظ مفتاح GreenPT API على المضيف لاستخدام نماذج GreenPT. يشغّلها OpenBot في Pi CLI الذي ينزّله.",
+  "provider.greenptKey.label": "مفتاح GreenPT API",
   "provider.openrouterKey.title": "مفتاح OpenRouter API",
   "provider.openrouterKey.description":
     "احفظ مفتاح OpenRouter API على هذا الحاسوب لاستخدام النماذج التي يقدمها OpenRouter. يشغّلها OpenBot في Pi CLI الذي ينزّله.",

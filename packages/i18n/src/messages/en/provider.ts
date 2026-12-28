@@ -246,6 +246,12 @@ export const messages = defineMessages("provider", {
   "provider.deepseekKey.descriptionHost":
     "Save a DeepSeek API key on the host to use the DeepSeek models. OpenBot runs them in the Pi CLI that it downloads.",
   "provider.deepseekKey.label": "DeepSeek API key",
+  "provider.greenptKey.title": "GreenPT API key",
+  "provider.greenptKey.description":
+    "Save a GreenPT API key on this computer to use the GreenPT models. OpenBot runs them in the Pi CLI that it downloads.",
+  "provider.greenptKey.descriptionHost":
+    "Save a GreenPT API key on the host to use the GreenPT models. OpenBot runs them in the Pi CLI that it downloads.",
+  "provider.greenptKey.label": "GreenPT API key",
   "provider.openrouterKey.title": "OpenRouter API key",
   "provider.openrouterKey.description":
     "Save an OpenRouter API key on this computer to use the models that OpenRouter serves. OpenBot runs them in the Pi CLI that it downloads.",

@@ -59,6 +59,7 @@ export const messages = {
   "onboarding.provider.museCodePlan": "Muse-Code-Tarif oder Meta-API-Schlüssel",
   "onboarding.provider.inceptionKey": "Mercury-Modelle mit einem Inception-API-Schlüssel",
   "onboarding.provider.deepseekKey": "DeepSeek-Modelle mit einem DeepSeek-API-Schlüssel",
+  "onboarding.provider.greenptKey": "GreenPT-Modelle mit einem GreenPT-API-Schlüssel",
   "onboarding.provider.openrouterKey": "Viele Modelle mit einem OpenRouter-API-Schlüssel",
   "onboarding.provider.tryFree": "Kostenlos ausprobieren",
   "onboarding.provider.noSignIn": "Keine Anmeldung erforderlich",

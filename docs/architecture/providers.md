@@ -3802,6 +3802,19 @@ Inception client lists only the `inception` models, with bare ids such as `mercu
 does not load this extension, so it keeps only the user's own `inception` models. Without a key the provider has no models and asks for a key. Team API v8 carries Inception; peers
 below v8 do not see it.
 
+## GreenPT
+
+GreenPT uses the managed Pi CLI and a separate GreenPT API key. The key extension registers
+`deepseek-v4.1-flash-1214` (default) and `glm-5.4` on the EU endpoint `https://api.greenpt.ai/v1`.
+Both accept text and images. [GreenPT lists their limits](https://docs.greenpt.ai/model-limits)
+and [reasoning levels](https://docs.greenpt.ai/reasoning). Only DeepSeek can turn thinking off.
+GLM-5.4 needs [API credits](https://docs.greenpt.ai/model-cards).
+
+The Pi cost estimates use the USD conversions for
+[DeepSeek](https://github.com/anomalyco/models.dev/blob/dev/providers/greenpt/models/deepseek-v4.1-flash-1214.toml)
+and [GLM](https://github.com/anomalyco/models.dev/blob/dev/providers/greenpt/models/glm-5.4.toml)
+in models.dev. GreenPT lists its own [rates in euros](https://api.greenpt.ai/v1/pricing).
+
 ## DeepSeek
 
 DeepSeek works as Inception does: a provider of its own on Pi's managed CLI (`cliProvider: "pi"`),

@@ -39,6 +39,7 @@ export function providerAuthKind(agent: AgentSummary, facts: ProviderAuthFacts):
       if (facts.hasApiKey("muse")) return "api_key";
       return facts.account("muse") ? "subscription" : "unknown";
     case "inception":
+    case "greenpt":
     case "deepseek":
     case "openrouter":
       return facts.hasApiKey(agent.provider) ? "api_key" : "unknown";

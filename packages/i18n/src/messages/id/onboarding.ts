@@ -58,6 +58,7 @@ export const messages = {
   "onboarding.provider.museCodePlan": "Paket Muse Code atau kunci API Meta",
   "onboarding.provider.inceptionKey": "Model Mercury dengan kunci API Inception",
   "onboarding.provider.deepseekKey": "Model DeepSeek dengan kunci API DeepSeek",
+  "onboarding.provider.greenptKey": "Model GreenPT dengan kunci API GreenPT",
   "onboarding.provider.openrouterKey": "Beragam model dengan kunci API OpenRouter",
   "onboarding.provider.tryFree": "Coba gratis",
   "onboarding.provider.noSignIn": "Tidak perlu masuk",

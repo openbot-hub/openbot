@@ -959,6 +959,7 @@ export const messages = {
   "error.provider.museSignIn": "Zaloguj się do Muse Code na komputerze hosta, aby kontynuować.",
   "error.provider.inceptionSignIn": "Dodaj klucz API Inception, aby kontynuować.",
   "error.provider.deepseekSignIn": "Dodaj klucz API DeepSeek, aby kontynuować.",
+  "error.provider.greenptSignIn": "Dodaj klucz API GreenPT, aby kontynuować.",
   "error.provider.openrouterKeyLimit":
     "To żądanie przekracza limit wydatków zapisanego klucza API OpenRouter. Sprawdź limit na stronie Keys w OpenRouter.",
   "error.provider.openrouterInFlightBudget":

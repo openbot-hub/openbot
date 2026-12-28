@@ -236,6 +236,12 @@ export const messages = {
   "provider.deepseekKey.descriptionHost":
     "บันทึกคีย์ API ของ DeepSeek บนโฮสต์เพื่อใช้โมเดล DeepSeek OpenBot จะเรียกใช้โมเดลเหล่านี้ใน Pi CLI ที่ดาวน์โหลดมา",
   "provider.deepseekKey.label": "คีย์ API ของ DeepSeek",
+  "provider.greenptKey.title": "คีย์ API ของ GreenPT",
+  "provider.greenptKey.description":
+    "บันทึกคีย์ API ของ GreenPT บนคอมพิวเตอร์เครื่องนี้เพื่อใช้โมเดล GreenPT OpenBot จะเรียกใช้โมเดลเหล่านี้ใน Pi CLI ที่ดาวน์โหลดมา",
+  "provider.greenptKey.descriptionHost":
+    "บันทึกคีย์ API ของ GreenPT บนโฮสต์เพื่อใช้โมเดล GreenPT OpenBot จะเรียกใช้โมเดลเหล่านี้ใน Pi CLI ที่ดาวน์โหลดมา",
+  "provider.greenptKey.label": "คีย์ API ของ GreenPT",
   "provider.openrouterKey.title": "คีย์ API ของ OpenRouter",
   "provider.openrouterKey.description":
     "บันทึกคีย์ API ของ OpenRouter บนคอมพิวเตอร์เครื่องนี้เพื่อใช้โมเดลที่ OpenRouter ให้บริการ OpenBot จะเรียกใช้โมเดลเหล่านี้ใน Pi CLI ที่ดาวน์โหลดมา",

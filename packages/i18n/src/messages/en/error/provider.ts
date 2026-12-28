@@ -938,6 +938,7 @@ export const messages = defineMessages("error.provider", {
   "error.provider.museSignIn": "Sign in to Muse on the host computer to continue.",
   "error.provider.inceptionSignIn": "Add an Inception API key to continue.",
   "error.provider.deepseekSignIn": "Add a DeepSeek API key to continue.",
+  "error.provider.greenptSignIn": "Add a GreenPT API key to continue.",
   "error.provider.openrouterKeyLimit":
     "This request exceeds the spending limit for the saved OpenRouter API key. Check the limit on the Keys page in OpenRouter.",
   "error.provider.openrouterInFlightBudget":

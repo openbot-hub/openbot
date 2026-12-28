@@ -374,6 +374,7 @@ const PROVIDERS_WITHOUT_PDF_READER: ReadonlySet<AgentProviderId | undefined> = n
   "codex",
   "pi",
   "inception",
+  "greenpt",
   "deepseek",
   "openrouter",
 ]);

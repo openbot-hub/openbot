@@ -258,6 +258,12 @@ export const messages = {
   "provider.deepseekKey.descriptionHost":
     "Zapisz klucz API DeepSeek na hoście, aby używać modeli DeepSeek. OpenBot uruchamia je w pobranym Pi CLI.",
   "provider.deepseekKey.label": "Klucz API DeepSeek",
+  "provider.greenptKey.title": "Klucz API GreenPT",
+  "provider.greenptKey.description":
+    "Zapisz klucz API GreenPT na tym komputerze, aby używać modeli GreenPT. OpenBot uruchamia je w pobranym Pi CLI.",
+  "provider.greenptKey.descriptionHost":
+    "Zapisz klucz API GreenPT na hoście, aby używać modeli GreenPT. OpenBot uruchamia je w pobranym Pi CLI.",
+  "provider.greenptKey.label": "Klucz API GreenPT",
   "provider.openrouterKey.title": "Klucz API OpenRouter",
   "provider.openrouterKey.description":
     "Zapisz klucz API OpenRouter na tym komputerze, aby używać modeli z OpenRouter. OpenBot uruchamia je w pobranym Pi CLI.",

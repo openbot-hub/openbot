@@ -913,6 +913,7 @@ export const messages = {
   "error.provider.museSignIn": "יש להתחבר אל Muse Code במחשב המארח כדי להמשיך.",
   "error.provider.inceptionSignIn": "יש להוסיף מפתח API של Inception כדי להמשיך.",
   "error.provider.deepseekSignIn": "יש להוסיף מפתח API של DeepSeek כדי להמשיך.",
+  "error.provider.greenptSignIn": "יש להוסיף מפתח API של GreenPT כדי להמשיך.",
   "error.provider.openrouterKeyLimit":
     "הבקשה הזו חורגת ממגבלת ההוצאה של מפתח ה־API השמור של OpenRouter. יש לבדוק את המגבלה בדף Keys ב־OpenRouter.",
   "error.provider.openrouterInFlightBudget":

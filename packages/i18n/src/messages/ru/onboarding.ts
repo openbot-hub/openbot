@@ -60,6 +60,7 @@ export const messages = {
   "onboarding.provider.museCodePlan": "Тариф Muse Code или ключ API Meta",
   "onboarding.provider.inceptionKey": "Модели Mercury с ключом API Inception",
   "onboarding.provider.deepseekKey": "Модели DeepSeek с ключом API DeepSeek",
+  "onboarding.provider.greenptKey": "Модели GreenPT с ключом API GreenPT",
   "onboarding.provider.openrouterKey": "Множество моделей с ключом API OpenRouter",
   "onboarding.provider.tryFree": "Попробуйте бесплатно",
   "onboarding.provider.noSignIn": "Без входа в аккаунт",

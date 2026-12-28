@@ -58,6 +58,7 @@ export const messages = {
   "onboarding.provider.museCodePlan": "Plano Muse Code ou chave de API da Meta",
   "onboarding.provider.inceptionKey": "Modelos Mercury com uma chave de API da Inception",
   "onboarding.provider.deepseekKey": "Modelos da DeepSeek com uma chave de API da DeepSeek",
+  "onboarding.provider.greenptKey": "Modelos da GreenPT com uma chave de API da GreenPT",
   "onboarding.provider.openrouterKey": "Muitos modelos com uma chave de API do OpenRouter",
   "onboarding.provider.tryFree": "Teste sem custo",
   "onboarding.provider.noSignIn": "Sem precisar entrar",

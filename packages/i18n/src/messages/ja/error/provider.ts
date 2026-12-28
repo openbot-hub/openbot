@@ -984,6 +984,7 @@ export const messages = {
   "error.provider.museSignIn": "続行するには、ホストコンピューターで Muse Code にサインインしてください。",
   "error.provider.inceptionSignIn": "続行するには、Inception API キーを追加してください。",
   "error.provider.deepseekSignIn": "続けるには DeepSeek API キーを追加してください。",
+  "error.provider.greenptSignIn": "続けるには GreenPT API キーを追加してください。",
   "error.provider.openrouterKeyLimit":
     "このリクエストは、保存した OpenRouter API キーの利用額上限を超えています。OpenRouter の「Keys」ページで上限を確認してください。",
   "error.provider.openrouterInFlightBudget":

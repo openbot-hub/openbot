@@ -853,6 +853,7 @@ export const messages = {
   "error.provider.museSignIn": "请在主机电脑上登录 Muse Code 后继续。",
   "error.provider.inceptionSignIn": "请添加 Inception API 密钥后继续。",
   "error.provider.deepseekSignIn": "请添加 DeepSeek API 密钥以继续。",
+  "error.provider.greenptSignIn": "请添加 GreenPT API 密钥以继续。",
   "error.provider.openrouterKeyLimit":
     "此请求超出了已保存的 OpenRouter API 密钥的消费限额。请在 OpenRouter 的 Keys 页面查看限额。",
   "error.provider.openrouterInFlightBudget": "正在处理的请求已达到 OpenRouter 的临时消费限额。请稍后重试。",

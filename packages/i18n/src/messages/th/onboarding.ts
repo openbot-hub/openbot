@@ -55,6 +55,7 @@ export const messages = {
   "onboarding.provider.museCodePlan": "แพ็กเกจ Muse Code หรือคีย์ API ของ Meta",
   "onboarding.provider.inceptionKey": "โมเดล Mercury ด้วยคีย์ API ของ Inception",
   "onboarding.provider.deepseekKey": "โมเดล DeepSeek ด้วยคีย์ API ของ DeepSeek",
+  "onboarding.provider.greenptKey": "โมเดล GreenPT ด้วยคีย์ API ของ GreenPT",
   "onboarding.provider.openrouterKey": "หลายโมเดลด้วยคีย์ API ของ OpenRouter",
   "onboarding.provider.tryFree": "ลองใช้ฟรี",
   "onboarding.provider.noSignIn": "ไม่ต้องลงชื่อเข้าใช้",

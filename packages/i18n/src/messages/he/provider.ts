@@ -244,6 +244,12 @@ export const messages = {
   "provider.deepseekKey.descriptionHost":
     "אפשר לשמור מפתח DeepSeek API במארח כדי להשתמש במודלים של DeepSeek. OpenBot מריץ אותם ב-Pi CLI שהוא מוריד.",
   "provider.deepseekKey.label": "מפתח DeepSeek API",
+  "provider.greenptKey.title": "מפתח GreenPT API",
+  "provider.greenptKey.description":
+    "אפשר לשמור מפתח GreenPT API במחשב הזה כדי להשתמש במודלים של GreenPT. OpenBot מריץ אותם ב-Pi CLI שהוא מוריד.",
+  "provider.greenptKey.descriptionHost":
+    "אפשר לשמור מפתח GreenPT API במארח כדי להשתמש במודלים של GreenPT. OpenBot מריץ אותם ב-Pi CLI שהוא מוריד.",
+  "provider.greenptKey.label": "מפתח GreenPT API",
   "provider.openrouterKey.title": "מפתח OpenRouter API",
   "provider.openrouterKey.description":
     "אפשר לשמור מפתח OpenRouter API במחשב הזה כדי להשתמש במודלים ש-OpenRouter מספקת. OpenBot מריץ אותם ב-Pi CLI שהוא מוריד.",

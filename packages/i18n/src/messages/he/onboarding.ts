@@ -56,6 +56,7 @@ export const messages = {
   "onboarding.provider.museCodePlan": "תוכנית Muse Code או מפתח Meta API",
   "onboarding.provider.inceptionKey": "מודלים של Mercury עם מפתח API של Inception",
   "onboarding.provider.deepseekKey": "מודלים של DeepSeek עם מפתח API של DeepSeek",
+  "onboarding.provider.greenptKey": "מודלים של GreenPT עם מפתח API של GreenPT",
   "onboarding.provider.openrouterKey": "מודלים רבים עם מפתח API של OpenRouter",
   "onboarding.provider.tryFree": "אפשר לנסות בחינם",
   "onboarding.provider.noSignIn": "בלי צורך בהתחברות",

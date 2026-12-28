@@ -17380,7 +17380,7 @@ try {
     const setup = { token: adaToken, protocol: TEAM_PROTOCOL_V10, capabilities: [CONTEXT_COMPACTION_SIZES_CAPABILITY] };
     const route = CONTEXT_COMPACTION_SIZES_ROUTES;
     const sizes = (changes: Record<string, number | null>) => ({
-      sizes: ["claude", "codex", "opencode", "antigravity", "pi", "inception", "deepseek", "openrouter"].map(
+      sizes: ["claude", "codex", "opencode", "antigravity", "pi", "inception", "greenpt", "deepseek", "openrouter"].map(
         (provider) => ({
           provider,
           tokens: provider in changes ? changes[provider] : provider === "claude" ? null : 200_000,

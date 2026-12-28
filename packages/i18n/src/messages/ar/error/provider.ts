@@ -918,6 +918,7 @@ export const messages = {
   "error.provider.museSignIn": "سجّل الدخول إلى Muse Code على الحاسوب المضيف للمتابعة.",
   "error.provider.inceptionSignIn": "أضف مفتاح Inception API للمتابعة.",
   "error.provider.deepseekSignIn": "أضف مفتاح DeepSeek API للمتابعة.",
+  "error.provider.greenptSignIn": "أضف مفتاح GreenPT API للمتابعة.",
   "error.provider.openrouterKeyLimit":
     "يتجاوز هذا الطلب حد الإنفاق لمفتاح OpenRouter API المحفوظ. تحقق من الحد في صفحة Keys في OpenRouter.",
   "error.provider.openrouterInFlightBudget":

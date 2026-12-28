@@ -960,6 +960,7 @@ export const messages = {
   "error.provider.museSignIn": "Devam etmek için ana makinede Muse Code'da oturum açın.",
   "error.provider.inceptionSignIn": "Devam etmek için bir Inception API anahtarı ekleyin.",
   "error.provider.deepseekSignIn": "Devam etmek için bir DeepSeek API anahtarı ekleyin.",
+  "error.provider.greenptSignIn": "Devam etmek için bir GreenPT API anahtarı ekleyin.",
   "error.provider.openrouterKeyLimit":
     "Bu istek kayıtlı OpenRouter API anahtarının harcama sınırını aşıyor. OpenRouter'da Keys sayfasından sınırı kontrol edin.",
   "error.provider.openrouterInFlightBudget":
