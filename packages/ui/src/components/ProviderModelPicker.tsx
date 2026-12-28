@@ -276,7 +276,8 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   };
   const currentAccount = (): string | null => {
     const id = props.providerAccountId;
-    return id && railAccounts(props.provider).some((account) => account.id === id) ? id : null;
+    if (!id || id === DEFAULT_PROVIDER_ACCOUNT_ID) return null;
+    return railAccounts(props.provider).some((account) => account.id === id) ? id : null;
   };
   const customIds = createMemo(() => customProviderIds(props.customProviders ?? []));
   const modelOption = (provider: string, id: string) =>
