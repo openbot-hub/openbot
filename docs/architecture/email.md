@@ -482,11 +482,14 @@ their client sees.
   renderer asks the host for the `Message-ID` of the newest message of the thread
   (`/v1/email/message-link`). The host reads it from the list cache, or fetches the envelope.
 - To open a link, the client asks the host for the thread (`/v1/email/locate`). The host searches
-  the selectable folders of the mailbox in this order: inbox, archive, drafts, all mail, sent, other
-  folders, junk, trash and starred, up to 60 folders. Drafts comes before all mail because Gmail shows
-  a draft in both, and only the copy in Drafts opens in the draft editor. A search is `SEARCH HEADER Message-ID`; the
+  the selectable folders of the mailbox in this order: inbox, archive, all mail, sent, other folders,
+  junk, trash, starred and drafts, up to 60 folders. A search is `SEARCH HEADER Message-ID`; the
   host keeps only an exact match, then also loads the messages of the same thread in that folder. A folder that the server refuses is skipped; a timeout stops the search. A
   moved message is found in its new folder.
+- Gmail shows a draft in Drafts and also in all mail. When the host finds the message in all mail or
+  starred, it also searches Drafts, and gives that copy in the optional field `draft`. A client with
+  drafts opens `draft` first, because only a copy in Drafts opens in the draft editor. `thread` stays
+  the copy in all mail: a phone app from before this field shows a thread in Drafts as an empty page.
 - The client goes to the folder of the thread, loads the list and opens the thread. When the thread
   is older than the first page, the client adds it to the list.
 - The desktop gets an `openbot://email/...` link from the OS (`deep-link-router.ts`, the
@@ -495,8 +498,8 @@ their client sees.
   global server ID maps to the `local` server.
 - The web client reads the link from the address at start, removes it from the address, and opens
   it after sign-in.
-- For an email link in a chat, the phone shows a sheet to open the email on a computer,
-  with a button that opens the web link.
+- The phone opens the thread, or the draft in the compose sheet. When it cannot open the email, it
+  shows a button that opens the web link.
 
 ## Cc, Bcc and attachments
 
