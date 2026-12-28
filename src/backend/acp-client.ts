@@ -2691,11 +2691,28 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       cause instanceof ProviderModelNotOfferedError &&
       !this.#flavor.modelNotOffered &&
       (this.#supportsSessionResume || this.#loadsSessions) &&
-      this.#models.some((listed) => listed.id === model) &&
+      (this.#flavor.listFixedAtStart === true || this.#listsModel(model)) &&
       !sessionListsModel(thread.configOptions, model) &&
       !this.backgroundWorkThreads().includes(thread.id)
     );
   }
+
+  #listsModel(model: string | null): boolean {
+    return this.#models.some((listed) => listed.id === model);
+  }
+
+  readonly #reopenWithModel = Effect.fn("AcpAgentClient.reopenWithModel")(function* (
+    this: AcpAgentClient,
+    thread: AcpThread,
+    model: string | null,
+  ): Effect.fn.Return<AcpThread | null> {
+    if (!this.#listsModel(model)) {
+      const newer = yield* Effect.result(this.#discoverNewerModels());
+      if (Result.isSuccess(newer) && newer.success.length > 0) this.#models = newer.success;
+      if (!this.#listsModel(model)) return null;
+    }
+    return yield* this.#reopenForModels(thread);
+  });
 
   readonly #reopenForModels = Effect.fn("AcpAgentClient.reopenForModels")(function* (
     this: AcpAgentClient,
@@ -4063,7 +4080,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const applied = yield* Effect.result(this.#applyTurnSettings(thread, params, true));
     if (Result.isFailure(applied)) {
       const reopened = this.#mayListModelAgain(thread, params, applied.failure.cause)
-        ? yield* this.#reopenForModels(thread)
+        ? yield* this.#reopenWithModel(thread, this.#requestedModel(params))
         : null;
       if (!reopened) return yield* this.#sessionSetupFailure(applied.failure);
       thread = reopened;

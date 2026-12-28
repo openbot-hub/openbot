@@ -676,6 +676,7 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   reopenKeepsPrompts: true,
   sessionProcesses: true,
   modelsLoadWithSession: true,
+  listFixedAtStart: true,
   listedModelRefused: antigravityModelRefused,
   keepModelsOnRefreshFailure: true,
   modelHearsAudio: (modelId) => modelId.startsWith("gemini-"),
