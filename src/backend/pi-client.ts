@@ -67,6 +67,7 @@ import {
   PI_PREPARED_COMPACTION_COMMAND,
   PI_STOP_RESTORE_WAIT_COMMAND,
   type PiMcpExtension,
+  type PiSessionExtension,
   piEnvironmentWithoutServers,
   piMcpServerKeys,
   piMcpStartFailures,
@@ -331,7 +332,7 @@ interface PiThread {
   params: unknown;
   rpc: PiRpc;
   mcp: LocalMcpSession;
-  extension: PiMcpExtension;
+  extension: PiSessionExtension;
   keyExtension: PiMcpExtension | null;
   deferredMcp: boolean;
   turn: PiTurn | null;
@@ -371,6 +372,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   readonly #released = new Map<string, unknown>();
   readonly #secrets = new Set<string>();
   readonly #mcpValues = new Set<string>();
+  readonly #sessionTokens = new Set<string>();
   readonly #opening = Semaphore.makeUnsafe(1);
   readonly #starting = new Set<PiRpc>();
   #keptModelListing: KeptPiModelListing | null = null;
@@ -539,13 +541,13 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   });
 
   #secretValues(configs = this.options.mcpServers?.() ?? []): string[] {
-    return withJsonForms([...this.#secrets, ...this.#mcpValues, ...mcpSecretValues(configs)]);
+    return withJsonForms([...this.#secrets, ...this.#sessionTokens, ...this.#mcpValues, ...mcpSecretValues(configs)]);
   }
 
   #modelTextValues(configs: readonly McpServerConfig[]): string[] {
     const shown = mcpShownServerOrigins(configs);
     const mcpValues = [...this.#mcpValues].filter((value) => !shown.has(value));
-    return withJsonForms([...this.#secrets, ...mcpValues, ...mcpModelTextValues(configs)]);
+    return withJsonForms([...this.#secrets, ...this.#sessionTokens, ...mcpValues, ...mcpModelTextValues(configs)]);
   }
 
   readonly stop = Effect.fn("PiAgentClient.stop")(function* (this: PiAgentClient) {
@@ -573,8 +575,15 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       if (keepSession) yield* keepEmptySession(thread.id);
       thread.mcp.close();
       yield* thread.extension.close();
-    }).pipe(Effect.ensuring(thread.keyExtension ? thread.keyExtension.close().pipe(Effect.orDie) : Effect.void));
+    }).pipe(
+      Effect.ensuring(Effect.sync(() => this.#forgetSessionTokens(thread.extension))),
+      Effect.ensuring(thread.keyExtension ? thread.keyExtension.close().pipe(Effect.orDie) : Effect.void),
+    );
   });
+
+  #forgetSessionTokens(extension: PiSessionExtension): void {
+    for (const token of extension.sessionTokens) this.#sessionTokens.delete(token);
+  }
 
   readonly releaseThread = Effect.fn("PiAgentClient.releaseThread")(function* (this: PiAgentClient, id: string) {
     const thread = this.#threads.get(id);
@@ -1045,7 +1054,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     }
     const cwd = yield* providerSync(() => requiredString(params, "cwd"));
     let thread: PiThread | null = null;
-    let extension: PiMcpExtension | null = null;
+    let extension: PiSessionExtension | null = null;
     let keyExtension: PiMcpExtension | null = null;
     const rpc = new PiRpc(this.#redact, this.provider);
     let retained = false;
@@ -1075,6 +1084,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         this.options.confine && !this.options.profileGeneration ? { environment: this.#environment(), cwd } : undefined;
       extension = yield* createPiMcpExtension(handoff.servers, mcp, this.options.providerStateDirectory, relay);
       for (const value of extension.secrets) this.#mcpValues.add(value);
+      for (const token of extension.sessionTokens) this.#sessionTokens.add(token);
       keyExtension = yield* this.#keyExtension();
       const mcpServerKeys = piMcpServerKeys(handoff.servers);
       const refusedMcpServers = new Set<string>();
@@ -1193,7 +1203,10 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
           if (retained) return;
           yield* rpc.stop().pipe(Effect.orDie);
           mcp.close();
-          if (extension) yield* extension.close().pipe(Effect.orDie);
+          if (extension) {
+            this.#forgetSessionTokens(extension);
+            yield* extension.close().pipe(Effect.orDie);
+          }
           if (keyExtension) yield* keyExtension.close().pipe(Effect.orDie);
         }),
       ),

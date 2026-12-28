@@ -403,6 +403,10 @@ export interface PiMcpExtension {
   close: () => Effect.Effect<void, import("./provider-client-effects").ProviderClientOperationError>;
 }
 
+export interface PiSessionExtension extends PiMcpExtension {
+  sessionTokens: string[];
+}
+
 export interface PiStdioRelayOptions {
   environment: Record<string, string>;
   cwd: string;
@@ -420,13 +424,14 @@ export const createPiMcpExtension = Effect.fn("PiMcp.createExtension")(function*
   const path = join(folder, "mcp.mjs");
   const environment: Record<string, string> = {};
   const secrets: string[] = [];
+  const sessionTokens: string[] = [];
   let count = 0;
-  const values = (pairs: Record<string, string>) =>
+  const values = (pairs: Record<string, string>, masked = secrets) =>
     Object.fromEntries(
       Object.entries(pairs).map(([key, value]) => {
         if (value === "") return [key, ""];
         const variable = `OPENBOT_PI_MCP_VALUE_${count++}`;
-        if (!isInheritedProfileValue(key, value)) secrets.push(value);
+        if (!isInheritedProfileValue(key, value)) masked.push(value);
         environment[variable] = value;
         return [key, `\${${variable}}`];
       }),
@@ -462,7 +467,7 @@ export const createPiMcpExtension = Effect.fn("PiMcp.createExtension")(function*
         config: {
           type: "http",
           url: started.url,
-          headers: values({ Authorization: `Bearer ${started.token}` }),
+          headers: values({ Authorization: `Bearer ${started.token}` }, sessionTokens),
           exposure: "deferred",
           description: name,
         },
@@ -473,7 +478,7 @@ export const createPiMcpExtension = Effect.fn("PiMcp.createExtension")(function*
     name: piMcpServerName("local", server.name),
     config: {
       url: server.url,
-      headers: values(Object.fromEntries(server.headers.map(({ name, value }) => [name, value]))),
+      headers: values(Object.fromEntries(server.headers.map(({ name, value }) => [name, value])), sessionTokens),
       exposure: "direct",
       ...(server.name === OPENBOT_DYNAMIC_TOOLS.name
         ? { toolExposure: Object.fromEntries(PI_SEARCH_ONLY_OPENBOT_TOOLS.map((tool) => [tool, "hidden"])) }
@@ -493,10 +498,11 @@ export const createPiMcpExtension = Effect.fn("PiMcp.createExtension")(function*
     path,
     environment,
     secrets,
+    sessionTokens,
     close: () =>
       Effect.andThen(
         closeRelays,
         providerCall(() => rm(folder, { recursive: true, force: true })),
       ),
-  } satisfies PiMcpExtension;
+  } satisfies PiSessionExtension;
 });
