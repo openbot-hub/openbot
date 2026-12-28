@@ -23,6 +23,7 @@ import {
   reconcileQueuesWithRuntimeWork,
   workOutsideMainChat,
 } from "@openbot/team-client/dynamic-island-coordinator";
+import { routinePausedAlert } from "@openbot/team-client/routine-failure-text";
 import { approvalIsCut } from "@openbot/team-client/runtime-attention";
 import { shownTurnProgress } from "@openbot/team-client/turn-progress";
 import { classifyFailure, type NotificationMetadata } from "@openbot/telemetry";
@@ -46,7 +47,12 @@ import { useChannels } from "../channels/channels-context";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { useConversation } from "../conversation/conversation-context";
 import { useConversationController } from "../conversation/conversation-controller-context";
-import { agentConversationKey, composerDraftKey, promptRequestKey } from "../conversation/conversation-keys";
+import {
+  agentConversationKey,
+  composerDraftKey,
+  promptRequestKey,
+  typedPromptAnswersRequest,
+} from "../conversation/conversation-keys";
 import { latestIncomingConversationMessage } from "../conversation/conversation-read-state";
 import { createPromptSuggestionTracker } from "../conversation/prompt-suggestions";
 import { noteSocialFollowReplyCompleted } from "../conversation/social-follow-prompt";
@@ -81,6 +87,7 @@ import {
   reconcileAttentionApprovals,
   reconcileAttentionPrompts,
   sameData,
+  silentTurnsById,
   withListedPrompts,
   withoutAttention,
 } from "./agent-runtime-snapshot";
@@ -154,6 +161,7 @@ export function AgentEventBridge() {
     setTurnStepLines,
     setFailedTurns,
     setUsageLimits,
+    setSilentTurns,
     setSubagentTurns,
     setBackgroundWork,
     setUsageLimitedModels,
@@ -167,6 +175,7 @@ export function AgentEventBridge() {
     setContextStates,
     setThreadContextStates,
     setQueues,
+    pendingPrompts,
     setPendingPrompts,
     setPresentedPromptResolutions,
     submittedPromptRequests,
@@ -475,6 +484,7 @@ export function AgentEventBridge() {
       case "agent-input-resolved":
         if (event.kind === "prompt") {
           if (promptListRead !== "idle") endedDuringPromptListRead.add(`request:${event.requestId}`);
+          settleTypedAnswers((request) => request.requestId === String(event.requestId));
           setPendingPrompts((current) =>
             withoutAttention(
               current,
@@ -508,6 +518,13 @@ export function AgentEventBridge() {
             ? t("notification.subagentFailedFor", { task: event.title })
             : t("notification.subagentFailed"),
         });
+        return;
+      }
+      case "routine-paused": {
+        const agent = agentList().find((candidate) => candidate.id === event.agentId);
+        if (!agent?.notifications || soundLevel(event.agentId) === "nothing" || platform.secondaryWindow) return;
+        if (!platform.appFocused() || isAgentChatOpen(event.agentId)) return;
+        toast.error(agent.name, { description: routinePausedAlert(currentText().t, event.name, event.reason) });
         return;
       }
       case "model-switch-error": {
@@ -590,6 +607,7 @@ export function AgentEventBridge() {
         };
         if (event.code === "mcp_server_not_started") {
           showMcpStartFailureToast(activeServerId(), toastKey, {
+            message: event.message,
             ...(serverCanManageMcp(activeServer()) && mcpFailureFixableInMarketplace(event.message)
               ? {
                   action: {
@@ -626,6 +644,19 @@ export function AgentEventBridge() {
       });
   }
 
+  function settleTypedAnswers(settled: (request: { promptKey: string; requestId: string }) => boolean): void {
+    const serverId = activeServerId();
+    conversationController.settleTypedPromptAnswers((key) => {
+      const request = typedPromptAnswersRequest(key);
+      return request?.serverId === serverId && settled(request);
+    });
+  }
+
+  function settleAnswersNotIn(open: readonly { turnId: string; requestId: string | number }[]): void {
+    const openKeys = new Set(open.map((prompt) => promptRequestKey(prompt.turnId, prompt.requestId)));
+    settleTypedAnswers((request) => !openKeys.has(request.promptKey));
+  }
+
   function readListedPrompts(): void {
     if (promptListRead !== "idle") {
       promptListRead = "again";
@@ -651,6 +682,10 @@ export function AgentEventBridge() {
             withListedPrompts(pending, open, submittedPromptRequests(), askedDuringPromptListRead),
           ),
         );
+        settleAnswersNotIn([
+          ...open,
+          ...Object.values(pendingPrompts()).flatMap((pending) => (pending?.type === "prompt" ? [pending] : [])),
+        ]);
       })
       .catch(() => undefined)
       .finally(() => {
@@ -702,6 +737,8 @@ export function AgentEventBridge() {
     setFailedModels((current) => keepEqualList(current, [...(snapshot.failedModels ?? [])]));
     setAgentFailedModels((current) => keepEqualList(current, [...(snapshot.agentFailedModels ?? [])]));
     setAgentsWithPoolRoom((current) => keepEqualList(current, [...(snapshot.agentsWithPoolRoom ?? [])]));
+    const silentTurns = snapshot.silentTurns && silentTurnsById(snapshot.silentTurns);
+    setSilentTurns((current) => (current && silentTurns ? keepEqualRecord(current, silentTurns) : silentTurns));
     setAgentsWaitingForBackup((current) => keepEqualList(current, [...(snapshot.agentsWaitingForBackup ?? [])]));
     setSubagentTurns((current) =>
       keepEqualRecord(
@@ -731,7 +768,8 @@ export function AgentEventBridge() {
       ),
     );
     setPendingPrompts((current) => reconcileAttentionPrompts(current, snapshot, submittedPromptRequests()));
-    if (!snapshot.attentionComplete) readListedPrompts();
+    if (snapshot.attentionComplete) settleAnswersNotIn(snapshot.pendingPrompts);
+    else readListedPrompts();
     setApprovalsComplete(snapshot.attentionComplete);
     setApprovals((current) => {
       const next = reconcileAttentionApprovals(current, snapshot);

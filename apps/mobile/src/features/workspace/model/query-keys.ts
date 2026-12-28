@@ -103,6 +103,10 @@ export const queryKeys = {
     ...queryKeys.agentRecord(scope, serverId, agentId, "routines"),
     "end-times",
   ],
+  agentRoutineFailureHolds: (scope: QueryScope, serverId: string, agentId: string) => [
+    ...queryKeys.agentRecord(scope, serverId, agentId, "routines"),
+    "failure-holds",
+  ],
   agentRoutineModels: (scope: QueryScope, serverId: string, agentId: string) => [
     ...queryKeys.agentRecord(scope, serverId, agentId, "routines"),
     "models",
@@ -198,6 +202,7 @@ export const queryKeys = {
   ],
   serverUpdate: (scope: QueryScope, serverId: string) => ["server-update", ...scope, serverId],
   serverStorage: (scope: QueryScope, serverId: string) => ["server-storage", ...scope, serverId],
+  serverLibraryFiles: (scope: QueryScope, serverId: string) => ["server-storage", ...scope, serverId, "library"],
   serverLibraryFolders: (scope: QueryScope, serverId: string) => ["server-library-folders", ...scope, serverId],
   skillLibrary: (scope: QueryScope, serverId: string) => ["skill-library", ...scope, serverId],
   serverDashboard: (scope: QueryScope, serverId: string) => ["server-dashboard", ...scope, serverId],

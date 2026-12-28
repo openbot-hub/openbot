@@ -410,6 +410,7 @@ export class ThreadLifecycle {
   readonly #mcpRuntimeRefreshes = new Set<string>();
   readonly #threadRuntimeRefreshes = new Map<string, number>();
   readonly #sessionsWithoutComputerUse = new Set<string>();
+  readonly #sessionsWithRetiredApps = new Set<string>();
   readonly #toolRepairs = new Map<string, { at: number; delay: number }>();
   readonly #failedMcpCalls = new Map<string, Map<string, "failed" | "server-tested">>();
   readonly #pendingStarts = new Map<string, number>();
@@ -659,8 +660,18 @@ export class ThreadLifecycle {
       this.#requestRuntimeRefresh(agent);
       if (timing === "now") this.#mcpRuntimeRefreshes.add(agent.id);
       yield* this.applyPendingRuntimeRefresh(agent);
+      if (timing === "now") this.#noteRetiredApps(agent.id);
     }
   }, Effect.uninterruptible).bind(this);
+
+  #noteRetiredApps(agentId: string): void {
+    for (const { externalSessionId } of this.#pendingRuntimeRefreshes.get(agentId)?.sessions.values() ?? [])
+      this.#sessionsWithRetiredApps.add(externalSessionId);
+  }
+
+  holdsRetiredApp(externalThreadId: string): boolean {
+    return this.#sessionsWithRetiredApps.has(externalThreadId);
+  }
 
   readonly refreshAfterToolRuntimeReady = Effect.fn("ThreadLifecycle.refreshAfterToolRuntimeReady")(function* (
     this: ThreadLifecycle,
@@ -853,6 +864,7 @@ export class ThreadLifecycle {
     this.#refusedFiles.clear();
     this.#pendingRuntimeRefreshes.clear();
     this.#mcpRuntimeRefreshes.clear();
+    this.#sessionsWithRetiredApps.clear();
     this.#failedMcpCalls.clear();
     this.#pendingStarts.clear();
     this.#pendingMainStarts.clear();
@@ -978,7 +990,7 @@ export class ThreadLifecycle {
     if (!client.holdsBackgroundWork || !client.releaseThread) return "held";
     const archives = this.#sessionOfArchivedThread(externalThreadId);
     const background = yield* Effect.result(
-      archives && client.archiveEndsWork
+      (archives || this.holdsRetiredApp(externalThreadId)) && client.archiveEndsWork
         ? client.archiveEndsWork(externalThreadId)
         : client.holdsBackgroundWork(externalThreadId),
     );
@@ -1404,7 +1416,9 @@ export class ThreadLifecycle {
         yield* threadStep(() => {
           const session = this.#bindSession(agent, client, publicThreadId, externalThreadId);
           const pending = this.#pendingRuntimeRefreshes.get(agent.id);
-          if (pending && pending !== refreshAtStart) pending.sessions.set(publicThreadId, session);
+          if (!pending || pending === refreshAtStart) return;
+          pending.sessions.set(publicThreadId, session);
+          if (this.#mcpRuntimeRefreshes.has(agent.id)) this.#sessionsWithRetiredApps.add(externalThreadId);
         });
       }),
     );
@@ -2193,10 +2207,19 @@ export class ThreadLifecycle {
     let response: DynamicRecord;
     if (Result.isFailure(resumed)) {
       if (client.provider !== "codex" || !isArchivedThreadError(resumed.failure.cause)) return yield* resumed.failure;
-      yield* client
-        .request("thread/unarchive", { threadId: externalThreadId }, decodeRecordResponse)
-        .pipe(toThreadOperationFailed);
-      response = yield* requestResume(client, params).pipe(toThreadOperationFailed);
+      const unarchived = yield* Effect.result(
+        client
+          .request("thread/unarchive", { threadId: externalThreadId }, decodeRecordResponse)
+          .pipe(toThreadOperationFailed),
+      );
+      if (Result.isFailure(unarchived) && !isMissingProviderSessionError(unarchived.failure.cause, client.provider))
+        return yield* unarchived.failure;
+      const retried = yield* Effect.result(requestResume(client, params).pipe(toThreadOperationFailed));
+      if (Result.isFailure(retried)) {
+        const stillArchived = isArchivedThreadError(retried.failure.cause);
+        return yield* Result.isFailure(unarchived) && stillArchived ? unarchived.failure : retried.failure;
+      }
+      response = retried.success;
     } else response = resumed.success;
     this.#rememberTurnContext(client, externalThreadId, givenContext);
     this.#conversation.markThreadLoaded(externalThreadId, client);
@@ -2345,6 +2368,7 @@ export class ThreadLifecycle {
     this.#conversation.unloadThread(externalThreadId);
     this.#givenTurnContext.delete(externalThreadId);
     this.#sessionsWithoutComputerUse.delete(externalThreadId);
+    this.#sessionsWithRetiredApps.delete(externalThreadId);
     this.#compaction.forgetThread(externalThreadId);
     this.#pendingHandoffs.delete(externalThreadId);
     this.#routineSources.delete(externalThreadId);
@@ -2542,6 +2566,7 @@ export class ThreadLifecycle {
   ) {
     this.#givenTurnContext.delete(externalThreadId);
     this.#sessionsWithoutComputerUse.delete(externalThreadId);
+    this.#sessionsWithRetiredApps.delete(externalThreadId);
     if (!resumes) yield* this.#releaseMcpToolSessions(externalThreadId);
     if (!client?.releaseThread) return;
     yield* client

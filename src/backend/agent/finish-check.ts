@@ -6,8 +6,16 @@ import {
   type ConversationPlan,
   type ConversationTraceStep,
   isRoutineFields,
+  ROUTINE_RUN_STATUSES,
 } from "@openbot/contracts/ipc";
-import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
+import {
+  type DynamicRecord,
+  isBoolean,
+  isDynamicRecord,
+  isNumber,
+  isOneOf,
+  isString,
+} from "@openbot/contracts/runtime-values";
 import type { UiBlockSpec } from "@openbot/contracts/ui-blocks";
 import { Schema } from "effect";
 import { isWithin } from "../workspace-paths";
@@ -33,6 +41,7 @@ const STEP_CHARACTERS = 160;
 const FOLDER_CHARACTERS = 80;
 const INPUT_CHARACTERS = 200;
 const RESULT_CHARACTERS = 240;
+const ROUTINE_LIST_CHARACTERS = 480;
 const MISSING_CHARACTERS = 600;
 const WAIT_CHARACTERS = 300;
 const EARLIER_ANSWERS = 3;
@@ -179,6 +188,91 @@ export function routineResultSummary(tool: string | null, result: string): strin
   return `${routine.active ? ACTIVE_ROUTINE : "paused routine:"} schedule ${JSON.stringify(schedule)}, next run ${nextRun} in ${routine.timezone}, name "${oneLine(routine.name)}", task: ${oneLine(routine.instruction)}`;
 }
 
+const ROUTINE_LIST_TOOL = /(?:^|[._])list_routines$/;
+const ROUTINES_LEFT_OUT = "more active, not shown here";
+const ALL_ROUTINES = "all routines";
+const ONE_ROUTINE = "only the routine asked for";
+
+interface ListedRoutine {
+  state: "active, with the next run" | "active, runs on an event" | "one-time, its time is over" | "paused" | "ended";
+  text: string;
+}
+
+function shortTime(iso: string, timeZone: string): string {
+  return localTime(iso, timeZone)?.replace(/^\p{L}+, /u, "") ?? iso;
+}
+
+function listedLastRun(value: unknown, timeZone: string): { at: string; text: string } | null {
+  if (!isDynamicRecord(value) || !isOneOf(ROUTINE_RUN_STATUSES, value.status) || !isString(value.at)) return null;
+  const { skipped, linkedAgents } = value;
+  if (isDynamicRecord(skipped)) {
+    const { scheduledFor, until } = skipped;
+    const first = isString(scheduledFor) ? shortTime(scheduledFor, timeZone) : null;
+    if (first !== null && isString(until))
+      return { at: value.at, text: `, each run from ${first} to ${shortTime(until, timeZone)} skipped, none started` };
+    return { at: value.at, text: `, last run skipped, it did not start${first === null ? "" : ` at ${first}`}` };
+  }
+  const linked =
+    isDynamicRecord(linkedAgents) && isString(linkedAgents.status) ? `, its linked agents: ${linkedAgents.status}` : "";
+  return { at: value.at, text: `, last run ${value.status}${linked}, updated ${shortTime(value.at, timeZone)}` };
+}
+
+function listedSchedule(value: unknown): ListedRoutine | null {
+  if (!isDynamicRecord(value)) return null;
+  const routine = { instruction: "", ...value };
+  if (!isRoutineFields(routine)) return null;
+  const name = `"${routine.name}"`;
+  const { schedule, nextRunAt } = routine.trigger;
+  const lastRun = listedLastRun(value.lastRun, routine.timezone);
+  const lastRunText = lastRun?.text ?? "";
+  if (routine.active) {
+    const nextRun = shortTime(routine.failureHold?.nextAt ?? nextRunAt, routine.timezone);
+    return { state: "active, with the next run", text: `${name} ${nextRun}${lastRunText}` };
+  }
+  const text = `${name}${lastRunText}`;
+  if (routine.ended) return { state: "ended", text };
+  const timeIsOver = schedule.kind === "once" && lastRun !== null && Date.parse(lastRun.at) >= Date.parse(nextRunAt);
+  return { state: timeIsOver ? "one-time, its time is over" : "paused", text };
+}
+
+function listedWebhook(value: unknown): ListedRoutine | null {
+  if (!isDynamicRecord(value) || !isString(value.name) || !isBoolean(value.active)) return null;
+  const lastRun = listedLastRun(value.lastRun, "UTC");
+  return {
+    state: value.active ? "active, runs on an event" : "paused",
+    text: `"${value.name}"${lastRun?.text ?? ""}`,
+  };
+}
+
+export function routineListSummary(tool: string | null, input: string | null, result: string): string | null {
+  if (!tool || !ROUTINE_LIST_TOOL.test(tool)) return null;
+  const list = parsedRecord(result);
+  if (!Array.isArray(list?.routines)) return null;
+  const webhooks = Array.isArray(list.webhookRoutines) ? list.webhookRoutines : [];
+  const listed = [...list.routines.map(listedSchedule), ...webhooks.map(listedWebhook)];
+  const known = listed.filter((routine) => routine !== null);
+  if (known.length !== listed.length) return null;
+  const active = known.filter(({ state }) => state.startsWith("active"));
+  const routines = [...active, ...known.filter(({ state }) => !state.startsWith("active"))];
+  const sent = parsedRecord(input);
+  const scope = `${sent?.routineId ? ONE_ROUTINE : ALL_ROUTINES}${sent?.agentId ? " of the agent that the step asked for" : ""}`;
+  const summary = (shown: number) => {
+    const lines = routines
+      .slice(0, shown)
+      .map(({ state, text }, index) => (routines[index - 1]?.state === state ? text : `${state}: ${text}`));
+    const activeLeft = Math.max(0, active.length - shown);
+    const inactiveLeft = routines.length - shown - activeLeft;
+    const rest = [
+      ...(inactiveLeft > 0 ? [`${inactiveLeft} more not active`] : []),
+      ...(activeLeft > 0 ? [`${activeLeft} ${ROUTINES_LEFT_OUT}`] : []),
+    ];
+    return [`${scope}, ${routines.length} in total`, ...lines, ...rest].join("; ");
+  };
+  let shown = Math.min(1, routines.length);
+  while (shown < routines.length && summary(shown + 1).length <= ROUTINE_LIST_CHARACTERS) shown += 1;
+  return summary(shown);
+}
+
 const HISTORY_SEARCH_TOOL = "openbot.history_search";
 
 function parsedRecord(text: string | null): DynamicRecord | null {
@@ -262,9 +356,16 @@ function laterChatLines(later: readonly FinishCheckChatLine[]): string[] {
   );
 }
 
-function resultPart(result: string): string {
+const listsRoutines = ({ failed, tool, result }: FinishCheckStep) =>
+  !failed &&
+  ROUTINE_LIST_TOOL.test(tool ?? "") &&
+  (result?.startsWith(ALL_ROUTINES) || result?.startsWith(ONE_ROUTINE)) === true;
+
+const resultLimit = (step: FinishCheckStep) => (listsRoutines(step) ? ROUTINE_LIST_CHARACTERS : RESULT_CHARACTERS);
+
+function resultPart(result: string, limit: number): string {
   const text = oneLine(result);
-  return text.startsWith("…") ? clipEnd(text, RESULT_CHARACTERS) : clip(text, RESULT_CHARACTERS);
+  return text.startsWith("…") ? clipEnd(text, limit) : clip(text, limit);
 }
 
 function earlierTurnLines(answers: readonly string[], gaps: readonly string[], toolRefused: boolean): string[] {
@@ -462,7 +563,7 @@ function stepLine(step: FinishCheckStep): string {
   const outcome = step.failed
     ? clip(` (failed${step.error ? `: ${oneLine(step.error)}` : ""})`, RESULT_CHARACTERS)
     : step.picture || step.result
-      ? ` → ${[...(step.picture ? [PICTURE_MARK] : []), ...(step.result ? [resultPart(step.result)] : [])].join(" ")}`
+      ? ` → ${[...(step.picture ? [PICTURE_MARK] : []), ...(step.result ? [resultPart(step.result, resultLimit(step))] : [])].join(" ")}`
       : "";
   const place = step.folder ? `[in folder ${clipEnd(oneLine(step.folder), FOLDER_CHARACTERS)}] ` : "";
   return `- ${place}${clip(what, STEP_CHARACTERS)}${input}${outcome}`;
@@ -534,8 +635,10 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
   const answer = answerPart(input.answer.trim(), ANSWER_CHARACTERS);
   const partShown = answer.includes(MIDDLE_LEFT_OUT) || earlier.some((line) => line.includes(MIDDLE_LEFT_OUT));
   const resultsShortened = shownTools.some(
-    (step) => !step.failed && step.result !== undefined && oneLine(step.result).length > RESULT_CHARACTERS,
+    (step) => !step.failed && step.result !== undefined && oneLine(step.result).length > resultLimit(step),
   );
+  const routineLists = shownTools.filter(listsRoutines);
+  const routinesLeftOut = routineLists.some((step) => step.result?.endsWith(ROUTINES_LEFT_OUT));
   const picturesReturned = shownTools.some((step) => step.picture && !step.failed);
   const routineRunShown = [...(input.later ?? []), ...input.context.slice(-FINISH_CHECK_CONTEXT_MESSAGES)].some(
     (message) => message.author === ROUTINE_RUN_AUTHOR,
@@ -653,6 +756,16 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           ...(resultsShortened
             ? [
                 `OpenBot shortened each tool result that is longer than ${RESULT_CHARACTERS} characters for this check. A shortened result does not show that the output of the tool was cut off. Do not tell the agent to run a step again only to show more of its result.`,
+              ]
+            : []),
+          ...(routineLists.length > 0
+            ? [
+                "OpenBot made the result of list_routines shorter for this check. The agent saw more of each routine, such as its task, its schedule and the errors of its last run. When the answer gives such a fact and the short list says nothing about it, the fact is right: do not ask to check it again.",
+              ]
+            : []),
+          ...(routinesLeftOut
+            ? [
+                `OpenBot shortened a list of routines for this check ("${ROUTINES_LEFT_OUT}"). The agent saw all of them. When the answer speaks of an active routine that this list does not show, it can be one of those: do not tell the agent to look for it, to list the routines again or to create it.`,
               ]
             : []),
         ]),

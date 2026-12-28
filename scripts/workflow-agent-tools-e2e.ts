@@ -274,6 +274,35 @@ try {
     search.call?.includes("tool_call") === true && !("note" in search),
     search,
   );
+  const discovered = (tool: "tool_search" | "tool_describe", args: Parameters<typeof params>[1]) => {
+    try {
+      return discoverTools(params(tool, args), "acp").tools.map(({ name }) => name);
+    } catch {
+      return null;
+    }
+  };
+  const asked = "openbot.list_workflows";
+  const blankFields = [
+    ...["", " ", null, [], [""]].map((queries) => discovered("tool_search", { query: asked, queries })),
+    ...["", " ", null].map((query) => discovered("tool_search", { query, queries: [asked], limit: 5 })),
+    ...["", null, [], [""]].map((names) => discovered("tool_describe", { name: asked, names })),
+    ...["", null].map((blank) => discovered("tool_describe", { name: blank, names: [asked] })),
+  ];
+  check(
+    "a tool search or description ignores the blank field that a strict model must send (#43059)",
+    blankFields.every((names) => names?.[0] === asked),
+    blankFields,
+  );
+  const nothingAsked = [
+    discovered("tool_search", {}),
+    discovered("tool_search", { query: "", queries: [] }),
+    discovered("tool_describe", { name: " ", names: [""] }),
+  ];
+  check(
+    "a tool search or description with only blank fields is refused",
+    nothingAsked.every((names) => names === null),
+    nothingAsked,
+  );
   const alias = resolveDeferredTool(params("tool_call", { tool: "openbot.list_workflows", arguments: {} }), "codex");
   check("tool_call accepts the qualified name as tool", alias?.tool === "list_workflows", alias);
   const mcpName = resolveDeferredTool(params("tool_call", { name: "mcp__openbot__list_workflows" }), "acp");

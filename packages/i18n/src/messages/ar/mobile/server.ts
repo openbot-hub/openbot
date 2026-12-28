@@ -630,6 +630,7 @@ export const messages = {
   "mobile.server.library.fileType": "نوع الملف",
   "mobile.server.library.emptyTitle": "لا ملفات بعد",
   "mobile.server.library.emptyBody": "تظهر هنا الملفات التي ترفقها والملفات التي يصنعها الوكلاء.",
+  "mobile.server.library.leftOut": "بعض الملفات لا تظهر هنا. تعرض المكتبة حتى {limit} ملف.",
   "mobile.server.library.noMatches": "لا ملفات مطابقة",
   "mobile.server.library.showInChat": "إظهار في الدردشة",
   "mobile.server.library.share": "مشاركة",

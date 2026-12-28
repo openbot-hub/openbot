@@ -507,6 +507,7 @@ export const messages = {
   "mobile.server.library.fileType": "파일 형식",
   "mobile.server.library.emptyTitle": "아직 파일이 없어요",
   "mobile.server.library.emptyBody": "첨부한 파일과 에이전트가 만든 파일이 여기에 표시돼요.",
+  "mobile.server.library.leftOut": "일부 파일은 표시되지 않아요. 라이브러리에는 파일이 최대 {limit}개까지 표시돼요.",
   "mobile.server.library.noMatches": "일치하는 파일이 없어요",
   "mobile.server.library.showInChat": "채팅에서 보기",
   "mobile.server.library.share": "공유",

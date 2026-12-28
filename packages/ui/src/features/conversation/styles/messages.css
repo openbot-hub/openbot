@@ -1707,6 +1707,14 @@ button.chat-action-target:active,
   text-align: center;
 }
 
+.media-generation-stage:has(.media-generation-player[data-no-picture]) {
+  min-height: 192px;
+}
+
+.media-generation-player[data-no-picture] .media-generation-retry {
+  padding-bottom: calc(var(--openbot-space-6) * 2);
+}
+
 .media-generation-retry-text {
   color: var(--openbot-text-secondary);
   font-size: var(--openbot-text-md);
@@ -1887,7 +1895,7 @@ button.chat-action-target:active,
   transition: opacity var(--openbot-duration-hover) ease;
 }
 
-.media-generation-player:is(:hover, :focus-within) .media-generation-bar {
+.media-generation-player:is(:hover, :focus-within, [data-no-picture]) .media-generation-bar {
   opacity: 1;
 }
 
@@ -2102,7 +2110,9 @@ button.chat-action-target:active,
   overflow-wrap: normal;
 }
 
-.pending-send-status[data-state="waiting"] .pending-send-label {
+.pending-send-status[data-state="waiting"] .pending-send-label,
+.pending-send-status[data-state="held"] .pending-send-label,
+.pending-send-status[data-state="expired"] .pending-send-label {
   color: var(--openbot-text-muted);
 }
 

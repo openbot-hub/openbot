@@ -286,18 +286,22 @@ export function createWorkflowsController(
   const refreshPending = new Map<string, { workflowId: string | null; agentId: string | undefined }>();
   let edits = 0;
   let writing = 0;
+  const [unsaved, setUnsaved] = createSignal(false);
+  const noteUnsaved = () => setUnsaved(pending !== undefined || writing > 0);
   let previewRequest = 0;
   let opens = 0;
 
   let writes: Promise<void> = Promise.resolve();
   const queued = <T>(task: () => Promise<T>): Promise<T> => {
     writing += 1;
+    noteUnsaved();
     const done = writes.then(task);
     writes = done
       .then(() => undefined, report)
       .finally(() => {
         writing -= 1;
         edits += 1;
+        noteUnsaved();
       });
     return done;
   };
@@ -345,6 +349,7 @@ export function createWorkflowsController(
   const dropPending = (workflowId: string) => {
     if (pending?.workflowId !== workflowId) return;
     pending = undefined;
+    noteUnsaved();
     clearTimeout(timer);
     timer = undefined;
   };
@@ -585,6 +590,7 @@ export function createWorkflowsController(
 
   const saveFailed = (edit: { workflowId: string; graph: WorkflowGraph }, error: unknown) => {
     pending ??= edit;
+    noteUnsaved();
     failedSaves += 1;
     const delay = SAVE_RETRY_DELAYS_MS[failedSaves - 1];
     if (!disposed && delay !== undefined && timer === undefined) timer = setTimeout(flush, delay);
@@ -1014,7 +1020,7 @@ export function createWorkflowsController(
   const lock = createMemo((): AppTextKey | undefined => {
     const detail = stored()?.detail;
     if (!detail) return undefined;
-    if (detail.needsNewerApp) return "workflow.page.needsNewerApp";
+    if (detail.needsNewerApp) return host.inBrowser() ? "workflow.page.needsReload" : "workflow.page.needsNewerApp";
     const known = levels();
     return known && graphAgentIds(detail.graph).some((agentId) => known[agentId] !== "manage")
       ? "workflow.page.manageOnly"
@@ -1205,6 +1211,7 @@ export function createWorkflowsController(
       if (pending !== undefined && pending.workflowId !== current) flush();
       failedSaves = 0;
       pending = { workflowId: current, graph };
+      noteUnsaved();
       clearTimeout(timer);
       timer = setTimeout(flush, SAVE_DELAY_MS);
     },
@@ -1360,6 +1367,7 @@ export function createWorkflowsController(
 
   return {
     detail: () => stored()?.detail,
+    unsaved,
     none,
     failed,
     places,

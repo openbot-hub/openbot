@@ -215,6 +215,8 @@ export const messages = {
   "error.backend.routineRunGone": "Pelaksanaan rutinitas ini sudah tidak ada.",
   "error.backend.routineProviderFailures":
     "Permintaan ke penyedia gagal dalam tiga pelaksanaan terjadwal terakhir “{name}”. Jadwal masih aktif. Periksa riwayat pelaksanaan dan model agen.",
+  "error.backend.routineProviderFailuresSlowed":
+    "Permintaan ke penyedia gagal dalam tiga pelaksanaan terjadwal terakhir “{name}”. OpenBot lebih jarang menjalankannya sampai ada pelaksanaan yang berhasil. Periksa riwayat pelaksanaan dan model agen.",
   "error.backend.routineRunFailedNoReason":
     "Pelaksanaan terhenti karena kesalahan tanpa keterangan penyebab. Buka pelaksanaan untuk melihat tindakan agen.",
   "error.backend.routineRunNotStarted":
@@ -452,6 +454,8 @@ export const messages = {
     "{provider} tidak dapat menggunakan server MCP {name} karena tidak menerima nama alat {tool}. Penyedia lain tetap dapat menggunakan {name}.",
   "error.backend.mcpServerToolSchemaUnsupported":
     "{provider} tidak dapat menggunakan server MCP {name} karena format masukan alat {tool} tidak didukung oleh {provider}. Agen {provider} bekerja tanpa {name}. Agen dengan penyedia lain tetap dapat menggunakannya.",
+  "error.backend.mcpServerToolsLeftOut":
+    "{provider} tidak menerima alat berikut dari server MCP {name}: {tools}. Alat lain dari {name} berfungsi. Agen dengan penyedia lain dapat menggunakan semua alatnya.",
   "error.backend.mcpServerToolCheckPending":
     "Agen {provider} tidak menggunakan server MCP {name} di obrolan ini karena {name} tidak mengirim daftar alatnya tepat waktu. Obrolan berikutnya dapat menggunakan {name} setelah OpenBot memeriksa alatnya.",
   "error.backend.mcpServerStartAbandoned":
@@ -477,6 +481,8 @@ export const messages = {
     "{provider} gagal memulai server MCP {name} karena server sedang tidak tersedia. Tunggu beberapa menit, lalu mulai obrolan baru untuk mencoba lagi.",
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} gagal menghubungi server MCP {name}. Buka {name} di Marketplace > Aplikasi, lalu pastikan alamatnya benar dan server berjalan. Mulai obrolan baru untuk mencoba lagi.",
+  "error.backend.mcpServerNoToolListInProvider":
+    "{provider} terhubung ke server MCP {name}, tetapi tidak mendapat daftar alat yang bisa digunakan. Pastikan aplikasi yang menjalankan server terbuka, siap, dan versi terbaru. Tunggu satu menit, lalu kirim pesan baru.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} gagal memulai server MCP {name} karena OpenBot tidak menemukan programnya. Mulai obrolan baru untuk mencoba lagi. Jika server masih gagal dimulai, buka {name} di Marketplace > Aplikasi, pilih Edit, lalu periksa perintahnya.",
   "error.backend.mcpServerNameConflictForProvider":
@@ -534,6 +540,8 @@ export const messages = {
     "Server ini meminta pemeriksaan browser yang menyetel cookie. OpenBot tidak dapat menyimpan cookie ini, jadi tidak dapat terhubung. Minta pemilik server menghapus pemeriksaan ini untuk alamat ini, atau gunakan alamat lain.",
   "error.backend.mcpServerIncompatible":
     "Ada respons dari alamat ini, tetapi bukan dari server MCP melalui Streamable HTTP. Periksa URL dan perbarui aplikasi yang menjalankan server.",
+  "error.backend.mcpServerNoToolList":
+    "Server merespons, tetapi tidak memberikan daftar alat yang bisa digunakan OpenBot. Pastikan aplikasi yang menjalankan server terbuka, siap, dan versi terbaru, lalu uji lagi.",
   "error.backend.mcpServerKeyNotAccepted": "Server tidak menerima kunci API. Periksa kunci, lalu coba lagi.",
   "error.backend.mcpRemoteBridge":
     "{reason} Perintah ini menjalankan penghubung mcp-remote. Pilih Streamable HTTP dengan URL {url} agar OpenBot menangani proses masuk Anda.",
@@ -686,6 +694,7 @@ export const messages = {
   "error.backend.authDigitsRange": "Kode autentikasi harus terdiri dari 4–12 digit.",
   "error.backend.authExpired": "Permintaan autentikasi kedaluwarsa.",
   "error.backend.authDigitsRequired": "Masukkan jumlah digit yang diminta.",
+  "error.backend.authCodeRequired": "Masukkan kode lengkap.",
   "error.backend.browserViewProtected": "Tampilan browser dilindungi selama autentikasi.",
   "error.backend.browserPreviewPageChanged": "Halaman browser berubah selama pratinjau. Coba lagi.",
   "error.backend.browserInputProtected": "Input browser dilindungi selama autentikasi.",

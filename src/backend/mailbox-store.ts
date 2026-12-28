@@ -75,6 +75,8 @@ const FAILED_REQUEST_REASON_LIMIT = 2_000;
 const BLOCKED_REQUEST_UNBLOCK =
   "Unblock: The model service blocked this request before the teammate answered. Do not send it again unchanged. Tell the user to change the words, or to choose a different model for the teammate. If an ordinary request was blocked by mistake, the user can contact the model provider.";
 const FAILED_REQUEST_KEY_PREFIX = "failed-request:";
+const LIMIT_WAIT_KEY_PREFIX = "limit-wait:";
+const LIMIT_WAIT_NOTE_END = "Do not send the request again. This note needs no reply.";
 export const AUTO_RESULT_KEY_PREFIX = "auto-result:";
 export const CHANNEL_RETURN_KEY_PREFIX = "channel-request-result:";
 export const SKIPPABLE_TASK_REPORT_KEY_PREFIX = "skippable-task-report:";
@@ -195,6 +197,12 @@ interface StoredMessage {
   fromScript?: true;
   workflowRunReport?: WorkflowRunReport;
   createdAt: string;
+}
+
+export interface RoutineRunBrief {
+  deliveryId: string;
+  taskId: string;
+  turnId: string;
 }
 
 type QueueEditOutcome = "save" | "cancel";
@@ -397,6 +405,12 @@ export interface UnsavedMessageThread {
   saved(): void;
 }
 
+interface LimitWait {
+  teammateName: string;
+  providerName: string;
+  endsAt: number | null;
+}
+
 interface EnqueueInput {
   channelId?: string;
   messaging?: MessagingOrigin;
@@ -549,6 +563,7 @@ export class MailboxStore {
   #keptRequestHolders: KeptIndex<StoredMessage, Map<string, Set<string>>> | undefined;
   #keptAnsweredKeys: KeptIndex<StoredMessage, Set<string>> | undefined;
   #keptThreadStarters: KeptIndex<StoredMessage, Map<string, string | null>> | undefined;
+  #keptBriefTurns: KeptIndex<StoredMessage, Map<string, string | undefined>> | undefined;
   #keptAgentReplyKeys: KeptIndex<StoredMessage, Set<string>> | undefined;
   #keptExecutionMessageIds: KeptIndex<StoredMessage, Set<string>> | undefined;
   #keptMessageFiles: KeptIndex<StoredMessage, FileIndex> | undefined;
@@ -1650,6 +1665,24 @@ export class MailboxStore {
       .map((delivery) => delivery.id);
   }
 
+  queuedRequestIdsFrom(agentId: string, senderAgentId: string): string[] {
+    const messages = this.#messagesById();
+    return this.#queuedFor(agentId)
+      .filter((delivery) => {
+        const message = messages.get(delivery.messageId);
+        return (
+          message?.sender.kind === "agent" &&
+          message.sender.agentId === senderAgentId &&
+          !message.channelId &&
+          !message.messaging &&
+          !isHiddenTrigger(message) &&
+          !waitsForPlanContinuation(delivery) &&
+          (message.taskId ? this.#isThreadRequest(agentId, message) : !isAnswer(message))
+        );
+      })
+      .map((delivery) => delivery.id);
+  }
+
   queuedTaskIds(agentId: string): string[] {
     const ids = new Set<string>();
     const messages = this.#messagesById();
@@ -2576,7 +2609,7 @@ export class MailboxStore {
           return message.taskId === taskId &&
             message.sender.kind === "agent" &&
             !this.#isThreadRequest(agentId, message) &&
-            (message.sender.agentId !== agentId || message.replyToMessageId !== null)
+            (message.sender.agentId !== agentId || message.replyToMessageId !== null || isOwnTaskReport(message))
             ? [message.id]
             : [];
         }),
@@ -2585,8 +2618,8 @@ export class MailboxStore {
       const previous = this.#state.messages;
       this.#state.messages = previous.map((message) => {
         if (!ids.has(message.id)) return message;
-        const { taskId: _taskId, ...answer } = message;
-        return answer;
+        const { taskId: _taskId, requestTurnId, ...answer } = message;
+        return requestTurnId === undefined || isOwnTaskReport(message) ? answer : { ...answer, requestTurnId };
       });
       for (const id of ids) this.#changes.messageIds.add(id);
       try {
@@ -3049,16 +3082,24 @@ export class MailboxStore {
     const start = queued.findIndex((candidate) => candidate.id === next.id);
     if (start < 0) return [];
     const run: StoredDelivery[] = [];
+    const routineRunId = this.#routineRunIdOfReport(next, messages);
     for (const candidate of queued.slice(start + 1)) {
       if (
         !this.#mayStart(candidate) ||
         candidate.resumeAfterUsageLimit?.turnId !== next.resumeAfterUsageLimit?.turnId ||
-        !this.#plainOwnTaskReport(candidate, messages)
+        !this.#plainOwnTaskReport(candidate, messages) ||
+        this.#routineRunIdOfReport(candidate, messages) !== routineRunId
       )
         break;
       run.push(candidate);
     }
     return this.#contexts(run);
+  }
+
+  #routineRunIdOfReport(delivery: StoredDelivery, messages: ReadonlyMap<string, StoredMessage>): string | null {
+    const { requestTurnId, taskId } = this.#requireMessage(delivery.messageId, messages);
+    const run = requestTurnId ? this.routineDeliveryOfTurns(delivery.recipientAgentId, [requestTurnId], taskId) : null;
+    return run?.delivery.id ?? null;
   }
 
   #plainOwnTaskReport(delivery: StoredDelivery, messages: ReadonlyMap<string, StoredMessage>): boolean {
@@ -3797,6 +3838,17 @@ export class MailboxStore {
     return { createdAt: request.createdAt, turnId };
   }
 
+  resultTurnsSince(agentId: string, since: string): string[] {
+    const turnIds = this.#contexts(
+      this.#deliveriesFor(agentId).filter(({ status, turnId }) => status === "completed" && turnId !== null),
+    ).flatMap(({ delivery }) =>
+      delivery.turnId && delivery.createdAt > since && this.ownRequestOfResult(delivery) !== null
+        ? [delivery.turnId]
+        : [],
+    );
+    return [...new Set(turnIds)];
+  }
+
   isChannelReturn(delivery: QueueDelivery): boolean {
     if (delivery.sender.kind !== "agent" || delivery.expectsReply !== false || !delivery.replyToMessageId) return false;
     return this.#queuedWithKeyPrefix(delivery.messageId, CHANNEL_RETURN_KEY_PREFIX);
@@ -3919,6 +3971,13 @@ export class MailboxStore {
       },
     );
     return this.#keptAgentReplyKeys.index.has(`${messageId}:${agentId}`);
+  }
+
+  lastReplyText(agentId: string, messageId: string): string | undefined {
+    return this.#state.messages.findLast(
+      ({ sender, replyToMessageId }) =>
+        replyToMessageId === messageId && sender.kind === "agent" && sender.agentId === agentId,
+    )?.text;
   }
 
   hasResultFrom(agentId: string, messageId: string): boolean {
@@ -4128,6 +4187,85 @@ export class MailboxStore {
     return [requesterId];
   }, Effect.uninterruptible).bind(this);
 
+  tellRequestersOfLimitWait = Effect.fn("MailboxStore.tellRequestersOfLimitWait")(function* (
+    this: MailboxStore,
+    deliveryId: string,
+    limit: LimitWait,
+    taskOpen: (taskId: string) => boolean,
+    mayTell: (agentId: string, taskId: string | null) => boolean,
+  ): Effect.fn.Return<string[], StoredStateFailure> {
+    const delivery = this.#deliveryById(deliveryId);
+    const message = delivery && this.#messageById(delivery.messageId);
+    if (delivery?.status !== "queued" || message?.sender.kind !== "agent" || message.channelId) return [];
+    const teammateId = delivery.recipientAgentId;
+    const workDone = createHash("sha256")
+      .update(delivery.resumeAfterUsageLimit?.workSteps ?? "")
+      .digest("hex")
+      .slice(0, 16);
+    const requests = isAnswer(message) ? this.#requestsBehindAnswer(teammateId, message.id) : [message];
+    const told: string[] = [];
+    for (const request of requests) {
+      if (request.sender.kind !== "agent") continue;
+      const requesterId = request.sender.agentId;
+      const originAgentId = this.chainOriginAgentId(request.id);
+      const answerTaskId = this.answerTaskId(teammateId, request.id, [requesterId]);
+      const taskId = answerTaskId && taskOpen(answerTaskId) ? answerTaskId : null;
+      const pauseKey = `${LIMIT_WAIT_KEY_PREFIX}${deliveryId}:${request.id}:${workDone}:`;
+      if (
+        this.#toldOfLimitWait(pauseKey) ||
+        requesterId === teammateId ||
+        !mayTell(requesterId, taskId) ||
+        !originAgentId ||
+        originAgentId === teammateId ||
+        (request.expectsReply === false && !isPlainHandoff(request)) ||
+        (request === message && this.hasResultFrom(teammateId, request.id))
+      )
+        continue;
+      const messaging = this.answerReturn([request.id], [requesterId], teammateId);
+      const senderTaskId = this.teammateThreadOfRequest(teammateId, request.id);
+      const requestTurnId = this.#sourceTurnIds().get(request.id);
+      yield* this.enqueue({
+        sender: { kind: "agent", agentId: teammateId },
+        ...(request.requesterIds ? { requesterIds: request.requesterIds } : {}),
+        ...(messaging ? { messaging } : {}),
+        ...(requestTurnId ? { requestTurnId } : {}),
+        recipientAgentIds: [requesterId],
+        text: limitWaitNote(request, limit),
+        replyToMessageId: null,
+        ...(taskId ? { taskId } : {}),
+        ...(senderTaskId ? { senderTaskId } : {}),
+        expectsReply: false,
+        idempotencyKey: `${pauseKey}${limit.endsAt ?? ""}`,
+      });
+      told.push(requesterId);
+    }
+    return told;
+  }, Effect.uninterruptible).bind(this);
+
+  #toldOfLimitWait(pauseKey: string): boolean {
+    return Object.keys(this.#state.idempotency).some((key) => {
+      if (!key.startsWith(pauseKey)) return false;
+      const toldEnd = key.slice(pauseKey.length);
+      return toldEnd === "" || Number(toldEnd) > Date.now();
+    });
+  }
+
+  withdrawLimitWaitNotes(deliveryId: string): Effect.Effect<string[], StoredStateFailure> {
+    return storedSync(() => {
+      const withdrawn: string[] = [];
+      for (const [key, messageId] of Object.entries(this.#state.idempotency)) {
+        if (!key.startsWith(`${LIMIT_WAIT_KEY_PREFIX}${deliveryId}:`)) continue;
+        for (const note of this.#deliveriesOfMessage(messageId)) {
+          if (note.status !== "queued") continue;
+          this.forgetIdempotencyKey(key);
+          this.cancelNow(note.recipientAgentId, note.id);
+          withdrawn.push(note.recipientAgentId);
+        }
+      }
+      return withdrawn;
+    });
+  }
+
   hasAgentMessageFromTurnTo(
     agentId: string,
     turnId: string,
@@ -4210,23 +4348,51 @@ export class MailboxStore {
     );
   }
 
-  routineDeliveryOfAnswer(delivery: QueueDelivery): DeliveryContext | null {
+  routineDeliveryOfAnswer(delivery: QueueDelivery, afterLateAnswers = false): DeliveryContext | null {
+    const { recipientAgentId, replyToMessageId, sender } = delivery;
     const answer = this.#messageById(delivery.messageId);
     if (answer?.requestTurnId)
-      return this.routineDeliveryOfTurns(delivery.recipientAgentId, [answer.requestTurnId], answer.taskId);
-    return delivery.replyToMessageId
-      ? this.#routineDeliveryOfRequest(delivery.recipientAgentId, delivery.replyToMessageId)
+      return this.routineDeliveryOfTurns(recipientAgentId, [answer.requestTurnId], answer.taskId, afterLateAnswers);
+    return replyToMessageId && sender.kind === "agent"
+      ? this.#routineDeliveryOfRequest(recipientAgentId, replyToMessageId, afterLateAnswers)
       : null;
   }
 
-  #routineDeliveryOfRequest(agentId: string, requestMessageId: string): DeliveryContext | null {
+  routineRunOfBrief(agentId: string, taskId: string): RoutineRunBrief | null {
+    this.#keptBriefTurns = extendKeptIndex(
+      this.#keptBriefTurns,
+      this.#state.messages,
+      () => new Map(),
+      (turns, message) => {
+        if (message.taskId && message.sender.kind === "agent" && message.expectsReply !== false)
+          turns.set(briefKey(message.sender.agentId, message.taskId), message.requestTurnId);
+      },
+    );
+    const turnId = this.#keptBriefTurns.index.get(briefKey(agentId, taskId));
+    const run = turnId ? this.routineDeliveryOfTurns(agentId, [turnId]) : null;
+    const runTaskId = run && this.taskIdForDelivery(run.delivery.id);
+    return turnId && runTaskId && this.routineDeliveryOfTurns(agentId, [turnId], runTaskId)
+      ? { deliveryId: run.delivery.id, taskId: runTaskId, turnId }
+      : null;
+  }
+
+  #routineDeliveryOfRequest(
+    agentId: string,
+    requestMessageId: string,
+    afterLateAnswers = false,
+  ): DeliveryContext | null {
     const request = this.#messageById(requestMessageId);
     if (request?.sender.kind !== "agent" || request.sender.agentId !== agentId) return null;
     const turnId = this.#sourceTurnIds().get(request.id);
-    return turnId ? this.routineDeliveryOfTurns(agentId, [turnId], request.senderTaskId) : null;
+    return turnId ? this.routineDeliveryOfTurns(agentId, [turnId], request.senderTaskId, afterLateAnswers) : null;
   }
 
-  routineDeliveryOfTurns(agentId: string, turnIds: readonly string[], taskId?: string): DeliveryContext | null {
+  routineDeliveryOfTurns(
+    agentId: string,
+    turnIds: readonly string[],
+    taskId?: string,
+    afterLateAnswers = false,
+  ): DeliveryContext | null {
     const sources = this.#sourceTurnIds();
     const turns = new Set(turnIds);
     const deliveries = this.#deliveriesFor(agentId);
@@ -4237,7 +4403,8 @@ export class MailboxStore {
         if (
           delivery.turnId !== id &&
           !delivery.planContinuation?.turnIds.includes(id) &&
-          !delivery.resumeAfterUsageLimit?.previousTurnIds.includes(id)
+          !delivery.resumeAfterUsageLimit?.previousTurnIds.includes(id) &&
+          this.#state.idempotency[`${RESTARTED_TURN_KEY_PREFIX}${delivery.id}:${id}`] === undefined
         )
           continue;
         const message = this.#messageById(delivery.messageId);
@@ -4247,6 +4414,7 @@ export class MailboxStore {
           if (root && root !== delivery) return null;
           root = delivery;
         } else {
+          if (message.sender.kind === "user" && !afterLateAnswers) return null;
           const request = isAnswer(message) && this.#answeredRequestOf(agentId, message);
           const source = message.requestTurnId ?? (request && sources.get(request.id));
           if (!source) return null;
@@ -5182,7 +5350,9 @@ export class MailboxStore {
     const key = `${RESTARTED_RESULT_KEY_PREFIX}${deliveryId}`;
     const resultForAgent =
       message?.sender.kind === "agent" &&
-      (message.replyToMessageId !== null || message.workflowRunReport !== undefined) &&
+      (message.replyToMessageId !== null ||
+        message.workflowRunReport !== undefined ||
+        message.requestTurnId !== undefined) &&
       message.expectsReply === false &&
       !message.channelId;
     if (
@@ -6436,6 +6606,19 @@ function sourceTurnIdOfKey(key: string): string | undefined {
   return parts.length >= 3 ? parts.at(-2) : undefined;
 }
 
+function briefKey(senderAgentId: string, taskId: string): string {
+  return `${senderAgentId}:${taskId}`;
+}
+
+function isOwnTaskReport(message: StoredMessage): boolean {
+  return (
+    message.sender.kind === "agent" &&
+    message.senderTaskId !== undefined &&
+    message.expectsReply === false &&
+    message.replyToMessageId === null
+  );
+}
+
 function isTaskRequest(message: StoredMessage): message is TaskRequestMessage {
   return Boolean(message.senderTaskId) && message.sender.kind === "agent" && message.expectsReply !== false;
 }
@@ -6632,7 +6815,8 @@ function isPlainHandoff(message: StoredMessage): boolean {
     message.senderTaskId === undefined &&
     message.messaging === undefined &&
     message.messagingReturn === undefined &&
-    !message.text.endsWith(INTERRUPT_NOTICE_END)
+    !message.text.endsWith(INTERRUPT_NOTICE_END) &&
+    !message.text.endsWith(LIMIT_WAIT_NOTE_END)
   );
 }
 
@@ -6650,6 +6834,15 @@ function unfinishedLaterTurnNote(reason: string): string {
     `Result: OpenBot note, not written by this teammate: the teammate sent you an earlier message for this request. Its later turn for the same request did not finish. ${reason}`,
     "Evidence: none",
     "Unblock: If the earlier message does not have the result that you need, ask the teammate for it. Do not send the whole request again.",
+  ].join("\n");
+}
+
+function limitWaitNote(request: StoredMessage, { teammateName, providerName, endsAt }: LimitWait): string {
+  const reset = endsAt === null ? "" : ` at ${new Date(endsAt).toISOString()}`;
+  return [
+    `OpenBot note, not written by this teammate: ${teammateName}'s model on ${providerName} reached its usage limit, so your message ${request.id} waits and its work is not finished.`,
+    `The work continues by itself when the limit resets${reset}, or when ${teammateName} moves to another account or model.${request.expectsReply === false ? "" : " The result then comes to you."}`,
+    `Tell the user that this work waits and why. They can choose another model for ${teammateName}. ${LIMIT_WAIT_NOTE_END}`,
   ].join("\n");
 }
 

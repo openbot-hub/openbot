@@ -237,6 +237,7 @@ import type { ReadProviderHistory } from "./provider-history";
 import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP, withParentDeathSignal } from "./provider-process-group";
 import { isCompactCommand, slashCommandName } from "./slash-command";
 import { startInOwnTurn } from "./start-gate";
+import { TURN_SILENCE_NOTICE_MS, type TurnSilence, turnSilenceSince } from "./turn-silence";
 
 const execFileAsync = promisify(execFile);
 const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
@@ -622,6 +623,9 @@ interface ThreadRuntime {
   nextTurnId: string | null;
   unreadSteers: Map<string, { deliveryId: string; turnId: string; startedAfterTurn?: true }>;
   steers: Semaphore.Semaphore;
+  modelChanges: Semaphore.Semaphore;
+  nextModel: { model: string; effort: string } | null;
+  modelUnconfirmed: boolean;
   streamMessage: { id: string | null; sendsUpdates: boolean; thinkingBlocks: Map<number, string> };
   mcpConfigFile: string | null;
   settingsFile: string | null;
@@ -715,6 +719,7 @@ const CLAUDE_MCP_LAST_RECONNECT_DELAY_MS = 4_000;
 
 const CLAUDE_COMPACT_COMMAND = "/compact";
 const CLAUDE_COMMAND_LIST_TIMEOUT_MS = 5_000;
+const CLAUDE_MODEL_CHANGE_TIMEOUT_MS = 10_000;
 
 const CLAUDE_COPY_COMPACTION_TIMEOUT = "20 minutes";
 
@@ -1576,6 +1581,16 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
 
   canReleaseProcess(): boolean {
     return !this.runsBackgroundWork();
+  }
+
+  turnSilence(threadId: string, turnId: string): TurnSilence | null {
+    const runtime = this.#threads.get(threadId);
+    const turn = runtime?.activeTurn;
+    if (!runtime || !turn || turn.id !== turnId || turn.stopRequested || turn.stalled) return null;
+    if (turn.personRequests > 0 || this.#waitsForPerson(threadId, turnId)) return null;
+    if (turn.toolCalls.size > 0 || turn.hostToolCalls.size > 0 || turn.hostRequests > 0) return null;
+    if (runtime.compacting) return null;
+    return turnSilenceSince(turn.lastActivityAt, TURN_SILENCE_NOTICE_MS);
   }
 
   runsBackgroundWork(): boolean {
@@ -3059,6 +3074,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       nextTurnId: null,
       unreadSteers: new Map(),
       steers: Semaphore.makeUnsafe(1),
+      modelChanges: Semaphore.makeUnsafe(1),
+      nextModel: null,
+      modelUnconfirmed: false,
       streamMessage: { id: null, sendsUpdates: false, thinkingBlocks: new Map<number, string>() },
       mcpConfigFile,
       settingsFile,
@@ -3430,6 +3448,94 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     );
   });
 
+  readonly #applyModel = Effect.fn("ClaudeAgentClient.applyModel")(function* (
+    this: ClaudeAgentClient,
+    runtime: ThreadRuntime,
+    requestedModel: string | null,
+    requestedEffort: string | null,
+  ): Effect.fn.Return<void, ProviderClientOperationError> {
+    const knownRestricted = Boolean(requestedModel && this.#restrictedModels.get(runtime)?.has(requestedModel));
+    if (requestedModel && knownRestricted && runtime.config.model)
+      this.#emitModelFollowed(runtime, requestedModel, runtime.config.model);
+    const modelChanged = Boolean(
+      requestedModel && (requestedModel !== runtime.config.model || runtime.modelUnconfirmed) && !knownRestricted,
+    );
+    if (requestedModel && modelChanged) {
+      const restricted = yield* providerCall(() =>
+        runtime.query.setModel(this.#sdkModel(requestedModel, runtime.modelSdkValues)),
+      ).pipe(
+        Effect.as(false),
+        Effect.catch((failure) => {
+          if (runtime.config.model && organizationRestrictsModel(failure.cause)) return Effect.succeed(true);
+          const refusal = limitRefusal(failure.cause);
+          return Effect.fail(refusal === null ? failure : providerFailure(new ProviderModelLimitedError(refusal)));
+        }),
+      );
+      if (restricted && runtime.config.model) {
+        queryLogger.warn("Claude refused a model that the organization restricts. The thread keeps its model.");
+        this.#reportRestrictedModel(runtime, requestedModel, runtime.config.model);
+      } else runtime.config.model = requestedModel;
+      runtime.modelUnconfirmed = false;
+    }
+    const selectedEffort = requestedEffort ?? runtime.config.effort;
+    const appliedEffort = this.#resolveEffort(runtime.config.model, selectedEffort);
+    if (!appliedEffort) {
+      if (runtime.appliedEffort !== undefined)
+        yield* providerCall(() => runtime.query.applyFlagSettings({ effortLevel: null }));
+      runtime.appliedEffort = undefined;
+    } else if (modelChanged || appliedEffort !== runtime.appliedEffort) {
+      yield* providerCall(() => runtime.query.applyFlagSettings({ effortLevel: appliedEffort }));
+      runtime.appliedEffort = appliedEffort;
+    }
+    if (requestedEffort) runtime.config.effort = requestedEffort;
+  });
+
+  changeModelForNextTurn(threadId: string, model: string, effort: string): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      const runtime = this.#threads.get(threadId);
+      if (!runtime) return Effect.void;
+      runtime.nextModel = { model, effort };
+      return claudeThreadBusy(runtime) ? this.#applyNextModel(runtime) : Effect.void;
+    });
+  }
+
+  #applyNextModel(runtime: ThreadRuntime): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      const next = runtime.nextModel;
+      if (!next || runtime.activeTurn) return Effect.void;
+      runtime.nextModel = null;
+      return this.#applyModel(runtime, next.model, next.effort).pipe(
+        Effect.tap(() => Effect.sync(() => this.#reportModelOfRunningTurn(runtime))),
+        Effect.timeoutOrElse({
+          duration: CLAUDE_MODEL_CHANGE_TIMEOUT_MS,
+          orElse: () =>
+            Effect.sync(() => {
+              runtime.modelUnconfirmed = true;
+              queryLogger.warn("Claude did not confirm a model change in time. The next message sends it again.", {
+                threadId: runtime.id,
+              });
+            }),
+        }),
+        Effect.catch((failure) =>
+          Effect.sync(() =>
+            queryLogger.warn("Claude did not take a model change. The next message sends it again.", {
+              threadId: runtime.id,
+              error: failure.cause,
+            }),
+          ),
+        ),
+      );
+    }).pipe(runtime.modelChanges.withPermit);
+  }
+
+  #reportModelOfRunningTurn(runtime: ThreadRuntime): void {
+    if (!runtime.activeTurn || !runtime.config.model) return;
+    this.emit("notification", {
+      method: "model/rerouted",
+      params: { threadId: runtime.id, turnId: runtime.activeTurn.id, toModel: runtime.config.model },
+    });
+  }
+
   readonly #openTurn = Effect.fn("ClaudeAgentClient.openTurn")(function* (
     this: ClaudeAgentClient,
     threadId: string,
@@ -3447,39 +3553,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const writeAreas = readWriteAreas(params);
     if (writeAreas) runtime.config.writeAreas = writeAreas;
 
-    const requestedModel = getString(params, "model");
-    const knownRestricted = Boolean(requestedModel && this.#restrictedModels.get(runtime)?.has(requestedModel));
-    if (requestedModel && knownRestricted && runtime.config.model)
-      this.#emitModelFollowed(runtime, requestedModel, runtime.config.model);
-    const modelChanged = Boolean(requestedModel && requestedModel !== runtime.config.model && !knownRestricted);
-    if (requestedModel && modelChanged) {
-      const restricted = yield* providerCall(() =>
-        runtime.query.setModel(this.#sdkModel(requestedModel, runtime.modelSdkValues)),
-      ).pipe(
-        Effect.as(false),
-        Effect.catch((failure) => {
-          if (runtime.config.model && organizationRestrictsModel(failure.cause)) return Effect.succeed(true);
-          const refusal = limitRefusal(failure.cause);
-          return Effect.fail(refusal === null ? failure : providerFailure(new ProviderModelLimitedError(refusal)));
-        }),
-      );
-      if (restricted && runtime.config.model) {
-        queryLogger.warn("Claude refused a model that the organization restricts. The thread keeps its model.");
-        this.#reportRestrictedModel(runtime, requestedModel, runtime.config.model);
-      } else runtime.config.model = requestedModel;
-    }
-    const requestedEffort = getString(params, "effort");
-    const selectedEffort = requestedEffort ?? runtime.config.effort;
-    const appliedEffort = this.#resolveEffort(runtime.config.model, selectedEffort);
-    if (!appliedEffort) {
-      if (runtime.appliedEffort !== undefined)
-        yield* providerCall(() => runtime.query.applyFlagSettings({ effortLevel: null }));
-      runtime.appliedEffort = undefined;
-    } else if (modelChanged || appliedEffort !== runtime.appliedEffort) {
-      yield* providerCall(() => runtime.query.applyFlagSettings({ effortLevel: appliedEffort }));
-      runtime.appliedEffort = appliedEffort;
-    }
-    if (requestedEffort) runtime.config.effort = requestedEffort;
+    yield* runtime.modelChanges.withPermit(
+      Effect.suspend(() => {
+        runtime.nextModel = null;
+        return this.#applyModel(runtime, getString(params, "model"), getString(params, "effort"));
+      }),
+    );
     yield* this.#applyFastMode(runtime, params);
     yield* this.#applyPromptSuggestions(runtime, params);
     yield* this.#applyCompactWindow(runtime);
@@ -4017,6 +4096,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       params: {
         threadId: runtime.id,
         turn: { id: turnId, status: "inProgress" },
+        ...(runtime.config.model ? { model: runtime.config.model } : {}),
+        ...(runtime.config.effort ? { effort: runtime.config.effort } : {}),
         ...(unprompted ? { unprompted } : {}),
         ...(continues.length > 0 ? { continues } : {}),
         ...(taskReports.length > 0 ? { taskReports } : {}),
@@ -5103,6 +5184,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         threadId: runtime.id,
         ...(change.detached ? {} : { turnId: change.turnId }),
         subagents: change.subagents,
+        ended: change.ended,
         ...(change.resumed.length > 0 ? { resumed: change.resumed } : {}),
       },
     });
@@ -5501,6 +5583,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     });
     runtime.activeTurn = null;
     runtime.lastCompletedTurnId = status === "completed" ? turn.id : null;
+    if (runtime.nextModel && !processEnds && claudeThreadBusy(runtime))
+      yield* Effect.forkIn(this.#applyNextModel(runtime), this.#scope);
     if (credentialReplaced && runtime.config.persistSession && !processEnds) {
       this.#keepLostWork(runtime, true);
       queryLogger.info("Closed a Claude query whose replaced API key was refused.", {

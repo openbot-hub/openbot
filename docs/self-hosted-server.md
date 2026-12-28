@@ -366,9 +366,9 @@ to `/opt/OpenBot/hosted/mode` and links `/usr/local/bin/openbot`.
 
 apt never removes a package of the computer for OpenBot (`--no-remove`). When a package in
 `packages.txt` needs a removal, the install stops. A package in `optional-packages.txt` is skipped
-when a command with its name already exists, or when it needs a removal. For example, on Raspberry
-Pi OS `pcmanfm-pi` gives the `pcmanfm` command, and the `pcmanfm` package would remove the desktop
-of the Pi.
+when a command with its name already exists, when it needs a removal, or when its download or
+install fails. For example, on Raspberry Pi OS `pcmanfm-pi` gives the `pcmanfm` command, and the
+`pcmanfm` package would remove the desktop of the Pi.
 
 Do not remove a package of `packages.txt`, such as `xvfb`. OpenBot needs each one. When one is
 missing, each start of `openbot.service` installs it again before OpenBot starts (see

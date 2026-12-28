@@ -25,9 +25,12 @@ import { MobileSessionProvider, useMobileSession } from "@/features/auth/context
 import { installCarPlay, onCarPlayConnected, resetCarPlay } from "@/features/car-play/car-play-native";
 import { signedOutCarSnapshot } from "@/features/car-play/model/car-snapshot";
 import { loadCameraPreferences } from "@/features/chat/model/camera-preferences";
+import { resetLiveActivity } from "@/features/live-activity/use-live-activity";
+import { loadComputerSetup } from "@/features/onboarding/model/computer-setup";
 import { loadOnboardingProgress } from "@/features/onboarding/model/onboarding-progress";
 import { resetNotificationAvatars } from "@/features/push-notifications/notification-avatars";
 import { installNotificationHandler } from "@/features/push-notifications/use-notification-taps";
+import { resetPushNotifications } from "@/features/push-notifications/use-push-notifications";
 import { installQuickActions, resetQuickActions } from "@/features/quick-actions/quick-actions-native";
 import "@/features/screen-metrics/workspace-cache-perf-probe";
 import { startLowPowerMode } from "@/features/low-power/model/power-source";
@@ -168,6 +171,8 @@ function RootNavigator() {
     assistantNavigation.reset();
     const settings = assistant?.preferences?.();
     if (settings?.screenshot) assistant?.configure(settings.panel, false);
+    resetPushNotifications();
+    resetLiveActivity();
     resetNotificationAvatars();
     resetWatch();
     resetCarPlay(signedOutCarSnapshot(currentText()));
@@ -268,7 +273,7 @@ export default function RootLayout() {
       ];
       const appLanguage = loadAppLanguage().catch(() => undefined);
       void appLanguage.then(() => offerLayoutRestart(splashColor.current, () => undefined));
-      await Promise.allSettled([...firstScreen, appLanguage, loadOnboardingProgress()]);
+      await Promise.allSettled([...firstScreen, appLanguage, loadOnboardingProgress(), loadComputerSetup()]);
       void loadHapticsPreference().catch(() => undefined);
       void loadLargeFilePreference().catch(() => undefined);
       void loadPhotoQualityPreference().catch(() => undefined);

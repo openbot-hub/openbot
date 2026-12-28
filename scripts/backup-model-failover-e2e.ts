@@ -512,6 +512,7 @@ const active = new Map();
 const threads = new Map();
 let reset = false;
 let balanceOnly = false;
+let steerable = null;
 let routing = false;
 const write = payload => console.log(JSON.stringify(payload));
 const clock = () => Date.now() + (Number(fs.existsSync(${JSON.stringify(clockOffsetFile)}) ? fs.readFileSync(${JSON.stringify(clockOffsetFile)}, "utf8") : "0") || 0);
@@ -592,10 +593,26 @@ function execute(thread, params, reply) {
       notify("error", { turnId, message, causeCode: "provider_internal_error" });
       return finish("failed");
     }
-    if (current.includes("silent-stall") || current.includes("plain-stall")) {
+    if (current.includes("silent-stall") || current.includes("plain-stall") || current.includes("worked-stall")) {
+      if (current.includes("worked-stall"))
+        item({
+          command: "save-checkpoint " + caseId, exitCode: 0, cwd: params.cwd,
+          aggregatedOutput: "checkpoint-result=" + caseId, status: "completed",
+          id: randomUUID(), type: "commandExecution"
+        });
       const marked = current.includes("silent-stall") ? { silentWithoutWork: true } : {};
       notify("error", { turnId, message: ${JSON.stringify(STALLED)}, causeCode: "stalled", stoppedBy: "openbot", ...marked });
       return finish("failed");
+    }
+    const hold = /hold-until-([a-z]+)/.exec(current)?.[1];
+    if (hold) {
+      steerable = turnId;
+      const release = () => {
+        if (!fs.existsSync(${JSON.stringify(join(root, "hold-"))} + hold)) return setTimeout(release, 25);
+        item({ type: "agentMessage", id: randomUUID(), phase: "final_answer", text: "Finished " + hold + "." });
+        finish("completed");
+      };
+      return release();
     }
     if (current.includes("held-turn")) {
       const release = () => {
@@ -700,6 +717,8 @@ function receive(request) {
     }
     case "turn/start":
       return execute(thread, params, reply);
+    case "turn/steer":
+      return steerable && active.has(steerable) ? reply({ turnId: steerable }) : fail(-32601, "Method not found: " + method);
     case "turn/interrupt":
       reply({});
       return active.get(params.turnId)?.("interrupted");
@@ -1007,7 +1026,9 @@ const teammateToolResult = z.object({
     )
     .default([]),
 });
-let codexTools: ((tool: string, args: unknown) => Promise<z.infer<typeof teammateToolResult>>) | null = null;
+let codexTools:
+  | ((tool: string, args: unknown, fromTurn?: boolean) => Promise<z.infer<typeof teammateToolResult>>)
+  | null = null;
 
 function answersCodexTools(client: InstanceType<typeof CodexAppServerClient>) {
   const answers = new Map<string, unknown>();
@@ -1019,12 +1040,14 @@ function answersCodexTools(client: InstanceType<typeof CodexAppServerClient>) {
   client.on("notification", ({ method, params }) => {
     if (method !== "turn/started" || !isDynamicRecord(params) || typeof params.threadId !== "string") return;
     const { threadId } = params;
-    codexTools = async (tool, args) => {
+    const ownTurnId = isDynamicRecord(params.turn) && typeof params.turn.id === "string" ? params.turn.id : "e2e-turn";
+    codexTools = async (tool, args, fromTurn = false) => {
+      const turnId = fromTurn ? ownTurnId : "e2e-turn";
       const id = `e2e-codex-tool-${randomUUID()}`;
       client.emit("request", {
         id,
         method: "item/tool/call",
-        params: { threadId, turnId: "e2e-turn", callId: id, namespace: "openbot", tool, arguments: args },
+        params: { threadId, turnId, callId: id, namespace: "openbot", tool, arguments: args },
       });
       const answer = await waitFor(`${tool} to answer`, () => answers.get(id));
       assert.ok(isDynamicRecord(answer) && Array.isArray(answer.contentItems), `${tool} answers with content.`);
@@ -1053,6 +1076,8 @@ const customAgentCredentials = {
   ],
 };
 
+const FIXTURE_AGENT_LIMIT = 500;
+
 function startService(
   providerAccounts?: InstanceType<typeof ProviderAccountStore>,
   extraProvider: "acp" | "muse" | null = null,
@@ -1060,7 +1085,7 @@ function startService(
   const customAgent = extraProvider === "acp";
   const providers = ["claude", "codex", "grok", "antigravity", ...(extraProvider ? [extraProvider] : [])];
   let museStarted = false;
-  const store = new AgentStore(userData, home, database);
+  const store = new AgentStore(userData, home, database, undefined, undefined, () => FIXTURE_AGENT_LIMIT);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
   const service = new AgentService({
     store,
@@ -2294,13 +2319,30 @@ try {
     return { notes: seen };
   });
 
-  await check("a stalled turn without the no-work mark stays on its model", async () => {
+  await check("a stalled turn that showed no work moves to the backup without the provider's mark", async () => {
     await restart();
     const agent = await createCodex("Plain stall", automaticBackups);
     const since = events.length;
+    const beforeCodex = readJsonLines<CodexTurn>(codexLog).length;
     const beforeClaude = turns().length;
     const outcome = await send(agent.id, "plain-stall: answer the question.");
+    assert.equal(outcome.status, "completed", `The message completes on the backup: ${outcome.error}`);
+    assert.equal(readJsonLines<CodexTurn>(codexLog).length, beforeCodex + 1, "Codex gets the message once.");
+    assert.equal(turns().length, beforeClaude + 1, "The backup model runs the message once.");
+    assert.equal(agentOf(agent.id).provider, "claude", "The agent is on its backup model.");
+    assert.deepEqual(errorsFor(agent.id, since), [], "The stall error does not show.");
+    return outcome;
+  });
+
+  await check("a stalled turn that did work stays on its model and does not run again", async () => {
+    await restart();
+    const agent = await createCodex("Worked stall", automaticBackups);
+    const since = events.length;
+    const beforeCodex = readJsonLines<CodexTurn>(codexLog).length;
+    const beforeClaude = turns().length;
+    const outcome = await send(agent.id, "worked-stall: answer the question.");
     assert.equal(outcome.status, "failed", "The message fails.");
+    assert.equal(readJsonLines<CodexTurn>(codexLog).length, beforeCodex + 1, "Codex does not do the work twice.");
     assert.equal(turns().length, beforeClaude, "No backup model runs the message.");
     assert.equal(agentOf(agent.id).provider, "codex", "The agent stays on its own model.");
     const shown = errorsFor(agent.id, since).map((event) => (event.type === "error" ? event.message : ""));
@@ -2308,12 +2350,14 @@ try {
     return { shown };
   });
 
-  await check("without a backup, a silent turn shows the stall", async () => {
+  await check("without a backup, a silent turn runs once more and then shows the stall", async () => {
     await restart();
     const agent = await createCodex("Silent stall alone");
     const since = events.length;
+    const beforeCodex = readJsonLines<CodexTurn>(codexLog).length;
     const outcome = await send(agent.id, "silent-stall: answer the question.");
     assert.equal(outcome.status, "failed", "The message fails.");
+    assert.equal(readJsonLines<CodexTurn>(codexLog).length, beforeCodex + 2, "Codex gets the message two times.");
     assert.equal(agentOf(agent.id).provider, "codex", "The agent stays on its own model.");
     const shown = errorsFor(agent.id, since).map((event) => (event.type === "error" ? event.message : ""));
     assert.deepEqual(shown, [STALLED], "The chat shows the stall once.");
@@ -3166,20 +3210,55 @@ try {
     );
   }
 
-  await check("a refused sign-in skips a backup on the same account and shows the error", async () => {
-    await restart();
-    const agent = await withBackup("SameAccountRefuser");
+  await check("a refused sign-in keeps the message for a retry on another provider", async () => {
     failing([]);
+    writeFileSync(usageWindowFile, "");
+    writeFileSync(usageReadModeFile, "used:0");
+    await restart();
+    await waitFor(
+      "Codex to be ready",
+      () =>
+        service.listModels().some((option) => option.provider === "codex") &&
+        service.getStatus().providers?.some((row) => row.id === "codex" && row.state === "available"),
+    );
+    const agent = await withBackup("SameAccountRefuser");
+    const { threadId } = agentOf(agent.id);
     const since = events.length;
     const before = turns().length;
-    const outcome = await send(agent.id, "refused-key work");
-    assert.equal(outcome.status, "failed", "The message fails.");
+    const deliveryId = await submit(agent.id, "refused-key work");
+    const status = () => mailbox.getDelivery(deliveryId)?.delivery.status;
+    await waitFor("the refused message to fail", () => status() === "failed");
     const models = modelsSince(before);
     assert.deepEqual(models, [PRIMARY], "No backup on the refused account runs.");
-    assert.equal(agentOf(agent.id).model, PRIMARY, "The agent stays on its own model.");
-    const shown = errorsFor(agent.id, since).map((event) => (event.type === "error" ? event.message : ""));
-    assert.equal(shown.length, 1, "The user sees the sign-in error.");
-    return { models, shown };
+    assert.equal(agentOf(agent.id).model, PRIMARY, "The agent does not change its provider by itself.");
+    const [shown, ...more] = errorsFor(agent.id, since);
+    assert.ok(shown?.type === "error" && more.length === 0, "The user sees the sign-in error once.");
+    const offer = shown.retry;
+    assert.ok(offer?.cause === "sign-in", "The error offers a retry for the sign-in.");
+    assert.ok(
+      offer.models.length > 0 && offer.models.every((choice) => choice.provider !== "claude"),
+      `The retry offers only other sign-ins: ${JSON.stringify(offer.models)}`,
+    );
+    const model = offer.models.find((choice) => choice.provider === "codex");
+    assert.ok(model, `The other provider that is signed in is on the list: ${JSON.stringify(offer.models)}`);
+    const beforeCodex = readJsonLines<CodexTurn>(codexLog).length;
+    await runCauseEffect(service.retryTurn({ agentId: agent.id, turnId: offer.turnId, model }));
+    await waitFor("the message to run on the other provider", () => status() === "completed");
+    assert.equal(
+      readJsonLines<CodexTurn>(codexLog).length,
+      beforeCodex + 1,
+      "The other provider gets the message once.",
+    );
+    assert.equal(turns().length, before + 1, "Claude does not get the message again.");
+    assert.equal(agentOf(agent.id).threadId, threadId, "The agent keeps its thread.");
+    const again = await runCauseEffect(service.retryTurn({ agentId: agent.id, turnId: offer.turnId, model })).then(
+      () => "started",
+      () => "refused",
+    );
+    assert.equal(again, "refused", "A second retry does not run the message again.");
+    assert.equal(readJsonLines<CodexTurn>(codexLog).length, beforeCodex + 1, "The second retry starts no turn.");
+    writeFileSync(usageReadModeFile, "");
+    return { models, offer };
   });
 
   await check("a refused sign-in moves to a backup on another account and tells the user", async () => {
@@ -5599,6 +5678,185 @@ try {
       } finally {
         writeFileSync(usageWindowFile, "");
         await rm(usageReadModeFile, { force: true });
+        await deleteAgentsWithWaitingWork();
+        await restart();
+      }
+    });
+
+  const messagesFrom = (senderId: string, recipientId: string) =>
+    service
+      .listQueue(recipientId)
+      .deliveries.filter(({ sender }) => sender.kind === "agent" && sender.agentId === senderId);
+  const waitsAtLimit = (agentId: string, deliveryId: string) => () =>
+    mailbox.getDelivery(deliveryId)?.delivery.status === "queued" &&
+    service.getRuntimeSnapshot().usageLimits?.some((limit) => limit.agentId === agentId);
+
+  await check(
+    "a task that stops at a usage limit tells the sender one time, and its result still arrives",
+    async () => {
+      failing([]);
+      await deleteAgentsWithWaitingWork();
+      await restart();
+      try {
+        const lead = await createCodex("Pause Lead");
+        const callTool = codexTools;
+        assert.ok(callTool, "The Codex agent ran a turn.");
+        const mate = await createCodex("Pause Mate");
+        await runCauseEffect(
+          service.updateAgent({
+            agentId: mate.id,
+            provider: "grok",
+            model: GROK_MODEL,
+            backupModels: { automatic: false, order: [] },
+          }),
+        );
+        const { deliveries } = await callTool("send_message", {
+          recipientAgentIds: [mate.id],
+          text: "Review this. case:grok-limit-429",
+        });
+        const task = deliveries[0];
+        assert.ok(task, "The request has a delivery.");
+        assert.equal(task.queuedBecause, undefined, "The limit is not known when the request goes out.");
+        const note = await waitFor("the note to reach the sender", () => messagesFrom(mate.id, lead.id)[0]);
+        assert.equal(note.replyToMessageId, null, "The note is not the answer.");
+        for (const part of ["Pause Mate", "Grok", "usage limit", "continues by itself"])
+          assert.ok(note.text.includes(part), `The note says "${part}".`);
+        assert.equal(mailbox.getDelivery(task.id)?.delivery.status, "queued", "The task still waits.");
+
+        const prompts = () =>
+          readJsonLines<{ event: string }>(grokLog).filter(({ event }) => event === "prompt").length;
+        const tried = prompts();
+        await submit(mate.id, "Try again.");
+        await waitFor("Grok to refuse the task again", () => prompts() > tried);
+        await waitFor("the task to wait again", waitsAtLimit(mate.id, task.id));
+        await runCauseEffect(
+          service.updateAgent({
+            agentId: mate.id,
+            backupModels: { automatic: true, order: [{ provider: "claude", model: PRIMARY }] },
+          }),
+        );
+        const result = await waitFor("the result to reach the sender", () =>
+          messagesFrom(mate.id, lead.id).find(({ replyToMessageId }) => replyToMessageId !== null),
+        );
+        assert.equal(messagesFrom(mate.id, lead.id).length, 2, "The sender gets one note and one result.");
+        assert.ok(!result.text.includes("OpenBot note"), "The result is the teammate's own answer.");
+        return { note: note.text, result: result.text };
+      } finally {
+        await deleteAgentsWithWaitingWork();
+        await restart();
+      }
+    },
+  );
+
+  await check("a paused task gives the reset time, and sends no note to a sender at the same limit", async () => {
+    failing([]);
+    await deleteAgentsWithWaitingWork();
+    await restart();
+    const limitEnd = Math.floor(Date.now() / 1000) + 2 * 60 * 60;
+    try {
+      const lead = await createReady("ResetLead");
+      const limitedLead = await createCodex("Limited Lead");
+      const limitedTool = codexTools;
+      assert.ok(limitedTool, "The Codex agent ran a turn.");
+      const mate = await createCodex("Reset Mate");
+      const other = await createCodex("Reset Other");
+      writeFileSync(usageWindowFile, String(limitEnd));
+      const sent = await limitedTool("send_message", {
+        recipientAgentIds: [other.id],
+        text: "usage-limited case:same-limit",
+      });
+      const held = sent.deliveries[0];
+      assert.ok(held, "The request of the limited sender has a delivery.");
+      await callTool("send_message", { recipientAgentIds: [mate.id], text: "usage-limited case:known-reset" });
+      const note = await waitFor("the note to reach the sender", () => messagesFrom(mate.id, lead.id)[0]);
+      const until = Date.parse(/resets at (\S+Z)/u.exec(note.text)?.[1] ?? "");
+      assert.ok(until >= limitEnd * 1_000 && until <= limitEnd * 1_000 + 60_000, "The note gives the reset time.");
+      await waitFor("the other task to wait", waitsAtLimit(other.id, held.id));
+      await waitFor("the reset time of the other task", () =>
+        service
+          .getRuntimeSnapshot()
+          .usageLimits?.some(({ agentId, resetsAt }) => agentId === other.id && resetsAt !== null),
+      );
+      await limitedTool("list_agents", {});
+      assert.deepEqual(messagesFrom(other.id, limitedLead.id), [], "A sender that waits too gets no note.");
+      return { note: note.text };
+    } finally {
+      writeFileSync(usageWindowFile, "");
+      await deleteAgentsWithWaitingWork();
+      await restart();
+    }
+  });
+
+  for (const runIn of ["chat", "default"] as const)
+    await check(`a routine reports a paused teammate and the other teammate's result (${runIn})`, async () => {
+      failing([]);
+      await deleteAgentsWithWaitingWork();
+      await restart();
+      const suffix = runIn;
+      const release = (name: string) => writeFileSync(join(root, `hold-${name}${suffix}`), "");
+      try {
+        const lead = await createCodex("Routine Lead");
+        const limited = await createCodex(`hold-until-note${suffix}`);
+        const other = await createCodex("Routine Other");
+        await runCauseEffect(
+          service.updateAgent({
+            agentId: limited.id,
+            provider: "grok",
+            model: GROK_MODEL,
+            backupModels: { automatic: false, order: [] },
+          }),
+        );
+        const routine = service.createRoutine({
+          agentId: lead.id,
+          name: "Ask both",
+          instruction: `hold-until-run${suffix}: ask both teammates.`,
+          active: false,
+          timezone: "UTC",
+          schedule: { kind: "daily", time: "09:00" },
+          ...(runIn === "chat" ? { runIn } : {}),
+        });
+        const earlierTools = codexTools;
+        const run = await runCauseEffect(service.testRoutine({ agentId: lead.id, routineId: routine.id }));
+        const callTool = await waitFor("the routine turn to start", () =>
+          codexTools === earlierTools ? null : codexTools,
+        );
+        await callTool("send_message", { recipientAgentIds: [limited.id], text: "case:grok-limit-429" }, true);
+        const asked = await callTool(
+          "send_message",
+          { recipientAgentIds: [other.id], text: `hold-until-other${suffix}` },
+          true,
+        );
+        release("run");
+        const noteDelivery = await waitFor("the note turn to run", () =>
+          mailbox
+            .unresolvedDeliveries()
+            .find(
+              ({ delivery }) =>
+                delivery.recipientAgentId === lead.id &&
+                delivery.sender.kind === "agent" &&
+                delivery.sender.agentId === limited.id &&
+                delivery.status === "running",
+            ),
+        );
+        release("other");
+        const joined = await waitFor("the other result to join the note turn", () =>
+          mailbox
+            .findDeliveriesByTurn(lead.id, noteDelivery.delivery.turnId ?? "")
+            .some(({ delivery }) => delivery.sender.kind === "agent" && delivery.sender.agentId === other.id),
+        );
+        assert.ok(joined && asked.deliveries[0], "One turn has the note and the other result.");
+        release("note");
+        await waitFor(
+          "the note turn to end",
+          () => mailbox.getDelivery(noteDelivery.delivery.id)?.delivery.status === "completed",
+        );
+        const reports = await waitFor("the report in the main chat", async () => {
+          const { messages } = await runCauseEffect(service.readConversation(lead.id));
+          const texts = messages.map(({ text }) => text).filter((text) => text.includes(`Finished note${suffix}.`));
+          return texts.length > 0 && texts;
+        });
+        return { run: run.status, reports };
+      } finally {
         await deleteAgentsWithWaitingWork();
         await restart();
       }

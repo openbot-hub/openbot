@@ -350,6 +350,8 @@ export const messages = {
     "모델 제공자의 요금제는 분당 {limit}개 토큰만 받아요. 이 메시지에는 에이전트의 지침과 도구도 들어 있어서 {requested}개 토큰이 필요해요. 기다리거나 메시지를 줄여도 해결되지 않아요. 다른 모델을 선택하거나 제공자 계정에서 더 큰 요금제를 선택하세요.",
   "error.provider.opencodeFreeLimit":
     "OpenCode 무료 모델이 사용 한도에 도달했어요. 모든 무료 모델이 이 한도를 함께 사용해요. 계속하려면 OpenCode 설정에 OpenCode Go 키를 붙여넣거나 다른 제공자의 모델을 선택하세요.",
+  "error.provider.opencodeFreeLimitWithGo":
+    "OpenCode 무료 모델이 사용 한도에 도달했어요. 모든 무료 모델이 이 한도를 함께 사용해요. 워크스페이스에 OpenCode Go가 있어요. 계속하려면 OpenCode Go 모델이나 다른 제공자의 모델을 선택하세요.",
   "error.provider.opencodeFreeLimitResetMinutes": {
     other:
       "OpenCode 무료 모델이 사용 한도에 도달했어요. 모든 무료 모델이 이 한도를 함께 사용하며, 이 한도는 계정과 연결되어 있지 않아요. 약 {count}분 후에 초기화돼요. 지금 계속하려면 OpenCode 설정에 OpenCode Go 키를 붙여넣거나 다른 제공자의 모델을 선택하세요.",
@@ -631,6 +633,14 @@ export const messages = {
     "저장된 기록의 한 단계가 완료되지 않아서 Codex가 이 채팅을 계속할 수 없었어요. 다음 메시지는 채팅 기록과 함께 새 Codex 세션으로 전달돼요. 다시 시도해 주세요.",
   "error.provider.codexRequestRefused":
     "{provider}이(가) 원인을 알리지 않고 이 채팅의 요청을 거부했습니다. 이미지가 많은 긴 채팅에서 발생할 수 있습니다. OpenBot이 채팅 기록으로 새 {provider} 세션을 시작했습니다. 다시 시도하세요.",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다: {reason} 다른 표현으로 요청을 다시 보내세요. {provider}이(가) 다음 메시지도 차단하면 새 채팅을 시작하세요.",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다: {reason} 다른 표현으로 요청을 다시 보내세요. {provider}이(가) 다음 메시지도 차단하면 메인 채팅이나 새 사이드 스레드를 사용하세요.",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다: {reason} 다른 표현으로 요청을 다시 보내세요. {provider}이(가) 다음 메시지도 차단하면 채널 설정에서 새 대화를 시작하세요.",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다: {reason} 다른 표현으로 요청을 다시 보내세요. {provider}이(가) 다음 메시지도 차단하면 에이전트에 다른 제공자를 선택하세요.",
   "error.provider.codexSafetyBlocked":
     "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다: {reason} 에이전트가 이제 이 메시지를 보지 않으므로 다음 메시지는 막히지 않습니다. 다른 표현으로 요청을 다시 보내세요.",
   "error.provider.codexSafetyBlockedKept":

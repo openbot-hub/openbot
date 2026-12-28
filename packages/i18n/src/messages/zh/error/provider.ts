@@ -309,6 +309,8 @@ export const messages = {
     "模型服务商的套餐每分钟只接受 {limit} 个 token。此消息需要 {requested} 个 token，因为它还包含智能体的指令和工具。等待或缩短消息都无法解决。请改用其他模型，或在服务商账号中选择更大的套餐。",
   "error.provider.opencodeFreeLimit":
     "OpenCode 免费模型已达到使用上限。所有免费模型共用这一上限。要继续，请在 OpenCode 设置中粘贴 OpenCode Go 密钥，或选择其他提供商的模型。",
+  "error.provider.opencodeFreeLimitWithGo":
+    "OpenCode 免费模型已达到使用上限。所有免费模型共用这一上限。你的工作区已有 OpenCode Go。要继续，请选择 OpenCode Go 模型或其他提供商的模型。",
   "error.provider.opencodeFreeLimitResetMinutes": {
     one: "OpenCode 免费模型已达到使用上限。所有免费模型共用这一上限，且该上限不与任何账户绑定。约 {count} 分钟后重置。要立即继续，请在 OpenCode 设置中粘贴 OpenCode Go 密钥，或选择其他提供商的模型。",
     other:
@@ -565,6 +567,14 @@ export const messages = {
     "Codex 保存的历史记录中有一个步骤不完整，因此无法继续此聊天。你的下一条消息将发送到带有聊天记录的新 Codex 会话，请重试。",
   "error.provider.codexRequestRefused":
     "{provider} 拒绝了此聊天的请求，但没有给出原因。在包含大量图片的长聊天中可能出现这种情况。OpenBot 已使用聊天记录开始新的 {provider} 会话。请重试。",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider} 因其安全规则拦截了此消息：{reason} 请换一种说法重新发送你的请求。如果 {provider} 也拦截你后续的消息，请开始新对话。",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider} 因其安全规则拦截了此消息：{reason} 请换一种说法重新发送你的请求。如果 {provider} 也拦截你后续的消息，请使用主聊天或新的侧边线程。",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider} 因其安全规则拦截了此消息：{reason} 请换一种说法重新发送你的请求。如果 {provider} 也拦截你后续的消息，请在频道设置中开始新对话。",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider} 因其安全规则拦截了此消息：{reason} 请换一种说法重新发送你的请求。如果 {provider} 也拦截你后续的消息，请为该智能体选择其他服务商。",
   "error.provider.codexSafetyBlocked":
     "{provider} 因其安全规则拦截了此消息：{reason} 智能体现在看不到此消息，因此它不会阻止你后续的消息。请换一种说法重新发送你的请求。",
   "error.provider.codexSafetyBlockedKept":

@@ -1,5 +1,9 @@
 import { fileReferenceTone } from "@openbot/brand/file-reference";
-import { attachmentMimeTypeForName, playableMediaKind } from "@openbot/contracts/attachment-files";
+import {
+  attachmentMimeTypeForName,
+  isOpenableAttachmentName,
+  playableMediaKind,
+} from "@openbot/contracts/attachment-files";
 import { type AttachmentSummary, canPreviewAttachment } from "@openbot/contracts/ipc";
 import {
   AudioLines,
@@ -52,6 +56,8 @@ export function AttachmentCards(props: {
   onAction: (attachment: AttachmentSummary, action: "open" | "reveal" | "download") => void;
 }) {
   const { t, format } = useText();
+  const opensOutsideApp = (attachment: AttachmentSummary) =>
+    props.mediaSource === undefined && isOpenableAttachmentName(attachment.name);
   const [missing, setMissing] = createSignal<ReadonlySet<string>>(new Set());
   const mediaKind = (attachment: AttachmentSummary) =>
     playableMediaKind(attachment.mimeType || attachmentMimeTypeForName(attachment.name));
@@ -171,6 +177,7 @@ export function AttachmentCards(props: {
               onError={() => markUnplayable(attachment())}
               menu={videoMenu()}
               onDownload={() => props.onAction(attachment(), "download")}
+              onOpenFile={opensOutsideApp(attachment()) ? () => props.onAction(attachment(), "open") : undefined}
             />
           );
           return (

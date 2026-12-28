@@ -310,6 +310,8 @@ export const messages = {
     "模型供應商的方案每分鐘只接受 {limit} 個 token。此訊息需要 {requested} 個 token，因為它還包含智慧體的指令和工具。等待或縮短訊息都無法解決。請改用其他模型，或在供應商帳號中選擇更大的方案。",
   "error.provider.opencodeFreeLimit":
     "OpenCode 免費模型已達到使用上限。所有免費模型共用這一上限。要繼續，請在 OpenCode 設定中貼上 OpenCode Go 金鑰，或選擇其他供應商的模型。",
+  "error.provider.opencodeFreeLimitWithGo":
+    "OpenCode 免費模型已達到使用上限。所有免費模型共用這一上限。你的工作區已有 OpenCode Go。要繼續，請選擇 OpenCode Go 模型或其他供應商的模型。",
   "error.provider.opencodeFreeLimitResetMinutes": {
     one: "OpenCode 免費模型已達到使用上限。所有免費模型共用這一上限，且該上限不與任何帳戶繫結。約 {count} 分鐘後重置。要立即繼續，請在 OpenCode 設定中貼上 OpenCode Go 金鑰，或選擇其他供應商的模型。",
     other:
@@ -566,6 +568,14 @@ export const messages = {
     "Codex 儲存的歷史記錄中有一個步驟不完整，因此無法繼續此聊天。你的下一條訊息將傳送到帶有聊天記錄的新 Codex 會話，請重試。",
   "error.provider.codexRequestRefused":
     "{provider} 拒絕了此聊天的請求，但沒有給出原因。在包含大量圖片的長聊天中可能出現這種情況。OpenBot 已使用聊天記錄開始新的 {provider} 會話。請重試。",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider} 因其安全規則攔截了此訊息：{reason} 請換一種說法重新發送你的請求。如果 {provider} 也攔截你後續的訊息，請開始新對話。",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider} 因其安全規則攔截了此訊息：{reason} 請換一種說法重新發送你的請求。如果 {provider} 也攔截你後續的訊息，請使用主聊天或新的側邊執行緒。",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider} 因其安全規則攔截了此訊息：{reason} 請換一種說法重新發送你的請求。如果 {provider} 也攔截你後續的訊息，請在頻道設定中開始新對話。",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider} 因其安全規則攔截了此訊息：{reason} 請換一種說法重新發送你的請求。如果 {provider} 也攔截你後續的訊息，請為該智慧體選擇其他供應商。",
   "error.provider.codexSafetyBlocked":
     "{provider} 因其安全規則攔截了此訊息：{reason} 智慧體現在看不到此訊息，因此它不會阻止你後續的訊息。請換一種說法重新發送你的請求。",
   "error.provider.codexSafetyBlockedKept":

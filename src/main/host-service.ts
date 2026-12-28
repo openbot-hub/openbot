@@ -65,6 +65,7 @@ import type { WorkflowSpotEvent, WorkflowSpotInput } from "@openbot/contracts/te
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { toTeamInvite } from "@openbot/team-client/remote-directory";
+import type { RequestReminder } from "@openbot/team-client/request-reminders";
 import {
   Cause,
   Context,
@@ -308,6 +309,7 @@ interface HostServiceOptions {
   ) => Effect.Effect<"sent" | "gone", RemoteWorkflowError>;
   pushNotificationStore?: PushNotificationStore;
   hostComputerInUse?: (event: AgentEvent | null, awayAfterMs: number) => boolean;
+  requestReminderSent?: (reminder: RequestReminder) => void;
   signInWaits?: ConstructorParameters<typeof PushNotificationService>[0]["signInWaits"];
   workflowNotices?: WorkflowNoticeSource;
   taskReports?: TaskReportSource;
@@ -543,6 +545,7 @@ export class HostService extends EventEmitter<HostEvents> {
               memberId === options.store.getOwnerMemberId() &&
               (options.hostComputerInUse?.(event, awayAfterMs) ?? false),
             memberRules: (memberId) => options.notificationRules?.savedRules(this.#notificationKey(memberId)) ?? null,
+            ...(options.requestReminderSent && { requestReminderSent: options.requestReminderSent }),
             memberLevels: (memberId) => {
               const key = this.#notificationKey(memberId);
               return {
@@ -969,13 +972,16 @@ export class HostService extends EventEmitter<HostEvents> {
       this: HostService,
       input: ConfigureHostInput,
       background = false,
+      enabledOnLaunch = false,
     ): Effect.fn.Return<HostStatus, RemoteWorkflowError> {
       if (this.#options.defaultServerDeleted)
         return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.localServerNotFound")) });
       const optionalRegisterRemoteHost = this.#options.registerRemoteHost;
       const optionalUpdateRemoteHostLogo = this.#options.updateRemoteHostLogo;
       const account = yield* remoteDecode(() => this.#options.getSignedInUser());
-      const identity = yield* this.#options.store.configureWithAccount(input.serverName, account, input.logo);
+      const identity = yield* this.#options.store.configureWithAccount(input.serverName, account, input.logo, {
+        enabledOnLaunch,
+      });
       if (this.#signedInAccountId() !== account.id) {
         this.#options.store.unbindActiveHost();
         this.#status = initialHostStatus(null);
@@ -992,7 +998,7 @@ export class HostService extends EventEmitter<HostEvents> {
         serverName: identity.serverName,
         logoUrl: identity.logoVersion ? serverLogoUrl(identity.logoVersion) : null,
         appearance: identity.appearance,
-        enabledOnLaunch: false,
+        enabledOnLaunch: identity.enabledOnLaunch,
         message: null,
       });
       this.#api.refreshPresence();
@@ -1264,6 +1270,17 @@ export class HostService extends EventEmitter<HostEvents> {
     if (!register) return;
     yield* remoteDecode(() => this.#options.store.assertOwnerAccount(this.#options.getSignedInUser()));
     yield* this.#registerRemoteHost(register, yield* remoteDecode(() => this.#requiredOwnerMemberId()), true);
+  }).bind(this);
+
+  anyHostSaved(): boolean {
+    return this.#options.store.anyHostSaved;
+  }
+
+  readonly publishFirstTime = Effect.fn("HostService.publishFirstTime")(function* (this: HostService) {
+    if (this.#options.defaultServerDeleted || this.anyHostSaved()) return this.getStatus();
+    if (this.#boundAccountId !== this.#signedInAccountId()) return this.getStatus();
+    yield* this.configure({ serverName: "OpenBot" }, false, true);
+    return yield* this.start(true);
   }).bind(this);
 
   readonly refreshRegistration = Effect.fn("HostService.refreshRegistration")(function* (this: HostService) {
@@ -1602,6 +1619,10 @@ export class HostService extends EventEmitter<HostEvents> {
 
   getPresence(): TeamPresenceSnapshot {
     return this.#api.getPresence();
+  }
+
+  activeVoiceCallCount(): number {
+    return this.#api.activeVoiceCallCount();
   }
 
   connectedClientCount(): number {
@@ -2458,6 +2479,10 @@ export class HostService extends EventEmitter<HostEvents> {
 
   listChannels(): ChannelSummary[] {
     return this.#options.channels?.store.list(this.channelActor().id, true) ?? [];
+  }
+
+  remindPhones(reminder: RequestReminder): void {
+    this.#pushNotifications?.remind(reminder);
   }
 
   channelForThread(threadId: string): { id: string; name: string; sideThreadId?: string } | null {

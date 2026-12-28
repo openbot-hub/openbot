@@ -619,6 +619,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.library.fileType": "File type",
   "mobile.server.library.emptyTitle": "No files yet",
   "mobile.server.library.emptyBody": "Files you attach and files agents make show here.",
+  "mobile.server.library.leftOut": "Some files are not shown. The Library shows up to {limit} files.",
   "mobile.server.library.noMatches": "No matching files",
   "mobile.server.library.showInChat": "Show in chat",
   "mobile.server.library.share": "Share",

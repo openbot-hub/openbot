@@ -64,6 +64,7 @@ import { AgentAvatar } from "../agents/AgentAvatar";
 import { agentTint } from "../agents/agent-tint";
 import { agentAccentStyle } from "../conversation/CardAgent";
 import { StopIcon } from "../conversation/ConversationIcons";
+import { choiceNamed, ignoreEarlyPointerAnswers } from "../conversation/ui-blocks/ui-block-support";
 import { playIdleGreetingMotion } from "./idle-greeting-motion";
 import {
   animateModeLayers,
@@ -1381,7 +1382,9 @@ function QuestionContent(props: {
   function answerWith(label: string): boolean | Promise<boolean> | undefined {
     const question = currentQuestion();
     if (!question) return false;
-    return submitAnswer(question, question.multiSelect ? [...pickedLabels(question), label] : [label]);
+    const choice =
+      question.id === MCP_ELICITATION_DECISION_QUESTION_ID ? choiceNamed(label, question.options, sourceText) : label;
+    return submitAnswer(question, question.multiSelect ? [...pickedLabels(question), choice] : [choice]);
   }
 
   function submitPicks(): boolean | Promise<boolean> | undefined {
@@ -1501,6 +1504,7 @@ function QuestionContent(props: {
                 <div>
                   <Show when={directAnswerAvailable()}>
                     <ul
+                      ref={(element) => ignoreEarlyPointerAnswers(element, () => true)}
                       class="dynamic-island-surface-question-options"
                       aria-label={t("island.question.suggestedAnswers")}
                     >

@@ -722,6 +722,15 @@ export const messages = {
   "mobile.agent.add.providerSetupManage": "Ayarlamak için Sağlayıcılar’ı açın ve ajanı yeniden oluşturun.",
   "mobile.agent.add.providerSetupAsk": "Sunucu sahibinden ayarlamasını isteyin ve yeniden deneyin.",
   "mobile.agent.add.openProviders": "Sağlayıcılar’ı aç",
+  "mobile.agent.add.connecting": "{server} sunucusuna bağlanılıyor. Bağlantı kurulunca OpenBot ajanı oluşturacak.",
+  "mobile.agent.add.otherProvider": "{unavailable} bu sunucuda hazır değil. Bu ajan {provider} kullanacak.",
+  "mobile.agent.add.noProviderReady":
+    "Bu sunucuda hazır bir sağlayıcı yok. Birinde oturum açın veya ücretsiz bir model kullanın.",
+  "mobile.agent.add.noProviderReadyAsk":
+    "Bu sunucuda hazır bir sağlayıcı yok. Sunucu sahibinden bir sağlayıcı ayarlamasını isteyin.",
+  "mobile.agent.add.useFreeModel": "Ücretsiz model kullan",
+  "mobile.agent.add.useOther": "{provider} kullan",
+  "mobile.agent.add.useOtherHint": "Bu ajan için şimdi {provider} kullanabilirsiniz.",
   "mobile.agent.edit.loading": "Ajan getiriliyor…",
   "mobile.agent.edit.gone": "Bu ajan artık bu ana makinede kullanılamıyor.",
   "mobile.agent.edit.failed": "OpenBot bu ajanı güncelleyemiyor.",

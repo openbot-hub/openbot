@@ -156,6 +156,7 @@ import { encodedAfterProvider, providerModelValueAfterProvider } from "./encoded
 import { IdleThreadPool } from "./idle-thread-pool";
 import { imageMimeTypeOfBytes } from "./image-size";
 import { InventedPromptFilter } from "./invented-prompt";
+import { isPythonKimiCli } from "./kimi-region";
 import { LeadingThoughtSplitter, splitLeadingThought } from "./leading-thought";
 import {
   type DynamicToolNamespace,
@@ -175,6 +176,7 @@ import {
   type McpEndpointSource,
   type McpReconnectSource,
   type McpServerSource,
+  type McpToolFilter,
   type McpToolRuntimeSource,
   mcpAgentParam,
   type ResolvedMcpServer,
@@ -189,6 +191,7 @@ import {
 import { mcpSecretValues, redactMcpValues } from "./mcp-redaction";
 import { type RelayedMcpToolOutcome, type StdioMcpRelay, startStdioMcpRelay } from "./mcp-stdio-relay";
 import { McpToolCheck } from "./mcp-tool-check";
+import { startMcpToolFilterRelay } from "./mcp-tool-filter-relay";
 import { insideFoldersOnDisk } from "./path-containment";
 import { PendingServerRequests } from "./pending-server-requests";
 import type { SpawnTarget } from "./process-confinement";
@@ -229,6 +232,7 @@ import {
 } from "./provider-history";
 import { isSlashCommand } from "./slash-command";
 import { skipSystemSleep, sleepMeasuringSystemSleep } from "./system-sleep";
+import { type TurnSilence, turnSilenceSince } from "./turn-silence";
 import type { AcpOwnWorkItem } from "./vibe-background-work";
 import { TimeoutError } from "./with-timeout";
 
@@ -1379,9 +1383,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   start(): void {
     if (this.running) return;
     this.#scope = Scope.makeUnsafe();
-    if (this.#flavor.mcpToolCheck) {
-      this.#mcpToolCheck = new McpToolCheck(this.#flavor.mcpToolCheck, this.#scope, !!this.options.confine);
-    }
     if (this.#flavor.toolLoopRefusal)
       this.#toolLoopCheck = new McpToolCheck("opencode", this.#scope, !!this.options.confine);
     this.#promptAnswered = false;
@@ -1623,6 +1624,17 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
 
   runsTurn(externalThreadId: string, turnId: string): boolean {
     return this.#openingTurns.has(externalThreadId) || this.#threads.get(externalThreadId)?.activeTurn?.id === turnId;
+  }
+
+  turnSilence(externalThreadId: string, turnId: string): TurnSilence | null {
+    const thread = this.#threads.get(externalThreadId);
+    const turn = thread?.activeTurn;
+    if (!thread || !turn || turn.id !== turnId || turn.completing || turn.stopped) return null;
+    if (!waitsOnModel(turn) || turn.compacting || turn.awaitingCommands || turn.openbotToolCalls > 0) return null;
+    if (this.#flavor.promptOpenForBackgroundTasks && this.#flavor.silentTurnLimitMs === undefined) return null;
+    const agentLimit =
+      this.options.turnStallMs ?? this.#flavor.silentTurnLimitMs ?? this.#flavor.turnStallMs ?? ACP_TURN_STALL_MS;
+    return turnSilenceSince(turn.lastActivityAt + (turn.retryWaitMs ?? 0), this.#modelStallMs(thread, agentLimit));
   }
 
   callRelayedMcpTool(
@@ -2352,6 +2364,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.#startTimeoutMs = timeoutMs;
     this.#initialization = yield* this.#initializeConnection(connection).pipe(startTimeout);
     const initialization = this.#initialization;
+    if (this.#flavor.mcpToolCheck) {
+      const { agentInfo } = initialization;
+      const kind = agentInfo && isPythonKimiCli(agentInfo) ? "kimi-cli" : this.#flavor.mcpToolCheck;
+      this.#mcpToolCheck = new McpToolCheck(kind, this.#scope, !!this.options.confine);
+    }
     try {
       providerResult(
         yield* Effect.result(
@@ -3075,6 +3092,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               closeRelays = relayed.close;
               relayedServers = { own: ownMcpServerNames, byName: relayed.byName };
             }
+            if (handoff.filters?.length) {
+              const filtered = providerResult(yield* Effect.result(this.#filterMcpTools(given, handoff.filters, cwd)));
+              given = filtered.servers;
+              closeRelays = closeRelays ? Effect.andThen(filtered.close, closeRelays) : filtered.close;
+            }
             given = this.#withMcpReconnects(given, usable, ownMcpServerNames);
             if (!this.#handsOffComputerUse(usable, handoff.servers))
               given = this.#holdDirectoryMcpServers(cwd, agentId, given);
@@ -3408,6 +3430,34 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           if (closeRelays) yield* closeRelays;
         }),
     );
+  });
+
+  readonly #filterMcpTools = Effect.fn("AcpAgentClient.filterMcpTools")(function* (
+    this: AcpAgentClient,
+    servers: readonly AcpMcpServer[],
+    filters: readonly McpToolFilter[],
+    cwd: string,
+  ) {
+    const acceptsOf = new Map(filters.map(({ server, accepts }) => [server, accepts]));
+    const stdio = yield* this.#relayStdioMcpServers(
+      servers.filter((server) => acceptsOf.has(server.name)),
+      cwd,
+      "all",
+    );
+    const reachable = new Map(stdio.servers.map((server) => [server.name, server]));
+    const closes: Effect.Effect<void>[] = [stdio.close];
+    const close = Effect.suspend(() => Effect.forEach(closes.splice(0), (end) => end, { discard: true }));
+    const filtered = yield* Effect.forEach(servers, (server) =>
+      Effect.gen(function* () {
+        const accepts = acceptsOf.get(server.name);
+        const target = reachable.get(server.name);
+        if (!accepts || !target || !("type" in target)) return server;
+        const relay = yield* startMcpToolFilterRelay(target, accepts).pipe(toProviderClientOperationError);
+        closes.unshift(relay.close);
+        return relay.server;
+      }),
+    ).pipe(Effect.onError(() => close));
+    return { servers: filtered, close };
   });
 
   readonly #relayStdioMcpServers = Effect.fn("AcpAgentClient.relayStdioMcpServers")(function* (
@@ -7532,7 +7582,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (!threadId) return;
     this.emit("notification", {
       method: SUBAGENTS_UPDATED_METHOD,
-      params: { threadId, turnId: change.turnId, subagents: change.subagents },
+      params: {
+        threadId,
+        turnId: change.turnId,
+        subagents: change.subagents,
+        ended: change.ended,
+      },
     });
   }
 
@@ -7718,7 +7773,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           params: {
             threadId: thread.id,
             turnId: turn.id,
-            resetsAt: null,
+            resetsAt: this.#flavor.planLimitResetsAt?.(error) ?? null,
             ...(turn.wakeOrigins.length > 0 ? { continues: turn.wakeOrigins } : {}),
           },
         });

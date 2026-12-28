@@ -110,6 +110,7 @@ import {
   browserFailure,
   browserSync,
   keptValueFailure,
+  SUBMIT_BUTTON_NOT_READY,
   secureInputFailure,
 } from "./browser-effects";
 import {
@@ -154,6 +155,17 @@ import type { VaultCardSecret } from "./vault-items";
 export const SNAPSHOT_NAVIGATED_MESSAGE = "Page navigated during the browser snapshot. Take a fresh snapshot.";
 
 const ACTION_TIMEOUT_MS = 10_000;
+export const SECURE_ENTRY_TIMEOUT_MS = 10_000;
+export const SUBMIT_BUTTON_WAIT_MS = 7_000;
+const SUBMIT_BUTTON_MIN_WAIT_MS = 2_000;
+const SUBMIT_CLICK_RESERVE_MS = 1_000;
+
+function submitButtonWaitMs(entryElapsedMs: number, entersCode: boolean): number {
+  if (entersCode) return SUBMIT_BUTTON_MIN_WAIT_MS;
+  const remaining = SECURE_ENTRY_TIMEOUT_MS - SUBMIT_CLICK_RESERVE_MS - entryElapsedMs;
+  return Math.max(SUBMIT_BUTTON_MIN_WAIT_MS, Math.min(SUBMIT_BUTTON_WAIT_MS, remaining));
+}
+
 const UNSAVED_CHANGES_ADVICE =
   "Do not repeat it. Save the changes on the page, or open the address in a new tab. close_tab closes the page with no question and loses text that was not saved: if the user typed it, ask the user first.";
 export const LEAVE_REFUSED_NOTE = `The page warns about unsaved changes, so it stayed open: the link, download or form that this action started did not open. ${UNSAVED_CHANGES_ADVICE}`;
@@ -704,10 +716,15 @@ export class BrowserCdpEngine {
       enter: (
         values: readonly string[],
         vault: boolean,
+        entersCode: boolean,
         onValuesTyped: () => void,
       ) => Effect.Effect<void, BrowserOperationError>;
-      clear: (secrets: readonly string[], keepPassword: boolean) => Effect.Effect<boolean, BrowserOperationError>;
-      hide: (secret: string, shown: boolean) => void;
+      clear: (
+        secrets: readonly string[],
+        keepPassword: boolean,
+        anyCase: boolean,
+      ) => Effect.Effect<boolean, BrowserOperationError>;
+      hide: (secret: string, shown: boolean, anyCase: boolean) => void;
       fieldsGone: () => Effect.Effect<boolean, BrowserOperationError>;
       kinds: Array<{ password: boolean; oneTimeCode: boolean }>;
       newPassword: boolean;
@@ -921,8 +938,9 @@ export class BrowserCdpEngine {
         node.sessionId,
         node.contextId,
       );
-    const enter = (values: readonly string[], vault: boolean, onValuesTyped: () => void) =>
-      this.#leaseEffect((send) =>
+    const enter = (values: readonly string[], vault: boolean, entersCode: boolean, onValuesTyped: () => void) => {
+      const startedAt = Date.now();
+      return this.#leaseEffect((send) =>
         Effect.gen({ self: this }, function* () {
           if (generation !== this.#documentGeneration)
             return yield* browserFailure(new Error("Authentication page changed."));
@@ -1042,7 +1060,7 @@ export class BrowserCdpEngine {
             yield* this.#callOnNode(
               send,
               button.backendNodeId,
-              `function(origin, expected) {
+              `function(origin, expected, waitMs) {
                 return new Promise((resolve, reject) => {
                   const finish = (error) => { observer.disconnect(); clearTimeout(timer); error ? reject(new Error(error)) : resolve(); };
                   const check = () => {
@@ -1050,13 +1068,13 @@ export class BrowserCdpEngine {
                     if (!this.disabled && this.getAttribute('aria-disabled') !== 'true') finish();
                   };
                   const observer = new MutationObserver(check);
-                  const timer = setTimeout(() => finish('Authentication submit button is not ready.'), 2000);
+                  const timer = setTimeout(() => finish(${JSON.stringify(SUBMIT_BUTTON_NOT_READY)}), waitMs);
                   observer.observe(this, { attributes: true });
                   observer.observe(this.getRootNode(), { childList: true, subtree: true });
                   check();
                 });
               }`,
-              [nodes.origin, nodes.fingerprints.at(-1)],
+              [nodes.origin, nodes.fingerprints.at(-1), submitButtonWaitMs(Date.now() - startedAt, entersCode)],
               button.sessionId,
               button.contextId,
             );
@@ -1093,11 +1111,12 @@ export class BrowserCdpEngine {
           );
         }),
       );
+    };
     const keptPasswordNodes = () => [
       ...nodes.inputs.filter((_, index) => nodes.typedPasswords[index] && !nodes.kinds[index]?.oneTimeCode),
       ...(nodes.companion ? [nodes.companion] : []),
     ];
-    const clear = (secrets: readonly string[], keepPassword: boolean) =>
+    const clear = (secrets: readonly string[], keepPassword: boolean, anyCase: boolean) =>
       this.#leaseEffect((send) =>
         Effect.gen({ self: this }, function* () {
           const kept = keepPassword ? keptPasswordNodes() : [];
@@ -1124,7 +1143,7 @@ export class BrowserCdpEngine {
                 {
                   executionContextId,
                   functionDeclaration: SECRET_SCAN_FUNCTION,
-                  arguments: [{ value: secret }, { value: index === 0 && kept.length > 0 }],
+                  arguments: [{ value: secret }, { value: index === 0 && kept.length > 0 }, { value: anyCase }],
                   returnByValue: true,
                 },
                 sessionId,
@@ -1134,7 +1153,8 @@ export class BrowserCdpEngine {
           return true;
         }),
       ).pipe(Effect.catch(() => Effect.succeed(false)));
-    const hide = (secret: string, shown: boolean) => this.#cardScrub.addDocumentSecret(secret, shown);
+    const hide = (secret: string, shown: boolean, anyCase: boolean) =>
+      this.#cardScrub.addDocumentSecret(secret, shown, anyCase);
     const fieldsGone = () =>
       this.#leaseEffect((send) =>
         Effect.gen({ self: this }, function* () {
@@ -1757,7 +1777,7 @@ export class BrowserCdpEngine {
           );
           if (yield* pickerValueEntered(outcome)) return yield* submit;
         }
-        const useEndKey = yield* this.#callOnNode(
+        const entry = yield* this.#callOnNode(
           send,
           resolved.backendNodeId,
           `function(mode) {
@@ -1773,29 +1793,25 @@ export class BrowserCdpEngine {
             const tag = this.localName;
             const selectable = tag === 'textarea' ||
               (tag === 'input' && ['text', 'search', 'tel', 'url', 'password'].includes(this.type));
-            if (!selectable) return true;
+            if (!selectable) return 'end key';
             const end = String(this.value).length; this.setSelectionRange(end, end);
           } else if (this.isContentEditable) {
             const selection = this.ownerDocument.getSelection(); const range = this.ownerDocument.createRange();
             range.selectNodeContents(this); range.collapse(false); selection.removeAllRanges(); selection.addRange(range);
           }
-          return false;
+          return 'value' in this ? 'field' : 'rich text';
         }`,
           [mode],
           resolved.sessionId,
         );
-        if (useEndKey === true) {
+        const useEndKey = entry === "end key";
+        if (useEndKey) {
           yield* checkFocus("error.backend.browserTypingFocusMoved");
           yield* dispatchShortcut(send, "End", resolved.sessionId);
         }
         yield* checkFocus("error.backend.browserTypingFocusMoved");
         yield* browserSync(() => assertBeforeDeadline(deadline));
-        const keyChecks = this.#typedKeyChecks(
-          send,
-          resolved.backendNodeId,
-          useEndKey === true ? 2 : 1,
-          resolved.sessionId,
-        );
+        const keyChecks = this.#typedKeyChecks(send, resolved.backendNodeId, useEndKey ? 2 : 1, resolved.sessionId);
         const multiline = /[\n\r]/.test(text);
         const pasted =
           multiline &&
@@ -1808,6 +1824,7 @@ export class BrowserCdpEngine {
         if (!pasted)
           yield* dispatchText(send, text, resolved.sessionId, {
             ...keyChecks,
+            richText: entry === "rich text",
             beforeNext: (typed, total) =>
               browserSync(() => assertTypingProgressBeforeDeadline(deadline, typed, total)).pipe(
                 Effect.andThen(checkFocus("error.backend.browserTypingFocusMovedWhileTyping")),
@@ -5728,8 +5745,9 @@ const waitForDomQuietAcrossTargets = Effect.fn("Browser.waitForDomQuietAcrossTar
   }
 });
 
-const SECRET_SCAN_FUNCTION = `function(secret, maskedPasswordValues) {
-  const found = (value) => typeof value === 'string' && value.includes(secret);
+const SECRET_SCAN_FUNCTION = `function(secret, maskedPasswordValues, anyCase) {
+  const form = (value) => anyCase ? value.toLowerCase() : value;
+  const found = (value) => typeof value === 'string' && form(value).includes(form(secret));
   if (found(document.title) || found(location.href)) return true;
   const walk = (root) => {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);

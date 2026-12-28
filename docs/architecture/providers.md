@@ -74,7 +74,8 @@ as the end of the conversation.
 
 `tool_search` uses local keyword matching. Exact names come first, then word matches, with stable
 catalog order for ties. It returns five results by default and at most ten. It accepts `queries`, or
-one `query` string, because models often send one string. Up to three strong results, an exact name or
+one `query` string, because models often send one string. `tool_search` and `tool_describe` ignore a
+blank field, because in strict tool mode a model must send all the fields. Up to three strong results, an exact name or
 queries that contain each word of the tool name without its namespace, include the original schema and guidance, so the agent can call them
 without a describe step. Each model step sends the full context again, so one step less saves more
 input than the added schema costs. A query word that is only in the namespace, or one shared verb
@@ -710,6 +711,10 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   the routing before it sends `thread/unsubscribe`, so the next turn sends `thread/resume` after the
   unsubscribe. Codex unloads a thread with no subscriber after `thread_unload_delay_secs` (60 s by
   default) with no activity. That unload ends the thread's unified exec processes and its MCP servers.
+  When an MCP server is switched off, edited or removed while a turn runs or starts, the session keeps its old copy
+  (`ThreadLifecycle.holdsRetiredApp`). `CodexIdleSessions` then releases that session 15 s after the turn ends, and
+  not after 5 minutes. A background terminal or a working subagent still holds it, and OpenBot checks again every
+  15 s, so the old copy stops soon after that work ends and not before it (#42916).
   An agent delete sends `thread/archive` after the unsubscribe: Codex ends the thread before it answers,
   so Windows can remove the workspace (#6266).
 - When an agent thread is archived (Archive, `close_task` or an automatic archive), OpenBot also archives its
@@ -719,7 +724,10 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   idle release archives it after they end. `provider-archive-retries.json` keeps each archive with its time
   until Codex does it: when Codex is not running or stops first, or another Codex app holds the session, the
   next Codex session start or resume tries again. It drops the archive if the session has a turn that started
-  later. A restore also drops it, and the next turn sends `thread/unarchive`.
+  later. A restore also drops it, and the next turn sends `thread/unarchive`. When Codex answers
+  `no archived rollout found`, OpenBot tries the resume once more, because another Codex app can have restored
+  the session. If Codex still says that the session is archived, it is a missing session: the thread gets a new
+  one with the usual handoff (#43071).
 - Claude keeps a background command after an interrupt, and starts a turn by itself when the command ends. So
   Archive and `close_task` also stop the background work of that thread (`AgentService.closeTask`,
   `TurnLifecycle.stopThreadBackgroundWork`), and interrupt a turn that still starts by itself in the closed
@@ -2763,9 +2771,12 @@ will not open, the old binding stays in place. The normal missing-session path a
 the imported session is also missing. The OpenBot chat and original Kimi files stay in place.
 
 Before a new or restored session, `McpToolCheck` asks the connected apps for their tool lists.
-It omits an app from Kimi if an input schema exceeds 15,000 UTF-8 bytes. Kimi CLI 1.x also needs
-tool names to start with a letter and contain only ASCII letters, digits, underscores and hyphens.
-Kimi Code can convert the names itself. A failed or slow check leaves the app available. The
+It leaves out each tool with an input schema of more than 15,000 UTF-8 bytes. Kimi Code sends each
+shared definition in the place of its `$ref`, so that size counts. Kimi CLI 1.x sends it as it is, and
+needs tool names that start with a letter and have only ASCII letters, digits, underscores and hyphens.
+`mcp-tool-filter-relay.ts` then listens on `127.0.0.1` for one session, with its own token, and removes
+these tools from `tools/list` answers. An app with no other tools is omitted. A failed or slow check
+leaves the app available. The
 check waits up to 10 seconds and does not launch a local command outside a confined agent.
 A change to the server settings starts a new check.
 
@@ -2889,6 +2900,16 @@ when the Providers page of this computer opens or gets focus, and when an agent 
 names, or all of them when it names none. It waits up to 20 seconds for the provider and its models,
 then answers with the present state, and the start continues. Calls that name no provider read the login
 shell `PATH`, the Windows registry and the version of an outdated CLI at most once in 15 seconds.
+
+The same agent calls start a provider that OpenBot paused after 3 failed starts, one time for each call and
+with the same 20 second wait (`#startPausedForAgent`, #42828). The failures stay counted, so a failed try
+plans no retry of its own, and it shows no alert. After such a try, a call that names the provider starts
+it again only after 30 seconds, and a call that names no provider only after 5 minutes; an action of the user
+on the provider ends this wait. Calls that name no provider start at most two of them at a time. A provider that waits for a fix by the user stays stopped
+(`userMustFixStart`), and one with an open sign-in or a CLI update is not started. The Providers page and the
+automatic refresh do not start a paused provider. Such a start ends after 60 seconds and does not change the
+learned start limit. A message, a refresh, a sign-in, a new key, a CLI update or a switch to off ends it at
+once (`#endAgentStart`), so a program that hangs does not hold an action of the user.
 
 A missing CLI is `not-installed`. On macOS and Linux, with no `OPENBOT_HERMES_PATH`, its row has a
 Download: `HermesInstaller` (`src/main/hermes-installer.ts`) runs the official installer as the
@@ -3092,8 +3113,11 @@ skips their executable version checks. Turning a provider on checks it again.
 the change while an agent uses the provider. New model assignments use the same lock.
 One lock covers the checks and the save of each on/off change. The start of a provider that is turned on
 runs after that lock is free, so a slow start does not hold the switches of the other providers.
-The switch is local IPC only; released Team API adapters stay unchanged. Remote
-clients receive the host's filtered model list.
+The answer to "on" comes after the save, while the provider still starts in the background: a joined
+desktop waits 15 s for an answer, and a start can take 30 s or more. Status events bring the result of the
+start. The start is not in the scope of the runtime, because the stop of the app waits for that scope.
+Admins of a joined server use the same switch through `provider-use-v1`. Remote clients receive the
+host's filtered model list.
 
 ### Provider variables
 

@@ -639,6 +639,57 @@ try {
     return { turns: turns.length, line: continuationLines(agent.id)[0]?.id, shown };
   });
 
+  await check("the finish check reads the routines that list_routines returned", async () => {
+    const agent = await createAgent("Routinelist");
+    const knownKey = `ghp_${"a1B2c3D4e5".repeat(3)}f6G7h8`;
+    const at = "2026-12-27T21:40:00.000Z";
+    const routine = (
+      id: string,
+      name: string,
+      active: boolean,
+      date: string,
+      lastRun: { status: string; at: string } | null,
+    ) => ({
+      id,
+      name,
+      active,
+      timezone: "Europe/Madrid",
+      createdAt: at,
+      updatedAt: at,
+      agentId: agent.id,
+      instructionLength: 5000,
+      lastRun,
+      trigger: {
+        id: `trigger-${id}`,
+        routineId: id,
+        schedule: { kind: "once", date, time: "10:00" },
+        nextRunAt: `${date}T09:00:00.000Z`,
+        createdAt: at,
+        updatedAt: at,
+      },
+    });
+    const result = JSON.stringify({
+      routines: [
+        routine("old", `Old ${knownKey}`, false, "2026-12-30", null),
+        routine("ran", "Price check", false, "2026-12-26", { status: "succeeded", at: "2026-12-26T09:01:00.000Z" }),
+        routine("review", "Ad review", true, "2026-12-30", null),
+      ],
+      webhookRoutines: [],
+    });
+    const before = loggedChecks().length;
+    const listed = { namespace: "openbot", tool: "list_routines", arguments: {}, result };
+    const request = plan({ steps: [], toolSteps: [listed], answer: "The ad review is still scheduled." });
+    await settled(await send(agent.id, `Wait for the ad review. ${request}`));
+    const text = loggedChecks()[before]?.text ?? "";
+    assert.ok(
+      text.includes(
+        'openbot.list_routines → all routines, 3 in total; active, with the next run: "Ad review" 2026-12-30 10:00 (GMT+01:00); paused: "Old [redacted]"; one-time, its time is over: "Price check", last run succeeded, updated 2026-12-26 10:01 (GMT+01:00)',
+      ),
+      text,
+    );
+    return { checks: loggedChecks().length - before };
+  });
+
   await check("local scripts see a request that waits for its next plan turn as queued", async () => {
     const agent = await createAgent("Waitstoscript");
     const { mailbox, service } = current;
@@ -2506,10 +2557,10 @@ try {
         await waitFor(`the lead's turn after wake ${index}`, () => leadTurns(part).length === count && idle());
         return leadTurns(part).at(-1)?.text ?? "";
       };
-      const whileOthersRun = await wakeLead(0, nothingAdded, 1);
-      assert.ok(whileOthersRun.includes("Do not send the same request again while it runs."));
+      await writeFile(`${release}-0`, "");
       await wakeLead(1, partial, 1);
-      const afterLast = await wakeLead(2, nothingAdded, 2);
+      assert.equal(leadTurns(nothingAdded).length, 0, "A wake with nothing new does not wake the lead.");
+      const afterLast = await wakeLead(2, nothingAdded, 1);
       assert.ok(!afterLast.includes("still runs") && afterLast.includes("ask the teammate for the result"));
       for (const { id } of [lead, worker])
         assert.ok(
@@ -2519,6 +2570,140 @@ try {
       return { turns: turnsSince(mark).length };
     },
   );
+
+  await check("a teammate whose background work still runs sends the same answer only once (#42976)", async () => {
+    const placeholder = "No response requested.";
+    const lead = await createAgent("Watchlead");
+    const worker = await createAgent("Watcher");
+    const release = join(root, "repeated-wakes");
+    const early = "The watch runs in the background.";
+    const partial = "The first part passed.";
+    const wakes = [early, placeholder, partial, partial, placeholder, partial];
+    const asked = await send(
+      lead.id,
+      `Ask for the watch. ${plan({
+        steps: [],
+        answer: "I asked Watcher.",
+        calls: [messageTo(worker.id, plan({ steps: [], answer: early, background: release, wakes }))],
+      })}`,
+    );
+    assert.equal(await settled(asked), "completed");
+    const received = () =>
+      chatMessages(lead.id)
+        .filter(({ exchange, text }) => exchange?.direction === "incoming" && text)
+        .map(({ text }) => text);
+    const idle = () => queuesEnded(lead.id, worker.id);
+    await waitFor("the early answer", () => received().length === 1 && idle());
+    const wakesEnded = () =>
+      current.events.filter((event) => event.type === "turn-completed" && event.agentId === worker.id).length;
+    const wake = async (index: number) => {
+      const before = wakesEnded();
+      await writeFile(`${release}-${index}`, "");
+      await waitFor(`the end of wake ${index}`, () => wakesEnded() > before && idle());
+    };
+    for (const index of wakes.keys()) {
+      await wake(index);
+      if (index === wakes.length - 2)
+        assert.deepEqual(received(), [early, partial], "A wake with nothing new sends nothing while the work runs.");
+    }
+    assert.deepEqual(received(), [early, partial, partial], "The last wake always tells the lead.");
+    return { wakes: wakes.length, received: received().length };
+  });
+
+  for (const [name, ending] of [
+    ["Lostidle", "the program stops"],
+    ["Lostbusy", "the program stops during a message"],
+    ["Linkend", "a person writes to the teammate"],
+    ["Asksagain", "the lead asks again"],
+  ] as const)
+    await check(`a lead hears one time after skipped answers when ${ending} (#42976)`, async () => {
+      const lead = await createAgent(`${name}lead`);
+      const worker = await createAgent(`${name}worker`);
+      const release = join(root, `skipped-${name}`);
+      const early = "The long watch runs in the background.";
+      const asked = await send(
+        lead.id,
+        `Ask for the long watch. ${plan({
+          steps: [],
+          answer: "I asked the worker.",
+          calls: [messageTo(worker.id, plan({ steps: [], answer: early, background: release, wakes: [early, early] }))],
+        })}`,
+      );
+      assert.equal(await settled(asked), "completed");
+      const received = () =>
+        chatMessages(lead.id)
+          .filter(({ exchange, text }) => exchange?.direction === "incoming" && text)
+          .map(({ text }) => text);
+      const idle = () => queuesEnded(lead.id, worker.id);
+      await waitFor("the early answer", () => received().length === 1 && idle());
+      const ends = () =>
+        current.events.filter((event) => event.type === "turn-completed" && event.agentId === worker.id).length;
+      const before = ends();
+      await writeFile(`${release}-0`, "");
+      await waitFor("the skipped wake", () => ends() > before && idle());
+      assert.deepEqual(received(), [early], "The skipped wake sends nothing.");
+      if (name === "Linkend") await settled(await send(worker.id, `Hello. ${plan({ steps: [], answer: "Hi." })}`));
+      else if (name === "Asksagain") {
+        const again = messageTo(worker.id, plan({ steps: [], answer: "It still runs." }));
+        await settled(
+          await send(lead.id, `Ask again. ${plan({ steps: [], answer: "I asked again.", calls: [again] })}`),
+        );
+      } else {
+        const resume = join(root, `resume-${name}`);
+        const stopper = await createAgent(`${name}stopper`);
+        const busy =
+          name === "Lostbusy" &&
+          (await send(worker.id, `Work. ${plan({ steps: [], answer: "Worked.", holdUntil: resume })}`));
+        if (busy) await waitFor("the running message", () => current.mailbox.getDelivery(busy)?.delivery.turnId);
+        await settled(await send(stopper.id, `Stop the program. ${plan({ steps: [], exits: true })}`));
+        if (busy) await waitFor("the note before the message ends", () => received().length === 2);
+        await writeFile(resume, "");
+      }
+      await waitFor("the last message", () => received().length === 2 && idle());
+      const last = received()[1] ?? "";
+      assert.equal(last.split("\n")[0], name === "Asksagain" ? "It still runs." : "Status: nothing to add");
+      assert.equal(last.includes("does not send you the later result"), name === "Linkend");
+      return { last: last.split("\n")[1]?.slice(0, 120) ?? last };
+    });
+
+  await check("a later teammate answer ends quietly in a chat of more than 100 messages (#42976)", async () => {
+    const lead = await createAgent("Longlead");
+    const worker = await createAgent("Longworker");
+    const release = join(root, "long-chat");
+    const quiet = plan({ steps: [], noAnswer: true, calls: [{ tool: "routine_no_update", arguments: {} }] });
+    const count = 110;
+    const wakes = [
+      ...Array.from({ length: count }, (_, index) => `Part ${index} passed.`),
+      `All parts passed. ${quiet}`,
+    ];
+    const asked = await send(
+      lead.id,
+      `Ask for the parts. ${plan({
+        steps: [],
+        answer: "I asked Longworker.",
+        calls: [
+          messageTo(
+            worker.id,
+            plan({ steps: [], answer: "The parts run in the background.", background: release, wakes }),
+          ),
+        ],
+      })}`,
+    );
+    assert.equal(await settled(asked), "completed");
+    const idle = () => queuesEnded(lead.id, worker.id);
+    const received = () =>
+      chatMessages(lead.id).filter(({ exchange, text }) => exchange?.direction === "incoming" && text).length;
+    await waitFor("the early answer", () => received() === 1 && idle());
+    for (let index = 0; index < count; index += 1) await writeFile(`${release}-${index}`, "");
+    await waitFor("the parts", () => received() === count + 1 && idle(), 60_000);
+    const tools = loggedEntries<{ method: string; result: unknown }>("toolResult").length;
+    await writeFile(`${release}-${count}`, "");
+    await waitFor("the last answer", () => received() === count + 2 && idle());
+    const results = loggedEntries<{ method: string; result: unknown }>("toolResult").slice(tools);
+    assert.equal(results.length, 1);
+    assert.ok(JSON.stringify(results[0]?.result).includes("quiet"), JSON.stringify(results[0]?.result));
+    return { messages: chatMessages(lead.id).length };
+  });
 
   await check("a started task whose wake answers only the placeholder still ends the teammate's wait", async () => {
     const asker = await createAgent("Asker");

@@ -358,6 +358,8 @@ export const messages = {
     "El plan del proveedor del modelo acepta solo {limit} tokens por minuto. Este mensaje necesita {requested} tokens, porque también contiene las instrucciones y herramientas del agente. Esperar o enviar un mensaje más corto no lo resuelve. Elige otro modelo o un plan mayor en la cuenta del proveedor.",
   "error.provider.opencodeFreeLimit":
     "Los modelos gratuitos de OpenCode alcanzaron su límite de uso. Todos los modelos gratuitos comparten este límite. Para continuar, pega una clave de OpenCode Go en los ajustes de OpenCode o elige un modelo de otro proveedor.",
+  "error.provider.opencodeFreeLimitWithGo":
+    "Los modelos gratuitos de OpenCode alcanzaron su límite de uso. Todos los modelos gratuitos comparten este límite. Tu espacio de trabajo tiene OpenCode Go. Para continuar, elige un modelo de OpenCode Go o un modelo de otro proveedor.",
   "error.provider.opencodeFreeLimitResetMinutes": {
     one: "Los modelos gratuitos de OpenCode alcanzaron su límite de uso compartido. No está vinculado a ninguna cuenta y se restablece en aproximadamente {count} minuto. Para continuar ahora, pega una clave de OpenCode Go en los ajustes de OpenCode o elige un modelo de otro proveedor.",
     other:
@@ -642,6 +644,14 @@ export const messages = {
     "Codex no pudo continuar este chat porque un paso de su historial guardado está incompleto. Tu próximo mensaje irá a una nueva sesión de Codex con el historial del chat. Inténtalo de nuevo.",
   "error.provider.codexRequestRefused":
     "{provider} rechazó la solicitud de este chat y no indicó la causa. Esto puede ocurrir en un chat largo con muchas imágenes. OpenBot inició una nueva sesión de {provider} con el historial del chat. Inténtalo de nuevo.",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider} bloqueó este mensaje por sus reglas de seguridad: {reason} Envía tu solicitud de nuevo con otras palabras. Si {provider} sigue bloqueando tus mensajes, inicia un nuevo chat.",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider} bloqueó este mensaje por sus reglas de seguridad: {reason} Envía tu solicitud de nuevo con otras palabras. Si {provider} sigue bloqueando tus mensajes, usa el chat principal o un nuevo hilo secundario.",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider} bloqueó este mensaje por sus reglas de seguridad: {reason} Envía tu solicitud de nuevo con otras palabras. Si {provider} sigue bloqueando tus mensajes, inicia una nueva conversación en los ajustes del canal.",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider} bloqueó este mensaje por sus reglas de seguridad: {reason} Envía tu solicitud de nuevo con otras palabras. Si {provider} sigue bloqueando tus mensajes, elige otro proveedor para el agente.",
   "error.provider.codexSafetyBlocked":
     "{provider} bloqueó este mensaje por sus reglas de seguridad: {reason} El agente ya no ve este mensaje, así que no detiene tus próximos mensajes. Envía tu solicitud de nuevo con otras palabras.",
   "error.provider.codexSafetyBlockedKept":

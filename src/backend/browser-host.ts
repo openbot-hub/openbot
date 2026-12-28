@@ -76,8 +76,10 @@ import {
   type BrowserViewportInput,
   LEAVE_REFUSED_NOTE,
   NAVIGATION_REFUSED,
+  SECURE_ENTRY_TIMEOUT_MS,
   SNAPSHOT_NAVIGATED_MESSAGE,
   type SnapshotReadResult,
+  SUBMIT_BUTTON_WAIT_MS,
 } from "./browser-cdp";
 import { CardValueScrub } from "./browser-cdp-snapshot";
 import { refuseCookieBanners, stopCookieBanners } from "./browser-consent";
@@ -90,11 +92,14 @@ import {
   browserFailure,
   browserSync,
   pageLoadFailure,
+  SUBMIT_BUTTON_NOT_READY,
+  secureInputFailure,
 } from "./browser-effects";
 import { BrowserElementNotePicker } from "./browser-element-notes";
 import {
   type BrowserHostTab,
   type BrowserPreviewPage,
+  currentPageWithoutQuery,
   currentTabUrl,
   hasHistoryEntry,
   type KeepQueueBlocked,
@@ -479,6 +484,13 @@ const BROWSER_WEB_PREFERENCES = {
 
 const SHOWS_VIEWS_IN_BACKGROUND = process.platform === "linux";
 const SECURE_SUBMIT_ALERT_LIMIT = 3;
+const NEW_DOCUMENT_WAIT_MS = 5_000;
+
+function newDocumentWaitMs(error: BrowserOperationError, sinceTypedMs: number): number {
+  if (secureInputFailure(error)?.reason !== SUBMIT_BUTTON_NOT_READY) return NEW_DOCUMENT_WAIT_MS;
+  return Math.min(NEW_DOCUMENT_WAIT_MS, Math.max(0, SUBMIT_BUTTON_WAIT_MS - sinceTypedMs));
+}
+
 const PAGE_ALERT_ACCEPTED = "The page showed an alert. OpenBot pressed OK so the app stays usable. Alert text: ";
 const PAGE_PROMPT_REFUSED_MARKER = "openbot:page-prompt-refused";
 const ELECTRON_PROMPT_ERROR = "prompt() is not supported.";
@@ -487,10 +499,14 @@ const PAGE_PROMPT_CANCELED =
 const PAGE_PROMPT_FAILED =
   "The page asked for text in a prompt() pop-up. The OpenBot browser cannot show this pop-up, so the page did not get the text and its action did not finish. Do not try this action again. Tell the user to do this step in their own browser.";
 
-function alertTextWithoutSecrets(alerts: readonly string[], secrets: readonly string[]): string | undefined {
+function alertTextWithoutSecrets(
+  alerts: readonly string[],
+  secrets: readonly string[],
+  anyCase: boolean,
+): string | undefined {
   if (alerts.length === 0) return undefined;
   const scrub = new CardValueScrub();
-  for (const value of secrets) scrub.addDocumentSecret(value, false);
+  for (const value of secrets) scrub.addDocumentSecret(value, false, anyCase);
   return alerts.map((text) => scrub.text(text)).join("\n");
 }
 
@@ -635,7 +651,8 @@ function cookieUrl(cookie: Electron.Cookie, host: string): string {
   return `${cookie.secure ? "https" : "http"}://${host}${cookie.path ?? "/"}`;
 }
 
-function urlCarriesSecret(url: string, secret: string): boolean {
+function urlCarriesSecret(url: string, secret: string, anyCase = false): boolean {
+  if (anyCase) return urlCarriesSecret(url.toLowerCase(), secret.toLowerCase());
   if (url.includes(secret)) return true;
   try {
     if (decodeURIComponent(url.replaceAll("+", " ")).includes(secret)) return true;
@@ -1465,6 +1482,10 @@ export class BrowserHost {
     return () => this.#siteVisitListeners.delete(listener);
   }
 
+  activeDownloadCount(): number {
+    return this.#activeDownloads;
+  }
+
   getControlState(): BrowserControlState {
     return this.#controls.state();
   }
@@ -2175,6 +2196,7 @@ export class BrowserHost {
   ): Effect.fn.Return<boolean, BrowserOperationError> {
     const tab = this.#tabs.get(tabId);
     if (!tab) return yield* browserFailure(new Error(sourceText("error.backend.browserTabNotFound")));
+    tab.takeoverStartPage = currentPageWithoutQuery(tab);
     const reloaded = yield* this.#leaveSilentPage(tabId);
     if (reloaded) yield* this.#reloadPage(tabId).pipe(Effect.timeoutOption(CRASH_RELOAD_TIMEOUT_MS), Effect.ignore);
     if (this.#tabs.get(tabId) !== tab || tab.closing)
@@ -2519,7 +2541,12 @@ export class BrowserHost {
         this.#agentCodeReaches(tab, [url.origin]) ||
         (yield* this.#agentCodeCanRead(tab, [fieldOrigin], entry.servedByWorker));
       return {
-        request: { method: args.method, origin: fieldOrigin, digits: args.method === "password" ? 6 : args.digits },
+        request: {
+          method: args.method,
+          origin: fieldOrigin,
+          digits: args.method === "password" ? 6 : args.digits,
+          ...(args.method === "otp" ? { letters: true as const } : {}),
+        },
         agentScriptedOrigin,
         agentScriptTabs: agentScriptedOrigin ? this.#agentScriptTabs(params, tab, [url.origin, fieldOrigin]) : [],
         vaultFillable:
@@ -2547,8 +2574,10 @@ export class BrowserHost {
             yield* browserSync(requireIsolated);
             const length = vault && codeFields === 1 ? "4,12" : args.digits;
             const digits = new RegExp(`^[0-9]{${length}}$`, "u");
+            if (args.method === "otp" && !new RegExp(`^[0-9A-Za-z]{${length}}$`, "u").test(secret))
+              return yield* browserFailure(new Error(sourceText("error.backend.authCodeRequired")));
             if (
-              (args.method !== "password" && !digits.test(secret)) ||
+              (args.method === "authenticator" && !digits.test(secret)) ||
               (withCode && (!vault || code === undefined || !digits.test(code)))
             )
               return yield* browserFailure(new Error(sourceText("error.backend.authDigitsRequired")));
@@ -2562,7 +2591,8 @@ export class BrowserHost {
                   : [secret, ...(filledCode === undefined ? [] : spread(filledCode, codeFields))];
             const secrets = filledCode === undefined ? [secret] : [secret, filledCode];
             const keepPassword = args.method === "password" && entry.keepsPassword;
-            for (const value of secrets) entry.hide(value, false);
+            const anyCase = args.method === "otp";
+            for (const value of secrets) entry.hide(value, false, anyCase);
             protection.submitted = true;
             this.#invalidateViews(tab);
             protection.running = true;
@@ -2573,37 +2603,38 @@ export class BrowserHost {
             let stayed = false;
             let codeCleared = false;
             let stopWaiting = () => {};
-            let valuesTyped = false;
+            let valuesTypedAt: number | undefined;
             let movedInPage = false;
             const contents = tab.contents;
             const addressBefore = contents.getURL();
             const blockLeak = (event: { url: string; isMainFrame: boolean; preventDefault: () => void }) => {
               const address = this.#addressOpenToOthers(tab, event);
-              if (!secrets.some((value) => urlCarriesSecret(address, value))) return;
+              if (!secrets.some((value) => urlCarriesSecret(address, value, anyCase))) return;
               leaked = true;
               event.preventDefault();
               stopWaiting();
             };
-            const waitForNewDocument = Effect.callback<void>((resume) => {
-              const cleanup = () => {
-                clearTimeout(timer);
-                stopWaiting = () => {};
-                contents.off("did-navigate", finish);
-                contents.off("destroyed", finish);
-              };
-              const finish = () => {
-                cleanup();
-                resume(Effect.void);
-              };
-              const timer = setTimeout(() => {
-                stayed = true;
-                finish();
-              }, 5_000);
-              stopWaiting = finish;
-              contents.once("did-navigate", finish);
-              contents.once("destroyed", finish);
-              return Effect.sync(cleanup);
-            });
+            const waitForNewDocument = (waitMs = NEW_DOCUMENT_WAIT_MS) =>
+              Effect.callback<void>((resume) => {
+                const cleanup = () => {
+                  clearTimeout(timer);
+                  stopWaiting = () => {};
+                  contents.off("did-navigate", finish);
+                  contents.off("destroyed", finish);
+                };
+                const finish = () => {
+                  cleanup();
+                  resume(Effect.void);
+                };
+                const timer = setTimeout(() => {
+                  stayed = true;
+                  finish();
+                }, waitMs);
+                stopWaiting = finish;
+                contents.once("did-navigate", finish);
+                contents.once("destroyed", finish);
+                return Effect.sync(cleanup);
+              });
             const blockFrameRedirectLeak = (event: ElectronEvent<WebContentsWillRedirectEventParams>) => {
               if (!event.isMainFrame) blockLeak(event);
             };
@@ -2616,8 +2647,12 @@ export class BrowserHost {
                 args.tabId,
                 (_tab, keepQueueBlocked) =>
                   Effect.gen({ self: this }, function* () {
-                    const requirePageMovedOn = Effect.fnUntraced(function* (error: BrowserOperationError) {
-                      if (!protection.replaced && !leaked && !contents.isDestroyed()) yield* waitForNewDocument;
+                    const requirePageMovedOn = Effect.fnUntraced(function* (
+                      error: BrowserOperationError,
+                      typedAt: number,
+                    ) {
+                      if (!protection.replaced && !leaked && !contents.isDestroyed())
+                        yield* waitForNewDocument(newDocumentWaitMs(error, Date.now() - typedAt));
                       if (protection.replaced && !leaked) return;
                       if (leaked || contents.isDestroyed() || contents.getURL() === addressBefore) return yield* error;
                       movedInPage = yield* boundEngineOperation(
@@ -2631,24 +2666,29 @@ export class BrowserHost {
                     });
                     yield* boundEngineOperation(
                       tab,
-                      entry.enter(values, vault, () => {
-                        valuesTyped = true;
+                      entry.enter(values, vault, args.method !== "password" || withCode, () => {
+                        valuesTypedAt ??= Date.now();
                       }),
-                      10_000,
+                      SECURE_ENTRY_TIMEOUT_MS,
                       "Authentication submission timed out.",
                       keepQueueBlocked,
-                    ).pipe(Effect.catch((error) => (valuesTyped ? requirePageMovedOn(error) : Effect.fail(error))));
-                    if (!protection.replaced && !leaked && !movedInPage) yield* waitForNewDocument;
+                    ).pipe(
+                      Effect.catch((error) =>
+                        valuesTypedAt === undefined ? Effect.fail(error) : requirePageMovedOn(error, valuesTypedAt),
+                      ),
+                    );
+                    if (!protection.replaced && !leaked && !movedInPage) yield* waitForNewDocument();
                     if (!protection.replaced) {
                       const cleared = yield* boundEngineOperation(
                         tab,
-                        entry.clear(secrets, keepPassword),
+                        entry.clear(secrets, keepPassword, anyCase),
                         10_000,
                         "Authentication field cleanup timed out.",
                         keepQueueBlocked,
                       ).pipe(Effect.catch(() => Effect.succeed(false)));
                       if (!protection.replaced && (cleared || !leaked)) {
-                        for (const value of secrets) entry.hide(value, !cleared || (keepPassword && value === secret));
+                        for (const value of secrets)
+                          entry.hide(value, !cleared || (keepPassword && value === secret), anyCase);
                         kept = true;
                         shown = !cleared;
                         codeCleared = cleared && (args.method !== "password" || withCode);
@@ -2672,7 +2712,7 @@ export class BrowserHost {
                   contents.off("will-frame-navigate", blockLeak);
                   contents.off("will-redirect", blockFrameRedirectLeak);
                   protection.running = false;
-                  pageAlert = alertTextWithoutSecrets(protection.pageAlerts, secrets);
+                  pageAlert = alertTextWithoutSecrets(protection.pageAlerts, secrets, anyCase);
                   tab.diagnostics.clearDiagnostics();
                   if (protection.replaced) {
                     tab.contents.navigationHistory.clear();
@@ -2947,6 +2987,11 @@ export class BrowserHost {
 
   takeoverSignInArrived(tabId: string): boolean {
     return this.#takeoverSignInTabIds.has(tabId);
+  }
+
+  takeoverMoved(tabId: string): boolean {
+    const tab = this.#liveTab(tabId);
+    return tab?.takeoverStartPage !== undefined && currentPageWithoutQuery(tab) !== tab.takeoverStartPage;
   }
 
   takeoverRecovery(tabId: string): Effect.Effect<boolean> | undefined {
@@ -5308,7 +5353,6 @@ export class BrowserHost {
     contents.on("did-start-loading", () => this.#emitPageChange());
     contents.on("dom-ready", () => {
       watchUserEdits(contents);
-      void contents.insertCSS(":where(html) { scrollbar-gutter: stable; }").catch(() => undefined);
       if (this.#agentRunsTab(tab)) refuseCookieBanners(contents);
       if (this.#tabs.get(tab.id) === tab) this.#elementNotes.pageLoaded(tab);
     });

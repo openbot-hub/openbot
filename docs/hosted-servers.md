@@ -287,6 +287,18 @@ when a server is idle or boat stops a sandbox; and `error` and `deleted`. The Wo
    runs with no payment. A cancel at the period end (`cancel_at_period_end` or `cancel_at`)
    shows the end date and keeps the server running until then.
 
+   Failed payment emails. The Worker emails the owner when a renewal payment fails, for a server
+   plan with or without added storage, a configured server, a custom server offer and a license. It
+   sends one more email 5 days after the failure and a last one after 11 days. The 14-day Smart Retries
+   default of Stripe is the reason for these times: check them when you change the retry setting. The Stripe webhook
+   stores one row for each subscription in `billing_payment_reminders`, and the check that runs each
+   minute sends the emails (`payment-reminders.ts`). Before each send, the Worker reads the
+   subscription from Stripe again. It sends nothing after a payment, a cancel or the end of the
+   subscription. A failed first payment makes no row. The first email of a license still comes from
+   the webhook. The desktop app and the web app show the owner a notice while the payment is past due
+   (`GET /v1/me/billing/payment-due`). `bun run test:payment-reminder` checks this with a fake Stripe
+   and a local mail relay.
+
    Refunds and disputes. A refund alone (`refund.created` or `refund.updated` with `succeeded`) changes
    no plan, so an operator can give back part of a payment and keep the server. To end a plan with a
    refund, the operator cancels the subscription now in the Stripe Dashboard and refunds the payment,
@@ -649,7 +661,7 @@ On a server, root runs `openbot-hosted-update`:
    all hosting files, installs the packages in the `packages.txt` and `optional-packages.txt` of
    that release, and copies it to `/opt/OpenBot/staged`. The packages install with `--no-remove`.
    A package of `optional-packages.txt` is skipped when a command with its name already exists,
-   or when it needs a removal. `stage` runs the installed
+   when it needs a removal, or when its download or install fails. `stage` runs the installed
    script with the list of the new release, so a package that conflicts with a host package must
    not be in `packages.txt`: an older script would remove the host package or stop.
    `staged.ready` comes after the last file. OpenBot keeps running. The download and unpack use

@@ -531,6 +531,8 @@ export const messages = {
   "mobile.server.library.fileType": "Dateityp",
   "mobile.server.library.emptyTitle": "Noch keine Dateien",
   "mobile.server.library.emptyBody": "Hier erscheinen deine Anhänge und Dateien, die Agenten erstellen.",
+  "mobile.server.library.leftOut":
+    "Einige Dateien werden nicht angezeigt. Die Bibliothek zeigt bis zu {limit} Dateien.",
   "mobile.server.library.noMatches": "Keine passenden Dateien",
   "mobile.server.library.showInChat": "Im Chat anzeigen",
   "mobile.server.library.share": "Teilen",

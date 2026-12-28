@@ -86,6 +86,31 @@ words and redaction marks as `•••`. A reply that is only an HTML page or o
 shows the page title, else its headings, else its visible text, without styles and scripts
 (`replyPreview`); secrets are redacted after this step. The Live Activity shows the same lead, without this HTML step. Otherwise it is the fixed desktop text, such as "Finished working.".
 
+A question, an approval, a browser takeover or a provider sign-in that still waits gets a reminder after
+15 minutes and one last reminder after 4 hours (`RequestReminders` in
+`packages/team-client/src/request-reminders.ts`). The first step covers a user who missed the
+notification, and the last step covers a user who was away for some hours. A request never gets more
+than two reminders. The reminder uses the text, preview, redaction, levels and mutes of the first
+notification, and replaces it. Requests of one server that are due within 10 minutes share one
+notification. A step also counts when nothing shows, because the app has focus or the agent is muted,
+so an old request does not notify when the mute ends. The clock check runs each minute. After a gap of
+more than 3 minutes (sleep) it waits 2 minutes, so an answer from another device can come first, and
+then sends one reminder for all missed steps. An answer, a cancelled turn or a new runtime snapshot
+without the request closes the reminder.
+
+- The desktop app shows reminders for this computer and for its joined servers
+  (`src/main/request-reminder-service.ts`). A host sends the reminder of its own requests to the
+  registered phones through `PushNotificationService`, with the same away rules and no change on the
+  wire. A Live Activity that shows the request does not replace a reminder.
+- Requests of this computer end with the process, so nothing is saved for them. For joined servers,
+  `openbot-request-reminders-v1.json` keeps the request key, the time and the number of sent steps, not
+  the text, so a restart sends no reminder again. Entries older than 7 days are dropped.
+- The web client runs the same class (`web-request-reminders.ts`) while a tab is open. It keeps the same
+  values in `localStorage` for each account, and one tab claims each step, so two tabs show one
+  reminder. Sign-out deletes them.
+- An app sign-in (MCP) has no event for its end, so it gets no reminder. A provider sign-in gets one on
+  the phone only, as its first notification does.
+
 Channels are an exception. The desktop and the web client notify an agent reply in a channel from
 the channel list (`channelReplyNotifications`), because the channel service consumes the
 `turn-completed` event of a channel thread. On a host with `channel-attention-v1`, each summary names
@@ -446,8 +471,12 @@ task continues only when no root task is stopped. When the message has a recipie
 own stopped (or else failed) task continues first. Older open work does not block it, and a member
 that still works stays as it is. A resumed task keeps its instruction; the dispatch and the packet
 add the new message as a follow-up line. A child task gets the follow-up only when the message
-replies to that task, because a new child task has the request of its parent. A request that needs routing in a channel with no lead stops with the reason
-`channelLeadRequired`. A save that sets a new lead queues these requests again, and the lead routes
+replies to that task, because a new child task has the request of its parent. In a channel with no lead, a request with
+no opening address goes to each member that it mentions anywhere in the text (a tag, a typed "@Name" or `@everyone`), except a member
+that the person cannot chat with (`#assignWithoutLead`). It adds no dispatch message. In a channel with a lead, the lead routes such a
+request, because a later mention can only talk about a member. A request in a channel with no lead that mentions nobody stops with the reason
+`channelLeadRequired`. **Continue** on a stopped request reads its mentions again,
+and a follow-up that mentions a member gives the stopped request to that member. A save that sets a new lead queues these requests again, and the lead routes
 them. A lead change does not move a task that already has an owner. The member packet names the lead
 (`leadAgentId`).
 
@@ -495,7 +524,7 @@ the sending agent as a member author with the id `agent:<agentId>`. The assignme
 from it starts with "Request from OpenBot teammate <name> (<agentId>)" (`assignmentText`), so the
 member does not read the agent's words as the user's. A follow-up under that line names its
 sender, such as "Follow-up from the user". Routing is the same as for a person's request: each named recipient and each opening @mention gets a root task, and with none the
-lead routes it. A channel without a lead refuses a request that names nobody
+lead routes it. A channel without a lead gives the request to each member that it mentions anywhere, and refuses a request that names nobody
 (`channelLeadRequired`). The command does not go through `parseChannelCommand`, so no client can
 post as an agent. The tool call id gives the operation id, so a retried call posts no second
 message. Inside a channel task, `send_to_channel` is refused; use `channel_assign` or
@@ -907,6 +936,13 @@ refused erases nothing, and no thread can be made while the channel is deleted.
   generation slot of `ProfileClients`. A packet starts it also then, with the budget of its agent,
   and with that agent when the channel has no lead. A deleted channel stops the summary. It uses the member's
   reasoning effort only on the member's own model.
+- A failed background summary saves nothing, so the next one sends the same messages again. The channel
+  thus waits 1 minute after the first failure, 5 minutes after the second and 15 minutes after each later
+  one (`summaryPauseMs`, #43181). The pause is in memory, for each channel and each agent that
+  summarizes it: a channel with no lead uses the agent of the packet. It ends early when that agent or
+  its provider, account or model changes, when the saved summary changes, and at a restart. A summary
+  that is saved starts the count again; a check with nothing to summarize does not. Turns never wait
+  for it. The log line "A background channel summary failed." gives the chain of causes, with the provider's own error and secrets masked.
 - The log line "A channel packet was prepared." gives the size of each part (`packetParts`,
   `deltaParts`): assignment, memories, summary, referenced messages, transcript, and the count of
   kept and left-out messages. `otherCharacters` is the rest: the rules and the JSON facts. It never

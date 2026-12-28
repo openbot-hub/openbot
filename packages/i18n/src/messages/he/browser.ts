@@ -97,6 +97,7 @@ export const messages = {
   "browser.secret.submitOnce": "שליחה חד-פעמית אל {origin}",
   "browser.secret.notAddedToChat": "הערך הזה לא מתווסף לצ'אט.",
   "browser.secret.codeLength": "קוד בן {digits} ספרות",
+  "browser.secret.codeCharacters": "קוד בן {digits} תווים",
   "browser.secret.password": "סיסמה",
   "browser.secret.saveToVaultOn": "שמירה בכספת ב-{server}",
   "browser.secret.saveToVaultLocal": "שמירה בכספת במחשב הזה",

@@ -535,6 +535,7 @@ export const messages = {
   "mobile.server.library.fileType": "Tipo di file",
   "mobile.server.library.emptyTitle": "Ancora nessun file",
   "mobile.server.library.emptyBody": "I file che alleghi e quelli creati dagli agenti compaiono qui.",
+  "mobile.server.library.leftOut": "Alcuni file non sono visualizzati. La libreria mostra fino a {limit} file.",
   "mobile.server.library.noMatches": "Nessun file corrispondente",
   "mobile.server.library.showInChat": "Mostra nella chat",
   "mobile.server.library.share": "Condividi",

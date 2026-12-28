@@ -17,25 +17,39 @@ const LONG_ANSWER = `DONE ${"x".repeat(6100)}`;
 const report: { passed: boolean; steps: E2eStep[] } = { passed: false, steps: [] };
 const step = makeStep(report.steps);
 
-const { root, database, store, mailbox, conversation, threads, answers, reportWork, tasks } =
-  await taskTestBench("openbot-task-report-files-");
+let routineReportThread: string | null = null;
+const { root, database, store, mailbox, conversation, threads, answers, reportWork, tasks } = await taskTestBench(
+  "openbot-task-report-files-",
+  { routineReportThread: (_agentId, _deliveryId, runThreadId) => routineReportThread ?? runThreadId },
+);
 
 let call = 0;
 
-async function startTask(agentId: string, mainThread: string, title: string) {
+async function startTask(
+  agentId: string,
+  mainThread: string,
+  title: string,
+  routineRun?: { taskId: string; turnId: string },
+) {
   call += 1;
   const value = toolValue(
     await runCauseEffect(
       tasks.handleTool(
         {
           threadId: mainThread,
-          turnId: `main-turn-${call}`,
+          turnId: routineRun?.turnId ?? `main-turn-${call}`,
           callId: `call-${call}`,
           namespace: "openbot",
           tool: "start_task",
           arguments: { title, brief: `${title}: attach the files.` },
         },
-        { agentId, inExecutionThread: false, laneTaskId: null, requesterIds: [], requestedModel: () => null },
+        {
+          agentId,
+          inExecutionThread: false,
+          laneTaskId: routineRun?.taskId ?? null,
+          requesterIds: [],
+          requestedModel: () => null,
+        },
       ),
     ),
   );
@@ -273,6 +287,57 @@ try {
       .map((entry) => entry.text);
     assert.deepEqual(noted, [], "The note leaves out an answer that its report gives to the agent.");
     return outcomes;
+  });
+
+  await step("Files of a task that a routine run started go to the place where the run reports", async () => {
+    const routineThread = tasks.routineThread(agent.id, "routine-files", "Files");
+    assert.ok(routineThread, "The routine has a thread.");
+    const run = await runCauseEffect(
+      mailbox.enqueue({
+        sender: {
+          kind: "routine",
+          routineId: "routine-files",
+          runId: "run-files",
+          routineName: "Files",
+          scheduledFor: new Date().toISOString(),
+        },
+        taskId: routineThread.taskId,
+        recipientAgentIds: [agent.id],
+        text: "Make the files.",
+        idempotencyKey: "routine-run-files",
+      }),
+    );
+    const delivery = run.deliveries[0];
+    assert.ok(delivery);
+    await runCauseEffect(mailbox.markStarting(delivery.id));
+    await runCauseEffect(mailbox.markRunning(delivery.id, "routine-files-turn"));
+    const filesFor = async (label: string, reportThread: string | null) => {
+      routineReportThread = reportThread;
+      const started = await startTask(agent.id, mainThread, label, {
+        taskId: routineThread.taskId,
+        turnId: "routine-files-turn",
+      });
+      await attachInTask(agent.id, started.threadId, `${label}-turn`, [2], label);
+      await finishTask(agent.id, started, `${label}-turn`);
+      return {
+        mainChat: mainChatFiles(agent.id, mainThread, label).length,
+        routineThread: mainChatFiles(agent.id, routineThread.threadId, label).length,
+        note: noteFor(started.taskId, `${label}-turn`),
+        noteAgain: () => noteFor(started.taskId, `${label}-turn`),
+      };
+    };
+    const { noteAgain: threadNote, ...reportsInThread } = await filesFor("routine-thread", null);
+    const { noteAgain: chatNote, ...reportsInChat } = await filesFor("routine-chat", mainThread);
+    assert.deepEqual(reportsInThread, { mainChat: 0, routineThread: 2, note: true });
+    assert.deepEqual(reportsInChat, { mainChat: 2, routineThread: 0, note: true });
+    await runCauseEffect(mailbox.returnTaskAnswers(agent.id, routineThread.taskId));
+    const movedNotes = { reportsInThread: threadNote(), reportsInChat: chatNote() };
+    assert.deepEqual(
+      movedNotes,
+      { reportsInThread: false, reportsInChat: true },
+      "A report that moves to the main chat has the note only when the main chat has the files.",
+    );
+    return { reportsInThread, reportsInChat, movedNotes };
   });
 
   report.passed = true;

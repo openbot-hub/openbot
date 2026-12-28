@@ -24,6 +24,7 @@ import { createVoiceStore, type VoiceStoreDeps } from "../conversation/stores/vo
 import { announceLostRecording, type VoiceStop, voiceStopText } from "../conversation/voice-status";
 import { createServerResponseStyle } from "../servers/server-personality";
 import { useServers } from "../servers/servers-context";
+import { reportUnsavedVoice } from "../updates/unsaved-work";
 import { TasksView, type TasksVoiceAdapter, type TasksVoiceControls } from "./TasksView";
 import { desktopTasksSource } from "./tasks-port";
 
@@ -119,6 +120,7 @@ function createTasksVoice(controls: TasksVoiceControls): TasksVoiceAdapter {
   const [liveText, setLiveText] = createSignal("");
   const [modelProgress, setModelProgress] = createSignal<number | null>(null);
   const [stopNotice, setStopNotice] = createSignal<VoiceStop | null>(null);
+  reportUnsavedVoice(() => phase() !== "idle");
   let mounted = true;
   const target = () => ({ agentId: VOICE_TARGET_AGENT_ID, serverId: controls.serverId() });
   const key = () => composerDraftKey(target());

@@ -27,6 +27,7 @@ import { parseRecord } from "@openbot/contracts/json-value";
 import { isOutlookMcpUrl } from "@openbot/contracts/outlook-mcp";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
+import { createOpenBotLogger } from "@openbot/logging";
 import crossSpawn from "cross-spawn";
 import { Effect, Exit, Result, Schema, Scope, Semaphore } from "effect";
 import { z } from "zod";
@@ -62,6 +63,8 @@ import { redactMcpSecrets, redactMcpValues } from "./mcp-redaction";
 import { forgetLearnedServers } from "./mcp-stdio-lists";
 import { withMicrosoftGraphMcpFetch } from "./microsoft-graph-mcp";
 import { UNTRUSTED_CERTIFICATE_CODES } from "./tls-certificate-errors";
+
+const logger = createOpenBotLogger("mcp-probe");
 
 const MCP_PROBE_TIMEOUT_MS = 30_000;
 
@@ -947,7 +950,7 @@ class TailedStdioTransport implements Transport {
 
 export type McpToolRule = (name: string, inputSchema: unknown) => "unsupported_schema" | "unsupported_tool_name" | null;
 
-export interface UnsupportedMcpTool {
+interface UnsupportedMcpTool {
   reason: NonNullable<ReturnType<McpToolRule>>;
   detail: string;
 }
@@ -998,7 +1001,7 @@ const countToolsEffect = Effect.fnUntraced(function* (client: ProbeClient, check
   for (;;) {
     const page = yield* probeIo((signal) =>
       client.listTools(cursor === undefined ? undefined : { cursor }, { signal }),
-    );
+    ).pipe(Effect.mapError(unreadableToolList));
     for (const tool of page.tools) {
       if (names.length < MCP_PROBE_TOOL_NAMES) names.push(tool.name.slice(0, MCP_PROBE_TOOL_NAME_LENGTH));
       toolDigests.push(sha256(sortedKeysJson([tool.name, tool.description ?? null, tool.inputSchema ?? null])));
@@ -1265,6 +1268,20 @@ function unreadableInitialize(failure: McpProbeFailure, transport: Pick<Transpor
     : failure;
 }
 
+class McpToolListUnreadable extends Error {
+  constructor() {
+    super("The server answered tools/list with a result that is not a tool list.");
+  }
+}
+
+function unreadableToolList(failure: McpProbeFailure): McpProbeFailure {
+  if (!(failure.cause instanceof z.core.$ZodError)) return failure;
+  logger.warn("An MCP server gave no tool list that OpenBot can read.", {
+    message: failure.cause.message.slice(0, 500),
+  });
+  return new McpProbeFailure({ cause: new McpToolListUnreadable() });
+}
+
 class McpServerExit extends Error {
   constructor(
     readonly output: string,
@@ -1337,6 +1354,7 @@ function describeMcpErrorText(error: unknown, config: McpServerConfig, host: str
     return hasMcpCredentialHeader(config)
       ? sourceText("error.backend.mcpServerKeyNotAccepted")
       : sourceText("error.backend.mcpServerIncompatible");
+  if (error instanceof McpToolListUnreadable) return sourceText("error.backend.mcpServerNoToolList");
   const message = error instanceof Error ? error.message : String(error);
   if (message.includes("ENOENT")) return sourceText("error.backend.mcpCommandNotFound", { command: config.command });
   return redactMcpSecrets(message, config);

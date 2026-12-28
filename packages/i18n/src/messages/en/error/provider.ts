@@ -342,6 +342,8 @@ export const messages = defineMessages("error.provider", {
     "The model provider's plan accepts only {limit} tokens per minute. This message needs {requested} tokens, because it also contains the agent's instructions and tools. Waiting or a shorter message does not help. Choose another model, or a larger plan in the provider account.",
   "error.provider.opencodeFreeLimit":
     "The free OpenCode models reached their usage limit. All free models share this limit. To continue, paste an OpenCode Go key in the OpenCode settings, or choose a model from another provider.",
+  "error.provider.opencodeFreeLimitWithGo":
+    "The free OpenCode models reached their usage limit. All free models share this limit. Your workspace has OpenCode Go. To continue, choose an OpenCode Go model or a model from another provider.",
   "error.provider.opencodeFreeLimitResetMinutes": {
     one: "The free OpenCode models reached their usage limit. All free models share this limit, and it is not tied to an account. It resets in about {count} minute. To continue now, paste an OpenCode Go key in the OpenCode settings, or choose a model from another provider.",
     other:
@@ -622,6 +624,14 @@ export const messages = defineMessages("error.provider", {
     "Codex could not continue this chat, because a step in its saved history is not complete. Your next message goes to a new Codex session with the chat history. Try again.",
   "error.provider.codexRequestRefused":
     "{provider} refused the request for this chat and did not give the cause. This can occur in a long chat with many images. OpenBot started a new {provider} session with the chat history. Try again.",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider} blocked this message because of its safety rules: {reason} Send your request again with different words. If {provider} keeps blocking your messages, start a new chat.",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider} blocked this message because of its safety rules: {reason} Send your request again with different words. If {provider} keeps blocking your messages, use the main chat or a new side thread.",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider} blocked this message because of its safety rules: {reason} Send your request again with different words. If {provider} keeps blocking your messages, start a new conversation in the channel settings.",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider} blocked this message because of its safety rules: {reason} Send your request again with different words. If {provider} keeps blocking your messages, choose another provider for the agent.",
   "error.provider.codexSafetyBlocked":
     "{provider} blocked this message because of its safety rules: {reason} The agent does not see this message now, so it does not stop your next messages. Send your request again with different words.",
   "error.provider.codexSafetyBlockedKept":

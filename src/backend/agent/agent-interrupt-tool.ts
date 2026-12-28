@@ -165,19 +165,11 @@ export class AgentInterruptTool {
   }
 
   #cancelQueuedFrom(agentId: string, callerAgentId: string): number {
-    const deliveryIds = this.#mailbox
-      .listQueue(agentId)
-      .deliveries.filter(
-        (delivery) =>
-          delivery.status === "queued" &&
-          delivery.sender.kind === "agent" &&
-          delivery.sender.agentId === callerAgentId &&
-          !(delivery.replyToMessageId && delivery.expectsReply === false),
-      )
-      .map((delivery) => delivery.id);
+    const deliveryIds = this.#mailbox.queuedRequestIdsFrom(agentId, callerAgentId);
     try {
       for (const deliveryId of deliveryIds) {
         this.#mailbox.cancelNow(agentId, deliveryId);
+        Effect.runFork(this.#drain.withdrawLimitWaitNotes(deliveryId, agentId));
         Effect.runFork(this.#drain.relayHeldAnswers(deliveryId));
       }
     } finally {

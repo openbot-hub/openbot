@@ -31,6 +31,7 @@ import type {
   ImageGenerationInfo,
   QueueDelivery,
   RoutineConversationEventAction,
+  RoutinePausedNotice,
   RoutineRunStatus,
   SkillConversationEvent,
   SkillSuggestionEvent,
@@ -65,6 +66,7 @@ import {
   replacedConversationPlans,
   routineCardMessageId,
   routineConversationEvent,
+  routinePausedNotice,
   routineRunConversationEvent,
   SETTING_LINK_ITEM_TYPE_PREFIX,
   settingLinkEvent,
@@ -113,7 +115,10 @@ export type ChatNoticeKind =
   | "instructions-change"
   | "feedback-request"
   | "feedback-sent"
-  | "feedback-withdrawn";
+  | "feedback-withdrawn"
+  | "routine-paused";
+
+export type RoutineFixTarget = Pick<RoutinePausedNotice, "action" | "routineId">;
 
 interface RoutineQuietAnswer {
   id: string;
@@ -181,6 +186,7 @@ export type ChatMessage =
       url?: string;
       problem?: true;
       provider?: AgentProviderId;
+      routine?: RoutineFixTarget;
     }
   | {
       id: string;
@@ -730,7 +736,13 @@ function projectSiteEvent(
   }));
 }
 
-type NoticeKind = { notice: ChatNoticeKind; url?: string; problem?: true; provider?: AgentProviderId };
+type NoticeKind = {
+  notice: ChatNoticeKind;
+  url?: string;
+  problem?: true;
+  provider?: AgentProviderId;
+  routine?: RoutineFixTarget;
+};
 
 const RECOVERED_MODEL_SWITCHES: ReadonlySet<string> = new Set(["usage-limit-ended", "provider-error-ended"]);
 
@@ -746,6 +758,14 @@ function noticeKind(message: ConversationMessage): NoticeKind | null {
   if (isPlanContinuationMarker(message)) return { notice: "plan-continuation" };
   const signInProvider = signInFailureProvider(message);
   if (signInProvider) return { notice: "sign-in-failure", problem: true, provider: signInProvider };
+  const paused = routinePausedNotice(message);
+  if (paused)
+    return {
+      notice: "routine-paused",
+      problem: true,
+      ...(paused.provider ? { provider: paused.provider } : {}),
+      routine: { action: paused.action, routineId: paused.routineId },
+    };
   if (message.author === "system" && message.itemType === AGENT_INSTRUCTIONS_CHANGE_ITEM_TYPE)
     return { notice: "instructions-change" };
   if (feedbackRequest(message)) return { notice: "feedback-request" };
@@ -774,6 +794,7 @@ function projectNotice(message: ConversationMessage): ChatMessage | "hidden" | n
     ...(kind.url ? { url: kind.url } : {}),
     ...(kind.problem ? { problem: true as const } : {}),
     ...(kind.provider ? { provider: kind.provider } : {}),
+    ...(kind.routine ? { routine: kind.routine } : {}),
   }));
 }
 

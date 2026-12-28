@@ -9,6 +9,7 @@ import {
   type OutboxTarget,
   outboxRetrySafe,
   outboxTargetKey,
+  outboxTooOldToSend,
   type PersistedOutbox,
 } from "./outbox";
 import { ChatUploadCancelledError } from "./upload-chat-attachments";
@@ -274,7 +275,14 @@ export class OutboxStore {
     if (!outboxRetrySafe(message, Date.now())) {
       this.update(clientMessageId, { repeatSafe: false });
     } else {
-      this.update(clientMessageId, { state: "waiting", error: null, returned: false, stopped: false });
+      this.update(clientMessageId, {
+        state: "waiting",
+        error: null,
+        returned: false,
+        stopped: false,
+        approvedAt: new Date(Date.now()).toISOString(),
+        expired: undefined,
+      });
     }
     void this.persist();
     this.pump();
@@ -303,7 +311,7 @@ export class OutboxStore {
     if (!current || !removable(current)) return null;
     this.editing = new Set([...this.editing, clientMessageId]);
     this.clearNotSentRetry(clientMessageId);
-    this.update(clientMessageId, { state: "failed", error: null, returned: false, stopped: true });
+    this.update(clientMessageId, { state: "failed", error: null, returned: false, stopped: true, expired: undefined });
     await this.persist();
     this.pump();
     return { text: message.text, replyToMessageId: message.replyToMessageId, files };
@@ -447,6 +455,11 @@ export class OutboxStore {
     const { clientMessageId } = queued;
     if (!outboxRetrySafe(queued, Date.now())) {
       this.update(clientMessageId, { state: "failed", repeatSafe: false, error: null });
+      void this.persist();
+      return;
+    }
+    if (outboxTooOldToSend(queued, Date.now())) {
+      this.update(clientMessageId, { state: "failed", error: null, stopped: true, expired: true });
       void this.persist();
       return;
     }

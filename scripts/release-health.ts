@@ -270,8 +270,8 @@ FROM (
   ),
   later AS (
     SELECT profile_id, created_at, properties['host_kind'] AS host,
-      name = 'system_turn_completed' AS turn,
-      name = 'system_turn_completed' AND properties['status'] = 'failed'
+      name = 'system_turn_completed' AND properties['origin'] != 'routine' AS turn,
+      turn AND properties['status'] = 'failed'
         AND properties['cause_code'] NOT IN (${causes}) AS failure,
       ${crashed} AS crash,
       name = 'system_window_gone' AS window
@@ -303,7 +303,7 @@ FROM (
     SELECT profile_id, any(properties['platform']) AS grp, min(created_at) AS installed_at,
       argMin(properties['app_version'], created_at) AS from_version
     FROM events
-    WHERE name = 'update_action' AND ${environment} AND properties['action'] = 'install'
+    WHERE name = 'update_action' AND ${environment} AND properties['action'] IN ('install', 'automatic_install')
       AND properties['result'] = 'succeeded' AND properties['app_version'] != '${version}'
       AND created_at >= ${at(from)} AND created_at < ${at(installedBefore)}
       AND created_at < now() - INTERVAL ${RESTART_MINUTES} MINUTE

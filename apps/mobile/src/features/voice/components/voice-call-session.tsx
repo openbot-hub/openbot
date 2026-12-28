@@ -259,6 +259,7 @@ function GptVoiceCall({ request, online, source }: RunnerProps) {
       appendComposerDraft({ kind: "agent", serverId, id: agentId }, words);
       toast.show({ label: currentText().t("mobile.chat.liveVoice.wordsKept") });
     },
+    canOpenProviders: () => !request.owner && workspace().canManageProviders(serverId),
     onPhoneVoice: () => {
       markGptLiveMissing(serverId);
       const current = useVoiceCall.getState().request;

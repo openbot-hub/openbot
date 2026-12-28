@@ -14,6 +14,7 @@ import type { RelayedMcpToolOutcome } from "./mcp-stdio-relay";
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder, RpcError } from "./protocol";
 import type { ProviderClientOperationError } from "./provider-client-effects";
 import type { ReadProviderHistory } from "./provider-history";
+import type { TurnSilence } from "./turn-silence";
 
 export type AgentProvider = AgentProviderId;
 
@@ -104,6 +105,7 @@ export interface AgentClient {
   readonly mcpToolsFixedAtStart?: (externalThreadId: string) => boolean;
   readonly threadOpen?: (externalThreadId: string) => boolean;
   keepsEffort?(externalThreadId: string, model: string): boolean;
+  changeModelForNextTurn?(externalThreadId: string, model: string, effort: string): Effect.Effect<void>;
   readonly catalogAsMcpTools?: (model: string) => boolean;
   readonly toolCallRunsHiddenMcpTools?: (model: string) => boolean;
   readonly quietAnswerMarker?: (externalThreadId: string) => boolean;
@@ -120,6 +122,7 @@ export interface AgentClient {
   readonly backgroundWorkThreads?: () => readonly string[];
   readonly turnsWithOpenWork?: () => readonly string[];
   runsTurn?(externalThreadId: string, turnId: string): boolean;
+  turnSilence?(externalThreadId: string, turnId: string): TurnSilence | null;
   unsentPrompt?(externalThreadId: string): UnsentPrompt | null;
   runsTypedCommand?(externalThreadId: string, text: string): Effect.Effect<boolean>;
   blockedThreads?(): ReadonlySet<string>;

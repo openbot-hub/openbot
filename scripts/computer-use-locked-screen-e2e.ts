@@ -121,7 +121,7 @@ function failedElementClick(tool: string, failure: string): DynamicRecord {
 const KDE_HELPER = "polkit-kde-authentication-agent-1";
 const PROMPT_HINT = "tell the user what it asks and wait.";
 const HELPER_ADVICE =
-  "Call list_windows now, after this refusal and before you answer, and read the entry of the helper. Do this after each refusal";
+  "Call list_windows now, after this refusal and before you answer, and read the entry of every password helper, not only of the one that the driver names. Do this after each refusal";
 const HELPER_LATER_ADVICE = "asks about this later, call list_windows again before you answer";
 
 function promptRefusal(tool: string, owner: string): DynamicRecord {
@@ -521,7 +521,62 @@ function windowSearch(tool: unknown, args: DynamicRecord): DynamicRecord {
   return { content: [text(`Found ${windows.length} windows:`)], structuredContent: { windows } };
 }
 
+const DRIVER_BIND_HINT = "Several browser pages match this window, so none was chosen.";
+const CLOSE_ADVICE = "give the window a distinct title or frame, or close the extra windows, then bind again";
+const READ_ONLY_MESSAGE = "this binding is heuristic (title-only) — mutations require an exact binding";
+const READ_ONLY_REST = "If the task only reads, continue with it and move nothing.";
+const MOVE_WINDOW = "move it with set_window_frame to a place fully on the main display";
+
+function browserBinding(answer: string): DynamicRecord {
+  if (answer === "exact" || answer === "heuristic")
+    return {
+      content: [text(`bound target bt-1 (${answer}) with 1 tab(s)`)],
+      structuredContent: { status: "ok", binding_quality: answer, mutation_allowed: answer === "exact", tabs: [] },
+    };
+  const readOnly = answer === "read-only";
+  const code = readOnly ? "browser_wrong_target_refused" : "browser_binding_ambiguous";
+  const message = readOnly ? READ_ONLY_MESSAGE : `several windows hold a tab with its title; ${CLOSE_ADVICE}`;
+  const refusal = readOnly ? { code, message } : { code, message, detail: { candidate_count: 2, cause: answer } };
+  return {
+    content: [text(`refused (${code}): ${message}\nNext: ${DRIVER_BIND_HINT}`)],
+    structuredContent: { status: "refused", hint: DRIVER_BIND_HINT, refusal, next_call: { tool: "get_browser_state" } },
+  };
+}
+
+async function checkBrowserBindings(windows: LineClient, other: LineClient): Promise<DynamicRecord[]> {
+  const cases: Array<[string, LineClient, string, boolean]> = [
+    [
+      "a browser window with no matching position on Windows moves to the main display",
+      windows,
+      "titles_ambiguous",
+      true,
+    ],
+    ["a refused action on a read-only connection on Windows says it too", windows, "read-only", true],
+    ["a read-only connection on Windows says it too", windows, "heuristic", true],
+    ["a full connection on Windows stays the same", windows, "exact", false],
+    ["browser windows at the same position keep the driver hint", windows, "windows_share_frame", false],
+    ["another system keeps the driver hint", other, "titles_ambiguous", false],
+    ["a read-only connection on another system stays the same", other, "heuristic", false],
+  ];
+  const results: DynamicRecord[] = [];
+  for (const [name, client, binding, advised] of cases) {
+    const answer = read(await client.call("get_browser_state", { ...APP_WINDOW, binding }));
+    const [first = ""] = answer.texts;
+    const refused = isDynamicRecord(answer.structured.refusal);
+    assert.equal(answer.isError, false, `${name}: result kind`);
+    assert.equal(first.includes(MOVE_WINDOW), advised, `${name}: advice`);
+    assert.equal(String(answer.structured.hint).includes(MOVE_WINDOW), advised, `${name}: structured hint`);
+    assert.equal(first.includes(READ_ONLY_REST), advised && !refused, `${name}: reading needs no move`);
+    assert.equal(first.includes(DRIVER_BIND_HINT), refused && !advised, `${name}: driver hint`);
+    if (advised) assert.ok(!JSON.stringify(answer).includes(CLOSE_ADVICE), `${name}: closes no window`);
+    assert.equal("next_call" in answer.structured, refused && !advised, `${name}: driver call`);
+    results.push({ name, text: first });
+  }
+  return results;
+}
+
 function driverResult(tool: unknown, args: DynamicRecord): DynamicRecord {
+  if (typeof args.binding === "string") return browserBinding(args.binding);
   if (args.window_search === true) return windowSearch(tool, args);
   if (args.linux_windows === "untitled")
     return { content: [text("1 window")], structuredContent: { windows: [{ ...SAVE_WINDOW, title: "" }] } };
@@ -785,6 +840,8 @@ async function checkPasswordHelper(kde: LineClient, other: LineClient): Promise<
     ["a click that the KDE password helper stops says how to check it", kde, "click", KDE_HELPER, true],
     ["typing that the KDE password helper stops says it too", kde, "type_text", `org.kde.${KDE_HELPER}`, true],
     ["a step that the KDE password helper stops says it too", kde, "run_steps", KDE_HELPER, true],
+    ["a click that the KDE wallet service stops says how to check it", kde, "click", "ksecretd", true],
+    ["a step that the older KDE wallet service stops says it too", kde, "run_steps", "kwalletd6", true],
     ["another password window on KDE keeps the driver answer", kde, "click", "pinentry-qt", false],
     ["another desktop keeps the driver answer", other, "click", KDE_HELPER, false],
   ];
@@ -1238,6 +1295,7 @@ async function main(): Promise<void> {
     clients.push(gnomeClient, kdeClient, windowsClient, linuxClient);
     results.push(...(await checkUnlistedApps(gnomeClient, linuxClient)));
     results.push(...(await checkPasswordHelper(kdeClient, linuxClient)));
+    results.push(...(await checkBrowserBindings(windowsClient, linuxClient)));
     results.push(...(await checkRecoveryReads(windowsClient, linuxClient, batches)));
     results.push(...(await checkWindowControls(linuxClient, windowsClient)));
     await Effect.runPromise(macTap.listen({ upstream: address("driver"), tap: address("mac-tap") }));

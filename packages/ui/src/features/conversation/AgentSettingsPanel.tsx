@@ -1304,6 +1304,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                       state.dirty.name = true;
                     })
                   }
+                  data-own-save={draft.dirty.name ? "pending" : "done"}
                   onBlur={saveName}
                 />
               </SettingsField>
@@ -1319,6 +1320,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                       state.dirty.title = true;
                     })
                   }
+                  data-own-save={draft.dirty.title ? "pending" : "done"}
                   onBlur={saveTitle}
                 />
               </SettingsField>
@@ -1338,6 +1340,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                     });
                     scheduleInstructionsSave(value);
                   }}
+                  data-own-save={draft.dirty.description ? "pending" : "done"}
                   onBlur={saveDescription}
                 />
                 <InstructionsLimit text={draft.fields.description} tooLong="agent.description.tooLong" />

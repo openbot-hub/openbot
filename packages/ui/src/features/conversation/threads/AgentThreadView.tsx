@@ -165,6 +165,7 @@ const MARKER_ROW_KINDS: ReadonlySet<ChatActionMarkerModel["kind"]> = new Set([
   "vault-change",
   "context-reset",
   "sign-in-failure",
+  "routine-paused",
   "routine-run",
   "routine-run-cards",
 ]);
@@ -284,6 +285,7 @@ export interface AgentThreadViewProps {
   imageCopies?: ImageCopies | undefined;
   downloads?: AttachmentDownloads | undefined;
   onDraftChange: (text: string) => void;
+  draftSaved?: boolean | undefined;
   onPasteFiles?:
     | ((
         files: File[],
@@ -1637,6 +1639,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               onOpenTag={props.onOpenTag}
               attachments={props.draftAttachments}
               value={props.draft}
+              draftSaved={props.draftSaved}
               placeholder={props.replyTo ? t("composer.placeholder.reply") : placeholder()}
               ariaLabel={placeholder()}
               focusRequest={(props.focusRequest ?? 0) + replyFocus()}

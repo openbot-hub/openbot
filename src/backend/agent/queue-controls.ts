@@ -84,6 +84,7 @@ export class QueueControls {
       return yield* new QueueOperationFailed({ cause: new Error(sourceText("error.backend.useChannelTaskControls")) });
     const sender = this.#mailbox.getDelivery(deliveryId)?.delivery.sender;
     yield* this.#mailbox.cancel(agentId, deliveryId).pipe(toQueueOperationFailed);
+    yield* this.#drain.withdrawLimitWaitNotes(deliveryId, agentId);
     this.#mailboxSync.emitQueue(agentId);
     this.#drain.scheduleDrain(agentId);
     if (sender?.kind === "agent") this.#drain.scheduleDrain(sender.agentId);
@@ -440,7 +441,10 @@ export class QueueControls {
     if (forgottenWaits.length > 0) yield* this.#routines.rememberForgottenWaits(input.deliveryId, forgottenWaits);
     const steering = this.#mailbox.getDelivery(input.deliveryId)?.delivery;
     const joinedTurn = steering?.status === "starting" && steering.turnId === turnId;
-    if (joinedTurn) yield* this.#mailbox.markRunning(input.deliveryId, turnId).pipe(toQueueOperationFailed);
+    if (joinedTurn) {
+      yield* this.#mailbox.markRunning(input.deliveryId, turnId).pipe(toQueueOperationFailed);
+      yield* this.#drain.withdrawLimitWaitNotes(input.deliveryId, agent.id);
+    }
     yield* queueStep(() => {
       const current = liveSnapshot();
       if (

@@ -92,6 +92,8 @@ export const messages = {
     "קובץ העברה חייב להיות קטן מ-64 GB ומ-500,000 קבצים. יש לכבות את קובצי סביבת העבודה, או לייצא פחות סוכנים.",
   "error.import.transferHostUpdate":
     "שרת זה מקבל קובצי העברה קטנים מ-2 GB ומ-50,000 קבצים. יש לעדכן את השרת כדי לשלוח קובץ גדול יותר.",
+  "error.import.transferMessagesHostUpdate":
+    "בשרת הזה פועלת גרסה ישנה יותר של OpenBot שלא יכולה לייבא הודעות של צ'אטים וערוצים. כדי לשמור אותן, יש לעדכן את השרת לפני ייבוא הקובץ הזה.",
   "error.import.transferAgentInvalid": "סוכן {number} בקובץ אינו תקין, ולכן הוא מדולג.",
   "error.import.transferSettingsInvalid": "הגדרות האפליקציה בקובץ אינן תקינות, ולכן הן לא מיובאות.",
   "error.import.transferModelMissing":

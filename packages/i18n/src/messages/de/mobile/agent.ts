@@ -716,6 +716,17 @@ export const messages = {
   "mobile.agent.add.providerSetupManage": "Öffne Anbieter, um ihn einzurichten, und erstelle den Agenten dann erneut.",
   "mobile.agent.add.providerSetupAsk": "Bitte den Serverinhaber, ihn einzurichten, und versuche es dann erneut.",
   "mobile.agent.add.openProviders": "Anbieter öffnen",
+  "mobile.agent.add.connecting":
+    "Verbindung mit {server} wird hergestellt. OpenBot erstellt den Agent, sobald die Verbindung steht.",
+  "mobile.agent.add.otherProvider":
+    "{unavailable} ist auf diesem Server nicht bereit. Dieser Agent verwendet {provider}.",
+  "mobile.agent.add.noProviderReady":
+    "Auf diesem Server ist kein Anbieter bereit. Melde dich bei einem an oder verwende ein kostenloses Modell.",
+  "mobile.agent.add.noProviderReadyAsk":
+    "Auf diesem Server ist kein Anbieter bereit. Bitte den Eigentümer des Servers, einen einzurichten.",
+  "mobile.agent.add.useFreeModel": "Kostenloses Modell verwenden",
+  "mobile.agent.add.useOther": "{provider} verwenden",
+  "mobile.agent.add.useOtherHint": "Du kannst für diesen Agenten jetzt {provider} verwenden.",
   "mobile.agent.edit.loading": "Agent wird geladen…",
   "mobile.agent.edit.gone": "Dieser Agent ist auf diesem Host nicht mehr verfügbar.",
   "mobile.agent.edit.failed": "OpenBot konnte diesen Agenten nicht aktualisieren.",

@@ -3,7 +3,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { NO_GOOGLE_APP_CALLS } from "@openbot/contracts/google-apps-usage";
 import {
   AGENT_PROVIDERS,
@@ -29,8 +29,9 @@ import {
   type UpdateHostIdentityInput,
   WORKFLOW_UNLINKED_CONNECTION,
 } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { isAgentTaskListed } from "@openbot/team-client/agent-tasks";
-import { copiedTransferUpload } from "@openbot/team-client/team-api-requests";
+import { copiedTransferUpload, stageInstanceTransferWithoutMessages } from "@openbot/team-client/team-api-requests";
 import { Effect } from "effect";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import type { GoogleAppsState } from "../src/main/google-apps-allowance";
@@ -1850,6 +1851,28 @@ try {
   assert.ok(phoneUpload, "The mobile copy could not read the file.");
   const phoneFile = join(root, "copy-on-phone.zip");
   await writeFile(phoneFile, Buffer.from(phoneUpload.base64, "base64"));
+  for (const [label, path, expected] of [
+    ["with chats", chatsOnly, true],
+    ["with chats and channel messages", file, true],
+    ["without messages", copyFile, false],
+  ] as const) {
+    const upload = {
+      name: basename(path),
+      mimeType: "application/zip",
+      base64: (await readFile(path)).toString("base64"),
+    };
+    const staged = await Effect.runPromise(
+      stageInstanceTransferWithoutMessages(
+        async (_method, _path, decode) => decode(await runCauseEffect(copied.transfer.stage(path))),
+        upload,
+      ),
+    );
+    pass(
+      `an import to a server without chat import ${expected ? "says first that messages stay behind" : "has no notice"}: file ${label}`,
+      (staged.warnings[0] === sourceText("error.import.transferMessagesHostUpdate")) === expected,
+      JSON.stringify(staged.warnings),
+    );
+  }
   await runCauseEffect(source.transfer.keepCopiedSettings(copyFile));
   const copiedBytes = new Uint8Array(await readFile(copyFile));
   pass("desktop and mobile make the same copy", sha(copiedBytes) === sha(new Uint8Array(await readFile(phoneFile))));

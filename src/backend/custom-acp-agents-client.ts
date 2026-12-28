@@ -57,6 +57,7 @@ import {
   type ProviderHistoryFragment,
   type ProviderHistoryRequest,
 } from "./provider-history";
+import type { TurnSilence } from "./turn-silence";
 import { WindowsBlockedStartError } from "./windows-file-block";
 
 const { sync: customStep } = causeHelpers(ProviderClientOperationError);
@@ -365,6 +366,11 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
   readonly imageInput = (externalThreadId: string): boolean => {
     const held = this.#sessions.get(externalThreadId);
     return held?.child.imageInput?.(held.sessionId) === true;
+  };
+
+  readonly turnSilence = (externalThreadId: string, turnId: string): TurnSilence | null => {
+    const held = this.#sessions.get(externalThreadId);
+    return held?.child.turnSilence?.(held.sessionId, turnId) ?? null;
   };
 
   readonly callRelayedMcpTool: NonNullable<AgentClient["callRelayedMcpTool"]> = (

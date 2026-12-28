@@ -87,6 +87,8 @@ export const messages = {
     "Un file di trasferimento deve pesare meno di 64 GB e contenere meno di 500.000 file. Disattiva i file del workspace o esporta meno agenti.",
   "error.import.transferHostUpdate":
     "Questo server accetta file di trasferimento sotto i 2 GB e con meno di 50.000 file. Aggiorna il server per inviare un file più grande.",
+  "error.import.transferMessagesHostUpdate":
+    "Questo server usa una versione precedente di OpenBot che non può importare i messaggi delle chat e dei canali. Per conservarli, aggiorna il server prima di importare questo file.",
   "error.import.transferAgentInvalid": "L'agente {number} nel file non è valido, quindi viene saltato.",
   "error.import.transferSettingsInvalid":
     "Le impostazioni dell'app nel file non sono valide, quindi non vengono importate.",

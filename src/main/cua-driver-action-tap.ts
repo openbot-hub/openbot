@@ -651,6 +651,7 @@ interface PendingCall {
   input: boolean;
   atPoint: boolean;
   waylandShell: LinuxDesktopShell | null;
+  onWindows: boolean;
   screenLocked: boolean;
   scriptWritesPicture: boolean;
   settle?: (() => void) | undefined;
@@ -963,7 +964,13 @@ function withCopy(
   const answer = corrected ?? parsed;
   read?.(answer);
   const compacted = (pngCompact ? withCompactImages(answer, pngCompact) : null) ?? corrected;
-  const rewritten = rewriteCallAnswer(compacted ?? answer, call?.tool, call?.atPoint, call?.waylandShell);
+  const rewritten = rewriteCallAnswer(
+    compacted ?? answer,
+    call?.tool,
+    call?.atPoint,
+    call?.waylandShell,
+    call?.onWindows,
+  );
   if (rewritten !== null) return Buffer.from(`${rewritten}\n`, "utf8");
   return compacted ? Buffer.from(`${JSON.stringify(compacted)}\n`, "utf8") : line;
 }
@@ -1061,6 +1068,7 @@ export class CuaDriverActionTap {
   readonly #openFinderFolders: OpenFinderFolders | null;
   readonly #limitsRecoveryReads: boolean;
   readonly #waylandShell: LinuxDesktopShell | null;
+  readonly #onWindows: boolean;
   readonly #inputWatch: InputWatch | null;
   #desktopHeldSince: number | null = null;
 
@@ -1076,6 +1084,7 @@ export class CuaDriverActionTap {
   ) {
     this.#now = now;
     this.#waylandShell = waylandShell;
+    this.#onWindows = platform === "win32";
     this.#compact = compact;
     this.#foregroundInput = foregroundInput;
     this.#checksLaunches = platform === "win32";
@@ -1609,6 +1618,7 @@ export class CuaDriverActionTap {
               input: request.input,
               atPoint: pointer !== null,
               waylandShell: this.#waylandShell,
+              onWindows: this.#onWindows,
               screenLocked,
               scriptWritesPicture: writesPictureInScript(tool, line),
               settle: settled,

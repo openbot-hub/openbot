@@ -326,6 +326,13 @@ const sideReply = (agentId: string, turnId: string, origin?: "user" | "agent") =
   reply(agentId, turnId, origin, { threadId: `${agentId}-side` });
 const failure = (agentId: string, turnId: string, origin?: "user" | "agent") =>
   reply(agentId, turnId, origin, { status: "failed" });
+const routinePaused = (agentId: string): AgentEvent => ({
+  type: "routine-paused",
+  agentId,
+  routineId: "routine-1",
+  name: "Morning report",
+  reason: "sign-in",
+});
 const prompt = (requestId: number): AgentEvent => ({
   type: "prompt",
   requestId,
@@ -448,6 +455,7 @@ try {
       events.emit("event", sideReply(AGENT_A, "turn-2b"));
       events.emit("event", prompt(7));
       events.emit("event", { type: "agent-input-resolved", kind: "prompt", requestId: 7, agentId: AGENT_A });
+      events.emit("event", routinePaused(AGENT_A));
       state.failedTurns = [{ agentId: AGENT_B, turnId: "turn-3" }];
       events.emit("event", failure(AGENT_B, "turn-3"));
       registerAndroid(true);
@@ -456,6 +464,19 @@ try {
       return { said };
     },
   );
+
+  await step("a pause of a routine that the person did not read in the chat goes out", async () => {
+    registerAndroid(false);
+    const from = sent.length;
+    state.failedTurns = [];
+    state.unread.set(AGENT_B, 1);
+    events.emit("event", routinePaused(AGENT_B));
+    registerAndroid(true);
+    const said = await sendsUntil(ANDROID, from, `failed ${AGENT_B}`);
+    assert.deepEqual(said, [`failed ${AGENT_B}`]);
+    state.unread.delete(AGENT_B);
+    return { said };
+  });
 
   await step("a phone that comes back at once does not get the kept events", async () => {
     registerAndroid(false);
@@ -564,9 +585,10 @@ try {
     events.emit("event", reply(AGENT_A, "turn-6"));
     state.failedTurns = [{ agentId: AGENT_B, turnId: "turn-7" }];
     events.emit("event", failure(AGENT_B, "turn-7"));
+    events.emit("event", routinePaused(AGENT_B));
     events.emit("event", failure(AGENT_A, "turn-8"));
     const said = await sendsUntil(IPHONE, from, `failed ${AGENT_A}`);
-    assert.deepEqual(said, [`reply ${AGENT_A}`, `failed ${AGENT_A}`]);
+    assert.deepEqual(said, [`reply ${AGENT_A}`, `failed ${AGENT_B}`, `failed ${AGENT_A}`]);
     return { said };
   });
 

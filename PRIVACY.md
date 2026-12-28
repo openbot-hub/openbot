@@ -154,7 +154,7 @@ copied into the events.
 
 For each email that the account service sends from its mailbox (a sign-in code, an invitation, an
 ownership transfer, a contact message, a welcome email for a server plan, a custom server notice,
-or a license email), it sends OpenPanel one event with the kind of email and the result of the send. This
+a failed payment notice, a download link that you asked for on your phone, or a license email), it sends OpenPanel one event with the kind of email and the result of the send. This
 event has no account ID, email address, name or message content.
 
 Every 5 minutes, each Signal host sends OpenPanel one event with the number of TURN relay allocations
@@ -470,7 +470,8 @@ and camera-permission outcomes, host connection attempts and losses, conversatio
 message and prompt-answer submissions, attachment operations, agent/routine/memory actions,
 server selection/join/leave, search result counts, pin/unpin, hide/unhide, Usage views and sign-out.
 It also records email sign-in steps, whether pairing started from a QR code or a link, hosted
-server plans views, setup steps, notification settings and the notification permission result,
+server plans views, setup steps, the actions on the computer setup step (link shared, copied or
+emailed, and whether a computer connected), notification settings and the notification permission result,
 Live Activity starts and ends, voice conversation and spoken turn outcomes, agent template
 installs, and Marketplace installs (agent, skill or app, and the result; no listing name).
 
@@ -541,7 +542,9 @@ When you sign in on the web, the web client sends the code to the account servic
 `localStorage`. On the desktop, on the web and on the phone, you can also type an invite link or code
 on the sign-in screen; the app sends only the code. The account service uses a code only for a new account. It is not sent to analytics. An email link (an openbot.run address with `?email=…&emailAccount=…&emailMessage=…`, made by "Copy link" or by an agent) has the ID of the OpenBot server, the ID of the mailbox and the Message-ID of the email, which often has the domain of the sender. It has no subject, sender name or text. When you open the link in a browser, the browser sends the address to openbot.run, which only gives the web client page and does not store or log it. The web client removes the values from the address and sends the Message-ID only to the OpenBot server, which finds the email. A chat link (an openbot.run address with `?chat=…&chatAgent=…` and sometimes `&chatThread=…`, made by "Copy link") has the ID of the OpenBot server, the ID of the agent and the ID of the thread. It has no name, title or text. When you open the link in a browser, the browser sends the address to openbot.run, which only gives the web client page and does not store or log it. The web client removes the values from the address. When you sign in through your company, the browser keeps them in the `sessionStorage` of the tab until you return, for at most 10 minutes. The invite page shows the first name from the profile of the account that made the link to anyone who opens the link. It shows no other name, picture or email. When you choose a language on the website, it saves
 the language code, and nothing else, in the `openbot_lang` cookie for one year, so that the next
-pages open in that language. The browser sends this cookie only to openbot.run. OpenPanel can also derive
+pages open in that language. The browser sends this cookie only to openbot.run. The pricing page starts with monthly or yearly billing. When you are
+signed in, your account ID selects which one. When you are signed out, your IP address (for IPv6, only the network part) and
+the browser name select it in memory; the website does not store or log them for this. OpenPanel can also derive
 session, device, browser, operating-system, network, and approximate geographic metadata from a
 request. The analytics service runs on OpenBot's self-hosted infrastructure and receives events
 through `analytics.openbot.run`.
@@ -612,8 +615,9 @@ The local host also records how the agents are used:
   command of a server the user added, the tool arguments and the tool results are not sent. The
   host sends this only when analytics is on.
 - **Routine runs.** The host sends the outcome of a routine run, whether it was scheduled or manual,
-  and its schedule type (for example daily or weekly). The routine name and instruction are not
-  sent.
+  and its schedule type (for example daily or weekly). For a failed run it also sends a fixed cause
+  code (for example a usage limit) and if the run failed at the start, in the turn, or by the
+  report of the agent. The routine name, the instruction and the error text are not sent.
 - **Workflow runs.** When a workflow run ends, the host sends its outcome, how it started (for
   example manual, schedule or webhook), its duration, and the count of steps that ran, by kind
   (agent, model, approval, output). The workflow name, the step text and the IDs are not sent.
@@ -647,6 +651,7 @@ The local host also records how the agents are used:
   one event, at most once per app start: the kind of stop from a fixed list (such as `crashed` or
   `oom`) and whether this computer is a server. It holds no address, path, text or crash dump.
 - **Startup time.** Once per start, the host sends how long the start took, rounded: until the
+  app code was loaded and set up, with the time to read the system certificates; until the
   window could show, until the services were ready, and until the workspace loaded; the name of the
   slowest startup step from a fixed list, and how long each step of that list took; and whether it was the first start since the computer
   booted, a later one, or the first start of a new version. To know this, the app keeps the time and
@@ -889,6 +894,22 @@ To disable reuse, turn off **Settings → General → Fast connection to servers
 immediately deletes the file, stops saving sessions to disk and ends each session when you
 quit. If you turn the setting on again, the app saves the sessions that are open at that time.
 The app stores this setting in `openbot-remote-session-reuse-preference-v1.json`.
+
+The desktop app and the web client keep each message that you send to a joined server until that
+server has it, for example while the server is offline or after the connection stopped. The copy has the
+text, the chat, the times, and the names and IDs of the attachments. It does not have the attachment
+files. They also keep the last time that each joined server was online. Both are in the app data folder of
+the desktop app or in the storage of the browser, not encrypted by OpenBot. Only the server of the chat gets
+the message. The copy is deleted when the message is sent, edited or removed, when you sign out, when you no
+longer have that server, and when another account signs in.
+
+After the first task with your first agent, OpenBot can offer to repeat the task each morning. For this
+offer, the desktop app and the web client keep the IDs of the account, server, agent and routine, the
+times, and the text of your task in the same local storage, not encrypted by OpenBot. The text is deleted when
+you accept or refuse the offer. An offer older than 7 days, and the record of a routine that you accepted
+more than 14 days ago, are deleted at the next start of the app. When you refuse, a record with no text
+stays, so that OpenBot does not ask again. All of it is deleted when you sign out or no longer have that
+server.
 
 The desktop app and the web client keep a copy of the agent and channel pictures that they loaded
 from a joined server, so that the agent pictures show while the server is offline, for example during its
@@ -1319,7 +1340,24 @@ payment, the message contains the license tier, the number of users, the list pr
 applies, the currency, the billing period, and the date of the next payment. When a renewal payment fails, the message contains
 the license tier, the number of users, the amount due, the currency, the date of the next payment
 try, and the link to the Stripe page of the invoice. When a paid license ends, the message contains
-the license tier, the number of users, and whether it ended after a failed payment. The HTML version of a message loads the OpenBot logo from `openbot.run` when
+the license tier, the number of users, and whether it ended after a failed payment.
+
+When a renewal payment of a server plan fails, a message goes to the account address. It contains the plan
+name, the server name, the storage size when you bought more storage or a custom size, the amount due, the
+currency, the date of the next payment try, and a link to Billing in the web app. While the payment stays
+open, the service sends one reminder after 5 days and a last one after 11 days, for a server plan and for a
+license. A license reminder contains the license tier, the number of users, the amount due, the currency
+and the date of the next payment try. To send each message one time, the account service stores the Stripe
+subscription ID, the account ID, the Stripe invoice ID, the kind of product, the current reminder, the
+failure, read and next send times, the attempt count and whether the payment is open in D1. It deletes this
+record when you close your account.
+
+When you ask for it on your phone, the service emails the download link of the desktop app to your account
+address. The message contains the setup steps and no other data of yours. The service sends at most 3 of
+these messages to an address in each UTC day. To count them, it keeps a keyed hash of the address, the day
+and the number of messages, and deletes them after 7 days.
+
+The HTML version of a message loads the OpenBot logo from `openbot.run` when
 the mail client shows images. The image address is the same in every message and identifies no
 recipient.
 
@@ -1929,7 +1967,10 @@ Google account requests also receive the OpenBot version for sign-in compatibili
 
 ## Remote Team API
 
-When the owner publishes OpenBot, the app starts an authenticated Team API on a localhost port. The
+When the owner publishes OpenBot, the app starts an authenticated Team API on a localhost port.
+OpenBot also publishes a computer that was never published, one time and without a question, when the
+account has a phone and no other server. It then shows a notice. To stop it, turn off "Publish this
+server" in Server settings > Members. The
 client and host use a separate OpenBot Signal service to establish WebRTC. Signal carries
 short-lived authentication, SDP, and ICE messages. If the WebRTC data channels are slow to open,
 the client and host can also connect through a WebSocket relay on Signal. Both devices encrypt the

@@ -93,6 +93,7 @@ export function createTeamProtocolV8Event(
     backgroundWork?: boolean;
     planSteps?: boolean;
     workingAgents?: boolean;
+    silentTurns?: boolean;
     usageTertiary?: boolean;
     usageGroups?: boolean;
     usageReadFailed?: boolean;
@@ -107,6 +108,7 @@ export function createTeamProtocolV8Event(
     queueWelcome?: boolean;
     errorLink?: boolean;
     turnRetry?: boolean;
+    signInRetry?: boolean;
     deltaItemType?: boolean;
   } = {},
 ): TeamProtocolV2EventFrame {

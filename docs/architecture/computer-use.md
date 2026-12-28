@@ -594,6 +594,14 @@ is `false` (#36324). `withBrowserSetupHint` then corrects the text and removes t
 agent finds the prompts with `list_windows`, and asks the person to cancel them before one more try.
 The detail can be inside `cause` when the driver also turned remote debugging on.
 
+On Windows, the driver finds the page of a window by its position. Its calculation differs from Chromium when
+displays have a different scale and align at the bottom or right edge. No position matches then, so the driver
+compares titles. It refuses with `browser_binding_ambiguous` (`titles_ambiguous`) when more than one browser window
+has a tab with a matching title, and gives a read-only connection when only one has it (#42993). The position is
+correct on the main display. `withBrowserSetupHint` tells the agent to move the window there, to connect one more
+time and to tell the person. A task that only reads the page keeps the read-only connection. If the window still
+does not connect, the agent uses the window tools. A `windows_share_frame` refusal keeps the hint of the driver.
+
 On macOS, run `bun run prepare:cua-driver` and `bun scripts/computer-use-chrome-e2e.ts`.
 The check opens a temporary Chrome profile with a local test sign-in. It checks refusal, access,
 persistence and revocation. Add `--allow-mutations` to let the driver enable remote debugging
@@ -800,21 +808,23 @@ leave it to the user. Input works again when the window closes. The driver canno
 of GNOME Shell.
 
 On KDE Wayland, the driver lists windows from the accessibility bus. A program with no window gets a
-placeholder there: 0x0, `is_on_screen: true`, and a `window_id` equal to its pid. KDE always runs its password
-helper, `polkit-kde-authentication-agent-1`, so the driver counts the idle helper as an open prompt and
-refuses each click and key press (#42036, drivers 0.84.0 to 0.86.0). Agents then told the user that a
-password prompt was open. `withPasswordHelperLead` (`src/main/cua-driver-structured-text.ts`) puts text
-before such a refusal, only on KDE Wayland: the agent reads the helper's entry in `list_windows`. A width and
-a height mean a real prompt, and the user answers it. For 0x0 the agent says that it sees no open prompt, and
-asks the user to look at the screen and to do the step by hand. A real window can also be 0x0 in that list,
-so the text does not say that no prompt is open. The refusal is the same for the idle helper and for a real
-prompt, so the text asks for a new `list_windows` after each refusal and when the user asks later. With "once"
-in the text, agents used the 0x0 of an earlier turn when a real prompt had opened in the same chat. The input
-stays refused, and the refusal of the driver does not change. Do not turn on the KWin window list of the
-driver (`cua-driver kwin-capture on`) as a way around this: with it, a window or screen picture crashed
-KWin 6.8.4 on a computer with no GPU, and other apps with the same driver share the setting.
-`bun scripts/computer-use-locked-screen-e2e.ts` checks the answers. Remove the text when the pinned driver
-does not count a helper with no window.
+placeholder there: 0x0, `is_on_screen: true`, and a `window_id` equal to its pid. KDE always runs its
+password helper, `polkit-kde-authentication-agent-1`, and often its wallet service, `ksecretd` or
+`kwalletd6`. The driver counts such an idle helper as an open prompt and refuses each click and key press
+(#42036, #42863, drivers 0.84.0 to 0.87.0). Agents then told the user that a password prompt was open.
+`withPasswordHelperLead` (`src/main/cua-driver-structured-text.ts`) puts text before such a refusal, only
+on KDE Wayland: the agent reads the entry of every password helper in `list_windows`. The driver names only
+the first helper in its list: with an idle `ksecretd` and a real polkit prompt, it names `ksecretd`. A
+width and a height of one of them mean a real prompt, and the user answers it. When all are 0x0, the agent
+says that it sees no open prompt, and asks the user to look at the screen and to do the step by hand. A
+real window can also be 0x0 in that list, so the text does not say that no prompt is open. The refusal is
+the same for the idle helper and for a real prompt, so the text asks for a new `list_windows` after each
+refusal and when the user asks later. With "once" in the text, agents used the 0x0 of an earlier turn when
+a real prompt had opened in the same chat. The input stays refused, and the refusal of the driver does not
+change. Do not turn on the KWin window list of the driver (`cua-driver kwin-capture on`) as a way around
+this: with it, a window or screen picture crashed KWin 6.8.4 on a computer with no GPU, and other apps with
+the same driver share the setting. `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
+Remove the text when the pinned driver does not count a helper with no window.
 
 Since 0.79, `cua-driver mcp` first sends a `session_begin` with a protocol version and then sends
 JSON-RPC on that connection. The tap reads only the earlier lines, one JSON `call` for each tool call.

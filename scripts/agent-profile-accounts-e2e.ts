@@ -3,8 +3,9 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type AgentSummary, usageReadingEvent } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, type AgentEvent, type AgentSummary, usageReadingEvent } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
+import { sourceText } from "@openbot/i18n/source";
 import type { z } from "zod";
 import type {
   createAgentToolSchema,
@@ -34,6 +35,11 @@ const sharedLoginFile = join(root, "own-login-is-team-b");
 const fakeCodex = join(root, "codex");
 const fakeGrok = join(root, "bin", "grok");
 const fakePi = join(root, "bin", "pi");
+const fakeHermes = join(root, "bin", "hermes");
+const hermesLog = join(root, "hermes.jsonl");
+const hermesBroken = join(root, "hermes-is-broken");
+const hermesHangs = join(root, "hermes-hangs");
+const hermesSlowVersion = join(root, "hermes-version-is-slow");
 const fakeLog = join(root, "codex.jsonl");
 const releaseFile = join(root, "release-held-turn");
 
@@ -42,6 +48,7 @@ process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
 process.env.OPENBOT_GROK_PATH = fakeGrok;
 process.env.OPENBOT_PI_PATH = fakePi;
+process.env.OPENBOT_HERMES_PATH = fakeHermes;
 mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
@@ -196,6 +203,12 @@ const pass = makePass(report.checks);
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 await installFakeAgent(fakeGrok, "grok-settings-hang", {});
+await installFakeAgent(fakeHermes, "paused-hermes", {
+  FAKE_LOG: hermesLog,
+  FAKE_BROKEN: hermesBroken,
+  FAKE_HANGS: hermesHangs,
+  FAKE_SLOW_VERSION: hermesSlowVersion,
+});
 const accounts = new ProviderAccountStore(join(userData, "openbot-provider-accounts-v1.json"), accountsRoot);
 await runCauseEffect(accounts.load());
 const second = await runCauseEffect(accounts.create("codex"));
@@ -557,6 +570,83 @@ try {
       providerState("pi") === "available",
     piBackup.text,
   );
+
+  const hermesStarts = () => readJsonLines<{ event: string }>(hermesLog).length;
+  const hermesRow = () => agents.getStatus().providers?.find((row) => row.id === "hermes");
+  const paused = sourceText("error.provider.startPaused", { provider: "Hermes" });
+  const pauseHermes = async () => {
+    await writeFile(hermesBroken, "");
+    await runCauseEffect(agents.setProviderOn("hermes", true));
+    await waitFor("the first Hermes start to fail", () => hermesRow()?.state === "error");
+    for (let check = 0; check < 2; check += 1) await runCauseEffect(agents.refreshProviders({ automatic: true }));
+    assert.equal(hermesRow()?.message, paused);
+  };
+  const listHermes = (name: string) => callTool(name, coordinator.id, "list_models", { provider: "hermes" });
+  const alerts: string[] = [];
+  const noteAlert = (event: AgentEvent) => {
+    if (event.type === "error") alerts.push(event.code);
+  };
+  await pauseHermes();
+  await rm(hermesBroken);
+  const recovered = await listHermes("list Hermes after it works again");
+  pass(
+    "list_models starts a provider that OpenBot paused after failed starts, and waits for its models",
+    recovered.body?.providers?.[0]?.models?.[0]?.id === "custom:scripted" && hermesRow()?.state === "available",
+    recovered.text,
+  );
+  await runCauseEffect(agents.setProviderOn("hermes", false));
+  await pauseHermes();
+  const startsBefore = hermesStarts();
+  agents.on("event", noteAlert);
+  const stillBroken = await listHermes("list Hermes while it does not start");
+  const askedAgain = await listHermes("list Hermes again at once");
+  agents.off("event", noteAlert);
+  pass(
+    "list_models tries a paused provider that stays broken one time, with no alert and no new try at once",
+    hermesStarts() === startsBefore + 1 &&
+      alerts.length === 0 &&
+      [stillBroken, askedAgain].every(({ body }) => body?.unavailableProviders?.[0]?.state === "error") &&
+      hermesRow()?.message === paused,
+    JSON.stringify({ starts: hermesStarts() - startsBefore, alerts, answer: askedAgain.text }),
+  );
+  const askWhileHermesHangs = async (name: string) => {
+    await pauseHermes();
+    await rm(hermesBroken);
+    await writeFile(hermesHangs, "");
+    const starts = hermesStarts();
+    const answer = listHermes(name);
+    await waitFor("the hanging Hermes start", () => hermesStarts() > starts);
+    await rm(hermesHangs);
+    return { answer };
+  };
+  await runCauseEffect(agents.setProviderOn("hermes", false));
+  const turnedOffWhileAsked = await askWhileHermesHangs("list Hermes while it hangs and is turned off");
+  await runCauseEffect(agents.setProviderOn("hermes", false));
+  await turnedOffWhileAsked.answer;
+  pass("The user can turn a provider off while an agent's start of it hangs", hermesRow()?.off === true);
+  await pauseHermes();
+  await writeFile(hermesSlowVersion, "");
+  const startsBeforeVersion = hermesStarts();
+  const slowVersion = listHermes("list Hermes while its version is slow and it is turned off");
+  await waitFor("the slow version read", () => hermesRow()?.state === "checking");
+  await runCauseEffect(agents.setProviderOn("hermes", false));
+  await slowVersion;
+  await rm(hermesSlowVersion);
+  pass(
+    "The user can turn a provider off while an agent's start of it reads the version",
+    hermesRow()?.off === true && hermesStarts() === startsBeforeVersion,
+    JSON.stringify({ row: hermesRow(), starts: hermesStarts() - startsBeforeVersion }),
+  );
+  const refreshedWhileAsked = await askWhileHermesHangs("list Hermes while it hangs and is refreshed");
+  await runCauseEffect(agents.refreshProviders({ automatic: false }));
+  const refreshedRow = hermesRow();
+  await refreshedWhileAsked.answer;
+  pass(
+    "A refresh by the user finds a repaired provider while an agent's start of it hangs",
+    refreshedRow?.state === "available",
+    JSON.stringify(refreshedRow),
+  );
+  await runCauseEffect(agents.setProviderOn("hermes", false));
 
   const updated = await callTool("set account and backups", coordinator.id, "update_profile", {
     agentId: worker.id,

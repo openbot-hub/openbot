@@ -493,6 +493,7 @@ export const messages = {
   "mobile.server.library.fileType": "ประเภทไฟล์",
   "mobile.server.library.emptyTitle": "ยังไม่มีไฟล์",
   "mobile.server.library.emptyBody": "ไฟล์ที่คุณแนบและไฟล์ที่เอเจนต์สร้างจะแสดงที่นี่",
+  "mobile.server.library.leftOut": "บางไฟล์ไม่แสดงที่นี่ คลังแสดงได้สูงสุด {limit} ไฟล์",
   "mobile.server.library.noMatches": "ไม่มีไฟล์ที่ตรงกัน",
   "mobile.server.library.showInChat": "แสดงในแชท",
   "mobile.server.library.share": "แชร์",

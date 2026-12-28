@@ -395,6 +395,7 @@ export function StudioProjectView(props: {
                   {(prompt) => (
                     <QuestionPromptBubble
                       questions={prompt().questions}
+                      ignoresEarlyClicks
                       onSubmit={(answers) => props.onAnswer(prompt(), answers)}
                       onOpenLink={props.onOpenLink}
                     />

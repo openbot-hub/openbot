@@ -509,6 +509,7 @@ export const messages = {
   "mobile.server.library.fileType": "文件类型",
   "mobile.server.library.emptyTitle": "还没有文件",
   "mobile.server.library.emptyBody": "你附加的文件和助手生成的文件会显示在这里。",
+  "mobile.server.library.leftOut": "部分文件未显示。资料库最多显示 {limit} 个文件。",
   "mobile.server.library.noMatches": "没有匹配的文件",
   "mobile.server.library.showInChat": "在对话中显示",
   "mobile.server.library.share": "分享",
