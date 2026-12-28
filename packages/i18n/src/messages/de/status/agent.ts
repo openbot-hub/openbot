@@ -293,6 +293,7 @@ export const messages = {
   "status.agent.health.saved": "In Apple Health gespeichert",
   "status.agent.health.lateDenied": "In Apple Health nicht erlaubt: {entries}",
   "status.agent.health.lateFailed": "Nicht in Apple Health gespeichert: {entries}",
+  "status.agent.health.lateTyped": "Ich habe eine Antwort in die Karte getippt. Frag mich in diesem Chat danach.",
   "status.agent.nextStepContinues":
     "Der Agent hat vor dem nächsten Schritt angehalten. Er macht weiter ({current} von {limit}).",
   "status.agent.planContinues": "Der Plan hat offene Schritte. Der Agent macht weiter ({current} von {limit}).",

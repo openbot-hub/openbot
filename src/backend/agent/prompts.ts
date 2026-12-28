@@ -1155,11 +1155,17 @@ export function healthLateAnswerText(
   return [title ? quoted(title) : "", ...lines].filter(Boolean).join("\n\n");
 }
 
+function typeWords(type: HealthType): string {
+  return type.replace(/[A-Z]/gu, (letter) => ` ${letter.toLowerCase()}`);
+}
+
 function lateWriteLines(request: HealthWriteRequest, text: string): string[] {
   const results = decodeHealthWriteAnswer(text, request.entries.length)?.results;
   const entries = (status: HealthWriteResult) =>
     request.entries
-      .flatMap((entry, index) => ((results?.[index] ?? "failed") === status ? [`${index + 1}. \`${entry.type}\``] : []))
+      .flatMap((entry, index) =>
+        (results?.[index] ?? "failed") === status ? [`${index + 1}. ${typeWords(entry.type)}`] : [],
+      )
       .join(", ");
   const saved = entries("saved");
   const denied = entries("denied");
@@ -1170,6 +1176,7 @@ function lateWriteLines(request: HealthWriteRequest, text: string): string[] {
       : saved && sourceText("status.agent.health.saved"),
     denied && sourceText("status.agent.health.lateDenied", { entries: denied }),
     failed && sourceText("status.agent.health.lateFailed", { entries: failed }),
+    results ? "" : sourceText("status.agent.health.lateTyped"),
   ].filter(Boolean);
 }
 

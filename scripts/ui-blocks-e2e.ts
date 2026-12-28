@@ -162,9 +162,11 @@ const snapshot: ConversationSnapshot = {
 const events: AgentEvent[] = [];
 const errors: string[] = [];
 let lateAnswersOn = false;
+const EXTERNAL_TURN = "turn-external-request";
 const lateAnswers: Array<{ text: string; sender: string | undefined }> = [];
 const registry = new AttentionRegistry({
   lateAnswerTarget: () => (lateAnswersOn ? {} : null),
+  messagingRequestTurn: (_agentId, turnId) => turnId === EXTERNAL_TURN,
   sendLateAnswer: (_agentId, _target, text, sender) => {
     lateAnswers.push({ text, sender: sender?.name });
   },
@@ -862,13 +864,18 @@ try {
       return { id, message };
     };
     const phoneRead = { health: [encodeHealthReadAnswer(PHONE_HEALTH)] };
-    const value = (result: ReturnType<typeof registry.repeatedHealthRead>) => {
+    const value = (result: ReturnType<typeof registry.repeatedHealthCall>) => {
       const item = result?.contentItems[0];
       return item?.type === "inputText" ? JSON.parse(item.text) : null;
     };
-    const again = (health: UiBlockHealthRequest = HEALTH_READ) =>
-      value(registry.repeatedHealthRead("agent-1", THREAD, health));
-    const laterEnd = { ...HEALTH_READ, end: "2026-12-03T09:00:00.000Z" };
+    const again = (health: UiBlockHealthRequest = HEALTH_READ, turnId = "turn-health-again") =>
+      value(registry.repeatedHealthCall("agent-1", THREAD, turnId, health));
+    const longer = { ...HEALTH_READ, end: "2026-12-09T00:00:00.000Z" };
+    const untilNow = (): HealthReadRequest => ({ ...HEALTH_READ, end: new Date().toISOString() });
+    const logNow = (value: number): HealthWriteRequest => ({
+      action: "write",
+      entries: [{ type: "caffeine", value, start: new Date().toISOString() }],
+    });
 
     const expired = show("turn-health-late-0", HEALTH_WRITE, { detachAfterMs: 10 });
     await client.answered(expired.id);
@@ -890,7 +897,9 @@ try {
       assert.equal(lateAnswers.at(-1)?.text, "> To see how you slept\n\nHealth data shared");
       assert.equal(again({ ...HEALTH_READ, types: ["steps"] }), null, "another request must ask the person");
       registry.closeDetachedPrompts("agent-1", THREAD, true, false);
-      const shared = again(laterEnd);
+      assert.equal(again(longer), null, "a longer range must ask the person");
+      assert.equal(again(HEALTH_READ, EXTERNAL_TURN), null, "an external chat request gets the values");
+      const shared = again();
       assert.equal(shared?.status, "shared");
       assert.equal(shared?.end, HEALTH_READ.end);
       assert.equal(shared?.data?.steps?.values?.[0]?.sum, 8417);
@@ -903,11 +912,26 @@ try {
       registry.expireDetached("agent-1", THREAD);
       assert.equal(again(), null, "the values stay after the thread ends");
 
+      const now = show("turn-health-late-now", untilNow(), { detachAfterMs: 10 });
+      await client.answered(now.id);
+      await answer(now.id, phoneRead, MEMBER);
+      assert.equal(again(untilNow())?.status, "shared", "a repeated read until now must match");
+
+      const old = show("turn-health-late-old", HEALTH_READ, { detachAfterMs: 10 });
+      await client.answered(old.id);
+      registry.endHealthReads("agent-1", THREAD);
+      assert.equal(old.message?.uiBlock?.state.status, "expired", "a new chat keeps the old read card");
+
+      const coffee = show("turn-health-late-coffee", logNow(80), { detachAfterMs: 10 });
+      await client.answered(coffee.id);
+      assert.equal(again(logNow(80))?.status, "waiting", "the same entries get a second card");
+      assert.equal(again(logNow(95)), null);
+
       const write = show("turn-health-late-3", HEALTH_WRITE, { detachAfterMs: 10 });
       await client.answered(write.id);
       await answer(write.id, { health: [encodeHealthWriteAnswer({ results: ["saved", "denied", "failed"] })] }, MEMBER);
       const written =
-        "Saved to Apple Health: 1. `weight`\n\nNot allowed in Apple Health: 2. `water`\n\nNot saved to Apple Health: 3. `workouts`";
+        "Saved to Apple Health: 1. weight\n\nNot allowed in Apple Health: 2. water\n\nNot saved to Apple Health: 3. workouts";
       assert.equal(lateAnswers.at(-1)?.text, `> To see how you slept\n\n${written}`);
 
       const typed = show("turn-health-late-4", HEALTH_WRITE, { detachAfterMs: 10 });
@@ -916,7 +940,7 @@ try {
       assert.ok(!lateAnswers.at(-1)?.text.includes("72.9"), "the typed answer is in the chat");
       assert.match(
         lateAnswers.at(-1)?.text ?? "",
-        /Not saved to Apple Health: 1\. `weight`, 2\. `water`, 3\. `workouts`$/,
+        /Not saved to Apple Health: 1\. weight, 2\. water, 3\. workouts\n\nI typed an answer in the card/,
       );
 
       const declined = show("turn-health-late-5", HEALTH_READ, { detachAfterMs: 10 });

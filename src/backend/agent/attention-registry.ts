@@ -410,15 +410,36 @@ interface HeldHealthRead {
   agentId: string;
   publicThreadId: string;
   request: HealthReadRequest;
+  askedAt: number;
   result: DynamicToolResult;
   timer: ReturnType<typeof setTimeout>;
 }
 
-function sameHealthRead(left: HealthReadRequest, right: HealthReadRequest): boolean {
+function sameHealthMoment(left: string, leftAskedAt: number, right: string): boolean {
+  const isNow = (value: string, askedAt: number) => Math.abs(Date.parse(value) - askedAt) <= HEALTH_NOW_TOLERANCE_MS;
+  return left === right || (isNow(left, leftAskedAt) && isNow(right, Date.now()));
+}
+
+function sameHealthRequest(asked: UiBlockHealthRequest, askedAt: number, request: UiBlockHealthRequest): boolean {
+  if (asked.action === "read")
+    return (
+      request.action === "read" &&
+      asked.interval === request.interval &&
+      asked.start === request.start &&
+      sameHealthMoment(asked.end, askedAt, request.end) &&
+      isDeepStrictEqual([...asked.types].sort(), [...request.types].sort())
+    );
   return (
-    left.interval === right.interval &&
-    left.start === right.start &&
-    isDeepStrictEqual([...left.types].sort(), [...right.types].sort())
+    request.action === "write" &&
+    asked.entries.length === request.entries.length &&
+    asked.entries.every((entry, index) => {
+      const other = request.entries[index];
+      return (
+        other !== undefined &&
+        sameHealthMoment(entry.start, askedAt, other.start) &&
+        isDeepStrictEqual({ ...entry, start: "" }, { ...other, start: "" })
+      );
+    })
   );
 }
 
@@ -676,6 +697,7 @@ const SAVING_RECHECK_MS = 1_000;
 const SHORT_CALL_LIMIT_MS = 60_000;
 const HEALTH_CARD_LIMIT_MS = 45_000;
 const HELD_HEALTH_READ_MS = 30 * 60_000;
+const HEALTH_NOW_TOLERANCE_MS = 60_000;
 const RELEASED_TAKEOVER_LIMIT_MS = 60 * 60_000;
 const TAKEOVER_RECOVERY_LIMIT_MS = 30_000;
 const DETACHED_QUESTION_RESTART_HOLD_MS = 24 * 60 * 60_000;
@@ -3663,7 +3685,8 @@ export class AttentionRegistry {
       const timer = setTimeout(() => this.#heldHealthReads.delete(key), HELD_HEALTH_READ_MS);
       timer.unref?.();
       const result = healthPromptResult(uiBlock.blockId, health, response);
-      this.#heldHealthReads.set(key, { agentId, publicThreadId, request: health, result, timer });
+      const askedAt = this.#askedAt.get(pending) ?? 0;
+      this.#heldHealthReads.set(key, { agentId, publicThreadId, request: health, askedAt, result, timer });
     }
     return text;
   }
@@ -3677,17 +3700,32 @@ export class AttentionRegistry {
     }
   }
 
-  repeatedHealthRead(agentId: string, publicThreadId: string, request: UiBlockHealthRequest): DynamicToolResult | null {
-    if (request.action !== "read") return null;
+  endHealthReads(agentId: string, publicThreadId: string): void {
+    this.dropHealthReads(agentId, publicThreadId);
+    for (const [requestId, pending] of this.#prompts) {
+      if (!pending.detached || pending.uiBlock?.health?.action !== "read") continue;
+      if (pending.agentId === agentId && pending.publicThreadId === publicThreadId)
+        this.#expirePrompt(requestId, pending);
+    }
+    this.#emitRuntimeSnapshot();
+  }
+
+  repeatedHealthCall(
+    agentId: string,
+    publicThreadId: string,
+    turnId: string,
+    request: UiBlockHealthRequest,
+  ): DynamicToolResult | null {
+    if (this.#messagingThread(publicThreadId) || this.#messagingRequestTurn(agentId, turnId)) return null;
     const held = this.#heldHealthReads.get(closedQuestionKey(agentId, publicThreadId));
-    if (held && sameHealthRead(held.request, request)) {
+    if (held && sameHealthRequest(held.request, held.askedAt, request)) {
       this.dropHealthReads(agentId, publicThreadId);
       return held.result;
     }
     for (const pending of this.#prompts.values()) {
       const open = pending.uiBlock?.health;
       if (!pending.detached || pending.agentId !== agentId || pending.publicThreadId !== publicThreadId) continue;
-      if (open?.action === "read" && sameHealthRead(open, request))
+      if (open && sameHealthRequest(open, this.#askedAt.get(pending) ?? 0, request))
         return openBotToolResult({ status: "waiting", next: healthCardOpenNote(open) });
     }
     return null;

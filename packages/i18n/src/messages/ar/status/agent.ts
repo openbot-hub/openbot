@@ -289,6 +289,7 @@ export const messages = {
   "status.agent.health.saved": "تم الحفظ في «صحتي»",
   "status.agent.health.lateDenied": "غير مسموح به في «صحتي»: {entries}",
   "status.agent.health.lateFailed": "لم يتم الحفظ في «صحتي»: {entries}",
+  "status.agent.health.lateTyped": "كتبتُ إجابة في البطاقة. اسألني عنها في هذه الدردشة.",
   "status.agent.vaultExpiryHint": "MM/YY",
   "status.agent.vaultField.website": "موقع الويب",
   "status.agent.vaultField.username": "اسم المستخدم أو البريد الإلكتروني",

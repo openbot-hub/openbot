@@ -8512,7 +8512,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       });
       return threadId;
     });
-    this.#attention.dropHealthReads(agentId, threadId);
+    this.#attention.endHealthReads(agentId, threadId);
     yield* this.#threads.endThreadContext(threadId);
     this.#turn.forgetImageLimit(agentId, threadId);
     yield* this.#memoryReview.chatCleared(agentId);
@@ -8546,7 +8546,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         : null;
     });
     if (!target) return;
-    this.#attention.dropHealthReads(agentId, target.threadId);
+    this.#attention.endHealthReads(agentId, target.threadId);
     yield* this.#drain.endPlanContinuation(agentId, null);
     const mailbox = yield* this.#mailbox
       .deleteShownMessages(agentId, target.messageIds)

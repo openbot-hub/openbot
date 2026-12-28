@@ -267,6 +267,7 @@ export const messages = {
   "status.agent.health.saved": "已儲存到「健康」",
   "status.agent.health.lateDenied": "「健康」未允許：{entries}",
   "status.agent.health.lateFailed": "未儲存到「健康」：{entries}",
+  "status.agent.health.lateTyped": "我在卡片中輸入了回答。請在這個對話中問我。",
   "status.agent.vaultExpiryHint": "MM/YY",
   "status.agent.vaultField.website": "網站",
   "status.agent.vaultField.username": "使用者名稱或電子郵件",
