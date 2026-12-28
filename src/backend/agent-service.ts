@@ -4562,17 +4562,38 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     agentId: string,
     deliveryId: string,
   ) {
+    const ending = yield* Effect.forkDetach(this.#endHandoff(agentId, deliveryId), { startImmediately: true });
+    const ended = yield* Effect.interruptible(Fiber.join(ending)).pipe(
+      Effect.timeoutOption(STOPPED_HANDOFF_START_WAIT_MS),
+    );
+    if (Option.isSome(ended)) return;
+    yield* Effect.forkDetach(
+      Fiber.join(ending).pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() => logger.warn("A stopped step did not end after its start.", { deliveryId, cause: failure })),
+        ),
+      ),
+    );
+  }).bind(this);
+
+  readonly #endHandoff = Effect.fn("AgentService.endHandoff")(function* (
+    this: AgentService,
+    agentId: string,
+    deliveryId: string,
+  ) {
     const read = () => this.#mailbox.getDelivery(deliveryId)?.delivery;
-    const found = read();
-    const starts = found?.status === "starting" && !found.turnId ? this.#drain.endStarts([deliveryId]) : undefined;
-    if (starts)
-      yield* Effect.interruptible(starts).pipe(Effect.ignore, Effect.timeoutOption(STOPPED_HANDOFF_START_WAIT_MS));
-    const current = read();
+    let current = read();
+    while (current?.status === "starting" && !current.turnId) {
+      const starts = this.#drain.endStarts([deliveryId]);
+      if (!starts) break;
+      yield* Effect.ignore(starts);
+      current = read();
+    }
     if (current?.status === "queued") return yield* this.cancelQueuedMessage(agentId, deliveryId);
     if (current?.status !== "starting" && current?.status !== "running") return;
     if (current.turnId) return yield* this.interruptHandoff(agentId, deliveryId, current.turnId);
     return yield* this.cancelQueuedMessage(agentId, deliveryId);
-  }).bind(this);
+  });
 
   interruptHandoff(agentId: string, deliveryId: string, turnId: string): Effect.Effect<void, AgentLifecycleFailed> {
     const taskId = this.#mailbox.taskIdForDelivery(deliveryId);
