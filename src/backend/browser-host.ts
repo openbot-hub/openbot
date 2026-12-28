@@ -4498,6 +4498,33 @@ export class BrowserHost {
           const { action, ...args } = step;
           return actionResult(yield* this.#runInputStep({ tool: action, args: { ...args, tabId } }, hooks));
         }
+        case "fill_date": {
+          const { target, date, format, commit, blur, timeoutMs } = step;
+          yield* this.#stopElementPicking(tabId);
+          this.#markCheckTried(tabId);
+          return actionResult(
+            yield* this.#runAction(
+              tabId,
+              "fill-date",
+              target,
+              (tab, deadline, markDispatched, keepPageLoading) =>
+                tab.engine.fillDate(
+                  target,
+                  date,
+                  format,
+                  {
+                    ...(commit === undefined ? {} : { commit }),
+                    ...(blur === undefined ? {} : { blur }),
+                  },
+                  deadline,
+                  markDispatched,
+                  keepPageLoading,
+                ),
+              skipActionResult,
+              browserToolTimeout(timeoutMs),
+            ),
+          );
+        }
         case "set_checked": {
           const { action, ...args } = step;
           return actionResult(yield* this.#runInputStep({ tool: action, args: { ...args, tabId } }, hooks));
