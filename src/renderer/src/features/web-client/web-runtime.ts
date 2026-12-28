@@ -192,6 +192,7 @@ import {
   BROWSER_HTTP_SIGN_IN_CAPABILITY,
   BROWSER_HTTP_SIGN_IN_ROUTES,
   decodeBrowserHttpSignInSnapshot,
+  remoteHttpSignInAnswer,
 } from "@openbot/contracts/team-protocol/browser-http-sign-in-v1";
 import {
   BROWSER_PAGE_STATE_CAPABILITY,
@@ -1708,7 +1709,8 @@ export function createWebWorkspaceRuntime(
     async answerBrowserHttpSignIn(input) {
       if (!capabilities.includes(BROWSER_HTTP_SIGN_IN_CAPABILITY))
         throw new Error(currentText().t("error.backend.browserHttpSignInUnsupported"));
-      decodeBrowserHttpSignInSnapshot(await request("POST", BROWSER_HTTP_SIGN_IN_ROUTES.answer, { ...input }));
+      const answer = remoteHttpSignInAnswer(input);
+      decodeBrowserHttpSignInSnapshot(await request("POST", BROWSER_HTTP_SIGN_IN_ROUTES.answer, { ...answer }));
     },
     async changeBrowserElementNotes(change) {
       if (!capabilities.includes(BROWSER_ELEMENT_NOTES_CAPABILITY))

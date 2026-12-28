@@ -788,6 +788,13 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   (`tool_input_schema_max_bytes`) when Codex uses OpenAI models, because they load the tools only when
   they need them. A custom endpoint and Computer Use keep the Codex default: they can get each tool in
   each request. Codex before 0.158.0 ignores the setting (#36206).
+- Codex keeps the closed connection of an MCP server that stopped, and sends no event: each later call
+  fails with "Transport closed". `CodexAppServerClient` then sends `config/mcpServer/reload` at once.
+  Codex connects only the closed servers again, so the session, the healthy servers, their calls in
+  progress and the background commands stay. OpenBot does not repeat the failed call, because it can
+  have run. When no call to the server works after a reload, OpenBot waits 1 minute, then longer,
+  before it tries again. A passed server test does not wait. An error that a running server relays
+  with the same words does not count. Computer Use does not start a reload (#29907).
 - For an MCP tool that the model calls directly, Codex gives the model only `structuredContent` when
   the result has it, and drops the text and the pictures of `content`. The Computer Use driver sends
   each screenshot beside `structuredContent`, so the model got no picture (#19889). OpenBot sends
@@ -3786,11 +3793,18 @@ that already had the login of the own sign-in can renew it. The own sign-in keep
 terminal uses it too, and its agents continue to work. While a connected added account has the same
 email and workspace, the row of the own sign-in shows `status.provider.codexAccountShared`
 (`#sharedLoginText`). OpenBot sees a `codex login` in a terminal when it reads the own account again.
-The usage popover, the usage card in a chat and the plan limits of the phone name the own sign-in on the
-row of the added account, and `read_usage` gives that account `sharesQuotaWith`. They find the row from
+The usage popover, the usage card in a chat and the plan limits of the phone join the two rows into one
+row of the own sign-in, which names the added account (`joinSharedLoginRows` in
+`packages/team-client/src/plan-limits.ts`). The row shows the latest reading: the one with
+the most windows that did not reset yet, then the one with the least left. When the reset times of the two
+readings differ by more than 5 minutes, the readings are of two allowances: the two rows stay, and the added
+account names the own sign-in. A live reading ignores a window that reset already. A saved usage card joins
+the rows only when all its reset times match, because the logins can change after the card. The row has the
+name of the account that the pool uses. Settings > Providers always shows both accounts.
+`read_usage` lists both accounts and gives the added account `sharesQuotaWith`. They find the row from
 the released status text (`sharedLoginAccountId` in `packages/team-client/src/plan-limits.ts`), because the
 protocol 10 capability list of the web client is full. A host before v0.96.2 does not send the text, so
-its clients show no note. The two accounts stay separate in the count and in the account pool.
+its clients show no note. The account pool and the account choice of an agent keep the two accounts separate.
 `scripts/provider-account-sign-in-again-e2e.ts` covers both.
 
 ### Disconnect the own sign-in

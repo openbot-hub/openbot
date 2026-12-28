@@ -12,7 +12,8 @@ export const messages = defineMessages("server", {
   "server.links.pair": "{first} and {second}",
   "server.links.linking": "Linking…",
   "server.links.linked": "Linked. Agents on each server can use all MCP tools of the other.",
-  "server.links.waiting": "Links when {name} is online",
+  "server.links.unchecked":
+    "Linked on {saved}. {name} cannot be checked now. If this row later shows “Not linked”, link the servers again.",
   "server.links.isAsleep": "{name} is asleep",
   "server.links.notLinked": "Not linked",
   "server.links.switchPair": "Link {first} and {second}",

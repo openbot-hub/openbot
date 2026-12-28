@@ -40,7 +40,7 @@ interface TasksPanelProps {
 
 export function TasksPanel(props: TasksPanelProps) {
   const { agentList } = useAgents();
-  const { approvals, pendingPrompts, respondToApprovalRequest, turnStepLines } = useTurns();
+  const { approvals, pendingPrompts, respondToApprovalRequest, threadContextStates, turnStepLines } = useTurns();
   const threads = useAgentTasks();
   const mediaApproval = useDesktopMediaApproval();
   const { servers } = useServers();
@@ -96,6 +96,7 @@ export function TasksPanel(props: TasksPanelProps) {
       }}
       approvals={approvals()}
       waitsForAnswer={(task) => pendingPrompts()[attentionKey(task.agentId, task.threadId)] !== undefined}
+      compactingThread={(threadId) => threadContextStates()[threadId]?.compaction?.status === "running"}
       onOpenInChat={(task) => {
         tabs.open(task.agentId, task.id);
         selectAgent(task.agentId);

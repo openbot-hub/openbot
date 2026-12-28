@@ -130,7 +130,7 @@ function motionDuration(element: HTMLElement, property: string, fallback: number
 
 function QuestionBody(props: { question: string; onOpenLink: (url: string) => void }) {
   return (
-    <div class="question-prompt-body">
+    <div class="question-prompt-body message-markdown">
       <MarkdownMessageText body={props.question} agents={[]} onSelectAgent={() => {}} onOpenLink={props.onOpenLink} />
     </div>
   );
@@ -255,26 +255,48 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     },
   );
 
-  function measureStage(step = resolved() ? total() : state.step): (() => void) | undefined {
-    const target = stage;
-    const page = target?.children[step];
-    if (!target?.isConnected || !(page instanceof HTMLElement)) return undefined;
-    const height = `${Math.ceil(Number.parseFloat(getComputedStyle(page).height) || page.offsetHeight)}px`;
+  let lastStageHeight = "";
+
+  function applyStageHeight(target: HTMLDivElement, rawHeight: number): (() => void) | undefined {
+    const height = `${Math.ceil(rawHeight)}px`;
+    if (height === lastStageHeight && target.style.height === height) return undefined;
     return () => {
+      lastStageHeight = height;
       target.style.height = height;
     };
   }
 
-  function fitStage(step?: number) {
-    measureStage(step)?.();
+  function measureStage(step = resolved() ? total() : state.step, measuredHeight?: number): (() => void) | undefined {
+    const target = stage;
+    const page = target?.children[step];
+    if (!target?.isConnected || !(page instanceof HTMLElement)) return undefined;
+    const rawHeight =
+      measuredHeight !== undefined && measuredHeight > 0
+        ? measuredHeight
+        : Number.parseFloat(getComputedStyle(page).height) || page.offsetHeight;
+    return applyStageHeight(target, rawHeight);
+  }
+
+  function fitStage(step?: number, measuredHeight?: number) {
+    measureStage(step, measuredHeight)?.();
   }
 
   createEffect(
     () => props.questions,
     () => {
       if (!stage) return;
-      const observer = new ResizeObserver(() => fitStage());
-      for (const page of Array.from(stage.children)) observer.observe(page);
+      const observer = new ResizeObserver((entries) => {
+        const target = stage;
+        if (!target?.isConnected) return;
+        const step = resolved() ? total() : state.step;
+        const activePage = target.children[step];
+        if (!(activePage instanceof HTMLElement)) return;
+        const entry = entries.find((item) => item.target === activePage);
+        if (!entry) return;
+        const boxHeight = entry.borderBoxSize?.[0]?.blockSize;
+        fitStage(step, boxHeight && boxHeight > 0 ? boxHeight : undefined);
+      });
+      for (const page of Array.from(stage.children)) observer.observe(page, { box: "border-box" });
       queueStageFit(() => measureStage());
       return () => observer.disconnect();
     },

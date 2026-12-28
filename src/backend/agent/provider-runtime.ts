@@ -217,6 +217,8 @@ const SLOW_WAKE_IDLE_RELEASE_MS = 30 * 60_000;
 const SLOW_WAKE_PROVIDERS: ReadonlySet<AgentProvider> = new Set(["codex", "devin"]);
 const PROVIDER_UNASSIGNED_RELEASE_MS = 60_000;
 const PROVIDER_IDLE_CHECK_MS = 60_000;
+const MAX_IDLE_CONFINED_PROCESSES = 3;
+const MIN_CONFINED_IDLE_EVICTION_MS = 60_000;
 
 export interface ProviderIdleRelease {
   afterMs: number;
@@ -391,6 +393,7 @@ export const PROVIDER_BACKGROUND_WORK_WAIT_MS = 4 * 60 * 60_000;
 const FAILED_MODEL_LIST_RETRY_DELAYS_MS = [2_000, 15_000];
 const MODEL_LIST_REREAD_MS = PROVIDER_IDLE_RELEASE_MS;
 const KILLED = /\bsignal SIGKILL\b/u;
+const LOGGED_DIAGNOSTIC = /error|failed|warning/i;
 const SPAWN_ENVIRONMENT_PROVIDERS: readonly AgentProvider[] = [
   "grok",
   "opencode",
@@ -497,6 +500,7 @@ export interface ProviderHooks {
   isProviderBusyApartFrom?(provider: AgentProvider, agentId: string): boolean;
   busyAgentNames?(provider: AgentProvider): string[];
   isAgentBusy(agentId: string): boolean;
+  isAgentStarting?(agentId: string, provider: AgentProvider): boolean;
   withholdsGitHub?(agentId: string): boolean;
   isProviderAssigned(provider: AgentProvider): boolean;
   isProviderAssignedToListedAgent?(provider: AgentProvider): boolean;
@@ -1278,12 +1282,14 @@ export class ProviderRuntime implements ProviderPort {
         confined.lastUsed = now;
         continue;
       }
-      if (this.#hooks.isAgentBusy(agentId)) confined.lastUsed = now;
+      if (this.#hooks.isAgentBusy(agentId) || this.#hooks.isAgentStarting?.(agentId, confined.client.provider) === true)
+        confined.lastUsed = now;
       if (now - confined.lastUsed < assignedProviderIdleReleaseMs(confined.client.provider, this.#idleRelease))
         continue;
       logger.info("Stopped an idle Workspace only provider process.", { provider: confined.client.provider, agentId });
       yield* this.#stopConfined(agentId, confined);
     }
+    yield* this.#evictExcessIdleConfined(null);
   }, Effect.uninterruptible);
 
   #unassignedProviderIdleReleaseMs(): number {
@@ -4271,7 +4277,43 @@ export class ProviderRuntime implements ProviderPort {
     });
     if (own.account && this.#providerAccounts)
       yield* this.#providerAccounts.agentStarted(own.account, client, signedIn, generation, cli.version);
+    yield* this.#evictExcessIdleConfined(agentId);
     return client;
+  }, Effect.uninterruptible);
+
+  #canEvictConfined(agentId: string, confined: ConfinedClient, now: number): boolean {
+    if (this.#confinedStarts.has(agentId)) return false;
+    if (confined.client.canReleaseProcess?.() === false) return false;
+    if (this.#hooks.isAgentBusy(agentId)) return false;
+    if (this.#hooks.isAgentStarting?.(agentId, confined.client.provider) === true) return false;
+    return now - confined.lastUsed >= MIN_CONFINED_IDLE_EVICTION_MS;
+  }
+
+  readonly #evictExcessIdleConfined = Effect.fn("ProviderRuntime.evictExcessIdleConfined")(function* (
+    this: ProviderRuntime,
+    excludeAgentId: string | null,
+  ) {
+    const now = Date.now();
+    const idle: Array<[string, ConfinedClient]> = [];
+    for (const [agentId, confined] of this.#confined) {
+      if (agentId === excludeAgentId) continue;
+      if (!this.#canEvictConfined(agentId, confined, now)) continue;
+      idle.push([agentId, confined]);
+    }
+    if (idle.length <= MAX_IDLE_CONFINED_PROCESSES) return;
+    idle.sort((left, right) => left[1].lastUsed - right[1].lastUsed);
+    const excess = idle.length - MAX_IDLE_CONFINED_PROCESSES;
+    for (let index = 0; index < excess; index += 1) {
+      const entry = idle[index];
+      if (!entry) continue;
+      const [agentId, confined] = entry;
+      if (this.#confined.get(agentId) !== confined || !this.#canEvictConfined(agentId, confined, Date.now())) continue;
+      logger.info("Stopped an excess idle Workspace only provider process.", {
+        provider: confined.client.provider,
+        agentId,
+      });
+      yield* this.#stopConfined(agentId, confined);
+    }
   }, Effect.uninterruptible);
 
   readonly #stopConfined = Effect.fn("ProviderRuntime.stopConfined")(function* (
@@ -5830,7 +5872,7 @@ export class ProviderRuntime implements ProviderPort {
         }
         return;
       }
-      if (!/error|failed|warning/i.test(raw)) return;
+      if (!LOGGED_DIAGNOSTIC.test(raw)) return;
       const redacted = this.#redactMcp(raw);
       const message = shortenDiagnostic(redacted);
       if (origin?.duringStop) {
@@ -6066,7 +6108,17 @@ export class ProviderRuntime implements ProviderPort {
       this.#reportedMcpFailures.delete(mcpFailureReportKey(provider, server, kind, conversation));
   }
 
+  #logUnshownOutput(provider: AgentProvider, exit: Error): void {
+    const output = exit instanceof AgentProcessExitError ? exit.unshownOutput(this.#redactMcp) : null;
+    if (output === null || LOGGED_DIAGNOSTIC.test(output)) return;
+    stderrLogger.warn("A provider wrote this line before a signal stopped it.", {
+      provider,
+      message: shortenDiagnostic(output),
+    });
+  }
+
   #handleExit(client: AgentClient, exit: Error): void {
+    this.#logUnshownOutput(client.provider, exit);
     const detailed = this.#withExitDetail(exit);
     const lowMemoryStop =
       KILLED.test(exit.message) && KILLED.test(detailed.message)

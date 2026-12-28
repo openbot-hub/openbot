@@ -545,6 +545,8 @@ export const messages = {
   "workflow.canvas.label": "Lienzo del flujo de trabajo: {name}",
   "workflow.canvas.untitled": "Flujo de trabajo sin título",
   "workflow.canvas.opening": "Abriendo flujo de trabajo…",
+  "workflow.canvas.failed.title": "No se pudo abrir este flujo de trabajo",
+  "workflow.canvas.failed.open": "Abrir {name}",
   "workflow.canvas.updating": "Actualizando…",
   "workflow.canvas.copyOf": "Copia de {name}",
   "workflow.canvas.step": "Paso",

@@ -545,6 +545,8 @@ export const messages = {
   "workflow.canvas.label": "Workflow-Arbeitsfläche: {name}",
   "workflow.canvas.untitled": "Unbenannter Workflow",
   "workflow.canvas.opening": "Workflow wird geöffnet…",
+  "workflow.canvas.failed.title": "Dieser Workflow konnte nicht geöffnet werden",
+  "workflow.canvas.failed.open": "{name} öffnen",
   "workflow.canvas.updating": "Wird aktualisiert…",
   "workflow.canvas.copyOf": "{name} Kopie",
   "workflow.canvas.step": "Schritt",

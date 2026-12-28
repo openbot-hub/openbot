@@ -193,6 +193,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
   #check: Deferred.Deferred<void, ProviderRuntimeFailure> | null = null;
   readonly #scope = Scope.makeUnsafe();
   #checkTimer: NodeJS.Timeout | null = null;
+  #initialCheckTimer: NodeJS.Timeout | null = null;
   #lastCheckAt: number | null = null;
   #awakeSince = 0;
   #checkRetentionMs = VERSION_RETENTION_MS;
@@ -440,12 +441,20 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       : VERSION_RETENTION_MS;
   }
 
-  startUpdateChecks(): void {
+  startUpdateChecks(initialDelayMs = 0): void {
     if (this.#checkTimer || !this.#target || this.#stopping) return;
     const check = () => void runCauseEffect(this.checkForUpdates()).catch(() => undefined);
     this.#checkTimer = setInterval(check, UPDATE_CHECK_INTERVAL_MS);
     this.#checkTimer.unref();
-    check();
+    if (initialDelayMs > 0) {
+      this.#initialCheckTimer = setTimeout(() => {
+        this.#initialCheckTimer = null;
+        if (!this.#stopping) check();
+      }, initialDelayMs);
+      this.#initialCheckTimer.unref();
+    } else {
+      check();
+    }
   }
   #runCheck(target: RuntimeTarget): Effect.Effect<void, ProviderRuntimeFailure> {
     return Effect.gen({ self: this }, function* (): Effect.fn.Return<void, ProviderRuntimeFailure> {
@@ -1079,6 +1088,8 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
   stop(): Effect.Effect<void, ProviderRuntimeFailure> {
     return Effect.gen({ self: this }, function* (): Effect.fn.Return<void, ProviderRuntimeFailure> {
       this.#stopping = true;
+      if (this.#initialCheckTimer) clearTimeout(this.#initialCheckTimer);
+      this.#initialCheckTimer = null;
       if (this.#checkTimer) clearInterval(this.#checkTimer);
       this.#checkTimer = null;
       for (const controller of this.#controllers.values()) controller.abort();
@@ -1840,20 +1851,23 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
   }
 
   #removeAbandonedStagingEffect(): Effect.Effect<void, ProviderRuntimeFailure> {
-    return Effect.gen({ self: this }, function* (): Effect.fn.Return<void, ProviderRuntimeFailure> {
-      const stale = Date.now() - STALE_STAGING_MS;
-      for (const runtime of RUNTIMES) {
-        const root = this.#runtimeRoot(runtime);
-        const entries = yield* runtimeIO(() => readdir(root, { withFileTypes: true }).catch(() => []));
-        yield* Effect.forEach(
-          entries.filter(
-            (entry) => entry.isDirectory() && STAGING_PREFIXES.some((prefix) => entry.name.startsWith(prefix)),
-          ),
-          (entry) => removeStaleRuntimeDirectory(join(root, entry.name), stale),
-          { concurrency: "unbounded", discard: true },
-        );
-      }
-    });
+    const stale = Date.now() - STALE_STAGING_MS;
+    return Effect.forEach(
+      RUNTIMES,
+      (runtime) =>
+        Effect.gen({ self: this }, function* () {
+          const root = this.#runtimeRoot(runtime);
+          const entries = yield* runtimeIO(() => readdir(root, { withFileTypes: true }).catch(() => []));
+          yield* Effect.forEach(
+            entries.filter(
+              (entry) => entry.isDirectory() && STAGING_PREFIXES.some((prefix) => entry.name.startsWith(prefix)),
+            ),
+            (entry) => removeStaleRuntimeDirectory(join(root, entry.name), stale),
+            { concurrency: "unbounded", discard: true },
+          );
+        }),
+      { concurrency: "unbounded", discard: true },
+    );
   }
 
   #collectVersionsEffect(target: RuntimeTarget, retentionMs: number): Effect.Effect<void> {
@@ -2241,6 +2255,14 @@ function versionCheckRequired(spec: RuntimeSpec, isProviderOn: (provider: Manage
   return isManagedToolRuntime(spec.runtime) || isProviderOn(spec.runtime);
 }
 
+function sameStringArray(left: readonly string[], right: readonly string[]): boolean {
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
+}
+
 function verificationCovers(
   verification: RuntimeVerification | null,
   key: string,
@@ -2252,7 +2274,7 @@ function verificationCovers(
     files !== null &&
     verification.key === key &&
     (verification.versionChecked || !versionChecked) &&
-    verification.files.join("\n") === files.join("\n")
+    sameStringArray(verification.files, files)
   );
 }
 
@@ -2267,7 +2289,7 @@ const verifyRuntimeFiles = Effect.fn("ProviderRuntime.verifyRuntimeFiles")(funct
   yield* verifyInstalledRuntime(root, spec, lock, isProviderOn, launchProcess);
   if (before === null) return null;
   const after = yield* runtimeFingerprint(root);
-  if (after === null || after.join("\n") !== before.join("\n")) {
+  if (after === null || !sameStringArray(after, before)) {
     logger.info("Provider runtime files changed during the check.", { runtime: spec.runtime, version: spec.version });
     return null;
   }
@@ -2285,12 +2307,21 @@ const verifyChangedRuntime = Effect.fn("ProviderRuntime.verifyChangedRuntime")(f
   const recordPath = verificationRecordPath(root);
   const key = verificationKey(spec, lock);
   const versionChecked = versionCheckRequired(spec, isProviderOn);
-  const before = yield* runtimeFingerprint(root);
-  if (verificationCovers(verified, key, versionChecked, before)) {
-    yield* writeVerificationRecord(recordPath, verified);
+  if (verified !== null) {
+    const before = yield* runtimeFingerprint(root);
+    if (verificationCovers(verified, key, versionChecked, before)) {
+      yield* writeVerificationRecord(recordPath, verified);
+      return;
+    }
+    const saved = yield* readVerificationRecord(recordPath);
+    if (verificationCovers(saved, key, versionChecked, before)) return;
+    const checked = yield* verifyRuntimeFiles(root, spec, lock, isProviderOn, launchProcess, before);
+    if (checked !== null) yield* writeVerificationRecord(recordPath, checked);
     return;
   }
-  const saved = yield* readVerificationRecord(recordPath);
+  const [before, saved] = yield* Effect.all([runtimeFingerprint(root), readVerificationRecord(recordPath)], {
+    concurrency: "unbounded",
+  });
   if (verificationCovers(saved, key, versionChecked, before)) return;
   const checked = yield* verifyRuntimeFiles(root, spec, lock, isProviderOn, launchProcess, before);
   if (checked !== null) yield* writeVerificationRecord(recordPath, checked);
@@ -2327,28 +2358,85 @@ function parseVerificationRecord(text: string): RuntimeVerification | null {
   return { key: value.key, versionChecked: value.versionChecked, files };
 }
 
+const FINGERPRINT_CONCURRENCY = 16;
+
+type FingerprintTask =
+  | { readonly kind: "dir"; readonly prefix: string }
+  | { readonly kind: "file"; readonly path: string }
+  | { readonly kind: "link"; readonly path: string };
+
+async function collectRuntimeFingerprint(root: string): Promise<string[] | null> {
+  const lines: string[] = [];
+  const queue: FingerprintTask[] = [{ kind: "dir", prefix: "" }];
+  let cursor = 0;
+  let invalid = false;
+  let active = 0;
+  let firstError: unknown;
+  let hasError = false;
+  const waiters: Array<() => void> = [];
+
+  const wake = () => {
+    while (waiters.length > 0 && (cursor < queue.length || active === 0 || invalid || hasError)) {
+      waiters.pop()?.();
+    }
+  };
+
+  const worker = async (): Promise<void> => {
+    for (;;) {
+      if (invalid || hasError) return;
+      if (cursor >= queue.length) {
+        if (active === 0) return;
+        await new Promise<void>((resolveWait) => {
+          waiters.push(resolveWait);
+        });
+        continue;
+      }
+      const task = queue[cursor++];
+      if (!task) continue;
+      active += 1;
+      try {
+        if (task.kind === "dir") {
+          const entries = await readdir(join(root, task.prefix), { withFileTypes: true });
+          for (const entry of entries) {
+            const path = task.prefix ? `${task.prefix}/${entry.name}` : entry.name;
+            if (entry.isDirectory()) queue.push({ kind: "dir", prefix: path });
+            else if (entry.isFile()) queue.push({ kind: "file", path });
+            else if (entry.isSymbolicLink()) queue.push({ kind: "link", path });
+            else {
+              invalid = true;
+              break;
+            }
+          }
+        } else if (task.kind === "file") {
+          const info = await lstat(join(root, task.path), { bigint: true });
+          lines.push([task.path, info.size, info.mtimeNs, fingerprintChangeTime(info), info.ino, info.dev].join("\0"));
+        } else {
+          const fullPath = join(root, task.path);
+          const [info, target] = await Promise.all([lstat(fullPath, { bigint: true }), readlink(fullPath)]);
+          lines.push([task.path, "link", target, fingerprintChangeTime(info), info.ino, info.dev].join("\0"));
+        }
+      } catch (error) {
+        if (!hasError) {
+          hasError = true;
+          firstError = error;
+        }
+      } finally {
+        active -= 1;
+        wake();
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: FINGERPRINT_CONCURRENCY }, worker));
+  if (hasError) throw firstError;
+  if (invalid) return null;
+  return lines.sort();
+}
+
 const runtimeFingerprint = Effect.fn("ProviderRuntime.runtimeFingerprint")(function* (
   root: string,
-  prefix = "",
 ): Effect.fn.Return<string[] | null, ProviderRuntimeFailure> {
-  const lines: string[] = [];
-  const entries = yield* runtimeIO(() => readdir(join(root, prefix), { withFileTypes: true }));
-  for (const entry of entries) {
-    const path = prefix ? `${prefix}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) {
-      const nested = yield* runtimeFingerprint(root, path);
-      if (nested === null) return null;
-      lines.push(...nested);
-    } else if (entry.isFile()) {
-      const info = yield* runtimeIO(() => lstat(join(root, path), { bigint: true }));
-      lines.push([path, info.size, info.mtimeNs, fingerprintChangeTime(info), info.ino, info.dev].join("\0"));
-    } else if (entry.isSymbolicLink()) {
-      const info = yield* runtimeIO(() => lstat(join(root, path), { bigint: true }));
-      const target = yield* runtimeIO(() => readlink(join(root, path)));
-      lines.push([path, "link", target, fingerprintChangeTime(info), info.ino, info.dev].join("\0"));
-    } else return null;
-  }
-  return lines.sort();
+  return yield* runtimeIO(() => collectRuntimeFingerprint(root));
 });
 
 function fingerprintChangeTime(info: BigIntStats): bigint | null {

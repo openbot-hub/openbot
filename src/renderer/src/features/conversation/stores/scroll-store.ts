@@ -50,6 +50,7 @@ import {
   visualUpdate,
 } from "../narration-rows";
 import { createPlacedPages } from "../placed-pages";
+import { foldRoutineReports } from "../routine-report-timeline";
 import {
   expandRoutineRunGroups,
   groupRoutineRunMarkers,
@@ -378,6 +379,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     const drawn = new Set(rows.map((message) => message.id));
     return deps.props.messages.slice(start).find((message) => drawn.has(message.id))?.id ?? null;
   });
+  const [openReportIds, setOpenReportIds] = createSignal<ReadonlySet<string>>(new Set());
   const timelineMessages = createMemo(() => {
     const boundaryId = unreadBoundaryMessageId();
     const group = (messages: readonly AgentMessage[]) => {
@@ -392,7 +394,11 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       state?.agentId === deps.props.agent?.id && state?.threadId === deps.props.agent?.threadId
         ? state?.compaction?.startedAt
         : undefined;
-    const messages = markOpenAgentMessages(listedMessages(), openAgentMessages(), updateAnswers());
+    const messages = foldRoutineReports(
+      markOpenAgentMessages(listedMessages(), openAgentMessages(), updateAnswers()),
+      openReportIds(),
+      boundaryId,
+    );
     const boundary =
       startedAt === undefined
         ? -1
@@ -401,6 +407,14 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       boundary < 0 ? group(messages) : [...group(messages.slice(0, boundary)), ...group(messages.slice(boundary))];
     return expandRoutineRunGroups(rows, messages, placedRoutineRunTurns(), openRoutineRuns());
   });
+  function openFoldedReport(messageId: string): void {
+    const folded = untrack(timelineMessages).some(
+      ({ actionMarker }) =>
+        actionMarker?.kind === "routine-run-cards" &&
+        actionMarker.runs.some(({ marker }) => marker.foldedReport?.messageIds.includes(messageId)),
+    );
+    if (folded) setOpenReportIds((ids) => new Set([...ids, messageId]));
+  }
   const rowKey = (message: AgentMessage): string =>
     message.meetTranscript ? message.id : (deps.handedOverRowKeys().get(message.id) ?? message.id);
   const timelineIndexById = createMemo(() => {
@@ -512,12 +526,33 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     return reached;
   }
 
+  function lastRenderedMessageId(root: HTMLElement): string | null {
+    for (let row = root.lastElementChild; row !== null; row = row.previousElementSibling) {
+      const marks = row.querySelectorAll("[data-chat-search-message]");
+      if (marks.length > 0) return marks[marks.length - 1]?.getAttribute("data-chat-search-message") ?? null;
+      const own = row.getAttribute("data-chat-search-message");
+      if (own) return own;
+    }
+    return null;
+  }
+
   function currentRowsRendered(element: HTMLElement | undefined): boolean {
     const messages = untrack(timelineMessages);
     if (!element || messages.length === 0) return true;
-    const marks = element.querySelectorAll("[data-chat-search-message]");
-    const lastId = marks[marks.length - 1]?.getAttribute("data-chat-search-message");
-    if (!lastId) return element.querySelector(".virtual-chat-row") !== null;
+    const root = deps.elements.virtualRoot();
+    const lastId = lastRenderedMessageId(root ?? element);
+    if (!lastId) {
+      if (root) {
+        return (
+          root.firstElementChild !== null &&
+          (root.firstElementChild.classList.contains("virtual-chat-row") ||
+            root.querySelector(".virtual-chat-row") !== null)
+        );
+      }
+      return element.querySelector(".virtual-chat-row") !== null;
+    }
+    const index = untrack(timelineIndexById).get(lastId);
+    if (index !== undefined && messages[index]?.id === lastId) return true;
     return messages.findLastIndex((message) => message.id === lastId) !== -1;
   }
 
@@ -722,6 +757,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     updateAnswers,
     timelineIndexById,
     keepPageDrawn,
+    openFoldedReport,
     unreadBoundaryMessageId,
     updateScrollFade,
     updateVirtualScrollMargin,

@@ -94,6 +94,7 @@ export class AgentDockWindowController {
   #displayMatches: DisplayMatch[] = [];
   #drag: { rendererId: number; pointerY: number; windowY: number } | null = null;
   readonly #followedWindows = new WeakSet<BrowserWindow>();
+  readonly #appliedShapes = new WeakMap<BrowserWindow, string>();
   #reopens: number[] = [];
   #destroyed = false;
 
@@ -278,17 +279,25 @@ export class AgentDockWindowController {
     if (!isDeepStrictEqual(entry.window.getBounds(), bounds)) entry.window.setBounds(bounds, false);
   }
 
+  #setShape(window: BrowserWindow, rects: Rectangle[], scaleFactor: number | undefined): void {
+    const key = `${scaleFactor ?? ""}:${shapeKey(rects)}`;
+    if (this.#appliedShapes.get(window) === key) return;
+    window.setShape(rects);
+    this.#appliedShapes.set(window, key);
+  }
+
   #applyShape(entry: DockWindow): void {
     if (!entry.shape) return;
     const rects = entry.shape.map((rect) => zoomedRect(rect, this.#zoom()));
+    const scaleFactor = this.#displayOf(entry)?.scaleFactor;
     if (this.#options.windowKind === "x11") {
-      if (!this.#options.desktopIgnoresWindowShape) entry.window.setShape(rects);
+      if (!this.#options.desktopIgnoresWindowShape) this.#setShape(entry.window, rects, scaleFactor);
       this.#scheduleInputShape(entry);
     }
     if (this.#options.windowKind !== "tool") return;
-    if (rects.length > 0) entry.window.setShape(rects);
+    if (rects.length > 0) this.#setShape(entry.window, rects, scaleFactor);
     this.#letPointerThrough(entry);
-    if (rects.length === 0) entry.window.setShape([]);
+    if (rects.length === 0) this.#setShape(entry.window, [], scaleFactor);
   }
 
   #scheduleInputShape(entry: DockWindow): void {
@@ -509,7 +518,7 @@ export class AgentDockWindowController {
           keepPanelStationary(window);
         }
         if (this.#options.windowKind === "x11") {
-          if (!this.#options.desktopIgnoresWindowShape) window.setShape([]);
+          if (!this.#options.desktopIgnoresWindowShape) this.#setShape(window, [], display.scaleFactor);
           const restoreInputShape = () => {
             if (owned()) this.#scheduleInputShape(entry);
           };
@@ -644,6 +653,10 @@ function fittedAgentDockBounds(full: Rectangle, edge: AgentDockEdge, extent: Age
     width,
     height: full.height - trim * 2,
   };
+}
+
+function shapeKey(rects: readonly Rectangle[]): string {
+  return rects.map((rect) => `${rect.x},${rect.y},${rect.width},${rect.height}`).join(";");
 }
 
 function zoomedRect(rect: AgentDockInputRect, zoom: number): AgentDockInputRect {

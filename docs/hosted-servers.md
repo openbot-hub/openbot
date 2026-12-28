@@ -997,10 +997,16 @@ The unit (`openbot.service`):
   | `main` | `cpu.weight` 100, `io.weight` 100, `memory.low` 15% of `MemoryMax` (at least 1 GiB) |
   | `agents` | `cpu.weight` 20, `io.weight` 20, `memory.max` `MemoryMax` minus the `memory.low` of `main` (at least half of `MemoryMax`), `memory.swap.max` the swap minus the `memory.low` of `main` (at least half of the swap) |
 
-  A background loop of the launcher (`follow_memory_limits`) reads the `memory.max` of the unit
-  every 60 s. When it changed, for example after `systemctl set-property openbot.service
-  MemoryMax=...`, the loop writes the three memory values again with the same formula, so the
-  agents do not keep the limit of the old `MemoryMax`. When a write fails, the next round tries again.
+  For these values, the launcher uses the smaller of the `memory.max` of the unit and the `MemTotal` of
+  the machine (`memory_ceiling`). In a Proxmox container, systemd cannot see the memory limit of the
+  container, so `MemoryMax=90%` is 90% of the memory of the Proxmox host. `MemTotal` shows the memory of
+  the container (LXCFS). Without it, the limit of the agents can be higher than the container, and a
+  leaking agent process fills the container.
+
+  A background loop of the launcher (`follow_memory_limits`) reads both values every 60 s. When the
+  smaller one changed, for example after `systemctl set-property openbot.service MemoryMax=...` or
+  after a new memory size of the container, the loop writes the three memory values again with the
+  same formula, so the agents do not keep the old limit. When a write fails, the next round tries again.
 
   The weights act only when the two children want more than the machine has. An idle server gives
   a build all of the CPU. At the `memory.max` of the agents, the kernel moves memory of the agents

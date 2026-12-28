@@ -125,6 +125,7 @@ export interface ChannelHooks {
   skipAtLimit?(task: ChannelTask): boolean;
   quietRoutineRequest?(requestMessageId: string): boolean;
   scheduledRoutineRequest?(requestMessageId: string): boolean;
+  routineRequestTimezone?(requestMessageId: string): string | undefined;
   usageLimitBackup?(agentId: string): boolean;
   waitsAtLimit?(agentId: string, taskId: string): void;
   failedOver?(agentId: string): boolean;
@@ -852,6 +853,7 @@ export class ChannelService {
     yield* this.images.removeAll(channelId);
     this.#pumps.delete(channelId);
     this.#acceptedContexts.delete(channelId);
+    this.#activeAssignments.delete(channelId);
     this.#wakeAgain.delete(channelId);
     this.#waitingForAgents.delete(channelId);
     this.hooks.changed(channelId, revision + 1);
@@ -2656,6 +2658,11 @@ export class ChannelService {
   fromScheduledRun(deliveryId: string): boolean {
     const request = this.#routineRequestOf(deliveryId);
     return request !== null && this.hooks.scheduledRoutineRequest?.(request.id) === true;
+  }
+
+  routineTimezone(deliveryId: string): string | undefined {
+    const request = this.#routineRequestOf(deliveryId);
+    return request ? this.hooks.routineRequestTimezone?.(request.id) : undefined;
   }
 
   #routineRequestOf(deliveryId: string): ChannelMessage | null {

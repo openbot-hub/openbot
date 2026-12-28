@@ -726,6 +726,11 @@ export const messages = {
   "mobile.chat.outbox.expired": "انتظرت هذه الرسالة أكثر من 24 ساعة. هل تريد إرسالها الآن؟",
   "mobile.chat.outbox.sendNow": "إرسال الآن",
   "mobile.chat.outbox.cancelSend": "عدم الإرسال",
+  "mobile.chat.outbox.cancelTitle": "هل تريد عدم إرسال هذه الرسالة؟",
+  "mobile.chat.outbox.cancelBody":
+    "يؤدي هذا إلى حذف الرسالة وملفاتها من هذا الهاتف. ويمكن بعد ذلك إرسال الرسائل التي تنتظرها.",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "قد تكون هذه الرسالة قد وصلت إلى الخادم بالفعل. يؤدي هذا إلى إزالتها من هذا الهاتف فقط. ويمكن بعد ذلك إرسال الرسائل التي تنتظرها.",
   "mobile.chat.outbox.menuHint": "يعرض خيارات هذه الرسالة.",
   "mobile.chat.outbox.unconfirmed": "غير مؤكد. تحقق من الدردشة، ثم المس الرسالة مع الاستمرار لتعديلها أو إلغائها.",
   "mobile.chat.outbox.editFailed": "تعذّر فتح الرسالة لتعديلها.",

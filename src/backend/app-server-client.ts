@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { agentProviderName } from "@openbot/contracts/ipc";
+import { agentProviderName, COMPUTER_USE_MCP_SERVER_NAME } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
@@ -71,8 +71,27 @@ interface ClientEvents {
   diagnostic: [message: string];
 }
 
+interface McpRetry {
+  readonly at: number;
+  readonly delay: number;
+}
+
+const nextMcpRetry = (last: McpRetry | undefined): McpRetry => {
+  const delay = last ? Math.min(last.delay * 2, CODEX_MCP_RETRY_MS.max) : CODEX_MCP_RETRY_MS.first;
+  return { at: Date.now() + delay, delay };
+};
+
+export function codexMcpConnectionClosed(item: DynamicRecord): boolean {
+  if (item.type !== "mcpToolCall" || item.status !== "failed" || !isRecord(item.error)) return false;
+  return CODEX_MCP_CONNECTION_CLOSED.test(getString(item.error, "message") ?? "");
+}
+
 export const CODEX_CLEAN_EXIT = "Codex App Server exited with code 0.";
 const CRASH_RECORD = /\bpanicked at\b|^(?:\S+\s+)?FATAL\s|^(?:[A-Za-z]*Error|error|fatal)(?: ?\[[^\]]+\])?:\s*\S/u;
+const PROCESS_CRASH_RECORD =
+  /^thread '.*' (?:\(\d+\) )?panicked at \S|^fatal runtime error:\s*\S|^memory allocation of \d+ bytes failed\b|^FATAL ERROR:\s*\S/u;
+const CRASH_SIGNALS: ReadonlySet<string> = new Set(["SIGABRT", "SIGBUS", "SIGFPE", "SIGILL", "SIGSEGV", "SIGTRAP"]);
+const SURVIVED_CRASH_MS = 50;
 const STDERR_END_WAIT_MS = 250;
 const WINDOWS_SANDBOX_FAILURE =
   /^(?:execution error|Failed to create unified exec process): .*\b(?:CryptUnprotectData failed|registered Core)\b/su;
@@ -110,6 +129,7 @@ const CODEX_THREAD_CLOSE_WAIT_MS = 10_000;
 const CODEX_MCP_RELOAD_TIMEOUT_MS = 5_000;
 const CODEX_MCP_STATUS_TIMEOUT_MS = 5_000;
 const CODEX_MCP_RETRY_MS = { first: 60_000, max: 30 * 60_000 } as const;
+const CODEX_MCP_CONNECTION_CLOSED = /^\s*Transport closed\s*$/imu;
 const ABANDONED_PROCESS_BACKGROUND_HOLD_MS = 10 * 60_000;
 const CODEX_TURN_STALL_MS = 15 * 60_000;
 const CODEX_TOOL_STALL_MS = 60 * 60_000;
@@ -287,7 +307,8 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   readonly #hostNotes = new Map<string, string[]>();
   readonly #threadClosings = new Map<string, Deferred.Deferred<void>>();
   readonly #failedMcpServers = new Map<string, Set<string>>();
-  readonly #mcpReloadRetries = new Map<string, { at: number; delay: number }>();
+  readonly #mcpReloadRetries = new Map<string, McpRetry>();
+  readonly #closedMcpServers = new Map<string, Map<string, McpRetry>>();
   readonly #primedMcpThreads = new Set<string>();
   readonly #handedMcpServers = new Map<string, readonly string[]>();
   readonly #mcpStartups = new Map<string, Map<string, McpStartup>>();
@@ -380,25 +401,33 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
 
     let lastRecord: string | null = null;
     let lastCrash: string | null = null;
+    let processCrash: { record: string; at: number } | null = null;
     const diagnostics = createDiagnosticStream({
       redact: redactDiagnostic,
       emit: (message) => {
         lastRecord = message;
         if (CRASH_RECORD.test(message)) lastCrash = message;
+        if (PROCESS_CRASH_RECORD.test(message)) processCrash = { record: message, at: performance.now() };
         this.emit("diagnostic", message);
       },
     });
     child.stderr.on("data", (chunk: Buffer) => diagnostics.push(chunk.toString("utf8")));
     child.stderr.once("end", () => diagnostics.flush());
     child.stderr.once("close", () => diagnostics.flush());
+    child.stdout.on("data", () => {
+      if (processCrash && performance.now() - processCrash.at > SURVIVED_CRASH_MS) processCrash = null;
+    });
 
     child.once("error", (error) => this.#fail(error, child));
     child.once("exit", (code, signal) => {
       if (!signal && code === 0) return this.#fail(new Error(CODEX_CLEAN_EXIT), child);
       const ending = signal ? `signal ${signal}` : `code ${code ?? "unknown"}`;
       const fail = () => {
-        const detail = (lastCrash ?? lastRecord)?.replace(LOG_TIMESTAMP_PREFIX, "") ?? null;
-        const exit = new AgentProcessExitError(`Codex App Server exited with ${ending}.`, detail);
+        const output = (lastCrash ?? lastRecord)?.replace(LOG_TIMESTAMP_PREFIX, "") ?? null;
+        const crash = signal && CRASH_SIGNALS.has(signal) ? (processCrash?.record ?? null) : null;
+        const detail = signal ? crash : output;
+        const unshownOutput = detail === null ? output : null;
+        const exit = new AgentProcessExitError(`Codex App Server exited with ${ending}.`, detail, { unshownOutput });
         this.#fail(withLowMemoryExit(child, exit), child);
       };
       if (child.stderr.readableEnded) return fail();
@@ -476,6 +505,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   #forgetThreadMcpFailures(threadId: string): void {
     this.#failedMcpServers.delete(threadId);
     this.#mcpReloadRetries.delete(threadId);
+    this.#closedMcpServers.delete(threadId);
     this.#primedMcpThreads.delete(threadId);
     this.#handedMcpServers.delete(threadId);
     this.#mcpStartups.delete(threadId);
@@ -553,10 +583,14 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   readonly reloadMcpServers = Effect.fn("CodexAppServer.reloadMcpServers")(function* (this: CodexAppServerClient) {
     if (!this.running || this.#failedMcpServers.size === 0) return;
     this.#mcpReloadRetries.clear();
+    yield* this.#reloadAfterCurrent();
+  }).bind(this);
+
+  readonly #reloadAfterCurrent = Effect.fn("CodexAppServer.reloadAfterCurrent")(function* (this: CodexAppServerClient) {
     if (this.#mcpReload) yield* Deferred.await(this.#mcpReload);
     if (!this.running || this.#failedMcpServers.size === 0) return;
     yield* this.#runMcpServerReload();
-  }).bind(this);
+  });
 
   readonly #reloadFailedMcpServers = Effect.fn("CodexAppServer.reloadFailedMcpServers")(function* (
     this: CodexAppServerClient,
@@ -570,17 +604,13 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       return;
     }
     if (!primed) return;
-    const failed = this.#failedMcpServers.get(threadId);
-    if (!failed || failed.size === 0) return;
-    const now = Date.now();
+    const failed = [...(this.#failedMcpServers.get(threadId) ?? [])];
+    const servers = failed.filter((name) => !this.#closedMcpServerWaits(threadId, name));
+    if (servers.length === 0) return;
     const retry = this.#mcpReloadRetries.get(threadId);
-    if (retry && now < retry.at) return;
-    const delay = retry ? Math.min(retry.delay * 2, CODEX_MCP_RETRY_MS.max) : CODEX_MCP_RETRY_MS.first;
-    this.#mcpReloadRetries.set(threadId, { at: now + delay, delay });
-    logger.info("Codex reloads failed MCP servers before starting a turn.", {
-      threadId,
-      servers: [...failed],
-    });
+    if (retry && Date.now() < retry.at) return;
+    this.#mcpReloadRetries.set(threadId, nextMcpRetry(retry));
+    logger.info("Codex reloads failed MCP servers before starting a turn.", { threadId, servers });
     yield* this.#runMcpServerReload();
   });
 
@@ -650,20 +680,51 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         getString(params, "failureReason") === "reauthenticationRequired" ||
         isMcpSignInDiagnostic(getString(params, "error") ?? "");
       this.#noteMcpStartup(threadId, name, needsSignIn ? "sign-in" : "failed");
-      const failed = this.#failedMcpServers.get(threadId) ?? new Set<string>();
-      failed.add(name);
-      this.#failedMcpServers.set(threadId, failed);
+      this.#addFailedMcpServer(threadId, name);
       return;
     }
-    if (status === "ready") {
-      const failed = this.#failedMcpServers.get(threadId);
-      if (!failed) return;
-      failed.delete(name);
-      if (failed.size === 0) {
-        this.#failedMcpServers.delete(threadId);
-        this.#mcpReloadRetries.delete(threadId);
-      }
+    if (status === "ready") this.#removeFailedMcpServer(threadId, name);
+  }
+
+  #addFailedMcpServer(threadId: string, name: string): void {
+    const failed = this.#failedMcpServers.get(threadId) ?? new Set<string>();
+    failed.add(name);
+    this.#failedMcpServers.set(threadId, failed);
+  }
+
+  #removeFailedMcpServer(threadId: string, name: string): void {
+    const failed = this.#failedMcpServers.get(threadId);
+    if (!failed) return;
+    failed.delete(name);
+    if (failed.size > 0) return;
+    this.#failedMcpServers.delete(threadId);
+    this.#mcpReloadRetries.delete(threadId);
+  }
+
+  #closedMcpServerWaits(threadId: string, name: string): boolean {
+    const retry = this.#closedMcpServers.get(threadId)?.get(name);
+    return retry !== undefined && Date.now() < retry.at;
+  }
+
+  #observeMcpCall(method: string, params: unknown): void {
+    if (method !== "item/completed" || !isRecord(params) || !isRecord(params.item)) return;
+    const { item } = params;
+    const threadId = getString(params, "threadId");
+    const name = getString(item, "server");
+    if (item.type !== "mcpToolCall" || !threadId || !name || name === COMPUTER_USE_MCP_SERVER_NAME) return;
+    if (item.status === "completed" || isRecord(item.result)) {
+      this.#closedMcpServers.get(threadId)?.delete(name);
+      this.#removeFailedMcpServer(threadId, name);
+      return;
     }
+    if (!codexMcpConnectionClosed(item)) return;
+    this.#addFailedMcpServer(threadId, name);
+    if (this.#closedMcpServerWaits(threadId, name)) return;
+    const closed = this.#closedMcpServers.get(threadId) ?? new Map<string, McpRetry>();
+    closed.set(name, nextMcpRetry(closed.get(name)));
+    this.#closedMcpServers.set(threadId, closed);
+    logger.info("Codex reloads an MCP server whose connection closed.", { threadId, server: name });
+    Effect.runFork(this.#reloadAfterCurrent());
   }
 
   readonly holdsBackgroundWork = Effect.fn("CodexAppServer.holdsBackgroundWork")(function* (
@@ -1580,6 +1641,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     const input = this.#heardInput(isString(params.model) ? params.model : undefined, params.input);
     const {
       openBotApiReference: _reference,
+      openBotLocalTime: _localTime,
       openBotStopNote: _stopNote,
       userLanguageSample: _languageSample,
       ...wire
@@ -1905,6 +1967,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         }
         this.#observeTurnContext(message.method, message.params);
         this.#observeMcpStartupStatus(message.method, message.params);
+        this.#observeMcpCall(message.method, message.params);
         if (message.method === "thread/closed" && isRecord(message.params) && isString(message.params.threadId)) {
           this.#forgetThreadMcpFailures(message.params.threadId);
           this.#forgetThreadCommands(message.params.threadId);
@@ -2299,6 +2362,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     this.#hostNotes.clear();
     this.#failedMcpServers.clear();
     this.#mcpReloadRetries.clear();
+    this.#closedMcpServers.clear();
     this.#primedMcpThreads.clear();
     this.#handedMcpServers.clear();
     this.#mcpStartups.clear();
