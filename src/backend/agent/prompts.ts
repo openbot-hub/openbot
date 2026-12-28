@@ -654,12 +654,10 @@ const UNANSWERED_ASSUMPTION_NOTE =
 
 export const UNANSWERED_QUESTION_NOTE = `${UNANSWERED_ASSUMPTION_NOTE} ${OPEN_QUESTION_NOTE} If a later answer is different from what you assumed, change the work to match it.`;
 
-const WORKFLOW_STEP_QUESTION_NOTE =
-  "The question closes when this workflow step ends. An answer does not reach this step: if the user answers before the step ends, the answer arrives later as a separate message in the chat. Do not ask it again in this step.";
+export const WORKFLOW_STEP_CARD_OPEN_NOTE =
+  "The user has not answered yet and can be away for hours. This workflow step waits for the answer. The card stays open in the chat, and an answer arrives as the user's next message, which quotes the question. Finish the step then: your reply to that message is the result of the step, and if the step has answer fields, give them then. Do not assume the answer, do not ask it again while it is open, and do not report a failure because it is missing. No answer is not an approval: do not do the action. Do the work that does not need the answer, say what still waits for the user, then end your turn.";
 
-export const UNANSWERED_WORKFLOW_STEP_QUESTION_NOTE = `${UNANSWERED_ASSUMPTION_NOTE} ${WORKFLOW_STEP_QUESTION_NOTE}`;
-
-export const WORKFLOW_STEP_QUESTION_OPEN_NOTE = `The user has not answered yet. ${WORKFLOW_STEP_QUESTION_NOTE} Do not assume the answer. Do the work that does not need it, say in your final reply what still needs the answer, then end your turn.`;
+export const WORKFLOW_STEP_CONFIRMED_ACTION_OPEN_NOTE = `${WORKFLOW_STEP_CARD_OPEN_NOTE} OpenBot does the action itself when the user chooses its button, and that message arrives after the action is done, so do not do it or ask for it again.`;
 
 export const ROUTINE_QUESTION_OPEN_NOTE =
   "The user has not answered yet and can be away for hours. The question stays open in this routine's thread after this run, until the user answers it, writes in the thread, you ask something else in it, this routine runs again, or OpenBot restarts. An answer arrives as the user's next message, which quotes the question, and you continue then. Do not ask it again in this run, and do not assume the answer. Do the work that does not need it, say in your final reply what still waits for the user, then end your turn.";
@@ -771,6 +769,10 @@ export function mcpAnswersWithinChoices(
 export function skippedLateAnswerText(questions: AgentPromptQuestion[], answers: Record<string, string[]>): string {
   if (Object.keys(answers).length === 0) return "";
   if (questions.some((question) => answerValues(answers, question.id).length > 0)) return "";
+  return skippedQuestionsText(questions);
+}
+
+export function skippedQuestionsText(questions: readonly AgentPromptQuestion[]): string {
   const skipped = sourceText("status.agent.questionLateSkipped");
   return questions.map((question) => `${quoted(question.question)}\n\n${skipped}`).join("\n\n");
 }

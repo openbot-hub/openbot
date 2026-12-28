@@ -3753,6 +3753,7 @@ export async function createApplicationServices({
       attachmentFile: (attachmentId) => mailbox.resolveAttachment(attachmentId),
       stopDelivery: (agentId, deliveryId) => service.stopHandoff(agentId, deliveryId),
       agentStepEnded: (stepId) => service.closeWorkflowStepQuestions(stepId),
+      agentStepCard: (stepId) => service.workflowStepCard(stepId),
       generateText: (request) =>
         service.generateWorkflowText(request).pipe(Effect.mapError(workflowFailure("error.workflow.modelFailed"))),
       chooseTextModel: (request) =>

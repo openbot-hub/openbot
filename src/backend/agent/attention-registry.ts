@@ -187,11 +187,11 @@ import {
   savedLoginWaitNote,
   secureSubmitAlertNote,
   skippedLateAnswerText,
+  skippedQuestionsText,
   spokenTurnPromptNote,
   type TakeoverPageChange,
   teammateAnswerNote,
   UNANSWERED_QUESTION_NOTE,
-  UNANSWERED_WORKFLOW_STEP_QUESTION_NOTE,
   type UserFinishedStep,
   uiBlockPromptResult,
   unknownLoginNote,
@@ -202,7 +202,8 @@ import {
   vaultLateAnswerText,
   vaultPromptResult,
   vaultRequestFormSpec,
-  WORKFLOW_STEP_QUESTION_OPEN_NOTE,
+  WORKFLOW_STEP_CARD_OPEN_NOTE,
+  WORKFLOW_STEP_CONFIRMED_ACTION_OPEN_NOTE,
 } from "./prompts";
 import { compactRuntimeApproval, compactRuntimeQuestion } from "./runtime-snapshot";
 import { isDynamicToolCall } from "./thread-items";
@@ -332,19 +333,19 @@ function mayWaitAfterRoutineRun(pending: PendingPrompt): boolean {
 }
 
 function openCardNote(pending: PendingPrompt): string | undefined {
+  if (pending.workflowStepId && !staysOpenForMessage(pending))
+    return pending.uiBlock?.confirmed ? WORKFLOW_STEP_CONFIRMED_ACTION_OPEN_NOTE : WORKFLOW_STEP_CARD_OPEN_NOTE;
   if (waitsAfterRoutineRun(pending)) {
     if (pending.uiBlock?.confirmed) return ROUTINE_CONFIRMED_ACTION_OPEN_NOTE;
     return asksForDecision(pending) ? ROUTINE_DECISION_OPEN_NOTE : ROUTINE_QUESTION_OPEN_NOTE;
   }
   if (staysOpenForMessage(pending)) return VAULT_FORM_OPEN_NOTE;
   if (pending.uiBlock?.confirmed) return CONFIRMED_ACTION_OPEN_NOTE;
-  if (pending.workflowStepId) return WORKFLOW_STEP_QUESTION_OPEN_NOTE;
   return staysOpenForNextCard(pending) ? CONFIRM_CARD_OPEN_NOTE : undefined;
 }
 
 function unansweredNote(pending: PendingPrompt): string | undefined {
-  if (asksForDecision(pending)) return undefined;
-  return pending.workflowStepId ? UNANSWERED_WORKFLOW_STEP_QUESTION_NOTE : UNANSWERED_QUESTION_NOTE;
+  return asksForDecision(pending) || pending.workflowStepId ? undefined : UNANSWERED_QUESTION_NOTE;
 }
 
 function waitsForPrivilegedAnswer(pending: PendingPrompt): boolean {
@@ -403,7 +404,10 @@ export interface LateAnswerTarget {
   taskId?: string;
   untilNextRun?: true;
   requestTurnId?: string;
+  workflowStepId?: string;
 }
+
+export type WorkflowStepCard = "open" | "closed";
 
 export interface SurfacedUiBlock {
   blockId: string;
@@ -1008,6 +1012,7 @@ export interface RoutineAttention {
   markRunningForTurn(turnId: string | null): void;
   runsTurn(turnId: string): boolean;
   workflowStepOfTurn?(turnId: string): string | null;
+  workflowStepRuns?(stepId: string): boolean;
 }
 
 export interface AttentionBrowserHost {
@@ -1061,7 +1066,7 @@ export interface AttentionRegistryOptions {
   apiKeys?: AgentApiKeys | null | undefined;
   codexSubagentParent?: CodexSubagentLookup;
   lateAnswerTarget?(agentId: string, publicThreadId: string): LateAnswerTarget | null;
-  routineAnswerTarget?(agentId: string, publicThreadId: string): LateAnswerTarget | null;
+  routineAnswerTarget?(agentId: string, publicThreadId: string, turnId: string): LateAnswerTarget | null;
   userStoppedTurn?(agentId: string, publicThreadId: string, turnId: string): boolean;
   sendLateAnswer?(
     agentId: string,
@@ -1126,7 +1131,7 @@ export class AttentionRegistry {
   readonly #apiKeys: AgentApiKeys | null;
   readonly #codexSubagentParent: CodexSubagentLookup;
   readonly #lateAnswerTarget: (agentId: string, publicThreadId: string) => LateAnswerTarget | null;
-  readonly #routineAnswerTarget: (agentId: string, publicThreadId: string) => LateAnswerTarget | null;
+  readonly #routineAnswerTarget: NonNullable<AttentionRegistryOptions["routineAnswerTarget"]>;
   readonly #userStoppedTurn: NonNullable<AttentionRegistryOptions["userStoppedTurn"]>;
   readonly #sendLateAnswer: NonNullable<AttentionRegistryOptions["sendLateAnswer"]>;
   readonly #takeoverAnswerDelivery: (deliveryId: string) => boolean;
@@ -1135,6 +1140,8 @@ export class AttentionRegistry {
   readonly #takeoverRecoveryLimitMs: number;
   readonly #prompts = new Map<RequestId, PendingPrompt>();
   readonly #closedQuestions = new Map<string, string[]>();
+  readonly #stepAnswersOnTheWay = new Set<string>();
+  readonly #stepsWithUnansweredCard = new Set<string>();
   readonly #routineQuestionsSince = new Map<string, number>();
   readonly #approvals = new Map<RequestId, PendingApproval>();
   readonly #requestAllowances = new Set<string>();
@@ -1689,6 +1696,8 @@ export class AttentionRegistry {
       const appSignIn = getString(result, "action") === "accept" ? this.#appSignIn(pending) : null;
       if (appSignIn) this.#continuedAppSignIns.add(appSignIn);
       if (!pending.detached) pending.client.respond(pending.id, result);
+      const heldStepId = pending.detached ? this.#heldWorkflowStep(pending) : null;
+      if (heldStepId) this.#stepAnswersOnTheWay.add(heldStepId);
       this.#prompts.delete(input.requestId);
       clearTimeout(pending.autoAnswer?.timer);
       clearTimeout(pending.detach?.timer);
@@ -1751,8 +1760,14 @@ export class AttentionRegistry {
                   .filter(Boolean)
                   .join("\n\n")
               : lateAnswerText(pending.questions, answers) || skippedLateAnswerText(pending.questions, answers);
-      if (pending.detached && lateAnswer)
-        this.#sendLateAnswer(pending.agentId, pending.detached, lateAnswer, responder?.sender);
+      const answerForAgent = lateAnswer || (heldStepId ? skippedQuestionsText(pending.questions.slice(0, 1)) : "");
+      if (pending.detached && answerForAgent)
+        this.#sendLateAnswer(
+          pending.agentId,
+          { ...pending.detached, ...(heldStepId ? { workflowStepId: heldStepId } : {}) },
+          answerForAgent,
+          responder?.sender,
+        );
       if (typedTarget) this.#sendLateAnswer(pending.agentId, typedTarget, typedText, responder?.sender);
       this.#emitRuntimeSnapshot();
     });
@@ -3471,9 +3486,9 @@ export class AttentionRegistry {
   #publishPrompt(pending: PendingPrompt): void {
     const { id, turnId, publicThreadId, agentId, questions, subagent } = pending;
     const takesLateAnswer = this.#lateAnswerTarget(agentId, publicThreadId) !== null;
-    const workflowStepId =
-      takesLateAnswer && closesWithWorkflowStep(pending) ? this.#routines.workflowStepOfTurn?.(turnId) : null;
-    if (workflowStepId) pending.workflowStepId = workflowStepId;
+    const askingStepId = this.#routines.workflowStepOfTurn?.(turnId);
+    if (askingStepId) this.#stepsWithUnansweredCard.delete(askingStepId);
+    if (askingStepId && takesLateAnswer && closesWithWorkflowStep(pending)) pending.workflowStepId = askingStepId;
     this.#prompts.set(id, pending);
     this.#askedAt.set(pending, Date.now());
     this.#routines.markNeedsAttention(turnId);
@@ -3925,12 +3940,35 @@ export class AttentionRegistry {
     for (const [requestId, pending] of this.#prompts) {
       if (!waitsAfterRoutineRun(pending) || pending.saving) continue;
       if (pending.agentId !== agentId || pending.publicThreadId !== publicThreadId) continue;
+      if (this.#heldWorkflowStep(pending)) continue;
       this.#expirePrompt(requestId, pending);
       this.#noteClosedPrompt(pending);
       this.#routineQuestionsSince.set(key, unansweredSince ?? pending.detachedAt ?? Date.now());
       changed = true;
     }
     if (changed) this.#emitRuntimeSnapshot();
+  }
+
+  #heldWorkflowStep(pending: PendingPrompt): string | null {
+    const { workflowStepId } = pending;
+    return workflowStepId && this.#routines.workflowStepRuns?.(workflowStepId) ? workflowStepId : null;
+  }
+
+  workflowStepCard(workflowStepId: string): WorkflowStepCard | null {
+    if (this.#stepAnswersOnTheWay.has(workflowStepId)) return "open";
+    for (const pending of this.#prompts.values())
+      if (pending.detached && pending.workflowStepId === workflowStepId) return "open";
+    return this.#stepsWithUnansweredCard.has(workflowStepId) ? "closed" : null;
+  }
+
+  workflowStepAnswerEnded(workflowStepId: string, sent: boolean): void {
+    this.#stepAnswersOnTheWay.delete(workflowStepId);
+    if (sent) this.#stepsWithUnansweredCard.delete(workflowStepId);
+    else this.noteWorkflowStepUnanswered(workflowStepId);
+  }
+
+  noteWorkflowStepUnanswered(workflowStepId: string): void {
+    this.#stepsWithUnansweredCard.add(workflowStepId);
   }
 
   #expireDetachedInChat(agentId: string, publicThreadId: string, turnId: string, next?: UiBlockSpec): void {
@@ -3940,6 +3978,8 @@ export class AttentionRegistry {
       if (!pending.detached || pending.saving || pending.heldForOwner) continue;
       if (pending.agentId !== agentId || pending.publicThreadId !== publicThreadId) continue;
       if (staysOpenForNextCard(pending) && !isDeepStrictEqual(pending.uiBlock?.spec, next)) continue;
+      const heldStepId = this.#heldWorkflowStep(pending);
+      if (heldStepId && heldStepId !== this.#routines.workflowStepOfTurn?.(turnId)) continue;
       if (routineQuestion && !this.#routines.runsTurn(pending.turnId)) continue;
       this.#expirePrompt(requestId, pending);
       this.#noteClosedPrompt(pending);
@@ -3952,10 +3992,12 @@ export class AttentionRegistry {
     let changed = false;
     for (const [requestId, pending] of this.#prompts) {
       if (pending.workflowStepId !== workflowStepId || !outlivesTurn(pending) || pending.saving) continue;
+      if (!closesWithWorkflowStep(pending)) continue;
       this.#expirePrompt(requestId, pending);
       this.#noteClosedPrompt(pending);
       changed = true;
     }
+    this.#stepsWithUnansweredCard.delete(workflowStepId);
     if (changed) this.#emitRuntimeSnapshot();
   }
 
@@ -3992,7 +4034,7 @@ export class AttentionRegistry {
   #recoveredAtStart(pending: PendingPrompt): boolean {
     return (
       pending.detached !== undefined &&
-      pending.detached.taskId === undefined &&
+      (pending.detached.taskId === undefined || pending.workflowStepId !== undefined) &&
       !pending.subagent &&
       pending.responseKind !== "mcp-elicitation"
     );
@@ -4101,7 +4143,7 @@ export class AttentionRegistry {
 
   #targetUntilNextRun(pending: PendingPrompt): LateAnswerTarget | null {
     if (!mayWaitAfterRoutineRun(pending)) return null;
-    const target = this.#routineAnswerTarget(pending.agentId, pending.publicThreadId);
+    const target = this.#routineAnswerTarget(pending.agentId, pending.publicThreadId, pending.turnId);
     return target && { ...target, requestTurnId: pending.turnId };
   }
 
@@ -4133,6 +4175,8 @@ export class AttentionRegistry {
     clearTimeout(pending.detach?.timer);
     delete pending.detach;
     pending.detached = target;
+    const workflowStepId = pending.workflowStepId ?? this.#routines.workflowStepOfTurn?.(pending.turnId);
+    if (workflowStepId) pending.workflowStepId = workflowStepId;
     pending.detachedAt =
       (target.untilNextRun
         ? this.#routineQuestionsSince.get(closedQuestionKey(pending.agentId, pending.publicThreadId))
@@ -4193,6 +4237,8 @@ export class AttentionRegistry {
     this.#prompts.delete(requestId);
     clearTimeout(pending.autoAnswer?.timer);
     clearTimeout(pending.detach?.timer);
+    const unansweredStepId = pending.detached ? this.#heldWorkflowStep(pending) : null;
+    if (unansweredStepId) this.noteWorkflowStepUnanswered(unansweredStepId);
     this.#emitInputResolved("prompt", requestId, pending.agentId);
     if (pending.client.running && !pending.detached) {
       try {

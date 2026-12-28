@@ -2525,13 +2525,23 @@ their turn until the answer: permission approvals, secret questions, app forms, 
 cards, a question in a routine thread while the provider can wait, and a question in a chat with no route
 for a late answer.
 
-A question, a choice or a form of a workflow agent step in the main chat expires when its step ends
-(`agentStepEnded`, `expireWorkflowStepQuestions`), because an answer cannot reach a run that
-went on without it. A step can go on in a second turn that corrects its answer fields, so the end of the
-step closes the question, not the end of the turn. Before that, the question stays open, and an answer after
-the limit arrives in the chat as a new message. The agent's next user message says that the question closed.
-Confirm, email, API key and Vault cards of a step stay open as in a chat. A step in its own thread holds its
-turn until the answer.
+A workflow agent step waits while a card of it is open (`AttentionRegistry.workflowStepCard`, #20481).
+The card leaves its turn at the same limits, so the chat of the agent stays free, but the step stays
+`running` after the turn ends and the run does not go on. The agent does not get permission to assume an
+answer. The answer goes to the chat as a message, and `RoutineScheduler.continueWorkflowStep` makes its
+delivery the delivery of the step, so the reply to it is the result of the step. **Skip** does the same with
+a line that says that the user skipped the question. A step with two open cards waits for both. When a card
+closes with no answer (the user writes in the chat, the context is cleared, or OpenBot restarts), the step
+fails with `error.workflow.questionClosed`, so the text of an agent that still waits does not go to the next
+step. `BootRecovery` finds these steps after a restart. A question of another step or chat does not close the
+card of a step that waits. A run that waits counts as an open run for the concurrency setting.
+
+A step in its own thread holds its turn until the answer. When the provider stops the call, as Antigravity
+does after 180 s, the card stays open in the thread and the step waits in the same way.
+
+A question, a choice or a form of a step closes when the step ends another way, such as **Stop**
+(`agentStepEnded`, `expireWorkflowStepQuestions`). Confirm, email, API key and Vault cards then stay open as
+in a chat. A question of a provider subagent does not hold the step.
 
 A question that stops a teammate also goes to the agent that asked for the work
 (`src/backend/agent/teammate-question-relay.ts`). When a turn that handles a teammate request opens

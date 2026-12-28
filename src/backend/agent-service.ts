@@ -314,6 +314,7 @@ import {
   type LateAnswerKind,
   type LocalAttentionResponse,
   type PromptResponder,
+  type WorkflowStepCard,
 } from "./agent/attention-registry";
 import type { AvatarImageDecoder } from "./agent/avatar-file";
 import { backgroundModel, checkModel, withBackgroundEffort } from "./agent/background-model";
@@ -751,6 +752,7 @@ export interface AgentServiceOptions {
   mailbox: MailboxStore;
   browser: AgentBrowserHost;
   requestTimeoutMs?: number;
+  userAnswerLimitMs?: number;
   contextCompactionTimeoutMs?: number;
   cacheExpiryCompactionDelayMs?: number;
   cacheExpiryCompaction?: () => boolean;
@@ -2179,6 +2181,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         Effect.runFork(this.#compactBeforeCacheExpiry(agentId, threadId).pipe(Effect.forkIn(this.#scope))),
     });
     this.#attention = new AttentionRegistry({
+      ...(options.userAnswerLimitMs === undefined ? {} : { userAnswerLimitMs: options.userAnswerLimitMs }),
       conversation: this.#conversation,
       browser: this.#browser,
       hostedSites: this.#hostedSites,
@@ -2243,12 +2246,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         const taskId = this.#tasks.taskForThread(publicThreadId);
         return taskId && !this.#tasks.isRoutineThreadId(publicThreadId) ? { taskId } : null;
       },
-      routineAnswerTarget: (agentId, publicThreadId) => {
+      routineAnswerTarget: (agentId, publicThreadId, turnId) => {
         const routineId = this.#tasks.routineOfThread(publicThreadId);
         const taskId = this.#tasks.taskForThread(publicThreadId);
-        return taskId && routineId && this.#routines.getRecord(agentId, routineId)
-          ? { taskId, untilNextRun: true }
-          : null;
+        const waits =
+          routineId !== null &&
+          (this.#routines.getRecord(agentId, routineId) || this.#routines.workflowStepOfTurn(turnId) !== null);
+        return taskId && waits ? { taskId, untilNextRun: true } : null;
       },
       userStoppedTurn: (agentId, publicThreadId, turnId) => {
         if (store.get(agentId)?.threadId === publicThreadId) return this.#stopHolds(agentId, null, turnId);
@@ -2258,7 +2262,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         );
       },
       takeoverAnswerDelivery: (deliveryId) => mailbox.isTakeoverAnswerDelivery(deliveryId),
-      sendLateAnswer: (agentId, { taskId, untilNextRun, requestTurnId }, text, sender, kind = "answer") => {
+      sendLateAnswer: (
+        agentId,
+        { taskId, untilNextRun, requestTurnId, workflowStepId },
+        text,
+        sender,
+        kind = "answer",
+      ) => {
         if (taskId && untilNextRun) this.#tasks.keepOpenForAnswer(agentId, taskId);
         Effect.runFork(
           this.#sendUserMessage(
@@ -2269,8 +2279,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             false,
             false,
             undefined,
-            { kind, ...(requestTurnId ? { requestTurnId } : {}) },
+            {
+              kind,
+              ...(requestTurnId ? { requestTurnId } : {}),
+              ...(workflowStepId ? { workflowStepId } : {}),
+            },
           ).pipe(
+            Effect.onExit((exit) =>
+              Effect.sync(() => {
+                if (!workflowStepId) return;
+                this.#attention.workflowStepAnswerEnded(workflowStepId, Exit.isSuccess(exit));
+                this.#mailboxSync.emitQueue(agentId);
+              }),
+            ),
             Effect.catch((failure) => Effect.sync(() => this.#emitError("late_answer_failed", failure.cause, agentId))),
             Effect.forkIn(this.#scope, { startImmediately: true }),
           ),
@@ -2525,7 +2546,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         relayHeldAnswers: (deliveryId, note) => this.#relayHeldAnswers(deliveryId, note),
         startInProgress: (deliveryId) => this.#drain.startInProgress(deliveryId),
         retryRecovery: (lane) => this.#retryRecovery(lane),
-        questionsClosed: (agentId, threadId, titles) => this.#attention.noteClosedQuestions(agentId, threadId, titles),
+        questionsClosed: (agentId, threadId, titles, turnIds) => {
+          this.#attention.noteClosedQuestions(agentId, threadId, titles);
+          for (const turnId of turnIds) {
+            const stepId = this.#routines.idleWorkflowStepOfTurn(turnId);
+            if (stepId) this.#attention.noteWorkflowStepUnanswered(stepId);
+          }
+        },
       },
     });
     this.channels = new ChannelService(store.database, mailbox, new ChannelImages(store.channelImagesRoot), {
@@ -4925,6 +4952,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   closeWorkflowStepQuestions(workflowStepId: string): void {
     this.#attention.expireWorkflowStepQuestions(workflowStepId);
+  }
+
+  workflowStepCard(workflowStepId: string): WorkflowStepCard | null {
+    return this.#attention.workflowStepCard(workflowStepId);
   }
 
   turnStoppedByPerson(agentId: string, turnId: string): boolean {
@@ -11635,7 +11666,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     welcome = false,
     agentSetup = false,
     relayed?: LiveVoiceRelayed,
-    lateAnswer: { kind: LateAnswerKind; requestTurnId?: string } | false = false,
+    lateAnswer: { kind: LateAnswerKind; requestTurnId?: string; workflowStepId?: string } | false = false,
     fromScript = false,
     privileged = true,
     reaction = false,
@@ -11701,6 +11732,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         operation: "send message",
         cause: new Error(sourceText("error.agent.queuedMessageCreateFailed")),
       });
+    const answeredStepId = lateAnswer ? lateAnswer.workflowStepId : undefined;
+    if (answeredStepId) this.#routines.continueWorkflowStep(answeredStepId, delivery.delivery.id);
     const spokenHere = relayed !== undefined && sender === undefined;
     if (spokenHere) markDeliveries(this.#sentHere, [delivery.delivery.id]);
     else if (!sender || !("agentId" in sender)) this.#markSender(delivery.delivery.id, sender);

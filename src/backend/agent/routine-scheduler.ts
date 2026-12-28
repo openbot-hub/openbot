@@ -501,11 +501,29 @@ export class RoutineScheduler implements RoutineDueSource {
 
   workflowStepOfTurn(turnId: string): string | null {
     const delivery = this.#mailbox.findDeliveryByTurn(turnId)?.delivery;
-    if (delivery?.sender.kind !== "routine") return null;
+    if (!delivery) return null;
+    const continued = this.#workflowRuns.runningAgentStep(delivery.id);
+    if (continued) return continued.id;
+    if (delivery.sender.kind !== "routine") return null;
     const { runId } = delivery.sender;
     if (this.#workflowRuns.handoffSource(runId) === null) return null;
     const step = this.#workflowStepOf(runId, delivery.recipientAgentId, delivery.id) ?? this.#workflowRuns.step(runId);
     return step?.status === "running" ? step.id : null;
+  }
+
+  workflowStepRuns(stepId: string): boolean {
+    return this.#workflowRuns.step(stepId)?.status === "running";
+  }
+
+  continueWorkflowStep(stepId: string, deliveryId: string): boolean {
+    const current = this.#workflowRuns.step(stepId)?.deliveryId;
+    return current ? this.#workflowRuns.replaceDelivery(stepId, current, deliveryId) : false;
+  }
+
+  idleWorkflowStepOfTurn(turnId: string): string | null {
+    const stepId = this.workflowStepOfTurn(turnId);
+    const deliveryId = stepId && this.#workflowRuns.step(stepId)?.deliveryId;
+    return deliveryId && this.#mailbox.getDelivery(deliveryId)?.delivery.status === "completed" ? stepId : null;
   }
 
   #workflowStepOf(runId: string, agentId: string, deliveryId: string) {

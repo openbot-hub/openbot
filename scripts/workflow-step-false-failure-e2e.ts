@@ -10,8 +10,11 @@ import {
   type WorkflowGraph,
   type WorkflowRunDetail,
 } from "@openbot/contracts/ipc";
+import { uiBlockAnswersFromResponse } from "@openbot/contracts/ui-blocks";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import type { RequestId } from "../src/backend/protocol";
 import type { WorkflowsHandle } from "../src/backend/workflows/workflows";
 import { completeLines } from "./complete-lines";
 
@@ -37,7 +40,7 @@ const { WorkflowRunStore } = await import("../src/backend/workflows/workflow-run
 const { WorkflowStore } = await import("../src/backend/workflows/workflow-store");
 const { channelAssignment, channelTask } = await import("./channel-service-e2e-support");
 const { workflowScheduleDueAt } = await import("../src/backend/workflows/workflow-triggers");
-const { createWorkflows } = await import("../src/backend/workflows/workflows");
+const { createWorkflows, workflowNoticeEvent } = await import("../src/backend/workflows/workflows");
 
 const CALL_MARK = "FAILURE-CALL";
 const ANSWER = "Selected 50 posts and saved the evidence.";
@@ -52,6 +55,12 @@ const GIVE_ANSWER = "GIVE-ANSWER";
 const ANSWER_SUMMARY = "Selected 50 posts.";
 const LIMIT_MARK = "REACH-USAGE-LIMIT";
 const READ_MARK = "READ-TOOL";
+const CARD_MARK = "ASK-WITH-CARD";
+const CARD_TITLE = "Publish the report?";
+const CARD_WAIT_REPLY = "I wait for your approval.";
+const CARD_ANSWER_REPLY = "The user answered the card.";
+const OTHER_MESSAGE = "What is the time?";
+const ANSWER_LIMIT_MS = 300;
 const LIMITED_MODEL = "gpt-6.3-astra";
 
 const FAKE_CODEX = `#!/usr/bin/env node
@@ -103,6 +112,12 @@ const readTool = (threadId, turnId, tool, args) => {
   waiting.set(id, { threadId, turnId, reasons: [], givesAnswer: false });
   write({ id, method: "item/tool/call", params: { threadId, turnId, callId: id, namespace: "openbot", tool: "tool_call", arguments: { name: "openbot." + tool, arguments: args } } });
 };
+const askWithCard = (threadId, turnId) => {
+  const id = "card-" + turnId;
+  waiting.set(id, { threadId, turnId, reasons: [], givesAnswer: false, reply: ${JSON.stringify(CARD_WAIT_REPLY)} });
+  const block = { type: "confirm", title: ${JSON.stringify(CARD_TITLE)}, actions: [{ id: "publish", label: "Publish" }] };
+  write({ id, method: "item/tool/call", params: { threadId, turnId, callId: id, namespace: "openbot", tool: "ask_ui", arguments: { block } } });
+};
 const reachLimit = (threadId, turnId) => {
   const error = { message: "You've hit your usage limit. Try again later.", codexErrorInfo: "usageLimitExceeded", additionalDetails: null };
   write({ method: "error", params: { threadId, turnId, error, willRetry: false } });
@@ -129,6 +144,14 @@ const answer = (message) => {
       const text = (params.input || []).map((item) => item.text || "").join("\\n");
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+      const newest = [${JSON.stringify(CARD_MARK)}, "> " + ${JSON.stringify(CARD_TITLE)}, "Write the summary.", ${JSON.stringify(OTHER_MESSAGE)}]
+        .map((mark) => ({ mark, at: text.lastIndexOf(mark) }))
+        .sort((left, right) => right.at - left.at)[0];
+      if (text.includes(${JSON.stringify(CARD_MARK)})) {
+        if (newest.mark === ${JSON.stringify(CARD_MARK)}) return askWithCard(params.threadId, turnId);
+        return finish(params.threadId, turnId, newest.mark.startsWith("> ") ? ${JSON.stringify(CARD_ANSWER_REPLY)} : "Done.");
+      }
+      if (text.includes("> " + ${JSON.stringify(CARD_TITLE)})) return finish(params.threadId, turnId, ${JSON.stringify(CARD_ANSWER_REPLY)});
       const read = [...text.matchAll(/READ-TOOL (\\S+) (\\{.*?\\})/g)].at(-1);
       if (read) return readTool(params.threadId, turnId, read[1], JSON.parse(read[2]));
       if (text.includes(${JSON.stringify(LIMIT_MARK)})) return reachLimit(params.threadId, turnId);
@@ -164,7 +187,7 @@ process.stdin.on("data", (chunk) => {
           return write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
         }
         if (turn.reasons.length > 0) callTool(turn.threadId, turn.turnId, turn.reasons);
-        else finish(turn.threadId, turn.turnId, ${JSON.stringify(ANSWER)});
+        else finish(turn.threadId, turn.turnId, turn.reply || ${JSON.stringify(ANSWER)});
       }
     }
     newline = buffer.indexOf("\\n");
@@ -236,26 +259,36 @@ function toolLogs(): ToolLog[] {
 }
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
-const database = new OpenBotDatabase(userData);
-const store = new AgentStore(userData, home, database);
-const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 let workflows: WorkflowsHandle | null = null;
-const agents = new AgentService({
-  store,
-  mailbox,
-  browser,
-  preferredProvider: "codex",
-  offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
-  timezone: () => "UTC",
-  approvalAutomation: {
-    autoApproves: () => true,
-    set: () => Effect.succeed({ defaultAutoApprove: true, autoApproveOverrides: {} }),
-  },
-  workflowTools: () => {
-    assert.ok(workflows, "The workflow service is not ready.");
-    return workflows;
-  },
-});
+const askedCards: RequestId[] = [];
+const openServices = () => {
+  const database = new OpenBotDatabase(userData);
+  const store = new AgentStore(userData, home, database);
+  const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+  const agents = new AgentService({
+    store,
+    mailbox,
+    browser,
+    preferredProvider: "codex",
+    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+    timezone: () => "UTC",
+    approvalAutomation: {
+      autoApproves: () => true,
+      set: () => Effect.succeed({ defaultAutoApprove: true, autoApproveOverrides: {} }),
+    },
+    workflowTools: () => {
+      assert.ok(workflows, "The workflow service is not ready.");
+      return workflows;
+    },
+    userAnswerLimitMs: ANSWER_LIMIT_MS,
+  });
+  agents.on("event", (event) => {
+    if (event.type === "prompt") askedCards.push(event.requestId);
+    if (workflows && workflowNoticeEvent(event)) Effect.runFork(workflows.notice(event));
+  });
+  return { database, store, mailbox, agents };
+};
+let { database, store, mailbox, agents } = openServices();
 
 const graphOf = (agentId: string, reason: string, answer?: string): WorkflowGraph => ({
   nodes: [
@@ -313,30 +346,34 @@ async function runWorkflow(name: string, agentId: string, reason: string, answer
 
 try {
   await runCauseEffect(agents.initialize());
-  workflows = await Effect.runPromise(
-    createWorkflows({
-      store: new WorkflowStore({ database, nextDueAt: workflowScheduleDueAt(() => "UTC") }),
-      runs: new WorkflowRunStore({ database }),
-      github: new WorkflowGitHubStore({ database }),
-      githubApp: () => null,
-      delivery: (deliveryId) => {
-        const found = mailbox.getDelivery(deliveryId)?.delivery;
-        return found ? { status: found.status, turnId: found.turnId, error: found.error } : null;
-      },
-      queuedWait: (deliveryId) => agents.queuedWait(deliveryId),
-      turnAnswer: (agentId, turnId) =>
-        latestTurnAnswer(store.database.readTurnAssistantMessages(agentId, turnId), turnId)?.text ?? null,
-      sendHandoff: (input) => agents.enqueueRoutineHandoff(input),
-      stopDelivery: () => Effect.void,
-      generateText: () => Effect.fail({ message: "No model step runs in this test." }),
-      notify: () => {},
-      connectionOn: () => false,
-      post: () => Effect.die(new Error("No output step runs in this test.")),
-      changed: () => {},
-      rearm: () => {},
-      timezone: () => "UTC",
-    }),
-  );
+  const openWorkflows = () =>
+    Effect.runPromise(
+      createWorkflows({
+        store: new WorkflowStore({ database, nextDueAt: workflowScheduleDueAt(() => "UTC") }),
+        runs: new WorkflowRunStore({ database }),
+        github: new WorkflowGitHubStore({ database }),
+        githubApp: () => null,
+        delivery: (deliveryId) => {
+          const found = mailbox.getDelivery(deliveryId)?.delivery;
+          return found ? { status: found.status, turnId: found.turnId, error: found.error } : null;
+        },
+        queuedWait: (deliveryId) => agents.queuedWait(deliveryId),
+        turnAnswer: (agentId, turnId) =>
+          latestTurnAnswer(store.database.readTurnAssistantMessages(agentId, turnId), turnId)?.text ?? null,
+        sendHandoff: (input) => agents.enqueueRoutineHandoff(input),
+        agentStepEnded: (stepId) => agents.closeWorkflowStepQuestions(stepId),
+        agentStepCard: (stepId) => agents.workflowStepCard(stepId),
+        stopDelivery: () => Effect.void,
+        generateText: () => Effect.fail({ message: "No model step runs in this test." }),
+        notify: () => {},
+        connectionOn: () => false,
+        post: () => Effect.die(new Error("No output step runs in this test.")),
+        changed: () => {},
+        rearm: () => {},
+        timezone: () => "UTC",
+      }),
+    );
+  workflows = await openWorkflows();
   const agent = await runCauseEffect(
     agents.createAgent({
       name: "Selector",
@@ -576,6 +613,123 @@ try {
     clearedRow !== undefined && !("queuedChannelMessages" in clearedRow),
     JSON.stringify(clearedRow),
   );
+
+  const approver = await runCauseEffect(
+    agents.createAgent({
+      name: "Approver",
+      description: "Approver asks before it publishes.",
+      avatarSeed: "approver",
+      avatarHue: null,
+      initialMessage: "Hello.",
+    }),
+  );
+  await runCauseEffect(agents.updateAgent({ agentId: approver.id, provider: "codex", model: "gpt-6-luna" }));
+  const startCard = async (name: string) => {
+    assert.ok(workflows);
+    const asked = askedCards.length;
+    const created = await runCauseEffect(workflows.create({ title: name }));
+    const saved = await runCauseEffect(
+      workflows.saveGraph({
+        workflowId: created.summary.id,
+        baseRevision: created.revision,
+        graph: {
+          nodes: [
+            { id: "select", kind: "agent", at: { x: 0, y: 0 }, fields: { agentId: approver.id, task: CARD_MARK } },
+            {
+              id: "next",
+              kind: "agent",
+              at: { x: 300, y: 0 },
+              fields: { agentId: approver.id, task: "Write the summary." },
+            },
+          ],
+          edges: [{ id: "select-next", from: "select", to: "next", type: "text" }],
+          strokes: [],
+        },
+      }),
+    );
+    assert.ok(saved.ok, name);
+    const { run } = await runCauseEffect(
+      workflows.startRun({ workflowId: created.summary.id, requestId: crypto.randomUUID() }),
+    );
+    const read = async () => {
+      assert.ok(workflows);
+      return runCauseEffect(workflows.run(run.id));
+    };
+    const requestId = await waitFor(`the card of "${name}" to leave its turn`, async () => {
+      const step = (await read()).steps[0];
+      const delivery = step ? mailbox.deliveryForKey(`workflow-step:${step.id}`)?.delivery : null;
+      return delivery?.status === "completed" && askedCards[asked];
+    });
+    await Effect.runPromise(workflows.sweep());
+    const waitingRun = await read();
+    pass(
+      `${name}: the step waits after its turn ended, and the next step does not start (#20481)`,
+      waitingRun.run.status === "running" && waitingRun.steps.length === 1 && waitingRun.steps[0]?.status === "running",
+      JSON.stringify(waitingRun),
+    );
+    const ended = async () => {
+      const detail = await waitFor(`"${name}" to end`, async () => {
+        const current = await read();
+        return current.run.status !== "running" && current;
+      });
+      report.runs[name] = {
+        status: detail.run.status,
+        steps: detail.steps.map((step) => ({ nodeId: step.nodeId, status: step.status, error: step.error ?? null })),
+      };
+      return {
+        detail,
+        select: detail.steps.find((step) => step.nodeId === "select"),
+        next: detail.steps.find((step) => step.nodeId === "next"),
+      };
+    };
+    return { runId: run.id, requestId, ended };
+  };
+  const continued = ({ select, next }: Awaited<ReturnType<Awaited<ReturnType<typeof startCard>>["ended"]>>) =>
+    select?.status === "done" && select.output === CARD_ANSWER_REPLY && next?.status === "done";
+  const unanswered = ({ select, next }: Awaited<ReturnType<Awaited<ReturnType<typeof startCard>>["ended"]>>) =>
+    select?.status === "failed" &&
+    select.error === sourceText("error.workflow.questionClosed") &&
+    next?.status === "skipped";
+
+  const lateCard = await startCard("late answer");
+  await runCauseEffect(
+    agents.respondToPrompt({
+      requestId: lateCard.requestId,
+      answers: uiBlockAnswersFromResponse(
+        { type: "confirm", title: CARD_TITLE, actions: [{ id: "publish", label: "Publish" }] },
+        { actionId: "publish" },
+      ),
+    }),
+  );
+  const lateEnd = await lateCard.ended();
+  pass("A late answer continues the same run with no retry (#20481)", continued(lateEnd), JSON.stringify(lateEnd));
+
+  const skippedCard = await startCard("skipped card");
+  await runCauseEffect(agents.respondToPrompt({ requestId: skippedCard.requestId, answers: {} }));
+  const skippedEnd = await skippedCard.ended();
+  pass("Skip continues the run and tells the agent", continued(skippedEnd), JSON.stringify(skippedEnd));
+
+  const messageCard = await startCard("message instead of an answer");
+  await runCauseEffect(agents.sendMessage({ agentId: approver.id, text: OTHER_MESSAGE }));
+  const messageEnd = await messageCard.ended();
+  pass("A message that closes the card fails the step", unanswered(messageEnd), JSON.stringify(messageEnd));
+
+  const stoppedCard = await startCard("stopped run");
+  await runCauseEffect(workflows.stopRun(stoppedCard.runId));
+  const stoppedEnd = await stoppedCard.ended();
+  pass("Stop ends a run that waits for a card", stoppedEnd.detail.run.status === "stopped", JSON.stringify(stoppedEnd));
+
+  const restartCard = await startCard("restart");
+  await Effect.runPromise(workflows.close());
+  workflows = null;
+  await runCauseEffect(agents.stop());
+  database.close();
+  ({ database, store, mailbox, agents } = openServices());
+  await runCauseEffect(agents.initialize());
+  workflows = await openWorkflows();
+  await Effect.runPromise(workflows.sweep());
+  const restartEnd = await restartCard.ended();
+  pass("A restart that closes the card fails the step", unanswered(restartEnd), JSON.stringify(restartEnd));
 
   report.passed = true;
 } catch (error) {

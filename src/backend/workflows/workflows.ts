@@ -89,6 +89,7 @@ import {
   Scope,
   Semaphore,
 } from "effect";
+import type { WorkflowStepCard } from "../agent/attention-registry";
 import type { QueuedWait } from "../agent/delivery-content";
 import { isNoUpdateAnswer } from "../agent/routine-quiet-runs";
 import type { AgentProvider } from "../agent-client";
@@ -384,6 +385,7 @@ export interface WorkflowsDependencies {
   attachmentFile?: (attachmentId: string) => Effect.Effect<MessagingAnswerFile | null, { readonly cause: unknown }>;
   stopDelivery(agentId: string, deliveryId: string): Effect.Effect<void, { readonly cause: unknown }>;
   agentStepEnded?: (stepId: string) => void;
+  agentStepCard?: (stepId: string) => WorkflowStepCard | null;
   generateText(request: WorkflowTextRequest): Effect.Effect<string, { readonly message: string }>;
   chooseTextModel?: (
     request: Omit<WorkflowTextRequest, "prompt">,
@@ -471,6 +473,7 @@ export function workflowNoticeEvent(event: AgentEvent): boolean {
     event.type === "turn-completed" ||
     event.type === "queue-changed" ||
     event.type === "agents-changed" ||
+    (event.type === "agent-input-resolved" && event.kind === "prompt") ||
     event.type === "status"
   );
 }
@@ -800,7 +803,8 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
             : ("repeated" as const);
         });
 
-        const settleFromDelivery = Effect.fn("Workflows.settleFromDelivery")(function* (step: StoredWorkflowStep) {
+        const settleFromDelivery = Effect.fn("Workflows.settleFromDelivery")(function* (listed: StoredWorkflowStep) {
+          const step = runs.step(listed.id) ?? listed;
           if (!step.deliveryId) return false;
           if (!step.agentId)
             return settle(step, { status: "failed", error: sourceText("error.workflow.agentMissing") });
@@ -808,6 +812,10 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           if (!delivery) return settle(step, { status: "failed", error: sourceText("error.workflow.agentStepEnded") });
           if (delivery.turnId) runs.attachTurn(step.id, delivery.turnId, now());
           if (delivery.status === "completed") {
+            const card = dependencies.agentStepCard?.(step.id) ?? null;
+            if (card === "open") return false;
+            if (card === "closed")
+              return settle(step, { status: "failed", error: sourceText("error.workflow.questionClosed") });
             if (delivery.error) return settle(step, { status: "failed", error: delivery.error });
             const fields = answerFields(step.settings);
             const toolAnswer = fields.length > 0 ? (runs.step(step.id)?.output ?? null) : null;
