@@ -16,9 +16,9 @@ import {
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
-import { sourceText } from "@openbot/i18n/source";
 import { Deferred, Effect, Semaphore } from "effect";
 import { PreferenceStore } from "./preference-file";
+import { isNotUnderstood } from "./voice-model-service";
 import type { VoiceServerService } from "./voice-server-service";
 import type { VoiceTranscriptionService } from "./voice-transcription-service";
 
@@ -83,10 +83,6 @@ export function transcribeMeet(
     Effect.catch((error) => (isNotUnderstood(error.cause) ? Effect.succeed("") : Effect.fail(error))),
   );
   return isLocalVoiceModelId(modelId) ? transcript : transcript.pipe(Effect.timeout(15_000));
-}
-
-function isNotUnderstood(cause: unknown): boolean {
-  return cause instanceof Error && cause.message === sourceText("error.voice.notUnderstood");
 }
 
 export class HostVoiceModelService {

@@ -441,11 +441,12 @@ async function transcribe(request: VoiceTranscriptionRequest): Promise<HeardTran
   const parts = splitIntoParts(samples, partsFor(loaded.engine));
   let text = "";
   let looped = false;
-  for (const part of parts) {
+  for (const [index, part] of parts.entries()) {
     if (parts.length > 1 && isSilentWhisperPart(request, loaded, part)) continue;
     const audio = speech ? withEndSilence(part) : part;
     const decoded = await decode(loaded, audio);
-    if (isLoop(loaded.engine, decoded, audio.length)) looped = true;
+    const addedSilence = index === 0 ? request.leadingSilenceSamples : 0;
+    if (isLoop(loaded.engine, decoded, audio.length - addedSilence)) looped = true;
     else text = joinText(text, decoded.text);
   }
   if (looped && !text) throw new HostFailure("not-understood");
