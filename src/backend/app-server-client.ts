@@ -72,7 +72,9 @@ interface ClientEvents {
 
 export const CODEX_CLEAN_EXIT = "Codex App Server exited with code 0.";
 const CRASH_RECORD = /\bpanicked at\b|^(?:\S+\s+)?FATAL\s|^(?:[A-Za-z]*Error|error|fatal)(?: ?\[[^\]]+\])?:\s*\S/u;
-const ABORT_RECORD = /^memory allocation of \d+ bytes failed\b|^fatal runtime error:\s*\S/u;
+const PROCESS_CRASH_RECORD =
+  /^thread '.*' (?:\(\d+\) )?panicked at \S|^fatal runtime error:\s*\S|^memory allocation of \d+ bytes failed\b|^FATAL ERROR:\s*\S/u;
+const SURVIVED_CRASH_MS = 50;
 const STDERR_END_WAIT_MS = 250;
 const WINDOWS_SANDBOX_FAILURE =
   /^(?:execution error|Failed to create unified exec process): .*\b(?:CryptUnprotectData failed|registered Core)\b/su;
@@ -380,29 +382,31 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
 
     let lastRecord: string | null = null;
     let lastCrash: string | null = null;
-    let lastSignalCause: string | null = null;
+    let processCrash: { record: string; at: number } | null = null;
     const diagnostics = createDiagnosticStream({
       redact: redactDiagnostic,
       emit: (message) => {
         lastRecord = message;
         if (CRASH_RECORD.test(message)) lastCrash = message;
-        if (CRASH_RECORD.test(message) || ABORT_RECORD.test(message)) lastSignalCause = message;
+        if (PROCESS_CRASH_RECORD.test(message)) processCrash = { record: message, at: performance.now() };
         this.emit("diagnostic", message);
       },
     });
     child.stderr.on("data", (chunk: Buffer) => diagnostics.push(chunk.toString("utf8")));
     child.stderr.once("end", () => diagnostics.flush());
     child.stderr.once("close", () => diagnostics.flush());
+    child.stdout.on("data", () => {
+      if (processCrash && performance.now() - processCrash.at > SURVIVED_CRASH_MS) processCrash = null;
+    });
 
     child.once("error", (error) => this.#fail(error, child));
     child.once("exit", (code, signal) => {
       if (!signal && code === 0) return this.#fail(new Error(CODEX_CLEAN_EXIT), child);
       const ending = signal ? `signal ${signal}` : `code ${code ?? "unknown"}`;
       const fail = () => {
-        const cause = signal ? lastSignalCause : (lastCrash ?? lastRecord);
-        const line = (cause ?? lastRecord)?.replace(LOG_TIMESTAMP_PREFIX, "") ?? null;
-        const detail = cause === null ? null : line;
-        const unshownOutput = cause === null ? line : null;
+        const output = (lastCrash ?? lastRecord)?.replace(LOG_TIMESTAMP_PREFIX, "") ?? null;
+        const detail = signal ? (processCrash?.record ?? null) : output;
+        const unshownOutput = detail === null ? output : null;
         this.#fail(
           new AgentProcessExitError(`Codex App Server exited with ${ending}.`, detail, { unshownOutput }),
           child,
