@@ -8,7 +8,7 @@ import {
   type ClientBrowserTarget,
   type ClientTab,
 } from "@openbot/contracts/team-protocol/client-browser-v1";
-import type { AskKind, OverlayLabels } from "./client-browser-messages";
+import { type AskKind, BLANK_PAGE, type OverlayLabels, siteOf } from "./client-browser-messages";
 
 const ATTACH_IDLE_MS = 30_000;
 const LOAD_WAIT_MS = 15_000;
@@ -29,6 +29,11 @@ const TAB_NOT_ANSWERING =
 const OTHER_EXTENSION_REFUSAL = /Cannot access a chrome-extension:\/\/ URL of different extension/iu;
 const OTHER_EXTENSION_BLOCKS =
   'Another Chrome extension shows its own part inside this page, so Chrome does not let OpenBot read or use the page. Do not try again now. Tell the person: in Chrome, click the Extensions button (the puzzle piece) next to the address bar, and turn off the other extensions for this site one at a time, or set their site access to "When you click the extension". Password managers and writing helpers often do this. Then reload the page. Try again only after the person says that it is done.';
+const ONLY_WEB_PAGES = "Agents can use only web pages (http and https).";
+const PAGE_CHANGED =
+  "The tab went to another page while the person was asked, so this action did not run. Take a new snapshot before you act on this tab again.";
+const RELOAD_ERASES =
+  "A script of the site made the page in this tab, so a reload can erase it. OpenBot did not reload it. To make the page again, use the tab that opened it.";
 const TYPED_AT_DROPDOWN =
   "This field is a dropdown, so typing cannot choose an option. Nothing was typed. Use select_option with the text of the option. If that is refused, ask the person to choose the option in the tab.";
 const SNAPSHOT_TEXT = 40_000;
@@ -45,6 +50,8 @@ const USER_CONTROL_ENDED =
   "The person took control of this tab and then gave it back. They may have changed the page. This action did not run. Take a new snapshot before you act on this tab again.";
 const USER_CONTROL_HELD =
   "The person still controls this tab, so this action did not run. Do not act on this tab now. To wait more, call a browser tool on this tab again: it waits until the person gives control back.";
+const TERMINAL_MULTILINE_ERROR =
+  "Cannot type multiple lines in this terminal because it can lose line breaks. Nothing was typed. To run independent commands, use type with submit: true for each complete single-line command. Keep multiline commands intact for manual entry.";
 
 interface Frame {
   id: string;
@@ -101,6 +108,7 @@ let groupTab: (tabId: number) => Promise<void> = async () => undefined;
 const revisions = new Map<number, number>();
 const frameSessions = new Map<number, Set<string>>();
 const frameRefs = new Map<number, Map<string, Frame>>();
+const madePageSites = new Map<number, string>();
 
 export const isWebUrl = (url: string | undefined): url is string => Boolean(url && /^https?:\/\//iu.test(url));
 
@@ -120,7 +128,7 @@ function clientTab(tab: chrome.tabs.Tab): ClientTab | null {
   };
 }
 
-export function installExecutor(): void {
+export function installExecutor(downloadBegan: (url: string, site: string) => void = () => undefined): void {
   chrome.debugger.onDetach.addListener((source) => {
     if (source.tabId !== undefined) forget(source.tabId);
   });
@@ -134,6 +142,11 @@ export function installExecutor(): void {
     const { tabId } = source;
     if (tabId === undefined || !attached.has(tabId) || !isDynamicRecord(params)) return;
     if (method === "Page.frameNavigated") forgetNavigatedWorlds(tabId, source.sessionId, params);
+    if (method === "Page.downloadWillBegin") {
+      const site = madePageSites.get(tabId);
+      if (site && isString(params.url)) downloadBegan(params.url, site);
+    }
+    if (topFrameNavigated(source.sessionId, method, params)) moveMadePage(tabId, params);
     if (method === "Page.javascriptDialogOpening") return dialogOpened(tabId, params);
     if (method === "Page.javascriptDialogClosed" || topFrameNavigated(source.sessionId, method, params))
       return dialogClosed(tabId);
@@ -180,6 +193,13 @@ function topFrameNavigated(sessionId: string | undefined, method: string, params
   return params.frame.parentId === undefined;
 }
 
+function moveMadePage(tabId: number, params: DynamicRecord): void {
+  const url = isDynamicRecord(params.frame) && isString(params.frame.url) ? params.frame.url : "";
+  const site = isWebUrl(url) ? null : siteOf(url);
+  if (site) madePageSites.set(tabId, site);
+  else madePageSites.delete(tabId);
+}
+
 function forgetNavigatedWorlds(tabId: number, sessionId: string | undefined, params: DynamicRecord): void {
   const frameId = isDynamicRecord(params.frame) && isString(params.frame.id) ? params.frame.id : null;
   if (topFrameNavigated(sessionId, "Page.frameNavigated", params)) forgetWorlds(tabId);
@@ -214,6 +234,7 @@ function forget(tabId: number): void {
   dialogs.delete(tabId);
   frameSessions.delete(tabId);
   frameRefs.delete(tabId);
+  madePageSites.delete(tabId);
   pageWatchers.delete(tabId);
   forgetWorlds(tabId);
   endUserControl(tabId);
@@ -248,16 +269,17 @@ function agentControls(tabId: number): void {
 async function waitWhileHeld(command: ClientBrowserCommand, deadline: number): Promise<string | null> {
   if (command.kind === "open") return null;
   const id = Number(command.tabId);
-  if (!userControl.has(id)) return null;
+  const waiters = userControl.get(id);
+  if (!waiters) return null;
   const entry = attached.get(id);
   if (entry) {
     clearTimeout(entry.idle);
     entry.idle = undefined;
   }
   void overlay(id, "show").catch(() => undefined);
-  const text = await waitForUser(id, deadline);
+  const text = await waitForUser(waiters, deadline);
   if (!running.has(id)) release(id);
-  return text ?? USER_CONTROL_ENDED;
+  return text;
 }
 
 export async function runOutsideHolds<T>(
@@ -276,9 +298,7 @@ export async function runOutsideHolds<T>(
   }
 }
 
-async function waitForUser(tabId: number, deadline: number): Promise<string | null> {
-  const waiters = userControl.get(tabId);
-  if (!waiters) return null;
+async function waitForUser(waiters: Set<() => void>, deadline: number) {
   let wake: () => void = () => undefined;
   const ended = await new Promise<boolean>((resolve) => {
     const timer = setTimeout(() => resolve(false), Math.max(0, deadline - Date.now()));
@@ -403,8 +423,7 @@ async function send(
   return isDynamicRecord(answer) ? answer : {};
 }
 
-async function attach(tabId: number): Promise<Attached> {
-  await groupTab(tabId).catch(() => undefined);
+async function connect(tabId: number): Promise<Attached> {
   let entry = attached.get(tabId);
   if (!entry) {
     await chrome.debugger.attach({ tabId }, "1.3").catch((error: unknown) => {
@@ -419,6 +438,12 @@ async function attach(tabId: number): Promise<Attached> {
   }
   clearTimeout(entry.idle);
   entry.idle = undefined;
+  return entry;
+}
+
+async function attach(tabId: number): Promise<Attached> {
+  await groupTab(tabId).catch(() => undefined);
+  const entry = await connect(tabId);
   await overlay(tabId, "show");
   watchControl(tabId);
   return entry;
@@ -654,13 +679,7 @@ async function afterAction<T>(
 }
 
 async function newTabLoaded(tabId: number): Promise<chrome.tabs.Tab> {
-  const attachedNow = await attach(tabId).then(
-    () => true,
-    (error: unknown) => {
-      if (endsCommand(error)) throw error;
-      return false;
-    },
-  );
+  const attachedNow = await attach(tabId).catch(quiet);
   if (!attachedNow) return waitForLoad(tabId);
   try {
     const watch = await watchPage(tabId, { navigating: true, committed: true });
@@ -676,13 +695,7 @@ async function newTabLoaded(tabId: number): Promise<chrome.tabs.Tab> {
 }
 
 async function navigated(tabId: number, action: () => Promise<void>): Promise<chrome.tabs.Tab> {
-  const attachedNow = await attach(tabId).then(
-    () => true,
-    (error: unknown) => {
-      if (endsCommand(error)) throw error;
-      return false;
-    },
-  );
+  const attachedNow = await attach(tabId).catch(quiet);
   if (attachedNow) return (await afterAction(tabId, action, true)).tab;
   await action();
   return waitForLoad(tabId);
@@ -714,8 +727,39 @@ async function sharedTab(tabId: string): Promise<{ id: number; tab: chrome.tabs.
   const id = Number(tabId);
   const tab = Number.isSafeInteger(id) ? await chrome.tabs.get(id).catch(() => null) : null;
   if (!tab) throw new BrowserCommandError("not-found", "The tab is closed.");
-  if (!isWebUrl(tab.url)) throw new BrowserCommandError("failed", "Agents can use only web pages (http and https).");
+  if (tab.url !== BLANK_PAGE && !siteOf(tab.url)) throw new BrowserCommandError("failed", ONLY_WEB_PAGES);
   return { id, tab };
+}
+
+async function blankPageSite(tabId: number): Promise<string | null> {
+  const known = madePageSites.get(tabId);
+  if (known && dialogs.has(tabId)) return known;
+  await connect(tabId);
+  const { origin } = await inPage(tabId, pageOrigin, null);
+  return isString(origin) ? siteOf(origin) : null;
+}
+
+async function approvalAddress({ id, tab }: { id: number; tab: chrome.tabs.Tab }): Promise<string> {
+  if (isWebUrl(tab.url)) return tab.url;
+  const site = tab.url === BLANK_PAGE ? await blankPageSite(id) : siteOf(tab.url);
+  if (!site) throw new BrowserCommandError("failed", ONLY_WEB_PAGES);
+  madePageSites.set(id, site);
+  return site;
+}
+
+function approvedForSite(context: CommandContext, tabId: string, site: string): CommandContext {
+  return {
+    ...context,
+    allow: async (kind, url, detail) => {
+      await context.allow(kind, url, detail);
+      const now = await approvalAddress(await sharedTab(tabId));
+      if (siteOf(now) !== site) throw new BrowserCommandError("failed", PAGE_CHANGED);
+    },
+  };
+}
+
+function movedText(from: string | undefined, tab: chrome.tabs.Tab): string {
+  return tab.url && tab.url !== from ? ` The tab is now at ${tab.url}.` : "";
 }
 
 function result(text: string, tab: chrome.tabs.Tab | null, image: string | null = null): ClientBrowserResult {
@@ -729,13 +773,15 @@ function targetWords(target: ClientBrowserTarget): string {
   return `(${target.x}, ${target.y})`;
 }
 
-export async function runCommand(command: ClientBrowserCommand, context: CommandContext): Promise<ClientBrowserResult> {
-  overlayLabels = context.labels;
-  if (command.kind === "open") return openTab(command.url, context);
-  groupTab = context.addToGroup;
+export async function runCommand(
+  command: ClientBrowserCommand,
+  commandContext: CommandContext,
+): Promise<ClientBrowserResult> {
+  overlayLabels = commandContext.labels;
+  if (command.kind === "open") return openTab(command.url, commandContext);
+  groupTab = commandContext.addToGroup;
   const { id, tab } = await sharedTab(command.tabId);
-  tabLabels.set(id, context.labels);
-  const url = tab.url ?? "";
+  tabLabels.set(id, commandContext.labels);
   const started = Date.now();
   running.set(id, (running.get(id) ?? 0) + 1);
   try {
@@ -743,8 +789,13 @@ export async function runCommand(command: ClientBrowserCommand, context: Command
     if (mustLookAgain.has(id) && !LOOKS.has(command.kind)) throw new BrowserCommandError("failed", USER_CONTROL_ENDED);
     const open = command.kind === "close_tab" ? undefined : dialogs.get(id);
     if (open) throw new DialogBlocks(open);
+    const url = await approvalAddress({ id, tab });
+    const madeByScript = !isWebUrl(tab.url);
+    const context = madeByScript ? approvedForSite(commandContext, command.tabId, url) : commandContext;
     switch (command.kind) {
       case "navigate":
+        if (madeByScript && "direction" in command && command.direction === "reload")
+          throw new BrowserCommandError("failed", RELOAD_ERASES);
         return await navigate(id, url, command, context);
       case "snapshot": {
         await context.allow("site", url, "");
@@ -759,11 +810,11 @@ export async function runCommand(command: ClientBrowserCommand, context: Command
         return seen;
       }
       case "click":
-        return await click(id, url, command.target, context);
+        return await click(id, url, command.target, context, tab.url);
       case "type":
         return await typeText(id, url, command, context);
       case "select":
-        return await selectOption(id, url, command, context);
+        return await selectOption(id, url, command, context, tab.url);
       case "press":
         await context.allow("site", url, command.key);
         if (looksLikeGrant(url)) await context.allow("sign-in", url, command.key);
@@ -806,18 +857,35 @@ export async function runCommand(command: ClientBrowserCommand, context: Command
   }
 }
 
+const NO_WINDOW =
+  "Chrome has no open window and could not open one. Ask the person to open a Chrome window, then try again.";
+
+async function tabInNewWindow(url: string): Promise<chrome.tabs.Tab> {
+  const window = await chrome.windows.create({ url, type: "normal", focused: true }).catch(() => undefined);
+  const tab = window?.tabs?.[0];
+  if (tab?.id === undefined) throw new BrowserCommandError("failed", NO_WINDOW);
+  return tab;
+}
+
+async function createTab(url: string, groupId: number | null): Promise<chrome.tabs.Tab> {
+  const group = groupId === null ? null : await chrome.tabGroups.get(groupId).catch(() => null);
+  if (group) return await chrome.tabs.create({ url, windowId: group.windowId, active: true });
+  const windows = await chrome.windows.getAll({ windowTypes: ["normal"] });
+  return windows.length ? await chrome.tabs.create({ url, active: true }) : await tabInNewWindow(url);
+}
+
 async function openTab(url: string, context: CommandContext): Promise<ClientBrowserResult> {
   await context.allow("site", url, url);
   if (looksLikeGrant(url)) await context.allow("sign-in", url, url);
-  const group = context.groupId === null ? null : await chrome.tabGroups.get(context.groupId).catch(() => null);
-  const created = await chrome.tabs.create(
-    group ? { url, windowId: group.windowId, active: true } : { url, active: true },
-  );
+  const created = await createTab(url, context.groupId);
   if (created.id === undefined) throw new BrowserCommandError("failed", "Chrome did not open the tab.");
   tabLabels.set(created.id, context.labels);
-  await context.addToGroup(created.id);
+  const grouped = await context.addToGroup(created.id).then(
+    () => true,
+    () => false,
+  );
   const tab = await newTabLoaded(created.id);
-  return result(`Opened ${tab.url ?? url} in a new tab of the OpenBot group.`, tab);
+  return result(`Opened ${tab.url ?? url} in a new tab${grouped ? " of the OpenBot group" : ""}.`, tab);
 }
 
 async function navigate(
@@ -1085,16 +1153,17 @@ async function locate(
   target: ClientBrowserTarget,
   focus: boolean,
   purpose: "click" | "type" | "select",
+  multiline = false,
 ): Promise<Located> {
   const interactive = purpose === "select" ? "select" : INTERACTIVE;
   const frame = frameOf(id, target);
   const gone = `No element matches ${targetWords(target)}. Take a new snapshot.`;
-  const value: DynamicRecord = await inPage(id, pageLocate, { target, focus, interactive, purpose }, frame).catch(
-    (error: unknown) => {
-      if (!frame || endsCommand(error)) throw error;
-      return { found: false, reason: gone };
-    },
-  );
+  const input = { target, focus, interactive, purpose, multiline };
+  const value: DynamicRecord = await inPage(id, pageLocate, input, frame).catch((error: unknown) => {
+    if (!frame || endsCommand(error)) throw error;
+    return { found: false, reason: gone };
+  });
+  if (value.terminal === true) throw new BrowserCommandError("failed", TERMINAL_MULTILINE_ERROR);
   if (value.found !== true) throw new BrowserCommandError("failed", isString(value.reason) ? value.reason : gone);
   const box = frame ? await frameBox(id, frame, await listFrames(id)).catch(quiet) : null;
   if (frame && !box) throw new BrowserCommandError("failed", gone);
@@ -1131,6 +1200,7 @@ async function click(
   url: string,
   target: ClientBrowserTarget,
   context: CommandContext,
+  from: string | undefined,
 ): Promise<ClientBrowserResult> {
   await context.allow("site", url, targetWords(target));
   await allowFrame(url, frameOf(id, target), targetWords(target), context);
@@ -1144,9 +1214,8 @@ async function click(
     value: { tab },
     downloads,
   } = await context.watchDownloads(url, found.download, () => afterAction(id, () => mouseClick(id, found.x, found.y)));
-  const moved = tab.url && tab.url !== url ? ` The tab is now at ${tab.url}.` : "";
   const files = downloads.length ? ` ${downloads.join(" ")}` : "";
-  return result(`Clicked ${found.label}.${moved}${files}`, tab);
+  return result(`Clicked ${found.label}.${movedText(from, tab)}${files}`, tab);
 }
 
 async function focusAllowedField(
@@ -1160,7 +1229,8 @@ async function focusAllowedField(
   await context.allow("site", url, targetWords(target));
   await allowFrame(url, frame, targetWords(target), context);
   await attachForInput(id);
-  const found = await locate(id, target, false, command.kind);
+  const multiline = command.kind === "type" && /[\r\n]/u.test(command.text);
+  const found = await locate(id, target, false, command.kind, multiline);
   if (command.kind === "type" && found.dropdown) throw new BrowserCommandError("failed", TYPED_AT_DROPDOWN);
   const site = frameSite(frame, url);
   if (found.password) await context.allow("password", site, found.label);
@@ -1168,7 +1238,9 @@ async function focusAllowedField(
   if (looksLikeGrant(url)) await context.allow("sign-in", url, found.label);
   await overlay(id, "point", found.x, found.y);
   agentControls(id);
-  await locate(id, target, true, command.kind);
+  await locate(id, target, true, command.kind, multiline);
+  if (multiline && (await focusedIn(id)).field.terminal === true)
+    throw new BrowserCommandError("failed", TERMINAL_MULTILINE_ERROR);
   return { found, frame };
 }
 
@@ -1177,6 +1249,7 @@ async function selectOption(
   url: string,
   command: Extract<ClientBrowserCommand, { kind: "select" }>,
   context: CommandContext,
+  from: string | undefined,
 ): Promise<ClientBrowserResult> {
   const { found, frame } = await focusAllowedField(id, url, command, context);
   const { value, tab } = await afterAction(id, () => {
@@ -1185,8 +1258,7 @@ async function selectOption(
   });
   if (!isString(value.text)) throw new BrowserCommandError("failed", "The page did not answer.");
   if (value.done !== true) throw new BrowserCommandError("failed", value.text);
-  const moved = tab.url && tab.url !== url ? ` The tab is now at ${tab.url}.` : "";
-  return result(`${value.text} Dropdown: ${found.label}.${moved}`, tab);
+  return result(`${value.text} Dropdown: ${found.label}.${movedText(from, tab)}`, tab);
 }
 
 async function typeText(
@@ -1252,6 +1324,21 @@ const NAMED_KEYS: Record<string, { code: string; keyCode: number; text?: string 
 };
 const MODIFIERS: Record<string, number> = { Alt: 1, Control: 2, Ctrl: 2, Meta: 4, Cmd: 4, Shift: 8 };
 
+const MAC_EDITING_COMMANDS: ReadonlyMap<string, string> = new Map([
+  ["4+KeyA", "selectAll"],
+  ["4+KeyC", "copy"],
+  ["4+KeyX", "cut"],
+  ["4+KeyV", "paste"],
+  ["4+KeyZ", "undo"],
+  ["12+KeyZ", "redo"],
+]);
+
+function macEditingCommands(code: string, modifiers: number): { commands?: string[] } {
+  if (!navigator.userAgent.includes("Macintosh")) return {};
+  const command = MAC_EDITING_COMMANDS.get(`${modifiers}+${code}`);
+  return command === undefined ? {} : { commands: [command] };
+}
+
 function typesText(key: string): boolean {
   const main = key.split("+").pop() || "+";
   const named = NAMED_KEYS[main === " " ? "Space" : main];
@@ -1306,6 +1393,7 @@ function focusedField() {
   return {
     password: field instanceof HTMLInputElement && field.type === "password",
     payment: frame || field instanceof HTMLObjectElement || tokens.some((token) => token.startsWith("cc-")),
+    terminal: field?.matches("textarea.xterm-helper-textarea") === true,
     frame,
   };
 }
@@ -1331,7 +1419,13 @@ async function pressKey(id: number, key: string): Promise<void> {
   } else throw new BrowserCommandError("failed", `Unknown key: ${main}.`);
   const text = modifiers & (2 | 4) ? undefined : event.text;
   const base = { modifiers, key: event.key, code: event.code, windowsVirtualKeyCode: event.keyCode };
-  await send(id, "Input.dispatchKeyEvent", text ? { ...base, type: "keyDown", text } : { ...base, type: "rawKeyDown" });
+  await send(
+    id,
+    "Input.dispatchKeyEvent",
+    text
+      ? { ...base, type: "keyDown", text }
+      : { ...base, type: "rawKeyDown", ...macEditingCommands(event.code, modifiers) },
+  );
   await send(id, "Input.dispatchKeyEvent", { ...base, type: "keyUp" });
 }
 
@@ -1724,6 +1818,10 @@ function pageReady(_input: null) {
   return { ready: document.readyState !== "loading" && /^https?:/u.test(location.href) };
 }
 
+function pageOrigin(_input: null) {
+  return { origin: window.origin };
+}
+
 function pageViewport(_input: null) {
   return {
     x: window.scrollX,
@@ -1792,6 +1890,7 @@ function pageLocate(input: {
   focus: boolean;
   interactive: string;
   purpose: "click" | "type" | "select";
+  multiline: boolean;
 }) {
   const { target } = input;
   const visible = (element: Element) => {
@@ -1903,6 +2002,13 @@ function pageLocate(input: {
   }
   if (!element) return { found: false };
   const field = fieldOf(element);
+  const terminalInput = "textarea.xterm-helper-textarea";
+  if (
+    input.multiline &&
+    (field.matches(terminalInput) || (!field.matches(fields) && field.closest(".xterm")?.querySelector(terminalInput)))
+  ) {
+    return { found: false, terminal: true };
+  }
   globalThis.openbotField = new WeakRef(field);
   const opaque = (node: Element) =>
     node instanceof HTMLIFrameElement ||

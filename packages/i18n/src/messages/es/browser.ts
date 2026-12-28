@@ -97,6 +97,7 @@ export const messages = {
   "browser.secret.submitOnce": "Enviar una vez a {origin}",
   "browser.secret.notAddedToChat": "Este valor no se añade al chat.",
   "browser.secret.codeLength": "Código de {digits} dígitos",
+  "browser.secret.codeCharacters": "Código de {digits} caracteres",
   "browser.secret.password": "Contraseña",
   "browser.secret.signInPage": "Página de inicio de sesión",
   "browser.secret.openSignInPage": "Abrir página de inicio de sesión en el navegador",
@@ -161,6 +162,12 @@ export const messages = {
   "browser.dock.held.sending": "Espera a que se envíe el último mensaje. Luego vuelve a enviar.",
   "browser.tab.newRight": "Nueva pestaña a la derecha",
   "browser.tab.duplicate": "Duplicar",
+  "browser.siteData.action": "Borrar datos del sitio",
+  "browser.siteData.title": "¿Borrar los datos de {site}?",
+  "browser.siteData.description":
+    "Esto cierra la sesión en {site} y elimina sus cookies y datos guardados en este perfil del navegador. Los demás sitios mantienen la sesión. Las páginas abiertas de {site} se vuelven a cargar.",
+  "browser.siteData.confirm": "Borrar datos",
+  "browser.siteData.failed": "OpenBot no pudo borrar los datos del sitio.",
   "browser.tab.moveLeft": "Mover a la izquierda",
   "browser.tab.moveRight": "Mover a la derecha",
   "browser.tab.close": "Cerrar pestaña",
@@ -190,6 +197,7 @@ export const messages = {
   "browser.signIn.windowClosed":
     "La ventana de inicio de sesión está cerrada. Selecciona Listo para enviar el inicio de sesión o abre la ventana de nuevo.",
   "browser.signIn.reopen": "Abrir la ventana de inicio de sesión",
+  "browser.signIn.restart": "Empezar de nuevo",
   "browser.signIn.sending": "Enviando a {server}…",
   "browser.signIn.sent": "Inicio de sesión de {site} enviado a {server}",
   "browser.signIn.notFound":
@@ -197,6 +205,8 @@ export const messages = {
   "browser.signIn.failed": "OpenBot no pudo enviar el inicio de sesión.",
   "browser.httpSignIn.title": "Iniciar sesión en {site}",
   "browser.httpSignIn.description": "Este sitio pide su propio nombre de usuario y contraseña.",
+  "browser.httpSignIn.notSecure":
+    "Este sitio pide su propio nombre de usuario y contraseña por una conexión que no es segura. Inicia sesión solo en un dispositivo de tu propia red.",
   "browser.httpSignIn.refused": "El sitio no aceptó este nombre de usuario o esta contraseña.",
   "browser.httpSignIn.username": "Nombre de usuario",
   "browser.httpSignIn.password": "Contraseña",

@@ -28,6 +28,10 @@ export const messages = {
   "prompt.approval.deny": "Geri çevir",
   "prompt.approval.cut":
     "Bu kart isteğin yalnızca başını gösterdiği için yalnızca Reddet sunuyor. İzin ver yakında görünmezse sunucudaki OpenBot'u güncelleyin.",
+  "prompt.approval.skill.replaceTitle": "{skill} becerisi v{version} ile değiştirilsin mi?",
+  "prompt.approval.skill.removeTitle": "{skill} becerisi kaldırılsın mı?",
+  "prompt.approval.skill.editsLost": "{files} içindeki düzenlemelerin kaybolacak.",
+  "prompt.approval.skill.keepEdits": "Düzenlemelerimi koru",
   "prompt.approval.report.bugHeadline": "Bir hata mı buldun? Hadi düzeltelim.",
   "prompt.approval.report.ideaHeadline": "Bir fikrin mi var? Hadi hayata geçirelim.",
   "prompt.approval.report.dontSend": "Şimdi değil",

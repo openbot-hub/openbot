@@ -28,6 +28,10 @@ export const messages = {
   "prompt.approval.deny": "Refuser",
   "prompt.approval.cut":
     "Cette carte n’affiche que le début de la demande : elle propose donc seulement Refuser. Si Autoriser n’apparaît pas bientôt, mettez à jour OpenBot sur le serveur.",
+  "prompt.approval.skill.replaceTitle": "Remplacer la compétence {skill} par la v{version} ?",
+  "prompt.approval.skill.removeTitle": "Retirer la compétence {skill} ?",
+  "prompt.approval.skill.editsLost": "Vos modifications dans {files} seront perdues.",
+  "prompt.approval.skill.keepEdits": "Garder mes modifications",
   "prompt.approval.report.bugHeadline": "Un bug ? Corrigeons-le.",
   "prompt.approval.report.ideaHeadline": "Une idée ? Concrétisons-la.",
   "prompt.approval.report.dontSend": "Pas maintenant",

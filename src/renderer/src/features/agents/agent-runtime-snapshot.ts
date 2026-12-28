@@ -3,6 +3,7 @@ import type {
   AgentEvent,
   AgentRuntimeChannelTurn,
   AgentRuntimePrompt,
+  AgentRuntimeSilentTurn,
   AgentRuntimeSnapshot,
 } from "@openbot/contracts/ipc";
 import {
@@ -205,4 +206,8 @@ export function channelWorkFor(
 ): { channelId: string; channelName: string } | null {
   const channel = channels.find((candidate) => turns?.some((turn) => turn.channelId === candidate.id));
   return channel ? { channelId: channel.id, channelName: channel.title.trim() || channel.name } : null;
+}
+
+export function silentTurnsById(turns: readonly AgentRuntimeSilentTurn[]): Record<string, AgentRuntimeSilentTurn> {
+  return Object.fromEntries(turns.map((turn) => [turn.turnId, turn]));
 }

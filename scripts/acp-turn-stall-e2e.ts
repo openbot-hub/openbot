@@ -1,15 +1,19 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { promisify } from "node:util";
+import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { AcpAgentClient } from "../src/backend/acp-client";
 import {
   type AcpCustomEndpoint,
   type AcpFlavor,
+  CURSOR_ACP_FLAVOR,
   customAgentFlavor,
-  DEFAULT_ACP_FLAVOR,
   DEVIN_ACP_FLAVOR,
   GROK_ACP_FLAVOR,
   HERMES_ACP_FLAVOR,
@@ -17,10 +21,22 @@ import {
 } from "../src/backend/acp-flavor";
 import { ANTIGRAVITY_ACP_FLAVOR } from "../src/backend/acp-flavor-antigravity";
 import { OPENCODE_ACP_FLAVOR } from "../src/backend/acp-flavor-opencode";
+import { RATE_LIMIT_RETRY_METHOD } from "../src/backend/agent/usage-limit-gate";
 import { type AgentClient, ProviderSessionBusyError } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { acceptsConnections } from "../src/backend/network-address";
 import { type AppServerNotification, getString, isRecord } from "../src/backend/protocol";
-import { installFakeAgent, readJsonl, runTurn, startThread, stopClients, type TurnResult } from "./provider-fakes/host";
+import {
+  idleAgentBrowser,
+  installFakeAgent,
+  readJsonl,
+  runTurn,
+  startThread,
+  stopClients,
+  type TurnResult,
+  waitForEntry,
+} from "./provider-fakes/host";
+import { waitFor, waitForIdle } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/acp-turn-stall-e2e");
 const STALL_MS = 1_500;
@@ -31,6 +47,7 @@ const RETRY_STALL_MS = 4_000;
 const RETRY_MS = RETRY_STALL_MS * 1.1;
 const RATE_RETRY_MS = RETRY_STALL_MS * 0.75;
 const LONG_HEADER_QUIET_MS = STALL_MS * 1.8;
+const ENDPOINT_CHECK_MS = STALL_MS / 2;
 
 interface LogEntry {
   event: string;
@@ -45,11 +62,15 @@ interface Report {
   answerAfterCancel?: { status: string | null; reply: string; error: string | null };
   confirmedCancel?: { status: string | null; error: string | null; elapsedMs: number };
   toolAfterCancel?: { status: string | null; error: string | null };
+  sameStep?: Record<string, { status: string | null; reply: string; error: string | null }>;
+  hermesStallNotice?: { notice: string; status: string | null; reply: string; error: string | null }[];
   retry?: { status: string | null; reply: string; elapsedMs: number };
   retryForever?: { status: string | null; error: string | null; elapsedMs: number };
   rateLimitRetry?: { status: string | null; reply: string; elapsedMs: number; progress: string[] };
+  rateLimitWait?: { status: string | null; reply: string; elapsedMs: number };
   vibeRetry?: { status: string | null; reply: string; elapsedMs: number; progress: string[] };
   endpointStall?: { status: string | null; error: string | null };
+  unreachableEndpoint?: { status: string | null; error: string | null; cause: string | null; elapsedMs: number };
   slowEndpoint?: { status: string | null; reply: string; elapsedMs: number };
   longHeaderModels?: {
     modelId: string;
@@ -60,6 +81,16 @@ interface Report {
     hangElapsedMs: number;
   }[];
   slowFlavor?: { quietStatus: string | null; hangStatus: string | null; hangElapsedMs: number };
+  cursorWait?: {
+    provider: string;
+    waitStatus: string | null;
+    waitReply: string;
+    waitCancels: number;
+    waitElapsedMs: number;
+    hangStatus: string | null;
+    hangError: string | null;
+    hangElapsedMs: number;
+  }[];
   grokCompaction?: {
     slowStatus: string | null;
     slowReply: string;
@@ -81,8 +112,8 @@ interface Report {
   stream?: { deltaBeforeCompletion: boolean; reply: string };
   antigravity?: { stalled: boolean; stopStatus: string | null };
   antigravitySilent?: { status: string | null; error: string | null; elapsedMs: number };
-  antigravityBusyList?: { endedBeforeStop: boolean; lists: number; stopStatus: string | null };
-  antigravityHungList?: { mode: string; status: string | null; error: string | null; elapsedMs: number }[];
+  antigravityBusyCheck?: { endedBeforeStop: boolean; checks: number; stopStatus: string | null };
+  antigravityHungCheck?: { mode: string; status: string | null; error: string | null; elapsedMs: number }[];
   slowResume?: { status: string | null; reply: string; resumes: number };
   antigravityOpenStep?: {
     longStepStatus: string | null;
@@ -90,7 +121,12 @@ interface Report {
     error: string | null;
     elapsedMs: number;
   };
+  antigravityCommand?: Record<string, StepEnd>;
   antigravityLogged?: { status: string | null; error: string | null; elapsedMs: number };
+  antigravityLoggedForbidden?: {
+    status: string | null;
+    errors: { causeCode: unknown; httpStatus: unknown }[];
+  };
   lostPrompt?: { status: string | null; reply: string; prompts: number; cancels: number; resumes: number };
   lostTwice?: {
     status: string | null;
@@ -102,9 +138,32 @@ interface Report {
   quiet?: { status: string | null; reply: string; prompts: number };
   noLoad?: { stopStatus: string | null; next: string | null; sessionsOpened: number; loads: number };
   silentNew?: { error: string; elapsedMs: number };
+  silentWithoutWork?: Record<"hermesSilent" | "hermesRetrying" | "hermesAnswered" | "otherAgentSilent", StallError>;
   heldSession?: Record<string, ActiveSessionReport>;
   closedHeldSession?: ActiveSessionReport;
+  savedChatOpens?: Record<"resume" | "load", SavedChatOpens>;
   failure?: string;
+}
+
+interface StepEnd {
+  status: string | null;
+  error: string | null;
+  elapsedMs: number;
+}
+
+interface SavedChatOpens {
+  recovered: SavedChatOpen;
+  exhausted: SavedChatOpen;
+  message: SavedChatOpen & { provider: string | undefined };
+}
+
+interface SavedChatOpen {
+  status: string;
+  error: string | null;
+  retryMinutes: number[];
+  opens: number;
+  sessions: number;
+  prompts: number;
 }
 
 interface ActiveSessionReport {
@@ -119,11 +178,13 @@ interface ActiveSessionReport {
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-acp-turn-stall-e2e-"));
+process.env.CURSOR_DATA_DIR = join(root, "cursor-data");
 const report: Report = { passed: false };
 const clients: AgentClient[] = [];
+const openServers = new Set<Server>();
 
 async function open(
-  provider: "opencode" | "antigravity" | "cline" | "grok" | "mistral" | "hermes",
+  provider: "opencode" | "antigravity" | "cline" | "cursor" | "grok" | "mistral" | "hermes",
   flavor: AcpFlavor,
   log: string,
   env: Readonly<Record<string, string>> = {},
@@ -132,6 +193,7 @@ async function open(
   turnStallMs: number | null = STALL_MS,
   argv: readonly string[] = ["acp"],
   requestTimeoutMs = 20_000,
+  endpointCheckMs?: number,
 ): Promise<AgentClient> {
   const executable = join(root, provider, "bin", provider);
   await installFakeAgent(executable, "stall", {
@@ -149,21 +211,50 @@ async function open(
     ...(turnStallMs !== null ? { turnStallMs } : {}),
     ...(customEndpoint ? { customEndpoint } : {}),
     ...(firstUpdateMs ? { firstUpdateMs } : {}),
+    ...(endpointCheckMs ? { endpointCheckMs } : {}),
   });
   clients.push(client);
   client.start();
   return client;
 }
 
-async function openStrict(name: string, env: Readonly<Record<string, string>>): Promise<AgentClient> {
-  const executable = join(root, name, "bin", "strict-agent");
-  await installFakeAgent(executable, "strict-session", { FAKE_LOG: join(root, `${name}.jsonl`), ...env });
+async function listeningServer(): Promise<{ server: Server; url: string }> {
+  const server = createServer(() => {});
+  openServers.add(server);
+  await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
+  const address = server.address();
+  assert.ok(address !== null && typeof address === "object", "The test endpoint listens on a port.");
+  return { server, url: `http://127.0.0.1:${address.port}/v1` };
+}
+
+async function closedEndpointUrl(): Promise<string> {
+  const { server, url } = await listeningServer();
+  await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+  openServers.delete(server);
+  return url;
+}
+
+interface StallError {
+  status: string | null;
+  causeCode: string | null;
+  silentWithoutWork: boolean;
+}
+
+async function openCustom(
+  folder: string,
+  command: string,
+  fake: string,
+  env: Readonly<Record<string, string>> = {},
+  argv: string[] = [],
+): Promise<AgentClient> {
+  const executable = join(root, folder, "bin", command);
+  await installFakeAgent(executable, fake, { FAKE_LOG: join(root, `${folder}.jsonl`), ...env });
   const client = new AcpAgentClient({ executable, version: "", source: "system" }, 20_000, {
     provider: "acp",
-    flavor: customAgentFlavor("strict-agent"),
-    label: "Strict Agent",
+    flavor: customAgentFlavor(executable),
+    label: command,
     allowNoModels: true,
-    argv: [],
+    argv,
     env: {},
     signInMessage: "Sign in to the fake agent.",
     turnStallMs: STALL_MS,
@@ -171,6 +262,24 @@ async function openStrict(name: string, env: Readonly<Record<string, string>>): 
   clients.push(client);
   client.start();
   return client;
+}
+
+async function stallError(client: AgentClient, thread: string, text: string): Promise<StallError> {
+  const errors: Omit<StallError, "status">[] = [];
+  const listen = ({ method, params }: AppServerNotification) => {
+    if (method !== "error" || !isRecord(params) || getString(params, "threadId") !== thread) return;
+    errors.push({
+      causeCode: getString(params, "causeCode") ?? null,
+      silentWithoutWork: params.silentWithoutWork === true,
+    });
+  };
+  client.on("notification", listen);
+  try {
+    const turn = await runTurn(client, thread, { text, timeoutMs: STALL_MS * 10 });
+    return { status: turn.status, ...(errors[0] ?? { causeCode: null, silentWithoutWork: false }) };
+  } finally {
+    client.off("notification", listen);
+  }
 }
 
 async function activeSessionReport(
@@ -201,15 +310,186 @@ async function timed<T>(run: () => Promise<T>): Promise<{ value: T; elapsedMs: n
   return { value, elapsedMs: Date.now() - started };
 }
 
-async function waitForEntry(log: string, match: (entry: LogEntry) => boolean, timeoutMs = 10_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (!(await readJsonl<LogEntry>(log)).some(match)) {
-    if (Date.now() > deadline) throw new Error("The fake agent did not log the expected request.");
-    await new Promise((settle) => setTimeout(settle, 25));
+const routineRetryMinutes: number[] = [];
+
+function shortenRoutineRetries(): void {
+  const realSetTimeout = globalThis.setTimeout;
+  const shortened = (handler: () => void, delay?: number, ...values: unknown[]) => {
+    const isRetry = new Error("stack").stack?.includes("routine-start-retry") === true;
+    if (isRetry && delay !== undefined) routineRetryMinutes.push(delay / 60_000);
+    return realSetTimeout(handler, isRetry ? 50 : delay, ...values);
+  };
+  globalThis.setTimeout = Object.assign(shortened, realSetTimeout);
+}
+
+async function savedChatOpens(method: "resume" | "load"): Promise<SavedChatOpens> {
+  const folder = join(root, `saved-chat-${method}`);
+  const hold = join(folder, "hold");
+  const log = join(folder, "cline.jsonl");
+  const executables = { cline: join(folder, "bin", "cline"), opencode: join(folder, "bin", "opencode") };
+  for (const [provider, executable] of Object.entries(executables))
+    await installFakeAgent(executable, "stall", {
+      FAKE_LOG: provider === "cline" ? log : join(folder, "opencode.jsonl"),
+      FAKE_CHECK: "noisy",
+      FAKE_HOLD_RESTORE: hold,
+      ...(method === "resume" ? { FAKE_RESUME: "1" } : {}),
+    });
+  Object.assign(process.env, {
+    HOME: join(folder, "home"),
+    OPENBOT_CLINE_PATH: executables.cline,
+    OPENBOT_OPENCODE_PATH: executables.opencode,
+  });
+  const { AgentService } = await import("../src/backend/agent-service");
+  const { AgentStore } = await import("../src/backend/agent-store");
+  const { MailboxStore } = await import("../src/backend/mailbox-store");
+  const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+  const database = new OpenBotDatabase(join(folder, "user-data"));
+  const store = new AgentStore(join(folder, "user-data"), join(folder, "home"), database);
+  const mailbox = new MailboxStore(join(folder, "user-data"), store.sharedRoot, store.database);
+  const programs: AgentClient[] = [];
+  const agents = new AgentService({
+    store,
+    mailbox,
+    browser: idleAgentBrowser,
+    preferredProvider: "cline",
+    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "cline" && provider !== "opencode"),
+    providerIdleRelease: { afterMs: 200, checkMs: 50 },
+    clientFactory: (provider, cli) => {
+      const client = new AcpAgentClient(cli, 20_000, {
+        provider,
+        flavor: provider === "opencode" ? OPENCODE_ACP_FLAVOR : {},
+        argv: ["acp"],
+        env: {},
+        signInMessage: "Sign in to the fake agent.",
+        turnStallMs: STALL_MS,
+      });
+      if (provider === "cline") programs.push(client);
+      return client;
+    },
+  });
+  shortenRoutineRetries();
+  const requests = () => readJsonl<LogEntry>(log);
+  const opens = (entries: readonly LogEntry[]) => entries.filter((entry) => entry.event === `session/${method}`);
+  const observe = async (start: () => Promise<string>, releaseAfterOpens: number | null): Promise<SavedChatOpen> => {
+    await waitFor("the idle agent program to stop", () => programs.every((program) => !program.running));
+    const before = (await requests()).length;
+    routineRetryMinutes.length = 0;
+    await writeFile(hold, "");
+    const deliveryId = await start();
+    if (releaseAfterOpens !== null) {
+      await waitFor("the held opens", async () => {
+        const status = mailbox.getDelivery(deliveryId)?.delivery.status;
+        return opens((await requests()).slice(before)).length === releaseAfterOpens && status === "queued";
+      });
+      await rm(hold);
+    }
+    const delivery = await waitFor("the delivery to end", () => {
+      const current = mailbox.getDelivery(deliveryId)?.delivery;
+      return current && ["completed", "failed"].includes(current.status) ? current : null;
+    });
+    await rm(hold, { force: true });
+    const entries = (await requests()).slice(before);
+    return {
+      status: delivery.status,
+      error: delivery.error ?? null,
+      retryMinutes: [...routineRetryMinutes],
+      opens: opens(entries).length,
+      sessions: new Set(opens(entries).map((entry) => entry.sessionId)).size,
+      prompts: entries.filter((entry) => entry.event === "prompt").length,
+    };
+  };
+  try {
+    await runCauseEffect(agents.initialize());
+    const agent = await runCauseEffect(
+      agents.createAgent({
+        name: "Checker",
+        description: "Checks the disk.",
+        avatarSeed: "checker",
+        avatarHue: null,
+        initialMessage: "Hello.",
+      }),
+    );
+    await waitForIdle(agents, agent.id);
+    const routine = agents.createRoutine({
+      agentId: agent.id,
+      name: "Disk check",
+      instruction: "Check the disk.",
+      active: false,
+      timezone: "UTC",
+      schedule: { kind: "daily", time: "09:00" },
+      runIn: "thread",
+    });
+    const runRoutine = async () => {
+      const run = await runCauseEffect(agents.testRoutine({ agentId: agent.id, routineId: routine.id }));
+      assert.ok(run.deliveryId, "The routine run has a delivery.");
+      return run.deliveryId;
+    };
+    await runRoutine();
+    await waitForIdle(agents, agent.id);
+    const recovered = await observe(runRoutine, 2);
+    const exhausted = await observe(runRoutine, null);
+    await runCauseEffect(
+      agents.updateAgent({
+        agentId: agent.id,
+        backupModels: { automatic: true, order: [{ provider: "opencode", model: "fake-alpha" }] },
+      }),
+    );
+    const message = await observe(async () => {
+      const receipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Ping." }));
+      const deliveryId = receipt.deliveries[0]?.id;
+      assert.ok(deliveryId, "The message has a delivery.");
+      return deliveryId;
+    }, null);
+    const provider = store.list().find((item) => item.id === agent.id)?.provider;
+    return { recovered, exhausted, message: { ...message, provider } };
+  } finally {
+    await runCauseEffect(agents.stop()).catch(() => {});
+    database.close();
   }
 }
 
+function checkSavedChatOpens({ recovered, exhausted, message }: SavedChatOpens): void {
+  const slowOpen = sourceText("error.provider.acpSessionOpenTimedOut", { provider: "Cline" });
+  assert.deepEqual(
+    recovered,
+    { status: "completed", error: null, retryMinutes: [5, 15], opens: 3, sessions: 1, prompts: 1 },
+    "A routine run whose saved chat opens slowly tries again in the same session and sends its prompt once.",
+  );
+  assert.deepEqual(
+    exhausted,
+    { status: "failed", error: slowOpen, retryMinutes: [5, 15, 30], opens: 4, sessions: 1, prompts: 0 },
+    "A routine run fails with the slow-open text after its last try.",
+  );
+  assert.deepEqual(
+    message,
+    { status: "failed", error: slowOpen, retryMinutes: [], opens: 1, sessions: 1, prompts: 0, provider: "cline" },
+    "A chat message whose saved chat opens slowly fails at once and stays on its model.",
+  );
+}
+
+async function savedChatOpensInOwnProcess(method: "resume" | "load"): Promise<SavedChatOpens> {
+  const { stdout } = await promisify(execFile)(process.execPath, [import.meta.filename, `--saved-chat=${method}`], {
+    timeout: 60_000,
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  const line = stdout.split("\n").find((candidate) => candidate.startsWith("SAVED-CHAT "));
+  assert.ok(line, "The saved chat check wrote no result.");
+  const result: SavedChatOpens = JSON.parse(line.slice("SAVED-CHAT ".length));
+  checkSavedChatOpens(result);
+  return result;
+}
+
+const savedChatMethod = (["resume", "load"] as const).find((method) => process.argv[2] === `--saved-chat=${method}`);
+if (savedChatMethod) {
+  const result = await savedChatOpens(savedChatMethod).finally(() => rm(root, { recursive: true, force: true }));
+  process.stdout.write(`\nSAVED-CHAT ${JSON.stringify(result)}\n`);
+  process.exit(0);
+}
+
 try {
+  const [resume, load] = await Promise.all([savedChatOpensInOwnProcess("resume"), savedChatOpensInOwnProcess("load")]);
+  report.savedChatOpens = { resume, load };
+
   const workspace = join(root, "workspace");
   await mkdir(workspace);
 
@@ -273,6 +553,39 @@ try {
     "A stalled turn with only a tool update after the cancel names the stall.",
   );
 
+  const repeating = await open("opencode", OPENCODE_ACP_FLAVOR, join(root, "same-step.jsonl"));
+  report.sameStep = {};
+  for (const input of ["empty", "input"]) {
+    for (const [shape, stopped] of [
+      ["1x6", false],
+      ["7x1", true],
+      ["7x2", true],
+    ] as const) {
+      const repeatThread = await startThread(repeating, { cwd: workspace });
+      const text = `same-step:${input}:${shape}`;
+      const { status, reply, error } = await runTurn(repeating, repeatThread, { text, timeoutMs: STALL_MS * 10 });
+      report.sameStep[text] = { status, reply, error };
+      assert.equal(status, stopped ? "failed" : "completed", `${text}: only a step repeated in later replies stops.`);
+      if (stopped) assert.equal(error, sourceText("error.agent.toolLoopStopped", { provider: "OpenCode" }));
+      else assert.equal(reply, "Recovered answer", "The answer after equal failed steps of one reply is kept.");
+    }
+  }
+
+  const hermes = await open("hermes", HERMES_ACP_FLAVOR, join(root, "hermes.jsonl"));
+  report.hermesStallNotice = [];
+  for (const notice of ["notice-after-cancel", "translated-notice-after-cancel", "retry-notice-after-cancel"]) {
+    const hermesThread = await startThread(hermes, { cwd: workspace });
+    const noticed = await runTurn(hermes, hermesThread, { text: notice, timeoutMs: STALL_MS * 10 });
+    report.hermesStallNotice.push({ notice, status: noticed.status, reply: noticed.reply, error: noticed.error });
+    assert.equal(noticed.status, "failed", "A Hermes stop notice after a stall cancel does not complete the turn.");
+    assert.equal(noticed.reply, "", "A Hermes stop notice after a stall cancel is not shown as the answer.");
+    assert.equal(
+      noticed.error,
+      sourceText("error.agent.turnStalled", { provider: "Hermes" }),
+      "A Hermes stop notice after a stall cancel leaves only the stall message.",
+    );
+  }
+
   const retrying = await open(
     "opencode",
     OPENCODE_ACP_FLAVOR,
@@ -306,7 +619,10 @@ try {
 
   const rateThread = await startThread(retrying, { cwd: workspace });
   const rateProgress: string[] = [];
+  const rateSignals: (string | null)[] = [];
   const noteRateProgress = (notification: AppServerNotification) => {
+    if (notification.method === RATE_LIMIT_RETRY_METHOD && getString(notification.params, "threadId") === rateThread)
+      rateSignals.push(getString(notification.params, "message"));
     if (notification.method !== "openbot/turn-progress" || getString(notification.params, "threadId") !== rateThread)
       return;
     const detail = getString(notification.params, "detail");
@@ -333,11 +649,29 @@ try {
     ],
     "Each rate limit retry shows its status, and the answer after it shows the recovery.",
   );
+  assert.deepEqual(
+    rateSignals,
+    Array.from({ length: 3 }, () =>
+      sourceText("error.provider.opencodeRateLimited", { detail: "Rate limit exceeded" }),
+    ),
+    "Each rate limit retry asks for a backup model.",
+  );
   assert.equal(rateLimited.value.status, "completed", "Rate limit retries keep the turn open.");
   assert.equal(rateLimited.value.reply, "ok", "The answer after the rate limit retries is the turn's answer.");
   assert.ok(
     rateLimited.elapsedMs >= RATE_RETRY_MS + RETRY_STALL_MS * 1.2,
     "The turn went on after the first retry's limit.",
+  );
+
+  const rateWait = await timed(() =>
+    runTurn(retrying, rateThread, { text: "retry-rate-limit-wait", timeoutMs: RETRY_STALL_MS * 10 }),
+  );
+  report.rateLimitWait = { status: rateWait.value.status, reply: rateWait.value.reply, elapsedMs: rateWait.elapsedMs };
+  assert.equal(rateWait.value.status, "completed", "A rate limit wait over the stall limit keeps the turn open.");
+  assert.equal(rateWait.value.reply, "ok", "The answer after the rate limit wait is the turn's answer.");
+  assert.ok(
+    rateWait.elapsedMs > RETRY_STALL_MS * 1.2 * 2,
+    "The announced wait was longer than the stall limit and the time to stop after it.",
   );
 
   for (const devinFlavor of [DEVIN_ACP_FLAVOR, customAgentFlavor("devin")]) {
@@ -399,12 +733,64 @@ try {
     "A stall on a custom endpoint names the endpoint.",
   );
 
+  const closedUrl = await closedEndpointUrl();
+  const unreachable = await open(
+    "opencode",
+    OPENCODE_ACP_FLAVOR,
+    join(root, "unreachable-endpoint.jsonl"),
+    {},
+    () => ({
+      name: "My Lab",
+      hasCredentials: false,
+      stallMs: STALL_MS * 10,
+      answers: acceptsConnections(closedUrl, 1_000),
+    }),
+    undefined,
+    STALL_MS,
+    ["acp"],
+    undefined,
+    ENDPOINT_CHECK_MS,
+  );
+  let unreachableCause: string | null = null;
+  unreachable.on("notification", ({ method, params }: AppServerNotification) => {
+    if (method === "error") unreachableCause = getString(params, "causeCode") ?? null;
+  });
+  const unreachableThread = await startThread(unreachable, { cwd: workspace });
+  const unreachableTurn = await timed(() =>
+    runTurn(unreachable, unreachableThread, { text: "hang", timeoutMs: STALL_MS * 20 }),
+  );
+  report.unreachableEndpoint = {
+    status: unreachableTurn.value.status,
+    error: unreachableTurn.value.error,
+    cause: unreachableCause,
+    elapsedMs: unreachableTurn.elapsedMs,
+  };
+  assert.equal(unreachableTurn.value.status, "failed", "A turn to an endpoint that cannot be reached fails.");
+  assert.equal(
+    unreachableTurn.value.error,
+    sourceText("error.agent.endpointUnreachable", { provider: "My Lab" }),
+    "The error says that the endpoint cannot be reached and names it.",
+  );
+  assert.equal(unreachableCause, "network", "A backup model can take the turn, as for each connection failure.");
+  assert.ok(unreachableTurn.elapsedMs < STALL_MS * 10, "The turn ended before the endpoint's silence limit.");
+
+  const reachable = await listeningServer();
   const slow = await open(
     "opencode",
     OPENCODE_ACP_FLAVOR,
     join(root, "slow-endpoint.jsonl"),
     { FAKE_QUIET_MS: String(STALL_MS * 2) },
-    () => ({ name: "My Lab", hasCredentials: false, stallMs: STALL_MS * 10 }),
+    () => ({
+      name: "My Lab",
+      hasCredentials: false,
+      stallMs: STALL_MS * 10,
+      answers: acceptsConnections(reachable.url, 1_000),
+    }),
+    undefined,
+    STALL_MS,
+    ["acp"],
+    undefined,
+    ENDPOINT_CHECK_MS,
   );
   const slowThread = await startThread(slow, { cwd: workspace });
   const slowTurn = await timed(() => runTurn(slow, slowThread, { text: "quiet", timeoutMs: STALL_MS * 10 }));
@@ -478,6 +864,48 @@ try {
     "A silent prompt of that flavor names the stall.",
   );
   assert.ok(slowHang.elapsedMs >= STALL_MS * 3, "The silent prompt was ended at the flavor's limit, not before.");
+
+  report.cursorWait = [];
+  for (const [provider, flavor] of [
+    ["cursor", CURSOR_ACP_FLAVOR],
+    ["cline", customAgentFlavor("cursor-agent")],
+  ] as const) {
+    assert.equal(flavor.turnStallMs, 30 * 60_000, "Cursor can wait 30 minutes for a background job without updates.");
+    const cursorLog = join(root, `${provider}-hidden-wait.jsonl`);
+    const cursor = await open(
+      provider,
+      { ...flavor, turnStallMs: STALL_MS * 3 },
+      cursorLog,
+      { FAKE_QUIET_MS: String(STALL_MS * 2) },
+      undefined,
+      undefined,
+      null,
+    );
+    const cursorThread = await startThread(cursor, { cwd: workspace });
+    const waited = await timed(() => runTurn(cursor, cursorThread, { text: "hidden-wait", timeoutMs: STALL_MS * 10 }));
+    const waitCancels = (await readJsonl<LogEntry>(cursorLog)).filter((entry) => entry.event === "cancel").length;
+    const hung = await timed(() => runTurn(cursor, cursorThread, { text: "hang", timeoutMs: STALL_MS * 10 }));
+    report.cursorWait.push({
+      provider,
+      waitStatus: waited.value.status,
+      waitReply: waited.value.reply,
+      waitCancels,
+      waitElapsedMs: waited.elapsedMs,
+      hangStatus: hung.value.status,
+      hangError: hung.value.error,
+      hangElapsedMs: hung.elapsedMs,
+    });
+    assert.equal(waited.value.status, "completed", "A Cursor turn that waits for a background job is not ended.");
+    assert.equal(waited.value.reply, "job done", "The answer after the wait is the turn's answer.");
+    assert.equal(waitCancels, 0, "OpenBot does not cancel a Cursor turn that waits for a background job.");
+    assert.equal(hung.value.status, "failed", "A Cursor turn that hangs still fails.");
+    assert.equal(
+      hung.value.error,
+      sourceText("error.agent.turnStalled", { provider: provider === "cursor" ? "Cursor" : "Cline" }),
+      "A Cursor turn that hangs names the stall.",
+    );
+    assert.ok(hung.elapsedMs >= STALL_MS * 3, "The turn that hangs ends at the Cursor limit, not before.");
+  }
 
   const grok = await open("grok", GROK_ACP_FLAVOR, join(root, "grok-compaction.jsonl"), {
     FAKE_COMPACT_MS: String(STALL_MS * 3),
@@ -642,71 +1070,71 @@ try {
   assert.equal(silentTurn.value.status, "failed", "A silent Antigravity prompt ends at its silent limit.");
   assert.ok(silentTurn.elapsedMs >= STALL_MS * 2, "The silent prompt is not ended before its silent limit.");
 
-  const busyListLog = join(root, "antigravity-busy-list.jsonl");
-  const busyList = await open(
+  const busyCheckLog = join(root, "antigravity-busy-check.jsonl");
+  const busyCheck = await open(
     "antigravity",
     ANTIGRAVITY_ACP_FLAVOR,
-    busyListLog,
-    { FAKE_LIST: "busy" },
+    busyCheckLog,
+    { FAKE_CHECK: "busy" },
     undefined,
     undefined,
     STALL_MS,
     ["acp"],
     STALL_MS,
   );
-  const busyListThread = await startThread(busyList, { cwd: workspace });
-  const busyListKept = new Promise<void>((settle) => {
-    busyList.on("diagnostic", (message: string) => {
+  const busyCheckThread = await startThread(busyCheck, { cwd: workspace });
+  const busyCheckKept = new Promise<void>((settle) => {
+    busyCheck.on("diagnostic", (message: string) => {
       if (message.includes("keeping its process")) settle();
     });
   });
-  let busyListEnded = false;
-  const busyListTurn = runTurn(busyList, busyListThread, { text: "hang", timeoutMs: STALL_MS * 20 }).finally(() => {
-    busyListEnded = true;
+  let busyCheckEnded = false;
+  const busyCheckTurn = runTurn(busyCheck, busyCheckThread, { text: "hang", timeoutMs: STALL_MS * 20 }).finally(() => {
+    busyCheckEnded = true;
   });
-  await busyListKept;
-  const busyListEndedBeforeStop = busyListEnded;
-  await runCauseEffect(busyList.request("turn/interrupt", { threadId: busyListThread }, (value) => value));
-  const busyListStop = await busyListTurn;
-  report.antigravityBusyList = {
-    endedBeforeStop: busyListEndedBeforeStop,
-    lists: (await readJsonl<LogEntry>(busyListLog)).filter((entry) => entry.event === "session/list").length,
-    stopStatus: busyListStop.status,
+  await busyCheckKept;
+  const busyCheckEndedBeforeStop = busyCheckEnded;
+  await runCauseEffect(busyCheck.request("turn/interrupt", { threadId: busyCheckThread }, (value) => value));
+  const busyCheckStop = await busyCheckTurn;
+  report.antigravityBusyCheck = {
+    endedBeforeStop: busyCheckEndedBeforeStop,
+    checks: (await readJsonl<LogEntry>(busyCheckLog)).filter((entry) => entry.event === "check").length,
+    stopStatus: busyCheckStop.status,
   };
-  assert.ok(report.antigravityBusyList.lists >= 1, "OpenBot checks the silent Antigravity session.");
-  assert.equal(busyListEndedBeforeStop, false, "A session process that still writes output is kept.");
-  assert.equal(busyListStop.status, "interrupted", "A stop still ends the turn of the busy session.");
+  assert.ok(report.antigravityBusyCheck.checks >= 1, "OpenBot checks the silent Antigravity session.");
+  assert.equal(busyCheckEndedBeforeStop, false, "A session process that still writes output is kept.");
+  assert.equal(busyCheckStop.status, "interrupted", "A stop still ends the turn of the busy session.");
 
-  report.antigravityHungList = [];
+  report.antigravityHungCheck = [];
   for (const mode of ["hang", "noisy"] as const) {
-    const hungList = await open(
+    const hungCheck = await open(
       "antigravity",
       ANTIGRAVITY_ACP_FLAVOR,
-      join(root, `antigravity-${mode}-list.jsonl`),
-      { FAKE_LIST: mode },
+      join(root, `antigravity-${mode}-check.jsonl`),
+      { FAKE_CHECK: mode },
       undefined,
       undefined,
       STALL_MS,
       ["acp"],
       STALL_MS,
     );
-    const hungListThread = await startThread(hungList, { cwd: workspace });
-    const hungListTurn = await timed(() =>
-      runTurn(hungList, hungListThread, { text: "hang", timeoutMs: STALL_MS * 20 }),
+    const hungCheckThread = await startThread(hungCheck, { cwd: workspace });
+    const hungCheckTurn = await timed(() =>
+      runTurn(hungCheck, hungCheckThread, { text: "hang", timeoutMs: STALL_MS * 20 }),
     );
-    report.antigravityHungList.push({
+    report.antigravityHungCheck.push({
       mode,
-      status: hungListTurn.value.status,
-      error: hungListTurn.value.error,
-      elapsedMs: hungListTurn.elapsedMs,
+      status: hungCheckTurn.value.status,
+      error: hungCheckTurn.value.error,
+      elapsedMs: hungCheckTurn.elapsedMs,
     });
     assert.equal(
-      hungListTurn.value.status,
+      hungCheckTurn.value.status,
       "failed",
       `A session process that does not answer and sends no ACP message is ended (${mode}).`,
     );
     assert.equal(
-      hungListTurn.value.error,
+      hungCheckTurn.value.error,
       sourceText("error.provider.acpUnresponsive", { provider: "Gemini" }),
       "The failure says that Gemini did not answer.",
     );
@@ -734,6 +1162,43 @@ try {
     hungStep.elapsedMs >= TOOL_MS * 2,
     "The open Antigravity step was ended at the open tool limit, not before.",
   );
+
+  const commandLimitMs = TOOL_MS * 2;
+  const awaitedFlavor: AcpFlavor = {
+    ...silentFlavor,
+    openToolStallMs: STALL_MS * 2,
+    awaitedCommandStallMs: commandLimitMs,
+  };
+  const awaited = await open("antigravity", awaitedFlavor, join(root, "antigravity-command.jsonl"));
+  const awaitedTurn = async (text: string): Promise<[string, StepEnd]> => {
+    const awaitedThread = await startThread(awaited, { cwd: workspace });
+    const turn = await timed(() => runTurn(awaited, awaitedThread, { text, timeoutMs: TOOL_MS * 10 }));
+    return [text, { status: turn.value.status, error: turn.value.error, elapsedMs: turn.elapsedMs }];
+  };
+  const [longCommand, hungCommands, otherSteps] = await Promise.all([
+    awaitedTurn("tool"),
+    Promise.all(["open-steps:command", "open-steps:daemon+command"].map(awaitedTurn)),
+    Promise.all(
+      ["open-steps:daemon", "open-steps:unstarted-command", "open-steps:app", "open-steps:command+app"].map(
+        awaitedTurn,
+      ),
+    ),
+  ]);
+  report.antigravityCommand = Object.fromEntries([longCommand, ...hungCommands, ...otherSteps]);
+  assert.equal(longCommand[1].status, "completed", "A Gemini command that runs past the open tool limit completes.");
+  for (const [name, turn] of hungCommands) {
+    assert.equal(turn.status, "failed", `A Gemini command that never ends fails the turn (${name}).`);
+    assert.equal(
+      turn.error,
+      sourceText("error.agent.stepStalled", { detail: sourceText("status.agent.commandRunningUnnamed") }),
+      `The failure names the command (${name}).`,
+    );
+    assert.ok(turn.elapsedMs >= commandLimitMs, `The command had the longer limit (${name}).`);
+  }
+  for (const [name, turn] of otherSteps) {
+    assert.equal(turn.status, "failed", `A step that Gemini does not wait for as a command fails the turn (${name}).`);
+    assert.ok(turn.elapsedMs < commandLimitMs, `The step kept the open tool limit (${name}).`);
+  }
 
   const geminiDir = join(root, "gemini");
   const agyLogs = join(geminiDir, "antigravity-acp", "log");
@@ -769,6 +1234,34 @@ try {
     loggedEnd.value.error,
     sourceText("error.provider.antigravityServiceFailure", { detail: "Bad Gateway" }),
     "The turn shows its own error from the agy log, not a generic stall or the error of another session.",
+  );
+
+  const antigravityHarness = ANTIGRAVITY_ACP_FLAVOR.sdkHarness;
+  assert.ok(antigravityHarness, "Antigravity has an SDK harness.");
+  const forbiddenFlavor: AcpFlavor = {
+    ...silentFlavor,
+    sdkHarness: {
+      ...antigravityHarness,
+      silentFailure: () =>
+        "agent executor error: HTTP 403 Forbidden: Your client does not have permission to get URL /v1beta/models/e2e from this server.",
+    },
+  };
+  const forbidden = await open("antigravity", forbiddenFlavor, join(root, "antigravity-forbidden.jsonl"));
+  const forbiddenThread = await startThread(forbidden, { cwd: workspace });
+  const forbiddenErrors: { causeCode: unknown; httpStatus: unknown }[] = [];
+  forbidden.on("notification", (notification: AppServerNotification) => {
+    if (notification.method === "error" && isRecord(notification.params))
+      forbiddenErrors.push({ causeCode: notification.params.causeCode, httpStatus: notification.params.httpStatus });
+  });
+  const forbiddenTurn = await runTurn(forbidden, forbiddenThread, { text: "hang", timeoutMs: STALL_MS * 20 });
+  report.antigravityLoggedForbidden = {
+    status: forbiddenTurn.status,
+    errors: forbiddenErrors,
+  };
+  assert.deepEqual(
+    report.antigravityLoggedForbidden,
+    { status: "failed", errors: [{ causeCode: "permission", httpStatus: 403 }] },
+    "A silent prompt with a logged 403 tells the failover check that the provider refused the request.",
   );
 
   const firstLog = join(root, "antigravity-first.jsonl");
@@ -865,7 +1358,7 @@ try {
   assert.equal(report.slowResume.resumes, 1, "The session is resumed once.");
 
   const noLoadLog = join(root, "no-load.jsonl");
-  const noLoad = await open("cline", DEFAULT_ACP_FLAVOR, noLoadLog, { FAKE_NO_LOAD: "1" });
+  const noLoad = await open("cline", {}, noLoadLog, { FAKE_NO_LOAD: "1" });
   const noLoadThread = await startThread(noLoad, { cwd: workspace });
   const noLoadTurn = runTurn(noLoad, noLoadThread, { text: "hang", timeoutMs: 30_000 });
   await waitForEntry(noLoadLog, (entry) => entry.event === "prompt" && entry.text === "hang");
@@ -885,7 +1378,7 @@ try {
   assert.equal(report.noLoad.sessionsOpened, 0, "The agent keeps its session.");
   assert.equal(report.noLoad.loads, 0, "OpenBot does not try to open the session again.");
 
-  const silentNew = await open("cline", DEFAULT_ACP_FLAVOR, join(root, "silent-new.jsonl"), { FAKE_SILENT_NEW: "1" });
+  const silentNew = await open("cline", {}, join(root, "silent-new.jsonl"), { FAKE_SILENT_NEW: "1" });
   const silentStart = await timed(() =>
     startThread(silentNew, { cwd: workspace }).then(
       () => "",
@@ -900,11 +1393,41 @@ try {
   );
   assert.ok(silentStart.elapsedMs >= STALL_MS, "The session start waits for the stall limit first.");
 
+  const customHermes = await openCustom("custom-hermes", "hermes", "stall", {}, ["acp"]);
+  const hermesSilent = await stallError(customHermes, await startThread(customHermes, { cwd: workspace }), "hang");
+  const hermesRetrying = await stallError(
+    customHermes,
+    await startThread(customHermes, { cwd: workspace }),
+    "retry-notice-after-cancel",
+  );
+  const hermesAnswered = await stallError(
+    customHermes,
+    await startThread(customHermes, { cwd: workspace }),
+    "answer-then-hang",
+  );
+  const other = await openCustom("custom-other-agent", "other-agent", "stall", {}, ["acp"]);
+  const otherAgentSilent = await stallError(other, await startThread(other, { cwd: workspace }), "hang");
+  report.silentWithoutWork = { hermesSilent, hermesRetrying, hermesAnswered, otherAgentSilent };
+  assert.deepEqual(
+    hermesSilent,
+    { status: "failed", causeCode: "stalled", silentWithoutWork: true },
+    "A silent Hermes turn that did no work can move to the backup model.",
+  );
+  assert.deepEqual(
+    hermesRetrying,
+    hermesSilent,
+    "A Hermes turn that waits to retry a rate limit can move to the backup model, also when Hermes reports the stop.",
+  );
+  assert.equal(hermesAnswered.causeCode, "stalled", "A Hermes turn that answered first also stalls.");
+  assert.equal(hermesAnswered.silentWithoutWork, false, "A Hermes turn that answered first stays on its model.");
+  assert.equal(otherAgentSilent.causeCode, "stalled", "A silent turn of another agent stalls.");
+  assert.equal(otherAgentSilent.silentWithoutWork, false, "A silent turn of another agent stays on its model.");
+
   report.heldSession = {};
   for (const refusal of ["active", "reason", "busy", "internal-busy"]) {
     const heldLog = join(root, `${refusal}-held-session.jsonl`);
     const release = join(root, `${refusal}-release`);
-    const held = await openStrict(`${refusal}-held-session`, {
+    const held = await openCustom(`${refusal}-held-session`, "strict-agent", "strict-session", {
       FAKE_RELEASE: release,
       ...(refusal === "active" ? {} : { FAKE_REFUSAL: refusal }),
     });
@@ -942,7 +1465,10 @@ try {
   }
 
   const closedLog = join(root, "closed-held-session.jsonl");
-  const closed = await openStrict("closed-held-session", { FAKE_CLOSE: "1", FAKE_RESUME: "1" });
+  const closed = await openCustom("closed-held-session", "strict-agent", "strict-session", {
+    FAKE_CLOSE: "1",
+    FAKE_RESUME: "1",
+  });
   const closedThread = await startThread(closed, { cwd: workspace });
   const closedStall = await runTurn(closed, closedThread, { text: "hang", timeoutMs: STALL_MS * 10 });
   const closedNext = await runTurn(closed, closedThread, { timeoutMs: 10_000 });
@@ -959,6 +1485,7 @@ try {
   report.failure = error instanceof Error ? error.message : String(error);
   throw error;
 } finally {
+  for (const server of openServers) server.close();
   await stopClients(clients);
   await rm(root, { recursive: true, force: true });
   await mkdir(OUT, { recursive: true });

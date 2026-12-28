@@ -53,6 +53,8 @@ export function SettingsDynamicIslandTab(props: SettingsDynamicIslandTabProps) {
   const i18n = useI18n();
   const isMac = () => props.platform === "darwin";
   const showKey = () => (isMac() ? "settings.notch.show.title" : "settings.notch.show.titleTopOfScreen");
+  const idleDescriptionKey = () =>
+    isMac() ? "settings.notch.idle.descriptionNotch" : "settings.notch.idle.description";
   const platform = usePlatform();
   const linux = () => props.platform === "linux";
   const screenSupport = () => (linux() && props.value.macBookNotch ? platform.appInfo()?.aboveAppsSupport : undefined);
@@ -66,6 +68,7 @@ export function SettingsDynamicIslandTab(props: SettingsDynamicIslandTabProps) {
   const isDefaultSize = () =>
     props.value.macBookNotchWidthPercent === DEFAULT_DYNAMIC_ISLAND_PREFERENCE.widthPercent &&
     props.value.macBookNotchHeightPercent === DEFAULT_DYNAMIC_ISLAND_PREFERENCE.heightPercent;
+  const hasCustomPosition = () => props.value.macBookNotchPositions.length > 0;
 
   const serverShown = (serverId: string) =>
     isDynamicIslandServerVisible(
@@ -88,6 +91,10 @@ export function SettingsDynamicIslandTab(props: SettingsDynamicIslandTabProps) {
       macBookNotchWidthPercent: DEFAULT_DYNAMIC_ISLAND_PREFERENCE.widthPercent,
       macBookNotchHeightPercent: DEFAULT_DYNAMIC_ISLAND_PREFERENCE.heightPercent,
     });
+  }
+
+  function resetPosition(): void {
+    props.onUpdateSetting("macBookNotchPositions", []);
   }
 
   return (
@@ -120,7 +127,7 @@ export function SettingsDynamicIslandTab(props: SettingsDynamicIslandTabProps) {
             disabled={!props.value.macBookNotch}
             onChange={(checked) => props.onUpdateSetting("macBookNotchIdle", checked)}
             label={i18n.t("settings.notch.idle.title")}
-            description={i18n.t("settings.notch.idle.description")}
+            description={i18n.t(idleDescriptionKey())}
           />
           <SwitchField
             data-settings-row="settings.notch.displays.title"
@@ -140,6 +147,23 @@ export function SettingsDynamicIslandTab(props: SettingsDynamicIslandTabProps) {
               description={i18n.t("settings.notch.haptics.description")}
             />
           </Show>
+          <Item data-settings-row="settings.notch.position.title" class="settings-modal-row">
+            <ItemContent>
+              <ItemTitle>{i18n.t("settings.notch.position.title")}</ItemTitle>
+              <ItemDescription>{i18n.t("settings.notch.position.description")}</ItemDescription>
+            </ItemContent>
+            <ItemActions>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={!props.value.macBookNotch || !hasCustomPosition()}
+                onClick={resetPosition}
+              >
+                {i18n.t("settings.notch.position.reset")}
+              </Button>
+            </ItemActions>
+          </Item>
         </ItemGroup>
       </SettingsSection>
 

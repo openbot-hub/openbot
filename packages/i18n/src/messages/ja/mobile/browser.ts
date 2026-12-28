@@ -12,6 +12,12 @@ export const messages = {
   "mobile.browser.trackpadMode": "トラックパッドモード",
   "mobile.browser.recenterPointer": "ポインターを中央に戻す",
   "mobile.browser.reload": "ページを再読み込み",
+  "mobile.browser.siteData.action": "サイトデータを消去",
+  "mobile.browser.siteData.title": "{site} のデータを消去しますか？",
+  "mobile.browser.siteData.body":
+    "このブラウザープロファイルで {site} からサインアウトし、その Cookie と保存データを削除します。ほかのサイトはサインインしたままです。開いている {site} のページは再読み込みされます。",
+  "mobile.browser.siteData.confirm": "データを消去",
+  "mobile.browser.siteData.failed": "OpenBot はサイトデータを消去できませんでした。",
   "mobile.browser.previousPage": "前のページ",
   "mobile.browser.nextPage": "次のページ",
   "mobile.browser.share": "共有",
@@ -104,6 +110,8 @@ export const messages = {
   "mobile.browser.location.answerFailed": "位置情報のリクエストに応答できませんでした。",
   "mobile.browser.httpSignIn.title": "{site} にサインイン",
   "mobile.browser.httpSignIn.description": "このサイトは独自のユーザー名とパスワードを求めています。",
+  "mobile.browser.httpSignIn.notSecure":
+    "このサイトは安全でない接続で独自のユーザー名とパスワードを求めています。自分のネットワーク上の機器にだけサインインしてください。",
   "mobile.browser.httpSignIn.refused": "サイトはこのユーザー名またはパスワードを受け付けませんでした。",
   "mobile.browser.httpSignIn.username": "ユーザー名",
   "mobile.browser.httpSignIn.password": "パスワード",

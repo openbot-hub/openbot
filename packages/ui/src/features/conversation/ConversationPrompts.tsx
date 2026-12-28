@@ -1,5 +1,6 @@
 import type {
   AgentApproval,
+  AgentDockSecretVault,
   BrowserPermissionRequest,
   BrowserPreview,
   BrowserTab,
@@ -13,6 +14,7 @@ import { browserPermissionSite } from "@openbot/contracts/team-protocol/browser-
 import { approvalToolKey } from "@openbot/team-client/approval-tool";
 import { type FeedbackApproval, feedbackApproval } from "@openbot/team-client/feedback-approval";
 import { approvalIsCut } from "@openbot/team-client/runtime-attention";
+import { skillEditsApproval } from "@openbot/team-client/skill-edits-approval";
 import { classifyFailure } from "@openbot/telemetry";
 import {
   Bug,
@@ -30,7 +32,7 @@ import {
   toast,
 } from "@openbot/ui";
 import { StandingApprovalConfirmation } from "@openbot/ui/components/StandingApprovalConfirmation";
-import { BrowserSecretCard, type BrowserSecretVault } from "@openbot/ui/features/conversation/BrowserSecretCard";
+import { BrowserSecretCard } from "@openbot/ui/features/conversation/BrowserSecretCard";
 import { BrowserTakeoverPreview } from "@openbot/ui/features/conversation/BrowserTakeoverPreview";
 import {
   MediaApprovalCard,
@@ -59,7 +61,7 @@ export function ApprovalCard(props: {
   mediaProgress?: MediaApprovalProgress | undefined;
   onHold?: HoldAnswer;
 }) {
-  const { t, errorMessage, sourceText } = useText();
+  const { t, format, errorMessage, sourceText } = useText();
   const [submitting, setSubmitting] = createSignal(false);
   const [accepting, setAccepting] = createSignal(false);
   const [confirmingAlways, setConfirmingAlways] = createSignal(false);
@@ -68,14 +70,28 @@ export function ApprovalCard(props: {
   const cut = () => approvalIsCut(props.approval);
   const appTool = createMemo(() => appToolCall(props.approval));
   const appToolFields = createMemo(() => (appTool() ? appToolInputFields(props.approval.command) : null));
+  const skillEdits = createMemo(() => skillEditsApproval(props.approval));
   const cardTitle = () => {
+    const edits = skillEdits();
+    if (edits)
+      return edits.replaceWith === null
+        ? t("prompt.approval.skill.removeTitle", { skill: edits.skill })
+        : t("prompt.approval.skill.replaceTitle", { skill: edits.skill, version: edits.replaceWith });
     const call = appTool();
     return call ? t("prompt.approval.title.appTool", { ...call }) : t(approvalTitle(props.approval));
   };
   const cardSubtitle = () => {
+    const edits = skillEdits();
+    if (edits) return t("prompt.approval.skill.editsLost", { files: format.list(edits.files) });
     if (!appTool()) return props.approval.reason ? sourceText(props.approval.reason) : undefined;
     const agent = props.agentName;
     return agent ? t("prompt.approval.appTool.agentAsks", { agent }) : t("prompt.approval.appTool.asks");
+  };
+  const denyLabel = () => (skillEdits() ? t("prompt.approval.skill.keepEdits") : t("prompt.approval.deny"));
+  const allowLabel = () => {
+    const edits = skillEdits();
+    if (!edits) return t("prompt.approval.allow");
+    return edits.replaceWith === null ? t("skill.confirm.remove") : t("skill.confirm.replace");
   };
   const mediaSource = () => {
     const media = props.media;
@@ -173,7 +189,12 @@ export function ApprovalCard(props: {
         <>
           <Show when={creditsHold()}>
             {(credits) => (
-              <CreditsHoldCard approval={props.approval} hold={credits().hold} controls={credits().controls} />
+              <CreditsHoldCard
+                approval={props.approval}
+                hold={credits().hold}
+                controls={credits().controls}
+                onHold={props.onHold}
+              />
             )}
           </Show>
           <Show when={mediaOffer()}>
@@ -203,7 +224,7 @@ export function ApprovalCard(props: {
             <UiBlockCard
               class="approval-card"
               status="pending"
-              icon={<ApprovalMark kind={appTool() ? "app-tool" : props.approval.kind} />}
+              icon={<ApprovalMark kind={appTool() || skillEdits() ? "app-tool" : props.approval.kind} />}
               title={cardTitle()}
               subtitle={cardSubtitle()}
               busy={submitting()}
@@ -219,9 +240,9 @@ export function ApprovalCard(props: {
                     data-cuelume-emphasis="normal"
                     onClick={() => void submit("decline")}
                   >
-                    {t("prompt.approval.deny")}
+                    {denyLabel()}
                   </Button>
-                  <Show when={props.onAlwaysAllow && !cut()}>
+                  <Show when={props.onAlwaysAllow && !cut() && !skillEdits()}>
                     <Button
                       ref={alwaysAllowButton}
                       variant="ghost"
@@ -252,7 +273,7 @@ export function ApprovalCard(props: {
                       disabled={submitting()}
                       onClick={() => void submit("accept")}
                     >
-                      {t("prompt.approval.allow")}
+                      {allowLabel()}
                     </Button>
                   </Show>
                 </>
@@ -391,7 +412,7 @@ interface BrowserTakeoverCardProps {
   signInOnDesktop?: boolean | undefined;
   browserSecret?: {
     loadPreview?: (tabId: string) => Promise<BrowserPreview>;
-    vault?: BrowserSecretVault | undefined;
+    vault?: AgentDockSecretVault | undefined;
     onRespond: (input: LocalBrowserSecretResponse) => Promise<void>;
   };
 }
@@ -614,9 +635,9 @@ function browserPageDetails(tab: BrowserTab | undefined, t: TextValue["t"]): { t
   }
 }
 
-function approvalTitle(approval: AgentApproval | undefined) {
-  if (approval?.kind === "command") return "prompt.approval.title.command";
-  if (approval?.kind === "file-change") return "prompt.approval.title.fileChange";
+function approvalTitle(approval: AgentApproval) {
+  if (approval.kind === "command") return "prompt.approval.title.command";
+  if (approval.kind === "file-change") return "prompt.approval.title.fileChange";
   return "prompt.approval.title.permissions";
 }
 

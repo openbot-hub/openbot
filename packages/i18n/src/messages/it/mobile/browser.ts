@@ -12,6 +12,12 @@ export const messages = {
   "mobile.browser.trackpadMode": "Modalità touchpad",
   "mobile.browser.recenterPointer": "Riporta il puntatore al centro",
   "mobile.browser.reload": "Aggiorna la pagina",
+  "mobile.browser.siteData.action": "Cancella dati del sito",
+  "mobile.browser.siteData.title": "Cancellare i dati di {site}?",
+  "mobile.browser.siteData.body":
+    "Questa azione esegue la disconnessione da {site} ed elimina i suoi cookie e i dati salvati in questo profilo del browser. Gli altri siti restano connessi. Le pagine aperte di {site} si ricaricano.",
+  "mobile.browser.siteData.confirm": "Cancella dati",
+  "mobile.browser.siteData.failed": "OpenBot non è riuscito a cancellare i dati del sito.",
   "mobile.browser.previousPage": "Pagina indietro",
   "mobile.browser.nextPage": "Pagina avanti",
   "mobile.browser.share": "Condividi",
@@ -108,6 +114,8 @@ export const messages = {
   "mobile.browser.location.answerFailed": "Impossibile rispondere alla richiesta di posizione.",
   "mobile.browser.httpSignIn.title": "Accedi a {site}",
   "mobile.browser.httpSignIn.description": "Questo sito chiede un proprio nome utente e una propria password.",
+  "mobile.browser.httpSignIn.notSecure":
+    "Questo sito chiede un proprio nome utente e una propria password su una connessione non sicura. Accedi solo a un dispositivo della tua rete.",
   "mobile.browser.httpSignIn.refused": "Il sito non ha accettato questo nome utente o questa password.",
   "mobile.browser.httpSignIn.username": "Nome utente",
   "mobile.browser.httpSignIn.password": "Password",

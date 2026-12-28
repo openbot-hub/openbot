@@ -12,6 +12,12 @@ export const messages = {
   "mobile.browser.trackpadMode": "Mode trackpad",
   "mobile.browser.recenterPointer": "Pusatkan penunjuk",
   "mobile.browser.reload": "Muat ulang halaman",
+  "mobile.browser.siteData.action": "Hapus data situs",
+  "mobile.browser.siteData.title": "Hapus data {site}?",
+  "mobile.browser.siteData.body":
+    "Tindakan ini mengeluarkan akun Anda dari {site} dan menghapus cookie serta data tersimpannya di profil browser ini. Situs lain tetap masuk. Halaman {site} yang terbuka akan dimuat ulang.",
+  "mobile.browser.siteData.confirm": "Hapus data",
+  "mobile.browser.siteData.failed": "OpenBot tidak dapat menghapus data situs.",
   "mobile.browser.previousPage": "Halaman sebelumnya",
   "mobile.browser.nextPage": "Halaman berikutnya",
   "mobile.browser.share": "Bagikan",
@@ -105,6 +111,8 @@ export const messages = {
   "mobile.browser.httpSignIn.title": "Masuk ke {site}",
   "mobile.browser.httpSignIn.description":
     "Situs ini meminta nama pengguna dan kata sandi khusus untuk situs tersebut.",
+  "mobile.browser.httpSignIn.notSecure":
+    "Situs ini meminta nama pengguna dan kata sandi khusus untuk situs tersebut melalui koneksi yang tidak aman. Masuk hanya ke perangkat di jaringan Anda sendiri.",
   "mobile.browser.httpSignIn.refused": "Situs tidak menerima nama pengguna atau kata sandi ini.",
   "mobile.browser.httpSignIn.username": "Nama pengguna",
   "mobile.browser.httpSignIn.password": "Kata sandi",

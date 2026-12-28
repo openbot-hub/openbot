@@ -28,6 +28,10 @@ export const messages = {
   "prompt.approval.deny": "거부",
   "prompt.approval.cut":
     "이 카드에는 요청의 앞부분만 표시되어 거부만 할 수 있어요. 허용 버튼이 곧 나타나지 않으면 서버의 OpenBot을 업데이트해 주세요.",
+  "prompt.approval.skill.replaceTitle": "{skill} 스킬을 v{version}(으)로 바꿀까요?",
+  "prompt.approval.skill.removeTitle": "{skill} 스킬을 제거할까요?",
+  "prompt.approval.skill.editsLost": "{files}에서 편집한 내용이 사라집니다.",
+  "prompt.approval.skill.keepEdits": "내 편집 유지",
   "prompt.approval.report.bugHeadline": "버그를 찾으셨나요? 고쳐 봅시다.",
   "prompt.approval.report.ideaHeadline": "아이디어가 있나요? 실현해 봅시다.",
   "prompt.approval.report.dontSend": "나중에",

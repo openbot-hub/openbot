@@ -12,6 +12,12 @@ export const messages = {
   "mobile.browser.trackpadMode": "وضع لوحة اللمس",
   "mobile.browser.recenterPointer": "إعادة المؤشر إلى المنتصف",
   "mobile.browser.reload": "إعادة تحميل الصفحة",
+  "mobile.browser.siteData.action": "مسح بيانات الموقع",
+  "mobile.browser.siteData.title": "مسح بيانات {site}؟",
+  "mobile.browser.siteData.body":
+    "يؤدي هذا إلى تسجيل الخروج من {site} وحذف ملفات تعريف الارتباط والبيانات المحفوظة الخاصة به في ملف تعريف المتصفح هذا. تبقى المواقع الأخرى مسجلة الدخول. يُعاد تحميل الصفحات المفتوحة من {site}.",
+  "mobile.browser.siteData.confirm": "مسح البيانات",
+  "mobile.browser.siteData.failed": "تعذّر على OpenBot مسح بيانات الموقع.",
   "mobile.browser.previousPage": "الصفحة السابقة",
   "mobile.browser.nextPage": "الصفحة التالية",
   "mobile.browser.share": "مشاركة",
@@ -110,6 +116,8 @@ export const messages = {
   "mobile.browser.location.answerFailed": "تعذر الرد على طلب الموقع.",
   "mobile.browser.httpSignIn.title": "تسجيل الدخول إلى {site}",
   "mobile.browser.httpSignIn.description": "يطلب هذا الموقع اسم المستخدم وكلمة المرور الخاصين به.",
+  "mobile.browser.httpSignIn.notSecure":
+    "يطلب هذا الموقع اسم المستخدم وكلمة المرور الخاصين به عبر اتصال غير آمن. سجّل الدخول فقط إلى جهاز على شبكتك الخاصة.",
   "mobile.browser.httpSignIn.refused": "لم يقبل الموقع اسم المستخدم أو كلمة المرور هذه.",
   "mobile.browser.httpSignIn.username": "اسم المستخدم",
   "mobile.browser.httpSignIn.password": "كلمة المرور",

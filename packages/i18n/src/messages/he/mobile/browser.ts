@@ -12,6 +12,12 @@ export const messages = {
   "mobile.browser.trackpadMode": "מצב משטח מגע",
   "mobile.browser.recenterPointer": "מרכוז המצביע",
   "mobile.browser.reload": "טעינת הדף מחדש",
+  "mobile.browser.siteData.action": "ניקוי נתוני האתר",
+  "mobile.browser.siteData.title": "לנקות את הנתונים של {site}?",
+  "mobile.browser.siteData.body":
+    "פעולה זו מנתקת אותך מ-{site} ומוחקת את קובצי ה-Cookie והנתונים השמורים שלו בפרופיל הדפדפן הזה. אתרים אחרים נשארים מחוברים. הדפים הפתוחים של {site} נטענים מחדש.",
+  "mobile.browser.siteData.confirm": "ניקוי נתונים",
+  "mobile.browser.siteData.failed": "OpenBot לא הצליח לנקות את נתוני האתר.",
   "mobile.browser.previousPage": "הדף הקודם",
   "mobile.browser.nextPage": "הדף הבא",
   "mobile.browser.share": "שיתוף",
@@ -102,6 +108,8 @@ export const messages = {
   "mobile.browser.location.answerFailed": "לא ניתן להשיב לבקשת המיקום.",
   "mobile.browser.httpSignIn.title": "התחברות אל {site}",
   "mobile.browser.httpSignIn.description": "האתר הזה מבקש שם משתמש וסיסמה משלו.",
+  "mobile.browser.httpSignIn.notSecure":
+    "האתר הזה מבקש שם משתמש וסיסמה משלו דרך חיבור לא מאובטח. התחבר רק למכשיר ברשת שלך.",
   "mobile.browser.httpSignIn.refused": "האתר לא קיבל את שם המשתמש או את הסיסמה האלה.",
   "mobile.browser.httpSignIn.username": "שם משתמש",
   "mobile.browser.httpSignIn.password": "סיסמה",

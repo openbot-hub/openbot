@@ -272,5 +272,6 @@ export const SIGNAL: LookPlan = {
   slab: 0,
   composer: 1,
   share: { width: 0.7, height: 0.72 },
+  fillsRoom: true,
   raised: (index, time) => easeOut(span(time, 420 + index * 18, 900)),
 };

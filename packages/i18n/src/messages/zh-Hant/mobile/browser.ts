@@ -13,6 +13,12 @@ export const messages = {
   "mobile.browser.trackpadMode": "觸控板模式開關",
   "mobile.browser.recenterPointer": "將指標移回中央",
   "mobile.browser.reload": "重新整理頁面",
+  "mobile.browser.siteData.action": "清除網站資料",
+  "mobile.browser.siteData.title": "要清除 {site} 的資料嗎？",
+  "mobile.browser.siteData.body":
+    "這會在此瀏覽器設定檔中登出 {site}，並刪除它的 Cookie 和已儲存的資料。其他網站保持登入。{site} 已開啟的頁面會重新載入。",
+  "mobile.browser.siteData.confirm": "清除資料",
+  "mobile.browser.siteData.failed": "OpenBot 無法清除網站資料。",
   "mobile.browser.previousPage": "返回上一頁",
   "mobile.browser.nextPage": "前往下一頁",
   "mobile.browser.share": "分享",
@@ -103,6 +109,8 @@ export const messages = {
   "mobile.browser.location.answerFailed": "無法回應位置請求。",
   "mobile.browser.httpSignIn.title": "登入 {site}",
   "mobile.browser.httpSignIn.description": "此網站要求輸入它自己的使用者名稱和密碼。",
+  "mobile.browser.httpSignIn.notSecure":
+    "此網站透過不安全的連線要求輸入它自己的使用者名稱和密碼。只登入你自己網路中的裝置。",
   "mobile.browser.httpSignIn.refused": "網站不接受此使用者名稱或密碼。",
   "mobile.browser.httpSignIn.username": "使用者名稱",
   "mobile.browser.httpSignIn.password": "密碼",

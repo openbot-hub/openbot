@@ -12,6 +12,12 @@ export const messages = {
   "mobile.browser.trackpadMode": "İzleme dörtgeni modu",
   "mobile.browser.recenterPointer": "İşaretçiyi ortala",
   "mobile.browser.reload": "Sayfayı yenile",
+  "mobile.browser.siteData.action": "Site verilerini temizle",
+  "mobile.browser.siteData.title": "{site} verileri temizlensin mi?",
+  "mobile.browser.siteData.body":
+    "Bu işlem bu tarayıcı profilinde {site} oturumunu kapatır ve sitenin çerezlerini ve kayıtlı verilerini siler. Diğer sitelerde oturum açık kalır. {site} sitesinin açık sayfaları yeniden yüklenir.",
+  "mobile.browser.siteData.confirm": "Verileri temizle",
+  "mobile.browser.siteData.failed": "OpenBot site verilerini temizleyemedi.",
   "mobile.browser.previousPage": "Önceki sayfa",
   "mobile.browser.nextPage": "Sonraki sayfa",
   "mobile.browser.share": "Paylaş",
@@ -105,6 +111,8 @@ export const messages = {
   "mobile.browser.location.answerFailed": "Konum isteği yanıtlanamadı.",
   "mobile.browser.httpSignIn.title": "{site} sitesinde oturum aç",
   "mobile.browser.httpSignIn.description": "Bu site kendi kullanıcı adını ve şifresini istiyor.",
+  "mobile.browser.httpSignIn.notSecure":
+    "Bu site kendi kullanıcı adını ve şifresini güvenli olmayan bir bağlantı üzerinden istiyor. Yalnızca kendi ağınızdaki bir cihazda oturum açın.",
   "mobile.browser.httpSignIn.refused": "Site bu kullanıcı adını veya şifreyi kabul etmedi.",
   "mobile.browser.httpSignIn.username": "Kullanıcı adı",
   "mobile.browser.httpSignIn.password": "Şifre",

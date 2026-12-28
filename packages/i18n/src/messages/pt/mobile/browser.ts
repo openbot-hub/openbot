@@ -12,6 +12,12 @@ export const messages = {
   "mobile.browser.trackpadMode": "Modo trackpad",
   "mobile.browser.recenterPointer": "Recentralizar ponteiro",
   "mobile.browser.reload": "Recarregar página",
+  "mobile.browser.siteData.action": "Limpar dados do site",
+  "mobile.browser.siteData.title": "Limpar os dados de {site}?",
+  "mobile.browser.siteData.body":
+    "Isso encerra a sessão em {site} e exclui os cookies e dados salvos dele neste perfil do navegador. Os outros sites continuam conectados. As páginas abertas de {site} são recarregadas.",
+  "mobile.browser.siteData.confirm": "Limpar dados",
+  "mobile.browser.siteData.failed": "O OpenBot não conseguiu limpar os dados do site.",
   "mobile.browser.previousPage": "Página anterior",
   "mobile.browser.nextPage": "Próxima página",
   "mobile.browser.share": "Compartilhar",
@@ -105,6 +111,8 @@ export const messages = {
   "mobile.browser.location.answerFailed": "Não foi possível responder ao pedido de localização.",
   "mobile.browser.httpSignIn.title": "Entrar em {site}",
   "mobile.browser.httpSignIn.description": "Este site pede o próprio nome de usuário e senha.",
+  "mobile.browser.httpSignIn.notSecure":
+    "Este site pede o próprio nome de usuário e senha por uma conexão que não é segura. Entre apenas em um dispositivo da sua própria rede.",
   "mobile.browser.httpSignIn.refused": "O site não aceitou este nome de usuário ou esta senha.",
   "mobile.browser.httpSignIn.username": "Nome de usuário",
   "mobile.browser.httpSignIn.password": "Senha",

@@ -87,7 +87,12 @@ export const messages = {
     "Quando {model} raggiunge il limite di utilizzo prima che {name} inizi a scrivere, {name} ti chiede quale modello usare.",
   "agentSettings.backupModels.introAutomatic":
     "Quando {model} raggiunge il limite di utilizzo o di spesa, {name} passa al primo modello disponibile nell'ordine. {name} può cambiare modello anche quando {model} fallisce per un errore del provider.",
+  "agentSettings.backupModels.introLowUsage":
+    "Quando a {model} resta {percent} o meno di un limite di utilizzo, {name} inizia il messaggio successivo con il primo modello disponibile nell'ordine. Torna a {model} dopo il ripristino. {name} può cambiare modello anche quando {model} fallisce per un errore del provider.",
   "agentSettings.backupModels.ask": "Chiedi prima di cambiare",
+  "agentSettings.backupModels.switchAt": "Cambia a",
+  "agentSettings.backupModels.switchAtLimit": "Al limite",
+  "agentSettings.backupModels.switchAtPercent": "{percent} rimasto",
   "agentSettings.backupModels.order": "Ordine",
   "agentSettings.backupModels.listLabel": "Modelli di riserva, in ordine",
   "agentSettings.backupModels.position": "Modello di riserva {position}",
@@ -103,6 +108,19 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "Se un limite di utilizzo ferma {name} dopo l'inizio del lavoro, {name} continua lo stesso lavoro con il primo modello disponibile nell'ordine. Torna a {model} quando il limite termina, o 10 minuti dopo un errore del provider.",
+  "agentSettings.backupModels.copy": "Copia sugli agenti con {model}",
+  "agentSettings.backupModels.copyTitle": {
+    one: "Copiare su {count} agente?",
+    many: "Copiare su {count} agenti?",
+    other: "Copiare su {count} agenti?",
+  },
+  "agentSettings.backupModels.copyDescription":
+    "I modelli di riserva di questi agenti vengono sostituiti con l'elenco di {name}. Il loro modello non cambia.",
+  "agentSettings.backupModels.copyConfirm": "Copia elenco",
+  "agentSettings.backupModels.copyReading": "Controllo degli agenti…",
+  "agentSettings.backupModels.copyNone": "Nessun altro agente con {model} ha bisogno di questo elenco.",
+  "agentSettings.backupModels.copyUnread": "Impossibile controllare {names}.",
+  "agentSettings.backupModels.copyFailed": "Impossibile copiare su {names}: {reason}",
   "agentSettings.groups.brain": "Mente",
   "agentSettings.groups.knows": "Cosa sa",
   "agentSettings.groups.does": "Cosa fa",
@@ -175,7 +193,7 @@ export const messages = {
     "L’agente viene eseguito con accesso completo al computer dal suo workspace e dalla cartella condivisa.",
 
   "agentSettings.runtime.askNote":
-    "Ti chiede prima di usare un tool di OpenBot o pubblicare un sito, e quando il suo provider chiede un'approvazione.",
+    "Ti chiede prima di azioni delicate, come pubblicare un sito, e quando il suo provider chiede un'approvazione.",
   "agentSettings.runtime.fullNote": "Agisce senza chiedere, tranne per le domande che ti rivolge.",
   "agentSettings.access.workspace": "Limitato al workspace",
 
@@ -192,8 +210,7 @@ export const messages = {
 
   "agentSettings.notificationLevel.title": "Avvisami",
   "agentSettings.notificationLevel.server": "Predefinita del server ({level})",
-  "agentSettings.notificationLevel.note":
-    "Questa scelta vale solo per te e si applica a tutti i tuoi dispositivi. Quando il server è silenziato o impostato su Nessuna, anche questo agente resta in silenzio.",
+  "agentSettings.notificationLevel.note": "Questa scelta vale solo per te e si applica a tutti i tuoi dispositivi.",
   "agentSettings.newChat.title": "Nuova chat",
 
   "agentSettings.newChat.description":
@@ -211,7 +228,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "Elimina",
   "agentSettings.deleteHistory.confirmTitle": "Eliminare la cronologia della chat con {name}?",
   "agentSettings.deleteHistory.confirmDescription":
-    "Tutti i messaggi e i file di questa chat vengono eliminati da OpenBot e l'agente li dimentica. Non puoi annullare. Thread secondari, istruzioni, modello, strumenti, memorie, spazio di lavoro e browser non cambiano.",
+    "Tutti i messaggi e i file di questa chat vengono eliminati da OpenBot e l'agente li dimentica. Non puoi annullare. Thread secondari, istruzioni, modello, strumenti, memorie, spazio di lavoro e browser non cambiano. OpenBot elimina anche la cronologia salvata dal provider CLI. Una parte può restare: Codex archivia soltanto le sue chat, alcuni provider non possono eliminare la propria e un server con una versione precedente la conserva.",
   "agentSettings.deleteHistory.confirm": "Elimina cronologia",
   "agentSettings.deleteHistory.failed": "Impossibile eliminare la cronologia.",
   "agentSettings.deleteAgent.title": "Elimina agente",
@@ -230,7 +247,7 @@ export const messages = {
   "agentSettings.links.usage": "Consumo",
 
   "agentSettings.links.apps": "App",
-  "agentSettings.links.appsScope": "Tutti gli agenti",
+  "agentSettings.links.appsCount": { one: "{used} di {count} app", other: "{used} di {count} app" },
   "agentSettings.links.memories": "Memorie",
   "agentSettings.links.memoriesCount": {
     one: "{count} salvata",
@@ -261,7 +278,10 @@ export const messages = {
   "agentSettings.checkIn.failed": "Impossibile modificare il controllo. Riprova.",
   "agentSettings.runtime.workspaceNote":
     "Solo workspace limita le scritture al workspace di questo agente, alla cartella condivisa e alle cartelle temporanee. Lettura e rete restano disponibili.",
-  "agentSettings.runtime.workspaceEnforcedCommand": "Un comando che deve scrivere all'esterno te lo chiede prima.",
+  "agentSettings.runtime.workspaceNoteClaude":
+    "«Solo workspace» limita le scritture al workspace di questo agente, alla cartella condivisa e alle cartelle temporanee. La lettura resta disponibile, ma i comandi non possono connettersi direttamente ad altri computer, per esempio con ssh o a un database. Per queste connessioni, scegli Accesso completo.",
+  "agentSettings.runtime.workspaceEnforcedCommand":
+    "Un comando che deve scrivere all’esterno, o che su un Mac richiede la GPU, te lo chiede prima. Se accetti, solo quel comando viene eseguito fuori dalla sandbox.",
   "agentSettings.runtime.workspaceEnforcedClaude":
     "Una modifica a un file all'esterno te la chiede prima. Un comando non può scrivere all'esterno.",
   "agentSettings.runtime.workspaceUnlimited":
@@ -274,6 +294,10 @@ export const messages = {
   "agentSettings.agentNewChat.title": "L'agente avvia nuove chat",
   "agentSettings.agentNewChat.description":
     "L'agente può avviare una nuova chat quando la sua diventa lunga. Prima salva delle note. Anche altri agenti possono avviarla per lui.",
+  "agentSettings.autoContinue.title": "Continua il lavoro non finito",
+  "agentSettings.autoContinue.description":
+    "Dopo una risposta, OpenBot controlla se la richiesta è completata e può riavviare l'agente. Se disattivato, l'agente si ferma dopo la risposta.",
+  "agentSettings.compactionSize.provider": "Come il provider",
   "agentSettings.quickAcknowledgement.title": "Mostra il piano prima delle attività lunghe",
   "agentSettings.quickAcknowledgement.description": "Prima di un'attività lunga, l'agente mostra il suo piano.",
   "agentSettings.emailSendWithoutAsking.title": "Invia email senza chiedere",

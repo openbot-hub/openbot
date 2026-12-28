@@ -99,6 +99,7 @@ export const messages = {
   "browser.secret.submitOnce": "Einmal an {origin} senden",
   "browser.secret.notAddedToChat": "Dieser Wert wird nicht zum Chat hinzugefügt.",
   "browser.secret.codeLength": "{digits}-stelliger Code",
+  "browser.secret.codeCharacters": "Code mit {digits} Zeichen",
   "browser.secret.password": "Passwort",
   "browser.secret.signInPage": "Anmeldeseite",
   "browser.secret.openSignInPage": "Anmeldeseite im Browser öffnen",
@@ -168,6 +169,12 @@ export const messages = {
   "browser.dock.held.sending": "Warte, bis die letzte Nachricht gesendet ist. Sende dann erneut.",
   "browser.tab.newRight": "Neuer Tab rechts",
   "browser.tab.duplicate": "Duplizieren",
+  "browser.siteData.action": "Websitedaten löschen",
+  "browser.siteData.title": "Daten von {site} löschen?",
+  "browser.siteData.description":
+    "Dadurch wirst du von {site} abgemeldet, und die Cookies und gespeicherten Daten der Website in diesem Browserprofil werden gelöscht. Andere Websites bleiben angemeldet. Die geöffneten Seiten von {site} werden neu geladen.",
+  "browser.siteData.confirm": "Daten löschen",
+  "browser.siteData.failed": "OpenBot konnte die Websitedaten nicht löschen.",
   "browser.tab.moveLeft": "Tab nach links",
   "browser.tab.moveRight": "Tab nach rechts",
   "browser.tab.close": "Tab schließen",
@@ -197,6 +204,7 @@ export const messages = {
   "browser.signIn.windowClosed":
     "Das Anmeldefenster ist geschlossen. Wähle Fertig, um die Anmeldung zu senden, oder öffne das Fenster erneut.",
   "browser.signIn.reopen": "Anmeldefenster öffnen",
+  "browser.signIn.restart": "Neu beginnen",
   "browser.signIn.sending": "Wird an {server} gesendet…",
   "browser.signIn.sent": "{site}-Anmeldung an {server} gesendet",
   "browser.signIn.notFound":
@@ -204,6 +212,8 @@ export const messages = {
   "browser.signIn.failed": "OpenBot konnte die Anmeldung nicht senden.",
   "browser.httpSignIn.title": "Bei {site} anmelden",
   "browser.httpSignIn.description": "Diese Website fragt nach ihrem eigenen Benutzernamen und Passwort.",
+  "browser.httpSignIn.notSecure":
+    "Diese Website fragt über eine nicht sichere Verbindung nach ihrem eigenen Benutzernamen und Passwort. Melde dich nur bei einem Gerät in deinem eigenen Netzwerk an.",
   "browser.httpSignIn.refused": "Die Website hat diesen Benutzernamen oder dieses Passwort nicht angenommen.",
   "browser.httpSignIn.username": "Benutzername",
   "browser.httpSignIn.password": "Passwort",

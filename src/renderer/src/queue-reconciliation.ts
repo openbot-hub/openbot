@@ -1,20 +1,7 @@
-import {
-  type AgentRuntimeChannelTurn,
-  type AgentTask,
-  isQueuedAgentReply,
-  type QueueDelivery,
-  type QueueSnapshot,
-} from "@openbot/contracts/ipc";
+import { type AgentTask, isQueuedAgentReply, type QueueDelivery, type QueueSnapshot } from "@openbot/contracts/ipc";
 
-export function withoutSideThreadTurns(
-  queue: QueueSnapshot,
-  tasks: readonly AgentTask[],
-  channelTurns: readonly AgentRuntimeChannelTurn[],
-): QueueSnapshot {
-  const sideTurns = new Set([
-    ...tasks.flatMap((task) => (task.activeTurnId ? [task.activeTurnId] : [])),
-    ...channelTurns.map((turn) => turn.turnId),
-  ]);
+export function withoutSideThreadTurns(queue: QueueSnapshot, tasks: readonly AgentTask[]): QueueSnapshot {
+  const sideTurns = new Set(tasks.flatMap((task) => (task.activeTurnId ? [task.activeTurnId] : [])));
   if (sideTurns.size === 0) return queue;
   const deliveries = queue.deliveries.filter((delivery) => delivery.turnId === null || !sideTurns.has(delivery.turnId));
   return deliveries.length === queue.deliveries.length ? queue : { ...queue, deliveries };

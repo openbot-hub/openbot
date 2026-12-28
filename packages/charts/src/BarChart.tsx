@@ -1,12 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { scaleBand } from "d3-scale";
 import { createMemo, For, Show } from "solid-js";
-import {
-  axisValueFormat,
-  formatValue as defaultFormatValue,
-  formatX as defaultFormatX,
-  numericCell,
-} from "./chart-format";
+import { type ChartFormat, numericCell, useChartFormat } from "./chart-format";
 import { createChartHover } from "./chart-hover";
 import { createIntro, createMorph, createSpring } from "./chart-motion";
 import {
@@ -91,9 +86,7 @@ const LOLLIPOP_ACTIVE_RADIUS = 7.5;
 const LOLLIPOP_HALO = 12;
 const LOLLIPOP_GAP = 3;
 
-export type { BarInterval } from "./interval-bars";
-
-export type BarOrientation = "vertical" | "horizontal";
+type BarOrientation = "vertical" | "horizontal";
 
 export type BarChartProps = ChartFrameProps &
   Readonly<{
@@ -105,6 +98,8 @@ export type BarChartProps = ChartFrameProps &
     referenceLines?: readonly ChartReferenceLine[];
     referenceAreas?: readonly ChartReferenceArea[];
     trendLine?: ChartTrendLine | undefined;
+    syncId?: string | undefined;
+    onSelectPoint?: ((index: number) => void) | undefined;
   }>;
 
 type Bar = Readonly<{ band: number; key: string; color: string; d: string; style: JSX.CSSProperties }>;
@@ -137,6 +132,7 @@ export function BarChart(props: BarChartProps) {
   const stacked = () => props.stacked === true && !lollipop();
   const labelGap = () => VALUE_LABEL_GAP + (lollipop() ? LOLLIPOP_RADIUS : 0);
   const showValueAxis = () => props.valueAxis !== false;
+  const { axisValueFormat, formatValue: defaultFormatValue, formatX: defaultFormatX } = useChartFormat();
   const formatValue = (value: number) => (props.formatValue ?? defaultFormatValue)(value);
   const formatRowX = createRowTitle(props);
   const includeZero = () => !props.intervals?.[0]?.whiskers;
@@ -166,7 +162,7 @@ export function BarChart(props: BarChartProps) {
     const left = isHorizontal
       ? Math.ceil(Math.min(estimateLabelWidth(categories), CATEGORY_LABEL_MAX)) + LABEL_GAP
       : showValueAxis()
-        ? valueLabelRoom(values(), [bottom, top], includeZero())
+        ? valueLabelRoom(axisValueFormat, values(), [bottom, top], includeZero())
         : BARE_MARGIN;
     const right = Math.max(left, width - MARGIN_RIGHT - (isHorizontal ? endRoom : 0));
     const valueAxis = buildValueAxis(values(), isHorizontal ? [left, right] : [bottom, top], includeZero());
@@ -403,17 +399,14 @@ export function BarChart(props: BarChartProps) {
     return barCategoryLabels(frame);
   });
 
-  const rowKeys = createMemo(() => props.data.map((row) => xKey(xCell(row, props.x))));
+  const syncKeys = createMemo(() => props.data.map((row) => xKey(xCell(row, props.x))));
   const followed = createChartSync(
     () => props.syncId,
-    rowKeys,
+    syncKeys,
     () => hover.hover.index,
   );
-  const activeIndex = () => hover.hover.index ?? followed();
-  const ownHover = () => hover.hover.index !== null;
-
   const active = createMemo((): ActiveState | undefined => {
-    const band = activeIndex();
+    const band = hover.hover.index ?? followed();
     const row = band === null ? undefined : props.data[band];
     if (band === null || !row) return undefined;
     const frame = layout();
@@ -433,6 +426,7 @@ export function BarChart(props: BarChartProps) {
       title: formatRowX(row),
     };
   });
+  const ownHover = () => hover.hover.index !== null;
 
   const shown = createMemo<ActiveState | undefined>((previous) => active() ?? previous);
   const isActive = () => active() !== undefined;
@@ -506,7 +500,12 @@ export function BarChart(props: BarChartProps) {
         style={plotStyle(props)}
         role="img"
         aria-label={props.title}
+        data-interactive={props.onSelectPoint ? "" : undefined}
         tabindex="0"
+        onClick={() => {
+          const band = hover.hover.index;
+          if (band !== null) props.onSelectPoint?.(band);
+        }}
         onPointerDown={(event) => {
           if (event.button !== 0 || event.pointerType === "touch" || overBar(event.target)) return;
           hover.dismiss(pointerPosition(event).band);
@@ -672,7 +671,12 @@ export function BarChart(props: BarChartProps) {
   );
 }
 
-function valueLabelRoom(values: readonly number[], range: readonly [number, number], includeZero: boolean): number {
+function valueLabelRoom(
+  axisValueFormat: ChartFormat["axisValueFormat"],
+  values: readonly number[],
+  range: readonly [number, number],
+  includeZero: boolean,
+): number {
   const ticks = buildValueAxis(values, range, includeZero).ticks;
   return Math.ceil(estimateLabelWidth(ticks.map(axisValueFormat(ticks)))) + LABEL_GAP;
 }

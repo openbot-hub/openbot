@@ -28,6 +28,10 @@ export const messages = {
   "prompt.approval.deny": "Odrzuć",
   "prompt.approval.cut":
     "Ta karta pokazuje tylko początek żądania, więc można je tylko odrzucić. Jeśli przycisk Zezwól nie pojawi się wkrótce, zaktualizuj OpenBot na serwerze.",
+  "prompt.approval.skill.replaceTitle": "Zastąpić umiejętność {skill} wersją v{version}?",
+  "prompt.approval.skill.removeTitle": "Usunąć umiejętność {skill}?",
+  "prompt.approval.skill.editsLost": "Twoje zmiany w {files} zostaną utracone.",
+  "prompt.approval.skill.keepEdits": "Zachowaj zmiany",
   "prompt.approval.report.bugHeadline": "Znalazłeś błąd? Naprawmy go.",
   "prompt.approval.report.ideaHeadline": "Masz pomysł? Zróbmy to.",
   "prompt.approval.report.dontSend": "Nie teraz",
