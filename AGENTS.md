@@ -49,7 +49,11 @@ and state which default you set aside. Do not argue by citing this file.
   of an agent in the chat masks the values of its app servers (setting, header and address query
   values) only as whole tokens, not inside a word, an email address or a domain (`wholeTokenMask`).
   Logs, exports and the other send paths still mask them everywhere. Decided by the developer on
-  2026-12-16.
+  2026-12-16. The title and body of a Dashboard page (`redactPageText`) do not mask the browser fetch
+  option `credentials` when its value is exactly the quoted word `omit`, `same-origin` or `include`.
+  A saved secret and a known key format stay masked there. Logs, exports, diagnostics, analytics and
+  the other send paths still mask this option. Decided by the automation under the maintainer's
+  delegation of 2026-12-21 (issue #43371).
 - **Keep PolyForm Noncommercial 1.0.0.** Do not add incompatible dependencies or relicense files.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md#security-sensitive-changes) when a change touches the trust

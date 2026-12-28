@@ -32475,6 +32475,73 @@ try {
       [summary(removedPublished), siteCalls.at(-1)],
     );
 
+    const fetchPage = (options: string) =>
+      `<!doctype html>\n<p id="n">0</p>\n<script>\nfetch("https://example.com/n.json", ${options});\n</script>`;
+    const omitPage = fetchPage("{ cache: 'no-store', credentials: 'omit' }");
+    const fetchWrite = await tool("agent-ada", { action: "write", title: "Live numbers", html: omitPage });
+    const fetchPageId = String(fetchWrite.result.pageId);
+    const fetchHtml = async () => field((await readPage(bobToken, fetchPageId)).body, "page", "html");
+    const omitRead = await fetchHtml();
+    const agentRead = await tool("agent-ada", { action: "read", pageId: fetchPageId });
+    const modeReplaced = await tool("agent-ada", {
+      action: "write",
+      pageId: fetchPageId,
+      replace: "credentials: 'omit'",
+      html: '"credentials": "same-origin"',
+    });
+    const sameOriginPage = fetchPage(`{ cache: 'no-store', "credentials": "same-origin" }`);
+    const sameOriginRead = await fetchHtml();
+    const jsonModePage = fetchPage('{"credentials":"include"}');
+    const jsonModeWrite = await tool("agent-ada", { action: "write", pageId: fetchPageId, html: jsonModePage });
+    const jsonModeRead = await fetchHtml();
+    const fetchPublished = await actPage(adaToken, { type: "publish", pageId: fetchPageId });
+    const fetchUpload = siteCalls.at(-1);
+    const otherCredentials = await Promise.all(
+      [
+        "{ credentials: 'omit-43371' }",
+        "{ credentials: 'sample-value-43371' }",
+        "{ credentials: 'ghp_sample43371sample43371' }",
+        "{ dbCredentials: 'omit' }",
+        '{"credentials":"sample-value-43371"}',
+      ].map((options) => tool("agent-ada", { action: "write", pageId: fetchPageId, html: fetchPage(options) })),
+    );
+    replaceSecretValueGroup("dashboard-page-e2e", [{ values: ["omit"], allowShort: true }]);
+    const savedOmit = await tool("agent-ada", { action: "write", pageId: fetchPageId, html: omitPage });
+    replaceSecretValueGroup("dashboard-page-e2e", []);
+    const fetchKept = await fetchHtml();
+    const fetchRemoved = await actPage(bobToken, { type: "remove", pageId: fetchPageId });
+    check(
+      "a page that loads data with the browser setting credentials omit, same-origin or include is saved, read, changed and published as it is, and any other value, name or saved secret there is refused",
+      fetchWrite.success &&
+        omitRead === omitPage &&
+        field(agentRead.json, "page", "html") === omitPage &&
+        modeReplaced.success &&
+        sameOriginRead === sameOriginPage &&
+        jsonModeWrite.success &&
+        jsonModeRead === jsonModePage &&
+        fetchPublished.status === 200 &&
+        fetchUpload?.call === "publish" &&
+        fetchUpload.html === withPageTheme(jsonModePage) &&
+        otherCredentials.every((reply) => !reply.success) &&
+        !savedOmit.success &&
+        fetchKept === jsonModePage &&
+        fetchRemoved.status === 200,
+      [
+        fetchWrite,
+        omitRead,
+        modeReplaced,
+        sameOriginRead,
+        jsonModeWrite,
+        jsonModeRead,
+        summary(fetchPublished),
+        fetchUpload,
+        otherCredentials,
+        savedOmit,
+        fetchKept,
+        summary(fetchRemoved),
+      ],
+    );
+
     const savedPages: DashboardPageSaved[] = [];
     const agentTool = (
       agentId: string,

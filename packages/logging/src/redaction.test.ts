@@ -4,6 +4,7 @@ import {
   containsSecretBesidesSavedValues,
   createOpenBotLogger,
   type LogValue,
+  redactPageText,
   redactPostText,
   redactSecrets,
   redactText,
@@ -13,6 +14,7 @@ import {
   replaceSecretValueGroup,
   resolveLogLevel,
   toLogValue,
+  toSecretSafeValue,
 } from "./index";
 
 function run64(length: number): string {
@@ -678,6 +680,68 @@ describe("redactTextKeepingUnscanned", () => {
     } finally {
       replaceSecretValueGroup("test-kept-unscanned", []);
     }
+  });
+});
+
+describe("redactPageText", () => {
+  const FETCH_OPTIONS = ["omit", "same-origin", "include"].flatMap((mode) => [
+    `fetch(url, { cache: 'no-store', credentials: '${mode}' })`,
+    `fetch(url, {credentials:"${mode}"})`,
+    `fetch(url, {"credentials":"${mode}"})`,
+    `{"credentials":"${mode}"}`,
+  ]);
+
+  it("keeps the fetch option credentials with its three standard values", () => {
+    for (const text of FETCH_OPTIONS) expect(redactPageText(text)).toBe(text);
+  });
+
+  it("still masks every other value and name on a page", () => {
+    for (const text of [
+      "{ credentials: 'sample-value' }",
+      "{ credentials: 'omit-sample' }",
+      "{ credentials: 'omit sample' }",
+      "{ credentials: sample }",
+      "{ dbCredentials: 'omit' }",
+      "{ credentialsToken: 'omit' }",
+      "{ password: 'omit' }",
+      "credentials='omit'",
+      '{"credentials":"sample-value"}',
+      '{"credentials":["omit"]}',
+      '{"password":"omit"}',
+      "{ credentials: 'omit', apiKey: 'sample-value' }",
+    ])
+      expect(redactPageText(text)).toContain("[redacted]");
+    expect(redactPageText("{ credentials: 'omit', apiKey: 'sample-value' }")).toBe(
+      "{ credentials: 'omit', apiKey: '[redacted]' }",
+    );
+  });
+
+  it("masks a saved secret and a known key format in the option on a page and on every other path", () => {
+    const paths = [
+      redactPageText,
+      redactText,
+      redactSecrets,
+      redactTextKeepingUnscanned,
+      (text: string) => String(toLogValue(text)),
+      (text: string) => String(toSecretSafeValue(text)),
+    ];
+    replaceSecretValueGroup("page-text", [{ values: ["include"], allowShort: true }]);
+    for (const mask of paths) {
+      expect(mask("{ credentials: 'include' }")).not.toContain("include");
+      expect(mask('{"credentials":"include"}')).not.toContain("include");
+      expect(mask("{ credentials: 'ghp_abcdefgh12345678' }")).not.toContain("ghp_");
+      expect(mask("{ credentials: 'omit' } ghp_abcdefgh12345678")).not.toContain("ghp_");
+    }
+    replaceSecretValueGroup("page-text", []);
+  });
+
+  it("does not change the mask of logs, exports and other texts, also after a page", () => {
+    for (const text of FETCH_OPTIONS) {
+      redactPageText(text);
+      for (const masked of [redactText(text), redactSecrets(text), toLogValue(text), toSecretSafeValue(text)])
+        expect(masked).toContain("[redacted]");
+    }
+    expect(toLogValue({ credentials: "omit" })).toEqual({ credentials: "[redacted]" });
   });
 });
 

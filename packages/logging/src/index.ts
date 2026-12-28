@@ -186,6 +186,17 @@ export function redactSecrets(value: string): string {
   return redact(value, false, "keepPastScanBound");
 }
 
+let keepsFetchCredentialModes = false;
+
+export function redactPageText(value: string): string {
+  keepsFetchCredentialModes = true;
+  try {
+    return redactSecrets(value);
+  } finally {
+    keepsFetchCredentialModes = false;
+  }
+}
+
 export function redactSecretsKeepingUnscanned(value: string): string {
   return redact(value, false, "keep");
 }
@@ -529,7 +540,13 @@ function findBalancedEnd(value: string, start: number): number {
   return -1;
 }
 
-function redactAssignedValue(_match: string, label: string, value: string): string {
+const FETCH_CREDENTIALS_FIELD = /^(["']?)credentials\1\s*:\s*$/u;
+const QUOTED_FETCH_CREDENTIAL_MODE = /^(["'])(?:omit|same-origin|include)\1$/u;
+const FETCH_CREDENTIAL_MODES: ReadonlySet<unknown> = new Set(["omit", "same-origin", "include"]);
+
+function redactAssignedValue(match: string, label: string, value: string): string {
+  if (keepsFetchCredentialModes && FETCH_CREDENTIALS_FIELD.test(label) && QUOTED_FETCH_CREDENTIAL_MODE.test(value))
+    return match;
   const quote = value.startsWith('"') ? '"' : value.startsWith("'") ? "'" : "";
   return `${label}${quote}[redacted]${quote}`;
 }
@@ -615,7 +632,8 @@ function convertValue<T>(value: T, seen: Set<object>, rules: ConversionRules, de
 }
 
 function convertEntry(key: string, entry: unknown, seen: Set<object>, rules: ConversionRules, depth: number): LogValue {
-  if (SECRET_KEY.test(key)) return "[redacted]";
+  const isFetchCredentialMode = keepsFetchCredentialModes && key === "credentials" && FETCH_CREDENTIAL_MODES.has(entry);
+  if (SECRET_KEY.test(key) && !isFetchCredentialMode) return "[redacted]";
   const converted = convertValue(entry, seen, rules, depth + 1);
   if (!HEADER_KEY.test(key) || entry === null || typeof entry !== "object") return converted;
   return redactHeaderStrings(converted);

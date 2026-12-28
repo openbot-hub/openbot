@@ -273,9 +273,11 @@ the pages. The host retries these deletions at startup, at sign-in and on page c
 Codex cuts the middle out of a tool result of more than about 48,000 bytes before its model sees it. A
 `read` with `offset` returns one part of the page in `part`, with `totalLength`, `nextOffset` and
 `updatedAt`, and at most 32,000 bytes of JSON for each reply. The host masks secrets in the full page
-before it splits the page. A `read` without `offset` always returns the full page in `html` or
-`markdown`, so `html` never holds only a part. On a long page, its `next` text tells the agent to use
-`offset`. A `write` with `offset` is refused, because a write replaces the full content.
+before it splits the page. Each write, read and publication uses the same page mask (`redactPageText`),
+which keeps the fetch option `credentials` with the quoted value `omit`, `same-origin` or `include`.
+A `read` without `offset` always returns the full page in `html` or `markdown`, so `html` never holds
+only a part. On a long page, its `next` text tells the agent to use `offset`. A `write` with `offset` is
+refused, because a write replaces the full content.
 A model does not send a long page again for a small change. A `write` with `replace` holds the exact old
 text there and the new text in `html` or `markdown`, and the host changes only that text. It refuses an
 old text that is not in the page or is there more than once, and a change that touches masked text. The
