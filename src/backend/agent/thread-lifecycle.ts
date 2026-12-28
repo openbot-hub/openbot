@@ -924,6 +924,7 @@ export class ThreadLifecycle {
         client.mustResume?.(session.externalSessionId) ||
         this.#turnContextChanged(client, session.externalSessionId, turnContext)
       ) {
+        yield* this.#releaseFromOtherClient(session.externalSessionId, client);
         const resumed = yield* Effect.result(this.resumeThread(currentAgent, client, session.externalSessionId));
         if (Result.isFailure(resumed)) {
           if (replacesHeldSession && isCodexThreadInUse(resumed.failure.cause))
@@ -951,6 +952,13 @@ export class ThreadLifecycle {
     }
     return yield* this.startProviderThread(currentAgent, client, publicThreadId);
   }, Effect.uninterruptible).bind(this);
+
+  #releaseFromOtherClient(externalThreadId: string, client: AgentClient): Effect.Effect<void> {
+    const holder = this.#conversation.openClientFor(externalThreadId);
+    if (!holder || holder === client || !holder.running) return Effect.void;
+    this.#conversation.unloadThread(externalThreadId);
+    return this.#releaseProviderSession(externalThreadId, holder, true);
+  }
 
   #canDropEffort(client: AgentClient, externalThreadId: string, model: string): Effect.Effect<boolean> {
     if (!client.keepsEffort?.(externalThreadId, model) || !client.archiveEndsWork) return Effect.succeed(false);

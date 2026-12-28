@@ -113,7 +113,7 @@ import type { ThreadLifecycle } from "./thread-lifecycle";
 import { type BlockedBackups, type DeliveryStart, turnStoppedNotice, usageLimitBackupsText } from "./turn-lifecycle";
 import { TurnSlots } from "./turn-slots";
 import { UNREAD_REPLIES_IN_TURN, unreadRepliesNote } from "./unread-replies";
-import { type RunAccount, runAccountOf, type UsageLimitGate } from "./usage-limit-gate";
+import { type RunAccount, runAccountKey, runAccountOf, type UsageLimitGate } from "./usage-limit-gate";
 import { checkAgentFolders, codexSandboxPolicy, providerWorkspace } from "./workspace-sandbox";
 
 export const REMOVED_ENDPOINT_MESSAGE = sourceText("error.agent.endpointRemoved");
@@ -431,6 +431,16 @@ export class DrainScheduler {
     return this.#lanesOf(lane.agentId).some((other) => other.taskId !== lane.taskId && this.#laneRunning(other));
   }
 
+  #processInUse(lane: Lane, run: AgentSummary): boolean {
+    const account = runAccountKey(runAccountOf(run));
+    return this.#lanesOf(lane.agentId).some((other) => {
+      if (other.taskId === lane.taskId || !this.#laneRunning(other)) return false;
+      const turnId = this.#activeTurnId(other);
+      const used = turnId === null ? undefined : this.accountForTurn(lane.agentId, turnId);
+      return used === undefined || runAccountKey(used) === account;
+    });
+  }
+
   #laneTurnActive(lane: Lane): boolean {
     return this.#activeTurnId(lane) !== null;
   }
@@ -533,16 +543,6 @@ export class DrainScheduler {
     return run && run !== agent ? run : null;
   }
 
-  #startsProcessBesideOwnRun(lane: Lane, agent: AgentSummary, ownRun: AgentSummary | null): boolean {
-    return (
-      this.#providers.startsOwnProcess(agent) &&
-      (ownRun !== null ||
-        this.#lanesOf(lane.agentId).some(
-          (other) => other.taskId !== lane.taskId && this.#laneRunning(other) && this.#ownRun(other) !== null,
-        ))
-    );
-  }
-
   #mayFailOver(lane: Lane, run: AgentSummary | null): boolean {
     const agent = this.#store.get(lane.agentId);
     const taskId = laneTaskId(lane);
@@ -573,11 +573,7 @@ export class DrainScheduler {
     }
     const ownRun = this.#ownRun(lane);
     const agent = ownRun ?? this.#store.get(agentId);
-    if (
-      agent &&
-      (!this.#providers.agentClientCurrent(agent) || this.#startsProcessBesideOwnRun(lane, agent, ownRun)) &&
-      this.#otherLaneRuns(lane)
-    )
+    if (agent && !this.#providers.agentClientCurrent(agent) && this.#processInUse(lane, agent))
       return "agent-client-changing";
     if (agent && this.#startRetry.agentWaits(agentId)) {
       const head = this.#mailbox.nextQueued(agentId, taskId)?.delivery;
@@ -778,16 +774,17 @@ export class DrainScheduler {
     if (!this.#providers.isReady()) return "providers-not-ready";
     if (this.#deliveryProviders(lane).some((provider) => this.#providers.isReplacingCli(provider)))
       return "provider-cli-replaced";
-    if (this.retiredAgentProcessInUse(agentId)) return "provider-cli-replaced";
+    if (this.retiredAgentProcessInUse(agentId, laneTaskId(lane))) return "provider-cli-replaced";
     if (this.awaitsEndpointReload(agentId, laneTaskId(lane))) return "endpoint-reload";
     return null;
   }
 
   #otherWorkUsesRetiredAgentProcess(
-    agentId: string,
+    agent: AgentSummary,
     batch: readonly { readonly delivery: { readonly id: string } }[],
   ): boolean {
-    if (!this.#providers.agentProcessHoldsRetiredMcpServers(agentId)) return false;
+    if (!this.#providers.agentProcessHoldsRetiredMcpServers(agent)) return false;
+    const agentId = agent.id;
     const own = new Set(batch.map((item) => item.delivery.id));
     return (
       this.#runsTurnOrCompaction(agentId) ||
@@ -799,9 +796,11 @@ export class DrainScheduler {
     return this.#conversation.anyWorkingSnapshot(agentId) !== undefined || !this.#compaction.mayDrain(agentId);
   }
 
-  retiredAgentProcessInUse(agentId: string): boolean {
+  retiredAgentProcessInUse(agentId: string, taskId: string | null = null): boolean {
+    const agent = this.#runAgent({ agentId, taskId });
     return (
-      this.#providers.agentProcessHoldsRetiredMcpServers(agentId) &&
+      agent !== undefined &&
+      this.#providers.agentProcessHoldsRetiredMcpServers(agent) &&
       (this.#runsTurnOrCompaction(agentId) || [...this.#drainingLanes].some((key) => laneOf(key).agentId === agentId))
     );
   }
@@ -1417,14 +1416,14 @@ export class DrainScheduler {
       yield* drainStep(requireServedModel(null));
       yield* this.#threads.applyPendingRuntimeRefresh(agent, new Set(batch.map((item) => item.delivery.id)));
       releaseRuntimeRefresh = this.#threads.holdRuntimeRefresh(agent.id, laneId !== null && laneId !== MESSAGING_LANE);
-      if (this.#otherWorkUsesRetiredAgentProcess(agent.id, batch)) {
+      if (this.#otherWorkUsesRetiredAgentProcess(agent, batch)) {
         for (const item of batch) yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
         this.#mailboxSync.emitQueue(agent.id);
         return;
       }
       const runningClient = this.#providers.runningAgentClient(agent);
       const providerStartedAt = Date.now();
-      const otherWorkRuns = () => this.#otherLaneRuns(lane) || !this.#compaction.mayDrain(agent.id);
+      const otherWorkRuns = () => this.#processInUse(lane, agent) || !this.#compaction.mayDrain(agent.id);
       const client = yield* this.#providers.ensureAgentClient(agent, otherWorkRuns).pipe(
         Effect.tapError(() =>
           Effect.sync(() => {

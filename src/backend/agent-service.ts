@@ -1883,7 +1883,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         onProviderLost: (client, lowMemoryStop) => {
           this.#boot.orphanDeliveriesOf(
             client.provider,
-            (agentId) => this.#providers.runsOnOwnProcess(agentId),
+            (agent) => this.#providers.runsOnOwnProcess(agent),
             lowMemoryStop,
           );
           this.#compaction.clientEnded(client);
@@ -1917,12 +1917,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             yield* this.#turn.interruptTurnsOf(client);
           }),
         lowMemoryStopText: (provider) => lowMemoryStopText(hostMemory, agentProviderDescriptor(provider).displayName),
-        onAgentClientLost: (agentId, client, lowMemoryStop) =>
+        onAgentClientLost: (agentId, client, lowMemoryStop, ranOn) =>
           Effect.gen({ self: this }, function* () {
             this.#attention.clearPrompts(client);
             this.#attention.clearBrowserTakeovers(client);
             this.#attention.clearApprovals(client);
-            this.#boot.orphanDeliveriesOfAgent(agentId, lowMemoryStop);
+            this.#boot.orphanDeliveriesOfAgent(agentId, ranOn, lowMemoryStop);
             this.#compaction.clientEnded(client);
             yield* this.#turn.interruptTurnsOf(client, { keepRecoverable: true, lowMemoryStop });
             const requesters = this.#mailbox
@@ -1949,6 +1949,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         isProviderBusyApartFrom: (provider, agentId) => this.#isProviderBusyApartFrom(provider, agentId),
         busyAgentNames: (provider) => this.#busyAgentNames(provider),
         isAgentBusy: (agentId) => this.#runsTurn(agentId),
+        isAgentClientBusy: (agentId, client) =>
+          this.#turn.runsTurnsOf(client) ||
+          this.#compaction.heldThreads(agentId).some((threadId) => {
+            const holder = this.#conversation.openClientFor(threadId);
+            return holder === undefined || holder === client;
+          }),
         withholdsGitHub: (agentId) => this.#withholdsGitHub(agentId),
         isProviderAssigned: (provider) => this.#store.list().some((agent) => this.#usesProvider(agent, provider)),
         isProviderAssignedToListedAgent: (provider) =>
@@ -6318,7 +6324,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     provider: AgentProvider,
   ) {
     for (const agent of this.#store.list())
-      if (agent.provider === provider && !this.#providers.runsOnOwnProcess(agent.id))
+      if (agent.provider === provider && !this.#providers.runsOnOwnProcess(agent))
         yield* this.channels.settleAgentDeliveries(agent.id);
   });
 
@@ -6737,6 +6743,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       for (const [session, steps] of captures) yield* this.#threads.saveWorkSteps(session, steps);
       yield* this.#moveBackgroundWork(agent.id, ended, leftOut ? "accountLeftOut" : "agentMoved");
       yield* this.#threads.endSessions(ended);
+      yield* this.#providers.releaseAgentProcess(previous);
     } else if (input.model || input.reasoningEffort) {
       if (activeSession && !this.#conversation.workingSnapshot(agent.id)?.activeTurnId)
         this.#store.database.updateProviderSessionConfig(

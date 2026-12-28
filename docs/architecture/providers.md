@@ -3231,13 +3231,20 @@ OpenBot's own, so they replace a saved key or an inherited value of the same nam
 the provider when its turns end (`ProviderRuntime.spawnSettingsChanged`), and an agent's own process,
 such as one of an account after the first, before the agent's next turn.
 
+An agent has one own process for each provider and account that its threads, routines and chats use
+(`ownProcessKey`), so work on two accounts runs at the same time (#43153). The end of one process
+touches only the work of its account. A session that moves to another account is released from the old
+process before it opens in the new one. A move of the agent stops the process of the account that it left
+(`ProviderRuntime.releaseAgentProcess`), and each other process stops when it is idle.
+
 An agent's own process has two keys (`ProviderRuntime.#ownProcessKeys`). The settings key has the
 account, the folder access, the GitHub access and a count of changed variables, keys, endpoints and
-sign-ins. When it differs, new turns wait until the agent's other work ends (`agent-client-changing`).
+sign-ins. When it differs, new turns wait until the agent's other work on that process ends
+(`agent-client-changing`).
 The process key has the CLI version and a count of new shared processes. When only that differs, such
 as after a CLI update or an exit of the shared process, new turns join the own process that runs. The
-first turn that starts with no other work of the agent replaces it (#38611). There is no time limit: an
-agent that always has work stays on the earlier version. A changed sign-in of the provider's first
+first turn that starts with no other work on that process replaces it (#38611). There is no time limit: a
+process that always has work stays on the earlier version. A changed sign-in of the provider's first
 account holds only an own process that uses that sign-in. The version cleanup keeps
 the CLI folder that an own process or a shared provider process uses
 (`ProviderRuntimeManager.setRunningExecutables`), and stamps it, so another OpenBot process on the same store
