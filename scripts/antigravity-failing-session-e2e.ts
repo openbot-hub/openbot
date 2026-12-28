@@ -44,7 +44,20 @@ interface Step {
   images: number[];
 }
 
-const report: { steps: Step[]; passed: boolean; error?: string } = { steps: [], passed: false };
+interface ThreadStep {
+  text: string;
+  outcome: string | null;
+  error: string | null;
+  link: string | null;
+}
+
+const VERIFICATION_LINK = "https://accounts.google.com/signin/continue?sarp=1&scc=1&plt=from-answer";
+
+const report: { steps: Step[]; threadSteps: ThreadStep[]; passed: boolean; error?: string } = {
+  steps: [],
+  threadSteps: [],
+  passed: false,
+};
 
 const prompts = () => readJsonLines<Prompt>(logPath);
 
@@ -86,6 +99,20 @@ async function send(agentId: string, text: string, sourcePaths: string[] = []): 
   };
   report.steps.push(step);
   return step;
+}
+
+async function endedThread(agentId: string, taskId: string, text: string): Promise<ThreadStep> {
+  const task = await waitFor(`${text}: the thread to end its turn`, () =>
+    agents.listTasks(agentId).tasks.find(({ id, state, outcome }) => id === taskId && state === "idle" && outcome),
+  );
+  const step = { text, outcome: task.outcome, error: task.error, link: task.errorLink ?? null };
+  report.threadSteps.push(step);
+  return step;
+}
+
+async function sendInThread(agentId: string, taskId: string, text: string): Promise<ThreadStep> {
+  await runCauseEffect(agents.sendMessage({ agentId, taskId, text }));
+  return endedThread(agentId, taskId, text);
 }
 
 try {
@@ -132,6 +159,22 @@ try {
   assert.deepEqual(recovered.images, [1], "The new session gets the picture of the failed message.");
   const later = await send(agent.id, "And now?");
   assert.deepEqual(later.images, [0], "The picture is sent to the new session only once.");
+
+  const thread = await runCauseEffect(agents.startTask({ agentId: agent.id, text: "VERIFY-LINK" }));
+  const verify = await endedThread(agent.id, thread.id, "VERIFY-LINK");
+  assert.equal(verify.outcome, "failed", "Google's account check fails the turn of the thread.");
+  assert.match(verify.error ?? "", /^Google must verify your account/u, "The thread says that Google must verify.");
+  assert.equal(verify.link, VERIFICATION_LINK, "The thread keeps Google's link with its error.");
+  const answeredThread = await sendInThread(agent.id, thread.id, "Hello again.");
+  assert.deepEqual(
+    [answeredThread.outcome, answeredThread.error, answeredThread.link],
+    ["completed", null, null],
+    "The link goes away when the thread answers again.",
+  );
+  await sendInThread(agent.id, thread.id, "VERIFY-LINK again");
+  const bare = await sendInThread(agent.id, thread.id, "VERIFY-BARE");
+  assert.equal(bare.error, verify.error, "The next account check has the same text.");
+  assert.equal(bare.link, null, "A failure with no link does not keep the link of an earlier failure.");
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

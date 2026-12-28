@@ -703,7 +703,7 @@ export interface TurnHooks {
   reportBriefs(agentId: string): ReportBriefs;
   keepTurnsRead(agentId: string, turnIds: readonly string[], waitingSince: string | null): void;
   keepThreadTurnsRead(agentId: string, threadId: string, turnIds: readonly string[], waitingSince: string | null): void;
-  taskFailed(taskId: string, message: string): void;
+  taskFailed(taskId: string, message: string, link?: string): void;
   followUpMessages(agentId: string, messages: readonly ConversationMessage[]): void;
   followUpResults(agentId: string, messages: readonly ConversationMessage[]): void;
   reminderFailed(ref: ReminderReference): void;
@@ -2737,7 +2737,7 @@ export class TurnLifecycle {
       return;
     }
     this.#hooks.emitFailure({ code: "agent_error", agentId, ...failover.context });
-    if (taskId !== null) this.#hooks.taskFailed(taskId, shown);
+    if (taskId !== null) this.#hooks.taskFailed(taskId, shown, failover.link);
   }
 
   #showsRefusedCredential(agentId: string, threadId: string, failover: HeldProviderError): boolean {
@@ -4885,7 +4885,7 @@ export class TurnLifecycle {
             return;
           }
           this.#hooks.emitFailure({ code: "agent_error", ...(agentId !== undefined ? { agentId } : {}), ...context });
-          if (taskId !== null) this.#hooks.taskFailed(taskId, shown);
+          if (taskId !== null) this.#hooks.taskFailed(taskId, shown, accountLink(params));
           return;
         }
         const context = {
@@ -5047,7 +5047,7 @@ export class TurnLifecycle {
         const shown = (blockedBackups && usageLimitText(blockedBackups)) ?? notedMessage ?? shownMessage;
         if (taskId !== null) {
           this.#hooks.emitFailure({ code: "agent_error", ...(agentId ? { agentId } : {}), ...context });
-          this.#hooks.taskFailed(taskId, shown);
+          this.#hooks.taskFailed(taskId, shown, link);
         } else this.#hooks.emitError(`agent_${notification.method}`, shown, agentId, context, link);
       }
     }

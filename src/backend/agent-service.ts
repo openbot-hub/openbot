@@ -3513,7 +3513,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         keepTurnsRead: (agentId, turnIds, waitingSince) => this.#reader.keepTurnsRead(agentId, turnIds, waitingSince),
         keepThreadTurnsRead: (agentId, threadId, turnIds, waitingSince) =>
           this.#reader.keepThreadTurnsRead(agentId, threadId, turnIds, waitingSince),
-        taskFailed: (taskId, message) => this.#tasks.failed(taskId, this.#mcp.redact(message)),
+        taskFailed: (taskId, message, link) => this.#tasks.failed(taskId, this.#mcp.redact(message), link),
       },
     });
     this.#removal = new AgentRemoval({

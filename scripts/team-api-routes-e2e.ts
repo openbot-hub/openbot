@@ -163,6 +163,7 @@ import {
   type GitHubConnectorStatus,
   type RoutineModelChoice,
   type ThreadModelChoice,
+  isAgentTask,
 } from "@openbot/contracts/ipc";
 import { mcpAccountUrl } from "@openbot/contracts/mcp-accounts";
 import { decodeMcpManagementState, MCP_LINK_CHECK_CAPABILITY } from "@openbot/contracts/openbot-mcp";
@@ -483,6 +484,7 @@ import {
   TEAM_WATCH_CAPABILITIES,
   teamCapabilityHeaders,
   TEAM_AGENT_ACTIVITY_CAPABILITY,
+  AGENT_ERROR_LINK_CAPABILITY,
 } from "@openbot/contracts/team-protocol/current";
 import {
   CUSTOM_AGENTS_CAPABILITY,
@@ -12959,6 +12961,24 @@ try {
     };
     const wireTask = (capabilities: string[]) =>
       agentTaskCodec(agentTaskWire(startedTask, new Set(capabilities)));
+    const verificationLink = "https://accounts.google.com/v3/signin/continue?sarp=1&scc=1&plt=thread-e2e";
+    const failedTask = {
+      ...startedTask,
+      state: "idle" as const,
+      outcome: "failed" as const,
+      error: "Google must verify your account.",
+      errorLink: verificationLink,
+    };
+    const wireErrorLink = (capabilities: readonly string[]) =>
+      field(parseJson(JSON.stringify(agentTaskCodec(agentTaskWire(failedTask, new Set(capabilities))))), "errorLink");
+    const refusesErrorLink = (errorLink: string) => {
+      try {
+        agentTaskCodec({ ...failedTask, errorLink });
+        return false;
+      } catch {
+        return !isAgentTask({ ...failedTask, errorLink });
+      }
+    };
     const wireStarter = (capabilities: string[]) =>
       field(parseJson(JSON.stringify(wireTask(capabilities))), "startedByAgentId");
     const wireContinuedAnswer = (capabilities: string[]) =>
@@ -12973,6 +12993,16 @@ try {
         wireContinuedAnswer([]) === undefined &&
         teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10).includes(AGENT_TASK_CONTINUED_ANSWER_CAPABILITY) &&
         !teamCapabilitiesForProtocol(TEAM_PROTOCOL_V9).includes(AGENT_TASK_CONTINUED_ANSWER_CAPABILITY),
+    );
+    check(
+      "a failed thread keeps its verification link only with agent-error-link-v1, which protocol 9 does not have",
+      wireErrorLink([AGENT_ERROR_LINK_CAPABILITY]) === verificationLink &&
+        wireErrorLink([]) === undefined &&
+        wireErrorLink(teamCapabilitiesForProtocol(TEAM_PROTOCOL_V9)) === undefined &&
+        wireErrorLink(teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10)) === verificationLink &&
+        isAgentTask(failedTask) &&
+        refusesErrorLink("javascript:alert(1)") &&
+        refusesErrorLink("http://accounts.google.com/signin/continue"),
     );
   }
 

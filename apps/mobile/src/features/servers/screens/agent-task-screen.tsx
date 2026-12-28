@@ -29,6 +29,7 @@ import { ChatComposer } from "@/features/chat/components/chat-composer";
 import { ChatEndPullRing, useChatEndPull } from "@/features/chat/components/chat-end-pull";
 import { ChatGlassIconButton } from "@/features/chat/components/chat-glass-icon-button";
 import { ChatHeader } from "@/features/chat/components/chat-header";
+import { openMessageLink } from "@/features/chat/components/chat-markdown";
 import { ChatMessageList } from "@/features/chat/components/chat-message-list";
 import { ChatSyncStatus } from "@/features/chat/components/chat-sync-status";
 import { DRAFT_THREAD_ID, useChatThreadMenu } from "@/features/chat/components/chat-thread-menu";
@@ -795,6 +796,7 @@ function AgentTaskChat({
   const taskNotes = useMemo(() => {
     const compactionRowShowsHold = task?.hold === "agent-busy" && compaction?.status === "running";
     const hold = task && !compactionRowShowsHold ? agentTaskHoldText(task, listLimit, t) : null;
+    const errorLink = task?.errorLink;
     return isDraft ? (
       <Typography.Paragraph type="body-xs" align="center" className="px-6 pb-3 text-text-secondary">
         {t("mobile.chat.threads.draftNote", { name: target.name })}
@@ -836,6 +838,9 @@ function AgentTaskChat({
                   ? errorMessage(task.error, t("mobile.chat.failure.fallback"))
                   : t("mobile.server.threads.failedBody")}
             </Typography.Paragraph>
+            {errorLink ? (
+              <InlineAction label={t("mobile.chat.failure.verifyAccount")} onPress={() => openMessageLink(errorLink)} />
+            ) : null}
           </View>
         ) : null}
       </View>

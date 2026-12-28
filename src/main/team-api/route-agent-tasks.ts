@@ -12,7 +12,7 @@ import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values"
 import { AGENT_TASK_CONTINUED_ANSWER_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-continued-answer-v1";
 import { AGENT_TASKS_CAPABILITY, AGENT_TASKS_ROUTES } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREAD_NAMING_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-naming-v1";
-import { AGENT_MEET_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/current";
+import { AGENT_ERROR_LINK_CAPABILITY, AGENT_MEET_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import { QUEUE_HOLD_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/queue-hold-v1";
 import { ROUTINE_CARDS_CAPABILITY, ROUTINE_CARDS_ROUTES } from "@openbot/contracts/team-protocol/routine-cards-v1";
 import { TEAMMATE_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/teammate-threads-v1";
@@ -38,6 +38,7 @@ export function agentTaskWire(task: AgentTask, capabilities: ReadonlySet<string>
     liveMeeting,
     startedByAgentId,
     continuedAnswerId,
+    errorLink,
     routineId,
     routineThreadOpened,
     activeRoutineCards,
@@ -61,6 +62,7 @@ export function agentTaskWire(task: AgentTask, capabilities: ReadonlySet<string>
     ...(meeting ? { liveMeeting } : {}),
     ...(startedByAgentId && capabilities.has(TEAMMATE_THREADS_CAPABILITY) ? { startedByAgentId } : {}),
     ...(continuedAnswerId && capabilities.has(AGENT_TASK_CONTINUED_ANSWER_CAPABILITY) ? { continuedAnswerId } : {}),
+    ...(errorLink && capabilities.has(AGENT_ERROR_LINK_CAPABILITY) ? { errorLink } : {}),
     ...(model && capabilities.has(THREAD_MODELS_CAPABILITY) ? { model } : {}),
   };
 }

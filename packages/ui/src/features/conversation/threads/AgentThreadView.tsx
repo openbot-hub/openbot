@@ -311,7 +311,7 @@ export interface AgentThreadViewProps {
   sending?: boolean | undefined;
   onSend: (text: string) => Promise<boolean>;
   onStop: () => void;
-  onOpenLink: (url: string) => void;
+  onOpenLink: (url: string, options?: { ownBrowser: true }) => void;
   mailLinks?: boolean | undefined;
   onOpenFile?:
     | ((
@@ -1632,15 +1632,31 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                   title={t("conversation.threads.view.failed")}
                   body={composerFailure() ?? shown().body}
                   action={
-                    <Show when={shown().details}>
-                      {(details) => (
-                        <CopyButton
-                          value={details()}
+                    <Show
+                      when={task().errorLink}
+                      fallback={
+                        <Show when={shown().details}>
+                          {(details) => (
+                            <CopyButton
+                              value={details()}
+                              variant="outline"
+                              size="sm"
+                              label={t("agent.error.copyDetails")}
+                              onCopyError={() => toast.error(t("app.clipboard.copyFailed"))}
+                            />
+                          )}
+                        </Show>
+                      }
+                    >
+                      {(link) => (
+                        <Button
                           variant="outline"
                           size="sm"
-                          label={t("agent.error.copyDetails")}
-                          onCopyError={() => toast.error(t("app.clipboard.copyFailed"))}
-                        />
+                          type="button"
+                          onClick={() => props.onOpenLink(link(), { ownBrowser: true })}
+                        >
+                          {t("composer.verifyAccount.action")}
+                        </Button>
                       )}
                     </Show>
                   }

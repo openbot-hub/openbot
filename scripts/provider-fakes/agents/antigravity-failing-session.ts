@@ -10,6 +10,11 @@ const models = {
   currentModelId: "gemini-flash",
 };
 const reopen: AcpHandler = (request, peer) => peer.reply(request, { sessionId: request.params.sessionId, models });
+const VERIFICATION_ANSWERS = {
+  "VERIFY-LINK":
+    "Please verify your account in your browser to continue:\nhttps://accounts.google.com/signin/continue?sarp=1&scc=1&plt=from-answer",
+  "VERIFY-BARE": "\n\u26A0 Verification required. Please complete verification in your browser to continue.",
+};
 let sessions = 0;
 
 serveFakeAcpAgent({
@@ -36,7 +41,8 @@ serveFakeAcpAgent({
         code: -32603,
         message: "stream idle timeout (5m0s): context deadline exceeded",
       });
-    peer.say(sessionId, "Done.");
+    const verification = Object.entries(VERIFICATION_ANSWERS).find(([word]) => text.includes(word))?.[1];
+    peer.say(sessionId, verification ?? "Done.");
     peer.reply(request, { stopReason: "end_turn" });
   },
 });
