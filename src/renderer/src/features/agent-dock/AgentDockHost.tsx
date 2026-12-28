@@ -1030,25 +1030,71 @@ function ScreenAgentDock(props: { serverId: string }) {
   let disposed = false;
   let publishing = false;
   let pending: AgentDockPresentation | null = null;
+  let lastPublishedAt = Number.NEGATIVE_INFINITY;
+  let publishedPresentation: string | undefined;
+  let publishTimer: ReturnType<typeof setTimeout> | undefined;
+  const PUBLISH_INTERVAL_MS = 100;
+  const publishWait = () =>
+    document.visibilityState === "hidden" ? 0 : lastPublishedAt + PUBLISH_INTERVAL_MS - performance.now();
+  const drain = (): Promise<void> => {
+    const value = pending;
+    pending = null;
+    if (!value || disposed) {
+      publishing = false;
+      return Promise.resolve();
+    }
+    const serialized = JSON.stringify(value);
+    if (serialized === publishedPresentation) {
+      publishing = false;
+      return Promise.resolve();
+    }
+    publishedPresentation = serialized;
+    lastPublishedAt = performance.now();
+    return Promise.resolve()
+      .then(() => agentDockPort().agentDock.publishPresentation(value))
+      .catch(() => {
+        if (publishedPresentation === serialized) publishedPresentation = undefined;
+      })
+      .then(() => {
+        if (disposed || !pending) {
+          publishing = false;
+          return;
+        }
+        const wait = publishWait();
+        if (wait <= 0) return drain();
+        publishTimer = setTimeout(() => {
+          publishTimer = undefined;
+          void drain();
+        }, wait);
+        return;
+      });
+  };
   const publish = (next: AgentDockPresentation) => {
     pending = next;
-    if (publishing) return;
-    publishing = true;
-    const drain = (): Promise<void> => {
-      const value = pending;
-      pending = null;
-      if (!value || disposed) {
-        publishing = false;
-        return Promise.resolve();
+    if (publishing) {
+      if (publishTimer !== undefined && publishWait() <= 0) {
+        clearTimeout(publishTimer);
+        publishTimer = undefined;
+        void drain();
       }
-      return Promise.resolve()
-        .then(() => agentDockPort().agentDock.publishPresentation(value))
-        .catch(() => undefined)
-        .then(drain);
-    };
-    void drain();
+      return;
+    }
+    publishing = true;
+    const wait = publishWait();
+    if (wait <= 0) {
+      void drain();
+      return;
+    }
+    publishTimer = setTimeout(() => {
+      publishTimer = undefined;
+      void drain();
+    }, wait);
   };
   createEffect(presentation, (next) => publish(next));
+  onCleanup(() => {
+    disposed = true;
+    clearTimeout(publishTimer);
+  });
   createEffect(appFocused, () => {
     const checked = untrack(() => preference().display);
     if (checked.kind !== "display") return;

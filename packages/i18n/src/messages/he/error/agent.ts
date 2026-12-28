@@ -231,6 +231,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "המטען ארוך מ-{limit} תווים.",
   "error.agent.automationRateLimited":
     "סקריפטים מקומיים הריצו את השגרות של הסוכן הזה {limit} פעמים בשעה האחרונה. יש לנסות שוב מאוחר יותר.",
+  "error.agent.workspaceOnlyNeedsMac":
+    "אצל הספק הזה, „סביבת עבודה בלבד” זמין רק ב-macOS. יש לבחור „לשאול קודם” או „גישה מלאה” בהגדרות הסוכן.",
   "error.agent.workspaceOnlyMacOnly":
     "מצב סביבת עבודה בלבד זמין לספק הזה רק ב-macOS. יש לבחור גישה מלאה בהגדרות הסוכן.",
   "error.agent.lowMemory":

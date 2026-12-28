@@ -12,7 +12,14 @@ import type { AgentMessage } from "@openbot/ui/data";
 import { placeFilesBelowAnswers } from "@openbot/ui/features/conversation/file-rows";
 import { formatMessageTime } from "../../app-message-projection";
 import { withoutWaitWakes } from "./routine-run-timeline";
-import { liftedVisualIds, sameList, type TurnAnswer, type TurnAnswerLookup, turnAnswers } from "./turn-steps";
+import {
+  liftedVisualIds,
+  mayLiftVisual,
+  sameList,
+  type TurnAnswer,
+  type TurnAnswerLookup,
+  turnAnswers,
+} from "./turn-steps";
 
 export type NarrationItemFilter = (
   item: NarrationItem,
@@ -56,6 +63,7 @@ interface NarrationInputs {
   readonly answerAt: string | undefined;
 }
 
+const EMPTY_NARRATION_ROWS: AgentMessage[] = [];
 const knownNarration = new WeakMap<AgentMessage, { inputs: NarrationInputs; rows: AgentMessage[] }>();
 
 function narrationInputs(
@@ -104,6 +112,8 @@ export function narrationRows(
   shownItem: NarrationItemFilter = progressNote,
   answers?: TurnAnswerLookup,
 ): AgentMessage[] {
+  if (!thinking.items?.length) return EMPTY_NARRATION_ROWS;
+  if (shownItem === visualUpdate && !mayLiftVisual(thinking)) return EMPTY_NARRATION_ROWS;
   if (answers === undefined) return freshNarrationRows(thinking, provider, shownItem, answers);
   const answer = thinking.turnId === undefined ? undefined : answers.get(thinking.turnId);
   const inputs = narrationInputs(thinking, provider, shownItem, answer);
@@ -179,9 +189,10 @@ function threadRows(
   messages: readonly AgentMessage[],
   provider: AgentProviderRef | undefined,
   shownItem: NarrationItemFilter,
+  answersLookup?: TurnAnswerLookup,
 ): AgentMessage[] {
   const turns: AgentMessage[][] = [];
-  const answers = turnAnswers(messages);
+  const answers = answersLookup ?? turnAnswers(messages);
   const listed = messages.flatMap((message) => {
     if (message.kind !== "thinking") return [message];
     const rows = [...narrationRows(message, provider, shownItem, answers), message];
@@ -197,8 +208,9 @@ export function naturalThreadRows(
   held: (message: AgentMessage) => boolean,
   showAcpNotes: boolean,
   channel = false,
+  answers?: TurnAnswerLookup,
 ): AgentMessage[] {
-  const rows = threadRows(withoutWaitWakes(messages), provider, agentChatUpdate(showAcpNotes)).filter(
+  const rows = threadRows(withoutWaitWakes(messages), provider, agentChatUpdate(showAcpNotes), answers).filter(
     (message) => !held(message),
   );
   return channel ? rows : placeFilesBelowAnswers(rows);
@@ -208,8 +220,9 @@ export function classicThreadRows(
   messages: readonly AgentMessage[],
   provider: AgentProviderRef | undefined,
   channel = false,
+  answers?: TurnAnswerLookup,
 ): AgentMessage[] {
-  const rows = threadRows(withoutWaitWakes(messages), provider, visualUpdate);
+  const rows = threadRows(withoutWaitWakes(messages), provider, visualUpdate, answers);
   return channel ? rows : placeFilesBelowAnswers(rows);
 }
 

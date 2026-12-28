@@ -411,6 +411,9 @@ shows. The test checks the app list, project selection, separate drafts, voice i
 project creation, version previews, restore, undo, rename, delete
 and the controls in a narrow window.
 
+The agent can write `ideas.json` with up to three next changes. App Studio shows them as buttons above
+the composer.
+
 An App Studio agent can call `openbot.playtest_game` in response to a user in its project.
 A channel, a linked chat app or a scheduled run cannot start a test. The tool uses the current
 agent's workspace. The caller cannot supply a path, a URL, a script or a command.
@@ -419,13 +422,40 @@ The host builds a Godot project first, then reads `index.html`. Each test uses a
 session. The window has no preload. It blocks external requests, navigation, downloads,
 popups and permission requests. The tool sends input only to that window. It returns the
 app image before and after the inputs, the visible text and canvas labels at each step,
-and up to 12 warnings or errors. A cancelled test releases the window.
+and up to 12 warnings or errors. A cancelled test releases the window. With `players: 2` the tool
+opens two windows of the same session, one as the host of a room and one as a guest, and each step
+names the player that does it.
 
 Chromium draws a hidden window that changes all the time about one time each second, also with
 `backgroundThrottling` off, so a game almost stops. For this reason, the test starts a screencast
 that sends almost no frames (`KEEPS_HIDDEN_WINDOW_DRAWING`): while it is active, Chromium draws at the
 full frame rate. Do not stop it or start a second screencast in this window. Run
 `bun scripts/browser-game-playtest-e2e.ts` to check this path.
+
+### App Studio saved data and errors
+
+An app saves with `localStorage`. The app frame has an opaque origin, so the browser gives it no
+storage. `chatVisualDocument` puts a stand-in in the page: it starts with the saved values from
+`window.name` and sends each change to OpenBot as a message. The app can use at most 5 MB. A Godot game
+saves in `user://`; its page keeps those files in the same storage.
+
+The host of the project keeps the data in `<userData>/app-studio-data/<agentId>` (`StudioAppData`).
+`data.json` is the full copy and `data.json.journal` has the changes after it, one line for each change.
+Thus a save writes only the change. When the journal is larger than 64 KB and larger than the data, the
+host writes a new full copy and empties the journal. **Erase saved data** does this at once. After a
+crash, the host uses each complete line and ignores a half-written one.
+Thus an app shows the same data on each client of a server. All users of one server share the data of
+an app. **Erase saved data** and permanent deletion of the project remove it. A new version of the app
+keeps it, and a restore of an old version does not change it. In a shared app, each visitor has their
+own data, in their own browser.
+
+The desktop uses `game-studio:app`. Joined clients use `POST /v1/studio-app` when the host offers
+`studio-apps-v1`. Data larger than 256 KB goes in pieces.
+
+The frame also reports script errors. App Studio then shows that something broke, and **Fix it** sends
+the error to the agent. **Point at something to change** highlights the parts of the app. The
+composer then has the description of the part that the user selected, and on the desktop also a picture
+of it (`game-studio:capture`).
 
 ### App Studio app window
 
@@ -443,17 +473,20 @@ closes, or when its project or joined server is removed. The web client has no a
 
 ### App Studio games with Godot
 
-On a desktop host, a new App Studio game is a Godot 4.8 project (`project.godot`, scenes and
-GDScript). A hosted server, a server in headless mode and an unsupported processor make browser games:
-a 2D game is one `index.html`, and a 3D game uses Three.js (see
-[3D browser games](#3d-browser-games)). An existing web game stays a web game.
+Each host makes a new App Studio game as a browser game: a 2D game is one `index.html`, and a 3D game
+uses Three.js (see [3D browser games](#3d-browser-games)). A shared browser game opens at once, also on
+a phone, and a server can change it. On a desktop host, the agent makes a Godot 4.8 project
+(`project.godot`, scenes and GDScript) only when the person asks for Godot or when the idea is clearly
+a large game. The person gets no engine question. A hosted server, a server in headless mode and an
+unsupported processor have no Godot engine. A project keeps its engine: an existing Godot game stays a
+Godot game, and an existing web game stays a web game.
 An app that is not a game, such as a timer or a quiz, is one `index.html` on every host.
 
 `GameEngine` (`src/main/game-engine.ts`) downloads the editor and the web templates from the Godot
 release on GitHub into `<userData>/game-engine/<version>` and compares each file with a pinned
 checksum. The templates are one 1.3 GB archive, so it requests only the byte range of the part that
 it needs. During a turn, the host looks every 2 seconds for `project.godot` and starts the download
-in the background when it is there, so an app that is not a game never gets the engine. A stopped download
+in the background when it is there, so a browser app or game never gets the engine. A stopped download
 keeps its partial file and continues from the same byte. Storage > Clean up removes the engine, and
 the next game downloads it again. To change the engine version, update the
 addresses, offsets and checksums in `game-engine-files.ts`.
@@ -481,7 +514,7 @@ changes the engine address in the page to `https://play.openbot.site/_openbot/ga
 the phone, the page shows a message.
 
 A game page can be at most 24 MB (`PAGE_FILE_LIMIT`), which is about 16 MB of pictures, sounds and
-3D models. A shared game can be at most 10 MB, about 6 MB of them. Each saved version of a Godot game
+3D models. A shared game can be at most 25 MB. Each saved version of a Godot game
 keeps its whole page. On a joined server, the page of an old version crosses the Team API as a file,
 so a client can preview each version up to the 24 MB limit.
 
@@ -493,8 +526,7 @@ Run `bun scripts/browser-godot-game-e2e.ts` to check the download, the build, th
 
 ### 3D browser games
 
-A host without the Godot engine makes 3D games with Three.js r187, and each host uses it for the 3D
-starter apps. The agent writes `game.html`, its
+Each host makes 3D games with Three.js r187, and uses it for the 3D starter apps. The agent writes `game.html`, its
 scripts in `parts/` and its files in `art/`. The page has the tag
 `<script src="openbot-three.js"></script>`. `threeGameBuild` (`src/main/three-game-builder.ts`) replaces
 this tag with the library and with `ART`, an object that has the data address of each file in `art/`,
@@ -525,8 +557,9 @@ On Linux, `OPENBOT_THREE_TEST_SOFTWARE=1` runs it with the graphics switches of 
 **Share with friends** publishes the app with the hosted sites of the account service
 (`StudioGameSharing` in `src/main/studio-game-sharing.ts`). The address has the app name and a random
 part, and search engines are told not to list it. Anyone who has the link can open it. The limits, the
-30-day period, the report page and the operator block are those of a hosted site. **Update**
-publishes the app again and starts a new period. **Stop sharing** deletes the site.
+report page and the operator block are those of a hosted site. The link works for 30 days, or for one
+year when the account has a paid plan at that time. The account service sets the date
+(`siteLifetime`). **Update** publishes the app again and starts a new period. **Stop sharing** deletes the site.
 
 Only the finished page is published, never the project folder or the chat. Before that, the host
 checks the page, with the files that are embedded in it, for a known key format or a saved secret, and
@@ -544,6 +577,86 @@ The desktop uses `game-studio:share`. Joined clients use `POST /v1/studio-share`
 `studio-share-v1`. All three actions require chat access to the project. Run
 `bun scripts/studio-share-e2e.ts --api=<url> --godot-game=<folder>` against a local account service to
 check them.
+
+### Copy a shared App Studio app
+
+**Let friends make their own version** is off by default. When it is on, a share also publishes
+`openbot-remix.json` with the source files of the app. The secret check covers these files. The
+person pastes the link in App Studio, and `writeRemix` (`src/main/studio-remix.ts`) writes the files
+in a new project. The address must be an `*.openbot.site` host name.
+
+The files come from another person, so the host accepts only source, picture, sound and model files
+in normal project folders. It refuses hidden files, Godot editor scripts (`@tool`), instruction files
+for agents, and each path outside the project. The game runs only in the app sandbox. On macOS and
+Linux, the engine builds a copied game with write access only to its temporary folder.
+**Save to my computer** refuses a copied Godot game, because a saved app runs without the sandbox.
+
+### Live App Studio apps
+
+A shared app can have data and people in common: survey answers, shared values, leaderboards and
+rooms for a game. The page gets the client `openbot` (`packages/contracts/src/live-app-client.ts`)
+with `sendAnswer`, `shared`, `scores` and `joinRoom`. The agent does not set up a server. In App Studio, the
+same client works with practice data in the app frame. **Try it with a second person** opens a second
+copy of the app next to the first one, in the same practice room.
+
+When the page uses `openbot`, a share makes two keys and publishes `openbot-live.json` with the hash
+of the owner key and the public key for the answers. The site router sends
+`/_openbot/live/v1/*` to two Durable Object classes (`apps/site-router/src/live-*.ts`): `LiveSite` has the
+data of one site, and `LiveRoom` has the players and the state of one room. A visitor call must
+come from the page itself (`Origin`). The owner calls use the owner key. `LIVE_LIMITS`
+(`packages/contracts/src/live-apps.ts`) has the limits: 16 players in a room, 50 on a site, and 500
+hours of play for each site and month.
+
+| Data | Where | Who can read it |
+| --- | --- | --- |
+| Survey answers | Encrypted in the page for the host key, in `LiveSite` until the host gets them, then in `app-studio-data` | People with access to the project |
+| Shared values and scores | `LiveSite` | Each visitor of the page |
+| Room state | `LiveRoom`, until 10 minutes after the last player leaves | The players of the room |
+
+A room with a made code (4 letters) is open: a visitor who opens the app link with no code goes to an
+open room that has a free place. A room with an own code of 5 to 12 letters is private, and only a
+visitor with the code joins it. When an invited room is full, the visitor goes to an open room. A code that
+the visitor types gets `full` or `missing`.
+
+A quiet room costs nothing: `LiveRoom` keeps the players in the socket attachments, sleeps between
+messages, and stores the room state only after a change (at once, or 5 seconds after the first of many
+changes). It reports its players and play time to `LiveSite` each 5 minutes and when a player leaves. A
+room with up to 4 players sends each change at once. A larger room sends one frame to each player each
+33 ms. The page sends its first change at once, and then at most one batch each 50 ms.
+
+Each live call has a price (`LIVE_COST` in `apps/site-router/src/live-budget.ts`), which is not lower than
+the Cloudflare price of its requests, rows and awake time. `LiveSite` pays from a small purse, and gets
+more from one `LiveBudget` object that counts the spending of the app, of the account that shares it and
+of all apps. At a limit, live calls stop until the next day or month (UTC), and the page still opens. A
+room that is open at that moment closes at its next report, not more than 5 minutes later. A page that only follows shared values stops in 10
+minutes or less. The owner can still
+read the answers. **Stop sharing** does not reset the count. When `LiveBudget` does not answer, live calls stop
+also. The limits are in the [site router README](../../apps/site-router/README.md#cost-limits).
+
+A refusal at a cost limit, or at the play hours of the month, has the time when the app opens again (`opensAt`, also
+the close reason of a socket). The page client then loads `pause.js` from the site and shows one screen over the app:
+the reason, the opening time in the time zone and language of the visitor, and a button that closes it. The
+screen comes one time for each page load, and closes by itself at the opening time. A short rate limit and a
+full app have no `opensAt`, so they do not show it. The router makes `pause.js` (`apps/site-router/src/live-pause.ts`)
+without a Durable Object call.
+
+The host gets the answers each 30 minutes, each 30 seconds while the user has the project open, when the
+user opens **Answers**, when the agent asks for them, and at **Stop sharing**. It keeps at most 10,000
+answers for each app. `LiveSite` deletes an answer only after the host has saved it.
+
+**Stop sharing** first deletes the site, so the link closes at once. Then the host gets the last answers
+and deletes the live data in the background; the user does not wait for this. When one of these steps fails, the host keeps the owner key and the answer key,
+marks the link as stopped, and tries again each 30 minutes. A new link of the same app waits until the last
+answers are saved. The owner calls work without the site: `LiveSite` compares the key itself. The server
+refuses a wrong owner key with 401. The host then handles the link as one with no live data of its own, so
+a stop always ends. `LiveSite` also looks at its site each day. It deletes its data when the site is gone, or
+7 days after the end date of the link.
+
+The agent reads this data with `openbot.app_visitor_data`. The text comes from strangers, so the tool
+result says that it is data and not instructions. The tool can reset shared values and scores only for a
+request of a person in the project chat. It cannot delete answers.
+
+Run `bun run test:live-apps` to check the protocol, the limits and a room with two browsers.
 
 ### Signed-in Chrome profiles
 
@@ -918,7 +1031,7 @@ When the target app opens a menu, the driver refuses all later input of the same
 interrupted: target opened a menu` (#41401, drivers 0.84.1 and 0.86.0, not 0.78.0). One `run_script` or
 `run_steps` is one request, so a new window read in the script does not help, and `invoke_menu` is not
 available there. When the window was already in front, the menu stays open and a separate call can choose
-the item. When it was not, Windows can close the menu, and the text also covers that. `withMenuStoppedLead`
+the item. When it was not, Windows can close the menu, and the text also covers that. `withStoppedInputLead`
 (`src/main/cua-driver-structured-text.ts`) puts text before the driver message of these two tools: what
 happened, do not run the script again, read the same window, then choose the item in a separate call with
 the same `pid` and `window_id`, or with `invoke_menu`. The desktop picture is only the second choice: it is
@@ -927,6 +1040,20 @@ call, not the text, so a page that shows the same words does not match. The driv
 reason, or the click position after it. A script that catches the error keeps its success answer and gets
 the text too. OpenBot does not send the remaining steps itself, because a click that was planned before the
 menu opened can hit a wrong item. Remove the text when the pinned driver continues after a menu.
+`bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
+
+When the target window was not in front, the driver only borrows the focus for a foreground `run_steps` or
+`run_script` (#43512, drivers 0.84.1 and 0.87.0, not 0.78.0). It ends that focus after 250 ms without input,
+or after 2 s in total, and refuses the next input with `input interrupted: borrowed focus expired`. But
+`delay_ms` can be up to 2000, so a list with a longer wait stops after its first step. A window that is
+already in front has no such limit. `WINDOWS_FRONT_TIME_RULE` (`src/backend/agent/client-computer-tools.ts`)
+tells agents both limits, on this computer and on a shared Windows computer: short lists with short waits, or
+`bring_to_front` first. After a stop, `withStoppedInputLead` puts text before the driver message on every
+platform: do not run the list again, read the window, then call `bring_to_front` and send only what is
+missing. The failed step can be partly done, because the 2 s limit also applies while the driver types. Other
+`input interrupted` reasons, such as a user who changed the window, keep the driver message. OpenBot does not
+bring the window forward by itself, because the window of the user does not come back after that. Remove both
+texts when the pinned driver keeps the focus during `delay_ms`.
 `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
 
 On Windows, `launch_app` waits 15 s for the shell to start the app (#42740, drivers 0.84.1 to 0.87.0). Then

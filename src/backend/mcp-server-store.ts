@@ -106,7 +106,7 @@ export class McpServerStore {
   }
 
   listEnabled(): McpServerConfig[] {
-    return this.list().filter((config) => config.enabled);
+    return this.listKept().filter((config) => config.enabled);
   }
 
   get(mcpServerId: string): McpServerConfig | null {

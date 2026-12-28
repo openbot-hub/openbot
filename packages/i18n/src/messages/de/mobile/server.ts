@@ -1743,6 +1743,8 @@ export const messages = {
   "mobile.server.planLimits.notReported": "Keine Nutzungsdaten",
   "mobile.server.planLimits.readFailed": "Nutzung nicht lesbar",
   "mobile.server.planLimits.sameAccount": "Gleiches Konto wie {name}",
+  "mobile.server.planLimits.accountsLeftOut":
+    "Andere Personen können diesen Chat öffnen, daher werden hier einige Konten nicht angezeigt. „Tariflimits“ über der Agentenliste zeigt alle Konten, die du sehen kannst.",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "Limit",
   "mobile.server.planLimits.window.weekly": "Wöchentlich",

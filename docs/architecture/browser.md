@@ -104,6 +104,14 @@ and hashes the archive; OpenBot never extracts it. Remote support is additive th
 MP4 attachments use the MP3 and MOV contract with `video/mp4`. Remote support is additive through
 the `mp4-attachments` capability, because a host with only `media-attachments` refuses MP4.
 
+A video of a joined server loads only when the user presses Play. Before that, the desktop app and the
+web client show a poster: `GET /v1/attachments/:id/preview?poster=1` gives a JPEG of the first frame,
+with a long side of at most 768 px. The host makes it on the first request (`src/main/video-poster.ts`)
+in a hidden, sandboxed window that can load only that file, one video at a time, and keeps it with the
+picture copies in `attachment-previews/`. The route needs `attachment-preview-v1`. It has no
+capability name of its own, because the protocol 10 host list is full: an older host answers 415 for a
+video, as it does for a video that the host cannot decode, and the client then shows no poster.
+
 SVG attachments are stored as `image/svg+xml` with `kind: "file"` and `previewKind: "image"`. The
 type comes from the file extension. Providers take only raster image blocks, so delivery sends the
 path as a mention and the agent reads the SVG text. The attachment schemes serve SVG with a `sandbox`

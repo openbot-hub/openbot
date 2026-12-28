@@ -398,18 +398,25 @@ export class ConversationWriter {
   ): ConversationMessage[] {
     const stored = withStoredIds(this.#core.connection, threadId, written);
     const kept = new Set(withoutDeletedMessages(this.#core.connection, threadId, stored));
-    const messages = written.filter((_message, index) => stored[index] && kept.has(stored[index]));
+    const messages: ConversationMessage[] = [];
+    const unknownStoredIds: string[] = [];
+    for (let index = 0; index < written.length; index += 1) {
+      const message = written[index];
+      const storedMessage = stored[index];
+      if (!message || !storedMessage || !kept.has(storedMessage)) continue;
+      messages.push(message);
+      if (!known.has(message.id)) unknownStoredIds.push(storedMessage.id);
+    }
     if (messages.length === 0) return [];
-    const unknown = messages.filter((message) => !known.has(message.id));
     const fetched = new Map<string, ConversationMessage | null>();
-    if (unknown.length > 0)
+    if (unknownStoredIds.length > 0)
       for (const row of databaseRows(
-        this.#core.connection
-          .prepare(
+        this.#core
+          .statement(
             `SELECT message_id, message_json FROM projection_thread_messages
-             WHERE thread_id = ? AND message_id IN (${unknown.map(() => "?").join(", ")})`,
+             WHERE thread_id = ? AND message_id IN (SELECT value FROM json_each(?))`,
           )
-          .all(threadId, ...withStoredIds(this.#core.connection, threadId, unknown).map((message) => message.id)),
+          .all(threadId, JSON.stringify(unknownStoredIds)),
       ))
         fetched.set(
           shortMessageId(requiredStringColumn(row, "message_id")),
@@ -418,8 +425,8 @@ export class ConversationWriter {
     return messages.filter((message) => {
       const existing = known.get(message.id) ?? fetched.get(message.id);
       if (!existing) return true;
-      return !isDeepStrictEqual(
-        JSON.parse(JSON.stringify(withoutQueuePositions(mergeLiveMessage(existing, message)))),
+      return !sameJsonNormalized(
+        withoutQueuePositions(mergeLiveMessage(existing, message)),
         withoutQueuePositions(existing),
       );
     });
@@ -917,6 +924,45 @@ export function mergeImportedMessage(
     ...(imageGeneration ? { imageGeneration } : {}),
     ...keptUnsavedImage(existing, imported, imageGeneration),
   };
+}
+
+function isOmittedJsonValue(value: unknown): boolean {
+  return value === undefined || typeof value === "function" || typeof value === "symbol";
+}
+
+function hasToJson(value: DynamicRecord | readonly unknown[]): boolean {
+  return "toJSON" in value && typeof value.toJSON === "function";
+}
+
+function sameJsonNormalized(live: unknown, stored: unknown): boolean {
+  if (typeof live === "number") {
+    if (!Number.isFinite(live)) return stored === null;
+    return Object.is(live === 0 ? 0 : live, stored);
+  }
+  if (typeof live === "string" || typeof live === "boolean" || live === null) return live === stored;
+  if (Array.isArray(live)) {
+    if (hasToJson(live)) return isDeepStrictEqual(JSON.parse(JSON.stringify(live)), stored);
+    if (!Array.isArray(stored) || live.length !== stored.length) return false;
+    for (let index = 0; index < live.length; index += 1) {
+      const item = live[index];
+      if (isOmittedJsonValue(item)) {
+        if (stored[index] !== null) return false;
+      } else if (!sameJsonNormalized(item, stored[index])) return false;
+    }
+    return true;
+  }
+  if (!isDynamicRecord(live)) return false;
+  if (hasToJson(live)) return isDeepStrictEqual(JSON.parse(JSON.stringify(live)), stored);
+  if (!isDynamicRecord(stored)) return false;
+  if (Object.getPrototypeOf(stored) !== Object.prototype) return false;
+  let liveCount = 0;
+  for (const key of Object.keys(live)) {
+    const value = live[key];
+    if (isOmittedJsonValue(value)) continue;
+    if (!Object.hasOwn(stored, key) || !sameJsonNormalized(value, stored[key])) return false;
+    liveCount += 1;
+  }
+  return liveCount === Object.keys(stored).length;
 }
 
 export function mergeLiveMessage(existing: ConversationMessage, updated: ConversationMessage): ConversationMessage {

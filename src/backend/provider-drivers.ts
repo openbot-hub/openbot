@@ -121,6 +121,7 @@ import type {
 import { readMistralUsage } from "./mistral-usage";
 import { MuseAgentClient } from "./muse-client";
 import { acceptsConnections, isPublicAddress } from "./network-address";
+import { OPENCODE_ACCOUNT_MODELS_PLUGIN } from "./opencode-account-models-plugin";
 import {
   openCodeAgentDefaultsEnv,
   openCodeUserConfigFiles,
@@ -1196,6 +1197,11 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
               openCodeGoKey(context),
               {
                 goKey: savedGoKeyPlugin(cli, context),
+                accountModels: writeOpenCodePlugin(
+                  OPENCODE_ACCOUNT_MODELS_PLUGIN,
+                  context.providerStateDirectory,
+                  cli.version,
+                ),
                 nulText: writeOpenCodePlugin(OPENCODE_NUL_TEXT_PLUGIN, context.providerStateDirectory, cli.version),
               },
             ),
@@ -1613,7 +1619,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
     },
     signOut: { argv: COPILOT_ARGV, env: () => ({ ...COPILOT_ENV }), timeoutMs: 30_000, acpLogout: true },
     signInFiles: () => [join(copilotHomeDirectory(), "config.json")],
-    catalog: { relistWhileRunning: true },
+    catalog: { modelFields: steeringFields, relistWhileRunning: true },
     resolveCli: resolveCopilotCli,
     createClient: (cli, timeout, context, confinement) =>
       new AcpAgentClient(cli, timeout, {
@@ -1629,6 +1635,8 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
             }
           : {}),
         extraEnv: () => ({ ...context.agentEnvironment?.(), ...(confinement ? COPILOT_CONFINED_ENV : {}) }),
+        steer: steerAcpSession,
+        steers: acpSessionSteers,
         signInMessage: sourceText("error.provider.copilotSignIn"),
         noModelsWhenSignedOut: true,
         history: context.history?.("copilot"),

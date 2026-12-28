@@ -89,6 +89,7 @@ export interface BrowserHostTab {
   unseenSince?: number | undefined;
   lastToolChat?: { threadId: string; at: number } | undefined;
   activeToolTurns?: Map<string, string>;
+  frameHoldUntil?: number | undefined;
   personPressedAt?: number | undefined;
   takeoverInputAt?: number;
   takeoverStartPage?: string;

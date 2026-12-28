@@ -33,7 +33,6 @@ import {
   withoutWorkflowBuilder,
 } from "@openbot/contracts/ipc";
 import { parseJsonValue } from "@openbot/contracts/json-value";
-import { MCP_LINK_CHECK_CAPABILITY } from "@openbot/contracts/openbot-mcp";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { ACP_REGISTRY_CAPABILITY } from "@openbot/contracts/team-protocol/acp-registry-v1";
@@ -519,6 +518,7 @@ import { STORAGE_DISK_CAPABILITY } from "@openbot/contracts/team-protocol/storag
 import { STORAGE_SHARED_CAPABILITY } from "@openbot/contracts/team-protocol/storage-shared-v1";
 import { STORAGE_USER_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/storage-user-files-v1";
 import { STORAGE_WORKFLOW_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/storage-workflow-files-v1";
+import { STUDIO_APPS_CAPABILITY } from "@openbot/contracts/team-protocol/studio-apps-v1";
 import { STUDIO_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/studio-history-v1";
 import { STUDIO_SHARE_CAPABILITY } from "@openbot/contracts/team-protocol/studio-share-v1";
 import {
@@ -868,6 +868,7 @@ import { routeSkillsAdmin } from "./team-api/route-skills-admin";
 import { routeSpokenMessage } from "./team-api/route-spoken-message";
 import { routeSpreadsheetCells } from "./team-api/route-spreadsheet-cells";
 import { routeStorage } from "./team-api/route-storage";
+import { routeStudioApp } from "./team-api/route-studio-app";
 import { routeStudioHistory } from "./team-api/route-studio-history";
 import { routeStudioShare } from "./team-api/route-studio-share";
 import { routeT3Code } from "./team-api/route-t3-code";
@@ -2236,6 +2237,7 @@ export class TeamApiServer {
       if ((await routeAgentMemoryArchive(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeStudioHistory(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeStudioShare(context, this.#options.agents, hidden)) === "handled") return;
+      if ((await routeStudioApp(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeWorkspaceDirectory(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeWorkspacePathFind(context, this.#options.agents, hidden)) === "handled") return;
       if (
@@ -2514,7 +2516,12 @@ export class TeamApiServer {
       clientHidden ?? clientHiddenAgentIds(this.#options.agents.listAgents(), protocol, capabilities),
     );
     for (const id of blocked) hidden.add(id);
-    const visible = protocol === 1 ? legacyProviderView(value, hidden) : hiddenAgentView(value, hidden, protocol);
+    const visible =
+      protocol === 1
+        ? legacyProviderView(value, hidden)
+        : protocol === 8 && hidden.size === 0
+          ? value
+          : hiddenAgentView(value, hidden, protocol);
     return noticeTurnsForPeer(withPeerReasoningEfforts(visible, teamPeerReasoningEfforts(capabilities)), capabilities);
   }
 
@@ -4130,7 +4137,14 @@ export class TeamApiServer {
     if (!changes.length) return;
     for (const change of changes) {
       if (change === "all") this.#sync.changedAll();
-      else {
+      else if (change === CHANNEL_WAITS_SYNC_CHANGE) {
+        if (this.#eventClients.size === 0) continue;
+        const queuedChannels = this.#options.channels?.store.channelIdsWithTaskInState(["queued"]) ?? [];
+        for (const channelId of queuedChannels) {
+          this.#sync.changed(`${CHANNEL_PAGE_META_SYNC_COLLECTION.name}:${channelId}`);
+          this.#sync.changedLog(`${CHANNEL_MESSAGES_SYNC_LOG.name}:${channelId}`);
+        }
+      } else {
         this.#sync.changed(change.name, change.keys);
         if (change.log) this.#sync.changedLog(change.log);
       }
@@ -4333,8 +4347,7 @@ export class TeamApiServer {
           return this.#options.mcpServers !== undefined && this.#options.mcpSignIns !== undefined;
         if (capability === MCP_MEMBER_ACCESS_CAPABILITY)
           return this.#options.mcpServers !== undefined && this.#options.mcpServerOwners !== undefined;
-        if (capability === OPENBOT_MCP_CAPABILITY || capability === MCP_LINK_CHECK_CAPABILITY)
-          return this.#options.openbotMcp !== undefined;
+        if (capability === OPENBOT_MCP_CAPABILITY) return this.#options.openbotMcp !== undefined;
         if (capability === MCP_ACCESS_CAPABILITY || capability === GITHUB_AGENT_ACCESS_CAPABILITY)
           return this.#options.mcpServers !== undefined && this.#options.mcpAccess !== undefined;
         if (capability === MCP_SIGN_IN_APP_CAPABILITY)
@@ -4440,6 +4453,8 @@ export class TeamApiServer {
         if (capability === AGENT_THREAD_REQUESTS_EVENTS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === STUDIO_HISTORY_CAPABILITY)
           return !!this.#options.agents.studioHistory && this.#options.admin?.appStudio?.get().enabled !== false;
+        if (capability === STUDIO_APPS_CAPABILITY)
+          return !!this.#options.agents.studioApp && this.#options.admin?.appStudio?.get().enabled !== false;
         if (capability === STUDIO_SHARE_CAPABILITY)
           return !!this.#options.agents.studioShare && this.#options.admin?.appStudio?.get().enabled !== false;
         if (capability === AGENT_THREADS_CAPABILITY) return this.#options.agentTasks !== undefined;

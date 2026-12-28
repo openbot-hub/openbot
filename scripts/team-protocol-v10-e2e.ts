@@ -396,6 +396,14 @@ try {
           return sharedGames.has(agent.id) ? SHARED_GAME : { kind: "private" };
         }),
       removeAgent: (agentId) => Effect.sync(() => void sharedGames.delete(agentId)),
+      allowsRemix: () => false,
+      allowRemix: () => Effect.void,
+      isCopied: () => false,
+      markCopied: () => Effect.void,
+      copy: () => Effect.succeed({ kind: "not-copied", problem: "failed" }),
+      collectAnswers: () => Effect.succeed(true),
+      liveData: () => Effect.succeed(null),
+      resetLiveData: () => Effect.succeed(false),
     },
   });
   const identity = await runCauseEffect(team.configure("E2E Host", OWNER.username, OWNER.password));

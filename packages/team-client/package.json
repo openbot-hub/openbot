@@ -79,7 +79,8 @@
     "./email-decoding": "./src/email-decoding.ts",
     "./email-host-calls": "./src/email-host-calls.ts",
     "./email-senders": "./src/email-senders.ts",
-    "./email-server-draft": "./src/email-server-draft.ts"
+    "./email-server-draft": "./src/email-server-draft.ts",
+    "./email-tag-order": "./src/email-tag-order.ts"
   },
   "scripts": {
     "typecheck": "bun ../../scripts/type-checker.ts --noEmit -p tsconfig.json"

@@ -2080,6 +2080,11 @@ textarea {
   mask-composite: intersect;
 }
 
+:root[data-openbot-draws-on-cpu] .sidebar .agent-list:is(.scroll-fade-top, .scroll-fade-bottom) {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
 .sidebar .agent-list.scroll-fade-top {
   --agent-list-fade-top: linear-gradient(
     to bottom,

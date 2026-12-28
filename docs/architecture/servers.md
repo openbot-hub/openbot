@@ -16,7 +16,7 @@ and a yield between pages, because `DatabaseSync` and the walk run on the main t
 cached for 60 seconds per scope, a scan in progress is shared, and a delete, clear or agent delete
 drops the cache. Lists stop at `STORAGE_LIMITS` and set `truncated`; the breakdown still counts
 every byte. App Studio apps have their own group in Storage and in the Library. The size of an app
-includes its saved versions in `app-studio-history`. The game engine counts as a runtime, and
+includes its saved versions in `app-studio-history` and its data in `app-studio-data`. The game engine counts as a runtime, and
 Storage > Clean up removes it on this computer.
 
 A delete does not change the schema. `MailboxStore.deleteStoredFile` sets `deletedAt` on the stored

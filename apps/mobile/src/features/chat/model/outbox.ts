@@ -30,6 +30,7 @@ export interface OutboxMessage {
   state: OutboxState;
   messageId: string | null;
   sentAt?: string;
+  queue?: "waiting" | "left";
   error: string | null;
   returned: boolean;
   stopped: boolean;

@@ -248,6 +248,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "Dane są dłuższe niż {limit} znaków.",
   "error.agent.automationRateLimited":
     "Lokalne skrypty uruchomiły rutyny tego agenta {limit} razy w ciągu ostatniej godziny. Spróbuj ponownie później.",
+  "error.agent.workspaceOnlyNeedsMac":
+    "U tego dostawcy tryb „Tylko obszar roboczy” działa wyłącznie w macOS. W ustawieniach agenta wybierz „Najpierw pytaj” lub „Pełny dostęp”.",
   "error.agent.workspaceOnlyMacOnly":
     "Tryb „Tylko obszar roboczy” jest dla tego dostawcy dostępny wyłącznie w macOS. Wybierz pełny dostęp w ustawieniach agenta.",
   "error.agent.lowMemory":

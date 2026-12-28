@@ -18,6 +18,8 @@ export const messages = {
   "account.usage.poolOn": "Havuz açık",
   "account.usage.poolOff": "Havuz kapalı",
   "account.usage.sameAccount": "{name} ile aynı hesap",
+  "account.usage.accountsLeftOut":
+    "Bu sohbeti başka kişiler de açabilir, bu yüzden bazı hesaplar burada gösterilmiyor. Ana pencerenin kenarındaki kullanım halkaları görebildiğin tüm hesapları gösterir.",
   "account.usage.session": "Oturum",
   "account.usage.windowLeft": "Kalan · {window}",
   "account.usage.resetsIn": "Sıfırlamaya",

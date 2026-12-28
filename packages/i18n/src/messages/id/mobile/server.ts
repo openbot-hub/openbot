@@ -2104,6 +2104,8 @@ export const messages = {
   "mobile.server.planLimits.notReported": "Tidak ada data penggunaan",
   "mobile.server.planLimits.readFailed": "Gagal membaca penggunaan",
   "mobile.server.planLimits.sameAccount": "Akun sama dengan {name}",
+  "mobile.server.planLimits.accountsLeftOut":
+    "Orang lain dapat membuka obrolan ini, jadi beberapa akun tidak ditampilkan di sini. “Batas paket” di atas daftar agen menampilkan semua akun yang dapat Anda lihat.",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "Batas",
   "mobile.server.planLimits.window.weekly": "Mingguan",

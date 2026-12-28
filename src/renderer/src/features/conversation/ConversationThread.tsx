@@ -47,7 +47,7 @@ import { composerUploadFiles } from "./stores/attachment-upload-store";
 import { withQuestionContext } from "./stores/scroll-store";
 import { createThreadQuestionCard } from "./ThreadQuestionCard";
 import { linesUntilTrace } from "./turn-step-lines";
-import { createTurnSteps } from "./turn-steps";
+import { createTurnAnswers, createTurnSteps, sameList } from "./turn-steps";
 import { createTurnStreamHold } from "./turn-stream-hold";
 import { useTurnTrace } from "./turn-trace";
 import { useThreadUsageReadingCard } from "./UsageReadingChatCard";
@@ -139,15 +139,18 @@ export function ConversationThread() {
   const streamHeld = createTurnStreamHold(() => props.threads?.open?.activeTurnId);
   const showAcpNotes = useShowAcpNotes();
   const threadProvider = () => props.threads?.open?.model?.provider ?? props.agent?.provider;
-  const shownMessages = createMemo(() =>
-    withQuestionContext(
-      props.responseStyle === "natural"
-        ? naturalThreadRows(messages, threadProvider(), streamHeld, showAcpNotes())
-        : classicThreadRows(messages, threadProvider()),
-      messages,
-      answeredPrompt.untilRecorded()?.turnId,
-      (thinking) => questionContextRows(thinking, threadProvider()),
-    ),
+  const answerTexts = createTurnAnswers(() => messages);
+  const shownMessages = createMemo(
+    () =>
+      withQuestionContext(
+        props.responseStyle === "natural"
+          ? naturalThreadRows(messages, threadProvider(), streamHeld, showAcpNotes(), false, answerTexts)
+          : classicThreadRows(messages, threadProvider(), false, answerTexts),
+        messages,
+        answeredPrompt.untilRecorded()?.turnId,
+        (thinking) => questionContextRows(thinking, threadProvider()),
+      ),
+    { equals: sameList },
   );
   const placedPages = createPlacedPages(
     shownMessages,

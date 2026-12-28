@@ -1,3 +1,4 @@
+import { TEAM_API_ROUTES } from "../team-api-routes";
 import { type AdminDecoder, adminRoute, type OptionalRouteCodec } from "./admin-wire";
 import { teamRoutePathname } from "./route-pathname";
 
@@ -13,6 +14,16 @@ export const ATTACHMENT_PREVIEW_SOURCE_TYPES: ReadonlySet<string> = new Set(["im
 
 export function isAttachmentPreviewRoute(path: string): boolean {
   return /^\/v1\/attachments\/[^/]+\/preview$/u.test(teamRoutePathname(path));
+}
+
+const POSTER_QUERY = "poster";
+
+export function attachmentPosterPath(attachmentId: string): string {
+  return `${TEAM_API_ROUTES.attachmentPreview(attachmentId)}?${POSTER_QUERY}=1`;
+}
+
+export function asksForAttachmentPoster(search: URLSearchParams): boolean {
+  return search.get(POSTER_QUERY) === "1";
 }
 
 const noBody: AdminDecoder = (value) => {

@@ -33,6 +33,7 @@ import { createDragScrollStep } from "../../components/createDragScroll";
 import { createMenuSearch } from "../../components/createMenuSearch";
 import { createScrollFades } from "../../components/createScrollFades";
 import type { ComposerAgent } from "../../data";
+import { documentFocused } from "../../document-focus";
 import {
   createMotion,
   GooFilter,
@@ -389,7 +390,8 @@ export function AgentDock(props: AgentDockProps) {
   const [dragging, setDragging] = createSignal(false);
   const [pointerOn, setPointerOn] = createSignal(false);
   const windowMotion = useAmbientMotion();
-  const ambientMotion = () => windowMotion() && (pointerOn() || dragging() || state.open !== null);
+  const ambientMotion = () =>
+    windowMotion() && (pointerOn() || dragging() || (state.open !== null && documentFocused()));
   const seatMotion = new Map<string, { y: Spring; scale: Spring; revealTimer?: number }>();
 
   function seatSprings(id: string, y = PANEL_HEIGHT / 2) {

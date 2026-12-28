@@ -18,6 +18,8 @@ export const messages = {
   "account.usage.poolOn": "Пул включён",
   "account.usage.poolOff": "Пул выключен",
   "account.usage.sameAccount": "Тот же аккаунт, что и {name}",
+  "account.usage.accountsLeftOut":
+    "Этот чат могут открыть другие люди, поэтому некоторые аккаунты здесь не показаны. Кольца расхода у края главного окна показывают все аккаунты, которые вам видны.",
   "account.usage.session": "Сеанс",
   "account.usage.windowLeft": "Остаток · {window}",
   "account.usage.resetsIn": "Сброс через",

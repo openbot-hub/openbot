@@ -534,8 +534,8 @@ a released peer refuses a longer list with `protocol_error`, so parts of one fea
 together share one name: `work-recovery-v1` covers the failure hold and the pause event of a routine,
 the silent turns, the retry of a sign-in failure and `askedAt` of the attention queue. A name that only
 one side reads goes one way: the host does not send `TEAM_CLIENT_ONLY_CAPABILITIES`
-(`sync-only-reload-v1`, `gemini-live-voice-early-answers-v1`), and a client does not send
-`TEAM_HOST_ONLY_CAPABILITIES` (`outlook-mcp-v1`, `agent-auto-continue-v1`). Only the web client sends
+(`sync-only-reload-v1`, `gemini-live-voice-early-answers-v1`, `mcp-link-check-v1`), and a client does not send
+`TEAM_HOST_ONLY_CAPABILITIES` (`outlook-mcp-v1`, `agent-auto-continue-v1`, `studio-apps-v1`). Only the web client sends
 `sync-only-reload-v1`; each client sends the other client-only names.
 Put a released name in one of these sets only when no release in the support window reads it on the
 other side. A host ignores an unknown name in `absent` and refuses a malformed list with `protocol_error`. `/v1/compatibility` answers above the protocol

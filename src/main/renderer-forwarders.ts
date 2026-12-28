@@ -209,7 +209,9 @@ export function createRendererForwarders({
     if (event.type === "browser-changed" && serverId !== LOCAL_SERVER_ID) {
       forwardBrowserDisplayState(serverId, { tabs: event.tabs, activeTabId: event.activeTabId });
     }
-    void notifyAgentEvent(serverId, event).catch(() => undefined);
+    if (event.type !== "conversation-delta" && event.type !== "turn-progress") {
+      void notifyAgentEvent(serverId, event).catch(() => undefined);
+    }
     if (event.type === "channels-changed") refreshChannels(serverId);
   }
 
@@ -1027,7 +1029,9 @@ export function createRendererForwarders({
   }
 
   function notifyAgentMessage(serverId: string, event: AgentEvent, summary: string): void {
-    void notifyAgentEvent(serverId, event, summary).catch(() => undefined);
+    if (event.type !== "conversation-delta" && event.type !== "turn-progress") {
+      void notifyAgentEvent(serverId, event, summary).catch(() => undefined);
+    }
   }
 
   return {

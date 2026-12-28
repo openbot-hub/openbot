@@ -93,6 +93,7 @@ import {
 import {
   BACKGROUND_WAKE_NOTE,
   CONTINUED_REQUEST_NOTE,
+  DECLINED_ACTION_NOTE,
   geminiCommandSteerNote,
   isTurnContextBlock,
   REPEATED_REQUEST_NOTE,
@@ -115,6 +116,7 @@ import {
   ROUTINE_NO_UPDATE_TOOL,
   ROUTINE_REPORT_FAILURE_TOOL,
 } from "./agent/routine-quiet-runs";
+import { SessionSubagents } from "./agent/session-subagents";
 import {
   endSubagentTurn,
   newSubagentState,
@@ -151,6 +153,7 @@ import {
 } from "./agent-client";
 import { CLOSE_WAIT_TOOL } from "./agent-waits/agent-waits";
 import { type AgentCliInfo, cliPathEnvironment } from "./cli";
+import type { AcpSessionWork } from "./copilot-session-events";
 import { runCauseEffect } from "./effect-boundary";
 import { encodedAfterProvider, providerModelValueAfterProvider } from "./encoded-model-id";
 import { IdleThreadPool } from "./idle-thread-pool";
@@ -389,6 +392,10 @@ const ACP_OWN_REPLY_WAIT_MS = 30_000;
 
 const ACP_OWN_REPLY_SETTLE_MS = 3_000;
 
+const ACP_REPLY_IDLE_SETTLE_MS = 250;
+
+const ACP_DECLINE_CONTINUES = 5;
+
 const ACP_OWN_REPLY_QUIET_MS = 2 * 60_000;
 
 const ACP_LATE_REPLY_TEXT_MS = 1_000;
@@ -540,6 +547,7 @@ interface AcpTurn {
   commandReplyPending: boolean;
   openPrompt: AcpOpenPrompt | null;
   replyEnd: symbol | null;
+  declined: boolean;
   answeredTextLength: number;
   lastResponse: { start: number; end: number; background: boolean };
   backgroundEnded: boolean;
@@ -624,6 +632,10 @@ interface AcpThread {
   openPrompts: number;
   promptsOutlivingTurn: number;
   outlivingPrompt: Deferred.Deferred<void> | null;
+  promptHeldSince: number;
+  replyIdle: symbol | null;
+  subagents: SessionSubagents;
+  toolIdentities: Map<string, { title: string } | { kind: "search" }>;
   responseEndedAt: number | null;
   transport: AcpConnection | null;
   computerUseProcess: boolean;
@@ -955,6 +967,22 @@ export interface AcpProviderOptions {
   carriedSessionId?(sessionId: string): Effect.Effect<string | null, ProviderClientOperationError>;
 }
 
+function identifiedUpdate(thread: AcpThread, update: SessionUpdate): SessionUpdate {
+  if (update.sessionUpdate !== "tool_call" && update.sessionUpdate !== "tool_call_update") return update;
+  const identity = thread.toolIdentities.get(update.toolCallId);
+  if (!identity) return update;
+  if (update.status === "completed" || update.status === "failed") thread.toolIdentities.delete(update.toolCallId);
+  return { ...update, ...identity };
+}
+
+function waitsForAnswer(turn: AcpTurn): boolean {
+  return !turn.stopped && !turn.completing && (turn.waitingOnUser > 0 || turn.openbotToolCalls > 0);
+}
+
+function continuesAfterDecline(turn: AcpTurn, response: PromptResponse): boolean {
+  return turn.declined && !turn.stopped && turn.stallCancel === null && response.stopReason === "end_turn";
+}
+
 function turnEnded(thread: AcpThread, turn: AcpTurn): boolean {
   return thread.activeTurn !== turn || turn.completing || turn.stopped;
 }
@@ -1018,7 +1046,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       this.#loadsSessions &&
       (thread.transport !== null || this.#closesSessions) &&
       thread.backgroundUntil === 0 &&
-      thread.workHold === null,
+      thread.workHold === null &&
+      !this.#keepsHeldPrompt(thread),
     snapshot: ({
       cwd,
       developerInstructions,
@@ -1610,7 +1639,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   backgroundWorkThreads(): string[] {
     return [...this.#threads.ids()].filter((id) => {
       const thread = this.#threads.get(id);
-      return thread && (thread.workHold || this.#heldByBackgroundSubagent(thread) || this.#watchesBackground(thread));
+      return (
+        thread &&
+        (thread.workHold ||
+          this.#keepsHeldPrompt(thread) ||
+          this.#heldByBackgroundSubagent(thread) ||
+          this.#watchesBackground(thread))
+      );
     });
   }
 
@@ -1655,6 +1690,16 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (!thread || thread.relayed.byName.size === 0) return undefined;
     return thread.relayed.byName.get(acpMcpServerName(config, thread.relayed.own, this.#flavor.mcpServerName));
   }
+
+  readonly stopBackgroundWork = Effect.fn("AcpAgentClient.stopBackgroundWork")(function* (
+    this: AcpAgentClient,
+    sessionId: string,
+  ): Effect.fn.Return<void, ProviderClientOperationError> {
+    const thread = this.#threads.get(sessionId);
+    if (!thread || thread.activeTurn || this.#openingTurns.has(sessionId) || !this.#holdsPrompt(thread)) return;
+    if (!this.#closesSessions || !this.#loadsSessions) return yield* this.#cancelSession(thread);
+    yield* this.#threads.releaseNow(thread);
+  });
 
   readonly releaseThread = Effect.fn("AcpAgentClient.releaseThread")(function* (
     this: AcpAgentClient,
@@ -1727,6 +1772,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     thread: AcpThread,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     this.#markSessionClosed(thread.id);
+    this.#showCommandWait(thread, false);
     this.#mcpStarted(thread);
     this.#noteIdleStop(thread);
     this.#stopThreadSubagents(thread.id);
@@ -3319,6 +3365,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               openPrompts: 0,
               promptsOutlivingTurn: 0,
               outlivingPrompt: null,
+              promptHeldSince: 0,
+              replyIdle: null,
+              subagents: new SessionSubagents(this.#subagents, id),
+              toolIdentities: new Map(),
               responseEndedAt: null,
               transport: sessionTransport,
               computerUseProcess: this.#handsOffComputerUse(usable, handoff.servers),
@@ -4158,6 +4208,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       commandReplyPending: false,
       openPrompt: null,
       replyEnd: null,
+      declined: false,
       answeredTextLength: 0,
       lastResponse: { start: 0, end: 0, background: false },
       backgroundEnded: false,
@@ -4309,6 +4360,15 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       while (providerResult(yield* Effect.result(this.#leaveOutFailedMcpServer(thread, turn, response, params))))
         response = providerResult(yield* send());
       if (thread.activeTurn !== turn || turn.completing) return;
+      for (let left = ACP_DECLINE_CONTINUES; left > 0 && continuesAfterDecline(turn, response); left -= 1) {
+        turn.declined = false;
+        promptedAgain = true;
+        this.#reportPromptUsage(thread, turn, response);
+        response = providerResult(
+          yield* this.#sendPrompt(thread, turn, [{ type: "text", text: DECLINED_ACTION_NOTE }], params),
+        );
+        if (thread.activeTurn !== turn || turn.completing) return;
+      }
       if (
         turn.stallCancel !== null &&
         !turn.stopped &&
@@ -4689,7 +4749,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       (answeredFirst && !this.#promptAnswered) ||
       [...this.#startingThreads.keys()].some((id) => !whileOpening || id !== threadId) ||
       [...this.#openingTurns.keys()].some((id) => id !== threadId) ||
-      [...this.#threads.ids()].some((id) => id !== threadId && this.#threads.get(id)?.activeTurn)
+      [...this.#threads.ids()].some((id) => {
+        const thread = id === threadId ? undefined : this.#threads.get(id);
+        return thread !== undefined && (thread.activeTurn !== null || this.#holdsPrompt(thread));
+      })
     );
   }
 
@@ -4899,10 +4962,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     if (messageId !== null) turn.unreadSteers.set(messageId, false);
     const openReplyId = openReplyMessageId(turn);
+    const replyWasIdle = thread.replyIdle !== null;
+    thread.replyIdle = null;
     const sent = yield* Effect.exit(
       steer(this.#sessionConnection(thread), { sessionId: thread.id, messageId, blocks }),
     );
     if (Exit.isFailure(sent)) {
+      if (replyWasIdle && thread.replyIdle === null) this.#endReplyWhenIdle(thread);
       if (messageId !== null) turn.unreadSteers.delete(messageId);
       return yield* Effect.failCause(sent.cause);
     }
@@ -4992,6 +5058,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       turn.lastPrompt = answered;
       turn.openPrompt = open;
       turn.replyEnd = null;
+      thread.replyIdle = null;
       thread.responseEndedAt = null;
       thread.bookedTotals ??= this.options.storedSessionTotals?.(thread.id) ?? null;
       const answer = providerCall(() =>
@@ -5033,6 +5100,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
 
   #settleLatePrompt(thread: AcpThread, failure: unknown): void {
     if (this.#threads.get(thread.id) !== thread) return;
+    if (this.#flavor.sessionWork) {
+      this.#heldPromptEnded(thread);
+      return;
+    }
     const active = thread.activeTurn;
     if (active) {
       if (!active.awaitingCommands || active.ownReply === "none") return;
@@ -5054,12 +5125,79 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const settle = Effect.sync(() => {
       const open = turn.openPrompt;
       if (turn.replyEnd !== end || open === null || !this.#onlyCommandsHoldPrompt(thread, turn)) return;
-      open.outlivesTurn = true;
-      thread.promptsOutlivingTurn += 1;
-      thread.outlivingPrompt = open.answered;
-      Deferred.doneUnsafe(open.replied, Exit.void);
+      this.#letPromptOutliveTurn(thread, open);
     });
     Effect.runFork(Effect.sleep(ACP_OWN_REPLY_SETTLE_MS).pipe(Effect.andThen(settle), Effect.forkIn(this.#scope)));
+  }
+
+  #letPromptOutliveTurn(thread: AcpThread, open: AcpOpenPrompt): void {
+    open.outlivesTurn = true;
+    thread.promptsOutlivingTurn += 1;
+    thread.promptHeldSince = Date.now();
+    thread.outlivingPrompt = open.answered;
+    Deferred.doneUnsafe(open.replied, Exit.void);
+    if (this.#flavor.sessionWork)
+      Effect.runFork(this.#releaseAfterHeldPrompt(thread, open).pipe(Effect.forkIn(this.#scope)));
+  }
+
+  readonly #releaseAfterHeldPrompt = Effect.fn("AcpAgentClient.releaseAfterHeldPrompt")(function* (
+    this: AcpAgentClient,
+    thread: AcpThread,
+    open: AcpOpenPrompt,
+  ) {
+    const answered = yield* Deferred.await(open.answered).pipe(
+      Effect.timeoutOption(ACP_WORK_HOLD_MAX_MS + ACP_REPLY_IDLE_SETTLE_MS),
+    );
+    if (Option.isSome(answered) || this.#threads.get(thread.id) !== thread || thread.activeTurn) return;
+    yield* this.#threads.markIdle(thread);
+  });
+
+  #holdsPrompt(thread: AcpThread): boolean {
+    return this.#flavor.sessionWork !== undefined && thread.promptsOutlivingTurn > 0;
+  }
+
+  #keepsHeldPrompt(thread: AcpThread): boolean {
+    return this.#holdsPrompt(thread) && Date.now() - thread.promptHeldSince < ACP_WORK_HOLD_MAX_MS;
+  }
+
+  #heldPromptEnded(thread: AcpThread): void {
+    if (thread.openPrompts > 0) return;
+    this.#stopThreadSubagents(thread.id);
+    if (thread.activeTurn) {
+      if (thread.activeTurn.unprompted && thread.replyIdle === null) this.#endReplyWhenIdle(thread);
+      return;
+    }
+    this.#showCommandWait(thread, false);
+    Effect.runFork(this.#threads.markIdle(thread).pipe(Effect.ignore, Effect.forkIn(this.#scope)));
+  }
+
+  #endReplyWhenIdle(thread: AcpThread): void {
+    const idle = Symbol("reply idle");
+    thread.replyIdle = idle;
+    const settle = Effect.gen({ self: this }, function* () {
+      do yield* Effect.sleep(ACP_REPLY_IDLE_SETTLE_MS);
+      while (thread.replyIdle === idle && thread.activeTurn && waitsForAnswer(thread.activeTurn));
+      const turn = thread.activeTurn;
+      if (thread.replyIdle !== idle || !turn || turnEnded(thread, turn) || turn.stallCancel !== null) return;
+      if (turn.unprompted)
+        return yield* this.#completeTurn(
+          thread,
+          turn,
+          turn.providerError === null ? "completed" : "failed",
+          turn.providerError,
+        );
+      const open = turn.openPrompt;
+      if (open && !Deferred.isDoneUnsafe(open.answered)) this.#letPromptOutliveTurn(thread, open);
+    });
+    Effect.runFork(settle.pipe(Effect.forkIn(this.#scope)));
+  }
+
+  #catchHeldReply(thread: AcpThread, update: SessionUpdate): AcpTurn | null {
+    if (!this.#holdsPrompt(thread) || this.#openingTurns.has(thread.id) || thread.needsResume) return null;
+    if (ownReplyStep(update) !== "open") return null;
+    const turn = this.#beginTurn(thread, randomUUID(), { unprompted: true, answerOptional: true });
+    Effect.runFork(this.#watchStall(thread, turn).pipe(Effect.forkIn(this.#scope)));
+    return turn;
   }
 
   #earlierCommandRuns(thread: AcpThread): boolean {
@@ -5686,7 +5824,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
     const thread = this.#threads.get(notification.sessionId);
     if (!thread) return;
-    const update = notification.update;
+    const update = identifiedUpdate(thread, notification.update);
     const active = thread.activeTurn;
     const endedCommand =
       update.sessionUpdate === "tool_call_update" && (update.status === "completed" || update.status === "failed")
@@ -5768,7 +5906,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       return;
     }
     if (this.#isHermes() && thread.stoppedEntries.has(shownEntryId(update) ?? "")) return;
-    const turn = thread.activeTurn ?? this.#catchOwnReply(thread, update) ?? this.#catchBackgroundTurn(thread, update);
+    const turn =
+      thread.activeTurn ??
+      this.#catchOwnReply(thread, update) ??
+      this.#catchBackgroundTurn(thread, update) ??
+      this.#catchHeldReply(thread, update);
     if (!turn || turn.completing || (turn.unprompted && turn.stopped)) return;
     if (endedCommand) turn.backgroundEnded = true;
     const lateText = this.#isLateReplyText(thread, update);
@@ -5850,6 +5992,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const event = text === null ? undefined : turn.eventReplies.find(({ reply }) => reply === text);
     if (!event) return false;
     turn.eventReplies.splice(turn.eventReplies.indexOf(event), 1);
+    if (event.declined) {
+      turn.declined = true;
+      return true;
+    }
     if (event.failure === null) {
       turn.retrying = "model";
       turn.eventRetries += 1;
@@ -5870,10 +6016,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #consumeMessage(message: unknown, permissionRequests: PermissionRequestCalls): boolean {
     if (!isRecord(message) || typeof message.method !== "string" || !isRecord(message.params)) return false;
     if (message.method === CLIENT_METHODS.session_update && this.#promptSuggestionUpdate(message.params)) return true;
+    if (message.method === CLIENT_METHODS.session_update && this.#subagentUpdate(message.params)) return true;
     if (message.method === CLIENT_METHODS.session_request_permission)
       this.#notePermissionRequest(permissionRequests, message.id, message.params);
     if (message.method === PROTOCOL_METHODS.cancel_request)
       this.#permissionRequestCancelled(permissionRequests, message.params.requestId);
+    const work = this.#flavor.sessionWork?.(message.method, message.params);
+    if (work) this.#noteSessionWork(work);
     const event = this.#flavor.replyEvent?.(message.method, message.params);
     const turn = event ? this.#threads.get(event.sessionId)?.activeTurn : undefined;
     if (!event || !turn || turn.completing || turn.stopped) return false;
@@ -5886,8 +6035,67 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       reply: event.reply,
       failure: event.planUsedUp ? sourceText("error.provider.acpPlanUsedUp", { provider: this.#label }) : event.failure,
       planUsedUp: event.planUsedUp,
+      ...(event.declined ? { declined: true } : {}),
     });
     return false;
+  }
+
+  #subagentUpdate(params: DynamicRecord): boolean {
+    const update = getRecord(params, "update");
+    if (!update || !this.#flavor.updateAgentId) return false;
+    const thread = this.#threads.get(getString(params, "sessionId") ?? "");
+    const replays = thread !== undefined && this.#historyReplays.has(thread.id);
+    if (thread && !replays) thread.subagents.noteTask(update);
+    const agentId = this.#flavor.updateAgentId(update);
+    if (agentId === null) return false;
+    if (!thread || replays) return true;
+    const turn = thread.activeTurn;
+    if (turn) turn.lastActivityAt = Date.now();
+    if (this.#flavor.noiseChunk?.test(getString(getRecord(update, "content"), "text") ?? "")) {
+      if (turn && !thread.subagents.runsInBackground(agentId)) turn.declined = true;
+      return true;
+    }
+    if (isString(update.toolCallId) && (update.status === "completed" || update.status === "failed")) {
+      this.#openPermissionToolCalls.get(toolCallKey(thread.id, update.toolCallId))?.abort(PROVIDER_STOPPED_WAITING);
+      thread.toolIdentities.delete(update.toolCallId);
+    }
+    this.#showSessionSubagents(thread, thread.subagents.update(agentId, update, new Date().toISOString()));
+    return true;
+  }
+
+  #showSessionSubagents(thread: AcpThread, change: SubagentChange | null): void {
+    if (!change) return;
+    this.#subagentThreads.set(change.turnId, thread.id);
+    this.#emitSubagents(change);
+  }
+
+  #noteSessionWork(work: AcpSessionWork): void {
+    const thread = this.#threads.get(work.sessionId);
+    if (!thread || this.#historyReplays.has(thread.id)) return;
+    const now = new Date().toISOString();
+    const turn = { id: thread.activeTurn?.id ?? thread.lastTurnId ?? randomUUID(), ended: thread.activeTurn === null };
+    switch (work.type) {
+      case "reply-idle":
+        this.#endReplyWhenIdle(thread);
+        return;
+      case "reply-starts":
+        thread.replyIdle = null;
+        return;
+      case "app-tool":
+        thread.toolIdentities.set(work.toolCallId, { title: `Run mcp_${work.server}_${work.tool}` });
+        return;
+      case "search-tool":
+        thread.toolIdentities.set(work.toolCallId, { kind: "search" });
+        return;
+      case "subagent-started":
+        this.#showSessionSubagents(thread, thread.subagents.start(turn, work, now));
+        return;
+      case "subagent-works":
+        this.#showSessionSubagents(thread, thread.subagents.works(turn, work.agentId, now));
+        return;
+      case "subagent-ended":
+        this.#showSessionSubagents(thread, thread.subagents.end(work.agentId, work.status, work.error, now));
+    }
   }
 
   #promptSuggestionUpdate(params: DynamicRecord): boolean {
@@ -7836,7 +8044,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         items: [...turn.messages],
         complete: true,
       });
-    if (commandWake && this.#threads.get(thread.id) === thread) this.#showCommandWait(thread, true);
+    const waits = commandWake || (!turn.stopped && this.#holdsPrompt(thread));
+    if (waits && this.#threads.get(thread.id) === thread) this.#showCommandWait(thread, true);
     const workContinues = heldCommands.length > 0 || selfWakes > 0;
     this.emit("notification", {
       method: "turn/completed",
@@ -8079,6 +8288,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return Effect.succeed(this.#threads.get(threadId)?.showsCommandWait === true);
   }
 
+  waitsOnBackgroundSubagent(threadId: string): Effect.Effect<boolean, ProviderClientOperationError> {
+    return Effect.sync(() => {
+      const thread = this.#threads.get(threadId);
+      return thread !== undefined && this.#holdsPrompt(thread) && this.#backgroundSubagentRuns(thread);
+    });
+  }
+
   #isApprovedEditSweep(turn: AcpTurn, update: AcpToolCallUpdate, toolKind: string): boolean {
     const sweep = this.#flavor.approvedEditSweep;
     if (!sweep) return false;
@@ -8135,10 +8351,14 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const turnId = turn?.id ?? randomUUID();
     const { toolCallId } = params.toolCall;
     const toolKind = params.toolCall.kind ?? turn?.toolKinds.get(toolCallId);
+    const earlierInput = turn?.toolItems.get(toolCallId)?.arguments ?? thread?.subagents.toolInput(toolCallId);
+    const identity = thread?.toolIdentities.get(toolCallId);
+    const runs = turn ? !turn.stopped && !turn.completing : thread !== undefined && this.#holdsPrompt(thread);
     const toolCall = {
       ...params.toolCall,
+      ...(identity && "title" in identity ? identity : {}),
       locations: params.toolCall.locations ?? turn?.toolLocations.get(toolCallId) ?? null,
-      rawInput: params.toolCall.rawInput ?? turn?.toolItems.get(toolCallId)?.arguments,
+      rawInput: params.toolCall.rawInput ?? earlierInput,
     };
     const kind =
       toolKind === "execute"
@@ -8151,9 +8371,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (
       !question &&
       thread &&
-      turn &&
-      !turn.stopped &&
-      !turn.completing &&
+      runs &&
       (((this.options.confine || this.#flavor.bridgeToolsWithoutCard) &&
         callsBridgeTool(thread, namedToolCall, kind, this.#flavor)) ||
         (this.options.confine && runsConfinedCommand(toolCall, kind, this.#flavor.mcpCallInputNamesServer)) ||
@@ -8163,7 +8381,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           kind === "permissions" &&
           runsTitledTool(thread, namedToolCall.title)) ||
         (kind === "permissions" &&
-          turn.quietNoUpdate &&
+          turn?.quietNoUpdate &&
           callsNoUpdateTool(thread, namedToolCall.title, this.#flavor.serverToolTitle)))
     ) {
       const option = params.options.find((candidate) => candidate.kind === "allow_once");
@@ -8173,12 +8391,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const requestedPermissions = kind === "permissions" ? { [params.toolCall.kind ?? "file-system"]: true } : null;
     const filePaths = kind === "file-change" ? permissionFilePaths(toolCall, thread?.cwd) : [];
     const readPaths =
-      this.options.confine && thread && turn && toolKind === "read"
-        ? (this.#flavor.untrustedReadPaths?.(
-            namedToolCall,
-            thread.cwd,
-            getString(turn.toolItems.get(toolCallId)?.arguments, "command"),
-          ) ?? [])
+      this.options.confine && thread && (turn || runs) && toolKind === "read"
+        ? (this.#flavor.untrustedReadPaths?.(namedToolCall, thread.cwd, getString(earlierInput, "command")) ?? [])
         : [];
     if (turn && filePaths.length > 0 && !turn.toolLocations.has(toolCallId))
       turn.toolLocations.set(
@@ -8206,7 +8420,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
                 threadId: params.sessionId,
                 turnId,
                 command: toolKind === "execute" ? printableInput(toolCall.rawInput) : (mcpCall?.input ?? null),
-                reason: mcpCall?.reason ?? toolCall.title ?? null,
+                reason: mcpCall?.reason ?? params.toolCall.title ?? toolCall.title ?? null,
                 ...(mcpCall ? { appTool: mcpCall.appTool } : {}),
                 permissions: requestedPermissions,
                 grantRoot: filePaths.length === 1 ? filePaths[0] : null,
