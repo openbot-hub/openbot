@@ -1,13 +1,19 @@
-import type {
-  AgentModelId,
-  AgentProviderId,
-  HostDefaultProvider,
-  OpenBotDesktopApi,
-  ServerSummary,
+import {
+  type AgentModelId,
+  type AgentProviderId,
+  customProviderOfModel,
+  type HostDefaultProvider,
+  type OpenBotDesktopApi,
+  type SaveSetupInput,
+  type ServerSummary,
 } from "@openbot/contracts/ipc";
 import { PROVIDER_DEFAULT_CAPABILITY } from "@openbot/contracts/team-protocol/provider-default-v1";
 import { toast } from "@openbot/ui";
-import { savedDefaultRuns } from "@openbot/ui/features/agents/agent-creation-model";
+import {
+  type CreationPreference,
+  savedCreationDefault,
+  savedDefaultRuns,
+} from "@openbot/ui/features/agents/agent-creation-model";
 import { currentText } from "@openbot/ui/text";
 import { serverCanAdminister } from "../servers/server-capabilities";
 import type { HostProviderSettings } from "../settings/ProviderSettingsSection";
@@ -20,12 +26,22 @@ export interface ServerProviderChoice {
   chosenByUser: boolean;
 }
 
-type ProviderStates = Pick<HostProviderSettings, "agentStatus" | "offProviders">;
+type ServerProviders = Pick<HostProviderSettings, "agentStatus" | "customProviders" | "offProviders">;
+
+export function chosenServerDefault(
+  saved: CreationPreference | null,
+  { provider, model, chosenByUser }: ServerProviderChoice,
+  customProviders: ServerProviders["customProviders"],
+): SaveSetupInput {
+  const savedModel = saved?.preferredModel;
+  const leavesEndpoint = chosenByUser && savedModel && customProviderOfModel(savedModel, customProviders ?? []);
+  return savedCreationDefault(saved, provider, model ?? (leavesEndpoint ? null : undefined));
+}
 
 const isBuiltInDefault = (saved: HostDefaultProvider) =>
   saved.preferredProvider === "codex" && saved.preferredModel === null;
 
-function outranksAutomaticChoice(saved: HostDefaultProvider, { agentStatus, offProviders }: ProviderStates): boolean {
+function outranksAutomaticChoice(saved: HostDefaultProvider, { agentStatus, offProviders }: ServerProviders): boolean {
   const provider = saved.preferredProvider;
   if (provider === null) return true;
   if (offProviders?.includes(provider)) return false;
@@ -37,25 +53,26 @@ function outranksAutomaticChoice(saved: HostDefaultProvider, { agentStatus, offP
 async function save(
   calls: ServerDefaultCalls,
   serverId: string,
-  states: ProviderStates,
-  { provider, model, chosenByUser }: ServerProviderChoice,
+  host: ServerProviders,
+  choice: ServerProviderChoice,
 ): Promise<void> {
   const saved = await calls.hostDefaultProvider(serverId);
-  if (saved.preferredProvider === provider) {
-    if (model === null || model === saved.preferredModel) return;
-  } else if (!chosenByUser && outranksAutomaticChoice(saved, states)) return;
-  await calls.setHostDefaultProvider({ preferredProvider: provider, preferredModel: model }, serverId);
+  const next = chosenServerDefault(saved, choice, host.customProviders);
+  if (saved.preferredProvider === next.preferredProvider) {
+    if (saved.preferredModel === next.preferredModel) return;
+  } else if (!choice.chosenByUser && outranksAutomaticChoice(saved, host)) return;
+  await calls.setHostDefaultProvider(next, serverId);
 }
 
 export async function saveServerDefault(
   calls: ServerDefaultCalls,
   server: ServerSummary,
-  { agentStatus, offProviders }: ProviderStates,
+  { agentStatus, customProviders, offProviders }: ServerProviders,
   choice: ServerProviderChoice,
 ): Promise<void> {
   if (!serverCanAdminister(server, PROVIDER_DEFAULT_CAPABILITY)) return;
   try {
-    await save(calls, server.id, { agentStatus, offProviders }, choice);
+    await save(calls, server.id, { agentStatus, customProviders, offProviders }, choice);
   } catch {
     const { t } = currentText();
     toast.error(t("onboarding.server.saveFailed", { server: server.name }), {

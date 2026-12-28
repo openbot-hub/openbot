@@ -1,4 +1,3 @@
-import { savedCreationDefault } from "@openbot/ui/features/agents/agent-creation-model";
 import { Show } from "solid-js";
 import { useAgents } from "../agents/agents-context";
 import { agentsPort } from "../agents/agents-port";
@@ -10,7 +9,7 @@ import { useWindowPage } from "../window/window-page-context";
 import { hostSetupProviderProps } from "./host-setup-provider-props";
 import { useSetup } from "./onboarding-context";
 import { ServerOnboarding } from "./ServerOnboarding";
-import { type ServerProviderChoice, saveServerDefault } from "./save-server-default";
+import { chosenServerDefault, type ServerProviderChoice, saveServerDefault } from "./save-server-default";
 import { useHostProviderSettings } from "./setup-provider-props";
 
 export function WorkspaceServerOnboarding() {
@@ -24,7 +23,7 @@ export function WorkspaceServerOnboarding() {
   function continueWith(host: HostProviderSettings, choice: ServerProviderChoice) {
     const server = activeServer();
     if (server) void saveServerDefault(agentsPort().providerAdmin, server, host, choice);
-    setServerSetupChoice(savedCreationDefault(creationPreference(), choice.provider, choice.model ?? undefined));
+    setServerSetupChoice(chosenServerDefault(creationPreference(), choice, host.customProviders));
   }
   function close() {
     const previous = previousServerId();
@@ -43,7 +42,7 @@ export function WorkspaceServerOnboarding() {
         <ServerOnboarding
           serverName={activeServer()?.name ?? ""}
           setup={hostSetupProviderProps(host())}
-          savedProvider={creationPreference()?.preferredProvider}
+          saved={creationPreference()}
           onContinue={(choice) => continueWith(host(), choice)}
           onClose={windowPage.conversationCovered() ? undefined : close}
         />

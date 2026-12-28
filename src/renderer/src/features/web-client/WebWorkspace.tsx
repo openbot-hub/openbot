@@ -361,7 +361,7 @@ import { readWebAgentSpeed, updateWebAgentSpeed } from "./web-agent-speed";
 import { webStudioProjectPort } from "./web-studio-project";
 import "katex/contrib/copy-tex";
 import "../../selection-copy";
-import { type CreationPreference, savedCreationDefault } from "@openbot/ui/features/agents/agent-creation-model";
+import type { CreationPreference } from "@openbot/ui/features/agents/agent-creation-model";
 import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
 import { collectThreadMessageMatches, formatMessageTime, toAgentMessage } from "../../app-message-projection";
@@ -489,7 +489,7 @@ import { FirstMorningPrompt } from "../first-morning/FirstMorningPrompt";
 import { createFirstMorning } from "../first-morning/first-morning-controller";
 import { startFirstMorning } from "../first-morning/first-morning-store";
 import { hostSetupProviderProps } from "../onboarding/host-setup-provider-props";
-import { saveServerDefault } from "../onboarding/save-server-default";
+import { chosenServerDefault, saveServerDefault } from "../onboarding/save-server-default";
 import { createRoutineTimezonePrompt } from "../schedule/routine-timezone-prompt";
 import type { ScheduleRoutine } from "../schedule/SchedulePanel";
 import { scheduleRoutinePorts } from "../schedule/schedule-routine-create";
@@ -5461,15 +5461,15 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     <ServerOnboarding
                       serverName={server()?.name ?? ""}
                       setup={hostSetupProviderProps(settings())}
-                      savedProvider={creationPreference()?.preferredProvider}
+                      saved={creationPreference()}
                       onContinue={(choice) => {
                         const current = server();
                         if (!current) return;
                         void saveServerDefault(providerAdmin.hostDefaultProviderCalls, current, settings(), choice);
-                        const preference = savedCreationDefault(
+                        const preference = chosenServerDefault(
                           creationPreference(),
-                          choice.provider,
-                          choice.model ?? undefined,
+                          choice,
+                          settings().customProviders,
                         );
                         setServerSetupChoices((choices) => ({ ...choices, [current.id]: preference }));
                       }}
