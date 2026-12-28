@@ -493,6 +493,8 @@ interface WebOwnerTransfers {
   listedKey?(): string | null;
 }
 
+type UploadProgressListener = (sent: number) => void;
+
 export interface WebWorkspaceRuntime {
   admin?: WebAdminRuntime;
   hosts?: WebHostConnections;
@@ -590,7 +592,7 @@ export interface WebWorkspaceRuntime {
   reorderQueue(input: ReorderQueueInput): Promise<void>;
   approve(input: RespondToApprovalInput): Promise<void>;
   answer(input: RespondToPromptInput): Promise<void>;
-  upload(file: File): Promise<AttachmentSummary>;
+  upload(file: File, onProgress?: UploadProgressListener): Promise<AttachmentSummary>;
   cancelUpload(): Promise<void>;
   discard(attachmentId: string): Promise<void>;
   download(attachmentId: string, progress?: RemoteDownloadWatch): Promise<WebFile>;
@@ -816,6 +818,7 @@ export function createWebWorkspaceRuntime(
     },
   };
   const downloadProgress = new Map<string, RemoteDownloadWatch["onProgress"]>();
+  const uploadProgress = new Map<string, UploadProgressListener>();
   let waitingHostId: string | null = null;
   let sync: { hostId: string; state: ClientSync; paused: boolean } | null = null;
   const parkedAgents = new Map<string, AgentsSync>();
@@ -903,6 +906,7 @@ export function createWebWorkspaceRuntime(
     onAccountProfileChanged: events.accountChanged,
     onAccountServersChanged: async () => events.serversChanged?.(),
     onDownloadProgress: async ({ commandId, received, total }) => downloadProgress.get(commandId)?.(received, total),
+    onUploadProgress: async ({ commandId, sent }) => uploadProgress.get(commandId)?.(sent),
   };
   const hostProtocols = {
     get: (id: string) => savedHostProtocol(accountId, id),
@@ -1104,6 +1108,7 @@ export function createWebWorkspaceRuntime(
     upload?: RemoteFileUploadSource,
     largeDownload?: RemoteLargeDownload,
     download?: RemoteDownloadWatch,
+    onUploadProgress?: UploadProgressListener,
   ) {
     if (disposed) throw new Error(currentText().t("webClient.error.connectionClosed"));
     const current = generation;
@@ -1112,6 +1117,7 @@ export function createWebWorkspaceRuntime(
       method === "GET" && path === TEAM_API_ROUTES.me ? 15_000 : remoteWorkspaceReadTimeout(method, path);
     const id = crypto.randomUUID();
     if (download) downloadProgress.set(id, download.onProgress);
+    if (onUploadProgress) uploadProgress.set(id, onUploadProgress);
     const result = await peer
       .execute({
         id,
@@ -1126,6 +1132,7 @@ export function createWebWorkspaceRuntime(
       })
       .finally(() => {
         downloadProgress.delete(id);
+        uploadProgress.delete(id);
         noteSyncWrite(method, path, requestHostId);
       });
     if (disposed || generation !== current) throw new Error(currentText().t("webClient.error.hostChanged"));
@@ -1159,8 +1166,9 @@ export function createWebWorkspaceRuntime(
     upload?: RemoteFileUploadSource,
     largeDownload?: RemoteLargeDownload,
     download?: RemoteDownloadWatch,
+    onUploadProgress?: UploadProgressListener,
   ) {
-    return (await requestResult(method, path, body, upload, largeDownload, download)).body;
+    return (await requestResult(method, path, body, upload, largeDownload, download, onUploadProgress)).body;
   }
   async function requestFile(
     method: string,
@@ -1393,9 +1401,13 @@ export function createWebWorkspaceRuntime(
     if (!isSupportedAttachmentNameFor(name, support)) throw new Error(currentText().t("webClient.error.fileType"));
     if (size > WEB_FILE_BYTES) throw new Error(currentText().t("error.remote.fileTooLarge"));
   }
-  const uploadWebFile = (file: AttachmentDataInput) =>
+  const uploadRequest =
+    (onProgress: UploadProgressListener): TeamApiRequest =>
+    async (method, path, decode, body, upload) =>
+      decode(await request(method, path, body, upload, undefined, undefined, onProgress));
+  const uploadWebFile = (file: AttachmentDataInput, onProgress?: UploadProgressListener) =>
     Effect.runPromise(
-      uploadAttachmentDraft(teamApi, {
+      uploadAttachmentDraft(onProgress ? uploadRequest(onProgress) : teamApi, {
         ...file,
         bytes: new Uint8Array(file.bytes),
         base64: "",
@@ -2159,18 +2171,21 @@ export function createWebWorkspaceRuntime(
     async answer(input) {
       await request("POST", TEAM_API_ROUTES.respond.prompt, { ...input });
     },
-    async upload(file) {
+    async upload(file, onProgress) {
       const uploadHostGeneration = generation;
       const currentUpload = ++uploadGeneration;
       assertWebUpload(file.name, file.size);
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (currentUpload !== uploadGeneration || uploadHostGeneration !== generation)
         throw new Error(currentText().t("webClient.error.uploadCancelled"));
-      const value = await uploadWebFile({
-        name: file.name,
-        mimeType: file.type || "application/octet-stream",
-        bytes,
-      });
+      const value = await uploadWebFile(
+        {
+          name: file.name,
+          mimeType: file.type || "application/octet-stream",
+          bytes,
+        },
+        onProgress,
+      );
       if (currentUpload !== uploadGeneration) {
         if (uploadHostGeneration === generation)
           await Effect.runPromise(
@@ -2694,9 +2709,13 @@ const UPLOAD_FAILURE_KEYS = [
   "error.remote.uploadCancelled",
 ] as const;
 
+const STOPPED_UPLOAD_KEYS = ["error.remote.channelBackpressure", "error.remote.serverDisconnected"] as const;
+
 function uploadFailure(result: RemoteTeamCommandResult): string | null {
   if (result.ok || result.status !== undefined || result.reference?.startsWith("host/") || !result.error) return null;
   const keys = matchingSourceKeys(result.error.trim());
+  if (STOPPED_UPLOAD_KEYS.some((candidate) => keys.includes(candidate)))
+    return currentText().t("error.remote.uploadStopped");
   const key = UPLOAD_FAILURE_KEYS.find((candidate) => keys.includes(candidate));
   return key ? currentText().t(key) : null;
 }
