@@ -346,7 +346,10 @@ function intervalBars(spec: ChatChartSpec, x: Position, y: Position, width: numb
       const row = spec.rows[index] ?? [];
       const tip = row.flatMap((cell, column) => {
         if (column === 0) return [cellText(cell)];
-        return cell === null ? [] : [`${spec.columns[column] ?? ""}: ${withUnit(cellText(cell), spec.unit)}`];
+        if (cell === null) return [];
+        const name = spec.columns[column] ?? "";
+        const value = withUnit(cellText(cell), spec.unit);
+        return [name === "" ? value : `${name}: ${value}`];
       });
       const dimensions = `x="${left}" y="${top}" width="${width}" height="${height}" rx="2"`;
       if ("median" in mark) {
