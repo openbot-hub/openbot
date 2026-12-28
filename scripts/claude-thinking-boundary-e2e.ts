@@ -35,6 +35,9 @@ const TOOL_ANSWER = "The build works again.";
 const UPDATE = "The log names two missing imports, so I will check the second file before I change anything.";
 const SECOND_UPDATE = "Both imports point at a file that was renamed. I will correct them together.";
 const PRIVATE_THINKING = "Check the import.";
+const SHORT_UPDATE = "I will explain how to make the token.";
+const TOKEN_STEPS =
+  "1. Open https://metrics.example.com/settings/tokens.\n2. Select **New token**.\n3. Copy the token.";
 const ACCESS_COMPARISON = "An app needs one approval and a token must be renewed, so I recommend the app.";
 const ACCESS_CHOICE = "Choose how I get access.";
 const RANGE_COMPARISON = "One repository is safer and all repositories need no later change, so I recommend one.";
@@ -152,6 +155,8 @@ const TOOL_ANSWER = ${JSON.stringify(TOOL_ANSWER)};
 const UPDATE = ${JSON.stringify(UPDATE)};
 const SECOND_UPDATE = ${JSON.stringify(SECOND_UPDATE)};
 const PRIVATE_THINKING = ${JSON.stringify(PRIVATE_THINKING)};
+const SHORT_UPDATE = ${JSON.stringify(SHORT_UPDATE)};
+const TOKEN_STEPS = ${JSON.stringify(TOKEN_STEPS)};
 const REPORT = ${JSON.stringify(REPORT)};
 const JOINED_REPORT = ${JSON.stringify(JOINED_REPORT)};
 const QUIET_REPORT = ${JSON.stringify(QUIET_REPORT)};
@@ -206,6 +211,11 @@ const TOOL_SHAPES = {
     [{ type: "text", text: FIRST_NOTE }, { type: "tool_use", id: "toolu_update_1", name: "Bash", input: { command: "true" } }],
     [{ type: "thinking", thinking: "", signature: "s" }, { type: "thinking", thinking: UPDATE, signature: "s" }, { type: "tool_use", id: "toolu_update_2", name: "Bash", input: { command: "true" } }],
     [{ type: "thinking", thinking: SECOND_UPDATE, signature: "s" }, { type: "tool_use", id: "toolu_update_3", name: "Bash", input: { command: "true" } }],
+    [{ type: "text", text: TOOL_ANSWER }],
+  ],
+  "SHOWN-MESSAGE-TOOL-ANSWER": [
+    [{ type: "thinking", thinking: SHORT_UPDATE, signature: "s" }, { type: "tool_use", id: "toolu_shown_1", name: "mcp__openbot__show_message", input: { text: TOKEN_STEPS } }],
+    [{ type: "tool_use", id: "toolu_shown_2", name: "Bash", input: { command: "true" } }],
     [{ type: "text", text: TOOL_ANSWER }],
   ],
 };
@@ -603,6 +613,14 @@ try {
   );
   if (updates.thinking.length > 0)
     report.failures.push(`the thinking group also shows ${JSON.stringify(updates.thinking)}.`);
+  expect(
+    "a short update, a message that Claude shows with its tool, a tool step, then the answer",
+    await runCase("SHOWN-MESSAGE-TOOL-ANSWER"),
+    TOOL_ANSWER,
+    [SHORT_UPDATE, TOKEN_STEPS].map((text) => ({ text, progress: true })),
+    [],
+    [SHORT_UPDATE, TOKEN_STEPS],
+  );
   const answerIndex = (messages: readonly ConversationMessage[]) => messages.findLastIndex(isAnswer);
   const withFilesBeforeAnswer = (messages: readonly ConversationMessage[]): ConversationMessage[] => {
     const at = answerIndex(messages);
@@ -920,7 +938,7 @@ try {
     [REPORT],
   );
 
-  const textsShownOnce = new Set([BROKEN_STREAM_ANSWER, UPDATE, SECOND_UPDATE]);
+  const textsShownOnce = new Set([BROKEN_STREAM_ANSWER, UPDATE, SECOND_UPDATE, SHORT_UPDATE, TOKEN_STEPS]);
   const shownOnce = () =>
     database
       .readConversationPage(agent.id, threadId, { type: "latest" }, 200)
