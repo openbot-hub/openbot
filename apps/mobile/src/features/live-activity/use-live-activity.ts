@@ -665,7 +665,7 @@ export function useLiveActivity({
     const perform = () => {
       if (closed()) return;
       void retryNotSent(
-        () => performAction(action, post),
+        () => (closed() ? Promise.resolve() : performAction(action, post)),
         NOT_SENT_RETRY_DELAYS_MS,
         () => !disposed.current && foregroundRef.current,
       ).then(
