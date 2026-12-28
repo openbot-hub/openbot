@@ -2207,10 +2207,19 @@ export class ThreadLifecycle {
     let response: DynamicRecord;
     if (Result.isFailure(resumed)) {
       if (client.provider !== "codex" || !isArchivedThreadError(resumed.failure.cause)) return yield* resumed.failure;
-      yield* client
-        .request("thread/unarchive", { threadId: externalThreadId }, decodeRecordResponse)
-        .pipe(toThreadOperationFailed);
-      response = yield* requestResume(client, params).pipe(toThreadOperationFailed);
+      const unarchived = yield* Effect.result(
+        client
+          .request("thread/unarchive", { threadId: externalThreadId }, decodeRecordResponse)
+          .pipe(toThreadOperationFailed),
+      );
+      if (Result.isFailure(unarchived) && !isMissingProviderSessionError(unarchived.failure.cause, client.provider))
+        return yield* unarchived.failure;
+      const retried = yield* Effect.result(requestResume(client, params).pipe(toThreadOperationFailed));
+      if (Result.isFailure(retried)) {
+        const stillArchived = isArchivedThreadError(retried.failure.cause);
+        return yield* Result.isFailure(unarchived) && stillArchived ? unarchived.failure : retried.failure;
+      }
+      response = retried.success;
     } else response = resumed.success;
     this.#rememberTurnContext(client, externalThreadId, givenContext);
     this.#conversation.markThreadLoaded(externalThreadId, client);

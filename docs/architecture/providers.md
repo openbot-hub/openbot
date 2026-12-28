@@ -724,7 +724,10 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   idle release archives it after they end. `provider-archive-retries.json` keeps each archive with its time
   until Codex does it: when Codex is not running or stops first, or another Codex app holds the session, the
   next Codex session start or resume tries again. It drops the archive if the session has a turn that started
-  later. A restore also drops it, and the next turn sends `thread/unarchive`.
+  later. A restore also drops it, and the next turn sends `thread/unarchive`. When Codex answers
+  `no archived rollout found`, OpenBot tries the resume once more, because another Codex app can have restored
+  the session. If Codex still says that the session is archived, it is a missing session: the thread gets a new
+  one with the usual handoff (#43071).
 - Claude keeps a background command after an interrupt, and starts a turn by itself when the command ends. So
   Archive and `close_task` also stop the background work of that thread (`AgentService.closeTask`,
   `TurnLifecycle.stopThreadBackgroundWork`), and interrupt a turn that still starts by itself in the closed
