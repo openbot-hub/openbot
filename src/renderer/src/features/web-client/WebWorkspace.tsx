@@ -470,6 +470,7 @@ import {
 } from "../conversation/pending-send-link";
 import { createPromptSuggestionTracker } from "../conversation/prompt-suggestions";
 import { webEventRoutinesApi } from "../conversation/routine-webhooks-api";
+import { keepSavedSendsOf } from "../conversation/stores/pending-send-storage";
 import { absentSentMessageIds } from "../conversation/stores/pending-send-store";
 import { trackUsageLimitShown, usageLimitAskFrom, usageLimitWaitFrom } from "../conversation/usage-limit-ask";
 import { CreditModelsProvider, createCreditModels, useCreditModels } from "../credits/credits-context";
@@ -956,6 +957,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   );
   const creditPictures = creditServerPictures(servers, () => null);
   const server = createMemo(() => servers().find((item) => item.active));
+  createEffect(
+    () => props.accountId,
+    (accountId) => keepSavedSendsOf([accountId]),
+  );
   createEffect(
     () => ({
       accountId: props.accountId,

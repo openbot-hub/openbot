@@ -121,3 +121,9 @@ export function forgetSetup(serverId?: string): void {
   if (!kept(readFirstChat())) saveFirstChat(undefined);
   if (!kept(readSaved(SETUP_DRAFT_STORAGE_KEY, setupDraftSchema))) clearSetupDraft();
 }
+
+export function keepSetupOf(keeps: (accountId: string) => boolean): void {
+  const kept = (saved: { accountId: string } | undefined) => saved !== undefined && keeps(saved.accountId);
+  if (!kept(readFirstChat())) saveFirstChat(undefined);
+  if (!kept(readSaved(SETUP_DRAFT_STORAGE_KEY, setupDraftSchema))) clearSetupDraft();
+}

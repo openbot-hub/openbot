@@ -855,7 +855,10 @@ The service stores:
 The service does not store plaintext one-time codes, account session tokens, or team authentication
 tickets in D1. It returns a new plaintext secret only to the client that requested it. The desktop
 app encrypts its account session token with the operating-system storage protection before it writes
-the token to disk.
+the token to disk. When you add more accounts, it encrypts the session token, email address, name and
+picture address of each account in the same way. Sign-out removes only the account that you use at
+that time. The app also keeps the server list, the sidebar pins and the unsent drafts of joined
+servers for each account on this computer.
 
 On Linux, that protection is the system keyring (Secret Service or KWallet). When the keyring has no
 key, or gives a key that does not open a saved secret (for example a locked keyring, or one that

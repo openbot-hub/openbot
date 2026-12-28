@@ -232,6 +232,13 @@ stay, as agent capabilities. `bun run bench:codex-prompt-settings` runs real tur
 through `update_plan`, the shell, `apply_patch`, a subagent, a skill, a deferred OpenBot tool, Codex's
 own web search, and a commit, and writes `.openbot-build/codex-agent-smoke/report.json`.
 
+Codex shows each file field of a ChatGPT app (`codex_apps`, `openai/fileParams`) to the model as a local
+path. It uploads the file at that path and gives the app a link. Codex adds this to the app's own text for
+the field, and does not remove app text such as "injected automatically, must not be constructed
+manually". The agent could then refuse the upload and ask the user to attach the file, also when it was
+attached (#43395). One sentence in the Codex part of `developerInstructionParts` tells the agent to pass
+the path. It names only `mcp__codex_apps__` tools, because Codex uploads nothing for other MCP servers.
+
 Codex `thread/resume` ignores `developerInstructions`, and `thread/inject_items` only adds items. So
 the context that can change during a session, such as memories and section teammates, goes with each
 turn (`turnContext` in `app-server-client.ts`). A resume also sends `CODEX_FEATURES_CONFIG`: without

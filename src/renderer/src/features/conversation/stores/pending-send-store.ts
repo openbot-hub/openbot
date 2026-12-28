@@ -560,8 +560,9 @@ export function createPendingSendStore(saving: PendingSendSaving) {
   function restore(accountId: string): void {
     if (saving !== "restore") return;
     for (const saved of readSavedSends()) {
-      if (saved.accountId === accountId && !goneServer(saved)) take(saved);
-      else deleteSavedSend(saved.clientMessageId);
+      if (saved.accountId !== accountId) continue;
+      if (goneServer(saved)) deleteSavedSend(saved.clientMessageId);
+      else take(saved);
     }
   }
 

@@ -8,6 +8,7 @@ export const messages = {
     "ไฟร์วอลล์หรือพร็อกซีในเครือข่ายนี้บล็อกไม่ให้ OpenBot เชื่อมต่อ {host} ขอให้ผู้ดูแลเครือข่ายอนุญาต {host} แล้วลองอีกครั้ง",
   "error.auth.signInFirst": "ลงชื่อเข้าใช้ OpenBot ก่อน",
   "error.auth.signInRequired": "ต้องลงชื่อเข้าใช้",
+  "error.auth.accountNotSaved": "OpenBot บันทึกบัญชีนี้ไม่ได้ ลองลงชื่อเข้าใช้อีกครั้ง",
   "error.auth.chatColorUnavailable": "บริการบัญชียังไม่รองรับสีแชท ลองอีกครั้งภายหลัง",
   "error.auth.accountChangedDuringRegister": "บัญชีที่ลงชื่อเข้าใช้เปลี่ยนไประหว่างลงทะเบียนเซิร์ฟเวอร์นี้",
   "error.auth.hostCredentialUnavailable": "ไม่มีข้อมูลรับรองของโฮสต์ระยะไกล ลงทะเบียนโฮสต์อีกครั้ง",

@@ -8,6 +8,10 @@ export const messages = {
   "account.menu.signingOut": "جارٍ تسجيل الخروج…",
   "account.menu.updateFailed": "تعذّر تحديث OpenBot.",
   "account.menu.signOutFailed": "تعذّر تسجيل الخروج.",
+  "account.switch.label": "تغيير الحساب",
+  "account.switch.add": "إضافة حساب",
+  "account.switch.signInAgain": "تسجيل الدخول مرة أخرى",
+  "account.switch.failed": "تعذّر تغيير الحساب.",
   "account.usage.title": "الاستخدام",
   "account.usage.refreshing": "جارٍ التحديث",
   "account.usage.refreshTitle": "تحديث الاستخدام",
@@ -94,6 +98,7 @@ export const messages = {
   "account.login.checkDelivery": "التحقق من التسليم",
   "account.login.checkAgainIn": "تحقّق مرة أخرى بعد {time}",
   "account.login.sendCode": "إرسال رمز تسجيل الدخول",
+  "account.login.continueAs": "المتابعة باسم",
   "account.login.tryAgainIn": "حاول مرة أخرى بعد {time}",
   "account.login.tryAgainInHours": {
     zero: "حاول مرة أخرى بعد {count} ساعة",

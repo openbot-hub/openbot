@@ -9,6 +9,8 @@ import type {
   CentralAuthState,
   MobileConnectedDevice,
   NotificationOpenedEvent,
+  SavedAccount,
+  SavedAccountsState,
   UpdateStatus,
   WorkflowNotificationOpenedEvent,
 } from "@openbot/contracts/ipc";
@@ -48,6 +50,7 @@ import {
   decodePendingEmailLink,
   decodePendingMarketplaceListing,
   decodeProviderDetectionSettings,
+  decodeSavedAccountsState,
   decodeSentMessageStats,
   decodeTelemetryPreference,
   decodeUpdatePreference,
@@ -111,6 +114,14 @@ const codeSent = {
   expiresAt: 2,
   resendAvailableAt: 1,
 } satisfies CentralAuthState;
+
+const savedAccount = {
+  id: "user-2",
+  email: "second@example.com",
+  name: null,
+  avatarUrl: null,
+  expired: false,
+} satisfies SavedAccount;
 
 const voiceServer = {
   address: "http://studio.local:8000/v1",
@@ -353,6 +364,16 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
     { status: "signed_out", reason: "keyring_changed" } satisfies CentralAuthState,
   ],
   ["code sent", decodeCentralAuthState, codeSent],
+  [
+    "saved accounts",
+    decodeSavedAccountsState,
+    { accounts: [savedAccount], complete: true, adding: null } satisfies SavedAccountsState,
+  ],
+  [
+    "saved accounts with a sign-in",
+    decodeSavedAccountsState,
+    { accounts: [], complete: false, adding: codeSent } satisfies SavedAccountsState,
+  ],
   [
     "code sent with every option",
     decodeCentralAuthState,
@@ -700,6 +721,18 @@ const malformed: [string, (value: unknown) => unknown, unknown][] = [
   ["an unknown account status", decodeCentralAuthState, { status: "banned" }],
   ["signed out with an unknown reason", decodeCentralAuthState, { status: "signed_out", reason: "expired" }],
   ["signed in without a user", decodeCentralAuthState, { status: "signed_in" }],
+  ["saved accounts with no list", decodeSavedAccountsState, { complete: true, adding: null }],
+  ["saved accounts with no complete flag", decodeSavedAccountsState, { accounts: [savedAccount], adding: null }],
+  [
+    "a saved account with no expired flag",
+    decodeSavedAccountsState,
+    { accounts: [{ ...savedAccount, expired: undefined }], complete: true, adding: null },
+  ],
+  [
+    "saved accounts with a wrong sign-in",
+    decodeSavedAccountsState,
+    { accounts: [], complete: true, adding: { ...codeSent, expiresAt: "soon" } },
+  ],
   ["code sent with a text expiry", decodeCentralAuthState, { ...codeSent, expiresAt: "soon" }],
   ["Mobile Connect ticket without data", decodeMobileConnectTicket, { expiresAt: 1 }],
   ["an invalid phone link host", decodeMobileConnectedDevices, [{ ...connectedDevice, connectLinkHostId: false }]],
@@ -854,6 +887,13 @@ describe("pending Marketplace listing", () => {
     ["an id that is not text", { kind: "agent", id: 42 }],
   ])("refuses %s", (_name, value) => {
     expect(decodePendingMarketplaceListing(value)).toBeNull();
+  });
+});
+
+describe("saved accounts", () => {
+  it("drops a session token", () => {
+    const state = { accounts: [{ ...savedAccount, sessionToken: "secret" }], complete: true, adding: null };
+    expect(decodeSavedAccountsState(state)).toEqual({ accounts: [savedAccount], complete: true, adding: null });
   });
 });
 

@@ -17,6 +17,7 @@ import {
   LOCAL_SERVER_ID,
   latestTurnAnswer,
   type NotificationRules,
+  type SavedAccountsState,
   type ServerNotificationLevel,
   type SpeechModelStatus,
   type UpdateStatus,
@@ -1018,6 +1019,12 @@ export function createRendererForwarders({
     sendToRenderer(window, IPC_ENDPOINTS.auth.extensionSignInRequestsChanged);
   }
 
+  function forwardSavedAccounts(state: SavedAccountsState): void {
+    const window = getMainWindow();
+    if (!window || window.isDestroyed()) return;
+    sendToRenderer(window, IPC_ENDPOINTS.auth.accountsChanged, state);
+  }
+
   function notifyAgentMessage(serverId: string, event: AgentEvent): void {
     void notifyAgentEvent(serverId, event).catch(() => undefined);
   }
@@ -1063,6 +1070,7 @@ export function createRendererForwarders({
     forwardInstanceTransferDownloadProgress,
     forwardOwnerTransfersChanged,
     forwardExtensionSignInRequestsChanged,
+    forwardSavedAccounts,
   };
 }
 

@@ -115,8 +115,9 @@ adding a module or moving ownership between workspaces.
   (`src/renderer/src/features/conversation/stores/pending-send-storage.ts`), and the last time that each
   joined server was online (`src/renderer/src/features/servers/server-last-online.ts`). A message is
   deleted when it is sent, edited or removed. Sign-out, server removal and the sign-in of another account
-  delete the messages; sign-out deletes the times. When the session of the desktop app expires, the
-  messages stay until the same account signs in again. Decided by the developer on 2026-12-24.
+  delete the messages, but the desktop app keeps the messages of each saved account
+  (`src/main/saved-accounts.ts`); sign-out deletes the times. When the session of the desktop app
+  expires, the messages stay until the same account signs in again. Decided by the developer on 2026-12-24.
   It also keeps the state of the first-morning offer (`openbot:first-morning`,
   `src/renderer/src/features/first-morning/first-morning-store.ts`): the account, server, agent and
   routine IDs, the times and, until the user answers, the text of the task. An offer older than 7 days and

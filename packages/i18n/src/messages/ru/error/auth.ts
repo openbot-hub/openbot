@@ -10,6 +10,7 @@ export const messages = {
     "Брандмауэр или прокси в этой сети не дал OpenBot связаться с {host}. Попросите администратора сети разрешить {host} и повторите попытку.",
   "error.auth.signInFirst": "Для начала войдите в OpenBot.",
   "error.auth.signInRequired": "Нужно войти в аккаунт.",
+  "error.auth.accountNotSaved": "OpenBot не смог сохранить этот аккаунт. Попробуйте войти снова.",
   "error.auth.chatColorUnavailable": "Служба учётных записей пока не поддерживает цвета чата. Повторите попытку позже.",
   "error.auth.accountChangedDuringRegister":
     "Аккаунт, в который вы вошли, изменился во время регистрации этого сервера.",
