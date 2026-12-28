@@ -10,6 +10,7 @@ export {
   formatLocale,
   type LayoutDirection,
   localeDirection,
+  RIGHT_TO_LEFT_LANGUAGES,
   resolveLocale,
   TRANSLATED_LOCALES,
   type TranslatedLocale,

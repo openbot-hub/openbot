@@ -6,7 +6,7 @@ import { mobileCatalog } from "./mobile-catalogs";
 export { type AppLanguage, DEFAULT_APP_LANGUAGE, isAppLanguage } from "@openbot/contracts/app-language";
 export { type AppFormat, createFormat, formatUpdatedAt } from "./format";
 export { LANGUAGE_NAMES } from "./language-names";
-export { formatLocale, localeDirection, resolveLocale, type TranslatedLocale } from "./locale";
+export { formatLocale, localeDirection, RIGHT_TO_LEFT_LANGUAGES, resolveLocale, type TranslatedLocale } from "./locale";
 export { mcpLabel } from "./mcp-label";
 export { MESSAGING_STATUS_LABELS, messagingNoticeDefaults } from "./messaging-status";
 export { localizeSourceText } from "./source-languages";

@@ -67,6 +67,10 @@
   text-wrap: balance;
 }
 
+.message-markdown-heading:is([dir="rtl"], :dir(rtl)) {
+  letter-spacing: 0;
+}
+
 .message-markdown-heading:is([data-level="1"], [data-level="2"]) {
   font-size: var(--message-text-2xl, var(--openbot-text-2xl));
   line-height: calc(var(--openbot-leading-2xl) * var(--message-text-scale, 1));

@@ -1,7 +1,7 @@
 import { createCipheriv, createHash, pbkdf2, randomBytes } from "node:crypto";
 import { promisify } from "node:util";
 import type { DashboardPageProtection } from "@openbot/contracts/ipc";
-import { TRANSLATED_LOCALES } from "@openbot/i18n";
+import { RIGHT_TO_LEFT_LANGUAGES, TRANSLATED_LOCALES } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { sourceTranslateOnce } from "@openbot/i18n/source-languages";
 
@@ -24,7 +24,7 @@ const SHELL_TEXT_KEYS = {
   note: "status.site.encryptedNote",
 } as const;
 
-const RIGHT_TO_LEFT = ["ar", "he"];
+const RIGHT_TO_LEFT = [...RIGHT_TO_LEFT_LANGUAGES];
 
 const ICON =
   'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';

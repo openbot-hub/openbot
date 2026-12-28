@@ -20,6 +20,7 @@ function chineseScript(subtags: readonly string[]): TranslatedLocale {
 export function localeSubtags(tag: string): readonly string[] {
   const subtags = tag.toLowerCase().split(/[-_]/u);
   if (subtags[0] === "in") subtags[0] = "id";
+  if (subtags[0] === "iw") subtags[0] = "he";
   return subtags;
 }
 
@@ -73,10 +74,23 @@ function dateLocale(language: AppLanguage, systemLocale: string): string {
   }
 }
 
-const RIGHT_TO_LEFT_LOCALES: ReadonlySet<TranslatedLocale> = new Set(["ar", "he"]);
+export const RIGHT_TO_LEFT_LANGUAGES: ReadonlySet<string> = new Set([
+  "ar",
+  "ckb",
+  "dv",
+  "fa",
+  "he",
+  "iw",
+  "ps",
+  "sd",
+  "ug",
+  "ur",
+  "yi",
+]);
 
 export type LayoutDirection = "ltr" | "rtl";
 
-export function localeDirection(locale: TranslatedLocale): LayoutDirection {
-  return RIGHT_TO_LEFT_LOCALES.has(locale) ? "rtl" : "ltr";
+export function localeDirection(locale: string): LayoutDirection {
+  const language = localeSubtags(locale)[0] ?? "";
+  return RIGHT_TO_LEFT_LANGUAGES.has(language) ? "rtl" : "ltr";
 }

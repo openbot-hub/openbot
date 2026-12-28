@@ -766,14 +766,14 @@
   flex: none;
   width: var(--openbot-icon-md);
   height: var(--openbot-icon-md);
-  margin-left: var(--openbot-space-2);
+  margin-inline-start: var(--openbot-space-2);
   color: var(--openbot-text-secondary);
 }
 
 .agent-dock-result-label {
   max-width: 240px;
   overflow: hidden;
-  margin-left: var(--openbot-space-2);
+  margin-inline-start: var(--openbot-space-2);
   font-weight: var(--openbot-weight-medium);
   text-overflow: ellipsis;
 }
