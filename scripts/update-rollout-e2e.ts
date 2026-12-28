@@ -23,7 +23,7 @@ import type { TeamApiRequestContext } from "../src/main/team-api/request-context
 import { routeHostUpdate } from "../src/main/team-api/route-host-update";
 import { checkRestartReadiness } from "../src/main/update-readiness";
 import { UpdateService } from "../src/main/update-service";
-import { parseReleases } from "./github-releases";
+import { parseReleases, startedJobNames } from "./github-releases";
 import { mergeMacUpdateManifests } from "./merge-mac-update-manifests";
 import { automaticRaise, decide, postOnce, type Report, requestRaise, stepOf } from "./release-health";
 import { firstPercentageAfter, nextRolloutStep } from "./rollout-steps";
@@ -447,17 +447,43 @@ async function rolloutStepChecks() {
     "Rollout v0.65.0 to 50%",
     "Release rollout",
   ];
+  const releaseJobs = JSON.stringify({
+    jobs: [
+      { name: "Validate release tag", conclusion: "success" },
+      { name: "Publish v0.66.0 to 100%", conclusion: "skipped" },
+      { name: "Publish v0.66.0 to 50%", conclusion: "success" },
+      { name: "Publish v0.65.0 to 100%", conclusion: "success" },
+    ],
+  });
+  assert.deepEqual(startedJobNames(releaseJobs), [
+    "Validate release tag",
+    "Publish v0.66.0 to 50%",
+    "Publish v0.65.0 to 100%",
+  ]);
+  const workflows = join(ROOT, ".github/workflows");
+  assert.match(
+    await readFile(join(workflows, "release.yml"), "utf8"),
+    /name: Publish \$\{\{ \S+\.release_tag \}\} to \$\{\{ \S+\.staging_percentage \}\}%\n/u,
+  );
+  const rolloutWorkflow = await readFile(join(workflows, "release-rollout.yml"), "utf8");
+  assert.match(rolloutWorkflow, /run-name: Rollout \$\{\{ inputs\.tag \}\} to \$\{\{ inputs\.percentage \}\}%/u);
+  assert.match(rolloutWorkflow, /group: release-rollout-.*\n {2}cancel-in-progress: false\n {2}queue: max\n/u);
   const firstPercentages = {
     afterNormal: firstPercentageAfter({ version: "0.66.0", percentage: 50 }, titles),
     afterPausedAt20: firstPercentageAfter({ version: "0.66.0", percentage: 0 }, titles),
     afterPausedAt100: firstPercentageAfter({ version: "0.66.0", percentage: 0 }, ["Rollout v0.66.0 to 100%"]),
     afterPausedAtFirstStep: firstPercentageAfter({ version: "0.66.0", percentage: 0 }, []),
+    afterPausedPatchThatStartedAt50: firstPercentageAfter({ version: "0.66.0", percentage: 0 }, [
+      ...startedJobNames(releaseJobs),
+      "Rollout v0.66.0 to 0%",
+    ]),
   };
   assert.deepEqual(firstPercentages, {
     afterNormal: 10,
     afterPausedAt20: 20,
     afterPausedAt100: 50,
     afterPausedAtFirstStep: 10,
+    afterPausedPatchThatStartedAt50: 50,
   });
 
   const publishedAt = "2026-01-10T00:00:00.000Z";

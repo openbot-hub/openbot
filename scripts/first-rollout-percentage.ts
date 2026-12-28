@@ -1,5 +1,5 @@
 import { compareVersions } from "./compare-versions";
-import { publishedReleases, rolloutPercentage, rolloutRunTitles } from "./github-releases";
+import { publishedReleases, publishJobNames, rolloutPercentage, rolloutRunTitles } from "./github-releases";
 import { firstPercentageAfter } from "./rollout-steps";
 import { readScriptArguments } from "./script-arguments";
 import { parseStagingPercentage } from "./update-rollout";
@@ -16,8 +16,9 @@ async function firstPercentage(version: string): Promise<number> {
   const previous = releases.find((release) => compareVersions(release.version, version) < 0);
   if (!previous) throw new Error(`No published GitHub Release comes before ${version}.`);
   const percentage = await rolloutPercentage(previous.version);
-  const titles = percentage === 0 ? await rolloutRunTitles() : [];
-  return firstPercentageAfter({ version: previous.version, percentage }, titles);
+  if (percentage > 0) return firstPercentageAfter({ version: previous.version, percentage }, []);
+  const [jobs, runs] = await Promise.all([publishJobNames(previous.version), rolloutRunTitles()]);
+  return firstPercentageAfter({ version: previous.version, percentage }, [...jobs, ...runs]);
 }
 
 const parsed = readScriptArguments({ usage: USAGE, maxPositionals: 1, options: {} });

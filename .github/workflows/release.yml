@@ -1083,7 +1083,7 @@ jobs:
           compression-level: 0
 
   publish:
-    name: Publish GitHub Release
+    name: Publish ${{ needs.validate.outputs.release_tag }} to ${{ needs.validate.outputs.staging_percentage }}%
     needs: [validate, repository-check, repository-check-api, macos, windows, linux, docker]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest

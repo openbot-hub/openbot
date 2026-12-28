@@ -35,6 +35,7 @@ permissions: {}
 concurrency:
   group: release-rollout-${{ inputs.tag }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   rollout:

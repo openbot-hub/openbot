@@ -1036,10 +1036,11 @@ asks for the check. A pause does not stop these:
 Merge the fix to `main` and publish vX.Y.(Z+1) as usual. The patch becomes the latest release and
 starts at the highest percentage that the paused release had, at least 10% and at most 50%. The same
 installs are first, so the installs that got the paused release get the patch. When the paused release
-was at 100%, the patch starts at 50%: raise it to 100% when it is safe. The names of the
-`release-rollout.yml` runs give the highest percentage. `RELEASE_STAGING_PERCENTAGE` replaces this
-value. electron-updater reads only the latest release, so the paused release goes
-to no other install. Do not raise the paused release again.
+was at 100%, the patch starts at 50%: raise it to 100% when it is safe. The name of the
+publish job in `release.yml` (`Publish vX.Y.Z to N%`) gives the first percentage of the paused
+release, and the names of the `release-rollout.yml` runs give the later ones.
+`RELEASE_STAGING_PERCENTAGE` replaces this value. electron-updater reads only the latest release, so
+the paused release goes to no other install. Do not raise the paused release again.
 
 To stop a bad release on each path at once, before the patch is ready, make the previous release
 the latest one:

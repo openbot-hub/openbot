@@ -28,7 +28,15 @@ const decodeReleases = Schema.decodeUnknownSync(
 
 const decodeRuns = Schema.decodeUnknownSync(
   Schema.fromJsonString(
-    Schema.Struct({ workflow_runs: Schema.Array(Schema.Struct({ display_title: Schema.String })) }),
+    Schema.Struct({ workflow_runs: Schema.Array(Schema.Struct({ id: Schema.Number, display_title: Schema.String })) }),
+  ),
+);
+
+const decodeJobs = Schema.decodeUnknownSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      jobs: Schema.Array(Schema.Struct({ name: Schema.String, conclusion: Schema.NullOr(Schema.String) })),
+    }),
   ),
 );
 
@@ -84,4 +92,23 @@ export async function rolloutPercentage(version: string): Promise<number> {
 export async function rolloutRunTitles(): Promise<string[]> {
   const url = `${API}/actions/workflows/release-rollout.yml/runs?status=success&per_page=100`;
   return decodeRuns(await readGitHub(url, "the rollout runs")).workflow_runs.map((run) => run.display_title);
+}
+
+export async function publishJobNames(version: string): Promise<string[]> {
+  const url = `${API}/actions/workflows/release.yml/runs?event=push&branch=v${version}&per_page=20`;
+  const { workflow_runs: runs } = decodeRuns(await readGitHub(url, "the release runs"));
+  const names = await Promise.all(
+    runs.map(async (run) =>
+      startedJobNames(
+        await readGitHub(`${API}/actions/runs/${run.id}/jobs?filter=all&per_page=100`, "the release jobs"),
+      ),
+    ),
+  );
+  return names.flat();
+}
+
+export function startedJobNames(text: string): string[] {
+  return decodeJobs(text).jobs.flatMap((job) =>
+    job.conclusion === "success" || job.conclusion === "failure" ? [job.name] : [],
+  );
 }
