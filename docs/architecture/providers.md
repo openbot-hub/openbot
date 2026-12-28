@@ -788,6 +788,13 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   (`tool_input_schema_max_bytes`) when Codex uses OpenAI models, because they load the tools only when
   they need them. A custom endpoint and Computer Use keep the Codex default: they can get each tool in
   each request. Codex before 0.158.0 ignores the setting (#36206).
+- Codex keeps the closed connection of an MCP server that stopped, and sends no event: each later call
+  fails with "Transport closed". `CodexAppServerClient` then sends `config/mcpServer/reload` at once.
+  Codex connects only the closed servers again, so the session, the healthy servers, their calls in
+  progress and the background commands stay. OpenBot does not repeat the failed call, because it can
+  have run. When no call to the server works after a reload, OpenBot waits 1 minute, then longer,
+  before it tries again. A passed server test does not wait. An error that a running server relays
+  with the same words does not count. Computer Use does not start a reload (#29907).
 - For an MCP tool that the model calls directly, Codex gives the model only `structuredContent` when
   the result has it, and drops the text and the pictures of `content`. The Computer Use driver sends
   each screenshot beside `structuredContent`, so the model got no picture (#19889). OpenBot sends
