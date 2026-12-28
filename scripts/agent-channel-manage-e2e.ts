@@ -9,7 +9,7 @@ import { readJsonLines } from "./complete-lines";
 import { makePass } from "./e2e-report";
 import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
 import { idleAgentBrowser as browser } from "./provider-fakes/host";
-import { recordToolCall, type ToolLog } from "./provider-fakes/tool-calls";
+import { recordToolCall, type ToolLog, toolCallHarness } from "./provider-fakes/tool-calls";
 import { isIdle, waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-channel-manage-e2e");
@@ -54,6 +54,9 @@ const FAKE_CODEX = fakeCodexProgram({
 });
 
 interface ChannelToolArgs {
+  channelId?: string;
+  text?: string;
+  recipientAgentIds?: string[];
   agentId?: string;
   taskId?: string;
   recipientAgentId?: string;
@@ -187,27 +190,7 @@ async function callFromRoutine(
   return recordToolCall(report.calls, name, entry);
 }
 
-interface SendToChannelArgs {
-  channelId: string;
-  text: string;
-  recipientAgentIds: string[];
-}
-
-async function callDirect(name: string, agentId: string, tool: string, args: SendToChannelArgs) {
-  const before = toolLogs().length;
-  await runCauseEffect(
-    agents.sendMessage({ agentId, text: `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: tool, ...args })}ARGS>>` }),
-  );
-  const entry = await waitFor(`${name} tool result`, () => toolLogs()[before]);
-  await waitFor(`the ${name} turn to end`, () =>
-    agents
-      .listQueue(agentId)
-      .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status)),
-  );
-  const text = entry.result?.contentItems.map((item) => item.text).join("\n") ?? JSON.stringify(entry.error);
-  report.calls.push({ name, turnId: entry.turnId, success: entry.result?.success ?? null, text });
-  return { failedResult: entry.result?.success === false, text };
-}
+const { callFromChat } = toolCallHarness({ agents, calls: report.calls, toolLogs });
 
 function lastNote(channelId: string): ChannelMessage | undefined {
   return notes(channelId).at(-1);
@@ -251,14 +234,19 @@ try {
   );
 
   const messagesBeforeMisaddressed = channels().store.messages(channelId).length;
-  const misaddressed = await callDirect("send to a non-member", lead.id, "send_to_channel", {
-    channelId,
-    text: "Check the release notes.",
-    recipientAgentIds: [`${tester.id}-typo`],
-  });
+  const misaddressed = await callFromChat(
+    "send to a non-member",
+    lead.id,
+    callText("send_to_channel", {
+      channelId,
+      text: "Check the release notes.",
+      recipientAgentIds: [`${tester.id}-typo`],
+    }),
+    PERSON,
+  );
   pass(
     "A send_to_channel recipient that is not a member gives the reason as a failed tool result",
-    misaddressed.failedResult && misaddressed.text.includes("Select an available member of this channel."),
+    report.calls.at(-1)?.success === false && misaddressed.text.includes("Select an available member of this channel."),
     misaddressed.text,
   );
   pass(
