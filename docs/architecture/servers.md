@@ -1600,6 +1600,18 @@ The sidebar and the avatars of the desktop, the web client and the phone show th
 as working. When the field is present, a client does not put work outside the agent's own chat into
 that chat. A host without the capability never sends it, so a client shows what it showed before.
 
+### Channel turns
+
+`agent-channel-turns-v1` (protocol 10) tells a client that an agent works on a channel task (see
+`team-protocol/agent-channel-turns-v1.ts`). It adds `channelTurns` beside the frozen keys of the
+`snapshot` of the `runtime-snapshot` event: one entry for each running channel turn, with `botId`,
+`channelId`, `threadId` and `turnId`. `workingAgents` says only that an agent works, and `channelTurns`
+says in which channel. The backend sends a new runtime snapshot when a channel turn starts or ends,
+also when the agent works in another chat at the same time. The host adds the field only for a
+connection that advertises the capability, and filters it by agent as the rest of the snapshot, as it
+does for the `channel-task` queue hold. Only a client sends this name. A client shows "Working in" with
+the first channel of the agent that is in its own channel list. An older host never sends the field.
+
 ### Queue window
 
 `queue-window-v1` keeps the queue snapshot of a long-lived agent inside one WebRTC frame. The
@@ -2019,8 +2031,13 @@ When the account is an owner or admin of the active remote server, the server se
 and the server has no agent, the workspace shows `ServerOnboarding` before the first-agent form, on
 desktop (`WorkspaceServerOnboarding`) and on the web (`WebWorkspace`). It shows the host's providers
 through `hostSetupProviderProps`, and Continue stays blocked until a provider is connected. The form
-then opens with that provider. The choice stays in memory for the server; it is not written to the
-setup file of this computer. A member, the local server, and a host without `providers-v1` open the
+then opens with that provider. Continue also saves the provider as the default of the server
+(`saveServerDefault`), through `default-model-v1` or `provider-default-v1`, so an import and other agents
+with no named provider start on it. It is not written to the setup file of this computer. On a host with
+`default-model-v1`, the picker starts on the saved default when that provider is ready. A provider that the
+picker selected itself does not replace a saved default that can run; the built-in default, ChatGPT with no
+model, counts only while ChatGPT is connected. When the save fails, a notice says where to set the default, and the
+form still opens. A host without `provider-default-v1` keeps its default. A member, the local server, and a host without `providers-v1` open the
 form directly.
 
 `host-voice-model-v1` gives the dictation model of the host to a remote admin
@@ -2633,7 +2650,7 @@ An agent that works for a member keeps to the member's levels too. In a turn tha
 started, `list_agents` lists, and `send_message` reaches, only the agents where the member has `chat`
 or more (`OpenBotToolRouter.#reachableAgents`). An agent that the member cannot use reads as an
 unknown id, so the refusal does not name it. The message that such an agent sends to another agent,
-its automatic result, the note about a failed request, its interrupt notice and a task that it starts
+its automatic result, the note about a failed request and a task that it starts
 keep the IDs of those members (`requesterIds` in the stored message), so each next agent in the chain
 keeps to the same levels. The field is optional JSON in `message_json`: there is no migration, and an
 older build ignores it. This is a routing rule for the OpenBot tools, not a wall between agents: an

@@ -321,6 +321,10 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "이 에이전트에는 이미 대기가 {count}개 열려 있어요. 다른 대기를 열기 전에 openbot.close_wait로 대기 하나를 닫으세요.",
   "error.backend.agentWaitGone": "이 대기는 열려 있지 않아요. 에이전트가 닫았거나 누군가 취소했어요.",
+  "error.backend.agentWaitOtherAgent":
+    "이 대기는 열려 있지만 다른 에이전트의 것이에요. 닫으려면 agentId {agentId}로 openbot.close_wait를 다시 호출하세요.",
+  "error.backend.agentWaitUnknown":
+    "이 ID의 열린 대기가 없어요. 이미 닫혔거나 ID가 잘못됐어요. 결과에 열린 대기 목록이 있어요.",
   "error.backend.agentWaitNoRequest": "대기를 이어가려면 메시지가 필요한데, 이 턴에는 메시지가 없어요.",
   "error.backend.agentWaitOwnChatOnly":
     "대기는 자신의 채팅이나 사이드 스레드에서 열 수 있어요. 채널이나 메시징 대화에서는 대기할 수 없어요.",

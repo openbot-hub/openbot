@@ -1,4 +1,5 @@
 import { CHAT_VISUAL_ITEM_TYPE_PREFIX } from "@openbot/contracts/chat-visual";
+import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   AGENT_RUNTIME_PERMISSION_PATHS_LIMIT,
   AGENT_RUNTIME_QUESTION_DESCRIPTION_LIMIT,
@@ -7,6 +8,7 @@ import {
   AGENT_RUNTIME_TEXT_LIMIT,
   type AgentApproval,
   type AgentPromptQuestion,
+  type AgentRuntimeChannelTurn,
   type AgentRuntimeSnapshot,
   type AgentSummary,
   CONVERSATION_PLAN_ITEM_TYPE,
@@ -73,6 +75,18 @@ export function compactRuntimeApproval(approval: AgentApproval): AgentRuntimeSna
         }
       : null,
   };
+}
+
+function runningChannelTurns(
+  conversation: Pick<ConversationRuntime, "workingChannelSnapshots" | "channelForThread">,
+  agentId: string,
+): AgentRuntimeChannelTurn[] {
+  return conversation.workingChannelSnapshots(agentId).flatMap((snapshot) => {
+    const channelId = conversation.channelForThread(snapshot.threadId);
+    return channelId && snapshot.threadId && snapshot.activeTurnId
+      ? [{ agentId, channelId, threadId: snapshot.threadId, turnId: snapshot.activeTurnId }]
+      : [];
+  });
 }
 
 const RUNTIME_SNAPSHOT_ENVELOPE_OVERHEAD_BYTES = 48;
@@ -176,7 +190,7 @@ export interface RuntimeSnapshotSources {
   contextStates?: AgentRuntimeSnapshot["contextStates"];
   threadContextStates?: AgentRuntimeSnapshot["threadContextStates"];
   agents: AgentSummary[];
-  conversation: Pick<ConversationRuntime, "loadedSnapshot">;
+  conversation: Pick<ConversationRuntime, "loadedSnapshot" | "workingChannelSnapshots" | "channelForThread">;
   database: Pick<OpenBotDatabase, "readConversationRuntimes">;
   mailbox: Pick<MailboxStore, "listRuntimeWork">;
   turn: Pick<TurnLifecycle, "failedTurns" | "subagentTurns" | "backgroundWork">;
@@ -290,6 +304,9 @@ function buildRuntimeSnapshotNow({
     planSteps,
     workingAgents: agents.filter((agent) => workingAgentIds.has(agent.id)).map((agent) => ({ agentId: agent.id })),
     ...(silentTurns ? { silentTurns } : {}),
+    channelTurns: agents
+      .flatMap((agent) => runningChannelTurns(conversation, agent.id))
+      .slice(0, INPUT_LIMITS.hostAgents),
     ...(contextStates ? { contextStates } : {}),
     ...(threadContextStates ? { threadContextStates } : {}),
   });

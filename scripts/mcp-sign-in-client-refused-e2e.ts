@@ -306,6 +306,7 @@ async function runCase(
     code = "e2e-grant",
     secretForPublic = false,
     methodRequired = false,
+    signInApp = false,
   }: {
     storedDiscovery?: boolean;
     secretAccepted?: SecretAccepted;
@@ -324,6 +325,7 @@ async function runCase(
     code?: string;
     secretForPublic?: boolean;
     methodRequired?: boolean;
+    signInApp?: boolean;
   } = {},
 ): Promise<Case> {
   const server = await fakeServer(
@@ -401,10 +403,16 @@ async function runCase(
         relayDeepLink === undefined ? oauth.signIn(url) : oauth.signIn(url, relayed, relayDeepLink ?? undefined),
     };
     const results: Case["attempts"] = [];
-    for (attempt = 0; attempt < attempts; attempt++)
+    if (signInApp)
+      await runCauseEffect(
+        oauth.saveSignInApp(server.url, { clientId: "e2e-app", clientSecret: CLIENT_SECRET, scope: "" }),
+      );
+    for (attempt = 0; attempt < attempts; attempt++) {
+      if (signInApp && attempt > 0) await runCauseEffect(oauth.signOut(server.url));
       results.push(
         await runCauseEffect(inspectMcpServer(httpConfig(server.url), 10_000, undefined, authority, "here")),
       );
+    }
     const silent = { accessToken: (url: string) => oauth.accessToken(url), signIn: () => null };
     const silentTest = accountRefused
       ? await runCauseEffect(inspectMcpServer(httpConfig(server.url), 10_000, undefined, silent, "here"))
@@ -1006,6 +1014,29 @@ async function main(): Promise<void> {
     );
     check(makeCached, makeCached.signedIn, "no token is stored after the sign-in");
     report.cases.push(makeCached);
+
+    const bothSecretMethods = ["client_secret_basic", "client_secret_post"];
+    for (const { name, secretAccepted, error, tokenRequests } of [
+      { name: "sign-in-app-post-only", secretAccepted: true, error: null, tokenRequests: 4 },
+      { name: "sign-in-app-basic-only", secretAccepted: "basic", error: null, tokenRequests: 2 },
+      {
+        name: "sign-in-app-refused",
+        secretAccepted: false,
+        error: sourceText("error.backend.mcpSignInAppRefused"),
+        tokenRequests: 4,
+      },
+    ] as const) {
+      const app = await runCase(name, bothSecretMethods, 2, { secretAccepted, signInApp: true });
+      for (const [index, attempt] of app.attempts.entries())
+        check(app, attempt.error === error, `attempt ${index + 1} reported: ${attempt.error}`);
+      check(
+        app,
+        app.tokenRequestsWithSecret.length === tokenRequests,
+        `the two sign-ins sent ${app.tokenRequestsWithSecret.length} token requests`,
+      );
+      check(app, app.signedIn === (error === null), `the app is signed in: ${app.signedIn}`);
+      report.cases.push(app);
+    }
 
     const revenueCat = await runCase("registration-refused-invalid-client", ["client_secret_basic", "none"], 2, {
       registrationRefused: "revenueCat",

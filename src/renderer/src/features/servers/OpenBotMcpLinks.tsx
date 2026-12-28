@@ -1,9 +1,11 @@
 import { canAdministerServer, type ServerSummary } from "@openbot/contracts/ipc";
 import type { McpManagementState } from "@openbot/contracts/openbot-mcp";
 import { OPENBOT_MCP_CAPABILITY } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
+import { matchingSourceKeys } from "@openbot/i18n/source";
 import { Alert, AlertContent, AlertDescription } from "@openbot/ui";
 import { type ServerLinkNode, type ServerLinkState, ServerLinks } from "@openbot/ui/features/servers/ServerLinks";
 import { useText } from "@openbot/ui/text";
+import { normalizeMessage } from "@openbot/user-errors/reference";
 import { createEffect, createMemo, createStore, onCleanup, Show, untrack } from "solid-js";
 import type { OpenBotMcpCalls } from "./OpenBotMcpPanel";
 
@@ -12,7 +14,12 @@ export type LinkServer = Pick<
   "id" | "name" | "logoUrl" | "appearance" | "state" | "kind" | "role" | "compatibility"
 >;
 
-type HostLinks = { hostId: string; links: string[]; issues: McpManagementState["linkIssues"] };
+type HostLinks = {
+  hostId: string;
+  links: string[];
+  issues: McpManagementState["linkIssues"];
+  registrationRefused: boolean;
+};
 
 const STARTING_SERVER_READ_MS = 3_000;
 
@@ -29,6 +36,7 @@ export function OpenBotMcpLinks(props: {
   hostId: string;
   links: string[];
   issues: McpManagementState["linkIssues"];
+  registrationRefused: boolean;
   servers: readonly LinkServer[];
   calls: OpenBotMcpCalls;
 }) {
@@ -41,7 +49,12 @@ export function OpenBotMcpLinks(props: {
     error: string;
   }>({
     hosts: {},
-    own: untrack(() => ({ hostId: props.hostId, links: [...props.links], issues: props.issues })),
+    own: untrack(() => ({
+      hostId: props.hostId,
+      links: [...props.links],
+      issues: props.issues,
+      registrationRefused: props.registrationRefused,
+    })),
     pending: {},
     busy: false,
     error: "",
@@ -67,8 +80,15 @@ export function OpenBotMcpLinks(props: {
 
   async function read(serverId: string): Promise<HostLinks | "none"> {
     try {
-      const { hostId, linkIssues, links } = await props.calls.manageOpenBotMcp({ action: "list" }, serverId);
-      return hostId ? { hostId, issues: linkIssues, links: (links ?? []).map((link) => link.hostId) } : "none";
+      const {
+        hostId,
+        linkIssues,
+        links,
+        registrationRefused = false,
+      } = await props.calls.manageOpenBotMcp({ action: "list" }, serverId);
+      return hostId
+        ? { hostId, issues: linkIssues, links: (links ?? []).map((link) => link.hostId), registrationRefused }
+        : "none";
     } catch {
       return "none";
     }
@@ -157,12 +177,16 @@ export function OpenBotMcpLinks(props: {
       firstLinks?.issues?.find((issue) => issue.hostId === secondHost)?.reason,
       secondLinks?.issues?.find((issue) => issue.hostId === firstHost)?.reason,
     ];
+    if ((forward || backward) && unpublished(first, second)) return "unpublished";
     if (issues.includes("ineligible")) return "ineligible";
     if (issues.includes("unverified")) return "unverified";
     if (forward && backward) return "linked";
     if ((forward && backward === null) || (backward && forward === null)) return "waiting";
     return "off";
   };
+
+  const unpublished = (first: string, second: string) =>
+    [first, second].find((id) => linksOf(id)?.registrationRefused) ?? "";
 
   const savedOn = (first: string, second: string) => {
     const secondHost = hostOf(second);
@@ -193,7 +217,9 @@ export function OpenBotMcpLinks(props: {
       try {
         await props.calls.manageOpenBotMcp(input, side.id);
       } catch (error) {
-        failure = errorMessage(error, t("server.links.failed", { name: side.name }));
+        failure = matchingSourceKeys(normalizeMessage(error)).includes("error.mcp.linkUnavailable")
+          ? t("error.mcp.linkUnpublished", { name: side.name })
+          : errorMessage(error, t("server.links.failed", { name: side.name }));
         if (on) break;
       }
     }
@@ -240,6 +266,7 @@ export function OpenBotMcpLinks(props: {
           servers={nodes()}
           state={state}
           savedOn={savedOn}
+          unpublished={unpublished}
           busy={view.busy}
           onToggle={(first, second, on) => void run(() => change(first, second, on))}
           onLinkAll={(on) =>

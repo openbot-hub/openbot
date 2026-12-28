@@ -381,12 +381,22 @@ const IDLE_CLOSED_TAB_ERROR = (tabId: string) =>
   `Browser tab ${tabId} is closed: OpenBot closed it because no one used it for some time, to free memory. The browser did not fail. Open the address again if you still need the page.`;
 const ROOM_CLOSED_TAB_ERROR = (tabId: string) =>
   `Browser tab ${tabId} is closed: OpenBot closed it to make room for a new tab, because the browser reached its tab limit and this tab was the one used least recently. The browser did not fail. Open the address again if you still need the page.`;
+const PERSON_CLOSED_TAB_ERROR = (tabId: string) =>
+  `Browser tab ${tabId} is closed: a person closed it in the OpenBot browser. The browser did not fail. Open the address again if you still need the page.`;
+const SETTINGS_CLOSED_TAB_ERROR = (tabId: string) =>
+  `Browser tab ${tabId} is closed: a change to the browser profile, proxy or site data in OpenBot settings closed it, together with the other open tabs of that profile. The browser did not fail. Open the address again if you still need the page.`;
+const OPENER_CLOSED_TAB_ERROR = (tabId: string) =>
+  `Browser tab ${tabId} is closed: it was a pop-up, and the tab that opened it closed, so it closed too. The browser did not fail. Open the address again if you still need the page.`;
 const CLOSED_TAB_ERRORS = {
   page: PAGE_CLOSED_TAB_ERROR,
   idle: IDLE_CLOSED_TAB_ERROR,
   room: ROOM_CLOSED_TAB_ERROR,
+  person: PERSON_CLOSED_TAB_ERROR,
+  settings: SETTINGS_CLOSED_TAB_ERROR,
+  opener: OPENER_CLOSED_TAB_ERROR,
 } as const;
 type ClosedTabReason = keyof typeof CLOSED_TAB_ERRORS;
+export type BrowserTabCloseReason = Extract<ClosedTabReason, "person" | "settings">;
 type RunningTabOwners = { threadIds: ReadonlySet<string>; agentIds: ReadonlySet<string> };
 const PAGE_CLOSED_TAB_LIMIT = 32;
 const PROXY_ERROR_LIST: readonly (readonly [name: string, code: number, failure: BrowserProxyFailure])[] = [
@@ -2186,9 +2196,11 @@ export class BrowserHost {
   readonly close = Effect.fn("BrowserHost.close")(function* (
     this: BrowserHost,
     tabId: string,
+    reason?: BrowserTabCloseReason | "opener",
   ): Effect.fn.Return<void, BrowserOperationError> {
     const tab = this.#tabs.get(tabId);
     if (!tab) return;
+    if (reason && !this.#pageClosedTabs.has(tabId)) this.#noteClosedTab(tab, reason);
     const tabIds = [...this.#tabs.keys()];
     const closedIndex = tabIds.indexOf(tabId);
     const browserHadFocus = tab.focusedAtPageClose === true || this.#tabHasFocus();
@@ -2199,7 +2211,7 @@ export class BrowserHost {
     const signInSession = tab.popup ? undefined : tab.privateSession;
     const childDrains = [...this.#tabs.values()]
       .filter((child) => child.openerTabId === tabId || (signInSession && child.privateSession === signInSession))
-      .map((child) => this.close(child.id));
+      .map((child) => this.close(child.id, "opener"));
     this.#takeoverTabIds.delete(tabId);
     this.#takeoverSignInTabIds.delete(tabId);
     this.#userControlTabIds.delete(tabId);
@@ -4438,6 +4450,10 @@ export class BrowserHost {
     step: BrowserStep,
     hooks: BrowserDynamicToolHooks,
   ): Effect.fn.Return<BrowserStepOutcome> {
+    let dispatched = false;
+    const onDispatched = () => {
+      dispatched = true;
+    };
     const run = Effect.gen({ self: this }, function* (): Effect.fn.Return<BrowserStepOutcome, BrowserOperationError> {
       yield* browserSync(() => this.#requireToolTab(params, tabId));
       const actionResult = (result: ClosedTabResult | DialogTabResult | null): BrowserStepOutcome => {
@@ -4476,31 +4492,75 @@ export class BrowserHost {
           };
         case "click": {
           const { action, ...args } = step;
-          return actionResult(yield* this.#runInputStep({ tool: action, args: { ...args, tabId } }, hooks));
+          return actionResult(
+            yield* this.#runInputStep({ tool: action, args: { ...args, tabId } }, hooks, onDispatched),
+          );
         }
         case "type": {
           const { action, ...args } = step;
-          return actionResult(yield* this.#runInputStep({ tool: action, args: { ...args, tabId } }, hooks));
+          return actionResult(
+            yield* this.#runInputStep({ tool: action, args: { ...args, tabId } }, hooks, onDispatched),
+          );
         }
         case "press": {
           const { action, ...args } = step;
-          return actionResult(yield* this.#runInputStep({ tool: action, args: { ...args, tabId } }, hooks));
+          return actionResult(
+            yield* this.#runInputStep({ tool: action, args: { ...args, tabId } }, hooks, onDispatched),
+          );
         }
         case "hover": {
           const { action, ...args } = step;
-          return actionResult(yield* this.#runInputStep({ tool: action, args: { ...args, tabId } }, hooks));
+          return actionResult(
+            yield* this.#runInputStep({ tool: action, args: { ...args, tabId } }, hooks, onDispatched),
+          );
         }
         case "scroll": {
           const { action, ...args } = step;
-          return actionResult(yield* this.#runInputStep({ tool: action, args: { ...args, tabId } }, hooks));
+          return actionResult(
+            yield* this.#runInputStep({ tool: action, args: { ...args, tabId } }, hooks, onDispatched),
+          );
         }
         case "select_option": {
           const { action, ...args } = step;
-          return actionResult(yield* this.#runInputStep({ tool: action, args: { ...args, tabId } }, hooks));
+          return actionResult(
+            yield* this.#runInputStep({ tool: action, args: { ...args, tabId } }, hooks, onDispatched),
+          );
+        }
+        case "fill_date": {
+          const { target, date, format, commit, blur, timeoutMs } = step;
+          yield* this.#stopElementPicking(tabId);
+          this.#markCheckTried(tabId);
+          return actionResult(
+            yield* this.#runAction(
+              tabId,
+              "fill-date",
+              target,
+              (tab, deadline, markDispatched, keepPageLoading) =>
+                tab.engine.fillDate(
+                  target,
+                  date,
+                  format,
+                  {
+                    ...(commit === undefined ? {} : { commit }),
+                    ...(blur === undefined ? {} : { blur }),
+                  },
+                  deadline,
+                  () => {
+                    onDispatched();
+                    markDispatched();
+                  },
+                  keepPageLoading,
+                ),
+              skipActionResult,
+              browserToolTimeout(timeoutMs),
+            ),
+          );
         }
         case "set_checked": {
           const { action, ...args } = step;
-          return actionResult(yield* this.#runInputStep({ tool: action, args: { ...args, tabId } }, hooks));
+          return actionResult(
+            yield* this.#runInputStep({ tool: action, args: { ...args, tabId } }, hooks, onDispatched),
+          );
         }
       }
     });
@@ -4510,6 +4570,7 @@ export class BrowserHost {
         : {
             status: "error",
             error: redactText(cause instanceof Error ? cause.message : String(cause)),
+            ...(dispatched ? { dispatched: true } : {}),
           };
     return yield* run.pipe(
       Effect.catch((failure) => Effect.succeed(outcome(failure.cause))),
@@ -4526,6 +4587,7 @@ export class BrowserHost {
     this: BrowserHost,
     call: BrowserInputCall,
     hooks: BrowserDynamicToolHooks,
+    onDispatched?: () => void,
   ) {
     yield* this.#stopElementPicking(call.args.tabId);
     const action = yield* browserSync(() => browserInputAction(call, hooks));
@@ -4535,7 +4597,15 @@ export class BrowserHost {
       action.name,
       action.target,
       (tab, deadline, markDispatched, keepPageLoading) =>
-        action.run(tab.engine, deadline, markDispatched, keepPageLoading),
+        action.run(
+          tab.engine,
+          deadline,
+          () => {
+            onDispatched?.();
+            markDispatched();
+          },
+          keepPageLoading,
+        ),
       skipActionResult,
       browserToolTimeout(call.args.timeoutMs),
     );
@@ -5390,7 +5460,7 @@ export class BrowserHost {
         return;
       }
       event.preventDefault();
-      setImmediate(() => void runCauseEffect(this.close(tab.id)).catch(() => undefined));
+      setImmediate(() => void runCauseEffect(this.close(tab.id, "person")).catch(() => undefined));
     });
     contents.on("context-menu", (event, params) => {
       const items = browserContextMenuItems({

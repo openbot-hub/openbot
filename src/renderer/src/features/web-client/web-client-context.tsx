@@ -7,6 +7,7 @@ import type {
   AgentContextState,
   AgentEvent,
   AgentRuntimeApproval,
+  AgentRuntimeChannelTurn,
   AgentRuntimeSilentTurn,
   AgentStatus,
   AgentVoiceEntry,
@@ -100,7 +101,7 @@ import {
   steerQueueEdit,
 } from "../../queue-optimistic";
 import { isConnectionDrop } from "../../ui-errors";
-import { sameData, silentTurnsById } from "../agents/agent-runtime-snapshot";
+import { channelTurnsByAgent, sameData, silentTurnsById } from "../agents/agent-runtime-snapshot";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { messagePromptRequestKey, promptRequestKey } from "../conversation/conversation-keys";
 import {
@@ -242,6 +243,7 @@ interface WebWorkspaceState {
   contextStates: Record<string, AgentContextState>;
   threadContextStates: Record<string, AgentContextState>;
   backgroundWork: Record<string, number>;
+  channelTurns: Record<string, AgentRuntimeChannelTurn[]>;
   workingAgentIds: string[];
   silentTurns: Record<string, AgentRuntimeSilentTurn> | undefined;
   browserTabs: BrowserTab[];
@@ -297,6 +299,7 @@ function clearLiveRequests(draft: WebWorkspaceState): void {
   draft.approvalsComplete = false;
   draft.contextStates = {};
   draft.backgroundWork = {};
+  draft.channelTurns = {};
   draft.workingAgentIds = [];
   draft.silentTurns = undefined;
   draft.threadContextStates = {};
@@ -378,6 +381,7 @@ export function createWebWorkspace(
     contextStates: {},
     threadContextStates: {},
     backgroundWork: {},
+    channelTurns: {},
     workingAgentIds: [],
     silentTurns: undefined,
     browserTabs: [],
@@ -894,6 +898,7 @@ export function createWebWorkspace(
                 (event.snapshot.threadContextStates ?? []).map((context) => [context.threadId, context]),
               ),
             );
+            draft.channelTurns = channelTurnsByAgent(event.snapshot.channelTurns);
             patchEqualRecord(
               draft.backgroundWork,
               Object.fromEntries(

@@ -584,6 +584,8 @@ export interface ScopedAgentEvent {
   bufferedLive?: boolean;
 }
 
+export const AGENT_TASKS_SYNC_NAME = "agent-tasks";
+
 export interface AgentSyncChangedEvent {
   serverId: string;
   name: string;

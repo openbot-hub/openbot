@@ -1409,7 +1409,8 @@ export function createEmailController(
 
   async function locateLinked(accountId: string, messageId: string): Promise<EmailThreadSummary | null | undefined> {
     try {
-      return (await host.locate({ accountId, messageId })).thread;
+      const { thread, draft } = await host.locate({ accountId, messageId });
+      return (access.drafts() ? draft : undefined) ?? thread;
     } catch (error) {
       if (!disposed) toast.error(errorMessage(error, t("email.link.openFailed")));
       return undefined;
@@ -1952,14 +1953,14 @@ export function createEmailController(
     async addAccount(input) {
       try {
         const result = await host.addAccount(input);
-        if (!result.ok) return result.error;
+        if (!result.ok) return result;
         if (disposed) return null;
         toast.success(t("email.connect.connected", { address: result.account.address }));
         forgetCache();
         await reset();
         return null;
       } catch {
-        return "server";
+        return { ok: false, error: "server" };
       }
     },
     connectDraft() {

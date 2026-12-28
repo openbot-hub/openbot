@@ -410,6 +410,9 @@ export const messages = {
     "Etkin durum yokken OpenBot logosunu ve karşılamayı göster. Çentikli bir ekranda bunları görmek için işaretçiyi çentiğe getirin.",
   "settings.notch.displays.title": "Diğer ekranlarda da göster",
   "settings.notch.displays.description": "Bağlı harici ekranlarda Dynamic Island'ı gösterin.",
+  "settings.notch.position.title": "Konum",
+  "settings.notch.position.description": "Adayı ekranda istediğiniz yere sürükleyin.",
+  "settings.notch.position.reset": "Sıfırla",
   "settings.notch.haptics.title": "Titreşimli geri bildirim",
   "settings.notch.haptics.description":
     "Dynamic Island ile yapılan işlemleri Force Touch izleme dörtgeniyle onaylayın.",

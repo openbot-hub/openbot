@@ -78,6 +78,7 @@ function StoryLinks(props: { count: number; linked?: boolean }) {
       servers={nodes}
       state={(first, second) => links[pairKey(first, second)] ?? "off"}
       savedOn={(first, second) => (nodes.find((server) => server.id === first)?.asleep ? second : first)}
+      unpublished={(_, second) => second}
       busy={false}
       onToggle={set}
       onLinkAll={(on) => {

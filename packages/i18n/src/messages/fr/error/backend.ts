@@ -351,6 +351,10 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "Cet agent a déjà {count} attentes ouvertes. Fermez une attente avec openbot.close_wait avant d’en ouvrir une autre.",
   "error.backend.agentWaitGone": "Cette attente n’est pas ouverte. L’agent l’a fermée, ou quelqu’un l’a annulée.",
+  "error.backend.agentWaitOtherAgent":
+    "Cette attente est ouverte, mais elle appartient à un autre agent. Pour la fermer, appelez de nouveau openbot.close_wait avec agentId {agentId}.",
+  "error.backend.agentWaitUnknown":
+    "Aucune attente ouverte n’a cet identifiant. L’attente est déjà fermée, ou l’identifiant est incorrect. Le résultat contient les attentes ouvertes.",
   "error.backend.agentWaitNoRequest": "Une attente a besoin d’un message pour continuer. Ce tour n’a pas de message.",
   "error.backend.agentWaitOwnChatOnly":
     "Ouvrez une attente dans votre propre discussion ou dans un fil secondaire. Une conversation de canal ou de messagerie ne peut pas attendre.",

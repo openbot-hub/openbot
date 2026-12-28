@@ -116,6 +116,8 @@ export const messages = {
   "onboarding.server.label": "이 서버의 AI 제공자 선택",
   "onboarding.server.hint": "로그인 정보는 이 서버에 유지됩니다.",
   "onboarding.server.continue": "계속",
+  "onboarding.server.saveFailed": "{server}의 AI 제공자를 저장하지 못했어요.",
+  "onboarding.server.saveFailedHint": "서버 설정 → 제공자에서 선택하세요.",
   "onboarding.chat.title": "안녕하세요, OpenBot입니다.",
   "onboarding.chat.plan": "이 중에 이미 요금을 내고 있는 것이 있나요?",
   "onboarding.chat.plans.free": "아니요, 무료로 시작",

@@ -1,5 +1,6 @@
 import { providerDisplayName } from "@openbot/contracts/agent-providers";
 import {
+  AGENT_TASKS_SYNC_NAME,
   type AgentEvent,
   type AgentRuntimeSnapshot,
   type AttachmentSummary,
@@ -81,6 +82,7 @@ import { createAgentEventSounds } from "./agent-event-sounds";
 import {
   attentionAgentId,
   attentionEventKey,
+  channelTurnsByAgent,
   keepEqualList,
   keepEqualRecord,
   reconcileAttentionApprovals,
@@ -170,6 +172,7 @@ export function AgentEventBridge() {
     setUsageLimits,
     setSilentTurns,
     setSubagentTurns,
+    setChannelTurns,
     setBackgroundWork,
     setUsageLimitedModels,
     setFailedModels,
@@ -733,6 +736,7 @@ export function AgentEventBridge() {
         Object.fromEntries((snapshot.subagentTurns ?? []).map((turn) => [turn.agentId, turn.turnId])),
       ),
     );
+    setChannelTurns((current) => keepEqualRecord(current, channelTurnsByAgent(snapshot.channelTurns)));
     setBackgroundWork((current) =>
       keepEqualRecord(
         current,
@@ -778,6 +782,7 @@ export function AgentEventBridge() {
     const synced = parseSyncName(name);
     if (synced?.base === ROUTINES_SYNC_COLLECTION.name && synced.param !== null)
       refreshRoutineIds(synced.param, serverId);
+    else if (name === AGENT_TASKS_SYNC_NAME) agentTasks.reload();
     else if (name === AGENTS_SYNC_COLLECTION.name)
       return applySynced(serverId, agent.listAgents(serverId), applyStoredAgents);
     else if (name === CONVERSATION_READS_SYNC_COLLECTION.name) {

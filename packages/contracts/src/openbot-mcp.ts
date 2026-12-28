@@ -67,6 +67,7 @@ export type McpManagementState = {
   hostId?: string;
   links?: McpServerLink[];
   linkIssues?: { hostId: string; reason: McpLinkIssue }[];
+  registrationRefused?: boolean;
 };
 
 function invalid(): never {
@@ -187,6 +188,9 @@ export function decodeMcpManagementState(value: unknown): McpManagementState {
             reason: row.reason === "ineligible" || row.reason === "unverified" ? row.reason : invalid(),
           })),
         }),
+    ...(value.registrationRefused === undefined
+      ? {}
+      : { registrationRefused: isBoolean(value.registrationRefused) ? value.registrationRefused : invalid() }),
     ...(value.links === undefined
       ? {}
       : { links: rows(value.links, (row) => ({ hostId: hostId(row.hostId), name: text(row.name, 256) })) }),

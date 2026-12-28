@@ -286,6 +286,9 @@ export const messages = {
   "error.backend.routineFlowLinkLimit": "งานประจำหนึ่งมีการเชื่อมต่อได้ไม่เกิน {limit} รายการ",
   "error.backend.agentWaitLimit": "เอเจนต์นี้มีการรอที่เปิดอยู่แล้ว {count} รายการ ปิดการรอด้วย openbot.close_wait ก่อนเปิดรายการใหม่",
   "error.backend.agentWaitGone": "การรอนี้ไม่ได้เปิดอยู่ เอเจนต์ปิดไปแล้ว หรือมีคนยกเลิก",
+  "error.backend.agentWaitOtherAgent":
+    "การรอนี้เปิดอยู่ แต่เป็นของเอเจนต์อื่น หากต้องการปิด ให้เรียก openbot.close_wait อีกครั้งพร้อม agentId {agentId}",
+  "error.backend.agentWaitUnknown": "ไม่มีการรอที่เปิดอยู่ที่มี id นี้ การรอปิดไปแล้ว หรือ id ไม่ถูกต้อง ผลลัพธ์แสดงการรอที่เปิดอยู่",
   "error.backend.agentWaitNoRequest": "การรอต้องมีข้อความเพื่อทำต่อ รอบนี้ไม่มีข้อความ",
   "error.backend.agentWaitOwnChatOnly": "เปิดการรอในแชทของคุณเองหรือในเธรดย่อย ช่องหรือบทสนทนาในแอปส่งข้อความรอไม่ได้",
   "error.backend.agentWaitNoteRequired": "ใส่โน้ตสั้น ๆ ที่บอกว่ารอเพื่ออะไร",

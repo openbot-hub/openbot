@@ -19,6 +19,9 @@ import type {
   WorkflowRunSource,
 } from "@openbot/contracts/ipc";
 import { isEmailAddress, ROUTINE_MISSED_COUNT_LIMIT, type TeamRole } from "@openbot/contracts/ipc";
+import { markdownPlainText } from "@openbot/contracts/markdown-preview-text";
+import { isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { parseSelectionInstruction } from "@openbot/contracts/selection-instruction";
 import type { ClientComputerInfo } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { redactSecrets, redactText } from "@openbot/logging";
@@ -73,13 +76,86 @@ export function visualReplyFileName(title: string): string {
   );
 }
 
+export interface ConversationMessageDigest {
+  readonly hash: string;
+  readonly bytes: number;
+}
+
+interface CachedConversationMessageDigest extends ConversationMessageDigest {
+  readonly keys: readonly string[];
+  readonly values: readonly unknown[];
+  readonly deliveryId: string | undefined;
+  readonly deliveryStatus: QueueDelivery["status"] | undefined;
+  readonly deliveryPosition: number | null | undefined;
+}
+
+const cachedConversationMessageDigests = new WeakMap<ConversationMessage, CachedConversationMessageDigest>();
+
+function hasMutableDigestFields(message: ConversationMessage): boolean {
+  return (
+    message.status === "streaming" ||
+    message.exchange !== undefined ||
+    message.uiBlock !== undefined ||
+    message.questionPrompt !== undefined ||
+    message.nearPayment !== undefined ||
+    message.imageGeneration !== undefined ||
+    message.videoGeneration !== undefined ||
+    message.subagents !== undefined ||
+    message.plan !== undefined ||
+    (message.delivery !== undefined &&
+      (message.delivery.status === "queued" ||
+        message.delivery.status === "starting" ||
+        message.delivery.status === "running"))
+  );
+}
+
+function matchesCachedMessageDigest(message: ConversationMessage, cached: CachedConversationMessageDigest): boolean {
+  if (
+    message.delivery?.id !== cached.deliveryId ||
+    message.delivery?.status !== cached.deliveryStatus ||
+    message.delivery?.position !== cached.deliveryPosition
+  )
+    return false;
+  if (!isDynamicRecord(message)) return false;
+  const keys = cached.keys;
+  const values = cached.values;
+  let count = 0;
+  for (const key in message) {
+    if (!Object.hasOwn(message, key)) continue;
+    if (count >= keys.length || keys[count] !== key || !Object.is(message[key], values[count])) return false;
+    count += 1;
+  }
+  return count === keys.length;
+}
+
 export function conversationMessageHash(messageJson: string): string {
   return hash("sha256", messageJson, "hex");
 }
 
+export function conversationMessageDigest(message: ConversationMessage): ConversationMessageDigest {
+  if (!hasMutableDigestFields(message)) {
+    const cached = cachedConversationMessageDigests.get(message);
+    if (cached && matchesCachedMessageDigest(message, cached)) return cached;
+    const json = JSON.stringify(message);
+    const entry: CachedConversationMessageDigest = {
+      hash: conversationMessageHash(json),
+      bytes: Buffer.byteLength(json, "utf8"),
+      keys: Object.keys(message),
+      values: Object.values(message),
+      deliveryId: message.delivery?.id,
+      deliveryStatus: message.delivery?.status,
+      deliveryPosition: message.delivery?.position,
+    };
+    cachedConversationMessageDigests.set(message, entry);
+    return entry;
+  }
+  const json = JSON.stringify(message);
+  return { hash: conversationMessageHash(json), bytes: Buffer.byteLength(json, "utf8") };
+}
+
 export function conversationContentSignature(
   snapshot: ConversationSnapshot,
-  messageHash: (message: ConversationMessage) => string = (message) => conversationMessageHash(JSON.stringify(message)),
+  messageHash: (message: ConversationMessage) => string = (message) => conversationMessageDigest(message).hash,
 ): string {
   const hash = createHash("sha256").update(
     JSON.stringify([snapshot.agentId, snapshot.threadId, snapshot.activeTurnId, snapshot.messages.length]),
@@ -827,6 +903,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
         (voiceMessage ? voiceMessagePrompt(displayText) : displayText || "The user shared attached local files."))
       : "";
   if (delivery.sender.kind === "user" && delivery.replyToMessageId) {
+    const replyText = referencedMessage ? withoutWholeMessageQuote(displayText, referencedMessage.text) : displayText;
     text = [
       `The user is replying to message ${delivery.replyToMessageId}.`,
       "--- referenced message ---",
@@ -834,7 +911,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
         ? referencedMessageText(referencedMessage, agentNames, sources.tags)
         : "(The referenced message is unavailable.)",
       "--- user reply ---",
-      command === null ? displayText || "(The reply contains attachments only.)" : "",
+      command === null ? replyText || "(The reply contains attachments only.)" : "",
     ].join("\n");
   }
   if (relayedVoice) text = liveVoicePrompt(relayedVoice);
@@ -1453,6 +1530,21 @@ export function displayMessageReferences(
     ),
     (reference) => names.get(reference.attachmentId),
   );
+}
+
+function withoutWholeMessageQuote(reply: string, referencedText: string): string {
+  const selection = parseSelectionInstruction(reply);
+  if (!selection) return reply;
+  return comparableQuoteText(selection.quote) === comparableQuoteText(markdownPlainText(referencedText))
+    ? selection.instruction
+    : reply;
+}
+
+function comparableQuoteText(text: string): string {
+  return text
+    .replace(/^[^\S\n]*(?:\d+[.)]|[-*+•])[^\S\n]+/gmu, "")
+    .replace(/\s+/gu, " ")
+    .trim();
 }
 
 function referencedMessageText(

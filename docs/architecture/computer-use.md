@@ -768,6 +768,12 @@ rule already limits `delivery_mode foreground`. Element actions also reach cover
 windows. The rule is short because `check:agent-context` holds the instruction bytes at their
 baseline.
 
+The driver's `launch_app` starts any program with arguments, also a terminal app with a command in it
+(#8880). Nothing closes that window: a server keeps running in it, and a short command can leave an
+interactive prompt. So the agent instructions say to run commands and servers with the shell tool, and to
+open a terminal app only when the user asks for one. OpenBot does not refuse the launch, because the user
+can ask for a terminal window.
+
 On Windows, the driver sends a foreground click and then checks which window is in front. It accepts
 the target, or a window that Windows links to the target as its owner. A dropdown or a dialog with no
 such link gives `foreground_unavailable: ... was not foreground after the click`, although the click
@@ -1343,6 +1349,19 @@ input is restricted to that panel and tagged for the test. The panel requires bo
 Sunshine process ID before recording a click or keyboard result. The gateway rejects additional sessions
 and display switches during a test and closes the panel when its owning stream disconnects. It does not
 interrupt another member's session to start a test.
+
+On a macOS host, each remote desktop session request first starts one shared display hold,
+`/usr/bin/caffeinate -d -w <OpenBot pid>` (`caffeinateDisplayHold`, the same hold as Computer Use),
+and runs `/usr/bin/caffeinate -u -t 5` to turn on a display that sleeps. `-d` keeps the display on
+until no session is open or starting: the gateway ends it after the last session closes, after a
+refused or failed start, and at shutdown, also while a setup check runs. A runtime exit while another
+request still starts keeps the hold. Before, the host woke the display only when macOS reported the
+session as locked, and only for 5 seconds. A display that idle-sleeps with no screen lock is not
+locked, and Sunshine then stalls in the VideoToolbox encoder probe and does not start (#33327). Upstream
+Sunshine holds the same assertions while it captures (LizardByte/Sunshine#5338), but the pinned build
+is older. The lock check still runs after the wake, so a Mac that asks for a password still gets
+"The Mac is locked". `scripts/remote-desktop-stale-slot-e2e.ts` checks a sleeping and a locked Mac with a
+stand-in for the runtime.
 
 Local tests use a temporary HTTP listener bound to `127.0.0.1`, without publishing the host or requiring an account. The same single-use viewer grant and cookie checks protect it. The gateway owns the listener and closes it with the test session; its lease expires after three minutes. Local test IPC can address only sessions created for this purpose.
 

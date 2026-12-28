@@ -57,7 +57,21 @@ export function workspaceSyncFingerprint(state: WorkspaceSyncState): string {
   return [...collections, ...logs].join("\n");
 }
 
-export interface CachedPages {
+type CachedPageEntry =
+  | {
+      kind: "conversation";
+      page: ConversationPage;
+      warmed: boolean;
+      syncLog?: { name: string; log: SyncSeedLog } | null;
+    }
+  | {
+      kind: "channel";
+      page: ChannelPage;
+      warmed: boolean;
+      syncLog?: { name: string; log: SyncSeedLog } | null;
+    };
+
+interface CachedPages {
   conversations: ConversationPage[];
   channelPages: ChannelPage[];
   warmed?: { conversations: string[]; channels: string[] } | null;
@@ -73,7 +87,7 @@ export interface CachedWorkspace {
   drawer: DrawerSnapshot | null;
   channels: ChannelSummary[] | null;
   syncCollections?: ReadonlyMap<string, readonly SyncSeedEntry[]>;
-  readPages(): Promise<CachedPages | null>;
+  readPages(onPage?: (entry: CachedPageEntry) => void): Promise<CachedPages | null>;
 }
 
 export interface WorkspaceCache {
@@ -114,7 +128,7 @@ interface PageFile {
 
 interface WrittenPage {
   messages: readonly unknown[];
-  shell: string;
+  page: ConversationPage | ChannelPage;
   log: string;
   file: string;
   length: number;
@@ -276,6 +290,31 @@ function releasedChannelPage(page: ChannelPage): ChannelPage {
   return waits?.length ? { ...rest, waits } : rest;
 }
 
+function emitCachedPages(pages: CachedPages, onPage: (entry: CachedPageEntry) => void): void {
+  const warmedConversations = new Set(pages.warmed?.conversations);
+  for (const page of pages.conversations) {
+    const name = logName(AGENT_MESSAGES_SYNC_LOG.name, page.agentId);
+    const log = name ? pages.syncLogs?.get(name) : undefined;
+    onPage({
+      kind: "conversation",
+      page,
+      warmed: warmedConversations.has(page.agentId),
+      syncLog: name && log ? { name, log } : null,
+    });
+  }
+  const warmedChannels = new Set(pages.warmed?.channels);
+  for (const page of pages.channelPages) {
+    const name = logName(CHANNEL_MESSAGES_SYNC_LOG.name, page.channel.id);
+    const log = name ? pages.syncLogs?.get(name) : undefined;
+    onPage({
+      kind: "channel",
+      page,
+      warmed: warmedChannels.has(page.channel.id),
+      syncLog: name && log ? { name, log } : null,
+    });
+  }
+}
+
 function decodeLegacyServer(value: unknown): CachedWorkspace {
   if (!isDynamicRecord(value) || value.format !== FORMAT || !Array.isArray(value.conversations))
     throw new Error("The workspace cache is invalid.");
@@ -284,10 +323,14 @@ function decodeLegacyServer(value: unknown): CachedWorkspace {
   return {
     ...decodeWorkspaceFields(value),
     channels: channels?.channels ?? null,
-    readPages: async () => ({
-      conversations: conversations.map(decodeConversationPage),
-      channelPages: channels?.pages ?? [],
-    }),
+    readPages: async (onPage) => {
+      const pages: CachedPages = {
+        conversations: conversations.map(decodeConversationPage),
+        channelPages: channels?.pages ?? [],
+      };
+      if (onPage) emitCachedPages(pages, onPage);
+      return pages;
+    },
   };
 }
 
@@ -310,8 +353,47 @@ interface SavedSyncLog {
   references: string[];
 }
 
+function hasToJson(value: unknown): boolean {
+  return typeof value === "object" && value !== null && "toJSON" in value && typeof value.toJSON === "function";
+}
+
 function sameJson(left: unknown, right: unknown): boolean {
-  return left === right || JSON.stringify(left) === JSON.stringify(right);
+  if (left === right) return true;
+  if (left === null || right === null) return false;
+  if (typeof left !== "object" || typeof right !== "object") {
+    return typeof left === "number" && typeof right === "number" && !Number.isFinite(left) && !Number.isFinite(right);
+  }
+  if (Array.isArray(left)) {
+    if (!Array.isArray(right) || left.length !== right.length) return false;
+    for (let index = 0; index < left.length; index += 1) {
+      const leftItem = left[index];
+      const rightItem = right[index];
+      if (!sameJson(leftItem === undefined ? null : leftItem, rightItem === undefined ? null : rightItem)) return false;
+    }
+    return true;
+  }
+  if (Array.isArray(right)) return false;
+  if (hasToJson(left) || hasToJson(right)) return JSON.stringify(left) === JSON.stringify(right);
+  if (!isDynamicRecord(left) || !isDynamicRecord(right)) return JSON.stringify(left) === JSON.stringify(right);
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+  let leftCount = 0;
+  for (let index = 0; index < leftKeys.length; index += 1) {
+    const key = leftKeys[index];
+    if (key === undefined) continue;
+    const leftValue = left[key];
+    if (leftValue === undefined) continue;
+    leftCount += 1;
+    if (!Object.hasOwn(right, key)) return false;
+    const rightValue = right[key];
+    if (rightValue === undefined || !sameJson(leftValue, rightValue)) return false;
+  }
+  let rightCount = 0;
+  for (let index = 0; index < rightKeys.length; index += 1) {
+    const key = rightKeys[index];
+    if (key !== undefined && right[key] !== undefined) rightCount += 1;
+  }
+  return leftCount === rightCount;
 }
 
 function logName(base: string, param: string): string | null {
@@ -547,9 +629,28 @@ function sameItems(left: readonly unknown[], right: readonly unknown[]) {
   return left.length === right.length && left.every((item, index) => item === right[index]);
 }
 
-function pageShell(page: ConversationPage | ChannelPage): string {
-  const { messages: _messages, ...shell } = page;
-  return JSON.stringify(shell);
+function samePageShell(left: ConversationPage | ChannelPage, right: ConversationPage | ChannelPage): boolean {
+  if (left === right) return true;
+  if (!isDynamicRecord(left) || !isDynamicRecord(right)) return false;
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+  let leftCount = 0;
+  for (let index = 0; index < leftKeys.length; index += 1) {
+    const key = leftKeys[index];
+    if (key === undefined || key === "messages") continue;
+    const leftValue = left[key];
+    if (leftValue === undefined) continue;
+    leftCount += 1;
+    if (!Object.hasOwn(right, key)) return false;
+    const rightValue = right[key];
+    if (rightValue === undefined || !sameJson(leftValue, rightValue)) return false;
+  }
+  let rightCount = 0;
+  for (let index = 0; index < rightKeys.length; index += 1) {
+    const key = rightKeys[index];
+    if (key !== undefined && key !== "messages" && right[key] !== undefined) rightCount += 1;
+  }
+  return leftCount === rightCount;
 }
 
 export function createWorkspaceCache(scope: string): WorkspaceCache | null {
@@ -660,35 +761,46 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
       return null;
     }
   };
-  const readPageFiles = (serverId: string, pageFiles: readonly PageFile[]) =>
+  const readPageFiles = (serverId: string, pageFiles: readonly PageFile[], onPage?: (entry: CachedPageEntry) => void) =>
     inOrder(serverId, async (): Promise<CachedPages | null> => {
       const key = await openKey();
       if (!key) return null;
       const directory = await folder();
-      const pages = await Promise.all(pageFiles.map((page) => readPageFile(key, serverId, page, directory)));
+      const known = written.get(serverId) ?? new Map<string, WrittenPage>();
+      const results = await Promise.all(
+        pageFiles.map(async (pageFile) => {
+          const read = await readPageFile(key, serverId, pageFile, directory);
+          if (!read) return null;
+          const { page, log, length } = read;
+          const logKey = log ? pageLogName(pageFile) : null;
+          const entryKey = `${pageFile.kind}\u0000${pageFile.id}`;
+          if (!known.has(entryKey))
+            known.set(entryKey, {
+              messages: page.messages,
+              page,
+              log: logMark(logKey ? log : null),
+              file: pageFile.file,
+              length,
+            });
+          if (onPage) {
+            const syncLog = log && logKey ? { name: logKey, log } : null;
+            if ("agentId" in page) onPage({ kind: "conversation", page, warmed: pageFile.warmed, syncLog });
+            else onPage({ kind: "channel", page, warmed: pageFile.warmed, syncLog });
+          }
+          return { page, log, logKey };
+        }),
+      );
+      if (!written.has(serverId)) written.set(serverId, known);
       const conversations: ConversationPage[] = [];
       const channelPages: ChannelPage[] = [];
       const syncLogs = new Map<string, SyncSeedLog>();
-      const known = written.get(serverId) ?? new Map<string, WrittenPage>();
-      for (const [index, read] of pages.entries()) {
-        const pageFile = pageFiles[index];
-        if (!read || !pageFile) continue;
-        const { page, log, length } = read;
+      for (const read of results) {
+        if (!read) continue;
+        const { page, log, logKey } = read;
         if ("agentId" in page) conversations.push(page);
         else channelPages.push(page);
-        const logKey = log ? pageLogName(pageFile) : null;
         if (log && logKey) syncLogs.set(logKey, log);
-        const entryKey = `${pageFile.kind}\u0000${pageFile.id}`;
-        if (!known.has(entryKey))
-          known.set(entryKey, {
-            messages: page.messages,
-            shell: pageShell(page),
-            log: logMark(logKey ? log : null),
-            file: pageFile.file,
-            length,
-          });
       }
-      if (!written.has(serverId)) written.set(serverId, known);
       const warmedConversations = pageFiles.filter((page) => page.warmed && page.kind === "conversation");
       const warmedChannels = pageFiles.filter((page) => page.warmed && page.kind === "channel");
       return {
@@ -701,10 +813,12 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
         syncLogs,
       };
     });
-  const readPages = (serverId: string, pagesId: string) =>
+  const readPages = (serverId: string, pagesId: string, onPage?: (entry: CachedPageEntry) => void) =>
     inOrder(serverId, async () => {
       const key = await openKey();
-      return key ? unseal(key, serverId, PAGES_PART, pagesDecoder(pagesId)) : null;
+      const pages = key ? await unseal(key, serverId, PAGES_PART, pagesDecoder(pagesId)) : null;
+      if (pages && onPage) emitCachedPages(pages, onPage);
+      return pages;
     });
 
   const readServer = (serverId: string) =>
@@ -718,18 +832,31 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
       const { pageFiles, pagesId } = split;
       return {
         ...split.workspace,
-        readPages: () => (pageFiles ? readPageFiles(serverId, pageFiles) : readPages(serverId, pagesId)),
+        readPages: (onPage) =>
+          pageFiles ? readPageFiles(serverId, pageFiles, onPage) : readPages(serverId, pagesId, onPage),
       };
     });
   const withEarlyPages = (head: CachedWorkspace | null): CachedWorkspace | null => {
     if (!head) return null;
-    let pages: Promise<CachedPages | null> | null = early(head.readPages());
+    const buffered: CachedPageEntry[] = [];
+    let listener: ((entry: CachedPageEntry) => void) | null = null;
+    let pages: Promise<CachedPages | null> | null = early(
+      head.readPages((entry) => {
+        if (listener) listener(entry);
+        else buffered.push(entry);
+      }),
+    );
     return {
       ...head,
-      readPages: () => {
+      readPages: (onPage) => {
         const read = pages;
         pages = null;
-        return read ?? head.readPages();
+        if (!read) return head.readPages(onPage);
+        if (onPage) {
+          for (const entry of buffered.splice(0)) onPage(entry);
+          listener = onPage;
+        }
+        return read;
       },
     };
   };
@@ -854,15 +981,15 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
         for (const candidate of candidates) {
           const entryKey = `${candidate.kind}\u0000${candidate.id}`;
           const known = previous.get(entryKey);
-          let shell: string | undefined;
-          const canReuse =
+          const reuse =
             known !== undefined &&
             sameItems(known.messages, candidate.source) &&
             known.log === candidate.log &&
             present.has(pageFileName(name, known.file)) &&
-            !retired.has(pageFileName(name, known.file));
-          if (canReuse) shell = pageShell(candidate.page);
-          const reuse = canReuse && known.shell === shell ? known : null;
+            !retired.has(pageFileName(name, known.file)) &&
+            samePageShell(known.page, candidate.page)
+              ? known
+              : null;
           const bytes = reuse ? null : asciiBytes(pageFileJson(candidate.page, candidate.savedLog()));
           const pageLength = reuse ? reuse.length : (bytes?.length ?? 0);
           const file = reuse ? reuse.file : Crypto.randomUUID();
@@ -872,7 +999,7 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
           pageFiles.push(pageFile);
           kept.set(entryKey, {
             messages: candidate.source,
-            shell: shell ?? pageShell(candidate.page),
+            page: candidate.page,
             log: candidate.log,
             file,
             length: pageLength,

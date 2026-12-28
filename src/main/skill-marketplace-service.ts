@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from "node:crypto";
-import { cp, lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { agentSkillFolders, MANAGED_SKILL_FOLDERS } from "@openbot/contracts/agent-providers";
@@ -42,6 +41,7 @@ import type { AgentLifecycleFailed } from "../backend/agent-service";
 import { isHeldTargetError, writeFileAtomically } from "../backend/atomic-json-file";
 import { causeHelpers } from "../backend/effect-boundary";
 import { isCrossDeviceError } from "../backend/file-errors";
+import { fsPromisesWithoutAsarArchives } from "../backend/fs-without-asar-archives";
 import type { CentralAuthManager } from "./central-auth-manager";
 import type { GithubSkillSourceReader } from "./github-skill-source";
 import { isLocalSkillId, type LocalSkillLibrary } from "./local-skill-library";
@@ -66,6 +66,7 @@ import {
   withQuotedFrontmatter,
 } from "./skill-package";
 
+const { cp, lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } = fsPromisesWithoutAsarArchives;
 const logger = createOpenBotLogger("skill-marketplace");
 const UNCHANGED_LISTED_ICON_MAX_LENGTH = 24_000;
 const PNG_DATA_URL = "data:image/png;base64,";

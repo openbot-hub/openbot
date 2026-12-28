@@ -17,7 +17,8 @@ import {
   isString,
 } from "@openbot/contracts/runtime-values";
 import type { UiBlockSpec } from "@openbot/contracts/ui-blocks";
-import { Schema } from "effect";
+import { sourceTextValues } from "@openbot/i18n/source";
+import { Option, Schema } from "effect";
 import { isWithin } from "../workspace-paths";
 import { stoppedProgramLine, tagSafe } from "./developer-instructions";
 import { ROUTINE_NO_UPDATE_TOOL, ROUTINE_REPORT_FAILURE_TOOL } from "./routine-quiet-runs";
@@ -109,6 +110,7 @@ export interface FinishCheckInput {
   openStep?: string;
   turnModel?: string;
   stoppedPrograms?: readonly StoppedProgram[];
+  takeoverFinished?: boolean;
   clock?: FinishCheckClock;
 }
 
@@ -125,6 +127,25 @@ interface FinishCheckClock {
 }
 
 const ROUTINE_CHANGE_TOOL = /(?:^|[._])(?:create_routine|update_routine)$/;
+
+const TAKEOVER_TOOL = /(?:^|[._])request_takeover$/;
+
+const COMPLETED_TAKEOVER_RESULT = '"status":"completed"';
+
+export function completedTakeoverStep(step: Pick<FinishCheckStep, "failed" | "tool" | "result">): boolean {
+  return (
+    !step.failed &&
+    step.tool !== undefined &&
+    TAKEOVER_TOOL.test(step.tool) &&
+    step.result?.includes(COMPLETED_TAKEOVER_RESULT) === true
+  );
+}
+
+function lateTakeoverRequest(request: readonly string[]): boolean {
+  return request.some(
+    (text) => sourceTextValues(text.trim().split("\n")[0] ?? "", "status.agent.takeoverLateCompleted") !== null,
+  );
+}
 
 function localTime(iso: string, timeZone: string): string | null {
   const date = new Date(iso);
@@ -173,6 +194,54 @@ export function clockLines(clock: FinishCheckClock | undefined): string[] {
 }
 
 const ACTIVE_ROUTINE = "active routine:";
+
+const BROWSER_TOOL = /(?:^|[._])openbot_browser(?:[._]|__)/;
+
+const BrowserPageResult = Schema.Struct({
+  title: Schema.String,
+  url: Schema.String,
+  loading: Schema.Boolean,
+  text: Schema.optional(Schema.String),
+  diff: Schema.optional(
+    Schema.Struct({
+      textChanges: Schema.optional(
+        Schema.Array(Schema.Struct({ added: Schema.optional(Schema.String), removed: Schema.optional(Schema.String) })),
+      ),
+    }),
+  ),
+  challenge: Schema.optional(Schema.Struct({ status: Schema.String })),
+});
+
+function pageMarks({ loading, challenge }: typeof BrowserPageResult.Type): string {
+  const marks = loading ? ["still loading"] : [];
+  if (challenge?.status === "blocked") marks.push("the site blocks this browser");
+  else if (challenge && challenge.status !== "cleared") marks.push("asks for a human check");
+  return marks.length > 0 ? ` (${marks.join(", ")})` : "";
+}
+
+function pageText({ text, diff }: typeof BrowserPageResult.Type): string | null {
+  if (text !== undefined) return text;
+  if (diff === undefined) return null;
+  const changes = diff.textChanges ?? [];
+  if (changes.length === 0) return "the text did not change since the earlier read";
+  const quoted = (texts: readonly (string | undefined)[]) =>
+    texts.flatMap((part) => (part ? [`"${part}"`] : [])).join(", ");
+  const added = quoted(changes.map((change) => change.added));
+  const removed = quoted(changes.map((change) => change.removed));
+  return [
+    ...(added ? [`new text since the earlier read: ${added}`] : []),
+    ...(removed ? [`text that is gone: ${removed}`] : []),
+  ].join("; ");
+}
+
+export function browserPageSummary(tool: string | null, result: string): string | null {
+  if (!tool || !BROWSER_TOOL.test(tool)) return null;
+  const decoded = Schema.decodeUnknownOption(BrowserPageResult)(parsedRecord(result));
+  if (Option.isNone(decoded)) return null;
+  const page = decoded.value;
+  const text = pageText(page);
+  return text === null ? null : `page "${oneLine(page.title)}" ${page.url}${pageMarks(page)}: ${oneLine(text)}`;
+}
 
 export function routineResultSummary(tool: string | null, result: string): string | null {
   if (!tool || !ROUTINE_CHANGE_TOOL.test(tool)) return null;
@@ -645,6 +714,8 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
   );
   const routineToolUsed = tools.some((step) => step.tool?.includes("routine"));
   const routineChanged = tools.some((step) => !step.failed && step.result?.startsWith(ACTIVE_ROUTINE));
+  const takeoverFinished =
+    input.takeoverFinished === true || tools.some(completedTakeoverStep) || lateTakeoverRequest(input.request);
   return [
     `${FINISH_CHECK_MARKER}. You check whether an AI agent finished the user's request. You do not do the work, and you do not talk to the user. Answer with one JSON object only.`,
     agentModelLine(input.turnModel),
@@ -808,6 +879,11 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
         ]
       : []),
     '- "done": the answer completes the whole request, or the agent finished all possible work and showed why the remaining goal is impossible. A failed attempt alone is insufficient. A question, a chat message, or a request for an opinion is done when it is answered.',
+    ...(takeoverFinished
+      ? [
+          `The user finished a browser takeover for this request: the user saw the page and did the step there. When a tool result of the agent's last turn after the takeover, such as a fresh snapshot, shows the end state that the request wanted, such as the signed-in account or the linked session, each item that served only to reach that end state is done: a pairing code, a QR code, a password, or a phone number step. This is also true when the request said "give me the code": the user already used it, and the answer does not need to repeat it. The way that the user did the step in the takeover, such as the QR code instead of the phone number, does not matter. Do not tell the agent to get, give, or show it again. Still check an item that the request wants for a use after the sign-in, such as a code to keep in a file or to give to another person, and the work after the sign-in.`,
+        ]
+      : []),
     '- "continue": a part of the request is not done and the agent can do it now without the user. For example: it did only some of the items; it says what it will do next and stops; it offers to do work that the request already asked for; it says done but did not check a result that it can check, such as a test, a build, a page or a file it changed; a step failed and it did not try another way.',
     '- "user": the agent needs something that only the user can give: a choice that changes the result, missing information, a sign-in step only the user can do, a payment, or approval of an action that sends, posts, publishes, buys, spends money or credits, deletes, or changes something outside the agent\'s own work. A question of this kind in the answer is "user". A question that asks to accept a cost is "user", also when the request already asked for the work. Only a question about a small detail of the work of the agent that has a sensible default, such as a file name, a format, or an order, is "continue": tell the agent to choose, say what it chose, and go on. A question about an action that deletes, sends, posts, publishes, buys, or changes something outside the work of the agent stays "user".',
     '- "blocked": the agent tried the other ways that it has, and it cannot go on for a reason that the user must fix. One failed step with no other try is "continue", not "blocked".',

@@ -777,6 +777,14 @@ and work or school Microsoft 365 accounts without requiring a Copilot license:
   `openbot.send_outlook_draft` (`src/backend/outlook-drafts.ts`), which displays the Send
   confirmation card and sends the draft through Microsoft Graph only after owner or admin approval
   and only when the draft's `changeKey` has not changed.
+- `get_message` and `get_conversation` return an HTML email as text, with each `http`, `https` and
+  `mailto` link address in parentheses after its link text. A link with only a picture says `link with
+  no text`, and links in HTML comments are not shown. The words have their own limit of 24,000
+  characters for each email. The addresses share a separate limit of 24,000 characters for each call,
+  so long tracking links cannot cut the words. The newest email and the last links of each email get
+  their addresses first, because the unsubscribe link is usually at the end. The text says how many
+  addresses are left out. Microsoft Safe Links stay as they are, so Microsoft still checks the link when
+  it is opened.
 - `list_folders` reads the mail folders at every level, because `/me/mailFolders` returns only the
   top level. It returns at most 100 folders at a time with their paths; `skip` and `parentFolder`
   reach the others. It sends at most 3 requests at the same time, because Microsoft allows 4 for each

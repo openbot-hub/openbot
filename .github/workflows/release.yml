@@ -753,6 +753,34 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bun scripts/release-upgrade-e2e.ts windows
 
+      - name: Mark unsigned dry-run artifacts
+        if: env.WINDOWS_SIGNED != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $installers = @(Get-ChildItem -Path dist -File -Filter *.exe)
+          if ($installers.Count -ne 1) {
+            Write-Error "Expected one unsigned Windows installer."
+          }
+          $installer = $installers[0]
+          $unsignedName = $installer.BaseName + "-UNSIGNED-DRY-RUN" + $installer.Extension
+          Rename-Item -LiteralPath $installer.FullName -NewName $unsignedName
+          $blockmap = Join-Path $installer.DirectoryName ($installer.Name + ".blockmap")
+          if (Test-Path -LiteralPath $blockmap) {
+            Rename-Item -LiteralPath $blockmap -NewName ($unsignedName + ".blockmap")
+          }
+          $manifestPath = Join-Path $installer.DirectoryName "latest.yml"
+          $manifest = Get-Content -LiteralPath $manifestPath -Raw
+          if (-not $manifest.Contains($installer.Name)) {
+            Write-Error "The Windows update manifest does not name the installer."
+          }
+          $manifest.Replace($installer.Name, $unsignedName) | Set-Content -LiteralPath $manifestPath -Encoding utf8NoBOM
+          @(
+            "This Windows artifact is unsigned.",
+            "It is from a release dry run and must not be distributed as a signed release.",
+            "The installer file name includes UNSIGNED-DRY-RUN."
+          ) | Set-Content -LiteralPath (Join-Path $installer.DirectoryName "UNSIGNED-WINDOWS-DRY-RUN.txt") -Encoding utf8NoBOM
+
       - name: Generate checksums
         shell: pwsh
         run: |
@@ -778,13 +806,14 @@ jobs:
       - name: Upload Windows release assets
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: release-windows
+          name: ${{ env.WINDOWS_SIGNED == 'true' && 'release-windows' || 'release-windows-UNSIGNED-DRY-RUN' }}
           path: |
             dist/*.exe
             dist/*.exe.blockmap
             dist/latest.yml
             dist/*.spdx.json
             dist/SHA256SUMS-windows.txt
+            dist/UNSIGNED-WINDOWS-DRY-RUN.txt
           if-no-files-found: error
           retention-days: 7
 

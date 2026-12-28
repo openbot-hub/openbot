@@ -324,6 +324,7 @@ export function MessageBody(props: {
   onOpenSharedFile?: ((path: string, asWritten?: string, cutPath?: string) => void) | undefined;
   onOpenWorkspaceFile?: ((path: string, asWritten?: string) => void) | undefined;
   onOpenQuote?: ((messageId: string, text: string) => void) | undefined;
+  onQuote?: ((text: string) => void) | undefined;
   onOpenTag?: ((kind: "tab" | "thread" | "dashboard", id: string) => void) | undefined;
   onDownload?: ((attachment: AttachmentSummary) => void) | undefined;
   mediaSource?: AttachmentMediaSource | undefined;
@@ -883,6 +884,7 @@ export function MessageBody(props: {
                   onOpenSharedFile={props.onOpenSharedFile}
                   onOpenWorkspaceFile={props.onOpenWorkspaceFile}
                   onOpenQuote={props.onOpenQuote}
+                  onQuote={props.onQuote}
                   onOpenTag={props.onOpenTag}
                   pages={props.pages}
                   streaming={cut() ? props.message.streaming === true : streamingBody.revealing()}

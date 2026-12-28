@@ -22,7 +22,7 @@ import {
   RequestTimeoutError,
   reportsMissingClaudeSession,
 } from "../agent-client";
-import { AppServerError } from "../app-server-client";
+import { AppServerError, codexMcpConnectionClosed } from "../app-server-client";
 import { OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
 import { piOpenBotToolName } from "../pi-mcp-names";
 import {
@@ -359,7 +359,7 @@ export function isCodexContextOverflow(provider: AgentProvider, message: string,
   );
 }
 
-function runsOnPiClient(provider: AgentProvider): boolean {
+export function runsOnPiClient(provider: AgentProvider): boolean {
   return provider === "pi" || isKeyOnlyProvider(provider);
 }
 
@@ -685,7 +685,7 @@ const MCP_CALL_NOT_ABOUT_CONNECTION =
 
 export function codexMcpCallResult(item: DynamicRecord): { server: string; failed: boolean } | null {
   const server = getString(item, "server");
-  if (getString(item, "type") !== "mcpToolCall" || !server) return null;
+  if (getString(item, "type") !== "mcpToolCall" || !server || codexMcpConnectionClosed(item)) return null;
   const failed = getString(item, "status") === "failed";
   if (failed && resultParts(item).some((part) => MCP_CALL_NOT_ABOUT_CONNECTION.test(part))) return null;
   return { server, failed };

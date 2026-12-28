@@ -323,6 +323,10 @@ export const messages = defineMessages("error.backend", {
   "error.backend.agentWaitLimit":
     "This agent already has {count} open waits. Close a wait with openbot.close_wait before you open another one.",
   "error.backend.agentWaitGone": "This wait is not open. The agent closed it, or someone cancelled it.",
+  "error.backend.agentWaitOtherAgent":
+    "This wait is open, but it belongs to another agent. To close it, call openbot.close_wait again with agentId {agentId}.",
+  "error.backend.agentWaitUnknown":
+    "No open wait has this ID. The wait is closed already, or the ID is wrong. The result lists the open waits.",
   "error.backend.agentWaitNoRequest": "A wait needs a message to continue. This turn has no message.",
   "error.backend.agentWaitOwnChatOnly":
     "Open a wait in your own chat or in a side thread. A channel or messaging conversation cannot wait.",

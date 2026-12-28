@@ -119,6 +119,7 @@ const report: {
   standard?: {
     refusals: { shortSecret: string | null; scheduleRoutine: string | null };
     statuses: Record<string, number>;
+    encodedKeyStatuses: Record<string, number>;
     activity: EventActivity[];
   };
   agentMail?: {
@@ -731,13 +732,33 @@ try {
   );
   const whsec = await deliverStandard(encoded, standardBody("GMAIL_NEW_GMAIL_MESSAGE"));
   statuses.whsecKey = whsec.status;
+  const paddedKey = Buffer.alloc(32, 255);
+  const keyBase64 = paddedKey.toString("base64");
+  const keyBase64Url = paddedKey.toString("base64url");
+  const encodedKeyStatuses: Record<string, number> = {};
+  for (const [form, text] of Object.entries({
+    base64: keyBase64,
+    base64WithoutPadding: keyBase64.replace("=", ""),
+    base64Url: keyBase64Url,
+    base64UrlWithPadding: `${keyBase64Url}=`,
+    excessPadding: `${keyBase64}=`,
+    mixedAlphabets: keyBase64.replace("/", "_"),
+  })) {
+    await Effect.runPromise(events.setSecret({ owner, id: result.routineId, secret: `whsec_${text}` }));
+    encodedKeyStatuses[form] = (await deliverStandard(paddedKey, standardBody("GMAIL_NEW_GMAIL_MESSAGE"), [])).status;
+  }
   const malformed = "whsec_!!!!!!!!!!!!!!!!AA==";
   await Effect.runPromise(events.setSecret({ owner, id: result.routineId, secret: malformed }));
   statuses.malformedKey = (
     await deliverStandard(Buffer.from(malformed.slice(6), "base64"), standardBody("GMAIL_NEW_GMAIL_MESSAGE"))
   ).status;
   const standardActivity = await Effect.runPromise(events.listActivity({ owner, routineId: result.routineId }));
-  report.standard = { refusals: { shortSecret, scheduleRoutine }, statuses, activity: standardActivity };
+  report.standard = {
+    refusals: { shortSecret, scheduleRoutine },
+    statuses,
+    encodedKeyStatuses,
+    activity: standardActivity,
+  };
   const whsecReceipt = receiptFor(standardActivity, whsec.deliveryId);
   const slugReceipt = receiptFor(standardActivity, otherSlug.deliveryId);
   const rawReceipt = receiptFor(standardActivity, raw.deliveryId);
@@ -754,6 +775,21 @@ try {
   pass(
     "A whsec_ sender's secret signs with its base64 key",
     statuses.whsecKey === 202 && whsecReceipt?.status === "started",
+  );
+  pass(
+    "A whsec_ sender's secret works in base64 and base64url, with and without padding",
+    [
+      encodedKeyStatuses.base64,
+      encodedKeyStatuses.base64WithoutPadding,
+      encodedKeyStatuses.base64Url,
+      encodedKeyStatuses.base64UrlWithPadding,
+    ].every((status) => status === 202),
+    JSON.stringify(encodedKeyStatuses),
+  );
+  pass(
+    "A whsec_ value with excess padding or mixed alphabets is refused",
+    encodedKeyStatuses.excessPadding === 401 && encodedKeyStatuses.mixedAlphabets === 401,
+    JSON.stringify(encodedKeyStatuses),
   );
   pass("A whsec_ value that is not exact base64 is not a short key", statuses.malformedKey === 401);
   pass(

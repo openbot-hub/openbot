@@ -731,6 +731,48 @@ try {
       ),
     JSON.stringify(Object.fromEntries(nextMessagePlaceTitles)),
   );
+  const googleAppsPlace = "Google apps";
+  const googleAppsQueries = [
+    googleAppsPlace,
+    "Google apps quota credits usage",
+    "gmail credits",
+    "Google Drive stopped",
+    "server credits",
+  ];
+  const calendarQuery = "add google calendar";
+  const mailboxQuery = "connect gmail";
+  const driverQuery = "driver not ready";
+  const otherGoogleQueries = [calendarQuery, mailboxQuery, driverQuery, "google api key"];
+  const googlePlaceQueries = [...googleAppsQueries, ...otherGoogleQueries];
+  const googlePlaceStart = toolLogs().length;
+  await runCauseEffect(
+    agents.sendMessage(
+      {
+        agentId: agent.id,
+        text: `${CALL_MARK} ${googlePlaceQueries.map((setting) => `<<ARGS${JSON.stringify({ __tool: "show_setting", setting })}ARGS>>`).join(" ")}`,
+      },
+      PERSON,
+    ),
+  );
+  const googlePlaces = new Map<string, { settings: string[]; places: string[] }>();
+  for (const [index, setting] of googlePlaceQueries.entries()) {
+    const match = await logged(setting, googlePlaceStart + index);
+    assert.ok(match.success, setting);
+    const result: { matches?: { id: string }[]; serverPlaces?: { title: string }[] } = JSON.parse(match.text);
+    googlePlaces.set(setting, {
+      settings: (result.matches ?? []).map((found) => found.id),
+      places: (result.serverPlaces ?? []).map((place) => place.title),
+    });
+  }
+  pass(
+    "A question about Google app calls or their credits finds Google apps, and other questions keep their result",
+    googleAppsQueries.every((setting) => googlePlaces.get(setting)?.places[0] === googleAppsPlace) &&
+      otherGoogleQueries.every((setting) => !googlePlaces.get(setting)?.places.includes(googleAppsPlace)) &&
+      googlePlaces.get(calendarQuery)?.settings[0] === "proactivity.enabled" &&
+      googlePlaces.get(mailboxQuery)?.places[0] === "Email" &&
+      googlePlaces.get(driverQuery)?.settings[0] === "computer-use.permissions",
+    JSON.stringify(Object.fromEntries(googlePlaces)),
+  );
   const handoffPlace = "Handoffs per request";
   const handoffQueries = [handoffPlace, "handoff", "hand-off", "channel settings", "automatic assignment limit"];
   const voiceQueries = ["hands free", "channel voice settings"];

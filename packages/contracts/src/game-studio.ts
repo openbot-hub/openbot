@@ -89,6 +89,25 @@ export function parseGameAppInput(value: unknown): { agentId: string } {
   throw new Error("Invalid App Studio app request.");
 }
 
+export interface StudioRemoteExportInput {
+  agentId: string;
+  title: string;
+  html: string;
+}
+
+export function parseStudioRemoteExportInput(value: unknown): StudioRemoteExportInput {
+  if (
+    isDynamicRecord(value) &&
+    isIdentifier(value.agentId) &&
+    isBoundedString(value.title, 120) &&
+    value.title.length > 0 &&
+    isBoundedString(value.html, PAGE_FILE_LIMIT) &&
+    value.html.length > 0
+  )
+    return { agentId: value.agentId, title: value.title, html: value.html };
+  throw new Error("Invalid App Studio export request.");
+}
+
 export interface StudioCaptureArea {
   x: number;
   y: number;

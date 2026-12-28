@@ -15,6 +15,7 @@
     "./reference-chip": "./src/reference-chip.tsx",
     "./plush-loader": "./src/plush-loader.tsx",
     "./chart": "./src/chart.tsx",
+    "./chart-view-tabs": "./src/chart-view-tabs.tsx",
     "./complex": "./src/complex.tsx",
     "./utils": "./src/utils.ts",
     "./spring-motion": "./src/spring-motion.ts",

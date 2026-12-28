@@ -347,6 +347,10 @@ export const messages = {
     "Deze agent heeft al {count} open wachtpunten. Sluit een wachtpunt met openbot.close_wait voordat je een nieuw opent.",
   "error.backend.agentWaitGone":
     "Dit wachtpunt is niet open. De agent heeft het gesloten, of iemand heeft het geannuleerd.",
+  "error.backend.agentWaitOtherAgent":
+    "Dit wachtpunt is open, maar het hoort bij een andere agent. Roep openbot.close_wait opnieuw aan met agentId {agentId} om het te sluiten.",
+  "error.backend.agentWaitUnknown":
+    "Geen open wachtpunt heeft deze id. Het wachtpunt is al gesloten, of de id is onjuist. Het resultaat bevat de open wachtpunten.",
   "error.backend.agentWaitNoRequest":
     "Een wachtpunt heeft een bericht nodig om verder te gaan. Deze beurt heeft geen bericht.",
   "error.backend.agentWaitOwnChatOnly":

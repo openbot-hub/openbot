@@ -558,6 +558,17 @@ function requestNotFound(detail: string, endpoint: AcpCustomEndpoint | null): st
   );
 }
 
+function requestFailureKey(reason: string) {
+  return OPENCODE_REQUEST_FAILURES.find(([, pattern]) => pattern.test(reason))?.[0];
+}
+
+function isEndpointAnswer(error: RequestError): boolean {
+  if (!isRecord(error.data)) return false;
+  const { errorName, status } = error.data;
+  if (errorName === "provider.transport") return false;
+  return errorName === "provider.internal" || (typeof status === "number" && status >= 400);
+}
+
 function openCodeRequestFailure(
   error: unknown,
   detail: string,
@@ -636,7 +647,9 @@ function openCodeRequestFailure(
   if (NVIDIA_MODEL_DEGRADED.test(reason))
     return sourceText("error.provider.opencodeProviderFailed", { detail: shownFailureDetail(redact(reason)) });
   const errorName = isRecord(error.data) ? error.data.errorName : undefined;
-  const matched = OPENCODE_REQUEST_FAILURES.find(([, pattern]) => pattern.test(reason))?.[0];
+  const matched = requestFailureKey(reason);
+  if (endpoint && matched === "error.provider.opencodeNetwork" && isEndpointAnswer(error))
+    return sourceText("error.provider.opencodeProviderFailed", { detail: shownFailureDetail(redact(reason)) });
   const connection = connectionFailure(reason);
   if (
     endpoint?.host &&
@@ -673,6 +686,7 @@ function isGenericOpenCodeRefusal(error: unknown, message: string, detail: strin
     error.data.errorName === "provider.invalid-request" &&
     (message === detail ||
       (sourceTextValues(message, "error.provider.opencodeProviderFailed") !== null &&
+        requestFailureKey(error.message) !== "error.provider.opencodeNetwork" &&
         !OPENCODE_PROVIDER_OUTAGE.test(error.message) &&
         !NVIDIA_MODEL_DEGRADED.test(error.message)))
   );

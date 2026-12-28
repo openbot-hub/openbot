@@ -116,6 +116,8 @@ export const messages = defineMessages("onboarding", {
   "onboarding.server.label": "Choose the AI provider of this server",
   "onboarding.server.hint": "The sign-in stays on this server.",
   "onboarding.server.continue": "Continue",
+  "onboarding.server.saveFailed": "OpenBot could not save the AI provider of {server}.",
+  "onboarding.server.saveFailedHint": "Choose it in Server settings → Providers.",
   "onboarding.chat.title": "Hi, I’m OpenBot.",
   "onboarding.chat.plan": "Do you already pay for one of these?",
   "onboarding.chat.plans.free": "No, start for free",

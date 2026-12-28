@@ -2,6 +2,7 @@ import {
   type AgentTask,
   type ConversationMessage,
   isQueuedAgentReply,
+  isQueueWorkHold,
   type QueueDelivery,
   type QueueSnapshot,
   routineRunsTurn,
@@ -37,7 +38,7 @@ import {
   QueueEditDraftError,
   type StoredQueueAttachment,
 } from "../model/queue-edit-draft";
-import { deleteQueueEdit, readQueueEdit, saveQueueEdit } from "../model/queue-edit-storage";
+import { deleteQueueEdit, peekQueueEdit, readQueueEditAsync, saveQueueEdit } from "../model/queue-edit-storage";
 import { uploadChatAttachments } from "../model/upload-chat-attachments";
 import type { ChatAttachment } from "./use-chat-attachments";
 import { useContextUsage } from "./use-context-usage";
@@ -140,28 +141,46 @@ export function useChatQueue(
   const compacting = useContextUsage({ serverId, agentId })?.compacting ?? false;
   const activeTurnRef = useRef(activeTurnId);
   activeTurnRef.current = activeTurnId;
-  const [restored] = useState(() => {
-    try {
-      return { edit: readQueueEdit(storageKey), error: null };
-    } catch (cause) {
-      const { t, errorMessage } = currentText();
-      return {
-        edit: null,
-        error: {
+  const initialCachedEdit = peekQueueEdit(storageKey);
+  const [error, setError] = useState<{ text: string; cause?: unknown } | null>(null);
+  const [edit, setEdit] = useState<QueueEditDraft | null>(() => initialCachedEdit ?? null);
+  const editRef = useRef(edit);
+  editRef.current = edit;
+  const [confirmed, setConfirmed] = useState(() => Boolean(initialCachedEdit?.pendingSave));
+  useEffect(() => {
+    const cached = peekQueueEdit(storageKey);
+    if (cached !== undefined) {
+      if (editRef.current !== cached) {
+        editRef.current = cached;
+        setEdit(cached);
+        setConfirmed(Boolean(cached?.pendingSave));
+      }
+      return;
+    }
+    let cancelled = false;
+    void readQueueEditAsync(storageKey).then(
+      (loaded) => {
+        if (cancelled || !loaded || editRef.current !== null) return;
+        editRef.current = loaded;
+        setEdit(loaded);
+        setConfirmed(Boolean(loaded.pendingSave));
+      },
+      (cause: unknown) => {
+        if (cancelled) return;
+        const { t, errorMessage } = currentText();
+        setError({
           text:
             cause instanceof QueueEditDraftError
               ? t(DRAFT_ERROR_KEYS[cause.part])
               : errorMessage(cause, t("mobile.chat.queue.readEditFailed")),
           cause,
-        },
-      };
-    }
-  });
-  const [error, setError] = useState<{ text: string; cause?: unknown } | null>(restored.error);
-  const [edit, setEdit] = useState<QueueEditDraft | null>(restored.edit);
-  const editRef = useRef(edit);
-  editRef.current = edit;
-  const [confirmed, setConfirmed] = useState(Boolean(restored.edit?.pendingSave));
+        });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [storageKey]);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [progress, setProgress] = useState<number | null>(null);
@@ -192,23 +211,17 @@ export function useChatQueue(
   useEffect(() => {
     if (!edit) return;
     const timer = setTimeout(() => {
-      try {
-        if (editRef.current !== edit) return;
-        saveQueueEdit(storageKey, edit);
-      } catch (cause) {
+      if (editRef.current !== edit) return;
+      void saveQueueEdit(storageKey, edit).catch((cause: unknown) => {
         const { t, errorMessage } = currentText();
         setError({ text: errorMessage(cause, t("mobile.chat.queue.saveEditFailed")), cause });
-      }
+      });
     }, 300);
     return () => clearTimeout(timer);
   }, [edit, storageKey]);
   useEffect(
     () => () => {
-      if (editRef.current) {
-        try {
-          saveQueueEdit(storageKey, editRef.current);
-        } catch {}
-      }
+      if (editRef.current) void saveQueueEdit(storageKey, editRef.current).catch(() => undefined);
     },
     [storageKey],
   );
@@ -299,7 +312,7 @@ export function useChatQueue(
         addedAttachments: [],
       };
       await run(async (reply) => {
-        saveQueueEdit(storageKey, next);
+        await saveQueueEdit(storageKey, next);
         editRef.current = next;
         setEdit(next);
         const currentQueue = await workspace()
@@ -325,7 +338,7 @@ export function useChatQueue(
             text: currentDelivery.text,
             keepAttachmentIds: currentDelivery.attachments.map((file) => file.id),
           };
-          saveQueueEdit(storageKey, ready);
+          await saveQueueEdit(storageKey, ready);
           editRef.current = ready;
           setEdit(ready);
         }
@@ -355,7 +368,7 @@ export function useChatQueue(
         }
         if (editRef.current?.editId !== current.editId) throw new Error(currentText().t("mobile.chat.queue.editEnded"));
         const next = { ...editRef.current, addedAttachments };
-        saveQueueEdit(storageKey, next);
+        await saveQueueEdit(storageKey, next);
         editRef.current = next;
         setEdit(next);
         await Promise.allSettled(
@@ -414,7 +427,7 @@ export function useChatQueue(
               attachmentDraftIds: ids,
             };
             const next = { ...edit, text, pendingSave };
-            saveQueueEdit(storageKey, next);
+            await saveQueueEdit(storageKey, next);
             editRef.current = next;
             setEdit(next);
             reply.snapshot = await workspace().editQueue(agentId, serverId, pendingSave);
@@ -450,6 +463,7 @@ export function useChatQueue(
       deliveries: query.data?.deliveries ?? EMPTY_DELIVERIES,
       restartingProvider: query.data?.hold?.reason === "provider-restart" ? query.data.hold.provider : null,
       signInProvider: query.data?.hold?.reason === "sign-in" ? query.data.hold.provider : null,
+      workHold: query.data?.hold && isQueueWorkHold(query.data.hold.reason) ? query.data.hold.reason : null,
       usageLimit,
       compacting,
       edit,

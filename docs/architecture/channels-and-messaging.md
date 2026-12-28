@@ -415,6 +415,14 @@ interface (see below).
 execution threads, and human read positions in SQLite. Migration 18 adds these projections without
 changing existing agent data. Channel commands use the orchestration log and command receipts.
 Messages have stable IDs and per-channel sequences. A channel projection can be rebuilt from its events.
+The channel service consumes the `turn-started` and `turn-completed` events of a channel thread, so
+clients do not get them. The runtime snapshot names the running channel turn of each agent in
+`channelTurns` (agent, channel, thread and turn), and the backend sends a new snapshot when a channel
+turn starts or ends. A client on a host with `agent-channel-turns-v1` (protocol 10) gets the field.
+The agent's own chat then shows "Working in {channel}" while the agent works in a channel that the
+client can see. A host without the capability sends no field, and the chat shows the row only for the
+channel-task queue hold, as before.
+
 Archiving stops channel work and retains its records. Restore makes the chat available for new messages again. Neither action removes agents or linked conversations. The sidebar calls archiving "Delete". On desktop and web, the row menu in Deleted channels restores a channel; it shows to the people who can delete one.
 
 A channel can have a picture. `channel_json` keeps an optional icon (`{ name, hue }`) and an
@@ -1003,11 +1011,18 @@ with no reason. Reassign waits for the old assignment to finish stopping. Cancel
 failed task: it sets every open task of the same root to `cancelled`, interrupts active work, and
 keeps the messages. A parent waits for each task that it delegated, so a cancel always ends the whole
 run, and a cancelled routine run records `cancelled`. The host refuses Cancel for a task that is not
-stopped or failed. The clients show Cancel without a confirmation, once for each run, and only on a
-host that advertises `channel-task-cancel-v1`; a host rejects `cancel` from a peer without it. Restart
-recovery checks accepted provider work before retrying. Unknown outcomes require attention.
-Command, assignment, and result IDs prevent duplicate dispatch and visible results; external side
-effects do not have an exactly-once guarantee.
+stopped or failed. A person's Stop and Cancel also end the running turn that an agent of the task
+branch started itself in that channel (`#stopSelfStartedWork`; completed parts and earlier owners
+count too), for example after a background command ended: no assignment points to such a turn, so it
+would hold the next messages and a provider change. A turn that answers a message goes on, and so
+does a turn whose known origin is another open task. A known origin in another task that is no
+longer open also keeps the turn, unless a stopped message of the same agent waits behind it. A peer
+cannot end the work of an agent that they have no chat access to, or that left the channel. The
+clients show Cancel without a confirmation, once for each run, and only on a host that advertises
+`channel-task-cancel-v1`; a host rejects `cancel` from a peer without it. Restart recovery checks
+accepted provider work before retrying. Unknown outcomes require attention. Command, assignment, and
+result IDs prevent duplicate dispatch and visible results; external side effects do not have an
+exactly-once guarantee.
 
 Desktop IPC and remote desktop transports expose `channel-chats-v1` as an optional capability with
 separate payload codecs. Released Team API adapters keep their existing meaning. A host advertises
@@ -1189,6 +1204,11 @@ must not reach any host. Only Signal has it (`TELEGRAM_BOT_TOKENS`), and the con
   `message_thread_id`, the ID of its first message. A forum topic is one conversation, a direct chat
   is one, and a basic group finds the chain in an in-memory reply map, which a restart forgets. A
   mention starts or continues a conversation; a reply without a mention continues only a linked one.
+  Every message of a forum topic has the thread key of the topic, so the link alone does not show that a
+  message is for the bot. `TelegramChatState` keeps in memory the IDs of the messages and albums that
+  went to the agent, and in a forum only a mention, a reply to the bot, or a reply to one of these
+  messages goes on. Telegram marks each plain topic message as a reply to the message that created the
+  topic; `answeredMessage` ignores that reply.
   Telegram has no history API, so `TelegramChatState` keeps the names it saw in memory and the
   messages in `projection_messaging_history`, with the Telegram ID of each file but not the file.
   `messaging_history` with `filesOf` (a message ID) downloads the files of that one message through

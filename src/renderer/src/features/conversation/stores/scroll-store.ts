@@ -526,12 +526,33 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     return reached;
   }
 
+  function lastRenderedMessageId(root: HTMLElement): string | null {
+    for (let row = root.lastElementChild; row !== null; row = row.previousElementSibling) {
+      const marks = row.querySelectorAll("[data-chat-search-message]");
+      if (marks.length > 0) return marks[marks.length - 1]?.getAttribute("data-chat-search-message") ?? null;
+      const own = row.getAttribute("data-chat-search-message");
+      if (own) return own;
+    }
+    return null;
+  }
+
   function currentRowsRendered(element: HTMLElement | undefined): boolean {
     const messages = untrack(timelineMessages);
     if (!element || messages.length === 0) return true;
-    const marks = element.querySelectorAll("[data-chat-search-message]");
-    const lastId = marks[marks.length - 1]?.getAttribute("data-chat-search-message");
-    if (!lastId) return element.querySelector(".virtual-chat-row") !== null;
+    const root = deps.elements.virtualRoot();
+    const lastId = lastRenderedMessageId(root ?? element);
+    if (!lastId) {
+      if (root) {
+        return (
+          root.firstElementChild !== null &&
+          (root.firstElementChild.classList.contains("virtual-chat-row") ||
+            root.querySelector(".virtual-chat-row") !== null)
+        );
+      }
+      return element.querySelector(".virtual-chat-row") !== null;
+    }
+    const index = untrack(timelineIndexById).get(lastId);
+    if (index !== undefined && messages[index]?.id === lastId) return true;
     return messages.findLastIndex((message) => message.id === lastId) !== -1;
   }
 
