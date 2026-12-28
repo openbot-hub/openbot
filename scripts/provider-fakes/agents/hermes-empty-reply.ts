@@ -94,6 +94,12 @@ const QUOTA_NOTICE =
 const NO_WORK_REPLIES = new Map([
   ["QUOTA", `\n⚠ ${QUOTA_NOTICE}\n`],
   ["QUOTA_CODED", `\n⚠ RESOURCE_EXHAUSTED (code 429): ${QUOTA_NOTICE}\n`],
+  ["QUOTA_HEADED", `\n⚠ Usage Limit Reached\n\n${QUOTA_NOTICE}`],
+  [
+    "QUOTA_PERIOD",
+    "\n⚠ Usage Limit Reached\n\nYou have reached your current quota for this period. Your limit will reset in 6 days, 22 hours.",
+  ],
+  ["QUOTA_HEADED_QUOTED", `⚠ Usage Limit Reached\n\n${QUOTA_NOTICE}\n\nThis is the text that you asked for.`],
   ["QUOTA_QUOTED", `\n⚠ ${QUOTA_NOTICE}\n\nThe other agent sent this line, so I finished its work.`],
   ["QUOTA_MENTIONED", "⚠ Gemini stopped: individual quota reached, resets in 3 hours, so I used the saved copy."],
   ["BUDGET", BUDGET_NOTICE],
