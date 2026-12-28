@@ -465,11 +465,16 @@ export interface AgentAvatarPngRendererOptions {
   resolveAvatar: (agentId: string) => ResolvedAvatarFile | null;
 }
 
+interface RenderedAgentAvatar {
+  bytes: Buffer;
+  fallback: boolean;
+}
+
 export class AgentAvatarPngRenderer {
   readonly #resolveAvatar: AgentAvatarPngRendererOptions["resolveAvatar"];
   readonly #lock = Semaphore.makeUnsafe(1);
   readonly #cache = new Map<string, Buffer>();
-  readonly #inFlight = new Map<string, Promise<Buffer>>();
+  readonly #inFlight = new Map<string, Promise<RenderedAgentAvatar>>();
   readonly #assets = new Map<string, Promise<string>>();
   #assetsDirectory: string | null = null;
   #session: Session | null = null;
@@ -481,14 +486,14 @@ export class AgentAvatarPngRenderer {
     this.#resolveAvatar = options.resolveAvatar;
   }
 
-  render(agent: AgentAvatarIdentity, options: AgentAvatarRenderOptions): Promise<Buffer> {
+  render(agent: AgentAvatarIdentity, options: AgentAvatarRenderOptions): Promise<RenderedAgentAvatar> {
     if (this.#closed) return Promise.reject(new Error("Avatar renderer is closed."));
     const key = `${agentAvatarVersion(agent)}:${options.size}:${options.state}:${options.frames}`;
     const cached = this.#cache.get(key);
     if (cached) {
       this.#cache.delete(key);
       this.#cache.set(key, cached);
-      return Promise.resolve(cached);
+      return Promise.resolve({ bytes: cached, fallback: false });
     }
     const existing = this.#inFlight.get(key);
     if (existing) return existing;
@@ -506,8 +511,12 @@ export class AgentAvatarPngRenderer {
     this.#cache.clear();
   }
 
-  async #renderUncached(agent: AgentAvatarIdentity, options: AgentAvatarRenderOptions, key: string): Promise<Buffer> {
-    let cacheable = true;
+  async #renderUncached(
+    agent: AgentAvatarIdentity,
+    options: AgentAvatarRenderOptions,
+    key: string,
+  ): Promise<RenderedAgentAvatar> {
+    let fallback = false;
     const file = this.#resolveAvatar(agent.id);
     if (file) {
       try {
@@ -529,16 +538,16 @@ export class AgentAvatarPngRenderer {
           frames,
         });
         this.#storeCache(key, png);
-        return png;
+        return { bytes: png, fallback: false };
       } catch (error) {
         if (this.#closed) throw error;
-        cacheable = false;
+        fallback = true;
         logger.warn(`Failed to render custom avatar for agent ${agent.id}; using generated avatar.`, error);
       }
     }
     const png = await this.#renderGenerated(agent, options);
-    if (cacheable) this.#storeCache(key, png);
-    return png;
+    if (!fallback) this.#storeCache(key, png);
+    return { bytes: png, fallback };
   }
 
   async #renderGenerated(agent: AgentAvatarIdentity, options: AgentAvatarRenderOptions): Promise<Buffer> {

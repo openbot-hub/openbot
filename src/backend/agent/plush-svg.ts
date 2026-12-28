@@ -1,6 +1,6 @@
 import { PLUSH_SHAPES, type PlushShapeId } from "@norbert_bodziony/bloub/plush";
 
-export type Matrix = readonly [number, number, number, number, number, number];
+type Matrix = readonly [number, number, number, number, number, number];
 
 const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
 

@@ -118,6 +118,7 @@ const agents = [
 ] as const;
 const PNG_HEADER = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const avatarRenders: { agentId: string; size: number; state: string; frames: number }[] = [];
+let avatarFallback = false;
 function fakeAvatarPng(agentId: string, size: number, state = "idle", frames = 1): Buffer {
   return Buffer.concat([PNG_HEADER, Buffer.from(`${agentId}:${size}:${state}:${frames}`, "utf8")]);
 }
@@ -155,7 +156,7 @@ const options: AutomationServerOptions = {
   listAgents: () => agents,
   renderAvatar: async (agent, { size, state, frames }) => {
     avatarRenders.push({ agentId: agent.id, size, state, frames });
-    return fakeAvatarPng(agent.id, size, state, frames);
+    return { bytes: fakeAvatarPng(agent.id, size, state, frames), fallback: avatarFallback };
   },
   agentDefaults: () => ({ ...DEFAULT_AGENT_DEFAULTS, automationRunsPerHour }),
   agentModels: (choice) =>
@@ -581,6 +582,21 @@ try {
       name: "GET /v1/agents/:agentId/avatar honors If-None-Match without re-rendering",
       passed: notModified.status === 304 && avatarRenders.length === rendersBefore304,
       detail: { status: notModified.status, rendersBefore304, rendersAfter: avatarRenders.length },
+    });
+    avatarFallback = true;
+    const fallbackReply = await fetch(`${baseUrl}/v1/agents/agent-ada/avatar?size=64`, { headers: authHeaders });
+    avatarFallback = false;
+    checks.push({
+      name: "GET /v1/agents/:agentId/avatar omits ETag and sets no-store on fallback render",
+      passed:
+        fallbackReply.status === 200 &&
+        fallbackReply.headers.get("etag") === null &&
+        fallbackReply.headers.get("cache-control") === "no-store",
+      detail: {
+        status: fallbackReply.status,
+        etag: fallbackReply.headers.get("etag"),
+        cacheControl: fallbackReply.headers.get("cache-control"),
+      },
     });
     const sizedReply = await fetch(`${baseUrl}/v1/agents/agent-ada/avatar?size=144`, { headers: authHeaders });
     const sizedBytes = Buffer.from(await sizedReply.arrayBuffer());

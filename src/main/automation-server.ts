@@ -112,7 +112,10 @@ export interface AutomationTeammateInput {
 export interface AutomationServerOptions {
   root: string;
   listAgents: () => readonly (AgentRuntime & AgentAvatarIdentity & Pick<AgentSummary, "name" | "allowAutomation">)[];
-  renderAvatar: (agent: AgentAvatarIdentity, options: AgentAvatarRenderOptions) => Promise<Uint8Array>;
+  renderAvatar: (
+    agent: AgentAvatarIdentity,
+    options: AgentAvatarRenderOptions,
+  ) => Promise<{ bytes: Uint8Array; fallback?: boolean }>;
   agentDefaults: () => AgentDefaults;
   agentModels: (choice: Pick<AgentModelChoice, "provider" | "providerAccountId">) => AgentModelOption[];
   poolModel: (provider: AgentModelOption["provider"], model: string) => AgentModelOption | undefined;
@@ -304,14 +307,13 @@ export class AutomationServer {
         response.end();
         return;
       }
-      const bytes = await this.#options.renderAvatar(agent, avatarOptions);
+      const { bytes, fallback } = await this.#options.renderAvatar(agent, avatarOptions);
       response.writeHead(200, {
         "content-type": "image/png",
         "content-length": String(bytes.byteLength),
-        etag,
+        ...(fallback ? { "cache-control": "no-store" } : { etag, "cache-control": "private, no-cache" }),
         "x-avatar-frames": String(avatarOptions.frames),
         "x-avatar-fps": String(agentAvatarFps(avatarOptions.state, avatarOptions.frames)),
-        "cache-control": "private, no-cache",
         "x-content-type-options": "nosniff",
       });
       response.end(bytes);
