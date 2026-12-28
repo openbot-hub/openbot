@@ -38,7 +38,7 @@ export const messages = {
   "mobile.channel.task.task": "Görev",
   "mobile.channel.task.failed": "Başarısız",
   "mobile.channel.task.paused": "Duraklatıldı",
-  "mobile.channel.task.resume": "Sürdür",
+  "mobile.channel.task.resume": "Devam et",
   "mobile.channel.task.reassign": "Yeniden ata",
   "mobile.channel.task.cancel": "Görevi iptal et",
   "mobile.channel.task.assignmentLoop":

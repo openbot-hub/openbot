@@ -35,8 +35,8 @@ export const messages = {
   "mobile.channel.task.task": "작업",
   "mobile.channel.task.failed": "실패",
   "mobile.channel.task.paused": "일시 정지됨",
-  "mobile.channel.task.resume": "재개",
-  "mobile.channel.task.reassign": "다시 할당",
+  "mobile.channel.task.resume": "계속",
+  "mobile.channel.task.reassign": "다시 배정",
   "mobile.channel.task.cancel": "작업 취소",
   "mobile.channel.task.assignmentLoop":
     "{names} 사이에서 이 작업이 너무 많이 넘겨졌습니다. 반복을 막기 위해 중단했습니다.",

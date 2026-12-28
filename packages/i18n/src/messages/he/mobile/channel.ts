@@ -40,7 +40,7 @@ export const messages = {
   "mobile.channel.task.failed": "נכשלה",
   "mobile.channel.task.paused": "מושהית",
   "mobile.channel.task.resume": "המשך",
-  "mobile.channel.task.reassign": "שיוך מחדש",
+  "mobile.channel.task.reassign": "הקצאה מחדש",
   "mobile.channel.task.cancel": "ביטול משימה",
   "mobile.channel.task.assignmentLoop": "{names} העבירו את המשימה ביניהם יותר מדי פעמים. היא נעצרה כדי למנוע לולאה.",
   "mobile.channel.task.assignmentLoopMembers":

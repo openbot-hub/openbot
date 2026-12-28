@@ -40,8 +40,8 @@ export const messages = {
   "mobile.channel.task.task": "Zadanie",
   "mobile.channel.task.failed": "Niepowodzenie",
   "mobile.channel.task.paused": "Wstrzymane",
-  "mobile.channel.task.resume": "Wznów",
-  "mobile.channel.task.reassign": "Przydziel ponownie",
+  "mobile.channel.task.resume": "Dalej",
+  "mobile.channel.task.reassign": "Przekaż",
   "mobile.channel.task.cancel": "Anuluj zadanie",
   "mobile.channel.task.assignmentLoop":
     "{names} przekazywali sobie to zadanie zbyt wiele razy. Zatrzymano je, aby uniknąć pętli.",

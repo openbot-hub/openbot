@@ -42,8 +42,8 @@ export const messages = {
   "mobile.channel.task.task": "مهمة",
   "mobile.channel.task.failed": "فشلت",
   "mobile.channel.task.paused": "متوقفة مؤقتًا",
-  "mobile.channel.task.resume": "استئناف",
-  "mobile.channel.task.reassign": "إعادة التعيين",
+  "mobile.channel.task.resume": "متابعة",
+  "mobile.channel.task.reassign": "إعادة الإسناد",
   "mobile.channel.task.cancel": "إلغاء المهمة",
   "mobile.channel.task.assignmentLoop":
     "تبادل {names} هذه المهمة فيما بينهم مرات كثيرة جدًا. توقفت لمنع تكرارها بلا نهاية.",
