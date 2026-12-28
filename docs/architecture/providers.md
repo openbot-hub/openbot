@@ -748,8 +748,8 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
 - An automatic move in the account pool waits while the agent's Claude session runs background work
   (`AgentService.#modelMoveWaits`, #12205). A provider or account change that the user makes waits in the same way, but
   only for the main chat and the open tasks, where the app shows the work (#23287). Messages run on the current model
-  meanwhile. A move at a usage limit does not wait, and a move does not wait when the user leaves the agent's
-  account out of the pool (#42179).
+  meanwhile. A move at a usage limit does not wait. When the user leaves the agent's account out of the pool, the
+  pool move (#42179) and a waiting change of the user do not wait.
 - Each move to another provider or account ends all old sessions of the agent, after a running turn. The request
   behind stopped background work goes back in the queue with a list of what stopped, so the agent continues with no
   new message. A teammate's request with a final answer does not run again; an automatic interim reply is not a final

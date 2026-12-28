@@ -287,8 +287,9 @@ const turn = (message) => {
         write({ type: "system", subtype: "background_tasks_changed", tasks: [task], session_id: sessionId, uuid: randomUUID() });
         write({ type: "system", subtype: "task_notification", task_id: tests.task_id, tool_use_id: testCallId, status: "completed",
           summary: 'Background command "npm run test" completed (exit code 0)', session_id: sessionId, uuid: randomUUID() });
-        assistant("The tests passed. The build still runs.");
-        result({ is_error: false, result: "The tests passed. The build still runs." });
+        const report = input.includes("silently reported") ? "The build runs in the background." : "The tests passed. The build still runs.";
+        assistant(report);
+        result({ is_error: false, result: report });
       };
       return reportTests();
     }
@@ -3471,11 +3472,11 @@ try {
     });
   }
 
-  for (const kind of ["answered", "open", "partly reported"] as const) {
-    const answered = kind === "answered";
-    const partial = kind === "partly reported";
+  for (const kind of ["answered", "later answered", "open", "partly reported", "silently reported"] as const) {
+    const answered = kind === "answered" || kind === "later answered";
+    const partial = kind === "partly reported" || kind === "silently reported";
     await check(
-      `a move ${answered ? "does not run a teammate's answered request again" : `continues a teammate's ${kind} request`}`,
+      `a move ${answered ? `does not run a teammate's ${kind} request again` : `continues a teammate's ${kind} request`}`,
       async () => {
         const { agent, second } = await agentWithSecondAccount(`Worker${kind.replace(" ", "")}`);
         await runCauseEffect(service.updateAgent({ agentId: agent.id, backupModels: accountBackup(second.id) }));
@@ -3492,7 +3493,7 @@ try {
             .deliveries.filter(({ sender }) => sender.kind === "agent" && sender.agentId === agent.id);
         const { deliveries } = await askTeammate("send_message", {
           recipientAgentIds: [agent.id],
-          text: `${partial ? "switch-wait-partial" : "switch-wait-forever"} switch-wait-held: keep the build running.`,
+          text: `${partial ? "switch-wait-partial" : "switch-wait-forever"} switch-wait-held (${kind}): keep the build running.`,
         });
         const request = deliveries[0];
         assert.ok(request, "The request has a delivery.");
@@ -3507,7 +3508,7 @@ try {
           await callTool(
             "send_message",
             { recipientAgentIds: [lead.id], text: "The answer is 42.", replyToMessageId: asked.messageId },
-            asked.turnId ?? undefined,
+            kind === "answered" ? (asked.turnId ?? undefined) : "later-turn",
           );
         writeFileSync(heldTurnFile, "");
         await waitFor(
@@ -3518,8 +3519,14 @@ try {
         );
         if (partial) {
           writeFileSync(partialReportFile, "");
-          await waitFor("the partial report", () => answers().length === 2);
-          assert.equal((await send(agent.id, "A question of the user in between.")).status, "completed");
+          const interim = "The build runs in the background.";
+          await waitFor("the partial report", async () => {
+            if (kind === "partly reported") return answers().length === 2;
+            const { messages } = await runCauseEffect(service.readConversation(agent.id));
+            return messages.filter(({ text }) => text === interim).length === 2;
+          });
+          if (kind === "partly reported")
+            assert.equal((await send(agent.id, "A question of the user in between.")).status, "completed");
         }
         await runCauseEffect(
           service.startTask({
@@ -3550,14 +3557,37 @@ try {
         const texts = answers().map(({ text }) => text);
         assert.equal(
           texts.length,
-          { answered: 1, open: 2, "partly reported": 3 }[kind],
+          { answered: 1, "later answered": 1, open: 2, "partly reported": 3, "silently reported": 2 }[kind],
           "A final result follows only an interim reply.",
         );
+        if (!answered)
+          assert.equal(texts.at(-1), "The build passed on the new account.", "The last answer is the result.");
         await restart();
         return { continued: again.length, answers: texts };
       },
     );
   }
+
+  await check("a teammate gets the final result when Claude's own result turn hits the usage limit", async () => {
+    const { agent, second } = await agentWithSecondAccount("Deployer");
+    await runCauseEffect(service.updateAgent({ agentId: agent.id, backupModels: accountBackup(second.id) }));
+    const lead = await createCodex("Lead deploy");
+    const askTeammate = codexTools;
+    assert.ok(askTeammate, "The lead ran a turn.");
+    await askTeammate("send_message", {
+      recipientAgentIds: [agent.id],
+      text: "usage-command switch-wait-held: build in the background, then deploy.",
+    });
+    const texts = () =>
+      service
+        .listQueue(lead.id)
+        .deliveries.filter(({ sender }) => sender.kind === "agent" && sender.agentId === agent.id)
+        .map(({ text }) => text);
+    await waitFor("the final result", () => texts().includes("The build passed on the new account."));
+    assert.equal(texts().length, 2, "The teammate gets one interim reply and one final result.");
+    await restart();
+    return { answers: texts() };
+  });
 
   await check("Stop background work applies a waiting account change at once", async () => {
     const { agent, second } = await agentWithSecondAccount("Stopper");

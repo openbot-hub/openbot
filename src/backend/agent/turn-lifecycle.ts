@@ -3413,6 +3413,7 @@ export class TurnLifecycle {
       for (const context of requests) {
         if (context.channelId !== undefined || context.delivery.sender.kind === "routine") continue;
         const known = continuations.get(context.delivery.id);
+        const interimReplyId = this.#interimReplyId(agentId, context);
         if (!known) deliveries.push(context);
         continuations.set(context.delivery.id, {
           turnId: known?.turnId ?? earlier,
@@ -3424,10 +3425,17 @@ export class TurnLifecycle {
             ]),
           ],
           workSteps: [known?.workSteps, ...lines].filter(Boolean).join("\n\n").slice(-6000),
+          ...(interimReplyId ? { interimReplyId } : {}),
         });
       }
     }
     return deliveries.length > 0 ? { deliveries, continuations } : null;
+  }
+
+  #interimReplyId(agentId: string, { delivery, resumeAfterUsageLimit }: DeliveryContext): string | undefined {
+    const lastReplyId = this.#mailbox.lastReplyId(agentId, delivery.messageId);
+    const interim = [this.#interimReplies.get(delivery.id), resumeAfterUsageLimit?.interimReplyId];
+    return interim.includes(lastReplyId) ? lastReplyId : undefined;
   }
 
   readonly moveBackgroundWork = Effect.fn("TurnLifecycle.moveBackgroundWork")(function* (
@@ -3445,17 +3453,10 @@ export class TurnLifecycle {
         const continuation = found?.continuations.get(delivery.id);
         if (!continuation) return [];
         const previousTurnIds = [...new Set([...(earlier?.previousTurnIds ?? []), ...continuation.previousTurnIds])];
-        const answered = previousTurnIds.some((turnId) => this.#answeredInTurn(agentId, turnId, delivery));
-        const lastReplyId = this.#mailbox.lastReplyId(agentId, delivery.messageId);
-        const onlyInterim =
-          lastReplyId === this.#interimReplies.get(delivery.id) || lastReplyId === earlier?.interimReplyId;
-        const interimReplyId = onlyInterim ? lastReplyId : undefined;
-        if (answered && interimReplyId === undefined) return [];
-        const kept = {
-          ...(earlier?.outcome ? { outcome: earlier.outcome } : {}),
-          ...(interimReplyId ? { interimReplyId } : {}),
-        };
-        return [{ deliveryId: delivery.id, continuation: { ...continuation, previousTurnIds, ...kept } }];
+        const answered = delivery.sender.kind === "agent" && this.#mailbox.hasReplyFrom(agentId, delivery.messageId);
+        if (answered && !continuation.interimReplyId) return [];
+        const outcome = earlier?.outcome ? { outcome: earlier.outcome } : {};
+        return [{ deliveryId: delivery.id, continuation: { ...continuation, previousTurnIds, ...outcome } }];
       });
       if (unanswered.length === 0) {
         const earlier = this.#movedWorkNotes.get(snapshot.threadId ?? threadId)?.text;
@@ -7531,10 +7532,10 @@ export class TurnLifecycle {
         for (const id of resume.previousTurnIds) ids.add(id);
         const outcome = strongerOutcome([earlier?.outcome, this.#turnOutcomes.get(turnId)]);
         continuation = {
+          ...(earlier?.interimReplyId ? { interimReplyId: earlier.interimReplyId } : {}),
           ...resume,
           previousTurnIds: [...ids],
           ...(outcome ? { outcome } : {}),
-          ...(earlier?.interimReplyId ? { interimReplyId: earlier.interimReplyId } : {}),
         };
         if (!finishedWork)
           continuation.workSteps = [earlier?.workSteps, resume.workSteps].filter(Boolean).join("\n\n").slice(-6000);
@@ -7751,6 +7752,7 @@ export class TurnLifecycle {
     if (!last?.skipped || !skippedTurnId) return;
     this.#lastResults.set(resultsKey, { turnIds: last.turnIds, requests: last.requests });
     for (const { delivery } of last.skipped) {
+      if (this.#mailbox.getDelivery(delivery.id)?.delivery.status !== "completed") continue;
       if (delivery.sender.kind !== "agent" || !this.#store.has(agentId) || !this.#store.has(delivery.sender.agentId))
         continue;
       const requesterId = delivery.sender.agentId;

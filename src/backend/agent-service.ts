@@ -7014,7 +7014,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const agent = this.#store.get(agentId);
     if (!agent || !this.#usageLimits.mayDrain(agentId) || !this.#usageLimitReady(agentModelChoice(agent), agentId))
       return Effect.succeed(false);
-    if (move === "pool" && this.#leavesOutAccountWithWork(agent)) return Effect.succeed(false);
+    if ((move === "pool" || move === "next-turn") && this.#leavesOutAccountWithWork(agent))
+      return Effect.succeed(false);
     return this.#threads.runsBackgroundWorkIn(
       move === "next-turn" ? this.#threadsWithShownWork(agent) : this.#handedOverThreads(agent),
     );
