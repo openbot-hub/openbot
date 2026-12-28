@@ -413,22 +413,15 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const savedPlace = (taskId: string | undefined) => (taskId ? props.readingPlaces?.read(taskId) : undefined);
   let placeToRestore: ThreadReadingPlace | undefined = untrack(() => savedPlace(props.task?.id));
   let atEnd = placeToRestore === undefined;
-  let olderAnchor: { firstId: string | undefined; content: HTMLElement; top: number } | undefined;
   let autoLoadedFirstId: string | undefined | null = null;
   function syncPlaceAnchor(): void {
     scroller?.toggleAttribute(
       "data-reader-away",
-      !atEnd && !placeToRestore && !olderAnchor && !untrack(messageVirtualizer.isVirtualized),
+      !atEnd &&
+        !placeToRestore &&
+        !untrack(() => props.olderMessages?.loading === true) &&
+        !untrack(messageVirtualizer.isVirtualized),
     );
-  }
-  function firstVisibleRow(element: HTMLElement): HTMLElement | undefined {
-    const viewTop = element.getBoundingClientRect().top;
-    const rows = element.querySelectorAll<HTMLElement>(".virtual-chat-row");
-    for (const row of rows) if (row.getBoundingClientRect().bottom > viewTop) return row;
-    return rows[0];
-  }
-  function contentTop(content: HTMLElement, element: HTMLElement): number {
-    return content.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop;
   }
   function messageTop(element: HTMLElement, message: HTMLElement): number {
     return message.getBoundingClientRect().top - element.getBoundingClientRect().top;
@@ -504,13 +497,6 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     element.scrollTop = element.scrollHeight;
   }
   function loadOlder(older: AgentThreadOlderMessages): void {
-    if (!untrack(messageVirtualizer.isVirtualized)) {
-      const row = scroller && firstVisibleRow(scroller);
-      const content = row?.lastElementChild instanceof HTMLElement ? row.lastElementChild : row;
-      if (scroller && content) {
-        olderAnchor = { firstId: props.messages[0]?.id, content, top: contentTop(content, scroller) };
-      }
-    }
     syncPlaceAnchor();
     older.onLoad();
   }
@@ -528,9 +514,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   }
   createEffect(
     () => props.olderMessages?.loading === true,
-    (loading) => {
-      if (!loading && olderAnchor && untrack(() => props.messages[0]?.id) === olderAnchor.firstId)
-        olderAnchor = undefined;
+    () => {
       syncPlaceAnchor();
     },
   );
@@ -574,7 +558,6 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       lengthHold?.reset();
       placeToRestore = place;
       atEnd = place === undefined;
-      olderAnchor = undefined;
       autoLoadedFirstId = null;
       syncPlaceAnchor();
       if (!scroller) return;
@@ -668,13 +651,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const follow = new ResizeObserver(() => {
       updateVirtualScrollMargin();
       threadHold.keep(turnRuns && atEnd && !placeToRestore);
-      const anchor = olderAnchor;
-      if (anchor && untrack(() => props.messages[0]?.id) !== anchor.firstId) {
-        olderAnchor = undefined;
-        if (!untrack(messageVirtualizer.isVirtualized) && anchor.content.isConnected) {
-          element.scrollTop += contentTop(anchor.content, element) - anchor.top;
-        }
-      } else if (placeToRestore) restorePlace(element);
+      if (placeToRestore) restorePlace(element);
       else if (atEnd) element.scrollTop = element.scrollHeight;
       syncPlaceAnchor();
       loadOlderNearTop(element);
@@ -1045,7 +1022,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     estimateSize: () => 96,
     getItemKey: (index) => shownRows()[index]?.id ?? index,
     scrollMargin: virtualScrollMargin,
-    stickToLatest: () => atEnd && !placeToRestore && !olderAnchor,
+    stickToLatest: () => atEnd && !placeToRestore && !untrack(() => props.olderMessages?.loading === true),
     followLatest: (element) => {
       element.scrollTop = element.scrollHeight;
     },
