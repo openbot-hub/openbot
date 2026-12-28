@@ -265,6 +265,10 @@ import {
 import { MEDIA_APPROVAL_CREDITS_CAPABILITY } from "@openbot/contracts/team-protocol/media-approval-credits-v1";
 import { MEMBER_ACCOUNT_USAGE_CAPABILITY } from "@openbot/contracts/team-protocol/member-account-usage-v1";
 import { MEMORY_REVIEW_CAPABILITY } from "@openbot/contracts/team-protocol/memory-review-v1";
+import {
+  MESSAGE_ATTACHMENTS_CAPABILITY,
+  messageAttachmentLimit,
+} from "@openbot/contracts/team-protocol/message-attachments-v1";
 import { MESSAGE_DELETE_CAPABILITY, MESSAGE_DELETE_ROUTES } from "@openbot/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "@openbot/contracts/team-protocol/message-pins-v1";
 import { MESSAGING_STATUS_CAPABILITY } from "@openbot/contracts/team-protocol/messaging-status-v1";
@@ -885,6 +889,7 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
     canUseLiveVoice: (serverId) => has(serverId, LIVE_VOICE_CAPABILITY),
     hostKeepsLiveVoiceWords: (serverId) => has(serverId, LIVE_VOICE_UNSENT_WORDS_CAPABILITY),
     canUseAgentVoices: (serverId) => has(serverId, AGENT_VOICES_CAPABILITY),
+    attachmentLimit: (serverId) => messageAttachmentLimit(has(serverId, MESSAGE_ATTACHMENTS_CAPABILITY)),
     attachmentSupport: (serverId) => {
       const advertised = capabilities.get(serverId) ?? [];
       return {

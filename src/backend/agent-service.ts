@@ -11323,12 +11323,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     agentId: string,
     input: QueueEditRequest,
     sender?: ConversationMessageSender,
+    shownAttachments?: number,
   ): Effect.Effect<QueueSnapshot, AgentLifecycleFailed> {
     return lifecycleStep("editQueuedMessage", () =>
       this.#mailbox.finishedQueueEditAction(agentId, input.deliveryId, input.editId),
     ).pipe(
       Effect.flatMap((finished) =>
-        this.#queue.edit(agentId, input, sender).pipe(
+        this.#queue.edit(agentId, input, sender, shownAttachments).pipe(
           Effect.tap(() =>
             Effect.sync(() => {
               if (input.action === "save" && !finished) this.#markSender(input.deliveryId, sender);
@@ -11343,8 +11344,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   updateQueuedMessage(
     input: UpdateQueuedMessageInput,
     sender?: ConversationMessageSender,
+    shownAttachments?: number,
   ): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#queue.update(input, sender).pipe(
+    return this.#queue.update(input, sender, shownAttachments).pipe(
       Effect.tap(() => Effect.sync(() => this.#markSender(input.deliveryId, sender))),
       toLifecycleFailed("updateQueuedMessage"),
     );

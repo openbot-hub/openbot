@@ -1,5 +1,4 @@
 import { leadingAddress } from "@openbot/contracts/chat-tag-references";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { ServerSummary } from "@openbot/contracts/ipc";
 import { TEAM_MESSAGE_CLIENT_ID_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import { currentText } from "@openbot/ui/text";
@@ -53,9 +52,10 @@ export async function deliverPendingChannelSend(
 export function heldSendsMover(
   controller: Parameters<typeof moveHeldSendsToDrafts>[0],
   serverId: string,
+  attachmentLimit: number,
 ): (() => void) | undefined {
   return controller.pendingSends.movableCount(serverId) > 0
-    ? () => moveHeldSendsToDrafts(controller, serverId)
+    ? () => moveHeldSendsToDrafts(controller, serverId, attachmentLimit)
     : undefined;
 }
 
@@ -73,6 +73,7 @@ function moveHeldSendsToDrafts(
     | "setEditingDraftBackup"
   >,
   serverId: string,
+  attachmentLimit: number,
 ): void {
   const editsQueuedMessage = (send: PendingSend) =>
     !send.channel &&
@@ -87,7 +88,7 @@ function moveHeldSendsToDrafts(
   const fits = (send: PendingSend) => {
     const key = JSON.stringify([send.channel, composerDraftKey(send.target)]);
     const draft = appendRestoredDraft(merged.get(key) ?? draftFor(send), send.draft);
-    if (draft.attachments.length > INPUT_LIMITS.attachments) return false;
+    if (draft.attachments.length > attachmentLimit) return false;
     merged.set(key, draft);
     return true;
   };

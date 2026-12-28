@@ -70,7 +70,7 @@ import { recordRestartActivity } from "./restart-activity";
 import { isBareCompactCommand, isSlashCommand } from "./slash-command";
 
 const logger = createOpenBotLogger("mailbox-store");
-const MAX_ATTACHMENTS = INPUT_LIMITS.attachments;
+const MAX_ATTACHMENTS = INPUT_LIMITS.messageAttachments;
 const FAILED_REQUEST_REASON_LIMIT = 2_000;
 const BLOCKED_REQUEST_UNBLOCK =
   "Unblock: The model service blocked this request before the teammate answered. Do not send it again unchanged. Tell the user to change the words, or to choose a different model for the teammate. If an ordinary request was blocked by mistake, the user can contact the model provider.";
@@ -4862,6 +4862,7 @@ export class MailboxStore {
     attachmentDraftIds: string[],
     editId?: string,
     sender?: ConversationMessageSender,
+    shownAttachments?: number,
   ) {
     return Effect.gen({ self: this }, function* () {
       yield* storedSync(() => this.#assertQueueNotUpdating(deliveryId));
@@ -4874,6 +4875,7 @@ export class MailboxStore {
         attachmentDraftIds,
         editId,
         sender,
+        shownAttachments,
       ).pipe(
         Effect.ensuring(
           Effect.sync(() => {
@@ -4889,10 +4891,11 @@ export class MailboxStore {
     agentId: string,
     deliveryId: string,
     text: string,
-    keepAttachmentIds: string[],
+    editedAttachmentIds: string[],
     attachmentDraftIds: string[],
     editId: string | undefined,
     sender: ConversationMessageSender | undefined,
+    shownAttachments: number | undefined,
   ): Effect.fn.Return<void, StoredStateFailure> {
     try {
       const delivery = this.#agentDelivery(agentId, deliveryId);
@@ -4901,6 +4904,12 @@ export class MailboxStore {
       if (delivery.editId !== editId) throw new Error(sourceText("error.backend.editedOnOtherDevice"));
 
       const message = this.#requireMessage(delivery.messageId);
+      const hiddenIds =
+        shownAttachments === undefined ? [] : message.attachments.slice(shownAttachments).map(({ id }) => id);
+      const keepAttachmentIds = [
+        ...editedAttachmentIds,
+        ...hiddenIds.filter((id) => !editedAttachmentIds.includes(id)),
+      ];
       const keepIds = new Set(keepAttachmentIds);
       if (keepIds.size !== keepAttachmentIds.length) throw new Error("Duplicate attachments.");
       if (keepAttachmentIds.some((id) => !message.attachments.some((item) => item.id === id))) {
@@ -4970,7 +4979,7 @@ export class MailboxStore {
               delete delivery.editId;
               recordFinishedQueueEdit(delivery, editId, {
                 action: "save",
-                saveHash: queueSaveHash(text, keepAttachmentIds, attachmentDraftIds),
+                saveHash: queueSaveHash(text, editedAttachmentIds, attachmentDraftIds),
               });
             }
             this.#state.drafts = this.#state.drafts.filter((draft) => !draftIds.has(draft.id));
@@ -5028,7 +5037,7 @@ export class MailboxStore {
       if (
         !message ||
         !origin ||
-        message.attachments.length + input.sourcePaths.length > MAX_ATTACHMENTS ||
+        message.attachments.length + input.sourcePaths.length > INPUT_LIMITS.attachments ||
         text.length > INPUT_LIMITS.messageText ||
         input.idempotencyKey.length > INPUT_LIMITS.identifier
       )

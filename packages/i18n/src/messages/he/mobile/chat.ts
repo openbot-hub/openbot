@@ -236,6 +236,8 @@ export const messages = {
   "mobile.chat.attachment.nameTooLong": "יש לבחור קובץ עם שם קצר יותר.",
   "mobile.chat.attachment.damaged": "הקובץ המצורף פגום. יש לבחור אותו שוב.",
   "mobile.chat.attachment.tooLarge": "{name} גדול מ-{limit}.",
+  "mobile.chat.attachment.totalTooLarge":
+    "בטלפון הזה, הקבצים בהודעה אחת יכולים להגיע ל-{limit} בסך הכול. יש לשלוח את שאר הקבצים בהודעה חדשה.",
   "mobile.chat.attachment.cameraPermission": "יש לאפשר גישה למצלמה בהגדרות כדי לצלם תמונה.",
   "mobile.chat.attachment.cameraUnavailable": "אין מצלמה במכשיר הזה.",
   "mobile.chat.attachment.photoNotLoaded":

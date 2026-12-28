@@ -324,6 +324,8 @@ export const messages = {
   "mobile.chat.attachment.nameTooLong": "اختر ملفًا باسم أقصر.",
   "mobile.chat.attachment.damaged": "المرفق تالف. اختره مرة أخرى.",
   "mobile.chat.attachment.tooLarge": "{name} أكبر من {limit}.",
+  "mobile.chat.attachment.totalTooLarge":
+    "يمكن أن يصل إجمالي حجم ملفات الرسالة الواحدة إلى {limit} على هذا الهاتف. أرسل الملفات الأخرى في رسالة جديدة.",
   "mobile.chat.attachment.cameraPermission": "اسمح بالوصول إلى الكاميرا في الإعدادات لالتقاط صورة.",
   "mobile.chat.attachment.cameraUnavailable": "لا توجد كاميرا في هذا الجهاز.",
   "mobile.chat.attachment.photoNotLoaded":

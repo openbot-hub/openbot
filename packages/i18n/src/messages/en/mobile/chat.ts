@@ -258,6 +258,8 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.attachment.nameTooLong": "Choose a file with a shorter name.",
   "mobile.chat.attachment.damaged": "The attachment is damaged. Select it again.",
   "mobile.chat.attachment.tooLarge": "{name} is larger than {limit}.",
+  "mobile.chat.attachment.totalTooLarge":
+    "The files in one message can have {limit} in total on this phone. Send the other files in a new message.",
   "mobile.chat.attachment.cameraPermission": "Allow camera access in Settings to take a photo.",
   "mobile.chat.attachment.cameraUnavailable": "This device has no camera.",
   "mobile.chat.attachment.photoNotLoaded":

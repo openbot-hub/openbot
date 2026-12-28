@@ -534,8 +534,9 @@ a released peer refuses a longer list with `protocol_error`, so parts of one fea
 together share one name: `work-recovery-v1` covers the failure hold and the pause event of a routine,
 the silent turns, the retry of a sign-in failure and `askedAt` of the attention queue. A name that only
 one side reads goes one way: the host does not send `TEAM_CLIENT_ONLY_CAPABILITIES`
-(`sync-only-reload-v1`, `gemini-live-voice-early-answers-v1`, `mcp-link-check-v1`), and a client does not send
-`TEAM_HOST_ONLY_CAPABILITIES` (`outlook-mcp-v1`, `agent-auto-continue-v1`, `studio-apps-v1`). Only the web client sends
+(`sync-only-reload-v1`, `gemini-live-voice-early-answers-v1`, `mcp-link-check-v1`, `skill-long-lists-v1`),
+and a client does not send `TEAM_HOST_ONLY_CAPABILITIES` (`outlook-mcp-v1`, `agent-auto-continue-v1`,
+`studio-apps-v1`, `email-order-v1`). Only the web client sends
 `sync-only-reload-v1`; each client sends the other client-only names.
 Put a released name in one of these sets only when no release in the support window reads it on the
 other side. A host ignores an unknown name in `absent` and refuses a malformed list with `protocol_error`. `/v1/compatibility` answers above the protocol
@@ -544,6 +545,19 @@ two lists, and a client expands it (`decodeTeamProtocolSupportExpanded`). The de
 web client speak 10. The mobile workspace speaks 10 too, for `server-safe-mode-v1`, and keeps 9 for
 a host of protocols 1-9. The mobile share extension stays on 9. The
 `agent-event-scope` message has no length limit and always sends the full list.
+
+A message can have 50 files (`INPUT_LIMITS.messageAttachments`), but the released codecs refuse a
+message, and with it the full chat page, when `attachments` has more than 10. So `attachments` stays at
+10 for each peer. A peer with `message-attachments-v1` gets the other files in `moreAttachments` and
+joins the two lists when it decodes (`mergeMoreAttachments`). A peer without it, and the watch, gets the
+first 10 files and a note at the end of the message text, with the number and the first five names of
+the others. The note is not
+in the queue, because a person can edit that text. When an older client saves a queued message, the host
+keeps the files that the client did not get. A client sends the draft IDs after the first 10 in
+`moreAttachmentDraftIds`, and refuses more than 10 files for a host without the capability
+(`hasTooManyAttachmentIds`). The host does the split in one place for HTTP, events and the sync logs:
+`messageAttachmentsForPeer`. A model gets at most 10 pictures of a message directly
+(`INPUT_LIMITS.inlineMessagePictures`); the prompt lists the paths of all files.
 
 All WebRTC frames of protocols 1 to 10 use one framing (`webrtc-framing.ts`; the names keep the
 `V2` spelling, and `v2.ts` only re-exports it). The bodyless request frame of protocols 4 to 10 (a

@@ -236,6 +236,8 @@ export const messages = {
   "mobile.chat.attachment.nameTooLong": "Choisissez un fichier dont le nom est plus court.",
   "mobile.chat.attachment.damaged": "La pièce jointe est endommagée. Sélectionnez-la de nouveau.",
   "mobile.chat.attachment.tooLarge": "{name} dépasse {limit}.",
+  "mobile.chat.attachment.totalTooLarge":
+    "Sur ce téléphone, les fichiers d’un message peuvent totaliser {limit}. Envoyez les autres dans un nouveau message.",
   "mobile.chat.attachment.cameraPermission":
     "Autorisez l’accès à l’appareil photo dans Réglages pour prendre une photo.",
   "mobile.chat.attachment.cameraUnavailable": "Cet appareil n’a pas d’appareil photo.",

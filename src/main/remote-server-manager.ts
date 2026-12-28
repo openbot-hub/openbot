@@ -145,6 +145,11 @@ import { INSTANCE_TRANSFER_ROUTES } from "@openbot/contracts/team-protocol/insta
 import type { LiveVoiceEvent } from "@openbot/contracts/team-protocol/live-voice-v1";
 import type { MachineAlertEvent } from "@openbot/contracts/team-protocol/machine-resources-v1";
 import {
+  hasTooManyAttachmentIds,
+  MESSAGE_ATTACHMENTS_CAPABILITY,
+  RELEASED_MESSAGE_ATTACHMENTS,
+} from "@openbot/contracts/team-protocol/message-attachments-v1";
+import {
   NOTIFICATION_RULES_CAPABILITY,
   NOTIFICATION_RULES_ROUTES,
 } from "@openbot/contracts/team-protocol/notification-rules-v1";
@@ -2189,6 +2194,12 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     decoder: ResponseDecoder<T>,
     init: RemoteRequestInit = {},
   ): Effect.Effect<T, RemoteWorkflowError> {
+    if (hasTooManyAttachmentIds(init.body) && !this.supportsCapability(serverId, MESSAGE_ATTACHMENTS_CAPABILITY))
+      return Effect.fail(
+        new RemoteWorkflowError({
+          cause: new Error(sourceText("error.attachment.tooMany", { limit: RELEASED_MESSAGE_ATTACHMENTS })),
+        }),
+      );
     return this.#owned(RemoteRequest.use((service) => service.request(serverId, path, decoder, init))).pipe(
       Effect.withSpan("RemoteManager.request"),
     );

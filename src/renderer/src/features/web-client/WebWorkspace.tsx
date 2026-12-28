@@ -140,6 +140,10 @@ import {
   MEMBER_MESSAGE_STATS_CAPABILITY,
   MEMBER_MESSAGE_STATS_ROUTE,
 } from "@openbot/contracts/team-protocol/member-message-stats-v1";
+import {
+  MESSAGE_ATTACHMENTS_CAPABILITY,
+  messageAttachmentLimit,
+} from "@openbot/contracts/team-protocol/message-attachments-v1";
 import { MESSAGE_DELETE_CAPABILITY } from "@openbot/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "@openbot/contracts/team-protocol/message-pins-v1";
 import { NEAR_WALLET_CAPABILITY } from "@openbot/contracts/team-protocol/near-wallet-v1";
@@ -2763,6 +2767,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       );
     },
   );
+  const attachmentLimit = () =>
+    messageAttachmentLimit(workspace.state.capabilities.includes(MESSAGE_ATTACHMENTS_CAPABILITY));
   const channelsPort = createWebChannelsPort(
     workspace.runtime,
     workspace.onHostEvent,
@@ -2774,6 +2780,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     routinesOnceEnabled,
     webhookDomainEnabled,
     routinesOnceTimezoneEnabled,
+    attachmentLimit,
   );
   const channelsSupported = () =>
     workspace.state.status === "online" &&
@@ -4189,7 +4196,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         nextStep={connectionNextStep()}
         lastOnline={workspace.state.hostOffline ? serverLastOnline(server()?.id ?? "") : null}
         waitingMessages={controller.pendingSends.heldCount(server()?.id ?? "")}
-        onEditWaiting={heldSendsMover(controller, server()?.id ?? "")}
+        onEditWaiting={heldSendsMover(controller, server()?.id ?? "", attachmentLimit())}
         reference={connectionDetail()?.reference ?? null}
         phase={phase()}
         remainingSeconds={
@@ -5386,6 +5393,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       mediaSource={runtime.attachmentMedia}
                       files={{
                         accepted: () => workspace.state.capabilities.includes(AGENT_THREAD_FILES_CAPABILITY),
+                        limit: attachmentLimit,
                         import: (data, serverId) => runtime.agent.importAttachmentData(data, serverId),
                         discard: (id, serverId) => runtime.agent.discardDraftAttachment(id, serverId),
                       }}

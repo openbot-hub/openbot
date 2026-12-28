@@ -261,7 +261,12 @@ function QueuedEditAttachments({
 }) {
   const { t } = useText();
   const muted = useThemeColor("muted");
-  const attachments = useChatAttachments(queue.attachments, queue.changeAttachments, queue.attachmentSupport);
+  const attachments = useChatAttachments(
+    queue.attachments,
+    queue.changeAttachments,
+    queue.attachmentSupport,
+    queue.attachmentLimit,
+  );
   const busy = queue.busy || attachments.preparing || Boolean(queue.edit?.pendingSave);
   useEffect(() => {
     onPreparingChange(attachments.preparing);

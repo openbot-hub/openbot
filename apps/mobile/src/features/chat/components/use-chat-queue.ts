@@ -1,4 +1,3 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentTask,
   type ConversationMessage,
@@ -380,8 +379,9 @@ export function useChatQueue(
           await clearEdit();
           return;
         }
-        if (edit.keepAttachmentIds.length + files.length > INPUT_LIMITS.attachments)
-          throw new Error(currentText().t("mobile.chat.attachment.limit", { limit: INPUT_LIMITS.attachments }));
+        const limit = workspace().attachmentLimit(serverId);
+        if (edit.keepAttachmentIds.length + files.length > limit)
+          throw new Error(currentText().t("mobile.chat.attachment.limit", { limit }));
         await uploadChatAttachments(files, {
           upload: async (file) => {
             const stored = edit.addedAttachments.find((item) => item.id === file.id);
@@ -431,6 +431,7 @@ export function useChatQueue(
       attachments,
       changeAttachments,
       attachmentSupport: () => workspace().attachmentSupport(serverId),
+      attachmentLimit: () => workspace().attachmentLimit(serverId),
       editUnavailable,
       discardFinishedEdit: () =>
         run(async () => {

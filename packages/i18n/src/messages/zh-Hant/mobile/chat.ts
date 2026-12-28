@@ -228,6 +228,7 @@ export const messages = {
   "mobile.chat.attachment.nameTooLong": "請選擇檔名更短的檔案。",
   "mobile.chat.attachment.damaged": "附件已損壞。請重新選擇。",
   "mobile.chat.attachment.tooLarge": "{name} 大於 {limit}。",
+  "mobile.chat.attachment.totalTooLarge": "在此手機上，一條訊息中的檔案總大小上限為 {limit}。請用新訊息傳送其他檔案。",
   "mobile.chat.attachment.cameraPermission": "請在設定中允許相機訪問，以便拍照。",
   "mobile.chat.attachment.cameraUnavailable": "此裝置沒有相機。",
   "mobile.chat.attachment.photoNotLoaded": "照片未能載入。請在「照片」App 中開啟它，等它完整顯示後再試一次。",

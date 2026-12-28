@@ -225,6 +225,7 @@ export const messages = {
   "mobile.chat.attachment.nameTooLong": "เลือกไฟล์ที่มีชื่อสั้นกว่านี้",
   "mobile.chat.attachment.damaged": "ไฟล์แนบเสียหาย เลือกอีกครั้ง",
   "mobile.chat.attachment.tooLarge": "{name} ใหญ่กว่า {limit}",
+  "mobile.chat.attachment.totalTooLarge": "ในโทรศัพท์นี้ ไฟล์ในหนึ่งข้อความรวมกันได้ไม่เกิน {limit} ส่งไฟล์ที่เหลือในข้อความใหม่",
   "mobile.chat.attachment.cameraPermission": "อนุญาตการเข้าถึงกล้องในการตั้งค่าเพื่อถ่ายภาพ",
   "mobile.chat.attachment.cameraUnavailable": "อุปกรณ์นี้ไม่มีกล้อง",
   "mobile.chat.attachment.photoNotLoaded": "รูปภาพโหลดไม่สำเร็จ เปิดในแอปรูปภาพจนกว่าจะแสดงครบ แล้วลองอีกครั้ง",

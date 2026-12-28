@@ -1,6 +1,5 @@
 import { attachmentReferenceIds } from "@openbot/contracts/attachment-references";
 import { serializeChatTagReference } from "@openbot/contracts/chat-tag-references";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type DraftAttachment,
   isAttachmentSummary,
@@ -146,6 +145,7 @@ export function draftAfterEndedEdit(
   backup: ComposerDraft,
   originalAttachmentIds: readonly string[],
   changed: boolean,
+  limit: number,
 ): { next: ComposerDraft; dropped: DraftAttachment[] } {
   const original = new Set(originalAttachmentIds);
   const added = draft.attachments.filter((attachment) => !original.has(attachment.id));
@@ -155,10 +155,10 @@ export function draftAfterEndedEdit(
   return {
     next: {
       text: before ? `${backup.text}\n\n${draft.text}` : draft.text,
-      attachments: attachments.slice(0, INPUT_LIMITS.attachments),
+      attachments: attachments.slice(0, limit),
       replyToMessageId: before ? backup.replyToMessageId : draft.replyToMessageId,
     },
-    dropped: attachments.slice(INPUT_LIMITS.attachments),
+    dropped: attachments.slice(limit),
   };
 }
 

@@ -14,6 +14,7 @@ import { remoteAgentError } from "../agents/agent-error-text";
 import { attentionKey } from "../agents/agent-runtime-snapshot";
 import { useAgents } from "../agents/agents-context";
 import { createAttachmentDownloads } from "../conversation/attachment-downloads";
+import { serverAttachmentLimit } from "../conversation/attachment-limit";
 import { useCardPaymentApproval } from "../conversation/card-payment-approval";
 import { EMPTY_DRAFT } from "../conversation/composer-draft";
 import { composerDraftKey } from "../conversation/conversation-keys";
@@ -89,6 +90,7 @@ export function TasksPanel(props: TasksPanelProps) {
       downloads={attachmentFiles.downloads}
       files={{
         accepted: threads.filesAccepted,
+        limit: () => serverAttachmentLimit(server()),
         import: (data, serverId) => window.openbot.agent.importAttachmentData(data, serverId),
         discard: (id, serverId) => window.openbot.agent.discardDraftAttachment(id, serverId),
       }}

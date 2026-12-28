@@ -1,6 +1,5 @@
 import { avatarHeadColor } from "@openbot/brand/bloub-avatar";
 import { providerDisplayName } from "@openbot/contracts/agent-providers";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { ConversationMessage } from "@openbot/contracts/ipc";
 import { markdownPlainText } from "@openbot/contracts/markdown-preview-text";
 import { serializeSelectionInstruction } from "@openbot/contracts/selection-instruction";
@@ -417,7 +416,12 @@ export function ChatView({
   const queryClient = useQueryClient();
   const [skillPickerVersion, setSkillPickerVersion] = useState(0);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
-  const attachments = useChatAttachments([], undefined, () => workspace().attachmentSupport(target.serverId));
+  const attachments = useChatAttachments(
+    [],
+    undefined,
+    () => workspace().attachmentSupport(target.serverId),
+    () => workspace().attachmentLimit(target.serverId),
+  );
   const [messageAliases, setMessageAliases] = useState<ReadonlyMap<string, string>>(new Map());
   const hostMessageIds = useMemo(
     () => new Map([...messageAliases].map(([hostId, rowId]) => [rowId, hostId])),
@@ -1047,8 +1051,9 @@ export function ChatView({
     const body = value.trim();
     const files = attachments.items;
     if (!body && files.length === 0) return false;
-    if (files.length > INPUT_LIMITS.attachments) {
-      const message = t("mobile.chat.attachment.limit", { limit: INPUT_LIMITS.attachments });
+    const limit = workspace().attachmentLimit(target.serverId);
+    if (files.length > limit) {
+      const message = t("mobile.chat.attachment.limit", { limit });
       showFailureAlertWithContext(
         new Error(message),
         "turn",

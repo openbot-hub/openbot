@@ -58,6 +58,12 @@ import {
 import { FRAME_DEFLATE_CAPABILITY } from "@openbot/contracts/team-protocol/frame-deflate-v1";
 import { readInlineFileBody } from "@openbot/contracts/team-protocol/inline-file-bodies-v1";
 import type { LiveVoiceEvent } from "@openbot/contracts/team-protocol/live-voice-v1";
+import {
+  hasTooManyAttachmentIds,
+  MESSAGE_ATTACHMENTS_CAPABILITY,
+  mergeMoreAttachments,
+  RELEASED_MESSAGE_ATTACHMENTS,
+} from "@openbot/contracts/team-protocol/message-attachments-v1";
 import { addNearPayments } from "@openbot/contracts/team-protocol/near-payment-v1";
 import {
   eventSkipsMessageExtensions,
@@ -2530,6 +2536,10 @@ export function createRemoteTeamPeer(
       if (protocolRead) state.hostProtocolRead = protocolRead;
       else if (state.hostProtocol === undefined && state.hostProtocolRead)
         yield* Deferred.await(state.hostProtocolRead);
+      if (hasTooManyAttachmentIds(body) && !state.hostCapabilities.includes(MESSAGE_ATTACHMENTS_CAPABILITY))
+        return yield* new RemotePeerError({
+          message: sourceText("error.attachment.tooMany", { limit: RELEASED_MESSAGE_ATTACHMENTS }),
+        });
       const delivery = upload && onUploadProgress ? trackUploadDelivery(state, onUploadProgress) : null;
       const requestId = createTeamRequestId((size) => crypto.getRandomValues(new Uint8Array(size)));
       const releaseDownload =
@@ -3398,6 +3408,7 @@ function sendsBlockExtensions(state: PeerState): boolean {
 
 function withWireAttachmentDimensions<T>(decoded: T, wire: unknown): T {
   addVoiceRecordings(decoded, wire);
+  mergeMoreAttachments(decoded, wire);
   addAttachmentDimensions(decoded, wire);
   return decoded;
 }

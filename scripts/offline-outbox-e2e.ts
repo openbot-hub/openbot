@@ -172,7 +172,7 @@ const {
   pendingSendServer,
 }: {
   deliverPendingChannelSend(commands: ChannelCommands, send: OutgoingSend): Promise<SendResult>;
-  heldSendsMover(controller: HeldSendsController, serverId: string): (() => void) | undefined;
+  heldSendsMover(controller: HeldSendsController, serverId: string, attachmentLimit: number): (() => void) | undefined;
   pendingSendServer(
     server: { state: "online"; compatibility: { capabilities: string[] } },
     connectedHere: boolean,
@@ -445,6 +445,7 @@ const cases: { name: string; run: () => Promise<void> }[] = [
             },
           },
           SERVER_ID,
+          INPUT_LIMITS.messageAttachments,
         )?.();
         assert.deepEqual(client.states(), []);
         const moved = Object.values(drafts).map(({ text }) => text);
@@ -480,6 +481,7 @@ const cases: { name: string; run: () => Promise<void> }[] = [
           setEditingDraftBackup: () => assert.fail("No message is edited."),
         },
         SERVER_ID,
+        INPUT_LIMITS.attachments,
       )?.();
       assert.deepEqual(client.states(), ["too many:held"]);
       assert.deepEqual(

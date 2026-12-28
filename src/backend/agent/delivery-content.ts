@@ -369,6 +369,7 @@ const COLLABORATOR_SEPARATOR = "--- collaborator message ---";
 const ROUTINE_TASK_START = "--- routine task ---";
 const ROUTINE_TASK_END = "--- end of routine task ---";
 const ATTACHED_FILES_HEADER = "\n\nAttached local files:\n";
+const LINKED_PICTURES_NOTE = `A message shows at most ${INPUT_LIMITS.inlineMessagePictures} pictures directly. Open each picture that you do not see from its path before you answer.`;
 const READ_PDF_NOTE = "Read the text of an attached PDF with openbot.read_document.";
 const READ_PDF_FALLBACK_NOTE =
   "If your own file reader cannot open an attached PDF, read its text with openbot.read_document.";
@@ -1065,10 +1066,14 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     agentNames.get(delivery.recipientAgentId) ?? "Agent",
   );
   const notes: string[] = skillSuggestion ? [skillSuggestion] : [];
+  const linkedPictures = new Set(
+    managedAttachments.filter(({ kind }) => kind === "image").slice(INPUT_LIMITS.inlineMessagePictures),
+  );
   if (managedAttachments.length) {
     text += `${ATTACHED_FILES_HEADER}${managedAttachments.map((item) => `- ${item.name}: ${item.path}`).join("\n")}`;
     if (managedAttachments.some((item) => item.previewKind === "pdf"))
       text += `\n${PROVIDERS_WITHOUT_PDF_READER.has(sources.provider) ? READ_PDF_NOTE : READ_PDF_FALLBACK_NOTE}`;
+    if (linkedPictures.size > 0) text += `\n${LINKED_PICTURES_NOTE}`;
     text += pastedTextBlocks(context, sources);
   }
   const interrupted = context.resumeAfterUsageLimit;
@@ -1171,7 +1176,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     ...prompt,
     ...managedAttachments.map(
       (attachment): DeliveryInputItem =>
-        attachment.kind === "image"
+        attachment.kind === "image" && !linkedPictures.has(attachment)
           ? { type: "localImage", path: attachment.path }
           : { type: "mention", name: attachment.name, path: attachment.path },
     ),

@@ -1149,6 +1149,12 @@
   margin: 2px 0 4px;
 }
 
+.composer-attachments:has(> :nth-child(11)) {
+  max-height: 196px;
+  padding-top: 8px;
+  overflow-y: auto;
+}
+
 .composer-attachment {
   position: relative;
   display: flex;

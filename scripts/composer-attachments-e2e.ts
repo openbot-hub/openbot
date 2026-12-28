@@ -363,12 +363,12 @@ await checkWorktreeApp("composer-attachments-e2e", { results }, async (page, out
   await caretAtEnd(longTarget);
   await pasteImages(
     longTarget,
-    Array.from({ length: 9 }, (_, index) => [...png, index]),
+    Array.from({ length: 49 }, (_, index) => [...png, index]),
   );
-  await waitCount(longTarget, 10);
+  await waitCount(longTarget, 50);
   await caretAtEnd(longTarget);
   await pasteCopy(longTarget, { "text/plain": longText });
-  await page.getByText("You can attach at most 10 files.", { exact: true }).waitFor();
+  await page.getByText("You can attach at most 50 files.", { exact: true }).waitFor();
   assert.ok((await layout(longTarget)).endsWith(longText.replace(/\r\n?/gu, "\n")));
   results.push("At the attachment limit, a long text paste shows the error and keeps the text in the message.");
   await capture("long-paste-limit");
