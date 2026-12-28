@@ -24,6 +24,7 @@ const SHORT_WAIT_MS = 3_000;
 const HELD_START_MS = 60_000;
 const MCP_TOOL = "search_threads";
 const MCP_OUTAGE_MS = 4_000;
+const MCP_SLOW_START_MS = 20_000;
 
 const MODEL_CATALOG = {
   models: [
@@ -368,6 +369,7 @@ async function withMcpServers<T>(
   run: (session: {
     client: CodexAppServerClient;
     setMail: (mode: McpServerMode) => void;
+    slowHealthy: () => void;
     startRoutine: () => Promise<string>;
     offeredServers: (threadId: string) => Promise<string[]>;
     healthyStarts: () => number;
@@ -375,6 +377,7 @@ async function withMcpServers<T>(
 ): Promise<T> {
   let mode = mail;
   let healthyStarts = 0;
+  let healthyDelayMs = 0;
   let listed = "";
   const servers = await listenLocally(
     createHttpServer(async (request, response) => {
@@ -385,7 +388,10 @@ async function withMcpServers<T>(
       if (request.url === "/mail" && mode === "down") return json(response, 503, { error: "unavailable" });
       if (request.url === "/mail" && mode === "signed-out")
         return json(response, 401, { error: "unauthorized" }, { "www-authenticate": 'Bearer realm="e2e"' });
-      if (request.url === "/healthy" && message.method === "initialize") healthyStarts += 1;
+      if (request.url === "/healthy" && message.method === "initialize") {
+        healthyStarts += 1;
+        await new Promise((resolveDelay) => setTimeout(resolveDelay, healthyDelayMs));
+      }
       answerMcp(response, message, "e2e", [{ name: MCP_TOOL, inputSchema: { type: "object", properties: {} } }]);
     }),
   );
@@ -419,6 +425,9 @@ async function withMcpServers<T>(
       client: mcpClient,
       setMail: (next) => {
         mode = next;
+      },
+      slowHealthy: () => {
+        healthyDelayMs = MCP_SLOW_START_MS;
       },
       healthyStarts: () => healthyStarts,
       startRoutine: async () => {
@@ -464,7 +473,7 @@ async function connectMs(target: CodexAppServerClient, threadId: string): Promis
 }
 
 async function checkMcpServers() {
-  const [withoutConnect, shortOutage, staysDown, signedOut, stopped] = await Promise.all([
+  const [withoutConnect, shortOutage, staysDown, signedOut, stopped, besideSlow, twoRuns] = await Promise.all([
     withMcpServers("mcp-without-connect", "down", async (session) => {
       const threadId = await session.startRoutine();
       setTimeout(() => session.setMail("ready"), MCP_OUTAGE_MS);
@@ -497,8 +506,36 @@ async function checkMcpServers() {
       await runCauseEffect(session.client.stop());
       return { waitMs: await waiting };
     }),
+    withMcpServers("mcp-beside-slow", "down", async (session) => {
+      session.slowHealthy();
+      const threadId = await session.startRoutine();
+      const outage = new Promise<void>((ended) => {
+        setTimeout(() => {
+          session.setMail("ready");
+          ended();
+        }, MCP_OUTAGE_MS);
+      });
+      const waitMs = await connectMs(session.client, threadId);
+      await outage;
+      return { waitMs, healthyStarts: session.healthyStarts(), offered: await session.offeredServers(threadId) };
+    }),
+    withMcpServers("mcp-two-runs", "down", async (session) => {
+      const first = await session.startRoutine();
+      const firstWait = connectMs(session.client, first);
+      await new Promise((later) => setTimeout(later, 700));
+      const second = await session.startRoutine();
+      const secondWait = connectMs(session.client, second);
+      setTimeout(() => session.setMail("ready"), MCP_OUTAGE_MS);
+      const waitsMs = await Promise.all([firstWait, secondWait]);
+      const offered = [await session.offeredServers(first), await session.offeredServers(second)];
+      session.setMail("down");
+      const later = await session.startRoutine();
+      setTimeout(() => session.setMail("ready"), MCP_OUTAGE_MS * 2);
+      await connectMs(session.client, later);
+      return { waitsMs, offered, offeredInNextOutage: await session.offeredServers(later) };
+    }),
   ]);
-  return { withoutConnect, shortOutage, staysDown, signedOut, stopped };
+  return { withoutConnect, shortOutage, staysDown, signedOut, stopped, besideSlow, twoRuns };
 }
 
 const report: Report = { codex: cli.version };
@@ -606,7 +643,7 @@ try {
   assert.equal(report.keptSessionWithRefresh.outlook, false, "the refreshed kept session still has the removed app");
 
   report.mcpServers = await mcpServers;
-  const { withoutConnect, shortOutage, staysDown, signedOut, stopped } = report.mcpServers;
+  const { withoutConnect, shortOutage, staysDown, signedOut, stopped, besideSlow, twoRuns } = report.mcpServers;
   assert.deepEqual(
     withoutConnect.offered,
     ["healthy"],
@@ -620,6 +657,17 @@ try {
   assert.ok(staysDown.nextWaitMs < 10_000, "the next run waited the full time for a server that stayed down");
   assert.deepEqual(staysDown.offeredAfterRecovery, ["healthy", "mail"], "a later run missed the recovered server");
   assert.ok(signedOut.waitMs < 5_000, "the run waited for a server that needs a sign-in");
+  assert.deepEqual(besideSlow.offered, ["healthy", "mail"], "a slow server stopped the retry of a failed server");
+  assert.equal(besideSlow.healthyStarts, 1, "the retry started the slow server again");
+  assert.deepEqual(
+    twoRuns.offered,
+    [
+      ["healthy", "mail"],
+      ["healthy", "mail"],
+    ],
+    "two runs that start together did not both get the server back",
+  );
+  assert.deepEqual(twoRuns.offeredInNextOutage, ["healthy", "mail"], "a recovered server still counted as down");
   assert.ok(stopped.waitMs < 5_000, "the wait went on after Codex stopped");
   report.passed = true;
 } catch (error) {

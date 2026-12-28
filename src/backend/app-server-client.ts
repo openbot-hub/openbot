@@ -486,30 +486,30 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     const names = this.#handedMcpServers.get(threadId) ?? [];
     if (names.length === 0) return;
     const deadline = Date.now() + ROUTINE_MCP_START_WAIT_MS;
-    const failedServers = () => names.filter((name) => this.#mcpStartups.get(threadId)?.get(name) === "failed");
-    yield* this.#mcpStartupSettled(threadId, names, deadline);
-    let failed = failedServers();
-    if (failed.length === 0) return;
+    const startup = (name: string) => this.#mcpStartups.get(threadId)?.get(name);
     const retried = new Set<string>();
+    const failedServers = () =>
+      names.filter((name) => startup(name) === "failed" || (retried.has(name) && startup(name) === undefined));
     let delay: number = ROUTINE_MCP_RETRY_MS.first;
-    while (failed.length > 0 && Date.now() + delay < deadline) {
+    yield* this.#mcpStartupSettled(threadId, names, deadline);
+    while (failedServers().length > 0 && Date.now() + delay < deadline) {
       yield* Effect.sleep(delay);
       if (!this.running) return;
-      for (const name of failed) {
-        retried.add(name);
-        this.#mcpStartups.get(threadId)?.delete(name);
+      const failed = failedServers();
+      if (failed.length > 0) {
+        for (const name of failed) {
+          retried.add(name);
+          this.#mcpStartups.get(threadId)?.delete(name);
+        }
+        yield* this.#runMcpServerReload();
+        delay = Math.min(delay * 2, ROUTINE_MCP_RETRY_MS.max);
       }
-      yield* this.#runMcpServerReload();
       yield* this.#mcpStartupSettled(threadId, names, deadline);
-      failed = failedServers();
-      if (failed.every((name) => this.#mcpServersLeftDown.has(name))) break;
-      delay = Math.min(delay * 2, ROUTINE_MCP_RETRY_MS.max);
+      const left = failedServers();
+      if (left.length > 0 && left.every((name) => retried.has(name) && this.#mcpServersLeftDown.has(name))) break;
     }
-    if (!this.running) return;
-    const leftDown = [...retried].filter((name) => {
-      const startup = this.#mcpStartups.get(threadId)?.get(name);
-      return startup !== "ready" && startup !== "sign-in";
-    });
+    if (!this.running || retried.size === 0) return;
+    const leftDown = [...retried].filter((name) => startup(name) !== "ready" && startup(name) !== "sign-in");
     for (const name of leftDown) this.#mcpServersLeftDown.add(name);
     if (leftDown.length > 0)
       logger.warn("A Codex routine run starts without some MCP servers.", { threadId, servers: leftDown });
@@ -526,7 +526,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     while (this.running) {
       const startups = names.map((name) => this.#mcpStartups.get(threadId)?.get(name));
       const starting = startups.includes("starting");
-      if (!starting && !startups.includes(undefined)) return;
+      if (startups.includes("failed") || (!starting && !startups.includes(undefined))) return;
       const left = (starting ? deadline : firstStatusDeadline) - Date.now();
       if (left <= 0) return;
       yield* Deferred.await(this.#mcpStartupChange).pipe(Effect.timeoutOption(left));
