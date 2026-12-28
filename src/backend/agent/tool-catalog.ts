@@ -28,6 +28,8 @@ const DIRECT_NAMES = new Set([
   "ask_ui",
   "attach_files_to_response",
   "list_agents",
+  "list_models",
+  "delegate_task",
   "send_message",
   "start_task",
   "message_task",

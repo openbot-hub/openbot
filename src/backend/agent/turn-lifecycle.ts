@@ -707,6 +707,7 @@ export interface TurnHooks {
   followUpMessages(agentId: string, messages: readonly ConversationMessage[]): void;
   followUpResults(agentId: string, messages: readonly ConversationMessage[]): void;
   reminderFailed(ref: ReminderReference): void;
+  stopDelegatedSubagents?(turnId: string): void;
   conversationTurnEnded(
     agentId: string,
     sideThreadId: string | null,
@@ -1738,6 +1739,7 @@ export class TurnLifecycle {
     if (lostThreads.length > 0) this.#hooks.emitRuntimeSnapshot();
     for (const [turnId, turn] of this.#runningTurns) {
       if (turn.client !== client) continue;
+      this.#hooks.stopDelegatedSubagents?.(turnId);
       this.#runningTurns.delete(turnId);
       this.#turnRetries.delete(turnId);
       this.#forgetRetries(turnId);
@@ -4283,7 +4285,23 @@ export class TurnLifecycle {
         const { turnId, subagents } = change;
         const resumed = isRecord(params) && Array.isArray(params.resumed) ? params.resumed.filter(isString) : [];
         const ended = endedSubagentsFromNotification(params);
-        this.#applySubagents(agentId, threadId, turnId, subagents, { resumed: new Set(resumed), ended });
+        const nativeIds = new Set(subagents.map((row) => row.id));
+        const delegated = this.#withHiddenRunning(turnId, this.#subagentRows(agentId, threadId, turnId)).filter(
+          (row) => row.id.startsWith("delegate:") && !nativeIds.has(row.id),
+        );
+        const merged =
+          delegated.length > 0
+            ? (clampConversationSubagents(
+                [...subagents, ...delegated].sort(
+                  (left, right) => Date.parse(left.startedAt) - Date.parse(right.startedAt),
+                ),
+              ) ?? subagents)
+            : subagents;
+        this.#applySubagents(agentId, threadId, turnId, merged, {
+          resumed: new Set(resumed),
+          ended,
+          ...(delegated.length > 0 ? { hidden: [...subagents, ...delegated] } : {}),
+        });
         if (this.#subagentTurns.get(agentId)?.has(turnId)) this.#subagentThreads.set(turnId, threadId);
         return;
       }
@@ -5731,6 +5749,7 @@ export class TurnLifecycle {
       if (this.#completingTurns.has(turnId) || this.#endedTurns.has(turnId)) return;
       this.#releaseQuietAnswers(turnId);
       const running = preRemovedRunning ?? this.#runningTurns.get(turnId);
+      this.#hooks.stopDelegatedSubagents?.(turnId);
       this.#runningTurns.delete(turnId);
       this.#markEnded(turnId);
       this.#completingTurns.add(turnId);
@@ -7225,6 +7244,7 @@ export class TurnLifecycle {
     const runningThreadId = running?.threadId ?? threadId;
     if (running) this.#keepTurnTiming(turnId, running);
     this.#showKeptSafetyBlock(agentId, runningThreadId, turnId);
+    this.#hooks.stopDelegatedSubagents?.(turnId);
     this.#runningTurns.delete(turnId);
     this.#turnPlanMarks.delete(turnId);
     this.#turnRetries.delete(turnId);
@@ -8221,6 +8241,17 @@ export class TurnLifecycle {
     return subagents && { turnId: left.turnId, subagents };
   }
 
+  upsertDelegatedSubagent(agentId: string, threadId: string, turnId: string, row: ConversationSubagent): void {
+    const existing = this.#withHiddenRunning(turnId, this.#subagentRows(agentId, threadId, turnId));
+    const index = existing.findIndex((candidate) => candidate.id === row.id);
+    const merged =
+      index >= 0 ? existing.map((candidate, position) => (position === index ? row : candidate)) : [...existing, row];
+    const clamped = clampConversationSubagents(merged);
+    if (!clamped) return;
+    this.#applySubagents(agentId, threadId, turnId, clamped, { hidden: merged });
+    if (this.#subagentTurns.get(agentId)?.has(turnId)) this.#subagentThreads.set(turnId, threadId);
+  }
+
   #applySubagents(
     agentId: string,
     threadId: string,
@@ -8242,7 +8273,8 @@ export class TurnLifecycle {
     if (!message && !this.#runningTurns.has(turnId)) {
       message = this.#store.database.readConversationMessages(agentId, snapshot.threadId, [id])[0];
       if (!message) {
-        if (this.#trackSubagents(agentId, turnId, subagents)) this.#hooks.emitRuntimeSnapshot();
+        if (this.#subagentTurns.get(agentId)?.has(turnId) && this.#trackSubagents(agentId, turnId, subagents))
+          this.#hooks.emitRuntimeSnapshot();
         return;
       }
       snapshot.messages.push(message);
@@ -8518,6 +8550,7 @@ export class TurnLifecycle {
     const resumed: ConversationSubagent = {
       id: child,
       title: earlier?.title ?? child,
+      provider: earlier?.provider ?? "codex",
       agentType: earlier?.agentType ?? null,
       prompt: earlier?.prompt ?? null,
       status: "running",

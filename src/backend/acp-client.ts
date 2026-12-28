@@ -3370,7 +3370,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               outlivingPrompt: null,
               promptHeldSince: 0,
               replyIdle: null,
-              subagents: new SessionSubagents(this.#subagents, id),
+              subagents: new SessionSubagents(this.#subagents, id, this.provider),
               toolIdentities: new Map(),
               responseEndedAt: null,
               transport: sessionTransport,
@@ -7695,7 +7695,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const subagentTools = this.#flavor.subagentTools;
     if (subagentTools) {
       this.#subagentThreads.set(turn.id, thread.id);
-      this.#emitSubagents(foldAcpSubagentTool(this.#subagents, turn.id, subagentTools, call, new Date().toISOString()));
+      this.#emitSubagents(
+        foldAcpSubagentTool(this.#subagents, turn.id, subagentTools, call, new Date().toISOString(), this.provider),
+      );
     }
     if (this.#flavor.childSessionUpdates) {
       const launches = this.#openCodeLaunches.get(thread.id) ?? new Map();
@@ -7782,6 +7784,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         turn?.id ?? null,
         params,
         new Date().toISOString(),
+        this.provider,
       ),
     );
   }

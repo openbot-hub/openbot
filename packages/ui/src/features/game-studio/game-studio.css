@@ -1084,23 +1084,35 @@
   display: none;
 }
 .studio-subagents :is(.subagents-row-title, .subagents-live[data-state="failed"] .subagents-live-text) {
+  max-width: none;
+  white-space: normal;
   -webkit-line-clamp: none;
+}
+.studio-subagents .subagents-row-copy:has(.subagents-live[data-state="failed"]) {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--openbot-space-0-5);
+}
+.studio-subagents .subagents-row-copy:has(.subagents-live[data-state="failed"]) .subagents-live::before {
+  display: none;
 }
 .studio-discussion > .subagents-dock {
   position: absolute;
-  inset-block-start: var(--openbot-space-1);
+  inset-block-start: 0;
   inset-inline: var(--openbot-space-4);
   width: auto;
   max-width: none;
   margin: 0;
 }
-.studio-discussion > .subagents-dock .subagents-dock-bar {
-  inset-inline: auto 0;
-  width: auto;
-  max-width: 100%;
+.studio-discussion > .subagents-dock:has(.subagents-dock-bar)::before {
+  inset-inline: calc(-1 * var(--openbot-space-4));
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
 }
-.studio-discussion > .subagents-dock :is(.subagents-dock-live, .subagents-elapsed) {
-  display: none;
+.studio-discussion > .subagents-dock .subagents-dock-bar {
+  inset-inline: 0;
+  margin-inline: auto;
+  max-width: 100%;
 }
 .studio-working-dots {
   display: inline-flex;

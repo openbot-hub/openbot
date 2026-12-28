@@ -1472,6 +1472,46 @@ export class ProviderRuntime implements ProviderPort {
     return this.#sideClient(provider, accountId, "media");
   }
 
+  createSubagentClient(
+    provider: AgentProvider,
+    accountId?: string,
+    tools = true,
+    confinement?: ProcessConfinement,
+  ): AgentClient {
+    if (!tools) return this.#sideClient(provider, accountId, "profile");
+    this.requireProviderOn(provider);
+    if (provider === "acp" && this.#removingCustomRuntime)
+      throw new Error(sourceText("error.provider.registryRemoveBusy"));
+    const cli = this.#cli.get(provider);
+    if (!cli || !(this.#clients.has(provider) || this.wakesAfterIdleStop(provider)))
+      throw new Error(sourceText("error.provider.connectBeforeProfile"));
+    const account = this.#providerAccounts?.account(provider, accountId) ?? null;
+    if (account && !this.#providerAccounts?.supported(provider))
+      throw new Error(sourceText("error.provider.accountsUnsupported", { provider: agentProviderName(provider) }));
+    const accountEnvironment = account ? this.#providerAccounts?.environment(account) : undefined;
+    if (this.#clientFactory) return this.#clientFactory(provider, cli, confinement, accountEnvironment);
+    const {
+      mcpEndpoint: _mcpEndpoint,
+      mcpToolRuntimes: _mcpToolRuntimes,
+      reportMcpDrops: _reportMcpDrops,
+      promptSuggestions: _promptSuggestions,
+      history: _history,
+      codexTurnContext: _codexTurnContext,
+      claudeTurnContext: _claudeTurnContext,
+      waitsForPerson: _waitsForPerson,
+      endsQuietWithCallText: _endsQuietWithCallText,
+      judgeUnfinishedReply: _judgeUnfinishedReply,
+      openBotAgents: _openBotAgents,
+      ...baseCredentials
+    } = this.#credentials;
+    const context = {
+      ...baseCredentials,
+      mcpServers: () => [],
+      ...(accountEnvironment ? { accountEnvironment } : {}),
+    };
+    return requireProviderDriver(provider).createClient(cli, this.#requestTimeoutMs, context, confinement);
+  }
+
   #sideClient(provider: AgentProvider, accountId: string | undefined, purpose: "profile" | "media"): AgentClient {
     this.requireProviderOn(provider);
     if (provider === "acp" && this.#removingCustomRuntime)

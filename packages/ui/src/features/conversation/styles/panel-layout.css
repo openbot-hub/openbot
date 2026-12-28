@@ -1,6 +1,7 @@
 .conversation-panel[data-settings-panel]:where(:not(.browser-panel-active)) .conversation-header,
 .conversation-panel[data-settings-panel]:where(:not(.browser-panel-active)) .conversation-scroll,
-.conversation-panel[data-settings-panel]:where(:not(.browser-panel-active)) .composer-wrap {
+.conversation-panel[data-settings-panel]:where(:not(.browser-panel-active)) .composer-wrap,
+.conversation-panel[data-settings-panel]:where(:not(.browser-panel-active)) > .subagents-dock {
   width: calc(100% - var(--settings-panel-width, 360px));
 }
 

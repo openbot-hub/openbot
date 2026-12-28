@@ -44,6 +44,7 @@ import {
 import { DASHBOARD_PAGE_TOOL_DESCRIPTION, dashboardPageToolSchema } from "./agent/dashboard-page-tools";
 import { dashboardToolSchema } from "./agent/dashboard-tools";
 import { DATA_TOOL_DEFINITIONS } from "./agent/data-tools";
+import { DELEGATE_TASK_TOOL, delegateTaskToolSchema } from "./agent/delegate-task-tool";
 import { deleteAgentToolSchema } from "./agent/delete-agent-tool";
 import { readDocumentToolShape } from "./agent/document-reader";
 import { EMAIL_TOOL_DEFINITIONS } from "./agent/email-tool";
@@ -619,8 +620,14 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "list_models",
     description:
-      "List the models each provider offers: id, name, reasoning efforts, and the default model that create_agent uses for a provider only. With no query, each provider lists its default, the models in use and its first models; omittedModels counts the rest. A provider with more than one account lists them: id, label and state, its own sign-in (id default) first. Read-only.",
+      "List the models each provider offers: id, name, reasoning efforts, and the default model that create_agent and delegate_task use for a provider only. With no query, each provider lists its default, the models in use and its first models; omittedModels counts the rest. A provider with more than one account lists them: id, label and state, its own sign-in (id default) first. Read-only.",
     shape: listModelsToolSchema.shape,
+  },
+  {
+    name: DELEGATE_TASK_TOOL,
+    description:
+      "Run a scoped subagent job using any connected provider and model (from list_models) and return its result. The worker receives only task, not conversation history, and appears live in the chat subagent card. Give a short task title (no provider or model prefix; OpenBot shows the provider icon). Call multiple times in parallel for independent subtasks. Set tools: false for fast pure reasoning without workspace tools. Never include secrets in task.",
+    shape: delegateTaskToolSchema.shape,
   },
   {
     name: READ_USAGE_TOOL,

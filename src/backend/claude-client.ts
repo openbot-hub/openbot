@@ -246,6 +246,10 @@ const CLAUDE_MEDIUM_EFFORT_MODELS: ReadonlySet<string> = new Set(["claude-opus-5
 const CLAUDE_THINKING_UPDATE_MODELS = /claude-(?:(?:fable|mythos)-5|(?:opus|sonnet)-5-[56])(?!\d)/u;
 const CLAUDE_IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"] as const;
 type ClaudeEffort = (typeof CLAUDE_EFFORTS)[number];
+const CLAUDE_SUBAGENT_DISALLOWED = ["Agent", "Task"];
+const CLAUDE_READ_ONLY_DISALLOWED = ["Write", "Edit", "MultiEdit", "NotebookEdit", "Bash"];
+const CLAUDE_READ_ONLY_TOOLS = new Set(CLAUDE_READ_ONLY_DISALLOWED);
+
 const CLAUDE_NATIVE_SCHEDULING = [
   "CronCreate",
   "CronDelete",
@@ -463,6 +467,8 @@ interface ThreadConfig extends SessionMcpScope {
   profileGeneration: boolean;
   outputSchema: DynamicRecord | null;
   channelTools: boolean;
+  delegatedSubagent: boolean;
+  readOnly: boolean;
   workspaceOnly: boolean;
   excludedFolders: string[];
   writeAreas: string[];
@@ -2781,6 +2787,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       runCauseEffect(
         Effect.gen({ self: this }, function* () {
           if (config.profileGeneration) return { behavior: "deny", message: "Profile generation has no tools." };
+          if (config.readOnly && CLAUDE_READ_ONLY_TOOLS.has(toolName))
+            return { behavior: "deny", message: "Read-only subagent cannot modify files or run shell commands." };
           if (config.workspaceOnly) {
             const excluded = yield* claudeWriteInExcluded(toolName, toolInput, config.cwd, config.excludedFolders);
             if (excluded) return { behavior: "deny", message: claudeExcludedWriteMessage(excluded) };
@@ -2871,7 +2879,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     );
     const plugins = sideloadFlagsRefused ? [] : skillPlugins;
     const launchPath = yield* cliLaunchPath(this.#cli.executable, this.#cli.source);
-    const openBotServers = handoff ? this.#createOpenBotServers(threadId, config.channelTools) : {};
+    const openBotServers =
+      handoff && !config.delegatedSubagent ? this.#createOpenBotServers(threadId, config.channelTools) : {};
     const nodeOptions = this.#agentEnvironment?.().NODE_OPTIONS;
     const compactWindow = this.#compactWindowOf(config);
     const pinnedEnvironment: Record<string, string> = {
@@ -3007,7 +3016,15 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       ...(suggestsPrompts(config) ? { promptSuggestions: true } : {}),
       ...(config.profileGeneration
         ? { tools: [] }
-        : { disallowedTools: [...CLAUDE_NATIVE_SCHEDULING, ...CLAUDE_DUPLICATE_TOOLS, ...CLAUDE_HOST_TOOLS] }),
+        : {
+            disallowedTools: [
+              ...CLAUDE_NATIVE_SCHEDULING,
+              ...CLAUDE_DUPLICATE_TOOLS,
+              ...CLAUDE_HOST_TOOLS,
+              ...(config.delegatedSubagent ? CLAUDE_SUBAGENT_DISALLOWED : []),
+              ...(config.readOnly ? CLAUDE_READ_ONLY_DISALLOWED : []),
+            ],
+          }),
       settingSources,
       strictMcpConfig: true,
       permissionMode: "default",
@@ -6620,6 +6637,8 @@ function readThreadConfig(params: unknown): ThreadConfig {
         : null,
     ...sessionMcpScope(params),
     channelTools: isRecord(params) && params.channelTools === true,
+    delegatedSubagent: isRecord(params) && params.delegatedSubagent === true,
+    readOnly: isRecord(params) && params.sandbox === "read-only",
     workspaceOnly: isRecord(params) && params.workspaceOnly === true,
     excludedFolders: getArray(params, "excludedFolders").filter(isString),
     writeAreas: readWriteAreas(params) ?? [],

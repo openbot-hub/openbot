@@ -1,0 +1,840 @@
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { agentProviderDescriptor, agentProviderName } from "@openbot/contracts/agent-providers";
+import {
+  type AgentModelChoice,
+  type AgentModelOption,
+  type AgentSummary,
+  type ConversationSubagent,
+  type ConversationSubagentStep,
+  workspaceAccessEnforced,
+} from "@openbot/contracts/ipc";
+import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { sourceText } from "@openbot/i18n/source";
+import { createOpenBotLogger, redactSecrets, toLogValue } from "@openbot/logging";
+import { Duration, Effect, Fiber, Result, Schema } from "effect";
+import type { AgentClient, AgentProvider } from "../agent-client";
+import { codexTurnedOffServers } from "../mcp-provider-shapes";
+import { type ProcessConfinement, workspaceOnlyRefusedText, workspaceOnlyUnavailable } from "../process-confinement";
+import { type AppServerNotification, type AppServerRequest, isRecord } from "../protocol";
+import { AgentSettingsRefused } from "./agent-settings-refused";
+import {
+  DELEGATE_TASK_ROLES,
+  DELEGATE_TASK_TOOL,
+  type DelegateTaskInput,
+  type DelegateTaskRole,
+  delegateTaskToolSchema,
+} from "./delegate-task-tool";
+import {
+  type HiddenModels,
+  type ListedCustomEndpoints,
+  type ProviderStatusRow,
+  recheckRequestedProviders,
+  requestedToolModel,
+  requireRunnableProvider,
+} from "./model-tools";
+import { startToolless, stopToolless, toollessConfig } from "./profile-generation";
+import { endSubagent, pushSubagentReport, pushSubagentStep, subagentToolStep } from "./subagent-updates";
+import {
+  codexSandboxConfig,
+  codexSandboxMode,
+  codexSandboxPolicy,
+  confinedWritesAllowed,
+  providerWorkspace,
+  workspaceExcludedFolders,
+  workspaceWritableRoots,
+} from "./workspace-sandbox";
+
+const logger = createOpenBotLogger("subagent-delegation");
+
+export {
+  DELEGATE_TASK_ROLES,
+  DELEGATE_TASK_TOOL,
+  type DelegateTaskInput,
+  type DelegateTaskRole,
+  delegateTaskToolSchema,
+};
+
+const MAX_DELEGATED_SUBAGENTS = 6;
+const MAX_STOPPED_TURNS = 200;
+const DELEGATED_TASK_TIMEOUT_MS = 10 * 60_000;
+const DELEGATED_ANSWER_LIMIT = 48_000;
+const DEFAULT_TITLE_LIMIT = 80;
+
+export interface DelegateTaskResult {
+  readonly taskId: string;
+  readonly title: string;
+  readonly provider: AgentProvider;
+  readonly model: string;
+  readonly role: DelegateTaskRole | null;
+  readonly status: "completed";
+  readonly durationMs: number;
+  readonly summary: string;
+}
+
+export class DelegatedSubagentFailed extends Schema.TaggedError<DelegatedSubagentFailed>()("DelegatedSubagentFailed", {
+  reason: Schema.String,
+  stopped: Schema.optional(Schema.Boolean),
+}) {}
+
+export type DelegatedSubagentParent = Pick<
+  AgentSummary,
+  | "id"
+  | "provider"
+  | "model"
+  | "reasoningEffort"
+  | "providerAccountId"
+  | "workspacePath"
+  | "access"
+  | "additionalFolders"
+  | "excludedFolders"
+>;
+
+export interface DelegatedSubagentDeps {
+  readonly listModels: () => AgentModelOption[];
+  readonly agentModels: (choice: Pick<AgentModelChoice, "provider" | "providerAccountId">) => AgentModelOption[];
+  readonly hiddenModels: HiddenModels;
+  readonly providerStatuses: () => readonly ProviderStatusRow[];
+  readonly customEndpoints: ListedCustomEndpoints;
+  readonly recheckMissingProviders: (providers?: readonly AgentProvider[]) => Effect.Effect<void>;
+  readonly ensureProvider: (provider: AgentProvider) => Effect.Effect<void, unknown>;
+  readonly createSubagentClient: (
+    provider: AgentProvider,
+    accountId?: string,
+    tools?: boolean,
+    confinement?: ProcessConfinement,
+  ) => AgentClient;
+  readonly sharedRoot: () => string;
+  readonly writeAreas: () => string[];
+  readonly upsertSubagent: (agentId: string, threadId: string, turnId: string, row: ConversationSubagent) => void;
+  readonly redact: (text: string) => string;
+}
+
+interface ActiveChild {
+  readonly agentId: string;
+  readonly threadId: string;
+  readonly turnId: string;
+  client: AgentClient | null;
+  cancel: (() => void) | null;
+  cancelled: boolean;
+}
+
+const READ_ONLY_ROLES: ReadonlySet<DelegateTaskRole> = new Set(["research", "review"]);
+
+const ROLE_INSTRUCTIONS: Record<DelegateTaskRole, string> = {
+  implementation: "Complete the implementation task cleanly and report changed files and checks.",
+  research: "Investigate the question without modifying files and return concise, evidenced findings.",
+  review: "Review the code or behavior without modifying files and list concrete findings.",
+  design: "Propose a concise, practical design with clear trade-offs.",
+  test: "Verify behavior and report exact test or check results.",
+  general: "Complete the assigned subtask and return a concise, direct result.",
+};
+
+function decodeRecordResponse(result: unknown): DynamicRecord {
+  if (!isRecord(result)) throw new Error("Expected an object response from the provider.");
+  return result;
+}
+
+function fieldString(record: unknown, key: string): string | null {
+  return isRecord(record) && isString(record[key]) ? record[key] : null;
+}
+
+function nestedRecord(record: unknown, key: string): DynamicRecord | null {
+  return isRecord(record) && isRecord(record[key]) ? record[key] : null;
+}
+
+function unwrapErrorMessage(error: unknown, depth = 0): string {
+  if (depth > 6) return String(error);
+  if (isRecord(error) && "cause" in error && error.cause !== undefined && error.cause !== error) {
+    const inner = unwrapErrorMessage(error.cause, depth + 1);
+    if (inner) return inner;
+  }
+  if (error instanceof Error && error.message) return error.message;
+  if (isRecord(error) && isString(error.reason) && error.reason) return error.reason;
+  return String(error);
+}
+
+function defaultTitle(task: string): string {
+  const firstLine =
+    task
+      .split(/\r?\n/u)
+      .map((line) => line.trim())
+      .find(Boolean) ?? task.trim();
+  if (firstLine.length <= DEFAULT_TITLE_LIMIT) return firstLine;
+  return `${firstLine.slice(0, DEFAULT_TITLE_LIMIT - 1).trimEnd()}…`;
+}
+
+function childInstructions(
+  role: DelegateTaskRole | null,
+  tools: boolean,
+  readOnly: boolean,
+): {
+  base: string;
+  developer: string;
+} {
+  const roleLine = ROLE_INSTRUCTIONS[role ?? "general"];
+  const scopeLine = !tools
+    ? "Tools are unavailable. Answer directly from the supplied task."
+    : readOnly
+      ? "Do not edit files or make destructive changes. Read-only inspection only."
+      : "Work only within the assigned workspace scope.";
+  return {
+    base: `You are a delegated subagent working on one scoped subtask. ${roleLine}`,
+    developer: `${roleLine} ${scopeLine} Do not spawn further subagents. Keep your final reply concise and factual.`,
+  };
+}
+
+export function delegatedChildStep(
+  item: DynamicRecord,
+  redact: (text: string) => string,
+): ConversationSubagentStep | null {
+  if (!isString(item.id)) return null;
+  const id = item.id;
+  const textField = (record: unknown, key: string) => {
+    const value = fieldString(record, key);
+    return value ? redact(value) : "";
+  };
+  const lines = (value: unknown) =>
+    Array.isArray(value) ? redact(value.filter(isString).join("\n")) : isString(value) ? redact(value) : "";
+  switch (item.type) {
+    case "commandExecution":
+      return { id, kind: "command", text: textField(item, "command") };
+    case "fileChange":
+      return {
+        id,
+        kind: "edit",
+        text: Array.isArray(item.changes)
+          ? redact(
+              item.changes
+                .map((change) => fieldString(change, "path") ?? "")
+                .filter(Boolean)
+                .join(", "),
+            )
+          : "",
+      };
+    case "webSearch":
+      return { id, kind: "web", text: textField(item, "query") || textField(item.action, "url") };
+    case "imageView":
+      return { id, kind: "read", text: textField(item, "path") };
+    case "mcpToolCall":
+    case "dynamicToolCall":
+      return { id, kind: "tool", text: textField(item, "tool") };
+    case "toolCall": {
+      const name = fieldString(item, "name");
+      if (!name) return null;
+      const mapped = subagentToolStep(name, item.arguments);
+      return { id, kind: mapped.kind, text: redact(mapped.text || name) };
+    }
+    case "reasoning":
+      return { id, kind: "thinking", text: lines(item.summary) || lines(item.content) || textField(item, "text") };
+    case "agentMessage":
+      return fieldString(item, "phase") === "commentary" ? { id, kind: "text", text: textField(item, "text") } : null;
+    default:
+      return null;
+  }
+}
+
+function cloneSubagent(row: ConversationSubagent): ConversationSubagent {
+  return {
+    ...row,
+    steps: row.steps.map((step) => ({ ...step })),
+  };
+}
+
+export function resolveDelegatedModel(
+  parent: Pick<AgentSummary, "provider" | "model" | "reasoningEffort" | "providerAccountId">,
+  input: Pick<DelegateTaskInput, "provider" | "model" | "reasoningEffort">,
+  deps: Pick<
+    DelegatedSubagentDeps,
+    "listModels" | "agentModels" | "hiddenModels" | "providerStatuses" | "customEndpoints"
+  >,
+): { provider: AgentProvider; model: AgentModelOption; accountId?: string } {
+  const statuses = deps.providerStatuses();
+  const targetProvider = input.provider ?? (input.model === undefined ? parent.provider : undefined);
+  const sameProvider = targetProvider === parent.provider;
+  const parentCatalog = deps.agentModels({
+    provider: parent.provider,
+    providerAccountId: parent.providerAccountId,
+  });
+  const catalog = sameProvider
+    ? parentCatalog
+    : targetProvider === undefined && parent.providerAccountId
+      ? [...parentCatalog, ...deps.listModels().filter((model) => model.provider !== parent.provider)]
+      : deps.listModels();
+  const fallbackModel = input.model === undefined && sameProvider ? parent.model : input.model;
+  const resolved = requestedToolModel(
+    {
+      provider: targetProvider,
+      model: fallbackModel,
+      reasoningEffort: input.reasoningEffort,
+    },
+    catalog,
+    statuses,
+    deps.hiddenModels,
+    deps.customEndpoints,
+  );
+  if (!resolved) {
+    const provider = targetProvider ?? parent.provider;
+    throw new AgentSettingsRefused(
+      sourceText("error.agent.providerNotListed", { provider: agentProviderName(provider) }),
+    );
+  }
+  requireRunnableProvider(resolved, statuses);
+  const accountId = resolved.provider === parent.provider ? parent.providerAccountId : undefined;
+  const inheritedEffort =
+    resolved.provider === parent.provider &&
+    resolved.id === parent.model &&
+    resolved.supportedReasoningEfforts.includes(parent.reasoningEffort)
+      ? parent.reasoningEffort
+      : resolved.defaultReasoningEffort;
+  const effort = input.reasoningEffort ?? inheritedEffort;
+  return {
+    provider: resolved.provider,
+    model: resolved.reasoningEffortConfigurable === false ? resolved : { ...resolved, defaultReasoningEffort: effort },
+    ...(accountId ? { accountId } : {}),
+  };
+}
+
+function buildSubagentConfinement(
+  provider: AgentProvider,
+  parent: DelegatedSubagentParent,
+  sharedRoot: string,
+  useTools: boolean,
+  readOnly: boolean,
+): ProcessConfinement | undefined {
+  if (!useTools) return undefined;
+  if (agentProviderDescriptor(provider).workspaceEnforcement !== "confined-process") return undefined;
+  if (!workspaceAccessEnforced(parent) && !readOnly) return undefined;
+  return {
+    writableRoots: readOnly ? [] : workspaceWritableRoots(parent, sharedRoot),
+    excludedFolders: workspaceExcludedFolders(parent),
+  };
+}
+
+function allowSubagentApproval(
+  req: AppServerRequest,
+  parent: DelegatedSubagentParent,
+  sharedRoot: string,
+  useTools: boolean,
+  readOnly: boolean,
+): boolean {
+  if (!useTools || readOnly) return false;
+  if (!workspaceAccessEnforced(parent)) return req.method !== "item/permissions/requestApproval";
+  if (req.method === "item/fileChange/requestApproval") {
+    const params = req.params;
+    const paths =
+      isRecord(params) && Array.isArray(params.confinedWritePaths) ? params.confinedWritePaths.filter(isString) : [];
+    return paths.length > 0 && confinedWritesAllowed(parent, sharedRoot, paths);
+  }
+  return false;
+}
+
+export class DelegatedSubagentRunner {
+  readonly #deps: DelegatedSubagentDeps;
+  readonly #active = new Set<ActiveChild>();
+  readonly #stoppedTurns = new Set<string>();
+  #disposing = false;
+
+  constructor(deps: DelegatedSubagentDeps) {
+    this.#deps = deps;
+  }
+
+  activeCount(): number {
+    return this.#active.size;
+  }
+
+  #redact(text: string): string {
+    return this.#deps.redact(redactSecrets(text));
+  }
+
+  #errorReason(error: unknown): string {
+    return this.#redact(unwrapErrorMessage(error));
+  }
+
+  #rememberStoppedTurn(turnId: string): void {
+    this.#stoppedTurns.add(turnId);
+    while (this.#stoppedTurns.size > MAX_STOPPED_TURNS) {
+      const oldest = this.#stoppedTurns.values().next().value;
+      if (oldest === undefined) break;
+      this.#stoppedTurns.delete(oldest);
+    }
+  }
+
+  #cancelChild(child: ActiveChild): Effect.Effect<void> {
+    if (child.cancelled) return Effect.void;
+    child.cancelled = true;
+    child.cancel?.();
+    return child.client ? stopToolless(child.client).pipe(Effect.ignore) : Effect.void;
+  }
+
+  stopTurn(turnId: string): void {
+    this.#rememberStoppedTurn(turnId);
+    for (const child of this.#active) {
+      if (child.turnId !== turnId) continue;
+      void Effect.runPromise(this.#cancelChild(child));
+    }
+  }
+
+  stopAgent(agentId: string): void {
+    for (const child of this.#active) {
+      if (child.agentId !== agentId) continue;
+      void Effect.runPromise(this.#cancelChild(child));
+    }
+  }
+
+  stopThread(threadId: string): void {
+    for (const child of this.#active) {
+      if (child.threadId !== threadId) continue;
+      void Effect.runPromise(this.#cancelChild(child));
+    }
+  }
+
+  dispose(): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      this.#disposing = true;
+      const children = [...this.#active];
+      yield* Effect.forEach(children, (child) => this.#cancelChild(child), {
+        concurrency: "unbounded",
+        discard: true,
+      });
+    });
+  }
+
+  readonly run = Effect.fn("DelegatedSubagentRunner.run")(function* (
+    this: DelegatedSubagentRunner,
+    context: {
+      agent: DelegatedSubagentParent;
+      threadId: string;
+      turnId: string;
+    },
+    rawInput: DelegateTaskInput,
+  ) {
+    if (this.#disposing || this.#stoppedTurns.has(context.turnId)) {
+      return yield* new DelegatedSubagentFailed({ reason: "Subagent cancelled.", stopped: true });
+    }
+    if (this.#active.size >= MAX_DELEGATED_SUBAGENTS) {
+      return yield* new DelegatedSubagentFailed({
+        reason: `Too many delegated subagents are already running (limit ${MAX_DELEGATED_SUBAGENTS}). Wait for one to finish.`,
+      });
+    }
+    const input = yield* Effect.try({
+      try: () => delegateTaskToolSchema.parse(rawInput),
+      catch: (error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) }),
+    });
+    const active: ActiveChild = {
+      agentId: context.agent.id,
+      threadId: context.threadId,
+      turnId: context.turnId,
+      client: null,
+      cancel: null,
+      cancelled: false,
+    };
+    this.#active.add(active);
+
+    let row: ConversationSubagent | null = null;
+    let settled = false;
+    const emit = () => {
+      if (!row) return;
+      this.#deps.upsertSubagent(context.agent.id, context.threadId, context.turnId, cloneSubagent(row));
+    };
+
+    return yield* Effect.gen({ self: this }, function* () {
+      yield* recheckRequestedProviders(
+        [{ provider: input.provider, model: input.model, reasoningEffort: input.reasoningEffort }],
+        this.#deps,
+      );
+      if (active.cancelled || this.#disposing || this.#stoppedTurns.has(context.turnId)) {
+        return yield* new DelegatedSubagentFailed({ reason: "Subagent cancelled.", stopped: true });
+      }
+      const resolved = yield* Effect.try({
+        try: () => resolveDelegatedModel(context.agent, input, this.#deps),
+        catch: (error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) }),
+      });
+
+      const role = input.role ?? null;
+      const useTools = input.tools ?? true;
+      const readOnly = !useTools || (role !== null && READ_ONLY_ROLES.has(role));
+
+      if (!useTools && resolved.provider === "muse") {
+        return yield* new DelegatedSubagentFailed({
+          reason: "Muse does not support delegated subagents with tools disabled.",
+        });
+      }
+      if (
+        useTools &&
+        (workspaceAccessEnforced(context.agent) || readOnly) &&
+        workspaceOnlyUnavailable(resolved.provider)
+      ) {
+        return yield* new DelegatedSubagentFailed({
+          reason: workspaceOnlyRefusedText(resolved.provider),
+        });
+      }
+
+      yield* this.#deps
+        .ensureProvider(resolved.provider)
+        .pipe(Effect.mapError((error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) })));
+      if (active.cancelled || this.#disposing || this.#stoppedTurns.has(context.turnId)) {
+        return yield* new DelegatedSubagentFailed({ reason: "Subagent cancelled.", stopped: true });
+      }
+
+      const taskId = `delegate:${randomUUID()}`;
+      const title = this.#redact(input.title ?? defaultTitle(input.task));
+      const startedAtMs = Date.now();
+      row = {
+        id: taskId,
+        title,
+        provider: resolved.provider,
+        agentType: role,
+        prompt: this.#redact(input.task),
+        status: "running",
+        startedAt: new Date(startedAtMs).toISOString(),
+        endedAt: null,
+        steps: [],
+        error: null,
+      };
+      emit();
+
+      const sharedRoot = this.#deps.sharedRoot();
+      const confinement = buildSubagentConfinement(resolved.provider, context.agent, sharedRoot, useTools, readOnly);
+      const client = yield* Effect.try({
+        try: () => this.#deps.createSubagentClient(resolved.provider, resolved.accountId, useTools, confinement),
+        catch: (error) => {
+          const message = this.#errorReason(error);
+          if (row) endSubagent(row, "failed", new Date().toISOString(), message);
+          settled = true;
+          emit();
+          return new DelegatedSubagentFailed({ reason: message });
+        },
+      });
+      active.client = client;
+
+      const outcome = yield* Effect.acquireUseRelease(
+        Effect.gen(function* () {
+          const tempDir = useTools
+            ? null
+            : yield* Effect.tryPromise({
+                try: () => mkdtemp(join(tmpdir(), "openbot-subagent-")),
+                catch: (error) => new DelegatedSubagentFailed({ reason: String(error) }),
+              });
+          return { cwd: tempDir ?? context.agent.workspacePath, tempDir };
+        }),
+        ({ cwd }) =>
+          this.#executeChild(
+            client,
+            cwd,
+            sharedRoot,
+            resolved.model,
+            input.task,
+            role,
+            useTools,
+            readOnly,
+            context.agent,
+            active,
+            (step) => {
+              if (row && pushSubagentStep(row, step)) emit();
+            },
+          ).pipe(
+            Effect.timeoutOrElse({
+              duration: Duration.millis(DELEGATED_TASK_TIMEOUT_MS),
+              orElse: () => Effect.fail(new DelegatedSubagentFailed({ reason: "Subagent timed out." })),
+            }),
+          ),
+        ({ tempDir }) =>
+          Effect.gen(function* () {
+            active.cancel = null;
+            yield* stopToolless(client).pipe(Effect.ignore);
+            if (tempDir) {
+              yield* Effect.tryPromise({
+                try: () => rm(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }),
+                catch: (cause) => cause,
+              }).pipe(
+                Effect.tapError((cause) =>
+                  Effect.sync(() => logger.warn("Could not remove delegated subagent temp folder.", toLogValue(cause))),
+                ),
+                Effect.ignore,
+              );
+            }
+          }),
+      ).pipe(Effect.result);
+
+      const endedAt = new Date().toISOString();
+      if (Result.isFailure(outcome)) {
+        const failure = outcome.failure;
+        const status = active.cancelled || failure.stopped ? "stopped" : "failed";
+        const safeReason = this.#redact(failure.reason);
+        if (row) endSubagent(row, status, endedAt, status === "failed" ? safeReason : null);
+        settled = true;
+        emit();
+        return yield* new DelegatedSubagentFailed({ reason: safeReason, stopped: status === "stopped" });
+      }
+
+      const summary = this.#redact(outcome.success.trim());
+      if (row) {
+        if (summary) pushSubagentReport(row, summary);
+        endSubagent(row, "completed", endedAt);
+      }
+      settled = true;
+      emit();
+
+      return {
+        taskId,
+        title,
+        provider: resolved.provider,
+        model: resolved.model.id,
+        role,
+        status: "completed",
+        durationMs: Math.max(0, Date.now() - startedAtMs),
+        summary,
+      } satisfies DelegateTaskResult;
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          this.#active.delete(active);
+          if (row && !settled) {
+            settled = true;
+            endSubagent(row, "stopped", new Date().toISOString(), null);
+            emit();
+          }
+        }),
+      ),
+    );
+  }).bind(this);
+
+  readonly #codexToolConfig = Effect.fn("DelegatedSubagentRunner.codexToolConfig")(function* (
+    this: DelegatedSubagentRunner,
+    client: AgentClient,
+    parent: DelegatedSubagentParent,
+    sharedRoot: string,
+    writeAreas: readonly string[],
+    workspaceRoots: readonly string[],
+    readOnly: boolean,
+  ) {
+    const read = yield* client
+      .request("config/read", { includeLayers: false }, decodeRecordResponse)
+      .pipe(Effect.catch(() => Effect.succeed<DynamicRecord>({})));
+    const configured = nestedRecord(nestedRecord(read, "config"), "mcp_servers");
+    const sandbox = readOnly
+      ? {}
+      : yield* codexSandboxConfig(parent, sharedRoot, writeAreas, workspaceRoots).pipe(
+          Effect.mapError((error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) })),
+        );
+    return {
+      ...sandbox,
+      agents: { enabled: false },
+      features: { multi_agent: false, multi_agent_v2: false, collab: false },
+      mcp_servers: codexTurnedOffServers(configured),
+    };
+  });
+
+  readonly #executeChild = Effect.fn("DelegatedSubagentRunner.executeChild")(function* (
+    this: DelegatedSubagentRunner,
+    client: AgentClient,
+    cwd: string,
+    sharedRoot: string,
+    model: AgentModelOption,
+    task: string,
+    role: DelegateTaskRole | null,
+    useTools: boolean,
+    readOnly: boolean,
+    parent: DelegatedSubagentParent,
+    active: ActiveChild,
+    onStep: (step: ConversationSubagentStep) => void,
+  ) {
+    const instructions = childInstructions(role, useTools, readOnly);
+    const completion = yield* Effect.forkChild(
+      this.#awaitChildTurn(client, parent, sharedRoot, useTools, readOnly, active, onStep),
+      { startImmediately: true },
+    );
+    if (active.cancelled) return yield* new DelegatedSubagentFailed({ reason: "Subagent cancelled.", stopped: true });
+    yield* startToolless(client).pipe(
+      Effect.mapError((error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) })),
+    );
+    if (active.cancelled) return yield* new DelegatedSubagentFailed({ reason: "Subagent cancelled.", stopped: true });
+
+    const writeAreas = useTools ? this.#deps.writeAreas() : [];
+    const workspace: { cwd: string; sharedRoot: string; runtimeWorkspaceRoots: string[] } = useTools
+      ? yield* providerWorkspace(parent, client.provider, sharedRoot, writeAreas).pipe(
+          Effect.mapError((error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) })),
+        )
+      : { cwd, sharedRoot, runtimeWorkspaceRoots: [] };
+    const effectiveCwd = useTools ? workspace.cwd : cwd;
+    const config = !useTools
+      ? yield* toollessConfig(client, "text").pipe(
+          Effect.mapError((error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) })),
+        )
+      : client.provider === "codex"
+        ? yield* this.#codexToolConfig(
+            client,
+            parent,
+            sharedRoot,
+            writeAreas,
+            workspace.runtimeWorkspaceRoots,
+            readOnly,
+          )
+        : undefined;
+    const sandbox = readOnly ? "read-only" : codexSandboxMode(parent);
+    const workspaceOnly = !useTools || workspaceAccessEnforced(parent);
+    const excludedFolders = useTools ? workspaceExcludedFolders(parent) : [];
+    const thread = yield* client
+      .request(
+        "thread/start",
+        {
+          cwd: effectiveCwd,
+          model: model.id,
+          effort: model.defaultReasoningEffort,
+          ephemeral: true,
+          persistSession: false,
+          profileGeneration: !useTools,
+          delegatedSubagent: true,
+          promptCache: true,
+          sandbox,
+          workspaceOnly,
+          excludedFolders,
+          writeAreas,
+          approvalPolicy: "never",
+          dynamicTools: [],
+          runtimeWorkspaceRoots: workspace.runtimeWorkspaceRoots,
+          environments: [],
+          baseInstructions: instructions.base,
+          developerInstructions: instructions.developer,
+          ...(config ? { config } : {}),
+        },
+        decodeRecordResponse,
+      )
+      .pipe(Effect.mapError((error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) })));
+    const childThreadId = fieldString(nestedRecord(thread, "thread"), "id");
+    if (!childThreadId) return yield* new DelegatedSubagentFailed({ reason: "Subagent thread failed to start." });
+    if (active.cancelled) return yield* new DelegatedSubagentFailed({ reason: "Subagent cancelled.", stopped: true });
+
+    const sandboxPolicy =
+      useTools && client.provider === "codex" && !readOnly
+        ? yield* codexSandboxPolicy(parent, "codex", sharedRoot, writeAreas, workspace.runtimeWorkspaceRoots).pipe(
+            Effect.mapError((error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) })),
+          )
+        : undefined;
+    yield* client
+      .request(
+        "turn/start",
+        {
+          threadId: childThreadId,
+          cwd: effectiveCwd,
+          approvalPolicy: "never",
+          input: [{ type: "text", text: task.replaceAll("\0", "") }],
+          model: model.id,
+          effort: model.defaultReasoningEffort,
+          ...(sandboxPolicy ? { sandboxPolicy } : {}),
+        },
+        decodeRecordResponse,
+      )
+      .pipe(Effect.mapError((error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) })));
+    return yield* Fiber.join(completion);
+  });
+
+  #awaitChildTurn(
+    client: AgentClient,
+    parent: DelegatedSubagentParent,
+    sharedRoot: string,
+    useTools: boolean,
+    readOnly: boolean,
+    active: ActiveChild,
+    onStep: (step: ConversationSubagentStep) => void,
+  ): Effect.Effect<string, DelegatedSubagentFailed> {
+    return Effect.callback<string, DelegatedSubagentFailed>((resume) => {
+      const answers = new Map<string, string>();
+      const commentary = new Set<string>();
+      const answer = () => [...answers.values()].join("");
+      let lastError: string | null = null;
+      let done = false;
+      const finish = (effect: Effect.Effect<string, DelegatedSubagentFailed>) => {
+        if (done) return;
+        done = true;
+        cleanup();
+        resume(effect);
+      };
+      active.cancel = () =>
+        finish(Effect.fail(new DelegatedSubagentFailed({ reason: "Subagent cancelled.", stopped: true })));
+      if (active.cancelled) {
+        active.cancel();
+        return Effect.void;
+      }
+      const exit = () =>
+        finish(
+          Effect.fail(
+            new DelegatedSubagentFailed({
+              reason: active.cancelled ? "Subagent cancelled." : (lastError ?? "Subagent provider disconnected."),
+              stopped: active.cancelled,
+            }),
+          ),
+        );
+      const request = (req: AppServerRequest) => {
+        if (req.method.endsWith("/requestApproval")) {
+          const decision = allowSubagentApproval(req, parent, sharedRoot, useTools, readOnly) ? "accept" : "decline";
+          client.respond(req.id, { decision });
+          return;
+        }
+        client.respondError(req.id, {
+          code: -32601,
+          message: "Interactive prompts and OpenBot management tools are unavailable in a delegated subagent.",
+        });
+      };
+      const notification = (event: AppServerNotification) => {
+        const params = event.params;
+        if (event.method === "error") {
+          const message = fieldString(params, "message") ?? fieldString(nestedRecord(params, "error"), "message");
+          if (message) lastError = message;
+        }
+        if (event.method === "item/started" || event.method === "item/completed") {
+          const item = nestedRecord(params, "item");
+          if (item) {
+            const id = fieldString(item, "id");
+            const type = fieldString(item, "type");
+            const phase = fieldString(item, "phase");
+            if (id && phase === "commentary") commentary.add(id);
+            const step = delegatedChildStep(item, (text) => this.#redact(text));
+            if (step) onStep(step);
+            if (event.method === "item/completed" && type === "agentMessage" && id) {
+              if (phase === "commentary") {
+                answers.delete(id);
+              } else {
+                const text = fieldString(item, "text") || answer();
+                answers.clear();
+                answers.set(id, text);
+              }
+            }
+          }
+        }
+        if (event.method === "item/agentMessage/delta") {
+          const id = fieldString(params, "itemId") ?? "";
+          if (!commentary.has(id)) {
+            answers.set(id, (answers.get(id) ?? "") + (fieldString(params, "delta") ?? ""));
+          }
+        }
+        if (event.method === "turn/completed") {
+          const turn = nestedRecord(params, "turn");
+          const status = fieldString(turn, "status");
+          const turnError = fieldString(nestedRecord(turn, "error"), "message");
+          if (turnError) lastError = turnError;
+          if (status === "completed") finish(Effect.succeed(answer()));
+          else if (status === "interrupted" || active.cancelled)
+            finish(Effect.fail(new DelegatedSubagentFailed({ reason: "Subagent cancelled.", stopped: true })));
+          else finish(Effect.fail(new DelegatedSubagentFailed({ reason: lastError ?? "Subagent failed." })));
+        }
+        if (answer().length > DELEGATED_ANSWER_LIMIT) {
+          finish(Effect.succeed(answer().slice(0, DELEGATED_ANSWER_LIMIT)));
+        }
+      };
+      const cleanup = () => {
+        active.cancel = null;
+        client.off("exit", exit);
+        client.off("request", request);
+        client.off("notification", notification);
+      };
+      client.once("exit", exit);
+      client.on("request", request);
+      client.on("notification", notification);
+      return Effect.sync(cleanup);
+    });
+  }
+}
