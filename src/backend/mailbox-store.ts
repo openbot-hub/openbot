@@ -2105,7 +2105,11 @@ export class MailboxStore {
     return this.#deliveriesFor(agentId)
       .map((delivery) => ({
         delivery,
-        startedAt: deliveryShownAt(delivery) ?? this.#messageById(delivery.messageId)?.createdAt ?? "",
+        startedAt:
+          (delivery.turnId === null ? undefined : turnStartedAt(delivery.turnStarts, delivery.turnId).turnStartedAt) ??
+          deliveryShownAt(delivery) ??
+          this.#messageById(delivery.messageId)?.createdAt ??
+          "",
       }))
       .sort((left, right) => Number(left.startedAt > right.startedAt) - Number(left.startedAt < right.startedAt))
       .map(({ delivery }) => delivery);

@@ -93,6 +93,7 @@ interface FakeTurn {
   noAnswer?: boolean;
   cutOff?: string;
   keepsFailing?: boolean;
+  failsOnce?: boolean;
   dropsBeforeOutput?: boolean;
   compacts?: boolean;
   exits?: boolean;
@@ -244,6 +245,7 @@ const finish = (turn) => {
 };
 const steerable = new Set();
 const failing = new Set();
+const failedOnce = new Set();
 const startNext = ({ threadId, turnId: previousTurnId, script }) => {
   const turnId = "turn-" + process.pid + "-" + (++turns);
   write({ method: "turn/started", params: { threadId, turn: { id: turnId }, unprompted: true, continues: [previousTurnId] } });
@@ -354,6 +356,8 @@ const answer = (message) => {
       }
       const script = (scripts.get(params.threadId) || []).shift() || { steps: [], cutOff: failing.has(params.threadId) ? "The model is broken." : undefined };
       if (script.keepsFailing) failing.add(params.threadId);
+      if (script.failsOnce && !failedOnce.has(params.threadId)) script.cutOff = "The model is broken.";
+      if (script.failsOnce) failedOnce.add(params.threadId);
       log({ method: "turn", threadId: params.threadId, turnId, note, text });
       const turn = { threadId: params.threadId, turnId, script, calls: namedCalls(script.calls || [], text), approvals: [...(script.approvals || [])] };
       turn.shownCalls = [...turn.calls];
@@ -8474,6 +8478,7 @@ try {
     "the same teammate",
     "another teammate",
     "another teammate after a reorder",
+    "another teammate before a retry",
     "a teammate that keeps failing",
   ] as const)
     await check(`a late answer from ${source} is passed on once and starts no endless results (#43915)`, async () => {
@@ -8481,6 +8486,7 @@ try {
         "the same teammate": "same",
         "another teammate": "another",
         "another teammate after a reorder": "reorder",
+        "another teammate before a retry": "retry",
         "a teammate that keeps failing": "failing",
       }[source];
       const fails = name === "failing";
@@ -8489,14 +8495,15 @@ try {
       const second = await createAgent(`Cyclesecond${name}`);
       const helper = await createAgent(`Cyclehelper${name}`);
       const agentIds = [lead.id, first.id, second.id, helper.id];
-      const [joinedRelease = "", dataRelease = "", readRelease = "", busyRelease = ""] = [
+      const [joinedRelease = "", dataRelease = "", readRelease = "", busyRelease = "", lateRelease = ""] = [
         "joined",
         "data",
         "read",
         "busy",
+        "late",
       ].map((part) => join(root, `cycle-${name}-${part}`));
       const question = "Which format?";
-      const partial = `The data is ready. ${plan({ steps: [], holdUntil: readRelease, ...(fails ? { cutOff: "The model is broken.", keepsFailing: true } : { answer: "Thanks." }) })}`;
+      const partial = `The data is ready. ${plan({ steps: [], holdUntil: readRelease, ...(fails ? { cutOff: "The model is broken.", keepsFailing: true } : { answer: name === "retry" ? `Thanks. ${plan({ steps: [], failsOnce: true })}` : "Thanks." }) })}`;
       const data = plan({
         steps: [],
         answer: `Collected. ${plan({ steps: [], answer: partial })}`,
@@ -8541,7 +8548,7 @@ try {
       };
       const answerLate = async () => {
         const [sender, messageId] =
-          name === "another" || name === "reorder"
+          name !== "same" && name !== "failing"
             ? [helper, (await queued(helper.id, data)).messageId]
             : [first, asked.messageId];
         const call = {
@@ -8551,6 +8558,7 @@ try {
             text: `The format is PNG. ${plan({
               steps: [],
               answer: `The PNG export is ready. ${plan({ steps: [], answer: "The colors are wrong." })}`,
+              ...(name === "retry" ? { holdUntil: lateRelease } : {}),
             })}`,
             replyToMessageId: messageId,
             expectsReply: false,
@@ -8569,6 +8577,20 @@ try {
         await runCauseEffect(current.service.reorderQueue({ agentId: second.id, deliveryIds }));
       }
       await writeFile(busyRelease, "");
+      if (name === "retry") {
+        const secondDelivery = (start: string, status: string) =>
+          waitFor(`the ${status} message "${start}"`, () =>
+            current.service
+              .listQueue(second.id)
+              .deliveries.find((delivery) => delivery.text.startsWith(start) && delivery.status === status),
+          );
+        const failed = await secondDelivery("Thanks.", "failed");
+        await secondDelivery("The format is PNG.", "running");
+        assert.ok(failed.turnId, "The failed turn has an ID.");
+        await runCauseEffect(current.service.retryTurn({ agentId: second.id, turnId: failed.turnId }));
+        await secondDelivery("Thanks.", "queued");
+        await writeFile(lateRelease, "");
+      }
       const turns = () => turnsSince(mark).length;
       let seen = -1;
       await waitFor("the end of the automatic results", () => {
