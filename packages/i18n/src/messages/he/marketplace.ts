@@ -775,7 +775,7 @@ export const messages = {
     "Aleph מאפשר לסוכנים לשאול על הנתונים הפיננסיים, הדוחות והמודלים בסביבת העבודה של המשתמש המחובר ב-Aleph. כל משתמש מתחבר לחשבון Aleph שלו דרך הדפדפן.",
   "marketplace.plugin.aleph.app": "שאילתות על נתונים פיננסיים ודוחות, דרך שרת MCP של Aleph עם התחברות בדפדפן.",
   "marketplace.plugin.aleph.prompt.variance": "הסבר את הפער בין התקציב לביצוע בפועל ברבעון שעבר.",
-  "marketplace.plugin.aleph.prompt.burn": "מהו קצב השריפה החודשי שלנו בשישה החודשים האחרונים?",
+  "marketplace.plugin.aleph.prompt.burn": "מהו קצב השריפה החודשי שלנו בששת החודשים האחרונים?",
   "marketplace.plugin.aleph.prompt.boardSummary": "נסח סיכום של מגמות ההכנסות והרווחיות לחבילת הדירקטוריון.",
   "marketplace.plugin.algolia.tagline": "ניהול אינדקסי חיפוש",
   "marketplace.plugin.algolia.description":
