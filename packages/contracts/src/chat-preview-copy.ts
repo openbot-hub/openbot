@@ -1,0 +1,156 @@
+type PageWindow = Window & typeof globalThis;
+
+const INLINE_TAGS = new Set(["a", "b", "code", "del", "em", "i", "s", "strong", "sub", "sup", "u"]);
+const BLOCK_TAGS = new Set([
+  "blockquote",
+  "caption",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "hr",
+  "li",
+  "ol",
+  "p",
+  "pre",
+  "table",
+  "tbody",
+  "td",
+  "tfoot",
+  "th",
+  "thead",
+  "tr",
+  "ul",
+]);
+const SKIPPED_TAGS =
+  "audio, canvas, iframe, input, noscript, object, script, select, style, svg, template, textarea, video";
+const TAGS_WITHOUT_TEXT = new Set(["br", "hr", "img", "td", "th"]);
+const WRAPPED_BLOCKS = "h1, h2, h3, h4, h5, h6, ol, pre, table, ul";
+const BOLD_TAGS = "b, strong, th, h1, h2, h3, h4, h5, h6";
+const KEPT_ATTRIBUTES = ["colspan", "rowspan", "start"];
+const PICTURE_ATTRIBUTES = ["src", "alt", "width", "height"];
+const SAFE_LINK = /^(https?|mailto):/iu;
+const PICTURE_DATA = /^data:image\//iu;
+
+export function copyPreviewStructure(page: Document): void {
+  page.addEventListener("copy", (event) => writeSelection(event, page));
+  page.addEventListener("cut", (event) => writeSelection(event, page));
+}
+
+function writeSelection(event: ClipboardEvent, page: Document): void {
+  const view = page.defaultView;
+  const selection = page.getSelection();
+  if (!view || !event.clipboardData || !selection || selection.isCollapsed) return;
+  if (page.activeElement?.closest("input, textarea, select")) return;
+  const editable = page.activeElement?.closest('[contenteditable]:not([contenteditable="false"])');
+  if (event.type === "cut" && !editable) return;
+  const copy = page.createElement("div");
+  for (let index = 0; index < selection.rangeCount; index += 1) {
+    copy.append(copyRange(selection.getRangeAt(index), page, view));
+  }
+  if (!hasContent(copy)) return;
+  event.clipboardData.setData("text/plain", selection.toString());
+  event.clipboardData.setData("text/html", copy.innerHTML);
+  event.preventDefault();
+  if (event.type === "cut") page.execCommand("delete");
+}
+
+function copyRange(range: Range, page: Document, view: PageWindow): Node {
+  const common = range.commonAncestorContainer;
+  const root = common instanceof view.Element ? common : common.parentElement;
+  let copy: Node = page.createDocumentFragment();
+  if (!root) return copy;
+  if (common instanceof view.Text) copyText(common, copy, range, view);
+  else copyChildren(root, copy, range, view);
+  const wrapped = wrappedBlock(root, range);
+  let insideBlock = false;
+  for (let element: Element | null = root; element && element !== page.body; element = element.parentElement) {
+    const tag = element.localName;
+    const inline = INLINE_TAGS.has(tag);
+    if (inline ? !insideBlock || wrapped?.contains(element) : BLOCK_TAGS.has(tag) && wrapped?.contains(element)) {
+      const shell = keptElement(element, page);
+      shell.append(copy);
+      copy = shell;
+    }
+    if (!inline && view.getComputedStyle(element).display !== "inline") insideBlock = true;
+  }
+  return copy;
+}
+
+function wrappedBlock(root: Element, range: Range): Element | null {
+  const block = root.closest(`p, div, blockquote, caption, li, td, th, tr, tbody, thead, tfoot, ${WRAPPED_BLOCKS}`);
+  if (!block) return null;
+  if (block.matches("tr, tbody, thead, tfoot")) return block.closest("table");
+  if (block.matches("li")) return isWhole(block, range) ? block.closest("ol, ul") : null;
+  return block.matches(WRAPPED_BLOCKS) ? block : null;
+}
+
+function isWhole(element: Element, range: Range): boolean {
+  return range.toString().trim() === element.textContent?.trim();
+}
+
+function copyChildren(parent: Element, into: Node, range: Range, view: PageWindow): void {
+  for (const child of parent.childNodes) {
+    if (!range.intersectsNode(child)) continue;
+    if (child instanceof view.Text) copyText(child, into, range, view);
+    else if (child instanceof view.Element) copyElement(child, into, range, view);
+  }
+}
+
+function copyElement(element: Element, into: Node, range: Range, view: PageWindow): void {
+  const style = view.getComputedStyle(element);
+  if (element.matches(SKIPPED_TAGS) || style.display === "none") return;
+  const tag = element.localName;
+  const page = element.ownerDocument;
+  if (tag === "img") {
+    if (PICTURE_DATA.test(element.getAttribute("src") ?? "")) into.appendChild(keptElement(element, page));
+    return;
+  }
+  const kept = tag === "br" || INLINE_TAGS.has(tag) || BLOCK_TAGS.has(tag);
+  const copy = kept
+    ? keptElement(element, page)
+    : /^(inline|contents)/u.test(style.display)
+      ? null
+      : page.createElement("div");
+  copyChildren(element, copy ?? into, range, view);
+  if (copy && (TAGS_WITHOUT_TEXT.has(tag) || hasContent(copy))) into.appendChild(copy);
+}
+
+function copyText(node: Text, into: Node, range: Range, view: PageWindow): void {
+  const owner = node.parentElement;
+  if (!owner) return;
+  const style = view.getComputedStyle(owner);
+  if (style.userSelect === "none" || style.visibility !== "visible") return;
+  const start = node === range.startContainer ? range.startOffset : 0;
+  const end = node === range.endContainer ? range.endOffset : node.data.length;
+  const value = node.data.slice(start, end);
+  if (!value) return;
+  const page = node.ownerDocument;
+  let target = into;
+  if (Number(style.fontWeight) >= 600 && !owner.closest(BOLD_TAGS)) {
+    target = target.appendChild(page.createElement("b"));
+  }
+  if (style.fontStyle === "italic" && !owner.closest("i, em")) target = target.appendChild(page.createElement("i"));
+  const lines = !owner.closest("pre") && /^(pre|break-spaces)/u.test(style.whiteSpace) ? value.split("\n") : [value];
+  lines.forEach((line, index) => {
+    if (index > 0) target.appendChild(page.createElement("br"));
+    target.appendChild(page.createTextNode(line));
+  });
+}
+
+function keptElement(source: Element, page: Document): HTMLElement {
+  const copy = page.createElement(source.localName);
+  for (const name of source.localName === "img" ? PICTURE_ATTRIBUTES : KEPT_ATTRIBUTES) {
+    const value = source.getAttribute(name);
+    if (value) copy.setAttribute(name, value);
+  }
+  const link = source.localName === "a" ? source.getAttribute("href") : null;
+  if (link && SAFE_LINK.test(link)) copy.setAttribute("href", link);
+  return copy;
+}
+
+function hasContent(copy: Element): boolean {
+  return Boolean(copy.textContent) || copy.querySelector("img, hr, br") !== null;
+}

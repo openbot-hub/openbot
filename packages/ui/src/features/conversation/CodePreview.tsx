@@ -9,6 +9,7 @@ import {
   chatHtmlPreviewDocument,
   mermaidMayLoadRemoteContent,
 } from "@openbot/contracts/chat-preview";
+import { copyPreviewStructure } from "@openbot/contracts/chat-preview-copy";
 import { CHAT_VISUAL_MAX_HEIGHT } from "@openbot/contracts/chat-visual";
 import { Button, Dialog, Maximize2, SlidingTabs } from "@openbot/ui";
 import { prefersReducedMotion } from "@openbot/ui/utils";
@@ -535,7 +536,9 @@ function HtmlPreviewFrame(props: { html: string; title: string; fill: boolean; o
         setViewportSized(false);
         observePage();
         applyChatText();
-        frame?.contentDocument?.addEventListener("click", openLink);
+        const page = frame?.contentDocument;
+        page?.addEventListener("click", openLink);
+        if (page) copyPreviewStructure(page);
       }}
     />
   );

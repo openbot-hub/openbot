@@ -50,6 +50,7 @@
     "./chat-math-marked": "./src/chat-math-marked.ts",
     "./chat-chart": "./src/chat-chart.ts",
     "./chat-preview": "./src/chat-preview.ts",
+    "./chat-preview-copy": "./src/chat-preview-copy.ts",
     "./chat-visual": "./src/chat-visual.ts",
     "./studio-apps": "./src/studio-apps.ts",
     "./studio-answers": "./src/studio-answers.ts",
