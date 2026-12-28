@@ -229,7 +229,7 @@ export function AgentDockSurface() {
       return;
     }
     stopShrink();
-    const next = change === "grow" && !settled ? grownExtent(sentExtent, extent) : extent;
+    const next = change === "grow" && !settled ? null : extent;
     if (next === null && fitted()) {
       const resized = nextGrowth();
       widening = resized;

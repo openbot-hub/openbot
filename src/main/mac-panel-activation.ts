@@ -1,12 +1,12 @@
 import { createRequire } from "node:module";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
-import type { BaseWindow, BrowserWindow } from "electron";
+import type { BaseWindow, BrowserWindow, Rectangle } from "electron";
 import type * as Koffi from "koffi";
 
 const logger = createOpenBotLogger("mac-panel-activation");
 const requireModule = createRequire(import.meta.url);
 
-interface ObjcRuntime {
+export interface ObjcRuntime {
   pointerOf: (handle: Buffer) => unknown;
   sel: (name: string) => unknown;
   getClass: (name: string) => unknown;
@@ -17,6 +17,14 @@ interface ObjcRuntime {
   sendSetPointer: (receiver: unknown, selector: unknown, value: unknown) => void;
   sendUnsigned: (receiver: unknown, selector: unknown) => number | bigint;
   sendSetUnsigned: (receiver: unknown, selector: unknown, value: number) => void;
+  classNameOf: (receiver: unknown) => string;
+  sendVoid: (receiver: unknown, selector: unknown) => void;
+  sendFloat: (receiver: unknown, selector: unknown, value: number) => void;
+  sendWithPointer: (receiver: unknown, selector: unknown, value: unknown) => unknown;
+  sendPointerAt: (receiver: unknown, selector: unknown, index: number) => unknown;
+  sendBytes: (receiver: unknown, selector: unknown, bytes: Buffer, length: number) => unknown;
+  sendRect: (receiver: unknown, selector: unknown, rect: Rectangle) => unknown;
+  sendPlaced: (receiver: unknown, selector: unknown, view: unknown, order: number, sibling: unknown) => void;
 }
 
 const COLLECTION_BEHAVIOR_MANAGED = 1 << 2;
@@ -26,10 +34,11 @@ const ANIMATION_BEHAVIOR_NONE = 2;
 
 let runtime: ObjcRuntime | null = null;
 
-function objcRuntime(): ObjcRuntime {
+export function objcRuntime(): ObjcRuntime {
   if (runtime) return runtime;
   const koffi: typeof Koffi = requireModule("koffi");
   const objc = koffi.load("/usr/lib/libobjc.A.dylib");
+  const rect = koffi.struct({ x: "double", y: "double", width: "double", height: "double" });
   runtime = {
     pointerOf: (handle) => koffi.decode(handle, "void *"),
     sel: objc.func("void *sel_registerName(const char *name)"),
@@ -41,6 +50,14 @@ function objcRuntime(): ObjcRuntime {
     sendSetPointer: objc.func("objc_msgSend", "void", ["void *", "void *", "void *"]),
     sendUnsigned: objc.func("objc_msgSend", "uint64", ["void *", "void *"]),
     sendSetUnsigned: objc.func("objc_msgSend", "void", ["void *", "void *", "uint64"]),
+    classNameOf: objc.func("const char *object_getClassName(void *object)"),
+    sendVoid: objc.func("objc_msgSend", "void", ["void *", "void *"]),
+    sendFloat: objc.func("objc_msgSend", "void", ["void *", "void *", "float"]),
+    sendWithPointer: objc.func("objc_msgSend", "void *", ["void *", "void *", "void *"]),
+    sendPointerAt: objc.func("objc_msgSend", "void *", ["void *", "void *", "uint64"]),
+    sendBytes: objc.func("objc_msgSend", "void *", ["void *", "void *", "const void *", "uint64"]),
+    sendRect: objc.func("objc_msgSend", "void *", ["void *", "void *", rect]),
+    sendPlaced: objc.func("objc_msgSend", "void", ["void *", "void *", "void *", "int64", "void *"]),
   };
   return runtime;
 }
