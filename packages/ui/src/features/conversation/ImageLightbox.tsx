@@ -391,6 +391,10 @@ export function ImageLightbox(props: {
     const image = current();
     return image !== undefined && loaded[image.id] === true && failed[image.id] !== true && !showsCopy(image);
   };
+  const awaitsImage = () => {
+    const image = current();
+    return image !== undefined && loaded[image.id] !== true && failed[image.id] !== true && !closing();
+  };
   const imageElements = new Map<string, HTMLImageElement>();
   const copyable = canCopyImages();
   const [copied, setCopied] = createSignal<string>();
@@ -1144,6 +1148,11 @@ export function ImageLightbox(props: {
                 }}
               </For>
             </div>
+            <Show when={awaitsImage()}>
+              <span class="image-loading-sign">
+                <Spinner size="lg" />
+              </span>
+            </Show>
             <Show when={images().length > 1}>
               <Button
                 variant="ghost"

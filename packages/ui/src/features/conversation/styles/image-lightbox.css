@@ -244,6 +244,17 @@
   opacity: 0;
 }
 
+.image-loading-sign {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--openbot-text-muted);
+  content-visibility: auto;
+  pointer-events: none;
+  animation: image-gallery-loading-in 0s 400ms both;
+}
+
 .image-lightbox-error {
   margin: 0;
   color: var(--openbot-text-muted);

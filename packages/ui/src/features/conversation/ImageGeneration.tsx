@@ -6,7 +6,7 @@ import {
   imagePixelSize,
 } from "@openbot/contracts/ipc";
 import { ATTACHMENT_PREVIEW_EDGE } from "@openbot/contracts/team-protocol/attachment-preview-v1";
-import { Button, Download, Maximize2 } from "@openbot/ui";
+import { Button, Download, Maximize2, Spinner } from "@openbot/ui";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { createImageLoadRetry } from "./image-load-retry";
@@ -46,6 +46,7 @@ export function ImageGeneration(props: ImageGenerationProps) {
   const { t, errorMessage } = useText();
   const [previewError, setPreviewError] = createSignal(false);
   const [copyFailed, setCopyFailed] = createSignal(false);
+  const [loaded, setLoaded] = createSignal(false);
   const [imageSize, setImageSize] = createSignal(
     untrack(() => {
       const attachment = props.attachment;
@@ -80,6 +81,7 @@ export function ImageGeneration(props: ImageGenerationProps) {
   let image: HTMLImageElement | undefined;
   const readRatio = (element: HTMLImageElement) => {
     const { naturalHeight, naturalWidth } = element;
+    setLoaded(true);
     if (naturalWidth <= 0 || naturalHeight <= 0) return;
     const size = { width: naturalWidth, height: naturalHeight };
     const fromCopy = element.src === untrack(copy);
@@ -91,7 +93,7 @@ export function ImageGeneration(props: ImageGenerationProps) {
     () => imageUrl(),
     () => {
       setPreviewError(false);
-      if (image?.complete) readRatio(image);
+      if (image?.complete && image.naturalWidth > 0) readRatio(image);
     },
   );
 
@@ -100,6 +102,7 @@ export function ImageGeneration(props: ImageGenerationProps) {
   const isAttachment = () => props.presentation === "attachment";
   const hasImage = () =>
     props.status === "completed" && Boolean(props.attachment?.previewUrl) && !previewError() && !retrying();
+  const awaitsPicture = () => hasImage() && !loaded();
   const hasFailure = () =>
     props.status === "failed" || props.status === "interrupted" || previewError() || previewUnavailable();
   const failure = () =>
@@ -177,6 +180,7 @@ export function ImageGeneration(props: ImageGenerationProps) {
       data-status={props.status}
       aria-label={hasImage() ? label() : isAttachment() ? t("chat.image.attachment") : t("chat.image.generation")}
       aria-live={props.status === "generating" ? "polite" : undefined}
+      aria-busy={awaitsPicture() ? "true" : undefined}
     >
       <div class="image-generation-stage" style={stageStyle()}>
         <Show when={!hasImage()}>
@@ -204,6 +208,11 @@ export function ImageGeneration(props: ImageGenerationProps) {
               data-attachment-id={props.attachment?.id}
               onClick={preview}
             >
+              <Show when={awaitsPicture()}>
+                <span class="image-loading-sign">
+                  <Spinner size="lg" />
+                </span>
+              </Show>
               <Show when={retry.attempt() + 1} keyed>
                 <img
                   crossorigin={mediaCrossOrigin(imageUrl())}
