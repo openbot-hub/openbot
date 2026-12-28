@@ -75,6 +75,7 @@ export function createWebUsageLimits(options: {
       (limits().agentFailedModels ?? []).some(
         (failed) => failed.agentId === agentId && sameAgentModelChoice(failed, choice),
       ),
+    heldModels: limits,
     poolHasRoom: (agentId: string) => (limits().agentsWithPoolRoom ?? []).includes(agentId),
     startsOnBackup: (agentId: string) => (limits().agentsWaitingForBackup ?? []).includes(agentId),
     waited,

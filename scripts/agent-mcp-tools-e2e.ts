@@ -203,7 +203,7 @@ interface ToolAnswer {
   toolCount?: number;
   tools?: string[];
   server?: { signedIn?: boolean };
-  servers?: Array<{ name: string; headerNames?: string[]; builtIn?: boolean; forYou?: boolean }>;
+  servers?: Array<{ name: string; headerNames?: string[]; builtIn?: boolean; serverLink?: string; forYou?: boolean }>;
   enabled?: boolean;
   removed?: boolean;
   setupSteps?: string[];
@@ -908,6 +908,16 @@ try {
   const crmListed = listed.result.servers?.find((entry) => entry.name === "crm");
   assert.deepEqual(crmListed?.headerNames, ["Authorization"]);
   assert.equal(crmListed?.forYou, true, "A server with no selected agents goes to every agent.");
+
+  const linkUrls = ["http://127.0.0.1:28418/link/host-peer/mcp", "https://example.com/link/host-peer/mcp"];
+  for (const [index, url] of linkUrls.entries())
+    store.save({ ...(row("crm") ?? crm), id: "", name: `Link ${index}`, url, headers: [] });
+  const linksListed = await call("list tells which server is a linked OpenBot server", "list_mcp_servers", {});
+  const linkNote = (name: string) => linksListed.result.servers?.find((entry) => entry.name === name)?.serverLink;
+  assert.match(linkNote("Link 0") ?? "", /another OpenBot server/);
+  assert.equal(linkNote("Link 1"), undefined, "Another address with the same path is not a server link.");
+  assert.equal(linkNote("crm"), undefined);
+  for (const index of linkUrls.keys()) store.remove(row(`Link ${index}`)?.id ?? "");
 
   const crmId = row("crm")?.id;
   const limited = mcpServersFromGateway(gateway, undefined, undefined, (mcpServerId, agentId) =>

@@ -583,6 +583,11 @@ export const messages = {
   "mobile.chat.outbox.expired": "Ce message a attendu plus de 24 heures. L’envoyer maintenant ?",
   "mobile.chat.outbox.sendNow": "Envoyer",
   "mobile.chat.outbox.cancelSend": "Ne pas envoyer",
+  "mobile.chat.outbox.cancelTitle": "Ne pas envoyer ce message ?",
+  "mobile.chat.outbox.cancelBody":
+    "Le message et ses fichiers sont supprimés de ce téléphone. Les messages qui l’attendent peuvent ensuite être envoyés.",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "Le serveur a peut-être déjà ce message. Il est seulement retiré de ce téléphone. Les messages qui l’attendent peuvent ensuite être envoyés.",
   "mobile.chat.outbox.menuHint": "Affiche les options de ce message.",
   "mobile.chat.outbox.unconfirmed":
     "Non confirmé. Vérifiez la discussion, puis maintenez le message appuyé pour le modifier ou l’annuler.",

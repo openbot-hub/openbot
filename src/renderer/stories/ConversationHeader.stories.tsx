@@ -108,7 +108,7 @@ export const ProviderAfterSideThreads: Story = {
     pendingModel: {
       running: "Codex · GPT-5.6 Luna",
       next: "Grok · Grok 4.6",
-      waitsFor: "threads",
+      waitsFor: "otherWork",
       onKeepRunning: fn(),
     },
     modelPicker: {

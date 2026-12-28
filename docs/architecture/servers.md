@@ -304,6 +304,9 @@ chart format for chat, Dashboard cards and Markdown reports. A card stores the l
 fence. The Team API sends this source unchanged. The optional display settings go before the CSV
 header. Their values have no commas, so an older reader skips the settings and draws the base
 chart with the same data. The reader uses a setting only when the chart and its columns support it.
+When a line, area, bar, pie, funnel or radar chart has no header, the reader keeps the first line as
+data if each cell after the label is a number. A first line with only years, such as `City,2026`, is
+a header. The legend does not show when no series has a name.
 A waterfall uses the signed change or absolute balance on each row. A box plot needs five ordered
 values. A forecast starts after the last observed row. The row label must be unique.
 
@@ -1729,6 +1732,23 @@ next commit. A second prompt after that try shows `refused: true`. A navigation 
 closes the prompt, and a cancel keeps the page. The desktop and the web client show the sign-in in a
 popover under the address bar of the browser view and of the browser window, and mobile shows it above the live view, only
 when the host has the capability. The host never sends the answer back or records it.
+
+`browser-local-http-sign-in` (protocol 10) also lets the prompt show for a plain HTTP page on the
+local network (#27997), such as a camera, a router or a NAS. The host decides this from the URL host
+only, with no DNS lookup (`isLocalNetworkHost` in `packages/contracts/src/local-network-host.ts`):
+loopback, the private, CGNAT and link-local IPv4 ranges, IPv6 ULA and link-local addresses, and the
+names `localhost`, `*.local`, `*.lan`, `*.home.arpa`, `*.internal` and single-label names. A tab
+whose browser profile uses a proxy never gets the prompt over HTTP. The released `browser-http-sign-in` decoder
+refuses the whole list when one origin is not HTTPS, so the host removes each `http:` prompt for a
+connection without the new capability, in both routes and in `browser-http-sign-in-changed`. The tab
+routes, the open answer and `browser-changed` do not carry `httpSignIn`: the frozen tab keys of each
+protocol leave it out. Such a connection cannot answer an `http:` prompt (404). Only the client sends
+this capability (`TEAM_CLIENT_ONLY_CAPABILITIES`): an `http:` prompt comes only from a host that knows
+it, so for such a prompt the client adds `origin` to the answer (`remoteHttpSignInAnswer`), and the
+host refuses an answer for a prompt of another origin, or with no `origin` for an `http:` prompt. The prompt says that the
+connection is not secure. For a Basic or Digest prompt on any other plain HTTP page, the host sends
+no prompt, and a snapshot gives the agent a `blocked` `http-sign-in` challenge that tells it to send
+the user to their own browser.
 
 `browser-vault-skip-v1` (protocol 9 only) adds `vaultSkip` beside the frozen takeover projection, in
 the `browser-takeover-requested` event and in `pendingBrowserTakeovers`. The host sets it on a password

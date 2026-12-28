@@ -554,6 +554,10 @@ export const messages = {
   "mobile.chat.outbox.expired": "这条消息已等待超过 24 小时。现在发送吗？",
   "mobile.chat.outbox.sendNow": "立即发送",
   "mobile.chat.outbox.cancelSend": "取消发送",
+  "mobile.chat.outbox.cancelTitle": "不发送这条消息？",
+  "mobile.chat.outbox.cancelBody": "这会从这部手机上删除该消息及其文件。之后，等待它的消息就可以发送。",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "服务器可能已经收到这条消息。此操作仅从这部手机上移除它。之后，等待它的消息就可以发送。",
   "mobile.chat.outbox.menuHint": "显示此消息的选项。",
   "mobile.chat.outbox.unconfirmed": "尚未确认。请先查看对话，然后长按该消息进行编辑或取消。",
   "mobile.chat.outbox.editFailed": "无法打开消息进行编辑。",

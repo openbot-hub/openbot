@@ -593,6 +593,11 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.outbox.expired": "This message waited for more than 24 hours. Send it now?",
   "mobile.chat.outbox.sendNow": "Send now",
   "mobile.chat.outbox.cancelSend": "Don't send",
+  "mobile.chat.outbox.cancelTitle": "Don't send this message?",
+  "mobile.chat.outbox.cancelBody":
+    "This deletes the message and its files from this phone. Messages that wait for it can then be sent.",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "The server may already have this message. This only removes it from this phone. Messages that wait for it can then be sent.",
   "mobile.chat.outbox.menuHint": "Shows the options for this message.",
   "mobile.chat.outbox.unconfirmed":
     "Not confirmed. Check the chat, then touch and hold the message to edit or cancel it.",

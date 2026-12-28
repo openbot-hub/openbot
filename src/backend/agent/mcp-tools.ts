@@ -14,6 +14,7 @@ import {
   normalizeMcpConfig,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
+import { isMcpServerLinkUrl } from "@openbot/contracts/openbot-mcp";
 import { sourceText } from "@openbot/i18n/source";
 import { isSecretName, registerSecretValues } from "@openbot/logging";
 import { Effect } from "effect";
@@ -801,6 +802,9 @@ function describeBuiltInServer(config: McpServerConfig) {
   return { name: config.name, transport: config.transport, enabled: true, builtIn: true };
 }
 
+const SERVER_LINK_NOTE =
+  "Not built in: this is another OpenBot server of the user, usually their other computer, linked in Server links. Its tools act on that server.";
+
 function describeServer(config: McpServerConfig, signIns: readonly McpSignInState[]) {
   if (config.transport === "http") {
     const signIn = signIns.find((state) => state.mcpServerId === config.id);
@@ -809,6 +813,7 @@ function describeServer(config: McpServerConfig, signIns: readonly McpSignInStat
       transport: config.transport,
       enabled: config.enabled,
       url: addressWithoutQuery(config.url),
+      ...(isMcpServerLinkUrl(config.url) ? { serverLink: SERVER_LINK_NOTE } : {}),
       headerNames: config.headers.map(({ key }) => key),
       signedIn: signIn?.signedIn ?? false,
       ...(signIn?.needsSignIn ? { needsSignIn: true } : {}),

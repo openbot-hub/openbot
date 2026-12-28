@@ -161,7 +161,7 @@ function waitLine({ note, request }: FinishCheckWait): string {
   return `- note ${part(note)}, for the request ${part(request)}`;
 }
 
-function clockLines(clock: FinishCheckClock | undefined): string[] {
+export function clockLines(clock: FinishCheckClock | undefined): string[] {
   if (!clock) return [];
   const requestedAt = localTime(clock.requestedAt, clock.timezone);
   const now = localTime(clock.now, clock.timezone);
@@ -198,7 +198,7 @@ interface ListedRoutine {
   text: string;
 }
 
-function shortTime(iso: string, timeZone: string): string {
+export function shortTime(iso: string, timeZone: string): string {
   return localTime(iso, timeZone)?.replace(/^\p{L}+, /u, "") ?? iso;
 }
 
@@ -345,7 +345,7 @@ function requestParts(request: readonly string[]): string[] {
   return messages.map((text) => startAndEnd(text, limit, REQUEST_MIDDLE_LEFT_OUT));
 }
 
-const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+export const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
 function laterChatLines(later: readonly FinishCheckChatLine[]): string[] {
   const lines = later.map((message) => ({ ...message, text: oneLine(message.text) }));

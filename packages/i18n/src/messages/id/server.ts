@@ -13,7 +13,8 @@ export const messages = {
   "server.links.pair": "{first} dan {second}",
   "server.links.linking": "Menautkan…",
   "server.links.linked": "Tertaut. Agen di setiap server dapat menggunakan semua alat MCP di server lainnya.",
-  "server.links.waiting": "Ditautkan saat {name} online",
+  "server.links.unchecked":
+    "Tertaut di {saved}. {name} tidak dapat diperiksa sekarang. Jika baris ini nanti menampilkan “Belum tertaut”, tautkan lagi kedua server.",
   "server.links.isAsleep": "{name} dalam mode tidur",
   "server.links.notLinked": "Belum tertaut",
   "server.links.switchPair": "Tautkan {first} dan {second}",
