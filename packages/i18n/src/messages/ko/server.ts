@@ -476,7 +476,8 @@ export const messages = {
   "server.settings.turnLimitUnlimited": "제한 없음",
   "server.settings.turnLimitsLoadFailed": "이 서버의 스레드 제한을 불러올 수 없습니다.",
   "server.settings.agentTaskLimit": "에이전트별 병렬 스레드",
-  "server.settings.agentTaskLimitDescription": "자체 제한이 없는 각 에이전트가 동시에 실행할 수 있는 스레드 수입니다.",
+  "server.settings.agentTaskLimitDescription":
+    "자체 제한이 없는 각 에이전트가 동시에 실행할 수 있는 스레드 수입니다. 8보다 크게 설정하면 에이전트가 스스로 시작할 수 있는 스레드도 늘어납니다.",
   "server.settings.agentTaskLimitDefault": "기본값({count})",
   "server.settings.agentLimit": "이 서버의 에이전트",
   "server.settings.agentLimitDescription": {

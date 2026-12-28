@@ -6322,10 +6322,9 @@ export class OpenBotToolRouter {
                   .continueForTeammate(threadAgentId, continuedTaskId, sentTaskId, enqueue)
                   .pipe(toToolOperationFailed)
               : null;
-      if (started?.status === "busy" || started?.status === "full")
-        return openBotToolFailure(
-          (newThreadTitle === undefined ? TEAMMATE_FOLLOW_UP_REFUSED : TEAMMATE_THREAD_REFUSED)[started.status],
-        );
+      const refused = newThreadTitle === undefined ? TEAMMATE_FOLLOW_UP_REFUSED : TEAMMATE_THREAD_REFUSED;
+      if (started?.status === "busy") return openBotToolFailure(refused.busy(started.limit));
+      if (started?.status === "full") return openBotToolFailure(refused.full);
       const { receipt, repeated } = started?.status === "started" ? started.receipt : yield* enqueue(taskId);
       const thread =
         started?.status === "started" ? { thread: { taskId: started.taskId, note: TEAMMATE_THREAD_NOTE } } : {};
@@ -6405,12 +6404,14 @@ const TEAMMATE_THREAD_UNREADABLE =
   "This thread belongs to the teammate that you gave the work to, so you cannot read it. Its result comes back to you by itself, often only after this turn ends, so do not check for it: finish the work that does not need it, then end your turn. To continue the thread, reply to its result with replyToMessageId.";
 
 const TEAMMATE_FOLLOW_UP_REFUSED = {
-  busy: "The recipient already has 8 unfinished threads, so this follow-up was not sent. Send it when one of them ends.",
+  busy: (limit: number) =>
+    `The recipient already has ${limit} unfinished threads, so this follow-up was not sent. Send it when one of them ends.`,
   full: "The thread is archived and the recipient has no room to open it again, so this follow-up was not sent. Tell the user, who can archive another thread of the recipient.",
 } as const;
 
 const TEAMMATE_THREAD_REFUSED = {
-  busy: "The recipient already has 8 unfinished threads, so no thread started and nothing was sent. Send this work when one of them ends, or send it without newThreadTitle to the recipient's main chat.",
+  busy: (limit: number) =>
+    `The recipient already has ${limit} unfinished threads, so no thread started and nothing was sent. Send this work when one of them ends, or send it without newThreadTitle to the recipient's main chat.`,
   full: "The recipient has no room for a new thread, so no thread started and nothing was sent. Send the work without newThreadTitle to the recipient's main chat.",
 } as const;
 

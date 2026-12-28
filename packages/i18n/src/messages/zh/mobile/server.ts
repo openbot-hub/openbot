@@ -637,7 +637,8 @@ export const messages = {
   "mobile.server.settings.turnLimitsSaveFailed": "无法保存话题数限制，请重试。",
   "mobile.server.settings.turnLimitsUnsupported": "请更新该服务器上的 OpenBot，才能在此更改其话题数限制。",
   "mobile.server.settings.agentTaskLimit": "每个助手的并行话题数",
-  "mobile.server.settings.agentTaskLimitDescription": "没有自身限制的每个助手可以同时运行的话题数。",
+  "mobile.server.settings.agentTaskLimitDescription":
+    "没有自身限制的每个助手可以同时运行的话题数。大于 8 时，助手还可以自行启动更多话题。",
   "mobile.server.settings.agentTaskLimitDefault": "默认（{count}）",
   "mobile.server.settings.agentLimit": "此服务器上的助手",
   "mobile.server.settings.agentLimitDescription": {

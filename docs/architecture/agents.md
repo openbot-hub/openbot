@@ -2014,7 +2014,9 @@ each branch under its source. The branch has no provider session, so its first t
 its own transcript, with a note that workspace files were not rolled back. A branch counts toward the
 open-thread limit.
 
-The agent starts a side thread with the `start_task` OpenBot tool, up to 8 open tasks. On desktop and
+The agent starts a side thread with the `start_task` OpenBot tool. The tool fails when the agent has as many
+unfinished tasks as its task limit (`agentTaskLimit`), or 8 when that limit is lower
+(`AgentTasks.#unfinishedLimit`, #20682). On desktop and
 the web, it opens as a tab of the agent and does not take focus. An agent has at most 50
 open tasks (`INPUT_LIMITS.agentTasks`, the size of the task list), so each open task stays visible. Below that
 limit, `start_task` archives nothing. When a new task would leave no free place, it archives the oldest
@@ -2494,7 +2496,7 @@ starts one short turn on an idle target, so the provider thread records why the 
 
 An agent can start a side thread in a teammate: `openbot.send_message` with `newThreadTitle` and one
 recipient (#7559). `AgentTasks.startForTeammate` creates the thread in the recipient's task list, with the
-limits of `start_task`: 8 unfinished threads, and room in the list. When the recipient is at a limit,
+limits of `start_task` for the recipient: its unfinished threads, and room in the list. When the recipient is at a limit,
 nothing is sent and no thread stays. The request runs in the lane of that thread (`taskId` of the stored
 message), so it does not wait for the recipient's main chat. The agent that sent the first message of a
 thread is its starter (`MailboxStore.teammateStarter`). A thread that a teammate started makes no task

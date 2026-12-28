@@ -469,7 +469,8 @@ export const messages = {
   "server.settings.turnLimitUnlimited": "無限制",
   "server.settings.turnLimitsLoadFailed": "無法載入此伺服器的討論串數限制。",
   "server.settings.agentTaskLimit": "每個助手的並行討論串數",
-  "server.settings.agentTaskLimitDescription": "沒有自身限制的每個助手可以同時執行的討論串數。",
+  "server.settings.agentTaskLimitDescription":
+    "沒有自身限制的每個助手可以同時執行的討論串數。大於 8 時，助手還可以自行啟動更多討論串。",
   "server.settings.agentTaskLimitDefault": "預設（{count}）",
   "server.settings.agentLimit": "此伺服器上的助手",
   "server.settings.agentLimitDescription": {

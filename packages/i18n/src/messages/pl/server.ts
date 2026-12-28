@@ -496,7 +496,7 @@ export const messages = {
   "server.settings.turnLimitsLoadFailed": "Nie udało się wczytać limitów wątków tego serwera.",
   "server.settings.agentTaskLimit": "Równoległe wątki na agenta",
   "server.settings.agentTaskLimitDescription":
-    "Ile wątków może jednocześnie prowadzić każdy agent, który nie ma własnego limitu.",
+    "Ile wątków może jednocześnie prowadzić każdy agent, który nie ma własnego limitu. Powyżej 8 agent może też sam rozpocząć więcej wątków.",
   "server.settings.agentTaskLimitDefault": "Domyślnie ({count})",
   "server.settings.agentLimit": "Agenci na tym serwerze",
   "server.settings.agentLimitDescription": {

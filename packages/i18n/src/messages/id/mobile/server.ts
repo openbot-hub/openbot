@@ -770,7 +770,7 @@ export const messages = {
     "Perbarui OpenBot di server ini agar dapat mengubah batas utas dari sini.",
   "mobile.server.settings.agentTaskLimit": "Utas paralel per agen",
   "mobile.server.settings.agentTaskLimitDescription":
-    "Jumlah utas yang dapat dijalankan setiap agen secara bersamaan jika agen tidak memiliki batas sendiri.",
+    "Jumlah utas yang dapat dijalankan setiap agen secara bersamaan jika agen tidak memiliki batas sendiri. Di atas 8, agen juga dapat memulai lebih banyak utas sendiri.",
   "mobile.server.settings.agentTaskLimitDefault": "Bawaan ({count})",
   "mobile.server.settings.agentLimit": "Agen di server ini",
   "mobile.server.settings.agentLimitDescription": {

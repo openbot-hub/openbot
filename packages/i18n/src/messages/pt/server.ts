@@ -484,7 +484,7 @@ export const messages = {
   "server.settings.turnLimitsLoadFailed": "Não foi possível carregar os limites de tópicos deste servidor.",
   "server.settings.agentTaskLimit": "Tópicos em paralelo por agente",
   "server.settings.agentTaskLimitDescription":
-    "Quantos tópicos cada agente sem limite próprio pode executar ao mesmo tempo.",
+    "Quantos tópicos cada agente sem limite próprio pode executar ao mesmo tempo. Acima de 8, um agente também pode iniciar mais tópicos sozinho.",
   "server.settings.agentTaskLimitDefault": "Padrão ({count})",
   "server.settings.agentLimit": "Agentes neste servidor",
   "server.settings.agentLimitDescription": {

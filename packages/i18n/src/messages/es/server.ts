@@ -487,7 +487,7 @@ export const messages = {
   "server.settings.turnLimitsLoadFailed": "No se pudieron cargar los límites de hilos de este servidor.",
   "server.settings.agentTaskLimit": "Hilos en paralelo por agente",
   "server.settings.agentTaskLimitDescription":
-    "Cuántos hilos puede ejecutar a la vez cada agente que no tiene un límite propio.",
+    "Cuántos hilos puede ejecutar a la vez cada agente que no tiene un límite propio. Con más de 8, un agente también puede iniciar más hilos por su cuenta.",
   "server.settings.agentTaskLimitDefault": "Predeterminado ({count})",
   "server.settings.agentLimit": "Agentes en este servidor",
   "server.settings.agentLimitDescription": {

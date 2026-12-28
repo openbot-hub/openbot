@@ -556,7 +556,8 @@ export const messages = {
   "server.settings.turnLimitUnlimited": "بلا حد",
   "server.settings.turnLimitsLoadFailed": "تعذّر تحميل حدود السلاسل لهذا الخادم.",
   "server.settings.agentTaskLimit": "السلاسل المتوازية لكل وكيل",
-  "server.settings.agentTaskLimitDescription": "عدد السلاسل التي يمكن لكل وكيل ليس له حد خاص تشغيلها في الوقت نفسه.",
+  "server.settings.agentTaskLimitDescription":
+    "عدد السلاسل التي يمكن لكل وكيل ليس له حد خاص تشغيلها في الوقت نفسه. إذا تجاوزت القيمة 8، يمكن للوكيل أيضًا بدء المزيد من السلاسل بنفسه.",
   "server.settings.agentTaskLimitDefault": "افتراضي ({count})",
   "server.settings.agentLimit": "الوكلاء على هذا الخادم",
   "server.settings.agentLimitDescription": {

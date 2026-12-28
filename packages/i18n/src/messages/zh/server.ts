@@ -468,7 +468,8 @@ export const messages = {
   "server.settings.turnLimitUnlimited": "无限制",
   "server.settings.turnLimitsLoadFailed": "无法加载此服务器的话题数限制。",
   "server.settings.agentTaskLimit": "每个助手的并行话题数",
-  "server.settings.agentTaskLimitDescription": "没有自身限制的每个助手可以同时运行的话题数。",
+  "server.settings.agentTaskLimitDescription":
+    "没有自身限制的每个助手可以同时运行的话题数。大于 8 时，助手还可以自行启动更多话题。",
   "server.settings.agentTaskLimitDefault": "默认（{count}）",
   "server.settings.agentLimit": "此服务器上的助手",
   "server.settings.agentLimitDescription": {

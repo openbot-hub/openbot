@@ -492,7 +492,7 @@ export const messages = {
   "server.settings.turnLimitsLoadFailed": "Не удалось загрузить ограничения веток этого сервера.",
   "server.settings.agentTaskLimit": "Параллельные ветки на агента",
   "server.settings.agentTaskLimitDescription":
-    "Сколько веток одновременно может выполнять каждый агент без собственного ограничения.",
+    "Сколько веток одновременно может выполнять каждый агент без собственного ограничения. Если значение больше 8, агент также может сам запускать больше веток.",
   "server.settings.agentTaskLimitDefault": "По умолчанию ({count})",
   "server.settings.agentLimit": "Агенты на этом сервере",
   "server.settings.agentLimitDescription": {

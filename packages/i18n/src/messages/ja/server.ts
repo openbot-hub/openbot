@@ -472,7 +472,8 @@ export const messages = {
   "server.settings.turnLimitUnlimited": "上限なし",
   "server.settings.turnLimitsLoadFailed": "このサーバーのスレッド上限を読み込めませんでした。",
   "server.settings.agentTaskLimit": "エージェントごとの並列スレッド",
-  "server.settings.agentTaskLimitDescription": "独自の上限がない各エージェントが同時に実行できるスレッド数です。",
+  "server.settings.agentTaskLimitDescription":
+    "独自の上限がない各エージェントが同時に実行できるスレッド数です。8 を超える値にすると、エージェントが自分で開始できるスレッドも増えます。",
   "server.settings.agentTaskLimitDefault": "デフォルト ({count})",
   "server.settings.agentLimit": "このサーバーのエージェント",
   "server.settings.agentLimitDescription": {
