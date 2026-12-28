@@ -1346,6 +1346,10 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     for (const serverId of serverIds) this.sync.activate(serverId);
   }
 
+  knowsCapabilities(serverId: string): boolean {
+    return !!this.#connections.compatibilityFor(serverId)?.negotiatedProtocol;
+  }
+
   supportsCapability(serverId: string, capability: TeamCurrentCapability): boolean {
     return this.#connections.compatibilityFor(serverId)?.capabilities.includes(capability) ?? false;
   }

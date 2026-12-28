@@ -1,6 +1,7 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
+import { MANAGED_SKILL_FOLDERS } from "@openbot/contracts/agent-providers";
 import { HOME_SKILL_ID_PREFIX } from "@openbot/contracts/ipc";
 import { Effect, Option, Schema } from "effect";
 import { readSkillFrontmatter } from "./skill-frontmatter";
@@ -52,6 +53,22 @@ export const skillFolderNames = Effect.fn("HomeSkills.folderNames")(function* (d
   }
   return names;
 });
+
+export async function holdsOnlyManagedSkills(workspacePath: string): Promise<boolean> {
+  const entries = await readdir(workspacePath, { recursive: true, withFileTypes: true });
+  const files = entries
+    .filter((entry) => !entry.isDirectory())
+    .map((entry) => relative(workspacePath, join(entry.parentPath, entry.name)).split(sep).join("/"));
+  const known = new Set(files);
+  return files.every((file) => {
+    const [, folder, name] = /^(.+)\/[^/]+\/([^/]+)$/u.exec(file) ?? [];
+    if (name !== "SKILL.md" && name !== SKILL_OWNERSHIP_MARKER) return false;
+    return (
+      MANAGED_SKILL_FOLDERS.some((managed) => managed === folder) &&
+      known.has(`${file.slice(0, -name.length)}${SKILL_OWNERSHIP_MARKER}`)
+    );
+  });
+}
 
 export const userSkillFolderNames = Effect.fn("HomeSkills.userFolderNames")(function* (directory: string) {
   const names: string[] = [];

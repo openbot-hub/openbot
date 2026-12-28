@@ -6,6 +6,6 @@ export const messages = {
   "liveApp.pause.body": "Begitu banyak orang memakainya sampai mencapai batasnya.",
   "liveApp.pause.opens": "Aktif lagi",
   "liveApp.pause.note":
-    "Kamu tetap bisa membuka aplikasi ini, tetapi belum bisa bermain dengan orang lain atau mengirim jawaban sampai saat itu.",
+    "Anda tetap bisa membuka aplikasi ini, tetapi belum bisa bermain dengan orang lain atau mengirim jawaban sampai saat itu.",
   "liveApp.pause.close": "Lanjutkan",
 } as const satisfies PartialTranslation<typeof source>;

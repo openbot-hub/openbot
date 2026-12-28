@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   AGENT_PROVIDERS,
@@ -608,6 +608,7 @@ import { type FollowUpModel, followUpComposer, followUpFailureReason, followUpRe
 import { FollowUps } from "./follow-ups/service";
 import type { FollowUpSources } from "./follow-ups/sources";
 import { GMAIL_MCP_URL } from "./gmail-drafts";
+import { holdsOnlyManagedSkills } from "./home-skills";
 import { type HostMemory, lowMemoryStopText } from "./host-memory";
 import type { SignInRegion } from "./kimi-region";
 import type { LeftAgentFolder } from "./left-agent-folders";
@@ -7751,17 +7752,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const answer = this.#store.studioAppData.request(input);
     const opensAnswers = input.kind === "overview" || (input.kind === "answers" && input.from === 0);
     if (!this.#studioShare || !(opensAnswers || input.kind === "clear-answers")) return answer;
-    return this.#studioShare
-      .collectAnswers(agent.id)
-      .pipe(
-        Effect.flatMap((reached) =>
-          !reached && input.kind === "clear-answers"
-            ? Effect.succeed<StudioAppResult>({ kind: "unavailable" })
-            : answer.pipe(
-                Effect.map((result) => (result.kind === "answers" ? { ...result, stale: !reached } : result)),
-              ),
-        ),
-      );
+    return this.#studioShare.collectAnswers(agent.id).pipe(
+      Effect.forkIn(this.#scope),
+      Effect.flatMap(Fiber.join),
+      Effect.timeoutOrElse({ duration: ANSWERS_WAIT_MS, orElse: () => Effect.succeed(false) }),
+      Effect.flatMap((reached) =>
+        !reached && input.kind === "clear-answers"
+          ? Effect.succeed<StudioAppResult>({ kind: "unavailable" })
+          : answer.pipe(Effect.map((result) => (result.kind === "answers" ? { ...result, stale: !reached } : result))),
+      ),
+    );
   }
 
   #studioRemix(agentId: string, allow: boolean | null): Effect.Effect<StudioAppResult, { readonly cause: unknown }> {
@@ -7814,14 +7814,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   });
 
   #isUnusedStudioProject({ id, workspacePath }: AgentSummary): Effect.Effect<boolean> {
-    return Effect.promise(() => readdir(workspacePath).catch(() => null)).pipe(
-      Effect.map(
-        (names) =>
-          names?.length === 0 &&
-          !this.#mailbox.hasConversationActivity(id) &&
-          !this.#routines.listFor(id).length &&
-          !this.#memories.listFor(id).length,
-      ),
+    return Effect.suspend(() =>
+      this.#mailbox.hasConversationActivity(id) ||
+      this.#routines.listFor(id).length ||
+      this.#memories.listFor(id).length
+        ? Effect.succeed(false)
+        : Effect.promise(() => holdsOnlyManagedSkills(workspacePath).catch(() => false)),
     );
   }
 
@@ -13044,6 +13042,7 @@ export class AgentLifecycleFailed extends Schema.TaggedError<AgentLifecycleFaile
 const ENSURE_MESSAGE_PROVIDER = "ensure message provider";
 const POOL_READ_INTERVAL_MS = 4 * 60_000;
 const PROVIDER_ACCOUNT_REMOVAL_POLL_MS = 1_000;
+const ANSWERS_WAIT_MS = 8_000;
 
 type ModelMove =
   | "return"

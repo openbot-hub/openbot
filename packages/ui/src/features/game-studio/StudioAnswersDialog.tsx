@@ -59,24 +59,38 @@ function StudioAnswers(props: AnswersDialogProps) {
   const [rows, setRows] = createSignal(ROWS_SHOWN);
   const [deleting, setDeleting] = createSignal(false);
   let closed = false;
-  let latestLoad = 0;
+  let loading = false;
+  let shownTotal: number | undefined;
   onCleanup(() => {
     closed = true;
   });
   async function load() {
-    const started = ++latestLoad;
-    const current = () => !closed && started === latestLoad;
+    if (loading) return;
+    loading = true;
     setFailed(false);
+    const { id, onRead, started } = untrack(() => ({
+      id: props.project.id,
+      onRead: props.onRead,
+      started: props.count,
+    }));
     try {
-      const { id, onRead } = untrack(() => ({ id: props.project.id, onRead: props.onRead }));
       const result = await readAllAnswers(onRead, id);
-      if (current()) setLoaded(result);
+      if (closed) return;
+      shownTotal = result.total;
+      setLoaded(result);
     } catch {
-      if (current()) setFailed(true);
+      if (!closed) setFailed(true);
+      return;
+    } finally {
+      loading = false;
     }
+    const latest = untrack(() => props.count);
+    if (latest !== started && latest !== shownTotal) void load();
   }
   const count = createMemo(() => props.count);
-  createEffect(count, () => void load());
+  createEffect(count, (latest) => {
+    if (latest !== shownTotal) void load();
+  });
 
   const forms = createMemo(() => answerForms(loaded()?.answers ?? []));
   const shownForm = createMemo(() => forms().find((name) => name === form()) ?? forms()[0]);

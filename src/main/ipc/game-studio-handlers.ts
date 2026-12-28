@@ -36,7 +36,7 @@ interface GameStudioIpcDependencies {
   >;
   engineStatus: () => GameEngineStatus;
   saveApp: (project: GameProject, title: string, copied: boolean) => Promise<SaveGameAppResult>;
-  remoteServers: Pick<RemoteServerManager, "supportsCapability" | "request" | "studioHistory">;
+  remoteServers: Pick<RemoteServerManager, "knowsCapabilities" | "supportsCapability" | "request" | "studioHistory">;
   isGameWindow: (contents: WebContents) => boolean;
   windows: {
     targets: () => ChatWindowTarget[];
@@ -115,6 +115,7 @@ export function gameStudioIpcHandlers({
         routeToServer<StudioAppResult>(serverId, {
           local: () => runCauseEffect(service.studioApp(payload)),
           remote: (id) => {
+            if (!remoteServers.knowsCapabilities(id)) throw new Error(sourceText("error.team.requestFailed"));
             if (!remoteServers.supportsCapability(id, STUDIO_APPS_CAPABILITY)) return { kind: "unavailable" };
             return runCauseEffect(
               remoteServers.request(

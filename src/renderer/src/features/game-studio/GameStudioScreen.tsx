@@ -387,7 +387,8 @@ function NewStudioProject(props: StudioScreenProps) {
       await props.port.rename(id, name).catch(() => undefined);
       return;
     }
-    draft.discard();
+    if (agent) draft.discard();
+    else draft.finish(undefined);
     if (agent) await props.port.remove(agent.id).catch(() => undefined);
     if (!mounted()) return;
     const problem = t(COPY_PROBLEM_TEXT[result.kind === "not-copied" ? result.problem : "failed"]);

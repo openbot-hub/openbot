@@ -709,6 +709,31 @@ try {
   await Promise.all([leaver.context().close(), stayer.context().close()]);
   pass("the last changes of a visitor who leaves reach the others");
 
+  const player = await visitor();
+  const friend = await visitor();
+  await run(
+    player,
+    `{ window.told = []; openbotGodot.listen((text) => told.push(JSON.parse(text)));
+    window.ask = (value) => openbotGodot.ask(JSON.stringify(value));
+    window.replyTo = (id) => told.find((event) => event.event === "reply" && event.id === id); }`,
+  );
+  const { code: godotRoom } = await run<{ code: string }>(friend, `enter({ name: "Flo", private: true })`);
+  const godotJoin = `{ do: "join", name: "Gus", code: ${JSON.stringify(godotRoom)} }`;
+  await run(player, `{ ask({ ...${godotJoin}, id: 1 }); ask({ do: "leave", id: 2 }); }`);
+  await until(player, "replyTo(1) && replyTo(2)");
+  assert.deepEqual(await run(player, "[replyTo(1).ok, replyTo(1).reason, replyTo(2).ok]"), [false, "replaced", true]);
+  await until(friend, "room.players.length === 1");
+  await run(player, `{ ask({ ...${godotJoin}, id: 3 }); ask({ ...${godotJoin}, id: 4 }); }`);
+  await until(player, "replyTo(3) && replyTo(4)");
+  assert.deepEqual(await run(player, "[replyTo(3).ok, replyTo(3).reason, replyTo(4).ok]"), [false, "replaced", true]);
+  await until(friend, "room.players.length === 2");
+  await run(player, `ask({ do: "set", key: "round", value: 9, id: 5 })`);
+  await until(friend, "room.state.round === 9 && room.players.length === 2");
+  await run(player, `ask({ do: "leave", id: 6 })`);
+  await until(friend, "room.players.length === 1");
+  await Promise.all([player.context().close(), friend.context().close()]);
+  pass("a Godot game that leaves or joins again while it joins keeps only its newest room");
+
   const qr = await fetch(`${origin}${LIVE_APP_PATH}qr?room=${joined.code}`);
   assert.equal(qr.headers.get("Content-Type"), "image/svg+xml");
   const post = (

@@ -14,16 +14,18 @@ export type ReadAnswers = (id: string, from: number) => Promise<StudioAnswersPag
 export async function readAllAnswers(
   read: ReadAnswers,
   id: string,
-): Promise<{ answers: StudioAnswer[]; stale: boolean }> {
+): Promise<{ answers: StudioAnswer[]; stale: boolean; total: number }> {
   const answers: StudioAnswer[] = [];
   let stale = false;
+  let total = 0;
   for (let from: number | null = 0; from !== null; ) {
     const page = await read(id, from);
     answers.push(...page.answers);
     stale ||= page.stale;
+    total = page.total;
     from = page.next;
   }
-  return { answers: answers.reverse(), stale };
+  return { answers: answers.reverse(), stale, total };
 }
 
 export function shownAnswer(text: string): string {

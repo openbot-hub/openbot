@@ -2205,6 +2205,7 @@ export function createWebWorkspaceRuntime(
       return value;
     },
     async studioApp(input) {
+      if (!connectedCompatibility) throw new Error(currentText().t("webClient.error.hostNotConnected"));
       if (!capabilities.includes(STUDIO_APPS_CAPABILITY)) return { kind: "unavailable" };
       const waits = input.kind === "copy" ? WEB_FILE_DOWNLOAD : undefined;
       const value = await request("POST", STUDIO_APPS_ROUTE, { ...input }, undefined, waits);

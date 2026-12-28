@@ -126,6 +126,7 @@ export function StudioProjectView(props: {
     props.loaded &&
     !busy() &&
     !props.draft &&
+    !props.pointed &&
     !hasStudioFiles(props.files) &&
     !voiceBusy() &&
     (untouched() || messages().length > 0);

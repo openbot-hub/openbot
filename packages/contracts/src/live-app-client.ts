@@ -214,7 +214,7 @@ const LIVE_API = `
 const wait=(longest,first,tries)=>Math.min(longest,first*2**tries)*(0.5+Math.random()/2);
 const wire=practice?practiceWire(practice.role,practice.relay,practice.answered):hostedWire();
 const page=new URL(location.href);
-const invited=practice?practice.room||null:cleanCode(page.searchParams.get(roomParameter));
+const invited=practice?null:cleanCode(page.searchParams.get(roomParameter));
 const kept=(area,key,fresh)=>{
 try{const old=window[area].getItem(key);if(old&&!fresh&&/^[a-f0-9]{32}$/.test(old))return old;const token=hex(16);window[area].setItem(key,token);return token;}catch{return hex(16);}
 };
@@ -390,14 +390,16 @@ await wire.call("POST","answers",practice?{form,fields}:{form,sealed:await seal(
 return true;
 };
 const godot=(()=>{
-let tell=()=>{},room=null,stopShared=null;
+let tell=()=>{},room=null,stopShared=null,visit=0;
 const emit=(event)=>tell(JSON.stringify(event));
 const describe=()=>({code:room.code,link:room.link,me:room.me&&room.me.id,isHost:room.isHost,players:room.players,state:room.state});
+const leaveRoom=()=>{visit+=1;if(room)room.leave();room=null;};
 const actions={
 join:async(ask)=>{
-if(room)room.leave();
-room=await joinRoom(ask);
-const current=room;
+leaveRoom();
+const started=visit,current=await joinRoom(ask);
+if(started!==visit){current.leave();throw problem("replaced");}
+room=current;
 const own=(run)=>(...values)=>{if(room===current)run(...values);};
 room.on("players",own(()=>emit(Object.assign({event:"room"},describe()))));
 room.on("state",own((key,value)=>emit({event:"state",key,value})));
@@ -407,7 +409,7 @@ room.on("connection",own((connected)=>emit({event:"connection",connected})));
 room.on("closed",own((reason)=>{room=null;emit({event:"closed",reason});}));
 return describe();
 },
-leave:async()=>{if(room)room.leave();room=null;return true;},
+leave:async()=>{leaveRoom();return true;},
 set:async(ask)=>{room.set(ask.key,ask.value);return true;},
 me:async(ask)=>{room.setMe(ask.value);return true;},
 send:async(ask)=>{room.send(ask.data,ask.to);return true;},

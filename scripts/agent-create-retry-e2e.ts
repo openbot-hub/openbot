@@ -146,6 +146,7 @@ const { SidebarLayoutStore } = await import("../src/backend/sidebar-layout-store
 
 stubElectron("agent-create-retry-electron-boundary", HOST_VERSION);
 
+const { managedSkillsAt } = await import("../src/main/managed-skill-service");
 const { TeamApiServer } = await import("../src/main/team-api-server");
 const { TeamStore } = await import("../src/main/team-store");
 const { isThreeGamePage, threeGameHost } = await import("../src/main/three-game-builder");
@@ -176,8 +177,9 @@ interface Host {
 let host: Host | null = null;
 let agentLimit = 500;
 
+const managedSkills = managedSkillsAt(resolve("resources/managed-skills"));
 const copiedApps = new Set<string>();
-let ownerReached = true;
+let ownerReached: boolean | "never" = true;
 const studioShare: StudioShareHost = {
   request: () => Effect.succeed({ kind: "unavailable" }),
   removeAgent: (agentId) => Effect.sync(() => void copiedApps.delete(agentId)),
@@ -186,7 +188,7 @@ const studioShare: StudioShareHost = {
   isCopied: (agentId) => copiedApps.has(agentId),
   markCopied: (agentId) => Effect.sync(() => void copiedApps.add(agentId)),
   copy: () => Effect.succeed({ kind: "not-copied", problem: "closed" }),
-  collectAnswers: () => Effect.sync(() => ownerReached),
+  collectAnswers: () => Effect.suspend(() => (ownerReached === "never" ? Effect.never : Effect.succeed(ownerReached))),
   liveData: () => Effect.succeed(null),
   resetLiveData: () => Effect.succeed(false),
 };
@@ -210,6 +212,8 @@ async function startHost(userData = readyUserData, on: readonly AgentProviderId[
     timezone: () => "UTC",
     gameBuild: threeGameHost(threeLibrary),
     studioShare,
+    prepareAgentWorkspace: (agent) =>
+      Effect.forEach(managedSkills, (skill) => skill.syncAgent(agent), { discard: true }),
   });
   const events: AgentEvent[] = [];
   agents.on("event", (event) => events.push(event));
@@ -654,6 +658,14 @@ try {
         body: { kind: "copy", agentId, url: "https://closed-app.openbot.site/" },
       });
     const empty = await quietProject("Empty copy");
+    const emptyWorkspace = current()
+      .agents.listAgents()
+      .find((agent) => agent.id === empty)?.workspacePath;
+    assert.ok(emptyWorkspace);
+    assert.ok(
+      existsSync(join(emptyWorkspace, ".claude/skills")),
+      "OpenBot did not put its own skills in the empty project.",
+    );
     assert.deepEqual((await copy(empty, memberToken)).body, { kind: "not-copied", problem: "closed" });
     assert.ok(agentIds().includes(empty), "A failed copy of a member deleted the empty project of the owner.");
     const running = Promise.withResolvers<void>();
@@ -711,7 +723,14 @@ try {
     assert.deepEqual(await clear(), { kind: "unavailable" });
     ownerReached = true;
     assert.deepEqual(await clear(), { kind: "written" });
-    return { offline: "unavailable", online: "written" };
+    ownerReached = "never";
+    const slowClear = clear();
+    const slowRead = runCauseEffect(agents.studioApp({ kind: "answers", agentId: app.id, from: 0 }));
+    assert.deepEqual(await slowClear, { kind: "unavailable" });
+    const read = await slowRead;
+    assert.ok(read.kind === "answers" && read.stale, "Saved answers waited for an online app that does not reply.");
+    ownerReached = true;
+    return { offline: "unavailable", online: "written", noReply: "saved answers" };
   });
 
   await step(

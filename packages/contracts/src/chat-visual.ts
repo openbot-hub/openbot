@@ -570,7 +570,7 @@ if(event.source!==parentWindow||!data||data.method!=="${CHAT_VISUAL_LIVE}"||!dat
 run(JSON.parse(data.params.text));
 })
 };
-(${LIVE_PRACTICE_CLIENT})({practice:{role:live?live.role:"host",room:null,relay:liveRelay,answered:(answer)=>{if(live)send({method:"${CHAT_VISUAL_LIVE_ANSWER}",params:answer});}}});
+(${LIVE_PRACTICE_CLIENT})({practice:{role:live?live.role:"host",relay:liveRelay,answered:(answer)=>{if(live)send({method:"${CHAT_VISUAL_LIVE_ANSWER}",params:answer});}}});
 if(live&&live.role==="host"){
 const godot=window.openbotGodot;
 let told=false;

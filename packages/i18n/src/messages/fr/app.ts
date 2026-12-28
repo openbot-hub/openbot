@@ -120,15 +120,15 @@ export const messages = {
   "app.gameStudio.eraseData": "Effacer les données enregistrées",
   "app.gameStudio.eraseTitle": "Effacer les données enregistrées de {name} ?",
   "app.gameStudio.eraseWarning":
-    "L’app repart de zéro, comme si elle était neuve. Tout ce que tu y as enregistré sera supprimé. Cette action est irréversible.",
+    "L’app repart de zéro, comme si elle était neuve. Tout ce que vous y avez enregistré sera supprimé. Cette action est irréversible.",
   "app.gameStudio.eraseConfirm": "Effacer",
   "app.gameStudio.dataFull": "Cette app n’a plus de place. Les nouveaux changements n’y sont pas enregistrés.",
   "app.gameStudio.dataFailed":
-    "Impossible d’enregistrer tes données dans cette app. Vérifie ta connexion, puis réessaie.",
-  "app.gameStudio.playBroken": "Quelque chose ne marche plus dans ton app.",
+    "Impossible d’enregistrer vos données dans cette app. Vérifiez votre connexion, puis réessayez.",
+  "app.gameStudio.playBroken": "Quelque chose ne marche plus dans votre app.",
   "app.gameStudio.playBrokenPrompt":
     "Quelque chose s’est cassé pendant que j’utilisais mon app. Répare-la, s’il te plaît. L’erreur était :\n{error}",
-  "app.gameStudio.improving": "Tu peux déjà l’essayer. Elle s’améliore encore.",
+  "app.gameStudio.improving": "Vous pouvez déjà l’essayer. Elle s’améliore encore.",
   "app.gameStudio.point": "Montrer un élément pour le modifier",
   "app.gameStudio.pointHint": "Cliquez sur la partie que vous voulez changer.",
   "app.gameStudio.pointed": "Cette partie de l’app",
@@ -148,7 +148,7 @@ export const messages = {
   "app.gameStudio.answersMore": "Afficher plus",
   "app.gameStudio.answersEmpty": "Il n’y a pas encore de réponses.",
   "app.gameStudio.answersStale":
-    "Impossible de récupérer les dernières réponses. Vérifie ta connexion Internet, puis réessaie.",
+    "Impossible de récupérer les dernières réponses. Vérifiez votre connexion Internet, puis réessayez.",
   "app.gameStudio.answersFailed": "Impossible de charger les réponses.",
   "app.gameStudio.answersFile": "{name} réponses.csv",
   "app.gameStudio.answersDelete": "Tout supprimer",
@@ -201,17 +201,17 @@ export const messages = {
   "app.gameStudio.shareMaking": "Création de votre lien…",
   "app.gameStudio.shareLink": "Lien de l’app",
   "app.gameStudio.shareCode": "Code QR du lien de l’app",
-  "app.gameStudio.shareCodeHint": "Scanne-le avec un téléphone pour y ouvrir ton app.",
+  "app.gameStudio.shareCodeHint": "Scannez-le avec un téléphone pour y ouvrir votre app.",
   "app.gameStudio.remix": "Laisser les autres faire leur propre version",
   "app.gameStudio.remixHint":
-    "Ils collent ton lien dans App Studio et reçoivent une copie à modifier. Ton app reste la même.",
-  "app.gameStudio.copyHint": "On t’a envoyé le lien d’une app ? Colle-le ici pour faire ta propre version.",
-  "app.gameStudio.copyReady": "Tu reçois ta propre copie de cette app. L’app d’origine reste la même.",
+    "Ils collent votre lien dans App Studio et reçoivent une copie à modifier. Votre app reste la même.",
+  "app.gameStudio.copyHint": "On vous a envoyé le lien d’une app ? Collez-le ici pour faire votre propre version.",
+  "app.gameStudio.copyReady": "Vous recevez votre propre copie de cette app. L’app d’origine reste la même.",
   "app.gameStudio.copyClosed":
-    "Cette app ne peut pas être copiée. Demande à la personne de la partager à nouveau et d’activer « Laisser les autres faire leur propre version ».",
+    "Cette app ne peut pas être copiée. Demandez à la personne de la partager à nouveau et d’activer « Laisser les autres faire leur propre version ».",
   "app.gameStudio.copyEngine":
-    "Ce jeu ne peut être copié que sur ton propre ordinateur. Ouvre App Studio sur celui-ci, puis colle à nouveau le lien.",
-  "app.gameStudio.copyFailed": "Impossible de copier cette app. Vérifie ta connexion Internet, puis réessaie.",
+    "Ce jeu ne peut être copié que sur votre propre ordinateur. Ouvrez App Studio sur celui-ci, puis collez à nouveau le lien.",
+  "app.gameStudio.copyFailed": "Impossible de copier cette app. Vérifiez votre connexion Internet, puis réessayez.",
   "app.gameStudio.shareUntil": "Le lien fonctionne jusqu’au {date}.",
   "app.gameStudio.shareOld": "Vos amis voient encore une ancienne version de votre app.",
   "app.gameStudio.shareEnding":
@@ -247,7 +247,7 @@ export const messages = {
   "app.gameStudio.changeBrokenPrompt":
     "La dernière modification de mon app ne fonctionne pas. Répare-la, s’il te plaît.",
   "app.gameStudio.saveAppCopied":
-    "Ce jeu est au départ une copie du jeu d’une autre personne, il ne peut donc pas être enregistré sur ton ordinateur. Tu peux toujours y jouer ici et le partager.",
+    "Ce jeu est au départ une copie du jeu d’une autre personne, il ne peut donc pas être enregistré sur votre ordinateur. Vous pouvez toujours y jouer ici et le partager.",
   "app.gameStudio.saveAppBroken":
     "Impossible d’enregistrer ton app, car elle ne fonctionne pas encore. Répare-la d’abord.",
   "app.gameStudio.limit": "Ton IA a besoin d’une pause. Ton app continuera quand elle sera de nouveau prête.",
