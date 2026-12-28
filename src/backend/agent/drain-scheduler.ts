@@ -323,6 +323,7 @@ export class DrainScheduler {
   readonly #drainTasks = new Map<string, Deferred.Deferred<void, DeliveryStartFailed>>();
   readonly #unconfirmedStarts = new Map<string, Deferred.Deferred<void>>();
   readonly #startAttempts = new Map<string, StartAttempt>();
+  readonly #mcpServerWaits = new Map<string, Deferred.Deferred<void>>();
   readonly #startRetry = new RoutineStartRetry({
     retry: (deliveryId, agentId, provider) => Effect.runFork(this.#retryRoutineStart(deliveryId, agentId, provider)),
   });
@@ -1043,6 +1044,11 @@ export class DrainScheduler {
     return [...this.#drainTasks.values()].map(Deferred.await);
   }
 
+  endMcpServerWait(deliveryId: string): void {
+    const wait = this.#mcpServerWaits.get(deliveryId);
+    if (wait) Deferred.doneUnsafe(wait, Effect.void);
+  }
+
   taskFor(agentId: string): Effect.Effect<void, DeliveryStartFailed> | undefined {
     const completions = [...this.#drainTasks].flatMap(([key, completion]) =>
       laneOf(key).agentId === agentId ? [Deferred.await(completion)] : [],
@@ -1493,9 +1499,21 @@ export class DrainScheduler {
         }
       }
       const routineRun = delivery.sender.kind === "routine" || channelRoutineRun;
-      const refreshAppTools = (providerThreadId: string) =>
-        routineRun && client.refreshAppTools ? client.refreshAppTools(providerThreadId) : Effect.void;
-      yield* refreshAppTools(threadId);
+      const prepareRoutineTools = Effect.fnUntraced(function* (this: DrainScheduler, providerThreadId: string) {
+        if (!routineRun) return;
+        const ended = Deferred.makeUnsafe<void>();
+        this.#mcpServerWaits.set(delivery.id, ended);
+        yield* (client.refreshAppTools?.(providerThreadId) ?? Effect.void).pipe(
+          Effect.andThen(
+            Effect.raceFirst(
+              Effect.interruptible(client.connectMcpServers?.(providerThreadId) ?? Effect.void),
+              Deferred.await(ended),
+            ),
+          ),
+          Effect.ensuring(Effect.sync(() => this.#mcpServerWaits.delete(delivery.id))),
+        );
+      }).bind(this);
+      yield* prepareRoutineTools(threadId);
       const separatesCommand =
         batch.length === 1 &&
         planNote === undefined &&
@@ -1888,7 +1906,7 @@ export class DrainScheduler {
         deliveryStart.session = this.#threads.takeSessionStart(threadId);
         if (threadId !== unavailableThreadId)
           this.#hooks.clearStopNote(unavailableThreadId, sentStopNotes.get(unavailableThreadId));
-        yield* refreshAppTools(threadId);
+        yield* prepareRoutineTools(threadId);
         response = yield* startTurnWithinPolicy(threadId);
         if (threadId === unavailableThreadId) {
           this.#threads.logRecovery(agent.id, client.provider, "resumed");

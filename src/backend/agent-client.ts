@@ -144,6 +144,7 @@ export interface AgentClient {
   releaseThread?(externalThreadId: string, resumes?: boolean): Effect.Effect<void, ProviderClientOperationError>;
   forgetBackgroundStop?(externalThreadId: string): void;
   refreshAppTools?(externalThreadId: string): Effect.Effect<void>;
+  connectMcpServers?(externalThreadId: string): Effect.Effect<void>;
   callRelayedMcpTool?(
     externalThreadId: string,
     config: McpServerConfig,
