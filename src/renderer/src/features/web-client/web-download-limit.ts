@@ -1,4 +1,4 @@
-export interface DownloadLimitOptions {
+interface DownloadLimitOptions {
   priority?: boolean | undefined;
   signal?: AbortSignal | undefined;
 }

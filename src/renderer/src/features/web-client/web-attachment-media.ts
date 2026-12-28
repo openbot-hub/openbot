@@ -30,7 +30,7 @@ interface WebMediaFile {
   blob: Blob;
 }
 
-export interface WebAttachmentMediaLoadOptions {
+interface WebAttachmentMediaLoadOptions {
   priority?: boolean | undefined;
   signal?: AbortSignal | undefined;
 }
