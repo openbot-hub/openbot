@@ -1,5 +1,6 @@
 import { playableMediaKind } from "@openbot/contracts/attachment-files";
-import { Deferred, Effect, Exit, Fiber } from "effect";
+import { Deferred, Effect, Fiber } from "effect";
+import { PermitGate } from "./permit-gate";
 import type { RemoteWorkflowError } from "./remote-service-effects";
 
 const REMOTE_ATTACHMENT_CACHE_BYTES = 64 * 1024 * 1024;
@@ -59,62 +60,6 @@ interface CacheEntry {
   serverId: string;
   attachment: RemoteAttachment;
   storedAt: number;
-}
-
-class PermitGate {
-  readonly #limit: number;
-  readonly #newestFirst: boolean;
-  #taken = 0;
-  readonly #waiters: Array<() => void> = [];
-
-  constructor(limit: number, newestFirst: boolean) {
-    this.#limit = limit;
-    this.#newestFirst = newestFirst;
-  }
-
-  withPermit<A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> {
-    return Effect.uninterruptibleMask((restore) =>
-      Effect.suspend(() => {
-        if (this.#taken < this.#limit) {
-          this.#taken += 1;
-          return restore(effect).pipe(Effect.ensuring(Effect.sync(() => this.#release())));
-        }
-        let acquired = false;
-        return restore(
-          Effect.callback<void>((resume) => {
-            const grant = () => {
-              acquired = true;
-              resume(Effect.void);
-            };
-            this.#waiters.push(grant);
-            return Effect.sync(() => {
-              const index = this.#waiters.indexOf(grant);
-              if (index !== -1) this.#waiters.splice(index, 1);
-            });
-          }),
-        ).pipe(
-          Effect.onExit((exit) =>
-            Effect.sync(() => {
-              if (Exit.isFailure(exit) && acquired) {
-                acquired = false;
-                this.#release();
-              }
-            }),
-          ),
-          Effect.andThen(restore(effect).pipe(Effect.ensuring(Effect.sync(() => this.#release())))),
-        );
-      }),
-    );
-  }
-
-  #release(): void {
-    const next = this.#newestFirst ? this.#waiters.pop() : this.#waiters.shift();
-    if (next) {
-      next();
-      return;
-    }
-    this.#taken -= 1;
-  }
 }
 
 export class RemoteAttachmentCache {

@@ -31,7 +31,7 @@ import type { GameEngine } from "./game-engine";
 import { GAME_ENGINE_SCHEME, gameEngineResponse } from "./game-engine-protocol";
 import { canAnswerRemoteRanges, type RemoteAttachment } from "./remote-attachment-cache";
 import { REMOTE_ATTACHMENT_BUFFER_PIECES, REMOTE_ATTACHMENT_PIECE_BYTES } from "./remote-attachment-pieces";
-import { RemoteRequestError } from "./remote-server-errors";
+import { hostRequestStatus, RemoteRequestError } from "./remote-server-errors";
 import type { RemoteServerManager } from "./remote-server-manager";
 import { parseRemoteAvatarUrl, remoteAttachmentPreviewSize } from "./remote-server-urls";
 import type { RendererEntryHold } from "./renderer-entry-hold";
@@ -172,15 +172,6 @@ function presenceStatus(hostStatus: number): 204 | 404 | 502 {
 
 function asksToOpen(url: URL): boolean {
   return url.searchParams.get("open") === "1";
-}
-
-function hostRequestStatus(error: unknown): number | null {
-  let current = error;
-  for (let depth = 0; depth < 4 && current instanceof Error; depth += 1) {
-    if (current instanceof RemoteRequestError) return current.status;
-    current = current.cause;
-  }
-  return null;
 }
 
 async function runAbortableCauseEffect<A>(

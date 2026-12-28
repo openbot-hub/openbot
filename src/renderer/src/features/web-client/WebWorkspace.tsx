@@ -1769,13 +1769,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     },
   );
   const workflowPreviews = createWebAttachmentMedia(
-    {
-      download: (id) => workspace.runtime.download(id),
-      downloadPreview: (id) => workspace.runtime.downloadPreview(id),
-    },
+    { download: (id) => workspace.runtime.downloadPreview(id) },
     () => workspace.state.host?.hostId ?? "",
-    undefined,
-    imageCopiesSupported,
   );
   onCleanup(workflowPreviews.dispose);
   const workflowMedia = createWebAttachmentMedia(
@@ -1801,7 +1796,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     githubConnector: githubPort,
     hostId: () => workspace.state.host?.hostId,
     attachmentMedia: workflowMedia,
-    previewMedia: workflowPreviews.withCopies,
+    previewMedia: workflowPreviews,
     download: async (attachmentId) => {
       const file = await workspace.runtime.download(attachmentId);
       return file.bytes ? { base64: bytesToBase64(file.bytes) } : file;

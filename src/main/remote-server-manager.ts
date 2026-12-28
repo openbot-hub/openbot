@@ -226,7 +226,7 @@ import { type RemotePicture, RemotePictureCache } from "./remote-picture-cache";
 import { type RemoteRequestInit, RemoteServerClient } from "./remote-server-client";
 import { DAMAGED_LOCAL_DATABASE_REFERENCE } from "./remote-server-connection-status";
 import { RemoteServerConnections } from "./remote-server-connections";
-import { RemoteRequestError } from "./remote-server-errors";
+import { hostRequestStatus, RemoteRequestError } from "./remote-server-errors";
 import { RemoteEventRefresh } from "./remote-server-event-refresh";
 import { RemoteEventStream } from "./remote-server-event-stream";
 import {
@@ -375,14 +375,6 @@ const REMOTE_AGENTS_SYNC_WAIT_MS = 15_000;
 const AGENT_LOOKS_WAIT_MS = 1_000;
 const NO_PREVIEW_ENTRIES = 4096;
 
-function hostRequestStatus(error: unknown): number | null {
-  let current = error;
-  for (let depth = 0; depth < 4 && current instanceof Error; depth += 1) {
-    if (current instanceof RemoteRequestError) return current.status;
-    current = current.cause;
-  }
-  return null;
-}
 function savedComputerName(name: string): string | undefined {
   try {
     return clientComputerName(name);
@@ -3242,8 +3234,6 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       attachmentId: string,
       serverId: string,
     ): Effect.fn.Return<number, RemoteWorkflowError, RemoteRequest> {
-      if (this.#attachments.has(serverId, attachmentId) || this.#attachmentPreviews.has(serverId, attachmentId))
-        return 200;
       const server = yield* remoteDecode(() => this.#store.require(serverId));
       const route = this.supportsCapability(serverId, ATTACHMENT_PREVIEW_CAPABILITY)
         ? TEAM_API_ROUTES.attachmentPreview(attachmentId)

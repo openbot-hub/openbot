@@ -506,15 +506,6 @@ export class TeamWebRtcFileTransfer {
     };
   }
 
-  readonly receive = Effect.fn("TeamFileTransfer.receive")(function* (
-    this: TeamWebRtcFileTransfer,
-    peerId: string,
-    transferId: string,
-    timeoutMs = 60_000,
-  ): Effect.fn.Return<ReceivedWebRtcFile, RemoteWorkflowError> {
-    return yield* this.#receiveCompleted(peerId, transferId, timeoutMs);
-  }).bind(this);
-
   readonly #receiveCompleted = Effect.fn("TeamFileTransfer.receiveCompleted")(function* (
     this: TeamWebRtcFileTransfer,
     peerId: string,
@@ -857,7 +848,7 @@ export class TeamWebRtcFileTransfer {
       transfer.bytes.set(fresh, transfer.received);
     } else if (transfer.file) {
       const file = transfer.file;
-      yield* remoteCall(() => file.write(chunk.bytes, skipped, chunk.bytes.byteLength - skipped, transfer.received));
+      yield* remoteCall(() => writeAll(file, fresh, transfer.received));
     }
     transfer.hash?.update(fresh);
     transfer.received = end;
@@ -1200,6 +1191,15 @@ export class TeamWebRtcFileTransfer {
     const timer = this.#expirationTimers.get(key);
     if (timer) clearTimeout(timer);
     this.#expirationTimers.delete(key);
+  }
+}
+
+async function writeAll(file: FileHandle, bytes: Uint8Array, position: number): Promise<void> {
+  let written = 0;
+  while (written < bytes.byteLength) {
+    const { bytesWritten } = await file.write(bytes, written, bytes.byteLength - written, position + written);
+    if (bytesWritten <= 0) throw new Error("The WebRTC file write did not complete.");
+    written += bytesWritten;
   }
 }
 

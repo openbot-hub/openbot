@@ -1,11 +1,7 @@
 import { attachmentFileExtension } from "@openbot/contracts/attachment-files";
 import { IMAGE_SIZE_HEADER_BYTES, imageSizeFromBytes, knownImageSize } from "@openbot/contracts/image-size";
 import type { AttachmentSummary } from "@openbot/contracts/ipc";
-import {
-  ATTACHMENT_PREVIEW_SOURCE_BYTES,
-  ATTACHMENT_PREVIEW_SOURCE_PIXELS,
-  ATTACHMENT_PREVIEW_SOURCE_TYPES,
-} from "@openbot/contracts/team-protocol/attachment-preview-v1";
+import { canPreviewCopyAttachment } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import type { MobileTranslate } from "@openbot/i18n/mobile";
 import { MOBILE_ATTACHMENT_BYTES, type RemoteFileUpload } from "@openbot/team-client/remote-peer";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -350,12 +346,7 @@ function attachmentFileQuery(
 const COPY_MIN_BYTES = 256 * 1024;
 
 function hasCopy(attachment: AttachmentSummary) {
-  return (
-    ATTACHMENT_PREVIEW_SOURCE_TYPES.has(attachment.mimeType) &&
-    attachment.size > COPY_MIN_BYTES &&
-    attachment.size <= ATTACHMENT_PREVIEW_SOURCE_BYTES &&
-    (attachment.width ?? 0) * (attachment.height ?? 0) <= ATTACHMENT_PREVIEW_SOURCE_PIXELS
-  );
+  return attachment.size > COPY_MIN_BYTES && canPreviewCopyAttachment(attachment, attachment.mimeType);
 }
 
 async function loadAttachmentCopy(

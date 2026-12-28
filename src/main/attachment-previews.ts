@@ -12,6 +12,7 @@ import { Deferred, Effect, Exit } from "effect";
 import { type NativeImage, nativeImage } from "electron";
 import { rgbaToThumbHash } from "thumbhash";
 import { jpegFacts, PNG_SIGNATURE, upright } from "./agent-image-fit";
+import { PermitGate } from "./permit-gate";
 
 const PREVIEW_FORMAT = `v1-${ATTACHMENT_PREVIEW_EDGE}`;
 const PREVIEW_CACHE_BYTES = 512 * 1024 * 1024;
@@ -128,64 +129,13 @@ function resolveKnown(known: KnownPreview, source: PreviewFile): PreviewFile | n
   return known;
 }
 
-class PriorityGate {
-  #busy = false;
-  readonly #high: Array<() => void> = [];
-  readonly #normal: Array<() => void> = [];
-
-  withPermit<A, E, R>(effect: Effect.Effect<A, E, R>, highPriority: boolean): Effect.Effect<A, E, R> {
-    return Effect.uninterruptibleMask((restore) =>
-      Effect.suspend(() => {
-        if (!this.#busy) {
-          this.#busy = true;
-          return restore(effect).pipe(Effect.ensuring(Effect.sync(() => this.#release())));
-        }
-        let acquired = false;
-        const queue = highPriority ? this.#high : this.#normal;
-        return restore(
-          Effect.callback<void>((resume) => {
-            const grant = () => {
-              acquired = true;
-              resume(Effect.void);
-            };
-            queue.push(grant);
-            return Effect.sync(() => {
-              const index = queue.indexOf(grant);
-              if (index !== -1) queue.splice(index, 1);
-            });
-          }),
-        ).pipe(
-          Effect.onExit((exit) =>
-            Effect.sync(() => {
-              if (Exit.isFailure(exit) && acquired) {
-                acquired = false;
-                this.#release();
-              }
-            }),
-          ),
-          Effect.andThen(restore(effect).pipe(Effect.ensuring(Effect.sync(() => this.#release())))),
-        );
-      }),
-    );
-  }
-
-  #release(): void {
-    const next = this.#high.shift() ?? this.#normal.shift();
-    if (next) {
-      next();
-      return;
-    }
-    this.#busy = false;
-  }
-}
-
 export class AttachmentPreviews {
   readonly #root: string;
   readonly #firstFrame: FirstFrame;
   readonly #logger = createOpenBotLogger("attachment-previews");
   readonly #known = new Map<string, KnownPreview>();
   readonly #pending = new Map<string, Deferred.Deferred<KnownPreview>>();
-  readonly #imageWork = new PriorityGate();
+  readonly #imageWork = new PermitGate(1);
   #written = 0;
   #pruning = false;
 
@@ -300,17 +250,16 @@ export class AttachmentPreviews {
   });
 
   #pictureCopy(source: PreviewFile): Effect.Effect<Encoded | null, unknown> {
-    return Effect.tryPromise(async () => {
-      const metadata = await stat(source.path);
-      return metadata.size > ATTACHMENT_PREVIEW_SOURCE_BYTES ? null : readFile(source.path);
-    }).pipe(
-      Effect.flatMap((bytes) =>
-        bytes
-          ? this.#runImageWork(
-              Effect.try(() => previewImage(bytes, ATTACHMENT_PREVIEW_EDGE)),
+    return Effect.tryPromise(() => stat(source.path)).pipe(
+      Effect.flatMap((metadata) =>
+        metadata.size > ATTACHMENT_PREVIEW_SOURCE_BYTES
+          ? Effect.succeed(null)
+          : this.#runImageWork(
+              Effect.tryPromise(() => readFile(source.path)).pipe(
+                Effect.flatMap((bytes) => Effect.try(() => previewImage(bytes, ATTACHMENT_PREVIEW_EDGE))),
+              ),
               true,
-            )
-          : Effect.succeed(null),
+            ),
       ),
     );
   }

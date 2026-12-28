@@ -29,6 +29,7 @@ import { hasTeamProtocolV10Lists, TEAM_PROTOCOL_V10 } from "@openbot/contracts/t
 import { sourceText } from "@openbot/i18n/source";
 import { type ConditionalReadCache, conditionalReadCacheFor } from "@openbot/team-client/conditional-read";
 import { Deferred, Effect, Option, Result } from "effect";
+import { bodyBytes } from "./file-response";
 import { decodeRemoteDesktopCapabilities } from "./remote-device-decoding";
 import type { ResponseDecoder } from "./remote-host-decoding";
 import {
@@ -224,15 +225,7 @@ export class RemoteServerClient {
               "Content-Disposition",
               `attachment; filename*=UTF-8''${encodeURIComponent(response.file.name)}`,
             );
-            const fileBytes =
-              response.file.bytes.buffer instanceof ArrayBuffer
-                ? new Uint8Array(
-                    response.file.bytes.buffer,
-                    response.file.bytes.byteOffset,
-                    response.file.bytes.byteLength,
-                  )
-                : new Uint8Array(response.file.bytes);
-            return new Response(fileBytes, { status: response.status, headers });
+            return new Response(bodyBytes(response.file.bytes), { status: response.status, headers });
           }
           headers.set("Content-Type", "application/json");
           return new Response(response.status === 204 ? null : JSON.stringify(response.body), {

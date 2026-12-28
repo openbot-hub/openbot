@@ -244,36 +244,6 @@ const INLINE_COMPATIBILITY_REQUEST_ID = "auth-compatibility";
 const MAXIMUM_BUFFERED_EVENT_CHARACTERS = 32 * 1024 * 1024;
 const MAXIMUM_KEPT_RESPONSES = 1_000;
 const INLINE_FILE_BODY_PEER_BUDGET_BYTES = 2 * 1024 * 1024;
-const COMPRESSED_INLINE_MIME_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/avif",
-  "image/gif",
-  "video/mp4",
-  "audio/mpeg",
-  "audio/mp4",
-  "audio/ogg",
-  "application/zip",
-]);
-
-interface EncodedRpcResponse {
-  readonly frame: string;
-  readonly skipDeflate: boolean;
-}
-
-function isCompressedInlineFileResponse(frame: TeamProtocolV2RpcFrame): boolean {
-  if (
-    frame.type !== "response" ||
-    !("result" in frame) ||
-    !isDynamicRecord(frame.result) ||
-    !isDynamicRecord(frame.result.file)
-  )
-    return false;
-  if (!isString(frame.result.file.inline) || !isString(frame.result.file.mimeType)) return false;
-  const mimeType = frame.result.file.mimeType.split(";", 1)[0]?.trim().toLowerCase() ?? "";
-  return COMPRESSED_INLINE_MIME_TYPES.has(mimeType);
-}
 const MAXIMUM_KEPT_RESPONSE_CHARACTERS = 4 * 1024 * 1024;
 const MAXIMUM_DESKTOP_STREAMS = 6;
 const EXPORT_START_ROUTES: ReadonlySet<string> = new Set([
@@ -365,9 +335,9 @@ export class TeamWebRtcHostPeer {
   readonly #verifyClientTicket:
     | ((ticket: string) => Effect.Effect<VerifiedRemoteSessionTicket, RemoteWorkflowError>)
     | null;
-  readonly #responses = new Map<string, EncodedRpcResponse>();
+  readonly #responses = new Map<string, string>();
   #responseCharacters = 0;
-  readonly #responsesInFlight = new Map<string, Fiber.Fiber<EncodedRpcResponse, RemoteWorkflowError>>();
+  readonly #responsesInFlight = new Map<string, Fiber.Fiber<string, RemoteWorkflowError>>();
   readonly #inlineBodies = new Map<string, number>();
   #inlineBodyBytes = 0;
   readonly #events: (QueuedEvent | undefined)[] = [];
@@ -411,13 +381,12 @@ export class TeamWebRtcHostPeer {
       Layer.succeed(
         HostPeerTransport,
         HostPeerTransport.of({
-          send: (peerId, channel, data, deflate) =>
+          send: (peerId, channel, data) =>
             options.bridge.send(
               peerId,
               channel,
               data,
-              deflate ??
-                ((channel === "rpc" || channel === "events") && this.#peerCapabilities.has(FRAME_DEFLATE_CAPABILITY)),
+              (channel === "rpc" || channel === "events") && this.#peerCapabilities.has(FRAME_DEFLATE_CAPABILITY),
             ),
           fetch: (input, init) =>
             Effect.tryPromise({
@@ -887,9 +856,7 @@ export class TeamWebRtcHostPeer {
     });
     const cached = this.#responses.get(request.requestId);
     if (cached) {
-      yield* HostPeerTransport.use((transport) =>
-        transport.send(peerId, "rpc", cached.frame, cached.skipDeflate ? false : undefined),
-      );
+      yield* HostPeerTransport.use((transport) => transport.send(peerId, "rpc", cached));
       return;
     }
     const sessionId = this.#localSessionId;
@@ -898,12 +865,7 @@ export class TeamWebRtcHostPeer {
     if (!responseOperation) {
       responseOperation = yield* Effect.forkIn(
         this.#createRpcResponse(request).pipe(
-          Effect.map(
-            (response): EncodedRpcResponse => ({
-              frame: encodeRpcResponse(response),
-              skipDeflate: isCompressedInlineFileResponse(response),
-            }),
-          ),
+          Effect.map(encodeRpcResponse),
           Effect.tap((response) =>
             Effect.sync(() => {
               if (this.#localSessionId === sessionId && !isReadRequest(request))
@@ -923,9 +885,7 @@ export class TeamWebRtcHostPeer {
     yield* Effect.gen({ self: this }, function* () {
       const response = yield* Fiber.join(responseOperation);
       if (this.#peerId !== peerId || this.#localSessionId !== sessionId) return;
-      yield* HostPeerTransport.use((transport) =>
-        transport.send(peerId, "rpc", response.frame, response.skipDeflate ? false : undefined),
-      );
+      yield* HostPeerTransport.use((transport) => transport.send(peerId, "rpc", response));
     }).pipe(Effect.ensuring(Effect.sync(() => this.#releaseInlineBody(request.requestId))));
   });
 
@@ -944,10 +904,10 @@ export class TeamWebRtcHostPeer {
     this.#inlineBodyBytes -= bytes;
   }
 
-  #keepResponse(requestId: string, response: EncodedRpcResponse): void {
+  #keepResponse(requestId: string, response: string): void {
     this.#forgetResponse(requestId);
     this.#responses.set(requestId, response);
-    this.#responseCharacters += response.frame.length;
+    this.#responseCharacters += response.length;
     for (const oldest of this.#responses.keys()) {
       if (
         oldest === requestId ||
@@ -962,7 +922,7 @@ export class TeamWebRtcHostPeer {
     const response = this.#responses.get(requestId);
     if (response === undefined) return;
     this.#responses.delete(requestId);
-    this.#responseCharacters -= response.frame.length;
+    this.#responseCharacters -= response.length;
   }
 
   #forgetResponses(): void {

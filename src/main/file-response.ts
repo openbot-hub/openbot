@@ -6,7 +6,7 @@ import { RemoteWorkflowError, remoteCall } from "./remote-service-effects";
 const CHUNK_BYTES = 256 * 1_024;
 const SMALL_RESPONSE_BYTES = 512 * 1_024;
 
-function bodyBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+export function bodyBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
   return bytes.buffer instanceof ArrayBuffer
     ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
     : new Uint8Array(bytes);
