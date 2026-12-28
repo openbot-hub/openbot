@@ -74,6 +74,7 @@ export const CODEX_CLEAN_EXIT = "Codex App Server exited with code 0.";
 const CRASH_RECORD = /\bpanicked at\b|^(?:\S+\s+)?FATAL\s|^(?:[A-Za-z]*Error|error|fatal)(?: ?\[[^\]]+\])?:\s*\S/u;
 const PROCESS_CRASH_RECORD =
   /^thread '.*' (?:\(\d+\) )?panicked at \S|^fatal runtime error:\s*\S|^memory allocation of \d+ bytes failed\b|^FATAL ERROR:\s*\S/u;
+const CRASH_SIGNALS: ReadonlySet<string> = new Set(["SIGABRT", "SIGBUS", "SIGFPE", "SIGILL", "SIGSEGV", "SIGTRAP"]);
 const SURVIVED_CRASH_MS = 50;
 const STDERR_END_WAIT_MS = 250;
 const WINDOWS_SANDBOX_FAILURE =
@@ -405,7 +406,8 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       const ending = signal ? `signal ${signal}` : `code ${code ?? "unknown"}`;
       const fail = () => {
         const output = (lastCrash ?? lastRecord)?.replace(LOG_TIMESTAMP_PREFIX, "") ?? null;
-        const detail = signal ? (processCrash?.record ?? null) : output;
+        const crash = signal && CRASH_SIGNALS.has(signal) ? (processCrash?.record ?? null) : null;
+        const detail = signal ? crash : output;
         const unshownOutput = detail === null ? output : null;
         this.#fail(
           new AgentProcessExitError(`Codex App Server exited with ${ending}.`, detail, { unshownOutput }),
