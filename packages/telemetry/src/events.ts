@@ -230,6 +230,7 @@ export function classifyFailure(error: unknown): CauseCode {
     )
   )
     return "authentication";
+  if (/\b(?:QUOTA_EXHAUSTED|quota (?:pool )?exhausted)\b/iu.test(message)) return "usage_limit";
   if (
     /\b(?:rate[ _-]?limit(?:ed|ing|_error|_exceeded)?|too many requests|RESOURCE_EXHAUSTED|resource has been exhausted)\b/iu.test(
       message,

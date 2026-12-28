@@ -4776,9 +4776,18 @@ export class TurnLifecycle {
             return;
           }
         }
+        const usageLimitError =
+          error?.codexErrorInfo === "usageLimitExceeded" ||
+          (isUsageLimitDiagnostic(message) &&
+            ((source.provider !== "antigravity" &&
+              source.provider !== "cursor" &&
+              source.provider !== "opencode" &&
+              source.provider !== "kimi" &&
+              agentProviderDescriptor(source.provider).reportsUsage) ||
+              isPlanLimitDiagnostic(message)));
         if (
           notification.method === "error" &&
-          causeCode === "rate_limit" &&
+          (causeCode === "rate_limit" || (causeCode === "usage_limit" && !usageLimitError)) &&
           agentId &&
           errorTurnId !== null &&
           this.#runningTurns.has(errorTurnId) &&
@@ -4790,15 +4799,6 @@ export class TurnLifecycle {
             this.#backupWaitTurns.add(errorTurnId);
           }
         }
-        const usageLimitError =
-          error?.codexErrorInfo === "usageLimitExceeded" ||
-          (isUsageLimitDiagnostic(message) &&
-            ((source.provider !== "antigravity" &&
-              source.provider !== "cursor" &&
-              source.provider !== "opencode" &&
-              source.provider !== "kimi" &&
-              agentProviderDescriptor(source.provider).reportsUsage) ||
-              isPlanLimitDiagnostic(message)));
         if (usageLimitError || (errorTurnId !== null && this.#limitedTurns.has(errorTurnId))) {
           if (usageLimitError && notification.method === "error" && errorTurnId)
             this.#backupWaitTurns.delete(errorTurnId);
