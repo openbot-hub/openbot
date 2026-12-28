@@ -34,7 +34,7 @@ R2 bindings do not have a per-binding read-only mode. The router code only calls
 
 `LIVE_ENABLED` is `true` in `wrangler.jsonc`. With another value, each live call gets `503`, and the pages still load. Deploy the router before a desktop version that has live apps.
 
-The deployment token must have permission to deploy a Worker with Durable Objects. This was not checked for the current `CLOUDFLARE_SITE_ROUTER_DEPLOY_TOKEN`.
+The deployment token must have permission to deploy a Worker with Durable Objects. The token "OpenBot site router production deploy" has **Workers Scripts: Edit** (checked on 2026-12-28).
 
 In development, the account service serves the shared apps on `*.openbot.localhost`. Its Vite configuration runs this router as an auxiliary Worker, so live data also works there. Run `bun run test:live-apps` to check the live calls.
 
