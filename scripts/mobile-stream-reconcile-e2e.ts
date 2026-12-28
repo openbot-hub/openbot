@@ -1077,6 +1077,47 @@ function answeredRequestAtAnOlderMessage() {
   unsubscribe();
 }
 
+function closedCardAtAnOlderMessage() {
+  const card = (resolution: "answered" | null): ConversationMessage => ({
+    id: "question-prompt:turn-9:card-1",
+    turnId: "turn-9",
+    author: "assistant",
+    source: "assistant",
+    text: "Website",
+    createdAt: CREATED_AT,
+    status: "completed",
+    itemType: "question_prompt",
+    questionPrompt: {
+      requestId: "card-1",
+      questions: [{ id: "website", header: "Website", question: "Website", isSecret: false, options: null }],
+      resolution: resolution ? { status: resolution, responses: {} } : null,
+    },
+  });
+  const newest: ConversationPage = {
+    ...page(10, [{ ...userMessage, id: "newest" }]),
+    pageInfo: { hasOlder: true, olderCursor: "newest" },
+  };
+  const resolutionOf = (store: MobileConversationStore) =>
+    store.get(AGENT)?.messages.find(({ id }) => id === card(null).id)?.questionPrompt?.resolution?.status ?? null;
+  for (const place of ["older page", "loaded above the newest page"] as const) {
+    const store = new MobileConversationStore(createFrames().schedule);
+    const unsubscribe = store.subscribe(AGENT, () => {});
+    store.applyPage(newest);
+    if (place === "older page") store.applyAround(page(10, [card(null)]));
+    else store.applyPage(page(10, [card(null)]), "newest");
+    check(`closed card, ${place}: another request reads no card`, !store.openQuestionsBeforeLatest(AGENT, "x").length);
+    const reads = store.openQuestionsBeforeLatest(AGENT, "card-1");
+    check(`closed card, ${place}: the closed request reads its card again`, reads.join() === card(null).id, reads);
+    for (const id of reads) store.replaceMessage(page(11, [card("answered")]), id);
+    check(`closed card, ${place}: the card shows its answer`, resolutionOf(store) === "answered", resolutionOf(store));
+    check(
+      `closed card, ${place}: an answered card is not read again`,
+      store.openQuestionsBeforeLatest(AGENT, "card-1").length === 0,
+    );
+    unsubscribe();
+  }
+}
+
 function sentDeliveryOf(status: QueueDelivery["status"], change: Partial<QueueDelivery> = {}): QueueDelivery {
   return {
     id: "sent-1",
@@ -1194,6 +1235,7 @@ async function run() {
   await sentCopyWaitsAfterTheQueue();
   await refreshSavedHistory();
   answeredRequestAtAnOlderMessage();
+  closedCardAtAnOlderMessage();
   const failed = await failedLoads();
   await failedLoadReadsLiveAfterAJoin();
   await failedLoadKeepsDeltas();

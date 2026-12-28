@@ -95,10 +95,6 @@ export function MobileChatView({
   const viewingChat = useRef(false);
   viewingChat.current = isFocused && foreground;
   const firstUnreadMessageId = useAgentFirstUnreadMessageId(agent.id);
-  const respondToPrompt = useCallback(
-    (agentId: string, input: RespondToPromptInput) => workspace().respondToPrompt(agentId, input),
-    [workspace],
-  );
   useEffect(
     () => workspace().syncCollections.conversationLogs.retain(agent.serverId, agent.id),
     [workspace, agent.serverId, agent.id],
@@ -501,16 +497,18 @@ export function MobileChatView({
     lastUnreadLine.current = { messages: all, lineId: unreadLineMessageId, ids: kept };
     return kept;
   }, [unreadLineMessageId, conversation?.messages]);
+  const [answeredPromptId, setAnsweredPromptId] = useState<string | null>(null);
   const openPrompts = useMemo(
     () =>
       messages.filter(
         (message) =>
           message.kind === "question" &&
           !message.prompt.resolution &&
-          ((Boolean(conversation?.activeTurnId) && message.turnId === conversation?.activeTurnId) ||
+          (message.id === answeredPromptId ||
+            (Boolean(conversation?.activeTurnId) && message.turnId === conversation?.activeTurnId) ||
             hostAwaitsQuestion(threadWaits, agent.id, message.turnId, message.prompt.requestId)),
       ),
-    [messages, conversation?.activeTurnId, threadWaits, agent.id],
+    [messages, conversation?.activeTurnId, threadWaits, agent.id, answeredPromptId],
   );
   const lastOpenPromptIds = useRef<ReadonlySet<string> | null>(null);
   const openPromptIds = useMemo(() => {
@@ -532,6 +530,19 @@ export function MobileChatView({
     openPrompts.find(
       (message) => message.id === promptSelection?.promptId && promptSelection.newestId === newestPrompt?.id,
     ) ?? newestPrompt;
+  const activePromptId = activePrompt?.id ?? null;
+  const respondToPrompt = useCallback(
+    async (agentId: string, input: RespondToPromptInput) => {
+      setAnsweredPromptId(activePromptId);
+      try {
+        await workspace().respondToPrompt(agentId, input);
+      } catch (error) {
+        setAnsweredPromptId(null);
+        throw error;
+      }
+    },
+    [workspace, activePromptId],
+  );
   const viewOnly = useAgentViewOnly(agent.serverId, agent.id);
   const messageDelete = useMessageDelete(agent.serverId, { kind: "agent", agentId: agent.id });
   const channelKey = useMemo(
