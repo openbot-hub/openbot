@@ -1,9 +1,10 @@
-import { EMAIL_LIMITS, type EmailThreadSummary } from "@openbot/contracts/ipc";
+import { EMAIL_LIMITS, type EmailListPage, type EmailThreadSummary } from "@openbot/contracts/ipc";
 
 export const EMAIL_SORTS = ["date", "tags"] as const;
 export type EmailSort = (typeof EMAIL_SORTS)[number];
 
 const TAG_LIST_LIMIT = 60;
+const REFRESH_PAGE_LIMIT = 20;
 
 interface ListedFolder {
   accountId: string;
@@ -33,20 +34,30 @@ export function sameTagSource(left: EmailTagSource, right: EmailTagSource): bool
   return left.accountId === right.accountId && left.folderPath === right.folderPath && left.tagId === right.tagId;
 }
 
-export function inTagSource(
-  item: ListedFolder & { tagIds: readonly string[] },
-  source: EmailTagSource,
-  sources: readonly EmailTagSource[],
-): boolean {
-  if (item.accountId !== source.accountId || item.folderPath !== source.folderPath) return false;
-  if (source.tagId !== null) return item.tagIds.includes(source.tagId);
-  return !sources.some(
-    (other) =>
-      other.tagId !== null &&
-      other.accountId === item.accountId &&
-      other.folderPath === item.folderPath &&
-      item.tagIds.includes(other.tagId),
-  );
+export interface EmailListSource extends EmailTagSource {
+  next: number | null;
+  loaded: boolean;
+}
+
+export function mixesTagLists(sources: readonly EmailTagSource[]): boolean {
+  return sources.some((source) => source.tagId === null) && sources.some((source) => source.tagId !== null);
+}
+
+export async function loadedPages(
+  load: (before: number | null) => Promise<EmailListPage>,
+  source: EmailListSource,
+): Promise<EmailListPage> {
+  const { next: loadedTo, loaded } = source;
+  const first = await load(null);
+  const threads = [...first.threads];
+  let next = first.next;
+  for (let count = 1; loaded && count < REFRESH_PAGE_LIMIT; count += 1) {
+    if (next === null || (loadedTo !== null && next <= loadedTo)) break;
+    const page = await load(next);
+    threads.push(...page.threads);
+    next = page.next;
+  }
+  return { ...first, threads, next };
 }
 
 type ListedThread = EmailThreadSummary & { key: string };

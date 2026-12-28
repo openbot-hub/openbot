@@ -16,11 +16,12 @@ import {
 } from "@openbot/contracts/ipc";
 import { type EmailSender, sendersOf } from "@openbot/team-client/email-senders";
 import {
+  type EmailListSource,
   type EmailSort,
   type EmailTagListing,
-  type EmailTagSource,
   inTagOrder,
-  inTagSource,
+  loadedPages,
+  mixesTagLists,
   sameTagSource,
   tagSourcesOf,
   wholeThreads,
@@ -112,10 +113,6 @@ export interface MailboxState {
   editing: boolean;
   collapsed: string[];
   sync: readonly EmailSyncStatus[];
-}
-
-interface Source extends EmailTagSource {
-  next: number | null;
 }
 
 interface CachedPlace {
@@ -224,16 +221,26 @@ function toItem(summary: EmailThreadSummary): EmailListItem {
   return { ...summary, key: emailKey(summary.accountId, summary.id) };
 }
 
+type Source = EmailListSource;
+
 function newestFirst(items: Iterable<EmailListItem>): EmailListItem[] {
   const byKey = new Map<string, EmailListItem>();
   for (const item of items) if (!byKey.has(item.key)) byKey.set(item.key, item);
   return [...byKey.values()].sort((left, right) => Date.parse(right.at) - Date.parse(left.at));
 }
 
+function inSource(item: EmailListItem, source: Source): boolean {
+  return item.accountId === source.accountId && item.folderPath === source.folderPath;
+}
+
+function settleSource(source: Source, page: EmailListPage): void {
+  source.next = page.next;
+  source.loaded = true;
+}
+
 function refreshedSource(
   current: readonly EmailListItem[],
   source: Source,
-  sources: readonly Source[],
   page: EmailListPage,
 ): { items: EmailListItem[]; next: number | null } {
   const fresh = page.threads.map(toItem);
@@ -241,7 +248,7 @@ function refreshedSource(
   const oldest = Math.min(...fresh.map((item) => Date.parse(item.at)));
   const freshKeys = new Set(fresh.map((item) => item.key));
   const kept = current.filter(
-    (item) => inTagSource(item, source, sources) && !freshKeys.has(item.key) && Date.parse(item.at) < oldest,
+    (item) => inSource(item, source) && !freshKeys.has(item.key) && Date.parse(item.at) < oldest,
   );
   return { items: [...fresh, ...kept], next: kept.length > 0 ? source.next : page.next };
 }
@@ -506,7 +513,7 @@ function createMailbox(serverId: string): EmailMailbox {
 
   function showThreads(items: EmailListItem[], run: number): EmailListItem[] {
     const { place, tag, keptUnread, threads: current } = get();
-    const whole = sources.some((source) => source.tagId !== null) ? wholeThreads(items) : items;
+    const whole = mixesTagLists(sources) ? wholeThreads(items) : items;
     const shown = reconciled(
       current,
       overlay(newestFirst(whole), run).filter(
@@ -576,10 +583,10 @@ function createMailbox(serverId: string): EmailMailbox {
       folderPath: folder.path,
     }));
     const tag = place.kind === "tag" ? place.tagId : listing.tag;
-    return tagSourcesOf(folders, { ...listing, tag, tags: overview.tags }).map((source) => ({
-      ...source,
-      next: known.find((other) => sameTagSource(other, source))?.next ?? null,
-    }));
+    return tagSourcesOf(folders, { ...listing, tag, tags: overview.tags }).map((source) => {
+      const { next = null, loaded = false } = known.find((other) => sameTagSource(other, source)) ?? {};
+      return { ...source, next, loaded };
+    });
   }
 
   async function fetchWarmPlace(host: MobileEmailHost, overview: EmailOverview, place: EmailPlace, key: string) {
@@ -589,7 +596,8 @@ function createMailbox(serverId: string): EmailMailbox {
     const pages = await Promise.all(targets.map((source) => host.list(listInput(source, "", null, place))));
     if (epoch !== cacheEpoch || places.has(key)) return;
     targets.forEach((source, index) => {
-      source.next = pages[index]?.next ?? null;
+      const page = pages[index];
+      if (page) settleSource(source, page);
     });
     const hidden = hiddenKeys();
     const items = newestFirst(pages.flatMap((page) => page.threads.map(toItem))).filter(
@@ -664,13 +672,18 @@ function createMailbox(serverId: string): EmailMailbox {
     if (mode === "reset")
       set({ loading: true, failed: false, more: false, ...(keepRows ? {} : { threads: [], unsearchable: [] }) });
     else if (mode === "more") set({ loading: true, failed: false });
+    const mixed = mixesTagLists(sources);
     try {
       const arrived: EmailListItem[] = [];
       const pages = await Promise.all(
         targets.map(async (source) => {
-          const page = await host.list(listInput(source, query, mode === "more" ? source.next : null, place));
+          const load = (before: number | null) => host.list(listInput(source, query, before, place));
+          const page =
+            mixed && mode === "refresh"
+              ? await loadedPages(load, source)
+              : await load(mode === "more" ? source.next : null);
           if (mode === "reset" && targets.length > 1 && run === listRun) {
-            source.next = page.next;
+            settleSource(source, page);
             arrived.push(...page.threads.map(toItem));
             showThreads(arrived, run);
           }
@@ -681,18 +694,20 @@ function createMailbox(serverId: string): EmailMailbox {
       const current = get().threads;
       let shown: EmailListItem[];
       if (mode === "more") {
-        for (const { source, page } of pages) source.next = page.next;
+        for (const { source, page } of pages) settleSource(source, page);
         shown = showThreads([...current, ...pages.flatMap(({ page }) => page.threads.map(toItem))], run);
       } else if (mode === "reset") {
-        for (const { source, page } of pages) source.next = page.next;
+        for (const { source, page } of pages) settleSource(source, page);
         shown = showThreads(
           pages.flatMap(({ page }) => page.threads.map(toItem)),
           run,
         );
       } else {
         const items = pages.flatMap(({ source, page }) => {
-          const refreshed = refreshedSource(current, source, sources, page);
-          source.next = refreshed.next;
+          const refreshed = mixed
+            ? { items: page.threads.map(toItem), next: page.next }
+            : refreshedSource(current, source, page);
+          settleSource(source, { ...page, next: refreshed.next });
           return refreshed.items;
         });
         const keptItem = current.find((entry) => entry.key === get().keptUnread);
