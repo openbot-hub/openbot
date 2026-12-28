@@ -856,7 +856,7 @@ async function runRelayPlanContinuation(
       shortReplies.push(await readRepeatedResult());
       return { ...NOTHING_CONTINUED, shortReplies };
     }
-    const workInChannel = async (kind: string): Promise<ChannelWork[]> => {
+    const workInChannel = async (kind: string, earlier?: string): Promise<ChannelWork[]> => {
       const { id: agentId } = await createAgent(`Channel ${kind}`);
       const person = { id: "local", name: "Alex" };
       const channelId = randomUUID();
@@ -873,33 +873,47 @@ async function runRelayPlanContinuation(
         channelId,
         draft: { name: kind, title: "", instructions: "", members: [{ agentId }], leadAgentId: agentId },
       });
-      await command({
-        type: "send",
-        operationId: randomUUID(),
-        channelId,
-        text: `CHANNELWORK ${kind}`,
-        recipientAgentId: agentId,
-        replyToMessageId: null,
-        attachmentDraftIds: [],
-      });
-      const settled = async () => {
-        const task = await waitForProvider(`the ${kind} channel task to end`, () =>
-          agents.channels.store.tasks(channelId).find(({ state }) => ["completed", "failed", "paused"].includes(state)),
+      const settled = async (work: string) => {
+        const task = await waitForProvider(`the ${work} channel task to end`, () =>
+          agents.channels.store
+            .tasks(channelId)
+            .find(
+              ({ state, instruction }) =>
+                instruction === `CHANNELWORK ${work}` && ["completed", "failed", "paused"].includes(state),
+            ),
         );
         const shown = agents.channels.store
           .messages(channelId)
           .filter(({ author, message }) => author.kind === "agent" && message.itemType !== CONVERSATION_PLAN_ITEM_TYPE)
           .filter(({ message }) => message.itemType !== "commentary")
           .map(({ message }) => message.text.trim());
-        return { id: task.id, kind, state: task.state, error: task.error, shown, failures };
+        return { id: task.id, result: { kind, state: task.state, error: task.error, shown, failures } };
       };
-      const { id: taskId, ...first } = await settled();
-      const runs = [first];
-      if (first.state === "failed") {
+      const send = async (work: string) => {
+        await command({
+          type: "send",
+          operationId: randomUUID(),
+          channelId,
+          text: `CHANNELWORK ${work}`,
+          recipientAgentId: agentId,
+          replyToMessageId: null,
+          attachmentDraftIds: [],
+        });
+        return settled(work);
+      };
+      if (earlier) await send(earlier);
+      const first = await send(kind);
+      const runs = [first.result];
+      if (first.result.state === "failed") {
         await writeFile(release, "");
-        await command({ type: "resume", operationId: randomUUID(), channelId, taskId, recipientAgentId: null });
-        const { id: _, ...second } = await settled();
-        runs.push(second);
+        await command({
+          type: "resume",
+          operationId: randomUUID(),
+          channelId,
+          taskId: first.id,
+          recipientAgentId: null,
+        });
+        runs.push((await settled(kind)).result);
       }
       agents.off("channelWorkFailed", count);
       return runs;
@@ -913,7 +927,8 @@ async function runRelayPlanContinuation(
       for (const kind of ["STEPS", "OPENSTEPS", "CLOSEDSTEPS", "CLOSEDWORKEDSTEPS", "WORKEDSTEPS", "RESULTSTEPS"])
         nextSteps.push(await readNotesTurns(kind));
       const channelWork: ChannelWork[] = [];
-      for (const kind of ["SUBAGENT", "COMMAND", "REPLY", "BLANK"]) channelWork.push(...(await workInChannel(kind)));
+      for (const kind of ["SUBAGENT", "COMMAND", "REPLY"]) channelWork.push(...(await workInChannel(kind)));
+      channelWork.push(...(await workInChannel("BLANK", "SUBAGENT")));
       return { ...NOTHING_CONTINUED, nextSteps, channelWork };
     }
     const agent = await createAgent("Relay");
