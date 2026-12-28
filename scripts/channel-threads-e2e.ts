@@ -374,6 +374,29 @@ try {
         task.error === sourceText("error.backend.channelLeadRequired"),
     ),
   );
+  const stoppedId = unnamed[0]?.channelId ?? "";
+  await runCauseEffect(
+    service.command(
+      {
+        type: "send",
+        ...operation(),
+        channelId: stoppedId,
+        text: "Continue, and give it to @writer",
+        recipientAgentId: null,
+        replyToMessageId: null,
+        attachmentDraftIds: [],
+      },
+      PERSON,
+    ),
+  );
+  await untilDefined(
+    () => service.store.tasks(stoppedId).find((task) => task.ownerAgentId !== null),
+    "the follow-up that names a member",
+  );
+  pass(
+    "Without a lead, a follow-up that names a member gives it the stopped request",
+    ownersOf(service.store.tasks(stoppedId)) === "writer",
+  );
   await runCauseEffect(service.deleteChannel(leaderlessId));
 
   service.createMemory({ channelId: first, text: "The launch is on Monday." });

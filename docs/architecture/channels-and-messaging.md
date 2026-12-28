@@ -475,7 +475,8 @@ replies to that task, because a new child task has the request of its parent. In
 no opening address goes to each member that it mentions anywhere in the text (a tag, a typed "@Name" or `@everyone`), except a member
 that the person cannot chat with (`#assignWithoutLead`). It adds no dispatch message. In a channel with a lead, the lead routes such a
 request, because a later mention can only talk about a member. A request in a channel with no lead that mentions nobody stops with the reason
-`channelLeadRequired`. **Continue** on a stopped request reads its mentions again. A save that sets a new lead queues these requests again, and the lead routes
+`channelLeadRequired`. **Continue** on a stopped request reads its mentions again,
+and a follow-up that mentions a member gives the stopped request to that member. A save that sets a new lead queues these requests again, and the lead routes
 them. A lead change does not move a task that already has an owner. The member packet names the lead
 (`leadAgentId`).
 

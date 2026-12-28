@@ -1787,7 +1787,9 @@ export class ChannelService {
     const [owner, ...rest] = yield* channelSync(() => {
       const person = this.#requester(channel.id, task, [task]);
       const eligible = this.eligibleMembers(channel).filter((agentId) => this.#personCanUse(person, agentId));
-      return this.#recipientsWithoutLead(eligible, task.instruction);
+      const request = this.store.message(channel.id, task.requestMessageId)?.message.text ?? "";
+      const named = this.#recipientsWithoutLead(eligible, request);
+      return named.length ? named : this.#recipientsWithoutLead(eligible, task.instruction);
     });
     if (!owner) return task;
     const assigned: ChannelTask = { ...task, ownerAgentId: owner };
