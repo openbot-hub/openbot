@@ -626,17 +626,18 @@ export class MailboxStore {
       const skippedDraftIds: string[] = [];
       if (stored !== null && stored !== undefined) {
         const persisted = readStoredMailboxState(stored);
-        this.#state = normalizeStoredState(persisted.state);
+        const normalized = normalizeStoredState(persisted.state);
+        this.#state = normalized.state;
         for (const row of persisted.skippedRows) if (row.kind === "draft" && row.id) skippedDraftIds.push(row.id);
         if (persisted.skippedRows.length > 0) {
           logger.warn("Stored mailbox rows that OpenBot cannot read were left out.", {
             skippedRows: persisted.skippedRows,
           });
-        } else if (!sameJson(this.#state, stored)) {
+        } else if (persisted.changed || normalized.changed) {
           this.#persist("mailbox.normalized", undefined, [], true);
         }
       } else {
-        this.#state = normalizeStoredState(yield* this.#readStateEffect());
+        this.#state = normalizeStoredState(yield* this.#readStateEffect()).state;
         yield* this.#database.backupLegacyFile(this.#statePath);
         this.#persist("mailbox.legacy-imported", "legacy-import:mailbox:v1", [], true);
       }
@@ -4783,7 +4784,7 @@ export class MailboxStore {
   }
 
   restorePersistedState(): void {
-    this.#state = normalizeStoredState(readStoredMailboxState(this.#database.readMailboxState()).state);
+    this.#state = normalizeStoredState(readStoredMailboxState(this.#database.readMailboxState()).state).state;
     this.#stateGeneration += 1;
     this.#keptConversationIndex = undefined;
     if (!this.#database.connection.isTransaction) this.#clearChanges();
@@ -5616,6 +5617,22 @@ export class MailboxStore {
     return this.#keptGeneratedFiles.index.byId.get(id)?.find(matches);
   }
 
+  storedFileIds(): Set<string> {
+    const ids = new Set<string>();
+    for (const message of this.#state.messages) {
+      for (const attachment of message.attachments) {
+        if (!attachment.deletedAt) ids.add(attachment.id);
+      }
+      if (message.voiceRecording && !message.voiceRecording.deletedAt) {
+        ids.add(message.voiceRecording.id);
+      }
+    }
+    for (const attachment of this.#state.generatedAttachments) {
+      if (!attachment.deletedAt) ids.add(attachment.id);
+    }
+    return ids;
+  }
+
   listStoredFiles(ids?: Iterable<string>): MailboxStoredFile[] {
     const files: MailboxStoredFile[] = [];
     const add = (attachment: StoredGeneratedAttachment, message: StoredMessage | null) => {
@@ -6253,20 +6270,26 @@ export class MailboxStore {
 
   #drainFileDeletionOutboxEffect = Effect.fn("MailboxStore.drainFileDeletionOutbox")(function* (this: MailboxStore) {
     const pending = yield* storedSync(() => this.#database.pendingFileDeletions());
-    for (const item of pending) {
-      const removed = yield* Effect.result(
+    if (pending.length === 0) return;
+    yield* Effect.forEach(
+      pending,
+      (item) =>
         Effect.gen({ self: this }, function* () {
-          yield* this.#files.removeWithWorkingCopy(item.path).pipe(toStoredStateFailure);
-          yield* storedSync(() => this.#database.completeFileDeletion(item.id));
+          const removed = yield* Effect.result(
+            Effect.gen({ self: this }, function* () {
+              yield* this.#files.removeWithWorkingCopy(item.path).pipe(toStoredStateFailure);
+              yield* storedSync(() => this.#database.completeFileDeletion(item.id));
+            }),
+          );
+          if (Result.isFailure(removed)) {
+            const error = removed.failure.cause;
+            yield* storedSync(() =>
+              this.#database.failFileDeletion(item.id, error instanceof Error ? error.message : String(error)),
+            );
+          }
         }),
-      );
-      if (Result.isFailure(removed)) {
-        const error = removed.failure.cause;
-        yield* storedSync(() =>
-          this.#database.failFileDeletion(item.id, error instanceof Error ? error.message : String(error)),
-        );
-      }
-    }
+      { concurrency: 8, discard: true },
+    );
   }, Effect.uninterruptible);
 }
 
@@ -6286,47 +6309,47 @@ function restoreObject<T extends object>(target: T, snapshot: T): void {
   Object.assign(target, snapshot);
 }
 
-function jsonKeys(value: DynamicRecord): string[] {
-  return Object.keys(value).filter((key) => {
-    const kind = typeof value[key];
-    return kind !== "undefined" && kind !== "function" && kind !== "symbol";
-  });
-}
-
-function sameJson(left: unknown, right: unknown): boolean {
-  if (Array.isArray(left) && Array.isArray(right))
-    return (
-      left.length === right.length &&
-      left.every((item, index) => JSON.stringify(item ?? null) === JSON.stringify(right[index] ?? null))
-    );
-  if (isRecord(left) && isRecord(right) && !Array.isArray(left) && !Array.isArray(right)) {
-    const leftKeys = jsonKeys(left);
-    const rightKeys = jsonKeys(right);
-    return (
-      leftKeys.length === rightKeys.length &&
-      leftKeys.every((key, index) => key === rightKeys[index] && sameJson(left[key], right[key]))
+function normalizeStoredState(value: StoredState): { state: StoredState; changed: boolean } {
+  let changed = value.version !== 3 || value.generatedAttachments === undefined;
+  const nextOrderByAgent = new Map<string, number>();
+  let deliveriesChanged = false;
+  for (const delivery of value.deliveries) {
+    const fallback = nextOrderByAgent.get(delivery.recipientAgentId) ?? 0;
+    if (Number.isFinite(delivery.queueOrder)) {
+      nextOrderByAgent.set(delivery.recipientAgentId, Math.max(fallback, delivery.queueOrder + 1));
+    } else {
+      deliveriesChanged = true;
+      break;
+    }
+  }
+  let deliveries = value.deliveries;
+  if (deliveriesChanged) {
+    changed = true;
+    nextOrderByAgent.clear();
+    deliveries = value.deliveries.map((delivery) => {
+      const fallback = nextOrderByAgent.get(delivery.recipientAgentId) ?? 0;
+      const queueOrder = Number.isFinite(delivery.queueOrder) ? delivery.queueOrder : fallback;
+      nextOrderByAgent.set(delivery.recipientAgentId, Math.max(fallback, queueOrder + 1));
+      return queueOrder === delivery.queueOrder ? delivery : { ...delivery, queueOrder };
+    });
+  }
+  let reactions = value.reactions;
+  if (value.reactions.some((reaction) => reaction.actor === undefined)) {
+    changed = true;
+    reactions = value.reactions.map((reaction) =>
+      reaction.actor === undefined ? { ...reaction, actor: { kind: "user" as const } } : reaction,
     );
   }
-  return JSON.stringify(left) === JSON.stringify(right);
-}
-
-function normalizeStoredState(value: StoredState): StoredState {
-  const nextOrderByAgent = new Map<string, number>();
-  const deliveries = value.deliveries.map((delivery) => {
-    const fallback = nextOrderByAgent.get(delivery.recipientAgentId) ?? 0;
-    const queueOrder = Number.isFinite(delivery.queueOrder) ? delivery.queueOrder : fallback;
-    nextOrderByAgent.set(delivery.recipientAgentId, Math.max(fallback, queueOrder + 1));
-    return { ...delivery, queueOrder };
-  });
+  if (!changed) return { state: value, changed: false };
   return {
-    ...value,
-    version: 3,
-    generatedAttachments: value.generatedAttachments ?? [],
-    deliveries,
-    reactions: value.reactions.map((reaction) => ({
-      ...reaction,
-      actor: reaction.actor ?? { kind: "user" },
-    })),
+    state: {
+      ...value,
+      version: 3,
+      generatedAttachments: value.generatedAttachments ?? [],
+      deliveries,
+      reactions,
+    },
+    changed: true,
   };
 }
 
@@ -6431,28 +6454,41 @@ function compareQueueOrder(left: StoredDelivery, right: StoredDelivery): number 
   );
 }
 
-function toCurrentMailboxState(value: unknown): DynamicRecord | null {
+interface MigrationFlag {
+  changed: boolean;
+}
+
+const STATE_AGENT_KEYS: Readonly<Record<string, string>> = { pausedBotIds: "pausedAgentIds" };
+const DELIVERY_AGENT_KEYS: Readonly<Record<string, string>> = { recipientBotId: "recipientAgentId" };
+const GENERATED_AGENT_KEYS: Readonly<Record<string, string>> = { ownerBotId: "ownerAgentId" };
+const ACTOR_AGENT_KEYS: Readonly<Record<string, string>> = { botId: "agentId" };
+
+function toCurrentMailboxState(value: unknown, flag: MigrationFlag = { changed: false }): DynamicRecord | null {
   if (!isRecord(value)) return null;
-  const state = withCurrentAgentKeys(value, { pausedBotIds: "pausedAgentIds" });
+  const state = withCurrentAgentKeys(value, STATE_AGENT_KEYS, flag);
   return {
     ...state,
-    ...(Array.isArray(state.messages) ? { messages: state.messages.map(toCurrentMailboxMessage) } : {}),
-    ...(Array.isArray(state.deliveries) ? { deliveries: state.deliveries.map(toCurrentDelivery) } : {}),
-    ...(Array.isArray(state.generatedAttachments)
-      ? { generatedAttachments: state.generatedAttachments.map(toCurrentGeneratedAttachment) }
+    ...(Array.isArray(state.messages)
+      ? { messages: state.messages.map((item) => toCurrentMailboxMessage(item, flag)) }
       : {}),
-    ...(Array.isArray(state.reactions) ? { reactions: state.reactions.map(toCurrentMailboxReaction) } : {}),
+    ...(Array.isArray(state.deliveries)
+      ? { deliveries: state.deliveries.map((item) => toCurrentDelivery(item, flag)) }
+      : {}),
+    ...(Array.isArray(state.generatedAttachments)
+      ? { generatedAttachments: state.generatedAttachments.map((item) => toCurrentGeneratedAttachment(item, flag)) }
+      : {}),
+    ...(Array.isArray(state.reactions)
+      ? { reactions: state.reactions.map((item) => toCurrentMailboxReaction(item, flag)) }
+      : {}),
   };
 }
 
-const ACTOR_AGENT_KEYS: Readonly<Record<string, string>> = { botId: "agentId" };
-
-function toCurrentDelivery(value: unknown): DynamicRecord | null {
-  return isRecord(value) ? withCurrentAgentKeys(value, { recipientBotId: "recipientAgentId" }) : null;
+function toCurrentDelivery(value: unknown, flag: MigrationFlag): DynamicRecord | null {
+  return isRecord(value) ? withCurrentAgentKeys(value, DELIVERY_AGENT_KEYS, flag) : null;
 }
 
-function toCurrentGeneratedAttachment(value: unknown): DynamicRecord | null {
-  return isRecord(value) ? withCurrentAgentKeys(value, { ownerBotId: "ownerAgentId" }) : null;
+function toCurrentGeneratedAttachment(value: unknown, flag: MigrationFlag): DynamicRecord | null {
+  return isRecord(value) ? withCurrentAgentKeys(value, GENERATED_AGENT_KEYS, flag) : null;
 }
 
 function setSenderMember(message: StoredMessage, sender: ConversationMessageSender | undefined): void {
@@ -6460,14 +6496,20 @@ function setSenderMember(message: StoredMessage, sender: ConversationMessageSend
   else delete message.senderMember;
 }
 
-function toCurrentMailboxMessage(value: unknown): DynamicRecord | null {
+function toCurrentMailboxMessage(value: unknown, flag: MigrationFlag): DynamicRecord | null {
   if (!isRecord(value)) return null;
+  const sender = withRoutineNameInLimit(toCurrentMailboxActor(value.sender, flag), flag);
+  const hasSenderMember = Object.hasOwn(value, "senderMember") && value.senderMember !== undefined;
+  const dropSenderMember = hasSenderMember && !isConversationMessageSender(value.senderMember);
+  const fixReplyTo = value.replyToMessageId === "";
+  if (!dropSenderMember && !fixReplyTo && sender === value.sender) return value;
+  if (dropSenderMember || fixReplyTo) flag.changed = true;
   const { senderMember, ...message } = value;
   return {
     ...message,
-    sender: withRoutineNameInLimit(toCurrentMailboxActor(value.sender)),
+    sender,
     ...(isConversationMessageSender(senderMember) ? { senderMember } : {}),
-    ...(message.replyToMessageId === "" ? { replyToMessageId: null } : {}),
+    ...(fixReplyTo ? { replyToMessageId: null } : {}),
   };
 }
 
@@ -6475,25 +6517,49 @@ function storedSender(sender: StoredMessage["sender"]): StoredMessage["sender"] 
   return sender.kind === "routine" ? { ...sender, routineName: routineNameInLimit(sender.routineName) } : sender;
 }
 
-function withRoutineNameInLimit(sender: DynamicRecord | null): DynamicRecord | null {
-  return sender?.kind === "routine" && isString(sender.routineName)
-    ? { ...sender, routineName: routineNameInLimit(sender.routineName) }
-    : sender;
+function withRoutineNameInLimit(sender: DynamicRecord | null, flag: MigrationFlag): DynamicRecord | null {
+  if (sender?.kind === "routine" && isString(sender.routineName)) {
+    const limited = routineNameInLimit(sender.routineName);
+    if (limited !== sender.routineName) {
+      flag.changed = true;
+      return { ...sender, routineName: limited };
+    }
+  }
+  return sender;
 }
 
-function toCurrentMailboxReaction(value: unknown): DynamicRecord | null {
+function toCurrentMailboxReaction(value: unknown, flag: MigrationFlag): DynamicRecord | null {
   if (!isRecord(value)) return null;
-  const reaction = withCurrentAgentKeys(value, ACTOR_AGENT_KEYS);
-  return reaction.actor === undefined ? reaction : { ...reaction, actor: toCurrentMailboxActor(reaction.actor) };
+  const reaction = withCurrentAgentKeys(value, ACTOR_AGENT_KEYS, flag);
+  if (reaction.actor === undefined) return reaction;
+  const actor = toCurrentMailboxActor(reaction.actor, flag);
+  return actor === reaction.actor ? reaction : { ...reaction, actor };
 }
 
-function toCurrentMailboxActor(value: unknown): DynamicRecord | null {
+function toCurrentMailboxActor(value: unknown, flag: MigrationFlag): DynamicRecord | null {
   if (!isRecord(value)) return null;
-  const actor = withCurrentAgentKeys(value, ACTOR_AGENT_KEYS);
-  return actor.kind === "bot" ? { ...actor, kind: "agent" } : actor;
+  const actor = withCurrentAgentKeys(value, ACTOR_AGENT_KEYS, flag);
+  if (actor.kind === "bot") {
+    flag.changed = true;
+    return { ...actor, kind: "agent" };
+  }
+  return actor;
 }
 
-function withCurrentAgentKeys(value: DynamicRecord, renames: Readonly<Record<string, string>>): DynamicRecord {
+function withCurrentAgentKeys(
+  value: DynamicRecord,
+  renames: Readonly<Record<string, string>>,
+  flag: MigrationFlag,
+): DynamicRecord {
+  let hasRenamed = false;
+  for (const oldKey of Object.keys(renames)) {
+    if (Object.hasOwn(value, oldKey) && value[oldKey] !== undefined) {
+      hasRenamed = true;
+      break;
+    }
+  }
+  if (!hasRenamed) return value;
+  flag.changed = true;
   return Object.fromEntries(
     Object.entries(value).flatMap(([key, entry]) => {
       const current = renames[key];
@@ -6508,8 +6574,13 @@ interface SkippedMailboxRow {
   id: string | null;
 }
 
-function readStoredMailboxState(stored: unknown): { state: StoredState; skippedRows: SkippedMailboxRow[] } {
-  const value: DynamicRecord = toCurrentMailboxState(stored) ?? {};
+function readStoredMailboxState(stored: unknown): {
+  state: StoredState;
+  skippedRows: SkippedMailboxRow[];
+  changed: boolean;
+} {
+  const flag: MigrationFlag = { changed: false };
+  const value: DynamicRecord = toCurrentMailboxState(stored, flag) ?? {};
   const { version, messages, deliveries, drafts, generatedAttachments, pausedAgentIds, idempotency, reactions } = value;
   if (
     (version !== 1 && version !== 2 && version !== 3) ||
@@ -6522,6 +6593,7 @@ function readStoredMailboxState(stored: unknown): { state: StoredState; skippedR
     !Array.isArray(reactions)
   )
     throw new Error(sourceText("error.backend.mailboxStateCorrupt"));
+  if (version !== 3 || generatedAttachments === undefined) flag.changed = true;
   const skippedRows: SkippedMailboxRow[] = [];
   const keepReadable = <Row>(
     kind: SkippedMailboxRow["kind"],
@@ -6565,6 +6637,7 @@ function readStoredMailboxState(stored: unknown): { state: StoredState; skippedR
       reactions: keepReadable("reaction", reactions, isStoredReaction),
     },
     skippedRows,
+    changed: flag.changed,
   };
 }
 

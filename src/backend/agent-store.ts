@@ -1233,18 +1233,42 @@ export class AgentStore {
     this: AgentStore,
   ): Effect.fn.Return<void, StoredStateFailure> {
     try {
-      let relocated = false;
-      for (const agent of this.#state.agents) {
-        relocated = (yield* this.#reconcileWorkspaceDirectoryEffect(agent)) || relocated;
-        relocated = (yield* this.#rebaseForeignWorkspaceEffect(agent)) || relocated;
-        yield* this.#reconcileAvatarDirectoryEffect(agent);
-      }
-      if (relocated) this.#persist("agent.workspace-relocated");
-      yield* this.#removeLegacyWorkspaceRootEffect();
+      const legacyRootMissing = yield* this.#legacyRootMissingEffect();
+      const avatarEntries = yield* this.#readAvatarRootEntriesEffect();
+      const results = yield* Effect.forEach(
+        this.#state.agents,
+        (agent) =>
+          Effect.gen({ self: this }, function* () {
+            let relocated = false;
+            relocated = (yield* this.#reconcileWorkspaceDirectoryEffect(agent, legacyRootMissing)) || relocated;
+            relocated = (yield* this.#rebaseForeignWorkspaceEffect(agent)) || relocated;
+            yield* this.#reconcileAvatarDirectoryEffect(agent, avatarEntries);
+            return relocated;
+          }),
+        { concurrency: 8 },
+      );
+      if (results.some(Boolean)) this.#persist("agent.workspace-relocated");
+      if (!legacyRootMissing) yield* this.#removeLegacyWorkspaceRootEffect();
     } catch (cause) {
       return yield* new StoredStateFailure({ cause });
     }
   }, Effect.uninterruptible);
+
+  #legacyRootMissingEffect = Effect.fn("AgentStore.legacyRootMissing")(function* (
+    this: AgentStore,
+  ): Effect.fn.Return<boolean> {
+    const entry = yield* Effect.result(storedIO(() => lstat(this.#legacyAgentsRoot)));
+    return Result.isFailure(entry) && isRecord(entry.failure.cause) && entry.failure.cause.code === "ENOENT";
+  });
+
+  #readAvatarRootEntriesEffect = Effect.fn("AgentStore.readAvatarRootEntries")(function* (
+    this: AgentStore,
+  ): Effect.fn.Return<ReadonlySet<string> | null> {
+    const listing = yield* Effect.result(storedIO(() => readdir(this.#avatarsRoot)));
+    if (Result.isSuccess(listing)) return new Set(listing.success);
+    if (isRecord(listing.failure.cause) && listing.failure.cause.code === "ENOENT") return new Set();
+    return null;
+  });
 
   #unclaimedLegacyId(id: string): string | null {
     const legacyId = legacyAgentId(id);
@@ -1255,6 +1279,7 @@ export class AgentStore {
   #reconcileWorkspaceDirectoryEffect = Effect.fn("AgentStore.reconcileWorkspaceDirectory")(function* (
     this: AgentStore,
     agent: StoredAgent,
+    legacyRootMissing: boolean,
   ): Effect.fn.Return<boolean, StoredStateFailure> {
     try {
       const legacyId = this.#unclaimedLegacyId(agent.id);
@@ -1262,6 +1287,15 @@ export class AgentStore {
       const targetPath = join(this.#agentsRoot, agent.id);
       const legacyPath = join(this.#legacyAgentsRoot, legacyId);
       if (legacyPath === targetPath) return false;
+      if (legacyRootMissing) {
+        if (agent.workspacePath === targetPath) return false;
+        const current = yield* probeDirectoryEffect(targetPath);
+        if (current === true) {
+          agent.workspacePath = targetPath;
+          return true;
+        }
+        return false;
+      }
       const current = yield* probeDirectoryEffect(targetPath);
       const legacy = yield* probeDirectoryEffect(legacyPath);
       if (current !== false || legacy !== true) {
@@ -1314,10 +1348,12 @@ export class AgentStore {
   #reconcileAvatarDirectoryEffect = Effect.fn("AgentStore.reconcileAvatarDirectory")(function* (
     this: AgentStore,
     agent: StoredAgent,
+    avatarEntries: ReadonlySet<string> | null,
   ): Effect.fn.Return<void, StoredStateFailure> {
     try {
       const legacyId = this.#unclaimedLegacyId(agent.id);
       if (legacyId === null || legacyId === agent.id) return;
+      if (avatarEntries !== null && !avatarEntries.has(legacyId)) return;
       const currentPath = join(this.#avatarsRoot, agent.id);
       const legacyPath = join(this.#avatarsRoot, legacyId);
       if ((yield* probeDirectoryEffect(legacyPath)) !== true) return;
