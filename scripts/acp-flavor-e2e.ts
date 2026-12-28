@@ -439,6 +439,27 @@ async function runCopilotSessionWork(
   await wakesAfterFailure;
   assert.equal(ownTurns.length, 2, `${name}: the agent reports after a failed reply.`);
 
+  const cards = new Map<string, Map<string, string | null>>();
+  client.on("notification", ({ method, params }) => {
+    if (method !== "turn/subagents/updated" || !isRecord(params) || !Array.isArray(params.subagents)) return;
+    const chat = getString(params, "threadId") ?? "";
+    const shown = cards.get(chat) ?? new Map<string, string | null>();
+    cards.set(chat, shown);
+    for (const subagent of params.subagents) shown.set(getString(subagent, "id") ?? "", getString(subagent, "status"));
+  });
+  const otherThread = await startThread(client, { cwd });
+  const wakesTogether = ownTurnEnded.promise;
+  await run(`BACKGROUND FINISHES ${COPILOT_BACKGROUND_WORK_MS * 2}`);
+  await runTurn(client, otherThread, { text: "BACKGROUND", timeoutMs: 10_000 });
+  await wakesTogether;
+  assert.deepEqual([...(cards.get(thread)?.values() ?? [])], ["completed"], `${name}: the first chat's agent ends.`);
+  assert.deepEqual(
+    [...(cards.get(otherThread)?.values() ?? [])],
+    ["running"],
+    `${name}: the other chat's agent works.`,
+  );
+  await runCauseEffect(client.stopBackgroundWork(otherThread));
+
   const server = await run("SERVER");
   assert.deepEqual(server, { reply: "The server runs.", error: null, status: "completed" }, `${name}: a server.`);
   const during = await run("HELLO");

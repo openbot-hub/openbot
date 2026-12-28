@@ -32,7 +32,14 @@ export class SessionSubagents {
   readonly #prompts = new Map<string, string>();
   readonly #inputs = new Map<string, unknown>();
 
-  constructor(private readonly state: SubagentState) {}
+  constructor(
+    private readonly state: SubagentState,
+    private readonly sessionId: string,
+  ) {}
+
+  runsInBackground(agentId: string): boolean {
+    return subagentFor(this.state, this.#id(agentId))?.background === true;
+  }
 
   noteTask(update: DynamicRecord): void {
     const input = isRecord(update.rawInput) ? update.rawInput : null;
@@ -56,11 +63,11 @@ export class SessionSubagents {
 
   works(turn: SubagentTurnRef, agentId: string, now: string): SubagentChange | null {
     const start = this.#starts.get(agentId);
-    const subagent = subagentFor(this.state, agentId);
+    const subagent = subagentFor(this.state, this.#id(agentId));
     if (!start || subagent?.status === "running") return null;
     if (!subagent) return this.#run(turn, { ...start, background: true }, agentId, now);
     Object.assign(subagent, { status: "running", endedAt: null, error: null, background: true });
-    return subagentChange(this.state, this.state.turnOf.get(agentId));
+    return subagentChange(this.state, this.state.turnOf.get(this.#id(agentId)));
   }
 
   update(agentId: string, update: DynamicRecord, now: string): SubagentChange | null {
@@ -68,7 +75,7 @@ export class SessionSubagents {
       if (update.rawInput !== undefined) keep(this.#inputs, update.toolCallId, update.rawInput);
       if (update.status === "completed" || update.status === "failed") this.#inputs.delete(update.toolCallId);
     }
-    const params = { childSessionId: agentId, type: "update", update };
+    const params = { childSessionId: this.#id(agentId), type: "update", update };
     return foldOpenCodeChildUpdate(this.state, undefined, null, params, now);
   }
 
@@ -78,14 +85,18 @@ export class SessionSubagents {
     error: string | null,
     now: string,
   ): SubagentChange | null {
-    const subagent = subagentFor(this.state, agentId);
+    const subagent = subagentFor(this.state, this.#id(agentId));
     if (!subagent || !endSubagent(subagent, status, now, error)) return null;
-    return subagentChange(this.state, this.state.turnOf.get(agentId));
+    return subagentChange(this.state, this.state.turnOf.get(this.#id(agentId)));
+  }
+
+  #id(agentId: string): string {
+    return `${this.sessionId}:${agentId}`;
   }
 
   #run(turn: SubagentTurnRef, start: AcpSubagentStart, promptKey: string | null, now: string): SubagentChange | null {
     const change = startSubagent(this.state, turn.id, {
-      id: start.agentId,
+      id: this.#id(start.agentId),
       title: start.title,
       agentType: start.agentType,
       prompt: (promptKey === null ? null : this.#prompts.get(promptKey)) ?? null,

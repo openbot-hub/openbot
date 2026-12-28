@@ -17,7 +17,8 @@ interface SessionEventData {
   message?: string;
 }
 
-let held: AcpRequest | null = null;
+const held = new Map<string, AcpRequest>();
+let sessions = 0;
 let running: AcpRequest | null = null;
 let prompts = 0;
 
@@ -56,8 +57,8 @@ function wake(peer: AcpPeer, sessionId: string, text: string): void {
   send(peer, sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
   tell(peer, sessionId, "assistant.turn_start", {});
   say(peer, sessionId, `wake-${prompts}`, text);
-  const request = held;
-  held = null;
+  const request = held.get(sessionId);
+  held.delete(sessionId);
   if (request) end(peer, sessionId, request);
 }
 
@@ -94,7 +95,7 @@ function answer(request: AcpRequest, peer: AcpPeer, sessionId: string, text: str
     say(peer, sessionId, reply, "Both agents are done.");
     end(peer, sessionId, request);
   } else if (text.includes("BACKGROUND")) {
-    held = request;
+    held.set(sessionId, request);
     startTask(peer, sessionId, "gamma", "background");
     if (text.includes("FAILS")) {
       tell(peer, sessionId, "session.error", { errorType: "query", message: "The model failed." });
@@ -102,7 +103,7 @@ function answer(request: AcpRequest, peer: AcpPeer, sessionId: string, text: str
     } else say(peer, sessionId, reply, "The agent works.");
     tell(peer, sessionId, "assistant.idle", {});
   } else if (text.includes("SERVER")) {
-    held = request;
+    held.set(sessionId, request);
     say(peer, sessionId, reply, "The server runs.");
     tell(peer, sessionId, "assistant.idle", {});
   } else if (text.includes("SLOW")) {
@@ -123,8 +124,8 @@ function answer(request: AcpRequest, peer: AcpPeer, sessionId: string, text: str
   } else if (text.includes("LOST")) peer.fail(request, { code: -32603, message: `${LOST_SESSION}${sessionId}` });
   else {
     say(peer, sessionId, reply, "A plain answer.");
-    if (held) {
-      held = request;
+    if (held.has(sessionId)) {
+      held.set(sessionId, request);
       tell(peer, sessionId, "assistant.idle", {});
     } else end(peer, sessionId, request);
   }
@@ -138,14 +139,18 @@ serveFakeAcpAgent({
       agentCapabilities: { loadSession: true, sessionCapabilities: { close: {}, list: {} } },
       _meta: { steering: { supported: true } },
     }),
-  "session/new": (request, peer) =>
+  "session/new": (request, peer) => {
+    sessions += 1;
     peer.reply(request, {
-      sessionId: `s-${process.pid}`,
+      sessionId: `s-${process.pid}-${sessions}`,
       models: { availableModels: [{ modelId: "auto", name: "Auto" }], currentModelId: "auto" },
-    }),
+    });
+  },
   "session/close": (request, peer) => {
-    if (held) peer.reply(held, { stopReason: "cancelled" });
-    held = null;
+    const { sessionId = "" } = request.params;
+    const open = held.get(sessionId);
+    held.delete(sessionId);
+    if (open) peer.reply(open, { stopReason: "cancelled" });
     peer.reply(request, {});
   },
   "_session/steering": (request, peer) => {
@@ -162,10 +167,11 @@ serveFakeAcpAgent({
     prompts += 1;
     const { sessionId = "" } = request.params;
     const text = promptText(request);
-    if (held) peer.reply(held, { stopReason: "cancelled" });
+    const open = held.get(sessionId);
+    if (open) peer.reply(open, { stopReason: "cancelled" });
     answer(request, peer, sessionId, text);
     const delay = /FINISHES (\d+)/u.exec(text)?.[1];
-    if (!held || delay === undefined) return;
+    if (!held.has(sessionId) || delay === undefined) return;
     setTimeout(() => {
       say(peer, sessionId, "text-gamma", "The result is 42.", "gamma");
       finishTask(peer, sessionId, "gamma");
