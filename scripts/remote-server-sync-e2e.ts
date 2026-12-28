@@ -1111,7 +1111,12 @@ try {
       revision: database.readConversationRevision(agentId, threadId),
     });
   };
-  const captureChannelMessage = (channelId: string, id: string, text: string) => {
+  const captureChannelMessage = (
+    channelId: string,
+    id: string,
+    text: string,
+    attachments?: ConversationMessage["attachments"],
+  ) => {
     const store = hostService.channels.store;
     store.captureMessage(store.get(channelId), {
       id,
@@ -1120,7 +1125,7 @@ try {
       author: { kind: "member", id: "remote-sync-writer", name: "Writer" },
       taskId: null,
       superseded: false,
-      message: conversationMessage(id, "user", text),
+      message: { ...conversationMessage(id, "user", text), ...(attachments ? { attachments } : {}) },
     });
     hostService.emit("event", { type: "channels-changed", channelId, revision: store.get(channelId).revision });
   };
@@ -1288,6 +1293,44 @@ try {
       syncedRevision: updated.channel.revision,
     };
   });
+
+  await step(
+    "a synced message with 50 files keeps all files on the desktop, the web client and the phone",
+    async () => {
+      const attachments = Array.from({ length: 50 }, (_, index) => ({
+        ...PICTURE_ATTACHMENT,
+        id: `sync-file-${index}`,
+        name: `picture-${index}.png`,
+      }));
+      const names = attachments.map(({ name }) => name);
+      const namesOf = (message: ConversationMessage | undefined) => message?.attachments?.map(({ name }) => name);
+      const receivedBefore = received.length;
+      writeAgentMessages([{ ...conversationMessage("sync-fifty", "user", "Read these files."), attachments }]);
+      captureChannelMessage(first, "sync-channel-fifty", "Read these files.", attachments);
+      const agentPage = await until(manager, () => {
+        const page = conversationRead.synced(manager, serverId);
+        return page?.messages.some(({ id }) => id === "sync-fifty") ? page : null;
+      });
+      const channelPage = await until(manager, () => {
+        const page = channelRead.synced(manager, serverId);
+        return page?.messages.some(({ message }) => message.id === "sync-channel-fifty") ? page : null;
+      });
+      assert.deepEqual(namesOf(agentPage.messages.find(({ id }) => id === "sync-fifty")), names);
+      assert.deepEqual(
+        namesOf(channelPage.messages.find(({ message }) => message.id === "sync-channel-fifty")?.message),
+        names,
+      );
+      const rows = received
+        .slice(receivedBefore)
+        .flatMap((message) => (message.type === "sync-log-changes" ? message.rows : []));
+      const agentRow = rows.find(({ key }) => key === "sync-fifty");
+      const channelRow = rows.find(({ key }) => key === "sync-channel-fifty");
+      assert.ok(agentRow && channelRow, "The sync rows did not arrive.");
+      assert.deepEqual(namesOf(AGENT_MESSAGES_SYNC_LOG.decode(agentRow.value)), names);
+      assert.deepEqual(namesOf(CHANNEL_MESSAGES_SYNC_LOG.decode(channelRow.value).message), names);
+      return { files: names.length };
+    },
+  );
 
   await step(
     "agent-messages.v1: a read right after a reaction waits for the sync barrier and returns the reaction with no HTTP page call",

@@ -69,6 +69,7 @@ import { TEAM_REPLY_STEPS_CAPABILITY } from "@openbot/contracts/team-protocol/re
 import { STOPPED_NOTICE_TURN_CAPABILITY } from "@openbot/contracts/team-protocol/stopped-notice-turn-v1";
 import { STUDIO_HISTORY_CAPABILITY, STUDIO_HISTORY_ROUTE } from "@openbot/contracts/team-protocol/studio-history-v1";
 import { STUDIO_SHARE_CAPABILITY, STUDIO_SHARE_ROUTE } from "@openbot/contracts/team-protocol/studio-share-v1";
+import { QUEUE_SYNC_COLLECTION } from "@openbot/contracts/team-protocol/sync-collections";
 import { TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY } from "@openbot/contracts/team-protocol/ui-block-admin-actions-v1";
 import { TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/ui-block-archive-threads-v1";
 import { TEAM_UI_BLOCK_HEALTH_CAPABILITY } from "@openbot/contracts/team-protocol/ui-block-health-v1";
@@ -1731,6 +1732,10 @@ try {
       attachments,
       "The desktop client joins the two lists in order.",
     );
+    const queueRow = await read(queuePath, TEAM_PROTOCOL_V10, current);
+    const [syncedDelivery] = QUEUE_SYNC_COLLECTION.decode(queueRow).deliveries;
+    assert.deepEqual(syncedDelivery?.attachments, attachments, "A synced queue row keeps all files.");
+    assert.ok(!Object.hasOwn(syncedDelivery, "moreAttachments"));
 
     const received: unknown[] = [];
     const recordSend: TeamApiAgents["sendMessage"] = (input) => {

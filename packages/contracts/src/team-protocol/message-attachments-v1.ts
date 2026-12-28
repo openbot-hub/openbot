@@ -123,6 +123,7 @@ export function mergeMoreAttachments(target: unknown, source: unknown): void {
     Object.assign(record, {
       attachments: [...attachments, ...more.filter(({ id }) => !shown.has(id)).map(wireCopy)],
     });
+    Reflect.deleteProperty(record, "moreAttachments");
   });
 }
 

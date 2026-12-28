@@ -2777,10 +2777,11 @@ export class TeamApiServer {
         if (connection.capabilitiesDeclared) client.close(1008, LARGE_AGENT_LISTS_CLOSE_REASON);
         continue;
       }
-      const event = messageAttachmentsForPeer(
-        this.#eventFor(connection, broadcast, () => accessFor(connection)),
-        connection.capabilities,
-      );
+      const audienceEvent = this.#eventFor(connection, broadcast, () => accessFor(connection));
+      const event =
+        audienceEvent.type === "agent-task-conversation" && connection.includeConversationEvents
+          ? messageAttachmentsForPeer(audienceEvent, connection.capabilities)
+          : audienceEvent;
       if (event !== broadcast && event.type === "usage-changed" && event.usage.limits.length === 0) continue;
       if (event.type === "conversation") {
         const legacy = isLegacyConversationClient(connection);
