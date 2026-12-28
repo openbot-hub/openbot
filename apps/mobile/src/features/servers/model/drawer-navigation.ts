@@ -37,6 +37,17 @@ export function activeAppStack(root: NavigationState | undefined): NavigationSta
   return route.name === "(app)" ? route.state : activeAppStack(route.state);
 }
 
+function pageServerId({ params }: Route<string>, activeServerId: string): string | null {
+  if (!params) return null;
+  if ("serverId" in params && typeof params.serverId === "string" && params.serverId) return params.serverId;
+  return "agentId" in params || "channelId" in params ? activeServerId : null;
+}
+
+export function shownServerId(stack: NavigationState | undefined, activeServerId: string): string | null {
+  const openPages = stack?.routes.slice(0, stack.index + 1) ?? [];
+  return openPages.reduce<string | null>((shown, route) => pageServerId(route, activeServerId) ?? shown, null);
+}
+
 export function usePushFromAgentList() {
   const navigation = useNavigationContainerRef();
   return useCallback(
