@@ -1034,6 +1034,8 @@ function ScreenAgentDock(props: { serverId: string }) {
   let publishedPresentation: string | undefined;
   let publishTimer: ReturnType<typeof setTimeout> | undefined;
   const PUBLISH_INTERVAL_MS = 100;
+  const publishWait = () =>
+    document.visibilityState === "hidden" ? 0 : lastPublishedAt + PUBLISH_INTERVAL_MS - performance.now();
   const drain = (): Promise<void> => {
     const value = pending;
     pending = null;
@@ -1058,7 +1060,7 @@ function ScreenAgentDock(props: { serverId: string }) {
           publishing = false;
           return;
         }
-        const wait = lastPublishedAt + PUBLISH_INTERVAL_MS - performance.now();
+        const wait = publishWait();
         if (wait <= 0) return drain();
         publishTimer = setTimeout(() => {
           publishTimer = undefined;
@@ -1069,9 +1071,16 @@ function ScreenAgentDock(props: { serverId: string }) {
   };
   const publish = (next: AgentDockPresentation) => {
     pending = next;
-    if (publishing) return;
+    if (publishing) {
+      if (publishTimer !== undefined && publishWait() <= 0) {
+        clearTimeout(publishTimer);
+        publishTimer = undefined;
+        void drain();
+      }
+      return;
+    }
     publishing = true;
-    const wait = lastPublishedAt + PUBLISH_INTERVAL_MS - performance.now();
+    const wait = publishWait();
     if (wait <= 0) {
       void drain();
       return;

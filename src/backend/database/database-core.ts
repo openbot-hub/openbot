@@ -125,8 +125,6 @@ export class DatabaseCore {
     if (this.#db) forgetStatements(this.#db);
     this.#db?.close();
     this.#db = null;
-    this.#lastReservedSequence = 0;
-    this.#sequenceReservedThrough = 0;
   }
 
   get connection(): DatabaseSync {
@@ -147,9 +145,7 @@ export class DatabaseCore {
     const receipt = decodeReceiptRow(this.statement(SELECT_RECEIPT_SQL).get(commandId));
     if (receipt) return JSON.parse(receipt.result_json);
 
-    const outerTransaction = db.isTransaction;
-    let lastInserted: number | undefined;
-    const result = withTransaction(db, () => {
+    return withTransaction(db, () => {
       const sequences: number[] = [];
       const append = this.statement(`
         INSERT INTO orchestration_events (
@@ -168,7 +164,7 @@ export class DatabaseCore {
         );
         sequences.push(Number(result.lastInsertRowid));
       }
-      const projected = project(db, sequences);
+      const result = project(db, sequences);
       const keepsEvent = this.statement("SELECT 1 FROM orchestration_events WHERE command_id = ? LIMIT 1").get(
         commandId,
       );
@@ -182,47 +178,29 @@ export class DatabaseCore {
           new Date().toISOString(),
           sequences[0] ?? 0,
           sequences.at(-1) ?? 0,
-          JSON.stringify(projected ?? null),
+          JSON.stringify(result ?? null),
         );
       }
-      lastInserted = sequences.at(-1);
-      return projected;
+      return result;
     });
-    if (!outerTransaction && lastInserted !== undefined && lastInserted > this.#lastReservedSequence) {
-      this.#lastReservedSequence = lastInserted;
-      if (lastInserted > this.#sequenceReservedThrough) this.#sequenceReservedThrough = lastInserted;
-    }
-    return result;
   }
 
   reserveSequence(): number {
-    const db = this.connection;
-    if (db.isTransaction) {
-      const stored = this.#storedSequence();
-      const next = (stored > this.#sequenceReservedThrough ? stored : this.#lastReservedSequence) + 1;
-      const moved = this.statement("UPDATE sqlite_sequence SET seq = ? WHERE name = 'orchestration_events'").run(next);
-      if (Number(moved.changes) === 0)
-        this.statement("INSERT INTO sqlite_sequence (name, seq) VALUES ('orchestration_events', ?)").run(next);
-      return next;
-    }
-    if (this.#lastReservedSequence < this.#sequenceReservedThrough) {
-      this.#lastReservedSequence += 1;
-      return this.#lastReservedSequence;
-    }
-    const reserved = withTransaction(db, () => {
-      const stored = this.#storedSequence();
-      const next = (stored > this.#sequenceReservedThrough ? stored : this.#lastReservedSequence) + 1;
+    const stored = this.#storedSequence();
+    const next = (stored > this.#sequenceReservedThrough ? stored : this.#lastReservedSequence) + 1;
+    if (next > this.#sequenceReservedThrough) {
       const through = next + RESERVED_SEQUENCE_BLOCK - 1;
-      const moved = this.statement("UPDATE sqlite_sequence SET seq = ? WHERE name = 'orchestration_events'").run(
-        through,
-      );
-      if (Number(moved.changes) === 0)
-        this.statement("INSERT INTO sqlite_sequence (name, seq) VALUES ('orchestration_events', ?)").run(through);
-      return { next, through };
-    });
-    this.#sequenceReservedThrough = reserved.through;
-    this.#lastReservedSequence = reserved.next;
-    return reserved.next;
+      withTransaction(this.connection, () => {
+        const moved = this.statement("UPDATE sqlite_sequence SET seq = ? WHERE name = 'orchestration_events'").run(
+          through,
+        );
+        if (Number(moved.changes) === 0)
+          this.statement("INSERT INTO sqlite_sequence (name, seq) VALUES ('orchestration_events', ?)").run(through);
+      });
+      this.#sequenceReservedThrough = through;
+    }
+    this.#lastReservedSequence = next;
+    return next;
   }
 
   #storedSequence(): number {
