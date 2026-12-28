@@ -1877,7 +1877,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         onProviderLost: (client, lowMemoryStop) => {
           this.#boot.orphanDeliveriesOf(
             client.provider,
-            (agentId) => this.#providers.runsOnOwnProcess(agentId),
+            (agent) => this.#providers.runsOnOwnProcess(agent),
             lowMemoryStop,
           );
           this.#compaction.clientEnded(client);
@@ -1914,12 +1914,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           const name = agentProviderDescriptor(provider).displayName;
           return lowMemoryStopText(hostMemory, name) ?? agentScopeLowMemoryStopText(exit, name);
         },
-        onAgentClientLost: (agentId, client, lowMemoryStop) =>
+        onAgentClientLost: (agentId, client, lowMemoryStop, ranOn) =>
           Effect.gen({ self: this }, function* () {
             this.#attention.clearPrompts(client);
             this.#attention.clearBrowserTakeovers(client);
             this.#attention.clearApprovals(client);
-            this.#boot.orphanDeliveriesOfAgent(agentId, lowMemoryStop);
+            this.#boot.orphanDeliveriesOfAgent(agentId, ranOn, lowMemoryStop);
             this.#compaction.clientEnded(client);
             yield* this.#turn.interruptTurnsOf(client, { keepRecoverable: true, lowMemoryStop });
             const requesters = this.#mailbox
@@ -1946,6 +1946,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         isProviderBusyApartFrom: (provider, agentId) => this.#isProviderBusyApartFrom(provider, agentId),
         busyAgentNames: (provider) => this.#busyAgentNames(provider),
         isAgentBusy: (agentId) => this.#runsTurn(agentId),
+        isAgentClientBusy: (agentId, client) =>
+          this.#turn.runsTurnsOf(client) ||
+          this.#runsTurnWithoutClient(agentId) ||
+          this.#compaction.heldThreads(agentId).some((threadId) => {
+            const holder = this.#conversation.openClientFor(threadId);
+            return holder === undefined || holder === client;
+          }),
         isAgentStarting: (agentId, provider) => {
           const agent = this.#store.get(agentId);
           return (
@@ -2787,6 +2794,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ),
         ),
       loadedSnapshot: (threadId) => this.#conversation.loadedExecutionSnapshot(threadId),
+      selfStartedOrigins: (turnId) => this.#turn.selfStartedOrigins(turnId),
       channelTurnLimit: (agentId) => this.#drain.channelTurnLimit(agentId),
       busy: (agentId, channelId) =>
         this.#channelHeld(agentId) ||
@@ -3770,8 +3778,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         redactModelText: (text) => this.#mcp.redactModelText(text),
         workingAgentIds: () => this.#workingAgentIds(),
         isDeleting: (agentId) => this.isDeletingAgent(agentId),
-        interrupt: (agentId, turnId, mayStop) => {
-          this.#turn.markAgentStop(turnId);
+        interrupt: (agentId, turnId, mayStop, stop) => {
+          this.#turn.markAgentStop(turnId, stop);
           return this.#interruptTurn(agentId, turnId, undefined, mayStop, true, true).pipe(
             Effect.tap((stopped) => (stopped ? Effect.void : Effect.sync(() => this.#turn.forgetOpenBotStop(turnId)))),
             Effect.tapError(() => Effect.sync(() => this.#turn.forgetOpenBotStop(turnId))),
@@ -6342,7 +6350,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     provider: AgentProvider,
   ) {
     for (const agent of this.#store.list())
-      if (agent.provider === provider && !this.#providers.runsOnOwnProcess(agent.id))
+      if (agent.provider === provider && !this.#providers.runsOnOwnProcess(agent))
         yield* this.channels.settleAgentDeliveries(agent.id);
   });
 
@@ -6766,6 +6774,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       for (const [session, steps] of captures) yield* this.#threads.saveWorkSteps(session, steps);
       yield* this.#moveBackgroundWork(agent.id, ended, leftOut ? "accountLeftOut" : "agentMoved");
       yield* this.#threads.endSessions(ended);
+      yield* this.#providers.releaseAgentProcess(previous);
     } else if (input.model || input.reasoningEffort) {
       if (activeSession && !this.#conversation.workingSnapshot(agent.id)?.activeTurnId)
         this.#store.database.updateProviderSessionConfig(
@@ -8570,7 +8579,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     agentId: string,
   ) {
     yield* lifecycleStep("compact agent context", () => this.#mainChatSessionToCompact(agentId));
-    yield* this.#startStoppedClientToCompact(agentId);
+    yield* this.#startStoppedClientToCompact(this.#store.get(agentId));
     const externalThreadId = yield* lifecycleStep("compact agent context", () => {
       const externalSessionId = this.#mainChatSessionToCompact(agentId);
       if (!this.#compaction.reserve(agentId, externalSessionId, true))
@@ -8600,13 +8609,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this: AgentService,
     input: AgentTaskInput,
   ) {
-    yield* lifecycleStep("compact task context", () => this.#taskSessionToCompact(input));
-    yield* this.#startStoppedClientToCompact(input.agentId);
+    const { threadId } = yield* lifecycleStep("compact task context", () => this.#taskSessionToCompact(input));
+    yield* this.#startStoppedClientToCompact(this.#agentOnThread(input.agentId, threadId));
     const externalThreadId = yield* lifecycleStep("compact task context", () => {
       const { agentId, threadId, externalSessionId } = this.#taskSessionToCompact(input);
+      this.#conversation.bindThread(externalSessionId, agentId, threadId);
       if (!this.#compaction.reserve(agentId, externalSessionId, true))
         throw new ContextCompactRefusedError(sourceText("error.agent.compactContextUnavailable"));
-      this.#conversation.bindThread(externalSessionId, agentId, threadId);
       return externalSessionId;
     });
     yield* this.#compaction.request(input.agentId, externalThreadId);
@@ -8630,9 +8639,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   readonly #startStoppedClientToCompact = Effect.fn("AgentService.startStoppedClientToCompact")(function* (
     this: AgentService,
-    agentId: string,
+    agent: AgentSummary | undefined,
   ) {
-    const agent = this.#store.get(agentId);
     if (
       this.#stopping ||
       !agent ||
@@ -8645,7 +8653,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       Effect.asVoid,
       Effect.catch((failure) =>
         Effect.sync(() =>
-          logger.warn("The provider did not start to compact the context.", { agentId, error: failure.cause }),
+          logger.warn("The provider did not start to compact the context.", {
+            agentId: agent.id,
+            error: failure.cause,
+          }),
         ),
       ),
     );
@@ -8656,7 +8667,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     agentId: string,
     externalThreadId: string,
   ) {
-    const agent = this.#store.get(agentId);
+    const agent = this.#agentOnSession(agentId, externalThreadId);
     if (!agent) return;
     if (!this.#providers.agentClientRunning(agent) && this.#providers.agentClientCurrent(agent)) {
       if (!this.#mayCompactBeforeCacheExpiry(agentId, externalThreadId)) return;
@@ -8703,8 +8714,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return open !== undefined && open !== client && open.running;
   }
 
-  #reserveCacheExpiryCompaction(agentId: string, externalThreadId: string): boolean {
+  #agentOnThread(agentId: string, threadId: string): AgentSummary | undefined {
     const agent = this.#store.get(agentId);
+    return agent && this.#threadAgent(agent, threadId);
+  }
+
+  #agentOnSession(agentId: string, externalThreadId: string): AgentSummary | undefined {
+    return this.#agentOnThread(agentId, this.#conversation.publicThreadId(agentId, externalThreadId));
+  }
+
+  #reserveCacheExpiryCompaction(agentId: string, externalThreadId: string): boolean {
+    const agent = this.#agentOnSession(agentId, externalThreadId);
     if (
       !agent ||
       !this.#providers.agentClientRunning(agent) ||
@@ -8716,7 +8736,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   #mayCompactBeforeCacheExpiry(agentId: string, externalThreadId: string): boolean {
-    const agent = this.#store.get(agentId);
+    const agent = this.#agentOnSession(agentId, externalThreadId);
     if (!agent) return false;
     const client = this.#providers.clientForAgent(agent);
     if (
@@ -8835,7 +8855,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
     yield* Effect.forEach(
       new Set(found.map(({ agentId }) => agentId)),
-      (agentId) => this.#startStoppedClientToCompact(agentId),
+      (agentId) => this.#startStoppedClientToCompact(this.#store.get(agentId)),
       { discard: true },
     );
     const sessions = yield* lifecycleStep("compact channel context", () => {
@@ -11187,7 +11207,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }).bind(this);
 
   #archiveCodexSession(task: AgentThreadRecord): void {
-    const agent = this.#store.get(task.agentId);
+    const agent = this.#agentOnThread(task.agentId, task.threadId);
     const client = agent?.provider === "codex" ? this.#providers.runningAgentClient(agent) : null;
     this.#runCodexArchive(this.#threads.archiveCodexSession(task.agentId, task.threadId, client));
   }
@@ -12475,6 +12495,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     client.endReplacedTurn?.(session, shownTurnId);
     return { turnActive: false };
   });
+
+  #runsTurnWithoutClient(agentId: string): boolean {
+    return [...this.#conversation.activeSnapshots()].some(
+      ([id, { activeTurnId }]) => id === agentId && activeTurnId && !this.#turn.turnClient(activeTurnId),
+    );
+  }
 
   #runningTurnClient(turnId: string): AgentClient | null {
     const client = this.#turn.turnClient(turnId);

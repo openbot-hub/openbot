@@ -698,7 +698,7 @@ export function codexDirectMcpNamespaces(servers: Readonly<Record<string, CodexM
   return Object.hasOwn(servers, COMPUTER_USE_MCP_SERVER_NAME) ? [`mcp__${COMPUTER_USE_MCP_SERVER_NAME}`] : [];
 }
 
-export function codexDeferredMcpServers(configs: readonly McpServerConfig[]): McpServerConfig[] {
+export function searchableMcpServers(configs: readonly McpServerConfig[]): McpServerConfig[] {
   return configs.filter((config) => config.enabled && config.id !== COMPUTER_USE_MCP_SERVER_ID);
 }
 

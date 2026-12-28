@@ -399,7 +399,8 @@ run, so a person can start a run that waits at a limit on another model. #3409 a
 of the agent with the model of the run. `DrainScheduler` uses that copy for the holds, the provider
 process and the turn of the routine's lane, so a run on another provider can work beside the main chat.
 An agent with its own provider process (Workspace only, an added account or withheld GitHub access) has
-one process. A run on another provider then waits until the other turns end, and the main chat waits for the run.
+one process for each provider and account that its work uses. So a thread or routine on another account or
+provider works beside the main chat and the other threads, up to the thread limits (#43153).
 
 `RoutineModels.lastRunAgent` gives the model that the last run started on. Use it, and not the agent,
 to find the session, the provider process or a running turn of a routine thread.
@@ -1957,8 +1958,8 @@ The frozen `agent-tasks-v1` wire carries 1 to 4, so the host sends a higher limi
 descriptor has `concurrentTurns: false` (custom ACP agents) gets 1, and its chat and tasks run one
 turn at a time. Other task messages wait with a `hold` reason: `task-limit`, `agent-restarting`,
 `usage-limit`, `server-busy`, `agent-busy` or `one-turn`. `agent-restarting` means that a restart of the
-provider, or of the agent's own process after an MCP server change, waits for the running tasks. A thread that waits because the agent's own process serves another
-account or has older settings gets `agent-busy`, because it waits for the agent's own work (#41521). The server-wide `TurnSlots` limit is
+provider, or of the agent's own process after an MCP server change, waits for the running tasks. A thread that waits because the agent's own process for its
+account has older settings gets `agent-busy`, because it waits for the agent's own work (#41521). The server-wide `TurnSlots` limit is
 separate: `MemoryHold.turnLimit` gives the `turnLimit` that an owner or admin chose (1 to
 `HOST_TURN_LIMIT_MAX`, 128, also above the automatic value, or `"unlimited"` for no limit), else the
 memory value of a server (2, 8 or 16), else no limit on a desktop computer. Low memory still holds a new turn. Server Settings > General
@@ -2489,8 +2490,13 @@ caller's queued requests to the target, in its main chat and in its threads
 turn drains the queue as it completes. It does not stop a thread that starts or runs.
 When the target is still starting a turn, it cancels them before it waits for the start, and again
 after the wait, because a start that fails puts its request back in the queue. It keeps the caller's
-answers, because the target can hold them (see below). Then it queues a notice from the caller with `expectsReply` false. The notice
-starts one short turn on an idle target, so the provider thread records why the work stopped.
+answers, because the target can hold them (see below). The stop sends no message and starts no turn, so the target is idle after it, unless
+other work waits (#8361). The hidden `<openbot_stop>` note (`openBotStopNote`) goes before the next
+prompt of that provider thread. It names the caller and its message, gives the reason as collaborator
+input, and says not to resume the work without a new request. The chat does not show it. The note is in
+memory only: a restart before the next prompt loses it, and the interrupted request does not run again.
+Before this change, the stop queued a message for the target. `INTERRUPT_NOTICE_END` in `mailbox-store.ts`
+still finds the messages that an older version stored.
 
 An agent can start a side thread in a teammate: `openbot.send_message` with `newThreadTitle` and one
 recipient (#7559). `AgentTasks.startForTeammate` creates the thread in the recipient's task list, with the

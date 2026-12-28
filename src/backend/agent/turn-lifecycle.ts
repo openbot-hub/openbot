@@ -107,7 +107,13 @@ import type { ConversationRuntime } from "./conversation-runtime";
 import type { StoppedMediaJob, StoppedMediaNotMade } from "./credit-media-tools";
 import { type AcknowledgedRequest, HANDOFF_START, isPastedTextFile } from "./delivery-content";
 import type { DeltaBuffer } from "./delta-buffer";
-import { type OpenBotStop, openBotStopNote, type StopNote, stoppedMediaNote } from "./developer-instructions";
+import {
+  type AgentStop,
+  type OpenBotStop,
+  openBotStopNote,
+  type StopNote,
+  stoppedMediaNote,
+} from "./developer-instructions";
 import type { FailureContext, FailureSignal } from "./failure-signal";
 import {
   completedFormLine,
@@ -1159,6 +1165,18 @@ export class TurnLifecycle {
     );
   }
 
+  selfStartedOrigins(turnId: string): readonly string[] | null {
+    const running = this.#runningTurns.get(turnId);
+    if (!running || !this.selfStartedTurn(turnId)) return null;
+    const recorded = this.#selfStartedOrigins.get(turnId)?.origins ?? [];
+    const origins = new Set([...running.reports.values(), ...running.continues, ...recorded]);
+    for (const origin of origins) {
+      if (origins.size >= REQUEST_SEARCH_TURN_LIMIT) break;
+      for (const earlier of this.#selfStartedOrigins.get(origin)?.origins ?? []) origins.add(earlier);
+    }
+    return [...origins];
+  }
+
   hasThreadBackgroundWork(agentId: string, threadId: string): boolean {
     const matches = (id: string) => this.#conversation.publicThreadId(agentId, id) === threadId;
     for (const [id, work] of this.#waitingThreads) if (work.agentId === agentId && matches(id)) return true;
@@ -1208,12 +1226,12 @@ export class TurnLifecycle {
     return [...threads];
   }
 
-  markAgentStop(turnId: string): void {
-    this.#openBotStops.set(turnId, "agent");
+  markAgentStop(turnId: string, stop: AgentStop): void {
+    this.#openBotStops.set(turnId, stop);
   }
 
   isStoppedByAgent(turnId: string): boolean {
-    return this.#openBotStops.get(turnId) === "agent";
+    return typeof this.#openBotStops.get(turnId) === "object";
   }
 
   forgetOpenBotStop(turnId: string): void {
@@ -1502,6 +1520,10 @@ export class TurnLifecycle {
 
   turnSession(turnId: string): string | undefined {
     return this.#runningTurns.get(turnId)?.threadId;
+  }
+
+  runsTurnsOf(client: AgentClient): boolean {
+    return [...this.#runningTurns.values()].some((turn) => turn.client === client);
   }
 
   turnClient(turnId: string): AgentClient | undefined {
@@ -7226,6 +7248,8 @@ export class TurnLifecycle {
     this.#releaseQuietAnswers(turnId);
     const running = this.#runningTurns.get(turnId);
     const runningThreadId = running?.threadId ?? threadId;
+    const stoppedSession = running?.threadId ?? this.#store.activeProviderSession(agentId)?.externalSessionId;
+    if (stoppedSession && this.isStoppedByAgent(turnId)) this.#keepStopNote(agentId, stoppedSession, turnId, terminal);
     if (running) this.#keepTurnTiming(turnId, running);
     this.#showKeptSafetyBlock(agentId, runningThreadId, turnId);
     this.#runningTurns.delete(turnId);

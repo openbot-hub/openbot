@@ -169,7 +169,7 @@ import {
   type TeammateRequestSender,
 } from "../mailbox-store";
 import type { McpOperationError } from "../mcp-effects";
-import { agentMcpServers, codexDeferredMcpServers, openCodeMcpServers } from "../mcp-provider-shapes";
+import { agentMcpServers, openCodeMcpServers, searchableMcpServers } from "../mcp-provider-shapes";
 import { type MessagingThreads, PLATFORM_NAMES } from "../messaging/messaging-threads";
 import { isMessagingOutboundCall } from "../messaging/messaging-tools";
 import {
@@ -302,6 +302,7 @@ import { type AgentDashboard, dashboardToolSchema, runDashboardTool } from "./da
 import { dataToolErrorMessage, handleDataTool, isDataTool } from "./data-tools";
 import { handleDeleteAgentTool } from "./delete-agent-tool";
 import { callMessageId, type QueuedWait, visualReplyFileName } from "./delivery-content";
+import type { AgentStop } from "./developer-instructions";
 import { READ_DOCUMENT_MAX_FILE_BYTES, readDocumentToolSchema, readPdfText } from "./document-reader";
 import type { DrainScheduler } from "./drain-scheduler";
 import {
@@ -461,6 +462,7 @@ import {
   deferredCallArgumentsError,
   deferredNullValueError,
   discoverTools,
+  GROK_DEFERRED_MCP_NOTE,
   givesBrowserSchemas,
   mayNameMcpTool,
   namesInSearch,
@@ -796,7 +798,12 @@ export interface OpenBotToolRouterHooks {
   redactModelText(text: string): string;
   workingAgentIds(): ReadonlySet<string>;
   isDeleting(agentId: string): boolean;
-  interrupt(agentId: string, turnId: string, mayStop: () => boolean): Effect.Effect<boolean, ToolOperationFailed>;
+  interrupt(
+    agentId: string,
+    turnId: string,
+    mayStop: () => boolean,
+    stop: AgentStop,
+  ): Effect.Effect<boolean, ToolOperationFailed>;
   turnActivity(agentId: string, turnId: string | null): { startedAt: number | null; lastEventAt: number | null };
   storedActivity(): ReadonlyMap<string, number>;
   turnStoppedByAgent(turnId: string): boolean;
@@ -1171,7 +1178,7 @@ export class OpenBotToolRouter {
       drain: options.drain,
       hooks: {
         listAgents: () => withoutWorkflowBuilder(options.hooks.listAgents()),
-        interrupt: (agentId, turnId, mayStop) => options.hooks.interrupt(agentId, turnId, mayStop),
+        interrupt: (agentId, turnId, mayStop, stop) => options.hooks.interrupt(agentId, turnId, mayStop, stop),
       },
     });
   }
@@ -1791,8 +1798,9 @@ export class OpenBotToolRouter {
       const agentId = this.#conversation.agentForThread(threadId);
       return agentId && this.#mcpServers.forAgent(agentId).length > 0 ? ANTIGRAVITY_DEFERRED_MCP_NOTE : null;
     }
-    if (client.provider !== "codex") return null;
-    return codexDeferredMcpServers(this.#mcpServers.list()).length > 0 ? CODEX_DEFERRED_MCP_NOTE : null;
+    if (client.provider !== "codex" && client.provider !== "grok") return null;
+    if (searchableMcpServers(this.#mcpServers.list()).length === 0) return null;
+    return client.provider === "grok" ? GROK_DEFERRED_MCP_NOTE : CODEX_DEFERRED_MCP_NOTE;
   }
 
   #mcpServerOffForAgent(params: DynamicToolCallParams): OpenBotToolResponse | null {
@@ -3651,12 +3659,7 @@ export class OpenBotToolRouter {
       );
     }
 
-    if (params.tool === "interrupt_agent")
-      return yield* this.#interruptTool.handle(
-        params,
-        senderAgentId,
-        this.#memberRequesters(senderAgentId, params.turnId),
-      );
+    if (params.tool === "interrupt_agent") return yield* this.#interruptTool.handle(params, senderAgentId);
 
     if (params.tool === "read_agent") {
       const args = readAgentToolSchema.parse(params.arguments ?? {});
