@@ -319,7 +319,6 @@ import { handleExternalMemoryTool } from "./external-memory";
 import { deliveryObservations } from "./feedback-observations";
 import type { FeedbackWithdrawal } from "./feedback-withdrawal";
 import type { GameBuildHost } from "./game-build";
-import { BUILD_GAME_TOOL, buildGame } from "./game-build-tool";
 import { type GamePlaytestHost, PLAYTEST_GAME_TOOL, playtestGame } from "./game-playtest";
 import { HistoryTools, historyCursorThread, isHistoryBrowse, MAIN_CHAT_TASK_ID } from "./history-tools";
 import type { HostedSiteCoordinator } from "./hosted-site-coordinator";
@@ -3295,17 +3294,6 @@ export class OpenBotToolRouter {
         params.arguments,
         (text) => this.#hooks.redactMcp(text),
       );
-    }
-
-    if (params.tool === BUILD_GAME_TOOL.name) {
-      if (
-        channelId ||
-        this.#messaging.store.linkForThread(executionThreadId) ||
-        !this.#studioWorkForPerson(senderAgentId, params.turnId, executionThreadId)
-      )
-        return openBotToolFailure("Only a person's request in App Studio can build the app.");
-      const agent = this.#conversation.requireKnownAgent(senderAgentId);
-      return yield* buildGame(this.#gameBuild, agent, (text) => this.#hooks.redactMcp(text));
     }
 
     if (params.tool === STUDIO_VISITOR_DATA_TOOL.name) {
