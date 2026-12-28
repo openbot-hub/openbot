@@ -3439,8 +3439,8 @@ Two holds move an agent:
   or "quota pool exhausted") as `usage_limit`, also when it has `RESOURCE_EXHAUSTED`. The agent then goes back
   only with proof, and started work continues on the backup in "Ask before switching" too. A plain
   `RESOURCE_EXHAUSTED` stays `rate_limit`, because Google also sends it for a short limit (#18999).
-- A rate limit, or a usage limit that is not a plan limit, while each backup is held waits on a usage-limit
-  hold with the `backupWait` mark. The
+- A rate limit, or a Gemini usage limit that is not a plan limit, while each backup is held waits on a
+  usage-limit hold with the `backupWait` mark. The
   switch away from it has the same two notes and shows the provider's error in the toast. Its return is
   marked `cause: "backup-wait"`: the agent goes back with the same proof as after a usage limit, because
   the provider can also use a rate limit error for a spent quota.

@@ -4787,7 +4787,8 @@ export class TurnLifecycle {
               isPlanLimitDiagnostic(message)));
         if (
           notification.method === "error" &&
-          (causeCode === "rate_limit" || (causeCode === "usage_limit" && !usageLimitError)) &&
+          (causeCode === "rate_limit" ||
+            (source.provider === "antigravity" && causeCode === "usage_limit" && !usageLimitError)) &&
           agentId &&
           errorTurnId !== null &&
           this.#runningTurns.has(errorTurnId) &&
