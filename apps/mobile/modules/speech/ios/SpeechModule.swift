@@ -1035,6 +1035,16 @@ private final class CuePlayer {
       }
     }
   }
+
+  func whenFinished(_ action: @escaping () -> Void) {
+    queue.async { [self] in
+      guard let remaining = players.filter(\.isPlaying).map({ $0.duration - $0.currentTime }).max() else {
+        action()
+        return
+      }
+      queue.asyncAfter(deadline: .now() + max(remaining, 0.05)) { [self] in whenFinished(action) }
+    }
+  }
 }
 
 private final class SpeechPlayer {
@@ -1112,6 +1122,13 @@ private final class SpeechPlayer {
     scheduled.removeAll()
     paused = false
     node.stop()
+  }
+
+  func stopIdleEngine() {
+    guard engine === ownEngine, scheduled.isEmpty, ownEngine.isRunning else { return }
+    node.stop()
+    ownEngine.stop()
+    voiceAudioLog.notice("Reply player engine stopped")
   }
 
   func leave(_ shared: AVAudioEngine) {
@@ -1769,6 +1786,16 @@ public class SpeechModule: Module {
       self.lock.unlock()
       let player = self.player
       player.queue.async { player.stop() }
+    }
+
+    AsyncFunction("stopIdlePlayback") { (promise: Promise) in
+      let player = self.player
+      self.cuePlayer.whenFinished {
+        player.queue.async {
+          player.stopIdleEngine()
+          promise.resolve(nil)
+        }
+      }
     }
 
     OnDestroy {

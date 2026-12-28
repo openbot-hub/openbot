@@ -25,6 +25,7 @@ declare class SpeechModule extends NativeModule<SpeechEvents> {
   speakerEmbedding(pcm: Uint8Array): Promise<number[]>;
   setVoiceProfile(embedding: number[] | null, threshold: number): void;
   stop(): void;
+  stopIdlePlayback?(): Promise<void>;
   setSpeed(speed: number): void;
   loadRecognizer(directory: string, threads: number): Promise<void>;
   loadQwenRecognizer(directory: string, threads: number): Promise<void>;

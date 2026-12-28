@@ -854,7 +854,8 @@ It logs in to Azure, then signs a throwaway executable once immediately and once
 the delay between login and signing in a release build. It uploads and publishes nothing. Run it once
 after a change to the Azure setup or to `electron-builder.windows-signing.yml`, before the next tag.
 
-Installed OpenBot builds check for updates shortly after launch and roughly every hour (60 minutes ±25%). A new version
+Installed OpenBot builds check for updates shortly after launch and roughly every hour (60 minutes ±25%). After a
+failed check, a build checks one more time after 2 to 4 minutes, unless GitHub answered with HTTP 429. A new version
 goes to a part of the installs first (see [Staged rollout](#staged-rollout)). New versions
 download automatically while **Automatically download updates** is on, which is the default and is
 persisted per user in `openbot-update-preference-v1.json`; with the setting off, a download starts

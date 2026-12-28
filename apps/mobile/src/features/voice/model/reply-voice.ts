@@ -16,6 +16,7 @@ import { phoneLanguages } from "@/shared/lib/phone-languages";
 import { currentText } from "@/shared/lib/text";
 import { ELEVENLABS_SAMPLE_RATE, ElevenLabsError, elevenLabsSpeech } from "./elevenlabs";
 import { pcmChunks } from "./pcm-stream";
+import { registerPhoneAudioUse, returnPhoneAudioSoon } from "./phone-audio";
 import { speechNative } from "./speech-native";
 import { supertonicModel, useSupertonicModel } from "./supertonic-model";
 import { useVoiceServer, VoiceServerError, voiceServerSpeech } from "./voice-server";
@@ -132,6 +133,7 @@ let replaceActive: (() => void) | null = null;
 export function replyReadingActive(): boolean {
   return replaceActive !== null;
 }
+registerPhoneAudioUse(replyReadingActive);
 
 export function stopActiveReading(): void {
   speechNative?.stop();
@@ -183,7 +185,10 @@ export function streamReply(
   const close = (): boolean => {
     if (ended) return false;
     ended = true;
-    if (replaceActive === replace) replaceActive = null;
+    if (replaceActive === replace) {
+      replaceActive = null;
+      returnPhoneAudioSoon();
+    }
     listeners.delete(listener);
     abort.abort();
     wake?.();

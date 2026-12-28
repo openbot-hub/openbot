@@ -11,6 +11,7 @@ import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import { AUTOMATIC_DICTATION_LANGUAGE, useDictationLanguage } from "@/features/settings/model/dictation-language";
 import { ElevenLabsError, scribeToken } from "@/features/voice/model/elevenlabs";
 import { GroqError, transcribeWithGroq } from "@/features/voice/model/groq";
+import { returnPhoneAudioSoon } from "@/features/voice/model/phone-audio";
 import { type LocalRecognition, loadLocalRecognizer } from "@/features/voice/model/recognition-models";
 import { type ScribeFailure, ScribeRealtimeSession } from "@/features/voice/model/scribe-realtime";
 import { speechNative } from "@/features/voice/model/speech-native";
@@ -265,7 +266,10 @@ export function useModelDictation({
       const empty = complete && current !== null && current.listeningAt !== null && !current.spoken.trim();
       const end: DictationEnd = !complete ? "incomplete" : empty ? "empty" : "complete";
       if (current) trackTurn(current, captureTranscription(current.engine));
-      if (owner === id) owner = null;
+      if (owner === id) {
+        owner = null;
+        returnPhoneAudioSoon();
+      }
       session.current = null;
       if (stopTimer.current) clearTimeout(stopTimer.current);
       stopTimer.current = null;
@@ -667,6 +671,7 @@ export function useModelDictation({
       if (owner !== id) return;
       if (session.current) cancelNative(session.current);
       owner = null;
+      returnPhoneAudioSoon();
       if (stopTimer.current) clearTimeout(stopTimer.current);
     },
     [cancelNative, id],

@@ -106,7 +106,7 @@ import {
   outboxTargetKey,
 } from "../model/outbox";
 import type { OutboxDraft, OutboxStore } from "../model/outbox-store";
-import { queueReceiptMessages, queueRowsWithHeldEdit } from "../model/queue-edit-draft";
+import { awaitsSteerAnswer, queueReceiptMessages, queueRowsWithHeldEdit } from "../model/queue-edit-draft";
 import { retainConfirmedAttachments } from "../model/upload-chat-attachments";
 import { voiceAccent, voicePalette } from "../model/voice-palette";
 import { rememberImageDimensions } from "./attachment-preview";
@@ -455,10 +455,11 @@ export function ChatView({
     return sentToQueue ? { message: outboxRow(outbox, sentToQueue), progress: 0, total: 0, cancel: () => {} } : null;
   }, [sentToQueue, sendingToQueue, sendingMessage, sendingUpload?.completed, outbox]);
   const queued = queue?.queued;
+  const steering = queue?.steering;
   const heldQueueEdit = queue?.edit?.delivery ?? null;
   const queueRows = useMemo(
-    () => (queued ? queueRowsWithHeldEdit(queued, heldQueueEdit) : []),
-    [queued, heldQueueEdit],
+    () => (queued && steering ? queueRowsWithHeldEdit(queued, heldQueueEdit, steering) : []),
+    [queued, heldQueueEdit, steering],
   );
   const queueCount = queueRows.length + (queuePending ? 1 : 0);
   usePublishedQueuedChat(queue?.chatId ?? `${target.serverId}:${target.id}`, queue ?? null, queuePending);
@@ -551,7 +552,11 @@ export function ChatView({
     () =>
       new Set(
         queue?.deliveries
-          .filter((item) => (item.status === "queued" || item.status === "cancelled") && item.sender.kind !== "routine")
+          .filter(
+            (item) =>
+              awaitsSteerAnswer(item) ||
+              ((item.status === "queued" || item.status === "cancelled") && item.sender.kind !== "routine"),
+          )
           .map((item) => item.id) ?? [],
       ),
     [queue?.deliveries],
