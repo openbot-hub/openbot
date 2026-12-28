@@ -8568,9 +8568,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* this.#startStoppedClientToCompact(this.#agentOnThread(input.agentId, threadId));
     const externalThreadId = yield* lifecycleStep("compact task context", () => {
       const { agentId, threadId, externalSessionId } = this.#taskSessionToCompact(input);
+      this.#conversation.bindThread(externalSessionId, agentId, threadId);
       if (!this.#compaction.reserve(agentId, externalSessionId, true))
         throw new ContextCompactRefusedError(sourceText("error.agent.compactContextUnavailable"));
-      this.#conversation.bindThread(externalSessionId, agentId, threadId);
       return externalSessionId;
     });
     yield* this.#compaction.request(input.agentId, externalThreadId);

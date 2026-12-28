@@ -186,20 +186,12 @@ await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
-const accounts = new ProviderAccountStore(
-  join(userData, "openbot-provider-accounts-v1.json"),
-  join(root, "provider-accounts"),
-);
-await runCauseEffect(accounts.load());
-const agentAccount = await runCauseEffect(accounts.create("codex"));
-const threadAccount = await runCauseEffect(accounts.create("codex"));
 let compactionSize: number | null = null;
 const agents = new AgentService({
   store,
   mailbox,
   browser,
   preferredProvider: "codex",
-  providerAccounts: accounts,
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
   contextCompactionTimeoutMs: COMPACTION_TIMEOUT_MS,
   contextCompactionSize: () => compactionSize,
@@ -221,6 +213,86 @@ agents.on("event", (event: AgentEvent) => {
   recordCompaction(event);
   if (event.type === "error") errors.push({ code: event.code, ...(event.agentId ? { agentId: event.agentId } : {}) });
 });
+
+async function compactOnThreadAccount() {
+  const data = join(root, "two-accounts");
+  const accounts = new ProviderAccountStore(
+    join(data, "openbot-provider-accounts-v1.json"),
+    join(root, "provider-accounts"),
+  );
+  await runCauseEffect(accounts.load());
+  const agentAccount = await runCauseEffect(accounts.create("codex"));
+  const threadAccount = await runCauseEffect(accounts.create("codex"));
+  assert.ok(agentAccount && threadAccount, "The Codex accounts were not created.");
+  const threadHome = accounts.home(threadAccount);
+  const ownDatabase = new OpenBotDatabase(data);
+  const lost: string[] = [];
+  const start = async () => {
+    const ownStore = new AgentStore(data, home, ownDatabase);
+    const service = new AgentService({
+      store: ownStore,
+      mailbox: new MailboxStore(data, ownStore.sharedRoot, ownDatabase),
+      browser,
+      preferredProvider: "codex",
+      providerAccounts: accounts,
+      offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+    });
+    service.on("event", (event: AgentEvent) => {
+      if (event.type === "error") lost.push(event.code);
+    });
+    await runCauseEffect(service.initialize());
+    return service;
+  };
+  const compactions = () => protocol().filter((line) => line.method === "thread/compact/start");
+  const compact = async (service: Awaited<ReturnType<typeof start>>, agentId: string, taskId: string) => {
+    const before = compactions().length;
+    const refusal = await runCauseEffect(service.compactTaskContext({ agentId, taskId })).then(
+      () => null,
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+    if (refusal === null) await waitFor("the compaction of the thread", () => compactions().length > before);
+    return { refusal, onThreadAccount: compactions().length > before && compactions().at(-1)?.home === threadHome };
+  };
+  let service = await start();
+  try {
+    const agent = await runCauseEffect(
+      service.createAgent({
+        name: "Two accounts",
+        description: "Compacts a thread on another account.",
+        avatarSeed: "two-accounts",
+        avatarHue: null,
+        initialMessage: "First message.",
+      }),
+    );
+    await waitFor("the first turn of the agent", () => isIdle(service, agent.id));
+    await runCauseEffect(service.updateAgent({ agentId: agent.id, providerAccountId: agentAccount.id }));
+    const { provider, model } = service.listAgents().find((listed) => listed.id === agent.id) ?? agent;
+    const side = await runCauseEffect(
+      service.startTask({
+        agentId: agent.id,
+        text: "Work on the other account.",
+        model: { provider, model, providerAccountId: threadAccount.id },
+      }),
+    );
+    await waitFor("the thread to end its turn", () =>
+      service.listTasks(agent.id).tasks.some((task) => task.id === side.id && task.outcome === "completed"),
+    );
+    const threadProcess = protocol().findLast((line) => line.method === "turn/start" && line.home === threadHome)?.pid;
+    assert.ok(threadProcess, "two accounts: the thread did not run on its account");
+    process.kill(threadProcess, "SIGKILL");
+    await waitFor("the end of that process", () => lost.includes("codex_exited"));
+    await runCauseEffect(service.sendMessage({ agentId: agent.id, text: "Main chat on the agent's account." }));
+    await waitFor("the main chat to end its turn", () => isIdle(service, agent.id));
+    const stoppedProcess = await compact(service, agent.id, side.id);
+    await runCauseEffect(service.stop());
+    service = await start();
+    const afterRestart = await compact(service, agent.id, side.id);
+    return { stoppedProcess, afterRestart };
+  } finally {
+    await runCauseEffect(service.stop()).catch(() => {});
+    ownDatabase.close();
+  }
+}
 
 try {
   await runCauseEffect(agents.initialize());
@@ -692,52 +764,16 @@ try {
     "channel compaction: the clients cannot see when the compaction of the retry warning ends",
   );
 
-  assert.ok(agentAccount && threadAccount, "The Codex accounts were not created.");
   await writeFile(controlPath, JSON.stringify({ compactionMs: 200, ignoreInterrupt: false, usedTokens: 1_000 }));
-  const twoAccountAgent = await runCauseEffect(
-    agents.createAgent({
-      name: "Two accounts",
-      description: "Compacts a thread on another account.",
-      avatarSeed: "two-accounts",
-      avatarHue: null,
-      initialMessage: "First message.",
-    }),
-  );
-  await waitFor("the first turn of the agent", () => isIdle(agents, twoAccountAgent.id));
-  await runCauseEffect(agents.updateAgent({ agentId: twoAccountAgent.id, providerAccountId: agentAccount.id }));
-  const { provider, model } = agents.listAgents().find((agent) => agent.id === twoAccountAgent.id) ?? twoAccountAgent;
-  const side = await runCauseEffect(
-    agents.startTask({
-      agentId: twoAccountAgent.id,
-      text: "Work on the other account.",
-      model: { provider, model, providerAccountId: threadAccount.id },
-    }),
-  );
-  const sideTask = () => agents.listTasks(twoAccountAgent.id).tasks.find((task) => task.id === side.id);
-  await waitFor("the thread to end its turn", () => sideTask()?.outcome === "completed");
-  const threadHome = accounts.home(threadAccount);
-  const threadProcess = protocol().findLast((line) => line.method === "turn/start" && line.home === threadHome)?.pid;
-  assert.ok(threadProcess, "two accounts: the thread did not run on its account");
-  process.kill(threadProcess, "SIGKILL");
-  await waitFor("the end of that process", () => errors.some((entry) => entry.agentId === twoAccountAgent.id));
-  await runCauseEffect(agents.sendMessage({ agentId: twoAccountAgent.id, text: "Main chat on the agent's account." }));
-  await waitFor("the main chat to end its turn", () => isIdle(agents, twoAccountAgent.id));
-  const refusal = await runCauseEffect(
-    agents.compactTaskContext({ agentId: twoAccountAgent.id, taskId: side.id }),
-  ).then(
-    () => null,
-    (error: unknown) => (error instanceof Error ? error.message : String(error)),
-  );
-  const compactedOn = await waitFor(
-    "the compaction of the thread",
-    () => protocol().findLast((line) => line.method === "thread/compact/start")?.home,
-  );
-  const twoAccounts = { refusal, onThreadAccount: compactedOn === threadHome };
+  const twoAccounts = await compactOnThreadAccount();
   Object.assign(report, { twoAccounts });
   assert.deepEqual(
     twoAccounts,
-    { refusal: null, onThreadAccount: true },
-    "two accounts: a thread on a stopped account does not compact on that account",
+    {
+      stoppedProcess: { refusal: null, onThreadAccount: true },
+      afterRestart: { refusal: null, onThreadAccount: true },
+    },
+    "two accounts: a thread does not compact on its own account",
   );
 
   await writeFile(controlPath, JSON.stringify({ compactionMs: 200, ignoreInterrupt: false, usageOnStop: true }));
