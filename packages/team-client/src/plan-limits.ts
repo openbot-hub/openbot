@@ -3,6 +3,7 @@ import {
   type AccountUsageGroup,
   type AccountUsageLimit,
   type AccountUsageMoney,
+  type AccountUsageReadFailedCause,
   type AccountUsageWindow,
   type AgentProviderId,
   accountUsageCoversModel,
@@ -15,6 +16,7 @@ import {
   isAccountUsage,
   isAgentProvider,
   keepUsageCredits,
+  type ProviderAccountStatus,
   type UsageCredits,
   usageQuotaForModel,
   withUsageCredits,
@@ -23,6 +25,7 @@ import { decodeRecord } from "@openbot/contracts/ipc-decoding";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { MEMBER_ACCOUNT_USAGE_ROUTES } from "@openbot/contracts/team-protocol/member-account-usage-v1";
 import { USAGE_CREDITS_ROUTES } from "@openbot/contracts/team-protocol/usage-credits-v1";
+import { sourceTextValues } from "@openbot/i18n/source";
 import { Effect, Schema } from "effect";
 import { listProviderAccounts, providerAccountUsage } from "./team-admin-requests";
 import type { TeamApiRequest } from "./team-api-requests";
@@ -50,6 +53,12 @@ export interface PlanLimitListedWindow extends PlanLimitWindow {
 
 export type PlanLimitUnavailable = "readFailed" | "noReading";
 
+export const USAGE_READ_FAILED_CAUSE_TEXT = {
+  connection: "status.provider.usageNoConnection",
+  rateLimited: "status.provider.usageRateLimited",
+  refused: "status.provider.usageRefused",
+} as const satisfies Record<AccountUsageReadFailedCause, string>;
+
 export interface PlanLimitRow {
   provider: AgentProviderId;
   accountId: string | null;
@@ -59,6 +68,7 @@ export interface PlanLimitRow {
   remainingPercent: number;
   tone: PlanLimitTone;
   unavailable: PlanLimitUnavailable | null;
+  readFailedCause: AccountUsageReadFailedCause | null;
 }
 
 export interface PlanLimits {
@@ -175,6 +185,7 @@ export function planLimitRows(usage: AccountUsage | null | undefined): PlanLimit
       remainingPercent,
       tone: usageTone(remainingPercent),
       unavailable,
+      readFailedCause: (unavailable && limit.readFailedCause) ?? null,
     });
   }
   return rows.sort(
@@ -191,6 +202,23 @@ export function withSignInUsage(current: AccountUsage | null | undefined, signIn
       ...(current?.limits ?? []).filter((limit) => limit.accountId !== undefined),
     ],
   };
+}
+
+export function sharedLoginAccountId(
+  accounts: readonly Pick<ProviderAccountStatus, "id" | "label" | "email" | "state" | "message">[] | null | undefined,
+): string | null {
+  const own = accounts?.find((account) => account.id === DEFAULT_PROVIDER_ACCOUNT_ID);
+  const name = own?.message ? sourceTextValues(own.message, "status.provider.codexAccountShared")?.account : undefined;
+  if (!own?.email || name === undefined) return null;
+  const email = own.email.toLowerCase();
+  const shared = accounts?.find(
+    (account, index) =>
+      account !== own &&
+      account.state === "connected" &&
+      account.email?.toLowerCase() === email &&
+      (account.label === name || `#${index + 1}` === name),
+  );
+  return shared?.id ?? null;
 }
 
 export function usageLimitAccounts(usage: AccountUsage | null | undefined): HostProviderAccounts["providers"] {
@@ -222,12 +250,15 @@ export function withUsageEvent(current: AccountUsage | null | undefined, event: 
       usageLimitKey(limit),
       keepUsageCredits(
         kept,
-        accountUsageHasReading(limit) || limit.readFailedReason || !kept
+        accountUsageHasReading(limit) || limit.readFailedReason || !kept || kept.readFailed
           ? limit
           : {
               ...withoutReadFailed(limit),
               primary: kept.primary,
               secondary: kept.secondary,
+              ...(kept.tertiary ? { tertiary: kept.tertiary } : {}),
+              ...(kept.groups ? { groups: kept.groups } : {}),
+              ...(kept.modelWindows ? { modelWindows: kept.modelWindows } : {}),
               ...(kept.money ? { money: kept.money } : {}),
             },
       ),
@@ -236,7 +267,11 @@ export function withUsageEvent(current: AccountUsage | null | undefined, event: 
   return { limits: [...limits.values()] };
 }
 
-function withoutReadFailed({ readFailed: _readFailed, ...limit }: AccountUsageLimit): AccountUsageLimit {
+function withoutReadFailed({
+  readFailed: _readFailed,
+  readFailedCause: _readFailedCause,
+  ...limit
+}: AccountUsageLimit): AccountUsageLimit {
   return limit;
 }
 

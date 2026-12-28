@@ -71,6 +71,7 @@ export const messages = {
   "workflow.node.stop": "Detener",
   "workflow.node.retry": "Reintentar",
   "workflow.node.failed": "Fallido",
+  "workflow.node.failedAttempt": "Fallido · intento {attempt}",
   "workflow.node.runTime": "{seconds} s",
   "workflow.node.name": "Nombre del paso",
   "workflow.node.stepsDone": { one: "{count} paso hecho", other: "{count} pasos hechos" },
@@ -689,6 +690,7 @@ export const messages = {
   "workflow.runs.cancelConfirm": "Cancelar",
   "workflow.runs.stopRun": "Detener {item}",
   "workflow.runs.retryRun": "Reintentar {item}",
+  "workflow.runs.retriedAt": "Reintentado · {time}",
   "workflow.runs.removeQueued": "Quitar {item}",
   "workflow.runs.next": "Siguiente",
   "workflow.runs.stopped": "Detenida",
@@ -801,7 +803,9 @@ export const messages = {
   "workflow.builder.change.linked": "Conectado",
   "workflow.page.failed": "OpenBot no pudo hacerlo. Inténtalo de nuevo.",
   "workflow.page.needsNewerApp":
-    "Este flujo de trabajo tiene pasos de una versión más reciente de OpenBot. Actualiza OpenBot para cambiarlo.",
+    "Este flujo de trabajo tiene pasos de una versión más reciente de OpenBot. Actualiza la app OpenBot en este equipo para cambiarlo.",
+  "workflow.page.needsReload":
+    "Este flujo de trabajo tiene pasos de una versión más reciente de OpenBot. Recarga esta página para cambiarlo.",
   "workflow.page.manageOnly":
     "Para cambiar este flujo de trabajo, necesitas acceso de gestión a cada uno de sus agentes.",
 } as const satisfies PartialTranslation<typeof source>;

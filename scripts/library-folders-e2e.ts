@@ -1,14 +1,16 @@
-import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { AGENT_PROVIDERS, LIBRARY_FOLDER_LIMITS, libraryFolderPath, STORAGE_LIMITS } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { z } from "zod";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { makePass } from "./e2e-report";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser } from "./provider-fakes/host";
+import { waitFor, waitForIdle } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/library-folders-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-library-folders-"));
@@ -35,55 +37,22 @@ type WorkflowFileOwner = import("../src/backend/workflows/workflow-file-owners")
 const CALL_MARK = "LIBRARY-CALL";
 const PERSON = { id: "local", name: "Alex" };
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync } = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.160.1\\n");
-  process.exit(0);
-}
-const LOG = ${JSON.stringify(fakeLog)};
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
-const waiting = new Map();
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const log = (entry) => appendFileSync(LOG, JSON.stringify(entry) + "\\n");
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const finish = (threadId, turnId) => {
-  const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-  write({ method: "item/completed", params: { threadId, turnId, item } });
-  write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
-};
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+const FAKE_CODEX = fakeCodexProgram({
+  logPath: fakeLog,
+  callMark: CALL_MARK,
+  setup: `
+const repeats = new Map();
+const sendCall = (id, call) => {
+  waiting.set(id, call.params);
+  write({ id, ...call });
+};`,
+  cases: `
     case "turn/start": {
-      const turnId = "turn-" + (++turns);
-      const text = (params.input || []).map((item) => item.text || "").join("\\n");
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
-      const calls = text.includes(${JSON.stringify(CALL_MARK)}) ? [...text.matchAll(/<<ARGS([\\s\\S]*?)ARGS>>/g)] : [];
-      const match = calls.at(-1);
-      if (!match) return setTimeout(() => finish(params.threadId, turnId), 20);
+      const turnId = startTurn(message);
+      const marked = markedCall(inputText(message));
+      if (!marked) return setTimeout(() => finish(params.threadId, turnId), 20);
       const id = "tool-" + turnId;
-      const { __tool, __direct, __twice, ...args } = JSON.parse(match[1].replace(/\\\\"/g, '"'));
+      const { __tool, __direct, __twice, ...args } = marked;
       const call = {
         method: "item/tool/call",
         params: {
@@ -95,42 +64,17 @@ const answer = (message) => {
           arguments: __direct ? args : { name: "openbot." + __tool, arguments: args },
         },
       };
-      waiting.set(id, { threadId: params.threadId, turnId, again: __twice ? call : null });
-      return write({ id, ...call });
-    }
-    case "turn/interrupt": {
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-      else if (!message.method && waiting.has(message.id)) {
-        const turn = waiting.get(message.id);
-        waiting.delete(message.id);
-        log({ turnId: turn.turnId, result: message.result ?? null, error: message.error ?? null });
-        if (turn.again) {
-          const id = message.id + "-again";
-          waiting.set(id, { threadId: turn.threadId, turnId: turn.turnId, again: null });
-          write({ id, ...turn.again });
-        } else finish(turn.threadId, turn.turnId);
-      }
-    }
-    newline = buffer.indexOf("\\n");
-  }
+      if (__twice) repeats.set(id, call);
+      return sendCall(id, call);
+    }`,
+  onMessage: `
+    const repeat = message.method ? undefined : repeats.get(message.id);
+    if (repeat) {
+      log({ turnId: repeat.params.turnId, result: message.result ?? null, error: message.error ?? null });
+      sendCall(message.id + "-again", repeat);
+      continue;
+    }`,
 });
-`;
 
 interface LibraryToolArgs {
   paths?: string[];
@@ -155,54 +99,8 @@ const report: {
   error?: string;
 } = { calls: [], checks: [], storedFolders: [], passed: false };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
-function toolLogs(): ToolLog[] {
-  let text = "";
-  try {
-    text = readFileSync(fakeLog, "utf8");
-  } catch {
-    return [];
-  }
-  return completeLines(text)
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-}
-
-function pass(name: string, condition: boolean, detail?: string) {
-  report.checks.push({ name, passed: condition });
-  assert.ok(condition, detail ? `${name}: ${detail}` : name);
-}
+const toolLogs = () => readJsonLines<ToolLog>(fakeLog);
+const pass = makePass(report.checks);
 
 const attachedSchema = z.object({
   status: z.literal("attached"),
@@ -295,7 +193,7 @@ async function startHost(directory: string, withFolders: boolean) {
   const agents = new AgentService({
     store,
     mailbox,
-    browser,
+    browser: idleAgentBrowser,
     preferredProvider: "codex",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
     timezone: () => "UTC",
@@ -303,12 +201,7 @@ async function startHost(directory: string, withFolders: boolean) {
   });
   await runCauseEffect(agents.initialize());
 
-  const idle = (agentId: string) =>
-    waitFor("the chat turn to end", () =>
-      agents
-        .listQueue(agentId)
-        .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status)),
-    );
+  const idle = (agentId: string) => waitForIdle(agents, agentId);
 
   return {
     agents,
@@ -1127,6 +1020,58 @@ try {
     }),
   );
 
+  const latest = await runCauseEffect(
+    crowded.mailbox.storeGeneratedAttachment({
+      bytes: new TextEncoder().encode("n\n"),
+      name: "latest.txt",
+      mimeType: "text/plain",
+      ownerAgentId: keeper.id,
+    }),
+  );
+  crowded.storage.invalidate();
+  const readCrowded = async (filesOnly: boolean, visible?: (file: { id: string }) => boolean) =>
+    runCauseEffect(crowded.storage.usage({ scope: "host", ...(filesOnly ? { filesOnly } : {}) }, visible));
+  const crowdedStorage = await readCrowded(false);
+  const crowdedLibrary = await readCrowded(true);
+  const placedIds = Object.keys(crowded.stored().placement);
+  const holds = (usage: typeof crowdedLibrary, id: string) => usage.files.some((file) => file.id === id);
+  pass(
+    "The Library list has the newest small file and the files in folders, also from the cached Storage scan, and says that it is cut",
+    holds(crowdedLibrary, latest.id) &&
+      placedIds.length > 0 &&
+      placedIds.every((id) => holds(crowdedLibrary, id)) &&
+      crowdedLibrary.files.length === STORAGE_LIMITS.files &&
+      crowdedLibrary.truncated,
+    JSON.stringify({ rows: crowdedLibrary.files.length, placed: placedIds.length, cut: crowdedLibrary.truncated }),
+  );
+  pass(
+    "The Storage list still leaves out the smallest file",
+    !holds(crowdedStorage, latest.id) && crowdedStorage.files.length === STORAGE_LIMITS.files,
+    JSON.stringify({ rows: crowdedStorage.files.length }),
+  );
+  const fewVisible = await readCrowded(true, (file) => file.id === latest.id || placedIds.includes(file.id));
+  pass(
+    "The Library list of a member that can see all of its files does not say that it is cut",
+    fewVisible.files.length === placedIds.length + 1 && !fewVisible.truncated,
+    JSON.stringify({ rows: fewVisible.files.length, cut: fewVisible.truncated }),
+  );
+  const unplaced = crowded.mailbox
+    .listStoredFiles()
+    .filter((file) => file.attachment.id !== latest.id && !placedIds.includes(file.attachment.id));
+  const extra = crowded.mailbox.listStoredFiles().length - STORAGE_LIMITS.files;
+  const gone = unplaced.slice(0, extra);
+  for (const file of gone) await rm(file.path);
+  crowded.storage.invalidate();
+  const withoutGone = await readCrowded(true);
+  pass(
+    "The Library list shows each file that is on the disk before the files that are gone, and does not say that it is cut",
+    extra > 0 &&
+      withoutGone.files.length === STORAGE_LIMITS.files &&
+      withoutGone.files.every((file) => file.status === "available") &&
+      !withoutGone.truncated,
+    JSON.stringify({ rows: withoutGone.files.length, gone: gone.length, cut: withoutGone.truncated }),
+  );
+
   const bare = await startHost(join(root, "user-data-bare"), false);
   hosts.push(bare);
   const solo = await bare.create("Solo");
@@ -1177,6 +1122,30 @@ try {
     const refused = await attachPath(`attach ${form}`, path);
     pass(`A Full access agent does not attach ${form}`, !refused.success, refused.text);
   }
+  const neighbor = await bare.create("Neighbor");
+  const neighborPath = join(neighbor.workspacePath, "solo.txt");
+  await writeFile(neighborPath, "neighbor\n");
+  const beforeMixed = bare.mailbox.listStoredFiles().length;
+  const [mixed] = await bare.call(
+    "attach a good file with refused files",
+    solo.id,
+    "attach_files_to_response",
+    { paths: [soloPath, neighborPath, join(bare.sharedRoot, "clip-link.txt")] },
+    { direct: true },
+  );
+  const mixedError = mixed ? refusalSchema.parse(JSON.parse(mixed.text)).error : "";
+  pass(
+    "One call with good and refused files attaches none and names each refused file with its reason",
+    mixed?.success === false &&
+      mixedError.startsWith(
+        'No file was attached. File 2 "solo.txt": the file is outside these folders. File 3 "clip-link.txt": the path is a symbolic link. The other files passed this check: attach them in a new call.',
+      ) &&
+      !mixedError.includes(root) &&
+      bare.mailbox.listStoredFiles().length === beforeMixed,
+    mixed?.text,
+  );
+  const good = await attachPath("attach the good file in a new call", soloPath);
+  pass("The good file of that call attaches in a new call", good.success, good.text);
   await runCauseEffect(bare.agents.updateAgent({ agentId: solo.id, access: "workspace" }));
   const confined = await attachPath("attach through a linked folder with Workspace only", linkedPath);
   pass(
@@ -1187,6 +1156,128 @@ try {
   await runCauseEffect(bare.agents.updateAgent({ agentId: solo.id, additionalFolders: [linkedTarget] }));
   const added = await attachPath("attach after the user added the real folder", linkedPath);
   pass("A Workspace only agent attaches the file after the user adds the real folder", added.success, added.text);
+
+  async function runEditedFileChecks() {
+    const copiesFolder = join(home, "OpenBot", "Opened");
+    const readStored = async (id: string) => {
+      const stored = await runCauseEffect(bare.mailbox.resolveAttachment(id));
+      return stored && (await readFile(stored.path, "utf8"));
+    };
+    const pathToOpen = (id: string) => runCauseEffect(bare.mailbox.attachmentPathToOpen(id));
+    const attachReport = async (agentId: string, workspace: string) => {
+      const path = join(workspace, "report.xlsx");
+      await writeFile(path, "original\n", { mode: 0o444 });
+      const [result] = await bare.call(
+        "attach a workbook",
+        agentId,
+        "attach_files_to_response",
+        { paths: [path] },
+        { direct: true },
+      );
+      await rm(path, { force: true });
+      return attachedSchema.parse(JSON.parse(result?.text ?? "")).attachments[0]?.id ?? "";
+    };
+    const saves: [string, (path: string) => Promise<void>][] = [
+      ["in place", (path) => writeFile(path, "edited\n")],
+      [
+        "as a new file with a rename",
+        async (path) => {
+          await writeFile(`${path}.tmp`, "edited\n");
+          await rename(`${path}.tmp`, path);
+        },
+      ],
+    ];
+    for (const [how, save] of saves) {
+      const id = await attachReport(solo.id, solo.workspacePath);
+      const [opened, openedTwice] = await Promise.all([pathToOpen(id), pathToOpen(id)]);
+      if (!opened) throw new Error("The workbook did not open.");
+      const before = await readFile(opened, "utf8");
+      await save(opened);
+      const reopened = await pathToOpen(id);
+      pass(
+        `A chat file saved ${how} in another app keeps its original and opens with the edits`,
+        opened === openedTwice &&
+          reopened === opened &&
+          basename(opened) === "report.xlsx" &&
+          before === "original\n" &&
+          (await readFile(opened, "utf8")) === "edited\n" &&
+          (await readStored(id)) === "original\n",
+        JSON.stringify({ opened, reopened }),
+      );
+      await runCauseEffect(bare.mailbox.deleteStoredFiles([id]));
+      pass(
+        `Deleting the chat file saved ${how} deletes its edited copy`,
+        !existsSync(opened) && (await pathToOpen(id)) === null,
+      );
+    }
+    const editor = await bare.create("Editor");
+    const kept = await pathToOpen(await attachReport(solo.id, solo.workspacePath));
+    const removed = await pathToOpen(await attachReport(editor.id, editor.workspacePath));
+    if (!kept || !removed) throw new Error("The workbooks did not open.");
+    await runCauseEffect(bare.agents.deleteAgent(editor.id));
+    pass(
+      "Deleting an agent deletes the edited copies of its files only",
+      !existsSync(removed) && existsSync(kept) && kept.startsWith(copiesFolder),
+      JSON.stringify({ removed, kept }),
+    );
+  }
+
+  await runEditedFileChecks();
+
+  const generatedFolder = join(bare.sharedRoot, "Transfers", "generated");
+  const movedFolder = join(root, "moved-generated");
+  const savedBeforeMove = unavailableResult?.attachments[0]?.id ?? "";
+  await cp(generatedFolder, movedFolder, { recursive: true });
+  await rm(generatedFolder, { recursive: true });
+  await symlink(movedFolder, generatedFolder, "junction");
+  const attachedAfterMove = await attachPath("attach with the generated folder on a different drive", soloPath);
+  const savedAfterMove = attachedAfterMove.success
+    ? (attachedSchema.parse(JSON.parse(attachedAfterMove.text)).attachments[0]?.id ?? "")
+    : "";
+  const openStored = (id: string) => runCauseEffect(bare.mailbox.resolveAttachment(id));
+  for (const [when, id] of [
+    ["before", savedBeforeMove],
+    ["after", savedAfterMove],
+  ] as const) {
+    const opened = await openStored(id);
+    pass(
+      `A file saved ${when} the generated folder became a link opens`,
+      opened !== null && (await readFile(opened.path, "utf8")) === "solo\n",
+      JSON.stringify({ id, opened }),
+    );
+  }
+  await writeFile(join(movedFolder, savedAfterMove, "solo.txt"), "evil\n");
+  const replaced = await openStored(savedAfterMove);
+  pass("A file behind the link with other contents of the same size does not open", replaced === null);
+
+  await rm(bare.sharedRoot, { recursive: true });
+  const outside = await attachPath("attach an outside file with no Shared folder", join(root, "private.txt"));
+  pass(
+    "With no Shared folder a file outside the permitted folders is still refused",
+    !outside.success && outside.text.includes("the file is outside these folders"),
+    outside.text,
+  );
+  const [withoutShared] = await bare.call(
+    "attach with no Shared folder",
+    solo.id,
+    "attach_files_to_response",
+    { paths: [soloPath, join(linkedTarget, "clip.txt")] },
+    { direct: true },
+  );
+  const savedWithoutShared = withoutShared?.success
+    ? attachedSchema.parse(JSON.parse(withoutShared.text)).attachments
+    : [];
+  const openedWithoutShared = await Promise.all(
+    savedWithoutShared.map(async ({ id }) => {
+      const opened = await openStored(id);
+      return opened && (await readFile(opened.path, "utf8"));
+    }),
+  );
+  pass(
+    "With no Shared folder files from the workspace and an added folder attach and open",
+    openedWithoutShared.join("") === "solo\nclip\n" && existsSync(generatedFolder),
+    withoutShared?.text,
+  );
 
   const [unavailableList] = await bare.call("list on a host with no folders", solo.id, "list_library_folders", {});
   pass(

@@ -567,7 +567,8 @@ export const messages = {
   "mobile.settings.voice.languages.search": "Dil ara",
   "mobile.settings.voice.languages.chosen": "Dilleriniz",
   "mobile.settings.voice.languages.all": "Tüm diller",
-  "mobile.settings.voice.languages.footer": "OpenBot bu dilleri en iyi bilen konuşma modellerini önerir.",
+  "mobile.settings.voice.languages.footer":
+    "OpenBot bu dilleri en iyi bilen konuşma modellerini önerir. GPT Live Voice da bu dilleri duymayı bekler.",
   "mobile.settings.voice.languages.noMatches": "Aramayla eşleşen dil yok.",
   "mobile.settings.voice.languages.two": "{first} ve {second}",
   "mobile.settings.voice.languages.more": "{first}, {second} +{count}",

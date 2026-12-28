@@ -15,11 +15,10 @@ import type {
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
-import { createTransport } from "nodemailer";
-import MailComposer from "nodemailer/lib/mail-composer";
+import type { createTransport } from "nodemailer";
 import type Mail from "nodemailer/lib/mailer";
 import type SMTPPool from "nodemailer/lib/smtp-pool";
-import type { SMTPSentMessageInfo, SMTPTransportOptions } from "nodemailer/lib/smtp-transport";
+import type { SMTPTransportOptions } from "nodemailer/lib/smtp-transport";
 import type { StoredEmailAccount } from "./email-account-store";
 import { emailError, mailFailure, sendFailure } from "./email-errors";
 import { type FolderList, folderWithRole } from "./email-folders";
@@ -31,6 +30,7 @@ import {
   OPERATION_TIMEOUT_MS,
   tlsOptions,
 } from "./email-imap";
+import { person } from "./email-list";
 import type { EmailError } from "./email-operations";
 import { domainOf, isLoopbackHost } from "./email-presets";
 import type { StoredPicture } from "./email-template-store";
@@ -42,6 +42,7 @@ const SENT_FALLBACK = "Sent";
 const HELLO_NAME = "[127.0.0.1]";
 const REFERENCES_LIMIT = 20;
 const SMTP_IDLE_MS = 60_000;
+const SENT_LOOKUP_MESSAGES = 16;
 
 export interface ReplyHeaders {
   inReplyTo: string;
@@ -83,20 +84,16 @@ function smtpOptions(access: MailAccess): SMTPTransportOptions {
   };
 }
 
-function withTransport<A>(
-  access: MailAccess,
-  use: (transport: Mail<SMTPSentMessageInfo, SMTPTransportOptions>) => Promise<A>,
-) {
+export const verifySmtp = Effect.fn("EmailSend.verify")(function* (access: MailAccess) {
   const context = failureContext(access.account);
-  return Effect.acquireUseRelease(
-    Effect.try({ try: () => createTransport(smtpOptions(access)), catch: (cause) => mailFailure(cause, context) }),
-    (transport) => Effect.tryPromise({ try: () => use(transport), catch: (cause) => mailFailure(cause, context) }),
+  yield* Effect.acquireUseRelease(
+    Effect.tryPromise({
+      try: async () => (await import("nodemailer")).createTransport(smtpOptions(access)),
+      catch: (cause) => mailFailure(cause, context),
+    }),
+    (transport) => Effect.tryPromise({ try: () => transport.verify(), catch: (cause) => mailFailure(cause, context) }),
     (transport) => Effect.sync(() => transport.close()),
   ).pipe(Effect.timeoutOrElse({ duration: SEND_TIMEOUT_MS, orElse: () => Effect.fail(emailError("timeout")) }));
-}
-
-export const verifySmtp = Effect.fn("EmailSend.verify")(function* (access: MailAccess) {
-  yield* withTransport(access, (transport) => transport.verify());
 });
 
 const PICTURE_EXTENSIONS = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif" } as const;
@@ -208,6 +205,10 @@ export const composeMessage = Effect.fn("EmailSend.compose")(function* (
   const attachments = [...(body?.attachments ?? []), ...files];
   const messageId = `<${randomUUID()}@${domainOf(input.from) || "localhost"}>`;
   const bcc = input.bcc ?? [];
+  const { default: MailComposer } = yield* Effect.tryPromise({
+    try: () => import("nodemailer/lib/mail-composer"),
+    catch: () => emailError("server"),
+  });
   const composer = new MailComposer({
     from: { name: account.name, address: input.from },
     to: input.to,
@@ -289,15 +290,15 @@ function poolOptions(access: MailAccess, sentData: Set<string>): PoolOptions {
   };
 }
 
-function createPool(access: MailAccess) {
-  const sentData = new Set<string>();
-  return { transport: createTransport(poolOptions(access, sentData)), sentData };
+interface PooledTransport {
+  readonly transport: ReturnType<typeof createTransport>;
+  readonly sentData: Set<string>;
 }
-
-type PooledTransport = ReturnType<typeof createPool>;
 
 export class SmtpPool {
   readonly #transports = new Map<string, PooledTransport>();
+  readonly #accountGenerations = new Map<string, number>();
+  #allGeneration = 0;
 
   send(access: MailAccess, message: ComposedMessage): Effect.Effect<void, EmailError> {
     const accountId = access.account.id;
@@ -326,6 +327,7 @@ export class SmtpPool {
 
   close(accountId: string): Effect.Effect<void> {
     return Effect.sync(() => {
+      this.#accountGenerations.set(accountId, (this.#accountGenerations.get(accountId) ?? 0) + 1);
       const transport = this.#transports.get(accountId);
       if (transport) this.#drop(accountId, transport);
     });
@@ -333,6 +335,7 @@ export class SmtpPool {
 
   closeAll(): Effect.Effect<void> {
     return Effect.sync(() => {
+      this.#allGeneration += 1;
       for (const [accountId, transport] of [...this.#transports]) this.#drop(accountId, transport);
     });
   }
@@ -343,10 +346,32 @@ export class SmtpPool {
       const current = this.#transports.get(accountId);
       if (current) return Effect.succeed(current);
       const context = failureContext(access.account);
-      return Effect.try({
-        try: () => createPool(access),
+      const allGeneration = this.#allGeneration;
+      const accountGeneration = this.#accountGenerations.get(accountId) ?? 0;
+      return Effect.tryPromise({
+        try: () => import("nodemailer"),
         catch: (cause) => mailFailure(cause, context),
-      }).pipe(Effect.tap((created) => Effect.sync(() => this.#transports.set(accountId, created))));
+      }).pipe(
+        Effect.flatMap(({ createTransport: loadTransport }) =>
+          Effect.suspend(() => {
+            if (
+              this.#allGeneration !== allGeneration ||
+              (this.#accountGenerations.get(accountId) ?? 0) !== accountGeneration
+            ) {
+              return Effect.fail(mailFailure(new Error("SMTP pool closed"), context));
+            }
+            const existing = this.#transports.get(accountId);
+            if (existing) return Effect.succeed(existing);
+            const sentData = new Set<string>();
+            const created: PooledTransport = {
+              transport: loadTransport(poolOptions(access, sentData)),
+              sentData,
+            };
+            this.#transports.set(accountId, created);
+            return Effect.succeed(created);
+          }),
+        ),
+      );
     });
   }
 
@@ -389,6 +414,28 @@ export const sentFolder = Effect.fn("EmailSend.sentFolder")(function* (session: 
   const created = yield* session.call((client) => client.mailboxCreate(SENT_FALLBACK));
   yield* session.call((client) => client.mailboxSubscribe(created.path)).pipe(Effect.ignore);
   return { path: created.path, created: true };
+});
+
+interface SentCopy {
+  messageId: string;
+  from: string;
+}
+
+export const newestSentCopies = Effect.fn("EmailSend.newestSentCopies")(function* (session: ImapSession, path: string) {
+  return yield* session.withMailbox(path, (mailbox) =>
+    Effect.gen(function* () {
+      yield* session.call((client) => client.noop());
+      const { exists } = session.client.mailbox || mailbox;
+      if (exists === 0) return [] satisfies SentCopy[];
+      const newest = `${Math.max(1, exists - SENT_LOOKUP_MESSAGES + 1)}:*`;
+      const messages = yield* session.call((client) => client.fetchAll(newest, { uid: true, envelope: true }));
+      return messages.flatMap(({ envelope }): SentCopy[] =>
+        messageIds(envelope?.messageId)
+          .slice(0, 1)
+          .map((messageId) => ({ messageId, from: person(envelope?.from?.[0]).address })),
+      );
+    }),
+  );
 });
 
 export const appendSent = Effect.fn("EmailSend.appendSent")(function* (

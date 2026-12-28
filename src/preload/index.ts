@@ -11,6 +11,7 @@ import {
   decodeAddedAgent,
   decodeAgentAccessSnapshot,
   decodeAgentAdminSettings,
+  decodeAgentAutoContinueSettings,
   decodeAgentBackupModelSettings,
   decodeAgentBrowserProfile,
   decodeAgentBuiltinMemorySettings,
@@ -27,6 +28,7 @@ import {
   decodeAgentMemorySourceSettings,
   decodeAgentNewChatSettings,
   decodeAgentPlanCardSettings,
+  decodeAgentTemplateDetail,
   decodeAppStudioSetting,
   decodeBackgroundCompactionSetting,
   decodeBrowserProfileList,
@@ -92,6 +94,7 @@ import {
   decodeMediaApprovalCreditsSetting,
   decodeMediaApprovalRead,
   decodeMessagingInstallFinished,
+  decodeOpenRequestTimes,
   decodeOptionalBrowserComputerSharing,
   decodeOptionalBrowserProxyList,
   decodeOptionalComputerAccessSetting,
@@ -105,6 +108,7 @@ import {
   decodeOptionalSpreadsheetCellValue,
   decodeOptionalStorageDisk,
   decodeOptionalStorageUsage,
+  decodePasswordManagerStatus,
   decodePromptCacheTtlSetting,
   decodePromptSuggestionsSetting,
   decodeProviderAccountCodeLoginStart,
@@ -235,6 +239,7 @@ import {
   decodeApprovalAutomationPreference,
   decodeAppSetupState,
   decodeBillingDetails,
+  decodeBillingPaymentDue,
   decodeBillingPlanChangePreview,
   decodeBillingState,
   decodeBitwardenConnectorStatus,
@@ -312,6 +317,7 @@ import {
   decodeUnsentVoiceWords,
   decodeUpdatePreference,
   decodeUpdateStatus,
+  decodeVoiceHasSpeech,
   decodeVoiceLiveEvent,
   decodeVoiceLiveSession,
   decodeVoiceModelStatus,
@@ -416,6 +422,7 @@ import {
   decodeEmailPictureResult,
   decodeEmailSaveResult,
   decodeEmailSendResult,
+  decodeEmailSentFromResult,
   decodeEmailSettings,
   decodeEmailSignatureCardList,
   decodeEmailSignatureResult,
@@ -448,11 +455,7 @@ import {
   decodeWhatsAppLinkStateReply,
   decodeWhatsAppOverviewReply,
 } from "./messaging-decoding";
-import {
-  decodePasswordManagerChange,
-  decodePasswordManagerResponse,
-  decodePasswordManagerResponses,
-} from "./password-manager-decoding";
+import { decodePasswordManagerResponse, decodePasswordManagerResponses } from "./password-manager-decoding";
 import { decodeProviderRuntimeSnapshot } from "./provider-runtime";
 import { decodeRoutineModelChoice, decodeRoutineModelEntries, decodeThreadModelChoice } from "./routine-model-decoding";
 import {
@@ -476,7 +479,6 @@ import {
 } from "./shortcut-decoding";
 import {
   decodeAgentInstallation,
-  decodeAgentTemplateDetail,
   decodeAgentTemplatePreview,
   decodeAgentTemplatePublication,
   decodeGithubSkillSourceFromMain,
@@ -491,6 +493,7 @@ import {
   decodeSkillPage,
 } from "./skills-decoding";
 import {
+  decodeAccountServerIds,
   decodeDirectConversationPage,
   decodeDirectMessage,
   decodeDirectReadState,
@@ -815,6 +818,7 @@ const agentGroup = bridgeGroup(IPC_ENDPOINTS.agent, {
   channelCommand: decodeChannel,
   deleteChannel: decodeVoid,
   listChannelThreads: decodeChannelSideThreads,
+  listOpenRequestTimes: decodeOpenRequestTimes,
   channelThreadCommand: decodeVoid,
   deleteChannelMessage: decodeVoid,
   setChannelImage: decodeChannel,
@@ -914,6 +918,7 @@ const agentFoldersGroup = bridgeGroup(IPC_ENDPOINTS.agentFolders, {
 
 const serversGroup = bridgeGroup(IPC_ENDPOINTS.servers, {
   list: decodeServers,
+  accountServerIds: decodeAccountServerIds,
   select: decodeServers,
   reorder: decodeServers,
   setMuted: decodeServers,
@@ -1001,6 +1006,7 @@ const openbotApi: OpenBotDesktopApi = {
     getSentMessageStats: decodeSentMessageStats,
     fileWindowsWork: decodeFileWindowsWork,
     openUrl: decodeVoid,
+    saveLocalStorage: decodeVoid,
     getExternalLinkPreference: decodeExternalLinkPreference,
     setExternalLinkPreference: decodeExternalLinkPreference,
     listExternalLinkBrowsers: decodeExternalLinkBrowsers,
@@ -1247,6 +1253,7 @@ const openbotApi: OpenBotDesktopApi = {
     suggest: decodeEmailSuggestResult,
     messageLink: decodeEmailMessageLinkResult,
     locate: decodeEmailLocateResult,
+    sentFrom: decodeEmailSentFromResult,
     saveAttachment: decodeEmailAttachmentSaved,
     previewPdf: decodeOptionalFilePreviewPageUrl,
     inlinePicture: decodeEmailInlinePicture,
@@ -1272,6 +1279,7 @@ const openbotApi: OpenBotDesktopApi = {
     setSettings: decodeVoiceSettings,
     prepareModel: decodeVoiceModelStatus,
     transcribe: decodeVoiceTranscriptionResult,
+    hasSpeech: decodeVoiceHasSpeech,
     setApiKey: decodeVoiceModelStatus,
     startStream: decodeVoiceStream,
     appendStream: decodeVoid,
@@ -1414,7 +1422,7 @@ const openbotApi: OpenBotDesktopApi = {
     cancel: decodePasswordManagerResponse,
     disconnect: decodePasswordManagerResponse,
     openSignIn: decodeVoid,
-    changed: dropInvalid(decodePasswordManagerChange),
+    changed: dropInvalid(decodePasswordManagerStatus),
     hostList: decodePasswordManagerResponses,
     hostConnect: decodePasswordManagerResponse,
     hostCancel: decodePasswordManagerResponse,
@@ -1470,6 +1478,7 @@ const openbotApi: OpenBotDesktopApi = {
   }),
   billing: bridgeGroup(IPC_ENDPOINTS.billing, {
     getState: decodeBillingState,
+    getPaymentDue: decodeBillingPaymentDue,
     openPortal: decodeVoid,
     buyStorage: decodeBillingState,
     previewPlanChange: decodeBillingPlanChangePreview,
@@ -1873,6 +1882,8 @@ const openbotApi: OpenBotDesktopApi = {
       unpublishAgentTemplate: decodeVoid,
       getAgentPlanCard: decodeAgentPlanCardSettings,
       updateAgentPlanCard: decodeAgentPlanCardSettings,
+      getAgentAutoContinue: decodeAgentAutoContinueSettings,
+      updateAgentAutoContinue: decodeAgentAutoContinueSettings,
       getAgentEmailSend: decodeAgentEmailSendSettings,
       updateAgentEmailSend: decodeAgentEmailSendSettings,
       getAgentBuiltinMemory: decodeAgentBuiltinMemorySettings,
@@ -2034,6 +2045,7 @@ const openbotApi: OpenBotDesktopApi = {
     restartWhenIdle: decodeUpdateStatus,
     cancelIdleRestart: decodeUpdateStatus,
     restartNow: decodeUpdateStatus,
+    setUnsavedWork: decodeVoid,
     event: decodeUpdateStatus,
     preference: decodeUpdatePreference,
   }),

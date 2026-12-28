@@ -128,6 +128,13 @@ export const messages = {
   "settings.keepAwake.title": "Bilgisayarı uyanık tut",
   "settings.keepAwake.description":
     "Bilgisayar prize takılıyken rutinler zamanında çalışır. Ekran yine de kapanabilir.",
+  "settings.keepAwakeOffer.title": "Bu bilgisayar prize takılıyken uyanık tutulsun mu?",
+  "settings.keepAwakeOffer.body":
+    "Telefonunuz ve üyeler ajanlarınıza yalnızca bu bilgisayar uyanıkken ulaşabilir. Ekran yine kapanabilir. Pil gücündeyken veya kapak kapalıyken bilgisayar yine uyku moduna geçebilir.",
+  "settings.keepAwakeOffer.accept": "Uyanık tut",
+  "settings.keepAwakeOffer.decline": "Hayır, teşekkürler",
+  "settings.keepAwakeOffer.accepted":
+    "Bu bilgisayar prize takılıyken uyanık kalır. Bunu Ayarlar > Uygulamanın çalışma biçimi bölümünden değiştirebilirsiniz.",
   "settings.keepAwakeOnBattery.title": "Pildeyken de",
   "settings.keepAwakeOnBattery.description": "Bilgisayarı pildeyken de uyanık tut. Pil daha hızlı biter.",
   "settings.restoreWorkspace.title": "Açılışta son çalışma alanını geri yükle",
@@ -474,9 +481,6 @@ export const messages = {
   "settings.telemetryOff.confirm": "Kapat",
   "settings.tab.general.title": "Genel ayarlar",
   "settings.tab.general.description": "Sohbetlerin nasıl çalışacağını ve OpenBot'un neyi paylaşacağını seçin.",
-  "settings.tab.agents.title": "Ajanlar",
-  "settings.tab.agents.description":
-    "Bir ajan için ayarlamadığınızda bu bilgisayardaki ajanların neler yapabileceğini seçin.",
   "settings.tab.notifications.title": "Bildirimler",
   "settings.tab.notifications.description": "OpenBot'un sizi nasıl uyaracağını seçin.",
   "settings.tab.voice.title": "Ses",
@@ -512,8 +516,6 @@ export const messages = {
   "settings.preferences.loadFailed": "Ayarlarınız yüklenemedi.",
   "settings.preferences.saveFailed": "Bu ayar kaydedilemedi. Tekrar deneyin.",
   "settings.agentSelect.placeholder": "Ajan seçin",
-  "settings.agentSelect.empty": "Yerel ajan bulunmuyor",
-  "settings.agentSelect.label": "Şuraya kur",
   "settings.disconnect.action": "Bağlantıyı kopar",
   "settings.disconnect.pending": "Bağlantı koparılıyor…",
   "settings.mobileConnect.phones.title": "Telefonlarınız",
@@ -777,7 +779,7 @@ export const messages = {
   "settings.updates.actionFailed": "OpenBot güncellenirken bir sorun çıktı.",
   "settings.updates.autoInstall.title": "Güncellemeleri otomatik kur",
   "settings.updates.autoInstall.description":
-    "Ajanlar boştayken OpenBot, indirilmiş bir güncellemeyle yeniden başlar. Sunucularınızın üyelerinin bağlantısı kısa süre kesilir.",
+    "Siz bilgisayar başında değilken ve ajanlar boştayken OpenBot, indirilmiş bir güncellemeyle yeniden başlar. Kaydedilmemiş metin varken bekler ve hiçbir zaman parola istemez. Sunucularınızın üyelerinin bağlantısı kısa süre kesilir.",
   "settings.updates.idleRestart.title": "OpenBot'u yeniden başlat",
   "settings.updates.idleRestart.relaunchDescription":
     "Hiçbir ajan çalışmadığında OpenBot yeniden başlar. O zamana kadar rutinler çalışmaya devam eder.",
@@ -805,9 +807,6 @@ export const messages = {
   "settings.hostedSites.deleting": "Siliniyor",
   "settings.hostedSites.loadFailed": "Barındırılan siteler getirilemedi.",
   "settings.hostedSites.deleteFailed": "Site silinirken bir sorun çıktı.",
-  "settings.hostedSites.reloadFailed": "Barındırılan siteler tekrar getirilemedi.",
-  "settings.hostedServers.title": "Sunucularım",
-  "settings.hostedServers.description": "Her sunucunun ajanları, dosyaları ve rutinleri ayrıdır.",
   "settings.hostedServers.add": "Yeni sunucu ekle",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU, {memory} GB RAM, {disk} GB disk",
   "settings.hostedServers.creating": "Hazırlanıyor…",
@@ -900,11 +899,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "Konuştuğunuz dil. Bu model yalnızca bu dilleri bilir ve dili kendisi bulmaz.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet konuşulan dili kendisi bulur. Yanlış dilde yazarsa dilinizi buradan seçin. Dikte bundan sonra Whisper large-v3 turbo ({size}) kullanır ve metin yalnızca durduktan sonra görünür.",
+    "Parakeet konuşulan dili kendisi bulur. Yanlış dilde yazarsa dilinizi buradan seçin. İngilizce, Parakeet Unified EN ({englishSize}) kullanır. Çince ve Kantonca, dili kendisi bulan Qwen3-ASR ({chineseSize}) kullanır. Diğer diller Whisper large-v3 turbo ({size}) kullanır. İkisi de metni yalnızca durduktan sonra gösterir.",
   "settings.voice.language.englishOnly":
     "Bark yalnızca İngilizceyi tanır. Bir dil belirlemek için Whisper, Cohere veya ElevenLabs kullanın.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified yalnızca İngilizceyi tanır. Bir dil belirlemek için Whisper, Cohere veya ElevenLabs kullanın.",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified yalnızca İngilizceyi tanır. Otomatik seçenek Parakeet TDT ({automaticSize}) kullanır. Çince ve Kantonca, dili kendisi bulan Qwen3-ASR ({chineseSize}) kullanır. Diğer diller Whisper large-v3 turbo ({size}) kullanır. İkisi de metni yalnızca durduktan sonra gösterir.",
   "settings.voice.language.automatic": "Otomatik",
   "settings.voice.pause.title": "Göndermeden önce duraklama",
   "settings.voice.pause.description":
@@ -1071,7 +1070,8 @@ export const messages = {
   "settings.voice.languages.description":
     "Bu dilleri iyi bilen modeller, önerilen olarak en üstte gösterilir. Codex canlı ses de bu dilleri duymayı bekler.",
   "settings.voice.languages.edit": "Tercih edilen dilleri düzenle",
-  "settings.voice.languages.dialogDescription": "OpenBot bu dilleri en iyi bilen konuşma modellerini önerir.",
+  "settings.voice.languages.dialogDescription":
+    "OpenBot bu dilleri en iyi bilen konuşma modellerini önerir. Codex canlı ses de bu dilleri duymayı bekler.",
   "settings.voice.languages.search": "Dil ara",
   "settings.voice.languages.chosen": "Dilleriniz",
   "settings.voice.languages.all": "Tüm diller",

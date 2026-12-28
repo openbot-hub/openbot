@@ -1,10 +1,10 @@
 {
-  "version": "0.96.4",
+  "version": "0.96.9",
   "highlights": [
-    "Update your joined server to 0.96.4 to use the new server features and fixes.",
-    "Choose a model and a reasoning effort for one thread.",
-    "Get a notification when work in a channel stops before it is finished, then continue or reassign it.",
-    "OpenBot no longer crashes when it reads selected text aloud on a Mac, or when a Linux desktop cannot open the file window.",
-    "A routine no longer stops in the middle of its plan and then shows as succeeded."
+    "Update your joined server to 0.96.9 to use the server fixes.",
+    "Agents with Computer Use can take screenshots again on Macs where 0.96.8 refused them.",
+    "The app connects to a joined server again by itself when the connection breaks during sign-in.",
+    "An agent can finish a request that needs several workflow runs.",
+    "OpenBot starts faster and stays smoother while agents write long replies."
   ]
 }

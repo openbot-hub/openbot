@@ -17,6 +17,7 @@ export const messages = {
   "error.provider.acpRefusedUntilRestart":
     "{provider} a refusé un message, OpenBot a donc arrêté son processus. Renvoyez votre message.",
   "error.provider.acpServerLost": "{provider} a perdu sa connexion. Renvoyez votre message.",
+  "error.provider.accountCheckFailed": "Impossible de vérifier {provider}. La connexion existante est conservée.",
   "error.provider.acpServerLostEnded": "{provider} a perdu sa connexion, OpenBot a donc arrêté son processus.",
   "error.provider.acpModelLimited":
     "{provider} ne peut pas utiliser ce modèle pour le moment. Réessayez dans un instant ou choisissez un autre modèle.",
@@ -26,6 +27,8 @@ export const messages = {
   "error.provider.acpSettingsTimedOut": "{provider} n’a pas répondu à temps. Réessayez dans un instant.",
   "error.provider.acpPlanUsedUp":
     "{provider} indique que votre forfait est épuisé. Choisissez un autre modèle ou passez à un forfait {provider} supérieur.",
+  "error.provider.acpPaymentNeeded":
+    "{provider} demande un moyen de paiement pour continuer. Vérifiez l’utilisation et les paramètres de paiement de votre compte {provider}, ou choisissez un autre modèle.",
   "error.provider.acpMcpNotLoaded":
     "{provider} n’a pas chargé les outils d’OpenBot : cet agent ne peut donc ni les utiliser ni joindre ses coéquipiers. Une règle d’équipe {provider} peut bloquer les serveurs MCP locaux. Demandez à l’administrateur de votre équipe de les autoriser, puis réessayez.",
   "error.provider.acpToolsNotLoaded":
@@ -123,12 +126,18 @@ export const messages = {
     "Impossible d’installer l’environnement d’exécution, car un autre programme a ses fichiers ouverts. Fermez-le et réessayez.",
   "error.provider.runtimeInstallFailed":
     "Le téléchargement est terminé, mais OpenBot n’a pas pu installer les fichiers. Un antivirus ou un autre programme peut les bloquer. Réessayez.",
+  "error.provider.runtimeStartTimedOut":
+    "Le téléchargement est terminé, mais le programme n’a pas démarré à temps. L’ordinateur est peut-être occupé. Réessayez. Si cela se reproduit, redémarrez l’ordinateur qui exécute OpenBot.",
+  "error.provider.runtimeFilesNotInstalled":
+    "Le téléchargement est terminé, mais OpenBot n’a pas pu installer les fichiers sur cet ordinateur. Réessayez. Si l’erreur persiste, signalez le problème à OpenBot.",
   "error.provider.runtimeSetupFailed": "OpenBot n’a pas pu terminer la configuration. Réessayez.",
   "error.provider.metadataHttp":
     "Le téléchargement des métadonnées de l’environnement d’exécution a échoué avec HTTP {status}.",
   "error.provider.metadataIntegrity":
     "Les métadonnées de l’environnement d’exécution ont échoué au contrôle d’intégrité.",
   "error.provider.diskSpace": "L’espace disque libre est insuffisant pour ce fournisseur.",
+  "error.provider.storageLimit":
+    "OpenBot a atteint sa limite de stockage sur cet ordinateur. Libérez de l’espace, puis réessayez.",
   "error.provider.unexpectedVersion": "L’environnement d’exécution du fournisseur a renvoyé une version inattendue.",
   "error.provider.metadataNoData":
     "Le téléchargement des métadonnées de l’environnement d’exécution n’a renvoyé aucune donnée.",
@@ -278,6 +287,8 @@ export const messages = {
   "error.provider.cliActivateFailed": "OpenBot n’a pas pu activer la CLI gérée.",
   "error.provider.noMainlandChinaSignIn": "{provider} n’a pas de connexion pour la Chine continentale.",
   "error.provider.cliNewVersionNotStarted": "La nouvelle version n’a pas démarré.",
+  "error.provider.cliVersionNotStarted":
+    "La version {version} ne démarre pas sur cet ordinateur. OpenBot garde la version qui fonctionne.",
   "error.provider.cliBusyReconnect": "La CLI {provider} traite un tour. Attendez la fin, puis reconnectez-vous.",
   "error.provider.signOutBusyAgents":
     "Ces agents utilisent encore {provider} : {agents}. Arrêtez leur travail ou attendez la fin, puis déconnectez-vous. Un agent ne peut pas déconnecter le fournisseur qu’il utilise.",
@@ -325,6 +336,8 @@ export const messages = {
     "OpenCode n’a pas utilisé la clé que vous avez enregistrée dans OpenBot. Il a utilisé une autre clé OpenCode Go qu’OpenCode conserve lui-même, et OpenCode Go a refusé cette clé. Pour supprimer cette clé, exécutez `opencode auth logout opencode-go` dans un terminal sur l’ordinateur qui exécute l’agent, puis choisissez la clé. Réessayez ensuite.",
   "error.provider.opencodeGoRequestRefused":
     "OpenCode Go a refusé la requête. Une nouvelle clé d'API ne corrige pas ce problème. Votre forfait OpenCode Go n'est peut-être pas actif, ou OpenCode Go bloque peut-être votre réseau : certains services bloquent les VPN, les proxys ou certains pays. Vérifiez que votre forfait est actif dans OpenCode Console ou désactivez le VPN, puis réessayez. Vous pouvez aussi choisir un autre modèle.",
+  "error.provider.opencodeGoRefusalReason":
+    "OpenCode Go a refusé la requête. Vérifiez le forfait et la clé d’API dans OpenCode Console ou choisissez un autre modèle.\n{detail}",
   "error.provider.opencodeServiceFailure":
     "OpenCode n’a pas pu terminer ce tour, car son service local a échoué. Réessayez. Si l’erreur continue, reconnectez OpenCode dans les réglages.",
   "error.provider.opencodeStorageFailure":
@@ -356,6 +369,8 @@ export const messages = {
     "L'offre du fournisseur du modèle accepte seulement {limit} jetons par minute. Ce message a besoin de {requested} jetons, car il contient aussi les instructions et les outils de l'agent. Attendre ou raccourcir le message ne corrige pas ce problème. Choisissez un autre modèle, ou une offre plus grande dans le compte du fournisseur.",
   "error.provider.opencodeFreeLimit":
     "Les modèles gratuits d’OpenCode ont atteint leur limite d’utilisation. Tous les modèles gratuits partagent cette limite. Pour continuer, collez une clé OpenCode Go dans les réglages d’OpenCode, ou choisissez un modèle d’un autre fournisseur.",
+  "error.provider.opencodeFreeLimitWithGo":
+    "Les modèles gratuits d’OpenCode ont atteint leur limite d’utilisation. Tous les modèles gratuits partagent cette limite. Votre espace de travail dispose d’OpenCode Go. Pour continuer, choisissez un modèle OpenCode Go ou un modèle d’un autre fournisseur.",
   "error.provider.opencodeFreeLimitResetMinutes": {
     one: "Les modèles gratuits d’OpenCode ont atteint leur limite d’utilisation commune. Elle n’est liée à aucun compte et se réinitialise dans environ {count} minute. Pour continuer maintenant, collez une clé OpenCode Go dans les réglages d’OpenCode, ou choisissez un modèle d’un autre fournisseur.",
     other:
@@ -410,6 +425,8 @@ export const messages = {
     "Linux a arrêté le fournisseur, car OpenBot a une limite de CPU en temps réel de 0. Cette limite vient de votre système. Installez et démarrez rtkit (`rtkit-daemon`), exécutez `systemctl --user restart xdg-desktop-portal`, puis redémarrez OpenBot. Redémarrer seulement xdg-desktop-portal ne suffit pas tant que rtkit est absent.",
   "error.provider.cpuUnsupported":
     "Le processeur de cet ordinateur ne peut pas exécuter ce fournisseur. Utilisez un autre fournisseur.",
+  "error.provider.programNotAllowed":
+    "Cet ordinateur ne permet pas à OpenBot de démarrer des programmes depuis son dossier de données. Demandez à la personne qui gère cet ordinateur de l’autoriser.",
   "error.provider.programRefused":
     "Le système d’exploitation de cet ordinateur ne peut pas démarrer ce fournisseur. Utilisez un autre fournisseur.",
   "error.provider.programRefusedUpdate":
@@ -512,8 +529,6 @@ export const messages = {
     "Gemini s’est arrêté à cause d’une erreur. Renvoyez votre message. S’il s’arrête encore, choisissez un autre modèle ou un autre fournisseur.",
   "error.provider.antigravityConnectionLost":
     "Gemini a perdu la connexion avec son agent et s’est arrêté. Envoyez un message pour continuer.",
-  "error.provider.grokServiceFailure":
-    "Le service Grok est surchargé ou rencontre une erreur. Réessayez dans quelques minutes ou choisissez un autre modèle.",
   "error.provider.grokConnectionFailed":
     "Grok ne parvient pas à se connecter à son service. Vérifiez votre connexion internet, puis renvoyez le message.",
   "error.provider.grokRefused":
@@ -643,6 +658,14 @@ export const messages = {
     "Codex n’a pas pu continuer cette conversation, car une étape de son historique enregistré est incomplète. Votre prochain message ira à une nouvelle session Codex avec l’historique de la conversation. Réessayez.",
   "error.provider.codexRequestRefused":
     "{provider} a refusé la requête de ce chat sans en donner la cause. Cela peut arriver dans un long chat avec beaucoup d'images. OpenBot a démarré une nouvelle session {provider} avec l'historique du chat. Réessayez.",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider} a bloqué ce message à cause de ses règles de sécurité : {reason} Renvoyez votre demande avec d’autres mots. Si {provider} continue de bloquer, démarrez une nouvelle discussion.",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider} a bloqué ce message à cause de ses règles de sécurité : {reason} Renvoyez votre demande avec d’autres mots. Si {provider} continue de bloquer, utilisez le chat principal ou un nouveau fil secondaire.",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider} a bloqué ce message à cause de ses règles de sécurité : {reason} Renvoyez votre demande avec d’autres mots. Si {provider} continue de bloquer, démarrez une nouvelle conversation dans les réglages du canal.",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider} a bloqué ce message à cause de ses règles de sécurité : {reason} Renvoyez votre demande avec d’autres mots. Si {provider} continue de bloquer, choisissez un autre fournisseur pour l’agent.",
   "error.provider.codexSafetyBlocked":
     "{provider} a bloqué ce message à cause de ses règles de sécurité : {reason} L'agent ne voit plus ce message, il ne bloque donc pas vos prochains messages. Renvoyez votre demande avec d'autres mots.",
   "error.provider.codexSafetyBlockedKept":
@@ -763,6 +786,8 @@ export const messages = {
     "Le compte {provider} de la clé d’API enregistrée n’a pas de solde. Ajoutez du crédit au compte, puis réessayez.",
   "error.provider.keyProviderLowCredit":
     "Le compte {provider} de la clé d’API enregistrée n’a pas assez de crédit pour une réponse de ce modèle. Ajoutez du crédit au compte ou sélectionnez un autre modèle, puis réessayez.",
+  "error.provider.modelServiceFailure":
+    "Le service {provider} est surchargé ou rencontre une erreur. Réessayez dans quelques minutes ou choisissez un autre modèle.",
   "error.provider.modelServiceRefused":
     "Le service du modèle a refusé la requête. Choisissez un autre modèle ou vérifiez votre accès à ce modèle auprès du service.",
   "error.provider.modelServiceRefusedReason":
@@ -868,6 +893,8 @@ export const messages = {
     "Les autres comptes sont hors du groupe ou ont atteint leur limite d’utilisation. Reconnectez-vous ou remettez un compte dans le groupe dans Réglages du serveur > Fournisseurs.",
   "error.provider.poolNoneReady":
     "Aucun autre compte du groupe n’est prêt. Reconnectez-vous ou vérifiez les comptes dans Réglages du serveur > Fournisseurs.",
+  "error.provider.workflowChatClaudeKey":
+    "Votre connexion à Claude a expiré. Reconnectez-vous ou utilisez votre clé API : dans Réglages du serveur > Fournisseurs, sélectionnez Déconnecter pour le compte Claude dont la session est fermée. Tous les agents de ce compte utilisent alors la clé.",
   "error.provider.sessionSettingUnavailable":
     "Ce réglage n’est pas disponible dans la session actuelle du fournisseur.",
   "error.provider.sessionSettingInvalid": "Cette valeur n’est pas disponible pour ce réglage.",
@@ -918,7 +945,6 @@ export const messages = {
   "error.provider.museUnexpectedProvider": "Muse Code a renvoyé un fournisseur de modèles inattendu.",
   "error.provider.museNoActiveTurn": "Muse Code n’a aucun tour actif à orienter.",
   "error.provider.museInvalidProtocol": "Muse Code a renvoyé une réponse de protocole non valide.",
-  "error.provider.museNotStarted": "Muse Code n’a pas démarré.",
   "error.provider.museNativeWindows": "Muse Code nécessite un exécutable natif sous Windows.",
   "error.provider.museStartTimeout": "L’initialisation de Muse Code a expiré.",
   "error.provider.museStartStopped": "Muse Code s’est arrêté pendant l’initialisation.",

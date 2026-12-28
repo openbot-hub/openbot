@@ -17,6 +17,7 @@ export const messages = {
   "error.provider.acpRefusedUntilRestart":
     "{provider}이(가) 메시지를 거부하여 OpenBot이 프로세스를 종료했습니다. 메시지를 다시 보내세요.",
   "error.provider.acpServerLost": "{provider}의 연결이 끊겼습니다. 메시지를 다시 보내세요.",
+  "error.provider.accountCheckFailed": "{provider}을(를) 확인할 수 없었어요. 기존 연결을 유지합니다.",
   "error.provider.acpServerLostEnded": "{provider}의 연결이 끊겨 OpenBot이 프로세스를 종료했습니다.",
   "error.provider.acpModelLimited":
     "{provider}에서 지금 이 모델을 실행할 수 없습니다. 잠시 후 다시 시도하거나 다른 모델을 선택하세요.",
@@ -26,6 +27,8 @@ export const messages = {
   "error.provider.acpSettingsTimedOut": "{provider}가 제시간에 응답하지 않았습니다. 잠시 후 다시 시도하세요.",
   "error.provider.acpPlanUsedUp":
     "{provider} 요금제 사용량을 모두 사용했습니다. 다른 모델을 선택하거나 {provider} 요금제를 업그레이드하세요.",
+  "error.provider.acpPaymentNeeded":
+    "계속하려면 {provider}에서 결제 수단을 요구합니다. {provider} 계정의 사용량과 결제 설정을 확인하거나 다른 모델을 선택하세요.",
   "error.provider.acpMcpNotLoaded":
     "{provider}가 OpenBot 도구를 불러오지 않아 이 에이전트는 도구를 사용하거나 팀원에게 연락할 수 없습니다. {provider} 팀 정책이 로컬 MCP 서버를 차단할 수 있습니다. 팀 관리자에게 허용을 요청한 다음 다시 시도하세요.",
   "error.provider.acpToolsNotLoaded":
@@ -117,10 +120,16 @@ export const messages = {
     "다른 프로그램이 런타임 파일을 열고 있어서 설치할 수 없었어요. 해당 프로그램을 닫은 후 다시 시도해 주세요.",
   "error.provider.runtimeInstallFailed":
     "다운로드는 완료되었지만 OpenBot이 파일을 설치하지 못했어요. 백신 프로그램이나 다른 프로그램이 파일을 차단할 수 있어요. 다시 시도해 주세요.",
+  "error.provider.runtimeStartTimedOut":
+    "다운로드는 완료되었지만 프로그램이 제시간에 시작되지 않았어요. 컴퓨터가 바쁜 것 같아요. 다시 시도해 주세요. 같은 문제가 또 생기면 OpenBot을 실행하는 컴퓨터를 다시 시작해 주세요.",
+  "error.provider.runtimeFilesNotInstalled":
+    "다운로드는 완료되었지만 OpenBot이 이 컴퓨터에 파일을 설치하지 못했어요. 다시 시도해 주세요. 오류가 계속되면 OpenBot에 문제를 신고해 주세요.",
   "error.provider.runtimeSetupFailed": "OpenBot이 설정을 마치지 못했어요. 다시 시도해 주세요.",
   "error.provider.metadataHttp": "런타임 메타데이터 다운로드가 HTTP {status}(으)로 실패했어요.",
   "error.provider.metadataIntegrity": "런타임 메타데이터가 무결성 검사에 실패했어요.",
   "error.provider.diskSpace": "이 제공자를 설치할 디스크 공간이 부족해요.",
+  "error.provider.storageLimit":
+    "OpenBot이 이 컴퓨터의 저장 공간 한도에 도달했어요. 공간을 비운 후 다시 시도해 주세요.",
   "error.provider.unexpectedVersion": "제공자 런타임이 예상하지 못한 버전을 반환했어요.",
   "error.provider.metadataNoData": "런타임 메타데이터 다운로드에서 데이터가 반환되지 않았어요.",
   "error.provider.metadataTooLarge": "런타임 메타데이터가 너무 커요.",
@@ -259,6 +268,8 @@ export const messages = {
   "error.provider.cliActivateFailed": "OpenBot이 관리형 CLI를 활성화할 수 없었어요.",
   "error.provider.noMainlandChinaSignIn": "{provider}에는 중국 본토용 로그인이 없습니다.",
   "error.provider.cliNewVersionNotStarted": "새 버전이 시작되지 않았어요.",
+  "error.provider.cliVersionNotStarted":
+    "{version} 버전은 이 컴퓨터에서 시작되지 않아요. OpenBot은 작동하는 버전을 계속 사용해요.",
   "error.provider.cliBusyReconnect": "{provider} CLI가 턴을 처리하는 중이에요. 끝날 때까지 기다린 후 다시 연결하세요.",
   "error.provider.signOutBusyAgents":
     "다음 에이전트가 아직 {provider}을(를) 사용하고 있어요: {agents}. 작업을 중지하거나 끝날 때까지 기다린 다음 연결을 해제하세요. 에이전트는 자신이 사용하는 제공자의 연결을 해제할 수 없어요.",
@@ -306,6 +317,8 @@ export const messages = {
     "OpenCode가 OpenBot에 저장한 키를 사용하지 않았습니다. OpenCode가 직접 보관하는 다른 OpenCode Go 키를 사용했고, OpenCode Go가 그 키를 거부했습니다. 그 키를 삭제하려면 에이전트를 실행하는 컴퓨터의 터미널에서 `opencode auth logout opencode-go`를 실행하고 그 키를 선택하세요. 그런 다음 다시 시도하세요.",
   "error.provider.opencodeGoRequestRefused":
     "OpenCode Go가 요청을 거부했습니다. 새 API 키로는 해결되지 않습니다. OpenCode Go 플랜이 활성 상태가 아니거나 OpenCode Go가 네트워크를 차단했을 수 있습니다. 일부 서비스는 VPN, 프록시 또는 일부 국가를 차단합니다. OpenCode Console에서 플랜이 활성 상태인지 확인하거나 VPN을 끈 다음 다시 시도하세요. 다른 모델을 선택할 수도 있습니다.",
+  "error.provider.opencodeGoRefusalReason":
+    "OpenCode Go가 요청을 거부했어요. OpenCode Console에서 플랜과 API 키를 확인하거나 다른 모델을 선택해 주세요.\n{detail}",
   "error.provider.opencodeServiceFailure":
     "로컬 서비스 오류로 OpenCode가 이 턴을 완료하지 못했어요. 다시 시도해 주세요. 오류가 계속되면 설정에서 OpenCode를 다시 연결하세요.",
   "error.provider.opencodeStorageFailure":
@@ -337,6 +350,8 @@ export const messages = {
     "모델 제공자의 요금제는 분당 {limit}개 토큰만 받아요. 이 메시지에는 에이전트의 지침과 도구도 들어 있어서 {requested}개 토큰이 필요해요. 기다리거나 메시지를 줄여도 해결되지 않아요. 다른 모델을 선택하거나 제공자 계정에서 더 큰 요금제를 선택하세요.",
   "error.provider.opencodeFreeLimit":
     "OpenCode 무료 모델이 사용 한도에 도달했어요. 모든 무료 모델이 이 한도를 함께 사용해요. 계속하려면 OpenCode 설정에 OpenCode Go 키를 붙여넣거나 다른 제공자의 모델을 선택하세요.",
+  "error.provider.opencodeFreeLimitWithGo":
+    "OpenCode 무료 모델이 사용 한도에 도달했어요. 모든 무료 모델이 이 한도를 함께 사용해요. 워크스페이스에 OpenCode Go가 있어요. 계속하려면 OpenCode Go 모델이나 다른 제공자의 모델을 선택하세요.",
   "error.provider.opencodeFreeLimitResetMinutes": {
     other:
       "OpenCode 무료 모델이 사용 한도에 도달했어요. 모든 무료 모델이 이 한도를 함께 사용하며, 이 한도는 계정과 연결되어 있지 않아요. 약 {count}분 후에 초기화돼요. 지금 계속하려면 OpenCode 설정에 OpenCode Go 키를 붙여넣거나 다른 제공자의 모델을 선택하세요.",
@@ -389,6 +404,8 @@ export const messages = {
     "OpenBot의 실시간 CPU 제한이 0이어서 Linux가 공급자를 중지했습니다. 이 제한은 시스템에서 옵니다. rtkit을 설치하고 시작한 다음(`rtkit-daemon`), `systemctl --user restart xdg-desktop-portal`을 실행하고 OpenBot을 다시 시작하세요. rtkit이 없으면 xdg-desktop-portal만 다시 시작해서는 해결되지 않습니다.",
   "error.provider.cpuUnsupported":
     "이 컴퓨터의 프로세서에서는 이 제공자를 실행할 수 없어요. 다른 제공자를 사용해 주세요.",
+  "error.provider.programNotAllowed":
+    "이 컴퓨터에서는 OpenBot이 데이터 폴더의 프로그램을 시작할 수 없어요. 이 컴퓨터를 관리하는 사람에게 허용해 달라고 요청해 주세요.",
   "error.provider.programRefused":
     "이 컴퓨터의 운영 체제에서는 이 제공자를 시작할 수 없어요. 다른 제공자를 사용해 주세요.",
   "error.provider.programRefusedUpdate":
@@ -488,8 +505,6 @@ export const messages = {
     "Gemini가 오류로 중지됐어요. 메시지를 다시 보내 주세요. 다시 중지되면 다른 모델이나 제공자를 선택해 주세요.",
   "error.provider.antigravityConnectionLost":
     "Gemini가 에이전트와의 연결이 끊겨 중지됐어요. 계속하려면 메시지를 보내 주세요.",
-  "error.provider.grokServiceFailure":
-    "Grok 서비스가 혼잡하거나 오류가 있어요. 몇 분 후 다시 시도하거나 다른 모델을 선택해 주세요.",
   "error.provider.grokConnectionFailed":
     "Grok이 서비스에 연결할 수 없어요. 인터넷 연결을 확인한 다음 메시지를 다시 보내 주세요.",
   "error.provider.grokRefused":
@@ -616,6 +631,14 @@ export const messages = {
     "저장된 기록의 한 단계가 완료되지 않아서 Codex가 이 채팅을 계속할 수 없었어요. 다음 메시지는 채팅 기록과 함께 새 Codex 세션으로 전달돼요. 다시 시도해 주세요.",
   "error.provider.codexRequestRefused":
     "{provider}이(가) 원인을 알리지 않고 이 채팅의 요청을 거부했습니다. 이미지가 많은 긴 채팅에서 발생할 수 있습니다. OpenBot이 채팅 기록으로 새 {provider} 세션을 시작했습니다. 다시 시도하세요.",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다: {reason} 다른 표현으로 요청을 다시 보내세요. {provider}이(가) 다음 메시지도 차단하면 새 채팅을 시작하세요.",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다: {reason} 다른 표현으로 요청을 다시 보내세요. {provider}이(가) 다음 메시지도 차단하면 메인 채팅이나 새 사이드 스레드를 사용하세요.",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다: {reason} 다른 표현으로 요청을 다시 보내세요. {provider}이(가) 다음 메시지도 차단하면 채널 설정에서 새 대화를 시작하세요.",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다: {reason} 다른 표현으로 요청을 다시 보내세요. {provider}이(가) 다음 메시지도 차단하면 에이전트에 다른 제공자를 선택하세요.",
   "error.provider.codexSafetyBlocked":
     "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다: {reason} 에이전트가 이제 이 메시지를 보지 않으므로 다음 메시지는 막히지 않습니다. 다른 표현으로 요청을 다시 보내세요.",
   "error.provider.codexSafetyBlockedKept":
@@ -736,6 +759,8 @@ export const messages = {
     "저장된 API 키의 {provider} 계정에 잔액이 없어요. 계정에 크레딧을 추가한 후 다시 시도하세요.",
   "error.provider.keyProviderLowCredit":
     "저장된 API 키의 {provider} 계정에 이 모델의 응답에 필요한 크레딧이 부족해요. 계정에 크레딧을 추가하거나 다른 모델을 선택한 후 다시 시도하세요.",
+  "error.provider.modelServiceFailure":
+    "{provider} 서비스가 혼잡하거나 오류가 있어요. 몇 분 후 다시 시도하거나 다른 모델을 선택해 주세요.",
   "error.provider.modelServiceRefused":
     "모델 서비스가 요청을 거부했어요. 다른 모델을 선택하거나 서비스에서 이 모델에 대한 접근 권한을 확인하세요.",
   "error.provider.modelServiceRefusedReason":
@@ -838,6 +863,8 @@ export const messages = {
     "다른 계정은 풀에서 제외되었거나 사용 한도에 도달했어요. 서버 설정 > 제공자에서 다시 로그인하거나 계정을 풀에 다시 추가하세요.",
   "error.provider.poolNoneReady":
     "풀에 사용할 수 있는 다른 계정이 없어요. 서버 설정 > 제공자에서 다시 로그인하거나 계정을 확인하세요.",
+  "error.provider.workflowChatClaudeKey":
+    "Claude 로그인이 만료되었어요. 다시 로그인하거나 API 키를 사용하세요. API 키를 사용하려면 서버 설정 > 제공자에서 로그아웃된 Claude 계정의 연결 해제를 선택하세요. 그러면 이 계정의 모든 에이전트가 키를 사용해요.",
   "error.provider.sessionSettingUnavailable": "현재 제공자 세션에서는 이 설정을 사용할 수 없어요.",
   "error.provider.sessionSettingInvalid": "이 설정에 사용할 수 없는 값이에요.",
   "error.provider.sessionSettingsBusy": "세션 설정을 변경하기 전에 현재 턴이 끝날 때까지 기다려 주세요.",
@@ -888,7 +915,6 @@ export const messages = {
   "error.provider.museUnexpectedProvider": "Muse Code가 예상하지 못한 모델 제공자를 반환했어요.",
   "error.provider.museNoActiveTurn": "Muse Code에 방향을 지시할 진행 중인 턴이 없어요.",
   "error.provider.museInvalidProtocol": "Muse Code가 올바르지 않은 프로토콜 응답을 반환했어요.",
-  "error.provider.museNotStarted": "Muse Code가 시작되지 않았어요.",
   "error.provider.museNativeWindows": "Muse Code에는 Windows용 네이티브 실행 파일이 필요해요.",
   "error.provider.museStartTimeout": "Muse Code 초기화 시간이 초과되었어요.",
   "error.provider.museStartStopped": "Muse Code가 초기화 중에 중지되었어요.",

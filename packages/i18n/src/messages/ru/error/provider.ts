@@ -17,6 +17,7 @@ export const messages = {
   "error.provider.acpRefusedUntilRestart":
     "{provider} отклонил сообщение, поэтому OpenBot завершил его процесс. Отправьте сообщение ещё раз.",
   "error.provider.acpServerLost": "{provider} потерял соединение. Отправьте сообщение ещё раз.",
+  "error.provider.accountCheckFailed": "Не удалось проверить {provider}. Текущее подключение сохранено.",
   "error.provider.acpServerLostEnded": "{provider} потерял соединение, поэтому OpenBot завершил его процесс.",
   "error.provider.acpModelLimited":
     "{provider} сейчас не может запустить эту модель. Повторите попытку чуть позже или выберите другую модель.",
@@ -26,6 +27,8 @@ export const messages = {
   "error.provider.acpSettingsTimedOut": "{provider} не ответил вовремя. Повторите попытку чуть позже.",
   "error.provider.acpPlanUsedUp":
     "{provider} сообщает, что лимит вашего тарифа исчерпан. Выберите другую модель или перейдите на более высокий тариф {provider}.",
+  "error.provider.acpPaymentNeeded":
+    "{provider} просит указать способ оплаты, чтобы продолжить. Проверьте использование и настройки оплаты в своей учётной записи {provider} или выберите другую модель.",
   "error.provider.acpMcpNotLoaded":
     "{provider} не загрузил инструменты OpenBot, поэтому этот агент не может ими пользоваться и связываться с коллегами. Политика команды {provider} может блокировать локальные MCP-серверы. Попросите администратора команды разрешить их и повторите попытку.",
   "error.provider.acpToolsNotLoaded":
@@ -117,10 +120,16 @@ export const messages = {
     "Не удалось установить среду выполнения: другая программа держит её файлы открытыми. Закройте её и повторите попытку.",
   "error.provider.runtimeInstallFailed":
     "Загрузка завершена, но OpenBot не смог установить файлы. Их может блокировать антивирус или другая программа. Повторите попытку.",
+  "error.provider.runtimeStartTimedOut":
+    "Загрузка завершена, но программа не успела запуститься. Возможно, компьютер перегружен. Повторите попытку. Если это повторится, перезагрузите компьютер, на котором работает OpenBot.",
+  "error.provider.runtimeFilesNotInstalled":
+    "Загрузка завершена, но OpenBot не смог установить файлы на этот компьютер. Повторите попытку. Если ошибка повторяется, сообщите о проблеме в OpenBot.",
   "error.provider.runtimeSetupFailed": "OpenBot не смог завершить настройку. Повторите попытку.",
   "error.provider.metadataHttp": "Не удалось скачать метаданные среды выполнения: HTTP {status}.",
   "error.provider.metadataIntegrity": "Проверка целостности метаданных среды выполнения не пройдена.",
   "error.provider.diskSpace": "Для этого провайдера не хватает свободного места на диске.",
+  "error.provider.storageLimit":
+    "OpenBot достиг своего лимита хранилища на этом компьютере. Освободите место, затем повторите попытку.",
   "error.provider.unexpectedVersion": "Среда выполнения провайдера сообщила неожиданную версию.",
   "error.provider.metadataNoData": "При скачивании метаданных среды выполнения не получено данных.",
   "error.provider.metadataTooLarge": "Метаданные среды выполнения чрезмерно велики.",
@@ -255,6 +264,8 @@ export const messages = {
   "error.provider.cliActivateFailed": "OpenBot не удалось активировать управляемый CLI.",
   "error.provider.noMainlandChinaSignIn": "У {provider} нет входа для материкового Китая.",
   "error.provider.cliNewVersionNotStarted": "Новая версия не запустилась.",
+  "error.provider.cliVersionNotStarted":
+    "Версия {version} не запускается на этом компьютере. OpenBot оставляет рабочую версию.",
   "error.provider.cliBusyReconnect":
     "{provider} CLI выполняет ход. Дождитесь его завершения, затем подключитесь снова.",
   "error.provider.signOutBusyAgents":
@@ -303,6 +314,8 @@ export const messages = {
     "OpenCode не использовал ключ, сохранённый в OpenBot. Он использовал другой ключ OpenCode Go, который OpenCode хранит сам, и OpenCode Go отклонил этот ключ. Чтобы удалить этот ключ, выполните `opencode auth logout opencode-go` в терминале на компьютере, где работает агент, и выберите ключ. Затем повторите попытку.",
   "error.provider.opencodeGoRequestRefused":
     "OpenCode Go отклонил запрос. Новый API-ключ это не исправит. Возможно, ваш план OpenCode Go не активен или OpenCode Go блокирует вашу сеть: некоторые сервисы блокируют VPN, прокси или некоторые страны. Проверьте в OpenCode Console, что план активен, или отключите VPN, затем повторите попытку. Также можно выбрать другую модель.",
+  "error.provider.opencodeGoRefusalReason":
+    "OpenCode Go отклонил запрос. Проверьте свой план и API-ключ в OpenCode Console или выберите другую модель.\n{detail}",
   "error.provider.opencodeServiceFailure":
     "OpenCode не смог завершить этот ход: сбой его локальной службы. Повторите попытку. Если ошибка повторяется, подключите OpenCode заново в настройках.",
   "error.provider.opencodeStorageFailure":
@@ -334,6 +347,8 @@ export const messages = {
     "Тариф провайдера моделей принимает только {limit} токенов в минуту. Этому сообщению нужно {requested} токенов, потому что оно также содержит инструкции и инструменты агента. Ожидание или более короткое сообщение не поможет. Выберите другую модель или тариф побольше в аккаунте провайдера.",
   "error.provider.opencodeFreeLimit":
     "Бесплатные модели OpenCode исчерпали лимит использования. Этот лимит общий для всех бесплатных моделей. Чтобы продолжить, вставьте ключ OpenCode Go в настройках OpenCode или выберите модель другого провайдера.",
+  "error.provider.opencodeFreeLimitWithGo":
+    "Бесплатные модели OpenCode исчерпали лимит использования. Этот лимит общий для всех бесплатных моделей. В вашем рабочем пространстве есть OpenCode Go. Чтобы продолжить, выберите модель OpenCode Go или модель другого провайдера.",
   "error.provider.opencodeFreeLimitResetMinutes": {
     one: "Бесплатные модели OpenCode исчерпали лимит использования. Этот лимит общий для всех бесплатных моделей и не привязан к учётной записи. Он сбросится примерно через {count} минуту. Чтобы продолжить сейчас, вставьте ключ OpenCode Go в настройках OpenCode или выберите модель другого провайдера.",
     few: "Бесплатные модели OpenCode исчерпали лимит использования. Этот лимит общий для всех бесплатных моделей и не привязан к учётной записи. Он сбросится примерно через {count} минуты. Чтобы продолжить сейчас, вставьте ключ OpenCode Go в настройках OpenCode или выберите модель другого провайдера.",
@@ -392,6 +407,8 @@ export const messages = {
     "Linux остановил провайдера, потому что у OpenBot ограничение процессорного времени реального времени равно 0. Это ограничение задаёт ваша система. Установите и запустите rtkit (`rtkit-daemon`), выполните `systemctl --user restart xdg-desktop-portal`, затем перезапустите OpenBot. Один перезапуск xdg-desktop-portal не поможет, пока rtkit не установлен.",
   "error.provider.cpuUnsupported":
     "Процессор этого компьютера не может запустить этого провайдера. Используйте другого провайдера.",
+  "error.provider.programNotAllowed":
+    "Этот компьютер не разрешает OpenBot запускать программы из его папки данных. Попросите человека, который управляет этим компьютером, разрешить это.",
   "error.provider.programRefused":
     "Операционная система этого компьютера не может запустить этого провайдера. Используйте другого провайдера.",
   "error.provider.programRefusedUpdate":
@@ -492,8 +509,6 @@ export const messages = {
     "Gemini остановился из-за ошибки. Отправьте сообщение ещё раз. Если он снова остановится, выберите другую модель или другого провайдера.",
   "error.provider.antigravityConnectionLost":
     "Gemini потерял соединение со своим агентом и остановился. Отправьте сообщение, чтобы продолжить.",
-  "error.provider.grokServiceFailure":
-    "Сервис Grok перегружен или выдаёт ошибку. Повторите попытку через несколько минут или выберите другую модель.",
   "error.provider.grokConnectionFailed":
     "Grok не может подключиться к своему сервису. Проверьте подключение к интернету и отправьте сообщение ещё раз.",
   "error.provider.grokRefused":
@@ -620,6 +635,14 @@ export const messages = {
     "Codex не смог продолжить этот чат, потому что шаг в его сохранённой истории не завершён. Ваше следующее сообщение уйдёт в новую сессию Codex с историей чата. Повторите попытку.",
   "error.provider.codexRequestRefused":
     "{provider} отклонил запрос этого чата и не указал причину. Это может произойти в длинном чате с большим количеством изображений. OpenBot начал новый сеанс {provider} с историей чата. Попробуйте снова.",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider} заблокировал это сообщение из-за своих правил безопасности: {reason} Отправьте запрос снова другими словами. Если {provider} продолжит блокировать, начните новый чат.",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider} заблокировал это сообщение из-за своих правил безопасности: {reason} Отправьте запрос снова другими словами. Если {provider} продолжит блокировать, используйте основной чат или новую побочную ветку.",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider} заблокировал это сообщение из-за своих правил безопасности: {reason} Отправьте запрос снова другими словами. Если {provider} продолжит блокировать, начните новый диалог в параметрах канала.",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider} заблокировал это сообщение из-за своих правил безопасности: {reason} Отправьте запрос снова другими словами. Если {provider} продолжит блокировать, выберите другого провайдера для агента.",
   "error.provider.codexSafetyBlocked":
     "{provider} заблокировал это сообщение из-за своих правил безопасности: {reason} Агент больше не видит это сообщение, поэтому оно не мешает вашим следующим сообщениям. Отправьте запрос снова другими словами.",
   "error.provider.codexSafetyBlockedKept":
@@ -740,6 +763,8 @@ export const messages = {
     "На аккаунте {provider} для сохранённого ключа API нет средств. Пополните баланс аккаунта, затем повторите попытку.",
   "error.provider.keyProviderLowCredit":
     "На аккаунте {provider} для сохранённого ключа API недостаточно средств для ответа этой модели. Пополните баланс аккаунта или выберите другую модель, затем повторите попытку.",
+  "error.provider.modelServiceFailure":
+    "Сервис {provider} перегружен или выдаёт ошибку. Повторите попытку через несколько минут или выберите другую модель.",
   "error.provider.modelServiceRefused":
     "Сервис модели отклонил запрос. Выберите другую модель или проверьте свой доступ к этой модели в сервисе.",
   "error.provider.modelServiceRefusedReason":
@@ -845,6 +870,8 @@ export const messages = {
     "Остальные аккаунты исключены из пула или достигли лимита использования. Войдите снова или верните аккаунт в пул: Параметры сервера > Провайдеры.",
   "error.provider.poolNoneReady":
     "В пуле нет другого готового аккаунта. Войдите снова или проверьте аккаунты: Параметры сервера > Провайдеры.",
+  "error.provider.workflowChatClaudeKey":
+    "Срок входа в Claude истёк. Войдите снова или используйте API-ключ: в разделе «Параметры сервера > Провайдеры» выберите «Отключить» для аккаунта Claude, из которого выполнен выход. После этого все агенты этого аккаунта будут использовать ключ.",
   "error.provider.sessionSettingUnavailable": "Этот параметр недоступен в текущей сессии провайдера.",
   "error.provider.sessionSettingInvalid": "Это значение недоступно для параметра.",
   "error.provider.sessionSettingsBusy": "Дождитесь окончания текущего хода, прежде чем менять параметр сессии.",
@@ -895,7 +922,6 @@ export const messages = {
   "error.provider.museUnexpectedProvider": "Muse Code вернул неожиданного провайдера модели.",
   "error.provider.museNoActiveTurn": "У Muse Code нет активного хода, который можно направить.",
   "error.provider.museInvalidProtocol": "Muse Code вернул некорректный ответ протокола.",
-  "error.provider.museNotStarted": "Muse Code не запустился.",
   "error.provider.museNativeWindows": "В Windows для Muse Code нужен нативный исполняемый файл.",
   "error.provider.museStartTimeout": "Истекло время инициализации Muse Code.",
   "error.provider.museStartStopped": "Muse Code остановился во время инициализации.",

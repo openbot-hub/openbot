@@ -14,7 +14,7 @@ import {
   isAgentApproval,
   isBrowserTakeoverRequest,
 } from "./ipc-approvals";
-import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
+import { isBoundedString, isCount, isIdentifier } from "./ipc-bounded-values";
 import {
   type BrowserControlState,
   type BrowserElementNote,
@@ -36,17 +36,19 @@ import { type HiddenAgent, isHiddenAgentsSnapshot } from "./ipc-hidden-agents";
 import { isNotificationRules, type NotificationRules } from "./ipc-notification-rules";
 import { PROMPT_SUGGESTION_MAX_LENGTH } from "./ipc-prompt-suggestions";
 import { isQueueSnapshot, type QueueSnapshot } from "./ipc-queue";
+import { ROUTINE_FAILURE_KINDS, type RoutineFailureKind } from "./ipc-routines";
 import { isSidebarLayoutSnapshot, type SidebarLayoutSnapshot } from "./ipc-sidebar-layout";
 import { isSidebarPinsSnapshot, type SidebarPin } from "./ipc-sidebar-pins";
 import type { ServerNotificationLevel } from "./ipc-team-host";
 import { isTurnRetryOffer, isTurnRetryWait, type TurnRetryOffer, type TurnRetryWait } from "./ipc-turn-retry";
-import { isBoolean, isDynamicRecord, isNumber, isString } from "./runtime-values";
+import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 import { type AgentTaskStepEvent, isAgentTaskStepEvent } from "./team-protocol/agent-task-steps-v1";
 import { isAgentThreadRequestsWithinLimits } from "./team-protocol/agent-thread-requests-events-v1";
 import type { AgentThreadRequests } from "./team-protocol/agent-thread-requests-v1";
 import type { FollowUpsEvent } from "./team-protocol/follow-ups-v1";
 import { isModelSwitchErrorEvent, type ModelSwitchErrorEvent } from "./team-protocol/model-switch-error-v1";
 import { isProviderAccountsReload, type ProviderAccountsReload } from "./team-protocol/provider-accounts-events-v1";
+import { isRunningTurnStepsEvent, type RunningTurnStepsEvent } from "./team-protocol/running-turn-steps-v1";
 import { isWorkflowSpotEvent, type WorkflowSpotEvent } from "./team-protocol/workflow-presence-v1";
 
 const turnOrigins = ["user", "routine", "agent", "unknown"] as const;
@@ -97,6 +99,17 @@ export function isRoutineReportTarget(value: unknown): value is RoutineReportTar
   );
 }
 
+export const TURN_END_REASONS = [
+  "user_stop",
+  "usage_limit",
+  "moved_to_backup",
+  "ran_again",
+  "session_refused",
+  "silent_retry",
+  "sign_in",
+] as const;
+export type TurnEndReason = (typeof TURN_END_REASONS)[number];
+
 export interface AgentTurnCompletedEvent {
   type: "turn-completed";
   agentId: string;
@@ -104,6 +117,7 @@ export interface AgentTurnCompletedEvent {
   turnId: string;
   status: string;
   origin?: AgentTurnOrigin;
+  endReason?: TurnEndReason;
   quiet?: true;
   continues?: true;
   answersUser?: true;
@@ -191,6 +205,7 @@ export type AgentEvent =
       itemType?: string;
     }
   | AgentTaskStepEvent
+  | RunningTurnStepsEvent
   | {
       type: "turn-progress";
       agentId: string;
@@ -265,18 +280,20 @@ export type AgentEvent =
       subagentId: string;
       title: string;
     }
+  | {
+      type: "routine-paused";
+      agentId: string;
+      routineId: string;
+      name: string;
+      reason: RoutineFailureKind;
+    }
   | ModelSwitchErrorEvent;
 
 export function isAgentEvent(value: unknown): value is AgentEvent {
   if (!isDynamicRecord(value) || !isString(value.type)) return false;
   switch (value.type) {
     case "channels-changed":
-      return (
-        isIdentifier(value.channelId) &&
-        typeof value.revision === "number" &&
-        Number.isSafeInteger(value.revision) &&
-        value.revision >= 0
-      );
+      return isIdentifier(value.channelId) && isCount(value.revision);
     case "status":
       return isDynamicRecord(value.status);
     case "usage-changed":
@@ -303,7 +320,7 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
     case "email-sync-changed":
       return isEmailSyncStatusList(value.accounts);
     case "dashboard-changed":
-      return isNumber(value.cards) && Number.isSafeInteger(value.cards) && value.cards >= 0;
+      return isCount(value.cards);
     case "crm-changed":
     case "dashboard-pages-changed":
     case "custom-widgets-changed":
@@ -343,16 +360,11 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
     case "sidebar-pins-changed":
       return isSidebarPinsSnapshot({ items: value.items, folderItems: value.folderItems, updatedAt: value.updatedAt });
     case "agent-access-changed":
-      return isNumber(value.revision) && Number.isSafeInteger(value.revision) && value.revision >= 0;
+      return isCount(value.revision);
     case "conversation":
       return isConversationSnapshot(value.snapshot);
     case "conversation-invalidated":
-      return (
-        isIdentifier(value.agentId) &&
-        isNumber(value.revision) &&
-        Number.isInteger(value.revision) &&
-        value.revision >= 0
-      );
+      return isIdentifier(value.agentId) && isCount(value.revision);
     case "conversation-page": {
       const page = value.page;
       if (!isDynamicRecord(page)) return false;
@@ -411,6 +423,8 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
       );
     case "agent-task-step":
       return isAgentTaskStepEvent(value);
+    case "running-turn-steps":
+      return isRunningTurnStepsEvent(value);
     case "turn-progress":
       return (
         isIdentifier(value.agentId) &&
@@ -532,6 +546,13 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
         isIdentifier(value.turnId) &&
         isIdentifier(value.subagentId) &&
         isBoundedString(value.title, CONVERSATION_SUBAGENT_TITLE_LIMIT)
+      );
+    case "routine-paused":
+      return (
+        isIdentifier(value.agentId) &&
+        isIdentifier(value.routineId) &&
+        isBoundedString(value.name, CONVERSATION_SUBAGENT_TITLE_LIMIT) &&
+        isOneOf(ROUTINE_FAILURE_KINDS, value.reason)
       );
     case "model-switch-error":
       return isModelSwitchErrorEvent(value);

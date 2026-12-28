@@ -4,7 +4,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { redactText } from "@openbot/logging";
 import { Schema } from "effect";
+import { compareVersions } from "./compare-versions";
 import { connectClickHouse, credentials, type QueryResult, runQuery } from "./openpanel-sql";
+import { sendDiscord } from "./release-discord";
 import { OUTSIDE_CAUSES } from "./release-regression-report";
 import { readScriptArguments } from "./script-arguments";
 import { readStagingPercentage, readUpdateManifest } from "./update-rollout";
@@ -21,7 +23,6 @@ Options:
 
 const REPOSITORY = "openbot-hub/openbot";
 const VERSION = /^v?(\d+\.\d+\.\d+)$/u;
-const DISCORD_WEBHOOK = /^https:\/\/(?:discord\.com|discordapp\.com)\/api\/webhooks\/\d+\/[\w-]+$/u;
 const NETWORK_TIMEOUT_MS = 30_000;
 const HOUR_MS = 3_600_000;
 
@@ -156,16 +157,6 @@ const decodeIssues = Schema.decodeUnknownSync(
   ),
 );
 
-function compareVersions(a: string, b: string): number {
-  const left = a.split(".").map(Number);
-  const right = b.split(".").map(Number);
-  for (let index = 0; index < 3; index += 1) {
-    const difference = (left[index] ?? 0) - (right[index] ?? 0);
-    if (difference !== 0) return difference;
-  }
-  return 0;
-}
-
 async function readGitHub(url: string, what: string): Promise<string> {
   const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
   const api = url.startsWith("https://api.github.com/");
@@ -279,8 +270,8 @@ FROM (
   ),
   later AS (
     SELECT profile_id, created_at, properties['host_kind'] AS host,
-      name = 'system_turn_completed' AS turn,
-      name = 'system_turn_completed' AND properties['status'] = 'failed'
+      name = 'system_turn_completed' AND properties['origin'] != 'routine' AS turn,
+      turn AND properties['status'] = 'failed'
         AND properties['cause_code'] NOT IN (${causes}) AS failure,
       ${crashed} AS crash,
       name = 'system_window_gone' AS window
@@ -312,7 +303,7 @@ FROM (
     SELECT profile_id, any(properties['platform']) AS grp, min(created_at) AS installed_at,
       argMin(properties['app_version'], created_at) AS from_version
     FROM events
-    WHERE name = 'update_action' AND ${environment} AND properties['action'] = 'install'
+    WHERE name = 'update_action' AND ${environment} AND properties['action'] IN ('install', 'automatic_install')
       AND properties['result'] = 'succeeded' AND properties['app_version'] != '${version}'
       AND created_at >= ${at(from)} AND created_at < ${at(installedBefore)}
       AND created_at < now() - INTERVAL ${RESTART_MINUTES} MINUTE
@@ -518,25 +509,8 @@ async function writeReport(report: Report): Promise<string> {
   return path;
 }
 
-async function sendDiscord(title: string, description: string, color: number): Promise<void> {
-  const url = process.env.RELEASE_REGRESSION_WEBHOOK_URL ?? "";
-  if (!DISCORD_WEBHOOK.test(url)) throw new Error("RELEASE_REGRESSION_WEBHOOK_URL is not a Discord webhook URL.");
-  let response: Response;
-  try {
-    response = await fetch(`${url}?wait=true`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        allowed_mentions: { parse: [] },
-        embeds: [{ title, description: description.slice(0, 4000), color }],
-      }),
-      signal: AbortSignal.timeout(NETWORK_TIMEOUT_MS),
-    });
-  } catch {
-    throw new Error("Cannot reach the Discord webhook, or it did not answer in time.");
-  }
-  if (!response.ok) throw new Error(`The Discord webhook returned HTTP ${response.status}.`);
-}
+const postDecision = (title: string, description: string, color: number) =>
+  sendDiscord([{ title, description: description.slice(0, 4000), color }]);
 
 const RED = 0xed4245;
 const GREEN = 0x57f287;
@@ -582,7 +556,7 @@ async function writeState(path: string | undefined, { decision, failed }: Posted
 async function postFailureOnce(detail: string, statePath: string | undefined): Promise<void> {
   const state = await readState(statePath);
   if (state.failed) return;
-  await sendDiscord("🔴 Release health check failed", detail, RED);
+  await postDecision("🔴 Release health check failed", detail, RED);
   await writeState(statePath, { ...state, failed: true });
 }
 
@@ -594,8 +568,8 @@ async function postOnce(report: Report, statePath: string | undefined): Promise<
   const send = actionable && current !== last;
   if (send) {
     const { version } = report.release;
-    if (report.verdict === "GO") await sendDiscord(`🟢 GO: ${version} to 100%`, discordText(report), GREEN);
-    else await sendDiscord(`🔴 HOLD: ${version}`, discordText(report), RED);
+    if (report.verdict === "GO") await postDecision(`🟢 GO: ${version} to 100%`, discordText(report), GREEN);
+    else await postDecision(`🔴 HOLD: ${version}`, discordText(report), RED);
   }
   await writeState(statePath, { decision: current, failed: false });
   return send;

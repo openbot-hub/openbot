@@ -2,6 +2,7 @@ import {
   type AccountModelSpeed,
   AGENT_TASK_LIMIT_DEFAULT,
   AGENT_TASK_LIMIT_MAX,
+  type AgentAutoContinueSettings,
   type AgentBuiltinMemorySettings,
   type AgentEmailSendSettings,
   type AgentHostSettings,
@@ -71,6 +72,7 @@ export function useAgentHostRecord<Settings extends object, Input extends Partia
     | "task-limit"
     | "new-chat"
     | "plan-card"
+    | "auto-continue"
     | "email-send"
     | "builtin-memory"
     | "memory-source"
@@ -318,6 +320,31 @@ export function AgentPlanCardField(props: AgentHostFieldsProps) {
           label={t("mobile.agent.planCard.label")}
           dark={theme === "dark"}
           onValueChange={(quickAcknowledgement) => void save(current, { quickAcknowledgement })}
+        />
+      </SettingsRow>
+      <RowSaveError error={error} cause={errorCause} />
+    </SettingsGroupRow>
+  );
+}
+
+export function AgentAutoContinueField(props: AgentHostFieldsProps) {
+  const { t } = useText();
+  const { theme } = useUniwind();
+  const workspace = useMobileWorkspaceActions();
+  const { current, enabled, error, errorCause, save } = useAgentHostRecord<
+    AgentAutoContinueSettings,
+    AgentAutoContinueSettings
+  >(props, "auto-continue", workspace.loadAgentAutoContinue, workspace.updateAgentAutoContinue);
+  if (!current) return null;
+  return (
+    <SettingsGroupRow>
+      <SettingsRow description={t("mobile.agent.autoContinue.footer")}>
+        <SettingsSwitch
+          value={current.autoContinue}
+          disabled={!enabled}
+          label={t("mobile.agent.autoContinue.label")}
+          dark={theme === "dark"}
+          onValueChange={(autoContinue) => void save(current, { autoContinue })}
         />
       </SettingsRow>
       <RowSaveError error={error} cause={errorCause} />
