@@ -1132,6 +1132,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       modelRefusalMayEnd: options.flavor.modelRefusalMayEnd,
       confirmsUnlistedModel: options.flavor.confirmsUnlistedModel,
       modelConfigId: options.flavor.modelConfigId,
+      modelsInLateConfigMs: options.flavor.modelsInLateConfigMs,
       configSetUnsaved: options.flavor.configSetUnsaved,
       configConflict: options.flavor.configConflict,
       keepProbeSession: () => options.flavor.closeKeepsSession === true && this.#supportsSessionResume,
@@ -5685,7 +5686,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       return;
     }
     const thread = this.#threads.get(notification.sessionId);
-    if (!thread) return;
+    if (!thread) {
+      if (notification.update.sessionUpdate === "config_option_update")
+        this.#configuration.noteUnownedConfig(notification.sessionId, notification.update.configOptions);
+      return;
+    }
     const update = notification.update;
     const active = thread.activeTurn;
     const endedCommand =

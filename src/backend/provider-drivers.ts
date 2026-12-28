@@ -1827,19 +1827,20 @@ function customAgentChild(
     values.push(value);
   }
   const env = Object.fromEntries(entries);
+  const flavor = customAgentFlavor(config.command);
   return new AcpAgentClient({ executable, version: "", source: "system" }, timeout, {
     launchProcess: context.launchProcess,
     hostedPlan: context.hostedPlan,
     promptSuggestions: profileGeneration ? undefined : context.promptSuggestions,
     provider: "acp",
-    flavor: customAgentFlavor(config.command),
+    flavor,
     label: config.name,
     allowNoModels: true,
     recheckSignIn: folder === null,
     discoveryCwd: () => folder ?? discoveryFolder(config.id),
     skipsModelEfforts: folder !== null,
     redactValues: () => values,
-    argv: config.args,
+    argv: flavor.agentArgs?.(config.args) ?? config.args,
     env,
     ...(profileGeneration ? { profileGeneration: true } : {}),
     history: profileGeneration ? undefined : history,

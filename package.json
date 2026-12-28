@@ -310,6 +310,7 @@
     "test:acp-mcp-shared-token": "bun scripts/acp-mcp-shared-token-e2e.ts",
     "test:acp-permission-stop-waiting": "bun scripts/acp-permission-stop-waiting-e2e.ts",
     "test:acp-turn-stall": "bun scripts/acp-turn-stall-e2e.ts && bun scripts/kiro-open-step-stall-e2e.ts",
+    "test:kiro-late-model-config": "bun scripts/kiro-late-model-config-e2e.ts",
     "test:agent-database-host-start": "bun scripts/agent-database-host-start-e2e.ts",
     "test:versioned-json-stores": "bun scripts/versioned-json-stores-e2e.ts",
     "test:acp-instructions-once": "bun scripts/acp-instructions-once-e2e.ts && bun scripts/opencode-instructions-undo-e2e.ts",

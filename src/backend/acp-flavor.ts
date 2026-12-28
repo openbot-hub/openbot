@@ -198,6 +198,8 @@ export interface AcpFlavor {
   modelRefusalMayEnd?(error: RequestError): boolean;
   confirmsUnlistedModel?(model: string): boolean;
   modelConfigId?: string;
+  modelsInLateConfigMs?: number;
+  agentArgs?(args: readonly string[]): readonly string[];
   configSetUnsaved?(error: RequestError): boolean;
   closeKeepsSession?: true;
   probeCloseDelayMs?: number;
@@ -1157,6 +1159,14 @@ const CUSTOM_ANTIGRAVITY_FLAVOR: AcpFlavor = {
   listedModelRefused: antigravityModelRefused,
 };
 
+const KIRO_ENGINE_FLAG = "--agent-engine";
+
+function kiroAgentArgs(args: readonly string[]): readonly string[] {
+  if (args[0] !== "acp" || args.some((arg) => arg === KIRO_ENGINE_FLAG || arg.startsWith(`${KIRO_ENGINE_FLAG}=`)))
+    return args;
+  return [...args, KIRO_ENGINE_FLAG, "v3"];
+}
+
 function startsKiroSubagent(update: SessionUpdate): boolean {
   const mark = isRecord(update._meta) ? update._meta.kiro : undefined;
   return isRecord(mark) && (mark.toolName === "subagent" || mark.kind === "agent-subtask");
@@ -1223,6 +1233,8 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
     ...CUSTOM_ACP_FLAVOR,
     mcpToolCallLimitMs: 120_000,
     modelConfigId: "model",
+    modelsInLateConfigMs: 3_000,
+    agentArgs: kiroAgentArgs,
     openToolStallMs: 30 * 60_000,
     startsSubagent: startsKiroSubagent,
   },

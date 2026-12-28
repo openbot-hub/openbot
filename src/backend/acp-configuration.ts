@@ -13,7 +13,7 @@ import {
 import { isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
-import { Effect, Exit, Fiber, Result, Schedule, type Scope, Semaphore } from "effect";
+import { Effect, Exit, Fiber, Option, Result, Schedule, type Scope, Semaphore } from "effect";
 import type { AcpConnection } from "./acp-connection";
 import { type AgentProvider, ProviderModelNotOfferedError, ProviderSettingsConflictError } from "./agent-client";
 import { isRecord } from "./protocol";
@@ -43,6 +43,8 @@ const CONFIG_CONFLICT_RETRIES = 2;
 const CONFIG_CONFLICT_RETRY_MS = 250;
 
 const MODEL_LOAD_WAIT_MS = 30_000;
+
+const LATE_CONFIGS_KEPT = 8;
 
 export interface AcpModel {
   id: string;
@@ -82,6 +84,7 @@ export interface AcpConfigurationOptions {
   modelRefusalMayEnd?: ((error: RequestError) => boolean) | undefined;
   confirmsUnlistedModel?: ((model: string) => boolean) | undefined;
   modelConfigId?: string | undefined;
+  modelsInLateConfigMs?: number | undefined;
   configSetUnsaved?: ((error: RequestError) => boolean) | undefined;
   configConflict?: ((error: unknown) => boolean) | undefined;
   keepProbeSession?: () => boolean;
@@ -93,6 +96,10 @@ export interface AcpConfigurationOptions {
 }
 
 const EFFORT_CATEGORIES: readonly string[] = ["thought_level"];
+
+function isModelOption(option: SessionConfigOption): boolean {
+  return option.category === "model" && option.type === "select";
+}
 
 function isEffortOption(option: SessionConfigOption, categories: readonly string[]): boolean {
   if (option.type !== "select" || option.category == null || !categories.includes(option.category)) return false;
@@ -115,6 +122,8 @@ export class AcpConfiguration {
     models: Map<string, ReturnType<typeof reasoningFromConfig>>;
   } | null = null;
   readonly #effortCategories: readonly string[];
+  readonly #lateConfigs = new Map<string, SessionConfigOption[]>();
+  readonly #lateConfigWaiters = new Map<string, (options: SessionConfigOption[]) => void>();
   constructor(private readonly options: AcpConfigurationOptions) {
     this.#effortCategories = options.effortCategories ?? EFFORT_CATEGORIES;
   }
@@ -123,6 +132,22 @@ export class AcpConfiguration {
     const sessionId = this.#probe?.sessionId ?? null;
     this.#probe = null;
     return sessionId;
+  }
+
+  noteUnownedConfig(sessionId: string, options: SessionConfigOption[]): void {
+    if (!this.options.modelsInLateConfigMs || !options.some(isModelOption)) return;
+    const waiter = this.#lateConfigWaiters.get(sessionId);
+    if (waiter) {
+      this.#lateConfigWaiters.delete(sessionId);
+      waiter(options);
+      return;
+    }
+    this.#lateConfigs.delete(sessionId);
+    this.#lateConfigs.set(sessionId, options);
+    for (const kept of this.#lateConfigs.keys()) {
+      if (this.#lateConfigs.size <= LATE_CONFIGS_KEPT) break;
+      this.#lateConfigs.delete(kept);
+    }
   }
 
   sessionSettings(options: SessionConfigOption[]): AgentSessionSettingsSnapshot {
@@ -221,6 +246,7 @@ export class AcpConfiguration {
           },
           schedule: Schedule.spaced(PROBE_START_RETRY_MS),
         }),
+        Effect.flatMap((probe) => this.#withLateModelOption(probe, deadline)),
       );
     });
     const kept = this.#probe?.connection === connection ? this.#probe.sessionId : null;
@@ -233,6 +259,30 @@ export class AcpConfiguration {
         return modelsFromSessionSetup(probe).length > 0 ? Effect.succeed(probe) : replaced;
       }),
       Effect.catch(() => replaced),
+    );
+  }
+
+  #withLateModelOption(
+    probe: SessionSetupResponse & { sessionId: string },
+    deadline: number,
+  ): Effect.Effect<SessionSetupResponse & { sessionId: string }> {
+    const waitMs = this.options.modelsInLateConfigMs;
+    const { sessionId } = probe;
+    if (!waitMs || (probe.configOptions ?? []).some(isModelOption) || availableModels(probe).length > 0) {
+      this.#lateConfigs.delete(sessionId);
+      return Effect.succeed(probe);
+    }
+    const arrived = this.#lateConfigs.get(sessionId);
+    this.#lateConfigs.delete(sessionId);
+    const options = arrived
+      ? Effect.succeed(Option.some(arrived))
+      : Effect.callback<SessionConfigOption[]>((resume) => {
+          this.#lateConfigWaiters.set(sessionId, (late) => resume(Effect.succeed(late)));
+          return Effect.sync(() => this.#lateConfigWaiters.delete(sessionId));
+        }).pipe(Effect.timeoutOption(Math.max(0, Math.min(waitMs, deadline - Date.now()))));
+    return options.pipe(
+      Effect.map((late) => (Option.isSome(late) ? { ...probe, configOptions: late.value } : probe)),
+      Effect.ensuring(Effect.sync(() => this.#lateConfigWaiters.delete(sessionId))),
     );
   }
 
