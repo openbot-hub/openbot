@@ -981,6 +981,13 @@ version gives them its newest model. A session that started before the update st
 version, so `ClaudeAgentClient` keeps the names of the list that was current at the session's start
 (`modelSdkValues`) and sends the full ID of a model that this list does not have.
 
+The Claude driver also sets `accountListsFollowCli`, for the lists of added accounts (#43540). OpenBot
+does not check an added account again within 5 minutes, but a Claude start on another Claude Code
+version checks it at once. When that check fails or gets no list, the next start checks the account again.
+The 10-minute read also reads an added account that has a running agent.
+This read replaces the list of the account, keeps the last list when the answer fails or is empty, and
+moves no agent. An added account with no running agent gets a new list at its next check.
+
 ## Provider CLI updates
 
 The runtime manager offers the latest upstream release of each provider CLI. It checks at startup,
