@@ -100,6 +100,12 @@ export function isAllowedMainUrl(value: string): boolean {
   return value === "about:blank" || isPersistableBrowserUrl(value);
 }
 
+export function isWebPageBlobUrl(value: string): boolean {
+  if (!URL.canParse(value)) return false;
+  const { protocol, origin } = new URL(value);
+  return protocol === "blob:" && isPersistableBrowserUrl(origin);
+}
+
 export function isAllowedBrowserPermission(permission: string): boolean {
   return permission === "clipboard-sanitized-write" || permission === "storage-access";
 }
