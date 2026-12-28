@@ -143,15 +143,21 @@ async function keptFile(
 
 async function rememberKeptImageDimensions(attachment: AttachmentSummary, file: File) {
   if (!attachment.mimeType.startsWith("image/") || knownDimensions(attachment)) return;
+  const size = await imageFileDimensions(file);
+  if (size) rememberImageDimensions(attachment.id, size);
+}
+
+export async function imageFileDimensions(file: File): Promise<ImageDimensions | null> {
   try {
     const handle = file.open(FileMode.ReadOnly);
     try {
-      const size = imageSizeFromBytes(await handle.readBytes(IMAGE_SIZE_HEADER_BYTES));
-      if (size) rememberImageDimensions(attachment.id, size);
+      return imageSizeFromBytes(await handle.readBytes(IMAGE_SIZE_HEADER_BYTES));
     } finally {
       handle.close();
     }
-  } catch {}
+  } catch {
+    return null;
+  }
 }
 
 async function writeFileData(file: File, data: RemoteFileUpload & { fileUri?: string }) {
