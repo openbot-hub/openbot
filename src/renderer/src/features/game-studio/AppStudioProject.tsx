@@ -262,6 +262,7 @@ export function AppStudioProject(
       voice={voice}
       approval={messages.approval()}
       prompt={messages.prompt()}
+      sentAnswers={port.sentAnswers}
       media={port.media}
       onApprove={(request, decision) => respond(() => port.approve(request, decision))}
       onAnswer={(request, answers) => respond(() => port.answer(request, answers))}

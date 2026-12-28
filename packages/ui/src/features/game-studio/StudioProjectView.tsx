@@ -4,7 +4,7 @@ import { Bubble, BubbleContent, Button } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { PanelResizer } from "../../components/PanelResizer";
-import { QuestionPromptBubble } from "../../components/QuestionPromptBubble";
+import { QuestionPromptBubble, type SentQuestionAnswers } from "../../components/QuestionPromptBubble";
 import { ScrollEdges } from "../../components/ScrollEdges";
 import { TypingDots } from "../../components/TypingDots";
 import type { AgentMessage } from "../../data";
@@ -89,6 +89,7 @@ export function StudioProjectView(props: {
   prompt?: ProjectPrompt | undefined;
   approval?: AgentApproval | undefined;
   media?: MediaApprovalControls | undefined;
+  sentAnswers?: ((question: ProjectPrompt) => SentQuestionAnswers | undefined) | undefined;
   onAnswer: (question: ProjectPrompt, answers: Record<string, string[]>) => Promise<boolean>;
   onApprove: (approval: AgentApproval, decision: "accept" | "decline") => Promise<boolean>;
   onChange: (value: string) => void;
@@ -395,6 +396,7 @@ export function StudioProjectView(props: {
                   {(prompt) => (
                     <QuestionPromptBubble
                       questions={prompt().questions}
+                      sent={props.sentAnswers?.(prompt())}
                       onSubmit={(answers) => props.onAnswer(prompt(), answers)}
                       onOpenLink={props.onOpenLink}
                     />

@@ -12,7 +12,7 @@ import { useAgents } from "../agents/agents-context";
 import { agentsPort } from "../agents/agents-port";
 import { useConversation } from "../conversation/conversation-context";
 import { useConversationController } from "../conversation/conversation-controller-context";
-import { composerDraftKey } from "../conversation/conversation-keys";
+import { composerDraftKey, promptSubmissionKey } from "../conversation/conversation-keys";
 import { useDesktopMediaApproval } from "../conversation/desktop-media-approval";
 import { useServerUsageLimitAsk } from "../conversation/server-usage-limit-ask";
 import { useSetup } from "../onboarding/onboarding-context";
@@ -38,7 +38,7 @@ export function GameStudioPage(props: { serverId: string }) {
   const { activeCustomProviders } = useProviders();
   const { gameStudioDraft, gameStudioAvailable } = useUsage();
   const { openServerSettings } = useServerSettings();
-  const { promptSuggestions } = useConversationController();
+  const { promptSuggestions, sentAnswersOf, submitPromptAnswers } = useConversationController();
   const limitAsk = useServerUsageLimitAsk();
   const { unreadReplies, markAgentMessagesRead } = useConversation();
   const projectStates = createMemo<Record<string, SidebarAgentState>>((previous) => {
@@ -115,7 +115,11 @@ export function GameStudioPage(props: { serverId: string }) {
       const prompt = turns.pendingPrompts()[attentionKey(id, threadId)];
       return prompt?.type === "prompt" ? prompt : undefined;
     },
-    answer: (prompt, answers) => turns.answerPromptRequest(prompt.agentId, prompt.threadId, prompt.requestId, answers),
+    sentAnswers: (prompt) => sentAnswersOf(promptSubmissionKey(props.serverId, prompt.requestId)),
+    answer: (prompt, answers) =>
+      submitPromptAnswers(promptSubmissionKey(props.serverId, prompt.requestId), answers, undefined, (sent) =>
+        turns.answerPromptRequest(prompt.agentId, prompt.threadId, prompt.requestId, sent),
+      ),
     suggestion: (agentId) => promptSuggestions[composerDraftKey({ agentId, serverId: props.serverId })],
     media,
   };

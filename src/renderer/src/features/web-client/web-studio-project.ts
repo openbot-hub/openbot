@@ -1,5 +1,7 @@
 import { browserGamePage } from "@openbot/contracts/game-studio";
 import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
+import type { ConversationController } from "../conversation/conversation-controller-context";
+import { promptSubmissionKey } from "../conversation/conversation-keys";
 import type { PromptSuggestion } from "../conversation/prompt-suggestions";
 import type { StudioProjectPort, StudioSpeedPort } from "../game-studio/studio-project-port";
 import { withoutPreviewUrls } from "./web-agent-threads";
@@ -11,6 +13,8 @@ export function webStudioProjectPort(
   suggestion: (id: string) => PromptSuggestion | undefined,
   limit: StudioProjectPort["limit"],
   speed: () => StudioSpeedPort | undefined,
+  serverId: string,
+  submissions: Pick<ConversationController, "sentAnswersOf" | "submitPromptAnswers">,
 ): StudioProjectPort {
   const { runtime } = workspace;
   return {
@@ -46,10 +50,17 @@ export function webStudioProjectPort(
       await workspace.approve({ requestId: request.requestId, decision });
       return true;
     },
-    async answer(prompt, answers) {
-      await workspace.answer({ requestId: prompt.requestId, answers });
-      return true;
-    },
+    sentAnswers: (prompt) => submissions.sentAnswersOf(promptSubmissionKey(serverId, prompt.requestId)),
+    answer: (prompt, answers) =>
+      submissions.submitPromptAnswers(
+        promptSubmissionKey(serverId, prompt.requestId),
+        answers,
+        undefined,
+        async (sent) => {
+          await workspace.answer({ requestId: prompt.requestId, answers: sent });
+          return true;
+        },
+      ),
     suggestion,
     limit,
     media,

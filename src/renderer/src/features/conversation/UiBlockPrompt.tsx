@@ -21,7 +21,7 @@ import { ignoreEarlyPointerAnswers } from "@openbot/ui/features/conversation/ui-
 import type { VaultRequestScope } from "@openbot/ui/features/vault/VaultPanel";
 import { VaultRequestCard } from "@openbot/ui/features/vault/VaultRequestCard";
 import { useText } from "@openbot/ui/text";
-import { createMemo, createSignal, onCleanup, onSettled, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
 import type { ConversationProps, ConversationThreads, PromptAnswer } from "./conversation-types";
 import type { PromptSubmission } from "./prompt-submissions";
 
@@ -84,7 +84,7 @@ function createSubmission(props: UiBlockPromptProps) {
     return result?.phase === "failed" ? result.message : undefined;
   };
   const busy = () => submission()?.phase === "sending";
-  let sending = sent !== undefined;
+  let sending = false;
   async function send(answers: Parameters<PromptAnswer>[0], state: UiBlockState, vault = false, skipped = false) {
     if (sending || !props.onAnswer || current().status !== "pending") return;
     sending = true;
@@ -130,9 +130,15 @@ function createSubmission(props: UiBlockPromptProps) {
     else if (submission.state) showSent(submission.state);
     else props.onAnswered?.();
   }
-  onSettled(() => {
-    if (sent) void followSent(sent);
-  });
+  createEffect(
+    () => props.sent,
+    (submitted) => {
+      if (!submitted || sending) return;
+      sending = true;
+      change({ phase: "sending" });
+      void followSent(submitted);
+    },
+  );
   return { current, busy, error, send };
 }
 

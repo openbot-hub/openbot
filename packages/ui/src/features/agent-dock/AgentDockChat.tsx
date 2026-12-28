@@ -32,7 +32,7 @@ import {
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { createScrollFades } from "../../components/createScrollFades";
-import { QuestionPromptBubble } from "../../components/QuestionPromptBubble";
+import { QuestionPromptBubble, type SentQuestionAnswers } from "../../components/QuestionPromptBubble";
 import { TypingDots } from "../../components/TypingDots";
 import type { AgentMessage, ComposerAgent } from "../../data";
 import { useText } from "../../text";
@@ -79,6 +79,7 @@ export interface AgentDockChatModel {
 export interface AgentDockChatAnswers {
   approval: (approval: AgentApproval, decision: "accept" | "decline") => Promise<boolean>;
   prompt: (prompt: AgentDockPrompt, answers: Record<string, string[]>) => Promise<boolean>;
+  sentPrompt?: ((prompt: AgentDockPrompt) => SentQuestionAnswers | undefined) | undefined;
   takeover: (takeover: AgentDockTakeover, decision: "complete" | "cancel") => Promise<boolean>;
   takeoverDone?: ((takeover: AgentDockTakeover) => boolean) | undefined;
   openTakeover?: ((takeover: AgentDockTakeover) => void | Promise<void>) | undefined;
@@ -658,6 +659,7 @@ export function AgentDockChat(props: {
                       <div class="agent-dock-card">
                         <QuestionPromptBubble
                           questions={current().questions}
+                          sent={props.answers?.sentPrompt?.(current())}
                           onSubmit={(answers) => answerPrompt(current(), answers)}
                           onOpenLink={(url) => props.onOpenLink?.(url)}
                         />

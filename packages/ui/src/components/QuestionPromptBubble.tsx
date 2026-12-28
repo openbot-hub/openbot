@@ -29,6 +29,7 @@ import {
   onCleanup,
   onSettled,
   Show,
+  snapshot,
   untrack,
 } from "solid-js";
 import { useCardAccent } from "../features/conversation/CardAgent";
@@ -185,6 +186,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
   let holdTimer: number | undefined;
   let presentTimer: number | undefined;
   let resolutionPresentationPending = false;
+  let settling = false;
 
   const resolution = () => props.resolution ?? state.sent;
   const resolved = () => resolution() !== null;
@@ -326,13 +328,15 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     await finishSubmit(result, () => props.onSubmit(result));
   }
 
-  async function finishSubmit(result: Record<string, string[]>, accepted: () => Promise<boolean>): Promise<void> {
+  async function finishSubmit(result: Record<string, string[]>, accepted: () => Promise<boolean>): Promise<boolean> {
     let completed = false;
+    settling = true;
     try {
       completed = await accepted();
     } catch {
       completed = false;
     }
+    settling = false;
     const reset = completed && props.resetOnSubmit;
     setState((draft) => {
       draft.submitting = false;
@@ -342,16 +346,17 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
         draft.drafts = {};
       } else if (completed) draft.sent = answeredPromptResolution(props.questions, result);
     });
-    if (!completed) return;
+    if (!completed) return false;
     props.onDraftsChange?.(undefined);
     if (reset) {
       if (state.step > 0) goTo(0);
-      return;
+      return true;
     }
     resolutionPresentationPending = true;
     goTo(total());
     const duration = stage ? motionDuration(stage, "--page-slide-dur", 250) : 0;
     presentTimer = window.setTimeout(presentResolution, duration);
+    return true;
   }
 
   function goOn(page: number, values?: string[]): void {
@@ -435,9 +440,32 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     return true;
   }
 
-  onSettled(() => {
-    if (sent) void finishSubmit(sent.answers, sent.accepted);
-  });
+  async function followSent({ answers, accepted }: SentQuestionAnswers): Promise<void> {
+    if (settling || resolved()) return;
+    if (state.submitting) {
+      await finishSubmit(answers, accepted);
+      return;
+    }
+    stopAdvancing();
+    const { step, picks, drafts } = snapshot(state);
+    if (step !== total() - 1) goTo(total() - 1);
+    setState((draft) => {
+      Object.assign(draft, enteredAnswers(props.questions, answers), { holding: false, submitting: true });
+    });
+    if (await finishSubmit(answers, accepted)) return;
+    setState((draft) => {
+      Object.assign(draft, { picks, drafts });
+    });
+    if (step !== state.step) goTo(step);
+    if (Object.values(drafts).some((text) => text.trim())) reportDrafts(drafts);
+  }
+
+  createEffect(
+    () => props.sent,
+    (submitted) => {
+      if (submitted) void untrack(() => followSent(submitted));
+    },
+  );
 
   onSettled(() =>
     props.registerComposerAnswer?.({

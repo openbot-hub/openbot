@@ -83,6 +83,7 @@ import { useChannels } from "../channels/channels-context";
 import { browserSecretVault } from "../conversation/browser-secret-vault";
 import { useConversation } from "../conversation/conversation-context";
 import { useConversationController } from "../conversation/conversation-controller-context";
+import { promptSubmissionKey } from "../conversation/conversation-keys";
 import { latestVisibleAgentMessageId } from "../conversation/conversation-read-state";
 import { useDesktopMediaApproval } from "../conversation/desktop-media-approval";
 import {
@@ -202,6 +203,7 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
     presentPromptResolution,
     sendMessage,
   } = useConversation();
+  const { sentAnswersOf, submitPromptAnswers } = useConversationController();
   const { workingTurns, agentStates, agentMoods } = createAgentActivity();
   const agentTasks = useAgentTasks();
   const agentThreads = useAgentThreads();
@@ -843,11 +845,17 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
     ): Promise<boolean> {
       const event = pendingPrompts()[attentionKey(agentId, threadId)];
       const turnId = event?.type === "prompt" ? event.turnId : null;
-      const done = await answerPromptRequest(agentId, threadId, requestId, answers);
+      const done = await submitPromptAnswers(
+        promptSubmissionKey(serverId, requestId),
+        answers,
+        undefined,
+        (sent, options) => answerPromptRequest(agentId, threadId, requestId, sent, options?.onError),
+      );
       if (!done) failed(answerKey("prompt", agentId, requestId));
       else if (turnId !== null && !disposed) presentPromptResolution(agentId, turnId, requestId);
       return done;
     },
+    sentPrompt: (prompt: AgentDockPrompt) => sentAnswersOf(promptSubmissionKey(serverId, prompt.requestId)),
     async respondToTakeover(
       agentId: string,
       threadId: string | null,
@@ -921,6 +929,7 @@ function WindowAgentDock(props: { serverId: string }) {
   const answers: AgentDockChatAnswers = {
     approval: (approval, decision) => dock.respondToApproval(approval.agentId, approval.requestId, decision),
     prompt: (prompt, values) => dock.answerPrompt(prompt.agentId, prompt.threadId, prompt.requestId, values),
+    sentPrompt: dock.sentPrompt,
     takeover: ({ request }, decision) =>
       dock.respondToTakeover(request.agentId, request.threadId, request.requestId, decision),
     takeoverDone: ({ request }) => props.serverId === LOCAL_SERVER_ID || request.reason !== "sign-in-blocked",

@@ -14,6 +14,7 @@ import type {
   TeamRealtimeEvent,
   UpdateAgentInput,
 } from "@openbot/contracts/ipc";
+import type { SentQuestionAnswers } from "@openbot/ui/components/QuestionPromptBubble";
 import type { AgentProfile } from "@openbot/ui/data";
 import type { UsageLimitAskCardProps } from "@openbot/ui/features/conversation/BackupModels";
 import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
@@ -76,6 +77,7 @@ export interface StudioProjectPort {
   prompt(id: string, threadId: string | null): StudioPrompt | undefined;
   approve(request: AgentApproval, decision: "accept" | "decline"): Promise<boolean>;
   answer(prompt: StudioPrompt, answers: Record<string, string[]>): Promise<boolean>;
+  sentAnswers?: ((prompt: StudioPrompt) => SentQuestionAnswers | undefined) | undefined;
   suggestion(id: string): PromptSuggestion | undefined;
   media?: MediaApprovalControls | undefined;
 }

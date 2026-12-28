@@ -1,4 +1,5 @@
 import type { AgentApproval, AgentPromptQuestion } from "@openbot/contracts/ipc";
+import type { SentQuestionAnswers } from "../../components/QuestionPromptBubble";
 import type { AgentProfile } from "../../data";
 import type { MediaApprovalControls } from "../conversation/MediaApprovalCard";
 import type { SendShortcut } from "../conversation/send-shortcut";
@@ -35,6 +36,7 @@ export interface SidebarOpenRequests {
   media?: MediaApprovalControls | undefined;
   sendShortcut?: SendShortcut | undefined;
   answerDraft: (request: SidebarOpenQuestion) => OpenAnswerDraft;
+  sentAnswers: (request: SidebarOpenQuestion) => SentQuestionAnswers | undefined;
   onAnswer: (request: SidebarOpenQuestion, answers: Record<string, string[]>) => Promise<boolean>;
   onRespond: (request: SidebarOpenApproval, decision: "accept" | "decline") => Promise<boolean>;
   onOpen: (request: SidebarOpenRequest) => void;

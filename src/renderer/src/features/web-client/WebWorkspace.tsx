@@ -38,6 +38,7 @@ import {
   decodeHostVoiceModel,
   decodeServerRecap,
   LEGACY_RESPONSE_STYLE,
+  LOCAL_SERVER_ID,
   type McpSignInState,
   mediaApprovalDefaultModelUpdate,
   NO_AGENT_VOICE,
@@ -446,7 +447,7 @@ import { hostWhatsAppAgentPort, hostWhatsAppPort } from "../connectors/whatsapp-
 import { Conversation, createConversationController } from "../conversation/Conversation";
 import { clearStoredQueueEdit } from "../conversation/composer-draft";
 import { ConversationControllerProvider } from "../conversation/conversation-controller-context";
-import { composerDraftKey } from "../conversation/conversation-keys";
+import { composerDraftKey, promptSubmissionKey } from "../conversation/conversation-keys";
 import type {
   AgentSettingsRequest,
   ConversationThreads,
@@ -3801,6 +3802,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       return openRequestTimes(queue.items);
     },
   });
+  const openRequestKey = (request: SidebarOpenRequest) =>
+    promptSubmissionKey(server()?.id ?? LOCAL_SERVER_ID, request.requestId);
   async function sendOpenRequestAnswer(send: () => Promise<unknown>): Promise<boolean> {
     try {
       await send();
@@ -4658,6 +4661,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                       usageLimitAskFor(workspace.state.studioProjects.find((agent) => agent.id === id)),
                                     ),
                                   () => studioSpeed(serverId),
+                                  serverId,
+                                  controller,
                                 )}
                                 onConnect={connectGameStudioProvider()}
                                 server={server()}
@@ -4815,8 +4820,13 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         answerDraft: answerDrafts,
                         media: mediaApproval,
                         sendShortcut: deviceSendShortcut(),
+                        sentAnswers: (request) => controller.sentAnswersOf(openRequestKey(request)),
                         onAnswer: (request, answers) =>
-                          sendOpenRequestAnswer(() => workspace.answer({ requestId: request.requestId, answers })),
+                          controller.submitPromptAnswers(openRequestKey(request), answers, undefined, (sent) =>
+                            sendOpenRequestAnswer(() =>
+                              workspace.answer({ requestId: request.requestId, answers: sent }),
+                            ),
+                          ),
                         onRespond: (request, decision) =>
                           sendOpenRequestAnswer(() => workspace.approve({ requestId: request.requestId, decision })),
                         onOpen: openRequestChat,

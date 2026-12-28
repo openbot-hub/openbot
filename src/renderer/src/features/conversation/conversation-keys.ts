@@ -26,6 +26,10 @@ export function promptRequestKey(turnId: string | undefined, requestId: string |
   return JSON.stringify([turnId, String(requestId)]);
 }
 
+export function promptSubmissionKey(serverId: string, requestId: string | number): string {
+  return JSON.stringify([serverId, String(requestId)]);
+}
+
 export function typedPromptAnswersKey(serverId: string, ownerId: string, promptKey: string): string {
   return JSON.stringify([agentConversationKey(serverId, ownerId), promptKey]);
 }

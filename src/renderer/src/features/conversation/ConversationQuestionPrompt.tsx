@@ -1,3 +1,4 @@
+import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { UI_BLOCK_PREVIEW_EDIT_CAPABILITY } from "@openbot/contracts/team-protocol/ui-block-preview-edit-v1";
 import { withWholePromptText } from "@openbot/team-client/runtime-attention";
 import type { QuestionPromptComposerAnswer } from "@openbot/ui/components/QuestionPromptBubble";
@@ -7,6 +8,7 @@ import { deviceSendShortcut } from "../../send-shortcut-preference";
 import { serverSupportsCapability } from "../servers/server-capabilities";
 import type { AnsweredPrompt } from "./answered-prompt";
 import { QuestionPromptBubble, UiBlockPrompt } from "./conversation-cards";
+import { promptSubmissionKey } from "./conversation-keys";
 import { useConversationViewScope } from "./conversation-scope";
 import type { ConversationProps, PromptAnswerOptions } from "./conversation-types";
 
@@ -69,13 +71,16 @@ export function ConversationQuestionPrompt(props: {
         const presentResolution = () =>
           view.onPromptResolutionPresented?.(entry.prompt.agentId, entry.prompt.turnId, entry.prompt.requestId);
         const answersKey = untrack(() => openChatAnswersKey(entry.key));
+        const submissionKey = untrack(() =>
+          promptSubmissionKey(view.server?.id ?? LOCAL_SERVER_ID, entry.prompt.requestId),
+        );
         const answer = (answers: Record<string, string[]>, options?: PromptAnswerOptions) =>
           followAnswer(
             entry.prompt,
-            submitPromptAnswers(answersKey, answers, options, props.onAnswer ?? view.onAnswerPrompt),
+            submitPromptAnswers(submissionKey, answers, options, props.onAnswer ?? view.onAnswerPrompt),
           );
         const sentAnswer = () => {
-          const submission = promptSubmissionOf(answersKey);
+          const submission = promptSubmissionOf(submissionKey);
           return submission && { submission, follow: () => followAnswer(entry.prompt, submission.accepted) };
         };
         const sentToQuestions = () => {

@@ -1,4 +1,6 @@
 import type { UiBlockState } from "@openbot/contracts/ui-blocks";
+import type { SentQuestionAnswers } from "@openbot/ui/components/QuestionPromptBubble";
+import { createSignal } from "solid-js";
 import type { PromptAnswer, PromptAnswerOptions } from "./conversation-types";
 
 export interface PromptSubmission {
@@ -10,16 +12,21 @@ export interface PromptSubmission {
 
 export function createPromptSubmissions() {
   const submissions = new Map<string, PromptSubmission>();
+  const [shown, setShown] = createSignal<ReadonlyMap<string, PromptSubmission>>(new Map());
+  const show = () => setShown(new Map(submissions));
   return {
-    promptSubmissionOf: (key: string) => submissions.get(key),
+    promptSubmissionOf: (key: string) => shown().get(key),
+    sentAnswersOf(key: string): SentQuestionAnswers | undefined {
+      const submission = shown().get(key);
+      return submission && { answers: submission.answers, accepted: () => submission.accepted };
+    },
     submitPromptAnswers(
       key: string,
       answers: Record<string, string[]>,
       options: PromptAnswerOptions | undefined,
       send: PromptAnswer,
     ): Promise<boolean> {
-      const sent = submissions.get(key);
-      if (sent) return sent.accepted;
+      if (submissions.has(key)) return send(answers, options);
       const submission: PromptSubmission = {
         answers,
         state: options?.state,
@@ -39,10 +46,12 @@ export function createPromptSubmissions() {
           return await send(answers, observed ?? options);
         } finally {
           submissions.delete(key);
+          show();
         }
       }
       submissions.set(key, submission);
       submission.accepted = deliver();
+      show();
       return submission.accepted;
     },
   };

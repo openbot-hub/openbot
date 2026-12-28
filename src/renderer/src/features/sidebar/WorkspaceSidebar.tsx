@@ -51,6 +51,7 @@ import { useChannels, useChannelThreadTabs } from "../channels/channels-context"
 import { useDesktopChatLinks } from "../chat-links/desktop-chat-links";
 import { useConversation } from "../conversation/conversation-context";
 import { useConversationController } from "../conversation/conversation-controller-context";
+import { promptSubmissionKey } from "../conversation/conversation-keys";
 import { useDesktopMediaApproval } from "../conversation/desktop-media-approval";
 import { useDirectMessages } from "../conversation/direct-messages-context";
 import { useSetup } from "../onboarding/onboarding-context";
@@ -450,13 +451,21 @@ export function WorkspaceSidebar(props: {
                 answerDraft: props.answerDrafts,
                 media: mediaApproval,
                 sendShortcut: deviceSendShortcut(platform.appInfo()?.platform),
+                sentAnswers: (request) =>
+                  conversationController.sentAnswersOf(promptSubmissionKey(activeServerId(), request.requestId)),
                 onAnswer: (request, answers) =>
-                  answerPromptRequest(
-                    request.agent.id,
-                    request.threadId,
-                    request.requestId,
+                  conversationController.submitPromptAnswers(
+                    promptSubmissionKey(activeServerId(), request.requestId),
                     answers,
-                    showAnswerFailure,
+                    { onError: showAnswerFailure },
+                    (sent, options) =>
+                      answerPromptRequest(
+                        request.agent.id,
+                        request.threadId,
+                        request.requestId,
+                        sent,
+                        options?.onError,
+                      ),
                   ),
                 onRespond: (request, decision) =>
                   respondToApprovalRequest(request.agent.id, request.requestId, decision, {
