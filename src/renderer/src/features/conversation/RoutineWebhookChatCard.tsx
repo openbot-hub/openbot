@@ -45,23 +45,27 @@ interface ChatWebhookRoutineSource {
   api: EventRoutinesApi;
   agentId: string;
   routines: AgentRoutinesApi | undefined;
+  serverId: string | undefined;
+  recovery: boolean;
 }
 
-function createChatWebhookRoutines(source: () => ChatWebhookRoutineSource | undefined) {
+function createChatWebhookRoutines(source: () => ChatWebhookRoutineSource | undefined, hostAnswers: () => boolean) {
   const [state, setState] = createStore<{
     routines: ChatWebhookRoutine[];
     connected: boolean | null;
     secrets: Record<string, WebhookSecret>;
   }>({ routines: [], connected: null, secrets: {} });
   let request = 0;
-  createEffect(source, (current) => {
+  const loadSource = () => ({ current: source(), answers: hostAnswers() });
+  createEffect(loadSource, ({ current, answers }, previous) => {
     request += 1;
-    setState((draft) => {
-      draft.routines = [];
-      draft.connected = null;
-      draft.secrets = {};
-    });
-    if (!current) return;
+    if (current !== previous?.current)
+      setState((draft) => {
+        draft.routines = [];
+        draft.connected = null;
+        draft.secrets = {};
+      });
+    if (!current || !answers) return;
     const owner = { kind: "agent", id: current.agentId } as const;
     const load = () => {
       const loading = ++request;
@@ -117,6 +121,7 @@ export function createWebhookRoutineCards(
     }
     return latest;
   });
+  const routinesKnown = createMemo(() => view.routines !== undefined);
   const needed = createMemo(() => {
     if (!view.routines) return false;
     const scheduled = new Set(view.routines.map((routine) => routine.id));
@@ -126,8 +131,10 @@ export function createWebhookRoutineCards(
     });
   });
   const source = createMemo(
-    () => {
+    (previous?: ChatWebhookRoutineSource) => {
       const agentId = view.agent?.id;
+      if (!routinesKnown())
+        return previous?.agentId === agentId && previous?.serverId === view.server?.id ? previous : undefined;
       const api = needed() ? chatEventRoutinesApi(view.server, view.runtime) : undefined;
       return agentId && api
         ? {
@@ -144,7 +151,7 @@ export function createWebhookRoutineCards(
         left?.agentId === right?.agentId && left?.serverId === right?.serverId && left?.recovery === right?.recovery,
     },
   );
-  const { state, setSecret } = createChatWebhookRoutines(source);
+  const { state, setSecret } = createChatWebhookRoutines(source, routinesKnown);
   return {
     latestMessageIds,
     state,
