@@ -15,6 +15,12 @@ import {
 } from "./ipc-agent-identity";
 import type { AgentMemorySource } from "./ipc-agent-memory-source";
 import {
+  type AgentBackupModelChoice,
+  type AgentModelChoice,
+  isAgentBackupModelChoice,
+  isAgentModelChoice,
+} from "./ipc-agent-model-choice";
+import {
   type AgentSessionSettingOverrides,
   isAgentSessionSettingOverrides,
   isAgentSessionSettingResets,
@@ -33,6 +39,13 @@ import { type BusyMessageMode, isBusyMessageMode } from "./ipc-queue";
 import type { SidebarLayoutSnapshot } from "./ipc-sidebar-layout";
 import { type CodexLiveVoice, isCodexLiveVoice, isSpeechVoice, type SpeechVoice } from "./ipc-voice";
 import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
+
+export {
+  type AgentBackupModelChoice,
+  type AgentModelChoice,
+  isAgentBackupModelChoice,
+  isAgentModelChoice,
+} from "./ipc-agent-model-choice";
 
 export const AGENT_ACCESS_MODES = ["full", "workspace"] as const;
 export type AgentAccess = (typeof AGENT_ACCESS_MODES)[number];
@@ -129,22 +142,25 @@ export function workspaceAccessEnforced(agent: { access?: AgentAccess | undefine
   return agent.access === "workspace";
 }
 
-export interface AgentModelChoice {
-  provider: AgentProviderId;
-  model: AgentModelId;
-  providerAccountId?: string | undefined;
-}
-
 export const AGENT_BACKUP_MODEL_LIMIT = 8;
-
-export interface AgentBackupModelChoice extends AgentModelChoice {
-  reasoningEffort?: AgentReasoningEffort | undefined;
-}
 
 export interface AgentBackupModels {
   automatic: boolean;
   order: AgentBackupModelChoice[];
   switchAtPercentLeft?: number | undefined;
+}
+
+export function agentBackupModelFields({ automatic, order, switchAtPercentLeft }: AgentBackupModels) {
+  return {
+    automatic,
+    order: order.map(({ provider, model, providerAccountId, reasoningEffort }) => ({
+      provider,
+      model,
+      ...(providerAccountId === undefined ? {} : { providerAccountId }),
+      ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
+    })),
+    ...(switchAtPercentLeft === undefined ? {} : { switchAtPercentLeft }),
+  };
 }
 
 export const AGENT_BACKUP_SWITCH_PERCENT_MAX = 50;
@@ -166,15 +182,6 @@ export function withAgentBackupSwitchPercent(
 
 function isAgentBackupSwitchPercent(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= AGENT_BACKUP_SWITCH_PERCENT_MAX;
-}
-
-export function isAgentModelChoice(value: unknown): value is AgentModelChoice {
-  return (
-    isDynamicRecord(value) &&
-    isAgentProvider(value.provider) &&
-    isAgentModel(value.model) &&
-    (value.providerAccountId === undefined || isProviderAccountId(value.providerAccountId))
-  );
 }
 
 export interface AgentUsageLimitReturn extends AgentModelChoice {
@@ -220,14 +227,6 @@ export function isAgentBackupModels(value: unknown): value is AgentBackupModels 
     value.order.length <= AGENT_BACKUP_MODEL_LIMIT &&
     value.order.every(isAgentBackupModelChoice) &&
     (value.switchAtPercentLeft === undefined || isAgentBackupSwitchPercent(value.switchAtPercentLeft))
-  );
-}
-
-export function isAgentBackupModelChoice(value: unknown): value is AgentBackupModelChoice {
-  return (
-    isAgentModelChoice(value) &&
-    isDynamicRecord(value) &&
-    (value.reasoningEffort === undefined || isReasoningEffort(value.reasoningEffort))
   );
 }
 

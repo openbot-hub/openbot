@@ -208,7 +208,7 @@ export const messages = {
   "agentSettings.runtime.workingDirectory": "دليل العمل",
   "agentSettings.runtime.notAvailable": "غير متاح بعد",
   "agentSettings.runtime.fullAccessNote": "يعمل الوكيل بوصول كامل إلى الحاسوب من مساحة عمله والمجلد المشترك.",
-  "agentSettings.runtime.askNote": "يسألك قبل أن يستخدم أداة من OpenBot أو ينشر موقعًا، وعندما يطلب مزوّده الموافقة.",
+  "agentSettings.runtime.askNote": "يسألك قبل الإجراءات الحساسة، مثل نشر موقع، وعندما يطلب مزوّده الموافقة.",
   "agentSettings.runtime.fullNote": "يعمل دون أن يسأل، إلا في الأسئلة التي يوجّهها إليك.",
 
   "agentSettings.access.workspace": "مساحة العمل فقط",
@@ -225,8 +225,7 @@ export const messages = {
 
   "agentSettings.notificationLevel.title": "إشعاري",
   "agentSettings.notificationLevel.server": "افتراضي الخادم ({level})",
-  "agentSettings.notificationLevel.note":
-    "هذا الاختيار لك وحدك ويُطبَّق على كل أجهزتك. عندما يكون الخادم مكتومًا أو مضبوطًا على «لا شيء»، يبقى هذا الوكيل صامتًا أيضًا.",
+  "agentSettings.notificationLevel.note": "هذا الاختيار لك وحدك ويُطبَّق على كل أجهزتك.",
 
   "agentSettings.newChat.title": "دردشة جديدة",
   "agentSettings.newChat.description":
@@ -243,7 +242,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "حذف",
   "agentSettings.deleteHistory.confirmTitle": "هل تريد حذف سجل الدردشة مع {name}؟",
   "agentSettings.deleteHistory.confirmDescription":
-    "تُحذف كل رسائل هذه الدردشة وملفاتها من OpenBot وينساها الوكيل. لا يمكن التراجع عن ذلك. لا تتغير المحادثات الجانبية والتعليمات والنموذج والأدوات والذكريات ومساحة العمل والمتصفح.",
+    "تُحذف كل رسائل هذه الدردشة وملفاتها من OpenBot وينساها الوكيل. لا يمكن التراجع عن ذلك. لا تتغير المحادثات الجانبية والتعليمات والنموذج والأدوات والذكريات ومساحة العمل والمتصفح. يحذف OpenBot أيضًا السجل الذي يحفظه مزوّد CLI. قد يبقى بعضه: يؤرشف Codex محادثاته فقط، ولا يستطيع بعض المزوّدين حذف سجلهم، ويحتفظ به الخادم ذو الإصدار الأقدم.",
   "agentSettings.deleteHistory.confirm": "حذف السجل",
   "agentSettings.deleteHistory.failed": "تعذّر حذف السجل.",
   "agentSettings.deleteAgent.title": "حذف الوكيل",
@@ -262,7 +261,14 @@ export const messages = {
 
   "agentSettings.links.usage": "الاستخدام",
   "agentSettings.links.apps": "التطبيقات",
-  "agentSettings.links.appsScope": "كل الوكلاء",
+  "agentSettings.links.appsCount": {
+    zero: "{used} من {count} تطبيق",
+    one: "{used} من تطبيق واحد",
+    two: "{used} من تطبيقين",
+    few: "{used} من {count} تطبيقات",
+    many: "{used} من {count} تطبيقًا",
+    other: "{used} من {count} تطبيق",
+  },
   "agentSettings.links.memories": "الذكريات",
   "agentSettings.links.memoriesCount": {
     zero: "لا ذكريات محفوظة",
@@ -305,6 +311,8 @@ export const messages = {
   "agentSettings.checkIn.failed": "تعذّر تغيير المتابعة. حاول مرة أخرى.",
   "agentSettings.runtime.workspaceNote":
     "يحصر خيار «مساحة العمل فقط» الكتابة في مساحة عمل هذا الوكيل والمجلد المشترك والمجلدات المؤقتة. وتبقى القراءة والشبكة متاحتين.",
+  "agentSettings.runtime.workspaceNoteClaude":
+    "يحصر خيار «مساحة العمل فقط» الكتابة في مساحة عمل هذا الوكيل والمجلد المشترك والمجلدات المؤقتة. وتبقى القراءة متاحة، لكن الأوامر لا تستطيع الاتصال مباشرة بحواسيب أخرى، مثل الاتصال عبر ssh أو بقاعدة بيانات. لهذه الاتصالات، اختر الوصول الكامل.",
   "agentSettings.runtime.workspaceEnforcedCommand":
     "الأمر الذي يجب أن يكتب خارجها، أو يحتاج إلى GPU على Mac، يسألك أولًا. إذا وافقت، يعمل هذا الأمر وحده خارج البيئة المعزولة.",
   "agentSettings.runtime.workspaceEnforcedClaude": "تعديل ملف خارجها يسألك أولًا. ولا يستطيع أي أمر الكتابة خارجها.",

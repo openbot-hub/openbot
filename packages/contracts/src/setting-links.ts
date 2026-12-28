@@ -25,6 +25,7 @@ export const SETTING_LINK_SCOPES = {
   "notifications.action-sounds": "app",
   "voice.dictation": "app",
   "voice.dictation-language": "app",
+  "voice.preferred-languages": "app",
   "voice.read-replies": "app",
   "voice.speech-voice": "app",
   "voice.speech-speed": "app",

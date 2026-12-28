@@ -13,7 +13,7 @@ export const messages = {
   "error.agent.toolRequestInvalid":
     "Ungültige Argumente für die Werkzeugsuche. Verwende das deklarierte Schema und einen originalen qualifizierten Werkzeugnamen.",
   "error.agent.mcpTaskToolsOff":
-    "Das Werkzeug wurde nicht ausgeführt. OpenBot-Werkzeuge sind in einer Aufgabe ausgeschaltet, die ein anderer Server oder eine App gesendet hat. Nur die Delegation läuft, wenn der Zugriff des Absenders sie erlaubt. Versuche in dieser Aufgabe keine anderen OpenBot-Werkzeuge. Gib deine Antwort als Text. Wenn ein Werkzeug des Servers, der die Aufgabe gesendet hat, Dateien annimmt, kannst du damit Dateien senden.",
+    "Das Werkzeug wurde nicht ausgeführt. OpenBot-Werkzeuge sind in einer Aufgabe ausgeschaltet, die ein anderer Server oder eine App gesendet hat. Nur die Delegation läuft, wenn der Zugriff des Absenders sie erlaubt. Versuche in dieser Aufgabe keine anderen OpenBot-Werkzeuge. Gib deine Antwort als Text.",
   "error.agent.toolCallArgumentsNotObject":
     "Das Werkzeug wurde nicht ausgeführt. In tool_call muss arguments ein JSON-Objekt sein, kein Text. Sende den Aufruf erneut mit arguments als Objekt.",
   "error.agent.toolCallDiscoveryTool":
@@ -62,6 +62,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "Die Anweisungsdatei konnte nicht gelesen werden.",
   "error.agent.instructionsSaveFailed": "Die Anweisungsdatei konnte nicht gespeichert werden.",
   "error.agent.profileGenerationBusy": "Die Profilerstellung ist ausgelastet. Versuche es gleich noch einmal.",
+  "error.agent.routineHiddenText":
+    "Diese Routine enthält Teile, die Skripte nicht sehen können, etwa E-Mail-Adressen oder Schlüssel. Die Änderung würde sie löschen. Sende den Text mit den echten Werten oder ändere die Routine in OpenBot.",
   "error.agent.instructionsChanged":
     "Der Agent hat die Anweisungsdatei geändert. Ihre letzte Änderung wurde nicht gespeichert. Nehmen Sie sie erneut vor.",
   "error.agent.initialMessageRequired": "Eine erste Nachricht ist erforderlich.",
@@ -110,6 +112,8 @@ export const messages = {
     "Das Modell „{model}“ unterstützt den Denkaufwand „{effort}“ nicht. Unterstützte Stufen: {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     "Das Modell „{model}“ hat keine Einstellung für den Denkaufwand. Du kannst ihn deshalb nicht ändern.",
+  "error.agent.reasoningEffortsPending":
+    "OpenBot hat die Denkaufwand-Stufen des Modells „{model}“ noch nicht gelesen. Stelle jetzt nur das Modell ein und stelle den Denkaufwand in einigen Minuten erneut ein.",
   "error.agent.providerNotConnected":
     "{provider} ist nicht verbunden. Verbinde es unter Servereinstellungen → Anbieter.",
   "error.agent.noStartingModelInSettings":
@@ -206,6 +210,10 @@ export const messages = {
     "Ein anderes Programm nutzt noch den Ordner dieses Agenten, zum Beispiel ein Programm, das der Agent gestartet hat. Schließe dieses Programm oder starte den Computer neu, auf dem dieser Agent läuft, und lösche den Agenten dann erneut.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot hat keine Berechtigung, einige Dateien im Ordner dieses Agenten zu entfernen. Bitte den Administrator des Computers, auf dem dieser Agent läuft, sie zu entfernen, und lösche den Agenten dann erneut.",
+  "error.agent.deletedFolderHeld":
+    "Ein anderes Programm verwendet noch den Ordner eines gelöschten Agenten. Schließe dieses Programm, dann entfernt OpenBot den Ordner von selbst.",
+  "error.agent.deletedFolderRefused":
+    "Windows hat das Entfernen einiger Dateien eines gelöschten Agenten verweigert. Schließe Programme, die der Agent gestartet hat, oder starte seinen Computer neu, dann entfernt OpenBot die Dateien selbst. Bleiben Dateien im OpenBot-Ordner „Agents“, bitte den Administrator, sie zu entfernen.",
   "error.agent.deleteWhenFolderFree":
     "Andere Arbeit in OpenBot nutzt noch den Ordner dieses Agenten. OpenBot löscht diesen Agenten, wenn diese Arbeit endet. Wenn OpenBot vorher beendet oder neu gestartet wird, lösche den Agenten erneut.",
   "error.agent.duplicationBusy": "Dieser Agent wird bereits dupliziert.",
@@ -248,6 +256,19 @@ export const messages = {
     "Kein Ersatzmodell kann übernehmen: Unter Windows und Linux laufen die Ersatzmodelle dieses Agenten nicht mit „Nur Arbeitsbereich“. Stelle in den Agenteneinstellungen „Zugriff“ auf „Voller Zugriff“, füge ein Ersatzmodell von Claude oder ChatGPT hinzu, oder warte auf das Zurücksetzen.",
   "error.agent.backupModelsProviderPaused":
     "Kein Ersatzmodell kann jetzt übernehmen: Der Anbieter eines Ersatzmodells ist mehrmals hintereinander nicht gestartet. OpenBot startet ihn erneut. Sobald er läuft, sende deine Nachricht noch einmal. Startet er nicht, aktualisiere die Anbieter oder warte auf das Zurücksetzen.",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\nKein Ersatzmodell hat übernommen: Jedes ist an seinem Limit oder vor Kurzem fehlgeschlagen. Füge in den Agenteneinstellungen eines von einem anderen Anbieter hinzu.",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\nKein Ersatzmodell hat übernommen: Ein Ersatzmodell läuft hier nicht mit „Nur Arbeitsbereich“. Füge in den Agenteneinstellungen ein Ersatzmodell von Claude oder ChatGPT hinzu.",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\nKein Ersatzmodell hat übernommen: Der Anbieter eines Ersatzmodells ist mehrmals hintereinander nicht gestartet. OpenBot startet ihn erneut.",
+  "error.agent.backupNoteStarting":
+    "{detail}\n\nKein Ersatzmodell hat übernommen: Der Anbieter eines Ersatzmodells wurde noch gestartet. Versuche es gleich noch einmal.",
+  "error.agent.backupNoteSignIn":
+    "{detail}\n\nKein Ersatzmodell hat übernommen: Beim Anbieter eines Ersatzmodells musst du dich anmelden. Melde dich dort an und versuche es dann noch einmal.",
+  "error.agent.backupNoteShort": "{detail}\n\nKein Ersatzmodell war bereit.",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\nKein Ersatzmodell hat übernommen: Zurzeit ist keines verfügbar. Prüfe „Ersatzmodelle“ in den Agenteneinstellungen.",
   "error.agent.taskLimitLocalOnly":
     "Das Aufgabenlimit lässt sich nur auf dem Computer festlegen, auf dem der Agent läuft.",
   "error.agent.localScriptsOff": "Dieser Agent erlaubt keine lokalen Skripte.",
@@ -281,6 +302,8 @@ export const messages = {
     "Claude kann auf diesem Computer keine Sandbox nutzen, daher funktioniert „Nur Arbeitsbereich“ damit nicht. Wähle „Voller Zugriff“ oder einen anderen Anbieter in den Agenteneinstellungen.",
   "error.agent.claudeSandboxBlocked":
     "„Nur Arbeitsbereich“ braucht die Claude-Sandbox, die Claude auf diesem Computer nicht starten kann. Deshalb schlagen die Befehle des Agenten fehl. Wähle „Voller Zugriff“ oder einen anderen Anbieter in den Agenteneinstellungen.",
+  "error.agent.claudeSandboxConnectionBlocked":
+    "Ein Befehl konnte sich nicht mit einem anderen Computer verbinden. Bei „Nur Arbeitsbereich“ lässt die Claude-Sandbox keine direkten Verbindungen zu anderen Computern zu, zum Beispiel per ssh oder mit einer Datenbank. Um diese Verbindungen zu erlauben, wähle „Voller Zugriff“ oder einen anderen Anbieter in den Agenteneinstellungen.",
   "error.agent.claudeModelRestricted": "Deine Organisation erlaubt {requested} nicht, daher nutzt Claude {effective}.",
   "error.agent.claudeSkillsBlocked":
     "Die Claude-Einstellungen deiner Organisation erlauben diesem Agenten auf diesem Computer keine Fähigkeiten. Der Agent kann weiter chatten und seine anderen Werkzeuge nutzen.",
@@ -296,6 +319,8 @@ export const messages = {
   "error.agent.creditMediaNotSaved": "Die Datei wurde erstellt, aber OpenBot konnte sie nicht im Chat speichern.",
   "error.agent.mcpToolDeclined":
     "Der Benutzer hat diesen MCP-Toolaufruf nicht erlaubt. Das Tool wurde nicht ausgeführt.",
+  "error.agent.mcpServerNotForAgent":
+    "Die App {name} ist für diesen Agenten nicht aktiviert. Der Benutzer kann die Agenten, die sie verwenden können, in Marktplatz, Apps, {name}, Agenten auswählen.",
   "error.agent.screenCaptureWindowMissing":
     "Dieses Fenster ist gerade nicht geöffnet. Rufe list_capture_sources auf, um die aktuellen Fenster-IDs zu erhalten.",
   "error.agent.screenCaptureDisplayMissing":
@@ -316,6 +341,9 @@ export const messages = {
   "error.agent.terminalNoAgent": "Der Ordner dieses Agenten ist nicht auf diesem Computer.",
   "error.agent.terminalFailed": "Das Terminal konnte nicht starten.",
   "error.agent.retryUnavailable": "Dieser Durchgang kann jetzt nicht wiederholt werden.",
+  "error.agent.retryAfterWork":
+    "Der Agent hat in diesem Durchgang schon etwas erledigt. Stoppe ihn und sende die Nachricht dann erneut.",
+  "error.agent.retryWorksAgain": "Der Agent arbeitet wieder. Die Nachricht wurde nicht erneut gesendet.",
   "error.agent.retryModelUnavailable": "Dieses Modell ist für diesen Agenten gerade nicht verfügbar.",
   "error.agent.memorySourceAccount": "Melde dich zuerst für diesen Agenten bei der Gedächtnis-App an.",
 } as const satisfies PartialTranslation<typeof source>;

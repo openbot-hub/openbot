@@ -340,7 +340,8 @@ export const messages = {
     one: "Warten auf einen freien Thread. {count} Thread läuft gerade.",
     other: "Warten auf einen freien Thread. {count} Threads laufen gerade.",
   },
-  "mobile.server.threads.hold.agentRestarting": "Warten, bis der Agent neu gestartet ist.",
+  "mobile.server.threads.hold.agentRestarting":
+    "Wartet. Der Agent startet von selbst neu, sobald die laufenden Aufgaben beendet sind.",
   "mobile.server.threads.hold.usageLimit": "Warten, bis das Nutzungslimit des Anbieters zurückgesetzt wird.",
   "mobile.server.threads.hold.serverBusy": "Warten. Der Host führt so viele Durchläufe aus, wie sein Speicher erlaubt.",
   "mobile.server.threads.hold.agentBusy": "Warten, bis andere Arbeit dieses Agenten abgeschlossen ist.",
@@ -354,6 +355,16 @@ export const messages = {
   "mobile.server.threads.actions": "Thread-Aktionen",
   "mobile.server.threads.stop": "Thread stoppen",
   "mobile.server.threads.close": "Archivieren",
+  "mobile.server.threads.archiveFinished.title": "Fertige Threads archivieren",
+  "mobile.server.threads.archiveFinished.day": "Älter als 1 Tag",
+  "mobile.server.threads.archiveFinished.threeDays": "Älter als 3 Tage",
+  "mobile.server.threads.archiveFinished.week": "Älter als 1 Woche",
+  "mobile.server.threads.archiveFinished.all": "Alle fertigen",
+  "mobile.server.threads.archiveFinished.done": {
+    one: "{count} Thread archiviert",
+    other: "{count} Threads archiviert",
+  },
+  "mobile.server.threads.archiveFinished.undo": "Rückgängig",
   "mobile.server.threads.reopen": "Wiederherstellen",
   "mobile.server.threads.queued": "Nachrichten, die in diesem Thread warten",
   "mobile.server.threads.failedTitle": "Der Thread ist fehlgeschlagen",
@@ -433,6 +444,16 @@ export const messages = {
     "Widerrufe einen dauerhaften Einladungslink, bevor du einen weiteren erstellst.",
   "mobile.server.members.full":
     "Dieser Server hat die maximale Anzahl von {limit} Mitgliedern. Entferne ein Mitglied, um eine neue Person einzuladen.",
+  "mobile.server.members.planFull": {
+    one: "Der Tarif dieses Servers erlaubt {count} Mitglied, den Eigentümer eingeschlossen. Um mehr Personen einzuladen, ändere den Tarif in OpenBot auf deinem Computer.",
+    other:
+      "Der Tarif dieses Servers erlaubt {count} Mitglieder, den Eigentümer eingeschlossen. Um mehr Personen einzuladen, ändere den Tarif in OpenBot auf deinem Computer.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    one: "Der Tarif dieses Servers erlaubt {count} Mitglied, den Eigentümer eingeschlossen. Um mehr Personen einzuladen, bitte den Eigentümer, den Tarif zu ändern.",
+    other:
+      "Der Tarif dieses Servers erlaubt {count} Mitglieder, den Eigentümer eingeschlossen. Um mehr Personen einzuladen, bitte den Eigentümer, den Tarif zu ändern.",
+  },
   "mobile.server.members.inviteUsed": "Einladung angenommen. Das Mitglied ist diesem Server beigetreten.",
   "mobile.server.members.inviteSent": "Einladung an {email} gesendet.",
   "mobile.server.members.permanentCreated":
@@ -460,15 +481,13 @@ export const messages = {
   "mobile.server.route.settings": "Servereinstellungen",
   "mobile.server.route.invite": "Personen einladen",
   "mobile.server.route.member": "Mitglied",
-  "mobile.server.route.timezone": "Zeitzone",
   "mobile.server.route.signalHome": "Signal-Server",
   "mobile.server.route.personality": "Agent-Persönlichkeit",
   "mobile.server.route.agents": "Agenten",
   "mobile.server.route.voiceModel": "Spracherkennung",
   "mobile.server.settings.storage": "Speicher",
-  "mobile.server.route.storage": "Speicher",
-  "mobile.server.route.storageFiles": "Alle Dateien",
   "mobile.server.storage.group.workspaces": "Arbeitsbereiche der Agenten",
+  "mobile.server.storage.group.shared": "Gemeinsamer Ordner",
   "mobile.server.storage.group.files": "Chatdateien",
   "mobile.server.storage.group.chats": "Chatverlauf",
   "mobile.server.storage.group.downloads": "Downloads",
@@ -512,6 +531,8 @@ export const messages = {
   "mobile.server.library.fileType": "Dateityp",
   "mobile.server.library.emptyTitle": "Noch keine Dateien",
   "mobile.server.library.emptyBody": "Hier erscheinen deine Anhänge und Dateien, die Agenten erstellen.",
+  "mobile.server.library.leftOut":
+    "Einige Dateien werden nicht angezeigt. Die Bibliothek zeigt bis zu {limit} Dateien.",
   "mobile.server.library.noMatches": "Keine passenden Dateien",
   "mobile.server.library.showInChat": "Im Chat anzeigen",
   "mobile.server.library.share": "Teilen",
@@ -545,9 +566,7 @@ export const messages = {
     "Diese Datei ist nicht mehr auf dem Server, oder du kannst sie nicht verschieben.",
   "mobile.server.library.folders.unsupported":
     "Dieser Server hat keine Ordner in der Bibliothek. Aktualisiere den Server, um sie zu nutzen.",
-  "mobile.server.route.providers": "Anbieter",
   "mobile.server.route.provider": "Anbieter",
-  "mobile.server.route.providerModels": "Modelle",
   "mobile.server.route.mcpServer": "MCP-Server",
   "mobile.server.members.rowLabel": "{name}, {role}",
   "mobile.server.members.you": "{name} (du)",
@@ -617,6 +636,10 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "São Paulo",
   "mobile.server.settings.voiceModelDescription":
     "Agenten auf diesem Server verwenden dieses Modell, um den Ton von Videos ohne Untertitel zu transkribieren.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "Die Sprache, die du sprichst. Dieses Modell kennt nur diese Sprachen und erkennt die Sprache nicht selbst.",
+  "mobile.server.settings.voiceLanguageAutomatic":
+    "Die Sprache, die du sprichst. Automatisch erkennt sie aus der Aufnahme.",
   "mobile.server.settings.voiceModelLoading": "Spracherkennung wird geladen …",
   "mobile.server.settings.voiceModelLoadFailed": "Das Spracherkennungsmodell des Servers konnte nicht geladen werden.",
   "mobile.server.settings.voiceModelSaveFailed":
@@ -873,6 +896,8 @@ export const messages = {
   "mobile.server.connectors.statusExpired": "Abgelaufen",
   "mobile.server.connectors.statusPaused": "Pausiert",
   "mobile.server.connectors.readFailed": "Der Status dieser Verbindung konnte nicht gelesen werden.",
+  "mobile.server.connectors.helpReconnecting":
+    "OpenBot verbindet sich selbst neu mit {app}. Bis dahin beantwortet es dort keine Nachrichten.",
   "mobile.server.connectors.loadFailedTitle": "Dieser Connector konnte nicht geladen werden",
   "mobile.server.connectors.actionFailed": "Die {name}-Verbindung konnte nicht geändert werden. Versuche es erneut.",
   "mobile.server.connectors.openFailed": "Die Seite, die der Server angegeben hat, konnte nicht geöffnet werden.",
@@ -1190,7 +1215,7 @@ export const messages = {
     "Nur dein Chat „Nachricht an dich selbst“ und die Personen, die du zulässt, können schreiben. Andere bekommen keine Antwort. Wenn es aus ist, antwortet OpenBot unbekannten Personen mit einem Code.",
   "mobile.server.connectors.whatsapp.workingMessage": "Nachricht „Wird bearbeitet…“",
   "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "OpenBot sendet sie, während der Agent arbeitet, und ersetzt sie dann durch die Antwort. Eine Anfrage, die auf eine frühere wartet, bekommt auch eine Wartemeldung. Nur dein Chat „Nachricht an dich selbst“ bekommt diese Meldungen, andere Chats und Gruppen nicht. Schalte sie aus, um nur die Antwort zu senden.",
+    "OpenBot sendet sie, während der Agent arbeitet, und ersetzt sie dann durch die Antwort. Eine Anfrage, die auf eine frühere wartet, bekommt auch eine Wartemeldung. Nur dein Chat „Nachricht an dich selbst“ bekommt diese Meldungen, andere Chats und Gruppen nicht. Wenn „Private Nummer“ aus ist, bekommt ein Direktchat weiterhin deinen eigenen Text für „An ein Teammitglied übergeben“ und eine kurze Meldung, wenn eine Anfrage gestoppt wird oder ohne Antwort endet. Schalte sie aus, um nur die Antwort zu senden.",
   "mobile.server.connectors.whatsapp.statusReactions": "Status-Reaktionen",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "OpenBot reagiert mit 👀, wenn eine Nachricht ankommt, und mit ✅, wenn die Antwort fertig ist. Schalte sie aus, um keine Reaktionen zu senden.",
@@ -1252,6 +1277,8 @@ export const messages = {
     "Personen können deine Agenten nicht mehr über {number} erreichen.",
   "mobile.server.connectors.whatsapp.removeEffectKept":
     "Die Unterhaltungen und der WhatsApp-Orchestrator bleiben in OpenBot.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "Die Unterhaltungen und der WhatsApp-Orchestrator bleiben in OpenBot. Du kannst den Agenten löschen, wenn du ihn nicht mehr brauchst.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "Das ist die letzte Nummer, daher werden der WhatsApp-Orchestrator und seine Unterhaltungen aus OpenBot gelöscht.",
   "mobile.server.connectors.whatsapp.keep": "Verknüpft lassen",
@@ -1715,6 +1742,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Noch kein Anbieter hat seine Limits gemeldet.",
   "mobile.server.planLimits.notReported": "Keine Nutzungsdaten",
   "mobile.server.planLimits.readFailed": "Nutzung nicht lesbar",
+  "mobile.server.planLimits.sameAccount": "Gleiches Konto wie {name}",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "Limit",
   "mobile.server.planLimits.window.weekly": "Wöchentlich",
@@ -1731,7 +1759,6 @@ export const messages = {
   "mobile.server.planLimits.money.spentThisMonth": "Diesen Monat ausgegeben",
   "mobile.server.settings.updates": "Updates",
   "mobile.server.settings.updateAvailable": "Update verfügbar",
-  "mobile.server.route.updates": "Updates",
   "mobile.server.update.hostTitle": "OpenBot auf {name}",
   "mobile.server.update.version": "OpenBot {version}",
   "mobile.server.update.status.idle": "Suche nach Updates, um die neueste Version zu finden.",
@@ -1769,6 +1796,7 @@ export const messages = {
   "mobile.server.update.cancel": "Update abbrechen",
   "mobile.server.update.scheduledTitle": "{name} startet neu, sobald seine Agenten inaktiv sind",
   "mobile.server.update.scheduledNowTitle": "{name} startet neu, sobald das Update heruntergeladen ist",
+  "mobile.server.update.waitingTitle": "Update für {name}",
   "mobile.server.update.requestedBy": "{member} hat dieses Update angefordert.",
   "mobile.server.update.automatic": "{name} installiert Updates automatisch.",
   "mobile.server.update.autoDownloadTitle": "Updates automatisch herunterladen",
@@ -1812,13 +1840,13 @@ export const messages = {
   "mobile.server.update.reason.fileTransfer": "eine Dateiübertragung",
   "mobile.server.update.reason.browserControl": "Browsersteuerung durch einen Agenten",
   "mobile.server.update.reason.updateOperation": "einen weiteren Update-Schritt",
+  "mobile.server.update.reason.temporarySpace": "freien Platz für temporäre Dateien auf dem Server",
   "mobile.server.update.reason.initialization": "den Start von OpenBot",
   "mobile.server.update.reason.other": "andere Aufgaben",
   "mobile.server.update.actionFailed": "Die Serveraktion ist fehlgeschlagen.",
   "mobile.server.update.actionFailedTitle": "Die Update-Aktion konnte nicht abgeschlossen werden",
   "mobile.server.update.unavailable": "Verbinde dich mit diesem Server, um seine OpenBot-Updates zu sehen.",
   "mobile.server.update.loading": "Updates werden geladen…",
-  "mobile.server.route.sites": "Websites",
   "mobile.server.settings.sites": "Websites",
   "mobile.server.settings.siteCount": { other: "{count} von {limit}" },
   "mobile.server.sites.usage": {
@@ -1927,7 +1955,6 @@ export const messages = {
   "mobile.server.audit.roleMemberRemoved": "{member} aus {role} entfernt",
   "mobile.server.audit.agentLevel": "{agent} für {role}: {change}",
   "mobile.server.settings.importAgents": "Agenten importieren",
-  "mobile.server.route.import": "Agenten importieren",
   "mobile.server.import.unsupported": "Aktualisiere OpenBot auf diesem Server, um hier Agenten zu importieren.",
   "mobile.server.import.unavailable": "Verbinde dich mit diesem Server, um Agenten zu importieren.",
   "mobile.server.import.count.agent": { one: "{count} Agent", other: "{count} Agenten" },
@@ -2002,10 +2029,8 @@ export const messages = {
   "mobile.server.import.notImportedTitle": "Nicht importiert",
   "mobile.server.import.resultWarnings": "Einige Elemente wurden nicht übertragen",
   "mobile.server.settings.transfer": "Übertragung",
-  "mobile.server.route.transfer": "Übertragung",
   "mobile.server.route.transferExport": "Exportieren",
   "mobile.server.route.transferImport": "Importieren",
-  "mobile.server.route.transferCopy": "Auf einen anderen Server kopieren",
   "mobile.server.transfer.unsupported": "Aktualisiere OpenBot auf diesem Server, um ihn hierher zu übertragen.",
   "mobile.server.transfer.unavailable":
     "Verbinde dich als Eigentümer oder Admin mit diesem Server, um ihn zu übertragen.",
@@ -2135,20 +2160,8 @@ export const messages = {
   "mobile.server.dashboard.reconnect": "Verbinde dich erneut, um das Dashboard zu laden.",
   "mobile.server.dashboard.loading": "Dashboard wird geladen…",
   "mobile.server.dashboard.loadFailed": "Das Dashboard konnte nicht geladen werden.",
-  "mobile.server.dashboard.empty":
-    "Bitte einen Agenten, dem Dashboard ein Diagramm, eine Zahl oder eine Notiz hinzuzufügen.",
-  "mobile.server.dashboard.options": "Optionen für {title}",
-  "mobile.server.dashboard.askUpdate": "{agent} um Aktualisierung bitten",
-  "mobile.server.dashboard.remove": "Entfernen",
   "mobile.server.dashboard.moveUp": "Nach oben verschieben",
   "mobile.server.dashboard.moveDown": "Nach unten verschieben",
-  "mobile.server.dashboard.chartUnavailable": "Das Diagramm kann nicht angezeigt werden.",
-  "mobile.server.dashboard.up": "Gestiegen",
-  "mobile.server.dashboard.down": "Gesunken",
-  "mobile.server.dashboard.flat": "Unverändert",
-  "mobile.server.dashboard.trend": "Verlauf",
-  "mobile.server.dashboard.autoUpdate": "Aktualisiert sich automatisch",
-  "mobile.server.dashboard.autoUpdateFailed": "Die letzte automatische Aktualisierung ist fehlgeschlagen",
   "mobile.server.dashboard.source": "{agent} · „{request}“",
   "mobile.server.dashboard.updatedNow": "Gerade aktualisiert",
   "mobile.server.dashboard.updatedMinutes": {
@@ -2164,10 +2177,6 @@ export const messages = {
     other: "Vor {count} Tagen aktualisiert",
   },
   "mobile.server.dashboard.updatedOn": "Aktualisiert am {date}",
-  "mobile.server.dashboard.askUpdatePrompt":
-    "Aktualisiere die Dashboard-Karte „{title}“ (ID {id}) mit aktuellen Daten.",
-  "mobile.server.dashboard.changeFailed": "Die Änderung am Dashboard wurde nicht gespeichert.",
-  "mobile.server.dashboard.tryAgain": "Versuche es erneut.",
   "mobile.server.dashboard.dataTable": "Datentabelle",
   "mobile.server.dashboard.pageStatic":
     "Ohne Skripte und externe Inhalte angezeigt, weil externe Inhalte auf diesem Server aus sind.",

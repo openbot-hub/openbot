@@ -68,6 +68,7 @@ export const messages = {
   "workflow.node.stop": "停止",
   "workflow.node.retry": "再実行",
   "workflow.node.failed": "失敗",
+  "workflow.node.failedAttempt": "失敗 · 試行 {attempt}",
   "workflow.node.runTime": "{seconds} 秒",
   "workflow.node.name": "ステップ名",
   "workflow.node.stepsDone": { other: "{count} ステップ完了" },
@@ -113,6 +114,7 @@ export const messages = {
   "workflow.agent.run": "ステップを実行",
   "workflow.agent.task": "タスク",
   "workflow.agent.taskPlaceholder": "エージェントにやってほしいことを伝えてください",
+  "workflow.agent.runInThread": "別のスレッドで実行",
   "workflow.agent.pill": "エージェント: {name}",
   "workflow.agent.choose": "エージェントを選択",
   "workflow.agent.removed": "エージェントは削除済み",
@@ -682,6 +684,7 @@ export const messages = {
   "workflow.runs.cancelConfirm": "キャンセル",
   "workflow.runs.stopRun": "{item}を停止",
   "workflow.runs.retryRun": "{item}を再試行",
+  "workflow.runs.retriedAt": "再試行 · {time}",
   "workflow.runs.removeQueued": "{item}を削除",
   "workflow.runs.next": "次",
   "workflow.runs.stopped": "停止済み",
@@ -791,6 +794,8 @@ export const messages = {
   "workflow.builder.change.linked": "接続",
   "workflow.page.failed": "OpenBot で実行できませんでした。もう一度お試しください。",
   "workflow.page.needsNewerApp":
-    "このワークフローには新しいバージョンの OpenBot のステップがあります。変更するには OpenBot を更新してください。",
+    "このワークフローには新しいバージョンの OpenBot のステップがあります。変更するには、このコンピュータの OpenBot アプリを更新してください。",
+  "workflow.page.needsReload":
+    "このワークフローには新しいバージョンの OpenBot のステップがあります。変更するには、このページを再読み込みしてください。",
   "workflow.page.manageOnly": "このワークフローを変更するには、各エージェントの管理アクセスが必要です。",
 } as const satisfies PartialTranslation<typeof source>;

@@ -29,6 +29,7 @@ export const messages = {
   "mcp.signIn.pageDescription": "이 페이지는 {host}의 브라우저에서 열려 있어요. 여기에서 로그인하세요.",
   "mcp.signIn.copyHint": "페이지가 열리지 않으면 링크를 복사해 다른 브라우저에서 여세요.",
   "mcp.signIn.copyLink": "링크 복사",
+  "mcp.signIn.otherDevice": "다른 기기에서 로그인했나요?",
   "mcp.signIn.pasteHint":
     "다른 기기에서 로그인했다면 마지막에 그 브라우저에 표시된 주소를 복사해 여기에 붙여 넣으세요.",
   "mcp.test.connected": { other: "연결됨 · 도구 {count}개" },
@@ -116,9 +117,6 @@ export const messages = {
   },
   "mcp.panel.signInWaiting": {
     other: "브라우저에서 로그인을 완료하세요. OpenBot은 {count}분 후 대기를 중지해요.",
-  },
-  "mcp.panel.signInWaitingOn": {
-    other: "{host}에서 로그인 페이지를 여는 중이에요. OpenBot은 {count}분 후 대기를 중지해요.",
   },
   "mcp.panel.addSignInApp": "로그인 앱 추가",
   "mcp.panel.appTitle": "로그인 앱",

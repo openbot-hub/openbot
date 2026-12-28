@@ -177,7 +177,7 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.runtime.fullAccessNote":
     "The agent runs with full computer access from its workspace and the shared folder.",
   "agentSettings.runtime.askNote":
-    "It asks you before it uses an OpenBot tool or publishes a site, and when its provider asks for approval.",
+    "It asks you before sensitive actions, such as publishing a site, and when its provider asks for approval.",
   "agentSettings.runtime.fullNote": "It acts without asking, except for questions it puts to you.",
 
   "agentSettings.access.workspace": "Workspace only",
@@ -194,8 +194,7 @@ export const messages = defineMessages("agentSettings", {
 
   "agentSettings.notificationLevel.title": "Notify me",
   "agentSettings.notificationLevel.server": "Server default ({level})",
-  "agentSettings.notificationLevel.note":
-    "This choice is only for you and applies on all your devices. When the server is muted or set to Nothing, this agent stays silent too.",
+  "agentSettings.notificationLevel.note": "This choice is only for you and applies on all your devices.",
 
   "agentSettings.newChat.title": "New chat",
   "agentSettings.newChat.description":
@@ -213,7 +212,7 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.deleteHistory.button": "Delete",
   "agentSettings.deleteHistory.confirmTitle": "Delete the chat history with {name}?",
   "agentSettings.deleteHistory.confirmDescription":
-    "All messages and files of this chat go from OpenBot, and the agent forgets them. You cannot undo this. Side threads, instructions, model, tools, memories, workspace, and browser do not change.",
+    "All messages and files of this chat go from OpenBot, and the agent forgets them. You cannot undo this. Side threads, instructions, model, tools, memories, workspace, and browser do not change. OpenBot also deletes the history that the CLI provider keeps of this chat. Some of it can stay: Codex only archives its chats, some providers cannot delete theirs, and a server with an older version keeps it.",
   "agentSettings.deleteHistory.confirm": "Delete history",
   "agentSettings.deleteHistory.failed": "Could not delete the history.",
   "agentSettings.deleteAgent.title": "Delete agent",
@@ -231,7 +230,7 @@ export const messages = defineMessages("agentSettings", {
 
   "agentSettings.links.usage": "Usage",
   "agentSettings.links.apps": "Apps",
-  "agentSettings.links.appsScope": "All agents",
+  "agentSettings.links.appsCount": { one: "{used} of {count} app", other: "{used} of {count} apps" },
   "agentSettings.links.memories": "Memories",
   "agentSettings.links.memoriesCount": { one: "{count} saved", other: "{count} saved" },
   "agentSettings.links.skills": "Skills",
@@ -246,6 +245,8 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.checkIn.failed": "Could not change the check-in. Try again.",
   "agentSettings.runtime.workspaceNote":
     "Workspace only limits writes to this agent's workspace, the shared folder and the temporary folders. Reads and network stay available.",
+  "agentSettings.runtime.workspaceNoteClaude":
+    "Workspace only limits writes to this agent's workspace, the shared folder and the temporary folders. Reads stay available, but commands cannot connect directly to other computers, for example with ssh or to a database. For these connections, choose Full access.",
   "agentSettings.runtime.workspaceEnforcedCommand":
     "A command that must write outside, or that needs the GPU on a Mac, asks you first. If you accept, only that command runs outside the sandbox.",
   "agentSettings.runtime.workspaceEnforcedClaude":

@@ -621,13 +621,15 @@ export const messages = {
   "mobile.settings.voice.interruptions.footer":
     "ในการสนทนาด้วยเสียง ให้พูดขณะที่เอเจนต์ตอบเพื่อหยุดคำตอบ แล้วเอเจนต์จะฟังคุณ ถ้าคุณส่งเสียงสั้น ๆ เท่านั้น คำตอบจะดำเนินต่อ ใช้ได้กับหูฟัง หรือกับลำโพงเมื่อโทรศัพท์ตัดเสียงสะท้อนได้",
   "mobile.settings.voice.languages.title": "ภาษาที่ต้องการ",
-  "mobile.settings.voice.languages.rowFooter": "โมเดลที่รู้จักภาษาเหล่านี้ดีจะแสดงก่อนในหน้าโมเดล เป็นรายการแนะนำ",
+  "mobile.settings.voice.languages.rowFooter":
+    "โมเดลที่รู้จักภาษาเหล่านี้ดีจะแสดงก่อนในหน้าโมเดล เป็นรายการแนะนำ เสียงสด GPT จะคาดว่าได้ยินภาษาเหล่านี้ด้วย",
   "mobile.settings.voice.languages.rowFooterDictation":
-    "โมเดลที่รู้จักภาษาเหล่านี้ดีจะแสดงก่อนในหน้าโมเดล เป็นรายการแนะนำ หากต้องการตั้งภาษาที่คุณพูด ให้ใช้ ภาษาสำหรับพิมพ์ด้วยเสียง",
+    "โมเดลที่รู้จักภาษาเหล่านี้ดีจะแสดงก่อนในหน้าโมเดล เป็นรายการแนะนำ หากต้องการตั้งภาษาที่คุณพูด ให้ใช้ ภาษาสำหรับพิมพ์ด้วยเสียง เสียงสด GPT จะคาดว่าได้ยินภาษาเหล่านี้ด้วย",
   "mobile.settings.voice.languages.search": "ค้นหาภาษา",
   "mobile.settings.voice.languages.chosen": "ภาษาของคุณ",
   "mobile.settings.voice.languages.all": "ทุกภาษา",
-  "mobile.settings.voice.languages.footer": "OpenBot แนะนำโมเดลเสียงพูดที่รู้จักภาษาเหล่านี้ดีที่สุด",
+  "mobile.settings.voice.languages.footer":
+    "OpenBot แนะนำโมเดลเสียงพูดที่รู้จักภาษาเหล่านี้ดีที่สุด เสียงสด GPT จะคาดว่าได้ยินภาษาเหล่านี้ด้วย",
   "mobile.settings.voice.languages.noMatches": "ไม่มีภาษาที่ตรงกับการค้นหา",
   "mobile.settings.voice.languages.two": "{first} และ {second}",
   "mobile.settings.voice.languages.more": "{first}, {second} +{count}",
@@ -760,7 +762,7 @@ export const messages = {
   "mobile.settings.agents.agentLabel": "{setting} สำหรับ {agent}",
   "mobile.settings.agents.steer": "ปรับทิศทางเอเจนต์ขณะทำงาน",
   "mobile.settings.agents.steerFooter":
-    "ข้อความใหม่จะเข้าร่วมงานปัจจุบันของเอเจนต์ ไม่ใช่เข้าคิว เอเจนต์ที่ทำแบบนี้ไม่ได้จะเก็บข้อความใหม่ไว้ในคิว",
+    "ข้อความใหม่จะเข้าร่วมงานปัจจุบันของเอเจนต์ ไม่ใช่เข้าคิว เอเจนต์ที่ทำแบบนี้ไม่ได้จะเก็บข้อความใหม่ไว้ในคิว ระหว่างที่เอเจนต์ทำคำขอของเอเจนต์อื่น ข้อความของคุณจะรออยู่ในคิว",
   "mobile.settings.agents.planCardFooter": "ก่อนเริ่มงานยาว เอเจนต์จะแสดงแผนของตน",
   "mobile.settings.agents.commitSection": "Git commit",
   "mobile.settings.agents.commitCoAuthor": "ใส่เครดิต OpenBot ใน commit",

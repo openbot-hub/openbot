@@ -9,6 +9,10 @@ export const messages = {
   "error.remote.controlSessionNotFound": "Sesi kendali jarak jauh tidak ditemukan.",
   "error.remote.controlNotAllowed": "Pemilik komputer ini tidak mengizinkan peran Anda mengendalikannya.",
   "error.remote.controlDeclined": "Orang yang menggunakan komputer ini tidak mengizinkan kendali jarak jauh.",
+  "error.remote.controlAskUnavailable":
+    "Server ini tidak memiliki jendela untuk bertanya, jadi tidak dapat bertanya sebelum kendali jarak jauh.",
+  "error.remote.controlAskLocalOnly":
+    "Hanya orang yang menggunakan komputer ini yang dapat menonaktifkan pertanyaan ini.",
   "error.remote.testRuntimeUpdate": "Perbarui runtime desktop jarak jauh macOS untuk menjalankan uji ini.",
   "error.remote.testOtherSessions": "Akhiri sesi desktop jarak jauh lain sebelum memulai uji.",
   "error.remote.testPermissions": "Periksa izin dan sesi GUI di host sebelum memulai uji.",
@@ -176,6 +180,7 @@ export const messages = {
   "error.remote.attachmentBusy": "Tunggu hingga lampiran saat ini selesai diproses.",
   "error.remote.attachmentChanged": "File berubah atau tidak tersedia. Pilih lagi.",
   "error.remote.uploadTimeout": "Waktu unggahan lampiran habis.",
+  "error.remote.uploadStopped": "Unggahan berhenti. Periksa koneksi dan coba lagi.",
   "error.remote.hostSessionActive": "Host sudah memiliki sesi jarak jauh aktif.",
   "error.remote.tooManyConnections": "Terlalu banyak koneksi jarak jauh aktif.",
   "error.remote.serverRequestFailed": "Permintaan ke server gagal.",
@@ -234,12 +239,13 @@ export const messages = {
   "error.remote.ownerTransferHosted": "Pemilik server yang dikelola OpenBot tidak dapat diganti.",
   "error.remote.ownerTransferInvalid": "Pengalihan kepemilikan ini sudah tidak tersedia. Minta pemilik mengirim ulang.",
   "error.remote.channelsUnsupported": "Perbarui server desktop ini untuk menggunakan saluran.",
-  "error.remote.channelDeleteUnsupported": "Perbarui server desktop ini untuk menghapus saluran.",
   "error.remote.historyRefreshFailed": "Pesan terkirim, tetapi riwayat obrolan gagal disegarkan.",
   "error.remote.taskHistoryRefreshFailed": "Tugas diubah, tetapi riwayat obrolan gagal disegarkan.",
   "error.remote.serverNotLoaded": "OpenBot gagal memuat server. Coba lagi.",
   "error.remote.localServerNotStarted":
     "Server di komputer ini gagal dimulai. Coba lagi. Jika tetap gagal, mulai ulang OpenBot di komputer ini.",
+  "error.remote.localServerDatabaseDamaged":
+    "Data server ini rusak, sehingga server tidak dapat dimulai. OpenBot tidak mengubah atau menghapus data tersebut. Server Anda yang lain tetap berfungsi. Pilih Bantuan > Laporkan masalah untuk mendapatkan bantuan.",
   "error.remote.restoreConflict":
     "Beberapa file server hilang atau berubah. OpenBot tidak dapat memulihkan server dengan aman.",
   "error.remote.localServerShared":

@@ -6,6 +6,7 @@ import type {
   AgentEvent,
   AgentModelChoice,
   AgentProviderId,
+  AgentRuntimeSilentTurn,
   AgentStatus,
   AgentTask,
   AgentWait,
@@ -28,12 +29,14 @@ import type {
   RoutineFields,
   ServerSummary,
   TeamPresenceSnapshot,
+  ThreadModelChoice,
   TurnRetryWait,
   UpdateAgentAdminSettingsInput,
   UpdateAgentInput,
   UpdateCustomProviderInput,
   WorkspaceDirectory,
 } from "@openbot/contracts/ipc";
+import type { UiBlockState } from "@openbot/contracts/ui-blocks";
 import type {
   AgentMessage,
   AgentProfile,
@@ -48,6 +51,7 @@ import type { UsageLimitAskCardProps } from "@openbot/ui/features/conversation/B
 import type { ChatMessageAuthor } from "@openbot/ui/features/conversation/ChatMessageRow";
 import type { UnloadedHistory } from "@openbot/ui/features/conversation/ChatScrollRail";
 import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
+import type { QueueUsageLimitWait } from "@openbot/ui/features/conversation/QueuePanel";
 import type { RoutineScheduleDraft } from "@openbot/ui/features/conversation/routine-schedule-draft";
 import type { SidePanelPane } from "@openbot/ui/features/conversation/SidePanel";
 import type { AgentThreadOlderMessages } from "@openbot/ui/features/conversation/threads/AgentThreadView";
@@ -96,7 +100,11 @@ export interface VoiceLiveTranscript extends ConversationTarget {
 
 export type BrowserTakeoverRequest = Extract<AgentEvent, { type: "browser-takeover-requested" }>["request"];
 
-export type PromptAnswerOptions = { onError?: ((cause: unknown) => void) | undefined };
+export type PromptAnswerOptions = {
+  onError?: ((cause: unknown) => void) | undefined;
+  skipped?: boolean | undefined;
+  state?: UiBlockState | undefined;
+};
 export type PromptAnswer = (answers: Record<string, string[]>, callbacks?: PromptAnswerOptions) => Promise<boolean>;
 
 export interface ApprovalAnswerOptions extends PromptAnswerOptions {
@@ -109,6 +117,7 @@ export interface ConversationChannelSource {
   loading?(): boolean;
   name: () => string;
   readOnly: () => boolean;
+  sendsLater?: (() => boolean) | undefined;
   author: (message: AgentMessage) => ChatMessageAuthor;
   ownMessage: (message: AgentMessage) => boolean;
   workers: () => ChannelWorker[];
@@ -204,7 +213,6 @@ export interface ConversationProps {
   onStopBackgroundWork?: (() => void) | undefined;
   turnStepLines?: TurnStepLines | undefined;
   skillsMarketplaceOpen?: boolean | undefined;
-  mcpSettingsOpen?: boolean | undefined;
   globalOverlayOpen: boolean;
   settingsRequest: AgentSettingsRequest | null;
   messageFocusRequest: { agentId: string; messageId: string; nonce: number } | null;
@@ -220,7 +228,6 @@ export interface ConversationProps {
   server: ServerSummary | undefined;
   responseStyle?: ResponseStyle | undefined;
   presence: TeamPresenceSnapshot;
-  currentUserEmail: string;
   currentUserChatColor?: AvatarColor | null | undefined;
   isOwnSender: (senderId: string) => boolean;
   browserEnabled?: boolean | undefined;
@@ -234,6 +241,8 @@ export interface ConversationProps {
   threadApprovals?: readonly AgentApproval[] | undefined;
   threadApprovalsComplete?: boolean | undefined;
   usageLimitAsk?: UsageLimitAskCardProps | undefined;
+  usageLimitWait?: QueueUsageLimitWait | undefined;
+  silentTurns?: Readonly<Record<string, AgentRuntimeSilentTurn>> | undefined;
   usageLimited?: ((choice: AgentModelChoice) => boolean) | undefined;
   providerFailed?: ((choice: AgentModelChoice) => boolean) | undefined;
   poolHasRoom?: ((agentId: string) => boolean) | undefined;
@@ -314,7 +323,9 @@ export interface ConversationProps {
   onStop: () => void;
 }
 
-export type AgentSendMessageResult = { messageId: string } | { error: string; reference?: string | null };
+export type AgentSendMessageResult =
+  | { messageId: string }
+  | { error: string; reference?: string | null; connectionDrop?: true; notDelivered?: true };
 
 export type SendMessageResult = AgentSendMessageResult | { unconfirmed: true };
 
@@ -379,6 +390,7 @@ export interface ConversationThreads {
   newerMessages: AgentThreadOlderMessages | undefined;
   approval: AgentApproval | undefined;
   acceptsFiles: boolean;
+  model?: ConversationThreadModel | undefined;
   acceptsReplies: boolean;
   onSend: (text: string, attachmentDraftIds: string[], replyToMessageId?: string | null) => Promise<boolean>;
   onStop: () => void;
@@ -398,6 +410,11 @@ export interface ConversationThreads {
   onOpenRoutineRun: (routineId: string, messageId: string) => Promise<boolean>;
   focusMessage: { taskId: string; messageId: string; nonce: number } | null;
   onOpenMessage: (taskId: string | null, messageId: string) => Promise<boolean>;
+}
+
+export interface ConversationThreadModel {
+  value: ThreadModelChoice | null;
+  onChange?: ((value: ThreadModelChoice | null) => void) | undefined;
 }
 
 interface ThreadQueueActions {
@@ -437,7 +454,9 @@ export interface SideThread {
   newerMessages: AgentThreadOlderMessages | undefined;
   focusMessage: { messageId: string; nonce: number } | undefined;
   approval: AgentApproval | undefined;
+  model?: ConversationThreadModel | undefined;
   onSend: (text: string, attachmentDraftIds: string[], replyToMessageId?: string | null) => Promise<boolean>;
+  onSpeak?: ((text: string) => Promise<string | null>) | undefined;
   onStop: () => void;
   onRead: ((messageId: string) => void) | undefined;
   onRespondApproval: (decision: "accept" | "decline", options?: PromptAnswerOptions) => Promise<boolean>;

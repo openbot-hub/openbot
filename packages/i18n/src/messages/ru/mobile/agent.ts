@@ -316,9 +316,15 @@ export const messages = {
   "mobile.agent.record.lateMonthDay": "Месяцы без числа {day} пропускаются.",
   "mobile.agent.record.cronHint":
     "Пять полей: минута, час, день месяца, месяц и день недели. Например, 0 9 * * 1-5 запускает задачу в 9:00 по будням.",
-  "mobile.agent.record.intervalMinutes": "Раз в {amount} мин",
-  "mobile.agent.record.intervalHours": "Раз в {amount} ч",
-  "mobile.agent.record.intervalDays": "Раз в {amount} дн.",
+  "mobile.agent.record.intervalMinutes": {
+    other: "Раз в {count} мин",
+  },
+  "mobile.agent.record.intervalHours": {
+    other: "Раз в {count} ч",
+  },
+  "mobile.agent.record.intervalDays": {
+    other: "Раз в {count} дн.",
+  },
   "mobile.agent.record.intervalFirstRun": "Первый запуск — {start}",
   "mobile.agent.record.intervalStarted": "Начало — {start}",
   "mobile.agent.record.problem.invalidDate": "В этом месяце такого числа нет.",
@@ -383,6 +389,8 @@ export const messages = {
   "mobile.agent.runtime.accountApiKeyNumbered": "API-ключ {number}",
   "mobile.agent.runtime.accountApiKey": "API-ключ",
   "mobile.agent.runtime.accountUnsupported": "Этот хост не позволяет менять аккаунт агента с удалённого устройства.",
+  "mobile.agent.record.model.agent": "Как у агента ({model}, {effort})",
+  "mobile.agent.record.model.own": "Другая модель",
   "mobile.agent.runtime.model": "Модель",
   "mobile.agent.runtime.reasoning": "Уровень рассуждения",
   "mobile.agent.runtime.effort.none": "Нет",
@@ -418,7 +426,7 @@ export const messages = {
     "На этом хосте включён турбо-режим, поэтому все агенты одобряют действия автоматически.",
   "mobile.agent.access.workspaceNote": "Агент работает в своём рабочем пространстве и общей папке на хосте.",
   "mobile.agent.access.askNote":
-    "Агент спрашивает вас, прежде чем использовать инструмент OpenBot или опубликовать сайт, а также когда его провайдер запрашивает одобрение.",
+    "Агент спрашивает вас перед важными действиями, например перед публикацией сайта, а также когда его провайдер запрашивает одобрение.",
   "mobile.agent.access.fullNote": "Агент действует без подтверждения, кроме вопросов, которые он задаёт вам.",
   "mobile.agent.access.fullTitle": "Выдать этому агенту полный доступ?",
   "mobile.agent.access.askTitle": "Разрешить этому агенту работать за пределами рабочего пространства?",
@@ -473,7 +481,7 @@ export const messages = {
     "Если лимит использования остановит {name} после начала работы, {name} продолжит ту же работу на первой доступной модели из списка. Когда лимит закончится или через 10 минут после ошибки провайдера, {name} вернётся к {model}.",
   "mobile.agent.busyMessage.label": "Во время работы",
   "mobile.agent.busyMessage.footer":
-    "Что происходит с сообщением от вас или другого агента, которое приходит во время работы агента. «Очередь» хранит его до конца хода. «Направлять» передаёт его агенту во время хода.",
+    "Что происходит с сообщением от вас или другого агента, которое приходит во время работы агента. «Очередь» хранит его до конца хода. «Направлять» передаёт его агенту во время хода. Пока агент выполняет запрос другого агента, ваше сообщение ждёт в очереди.",
   "mobile.agent.busyMessage.queue": "Очередь",
   "mobile.agent.busyMessage.steer": "Направлять",
   "mobile.agent.busyMessage.hostDefaultQueue": "Очередь (по умолчанию на хосте)",
@@ -639,7 +647,9 @@ export const messages = {
   "mobile.agent.usage.tokenCount": "Токенов: {tokens}",
   "mobile.agent.usage.noDailyCost": "Оценок стоимости по дням за этот период нет.",
   "mobile.agent.usage.noDailyTokens": "За этот период нет записанных данных о токенах по дням.",
-  "mobile.agent.usage.selectedDay": "{date} · токенов: {tokens} · {cost} · сеансов: {sessions}",
+  "mobile.agent.usage.selectedDay": {
+    other: "{date} · токенов: {tokens} · {cost} · сеансов: {sessions}",
+  },
   "mobile.agent.usage.selectDay": "Выберите день, чтобы увидеть итоги.",
   "mobile.agent.usage.tryOtherRange": "Выберите другой диапазон дат, чтобы посмотреть более раннюю активность.",
   "mobile.agent.usage.activity": "Активность",
@@ -751,6 +761,16 @@ export const messages = {
   "mobile.agent.add.providerSetupManage": "Откройте «Провайдеры», чтобы настроить его, и создайте агента снова.",
   "mobile.agent.add.providerSetupAsk": "Попросите владельца сервера настроить его и повторите попытку.",
   "mobile.agent.add.openProviders": "Открыть «Провайдеры»",
+  "mobile.agent.add.connecting":
+    "Подключение к серверу {server}. OpenBot создаст агента, когда соединение будет установлено.",
+  "mobile.agent.add.otherProvider": "{unavailable} не готов на этом сервере. Этот агент будет использовать {provider}.",
+  "mobile.agent.add.noProviderReady":
+    "На этом сервере нет готового провайдера. Войдите в один из них или используйте бесплатную модель.",
+  "mobile.agent.add.noProviderReadyAsk":
+    "На этом сервере нет готового провайдера. Попросите владельца сервера настроить его.",
+  "mobile.agent.add.useFreeModel": "Использовать бесплатную модель",
+  "mobile.agent.add.useOther": "Использовать {provider}",
+  "mobile.agent.add.useOtherHint": "Для этого агента можно использовать {provider} уже сейчас.",
   "mobile.agent.edit.loading": "Агент загружается…",
   "mobile.agent.edit.gone": "Этот агент больше не доступен на этом хосте.",
   "mobile.agent.edit.failed": "OpenBot не смог обновить этого агента.",
@@ -919,7 +939,7 @@ export const messages = {
   "mobile.agent.deleteHistory.footer": "Сообщения этого чата удаляются, и агент их забывает. Его настройки остаются.",
   "mobile.agent.deleteHistory.confirmTitle": "Удалить историю чата с {name}?",
   "mobile.agent.deleteHistory.confirmBody":
-    "Все сообщения и файлы этого чата будут удалены из OpenBot, и агент их забудет. Это нельзя отменить. Побочные ветки, инструкции, модель, инструменты, воспоминания, рабочая папка и браузер не изменятся.",
+    "Все сообщения и файлы этого чата будут удалены из OpenBot, и агент их забудет. Это нельзя отменить. Побочные ветки, инструкции, модель, инструменты, воспоминания, рабочая папка и браузер не изменятся. OpenBot также удаляет историю, которую хранит CLI-провайдер. Часть может остаться: Codex только архивирует свои чаты, некоторые провайдеры не могут удалить свою историю, а сервер со старой версией её сохраняет.",
   "mobile.agent.deleteHistory.confirm": "Удалить историю",
   "mobile.agent.deleteHistory.failed": "Не удалось удалить историю",
   "mobile.agent.deleteHistory.failedBody": "Хосту не удалось удалить историю.",

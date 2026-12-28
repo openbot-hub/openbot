@@ -36,7 +36,23 @@ import { canCheckRendererPermission, canRequestRendererPermission } from "./rend
 import type { TeamStore } from "./team-store";
 import { isTrustedRendererUrl } from "./trusted-renderer";
 
+let contentSecurityPolicyConfigured = false;
+let rendererPermissionsConfigured = false;
+let applicationProtocolConfigured = false;
+
+export function isDefaultSessionConfigured(): boolean {
+  return contentSecurityPolicyConfigured || rendererPermissionsConfigured || applicationProtocolConfigured;
+}
+
+export function ensureDefaultSessionConfigured(entryHold: RendererEntryHold | null = null): void {
+  configureContentSecurityPolicy();
+  configureRendererPermissions();
+  configureApplicationProtocol(entryHold);
+}
+
 export function configureContentSecurityPolicy(): void {
+  if (contentSecurityPolicyConfigured) return;
+  contentSecurityPolicyConfigured = true;
   const policy = buildContentSecurityPolicy(
     app.isPackaged,
     process.env.REMOTE_SIGNAL_URL,
@@ -58,6 +74,8 @@ export function configureContentSecurityPolicy(): void {
 }
 
 export function configureRendererPermissions(): void {
+  if (rendererPermissionsConfigured) return;
+  rendererPermissionsConfigured = true;
   session.defaultSession.setPermissionCheckHandler((_webContents, permission, requestingOrigin, details) =>
     canCheckRendererPermission(permission, requestingOrigin, details),
   );
@@ -71,6 +89,37 @@ export function configureRendererPermissions(): void {
       }),
     );
   });
+}
+
+const SERVICE_PROTOCOLS = [
+  "openbot-attachment",
+  "openbot-remote-attachment",
+  "openbot-visual",
+  "openbot-remote-visual",
+  "openbot-avatar",
+  "openbot-remote-avatar",
+  "openbot-server-logo",
+  "openbot-remote-server-logo",
+  GAME_ENGINE_SCHEME,
+] as const;
+
+type ServiceProtocol = (typeof SERVICE_PROTOCOLS)[number];
+type ProtocolHandler = (request: Request) => Response | Promise<Response>;
+
+const reservedServiceProtocols = new Map<ServiceProtocol, (handler: ProtocolHandler) => void>();
+
+export function reserveServiceProtocols(): void {
+  for (const scheme of SERVICE_PROTOCOLS) {
+    const { promise: registered, resolve: register } = Promise.withResolvers<ProtocolHandler>();
+    reservedServiceProtocols.set(scheme, register);
+    session.defaultSession.protocol.handle(scheme, async (request) => (await registered)(request));
+  }
+}
+
+function handleServiceProtocol(scheme: ServiceProtocol, handler: ProtocolHandler): void {
+  const register = reservedServiceProtocols.get(scheme);
+  if (register) register(handler);
+  else session.defaultSession.protocol.handle(scheme, handler);
 }
 
 export interface AttachmentProtocolDependencies {
@@ -141,7 +190,7 @@ export function configureAttachmentProtocol({
   const logger = createOpenBotLogger("attachment-protocol");
   const unavailableVisual = (url: URL, reason: UnavailablePageReason) =>
     chatVisualUnavailableResponse(url, unavailablePageText(translate, reason));
-  session.defaultSession.protocol.handle("openbot-attachment", async (request) => {
+  handleServiceProtocol("openbot-attachment", async (request) => {
     try {
       const url = new URL(request.url);
       const id = url.pathname.split("/").filter(Boolean).at(-1);
@@ -177,7 +226,7 @@ export function configureAttachmentProtocol({
       return new Response("Not found", { status: 404 });
     }
   });
-  session.defaultSession.protocol.handle("openbot-remote-attachment", async (request) => {
+  handleServiceProtocol("openbot-remote-attachment", async (request) => {
     try {
       const url = new URL(request.url);
       const serverId = decodeURIComponent(url.hostname);
@@ -259,7 +308,7 @@ export function configureAttachmentProtocol({
       });
     }
   });
-  session.defaultSession.protocol.handle("openbot-visual", async (request) => {
+  handleServiceProtocol("openbot-visual", async (request) => {
     const url = URL.parse(request.url);
     if (!url) return new Response("Not found", { status: 404 });
     if (url.hostname === "preview") {
@@ -280,7 +329,7 @@ export function configureAttachmentProtocol({
       return unavailableVisual(url, isMissingFileError(error) ? "missing" : "unreadable");
     }
   });
-  session.defaultSession.protocol.handle("openbot-remote-visual", async (request) => {
+  handleServiceProtocol("openbot-remote-visual", async (request) => {
     const url = URL.parse(request.url);
     if (!url) return new Response("Not found", { status: 404 });
     try {
@@ -296,7 +345,7 @@ export function configureAttachmentProtocol({
       return unavailableVisual(url, error instanceof RemoteRequestError && error.status === 404 ? "missing" : "server");
     }
   });
-  session.defaultSession.protocol.handle("openbot-avatar", async (request) => {
+  handleServiceProtocol("openbot-avatar", async (request) => {
     try {
       const url = new URL(request.url);
       if (url.hostname !== "agent" && url.hostname !== "channel") return new Response("Not found", { status: 404 });
@@ -305,18 +354,12 @@ export function configureAttachmentProtocol({
       if (!avatar || avatar.version !== url.searchParams.get("v")) {
         return new Response("Not found", { status: 404 });
       }
-      return await runCauseEffect(
-        fileResponse(avatar.path, {
-          "Content-Type": avatar.mimeType,
-          "Cache-Control": "private, max-age=31536000, immutable",
-          "X-Content-Type-Options": "nosniff",
-        }),
-      );
+      return await runCauseEffect(fileResponse(avatar.path, immutableImageHeaders(avatar.mimeType)));
     } catch {
       return new Response("Not found", { status: 404 });
     }
   });
-  session.defaultSession.protocol.handle("openbot-remote-avatar", async (request) => {
+  handleServiceProtocol("openbot-remote-avatar", async (request) => {
     try {
       const target = parseRemoteAvatarUrl(request.url);
       if (!target) return new Response("Not found", { status: 404 });
@@ -326,11 +369,7 @@ export function configureAttachmentProtocol({
           : remoteServers.downloadChannelImage(target.id, target.serverId, target.version),
       );
       return new Response(Buffer.from(avatar.bytes), {
-        headers: {
-          "Content-Type": avatar.mimeType,
-          "Cache-Control": "private, max-age=31536000, immutable",
-          "X-Content-Type-Options": "nosniff",
-        },
+        headers: immutableImageHeaders(avatar.mimeType),
       });
     } catch {
       return new Response("Not found", { status: 404 });
@@ -338,9 +377,17 @@ export function configureAttachmentProtocol({
   });
 }
 
-export function configureGameEngineProtocol(engine: GameEngine): void {
-  session.defaultSession.protocol.handle(GAME_ENGINE_SCHEME, (request) =>
-    gameEngineResponse(engine, "web", request.url),
+function immutableImageHeaders(mimeType: string): Record<string, string> {
+  return {
+    "Content-Type": mimeType,
+    "Cache-Control": "private, max-age=31536000, immutable",
+    "X-Content-Type-Options": "nosniff",
+  };
+}
+
+export function configureGameEngineProtocol(engine: GameEngine | undefined): void {
+  handleServiceProtocol(GAME_ENGINE_SCHEME, (request) =>
+    engine ? gameEngineResponse(engine, "web", request.url) : new Response("Not found", { status: 404 }),
   );
 }
 
@@ -350,25 +397,19 @@ export interface ServerLogoProtocolDependencies {
 }
 
 export function configureServerLogoProtocols({ teamStore, remoteServers }: ServerLogoProtocolDependencies): void {
-  session.defaultSession.protocol.handle("openbot-server-logo", async (request) => {
+  handleServiceProtocol("openbot-server-logo", async (request) => {
     try {
       const url = new URL(request.url);
       const logo = teamStore.resolveLogo();
       if (url.hostname !== LOCAL_SERVER_ID || !logo || logo.version !== url.searchParams.get("v")) {
         return new Response("Not found", { status: 404 });
       }
-      return await runCauseEffect(
-        fileResponse(logo.path, {
-          "Content-Type": logo.mimeType,
-          "Cache-Control": "private, max-age=31536000, immutable",
-          "X-Content-Type-Options": "nosniff",
-        }),
-      );
+      return await runCauseEffect(fileResponse(logo.path, immutableImageHeaders(logo.mimeType)));
     } catch {
       return new Response("Not found", { status: 404 });
     }
   });
-  session.defaultSession.protocol.handle("openbot-remote-server-logo", async (request) => {
+  handleServiceProtocol("openbot-remote-server-logo", async (request) => {
     try {
       const url = new URL(request.url);
       const serverId = decodeURIComponent(url.hostname);
@@ -376,11 +417,7 @@ export function configureServerLogoProtocols({ teamStore, remoteServers }: Serve
       if (!serverId || !version) return new Response("Not found", { status: 404 });
       const logo = await runCauseEffect(remoteServers.downloadServerLogo(serverId, version));
       return new Response(Buffer.from(logo.bytes), {
-        headers: {
-          "Content-Type": logo.mimeType,
-          "Cache-Control": "private, max-age=31536000, immutable",
-          "X-Content-Type-Options": "nosniff",
-        },
+        headers: immutableImageHeaders(logo.mimeType),
       });
     } catch {
       return new Response("Not found", { status: 404 });
@@ -390,7 +427,9 @@ export function configureServerLogoProtocols({ teamStore, remoteServers }: Serve
 
 export const RENDERER_ROOT = resolve(__dirname, "../renderer");
 
-export function configureApplicationProtocol(entryHold: RendererEntryHold | null = null): void {
+function configureApplicationProtocol(entryHold: RendererEntryHold | null = null): void {
+  if (applicationProtocolConfigured) return;
+  applicationProtocolConfigured = true;
   if (session.defaultSession.protocol.isProtocolHandled("openbot-app")) return;
   session.defaultSession.protocol.handle("openbot-app", async (request) => {
     try {
