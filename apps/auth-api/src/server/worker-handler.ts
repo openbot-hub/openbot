@@ -1,9 +1,10 @@
 import { ACCOUNT_LIVE_BROWSER_PATH, ACCOUNT_LIVE_PATH, hostLiveHostId } from "@openbot/contracts/account-live";
 import { Effect, Exit, Result } from "effect";
 import { routeRequest as routeHostedSiteRequest } from "../../../site-router/src/index";
+import type { LiveBindings } from "../../../site-router/src/live-route";
 import { passkeyWalletHostResponse } from "../lib/near-sign-csp";
 import { OPENBOT_SITE_URL } from "../lib/site-metadata";
-import { checkAccessToken, isAccessToken } from "./access-tokens";
+import { checkAccessToken, isAccessToken, withRequestAccessTokenCache } from "./access-tokens";
 import { sendAccountActivitySnapshots } from "./account-activity";
 import { createAccountAnalytics, createAccountEventDelivery } from "./account-analytics";
 import { createAccountDeletion } from "./account-deletion-runtime";
@@ -261,13 +262,15 @@ export function createWorkerHandler(
     async fetch(request: Request, workerBindings: WorkerFetchBindings, context?: WorkerExecutionContext) {
       if (context) reportObjectCallFailures(workerBindings, context);
       const runAttempt = (attemptRequest: Request) =>
-        withRequestContinent(attemptRequest, () =>
-          withRequestAuthEventLeases(() =>
-            withD1RequestSession(
-              attemptRequest,
-              workerBindings.DB,
-              () => handleFetch(attemptRequest, workerBindings, context),
-              workerBindings.HOST_DB,
+        withRequestAccessTokenCache(() =>
+          withRequestContinent(attemptRequest, () =>
+            withRequestAuthEventLeases(() =>
+              withD1RequestSession(
+                attemptRequest,
+                workerBindings.DB,
+                () => handleFetch(attemptRequest, workerBindings, context),
+                workerBindings.HOST_DB,
+              ),
             ),
           ),
         );
@@ -848,7 +851,7 @@ function tickAccountDeletion(
 
 function serveLocalHostedSite(
   request: Request,
-  bindings: Partial<Pick<WorkerBindings, "SITES" | "SITE_LOCAL_ORIGIN">>,
+  bindings: Partial<Pick<WorkerBindings, "SITES" | "SITE_LOCAL_ORIGIN">> & LiveBindings,
 ) {
   if (!bindings.SITES || !bindings.SITE_LOCAL_ORIGIN) return Effect.succeed(null);
   const requestUrl = new URL(request.url);
@@ -867,9 +870,17 @@ function serveLocalHostedSite(
   hostedUrl.protocol = "https:";
   hostedUrl.hostname = `${label}.openbot.site`;
   hostedUrl.port = "";
+  const headers = new Headers(request.headers);
+  if (headers.get("Origin") === requestUrl.origin) headers.set("Origin", hostedUrl.origin);
+  const { SITES, LIVE_ENABLED, LIVE_SITES, LIVE_ROOMS } = bindings;
   return routeHostedSiteRequest(
-    new Request(hostedUrl, request),
-    { SITES: bindings.SITES, SITE_SERVE_ENABLED: "true", ACCOUNT_ORIGIN: configuredOrigin.origin },
+    new Request(new Request(hostedUrl, request), { headers }),
+    {
+      SITES,
+      SITE_SERVE_ENABLED: "true",
+      ACCOUNT_ORIGIN: configuredOrigin.origin,
+      ...(LIVE_ENABLED && LIVE_SITES && LIVE_ROOMS ? { LIVE_ENABLED, LIVE_SITES, LIVE_ROOMS } : {}),
+    },
     Date.now(),
   );
 }

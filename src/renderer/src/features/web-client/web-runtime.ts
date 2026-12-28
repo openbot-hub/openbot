@@ -140,6 +140,7 @@ import { guardedListDecoder, optionalHistoryExtent, requiredString } from "@open
 import type { AcceptedOwnerTransfer, OwnerTransfer } from "@openbot/contracts/owner-transfer";
 import type { RemoteSessionTicket } from "@openbot/contracts/remote-control-plane";
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
+import { isStudioAppResult, type StudioAppInput, type StudioAppResult } from "@openbot/contracts/studio-apps";
 import { TEAM_API_ROUTES, WORKSPACE_FILE_EXACT_PATH_QUERY } from "@openbot/contracts/team-api-routes";
 import {
   AGENT_ACTIVE_QUEUES_ROUTES,
@@ -319,6 +320,7 @@ import {
   SPREADSHEET_CELLS_CAPABILITY,
   SPREADSHEET_CELLS_ROUTES,
 } from "@openbot/contracts/team-protocol/spreadsheet-cells-v1";
+import { STUDIO_APPS_CAPABILITY, STUDIO_APPS_ROUTE } from "@openbot/contracts/team-protocol/studio-apps-v1";
 import { STUDIO_HISTORY_CAPABILITY, STUDIO_HISTORY_ROUTE } from "@openbot/contracts/team-protocol/studio-history-v1";
 import { STUDIO_SHARE_CAPABILITY, STUDIO_SHARE_ROUTE } from "@openbot/contracts/team-protocol/studio-share-v1";
 import {
@@ -592,6 +594,7 @@ export interface WebWorkspaceRuntime {
   workspaceFile(agentId: string, path: string, options?: { exactPath?: boolean }): Promise<WebFile>;
   studioHistory(input: StudioHistoryInput): Promise<StudioHistoryResult>;
   studioShare(input: StudioShareInput): Promise<StudioShareResult>;
+  studioApp(input: StudioAppInput): Promise<StudioAppResult>;
   workspaceDirectory(agentId: string, path: string): Promise<WorkspaceDirectory>;
   findWorkspacePath(agentId: string, path: string): Promise<FoundWorkspacePath>;
   readSpreadsheetCell(input: SpreadsheetCellInput): Promise<SpreadsheetCellValue>;
@@ -2204,6 +2207,14 @@ export function createWebWorkspaceRuntime(
       if (!capabilities.includes(STUDIO_SHARE_CAPABILITY)) return { kind: "unavailable" };
       const value = await request("POST", STUDIO_SHARE_ROUTE, { ...input });
       if (!isStudioShareResult(value)) throw new Error(currentText().t("error.team.requestFailed"));
+      return value;
+    },
+    async studioApp(input) {
+      if (!connectedCompatibility) throw new Error(currentText().t("webClient.error.hostNotConnected"));
+      if (!capabilities.includes(STUDIO_APPS_CAPABILITY)) return { kind: "unavailable" };
+      const waits = input.kind === "copy" ? WEB_FILE_DOWNLOAD : undefined;
+      const value = await request("POST", STUDIO_APPS_ROUTE, { ...input }, undefined, waits);
+      if (!isStudioAppResult(value)) throw new Error(currentText().t("error.team.requestFailed"));
       return value;
     },
     async workspaceDirectory(agentId, path) {

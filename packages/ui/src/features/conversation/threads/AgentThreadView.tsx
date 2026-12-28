@@ -968,11 +968,16 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const text = notice.actionMarker.text;
     return sourceText(props.failureText?.(text) ?? text);
   });
-  const shownRows = createMemo(() => {
-    const messages = composerFailure() ? props.messages.slice(0, -1) : props.messages;
-    const placed = props.placedPages?.replyByPage;
-    return groupRoutineCards(messages.filter((message) => shownRow(message) && !placed?.has(message.id)));
-  });
+  const shownRows = createMemo(
+    () => {
+      const messages = composerFailure() ? props.messages.slice(0, -1) : props.messages;
+      const placed = props.placedPages?.replyByPage;
+      return groupRoutineCards(messages.filter((message) => shownRow(message) && !placed?.has(message.id)));
+    },
+    {
+      equals: (left, right) => left.length === right.length && left.every((row, index) => row === right[index]),
+    },
+  );
   const runDock = createChatRunDock({
     rows: shownRows,
     routineTasks: () => props.routineTasks,

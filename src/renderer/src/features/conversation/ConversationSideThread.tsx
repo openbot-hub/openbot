@@ -45,7 +45,7 @@ import { SideThreadModelPicker } from "./SideThreadModelPicker";
 import { composerUploadFiles } from "./stores/attachment-upload-store";
 import { createThreadQuestionCard } from "./ThreadQuestionCard";
 import { linesUntilTrace } from "./turn-step-lines";
-import { createTurnSteps } from "./turn-steps";
+import { createTurnAnswers, createTurnSteps, sameList } from "./turn-steps";
 import { createTurnStreamHold } from "./turn-stream-hold";
 import { useTurnTrace } from "./turn-trace";
 import { useThreadUsageReadingCard } from "./UsageReadingChatCard";
@@ -158,10 +158,20 @@ export function ConversationSideThread(props: {
   const streamHeld = createTurnStreamHold(() => thread()?.task.activeTurnId);
   const showAcpNotes = useShowAcpNotes();
   const threadProvider = () => thread()?.task.model?.provider ?? agent()?.provider;
-  const shownMessages = createMemo(() =>
-    view.responseStyle === "natural"
-      ? naturalThreadRows(messages, threadProvider(), streamHeld, showAcpNotes(), thread()?.channel !== undefined)
-      : classicThreadRows(messages, threadProvider(), thread()?.channel !== undefined),
+  const answerTexts = createTurnAnswers(() => messages);
+  const shownMessages = createMemo(
+    () =>
+      view.responseStyle === "natural"
+        ? naturalThreadRows(
+            messages,
+            threadProvider(),
+            streamHeld,
+            showAcpNotes(),
+            thread()?.channel !== undefined,
+            answerTexts,
+          )
+        : classicThreadRows(messages, threadProvider(), thread()?.channel !== undefined, answerTexts),
+    { equals: sameList },
   );
   const placedPages = createPlacedPages(
     shownMessages,

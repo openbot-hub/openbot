@@ -368,6 +368,7 @@ export interface WebProviderSettingsOptions {
   readStatus: () => Promise<AgentStatus>;
   browser: BrowserViewRuntime;
   agents: () => readonly AgentProfile[];
+  agentsChanged: () => unknown;
 }
 
 export function createWebProviderSettings(options: WebProviderSettingsOptions) {
@@ -511,7 +512,7 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
     if (version === providerUseVersion) setProviderUse({ serverId: id, off });
   }
   createEffect(options.status, hostAccounts.schedule);
-  createEffect(options.agents, hostAccounts.schedule);
+  createEffect(options.agentsChanged, hostAccounts.schedule);
   const connection = createProviderConnection({
     agentStatus: status,
     applyStatus: options.setStatus,

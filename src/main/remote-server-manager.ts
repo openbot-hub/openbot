@@ -6,13 +6,13 @@ import { basename, dirname, join } from "node:path";
 import type { AccountLivePresence } from "@openbot/contracts/account-live";
 import { isValidAvatarImage } from "@openbot/contracts/avatar-images";
 import type { BillingPlanId } from "@openbot/contracts/billing";
-import { PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
 import { FEEDBACK_CHECK_CAPABILITY, feedbackChatPath } from "@openbot/contracts/feedback";
 import {
   isStudioHistoryResult,
   type StudioHistoryInput,
   type StudioHistoryResult,
 } from "@openbot/contracts/game-studio";
+import { PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import { type InviteLinkOptions, type InviteLinkPayload, parseInviteUrl } from "@openbot/contracts/invite-links";
 import type {
   AgentEvent,
@@ -1348,6 +1348,10 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#chatWindowServerIds = serverIds;
     this.#events.setChatWindowServers(serverIds);
     for (const serverId of serverIds) this.sync.activate(serverId);
+  }
+
+  knowsCapabilities(serverId: string): boolean {
+    return !!this.#connections.compatibilityFor(serverId)?.negotiatedProtocol;
   }
 
   supportsCapability(serverId: string, capability: TeamCurrentCapability): boolean {

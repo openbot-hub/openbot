@@ -128,6 +128,7 @@ import {
   type BillingEntitlement,
   type EntitlementDatabases,
   getServerEntitlement,
+  joinedServerPayersColumnsSql,
   type OwnerLicense,
   type OwnerLicenseJsonRow,
   ownerLicenseForHost,
@@ -141,7 +142,6 @@ import {
   serverEntitlementFromRows,
   serverEntitlementRows,
   serverMemberLimitValueSql,
-  serverPayersColumnsSql,
   serverPaymentsBinds,
 } from "./billing-entitlement";
 import { ledgerTenthsSql } from "./credit-balance-snapshots";
@@ -164,7 +164,6 @@ import type {
   HostStateCredential,
   HostStateFill,
   HostStateInvalidation,
-  HostStateListing,
   HostStateSession,
   HostStateSnapshot,
 } from "./host-state-object";
@@ -1048,19 +1047,15 @@ const SESSION_COPY_COLUMNS = `s.session_id, s.host_id AS session_host_id, s.user
 
 const LISTED_HOST_COLUMNS = `h.host_id, h.name, h.logo_key, h.appearance_shape, h.appearance_color, h.device_public_key,
            h.auth_epoch, m.membership_id, m.role, m.hidden_at,
-           (SELECT s.plan FROM hosted_servers s WHERE s.server_id = h.host_id
-             AND s.desired_state NOT IN ('deleted', 'stopped')) AS hosted_plan,
-           (SELECT s.operator_host FROM hosted_servers s WHERE s.server_id = h.host_id
-             AND s.desired_state NOT IN ('deleted', 'stopped')) AS operator_host,
-           (SELECT s.configuration FROM hosted_servers s WHERE s.server_id = h.host_id
-             AND s.desired_state NOT IN ('deleted', 'stopped')) AS hosted_configuration,
-           (SELECT s.storage_tier FROM hosted_servers s WHERE s.server_id = h.host_id
-             AND s.desired_state NOT IN ('deleted', 'stopped')) AS hosted_storage_tier`;
+           CASE WHEN hs.desired_state NOT IN ('deleted', 'stopped') THEN hs.plan END AS hosted_plan,
+           CASE WHEN hs.desired_state NOT IN ('deleted', 'stopped') THEN hs.operator_host END AS operator_host,
+           CASE WHEN hs.desired_state NOT IN ('deleted', 'stopped') THEN hs.configuration END AS hosted_configuration,
+           CASE WHEN hs.desired_state NOT IN ('deleted', 'stopped') THEN hs.storage_tier END AS hosted_storage_tier`;
 
 const HOST_LISTING_COLUMNS = `${keyHandoversJsonSql("h.host_id")} AS key_handovers,
            h.owner_user_id AS listing_owner_user_id,
            ${serverMemberLimitValueSql("h.host_id")} AS custom_member_limit,
-           ${serverPayersColumnsSql("h.host_id")}`;
+           ${joinedServerPayersColumnsSql("h", "hs")}`;
 
 type HostListingSource = {
   host_id: string;
@@ -1069,12 +1064,19 @@ type HostListingSource = {
   custom_member_limit: number | null;
 } & ServerPayersColumns;
 
-function hostStateListing(source: HostListingSource, payments: readonly ServerPaymentRow[]): HostStateListing {
+interface ResolvedHostListing {
+  key_handovers: string;
+  owner_license_rows: OwnerLicenseJsonRow[];
+  custom_member_limit: number | null;
+  server_entitlement_rows: ServerEntitlementJsonRow[];
+}
+
+function hostStateListing(source: HostListingSource, payments: readonly ServerPaymentRow[]): ResolvedHostListing {
   return {
     key_handovers: source.key_handovers,
-    owner_licenses: JSON.stringify(ownerLicenseRows(source.listing_owner_user_id, payments)),
+    owner_license_rows: ownerLicenseRows(source.listing_owner_user_id, payments),
     custom_member_limit: source.custom_member_limit,
-    server_entitlements: JSON.stringify(serverEntitlementRows(source.host_id, source, payments)),
+    server_entitlement_rows: serverEntitlementRows(source.host_id, source, payments),
   };
 }
 
@@ -1103,7 +1105,7 @@ function hostPaymentRows(
 function withHostListings<Row extends HostListingSource>(
   database: D1Database,
   rows: readonly Row[],
-): Effect.Effect<(Row & HostStateListing)[], RemoteFailure> {
+): Effect.Effect<(Row & ResolvedHostListing)[], RemoteFailure> {
   return hostPaymentRows(database, rows).pipe(
     Effect.map((payments) => rows.map((row) => ({ ...row, ...hostStateListing(row, payments) }))),
   );
@@ -1115,6 +1117,7 @@ const HOST_COPY_SESSIONS_SQL = `SELECT ${SESSION_COPY_COLUMNS} WHERE s.session_i
 
 const LISTED_HOST_SOURCE = `FROM remote_memberships m
          JOIN remote_hosts h ON h.host_id = m.host_id
+         LEFT JOIN hosted_servers hs ON hs.server_id = h.host_id
          LEFT JOIN custom_server_offers o ON o.host_id = h.host_id
          WHERE m.user_id = ? AND m.status = 'active'
          ORDER BY h.name, h.host_id`;
@@ -1124,7 +1127,7 @@ const LISTED_HOSTS_SQL = `SELECT ${LISTED_HOST_COLUMNS},
          ${CUSTOM_SERVER_OFFER_COLUMNS}
        ${LISTED_HOST_SOURCE}`;
 
-type ListedHostRow = CopiedHostRow & HostStateListing;
+type ListedHostRow = CopiedHostRow & ResolvedHostListing;
 
 type ListedHostSourceRow = CopiedHostRow & HostListingSource;
 
@@ -1150,8 +1153,8 @@ function listedHosts(rows: readonly ListedHostRow[], now: number) {
 }
 
 function listedHost(row: ListedHostRow, now: number) {
-  const license = ownerLicenseFromRows(newestFirst(jsonRows<OwnerLicenseJsonRow>(row.owner_licenses)), now);
-  const plan = serverEntitlementFromRows(newestFirst(jsonRows<ServerEntitlementJsonRow>(row.server_entitlements)), now);
+  const license = ownerLicenseFromRows(newestFirst(row.owner_license_rows), now);
+  const plan = serverEntitlementFromRows(newestFirst(row.server_entitlement_rows), now);
   const custom = row.custom_member_limit === null ? null : { member_limit: row.custom_member_limit };
   const { limit, licenseRaises } = memberLimitFrom(custom, plan, license);
   return {
