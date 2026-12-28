@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -134,9 +135,14 @@ fun QuestionFlowScreen(agent: WatchAgent, nav: NavHostController) {
     MissingScreen(R.drawable.ui_help)
     return
   }
-  var index by rememberSaveable(wait.requestId) { mutableIntStateOf(0) }
-  var answers by rememberSaveable(wait.requestId) { mutableStateOf(mapOf<String, List<String>>()) }
-  var checked by rememberSaveable(wait.requestId) { mutableStateOf(setOf<String>()) }
+  key(wait.requestId) { QuestionFlow(agent, wait, nav) }
+}
+
+@Composable
+private fun QuestionFlow(agent: WatchAgent, wait: WatchQuestionWait, nav: NavHostController) {
+  var index by rememberSaveable { mutableIntStateOf(0) }
+  var answers by rememberSaveable { mutableStateOf(mapOf<String, List<String>>()) }
+  var checked by rememberSaveable { mutableStateOf(setOf<String>()) }
   val record: (WatchQuestion, List<String>) -> Unit = { question, values ->
     answers = answers + (question.id to values)
     checked = emptySet()
