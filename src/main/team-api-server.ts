@@ -745,7 +745,13 @@ import { routeAttentionQueue } from "./team-api/route-attention-queue";
 import { routeBackgroundCompaction } from "./team-api/route-background-compaction";
 import { routeBackgroundProcesses } from "./team-api/route-background-processes";
 import { routeBitwardenConnector } from "./team-api/route-bitwarden-connector";
-import { hiddenTabTest, routeBrowser, teamBrowserTabs, visibleControlState } from "./team-api/route-browser";
+import {
+  hiddenTabTest,
+  routeBrowser,
+  teamBrowserTabs,
+  teamHttpSignInPrompts,
+  visibleControlState,
+} from "./team-api/route-browser";
 import { routeBrowserProfiles } from "./team-api/route-browser-profiles";
 import { routeBrowserProxies } from "./team-api/route-browser-proxies";
 import { routeBrowsingMemory } from "./team-api/route-browsing-memory";
@@ -3256,8 +3262,8 @@ export class TeamApiServer {
       return tabs ? { ...event, tabs } : event;
     }
     if (event.type === "browser-http-sign-in-changed") {
-      const tabs = this.#shownTabRows(connection, event.tabs, access);
-      return tabs ? { ...event, tabs } : event;
+      const visible = teamHttpSignInPrompts(event.tabs, connection.capabilities);
+      return { ...event, tabs: this.#shownTabRows(connection, visible, access) ?? visible };
     }
     if (event.type === "browser-control-changed") {
       const tabIds = event.state.sessions.flatMap((session) => (session.tabId === null ? [] : [session.tabId]));

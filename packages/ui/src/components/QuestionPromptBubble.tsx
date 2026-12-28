@@ -130,7 +130,7 @@ function motionDuration(element: HTMLElement, property: string, fallback: number
 
 function QuestionBody(props: { question: string; onOpenLink: (url: string) => void }) {
   return (
-    <div class="question-prompt-body">
+    <div class="question-prompt-body message-markdown">
       <MarkdownMessageText body={props.question} agents={[]} onSelectAgent={() => {}} onOpenLink={props.onOpenLink} />
     </div>
   );

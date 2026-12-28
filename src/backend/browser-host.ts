@@ -9,7 +9,6 @@ import type {
   BrowserControlState,
   BrowserElementNote,
   BrowserElementNotesChange,
-  BrowserEnvironment,
   BrowserHttpSignInInput,
   BrowserImageMode,
   BrowserJsonValue,
@@ -27,6 +26,7 @@ import type {
   BrowserViewTarget,
   BrowserVisibilityInput,
 } from "@openbot/contracts/ipc";
+import { isHttpSignInOrigin } from "@openbot/contracts/local-network-host";
 import { decodeURIComponentSafely, isNumber, isString } from "@openbot/contracts/runtime-values";
 import type { BrowserSignInStorage } from "@openbot/contracts/team-protocol/browser-sign-in-storage-v1";
 import {
@@ -169,6 +169,7 @@ import {
 import { type DeliveredSnapshotPayload, deliverSnapshot, fullSnapshotPayload } from "./browser-snapshot-delivery";
 import {
   agentBrowserSessionKey,
+  type BrowserTabEnvironment,
   type BrowserTabOwner,
   type BrowserTabSession,
   browserTabPartition,
@@ -178,7 +179,9 @@ import {
   readBrowserState,
   reownStoredBrowserTab,
   resolveEnvironment,
+  type StoredBrowserEnvironment,
   type StoredBrowserStateV2,
+  storedBrowserEnvironment,
   storedSessionFields,
   storedTabSession,
 } from "./browser-state";
@@ -742,6 +745,11 @@ type ToolTab = BrowserTab & { chat: string; otherChatWorking?: true };
 export interface BrowserAgentChat {
   agentId: string;
   sideThread: { taskId: string; title: string } | null;
+}
+
+function answersHttpSignInPrompt(input: BrowserHttpSignInInput, promptOrigin: string): boolean {
+  if ("cancel" in input) return true;
+  return input.origin === undefined ? promptOrigin.startsWith("https:") : input.origin === promptOrigin;
 }
 
 export class BrowserHost {
@@ -2010,7 +2018,8 @@ export class BrowserHost {
   ): Effect.fn.Return<void, BrowserOperationError> {
     const tab = yield* this.#requireTab(input.tabId);
     const prompt = tab.httpSignIn;
-    if (!prompt) return yield* browserFailure(new Error(sourceText("error.backend.browserHttpSignInInactive")));
+    if (!prompt || !answersHttpSignInPrompt(input, prompt.origin))
+      return yield* browserFailure(new Error(sourceText("error.backend.browserHttpSignInInactive")));
     delete tab.httpSignIn;
     this.#emitChanged();
     if ("cancel" in input) return;
@@ -4951,7 +4960,7 @@ export class BrowserHost {
     requestedUrl: string,
     ownerThreadId: string | null,
     ownerAgentId: string | null,
-    environment: BrowserEnvironment = defaultBrowserEnvironment(),
+    environment: BrowserTabEnvironment = defaultBrowserEnvironment(),
     popupOptions?: BrowserWindowConstructorOptions,
     privateSession?: Session,
     tabSession?: BrowserTabSession,
@@ -5226,11 +5235,15 @@ export class BrowserHost {
     if (
       !details.isRequestForNavigation ||
       (scheme !== "basic" && scheme !== "digest") ||
-      url?.protocol !== "https:" ||
+      url === null ||
       details.url !== tab.mainFrameRequestUrl ||
       tab.secret
     )
       return;
+    if (!isHttpSignInOrigin(url) || (url.protocol === "http:" && this.#tabProxy(tab) !== null)) {
+      if (url.protocol === "http:") tab.insecureHttpSignIn = true;
+      return;
+    }
     const answer = tab.httpSignInAnswer;
     delete tab.httpSignInAnswer;
     if (answer && answer.origin === url.origin && answer.realm === authInfo.realm) {
@@ -5288,6 +5301,7 @@ export class BrowserHost {
     contents.on("did-start-navigation", (details) => {
       if (!details.isMainFrame || details.isSameDocument) return;
       tab.mainFrameRequestUrl = withoutFragment(details.url);
+      delete tab.insecureHttpSignIn;
       if (!tab.httpSignIn) return;
       delete tab.httpSignIn;
       changed();
@@ -6625,7 +6639,7 @@ export class BrowserHost {
     const saved = [...this.#tabs.values()].filter(
       (tab) => !tab.closing && !tab.contents.isDestroyed() && !tab.privateSession,
     );
-    const state: StoredBrowserStateV2 = {
+    const state: StoredBrowserStateV2<StoredBrowserEnvironment> = {
       version: 2,
       activeTabId: saved.some((tab) => tab.id === this.#activeTabId) ? this.#activeTabId : (saved[0]?.id ?? null),
       tabs: saved.map((tab) => ({
@@ -6633,7 +6647,7 @@ export class BrowserHost {
         url: tab.secret?.origin ?? persistentBrowserUrl(currentTabUrl(tab), { popup: tab.popup }),
         ownerThreadId: tab.ownerThreadId,
         ownerAgentId: tab.ownerAgentId,
-        environment: tab.environment,
+        environment: storedBrowserEnvironment(tab.environment),
         ...storedSessionFields(tab.tabSession),
         ...(tab.sharedThreadIds?.size ? { sharedThreadIds: [...tab.sharedThreadIds] } : {}),
         ...(tab.openedByPerson ? { openedBy: "person" as const } : {}),

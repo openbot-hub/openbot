@@ -8,6 +8,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { isQueueEditRejected } from "@openbot/contracts/team-protocol/queue-edit-v1";
 import { type MobileTextKey, sourceText } from "@openbot/i18n/mobile";
+import { modelAfterOtherWork } from "@openbot/team-client/model-after-other-work";
 import { replaceEqualDeep, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -129,8 +130,13 @@ export function useChatQueue(
     enabled: readsUsageLimits,
     retry: false,
   });
+  const agent = useMobileWorkspaceSelector((current) =>
+    current.agents.find((candidate) => candidate.serverId === serverId && candidate.id === agentId),
+  );
+  const limits = readsUsageLimits ? usageLimits.data : undefined;
   const usageLimit =
-    (readsUsageLimits && usageLimits.data?.usageLimits.find((limit) => limit.agentId === agentId)) || null;
+    (limits && !modelAfterOtherWork(agent, limits) && limits.usageLimits.find((limit) => limit.agentId === agentId)) ||
+    null;
   const compacting = useContextUsage({ serverId, agentId })?.compacting ?? false;
   const activeTurnRef = useRef(activeTurnId);
   activeTurnRef.current = activeTurnId;

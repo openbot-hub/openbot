@@ -736,6 +736,11 @@ const Turns = createSimpleContext({
       usageLimitedModels,
       setUsageLimitedModels,
       failedModels,
+      heldModels: () => ({
+        usageLimitedModels: usageLimitedModels(),
+        failedModels: failedModels(),
+        agentFailedModels: agentFailedModels(),
+      }),
       setFailedModels,
       agentFailedModels,
       setAgentFailedModels,

@@ -29,6 +29,7 @@ import { createSmoothHeightResize } from "./createSmoothHeightResize";
 
 export interface QueueUsageLimitWait {
   resetsAt: number | null;
+  nextModel?: string | undefined;
   onChange?: (() => void) | undefined;
 }
 
@@ -293,6 +294,7 @@ export function QueuePanel(props: QueuePanelProps) {
   }
 
   function usageLimitText(wait: QueueUsageLimitWait): string {
+    if (wait.nextModel) return t("conversation.header.modelAfterWorkDetail", { next: wait.nextModel });
     const reset = formatUsageReset(wait.resetsAt, { t, format });
     return reset ? t("queue.hold.usageLimitReset", { reset }) : t("queue.hold.usageLimit");
   }
