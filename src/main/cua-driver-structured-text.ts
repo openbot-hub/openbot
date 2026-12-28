@@ -15,7 +15,7 @@ const STRUCTURED_TEXT_LABEL = "structuredContent as JSON, copied by OpenBot for 
 const MAX_STRUCTURED_TEXT_CHARS = 65_536;
 
 const ELEMENT_ADDRESS_NOTE =
-  "To act on an element, send this pid, window_id and snapshot_id with the element_index that the tree in the result text shows.";
+  "To act on an element, send element_token as snapshot_id:row, with this snapshot_id and the row number that the tree in the result text shows.";
 
 const MENU_STOPPED_REPORT = "input interrupted: target opened a menu";
 

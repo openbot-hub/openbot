@@ -665,8 +665,11 @@ tab sharing and approval rules.
 **Use signed-in browser profiles** in Settings > Computer Use is on by default. Only the main
 window on the computer that runs Chrome can change it. The main process saves the choice in
 `cua-driver-home/openbot-browser-profile-access.json`. A missing file uses the default.
-An unreadable or invalid file gives no access. Each change restarts the driver. Only a new
-daemon can receive the `--grant existing-profile` option. The driver stays in standard mode.
+An unreadable or invalid file gives no access. Each change restarts the driver. OpenBot gives
+access only with the `--grant existing-profile` option at the start of a daemon. The driver also has
+a `cua-driver grant` command that gives access to a running daemon after a person confirms it in a
+terminal. OpenBot does not use it, and the switch does not show such access. A restart of the driver
+ends it. The driver stays in standard mode.
 A restart closes active Computer Use connections. The provider receives the usual tool refresh
 to reconnect its MCP proxy.
 
@@ -701,11 +704,10 @@ itself (#36324).
 
 On Windows, the driver finds the page of a window by its position. Its calculation differs from Chromium when
 displays have a different scale and align at the bottom or right edge. No position matches then, so the driver
-compares titles. It refuses with `browser_binding_ambiguous` (`titles_ambiguous`) when more than one browser window
-has a tab with a matching title, and gives a read-only connection when only one has it (#42993). The position is
-correct on the main display. `withBrowserSetupHint` tells the agent to move the window there, to connect one more
-time and to tell the person. A task that only reads the page keeps the read-only connection. If the window still
-does not connect, the agent uses the window tools. A `windows_share_frame` refusal keeps the hint of the driver.
+compares titles. It refuses with `browser_binding_ambiguous` when more than one browser window has a tab with a
+matching title (#42993). The position is correct on the main display. `withBrowserSetupHint` tells the agent to move
+the window there, to connect one more time and to tell the person. If the window still does not connect, the agent
+uses the window tools.
 
 On macOS, run `bun run prepare:cua-driver` and `bun scripts/computer-use-chrome-e2e.ts`.
 The check opens a temporary Chrome profile with a local test sign-in. It checks refusal, access,

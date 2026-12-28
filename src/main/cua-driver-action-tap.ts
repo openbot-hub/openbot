@@ -428,9 +428,12 @@ function hoversWindow(line: string): boolean {
   if (parsed.name === HOVER_TOOL) return targetsWindow(parsed.args);
   const { args } = parsed;
   if (parsed.name !== RUN_STEPS_TOOL || !Array.isArray(args.steps)) return false;
+  let context = windowOf(args);
   return args.steps.some((raw) => {
     const step = readStep(raw);
-    return step?.tool === HOVER_TOOL && targetsWindow({ ...windowOf(args), ...step.args });
+    if (!step) return false;
+    context = windowOf(step.args) ?? context;
+    return step.tool === HOVER_TOOL && targetsWindow({ ...context, ...step.args });
   });
 }
 

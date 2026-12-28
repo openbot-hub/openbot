@@ -382,6 +382,15 @@ async function main(): Promise<void> {
         name: "run_steps",
         args: { pid, window_id: windowId, steps: [typeStep, step] },
       })),
+      {
+        name: "run_steps",
+        args: {
+          steps: [
+            { tool: "type_text", args: { pid, window_id: windowId, text: "x" } },
+            { tool: "hover", args: { x: 100, y: 100 } },
+          ],
+        },
+      },
     ];
     await client.request({ method: "call", name: "get_window_state", args: { pid, window_id: windowId } });
     for (const { name, args } of hovers) {
