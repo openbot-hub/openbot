@@ -1034,6 +1034,20 @@ export const messages = {
   "marketplace.plugin.brightdata.prompt.scrape": "Leia esta página como Markdown e liste os preços que ela mostra.",
   "marketplace.plugin.brightdata.prompt.compare":
     "Colete as páginas públicas de preços destes três concorrentes e compare os planos.",
+  "marketplace.plugin.cloudbrowser.tagline": "Sessões persistentes do Chrome",
+  "marketplace.plugin.cloudbrowser.description":
+    "O Cloudbrowser permite que agentes selecionem um navegador Chrome em execução no espaço de trabalho, abram uma página da documentação, verifiquem as guias e façam uma captura de tela. O Chrome mantém seu próprio perfil. O proprietário pode acompanhar pelo Live View. A navegação segue as configurações de rede do navegador selecionado. Os exemplos usam a documentação do Cloudbrowser. Conecte-se com um token de API com browsers:read e browsers:operate.",
+  "marketplace.plugin.cloudbrowser.app":
+    "Selecione e inspecione navegadores Chrome no espaço de trabalho do Cloudbrowser.",
+  "marketplace.plugin.cloudbrowser.prompt.browserList":
+    "Quais navegadores Chrome estão em execução no meu espaço de trabalho do Cloudbrowser?",
+  "marketplace.plugin.cloudbrowser.prompt.readCli":
+    "Abra https://cloudbrowser.tv/docs/cli no navegador Cloudbrowser que selecionei e informe o título principal.",
+  "marketplace.plugin.cloudbrowser.prompt.listTabs": "Liste as guias abertas no navegador Cloudbrowser que selecionei.",
+  "marketplace.plugin.cloudbrowser.auth.apiToken": "Token de API",
+  "marketplace.plugin.cloudbrowser.hint.apiToken":
+    "No console do Cloudbrowser, abra API Tokens. Crie um token com browsers:read e browsers:operate.",
+  "marketplace.plugin.cloudbrowser.auth.createApiToken": "Criar token de API",
   "marketplace.plugin.browserless.tagline": "Navegadores na nuvem para agentes",
   "marketplace.plugin.browserless.description":
     "O Browserless permite que agentes abram páginas em um navegador hospedado, leiam o conteúdo, tirem capturas de tela e gerem PDFs, inclusive em sites que precisam de JavaScript. Cada usuário entra com a própria conta Browserless pelo navegador.",

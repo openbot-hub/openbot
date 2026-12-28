@@ -914,6 +914,18 @@ export const messages = {
   "marketplace.plugin.brightdata.prompt.search": "ค้นหารีวิวล่าสุดของสินค้านี้บนเว็บ แล้วสรุปให้ฉัน",
   "marketplace.plugin.brightdata.prompt.scrape": "อ่านหน้านี้เป็น Markdown แล้วแสดงรายการราคาที่ปรากฏ",
   "marketplace.plugin.brightdata.prompt.compare": "เก็บหน้าราคาสาธารณะของคู่แข่งสามรายนี้ แล้วเปรียบเทียบแพ็กเกจ",
+  "marketplace.plugin.cloudbrowser.tagline": "เซสชัน Chrome แบบคงอยู่",
+  "marketplace.plugin.cloudbrowser.description":
+    "Cloudbrowser ให้เอเจนต์เลือกเบราว์เซอร์ Chrome ที่กำลังทำงานในพื้นที่ทำงาน เปิดหน้าเอกสาร Cloudbrowser ตรวจสอบแท็บ และจับภาพหน้าจอได้ Chrome เก็บโปรไฟล์ของตัวเองไว้ เจ้าของสามารถดูผ่าน Live View การนำทางเป็นไปตามการตั้งค่าเครือข่ายของเบราว์เซอร์ที่เลือก ตัวอย่างใช้เอกสาร Cloudbrowser เชื่อมต่อด้วยโทเค็น API ที่มีสิทธิ์ browsers:read และ browsers:operate",
+  "marketplace.plugin.cloudbrowser.app": "เลือกและตรวจสอบเบราว์เซอร์ Chrome ในพื้นที่ทำงาน Cloudbrowser",
+  "marketplace.plugin.cloudbrowser.prompt.browserList": "เบราว์เซอร์ Chrome ใดกำลังทำงานอยู่ในพื้นที่ทำงาน Cloudbrowser ของฉัน",
+  "marketplace.plugin.cloudbrowser.prompt.readCli":
+    "เปิด https://cloudbrowser.tv/docs/cli ในเบราว์เซอร์ Cloudbrowser ที่ฉันเลือก แล้วบอกหัวข้อหลัก",
+  "marketplace.plugin.cloudbrowser.prompt.listTabs": "แสดงแท็บที่เปิดอยู่ในเบราว์เซอร์ Cloudbrowser ที่ฉันเลือก",
+  "marketplace.plugin.cloudbrowser.auth.apiToken": "โทเค็น API",
+  "marketplace.plugin.cloudbrowser.hint.apiToken":
+    "ในคอนโซล Cloudbrowser ให้เปิด API Tokens และสร้างโทเค็นที่มีสิทธิ์ browsers:read และ browsers:operate",
+  "marketplace.plugin.cloudbrowser.auth.createApiToken": "สร้างโทเค็น API",
   "marketplace.plugin.browserless.tagline": "เบราว์เซอร์บนคลาวด์สำหรับเอเจนต์",
   "marketplace.plugin.browserless.description":
     "Browserless ให้เอเจนต์เปิดหน้าเว็บในเบราว์เซอร์ที่โฮสต์ไว้ อ่านเนื้อหา ถ่ายภาพหน้าจอ และสร้าง PDF รวมถึงบนเว็บไซต์ที่ต้องใช้ JavaScript ผู้ใช้แต่ละคนลงชื่อเข้าใช้บัญชี Browserless ของตัวเองผ่านเบราว์เซอร์",

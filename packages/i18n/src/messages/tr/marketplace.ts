@@ -1015,6 +1015,19 @@ export const messages = {
   "marketplace.plugin.brightdata.prompt.scrape": "Bu sayfayı Markdown olarak oku ve gösterdiği fiyatları listele.",
   "marketplace.plugin.brightdata.prompt.compare":
     "Bu üç rakibin herkese açık fiyat sayfalarını topla ve planları karşılaştır.",
+  "marketplace.plugin.cloudbrowser.tagline": "Kalıcı Chrome oturumları",
+  "marketplace.plugin.cloudbrowser.description":
+    "Cloudbrowser ile ajanlar çalışma alanında çalışan bir Chrome tarayıcısını seçebilir, Cloudbrowser belgelerinden bir sayfa açabilir, sekmeleri inceleyebilir ve ekran görüntüsü alabilir. Chrome kendi profilini korur. Sahibi Live View üzerinden izleyebilir. Gezinme, seçilen tarayıcının ağ ayarlarına uyar. Örneklerde Cloudbrowser belgeleri kullanılır. browsers:read ve browsers:operate izinleri olan bir API belirteciyle bağlanın.",
+  "marketplace.plugin.cloudbrowser.app": "Cloudbrowser çalışma alanınızda Chrome tarayıcılarını seçin ve inceleyin.",
+  "marketplace.plugin.cloudbrowser.prompt.browserList":
+    "Cloudbrowser çalışma alanımda hangi Chrome tarayıcıları çalışıyor?",
+  "marketplace.plugin.cloudbrowser.prompt.readCli":
+    "Seçtiğim Cloudbrowser tarayıcısında https://cloudbrowser.tv/docs/cli adresini aç ve ana başlığı söyle.",
+  "marketplace.plugin.cloudbrowser.prompt.listTabs": "Seçtiğim Cloudbrowser tarayıcısındaki açık sekmeleri listele.",
+  "marketplace.plugin.cloudbrowser.auth.apiToken": "API belirteci",
+  "marketplace.plugin.cloudbrowser.hint.apiToken":
+    "Cloudbrowser konsolunda API Tokens bölümünü açın. browsers:read ve browsers:operate izinleri olan bir belirteç oluşturun.",
+  "marketplace.plugin.cloudbrowser.auth.createApiToken": "API belirteci oluştur",
   "marketplace.plugin.browserless.tagline": "Ajanlar için bulut tarayıcıları",
   "marketplace.plugin.browserless.description":
     "Browserless, ajanların barındırılan bir tarayıcıda sayfa açmasına, içeriklerini okumasına, ekran görüntüsü almasına ve PDF oluşturmasına olanak tanır; JavaScript gerektiren sitelerde de çalışır. Her kullanıcı tarayıcı üzerinden kendi Browserless hesabında oturum açar.",

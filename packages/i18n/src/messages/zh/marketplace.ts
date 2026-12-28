@@ -868,6 +868,18 @@ export const messages = {
   "marketplace.plugin.brightdata.prompt.search": "在网上搜索这个产品的近期评价并总结。",
   "marketplace.plugin.brightdata.prompt.scrape": "以 Markdown 形式读取这个页面，并列出其中显示的价格。",
   "marketplace.plugin.brightdata.prompt.compare": "收集这三家竞争对手的公开定价页面，并比较它们的套餐。",
+  "marketplace.plugin.cloudbrowser.tagline": "持久化 Chrome 会话",
+  "marketplace.plugin.cloudbrowser.description":
+    "Cloudbrowser 让智能体从工作区选择正在运行的 Chrome 浏览器，打开 Cloudbrowser 文档页面、检查标签页并截图。Chrome 保留自己的浏览器资料，所有者可通过 Live View 观看。网页访问遵循所选浏览器的网络设置。示例使用 Cloudbrowser 文档。请用具备 browsers:read 和 browsers:operate 权限的 API 令牌连接。",
+  "marketplace.plugin.cloudbrowser.app": "在 Cloudbrowser 工作区选择并检查 Chrome 浏览器。",
+  "marketplace.plugin.cloudbrowser.prompt.browserList": "我的 Cloudbrowser 工作区里有哪些 Chrome 浏览器正在运行？",
+  "marketplace.plugin.cloudbrowser.prompt.readCli":
+    "在我选中的 Cloudbrowser 浏览器中打开 https://cloudbrowser.tv/docs/cli 并告诉我主标题。",
+  "marketplace.plugin.cloudbrowser.prompt.listTabs": "列出我选中的 Cloudbrowser 浏览器里已打开的标签页。",
+  "marketplace.plugin.cloudbrowser.auth.apiToken": "API 令牌",
+  "marketplace.plugin.cloudbrowser.hint.apiToken":
+    "在 Cloudbrowser 控制台打开 API Tokens，创建具备 browsers:read 和 browsers:operate 权限的令牌。",
+  "marketplace.plugin.cloudbrowser.auth.createApiToken": "创建 API 令牌",
   "marketplace.plugin.browserless.tagline": "供助手使用的云端浏览器",
   "marketplace.plugin.browserless.description":
     "Browserless 让助手可以在托管浏览器中打开页面，读取内容，截图并生成 PDF，也适用于需要 JavaScript 的网站。每位用户通过浏览器登录自己的 Browserless 账户。",

@@ -927,6 +927,18 @@ export const messages = {
   "marketplace.plugin.brightdata.prompt.scrape": "קרא את הדף הזה כ-Markdown והצג את המחירים שמופיעים בו.",
   "marketplace.plugin.brightdata.prompt.compare":
     "אסוף את דפי התמחור הציבוריים של שלושת המתחרים האלה והשווה בין התוכניות.",
+  "marketplace.plugin.cloudbrowser.tagline": "הפעלות Chrome מתמשכות",
+  "marketplace.plugin.cloudbrowser.description":
+    "Cloudbrowser מאפשר לסוכנים לבחור דפדפן Chrome פעיל מסביבת העבודה, לפתוח דף תיעוד של Cloudbrowser, לבדוק כרטיסיות ולצלם את המסך. הדפדפן שומר על הפרופיל שלו. הבעלים יכולים לצפות ב‑Live View. הניווט כפוף להגדרות הרשת של הדפדפן הנבחר. הדוגמאות משתמשות בתיעוד Cloudbrowser. להתחברות יש להשתמש באסימון API עם browsers:read ו‑browsers:operate.",
+  "marketplace.plugin.cloudbrowser.app": "אפשר לבחור ולבדוק דפדפני Chrome בסביבת העבודה של Cloudbrowser.",
+  "marketplace.plugin.cloudbrowser.prompt.browserList": "אילו דפדפני Chrome פעילים בסביבת העבודה שלי ב‑Cloudbrowser?",
+  "marketplace.plugin.cloudbrowser.prompt.readCli":
+    "פתח את https://cloudbrowser.tv/docs/cli בדפדפן Cloudbrowser שבחרתי וציין את הכותרת הראשית.",
+  "marketplace.plugin.cloudbrowser.prompt.listTabs": "הצג את הכרטיסיות הפתוחות בדפדפן Cloudbrowser שבחרתי.",
+  "marketplace.plugin.cloudbrowser.auth.apiToken": "אסימון API",
+  "marketplace.plugin.cloudbrowser.hint.apiToken":
+    "במסוף Cloudbrowser, פתחו את API Tokens. צרו אסימון עם browsers:read ו‑browsers:operate.",
+  "marketplace.plugin.cloudbrowser.auth.createApiToken": "יצירת אסימון API",
   "marketplace.plugin.browserless.tagline": "דפדפנים בענן לסוכנים",
   "marketplace.plugin.browserless.description":
     "Browserless מאפשר לסוכנים לפתוח דפים בדפדפן מתארח, לקרוא את התוכן שלהם, לצלם מסך וליצור קובצי PDF, גם באתרים שדורשים JavaScript. כל משתמש מתחבר לחשבון Browserless שלו דרך הדפדפן.",

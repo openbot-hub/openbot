@@ -1031,6 +1031,20 @@ export const messages = {
     "このページを Markdown として読み取り、載っている価格を一覧表示してください。",
   "marketplace.plugin.brightdata.prompt.compare":
     "この 3 社の競合の公開されている料金ページを集めて、プランを比較してください。",
+  "marketplace.plugin.cloudbrowser.tagline": "永続的な Chrome セッション",
+  "marketplace.plugin.cloudbrowser.description":
+    "Cloudbrowser を使うと、エージェントはワークスペースで稼働中の Chrome を選び、Cloudbrowser のドキュメントを開き、タブを確認し、スクリーンショットを撮影できます。Chrome は専用のプロファイルを保持し、所有者は Live View で画面を確認できます。移動先には選択したブラウザーのネットワーク設定が適用されます。例では Cloudbrowser のドキュメントを使用します。browsers:read と browsers:operate 権限を持つ API トークンで接続してください。",
+  "marketplace.plugin.cloudbrowser.app": "Cloudbrowser ワークスペース内の Chrome ブラウザーを選んで確認します。",
+  "marketplace.plugin.cloudbrowser.prompt.browserList":
+    "私の Cloudbrowser ワークスペースで稼働中の Chrome ブラウザーはどれですか？",
+  "marketplace.plugin.cloudbrowser.prompt.readCli":
+    "選択した Cloudbrowser のブラウザーで https://cloudbrowser.tv/docs/cli を開き、メイン見出しを教えてください。",
+  "marketplace.plugin.cloudbrowser.prompt.listTabs":
+    "選択した Cloudbrowser のブラウザーで開いているタブを一覧表示してください。",
+  "marketplace.plugin.cloudbrowser.auth.apiToken": "API トークン",
+  "marketplace.plugin.cloudbrowser.hint.apiToken":
+    "Cloudbrowser コンソールで API Tokens を開き、browsers:read と browsers:operate 権限のあるトークンを作成します。",
+  "marketplace.plugin.cloudbrowser.auth.createApiToken": "API トークンを作成",
   "marketplace.plugin.browserless.tagline": "エージェント用のクラウドブラウザー",
   "marketplace.plugin.browserless.description":
     "Browserless を使うと、エージェントはホスト型のブラウザーでページを開き、内容を読み取り、スクリーンショットを撮り、PDF を作成できます。JavaScript が必要なサイトでも使えます。各ユーザーはブラウザーで自分の Browserless アカウントにサインインします。",

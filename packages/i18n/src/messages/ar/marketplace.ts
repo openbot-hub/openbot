@@ -975,6 +975,19 @@ export const messages = {
   "marketplace.plugin.brightdata.prompt.search": "ابحث في الويب عن مراجعات حديثة لهذا المنتج ولخّصها.",
   "marketplace.plugin.brightdata.prompt.scrape": "اقرأ هذه الصفحة بتنسيق Markdown واعرض الأسعار الظاهرة فيها.",
   "marketplace.plugin.brightdata.prompt.compare": "اجمع صفحات الأسعار العامة لهؤلاء المنافسين الثلاثة وقارن بين خططهم.",
+  "marketplace.plugin.cloudbrowser.tagline": "جلسات Chrome مستمرة",
+  "marketplace.plugin.cloudbrowser.description":
+    "يتيح Cloudbrowser للوكيل اختيار متصفح Chrome قيد التشغيل في مساحة العمل وفتح صفحة من وثائق Cloudbrowser وفحص علامات التبويب والتقاط صورة للشاشة. يحتفظ المتصفح بملفه الشخصي ويمكن للمالك مشاهدته في Live View. يتبع التنقل إعدادات الشبكة للمتصفح المختار. تستخدم الأمثلة وثائق Cloudbrowser. اتصل برمز API بصلاحيتي browsers:read وbrowsers:operate.",
+  "marketplace.plugin.cloudbrowser.app": "اختر متصفحات Chrome في مساحة عمل Cloudbrowser وافحصها.",
+  "marketplace.plugin.cloudbrowser.prompt.browserList":
+    "ما متصفحات Chrome التي تعمل في مساحة عمل Cloudbrowser الخاصة بي؟",
+  "marketplace.plugin.cloudbrowser.prompt.readCli":
+    "في متصفح Cloudbrowser الذي اخترته، افتح https://cloudbrowser.tv/docs/cli وأخبرني بالعنوان الرئيسي.",
+  "marketplace.plugin.cloudbrowser.prompt.listTabs": "اعرض علامات التبويب المفتوحة في متصفح Cloudbrowser الذي اخترته.",
+  "marketplace.plugin.cloudbrowser.auth.apiToken": "رمز API",
+  "marketplace.plugin.cloudbrowser.hint.apiToken":
+    "في لوحة Cloudbrowser، افتح API Tokens. أنشئ رمزًا بصلاحيتي browsers:read وbrowsers:operate.",
+  "marketplace.plugin.cloudbrowser.auth.createApiToken": "إنشاء رمز API",
   "marketplace.plugin.browserless.tagline": "متصفحات سحابية للوكلاء",
   "marketplace.plugin.browserless.description":
     "يتيح Browserless للوكلاء فتح الصفحات في متصفح مستضاف، وقراءة محتواها، والتقاط لقطات الشاشة، وإنشاء ملفات PDF، حتى في المواقع التي تحتاج إلى JavaScript. يسجّل كل مستخدم الدخول إلى حساب Browserless الخاص به عبر المتصفح.",

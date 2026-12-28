@@ -1051,6 +1051,21 @@ export const messages = {
   "marketplace.plugin.brightdata.prompt.scrape": "Lee esta página como Markdown y lista los precios que muestra.",
   "marketplace.plugin.brightdata.prompt.compare":
     "Recopila las páginas públicas de precios de estos tres competidores y compara los planes.",
+  "marketplace.plugin.cloudbrowser.tagline": "Sesiones persistentes de Chrome",
+  "marketplace.plugin.cloudbrowser.description":
+    "Con Cloudbrowser, los agentes pueden elegir un navegador Chrome activo del espacio de trabajo, abrir una página de la documentación de Cloudbrowser, revisar las pestañas y hacer una captura. Chrome conserva su propio perfil. El propietario puede observarlo en Live View. La navegación sigue los ajustes de red del navegador seleccionado. Los ejemplos usan la documentación de Cloudbrowser. Conéctate con un token de API que tenga browsers:read y browsers:operate.",
+  "marketplace.plugin.cloudbrowser.app":
+    "Selecciona e inspecciona navegadores Chrome en tu espacio de trabajo de Cloudbrowser.",
+  "marketplace.plugin.cloudbrowser.prompt.browserList":
+    "¿Qué navegadores Chrome están activos en mi espacio de trabajo de Cloudbrowser?",
+  "marketplace.plugin.cloudbrowser.prompt.readCli":
+    "Abre https://cloudbrowser.tv/docs/cli en mi navegador Cloudbrowser seleccionado y dime el encabezado principal.",
+  "marketplace.plugin.cloudbrowser.prompt.listTabs":
+    "Enumera las pestañas abiertas en mi navegador Cloudbrowser seleccionado.",
+  "marketplace.plugin.cloudbrowser.auth.apiToken": "Token de API",
+  "marketplace.plugin.cloudbrowser.hint.apiToken":
+    "En la consola de Cloudbrowser, abre API Tokens. Crea un token con browsers:read y browsers:operate.",
+  "marketplace.plugin.cloudbrowser.auth.createApiToken": "Crear un token de API",
   "marketplace.plugin.browserless.tagline": "Navegadores en la nube para agentes",
   "marketplace.plugin.browserless.description":
     "Browserless permite a los agentes abrir páginas en un navegador alojado, leer su contenido, hacer capturas de pantalla y crear PDF, también en sitios que necesitan JavaScript. Cada usuario inicia sesión en su propia cuenta de Browserless desde el navegador.",

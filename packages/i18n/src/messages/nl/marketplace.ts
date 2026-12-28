@@ -1025,6 +1025,19 @@ export const messages = {
   "marketplace.plugin.brightdata.prompt.scrape": "Lees deze pagina als Markdown en toon de prijzen die erop staan.",
   "marketplace.plugin.brightdata.prompt.compare":
     "Verzamel de openbare prijspagina's van deze drie concurrenten en vergelijk de abonnementen.",
+  "marketplace.plugin.cloudbrowser.tagline": "Permanente Chrome-sessies",
+  "marketplace.plugin.cloudbrowser.description":
+    "Met Cloudbrowser kunnen agents een actieve Chrome-browser uit een werkruimte kiezen, een Cloudbrowser-documentatiepagina openen, tabbladen bekijken en een schermopname maken. Chrome behoudt een eigen profiel. De eigenaar kan meekijken in Live View. Navigatie volgt de netwerkinstellingen van de gekozen browser. De voorbeelden gebruiken Cloudbrowser-documentatie. Verbind met een API-token met browsers:read en browsers:operate.",
+  "marketplace.plugin.cloudbrowser.app": "Kies en bekijk Chrome-browsers in je Cloudbrowser-werkruimte.",
+  "marketplace.plugin.cloudbrowser.prompt.browserList":
+    "Welke Chrome-browsers zijn actief in mijn Cloudbrowser-werkruimte?",
+  "marketplace.plugin.cloudbrowser.prompt.readCli":
+    "Open https://cloudbrowser.tv/docs/cli in mijn gekozen Cloudbrowser-browser en geef de hoofdkop.",
+  "marketplace.plugin.cloudbrowser.prompt.listTabs": "Toon de open tabbladen in mijn gekozen Cloudbrowser-browser.",
+  "marketplace.plugin.cloudbrowser.auth.apiToken": "API-token",
+  "marketplace.plugin.cloudbrowser.hint.apiToken":
+    "Open API Tokens in de Cloudbrowser-console. Maak een token met browsers:read en browsers:operate.",
+  "marketplace.plugin.cloudbrowser.auth.createApiToken": "API-token maken",
   "marketplace.plugin.browserless.tagline": "Cloudbrowsers voor agents",
   "marketplace.plugin.browserless.description":
     "Met Browserless openen agents pagina's in een gehoste browser, lezen ze de inhoud, maken ze schermafbeeldingen en pdf's, ook van sites die JavaScript nodig hebben. Elke gebruiker logt via de browser in op een eigen Browserless-account.",

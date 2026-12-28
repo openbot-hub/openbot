@@ -929,6 +929,19 @@ export const messages = {
   "marketplace.plugin.brightdata.prompt.search": "이 제품의 최근 리뷰를 웹에서 검색하고 요약해 줘.",
   "marketplace.plugin.brightdata.prompt.scrape": "이 페이지를 Markdown으로 읽고, 표시된 가격을 나열해 줘.",
   "marketplace.plugin.brightdata.prompt.compare": "이 경쟁사 세 곳의 공개 요금제 페이지를 수집해서 요금제를 비교해 줘.",
+  "marketplace.plugin.cloudbrowser.tagline": "지속되는 Chrome 세션",
+  "marketplace.plugin.cloudbrowser.description":
+    "Cloudbrowser를 사용하면 에이전트가 작업 공간에서 실행 중인 Chrome 브라우저를 선택하고, Cloudbrowser 문서를 열고, 탭을 확인하고, 스크린샷을 찍을 수 있습니다. Chrome은 자체 프로필을 유지하며 소유자는 Live View에서 화면을 볼 수 있습니다. 탐색에는 선택한 브라우저의 네트워크 설정이 적용됩니다. 예시에는 Cloudbrowser 문서를 사용합니다. browsers:read와 browsers:operate 권한이 있는 API 토큰으로 연결하세요.",
+  "marketplace.plugin.cloudbrowser.app": "Cloudbrowser 작업 공간에서 Chrome 브라우저를 선택하고 확인하세요.",
+  "marketplace.plugin.cloudbrowser.prompt.browserList":
+    "내 Cloudbrowser 작업 공간에서 어떤 Chrome 브라우저가 실행 중인가요?",
+  "marketplace.plugin.cloudbrowser.prompt.readCli":
+    "선택한 Cloudbrowser 브라우저에서 https://cloudbrowser.tv/docs/cli 를 열고 주요 제목을 알려 주세요.",
+  "marketplace.plugin.cloudbrowser.prompt.listTabs": "선택한 Cloudbrowser 브라우저의 열린 탭을 나열해 주세요.",
+  "marketplace.plugin.cloudbrowser.auth.apiToken": "API 토큰",
+  "marketplace.plugin.cloudbrowser.hint.apiToken":
+    "Cloudbrowser 콘솔에서 API Tokens를 열고 browsers:read 및 browsers:operate 권한을 가진 토큰을 만드세요.",
+  "marketplace.plugin.cloudbrowser.auth.createApiToken": "API 토큰 만들기",
   "marketplace.plugin.browserless.tagline": "에이전트용 클라우드 브라우저",
   "marketplace.plugin.browserless.description":
     "Browserless를 사용하면 에이전트가 호스팅된 브라우저에서 페이지를 열고, 내용을 읽고, 스크린샷을 찍고, PDF를 만들 수 있어요. JavaScript가 필요한 사이트도 가능해요. 사용자는 각자 브라우저에서 자신의 Browserless 계정으로 로그인해요.",

@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "98d46d3ab519ff7792514bed9d3e9fe5560604ed900a8c5a55f17f58791a4264",
+  catalogSha256: "feab8125327f2496503071484ae0449c3dfa636f5e21ab2e244a90039553a7f9",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -110,6 +110,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "brex", version: "1.0.0", featured: false },
     { slug: "brightdata", version: "1.0.0", featured: false },
     { slug: "browserless", version: "1.0.0", featured: false },
+    { slug: "cloudbrowser", version: "1.0.0", featured: false },
     { slug: "buffer", version: "1.0.0", featured: false },
     { slug: "buildkite", version: "1.0.0", featured: false },
     { slug: "calendly", version: "1.0.0", featured: false },
@@ -3693,6 +3694,60 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://www.browserless.io",
     privacyPolicyUrl: "https://www.browserless.io/privacy-policy",
     termsUrl: "https://www.browserless.io/terms-of-service",
+    skills: [],
+  },
+  cloudbrowser: {
+    slug: "cloudbrowser",
+    name: "Cloudbrowser",
+    tagline: "Persistent Chrome sessions",
+    description:
+      "Cloudbrowser lets agents select a running Chrome browser from a workspace, open a Cloudbrowser documentation page, inspect tabs, and take a screenshot. The Chrome browser keeps its own profile. The owner can watch it in Live View. Browser navigation follows the selected browser’s Network settings. The examples use Cloudbrowser documentation. Connect with an API token that has browsers:read and browsers:operate access.",
+    category: "automation",
+    creatorName: "Cloudbrowser",
+    iconUrl: "https://cloudbrowser.tv/media/stripe-icon.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-browser-list", text: "Which Chrome browsers are running in my Cloudbrowser workspace?" },
+      {
+        id: "prompt-read-cli",
+        text: "In my selected Cloudbrowser browser, open https://cloudbrowser.tv/docs/cli and tell me the main heading.",
+      },
+      { id: "prompt-list-tabs", text: "List the open tabs in my selected Cloudbrowser browser." },
+    ],
+    apps: [
+      {
+        id: "app-cloudbrowser-mcp",
+        name: "Cloudbrowser",
+        description: "Select and inspect Chrome browsers in your Cloudbrowser workspace.",
+        iconUrl: "https://cloudbrowser.tv/media/stripe-icon.png",
+        server: {
+          name: "cloudbrowser",
+          transport: "http",
+          url: "https://cloudbrowser.tv/mcp",
+          auth: [
+            {
+              id: "cloudbrowser-token",
+              kind: "key",
+              label: "API token",
+              fields: [
+                {
+                  id: "token",
+                  label: "API token",
+                  header: "Authorization",
+                  prefix: "Bearer ",
+                  hint: "In Cloudbrowser Console, select API Tokens. Create a token with browsers:read and browsers:operate.",
+                },
+              ],
+              docsUrl: "https://cloudbrowser.tv/docs/api-tokens",
+              docsLabel: "Create an API token",
+            },
+          ],
+        },
+      },
+    ],
+    websiteUrl: "https://cloudbrowser.tv/",
+    privacyPolicyUrl: "https://cloudbrowser.tv/legal/privacy",
+    termsUrl: "https://cloudbrowser.tv/legal/terms",
     skills: [],
   },
   buffer: {

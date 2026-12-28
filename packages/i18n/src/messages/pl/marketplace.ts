@@ -1039,6 +1039,20 @@ export const messages = {
   "marketplace.plugin.brightdata.prompt.scrape": "Przeczytaj tę stronę jako Markdown i wypisz ceny, które pokazuje.",
   "marketplace.plugin.brightdata.prompt.compare":
     "Zbierz publiczne strony z cennikami tych trzech konkurentów i porównaj plany.",
+  "marketplace.plugin.cloudbrowser.tagline": "Trwałe sesje Chrome",
+  "marketplace.plugin.cloudbrowser.description":
+    "Cloudbrowser pozwala agentom wybrać działającą przeglądarkę Chrome w obszarze roboczym, otworzyć stronę dokumentacji Cloudbrowser, sprawdzić karty i zrobić zrzut ekranu. Chrome zachowuje własny profil. Właściciel może obserwować przeglądarkę w Live View. Nawigacja korzysta z ustawień sieciowych wybranej przeglądarki. Przykłady używają dokumentacji Cloudbrowser. Połącz się za pomocą tokena API z uprawnieniami browsers:read i browsers:operate.",
+  "marketplace.plugin.cloudbrowser.app": "Wybierz i sprawdź przeglądarki Chrome w obszarze roboczym Cloudbrowser.",
+  "marketplace.plugin.cloudbrowser.prompt.browserList":
+    "Które przeglądarki Chrome działają w moim obszarze roboczym Cloudbrowser?",
+  "marketplace.plugin.cloudbrowser.prompt.readCli":
+    "Otwórz https://cloudbrowser.tv/docs/cli w wybranej przeglądarce Cloudbrowser i podaj nagłówek główny.",
+  "marketplace.plugin.cloudbrowser.prompt.listTabs":
+    "Wyświetl otwarte karty w wybranej przeze mnie przeglądarce Cloudbrowser.",
+  "marketplace.plugin.cloudbrowser.auth.apiToken": "Token API",
+  "marketplace.plugin.cloudbrowser.hint.apiToken":
+    "W konsoli Cloudbrowser otwórz API Tokens. Utwórz token z uprawnieniami browsers:read i browsers:operate.",
+  "marketplace.plugin.cloudbrowser.auth.createApiToken": "Utwórz token API",
   "marketplace.plugin.browserless.tagline": "Przeglądarki w chmurze dla agentów",
   "marketplace.plugin.browserless.description":
     "Browserless pozwala agentom otwierać strony w hostowanej przeglądarce, czytać ich zawartość, robić zrzuty ekranu i tworzyć PDF-y, także na stronach, które wymagają JavaScriptu. Każdy użytkownik loguje się na własne konto Browserless przez przeglądarkę.",

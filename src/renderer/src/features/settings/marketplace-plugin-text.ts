@@ -7,6 +7,10 @@ import type {
 
 const AUTH_TEXT: Readonly<Record<string, AppTextKey>> = {
   "API key": "marketplace.auth.apiKey",
+  "API token": "marketplace.plugin.cloudbrowser.auth.apiToken",
+  "In Cloudbrowser Console, select API Tokens. Create a token with browsers:read and browsers:operate.":
+    "marketplace.plugin.cloudbrowser.hint.apiToken",
+  "Create an API token": "marketplace.plugin.cloudbrowser.auth.createApiToken",
   "Personal API key": "marketplace.auth.personalApiKey",
   "Get a key": "mcp.connect.getKey",
   "Create a key": "marketplace.auth.createKey",

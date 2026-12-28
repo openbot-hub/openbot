@@ -989,6 +989,19 @@ export const messages = defineMessages("marketplace", {
   "marketplace.plugin.brightdata.prompt.scrape": "Read this page as Markdown and list the prices it shows.",
   "marketplace.plugin.brightdata.prompt.compare":
     "Collect the public pricing pages of these three competitors and compare the plans.",
+  "marketplace.plugin.cloudbrowser.tagline": "Persistent Chrome sessions",
+  "marketplace.plugin.cloudbrowser.description":
+    "Cloudbrowser lets agents select a running Chrome browser from a workspace, open a Cloudbrowser documentation page, inspect tabs, and take a screenshot. The Chrome browser keeps its own profile. The owner can watch it in Live View. Browser navigation follows the selected browser’s Network settings. The examples use Cloudbrowser documentation. Connect with an API token that has browsers:read and browsers:operate access.",
+  "marketplace.plugin.cloudbrowser.app": "Select and inspect Chrome browsers in your Cloudbrowser workspace.",
+  "marketplace.plugin.cloudbrowser.prompt.browserList":
+    "Which Chrome browsers are running in my Cloudbrowser workspace?",
+  "marketplace.plugin.cloudbrowser.prompt.readCli":
+    "In my selected Cloudbrowser browser, open https://cloudbrowser.tv/docs/cli and tell me the main heading.",
+  "marketplace.plugin.cloudbrowser.prompt.listTabs": "List the open tabs in my selected Cloudbrowser browser.",
+  "marketplace.plugin.cloudbrowser.auth.apiToken": "API token",
+  "marketplace.plugin.cloudbrowser.hint.apiToken":
+    "In Cloudbrowser Console, select API Tokens. Create a token with browsers:read and browsers:operate.",
+  "marketplace.plugin.cloudbrowser.auth.createApiToken": "Create an API token",
   "marketplace.plugin.browserless.tagline": "Cloud browsers for agents",
   "marketplace.plugin.browserless.description":
     "Browserless lets agents open pages in a hosted browser, read their content, take screenshots, and make PDFs, also on sites that need JavaScript. Each user signs in to their own Browserless account through the browser.",

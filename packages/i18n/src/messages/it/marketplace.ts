@@ -1063,6 +1063,20 @@ export const messages = {
   "marketplace.plugin.brightdata.prompt.scrape": "Leggi questa pagina come Markdown ed elenca i prezzi che mostra.",
   "marketplace.plugin.brightdata.prompt.compare":
     "Raccogli le pagine pubbliche dei prezzi di questi tre concorrenti e confronta i piani.",
+  "marketplace.plugin.cloudbrowser.tagline": "Sessioni Chrome persistenti",
+  "marketplace.plugin.cloudbrowser.description":
+    "Cloudbrowser consente agli agenti di selezionare un browser Chrome attivo in uno spazio di lavoro, aprire una pagina della documentazione di Cloudbrowser, esaminare le schede e acquisire una schermata. Chrome conserva il proprio profilo. Il proprietario può seguirlo in Live View. La navigazione rispetta le impostazioni di rete del browser selezionato. Gli esempi usano la documentazione di Cloudbrowser. Collegati con un token API dotato di browsers:read e browsers:operate.",
+  "marketplace.plugin.cloudbrowser.app": "Seleziona ed esamina i browser Chrome nel tuo spazio di lavoro Cloudbrowser.",
+  "marketplace.plugin.cloudbrowser.prompt.browserList":
+    "Quali browser Chrome sono attivi nel mio spazio di lavoro Cloudbrowser?",
+  "marketplace.plugin.cloudbrowser.prompt.readCli":
+    "Nel browser Cloudbrowser che ho selezionato, apri https://cloudbrowser.tv/docs/cli e dimmi il titolo principale.",
+  "marketplace.plugin.cloudbrowser.prompt.listTabs":
+    "Elenca le schede aperte nel browser Cloudbrowser che ho selezionato.",
+  "marketplace.plugin.cloudbrowser.auth.apiToken": "Token API",
+  "marketplace.plugin.cloudbrowser.hint.apiToken":
+    "Nella console Cloudbrowser, apri API Tokens. Crea un token con browsers:read e browsers:operate.",
+  "marketplace.plugin.cloudbrowser.auth.createApiToken": "Crea un token API",
   "marketplace.plugin.browserless.tagline": "Browser nel cloud per agenti",
   "marketplace.plugin.browserless.description":
     "Browserless permette agli agenti di aprire pagine in un browser ospitato, leggerne il contenuto, fare screenshot e creare PDF, anche su siti che richiedono JavaScript. Ogni utente accede al proprio account Browserless dal browser.",

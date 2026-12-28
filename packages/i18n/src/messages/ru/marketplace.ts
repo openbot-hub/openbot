@@ -1033,6 +1033,20 @@ export const messages = {
     "Прочитайте эту страницу в виде Markdown и перечислите указанные на ней цены.",
   "marketplace.plugin.brightdata.prompt.compare":
     "Соберите публичные страницы с тарифами этих трёх конкурентов и сравните планы.",
+  "marketplace.plugin.cloudbrowser.tagline": "Постоянные сеансы Chrome",
+  "marketplace.plugin.cloudbrowser.description":
+    "В Cloudbrowser агент может выбрать работающий браузер Chrome в рабочей области, открыть страницу документации, проверить вкладки и сделать снимок экрана. Chrome сохраняет собственный профиль. Владелец может наблюдать за ним в Live View. При навигации действуют сетевые настройки выбранного браузера. В примерах используется документация Cloudbrowser. Для подключения используйте токен API с правами browsers:read и browsers:operate.",
+  "marketplace.plugin.cloudbrowser.app": "Выбирайте и проверяйте браузеры Chrome в рабочей области Cloudbrowser.",
+  "marketplace.plugin.cloudbrowser.prompt.browserList":
+    "Какие браузеры Chrome запущены в моей рабочей области Cloudbrowser?",
+  "marketplace.plugin.cloudbrowser.prompt.readCli":
+    "Открой https://cloudbrowser.tv/docs/cli в выбранном мной браузере Cloudbrowser и назови главный заголовок.",
+  "marketplace.plugin.cloudbrowser.prompt.listTabs":
+    "Перечисли открытые вкладки в выбранном мной браузере Cloudbrowser.",
+  "marketplace.plugin.cloudbrowser.auth.apiToken": "Токен API",
+  "marketplace.plugin.cloudbrowser.hint.apiToken":
+    "В консоли Cloudbrowser откройте API Tokens. Создайте токен с правами browsers:read и browsers:operate.",
+  "marketplace.plugin.cloudbrowser.auth.createApiToken": "Создать токен API",
   "marketplace.plugin.browserless.tagline": "Облачные браузеры для агентов",
   "marketplace.plugin.browserless.description":
     "Browserless позволяет агентам открывать страницы в облачном браузере, читать их содержимое, делать скриншоты и создавать PDF, в том числе на сайтах, которым нужен JavaScript. Каждый пользователь входит в свой аккаунт Browserless через браузер.",

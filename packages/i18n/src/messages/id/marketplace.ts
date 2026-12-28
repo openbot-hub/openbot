@@ -1047,6 +1047,19 @@ export const messages = {
     "Baca halaman ini sebagai Markdown dan tampilkan daftar harga yang ada di dalamnya.",
   "marketplace.plugin.brightdata.prompt.compare":
     "Kumpulkan halaman harga publik dari tiga pesaing ini dan bandingkan paketnya.",
+  "marketplace.plugin.cloudbrowser.tagline": "Sesi Chrome persisten",
+  "marketplace.plugin.cloudbrowser.description":
+    "Cloudbrowser memungkinkan agen memilih browser Chrome yang sedang berjalan di ruang kerja, membuka halaman dokumentasi Cloudbrowser, memeriksa tab, dan mengambil tangkapan layar. Chrome menyimpan profilnya sendiri. Pemilik dapat melihatnya melalui Live View. Navigasi mengikuti pengaturan jaringan browser yang dipilih. Contoh menggunakan dokumentasi Cloudbrowser. Hubungkan dengan token API yang memiliki akses browsers:read dan browsers:operate.",
+  "marketplace.plugin.cloudbrowser.app": "Pilih dan periksa browser Chrome di ruang kerja Cloudbrowser Anda.",
+  "marketplace.plugin.cloudbrowser.prompt.browserList":
+    "Browser Chrome mana yang sedang berjalan di ruang kerja Cloudbrowser saya?",
+  "marketplace.plugin.cloudbrowser.prompt.readCli":
+    "Di browser Cloudbrowser pilihan saya, buka https://cloudbrowser.tv/docs/cli dan sebutkan judul utamanya.",
+  "marketplace.plugin.cloudbrowser.prompt.listTabs": "Tampilkan tab yang terbuka di browser Cloudbrowser pilihan saya.",
+  "marketplace.plugin.cloudbrowser.auth.apiToken": "Token API",
+  "marketplace.plugin.cloudbrowser.hint.apiToken":
+    "Di Konsol Cloudbrowser, buka API Tokens. Buat token dengan browsers:read dan browsers:operate.",
+  "marketplace.plugin.cloudbrowser.auth.createApiToken": "Buat token API",
   "marketplace.plugin.browserless.tagline": "Browser cloud untuk agen",
   "marketplace.plugin.browserless.description":
     "Browserless memungkinkan agen membuka halaman di browser yang di-hosting, membaca isinya, mengambil tangkapan layar, dan membuat PDF, juga di situs yang memerlukan JavaScript. Setiap pengguna masuk ke akun Browserless sendiri melalui browser.",
