@@ -342,6 +342,15 @@ export class OutboxStore {
     for (const message of settled) void this.forget(message.clientMessageId);
   }
 
+  noteQueueStep(clientMessageId: string, queue: NonNullable<OutboxMessage["queue"]>): void {
+    const message = this.find(clientMessageId);
+    if (message?.state !== "sent" || message.queue === queue) return;
+    this.update(clientMessageId, {
+      queue,
+      ...(queue === "left" ? { sentAt: new Date().toISOString() } : {}),
+    });
+  }
+
   private take(clientMessageId: string): OutboxMessage | null {
     const message = this.find(clientMessageId);
     if (!message || !removable(message)) return null;

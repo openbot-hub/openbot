@@ -106,7 +106,16 @@ import {
   outboxTargetKey,
 } from "../model/outbox";
 import type { OutboxDraft, OutboxStore } from "../model/outbox-store";
-import { awaitsSteerAnswer, queueReceiptMessages, queueRowsWithHeldEdit } from "../model/queue-edit-draft";
+import { queueReceiptMessages, queueRowsWithHeldEdit } from "../model/queue-edit-draft";
+import {
+  chatStartsAfterMessage,
+  keptOutOfChat,
+  queueStep,
+  removedFromQueue,
+  sentDelivery,
+  sentMessagePlace,
+  sentMessageRow,
+} from "../model/sent-messages";
 import { retainConfirmedAttachments } from "../model/upload-chat-attachments";
 import { voiceAccent, voicePalette } from "../model/voice-palette";
 import { rememberImageDimensions } from "./attachment-preview";
@@ -437,12 +446,16 @@ export function ChatView({
   } else if (sendingMessage && !sendsToQueue) queueSends.current.delete(sendingMessage.clientMessageId);
   const sendingToQueue = Boolean(sendingMessage && queueSends.current.has(sendingMessage.clientMessageId));
   const queueDeliveries = queue?.deliveries;
+  const queueLoaded = queue?.loaded ?? false;
+  const sentQueue = useMemo(
+    () => ({ deliveries: queueDeliveries, loaded: queueLoaded }),
+    [queueDeliveries, queueLoaded],
+  );
   const sentToQueue =
     outboxMessages.find(
       (message) =>
         message.state === "sent" &&
-        queueSends.current.has(message.clientMessageId) &&
-        !queueDeliveries?.some((delivery) => delivery.id === message.messageId),
+        sentMessagePlace(message, sentQueue, queueSends.current.has(message.clientMessageId)) === "pending-card",
     ) ?? null;
   const queuePending = useMemo(() => {
     if (sendingToQueue && sendingMessage)
@@ -549,17 +562,8 @@ export function ChatView({
     [thinkingAgentId, target.serverId],
   );
   const queuedMessageIds = useMemo(
-    () =>
-      new Set(
-        queue?.deliveries
-          .filter(
-            (item) =>
-              awaitsSteerAnswer(item) ||
-              ((item.status === "queued" || item.status === "cancelled") && item.sender.kind !== "routine"),
-          )
-          .map((item) => item.id) ?? [],
-      ),
-    [queue?.deliveries],
+    () => new Set(queueDeliveries?.filter(keptOutOfChat).map((item) => item.id) ?? []),
+    [queueDeliveries],
   );
   const sendBaselines = useRef(new Map<string, ReadonlySet<string>>());
   if (
@@ -568,16 +572,28 @@ export function ChatView({
     !sendBaselines.current.has(sendingMessage.clientMessageId)
   )
     sendBaselines.current.set(sendingMessage.clientMessageId, new Set(projectedMessages.map((message) => message.id)));
+  const queueExits = useRef(new Set<string>());
+  for (const message of outboxMessages) {
+    const id = message.clientMessageId;
+    if (message.state !== "sent" || (message.queue === undefined && !queueSends.current.has(id))) continue;
+    if (sentMessagePlace(message, sentQueue, true) !== "chat") {
+      queueExits.current.delete(id);
+      continue;
+    }
+    if (queueExits.current.has(id) || message.queue === "left") continue;
+    queueExits.current.add(id);
+    sendBaselines.current.set(id, new Set(projectedMessages.map((item) => item.id)));
+  }
   const pendingMessages = useMemo(
     () =>
       outboxMessages.flatMap((message): PendingChatMessage[] =>
         (message.state === "sending" && sendingToQueue) ||
-        (message.state === "sent" && queueSends.current.has(message.clientMessageId)) ||
-        (message.messageId !== null && queuedMessageIds.has(message.messageId))
+        (message.state === "sent" &&
+          sentMessagePlace(message, sentQueue, queueSends.current.has(message.clientMessageId)) !== "chat")
           ? []
           : [
               {
-                message: outboxRow(outbox, message),
+                message: sentMessageRow(outboxRow(outbox, message), message, sentDelivery(message, sentQueue)),
                 baseline:
                   message.messageId !== null || outboxSnapshot.storing.has(message.clientMessageId)
                     ? (sendBaselines.current.get(message.clientMessageId) ?? null)
@@ -586,7 +602,7 @@ export function ChatView({
               },
             ],
       ),
-    [outboxMessages, outboxSnapshot.storing, sendingToQueue, queuedMessageIds, outbox],
+    [outboxMessages, outboxSnapshot.storing, sendingToQueue, sentQueue, outbox],
   );
   const messages = useMemo(
     () =>
@@ -597,14 +613,8 @@ export function ChatView({
       ),
     [projectedMessages, pendingMessages, messageAliases, queuedMessageIds],
   );
-  const hostCaughtUp =
-    ready &&
-    showsOnline(server) &&
-    server?.resuming !== true &&
-    !catchingUp &&
-    !detached &&
-    activeTurnId === null &&
-    !activity;
+  const chatSettled = ready && showsOnline(server) && server?.resuming !== true && !catchingUp && !detached;
+  const hostCaughtUp = chatSettled && activeTurnId === null && !activity;
   useEffect(() => {
     const projectedIds = sendBaselines.current.size ? new Set(projectedMessages.map((message) => message.id)) : null;
     for (const id of sendBaselines.current.keys()) {
@@ -618,6 +628,8 @@ export function ChatView({
       routedSends.current.delete(id);
       queueSends.current.delete(id);
     }
+    for (const id of queueExits.current)
+      if (!outboxMessages.some((item) => item.clientMessageId === id)) queueExits.current.delete(id);
     const received = outboxMessages.filter((message) => message.messageId !== null);
     const receivedAliases = new Map(
       received.flatMap((message) => (message.messageId ? [[message.messageId, outboxRowId(message)] as const] : [])),
@@ -625,30 +637,40 @@ export function ChatView({
     if ([...receivedAliases].some(([id, rowId]) => messageAliases.get(id) !== rowId))
       setMessageAliases((current) => new Map([...current, ...receivedAliases]));
     if (!received.length) return;
-    const settledReceipts = (queue?.deliveries ?? []).filter(
-      (delivery) => delivery.status !== "starting" && delivery.status !== "running",
-    );
-    const drawn = [...projectedMessages, ...queueReceiptMessages(settledReceipts)];
-    const settled = received.filter(
-      (message) =>
-        message.messageId !== null &&
-        messageAliases.get(message.messageId) === outboxRowId(message) &&
-        retainConfirmedAttachments(
-          drawn,
-          message.messageId,
-          [...outbox.filesInMemory(message.clientMessageId)],
-          (id, file) => {
-            queryClient.setQueryData(queryKeys.chatAttachment(target.serverId, id), file);
-          },
-        ),
-    );
+    const retainFiles = (message: OutboxMessage, rows: ChatMessage[]) =>
+      message.messageId !== null &&
+      retainConfirmedAttachments(
+        rows,
+        message.messageId,
+        [...outbox.filesInMemory(message.clientMessageId)],
+        (id, file) => {
+          queryClient.setQueryData(queryKeys.chatAttachment(target.serverId, id), file);
+        },
+      );
+    const settled = received.filter((message) => {
+      if (message.messageId === null || messageAliases.get(message.messageId) !== outboxRowId(message)) return false;
+      if (removedFromQueue(message, sentQueue)) return true;
+      const delivery = sentDelivery(message, sentQueue);
+      if (delivery && keptOutOfChat(delivery)) return false;
+      if (retainFiles(message, projectedMessages)) return true;
+      return Boolean(delivery && chatSettled && chatStartsAfterMessage(conversationMessages ?? [], delivery));
+    });
+    for (const message of received) {
+      const step = queueStep(message, sentQueue);
+      if (!step || step === message.queue || settled.includes(message)) continue;
+      const delivery = sentDelivery(message, sentQueue);
+      if (step === "waiting" && delivery) retainFiles(message, queueReceiptMessages([delivery]));
+      outbox.noteQueueStep(message.clientMessageId, step);
+    }
     if (settled.length) outbox.settle(settled.map((message) => message.clientMessageId));
   }, [
     outboxMessages,
     outboxSnapshot.storing,
     messageAliases,
     projectedMessages,
-    queue?.deliveries,
+    conversationMessages,
+    chatSettled,
+    sentQueue,
     outbox,
     queryClient,
     target.serverId,
@@ -657,14 +679,16 @@ export function ChatView({
     if (!hostCaughtUp) return;
     const now = Date.now();
     const waits = outboxMessages.flatMap((message) => {
-      const left = outboxHostCopyWaitLeft(message, now);
+      const left = message.queue === "waiting" ? null : outboxHostCopyWaitLeft(message, now);
       return left === null ? [] : [Math.max(0, left)];
     });
     if (!waits.length) return;
     const timer = setTimeout(
       () => {
         const at = Date.now();
-        const overdue = outboxMessages.filter((message) => outboxHostCopyOverdue(message, at));
+        const overdue = outboxMessages.filter(
+          (message) => message.queue !== "waiting" && outboxHostCopyOverdue(message, at),
+        );
         if (overdue.length) outbox.settle(overdue.map((message) => message.clientMessageId));
       },
       Math.min(...waits),
@@ -733,6 +757,7 @@ export function ChatView({
     for (const message of outboxMessages)
       if (
         message.messageId !== null &&
+        message.queue === undefined &&
         !queueSends.current.has(message.clientMessageId) &&
         !awaitedReceipts.current.has(message.clientMessageId)
       ) {
