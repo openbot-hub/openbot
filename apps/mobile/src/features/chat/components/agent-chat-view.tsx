@@ -367,8 +367,8 @@ export function MobileChatView({
   );
   const loadMessage = useCallback(
     (messageId: string, stillWanted: () => boolean) =>
-      loadConversationAround(agent.id, messageId, agent.serverId, stillWanted),
-    [agent.id, agent.serverId, loadConversationAround],
+      loadConversationAround(agent.id, messageId, agent.serverId, () => !covered.current && stillWanted()),
+    [agent.id, agent.serverId, loadConversationAround, covered],
   );
   const loadOlder = useCallback(() => {
     void loadOlderMessages(agent.id, agent.serverId);
