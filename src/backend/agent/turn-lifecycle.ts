@@ -1705,6 +1705,7 @@ export class TurnLifecycle {
         if (failover) this.#showFailoverError(turn.agentId, turn.threadId, failover);
         else if (compactionFailure) this.#showFailoverError(turn.agentId, turn.threadId, compactionFailure);
         this.#showKeptSafetyBlock(turn.agentId, turn.threadId, turnId);
+        this.#tellSkippedWhenIdle(turn.agentId, turn.threadId);
         continue;
       }
       this.#attention.clearForTurn(turn.threadId, turnId, false);
@@ -1842,8 +1843,7 @@ export class TurnLifecycle {
   #loseBackgroundWork(threadId: string, agentId: string, client: AgentClient, waker: AgentClient | null = null): void {
     this.#waitingThreads.delete(threadId);
     const taskId = this.#taskForThread(agentId, threadId);
-    const wakes = taskId === null && waker?.wakeAfterLostWork !== undefined;
-    this.#tellSkippedWhenIdle(agentId, threadId, wakes ? WAKE_AFTER_WORK_WAIT_MS : 0);
+    this.#tellSkippedWhenIdle(agentId, threadId, taskId === null && waker?.wakeAfterLostWork ? waker : null);
     if (taskId !== null || !waker?.wakeAfterLostWork) client.skipLostWorkWake?.(threadId);
     if (taskId !== null && this.#hooks.taskOpen(taskId)) {
       if (this.#hooks.taskReportsLostWork(taskId)) client.forgetBackgroundStop?.(threadId);
@@ -4279,8 +4279,7 @@ export class TurnLifecycle {
           this.#loseBackgroundWork(threadId, agentId, source, params.lost === true ? source : null);
         if (runs === waited) return;
         if (runs) this.#waitingThreads.set(threadId, { agentId, client: source, since: Date.now() });
-        else if (this.#waitingThreads.delete(threadId))
-          this.#tellSkippedWhenIdle(agentId, threadId, WAKE_AFTER_WORK_WAIT_MS);
+        else if (this.#waitingThreads.delete(threadId)) this.#tellSkippedWhenIdle(agentId, threadId, source);
         this.#hooks.emitRuntimeSnapshot();
         return;
       }
@@ -6598,7 +6597,12 @@ export class TurnLifecycle {
             )),
           );
         }
-        yield* this.#tellSkipped(resultsKey, agentId, this.#waitingThreads.has(threadId));
+        yield* this.#tellSkipped(
+          resultsKey,
+          agentId,
+          this.#waitingThreads.has(threadId) ? LATER_RESULT_NOT_SENT_NOTE : undefined,
+          turnId,
+        );
         if (resulted.length > 0)
           keepBounded(this.#lastResults, resultsKey, {
             turnIds: [turnId],
@@ -6678,7 +6682,7 @@ export class TurnLifecycle {
         }
       }
       if (deliveries.length === 0 && !continuation && !this.#waitingThreads.has(threadId))
-        yield* this.#tellSkipped(resultsKey, agentId, false);
+        yield* this.#tellSkipped(resultsKey, agentId);
       if (latestAssistant && !markerAnswer) {
         if (!this.#conversation.isExecutionThread(snapshot.threadId)) {
           yield* this.#store
@@ -7594,13 +7598,7 @@ export class TurnLifecycle {
     const addsNothing =
       text === undefined || this.#mailbox.lastReplyText(agentId, delivery.messageId)?.trim() === text.trim();
     if (stillWorks && addsNothing) return "skipped";
-    yield* this.#sendResult(
-      agentId,
-      turnId,
-      delivery.messageId,
-      delivery.sender.agentId,
-      text ?? nothingToAddNote(false),
-    );
+    yield* this.#sendResult(agentId, turnId, delivery.messageId, delivery.sender.agentId, text ?? nothingToAddNote());
     return "sent";
   });
 
@@ -7608,33 +7606,38 @@ export class TurnLifecycle {
     this: TurnLifecycle,
     resultsKey: string,
     agentId: string,
-    stillWorks: boolean,
+    note = nothingToAddNote(),
+    endedTurnId?: string,
   ) {
     const last = this.#lastResults.get(resultsKey);
-    const turnId = last?.turnIds.at(-1);
-    if (!last?.skipped || !turnId) return;
+    const skippedTurnId = last?.turnIds.at(-1);
+    if (!last?.skipped || !skippedTurnId) return;
     this.#lastResults.set(resultsKey, { turnIds: last.turnIds, requests: last.requests });
-    for (const { delivery } of last.skipped)
-      if (delivery.sender.kind === "agent" && this.#store.has(agentId) && this.#store.has(delivery.sender.agentId))
-        yield* this.#sendResult(
-          agentId,
-          turnId,
-          delivery.messageId,
-          delivery.sender.agentId,
-          nothingToAddNote(stillWorks),
-        );
+    for (const { delivery } of last.skipped) {
+      if (delivery.sender.kind !== "agent" || !this.#store.has(agentId) || !this.#store.has(delivery.sender.agentId))
+        continue;
+      const requesterId = delivery.sender.agentId;
+      if (endedTurnId && this.#mailbox.hasAgentMessageFromTurnTo(agentId, endedTurnId, requesterId, new Set()))
+        continue;
+      yield* this.#sendResult(agentId, skippedTurnId, delivery.messageId, requesterId, note);
+    }
   });
 
-  #tellSkippedWhenIdle(agentId: string, threadId: string, wakeWaitMs = 0): void {
+  #tellSkippedWhenIdle(agentId: string, threadId: string, waker: AgentClient | null = null): void {
     const resultsKey = `${agentId}\u0000${this.#conversation.publicThreadId(agentId, threadId)}`;
-    if (!this.#lastResults.get(resultsKey)?.skipped) return;
-    const tell = Effect.suspend(() =>
-      this.#waitingThreads.has(threadId) || [...this.#runningTurns.values()].some((turn) => turn.threadId === threadId)
-        ? Effect.void
-        : this.#tellSkipped(resultsKey, agentId, false),
+    const last = this.#lastResults.get(resultsKey);
+    if (!last?.skipped) return;
+    const wakes = (waker?.wakesAfterBackgroundWork?.(threadId) ?? Effect.succeed(false)).pipe(
+      Effect.orElseSucceed(() => false),
     );
+    const tell = Effect.gen({ self: this }, function* () {
+      if (yield* wakes) return;
+      if (this.#lastResults.get(resultsKey) !== last || this.#waitingThreads.has(threadId)) return;
+      if ([...this.#runningTurns.values()].some((turn) => turn.threadId === threadId)) return;
+      yield* this.#tellSkipped(resultsKey, agentId);
+    });
     Effect.runFork(
-      (wakeWaitMs > 0 ? Effect.delay(tell, wakeWaitMs) : tell).pipe(
+      (waker ? Effect.delay(tell, WAKE_AFTER_WORK_WAIT_MS) : tell).pipe(
         Effect.catchCause((cause) =>
           Effect.sync(() => this.#hooks.emitError("turn_completion_failed", Cause.squash(cause), agentId)),
         ),
@@ -7711,8 +7714,7 @@ export class TurnLifecycle {
       const answers = writtenAnswers(messages, earlierTurnIds);
       if (text && !addsNoResult(text)) answers.push(text);
       const answered = this.#mailbox.hasReplyFrom(agentId, requestId);
-      const result =
-        answers.join("\n\n") || (answered ? nothingToAddNote(false, "other work for your request") : noResult);
+      const result = answers.join("\n\n") || (answered ? nothingToAddNote("other work for your request") : noResult);
       yield* this.#sendResult(agentId, turnId, requestId, requesterId, result);
       const request = this.#mailbox.deliveryForMessage(requestId, agentId);
       if (request) relayed.push(request);
@@ -8646,16 +8648,21 @@ const NO_REPLY_NOTE = [
   "Evidence: none",
 ].join("\n");
 
-function nothingToAddNote(stillWorks: boolean, work = "a background job of this teammate"): string {
+function nothingToAddNote(work = "a background job of this teammate"): string {
   return [
     "Status: nothing to add",
     `Result: OpenBot note, not written by this teammate: ${work} ended, and the teammate added nothing to its earlier answer.`,
     "Evidence: none",
-    stillWorks
-      ? "Unblock: Other background work of this teammate still runs. Do not send the same request again while it runs. Wait for it, or ask the teammate for its state."
-      : "Unblock: If the earlier answer does not have the result that you need, ask the teammate for the result.",
+    "Unblock: If the earlier answer does not have the result that you need, ask the teammate for the result.",
   ].join("\n");
 }
+
+const LATER_RESULT_NOT_SENT_NOTE = [
+  "Status: nothing to add",
+  "Result: OpenBot note, not written by this teammate: the teammate got a new message. Its background work for your request still runs, but OpenBot does not send you the later result.",
+  "Evidence: none",
+  "Unblock: When you need the result, ask the teammate for it later.",
+].join("\n");
 
 function isNoReplyNote(delivery: QueueDelivery): boolean {
   return (

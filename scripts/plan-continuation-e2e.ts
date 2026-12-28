@@ -2559,38 +2559,61 @@ try {
     return { wakes: wakes.length, received: received().length };
   });
 
-  await check("a lead hears one time about background work that is lost after skipped answers (#42976)", async () => {
-    const lead = await createAgent("Lostlead");
-    const worker = await createAgent("Lostworker");
-    const stopper = await createAgent("Stopper");
-    const release = join(root, "lost-after-skips");
-    const early = "The long watch runs in the background.";
-    const asked = await send(
-      lead.id,
-      `Ask for the long watch. ${plan({
-        steps: [],
-        answer: "I asked Lostworker.",
-        calls: [messageTo(worker.id, plan({ steps: [], answer: early, background: release, wakes: [early, early] }))],
-      })}`,
-    );
-    assert.equal(await settled(asked), "completed");
-    const received = () =>
-      chatMessages(lead.id)
-        .filter(({ exchange, text }) => exchange?.direction === "incoming" && text)
-        .map(({ text }) => text.split("\n")[0]);
-    const idle = () => queuesEnded(lead.id, worker.id);
-    await waitFor("the early answer", () => received().length === 1 && idle());
-    const ends = () =>
-      current.events.filter((event) => event.type === "turn-completed" && event.agentId === worker.id).length;
-    const before = ends();
-    await writeFile(`${release}-0`, "");
-    await waitFor("the skipped wake", () => ends() > before && idle());
-    assert.deepEqual(received(), [early]);
-    await settled(await send(stopper.id, `Stop the program. ${plan({ steps: [], exits: true })}`));
-    await waitFor("the note about the lost work", () => received().length === 2 && idle());
-    assert.deepEqual(received(), [early, "Status: nothing to add"]);
-    return { received: received().length };
-  });
+  for (const [name, ending] of [
+    ["Lostidle", "the program stops"],
+    ["Lostbusy", "the program stops during a message"],
+    ["Linkend", "a person writes to the teammate"],
+    ["Asksagain", "the lead asks again"],
+  ] as const)
+    await check(`a lead hears one time after skipped answers when ${ending} (#42976)`, async () => {
+      const lead = await createAgent(`${name}lead`);
+      const worker = await createAgent(`${name}worker`);
+      const release = join(root, `skipped-${name}`);
+      const early = "The long watch runs in the background.";
+      const asked = await send(
+        lead.id,
+        `Ask for the long watch. ${plan({
+          steps: [],
+          answer: "I asked the worker.",
+          calls: [messageTo(worker.id, plan({ steps: [], answer: early, background: release, wakes: [early, early] }))],
+        })}`,
+      );
+      assert.equal(await settled(asked), "completed");
+      const received = () =>
+        chatMessages(lead.id)
+          .filter(({ exchange, text }) => exchange?.direction === "incoming" && text)
+          .map(({ text }) => text);
+      const idle = () => queuesEnded(lead.id, worker.id);
+      await waitFor("the early answer", () => received().length === 1 && idle());
+      const ends = () =>
+        current.events.filter((event) => event.type === "turn-completed" && event.agentId === worker.id).length;
+      const before = ends();
+      await writeFile(`${release}-0`, "");
+      await waitFor("the skipped wake", () => ends() > before && idle());
+      assert.deepEqual(received(), [early], "The skipped wake sends nothing.");
+      if (name === "Linkend") await settled(await send(worker.id, `Hello. ${plan({ steps: [], answer: "Hi." })}`));
+      else if (name === "Asksagain") {
+        const again = messageTo(worker.id, plan({ steps: [], answer: "It still runs." }));
+        await settled(
+          await send(lead.id, `Ask again. ${plan({ steps: [], answer: "I asked again.", calls: [again] })}`),
+        );
+      } else {
+        const resume = join(root, `resume-${name}`);
+        const stopper = await createAgent(`${name}stopper`);
+        const busy =
+          name === "Lostbusy" &&
+          (await send(worker.id, `Work. ${plan({ steps: [], answer: "Worked.", holdUntil: resume })}`));
+        if (busy) await waitFor("the running message", () => current.mailbox.getDelivery(busy)?.delivery.turnId);
+        await settled(await send(stopper.id, `Stop the program. ${plan({ steps: [], exits: true })}`));
+        if (busy) await waitFor("the note before the message ends", () => received().length === 2);
+        await writeFile(resume, "");
+      }
+      await waitFor("the last message", () => received().length === 2 && idle());
+      const last = received()[1] ?? "";
+      assert.equal(last.split("\n")[0], name === "Asksagain" ? "It still runs." : "Status: nothing to add");
+      assert.equal(last.includes("does not send you the later result"), name === "Linkend");
+      return { last: last.split("\n")[1]?.slice(0, 120) ?? last };
+    });
 
   await check("a later teammate answer ends quietly in a chat of more than 100 messages (#42976)", async () => {
     const lead = await createAgent("Longlead");

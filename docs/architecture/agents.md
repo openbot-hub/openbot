@@ -153,8 +153,9 @@ ended, OpenBot tells the teammate that the work ended and that there is nothing 
 (`nothingToAddNote`), so the teammate does not wait. While other background work of the agent still runs,
 OpenBot sends nothing for a turn with nothing to add, or with the same text as the agent's last reply to
 that request (`#relayLaterResult`, #42976). A new text still goes to the teammate at once. After a skipped
-turn the teammate always gets one last message: the answer of the last turn, or the note when the work is
-lost, ends with no turn, or a new message to the agent ends the link to the request (`#tellSkipped`).
+turn the teammate gets one last message (`#tellSkipped`): the answer of the last turn, or the note when the
+work is lost or ends with no turn. A new message to the agent ends the link to the request. Then the note
+says that the later result is not sent, unless the agent already wrote to the teammate in that turn.
 A skipped turn is in memory only, so a restart of OpenBot drops that last message. In a teammate's
 update or result it also removes the placeholder. It holds the text back until the turn ends, except in a teammate's
 turn, so the chat and a channel do not show it first. A Test run, a turn that a person started or joined,
