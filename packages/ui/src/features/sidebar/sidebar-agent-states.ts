@@ -54,12 +54,12 @@ function runsTurn(
 export function computeSidebarAgentStates(input: SidebarAgentStatesInput): Record<string, SidebarAgentState> {
   const states: Record<string, SidebarAgentState> = {};
   for (const agentId of input.agentIds) {
+    const working = isAgentWorking(agentId, input.activeTurns, input.queues, input.workingAgentIds);
     const marked =
       sidebarAgentWait(agentId, input, runsTurn(agentId, input.activeTurns, input.queues, input.workingAgentIds)) ??
-      routineBadge(agentId, input);
+      routineBadge(agentId, input, working);
     if (marked) states[agentId] = marked;
-    else if (isAgentWorking(agentId, input.activeTurns, input.queues, input.workingAgentIds))
-      states[agentId] = { kind: "working" };
+    else if (working) states[agentId] = { kind: "working" };
     else if (input.mutedAgentIds?.has(agentId)) continue;
     else {
       const own = input.unreadReplies[agentId] ?? 0;
@@ -103,7 +103,11 @@ export function sidebarAgentWaits(
   return waits;
 }
 
-function routineBadge(agentId: string, input: SidebarAgentStatesInput): SidebarAgentState | undefined {
+function routineBadge(
+  agentId: string,
+  input: SidebarAgentStatesInput,
+  working: boolean,
+): SidebarAgentState | undefined {
   const deliveries = (input.queues[agentId]?.deliveries ?? []).filter((delivery) => delivery.sender.kind === "routine");
   if (deliveries.length === 0) return undefined;
 
@@ -114,6 +118,7 @@ function routineBadge(agentId: string, input: SidebarAgentStatesInput): SidebarA
   const failed = deliveries.filter((delivery) => delivery.status === "failed" && delivery.turnId === failedTurnId);
   if (failedTurnId && failed.length > 0) return routineState("failed", failed.length);
 
+  if (working) return undefined;
   const queued = deliveries.filter((delivery) => delivery.status === "queued");
   if (queued.length > 0) return routineState("queued", queued.length);
   return undefined;
