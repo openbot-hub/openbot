@@ -17,7 +17,7 @@ export const SHOW_MESSAGE_TOOL_DEFINITION = {
   shape: { text: z.string().trim().min(1).describe("The full message, in the user's language.") },
 };
 
-const showMessageInput = z.strictObject(SHOW_MESSAGE_TOOL_DEFINITION.shape);
+const showMessageInput = z.object(SHOW_MESSAGE_TOOL_DEFINITION.shape);
 
 export function isShowMessageCall(name: string): boolean {
   return name === CLAUDE_SHOW_MESSAGE_TOOL;

@@ -214,7 +214,7 @@ const TOOL_SHAPES = {
     [{ type: "text", text: TOOL_ANSWER }],
   ],
   "SHOWN-MESSAGE-TOOL-ANSWER": [
-    [{ type: "thinking", thinking: SHORT_UPDATE, signature: "s" }, { type: "tool_use", id: "toolu_shown_1", name: "mcp__openbot__show_message", input: { text: TOKEN_STEPS } }],
+    [{ type: "thinking", thinking: SHORT_UPDATE, signature: "s" }, { type: "tool_use", id: "toolu_shown_1", name: "mcp__openbot__show_message", input: { text: TOKEN_STEPS, title: "Token" } }],
     [{ type: "tool_use", id: "toolu_shown_2", name: "Bash", input: { command: "true" } }],
     [{ type: "text", text: TOOL_ANSWER }],
   ],
