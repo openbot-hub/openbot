@@ -190,24 +190,42 @@ const FIND_REQUESTED_OPTION = `(select, requested) => {
   if (matches.length === 0 || matches.includes(samePlace)) return samePlace;
   return matches.find(option => option.selected) ?? matches[0];
 }`;
-const WATCH_SELECT_CHANGE = `function() {
-  const watch = { changed: false, note: () => { watch.changed = true; } };
-  globalThis.openbotSelectWatch = watch;
-  this.addEventListener('input', watch.note, true);
-  this.addEventListener('change', watch.note, true);
-  return this.selectedIndex;
+const FIND_EXACT_REQUESTED_OPTION = `(select, requested) => {
+  const option = (${FIND_REQUESTED_OPTION})(select, requested);
+  const exact = option?.value === requested.value &&
+    (requested.uniqueValue || (option.label || option.text) === requested.label);
+  return exact ? option : undefined;
 }`;
-const READ_SELECT_CHANGE = `function() {
+const SELECT_KEY_CORRECTION_MS = 2_000;
+const WATCH_SELECT_KEY = `function(requested) {
+  const startIndex = this.selectedIndex;
+  const armedAt = performance.now();
+  const view = this.ownerDocument.defaultView;
+  const watch = { changed: false };
+  const land = event => {
+    const fromKey = event.isTrusted && performance.now() - armedAt < ${SELECT_KEY_CORRECTION_MS};
+    if (watch.changed || (event.currentTarget !== this && (!fromKey || this.selectedIndex === startIndex))) return;
+    watch.changed = true;
+    const option = (${FIND_EXACT_REQUESTED_OPTION})(this, requested);
+    if (fromKey && option && !option.selected && !option.matches(':disabled')) option.selected = true;
+  };
+  const targets = [view, this];
+  for (const target of targets) for (const type of ['input', 'change']) target.addEventListener(type, land, true);
+  watch.stop = () => {
+    for (const target of targets) for (const type of ['input', 'change']) target.removeEventListener(type, land, true);
+  };
+  globalThis.openbotSelectWatch = watch;
+  return startIndex;
+}`;
+const READ_SELECT_KEY = `function() {
   const watch = globalThis.openbotSelectWatch;
   globalThis.openbotSelectWatch = undefined;
-  this.removeEventListener('input', watch.note, true);
-  this.removeEventListener('change', watch.note, true);
+  watch.stop();
   return watch.changed;
 }`;
 const SET_REQUESTED_OPTION = `function(requested) {
-  const option = (${FIND_REQUESTED_OPTION})(this, requested);
-  if (option?.value !== requested.value || (!requested.uniqueValue && (option.label || option.text) !== requested.label))
-    throw new Error('Requested select option is no longer available.');
+  const option = (${FIND_EXACT_REQUESTED_OPTION})(this, requested);
+  if (!option) throw new Error('Requested select option is no longer available.');
   if (this.matches(':disabled') || option.matches(':disabled')) throw new Error('A requested option is disabled.');
   if (option.selected) return;
   option.selected = true;
@@ -2416,7 +2434,12 @@ export class BrowserCdpEngine {
               (yield* this.#pressSelectLetterEffect(
                 send,
                 selectNodeId,
-                { letter, startIndex: plan.selectedIndex, onPress: () => (reachedRequested = true) },
+                {
+                  letter,
+                  requested: requestedOptions[0],
+                  startIndex: plan.selectedIndex,
+                  onPress: () => (reachedRequested = true),
+                },
                 resolved.sessionId,
                 deadline,
               ));
@@ -5550,19 +5573,19 @@ export class BrowserCdpEngine {
     this: BrowserCdpEngine,
     send: SendCommand,
     backendNodeId: number,
-    key: { letter: string; startIndex: number; onPress: () => void },
+    key: { letter: string; requested: RequestedOption | undefined; startIndex: number; onPress: () => void },
     sessionId: string | undefined,
     deadline: number | undefined,
   ): Effect.fn.Return<boolean, BrowserOperationError> {
     yield* this.#callOnNode(send, backendNodeId, "function() { this.blur(); }", [], sessionId);
     yield* send("DOM.focus", { backendNodeId }, sessionId);
     yield* browserSync(() => assertBeforeDeadline(deadline));
-    const selectedIndex = yield* this.#callOnNode(send, backendNodeId, WATCH_SELECT_CHANGE, [], sessionId);
+    const selectedIndex = yield* this.#callOnNode(send, backendNodeId, WATCH_SELECT_KEY, [key.requested], sessionId);
     if (selectedIndex === key.startIndex) {
       key.onPress();
       yield* dispatchTextKey(send, key.letter, sessionId);
     }
-    return (yield* this.#callOnNode(send, backendNodeId, READ_SELECT_CHANGE, [], sessionId)) === true;
+    return (yield* this.#callOnNode(send, backendNodeId, READ_SELECT_KEY, [], sessionId)) === true;
   });
 
   readonly #replacementSelectEffect = Effect.fn("BrowserCdp.replacementSelect")(function* (
