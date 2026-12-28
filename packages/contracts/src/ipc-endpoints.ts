@@ -629,6 +629,8 @@ import type {
   SetNotificationExceptionInput,
 } from "./ipc-notification-rules";
 import type {
+  AgentPictureReply,
+  AgentPictureRequest,
   NotificationOpenedEvent,
   NotificationPreference,
   WorkflowNotificationOpenedEvent,
@@ -1968,6 +1970,8 @@ export const IPC_ENDPOINTS = {
     followUpsOpened: event<{ serverId: string }>()("notifications:follow-ups-opened-event"),
     followUpsNotice: event<{ serverId: string }>()("notifications:follow-ups-notice-event"),
     workflowOpened: event<WorkflowNotificationOpenedEvent>()("notifications:workflow-opened-event"),
+    agentPictureRequested: event<AgentPictureRequest>()("notifications:agent-picture-requested-event"),
+    answerAgentPicture: request<AgentPictureReply, void>()("notifications:answer-agent-picture"),
   },
   agent: {
     getStatus: scopedQuery<AgentStatus>()("agent:get-status"),

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   type AgentEvent,
+  type AgentPictureRequest,
   type AgentRuntimeSnapshot,
   IPC_ENDPOINTS,
   LOCAL_SERVER_ID,
@@ -32,6 +33,7 @@ import {
 } from "@openbot/team-client/request-reminders";
 import { routinePausedAlert } from "@openbot/team-client/routine-failure-text";
 import { Effect } from "effect";
+import type { NativeImage } from "electron";
 import { AttentionRegistry } from "../src/backend/agent/attention-registry";
 import { ProviderSignInWaits } from "../src/backend/agent/provider-sign-in-waits";
 import { AgentService } from "../src/backend/agent-service";
@@ -42,8 +44,10 @@ import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import type { RequestId } from "../src/backend/protocol";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
+import type { AgentPictureLookup } from "../src/main/agent-notification-pictures";
 import type { NotificationRelayRequest } from "../src/main/push-notifications";
 import { createRequestReminderStore, startRequestReminders } from "../src/main/request-reminder-service";
+import { decodeAgentPictureRequest } from "../src/preload/app-decoding";
 import { createWebRequestReminders } from "../src/renderer/src/features/web-client/web-request-reminders";
 import { type E2eStep, makeStep } from "./e2e-report";
 import { stubElectron } from "./electron-stub";
@@ -58,6 +62,7 @@ const english = translateFor("en");
 interface RecordedNotification {
   title: string;
   body: string;
+  icon?: NativeImage;
   closed: boolean;
   click: () => void;
   timeOut: () => void;
@@ -67,13 +72,15 @@ const shown: RecordedNotification[] = [];
 const opened: unknown[] = [];
 const remindersOpened: unknown[] = [];
 const foregroundNotices: unknown[] = [];
+const pictureRequests: AgentPictureRequest[] = [];
+const testPicture = { isEmpty: () => false };
 let focused = false;
 let onShown: (() => void) | undefined;
 
 class RecordingNotification {
   readonly #record: RecordedNotification;
   readonly #listeners = new Map<string, ((details: { reason?: string }) => void)[]>();
-  constructor(options: { title: string; body: string }) {
+  constructor(options: { title: string; body: string; icon?: NativeImage }) {
     this.#record = {
       ...options,
       closed: false,
@@ -115,6 +122,8 @@ stubElectron("desktop-notifications-electron-boundary", APP_VERSION, {
         if (channel === IPC_ENDPOINTS.notifications.opened.channel) opened.push(payload);
         if (channel === IPC_ENDPOINTS.notifications.followUpsOpened.channel) remindersOpened.push(payload);
         if (channel === IPC_ENDPOINTS.notifications.followUpsNotice.channel) foregroundNotices.push(payload);
+        if (channel === IPC_ENDPOINTS.notifications.agentPictureRequested.channel)
+          pictureRequests.push(decodeAgentPictureRequest(payload));
       },
     };
     isDestroyed() {
@@ -125,13 +134,15 @@ stubElectron("desktop-notifications-electron-boundary", APP_VERSION, {
     }
   },
   Notification: RecordingNotification,
+  nativeImage: { createFromBuffer: () => testPicture },
 });
 const { RemoteServerManager } = await import("../src/main/remote-server-manager");
+const { AgentNotificationPictures } = await import("../src/main/agent-notification-pictures");
 const { createRendererForwarders } = await import("../src/main/renderer-forwarders");
 const { desktopRulesAgentEventLevel, desktopShowsAgentEvent } = await import("../src/main/desktop-notifications");
 const { PushNotificationService } = await import("../src/main/push-notifications");
 const { notificationRulesQuietAgents } = await import("../src/main/notification-rule-filters");
-const { BrowserWindow } = await import("electron");
+const { BrowserWindow, nativeImage } = await import("electron");
 const mainWindow = new BrowserWindow();
 
 const report: { passed: boolean; unverified: string[]; steps: E2eStep[] } = {
@@ -262,6 +273,8 @@ try {
     return agent.id;
   });
   let showsPreview = false;
+  let agentPicture: AgentPictureLookup = () => null;
+  const picture = nativeImage.createFromBuffer(Buffer.alloc(0));
   const forwarders = createRendererForwarders({
     getMainWindow: () => mainWindow,
     getSecondaryWindows: () => [],
@@ -275,6 +288,7 @@ try {
     getFormat: () => createFormat("en"),
     desktopNotificationsEnabled: () => true,
     notificationPreviewEnabled: () => showsPreview,
+    agentPicture: (serverId, agent) => agentPicture(serverId, agent),
     ownAgentNotificationLevels: () => ownLevels,
     ownNotificationRules: () => ownRules,
   });
@@ -1353,6 +1367,108 @@ try {
         setInterval: real.setInterval,
         clearInterval: real.clearInterval,
       });
+    }
+  });
+
+  await step("A notification shows the picture of its agent, and none when there is no picture", async () => {
+    await setLevel("all");
+    const from = shown.length;
+    const asked: (string | undefined)[] = [];
+    try {
+      agentPicture = (serverId, agent) => {
+        asked.push(`${serverId}:${agent?.id}`);
+        return picture;
+      };
+      desktop(routineFinished);
+      agentPicture = () => null;
+      desktop(routineFinished);
+    } finally {
+      agentPicture = () => null;
+    }
+    assert.deepEqual(asked, [`${LOCAL_SERVER_ID}:${agentId}`]);
+    assert.equal(shown[from]?.icon, picture);
+    assert.equal(shown[from + 1]?.icon, undefined);
+    return { asked, icons: shown.slice(from).map((notification) => notification.icon !== undefined) };
+  });
+
+  await step(
+    "The picture service asks the page once, keeps the picture, and survives a photo that it cannot read",
+    async () => {
+      const listed = agents?.listAgents().find((agent) => agent.id === agentId);
+      assert.ok(listed);
+      const from = pictureRequests.length;
+      const service = new AgentNotificationPictures({
+        getMainWindow: () => mainWindow,
+        getAgentService: () => ({
+          resolveAvatar: () => {
+            throw new Error("The photo is not readable.");
+          },
+        }),
+        getRemoteServerManager: () => manager,
+      });
+      const answer = (index: number, png: Uint8Array | null) => {
+        const request = pictureRequests[index];
+        assert.ok(request, "The page got no picture request.");
+        service.answer({ requestId: request.requestId, png });
+      };
+      const first = service.lookup(LOCAL_SERVER_ID, listed);
+      const second = service.lookup(LOCAL_SERVER_ID, listed);
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.equal(pictureRequests.length, from + 1, "Two notifications of one agent asked for two drawings.");
+      assert.equal(pictureRequests[from]?.photo, null);
+      service.answer({ requestId: "unknown-request", png: null });
+      answer(from, new Uint8Array([1]));
+      assert.equal(await first, picture);
+      assert.equal(await second, picture);
+      assert.equal(service.lookup(LOCAL_SERVER_ID, listed), picture, "The picture was not kept.");
+      const withPhoto = { ...listed, avatarUrl: `openbot-avatar://agent/${agentId}?v=1` };
+      const unreadable = service.lookup(LOCAL_SERVER_ID, withPhoto);
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.equal(pictureRequests[from + 1]?.photo, null, "The page did not draw the avatar in place of the photo.");
+      answer(from + 1, new Uint8Array([1]));
+      assert.equal(await unreadable, picture);
+      const drawnAgain = service.lookup(LOCAL_SERVER_ID, withPhoto);
+      assert.ok(drawnAgain instanceof Promise, "The avatar was kept as the photo.");
+      await new Promise((resolve) => setImmediate(resolve));
+      answer(from + 2, null);
+      assert.equal(await drawnAgain, null);
+      return { requests: pictureRequests.length - from };
+    },
+  );
+
+  await step("An answer or a focused window during the picture work stops the notification", async () => {
+    await setLevel("all");
+    const from = shown.length;
+    const drawn = Promise.withResolvers<NativeImage | null>();
+    try {
+      agentPicture = () => drawn.promise;
+      desktop(prompt(30));
+      desktop({ type: "agent-input-resolved", kind: "prompt", requestId: 30, agentId });
+      desktop(prompt(31));
+      drawn.resolve(picture);
+      const alert = new Promise<void>((resolve) => {
+        onShown = resolve;
+      });
+      await alert;
+      onShown = undefined;
+      assert.deepEqual(shownSince(from), [english("notification.needsInput")]);
+      assert.equal(shown[from]?.icon, picture);
+      desktop({ type: "agent-input-resolved", kind: "prompt", requestId: 31, agentId });
+      assert.equal(shown[from]?.closed, true);
+
+      const late = Promise.withResolvers<NativeImage | null>();
+      agentPicture = () => late.promise;
+      desktop(routineFinished);
+      focused = true;
+      late.resolve(picture);
+      await late.promise;
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.equal(shown.length, from + 1, "A notification came while the user looked at the app.");
+      return { shown: shownSince(from) };
+    } finally {
+      focused = false;
+      onShown = undefined;
+      agentPicture = () => null;
     }
   });
 

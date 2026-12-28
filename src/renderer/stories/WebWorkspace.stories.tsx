@@ -261,6 +261,7 @@ function previewHostConnections(events: WebRuntimeEvents, online: boolean): WebH
     followUpRequest: () => undefined,
     notificationSettings: unavailableHostRead,
     agentPicture: unavailableHostRead,
+    agentColors: async () => ({ agents: [] }),
     setAgentNotificationLevel: unavailableHostRead,
     setOwnServerNotificationLevel: unavailableHostRead,
     notificationRules: async () => null,

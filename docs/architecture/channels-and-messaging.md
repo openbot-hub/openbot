@@ -86,6 +86,16 @@ words and redaction marks as `•••`. A reply that is only an HTML page or o
 shows the page title, else its headings, else its visible text, without styles and scripts
 (`replyPreview`); secrets are redacted after this step. The Live Activity shows the same lead, without this HTML step. Otherwise it is the fixed desktop text, such as "Finished working.".
 
+A notification on a computer shows the picture of its agent. The page of the main window draws it as a
+256 px PNG (`drawAgentPicture`): the photo, or the generated avatar in its color. For the desktop, the
+main process asks the page (`agentPictureRequested`), checks the size and type of the answer, and gives
+the picture to Electron as the `icon` (`AgentNotificationPictures`). macOS shows it as an attachment
+beside the text; Windows and Linux show it in place of the app icon. For a joined server, the photo comes
+from the picture cache of that server. The web client draws the picture itself
+(`createWebNotificationIcons`). A notification waits at most 1.5 seconds for its picture, and then shows
+without it; an answer to the request, a mute or a focused window in that time stops the notification. A
+reminder about several agents has no agent picture.
+
 A question, an approval, a browser takeover or a provider sign-in that still waits gets a reminder after
 15 minutes and one last reminder after 4 hours (`RequestReminders` in
 `packages/team-client/src/request-reminders.ts`). The first step covers a user who missed the

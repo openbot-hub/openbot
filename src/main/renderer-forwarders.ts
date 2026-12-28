@@ -66,11 +66,12 @@ import {
 import { decodeChannelThreadPage, readChannelThreadPages } from "@openbot/team-client/channel-thread-pages";
 import { notificationRulesAllow, notificationTargetMuted } from "@openbot/team-client/notification-rules";
 import type { RequestReminder } from "@openbot/team-client/request-reminders";
-import { BrowserWindow, Notification } from "electron";
+import { BrowserWindow, type NativeImage, Notification } from "electron";
 import { isNoUpdateAnswer } from "../backend/agent/routine-quiet-runs";
 import type { AgentService } from "../backend/agent-service";
 import { runCauseEffect } from "../backend/effect-boundary";
 import type { WorkflowNotice } from "../backend/workflows/workflows";
+import type { AgentPictureLookup } from "./agent-notification-pictures";
 import type { HostAnalytics } from "./analytics";
 import {
   closeRetainedNotification,
@@ -132,6 +133,7 @@ export interface RendererForwarderDependencies {
   getFormat: () => AppFormat;
   desktopNotificationsEnabled: () => boolean;
   notificationPreviewEnabled: () => boolean;
+  agentPicture: AgentPictureLookup;
 }
 
 const ANSWER_LOOKUP_LIMIT = 20;
@@ -149,6 +151,13 @@ const SELECTED_SERVER_EVENTS: ReadonlySet<AgentEvent["type"]> = new Set([
 const WORKFLOW_NOTICE_LENGTH = 200;
 const CHANNEL_READ_GAP_MS = 250;
 
+function agentNotification(
+  { title, body }: { title: string; body: string },
+  picture: NativeImage | null | undefined,
+): Notification {
+  return new Notification({ title, body, ...(picture ? { icon: picture } : {}) });
+}
+
 export function createRendererForwarders({
   getMainWindow,
   getSecondaryWindows,
@@ -162,6 +171,7 @@ export function createRendererForwarders({
   getFormat,
   desktopNotificationsEnabled,
   notificationPreviewEnabled,
+  agentPicture,
   ownAgentNotificationLevels,
   ownNotificationRules,
 }: RendererForwarderDependencies) {
@@ -368,10 +378,17 @@ export function createRendererForwarders({
         ((agentId, channelId) =>
           notificationRulesAllow(rules, { kind: "channel", agentId, channelId }, "computer", now)),
     });
+    const lookups = agentPictures(
+      serverId,
+      agents,
+      replies.map((reply) => reply.agentId),
+    );
+    const pictures = lookups instanceof Promise ? await lookups : lookups;
+    if (level() === null) return;
     for (const reply of replies) {
       const channelId = reply.sideThreadId ?? reply.channelId;
       const key = `${serverId}\n${channelId}`;
-      const notification = new Notification({ title: reply.title, body: reply.body });
+      const notification = agentNotification(reply, pictures.get(reply.agentId));
       const shown = channelNotifications.get(key);
       if (shown) closeRetainedNotification(shown);
       channelNotifications.set(key, notification);
@@ -407,6 +424,29 @@ export function createRendererForwarders({
     return readChannels(serverId)
       .catch(() => null)
       .then((channels) => (channels ? eventChannelIn(channels, threadId) : null));
+  }
+
+  function agentPictures(
+    serverId: string,
+    agents: readonly ClientAgentSummary[],
+    agentIds: readonly string[],
+  ): Map<string, NativeImage | null> | Promise<Map<string, NativeImage | null>> {
+    const lookups = [...new Set(agentIds)].map(
+      (agentId) =>
+        [
+          agentId,
+          agentPicture(
+            serverId,
+            agents.find((agent) => agent.id === agentId),
+          ),
+        ] as const,
+    );
+    const ready = new Map<string, NativeImage | null>();
+    for (const [agentId, lookup] of lookups) if (!(lookup instanceof Promise)) ready.set(agentId, lookup);
+    if (ready.size === lookups.length) return ready;
+    return Promise.all(lookups.map(async ([agentId, lookup]) => [agentId, await lookup] as const)).then(
+      (pictures) => new Map(pictures),
+    );
   }
 
   const remoteAgents = new Map<string, ClientAgentSummary[]>();
@@ -610,9 +650,15 @@ export function createRendererForwarders({
             preview && notificationPreviewEnabled() ? { reply, redact: redactText } : null,
             channel,
           );
-    if (!content || (requestKey && !requestNotifications.has(requestKey))) return;
+    if (!content) return;
+    const pictureLookup = agentPicture(
+      serverId,
+      agents.find((agent) => agent.id === content.agentId),
+    );
+    const picture = pictureLookup instanceof Promise ? await pictureLookup : pictureLookup;
+    if (!notifyLevel(levels, null, channelId) || (requestKey && !requestNotifications.has(requestKey))) return;
     const openedChannelId = content.channelId && (channel?.sideThreadId ?? content.channelId);
-    const notification = new Notification({ title: content.title, body: content.body });
+    const notification = agentNotification(content, picture);
     if (requestKey) {
       const previous = requestNotifications.get(requestKey);
       if (previous) closeRetainedNotification(previous);
@@ -667,6 +713,11 @@ export function createRendererForwarders({
         agentNotificationLevels(serverId),
         Promise.all(waiting.map(({ request }) => eventChannel(serverId, request))),
       ]);
+      const pictures = await agentPictures(
+        serverId,
+        agents,
+        waiting.flatMap(({ request }) => agentEventAgentId(request) ?? []),
+      );
       const server = shownServer();
       const enabled = desktopNotificationsEnabled();
       const now = Date.now();
@@ -698,7 +749,8 @@ export function createRendererForwarders({
         withdrawReminder(key, shown);
       }
       shown.keys = new Set(allowed.map(({ key }) => key));
-      const notification = new Notification({ title: content.title, body: content.body });
+      const oneAgent = allowed.every((request) => request.content.agentId === content.agentId);
+      const notification = agentNotification(content, oneAgent ? pictures.get(content.agentId) : null);
       shown.notification = notification;
       releaseWhenNotificationGone(notification, () => shownReminders.delete(shown));
       const openedChannelId = content.channelId && (oldest.channel?.sideThreadId ?? content.channelId);
