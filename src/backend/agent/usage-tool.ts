@@ -26,7 +26,7 @@ export interface UsageToolRequest {
   onlyAccountsOf: readonly AgentAccountChoice[] | null;
 }
 
-export function usageOfAccounts({
+function usageOfAccounts({
   usage,
   statuses,
   onlyAccountsOf,
@@ -49,7 +49,7 @@ export function usageCardReading({
 }: UsageToolRequest & { membersCanOpenChat: boolean }): UsageReading {
   const asked = usageWithoutMoney(usageOfAccounts({ usage, statuses, onlyAccountsOf }));
   if (!membersCanOpenChat) return asked;
-  const shown = usageWithoutMoney(usageOfAccounts({ usage, statuses, onlyAccountsOf: [reader] }));
+  const shown = usageOfAccounts({ usage, statuses, onlyAccountsOf: [reader] });
   return planLimitRows(shown).length < planLimitRows(asked).length ? { ...shown, accountsLeftOut: true } : shown;
 }
 
