@@ -165,7 +165,7 @@ export function pickerModels(
       .filter((endpoint) => (endpoint.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS) === "pi")
       .map((endpoint) => [endpoint.id, endpoint.name]),
   );
-  const hermesRows = new Set<string>();
+  const hermesRows = new Set(options.filter((model) => model.provider === "hermes").map((model) => model.name));
   return options
     .filter((model) => !variantIds.has(model.id))
     .flatMap((model) => {
@@ -210,11 +210,12 @@ export function pickerModels(
           service = name.slice(0, provider);
           name = name.slice(provider + 3);
         } else if (customProvider) {
-          service = providerLabel(customProvider);
+          service = customProvider === "custom" ? t("provider.picker.custom") : providerLabel(customProvider);
           group = `${HERMES_CUSTOM_PREFIX}${customProvider}`;
-          if (!hermesRows.has(`${service} · ${bareName}`)) name = bareName;
+          const row = `${service} · ${bareName}`;
+          name = hermesRows.has(row) ? `${bareName} (${model.id})` : bareName;
+          hermesRows.add(row);
         }
-        hermesRows.add(`${service} · ${name}`);
       }
       const firstCharacter = name.search(/[^\s:–—-]/);
       name = firstCharacter < 0 ? model.id : name.slice(firstCharacter);
