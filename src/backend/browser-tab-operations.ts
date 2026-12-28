@@ -10,6 +10,7 @@ import {
   describeChallenge,
   httpSignInChallenge,
   insecureHttpSignInChallenge,
+  PICTURE_VENDOR,
   TURNSTILE_SELF_PASS_MS,
 } from "./browser-challenge";
 import { BrowserInputHold, type BrowserOperationError, browserFailure, browserSync } from "./browser-effects";
@@ -261,7 +262,10 @@ export const readTabSnapshot = Effect.fn("BrowserTab.readTabSnapshot")(function*
   const clickOffer = tab.challengeClick?.document === tab.documents ? tab.challengeClick : undefined;
   if (clickOffer && !clickOffer.waited) {
     clickOffer.waited = true;
-    yield* waitWhile((challenge) => challenge.kind !== "block" && !challenge.puzzle, CHALLENGE_CLICK_WAIT_MS);
+    yield* waitWhile(
+      (challenge) => challenge.kind !== "block" && !challenge.puzzle && challenge.vendor !== PICTURE_VENDOR,
+      CHALLENGE_CLICK_WAIT_MS,
+    );
   }
   if (!clickOffer && current.result.challenge?.vendor === "turnstile" && current.result.challenge.checkbox)
     yield* waitWhile((challenge) => challenge.vendor === "turnstile" && !challenge.puzzle, TURNSTILE_SELF_PASS_MS);

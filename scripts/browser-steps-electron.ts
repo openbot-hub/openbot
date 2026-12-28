@@ -706,6 +706,20 @@ async function main(): Promise<void> {
     assert.equal(besideTurnstile.page.challenge?.status, "needs-user");
     assert(besideTurnstile.ms < 3_000, `A picture CAPTCHA waited for a click: ${besideTurnstile.ms} ms.`);
     recordCases("picture-captcha-beside-turnstile-does-not-wait");
+    const bothChecks = await readPage("navigate", {
+      tabId: settleTab.id,
+      url: `${origin}/picture-captcha-after-turnstile`,
+    });
+    assert.equal(bothChecks.page.challenge?.status, "click-once");
+    await call("click", { tabId: settleTab.id, target: offerSchema.parse(bothChecks.raw).challenge.target });
+    const pictureLeft = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
+    assert.equal(
+      pictureLeft.page.challenge?.status,
+      "needs-user",
+      "The picture CAPTCHA after Turnstile was not reported.",
+    );
+    assert(pictureLeft.ms < 3_000, `A passed Turnstile click waited for the picture CAPTCHA: ${pictureLeft.ms} ms.`);
+    recordCases("passed-turnstile-does-not-wait-for-a-picture-captcha");
     host.endTakeover(settleTab.id, true);
     const afterTakeover = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
     assert.equal(
@@ -1249,6 +1263,15 @@ const PAGES: Record<string, string> = {
       document.querySelector("#widget").attachShadow({ mode: "closed" }).innerHTML =
         '<iframe src="/challenges.cloudflare.com/turnstile" style="width:300px;height:65px;border:0"></iframe>';
     </script>`,
+  ),
+  "/picture-captcha-after-turnstile": pictureCaptchaPage(
+    `<label>Captcha<input name="captcha"></label>${pictureTag("")}<br>
+    <iframe src="/challenges.cloudflare.com/turnstile" style="width:300px;height:65px;border:0"></iframe>
+    <input type="hidden" name="cf-turnstile-response" value="">`,
+    `<script>addEventListener("message", (event) => {
+      if (event.data === "turnstile-click")
+        document.querySelector("[name=cf-turnstile-response]").value = "fixture-token";
+    });</script>`,
   ),
   "/picture-captcha-article": `<!doctype html><meta charset="utf-8"><title>Article</title><h1>Article</h1>
     <p>${"This is a long article with a comment form at its end. ".repeat(60)}</p>
