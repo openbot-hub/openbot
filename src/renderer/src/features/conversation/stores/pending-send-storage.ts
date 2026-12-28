@@ -76,6 +76,20 @@ export function clearSavedSends(): void {
   for (const id of savedSendIds()) deleteSavedSend(id);
 }
 
+export function keepSavedSendsOf(accountIds: readonly string[]): void {
+  if (accountIds.length === 0) {
+    clearSavedSends();
+    return;
+  }
+  for (const { accountId, clientMessageId } of readSavedSends())
+    if (!accountIds.includes(accountId)) deleteSavedSend(clientMessageId);
+}
+
+export function deleteSavedSendsOf(ownerId: string): void {
+  for (const { accountId, clientMessageId } of readSavedSends())
+    if (accountId === ownerId) deleteSavedSend(clientMessageId);
+}
+
 function savedSendIds(): string[] {
   try {
     const storage = window.localStorage;

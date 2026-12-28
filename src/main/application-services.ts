@@ -189,7 +189,12 @@ import {
 } from "../backend/workflows/workflows";
 import { ACCOUNT_ACTIVITY_PATH, HostAccountActivity } from "./account-activity-reporter";
 import type { AccountLiveConnection } from "./account-live-connection";
-import { centralAuthApiUrl, createCentralAuthManager, safeStorageCipher } from "./account-service-access";
+import {
+  centralAuthApiUrl,
+  createCentralAuthManager,
+  createSavedAccounts,
+  safeStorageCipher,
+} from "./account-service-access";
 import { AcpRegistry } from "./acp-registry";
 import { AGENT_ACCESS_FILE, AgentAccessStore, otherMembersAgentIds } from "./agent-access-store";
 import { type AgentAdminSettingsService, createAgentAdminSettings } from "./agent-admin-settings";
@@ -296,6 +301,7 @@ import { ClientBrowserHub } from "./client-browser-hub";
 import { electronComputerDevice, encodeComputerUseImage } from "./client-computer-device";
 import { ClientComputerHub } from "./client-computer-hub";
 import { RemoteComputerUse } from "./client-computer-use";
+import type { CompanySignInBrowser } from "./company-sign-in-browser";
 import { createComputerIdle } from "./computer-idle";
 import { ComputerUseDisplayAwake, caffeinateDisplayHold } from "./computer-use-display-awake";
 import { ComputerUseHighlightController } from "./computer-use-highlight-window";
@@ -596,6 +602,7 @@ import { createRetentionPolicyStore, type RetentionSetting, retentionSetting } f
 import { RoutineFeedServer } from "./routine-feed-server";
 import { clearRoutineHold, ROUTINE_HOLD_FILE, takeRoutineHold, writeRoutineHold } from "./routine-hold-file";
 import type { UncleanExitProperties } from "./run-marker";
+import type { SavedAccounts } from "./saved-accounts";
 import type { ScreenAskFailure, ScreenAskWindowController } from "./screen-ask-window";
 import { ScreenCapturer } from "./screen-capture";
 import type { SecretStorageCipher } from "./secret-storage-cipher";
@@ -879,6 +886,7 @@ const TEARDOWN_ORDER = {
   mcpOAuth: 111,
   analytics: 112,
   serverUsage: 113,
+  savedAccounts: 114,
   centralAuth: 115,
   trace: 120,
   providerLog: 121,
@@ -1037,6 +1045,7 @@ export interface ApplicationServices extends RemoteSessionServices {
   remoteServers: RemoteServerManager | null;
   localServers: LocalServers | null;
   centralAuth: CentralAuthManager;
+  savedAccounts: SavedAccounts;
   accountLive: AccountLiveConnection | null;
   skills: SkillMarketplaceService;
   pluginCatalog: PluginCatalogService;
@@ -1712,12 +1721,18 @@ export async function createApplicationServices({
   if (screenAsk) {
     teardown.push(TEARDOWN_ORDER.screenAsk, "screen selection", () => screenAsk.destroy());
   }
+  const companySignInBrowser: CompanySignInBrowser = {
+    open: (url) => shell.openExternal(url),
+    language: () => language,
+  };
   const centralAuth = createCentralAuthManager({
-    companySignInBrowser: { open: (url) => shell.openExternal(url), language: () => language },
+    companySignInBrowser,
     confirmSessionAtStart: hostedServer !== null,
   });
   teardown.push(TEARDOWN_ORDER.centralAuth, "the account runtime", () => Effect.runPromise(centralAuth.dispose()));
   centralAuth.on("changed", forwardCentralAuth);
+  const savedAccounts = createSavedAccounts(centralAuth, companySignInBrowser);
+  teardown.push(TEARDOWN_ORDER.savedAccounts, "the saved accounts", () => Effect.runPromise(savedAccounts.dispose()));
   const humanCheck = new HumanCheckWindow({ parent: () => windows.getMainWindow(), locale: () => language.locale });
   const localServerMarketplace = new LocalServerMarketplace(
     (line) => process.stdout.write(line),
@@ -5566,6 +5581,8 @@ export async function createApplicationServices({
         {
           createTeamAuthTicket: (serverId) => centralAuth.createTeamAuthTicket(serverId),
           getEmail: () => centralAuth.getSignedInUser().email,
+          getAccountId: () => centralAuth.heldSession()?.user.id ?? null,
+          savedAccountIds: () => savedAccounts.accountIds(),
           sendTeamInviteEmail: (input) => centralAuth.sendTeamInviteEmail(input),
         },
         {
@@ -6625,6 +6642,7 @@ export async function createApplicationServices({
     remoteServers,
     localServers,
     centralAuth,
+    savedAccounts,
     accountLive: liveConnection,
     skills,
     hostedSites,

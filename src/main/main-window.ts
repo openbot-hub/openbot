@@ -196,6 +196,7 @@ export interface MainWindowController {
   toggleGameFullScreen: (contents: WebContents) => void;
   openEmailWindow: (target: EmailWindowTarget) => void;
   openDashboardWindow: (target: DashboardWindowTarget) => void;
+  closeWindowsOfMissingServers: (serverIds: ReadonlySet<string>) => void;
   openMainWindow: () => BrowserWindow;
   ensureMainWindow: () => Promise<BrowserWindow>;
   loadRenderer: (window: BrowserWindow) => Promise<void>;
@@ -685,6 +686,19 @@ export function createMainWindowController({
     loadSecondaryWindow(window, { window: kind, server: serverId }, `Could not load the ${kind} window`);
   }
 
+  function closeWindowsOfMissingServers(serverIds: ReadonlySet<string>): void {
+    const missing = (serverId: string) => serverId !== LOCAL_SERVER_ID && !serverIds.has(serverId);
+    const windowsOfMissing = [
+      ...[...chatWindows.values(), ...gameWindows.values()].flatMap(({ target, window }) =>
+        missing(target.serverId) ? [window] : [],
+      ),
+      ...[...serverWindows.email, ...serverWindows.dashboard].flatMap(([serverId, window]) =>
+        missing(serverId) ? [window] : [],
+      ),
+    ];
+    for (const window of windowsOfMissing) if (!window.isDestroyed()) window.close();
+  }
+
   function openMainWindow(): BrowserWindow {
     const window = createWindow();
     holder.current = window;
@@ -787,6 +801,7 @@ export function createMainWindowController({
       [...chatWindows.values(), ...gameWindows.values()].find((entry) => entry.window === window)?.target ?? null,
     chatWindowTargets,
     openChatWindow,
+    closeWindowsOfMissingServers,
     gameWindowTargets,
     isGameWindow: (contents) => gameWindowOf(contents) !== undefined,
     openGameWindow,

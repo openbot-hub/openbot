@@ -286,6 +286,8 @@ const ATTACHMENT_PROGRESS_INTERVAL_MS = 100;
 interface CentralAccountSession {
   createTeamAuthTicket: (serverId: string) => Effect.Effect<string, CentralAuthOperationError>;
   getEmail: () => string;
+  getAccountId?: () => string | null;
+  savedAccountIds?: () => ReadonlySet<string> | null;
   sendTeamInviteEmail?: (input: {
     email: string;
     serverName: string;
@@ -889,6 +891,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       const transport = this.#webrtcTransport;
 
       yield* this.#store.load();
+      this.openSignedInAccount();
       this.#scheduleMuteExpiry();
       this.#registerStoredServers();
       if (transport) this.#startDirectory(transport);
@@ -897,11 +900,54 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     (operation) => this.#owned(operation),
   ).bind(this);
 
+  openSignedInAccount(): void {
+    const accountId = this.#centralAccount.getAccountId?.();
+    if (!accountId) return;
+    const previous = this.#store.servers;
+    if (!this.#store.openAccount(accountId)) return;
+    const savedAccountIds = this.#centralAccount.savedAccountIds?.();
+    if (savedAccountIds) this.#store.keepAccounts(savedAccountIds);
+    const closed = previous.filter((server) => server.transport === "webrtc-v2" && !this.#store.has(server.id));
+    for (const { id } of closed) this.#forgetServer(id);
+    this.#localMemberLimit = {};
+    this.#keyChangedAt = new Map();
+    this.#accountHidden = new Map();
+    this.#accountListed = false;
+    this.#pinStoredHostKeys();
+    this.#registerStoredServers();
+    this.#events.syncScopes();
+    this.sync.activate(this.#store.activeServerId);
+    this.#emitChanged();
+    this.#background(this.#owned(this.#store.persist()));
+    for (const { id } of closed) this.#background(this.#owned(this.#disconnectClosedServer(id)));
+  }
+
+  #disconnectClosedServer(serverId: string): Effect.Effect<void, RemoteWorkflowError, RemoteRequest> {
+    const disconnected = this.#webrtcTransport?.disconnect(serverId) ?? Effect.void;
+    return disconnected.pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (!this.#store.has(serverId)) this.#clearServerConnectionState(serverId);
+        }),
+      ),
+    );
+  }
+
+  #forgetServer(serverId: string): void {
+    this.#clearServerConnectionState(serverId);
+    this.#syncedLevels.delete(serverId);
+    this.#forgetPictures(serverId);
+  }
+
+  #pinStoredHostKeys(): void {
+    for (const { id, publicKey, transport } of this.#store.servers) {
+      if (transport === "webrtc-v2" && publicKey) this.#webrtcTransport?.pinHostKey(id, publicKey);
+    }
+  }
+
   #startDirectory(transport: TeamWebRtcClientTransport): void {
     const saved = this.#store.servers.filter(({ transport }) => transport === "webrtc-v2");
-    for (const { id, publicKey } of saved) {
-      if (publicKey) transport.pinHostKey(id, publicKey);
-    }
+    this.#pinStoredHostKeys();
     if (saved.length) this.#background(transport.warmBridge());
 
     transport.beginHostKeySync();
@@ -3333,7 +3379,10 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this: RemoteServerManager,
     transport: TeamWebRtcClientTransport,
   ) {
+    this.openSignedInAccount();
+    const accountId = this.#store.accountId;
     const hosts = (yield* transport.listHosts()).filter((host) => host.hostId !== this.#removedLocalHostId);
+    if (this.#store.accountId !== accountId) return;
     const email = yield* remoteDecode(() => this.#centralAccount.getEmail());
     const localHostId = this.#getLocalHostId();
     const localHost = hosts.find((host) => host.hostId === localHostId);
@@ -3348,6 +3397,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       servers: this.#store.servers,
       preservedIdentities: this.#store.preservedIdentities,
     });
+    if (this.#store.accountId !== accountId) return;
     const { servers, removedHostIds, staleTransportHostIds, pinnedKeys } = reconcileWebRtcHosts({
       hosts,
       followedHandovers,
@@ -3373,10 +3423,9 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     );
     for (const serverId of removedHostIds) {
       yield* transport.disconnect(serverId).pipe(Effect.catch(() => Effect.void));
-      this.#clearServerConnectionState(serverId);
-      this.#syncedLevels.delete(serverId);
-      this.#forgetPictures(serverId);
+      this.#forgetServer(serverId);
     }
+    if (this.#store.accountId !== accountId) return;
     for (const serverId of staleTransportHostIds) this.#clearServerConnectionState(serverId);
     yield* this.#store.replaceServers(servers);
     if (!this.#accountListed) {
