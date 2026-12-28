@@ -316,6 +316,7 @@ function isActiveDelivery(delivery: StoredDelivery): boolean {
 const HANDED_ON_STATUSES: ReadonlySet<string> = new Set(["completed", "failed"]);
 
 type AgentRequest = StoredMessage & { sender: { kind: "agent"; agentId: string } };
+type StartedDelivery = StoredDelivery & { turnId: string };
 type SourceTurnIndex = { turnIds: Map<string, string | undefined>; messageIds: Map<string, string[]> };
 type HandedOnCheck = (delivery: Pick<StoredDelivery, "recipientAgentId" | "messageId">) => boolean;
 type HandedOnResult = { requestId: string; requesterId: string; heldTurnIds: string[] };
@@ -2083,33 +2084,44 @@ export class MailboxStore {
   }
 
   #heldAnswerTurnIds(agentId: string, requestId: string, requesterId: string, beforeTurnId?: string): string[] {
-    const chain = new Set<string>();
     const held = new Set<string>();
-    for (const delivery of this.#deliveriesInStartOrder(agentId)) {
-      const isRequest = delivery.messageId === requestId;
-      const behind = isRequest || chain.size === 0 ? null : this.#turnBehind(agentId, delivery.messageId, undefined);
-      if (delivery.turnId === null || (!isRequest && (behind === null || !chain.has(behind)))) continue;
-      for (const turnId of this.attemptTurnIds(agentId, delivery.turnId)) chain.add(turnId);
-      if (isRequest) continue;
-      if (delivery.turnId === beforeTurnId) break;
-      const failureTold = this.#state.idempotency[failedLaterTurnKey(delivery.turnId, requestId)] !== undefined;
+    for (const { turnId, status } of this.#inStartOrder(this.#answersBehindRequest(agentId, requestId))) {
+      if (turnId === beforeTurnId) break;
+      const failureTold = this.#state.idempotency[failedLaterTurnKey(turnId, requestId)] !== undefined;
       if (failureTold) held.clear();
-      if (delivery.status !== "completed") continue;
-      if (this.wroteTo(agentId, delivery.turnId, requesterId)) held.clear();
-      else held.add(delivery.turnId);
+      if (status !== "completed") continue;
+      if (this.wroteTo(agentId, turnId, requesterId)) held.clear();
+      else held.add(turnId);
     }
     return [...held];
   }
 
-  #deliveriesInStartOrder(agentId: string): StoredDelivery[] {
-    return this.#deliveriesFor(agentId)
+  #answersBehindRequest(agentId: string, requestId: string): StartedDelivery[] {
+    const started = this.#deliveriesFor(agentId).filter(hasTurn);
+    const request = started.find(({ messageId }) => messageId === requestId);
+    const turnIds = new Set(request ? this.attemptTurnIds(agentId, request.turnId) : []);
+    const answersByTurn = new Map<string, StartedDelivery[]>();
+    for (const delivery of started) {
+      const behind = delivery === request ? null : this.#turnBehind(agentId, delivery.messageId, undefined);
+      if (behind !== null) answersByTurn.set(behind, [...(answersByTurn.get(behind) ?? []), delivery]);
+    }
+    const answers = new Set<StartedDelivery>();
+    for (const turnId of turnIds)
+      for (const answer of answersByTurn.get(turnId) ?? []) {
+        answers.add(answer);
+        for (const attemptId of this.attemptTurnIds(agentId, answer.turnId)) turnIds.add(attemptId);
+      }
+    return [...answers];
+  }
+
+  #inStartOrder(deliveries: readonly StartedDelivery[]): StartedDelivery[] {
+    return deliveries
       .map((delivery) => ({
         delivery,
         startedAt:
-          (delivery.turnId === null ? undefined : turnStartedAt(delivery.turnStarts, delivery.turnId).turnStartedAt) ??
+          turnStartedAt(delivery.turnStarts, delivery.turnId).turnStartedAt ??
           deliveryShownAt(delivery) ??
-          this.#messageById(delivery.messageId)?.createdAt ??
-          "",
+          delivery.createdAt,
       }))
       .sort((left, right) => Number(left.startedAt > right.startedAt) - Number(left.startedAt < right.startedAt))
       .map(({ delivery }) => delivery);
@@ -6824,6 +6836,10 @@ function conversationTimeOf(entry: ConversationIndexEntry): string {
 
 function deliveryShownAt(delivery: StoredDelivery): string | undefined {
   return delivery.joinedAt ?? delivery.steeredAt ?? delivery.takenAt;
+}
+
+function hasTurn(delivery: StoredDelivery): delivery is StartedDelivery {
+  return delivery.turnId !== null;
 }
 
 function deliveryRan(delivery: StoredDelivery): boolean {

@@ -8609,6 +8609,59 @@ try {
       return { turns: turns() };
     });
 
+  await check("a request that starts again after an answer keeps the text of that answer (#43915)", async () => {
+    const dataPath = join(root, "resumed-request");
+    const { database, store, mailbox } = openService(dataPath);
+    try {
+      await runCauseEffect(store.initialize());
+      await runCauseEffect(mailbox.initialize());
+      const [lead, second, first, helper] = ["lead", "second", "first", "helper"].map((name) => `agent-${name}`);
+      assert.ok(lead && second && first && helper);
+      const enqueue = async (from: string, to: string, key: string, replyToMessageId: string | null = null) => {
+        const receipt = await runCauseEffect(
+          mailbox.enqueue({
+            sender: { kind: "agent", agentId: from },
+            recipientAgentIds: [to],
+            text: key,
+            replyToMessageId,
+            expectsReply: replyToMessageId === null,
+            idempotencyKey: key,
+          }),
+        );
+        const delivery = mailbox.getDelivery(receipt.deliveries[0]?.id ?? "")?.delivery;
+        assert.ok(delivery, "The message has a delivery.");
+        return delivery;
+      };
+      const start = async (deliveryId: string, turnId: string, second: number) => {
+        await runCauseEffect(mailbox.markStarting(deliveryId));
+        await runCauseEffect(mailbox.markRunning(deliveryId, turnId, `2026-01-01T10:00:0${second}.000Z`));
+      };
+      const read = async (deliveryId: string, turnId: string, second: number) => {
+        await start(deliveryId, turnId, second);
+        await runCauseEffect(mailbox.markTerminal(deliveryId, "completed"));
+      };
+      const request = await enqueue(lead, second, "send:lead-turn:1");
+      await start(request.id, "request-turn", 1);
+      const toFirst = await enqueue(second, first, "send:request-turn:1");
+      const toHelper = await enqueue(second, helper, "send:request-turn:2");
+      await runCauseEffect(mailbox.markTerminal(request.id, "completed"));
+      await read(toFirst.id, "first-turn", 2);
+      const answer = await enqueue(first, second, `auto-result:first-turn:${toFirst.messageId}`, toFirst.messageId);
+      await read(answer.id, "answer-turn", 3);
+      const resume = { turnId: "request-turn", workSteps: "", previousTurnIds: ["request-turn"] };
+      await runCauseEffect(mailbox.requeueRefused(request.id, resume, true));
+      await read(request.id, "resumed-turn", 4);
+      await read(toHelper.id, "helper-turn", 5);
+      const last = await enqueue(helper, second, `auto-result:helper-turn:${toHelper.messageId}`, toHelper.messageId);
+      await read(last.id, "last-turn", 6);
+      const [result] = mailbox.handedOnResults(second, [last.messageId]);
+      assert.deepEqual(result?.heldTurnIds, ["answer-turn", "last-turn"], "The result has both answers.");
+      return { heldTurnIds: result.heldTurnIds };
+    } finally {
+      database.close();
+    }
+  });
+
   const setAutoContinue = (agentId: string, autoContinue: boolean) =>
     runCauseEffect(current.service.updateAgent({ agentId, autoContinue }));
 
