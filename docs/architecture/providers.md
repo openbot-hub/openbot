@@ -74,7 +74,8 @@ as the end of the conversation.
 
 `tool_search` uses local keyword matching. Exact names come first, then word matches, with stable
 catalog order for ties. It returns five results by default and at most ten. It accepts `queries`, or
-one `query` string, because models often send one string. Up to three strong results, an exact name or
+one `query` string, because models often send one string. `tool_search` and `tool_describe` ignore a
+blank field, because in strict tool mode a model must send all the fields. Up to three strong results, an exact name or
 queries that contain each word of the tool name without its namespace, include the original schema and guidance, so the agent can call them
 without a describe step. Each model step sends the full context again, so one step less saves more
 input than the added schema costs. A query word that is only in the namespace, or one shared verb
