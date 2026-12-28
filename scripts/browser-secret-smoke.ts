@@ -668,14 +668,14 @@ async function runCaptchaAfterPasswordScenario(browser: BrowserHost): Promise<vo
 
 async function runLetterCodeScenario(browser: BrowserHost): Promise<void> {
   const code = "a7K9Q2";
-  const results: { method: string; passed: boolean; letters: boolean; submitted: string; snapshotHasCode: boolean }[] =
-    [];
-  for (const [method, letters, outcome, typed] of [
-    ["otp", true, "page-stayed", code],
-    ["authenticator", undefined, "refused", ""],
+  const results: { path: string; method: string; passed: boolean; submitted: string; agentGetsCode: boolean }[] = [];
+  for (const [method, letters, outcome, typed, path] of [
+    ["otp", true, "page-stayed", code, "wrong-code"],
+    ["otp", true, "submitted", code, "wrong-code?capitals"],
+    ["authenticator", undefined, "refused", "", "wrong-code"],
   ] as const) {
     const tab = await runCauseEffect(
-      browser.open("https://authentication.openbot.test/wrong-code", "secret-thread", "secret-agent"),
+      browser.open(`https://authentication.openbot.test/${path}`, "secret-thread", "secret-agent"),
     );
     try {
       const contents = await presentedContentsAt(tab.url);
@@ -694,10 +694,11 @@ async function runLetterCodeScenario(browser: BrowserHost): Promise<void> {
       const submitted = await runCauseEffect(handoff.submit(code, false)).catch(() => "refused");
       handoff.cancel();
       const received = z.string().parse(await contents.executeJavaScript("window.receivedCode ?? ''", true));
-      const snapshotHasCode = JSON.stringify(await runCauseEffect(browser.snapshot(tab.id))).includes(code);
+      const agentGets = JSON.stringify([await runCauseEffect(browser.snapshot(tab.id)), handoff.pageAlert()]);
+      const agentGetsCode = agentGets.toLowerCase().includes(code.toLowerCase());
       const passed =
-        handoff.request.letters === letters && submitted === outcome && received === typed && !snapshotHasCode;
-      results.push({ method, passed, letters: handoff.request.letters ?? false, submitted, snapshotHasCode });
+        handoff.request.letters === letters && submitted === outcome && received === typed && !agentGetsCode;
+      results.push({ path, method, passed, submitted, agentGetsCode });
     } finally {
       await runCauseEffect(browser.close(tab.id));
     }
@@ -1245,7 +1246,7 @@ export async function runSecretHandoffScenario(
       return new Response(
         `<!doctype html><body>
         <label>SMS code<input id="sms-code" autocomplete="one-time-code" inputmode="numeric"></label>
-        <button id="sms-continue" onclick="window.receivedCode = document.querySelector('#sms-code').value; document.querySelector('#sms-answer').textContent = 'Wrong code'">Continue</button>
+        <button id="sms-continue" onclick="window.receivedCode = document.querySelector('#sms-code').value; document.querySelector('#sms-answer').textContent = 'Wrong code'; ${url.searchParams.has("capitals") ? "document.querySelector('#sms-answer').textContent += ' ' + receivedCode.toUpperCase(); alert('Wrong code ' + receivedCode.toUpperCase());" : ""}">Continue</button>
         <p id="sms-answer"></p></body>`,
         { headers: { "Content-Type": "text/html" } },
       );

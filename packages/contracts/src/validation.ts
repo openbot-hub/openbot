@@ -100,9 +100,13 @@ export function letterCodeCharacters(text: string): string {
 export function pastedLetterCode(text: string, length: number): string {
   const characters = letterCodeCharacters(text);
   if (characters.length <= length) return characters;
-  const words = (text.match(/[0-9A-Za-z]+/gu) ?? []).filter((word) => word.length === length && /[0-9]/u.test(word));
-  const digitsOnly = words.find((word) => !/[A-Za-z]/u.test(word));
-  return digitsOnly ?? words[0] ?? text.replace(/[^0-9]/gu, "").slice(0, length);
+  const words = (text.match(/[0-9A-Za-z]+/gu) ?? []).filter((word) => word.length === length);
+  const word = words.find((item) => /^[0-9]+$/u.test(item)) ?? words.find((item) => /[0-9]/u.test(item));
+  if (word) return word;
+  const digits = text.replace(/[^0-9]/gu, "");
+  if (digits.length === length) return digits;
+  const capitals = words.filter((item) => item === item.toUpperCase());
+  return capitals.length === 1 ? (capitals[0] ?? "") : "";
 }
 
 export function isUuidV4(value: string): boolean {

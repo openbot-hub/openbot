@@ -719,8 +719,12 @@ export class BrowserCdpEngine {
         entersCode: boolean,
         onValuesTyped: () => void,
       ) => Effect.Effect<void, BrowserOperationError>;
-      clear: (secrets: readonly string[], keepPassword: boolean) => Effect.Effect<boolean, BrowserOperationError>;
-      hide: (secret: string, shown: boolean) => void;
+      clear: (
+        secrets: readonly string[],
+        keepPassword: boolean,
+        anyCase: boolean,
+      ) => Effect.Effect<boolean, BrowserOperationError>;
+      hide: (secret: string, shown: boolean, anyCase: boolean) => void;
       fieldsGone: () => Effect.Effect<boolean, BrowserOperationError>;
       kinds: Array<{ password: boolean; oneTimeCode: boolean }>;
       newPassword: boolean;
@@ -1112,7 +1116,7 @@ export class BrowserCdpEngine {
       ...nodes.inputs.filter((_, index) => nodes.typedPasswords[index] && !nodes.kinds[index]?.oneTimeCode),
       ...(nodes.companion ? [nodes.companion] : []),
     ];
-    const clear = (secrets: readonly string[], keepPassword: boolean) =>
+    const clear = (secrets: readonly string[], keepPassword: boolean, anyCase: boolean) =>
       this.#leaseEffect((send) =>
         Effect.gen({ self: this }, function* () {
           const kept = keepPassword ? keptPasswordNodes() : [];
@@ -1139,7 +1143,7 @@ export class BrowserCdpEngine {
                 {
                   executionContextId,
                   functionDeclaration: SECRET_SCAN_FUNCTION,
-                  arguments: [{ value: secret }, { value: index === 0 && kept.length > 0 }],
+                  arguments: [{ value: secret }, { value: index === 0 && kept.length > 0 }, { value: anyCase }],
                   returnByValue: true,
                 },
                 sessionId,
@@ -1149,7 +1153,8 @@ export class BrowserCdpEngine {
           return true;
         }),
       ).pipe(Effect.catch(() => Effect.succeed(false)));
-    const hide = (secret: string, shown: boolean) => this.#cardScrub.addDocumentSecret(secret, shown);
+    const hide = (secret: string, shown: boolean, anyCase: boolean) =>
+      this.#cardScrub.addDocumentSecret(secret, shown, anyCase);
     const fieldsGone = () =>
       this.#leaseEffect((send) =>
         Effect.gen({ self: this }, function* () {
@@ -5743,8 +5748,9 @@ const waitForDomQuietAcrossTargets = Effect.fn("Browser.waitForDomQuietAcrossTar
   }
 });
 
-const SECRET_SCAN_FUNCTION = `function(secret, maskedPasswordValues) {
-  const found = (value) => typeof value === 'string' && value.includes(secret);
+const SECRET_SCAN_FUNCTION = `function(secret, maskedPasswordValues, anyCase) {
+  const form = (value) => anyCase ? value.toLowerCase() : value;
+  const found = (value) => typeof value === 'string' && form(value).includes(form(secret));
   if (found(document.title) || found(location.href)) return true;
   const walk = (root) => {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
