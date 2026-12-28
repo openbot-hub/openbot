@@ -439,7 +439,10 @@ export class QueueControls {
     if (forgottenWaits.length > 0) yield* this.#routines.rememberForgottenWaits(input.deliveryId, forgottenWaits);
     const steering = this.#mailbox.getDelivery(input.deliveryId)?.delivery;
     const joinedTurn = steering?.status === "starting" && steering.turnId === turnId;
-    if (joinedTurn) yield* this.#mailbox.markRunning(input.deliveryId, turnId).pipe(toQueueOperationFailed);
+    if (joinedTurn) {
+      yield* this.#mailbox.markRunning(input.deliveryId, turnId).pipe(toQueueOperationFailed);
+      yield* this.#drain.withdrawLimitWaitNotes(input.deliveryId, agent.id);
+    }
     yield* queueStep(() => {
       const current = liveSnapshot();
       if (
