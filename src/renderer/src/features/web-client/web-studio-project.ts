@@ -56,7 +56,6 @@ export function webStudioProjectPort(
       const popup = window.open("about:blank", "_blank", "noopener,noreferrer");
       if (!popup) throw new Error(currentText().t("app.error.actionFailed"));
       popup.opener = null;
-      popup.document.title = "OpenBot app";
       popup.document.body.style.margin = "0";
       const frame = popup.document.createElement("iframe");
       frame.setAttribute("sandbox", CHAT_VISUAL_FRAME_SANDBOX);

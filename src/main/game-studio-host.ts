@@ -17,6 +17,29 @@ import { GameEngine } from "./game-engine";
 import { gameEngineTarget } from "./game-engine-files";
 import { threeGameHost } from "./three-game-builder";
 
+function isExistingFile(error: unknown): boolean {
+  return error !== null && typeof error === "object" && "code" in error && error.code === "EEXIST";
+}
+
+async function writeRemoteExport(folder: string, title: string, html: string): Promise<string> {
+  const name = title.replace(/[^a-z0-9._-]+/giu, "-").replace(/^-+|-+$/gu, "") || "app";
+  for (let number = 1; ; number += 1) {
+    const path = join(folder, `${name}${number > 1 ? ` ${number}` : ""}.html`);
+    try {
+      await Effect.runPromise(
+        Effect.tryPromise({
+          try: () => writeFile(path, html, { encoding: "utf8", flag: "wx" }),
+          catch: (error) => error,
+        }),
+      );
+      return path;
+    } catch (error) {
+      if (isExistingFile(error)) continue;
+      throw new Error(sourceText("error.team.requestFailed"));
+    }
+  }
+}
+
 export interface GameStudioHost {
   engine: GameEngine | undefined;
   builder: GameBuildHost;
@@ -62,11 +85,7 @@ export function createGameStudioHost(headless: boolean, threeLibrary: string, tr
       return result.result;
     },
     exportRemoteWeb: async (agentId, title, html) => {
-      const path = join(
-        app.getPath("downloads"),
-        `${title.replace(/[^a-z0-9._-]+/giu, "-").replace(/^-+|-+$/gu, "") || "app"}.html`,
-      );
-      await writeFile(path, browserGamePage(html), "utf8");
+      const path = await writeRemoteExport(app.getPath("downloads"), title, browserGamePage(html));
       exports.set(agentId, path);
       return { kind: "saved", name: basename(path) };
     },
