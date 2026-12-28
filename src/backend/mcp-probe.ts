@@ -31,6 +31,7 @@ import { createOpenBotLogger } from "@openbot/logging";
 import crossSpawn from "cross-spawn";
 import { Effect, Exit, Result, Schema, Scope, Semaphore } from "effect";
 import { z } from "zod";
+import { forgetWindowsRegistryPath } from "./cli";
 import { causeHelpers } from "./effect-boundary";
 import { asksForApproval } from "./mcp-approval-relay";
 import {
@@ -107,6 +108,7 @@ export const inspectMcpServer = Effect.fnUntraced(function* (
   onRefusedAccount?: (token: string) => void,
 ) {
   clearMcpCommandCache();
+  forgetWindowsRegistryPath();
   forgetLearnedServers();
   return yield* Effect.acquireUseRelease(
     Effect.sync(() => (config.transport === "http" ? (oauth?.signIn(config.url) ?? null) : null)),

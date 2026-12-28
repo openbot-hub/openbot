@@ -14,7 +14,7 @@ import {
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { Deferred, Effect, Option, Schema } from "effect";
-import { agentLaunchPath, isExecutable, isWindowsRunnable, windowsPathExtensions } from "./cli";
+import { agentLaunchPath, isExecutable, isWindowsRunnable, windowsLaunchPath, windowsPathExtensions } from "./cli";
 import { withDockerInit } from "./docker-init";
 import { causeHelpers } from "./effect-boundary";
 import { isMissingFileError } from "./file-errors";
@@ -198,8 +198,8 @@ export const usableMcpServer = Effect.fnUntraced(function* (
     if ("error" in resolved) return { config, error: resolved.error, reason: "unusable" };
     return { config, command: "", args: [], workingDirectory: "", path: null, ...resolved };
   }
-  const configured = mcpEnvironment(config).PATH;
-  const path = appendToolRuntimes(configured ?? (yield* agentLaunchPath()), tools.binDirectories);
+  const environment = mcpEnvironment(config);
+  const path = appendToolRuntimes(environment.PATH ?? (yield* defaultMcpPath(environment)), tools.binDirectories);
   const catalog = tools.catalogCommand?.(config) ?? null;
   if (catalog !== null && catalog !== "pending")
     return {
@@ -237,6 +237,12 @@ export const usableMcpServer = Effect.fnUntraced(function* (
     authorization: null,
     proxied: false,
   };
+});
+
+const defaultMcpPath = Effect.fn("McpShape.defaultPath")(function* (environment: Record<string, string>) {
+  if (process.platform !== "win32") return yield* agentLaunchPath();
+  const setsOwnPath = Object.keys(environment).some((name) => name.toUpperCase() === "PATH");
+  return setsOwnPath ? null : yield* windowsLaunchPath();
 });
 
 function currentManagedCommand(command: string, tools: McpToolRuntimes): string | null {
