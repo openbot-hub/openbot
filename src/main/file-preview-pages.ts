@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { extname, join, relative, sep } from "node:path";
-import { chatVisualStandaloneUrl, isChatVisualMimeType, PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
-import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
+import { chatVisualStandaloneUrl, isChatVisualMimeType } from "@openbot/contracts/chat-visual";
+import { ATTACHMENT_LIMITS, PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import { isFilePreviewPageUrl } from "@openbot/contracts/ipc";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { isPathInside } from "../backend/path-containment";

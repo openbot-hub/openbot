@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { join } from "node:path";
-import { PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
 import { GODOT_PROJECT_FILE, isGameStudioProfile, WEB_GAME_FILE } from "@openbot/contracts/game-studio";
+import { PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import type { AgentSummary } from "@openbot/contracts/ipc";
 import { redactText } from "@openbot/logging";
 import { Effect, Result, Schema } from "effect";

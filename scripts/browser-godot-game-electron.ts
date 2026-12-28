@@ -5,13 +5,14 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { CHAT_VISUAL_PAGE_LIMIT, PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
+import { CHAT_VISUAL_PAGE_LIMIT } from "@openbot/contracts/chat-visual";
 import {
   GAME_STUDIO_PROFILE,
   type GameEngineStatus,
   IDLE_GAME_ENGINE,
   WEB_GAME_FILE,
 } from "@openbot/contracts/game-studio";
+import { PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import { translateFor } from "@openbot/i18n";
 import { redactText } from "@openbot/logging";
 import { Effect } from "effect";

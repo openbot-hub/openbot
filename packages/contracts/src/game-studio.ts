@@ -1,5 +1,5 @@
 import { type AppLanguage, isAppLanguage } from "./app-language";
-import { PAGE_FILE_LIMIT } from "./chat-visual";
+import { PAGE_FILE_LIMIT } from "./input-limits";
 import { integerInRange, isBoundedString, isIdentifier } from "./ipc-bounded-values";
 import { isDynamicRecord, isOneOf } from "./runtime-values";
 

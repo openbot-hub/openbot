@@ -1,5 +1,6 @@
-import { chatVisualReply, isChatVisualMimeType, PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
+import { chatVisualReply, isChatVisualMimeType } from "@openbot/contracts/chat-visual";
 import { browserGamePage, STUDIO_IDEAS_FILE, WEB_GAME_FILE } from "@openbot/contracts/game-studio";
+import { PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import type { AttachmentSummary, OpenBotDesktopApi, WorkspaceDirectoryEntry } from "@openbot/contracts/ipc";
 import type { AgentMessage } from "@openbot/ui/data";
 import { z } from "zod";

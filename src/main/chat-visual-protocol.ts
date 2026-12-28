@@ -7,9 +7,9 @@ import {
   type ChatVisualDocumentOptions,
   chatVisualAppTheme,
   chatVisualDocument,
-  PAGE_FILE_LIMIT,
   withoutResourceHints,
 } from "@openbot/contracts/chat-visual";
+import { PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import { isTrustedRendererUrl } from "./trusted-renderer";
 
 const DOCUMENT_MIME_TYPES = new Set(["text/html", "application/xhtml+xml", "image/svg+xml"]);
