@@ -768,6 +768,12 @@ rule already limits `delivery_mode foreground`. Element actions also reach cover
 windows. The rule is short because `check:agent-context` holds the instruction bytes at their
 baseline.
 
+The driver's `launch_app` starts any program with arguments, also a terminal app with a command in it
+(#8880). Nothing closes that window: a server keeps running in it, and a short command can leave an
+interactive prompt. So the agent instructions say to run commands and servers with the shell tool, and to
+open a terminal app only when the user asks for one. OpenBot does not refuse the launch, because the user
+can ask for a terminal window.
+
 On Windows, the driver sends a foreground click and then checks which window is in front. It accepts
 the target, or a window that Windows links to the target as its owner. A dropdown or a dialog with no
 such link gives `foreground_unavailable: ... was not foreground after the click`, although the click
