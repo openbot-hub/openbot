@@ -929,9 +929,9 @@ const PHONE_PLACES: readonly FilteredPlaceEntry[] = [
   {
     title: "Shortcuts",
     place:
-      "Only on the iPhone app with iOS 26 or later: Settings > Shortcuts, then tap the agent picture at the top (or None) to choose the agent that the shortcuts use. On an older iOS and on Android, the phone app has no Shortcuts row.",
+      "Only on the iPhone app with iOS 26 or later, in the personal settings, not in Server settings: open the server menu (Open servers) and tap the user's name at the bottom to open Settings, then Widgets and shortcuts > Shortcuts. When Settings has no Widgets and shortcuts row, Shortcuts is directly in Settings. Then tap the agent picture at the top (or None) to choose the agent that the shortcuts use. On an older iOS and on Android, the phone app has no Shortcuts row.",
     about:
-      "The OpenBot actions of the Apple Shortcuts app, Siri and the Action Button: Send Message sends a message without opening the app, Talk to Agent starts a voice conversation, and Open Agent opens the chat. They use the agent chosen in Settings > Shortcuts, and so does the Ask your agent widget. iPhone can show these names in the language of the phone.",
+      "The OpenBot actions of the Apple Shortcuts app, Siri and the Action Button: Send Message sends a message without opening the app, Talk to Agent starts a voice conversation, and Open Agent opens the chat. They use the agent chosen in the Shortcuts row, and so does the Ask your agent widget. iPhone can show these names in the language of the phone.",
     words: "shortcut shortcuts siri",
   },
   {
