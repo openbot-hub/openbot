@@ -97,6 +97,7 @@ export interface ScrollStoreDeps {
   sticky: ScrollStickyState;
   drawLatestFirst: () => boolean;
   keepsLoadedRows: () => boolean;
+  covered: () => boolean;
 }
 
 const ROW_ARRIVALS_SLACK = 200;
@@ -455,6 +456,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
   createEffect(
     () =>
       deps.props.loaded &&
+      !deps.covered() &&
       (timelineMessages().length === 0 || atHistoryBoundary()) &&
       deps.props.hasOlder &&
       !deps.props.loadingOlder &&

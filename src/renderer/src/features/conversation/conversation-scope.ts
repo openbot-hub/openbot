@@ -1207,6 +1207,7 @@ export function createConversationViewScope(props: ConversationProps) {
     questionTurnId: () => answeredPrompt.untilRecorded()?.turnId,
     drawLatestFirst: () => !chatSearchOpen(),
     keepsLoadedRows: () => composer.replyTarget() !== undefined || paneShown("transcript"),
+    covered: sideThreadOpen,
     markingRead,
     setMarkingRead,
     setComposerError: setScopedComposerError,
