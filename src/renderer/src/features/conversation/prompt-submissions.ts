@@ -8,7 +8,7 @@ export interface PromptSubmission {
   failure: unknown;
 }
 
-export function createPromptSubmissions() {
+export function createPromptSubmissions(track: (key: string, send: () => Promise<boolean>) => Promise<boolean>) {
   const submissions = new Map<string, PromptSubmission>();
   return {
     promptSubmissionOf: (key: string) => submissions.get(key),
@@ -36,7 +36,7 @@ export function createPromptSubmissions() {
       };
       async function deliver() {
         try {
-          return await send(answers, observed ?? options);
+          return await track(key, () => send(answers, observed ?? options));
         } finally {
           submissions.delete(key);
         }

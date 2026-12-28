@@ -26,6 +26,7 @@ export type SidebarOpenQuestion = Extract<SidebarOpenRequest, { kind: "question"
 export type SidebarOpenApproval = Extract<SidebarOpenRequest, { kind: "approval" }>;
 
 export interface OpenAnswerDraft {
+  submit?: (send: () => Promise<boolean>) => Promise<boolean>;
   value: Record<string, string> | undefined;
   keep: (typed: Record<string, string> | undefined) => void;
 }

@@ -1721,6 +1721,31 @@ export function createConversationViewScope(props: ConversationProps) {
     typedPromptAnswersKey(props.server?.id ?? "local", conversationOwnerId(props) ?? "", promptKey);
   const typedPromptAnswersOf = (promptKey: string | null) =>
     promptKey === null ? undefined : controller.typedPromptAnswers[openChatAnswersKey(promptKey)];
+  createEffect(
+    () => {
+      const target = currentConversationTarget(props);
+      if (!target || !Object.keys(controller.typedPromptAnswers).length) return;
+      const threadKey = threadComposer.openDraftKey();
+      const messages = threadKey ? props.threads?.conversation?.messages : props.messages;
+      if (!messages || (threadKey ? threadQueue.editsDraft(threadKey) : currentEditingDeliveryId())) return;
+      const closed = controller.closedPromptDrafts(target.serverId, target.agentId, messages);
+      if (closed.length) return { closed, threadKey, draftKey: threadKey ?? composerDraftKey(target) };
+    },
+    (recovery) => {
+      if (!recovery) return;
+      const { closed, threadKey, draftKey } = recovery;
+      const update = threadKey && !channel ? controller.setThreadDrafts : setDrafts;
+      for (const { key, text } of closed) {
+        if (!controller.typedPromptAnswers[key]) continue;
+        controller.keepTypedPromptAnswers(key, undefined);
+        update((current) => ({
+          ...current,
+          [draftKey]: appendDraftText(current[draftKey] ?? EMPTY_DRAFT, text),
+        }));
+        if (!threadKey) setDraftHeldPromptKey(openPromptKey());
+      }
+    },
+  );
   const confirmingActions = new Map<string, { key: string; actionId: string }>();
   const keepConfirmingAction = (actionId: string | undefined) => {
     const key = openPromptKey();

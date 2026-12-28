@@ -61,6 +61,7 @@ import type { SideQuestionState } from "./stores/side-question-store";
 import type { ThreadImport } from "./stores/thread-composer-actions";
 import { createVoiceSessions } from "./stores/voice-session-store";
 import type { KeptVoiceRecordings, VoiceCloudStream } from "./stores/voice-store";
+import { createTypedPromptAnswers } from "./unsent-prompt-drafts";
 import { type VoiceStop, voiceStopText } from "./voice-status";
 
 export interface FeedbackFix {
@@ -135,7 +136,6 @@ interface ConversationResources {
   >;
 }
 
-const TYPED_PROMPT_ANSWERS_LIMIT = 50;
 const LEFT_RECORDING_TOAST_ID = "dictation-left-chat";
 
 function hasDraftContent(draft: Pick<ComposerDraft, "text" | "attachments">): boolean {
@@ -190,16 +190,9 @@ export function createStableConversationState(
   );
   const pendingSends = createPendingSendStore(persistDrafts ? "restore" : "window");
   const attachmentUploads = createAttachmentUploadStore();
-  const promptSubmissions = createPromptSubmissions();
+  const promptDrafts = createTypedPromptAnswers();
+  const promptSubmissions = createPromptSubmissions(promptDrafts.trackPromptAnswer);
   const [promptSuggestions, setPromptSuggestions] = createStore<Record<string, PromptSuggestion>>({});
-  const [typedPromptAnswers, setTypedPromptAnswers] = createStore<Record<string, Record<string, string>>>({});
-  const [unsentPromptAnswers, setUnsentPromptAnswers] = createSignal<ReadonlySet<string>>(new Set());
-  function settleTypedPromptAnswers(settled: (answersKey: string) => boolean): void {
-    setUnsentPromptAnswers((unsent) => {
-      const waiting = [...unsent].filter((key) => !settled(key));
-      return waiting.length === unsent.size ? unsent : new Set(waiting);
-    });
-  }
   const restoredAttachmentDraftKeys = restoredAttachmentKeys(storedDrafts?.agents);
   const [conversationErrors, setConversationErrors] = createSignal<Record<string, string>>({});
   const [conversationErrorRuns, setConversationErrorRuns] = createSignal<
@@ -372,7 +365,8 @@ export function createStableConversationState(
   };
   reportUnsavedWork("conversation", () => {
     keptVoiceRecordingsVersion();
-    const unsaved = keptVoiceRecordings.entries.size > 0 || unsentPromptAnswers().size > 0 || hasUnsavedDraft();
+    const unsaved =
+      keptVoiceRecordings.entries.size > 0 || promptDrafts.unsentPromptAnswers().size > 0 || hasUnsavedDraft();
     return [...(unsaved ? (["draft"] as const) : []), ...(voicePhase() === "idle" ? [] : (["voice"] as const))];
   });
   createEffect(conversationErrors, (errors) => {
@@ -493,31 +487,7 @@ export function createStableConversationState(
       });
     },
     ...promptSubmissions,
-    typedPromptAnswers,
-    keepTypedPromptAnswers(key: string, answers: Record<string, string> | undefined) {
-      setTypedPromptAnswers((kept) => {
-        if (!answers) {
-          delete kept[key];
-          return;
-        }
-        kept[key] = answers;
-        for (const oldest of Object.keys(kept).slice(0, -TYPED_PROMPT_ANSWERS_LIMIT)) delete kept[oldest];
-      });
-      setUnsentPromptAnswers((unsent) => {
-        if (unsent.has(key) === (answers !== undefined)) return unsent;
-        const next = new Set(unsent);
-        if (answers) next.add(key);
-        else next.delete(key);
-        return next;
-      });
-    },
-    settleTypedPromptAnswers,
-    clearTypedPromptAnswers() {
-      setTypedPromptAnswers((kept) => {
-        for (const key of Object.keys(kept)) delete kept[key];
-      });
-      settleTypedPromptAnswers(() => true);
-    },
+    ...promptDrafts,
     appendChannelText(target: { serverId: string; channelId: string }, text: string) {
       const key = composerDraftKey({ serverId: target.serverId, agentId: target.channelId });
       setChannelDrafts((current) => ({ ...current, [key]: appendDraftText(current[key] ?? EMPTY_DRAFT, text) }));
