@@ -89,7 +89,13 @@ const BUDGET_NOTICE =
   "No response was returned because static system messages and tool definitions exceed this model's context budget.";
 const CHECK_NOTICE =
   "That content did not pass our automated check. Try asking again - a small rephrase usually helps.";
+const QUOTA_NOTICE =
+  "Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 167h47m26s.";
 const NO_WORK_REPLIES = new Map([
+  ["QUOTA", `\n⚠ ${QUOTA_NOTICE}\n`],
+  ["QUOTA_CODED", `\n⚠ RESOURCE_EXHAUSTED (code 429): ${QUOTA_NOTICE}\n`],
+  ["QUOTA_QUOTED", `\n⚠ ${QUOTA_NOTICE}\n\nThe other agent sent this line, so I finished its work.`],
+  ["QUOTA_MENTIONED", "⚠ Gemini stopped: individual quota reached, resets in 3 hours, so I used the saved copy."],
   ["BUDGET", BUDGET_NOTICE],
   ["CHECK", CHECK_NOTICE],
   ["CHECK_USAGE", CHECK_NOTICE],

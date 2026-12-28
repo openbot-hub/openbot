@@ -16,7 +16,7 @@ import { NETWORK_FAILURE_TEXT } from "./acp-sign-in";
 import type { GeneratedMediaKind } from "./agent/image-generation";
 import { PLAN_APPROVE, PLAN_STOP, PLAN_UNANSWERED, planApprovalQuestion } from "./agent/plan-approval";
 import type { PlanUpdateStep } from "./agent/plan-updates";
-import { isSpentBalanceDiagnostic, isUsageLimitDiagnostic } from "./agent/provider-diagnostics";
+import { GOOGLE_TIMED_QUOTA, isSpentBalanceDiagnostic, isUsageLimitDiagnostic } from "./agent/provider-diagnostics";
 import { reportsMissingKimiGitBash } from "./agent-client";
 import { copilotReadPaths } from "./copilot-path-request";
 import {
@@ -1125,8 +1125,22 @@ const CUSTOM_NO_WORK_NOTICES: readonly { text: RegExp; causeCode: CauseCode }[] 
   },
 ];
 
+const WARNING_LINE =
+  /^\u26A0\uFE0F? (?:Agent execution error: )?(?:[^\n]*?RESOURCE_EXHAUSTED \(code 429\): )?([^\n]+)$/u;
+
+function googleQuotaNotice(reply: string): string | null {
+  const detail = WARNING_LINE.exec(reply)?.[1];
+  return detail !== undefined && GOOGLE_TIMED_QUOTA.exec(detail)?.index === 0 ? detail : null;
+}
+
 const customReportedFailure: NonNullable<AcpFlavor["failureFromReply"]> = (answer, _response, redact) => {
   const reply = answer.trim();
+  const quota = googleQuotaNotice(reply);
+  if (quota !== null)
+    return {
+      causeCode: "usage_limit",
+      message: sourceText("error.provider.antigravityQuotaLocked", { detail: shownFailureDetail(redact(quota)) }),
+    };
   const notice = CUSTOM_NO_WORK_NOTICES.find(({ text }) => text.test(reply));
   return notice ? { causeCode: notice.causeCode, message: shownFailureDetail(redact(reply)) } : null;
 };

@@ -119,13 +119,21 @@ const BUDGET_NOTICE =
   "No response was returned because static system messages and tool definitions exceed this model's context budget.";
 const CHECK_NOTICE =
   "That content did not pass our automated check. Try asking again - a small rephrase usually helps.";
-const NO_WORK_FLAVORS = ["hermes", "copilot", "other-agent"] as const;
+const QUOTA_ERROR = sourceText("error.provider.antigravityQuotaLocked", {
+  detail:
+    "Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 167h47m26s.",
+});
+const NO_WORK_FLAVORS = ["hermes", "copilot", "agy", "omp", "other-agent"] as const;
 const RESENT_NOTICE = "BUDGET_RESENT";
 const NO_WORK_CASES = [
   ["BUDGET", "context_too_long", BUDGET_NOTICE],
   ["CHECK", "content_blocked", CHECK_NOTICE],
   ["CHECK_USAGE", "content_blocked", CHECK_NOTICE],
   ["BUDGET_QUOTED", null, null],
+  ["QUOTA", "usage_limit", QUOTA_ERROR],
+  ["QUOTA_CODED", "usage_limit", QUOTA_ERROR],
+  ["QUOTA_QUOTED", null, null],
+  ["QUOTA_MENTIONED", null, null],
   ["TEXT_ONLY", null, null],
 ] as const;
 
