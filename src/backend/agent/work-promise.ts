@@ -50,9 +50,11 @@ const ES_INFINITIVE = `${oneOf(ES_VERBS)}(?:l[oae]s?)?`;
 const MONTHS =
   "january|february|march|april|may|june|july|august|september|october|november|december|janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|enero|febrero|marzo|mayo|junio|julio|septiembre|octubre|noviembre|diciembre";
 const WEEKDAYS =
-  "(?:mon|tues|wednes|thurs|fri|satur|sun)days?|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo|lunes|martes|mi[ée]rcoles|jueves|viernes";
+  "(?:mon|tues|wednes|thurs|fri|satur|sun)day(?:s|['’]s)?|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo|lunes|martes|mi[ée]rcoles|jueves|viernes";
+const TIME_UNITS =
+  "(?:minute|hour|day|week|month|year|minuto|hora|dia|día|semana|ano|año)s?|m[eê]s|meses|daily|regularly|diariamente|semanalmente";
 const APPROVAL = String.raw`approv\p{L}*|confirm\p{L}*|permission|go-ahead|aprova\p{L}*|autoriz\p{L}*|permiss\p{L}*|aproba\p{L}*|aprueb\p{L}*|permiso`;
-const ALWAYS_NOT_NOW = `${MONTHS}|${WEEKDAYS}|${APPROVAL}`;
+const ALWAYS_NOT_NOW = `${MONTHS}|${WEEKDAYS}|${TIME_UNITS}|${APPROVAL}`;
 
 const LANGUAGES: readonly PromiseWording[] = [
   {
@@ -63,7 +65,7 @@ const LANGUAGES: readonly PromiseWording[] = [
     requestedObject:
       /\s+(?:that\s+|which\s+)?you(?:['’]ve|\s+have)?\s+(?:sent|gave|shared|attached|asked|described|requested|wanted|need|want|provided)(?!\p{L})(?:\s+(?:me|for))?/giu,
     notNow: word(
-      String.raw`${ALWAYS_NOT_NOW}|and(?!\s+(?:then\s+)?(?:${EN_WORK}|(?:report|note|keep|suggest|let\s+you|tell\s+you)(?!\p{L})))|or|if|when|once|after|unless|until|whenever|as\s+soon|before|upon|provided|pending|subject\s+to|later|tomorrow|today|tonight|overnight|morning|afternoon|evening|night|noon|midnight|weekend|end\s+of|within|during|while|soon|shortly|eventually|sometime|always|only|as\s+long\s+as|assuming|in\s+case|except|next\s+(?!i['’\s]|${EN_WORK})\p{L}+|from\s+now|going\s+forward|(?:in\s+)?(?:the\s+)?future|every\s+(?:day|week|month|time)|each\s+(?:day|week|time)|in\s+an?\s+\p{L}+|instead|is|are|was|were|be|been|has|had|does|did|\p{L}+n['’]t|cannot|can|could|should|would|no|not|never|nothing|none|works?|worked|fail\p{L}*|br[eo]k\p{L}*|down|missing|needs?|needed|already|found|crash\p{L}*|passed|finished|expired|returns?|causes?|loses?`,
+      String.raw`${ALWAYS_NOT_NOW}|and(?!\s+(?:then\s+)?(?:${EN_WORK}|(?:report|note|keep|suggest|let\s+you|tell\s+you)(?!\p{L})))|or|if|when|once|after|unless|until|whenever|as\s+soon|before|upon|provided|pending|subject\s+to|later|tomorrow|today|tonight|overnight|morning|afternoon|evening|night|noon|midnight|weekend|end\s+of|within|during|while|soon|shortly|eventually|sometime|always|only|as\s+long\s+as|assuming|in\s+case|except|next\s+(?!i['’\s]|${EN_WORK})\p{L}+|from\s+now|going\s+forward|(?:in\s+)?(?:the\s+)?future|(?:every|each)\s+time|in\s+an?\s+\p{L}+|given|at\s+some\s+point|in\s+due\s+course|at\s+(?:launch|the\s+(?:start|beginning|end|next))|ahead|spring|summer|autumn|winter|your\s+(?:ok|okay|consent|blessing|sign-off|go|word|say)|instead|is|are|was|were|be|been|has|had|does|did|\p{L}+n['’]t|cannot|can|could|should|would|no|not|never|nothing|none|works?|worked|fail\p{L}*|br[eo]k\p{L}*|down|missing|needs?|needed|already|found|crash\p{L}*|passed|finished|expired|returns?|causes?|loses?`,
     ),
   },
   {
@@ -75,7 +77,7 @@ const LANGUAGES: readonly PromiseWording[] = [
     ),
     requestedObject: /\s+que\s+(?:você|vc|voce)\s+(?:me\s+)?\p{L}+(?!\p{L})/giu,
     notNow: word(
-      String.raw`${ALWAYS_NOT_NOW}|e(?=\s)(?!\s+(?:depois\s+)?${PT_WORK})|ou|que|se|quando|cando|caso|enquanto|assim\s+que|logo\s+que|até|após|depois(?!\s+${PT_WORK})|antes|mediante|hoje|manhã|tarde|noite|madrugada|amanhã|meio-dia|fim|final|logo|em\s+breve|daqui|durante|desde|contanto|supondo|sempre|só|somente|apenas|posteriormente|próxim[ao]|a\s+partir|em\s+diante|tod[ao]s?\s+(?:[oa]s?\s+)?(?:dias?|semanas?|vez)|cada\s+(?:dia|semana|vez)|em\s+vez|é|são|era|está|estão|foi|foram|tem|têm|há|não|nada|nenhuma?|nunca|pode|podem|falh\p{L}*|falta[m]?|precisa[m]?|expir\p{L}*|quebrad[oa]|\p{L}{2,}(?:aram|eram|iram)`,
+      String.raw`${ALWAYS_NOT_NOW}|e(?=\s)(?!\s+(?:depois\s+)?${PT_WORK})|ou|que|se|quando|cando|caso|enquanto|assim\s+que|logo\s+que|até|após|depois(?!\s+${PT_WORK})|antes|mediante|hoje|manhã|tarde|noite|madrugada|amanhã|meio-dia|fim|final|logo|em\s+breve|daqui|durante|desde|contanto|supondo|sempre|só|somente|apenas|posteriormente|próxim[ao]|a\s+partir|em\s+diante|toda\s+vez|ao\s+(?:\p{L}+[aeiô]r|t[ée]rmino|fim|final)|em\s+seguida\s+(?:a|à|ao)|hor[áa]rio|v[ée]spera|findo|primavera|ver[ãa]o|outono|inverno|cada\s+vez|aval|sinal\s+verde|seu\s+ok|conforme|em\s+vez|é|são|era|está|estão|foi|foram|tem|têm|há|não|nada|nenhuma?|nunca|pode|podem|falh\p{L}*|falta[m]?|precisa[m]?|expir\p{L}*|quebrad[oa]|\p{L}{2,}(?:aram|eram|iram)`,
     ),
   },
   {
@@ -87,7 +89,7 @@ const LANGUAGES: readonly PromiseWording[] = [
     ),
     requestedObject: /\s+que\s+(?:me|nos)\s+\p{L}+(?!\p{L})/giu,
     notNow: word(
-      String.raw`${ALWAYS_NOT_NOW}|y(?!\s+(?:luego\s+)?${ES_INFINITIVE}(?!\p{L}))|o|que|si|cuando|en\s+cuanto|apenas|una\s+vez|mientras|hasta|tras|después|luego(?!\s+${ES_INFINITIVE}(?!\p{L}))|antes|previ[oa]|hoy|mañana|tarde|noche|madrugada|mediodía|fin|final|pronto|durante|suponiendo|en\s+caso|siempre|s[oó]lo|solamente|posteriormente|próxim[ao]|a\s+partir|en\s+adelante|desde|tod[ao]s\s+l[oa]s\s+(?:días|semanas|veces)|cada\s+(?:día|semana|vez)|en\s+vez|en\s+lugar|es|son|era|está|están|fue|fueron|tiene|tienen|hay|no|nada|ning[uú]na?|nunca|he|ha|han|puede|pueden|fall\p{L}*|falta[n]?|necesita[n]?|caduc\p{L}*|rot[oa]|\p{L}+(?:ó|aron|ieron)`,
+      String.raw`${ALWAYS_NOT_NOW}|y(?!\s+(?:luego\s+)?${ES_INFINITIVE}(?!\p{L}))|o|que|si|cuando|en\s+cuanto|apenas|una\s+vez|mientras|hasta|tras|después|luego(?!\s+${ES_INFINITIVE}(?!\p{L}))|antes|previ[oa]|hoy|mañana|tarde|noche|madrugada|mediodía|fin|final|pronto|durante|suponiendo|en\s+caso|siempre|s[oó]lo|solamente|posteriormente|próxim[ao]|a\s+partir|en\s+adelante|desde|cada\s+vez|al\s+(?:\p{L}+[aeií]r|t[ée]rmino|cierre)|a\s+las?\s+(?:una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)|horario|v[íi]spera|primavera|verano|otoño|invierno|visto\s+bueno|luz\s+verde|conforme|en\s+vez|en\s+lugar|es|son|era|está|están|fue|fueron|tiene|tienen|hay|no|nada|ning[uú]na?|nunca|he|ha|han|puede|pueden|fall\p{L}*|falta[n]?|necesita[n]?|caduc\p{L}*|rot[oa]|\p{L}+(?:ó|aron|ieron)`,
     ),
   },
 ];

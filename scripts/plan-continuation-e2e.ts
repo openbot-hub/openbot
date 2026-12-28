@@ -1777,6 +1777,9 @@ try {
       [{ steps: [], answer: "I'll publish the image in the morning." }, true],
       [{ steps: [], answer: "Vou usar a opção B para o deploy." }, true],
       [{ steps: [], answer: "Voy a revisar el parser esta tarde." }, true],
+      [{ steps: [], answer: "I'll publish the image in two hours." }, true],
+      [{ steps: [], answer: "Vou publicar a imagem em uma hora." }, true],
+      [{ steps: [], answer: "Voy a publicar la imagen en una hora." }, true],
       [{ steps: [], answer: "I'll fix it. In production the key expired." }, true],
     ];
     const question = await delegate("Asked", [{ steps: [], answer: "I'm fixing the login bug." }], true, {
