@@ -2506,7 +2506,7 @@ const readableAnswer = Effect.fnUntraced(function* (response: Response, requeste
   const page = (response.headers.get("content-type") ?? "").includes("text/html");
   if (!metadata && !page) return response;
   const body = yield* mcpCall(() => response.clone().text());
-  if (isJsonObject(body)) return response;
+  if (isJsonObject(body)) return metadata ? yield* mcpCall(() => withoutNullFields(response)) : response;
   if (metadata) return new Response(null, { status: 404, statusText: "Not Found" });
   if (body.trim() === "") return response;
   return yield* mcpFailure(new Error(sourceText("error.backend.mcpSignInAnswerUnreadable")));
