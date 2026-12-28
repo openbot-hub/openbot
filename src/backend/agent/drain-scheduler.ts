@@ -1663,6 +1663,7 @@ export class DrainScheduler {
               sender: this.#mailbox.senderMember(item.delivery.messageId),
               senderRole: this.#hooks.senderRole(this.#mailbox.senderMember(item.delivery.messageId)?.id),
               closedQuestions: this.#hooks.closedQuestions(item.delivery.id),
+              answeredWorkflowStep: this.#routines.answeredWorkflowStep(item.delivery.id),
               chatGuidance:
                 mainLane && index === openThreadsItem && !item.resumeAfterUsageLimit
                   ? this.#hooks.chatGuidance

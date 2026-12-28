@@ -211,6 +211,37 @@ export interface EndedRoutineRun {
   answer: string | null;
 }
 
+export interface AnsweredWorkflowStep {
+  workflowName: string;
+  task: string;
+  files: readonly { name: string; path: string }[];
+  askedInTurnId: string | null;
+}
+
+const ANSWERED_STEP_WORK_LIMIT = 8000;
+
+function answeredWorkflowStepNote(
+  { workflowName, task, files, askedInTurnId }: AnsweredWorkflowStep,
+  messages: readonly ConversationMessage[],
+  agentNames: ReadonlyMap<string, string>,
+): string {
+  const work = messages
+    .filter(({ author, turnId }) => author === "assistant" && askedInTurnId !== null && turnId === askedInTurnId)
+    .map((message) => renderHandoffMessage(message, agentNames))
+    .join("\n\n");
+  return [
+    `A step of the workflow ${JSON.stringify(workflowName)} waited for the user, and the message below is the user's answer to your card. Continue that step now, and do not ask the same question again.`,
+    "--- task of the step ---",
+    task,
+    ...(files.length > 0 ? ["--- files of the step ---", ...files.map(({ name, path }) => `- ${name}: ${path}`)] : []),
+    ...(work
+      ? ["--- your work in this step before the answer ---", redactSecrets(work).slice(-ANSWERED_STEP_WORK_LIMIT)]
+      : []),
+    "--- end of the step ---",
+    "Your final answer in this turn is the result of the step, and later steps read it: write the full result.",
+  ].join("\n\n");
+}
+
 export interface DeliveryPromptSources {
   agentNames: ReadonlyMap<string, string>;
   snapshot: ConversationSnapshot;
@@ -240,6 +271,7 @@ export interface DeliveryPromptSources {
   sender?: ConversationMessageSender | undefined;
   senderRole?: TeamRole | null;
   closedQuestions?: readonly string[];
+  answeredWorkflowStep?: AnsweredWorkflowStep | null;
   chatGuidance?: ChatGuidance | undefined;
   steerFramedAsUser?: boolean;
   steersQuietTurn?: boolean;
@@ -1232,6 +1264,8 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     text = `${MEET_LINK_NOTE}${CURRENT_MESSAGE_SEPARATOR}${text}`;
   if (delivery.sender.kind === "user" && sources.sharedComputers?.length)
     text = `${userComputerTurnNote(sources.sharedComputers)}\n\n${text}`;
+  if (sources.answeredWorkflowStep)
+    text = `${answeredWorkflowStepNote(sources.answeredWorkflowStep, snapshot.messages, agentNames)}${CURRENT_MESSAGE_SEPARATOR}${text}`;
   if (sources.closedQuestions?.length) text = `${closedQuestionsNote(sources.closedQuestions)}\n\n${text}`;
   if (delivery.sender.kind === "user" && sources.openThreads?.length)
     text = `${openThreadsNote(sources.openThreads)}\n\n${text}`;

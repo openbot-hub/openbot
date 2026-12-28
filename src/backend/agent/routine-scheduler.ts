@@ -67,6 +67,7 @@ import {
   withDatabaseTransaction,
 } from "./conversation-runtime";
 import {
+  type AnsweredWorkflowStep,
   type EndedRoutineRun,
   failedRunReason,
   routineStatusForDelivery,
@@ -518,6 +519,20 @@ export class RoutineScheduler implements RoutineDueSource {
   continueWorkflowStep(stepId: string, deliveryId: string): boolean {
     const current = this.#workflowRuns.step(stepId)?.deliveryId;
     return current ? this.#workflowRuns.replaceDelivery(stepId, current, deliveryId) : false;
+  }
+
+  answeredWorkflowStep(deliveryId: string): AnsweredWorkflowStep | null {
+    const answer = this.#mailbox.getDelivery(deliveryId)?.delivery;
+    if (answer?.sender.kind !== "user" || this.#mailbox.taskIdForDelivery(deliveryId) !== null) return null;
+    const step = this.#workflowRuns.runningAgentStep(deliveryId);
+    const asked = step && this.#mailbox.deliveryForKey(`workflow-step:${step.id}`);
+    if (asked?.delivery.sender.kind !== "routine") return null;
+    return {
+      workflowName: asked.delivery.sender.routineName,
+      task: asked.delivery.text,
+      files: asked.managedAttachments.map(({ name, path }) => ({ name, path })),
+      askedInTurnId: asked.delivery.turnId,
+    };
   }
 
   idleWorkflowStepOfTurn(turnId: string): string | null {

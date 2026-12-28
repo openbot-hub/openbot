@@ -2529,8 +2529,10 @@ A workflow agent step waits while a card of it is open (`AttentionRegistry.workf
 The card leaves its turn at the same limits, so the chat of the agent stays free, but the step stays
 `running` after the turn ends and the run does not go on. The agent does not get permission to assume an
 answer. The answer goes to the chat as a message, and `RoutineScheduler.continueWorkflowStep` makes its
-delivery the delivery of the step, so the reply to it is the result of the step. **Skip** does the same with
-a line that says that the user skipped the question. A step with two open cards waits for both. When a card
+delivery the delivery of the step, so the reply to it is the result of the step. A step in the main chat runs
+in a session of its own, so the answer reaches a session that does not know the step. The prompt of the answer
+therefore has the task, the files and the earlier work of the step (`answeredWorkflowStepNote`); the chat shows
+only the answer. **Skip** sends a line that says that the user skipped the question. A step with two open cards waits for both. When a card
 closes with no answer (the user writes in the chat, the context is cleared, or OpenBot restarts), the step
 fails with `error.workflow.questionClosed`, so the text of an agent that still waits does not go to the next
 step. `BootRecovery` finds these steps after a restart. A question of another step or chat does not close the

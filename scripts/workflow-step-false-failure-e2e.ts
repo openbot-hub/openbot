@@ -112,6 +112,7 @@ const readTool = (threadId, turnId, tool, args) => {
   waiting.set(id, { threadId, turnId, reasons: [], givesAnswer: false });
   write({ id, method: "item/tool/call", params: { threadId, turnId, callId: id, namespace: "openbot", tool: "tool_call", arguments: { name: "openbot." + tool, arguments: args } } });
 };
+const cardReply = (text) => text.includes("--- task of the step ---") && text.includes(${JSON.stringify(CARD_MARK)}) ? ${JSON.stringify(CARD_ANSWER_REPLY)} : "What does this answer?";
 const askWithCard = (threadId, turnId) => {
   const id = "card-" + turnId;
   waiting.set(id, { threadId, turnId, reasons: [], givesAnswer: false, reply: ${JSON.stringify(CARD_WAIT_REPLY)} });
@@ -149,9 +150,9 @@ const answer = (message) => {
         .sort((left, right) => right.at - left.at)[0];
       if (text.includes(${JSON.stringify(CARD_MARK)})) {
         if (newest.mark === ${JSON.stringify(CARD_MARK)}) return askWithCard(params.threadId, turnId);
-        return finish(params.threadId, turnId, newest.mark.startsWith("> ") ? ${JSON.stringify(CARD_ANSWER_REPLY)} : "Done.");
+        return finish(params.threadId, turnId, newest.mark.startsWith("> ") ? cardReply(text) : "Done.");
       }
-      if (text.includes("> " + ${JSON.stringify(CARD_TITLE)})) return finish(params.threadId, turnId, ${JSON.stringify(CARD_ANSWER_REPLY)});
+      if (text.includes("> " + ${JSON.stringify(CARD_TITLE)})) return finish(params.threadId, turnId, cardReply(text));
       const read = [...text.matchAll(/READ-TOOL (\\S+) (\\{.*?\\})/g)].at(-1);
       if (read) return readTool(params.threadId, turnId, read[1], JSON.parse(read[2]));
       if (text.includes(${JSON.stringify(LIMIT_MARK)})) return reachLimit(params.threadId, turnId);
