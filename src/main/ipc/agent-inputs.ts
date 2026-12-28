@@ -1,11 +1,12 @@
-import { CHAT_VISUAL_PAGE_LIMIT } from "@openbot/contracts/chat-visual";
-import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { ATTACHMENT_LIMITS, INPUT_LIMITS, PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import {
   type AcknowledgeFailedTurnInput,
   type AgentIpcRequest,
   type AgentMemoryArchiveInput,
   type AgentMemorySelectionChange,
   type AgentTaskInput,
+  type ArchiveAgentTasksInput,
+  agentBackupModelFields,
   agentThreadTitle,
   type BranchAgentTaskInput,
   type CancelAgentWaitInput,
@@ -17,6 +18,7 @@ import {
   type CreateChannelMemoryInput,
   type CreateChannelRoutineInput,
   type CreateRoutineInput,
+  copyRoutineModel,
   type DeleteAgentMemoryInput,
   type DeleteChannelMemoryInput,
   type DeleteChannelMessageInput,
@@ -30,7 +32,9 @@ import {
   type ImportAttachmentsInput,
   type InterruptTurnInput,
   isAgentAccess,
+  isAgentBackupModelChoice,
   isAgentBackupModels,
+  isAgentCompactionSize,
   isAgentModel,
   isAgentModelChoice,
   isAgentProvider,
@@ -47,6 +51,7 @@ import {
   isReasoningEffort,
   isRoutineEndTime,
   isRoutineSchedule,
+  isSetThreadModelInput,
   isSpeechVoice,
   type ListArchivedAgentTasksInput,
   type ListChannelRoutineRunsInput,
@@ -87,6 +92,7 @@ import {
   type SetChannelImageInput,
   type SetMessagePinnedInput,
   type SetMessageReactionInput,
+  type SetThreadModelInput,
   type SidebarLayoutAction,
   SPREADSHEET_CELL_LIMITS,
   SPREADSHEET_PREVIEW_LIMITS,
@@ -98,8 +104,6 @@ import {
   type StartAgentTaskInput,
   type SteerQueuedMessageInput,
   type StopRoutineRunInput,
-  type TestChannelRoutineInput,
-  type TestRoutineInput,
   type UpdateAgentInput,
   type UpdateAgentMemoryInput,
   type UpdateChannelMemoryInput,
@@ -110,6 +114,8 @@ import {
 } from "@openbot/contracts/ipc";
 import { isBoolean, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import { AGENT_ACTIVE_QUEUES_LIMIT } from "@openbot/contracts/team-protocol/agent-active-queues-v1";
+import { agentFirstRequest } from "@openbot/contracts/team-protocol/agent-first-request-v1";
+import { AGENT_THREADS_ARCHIVE_LIMIT } from "@openbot/contracts/team-protocol/agent-threads-archive-v1";
 import { approvalAnswerScope } from "@openbot/contracts/team-protocol/approval-request-scope-v1";
 import { decodeQueueEditRequest } from "@openbot/contracts/team-protocol/queue-edit-v1";
 import { sourceText } from "@openbot/i18n/source";
@@ -153,7 +159,7 @@ export function parseAttachmentId(value: unknown): string {
 }
 
 export function parsePreviewPageHtml(value: unknown): string {
-  if (typeof value !== "string" || value.length > CHAT_VISUAL_PAGE_LIMIT) throw new Error("Invalid preview page.");
+  if (typeof value !== "string" || value.length > PAGE_FILE_LIMIT) throw new Error("Invalid preview page.");
   return value;
 }
 
@@ -259,6 +265,7 @@ export function parseCreateAgent(value: unknown): CreateAgentInput {
     throw new Error("Invalid setup agent.");
   }
   if (value.quietStart !== undefined && value.quietStart !== true) throw new Error("Invalid quiet start.");
+  const firstRequest = agentFirstRequest(value);
   const avatarHue = value.avatarHue;
   if (!isAvatarSeed(value.avatarSeed)) throw new Error("Invalid avatar seed.");
   if (avatarHue !== null && !isAvatarHue(avatarHue)) throw new Error("Invalid avatar hue.");
@@ -277,6 +284,7 @@ export function parseCreateAgent(value: unknown): CreateAgentInput {
     avatarHue,
     ...(avatarColor === undefined ? {} : { avatarColor }),
     initialMessage: requireString(value.initialMessage, "initialMessage", INPUT_LIMITS.messageText),
+    ...firstRequest,
   };
   if (value.provider !== undefined) {
     if (!isAgentProvider(value.provider)) throw new Error("Invalid agent provider.");
@@ -314,21 +322,18 @@ export function parseUpdateAgentMemory(value: unknown): UpdateAgentMemoryInput {
   };
 }
 
-export function parseDeleteAgentMemory(value: unknown): DeleteAgentMemoryInput {
-  if (!isObject(value)) throw new Error("Invalid memory deletion request.");
-  return {
-    agentId: requireString(value.agentId, "agentId", INPUT_LIMITS.identifier),
-    memoryId: requireString(value.memoryId, "memoryId", INPUT_LIMITS.identifier),
+function memoryRefParser(message: string) {
+  return (value: unknown): DeleteAgentMemoryInput & AgentMemoryArchiveInput => {
+    if (!isObject(value)) throw new Error(message);
+    return {
+      agentId: requireString(value.agentId, "agentId", INPUT_LIMITS.identifier),
+      memoryId: requireString(value.memoryId, "memoryId", INPUT_LIMITS.identifier),
+    };
   };
 }
 
-export function parseAgentMemoryArchive(value: unknown): AgentMemoryArchiveInput {
-  if (!isObject(value)) throw new Error("Invalid memory archive request.");
-  return {
-    agentId: requireString(value.agentId, "agentId", INPUT_LIMITS.identifier),
-    memoryId: requireString(value.memoryId, "memoryId", INPUT_LIMITS.identifier),
-  };
-}
+export const parseDeleteAgentMemory = memoryRefParser("Invalid memory deletion request.");
+export const parseAgentMemoryArchive = memoryRefParser("Invalid memory archive request.");
 
 export function parseCreateRoutine(value: unknown): CreateRoutineInput {
   return routineCreation(value, false);
@@ -418,7 +423,7 @@ function optionalRunPlace(value: unknown): { runIn?: RoutineRunPlace } {
   return { runIn: value };
 }
 
-export function parseDeleteRoutine(value: unknown): DeleteRoutineInput {
+export function parseRoutineTarget(value: unknown): DeleteRoutineInput {
   if (!isObject(value)) throw new Error("Invalid routine deletion request.");
   return {
     agentId: requireString(value.agentId, "agentId", INPUT_LIMITS.identifier),
@@ -428,11 +433,7 @@ export function parseDeleteRoutine(value: unknown): DeleteRoutineInput {
 
 export function parseStopRoutineRun(value: unknown): StopRoutineRunInput {
   if (!isObject(value)) throw new Error("Invalid routine run request.");
-  return { ...parseDeleteRoutine(value), runId: requireString(value.runId, "runId", INPUT_LIMITS.identifier) };
-}
-
-export function parseTestRoutine(value: unknown): TestRoutineInput {
-  return parseDeleteRoutine(value);
+  return { ...parseRoutineTarget(value), runId: requireString(value.runId, "runId", INPUT_LIMITS.identifier) };
 }
 
 export function parseRoutineCalendar(value: unknown): RoutineCalendarInput {
@@ -447,7 +448,7 @@ export function parseRoutineCalendar(value: unknown): RoutineCalendarInput {
 }
 
 export function parseListRoutineRuns(value: unknown): ListRoutineRunsInput {
-  const input = parseDeleteRoutine(value);
+  const input = parseRoutineTarget(value);
   if (!isObject(value)) throw new Error("Invalid routine history request.");
   const limit = value.limit ?? 50;
   if (!isNumber(limit) || !Number.isInteger(limit) || limit < 1 || limit > INPUT_LIMITS.routineRunsPage) {
@@ -521,7 +522,7 @@ export function parseUpdateChannelRoutine(value: unknown): UpdateChannelRoutineI
   return parsed;
 }
 
-export function parseDeleteChannelRoutine(value: unknown): DeleteChannelRoutineInput {
+export function parseChannelRoutineTarget(value: unknown): DeleteChannelRoutineInput {
   if (!isObject(value)) throw new Error("Invalid routine deletion request.");
   return {
     channelId: requireString(value.channelId, "channelId", INPUT_LIMITS.identifier),
@@ -529,12 +530,8 @@ export function parseDeleteChannelRoutine(value: unknown): DeleteChannelRoutineI
   };
 }
 
-export function parseTestChannelRoutine(value: unknown): TestChannelRoutineInput {
-  return parseDeleteChannelRoutine(value);
-}
-
 export function parseListChannelRoutineRuns(value: unknown): ListChannelRoutineRunsInput {
-  const input = parseDeleteChannelRoutine(value);
+  const input = parseChannelRoutineTarget(value);
   if (!isObject(value)) throw new Error("Invalid routine history request.");
   const limit = value.limit ?? 50;
   if (!isNumber(limit) || !Number.isInteger(limit) || limit < 1 || limit > INPUT_LIMITS.routineRunsPage) {
@@ -545,21 +542,20 @@ export function parseListChannelRoutineRuns(value: unknown): ListChannelRoutineR
 
 export function parseReadConversationPage(value: unknown): ReadConversationPageInput {
   if (!isObject(value)) throw new Error("Invalid conversation page request.");
-  const agentId = requireString(value.agentId, "agentId", INPUT_LIMITS.identifier);
-  const anchor = parsePageAnchor(value.anchor);
   return {
-    agentId,
-    ...(anchor === undefined ? {} : { anchor }),
+    agentId: requireString(value.agentId, "agentId", INPUT_LIMITS.identifier),
+    anchor: parsePageAnchor(value.anchor),
     ...(value.openingChat === true ? { openingChat: true } : {}),
     limit: parsePageLimit(value.limit),
   };
 }
 
 export function parseOpenMessageLink(value: unknown): OpenMessageLinkInput {
-  if (!isObject(value)) throw new Error("Invalid message link request.");
+  if (!isObject(value) || typeof value.showSource !== "boolean") throw new Error("Invalid message link request.");
   return {
     agentId: requireString(value.agentId, "agentId", INPUT_LIMITS.identifier),
     url: requireString(value.url, "URL", INPUT_LIMITS.browserUrl),
+    showSource: value.showSource,
   };
 }
 
@@ -602,7 +598,7 @@ export function parseSearchConversationFiles(value: unknown): SearchConversation
   };
 }
 
-function parsePageAnchor(value: unknown): ReadConversationPageInput["anchor"] {
+function parsePageAnchor(value: unknown): NonNullable<ReadConversationPageInput["anchor"]> {
   if (value === undefined) return { type: "latest" };
   if (!isObject(value) || !isString(value.type)) throw new Error("Invalid conversation page anchor.");
   if (value.type === "latest") return { type: "latest" };
@@ -626,7 +622,7 @@ export function parseSendMessage(value: unknown): SendMessageInput {
   const attachmentDraftIds = value.attachmentDraftIds ?? [];
   if (
     !Array.isArray(attachmentDraftIds) ||
-    attachmentDraftIds.length > INPUT_LIMITS.attachments ||
+    attachmentDraftIds.length > INPUT_LIMITS.messageAttachments ||
     !attachmentDraftIds.every((item) => isString(item) && item.length <= INPUT_LIMITS.identifier)
   ) {
     throw new Error("Invalid attachment drafts.");
@@ -678,11 +674,23 @@ export function parseStartAgentTask(value: unknown): StartAgentTaskInput {
   const { agentId, text, attachmentDraftIds, clientMessageId } = parseSendMessage(value);
   if (!text.trim() && !attachmentDraftIds?.length)
     throw new Error(sourceText("error.agent.messageOrAttachmentRequired"));
+  const model = isObject(value) ? value.model : undefined;
+  if (model !== undefined && !isAgentBackupModelChoice(model)) throw new Error("Invalid thread model.");
   return {
     agentId,
     text,
     ...(attachmentDraftIds ? { attachmentDraftIds } : {}),
     ...(clientMessageId ? { clientMessageId } : {}),
+    ...(model ? { model: copyRoutineModel(model) } : {}),
+  };
+}
+
+export function parseSetThreadModel(value: unknown): SetThreadModelInput {
+  if (!isSetThreadModelInput(value)) throw new Error("Invalid thread model.");
+  return {
+    agentId: value.agentId,
+    taskId: value.taskId,
+    model: value.model ? copyRoutineModel(value.model) : null,
   };
 }
 
@@ -714,6 +722,15 @@ export function parseListArchivedAgentTasks(value: unknown): ListArchivedAgentTa
   return {
     agentId: requireString(value.agentId, "agentId", INPUT_LIMITS.identifier),
     before: value.before === null ? null : { updatedAt: value.before.updatedAt, threadId: value.before.threadId },
+  };
+}
+
+export function parseArchiveAgentTasks(value: unknown): ArchiveAgentTasksInput {
+  if (!isObject(value) || !Array.isArray(value.taskIds) || value.taskIds.length > AGENT_THREADS_ARCHIVE_LIMIT)
+    throw new Error("Invalid task request.");
+  return {
+    agentId: requireString(value.agentId, "agentId", INPUT_LIMITS.identifier),
+    taskIds: value.taskIds.map((taskId) => requireString(taskId, "taskId", INPUT_LIMITS.identifier)),
   };
 }
 
@@ -887,6 +904,15 @@ export function parseUpdateAgent(value: unknown): UpdateAgentInput {
     if (!isBoolean(value.memory)) throw new Error("Invalid memory value.");
     result.memory = value.memory;
   }
+  if (value.autoContinue !== undefined) {
+    if (!isBoolean(value.autoContinue)) throw new Error("Invalid auto continue value.");
+    result.autoContinue = value.autoContinue;
+  }
+  if (value.compactChatsAt !== undefined) {
+    if (value.compactChatsAt !== null && !isAgentCompactionSize(value.compactChatsAt))
+      throw new Error("Invalid agent compaction size.");
+    result.compactChatsAt = value.compactChatsAt;
+  }
   if (value.quickAcknowledgement !== undefined) {
     if (value.quickAcknowledgement !== null && !isBoolean(value.quickAcknowledgement))
       throw new Error("Invalid quick acknowledgement value.");
@@ -918,15 +944,7 @@ export function parseUpdateAgent(value: unknown): UpdateAgentInput {
   if (value.backupModels !== undefined) {
     if (value.backupModels !== null && !isAgentBackupModels(value.backupModels))
       throw new Error("Invalid backup models.");
-    result.backupModels = value.backupModels && {
-      automatic: value.backupModels.automatic,
-      order: value.backupModels.order.map(({ provider, model, providerAccountId, reasoningEffort }) => ({
-        provider,
-        model,
-        ...(providerAccountId === undefined ? {} : { providerAccountId }),
-        ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
-      })),
-    };
+    result.backupModels = value.backupModels && agentBackupModelFields(value.backupModels);
   }
   if (value.leaveUsageLimit !== undefined) {
     if (!isBoolean(value.leaveUsageLimit)) throw new Error("Invalid usage limit switch.");
@@ -981,8 +999,8 @@ export function parseImportAttachments(value: unknown): ImportAttachmentsInput {
   if (!isObject(value) || !Array.isArray(value.paths) || !Array.isArray(value.data)) {
     throw new Error("Invalid attachment import.");
   }
-  if (value.paths.length + value.data.length > INPUT_LIMITS.attachments) {
-    throw new Error(sourceText("error.attachment.tooMany", { limit: INPUT_LIMITS.attachments }));
+  if (value.paths.length + value.data.length > INPUT_LIMITS.messageAttachments) {
+    throw new Error(sourceText("error.attachment.tooMany", { limit: INPUT_LIMITS.messageAttachments }));
   }
   if (!value.paths.every((path) => isString(path) && path.length > 0 && path.length <= INPUT_LIMITS.path)) {
     throw new Error("Invalid attachment path.");
@@ -1014,8 +1032,8 @@ function decodeAttachmentItems(items: unknown[]): ImportAttachmentsInput["data"]
 
 export function parseAttachmentData(value: unknown): ImportAttachmentsInput["data"] {
   if (!Array.isArray(value)) throw new Error("Invalid attachment data.");
-  if (value.length > INPUT_LIMITS.attachments)
-    throw new Error(sourceText("error.attachment.tooMany", { limit: INPUT_LIMITS.attachments }));
+  if (value.length > INPUT_LIMITS.messageAttachments)
+    throw new Error(sourceText("error.attachment.tooMany", { limit: INPUT_LIMITS.messageAttachments }));
   return decodeAttachmentItems(value);
 }
 
@@ -1031,7 +1049,7 @@ export function parseDownloadAttachments(value: unknown): DownloadAttachmentsInp
     !isObject(value) ||
     !Array.isArray(value.attachments) ||
     value.attachments.length < 3 ||
-    value.attachments.length > INPUT_LIMITS.attachments
+    value.attachments.length > INPUT_LIMITS.messageAttachments
   ) {
     throw new Error("Invalid attachment list.");
   }
@@ -1248,8 +1266,8 @@ export function parseReorderQueue(value: unknown): ReorderQueueInput {
 
 const identifierLimits = {
   "agent IDs": AGENT_ACTIVE_QUEUES_LIMIT,
-  "attachment ids": INPUT_LIMITS.messageRecipients,
-  "attachment drafts": INPUT_LIMITS.messageRecipients,
+  "attachment ids": INPUT_LIMITS.messageAttachments,
+  "attachment drafts": INPUT_LIMITS.messageAttachments,
   "delivery ids": INPUT_LIMITS.queueReorder,
 };
 

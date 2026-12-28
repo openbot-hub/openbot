@@ -4,7 +4,7 @@ import { useState } from "react";
 import { type ColorValue, type StyleProp, StyleSheet, type TextStyle, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle } from "react-native-reanimated";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
-import { useReducedMotion } from "@/shared/lib/motion";
+import { useLoopingMotion } from "@/shared/lib/motion";
 import { isAndroid } from "@/shared/lib/platform";
 import { createRestingClock, useRestingClock } from "@/shared/lib/resting-clock";
 
@@ -33,8 +33,8 @@ export function ThinkingTextGradient({
   textStyle?: StyleProp<TextStyle>;
 }) {
   const [width, setWidth] = useState(0);
-  const reducedMotion = useReducedMotion();
-  const progress = useRestingClock(sweepClock, enabled && !reducedMotion);
+  const loops = useLoopingMotion();
+  const progress = useRestingClock(sweepClock, enabled && loops);
   const bandStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: width * (BAND_START + BAND_TRAVEL * SWEEP_EASING(progress.get())) }],
   }));

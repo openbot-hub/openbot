@@ -92,7 +92,7 @@ export const messages = {
   "settings.chatBackdrop.removeFailed": "Der Fensterhintergrund wurde nicht entfernt.",
   "settings.chatColor.title": "Chatfarbe",
   "settings.chatColor.description":
-    "Färbt die Blasen deiner Nachrichten ein. Personen auf deinen Servern sehen sie auch.",
+    "Färbt die Blasen deiner Nachrichten ein. Personen auf deinen Servern sehen sie auch. Mit „Keine“ können deine Blasen die Farbe des Agenten haben.",
   "settings.chatColor.yours": "Deine Chatfarbe",
   "settings.chatColor.agentLabel": "Chatfarbe von {name}",
   "settings.chatColor.none": "Keine",
@@ -112,7 +112,7 @@ export const messages = {
   "settings.chatColor.blue": "Blau",
   "settings.bubbleStyle.title": "Deine Blasen",
   "settings.bubbleStyle.description":
-    "Im Chat mit einem Agenten haben deine Blasen die Farbe des Agenten. Nur du siehst das.",
+    "Im Chat mit einem Agenten nutzen „Voll“ und „Getönt“ deine Chatfarbe. Steht sie auf „Keine“, nutzen sie die Farbe des Agenten. Nur du siehst diesen Stil.",
   "settings.bubbleStyle.solid": "Voll",
   "settings.bubbleStyle.tint": "Getönt",
   "settings.bubbleStyle.classic": "Klassisch",
@@ -130,6 +130,13 @@ export const messages = {
   "settings.keepAwake.title": "Computer wach halten",
   "settings.keepAwake.description":
     "Routinen laufen pünktlich, solange der Computer am Strom hängt. Der Bildschirm kann sich trotzdem ausschalten.",
+  "settings.keepAwakeOffer.title": "Computer wach halten, solange er am Strom ist?",
+  "settings.keepAwakeOffer.body":
+    "Dein Smartphone und Mitglieder erreichen deine Agenten nur, solange dieser Computer wach ist. Der Bildschirm kann sich weiterhin ausschalten. Im Akkubetrieb oder mit geschlossenem Deckel kann der Computer trotzdem in den Ruhezustand gehen.",
+  "settings.keepAwakeOffer.accept": "Wach halten",
+  "settings.keepAwakeOffer.decline": "Nein, danke",
+  "settings.keepAwakeOffer.accepted":
+    "Dieser Computer bleibt wach, solange er am Strom ist. Du kannst das unter Einstellungen > App-Verhalten ändern.",
   "settings.keepAwakeOnBattery.title": "Auch im Akkubetrieb",
   "settings.keepAwakeOnBattery.description":
     "Den Computer auch im Akkubetrieb wach halten. Der Akku entlädt sich schneller.",
@@ -161,6 +168,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "Verwenden",
   "settings.externalLinks.fallback.title": "{name} konnte nicht geöffnet werden",
   "settings.externalLinks.fallback.description": "Der Link wurde im Standardbrowser geöffnet.",
+  "settings.linkSource.title": "Websites zeigen, dass du von OpenBot kommst",
+  "settings.linkSource.description": "Fügt utm_source=openbot zu Weblinks hinzu, die du aus einem Chat öffnest.",
   "settings.sendShortcut.title": "Tastenkürzel zum Senden",
   "settings.sendShortcut.description": "Wähle die Tasten zum Senden auf diesem Gerät und in diesem Browser.",
   "settings.chatOrder.description":
@@ -179,7 +188,7 @@ export const messages = {
     "Zeigt Reagieren, Antworten und Mehr neben einer Nachricht und die Uhrzeit zwischen den Nachrichten. Ist es aus, stehen alle Aktionen und die Uhrzeit unter jeder Nachricht.",
   "settings.busyMessage.title": "Agenten während der Arbeit steuern",
   "settings.busyMessage.description":
-    "Neue Nachrichten fließen in die aktuelle Arbeit des Agenten ein, nicht in die Warteschlange. Bei Agenten, die das nicht können, warten sie in der Warteschlange.",
+    "Neue Nachrichten fließen in die aktuelle Arbeit des Agenten ein, nicht in die Warteschlange. Bei Agenten, die das nicht können, warten sie in der Warteschlange. Während der Agent an einer Anfrage eines anderen Agenten arbeitet, wartet deine Nachricht in der Warteschlange.",
   "settings.agentDefaults.title": "Standardwerte",
   "settings.agentDefaults.description": "Agenten folgen diesen Standardwerten, außer du änderst sie für einen Agenten.",
   "settings.agentDefaults.value": "Standard: {value}",
@@ -405,13 +414,19 @@ export const messages = {
   "settings.notch.xwayland.title": "Neustart nötig",
   "settings.notch.xwayland.description":
     "Unter Wayland muss OpenBot XWayland verwenden, um die Dynamic Island über anderen Apps zu zeigen. Bis dahin erscheint die Island nicht.",
+  "settings.notch.xwayland.unsupportedTitle": "Auf diesem Desktop nicht sichtbar",
   "settings.notch.xwayland.unsupported":
     "Auf diesem Wayland-Desktop kann die Dynamic Island nicht über anderen Apps erscheinen.",
   "settings.notch.xwayland.restart": "Neu starten",
   "settings.notch.idle.title": "Insel im Ruhezustand anzeigen",
   "settings.notch.idle.description": "OpenBot-Logo und Begrüßung anzeigen, wenn kein Status aktiv ist.",
+  "settings.notch.idle.descriptionNotch":
+    "OpenBot-Logo und Begrüßung anzeigen, wenn kein Status aktiv ist. Auf einem Display mit Aussparung beweg den Zeiger auf die Aussparung, um beides zu sehen.",
   "settings.notch.displays.title": "Auf weiteren Displays anzeigen",
   "settings.notch.displays.description": "Dynamic Island auf angeschlossenen externen Displays anzeigen.",
+  "settings.notch.position.title": "Position",
+  "settings.notch.position.description": "Ziehe die Insel an eine beliebige Stelle auf dem Bildschirm.",
+  "settings.notch.position.reset": "Zurücksetzen",
   "settings.notch.haptics.title": "Haptisches Feedback",
   "settings.notch.haptics.description": "Interaktionen mit Dynamic Island über das Force Touch Trackpad bestätigen.",
   "settings.notch.servers.title": "Server",
@@ -484,9 +499,6 @@ export const messages = {
   "settings.telemetryOff.confirm": "Ausschalten",
   "settings.tab.general.title": "Allgemein",
   "settings.tab.general.description": "Lege fest, wie Chats funktionieren und was OpenBot teilt.",
-  "settings.tab.agents.title": "Agenten",
-  "settings.tab.agents.description":
-    "Lege fest, was die Agenten auf diesem Computer tun dürfen, wenn du es nicht für einen Agenten festlegst.",
   "settings.tab.notifications.title": "Mitteilungen",
   "settings.tab.notifications.description": "Lege fest, wie OpenBot dich benachrichtigt.",
   "settings.tab.voice.title": "Diktat",
@@ -522,8 +534,6 @@ export const messages = {
   "settings.preferences.loadFailed": "Deine Einstellungen konnten nicht geladen werden.",
   "settings.preferences.saveFailed": "Diese Einstellung konnte nicht gespeichert werden. Versuche es erneut.",
   "settings.agentSelect.placeholder": "Agenten auswählen",
-  "settings.agentSelect.empty": "Keine lokalen Agenten",
-  "settings.agentSelect.label": "Installieren für",
   "settings.disconnect.action": "Trennen",
   "settings.disconnect.pending": "Wird getrennt…",
   "settings.mobileConnect.phones.title": "Deine Telefone",
@@ -695,9 +705,9 @@ export const messages = {
     other: "Du zahlst für {count} Tarife. Kündige sie unter „Abrechnung“ und warte, bis ihre bezahlte Zeit endet.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "Dir gehört {count} Server, den andere Personen nutzen. Entferne die anderen Personen oder übergib den Server an einen neuen Eigentümer.",
+    one: "Dir gehört {count} Server, den andere Personen nutzen. Entferne die anderen Personen unter Servereinstellungen > Mitglieder. Wenn dort „Eigentum übertragen“ angezeigt wird, kannst du den Server stattdessen an einen neuen Eigentümer übergeben.",
     other:
-      "Dir gehören {count} Server, die andere Personen nutzen. Entferne die anderen Personen oder übergib die Server an neue Eigentümer.",
+      "Dir gehören {count} Server, die andere Personen nutzen. Entferne bei jedem Server die anderen Personen unter Servereinstellungen > Mitglieder. Wenn dort „Eigentum übertragen“ angezeigt wird, kannst du diesen Server stattdessen an einen neuen Eigentümer übergeben.",
   },
   "settings.profile.deletion.openBilling": "Abrechnung öffnen",
   "settings.profile.deletion.action": "Konto löschen",
@@ -795,7 +805,7 @@ export const messages = {
   "settings.updates.actionFailed": "OpenBot konnte nicht aktualisiert werden.",
   "settings.updates.autoInstall.title": "Updates automatisch installieren",
   "settings.updates.autoInstall.description":
-    "OpenBot startet mit einem heruntergeladenen Update neu, wenn die Agenten inaktiv sind. Die Verbindungen der Servermitglieder werden kurz getrennt.",
+    "OpenBot startet mit einem heruntergeladenen Update neu, wenn du nicht am Computer bist und die Agenten inaktiv sind. OpenBot wartet, solange Text nicht gespeichert ist, und fragt nie nach einem Passwort. Die Verbindungen der Servermitglieder werden kurz getrennt.",
   "settings.updates.idleRestart.title": "OpenBot neu starten",
   "settings.updates.idleRestart.relaunchDescription":
     "OpenBot startet neu, sobald kein Agent arbeitet. Routinen laufen bis dahin weiter.",
@@ -827,9 +837,6 @@ export const messages = {
   "settings.hostedSites.deleting": "Wird gelöscht…",
   "settings.hostedSites.loadFailed": "Die gehosteten Websites konnten nicht geladen werden.",
   "settings.hostedSites.deleteFailed": "Die Website konnte nicht gelöscht werden.",
-  "settings.hostedSites.reloadFailed": "Die gehosteten Websites konnten nicht erneut geladen werden.",
-  "settings.hostedServers.title": "Deine Server",
-  "settings.hostedServers.description": "Jeder Server hat eigene Agenten, Dateien und Routinen.",
   "settings.hostedServers.add": "Server hinzufügen",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU, {memory} GB Arbeitsspeicher, {disk} GB Speicherplatz",
   "settings.hostedServers.creating": "Wird erstellt…",
@@ -923,11 +930,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "Die Sprache, die du sprichst. Dieses Modell kennt nur diese Sprachen und erkennt die Sprache nicht selbst.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet erkennt die gesprochene Sprache selbst. Wenn es die falsche Sprache schreibt, wähle hier deine Sprache. Das Diktat verwendet dann Whisper large-v3 turbo ({size}), und der Text erscheint erst nach dem Stoppen.",
+    "Parakeet erkennt die gesprochene Sprache selbst. Wenn es die falsche Sprache schreibt, wähle hier deine Sprache. Englisch verwendet Parakeet Unified EN ({englishSize}). Chinesisch und Kantonesisch verwenden Qwen3-ASR ({chineseSize}), das die Sprache selbst erkennt. Andere Sprachen verwenden Whisper large-v3 turbo ({size}). Beide zeigen den Text erst nach dem Stoppen.",
   "settings.voice.language.englishOnly":
     "Bark erkennt nur Englisch. Um eine Sprache festzulegen, verwende Whisper, Cohere oder ElevenLabs.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified erkennt nur Englisch. Um eine Sprache festzulegen, verwende Whisper, Cohere oder ElevenLabs.",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified erkennt nur Englisch. „Automatisch“ verwendet Parakeet TDT ({automaticSize}). Chinesisch und Kantonesisch verwenden Qwen3-ASR ({chineseSize}), das die Sprache selbst erkennt. Andere Sprachen verwenden Whisper large-v3 turbo ({size}). Beide zeigen den Text erst nach dem Stoppen.",
   "settings.voice.language.automatic": "Automatisch",
   "settings.voice.pause.title": "Pause vor dem Senden",
   "settings.voice.pause.description":
@@ -984,8 +991,21 @@ export const messages = {
   "settings.voice.talkKey.recording": "Tasten drücken",
   "settings.voice.talkKey.refused": "Eine weitere Taste hinzufügen",
   "settings.voice.talkKey.reset": "Zurücksetzen",
+  "settings.voice.talkKey.typesNote":
+    "Diese Taste schreibt Text. Sie startet das Sprechen nicht, während der Cursor in einem Textfeld ist. Füge eine weitere Taste wie Strg hinzu oder setze sie zurück.",
+  "settings.voice.talkKey.pressesNote":
+    "Diese Taste schreibt Text und drückt Schaltflächen. Sie startet das Sprechen nicht, während der Cursor in einem Textfeld oder auf einer Schaltfläche ist. Füge eine weitere Taste wie Strg hinzu oder setze sie zurück.",
   "settings.tab.keyboard.title": "Tastatur",
   "settings.tab.keyboard.description": "Ändere die Tastenkürzel auf diesem Gerät.",
+  "settings.tab.readAloud.title": "Vorlesen",
+  "settings.tab.readAloud.description": "Lass dir markierten Text aus jeder App auf diesem Computer vorlesen.",
+  "settings.readAloud.voice.title": "Vorlesestimme",
+  "settings.readAloud.cloudNotice":
+    "OpenBot sendet den vorgelesenen Text an {provider}. Erkannte Passwörter und API-Schlüssel werden vorher entfernt.",
+  "settings.readAloud.checkKey": "Prüfe den API-Schlüssel für {provider} unter Einstellungen > Vorlesen.",
+  "settings.readAloud.keepLoaded.title": "Modell geladen lassen",
+  "settings.readAloud.keepLoaded.description":
+    "Das Vorlesen beginnt schneller, aber OpenBot braucht mehr Arbeitsspeicher.",
   "settings.shortcuts.section": "Tastenkürzel",
   "settings.shortcuts.fixed.section": "Feste Tastenkürzel",
   "settings.shortcuts.command.readSelection": "Ausgewählten Text vorlesen",
@@ -1064,6 +1084,7 @@ export const messages = {
   "settings.voice.model.results": "Ergebnisse",
   "settings.voice.model.noMatches": "Kein Modell passt zur Suche.",
   "settings.voice.model.noSuggested": "Kein Modell hier kann alle deine Sprachen gut.",
+  "settings.voice.model.noneKnowsWell": "Noch kein Modell hier kann diese Sprachen gut: {languages}.",
   "settings.voice.model.gradeHelp":
     "Die Noten sind OpenBots Einschätzung, wie gut ein Modell jede deiner Sprachen kann, von A (am besten) bis C. Bei 3 oder mehr Sprachen zeigt die Zeile die schwächste Note. Ein Strich bedeutet, dass das Modell die Sprache nicht unterstützt.",
   "settings.voice.model.parakeetUltra.description":
@@ -1081,10 +1102,11 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open erkennt nur Thai. Um eine Sprache festzulegen, verwende Whisper, Cohere oder ElevenLabs.",
   "settings.voice.languages.title": "Bevorzugte Sprachen",
-  "settings.voice.languages.description": "Modelle, die diese Sprachen gut können, stehen oben als Vorschlag.",
+  "settings.voice.languages.description":
+    "Modelle, die diese Sprachen gut können, stehen oben als Vorschlag. Auch die Codex-Live-Sprache rechnet mit diesen Sprachen.",
   "settings.voice.languages.edit": "Bevorzugte Sprachen bearbeiten",
   "settings.voice.languages.dialogDescription":
-    "OpenBot schlägt die Sprachmodelle vor, die diese Sprachen am besten können.",
+    "OpenBot schlägt die Sprachmodelle vor, die diese Sprachen am besten können. Auch die Codex-Live-Sprache rechnet mit diesen Sprachen.",
   "settings.voice.languages.search": "Sprachen suchen",
   "settings.voice.languages.chosen": "Deine Sprachen",
   "settings.voice.languages.all": "Alle Sprachen",

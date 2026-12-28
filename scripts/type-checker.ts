@@ -1,17 +1,14 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
-import { availableParallelism, homedir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { setTimeout as sleep } from "node:timers/promises";
 import tsrsPackage from "tsrs/package.json" with { type: "json" };
+import { takeWorkSlot } from "./work-slots";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const SLOT_FOLDER = join(homedir(), ".cache", "openbot", "typecheck-slots");
-const SLOT_COUNT = Math.max(1, Math.floor(availableParallelism() / 4));
 const DECLARATION_ONLY_ERRORS = new Set(["TS2742", "TS2883", "TS4023", "TS4029", "TS4058", "TS7056"]);
 const LOW_CPU_OPTIONS = ["--checkers", "1", "--checkerAssignment", "go"];
+const PROJECTS_WITH_COSTLY_DECLARATIONS = new Set(["apps/auth-api/tsconfig.json"]);
 
 function hasTsrsBinary(): boolean {
   const platformPackage = `@tsrs/${process.platform}-${process.arch}`;
@@ -26,33 +23,14 @@ export function typeCheckerScript(): string {
   return join(packageFolder, tsrsPackage.bin.tsrs);
 }
 
+export function localTypeCheckerOptions(): string[] {
+  return process.env.CI || !hasTsrsBinary() ? [] : LOW_CPU_OPTIONS;
+}
+
 function runTypeChecker(args: string[]): number {
   const result = spawnSync(process.execPath, [typeCheckerScript(), ...args], { stdio: "inherit" });
   if (result.error) throw result.error;
   return result.status ?? 1;
-}
-
-function tryToLock(slot: number): DatabaseSync | null {
-  const database = new DatabaseSync(join(SLOT_FOLDER, `${slot}.sqlite`));
-  try {
-    database.exec("BEGIN EXCLUSIVE");
-    return database;
-  } catch (error) {
-    database.close();
-    if (!(error instanceof Error && error.message.includes("locked"))) throw error;
-    return null;
-  }
-}
-
-async function waitForSlot(): Promise<DatabaseSync> {
-  mkdirSync(SLOT_FOLDER, { recursive: true });
-  for (;;) {
-    for (let slot = 0; slot < SLOT_COUNT; slot += 1) {
-      const lock = tryToLock(slot);
-      if (lock) return lock;
-    }
-    await sleep(100);
-  }
 }
 
 function plainProject(args: string[]): string | null {
@@ -108,9 +86,14 @@ function checkWithSignatures(project: string): number {
 if (import.meta.main) {
   const args = process.argv.slice(2);
   if (process.env.CI || !hasTsrsBinary()) process.exit(runTypeChecker(args));
-  const slot = await waitForSlot();
+  const slot = await takeWorkSlot("typecheck");
   const project = plainProject(args);
-  const status = project === null ? runTypeChecker([...LOW_CPU_OPTIONS, ...args]) : checkWithSignatures(project);
-  slot.close();
+  const status =
+    project === null
+      ? runTypeChecker([...LOW_CPU_OPTIONS, ...args])
+      : PROJECTS_WITH_COSTLY_DECLARATIONS.has(relative(ROOT, resolve(project)))
+        ? runTypeChecker([...LOW_CPU_OPTIONS, "--incremental", "false", ...args])
+        : checkWithSignatures(project);
+  slot.release();
   process.exit(status);
 }

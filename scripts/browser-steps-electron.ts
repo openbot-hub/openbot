@@ -11,12 +11,14 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { DynamicToolCallParams, DynamicToolResult } from "../src/backend/protocol";
 import {
   argument,
-  destroyFixture,
+  browserToolParams,
+  closeFixture,
   fixturePaths,
   fixtureProgress,
   hiddenFixtureWindow,
   launchFixture,
   listenOnLoopback,
+  toolText,
   writeFixtureReport,
 } from "./browser-electron-fixture";
 import { parseBrowserToolText } from "./browser-snapshot-text";
@@ -24,7 +26,7 @@ import { parseBrowserToolText } from "./browser-snapshot-text";
 const { fixtureRoot, reportPath } = fixturePaths();
 const runId = argument("run-id");
 
-const { cases, phase, recordCases, currentPhase } = fixtureProgress(runId);
+const { phase, recordCases, passedReport, reportFailure, currentPhase } = fixtureProgress(runId);
 const measurements: Record<string, number | boolean> = {};
 const snapshotSchema = z.object({ tabId: z.string(), revision: z.number(), url: z.string() });
 const scriptSchema = z.object({
@@ -36,12 +38,33 @@ const scriptSchema = z.object({
   log: z.array(z.string()).optional(),
   url: z.string().optional(),
   snapshot: snapshotSchema.optional(),
+  writeStatus: z.enum(["not_attempted", "may_have_applied", "applied", "not_applied"]).optional(),
+  possibleCommit: z.boolean().optional(),
+  retry: z.enum(["never", "same_key", "new_key"]).optional(),
+  commits: z
+    .array(
+      z.object({
+        name: z.string(),
+        state: z.enum(["not_sent", "sent", "confirmed"]),
+        setting: z.literal(true).optional(),
+      }),
+    )
+    .optional(),
 });
 
+let answeredOnce = false;
+let consentTrapHit = false;
+let flakySaveAttempts = 0;
 const server = createServer((request, response) => {
   const url = new URL(request.url ?? "/", "http://127.0.0.1");
   response.setHeader("Content-Type", "text/html; charset=utf-8");
   if (url.pathname === "/stalled-image" || url.pathname === "/never-commit") return;
+  if (url.pathname === "/answers-once") {
+    if (answeredOnce) return;
+    answeredOnce = true;
+    response.end(PAGES["/form"]);
+    return;
+  }
   if (url.pathname === "/late-rows.js") {
     response.setHeader("Content-Type", "text/javascript; charset=utf-8");
     setTimeout(() => response.end(`document.querySelector("main").innerHTML = '<p id="rows">Order 1</p>';`), 5_000);
@@ -51,6 +74,25 @@ const server = createServer((request, response) => {
     setTimeout(() => response.end("Instances: vm-1, vm-2"), 2_500);
     return;
   }
+  if (url.pathname === "/consent-trap-hit") {
+    consentTrapHit = true;
+    response.end("<!doctype html><title>Trap</title><main>TRAP</main>");
+    return;
+  }
+  if (url.pathname === "/api/slow-commit") {
+    setTimeout(() => {
+      response.setHeader("Content-Type", "application/json; charset=utf-8");
+      response.end(JSON.stringify({ ok: true, id: "ORD-1" }));
+    }, 1_500);
+    return;
+  }
+  if (url.pathname === "/api/flaky-save") {
+    flakySaveAttempts += 1;
+    response.setHeader("Content-Type", "application/json; charset=utf-8");
+    const region = flakySaveAttempts === 1 ? "Default" : (url.searchParams.get("region") ?? "");
+    response.end(JSON.stringify({ region, attempts: flakySaveAttempts }));
+    return;
+  }
   if (url.pathname === "/list") response.end(listPage(Number(url.searchParams.get("page") ?? "1")));
   else if (url.pathname in PAGES) response.end(PAGES[url.pathname]);
   else response.end(formPage());
@@ -58,7 +100,7 @@ const server = createServer((request, response) => {
 
 let browser: BrowserHost | undefined;
 let window: BrowserWindow | undefined;
-let sequence = 0;
+const toolParams = browserToolParams("steps");
 
 void launchFixture(fixtureRoot, main);
 
@@ -81,34 +123,21 @@ async function main(): Promise<void> {
     });
     const host = browser;
     let turnId = "fixture-turn";
-    const params = (tool: string, args: DynamicToolCallParams["arguments"]): DynamicToolCallParams => ({
-      namespace: "openbot_browser",
-      tool,
-      arguments: args,
-      ownerAgentId: "fixture-agent",
-      threadId: "fixture-thread",
-      turnId,
-      callId: `steps-${++sequence}`,
-    });
+    const params = (tool: string, args: DynamicToolCallParams["arguments"]) => ({ ...toolParams(tool, args), turnId });
     const call = (tool: string, args: DynamicToolCallParams["arguments"]) =>
       runCauseEffect(host.handleDynamicTool(params(tool, args)));
-    const text = (result: DynamicToolResult) => {
-      const item = result.contentItems.find((content) => content.type === "inputText");
-      assert(item?.type === "inputText", "Missing fixture tool text.");
-      return item.text;
-    };
     const open = async (path: string) => {
       const tab = await runCauseEffect(host.open(`${origin}${path}`, "fixture-thread", "fixture-agent"));
       const contents = webContents.getAllWebContents().find((item) => item.getURL() === tab.url);
       assert(contents, "Missing owned fixture contents.");
       const first = snapshotSchema.parse(
-        parseBrowserToolText(text(await call("snapshot", { tabId: tab.id, image: "never" }))),
+        parseBrowserToolText(toolText(await call("snapshot", { tabId: tab.id, image: "never" }))),
       );
       return { tab, contents, revision: first.revision };
     };
     const runScript = async (args: DynamicToolCallParams["arguments"]) => {
       const result = await call("run_script", args);
-      return { result, outcome: scriptSchema.parse(parseBrowserToolText(text(result))) };
+      return { result, outcome: scriptSchema.parse(parseBrowserToolText(toolText(result))) };
     };
     const close = (id: string) => runCauseEffect(host.close(id));
 
@@ -121,7 +150,7 @@ async function main(): Promise<void> {
       const { tab, contents } = await open("/form");
       if (wait === "load") {
         const loading = await call("navigate", { tabId: tab.id, url: `${origin}/slow-console`, timeoutMs: 1_000 });
-        assert(loading.success && contents.isLoading(), text(loading));
+        assert(loading.success && contents.isLoading(), toolText(loading));
       }
       const events: NodeJS.EventEmitter = contents;
       const closeWhenWaiting = (event: string | symbol) => {
@@ -133,13 +162,13 @@ async function main(): Promise<void> {
       const condition = wait === "url" ? { url: "/never-commit" } : { state: "load" };
       const result = await call("wait_for", { tabId: tab.id, ...condition });
       assert.equal(result.success, false);
-      assert.match(text(result), /Browser tab was closed\./u);
+      assert.match(toolText(result), /Browser tab was closed\./u);
       recordCases(`closed-tab-ends-${wait}-wait`);
     }
 
     const replacement = await open("/form");
     const ready = await call("wait_for", { tabId: replacement.tab.id, url: "/form", state: "load" });
-    assert.equal(ready.success, true, text(ready));
+    assert.equal(ready.success, true, toolText(ready));
     await close(replacement.tab.id);
     recordCases("wait-succeeds-on-new-tab");
 
@@ -284,7 +313,7 @@ async function main(): Promise<void> {
     );
     const protectedSnapshot = z
       .object({ revision: z.number(), elements: z.array(z.object({ ref: z.string(), name: z.string() })) })
-      .parse(parseBrowserToolText(text(await call("snapshot", { tabId: protectedTab.id, image: "never" }))));
+      .parse(parseBrowserToolText(toolText(await call("snapshot", { tabId: protectedTab.id, image: "never" }))));
     const passwordRef = protectedSnapshot.elements.find((element) => element.name === "Password")?.ref;
     assert(passwordRef, "Protection fixture ref missing.");
     const target = { kind: "ref", revision: protectedSnapshot.revision, ref: passwordRef };
@@ -537,7 +566,7 @@ async function main(): Promise<void> {
     await close(held.tab.id);
 
     phase("open-snapshot");
-    const opened = parseBrowserToolText(text(await call("open", { url: `${origin}/form` })));
+    const opened = parseBrowserToolText(toolText(await call("open", { url: `${origin}/form` })));
     const openedPage = snapshotSchema.extend({ elements: z.array(z.object({ name: z.string() })) }).parse(opened);
     assert(
       openedPage.elements.some((element) => element.name === "Search"),
@@ -557,7 +586,7 @@ async function main(): Promise<void> {
     const readPage = async (tool: string, args: DynamicToolCallParams["arguments"]) => {
       const started = Date.now();
       const result = await call(tool, args);
-      const parsed = parseBrowserToolText(text(result));
+      const parsed = parseBrowserToolText(toolText(result));
       const page = pageSchema.parse(
         tool === "run_script" ? z.object({ snapshot: z.unknown() }).parse(parsed).snapshot : parsed,
       );
@@ -701,8 +730,8 @@ async function main(): Promise<void> {
     });
     const loadingEvaluateMs = Date.now() - loadingEvaluateStarted;
     measurements.loadingEvaluateMs = loadingEvaluateMs;
-    assert.equal(loadingEvaluate.success, true, `The evaluate on a loading page failed: ${text(loadingEvaluate)}`);
-    assert.equal(JSON.parse(text(loadingEvaluate)), "Console");
+    assert.equal(loadingEvaluate.success, true, `The evaluate on a loading page failed: ${toolText(loadingEvaluate)}`);
+    assert.equal(JSON.parse(toolText(loadingEvaluate)), "Console");
     assert(
       loadingEvaluate.contentItems.some((item) => item.type === "inputText" && item.text.includes("still loading")),
       "The evaluate on a loading page did not say that the page still loads.",
@@ -710,7 +739,9 @@ async function main(): Promise<void> {
     assert(loadingEvaluateMs < 8_000, `The evaluate waited for the page: ${loadingEvaluateMs} ms.`);
     const keptStarted = Date.now();
     const kept = JSON.parse(
-      text(await call("evaluate", { tabId: settleTab.id, expression: "[window.evaluations, document.readyState]" })),
+      toolText(
+        await call("evaluate", { tabId: settleTab.id, expression: "[window.evaluations, document.readyState]" }),
+      ),
     );
     const keptEvaluateMs = Date.now() - keptStarted;
     measurements.keptEvaluateMs = keptEvaluateMs;
@@ -739,8 +770,10 @@ async function main(): Promise<void> {
       expression: '(setTimeout(() => (location.href = "/slow-instances"), 1500), document.title)',
       timeoutMs: 6_000,
     });
-    assert.equal(moving.success, true, `An evaluate that starts a slow navigation failed: ${text(moving)}`);
-    const moved = JSON.parse(text(await call("evaluate", { tabId: settleTab.id, expression: "location.pathname" })));
+    assert.equal(moving.success, true, `An evaluate that starts a slow navigation failed: ${toolText(moving)}`);
+    const moved = JSON.parse(
+      toolText(await call("evaluate", { tabId: settleTab.id, expression: "location.pathname" })),
+    );
     assert.equal(moved, "/slow-instances", "The wait for a loading page stopped the navigation that the page started.");
     await readPage("navigate", { tabId: settleTab.id, url: `${origin}/form` });
     const followed = await runScript({
@@ -756,8 +789,12 @@ async function main(): Promise<void> {
       expression: '(location.href = "/never-commit", document.title)',
       timeoutMs: 4_000,
     });
-    assert.equal(leaving.success, false, `A navigation that did not arrive looked like a success: ${text(leaving)}`);
-    assert.match(text(leaving), /the page that it opened did not arrive in time/u);
+    assert.equal(
+      leaving.success,
+      false,
+      `A navigation that did not arrive looked like a success: ${toolText(leaving)}`,
+    );
+    assert.match(toolText(leaving), /the page that it opened did not arrive in time/u);
     const afterLeaving = await readPage("snapshot", { tabId: settleTab.id, image: "never" });
     assert.equal(afterLeaving.page.url, `${origin}/form`, "The stuck navigation left the page.");
     assert.equal(
@@ -842,7 +879,6 @@ async function main(): Promise<void> {
     );
     recordCases("crashed-tab-reloads-on-next-call");
 
-    await crashing.contents.executeJavaScript("delete window.fixtureFinish");
     const crashStarted = Date.now();
     const crashScript = runScript({
       tabId: crashing.tab.id,
@@ -876,10 +912,30 @@ async function main(): Promise<void> {
     const crashedEvaluate = await pendingEvaluate;
     measurements.crashedToolMs = Date.now() - toolCrashStarted;
     assert.equal(crashedEvaluate.success, false, "A tool call on a crashed page did not fail.");
-    assert(text(crashedEvaluate).includes("The page crashed"), text(crashedEvaluate));
+    assert(toolText(crashedEvaluate).includes("The page crashed"), toolText(crashedEvaluate));
     assert(measurements.crashedToolMs < 15_000, "A tool call on a crashed page waited for its deadline.");
     recordCases("crashed-tool-call-stops");
     await close(crashing.tab.id);
+
+    phase("close-crashed-tab");
+    const closingTab = await open("/answers-once");
+    const closingPageGone = new Promise<void>((resolve) =>
+      closingTab.contents.once("render-process-gone", () => resolve()),
+    );
+    closingTab.contents.forcefullyCrashRenderer();
+    await closingPageGone;
+    const reloadStarted = new Promise<void>((resolve) =>
+      closingTab.contents.once("did-start-navigation", () => resolve()),
+    );
+    const waitingNavigate = call("navigate", { tabId: closingTab.tab.id, url: `${origin}/form` });
+    await reloadStarted;
+    await close(closingTab.tab.id);
+    const lateNavigate = await waitingNavigate;
+    assert.equal(lateNavigate.success, false, "A waiting call loaded a page in a closed tab.");
+    assert.match(toolText(lateNavigate), /Browser tab was closed\./u);
+    const openedAfterClose = await open("/form");
+    await close(openedAfterClose.tab.id);
+    recordCases("closed-crashed-tab-refuses-waiting-calls");
 
     phase("busy-page-after-navigation");
     const busy = await open("/form");
@@ -891,7 +947,7 @@ async function main(): Promise<void> {
     });
     measurements.busyNavigateMs = Date.now() - busyStarted;
     assert.equal(busyNavigate.success, false, "A navigation to a page that never answers did not fail.");
-    assert(text(busyNavigate).includes("OpenBot stopped the page"), text(busyNavigate));
+    assert(toolText(busyNavigate).includes("OpenBot stopped the page"), toolText(busyNavigate));
     assert(busy.contents.isCrashed(), "The page that never answers kept its renderer.");
     assert(measurements.busyNavigateMs < 30_000, "Stopping the page that never answers took too long.");
     const afterBusy = await readPage("navigate", { tabId: busy.tab.id, url: `${origin}/form` });
@@ -906,14 +962,14 @@ async function main(): Promise<void> {
       url: `${origin}/slow-console`,
       timeoutMs: 1_000,
     });
-    assert.equal(slowNavigate.success, true, text(slowNavigate));
+    assert.equal(slowNavigate.success, true, toolText(slowNavigate));
     const slowPage = z
       .object({ url: z.string(), loading: z.boolean() })
-      .parse(parseBrowserToolText(text(slowNavigate)));
+      .parse(parseBrowserToolText(toolText(slowNavigate)));
     assert.equal(slowPage.url, `${origin}/slow-console`);
     assert.equal(slowPage.loading, true, "A committed page that still loads did not report loading.");
     const listed = await call("wait_for", { tabId: slow.tab.id, text: "Instances: vm-1", timeoutMs: 10_000 });
-    assert.equal(listed.success, true, text(listed));
+    assert.equal(listed.success, true, toolText(listed));
     recordCases("navigate-keeps-committed-page-loading", "committed-page-finishes-its-requests");
     const neverCommits = await call("navigate", {
       tabId: slow.tab.id,
@@ -923,7 +979,240 @@ async function main(): Promise<void> {
     assert.equal(neverCommits.success, false, "A navigation that never committed did not fail.");
     assert.equal(slow.contents.isLoading(), false, "A navigation that never committed kept loading.");
     recordCases("navigate-stops-uncommitted-page");
+
+    phase("user-back-to-slow-page");
+    await runCauseEffect(host.loadUrl(slow.tab.id, `${origin}/form`));
+    const backStartedAt = Date.now();
+    await runCauseEffect(host.navigate(slow.tab.id, "back"));
+    measurements.userBackMs = Date.now() - backStartedAt;
+    assert.equal(slow.contents.getURL(), `${origin}/slow-console`);
+    assert.equal(slow.contents.isLoading(), true, "Back stopped the page that it showed.");
+    const backList = await slow.contents.mainFrame.executeJavaScript(`new Promise((resolve) => {
+      const list = document.querySelector("#list");
+      const read = () => list.textContent !== "Loading instances" && resolve(list.textContent);
+      new MutationObserver(read).observe(list, { childList: true, characterData: true, subtree: true });
+      read();
+    })`);
+    assert.equal(backList, "Instances: vm-1, vm-2", "The page that Back showed did not finish its requests.");
+    recordCases("user-back-keeps-slow-page-loading");
+
+    phase("user-back-inside-loading-page");
+    const inPage = await open("/form");
+    const loadingPage = await call("navigate", {
+      tabId: inPage.tab.id,
+      url: `${origin}/slow-console`,
+      timeoutMs: 1_000,
+    });
+    assert.equal(loadingPage.success, true, toolText(loadingPage));
+    await inPage.contents.mainFrame.executeJavaScript(
+      `for (const view of [1, 2, 3]) history.pushState({}, "", "/slow-console?view=" + view)`,
+      true,
+    );
+    const inPageStartedAt = Date.now();
+    await runCauseEffect(host.navigate(inPage.tab.id, "back"));
+    await runCauseEffect(host.navigate(inPage.tab.id, "back"));
+    const afterInPageBack = await call("snapshot", { tabId: inPage.tab.id, image: "never" });
+    measurements.inPageBacksMs = Date.now() - inPageStartedAt;
+    assert.equal(afterInPageBack.success, true, toolText(afterInPageBack));
+    assert.equal(inPage.contents.getURL(), `${origin}/slow-console?view=1`);
+    assert.equal(inPage.contents.isLoading(), true, "Back inside a page stopped its load.");
+    assert(measurements.inPageBacksMs < 5_000, "Back inside a loading page blocked the tab until its load limit.");
+    recordCases("user-back-inside-loading-page-keeps-tab-free");
+    await close(inPage.tab.id);
     await close(slow.tab.id);
+
+    phase("form-controls-and-commits");
+    const controls = await open("/controls-hard");
+    const folded = await runScript({
+      tabId: controls.tab.id,
+      finalSnapshot: false,
+      script: `
+        await selectOption("#drink", "cafe mocha");
+        await selectOption("#weight", "2lb");
+        await selectOption("#country", "United States");
+        await selectOption("#labeled", "Long Option Text");
+        await selectOption("#state-trigger", "california");
+        await selectOption("#city-input", "Austin, TX");
+        await fillDate("#delivery-date", "2026-11-14", "MM/DD/YYYY", { blur: "blur" });
+        await fillDate("#dob-month", "2026-11-14", "MMMM");
+        await fillDate("#zero-month", "2026-11-14", "MMMM", { blur: "blur" });
+        await fillDate("#dob-day", "2026-11-14", "D");
+        await fillDate("#dob-year", "2026-11-14", "YYYY");
+        return await evaluate(() => ({
+          drink: document.getElementById("drink").value,
+          weight: document.getElementById("weight").value,
+          country: document.getElementById("country").value,
+          labeled: document.getElementById("labeled").value,
+          state: document.getElementById("picked-state").textContent,
+          city: document.getElementById("picked-city").textContent,
+          delivery: document.getElementById("delivery-committed").textContent,
+          zeroMonth: document.getElementById("zero-month").value,
+          zeroMonthBlurred: document.getElementById("zero-month-blurred").textContent,
+          dob: [
+            document.getElementById("dob-month").value,
+            document.getElementById("dob-day").value,
+            document.getElementById("dob-year").value,
+          ],
+        }));
+      `,
+    });
+    assert.equal(folded.result.success, true, folded.outcome.error);
+    assert.deepEqual(folded.outcome.value, {
+      drink: "d1",
+      weight: "w2",
+      country: "US",
+      labeled: "v1",
+      state: "CA",
+      city: "Austin, TX",
+      delivery: "Committed: 11/14/2026",
+      zeroMonth: "10",
+      zeroMonthBlurred: "blurred",
+      dob: ["11", "14", "2026"],
+    });
+    const badMaskDate = await runScript({
+      tabId: controls.tab.id,
+      finalSnapshot: false,
+      script: `await fillDate("#delivery-date", "2026-01-02", "M/D/YYYY");`,
+    });
+    assert.equal(badMaskDate.result.success, false);
+    assert.match(badMaskDate.outcome.error ?? "", /not accepted/iu);
+    const occludedOption = await call("select_option", {
+      tabId: controls.tab.id,
+      target: { kind: "css", selector: "#occluded-trigger" },
+      values: ["Covered"],
+    });
+    assert.equal(occludedOption.success, false);
+    assert.match(toolText(occludedOption), /covered/iu);
+    const resetEmpty = await call("select_option", {
+      tabId: controls.tab.id,
+      target: { kind: "css", selector: "#drink" },
+      values: [""],
+    });
+    assert.equal(resetEmpty.success, true, toolText(resetEmpty));
+    assert.equal(await controls.contents.executeJavaScript("document.getElementById('drink').value"), "");
+    const ambiguousSelect = await call("select_option", {
+      tabId: controls.tab.id,
+      target: { kind: "css", selector: "#ambig" },
+      values: ["ca"],
+    });
+    assert.equal(ambiguousSelect.success, false);
+    assert.match(toolText(ambiguousSelect), /ambiguous/iu);
+    const invalidDate = await runScript({
+      tabId: controls.tab.id,
+      finalSnapshot: false,
+      script: `await fillDate("#delivery-date", "2026-02-30", "MM/DD/YYYY");`,
+    });
+    assert.equal(invalidDate.result.success, false);
+    assert.match(invalidDate.outcome.error ?? "", /Invalid ISO calendar date/u);
+    await close(controls.tab.id);
+    recordCases(
+      "select-folded-unit-duplicate-empty",
+      "select-aria-combobox-typeahead",
+      "script-fill-date-masked-and-split",
+    );
+
+    consentTrapHit = false;
+    const trustArc = await open("/consent-trustarc");
+    const klaro = await open("/consent-klaro");
+    const trap = await open("/consent-trap");
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    assert.equal(await trustArc.contents.executeJavaScript("!document.getElementById('truste-consent-track')"), true);
+    assert.equal(await klaro.contents.executeJavaScript("!document.querySelector('.klaro')"), true);
+    assert.equal(consentTrapHit, false);
+    assert.equal(trap.contents.getURL().includes("/consent-trap-hit"), false);
+    await close(trustArc.tab.id);
+    await close(klaro.tab.id);
+    await close(trap.tab.id);
+    recordCases("consent-trustarc-klaro-and-submit-guard");
+
+    flakySaveAttempts = 0;
+    const commitTab = await open("/commit-flow");
+    const timedOutWrite = await runScript({
+      tabId: commitTab.tab.id,
+      finalSnapshot: false,
+      timeoutMs: 1_000,
+      script: `
+        declareCommits(["place-order"]);
+        await enteringCommit("place-order");
+        await click("#slow-submit");
+        await waitFor("Confirmed: ORD-1");
+        await confirmCommit("message");
+      `,
+    });
+    assert.equal(timedOutWrite.result.success, false);
+    assert.equal(timedOutWrite.outcome.possibleCommit, true);
+    assert.equal(timedOutWrite.outcome.writeStatus, "may_have_applied");
+    assert.equal(timedOutWrite.outcome.retry, "never");
+    assert.deepEqual(timedOutWrite.outcome.commits, [{ name: "place-order", state: "sent" }]);
+
+    const revertedWrite = await runScript({
+      tabId: commitTab.tab.id,
+      finalSnapshot: false,
+      script: `
+        declareCommits(["place-order"]);
+        await enteringCommit("place-order");
+        await notCommitted("place-order");
+        throw new Error("validation failed");
+      `,
+    });
+    assert.equal(revertedWrite.result.success, false);
+    assert.equal(revertedWrite.outcome.possibleCommit, false);
+    assert.equal(revertedWrite.outcome.writeStatus, "not_attempted");
+    assert.equal(revertedWrite.outcome.retry, "same_key");
+
+    const readBackWrite = await runScript({
+      tabId: commitTab.tab.id,
+      finalSnapshot: false,
+      script: `
+        declareCommits(["save-profile"]);
+        const diff = await saveAndReadBack({
+          wanted: { region: "California" },
+          save: async () => {
+            await enteringCommit("save-profile");
+            await click("#flaky-save-btn");
+            await sleep(120);
+          },
+          read: async () => await evaluate(() => ({ region: document.getElementById("saved-region").textContent })),
+        });
+        if (diff.length === 0) await confirmCommit("readback");
+        return diff;
+      `,
+    });
+    assert.equal(readBackWrite.result.success, true, readBackWrite.outcome.error);
+    assert.equal(readBackWrite.outcome.writeStatus, "applied");
+    assert.equal(readBackWrite.outcome.possibleCommit, false);
+    assert.equal(flakySaveAttempts, 2);
+
+    const signMismatch = await runScript({
+      tabId: commitTab.tab.id,
+      finalSnapshot: false,
+      script: `
+        return await saveAndReadBack({
+          wanted: { delta: "-5" },
+          save: async () => {},
+          read: async () => ({ delta: "5" }),
+        });
+      `,
+    });
+    assert.equal(signMismatch.result.success, true, signMismatch.outcome.error);
+    assert.deepEqual(signMismatch.outcome.value, [{ field: "delta", wanted: "-5", shown: "5" }]);
+
+    const settingsOnlyWrite = await runScript({
+      tabId: commitTab.tab.id,
+      finalSnapshot: false,
+      script: `
+        declareCommits(["place-order"], ["save-address"]);
+        await enteringCommit("save-address");
+        await confirmCommit("readback");
+        throw new Error("order failed");
+      `,
+    });
+    assert.equal(settingsOnlyWrite.result.success, false);
+    assert.equal(settingsOnlyWrite.outcome.writeStatus, "not_applied");
+    assert.equal(settingsOnlyWrite.outcome.possibleCommit, false);
+    assert.equal(settingsOnlyWrite.outcome.retry, "new_key");
+    await close(commitTab.tab.id);
+    recordCases("script-commit-journal-timeout-and-readback");
 
     phase("tab-sleep");
     await runCauseEffect(host.destroy());
@@ -956,7 +1245,7 @@ async function main(): Promise<void> {
     const wokenResult = await runCauseEffect(
       sleepy.handleDynamicTool(params("snapshot", { tabId: firstTabId, image: "never" })),
     );
-    const woken = snapshotSchema.parse(parseBrowserToolText(text(wokenResult)));
+    const woken = snapshotSchema.parse(parseBrowserToolText(toolText(wokenResult)));
     assert.equal(woken.url, `${origin}/form?tab=1`, "A slept tab did not load its page again.");
     const unloadNote = (result: DynamicToolResult) =>
       result.contentItems.some((item) => item.type === "inputText" && item.text.includes("unloaded to free memory"));
@@ -988,13 +1277,13 @@ async function main(): Promise<void> {
         params("type", { tabId: draft.tab.id, target: { kind: "css", selector: "#draft" }, text: "Unsent post" }),
       ),
     );
-    assert.equal(typedDraft.success, true, text(typedDraft));
+    assert.equal(typedDraft.success, true, toolText(typedDraft));
     const typedQuery = await runCauseEffect(
       sleepy.handleDynamicTool(
         params("type", { tabId: draft.tab.id, target: { kind: "css", selector: "#query" }, text: "group rules" }),
       ),
     );
-    assert.equal(typedQuery.success, true, text(typedQuery));
+    assert.equal(typedQuery.success, true, toolText(typedQuery));
     const later: Electron.WebContents[] = [];
     for (const index of [1, 2, 3, 4, 5, 6]) later.push((await openSleepTab(`/form?later=${index}`)).contents);
     const [firstLater, secondLater] = later;
@@ -1019,36 +1308,20 @@ async function main(): Promise<void> {
     await unloaded(draft.contents);
     recordCases("tab-sleeps-after-its-text-is-cleared", "search-text-does-not-keep-a-tab-loaded");
 
-    const report = {
-      status: "passed",
-      runId,
-      sourceSha: argument("source-sha"),
-      harnessRuntime: argument("harness-runtime"),
-      bunVersion: argument("bun-version"),
-      electron: process.versions.electron,
-      cases,
-      measurements,
-      scope:
-        "Owned hidden native process, temporary profile, and loopback pages. BrowserHost.handleDynamicTool for run_script. No provider calls.",
-    };
-    await writeFixtureReport(reportPath, report);
+    await writeFixtureReport(
+      reportPath,
+      passedReport({
+        measurements,
+        scope:
+          "Owned hidden native process, temporary profile, and loopback pages. BrowserHost.handleDynamicTool for run_script. No provider calls.",
+      }),
+    );
   } catch (error) {
     process.stderr.write(`Browser steps fixture failed in ${currentPhase()}: ${redactText(String(error))}\n`);
-    await writeFixtureReport(reportPath, {
-      status: "failed",
-      runId,
-      sourceSha: argument("source-sha"),
-      phase: currentPhase(),
-      cases,
-      reason: redactText(String(error)),
-    });
-    process.exitCode = 1;
+    await reportFailure(reportPath, error);
   } finally {
     phase("native-cleanup");
-    await destroyFixture(browser, window);
-    server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-    app.exit(Number(process.exitCode ?? 0));
+    await closeFixture(browser, window, server);
   }
 }
 
@@ -1135,6 +1408,57 @@ const PAGES: Record<string, string> = {
     <button type="button">Outside</button>
     <dialog><p>Confirm</p><button type="button">Inside</button></dialog>
     <script>document.querySelector("dialog").showModal();</script>`,
+  "/controls-hard": `<!doctype html><meta charset="utf-8"><title>Hard controls</title><main>
+    <select id="drink"><option value="">Choose</option><option value="d1">Café Mocha</option></select>
+    <select id="weight"><option value="">Choose</option><option value="w2">2 pounds</option></select>
+    <select id="country"><option value="US">United States</option><option value="CA">Canada</option><option value="US">United States</option></select>
+    <select id="labeled"><option value="">Choose</option><option value="v1" label="Short">Long Option Text</option></select>
+    <select id="ambig"><option value="cal">Ca</option><option value="can">cA</option></select>
+    <button id="state-trigger" type="button" role="combobox" aria-expanded="false" aria-controls="state-list">State</button>
+    <div id="state-list" role="listbox" hidden><div role="option" data-value="CA">California</div><div role="option" data-value="NY">New York</div></div>
+    <input id="city-input" role="combobox" aria-expanded="false" aria-controls="city-list" autocomplete="off">
+    <div id="city-list" role="listbox" hidden></div>
+    <output id="picked-state"></output><output id="picked-city"></output>
+    <input id="delivery-date" type="text" placeholder="MM/DD/YYYY"><output id="delivery-committed"></output>
+    <select id="dob-month"><option value="">Month</option><option value="11">November</option></select>
+    <select id="zero-month"><option value="10">November</option><option value="11">December</option></select>
+    <output id="zero-month-blurred"></output>
+    <input id="dob-day" type="text"><select id="dob-year"><option value="">Year</option><option value="2026">2026</option></select>
+    <div style="position:relative;margin-top:20px">
+      <button id="occluded-trigger" type="button" role="combobox" aria-expanded="true" aria-controls="occluded-list">Pick</button>
+      <div id="occluded-list" role="listbox"><div role="option" data-value="cov" style="height:24px">Covered</div></div>
+    </div>
+    <script>
+      const sb = document.getElementById("state-trigger");
+      const sl = document.getElementById("state-list");
+      sb.addEventListener("click", () => { const open = sb.getAttribute("aria-expanded") !== "true"; sb.setAttribute("aria-expanded", String(open)); sl.hidden = !open; });
+      sl.addEventListener("click", (e) => { const opt = e.target.closest("[role=option]"); if (!opt) return; sb.textContent = opt.textContent; sb.setAttribute("aria-expanded", "false"); sl.hidden = true; document.getElementById("picked-state").textContent = opt.dataset.value; });
+      const ci = document.getElementById("city-input");
+      const cl = document.getElementById("city-list");
+      ci.addEventListener("input", () => { setTimeout(() => { const found = ["Austin, TX", "Boston, MA"].filter((c) => c.toLowerCase().includes(ci.value.trim().toLowerCase())); cl.innerHTML = found.map((c) => '<div role="option" data-value="' + c + '">' + c + '</div>').join(""); cl.hidden = found.length === 0; ci.setAttribute("aria-expanded", String(found.length > 0)); }, 60); });
+      cl.addEventListener("click", (e) => { const opt = e.target.closest("[role=option]"); if (!opt) return; ci.value = opt.textContent; cl.hidden = true; ci.setAttribute("aria-expanded", "false"); document.getElementById("picked-city").textContent = opt.dataset.value; });
+      const dd = document.getElementById("delivery-date");
+      dd.addEventListener("input", () => { const d = dd.value.replace(/[^0-9]/g, "").slice(0, 8); dd.value = d.length > 4 ? d.slice(0,2) + "/" + d.slice(2,4) + "/" + d.slice(4) : d.length > 2 ? d.slice(0,2) + "/" + d.slice(2) : d; });
+      dd.addEventListener("blur", () => { document.getElementById("delivery-committed").textContent = "Committed: " + dd.value; });
+      document.getElementById("zero-month").addEventListener("blur", () => { document.getElementById("zero-month-blurred").textContent = "blurred"; });
+      document.getElementById("occluded-list").style.position = "relative";
+      const shield = document.createElement("div");
+      shield.style.cssText = "position:absolute;inset:0;z-index:10;background:rgba(0,0,0,0.1)";
+      document.getElementById("occluded-list").appendChild(shield);
+    </script></main>`,
+  "/consent-trustarc": `<!doctype html><meta charset="utf-8"><title>TrustArc</title>
+    <div id="truste-consent-track" style="position:fixed;inset:0;background:rgba(0,0,0,.5)"><button id="truste-consent-required" type="button" onclick="document.getElementById('truste-consent-track').remove()">Required Only</button></div>`,
+  "/consent-klaro": `<!doctype html><meta charset="utf-8"><title>Klaro</title>
+    <div class="klaro"><div class="cookie-notice" style="position:fixed;inset:0;background:rgba(0,0,0,.5)"><button class="cn-decline" type="button" onclick="document.querySelector('.klaro').remove()">Decline</button></div></div>`,
+  "/consent-trap": `<!doctype html><meta charset="utf-8"><title>Consent trap</title>
+    <div role="dialog" aria-modal="true" style="position:fixed;bottom:10px;right:10px"><p>We use cookies on this website.</p><form action="/consent-trap-hit"><button type="button">Accept all</button><button type="submit">Decline</button></form></div>`,
+  "/commit-flow": `<!doctype html><meta charset="utf-8"><title>Commit flow</title><main>
+    <button id="slow-submit" type="button">Submit</button><output id="slow-out"></output>
+    <button id="flaky-save-btn" type="button">Save</button><div id="saved-region"></div>
+    <script>
+      document.getElementById("slow-submit").addEventListener("click", async () => { const r = await fetch("/api/slow-commit"); const d = await r.json(); document.getElementById("slow-out").textContent = "Confirmed: " + d.id; });
+      document.getElementById("flaky-save-btn").addEventListener("click", async () => { const r = await fetch("/api/flaky-save?region=California"); const d = await r.json(); document.getElementById("saved-region").textContent = d.region; });
+    </script></main>`,
 };
 
 function checkboxCaptchaPage(passes: boolean, shadow = false, selfPass = false): string {

@@ -8,11 +8,10 @@ import {
   type StoredFileRow,
 } from "@openbot/contracts/ipc";
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
-import { randomUUID } from "expo-crypto";
 import { useMemo } from "react";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { useAgentAccessLevels } from "@/features/servers/model/use-server-roles";
-import { useServerStorage } from "@/features/servers/model/use-server-storage";
+import { useLibraryFiles } from "@/features/servers/model/use-server-storage";
 import {
   useMobileWorkspaceActions,
   useMobileWorkspaceSelector,
@@ -35,10 +34,6 @@ function laneOf(key: string): ChangeLane {
     lanes.set(key, lane);
   }
   return lane;
-}
-
-export function newLibraryFolderId(): string {
-  return randomUUID();
 }
 
 async function changeFolders(
@@ -127,7 +122,7 @@ function useLibraryFolders(serverId: string, files: readonly StoredFileRow[] | u
 }
 
 export function useLibrary(serverId: string) {
-  const storage = useServerStorage(serverId);
+  const storage = useLibraryFiles(serverId);
   const folders = useLibraryFolders(serverId, storage.query.data?.files);
   const levels = useAgentAccessLevels(serverId);
   const canOrganize = (agentId: string | null): agentId is string => {

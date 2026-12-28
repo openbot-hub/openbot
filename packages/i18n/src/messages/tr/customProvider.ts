@@ -31,8 +31,7 @@ export const messages = {
   "customProvider.error.modelIdRequired": "Model kimliğini girin.",
   "customProvider.error.modelIdDuplicate": "Bu sağlayıcı {id} modelini zaten listeliyor.",
   "customProvider.error.modelIdInvalid": "Bu model kimliği geçersiz. Tırnak işaretlerini ve diğer noktalamaları silin.",
-  "customProvider.error.contextWindowInvalid": "{min} ile {max} arasında tam sayı bir token sayısı girin.",
-  "customProvider.error.maxOutputInvalid": "{min} ile {max} arasında tam sayı bir token sayısı girin.",
+  "customProvider.error.tokenCountInvalid": "{min} ile {max} arasında tam sayı bir token sayısı girin.",
   "customProvider.error.maxOutputNeedsWindow": "En fazla çıktı için bir bağlam penceresi gerekir.",
   "customProvider.error.maxOutputAboveWindow": "En fazla çıktı, bağlam penceresinden küçük olmalı.",
   "customProvider.error.headerNameRequired": "Bir üstbilgi adı girin.",
@@ -78,10 +77,9 @@ export const messages = {
   "customProvider.model.name": "{number}. modelin görünen adı",
   "customProvider.model.namePlaceholder": "Görünen ad",
   "customProvider.model.contextWindow": "Model {number} bağlam penceresi",
-  "customProvider.model.contextWindowPlaceholder": "Token'lar",
+  "customProvider.model.tokensPlaceholder": "Token'lar",
   "customProvider.model.contextWindowColumn": "Bağlam penceresi",
   "customProvider.model.maxOutput": "Model {number} en fazla çıktı",
-  "customProvider.model.maxOutputPlaceholder": "Token'lar",
   "customProvider.model.maxOutputColumn": "En fazla çıktı",
   "customProvider.model.efforts": "Model {number} eforu",
   "customProvider.model.effortsLabel": "Efor",
@@ -272,6 +270,8 @@ export const messages = {
   "customProvider.list.apiKeySaved": "API anahtarı kayıtlı",
 
   "customProvider.list.runsOn": "{name} üzerinde çalışır",
+  "customProvider.list.tooManyModels":
+    "Bir uç noktada en fazla {max} model olabilir. Bunu düzenleyin ve ihtiyacınız olmayan modelleri kaldırın.",
   "customProvider.list.editLabel": "{name} sağlayıcısını düzenle",
   "customProvider.list.deleteLabel": "{name} sil",
   "customProvider.list.confirmTitle": "{name} silinsin mi?",
@@ -283,4 +283,12 @@ export const messages = {
     "OpenBot bu kayıtlı uç noktayı okuyamıyor, bu yüzden ajanlar onun modellerini kullanamıyor. Kaldırın, sonra yeniden ekleyin.",
   "customProvider.unreadable.confirmDescription":
     "Kayıtlı adresi, modelleri ve API anahtarı silinir. Bunu geri alamazsınız.",
+  "customProvider.unreadableList.title": "Kayıtlı uç noktalar okunamıyor",
+  "customProvider.unreadableList.description":
+    "OpenBot kayıtlı uç noktalarınızın dosyasını okuyamıyor, bu yüzden ajanlar onların modellerini kullanamıyor. Yeni bir liste başlatın, sonra uç noktalarınızı yeniden ekleyin. OpenBot eski dosyayı saklar.",
+  "customProvider.unreadableList.start": "Yeni liste başlat",
+  "customProvider.unreadableList.confirmTitle": "Yeni liste başlatılsın mı?",
+  "customProvider.unreadableList.confirmDescription":
+    "Yeni liste boştur, bu yüzden uç noktalarınızı ve API anahtarlarını yeniden eklemeniz gerekir. OpenBot eski dosyayı saklar.",
+  "customProvider.unreadableList.failed": "Yeni liste başlatılamadı.",
 } as const satisfies PartialTranslation<typeof source>;

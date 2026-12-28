@@ -2,7 +2,7 @@ import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
+import { connect, createServer } from "node:net";
 import { type NetworkInterfaceInfo, networkInterfaces } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,6 +14,7 @@ import {
   readDevelopmentInstanceId,
 } from "../src/main/development-profile";
 import { developmentRemoteConnectionPath } from "../src/main/development-runtime-directory";
+import { devActivityFile, type UsedDevApp } from "./dev-automation/dev-activity-file";
 import {
   type DevInstanceRecord,
   removeDevInstanceRecord,
@@ -30,6 +31,9 @@ import {
   writeDevStackRecord,
 } from "./dev-automation/stack-registry";
 import { stopGroupWhenSupervisorExits } from "./dev-automation/supervisor-guard";
+import { readDevIdleMinutes, stopWhenAppsAreUnused, stopWhenWorktreeIsRemoved } from "./dev-idle-stop";
+import { saveProfileWorktree } from "./dev-profile-worktree";
+import { devServerCommand, devServerEnvironment } from "./dev-server-command";
 import { attachSlackTunnels } from "./dev-slack-tunnels";
 import { attachMobileTunnels } from "./dev-tunnels";
 import {
@@ -41,7 +45,6 @@ import {
 } from "./development-environment";
 import { resolveDevelopmentAppDataRoot } from "./development-state-paths";
 import { withoutElectronRuntimeFlags } from "./electron-spawn-env";
-import { resolvePackageBin } from "./package-bin";
 import { prepareDevelopmentEnvironment } from "./prepare-dev-environment";
 
 const logger = createOpenBotLogger("dev-services");
@@ -61,18 +64,12 @@ export interface DevelopmentServiceSpec {
 }
 
 export type OwnedProcess = Pick<ChildProcess, "pid" | "exitCode">;
-type KillProcess = (pid: number, signal?: NodeJS.Signals | number) => boolean;
 
 type SignalScope = "group" | "process";
 
 interface StopOwnedProcessesOptions {
-  platform?: NodeJS.Platform;
-  killProcess?: KillProcess;
   timeoutMs?: number;
-  pollIntervalMs?: number;
   scope?: SignalScope;
-  now?: () => number;
-  wait?: (milliseconds: number) => Promise<void>;
 }
 
 export function developmentEnvironmentForTarget(
@@ -101,7 +98,6 @@ const DEFAULT_REMOTE_DEBUGGING_PORTS = {
 } as const;
 
 export function servicesForTarget(target: DevelopmentTarget): DevelopmentService[] {
-  if (target === "all") return ["api", "remote", "app"];
   if (target === "test-client") return ["api", "remote", "app", "test-client"];
   if (target === "api") return ["api"];
   return ["api", "remote", "app"];
@@ -118,7 +114,7 @@ export function createDevelopmentServiceSpec(
       executable: process.execPath,
       args: ["run", "--cwd", join(projectRoot, "apps", "auth-api"), "dev"],
       cwd: projectRoot,
-      env: { ...childEnvironment },
+      env: { ...childEnvironment, VITE_CONFIG_NATIVE_IGNORE_WARNING: "true" },
     };
   }
 
@@ -128,27 +124,32 @@ export function createDevelopmentServiceSpec(
       executable: process.execPath,
       args: [join(projectRoot, "scripts/run-development.ts"), "remote"],
       cwd: projectRoot,
-      env: { ...childEnvironment },
+      env: childEnvironment,
     };
   }
 
   const isTestClient = name === "test-client";
+  const remoteDebuggingPort =
+    readPort(childEnvironment.OPENBOT_DEV_REMOTE_DEBUGGING_PORT) ?? DEFAULT_REMOTE_DEBUGGING_PORTS[name];
   const outputDirectory = isTestClient ? "out-dev-test-client" : "out-dev-app";
   return {
     name,
-    executable: resolvePackageBin(projectRoot, "electron-vite"),
-    args: ["dev", "--watch", "--outDir", outputDirectory, "--entry", join(outputDirectory, "main", "start.js")],
+    ...devServerCommand(
+      projectRoot,
+      "electron-vite",
+      ["dev", "--watch", "--outDir", outputDirectory, "--entry", join(outputDirectory, "main", "start.js")],
+      environment,
+    ),
     cwd: projectRoot,
     env: {
-      ...childEnvironment,
+      ...devServerEnvironment(childEnvironment),
       OPENBOT_APP_VARIANT: "dev",
       OPENBOT_DEV_PROFILE: isTestClient ? "test-client" : "app",
       OPENBOT_DEV_RENDERER_PORT:
         childEnvironment.OPENBOT_DEV_RENDERER_PORT ??
         String(isTestClient ? DEFAULT_RENDERER_PORTS["test-client"] : DEFAULT_RENDERER_PORTS.app),
-      OPENBOT_DEV_REMOTE_DEBUGGING_PORT:
-        childEnvironment.OPENBOT_DEV_REMOTE_DEBUGGING_PORT ??
-        String(isTestClient ? DEFAULT_REMOTE_DEBUGGING_PORTS["test-client"] : DEFAULT_REMOTE_DEBUGGING_PORTS.app),
+      OPENBOT_DEV_REMOTE_DEBUGGING_PORT: String(remoteDebuggingPort),
+      OPENBOT_DEV_ACTIVITY_FILE: devActivityFile(projectRoot, remoteDebuggingPort),
       OPENBOT_DEV_REMOTE_ROLE: childEnvironment.OPENBOT_DEV_REMOTE_ROLE ?? (isTestClient ? "client" : "host"),
     },
   };
@@ -177,9 +178,16 @@ export function createDevInstanceRecord(
   };
 }
 
+function usedDevApps(specs: readonly DevelopmentServiceSpec[]): UsedDevApp[] {
+  return specs.flatMap(({ env }) => {
+    const remoteDebuggingPort = readPort(env.OPENBOT_DEV_REMOTE_DEBUGGING_PORT);
+    const activityFile = env.OPENBOT_DEV_ACTIVITY_FILE;
+    return remoteDebuggingPort && activityFile ? [{ activityFile, remoteDebuggingPort }] : [];
+  });
+}
+
 export function developmentProfileToSeed(
   specs: readonly DevelopmentServiceSpec[],
-  profileExists: (path: string) => boolean = existsSync,
 ): { profile: string; env: NodeJS.ProcessEnv } | null {
   const app = specs.find((spec) => spec.name === "app");
   if (!app) return null;
@@ -188,7 +196,7 @@ export function developmentProfileToSeed(
     resolveDevelopmentAppDataRoot(process.platform, app.env),
     developmentUserDataName("app", instanceId),
   );
-  return profileExists(profile) ? null : { profile, env: app.env };
+  return existsSync(profile) ? null : { profile, env: app.env };
 }
 
 async function runPackageScript(
@@ -282,6 +290,7 @@ async function main(): Promise<void> {
   if (!dryRun && prepareDevelopmentEnvironment() === "created") {
     logger.info("Prepared local development state.");
   }
+  const idleMinutes = slack || tunnel ? 0 : readDevIdleMinutes();
   const services = servicesForTarget(target);
   const developmentEnvironment = dryRun ? {} : await loadDevelopmentEnvironment(projectRoot);
   const sharedEnvironment = developmentEnvironmentForTarget(target);
@@ -347,12 +356,7 @@ async function main(): Promise<void> {
       ? await attachMobileTunnels(specs)
       : null;
 
-  try {
-    await runDevelopmentServices(specs, stack, readyFile);
-  } catch (error) {
-    closeTunnels?.();
-    throw error;
-  }
+  await runDevelopmentServices(specs, stack, readyFile, idleMinutes, closeTunnels);
 }
 
 export function developmentInstanceIdForStart(input: {
@@ -490,12 +494,19 @@ async function runDevelopmentServices(
   specs: DevelopmentServiceSpec[],
   stack: DevStackRecord | null,
   readyFile: string,
+  idleMinutes: number,
+  closeTunnels: (() => void) | null,
 ): Promise<void> {
   rmSync(readyFile, { force: true });
   logger.info(`Starting: ${specs.map((spec) => spec.name).join(", ")}`);
   const processes = new Map<DevelopmentService, ChildProcess>();
   const publishedInstances: DevInstanceRecord[] = [];
+  const apps = usedDevApps(specs);
+  const holdAppsForApiReply =
+    specs.some((spec) => spec.name === "test-client") || developmentProfileToSeed(specs) !== null;
   let stopping = false;
+  let idleStop: { cancel(): void } | undefined;
+  let removalStop: { cancel(): void } | undefined;
 
   const unpublishInstances = (): void => {
     while (publishedInstances.length > 0) {
@@ -507,12 +518,16 @@ async function runDevelopmentServices(
   const stopAll = async (signal: NodeJS.Signals): Promise<void> => {
     if (stopping) return;
     stopping = true;
+    closeTunnels?.();
+    idleStop?.cancel();
+    removalStop?.cancel();
     unpublishInstances();
     rmSync(readyFile, { force: true });
     await stopOwnedProcesses([...processes.values()], signal);
     if (stack) removeDevStackRecord(stack);
     const app = specs.find((spec) => spec.name === "app");
     if (app) rmSync(developmentRemoteConnectionPath(app.env), { force: true });
+    for (const { activityFile } of apps) rmSync(activityFile, { force: true });
   };
 
   process.once("SIGINT", () => void stopAll("SIGTERM").then(() => process.exit(130)));
@@ -561,8 +576,20 @@ async function runDevelopmentServices(
         process.exitCode = code ?? 1;
       });
     });
-    if (spec.name === "api") await waitForDevelopmentApi(spec.env.OPENBOT_API_PORT, child);
-    if (spec.name === "remote") await waitForDevelopmentRemote(spec.env.REMOTE_HEALTH_PORT, child);
+    if (spec.name === "api")
+      await waitForDevelopmentService(
+        "Auth API",
+        spec.env.OPENBOT_API_PORT,
+        child,
+        holdAppsForApiReply ? apiReplies : apiPortIsOpen,
+      );
+    if (spec.name === "remote")
+      await waitForDevelopmentService(
+        "Signal service",
+        spec.env.REMOTE_HEALTH_PORT,
+        child,
+        healthReplies("/health/ready"),
+      );
   };
 
   const testClient = specs.find((spec) => spec.name === "test-client");
@@ -600,8 +627,25 @@ async function runDevelopmentServices(
       ...(specs.some((spec) => spec.name === "app") ? [prepareVoiceRuntime(), seedNewDevelopmentProfile(specs)] : []),
     ]);
     if (stopping) return;
+    for (const { instanceId, profile } of publishedInstances)
+      saveProfileWorktree(join(resolveDevelopmentAppDataRoot(), profile), instanceId, projectRoot);
     mkdirSync(dirname(readyFile), { recursive: true });
     writeFileSync(readyFile, "");
+    removalStop = stopWhenWorktreeIsRemoved(projectRoot, () => {
+      logger.info(`Stopping: ${projectRoot} was removed.`);
+      void stopAll("SIGTERM").then(() => process.exit(0));
+    });
+    idleStop = stopWhenAppsAreUnused(apps, idleMinutes, () => {
+      logger.info(
+        `Stopping: nothing used this dev app for ${idleMinutes} minutes. Start it again with bun run dev. ` +
+          "OPENBOT_DEV_IDLE_MINUTES=0 keeps it running.",
+      );
+      void stopAll("SIGTERM").then(() => process.exit(0));
+    });
+    const api = specs.find((spec) => spec.name === "api");
+    const apiProcess = processes.get("api");
+    if (api && apiProcess)
+      await waitForDevelopmentService("Auth API", api.env.OPENBOT_API_PORT, apiProcess, apiReplies);
   } catch (error) {
     await stopAll("SIGTERM");
     throw error;
@@ -683,49 +727,56 @@ function hasStopped(child: ChildProcess): boolean {
   return child.exitCode !== null || child.signalCode !== null;
 }
 
-async function waitForDevelopmentApi(portValue: string | undefined, child: ChildProcess): Promise<void> {
-  const port = readPort(portValue);
-  if (!port) throw new Error("The development API port is missing.");
-  const deadline = Date.now() + SERVICE_START_LIMIT_MS;
-  while (Date.now() < deadline) {
-    if (hasStopped(child)) throw new Error("The development Auth API stopped before it became ready.");
-    try {
-      const response = await fetch(`http://127.0.0.1:${port}/health/live`, {
-        signal: AbortSignal.timeout(1_000),
-      });
-      if (response.ok) return;
-    } catch {}
-    await new Promise((resolveDelay) => setTimeout(resolveDelay, 100));
-  }
-  throw new Error(`The development Auth API did not become ready on port ${port}.`);
+function apiPortIsOpen(port: number): Promise<boolean> {
+  return new Promise((settle) => {
+    const socket = connect({ host: "127.0.0.1", port });
+    const finish = (open: boolean): void => {
+      socket.destroy();
+      settle(open);
+    };
+    socket.once("connect", () => finish(true));
+    socket.once("error", () => finish(false));
+    socket.setTimeout(1_000, () => finish(false));
+  });
 }
 
-async function waitForDevelopmentRemote(portValue: string | undefined, child: ChildProcess): Promise<void> {
+const healthReplies =
+  (path: string) =>
+  async (port: number): Promise<boolean> => {
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}${path}`, { signal: AbortSignal.timeout(1_000) });
+      return response.ok;
+    } catch {
+      return false;
+    }
+  };
+const apiReplies = healthReplies("/health/live");
+
+async function waitForDevelopmentService(
+  name: "Auth API" | "Signal service",
+  portValue: string | undefined,
+  child: ChildProcess,
+  isReady: (port: number) => Promise<boolean>,
+): Promise<void> {
   const port = readPort(portValue);
-  if (!port) throw new Error("The development Signal health port is missing.");
+  if (!port) throw new Error(`The development ${name} port is missing.`);
   const deadline = Date.now() + SERVICE_START_LIMIT_MS;
   while (Date.now() < deadline) {
-    if (hasStopped(child)) throw new Error("The development Signal service stopped before it became ready.");
-    try {
-      const response = await fetch(`http://127.0.0.1:${port}/health/ready`, {
-        signal: AbortSignal.timeout(1_000),
-      });
-      if (response.ok) return;
-    } catch {}
+    if (hasStopped(child)) throw new Error(`The development ${name} stopped before it became ready.`);
+    if (await isReady(port)) return;
     await new Promise((resolveDelay) => setTimeout(resolveDelay, 100));
   }
-  throw new Error(`The development Signal service did not become ready on port ${port}.`);
+  throw new Error(`The development ${name} did not become ready on port ${port}.`);
 }
 
 export async function findAvailablePort(
   preferredPort: number,
   reservedPorts: Set<number>,
   heldPorts: Set<number> = new Set(),
-  isAvailable: (port: number) => Promise<boolean> = isPortAvailable,
 ): Promise<number> {
   for (let port = preferredPort; port <= 65_535; port += 1) {
     if (reservedPorts.has(port) || heldPorts.has(port)) continue;
-    if (await isAvailable(port)) return port;
+    if (await isPortAvailable(port)) return port;
   }
   throw new Error("No available development port was found.");
 }
@@ -760,11 +811,14 @@ function isAddressPortAvailable(port: number, host: "127.0.0.1" | "::1"): Promis
   });
 }
 
-function readPort(value: string | undefined): number | undefined {
+export function readPort(
+  value: string | undefined,
+  message = "Development ports must be integers from 1024 to 65535.",
+): number | undefined {
   if (value === undefined || value.trim() === "") return undefined;
   const port = Number(value);
   if (!Number.isInteger(port) || port < 1_024 || port > 65_535) {
-    throw new Error("Development ports must be integers from 1024 to 65535.");
+    throw new Error(message);
   }
   return port;
 }
@@ -777,31 +831,21 @@ function validateServiceSpecs(specs: DevelopmentServiceSpec[]): void {
     if (spec.name === "remote" && !existsSync(join(projectRoot, "remote", "api", "package.json"))) {
       throw new Error("The Remote API package is missing at remote/api/package.json.");
     }
-    if (spec.name !== "api" && !existsSync(spec.executable)) {
-      const executableName = spec.name === "remote" ? "bun" : "electron-vite";
-      throw new Error(`${executableName} is missing at ${spec.executable}. Run bun install.`);
-    }
   }
 }
 
-export function signalOwnedProcess(
-  child: OwnedProcess,
-  signal: NodeJS.Signals,
-  platform: NodeJS.Platform = process.platform,
-  killProcess: KillProcess = process.kill,
-  scope: SignalScope = "group",
-): void {
+function signalOwnedProcess(child: OwnedProcess, signal: NodeJS.Signals, scope: SignalScope): void {
   if (!child.pid) return;
   try {
-    if (platform === "win32") {
+    if (process.platform === "win32") {
       if (child.exitCode !== null) return;
-      if (scope === "group" && stopWindowsProcessTree(child.pid, killProcess)) return;
-      killProcess(child.pid, signal);
+      if (scope === "group" && stopWindowsProcessTree(child.pid)) return;
+      process.kill(child.pid, signal);
     } else {
-      killProcess(scope === "group" ? -child.pid : child.pid, signal);
+      process.kill(scope === "group" ? -child.pid : child.pid, signal);
     }
   } catch (error) {
-    if (!isUnavailableProcess(error, platform)) throw error;
+    if (!isUnavailableProcess(error)) throw error;
   }
 }
 
@@ -810,50 +854,36 @@ export async function stopOwnedProcesses(
   signal: NodeJS.Signals,
   options: StopOwnedProcessesOptions = {},
 ): Promise<void> {
-  const {
-    platform = process.platform,
-    killProcess = process.kill,
-    timeoutMs = 3_000,
-    pollIntervalMs = 50,
-    scope = "group",
-    now = Date.now,
-    wait = (milliseconds) => new Promise<void>((resolveDelay) => setTimeout(resolveDelay, milliseconds)),
-  } = options;
-  for (const child of owned) signalOwnedProcess(child, signal, platform, killProcess, scope);
+  const { timeoutMs = 3_000, scope = "group" } = options;
+  for (const child of owned) signalOwnedProcess(child, signal, scope);
 
-  const deadline = now() + timeoutMs;
-  while (owned.some((child) => ownedProcessIsRunning(child, platform, killProcess, scope))) {
-    const remaining = deadline - now();
+  const deadline = Date.now() + timeoutMs;
+  while (owned.some((child) => ownedProcessIsRunning(child, scope))) {
+    const remaining = deadline - Date.now();
     if (remaining <= 0) break;
-    await wait(Math.min(pollIntervalMs, remaining));
+    await new Promise<void>((resolveDelay) => setTimeout(resolveDelay, Math.min(50, remaining)));
   }
 
   for (const child of owned) {
-    if (ownedProcessIsRunning(child, platform, killProcess, scope)) {
-      signalOwnedProcess(child, "SIGKILL", platform, killProcess, scope);
-    }
+    if (ownedProcessIsRunning(child, scope)) signalOwnedProcess(child, "SIGKILL", scope);
   }
 }
 
-function ownedProcessIsRunning(
-  child: OwnedProcess,
-  platform: NodeJS.Platform,
-  killProcess: KillProcess,
-  scope: SignalScope = "group",
-): boolean {
+function ownedProcessIsRunning(child: OwnedProcess, scope: SignalScope): boolean {
   if (!child.pid) return false;
-  if (platform === "win32" && child.exitCode !== null) return false;
+  if (process.platform === "win32" && child.exitCode !== null) return false;
   try {
-    killProcess(scope === "group" && platform !== "win32" ? -child.pid : child.pid, 0);
+    process.kill(scope === "group" && process.platform !== "win32" ? -child.pid : child.pid, 0);
     return true;
   } catch (error) {
-    if (isUnavailableProcess(error, platform)) return false;
-    if (platform === "win32" && error instanceof Error && "code" in error && error.code === "EPERM") return true;
+    if (isUnavailableProcess(error)) return false;
+    if (process.platform === "win32" && error instanceof Error && "code" in error && error.code === "EPERM")
+      return true;
     throw error;
   }
 }
 
-function stopWindowsProcessTree(pid: number, killProcess: KillProcess): boolean {
+function stopWindowsProcessTree(pid: number): boolean {
   const taskkill = (): boolean => {
     try {
       execFileSync("taskkill", ["/pid", String(pid), "/T", "/F"], {
@@ -868,7 +898,7 @@ function stopWindowsProcessTree(pid: number, killProcess: KillProcess): boolean 
   };
   const rootRunning = (): boolean => {
     try {
-      killProcess(pid, 0);
+      process.kill(pid, 0);
       return true;
     } catch (error) {
       return error instanceof Error && "code" in error && error.code === "EPERM";
@@ -878,11 +908,11 @@ function stopWindowsProcessTree(pid: number, killProcess: KillProcess): boolean 
   return taskkill() || !rootRunning();
 }
 
-function isUnavailableProcess(error: unknown, platform: NodeJS.Platform): error is NodeJS.ErrnoException {
+function isUnavailableProcess(error: unknown): error is NodeJS.ErrnoException {
   return (
     error instanceof Error &&
     "code" in error &&
-    (error.code === "ESRCH" || (platform === "darwin" && error.code === "EPERM"))
+    (error.code === "ESRCH" || (process.platform === "darwin" && error.code === "EPERM"))
   );
 }
 
