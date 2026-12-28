@@ -564,7 +564,7 @@ The region check runs on the device and sends nothing. Desktop users can also tu
 under **Settings → General → Permissions → Link analytics to my account**. The preference is stored
 locally and applies to UI analytics and to lifecycle analytics emitted by the local host: when it is
 off, both send only the anonymous events that "Install ID" describes. Website analytics does not use the desktop preference.
-Mobile has its own phone-wide **Settings → Privacy → Link analytics to my account** preference,
+Mobile has its own phone-wide **Settings → Privacy and security → Link analytics to my account** preference,
 independent of desktop and host collection. With no saved choice, it uses the region default above. It is
 read before collection starts, and remains disabled if the stored preference cannot be read.
 A server (a hosted server or server mode) shows no box and starts with analytics off. To give it the region default of its owner, the desktop app, the
@@ -1116,7 +1116,7 @@ codes, the types and counts of network candidates (such as "relay/udp", never an
 desktop app version and protocol support of each server, the method, address without query, status
 and time of its requests, including Team API requests to the desktop, and app warnings and errors. It
 does not record message text, files, request bodies or headers, and it masks tokens, keys and email
-addresses. **Settings → Support** shows it and lets you save the file or clear it. The app sends
+addresses. **Settings → Support → Support log** shows it and lets you save the file or clear it. The app sends
 lines of the log in one case only: when you select **Send** on a bug report about the phone app
 (see [bug reports](#bug-reports-about-the-phone-app)). It sends no other part of the log, and never
 without that Send.

@@ -415,7 +415,7 @@ export const messages = {
   "mobile.agent.runtime.usageLimitWindow": "Limite ({window})",
   "mobile.agent.runtime.usageLimitResets": "{limit} · Si azzera il {time}",
   "mobile.agent.runtime.pendingWait":
-    "Questo modello inizia quando il lavoro attuale dell’agente finisce, anche nei thread laterali. Fino ad allora i nuovi messaggi aspettano.",
+    "Questo modello inizia quando il lavoro attuale dell’agente finisce, anche nei thread laterali. Fino ad allora i nuovi messaggi aspettano. Durante il lavoro in background, risponde il modello attuale.",
   "mobile.agent.runtime.keepCurrent": "Mantieni il modello attuale",
   "mobile.agent.access.title": "Accesso",
   "mobile.agent.access.label": "Accesso dell’agente",

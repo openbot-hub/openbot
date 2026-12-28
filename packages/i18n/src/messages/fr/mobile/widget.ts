@@ -28,7 +28,7 @@ export const messages = {
   "mobile.widget.signedOut.detail": "Connectez-vous pour voir vos agents ici.",
   "mobile.widget.actions.ask": "Demander à {name}",
   "mobile.widget.actions.choose.title": "Choisissez un agent pour les raccourcis",
-  "mobile.widget.actions.choose.detail": "Choisissez-le dans OpenBot, Réglages > Raccourcis.",
+  "mobile.widget.actions.choose.detail": "Choisissez-le dans OpenBot, Réglages > Widgets et raccourcis.",
   "mobile.widget.actions.camera": "Prendre une photo",
   "mobile.widget.actions.photos": "Ajouter des photos",
   "mobile.widget.actions.dictate": "Dicter",

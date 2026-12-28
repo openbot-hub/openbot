@@ -144,7 +144,7 @@ export interface RoutineHooks {
   emitQueue(agentId: string): void;
   scheduleDrain(agentId: string): void;
   interrupt(agentId: string, turnId: string): Effect.Effect<void, RoutineOperationFailed>;
-  awaitDrain(agentId: string): Effect.Effect<void, RoutineOperationFailed> | undefined;
+  endStarts(deliveryIds: readonly string[]): Effect.Effect<void, RoutineOperationFailed> | undefined;
   syncMailboxMessages(snapshot: ConversationSnapshot): void;
   listAgents(): AgentSummary[];
   excludedAgents(): ReadonlySet<string>;
@@ -2483,15 +2483,12 @@ export class RoutineScheduler implements RoutineDueSource {
     runs: RoutineRun[],
     action: "stop" | "delete",
   ) {
-    const startingRun = runs.find((run) => {
-      if (!run.deliveryId) return false;
-      const delivery = this.#mailbox.getDelivery(run.deliveryId)?.delivery;
-      return delivery?.status === "starting" && !delivery.turnId;
+    const starting = runs.flatMap(({ deliveryId }) => {
+      const delivery = deliveryId ? this.#mailbox.getDelivery(deliveryId)?.delivery : undefined;
+      return delivery?.status === "starting" && !delivery.turnId ? [delivery.id] : [];
     });
-    if (startingRun) {
-      const drain = this.#hooks.awaitDrain(agentId);
-      if (drain) yield* drain;
-    }
+    const starts = this.#hooks.endStarts(starting);
+    if (starts) yield* starts;
 
     const cancellableRuns: RoutineRun[] = [];
     const activeTurnIds = new Set<string>();

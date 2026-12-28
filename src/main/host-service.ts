@@ -2490,11 +2490,13 @@ export class HostService extends EventEmitter<HostEvents> {
     this.#pushNotifications?.remind(reminder);
   }
 
-  failedChannelWork({ channelId, taskId, agentId, at }: ChannelWorkFailure): FailedChannelWork | null {
+  failedChannelWork({ channelId, taskId, agentId, at, stopped }: ChannelWorkFailure): FailedChannelWork | null {
     const store = this.#options.channels?.store;
     if (!store?.exists(channelId) || store.get(channelId).archived) return null;
     const task = store.task(channelId, taskId);
-    if (task?.state !== "failed" || task.failure?.at !== at) return null;
+    const mark = stopped ? task?.unexpectedStop : task?.failure;
+    if (task?.state !== (stopped ? "paused" : "failed") || mark?.at !== at || mark.revision !== task.revision)
+      return null;
     const threadId = store.contexts(channelId).find((context) => context.agentId === agentId)?.threadId;
     const channel = threadId === undefined ? null : this.channelForThread(threadId);
     return threadId !== undefined && channel ? { channel, threadId } : null;

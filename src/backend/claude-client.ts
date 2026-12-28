@@ -108,6 +108,7 @@ import { USAGE_LIMIT_METHOD } from "./agent/usage-limit-gate";
 import {
   type AgentProvider,
   type AppliedCompaction,
+  type BackgroundMoveCause,
   CLAUDE_CONTEXT_COMPACTION,
   type CompactionPreparation,
   MissingClaudeSessionError,
@@ -861,6 +862,8 @@ const BACKGROUND_STOP_CAUSES = {
   connectionLost: "OpenBot closed your Claude Code process, because it lost its connection to Claude.",
   accountLeftOut:
     "The user left the Claude account of this chat out of the account pool, so OpenBot closed your Claude Code process and this chat continues on another account.",
+  agentMoved:
+    "The agent moved to another provider or account, so OpenBot closed the earlier session of this chat and this chat continues in a new one.",
 } as const;
 
 type BackgroundStopCause = keyof typeof BACKGROUND_STOP_CAUSES;
@@ -898,18 +901,23 @@ function lostBackgroundWorkNote(tasks: readonly ClaudeBackgroundTask[], cause: B
   );
 }
 
-function unfinishedBackgroundWork(runtime: ThreadRuntime): UnfinishedBackgroundWork[] {
+function unfinishedBackgroundWork(runtime: ThreadRuntime, cause: BackgroundMoveCause): UnfinishedBackgroundWork[] {
   const lines = new Map<string | null, string[]>();
   const add = (origin: string | null, line: string) => lines.set(origin, [...(lines.get(origin) ?? []), line]);
   for (const { origin, text } of runtime.endedTaskReports) add(origin, `- ${text}`);
   const endedOrigin = runtime.endedTaskTurns.find(isString) ?? null;
-  const ended = runtime.unreportedTasks.length > runtime.endedTaskReports.length ? runtime.unreportedTasks : [];
-  for (const task of [...runtime.backgroundRoster, ...ended]) {
-    if (runtime.userStoppedTasks.has(task.id)) continue;
+  const wanted = (task: ClaudeBackgroundTask) => !runtime.userStoppedTasks.has(task.id);
+  const unreported = runtime.unreportedTasks.filter(wanted);
+  const ended = unreported.length > runtime.endedTaskReports.length ? unreported : [];
+  for (const task of [...runtime.backgroundRoster.filter(wanted), ...ended]) {
     const owner = runtime.taskTurns.get(task.id) ?? endedOrigin;
     add(owner === SUBAGENT_OWNED_TASK ? null : owner, lostBackgroundTaskLine(task, false));
   }
-  return [...lines].map(([origin, work]) => ({ origin, note: stoppedWorkNote(work, "accountLeftOut") }));
+  return [...lines].map(([origin, work]) => ({ origin, note: stoppedWorkNote(work, cause) }));
+}
+
+function endedOnlyByUser({ unreportedTasks, userStoppedTasks }: ThreadRuntime): boolean {
+  return unreportedTasks.length > 0 && unreportedTasks.every(({ id }) => userStoppedTasks.has(id));
 }
 
 function stoppedWorkNote(lines: readonly string[], cause: BackgroundStopCause): string {
@@ -1574,9 +1582,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     );
   });
 
-  unfinishedBackgroundWork(threadId: string): UnfinishedBackgroundWork[] {
+  unfinishedBackgroundWork(threadId: string, cause: BackgroundMoveCause): UnfinishedBackgroundWork[] {
     const runtime = this.#threads.get(threadId);
-    return runtime ? unfinishedBackgroundWork(runtime) : [];
+    return runtime ? unfinishedBackgroundWork(runtime, cause) : [];
   }
 
   canReleaseProcess(): boolean {
@@ -1622,6 +1630,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   holdsBackgroundWork(threadId: string): Effect.Effect<boolean, ProviderClientOperationError> {
     return Effect.sync(() => {
       const thread = this.#threads.get(threadId);
+      if (this.#lostWorkWakes.has(threadId)) return true;
       return thread !== undefined && (thread.backgroundTasks > 0 || thread.awaitsResultTurn);
     });
   }
@@ -1715,14 +1724,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     runtime.backgroundTasks = tasks.length;
     runtime.backgroundRoster = next;
     const finished = previousCount > 0 && !tasks.length;
-    if (finished || tasks.length > previousCount) this.#emitBackgroundWork(runtime);
-    if (runtime.activeTurn) return;
-    if (finished) {
-      runtime.awaitsResultTurn = true;
+    if (!runtime.activeTurn && finished) {
+      runtime.awaitsResultTurn = !endedOnlyByUser(runtime);
       this.#threads.awaitOwnTurn(runtime);
-    } else if (!previousCount && tasks.length) {
+    } else if (!runtime.activeTurn && !previousCount && tasks.length) {
       this.#threads.holdForTurn(runtime);
     }
+    if (finished || tasks.length > previousCount) this.#emitBackgroundWork(runtime);
   }
 
   #emitBackgroundWork(runtime: ThreadRuntime, closed = false): void {
@@ -1819,8 +1827,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       this.#adoptedCopies.delete(threadId);
       this.#turnEndUsage.delete(threadId);
     }
-    if (!runtime) return;
-    yield* this.#threads.close(runtime).pipe(toProviderClientOperationError);
+    yield* this.#threads.opened(threadId);
+    const open = this.#threads.get(threadId);
+    if (!open) return;
+    yield* this.#threads.close(open).pipe(toProviderClientOperationError);
   });
 
   #keepUntoldLostWork(threadId: string): void {
@@ -4111,7 +4121,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const report = endedBackgroundTaskReport(runtime.subagents, message, taskId);
     if (!turn) {
       runtime.endedTaskTurns.push(origin);
-      if (origin !== null && report !== null) runtime.endedTaskReports.push({ origin, text: report });
+      if (origin !== null && report !== null && !runtime.userStoppedTasks.has(taskId))
+        runtime.endedTaskReports.push({ origin, text: report });
       if (isString(message.run_id))
         runtime.nextTurnId = claudeTaskTurnId(
           isString(message.session_id) ? message.session_id : runtime.id,

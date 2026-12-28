@@ -28,7 +28,7 @@ export const messages = {
   "mobile.widget.signedOut.detail": "سجّل الدخول لرؤية وكلائك هنا.",
   "mobile.widget.actions.ask": "اسأل {name}",
   "mobile.widget.actions.choose.title": "اختر وكيلًا للاختصارات",
-  "mobile.widget.actions.choose.detail": "اختره في إعدادات OpenBot > الاختصارات.",
+  "mobile.widget.actions.choose.detail": "اختره في إعدادات OpenBot > الأدوات والاختصارات.",
   "mobile.widget.actions.camera": "التقط صورة",
   "mobile.widget.actions.photos": "أضف صورًا",
   "mobile.widget.actions.dictate": "إملاء",

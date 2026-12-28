@@ -35,6 +35,7 @@ import {
   savedDownloadOf,
   useAttachmentDownload,
 } from "../model/large-files";
+import { photoLibraryUri } from "../model/photo-library-uri";
 import { shareTypeOptions } from "../model/share-file-type";
 import { shareFilesNative } from "../model/share-files-native";
 import { fileWantedOrDropped, holdFile, mediaCopyFile, mediaFile, requestFile, writeMediaFile } from "./use-media-file";
@@ -535,7 +536,7 @@ export function useAttachmentFile(
       const data = await loadTapped();
       folder = newShareFolder();
       const file = await writeCopy(folder, photoFileName(attachment, data.mimeType), data);
-      await MediaLibrary.Asset.create(file.uri);
+      await MediaLibrary.Asset.create(photoLibraryUri(file.uri));
       return true;
     } catch (error) {
       showFileFailure(error, t("mobile.chat.attachment.saveImageFailed"), text);
@@ -606,7 +607,7 @@ export function useAttachmentFiles(serverId: string, attachments: readonly Attac
         const own = new Directory(folder, String(index));
         own.create({ intermediates: true, idempotent: true });
         const file = await writeCopy(own, photoFileName(attachment, data.mimeType), data);
-        await MediaLibrary.Asset.create(file.uri);
+        await MediaLibrary.Asset.create(photoLibraryUri(file.uri));
       }
       return true;
     } catch (error) {

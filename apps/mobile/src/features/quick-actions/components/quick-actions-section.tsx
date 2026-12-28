@@ -1,8 +1,7 @@
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { useEffect } from "react";
-import { useUniwind } from "uniwind";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
-import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
+import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsSwitch } from "@/features/settings/components/settings-controls";
 import { useText } from "@/shared/lib/text";
 import {
@@ -23,9 +22,8 @@ const LABELS = {
   support: "mobile.app.quickAction.support",
 } as const satisfies Record<QuickActionKind, MobileTextKey>;
 
-export function QuickActionsSettingsScreen() {
+export function QuickActionsSection({ dark }: { dark: boolean }) {
   const { t } = useText();
-  const { theme } = useUniwind();
   const kinds = useQuickActionChoice((state) => state.kinds);
   useEffect(() => {
     loadQuickActionChoice();
@@ -37,23 +35,24 @@ export function QuickActionsSettingsScreen() {
     });
   }
   return (
-    <SettingsContent>
-      <SettingsSection footer={t("mobile.settings.quickActions.footer", { count: QUICK_ACTION_LIMIT })}>
-        {QUICK_ACTION_KINDS.map((kind) => {
-          const on = kinds?.includes(kind) ?? false;
-          return (
-            <SettingsRow key={kind}>
-              <SettingsSwitch
-                value={on}
-                disabled={!kinds || (!on && full)}
-                label={t(LABELS[kind])}
-                dark={theme === "dark"}
-                onValueChange={(enabled) => save(kind, enabled)}
-              />
-            </SettingsRow>
-          );
-        })}
-      </SettingsSection>
-    </SettingsContent>
+    <SettingsSection
+      title={t("mobile.settings.quickActions.title")}
+      footer={t("mobile.settings.quickActions.footer", { count: QUICK_ACTION_LIMIT })}
+    >
+      {QUICK_ACTION_KINDS.map((kind) => {
+        const on = kinds?.includes(kind) ?? false;
+        return (
+          <SettingsRow key={kind}>
+            <SettingsSwitch
+              value={on}
+              disabled={!kinds || (!on && full)}
+              label={t(LABELS[kind])}
+              dark={dark}
+              onValueChange={(enabled) => save(kind, enabled)}
+            />
+          </SettingsRow>
+        );
+      })}
+    </SettingsSection>
   );
 }
