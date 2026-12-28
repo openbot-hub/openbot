@@ -496,6 +496,7 @@ const GROK_ASKS_OPENBOT = {
 
 export const GROK_ACP_FLAVOR: AcpFlavor = {
   openedSessionNotice: GROK_ASKS_OPENBOT,
+  bridgeToolsWithoutCard: true,
   reopenKeepsPrompts: true,
   mediaTools: { kind: grokMediaKind, item: grokMediaItem, permitted: grokMediaToolKind },
   promptUsage: (response) => (isRecord(response._meta) && isRecord(response._meta.usage) ? response._meta.usage : null),

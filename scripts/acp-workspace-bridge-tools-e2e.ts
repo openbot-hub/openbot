@@ -12,6 +12,7 @@ import {
   COPILOT_ACP_FLAVOR,
   CURSOR_ACP_FLAVOR,
   customAgentFlavor,
+  GROK_ACP_FLAVOR,
   KIMI_CLI_ACP_FLAVOR,
   MISTRAL_ACP_FLAVOR,
 } from "../src/backend/acp-flavor";
@@ -212,6 +213,54 @@ const MISTRAL_OTHER_CALLS = [
 ];
 
 const MISTRAL_COMMAND = { toolCallId: "vibe-shell", title: "bash: ls", kind: "execute", untitledPermission: true };
+
+const {
+  mcpStartupWait: _waitsForGrokMcp,
+  sessionMcpList: _listsGrokMcp,
+  openedSessionNotice: _sendsGrokModeNotice,
+  ...GROK_FAKE_FLAVOR
+} = GROK_ACP_FLAVOR;
+
+const GROK_BRIDGE_CALLS = [
+  { toolCallId: "grok-describe", title: "openbot__tool_describe", kind: "other" },
+  { toolCallId: "grok-tool-call", title: "openbot__tool_call", kind: "other" },
+  { toolCallId: "grok-send", title: "openbot__send_message", kind: "other" },
+  { toolCallId: "grok-browser", title: "openbot_browser__open", kind: "other" },
+];
+
+const GROK_OTHER_CALLS = [
+  { toolCallId: "grok-unknown", title: "openbot__delete_everything", kind: "other" },
+  {
+    toolCallId: "grok-other-server",
+    title: "github__create_issue",
+    kind: "other",
+    rawInput: { title: "Bug" },
+  },
+  { toolCallId: "grok-edit", title: "openbot__send_message", kind: "edit" },
+  { toolCallId: "grok-shell", title: "run_terminal_command", kind: "execute" },
+];
+
+const GROK_SERVER_CALLS = [
+  { toolCallId: "grok-openbot-describe", title: "openbot__tool_describe", kind: "other" },
+  {
+    toolCallId: "grok-github",
+    title: "github__create_issue",
+    kind: "other",
+    rawInput: { title: "Bug" },
+  },
+  {
+    toolCallId: "kimi-github",
+    title: "mcp__github__create_issue",
+    kind: "other",
+    rawInput: { title: "Bug" },
+  },
+  {
+    toolCallId: "mistral-github",
+    title: "mcp_github.create_issue",
+    kind: "other",
+    rawInput: { title: "Bug" },
+  },
+];
 
 const ACCENTED_FOLDER = "Résumés";
 
@@ -437,6 +486,7 @@ const DYNAMIC_TOOLS = [
     description: "OpenBot tools",
     tools: [
       { type: "function", name: "send_message", description: "Send a message", inputSchema: { type: "object" } },
+      { type: "function", name: "tool_describe", description: "Describe tools", inputSchema: { type: "object" } },
       { type: "function", name: "tool_call", description: "Call a tool", inputSchema: { type: "object" } },
     ],
   },
@@ -476,6 +526,8 @@ interface Report {
   cursorWebOtherFlavor?: Run;
   mistral?: Run;
   mistralUnconfined?: Run;
+  grokUnconfined?: Run;
+  grokWithServer?: Run;
   sandbox?: Run;
   copilot?: Record<string, Run>;
   failure?: string;
@@ -792,6 +844,45 @@ try {
     mistralUnconfined.cards.length,
     MISTRAL_OTHER_CALLS.length + 1,
     "At Ask first, only Mistral calls that are not OpenBot tools show a card.",
+  );
+
+  const grokUnconfined = await run("grok-unconfined", false, GROK_FAKE_FLAVOR, [
+    ...GROK_BRIDGE_CALLS,
+    ...GROK_OTHER_CALLS,
+  ]);
+  report.grokUnconfined = grokUnconfined;
+  assert.equal(grokUnconfined.status, "completed", "The unconfined Grok turn completes.");
+  for (const call of GROK_BRIDGE_CALLS)
+    assert.equal(
+      grokUnconfined.outcomes[call.toolCallId],
+      "allow",
+      `${call.toolCallId} runs without a card at Ask first.`,
+    );
+  for (const call of GROK_OTHER_CALLS)
+    assert.equal(grokUnconfined.outcomes[call.toolCallId], "reject", `${call.toolCallId} keeps its card.`);
+  assert.equal(
+    grokUnconfined.cards.length,
+    GROK_OTHER_CALLS.length,
+    "At Ask first, only Grok calls that are not OpenBot tools show a card.",
+  );
+
+  const grokWithServer = await run("grok-server", false, GROK_FAKE_FLAVOR, GROK_SERVER_CALLS, [USER_MCP_SERVER]);
+  report.grokWithServer = grokWithServer;
+  assert.equal(grokWithServer.status, "completed", "The Grok turn with another MCP server completes.");
+  assert.equal(
+    grokWithServer.outcomes["grok-openbot-describe"],
+    "allow",
+    "A Grok call of tool_describe runs without a card.",
+  );
+  assert.deepEqual(
+    grokWithServer.cards,
+    [githubCard, githubCard, githubCard],
+    "Grok, Kimi and Mistral MCP app approval cards show the saved app name and readable tool name.",
+  );
+  assert.deepEqual(
+    grokWithServer.commands,
+    ['{"title":"Bug"}', '{"title":"Bug"}', '{"title":"Bug"}'],
+    "Grok, Kimi and Mistral MCP app approval cards show the tool input.",
   );
 
   const sandbox = await run("sandbox", true, ANTIGRAVITY_ACP_FLAVOR, sandboxCalls("sandbox"), [], true);

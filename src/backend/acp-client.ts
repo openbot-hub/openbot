@@ -8868,6 +8868,23 @@ function cutApprovalInput(text: string): string {
 }
 const ACP_MCP_PERMISSION_TITLE = /^Run mcp_(.+?)\??$/u;
 
+function prefixedServerTool(
+  text: string,
+  serverNames: readonly string[],
+  separator: string,
+): { server: string; tool: string } | null {
+  const lowered = text.toLowerCase();
+  const server = serverNames
+    .filter(
+      (candidate) =>
+        lowered.startsWith(`${candidate.toLowerCase()}${separator}`) &&
+        text.slice(candidate.length + separator.length).trim().length > 0,
+    )
+    .sort((a, b) => b.length - a.length)[0];
+  if (!server) return null;
+  return { server, tool: text.slice(server.length + separator.length).trim() };
+}
+
 function mcpToolCallTarget(
   toolCall: RequestPermissionRequest["toolCall"],
   serverNames: readonly string[],
@@ -8879,20 +8896,23 @@ function mcpToolCallTarget(
     const server = serverNames.find((candidate) => candidate.toLowerCase() === given) ?? input.ServerName;
     return { server, tool: input.ToolName, input: input.Arguments };
   }
-  const titled = serverToolTitle ? serverToolInTitle(toolCall.title?.trim() ?? "") : null;
+  const rawTitle = toolCall.title?.trim() ?? "";
+  const titled = serverToolTitle ? serverToolInTitle(rawTitle) : null;
   const titledServer =
     titled && serverNames.find((candidate) => candidate.toLowerCase() === titled.server.toLowerCase());
   if (titled && titledServer) {
     const callInput = input && input.toolName === titled.tool && Object.hasOwn(input, "args") ? input.args : input;
     return { server: titledServer, tool: titled.tool, input: callInput };
   }
-  const named = ACP_MCP_PERMISSION_TITLE.exec(toolCall.title?.trim() ?? "")?.[1];
-  if (!named) return null;
-  const lowered = named.toLowerCase();
-  const server = serverNames
-    .filter((candidate) => lowered.startsWith(`${candidate.toLowerCase()}_`) && named.length > candidate.length + 1)
-    .sort((a, b) => b.length - a.length)[0];
-  return server ? { server, tool: named.slice(server.length + 1), input: toolCall.rawInput } : null;
+  const named = ACP_MCP_PERMISSION_TITLE.exec(rawTitle)?.[1];
+  const run = named ? prefixedServerTool(named, serverNames, "_") : null;
+  if (run) return { ...run, input: toolCall.rawInput };
+  const stripped = rawTitle.replace(/\?$/u, "");
+  const matched =
+    (stripped.startsWith("mcp__") ? prefixedServerTool(stripped.slice(5), serverNames, "__") : null) ??
+    (stripped.startsWith("mcp_") ? prefixedServerTool(stripped.slice(4), serverNames, ".") : null) ??
+    prefixedServerTool(stripped, serverNames, "__");
+  return matched ? { ...matched, input: toolCall.rawInput } : null;
 }
 
 function serverToolInTitle(title: string): { server: string; tool: string } | null {
