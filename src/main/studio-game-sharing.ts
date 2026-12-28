@@ -14,7 +14,7 @@ import {
 import { HOSTED_SITE_UPLOAD_LIMITS } from "@openbot/contracts/hosted-sites";
 import type { AgentSummary } from "@openbot/contracts/ipc";
 import { isString } from "@openbot/contracts/runtime-values";
-import { createOpenBotLogger, redactPostText, toLogValue } from "@openbot/logging";
+import { containsPostSecret, createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Schema, Semaphore } from "effect";
 import { gameProject } from "../backend/agent/game-build";
 import { readFile } from "../backend/agent/game-source-files";
@@ -57,15 +57,11 @@ function isGone(cause: unknown, expiresAt: number): boolean {
   return code === "site_not_found" ? expiresAt <= Date.now() : code !== undefined && GONE.has(code);
 }
 
-function isPrivate(text: string): boolean {
-  return redactPostText(text) !== text;
-}
-
 function pageHoldsSecret(html: string): boolean {
-  if (isPrivate(html)) return true;
+  if (containsPostSecret(html)) return true;
   for (const [, data = ""] of html.matchAll(EMBEDDED_FILE)) {
     const bytes = Buffer.from(data, "base64");
-    if (isUtf8(bytes) && isPrivate(bytes.toString("utf8"))) return true;
+    if (isUtf8(bytes) && containsPostSecret(bytes.toString("utf8"))) return true;
   }
   return false;
 }
@@ -263,7 +259,7 @@ export class StudioGameSharing implements StudioShareHost {
       if (pageHoldsSecret(source ? gamePageWithoutPack(html) : html)) return "secret";
       if (!source) return undefined;
       const files = await gameSources(gameProject(agent));
-      if (files.some(({ path, bytes }) => TEXT_FILE.test(extname(path)) && isPrivate(bytes.toString("utf8"))))
+      if (files.some(({ path, bytes }) => TEXT_FILE.test(extname(path)) && containsPostSecret(bytes.toString("utf8"))))
         return "secret";
       return source === sourceHash(files) ? undefined : "failed";
     });

@@ -81,7 +81,8 @@ safe to replay. Keep domain retry and recovery rules at their existing owners.
     environment names that look secret) do this. The Vault uses `replaceSecretValueGroup` instead: each
     change replaces its set of values, so a deleted item is no longer masked. The password of a Vault login
     joins the set only when OpenBot fills it, or types it in a page and saves it, so an unused login does
-    not hide ordinary text. A restart clears this. Values of fewer than 8
+    not hide ordinary text. A restart clears this. The password of an unused login is in the set with
+    `onlyBeforePublish`: `containsSecret` and `containsPostSecret` find it, and nothing masks it. Values of fewer than 8
     characters need `allowShort`, and values of fewer than 4 characters are never masked, because they
     hide ordinary numbers and words. The reply and thinking
     text of every agent in the chat use `redactPostText` and the values of the agent's apps, each value

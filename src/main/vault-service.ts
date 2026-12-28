@@ -74,6 +74,11 @@ function registerSecrets(record: VaultRecord, filledLogins: ReadonlySet<string>)
       allowShort: true,
     },
     {
+      values: record.logins.filter(({ id }) => !filledLogins.has(id)).map(({ password }) => password),
+      allowShort: true,
+      onlyBeforePublish: true,
+    },
+    {
       values: record.logins.flatMap(({ twoStepKey }) => {
         const secret = twoStepKey ? twoStepKeySecret(twoStepKey) : null;
         if (!twoStepKey || !secret) return [];

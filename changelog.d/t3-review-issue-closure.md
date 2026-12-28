@@ -1,8 +1,8 @@
 ### Changed
 
 - OpenBot now hides the password of a Vault login in chats, logs and exports only after it fills that
-  login, until OpenBot stops. The check before you publish an agent also finds only these passwords.
-  API keys and card numbers are hidden as before.
+  login, until OpenBot stops. The checks before you publish an agent or a game still look for the
+  passwords of all saved logins. API keys and card numbers are hidden as before.
 
 ### Fixed
 

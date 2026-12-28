@@ -1864,7 +1864,8 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
   Vault file, or, where Windows does not allow links, a copy of the key that is readable only by the user
   and follows the same rules. API keys are redacted from logs, exports and diagnostics. The password of a
   login is redacted there only after OpenBot fills it, or types it in a page and saves it, and until
-  OpenBot stops. A saved value of fewer than 4 characters is not redacted. A password that the
+  OpenBot stops. The checks before you publish an agent or a game look for the password of every saved
+  login. A saved value of fewer than 4 characters is not redacted. A password that the
   user types into the secure sign-in card goes to the Vault only while Save to Vault is checked. On a
   joined server, the box starts checked, any member can save, and the password goes to that server's
   Vault, not to the Vault of the computer where it was typed. All agents of that server can then sign

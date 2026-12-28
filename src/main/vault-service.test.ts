@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { redactPostText, redactText } from "@openbot/logging";
+import { containsPostSecret, containsSecret, redactPostText, redactText } from "@openbot/logging";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { VaultService } from "./vault-service";
@@ -131,6 +131,21 @@ describe("Vault secret redaction", () => {
     await fillPassword(reader);
     expect(redactPostText(text)).toBe("Plant a [redacted] and a marigold in 2026.");
     expect(redactText(text)).toBe("Plant a [redacted] and a marigold in 2026.");
+  });
+
+  it("finds the password of an unused login before a publish and does not mask it in text", async () => {
+    const vault = service();
+    await Effect.runPromise(vault.load());
+    const state = await Effect.runPromise(vault.save({ ...LOGIN, password: "sunflower" }));
+    const text = "Plant a sunflower.";
+    expect(redactText(text)).toBe(text);
+    expect(containsSecret(text)).toBe(true);
+    expect(containsPostSecret(text)).toBe(true);
+    expect(redactPostText(text)).toBe(text);
+    const id = state.items[0]?.id ?? "";
+    await Effect.runPromise(vault.delete(id));
+    expect(containsSecret(text)).toBe(false);
+    expect(containsPostSecret(text)).toBe(false);
   });
 
   it("redacts the new password of a filled login and stops when the login is deleted", async () => {

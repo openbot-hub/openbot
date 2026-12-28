@@ -53,6 +53,8 @@ const MARKERS = new RegExp(`${VALUE_MARKER}|${LABEL_MARKER}`, "gu");
 const registeredSecrets = new Set<string>();
 let registeredSecretPattern: RegExp | null = null;
 let registeredSecretValues: readonly string[] = [];
+let checkedSecretPattern: RegExp | null = null;
+let checkedSecretValues: readonly string[] = [];
 let longestSpacedSecret = 0;
 const publicValues = new Set<string>();
 
@@ -83,16 +85,25 @@ export function registerSecretValues(values: Iterable<string>, options: { allowS
 export interface SecretValueSet {
   values: Iterable<string>;
   allowShort?: boolean;
+  onlyBeforePublish?: boolean;
 }
 
 const secretGroups = new Map<string, Set<string>>();
+const publishCheckGroups = new Map<string, Set<string>>();
 
 export function replaceSecretValueGroup(group: string, sets: readonly SecretValueSet[]): void {
-  const forms = new Set<string>();
-  for (const set of sets) addSecretForms(forms, set.values, set);
-  if (forms.size > 0) secretGroups.set(group, forms);
-  else if (!secretGroups.delete(group)) return;
-  rebuildRegisteredSecretPattern();
+  const masked = new Set<string>();
+  const checked = new Set<string>();
+  for (const set of sets) addSecretForms(set.onlyBeforePublish ? checked : masked, set.values, set);
+  const maskedChanged = replaceForms(secretGroups, group, masked);
+  const checkedChanged = replaceForms(publishCheckGroups, group, checked);
+  if (maskedChanged || checkedChanged) rebuildRegisteredSecretPattern();
+}
+
+function replaceForms(groups: Map<string, Set<string>>, group: string, forms: Set<string>): boolean {
+  if (forms.size === 0) return groups.delete(group);
+  groups.set(group, forms);
+  return true;
 }
 
 function addSecretForms(forms: Set<string>, values: Iterable<string>, options: { allowShort?: boolean }): void {
@@ -143,6 +154,22 @@ function rebuildRegisteredSecretPattern(): void {
   registeredSecretValues = longestFirst(secrets);
   registeredSecretPattern = valuePattern(registeredSecretValues);
   longestSpacedSecret = longestSpacedValue(secrets);
+  for (const forms of publishCheckGroups.values()) for (const form of forms) secrets.add(form);
+  checkedSecretValues = longestFirst(secrets);
+  checkedSecretPattern = valuePattern(checkedSecretValues);
+}
+
+function withSavedValues<T>(pattern: RegExp | null, values: readonly string[], run: () => T): T {
+  const maskedPattern = registeredSecretPattern;
+  const maskedValues = registeredSecretValues;
+  registeredSecretPattern = pattern;
+  registeredSecretValues = values;
+  try {
+    return run();
+  } finally {
+    registeredSecretPattern = maskedPattern;
+    registeredSecretValues = maskedValues;
+  }
 }
 
 function longestFirst(values: Iterable<string>): string[] {
@@ -193,17 +220,19 @@ export function redactSecretsKeepingUnscanned(value: string): string {
 }
 
 export function containsSecret(value: string): boolean {
-  return redact(value, true, "keep") !== value;
+  return withSavedValues(checkedSecretPattern, checkedSecretValues, () => redact(value, true, "keep") !== value);
+}
+
+export function containsPostSecret(value: string): boolean {
+  return withSavedValues(checkedSecretPattern, checkedSecretValues, () => redactPostText(value) !== value);
+}
+
+export function redactTextBeforePublish(value: string): string {
+  return withSavedValues(checkedSecretPattern, checkedSecretValues, () => redactText(value));
 }
 
 export function containsSecretBesidesSavedValues(value: string): boolean {
-  const pattern = registeredSecretPattern;
-  registeredSecretPattern = null;
-  try {
-    return containsSecret(value);
-  } finally {
-    registeredSecretPattern = pattern;
-  }
+  return withSavedValues(null, [], () => redact(value, true, "keep") !== value);
 }
 
 export function redactPostText(value: string): string {
