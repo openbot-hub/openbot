@@ -10370,7 +10370,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const codexFailure = (cause: unknown) => ({
       cause: this.#providers.signInRequired("codex") ? new Error(sourceText("error.voice.live.signIn")) : cause,
     });
-    yield* this.#providers.ensureProvider("codex").pipe(Effect.mapError((failure) => codexFailure(failure.cause)));
+    yield* this.#providers
+      .prepareBackgroundProfile("codex")
+      .pipe(Effect.mapError((failure) => codexFailure(failure.cause)));
+    if (agent.provider === "codex")
+      yield* this.#providers
+        .ensureProvider("codex")
+        .pipe(Effect.ignore, Effect.forkIn(this.#scope, { startImmediately: true }));
     const model = this.#sideCodexModel();
     if (!model) return yield* Effect.fail({ cause: new Error(sourceText("error.provider.noModel")) });
     const client = yield* Effect.try({
@@ -10480,7 +10486,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ) {
     const failed = (message: string) => ({ cause: new Error(message) });
     if (this.#stopping || !this.#profileClients.hasSpare()) return yield* Effect.fail(failed("No generation slot."));
-    yield* this.#providers.ensureProvider("codex").pipe(Effect.mapError((failure) => ({ cause: failure })));
+    yield* this.#providers.prepareBackgroundProfile("codex").pipe(Effect.mapError((failure) => ({ cause: failure })));
     if (this.#stopping || !this.#profileClients.hasSpare()) return yield* Effect.fail(failed("No generation slot."));
     const model = this.#sideCodexModel();
     if (!model) return yield* Effect.fail(failed("No Codex model."));
