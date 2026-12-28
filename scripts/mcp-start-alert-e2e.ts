@@ -150,10 +150,17 @@ async function testWithoutToolList(opened: McpGateway): Promise<string | null> {
   }
 }
 
-async function claudeWithRefusedTool(version: string, rules = {}): Promise<ClaudeTools> {
-  const cwd = await mkdtemp(join(root, "claude-"));
-  await mkdir(join(cwd, ".claude"));
-  await writeFile(join(cwd, ".claude", "settings.json"), JSON.stringify(rules));
+async function claudeWithRefusedTool(version: string, rulesFile?: string): Promise<ClaudeTools> {
+  const repository = await mkdtemp(join(root, "claude-"));
+  const cwd = join(repository, "Agents", "ada");
+  await mkdir(join(repository, ".git"));
+  await mkdir(join(repository, ".claude"));
+  await mkdir(join(cwd, ".claude"), { recursive: true });
+  if (rulesFile)
+    await writeFile(
+      join(repository, rulesFile),
+      JSON.stringify({ deniedMcpServers: [{ serverUrl: "http://127.0.0.1:*/*" }] }),
+    );
   const key = "e2e-key-31383";
   const app = createServer(async (request, response) => {
     const chunks: Buffer[] = [];
@@ -333,16 +340,17 @@ try {
 
   const leftOutByClaude: McpServerDrop[] = [{ name: "Notes", reason: "tools_left_out", detail: "untyped, numbered" }];
   const older = await claudeWithRefusedTool("2.1.309");
-  const withRule = await claudeWithRefusedTool("2.1.309", {
-    deniedMcpServers: [{ serverUrl: "http://127.0.0.1:*/*" }],
-  });
+  const withRule = await claudeWithRefusedTool("2.1.309", "Agents/ada/.claude/settings.json");
+  const withRepositoryRule = await claudeWithRefusedTool("2.1.309", ".claude/settings.local.json");
   const newer = await claudeWithRefusedTool("2.1.349");
-  report.claudeTools = { older, withRule, newer };
+  report.claudeTools = { older, withRule, withRepositoryRule, newer };
   assert.deepEqual(older.listed, ["read_note"], "An older Claude gets only the tools that it accepts.");
   assert.match(older.called, /note text/u, "A call reaches the app with its key.");
   assert.deepEqual(older.drops, leftOutByClaude);
-  assert.ok(withRule.direct, "Claude compares its server rules with the saved address.");
-  assert.deepEqual(withRule.drops, []);
+  for (const { direct, drops } of [withRule, withRepositoryRule]) {
+    assert.ok(direct, "Claude compares its server rules with the saved address.");
+    assert.deepEqual(drops, []);
+  }
   assert.ok(newer.direct, "A Claude that leaves out the tools itself keeps the saved address.");
   assert.deepEqual(newer.drops, leftOutByClaude);
 

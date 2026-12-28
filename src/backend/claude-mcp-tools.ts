@@ -1,5 +1,5 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { lstat, readFile, realpath } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { resolveSettings, type SettingSource } from "@anthropic-ai/claude-agent-sdk";
 import { ToolSchema } from "@modelcontextprotocol/sdk/types.js";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
@@ -39,16 +39,34 @@ function withoutNulls<T>(value: T): T | DynamicRecord {
     : value;
 }
 
+function withParents(folder: string): string[] {
+  const parent = dirname(folder);
+  return parent === folder ? [folder] : [folder, ...withParents(parent)];
+}
+
+function unlessMissing<T>(read: () => Promise<T>, missing: T) {
+  return Effect.tryPromise(read).pipe(
+    Effect.catch((error) => (isMissingFileError(error.cause) ? Effect.succeed(missing) : Effect.fail(error))),
+  );
+}
+
 const SERVER_RULES = /"(?:allowedMcpServers|deniedMcpServers|policyHelper)"/u;
 
 export const claudeHasMcpServerRules = Effect.fn("claudeHasMcpServerRules")(
   function* (cwd: string, configDirectory: string, settingSources: SettingSource[]) {
-    const names = [...(settingSources.includes("user") ? ["settings.json"] : []), "remote-settings.json"];
-    const files = yield* Effect.forEach(names, (name) =>
-      Effect.tryPromise(() => readFile(join(configDirectory, name), "utf8")).pipe(
-        Effect.catch((error) => (isMissingFileError(error.cause) ? Effect.succeed("") : Effect.fail(error))),
-      ),
+    const folders = settingSources.includes("local")
+      ? [...new Set([cwd, yield* Effect.tryPromise(() => realpath(cwd))].flatMap(withParents))]
+      : [];
+    const gitLinks = yield* Effect.forEach(folders, (folder) =>
+      unlessMissing(() => lstat(join(folder, ".git")).then((entry) => !entry.isDirectory()), false),
     );
+    if (gitLinks.includes(true)) return true;
+    const paths = [
+      ...(settingSources.includes("user") ? [join(configDirectory, "settings.json")] : []),
+      join(configDirectory, "remote-settings.json"),
+      ...folders.map((folder) => join(folder, ".claude", "settings.local.json")),
+    ];
+    const files = yield* Effect.forEach(paths, (path) => unlessMissing(() => readFile(path, "utf8"), ""));
     const { sources } = yield* Effect.tryPromise(() => resolveSettings({ cwd, settingSources }));
     return [...files, JSON.stringify(sources)].some((text) => SERVER_RULES.test(text));
   },

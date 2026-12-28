@@ -192,7 +192,9 @@ older version, `mcp-tool-filter-relay.ts` takes the tool out of the list. The re
 with a proxy OpenBot adds that address to `NO_PROXY` in the flag settings. Claude compares its
 `allowedMcpServers` and `deniedMcpServers` rules with the address that it gets, so a relay would hide the
 app from them. With such rules, or when OpenBot cannot read them (`claudeHasMcpServerRules`), there is no
-relay and no notice. The app also keeps its direct path when all its tools are good, when the check is slow
+relay and no notice. Claude also reads `.claude/settings.local.json` at the root of the Git repository and in
+the main checkout of a worktree, which `resolveSettings` does not. OpenBot thus reads that file in each folder
+above the agent, and uses no relay when `.git` is a file. The app also keeps its direct path when all its tools are good, when the check is slow
 or fails, and when it redirects to another address, which the relay does not follow. Local (stdio) apps are
 not checked, because the check would start a second copy of the program.
 
