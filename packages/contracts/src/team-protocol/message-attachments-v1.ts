@@ -17,7 +17,7 @@ const DRAFT_ID_LISTS = [
 
 export type HiddenAttachmentsNote = (names: readonly string[]) => string;
 
-export function messageAttachmentLimit(supported: boolean): number {
+export function messageAttachmentLimit(supported: boolean) {
   return supported ? INPUT_LIMITS.messageAttachments : RELEASED_MESSAGE_ATTACHMENTS;
 }
 
