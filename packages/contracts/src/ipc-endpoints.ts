@@ -326,6 +326,11 @@ import type {
   SetBrowserProfileProxyInput,
 } from "./ipc-browser-proxies";
 import type { LocalBrowserSecretResponse } from "./ipc-browser-secret";
+import type {
+  BrowserUltrafastSettings,
+  BrowserUltrafastTestResult,
+  UpdateBrowserUltrafastSettingsInput,
+} from "./ipc-browser-ultrafast";
 import type { CacheExpiryCompactionSetting } from "./ipc-cache-expiry-compaction";
 import type {
   BrowseChannelFoldersInput,
@@ -1624,6 +1629,19 @@ export const IPC_ENDPOINTS = {
     setSkillLearning: scopedRequest<string, HostSkillLearning, "required">()("host-admin:set-skill-learning"),
     getBrowsingMemory: scopedQuery<BrowsingMemoryPreference, "required">()("host-admin:get-browsing-memory"),
     setBrowsingMemory: scopedRequest<boolean, BrowsingMemoryPreference, "required">()("host-admin:set-browsing-memory"),
+    getBrowserUltrafastSettings: scopedQuery<BrowserUltrafastSettings, "required">()(
+      "host-admin:get-browser-ultrafast-settings",
+    ),
+    updateBrowserUltrafastSettings: scopedRequest<
+      UpdateBrowserUltrafastSettingsInput,
+      BrowserUltrafastSettings,
+      "required"
+    >()("host-admin:update-browser-ultrafast-settings"),
+    testBrowserUltrafastSettings: scopedRequest<
+      UpdateBrowserUltrafastSettingsInput,
+      BrowserUltrafastTestResult,
+      "required"
+    >()("host-admin:test-browser-ultrafast-settings"),
     getRemoteChatContent: scopedQuery<RemoteChatContentPreference, "required">()("host-admin:get-remote-chat-content"),
     setRemoteChatContent: scopedRequest<boolean, RemoteChatContentPreference, "required">()(
       "host-admin:set-remote-chat-content",

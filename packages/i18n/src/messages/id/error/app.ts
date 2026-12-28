@@ -11,6 +11,8 @@ export const messages = {
   "error.app.remoteIdentityUnavailable": "Identitas host jarak jauh tidak tersedia.",
   "error.app.iceServersMissing": "Signal jarak jauh belum memberikan server ICE.",
   "error.app.finishLocalTest": "Selesaikan uji lokal sebelum beralih layar.",
+  "error.app.browserUltrafastDecisionApiRequired":
+    "Konfigurasikan API model keputusan cepat yang berfungsi sebelum mengaktifkan Browser Ultrafast.",
   "error.app.windowBlockedBySecuritySoftware":
     "Perangkat lunak keamanan di komputer ini mungkin memblokir jendela OpenBot. Di perangkat lunak keamanan Anda, misalnya Kaspersky, tambahkan OpenBot.exe sebagai aplikasi tepercaya. Lalu mulai ulang OpenBot.",
   "error.app.fileWindowUnavailable":

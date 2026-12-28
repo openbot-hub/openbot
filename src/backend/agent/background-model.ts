@@ -4,6 +4,7 @@ import {
   type AgentModelOption,
   type AgentSummary,
   defaultProviderModel,
+  isReasoningEffort,
 } from "@openbot/contracts/ipc";
 import type { AgentProvider } from "../agent-client";
 import { lightModel } from "./model-choice";
@@ -54,5 +55,23 @@ export function withBackgroundEffort(
   const effort = AGENT_REASONING_EFFORTS.find(
     (candidate) => (candidate !== "none" || minimum === "none") && model.supportedReasoningEfforts.includes(candidate),
   );
+  return effort ? { ...model, defaultReasoningEffort: effort } : model;
+}
+
+/**
+ * 專為 Ultrafast Text Helper 挑選推理強度：若有明確指定且模型支援則沿用，
+ * 否則依 AGENT_REASONING_EFFORTS 順序挑最低檔（none → minimal → low → ...）以降低延遲。
+ */
+export function withUltrafastTextEffort(model: AgentModelOption, requested?: string | null): AgentModelOption {
+  if (model.reasoningEffortConfigurable === false) return model;
+  if (
+    requested !== undefined &&
+    requested !== null &&
+    isReasoningEffort(requested) &&
+    model.supportedReasoningEfforts.includes(requested)
+  ) {
+    return { ...model, defaultReasoningEffort: requested };
+  }
+  const effort = AGENT_REASONING_EFFORTS.find((candidate) => model.supportedReasoningEfforts.includes(candidate));
   return effort ? { ...model, defaultReasoningEffort: effort } : model;
 }

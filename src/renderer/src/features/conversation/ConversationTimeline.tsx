@@ -110,6 +110,7 @@ import { cycleSpeechSpeed, speechSpeed } from "../speech/speech-speed";
 import { AgentFirstTasks } from "./AgentFirstTasks";
 import { createApprovalProgress } from "./approval-progress";
 import { ChatVisualReply } from "./ChatVisualReply";
+import { ConversationBrowserActivity } from "./ConversationBrowserActivity";
 import { ConversationBrowserLocation } from "./ConversationBrowserLocation";
 import { ConversationBrowserTakeover } from "./ConversationBrowserTakeover";
 import { ConversationQuestionPrompt } from "./ConversationQuestionPrompt";
@@ -2293,6 +2294,7 @@ export function ConversationTimeline() {
             <Show when={!sideThreadOpen()}>
               <ConversationBrowserTakeover />
               <ConversationBrowserLocation />
+              <ConversationBrowserActivity />
             </Show>
             <div
               class="agent-activity-slot"

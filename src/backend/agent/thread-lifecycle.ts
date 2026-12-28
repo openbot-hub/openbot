@@ -78,6 +78,7 @@ import {
 } from "../mcp-provider-shapes";
 import { decodeRecordResponse, decodeThreadResponse, getRecord, getString, type ResponseDecoder } from "../protocol";
 import type { AgentEnvironmentSource } from "../provider-drivers";
+import { isUltrafastEnabled } from "../ultrafast/ultrafast-types";
 import { TimeoutError, withTimeout } from "../with-timeout";
 import { isHiggsfieldServer } from "../workflows/higgsfield-media";
 import type { AgentMemories } from "./agent-memories";
@@ -1763,6 +1764,7 @@ export class ThreadLifecycle {
     return JSON.stringify([
       this.#sectionTeammates(agent.id),
       this.#passwordVaultConnected(),
+      isUltrafastEnabled(),
       file && [file.fileName, file.text, file.truncated],
     ]);
   }).bind(this);
