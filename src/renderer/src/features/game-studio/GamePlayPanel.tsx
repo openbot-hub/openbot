@@ -241,13 +241,14 @@ export function GamePlayPanel(props: {
       return;
     }
     const request = ++previewRequest;
+    const replacing = page() !== undefined;
     setOpening(true);
     setFailure(undefined);
     try {
-      const reading = data.read();
-      reading.catch(() => undefined);
+      const reading = replacing ? undefined : data.read();
+      reading?.catch(() => undefined);
       const preview = await previewWebGame(runtime, agentId, serverId, current);
-      const saved = await reading.catch((error) => {
+      const saved = await (reading ?? data.read()).catch((error) => {
         releaseFilePreviewPage(preview?.owned);
         throw error;
       });

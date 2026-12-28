@@ -519,6 +519,7 @@ if(wait>0)saveTimer=setTimeout(save,wait);else{saveTimer=-1;queueMicrotask(save)
 ${storageStandIn("kept")}
 const keepSeed=()=>{window.name=marker+JSON.stringify(Object.assign({},seed,{saved:kept.current?kept.current():kept.items}));};
 addEventListener("beforeunload",keepSeed);
+addEventListener("blur",save);
 addEventListener("pagehide",()=>{keepSeed();save();});
 const reported=new Set();
 const report=(value)=>{

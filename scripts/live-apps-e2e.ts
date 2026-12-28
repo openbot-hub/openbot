@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { brotliCompressSync, brotliDecompressSync, gunzipSync, gzipSync } from "node:zlib";
 import {
   CHAT_VISUAL_FRAME_SANDBOX,
+  CHAT_VISUAL_SAVE_DATA,
   chatVisualDocument,
   chatVisualStandaloneFrame,
 } from "@openbot/contracts/chat-visual";
@@ -482,9 +483,42 @@ async function checkReloadKeepsSavedData() {
   pass("an app that reloads itself keeps the data that it saved just before");
 }
 
+async function checkRestartKeepsLastSave() {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const app = chatVisualDocument(
+    `<title>Counter</title><button id="add" onclick="localStorage.setItem('count',Number(localStorage.getItem('count'))+1)">Add</button>`,
+    { standalone: true },
+  );
+  const studio = `<button id="restart">Restart</button>
+<iframe id="app" name='${chatVisualStandaloneFrame({ saved: { count: "0" } })}' sandbox="${CHAT_VISUAL_FRAME_SANDBOX}" src="https://app.test/"></iframe>
+<script>
+let kept="0";
+const frame=document.getElementById("app");
+addEventListener("message",(event)=>{
+  if(event.source===frame.contentWindow&&event.data.method==="${CHAT_VISUAL_SAVE_DATA}")kept=event.data.params.set.count??kept;
+});
+document.getElementById("restart").onclick=()=>setTimeout(()=>{frame.remove();document.title="kept "+kept;},20);
+</script>`;
+  await context.route("https://studio.test/", (route) => route.fulfill({ contentType: "text/html", body: studio }));
+  await context.route("https://app.test/", (route) => route.fulfill({ contentType: "text/html", body: app }));
+  await page.goto("https://studio.test/");
+  const add = page.frameLocator("#app").locator("#add");
+  await add.click();
+  await add.evaluate((button: HTMLButtonElement) => {
+    for (let press = 0; press < 5; press += 1) button.click();
+  });
+  await page.locator("#restart").click();
+  await page.waitForFunction(() => document.title.startsWith("kept"));
+  assert.equal(await page.title(), "kept 6");
+  await context.close();
+  pass("an app that is restarted right after a save keeps that save");
+}
+
 try {
   await checkSavedAppData();
   await checkReloadKeepsSavedData();
+  await checkRestartKeepsLastSave();
   await publish("active");
   await checkStorageReads();
   await checkCostLimits();
