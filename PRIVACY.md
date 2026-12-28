@@ -1046,13 +1046,13 @@ maintenance run can keep them until a later successful run. The task logs only a
 counts. It does not log account IDs, email addresses, IP addresses, tokens, or ticket values.
 
 Once a day, OpenBot makes an encrypted copy of the account service databases (accounts, memberships,
-servers, billing and credit records) and keeps it on an OpenBot server at
-[Hetzner](https://www.hetzner.com) in Germany, outside Cloudflare, to restore the service after a loss
-of data. The copy is encrypted before it leaves the computer that makes it, and that server does not
-have the key. The copy has no sign-in sessions, sign-in codes, chats or files. Each copy is deleted
-after 14 days at most. Data that you delete, and the data of a deleted account, stays in the older
-copies until then. If OpenBot must restore a copy, it deletes again the accounts that were deleted
-after that copy was made.
+servers, billing and credit records) and keeps it in two places outside Cloudflare, to restore the
+service after a loss of data: on an OpenBot server at [Hetzner](https://www.hetzner.com) in Germany,
+and at [Backblaze B2](https://www.backblaze.com) in the EU (the Netherlands). The copy is encrypted
+before it leaves the computer that makes it, and neither place has the key. The copy has no sign-in
+sessions, sign-in codes, chats or files. Each copy is deleted after 14 days at most. Data that you
+delete, and the data of a deleted account, stays in the older copies until then. If OpenBot must
+restore a copy, it deletes again the accounts that were deleted after that copy was made.
 
 Replacing or deleting an account avatar or host logo removes the previous R2 object on a best-effort
 basis. Account/device sessions and logical remote sessions deliberately have no time-based expiration.
