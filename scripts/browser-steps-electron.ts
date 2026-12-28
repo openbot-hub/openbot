@@ -1035,6 +1035,7 @@ async function main(): Promise<void> {
         await selectOption("#city-input", "Austin, TX");
         await fillDate("#delivery-date", "2026-11-14", "MM/DD/YYYY", { blur: "blur" });
         await fillDate("#dob-month", "2026-11-14", "MMMM");
+        await fillDate("#zero-month", "2026-11-14", "MMMM", { blur: "blur" });
         await fillDate("#dob-day", "2026-11-14", "D");
         await fillDate("#dob-year", "2026-11-14", "YYYY");
         return await evaluate(() => ({
@@ -1045,6 +1046,8 @@ async function main(): Promise<void> {
           state: document.getElementById("picked-state").textContent,
           city: document.getElementById("picked-city").textContent,
           delivery: document.getElementById("delivery-committed").textContent,
+          zeroMonth: document.getElementById("zero-month").value,
+          zeroMonthBlurred: document.getElementById("zero-month-blurred").textContent,
           dob: [
             document.getElementById("dob-month").value,
             document.getElementById("dob-day").value,
@@ -1062,8 +1065,24 @@ async function main(): Promise<void> {
       state: "CA",
       city: "Austin, TX",
       delivery: "Committed: 11/14/2026",
+      zeroMonth: "10",
+      zeroMonthBlurred: "blurred",
       dob: ["11", "14", "2026"],
     });
+    const badMaskDate = await runScript({
+      tabId: controls.tab.id,
+      finalSnapshot: false,
+      script: `await fillDate("#delivery-date", "2026-01-02", "M/D/YYYY");`,
+    });
+    assert.equal(badMaskDate.result.success, false);
+    assert.match(badMaskDate.outcome.error ?? "", /not accepted/iu);
+    const occludedOption = await call("select_option", {
+      tabId: controls.tab.id,
+      target: { kind: "css", selector: "#occluded-trigger" },
+      values: ["Covered"],
+    });
+    assert.equal(occludedOption.success, false);
+    assert.match(toolText(occludedOption), /covered/iu);
     const resetEmpty = await call("select_option", {
       tabId: controls.tab.id,
       target: { kind: "css", selector: "#drink" },
@@ -1163,6 +1182,35 @@ async function main(): Promise<void> {
     assert.equal(readBackWrite.outcome.writeStatus, "applied");
     assert.equal(readBackWrite.outcome.possibleCommit, false);
     assert.equal(flakySaveAttempts, 2);
+
+    const signMismatch = await runScript({
+      tabId: commitTab.tab.id,
+      finalSnapshot: false,
+      script: `
+        return await saveAndReadBack({
+          wanted: { delta: "-5" },
+          save: async () => {},
+          read: async () => ({ delta: "5" }),
+        });
+      `,
+    });
+    assert.equal(signMismatch.result.success, true, signMismatch.outcome.error);
+    assert.deepEqual(signMismatch.outcome.value, [{ field: "delta", wanted: "-5", shown: "5" }]);
+
+    const settingsOnlyWrite = await runScript({
+      tabId: commitTab.tab.id,
+      finalSnapshot: false,
+      script: `
+        declareCommits(["place-order"], ["save-address"]);
+        await enteringCommit("save-address");
+        await confirmCommit("readback");
+        throw new Error("order failed");
+      `,
+    });
+    assert.equal(settingsOnlyWrite.result.success, false);
+    assert.equal(settingsOnlyWrite.outcome.writeStatus, "not_applied");
+    assert.equal(settingsOnlyWrite.outcome.possibleCommit, false);
+    assert.equal(settingsOnlyWrite.outcome.retry, "new_key");
     await close(commitTab.tab.id);
     recordCases("script-commit-journal-timeout-and-readback");
 
@@ -1373,7 +1421,14 @@ const PAGES: Record<string, string> = {
     <output id="picked-state"></output><output id="picked-city"></output>
     <input id="delivery-date" type="text" placeholder="MM/DD/YYYY"><output id="delivery-committed"></output>
     <select id="dob-month"><option value="">Month</option><option value="11">November</option></select>
+    <select id="zero-month"><option value="10">November</option><option value="11">December</option></select>
+    <output id="zero-month-blurred"></output>
     <input id="dob-day" type="text"><select id="dob-year"><option value="">Year</option><option value="2026">2026</option></select>
+    <div style="position:relative;margin-top:20px">
+      <button id="occluded-trigger" type="button" role="combobox" aria-expanded="true" aria-controls="occluded-list">Pick</button>
+      <div id="occluded-list" role="listbox"><div role="option" data-value="cov" style="height:24px">Covered</div></div>
+      <div style="position:fixed;inset:0;pointer-events:auto;z-index:999" id="occluder" hidden></div>
+    </div>
     <script>
       const sb = document.getElementById("state-trigger");
       const sl = document.getElementById("state-list");
@@ -1386,6 +1441,11 @@ const PAGES: Record<string, string> = {
       const dd = document.getElementById("delivery-date");
       dd.addEventListener("input", () => { const d = dd.value.replace(/[^0-9]/g, "").slice(0, 8); dd.value = d.length > 4 ? d.slice(0,2) + "/" + d.slice(2,4) + "/" + d.slice(4) : d.length > 2 ? d.slice(0,2) + "/" + d.slice(2) : d; });
       dd.addEventListener("blur", () => { document.getElementById("delivery-committed").textContent = "Committed: " + dd.value; });
+      document.getElementById("zero-month").addEventListener("blur", () => { document.getElementById("zero-month-blurred").textContent = "blurred"; });
+      document.getElementById("occluded-list").style.position = "relative";
+      const shield = document.createElement("div");
+      shield.style.cssText = "position:absolute;inset:0;z-index:10;background:rgba(0,0,0,0.1)";
+      document.getElementById("occluded-list").appendChild(shield);
     </script></main>`,
   "/consent-trustarc": `<!doctype html><meta charset="utf-8"><title>TrustArc</title>
     <div id="truste-consent-track" style="position:fixed;inset:0;background:rgba(0,0,0,.5)"><button id="truste-consent-required" type="button" onclick="document.getElementById('truste-consent-track').remove()">Required Only</button></div>`,

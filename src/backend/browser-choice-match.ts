@@ -7,9 +7,9 @@ export interface ChoiceOption {
 }
 
 type ChoiceMatchResult =
-  | { readonly status: "picked"; readonly option: ChoiceOption; readonly rank: number }
-  | { readonly status: "ambiguous"; readonly options: readonly ChoiceOption[]; readonly rank: number }
-  | { readonly status: "disabled"; readonly option: ChoiceOption; readonly rank: number }
+  | { readonly status: "picked"; readonly option: ChoiceOption }
+  | { readonly status: "ambiguous"; readonly options: readonly ChoiceOption[] }
+  | { readonly status: "disabled"; readonly option: ChoiceOption }
   | { readonly status: "missing" };
 
 const UNIT_GROUPS: readonly (readonly string[])[] = [
@@ -113,23 +113,29 @@ function sameOptionIdentity(left: ChoiceOption, right: ChoiceOption): boolean {
   );
 }
 
-function resolveMatchedRank(matched: readonly ChoiceOption[], rank: number): ChoiceMatchResult {
+function resolveMatchedRank(matched: readonly ChoiceOption[]): ChoiceMatchResult {
   const first = matched[0];
   if (!first) return { status: "missing" };
   if (matched.length > 1 && matched.some((candidate) => !sameOptionIdentity(candidate, first))) {
-    return { status: "ambiguous", options: matched, rank };
+    return { status: "ambiguous", options: matched };
   }
   const enabled = matched.find((candidate) => !candidate.disabled);
-  return enabled ? { status: "picked", option: enabled, rank } : { status: "disabled", option: first, rank };
+  return enabled ? { status: "picked", option: enabled } : { status: "disabled", option: first };
 }
 
-export function rankChoices(options: readonly ChoiceOption[], wantedList: readonly string[]): ChoiceMatchResult {
+export function rankChoices(
+  options: readonly ChoiceOption[],
+  wantedList: readonly string[],
+  matchOptions: { readonly labelOnly?: boolean } = {},
+): ChoiceMatchResult {
   if (wantedList.length === 0) return { status: "missing" };
   if (wantedList.every((item) => item === "")) {
-    const emptyValue = options.filter((option) => option.value === "");
-    if (emptyValue.length > 0) return resolveMatchedRank(emptyValue, 0);
+    if (!matchOptions.labelOnly) {
+      const emptyValue = options.filter((option) => option.value === "");
+      if (emptyValue.length > 0) return resolveMatchedRank(emptyValue);
+    }
     const emptyLabel = options.filter((option) => option.label === "" || option.text === "");
-    if (emptyLabel.length > 0) return resolveMatchedRank(emptyLabel, 1);
+    if (emptyLabel.length > 0) return resolveMatchedRank(emptyLabel);
     return { status: "missing" };
   }
   const exactRawWanted = new Set(wantedList);
@@ -163,7 +169,16 @@ export function rankChoices(options: readonly ChoiceOption[], wantedList: readon
     };
   });
 
-  const predicates: readonly ((entry: (typeof prepared)[number]) => boolean)[] = [
+  type PreparedOption = (typeof prepared)[number];
+  const labelPredicates: readonly ((entry: PreparedOption) => boolean)[] = [
+    (entry) => exactRawWanted.has(entry.exactLabel) || exactRawWanted.has(entry.exactText),
+    (entry) => exactWanted.has(entry.rawLabel) || exactWanted.has(entry.rawText),
+    (entry) => normWanted.has(entry.normLabel) || normWanted.has(entry.normText),
+    (entry) => foldedWanted.has(entry.foldedLabel) || foldedWanted.has(entry.foldedText),
+    (entry) => entry.amount !== undefined && unitWanted.has(entry.amount),
+    (entry) => joinedWanted.has(entry.joinedLabel) || joinedWanted.has(entry.joinedText),
+  ];
+  const allPredicates: readonly ((entry: PreparedOption) => boolean)[] = [
     (entry) => entry.exactValue !== "" && exactRawWanted.has(entry.exactValue),
     (entry) => exactRawWanted.has(entry.exactLabel) || exactRawWanted.has(entry.exactText),
     (entry) => entry.rawValue !== "" && exactWanted.has(entry.rawValue),
@@ -175,17 +190,16 @@ export function rankChoices(options: readonly ChoiceOption[], wantedList: readon
     (entry) => entry.amount !== undefined && unitWanted.has(entry.amount),
     (entry) => joinedWanted.has(entry.joinedLabel) || joinedWanted.has(entry.joinedText),
   ];
+  const predicates = matchOptions.labelOnly ? labelPredicates : allPredicates;
 
-  for (let rank = 0; rank < predicates.length; rank += 1) {
-    const predicate = predicates[rank];
-    if (!predicate) continue;
+  for (const predicate of predicates) {
     const matched = prepared.filter(predicate).map((entry) => entry.option);
-    if (matched.length > 0) return resolveMatchedRank(matched, rank);
+    if (matched.length > 0) return resolveMatchedRank(matched);
   }
   return { status: "missing" };
 }
 
-export function formatIsoDate(iso: string, format: string, locale = "en-US"): string {
+export function formatIsoDate(iso: string, format: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(iso.trim());
   if (!match) throw new Error(`Invalid ISO calendar date: ${iso}`);
   const [, year = "", month = "", day = ""] = match;
@@ -197,13 +211,8 @@ export function formatIsoDate(iso: string, format: string, locale = "en-US"): st
   ) {
     throw new Error(`Invalid ISO calendar date: ${iso}`);
   }
-  const monthName = (style: "long" | "short") => {
-    try {
-      return new Intl.DateTimeFormat(locale, { month: style, timeZone: "UTC" }).format(date);
-    } catch {
-      return new Intl.DateTimeFormat("en-US", { month: style, timeZone: "UTC" }).format(date);
-    }
-  };
+  const monthName = (style: "long" | "short") =>
+    new Intl.DateTimeFormat("en-US", { month: style, timeZone: "UTC" }).format(date);
   const tokens: Readonly<Record<string, string>> = {
     YYYY: year,
     YY: year.slice(2),
@@ -217,20 +226,45 @@ export function formatIsoDate(iso: string, format: string, locale = "en-US"): st
   return format.replace(/YYYY|YY|MMMM|MMM|MM|M|DD|D/gu, (token) => tokens[token] ?? token);
 }
 
-export function datePartCandidates(iso: string, format: string, locale = "en-US"): string[] {
+export function rankDatePartChoices(options: readonly ChoiceOption[], iso: string, format: string): ChoiceMatchResult {
+  const primary = formatIsoDate(iso, format);
   const tokens = format.match(/YYYY|YY|MMMM|MMM|MM|M|DD|D/gu) ?? [];
   const kinds = new Set(tokens.map((token) => token[0]));
-  if (kinds.size !== 1) return [formatIsoDate(iso, format, locale)];
-  const [kind] = kinds;
-  const first = formatIsoDate(iso, format, locale);
-  const forms: Record<string, readonly string[]> = {
-    Y: ["YYYY", "YY"],
-    M: ["MMMM", "MMM", "MM", "M"],
-    D: ["DD", "D"],
-  };
-  const list = [first, ...(forms[kind ?? ""] ?? []).map((token) => formatIsoDate(iso, token, locale))];
+  const kind = kinds.size === 1 ? [...kinds][0] : undefined;
+  const tiers: { readonly value: string; readonly labelOnly: boolean }[] = [];
   if (kind === "M") {
-    list.push(formatIsoDate(iso, "MMMM", "en-US"), formatIsoDate(iso, "MMM", "en-US"));
+    tiers.push(
+      { value: primary, labelOnly: true },
+      { value: formatIsoDate(iso, "MMMM"), labelOnly: true },
+      { value: formatIsoDate(iso, "MMM"), labelOnly: true },
+      { value: primary, labelOnly: false },
+      { value: formatIsoDate(iso, "MM"), labelOnly: false },
+      { value: formatIsoDate(iso, "M"), labelOnly: false },
+    );
+  } else if (kind === "D") {
+    tiers.push(
+      { value: primary, labelOnly: true },
+      { value: primary, labelOnly: false },
+      { value: formatIsoDate(iso, "DD"), labelOnly: false },
+      { value: formatIsoDate(iso, "D"), labelOnly: false },
+    );
+  } else if (kind === "Y") {
+    tiers.push(
+      { value: primary, labelOnly: true },
+      { value: primary, labelOnly: false },
+      { value: formatIsoDate(iso, "YYYY"), labelOnly: false },
+      { value: formatIsoDate(iso, "YY"), labelOnly: false },
+    );
+  } else {
+    tiers.push({ value: primary, labelOnly: false });
   }
-  return [...new Set(list)];
+  const seen = new Set<string>();
+  for (const tier of tiers) {
+    const key = `${tier.labelOnly ? "L" : "A"}:${tier.value}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const result = rankChoices(options, [tier.value], { labelOnly: tier.labelOnly });
+    if (result.status !== "missing") return result;
+  }
+  return { status: "missing" };
 }

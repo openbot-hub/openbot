@@ -11,6 +11,7 @@ import {
   type QuickJSWASMModule,
   shouldInterruptAfterDeadline,
 } from "quickjs-emscripten-core";
+import { readBackMatches } from "./browser-choice-match";
 import {
   type CommitMark,
   POSSIBLE_COMMIT_READ_BACK_ADVICE,
@@ -34,7 +35,7 @@ const LOG_LIMIT_CHARS = 8_000;
 
 export type BrowserStepOutcome =
   | { status: "ok"; value?: BrowserJsonValue | BrowserSnapshot }
-  | { status: "error"; error: string }
+  | { status: "error"; error: string; dispatched?: boolean }
   | { status: "user_control" }
   | { status: "tab_closed" }
   | { status: "page_crashed" }
@@ -142,16 +143,6 @@ globalThis.notCommitted = async (name) => {
 globalThis.confirmCommit = async (kind = "readback") => {
   __journal("confirm", JSON.stringify({ kind: String(kind) }));
 };
-const __foldReadBack = (text) =>
-  String(text ?? "")
-    .normalize("NFKD")
-    .replace(/[\\u0300-\\u036f]/gu, "")
-    .normalize("NFC")
-    .replace(/['\\u2018\\u2019]/gu, "")
-    .replace(/[.,\\-]+/gu, " ")
-    .replace(/\\s+/gu, " ")
-    .trim()
-    .toLowerCase();
 globalThis.saveAndReadBack = async ({ save, read, wanted, freeText = [] }) => {
   const fields = Object.keys(wanted ?? {});
   const free = new Set(freeText);
@@ -163,7 +154,7 @@ globalThis.saveAndReadBack = async ({ save, read, wanted, freeText = [] }) => {
       const actual = shown[field];
       if (actual === undefined || actual === null) {
         out.push({ field, wanted: targetValue });
-      } else if (__foldReadBack(actual) !== __foldReadBack(targetValue)) {
+      } else if (!__readBackMatches(String(actual), targetValue)) {
         out.push({ field, wanted: targetValue, shown: String(actual) });
       }
     }
@@ -403,6 +394,12 @@ class BrowserScriptSandbox {
     });
     context.setProp(context.global, "__journal", journalFn);
     journalFn.dispose();
+    const readBackFn = context.newFunction("__readBackMatches", (shownHandle, wantedHandle) => {
+      const matched = readBackMatches(context.getString(shownHandle), context.getString(wantedHandle));
+      return matched ? context.true : context.false;
+    });
+    context.setProp(context.global, "__readBackMatches", readBackFn);
+    readBackFn.dispose();
     const log = context.newFunction("__log", (line) => {
       this.#append(context.getString(line));
     });
@@ -623,7 +620,14 @@ export const runBrowserScript = Effect.fn("BrowserScript.run")(function* (option
             if (mutating) sandbox.journal.noteMutatingStepDispatched();
             return timedOut();
           }
-          if (mutating && (outcome.success.status === "ok" || outcome.success.status === "dialog")) {
+          if (
+            mutating &&
+            (outcome.success.status === "ok" ||
+              outcome.success.status === "dialog" ||
+              outcome.success.status === "tab_closed" ||
+              outcome.success.status === "page_crashed" ||
+              (outcome.success.status === "error" && outcome.success.dispatched === true))
+          ) {
             sandbox.journal.noteMutatingStepDispatched();
           }
           switch (outcome.success.status) {

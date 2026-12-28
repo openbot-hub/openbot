@@ -38,18 +38,13 @@ export class ScriptCommitJournal {
   readonly #declared = new Set<string>();
   readonly #enteredFrom = new Map<string, CommitMarkState>();
   readonly #reverted = new Set<string>();
-  readonly #settled: ReadonlySet<string>;
   #effect: "not_started" | "may_have_dispatched" | "verified" = "not_started";
   #confirmation: WriteConfirmation | undefined;
   #mutatingStepDispatched = false;
 
-  constructor(settledCommits: readonly string[] = []) {
-    this.#settled = new Set(settledCommits);
-  }
-
   declareCommits(names: readonly string[], settings: readonly string[] = []): void {
     const settingSet = new Set(settings.map(validateMarkName));
-    for (const rawName of names) {
+    for (const rawName of [...names, ...settings]) {
       const name = validateMarkName(rawName);
       this.#declared.add(name);
       const existing = this.#marks.find((mark) => mark.name === name);
@@ -63,7 +58,9 @@ export class ScriptCommitJournal {
 
   enteringCommit(rawName: string): void {
     const name = validateMarkName(rawName);
-    if (this.#settled.has(name)) throw new CommitAlreadySent({ name });
+    if (this.#declared.size > 0 && !this.#declared.has(name)) {
+      throw new Error(`Undeclared commit mark: ${name}`);
+    }
     let mark = this.#marks.find((entry) => entry.name === name);
     const before = mark?.state ?? "not_sent";
     this.#enteredFrom.set(name, before);

@@ -540,7 +540,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
   }),
   browserTool({
     name: "select_option",
-    description: `Select one or more options from a native select or a single option from an ARIA combobox/listbox by value or label (handles case, accents, and common units). ${ACTION_RESULT}`,
+    description: `Select options on native or ARIA selects by value or label. ${ACTION_RESULT}`,
     shape: { tabId, ...selectOptionFields, snapshot: actionSnapshot },
   }),
   browserTool({
@@ -622,7 +622,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
   browserTool({
     name: "run_script",
     description:
-      "Run a short JavaScript program that drives one tab in one call and returns a final snapshot. Use it for a known sequence, such as typing a search, pressing Enter, and waiting for results, or a loop, such as paging. It runs in a sandbox, not in the page, with no network, files, require, or process. It can await these helpers: navigate(url), click(target, options?), type(target, text, options?), press(key, target?), hover(target), scroll(deltaY, target?), selectOption(target, values) (works on native selects and ARIA comboboxes), fillDate(target, isoDate, format?, options?) (handles native dates, masked text dates, and split date selects/inputs), setChecked(target, checked), waitFor(text, condition, or page function), sleep(ms), evaluate(expression or function) (runs in the page; returns JSON), snapshot(), declareCommits(names, settings?), enteringCommit(name), notCommitted(name), confirmCommit(kind?), saveAndReadBack({ save, read, wanted, freeText? }), and step({ action, ...fields }) with action as a helper in snake_case. A target is a CSS selector string, role(role, name?), text(text), or a target object; .nth(i), from 0, picks one of several matches, as in text('Delete').nth(1). A failed helper throws; try/catch works. Steps before a failure stay done. When possibleCommit is true, read the page back before retrying a write. log(...values) adds to a short log. Return a JSON value. At most 200 steps and timeoutMs (default 60 s) per call.",
+      "Run a short JavaScript program that drives one tab in one call and returns a final snapshot. Use it for a known sequence or a loop, such as paging. It runs in a sandbox, not the page, with no network, files, require, or process. Await helpers: navigate(url), click(target, options?), type(target, text, options?), press(key, target?), hover(target), scroll(deltaY, target?), selectOption(target, values), fillDate(target, isoDate, format?, options?), setChecked(target, checked), waitFor(text, condition, or page function), sleep(ms), evaluate(expression or function) (in the page; returns JSON), snapshot(), declareCommits(names, settings?), enteringCommit(name), notCommitted(name), confirmCommit(kind?), saveAndReadBack({ save, read, wanted, freeText? }), and step({ action, ...fields }). A target is CSS, role(role, name?), text(text), or an object; .nth(i) picks one match. Failed helpers throw; earlier steps stay done. When possibleCommit is true, read the page back before retrying. log(...values) logs; return JSON. At most 200 steps and timeoutMs (default 60 s).",
     shape: {
       tabId,
       script: requiredString(BROWSER_SCRIPT_MAX_CHARS).describe(

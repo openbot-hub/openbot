@@ -103,9 +103,9 @@ import {
 import { type DetectedChallenge, detectChallenge } from "./browser-challenge";
 import {
   type ChoiceOption,
-  datePartCandidates,
   formatIsoDate,
   rankChoices,
+  rankDatePartChoices,
   readBackMatches,
 } from "./browser-choice-match";
 import { CODE_FIELD_WORDS_SCRIPT } from "./browser-code-field-words";
@@ -2191,7 +2191,7 @@ export class BrowserCdpEngine {
     deadline?: number,
     onDispatch?: ActionDispatch,
     keepPageLoading?: () => void,
-    matchAnyCandidate = false,
+    datePart?: { readonly iso: string; readonly format: string },
   ): Effect.fn.Return<void, BrowserOperationError> {
     let reachedRequested = false;
     let reload:
@@ -2249,7 +2249,7 @@ export class BrowserCdpEngine {
           return yield* browserFailure(new Error("Select target returned an invalid option plan."));
         }
         if (inspected.kind === "combobox") {
-          if (!matchAnyCandidate && values.length > 1) {
+          if (!datePart && values.length > 1) {
             return yield* browserFailure(new Error("A single-select accepts only one requested value."));
           }
           yield* this.#selectAriaComboboxEffect(
@@ -2261,13 +2261,14 @@ export class BrowserCdpEngine {
             inspected.editable === true,
             deadline,
             onDispatch,
+            datePart,
           );
           return;
         }
         if (!isBoolean(inspected.multiple) || !Array.isArray(inspected.options)) {
           return yield* browserFailure(new Error("Select target returned an invalid option plan."));
         }
-        if (!inspected.multiple && !matchAnyCandidate && values.length > 1) {
+        if (!inspected.multiple && !datePart && values.length > 1) {
           return yield* browserFailure(new Error("A single-select accepts only one requested value."));
         }
         const options: ChoiceOption[] = [];
@@ -2285,9 +2286,10 @@ export class BrowserCdpEngine {
           if (!disabled) enabledIndices.push(raw.index);
         }
         const matchedIndices: number[] = [];
-        const groups = matchAnyCandidate ? [values] : values.map((value) => [value]);
-        for (const group of groups) {
-          const picked = rankChoices(options, group);
+        const matches = datePart
+          ? [rankDatePartChoices(options, datePart.iso, datePart.format)]
+          : values.map((value) => rankChoices(options, [value]));
+        for (const picked of matches) {
           if (picked.status === "missing") {
             return yield* browserFailure(new Error("One or more requested options do not exist."));
           }
@@ -2523,12 +2525,17 @@ export class BrowserCdpEngine {
     editable: boolean,
     deadline?: number,
     onDispatch?: ActionDispatch,
+    datePart?: { readonly iso: string; readonly format: string },
   ): Effect.fn.Return<void, BrowserOperationError> {
-    const readListbox = (clickIndex?: number) =>
+    const matchOptions = (options: readonly ChoiceOption[]) =>
+      datePart ? rankDatePartChoices(options, datePart.iso, datePart.format) : rankChoices(options, values);
+
+    const readListbox = (expected?: { readonly index: number; readonly label: string; readonly value: string }) =>
       this.#callOnNode(
         send,
         backendNodeId,
-        `function(clickIndex, hasOwnSession) {
+        `function(expected, hasOwnSession) {
+          const root = this.getRootNode();
           const isVisible = (el) => {
             if (!el || !el.isConnected || el.hidden) return false;
             const style = getComputedStyle(el);
@@ -2536,8 +2543,12 @@ export class BrowserCdpEngine {
             const box = el.getBoundingClientRect();
             return box.width > 0 && box.height > 0;
           };
+          const readOption = (node) => ({
+            label: (node.getAttribute('aria-label') || node.innerText || node.textContent || '').trim(),
+            value: node.getAttribute('data-value') ?? node.getAttribute('value') ?? '',
+            disabled: node.getAttribute('aria-disabled') === 'true' || node.hasAttribute('disabled'),
+          });
           const findListbox = () => {
-            const root = this.getRootNode();
             const byId = (id) => (typeof root?.getElementById === 'function' ? root.getElementById(id) : null) ?? document.getElementById(id);
             const ids = [this.getAttribute('aria-controls'), this.getAttribute('aria-owns')]
               .filter(Boolean)
@@ -2560,11 +2571,31 @@ export class BrowserCdpEngine {
           const listbox = findListbox();
           if (!listbox) return { open: false, options: [] };
           const nodes = Array.from(listbox.querySelectorAll('[role="option"], [role="menuitem"]')).filter(isVisible);
-          if (typeof clickIndex === 'number') {
-            const target = nodes[clickIndex];
-            if (!target) return { open: true, options: [], point: null };
-            target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-            const box = target.getBoundingClientRect();
+          if (expected) {
+            const matchesExpected = (node) => {
+              const info = readOption(node);
+              return info.label === expected.label && info.value === expected.value && !info.disabled;
+            };
+            let target = nodes[expected.index];
+            if (!target || !matchesExpected(target)) {
+              const matching = nodes.filter(matchesExpected);
+              if (matching.length !== 1) return { open: true, options: [], reason: 'changed' };
+              target = matching[0];
+            }
+            const hitPoint = (block) => {
+              target.scrollIntoView({ block, inline: 'nearest' });
+              const box = target.getBoundingClientRect();
+              const cx = box.left + box.width / 2;
+              const cy = box.top + box.height / 2;
+              const hit =
+                (typeof root?.elementFromPoint === 'function' ? root.elementFromPoint(cx, cy) : null) ??
+                target.ownerDocument.elementFromPoint(cx, cy);
+              const ok = hit !== null && (hit === target || target.contains(hit));
+              return { ok, cx, cy };
+            };
+            let hit = hitPoint('nearest');
+            if (!hit.ok) hit = hitPoint('center');
+            if (!hit.ok) return { open: true, options: [], reason: 'occluded' };
             let offsetX = 0;
             let offsetY = 0;
             if (!hasOwnSession) {
@@ -2578,19 +2609,50 @@ export class BrowserCdpEngine {
                 win = win.parent;
               }
             }
-            return { open: true, options: [], point: { x: offsetX + box.left + box.width / 2, y: offsetY + box.top + box.height / 2 } };
+            return { open: true, options: [], point: { x: offsetX + hit.cx, y: offsetY + hit.cy } };
           }
           return {
             open: true,
-            options: nodes.map((node, index) => ({
-              index,
-              label: (node.getAttribute('aria-label') || node.innerText || node.textContent || '').trim(),
-              value: node.getAttribute('data-value') ?? node.getAttribute('value') ?? '',
-              disabled: node.getAttribute('aria-disabled') === 'true' || node.hasAttribute('disabled'),
-            })),
+            options: nodes.map((node, index) => ({ index, ...readOption(node) })),
           };
         }`,
-        [clickIndex ?? null, sessionId !== undefined],
+        [expected ?? null, sessionId !== undefined],
+        sessionId,
+      );
+
+    const readSelectionState = (expected: { readonly label: string; readonly value: string }) =>
+      this.#callOnNode(
+        send,
+        backendNodeId,
+        `function(expected) {
+          const root = this.getRootNode();
+          const byId = (id) => (typeof root?.getElementById === 'function' ? root.getElementById(id) : null) ?? document.getElementById(id);
+          const ids = [this.getAttribute('aria-controls'), this.getAttribute('aria-owns')]
+            .filter(Boolean)
+            .flatMap((v) => v.split(/\\s+/).filter(Boolean));
+          const containers = ids.length > 0
+            ? ids.map(byId).filter(Boolean)
+            : Array.from((typeof root?.querySelectorAll === 'function' ? root : document).querySelectorAll('[role="listbox"]'));
+          let selectedInList = false;
+          for (const owned of containers) {
+            for (const node of owned.querySelectorAll('[role="option"], [role="menuitem"]')) {
+              const label = (node.getAttribute('aria-label') || node.innerText || node.textContent || '').trim();
+              const value = node.getAttribute('data-value') ?? node.getAttribute('value') ?? '';
+              if (label === expected.label && value === expected.value && (node.getAttribute('aria-selected') === 'true' || node.getAttribute('aria-checked') === 'true')) {
+                selectedInList = true;
+                break;
+              }
+            }
+          }
+          const texts = [
+            typeof this.value === 'string' ? this.value : '',
+            this.getAttribute('aria-label') || '',
+            this.innerText || '',
+            this.textContent || '',
+          ].map((item) => item.trim()).filter(Boolean);
+          return { selectedInList, texts };
+        }`,
+        [expected],
         sessionId,
       );
 
@@ -2615,9 +2677,10 @@ export class BrowserCdpEngine {
     }
 
     let state = parseOptions(yield* readListbox());
-    let picked = rankChoices(state.options, values);
+    let picked = matchOptions(state.options);
 
     if (editable && picked.status === "missing") {
+      const filterText = datePart ? formatIsoDate(datePart.iso, datePart.format) : (values[0] ?? "");
       yield* send("DOM.focus", { backendNodeId }, sessionId);
       yield* this.#callOnNode(
         send,
@@ -2627,12 +2690,12 @@ export class BrowserCdpEngine {
         sessionId,
       );
       yield* dispatchShortcut(send, "Backspace", sessionId);
-      yield* dispatchText(send, values[0] ?? "", sessionId);
+      yield* dispatchText(send, filterText, sessionId);
       const waitUntil = Math.min(deadline ?? Date.now() + 2_000, Date.now() + 1_500);
       while (Date.now() < waitUntil) {
         yield* Effect.sleep(50);
         state = parseOptions(yield* readListbox());
-        picked = rankChoices(state.options, values);
+        picked = matchOptions(state.options);
         if (picked.status !== "missing") break;
       }
     } else if (!state.open || (state.options.length === 0 && picked.status === "missing")) {
@@ -2640,7 +2703,7 @@ export class BrowserCdpEngine {
       while (Date.now() < waitUntil) {
         yield* Effect.sleep(50);
         state = parseOptions(yield* readListbox());
-        picked = rankChoices(state.options, values);
+        picked = matchOptions(state.options);
         if (picked.status !== "missing") break;
       }
     }
@@ -2655,12 +2718,17 @@ export class BrowserCdpEngine {
       return yield* browserFailure(new Error("A requested option is disabled."));
     }
 
-    const located = recordValue(yield* readListbox(picked.option.index));
+    const located = recordValue(
+      yield* readListbox({ index: picked.option.index, label: picked.option.label, value: picked.option.value }),
+    );
+    if (located?.reason === "occluded") {
+      return yield* browserFailure(new Error("Matched combobox option is covered by another element."));
+    }
     const point = recordValue(located?.point);
     const x = numberValue(point?.x);
     const y = numberValue(point?.y);
     if (x === undefined || y === undefined) {
-      return yield* browserFailure(new Error("Matched combobox option disappeared before click."));
+      return yield* browserFailure(new Error("Matched combobox option changed or disappeared before click."));
     }
     yield* browserSync(() => assertBeforeDeadline(deadline));
     onDispatch?.();
@@ -2668,6 +2736,30 @@ export class BrowserCdpEngine {
     const from = prior && prior.sessionId === sessionId ? prior.point : undefined;
     yield* dispatchMouseClick(send, { x, y }, "left", 1, 0, sessionId, from);
     this.#pointer = { point: { x, y }, sessionId };
+
+    const verifySelection = (raw: unknown): boolean => {
+      const rec = recordValue(raw);
+      if (rec?.selectedInList === true) return true;
+      const texts = Array.isArray(rec?.texts) ? rec.texts.filter(isString) : [];
+      return texts.some(
+        (text) =>
+          (picked.option.label !== "" && readBackMatches(text, picked.option.label)) ||
+          (picked.option.value !== "" && readBackMatches(text, picked.option.value)),
+      );
+    };
+    const verifyUntil = Math.min(deadline ?? Date.now() + 400, Date.now() + 300);
+    let confirmed = verifySelection(
+      yield* readSelectionState({ label: picked.option.label, value: picked.option.value }),
+    );
+    while (!confirmed && Date.now() < verifyUntil) {
+      yield* Effect.sleep(50);
+      confirmed = verifySelection(
+        yield* readSelectionState({ label: picked.option.label, value: picked.option.value }),
+      );
+    }
+    if (!confirmed) {
+      return yield* browserFailure(new Error("Combobox option selection could not be verified after click."));
+    }
   });
 
   readonly fillDate = Effect.fn("BrowserCdp.fillDate")(function* (
@@ -2680,7 +2772,9 @@ export class BrowserCdpEngine {
     onDispatch?: ActionDispatch,
     keepPageLoading?: () => void,
   ): Effect.fn.Return<void, BrowserOperationError> {
-    const formatted = yield* browserSync(() => formatIsoDate(isoDate, format ?? "YYYY-MM-DD"));
+    const effectiveFormat = format ?? "YYYY-MM-DD";
+    const formatted = yield* browserSync(() => formatIsoDate(isoDate, effectiveFormat));
+    const fixedWidthNumeric = /^(?:YYYY|MM|DD)(?:[^A-Za-z0-9]*(?:YYYY|MM|DD))*$/u.test(effectiveFormat);
     const shape = yield* this.#leaseEffect((send) =>
       Effect.gen({ self: this }, function* () {
         const resolved = yield* this.#resolveElementEffect(send, target, deadline);
@@ -2695,8 +2789,7 @@ export class BrowserCdpEngine {
             if (this.localName === 'input' && this.type === 'date') return 'date';
             if (
               (this.localName === 'input' && /^(|text|search|tel|number)$/i.test(this.type || '') && !this.readOnly && !this.disabled) ||
-              (this.localName === 'textarea' && !this.readOnly && !this.disabled) ||
-              this.isContentEditable
+              (this.localName === 'textarea' && !this.readOnly && !this.disabled)
             ) return 'text';
             return 'other';
           }`,
@@ -2710,9 +2803,12 @@ export class BrowserCdpEngine {
     if (shape === "date") {
       yield* this.type(target, isoDate.trim(), { mode: "replace", submit: false }, deadline, onDispatch);
     } else if (shape === "select" || shape === "combobox") {
-      const candidates = yield* browserSync(() => datePartCandidates(isoDate, format ?? "YYYY"));
-      yield* this.selectOption(target, candidates, deadline, onDispatch, keepPageLoading, true);
-      return;
+      const partFormat = format ?? "YYYY";
+      const primary = yield* browserSync(() => formatIsoDate(isoDate, partFormat));
+      yield* this.selectOption(target, [primary], deadline, onDispatch, keepPageLoading, {
+        iso: isoDate,
+        format: partFormat,
+      });
     } else if (shape === "text") {
       yield* this.type(target, formatted, { mode: "replace", submit: false }, deadline, onDispatch);
       const matched = yield* this.#leaseEffect((send) =>
@@ -2726,10 +2822,25 @@ export class BrowserCdpEngine {
               [],
               resolved.sessionId,
             );
-          const same = (actual: string) =>
-            actual.trim() === formatted ||
-            readBackMatches(actual, formatted) ||
-            (formatted.replace(/\D/gu, "").length >= 4 && actual.replace(/\D/gu, "") === formatted.replace(/\D/gu, ""));
+          const same = (actual: string) => {
+            if (actual.trim() === formatted || readBackMatches(actual, formatted)) return true;
+            if (!/[A-Za-z]/u.test(formatted)) {
+              const expectedParts = formatted.match(/\d+/gu) ?? [];
+              const actualParts = actual.match(/\d+/gu) ?? [];
+              if (
+                expectedParts.length > 0 &&
+                actualParts.length === expectedParts.length &&
+                expectedParts.every((part, index) => Number(part) === Number(actualParts[index]))
+              ) {
+                return true;
+              }
+            }
+            return (
+              fixedWidthNumeric &&
+              formatted.replace(/\D/gu, "").length >= 4 &&
+              actual.replace(/\D/gu, "") === formatted.replace(/\D/gu, "")
+            );
+          };
           const first = yield* readVal();
           if (isString(first) && same(first)) return true;
           yield* send("DOM.focus", { backendNodeId: resolved.backendNodeId }, resolved.sessionId);
