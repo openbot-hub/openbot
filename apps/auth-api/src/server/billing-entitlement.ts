@@ -348,7 +348,3 @@ function serverMemberLimitSql(server: string): string {
 }
 
 export const SERVER_MEMBER_LIMIT_SQL = serverMemberLimitSql("?");
-
-export function serverMemberLimitValueSql(server: string): string {
-  return `(${serverMemberLimitSql(server)} LIMIT 1)`;
-}
