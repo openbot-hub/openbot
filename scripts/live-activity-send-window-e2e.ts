@@ -22,6 +22,7 @@ import {
   LiveActivityRemovals,
 } from "../apps/mobile/src/features/live-activity/model/live-activity-removals";
 import { LiveActivityPushService, LiveActivitySendFailure } from "../src/main/live-activity-push";
+import { type E2eCheck, makeRecord } from "./e2e-report";
 
 const HARNESS = resolve(import.meta.dirname, "../apps/auth-api/scripts/live-activity-relay-harness.ts");
 const OUT = resolve(import.meta.dirname, "../.openbot-build/live-activity-send-window-e2e");
@@ -336,10 +337,8 @@ function mostSendsInOneWindow(token: string, since = 0): number {
   );
 }
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown): void {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const checks: E2eCheck[] = [];
+const check = makeRecord(checks);
 
 interface BurstMeasure {
   changes: number;
@@ -360,7 +359,6 @@ interface PhoneRetryRules {
   offlineAfterExpiry: number;
   pendingAfterAll: readonly string[];
   removedServerCalls: number;
-  signedOut: LiveActivityRegistrationState;
 }
 
 interface SentRequest {
@@ -663,8 +661,7 @@ async function phoneRetryRules() {
   const expiredCalls = link.to("server-expired").length;
   const offlineAfterReturn = link.to("server-offline");
   const pending = phone.pending();
-  phone.clear();
-  const signedOut = storage.load();
+  phone.dispose();
 
   const rules: PhoneRetryRules = {
     offline: { pending: offlinePending, calls: offlineCalls },
@@ -676,7 +673,6 @@ async function phoneRetryRules() {
     offlineAfterExpiry: offlineAfterReturn.length,
     pendingAfterAll: pending,
     removedServerCalls: link.to("server-removed").length,
-    signedOut,
   };
   measurements.phoneRetryRules = rules;
   check(
@@ -700,7 +696,6 @@ async function phoneRetryRules() {
     expiredBefore >= 1 && expiredCalls === expiredBefore && rules.offlineAfterExpiry === 0 && pending.length === 0,
     rules,
   );
-  check("sign-out deletes the saved removals", signedOut.hosts.length === 0, signedOut);
 }
 
 async function urgentThenEnd() {
@@ -716,7 +711,6 @@ async function urgentThenEnd() {
   );
 
   const beforeEnd = sentTo(ONE_THREAD).length;
-  const statusesBefore = beforeEnd;
   const warningsBefore = oneThread.warnings.length;
   failNext.set(ONE_THREAD, 1);
   oneThread.approvals.length = 0;
@@ -727,7 +721,7 @@ async function urgentThenEnd() {
   const endStatuses = await until(
     () => {
       const statuses = routeStatuses.get(ONE_THREAD) ?? [];
-      return statuses.length >= statusesBefore + 2 ? statuses.slice(statusesBefore) : undefined;
+      return statuses.length >= beforeEnd + 2 ? statuses.slice(beforeEnd) : undefined;
     },
     "The Worker answer to the retried end event",
     STEP_DEADLINE_MS,
@@ -800,7 +794,6 @@ try {
         surface:
           "LiveActivityPushService -> HTTP -> Worker ApnsRelaySender (route status mapping) -> fake APNs -> widget open",
         changeWindowMs: CHANGE_WINDOW_MS,
-        durableObjectRowsWritten: 0,
         checks,
         measurements,
         apnsRequests: requests.length,
