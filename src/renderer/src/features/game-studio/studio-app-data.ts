@@ -93,7 +93,7 @@ export function createStudioAppData(
     waiting = undefined;
     if (!patch) return;
     const erasureAtStart = erasure();
-    const result = await writePatch(request, agentId, patch).catch((): StudioAppResult => ({ kind: "again" }));
+    const result = await writePatch(request, agentId, patch).catch(() => ({ kind: "again" as const }));
     if (result.kind !== "again") {
       failures = 0;
       if (result.kind === "full") report("full");
