@@ -10,7 +10,9 @@ function withoutContentLength(headers: ReplyHeaders | undefined): ReplyHeaders |
 export class ChunkedServerResponse<Request extends IncomingMessage = IncomingMessage> extends ServerResponse<Request> {
   override writeHead(
     statusCode: number,
-    ...[first, second]: [statusMessage?: string, headers?: ReplyHeaders] | [headers?: ReplyHeaders]
+    ...[first, second]:
+      | [statusMessage?: string | undefined, headers?: ReplyHeaders | undefined]
+      | [headers?: ReplyHeaders | undefined]
   ): this {
     this.removeHeader("content-length");
     return typeof first === "string"
