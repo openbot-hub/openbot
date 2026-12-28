@@ -26,6 +26,7 @@ import {
   type ClientAgentModelOption,
   canAdministerServer,
   type DashboardCard,
+  decodeAgentAutoContinueSettings,
   decodeAgentBackupModelSettings,
   decodeAgentBuiltinMemorySettings,
   decodeAgentDefaultsOverview,
@@ -53,6 +54,7 @@ import type { PricingOrder } from "@openbot/contracts/license";
 import type { MarketplaceListingLink } from "@openbot/contracts/marketplace-links";
 import type { McpInstallRequest, McpInstallServer } from "@openbot/contracts/mcp-install-links";
 import { AGENT_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-access-v1";
+import { AGENT_AUTO_CONTINUE_ROUTES } from "@openbot/contracts/team-protocol/agent-auto-continue-v1";
 import { AGENT_BACKGROUND_WORK_STOP_CAPABILITY } from "@openbot/contracts/team-protocol/agent-background-work-v1";
 import { AGENT_BACKUP_MODELS_ROUTES } from "@openbot/contracts/team-protocol/agent-backup-models-v1";
 import { AGENT_BUILTIN_MEMORY_ROUTES } from "@openbot/contracts/team-protocol/agent-builtin-memory-v1";
@@ -1586,6 +1588,15 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         hostRequest(serverId)("POST", AGENT_PLAN_CARD_ROUTES.update, decodeAgentPlanCardSettings, {
           agentId,
           quickAcknowledgement,
+        }),
+      getAgentAutoContinue: (agentId, serverId) =>
+        hostRequest(serverId)("POST", AGENT_AUTO_CONTINUE_ROUTES.settings, decodeAgentAutoContinueSettings, {
+          agentId,
+        }),
+      updateAgentAutoContinue: ({ agentId, autoContinue }, serverId) =>
+        hostRequest(serverId)("POST", AGENT_AUTO_CONTINUE_ROUTES.update, decodeAgentAutoContinueSettings, {
+          agentId,
+          autoContinue,
         }),
       getAgentBuiltinMemory: (agentId, serverId) =>
         hostRequest(serverId)("POST", AGENT_BUILTIN_MEMORY_ROUTES.settings, decodeAgentBuiltinMemorySettings, {
@@ -5776,6 +5787,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   agentAutoApproves={remoteAgentAdmin.autoApproves()}
                   remoteBackupModelsLoaded={remoteAgentAdmin.backupModels() !== undefined}
                   remotePlanCardLoaded={remoteAgentAdmin.quickAcknowledgement() !== undefined}
+                  remoteAutoContinueLoaded={remoteAgentAdmin.autoContinue() !== undefined}
                   remoteBuiltinMemoryLoaded={remoteAgentAdmin.memory() !== undefined}
                   remoteComputerUseLoaded={remoteAgentAdmin.computerUse() !== undefined}
                   remoteNewChatLoaded={remoteAgentAdmin.allowNewChat() !== undefined}

@@ -476,6 +476,9 @@ export const messages = {
   "mobile.agent.emailSend.label": "Kirim email tanpa bertanya",
   "mobile.agent.emailSend.footer":
     "Agen mengirim email dari akun Anda tanpa kartu konfirmasi. Anda dapat melihat tiap email yang dikirim di obrolan.",
+  "mobile.agent.autoContinue.label": "Lanjutkan pekerjaan yang belum selesai",
+  "mobile.agent.autoContinue.footer":
+    "Setelah balasan, OpenBot memeriksa apakah permintaan sudah selesai dan dapat menjalankan agen lagi. Jika nonaktif, agen berhenti setelah balasannya.",
   "mobile.agent.planCard.label": "Tampilkan rencana sebelum tugas panjang",
   "mobile.agent.planCard.footer":
     "Sebelum tugas panjang, agen menampilkan rencananya. Agen mulai setelah 10 detik atau saat Anda menekan Mulai.",

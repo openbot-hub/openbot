@@ -11,6 +11,7 @@ import type {
   AgentAdminSettings,
   AgentAnalytics,
   AgentAnalyticsInput,
+  AgentAutoContinueSettings,
   AgentBackupModelSettings,
   AgentBrowserProfile,
   AgentBuiltinMemorySettings,
@@ -219,6 +220,7 @@ import type {
   ThreadModelChoice,
   UninstallSkillInput,
   UpdateAgentAdminSettingsInput,
+  UpdateAgentAutoContinueInput,
   UpdateAgentBackupModelsInput,
   UpdateAgentBrowserProfileInput,
   UpdateAgentBuiltinMemoryInput,
@@ -905,6 +907,12 @@ export interface MobileWorkspaceContextValue {
   canManageAgentPlanCard: (serverId: string) => boolean;
   loadAgentPlanCard: (agentId: string, serverId: string) => Promise<AgentPlanCardSettings | null>;
   updateAgentPlanCard: (input: UpdateAgentPlanCardInput, serverId: string) => Promise<AgentPlanCardSettings>;
+  canManageAgentAutoContinue: (serverId: string) => boolean;
+  loadAgentAutoContinue: (agentId: string, serverId: string) => Promise<AgentAutoContinueSettings | null>;
+  updateAgentAutoContinue: (
+    input: UpdateAgentAutoContinueInput,
+    serverId: string,
+  ) => Promise<AgentAutoContinueSettings>;
   canManageAgentEmailSend: (serverId: string) => boolean;
   loadAgentEmailSend: (agentId: string, serverId: string) => Promise<AgentEmailSendSettings | null>;
   updateAgentEmailSend: (input: UpdateAgentEmailSendInput, serverId: string) => Promise<AgentEmailSendSettings>;
@@ -1324,6 +1332,7 @@ type ServerCheckKey =
   | "canManageAgentTaskLimit"
   | "canManageAgentNewChat"
   | "canManageAgentPlanCard"
+  | "canManageAgentAutoContinue"
   | "canManageAgentEmailSend"
   | "canManageAgentBuiltinMemory"
   | "canManageAgentMemorySource"

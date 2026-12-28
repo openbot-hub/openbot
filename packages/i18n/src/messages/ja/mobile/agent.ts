@@ -481,6 +481,9 @@ export const messages = {
   "mobile.agent.emailSend.label": "確認せずにメールを送信",
   "mobile.agent.emailSend.footer":
     "エージェントは確認カードなしでアカウントからメールを送信します。送信した各メールはチャットに表示されます。",
+  "mobile.agent.autoContinue.label": "未完了の作業を続ける",
+  "mobile.agent.autoContinue.footer":
+    "返信のあと、OpenBotが依頼の完了を確認し、エージェントを再開することがあります。オフにすると、エージェントは返信後に停止します。",
   "mobile.agent.planCard.label": "長いタスクの前に計画を表示",
   "mobile.agent.planCard.footer":
     "長いタスクの前に、エージェントが計画を表示します。10 秒後、または開始を押すと始まります。",

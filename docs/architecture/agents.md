@@ -2373,6 +2373,13 @@ the main chat (#40604). This rule is only for the finish check: `AgentWaits.#req
 where a wake goes. The check gets the note and the request of each open wait, so work that no wait covers
 continues.
 
+The user can turn all of this off for one agent: "Continue unfinished work" in the agent settings, Advanced
+(`autoContinue`, on by default, #13789). `#continuesAlone` in `turn-lifecycle.ts` reads it when a turn ends. When it
+is off, a completed turn starts no finish check, plan step, named next step, routine run turn or second turn after an
+acknowledgement, and the chat shows no line about open steps. Recovery stays on: a turn that a lost connection, a
+provider exit or a failed compaction ended still continues once. A joined server reads and changes the value with
+`agent-auto-continue-v1`.
+
 A run of an agent routine in its background thread also continues, but only on proof (#15210). When the run ends
 with an answer and its own plan has open steps, OpenBot asks the finish check. Only a "continue" verdict with a gap
 starts one more turn (`considerRoutineRun`), at most 3 times (`ROUTINE_RUN_LIMIT`). Each other verdict, no verdict, or

@@ -269,6 +269,9 @@ export const messages = {
   "agentSettings.agentNewChat.title": "הסוכן מתחיל צ'אטים חדשים",
   "agentSettings.agentNewChat.description":
     "לאפשר לסוכן להתחיל צ'אט חדש כשהצ'אט שלו מתארך. קודם הוא שומר הערות. גם סוכנים אחרים יכולים להתחיל לו צ'אט חדש.",
+  "agentSettings.autoContinue.title": "המשך עבודה שלא הושלמה",
+  "agentSettings.autoContinue.description":
+    "אחרי תשובה, OpenBot בודק אם הבקשה הושלמה ויכול להפעיל את הסוכן שוב. כשהאפשרות כבויה, הסוכן עוצר אחרי התשובה שלו.",
   "agentSettings.quickAcknowledgement.title": "הצגת התוכנית לפני משימות ארוכות",
   "agentSettings.quickAcknowledgement.description": "לפני משימה ארוכה, הסוכן מציג את התוכנית שלו.",
   "agentSettings.emailSendWithoutAsking.title": "שליחת אימייל בלי לשאול",

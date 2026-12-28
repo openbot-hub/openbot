@@ -281,6 +281,9 @@ export const messages = {
   "agentSettings.agentNewChat.title": "L'agente avvia nuove chat",
   "agentSettings.agentNewChat.description":
     "L'agente può avviare una nuova chat quando la sua diventa lunga. Prima salva delle note. Anche altri agenti possono avviarla per lui.",
+  "agentSettings.autoContinue.title": "Continua il lavoro non finito",
+  "agentSettings.autoContinue.description":
+    "Dopo una risposta, OpenBot controlla se la richiesta è completata e può riavviare l'agente. Se disattivato, l'agente si ferma dopo la risposta.",
   "agentSettings.quickAcknowledgement.title": "Mostra il piano prima delle attività lunghe",
   "agentSettings.quickAcknowledgement.description": "Prima di un'attività lunga, l'agente mostra il suo piano.",
   "agentSettings.emailSendWithoutAsking.title": "Invia email senza chiedere",

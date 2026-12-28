@@ -521,6 +521,9 @@ export const messages = {
   "mobile.agent.browserProfile.saveFailed": "تعذّر على OpenBot تغيير ملف تعريف المتصفح للوكيل.",
   "mobile.agent.emailSend.label": "إرسال البريد دون سؤال",
   "mobile.agent.emailSend.footer": "يرسل الوكيل البريد من حساباتك دون بطاقة تأكيد. ترى كل رسالة مرسلة في الدردشة.",
+  "mobile.agent.autoContinue.label": "متابعة العمل غير المكتمل",
+  "mobile.agent.autoContinue.footer":
+    "بعد الرد، يتحقق OpenBot من اكتمال الطلب وقد يشغّل الوكيل مرة أخرى. عند الإيقاف، يتوقف الوكيل بعد رده.",
   "mobile.agent.planCard.label": "عرض الخطة قبل المهام الطويلة",
   "mobile.agent.planCard.footer": "قبل مهمة طويلة، يعرض الوكيل خطته. يبدأ بعد 10 ث، أو عندما تضغط «بدء».",
   "mobile.agent.memorySource.title": "الذاكرة",

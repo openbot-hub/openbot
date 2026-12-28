@@ -19,6 +19,7 @@ import {
   type AvatarColor,
   type AvatarHue,
   type AvatarImageInput,
+  agentAutoContinueEnabled,
   agentAutomationAllowed,
   agentBrowserProfile,
   agentComputerUseEnabled,
@@ -161,6 +162,7 @@ export interface AgentSettingsPanelProps {
   automationEditable?: boolean;
   newChatEditable?: boolean;
   quickAcknowledgementEditable?: boolean;
+  autoContinueEditable?: boolean;
   builtinMemoryEditable?: boolean;
   emailSendWithoutAsking?: AgentEmailSendSwitch | undefined;
   voiceEditable?: boolean;
@@ -262,6 +264,7 @@ interface AgentSettingsDraft {
   allowAutomation: boolean;
   allowNewChat: boolean;
   quickAcknowledgement: boolean;
+  autoContinue: boolean;
   memory: boolean;
   browserProfile: BrowserProfileChoice;
   browserProfileMoved: boolean;
@@ -301,6 +304,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     allowAutomation: false,
     allowNewChat: false,
     quickAcknowledgement: false,
+    autoContinue: true,
     memory: true,
     browserProfile: "shared",
     browserProfileMoved: false,
@@ -470,6 +474,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           String(agentAutomationAllowed(agent, agentDefaults())),
           String(agentNewChatAllowed(agent, agentDefaults())),
           String(agentQuickAcknowledgementEnabled(agent, agentDefaults())),
+          String(agentAutoContinueEnabled(agent)),
           String(agentMemoryEnabled(agent)),
           browserProfile,
           agent.busyMessageMode ?? "default",
@@ -513,6 +518,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           state.allowAutomation = agentAutomationAllowed(agent, agentDefaults());
           state.allowNewChat = agentNewChatAllowed(agent, agentDefaults());
           state.quickAcknowledgement = agentQuickAcknowledgementEnabled(agent, agentDefaults());
+          state.autoContinue = agentAutoContinueEnabled(agent);
           state.memory = agentMemoryEnabled(agent);
           state.browserProfile = browserProfile;
           if (agentChanged) state.browserProfileMoved = false;
@@ -977,7 +983,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   };
 
   async function saveSwitch(
-    key: "computerUse" | "allowAutomation" | "allowNewChat" | "quickAcknowledgement" | "memory",
+    key: "computerUse" | "allowAutomation" | "allowNewChat" | "quickAcknowledgement" | "autoContinue" | "memory",
     next: boolean,
   ): Promise<void> {
     const agentId = props.agent.id;
@@ -1686,6 +1692,20 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                     aria-label={t("agentSettings.quickAcknowledgement.title")}
                     checked={draft.quickAcknowledgement}
                     onChange={(next) => void saveSwitch("quickAcknowledgement", next)}
+                  />
+                </div>
+              </Show>
+              <Show when={props.autoContinueEditable}>
+                <div class="agent-settings-notifications">
+                  <div>
+                    <strong>{t("agentSettings.autoContinue.title")}</strong>
+                    <span>{t("agentSettings.autoContinue.description")}</span>
+                  </div>
+                  <Switch
+                    size="sm"
+                    aria-label={t("agentSettings.autoContinue.title")}
+                    checked={draft.autoContinue}
+                    onChange={(next) => void saveSwitch("autoContinue", next)}
                   />
                 </div>
               </Show>

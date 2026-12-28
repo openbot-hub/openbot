@@ -68,6 +68,7 @@ import {
   type AvatarHue,
   agentAccessAuditChanges,
   agentAutoApprovalEnabled,
+  agentAutoContinueEnabled,
   agentAutomationAllowed,
   agentBrowserProfile,
   agentComputerUseEnabled,
@@ -2984,6 +2985,14 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       updateAgentPlanCard: async (input) => {
         await api.agent.updateAgent(input);
         return api.agent.getAgentPlanCard(input.agentId);
+      },
+      getAgentAutoContinue: async (agentId) => {
+        const agent = requireMockAgent(agentId);
+        return { autoContinue: agentAutoContinueEnabled(agent) };
+      },
+      updateAgentAutoContinue: async (input) => {
+        await api.agent.updateAgent(input);
+        return api.agent.getAgentAutoContinue(input.agentId);
       },
       getAgentEmailSend: async (agentId) => {
         requireMockAgent(agentId);

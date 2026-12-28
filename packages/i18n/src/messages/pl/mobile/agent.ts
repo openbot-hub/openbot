@@ -507,6 +507,9 @@ export const messages = {
   "mobile.agent.emailSend.label": "Wysyłaj e-maile bez pytania",
   "mobile.agent.emailSend.footer":
     "Agent wysyła e-maile z Twoich kont bez karty potwierdzenia. Każdy wysłany e-mail widzisz na czacie.",
+  "mobile.agent.autoContinue.label": "Kontynuuj niedokończoną pracę",
+  "mobile.agent.autoContinue.footer":
+    "Po odpowiedzi OpenBot sprawdza, czy prośba jest wykonana, i może ponownie uruchomić agenta. Gdy wyłączone, agent kończy po swojej odpowiedzi.",
   "mobile.agent.planCard.label": "Pokaż plan przed długimi zadaniami",
   "mobile.agent.planCard.footer":
     "Przed długim zadaniem agent pokazuje swój plan. Zaczyna po 10 s lub po naciśnięciu Start.",

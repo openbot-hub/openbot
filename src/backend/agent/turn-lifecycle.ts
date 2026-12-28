@@ -9,6 +9,7 @@ import {
   type AgentStepActivity,
   type AgentSummary,
   type AgentWait,
+  agentAutoContinueEnabled,
   agentProviderDescriptor,
   agentStepActivity,
   type BrowserControlState,
@@ -1912,6 +1913,11 @@ export class TurnLifecycle {
     return this.#hooks.inMessagingLane(agentId, threadId) ? MESSAGING_LANE : null;
   }
 
+  #continuesAlone(agentId: string): boolean {
+    const agent = this.#hooks.listAgents().find((candidate) => candidate.id === agentId);
+    return agent === undefined || agentAutoContinueEnabled(agent);
+  }
+
   #planContinues(
     agentId: string,
     taskId: string | null,
@@ -3777,6 +3783,7 @@ export class TurnLifecycle {
     if (
       this.#hooks.checkFinish === undefined ||
       this.#hooks.skipsFinishCheck?.(agentId) === true ||
+      !this.#continuesAlone(agentId) ||
       !this.#noAnswerNoticeThread(agentId, threadId)
     )
       return false;
@@ -6371,6 +6378,7 @@ export class TurnLifecycle {
       const requestTurns = turnIdsOfRequest(turnId, deliveries);
       const mayContinueTurn =
         outcome === "completed" &&
+        this.#continuesAlone(agentId) &&
         !userDeclined &&
         reportedFailure === undefined &&
         running !== undefined &&

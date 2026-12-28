@@ -5,6 +5,7 @@ import {
   agentFastModeSettings,
   agentSpeed,
   decodeAgentAdminSettings,
+  decodeAgentAutoContinueSettings,
   decodeAgentBackupModelSettings,
   decodeAgentBrowserProfile,
   decodeAgentBuiltinMemorySettings,
@@ -33,6 +34,7 @@ import {
   parseSetAgentDefaultChoiceInput,
   parseSetBrowserProfileProxyInput,
   parseUpdateAgentAdminSettingsInput,
+  parseUpdateAgentAutoContinueInput,
   parseUpdateAgentBackupModelsInput,
   parseUpdateAgentBrowserProfileInput,
   parseUpdateAgentBuiltinMemoryInput,
@@ -47,6 +49,10 @@ import {
   type UpdateAgentFastModeInput,
 } from "@openbot/contracts/ipc";
 import { AGENT_ADMIN_CAPABILITY, AGENT_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/agent-admin-v1";
+import {
+  AGENT_AUTO_CONTINUE_CAPABILITY,
+  AGENT_AUTO_CONTINUE_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-auto-continue-v1";
 import {
   AGENT_BACKUP_MODELS_CAPABILITY,
   AGENT_BACKUP_MODELS_ROUTES,
@@ -225,6 +231,7 @@ export function agentAdminIpcHandlers({
   const remoteBackupModels = agentSetting(AGENT_BACKUP_MODELS_CAPABILITY, decodeAgentBackupModelSettings);
   const remoteAgentDefaults = agentSetting(AGENT_DEFAULTS_CAPABILITY, decodeAgentDefaultsOverview);
   const remotePlanCard = agentSetting(AGENT_PLAN_CARD_CAPABILITY, decodeAgentPlanCardSettings);
+  const remoteAutoContinue = agentSetting(AGENT_AUTO_CONTINUE_CAPABILITY, decodeAgentAutoContinueSettings);
   const remoteEmailSend = agentSetting(AGENT_EMAIL_SEND_CAPABILITY, decodeAgentEmailSendSettings);
   const remoteBuiltinMemory = agentSetting(AGENT_BUILTIN_MEMORY_CAPABILITY, decodeAgentBuiltinMemorySettings);
   const remoteMemorySource = agentSetting(AGENT_MEMORY_SOURCE_CAPABILITY, decodeAgentMemorySourceSettings);
@@ -263,6 +270,14 @@ export function agentAdminIpcHandlers({
       updateAgentPlanCard: scopedHandler(parseUpdateAgentPlanCardInput, {
         local: (input) => runCauseEffect(hostSettings.updatePlanCard(input)),
         remote: (input, serverId) => remotePlanCard(serverId, AGENT_PLAN_CARD_ROUTES.update, input),
+      }),
+      getAgentAutoContinue: scopedHandler((value) => requireString(value, "agentId"), {
+        local: (agentId) => hostSettings.readAutoContinue(agentId),
+        remote: (agentId, serverId) => remoteAutoContinue(serverId, AGENT_AUTO_CONTINUE_ROUTES.settings, { agentId }),
+      }),
+      updateAgentAutoContinue: scopedHandler(parseUpdateAgentAutoContinueInput, {
+        local: (input) => runCauseEffect(hostSettings.updateAutoContinue(input)),
+        remote: (input, serverId) => remoteAutoContinue(serverId, AGENT_AUTO_CONTINUE_ROUTES.update, input),
       }),
       getAgentEmailSend: scopedHandler((value) => requireString(value, "agentId"), {
         local: (agentId) => runCauseEffect(hostSettings.readEmailSend(agentId)),

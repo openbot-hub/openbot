@@ -243,6 +243,26 @@ export function parseUpdateAgentPlanCardInput(value: unknown): UpdateAgentPlanCa
   return { agentId: value.agentId, quickAcknowledgement: value.quickAcknowledgement };
 }
 
+export interface AgentAutoContinueSettings {
+  autoContinue: boolean;
+}
+
+export interface UpdateAgentAutoContinueInput {
+  agentId: string;
+  autoContinue: boolean;
+}
+
+export function decodeAgentAutoContinueSettings(value: unknown): AgentAutoContinueSettings {
+  if (!isDynamicRecord(value) || !isBoolean(value.autoContinue)) throw new Error("Invalid auto continue setting.");
+  return { autoContinue: value.autoContinue };
+}
+
+export function parseUpdateAgentAutoContinueInput(value: unknown): UpdateAgentAutoContinueInput {
+  if (!isDynamicRecord(value) || !isIdentifier(value.agentId) || !isBoolean(value.autoContinue))
+    throw new Error("Invalid auto continue setting.");
+  return { agentId: value.agentId, autoContinue: value.autoContinue };
+}
+
 export interface AgentEmailSendSettings {
   emailEnabled: boolean;
   sendWithoutAsking: boolean;

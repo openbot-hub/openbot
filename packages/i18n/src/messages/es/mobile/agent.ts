@@ -481,6 +481,9 @@ export const messages = {
   "mobile.agent.emailSend.label": "Enviar correos sin preguntar",
   "mobile.agent.emailSend.footer":
     "El agente envía correos desde tus cuentas sin una tarjeta de confirmación. Ves cada correo enviado en el chat.",
+  "mobile.agent.autoContinue.label": "Continuar el trabajo sin terminar",
+  "mobile.agent.autoContinue.footer":
+    "Después de una respuesta, OpenBot comprueba si la solicitud está terminada y puede iniciar de nuevo el agente. Si está desactivado, el agente se detiene tras su respuesta.",
   "mobile.agent.planCard.label": "Mostrar el plan antes de tareas largas",
   "mobile.agent.planCard.footer":
     "Antes de una tarea larga, el agente muestra su plan. Empieza tras 10 s o cuando pulsas Iniciar.",

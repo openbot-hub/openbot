@@ -63,6 +63,10 @@ export function agentMemoryEnabled(agent: { memory?: boolean | undefined }): boo
   return agent.memory !== false;
 }
 
+export function agentAutoContinueEnabled(agent: { autoContinue?: boolean | undefined }): boolean {
+  return agent.autoContinue !== false;
+}
+
 export const AGENT_DEFAULT_KEYS = ["allowAutomation", "allowNewChat", "quickAcknowledgement"] as const;
 export type AgentDefaultKey = (typeof AGENT_DEFAULT_KEYS)[number];
 export type AgentDefaults = Record<AgentDefaultKey, boolean> & {
@@ -275,6 +279,7 @@ export interface AgentSummary {
   allowAutomation?: boolean;
   allowNewChat?: boolean;
   quickAcknowledgement?: boolean;
+  autoContinue?: boolean;
   ownBrowserSession?: boolean;
   browserProfileId?: string;
   fastMode?: boolean;
@@ -337,6 +342,7 @@ function hasAgentSummaryFields(value: DynamicRecord): boolean {
     (value.allowAutomation === undefined || isBoolean(value.allowAutomation)) &&
     (value.allowNewChat === undefined || isBoolean(value.allowNewChat)) &&
     (value.quickAcknowledgement === undefined || isBoolean(value.quickAcknowledgement)) &&
+    (value.autoContinue === undefined || isBoolean(value.autoContinue)) &&
     (value.ownBrowserSession === undefined || isBoolean(value.ownBrowserSession)) &&
     (value.browserProfileId === undefined || isBrowserProfileId(value.browserProfileId)) &&
     (value.fastMode === undefined || isBoolean(value.fastMode)) &&
@@ -401,6 +407,7 @@ export interface UpdateAgentInput {
   allowAutomation?: boolean | null;
   allowNewChat?: boolean | null;
   quickAcknowledgement?: boolean | null;
+  autoContinue?: boolean;
   fastMode?: boolean;
   ultrafast?: boolean;
   busyMessageMode?: BusyMessageMode | null;

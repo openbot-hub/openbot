@@ -904,6 +904,10 @@ export function parseUpdateAgent(value: unknown): UpdateAgentInput {
     if (!isBoolean(value.memory)) throw new Error("Invalid memory value.");
     result.memory = value.memory;
   }
+  if (value.autoContinue !== undefined) {
+    if (!isBoolean(value.autoContinue)) throw new Error("Invalid auto continue value.");
+    result.autoContinue = value.autoContinue;
+  }
   if (value.quickAcknowledgement !== undefined) {
     if (value.quickAcknowledgement !== null && !isBoolean(value.quickAcknowledgement))
       throw new Error("Invalid quick acknowledgement value.");

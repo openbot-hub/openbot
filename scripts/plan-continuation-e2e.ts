@@ -8257,6 +8257,88 @@ try {
       return { note: status };
     });
 
+  const setAutoContinue = (agentId: string, autoContinue: boolean) =>
+    runCauseEffect(current.service.updateAgent({ agentId, autoContinue }));
+
+  await check("an agent with automatic continuation off stops after its reply, also after a restart", async () => {
+    const agent = await createAgent("Stopper");
+    await setAutoContinue(agent.id, false);
+    const copy = await runCauseEffect(current.service.duplicateAgent(agent.id));
+    assert.equal(copy.autoContinue, false, "A copy of the agent keeps the choice.");
+    const unfinished = `Rename the files. ${verdicts({ verdict: "continue", missing: "Rename b.ts." })} ${plan(
+      { steps: [], commands: ["mv a.ts c.ts"], answer: "I renamed a.ts." },
+      { steps: [], commands: ["mv b.ts d.ts"], answer: "I renamed b.ts too." },
+    )}`;
+    const requests = {
+      "open plan steps": `Build it. ${plan(...BUILD_TURNS)}`,
+      "a named next step": `Fix the bug. ${plan(
+        { steps: [], answer: "I found the cause in the parser. Let me fix it in src/parser.ts." },
+        { steps: [], answer: "The fix is in." },
+      )}`,
+      "a finish check": unfinished,
+    };
+    const turnNotes: Record<string, boolean[]> = {};
+    for (const restarted of [false, true]) {
+      if (restarted) {
+        await runCauseEffect(current.service.stop());
+        current.database.close();
+        current = openService();
+        await runCauseEffect(current.service.initialize());
+      }
+      for (const [name, request] of Object.entries(requests)) {
+        const mark = loggedTurns().length;
+        const checks = loggedChecks().length;
+        assert.equal(await settled(await send(agent.id, request)), "completed");
+        const notes = turnsSince(mark).map((turn) => turn.note);
+        turnNotes[restarted ? `${name}, after a restart` : name] = notes;
+        assert.deepEqual(notes, [false], `${name}: no second turn runs.`);
+        assert.equal(loggedChecks().length, checks, `${name}: no finish check runs.`);
+      }
+    }
+    assert.equal(continuationLines(agent.id).length, 0, "No continuation line shows.");
+    assert.equal(stopLines(agent.id).length, 0, "No stop line shows.");
+    await setAutoContinue(agent.id, true);
+    const mark = loggedTurns().length;
+    assert.equal(await settled(await send(agent.id, unfinished)), "completed");
+    turnNotes["turned on again"] = turnsSince(mark).map((turn) => turn.note);
+    assert.deepEqual(turnNotes["turned on again"], [false, true], "The agent continues again.");
+    return turnNotes;
+  });
+
+  await check("an agent with automatic continuation off still goes on after a lost connection", async () => {
+    const agent = await createAgent("Recoverer");
+    await setAutoContinue(agent.id, false);
+    const mark = loggedTurns().length;
+    const id = await send(
+      agent.id,
+      `Explain it. ${plan({ steps: [], cutOff: STREAM_DROPPED }, { steps: [], answer: "The complete answer." })}`,
+    );
+    assert.equal(await settled(id), "completed");
+    assert.deepEqual(
+      turnsSince(mark).map((turn) => turn.note),
+      [false, true],
+      "One recovery turn runs.",
+    );
+    assert.ok(chatMessages(agent.id).some((message) => message.text === "The complete answer."));
+    return { turns: 2 };
+  });
+
+  await check("a routine run of an agent with automatic continuation off ends after one turn", async () => {
+    const run = await runRoutine(
+      "Oneturn",
+      `Report the prices. ${verdicts(sendsNext("price"))} ${plan(collected, { steps: [], answer: "Unused." })}`,
+      async (agent) => {
+        await setAutoContinue(agent.id, false);
+      },
+    );
+    assert.deepEqual(
+      run.turns.map((turn) => turn.note),
+      [false],
+    );
+    assert.deepEqual(run.chat, ["I collected the prices."], "The first answer is the report.");
+    return { turns: run.turns.length, report: run.chat };
+  });
+
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

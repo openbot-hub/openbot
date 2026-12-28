@@ -251,6 +251,10 @@ import {
   AGENT_PENDING_RUNTIME_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-pending-runtime-v1";
 import {
+  AGENT_AUTO_CONTINUE_CAPABILITY,
+  AGENT_AUTO_CONTINUE_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-auto-continue-v1";
+import {
   AGENT_PLAN_CARD_CAPABILITY,
   AGENT_PLAN_CARD_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-plan-card-v1";
@@ -4907,6 +4911,8 @@ try {
               if (input.quickAcknowledgement === null) delete target.quickAcknowledgement;
               else if (input.quickAcknowledgement !== undefined)
                 target.quickAcknowledgement = input.quickAcknowledgement;
+              if (input.autoContinue === true) delete target.autoContinue;
+              else if (input.autoContinue === false) target.autoContinue = false;
               if (input.memory === true) delete target.memory;
               else if (input.memory === false) target.memory = false;
               if (input.memorySource === null) delete target.memorySource;
@@ -5831,6 +5837,7 @@ try {
     fallback: boolean;
     values: readonly [boolean, boolean];
     written?: (value: boolean) => Json;
+    hostOnly?: boolean;
   }): Promise<void> => {
     const { label, capability, protocol, routes, name, fallback, values } = input;
     const written = input.written ?? ((value: boolean) => ({ agentId: "agent-ada", [name]: value }));
@@ -5853,11 +5860,20 @@ try {
       summary(adminRead),
     );
     const unsupported = await call("POST", routes.settings, { token: adaToken, protocol, json: own });
-    check(
-      `the routes of ${label} without the capability get 400 agentSettingsUnsupported`,
-      errorIs(unsupported, 400, sourceText("error.team.agentSettingsUnsupported")),
-      summary(unsupported),
-    );
+    if (input.hostOnly)
+      check(
+        `the routes of ${label} work for a client that does not send the host-only capability`,
+        !teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10).some((name) => name === capability) &&
+          unsupported.status === 200 &&
+          isDeepStrictEqual(unsupported.body, { [name]: fallback }),
+        summary(unsupported),
+      );
+    else
+      check(
+        `the routes of ${label} without the capability get 400 agentSettingsUnsupported`,
+        errorIs(unsupported, 400, sourceText("error.team.agentSettingsUnsupported")),
+        summary(unsupported),
+      );
     const memberRead = await call("POST", routes.settings, { ...admin, token: bobToken, json: own });
     const memberSet = await call("POST", routes.update, {
       ...admin,
@@ -10197,6 +10213,18 @@ try {
     name: "quickAcknowledgement",
     fallback: DEFAULT_AGENT_DEFAULTS.quickAcknowledgement,
     values: [true, false],
+  });
+
+  await checkAgentSwitch({
+    label: "automatic continuation",
+    capability: AGENT_AUTO_CONTINUE_CAPABILITY,
+    advertisedFrom: 10,
+    protocol: TEAM_PROTOCOL_V10,
+    routes: AGENT_AUTO_CONTINUE_ROUTES,
+    name: "autoContinue",
+    fallback: true,
+    values: [false, true],
+    hostOnly: true,
   });
 
   {
