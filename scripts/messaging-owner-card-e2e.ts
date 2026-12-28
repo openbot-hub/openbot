@@ -61,6 +61,7 @@ const { projectChatMessages } = await import("../apps/mobile/src/features/chat/m
 
 const CALL_MARK = "FEEDBACK-CALL";
 const REFUSE_MARK = "REFUSE-TURN";
+const NO_START_MARK = "REFUSE-START";
 const SAVED_KEY = `sk-proj-${"a1B2c3D4".repeat(6)}`;
 const REFUSAL_REASON = "The endpoint refused the widget key";
 const PERSON = { id: "local", name: "Alex" };
@@ -109,6 +110,8 @@ const endTurn = (threadId, turnId) => {
 };`,
   cases: `
     case "turn/start": {
+      if (inputText(message).split("--- current message ---").at(-1).includes("${NO_START_MARK}"))
+        return write({ id: message.id, error: { code: -32600, message: "The turn did not start." } });
       const turnId = startTurn(message);
       activeTurn = turnId;
       logPrompt(inputText(message));
@@ -1045,8 +1048,8 @@ try {
   pass("The check of a deleted card does nothing", outcomeOf(9005) === null && checksOf(9005) === 1);
 
   const lastPrompt = () => readJsonLines<{ text: string }>(promptLog).at(-1)?.text ?? "";
-  const refusedMessage = async (text: string) => {
-    await say(`${REFUSE_MARK} ${text}`);
+  const refusedMessage = async (text: string, mark = REFUSE_MARK) => {
+    await say(`${mark} ${text}`);
     await waitFor(`${text} to fail`, () =>
       agents.listQueue(agent.id).deliveries.some((item) => item.text.includes(text) && item.status === "failed"),
     );
@@ -1078,6 +1081,16 @@ try {
   pass(
     "After a finished answer, the agent gets no old reason",
     lastPrompt().includes("Is all well now?") && !lastPrompt().includes(REFUSAL_REASON),
+  );
+  await refusedMessage("third");
+  await refusedMessage("fourth", NO_START_MARK);
+  await say("And now?");
+  await idle();
+  pass(
+    "A message that did not start does not get the reason of an earlier message",
+    lastPrompt().includes("And now?") &&
+      lastPrompt().includes("Message delivery failed (2)") &&
+      !lastPrompt().includes(REFUSAL_REASON),
   );
   report.passed = true;
 } catch (error) {

@@ -12,9 +12,13 @@ function isObserved(message: ConversationMessage, now: number): boolean {
 
 export function shownFailureReason(messages: readonly ConversationMessage[], now: number): string | null {
   const observed = messages.filter((message) => isObserved(message, now));
-  if (!observed.some((message) => message.delivery?.status === "failed")) return null;
+  const turnId = observed.findLast(
+    (message) => message.author === "user" && message.delivery?.status === "failed",
+  )?.turnId;
+  if (!turnId) return null;
   const notice = observed.findLast(
-    (message) => isTurnFailureNotice(message) || signInFailureProvider(message) !== null,
+    (message) =>
+      message.id.startsWith(`${turnId}:`) && (isTurnFailureNotice(message) || signInFailureProvider(message) !== null),
   );
   const reason = Array.from(
     redactText(notice?.text ?? "")
