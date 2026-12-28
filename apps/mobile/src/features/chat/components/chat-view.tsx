@@ -76,6 +76,7 @@ import type { MobileAgentActivity } from "@/features/workspace/model/agent-activ
 import type { PendingApproval } from "@/features/workspace/model/pending-approvals";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
+import type { AroundLoad } from "@/features/workspace/model/workspace-types";
 import { composerBottomGap, composerKeyboardOffset } from "@/shared/lib/composer-metrics";
 import { haptics } from "@/shared/lib/haptics";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
@@ -201,6 +202,7 @@ export interface ChatViewProps {
   detached?: boolean;
   showLatestMessages?: () => Promise<void>;
   loadPrompt?: (byUser: boolean) => Promise<void>;
+  loadMessage?: (messageId: string, stillWanted: () => boolean) => Promise<AroundLoad>;
   onLeave: () => void;
   onSwipeForward?: (() => void) | null;
   onPullPastEnd?: (() => void) | null;
@@ -318,6 +320,7 @@ export function ChatView({
   detached = false,
   showLatestMessages,
   loadPrompt,
+  loadMessage,
   onLeave: leaveConversation,
   onSwipeForward = null,
   onPullPastEnd = null,
@@ -754,6 +757,11 @@ export function ChatView({
       () => undefined,
     );
   };
+  const latestDetachedReturn = useRef(() => {});
+  latestDetachedReturn.current = () => {
+    if (detached) showLatest(false);
+  };
+  const leaveHiddenMessage = useCallback(() => latestDetachedReturn.current(), []);
   const liquidGlassAvailable = isLiquidGlassAvailable() && !reducedTransparency;
   const serverOnline = showsOnline(server);
   const dictation = useComposerDictation({
@@ -1383,6 +1391,8 @@ export function ChatView({
                 topInset={insets.top}
                 onRetryHistory={fetchHistory}
                 onLoadPrompt={loadPrompt}
+                onLoadMessage={loadMessage}
+                onLoadedMessageHidden={leaveHiddenMessage}
                 focusMessageId={focusMessageId}
                 focusUnread={focusUnread}
                 focusPending={focusPending}

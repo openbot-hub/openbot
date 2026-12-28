@@ -8,6 +8,7 @@ import { GAME_STUDIO_PROFILE, type StudioShareResult } from "@openbot/contracts/
 import { HOSTED_SITE_UNLINKED_LIMIT, HOSTED_SITE_UPLOAD_LIMITS } from "@openbot/contracts/hosted-sites";
 import { DEFAULT_AGENT_DEFAULTS } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { replaceSecretValueGroup } from "@openbot/logging";
 import { Effect } from "effect";
 import { chromium, type Locator } from "playwright-core";
 import { z } from "zod";
@@ -163,6 +164,11 @@ try {
   assert.deepEqual(await ask("share", web), { kind: "refused", problem: "secret" });
   await page(web, `<!doctype html><title>Stars</title><p>${"x".repeat(HOSTED_SITE_UPLOAD_LIMITS.totalBytes)}</p>`);
   assert.deepEqual(await ask("share", web), { kind: "refused", problem: "large" });
+  const savedPassword = "Maple-River-58";
+  replaceSecretValueGroup("studio-share-e2e", [{ values: [savedPassword], allowShort: true, onlyBeforePublish: true }]);
+  await page(web, `<!doctype html><title>Stars</title><p>${savedPassword}</p>`);
+  assert.deepEqual(await ask("share", web), { kind: "refused", problem: "secret" });
+  pass("a page with a saved password that no agent used is refused");
   await page(web, "<!doctype html><title>Stars</title><p>First game</p>");
   signedIn = false;
   assert.deepEqual(await ask("share", web), { kind: "refused", problem: "signIn" });
@@ -423,9 +429,16 @@ try {
   pass("a new server forgets the links of the old server and does not delete them");
 
   if (godotGame) {
+    d1(
+      `UPDATE site_deployments SET activation_authorized_at = activation_authorized_at - 3600000
+       WHERE user_id IN (${quote(userId)}, ${quote(otherUserId)})`,
+      z.unknown(),
+    );
     const godot = await createGame("Duck <Hop>");
     await cp(resolve(godotGame), godot.workspacePath, { recursive: true });
     await writeFile(join(godot.workspacePath, "extra.gd"), `var key = "sk-ant-api03-${"a1B2c3D4e5".repeat(4)}"\n`);
+    assert.deepEqual(await ask("share", godot), { kind: "refused", problem: "secret" });
+    await writeFile(join(godot.workspacePath, "extra.gd"), `var hint = "${savedPassword}"\n`);
     assert.deepEqual(await ask("share", godot), { kind: "refused", problem: "secret" });
     await writeFile(join(godot.workspacePath, "extra.gd"), "var speed = 2\n");
     assert.deepEqual(await ask("share", godot), { kind: "refused", problem: "failed" });

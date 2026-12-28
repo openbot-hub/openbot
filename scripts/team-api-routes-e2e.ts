@@ -969,6 +969,7 @@ import {
 import { VAULT_MEMBER_SAVE_CAPABILITY } from "@openbot/contracts/team-protocol/vault-member-save-v1";
 import { VAULT_CAPABILITY, VAULT_ROUTES } from "@openbot/contracts/team-protocol/vault-v1";
 import { SPOKEN_MESSAGE_CAPABILITY, SPOKEN_MESSAGE_ROUTES } from "@openbot/contracts/team-protocol/spoken-message-v1";
+import { SPOKEN_REPLY_EVENT, type SpokenReplyEvent, spokenReplyEvent } from "@openbot/contracts/team-protocol/spoken-reply-v1";
 import { VAULT_V2_CAPABILITY, VAULT_V2_ROUTES } from "@openbot/contracts/team-protocol/vault-v2";
 import { VAULT_V3_CAPABILITY, VAULT_V3_ROUTES } from "@openbot/contracts/team-protocol/vault-v3";
 import { VAULT_V4_CAPABILITY, VAULT_V4_ROUTES } from "@openbot/contracts/team-protocol/vault-v4";
@@ -4220,6 +4221,7 @@ const geminiLive: TeamApiGeminiLiveVoice = {
     return () => geminiListeners.delete(listener);
   },
 };
+const spokenReplyListeners = new Set<(event: SpokenReplyEvent, memberId: string | null) => void>();
 const memoryReviewFile = join(root, "memory-review.json");
 const ROTATED_HOST_KEY = "-----BEGIN PUBLIC KEY-----\nrotated-e2e\n-----END PUBLIC KEY-----\n";
 let refuseHostKeyRotation = false;
@@ -5330,6 +5332,12 @@ try {
     },
     liveVoice,
     geminiLive,
+    spokenReplies: {
+      subscribe: (listener) => {
+        spokenReplyListeners.add(listener);
+        return () => spokenReplyListeners.delete(listener);
+      },
+    },
     voiceTranscription,
     clientBrowser,
     clientComputer,
@@ -25378,6 +25386,66 @@ try {
         isDeepStrictEqual(callsOf("stopLiveVoice").at(-1), ["voice-3", bobId]),
       [summary(second), callsOf("stopLiveVoice")],
     );
+  }
+
+  {
+    const openSpokenSocket = async (token: string, capabilities: readonly string[]) => {
+      const socket = new WebSocket(`ws://127.0.0.1:${port}${TEAM_API_ROUTES.events}`, [
+        TEAM_PROTOCOL_V1_WEBSOCKET,
+        `openbot-token.${token}`,
+      ]);
+      const events: SpokenReplyEvent[] = [];
+      const ready = Promise.withResolvers<void>();
+      const ended = Promise.withResolvers<void>();
+      socket.addEventListener("message", (message) => {
+        const value = JSON.parse(String(message.data));
+        if (isDynamicRecord(value) && value.type === "chat-colors-changed") ready.resolve();
+        const event = spokenReplyEvent(value);
+        if (!event) return;
+        events.push(event);
+        if (event.ended) ended.resolve();
+      });
+      await new Promise<void>((resolveOpen, reject) => {
+        socket.addEventListener("open", () => resolveOpen(), { once: true });
+        socket.addEventListener("error", () => reject(new Error("The event socket did not open.")), { once: true });
+      });
+      socket.send(
+        JSON.stringify({
+          type: "agent-event-scope",
+          includeConversations: false,
+          capabilities: [CHAT_COLORS_CAPABILITY, ...capabilities],
+        }),
+      );
+      await ready.promise;
+      return { events, ended: ended.promise, close: () => socket.close() };
+    };
+    const speaker = await openSpokenSocket(bobToken, [SPOKEN_MESSAGE_CAPABILITY]);
+    const older = await openSpokenSocket(bobToken, []);
+    const spoken = (part: number, offset: number, text: string, ended: boolean): SpokenReplyEvent => ({
+      type: SPOKEN_REPLY_EVENT,
+      agentId: "agent-ada",
+      threadId: "thread-ada",
+      turnId: "turn-spoken",
+      part,
+      offset,
+      text,
+      ended,
+    });
+    const sent = [spoken(0, 0, "It is on ", false), spoken(0, 9, "Thursday.", true)];
+    for (const listener of spokenReplyListeners) {
+      listener(spoken(0, 0, "For somebody else.", false), "another-member");
+      listener(spoken(0, 0, "For the host computer.", false), null);
+      for (const event of sent) listener(event, bobId);
+    }
+    await speaker.ended;
+    check(
+      "the text of a spoken answer goes only to the member who spoke, and only to a client with spoken-message-v1",
+      isDeepStrictEqual(speaker.events, sent) &&
+        older.events.length === 0,
+      [speaker.events, older.events],
+    );
+    speaker.close();
+    older.close();
   }
 
   {

@@ -77,6 +77,8 @@ export const messages = {
   "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini kayıtlı API anahtarını reddetti.",
   "status.agent.modelSwitchCauseGeminiVerification":
     "Gemini'nin yanıt verebilmesi için Google'ın hesabınızı doğrulaması gerekiyor.",
+  "status.agent.modelSwitchCauseGeminiLocation":
+    "Google, bu ajanı çalıştıran bilgisayarın ağ konumundan Gemini'nin çalışmasına izin vermiyor.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} turu yanıt vermeden bitirdi. {model} modeline geçildi.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} için kredi kalmadı. {model} modeline geçildi. Yeniden kullanmak için kredi ekleyin ve sonra seçin.",

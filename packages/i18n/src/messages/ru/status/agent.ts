@@ -82,6 +82,8 @@ export const messages = {
   "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini отклонил сохранённый ключ API.",
   "status.agent.modelSwitchCauseGeminiVerification":
     "Google нужно подтвердить ваш аккаунт, прежде чем Gemini сможет ответить.",
+  "status.agent.modelSwitchCauseGeminiLocation":
+    "Google не разрешает Gemini работать из сетевого местоположения компьютера, на котором работает этот агент.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} завершил ход без ответа. Переключено на {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "У {previous} закончились кредиты. Выполнено переключение на {model}. Чтобы снова использовать эту модель, пополните кредиты и выберите её.",

@@ -166,6 +166,7 @@ import { SKILL_LEARNING_CAPABILITY } from "@openbot/contracts/team-protocol/skil
 import { SKILL_LIBRARY_CAPABILITY } from "@openbot/contracts/team-protocol/skill-library-v1";
 import { SKILLS_ADMIN_CAPABILITY } from "@openbot/contracts/team-protocol/skills-admin-v1";
 import { SPOKEN_MESSAGE_CAPABILITY, SPOKEN_MESSAGE_ROUTES } from "@openbot/contracts/team-protocol/spoken-message-v1";
+import { SPOKEN_REPLY_EVENT } from "@openbot/contracts/team-protocol/spoken-reply-v1";
 import { AGENT_MESSAGES_SYNC_LOG } from "@openbot/contracts/team-protocol/sync-logs";
 import { UI_BLOCK_PREVIEW_EDIT_CAPABILITY } from "@openbot/contracts/team-protocol/ui-block-preview-edit-v1";
 import type { TeamProtocolV2Json } from "@openbot/contracts/team-protocol/v2";
@@ -402,6 +403,7 @@ import {
 } from "@/features/workspace/model/server-status";
 import { moveSidebarChat } from "@/features/workspace/model/sidebar-layout";
 import { forgetSignalHomes, retainSignalHomes } from "@/features/workspace/model/signal-homes";
+import { publishSpokenReply } from "@/features/workspace/model/spoken-reply-events";
 import {
   expireThreadUnread,
   taskThreadCheck,
@@ -441,6 +443,7 @@ import {
   withServerAgents,
 } from "@/features/workspace/model/workspace-records";
 import type {
+  AroundLoad,
   MobileAgent,
   MobileServer,
   MobileServerDirectoryState,
@@ -1720,7 +1723,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     [loadConversation],
   );
   const loadConversationAround = useCallback(
-    async (agentId: string, messageId: string, serverId: string, stillFocused: () => boolean) => {
+    async (agentId: string, messageId: string, serverId: string, stillFocused: () => boolean): Promise<AroundLoad> => {
       const generation = loadGeneration.current;
       const page = await request(
         "GET",
@@ -1731,10 +1734,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       );
       if (page.agentId !== agentId) throw new Error("The server returned a page for another conversation.");
       if (generation !== loadGeneration.current || removedServers.current.has(serverId) || !stillFocused())
-        return false;
-      if (!page.messages.some((message) => message.id === messageId)) return false;
+        return "cancelled";
+      if (!page.messages.some((message) => message.id === messageId)) return "missing";
       conversationStore.applyAround(page);
-      return true;
+      return "loaded";
     },
     [request, conversationStore],
   );
@@ -2368,6 +2371,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       if (removedServers.current.has(serverId)) return;
       if (event.type === LIVE_VOICE_EVENT) {
         publishLiveVoiceEvent(serverId, event);
+        return;
+      }
+      if (event.type === SPOKEN_REPLY_EVENT) {
+        publishSpokenReply(serverId, event);
         return;
       }
       publishEmailEvent(serverId, event);

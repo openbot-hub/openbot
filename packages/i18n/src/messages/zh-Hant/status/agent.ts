@@ -68,6 +68,7 @@ export const messages = {
   "status.agent.modelSwitchCauseGeminiSignInRefused": "Google 未接受此請求的 Gemini 登入。",
   "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini 拒絕了已儲存的 API 金鑰。",
   "status.agent.modelSwitchCauseGeminiVerification": "Gemini 回答前，Google 需要驗證你的帳號。",
+  "status.agent.modelSwitchCauseGeminiLocation": "Google 不允許在執行此助手的電腦所在的網路位置使用 Gemini。",
   "status.agent.modelSwitchedForNoAnswer": "{previous} 結束本輪對話時沒有給出回答。已切換到 {model}。",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} 的額度已用完。已切換到 {model}。要再次使用它，請新增額度，然後選擇它。",

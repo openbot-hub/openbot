@@ -584,6 +584,7 @@ export const messages = {
   "mobile.chat.reply.to": "תשובה אל: {text}",
   "mobile.chat.reply.attachment": "קובץ מצורף",
   "mobile.chat.reply.unavailable": "ההודעה אינה זמינה",
+  "mobile.chat.reply.showOriginal": "הצגת ההודעה המקורית",
   "mobile.chat.reply.stillWorking": "עדיין בעבודה",
   "mobile.chat.question.inputRequired": "נדרש קלט. {question}",
   "mobile.chat.activity.waitingForAnswer": "ממתין לתשובתך",

@@ -553,6 +553,7 @@ export const messages = {
   "mobile.chat.reply.to": "ตอบกลับ: {text}",
   "mobile.chat.reply.attachment": "ไฟล์แนบ",
   "mobile.chat.reply.unavailable": "ข้อความใช้งานไม่ได้",
+  "mobile.chat.reply.showOriginal": "แสดงข้อความต้นฉบับ",
   "mobile.chat.reply.stillWorking": "ยังทำงานเรื่องนี้อยู่",
   "mobile.chat.question.inputRequired": "ต้องการข้อมูล {question}",
   "mobile.chat.activity.waitingForAnswer": "กำลังรอคำตอบของคุณ",

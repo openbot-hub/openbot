@@ -90,6 +90,8 @@ export const messages = defineMessages("status.agent", {
   "status.agent.modelSwitchCauseGeminiSignInRefused": "Google did not accept the Gemini sign-in for this request.",
   "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini refused the saved API key.",
   "status.agent.modelSwitchCauseGeminiVerification": "Google must verify your account before Gemini can answer.",
+  "status.agent.modelSwitchCauseGeminiLocation":
+    "Google does not let Gemini work from the network location of the computer that runs this agent.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} ended the turn with no answer. Switched to {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} has no credits left. Switched to {model}. To use it again, add credits and then select it.",

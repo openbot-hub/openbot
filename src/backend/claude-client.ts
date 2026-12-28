@@ -80,6 +80,7 @@ import {
 } from "./agent/provider-diagnostics";
 import { unlistedClaudeOpus } from "./agent/provider-models";
 import { ROUTINE_NO_UPDATE_TOOL } from "./agent/routine-quiet-runs";
+import { SPOKEN_TEXT_METHOD } from "./agent/spoken-replies";
 import {
   claudeTaskSubagentId,
   endSubagentTurn,
@@ -477,6 +478,7 @@ interface ActiveTurn {
   publishedText: string;
   lastNarration: { id: string; text: string } | null;
   narrationCount: number;
+  speaks: boolean;
   thinkingBoundary: boolean;
   continuesCutReply: boolean;
   origins: readonly string[];
@@ -3570,6 +3572,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (this.#threads.get(threadId) !== runtime) return yield* this.#stoppedBeforeStart();
     const turn = this.#beginTurn(runtime, turnId, false);
     turn.scheduledRoutine = isRecord(params) && params.scheduledRoutine === true;
+    turn.speaks = isRecord(params) && params.speaksReply === true;
     this.#warnSkillsLeftOut(runtime, turn.id);
     const dropsNotes = command ? isCompactCommand(text) : text.startsWith("/");
     const lost = dropsNotes ? undefined : this.#lostWork.get(threadId);
@@ -4018,6 +4021,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       publishedText: "",
       lastNarration: null,
       narrationCount: 0,
+      speaks: false,
       thinkingBoundary: false,
       continuesCutReply: false,
       origins: runtime.endedTaskTurns.filter(isString),
@@ -4175,6 +4179,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (tasks) yield* this.#backgroundTasks(runtime, tasks.toolUseIds);
     const turn = yield* expectedTurn;
     const clientId = getString(params, "clientUserMessageId");
+    if (isRecord(params) && params.speaksReply === true && !turn.speaks) {
+      turn.speaks = true;
+      if (turn.text) this.#speakText(runtime, turn, turn.text, false);
+    }
     const messageId = promptUuid(runtime, clientId);
     takePrompt(runtime, messageId);
     turn.messageIds.add(messageId);
@@ -5241,7 +5249,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const { key, text } = turn.heldUpdate;
     turn.heldUpdate = null;
     turn.updateBlocks.add(key);
-    if (text.trim()) this.#emitNarration(runtime, turn, text.trim(), `${turn.id}:narration:${turn.narrationCount}`);
+    const shownText = text.trim();
+    if (!shownText) return;
+    this.#speakText(runtime, turn, shownText, true);
+    this.#emitNarration(runtime, turn, shownText, `${turn.id}:narration:${turn.narrationCount}`);
   }
 
   #setThinkingBlock(runtime: ThreadRuntime, key: string, text: string, streamed: boolean): void {
@@ -5290,6 +5301,15 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (!turn || !delta) return;
     turn.text += delta;
     turn.seenText += delta;
+    this.#speakText(runtime, turn, delta, false);
+  }
+
+  #speakText(runtime: ThreadRuntime, turn: ActiveTurn, delta: string, ended: boolean): void {
+    if (!turn.speaks) return;
+    this.emit("notification", {
+      method: SPOKEN_TEXT_METHOD,
+      params: { threadId: runtime.id, turnId: turn.id, part: turn.narrationCount, delta, ended },
+    });
   }
 
   #reconcileText(runtime: ThreadRuntime, completeText: string): void {
@@ -5397,6 +5417,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const shownText = finalReplyText(turn);
     turn.replyEnded = false;
     turn.joinedReply = null;
+    this.#speakText(runtime, turn, "", true);
     this.#emitNarration(runtime, turn, shownText, id);
     turn.lastNarration = { id, text };
     turn.publishedText += text;
@@ -5455,6 +5476,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         },
       });
     }
+    this.#speakText(runtime, turn, "", true);
     this.emit("notification", {
       method: "item/completed",
       params: {

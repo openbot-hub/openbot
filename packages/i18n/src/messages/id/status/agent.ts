@@ -90,6 +90,8 @@ export const messages = {
   "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini menolak kunci API yang tersimpan.",
   "status.agent.modelSwitchCauseGeminiVerification":
     "Google harus memverifikasi akun Anda sebelum Gemini dapat menjawab.",
+  "status.agent.modelSwitchCauseGeminiLocation":
+    "Google tidak mengizinkan Gemini bekerja dari lokasi jaringan komputer yang menjalankan agen ini.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} mengakhiri giliran tanpa jawaban. Beralih ke {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "Kredit {previous} habis. Beralih ke {model}. Untuk menggunakannya lagi, tambahkan kredit lalu pilih kembali.",

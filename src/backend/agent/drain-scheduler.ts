@@ -151,6 +151,7 @@ interface SessionRetry {
 export interface TurnInputHooks {
   tagReferences(agentId: string, threadId: string | null): TagReferenceSource;
   liveVoiceRelayed(deliveryId: string): LiveVoiceRelayed | null;
+  spoken(deliveryId: string): boolean;
   fromChrome(deliveryId: string): boolean;
   appChrome(agentId: string, threadId: string | null, deliveries: readonly DeliveryContext[]): boolean;
   sendsVoiceAudio(provider: string): boolean;
@@ -1613,6 +1614,7 @@ export class DrainScheduler {
               tags,
               liveVoice: this.#hooks.liveVoiceRelayed(item.delivery.id),
               personInMcpTask: personWritesInMcpTask(this.#mailbox, item.delivery),
+              spoken: this.#hooks.spoken(item.delivery.id),
               fromChrome: this.#hooks.fromChrome(item.delivery.id),
               appChrome: appChrome && index === openThreadsItem,
               sendsVoiceAudio: this.#hooks.sendsVoiceAudio(agent.provider),
@@ -1808,6 +1810,9 @@ export class DrainScheduler {
             wakeAfterCommands: inOwnChat(providerThreadId),
             continueCutAnswer: inOwnChat(providerThreadId),
             promptSuggestions: inOwnChat(providerThreadId),
+            ...(client.provider === "claude" && batch.some((item) => this.#hooks.spoken(item.delivery.id))
+              ? { speaksReply: true }
+              : {}),
             ...this.#threads.writeAreasParam(agent, client),
             input: yield* drainStep(() => inputForThread(providerThreadId)),
             ...(client.unsentPrompt ? { handoff: sentHandoffs.get(providerThreadId) } : {}),

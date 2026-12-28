@@ -34,6 +34,19 @@ prebuilt AAR of an Expo module and ignores a patch to its Kotlin source, so
 A patch to the native code of another Expo module needs the same entry. iOS also links precompiled
 Expo modules by default, so a patch to Expo Swift code needs `expo.autolinking.ios.buildFromSource`.
 
+React Native 0.88.2 is patched in `patches/react-native@0.88.2.patch` so
+`ReactCommon/react/utils/SimpleThreadSafeCache.h` measures text without its lock. On iOS 27 a removed
+search field leaves an observer that makes a text measurement on the JavaScript thread wait for the
+main thread. With the lock held, the main thread then waited for the JavaScript thread, and the app
+stopped until the user closed it
+([react/react-native#59613](https://github.com/react/react-native/issues/59613)). The prebuilt React
+Native ignores the patch, so `ios.buildReactNativeFromSource` of `expo-build-properties` in `app.json`
+builds React Native and the precompiled Expo modules from source, and an iOS build takes longer. The
+log of `pod install` must say `[ReactNativeCore] Building from source: true`. Remove the patch and the
+setting when React Native has a release with
+[#60891](https://github.com/react/react-native/pull/60891) or
+[#59614](https://github.com/react/react-native/pull/59614).
+
 @react-native-masked-view/masked-view 0.3.2 is patched in
 `patches/@react-native-masked-view%2Fmasked-view@0.3.2.patch` to change only its TypeScript types. They
 extend `NativeMethods`, which React Native 0.87 removed from its types, so `MaskedView` was not a

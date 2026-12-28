@@ -6,7 +6,7 @@ type SpeechEvents = {
   onSpeechError: (event: { id: string; code: string }) => void;
   onCaptureLevel: (event: { level: number; speaking: boolean }) => void;
   onCaptureAudio: (event: { pcm: string }) => void;
-  onCaptureText: (event: { text: string; final: boolean }) => void;
+  onCaptureText: (event: { text: string; final: boolean; settled?: boolean }) => void;
   onCaptureEnd: (event: { error?: string }) => void;
   onInterruption: () => void;
 };
@@ -35,6 +35,7 @@ declare class SpeechModule extends NativeModule<SpeechEvents> {
   startCapture(mode: CaptureMode, locale?: string, restartsEngine?: boolean): Promise<void>;
   finishCapture(): void;
   cancelCapture(): void;
+  splitCapture?(): void;
   allowHapticsWhileRecording?(): void;
   keyboardLanguage(): Promise<string | null>;
   setCallAudio(active: boolean): void;

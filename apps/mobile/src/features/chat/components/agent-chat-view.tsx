@@ -277,7 +277,8 @@ export function MobileChatView({
     const stored = () =>
       Boolean(messageId && conversationStore.get(agent.id)?.messages.some((message) => message.id === messageId));
     const stillFocused = () => request.current === id && focusRef.current?.messageId === messageId;
-    const readAround = (target: string) => loadConversationAround(agent.id, target, agent.serverId, stillFocused);
+    const readAround = async (target: string) =>
+      (await loadConversationAround(agent.id, target, agent.serverId, stillFocused)) === "loaded";
     const readLatest = async () => {
       if (conversationStore.isUpToDate(agent.id)) return;
       const kept = Boolean(conversationStore.get(agent.id));
@@ -363,6 +364,11 @@ export function MobileChatView({
         ? loadLatestMessages(agent.id, agent.serverId)
         : loadConversation(agent.id, agent.serverId).then(() => undefined),
     [agent.id, agent.serverId, loadLatestMessages, loadConversation],
+  );
+  const loadMessage = useCallback(
+    (messageId: string, stillWanted: () => boolean) =>
+      loadConversationAround(agent.id, messageId, agent.serverId, () => !covered.current && stillWanted()),
+    [agent.id, agent.serverId, loadConversationAround, covered],
   );
   const loadOlder = useCallback(() => {
     void loadOlderMessages(agent.id, agent.serverId);
@@ -656,6 +662,7 @@ export function MobileChatView({
       detached={detached}
       showLatestMessages={showLatestMessages}
       loadPrompt={loadPrompt}
+      loadMessage={loadMessage}
       onLeave={onLeave}
       onSwipeForward={swipeForward}
       onPullPastEnd={pullOn ? openInfo : null}

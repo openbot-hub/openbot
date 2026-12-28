@@ -76,6 +76,8 @@ export const messages = {
     "Google はこのリクエストの Gemini サインインを受け付けませんでした。",
   "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini は保存された API キーを拒否しました。",
   "status.agent.modelSwitchCauseGeminiVerification": "Gemini が応答するには、Google でアカウントの確認が必要です。",
+  "status.agent.modelSwitchCauseGeminiLocation":
+    "Google は、このエージェントを実行しているコンピューターのネットワーク上の場所からの Gemini の利用を許可していません。",
   "status.agent.modelSwitchedForNoAnswer": "{previous} が回答なしでターンを終了しました。{model} に切り替えました。",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} のクレジットがなくなりました。{model} に切り替えました。再び使うには、クレジットを追加してから選択してください。",

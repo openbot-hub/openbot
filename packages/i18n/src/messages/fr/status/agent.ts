@@ -84,6 +84,8 @@ export const messages = {
   "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini a refusé la clé d’API enregistrée.",
   "status.agent.modelSwitchCauseGeminiVerification":
     "Google doit vérifier votre compte avant que Gemini puisse répondre.",
+  "status.agent.modelSwitchCauseGeminiLocation":
+    "Google n’autorise pas Gemini depuis l’emplacement réseau de l’ordinateur qui exécute cet agent.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} a terminé le tour sans réponse. Passage à {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} n’a plus de crédits. Passage à {model}. Pour l’utiliser à nouveau, ajoutez des crédits, puis sélectionnez-le.",

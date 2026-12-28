@@ -769,7 +769,7 @@ export class RemoteEventStream {
               this.#onLiveVoice(serverId, event);
             } else if (event.type === "gemini-live-voice") {
               this.#onGeminiLive(serverId, event);
-            } else if (event.type === "client-browser-command") {
+            } else if (event.type === "client-browser-command" || event.type === "spoken-reply") {
             } else if (event.type === "client-computer-command") {
               this.#onClientComputerCommand(serverId, event);
             } else {

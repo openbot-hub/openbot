@@ -688,6 +688,35 @@ thread closes or another chat takes its place. During a reconnect the client has
 moment, and a member has no known chat access until the client reads the levels again; a thread call
 stays open then. The host checks the access for each request.
 
+### Spoken replies
+
+The phone's own voice conversation sends each request through `spoken-message-v1`. The host adds a
+note to the prompt that asks for one or two short spoken sentences (`SPOKEN_NOTE` in
+`src/backend/agent/delivery-content.ts`).
+
+The Claude client keeps the text of a turn until it knows if the text is an answer or a progress
+note, so the chat gets it late. For a turn with a spoken message, the client also sends each piece of
+text at once (`openbot/spokenText`). `SpokenReplies` (`src/backend/agent/spoken-replies.ts`) masks it
+as the chat text is masked, with the same hold-back, and the host sends it as the `spoken-reply`
+event (`team-protocol/spoken-reply-v1.ts`): `{ agentId, threadId, turnId, part, offset, text, ended }`.
+`text` replaces the part from `offset`. Each progress note and the answer is its own part. The event
+is not stored and does not change the chat. It goes only to the member who spoke, on connections with
+`spoken-message-v1`. It has no capability of its own, because the capability list of protocol 10 is
+full. A client that does not know the event ignores it, as each unknown optional event. The phone
+reads the text aloud. When an event is missing before the voice starts, or the host is older, the
+phone reads the chat messages.
+
+The phone ends a turn early when the recognized text ends as a sentence and 20% of the pause from
+Settings has passed, but not before 0.3 seconds (0.5 seconds for a recognizer that streams its text,
+0.7 seconds for the Android recognizer). It then listens for the rest of the full pause. Words that
+come in that time go to the agent as a second message, which steers the running turn, and the first
+answer does not play. When the phone cannot hear the user during playback, the answer waits until
+the full pause has passed. A channel always waits for the full pause, and so does a goodbye that ends
+the call.
+
+When the first sentence of an answer is long, the phone starts with a part of it: up to the first
+comma or other clause end, or at most 48 characters.
+
 ### Gemini live voice
 
 `gemini-live-voice-v1` (`team-protocol/gemini-live-voice-v1.ts`) lets a member talk to an agent of the

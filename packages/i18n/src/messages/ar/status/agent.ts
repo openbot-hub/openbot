@@ -69,6 +69,8 @@ export const messages = {
   "status.agent.modelSwitchCauseGeminiSignInRefused": "لم تقبل Google تسجيل الدخول إلى Gemini لهذا الطلب.",
   "status.agent.modelSwitchCauseGeminiKeyRefused": "رفض Gemini مفتاح API المحفوظ.",
   "status.agent.modelSwitchCauseGeminiVerification": "يجب أن يتحقق Google من حسابك قبل أن يتمكن Gemini من الرد.",
+  "status.agent.modelSwitchCauseGeminiLocation":
+    "لا تسمح Google بتشغيل Gemini من الموقع الشبكي للكمبيوتر الذي يشغّل هذا الوكيل.",
   "status.agent.modelSwitchedForNoAnswer": "أنهى {previous} الدور بدون إجابة. تم التبديل إلى {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "لم يتبق رصيد في {previous}. تم التبديل إلى {model}. لاستخدامه مرة أخرى، أضف رصيدًا ثم اختره.",

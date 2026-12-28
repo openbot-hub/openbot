@@ -18,7 +18,7 @@ import type { AgentSummary } from "@openbot/contracts/ipc";
 import { LIVE_APP_FILE } from "@openbot/contracts/live-apps";
 import { isString } from "@openbot/contracts/runtime-values";
 import type { StudioAnswer } from "@openbot/contracts/studio-apps";
-import { createOpenBotLogger, redactPostText, toLogValue } from "@openbot/logging";
+import { containsPostSecret, createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Schema, Semaphore } from "effect";
 import { gameProject } from "../backend/agent/game-build";
 import { readFile } from "../backend/agent/game-source-files";
@@ -91,21 +91,17 @@ function isGone(cause: unknown, expiresAt: number): boolean {
   return code === "site_not_found" ? expiresAt <= Date.now() : code !== undefined && GONE.has(code);
 }
 
-function isPrivate(text: string): boolean {
-  return redactPostText(text) !== text;
-}
-
 function pageHoldsSecret(html: string): boolean {
-  if (isPrivate(html)) return true;
+  if (containsPostSecret(html)) return true;
   for (const [, data = ""] of html.matchAll(EMBEDDED_FILE)) {
     const bytes = Buffer.from(data, "base64");
-    if (isUtf8(bytes) && isPrivate(bytes.toString("utf8"))) return true;
+    if (isUtf8(bytes) && containsPostSecret(bytes.toString("utf8"))) return true;
   }
   return false;
 }
 
 function holdsSecret(files: GameSource[]): boolean {
-  return files.some(({ path, bytes }) => TEXT_FILE.test(extname(path)) && isPrivate(bytes.toString("utf8")));
+  return files.some(({ path, bytes }) => TEXT_FILE.test(extname(path)) && containsPostSecret(bytes.toString("utf8")));
 }
 
 function shareProblem(cause: unknown): StudioShareProblem {
@@ -529,7 +525,7 @@ export class StudioGameSharing implements StudioShareHost {
   ): Effect.Effect<{ text: string } | { problem: StudioShareProblem }, StudioShareFailure> {
     return io(async () => {
       const files = await remixSources(gameProject(agent), html);
-      if (holdsSecret(files) || isPrivate(agent.name)) return { problem: "secret" };
+      if (holdsSecret(files) || containsPostSecret(agent.name)) return { problem: "secret" };
       const text = remixFile({ name: agent.name, files });
       return text === null ? { problem: "failed" } : { text };
     });

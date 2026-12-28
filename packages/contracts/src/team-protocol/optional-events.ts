@@ -70,6 +70,7 @@ import { type RunningTurnStepsEvent, runningTurnStepsEvent } from "./running-tur
 import { type SidebarFoldersEvent, sidebarFoldersEvent } from "./sidebar-folders-v1";
 import { type SidebarPinsEvent, sidebarPinsEvent } from "./sidebar-pins-v1";
 import { type SkillsEvent, skillsEvent } from "./skills-events-v1";
+import { type SpokenReplyEvent, spokenReplyEvent } from "./spoken-reply-v1";
 import { type UsageCreditsEvent, usageCreditsEvent } from "./usage-credits-v1";
 import { type UsageLimitReachedEvent, usageLimitReachedEvent } from "./usage-limit-event-v1";
 import { type UserAnswerTurnCompletedEvent, userAnswerTurnEvent, userAnswerTurnToCurrent } from "./user-answer-turn-v1";
@@ -114,6 +115,7 @@ export type OptionalTeamEvent =
   | LibraryFoldersEvent
   | LiveVoiceEvent
   | GeminiLiveVoiceEvent
+  | SpokenReplyEvent
   | MachineAlertEvent
   | McpServersEvent
   | MessagePinsEvent
@@ -188,6 +190,7 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
     libraryFoldersEvent(value) ??
     liveVoiceEvent(value) ??
     geminiLiveVoiceEvent(value) ??
+    spokenReplyEvent(value) ??
     machineAlertEvent(value) ??
     mcpServersEvent(value) ??
     messagePinsEvent(value) ??
@@ -259,6 +262,7 @@ const SCALAR_EVENT_TYPES_WITHOUT_MESSAGE_EXTENSIONS: ReadonlySet<string> = new S
   "usage-changed",
   "agent-input-resolved",
   "browser-takeover-resolved",
+  "spoken-reply",
   "prompt-suggestion",
   "conversation-invalidated",
   "queue-invalidated",

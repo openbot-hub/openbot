@@ -79,6 +79,8 @@ export const messages = {
   "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini odrzucił zapisany klucz API.",
   "status.agent.modelSwitchCauseGeminiVerification":
     "Google musi zweryfikować twoje konto, zanim Gemini będzie mógł odpowiedzieć.",
+  "status.agent.modelSwitchCauseGeminiLocation":
+    "Google nie pozwala Gemini działać z lokalizacji sieciowej komputera, na którym działa ten agent.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} zakończył turę bez odpowiedzi. Przełączono na {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} nie ma już kredytów. Przełączono na {model}. Aby znowu go używać, dodaj kredyty, a potem go wybierz.",

@@ -71,6 +71,8 @@ export const messages = {
   "status.agent.modelSwitchCauseGeminiSignInRefused": "Google이 이 요청의 Gemini 로그인을 받아들이지 않았어요.",
   "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini가 저장된 API 키를 거부했어요.",
   "status.agent.modelSwitchCauseGeminiVerification": "Gemini가 답하려면 Google에서 계정을 인증해야 해요.",
+  "status.agent.modelSwitchCauseGeminiLocation":
+    "Google이 이 에이전트를 실행하는 컴퓨터의 네트워크 위치에서는 Gemini 사용을 허용하지 않아요.",
   "status.agent.modelSwitchedForNoAnswer": "{previous}이(가) 답변 없이 턴을 끝냈어요. {model}(으)로 전환했어요.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous}의 크레딧이 모두 소진되었습니다. {model}(으)로 전환했습니다. 다시 사용하려면 크레딧을 추가한 후 선택하세요.",
