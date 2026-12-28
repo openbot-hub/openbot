@@ -447,9 +447,10 @@ export function decodeCentralAuthState(value: unknown): CentralAuthState {
 
 export function decodeSavedAccountsState(value: unknown): SavedAccountsState {
   const state = decodeRecord(value, "saved accounts");
-  if (!Array.isArray(state.accounts)) throw new Error("Invalid saved accounts.");
+  if (!Array.isArray(state.accounts) || !isBoolean(state.complete)) throw new Error("Invalid saved accounts.");
   return {
     accounts: state.accounts.map(decodeSavedAccount),
+    complete: state.complete,
     adding: state.adding === null ? null : decodeCentralAuthState(state.adding),
   };
 }

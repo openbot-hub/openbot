@@ -73,8 +73,9 @@ export function PendingSendBridge(): null {
     const saved = await accountPort()
       .auth.getAccounts()
       .catch(() => null);
-    const savedIds = saved?.accounts.map((account) => account.id);
-    if (!savedIds || savedIds.includes(accountId) || untrack(signedInAccount)?.id !== accountId) return;
+    if (!saved?.complete) return;
+    const savedIds = saved.accounts.map((account) => account.id);
+    if (savedIds.includes(accountId) || untrack(signedInAccount)?.id !== accountId) return;
     keepSavedSendsOf([accountId, ...savedIds]);
   }
 

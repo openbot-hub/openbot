@@ -392,6 +392,7 @@ export interface SavedAccount {
 
 export interface SavedAccountsState {
   accounts: SavedAccount[];
+  complete: boolean;
   adding: CentralAuthState | null;
 }
 

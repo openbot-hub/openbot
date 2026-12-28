@@ -113,20 +113,20 @@ function manager(
 
 const savedAccountsPath = join(root, "accounts.bin");
 
-function savedAccountsOf(centralAuth: CentralAuthManager) {
+function savedAccountsOf(centralAuth: CentralAuthManager, canPersist = true) {
   return new SavedAccounts({
     centralAuth,
     createSignIn: () => manager({ keepsSessionInMemory: true }),
     storagePath: savedAccountsPath,
-    canPersist: () => true,
+    canPersist: () => canPersist,
     encrypt: (value) => Buffer.from(value),
     decrypt: (value) => value.toString(),
   });
 }
 
-async function startAccounts() {
+async function startAccounts(canPersist = true) {
   const centralAuth = manager();
-  const accounts = savedAccountsOf(centralAuth);
+  const accounts = savedAccountsOf(centralAuth, canPersist);
   await runCauseEffect(centralAuth.initialize());
   const activeEmail = () => {
     const state = centralAuth.getState();
@@ -304,7 +304,14 @@ try {
 
   const second = await startAccounts();
   assert.equal(second.activeEmail(), "b@example.com", "the last active account must open after a restart");
+  const switchStates: SavedAccountsState[] = [];
+  const recordSwitch = (state: SavedAccountsState) => switchStates.push(state);
+  second.accounts.on("changed", recordSwitch);
   await runCauseEffect(second.accounts.switchAccount("user-1"));
+  second.accounts.off("changed", recordSwitch);
+  assert.ok(switchStates.length > 0);
+  for (const { accounts, complete } of switchStates)
+    assert.ok(!complete || accounts.length === 1, "a list that lacks an account must not be complete");
   results.activeAfterSwitch = second.activeEmail();
   results.savedAfterSwitch = (await runCauseEffect(second.accounts.getState())).accounts
     .map((account) => account.email)
@@ -412,9 +419,21 @@ try {
   assert.deepEqual(endedSessions, ["user-1"], "a switch during a sign-out must not change the ended session");
   await third.stop();
 
+  const noFile = await startAccounts(false);
+  assert.equal((await runCauseEffect(noFile.accounts.getState())).complete, true, "no file means no saved account");
+  await noFile.stop();
+
+  await writeFile(savedAccountsPath, encodeSavedAccounts(firstActive.saved));
+  const lockedStorage = await startAccounts(false);
+  const lockedState = await runCauseEffect(lockedStorage.accounts.getState());
+  assert.deepEqual([lockedState.accounts, lockedState.complete], [[], false], "an unread list must not be complete");
+  await lockedStorage.stop();
+
   await writeFile(savedAccountsPath, "not a saved file");
   const damaged = await startAccounts();
-  assert.deepEqual((await runCauseEffect(damaged.accounts.getState())).accounts, []);
+  const damagedState = await runCauseEffect(damaged.accounts.getState());
+  assert.deepEqual([damagedState.accounts, damagedState.complete], [[], false], "a damaged list must not be complete");
+  results.unreadList = "not complete";
   await damaged.stop();
   assert.equal(await readFile(savedAccountsPath, "utf8"), "not a saved file", "a failed read must keep the file");
 

@@ -364,11 +364,15 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
     { status: "signed_out", reason: "keyring_changed" } satisfies CentralAuthState,
   ],
   ["code sent", decodeCentralAuthState, codeSent],
-  ["saved accounts", decodeSavedAccountsState, { accounts: [savedAccount], adding: null } satisfies SavedAccountsState],
+  [
+    "saved accounts",
+    decodeSavedAccountsState,
+    { accounts: [savedAccount], complete: true, adding: null } satisfies SavedAccountsState,
+  ],
   [
     "saved accounts with a sign-in",
     decodeSavedAccountsState,
-    { accounts: [], adding: codeSent } satisfies SavedAccountsState,
+    { accounts: [], complete: false, adding: codeSent } satisfies SavedAccountsState,
   ],
   [
     "code sent with every option",
@@ -717,16 +721,17 @@ const malformed: [string, (value: unknown) => unknown, unknown][] = [
   ["an unknown account status", decodeCentralAuthState, { status: "banned" }],
   ["signed out with an unknown reason", decodeCentralAuthState, { status: "signed_out", reason: "expired" }],
   ["signed in without a user", decodeCentralAuthState, { status: "signed_in" }],
-  ["saved accounts with no list", decodeSavedAccountsState, { adding: null }],
+  ["saved accounts with no list", decodeSavedAccountsState, { complete: true, adding: null }],
+  ["saved accounts with no complete flag", decodeSavedAccountsState, { accounts: [savedAccount], adding: null }],
   [
     "a saved account with no expired flag",
     decodeSavedAccountsState,
-    { accounts: [{ ...savedAccount, expired: undefined }], adding: null },
+    { accounts: [{ ...savedAccount, expired: undefined }], complete: true, adding: null },
   ],
   [
     "saved accounts with a wrong sign-in",
     decodeSavedAccountsState,
-    { accounts: [], adding: { ...codeSent, expiresAt: "soon" } },
+    { accounts: [], complete: true, adding: { ...codeSent, expiresAt: "soon" } },
   ],
   ["code sent with a text expiry", decodeCentralAuthState, { ...codeSent, expiresAt: "soon" }],
   ["Mobile Connect ticket without data", decodeMobileConnectTicket, { expiresAt: 1 }],
@@ -887,8 +892,8 @@ describe("pending Marketplace listing", () => {
 
 describe("saved accounts", () => {
   it("drops a session token", () => {
-    const state = { accounts: [{ ...savedAccount, sessionToken: "secret" }], adding: null };
-    expect(decodeSavedAccountsState(state)).toEqual({ accounts: [savedAccount], adding: null });
+    const state = { accounts: [{ ...savedAccount, sessionToken: "secret" }], complete: true, adding: null };
+    expect(decodeSavedAccountsState(state)).toEqual({ accounts: [savedAccount], complete: true, adding: null });
   });
 });
 

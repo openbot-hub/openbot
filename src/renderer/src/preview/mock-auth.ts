@@ -99,7 +99,11 @@ export function createMockAuth(options: MockAuthOptions, { emit }: MockRuntime) 
   }
 
   const accountsListeners = new Set<Listener<SavedAccountsState>>();
-  let accounts: SavedAccountsState = { accounts: clone(options.savedAccounts ?? []), adding: null };
+  let accounts: SavedAccountsState = {
+    accounts: clone(options.savedAccounts ?? []),
+    complete: true,
+    adding: null,
+  };
   function setAccounts(next: SavedAccountsState): void {
     accounts = next;
     emit(accountsListeners, clone(accounts));
@@ -109,7 +113,7 @@ export function createMockAuth(options: MockAuthOptions, { emit }: MockRuntime) 
     const others = accounts.accounts.filter((account) => account.id !== user.id);
     const parked = active && active.id !== user.id ? [{ ...savedAccount(active), expired: false }] : [];
     emitAuthState({ status: "signed_in", user });
-    setAccounts({ accounts: [...others, ...parked], adding: null });
+    setAccounts({ accounts: [...others, ...parked], complete: true, adding: null });
   }
   function codeSent(email: string): CentralAuthState {
     return {

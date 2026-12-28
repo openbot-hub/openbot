@@ -89,10 +89,10 @@ export function forgetFirstRun(serverId?: string): void {
   forgetSetup(serverId);
 }
 
-export function keepFirstRunOf(accountIds: readonly string[]): void {
+export function keepFirstRunOf(keeps: (accountId: string) => boolean): void {
   const current = untrack(record);
-  if (current && !accountIds.includes(current.accountId)) saveFirstMorning(undefined);
-  keepSetupOf(accountIds);
+  if (current && !keeps(current.accountId)) saveFirstMorning(undefined);
+  keepSetupOf(keeps);
 }
 
 export function keepFirstMorningServers(accountId: string, serverIds: readonly string[]): void {

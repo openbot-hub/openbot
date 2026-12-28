@@ -323,6 +323,7 @@ export class SavedAccounts extends EventEmitter<SavedAccountsEvents> {
           avatarUrl: user.avatarUrl,
           expired,
         })),
+      complete: this.#accountsLoaded && this.#activatingId === null,
       adding: this.#signIn ? (this.#signInFailure ?? this.#signIn.getState()) : null,
     };
   }

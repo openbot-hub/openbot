@@ -13,7 +13,7 @@ import { currentText } from "@openbot/ui/text";
 import { createMemo, createSignal, createStore, flush, onCleanup, onSettled } from "solid-js";
 import { type DesktopAnalyticsProperties, desktopAnalytics } from "../../analytics";
 import { createSimpleContext } from "../../simple-context";
-import { keepSavedSendsOf } from "../conversation/stores/pending-send-storage";
+import { deleteSavedSendsOf, keepSavedSendsOf } from "../conversation/stores/pending-send-storage";
 import { keepFirstRunOf } from "../first-morning/first-morning-store";
 import { clearServerLastOnline } from "../servers/server-last-online";
 import { requestKeepAwakeOffer } from "../settings/keep-awake-offer";
@@ -51,6 +51,7 @@ const Auth = createSimpleContext({
     const [centralAuth, setCentralAuth] = createSignal<CentralAuthState>({ status: "loading" });
     const [savedAccountsState, setSavedAccountsState] = createSignal<SavedAccountsState>({
       accounts: [],
+      complete: false,
       adding: null,
     });
     const [authSuccessVisible, setAuthSuccessVisible] = createSignal(false);
@@ -222,14 +223,19 @@ const Auth = createSimpleContext({
     }
 
     async function forgetSignedOutAccount(accountId: string | undefined): Promise<void> {
-      const { accounts } = await accountPort()
+      const { accounts, complete } = await accountPort()
         .auth.getAccounts()
         .catch(() => savedAccountsState());
+      if (!complete) {
+        if (accountId) deleteSavedSendsOf(accountId);
+        keepFirstRunOf((ownerId) => ownerId !== accountId);
+        return;
+      }
       const kept = [...accounts, signedInAccount()].flatMap((account) =>
         account && account.id !== accountId ? [account.id] : [],
       );
       keepSavedSendsOf(kept);
-      keepFirstRunOf(kept);
+      keepFirstRunOf((ownerId) => kept.includes(ownerId));
     }
 
     async function updateAccountAvatar(image: AvatarImageInput | null): Promise<void> {
