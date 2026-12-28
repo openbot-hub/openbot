@@ -701,6 +701,11 @@ async function main(): Promise<void> {
     assert(names(afterRefusal.page).includes("Try again"), "The snapshot did not wait for the refused answer.");
     assert.equal(afterRefusal.page.challenge?.status, "needs-user", "A refused and cleared answer was not reported.");
     recordCases("picture-captcha-waits-for-a-busy-page");
+    await readPage("navigate", { tabId: settleTab.id, url: `${origin}/picture-captcha-with-turnstile` });
+    const besideTurnstile = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
+    assert.equal(besideTurnstile.page.challenge?.status, "needs-user");
+    assert(besideTurnstile.ms < 3_000, `A picture CAPTCHA waited for a click: ${besideTurnstile.ms} ms.`);
+    recordCases("picture-captcha-beside-turnstile-does-not-wait");
     host.endTakeover(settleTab.id, true);
     const afterTakeover = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
     assert.equal(
@@ -1235,6 +1240,15 @@ const PAGES: Record<string, string> = {
         document.querySelector("button").textContent = "Try again";
       }, 1200);
     });</script>`,
+  ),
+  "/picture-captcha-with-turnstile": pictureCaptchaPage(
+    `<label>Captcha<input name="captcha"></label>${pictureTag("")}<span id="widget"></span>
+    <input type="hidden" name="cf-turnstile-response" value="">`,
+    `<script>
+      window.settings = "${"x".repeat(9_000)}";
+      document.querySelector("#widget").attachShadow({ mode: "closed" }).innerHTML =
+        '<iframe src="/challenges.cloudflare.com/turnstile" style="width:300px;height:65px;border:0"></iframe>';
+    </script>`,
   ),
   "/picture-captcha-article": `<!doctype html><meta charset="utf-8"><title>Article</title><h1>Article</h1>
     <p>${"This is a long article with a comment form at its end. ".repeat(60)}</p>

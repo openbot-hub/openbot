@@ -109,7 +109,7 @@ const CHALLENGE_SCRIPT = String.raw`(() => {
     return found("aws-waf", "interactive", "aws-waf-captcha");
   if (has("html:has(head > script[src*='.awswaf.com/'][src$='/challenge.js']) > body > #challenge-container"))
     return found("aws-waf", "non-interactive", "aws-waf-challenge");
-  const foundPicture = () => ({ ...found("picture", "interactive", "picture-field"), checkbox: null, answered: pictureCheck.answered });
+  const foundPicture = () => ({ ...found("picture", "interactive", "picture-field"), checkbox: null, turnstileField: false, answered: pictureCheck.answered });
   if (!short) return pictureCheck ? foundPicture() : null;
   if (!turnstilePassed && frame(/challenges\.cloudflare\.com/)) return found("turnstile", "interactive", "turnstile-frame");
   if (turnstileField) return found("turnstile", "interactive", "turnstile-field");
