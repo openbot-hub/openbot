@@ -113,6 +113,19 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "כשמגבלת שימוש עוצרת את {name} אחרי שהתחיל לעבוד, {name} ממשיך באותה עבודה במודל הזמין הראשון לפי הסדר. הוא חוזר ל-{model} כשהמגבלה מסתיימת, או 10 דקות אחרי שגיאת ספק.",
+  "agentSettings.backupModels.copy": "העתקה לסוכנים עם {model}",
+  "agentSettings.backupModels.copyTitle": {
+    one: "להעתיק לסוכן {count}?",
+    two: "להעתיק ל-{count} סוכנים?",
+    other: "להעתיק ל-{count} סוכנים?",
+  },
+  "agentSettings.backupModels.copyDescription":
+    "הפעולה מחליפה את מודלי הגיבוי של הסוכנים האלה ברשימה של {name}. המודל שלהם לא משתנה.",
+  "agentSettings.backupModels.copyConfirm": "העתקת הרשימה",
+  "agentSettings.backupModels.copyReading": "הסוכנים נבדקים…",
+  "agentSettings.backupModels.copyNone": "אף סוכן אחר עם {model} לא צריך את הרשימה הזו.",
+  "agentSettings.backupModels.copyUnread": "לא ניתן היה לבדוק את {names}.",
+  "agentSettings.backupModels.copyFailed": "לא ניתן היה להעתיק אל {names}: {reason}",
   "agentSettings.groups.brain": "מוח",
   "agentSettings.groups.knows": "יודע",
   "agentSettings.groups.does": "עושה",

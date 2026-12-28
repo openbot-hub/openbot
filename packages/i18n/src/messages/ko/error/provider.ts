@@ -297,6 +297,8 @@ export const messages = {
     '엔드포인트 "{provider}"에는 API 키가 필요해요. 서버 설정 → 제공자에서 키를 추가한 다음 다시 시도해 주세요.',
   "error.provider.customEndpointEffortRefused":
     '엔드포인트 "{provider}"가 이 모델의 추론 강도를 거부했어요. 서버 설정 → 제공자에서 "{provider}"를 편집해 주세요. 추론 강도에서 이 모델이 받는 강도만 남기거나, 추론 안 함을 선택해 주세요. 그런 다음 다시 시도해 주세요.',
+  "error.provider.customEndpointThinkingLimit":
+    '이 모델이 생각하려면 {tokens}토큰을 넘는 출력 한도가 필요합니다. 서버 설정 → 제공자에서 "{provider}"를 편집해 이 모델의 컨텍스트 창과 더 큰 최대 출력을 설정하세요. 또는 더 낮은 강도나 다른 모델을 선택하세요.',
   "error.provider.customEndpointEffortNeeded":
     '이 모델에는 다음 추론 강도 중 하나가 필요해요: {levels}. 서버 설정 → 제공자에서 "{provider}"를 편집해 주세요. 추론 강도에서 이 강도만 선택해 주세요. 그런 다음 다시 시도해 주세요.',
   "error.provider.customEndpointNotFound":
@@ -370,6 +372,8 @@ export const messages = {
     "모델의 응답이 중간에 끊겼거나 올바르지 않았어요. 메시지를 다시 보내거나 다른 모델을 선택하세요.\n{detail}",
   "error.provider.opencodeOutputLimit":
     "모델의 응답이 출력 한도를 세 번 넘어서 턴이 중지되었습니다. 더 낮은 강도나 다른 모델을 선택한 다음 메시지를 다시 보내세요.",
+  "error.provider.opencodeThinkingLimit":
+    "이 모델이 생각하려면 {tokens}토큰을 넘는 출력 한도가 필요합니다. 더 낮은 강도나 다른 모델을 선택하거나, OpenCode 설정에서 이 모델의 출력 한도를 더 크게 설정하세요. 그런 다음 다시 시도하세요.",
   "error.provider.opencodeOutputLimitEndpoint":
     "모델의 응답이 출력 한도를 세 번 넘어서 턴이 중지되었습니다. 설정에서 사용자 지정 제공자를 열고 이 엔드포인트의 편집을 클릭한 다음 이 모델의 최대 출력을 더 크게 설정하세요. 또는 더 낮은 강도나 다른 모델을 선택하세요.",
   "error.provider.opencodeOutputLimitEndpointNoLowerEffort":

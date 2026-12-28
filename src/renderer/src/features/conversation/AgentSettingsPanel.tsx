@@ -25,7 +25,6 @@ import {
   Upload,
 } from "@openbot/ui";
 import { SettingsLinkGroup, SettingsLinkRow } from "@openbot/ui/components/SettingsPanel";
-import type { AgentProfile } from "@openbot/ui/data";
 import type { BrowserProfileSelectProfile } from "@openbot/ui/features/browser/BrowserProfileSelect";
 import { browserProfileProxyNames } from "@openbot/ui/features/browser/BrowserProxies";
 import {
@@ -123,7 +122,6 @@ interface AgentSettingsPanelProps
   workspaceCovered?: boolean | undefined;
   tablesVisible?: boolean | undefined;
   onOpenTable?: ((name: string) => void) | undefined;
-  agents?: readonly AgentProfile[] | undefined;
   eventRoutines?: EventRoutinesApi | undefined;
   routines?: AgentRoutinesApi | undefined;
   routineRunPlace?: boolean | undefined;

@@ -305,6 +305,8 @@ export const messages = {
     "El endpoint «{provider}» necesita una clave de API. Añade la clave en Ajustes del servidor → Proveedores y luego inténtalo de nuevo.",
   "error.provider.customEndpointEffortRefused":
     "El endpoint «{provider}» rechazó el esfuerzo de razonamiento de este modelo. En Ajustes del servidor → Proveedores, edita «{provider}». En Esfuerzo, deja solo los niveles que acepta este modelo, o selecciona Sin razonamiento. Luego inténtalo de nuevo.",
+  "error.provider.customEndpointThinkingLimit":
+    "Este modelo necesita un límite de salida superior a {tokens} tokens para razonar. En Ajustes del servidor → Proveedores, edita «{provider}» y establece Ventana de contexto y una Salida máx. mayor para este modelo. O elige un esfuerzo menor u otro modelo.",
   "error.provider.customEndpointEffortNeeded":
     "Este modelo necesita uno de estos esfuerzos de razonamiento: {levels}. En Ajustes del servidor → Proveedores, edita «{provider}». En Esfuerzo, selecciona solo estos niveles. Luego inténtalo de nuevo.",
   "error.provider.customEndpointNotFound":
@@ -380,6 +382,8 @@ export const messages = {
     "La respuesta del modelo se cortó o no era válida. Envía tu mensaje de nuevo o elige otro modelo.\n{detail}",
   "error.provider.opencodeOutputLimit":
     "La respuesta del modelo superó su límite de salida tres veces, así que el turno se detuvo. Elige un esfuerzo menor u otro modelo y vuelve a enviar tu mensaje.",
+  "error.provider.opencodeThinkingLimit":
+    "Este modelo necesita un límite de salida superior a {tokens} tokens para razonar. Elige un esfuerzo menor u otro modelo, o establece un límite de salida mayor para este modelo en tu configuración de OpenCode. Luego inténtalo de nuevo.",
   "error.provider.opencodeOutputLimitEndpoint":
     "La respuesta del modelo superó su límite de salida tres veces, así que el turno se detuvo. En Ajustes, abre Proveedor personalizado, haz clic en Editar en este endpoint y establece una Salida máx. mayor para este modelo. O elige un esfuerzo menor u otro modelo.",
   "error.provider.opencodeOutputLimitEndpointNoLowerEffort":

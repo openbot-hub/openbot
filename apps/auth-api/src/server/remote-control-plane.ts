@@ -141,7 +141,6 @@ import {
   type ServerPaymentRow,
   serverEntitlementFromRows,
   serverEntitlementRows,
-  serverMemberLimitValueSql,
   serverPaymentsBinds,
 } from "./billing-entitlement";
 import { ledgerTenthsSql } from "./credit-balance-snapshots";
@@ -1054,7 +1053,7 @@ const LISTED_HOST_COLUMNS = `h.host_id, h.name, h.logo_key, h.appearance_shape, 
 
 const HOST_LISTING_COLUMNS = `${keyHandoversJsonSql("h.host_id")} AS key_handovers,
            h.owner_user_id AS listing_owner_user_id,
-           ${serverMemberLimitValueSql("h.host_id")} AS custom_member_limit,
+           sml.member_limit AS custom_member_limit,
            ${joinedServerPayersColumnsSql("h", "hs")}`;
 
 type HostListingSource = {
@@ -1071,12 +1070,33 @@ interface ResolvedHostListing {
   server_entitlement_rows: ServerEntitlementJsonRow[];
 }
 
-function hostStateListing(source: HostListingSource, payments: readonly ServerPaymentRow[]): ResolvedHostListing {
+const NO_SERVER_PAYMENTS: readonly ServerPaymentRow[] = [];
+
+function groupHostPayments(payments: readonly ServerPaymentRow[]): {
+  licensesByOwner: Map<string, ServerPaymentRow[]>;
+  subscriptionsByServer: Map<string, ServerPaymentRow[]>;
+} {
+  const licensesByOwner = new Map<string, ServerPaymentRow[]>();
+  const subscriptionsByServer = new Map<string, ServerPaymentRow[]>();
+  for (const payment of payments) {
+    const target = payment.kind === "license" ? licensesByOwner : subscriptionsByServer;
+    const list = target.get(payment.key_id);
+    if (list) list.push(payment);
+    else target.set(payment.key_id, [payment]);
+  }
+  return { licensesByOwner, subscriptionsByServer };
+}
+
+function hostStateListing(
+  source: HostListingSource,
+  licenses: readonly ServerPaymentRow[],
+  subscriptions: readonly ServerPaymentRow[],
+): ResolvedHostListing {
   return {
     key_handovers: source.key_handovers,
-    owner_license_rows: ownerLicenseRows(source.listing_owner_user_id, payments),
+    owner_license_rows: ownerLicenseRows(source.listing_owner_user_id, licenses),
     custom_member_limit: source.custom_member_limit,
-    server_entitlement_rows: serverEntitlementRows(source.host_id, source, payments),
+    server_entitlement_rows: serverEntitlementRows(source.host_id, source, subscriptions),
   };
 }
 
@@ -1107,7 +1127,17 @@ function withHostListings<Row extends HostListingSource>(
   rows: readonly Row[],
 ): Effect.Effect<(Row & ResolvedHostListing)[], RemoteFailure> {
   return hostPaymentRows(database, rows).pipe(
-    Effect.map((payments) => rows.map((row) => ({ ...row, ...hostStateListing(row, payments) }))),
+    Effect.map((payments) => {
+      const { licensesByOwner, subscriptionsByServer } = groupHostPayments(payments);
+      return rows.map((row) => ({
+        ...row,
+        ...hostStateListing(
+          row,
+          licensesByOwner.get(row.listing_owner_user_id) ?? NO_SERVER_PAYMENTS,
+          subscriptionsByServer.get(row.host_id) ?? NO_SERVER_PAYMENTS,
+        ),
+      }));
+    }),
   );
 }
 
@@ -1118,6 +1148,9 @@ const HOST_COPY_SESSIONS_SQL = `SELECT ${SESSION_COPY_COLUMNS} WHERE s.session_i
 const LISTED_HOST_SOURCE = `FROM remote_memberships m
          JOIN remote_hosts h ON h.host_id = m.host_id
          LEFT JOIN hosted_servers hs ON hs.server_id = h.host_id
+         LEFT JOIN server_member_limits sml
+           ON sml.server_id = h.host_id
+           AND (sml.owner_user_id = h.owner_user_id OR sml.owner_user_id = hs.owner_user_id)
          LEFT JOIN custom_server_offers o ON o.host_id = h.host_id
          WHERE m.user_id = ? AND m.status = 'active'
          ORDER BY h.name, h.host_id`;

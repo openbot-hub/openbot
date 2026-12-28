@@ -310,6 +310,8 @@ export const messages = {
     "Der Endpunkt „{provider}“ braucht einen API-Schlüssel. Füge den Schlüssel in Servereinstellungen → Anbieter hinzu und versuche es dann erneut.",
   "error.provider.customEndpointEffortRefused":
     "Der Endpunkt „{provider}“ hat den Denkaufwand dieses Modells abgelehnt. Bearbeite „{provider}“ in Servereinstellungen → Anbieter. Behalte unter Denkaufwand nur die Stufen, die dieses Modell annimmt, oder wähle Kein Nachdenken. Versuche es dann erneut.",
+  "error.provider.customEndpointThinkingLimit":
+    "Dieses Modell braucht zum Nachdenken ein Ausgabelimit über {tokens} Token. Bearbeite „{provider}“ in Servereinstellungen → Anbieter und lege Kontextfenster und eine größere Max. Ausgabe fest. Oder wähle einen geringeren Aufwand oder ein anderes Modell.",
   "error.provider.customEndpointEffortNeeded":
     "Dieses Modell braucht einen dieser Denkaufwände: {levels}. Bearbeite „{provider}“ in Servereinstellungen → Anbieter. Wähle unter Denkaufwand nur diese Stufen. Versuche es dann erneut.",
   "error.provider.customEndpointNotFound":
@@ -386,6 +388,8 @@ export const messages = {
     "Die Antwort des Modells wurde abgebrochen oder war ungültig. Sende deine Nachricht erneut oder wähle ein anderes Modell.\n{detail}",
   "error.provider.opencodeOutputLimit":
     "Die Antwort des Modells war dreimal länger als sein Ausgabelimit, darum wurde der Durchgang beendet. Wähle einen geringeren Aufwand oder ein anderes Modell und sende deine Nachricht erneut.",
+  "error.provider.opencodeThinkingLimit":
+    "Dieses Modell braucht zum Nachdenken ein Ausgabelimit über {tokens} Token. Wähle einen geringeren Aufwand oder ein anderes Modell, oder lege in deiner OpenCode-Konfiguration ein größeres Ausgabelimit für dieses Modell fest. Versuche es dann erneut.",
   "error.provider.opencodeOutputLimitEndpoint":
     "Die Antwort des Modells war dreimal länger als sein Ausgabelimit, darum wurde der Durchgang beendet. Öffne in den Einstellungen Eigener Anbieter, klicke bei diesem Endpunkt auf Bearbeiten und lege für dieses Modell eine größere Max. Ausgabe fest. Oder wähle einen geringeren Aufwand oder ein anderes Modell.",
   "error.provider.opencodeOutputLimitEndpointNoLowerEffort":

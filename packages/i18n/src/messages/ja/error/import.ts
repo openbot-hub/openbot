@@ -54,6 +54,14 @@ export const messages = {
   "error.import.fullPathSkillsSkipped": {
     other: "{name}：フォルダー名がコンピューターの完全なパスのため、{count} 個のスキルを除外しました。",
   },
+  "error.import.agentsWithoutItems": {
+    other:
+      "エクスポート内でスキルもルーティンもないエージェントが {count} 個あります（{names}）。元はあった場合は、もう一度エクスポートして、代わりにそのファイルをインポートしてください。インポートするたびに、エージェントの新しいコピーが追加されます。",
+  },
+  "error.import.unlistedSkillsSkipped": {
+    other:
+      "エクスポートの一覧にないため、{count} 個のスキルを除外しました（エージェント：{names}）。追加するには、もう一度エクスポートして、代わりにそのファイルをインポートしてください。",
+  },
   "error.import.onlyFullPaths":
     "エクスポート内のすべてのファイル名がコンピューターの完全なパスのため、何もインポートできません。OpenBot のエクスポートエージェントでもう一度エクスポートしてください。",
   "error.import.transferChannelThreadsLeftOut": "{name} のスレッドは移行されません。メインチャットだけが移行されます。",

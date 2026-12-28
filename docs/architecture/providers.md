@@ -1790,6 +1790,29 @@ plugin has no key in it, and OpenBot does not change OpenCode's own row: an Open
 keeps its key, and that key works in OpenBot again after the user removes the saved key. OpenCode 1
 has no such row and gets no plugin. A custom provider with the ID `opencode-go` gets none either.
 
+Some endpoints count the thinking inside the output limit and refuse a limit that is not larger than
+their thinking budget: HTTP 400, `max_completion_tokens [32000] must be greater than thinking_budget
+[32768]` (#43571). OpenCode sends 32,000 for a model with no output limit, and OpenBot gives it at most
+16,384 for a model with only a context window. The plugin folder `opencode/openbot-thinking-limit` of
+`provider-state` (`opencode-thinking-limit-plugin.ts`) handles only this refusal. Its `http.response` hook
+gives OpenCode status 503, so OpenCode sends the request again with its own timeouts, proxy and Stop, and
+the `retry` hook sets the wait to 0. The `http.request` hook then leaves the limit out for that model until
+OpenCode restarts. OpenCode names the limit `max_tokens` for some addresses, such as Cloudflare AI
+Gateway, so the hook removes each name of the limit. It changes the HTTP request and not the options of the session, because OpenCode sends
+the same prepared request again for a compaction. The two HTTP hooks are registered only for a provider
+with a model that has no saved limit:
+
+- `savedLimits` in the plugin options says for each model of a custom endpoint if the user saved a Max
+  output. A saved Max output always stays.
+- For a model of the user's own OpenCode configuration, a limit of 32,000 counts as not saved, because
+  OpenCode reports its default as a limit.
+- When the endpoint refuses the request without a limit because it needs one, the plugin gives the first
+  refusal back and forgets the model. Each other refusal stays as it is.
+
+`openCodeRetryUpdate` hides the retry notice of this refusal. When the refusal stays, the chat shows
+`error.provider.customEndpointThinkingLimit`, or `error.provider.opencodeThinkingLimit` for a model that
+is not from a custom endpoint of OpenBot. OpenCode 1 gets no plugin.
+
 When the user is signed in to an OpenCode account (a `credential` row for `opencode`), OpenCode takes
 the `opencode-go` provider from that account and ties it to the sign-in with `sourceConnection`. It
 hides a provider whose `sourceConnection` is not the active connection of its `integrationID`. So the
@@ -3276,7 +3299,14 @@ account that answers.
 ### Backup models and failover
 
 An agent keeps an ordered list of backup models (`AgentBackupModels`, at most 8) in `agent_json`.
-The settings page, the admin route `agent-backup-models-v1`, and the `update_profile` tool set it.
+The settings page, the admin route `agent-backup-models-v1`, and the `update_profile` and
+`update_agents` tools set it. "Copy to agents on {model}" on the settings page (desktop, web client and
+phone) copies the list, the automatic setting and the "Switch at" percentage to the other agents with
+the same provider and model (`packages/team-client/src/backup-model-copies.ts`). It reads each agent
+through `agent-backup-models-v1`, because an agent on a backup matches by the model in
+`usageLimitReturn`, and leaves out the own model of each agent. It reads the accounts of the agents first and stops when that
+fails, because the own model includes the account. It then writes agent by agent, so a
+failed write does not stop the others.
 When the list is automatic, `UsageLimitGate` and `AgentService.#usageLimitMove` move the agent to the
 first ready model in the order that no hold covers. `usageLimitReturn` keeps the model the agent
 left, and the agent goes back to it when its hold ends. A model that the user or an agent picks

@@ -665,8 +665,12 @@ export const messages = defineMessages("error.backend", {
     "This page stayed open: it has unsaved changes. Save them, or close the tab to discard them.",
   "error.backend.browserLowMemory":
     "This server is low on memory, so the browser cannot open another tab. Close a tab, or wait for other agents to finish.",
+  "error.backend.browserLowMemoryComputer":
+    "This computer is low on memory, so the browser cannot open another tab. Close a tab, or wait for other agents to finish.",
   "error.backend.browserNoMemory":
     "This server is almost out of memory, so the browser cannot open a tab now. Wait for other agents to finish, then try again.",
+  "error.backend.browserNoMemoryComputer":
+    "This computer is almost out of memory, so the browser cannot open a tab now. Wait for other agents to finish, then try again.",
   "error.backend.browserProcessLimit":
     "The browser could not run this page, probably because this server reached its limit of {limit} processes and threads. Ask the owner of the server to raise that limit, for example the process limit of its container, and then restart OpenBot. {detail}",
   "error.backend.browserOpenFailed": "Unable to open {url}: {reason}",

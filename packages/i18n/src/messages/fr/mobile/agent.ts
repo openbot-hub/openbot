@@ -466,6 +466,19 @@ export const messages = {
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
     "Si une limite d’utilisation arrête {name} après le début du travail, {name} poursuit le même travail avec le premier modèle disponible dans l’ordre. Il revient à {model} quand la limite prend fin, ou 10 minutes après une erreur du fournisseur.",
+  "mobile.agent.backupModels.copy": "Copier vers les agents sur {model}",
+  "mobile.agent.backupModels.copyTitle": {
+    one: "Copier vers {count} agent ?",
+    many: "Copier vers {count} agents ?",
+    other: "Copier vers {count} agents ?",
+  },
+  "mobile.agent.backupModels.copyDescription":
+    "Les modèles de secours de ces agents sont remplacés par la liste de {name}. Leur propre modèle ne change pas.",
+  "mobile.agent.backupModels.copyConfirm": "Copier la liste",
+  "mobile.agent.backupModels.copyReading": "Vérification des agents…",
+  "mobile.agent.backupModels.copyNone": "Aucun autre agent sur {model} n’a besoin de cette liste.",
+  "mobile.agent.backupModels.copyUnread": "Impossible de vérifier {names}.",
+  "mobile.agent.backupModels.copyFailed": "Impossible de copier vers {names} : {reason}",
   "mobile.agent.busyMessage.label": "Pendant le travail",
   "mobile.agent.busyMessage.footer":
     "Ce que devient un message de vous ou d’un autre agent qui arrive pendant que l’agent travaille. « File d’attente » le garde jusqu’à la fin du tour. « Orienter » le donne à l’agent pendant le tour. Pendant que l’agent traite la demande d’un autre agent, votre message attend dans la file.",

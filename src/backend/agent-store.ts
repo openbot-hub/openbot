@@ -167,9 +167,7 @@ async function removeAgentFiles(path: string): Promise<void> {
     await rm(path, AGENT_FILES_REMOVAL);
   } catch (error) {
     if (process.platform === "win32" || !isPermissionRefusal(error)) throw error;
-    await grantOwnerFolderAccess(path).catch(() => {
-      throw error;
-    });
+    await grantOwnerFolderAccess(path);
     await rm(path, AGENT_FILES_REMOVAL);
   }
 }
@@ -192,15 +190,13 @@ function isPermissionRefusal(error: unknown): boolean {
 }
 
 async function grantOwnerFolderAccess(path: string): Promise<void> {
-  const entry = await fsPromisesWithoutAsarArchives.lstat(path).catch((error: unknown) => {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") return null;
-    throw error;
-  });
+  const { chmod, lstat, readdir } = fsPromisesWithoutAsarArchives;
+  const entry = await lstat(path).catch(() => null);
   if (!entry?.isDirectory()) return;
   if ((entry.mode & OWNER_FULL_ACCESS) !== OWNER_FULL_ACCESS)
-    await fsPromisesWithoutAsarArchives.chmod(path, entry.mode | OWNER_FULL_ACCESS);
-  for (const child of await fsPromisesWithoutAsarArchives.readdir(path, { withFileTypes: true }))
-    if (child.isDirectory()) await grantOwnerFolderAccess(join(path, child.name));
+    await chmod(path, entry.mode | OWNER_FULL_ACCESS).catch(() => undefined);
+  const children = await readdir(path, { withFileTypes: true }).catch(() => []);
+  for (const child of children) if (child.isDirectory()) await grantOwnerFolderAccess(join(path, child.name));
 }
 
 const HELD_COPIED_FOLDER_WAITS_MS: readonly number[] = [10, 50, 100, 250, 500, 1000, 1000, 2000, 2000, 3000];

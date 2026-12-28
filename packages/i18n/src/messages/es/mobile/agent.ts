@@ -455,6 +455,19 @@ export const messages = {
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
     "Si un límite de uso detiene a {name} después de empezar a trabajar, {name} continúa el mismo trabajo con el primer modelo disponible del orden. Vuelve a {model} cuando termina el límite, o 10 minutos después de un error del proveedor.",
+  "mobile.agent.backupModels.copy": "Copiar a los agentes con {model}",
+  "mobile.agent.backupModels.copyTitle": {
+    one: "¿Copiar a {count} agente?",
+    many: "¿Copiar a {count} agentes?",
+    other: "¿Copiar a {count} agentes?",
+  },
+  "mobile.agent.backupModels.copyDescription":
+    "Esto sustituye los modelos de respaldo de estos agentes por la lista de {name}. Su propio modelo no cambia.",
+  "mobile.agent.backupModels.copyConfirm": "Copiar lista",
+  "mobile.agent.backupModels.copyReading": "Comprobando los agentes…",
+  "mobile.agent.backupModels.copyNone": "Ningún otro agente con {model} necesita esta lista.",
+  "mobile.agent.backupModels.copyUnread": "No se pudo comprobar {names}.",
+  "mobile.agent.backupModels.copyFailed": "No se pudo copiar a {names}: {reason}",
   "mobile.agent.busyMessage.label": "Mientras trabaja",
   "mobile.agent.busyMessage.footer":
     "Qué ocurre con un mensaje tuyo o de otro agente que llega mientras el agente trabaja. En cola lo guarda hasta que termina el turno. Orientar se lo da al agente durante el turno. Mientras el agente trabaja en la solicitud de otro agente, tu mensaje espera en la cola.",

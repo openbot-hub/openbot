@@ -108,6 +108,19 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "Quando um limite de uso para {name} depois de começar a trabalhar, {name} continua o mesmo trabalho no primeiro modelo disponível da ordem. Volta para {model} quando o limite termina, ou 10 minutos após um erro do provedor.",
+  "agentSettings.backupModels.copy": "Copiar para agentes com {model}",
+  "agentSettings.backupModels.copyTitle": {
+    one: "Copiar para {count} agente?",
+    many: "Copiar para {count} agentes?",
+    other: "Copiar para {count} agentes?",
+  },
+  "agentSettings.backupModels.copyDescription":
+    "Isto substitui os modelos de reserva destes agentes pela lista de {name}. O modelo próprio deles não muda.",
+  "agentSettings.backupModels.copyConfirm": "Copiar lista",
+  "agentSettings.backupModels.copyReading": "Verificando os agentes…",
+  "agentSettings.backupModels.copyNone": "Nenhum outro agente com {model} precisa desta lista.",
+  "agentSettings.backupModels.copyUnread": "Não foi possível verificar {names}.",
+  "agentSettings.backupModels.copyFailed": "Não foi possível copiar para {names}: {reason}",
   "agentSettings.groups.brain": "Cérebro",
   "agentSettings.groups.knows": "Sabe",
   "agentSettings.groups.does": "Faz",

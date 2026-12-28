@@ -185,6 +185,8 @@ export const messages = {
     "Inny program nadal używa folderu tego agenta, na przykład program uruchomiony przez agenta. Zamknij ten program lub uruchom ponownie komputer, na którym działa ten agent, a potem usuń agenta ponownie.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot nie ma uprawnień do usunięcia niektórych plików w folderze tego agenta. Poproś administratora komputera, na którym działa ten agent, o ich usunięcie, a potem usuń agenta ponownie.",
+  "error.agent.deleteFolderPartlyRefused":
+    "OpenBot nie ma uprawnień do usunięcia niektórych plików w folderze tego agenta. Agent nie został usunięty, ale niektóre jego pliki mogły już zostać usunięte. Poproś administratora komputera, na którym działa ten agent, o usunięcie pozostałych, a potem usuń agenta ponownie.",
   "error.agent.deletedFolderHeld":
     "Inny program nadal używa folderu usuniętego agenta. Zamknij ten program, a OpenBot sam usunie folder.",
   "error.agent.deletedFolderRefused":

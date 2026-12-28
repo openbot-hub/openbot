@@ -54,6 +54,14 @@ export const messages = {
   "error.import.fullPathSkillsSkipped": {
     other: "{name}: {count} keahlian tidak disertakan karena nama foldernya berupa path lengkap komputer.",
   },
+  "error.import.agentsWithoutItems": {
+    other:
+      "{count} agen tidak memiliki keahlian dan rutinitas dalam ekspor ({names}). Jika sebelumnya ada, buat ekspor baru lalu impor file itu sebagai gantinya. Setiap impor menambahkan salinan agen baru.",
+  },
+  "error.import.unlistedSkillsSkipped": {
+    other:
+      "{count} keahlian tidak disertakan karena tidak tercantum dalam ekspor (agen: {names}). Untuk mendapatkannya, buat ekspor baru lalu impor file itu sebagai gantinya.",
+  },
   "error.import.onlyFullPaths":
     "Semua nama file dalam ekspor berupa path lengkap komputer sehingga tidak ada yang dapat diimpor. Buat ekspor lagi dengan agen ekspor OpenBot.",
   "error.import.transferChannelThreadsLeftOut": "Utas {name} tidak dipindahkan, hanya obrolan utamanya.",

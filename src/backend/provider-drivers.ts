@@ -146,6 +146,7 @@ import { OPENCODE_GO_KEY_PLUGIN } from "./opencode-go-key-plugin";
 import { openCodeModelReadsOnlyText } from "./opencode-model-inputs";
 import { OPENCODE_NUL_TEXT_PLUGIN } from "./opencode-nul-text-plugin";
 import { openCodeLoadsPlugins, writeOpenCodePlugin } from "./opencode-plugin";
+import { OPENCODE_THINKING_LIMIT_PLUGIN } from "./opencode-thinking-limit-plugin";
 import {
   checkOpenCodeGoKey,
   hasOpenCodeMediaSignIn,
@@ -859,6 +860,10 @@ function savedGoKeyPlugin(cli: AgentCliInfo, context: ProviderClientContext): st
     : null;
 }
 
+function thinkingLimitPlugin(cli: AgentCliInfo, context: ProviderClientContext): string | null {
+  return writeOpenCodePlugin(OPENCODE_THINKING_LIMIT_PLUGIN, context.providerStateDirectory, cli.version);
+}
+
 function openCodeSecrets(context: ProviderClientContext): () => readonly string[] {
   const endpointSecrets = openCodeEndpointSecrets(context);
   const accountKey = context.accountEnvironment?.[OPENCODE_ACCOUNT_KEY_VARIABLE];
@@ -1209,6 +1214,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
                   cli.version,
                 ),
                 nulText: writeOpenCodePlugin(OPENCODE_NUL_TEXT_PLUGIN, context.providerStateDirectory, cli.version),
+                thinkingLimit: thinkingLimitPlugin(cli, context),
               },
             ),
             ...keyEnv,
@@ -1296,6 +1302,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
           ...opencodeEnv(cli),
           ...openCodeConfigEnv(OPENCODE_PROFILE_CONFIG, openCodeEndpoints(context), openCodeGoKey(context), {
             goKey: savedGoKeyPlugin(cli, context),
+            thinkingLimit: thinkingLimitPlugin(cli, context),
           }),
           ...clearedInheritedOpenCodeKeyEnv(openCodeGoKey(context)),
         }),

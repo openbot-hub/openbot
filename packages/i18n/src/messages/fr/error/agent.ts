@@ -200,6 +200,8 @@ export const messages = {
     "Un autre programme utilise encore le dossier de cet agent, par exemple un programme que l’agent a lancé. Fermez ce programme ou redémarrez l’ordinateur sur lequel cet agent fonctionne, puis supprimez à nouveau l’agent.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot n’a pas l’autorisation de supprimer certains fichiers du dossier de cet agent. Demandez à l’administrateur de l’ordinateur sur lequel cet agent fonctionne de les supprimer, puis supprimez à nouveau l’agent.",
+  "error.agent.deleteFolderPartlyRefused":
+    "OpenBot n’a pas l’autorisation de supprimer certains fichiers de cet agent. L’agent n’a pas été supprimé, mais certains de ses fichiers l’ont peut-être déjà été. Demandez à l’administrateur de l’ordinateur sur lequel il fonctionne de supprimer le reste, puis supprimez à nouveau l’agent.",
   "error.agent.deletedFolderHeld":
     "Un autre programme utilise encore le dossier d’un agent supprimé. Fermez ce programme et OpenBot supprimera le dossier automatiquement.",
   "error.agent.deletedFolderRefused":

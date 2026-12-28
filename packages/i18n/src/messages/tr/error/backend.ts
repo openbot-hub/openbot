@@ -635,8 +635,12 @@ export const messages = {
     "Sayfa açık kaldı: kaydedilmemiş değişiklikler var. Değişiklikleri kaydet veya silmek için sekmeyi kapat.",
   "error.backend.browserLowMemory":
     "Bu sunucunun belleği az, bu yüzden tarayıcı başka bir sekme açamıyor. Bir sekmeyi kapatın veya diğer ajanların bitmesini bekleyin.",
+  "error.backend.browserLowMemoryComputer":
+    "Bu bilgisayarın belleği az, bu yüzden tarayıcı başka bir sekme açamıyor. Bir sekmeyi kapatın veya diğer ajanların bitmesini bekleyin.",
   "error.backend.browserNoMemory":
     "Bu sunucunun belleği neredeyse doldu, bu nedenle tarayıcı şu anda sekme açamıyor. Diğer ajanların bitmesini bekleyin, sonra tekrar deneyin.",
+  "error.backend.browserNoMemoryComputer":
+    "Bu bilgisayarın belleği neredeyse doldu, bu nedenle tarayıcı şu anda sekme açamıyor. Diğer ajanların bitmesini bekleyin, sonra tekrar deneyin.",
   "error.backend.browserProcessLimit":
     "Tarayıcı bu sayfayı çalıştıramadı; büyük olasılıkla bu sunucu {limit} işlem ve iş parçacığı sınırına ulaştı. Sunucunun sahibinden bu sınırı, örneğin kapsayıcısının işlem sınırını, artırmasını isteyin ve ardından OpenBot'u yeniden başlatın. {detail}",
   "error.backend.browserOpenFailed": "{url} açılamadı. Neden: {reason}",

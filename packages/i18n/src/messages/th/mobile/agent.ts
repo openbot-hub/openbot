@@ -436,6 +436,15 @@ export const messages = {
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
     "เมื่อขีดจำกัดการใช้งานหยุด {name} หลังจากเริ่มทำงานแล้ว {name} จะทำงานเดิมต่อบนโมเดลแรกที่พร้อมใช้งานตามลำดับ และกลับไปใช้ {model} เมื่อขีดจำกัดสิ้นสุด หรือ 10 นาทีหลังจากข้อผิดพลาดของผู้ให้บริการ",
+  "mobile.agent.backupModels.copy": "คัดลอกไปยังเอเจนต์ที่ใช้ {model}",
+  "mobile.agent.backupModels.copyTitle": { other: "คัดลอกไปยังเอเจนต์ {count} ตัวไหม" },
+  "mobile.agent.backupModels.copyDescription":
+    "การดำเนินการนี้จะแทนที่โมเดลสำรองของเอเจนต์เหล่านี้ด้วยรายการของ {name} โมเดลหลักของเอเจนต์จะไม่เปลี่ยน",
+  "mobile.agent.backupModels.copyConfirm": "คัดลอกรายการ",
+  "mobile.agent.backupModels.copyReading": "กำลังตรวจสอบเอเจนต์…",
+  "mobile.agent.backupModels.copyNone": "ไม่มีเอเจนต์อื่นที่ใช้ {model} ที่ต้องใช้รายการนี้",
+  "mobile.agent.backupModels.copyUnread": "ตรวจสอบ {names} ไม่ได้",
+  "mobile.agent.backupModels.copyFailed": "คัดลอกไปยัง {names} ไม่ได้: {reason}",
   "mobile.agent.busyMessage.label": "ระหว่างทำงาน",
   "mobile.agent.busyMessage.footer":
     "สิ่งที่ข้อความจากคุณหรือเอเจนต์อื่นจะทำเมื่อมาถึงระหว่างที่เอเจนต์ทำงาน “เข้าคิว” จะเก็บข้อความไว้จนรอบจบ “ปรับทิศทาง” จะส่งข้อความให้เอเจนต์ระหว่างรอบ ระหว่างที่เอเจนต์ทำคำขอของเอเจนต์อื่น ข้อความของคุณจะรออยู่ในคิว",

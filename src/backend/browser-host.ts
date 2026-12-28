@@ -232,7 +232,7 @@ import { pageHoldsUnsentText, watchUserEdits } from "./browser-unsent-text";
 import { coalescedPasses } from "./coalesced-passes";
 import { downloadFileName, uniqueDownloadPath } from "./download-path";
 import { runCauseEffect } from "./effect-boundary";
-import type { HostProcessLimit } from "./host-memory";
+import type { HostMemoryKind, HostProcessLimit } from "./host-memory";
 import {
   BROWSER_VALUE_MORE,
   BROWSER_VALUE_TEXT_LIMIT,
@@ -365,6 +365,7 @@ const IDLE_TAB_FREEZE_MS = 2 * 60_000;
 const TURN_END_TAB_FREEZE_MS = 15_000;
 const IDLE_TAB_CLOSE_MS = 60 * 60_000;
 const ROOM_TAB_IDLE_MS = 2 * 60_000;
+const GLOBAL_BROWSER_TAB_LIMIT = INPUT_LIMITS.browserTabs * 2;
 const UNSENT_TEXT_CHECK_MS = 2_000;
 const IDLE_UNLOAD_NOTE =
   "Note: this tab was not used for some time, so its page was unloaded to free memory and loaded again from its address. Scripts that you injected, page variables, form input and the tab history from before are gone. Set them up again if you need them. An idle tab unloads sooner when several other tabs are open: close the tabs that you no longer need.";
@@ -839,7 +840,9 @@ export class BrowserHost {
   readonly #memoryLow: () => boolean;
   readonly #idleMemoryLow: Effect.Effect<boolean>;
   readonly #memoryCritical: () => boolean;
+  readonly #memoryHost: HostMemoryKind;
   readonly #tabLimit: () => number;
+  readonly #totalTabLimit: () => number;
   readonly #processLimit: HostProcessLimit | null;
   #launchProcessLimit: { limit: number; runningPids: ReadonlySet<number> } | null = null;
   readonly #idleTabSweep: NodeJS.Timeout;
@@ -867,7 +870,9 @@ export class BrowserHost {
       memoryLow?: () => boolean;
       idleMemoryLow?: Effect.Effect<boolean>;
       memoryCritical?: () => boolean;
+      memoryHost?: HostMemoryKind;
       tabLimit?: () => number;
+      totalTabLimit?: () => number;
       processLimit?: HostProcessLimit;
       browserProfile?: (agentId: string) => AgentBrowserProfile;
       profileExists?: (profileId: string) => boolean;
@@ -915,7 +920,9 @@ export class BrowserHost {
     this.#memoryLow = options.memoryLow ?? (() => false);
     this.#idleMemoryLow = options.idleMemoryLow ?? Effect.sync(this.#memoryLow);
     this.#memoryCritical = options.memoryCritical ?? (() => false);
+    this.#memoryHost = options.memoryHost ?? "server";
     this.#tabLimit = options.tabLimit ?? (() => INPUT_LIMITS.browserTabs);
+    this.#totalTabLimit = options.totalTabLimit ?? (() => Math.max(this.#tabLimit(), GLOBAL_BROWSER_TAB_LIMIT));
     this.#processLimit = options.processLimit ?? null;
     this.#awakeTabGraceMs = options.tabSleep?.awakeGraceMs ?? AWAKE_TAB_GRACE_MS;
     this.#lowMemoryTabSleepMs = options.tabSleep?.lowMemoryMs ?? LOW_MEMORY_TAB_SLEEP_MS;
@@ -1084,19 +1091,35 @@ export class BrowserHost {
     ownerAgentId: string | null,
     openedBy: "person" | "agent" | "call",
   ) {
-    const now = Date.now();
-    const candidates = this.#ownedTabs(ownerThreadId, ownerAgentId)
-      .filter((tab) => this.#mayAutoClose(tab, now, this.#roomTabIdleMs))
-      .sort((left, right) => left.lastUsedAt - right.lastUsedAt);
-    if (candidates.length === 0) return;
     const runningThreadIds = new Set(this.#runningThreadIds());
     if (openedBy === "agent" && ownerThreadId !== null) runningThreadIds.delete(ownerThreadId);
     const running = this.#runningOwners(runningThreadIds);
-    for (const tab of candidates) {
-      if (this.#hasTabCapacity(ownerThreadId, ownerAgentId)) return;
-      if (!this.#mayAutoClose(tab, Date.now(), this.#roomTabIdleMs, running)) continue;
-      if (yield* this.#autoClose(tab, "room"))
-        logger.info("Closed the least recently used browser tab at the tab limit.");
+    if (!this.#hasOwnedTabCapacity(ownerThreadId, ownerAgentId)) {
+      const now = Date.now();
+      const candidates = this.#ownedTabs(ownerThreadId, ownerAgentId)
+        .filter((tab) => this.#mayAutoClose(tab, now, this.#roomTabIdleMs))
+        .sort((left, right) => left.lastUsedAt - right.lastUsedAt);
+      for (const tab of candidates) {
+        if (this.#hasOwnedTabCapacity(ownerThreadId, ownerAgentId)) break;
+        if (!this.#mayAutoClose(tab, Date.now(), this.#roomTabIdleMs, running)) continue;
+        if (yield* this.#autoClose(tab, "room"))
+          logger.info("Closed the least recently used browser tab at the tab limit.");
+      }
+    }
+    if (!this.#hasGlobalTabCapacity()) {
+      const now = Date.now();
+      const candidates = this.#awakeTabs()
+        .filter((tab) => this.#mayAutoClose(tab, now, this.#roomTabIdleMs))
+        .sort((left, right) => left.lastUsedAt - right.lastUsedAt);
+      const allRunning = this.#runningOwners(this.#runningThreadIds());
+      for (const ownerFilter of openedBy === "agent" && ownerThreadId !== null ? [allRunning, running] : [allRunning]) {
+        for (const tab of candidates) {
+          if (this.#hasGlobalTabCapacity()) return;
+          if (!this.#mayAutoClose(tab, Date.now(), this.#roomTabIdleMs, ownerFilter)) continue;
+          if (yield* this.#autoClose(tab, "room"))
+            logger.info("Closed the least recently used browser tab at the tab limit.");
+        }
+      }
     }
   });
 
@@ -1677,9 +1700,9 @@ export class BrowserHost {
   ): Effect.fn.Return<BrowserTab, BrowserOperationError> {
     if (this.#memoryLow()) {
       if (this.#ownedTabs(ownerThreadId, ownerAgentId).some((tab) => !tab.pendingRestore)) {
-        return yield* browserFailure(new Error(sourceText("error.backend.browserLowMemory")));
+        return yield* browserFailure(new Error(this.#lowMemoryText()));
       }
-      if (this.#memoryCritical()) return yield* browserFailure(new Error(sourceText("error.backend.browserNoMemory")));
+      if (this.#memoryCritical()) return yield* browserFailure(new Error(this.#noMemoryText()));
     }
     const normalizedUrl = yield* browserSync(() => normalizeBrowserUrl(url));
     const tabSession = privateSession || !ownerAgentId ? undefined : yield* this.#agentTabSession(ownerAgentId);
@@ -1687,7 +1710,11 @@ export class BrowserHost {
     if (!this.#hasTabCapacity(ownerThreadId, ownerAgentId))
       yield* this.#makeRoom(ownerThreadId, ownerAgentId, openedBy);
     if (!this.#hasTabCapacity(ownerThreadId, ownerAgentId)) {
-      return yield* browserFailure(new Error(sourceText("error.backend.browserTabLimit", { limit: this.#tabLimit() })));
+      return yield* browserFailure(
+        new Error(
+          sourceText("error.backend.browserTabLimit", { limit: this.#tabLimitFor(ownerThreadId, ownerAgentId) }),
+        ),
+      );
     }
     const previouslyFocused = focus ? null : this.#focusedContentsOutsideTabs();
     const tab = this.#createTab(
@@ -1771,16 +1798,44 @@ export class BrowserHost {
   }).bind(this);
 
   #hasTabCapacity(ownerThreadId: string | null, ownerAgentId: string | null): boolean {
+    return this.#hasOwnedTabCapacity(ownerThreadId, ownerAgentId) && this.#hasGlobalTabCapacity();
+  }
+
+  #hasOwnedTabCapacity(ownerThreadId: string | null, ownerAgentId: string | null): boolean {
     return this.#ownedTabs(ownerThreadId, ownerAgentId).length < this.#tabLimit();
   }
 
+  #hasGlobalTabCapacity(): boolean {
+    return this.#awakeTabs().length < this.#totalTabLimit();
+  }
+
+  #lowMemoryText(): string {
+    return sourceText(
+      this.#memoryHost === "computer" ? "error.backend.browserLowMemoryComputer" : "error.backend.browserLowMemory",
+    );
+  }
+
+  #noMemoryText(): string {
+    return sourceText(
+      this.#memoryHost === "computer" ? "error.backend.browserNoMemoryComputer" : "error.backend.browserNoMemory",
+    );
+  }
+
+  #tabLimitFor(ownerThreadId: string | null, ownerAgentId: string | null): number {
+    return this.#hasOwnedTabCapacity(ownerThreadId, ownerAgentId) ? this.#totalTabLimit() : this.#tabLimit();
+  }
+
+  #liveTabs(): BrowserHostTab[] {
+    return [...this.#tabs.values()].filter((tab) => !tab.closing && !tab.contents.isDestroyed());
+  }
+
+  #awakeTabs(): BrowserHostTab[] {
+    return this.#liveTabs().filter((tab) => !tab.pendingRestore);
+  }
+
   #ownedTabs(ownerThreadId: string | null, ownerAgentId: string | null): BrowserHostTab[] {
-    return [...this.#tabs.values()].filter(
-      (tab) =>
-        !tab.closing &&
-        !tab.contents.isDestroyed() &&
-        tab.ownerThreadId === ownerThreadId &&
-        (tab.ownerAgentId === null || tab.ownerAgentId === ownerAgentId),
+    return this.#liveTabs().filter(
+      (tab) => tab.ownerThreadId === ownerThreadId && (tab.ownerAgentId === null || tab.ownerAgentId === ownerAgentId),
     );
   }
 
@@ -5516,10 +5571,10 @@ export class BrowserHost {
             ? sourceText("error.backend.popupUnsupportedType")
             : !isAllowedMainUrl(url)
               ? sourceText("error.backend.popupUnsupportedAddress")
-              : !this.#hasTabCapacity(tab.ownerThreadId, tab.ownerAgentId)
+              : !this.#hasOwnedTabCapacity(tab.ownerThreadId, tab.ownerAgentId)
                 ? sourceText("error.backend.popupTabLimit")
                 : this.#memoryLow()
-                  ? sourceText("error.backend.browserLowMemory")
+                  ? this.#lowMemoryText()
                   : undefined;
       if (failure) {
         tab.popupFailure = { id: randomUUID(), message: failure };

@@ -313,6 +313,8 @@ export const messages = {
     'L\'endpoint "{provider}" ha bisogno di una chiave API. Aggiungi la chiave in Impostazioni server → Provider, poi riprova.',
   "error.provider.customEndpointEffortRefused":
     'L\'endpoint "{provider}" ha rifiutato l\'impegno di ragionamento di questo modello. In Impostazioni server → Provider, modifica "{provider}". In Impegno, lascia solo i livelli che questo modello accetta, oppure seleziona Nessun ragionamento. Poi riprova.',
+  "error.provider.customEndpointThinkingLimit":
+    'Per ragionare, questo modello richiede un limite di output superiore a {tokens} token. In Impostazioni server → Provider, modifica "{provider}" e imposta Finestra di contesto e un Output massimo più alto. Oppure scegli un impegno più basso o un altro modello.',
   "error.provider.customEndpointEffortNeeded":
     'Questo modello richiede uno di questi livelli di impegno di ragionamento: {levels}. In Impostazioni server → Provider, modifica "{provider}". In Impegno, seleziona solo questi livelli. Poi riprova.',
   "error.provider.customEndpointNotFound":
@@ -388,6 +390,8 @@ export const messages = {
     "La risposta del modello si è interrotta o non era valida. Invia di nuovo il messaggio o scegli un altro modello.\n{detail}",
   "error.provider.opencodeOutputLimit":
     "La risposta del modello ha superato il suo limite di output tre volte, quindi il turno si è fermato. Scegli un impegno più basso o un altro modello, poi invia di nuovo il messaggio.",
+  "error.provider.opencodeThinkingLimit":
+    "Per ragionare, questo modello richiede un limite di output superiore a {tokens} token. Scegli un impegno più basso o un altro modello, oppure imposta un limite di output più alto per questo modello nella configurazione di OpenCode. Poi riprova.",
   "error.provider.opencodeOutputLimitEndpoint":
     "La risposta del modello ha superato il suo limite di output tre volte, quindi il turno si è fermato. In Impostazioni, apri Provider personalizzato, fai clic su Modifica per questo endpoint e imposta un Output massimo più alto per questo modello. Oppure scegli un impegno più basso o un altro modello.",
   "error.provider.opencodeOutputLimitEndpointNoLowerEffort":

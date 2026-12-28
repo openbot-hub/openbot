@@ -194,6 +194,8 @@ export const messages = {
     "Otro programa todavía usa la carpeta de este agente, por ejemplo un programa que inició el agente. Cierra ese programa o reinicia el ordenador en el que funciona este agente y vuelve a eliminar el agente.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot no tiene permiso para quitar algunos archivos de la carpeta de este agente. Pide al administrador del ordenador en el que funciona este agente que los quite y vuelve a eliminar el agente.",
+  "error.agent.deleteFolderPartlyRefused":
+    "OpenBot no tiene permiso para quitar algunos archivos de la carpeta de este agente. El agente no se eliminó, pero es posible que algunos de sus archivos ya no estén. Pide al administrador del ordenador en el que funciona este agente que quite el resto y vuelve a eliminar el agente.",
   "error.agent.deletedFolderHeld":
     "Otro programa todavía usa la carpeta de un agente eliminado. Cierra ese programa y OpenBot eliminará la carpeta automáticamente.",
   "error.agent.deletedFolderRefused":

@@ -26,6 +26,7 @@ const SKIPPED_DIRECTORIES = new Set(["node_modules", "dist", "build", "out", ".e
 const RELEASED_SOURCE_KEYS = new Set([
   "error.agent.deleteFolderInUse",
   "error.agent.deleteFolderLocked",
+  "error.agent.deleteFolderNoPermission",
   "error.agent.deleteWhenFolderFree",
   "error.team.serverNameHostname",
   "status.agent.feedbackSending",

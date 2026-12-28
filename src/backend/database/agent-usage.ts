@@ -558,7 +558,7 @@ export function noteThreadRun(
     ).run(provider, model, agentId, `message:${messageId}`);
 }
 
-function isCountedUsageMessage(message: ConversationMessage): boolean {
+export function isCountedUsageMessage(message: ConversationMessage): boolean {
   if (message.author !== "user" && message.author !== "assistant") return false;
   if (
     message.author === "assistant" &&

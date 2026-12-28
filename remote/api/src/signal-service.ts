@@ -554,6 +554,7 @@ const MAXIMUM_EXPIRATION_TIMER_MILLISECONDS = 24 * 60 * 60_000;
 const INGRESS_RATE_FACTOR = 10;
 const HOST_RATE_FACTOR = 10;
 const ENDED_SESSION_MEMORY_SECONDS = 24 * 60 * 60;
+const LONG_REPLAY_PRUNE_INTERVAL_SECONDS = 60;
 const SLACK_TEAM_RATE_FACTOR = 2;
 const WEBHOOK_WAKE_RATE_FACTOR = 1 / 10;
 const WEBHOOK_WAKE_TOTAL_RATE_FACTOR = 1;
@@ -655,6 +656,7 @@ export class SignalService {
   #draining = false;
   #lastRatePruneAt = 0;
   #lastReplayPruneAt = 0;
+  #lastLongReplayPruneAt = 0;
   #drain: SignalDrain | null = null;
   readonly #metrics: SignalMetrics = {
     acceptedConnections: 0,
@@ -3305,6 +3307,7 @@ export class SignalService {
     issuedAt: number,
     nowSeconds = Math.floor(Date.now() / 1_000),
   ): boolean {
+    if (this.#revokedMemberships.size === 0) return false;
     const revokedAt = this.#revokedMemberships.get(membershipKey(hostId, membershipId));
     return revokedAt !== undefined && issuedAt <= revokedAt && revokedAt + ENDED_SESSION_MEMORY_SECONDS > nowSeconds;
   }
@@ -3316,12 +3319,21 @@ export class SignalService {
 
   #pruneReplayCacheEachSecond(nowSeconds = Math.floor(Date.now() / 1_000)): void {
     if (nowSeconds <= this.#lastReplayPruneAt) return;
-    this.#pruneReplayCache(nowSeconds);
+    this.#lastReplayPruneAt = nowSeconds;
+    for (const [jti, expiresAt] of this.#usedTicketIds) if (expiresAt <= nowSeconds) this.#usedTicketIds.delete(jti);
+    if (nowSeconds - this.#lastLongReplayPruneAt >= LONG_REPLAY_PRUNE_INTERVAL_SECONDS) {
+      this.#pruneLongReplayMaps(nowSeconds);
+    }
   }
 
   #pruneReplayCache(nowSeconds = Math.floor(Date.now() / 1_000)): void {
     this.#lastReplayPruneAt = nowSeconds;
     for (const [jti, expiresAt] of this.#usedTicketIds) if (expiresAt <= nowSeconds) this.#usedTicketIds.delete(jti);
+    this.#pruneLongReplayMaps(nowSeconds);
+  }
+
+  #pruneLongReplayMaps(nowSeconds: number): void {
+    this.#lastLongReplayPruneAt = nowSeconds;
     for (const [sessionId, expiresAt] of this.#revokedSessions) {
       if (expiresAt <= nowSeconds) this.#revokedSessions.delete(sessionId);
     }

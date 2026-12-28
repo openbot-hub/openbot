@@ -451,6 +451,19 @@ export const messages = {
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
     "כשמגבלת שימוש עוצרת את {name} אחרי שהתחיל לעבוד, {name} ממשיך את אותה עבודה במודל הזמין הראשון לפי הסדר. הוא חוזר ל-{model} כשהמגבלה מסתיימת, או 10 דקות אחרי שגיאת ספק.",
+  "mobile.agent.backupModels.copy": "העתקה לסוכנים עם {model}",
+  "mobile.agent.backupModels.copyTitle": {
+    one: "להעתיק לסוכן {count}?",
+    two: "להעתיק ל-{count} סוכנים?",
+    other: "להעתיק ל-{count} סוכנים?",
+  },
+  "mobile.agent.backupModels.copyDescription":
+    "הפעולה מחליפה את מודלי הגיבוי של הסוכנים האלה ברשימה של {name}. המודל שלהם לא משתנה.",
+  "mobile.agent.backupModels.copyConfirm": "העתקת הרשימה",
+  "mobile.agent.backupModels.copyReading": "הסוכנים נבדקים…",
+  "mobile.agent.backupModels.copyNone": "אף סוכן אחר עם {model} לא צריך את הרשימה הזו.",
+  "mobile.agent.backupModels.copyUnread": "לא ניתן היה לבדוק את {names}.",
+  "mobile.agent.backupModels.copyFailed": "לא ניתן היה להעתיק אל {names}: {reason}",
   "mobile.agent.busyMessage.label": "בזמן עבודה",
   "mobile.agent.busyMessage.footer":
     "מה קורה להודעה ממך או מסוכן אחר שמגיעה כשהסוכן עובד. תור שומר אותה עד סוף התור. הכוונה מוסרת אותה לסוכן במהלך התור. כשהסוכן עובד על בקשה של סוכן אחר, ההודעה שלך ממתינה בתור.",

@@ -445,6 +445,14 @@ export const messages = {
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
     "{name} 開始工作後若因用量上限停止，會用順序中第一個可用的模型繼續同一項工作。額度重置後會回到 {model}；出現供應商錯誤時，則在 10 分鐘後回到 {model}。",
+  "mobile.agent.backupModels.copy": "複製到使用 {model} 的智慧體",
+  "mobile.agent.backupModels.copyTitle": { other: "複製到 {count} 個智慧體？" },
+  "mobile.agent.backupModels.copyDescription": "這會用 {name} 的清單替換這些智慧體的備用模型。它們自己的模型不會改變。",
+  "mobile.agent.backupModels.copyConfirm": "複製清單",
+  "mobile.agent.backupModels.copyReading": "正在檢查智慧體…",
+  "mobile.agent.backupModels.copyNone": "沒有其他使用 {model} 的智慧體需要此清單。",
+  "mobile.agent.backupModels.copyUnread": "無法檢查 {names}。",
+  "mobile.agent.backupModels.copyFailed": "無法複製到 {names}：{reason}",
   "mobile.agent.busyMessage.label": "工作時",
   "mobile.agent.busyMessage.footer":
     "智慧體工作時，你或其他智慧體發來的訊息會如何處理。「排隊」會保留到這一輪結束。「引導」會在這一輪中交給智慧體。智慧體處理另一個智慧體的請求時，你的訊息會在佇列中等待。",

@@ -301,6 +301,8 @@ export const messages = {
     "Endpoint “{provider}” memerlukan kunci API. Tambahkan kunci di Pengaturan server → Penyedia, lalu coba lagi.",
   "error.provider.customEndpointEffortRefused":
     "Endpoint “{provider}” menolak tingkat upaya penalaran model ini. Di Pengaturan server → Penyedia, edit “{provider}”. Di bagian Tingkat upaya, sisakan hanya tingkat yang diterima model ini atau pilih Tanpa penalaran. Lalu coba lagi.",
+  "error.provider.customEndpointThinkingLimit":
+    "Model ini memerlukan batas keluaran di atas {tokens} token untuk berpikir. Di Pengaturan server → Penyedia, edit “{provider}”, lalu atur Jendela konteks dan Output maksimum yang lebih besar. Atau pilih tingkat upaya lebih rendah atau model lain.",
   "error.provider.customEndpointEffortNeeded":
     "Model ini memerlukan salah satu tingkat upaya penalaran ini: {levels}. Di Pengaturan server → Penyedia, edit “{provider}”. Di bagian Tingkat upaya, pilih hanya tingkat ini. Lalu coba lagi.",
   "error.provider.customEndpointNotFound":
@@ -374,6 +376,8 @@ export const messages = {
     "Balasan model terpotong atau tidak valid. Kirim ulang pesan Anda atau pilih model lain.\n{detail}",
   "error.provider.opencodeOutputLimit":
     "Balasan model tiga kali melebihi batas keluaran sehingga giliran terhenti. Pilih tingkat upaya lebih rendah atau model lain, lalu kirim ulang pesan Anda.",
+  "error.provider.opencodeThinkingLimit":
+    "Model ini memerlukan batas keluaran di atas {tokens} token untuk berpikir. Pilih tingkat upaya lebih rendah atau model lain, atau atur batas keluaran yang lebih besar untuk model ini di konfigurasi OpenCode Anda. Lalu coba lagi.",
   "error.provider.opencodeOutputLimitEndpoint":
     "Balasan model tiga kali melebihi batas keluaran sehingga giliran terhenti. Di Pengaturan, buka Penyedia khusus, klik Edit pada endpoint ini, lalu naikkan Output maksimum model ini. Anda juga dapat memilih tingkat upaya lebih rendah atau model lain.",
   "error.provider.opencodeOutputLimitEndpointNoLowerEffort":

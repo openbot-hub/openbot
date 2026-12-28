@@ -481,6 +481,20 @@ export const messages = {
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
     "Gdy limit użycia zatrzyma agenta {name} po rozpoczęciu pracy, {name} kontynuuje tę samą pracę na pierwszym dostępnym modelu z kolejności. Wraca do modelu {model}, gdy limit się skończy, lub 10 minut po błędzie dostawcy.",
+  "mobile.agent.backupModels.copy": "Kopiuj do agentów z {model}",
+  "mobile.agent.backupModels.copyTitle": {
+    one: "Skopiować do {count} agenta?",
+    few: "Skopiować do {count} agentów?",
+    many: "Skopiować do {count} agentów?",
+    other: "Skopiować do {count} agenta?",
+  },
+  "mobile.agent.backupModels.copyDescription":
+    "To zastąpi modele zapasowe tych agentów listą agenta {name}. Ich własny model się nie zmieni.",
+  "mobile.agent.backupModels.copyConfirm": "Kopiuj listę",
+  "mobile.agent.backupModels.copyReading": "Sprawdzanie agentów…",
+  "mobile.agent.backupModels.copyNone": "Żaden inny agent z {model} nie potrzebuje tej listy.",
+  "mobile.agent.backupModels.copyUnread": "Nie udało się sprawdzić: {names}.",
+  "mobile.agent.backupModels.copyFailed": "Nie udało się skopiować do: {names}. {reason}",
   "mobile.agent.busyMessage.label": "Podczas pracy",
   "mobile.agent.busyMessage.footer":
     "Co dzieje się z wiadomością od ciebie lub innego agenta, która przychodzi, gdy agent pracuje. Kolejka trzyma ją do końca tury. Pokieruj przekazuje ją agentowi w trakcie tury. Gdy agent pracuje nad prośbą innego agenta, twoja wiadomość czeka w kolejce.",

@@ -12,7 +12,7 @@ import { lexStreamedMarkdown, type StreamedMarkdown } from "@openbot/contracts/m
 import { isLineBreakTag, replyTables, tableCellLines } from "@openbot/contracts/markdown-tables";
 import { lexWrappedReply } from "@openbot/contracts/markdown-wrapper-tags";
 import { isMaskedLinkTarget } from "@openbot/contracts/masked-text";
-import { decodeURIComponentSafely } from "@openbot/contracts/runtime-values";
+import { decodeURIComponentSafely, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Button, Checkbox, Image as ImageIcon, InlineFileNameText, LayoutDashboard } from "@openbot/ui";
 import { ReferenceChip } from "@openbot/ui/reference-chip";
 import { Dynamic, type JSX } from "@solidjs/web";
@@ -229,8 +229,12 @@ export function replyTokens(body: string): Token[] {
   return lexBlockTokens(body, replyMarkdown, true);
 }
 
-export function replyTokensUncached(body: string): Token[] {
-  return lexWrappedReply(replyMarkdown, body) ?? replyMarkdown.lexer(body);
+export function lexStreamingReply(source: string, previous: StreamedMarkdown | undefined): StreamedMarkdown {
+  const body = source.replace(/\r\n?/gu, "\n");
+  if (previous?.parser === replyMarkdown && previous.body === body) return previous;
+  const wrapped = lexWrappedReply(replyMarkdown, body, { previous });
+  const tokens = wrapped ?? lexStreamedMarkdown(replyMarkdown, body, previous);
+  return { body, tokens, parser: replyMarkdown };
 }
 
 export function sentMessageTokens(body: string): Token[] {
@@ -395,7 +399,9 @@ function MarkdownBlocks(props: {
   streamingTailAfter?: number | undefined;
 }) {
   const tokens = createMemo(() => props.tokens);
-  const directories = createMemo(() => (props.agentReply ? replyFileDirectories(tokens()) : undefined));
+  const directories = createMemo(() => (props.agentReply ? replyFileDirectories(tokens()) : undefined), {
+    equals: sameFileDirectories,
+  });
   const tailAfter = createTailOffsets(tokens, () => props.streamingTailAfter);
   const renderedTokens = createMemo<{ linkDefinitions: string; items: RenderedToken[] }>((previous) => {
     const values = tokens();
@@ -425,9 +431,12 @@ function MarkdownBlocks(props: {
           const token = item().token;
           if (tokenIs(token, type)) return token;
         };
+        const directory = createMemo(() => directories()?.get(item().index), {
+          equals: (previous, next) => previous?.path === next?.path && previous?.kind === next?.kind,
+        });
         const content = createMemo(() => {
-          const directory = directories()?.get(item().index);
-          return directory ? { ...props.content, fileDirectory: directory } : props.content;
+          const dir = directory();
+          return dir ? { ...props.content, fileDirectory: dir } : props.content;
         });
         const after = () => tailAfter()[item().index];
         const streamingContainer = () => {
@@ -800,11 +809,36 @@ function MarkdownTable(props: {
   );
 }
 
+function sameTokenValue(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (typeof left === "number" && typeof right === "number") return left === right;
+  if (Array.isArray(left)) {
+    if (!Array.isArray(right) || left.length !== right.length) return false;
+    for (let index = 0; index < left.length; index += 1) {
+      if (!sameTokenValue(left[index], right[index])) return false;
+    }
+    return true;
+  }
+  if (!isDynamicRecord(left) || !isDynamicRecord(right)) return false;
+  let leftCount = 0;
+  for (const key of Object.keys(left)) {
+    const value = left[key];
+    if (value === undefined) continue;
+    if (!Object.hasOwn(right, key) || !sameTokenValue(value, right[key])) return false;
+    leftCount += 1;
+  }
+  let rightCount = 0;
+  for (const key of Object.keys(right)) {
+    if (right[key] !== undefined) rightCount += 1;
+  }
+  return leftCount === rightCount;
+}
+
 function keptCells(earlier: Tokens.TableCell[] | undefined, cells: Tokens.TableCell[]): Tokens.TableCell[] {
   if (!earlier) return cells;
   const next = cells.map((cell, index) => {
     const before = earlier[index];
-    return before && before.text === cell.text && JSON.stringify(before) === JSON.stringify(cell) ? before : cell;
+    return before && before.text === cell.text && sameTokenValue(before, cell) ? before : cell;
   });
   return next.length === earlier.length && next.every((cell, index) => cell === earlier[index]) ? earlier : next;
 }
@@ -1649,34 +1683,75 @@ function workspaceFileTarget(value: string): string | null {
   return path;
 }
 
-function replyFileDirectories(tokens: Token[]) {
-  if (!tokens.some((token) => /[/\\] *`/u.test(token.raw))) return;
-  const directories = new Map<number, FileDirectoryContext>();
-  let start = 0;
-  for (let end = 0; end <= tokens.length; end += 1) {
-    const token = tokens[end];
-    if (token && token.type !== "code" && token.type !== "table") continue;
-    const directory = messageFileDirectory(tokens.slice(start, end));
-    if (directory) {
-      for (let index = start; index < end; index += 1) directories.set(index, directory);
-    }
-    start = end + 1;
-  }
-  return directories;
-}
+const DIRECTORY_CODE_HINT = /[/\\][\s>]*`/u;
+const blockDirectoryContexts = new WeakMap<Token, Map<string, FileDirectoryContext> | null>();
 
-function messageFileDirectory(tokens: Token[]): FileDirectoryContext | null {
-  if (!tokens.some((token) => /[/\\] *`/u.test(token.raw))) return null;
+function tokenFileDirectories(token: Token): Map<string, FileDirectoryContext> | null {
+  const known = blockDirectoryContexts.get(token);
+  if (known !== undefined) return known;
+  if (!DIRECTORY_CODE_HINT.test(token.raw)) {
+    blockDirectoryContexts.set(token, null);
+    return null;
+  }
   const contexts = new Map<string, FileDirectoryContext>();
-  void markdown.walkTokens(tokens, (token) => {
-    if (!tokenIs(token, "codespan") || !/[/\\]$/u.test(token.text)) return;
-    const path = token.text.trim();
+  void markdown.walkTokens([token], (candidate) => {
+    if (!tokenIs(candidate, "codespan") || !/[/\\]$/u.test(candidate.text)) return;
+    const path = candidate.text.trim();
     const shared = sharedFileTarget(`${path}file`);
     const workspace = workspaceFileTarget(`${path}file`);
     if (shared) contexts.set(path, { path, kind: "shared" });
     else if (workspace) contexts.set(path, { path, kind: "workspace" });
   });
-  return contexts.size === 1 ? (contexts.values().next().value ?? null) : null;
+  const result = contexts.size > 0 ? contexts : null;
+  blockDirectoryContexts.set(token, result);
+  return result;
+}
+
+function sameFileDirectories(
+  left: Map<number, FileDirectoryContext> | undefined,
+  right: Map<number, FileDirectoryContext> | undefined,
+): boolean {
+  if (left === right) return true;
+  if (!left || !right || left.size !== right.size) return false;
+  for (const [index, entry] of left) {
+    const other = right.get(index);
+    if (!other || other.path !== entry.path || other.kind !== entry.kind) return false;
+  }
+  return true;
+}
+
+function replyFileDirectories(tokens: Token[]) {
+  const directories = new Map<number, FileDirectoryContext>();
+  let start = 0;
+  for (let end = 0; end <= tokens.length; end += 1) {
+    const token = tokens[end];
+    if (token && token.type !== "code" && token.type !== "table") continue;
+    const directory = messageFileDirectory(tokens, start, end);
+    if (directory) {
+      for (let index = start; index < end; index += 1) directories.set(index, directory);
+    }
+    start = end + 1;
+  }
+  return directories.size > 0 ? directories : undefined;
+}
+
+function messageFileDirectory(tokens: Token[], start = 0, end = tokens.length): FileDirectoryContext | null {
+  let found: FileDirectoryContext | null = null;
+  for (let index = start; index < end; index += 1) {
+    const token = tokens[index];
+    if (!token) continue;
+    const contexts = tokenFileDirectories(token);
+    if (!contexts) continue;
+    for (const context of contexts.values()) {
+      if (!found) {
+        found = context;
+        continue;
+      }
+      if (found.path !== context.path) return null;
+      found = context;
+    }
+  }
+  return found;
 }
 
 const ABSOLUTE_PATH = /^(?:~[/\\]|[/\\]|[A-Za-z]:[/\\])/u;

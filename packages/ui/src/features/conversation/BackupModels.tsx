@@ -44,6 +44,7 @@ import { ProviderModelPicker } from "../../components/ProviderModelPicker";
 import { findModelOption, providerAccountName } from "../../components/provider-accounts";
 import { currentText, useText } from "../../text";
 import { formatUsageReset } from "../account/account-usage-view";
+import { BackupModelsCopy, type BackupModelsCopyProps } from "./BackupModelsCopy";
 import { UiBlockCard } from "./ui-blocks/UiBlockCard";
 
 export type BackupModelState = "ready" | "limit" | "unavailable";
@@ -191,6 +192,7 @@ export interface BackupModelsPageProps {
   source: BackupModelSource;
   picker?: BackupModelPicker | undefined;
   switchPercentEditable?: boolean | undefined;
+  copy?: Pick<BackupModelsCopyProps, "agentId" | "agents" | "calls"> | undefined;
   onChange: (next: AgentBackupModels | null) => void;
 }
 
@@ -448,6 +450,21 @@ export function BackupModelsPage(props: BackupModelsPageProps) {
       <Text as="p" class="agent-settings-runtime-note" variant="caption" tone="muted">
         {t("agentSettings.backupModels.note", { model: props.ownModel, name: props.agentName })}
       </Text>
+      <Show when={props.copy}>
+        {(copy) => (
+          <Show when={props.value}>
+            {(value) => (
+              <BackupModelsCopy
+                {...copy()}
+                agentName={props.agentName}
+                own={props.own}
+                ownModel={props.ownModel}
+                value={value()}
+              />
+            )}
+          </Show>
+        )}
+      </Show>
     </div>
   );
 }

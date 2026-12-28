@@ -47,6 +47,7 @@ import {
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
+import { agentOwnModel, type BackupModelCalls } from "@openbot/team-client/backup-model-copies";
 import {
   ArrowLeftRight,
   Bell,
@@ -179,6 +180,8 @@ export interface AgentSettingsPanelProps {
   backupModelsEditable?: boolean;
   backupModelEffortEditable?: boolean;
   backupSwitchPercentEditable?: boolean;
+  backupModelCalls?: BackupModelCalls | undefined;
+  agents?: readonly AgentProfile[] | undefined;
   folders?: AgentFolderCalls | undefined;
   usageLimited?: ((choice: AgentModelChoice) => boolean) | undefined;
   providerFailed?: ((choice: AgentModelChoice) => boolean) | undefined;
@@ -932,14 +935,13 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
 
   async function saveCompactionSize(next: number | null): Promise<void> {
     const agentId = props.agent.id;
-    const previous = draft.compactChatsAt;
     setDraft((state) => {
       state.compactChatsAt = next;
     });
     if (await saveAgentPatch({ compactChatsAt: next }, agentId)) return;
     if (!disposed && props.agent.id === agentId && draft.compactChatsAt === next) {
       setDraft((state) => {
-        state.compactChatsAt = previous;
+        state.compactChatsAt = props.agent.compactChatsAt ?? null;
       });
     }
   }
@@ -973,12 +975,23 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     };
   };
 
-  const ownModel = (): AgentModelChoice =>
-    props.agent.usageLimitReturn ?? {
+  const backupModelsCopy = () => {
+    const calls = props.backupModelCalls;
+    const agents = props.agents ?? [];
+    if (!calls || !agents.some((agent) => agent.id !== props.agent.id)) return undefined;
+    return { agentId: props.agent.id, agents, calls };
+  };
+
+  const ownModel = (): AgentModelChoice => {
+    const returnTo = props.agent.usageLimitReturn;
+    if (returnTo && agentOwnModel(props.agent, returnTo) === returnTo) return returnTo;
+    const providerAccountId = agentNextProviderAccountId(props.agent);
+    return {
       provider: draft.runtime.provider,
       model: draft.runtime.model,
-      ...(props.agent.providerAccountId ? { providerAccountId: props.agent.providerAccountId } : {}),
+      ...(providerAccountId ? { providerAccountId } : {}),
     };
+  };
   const ownModelName = () => {
     const own = ownModel();
     return findModelOption(props.modelOptions, props.agentStatus.providers, own.provider, own.model)?.name ?? own.model;
@@ -1591,6 +1604,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                 }}
                 picker={backupModelPicker()}
                 switchPercentEditable={props.backupSwitchPercentEditable}
+                copy={backupModelsCopy()}
                 onChange={(next) => void saveBackupModels(next)}
               />
             </Show>

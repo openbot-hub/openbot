@@ -481,6 +481,20 @@ export const messages = {
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
     "Если лимит использования остановит {name} после начала работы, {name} продолжит ту же работу на первой доступной модели из списка. Когда лимит закончится или через 10 минут после ошибки провайдера, {name} вернётся к {model}.",
+  "mobile.agent.backupModels.copy": "Копировать агентам с {model}",
+  "mobile.agent.backupModels.copyTitle": {
+    one: "Скопировать {count} агенту?",
+    few: "Скопировать {count} агентам?",
+    many: "Скопировать {count} агентам?",
+    other: "Скопировать {count} агента?",
+  },
+  "mobile.agent.backupModels.copyDescription":
+    "Резервные модели этих агентов будут заменены списком {name}. Их собственная модель не изменится.",
+  "mobile.agent.backupModels.copyConfirm": "Копировать список",
+  "mobile.agent.backupModels.copyReading": "Проверка агентов…",
+  "mobile.agent.backupModels.copyNone": "Другим агентам с {model} этот список не нужен.",
+  "mobile.agent.backupModels.copyUnread": "Не удалось проверить: {names}.",
+  "mobile.agent.backupModels.copyFailed": "Не удалось скопировать: {names}. {reason}",
   "mobile.agent.busyMessage.label": "Во время работы",
   "mobile.agent.busyMessage.footer":
     "Что происходит с сообщением от вас или другого агента, которое приходит во время работы агента. «Очередь» хранит его до конца хода. «Направлять» передаёт его агенту во время хода. Пока агент выполняет запрос другого агента, ваше сообщение ждёт в очереди.",

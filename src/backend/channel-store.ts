@@ -635,7 +635,33 @@ export class ChannelStore {
     const hiddenAgentIdsJson = hiddenAgentIds.size === 0 ? null : JSON.stringify([...hiddenAgentIds].sort());
     const keepsCounts = this.#keepsCounts();
     const names = this.agentNames();
-    const parents = new Map(this.listedIds().map((id) => [id, this.get(id)] as const));
+    const parents = new Map<string, Channel>();
+    for (const parentRow of databaseRows(
+      cachedStatement(
+        connection,
+        `SELECT channel_json FROM projection_channels WHERE ${PARENT_CHANNEL_SQL} IS NULL ORDER BY rowid`,
+      ).all(),
+    )) {
+      const parent = decodeChannel(JSON.parse(requiredStringColumn(parentRow, "channel_json")));
+      parents.set(parent.id, parent);
+    }
+    const contextsByChannel = new Map<string, ChannelThread[]>();
+    for (const contextRow of databaseRows(
+      cachedStatement(
+        connection,
+        `SELECT channel_id, agent_id, thread_id FROM projection_channel_contexts
+          WHERE channel_id IN (SELECT channel_id FROM projection_channels WHERE ${PARENT_CHANNEL_SQL} IS NOT NULL)
+          ORDER BY agent_id`,
+      ).all(),
+    )) {
+      const channelId = requiredStringColumn(contextRow, "channel_id");
+      const list = contextsByChannel.get(channelId) ?? [];
+      list.push({
+        agentId: requiredStringColumn(contextRow, "agent_id"),
+        threadId: requiredStringColumn(contextRow, "thread_id"),
+      });
+      contextsByChannel.set(channelId, list);
+    }
     return rows
       .flatMap((row) => {
         const thread = decodeChannel(JSON.parse(requiredStringColumn(row, "channel_json")));
@@ -663,7 +689,7 @@ export class ChannelStore {
           lastMessage: latest ? channelPreview(latest, names) : null,
           threads: channel.archived
             ? []
-            : this.contexts(channel.id).filter((context) =>
+            : (contextsByChannel.get(channel.id) ?? []).filter((context) =>
                 channel.members.some((member) => member.agentId === context.agentId),
               ),
         };
@@ -1041,6 +1067,19 @@ export class ChannelStore {
           ORDER BY rowid`,
       ).all(channelId, ...states),
     ).map((row) => decodeAssignment(JSON.parse(requiredStringColumn(row, "assignment_json"))));
+  }
+
+  latestAgentTurnAssignment(channelId: string, agentId: string): ChannelAssignment | null {
+    const row = databaseRow(
+      cachedStatement(
+        this.database.connection,
+        `SELECT assignment_json FROM projection_channel_assignments
+          WHERE channel_id = ? AND json_extract(assignment_json, '$.agentId') = ?
+            AND json_extract(assignment_json, '$.turnId') IS NOT NULL
+          ORDER BY rowid DESC LIMIT 1`,
+      ).get(channelId, agentId),
+    );
+    return row ? decodeAssignment(JSON.parse(requiredStringColumn(row, "assignment_json"))) : null;
   }
 
   allAssignmentsInStates(states: readonly ChannelAssignment["state"][]): ChannelAssignment[] {

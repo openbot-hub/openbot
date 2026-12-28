@@ -545,7 +545,7 @@ try {
   );
   const shownUsage = (agentId: string) =>
     agents.getRuntimeSnapshot().contextStates?.find((state) => state.agentId === agentId)?.usage;
-  const sizeCase = async (size: number | null, ownSize?: number) => {
+  const sizeCase = async (size: number | null, ownSize?: number, secondMessage = "Second message.") => {
     compactionSize = size;
     const sized = await runCauseEffect(
       agents.createAgent({
@@ -561,10 +561,10 @@ try {
       return session && isIdle(agents, sized.id) ? session : null;
     });
     if (ownSize !== undefined) await runCauseEffect(agents.updateAgent({ agentId: sized.id, compactChatsAt: ownSize }));
-    for (const [index, text] of ["Second message.", "Third message."].entries()) {
+    for (const [index, text] of [secondMessage, "Third message."].entries()) {
       await runCauseEffect(agents.sendMessage({ agentId: sized.id, text }));
       await waitFor(
-        `"${text}" of the sized chat to end`,
+        `message ${index + 2} of the sized chat to end`,
         () =>
           isIdle(agents, sized.id) &&
           protocol().filter((line) => line.method === "turn/start" && line.threadId === sizedSession).length ===
@@ -572,9 +572,15 @@ try {
       );
     }
     const usage = shownUsage(sized.id);
+    const steps = protocol()
+      .filter((line) => line.threadId === sizedSession)
+      .map((line) => line.method);
     return {
       agentId: sized.id,
       size,
+      compactedBeforeSecondTurn:
+        steps.includes("thread/compact/start") &&
+        steps.indexOf("thread/compact/start") < steps.indexOf("turn/start", steps.indexOf("turn/start") + 1),
       compactStarts: protocol().filter(
         (line) => line.method === "thread/compact/start" && line.threadId === sizedSession,
       ).length,
@@ -586,7 +592,7 @@ try {
     modelLimit: await sizeCase(null),
     capped: await sizeCase(100_000),
     ownSmaller: await sizeCase(null, 100_000),
-    ownLarger: await sizeCase(100_000, 600_000),
+    ownLarger: await sizeCase(120_000, 600_000, "x".repeat(60_000)),
   };
   Object.assign(report, { contextSizes });
   assert.equal(contextSizes.modelLimit.compactStarts, 0, "context size: 11% of the model limit started a compaction");
@@ -594,6 +600,11 @@ try {
   assert.ok(contextSizes.capped.compactStarts > 0, "context size: 110K of a 100K size started no compaction");
   assert.equal(contextSizes.capped.autoCompactAt, 0.1, "context size: the capped share");
   assert.ok(contextSizes.ownSmaller.compactStarts > 0, "agent size: 110K of its own 100K size started no compaction");
+  assert.ok(
+    contextSizes.ownSmaller.compactedBeforeSecondTurn,
+    "agent size: the next message ran before the compaction",
+  );
+  assert.equal(contextSizes.ownLarger.compactStarts, 0, "agent size: the old smaller size still started a compaction");
   assert.equal(contextSizes.ownSmaller.autoCompactAt, 0.1, "agent size: the share of the smaller size");
   assert.equal(contextSizes.ownLarger.autoCompactAt, 0.6, "agent size: the share of the larger size");
   const sizedCopy = await runCauseEffect(agents.duplicateAgent(contextSizes.ownLarger.agentId));
@@ -602,7 +613,7 @@ try {
     agents.updateAgent({ agentId: contextSizes.ownLarger.agentId, compactChatsAt: null }),
   );
   assert.equal(cleared.compactChatsAt, undefined, "agent size: the size is cleared");
-  assert.equal(shownUsage(cleared.id)?.autoCompactAt, 0.1, "agent size: the provider size applies again");
+  assert.equal(shownUsage(cleared.id)?.autoCompactAt, 0.12, "agent size: the provider size applies again");
   for (const invalid of [99_999, 1_000_001, 150_000.5])
     await assert.rejects(
       runCauseEffect(agents.updateAgent({ agentId: cleared.id, compactChatsAt: invalid })),

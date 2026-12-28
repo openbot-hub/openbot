@@ -97,6 +97,7 @@ import {
   channelBrowserAgent,
   dashboardPageEvent,
   dashboardPageEventItemType,
+  isContextCompactionSizeProvider,
   isMessageReaction,
   isPasswordManagerId,
   isQueuedAgentReply,
@@ -108,7 +109,6 @@ import {
   SETTING_LINK_SCOPES,
   SIGNED_OUT_CHANNEL_MEMBER_ID,
   type SkillConversationEvent,
-  sameAgentModelChoice,
   settingLinkItemType,
   skillConversationEventItemType,
   USAGE_READING_ITEM_TYPE,
@@ -360,11 +360,11 @@ import {
   type ListedCustomEndpoint,
   listModelsPayload,
   ownBackupNote,
+  ownModelAfterUpdate,
   type ProviderAccountRows,
   type ProviderStatusRow,
   providerAccountIdForEmail,
   recheckRequestedProviders,
-  requestedAccount,
   requestedBackupModels,
   requestedRuntime,
   requestedToolModel,
@@ -4298,6 +4298,11 @@ export class OpenBotToolRouter {
             : `No setting matches. ${apps} For a setting, try other English words once, such as the name of the feature. Otherwise say that you found no setting for it, and offer openbot.send_feedback with an idea.`,
         });
       }
+      const caller = this.#store.get(senderAgentId);
+      if (setting === "agent.compaction-size" && caller && !isContextCompactionSizeProvider(caller.provider))
+        return openBotToolFailure(
+          "Your provider has no compaction size in OpenBot, so your settings do not show this row. Tell the user that they can start a new chat for you instead.",
+        );
       const shown = this.#settingForCaller(settingLinkSummary(setting), senderAgentId);
       this.#postSystemCard(senderAgentId, executionThreadId, params.turnId, {
         itemType: settingLinkItemType(setting),
@@ -5840,7 +5845,6 @@ export class OpenBotToolRouter {
         providerAccountEmail === undefined
           ? requestedAccountId
           : providerAccountIdForEmail(this.#hooks.providerAccounts(emailProvider), providerAccountEmail);
-      const accountFor = (ownProvider: AgentProvider) => requestedAccount(target, ownProvider, providerAccountId);
       const statuses = this.#hooks.providerStatuses();
       const endpoints = () => this.#hooks.customEndpoints();
       const runtime = requestedRuntime(
@@ -5856,26 +5860,7 @@ export class OpenBotToolRouter {
       if (providerAccountEmail !== undefined && ownProvider !== emailProvider) {
         throw new Error("This model is of another provider. Pass provider with providerAccountEmail.");
       }
-      const queued =
-        runtime.provider === undefined &&
-        runtime.model === undefined &&
-        runtime.reasoningEffort === undefined &&
-        providerAccountId === undefined
-          ? target.pendingRuntime
-          : undefined;
-      const after: AgentModelChoice = queued
-        ? { provider: queued.provider, model: queued.model, providerAccountId: queued.providerAccountId }
-        : { provider: ownProvider, model: runtime.model ?? target.model, providerAccountId: accountFor(ownProvider) };
-      const current: AgentModelChoice = {
-        provider: target.provider,
-        model: target.model,
-        providerAccountId: target.providerAccountId,
-      };
-      const returnTo =
-        target.usageLimitReturn && runtime.model === undefined && sameAgentModelChoice(after, current)
-          ? target.usageLimitReturn
-          : undefined;
-      const own = returnTo ?? after;
+      const { own, returnsToOwn } = ownModelAfterUpdate(target, runtime, providerAccountId);
       const requested =
         backupModels === undefined
           ? undefined
@@ -5913,7 +5898,7 @@ export class OpenBotToolRouter {
         updated = yield* this.#hooks.setAvatar(agentId, null).pipe(toToolOperationFailed);
       }
       const notes = [
-        requested?.ownRequested ? ownBackupNote(own, returnTo !== undefined) : null,
+        requested?.ownRequested ? ownBackupNote(own, returnsToOwn) : null,
         backups !== undefined || access === "workspace" ? skippedBackupsNote(updated) : null,
       ].filter((note) => note !== null);
       return openBotToolResult({

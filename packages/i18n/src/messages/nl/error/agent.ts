@@ -198,6 +198,8 @@ export const messages = {
     "Een ander programma gebruikt de map van deze agent nog, bijvoorbeeld een programma dat de agent heeft gestart. Sluit dat programma of start de computer waarop deze agent draait opnieuw op en verwijder de agent daarna opnieuw.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot heeft geen toestemming om enkele bestanden in de map van deze agent te verwijderen. Vraag de beheerder van de computer waarop deze agent draait om ze te verwijderen en verwijder de agent daarna opnieuw.",
+  "error.agent.deleteFolderPartlyRefused":
+    "OpenBot heeft geen toestemming om enkele bestanden in de map van deze agent te verwijderen. De agent is niet verwijderd, maar sommige bestanden ervan zijn misschien al weg. Vraag de beheerder van de computer waarop deze agent draait om de rest te verwijderen en verwijder de agent daarna opnieuw.",
   "error.agent.deletedFolderHeld":
     "Een ander programma gebruikt nog de map van een verwijderde agent. Sluit dat programma, dan verwijdert OpenBot de map vanzelf.",
   "error.agent.deletedFolderRefused":

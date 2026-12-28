@@ -50,6 +50,14 @@ export const messages = {
     one: "{name}：{count} 个技能不会导入，因为其文件夹名称是完整的电脑路径。",
     other: "{name}：{count} 个技能不会导入，因为其文件夹名称是完整的电脑路径。",
   },
+  "error.import.agentsWithoutItems": {
+    other:
+      "导出中有 {count} 个助手没有技能和自动化任务（{names}）。如果原来有，请重新导出，并改为导入新文件。每次导入都会添加助手的新副本。",
+  },
+  "error.import.unlistedSkillsSkipped": {
+    other:
+      "{count} 个技能不会导入，因为导出的列表中没有它们（助手：{names}）。如需这些技能，请重新导出，并改为导入新文件。",
+  },
   "error.import.onlyFullPaths":
     "导出中的所有文件名都是完整的电脑路径，因此无法导入任何内容。请使用 OpenBot 导出助手重新导出。",
   "error.import.transferChannelThreadsLeftOut": "{name} 的话题不会转移，只转移其主聊天。",

@@ -102,6 +102,15 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "เมื่อขีดจำกัดการใช้งานหยุด {name} หลังจากเริ่มทำงานแล้ว {name} จะทำงานเดิมต่อด้วยโมเดลแรกที่ใช้ได้ตามลำดับ และจะกลับไปใช้ {model} เมื่อขีดจำกัดสิ้นสุด หรือ 10 นาทีหลังจากเกิดข้อผิดพลาดจากผู้ให้บริการ",
+  "agentSettings.backupModels.copy": "คัดลอกไปยังเอเจนต์ที่ใช้ {model}",
+  "agentSettings.backupModels.copyTitle": { other: "คัดลอกไปยังเอเจนต์ {count} ตัวไหม" },
+  "agentSettings.backupModels.copyDescription":
+    "การดำเนินการนี้จะแทนที่โมเดลสำรองของเอเจนต์เหล่านี้ด้วยรายการของ {name} โมเดลหลักของเอเจนต์จะไม่เปลี่ยน",
+  "agentSettings.backupModels.copyConfirm": "คัดลอกรายการ",
+  "agentSettings.backupModels.copyReading": "กำลังตรวจสอบเอเจนต์…",
+  "agentSettings.backupModels.copyNone": "ไม่มีเอเจนต์อื่นที่ใช้ {model} ที่ต้องใช้รายการนี้",
+  "agentSettings.backupModels.copyUnread": "ตรวจสอบ {names} ไม่ได้",
+  "agentSettings.backupModels.copyFailed": "คัดลอกไปยัง {names} ไม่ได้: {reason}",
   "agentSettings.groups.brain": "สมอง",
   "agentSettings.groups.knows": "ความรู้",
   "agentSettings.groups.does": "การทำงาน",

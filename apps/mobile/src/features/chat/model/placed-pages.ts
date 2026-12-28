@@ -1,9 +1,15 @@
-import { type PlacedChatPages, placedChatPages } from "@openbot/contracts/chat-page-links";
+import { NO_PLACED_CHAT_PAGES, type PlacedChatPages, placedChatPages } from "@openbot/contracts/chat-page-links";
 import { parseFinishedChatMarkdown, parseStreamingChatMarkdown } from "./chat-markdown-parser";
 import type { ChatMessage } from "./chat-messages";
 import type { TurnStepsSummary } from "./turn-thinking";
 
 export function placedPagesOf(messages: readonly ChatMessage[]): PlacedChatPages {
+  if (
+    !messages.some(
+      (message) => message.kind === "message" && message.author === "agent" && message.visual !== undefined,
+    )
+  )
+    return NO_PLACED_CHAT_PAGES;
   const streamingIds = new Set<string>();
   const sources = messages.flatMap((message) => {
     if (message.kind !== "message" || message.author !== "agent") return [];

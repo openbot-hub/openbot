@@ -6,8 +6,9 @@ import {
   placedChatPages,
 } from "@openbot/contracts/chat-page-links";
 import type { AttachmentSummary } from "@openbot/contracts/ipc";
+import type { StreamedMarkdown } from "@openbot/contracts/markdown-stream";
 import type { AgentMessage } from "@openbot/ui/data";
-import { replyTokens, replyTokensUncached } from "@openbot/ui/features/conversation/MarkdownMessageText";
+import { lexStreamingReply, replyTokens } from "@openbot/ui/features/conversation/MarkdownMessageText";
 import { createMemo } from "solid-js";
 import { shownVisualReply } from "./chat-visual-url";
 import { isTurnAnswer } from "./turn-steps";
@@ -22,6 +23,7 @@ export function createPlacedPages(
   rows: () => readonly AgentMessage[],
   loadPage: ((attachment: AttachmentSummary) => Promise<string>) | undefined,
 ) {
+  const streamedById = new Map<string, StreamedMarkdown>();
   const pageTurnIds = createMemo(
     () => {
       const ids = new Set<string | undefined>();
@@ -32,17 +34,25 @@ export function createPlacedPages(
   );
   return createMemo((previous: PlacedChatPages | undefined) => {
     const turns = pageTurnIds();
-    if (turns.size === 0) return NO_PLACED_CHAT_PAGES;
-    const streamingTexts = new Set<string>();
+    if (turns.size === 0) {
+      streamedById.clear();
+      return NO_PLACED_CHAT_PAGES;
+    }
+    const streamingIds = new Set<string>();
     const sources: ChatPageSource[] = rows().map((message) => {
       const page = shownVisualReply(message, loadPage) !== null;
       const answer = !page && turns.has(message.turnId) && isTurnAnswer(message) && message.itemType !== "commentary";
       if (!answer) return { id: message.id, turnId: message.turnId, page, replyText: null };
-      const replyText = message.body;
-      if (message.streaming) streamingTexts.add(replyText);
-      return { id: message.id, turnId: message.turnId, page, replyText };
+      if (message.streaming) streamingIds.add(message.id);
+      return { id: message.id, turnId: message.turnId, page, replyText: message.body };
     });
-    const lex = (text: string) => (streamingTexts.has(text) ? replyTokensUncached(text) : replyTokens(text));
+    for (const id of streamedById.keys()) if (!streamingIds.has(id)) streamedById.delete(id);
+    const lex = (text: string, source: ChatPageSource) => {
+      if (!streamingIds.has(source.id)) return replyTokens(text);
+      const next = lexStreamingReply(text, streamedById.get(source.id));
+      streamedById.set(source.id, next);
+      return next.tokens;
+    };
     return keptPlacedChatPages(previous, placedChatPages(sources, lex));
   });
 }
