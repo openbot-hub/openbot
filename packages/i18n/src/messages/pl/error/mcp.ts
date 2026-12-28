@@ -14,6 +14,10 @@ export const messages = {
     "Wywołanie nie zostało wykonane, ponieważ drugi serwer nie jest już powiązany z tym serwerem. Można ponownie włączyć powiązanie w „Server links”.",
   "error.mcp.linkDataTooLarge":
     "Żądanie lub jego odpowiedź są za duże dla powiązania serwerów. Wysyłaj lub odczytuj mniej danych w jednym wywołaniu. Jeśli wywołanie wprowadza zmianę, najpierw sprawdź jego wynik.",
+  "error.mcp.secretInFile":
+    "Nic nie wysłano. Plik „{name}” prawdopodobnie zawiera hasło, klucz dostępu lub adres internetowy z danymi logowania. Usuń to z pliku i wyślij ponownie. Kod taki jak „--token-color” też może wyglądać jak hasło.",
+  "error.mcp.savedSecretInFile":
+    "Nic nie wysłano. Plik „{name}” zawiera wartość, którą serwer OpenBot odbiorcy przechowuje jako sekret. Usuń ją z pliku i wyślij ponownie.",
   "error.mcp.redirectByName": "Ten adres nie jest osiągalny po nazwie.",
   "error.mcp.redirectNotSignIn": "Ten adres nie jest częścią logowania.",
   "error.mcp.redirectRefused": "Logowanie zostało odrzucone. Wróć do OpenBot i spróbuj ponownie.",

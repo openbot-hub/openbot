@@ -195,10 +195,41 @@ export function containsSecret(value: string): boolean {
 }
 
 export function containsSecretBesidesSavedValues(value: string): boolean {
+  return withoutSavedValues(() => containsSecret(value));
+}
+
+const PLAIN_SIGN_IN_ADDRESS =
+  /\/\/[\w.~%+!$&*=-]*(?::[\w.~%+!$&*=-]+)?(?<=[A-Z0-9._%+-])@[A-Z0-9.-]{1,255}\.[A-Z]{2,24}/iu;
+const SIGN_IN_ADDRESS =
+  /\/\/[\w.~%+!$&*=-]*:(?!\d{1,5}(?![\w.~%+!$&*=-]|@))(?:[^\s"'<>\\]|(?<=\w)["'](?=\w)){1,256}(?<=[A-Z0-9._%+-])@[A-Z0-9.-]{1,255}\.[A-Z]{2,24}/iu;
+const CONTACT_LABEL =
+  /(?:^|[^\w.~%+-])(?:(?:[\w-]{1,64}\.)?email;[^\s:]{0,64}:|(?:[\w.~%+-]{1,64}:)?mailto:|(?:e-?mail|mail|contact|kontakt|contacto|contatto|contato|support|sip|xmpp):)(?=[\w.%+-]{1,64}@)/giu;
+const SIGN_IN_WITHOUT_SCHEME =
+  /(?<![\w.~%+-])[\w.~%+-]+:(?:[\w.~%+!$&*=-]+|[^\s"'<>\\/(),;{}[\]|]{1,256})(?<=[A-Z0-9._%+-])@[A-Z0-9.-]{1,255}\.[A-Z]{2,24}/iu;
+
+function hasSignInBeforeHost(text: string): boolean {
+  return (
+    PLAIN_SIGN_IN_ADDRESS.test(text) ||
+    SIGN_IN_ADDRESS.test(text) ||
+    SIGN_IN_WITHOUT_SCHEME.test(text.replace(CONTACT_LABEL, " "))
+  );
+}
+
+function containsSecretBesidesEmail(value: string): boolean {
+  const text = value.trim();
+  return hasSignInBeforeHost(text) || hasSignInBeforeHost(jsonUnescaped(text)) || redact(text, false, "keep") !== text;
+}
+
+export function sentFileSecret(text: string): "credential" | "savedValue" | null {
+  if (!containsSecretBesidesEmail(text)) return null;
+  return withoutSavedValues(() => containsSecretBesidesEmail(text)) ? "credential" : "savedValue";
+}
+
+function withoutSavedValues<T>(check: () => T): T {
   const pattern = registeredSecretPattern;
   registeredSecretPattern = null;
   try {
-    return containsSecret(value);
+    return check();
   } finally {
     registeredSecretPattern = pattern;
   }

@@ -14,6 +14,10 @@ export const messages = {
     "L’appel n’a pas été exécuté, car l’autre serveur n’est plus lié à ce serveur. Une personne peut réactiver le lien dans « Server links ».",
   "error.mcp.linkDataTooLarge":
     "La requête ou sa réponse est trop volumineuse pour un lien entre serveurs. Envoyez ou lisez moins de données par appel. Si l’appel fait une modification, vérifiez d’abord son résultat.",
+  "error.mcp.secretInFile":
+    "Rien n’a été envoyé. Le fichier « {name} » semble contenir un mot de passe, une clé d’accès ou une adresse web avec des identifiants de connexion. Retirez cet élément du fichier, puis renvoyez-le. Du code comme « --token-color » peut aussi ressembler à un mot de passe.",
+  "error.mcp.savedSecretInFile":
+    "Rien n’a été envoyé. Le fichier « {name} » contient une valeur que le serveur OpenBot destinataire conserve comme secret. Retirez-la du fichier, puis renvoyez-le.",
   "error.mcp.redirectByName": "Cette adresse n’est pas accessible par un nom.",
   "error.mcp.redirectNotSignIn": "Cette adresse ne fait pas partie d’une connexion.",
   "error.mcp.redirectRefused": "La connexion a été refusée. Revenez à OpenBot, puis réessayez.",

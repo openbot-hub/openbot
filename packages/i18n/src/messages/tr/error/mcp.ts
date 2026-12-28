@@ -13,6 +13,10 @@ export const messages = {
     "Diğer sunucu artık bu sunucuya bağlantılı olmadığı için çağrı çalışmadı. Bir kişi bağlantıyı “Server links” bölümünden yeniden açabilir.",
   "error.mcp.linkDataTooLarge":
     "İstek veya yanıtı bir sunucu bağlantısı için çok büyük. Tek çağrıda daha az veri gönderin veya okuyun. Çağrı bir değişiklik yapıyorsa önce sonucunu kontrol edin.",
+  "error.mcp.secretInFile":
+    "Hiçbir şey gönderilmedi. “{name}” dosyası bir parola, erişim anahtarı veya oturum açma bilgileri içeren bir web adresi içeriyor gibi görünüyor. Bunu dosyadan kaldırıp yeniden gönderin. “--token-color” gibi kodlar da parola gibi görünebilir.",
+  "error.mcp.savedSecretInFile":
+    "Hiçbir şey gönderilmedi. “{name}” dosyası, alıcı OpenBot sunucusunun sır olarak sakladığı bir değer içeriyor. Bunu dosyadan kaldırıp yeniden gönderin.",
   "error.mcp.redirectByName": "Bu adrese ada göre ulaşılamıyor.",
   "error.mcp.redirectNotSignIn": "Bu adres bir giriş işleminin parçası değil.",
   "error.mcp.redirectRefused": "Oturum açma reddedildi. OpenBot'a dönüp tekrar deneyin.",

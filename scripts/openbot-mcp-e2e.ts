@@ -445,6 +445,70 @@ export async function checkOpenBotMcp(
       bytes.startsWith("iVBORw0K") &&
         (await call("read_task_file", { receipt: attachmentReceipt, fileId: "another" }, reviewer)).isError === true,
     );
+    await manageGrant({
+      action: "create",
+      name: "sender",
+      actions: ["tasks", "files"],
+      agentIds: [agentId],
+      resourceIds: [],
+      runsPerHour: 5,
+    });
+    const sender = await credential("sender");
+    const sendPage = (requestId: string, text: string, name = "page.html") =>
+      call(
+        "start_task",
+        {
+          agentId,
+          requestId,
+          text: "Read this file",
+          files: [{ name, mimeType: "text/plain", data: Buffer.from(`<!doctype html>${text}`).toString("base64") }],
+        },
+        sender,
+      );
+    const savedValue = "saved-page-value-41803";
+    registerSecretValue(savedValue);
+    for (const [label, text, secret] of [
+      ["a saved secret", `<p>${savedValue}</p>`, savedValue],
+      ["a known key format", "<p>sk-ant-abcdefgh12345678</p>", "sk-ant-abcdefgh12345678"],
+      ["a labeled password", "<p>password=hunter2-real</p>", "hunter2-real"],
+      ["a token before a host", '<a href="https://0123456789abcdef0123@github.com/a">', "0123456789abcdef0123"],
+    ] as const) {
+      const answer = await sendPage("page", text, "page@2x.html");
+      const [code, reason, ...rest] = z
+        .array(z.object({ text: z.string() }))
+        .parse(answer.content)
+        .map((item) => item.text);
+      pass(
+        `The app refuses a sent file with ${label}, names the file and does not repeat the value`,
+        answer.isError === true &&
+          code === "sensitive_attachment" &&
+          reason?.includes("page@2x.html") === true &&
+          rest.length === 0 &&
+          !reason.includes(secret),
+      );
+    }
+    const secretName = await sendPage("page", "<p>Launch</p>", "owner:hunter2-real@db.example.com.html");
+    pass(
+      "The app does not repeat a password that is in the name of a refused file",
+      secretName.isError === true && !JSON.stringify(secretName.content).includes("hunter2"),
+    );
+    const refusals = (await manageGrant({ action: "list" })).activity.filter((entry) => entry.name === "sender");
+    pass(
+      "The activity keeps only the code of a refused file",
+      refusals.filter((entry) => entry.outcome === "sensitive_attachment").length === 5,
+    );
+    const contactPage = await sendPage(
+      "page",
+      '<a href="mailto:hello@example.com">Mail</a><img src="logo@2x.png">',
+      "page@2x.html",
+    );
+    const contactReceipt = z.object({ receipt: z.string() }).parse(contactPage.structuredContent).receipt;
+    const contactDone = await call("wait_for_task", { receipt: contactReceipt, seconds: 10 }, sender);
+    pass(
+      "A page with a public contact address arrives after a refusal, with the same requestId",
+      z.object({ state: z.string() }).parse(contactDone.structuredContent).state === "completed" &&
+        options.mailbox.getDelivery(contactReceipt)?.delivery.attachments[0]?.name === "page@2x.html",
+    );
     const notification = await fetch(url, {
       method: "POST",
       headers: {

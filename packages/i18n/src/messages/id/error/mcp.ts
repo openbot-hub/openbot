@@ -18,6 +18,10 @@ export const messages = {
     "Panggilan tidak dijalankan karena server lain tidak lagi tertaut dengan server ini. Seseorang dapat mengaktifkan kembali tautan di “Tautan server”.",
   "error.mcp.linkDataTooLarge":
     "Permintaan atau jawabannya terlalu besar untuk tautan server. Kirim atau baca lebih sedikit data dalam satu panggilan. Jika panggilan membuat perubahan, periksa hasilnya terlebih dahulu.",
+  "error.mcp.secretInFile":
+    "Tidak ada yang dikirim. File “{name}” tampaknya berisi kata sandi, kunci akses, atau alamat web dengan data masuk. Hapus itu dari file, lalu kirim lagi. Kode seperti “--token-color” juga bisa terlihat seperti kata sandi.",
+  "error.mcp.savedSecretInFile":
+    "Tidak ada yang dikirim. File “{name}” berisi nilai yang disimpan sebagai rahasia oleh server OpenBot penerima. Hapus nilai itu dari file, lalu kirim lagi.",
   "error.mcp.redirectByName": "Alamat ini tidak dapat dijangkau melalui namanya.",
   "error.mcp.redirectNotSignIn": "Alamat ini bukan bagian dari proses masuk.",
   "error.mcp.redirectRefused": "Proses masuk ditolak. Kembali ke OpenBot dan coba lagi.",

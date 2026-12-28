@@ -12,6 +12,7 @@ import {
   registerSecretValue,
   replaceSecretValueGroup,
   resolveLogLevel,
+  sentFileSecret,
   toLogValue,
 } from "./index";
 
@@ -693,6 +694,75 @@ describe("containsSecretBesidesSavedValues", () => {
     expect(containsSecretBesidesSavedValues(`${prose} key sk-ant-abcdefgh1234`)).toBe(true);
     expect(containsSecret(prose)).toBe(true);
     replaceSecretValueGroup("test-publish", []);
+  });
+});
+
+describe("sentFileSecret", () => {
+  it("permits an email address in a sent file and still masks it in logs", () => {
+    for (const text of ['<a href="mailto:hello@example.com">Mail</a>', '<img src="logo@2x.png">', "a@example.com"]) {
+      expect(sentFileSecret(text)).toBeNull();
+      expect(redactText(text)).toContain("[redacted-email]");
+      expect(containsSecret(text)).toBe(true);
+    }
+    for (const text of [
+      "https://cdn.example.com/npm/tool@1.2.3/index.min.js https://example.com/@team",
+      "https://cdn.example.com/icons/logo@2x.png http://localhost:3000/logo@2x.png",
+      '{"url":"https://example.com","email":"hello@example.com"}',
+      '{"url":"https:\\/\\/example.com\\/logo@2x.png"}',
+      "{url:'https://example.com:8443',email:'hello@example.com'}",
+      "site,mail\nhttps://example.com,hello@example.com",
+      "Email:hello@example.com",
+      "<p>Contact:info@example.com</p><p>Mail:hello@example.com</p><p>Support:help@example.com</p>",
+      "BEGIN:VCARD\nEMAIL;TYPE=INTERNET:hello@example.com\nEND:VCARD",
+      "item1.EMAIL;TYPE=INTERNET:hello@example.com",
+      "Contact:mailto:security@example.com",
+      "ORGANIZER;CN=Launch:mailto:events@example.com",
+      '{"title":"Launch"}\n',
+    ])
+      expect(sentFileSecret(text)).toBeNull();
+  });
+
+  it("finds a key format, a labeled password and a user name or token before a host", () => {
+    for (const secret of [
+      "sk-ant-abcdefgh12345678",
+      "password=hunter2-real",
+      '{"apiKey":"abcdef123456"}',
+      "https://owner:hunter2-real@example.com/a",
+      "-----BEGIN PRIVATE KEY-----\nQUJDREVGR0hJSktMTU5PUA==\n-----END PRIVATE KEY-----",
+    ]) {
+      expect(sentFileSecret(`hello@example.com ${secret} `)).toBe("credential");
+      expect(redactText(`${secret} `)).not.toContain(secret);
+      expect(redactSecrets(`${secret} `)).not.toContain(secret);
+    }
+  });
+
+  it("finds each password or token before a domain name that only the email rule caught", () => {
+    for (const text of [
+      "url = https://0123456789abcdef0123@github.com/acme/app",
+      '{"url":"https:\\/\\/0123456789abcdef0123@github.com\\/acme"}',
+      '{"url":"https:\\u002F\\u002Fo:hunter2real@github.com"}',
+      `https://aws:${"a1B2".repeat(300)}@example-1.d.codeartifact.us-east-1.amazonaws.com/pypi`,
+      `https://${"a1B2".repeat(90)}@github.com/a`,
+      "postgres://app:pa#ss1234@db.example.com/x",
+      "postgres://app:pa/ss1234@db.example.com/x",
+      "postgres://app:it's1234@db.example.com/x",
+      "owner:hunter2real@db.example.com",
+      "//owner:hunter2real@example.com",
+      "https://mail:hunter2real@example.com",
+      "Contact:info@example.com owner:hunter2real@db.example.com",
+    ])
+      expect(sentFileSecret(text)).toBe("credential");
+  });
+
+  it("finds a saved secret and keeps it masked in logs and exports", () => {
+    replaceSecretValueGroup("test-sent-file", [{ values: ["saved-file-value-41803"] }]);
+    const text = "hello@example.com saved-file-value-41803";
+    expect(sentFileSecret(text)).toBe("savedValue");
+    expect(sentFileSecret(`${text} password=hunter2-real`)).toBe("credential");
+    expect(sentFileSecret(text)).toBe("savedValue");
+    expect(redactText(text)).not.toContain("saved-file-value-41803");
+    expect(redactSecrets(text)).not.toContain("saved-file-value-41803");
+    replaceSecretValueGroup("test-sent-file", []);
   });
 });
 

@@ -13,6 +13,10 @@ export const messages = {
     "상대 서버가 더 이상 이 서버와 연결되어 있지 않아 호출이 실행되지 않았습니다. ‘Server links’에서 연결을 다시 켤 수 있습니다.",
   "error.mcp.linkDataTooLarge":
     "요청 또는 응답이 서버 연결에서 처리하기에 너무 큽니다. 한 번의 호출에서 보내거나 읽는 데이터를 줄이세요. 변경하는 호출이라면 먼저 결과를 확인하세요.",
+  "error.mcp.secretInFile":
+    '아무것도 전송되지 않았습니다. "{name}" 파일에 비밀번호, 액세스 키 또는 로그인 정보가 있는 웹 주소가 포함된 것 같습니다. 파일에서 제거한 후 다시 보내세요. "--token-color" 같은 코드도 비밀번호처럼 보일 수 있습니다.',
+  "error.mcp.savedSecretInFile":
+    '아무것도 전송되지 않았습니다. "{name}" 파일에 받는 OpenBot 서버가 시크릿으로 보관하는 값이 포함되어 있습니다. 파일에서 제거한 후 다시 보내세요.',
   "error.mcp.redirectByName": "이 주소는 이름으로 접근할 수 없어요.",
   "error.mcp.redirectNotSignIn": "이 주소는 로그인 과정에 속하지 않아요.",
   "error.mcp.redirectRefused": "로그인이 거부되었어요. OpenBot으로 돌아가 다시 시도해 주세요.",

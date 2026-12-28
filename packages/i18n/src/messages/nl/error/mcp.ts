@@ -14,6 +14,10 @@ export const messages = {
     "De aanroep is niet uitgevoerd, omdat de andere server niet meer met deze server is gekoppeld. Een persoon kan de koppeling weer inschakelen bij ‘Server links’.",
   "error.mcp.linkDataTooLarge":
     "Het verzoek of het antwoord is te groot voor een serverkoppeling. Verstuur of lees minder gegevens per aanroep. Als de aanroep iets wijzigt, controleer dan eerst het resultaat.",
+  "error.mcp.secretInFile":
+    "Er is niets verstuurd. Het bestand ‘{name}’ lijkt een wachtwoord, een toegangssleutel of een webadres met inloggegevens te bevatten. Verwijder dit uit het bestand en verstuur het opnieuw. Code zoals ‘--token-color’ kan ook op een wachtwoord lijken.",
+  "error.mcp.savedSecretInFile":
+    "Er is niets verstuurd. Het bestand ‘{name}’ bevat een waarde die de ontvangende OpenBot-server als geheim bewaart. Verwijder die uit het bestand en verstuur het opnieuw.",
   "error.mcp.redirectByName": "Dit adres is niet bereikbaar via een naam.",
   "error.mcp.redirectNotSignIn": "Dit adres hoort niet bij een inlog.",
   "error.mcp.redirectRefused": "Het inloggen is geweigerd. Ga terug naar OpenBot en probeer het opnieuw.",

@@ -4,7 +4,8 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AgentSummary, AttachmentSummary, McpServerConfig, QueueDelivery } from "@openbot/contracts/ipc";
 import type { McpLinkIssue } from "@openbot/contracts/openbot-mcp";
-import { containsSecret, createOpenBotLogger, redactText, toLogValue } from "@openbot/logging";
+import { sourceText } from "@openbot/i18n/source";
+import { containsSecret, createOpenBotLogger, redactText, sentFileSecret, toLogValue } from "@openbot/logging";
 import { userErrorMessage } from "@openbot/user-errors";
 import { Cause, Effect, Result } from "effect";
 import { z } from "zod";
@@ -125,6 +126,18 @@ function result(value: NonNullable<CallToolResult["structuredContent"]>): CallTo
 
 function refused(code: string, ...details: string[]): CallToolResult {
   return { isError: true, content: [code, ...details].map((text) => ({ type: "text", text })) };
+}
+
+function sensitiveFileReason(files: readonly { name: string; bytes: Buffer }[]): string | null {
+  for (const { name, bytes } of files) {
+    const inName = sentFileSecret(name);
+    const found = inName ?? sentFileSecret(bytes.toString("utf8"));
+    if (found)
+      return sourceText(found === "savedValue" ? "error.mcp.savedSecretInFile" : "error.mcp.secretInFile", {
+        name: inName ? redactText(name) : name,
+      });
+  }
+  return null;
 }
 
 export function openBotMcpToolServer(
@@ -284,8 +297,8 @@ export function openBotMcpToolServer(
       const attachments =
         request.files?.map(({ name, mimeType, data }) => ({ name, mimeType, bytes: Buffer.from(data, "base64") })) ??
         [];
-      if (attachments.some((item) => containsSecret(item.name) || containsSecret(item.bytes.toString("utf8"))))
-        return refused("sensitive_attachment");
+      const sensitive = sensitiveFileReason(attachments);
+      if (sensitive !== null) return refused("sensitive_attachment", sensitive);
       const drafts = yield* mailbox.prepareImportedAttachments([], attachments);
       const input = { agentId: target, text, clientMessageId, attachmentDraftIds: drafts.map((draft) => draft.id) };
       const delegated = existing

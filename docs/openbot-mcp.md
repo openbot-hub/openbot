@@ -181,6 +181,10 @@ or Team API token is needed. This version uses the SDK's handshake protocol thro
 
 With file access, add `files` to a task message. Each object has `name`, `mimeType` and base64
 `data`. Use plain text, CSV, PDF, PNG, JPEG or WebP. The entire request must fit in 512 KiB.
+The receiving server refuses the request with `sensitive_attachment` when a file name or its content
+seems to contain a saved secret, a key, a labeled password or a web address with sign-in details. A
+second text item in the answer names the file and gives the reason. Nothing is sent, so you can use the
+same `requestId` for the corrected file. An email address in a sent file is permitted.
 Named tools use `ask_<name>_<hash>` and accept the same message fields as `start_task` without
 `agentId`. Use `tools/list` to discover the exact schemas.
 

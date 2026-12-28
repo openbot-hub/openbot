@@ -13,6 +13,10 @@ export const messages = {
     "调用未执行，因为另一台服务器已不再与此服务器关联。可以在“Server links”中重新开启关联。",
   "error.mcp.linkDataTooLarge":
     "请求或其回复过大，超出服务器关联的限制。请在一次调用中发送或读取更少的数据。如果该调用会进行更改，请先检查结果。",
+  "error.mcp.secretInFile":
+    "未发送任何内容。文件“{name}”似乎包含密码、访问密钥或带有登录信息的网址。请将其从文件中删除，然后重新发送。类似“--token-color”的代码也可能被视为密码。",
+  "error.mcp.savedSecretInFile":
+    "未发送任何内容。文件“{name}”包含接收方 OpenBot 服务器作为密钥保存的值。请将其从文件中删除，然后重新发送。",
   "error.mcp.redirectByName": "无法通过名称访问此地址。",
   "error.mcp.redirectNotSignIn": "此地址不属于任何登录流程。",
   "error.mcp.redirectRefused": "登录被拒绝。请回到 OpenBot 后重试。",

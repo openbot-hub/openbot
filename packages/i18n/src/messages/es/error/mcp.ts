@@ -15,6 +15,10 @@ export const messages = {
     "La llamada no se ejecutó porque el otro servidor ya no está enlazado con este servidor. Una persona puede volver a activar el enlace en «Server links».",
   "error.mcp.linkDataTooLarge":
     "La solicitud o su respuesta es demasiado grande para un enlace entre servidores. Envía o lee menos datos en cada llamada. Si la llamada hace un cambio, comprueba primero el resultado.",
+  "error.mcp.secretInFile":
+    "No se envió nada. Parece que el archivo «{name}» contiene una contraseña, una clave de acceso o una dirección web con datos de inicio de sesión. Quítalo del archivo y vuelve a enviarlo. El código como «--token-color» también puede parecer una contraseña.",
+  "error.mcp.savedSecretInFile":
+    "No se envió nada. El archivo «{name}» contiene un valor que el servidor de OpenBot que lo recibe guarda como secreto. Quítalo del archivo y vuelve a enviarlo.",
   "error.mcp.redirectByName": "No se puede acceder a esta dirección por nombre.",
   "error.mcp.redirectNotSignIn": "Esta dirección no forma parte de un inicio de sesión.",
   "error.mcp.redirectRefused": "Se rechazó el inicio de sesión. Vuelve a OpenBot e inténtalo de nuevo.",

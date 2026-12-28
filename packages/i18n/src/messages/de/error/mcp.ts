@@ -15,6 +15,10 @@ export const messages = {
     "Der Aufruf wurde nicht ausgeführt, weil der andere Server nicht mehr mit diesem Server verknüpft ist. Eine Person kann die Verknüpfung unter „Server links“ wieder einschalten.",
   "error.mcp.linkDataTooLarge":
     "Die Anfrage oder ihre Antwort ist zu groß für eine Serververknüpfung. Sende oder lies weniger Daten pro Aufruf. Wenn der Aufruf etwas ändert, prüfe zuerst das Ergebnis.",
+  "error.mcp.secretInFile":
+    "Es wurde nichts gesendet. Die Datei „{name}“ enthält anscheinend ein Passwort, einen Zugangsschlüssel oder eine Webadresse mit Anmeldedaten. Entferne das aus der Datei und sende sie erneut. Auch Code wie „--token-color“ kann wie ein Passwort aussehen.",
+  "error.mcp.savedSecretInFile":
+    "Es wurde nichts gesendet. Die Datei „{name}“ enthält einen Wert, den der empfangende OpenBot-Server als Geheimnis speichert. Entferne ihn aus der Datei und sende sie erneut.",
   "error.mcp.redirectByName": "Diese Adresse ist nicht über ihren Namen erreichbar.",
   "error.mcp.redirectNotSignIn": "Diese Adresse gehört nicht zu einer Anmeldung.",
   "error.mcp.redirectRefused": "Die Anmeldung wurde abgelehnt. Kehre zu OpenBot zurück und versuche es erneut.",

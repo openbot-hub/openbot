@@ -14,6 +14,10 @@ export const messages = {
     "La chiamata non è stata eseguita perché l’altro server non è più collegato a questo server. Una persona può riattivare il collegamento in “Server links”.",
   "error.mcp.linkDataTooLarge":
     "La richiesta o la sua risposta è troppo grande per un collegamento tra server. Invia o leggi meno dati per ogni chiamata. Se la chiamata apporta una modifica, controlla prima il risultato.",
+  "error.mcp.secretInFile":
+    "Non è stato inviato nulla. Il file «{name}» sembra contenere una password, una chiave di accesso o un indirizzo web con dati di accesso. Rimuovi questo contenuto dal file, poi invia di nuovo. Anche codice come «--token-color» può sembrare una password.",
+  "error.mcp.savedSecretInFile":
+    "Non è stato inviato nulla. Il file «{name}» contiene un valore che il server OpenBot di destinazione conserva come segreto. Rimuovilo dal file, poi invia di nuovo.",
   "error.mcp.redirectByName": "Questo indirizzo non è raggiungibile tramite nome.",
   "error.mcp.redirectNotSignIn": "Questo indirizzo non rientra in un accesso.",
   "error.mcp.redirectRefused": "L’accesso è stato rifiutato. Torna a OpenBot e riprova.",
