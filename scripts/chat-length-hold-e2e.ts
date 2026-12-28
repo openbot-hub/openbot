@@ -110,6 +110,7 @@ function record(page: Page, anchor: string, area = CHAT_AREA): Promise<void> {
         const row = scroll.querySelector<HTMLElement>(`[data-chat-search-message="${anchorId}"], #${anchorId}`);
         const tail =
           scroll.querySelector<HTMLElement>(".agent-activity-slot") ??
+          scroll.querySelector<HTMLElement>(".agent-thread-body") ??
           scroll.querySelector<HTMLElement>(".virtual-chat-list-static");
         samples.push({
           top: row ? Math.round(row.getBoundingClientRect().top) : null,
@@ -507,6 +508,7 @@ async function checkLateRecord(
 
 const roomNow = () => {
   const tail =
+    document.querySelector<HTMLElement>(".agent-thread-scroll > .agent-thread-body") ??
     document.querySelector<HTMLElement>(".agent-thread-scroll .virtual-chat-list-static") ??
     document.querySelector<HTMLElement>(".agent-activity-slot");
   return Number.parseInt(tail?.style.marginBottom ?? "", 10) || 0;

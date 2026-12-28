@@ -442,6 +442,7 @@ export function createRemoteApiApp(
     if (forward.kind === "forwarded") return isThisHome(forward.home) ? "keep" : "refuse";
     return entry.isEntry ? "keep" : "unavailable";
   };
+  const signalSockets = new Map<string, SignalSocket>();
   const app = new Elysia({
     websocket: {
       idleTimeout: 120,
@@ -863,10 +864,12 @@ export function createRemoteApiApp(
     })
     .ws("/v1/signal", {
       open(ws) {
-        signal.connect(socketAdapter(ws, config.trustProxy));
+        const socket = socketAdapter(ws, config.trustProxy);
+        signalSockets.set(ws.id, socket);
+        signal.connect(socket);
       },
       async message(ws, message) {
-        const socket = socketAdapter(ws, config.trustProxy);
+        const socket = signalSockets.get(ws.id) ?? socketAdapter(ws, config.trustProxy);
         const input =
           typeof message === "string" ? message : message instanceof Uint8Array ? message : JSON.stringify(message);
         await runtime.runPromise(signal.receive(socket, input));
@@ -875,7 +878,9 @@ export function createRemoteApiApp(
         signal.heard(pongSocketId(ws.data));
       },
       async close(ws) {
-        await runtime.runPromise(signal.disconnect(socketAdapter(ws, config.trustProxy)));
+        const socket = signalSockets.get(ws.id) ?? socketAdapter(ws, config.trustProxy);
+        signalSockets.delete(ws.id);
+        await runtime.runPromise(signal.disconnect(socket));
       },
       error({ error }) {
         console.error("Remote signal WebSocket failed.", error instanceof Error ? error.message : "Unknown error");

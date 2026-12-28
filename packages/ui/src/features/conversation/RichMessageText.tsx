@@ -60,6 +60,8 @@ const UNAVAILABLE_TAG_LABELS = {
 
 type UnavailableTagKind = Exclude<ChatTagKind, "quote" | "tab" | "thread">;
 
+const EMPTY_TAIL_OFFSETS: (number | undefined)[] = [];
+
 export function RichMessageText(props: RichMessageTextProps) {
   const { t } = useText();
   const citationList = createMemo(() => props.citations);
@@ -82,12 +84,15 @@ export function RichMessageText(props: RichMessageTextProps) {
   });
   const trail = useStreamingReveal();
   const tailAfter = createMemo(
-    () =>
-      streamingTailOffsets(
+    () => {
+      const after = props.streamingTailAfter;
+      if (after === undefined) return EMPTY_TAIL_OFFSETS;
+      return streamingTailOffsets(
         parts().map((part) => (plainTextPart(part) ? part.text.length : Number.POSITIVE_INFINITY)),
-        props.streamingTailAfter,
+        after,
         streamingTrailReach(trail?.() ?? []),
-      ),
+      );
+    },
     { equals: sameStreamingTailOffsets },
   );
   const citations = createMemo(() => (props.citations ?? []).filter((citation) => safeBrowserUrl(citation.url)));

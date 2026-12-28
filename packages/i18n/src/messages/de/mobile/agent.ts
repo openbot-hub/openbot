@@ -464,6 +464,15 @@ export const messages = {
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
     "Stoppt ein Nutzungslimit {name} nach Beginn der Arbeit, setzt {name} dieselbe Arbeit mit dem ersten verfügbaren Modell der Reihenfolge fort. Wenn das Limit endet oder 10 Minuten nach einem Anbieterfehler, kehrt {name} zu {model} zurück.",
+  "mobile.agent.backupModels.copy": "Auf Agenten mit {model} kopieren",
+  "mobile.agent.backupModels.copyTitle": { one: "Auf {count} Agent kopieren?", other: "Auf {count} Agenten kopieren?" },
+  "mobile.agent.backupModels.copyDescription":
+    "Die Ersatzmodelle dieser Agenten werden durch die Liste von {name} ersetzt. Ihr eigenes Modell ändert sich nicht.",
+  "mobile.agent.backupModels.copyConfirm": "Liste kopieren",
+  "mobile.agent.backupModels.copyReading": "Agenten werden geprüft…",
+  "mobile.agent.backupModels.copyNone": "Kein anderer Agent mit {model} braucht diese Liste.",
+  "mobile.agent.backupModels.copyUnread": "{names} konnte nicht geprüft werden.",
+  "mobile.agent.backupModels.copyFailed": "Kopieren nicht möglich für {names}: {reason}",
   "mobile.agent.busyMessage.label": "Während der Arbeit",
   "mobile.agent.busyMessage.footer":
     "Was mit einer Nachricht von dir oder einem anderen Agenten passiert, die ankommt, während der Agent arbeitet. Warteschlange behält sie, bis der Durchlauf endet. Steuern gibt sie dem Agenten während des Durchlaufs. Während der Agent an einer Anfrage eines anderen Agenten arbeitet, wartet deine Nachricht in der Warteschlange.",

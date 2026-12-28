@@ -447,6 +447,15 @@ export const messages = {
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
     "작업을 시작한 뒤 사용 한도로 {name}이(가) 멈추면, 순서에서 처음으로 사용 가능한 모델로 같은 작업을 이어가요. 한도가 끝나거나 제공자 오류 후 10분이 지나면 {model}(으)로 돌아가요.",
+  "mobile.agent.backupModels.copy": "{model} 에이전트에 복사",
+  "mobile.agent.backupModels.copyTitle": { other: "에이전트 {count}개에 복사할까요?" },
+  "mobile.agent.backupModels.copyDescription":
+    "이 에이전트들의 백업 모델을 {name}의 목록으로 바꿔요. 에이전트의 자체 모델은 바뀌지 않아요.",
+  "mobile.agent.backupModels.copyConfirm": "목록 복사",
+  "mobile.agent.backupModels.copyReading": "에이전트 확인 중…",
+  "mobile.agent.backupModels.copyNone": "{model}을(를) 쓰는 다른 에이전트 중 이 목록이 필요한 에이전트가 없어요.",
+  "mobile.agent.backupModels.copyUnread": "{names}을(를) 확인하지 못했어요.",
+  "mobile.agent.backupModels.copyFailed": "{names}에 복사하지 못했어요: {reason}",
   "mobile.agent.busyMessage.label": "작업 중일 때",
   "mobile.agent.busyMessage.footer":
     "에이전트가 작업하는 중에 내가 보내거나 다른 에이전트가 보낸 메시지가 도착할 때의 동작이에요. 대기열은 턴이 끝날 때까지 메시지를 보관해요. 방향 지시는 턴이 진행되는 동안 에이전트에게 메시지를 전달해요. 에이전트가 다른 에이전트의 요청을 처리하는 동안에는 내 메시지가 대기열에서 기다려요.",

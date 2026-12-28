@@ -130,6 +130,20 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "Если лимит использования остановит {name} после начала работы, {name} продолжит ту же работу на первой доступной модели из списка. Когда лимит закончится или через 10 минут после ошибки провайдера, {name} вернётся к {model}.",
+  "agentSettings.backupModels.copy": "Копировать агентам с {model}",
+  "agentSettings.backupModels.copyTitle": {
+    one: "Скопировать {count} агенту?",
+    few: "Скопировать {count} агентам?",
+    many: "Скопировать {count} агентам?",
+    other: "Скопировать {count} агента?",
+  },
+  "agentSettings.backupModels.copyDescription":
+    "Резервные модели этих агентов будут заменены списком {name}. Их собственная модель не изменится.",
+  "agentSettings.backupModels.copyConfirm": "Копировать список",
+  "agentSettings.backupModels.copyReading": "Проверка агентов…",
+  "agentSettings.backupModels.copyNone": "Другим агентам с {model} этот список не нужен.",
+  "agentSettings.backupModels.copyUnread": "Не удалось проверить: {names}.",
+  "agentSettings.backupModels.copyFailed": "Не удалось скопировать: {names}. {reason}",
   "agentSettings.groups.brain": "Мозг",
   "agentSettings.groups.knows": "Знает",
   "agentSettings.groups.does": "Делает",

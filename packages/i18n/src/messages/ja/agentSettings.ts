@@ -103,6 +103,15 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "作業の開始後に利用上限で {name} が止まると、{name} は順序の中で最初に使えるモデルで同じ作業を続けます。上限が解除されると、またはプロバイダーのエラーから 10 分後に {model} に戻ります。",
+  "agentSettings.backupModels.copy": "{model} のエージェントにコピー",
+  "agentSettings.backupModels.copyTitle": { other: "{count} 個のエージェントにコピーしますか？" },
+  "agentSettings.backupModels.copyDescription":
+    "これらのエージェントのバックアップモデルを {name} のリストに置き換えます。エージェント自身のモデルは変わりません。",
+  "agentSettings.backupModels.copyConfirm": "リストをコピー",
+  "agentSettings.backupModels.copyReading": "エージェントを確認中…",
+  "agentSettings.backupModels.copyNone": "{model} を使うほかのエージェントに、このリストは必要ありません。",
+  "agentSettings.backupModels.copyUnread": "{names} を確認できませんでした。",
+  "agentSettings.backupModels.copyFailed": "{names} にコピーできませんでした: {reason}",
   "agentSettings.groups.brain": "頭脳",
   "agentSettings.groups.knows": "知識",
   "agentSettings.groups.does": "実行",

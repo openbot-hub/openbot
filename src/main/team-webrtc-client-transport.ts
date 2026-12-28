@@ -2004,7 +2004,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
   ): void => {
     const active = this.#active.get(hostId);
     if (!active?.authentication?.started) return;
-    const authFrame = isString(data) && channel === "rpc" ? authenticationFrame(data) : null;
+    const authFrame = !active.connected && isString(data) && channel === "rpc" ? authenticationFrame(data) : null;
     if (!active.connected && authFrame?.type !== "auth-ready" && authFrame?.type !== "auth-confirmed") {
       if (channel === "events" && isString(data) && holdEarlyEvent(active, data)) return;
       this.#failProtocol(hostId, "The host sent data before end-to-end authentication.");

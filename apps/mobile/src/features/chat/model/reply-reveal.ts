@@ -28,8 +28,7 @@ const REPLY_FLUSH_TAIL_MS = 500;
 
 export function replyFlushes(words: readonly string[], from: number): boolean {
   let remaining = REPLY_FLUSH_TAIL_MS;
-  const start = from < 0 ? Math.max(0, words.length + from) : from;
-  for (let index = start; index < words.length; index += 1) {
+  for (let index = from; index < words.length; index += 1) {
     const word = words[index];
     if (word === undefined) continue;
     remaining -= replyWordDelay(word);
@@ -183,6 +182,11 @@ export function createReplyReveal(tokens: Token[]) {
 }
 
 const finishedReveals = new WeakMap<Token[], ReturnType<typeof createReplyReveal>>();
+const NO_WORDS: string[] = [];
+
+export function staticReplyReveal(tokens: Token[]): ReturnType<typeof createReplyReveal> {
+  return { words: NO_WORDS, at: () => tokens };
+}
 
 export function finishedReplyReveal(tokens: Token[]): ReturnType<typeof createReplyReveal> {
   let reveal = finishedReveals.get(tokens);

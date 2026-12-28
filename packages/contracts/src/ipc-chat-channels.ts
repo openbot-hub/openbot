@@ -242,6 +242,7 @@ export interface ChannelSummary extends Channel {
 
 export const CHANNEL_WAIT_AGENT_LIMIT = 16;
 export const CHANNEL_WAIT_FOLDER_NAME_LIMIT = 255;
+export const CHANNEL_WAIT_SERVICE_NAME_LIMIT = 128;
 
 export type ChannelTaskWait =
   | { taskId: string; agentId: string; reason: "agent-busy"; channelId: string; channelName: string }
@@ -255,7 +256,8 @@ export type ChannelTaskWait =
       holderAgentId?: string;
     }
   | { taskId: string; agentId: string; reason: "agent-working" }
-  | { taskId: string; agentId: string; reason: "queue-held"; hold?: ChannelQueueHold };
+  | { taskId: string; agentId: string; reason: "queue-held"; hold?: ChannelQueueHold }
+  | { taskId: string; agentId: string; reason: "service-silent"; service: string };
 
 export const CHANNEL_QUEUE_HOLDS = ["task-limit", "agent-restarting", "server-busy", "agent-busy", "one-turn"] as const;
 export type ChannelQueueHold = (typeof CHANNEL_QUEUE_HOLDS)[number];
@@ -612,6 +614,8 @@ export function decodeChannelPage(value: unknown): ChannelPage {
 function isChannelTaskWait(value: unknown): value is ChannelTaskWait {
   if (!isDynamicRecord(value) || !isIdentifier(value.taskId) || !isIdentifier(value.agentId)) return false;
   if (value.reason === "agent-working") return true;
+  if (value.reason === "service-silent")
+    return isBoundedString(value.service, CHANNEL_WAIT_SERVICE_NAME_LIMIT) && value.service.length > 0;
   if (value.reason === "queue-held") return value.hold === undefined || isOneOf(CHANNEL_QUEUE_HOLDS, value.hold);
   if (value.reason === "channel-full")
     return (

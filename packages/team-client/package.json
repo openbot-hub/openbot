@@ -63,6 +63,7 @@
     "./meet-transcript": "./src/meet-transcript.ts",
     "./conversation-visibility": "./src/conversation-visibility.ts",
     "./agent-message-text": "./src/agent-message-text.ts",
+    "./backup-model-copies": "./src/backup-model-copies.ts",
     "./base64": "./src/base64.ts",
     "./instance-transfer-copy": "./src/instance-transfer-copy.ts",
     "./dynamic-island-coordinator": "./src/dynamic-island-coordinator.ts",

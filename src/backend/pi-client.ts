@@ -7,6 +7,7 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { agentProviderName, type KeyOnlyProviderId } from "@openbot/contracts/agent-providers";
 import {
   CUSTOM_PROVIDER_REASONING_EFFORTS,
+  customProviderOfModel,
   decodedModelId,
   encodedModelId,
   type McpServerConfig,
@@ -398,7 +399,9 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const turn = this.#threads.get(threadId)?.turn;
     if (!turn || turn.id !== turnId || turn.finishing || turn.stopped || turn.stalled) return null;
     if (turn.openTools.size > 0 || turn.waitingOnUser > 0 || turn.compacting) return null;
-    return turnSilenceSince(turn.lastActivityAt, TURN_SILENCE_NOTICE_MS);
+    const model = getString(this.#threads.get(threadId)?.params, "model");
+    const service = customProviderOfModel(model, this.options.customEndpoints?.() ?? [])?.name;
+    return { ...turnSilenceSince(turn.lastActivityAt, TURN_SILENCE_NOTICE_MS), ...(service ? { service } : {}) };
   }
 
   get running(): boolean {
@@ -2283,9 +2286,10 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
 
   #safeParams(method: string, params: DynamicRecord): LogValue {
     const configs = this.options.mcpServers?.() ?? [];
-    const safe = withOwnIds(redactMcpRecord(params, this.#secretValues(configs)), params);
-    if (!isRecord(safe)) return safe;
     const delta = MODEL_TEXT_DELTAS.has(method) && isString(params.delta) ? params.delta : null;
+    const record = delta === null ? params : (({ delta: _delta, ...rest }) => rest)(params);
+    const safe = withOwnIds(redactMcpRecord(record, this.#secretValues(configs)), params);
+    if (!isRecord(safe)) return safe;
     if (delta === null && !isModelTextItem(params.item)) return safe;
     const mask = this.#modelTextMask(configs);
     return {

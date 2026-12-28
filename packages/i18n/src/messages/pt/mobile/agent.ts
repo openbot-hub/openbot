@@ -470,6 +470,19 @@ export const messages = {
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
     "Quando um limite de uso para {name} depois de começar a trabalhar, {name} continua o mesmo trabalho no primeiro modelo disponível da ordem. Volta para {model} quando o limite termina, ou 10 minutos após um erro do provedor.",
+  "mobile.agent.backupModels.copy": "Copiar para agentes com {model}",
+  "mobile.agent.backupModels.copyTitle": {
+    one: "Copiar para {count} agente?",
+    many: "Copiar para {count} agentes?",
+    other: "Copiar para {count} agentes?",
+  },
+  "mobile.agent.backupModels.copyDescription":
+    "Isto substitui os modelos de reserva destes agentes pela lista de {name}. O modelo próprio deles não muda.",
+  "mobile.agent.backupModels.copyConfirm": "Copiar lista",
+  "mobile.agent.backupModels.copyReading": "Verificando os agentes…",
+  "mobile.agent.backupModels.copyNone": "Nenhum outro agente com {model} precisa desta lista.",
+  "mobile.agent.backupModels.copyUnread": "Não foi possível verificar {names}.",
+  "mobile.agent.backupModels.copyFailed": "Não foi possível copiar para {names}: {reason}",
   "mobile.agent.busyMessage.label": "Durante o trabalho",
   "mobile.agent.busyMessage.footer":
     "O que acontece com uma mensagem sua ou de outro agente que chega enquanto o agente trabalha. Fila a guarda até o fim do turno. Orientar a entrega ao agente durante o turno. Enquanto o agente trabalha na solicitação de outro agente, sua mensagem espera na fila.",

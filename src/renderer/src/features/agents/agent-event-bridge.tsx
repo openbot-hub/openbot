@@ -95,6 +95,14 @@ import { agentsPort } from "./agents-port";
 import { showMcpStartFailureToast } from "./mcp-start-failure-toast";
 import { showModelSwitchErrorToast } from "./model-switch-error-toast";
 
+const DEFERRED_FLUSH_EVENTS: ReadonlySet<AgentEvent["type"]> = new Set([
+  "conversation-delta",
+  "agent-task-conversation-delta",
+  "turn-progress",
+  "agent-task-step",
+  "running-turn-steps",
+]);
+
 const agentBackdropPage = {
   title: (message: ConversationMessage) => message.text,
   bytes: async (attachment: AttachmentSummary) => {
@@ -816,6 +824,10 @@ export function AgentEventBridge() {
       rendererPerfCount(`agent.event ${event.type}`);
       if (event.type === "channels-changed") {
         void channels.changed(event.channelId);
+        return;
+      }
+      if (DEFERRED_FLUSH_EVENTS.has(event.type)) {
+        handleAgentEvent(event);
         return;
       }
       flush(() => handleAgentEvent(event));

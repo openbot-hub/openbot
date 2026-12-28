@@ -37,6 +37,7 @@ import {
   CHANNEL_SEEN_SUBTASKS_CAPABILITY,
   CHANNEL_TASK_WAITS_CAPABILITY,
   CHANNEL_TASK_WAITS_V3_CAPABILITY,
+  CHANNEL_TASK_WAITS_V4_CAPABILITY,
   TEAM_CHANNEL_ATTENTION_CAPABILITY,
   teamCapabilityHeaders,
 } from "@openbot/contracts/team-protocol/current";
@@ -1655,6 +1656,57 @@ try {
           assignments: [{ ...assignment, state: "completed" }],
         });
         await runCauseEffect(mailbox.cancel(agent.id, deliveryId));
+      }
+    },
+  );
+
+  await step(
+    "A running request whose model service is silent names the service, only with channel-task-waits-v4 (#43602)",
+    async () => {
+      const current = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10);
+      assert.ok(current.includes(CHANNEL_TASK_WAITS_V4_CAPABILITY), "A protocol 10 peer lacks it.");
+      const turnId = randomUUID();
+      const task = newTask("Write the launch post", { state: "running" });
+      const assignment = newAssignment(task, { turnId, state: "running" });
+      const released: TeamSideRouteOptions = {
+        channelAttention: true,
+        channelTaskWaits: true,
+        channelTaskWaitsV2: true,
+        channelTaskWaitsV3: true,
+        channelTaskStarts: true,
+      };
+      const options: TeamSideRouteOptions = { ...released, channelTaskWaitsV4: true };
+      const waitsOf = (body: unknown, codecOptions: TeamSideRouteOptions) =>
+        decodeChannelPage(codec.response(CHANNEL_ROUTES.read, 200, body, codecOptions)).waits ?? null;
+      const releasedNames = current.filter((item) => item !== CHANNEL_TASK_WAITS_V4_CAPABILITY);
+      const readAll = async () => ({
+        local: channels.page(channel.id).waits ?? null,
+        current: waitsOf(await readChannel(current, TEAM_PROTOCOL_V10), options),
+        released: waitsOf(await readChannel(releasedNames, TEAM_PROTOCOL_V10), released),
+        protocol9: waitsOf(await readChannel(V9_PEER_CAPABILITIES, TEAM_PROTOCOL_V9), released),
+      });
+      const hooks = channels.hooks;
+      const realService = hooks.silentService;
+      let service: string | null = null;
+      hooks.silentService = (id) => (id === turnId ? service : null);
+      try {
+        channels.store.update(channels.store.get(channel.id), { tasks: [task], assignments: [assignment] });
+        const working = await readAll();
+        service = "AtrNas01";
+        const silent = await readAll();
+        const wait = [{ taskId: task.id, agentId: agent.id, reason: "service-silent", service: "AtrNas01" }];
+        const nothing = { local: null, current: null, released: null, protocol9: null };
+        assert.deepEqual({ working, silent }, { working: nothing, silent: { ...nothing, local: wait, current: wait } });
+        const releasedRefuses = refuses({ ...channels.page(channel.id), waits: wait }, released);
+        assert.equal(releasedRefuses, true, "The released codec must never get this wait.");
+        return { working, silent, releasedRefuses };
+      } finally {
+        if (realService) hooks.silentService = realService;
+        else delete hooks.silentService;
+        channels.store.update(channels.store.get(channel.id), {
+          tasks: [{ ...task, state: "completed" }],
+          assignments: [{ ...assignment, state: "completed" }],
+        });
       }
     },
   );

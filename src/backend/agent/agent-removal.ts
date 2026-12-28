@@ -447,7 +447,7 @@ export class AgentRemoval {
           this.#logger.warn("Agent deletion failed.", { stage, ...code });
           if (stage === "agent-files-and-record" && process.platform !== "win32" && isPermissionRefusal(code.code))
             return new AgentRemovalFailed({
-              cause: new AgentFolderNotPermitted(sourceText("error.agent.deleteFolderNoPermission")),
+              cause: new AgentFolderNotPermitted(sourceText("error.agent.deleteFolderPartlyRefused")),
             });
           if (isDamagedDatabaseCode(code.errcode)) return failure;
           return new AgentRemovalFailed({ cause: new Error(sourceText("error.agent.deleteIncomplete")) });

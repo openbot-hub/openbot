@@ -2840,6 +2840,7 @@ const fakeAgents: TeamApiAgents = {
       ],
       readState: { unreadCount: 0, firstUnreadMessageId: null, throughMessageId: "quiet-report" },
     }),
+  readConversationHeaderFor: unused("readConversationHeaderFor"),
   readConversationMetadataFor: unused("readConversationMetadataFor"),
   readConversationPageFor: (agentId, memberId, anchor, limit, options, purpose) => {
     record("readConversationPageFor", agentId, memberId, anchor, limit, options, purpose);
@@ -6680,7 +6681,7 @@ try {
       ["error.agent.stopBeforeDelete", 409],
       ["error.agent.deletionBusy", 409],
       ["error.agent.deleteIncomplete", 500],
-      ["error.agent.deleteFolderNoPermission", 500],
+      ["error.agent.deleteFolderPartlyRefused", 500],
     ] as const) {
       deleteFailure = sourceText(key);
       const loggedBefore = logged.length;

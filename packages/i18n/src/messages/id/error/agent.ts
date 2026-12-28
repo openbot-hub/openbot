@@ -190,6 +190,8 @@ export const messages = {
     "Program lain masih menggunakan folder agen ini, misalnya program yang dimulai oleh agen. Tutup program itu atau mulai ulang komputer yang menjalankan agen ini, lalu hapus agen lagi.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot tidak memiliki izin untuk menghapus beberapa file di folder agen ini. Minta administrator komputer yang menjalankan agen ini untuk menghapus file tersebut, lalu hapus agen lagi.",
+  "error.agent.deleteFolderPartlyRefused":
+    "OpenBot tidak memiliki izin untuk menghapus beberapa file di folder agen ini. Agen tidak dihapus, tetapi beberapa filenya mungkin sudah terhapus. Minta administrator komputer yang menjalankan agen ini untuk menghapus sisanya, lalu hapus agen lagi.",
   "error.agent.deletedFolderHeld":
     "Program lain masih menggunakan folder agen yang sudah dihapus. Tutup program itu, lalu OpenBot akan menghapus foldernya secara otomatis.",
   "error.agent.deletedFolderRefused":

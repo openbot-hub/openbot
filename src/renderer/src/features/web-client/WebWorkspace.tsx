@@ -1626,6 +1626,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       updateAgentAdminSettings: (input, serverId) =>
         runTeamRequest(updateAgentAdminSettings(hostRequest(serverId), input)),
     }),
+    (reload, serverId) => providerAdmin.readAccounts(reload, serverId),
   );
   const conversationAgent = createMemo(() => {
     const selected = workspace.selected();
@@ -5807,6 +5808,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   mediaApproval={mediaApproval}
                   agentAutoApproves={remoteAgentAdmin.autoApproves()}
                   remoteBackupModelsLoaded={remoteAgentAdmin.backupModels() !== undefined}
+                  backupModelCalls={remoteAgentAdmin.backupModelCalls()}
                   remotePlanCardLoaded={remoteAgentAdmin.quickAcknowledgement() !== undefined}
                   remoteAutoContinueLoaded={remoteAgentAdmin.autoContinue() !== undefined}
                   remoteBuiltinMemoryLoaded={remoteAgentAdmin.memory() !== undefined}

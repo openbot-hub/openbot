@@ -584,6 +584,14 @@ export class MailboxStore {
   #keptOpenDeliveries: OpenDeliveryIndex | undefined;
   #idempotencyRevision = 0;
   #keptTurnIds: { mark: IdempotencyMark; turnIds: Map<string, string | undefined> } | undefined;
+  #reactionsRevision = 0;
+  #keptReactionsByAgent:
+    | {
+        source: readonly StoredReaction[];
+        revision: number;
+        byAgent: Map<string, Map<string, ConversationReaction[]>>;
+      }
+    | undefined;
   #initialized = false;
   readonly #changes = {
     messageIds: new Set<string>(),
@@ -2887,30 +2895,47 @@ export class MailboxStore {
     actor: ConversationReactionActor = { kind: "user" },
   ): MessageReaction | null {
     return (
-      this.#state.reactions.find(
-        (reaction) =>
-          reaction.agentId === agentId &&
-          reaction.messageId === messageId &&
-          reactionActorsEqual(reaction.actor, actor),
-      )?.emoji ?? null
+      this.#reactionsByAgent()
+        .get(agentId)
+        ?.get(messageId)
+        ?.find((reaction) => reactionActorsEqual(reaction.actor, actor))?.emoji ?? null
     );
   }
 
   hasConversationActivity(agentId: string): boolean {
     if (this.#conversationEntries(this.#conversationIndex().structure, agentId).length > 0) return true;
-    return this.#state.reactions.some((reaction) => reaction.agentId === agentId);
+    return this.#reactionsByAgent().has(agentId);
   }
 
-  reactionsFor(agentId: string): Map<string, ConversationReaction[]> {
-    const result = new Map<string, ConversationReaction[]>();
-    for (const reaction of this.#state.reactions) {
-      if (reaction.agentId !== agentId) continue;
-      const reactions = result.get(reaction.messageId) ?? [];
-      reactions.push({ emoji: reaction.emoji, actor: reaction.actor });
-      result.set(reaction.messageId, reactions);
+  reactionsFor(agentId: string): ReadonlyMap<string, readonly ConversationReaction[]> {
+    return this.#reactionsByAgent().get(agentId) ?? EMPTY_REACTIONS_BY_MESSAGE;
+  }
+
+  #reactionsByAgent(): ReadonlyMap<string, ReadonlyMap<string, readonly ConversationReaction[]>> {
+    const kept = this.#keptReactionsByAgent;
+    if (kept && kept.source === this.#state.reactions && kept.revision === this.#reactionsRevision) {
+      return kept.byAgent;
     }
-    for (const reactions of result.values()) reactions.sort(compareReactionActors);
-    return result;
+    const byAgent = new Map<string, Map<string, ConversationReaction[]>>();
+    for (const reaction of this.#state.reactions) {
+      let agentMap = byAgent.get(reaction.agentId);
+      if (!agentMap) {
+        agentMap = new Map();
+        byAgent.set(reaction.agentId, agentMap);
+      }
+      const reactions = agentMap.get(reaction.messageId) ?? [];
+      reactions.push({ emoji: reaction.emoji, actor: reaction.actor });
+      agentMap.set(reaction.messageId, reactions);
+    }
+    for (const agentMap of byAgent.values()) {
+      for (const reactions of agentMap.values()) reactions.sort(compareReactionActors);
+    }
+    this.#keptReactionsByAgent = {
+      source: this.#state.reactions,
+      revision: this.#reactionsRevision,
+      byAgent,
+    };
+    return byAgent;
   }
 
   setReaction = Effect.fn("MailboxStore.setReaction")(function* (
@@ -2948,6 +2973,7 @@ export class MailboxStore {
           updatedAt: new Date().toISOString(),
         });
       }
+      this.#reactionsRevision += 1;
       const reactionKey = mailboxReactionRowKey(agentId, messageId, actor);
       this.#changes.reactionKeys.add(reactionKey);
       try {
@@ -6841,6 +6867,8 @@ function isStoredReactionActor(value: unknown): value is ConversationReactionAct
     (value.kind === "user" || (value.kind === "agent" && isString(value.agentId) && value.agentId.length > 0))
   );
 }
+
+const EMPTY_REACTIONS_BY_MESSAGE: ReadonlyMap<string, readonly ConversationReaction[]> = new Map();
 
 function reactionActorsEqual(left: ConversationReactionActor, right: ConversationReactionActor): boolean {
   return (

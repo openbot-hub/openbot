@@ -1222,13 +1222,17 @@ export class TurnLifecycle {
     for (const [turnId, running] of this.#runningTurns) {
       const { agentId, threadId } = running;
       if (running.openRetry || running.openMcpTools.size > 0 || this.#silentRetries.has(turnId)) continue;
-      if (this.#conversation.publicThreadId(agentId, threadId) !== this.#store.get(agentId)?.threadId) continue;
+      const publicThreadId = this.#conversation.publicThreadId(agentId, threadId);
+      const channelId = this.#conversation.channelForThread(publicThreadId);
+      if (channelId === null && publicThreadId !== this.#store.get(agentId)?.threadId) continue;
       if (this.#attention.hasAttentionForTurn(threadId, turnId) || this.#subagentsWork(agentId, turnId)) continue;
       const silence = running.client.turnSilence?.(threadId, turnId);
       if (!silence) continue;
       candidates.push({
         agentId,
         turnId,
+        channelId,
+        service: silence.service ?? agentProviderName(running.client.provider),
         since: Math.max(silence.since, running.lastEventAt),
         noticeAfterMs: silence.noticeAfterMs,
         retry:
@@ -3663,7 +3667,7 @@ export class TurnLifecycle {
     this.#clearRetryWait(agentId, threadId, turnId);
     const snapshot = this.#conversation.ensureSnapshot(agentId, publicThreadId);
     const held = this.#heldQuietAnswers.get(turnId)?.get(itemId)?.message;
-    let message = held ?? snapshot.messages.find((candidate) => candidate.id === itemId);
+    let message = held ?? snapshot.messages.findLast((candidate) => candidate.id === itemId);
     const fresh = message === undefined;
     if (!message) {
       message = newAssistantMessage(itemId, turnId);

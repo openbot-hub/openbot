@@ -456,6 +456,18 @@ export const messages = {
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
     "Als een gebruikslimiet {name} stopt nadat het werk is begonnen, gaat {name} met hetzelfde werk verder op het eerste beschikbare model in de volgorde. Het gaat terug naar {model} als de limiet afloopt, of 10 minuten na een fout van de aanbieder.",
+  "mobile.agent.backupModels.copy": "Kopiëren naar agents met {model}",
+  "mobile.agent.backupModels.copyTitle": {
+    one: "Naar {count} agent kopiëren?",
+    other: "Naar {count} agents kopiëren?",
+  },
+  "mobile.agent.backupModels.copyDescription":
+    "Dit vervangt de reservemodellen van deze agents door de lijst van {name}. Hun eigen model verandert niet.",
+  "mobile.agent.backupModels.copyConfirm": "Lijst kopiëren",
+  "mobile.agent.backupModels.copyReading": "Agents controleren…",
+  "mobile.agent.backupModels.copyNone": "Geen andere agent met {model} heeft deze lijst nodig.",
+  "mobile.agent.backupModels.copyUnread": "Kan {names} niet controleren.",
+  "mobile.agent.backupModels.copyFailed": "Kan niet kopiëren naar {names}: {reason}",
   "mobile.agent.busyMessage.label": "Tijdens werk",
   "mobile.agent.busyMessage.footer":
     "Wat een bericht van jou of een andere agent doet als het binnenkomt terwijl de agent werkt. Wachtrij bewaart het tot de beurt eindigt. Bijsturen geeft het tijdens de beurt aan de agent. Terwijl de agent aan een verzoek van een andere agent werkt, wacht je bericht in de wachtrij.",

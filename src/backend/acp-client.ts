@@ -1669,7 +1669,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (this.#flavor.promptOpenForBackgroundTasks && this.#flavor.silentTurnLimitMs === undefined) return null;
     const agentLimit =
       this.options.turnStallMs ?? this.#flavor.silentTurnLimitMs ?? this.#flavor.turnStallMs ?? ACP_TURN_STALL_MS;
-    return turnSilenceSince(turn.lastActivityAt + (turn.retryWaitMs ?? 0), this.#modelStallMs(thread, agentLimit));
+    return {
+      ...turnSilenceSince(turn.lastActivityAt + (turn.retryWaitMs ?? 0), this.#modelStallMs(thread, agentLimit)),
+      service: this.#providerName(thread),
+    };
   }
 
   callRelayedMcpTool(

@@ -52,6 +52,14 @@ export const messages = {
   "error.import.fullPathSkillsSkipped": {
     other: "{name}: 폴더 이름이 컴퓨터의 전체 경로라서 스킬 {count}개는 제외돼요.",
   },
+  "error.import.agentsWithoutItems": {
+    other:
+      "내보내기에 스킬과 루틴이 없는 에이전트가 {count}개 있어요 ({names}). 원래 있었다면 다시 내보낸 후 그 파일을 대신 가져와 주세요. 가져올 때마다 에이전트 사본이 새로 추가돼요.",
+  },
+  "error.import.unlistedSkillsSkipped": {
+    other:
+      "내보내기 목록에 없어서 스킬 {count}개는 제외돼요 (에이전트: {names}). 추가하려면 다시 내보낸 후 그 파일을 대신 가져와 주세요.",
+  },
   "error.import.onlyFullPaths":
     "내보내기의 모든 파일 이름이 컴퓨터의 전체 경로라서 아무것도 가져올 수 없어요. OpenBot 내보내기 에이전트로 다시 내보내 주세요.",
   "error.import.transferChannelThreadsLeftOut": "{name}의 스레드는 옮기지 않아요. 메인 채팅만 옮겨요.",

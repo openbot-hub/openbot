@@ -120,6 +120,7 @@ export interface ChannelHooks {
   channelTurnLimit?(agentId: string): number;
   usageLimited?(agentId: string): boolean;
   queueHold?(agentId: string, channelId: string): ChannelQueueHold | "usage-limit" | "sign-in" | null;
+  silentService?(turnId: string): string | null;
   retry?(agentId: string): void;
   skipAtLimit?(task: ChannelTask): boolean;
   quietRoutineRequest?(requestMessageId: string): boolean;
@@ -2631,6 +2632,10 @@ export class ChannelService {
     this.hooks.changed(channelId, this.store.get(channelId).revision, true);
   }
 
+  serviceSilenceChanged(channelId: string): void {
+    this.#publishWaits(channelId);
+  }
+
   queueHoldChanged(channelId: string): void {
     if (this.#stopped || this.#deletedChannels.has(channelId) || !this.store.exists(channelId)) return;
     if (this.store.assignmentsInStates(channelId, ["starting"]).length === 0) return;
@@ -2695,6 +2700,11 @@ export class ChannelService {
     };
     return tasks.flatMap((task): ChannelTaskWait[] => {
       const agentId = task.ownerAgentId;
+      if (task.state === "running" && agentId) {
+        const turnId = assignments.find((item) => item.taskId === task.id && item.agentId === agentId)?.turnId;
+        const service = turnId ? this.hooks.silentService?.(turnId) : null;
+        return service ? [{ taskId: task.id, agentId, reason: "service-silent", service }] : [];
+      }
       if (task.state !== "queued" || !agentId || this.hooks.usageLimited?.(agentId)) return [];
       const root = byId.get(task.rootTaskId);
       if (stopped(root)) return [];
@@ -3479,10 +3489,7 @@ export class ChannelService {
 
   #lateAssignment(channelId: string, agentId: string): ChannelAssignment | undefined {
     if (this.store.get(channelId).archived) return undefined;
-    const assignment = this.store
-      .assignments(channelId)
-      .filter((item) => item.agentId === agentId && item.turnId !== null)
-      .at(-1);
+    const assignment = this.store.latestAgentTurnAssignment(channelId, agentId);
     if (assignment?.state !== "completed") return undefined;
     const task = this.store.task(channelId, assignment.taskId);
     return task?.state === "completed" && task.revision === assignment.taskRevision ? assignment : undefined;
@@ -3730,12 +3737,12 @@ export class ChannelService {
 
   private complete(channelId: string, turnId: string, status: string): Effect.Effect<void, ChannelOperationError> {
     return Effect.gen({ self: this }, function* () {
-      const assignment = (yield* channelSync(() => this.store.assignments(channelId))).find(
-        (item) => item.turnId === turnId,
-      );
+      const assignment = (yield* channelSync(() =>
+        this.store.assignmentsInStates(channelId, ACTIVE_ASSIGNMENT_STATES),
+      )).find((item) => item.turnId === turnId);
       this.#changedTurns.delete(turnId);
       this.#replacementQuestions.delete(turnId);
-      if (!assignment || !activeAssignment(assignment)) return yield* this.wake();
+      if (!assignment) return yield* this.wake();
       if (assignment.pendingRevision !== null && this.#steeringAssignments.has(assignment.id)) {
         yield* channelSync(() =>
           this.store.update(this.store.get(channelId), { assignments: [{ ...assignment, pendingOutcome: status }] }),
@@ -4051,9 +4058,9 @@ export class ChannelService {
   ) {
     const channel = yield* channelSync(() => this.store.get(channelId));
     yield* channelSync(() => this.requireMember(channel, agentId));
-    const assignment = (yield* channelSync(() => this.store.assignments(channelId))).find(
-      (item) => item.agentId === agentId && item.turnId === turnId && activeAssignment(item),
-    );
+    const assignment = (yield* channelSync(() =>
+      this.store.assignmentsInStates(channelId, ACTIVE_ASSIGNMENT_STATES),
+    )).find((item) => item.agentId === agentId && item.turnId === turnId);
     if (!assignment || channel.archived)
       return yield* channelFailure(new Error("The channel assignment is no longer active."));
     const tasks = yield* channelSync(() => this.store.tasks(channelId));
@@ -4072,9 +4079,7 @@ export class ChannelService {
     if (!this.#providerTurns.has(turnId)) return yield* this.#runningTask(channelId, agentId, turnId);
     const channel = yield* channelSync(() => this.store.get(channelId));
     yield* channelSync(() => this.requireMember(channel, agentId));
-    const assignment = (yield* channelSync(() => this.store.assignments(channelId)))
-      .filter((item) => item.agentId === agentId && item.turnId !== null)
-      .at(-1);
+    const assignment = yield* channelSync(() => this.store.latestAgentTurnAssignment(channelId, agentId));
     if (assignment?.state !== "completed" || channel.archived)
       return yield* channelFailure(new Error("The channel assignment is no longer active."));
     const tasks = yield* channelSync(() => this.store.tasks(channelId));

@@ -192,6 +192,7 @@ import {
   type BusyMessageMode,
   browserElementNotes,
   browserHttpSignInPrompts,
+  CHANNEL_WAIT_SERVICE_NAME_LIMIT,
   COMPUTER_USE_MCP_SERVER_ID,
   COMPUTER_USE_MCP_SERVER_NAME,
   CONTEXT_RESET_ITEM_TYPE,
@@ -2788,6 +2789,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             this.#conversation.workingTaskSnapshots(agentId).some((snapshot) => snapshot.activeTurnId))),
       usageLimited: (agentId) => this.#channelHeld(agentId),
       queueHold: (agentId, channelId) => publicHold(this.#drain.taskHold(agentId, channelLane(channelId))),
+      silentService: (turnId) => {
+        const service = this.#silentTurns.channelService(turnId);
+        return service && this.#mcp.redact(service).slice(0, CHANNEL_WAIT_SERVICE_NAME_LIMIT);
+      },
       retry: (agentId) => this.#usageLimits.retry(agentId),
       skipAtLimit: (task) => {
         const agentId =
@@ -2996,6 +3001,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       candidates: () => this.#turn.silentTurns(),
       running: () => this.#turn.hasRunningTurns(),
       changed: () => this.#emitRuntimeSnapshot(),
+      channelChanged: (channelId) => this.channels.serviceSilenceChanged(channelId),
       noticeAfterMs: options.turnSilenceNoticeMs,
     });
     this.#usageLimits = new UsageLimitGate({

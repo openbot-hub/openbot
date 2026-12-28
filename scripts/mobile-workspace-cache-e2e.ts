@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
@@ -83,28 +83,15 @@ class TestFile {
   async text() {
     return readFile(filePath(this.uri), "utf8");
   }
-  textSync() {
-    return readFileSync(filePath(this.uri), "utf8");
-  }
   async bytes() {
     return new Uint8Array(await readFile(filePath(this.uri)));
-  }
-  bytesSync() {
-    return new Uint8Array(readFileSync(filePath(this.uri)));
   }
   async write(content: string | Uint8Array) {
     await writeFile(filePath(this.uri), content);
   }
-  writeSync(content: string | Uint8Array) {
-    writeFileSync(filePath(this.uri), content);
-  }
   async move(destination: TestFile, options?: { overwrite?: boolean }) {
     if (existsSync(filePath(destination.uri)) && !options?.overwrite) throw new Error("The destination exists.");
     await rename(filePath(this.uri), filePath(destination.uri));
-  }
-  moveSync(destination: TestFile, options?: { overwrite?: boolean }) {
-    if (existsSync(filePath(destination.uri)) && !options?.overwrite) throw new Error("The destination exists.");
-    renameSync(filePath(this.uri), filePath(destination.uri));
   }
 }
 

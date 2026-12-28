@@ -449,6 +449,15 @@ export const messages = {
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
     "Jika batas penggunaan menghentikan {name} setelah mulai bekerja, {name} melanjutkan pekerjaan yang sama dengan model pertama yang tersedia sesuai urutan. Agen kembali ke {model} saat batas direset atau 10 menit setelah kesalahan penyedia.",
+  "mobile.agent.backupModels.copy": "Salin ke agen dengan {model}",
+  "mobile.agent.backupModels.copyTitle": { other: "Salin ke {count} agen?" },
+  "mobile.agent.backupModels.copyDescription":
+    "Ini mengganti model cadangan agen-agen ini dengan daftar {name}. Model utama mereka tidak berubah.",
+  "mobile.agent.backupModels.copyConfirm": "Salin daftar",
+  "mobile.agent.backupModels.copyReading": "Memeriksa agen…",
+  "mobile.agent.backupModels.copyNone": "Tidak ada agen lain dengan {model} yang memerlukan daftar ini.",
+  "mobile.agent.backupModels.copyUnread": "Tidak dapat memeriksa {names}.",
+  "mobile.agent.backupModels.copyFailed": "Tidak dapat menyalin ke {names}: {reason}",
   "mobile.agent.busyMessage.label": "Saat bekerja",
   "mobile.agent.busyMessage.footer":
     "Tentukan apa yang terjadi jika pesan Anda atau agen lain tiba saat agen bekerja. Antrean menyimpan pesan hingga giliran berakhir. Arahkan memberikan pesan kepada agen saat giliran masih berlangsung. Saat agen mengerjakan permintaan agen lain, pesan Anda menunggu dalam antrean.",
