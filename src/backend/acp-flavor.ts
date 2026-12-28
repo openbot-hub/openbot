@@ -401,7 +401,10 @@ const COPILOT_SESSION_EVENTS = {
     error instanceof RequestError && error.code === -32603 && COPILOT_LOST_SESSION.test(errorText(error)),
 } satisfies Partial<AcpFlavor>;
 
+const SILENT_REASONING_STALL_MS = 15 * 60_000;
+
 export const COPILOT_ACP_FLAVOR: AcpFlavor = {
+  turnStallMs: SILENT_REASONING_STALL_MS,
   relayStdioMcpServers: true,
   turnFailure: copilotTurnFailure,
   planUsedUpChunk: COPILOT_PLAN_USED_UP,
@@ -1130,6 +1133,7 @@ const customReportedFailure: NonNullable<AcpFlavor["failureFromReply"]> = (answe
 };
 
 const OMP_ACP_FLAVOR: AcpFlavor = {
+  turnStallMs: SILENT_REASONING_STALL_MS,
   relayStdioMcpServers: "unconfined-working-directory",
   reopenKeepsPrompts: true,
   opensWithoutRefusedMcp: true,
@@ -1141,6 +1145,7 @@ const OMP_ACP_FLAVOR: AcpFlavor = {
 };
 
 const CUSTOM_ACP_FLAVOR: AcpFlavor = {
+  turnStallMs: SILENT_REASONING_STALL_MS,
   relayStdioMcpServers: "unconfined-working-directory",
   retriesRefusedRequestsTyped: true,
   sessionNotFound: customSessionNotFound,
