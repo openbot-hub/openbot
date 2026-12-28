@@ -1295,15 +1295,19 @@ try {
   });
 
   await step(
-    "a synced message with 50 files keeps all files on the desktop, the web client and the phone",
+    "a synced message with 50 pictures keeps all files, sizes and placeholders on the desktop, the web client and the phone",
     async () => {
       const attachments = Array.from({ length: 50 }, (_, index) => ({
         ...PICTURE_ATTACHMENT,
         id: `sync-file-${index}`,
         name: `picture-${index}.png`,
+        width: 100 + index,
+        height: 50,
+        thumbhash: "1QcSHQRnh493V4dIh4eXh1h4kJUI",
       }));
-      const names = attachments.map(({ name }) => name);
-      const namesOf = (message: ConversationMessage | undefined) => message?.attachments?.map(({ name }) => name);
+      const factsOf = (message: Pick<ConversationMessage, "attachments"> | undefined) =>
+        message?.attachments?.map(({ name, width, height, thumbhash }) => ({ name, width, height, thumbhash }));
+      const facts = factsOf({ attachments });
       const receivedBefore = received.length;
       writeAgentMessages([{ ...conversationMessage("sync-fifty", "user", "Read these files."), attachments }]);
       captureChannelMessage(first, "sync-channel-fifty", "Read these files.", attachments);
@@ -1315,10 +1319,10 @@ try {
         const page = channelRead.synced(manager, serverId);
         return page?.messages.some(({ message }) => message.id === "sync-channel-fifty") ? page : null;
       });
-      assert.deepEqual(namesOf(agentPage.messages.find(({ id }) => id === "sync-fifty")), names);
+      assert.deepEqual(factsOf(agentPage.messages.find(({ id }) => id === "sync-fifty")), facts);
       assert.deepEqual(
-        namesOf(channelPage.messages.find(({ message }) => message.id === "sync-channel-fifty")?.message),
-        names,
+        factsOf(channelPage.messages.find(({ message }) => message.id === "sync-channel-fifty")?.message),
+        facts,
       );
       const rows = received
         .slice(receivedBefore)
@@ -1326,9 +1330,9 @@ try {
       const agentRow = rows.find(({ key }) => key === "sync-fifty");
       const channelRow = rows.find(({ key }) => key === "sync-channel-fifty");
       assert.ok(agentRow && channelRow, "The sync rows did not arrive.");
-      assert.deepEqual(namesOf(AGENT_MESSAGES_SYNC_LOG.decode(agentRow.value)), names);
-      assert.deepEqual(namesOf(CHANNEL_MESSAGES_SYNC_LOG.decode(channelRow.value).message), names);
-      return { files: names.length };
+      assert.deepEqual(factsOf(AGENT_MESSAGES_SYNC_LOG.decode(agentRow.value)), facts);
+      assert.deepEqual(factsOf(CHANNEL_MESSAGES_SYNC_LOG.decode(channelRow.value).message), facts);
+      return { files: attachments.length };
     },
   );
 

@@ -2,6 +2,7 @@ import { INPUT_LIMITS } from "../input-limits";
 import { type AttachmentSummary, isAttachmentSummary } from "../ipc-attachments";
 import { isIdentifier } from "../ipc-bounded-values";
 import { type DynamicRecord, isDynamicRecord, isString } from "../runtime-values";
+import { addAttachmentDimensions } from "./attachment-dimensions-v1";
 import { teamRoutePathname } from "./route-pathname";
 
 export const MESSAGE_ATTACHMENTS_CAPABILITY = "message-attachments-v1";
@@ -125,6 +126,7 @@ export function mergeMoreAttachments(target: unknown, source: unknown): void {
     });
     Reflect.deleteProperty(record, "moreAttachments");
   });
+  addAttachmentDimensions(target, source);
 }
 
 function sendsAttachmentIds(method: string, path: string): boolean {

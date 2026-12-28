@@ -68,7 +68,7 @@ export function wireDecoder<Entity>(
   const decode = guardedDecoder(guard, label);
   return (value) => {
     const current = currentKeys(value, label);
-    mergeMoreAttachments(current, current);
+    mergeMoreAttachments(current, value);
     return decode(current);
   };
 }
