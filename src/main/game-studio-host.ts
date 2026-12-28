@@ -1,6 +1,13 @@
-import { join } from "node:path";
-import { type GameEngineStatus, IDLE_GAME_ENGINE, type SaveGameAppResult } from "@openbot/contracts/game-studio";
+import { writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
+import {
+  browserGamePage,
+  type GameEngineStatus,
+  IDLE_GAME_ENGINE,
+  type SaveGameAppResult,
+} from "@openbot/contracts/game-studio";
 import type { AppTranslate } from "@openbot/i18n";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { app, net, shell } from "electron";
 import type { GameBuildHost, GameProject } from "../backend/agent/game-build";
@@ -16,6 +23,7 @@ export interface GameStudioHost {
   engineStatus: () => GameEngineStatus;
   saveApp: (project: GameProject, title: string, copied: boolean) => Promise<SaveGameAppResult>;
   exportWeb: (project: GameProject, title: string) => Promise<SaveGameAppResult>;
+  exportRemoteWeb: (agentId: string, title: string, html: string) => Promise<SaveGameAppResult>;
   openExport: (agentId: string) => Promise<void>;
 }
 
@@ -53,11 +61,20 @@ export function createGameStudioHost(headless: boolean, threeLibrary: string, tr
       if (result.path) exports.set(project.id, result.path);
       return result.result;
     },
+    exportRemoteWeb: async (agentId, title, html) => {
+      const path = join(
+        app.getPath("downloads"),
+        `${title.replace(/[^a-z0-9._-]+/giu, "-").replace(/^-+|-+$/gu, "") || "app"}.html`,
+      );
+      await writeFile(path, browserGamePage(html), "utf8");
+      exports.set(agentId, path);
+      return { kind: "saved", name: basename(path) };
+    },
     openExport: async (agentId) => {
       const path = exports.get(agentId);
-      if (!path) throw new Error("No web export is available.");
+      if (!path) throw new Error(sourceText("error.team.requestFailed"));
       const error = await shell.openPath(path);
-      if (error) throw new Error(error);
+      if (error) throw new Error(sourceText("error.team.requestFailed"));
     },
   };
 }

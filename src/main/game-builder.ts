@@ -269,7 +269,7 @@ export class GameBuilder implements GameBuildHost {
     const files = yield* Effect.tryPromise(() => readdir(project.workspace)).pipe(
       Effect.orElseSucceed((): string[] => []),
     );
-    if (!hasStudioGame(files) && !files.includes(THREE_GAME_FILE)) return { result: { kind: "empty" } };
+    if (!hasStudioGame(files)) return { result: { kind: "empty" } };
     const native = files.includes(GODOT_PROJECT_FILE);
     if (native && copied) return { result: { kind: "copied" } };
     const name = fileName(title);

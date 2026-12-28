@@ -5,9 +5,11 @@ import {
   parseGameAppInput,
   parseStudioCaptureArea,
   parseStudioHistoryInput,
+  parseStudioRemoteExportInput,
   parseStudioShareInput,
   type SaveGameAppResult,
   type StudioHistoryResult,
+  type StudioRemoteExportInput,
   type StudioShareResult,
 } from "@openbot/contracts/game-studio";
 import type { ChatWindowTarget } from "@openbot/contracts/ipc";
@@ -37,6 +39,7 @@ interface GameStudioIpcDependencies {
   engineStatus: () => GameEngineStatus;
   saveApp: (project: GameProject, title: string, copied: boolean) => Promise<SaveGameAppResult>;
   exportWeb: (project: GameProject, title: string) => Promise<SaveGameAppResult>;
+  exportRemoteWeb: (agentId: string, title: string, html: string) => Promise<SaveGameAppResult>;
   openExport: (agentId: string) => Promise<void>;
   remoteServers: Pick<RemoteServerManager, "knowsCapabilities" | "supportsCapability" | "request" | "studioHistory">;
   isGameWindow: (contents: WebContents) => boolean;
@@ -53,6 +56,7 @@ export function gameStudioIpcHandlers({
   engineStatus,
   saveApp,
   exportWeb,
+  exportRemoteWeb,
   openExport,
   remoteServers,
   isGameWindow,
@@ -100,6 +104,11 @@ export function gameStudioIpcHandlers({
         const agent = service.listAgents().find((item) => item.id === agentId);
         return agent && isStudioProject(agent) ? exportWeb(gameProject(agent), agent.name) : { kind: "empty" };
       }),
+      exportRemoteWeb: authorizedHandler(
+        authorize,
+        parseStudioRemoteExportInput,
+        (_event, { agentId, title, html }: StudioRemoteExportInput) => exportRemoteWeb(agentId, title, html),
+      ),
       openExport: authorizedHandler(authorize, parseGameAppInput, (_event, { agentId }) => openExport(agentId)),
       share: authorizedHandler(authorize, agentRequest(parseStudioShareInput), (_event, { payload, serverId }) =>
         routeToServer<StudioShareResult>(serverId, {

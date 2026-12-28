@@ -40,6 +40,7 @@ import type {
   StudioCaptureArea,
   StudioHistoryInput,
   StudioHistoryResult,
+  StudioRemoteExportInput,
   StudioShareInput,
   StudioShareResult,
 } from "./game-studio";
@@ -1171,6 +1172,7 @@ export const IPC_ENDPOINTS = {
     build: request<{ agentId: string }, void>()("game-studio:build"),
     saveApp: request<{ agentId: string }, SaveGameAppResult>()("game-studio:save-app"),
     exportWeb: request<{ agentId: string }, SaveGameAppResult>()("game-studio:export-web"),
+    exportRemoteWeb: request<StudioRemoteExportInput, SaveGameAppResult>()("game-studio:export-remote-web"),
     openExport: request<{ agentId: string }, void>()("game-studio:open-export"),
     engineStatus: event<GameEngineStatus>()("game-studio:engine-status"),
     openWindow: request<ChatWindowTarget, void>()("game-studio:open-window"),

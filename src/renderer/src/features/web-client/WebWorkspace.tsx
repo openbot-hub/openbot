@@ -356,7 +356,7 @@ import { createFollowUps } from "../follow-ups/FollowUps";
 import { createAppStudioSwitch } from "../game-studio/app-studio-switch";
 import { supportsGameStudio } from "../game-studio/game-studio-access";
 import { createGameStudioDrafts } from "../game-studio/game-studio-draft";
-import { type StudioSpeedPort, studioLimit } from "../game-studio/studio-project-port";
+import { type StudioProjectPort, type StudioSpeedPort, studioLimit } from "../game-studio/studio-project-port";
 import { readWebAgentSpeed, updateWebAgentSpeed } from "./web-agent-speed";
 import { webStudioProjectPort } from "./web-studio-project";
 import "katex/contrib/copy-tex";
@@ -3738,6 +3738,24 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     },
     () => "remote",
   );
+  const studioPorts = new Map<string, StudioProjectPort>();
+  function studioPort(serverId: string): StudioProjectPort {
+    const existing = studioPorts.get(serverId);
+    if (existing) return existing;
+    const created = webStudioProjectPort(
+      workspace,
+      serverId,
+      mediaApproval,
+      (agentId) => controller.promptSuggestions[composerDraftKey({ agentId, serverId })],
+      (id) =>
+        studioLimit(hostUsageLimits()?.usageLimits() ?? {}, id, () =>
+          usageLimitAskFor(workspace.state.studioProjects.find((agent) => agent.id === id)),
+        ),
+      () => studioSpeed(serverId),
+    );
+    studioPorts.set(serverId, created);
+    return created;
+  }
   const view = createWebConversationView({
     workspace,
     remoteAgentAdmin,
@@ -4687,17 +4705,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 create={(input) => workspace.runtime.createAgent(input)}
                                 projects={workspace.state.studioProjects}
                                 states={studioProjectStates()}
-                                port={webStudioProjectPort(
-                                  workspace,
-                                  serverId,
-                                  mediaApproval,
-                                  (agentId) => controller.promptSuggestions[composerDraftKey({ agentId, serverId })],
-                                  (id) =>
-                                    studioLimit(hostUsageLimits()?.usageLimits() ?? {}, id, () =>
-                                      usageLimitAskFor(workspace.state.studioProjects.find((agent) => agent.id === id)),
-                                    ),
-                                  () => studioSpeed(serverId),
-                                )}
+                                port={studioPort(serverId)}
                                 onConnect={connectGameStudioProvider()}
                                 server={server()}
                                 onCreated={workspace.rememberStudioProject}

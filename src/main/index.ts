@@ -1139,6 +1139,7 @@ async function registerIpcHandlers({
       engineStatus: gameStudio.engineStatus,
       saveApp: gameStudio.saveApp,
       exportWeb: gameStudio.exportWeb,
+      exportRemoteWeb: gameStudio.exportRemoteWeb,
       openExport: gameStudio.openExport,
       remoteServers,
       isGameWindow: (contents) => windowHolder.current?.webContents === contents || windows.isGameWindow(contents),

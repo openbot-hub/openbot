@@ -1926,6 +1926,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     },
     gameStudio: {
       history: async () => ({ kind: "versions", items: [], canRestore: true, busy: false, older: false }),
+      exportRemoteWeb: async () => ({ kind: "saved", name: "index.html" }),
       share: async ({ kind, agentId }) => {
         if (kind === "share")
           sharedGames.set(agentId, {

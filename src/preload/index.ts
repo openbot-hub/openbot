@@ -1113,6 +1113,7 @@ const openbotApi: OpenBotDesktopApi = {
     build: decodeVoid,
     saveApp: decodeSaveGameApp,
     exportWeb: decodeSaveGameApp,
+    exportRemoteWeb: decodeSaveGameApp,
     openExport: decodeVoid,
     engineStatus: decodeGameEngineStatus,
     openWindow: decodeVoid,

@@ -1,4 +1,3 @@
-import { browserGamePage } from "@openbot/contracts/game-studio";
 import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { AGENT_FAST_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
 import { AGENT_SPEED_CAPABILITY } from "@openbot/contracts/team-protocol/agent-speed-v1";
@@ -43,7 +42,6 @@ export function GameStudioPage(props: { serverId: string }) {
   const { promptSuggestions } = useConversationController();
   const limitAsk = useServerUsageLimitAsk();
   const { unreadReplies, markAgentMessagesRead } = useConversation();
-  const remoteExports = new Map<string, string>();
   const projectStates = createMemo<Record<string, SidebarAgentState>>((previous) => {
     const projects = agents.studioProjects();
     const states = computeSidebarAgentStates({
@@ -107,7 +105,7 @@ export function GameStudioPage(props: { serverId: string }) {
       const server = activeServer();
       if (server?.kind === "local") return (agentId: string) => localGameStudio().openExport({ agentId });
       return server && serverSupportsCapability(server, STUDIO_HISTORY_CAPABILITY)
-        ? (agentId: string) => openRemoteExport(agentId)
+        ? (agentId: string) => localGameStudio().openExport({ agentId })
         : undefined;
     },
     get build() {
@@ -143,22 +141,11 @@ export function GameStudioPage(props: { serverId: string }) {
     if (versions.kind !== "versions" || !versions.items[0]) return { kind: "empty" as const };
     const result = await port.history({ kind: "preview", agentId, version: versions.items[0].id });
     if (result.kind !== "web") return { kind: "empty" as const };
-    const previous = remoteExports.get(agentId);
-    if (previous) URL.revokeObjectURL(previous);
-    const url = URL.createObjectURL(new Blob([browserGamePage(result.html)], { type: "text/html" }));
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "index.html";
-    document.body.append(anchor);
-    anchor.click();
-    anchor.remove();
-    remoteExports.set(agentId, url);
-    return { kind: "saved" as const, name: "index.html" };
-  }
-  async function openRemoteExport(agentId: string) {
-    const url = remoteExports.get(agentId);
-    if (!url) throw new Error("No web export is available.");
-    window.open(url, "_blank", "noopener,noreferrer");
+    return localGameStudio().exportRemoteWeb({
+      agentId,
+      title: agents.studioProjects().find((item) => item.id === agentId)?.name ?? "app",
+      html: result.html,
+    });
   }
   const ready = () => {
     const server = activeServer();

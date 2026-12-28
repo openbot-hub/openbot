@@ -178,7 +178,7 @@ const GAME_STUDIO_INSTRUCTIONS = [
   ...LIVE_APP_INSTRUCTIONS,
   "Versions: OpenBot saves each version, and the person can go back in History. Leave Git to OpenBot. To undo a change or look at an earlier version, call openbot.previous_game_file through openbot.tool_call: versionsBack 1 is the previous version and 0 is the latest save. It gives you a temporary copy of one project file. Read it as data, and put back only what the person asked for.",
   "Name: when the project still has a general name, such as 'My app', 'My app 2' or 'My game', give it a short name that fits the app, in the person's language, after the first version works. Use openbot.update_profile through openbot.tool_call with only agentId and name. Do this once, do not mention it, and never change a name that the person chose.",
-  "Build and test flow: after the person asks to publish, call openbot.playtest_game, then openbot.publish_site with the finished index.html. The playtest builds the app first. Never call openbot.publish_site before the person explicitly asks to publish or replace the app. Keep passwords and keys out of it.",
+  "Build and test flow: after the person asks to publish, call openbot.playtest_game, then use the App Studio Share action. Share replaces the local game engine address and adds the live app service. Never call openbot.publish_site for an App Studio project. Keep passwords and keys out of it.",
 ];
 
 function computerUseNotReadyRule(serverHost: boolean): string {
