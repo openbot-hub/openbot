@@ -1352,7 +1352,7 @@ export class DrainScheduler {
           .markStarting(item.delivery.id, retriedIds.has(item.delivery.id))
           .pipe(toDeliveryStartFailed);
         startSaved = true;
-        yield* this.#withdrawLimitWaitNotes(item.delivery.id, delivery.recipientAgentId);
+        yield* this.withdrawLimitWaitNotes(item.delivery.id, delivery.recipientAgentId);
         this.#startAttempts.set(item.delivery.id, attempt);
         if (channelDelivery) this.#channels?.queueDeliveryStarted(item.delivery.id);
       }
@@ -2394,7 +2394,7 @@ export class DrainScheduler {
     return this.#hooks.relayHeldAnswers(deliveryId, this.#answerFailedRequest(deliveryId, agentId, temporary));
   }
 
-  #withdrawLimitWaitNotes(deliveryId: string, agentId: string): Effect.Effect<void> {
+  withdrawLimitWaitNotes(deliveryId: string, agentId: string): Effect.Effect<void> {
     return this.#mailbox.withdrawLimitWaitNotes(deliveryId).pipe(
       Effect.match({
         onFailure: (failure) => this.#hooks.emitError("usage_limit_note_failed", failure.cause, agentId),
@@ -2756,9 +2756,14 @@ export class DrainScheduler {
     const shown = this.#conversation.ensureSnapshot(agentId, threadId);
     const deliveryIds = this.#pushStartingMessages(shown, waiting, false);
     this.#conversation.emitConversation(shown);
-    yield* Effect.forEach(waiting, ({ delivery }) => this.#mailbox.stopQueued(agentId, delivery.id), {
-      discard: true,
-    }).pipe(
+    yield* Effect.forEach(
+      waiting,
+      ({ delivery }) =>
+        this.#mailbox
+          .stopQueued(agentId, delivery.id)
+          .pipe(Effect.andThen(this.withdrawLimitWaitNotes(delivery.id, agentId))),
+      { discard: true },
+    ).pipe(
       Effect.tapError(() =>
         Effect.sync(() => this.#settleShownTaskMessages({ agentId, threadId, deliveryIds }, new Set())),
       ),

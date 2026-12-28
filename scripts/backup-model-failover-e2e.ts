@@ -5755,6 +5755,12 @@ try {
       const until = Date.parse(/resets at (\S+Z)/u.exec(note.text)?.[1] ?? "");
       assert.ok(until >= limitEnd * 1_000 && until <= limitEnd * 1_000 + 60_000, "The note gives the reset time.");
       await waitFor("the other task to wait", waitsAtLimit(other.id, held.id));
+      await waitFor("the reset time of the other task", () =>
+        service
+          .getRuntimeSnapshot()
+          .usageLimits?.some(({ agentId, resetsAt }) => agentId === other.id && resetsAt !== null),
+      );
+      await limitedTool("list_agents", {});
       assert.deepEqual(messagesFrom(other.id, limitedLead.id), [], "A sender that waits too gets no note.");
       return { note: note.text };
     } finally {

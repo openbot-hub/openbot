@@ -84,6 +84,7 @@ export class QueueControls {
       return yield* new QueueOperationFailed({ cause: new Error(sourceText("error.backend.useChannelTaskControls")) });
     const sender = this.#mailbox.getDelivery(deliveryId)?.delivery.sender;
     yield* this.#mailbox.cancel(agentId, deliveryId).pipe(toQueueOperationFailed);
+    yield* this.#drain.withdrawLimitWaitNotes(deliveryId, agentId);
     this.#mailboxSync.emitQueue(agentId);
     this.#drain.scheduleDrain(agentId);
     if (sender?.kind === "agent") this.#drain.scheduleDrain(sender.agentId);

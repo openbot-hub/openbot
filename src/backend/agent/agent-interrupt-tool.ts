@@ -169,6 +169,7 @@ export class AgentInterruptTool {
     try {
       for (const deliveryId of deliveryIds) {
         this.#mailbox.cancelNow(agentId, deliveryId);
+        Effect.runFork(this.#drain.withdrawLimitWaitNotes(deliveryId, agentId));
         Effect.runFork(this.#drain.relayHeldAnswers(deliveryId));
       }
     } finally {

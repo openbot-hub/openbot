@@ -4192,7 +4192,7 @@ export class MailboxStore {
     deliveryId: string,
     limit: LimitWait,
     taskOpen: (taskId: string) => boolean,
-    mayTell: (agentId: string) => boolean,
+    mayTell: (agentId: string, taskId: string | null) => boolean,
   ): Effect.fn.Return<string[], StoredStateFailure> {
     const delivery = this.#deliveryById(deliveryId);
     const message = delivery && this.#messageById(delivery.messageId);
@@ -4202,42 +4202,51 @@ export class MailboxStore {
       .update(delivery.resumeAfterUsageLimit?.workSteps ?? "")
       .digest("hex")
       .slice(0, 16);
-    const requests = isAnswer(message)
-      ? this.handedOnResults(teammateId, [message.id]).flatMap(({ requestId }) => this.#messageById(requestId) ?? [])
-      : [message];
+    const requests = isAnswer(message) ? this.#requestsBehindAnswer(teammateId, message.id) : [message];
     const told: string[] = [];
     for (const request of requests) {
       if (request.sender.kind !== "agent") continue;
       const requesterId = request.sender.agentId;
       const originAgentId = this.chainOriginAgentId(request.id);
-      const idempotencyKey = `${LIMIT_WAIT_KEY_PREFIX}${deliveryId}:${request.id}:${workDone}`;
+      const answerTaskId = this.answerTaskId(teammateId, request.id, [requesterId]);
+      const taskId = answerTaskId && taskOpen(answerTaskId) ? answerTaskId : null;
+      const pauseKey = `${LIMIT_WAIT_KEY_PREFIX}${deliveryId}:${request.id}:${workDone}:`;
       if (
-        this.#state.idempotency[idempotencyKey] !== undefined ||
+        this.#toldOfLimitWait(pauseKey) ||
         requesterId === teammateId ||
-        !mayTell(requesterId) ||
+        !mayTell(requesterId, taskId) ||
         !originAgentId ||
         originAgentId === teammateId ||
         (request.expectsReply === false && !isPlainHandoff(request)) ||
-        this.hasResultFrom(teammateId, request.id)
+        (request === message && this.hasResultFrom(teammateId, request.id))
       )
         continue;
-      const answerTaskId = this.answerTaskId(teammateId, request.id, [requesterId]);
+      const messaging = this.answerReturn([request.id], [requesterId], teammateId);
       const senderTaskId = this.teammateThreadOfRequest(teammateId, request.id);
       yield* this.enqueue({
         sender: { kind: "agent", agentId: teammateId },
         ...(request.requesterIds ? { requesterIds: request.requesterIds } : {}),
+        ...(messaging ? { messaging } : {}),
         recipientAgentIds: [requesterId],
         text: limitWaitNote(request, limit),
         replyToMessageId: null,
-        ...(answerTaskId && taskOpen(answerTaskId) ? { taskId: answerTaskId } : {}),
+        ...(taskId ? { taskId } : {}),
         ...(senderTaskId ? { senderTaskId } : {}),
         expectsReply: false,
-        idempotencyKey,
+        idempotencyKey: `${pauseKey}${limit.endsAt ?? ""}`,
       });
       told.push(requesterId);
     }
     return told;
   }, Effect.uninterruptible).bind(this);
+
+  #toldOfLimitWait(pauseKey: string): boolean {
+    return Object.keys(this.#state.idempotency).some((key) => {
+      if (!key.startsWith(pauseKey)) return false;
+      const toldEnd = key.slice(pauseKey.length);
+      return toldEnd === "" || Number(toldEnd) > Date.now();
+    });
+  }
 
   withdrawLimitWaitNotes(deliveryId: string): Effect.Effect<string[], StoredStateFailure> {
     return storedSync(() => {

@@ -10358,6 +10358,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return reached && { reason: "usage-limit", provider: run.provider, endsAt: reached.endsAt };
   }
 
+  #waitsAtSameLimit(agentId: string, taskId: string | null, limited: AgentSummary): boolean {
+    const agent = this.#store.get(agentId);
+    if (!agent) return true;
+    const run = this.#laneRunAgent(agent, taskId);
+    return (
+      runAccountKey(runAccountOf(run)) === runAccountKey(runAccountOf(limited)) &&
+      this.#usageLimits.reachedLimit(usageLimitOf(agentModelChoice(run)), agentId) !== null &&
+      (run !== agent || this.#waitsAtLimit(agentId))
+    );
+  }
+
   readonly #tellRequestersOfLimitWait = Effect.fn("AgentService.tellRequestersOfLimitWait")(
     function* (this: AgentService, agentId: string, deliveryIds: readonly string[]) {
       for (const deliveryId of deliveryIds) {
@@ -10370,7 +10381,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           deliveryId,
           { teammateName: agent.name, providerName: agentProviderName(wait.provider), endsAt: wait.endsAt },
           (taskId) => this.#tasks.threadId(taskId) !== null,
-          (id) => this.#store.has(id) && (this.#usageLimits.mayDrain(id) || !this.#waitsAtLimit(id)),
+          (id, requesterTaskId) => !this.#waitsAtSameLimit(id, requesterTaskId, run),
         );
         for (const requesterId of requesterIds) {
           this.#mailboxSync.emitQueue(requesterId);
