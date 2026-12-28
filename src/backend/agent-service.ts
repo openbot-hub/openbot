@@ -2534,7 +2534,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           if (!background) this.#usageLimits.tryStarted(selected.id);
           let providerError: RoutingFailure | null = null;
           let certificateFailure = false;
+          const recordUsage = sideSessionUsageObserver(
+            background ? "channel-summary" : "channel-routing",
+            store.database.usage,
+            selected.id,
+            selected.provider,
+            turnModel.id,
+          );
           const observe = (notification: AppServerNotification) => {
+            recordUsage(notification);
             const params = notification.params;
             if (notification.method === "turn/completed") {
               const turn = getRecord(params, "turn");

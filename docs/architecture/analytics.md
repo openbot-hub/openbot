@@ -214,6 +214,10 @@ Migration 15 adds these tables on both database creation paths. They do not refe
 projections: clearing a conversation must retain usage. Agent deletion removes usage, checkpoints,
 activity, and related command receipts in its existing transaction.
 
+The channel routing and summary requests run apart from the agent's turns, in sessions without tools. Their usage is
+booked by `sideSessionUsageObserver` under the agent whose model ran the request, with the session ID prefix
+`channel-routing:` or `channel-summary:`. That agent is the lead, or a member when the lead's model cannot route.
+
 The turn lifecycle accepts usage only for a provider session belonging to the agent, in its own chat
 or in one of its tasks. It finds the session in the public thread of the provider thread. Codex
 totals use durable session checkpoints. The Codex counter `:codex:cache-writes` replaces `:codex`,
