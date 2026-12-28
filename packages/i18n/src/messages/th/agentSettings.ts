@@ -95,6 +95,7 @@ export const messages = {
   "agentSettings.backupModels.moveUp": "ย้าย {model} ขึ้น",
   "agentSettings.backupModels.moveDown": "ย้าย {model} ลง",
   "agentSettings.backupModels.remove": "ลบ {model}",
+  "agentSettings.backupModels.ownModel": "เป็นโมเดลของเอเจนต์นี้อยู่แล้ว · ข้าม",
   "agentSettings.backupModels.limited": "ถึงขีดจำกัดการใช้งาน · ข้าม",
   "agentSettings.backupModels.unavailable": "ใช้งานไม่ได้ในขณะนี้ · ข้าม",
   "agentSettings.backupModels.workspaceOnly": "ใช้กับเฉพาะเวิร์กสเปซไม่ได้ · ข้าม",

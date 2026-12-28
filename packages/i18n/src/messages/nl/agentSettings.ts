@@ -102,6 +102,7 @@ export const messages = {
   "agentSettings.backupModels.moveUp": "{model} omhoog",
   "agentSettings.backupModels.moveDown": "{model} omlaag",
   "agentSettings.backupModels.remove": "{model} verwijderen",
+  "agentSettings.backupModels.ownModel": "Al het model van deze agent · overgeslagen",
   "agentSettings.backupModels.limited": "Gebruikslimiet bereikt · overgeslagen",
   "agentSettings.backupModels.unavailable": "Nu niet beschikbaar · overgeslagen",
   "agentSettings.backupModels.workspaceOnly": "Werkt niet met Alleen werkruimte · overgeslagen",

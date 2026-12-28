@@ -101,6 +101,7 @@ export const messages = {
   "agentSettings.backupModels.moveUp": "Sposta {model} su",
   "agentSettings.backupModels.moveDown": "Sposta {model} giù",
   "agentSettings.backupModels.remove": "Rimuovi {model}",
+  "agentSettings.backupModels.ownModel": "È già il modello di questo agente · saltato",
   "agentSettings.backupModels.limited": "Limite di utilizzo raggiunto · saltato",
   "agentSettings.backupModels.unavailable": "Non disponibile ora · saltato",
   "agentSettings.backupModels.workspaceOnly": "Non funziona con Solo workspace · saltato",

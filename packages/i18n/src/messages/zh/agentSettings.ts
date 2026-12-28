@@ -93,6 +93,7 @@ export const messages = {
   "agentSettings.backupModels.moveUp": "将 {model} 上移",
   "agentSettings.backupModels.moveDown": "将 {model} 下移",
   "agentSettings.backupModels.remove": "去掉 {model}",
+  "agentSettings.backupModels.ownModel": "已是该助手的模型 · 已跳过",
   "agentSettings.backupModels.limited": "已达用量上限 · 已跳过",
   "agentSettings.backupModels.unavailable": "目前不可用 · 已跳过",
   "agentSettings.backupModels.workspaceOnly": "不支持仅工作区 · 已跳过",

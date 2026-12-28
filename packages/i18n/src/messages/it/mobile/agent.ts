@@ -467,6 +467,7 @@ export const messages = {
   "mobile.agent.backupModels.moveUp": "Sposta {model} su",
   "mobile.agent.backupModels.moveDown": "Sposta {model} giù",
   "mobile.agent.backupModels.remove": "Rimuovi {model}",
+  "mobile.agent.backupModels.ownModel": "È già il modello di questo agente · saltato",
   "mobile.agent.backupModels.unavailable": "Non disponibile ora · saltato",
   "mobile.agent.backupModels.workspaceOnly": "Non funziona con Solo workspace · saltato",
   "mobile.agent.backupModels.withAccount": "{model} · {account}",

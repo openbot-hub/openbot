@@ -489,6 +489,7 @@ export const messages = {
   "mobile.agent.backupModels.moveUp": "نقل {model} لأعلى",
   "mobile.agent.backupModels.moveDown": "نقل {model} لأسفل",
   "mobile.agent.backupModels.remove": "إزالة {model}",
+  "mobile.agent.backupModels.ownModel": "هو نموذج هذا الوكيل حاليًا · مُتخطى",
   "mobile.agent.backupModels.unavailable": "غير متاح الآن · مُتخطى",
   "mobile.agent.backupModels.workspaceOnly": "لا يعمل مع مساحة العمل فقط · مُتخطى",
   "mobile.agent.backupModels.withAccount": "{model} · {account}",

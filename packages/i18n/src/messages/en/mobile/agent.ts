@@ -439,6 +439,7 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.backupModels.moveUp": "Move {model} up",
   "mobile.agent.backupModels.moveDown": "Move {model} down",
   "mobile.agent.backupModels.remove": "Remove {model}",
+  "mobile.agent.backupModels.ownModel": "Already this agent's model · skipped",
   "mobile.agent.backupModels.unavailable": "Not available now · skipped",
   "mobile.agent.backupModels.workspaceOnly": "Does not work with Workspace only · skipped",
   "mobile.agent.backupModels.withAccount": "{model} · {account}",

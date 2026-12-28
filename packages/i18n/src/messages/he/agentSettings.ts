@@ -106,6 +106,7 @@ export const messages = {
   "agentSettings.backupModels.moveUp": "הזזת {model} למעלה",
   "agentSettings.backupModels.moveDown": "הזזת {model} למטה",
   "agentSettings.backupModels.remove": "הסרת {model}",
+  "agentSettings.backupModels.ownModel": "זה כבר המודל של הסוכן הזה · מדולג",
   "agentSettings.backupModels.limited": "מגבלת השימוש הושגה · מדולג",
   "agentSettings.backupModels.unavailable": "אינו זמין כעת · מדולג",
   "agentSettings.backupModels.workspaceOnly": "לא עובד עם סביבת עבודה בלבד · מדולג",

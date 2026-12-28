@@ -256,9 +256,9 @@ export function BackupModelsPage(props: BackupModelsPageProps) {
   const entries = () =>
     order().map((choice) => {
       const option = backupModelOption(choice, props.source);
-      return option.state === "ready" && props.source.failed?.(choice)
-        ? { ...option, state: "unavailable" as const }
-        : option;
+      const ownModel = sameAgentModelChoice(choice, props.own);
+      const skipped = ownModel || (option.state === "ready" && props.source.failed?.(choice) === true);
+      return { ...option, ownModel, state: skipped ? ("unavailable" as const) : option.state };
     });
   const addable = () =>
     backupModelOptions(props.source, [props.own, ...order()]).filter((option) => option.state !== "unavailable");
@@ -380,11 +380,13 @@ export function BackupModelsPage(props: BackupModelsPageProps) {
                     <Show when={entry().state !== "ready"}>
                       <span class="backup-models-state">
                         {t(
-                          entry().state === "limit"
-                            ? "agentSettings.backupModels.limited"
-                            : entry().workspaceOnly
-                              ? "agentSettings.backupModels.workspaceOnly"
-                              : "agentSettings.backupModels.unavailable",
+                          entry().ownModel
+                            ? "agentSettings.backupModels.ownModel"
+                            : entry().state === "limit"
+                              ? "agentSettings.backupModels.limited"
+                              : entry().workspaceOnly
+                                ? "agentSettings.backupModels.workspaceOnly"
+                                : "agentSettings.backupModels.unavailable",
                         )}
                       </span>
                     </Show>

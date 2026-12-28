@@ -457,6 +457,7 @@ export const messages = {
   "mobile.agent.backupModels.moveUp": "{model} modelini yukarı taşı",
   "mobile.agent.backupModels.moveDown": "{model} modelini aşağı taşı",
   "mobile.agent.backupModels.remove": "{model} modelini kaldır",
+  "mobile.agent.backupModels.ownModel": "Zaten bu ajanın modeli · atlandı",
   "mobile.agent.backupModels.unavailable": "Şu an uygun değil · atlandı",
   "mobile.agent.backupModels.workspaceOnly": "Yalnızca çalışma alanı ile çalışmaz · atlandı",
   "mobile.agent.backupModels.withAccount": "{model} · {account}",

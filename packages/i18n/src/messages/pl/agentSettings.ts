@@ -122,6 +122,7 @@ export const messages = {
   "agentSettings.backupModels.moveUp": "Przesuń {model} w górę",
   "agentSettings.backupModels.moveDown": "Przesuń {model} w dół",
   "agentSettings.backupModels.remove": "Usuń {model}",
+  "agentSettings.backupModels.ownModel": "To już model tego agenta · pominięto",
   "agentSettings.backupModels.limited": "Osiągnięto limit użycia · pominięto",
   "agentSettings.backupModels.unavailable": "Chwilowo niedostępny · pominięto",
   "agentSettings.backupModels.workspaceOnly": "Nie działa z Tylko obszar roboczy · pominięto",

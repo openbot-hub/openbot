@@ -457,6 +457,7 @@ export const messages = {
   "mobile.agent.backupModels.moveUp": "{model} nach oben",
   "mobile.agent.backupModels.moveDown": "{model} nach unten",
   "mobile.agent.backupModels.remove": "{model} entfernen",
+  "mobile.agent.backupModels.ownModel": "Schon das Modell dieses Agenten · übersprungen",
   "mobile.agent.backupModels.unavailable": "Gerade nicht verfügbar · übersprungen",
   "mobile.agent.backupModels.workspaceOnly": "Nicht mit „Nur Arbeitsbereich“ · übersprungen",
   "mobile.agent.backupModels.withAccount": "{model} · {account}",
