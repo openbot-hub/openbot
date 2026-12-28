@@ -5,6 +5,7 @@ import {
   answeredPromptResolution,
   MCP_ELICITATION_DECISION_QUESTION_ID,
 } from "@openbot/contracts/ipc";
+import { localeDirection } from "@openbot/i18n";
 import {
   Bubble,
   BubbleContent,
@@ -160,7 +161,8 @@ interface PromptState {
 }
 
 export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
-  const { t, format, sourceText } = useText();
+  const { t, format, sourceText, locale } = useText();
+  const interfaceDirection = () => localeDirection(locale());
   const cardAccent = useCardAccent();
   const optionText = (question: AgentPromptQuestion, text: string) =>
     question.id === MCP_ELICITATION_DECISION_QUESTION_ID ? sourceText(text) : text;
@@ -616,7 +618,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
               </Questionnaire.Title>
             </Show>
             <Show when={total() > 1}>
-              <span class="ui-block-aside question-prompt-position" aria-hidden="true">
+              <span class="ui-block-aside question-prompt-position" dir={interfaceDirection()} aria-hidden="true">
                 {t("app.questionnaire.step", { current: pageProps.page + 1, total: total() })}
               </span>
             </Show>
@@ -861,7 +863,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
               {outcome()}
             </span>
             <Show when={answeredBy() && props.questions.at(-1) === question()}>
-              <span class="ui-block-subtitle" aria-hidden="true">
+              <span class="ui-block-subtitle" dir={interfaceDirection()} aria-hidden="true">
                 {statusTitle()}
               </span>
             </Show>
@@ -1008,7 +1010,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
                           }
                         >
                           <Spinner size="sm" />
-                          {t("common.sending")}
+                          <span dir={interfaceDirection()}>{t("common.sending")}</span>
                         </Show>
                       </Button>
                     </Show>
