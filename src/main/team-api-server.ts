@@ -4763,6 +4763,8 @@ export class TeamApiServer {
       sessionExpiresAt: authenticated.sessionExpiresAt,
       fromChrome: this.#options.clientBrowser?.sentFromChrome(authenticated.sessionId) === true,
       sentMessage: (messageId) => this.#countMessage(request, authenticated.member.id, messageId),
+      clientUsed: () =>
+        this.#recordClientUse(authenticated.sessionId, authenticated.member.id, requestClientKind(request)),
       agentLevel: (agentId) => this.agentLevel(authenticated.member, agentId),
       json: (status, value) => this.#json(response, status, value),
       empty: (status) => this.#empty(response, status),

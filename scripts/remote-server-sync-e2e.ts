@@ -43,7 +43,10 @@ import { CONTEXT_COMPACT_ROUTES } from "@openbot/contracts/team-protocol/context
 import { CONTEXT_RESET_ROUTES } from "@openbot/contracts/team-protocol/context-reset-v1";
 import { CRM_ROUTES } from "@openbot/contracts/team-protocol/crm-v1";
 import { FOCUS_USE_ROUTES } from "@openbot/contracts/team-protocol/focus-use-v1";
+import { FOLLOW_UP_CONTROLS_ROUTES } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
+import { FOLLOW_UP_ROUTES } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import { MESSAGE_DELETE_ROUTES } from "@openbot/contracts/team-protocol/message-delete-v1";
+import { ASSISTANCE_ROUTES } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { SIDEBAR_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/sidebar-folders-v1";
 import { SIDEBAR_PINS_ROUTES } from "@openbot/contracts/team-protocol/sidebar-pins-v1";
 import {
@@ -512,6 +515,13 @@ try {
       assert.equal(classifySyncWriteScope("POST", path), null, `Computer sharing gets a write scope: ${path}.`);
       assert.equal(isClientUse("POST", path), false, `Computer sharing counts as use by a person: ${path}.`);
     }
+    const proactivityRoutes = [FOLLOW_UP_ROUTES, FOLLOW_UP_CONTROLS_ROUTES, ASSISTANCE_ROUTES].flatMap(Object.values);
+    const proactivityUse = proactivityRoutes.filter((path) => isClientUse("POST", path));
+    assert.deepEqual(
+      proactivityUse,
+      [FOLLOW_UP_ROUTES.change, FOLLOW_UP_CONTROLS_ROUTES.change, ASSISTANCE_ROUTES.change],
+      "Only a Proactivity change is use by a person.",
+    );
     assert.equal(classifySyncWriteScope("POST", AGENT_SESSION_SETTINGS_ROUTES.read), null);
     assert.equal(classifySyncWriteScope("POST", AGENT_THREAD_UNREAD_ROUTE), null, "The unread thread list is a write.");
     assert.equal(classifySyncWriteScope("POST", "/v1/no-such-route"), null, "An unknown POST gets a write scope.");
