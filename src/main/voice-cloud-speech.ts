@@ -75,9 +75,7 @@ const ErrorDetail = Schema.Union([
   Schema.Struct({ status: Schema.optionalKey(Schema.String), message: Schema.optionalKey(Schema.String) }),
 ]);
 const decodeErrorDetail = Schema.decodeUnknownOption(
-  Schema.fromJsonString(
-    Schema.Struct({ detail: Schema.optionalKey(ErrorDetail), error: Schema.optionalKey(ErrorDetail) }),
-  ),
+  Schema.fromJsonString(Schema.Union([Schema.Struct({ detail: ErrorDetail }), Schema.Struct({ error: ErrorDetail })])),
 );
 const decodeJsonAudio = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ audio: Schema.String })));
 
@@ -212,21 +210,17 @@ function refused(request: CloudSpeechRequest, reason: string): VoiceOperationErr
 }
 
 function errorDetail(body: Buffer, key: string): { status: string | null; reason: string | null } {
-  return Option.match(
-    Option.flatMap(decodeErrorDetail(body.toString("utf8")), (answer) =>
-      Option.fromNullishOr(answer.detail ?? answer.error),
-    ),
-    {
-      onNone: () => ({ status: null, reason: null }),
-      onSome: (detail) => {
-        const message = typeof detail === "string" ? detail : (detail.message ?? "");
-        const reason = redactText(key ? message.replaceAll(key, "…") : message)
-          .trim()
-          .slice(0, REASON_MAX_LENGTH);
-        return { status: typeof detail === "string" ? null : (detail.status ?? null), reason: reason || null };
-      },
+  return Option.match(decodeErrorDetail(body.toString("utf8")), {
+    onNone: () => ({ status: null, reason: null }),
+    onSome: (answer) => {
+      const detail = "detail" in answer ? answer.detail : answer.error;
+      const message = typeof detail === "string" ? detail : (detail.message ?? "");
+      const reason = redactText(key ? message.replaceAll(key, "…") : message)
+        .trim()
+        .slice(0, REASON_MAX_LENGTH);
+      return { status: typeof detail === "string" ? null : (detail.status ?? null), reason: reason || null };
     },
-  );
+  });
 }
 
 function jsonAudio(body: Buffer): Buffer | null {
