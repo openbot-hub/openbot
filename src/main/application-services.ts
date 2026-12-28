@@ -198,6 +198,7 @@ import {
 import { AcpRegistry } from "./acp-registry";
 import { AGENT_ACCESS_FILE, AgentAccessStore, otherMembersAgentIds } from "./agent-access-store";
 import { type AgentAdminSettingsService, createAgentAdminSettings } from "./agent-admin-settings";
+import { AgentAvatarPngRenderer } from "./agent-avatar-png";
 import {
   checkDatabaseIntegrityOffMainThread,
   findDamagedIndexesInHost,
@@ -880,6 +881,7 @@ const TEARDOWN_ORDER = {
   nearWallet: 107.6,
   openbotMcp: 107.75,
   automation: 108,
+  agentAvatarRenderer: 108.5,
   storageUsage: 109,
   service: 110,
   processLauncher: 110.25,
@@ -3644,9 +3646,13 @@ export async function createApplicationServices({
     }),
   });
   teardown.push(TEARDOWN_ORDER.openbotMcp, "the OpenBot MCP server", () => Effect.runPromise(openbotMcp.stop()));
+  const avatarPngRenderer = new AgentAvatarPngRenderer({
+    resolveAvatar: (agentId) => service.resolveAvatar(agentId),
+  });
   const automation = new AutomationServer({
     root: store.automationRoot,
     listAgents: () => service.listAgents(),
+    renderAvatar: (agent, options) => avatarPngRenderer.render(agent, options),
     agentDefaults: () => agentDefaults.get(),
     agentModels: (choice) => service.agentModels(choice),
     poolModel: (provider, model) => service.poolModel(provider, model),
@@ -3674,6 +3680,7 @@ export async function createApplicationServices({
     if (event.type === "agents-changed") Effect.runFork(automation.requestSync());
   });
   teardown.push(TEARDOWN_ORDER.automation, "the automation server", () => Effect.runPromise(automation.stop()));
+  teardown.push(TEARDOWN_ORDER.agentAvatarRenderer, "the agent avatar renderer", () => avatarPngRenderer.close());
   const flowRoutineStore = new AgentRoutineStore(store.database);
   const routineFlowRuntime = await Effect.runPromise(
     createRoutineFlows({
