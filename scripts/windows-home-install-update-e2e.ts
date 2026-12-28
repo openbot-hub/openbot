@@ -1,4 +1,5 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, writeFileSync } from "node:fs";
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
@@ -423,8 +424,10 @@ async function keepHelperRunning(executable: string): Promise<() => Promise<void
   start();
   return async () => {
     stopped = true;
-    helper?.kill();
-    await rm(executable, { force: true, maxRetries: 20, retryDelay: 250 });
+    if (!helper || helper.exitCode !== null || helper.signalCode !== null) return;
+    const ended = once(helper, "exit");
+    helper.kill();
+    await ended;
   };
 }
 
