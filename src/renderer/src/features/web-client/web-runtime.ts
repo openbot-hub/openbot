@@ -644,6 +644,7 @@ export interface WebWorkspaceRuntime {
   setAvatar(agentId: string, image: AvatarImageInput | null): Promise<void>;
   agentAvatar(agentId: string, avatarUrl: string): Promise<string>;
   hostAgentPicture?: (hostId: string, agentId: string, source: string) => Promise<string>;
+  hostAgentColors?: (hostId: string) => Promise<AgentColors>;
   models(): Promise<ClientAgentModelOption[]>;
   status(): Promise<AgentStatus>;
   modelSources?: () => Promise<ProviderModelSourceEntry[]>;
@@ -1217,6 +1218,10 @@ export function createWebWorkspaceRuntime(
       () => ({ ...agent, providerAccountId: accountId }),
       () => agent,
     );
+  }
+  async function listOwnAgentColors(): Promise<AgentColors> {
+    if (!capabilities.includes(AGENT_COLORS_CAPABILITY)) return { agents: [] };
+    return runTeamEffect(readAgentColors(teamApi).pipe(Effect.mapError((error) => error.cause)));
   }
   async function writeAgentVoices(input: AgentVoiceChanges): Promise<AgentVoices> {
     if (!capabilities.includes(AGENT_VOICES_CAPABILITY))
@@ -2110,6 +2115,9 @@ export function createWebWorkspaceRuntime(
         );
       return backgroundHosts().agentPicture(hostId, agentId, source);
     },
+    async hostAgentColors(hostId) {
+      return hostId === lockedHostId ? listOwnAgentColors() : backgroundHosts().agentColors(hostId);
+    },
     async send(id, text, attachmentDraftIds, replyToMessageId = null, clientMessageId, voiceRecordingDraftId, spoken) {
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
       if (
@@ -2295,10 +2303,7 @@ export function createWebWorkspaceRuntime(
       runTeamEffect(listHiddenAgents(teamApi).pipe(Effect.mapError((error) => error.cause))),
     setAgentHidden: (input) =>
       runTeamEffect(setAgentHidden(teamApi, input).pipe(Effect.mapError((error) => error.cause))),
-    async listAgentColors() {
-      if (!capabilities.includes(AGENT_COLORS_CAPABILITY)) return { agents: [] };
-      return runTeamEffect(readAgentColors(teamApi).pipe(Effect.mapError((error) => error.cause)));
-    },
+    listAgentColors: listOwnAgentColors,
     async listAgentVoices() {
       if (!capabilities.includes(AGENT_VOICES_CAPABILITY)) return { agents: [] };
       return runTeamEffect(readAgentVoices(teamApi).pipe(Effect.mapError((error) => error.cause)));

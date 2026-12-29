@@ -513,6 +513,16 @@ click on a file that was not found, and then opens the answered path. A read, a 
 never search, so an open file cannot change to another file with the same name. An older host does not
 have the capability, and the client keeps the message that the file is missing.
 
+`file-ranges-v1` lets the desktop play a video or audio file of the file preview while it downloads. Only the
+host sends the name. `POST /v1/file-info` takes `{ kind: "workspace", agentId, path, exactPath }` or
+`{ kind: "shared", path }`, with the access rules of the file routes, and answers `{ name, size, version }`.
+`GET /v1/workspace-files` and `GET /v1/shared-files` then take `offset`, `length` (at most 8 MB) and `version`, and
+send only those bytes. A file that changed after the client read its information answers 409, so one playback never
+mixes the bytes of two versions. The 100 MB limit of the file routes stays. The desktop main process gives the
+player an `openbot-remote-attachment://<server>/file-<hash>?size=<bytes>` address
+(`src/main/remote-file-streams.ts`) and uses the piece cache and the read-ahead of chat attachments. For an older
+host, the desktop downloads the full file first. The web client and the phone also download the full file.
+
 ### Conversation files
 
 `conversation-file-search-v1` adds `POST /v1/conversation-files/search` with `{ query, cursor, limit? }`.
@@ -590,7 +600,10 @@ The host sends each new `handoff_request` directly to the selected agent through
 queue. Codex also starts a short relay turn on the temporary voice thread for each handoff. The
 relay only replies "Sent to the agent.", and Codex adds that reply to the handoff, so the voice
 sees each delegation as answered. With client-managed handoffs (0.89.0), no delegation got a
-reply, and after some minutes the voice stopped passing requests on (#31291). The spoken answer
+reply, and after some minutes the voice stopped passing requests on (#31291). The call uses
+`codexResponseHandoffMode: "commentary"`, because Codex sends the reply as text to speak by default.
+The reply can still make the voice speak, so the voice instructions limit it to one confirmation of
+two or three words, and to nothing after the user asks for a silent handoff (#44004). The spoken answer
 still comes from the host through `appendSpeech`. The agent keeps its own thread, tools and
 permissions.
 

@@ -257,6 +257,7 @@ export const messages = {
   "status.agent.teammateAnswered": "התשובה לשאלה הזאת התקבלה מ-{name}.",
   "status.agent.uiBlockClosedByMessage": "נסגר בגלל הודעה חדשה",
   "status.agent.emailClosedByMessage": "האימייל לא נשלח. נסגר בגלל הודעה חדשה.",
+  "status.agent.emailNotSent": "OpenBot לא שלח את האימייל הזה. {reason}",
   "status.agent.vaultAdded": "נשמר בכספת: {name}",
   "status.agent.vaultUpdated": "שונה בכספת: {name}",
   "status.agent.vaultDeleted": "נמחק מהכספת: {name}",

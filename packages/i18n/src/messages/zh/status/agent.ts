@@ -249,6 +249,7 @@ export const messages = {
   "status.agent.teammateAnswered": "{name} 已回答此问题。",
   "status.agent.uiBlockClosedByMessage": "因新消息而关闭",
   "status.agent.emailClosedByMessage": "邮件未发送。因新消息而关闭。",
+  "status.agent.emailNotSent": "OpenBot 未发送这封邮件。{reason}",
   "status.agent.vaultAdded": "已存入保险库：{name}",
   "status.agent.vaultUpdated": "保险库中已更改：{name}",
   "status.agent.vaultDeleted": "已从保险库中移除：{name}",

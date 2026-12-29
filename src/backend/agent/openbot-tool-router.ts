@@ -314,6 +314,7 @@ import {
   EMAIL_TOOL_NAMES,
   type EmailToolContext,
   emailSendCardSpec,
+  emailSendFailure,
   writeWorkspaceFile,
 } from "./email-tool";
 import { handleExternalMemoryTool } from "./external-memory";
@@ -2090,6 +2091,7 @@ export class OpenBotToolRouter {
           members: true,
           run: (responder) =>
             responder?.automatic ? this.#email.sendWithoutAsking(agentId, letter) : this.#email.send(letter),
+          failure: emailSendFailure,
           ...(automatic
             ? {}
             : {

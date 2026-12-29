@@ -842,7 +842,7 @@ const LOCAL_HOST_SUFFIX = /\.(?:local|lan|internal|home\.arpa)$/u;
 const ENDPOINT_CONNECT_MS = 5_000;
 const PROXY_VARIABLE = /^(?:https?|all)_proxy$/iu;
 
-function usesProxy(env: Readonly<Record<string, string | undefined>>): boolean {
+export function usesProxy(env: Readonly<Record<string, string | undefined>>): boolean {
   return Object.entries(env).some(([name, value]) => PROXY_VARIABLE.test(name) && Boolean(value));
 }
 
@@ -851,6 +851,26 @@ function isLocalModelServer(baseUrl: string): boolean {
   if (!host) return false;
   if (isIP(host.replace(/^\[|\]$/gu, ""))) return !isPublicAddress(host);
   return host === "localhost" || !host.includes(".") || LOCAL_HOST_SUFFIX.test(host);
+}
+
+const LOCAL_SERVER_MODEL = /(?:^|[/:])(?:lmstudio|lm-studio|ollama)[/:]/iu;
+const LOCAL_SERVER_CLOUD_MODEL = /[:-]cloud$/iu;
+
+export function mayWorkOffline(
+  context: Pick<ProviderClientContext, "customProviders" | "providerEnvironment">,
+  { provider, model }: { readonly provider: AgentProviderId; readonly model: string },
+): boolean {
+  if (provider === "acp" || provider === "hermes") return true;
+  if (LOCAL_SERVER_CLOUD_MODEL.test(model)) return false;
+  const endpoint = customProviderOfModel(model, context.customProviders());
+  if (endpoint) return isLocalModelServer(endpoint.baseUrl);
+  const address =
+    provider === "codex"
+      ? context.providerEnvironment?.("codex")[CODEX_ADDRESS_VARIABLE]
+      : provider === "claude"
+        ? context.providerEnvironment?.("claude").ANTHROPIC_BASE_URL
+        : undefined;
+  return LOCAL_SERVER_MODEL.test(model) || isLocalModelServer(address?.trim() ?? "");
 }
 
 function openCodeEndpointSecrets(context: ProviderClientContext): () => readonly string[] {

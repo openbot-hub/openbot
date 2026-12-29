@@ -340,6 +340,14 @@ import {
   ATTACHMENT_RANGES_CAPABILITY,
   attachmentRangePath,
 } from "@openbot/contracts/team-protocol/attachment-ranges-v1";
+import {
+  decodeHostFileInfo,
+  FILE_INFO_ROUTE,
+  FILE_RANGES_CAPABILITY,
+  type HostFileTarget,
+  hostFilePath,
+  hostFileRangePath,
+} from "@openbot/contracts/team-protocol/file-ranges-v1";
 import { ATTENTION_QUEUE_CAPABILITY, ATTENTION_QUEUE_ROUTES, decodeAttentionQueueResponse } from "@openbot/contracts/team-protocol/attention-queue-v1";
 import {
   BACKGROUND_PROCESS_COMMAND_LIMIT,
@@ -26737,6 +26745,76 @@ try {
         isDeepStrictEqual(callsOf("resolveLocalWorkspaceFile").at(-1), ["agent-ada", skillPath, true]),
       [summary(ownerExact), callsOf("resolveLocalWorkspaceFile").at(-1)],
     );
+  }
+
+  {
+    const use = { protocol: TEAM_PROTOCOL_V10 };
+    const clipName = "review-clip.mp4";
+    const clipPath = join(files, clipName);
+    const clipBytes = "0123456789abcdefghij";
+    writeFileSync(clipPath, clipBytes);
+    const clip: HostFileTarget = { kind: "shared", path: clipName };
+    const note: HostFileTarget = { kind: "workspace", agentId: "agent-ada", path: "notes.md", exactPath: false };
+    const support = await call("GET", TEAM_API_ROUTES.compatibility, { token: bobToken, ...use });
+    const clipInfo = await call("POST", FILE_INFO_ROUTE, { ...use, token: bobToken, json: clip });
+    const noteInfo = await call("POST", FILE_INFO_ROUTE, { ...use, token: bobToken, json: note });
+    check(
+      "file information: the host advertises file-ranges-v1, and a Library file and a workspace file give their name, size and version",
+      decodeTeamProtocolSupportExpanded(support.body).capabilities.includes(FILE_RANGES_CAPABILITY) &&
+        clipInfo.status === 200 &&
+        field(clipInfo.body, "name") === clipName &&
+        field(clipInfo.body, "size") === clipBytes.length &&
+        noteInfo.status === 200 &&
+        field(noteInfo.body, "name") === "notes.md",
+      [summary(clipInfo), summary(noteInfo)],
+    );
+    const { version } = decodeHostFileInfo(clipInfo.body);
+    const middle = await call("GET", hostFileRangePath(clip, version, { start: 10, length: 4 }), { token: bobToken });
+    const end = await call("GET", hostFileRangePath(clip, version, { start: 18, length: 50 }), { token: bobToken });
+    const noteRange = await call(
+      "GET",
+      hostFileRangePath(note, decodeHostFileInfo(noteInfo.body).version, { start: 2, length: 9 }),
+      { token: bobToken },
+    );
+    check(
+      "file ranges: a range gives only its bytes, and a range past the end stops at the end",
+      middle.status === 200 &&
+        middle.text === "abcd" &&
+        middle.headers.get("content-length") === "4" &&
+        end.text === "ij" &&
+        noteRange.text === "workspace",
+      [summary(middle), summary(end), summary(noteRange)],
+    );
+    const noVersion = await call("GET", `${hostFilePath(clip)}&offset=0&length=4`, { token: bobToken });
+    const badLength = await call("GET", hostFileRangePath(clip, version, { start: 0, length: 0 }), { token: bobToken });
+    writeFileSync(clipPath, `${clipBytes}-edited`);
+    const changed = await call("GET", hostFileRangePath(clip, version, { start: 0, length: 4 }), { token: bobToken });
+    check(
+      "file ranges: a range with no version or a bad length gets 400, and a range of a changed file gets 409 and no bytes",
+      noVersion.status === 400 && badLength.status === 400 && changed.status === 409 && !changed.text.includes("0123"),
+      [summary(noVersion), summary(badLength), summary(changed)],
+    );
+    const noSession = await call("POST", FILE_INFO_ROUTE, { ...use, json: clip });
+    const outside = await call("POST", FILE_INFO_ROUTE, {
+      ...use,
+      token: bobToken,
+      json: { kind: "shared", path: `${linkedFolderName}/linked.txt` },
+    });
+    const tooBig = await call("POST", FILE_INFO_ROUTE, {
+      ...use,
+      token: bobToken,
+      json: { kind: "shared", path: "big.bin" },
+    });
+    const malformed = await call("POST", FILE_INFO_ROUTE, { ...use, token: bobToken, json: { path: clipName } });
+    check(
+      "file information: no session gets 401, a member does not leave the shared folder, a file over 100 MB gets 413, and a request with no kind gets 400",
+      noSession.status === 401 &&
+        outside.status >= 400 &&
+        errorIs(tooBig, 413, sourceText("error.team.sharedFileTooLarge")) &&
+        malformed.status === 400,
+      [summary(noSession), summary(outside), summary(tooBig), summary(malformed)],
+    );
+    rmSync(clipPath);
   }
 
   {

@@ -291,7 +291,11 @@ metadata, and no clinical record. **Save once** asks iOS for write access to the
 the entries in Apple Health on that phone; the server gets only whether each entry was saved. **Always
 allow** does the same and saves on that phone that the agent may read, or save, without a tap while
 the app is in use and the chat is open, when this person's own message started the request, until the
-person taps **Ask every time**. Automatic answers never open the Apple Health permission sheet.
+person taps **Ask every time**. This choice does not cover routines. On the card of a routine run,
+**Always allow this routine** saves on that phone that this one routine may read, or save, without a
+tap while the app is in use and the chat of the run is open, until the person taps **Ask every time**
+on a card of that routine. This choice stays when somebody changes the routine. A run that another
+person's message joined asks again. Automatic answers never open the Apple Health permission sheet.
 Sign-out, session expiry and server removal delete these choices. The server gives the answer to the
 agent's provider as the result of the agent's request, so the provider gets the health values and can
 keep them in its session history. The server does not store the read values or a typed answer in the
@@ -2170,6 +2174,10 @@ Network traffic can also occur when:
 
 - the local Codex App Server connects to OpenAI;
 - the local Claude Agent SDK connects to Anthropic through Claude CLI;
+- a provider reports that it cannot find or reach its server (such as `ENOTFOUND`) for an agent with
+  backup models. OpenBot looks up the addresses of `openbot.run` and `github.com` through the system's
+  DNS to learn whether this computer is offline, and does it again while it waits for the connection.
+  The lookups send only these two names. When a proxy is set, OpenBot does not wait for the connection;
 - a user or an agent visits a page in the embedded browser;
 - a user submits text that is not a web address in the browser address bar, which sends the query to Google Search;
 - a user clicks a web link in a chat of the desktop app or the web client, and it opens in the

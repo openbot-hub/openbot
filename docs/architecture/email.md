@@ -233,7 +233,7 @@ released clients, so do not change it.
   - `busy`: text that asks for a slower or later try (`THROTTLE_TEXT_PATTERN`).
   - `message-refused`: each reply at `DATA` or after the message data, `5.3.x`, `5.4.x` and `5.6.x`,
     a limit, a blocked client or account, and each reply with no evidence.
-- A 4xx reply to a send is `busy`. Sign-in refusals stay sign-in errors. When the connection ends or
+- A 4xx reply to a send is `busy`, also at the connection, before the message data. Sign-in refusals stay sign-in errors. When the connection ends or
   times out after the message data went out with no reply, the result is `maybe-sent`: the server
   can already have delivered it, so the text tells the user to ask a recipient before a second send.
   OpenBot reads the "message data sent" point from the nodemailer logger entry with `tnx:
@@ -887,8 +887,23 @@ countdown (`EMAIL_AUTO_SEND_AFTER_MS`, the UI block `autoAnswer` of plan-start c
 press Don't send in that time; then the card presses Send by itself as `AUTOMATIC_RESPONDER`, and
 the sent card stays in the chat. The countdown has `allowed: true`, so the sent card says "without
 asking, as allowed" and not "nobody answered in time". At the end of the countdown the host reads the
-consent again (`AgentEmailTools.sendWithoutAsking`). When the consent is off, or the automatic send
-fails, the registry removes the countdown and the card waits for a person again. A client that does not read `autoAnswer` (one without
+consent again (`AgentEmailTools.sendWithoutAsking`). When the consent is off, the registry removes the
+countdown and the card waits for a person, with the time limit of a normal card.
+
+When the automatic send fails (`emailSendFailure`):
+
+- `busy`, `network` and `timeout` are temporary: the server surely did not get the message. The card
+  shows a new countdown and the host sends again after 15, 30 and 60 seconds, in a window of 2
+  minutes. A try must start at least 10 seconds before the call limit of the provider
+  (`AUTO_ANSWER_TRY_MS`), so an agent with a limit of 45 seconds (an MCP call with no progress token)
+  gets one more try. Each try reads the consent again. A person can press Don't send between two tries.
+- After the last try, and at once for each other error, the card closes with the reason. The agent
+  gets the failure as the result of `email_send`, so a routine does not wait for a person. When the
+  agent stopped waiting before, the reason comes as a late answer in the chat.
+- `maybe-sent` is never sent again. The card and the result say that the mail can already be sent.
+  This error also ends the countdown when a person pressed Send.
+
+A client that does not read `autoAnswer` (one without
 `ui-block-auto-answer-v1`, and the desktop with a joined server, see [servers](servers.md)) shows a
 normal card, and the host still sends at the end of the countdown.
 
