@@ -204,6 +204,7 @@ export type ChatMessage =
       id: string;
       kind: "question";
       turnId: string | undefined;
+      routineId?: string;
       prompt: ConversationQuestionPrompt;
       createdAt?: string;
       uiBlock?: ConversationUiBlock | undefined;
@@ -380,6 +381,7 @@ const projectedBubbles = new WeakMap<
 const projectedEvents = new WeakMap<ConversationMessage, ChatMessage>();
 const projectedExchanges = new WeakMap<ConversationMessage, ChatMessage>();
 const projectedRoutines = new WeakMap<ConversationMessage, ChatMessage>();
+const projectedQuestions = new WeakMap<ConversationMessage, { routineId: string | undefined; row: ChatMessage }>();
 const projectedQuietRoutines = new WeakMap<ConversationMessage, { key: string; item: ChatMessage }>();
 const projectedUpdates = new WeakMap<ConversationMessage, ChatMessage>();
 
@@ -623,6 +625,37 @@ function quietAnswersByRun(messages: readonly ConversationMessage[]): ReadonlyMa
     answers.set(runId, run);
   }
   return answers;
+}
+
+function routineIdsByTurn(messages: readonly ConversationMessage[]): ReadonlyMap<string, string | undefined> {
+  const routineIds = new Map<string, string | undefined>();
+  for (const message of messages) {
+    if (!message.turnId || (message.author !== "user" && message.exchange?.direction !== "incoming")) continue;
+    const routineId = message.routine?.routineId;
+    const sameStarter = !routineIds.has(message.turnId) || routineIds.get(message.turnId) === routineId;
+    routineIds.set(message.turnId, sameStarter ? routineId : undefined);
+  }
+  return routineIds;
+}
+
+function projectQuestion(
+  message: ConversationMessage,
+  prompt: ConversationQuestionPrompt,
+  routineId: string | undefined,
+): ChatMessage {
+  const cached = projectedQuestions.get(message);
+  if (cached && cached.routineId === routineId) return cached.row;
+  const row: ChatMessage = {
+    id: message.id,
+    kind: "question",
+    turnId: message.turnId,
+    ...(routineId ? { routineId } : {}),
+    prompt,
+    uiBlock: message.uiBlock,
+    createdAt: message.createdAt,
+  };
+  projectedQuestions.set(message, { routineId, row });
+  return row;
 }
 
 function quietAnswersKey(answers: readonly RoutineQuietAnswer[]): string {
@@ -935,6 +968,7 @@ export function projectChatMessages(
   const latestRuns = latestRoutineRunMessages(sorted);
   const latestSites = latestHostedSiteMessages(sorted);
   const quietAnswers = quietAnswersByRun(sorted);
+  const routineIds = routineIdsByTurn(sorted);
   const answered = answerTimes(sorted);
   const shownNotes = turnShownNotes(sorted);
   const asidesWithLaterNote = progressUpdates
@@ -1077,17 +1111,8 @@ export function projectChatMessages(
       if (message.exchange.direction !== "incoming" || !message.attachments?.length) continue;
     }
     if (message.questionPrompt) {
-      const prompt = message.questionPrompt;
-      result.push(
-        projectedMarker(projectedEvents, message, () => ({
-          id: message.id,
-          kind: "question",
-          turnId: message.turnId,
-          prompt,
-          uiBlock: message.uiBlock,
-          createdAt: message.createdAt,
-        })),
-      );
+      const routineId = message.turnId ? routineIds.get(message.turnId) : undefined;
+      result.push(projectQuestion(message, message.questionPrompt, routineId));
       continue;
     }
     if (

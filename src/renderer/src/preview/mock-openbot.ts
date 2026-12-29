@@ -4578,6 +4578,8 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         return () => agentListeners.delete(notify);
       },
       onWorkflowOpened: () => () => undefined,
+      onAgentPictureRequested: () => () => undefined,
+      answerAgentPicture: async () => undefined,
     },
     maintenance: {
       exportData: async () => ({ saved: true }),

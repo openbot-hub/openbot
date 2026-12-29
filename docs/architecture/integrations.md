@@ -511,6 +511,13 @@ document lists, and its firewall answers a 403 page to each request that contain
 saved sign-in app also ends on that page. Remove the entry when Xero's sign-in page accepts
 OpenBot's document.
 
+MongoDB Atlas (#33755, `https://mcp.mongodb.com`) is in the same list. It gives no tools without a
+sign-in, has no registration endpoint and lists support for client documents, but its
+[documentation](https://www.mongodb.com/docs/mcp-server/remote-mcp/access-models/) says that this
+sign-in "works only with AI clients that MongoDB registers in advance". Its page answers
+`This authorization request is invalid` and does not send the browser back. Remove the entry when
+MongoDB registers OpenBot's document.
+
 The list is in [`known-apps-only-mcp.ts`](../../packages/contracts/src/known-apps-only-mcp.ts),
 because the settings page of the desktop and the web client reads it too. For a listed address, the
 page shows the refusal and does not ask for a sign-in app, and a new server can still be saved. The

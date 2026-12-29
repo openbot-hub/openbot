@@ -3,6 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { AgentEvent, ConversationMessage, ConversationPage, QueueDelivery } from "@openbot/contracts/ipc";
+import { routineConversationEventItemType } from "@openbot/contracts/ipc";
 import type { LiveVoiceEvent } from "@openbot/contracts/team-protocol/live-voice-v1";
 import { createOpenBotLogger } from "@openbot/logging";
 import { projectChatMessages } from "../apps/mobile/src/features/chat/model/chat-messages";
@@ -1230,6 +1231,71 @@ async function sentCopyWaitsAfterTheQueue() {
   );
 }
 
+function healthCardOfARoutineRun() {
+  const starter = (id: string, change: Partial<ConversationMessage> = {}): ConversationMessage => ({
+    ...userMessage,
+    id,
+    ...change,
+  });
+  const routine = (routineId: string) => ({
+    routineId,
+    runId: `run-${routineId}`,
+    name: "Health",
+    scheduledFor: CREATED_AT,
+  });
+  const card: ConversationMessage = {
+    id: "health-card",
+    turnId: TURN,
+    author: "system",
+    source: "system",
+    text: "",
+    createdAt: CREATED_AT,
+    status: "completed",
+    questionPrompt: {
+      requestId: "health-request",
+      questions: [{ id: "health", header: "Health", question: "Health", isSecret: true, options: null }],
+      resolution: null,
+    },
+  };
+  const routineOfCard = (...starters: ConversationMessage[]) => {
+    const row = projectChatMessages([...starters, card], "member-1").find((item) => item.kind === "question");
+    return row?.kind === "question" ? row.routineId : "no card";
+  };
+  const run = starter("run", { routine: routine("routine-1") });
+  const otherMember = { id: "member-2", name: "Ada" };
+  const lifecycle = starter("updated", {
+    author: "system",
+    source: "system",
+    text: "Health",
+    itemType: routineConversationEventItemType("updated", "routine-1"),
+  });
+  check("health card: a routine run names its routine", routineOfCard(run) === "routine-1", routineOfCard(run));
+  check(
+    "health card: an earlier message of another turn does not hide the routine",
+    routineOfCard(starter("earlier", { turnId: "turn-0" }), run) === "routine-1",
+  );
+  check("health card: a person's message names no routine", routineOfCard(starter("own")) === undefined);
+  check(
+    "health card: a changed routine in another member's turn names no routine",
+    routineOfCard(starter("other", { senderMember: otherMember }), lifecycle) === undefined,
+  );
+  check(
+    "health card: another member's message in the run names no routine",
+    routineOfCard(run, starter("joined", { senderMember: otherMember, steered: true })) === undefined,
+  );
+  check(
+    "health card: the card of another run names no routine",
+    routineOfCard(starter("own"), {
+      ...starter("other-run", { author: "system", source: "system", routine: routine("routine-2") }),
+      turnId: undefined,
+    }) === undefined,
+  );
+  check(
+    "health card: two routines in one turn name no routine",
+    routineOfCard(run, starter("second-run", { routine: routine("routine-2") })) === undefined,
+  );
+}
+
 async function run() {
   await mkdir(OUT, { recursive: true });
   notificationCopies();
@@ -1239,6 +1305,7 @@ async function run() {
   await refreshSavedHistory();
   answeredRequestAtAnOlderMessage();
   closedCardAtAnOlderMessage();
+  healthCardOfARoutineRun();
   const failed = await failedLoads();
   await failedLoadReadsLiveAfterAJoin();
   await failedLoadKeepsDeltas();

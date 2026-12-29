@@ -54,6 +54,7 @@ const hermesHangs = join(root, "hermes-hangs");
 const hermesSlowVersion = join(root, "hermes-version-is-slow");
 const fakeLog = join(root, "codex.jsonl");
 const releaseFile = join(root, "release-held-turn");
+const turnAccountLog = join(root, "turn-accounts.jsonl");
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
@@ -88,12 +89,37 @@ const OWN_LIMITS = {
 };
 const TEAM_LIMITS = { ...OWN_LIMITS, primary: { ...OWN_LIMITS.primary, usedPercent: 91 } };
 const EXTRA_MODELS = Array.from({ length: 10 }, (_, index) => `gpt-6-extra-${index + 1}`);
+const EFFORT_MODEL = "gpt-6-extra-9";
+const PENDING_EFFORT_MODEL = "gpt-6-extra-8";
+const ACCOUNT_EFFORT = "xhigh";
+const ACCOUNT_EFFORTS = {
+  defaultReasoningEffort: "medium",
+  supportedReasoningEfforts: ["medium", ACCOUNT_EFFORT].map((reasoningEffort) => ({ reasoningEffort })),
+};
+const PENDING_EFFORTS = {
+  defaultReasoningEffort: "medium",
+  supportedReasoningEfforts: [{ reasoningEffort: "medium" }],
+  reasoningEffortConfigurable: false,
+  reasoningEffortsPending: true,
+};
 const CATALOG = [
   { model: MODEL, displayName: "GPT-6 Luna" },
-  ...EXTRA_MODELS.map((model, index) => ({ model, displayName: `GPT-6 Extra ${index + 1}` })),
+  ...EXTRA_MODELS.map((model, index) => ({
+    model,
+    displayName: `GPT-6 Extra ${index + 1}`,
+    ...(model === PENDING_EFFORT_MODEL ? ACCOUNT_EFFORTS : {}),
+  })),
   { model: OTHER_MODEL, displayName: "GPT-6 Sol" },
 ];
-const ACCOUNT_CATALOG = [...CATALOG, { model: ACCOUNT_MODEL, displayName: "GPT-6.1 Sol" }];
+const OWN_SIGN_IN_MODEL = "gpt-6-extra-10";
+const ACCOUNT_CATALOG = [
+  ...CATALOG.filter(({ model }) => model !== OWN_SIGN_IN_MODEL).map((entry) => ({
+    ...entry,
+    ...(entry.model === EFFORT_MODEL ? ACCOUNT_EFFORTS : {}),
+    ...(entry.model === PENDING_EFFORT_MODEL ? PENDING_EFFORTS : {}),
+  })),
+  { model: ACCOUNT_MODEL, displayName: "GPT-6.1 Sol" },
+];
 const ENDPOINT = {
   id: "gateway",
   name: "Gateway",
@@ -122,6 +148,7 @@ const second = process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}
     case "turn/start": {
       const text = inputText(message);
       const turnId = startTurn(message, "turn-" + process.pid + "-" + ++turns);
+      fs.appendFileSync(${JSON.stringify(turnAccountLog)}, JSON.stringify({ text, second }) + "\\n");
       if (text.includes(${JSON.stringify(HOLD_MARK)})) {
         const held = setInterval(() => {
           if (!require("node:fs").existsSync(${JSON.stringify(releaseFile)})) return;
@@ -211,6 +238,10 @@ const report: {
 } = { calls: [], checks: [], passed: false };
 
 const toolLogs = () => readJsonLines<ToolLog>(fakeLog);
+const firstTaskAccounts = (task: string) =>
+  readJsonLines<{ text: string; second: boolean }>(turnAccountLog)
+    .filter((turn) => turn.text.includes(task) && !turn.text.includes(CALL_MARK))
+    .map((turn) => (turn.second ? "second" : "default"));
 
 const pass = makePass(report.checks);
 
@@ -1192,7 +1223,86 @@ try {
       modelTeammate.agent.providerAccountId === second.id,
     `${modelTeammate.call.text}\n${JSON.stringify(modelTeammate.agent ?? null)}`,
   );
-  for (const teammate of [inheritedTeammate.agent, namedTeammate.agent, modelTeammate.agent]) {
+  const chosenAccounts = [
+    { name: "Second account", runtime: { model: OTHER_MODEL, providerAccountId: second.id }, account: "second" },
+    { name: "Provider and account", runtime: { provider: "codex", providerAccountId: second.id }, account: "second" },
+    { name: "Only account", runtime: { providerAccountId: second.id }, account: "second" },
+    { name: "Own sign-in", runtime: { model: MODEL, providerAccountId: "default" }, account: "default" },
+    { name: "No account", runtime: { model: OTHER_MODEL }, account: "default" },
+  ] as const;
+  const accountTeammates: AgentSummary[] = [];
+  for (const { name, runtime, account } of chosenAccounts) {
+    const task = `First task of ${name}.`;
+    const { call, agent } = await createdBy(name, { ...runtime, initialMessage: task });
+    if (agent) accountTeammates.push(agent);
+    const ranOn = agent ? await waitFor(`${name}'s first turn`, () => firstTaskAccounts(task)[0]) : null;
+    const model = "model" in runtime ? runtime.model : ACCOUNT_MODEL;
+    pass(
+      `create_agent runs the first task on the ${account} account: ${name}`,
+      call.success &&
+        agent?.model === model &&
+        agent.providerAccountId === (account === "second" ? second.id : undefined) &&
+        agent.pinnedAccountId === undefined &&
+        ranOn === account,
+      `${call.text}\n${ranOn}`,
+    );
+  }
+  const effortTeammate = await createdBy("Account effort", {
+    model: EFFORT_MODEL,
+    reasoningEffort: ACCOUNT_EFFORT,
+    providerAccountId: second.id,
+  });
+  if (effortTeammate.agent) accountTeammates.push(effortTeammate.agent);
+  pass(
+    "create_agent keeps an effort that only the named account has for the model",
+    effortTeammate.call.success &&
+      effortTeammate.agent?.model === EFFORT_MODEL &&
+      effortTeammate.agent.reasoningEffort === ACCOUNT_EFFORT &&
+      effortTeammate.agent.providerAccountId === second.id,
+    `${effortTeammate.call.text}\n${JSON.stringify(effortTeammate.agent ?? null)}`,
+  );
+  const pendingEffortAgent = await runCauseEffect(
+    agents.createAgent({
+      name: "Pending account effort",
+      description: "Pending account effort",
+      avatarSeed: "pending-account-effort",
+      avatarHue: null,
+      initialMessage: "Hello.",
+      provider: "codex",
+      model: PENDING_EFFORT_MODEL,
+      reasoningEffort: ACCOUNT_EFFORT,
+      providerAccountId: second.id,
+    }),
+  );
+  accountTeammates.push(pendingEffortAgent);
+  pass(
+    "A new agent keeps the chosen effort while the account's own efforts are not read",
+    pendingEffortAgent.reasoningEffort === ACCOUNT_EFFORT && pendingEffortAgent.providerAccountId === second.id,
+    JSON.stringify(pendingEffortAgent),
+  );
+  const agentsBeforeRefusals = store.list().length;
+  const unknownCreateAccount = await createdBy("Unknown account", { providerAccountId: "a0123456789abcdef" });
+  const otherProviderAccount = await createdBy("Other provider", { provider: "grok", providerAccountId: second.id });
+  const accountWithoutModel = await createdBy("Account without model", {
+    model: ACCOUNT_MODEL,
+    providerAccountId: "default",
+  });
+  const modelOfOwnSignIn = await createdBy("Model of the own sign-in", {
+    model: OWN_SIGN_IN_MODEL,
+    providerAccountId: second.id,
+  });
+  pass(
+    "create_agent refuses an account that the provider does not have, or a model that the account does not have, and makes no agent",
+    refused(unknownCreateAccount.call, sourceText("error.provider.accountNotFound", { provider: "ChatGPT" })) &&
+      refused(otherProviderAccount.call, sourceText("error.provider.accountNotFound", { provider: "Grok" })) &&
+      refused(accountWithoutModel.call, "Available models") &&
+      refused(modelOfOwnSignIn.call, "Available models") &&
+      store.list().length === agentsBeforeRefusals,
+    [unknownCreateAccount, otherProviderAccount, accountWithoutModel, modelOfOwnSignIn]
+      .map(({ call }) => call.text)
+      .join("\n"),
+  );
+  for (const teammate of [inheritedTeammate.agent, namedTeammate.agent, modelTeammate.agent, ...accountTeammates]) {
     if (!teammate) continue;
     await waitFor(`${teammate.name}'s first turn to end`, () => idle(teammate.id));
     await runCauseEffect(agents.deleteAgent(teammate.id));
@@ -1256,6 +1366,30 @@ try {
     pooledAgain.success && afterNull.providerAccountId === undefined && afterNull.pinnedAccountId === undefined,
     pooledAgain.text,
   );
+  for (const [account, providerAccountId] of [
+    ["second", second.id],
+    ["default", "default"],
+  ] as const) {
+    const name = `Pooled on ${account}`;
+    const task = `First task of ${name}.`;
+    const call = await callTool(name, coordinator.id, "create_agent", {
+      name,
+      description: name,
+      initialMessage: task,
+      model: OTHER_MODEL,
+      providerAccountId,
+    });
+    const ranOn = await waitFor(`${name}'s first turn`, () => firstTaskAccounts(task)[0]);
+    const agent = store.list().find((candidate) => candidate.name === name);
+    pass(
+      `With Pool accounts on, create_agent keeps the named ${account} account for the first task`,
+      call.success && agent?.pinnedAccountId === providerAccountId && ranOn === account,
+      `${call.text}\n${ranOn}`,
+    );
+    if (!agent) continue;
+    await waitFor(`${name}'s first turn to end`, () => idle(agent.id));
+    await runCauseEffect(agents.deleteAgent(agent.id));
+  }
   const choiceOf = (agentId: string) => {
     const agent = storedAgent(agentId);
     return { model: agent.model, account: agent.providerAccountId ?? null, pin: agent.pinnedAccountId ?? null };

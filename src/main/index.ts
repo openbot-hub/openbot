@@ -50,6 +50,7 @@ import { LATEST_SCHEMA_VERSION, NewerDatabaseError } from "../backend/openbot-da
 import { perfTime } from "../backend/perf-probe-hooks";
 import type { ClosedPeriod } from "../backend/routine-store";
 import { OWNER_NOTIFICATION_KEY } from "./agent-notification-level-store";
+import { AgentNotificationPictures } from "./agent-notification-pictures";
 import { watchAppArchive } from "./app-archive-watch";
 import { readAppVariant, resolveAppIconPath, resolveLogoColorIconPath, resolveMenuBarIconPath } from "./app-icon";
 import { readSavedAppearance, readSavedScheme, readSavedTransparentWindow } from "./appearance-service";
@@ -588,6 +589,12 @@ const teardown = new TeardownRegistry({
 
 const windowHolder = createMainWindowHolder();
 
+const agentNotificationPictures = new AgentNotificationPictures({
+  getMainWindow: () => windowHolder.current,
+  getAgentService: () => services?.service ?? null,
+  getRemoteServerManager: () => services?.remoteServers ?? null,
+});
+
 const {
   closeChatNotifications,
   notifyRequestReminder,
@@ -649,6 +656,7 @@ const {
     !hostedServer &&
     (services?.notificationPreference.get().desktopNotifications ?? true),
   notificationPreviewEnabled: () => services?.notificationPreference.get().messagePreview ?? true,
+  agentPicture: agentNotificationPictures.lookup,
   ownAgentNotificationLevels: () => services?.agentNotificationLevels.levels(OWNER_NOTIFICATION_KEY) ?? new Map(),
   ownNotificationRules: () => services?.notificationRules.savedRules(OWNER_NOTIFICATION_KEY) ?? null,
 });
@@ -1311,6 +1319,7 @@ async function registerIpcHandlers({
       translate: language.translate,
       requestPermission: () => requestDesktopNotificationPermission(notificationPreference, language.translate),
       openExternal: (url) => shell.openExternal(url),
+      answerAgentPicture: agentNotificationPictures.answer,
     }),
     ...teamIpcHandlers({
       host,

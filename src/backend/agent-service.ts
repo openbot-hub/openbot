@@ -3560,6 +3560,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             ),
         taskForThread: (threadId) => this.#tasks.taskForThread(threadId),
         inMessagingLane: (agentId, threadId) => this.messaging.inMessagingLane(agentId, threadId),
+        sendChatAppHistoryAgain: (threadId) => this.messaging.sendHistoryAgain(threadId),
         promptSuggestions: () => options.promptSuggestions?.() ?? false,
         isRoutineThread: (threadId) => this.#tasks.isRoutineThreadId(threadId),
         startedThread: (agentId, taskId) => this.#tasks.startedThread(agentId, taskId),
@@ -3784,7 +3785,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         listModels: () => this.listModels(),
         hiddenModels: (provider) => this.#hiddenModels?.(provider),
         agentModels: (choice) => this.agentModels(choice),
+        namedAccountModels: (provider, accountId) => this.#namedAccountModels(provider, accountId),
         poolModel: (provider, model) => this.poolModel(provider, model),
+        poolsAccount: (provider, accountId) => this.#providers.poolsAccount(provider, accountId),
         providerAccounts: (provider) => this.getStatus().providers?.find((row) => row.id === provider)?.accounts,
         providerStatuses: () => this.getStatus().providers ?? [],
         recheckMissingProviders: (providers) => this.#providers.recheckMissingForAgent(providers),
@@ -5131,6 +5134,23 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return own.length ? [...models, ...own] : models;
   }
 
+  #namedAccountModels(provider: AgentProvider, accountId: string): AgentModelOption[] {
+    const own = this.#accountListConfirmed(provider, accountId)
+      ? this.#providers.listedAccountModels(provider, accountId)
+      : null;
+    return own?.length ? own : this.#modelsOnAccount(provider, accountId);
+  }
+
+  #modelsOnAccount(provider: AgentProvider, accountId: string): AgentModelOption[] {
+    const own = this.#providers.accountModels(provider, accountId);
+    const effortsRead = own.filter((model) => !model.reasoningEffortsPending);
+    const seen = new Set<string>();
+    return [...effortsRead, ...this.#endpoints.available(), ...own].filter((model) => {
+      const key = `${model.provider}\u0000${model.id}`;
+      return !seen.has(key) && seen.add(key);
+    });
+  }
+
   notifyProviderSettingsChanged(): void {
     this.#emit({ type: "status", status: this.getStatus() });
     this.#compaction.compactionSizeChanged();
@@ -5999,15 +6019,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 : this.#poolAccountForModel(input.provider, input.model, undefined, agent.id)
               : undefined;
           const modelAccount = poolAccount ?? input.providerAccountId;
+          const models =
+            input.provider && modelAccount !== undefined
+              ? this.#modelsOnAccount(input.provider, modelAccount)
+              : available;
           const requested = yield* lifecycleStep("select requested model", () =>
-            creationModel(
-              input,
-              input.provider && modelAccount !== undefined
-                ? [...available, ...this.#providers.accountModels(input.provider, modelAccount)]
-                : available,
-              this.#providers.status().providers,
-              (model) =>
-                this.#offeredToStart(model, agentProviderAccount({ providerAccountId: input.providerAccountId })),
+            creationModel(input, models, this.#providers.status().providers, (model) =>
+              this.#offeredToStart(model, agentProviderAccount({ providerAccountId: input.providerAccountId })),
             ),
           );
           if (requested) {

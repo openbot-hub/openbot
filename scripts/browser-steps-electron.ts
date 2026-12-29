@@ -707,6 +707,106 @@ async function main(): Promise<void> {
     measurements.stuckCheckboxSecondSnapshotMs = stuckClickAgain.ms;
     recordCases("challenge-click-once-per-document");
 
+    phase("picture-captcha");
+    for (const path of ["/picture-captcha", "/picture-captcha-marked"]) {
+      const picture = await readPage("navigate", { tabId: settleTab.id, url: `${origin}${path}` });
+      assert.equal(picture.page.challenge?.status, "needs-user", `A picture CAPTCHA was not reported: ${path}`);
+      assert(picture.ms < 5_000, `A picture CAPTCHA waited: ${picture.ms} ms.`);
+      assert.equal(host.untriedCheckHost(settleTab.id), "127.0.0.1", `A new picture CAPTCHA read as tried: ${path}`);
+    }
+    recordCases("snapshot-reports-picture-captcha");
+    const typedUsername = await runScript({
+      tabId: settleTab.id,
+      script: 'await type("[name=username]", "person"); await click("[name=password]");',
+    });
+    assert.equal(typedUsername.result.success, true, `The username was not typed: ${toolText(typedUsername.result)}`);
+    assert.equal(host.untriedCheckHost(settleTab.id), "127.0.0.1", "A typed username read as a CAPTCHA try.");
+    await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
+    assert.equal(host.untriedCheckHost(settleTab.id), "127.0.0.1", "A typed username read as a CAPTCHA try later.");
+    recordCases("username-is-not-a-picture-captcha-try");
+    const typedAnswer = await runScript({ tabId: settleTab.id, script: 'await type("#answer", "wrong");' });
+    assert.equal(typedAnswer.result.success, true, `The answer was not typed: ${toolText(typedAnswer.result)}`);
+    const answeredPicture = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
+    assert.equal(answeredPicture.page.challenge, undefined, "A picture CAPTCHA with an answer still read as a check.");
+    await readPage("navigate", { tabId: settleTab.id, url: `${origin}/picture-captcha-marked?again` });
+    assert.equal(host.untriedCheckHost(settleTab.id), undefined, "A refused answer made the check read as untried.");
+    recordCases("picture-captcha-stays-tried-after-an-answer");
+    await readPage("navigate", { tabId: settleTab.id, url: `${origin}/form` });
+    await readPage("navigate", { tabId: settleTab.id, url: `${origin}/picture-captcha-marked` });
+    assert.equal(host.untriedCheckHost(settleTab.id), "127.0.0.1", "A new picture CAPTCHA read as tried.");
+    const sentAnswer = await runScript({
+      tabId: settleTab.id,
+      script: 'await type("#answer", "wrong", { submit: true });',
+    });
+    assert.equal(sentAnswer.result.success, true, `The answer was not sent: ${toolText(sentAnswer.result)}`);
+    const sentPage = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
+    assert(sentPage.page.url.includes("code=wrong"), `The form was not sent: ${sentPage.page.url}`);
+    assert.equal(sentPage.page.challenge?.status, "needs-user");
+    assert.equal(host.untriedCheckHost(settleTab.id), undefined, "A sent answer read as untried.");
+    recordCases("sent-picture-captcha-answer-is-a-try");
+    await readPage("navigate", { tabId: settleTab.id, url: `${origin}/picture-captcha-refused` });
+    const refusedAnswer = await runScript({
+      tabId: settleTab.id,
+      script: 'await type("#answer", "wrong"); await evaluate("document.querySelector(\'button\').click()");',
+    });
+    assert.equal(refusedAnswer.result.success, true, `The answer was not sent: ${toolText(refusedAnswer.result)}`);
+    const afterRefusal = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
+    assert(names(afterRefusal.page).includes("Try again"), "The snapshot did not wait for the refused answer.");
+    assert.equal(afterRefusal.page.challenge?.status, "needs-user", "A refused and cleared answer was not reported.");
+    recordCases("picture-captcha-waits-for-a-busy-page");
+    await readPage("navigate", { tabId: settleTab.id, url: `${origin}/picture-captcha-with-turnstile` });
+    const besideTurnstile = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
+    assert.equal(besideTurnstile.page.challenge?.status, "needs-user");
+    assert(besideTurnstile.ms < 3_000, `A picture CAPTCHA waited for a click: ${besideTurnstile.ms} ms.`);
+    recordCases("picture-captcha-beside-turnstile-does-not-wait");
+    const bothChecks = await readPage("navigate", {
+      tabId: settleTab.id,
+      url: `${origin}/picture-captcha-after-turnstile`,
+    });
+    assert.equal(bothChecks.page.challenge?.status, "click-once");
+    await call("click", { tabId: settleTab.id, target: offerSchema.parse(bothChecks.raw).challenge.target });
+    const pictureLeft = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
+    assert.equal(
+      pictureLeft.page.challenge?.status,
+      "needs-user",
+      "The picture CAPTCHA after Turnstile was not reported.",
+    );
+    assert(pictureLeft.ms < 3_000, `A passed Turnstile click waited for the picture CAPTCHA: ${pictureLeft.ms} ms.`);
+    recordCases("passed-turnstile-does-not-wait-for-a-picture-captcha");
+    host.endTakeover(settleTab.id, true);
+    const afterTakeover = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
+    assert.equal(
+      afterTakeover.page.challenge?.status,
+      "needs-user",
+      "A picture CAPTCHA after a takeover read as a site block.",
+    );
+    recordCases("picture-captcha-after-takeover-is-not-a-block");
+    const wrongPictures: string[] = [];
+    for (const path of [
+      "/picture-captcha-article",
+      "/recaptcha-logo-sign-in",
+      "/recaptcha-class-sign-in",
+      "/slider-captcha-sign-in",
+      "/message-code-sign-in",
+    ]) {
+      const other = await readPage("navigate", { tabId: settleTab.id, url: `${origin}${path}` });
+      if (other.page.challenge) wrongPictures.push(path);
+    }
+    assert.deepEqual(wrongPictures, [], "A page with no picture CAPTCHA to solve read as a check.");
+    recordCases("snapshot-ignores-pages-with-no-picture-captcha");
+    const missedPictures: string[] = [];
+    for (const path of [
+      "/picture-captcha-hidden-turnstile",
+      "/picture-captcha-below-icon",
+      "/picture-captcha-shown-label",
+      "/picture-captcha-this-label",
+    ]) {
+      const picture = await readPage("navigate", { tabId: settleTab.id, url: `${origin}${path}` });
+      if (picture.page.challenge?.status !== "needs-user") missedPictures.push(path);
+    }
+    assert.deepEqual(missedPictures, [], "A picture CAPTCHA was not reported.");
+    recordCases("snapshot-reports-picture-captcha-variants");
+
     phase("modal");
     const modal = await readPage("navigate", { tabId: settleTab.id, url: `${origin}/modal` });
     measurements.modalOutsideButtonInSnapshot = names(modal.page).includes("Outside");
@@ -1402,6 +1502,67 @@ const PAGES: Record<string, string> = {
     <script>document.addEventListener("click", () => parent.postMessage("turnstile-click", "*"));</script></body>`,
   "/article": `<!doctype html><meta charset="utf-8"><title>Article</title><h1>Article</h1>
     <p>${"This article explains how a captcha asks you to verify you are human. ".repeat(40)}</p>`,
+  "/picture-captcha": pictureCaptchaPage(
+    `<label>Captcha<input name="captcha"></label>${pictureTag("")}`,
+    `<script>window.settings = "${"x".repeat(9_000)}";</script>`,
+  ),
+  "/picture-captcha-marked": pictureCaptchaPage(
+    `${pictureTag('id="captchaImage"')}<label>Enter the text<input id="answer" name="code"></label>`,
+  ),
+  "/picture-captcha-refused": pictureCaptchaPage(
+    `${pictureTag('id="captchaImage"')}<label>Enter the text<input id="answer" name="code"></label>`,
+    `<script>document.querySelector("form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      document.body.setAttribute("aria-busy", "true");
+      setTimeout(() => {
+        document.body.removeAttribute("aria-busy");
+        document.querySelector("#answer").value = "";
+        document.querySelector("button").textContent = "Try again";
+      }, 1200);
+    });</script>`,
+  ),
+  "/picture-captcha-with-turnstile": pictureCaptchaPage(
+    `<label>Captcha<input name="captcha"></label>${pictureTag("")}<span id="widget"></span>
+    <input type="hidden" name="cf-turnstile-response" value="">`,
+    `<script>
+      window.settings = "${"x".repeat(9_000)}";
+      document.querySelector("#widget").attachShadow({ mode: "closed" }).innerHTML =
+        '<iframe src="/challenges.cloudflare.com/turnstile" style="width:300px;height:65px;border:0"></iframe>';
+    </script>`,
+  ),
+  "/picture-captcha-after-turnstile": pictureCaptchaPage(
+    `<label>Captcha<input name="captcha"></label>${pictureTag("")}<br>
+    <iframe src="/challenges.cloudflare.com/turnstile" style="width:300px;height:65px;border:0"></iframe>
+    <input type="hidden" name="cf-turnstile-response" value="">`,
+    `<script>addEventListener("message", (event) => {
+      if (event.data === "turnstile-click")
+        document.querySelector("[name=cf-turnstile-response]").value = "fixture-token";
+    });</script>`,
+  ),
+  "/picture-captcha-hidden-turnstile": pictureCaptchaPage(
+    `<label>Captcha<input name="captcha"></label>${pictureTag("")}
+    <input type="hidden" name="cf-turnstile-response" value="">`,
+  ),
+  "/picture-captcha-below-icon": `<!doctype html><meta charset="utf-8"><title>Sign in</title>
+    <svg class="captcha-icon" width="40" height="40"></svg><div style="height:300px"></div>
+    <form><p><label>Password<input type="password" name="password"></label></p>
+    <p>${pictureTag('id="captchaImage"')}<input name="code"></p><button>Sign in</button></form>`,
+  "/picture-captcha-shown-label": pictureCaptchaPage(
+    `${pictureTag("")}<label>Enter the text as shown
+      in the image<input name="code"></label>`,
+  ),
+  "/picture-captcha-this-label": pictureCaptchaPage(
+    `${pictureTag("")}<label>Type the characters you see in this image<input name="code"></label>`,
+  ),
+  "/picture-captcha-article": `<!doctype html><meta charset="utf-8"><title>Article</title><h1>Article</h1>
+    <p>${"This is a long article with a comment form at its end. ".repeat(60)}</p>
+    <form><label>Captcha<input name="captcha"></label>${pictureTag('id="captcha"')}</form>`,
+  "/recaptcha-logo-sign-in": pictureCaptchaPage(pictureTag('alt="Protected by reCAPTCHA"')),
+  "/recaptcha-class-sign-in": pictureCaptchaPage(pictureTag('class="loginRecaptcha"')),
+  "/slider-captcha-sign-in": pictureCaptchaPage('<canvas class="slider-captcha" width="300" height="150"></canvas>'),
+  "/message-code-sign-in": pictureCaptchaPage(
+    `${pictureTag('alt="Company logo"')}<label>Code from the text message<input name="verificationCode"></label>`,
+  ),
   "/modal": `<!doctype html><meta charset="utf-8"><title>Modal</title>
     <button type="button">Outside</button>
     <dialog><p>Confirm</p><button type="button">Inside</button></dialog>
@@ -1474,6 +1635,18 @@ function checkboxCaptchaPage(passes: boolean, shadow = false, selfPass = false):
           document.querySelector("[name=cf-turnstile-response]").value = "fixture-token";
       });
     </script>`;
+}
+
+function pictureTag(attributes: string): string {
+  const drawing = `<svg xmlns='http://www.w3.org/2000/svg' width='120' height='40'><text x='10' y='28'>K7PX</text></svg>`;
+  return `<img ${attributes} width="120" height="40" src="data:image/svg+xml,${encodeURIComponent(drawing)}">`;
+}
+
+function pictureCaptchaPage(check: string, extra = ""): string {
+  return `<!doctype html><meta charset="utf-8"><title>Sign in</title>
+    <form><p><label>Username<input name="username"></label></p>
+    <p><label>Password<input type="password" name="password"></label></p>
+    <p>${check}</p><button>Sign in</button></form>${extra}`;
 }
 
 function formPage(): string {

@@ -2336,6 +2336,11 @@ from such a picture are read. Without them, the check told an agent to read a li
 (#41136). Claude, Pi and ACP items carry only the text of a result, so their clients set `returnedPicture` on the item.
 A picture does not prove a change that a later step made, so the check still asks to look again after a click.
 A turn with no picture keeps the usual text.
+The check gets the last answer and the tool steps, but not the progress messages. A text that a Claude agent shows
+with `show_message` is a progress message with no step, so the check gets it as a `<shown-message>` and gets the rule
+that the user already read it. Without it, the check told the agent to explain again after a card that the user had
+answered (#20111). An ordinary progress update is not in the check: it is a summary and does not prove that the user
+got the full text.
 The check also answers two yes/no questions apart from its verdict: whether the answer asks the user to
 approve or choose a plan that the agent made (`asksApproval`), and whether the user already approved it
 (`alreadyApproved`). When only the first is true, OpenBot waits for the user, also on a "continue"
@@ -3424,6 +3429,13 @@ runs. OpenBot finds the caller's model in the models of the caller's account, so
 second account serves is inherited too (#31175). A request that names the caller's own model, with
 no provider or with the caller's provider, also gets the caller's account. For every other named model, the account choice is the
 same as before: the provider's own sign-in, or an account of its pool.
+A request can name the account with `providerAccountId`, an id from `list_models` of the named provider,
+or of the caller's provider when it names none (#15933). The first task then runs on that account.
+With only an account, the new agent gets the caller's model and effort. OpenBot refuses an account that
+the provider does not have, or a model that the account does not have, before it creates the agent.
+While OpenBot has no confirmed model list of the account, it also accepts the models of the provider's
+own list.
+With pooled accounts, the new agent is pinned to the named account, as with `update_profile`.
 When the caller's provider no longer lists its model, the new agent starts on the user's default only
 when that default is the caller's provider. When it is another provider, when the caller's provider
 lists no model now, or when the caller is a custom agent, the call fails and asks the caller to try

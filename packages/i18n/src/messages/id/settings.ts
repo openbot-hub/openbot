@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "Ringkas",
   "settings.chatLineSpacing.regular": "Normal",
   "settings.chatLineSpacing.relaxed": "Longgar",
+  "settings.chatWidth.title": "Lebar obrolan",
+  "settings.chatWidth.description": "Ruang yang dipakai pesan di jendela yang lebar.",
+  "settings.chatWidth.narrow": "Sempit",
+  "settings.chatWidth.default": "Bawaan",
+  "settings.chatWidth.full": "Penuh",
   "settings.motion.title": "Gerakan",
   "settings.backgroundBlur.title": "Latar buram",
   "settings.backgroundBlur.description":
