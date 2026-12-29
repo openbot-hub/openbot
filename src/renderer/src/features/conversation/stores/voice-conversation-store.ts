@@ -311,7 +311,10 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
   }
 
   function interruptTalking(): void {
-    if (turn && talk.holding()) turn.interrupted = true;
+    if (talk.holding()) {
+      if (turn) turn.interrupted = true;
+      for (const { recording, inHold } of lostRecordings) if (inHold) recording.interrupted = true;
+    }
     talk.actions.stopTalking();
   }
 
@@ -729,6 +732,10 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
       for (const track of stream.getTracks()) track.stop();
       return;
     }
+    if (stream.getAudioTracks().some((track) => track.readyState === "ended")) {
+      if (mayReopenAfterEnd()) void openTurn(own);
+      return;
+    }
     const current: Turn = {
       own,
       stream,
@@ -768,15 +775,20 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     void openTurn(generation);
   }
 
-  function microphoneEnded(current: Turn): void {
-    if (quick || reopenedAfterEnd) {
-      applyMute(true);
-      setState((draft) => {
-        draft.error = currentText().t("composer.voice.microphoneUnavailable");
-      });
-      return;
+  function mayReopenAfterEnd(): boolean {
+    if (!quick && !reopenedAfterEnd) {
+      reopenedAfterEnd = true;
+      return true;
     }
-    reopenedAfterEnd = true;
+    applyMute(true);
+    setState((draft) => {
+      draft.error = currentText().t("composer.voice.microphoneUnavailable");
+    });
+    return false;
+  }
+
+  function microphoneEnded(current: Turn): void {
+    if (!mayReopenAfterEnd()) return;
     if (speaking(current) || held || keepsQuietSpeech(current)) keepLostRecording(current);
     if (releaseWhenListening) {
       releaseWhenListening = false;

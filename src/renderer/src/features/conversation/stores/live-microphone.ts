@@ -25,6 +25,7 @@ export function createLiveMicrophone(deps: {
       track.addEventListener("ended", () => {
         if (current === stream) ended();
       });
+    if (stream.getAudioTracks().some((track) => track.readyState === "ended")) ended();
   }
 
   function ended(): void {
