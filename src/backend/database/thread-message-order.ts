@@ -147,14 +147,19 @@ const NEWEST_STORED_TIME_SQL = `SELECT MAX(created_at) AS created_at FROM projec
     WHERE thread_id = $thread AND group_start IS NOT NULL ORDER BY group_start DESC LIMIT 1
   )`;
 
-export function keepNewMessagesAfterStored(db: DatabaseSync, threadId: string, messages: ConversationMessage[]): void {
+export function keepNewMessagesAfterStored(
+  db: DatabaseSync,
+  threadId: string,
+  messages: ConversationMessage[],
+): boolean {
   const newest = databaseRow(cachedStatement(db, NEWEST_STORED_TIME_SQL).get({ thread: threadId }));
   let floor = Date.parse((newest && optionalStringColumn(newest, "created_at")) ?? "");
-  if (!(floor > Date.now())) return;
+  if (!(floor > Date.now())) return false;
   const storedTime = cachedStatement(
     db,
     "SELECT created_at FROM projection_thread_messages WHERE thread_id = ? AND message_id = ?",
   );
+  let changed = false;
   const unstored: Array<{ index: number; message: ConversationMessage; createdAt: number }> = [];
   for (let index = 0; index < messages.length; index += 1) {
     const message = messages[index];
@@ -164,6 +169,7 @@ export function keepNewMessagesAfterStored(db: DatabaseSync, threadId: string, m
       const storedAt = requiredStringColumn(stored, "created_at");
       if (Date.parse(storedAt) > Date.parse(message.createdAt)) {
         messages[index] = { ...message, createdAt: storedAt };
+        changed = true;
       }
       continue;
     }
@@ -178,5 +184,7 @@ export function keepNewMessagesAfterStored(db: DatabaseSync, threadId: string, m
     }
     floor += 1;
     messages[index] = { ...message, createdAt: new Date(floor).toISOString() };
+    changed = true;
   }
+  return changed;
 }

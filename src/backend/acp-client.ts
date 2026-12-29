@@ -280,6 +280,7 @@ const ACP_HISTORY_REPLAY_QUEUE_LIMIT = 256;
 const ACP_HISTORY_BATCH_SIZE = 32;
 const ACP_BACKGROUND_REPLAY_MAX_UPDATES = 4_096;
 const ACP_BACKGROUND_REPLAY_MAX_BYTES = 16 * 1024 * 1024;
+const ACP_BACKGROUND_TOOL_COMPACT_BYTES = 64 * 1024;
 
 interface BackgroundReplayBuffer {
   readonly thread: AcpThread;
@@ -288,9 +289,98 @@ interface BackgroundReplayBuffer {
   hasUpdates: boolean;
   seenShown: boolean;
   overflowed: boolean;
-  openOverflowed: boolean;
   afterTool: string | null;
   chunks: number;
+}
+
+function isToolSessionUpdate(update: SessionUpdate): boolean {
+  return update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update";
+}
+
+function compactToolUpdate(update: SessionUpdate): SessionUpdate {
+  if (update.sessionUpdate !== "tool_call" && update.sessionUpdate !== "tool_call_update") return update;
+  if (update.rawOutput === undefined && update.rawInput === undefined && update.content === undefined) return update;
+  const { rawOutput: _rawOutput, rawInput: _rawInput, content: _content, ...rest } = update;
+  return rest;
+}
+
+function truncateTextUpdate(update: SessionUpdate, maxBytes: number): SessionUpdate | null {
+  if (maxBytes <= 0) return null;
+  if (update.sessionUpdate !== "agent_message_chunk" && update.sessionUpdate !== "agent_thought_chunk") return null;
+  if (update.content.type !== "text") return null;
+  const emptyUpdate: SessionUpdate = { ...update, content: { ...update.content, text: "" } };
+  const maxChars = Math.floor((maxBytes - estimateUpdateBytes(emptyUpdate)) / 2);
+  if (maxChars <= 0) return null;
+  if (update.content.text.length <= maxChars) return update;
+  return { ...update, content: { ...update.content, text: update.content.text.slice(0, maxChars) } };
+}
+
+function trimBackgroundTail(
+  buffer: BackgroundReplayBuffer,
+  keepForOpen: (candidate: SessionUpdate) => boolean,
+  isShownEntry: (candidate: SessionUpdate) => boolean,
+  neededUpdates: number,
+  neededBytes: number,
+  preserveLast: boolean,
+): void {
+  const maxUpdates = Math.max(0, ACP_BACKGROUND_REPLAY_MAX_UPDATES - neededUpdates);
+  const maxBytes = Math.max(0, ACP_BACKGROUND_REPLAY_MAX_BYTES - neededBytes);
+  const targetUpdates = Math.min(maxUpdates, Math.floor(ACP_BACKGROUND_REPLAY_MAX_UPDATES * 0.75));
+  const targetBytes = Math.min(maxBytes, Math.floor(ACP_BACKGROUND_REPLAY_MAX_BYTES * 0.75));
+  const entryBytes = new Array<number>(buffer.updates.length);
+  let totalBytes = 0;
+  for (let index = 0; index < buffer.updates.length; index += 1) {
+    const existing = buffer.updates[index];
+    if (!existing) continue;
+    const compacted = compactToolUpdate(existing);
+    buffer.updates[index] = compacted;
+    const size = estimateUpdateBytes(compacted);
+    entryBytes[index] = size;
+    totalBytes += size;
+  }
+  buffer.bytes = totalBytes;
+  if (buffer.updates.length <= maxUpdates && buffer.bytes <= maxBytes) return;
+  let lastShownIndex = -1;
+  for (let index = buffer.updates.length - 1; index >= 0; index -= 1) {
+    const existing = buffer.updates[index];
+    if (existing && isShownEntry(existing)) {
+      lastShownIndex = index;
+      break;
+    }
+  }
+  const protectedLast = preserveLast ? buffer.updates.length - 1 : -1;
+  const dropped = new Array<boolean>(buffer.updates.length).fill(false);
+  let remainingUpdates = buffer.updates.length;
+  let remainingBytes = buffer.bytes;
+  const dropPass = (canDrop: (entry: SessionUpdate, index: number) => boolean): void => {
+    for (let index = 0; index < buffer.updates.length; index += 1) {
+      if (remainingUpdates <= targetUpdates && remainingBytes <= targetBytes) break;
+      if (dropped[index] || index === lastShownIndex || index === protectedLast) continue;
+      const existing = buffer.updates[index];
+      if (!existing || !canDrop(existing, index)) continue;
+      dropped[index] = true;
+      remainingUpdates -= 1;
+      remainingBytes -= entryBytes[index] ?? 0;
+    }
+  };
+  dropPass((entry) => !keepForOpen(entry) && isToolSessionUpdate(entry));
+  if (remainingUpdates > maxUpdates || remainingBytes > maxBytes) {
+    dropPass((entry) => !keepForOpen(entry));
+  }
+  if (remainingUpdates > maxUpdates || remainingBytes > maxBytes) {
+    dropPass(() => true);
+  }
+  const nextUpdates: SessionUpdate[] = [];
+  let nextBytes = 0;
+  for (let index = 0; index < buffer.updates.length; index += 1) {
+    if (dropped[index]) continue;
+    const existing = buffer.updates[index];
+    if (!existing) continue;
+    nextUpdates.push(existing);
+    nextBytes += entryBytes[index] ?? 0;
+  }
+  buffer.updates = nextUpdates;
+  buffer.bytes = nextBytes;
 }
 
 function estimateUpdateBytes(value: unknown, depth = 0): number {
@@ -8165,7 +8255,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       hasUpdates: false,
       seenShown: false,
       overflowed: false,
-      openOverflowed: false,
       afterTool: null,
       chunks: 0,
     };
@@ -8183,7 +8272,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       settled = true;
       if (givenUp) release();
     };
-    let applied = true;
     yield* Effect.gen({ self: this }, function* () {
       const connection = yield* providerSync(() => this.#sessionConnection(thread));
       const load = Promise.resolve().then(() => connection.loadSession({ sessionId: thread.id, ...thread.restore }));
@@ -8192,19 +8280,19 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       yield* providerCall(() => load).pipe(this.#backgroundTimeout("session/load"));
       yield* this.#sendOpenedSessionNotice(connection, thread.id);
       if (this.#threads.get(thread.id) === thread) {
-        if (buffer.overflowed || buffer.openOverflowed) {
-          applied = false;
+        if (buffer.overflowed) {
           logger.warn(
-            "An ACP background session read exceeded its unseen tail buffer limit and was skipped without advancing background state.",
+            "An ACP background session read exceeded its unseen tail buffer limit; applying a bounded tail.",
             {
               provider: this.provider,
               maxUpdates: ACP_BACKGROUND_REPLAY_MAX_UPDATES,
               maxBytes: ACP_BACKGROUND_REPLAY_MAX_BYTES,
+              retainedUpdates: buffer.updates.length,
+              retainedBytes: buffer.bytes,
             },
           );
-        } else {
-          this.#applyBackgroundEntries(thread, buffer.updates);
         }
+        this.#applyBackgroundEntries(thread, buffer.updates);
       }
     }).pipe(
       Effect.ensuring(
@@ -8214,7 +8302,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         }),
       ),
     );
-    return applied;
+    return true;
   });
 
   #bufferBackgroundUpdate(buffer: BackgroundReplayBuffer, rawUpdate: SessionUpdate): void {
@@ -8228,7 +8316,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       return;
     const { thread } = buffer;
     const taskTurns = this.#flavor.unsentTaskTurns;
-    let update = rawUpdate;
+    let update: SessionUpdate = rawUpdate;
     if (taskTurns) {
       if (rawUpdate.sessionUpdate === "tool_call" || rawUpdate.sessionUpdate === "tool_call_update") {
         buffer.afterTool = taskTurns.toolCallKey(rawUpdate.toolCallId);
@@ -8242,7 +8330,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         update = { ...rawUpdate, messageId: `loaded:${buffer.afterTool}:${buffer.chunks}` };
       }
     }
-    if (buffer.openOverflowed) return;
     const open = thread.activeTurn?.unprompted ? thread.activeTurn : null;
     const held = open?.leadingThought.hidden ? open.leadingThought.messageId : null;
     const growingId = held ?? open?.textMessageId ?? null;
@@ -8260,82 +8347,78 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           : candidateId;
       return itemId !== null && openToolIds.has(itemId);
     };
+    const isShownEntry = (candidate: SessionUpdate): boolean => {
+      const candidateId = shownEntryId(candidate, toolCallKey);
+      return candidateId !== null && thread.shownIds.has(candidateId);
+    };
     const isShown = id !== null && thread.shownIds.has(id);
     const forOpen = keepForOpen(update);
     if (thread.shownIds.size > 0 && !buffer.seenShown && !isShown && !forOpen) return;
-    const retainOpenOnly = (): { updates: SessionUpdate[]; bytes: number } => {
-      const updates: SessionUpdate[] = [];
-      let bytes = 0;
-      for (const existing of buffer.updates) {
-        if (!keepForOpen(existing)) continue;
-        updates.push(existing);
-        bytes += estimateUpdateBytes(existing);
+    if (isToolSessionUpdate(update)) {
+      if ((isShown && !forOpen) || estimateUpdateBytes(update) > ACP_BACKGROUND_TOOL_COMPACT_BYTES) {
+        update = compactToolUpdate(update);
       }
-      return { updates, bytes };
-    };
-    const addedTextBytes =
-      (update.sessionUpdate === "agent_message_chunk" || update.sessionUpdate === "agent_thought_chunk") &&
-      update.content.type === "text"
-        ? update.content.text.length * 2
-        : 0;
-    const appendUpdate = (target: { updates: SessionUpdate[]; bytes: number }): void => {
-      const coalesced = coalesceTextChunk(target.updates.at(-1), update);
-      if (coalesced) {
-        target.updates[target.updates.length - 1] = coalesced;
-        target.bytes += addedTextBytes;
-      } else {
-        target.updates.push(update);
-        target.bytes += estimateUpdateBytes(update);
-      }
-    };
-    const withinLimit = (target: { updates: SessionUpdate[]; bytes: number }): boolean =>
-      target.updates.length <= ACP_BACKGROUND_REPLAY_MAX_UPDATES && target.bytes <= ACP_BACKGROUND_REPLAY_MAX_BYTES;
-    const overflowToOpenOnly = (): void => {
-      buffer.overflowed = true;
-      const openOnly = retainOpenOnly();
-      if (forOpen) {
-        appendUpdate(openOnly);
-        if (!withinLimit(openOnly)) {
-          buffer.openOverflowed = true;
-          buffer.updates = [];
-          buffer.bytes = 0;
-          return;
-        }
-      }
-      buffer.updates = openOnly.updates;
-      buffer.bytes = openOnly.bytes;
-    };
+    }
     if (isShown) {
       buffer.seenShown = true;
       buffer.overflowed = false;
-      const retained = retainOpenOnly();
-      appendUpdate(retained);
-      if (!withinLimit(retained)) {
-        overflowToOpenOnly();
-        return;
+      const openOnly: SessionUpdate[] = [];
+      let openBytes = 0;
+      for (const existing of buffer.updates) {
+        if (!keepForOpen(existing)) continue;
+        openOnly.push(existing);
+        openBytes += estimateUpdateBytes(existing);
       }
-      buffer.updates = retained.updates;
-      buffer.bytes = retained.bytes;
-      return;
+      buffer.updates = openOnly;
+      buffer.bytes = openBytes;
     }
-    if (buffer.overflowed && !forOpen) return;
-    const coalesced = coalesceTextChunk(buffer.updates.at(-1), update);
-    if (coalesced) {
+    const last = buffer.updates.at(-1);
+    const coalesced = coalesceTextChunk(last, update);
+    if (
+      coalesced &&
+      (update.sessionUpdate === "agent_message_chunk" || update.sessionUpdate === "agent_thought_chunk") &&
+      update.content.type === "text"
+    ) {
+      const addedTextBytes = update.content.text.length * 2;
       if (buffer.bytes + addedTextBytes > ACP_BACKGROUND_REPLAY_MAX_BYTES) {
-        overflowToOpenOnly();
-        return;
+        buffer.overflowed = true;
+        trimBackgroundTail(buffer, keepForOpen, isShownEntry, 0, addedTextBytes, true);
+        const remainingBytes = ACP_BACKGROUND_REPLAY_MAX_BYTES - buffer.bytes;
+        if (remainingBytes < 2) return;
+        const maxChars = Math.floor(remainingBytes / 2);
+        if (update.content.text.length > maxChars) {
+          const partial = coalesceTextChunk(buffer.updates.at(-1), {
+            ...update,
+            content: { ...update.content, text: update.content.text.slice(0, maxChars) },
+          });
+          if (!partial) return;
+          buffer.updates[buffer.updates.length - 1] = partial;
+          buffer.bytes += maxChars * 2;
+          return;
+        }
       }
       buffer.updates[buffer.updates.length - 1] = coalesced;
       buffer.bytes += addedTextBytes;
       return;
     }
-    const updateBytes = estimateUpdateBytes(update);
+    let updateBytes = estimateUpdateBytes(update);
     if (
       buffer.updates.length >= ACP_BACKGROUND_REPLAY_MAX_UPDATES ||
       buffer.bytes + updateBytes > ACP_BACKGROUND_REPLAY_MAX_BYTES
     ) {
-      overflowToOpenOnly();
-      return;
+      buffer.overflowed = true;
+      if (isToolSessionUpdate(update)) {
+        update = compactToolUpdate(update);
+        updateBytes = estimateUpdateBytes(update);
+      }
+      trimBackgroundTail(buffer, keepForOpen, isShownEntry, 1, updateBytes, false);
+      if (buffer.updates.length >= ACP_BACKGROUND_REPLAY_MAX_UPDATES) return;
+      if (buffer.bytes + updateBytes > ACP_BACKGROUND_REPLAY_MAX_BYTES) {
+        const fitted = truncateTextUpdate(update, ACP_BACKGROUND_REPLAY_MAX_BYTES - buffer.bytes);
+        if (!fitted) return;
+        update = fitted;
+        updateBytes = estimateUpdateBytes(update);
+      }
     }
     buffer.updates.push(update);
     buffer.bytes += updateBytes;

@@ -5,17 +5,12 @@ import {
 } from "@openbot/contracts/team-protocol/conditional-read-v1";
 import type { TeamProtocolV2Json } from "@openbot/contracts/team-protocol/v2";
 
-export const CONDITIONAL_READ_CACHE_ENTRIES = 128;
-export const CONDITIONAL_READ_CACHE_BYTES = 16 * 1024 * 1024;
+const CONDITIONAL_READ_CACHE_ENTRIES = 128;
+const CONDITIONAL_READ_CACHE_BYTES = 16 * 1024 * 1024;
 
 export interface ConditionalReadEntry {
   readonly revision: string;
   readonly body: TeamProtocolV2Json;
-}
-
-export interface ConditionalReadCacheOptions {
-  readonly maxEntries?: number;
-  readonly maxBytes?: number;
 }
 
 interface StoredConditionalReadEntry {
@@ -25,22 +20,7 @@ interface StoredConditionalReadEntry {
 
 export class ConditionalReadCache {
   readonly #entries = new Map<string, StoredConditionalReadEntry>();
-  readonly #maxEntries: number;
-  readonly #maxBytes: number;
   #totalBytes = 0;
-
-  constructor(options: ConditionalReadCacheOptions = {}) {
-    this.#maxEntries = Math.max(1, options.maxEntries ?? CONDITIONAL_READ_CACHE_ENTRIES);
-    this.#maxBytes = Math.max(0, options.maxBytes ?? CONDITIONAL_READ_CACHE_BYTES);
-  }
-
-  get size(): number {
-    return this.#entries.size;
-  }
-
-  get totalBytes(): number {
-    return this.#totalBytes;
-  }
 
   held(key: string): ConditionalReadEntry | undefined {
     const stored = this.#entries.get(key);
@@ -53,11 +33,11 @@ export class ConditionalReadCache {
   store(key: string, revision: string, body: TeamProtocolV2Json): void {
     this.forget(key);
     const bytes = estimateJsonBytes(body);
-    if (bytes > this.#maxBytes) return;
+    if (bytes > CONDITIONAL_READ_CACHE_BYTES) return;
     const entry: ConditionalReadEntry = { revision, body: cloneTeamJson(body) };
     this.#entries.set(key, { entry, bytes });
     this.#totalBytes += bytes;
-    while (this.#entries.size > this.#maxEntries || this.#totalBytes > this.#maxBytes) {
+    while (this.#entries.size > CONDITIONAL_READ_CACHE_ENTRIES || this.#totalBytes > CONDITIONAL_READ_CACHE_BYTES) {
       const oldest = this.#entries.keys().next().value;
       if (oldest === undefined) return;
       this.forget(oldest);

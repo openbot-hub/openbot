@@ -57,7 +57,7 @@ export function hasActiveDelivery(message: ConversationMessage): boolean {
   );
 }
 
-export function isImmutableCompletedMessage(message: ConversationMessage, activeTurnId: string | null): boolean {
+function isImmutableCompletedMessage(message: ConversationMessage, activeTurnId: string | null): boolean {
   if (message.status === "streaming") return false;
   if (activeTurnId !== null && message.turnId === activeTurnId) return false;
   if (hasActiveDelivery(message)) return false;
@@ -265,13 +265,19 @@ export class ConversationWriter {
       return this.#threadRevision(threadId);
     }
     if (!threadId) return snapshot.revision;
-    const live = snapshot.messages.findLast((candidate) => candidate.id === input.messageId);
+    const liveIndex = snapshot.messages.findLastIndex((candidate) => candidate.id === input.messageId);
+    if (liveIndex < 0) return this.#threadRevision(threadId);
+    const live = snapshot.messages[liveIndex];
     if (!live) return this.#threadRevision(threadId);
     let message = messageId === live.id ? live : { ...live, id: messageId };
     if (!input.timestampsNormalized) {
       const normalized = [message];
-      keepNewMessagesAfterStored(this.#core.connection, threadId, normalized);
-      message = normalized[0] ?? message;
+      if (keepNewMessagesAfterStored(this.#core.connection, threadId, normalized)) {
+        message = normalized[0] ?? message;
+        if (message.createdAt !== live.createdAt) {
+          snapshot.messages[liveIndex] = { ...live, createdAt: message.createdAt };
+        }
+      }
     }
     const messageJson = JSON.stringify(message);
     const detailJson = JSON.stringify(input.detail ?? {}) ?? "{}";

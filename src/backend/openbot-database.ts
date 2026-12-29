@@ -457,8 +457,8 @@ export class OpenBotDatabase {
     );
   }
 
-  keepNewMessagesAfterStored(threadId: string, messages: ConversationMessage[]): void {
-    keepNewMessagesAfterStored(this.connection, threadId, messages);
+  keepNewMessagesAfterStored(threadId: string, messages: ConversationMessage[]): boolean {
+    return keepNewMessagesAfterStored(this.connection, threadId, messages);
   }
 
   persistStreamingMessage(input: StreamingMessageWrite): number {
@@ -648,7 +648,9 @@ export class OpenBotDatabase {
         detail: payload,
         commandId: `conversation:${eventType}:${randomUUID()}`,
       });
-      return { ...cloneConversationSnapshot(snapshot), revision };
+      const next = { ...cloneConversationSnapshot(snapshot), revision };
+      this.keepNewMessagesAfterStored(snapshot.threadId, next.messages);
+      return next;
     });
   }
 

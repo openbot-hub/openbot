@@ -7911,6 +7911,9 @@ export class TurnLifecycle {
       if (traced) changedIds.add(traced.id);
       const removedMessageIds = this.#dropSkippedWelcomeReply(closed.messages, turnId);
       if (closed.activeTurnId === turnId) closed.activeTurnId = null;
+      if (this.#store.database.keepNewMessagesAfterStored(publicThreadId, closed.messages)) {
+        sortConversationMessages(closed.messages);
+      }
       closed.revision = this.#store.database.persistConversationChanges({
         agentId,
         threadId: publicThreadId,
@@ -7919,6 +7922,7 @@ export class TurnLifecycle {
         removedMessageIds,
         eventType: "turn.completed",
         detail: { turnId, status: terminal },
+        timestampsNormalized: true,
       });
       this.#conversation.setSnapshot(agentId, closed);
       this.#conversation.publishConversation(closed);

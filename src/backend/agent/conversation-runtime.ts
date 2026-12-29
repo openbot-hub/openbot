@@ -202,6 +202,9 @@ export class ConversationRuntime {
   }
 
   setSnapshot(agentId: string, snapshot: ConversationSnapshot): void {
+    if (snapshot.threadId && this.#store.database.keepNewMessagesAfterStored(snapshot.threadId, snapshot.messages)) {
+      sortConversationMessages(snapshot.messages);
+    }
     this.#setSnapshot(agentId, snapshot, messageDigests());
   }
 
@@ -888,6 +891,17 @@ export class ConversationRuntime {
 
   publishConversation(snapshot: ConversationSnapshot, signature?: string): void {
     this.#flushReplacedMessageEmit(snapshot);
+    if (snapshot.threadId && this.#store.database.keepNewMessagesAfterStored(snapshot.threadId, snapshot.messages)) {
+      sortConversationMessages(snapshot.messages);
+      const digests = messageDigests();
+      signature = conversationContentSignature(snapshot, digests.hash);
+      if (this.#cachedSnapshot(snapshot)) this.#setSnapshot(snapshot.agentId, snapshot, digests);
+    }
+    this.#publish(snapshot, signature);
+  }
+
+  #publishPrepared(snapshot: ConversationSnapshot, signature?: string): void {
+    this.#flushReplacedMessageEmit(snapshot);
     this.#publish(snapshot, signature);
   }
 
@@ -898,7 +912,7 @@ export class ConversationRuntime {
     this.#conversationSignatures.set(snapshot.threadId ?? snapshot.agentId, signature);
     this.#publishes += 1;
     for (const listener of this.#beforePublishListeners) listener(snapshot);
-    this.#emit({ type: "conversation", snapshot: cloneSnapshotCopyOnWrite(this.publishedWindow(snapshot)) });
+    this.#emit({ type: "conversation", snapshot: cloneConversationSnapshot(this.publishedWindow(snapshot)) });
     return signature;
   }
 
@@ -1161,7 +1175,7 @@ export class ConversationRuntime {
       this.#store.database,
       () => {
         const threadId = this.#store.ensureThreadIdNow(agentId);
-        const next = cloneSnapshotCopyOnWrite(this.ensureSnapshot(agentId, threadId));
+        const next = cloneConversationSnapshot(this.ensureSnapshot(agentId, threadId));
         next.threadId = threadId;
         const outcome = work({ threadId, snapshot: next });
         published = outcome.snapshot;
@@ -1170,13 +1184,14 @@ export class ConversationRuntime {
       restorePreviousState,
       () => {
         if (!published) return;
+        if (published.threadId) this.#store.database.keepNewMessagesAfterStored(published.threadId, published.messages);
         sortConversationMessages(published.messages);
         const digests = messageDigests();
         const live = this.loadedSnapshot(agentId);
         if (live && live.threadId === published.threadId) published = copySnapshotContents(live, published);
         const signature = conversationContentSignature(published, digests.hash);
         this.#keepSnapshot(agentId, published, digests, signature);
-        this.publishConversation(published, signature);
+        this.#publishPrepared(published, signature);
       },
     );
   }
@@ -1191,18 +1206,19 @@ export class ConversationRuntime {
     return withDatabaseTransaction(
       this.#store.database,
       () => {
-        const outcome = work({ threadId, snapshot: cloneSnapshotCopyOnWrite(current) });
+        const outcome = work({ threadId, snapshot: cloneConversationSnapshot(current) });
         published = outcome.snapshot;
         return outcome.result;
       },
       undefined,
       () => {
         if (!published) return;
+        if (published.threadId) this.#store.database.keepNewMessagesAfterStored(published.threadId, published.messages);
         sortConversationMessages(published.messages);
         const digests = messageDigests();
         published = copySnapshotContents(current, published);
         this.#setSnapshot(agentId, published, digests);
-        this.publishConversation(published, conversationContentSignature(published, digests.hash));
+        this.#publishPrepared(published, conversationContentSignature(published, digests.hash));
       },
     );
   }
@@ -1339,8 +1355,6 @@ function isMailboxMessage(message: ConversationMessage): boolean {
 function isActiveMessage(message: ConversationMessage, activeTurnId: string | null): boolean {
   return activeTurnId !== null && (message.turnId === activeTurnId || message.status === "streaming");
 }
-
-export const cloneSnapshotCopyOnWrite = cloneConversationSnapshot;
 
 function snapshotCacheBytes(snapshot: ConversationSnapshot, digests: MessageDigests): number {
   return digests.snapshotBytes(snapshot, snapshot.messages);
