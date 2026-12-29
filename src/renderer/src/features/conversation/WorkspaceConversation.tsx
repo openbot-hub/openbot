@@ -40,7 +40,7 @@ import { conversationThreads } from "../agent-threads/conversation-threads";
 import { createTeammateThreadLoading, teammateThreads } from "../agent-threads/teammate-threads";
 import { useAgentActions } from "../agents/agent-actions";
 import { createWorkingTurns } from "../agents/agent-activity";
-import { attentionKey, channelWorkFor } from "../agents/agent-runtime-snapshot";
+import { attentionKey, channelWorkFor, takeoverAttentionKey } from "../agents/agent-runtime-snapshot";
 import { agentTakeoverTabIds, agentThreadAttention } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
 import { agentsPort } from "../agents/agents-port";
@@ -537,7 +537,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
   const activeBrowserTakeover = createMemo(() => {
     const agent = activeAgent();
     const threadId = shownThreadId();
-    const event = agent && threadId ? pendingPrompts()[attentionKey(agent.id, threadId)] : undefined;
+    const event = agent && threadId ? pendingPrompts()[takeoverAttentionKey(agent.id, threadId)] : undefined;
     return event?.type === "browser-takeover-requested" && event.request.threadId === threadId
       ? event.request
       : undefined;

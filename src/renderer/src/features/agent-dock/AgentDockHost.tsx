@@ -66,7 +66,7 @@ import { agentTasksPort } from "../agent-tasks/agent-tasks-port";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import { taskWaitsFor } from "../agent-threads/conversation-threads";
 import { createAgentActivity } from "../agents/agent-activity";
-import { attentionKey } from "../agents/agent-runtime-snapshot";
+import { attentionKey, takeoverAttentionKey } from "../agents/agent-runtime-snapshot";
 import { sideThreadToOpen, threadWaitsOf, waitingSideThread } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
 import { useBrowserTabs } from "../browser/browser-context";
@@ -524,7 +524,7 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
   };
   const takeoverOf = (seat: AgentDockSeatRef): AgentDockTakeover | null => {
     for (const thread of threadsOf(seat)) {
-      const event = pendingPrompts()[attentionKey(thread.agentId, thread.threadId)];
+      const event = pendingPrompts()[takeoverAttentionKey(thread.agentId, thread.threadId)];
       if (event?.type !== "browser-takeover-requested") continue;
       const { request } = event;
       const name = agentList().find((agent) => agent.id === request.agentId)?.name ?? t("chat.message.agentFallback");

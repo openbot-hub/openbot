@@ -25,6 +25,10 @@ export function attentionKey(agentId: string, threadId: string | null): string {
   return `${agentId}\u0000${threadId ?? ""}`;
 }
 
+export function takeoverAttentionKey(agentId: string, threadId: string | null): string {
+  return `${attentionKey(agentId, threadId)}\u0000takeover`;
+}
+
 function promptAnswerInFlight(
   prompt: { agentId: string; threadId: string; turnId: string; requestId: string | number },
   submittedRequests: Record<string, string | undefined>,
@@ -39,7 +43,7 @@ function promptAnswerInFlight(
 export function attentionEventKey(event: AttentionEvent): string {
   return event.type === "prompt"
     ? attentionKey(event.agentId, event.threadId)
-    : attentionKey(event.request.agentId, event.request.threadId);
+    : takeoverAttentionKey(event.request.agentId, event.request.threadId);
 }
 
 export function attentionAgentId(event: AttentionEvent): string {
@@ -50,6 +54,11 @@ export function attentionOfAgent(prompts: PendingAttentionPrompts, agentId: stri
   return Object.values(prompts).filter(
     (event): event is AttentionEvent => event !== undefined && attentionAgentId(event) === agentId,
   );
+}
+
+export function attentionWithQuestionsLast(prompts: PendingAttentionPrompts): AttentionEvent[] {
+  const events = Object.values(prompts).filter((event) => event !== undefined);
+  return [...events.filter((event) => event.type !== "prompt"), ...events.filter((event) => event.type === "prompt")];
 }
 
 export function withoutAttention(
@@ -65,9 +74,10 @@ export function attentionByAgent(
   agents: readonly { id: string; threadId: string | null }[],
 ): PendingAttentionPrompts {
   const byAgent: PendingAttentionPrompts = {};
-  for (const event of Object.values(prompts)) if (event) byAgent[attentionAgentId(event)] = event;
+  for (const event of attentionWithQuestionsLast(prompts)) byAgent[attentionAgentId(event)] = event;
   for (const agent of agents) {
-    const own = prompts[attentionKey(agent.id, agent.threadId)];
+    const own =
+      prompts[attentionKey(agent.id, agent.threadId)] ?? prompts[takeoverAttentionKey(agent.id, agent.threadId)];
     if (own) byAgent[agent.id] = own;
   }
   return byAgent;
@@ -91,7 +101,7 @@ export function reconcileAttentionPrompts(
     }
   }
   for (const request of snapshot.pendingBrowserTakeovers) {
-    next[attentionKey(request.agentId, request.threadId)] = { type: "browser-takeover-requested", request };
+    next[takeoverAttentionKey(request.agentId, request.threadId)] = { type: "browser-takeover-requested", request };
   }
   return keepEqualRecord(current, next);
 }

@@ -26,6 +26,7 @@ import {
   attentionKey,
   type PendingAttentionPrompts,
   seededAttentionPrompts,
+  takeoverAttentionKey,
 } from "./features/agents/agent-runtime-snapshot";
 import { useAgents } from "./features/agents/agents-context";
 import { agentConversationKey, promptRequestKey } from "./features/conversation/conversation-keys";
@@ -458,7 +459,7 @@ const Turns = createSimpleContext({
     ): Promise<boolean> {
       const agent = activeAgent();
       const thread = threadId ?? agent?.threadId ?? null;
-      const event = agent ? pendingPrompts()[attentionKey(agent.id, thread)] : undefined;
+      const event = agent ? pendingPrompts()[takeoverAttentionKey(agent.id, thread)] : undefined;
       if (!agent || event?.type !== "browser-takeover-requested") return false;
       return respondToBrowserTakeoverRequest(agent.id, thread, event.request.requestId, decision, options);
     }
@@ -470,7 +471,7 @@ const Turns = createSimpleContext({
       decision: "complete" | "cancel",
       options?: PromptAnswerOptions,
     ): Promise<boolean> {
-      const key = attentionKey(agentId, threadId);
+      const key = takeoverAttentionKey(agentId, threadId);
       const event = pendingPrompts()[key];
       if (event?.type !== "browser-takeover-requested" || String(event.request.requestId) !== String(requestId))
         return false;

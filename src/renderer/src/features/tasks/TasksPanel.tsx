@@ -11,7 +11,7 @@ import { useTurns } from "../../turns";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import { remoteAgentError } from "../agents/agent-error-text";
-import { attentionKey } from "../agents/agent-runtime-snapshot";
+import { attentionKey, takeoverAttentionKey } from "../agents/agent-runtime-snapshot";
 import { useAgents } from "../agents/agents-context";
 import { createAttachmentDownloads } from "../conversation/attachment-downloads";
 import { serverAttachmentLimit } from "../conversation/attachment-limit";
@@ -96,7 +96,10 @@ export function TasksPanel(props: TasksPanelProps) {
         discard: (id, serverId) => window.openbot.agent.discardDraftAttachment(id, serverId),
       }}
       approvals={approvals()}
-      waitsForAnswer={(task) => pendingPrompts()[attentionKey(task.agentId, task.threadId)] !== undefined}
+      waitsForAnswer={(task) =>
+        pendingPrompts()[attentionKey(task.agentId, task.threadId)] !== undefined ||
+        pendingPrompts()[takeoverAttentionKey(task.agentId, task.threadId)] !== undefined
+      }
       compactingThread={(threadId) => threadContextStates()[threadId]?.compaction?.status === "running"}
       onOpenInChat={(task) => {
         tabs.open(task.agentId, task.id);

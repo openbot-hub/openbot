@@ -10,7 +10,7 @@ import type { AgentTasks } from "../agent-tasks/agent-tasks-state";
 import type { AgentThreadTabsState } from "../agent-threads/agent-thread-tabs";
 import type { ThreadWaits } from "../agent-threads/conversation-threads";
 import type { ConversationController } from "../conversation/conversation-controller-context";
-import { attentionAgentId, type PendingAttentionPrompts } from "./agent-runtime-snapshot";
+import { attentionAgentId, attentionWithQuestionsLast, type PendingAttentionPrompts } from "./agent-runtime-snapshot";
 
 export interface AgentThreadAttentionInput {
   agents: readonly Pick<AgentProfile, "id" | "threadId">[];
@@ -33,8 +33,7 @@ export function agentThreadAttention(input: AgentThreadAttentionInput): AgentAtt
     threadId !== undefined && agentThreads.get(agentId) === threadId;
   return {
     pendingPrompts: Object.fromEntries(
-      Object.values(input.pendingPrompts).flatMap((event) =>
-        event &&
+      attentionWithQuestionsLast(input.pendingPrompts).flatMap((event) =>
         inAgentThread(attentionAgentId(event), event.type === "prompt" ? event.threadId : event.request.threadId)
           ? [[attentionAgentId(event), event] as const]
           : [],

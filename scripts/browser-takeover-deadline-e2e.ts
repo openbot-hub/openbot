@@ -24,6 +24,12 @@ import { EncryptedRecordStore } from "../src/main/password-managers/encrypted-re
 import { ProtonPassDriver, protonPassRecordSchema } from "../src/main/password-managers/proton-pass-driver";
 import { VaultService } from "../src/main/vault-service";
 import { VaultStore } from "../src/main/vault-store";
+import {
+  attentionByAgent,
+  attentionKey,
+  reconcileAttentionPrompts,
+  takeoverAttentionKey,
+} from "../src/renderer/src/features/agents/agent-runtime-snapshot";
 import { makeResultStep, type ResultStep } from "./e2e-report";
 import { idleAttentionOptions } from "./provider-fakes/host";
 
@@ -716,6 +722,30 @@ try {
     assert.equal(registry.runtimeAttention().pendingPrompts[0]?.detached, true);
     registry.clearForTurn(THREAD, "turn-7", false);
     return answer;
+  });
+
+  await step("the desktop chat keeps a waiting question while a browser card waits in the same chat", async () => {
+    const pair = new AttentionRegistry({ ...registryOptions, browser: quietBrowser });
+    const waiting = answerOf(await askQuestion(pair, "turn-pair-1", false, { answerBeforeMs: DEADLINE_MS }));
+    assert.equal(waiting.status, "waiting");
+    const shown = count("browser-takeover-requested");
+    const browserCall = callOn(pair, "request_takeover", "turn-pair-2");
+    await cardShown(shown);
+    const questionKey = attentionKey(AGENT, THREAD);
+    const takeoverKey = takeoverAttentionKey(AGENT, THREAD);
+    const both = reconcileAttentionPrompts({}, pair.runtimeAttention(), {});
+    assert.equal(both[questionKey]?.type, "prompt", "the browser card hid the question");
+    assert.equal(both[takeoverKey]?.type, "browser-takeover-requested", "the question hid the browser card");
+    const named = attentionByAgent(both, [{ id: AGENT, threadId: THREAD }])[AGENT];
+    assert.equal(named?.type, "prompt", "the agent list did not name the question first");
+    const takeoverId = pair.runtimeAttention().pendingBrowserTakeovers[0]?.requestId;
+    assert(takeoverId !== undefined);
+    await runCauseEffect(pair.respondToBrowserTakeover({ requestId: takeoverId, decision: "complete" }));
+    await browserCall;
+    const after = reconcileAttentionPrompts(both, pair.runtimeAttention(), {});
+    assert.deepEqual(Object.keys(after), [questionKey], "the end of the browser step changed the question");
+    pair.clearForTurn(THREAD, "turn-pair-1", false);
+    return { waiting, shown: Object.keys(both).length };
   });
 
   const vaultCardOutlivesItsCall = async (turnId: string, providerStopsCall: boolean) => {
