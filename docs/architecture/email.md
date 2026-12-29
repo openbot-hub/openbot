@@ -896,7 +896,8 @@ When the automatic send fails (`emailSendFailure`):
   (`AUTO_ANSWER_TRY_MS`), so an agent with a limit of 45 seconds (an MCP call with no progress token)
   gets one more try. Each try reads the consent again. A person can press Don't send between two tries.
 - After the last try, and at once for each other error, the card closes with the reason. The agent
-  gets the failure as the result of `email_send`, so a routine does not wait for a person.
+  gets the failure as the result of `email_send`, so a routine does not wait for a person. When the
+  agent stopped waiting before, the reason comes as a late answer in the chat.
 - `maybe-sent` is never sent again. The card and the result say that the mail can already be sent.
   This error also ends the countdown when a person pressed Send.
 

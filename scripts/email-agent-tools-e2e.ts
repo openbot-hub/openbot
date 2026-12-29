@@ -669,11 +669,16 @@ const snapshot: ConversationSnapshot = {
   messages: [],
 };
 const retryDelays = [20, 20, 20];
+const lateAnswers: string[] = [];
 const registry = new AttentionRegistry({
   ...idleAttentionOptions,
   autoAnswerRetryDelaysMs: retryDelays,
   userAnswerLimitMs: 50,
   lateAnswerTarget: () => (live.lateAnswers ? {} : null),
+  sendLateAnswer: (_agentId, _target, text) => {
+    lateAnswers.push(text);
+    changed();
+  },
   conversation: {
     agentForThread: (threadId) => (threadId === THREAD ? AGENT : undefined),
     publicThreadId: (_agentId, threadId) => threadId,
@@ -1632,6 +1637,26 @@ try {
     assert.equal(cardState(pressed.id)?.status, "pending");
     await press(pressed.id, pressed.spec, "cancel", MEMBER);
     return closed;
+  });
+
+  await step("an agent that stopped waiting gets the failure as a late answer", async () => {
+    lateAnswers.length = 0;
+    const texts: string[] = [];
+    for (const refusal of ["busy", "maybe-sent"] as const) {
+      live.lateAnswers = true;
+      const card = await automaticCard("Late", 60);
+      registry.cancelRequest(client, card.id, true);
+      assert.ok(client.answers.get(card.id)?.includes("waiting"), client.answers.get(card.id));
+      live.sendError = refusal;
+      const text = await waitFor("the late answer", () => lateAnswers.shift());
+      live.sendError = null;
+      live.lateAnswers = false;
+      assert.ok(text.includes(sourceText(refusal === "busy" ? "error.email.busy" : "error.email.maybeSent")), text);
+      assert.equal(calls.tries, card.before.tries + (refusal === "busy" ? 1 + retryDelays.length : 1));
+      assert.equal(cardState(card.id)?.status, "closed");
+      texts.push(text);
+    }
+    return texts;
   });
 
   await step("between two tries, a person can stop the email, and the consent is read again", async () => {

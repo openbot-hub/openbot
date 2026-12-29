@@ -3682,7 +3682,14 @@ export class AttentionRegistry {
         respondedAt: new Date().toISOString(),
       },
     );
-    if (pending.detached) this.#noteClosedPrompt(pending);
+    const [question] = pending.questions;
+    if (pending.detached && question)
+      this.#sendLateAnswer(
+        pending.agentId,
+        pending.detached,
+        lateAnswerText([question], { [question.id]: [failure.outcome] }),
+        undefined,
+      );
     this.#emitRuntimeSnapshot();
   }
 
