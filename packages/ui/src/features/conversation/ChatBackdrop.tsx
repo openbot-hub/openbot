@@ -1,6 +1,7 @@
 import { createEffect } from "solid-js";
 import { useAmbientMotion } from "../../ambient-motion";
 import { documentColorScheme } from "../../document-color-scheme";
+import { DRAWS_ON_CPU_ATTRIBUTE, documentStillFaces } from "../../document-rendering";
 import { REDUCED_MOTION_QUERY } from "../../utils";
 import { CHAT_BACKDROP_BASE, type ChatBackdropScene, paintChatBackdrop } from "./chat-backdrop";
 
@@ -13,10 +14,15 @@ export function ChatBackdrop(props: { scene: ChatBackdropScene }) {
   let canvas: HTMLCanvasElement | undefined;
   const ambient = useAmbientMotion();
   let moving = true;
-  let resume: (() => void) | undefined;
+  let stillFaces = false;
+  let syncMotion: (() => void) | undefined;
   createEffect(ambient, (on) => {
     moving = on;
-    resume?.();
+    syncMotion?.();
+  });
+  createEffect(documentStillFaces, (still) => {
+    stillFaces = still;
+    syncMotion?.();
   });
   createEffect(
     () => ({ scene: props.scene, dark: documentColorScheme() === "dark" }),
@@ -25,7 +31,8 @@ export function ChatBackdrop(props: { scene: ChatBackdropScene }) {
       const context = canvas?.getContext("2d");
       if (!box || !canvas || !context) return;
       const element = canvas;
-      const reducedMotion = window.matchMedia(REDUCED_MOTION_QUERY);
+      const reducedMotion = typeof window !== "undefined" ? window.matchMedia?.(REDUCED_MOTION_QUERY) : undefined;
+      let drawsOnCpu = document.documentElement.hasAttribute(DRAWS_ON_CPU_ATTRIBUTE);
       const start = performance.now();
       let width = 0;
       let height = 0;
@@ -34,14 +41,27 @@ export function ChatBackdrop(props: { scene: ChatBackdropScene }) {
       let timer = 0;
       let last = Number.NEGATIVE_INFINITY;
 
+      const isStill = () => (reducedMotion?.matches ?? false) || stillFaces || drawsOnCpu;
+      const canRun = () => visible && moving && !document.hidden && !isStill();
+      const cancelPending = () => {
+        if (timer !== 0) {
+          window.clearTimeout(timer);
+          timer = 0;
+        }
+        if (request !== 0) {
+          window.cancelAnimationFrame(request);
+          request = 0;
+        }
+      };
+
       const paint = (now: number) => {
         if (width === 0 || height === 0) return;
-        const time = reducedMotion.matches ? STILL_TIME : (now - start) / 1000;
+        const time = isStill() ? STILL_TIME : (now - start) / 1000;
         paintChatBackdrop(context, { scene, width, height, time, dark });
       };
       const tick = (now: number) => {
         request = 0;
-        if (!visible || !moving || reducedMotion.matches) return;
+        if (!canRun()) return;
         if (now - last >= FRAME_MS) {
           last = now;
           paint(now);
@@ -49,12 +69,16 @@ export function ChatBackdrop(props: { scene: ChatBackdropScene }) {
         schedule();
       };
       function schedule(): void {
-        if (request !== 0 || timer !== 0 || !visible || !moving || reducedMotion.matches) return;
+        if (!canRun()) {
+          cancelPending();
+          return;
+        }
+        if (request !== 0 || timer !== 0) return;
         const remaining = FRAME_MS - (performance.now() - last);
         if (remaining > 12) {
           timer = window.setTimeout(() => {
             timer = 0;
-            if (!visible || !moving || reducedMotion.matches) return;
+            if (!canRun()) return;
             request = window.requestAnimationFrame(tick);
           }, remaining - 8);
           return;
@@ -73,10 +97,20 @@ export function ChatBackdrop(props: { scene: ChatBackdropScene }) {
         element.style.height = `${height * CELL}px`;
         paint(performance.now());
       };
+      let wasStill = isStill();
       const motionChanged = () => {
-        paint(performance.now());
+        const nowStill = isStill();
+        if (nowStill !== wasStill) {
+          wasStill = nowStill;
+          paint(performance.now());
+        }
         schedule();
       };
+      const cpuObserver = new MutationObserver(() => {
+        drawsOnCpu = document.documentElement.hasAttribute(DRAWS_ON_CPU_ATTRIBUTE);
+        motionChanged();
+      });
+      cpuObserver.observe(document.documentElement, { attributeFilter: [DRAWS_ON_CPU_ATTRIBUTE] });
 
       const sizes = new ResizeObserver(resize);
       sizes.observe(box);
@@ -85,17 +119,19 @@ export function ChatBackdrop(props: { scene: ChatBackdropScene }) {
         schedule();
       });
       presence.observe(box);
-      reducedMotion.addEventListener("change", motionChanged);
+      reducedMotion?.addEventListener?.("change", motionChanged);
+      document.addEventListener("visibilitychange", schedule);
       resize();
-      resume = schedule;
+      syncMotion = motionChanged;
       schedule();
       return () => {
-        resume = undefined;
-        if (timer !== 0) window.clearTimeout(timer);
-        if (request !== 0) window.cancelAnimationFrame(request);
+        syncMotion = undefined;
+        cancelPending();
+        cpuObserver.disconnect();
         sizes.disconnect();
         presence.disconnect();
-        reducedMotion.removeEventListener("change", motionChanged);
+        reducedMotion?.removeEventListener?.("change", motionChanged);
+        document.removeEventListener("visibilitychange", schedule);
       };
     },
   );

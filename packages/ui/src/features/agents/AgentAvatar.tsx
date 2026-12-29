@@ -19,7 +19,7 @@ import { documentFocused } from "../../document-focus";
 import { documentStillFaces } from "../../document-rendering";
 import { observeOnScreen } from "../../on-screen";
 
-const AVATAR_FPS = 80;
+const AVATAR_FPS = 60;
 const BACKGROUND_AVATAR_FPS = 30;
 
 interface PlushMood {
@@ -169,7 +169,19 @@ export function AgentAvatar(props: AgentAvatarProps) {
     return observeOnScreen(element, setPhotoOnScreen);
   });
   const ambientMotion = useAmbientMotion();
-  const breathe = () => (PLUSH_MOODS[mood()].busy && ambientMotion() && photoOnScreen() ? PHOTO_BREATHE : undefined);
+  const [prefersReduced, setPrefersReduced] = createSignal(prefersReducedMotion());
+  onSettled(() => {
+    const media = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    const syncReducedMotion = () => setPrefersReduced(media?.matches ?? false);
+    syncReducedMotion();
+    media?.addEventListener?.("change", syncReducedMotion);
+    return () => media?.removeEventListener?.("change", syncReducedMotion);
+  });
+  const reducedMotion = () => prefersReduced() || documentStillFaces();
+  const breathe = () =>
+    PLUSH_MOODS[mood()].busy && ambientMotion() && photoOnScreen() && !reducedMotion() && props.paused !== true
+      ? PHOTO_BREATHE
+      : undefined;
   const photoStyle = (): Record<string, string> => {
     const amount = breathe();
     return amount ? { ...props.style, "--agent-avatar-breathe": amount } : { ...props.style };
@@ -300,7 +312,10 @@ function GeneratedAvatar(props: {
     { equals: sameAppearance },
   );
   const flatBreathe = () => {
-    const amount = flat() && ambientMotion() && onScreen() ? avatarMoodPresentation(props.mood).breathe : 0;
+    const amount =
+      flat() && ambientMotion() && onScreen() && !reducedMotion() && !props.paused
+        ? avatarMoodPresentation(props.mood).breathe
+        : 0;
     return amount > 0 ? String(amount) : undefined;
   };
   const spanStyle = () => {
@@ -309,6 +324,7 @@ function GeneratedAvatar(props: {
   };
   const animated = () =>
     !props.paused &&
+    !reducedMotion() &&
     ((props.followPointer && documentFocused() && ambientMotion() && onScreen()) ||
       (plushMood().busy && ambientMotion() && onScreen()) ||
       (!STATIC_MOTIONS.has(props.motion) && documentFocused() && ambientMotion() && onScreen()) ||

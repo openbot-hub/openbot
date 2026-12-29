@@ -47,6 +47,13 @@
   animation: none;
 }
 
+:root:is([data-openbot-ambient-motion-paused], [data-openbot-still-icons], [data-openbot-draws-on-cpu])
+  .agent-row-agent-status-working
+  .agent-row-thinking-dots
+  i {
+  animation-play-state: paused;
+}
+
 @keyframes agent-row-ball-hop {
   0%,
   62.5%,

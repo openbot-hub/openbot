@@ -27,12 +27,17 @@
   animation-delay: var(--openbot-duration-overlay);
 }
 
-:root[data-openbot-ambient-motion-paused]
+:root:is([data-openbot-ambient-motion-paused], [data-openbot-still-icons], [data-openbot-draws-on-cpu])
   :is(
     .agent-row-thinking-dots i,
     .team-typing-dots i,
     .agent-activity-shine,
     .agent-activity-shine-text,
+    .icon-spinning,
+    .sidebar-server-name > .sidebar-server-name-sleep[data-state="waking"],
+    .sidebar-server-name-sleep[data-state="waking"],
+    .server-menu-sleep[data-state="waking"],
+    .app-logo[data-animation="look-around"] .app-logo-eye,
     .image-generation-glow,
     .media-generation-label[data-shine],
     .computer-control-dot,
@@ -60,9 +65,15 @@
   animation-play-state: paused;
 }
 
-:root[data-openbot-ambient-motion-paused] .ui-plush-ball,
-:root[data-openbot-ambient-motion-paused] .task-list-title[data-showing="task"] .task-list-title-task-text {
+:root:is([data-openbot-ambient-motion-paused], [data-openbot-still-icons], [data-openbot-draws-on-cpu])
+  :is(.ui-plush-ball, .task-list-title[data-showing="task"] .task-list-title-task-text) {
   animation-play-state: running, paused;
+}
+
+:root:is([data-openbot-ambient-motion-paused], [data-openbot-still-icons], [data-openbot-draws-on-cpu])
+  .app-loading[data-scene="quiet"]
+  .ui-plush-ball {
+  animation-play-state: paused;
 }
 
 @media (prefers-reduced-motion: reduce) {

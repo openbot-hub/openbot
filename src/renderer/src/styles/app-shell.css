@@ -1960,6 +1960,15 @@ textarea {
   grid-template-rows: 0fr;
 }
 
+:root .sidebar-section-collapse[data-collapsed] *,
+:root .sidebar-section-collapse[data-collapsed] *::before,
+:root .sidebar-section-collapse[data-collapsed] *::after,
+:root .sidebar-threads:not([data-open]) *,
+:root .sidebar-threads:not([data-open]) *::before,
+:root .sidebar-threads:not([data-open]) *::after {
+  animation-play-state: paused;
+}
+
 .sidebar-section-body {
   min-height: 0;
   overflow: hidden;
@@ -3266,6 +3275,16 @@ textarea {
 
 .icon-spinning {
   animation: account-update-spin 800ms linear infinite;
+}
+
+:root:is([data-openbot-ambient-motion-paused], [data-openbot-still-icons], [data-openbot-draws-on-cpu])
+  :is(
+    .agent-row-thinking-dots i,
+    .icon-spinning,
+    .sidebar-server-name > .sidebar-server-name-sleep[data-state="waking"],
+    .server-menu-sleep[data-state="waking"]
+  ) {
+  animation-play-state: paused;
 }
 
 @keyframes account-update-spin {
