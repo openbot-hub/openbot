@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { withDangerousMod, withEntitlementsPlist, withInfoPlist } = require("expo/config-plugins");
+const { withAndroidManifest, withDangerousMod, withEntitlementsPlist, withInfoPlist } = require("expo/config-plugins");
 
 const ENTITLEMENT = "com.apple.developer.carplay-voice-based-conversation";
 const CAR_PLAY_ROLE = "CPTemplateApplicationSceneSessionRoleApplication";
@@ -10,6 +10,10 @@ const CAR_PLAY_SCENE = {
   UISceneDelegateClassName: "OpenBotCarPlaySceneDelegate",
 };
 const MARKER = "OpenBotHeadlessReact";
+const ANDROID_AUTO_ENTRIES = {
+  service: ["run.openbot.car.OpenBotCarAppService"],
+  "meta-data": ["com.google.android.gms.car.application", "androidx.car.app.minCarApiLevel"],
+};
 const CLASS_LINE = "class SceneDelegate: ExpoAppSceneDelegate {";
 
 const ADOPTING_OVERRIDE = `
@@ -74,7 +78,7 @@ final class OpenBotHeadlessReact: NSObject {
   }
 
   static func adopt() -> UIView? {
-    let view = rootView
+    let view = (rootView as? EXDeferredRCTRootView)?.startedRootView ?? rootView
     rootView = nil
     phoneStarted = true
     return view
@@ -87,7 +91,8 @@ function patchSceneDelegate(source) {
   if (!source.includes(CLASS_LINE)) {
     throw new Error("The CarPlay plugin did not find the SceneDelegate class of the Expo template.");
   }
-  const withReact = /^import React$/m.test(source) ? source : source.replace(/^(.*import Expo\n)/m, "$1import React\n");
+  const imports = [/^import React$/m.test(source) ? "" : "import React\n", "internal import EXUpdates\n"].join("");
+  const withReact = source.replace(/^(.*import Expo\n)/m, `$1${imports}`);
   return `${withReact.replace(CLASS_LINE, `${CLASS_LINE}${ADOPTING_OVERRIDE}`)}${HEADLESS_REACT}`;
 }
 
@@ -128,6 +133,29 @@ const withHeadlessReact = (config) =>
     },
   ]);
 
+/** @param {import('expo/config-plugins').AndroidManifest} manifest */
+function removeAndroidAuto(manifest) {
+  const application = manifest.manifest.application?.[0];
+  if (!application) {
+    throw new Error("The CarPlay plugin did not find the application of the Android manifest.");
+  }
+  manifest.manifest.$["xmlns:tools"] ??= "http://schemas.android.com/tools";
+  for (const [tag, names] of Object.entries(ANDROID_AUTO_ENTRIES)) {
+    const others = (application[tag] ?? []).filter((entry) => !names.includes(entry.$["android:name"]));
+    application[tag] = [...others, ...names.map((name) => ({ $: { "android:name": name, "tools:node": "remove" } }))];
+  }
+  return manifest;
+}
+
 /** @type {import('expo/config-plugins').ConfigPlugin} */
-module.exports = (config) => withHeadlessReact(withCarPlayEntitlement(withCarPlayScene(config)));
+const withoutAndroidAuto = (config) =>
+  process.env.OPENBOT_ANDROID_AUTO === "0"
+    ? withAndroidManifest(config, (mod) => {
+        mod.modResults = removeAndroidAuto(mod.modResults);
+        return mod;
+      })
+    : config;
+
+/** @type {import('expo/config-plugins').ConfigPlugin} */
+module.exports = (config) => withoutAndroidAuto(withHeadlessReact(withCarPlayEntitlement(withCarPlayScene(config))));
 module.exports.patchSceneDelegate = patchSceneDelegate;

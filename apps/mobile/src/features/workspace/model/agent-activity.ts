@@ -1,5 +1,11 @@
 import type { AvatarMood } from "@openbot/brand/bloub-avatar-motion";
-import type { AgentEvent, TeamRealtimeEvent } from "@openbot/contracts/ipc";
+import type {
+  AgentEvent,
+  AgentRuntimeChannelTurn,
+  AgentRuntimeSilentTurn,
+  TeamRealtimeEvent,
+} from "@openbot/contracts/ipc";
+import { shownTurnProgress } from "@openbot/team-client/turn-progress";
 
 export type MobileAgentWaitReason = "question" | "approval" | "takeover";
 
@@ -16,6 +22,12 @@ export interface MobileAgentActivity {
   detail: string | null;
   reason?: MobileAgentWaitReason;
   running?: true;
+  channelTurn?: MobileChannelTurn;
+}
+
+interface MobileChannelTurn {
+  turnId: string;
+  threadId: string;
 }
 
 export type MobileAgentActivities = Record<string, MobileAgentActivity>;
@@ -42,13 +54,14 @@ export const WAIT_RANK = { approval: 0, takeover: 1, question: 2 } as const sati
 function sameActivity(left: MobileAgentActivity | undefined, right: MobileAgentActivity) {
   return (
     left !== undefined &&
-    left.agentId === right.agentId &&
     left.turnId === right.turnId &&
     left.threadId === right.threadId &&
     left.phase === right.phase &&
     left.detail === right.detail &&
     left.reason === right.reason &&
-    left.running === right.running
+    left.running === right.running &&
+    left.channelTurn?.turnId === right.channelTurn?.turnId &&
+    left.channelTurn?.threadId === right.channelTurn?.threadId
   );
 }
 
@@ -71,12 +84,84 @@ function runningOn(previous: MobileAgentActivity | undefined, turnId: string | n
   return previous?.running && previous.turnId === turnId ? { running: true } : {};
 }
 
+export function reduceWorkingAgentIds(
+  current: readonly string[],
+  event: AgentEvent | TeamRealtimeEvent,
+): readonly string[] {
+  if (event.type !== "runtime-snapshot") return current;
+  const next = (event.snapshot.workingAgents ?? []).map(({ agentId }) => agentId);
+  return next.length === current.length && next.every((agentId, index) => agentId === current[index]) ? current : next;
+}
+
+export function reduceSilentTurns(
+  current: readonly AgentRuntimeSilentTurn[] | undefined,
+  event: AgentEvent | TeamRealtimeEvent,
+): readonly AgentRuntimeSilentTurn[] | undefined {
+  if (event.type !== "runtime-snapshot") return current;
+  const next = event.snapshot.silentTurns;
+  if (!current || !next || current.length !== next.length) return next;
+  const same = next.every((turn, index) => {
+    const previous = current[index];
+    return (
+      previous !== undefined &&
+      previous.agentId === turn.agentId &&
+      previous.turnId === turn.turnId &&
+      previous.since === turn.since &&
+      previous.retry === turn.retry
+    );
+  });
+  return same ? current : next;
+}
+
+export const NO_CHANNEL_TURNS: readonly AgentRuntimeChannelTurn[] = [];
+
+export function reduceChannelTurns(
+  current: readonly AgentRuntimeChannelTurn[],
+  event: AgentEvent | TeamRealtimeEvent,
+): readonly AgentRuntimeChannelTurn[] {
+  if (event.type !== "runtime-snapshot") return current;
+  const next = event.snapshot.channelTurns ?? NO_CHANNEL_TURNS;
+  const same =
+    current.length === next.length &&
+    next.every((turn, index) => {
+      const previous = current[index];
+      return (
+        previous?.turnId === turn.turnId && previous.agentId === turn.agentId && previous.channelId === turn.channelId
+      );
+    });
+  return same ? current : next;
+}
+
 export function reduceAgentActivity(
+  current: MobileAgentActivities,
+  event: AgentEvent | TeamRealtimeEvent,
+): MobileAgentActivities {
+  const next = reduceLatestActivity(current, event);
+  if (next === current || event.type === "runtime-snapshot" || event.type === "agents-changed") return next;
+  const kept = Object.entries(current).flatMap(([agentId, activity]) => {
+    const { channelTurn } = activity;
+    if (!channelTurn || next[agentId] === activity) return [];
+    if (event.type === "turn-completed" && event.turnId === channelTurn.turnId) return [];
+    const latest = next[agentId];
+    if (latest) return [[agentId, { ...latest, channelTurn }] as const];
+    return [[agentId, activity.turnId === channelTurn.turnId ? activity : channelActivity(channelTurn)] as const];
+  });
+  if (kept.length === 0) return next;
+  const activities = { ...next, ...Object.fromEntries(kept) };
+  return sameActivities(current, activities) ? current : activities;
+}
+
+function channelActivity(channelTurn: MobileChannelTurn): MobileAgentActivity {
+  return { ...channelTurn, phase: "working", detail: null, channelTurn };
+}
+
+function reduceLatestActivity(
   current: MobileAgentActivities,
   event: AgentEvent | TeamRealtimeEvent,
 ): MobileAgentActivities {
   if (event.type === "runtime-snapshot") {
     const next: MobileAgentActivities = {};
+    const channelTurns: Record<string, MobileChannelTurn> = {};
     for (const turn of event.snapshot.activeTurns) {
       const previous = current[turn.agentId];
       next[turn.agentId] =
@@ -90,7 +175,12 @@ export function reduceAgentActivity(
               ...runningOn(previous, turn.turnId),
             };
     }
-    for (const work of event.snapshot.work) {
+    for (const turn of event.snapshot.channelTurns ?? []) {
+      const channelTurn = { turnId: turn.turnId, threadId: turn.threadId };
+      channelTurns[turn.agentId] ??= channelTurn;
+      next[turn.agentId] ??= channelActivity(channelTurn);
+    }
+    for (const work of event.snapshot.workingAgents ? [] : event.snapshot.work) {
       if (work.status === "failed") continue;
       next[work.agentId] ??= { turnId: work.turnId, phase: "working", detail: null };
     }
@@ -121,6 +211,10 @@ export function reduceAgentActivity(
         ...runningOn(current[request.agentId], request.turnId),
       };
     }
+    for (const [agentId, { channelTurn: _, ...activity }] of Object.entries(next)) {
+      const channelTurn = channelTurns[agentId];
+      next[agentId] = channelTurn ? { ...activity, channelTurn } : activity;
+    }
     return sameActivities(current, next) ? current : next;
   }
   if (event.type === "agent-tasks-changed") {
@@ -147,7 +241,7 @@ export function reduceAgentActivity(
       turnId: event.turnId,
       threadId: event.threadId,
       phase: responding ? "responding" : "working",
-      detail: event.type === "turn-progress" ? event.detail : sameTurn ? previous.detail : null,
+      detail: event.type === "turn-progress" ? shownTurnProgress(event).detail : sameTurn ? previous.detail : null,
       ...(running ? { running: true } : {}),
     });
   }
@@ -217,7 +311,6 @@ export function reduceAgentActivity(
     const activity = current[event.agentId];
     if (activity) {
       return withActivity(current, event.agentId, {
-        ...(activity.agentId ? { agentId: activity.agentId } : {}),
         turnId: activity.turnId,
         ...(activity.threadId ? { threadId: activity.threadId } : {}),
         phase: "working",

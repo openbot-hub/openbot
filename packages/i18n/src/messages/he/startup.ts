@@ -25,6 +25,10 @@ export const messages = {
   "startup.newerDataLoopTitle": "הגרסה האחרונה של OpenBot לא נפתחה",
   "startup.newerDataLoopBody":
     "גרסה חדשה יותר של OpenBot שמרה את הנתונים שלך, והגרסה הזו ({version}) אינה יכולה לפתוח אותם. OpenBot {loopVersion} נעצר לפני שנפתח כמה פעמים ברצף, ולכן הוא לא יותקן שוב.\n\nיש להתקין גרסה חדשה יותר מ-{loopVersion} כשתהיה זמינה. לקבלת עזרה, יש לפתוח את המדריך.\n\nהנתונים המקומיים שלך לא אופסו ולא נדרסו.",
+  "startup.missingDataTitle": "OpenBot לא מוצא את הסוכנים והצ׳אטים שלך",
+  "startup.missingDataBody":
+    "במחשב הזה יש תיקיות סוכנים משימוש קודם ב-OpenBot, אבל קובץ הנתונים של OpenBot חסר. אם ממשיכים, OpenBot ייפתח בלי סוכנים ובלי צ׳אטים. תיקיות הסוכנים יישארו.\n\nאם יש לך גיבוי, יש לצאת מ-OpenBot ולשחזר קודם את תיקיית הנתונים של OpenBot.",
+  "startup.missingDataStart": "התחלה ריקה",
   "startup.newerDataReleases": "הצגת הגרסאות",
   "startup.windowBlockedTitle": "OpenBot לא הצליח לפתוח את החלון שלו",
   "startup.windowBlockedBody":
