@@ -379,6 +379,7 @@ interface ScreencastView {
   readonly options: BrowserScreencastOptions;
   readonly show: (picture: ScreencastPicture) => void;
   rejoin: () => void;
+  refit: () => void;
 }
 
 type ScreencastLimits = Pick<BrowserScreencastOptions, "quality" | "maxWidth" | "maxHeight">;
@@ -4225,16 +4226,15 @@ export class BrowserCdpEngine {
       height: Math.max(1, Math.round(numberValue(metadata?.deviceHeight))),
     };
     for (const view of [...this.#screencastViews]) view.show(picture);
-    this.#followPageShape(picture);
+    this.#screencastPage = { width: picture.width, height: picture.height };
+    this.#refitToPage();
   };
 
-  #followPageShape({ width, height }: ScreencastPicture): void {
-    this.#screencastPage = { width, height };
+  #refitToPage(): void {
     const limits = limitsForEveryView(this.#screencastViews, this.#screencastPage);
     if (!limits || !this.#screencastLimits || sameLimits(limits, this.#screencastLimits)) return;
-    Effect.runFork(
-      this.#leaseEffect((send) => this.#refitScreencast(send), false).pipe(Effect.ignore, Effect.forkIn(this.#scope)),
-    );
+    const [view] = this.#screencastViews;
+    view?.refit();
   }
 
   #clearScreencastAcks(): void {
@@ -4268,6 +4268,7 @@ export class BrowserCdpEngine {
     if (!limits) return;
     yield* send("Page.startScreencast", { format: "jpeg", ...limits, everyNthFrame: 1 });
     this.#screencastLimits = limits;
+    this.#refitToPage();
   });
 
   #joinScreencast(send: SendCommand): Effect.Effect<void, BrowserOperationError> {
@@ -4338,7 +4339,7 @@ export class BrowserCdpEngine {
       sequence += 1;
       onFrame({ image: Buffer.from(data, "base64"), width, height, sequence });
     });
-    const view: ScreencastView = { options, show: pacer.offer, rejoin: () => {} };
+    const view: ScreencastView = { options, show: pacer.offer, rejoin: () => {}, refit: () => {} };
     const running = yield* Effect.forkIn(
       Effect.gen({ self: this }, function* () {
         while (!stopRequested) {
@@ -4355,6 +4356,9 @@ export class BrowserCdpEngine {
             (send) =>
               Effect.gen({ self: this }, function* () {
                 this.#contents.debugger.on("detach", onDetach);
+                view.refit = () => {
+                  Effect.runFork(this.#refitScreencast(send).pipe(Effect.forkIn(this.#scope)));
+                };
                 this.#addScreencastView(view);
                 yield* Effect.gen({ self: this }, function* () {
                   yield* this.#joinScreencast(send);

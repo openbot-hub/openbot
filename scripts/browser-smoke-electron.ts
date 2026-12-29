@@ -4435,7 +4435,12 @@ async function runLiveViewOfTallPage(browser: BrowserHost, source: WebContents):
     await expectHeight(phone, tall, [1_250, 1_285], "tall picture after the page changed its shape again");
     await phone.stop();
     const small = await watch(tall, { width: 1_000, height: 700 });
-    const smallWindow = await expectHeight(small, tall, [795, 805], "tall picture that fits a small window");
+    const smallWindow = await expectHeight(
+      small,
+      tall,
+      [795, 805],
+      "tall picture that is not made higher for a small window",
+    );
     await small.stop();
     await writeJsonReport(".openbot-build/browser-live-view-tall-page.json", { phoneTall, phoneWide, smallWindow });
   } finally {
