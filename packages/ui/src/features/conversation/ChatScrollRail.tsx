@@ -415,17 +415,12 @@ export function ChatScrollRail(props: ChatScrollRailProps) {
     ({ shown, index, pitch, height, size }) => {
       if (!shown || !track || !pitch || !height || index >= size) return;
       const top = index * pitch;
+      const target = Math.max(top + pitch - height, Math.min(top, track.scrollTop));
+      if (track.scrollTop !== target) track.scrollTop = target;
       const offset = track.scrollTop;
       setViewport((state) => {
-        state.offset = Math.max(top + pitch - height, Math.min(top, offset));
+        state.offset = offset;
       });
-    },
-  );
-
-  createEffect(
-    () => viewport.offset,
-    (offset) => {
-      if (track && track.scrollTop !== offset) track.scrollTop = offset;
     },
   );
 
