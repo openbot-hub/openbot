@@ -1192,11 +1192,13 @@ async function reviewChanges(
     output.fixed.push(...run.output.fixed);
     output.withdrawn.push(...run.output.withdrawn);
     for (const item of run.output.findings) {
-      const earlier = findings.get(item.id);
-      if (earlier && (earlier.file !== item.file || earlier.line !== item.line)) {
-        return failed("Review sections used the same finding ID at different locations.");
+      let id = item.id;
+      let earlier = findings.get(id);
+      for (let suffix = 2; earlier && (earlier.file !== item.file || earlier.line !== item.line); suffix++) {
+        id = `${item.id}-${suffix}`;
+        earlier = findings.get(id);
       }
-      if (earlier?.severity !== "blocker") findings.set(item.id, item);
+      if (earlier?.severity !== "blocker") findings.set(id, { ...item, id });
     }
     usage.completed++;
   }

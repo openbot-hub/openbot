@@ -1032,12 +1032,19 @@ function main(): void {
       assert.deepEqual(result.posted().data.findings, [lateBlocker]);
     }
     const anotherLocation = { ...lateBlocker, file: "src/feature/big-a.txt" };
-    const ambiguous = run(large, {
-      base: sensitive,
-      responses: [{ stdout: makeClaudeStream({ ...pass, findings: [anotherLocation] }, 0) }, rejection],
-      exitCode: 1,
-    });
-    assert.equal(ambiguous.posted().data.status, "error");
+    const suffixed = { ...lateBlocker, id: `${lateBlocker.id}-2` };
+    for (const later of [[lateBlocker], [lateBlocker, suffixed]]) {
+      const renamed = run(large, {
+        base: sensitive,
+        responses: [
+          { stdout: makeClaudeStream({ ...pass, findings: [anotherLocation] }, 0) },
+          { stdout: makeClaudeStream({ ...pass, findings: later }, 1) },
+        ],
+        exitCode: 1,
+      });
+      assert.equal(renamed.posted().data.status, "fail");
+      assert.deepEqual(renamed.posted().data.findings, [anotherLocation, suffixed]);
+    }
     const combined = run(large, {
       comments: [previous(sensitive, [blocker])],
       responses: [resolution({ ...crossFileFix, file: "src/feature/big-a.txt", line: 1 }), rejection],
@@ -1045,7 +1052,10 @@ function main(): void {
     });
     assert.equal(combined.posted().data.status, "error");
     assert.deepEqual(combined.deletedCommentIds, []);
-    check("section-findings", "Kept blockers from every section and rejected conflicting results.");
+    check(
+      "section-findings",
+      "Kept blockers from every section, renamed a reused ID and rejected conflicting results.",
+    );
 
     const withIds = (item: JsonObject, count: number) =>
       Array.from({ length: count }, (_, index) => ({ ...item, id: `${item.id}-${index + 1}` }));
