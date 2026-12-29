@@ -368,7 +368,13 @@ try {
   );
 
   report.codeBeforeSteer = {};
-  for (const prompt of ["code", "code on an old CLI", "code with ids", "code during a command"]) {
+  for (const prompt of [
+    "code",
+    "code on an old CLI",
+    "code with ids",
+    "code during a command",
+    "code while a subagent works",
+  ]) {
     const duringCommand = prompt === "code during a command";
     const { items, stop } = collectCompletedItems(client, thread);
     const codeTurn = await startTurn(client, thread, log, prompt);
@@ -388,6 +394,11 @@ try {
         ...(duringCommand ? [{ phase: "final_answer", text: "Done." }] : []),
       ],
       `The reply that streams on after a steer must stay whole (${prompt}).`,
+    );
+    assert.equal(
+      items.filter((item) => item.id?.includes(":before-steer") || item.id?.includes(":after-steer")).length,
+      prompt === "code while a subagent works" ? 2 : 0,
+      `The steps of a subagent must stay in the chat (${prompt}).`,
     );
   }
 

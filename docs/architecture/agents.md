@@ -3076,6 +3076,10 @@ the first text counts when it wakes the agent by itself (`schedule`, a subagent)
 that ran at least as long as its background wait: 1000 ms with the OpenBot hook, else its
 `WaitMsBeforeAsync` (`AcpFlavor.commandBackgroundWaitMs`).
 
+Antigravity sends the tool calls of a subagent in the chat of its parent, while the parent still writes its reply
+(#44790). Their ID is `<subagent chat>:<call>` (`AcpFlavor.subagentToolCallId`). Such a call shows as a step, but it
+does not end the text of the parent. `scripts/antigravity-steer-e2e.ts` checks this.
+
 The ACP client only marks such a text (`beforeWake`). `TurnLifecycle` decides: when each message of the
 turn is from the user and the turn is not in a channel, the text stays in the chat as `agentMessage`. For a
 teammate, a routine or a channel it stays a step note, so it is never sent as the result. A turn that a wake

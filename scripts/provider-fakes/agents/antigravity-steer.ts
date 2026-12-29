@@ -12,7 +12,9 @@ const CODE_PROMPT_SENDS_IDS = new Map([
   ["code on an old CLI", false],
   ["code with ids", true],
   ["code during a command", true],
+  ["code while a subagent works", true],
 ]);
+const SUBAGENT_CHAT_ID = "bfd7243b-548d-4f0d-846e-391aaf46b57d";
 const sessionCwds = new Map<string, string>();
 const STARTED_AT = new Date().toISOString();
 let sessions = 0;
@@ -42,10 +44,23 @@ function sayStep(peer: AcpPeer, sessionId: string, text: string, messageId: stri
   });
 }
 
+function runSubagentCommand(peer: AcpPeer, sessionId: string, call: string): void {
+  const toolCallId = `${SUBAGENT_CHAT_ID}:${call}`;
+  peer.update(sessionId, {
+    sessionUpdate: "tool_call",
+    toolCallId,
+    title: "ls",
+    kind: "execute",
+    status: "in_progress",
+  });
+  peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
+}
+
 function finishCodeAfterSteer(peer: AcpPeer, request: AcpRequest, sessionId: string, code: string): void {
   const ids = CODE_PROMPT_SENDS_IDS.get(code) === true;
   setTimeout(() => {
     sayStep(peer, sessionId, "    return 1\n", ids ? "step-1" : undefined);
+    if (code === "code while a subagent works") runSubagentCommand(peer, sessionId, "after-steer");
     sayStep(peer, sessionId, "```\n\nThat is the code.", ids ? "step-1" : undefined);
     if (code === "code on an old CLI")
       peer.update(sessionId, {
@@ -181,7 +196,9 @@ serveFakeAcpAgent(
             kind: "execute",
             status: "in_progress",
           });
-        sayStep(peer, sessionId, "Here is the code:\n\n```python\ndef a():\n", codeSendsIds ? "step-1" : undefined);
+        sayStep(peer, sessionId, "Here is the code:\n\n```python\n", codeSendsIds ? "step-1" : undefined);
+        if (text === "code while a subagent works") runSubagentCommand(peer, sessionId, "before-steer");
+        sayStep(peer, sessionId, "def a():\n", codeSendsIds ? "step-1" : undefined);
         return;
       }
       if (text === "explain") {

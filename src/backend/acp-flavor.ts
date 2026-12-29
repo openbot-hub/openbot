@@ -258,6 +258,7 @@ export interface AcpFlavor {
   streamAnswerBeforePromptReturns?: true;
   usageUpdatePerResponse?: true;
   backgroundCallsStayOpen?: true;
+  subagentToolCallId?: RegExp;
   commandBackgroundWaitMs?(argv: readonly string[], input: unknown): number | null;
   thoughtsInsideAnswer?: true;
   thoughtPartIds?: RegExp;
