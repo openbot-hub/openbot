@@ -2,6 +2,7 @@ import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
 import type { AttachmentSummary } from "@openbot/contracts/ipc";
 import { matchingSourceKeys } from "@openbot/i18n/source";
 import type { RemoteFileUpload } from "@openbot/team-client/remote-peer";
+import { File } from "expo-file-system";
 import { useToast } from "heroui-native";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { showWarningAlert } from "@/features/analytics/failure-reports";
@@ -11,13 +12,12 @@ import { LargeFileRefusal } from "@/features/workspace/model/large-file-refusal"
 import { haptics } from "@/shared/lib/haptics";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { type MobileText, useText } from "@/shared/lib/text";
-import { Share } from "@/shared/ui/icons";
 import { attachmentPreviewKind } from "../model/attachment-file-preview";
 import { noteChatMediaWritten } from "../model/chat-media-folder";
 import { savedDownloadOf, useAutomaticDownload } from "../model/large-files";
 import type { MessageFileTarget } from "../model/message-file-target";
-import { attachmentTypeLabel, shareLocalAttachment, showFileFailure } from "./attachment-preview";
-import { AttachmentPreviewSheet } from "./attachment-preview-sheet";
+import { imageFileDimensions, shareLocalAttachment, showFileFailure } from "./attachment-preview";
+import { type LocalImage, LocalImageViewer } from "./chat-image-viewer";
 import { openFilePreview } from "./use-attachment-preview";
 import { mediaFile, messageFileCopy, writeMediaFile } from "./use-media-file";
 
@@ -216,8 +216,8 @@ async function localAttachment(
 export function useMessageFileOpener(serverId: string) {
   const { downloadMessageFile, downloadAttachment, findWorkspacePath } = useMobileWorkspaceActions();
   const remoteContent = useRemoteChatContent(serverId);
-  const { t, format, sourceText } = useText();
-  const [image, setImage] = useState<LocalFile | null>(null);
+  const { t, sourceText } = useText();
+  const [image, setImage] = useState<LocalImage | null>(null);
   const opening = useRef<symbol | null>(null);
   const downloadLarge = useLargeMessageFile(serverId);
 
@@ -250,7 +250,8 @@ export function useMessageFileOpener(serverId: string) {
               },
             );
         const kind = attachmentPreviewKind(file);
-        if (file.mimeType.startsWith("image/")) setImage(file);
+        if (file.mimeType.startsWith("image/"))
+          setImage({ ...file, dimensions: await imageFileDimensions(new File(file.uri)) });
         else if (kind) await openFilePreview(kind, file, remoteContent);
         else await shareLocalAttachment(file);
       } catch (error) {
@@ -267,30 +268,9 @@ export function useMessageFileOpener(serverId: string) {
     [downloadMessageFile, downloadLarge, downloadAttachment, findWorkspacePath, serverId, sourceText, t, remoteContent],
   );
 
-  const sheet = (
-    <AttachmentPreviewSheet
-      index={image ? 0 : null}
-      previews={
-        image
-          ? [
-              {
-                key: image.name,
-                name: image.name,
-                uri: image.uri,
-                type: attachmentTypeLabel(image.name, image.mimeType, t),
-                size: format.fileSize(image.size),
-              },
-            ]
-          : []
-      }
-      actions={
-        image
-          ? [{ label: t("mobile.chat.preview.share"), icon: Share, onPress: () => void shareLocalAttachment(image) }]
-          : []
-      }
-      onClose={() => setImage(null)}
-    />
-  );
+  const viewer = image ? (
+    <LocalImageViewer serverId={serverId} image={image} onDismissed={() => setImage(null)} />
+  ) : null;
 
-  return { open, sheet };
+  return { open, viewer };
 }

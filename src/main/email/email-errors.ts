@@ -284,6 +284,10 @@ export function mailFailure(cause: unknown, context: MailFailureContext): EmailE
   return emailError(code);
 }
 
+export function logAccountCheckFailure(protocol: "imap" | "smtp", { code, reason }: EmailError): void {
+  logger.warn("mail account check failed", { protocol, code, ...(reason ? { reason } : {}) });
+}
+
 const SEND_STEPS: ReadonlySet<string> = new Set(["MAIL FROM", "RCPT TO", "DATA"]);
 const UNCONFIRMED_SEND_CODES: ReadonlySet<EmailErrorCode> = new Set(["server", "network", "timeout"]);
 const ENHANCED_STATUS_PATTERN = /^\d{3}[ -][245]\.((\d{1,3})\.\d{1,3})\b/u;

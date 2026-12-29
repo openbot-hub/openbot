@@ -92,7 +92,7 @@ import { BoundedCache, listedKey, messageKey, validityKey } from "./email-cache"
 import { detectEmailSettings } from "./email-detect";
 import { enhanceDictation } from "./email-dictation";
 import { draftReplyHeaders, draftsFolder, knownDraftsFolder, removeDraft, writeDraft } from "./email-drafts";
-import { emailError } from "./email-errors";
+import { emailError, logAccountCheckFailure } from "./email-errors";
 import { type FolderList, folderWithRole, listFolders, versionTracksChanges, versionValidity } from "./email-folders";
 import { closeImap, connectImap, ImapPool, type ImapSession, isGmail, type MailAccess } from "./email-imap";
 import {
@@ -269,11 +269,13 @@ function accountRefused({ code, reason }: EmailError): EmailAccountRefusal {
 
 const testAccount = Effect.fn("EmailService.testAccount")(function* (access: MailAccess) {
   const savesSent = yield* Effect.acquireUseRelease(
-    connectImap(access, false),
+    connectImap(access, false).pipe(
+      Effect.tapError((error) => Effect.sync(() => logAccountCheckFailure("imap", error))),
+    ),
     (client) => Effect.succeed(isGmail(client)),
     (client) => closeImap(client),
   );
-  yield* verifySmtp(access);
+  yield* verifySmtp(access).pipe(Effect.tapError((error) => Effect.sync(() => logAccountCheckFailure("smtp", error))));
   return savesSent;
 });
 
