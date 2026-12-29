@@ -881,6 +881,14 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     foundWithoutServerWord: ["email", "mail", "mailbox", "inbox", "imap", "smtp", "gmail", "outlook", "hotmail"],
   },
   {
+    title: "CRM",
+    place: `On a computer (also in a browser at openbot.run/app): ${SERVER_SETTINGS} > Experimental > CRM turns it on. Then the CRM page is in More (the button after the page buttons at the top of the narrow bar on the left) > CRM, and in that bar when it is pinned. The phone app has no CRM page.`,
+    about:
+      "Only the owner or an admin turns on and opens the CRM; it is off by default. It keeps customers, plans and payments. To let an agent use it: CRM > Suggestions > the button with the number of agents > choose Suggest changes for the agent, or Edit customers to let it change customers without approval. The plug button (Connectors) copies customers and payments from Stripe.",
+    words: "crm customer customers client clients lead leads experimental",
+    foundWithoutServerWord: ["crm"],
+  },
+  {
     title: "Providers",
     section: PROVIDERS_SECTION,
     place: `On a computer: ${SERVER_SETTINGS} > Providers > the provider. On the phone app: Server settings > Providers.`,

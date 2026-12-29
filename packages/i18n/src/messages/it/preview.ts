@@ -19,6 +19,7 @@ export const messages = {
   "preview.folder.empty": "La cartella è vuota.",
   "preview.folder.truncated": "Sono mostrati solo i primi {limit} elementi.",
   "preview.truncated": "Anteprima interrotta dopo {limit} caratteri.",
+  "preview.withoutColors": "Mostrato senza colori perché il file è molto lungo o contiene una riga molto lunga.",
   "preview.unavailable": "L’anteprima non è disponibile.",
   "preview.unsupported.title": "L’anteprima non è disponibile",
   "preview.unsupported.description": "Questo tipo di file può essere aperto nella sua app predefinita.",

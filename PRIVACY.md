@@ -445,8 +445,9 @@ approval, queue, routine, workflow, Proactivity, team, server opening time, brow
 provider, voice transcription, voice conversation, spoken reply, voice model download, spoken reply setting,
 reaction, Hosted Site, hosted server offer, hosted server plans, plan and member limits, license,
 contact sales, provider usage limit, agent template, phone connection, connector, Computer Use
-permission, help link, channel, server export and import, Usage view, and confirmed
-application-version-change actions. Plans and license events send the plan, billing interval,
+permission, help link, channel, server export and import, Usage view, page rail, and confirmed
+application-version-change actions. Page rail events send only which page you opened,
+such as Library, and whether you opened it from the rail or from its **More** menu. Plans and license events send the plan, billing interval,
 currency, where the plans were opened, and whether a license user count went up or down; they do
 not send a price, a payment detail or a Stripe ID. Onboarding events send which of the offered
 tasks you selected, whether you typed your own task, the kind of weekly task you chose, and how many
