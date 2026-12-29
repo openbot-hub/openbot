@@ -4,7 +4,7 @@ import { PermitGate } from "./permit-gate";
 import type { RemoteWorkflowError } from "./remote-service-effects";
 
 const REMOTE_ATTACHMENT_CACHE_BYTES = 64 * 1024 * 1024;
-const REMOTE_ATTACHMENT_CACHE_ENTRY_BYTES = 16 * 1024 * 1024;
+const REMOTE_ATTACHMENT_CACHE_ENTRY_BYTES = 64 * 1024 * 1024;
 
 export function canAnswerRemoteRanges(attachment: RemoteAttachment): boolean {
   return (

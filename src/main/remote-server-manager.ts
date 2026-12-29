@@ -2684,7 +2684,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
               : Buffer.from(bytes),
         },
         true,
-        undefined,
+        server.transport === "webrtc-v2" ? undefined : TRANSFER_RESUME_MILLISECONDS,
         undefined,
         progress,
         TRANSFER_RESUME_MILLISECONDS,
@@ -3098,7 +3098,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
                 new URL(TEAM_API_ROUTES.attachment(attachmentId), server.apiUrl),
                 {},
                 true,
-                undefined,
+                server.transport === "webrtc-v2" ? undefined : TRANSFER_RESUME_MILLISECONDS,
                 progress,
               );
               return {
