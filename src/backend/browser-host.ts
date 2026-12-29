@@ -3679,6 +3679,7 @@ export class BrowserHost {
       tab.engine.invalidateReferences();
       this.#noteTakeoverInput(tab);
     }
+    if (input.type === "key" && input.action === "down") this.#allowNextAppLinkNote(tabId);
     if (personSeesDialogs && (input.type === "pointer" || input.type === "key") && input.action === "down")
       tab.engine.notePersonViewInput();
     if (input.type === "pointer" && input.action === "down") {
@@ -5477,7 +5478,10 @@ export class BrowserHost {
         });
     });
     contents.on("before-input-event", (event, input) => {
-      if (input.type === "keyDown") this.#noteTakeoverInput(tab);
+      if (input.type === "keyDown") {
+        this.#noteTakeoverInput(tab);
+        this.#allowNextAppLinkNote(tab.id);
+      }
       if (this.#window && this.#mountedViews.get(tab.view) === this.#window && this.#quitShortcut(input)) {
         event.preventDefault();
         return;
@@ -5693,9 +5697,6 @@ export class BrowserHost {
       if (isMainFrame) this.#elementNotes.pageChanged(tab);
       this.#emitPageChange();
       if (isMainFrame) this.#schedulePersist();
-    });
-    contents.on("input-event", (_event, input) => {
-      if (input.type === "mouseDown" || input.type === "rawKeyDown") this.#allowNextAppLinkNote(tab.id);
     });
     contents.on("will-navigate", (event, url) => {
       if (isAllowedMainUrl(url)) return;
@@ -6573,6 +6574,7 @@ export class BrowserHost {
     onOperationStarted?: (completion: Fiber.Fiber<void, BrowserOperationError>) => void,
   ): Effect.fn.Return<A | ClosedTabResult | DialogTabResult, BrowserOperationError> {
     const tab = yield* this.#requireTab(tabId);
+    this.#allowNextAppLinkNote(tabId);
     return yield* runTabAction(tab, action, target, operation, readResult, timeoutMs, onOperationStarted);
   });
 
@@ -6662,6 +6664,7 @@ export class BrowserHost {
     contents.on("before-mouse-event", (_event, input) => {
       if (input.type !== "mouseDown") return;
       this.#noteTakeoverInput(tab);
+      this.#allowNextAppLinkNote(tab.id);
       if (!records()) {
         if (!tab.engine.takeSentMousePress()) this.#notePersonPress(tab);
         return;
