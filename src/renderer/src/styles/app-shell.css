@@ -3277,16 +3277,6 @@ textarea {
   animation: account-update-spin 800ms linear infinite;
 }
 
-:root:is([data-openbot-ambient-motion-paused], [data-openbot-still-icons], [data-openbot-draws-on-cpu])
-  :is(
-    .agent-row-thinking-dots i,
-    .icon-spinning,
-    .sidebar-server-name > .sidebar-server-name-sleep[data-state="waking"],
-    .server-menu-sleep[data-state="waking"]
-  ) {
-  animation-play-state: paused;
-}
-
 @keyframes account-update-spin {
   to {
     transform: rotate(360deg);

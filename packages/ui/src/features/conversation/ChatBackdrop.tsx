@@ -1,8 +1,7 @@
 import { createEffect } from "solid-js";
 import { useAmbientMotion } from "../../ambient-motion";
 import { documentColorScheme } from "../../document-color-scheme";
-import { DRAWS_ON_CPU_ATTRIBUTE, documentStillFaces } from "../../document-rendering";
-import { REDUCED_MOTION_QUERY } from "../../utils";
+import { documentDrawsOnCpu, documentReducedMotion, documentStillFaces } from "../../document-rendering";
 import { CHAT_BACKDROP_BASE, type ChatBackdropScene, paintChatBackdrop } from "./chat-backdrop";
 
 const CELL = 6;
@@ -14,16 +13,19 @@ export function ChatBackdrop(props: { scene: ChatBackdropScene }) {
   let canvas: HTMLCanvasElement | undefined;
   const ambient = useAmbientMotion();
   let moving = true;
-  let stillFaces = false;
+  let still = false;
   let syncMotion: (() => void) | undefined;
   createEffect(ambient, (on) => {
     moving = on;
     syncMotion?.();
   });
-  createEffect(documentStillFaces, (still) => {
-    stillFaces = still;
-    syncMotion?.();
-  });
+  createEffect(
+    () => documentReducedMotion() || documentStillFaces() || documentDrawsOnCpu(),
+    (isStill) => {
+      still = isStill;
+      syncMotion?.();
+    },
+  );
   createEffect(
     () => ({ scene: props.scene, dark: documentColorScheme() === "dark" }),
     ({ scene, dark }) => {
@@ -31,8 +33,6 @@ export function ChatBackdrop(props: { scene: ChatBackdropScene }) {
       const context = canvas?.getContext("2d");
       if (!box || !canvas || !context) return;
       const element = canvas;
-      const reducedMotion = typeof window !== "undefined" ? window.matchMedia?.(REDUCED_MOTION_QUERY) : undefined;
-      let drawsOnCpu = document.documentElement.hasAttribute(DRAWS_ON_CPU_ATTRIBUTE);
       const start = performance.now();
       let width = 0;
       let height = 0;
@@ -41,8 +41,7 @@ export function ChatBackdrop(props: { scene: ChatBackdropScene }) {
       let timer = 0;
       let last = Number.NEGATIVE_INFINITY;
 
-      const isStill = () => (reducedMotion?.matches ?? false) || stillFaces || drawsOnCpu;
-      const canRun = () => visible && moving && !document.hidden && !isStill();
+      const canRun = () => visible && moving && !document.hidden && !still;
       const cancelPending = () => {
         if (timer !== 0) {
           window.clearTimeout(timer);
@@ -56,7 +55,7 @@ export function ChatBackdrop(props: { scene: ChatBackdropScene }) {
 
       const paint = (now: number) => {
         if (width === 0 || height === 0) return;
-        const time = isStill() ? STILL_TIME : (now - start) / 1000;
+        const time = still ? STILL_TIME : (now - start) / 1000;
         paintChatBackdrop(context, { scene, width, height, time, dark });
       };
       const tick = (now: number) => {
@@ -97,20 +96,14 @@ export function ChatBackdrop(props: { scene: ChatBackdropScene }) {
         element.style.height = `${height * CELL}px`;
         paint(performance.now());
       };
-      let wasStill = isStill();
+      let wasStill = still;
       const motionChanged = () => {
-        const nowStill = isStill();
-        if (nowStill !== wasStill) {
-          wasStill = nowStill;
+        if (still !== wasStill) {
+          wasStill = still;
           paint(performance.now());
         }
         schedule();
       };
-      const cpuObserver = new MutationObserver(() => {
-        drawsOnCpu = document.documentElement.hasAttribute(DRAWS_ON_CPU_ATTRIBUTE);
-        motionChanged();
-      });
-      cpuObserver.observe(document.documentElement, { attributeFilter: [DRAWS_ON_CPU_ATTRIBUTE] });
 
       const sizes = new ResizeObserver(resize);
       sizes.observe(box);
@@ -119,7 +112,6 @@ export function ChatBackdrop(props: { scene: ChatBackdropScene }) {
         schedule();
       });
       presence.observe(box);
-      reducedMotion?.addEventListener?.("change", motionChanged);
       document.addEventListener("visibilitychange", schedule);
       resize();
       syncMotion = motionChanged;
@@ -127,10 +119,8 @@ export function ChatBackdrop(props: { scene: ChatBackdropScene }) {
       return () => {
         syncMotion = undefined;
         cancelPending();
-        cpuObserver.disconnect();
         sizes.disconnect();
         presence.disconnect();
-        reducedMotion?.removeEventListener?.("change", motionChanged);
         document.removeEventListener("visibilitychange", schedule);
       };
     },

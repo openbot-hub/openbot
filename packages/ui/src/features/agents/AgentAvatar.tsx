@@ -3,7 +3,6 @@ import { PlushBot, type PlushState, type PlushTransition } from "@norbert_bodzio
 import { plushAvatarExpression } from "@openbot/brand/bloub-avatar";
 import { type AvatarMood, avatarMoodPresentation, type ShapeSafeStateId } from "@openbot/brand/bloub-avatar-motion";
 import type { AgentStepActivity, AvatarColor, AvatarHue } from "@openbot/contracts/ipc";
-import { prefersReducedMotion } from "@openbot/ui/utils";
 import { createEffect, createMemo, createSignal, onSettled, Show } from "solid-js";
 import { useAmbientMotion } from "../../ambient-motion";
 import {
@@ -16,7 +15,7 @@ import {
 } from "../../bloub-avatar";
 import type { AgentProfile } from "../../data";
 import { documentFocused } from "../../document-focus";
-import { documentStillFaces } from "../../document-rendering";
+import { documentReducedMotion, documentStillFaces } from "../../document-rendering";
 import { observeOnScreen } from "../../on-screen";
 
 const AVATAR_FPS = 60;
@@ -169,15 +168,7 @@ export function AgentAvatar(props: AgentAvatarProps) {
     return observeOnScreen(element, setPhotoOnScreen);
   });
   const ambientMotion = useAmbientMotion();
-  const [prefersReduced, setPrefersReduced] = createSignal(prefersReducedMotion());
-  onSettled(() => {
-    const media = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-    const syncReducedMotion = () => setPrefersReduced(media?.matches ?? false);
-    syncReducedMotion();
-    media?.addEventListener?.("change", syncReducedMotion);
-    return () => media?.removeEventListener?.("change", syncReducedMotion);
-  });
-  const reducedMotion = () => prefersReduced() || documentStillFaces();
+  const reducedMotion = () => documentReducedMotion() || documentStillFaces();
   const breathe = () =>
     PLUSH_MOODS[mood()].busy && ambientMotion() && photoOnScreen() && !reducedMotion() && props.paused !== true
       ? PHOTO_BREATHE
@@ -252,9 +243,8 @@ function GeneratedAvatar(props: {
   let element: HTMLSpanElement | undefined;
   const [size, setSize] = createSignal<number>();
   const [interacting, setInteracting] = createSignal(false);
-  const [prefersReduced, setPrefersReduced] = createSignal(prefersReducedMotion());
   const [onScreen, setOnScreen] = createSignal(true);
-  const reducedMotion = () => prefersReduced() || documentStillFaces();
+  const reducedMotion = () => documentReducedMotion() || documentStillFaces();
   const ambientMotion = useAmbientMotion();
   const cyclesFaces = () => props.workingFaces && props.mood === "working";
   const [workingFace, setWorkingFace] = createSignal<ExpressionId>(nextWorkingFace(null));
@@ -353,10 +343,6 @@ function GeneratedAvatar(props: {
   );
 
   onSettled(() => {
-    const media = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-    const syncReducedMotion = () => setPrefersReduced(media?.matches ?? false);
-    syncReducedMotion();
-    media?.addEventListener?.("change", syncReducedMotion);
     const stopObservingVisibility = element ? observeOnScreen(element, setOnScreen) : undefined;
     const stopObservingSize = element ? observeAvatarSize(element, setSize) : undefined;
 
@@ -383,7 +369,6 @@ function GeneratedAvatar(props: {
     return () => {
       stopObservingVisibility?.();
       stopObservingSize?.();
-      media?.removeEventListener?.("change", syncReducedMotion);
       interactionTarget?.removeEventListener("pointerenter", startInteraction);
       interactionTarget?.removeEventListener("pointerleave", stopInteraction);
       interactionTarget?.removeEventListener("focusin", startFocusInteraction);

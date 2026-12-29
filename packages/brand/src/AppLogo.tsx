@@ -21,7 +21,6 @@ const PAUSE_ATTRIBUTES = [
   "data-openbot-ambient-motion-paused",
   "data-openbot-still-faces",
   "data-openbot-still-icons",
-  "data-openbot-draws-on-cpu",
 ] as const;
 
 export function AppLogo(props: AppLogoProps) {

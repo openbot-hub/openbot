@@ -915,16 +915,11 @@
   animation-play-state: paused;
 }
 
-:root[data-openbot-ambient-motion-paused] .agent-activity-entry :is(.agent-activity-shine, .agent-activity-shine-text),
-:root[data-openbot-ambient-motion-paused] :is(.agent-activity-shine, .agent-activity-shine-text) {
-  animation-play-state: paused;
-}
-
-:root:is([data-openbot-still-icons], [data-openbot-draws-on-cpu]) .agent-activity-shine {
+:root[data-openbot-still-icons] .agent-activity-shine {
   display: none;
 }
 
-:root:is([data-openbot-still-icons], [data-openbot-draws-on-cpu])
+:root[data-openbot-still-icons]
   .agent-activity-entry[data-plain="true"]:not([data-waiting="true"])
   .agent-activity-label {
   -webkit-text-fill-color: var(--openbot-text-primary);

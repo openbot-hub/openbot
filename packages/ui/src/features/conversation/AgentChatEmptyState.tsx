@@ -1,12 +1,11 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { useAmbientMotion } from "../../ambient-motion";
 import type { AvatarMotion } from "../../bloub-avatar";
 import type { AgentMessage, AgentProfile, AgentStep } from "../../data";
 import { documentFocused } from "../../document-focus";
-import { DRAWS_ON_CPU_ATTRIBUTE, documentStillFaces, STILL_ICONS_ATTRIBUTE } from "../../document-rendering";
+import { documentReducedMotion, documentStillFaces, documentStillIcons } from "../../document-rendering";
 import { useText } from "../../text";
-import { prefersReducedMotion, REDUCED_MOTION_QUERY } from "../../utils";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { AGENT_ACTIVITY_LABELS, AgentActivityIndicator } from "./AgentActivity";
 import { ChatMessageRow } from "./ChatMessageRow";
@@ -26,32 +25,10 @@ const WORD_MARK = "\u0000";
 
 const noop = () => undefined;
 
-function readStillIconsOrCpu(): boolean {
-  if (typeof document === "undefined") return false;
-  const root = document.documentElement;
-  return root.hasAttribute(STILL_ICONS_ATTRIBUTE) || root.hasAttribute(DRAWS_ON_CPU_ATTRIBUTE);
-}
-
 export function AgentChatEmptyState(props: AgentChatEmptyStateProps) {
   const { t } = useText();
   const ambientMotion = useAmbientMotion();
-  const [prefersReduced, setPrefersReduced] = createSignal(prefersReducedMotion());
-  const [stillIconsOrCpu, setStillIconsOrCpu] = createSignal(readStillIconsOrCpu());
-  onSettled(() => {
-    const media = window.matchMedia?.(REDUCED_MOTION_QUERY);
-    const syncReduced = () => setPrefersReduced(media?.matches ?? false);
-    const syncRoot = () => setStillIconsOrCpu(readStillIconsOrCpu());
-    syncReduced();
-    syncRoot();
-    media?.addEventListener?.("change", syncReduced);
-    const observer = new MutationObserver(syncRoot);
-    observer.observe(document.documentElement, { attributeFilter: [STILL_ICONS_ATTRIBUTE, DRAWS_ON_CPU_ATTRIBUTE] });
-    return () => {
-      media?.removeEventListener?.("change", syncReduced);
-      observer.disconnect();
-    };
-  });
-  const still = createMemo(() => prefersReduced() || documentStillFaces() || stillIconsOrCpu());
+  const still = createMemo(() => documentReducedMotion() || documentStillFaces() || documentStillIcons());
   const avatarMotion = (): AvatarMotion => (still() || !ambientMotion() ? "hover" : "always");
   const avatarPaused = () => still() || !ambientMotion();
   const watchParts = createMemo(() => t("chat.empty.agent.watch", { word: WORD_MARK }).split(WORD_MARK));
