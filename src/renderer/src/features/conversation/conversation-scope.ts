@@ -932,8 +932,9 @@ export function createConversationViewScope(props: ConversationProps) {
     closeSidePanel();
   }
   function toggleTeammateThread(agentId: string, taskId: string) {
+    const hasChat = props.agents.some((agent) => agent.id === agentId);
     if (shownTeammateThread()?.taskId === taskId) closeTeammateThread();
-    else if (teammateThreadMissing(agentId, taskId)) props.onSelectAgent(agentId, taskId);
+    else if (!hasChat || teammateThreadMissing(agentId, taskId)) props.onSelectAgent(agentId, taskId);
     else openTeammateThread({ agentId, taskId });
   }
   createEffect(

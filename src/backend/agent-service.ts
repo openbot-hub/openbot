@@ -361,7 +361,7 @@ import {
   stepSource,
 } from "./agent/finish-check";
 import { type GameBuildHost, gameProject } from "./agent/game-build";
-import type { GamePlaytestHost } from "./agent/game-playtest";
+import { type GamePlaytestHost, GamePlaytests } from "./agent/game-playtest";
 import { type GeminiLiveFetch, GeminiLiveVoice } from "./agent/gemini-live-voice";
 import { type AgentHostedSites, HostedSiteCoordinator } from "./agent/hosted-site-coordinator";
 import { ImageGenRuntime } from "./agent/image-gen-runtime";
@@ -3420,6 +3420,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         keepRefusedSound: (agentId, externalThreadId) => this.#threads.keepRefusedSound(agentId, externalThreadId),
         forgetRefusedInput: (agentId, externalThreadId) => this.#threads.forgetRefusedInput(agentId, externalThreadId),
         listAgents: () => this.listAgents(),
+        approvalsReviewer: (client) => this.#threads.approvalsReviewer(client),
         finishGame: (agent, messageId) => this.#finishGame(agent, messageId),
         redactMcp: (text) => this.#mcp.redact(text),
         redactMcpKeepingUnscanned: (text) => this.#mcp.redactKeepingUnscanned(text),
@@ -3700,8 +3701,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       chosenTimezone: options.chosenTimezone,
       approvalAutomation,
       visualPreview: options.visualPreview,
-      gamePlaytest: options.gamePlaytest,
-      gameBuild: options.gameBuild,
+      gamePlaytests: new GamePlaytests({
+        play: options.gamePlaytest,
+        build: options.gameBuild,
+        scope: () => this.#scope,
+      }),
       studioShare,
       remoteChatContent: options.remoteChatContent,
       setCommitCoAuthor: options.setCommitCoAuthor,
@@ -6749,13 +6753,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const leaving = Boolean(
       moved && input.leaveUsageLimit && (wasHeld || failingOver || lowUsage || move === "next-turn"),
     );
-    const spentBalance =
-      failingOver && previousChoice !== undefined && this.#usageLimits.isSpent(usageLimitOf(previousChoice));
     const unlicensed =
       failingOver && previousChoice !== undefined && this.#usageLimits.isUnlicensed(usageLimitOf(previousChoice));
     const accountDisabled =
       failingOver && previousChoice !== undefined && this.#usageLimits.isAccountDisabled(usageLimitOf(previousChoice));
     const leavesBackupWait = !failingOver && this.#usageLimits.waitsForBackup(input.agentId);
+    const spentBalance =
+      previousChoice !== undefined &&
+      ((failingOver && this.#usageLimits.isSpent(usageLimitOf(previousChoice))) ||
+        (leavesBackupWait && this.#usageLimits.isSavedKeySpent(usageLimitOf(previousChoice))));
     const noAnswer =
       failingOver &&
       previousChoice !== undefined &&
@@ -8442,7 +8448,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const note = (email: boolean) => {
       const model = name(joined, email);
       if (held === "spent" && left)
-        return sourceText("status.agent.modelSwitchedForSpentBalance", { previous: name(left, email), model });
+        return sourceText(
+          this.#usageLimits.isSavedKeySpent(usageLimitOf(left))
+            ? "status.agent.modelSwitchedForSpentKey"
+            : "status.agent.modelSwitchedForSpentBalance",
+          { previous: name(left, email), model },
+        );
       if (held === "account-disabled")
         return sourceText("status.agent.modelSwitchedForDisabledAccount", {
           model,
@@ -12383,10 +12394,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   interrupt(
     agentId: string,
     turnId: string,
-    executionThreadId?: string,
+    requestedThreadId?: string,
     options: { dropsQueued?: boolean } = {},
   ): Effect.Effect<void, AgentLifecycleFailed> {
     return Effect.suspend(() => {
+      const executionThreadId =
+        requestedThreadId ?? this.#conversation.channelThreadWithTurn(agentId, turnId) ?? undefined;
       if (!executionThreadId) {
         rememberBoundedMapEntry(this.#stoppedTurns, agentId, turnId, BOUNDED_TURN_TRACKING_LIMIT);
         this.#tasks.turnStoppedByUser(agentId, turnId);

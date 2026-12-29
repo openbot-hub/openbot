@@ -16,6 +16,7 @@ import { googleTokenRequestUnreachable, NETWORK_FAILURE_TEXT } from "./acp-sign-
 import { isStepListTool, stepListPlan } from "./agent/plan-updates";
 import {
   GEMINI_ACCOUNT_DISABLED,
+  GEMINI_CREDITS_DEPLETED,
   GEMINI_INVALID_ARGUMENT,
   GEMINI_INVALID_CREDENTIALS,
   GEMINI_LICENSE_REFUSED,
@@ -212,6 +213,8 @@ export function geminiSavedKeyLimitFailure(text: string, error?: unknown): strin
     GEMINI_UNREADABLE_HISTORY.test(reason)
   )
     return null;
+  if (GEMINI_CREDITS_DEPLETED.test(reason))
+    return sourceText("error.provider.geminiKeyCreditsDepleted", { detail: shownFailureDetail(reason) });
   const key = GEMINI_REQUEST_FAILURES.find(([, pattern]) => pattern.test(reason))?.[0];
   if (key !== "error.provider.antigravityRateLimited") return null;
   return sourceText(

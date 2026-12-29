@@ -73,6 +73,8 @@ export const messages = {
   "status.agent.modelSwitchedForNoAnswer": "{previous} 結束本輪對話時沒有給出回答。已切換到 {model}。",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} 的額度已用完。已切換到 {model}。要再次使用它，請新增額度，然後選擇它。",
+  "status.agent.modelSwitchedForSpentKey":
+    "已儲存的 Gemini API 金鑰額度已用完。已切換到 {model}。該金鑰正在代替你的 Google 方案使用。請為該金鑰新增額度，或在設定中移除該金鑰以使用 Google 方案。然後再次選擇 {previous}。",
   "status.agent.modelSwitchedForDisabledAccount":
     "Google 已停用此 Google 帳戶的 Gemini 使用權限。已切換到 {model}。要請 Google 重新啟用該帳戶：{link}",
   "status.agent.modelSwitchedForNoLicense":

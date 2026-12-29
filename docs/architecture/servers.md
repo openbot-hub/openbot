@@ -602,6 +602,11 @@ changed for 0.5 seconds. The comparison ignores letter case, spaces and sentence
 The host uses the order in which the user and voice started to speak. A progress update for an
 earlier request does not end a new request.
 
+An update waits until the voice is quiet. A newer update of the same turn replaces an update that
+waits, and the answer replaces both. A replaced update does not count as said. The voice is quiet at
+the end of its transcript, or when it gives no words for 4 seconds (2 seconds if it did not start).
+Answers and question cards are never replaced.
+
 The host sends updates and answers to `thread/realtime/appendSpeech`. It asks the voice to read short
 answers exactly. For longer answers the voice gives a short summary. If the quoted answer and its
 label exceed 4,000 UTF-8 bytes, the host asks a separate Codex session for a summary first. This
@@ -1729,6 +1734,19 @@ the cookies as `browser-sign-in` does. It writes the pairs only when the tab sho
 keeps the other pairs of that origin, and loads the tab again when it set a cookie or a pair. A
 desktop uses this route when the server advertises the capability, and `browser-sign-in` with
 cookies only for an older server. The host never sends the values back or records them.
+
+`browser-sign-in-site-v1` (protocol 10) adds `POST /v1/browser/sign-in/site` with the same body and
+answer as `browser-sign-in-storage-v1`. Some sites keep the session on another subdomain than the
+sign-in page, for example `manager.line.biz` and `chat.line.biz` with host-only cookies after a sign-in
+on `account.line.biz` (#27903). With this capability the desktop also sends the cookies of the other
+subdomains of the tab's registrable domain (`browserSignInCookieFitsSite` in
+`src/backend/browser-policy.ts`: `tldts` `getDomain` with private suffixes kept apart; an IP address or
+a host with no registrable domain keeps the host scope). Cookies of the tab's host come first in the
+150-cookie limit. The host applies the same check against the tab's host and refuses cookies of other
+sites. The page storage keeps the exact origin, as above. The sign-in window, the takeover card and the
+message after Done name the registrable domain. A client does not send this name
+(`TEAM_HOST_ONLY_CAPABILITIES`), so the route does not ask for it. A sign-in that passes through another
+registrable domain (for example `access.line.me`) still sends only the cookies of the tab's site.
 
 `browser-http-sign-in` (protocol 10) is for a site that asks for its sign-in in its own prompt (HTTP
 Basic or Digest), not in a page field (#8462). Before it, Electron cancelled such a prompt, and the

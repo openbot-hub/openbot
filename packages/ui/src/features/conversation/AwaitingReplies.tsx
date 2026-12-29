@@ -37,6 +37,7 @@ export interface AwaitingReplyListProps {
   title?: string | undefined;
   defaultOpen?: boolean;
   onDismiss?: () => void;
+  canOpenAgent?: ((agentId: string) => boolean) | undefined;
   onOpenAgent?: ((agentId: string) => void) | undefined;
   onOpenChannel?: ((channelId: string) => void) | undefined;
   onOpenThread?: ((agentId: string, taskId: string) => void) | undefined;
@@ -103,12 +104,14 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
   };
   const preview = (item: AwaitingReplyItem): string | undefined =>
     (item.wait?.kind === "waiting" ? item.wait.detail : null) ?? item.preview;
+  const openableAgentId = ({ agent }: AwaitingReplyItem) =>
+    agent && props.canOpenAgent?.(agent.id) !== false ? agent.id : undefined;
   const openAction = (item: AwaitingReplyItem) => {
     const channelId = item.channelId;
     const openChannel = props.onOpenChannel;
     if (channelId && openChannel) return { label: t("chat.awaiting.openChannel"), run: () => openChannel(channelId) };
     const wait = item.wait;
-    const agentId = item.agent?.id;
+    const agentId = openableAgentId(item);
     const thread = item.thread;
     const openThread = props.onOpenThread;
     if (thread && agentId && openThread) {
@@ -123,7 +126,7 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
     return { label: t(SIDEBAR_WAIT_ACTION[wait.reason]), run: () => open(agentId) };
   };
   const showAction = (item: AwaitingReplyItem) => {
-    const agentId = item.agent?.id;
+    const agentId = openableAgentId(item);
     const taskId = item.thread?.taskId;
     const show = props.onShowThread;
     return agentId && taskId && show ? () => show(agentId, taskId) : undefined;

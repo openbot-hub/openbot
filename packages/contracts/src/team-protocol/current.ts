@@ -112,6 +112,7 @@ import { BROWSER_PROFILES_EVENTS_CAPABILITY } from "./browser-profiles-events-v1
 import { BROWSER_PROFILES_CAPABILITY } from "./browser-profiles-v1";
 import { BROWSER_PROXIES_CAPABILITY } from "./browser-proxies-v1";
 import { BROWSER_SECRET_VAULT_CAPABILITY } from "./browser-secret-vault-v1";
+import { BROWSER_SIGN_IN_SITE_CAPABILITY } from "./browser-sign-in-site-v1";
 import { BROWSER_SIGN_IN_STORAGE_CAPABILITY } from "./browser-sign-in-storage-v1";
 import { BROWSER_SIGN_IN_CAPABILITY } from "./browser-sign-in-v1";
 import { BROWSER_SITE_DATA_CAPABILITY } from "./browser-site-data-v1";
@@ -1394,6 +1395,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [QUEUE_HOLD_WORK_CAPABILITY, V10],
   [AGENT_CHANNEL_TURNS_CAPABILITY, V10],
   [QUEUE_REQUEST_OUTCOME_CAPABILITY, V10],
+  [BROWSER_SIGN_IN_SITE_CAPABILITY, V10],
   [BROWSER_APP_LINKS_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
@@ -1418,6 +1420,7 @@ export const TEAM_CLIENT_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string
   QUEUE_HOLD_WORK_CAPABILITY,
   AGENT_CHANNEL_TURNS_CAPABILITY,
   QUEUE_REQUEST_OUTCOME_CAPABILITY,
+  AGENT_TASK_CONTINUED_ANSWER_CAPABILITY,
   CHANNEL_PAGE_TASKS_CAPABILITY,
 ]);
 export const TEAM_HOST_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>([
@@ -1432,6 +1435,7 @@ export const TEAM_HOST_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>(
   ROUTINES_ONCE_TIMEZONE_CAPABILITY,
   WORKFLOWS_MEDIA_CLIPS_CAPABILITY,
   SIDE_QUESTION_THREADS_CAPABILITY,
+  BROWSER_SIGN_IN_SITE_CAPABILITY,
   ATTACHMENT_RANGES_CAPABILITY,
 ]);
 export const TEAM_HOST_CAPABILITIES: readonly TeamCurrentCapability[] = TEAM_CURRENT_CAPABILITIES.filter(

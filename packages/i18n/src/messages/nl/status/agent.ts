@@ -88,6 +88,8 @@ export const messages = {
     "{previous} beëindigde de beurt zonder antwoord. Overgeschakeld naar {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} heeft geen tegoed meer. Overgeschakeld naar {model}. Voeg tegoed toe en selecteer het daarna om het weer te gebruiken.",
+  "status.agent.modelSwitchedForSpentKey":
+    "Je opgeslagen Gemini API-sleutel heeft geen tegoed meer. Overgeschakeld naar {model}. De sleutel wordt gebruikt in plaats van je Google-abonnement. Voeg tegoed toe aan de sleutel, of verwijder de sleutel in Instellingen om je Google-abonnement te gebruiken. Kies daarna opnieuw {previous}.",
   "status.agent.modelSwitchedForDisabledAccount":
     "Google heeft dit Google-account uitgeschakeld voor Gemini. Overgeschakeld naar {model}. Vraag Google hier om het account weer in te schakelen: {link}",
   "status.agent.modelSwitchedForNoLicense":

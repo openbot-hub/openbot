@@ -783,6 +783,7 @@ const OPENCODE_REPLY_COUNTS_WHOLE_TURN_SINCE = "2.0.0";
 const OPENCODE_DEFAULT_CONTEXT_WINDOW = 200_000;
 
 export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
+  detachedHelper: (args) => args.includes("serve") && args.includes("--stdio"),
   sessionEffortGone: isOpenCodeEffortGone,
   toolPlan: (name, update) =>
     name === "todowrite" && update.status === "completed" ? acpToolPlanSteps(update.rawOutput) : null,

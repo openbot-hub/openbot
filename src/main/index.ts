@@ -2503,7 +2503,7 @@ if (!hasSingleInstanceLock) {
       }
       const reconcileDynamicIsland = () => {
         if (!dynamicIsland) return;
-        void Effect.runPromise(dynamicIsland.reconcileWindow()).catch((error) =>
+        void Effect.runPromise(dynamicIsland.refreshDisplays()).catch((error) =>
           logger.error("Unable to reconcile Dynamic Island displays:", toLogValue(error)),
         );
       };

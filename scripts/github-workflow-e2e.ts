@@ -639,7 +639,9 @@ try {
         handleGitHub: (handler) => {
           ingressHandler = handler;
         },
+        state: () => "online",
       }),
+      host: { removed: () => false, refused: () => false, hostConnected: () => {} },
       held: githubRouteHeldFile(heldPath),
     });
     relay.handle({

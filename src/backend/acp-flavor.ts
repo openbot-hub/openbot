@@ -223,6 +223,7 @@ export interface AcpFlavor {
   refusesDamagedPictures?: true;
   modelHearsAudio?(modelId: string): boolean;
   sessionProcesses?: true;
+  detachedHelper?: (args: readonly string[]) => boolean;
   continuesCutSessionProcess?: true;
   modelsLoadWithSession?: true;
   listFixedAtStart?: true;

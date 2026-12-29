@@ -111,7 +111,8 @@ const tabLabels = new Map<number, OverlayLabels>();
 const mustLookAgain = new Set<number>();
 const LOOKS = new Set<ClientBrowserCommand["kind"]>(["snapshot", "screenshot", "wait_for"]);
 const controlWatchers = new Set<number>();
-let groupTab: (tabId: number) => Promise<void> = async () => undefined;
+const groupIdle = new Map<number, ReturnType<typeof setTimeout>>();
+let tabReleased: (tabId: number) => Promise<void> = async () => undefined;
 const revisions = new Map<number, number>();
 const frameSessions = new Map<number, Set<string>>();
 const frameRefs = new Map<number, Map<string, Frame>>();
@@ -136,7 +137,11 @@ function clientTab(tab: chrome.tabs.Tab): ClientTab | null {
   };
 }
 
-export function installExecutor(downloadBegan: (url: string, site: string) => void = () => undefined): void {
+export function installExecutor(
+  downloadBegan: (url: string, site: string) => void = () => undefined,
+  onTabReleased: (tabId: number) => Promise<void> = async () => undefined,
+): void {
+  tabReleased = onTabReleased;
   chrome.debugger.onDetach.addListener((source, reason) => {
     if (source.tabId === undefined) return;
     forget(source.tabId);
@@ -248,6 +253,7 @@ function forget(tabId: number): void {
   pageWatchers.delete(tabId);
   forgetWorlds(tabId);
   endUserControl(tabId);
+  if (!running.has(tabId)) void tabReleased(tabId).catch(() => undefined);
 }
 
 function endUserControl(tabId: number): boolean {
@@ -469,7 +475,6 @@ async function connect(tabId: number): Promise<Attached> {
 }
 
 async function attach(tabId: number): Promise<Attached> {
-  await groupTab(tabId).catch(() => undefined);
   const entry = await connect(tabId);
   await overlay(tabId, "show");
   watchControl(tabId);
@@ -499,10 +504,22 @@ async function overlay(tabId: number, step: OverlayStep, x = 0, y = 0): Promise<
 
 function release(tabId: number): void {
   const entry = attached.get(tabId);
-  if (!entry) return;
+  if (!entry) {
+    releaseWhenIdle(tabId);
+    return;
+  }
   clearTimeout(entry.idle);
   const wait = dialogs.has(tabId) ? undefined : userControl.has(tabId) ? USER_CONTROL_IDLE_MS : ATTACH_IDLE_MS;
   entry.idle = wait === undefined ? undefined : setTimeout(() => void detach(tabId), wait);
+}
+
+export function releaseWhenIdle(tabId: number): void {
+  clearTimeout(groupIdle.get(tabId));
+  const timer = setTimeout(() => {
+    groupIdle.delete(tabId);
+    if (!attached.has(tabId) && !running.has(tabId)) void tabReleased(tabId).catch(() => undefined);
+  }, ATTACH_IDLE_MS);
+  groupIdle.set(tabId, timer);
 }
 
 async function detach(tabId: number): Promise<void> {
@@ -708,16 +725,12 @@ async function afterAction<T>(
 async function newTabLoaded(tabId: number): Promise<chrome.tabs.Tab> {
   const attachedNow = await attach(tabId).catch(quiet);
   if (!attachedNow) return waitForLoad(tabId);
+  const watch = await watchPage(tabId, { navigating: true, committed: true });
   try {
-    const watch = await watchPage(tabId, { navigating: true, committed: true });
-    try {
-      watch.activity.domReady ||= await documentReady(tabId);
-      return await settle(tabId, watch.activity);
-    } finally {
-      watch.stop();
-    }
+    watch.activity.domReady ||= await documentReady(tabId);
+    return await settle(tabId, watch.activity);
   } finally {
-    release(tabId);
+    watch.stop();
   }
 }
 
@@ -806,7 +819,6 @@ export async function runCommand(
 ): Promise<ClientBrowserResult> {
   overlayLabels = commandContext.labels;
   if (command.kind === "open") return openTab(command.url, commandContext);
-  groupTab = commandContext.addToGroup;
   const { id, tab } = await sharedTab(command.tabId);
   tabLabels.set(id, commandContext.labels);
   const started = Date.now();
@@ -869,6 +881,7 @@ export async function runCommand(
       case "close_tab":
         await context.allow("site", url, "");
         agentControls(id);
+        await tabReleased(id).catch(() => undefined);
         await chrome.tabs.remove(id);
         return result("Closed the tab.", null);
     }
@@ -910,12 +923,14 @@ async function openTab(url: string, context: CommandContext): Promise<ClientBrow
   const created = await createTab(url, context.groupId);
   if (created.id === undefined) throw new BrowserCommandError("failed", "Chrome did not open the tab.");
   tabLabels.set(created.id, context.labels);
-  const grouped = await context.addToGroup(created.id).then(
+  const { id } = created;
+  const grouped = await context.addToGroup(id).then(
     () => true,
     () => false,
   );
-  const tab = await newTabLoaded(created.id);
-  return result(`Opened ${tab.url ?? url} in a new tab${grouped ? " of the OpenBot group" : ""}.`, tab);
+  const tab = await newTabLoaded(id).finally(() => release(id));
+  const place = grouped ? ' It is in the "OpenBot" tab group only while you work in it.' : "";
+  return result(`Opened ${tab.url ?? url} in a new tab.${place}`, tab);
 }
 
 async function navigate(

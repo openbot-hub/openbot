@@ -1314,6 +1314,10 @@ export function createWebWorkspace(
     previousProfileNames = names;
     return unchanged ? previous : next;
   });
+  const namedProfiles = createMemo<AgentProfile[]>(() => [
+    ...profiles(),
+    ...state.studioProjects.map((project) => toAgentProfile(withShownPicture(project, avatars()))),
+  ]);
   const selected = createMemo(() => profiles().find((agent) => agent.id === state.selectedId));
   const conversation = createMemo(() => (state.selectedId ? state.conversations[state.selectedId] : undefined));
 
@@ -2798,6 +2802,7 @@ export function createWebWorkspace(
       return withShownPictures(splitProfiles(agents).agents);
     },
     profiles,
+    namedProfiles,
     rememberStudioProject(project: ClientAgentSummary) {
       if (disposed || !isStudioProject(project) || state.studioProjects.some((item) => item.id === project.id)) return;
       setState((draft) => {

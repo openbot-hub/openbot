@@ -85,6 +85,8 @@ export const messages = {
   "status.agent.modelSwitchedForNoAnswer": "{previous} zakończył turę bez odpowiedzi. Przełączono na {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} nie ma już kredytów. Przełączono na {model}. Aby znowu go używać, dodaj kredyty, a potem go wybierz.",
+  "status.agent.modelSwitchedForSpentKey":
+    "Zapisany klucz API Gemini nie ma już środków. Przełączono na {model}. Klucz jest używany zamiast Twojego planu Google. Doładuj klucz lub usuń klucz w Ustawieniach, aby używać planu Google. Potem wybierz ponownie {previous}.",
   "status.agent.modelSwitchedForDisabledAccount":
     "Google wyłączył to konto Google dla Gemini. Przełączono na {model}. Aby poprosić Google o ponowne włączenie konta: {link}",
   "status.agent.modelSwitchedForNoLicense":

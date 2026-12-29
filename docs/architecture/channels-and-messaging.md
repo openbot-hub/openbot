@@ -422,6 +422,13 @@ turn starts or ends. A client on a host with `agent-channel-turns-v1` (protocol 
 The agent's own chat then shows "Working in {channel}" while the agent works in a channel that the
 client can see. A host without the capability sends no field, and the chat shows the row only for the
 channel-task queue hold, as before.
+The channel uses the same field for work that an agent starts by itself after its task is complete, for
+example when a background command ends. `ownChannelTurns` (`packages/contracts/src/ipc-chat-channels.ts`)
+returns the turns of the channel whose agent has no running task there. The channel shows these agents as
+working and offers Stop to a person with chat access. Stop first stops the open tasks and then sends the
+agent interrupt for each of these turns. `AgentService.interrupt` finds the channel thread of such a
+turn, so it does not end the plan continuation of the agent's own chat. The task stays
+complete.
 
 Archiving stops channel work and retains its records. Restore makes the chat available for new messages again. Neither action removes agents or linked conversations. The sidebar calls archiving "Delete". On desktop and web, the row menu in Deleted channels restores a channel; it shows to the people who can delete one.
 

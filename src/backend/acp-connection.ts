@@ -4,12 +4,13 @@ import { Readable, Writable } from "node:stream";
 import { promisify } from "node:util";
 import { type Client, ClientSideConnection, ndJsonStream } from "@agentclientprotocol/sdk";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger } from "@openbot/logging";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Deferred, Effect } from "effect";
 import { retryRefusedRequestsTyped } from "./acp-typed-retry";
 import { AgentProcessExitError, type DiagnosticOrigin, ProviderExitedBeforeStartError } from "./agent-client";
 import { isPlacedInAgentScope, withLowMemoryExit } from "./agent-process-scope";
 import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "./cli";
+import { type DetachedHelperMatch, endDetachedHelpers, findDetachedHelpers } from "./detached-helper-processes";
 import { LineTooLongError, limitLineLength, PROVIDER_LINE_LIMIT_BYTES } from "./jsonl";
 import type { SpawnTarget } from "./process-confinement";
 import { type ProcessLaunch, type StreamedProcess, stopUnspawned } from "./process-launch";
@@ -48,6 +49,7 @@ export interface AcpConnectionOptions {
   causeLine?: ((message: string) => boolean) | undefined;
   privateTemp?: Omit<ProviderTempOptions, "provider"> | undefined;
   launchProcess?: ProcessLaunch | undefined;
+  detachedHelper?: DetachedHelperMatch | undefined;
   cwd?: (() => string) | undefined;
   namesWindowsBlock?: boolean;
   label(): string;
@@ -177,7 +179,7 @@ export class AcpConnection {
       limitLineLength(() => {
         const error = new LineTooLongError(this.options.label());
         this.#fail(error, child);
-        Effect.runFork(endProcess(child));
+        Effect.runFork(endProcess(child, this.options.detachedHelper));
         return error;
       }),
     );
@@ -304,7 +306,9 @@ export class AcpConnection {
     this.#connection = null;
     yield* cleanup.pipe(
       Effect.ensuring(
-        Effect.suspend(() => (!child || child.exitCode !== null ? Effect.void : endProcess(child))).pipe(Effect.orDie),
+        Effect.suspend(() =>
+          !child || child.exitCode !== null ? Effect.void : endProcess(child, this.options.detachedHelper),
+        ).pipe(Effect.orDie),
       ),
     );
   }, Effect.uninterruptible);
@@ -364,7 +368,7 @@ export class AcpConnection {
   #connectionLost(reason: unknown, child: StreamedProcess): void {
     if (this.#process !== child || child.exitCode !== null || this.#stopping || isClosedConnection(reason)) return;
     this.#fail(reason instanceof Error ? reason : new Error(String(reason)), child);
-    Effect.runFork(endProcess(child));
+    Effect.runFork(endProcess(child, this.options.detachedHelper));
   }
 
   #fail(error: Error, child: StreamedProcess): void {
@@ -379,8 +383,29 @@ function isClosedConnection(error: unknown): boolean {
   return message === "ACP connection closed" || message === "ACP client is not running.";
 }
 
-const endProcess = Effect.fn("AcpConnection.endProcess")(function* (child: StreamedProcess) {
+const endProcess = Effect.fn("AcpConnection.endProcess")(function* (
+  child: StreamedProcess,
+  detachedHelper: DetachedHelperMatch | undefined,
+) {
+  const uncheckedHelpers = (cause: unknown) =>
+    logger.warn("OpenBot could not check the helper processes of a provider.", {
+      pid: child.pid,
+      cause: toLogValue(cause),
+    });
+  const helpers =
+    detachedHelper && child.pid !== undefined && child.exitCode === null
+      ? yield* findDetachedHelpers(child.pid, detachedHelper).pipe(
+          Effect.tapError((cause) => Effect.sync(() => uncheckedHelpers(cause))),
+          Effect.orElseSucceed(() => []),
+        )
+      : [];
   if (process.platform !== "win32") child.stdin.end();
   if (stopUnspawned(child)) return;
   yield* endProcessTree(child).pipe(Effect.mapError((failure) => providerFailure(failure.cause)));
+  const outlived = yield* endDetachedHelpers(helpers).pipe(
+    Effect.tapError((cause) => Effect.sync(() => uncheckedHelpers(cause))),
+    Effect.orElseSucceed(() => 0),
+  );
+  if (outlived > 0)
+    logger.warn("A provider helper process outlived its parent.", { pid: child.pid, helpers: outlived });
 });

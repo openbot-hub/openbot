@@ -84,6 +84,8 @@ export const messages = {
   "status.agent.modelSwitchedForNoAnswer": "{previous} encerrou o turno sem resposta. O modelo mudou para {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} ficou sem créditos. Trocado para {model}. Para usá-lo de novo, adicione créditos e depois selecione-o.",
+  "status.agent.modelSwitchedForSpentKey":
+    "Sua chave de API do Gemini salva não tem mais créditos. Mudou para {model}. A chave é usada no lugar do seu plano do Google. Adicione créditos à chave ou remova a chave em Configurações para usar seu plano do Google. Depois selecione {previous} de novo.",
   "status.agent.modelSwitchedForDisabledAccount":
     "O Google desativou esta conta do Google para o Gemini. Trocado para {model}. Para pedir ao Google que reative a conta: {link}",
   "status.agent.modelSwitchedForNoLicense":

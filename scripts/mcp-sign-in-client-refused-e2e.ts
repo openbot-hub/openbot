@@ -700,10 +700,52 @@ function occupyIpv6(server: Server, port: number): Promise<number> {
   });
 }
 
+const OTHER_SIGN_IN = "state-of-another-sign-in";
+
+async function localRefusalAnswers(): Promise<ListenerCase["answers"]> {
+  const server = await fakeServer(["none"], false, null);
+  const relayed: string[] = [];
+  const pageStatuses: number[] = [];
+  const listener = await startMcpOAuthRedirectServer({
+    deliver: () => false,
+    refuse: (state) => oauth.refuseAuthorization(state),
+    relayRefusal: (state) => void relayed.push(state),
+    language: { locale: "en", translate: translateFor("en") },
+  });
+  const oauth: McpOAuth = new McpOAuth({
+    storage: memoryOAuthStorage(new Map<string, McpOAuthRecord>()),
+    openExternal: async (page) => {
+      const { searchParams } = new URL(page);
+      for (const state of [OTHER_SIGN_IN, searchParams.get("state") ?? ""]) {
+        const back = new URL(searchParams.get("redirect_uri") ?? "");
+        back.search = new URLSearchParams({ error: "access_denied", state }).toString();
+        pageStatuses.push((await fetch(back)).status);
+      }
+    },
+    redirectUrl: listener.redirectUrl,
+    signInTimeoutMs: 10_000,
+  });
+  try {
+    const signIn = oauth.signIn(server.url);
+    assert.ok(signIn, "the sign-in starts");
+    const error = await signInError(signIn);
+    return {
+      refusedSignIn: error ?? "signed in",
+      refusedPages: pageStatuses.join(),
+      relayedRefusals: relayed.join(),
+    };
+  } finally {
+    await runCauseEffect(oauth.close());
+    await listener.close();
+    await server.close();
+  }
+}
+
 async function listenerCase(): Promise<ListenerCase> {
   const start = (preferredPort?: number) =>
     startMcpOAuthRedirectServer({
       deliver: () => true,
+      refuse: () => false,
       relayRefusal: () => undefined,
       language: { locale: "en", translate: translateFor("en") },
       ...(preferredPort === undefined ? {} : { preferredPort }),
@@ -724,6 +766,7 @@ async function listenerCase(): Promise<ListenerCase> {
   answers.ipv4WithIpv6Taken = await callbackStatus("127.0.0.1", taken, `localhost:${taken}`);
   await second.close();
   await new Promise<void>((done) => other.close(() => done()));
+  Object.assign(answers, await localRefusalAnswers());
   const expected = {
     ipv4: 200,
     ipv6: 200,
@@ -731,6 +774,9 @@ async function listenerCase(): Promise<ListenerCase> {
     ipv6AfterClose: "ECONNREFUSED",
     keepsPort: 200,
     ipv4WithIpv6Taken: 200,
+    refusedSignIn: sourceText("error.backend.mcpSignInRefused"),
+    refusedPages: "400,400",
+    relayedRefusals: OTHER_SIGN_IN,
   };
   return {
     answers,

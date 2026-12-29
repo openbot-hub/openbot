@@ -470,6 +470,7 @@ import { captureMacDisplay } from "./mac-display-capture";
 import type { MacHapticFeedback } from "./mac-haptic-feedback";
 import { macHotkeyHeldByAnotherApp } from "./mac-hotkey-probe";
 import { restartFromInstalledCopy } from "./mac-installed-copy";
+import { readMacNotches } from "./mac-notch-geometry";
 import { hidePanelFromWindowSwitchers } from "./mac-panel-activation";
 import { MAC_PERMISSION_URLS } from "./mac-permission-urls";
 import type { MacScreen } from "./mac-screen-wake";
@@ -1156,6 +1157,7 @@ interface MessagingServicesContext {
   sidebarLayout: SidebarLayoutStore;
   readHostId: () => string | null;
   issueGitHubRoute: (hostId: string) => Effect.Effect<GitHubRouteIssue, RemoteWorkflowError>;
+  repairHost: (refused: boolean) => Effect.Effect<boolean>;
   openLink: (url: string) => Promise<void>;
 }
 
@@ -1186,6 +1188,7 @@ async function createMessagingServices({
   sidebarLayout,
   readHostId,
   issueGitHubRoute,
+  repairHost,
   openLink,
 }: MessagingServicesContext): Promise<{ messaging: MessagingService; signalIngress: SignalIngress }> {
   const messagingCredentials = new MessagingCredentialStore(
@@ -1215,6 +1218,7 @@ async function createMessagingServices({
     issueIngressTickets: (hostId, routes, ingressHome) =>
       centralAuth.issueIngressTickets(hostId, routes, ingressHome).pipe(toRemoteWorkflowError),
     issueGitHubRoute,
+    repairHost,
     queueKey: () => loadIngressQueueKey(join(workspaceData, INGRESS_QUEUE_KEY_FILE), secretCipher),
     resolveProxy: resolveSessionProxy,
   });
@@ -1518,7 +1522,8 @@ export async function createApplicationServices({
           ? { defaultPreference: { ...DEFAULT_DYNAMIC_ISLAND_PREFERENCE, enabled: false } }
           : {}),
         createWindow: (bounds) => createDynamicIslandWindow(bounds, language.translate),
-        loadWindow: (window, display) => loadDynamicIslandRenderer(window, display, appVariant),
+        loadWindow: (window, display, notch) => loadDynamicIslandRenderer(window, display, appVariant, notch),
+        ...(process.platform === "darwin" ? { readNotches: readMacNotches } : {}),
         getDisplays: () => overlayScreen.getAllDisplays(),
         getPrimaryDisplay: () => overlayScreen.getPrimaryDisplay(),
         getCursorScreenPoint: () => overlayScreen.getCursorScreenPoint(),
@@ -2666,6 +2671,7 @@ export async function createApplicationServices({
       if (current && !current.isDestroyed()) showMainWindow(current);
       return exchange ? Effect.runPromise(exchange) : true;
     },
+    refuse: (state) => mcpOAuthAuthority?.refuseAuthorization(state) ?? false,
     relayRefusal: (state, query) => {
       signInRelayClient.deliver(state, query);
     },
@@ -4037,11 +4043,17 @@ export async function createApplicationServices({
   await Effect.runPromise(routineFeed.start());
   teardown.push(TEARDOWN_ORDER.routineFeed, "the routine feed", () => Effect.runPromise(routineFeed.stop()));
   let ingressHostId: () => string | null = () => null;
+  let repairIngressHost: (refused: boolean) => Effect.Effect<boolean> = () => Effect.succeed(false);
   performance.mark("openbot:services.routines");
   const githubRelay = new GitHubRelay({
     account: centralAuth,
     githubTokens: () => githubConnector.accessTokens(),
     ingress: () => signalIngress,
+    host: {
+      removed: () => webhookRelay.removed(),
+      refused: () => webhookRelay.refused(),
+      hostConnected: () => webhookRelay.hostConnected(),
+    },
     held: githubRouteHeldFile(join(workspaceData, GITHUB_ROUTE_HELD_FILE)),
   });
   const localKeys = new LocalServerKeys((line) => process.stdout.write(line));
@@ -4056,6 +4068,7 @@ export async function createApplicationServices({
     sidebarLayout,
     readHostId: () => ingressHostId(),
     issueGitHubRoute: (hostId) => githubRelay.issueRoute(hostId),
+    repairHost: (refused) => repairIngressHost(refused),
     openLink,
   });
   githubConnector.onAgentAccessChanged(() => {
@@ -4261,14 +4274,20 @@ export async function createApplicationServices({
           isHostRemovedRefusal(failure.cause)
             ? Effect.succeed("removed" as const)
             : Effect.sync(() => {
-                logger.warn("This host could not be registered for webhooks.", toLogValue(failure.cause));
+                logger.warn(
+                  "This host could not be registered for webhooks and GitHub events.",
+                  toLogValue(failure.cause),
+                );
                 return "unchanged" as const;
               }),
         ),
       );
     },
-    connectAgain: () => host.refreshRegistration(),
+    connectAgain: () =>
+      host.refreshRegistration().pipe(Effect.tap(() => Effect.sync(() => githubRelay.restartGrace()))),
   });
+  const hostCredentialChanged = () => webhookRelay.credentialChanged();
+  centralAuth.on("hostCredentialChanged", hostCredentialChanged);
   const webhookPrincipal = (): string | null => {
     if (localServerChild) {
       const hostId = teamStore.getIdentity()?.serverId;
@@ -4322,6 +4341,7 @@ export async function createApplicationServices({
     ),
   );
   teardown.push(TEARDOWN_ORDER.hostEvents, "the event service", async () => {
+    centralAuth.off("hostCredentialChanged", hostCredentialChanged);
     webhookRelay.stop();
     await Effect.runPromise(githubRelay.stop());
     await Effect.runPromise(eventsRuntime.stop());
@@ -5461,6 +5481,7 @@ export async function createApplicationServices({
   } else if (!localServerChild && signedInState.status === "signed_out") {
     await runCauseEffect(host.applySignedInAccount(null));
   }
+  repairIngressHost = (refused) => webhookRelay.repairHost(refused);
   const analyticsPlatform = process.platform;
   if (analyticsPlatform !== "darwin" && analyticsPlatform !== "win32" && analyticsPlatform !== "linux") {
     throw new Error(`Unsupported analytics platform: ${analyticsPlatform}`);
