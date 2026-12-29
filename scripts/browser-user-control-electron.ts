@@ -30,6 +30,8 @@ const { phase, recordCases, passedReport, reportFailure } = fixtureProgress(runI
 const resultSchema = z.object({ status: z.literal("user-control-ended"), note: z.string(), next: z.string() });
 const tabListSchema = z.object({
   tabs: z.array(z.object({ id: z.string(), chat: z.string(), otherChatWorking: z.literal(true).optional() })),
+  otherChatTabs: z.number().optional(),
+  note: z.string().optional(),
 });
 const fixtureChats = new Map([
   ["fixture-thread", { agentId: "fixture-agent", sideThread: null }],
@@ -228,11 +230,12 @@ async function main(): Promise<void> {
         threadId,
         turnId: `${threadId}-turn`,
       });
-      const tabList = (result: DynamicToolResult) => {
+      const listing = (result: DynamicToolResult) => {
         const text = result.contentItems.find((item) => item.type === "inputText");
         assert(text?.type === "inputText", "Missing tab list text.");
-        return tabListSchema.parse(JSON.parse(text.text)).tabs;
+        return tabListSchema.parse(JSON.parse(text.text));
       };
+      const tabList = (result: DynamicToolResult) => listing(result).tabs;
       const sideTabs = tabList(success(await routed(inThread("fixture-side", "list_tabs", {}), never)));
       assert.equal(sideTabs.find((tab) => tab.id === mainTab.id)?.chat, "main chat");
       assert(!sideTabs.some((tab) => tab.id === channelTab.id), "A side thread listed a channel tab.");
@@ -319,12 +322,26 @@ async function main(): Promise<void> {
       const channelTabs = tabList(success(await routed(inThread("fixture-channel", "list_tabs", {}), never)));
       assert(!channelTabs.some((tab) => tab.id === mainTab.id), "A channel listed a tab of the main chat.");
       assert.equal(channelTabs.find((tab) => tab.id === channelTab.id)?.chat, "this chat");
+      for (const tool of ["list_tabs", "status"]) {
+        const adviceIn = async (threadId: string) => {
+          const result = success(await routed(inThread(threadId, tool, {}), never));
+          const { otherChatTabs, note } = listing(result);
+          assert(otherChatTabs, `${tool} did not count the tabs of the other chats.`);
+          return note ?? "";
+        };
+        assert.match(await adviceIn("fixture-thread"), /type @/u, `${tool} did not name the @ list in the main chat.`);
+        assert.match(await adviceIn("fixture-side"), /type @/u, `${tool} did not name the @ list in a side thread.`);
+        const channelAdvice = await adviceIn("fixture-channel");
+        assert.doesNotMatch(channelAdvice, /type @|"Browser tabs"/u, `${tool} named a missing @ list in a channel.`);
+        assert.match(channelAdvice, /open the page again/u, `${tool} gave a channel no way to go on.`);
+      }
       recordCases(
         "side-thread-lists-main-chat-tab",
         "side-thread-uses-main-chat-tab",
         "side-thread-skips-channel-tab",
         "owner-sees-other-chat-working",
         "channel-skips-main-chat-tab",
+        "other-chat-tabs-advice-fits-the-chat",
       );
     }
 
