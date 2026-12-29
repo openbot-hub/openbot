@@ -709,7 +709,8 @@ export interface TurnHooks {
   signInMissing(agentId: string): boolean;
   holdForSignIn(agentId: string, provider: AgentClient["provider"], deliveryIds: readonly string[]): void;
   mayFailOver(agentId: string, turnId: string | null): boolean;
-  computerOffline(): Effect.Effect<boolean>;
+  computerOffline(provider: AgentProviderId): Effect.Effect<boolean>;
+  offlineBackupReady(agentId: string): boolean;
   waitForConnection(): Effect.Effect<void>;
   threadAgent(agent: AgentSummary, threadId: string): AgentSummary;
   runsOnBackup(agentId: string, model: string | null): boolean;
@@ -2807,6 +2808,10 @@ export class TurnLifecycle {
   waitsForConnection(agentId: string, model: string, run: RunAccount): boolean {
     const key = this.#usageLimits.failureKey(agentId, model, run);
     return key !== null && this.#offlineWaits.get(agentId)?.keys.has(key) === true;
+  }
+
+  knownOffline(agentId: string): boolean {
+    return this.#offlineWaits.has(agentId);
   }
 
   offlineWait(agentId: string, deliveryIds: readonly string[], provider: AgentProviderId, model: string | null): void {
@@ -5114,7 +5119,7 @@ export class TurnLifecycle {
             (context.causeCode === "stalled" && this.#replaysStalledTurn(agentId, errorTurnId)) ||
             this.#mayHoldError(agentId, errorTurnId, context.causeCode))
         ) {
-          const offline = isOfflineDiagnostic(shownMessage) && (yield* this.#hooks.computerOffline());
+          const offline = isOfflineDiagnostic(shownMessage) && (yield* this.#hooks.computerOffline(source.provider));
           this.#failoverTurns.set(errorTurnId, {
             message: workspaceCredits === null ? shownMessage : message,
             ...(notedMessage === null ? {} : { shownMessage: notedMessage }),
@@ -6441,6 +6446,7 @@ export class TurnLifecycle {
         this.#hooks.scheduleDrain(agentId);
         return;
       }
+      if (localOutage) this.#holdUntilOnline(agentId, failedKey);
       if (failover && (failedOver || runsAgainHere) && failedKey !== null) {
         if (failedOver && this.#showsRefusedCredential(agentId, threadId, failover))
           this.#hooks.emitError("agent_error", failover.message, agentId, failover.context, failover.link);
@@ -6460,7 +6466,6 @@ export class TurnLifecycle {
         if (failedOver || localOutage) yield* this.#closeAnswered(snapshot, answeredDeliveries);
         const marksFailure = failedOver || (channelRunsAgain && backupTakes());
         const windowReset = marksFailure ? yield* this.#spentWindowReset(agentId, model, run, failover) : null;
-        if (localOutage) this.#holdUntilOnline(agentId, failedKey);
         yield* this.#requeueTurn(
           agentId,
           threadId,
@@ -6477,7 +6482,7 @@ export class TurnLifecycle {
         if (failingSession) yield* this.#dropFailingSession(agentId, threadId, running.client.provider);
         if (earlierImageFailure !== null) yield* this.#hooks.dropRefusedSession(agentId, threadId);
         if (failingSession && freshAfterLoop) this.#markLoopRestart(agentId, publicThreadId);
-        if (localOutage)
+        if (localOutage && !this.#hooks.offlineBackupReady(agentId))
           this.offlineWait(
             agentId,
             runAgain.map(({ delivery }) => delivery.id),

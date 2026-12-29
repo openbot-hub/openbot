@@ -142,6 +142,8 @@ mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { connectionCheck } = await import("../src/backend/agent/connection-check");
+const { AddressLookupError } = await import("../src/backend/network-address");
 const { ClaudeAgentClient } = await import("../src/backend/claude-client");
 const { CodexAppServerClient } = await import("../src/backend/app-server-client");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
@@ -2124,6 +2126,64 @@ try {
     assert.deepEqual(modelsSince(before), [PRIMARY, PRIMARY], "No backup runs.");
     await restart();
     return { ran: modelsSince(before) };
+  });
+
+  await check("an agent uses a backup on this computer while it is offline and goes back after", async () => {
+    writeFileSync(customSignedIn, "1");
+    await restart(undefined, "acp");
+    await waitFor("the custom agent to list its model", () =>
+      service.listModels().some(({ provider, id }) => provider === "acp" && id === CUSTOM_MODEL),
+    );
+    const agent = await createReady("OfflineLocal");
+    await runCauseEffect(
+      service.updateAgent({
+        agentId: agent.id,
+        backupModels: {
+          automatic: true,
+          order: [
+            { provider: "claude", model: BACKUP },
+            { provider: "acp", model: CUSTOM_MODEL },
+          ],
+        },
+      }),
+    );
+    failing([PRIMARY, BACKUP]);
+    computerOffline = true;
+    const since = events.length;
+    const before = turns().length;
+    const first = await send(agent.id, "offline-dns act-then-fail");
+    assert.equal(first.status, "completed", `The backup on this computer answers: ${first.error}`);
+    const second = await send(agent.id, "offline-dns next message");
+    assert.equal(second.status, "completed", `The next message completes: ${second.error}`);
+    assert.deepEqual(modelsSince(before), [PRIMARY], "No Claude backup runs while the computer is offline.");
+    assert.equal(agentOf(agent.id).model, CUSTOM_MODEL, "The agent is on the backup on this computer.");
+    assert.deepEqual(
+      errorsFor(agent.id, since).filter((event) => event.type === "error" && event.provider === "claude"),
+      [],
+      "No message waits, so no offline warning shows.",
+    );
+    failing([]);
+    computerOffline = false;
+    await waitFor("the agent to go back when the connection returns", () => agentOf(agent.id).model === PRIMARY);
+    const third = await send(agent.id, "work");
+    assert.equal(third.status, "completed", `The own model answers again: ${third.error}`);
+    assert.deepEqual(modelsSince(before), [PRIMARY, PRIMARY], "The next message runs on the own model.");
+    await restart();
+    return { ran: modelsSince(before) };
+  });
+
+  await check("a computer that uses a proxy does not count as offline", async () => {
+    const failingLookup = () => Effect.fail(new AddressLookupError({ cause: new Error("ENOTFOUND") }));
+    const direct = connectionCheck(failingLookup);
+    const systemProxy = connectionCheck(failingLookup, () => Effect.succeed("PROXY 10.0.0.1:3128"));
+    const states = {
+      noProxy: await Effect.runPromise(direct.offline({})),
+      providerVariable: await Effect.runPromise(direct.offline({ HTTPS_PROXY: "http://10.0.0.1:3128" })),
+      systemProxy: await Effect.runPromise(systemProxy.offline({})),
+      lookupsWork: await Effect.runPromise(connectionCheck(() => Effect.succeed(["192.0.2.1"])).offline({})),
+    };
+    assert.deepEqual(states, { noProxy: true, providerVariable: false, systemProxy: false, lookupsWork: false });
+    return states;
   });
 
   await check("a name lookup failure while this computer is online moves to the backup model", async () => {

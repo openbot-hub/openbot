@@ -218,6 +218,7 @@ export interface DrainHooks extends TurnInputHooks {
   stoppedTurnBlocks(agentId: string): boolean;
   waitsForStoppedTurn(agentId: string): boolean;
   waitsForConnection(agentId: string, model: string, run: RunAccount): boolean;
+  offlineBackupReady(agentId: string): boolean;
   offlineWait(agentId: string, deliveryIds: readonly string[], provider: AgentProvider, model: string): void;
   routineRunStarts(agentId: string, threadId: string): void;
   waitsForPersonInTurn(agentId: string, turnId: string): boolean;
@@ -608,7 +609,8 @@ export class DrainScheduler {
     if (this.#hooks.pendingRuntimeWaits(agentId)) return "pending-runtime";
     if (taskId === null && this.#nextRunsOnMainThread(agentId) && this.#hooks.waitsForStoppedTurn(agentId))
       return "stopped-turn";
-    if (agent && this.#hooks.waitsForConnection(agentId, agent.model, runAccountOf(agent))) return "offline";
+    if (agent && this.#hooks.waitsForConnection(agentId, agent.model, runAccountOf(agent)))
+      return this.#hooks.offlineBackupReady(agentId) ? "provider-failover" : "offline";
     return null;
   }
 
