@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { logEntry, serveFakeAcpAgent } from "../acp-agent";
 
 const MODEL = "opencode/big-pickle";
@@ -48,6 +49,15 @@ function compactionError(sessionId: string) {
   return null;
 }
 
+function restoreAlreadyCompact(sessionId: string) {
+  const compact = readFileSync(process.env.FAKE_LOG ?? "", "utf8")
+    .split("\n")
+    .some((line) => line.includes(`"${sessionId}"`) && line.includes("Already compact."));
+  if (!compact) return;
+  nothingToCompact.add(sessionId);
+  small.add(sessionId);
+}
+
 logEntry({ event: "start", pid: process.pid });
 serveFakeAcpAgent({
   initialize: (request, peer) =>
@@ -65,6 +75,7 @@ serveFakeAcpAgent({
   },
   "session/load": (request, peer) => {
     logEntry({ event: "session-load", sessionId: request.params.sessionId });
+    restoreAlreadyCompact(request.params.sessionId ?? "");
     peer.reply(request, setup(request.params.sessionId));
   },
   "session/set_model": (request, peer) => peer.reply(request, {}),

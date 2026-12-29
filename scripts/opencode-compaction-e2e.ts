@@ -71,6 +71,14 @@ interface RestartResult {
   afterNewChatAndRestart: AgentContextState["usage"] | undefined;
 }
 
+interface NoOpRestartResult {
+  size: number | null;
+  sizeAfterRestart: number | null;
+  sizeAfterSecondRestart: number | null;
+  statuses: string[];
+  errors: string[];
+}
+
 interface NoWindowResult {
   usage: AgentContextState["usage"];
   automaticCompactions: number;
@@ -98,6 +106,7 @@ interface Report {
   unmarked?: UnmarkedResult[];
   longTurns?: LongTurnsResult;
   restart?: RestartResult;
+  noOpRestart?: NoOpRestartResult;
   noWindow?: NoWindowResult;
   fake?: FakeLine[];
   error?: string;
@@ -140,6 +149,21 @@ const finished = (agentId: string, previous: string | null = null) => {
   const compaction = contextState(agentId)?.compaction;
   return compaction && compaction.status !== "running" && compaction.id !== previous ? compaction : null;
 };
+async function compactTwice(agentId: string, earlier: string | null): Promise<string[]> {
+  const statuses: string[] = [];
+  let previous = earlier;
+  for (const attempt of [1, 2]) {
+    await runCauseEffect(agents.compactAgentContext(agentId));
+    const last = previous;
+    const compaction: NonNullable<AgentContextState["compaction"]> = await waitForProvider(
+      `manual compaction ${attempt} of ${agentId}`,
+      () => idle(agentId) && finished(agentId, last),
+    );
+    statuses.push(compaction.status);
+    previous = compaction.id;
+  }
+  return statuses;
+}
 async function noOpCompactions(message: string): Promise<NoOpResult> {
   const { id: agentId } = await runCauseEffect(
     agents.createAgent({
@@ -154,17 +178,7 @@ async function noOpCompactions(message: string): Promise<NoOpResult> {
   let previous: string | null = null;
   if (message === "Compacts once.")
     previous = (await waitForProvider(`${message} first compaction`, () => idle(agentId) && finished(agentId))).id;
-  const statuses: string[] = [];
-  for (const attempt of [1, 2]) {
-    await runCauseEffect(agents.compactAgentContext(agentId));
-    const last: string | null = previous;
-    const compaction = await waitForProvider(
-      `${message} manual compaction ${attempt}`,
-      () => idle(agentId) && finished(agentId, last),
-    );
-    statuses.push(compaction.status);
-    previous = compaction.id;
-  }
+  const statuses = await compactTwice(agentId, previous);
   return {
     message,
     statuses,
@@ -293,6 +307,31 @@ async function contextAcrossRestarts(): Promise<RestartResult> {
   const afterNewChat = usage();
   await restartService();
   return { before, after, uncountedAfter, afterIdleStop, afterNewChat, afterNewChatAndRestart: usage() };
+}
+async function noOpAfterRestart(): Promise<NoOpRestartResult> {
+  const { id: agentId } = await runCauseEffect(
+    agents.createAgent({
+      name: "Compact after a restart",
+      description: "Checks a compaction with nothing to compact after a restart.",
+      avatarSeed: "opencode-compaction-no-op-restart",
+      avatarHue: null,
+      initialMessage: "Already compact.",
+    }),
+  );
+  const size = () => contextState(agentId)?.usage?.usedTokens ?? null;
+  await waitForProvider("the chat before the restart", () => idle(agentId) && size());
+  const before = size();
+  await restartService();
+  const sizeAfterRestart = size();
+  const statuses = await compactTwice(agentId, null);
+  await restartService();
+  return {
+    size: before,
+    sizeAfterRestart,
+    sizeAfterSecondRestart: size(),
+    statuses,
+    errors: errors.filter((error) => error.agentId === agentId).map((error) => error.code),
+  };
 }
 const fake = () => readJsonl<FakeLine>(logPath);
 
@@ -516,6 +555,15 @@ try {
     report.failures.push("The context size changed when the idle OpenCode stopped after a restart.");
   if (restart.afterNewChat || restart.afterNewChatAndRestart)
     report.failures.push("A new chat shows the context size of the chat before it.");
+
+  const noOpRestart = await noOpAfterRestart();
+  report.noOpRestart = noOpRestart;
+  if (noOpRestart.statuses.join() !== "completed,completed" || noOpRestart.errors.length > 0)
+    report.failures.push(
+      `After a restart, compactions with nothing to compact ended as ${noOpRestart.statuses.join()} with errors ${noOpRestart.errors.join() || "none"}.`,
+    );
+  if (noOpRestart.sizeAfterRestart !== COMPACTED_TOKENS || noOpRestart.sizeAfterSecondRestart !== COMPACTED_TOKENS)
+    report.failures.push("A compaction with nothing to compact lost the saved context size.");
 
   report.noWindow = await compactionsWithNoWindow();
   const { usage, automaticCompactions, manual: manualWithNoWindow } = report.noWindow;
