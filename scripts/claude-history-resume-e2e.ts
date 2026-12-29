@@ -13,6 +13,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import type { ProviderHistoryFragment } from "../src/backend/provider-history";
 import { importProviderHistory } from "../src/backend/provider-history-import";
+import { CLAUDE_COPIED_NOTICE } from "./provider-fakes/claude-task-notice";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-history-resume-e2e");
 const TURNS = 200;
@@ -189,6 +190,7 @@ async function run(): Promise<void> {
     const transcriptLink = "Full transcript available at: /tmp/tasks/job.output";
     const example = notice.replace("Done", "The log contains </task-notification> here.");
     const batch = `${header}\n${notice}\n${output}\n${header}\n${example}\n${output}`;
+    const quotedCopy = `\`\`\`text\n${CLAUDE_COPIED_NOTICE}\n\`\`\``;
     const records = [
       { type: "system", subtype: "compact_boundary" },
       {
@@ -207,6 +209,14 @@ async function run(): Promise<void> {
       { type: "assistant", message: { id: "transcript", content: "The agent finished." } },
       { type: "user", message: { content: question } },
       { type: "assistant", message: { id: "reply", content: "All tasks finished." } },
+      { type: "user", message: { content: "Is the build ready?" } },
+      {
+        type: "assistant",
+        message: { id: "mixed", content: `Still running.\n\n${CLAUDE_COPIED_NOTICE}\n\nThe build is ready.` },
+      },
+      { type: "assistant", message: { id: "copy", content: CLAUDE_COPIED_NOTICE } },
+      { type: "user", message: { content: "Show me the note." } },
+      { type: "assistant", message: { id: "quote", content: quotedCopy } },
     ];
     for (const [index, record] of records.entries()) {
       const uuid = `after-compact-${index}`;
@@ -235,8 +245,13 @@ async function run(): Promise<void> {
           "The agent finished.",
           question,
           "All tasks finished.",
+          "Is the build ready?",
+          "Still running.\n\nThe build is ready.",
+          "Show me the note.",
+          quotedCopy,
         ],
       );
+      assert.equal(imported.find((row) => row.text.startsWith("Still running."))?.itemType, "agentMessage");
       assert.equal(imported[0]?.turnId, claudeWakeTurnId(SESSION, "wake"));
       assert.equal(imported[1]?.turnId, claudeTaskTurnId(SESSION, "job", "run"));
       assert.equal(imported[2]?.turnId, claudeWakeTurnId(SESSION, "no-run"));

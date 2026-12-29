@@ -11,6 +11,7 @@ import { isRecord } from "../src/backend/protocol";
 import { readJsonLines } from "./complete-lines";
 import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
 import { claudeProgram, claudeTranscript } from "./provider-fakes/claude-program";
+import { CLAUDE_COPIED_NOTICE } from "./provider-fakes/claude-task-notice";
 import { idleAgentBrowser as browser, waitForProvider as waitFor } from "./provider-fakes/host";
 import { isIdle } from "./wait-for";
 
@@ -60,6 +61,7 @@ const REPORT = "Here is the full research summary with its table and links.";
 const JOINED_REPORT = "The comparison is complete, and both sources agree.";
 const QUIET_REPORT = "The part is in stock, so you can order it today.";
 const FOLLOW_UP = "I also noted the reminder from the hook.";
+const QUOTED_NOTICE = `The hidden note looks like this:\n\n\`\`\`text\n${CLAUDE_COPIED_NOTICE}\n\`\`\`\n\nI do not show it.`;
 const CHART = [
   "Adverts that dropped out:",
   "",
@@ -166,6 +168,8 @@ const ANSWER = ${JSON.stringify(ANSWER)};
 const BROKEN_STREAM_ANSWER = ${JSON.stringify(BROKEN_STREAM_ANSWER)};
 const CITED = ${JSON.stringify(CITED)};
 const CHART = ${JSON.stringify(CHART)};
+const NOTICE = ${JSON.stringify(CLAUDE_COPIED_NOTICE)};
+const QUOTED_NOTICE = ${JSON.stringify(QUOTED_NOTICE)};
 const FIRST_NOTE = ${JSON.stringify(FIRST_NOTE)};
 const SECOND_NOTE = ${JSON.stringify(SECOND_NOTE)};
 const TOOL_ANSWER = ${JSON.stringify(TOOL_ANSWER)};
@@ -197,7 +201,9 @@ const streamReply = (message, blocks, stopReason = "end_turn", holdFirstText = n
   event({ type: "message_start", message: { id, type: "message", role: "assistant", model: ${JSON.stringify(CLAUDE_MODEL)}, content: [] } });
   const writeBlock = (block, index, starts = true) => {
     if (starts) event({ type: "content_block_start", index, content_block: startOf(block) });
-    if (block.type === "text" && starts) event({ type: "content_block_delta", index, delta: { type: "text_delta", text: block.text } });
+    if (block.type === "text" && starts)
+      for (let at = 0; at < block.text.length; at += 9)
+        event({ type: "content_block_delta", index, delta: { type: "text_delta", text: block.text.slice(at, at + 9) } });
     if (block.type === "thinking" && block.thinking)
       event({ type: "content_block_delta", index, delta: { type: "thinking_delta", thinking: block.thinking } });
     event({ type: "content_block_stop", index });
@@ -227,6 +233,9 @@ const streamReply = (message, blocks, stopReason = "end_turn", holdFirstText = n
   endMessage();
 };
 const SHAPES = {
+  "COPIED-NOTICE-BETWEEN": [{ type: "text", text: FIRST_NOTE + "\\n\\nSystem: " + NOTICE + "\\n\\n" + ANSWER }],
+  "COPIED-NOTICES-FIRST": [{ type: "text", text: NOTICE + "\\n" + NOTICE + "\\n\\n" + ANSWER }],
+  "QUOTED-NOTICE": [{ type: "text", text: QUOTED_NOTICE }],
   "NOTES-EMPTY-THINKING-ANSWER": [{ type: "text", text: NOTES }, { type: "thinking", thinking: "", signature: "s" }, { type: "text", text: ANSWER }],
   "NOTES-REDACTED-THINKING-ANSWER": [{ type: "text", text: NOTES }, { type: "redacted_thinking", data: "hidden" }, { type: "text", text: ANSWER }],
   "NOTES-THINKING-ANSWER": [{ type: "text", text: NOTES }, { type: "thinking", thinking: "Check the request.", signature: "s" }, { type: "text", text: ANSWER }],
@@ -236,6 +245,10 @@ const SHAPES = {
   "NOTE-HIDDEN-THINKING-NOTE-VISIBLE-THINKING-ANSWER": [{ type: "text", text: FIRST_NOTE }, { type: "thinking", thinking: "", signature: "s" }, { type: "text", text: SECOND_NOTE }, { type: "thinking", thinking: PRIVATE_THINKING, signature: "s" }, { type: "text", text: TOOL_ANSWER }],
 };
 const TOOL_SHAPES = {
+  "COPIED-NOTICE-TOOL-ANSWER": [
+    [{ type: "text", text: NOTICE }, { type: "tool_use", id: "toolu_notice", name: "Bash", input: { command: "true" } }],
+    [{ type: "text", text: TOOL_ANSWER }],
+  ],
   "QUEUED-PAIR": [
     [{ type: "text", text: FIRST_NOTE }, { type: "tool_use", id: "toolu_queued", name: "Bash", input: { command: "true" } }],
     [{ type: "text", text: TOOL_ANSWER }],
@@ -340,6 +353,11 @@ const turn = (message) => {
     const verdict = JSON.stringify({ verdict: "done" });
     assistant(message, [{ type: "text", text: verdict }]);
     result(message, verdict);
+    return;
+  }
+  if (text.includes("<chat>")) {
+    assistant(message, [{ type: "text", text: "Done." }]);
+    result(message, "Done.");
     return;
   }
   save({ type: "user", uuid: message.uuid, message: message.message });
@@ -708,6 +726,15 @@ try {
     [NOTES],
   );
   expect("an empty thinking block, then the answer", await runCase("EMPTY-THINKING-ANSWER"), ANSWER, []);
+  expect(
+    "a copied notice between two parts of an answer",
+    await runCase("COPIED-NOTICE-BETWEEN"),
+    `${FIRST_NOTE}\n\n${ANSWER}`,
+    [],
+  );
+  expect("two copied notices before an answer", await runCase("COPIED-NOTICES-FIRST"), ANSWER, []);
+  expect("a copied notice before a tool step", await runCase("COPIED-NOTICE-TOOL-ANSWER"), TOOL_ANSWER, []);
+  expect("a notice in a code block", await runCase("QUOTED-NOTICE"), QUOTED_NOTICE, []);
   expect("an answer in two text blocks", await runCase("CITED-TEXT-BLOCKS"), `${CITED} ${ANSWER}`, []);
   expect(
     "a chart, an empty thinking block, then the answer",

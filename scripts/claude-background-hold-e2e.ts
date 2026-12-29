@@ -21,6 +21,7 @@ import { DesktopMemory } from "../src/main/desktop-memory";
 import { readJsonLines } from "./complete-lines";
 import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
 import { claudeProgram } from "./provider-fakes/claude-program";
+import { CLAUDE_COPIED_NOTICE } from "./provider-fakes/claude-task-notice";
 import { idleAgentBrowser as browser } from "./provider-fakes/host";
 import { readTurnMetric } from "./provider-turn-report";
 import { waitFor } from "./wait-for";
@@ -474,7 +475,7 @@ try {
     let shownWhileRunning = false;
     const watch = (event: AgentEvent) => {
       if (event.type === "turn-completed" && event.agentId === waker.id) completed.push(event);
-      if (JSON.stringify(event).includes(text.trim())) shownWhileRunning = true;
+      if (JSON.stringify(event).includes(JSON.stringify(text.trim()).slice(1, -1))) shownWhileRunning = true;
     };
     await waitFor(`${name}'s first turn`, () => idle(waker.id) && entries().some((entry) => entry.pid === pid));
     await waitFor(`${name}'s first answer`, async () =>
@@ -498,9 +499,15 @@ try {
   };
   const placeholder = await wakeAnswer("Placeholder wake", "\n\nNo response requested.");
   const reaction = await wakeAnswer("Reaction wake", "👍");
+  const notice = await wakeAnswer("Notice wake", CLAUDE_COPIED_NOTICE);
   step("a wake that answers only the placeholder shows nothing and is quiet", () =>
     assert.deepEqual(placeholder, { shown: false, shownWhileRunning: false, quiet: true }),
   );
+  step("a wake that answers only a copy of the notice shows nothing", () => {
+    assert.equal(notice.shown, false);
+    assert.equal(notice.shownWhileRunning, false);
+    assert.equal(notice.quiet, true);
+  });
   step("a wake that answers with no words still shows", () => {
     assert.equal(reaction.shown, true);
     assert.equal(reaction.quiet, false);

@@ -8,6 +8,7 @@ import { Effect } from "effect";
 import { isTurnContextBlock } from "./agent/developer-instructions";
 import { claudeBridgedToolName } from "./agent/tool-catalog";
 import { shownMessageText } from "./claude-show-message";
+import { withoutClaudeTaskNotices } from "./claude-task-notice";
 import {
   isClaudeCompactionSummary,
   isClaudeInterruptMarker,
@@ -661,7 +662,7 @@ async function findFinalAnswer(
     if (!thinking && !text && !endsStep) continue;
     const beforeThinking = thinking ? textBeforeThinking(message.message) : "";
     if (thinking) finalAnswerUuid = null;
-    if (text.slice(beforeThinking.length)) finalAnswerUuid = message.uuid;
+    if (withoutClaudeTaskNotices(text.slice(beforeThinking.length))) finalAnswerUuid = message.uuid;
     if (endsStep) finalAnswerUuid = null;
   }
   return finalAnswerUuid;
@@ -941,13 +942,14 @@ async function emitTurnFragments(
       if (!thinking && !text && !endsStep) continue;
       const beforeThinking = thinking ? textBeforeThinking(message.message) : "";
       if (thinking) {
+        const narration = withoutClaudeTaskNotices(beforeThinking);
         if (
-          beforeThinking &&
+          narration &&
           !(await addItem({
             id: `${message.uuid}:narration`,
             type: "agentMessage",
             phase: "commentary",
-            text: beforeThinking,
+            text: narration,
           }))
         )
           break;
@@ -961,14 +963,14 @@ async function emitTurnFragments(
         )
           break;
       }
-      const answerText = text.slice(beforeThinking.length);
+      const answerText = withoutClaudeTaskNotices(text.slice(beforeThinking.length));
       if (answerText) {
         const phase = message.uuid === turn.finalAnswerUuid && !endsStep ? undefined : "commentary";
         if (!(await addItem({ id: message.uuid, type: "agentMessage", ...(phase ? { phase } : {}), text: answerText })))
           break;
       }
       for (const toolCall of messageToolCalls(message.message)) {
-        const shownMessage = shownMessageText(toolCall);
+        const shownMessage = withoutClaudeTaskNotices(shownMessageText(toolCall));
         if (shownMessage) shownMessages.add(toolCall.id);
         const item: ThreadItem = shownMessage
           ? { id: toolCall.id, type: "agentMessage", phase: "commentary", text: shownMessage }

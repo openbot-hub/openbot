@@ -16,6 +16,7 @@ import { isRecord } from "../src/backend/protocol";
 import { readJsonLines } from "./complete-lines";
 import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
 import { claudeProgram, claudeTranscript } from "./provider-fakes/claude-program";
+import { CLAUDE_COPIED_NOTICE } from "./provider-fakes/claude-task-notice";
 import { idleAgentBrowser as browser, waitForProvider as waitFor } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-empty-turn-e2e");
@@ -126,6 +127,11 @@ const turn = (message) => {
   }
   if (text.includes("COMPACTION-STOP")) {
     errorResult(message, [${JSON.stringify(COMPACTION_STOP)}]);
+    return;
+  }
+  if (text.includes("COPIED-NOTICE")) {
+    assistant(message, [{ type: "text", text: ${JSON.stringify(CLAUDE_COPIED_NOTICE)} }]);
+    result(message, ${JSON.stringify(CLAUDE_COPIED_NOTICE)});
     return;
   }
   if (text.includes("ADVISOR-")) {
@@ -353,6 +359,7 @@ try {
 
   expect("an answer", await runCase("PLAIN"), "completed", [], "Done.");
   expect("an empty turn", await runCase("EMPTY-TURN"), "failed", [NO_ANSWER]);
+  expect("a reply that is only a copied notice", await runCase("COPIED-NOTICE"), "failed", [NO_ANSWER]);
   expect("a /clear", await runCase("/clear"), "completed", []);
   expect("a message after /clear", await runCase("AFTER-CLEAR"), "completed", [], "Done.");
   expect("a step and no answer", await runCase("STEP-THEN-EMPTY"), "completed", [NO_ANSWER_AFTER_STEPS]);
