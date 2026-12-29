@@ -870,9 +870,11 @@ export function createRemoteApiApp(
       },
       async message(ws, message) {
         const socket = signalSockets.get(ws.id) ?? socketAdapter(ws, config.trustProxy);
-        const input =
-          typeof message === "string" ? message : message instanceof Uint8Array ? message : JSON.stringify(message);
-        await runtime.runPromise(signal.receive(socket, input));
+        const effect =
+          typeof message === "string" || message instanceof Uint8Array
+            ? signal.receive(socket, message)
+            : signal.receiveParsed(socket, message);
+        await runtime.runPromise(effect);
       },
       pong(ws) {
         signal.heard(pongSocketId(ws.data));

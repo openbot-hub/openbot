@@ -163,8 +163,8 @@ theme's `surface` is usually darker than its background. Each color is `#rrggbb`
 OpenBot ignores a file with a missing or different color, and then shows the saved light, dark or
 system choice. While no theme choice is saved, OpenBot shows the first palette.
 
-Remote desktop works on Linux x64 in an X11 session,
-such as Xorg or Xvfb. It does not work under Wayland, and the arm64 AppImage does not include it.
+Remote desktop works on Linux x64 and arm64 in an X11 session,
+such as Xorg or Xvfb. It does not work under Wayland.
 
 For Gemini sign-in, install a desktop browser and `xdg-utils`. Open the sign-in page in a
 desktop session on the same host or VM. Google sends the callback to that host through

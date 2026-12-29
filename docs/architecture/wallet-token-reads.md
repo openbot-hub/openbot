@@ -11,8 +11,7 @@ E2E: `bun run test:wallet-token-reads` (report in `.openbot-build/wallet-token-r
 
 `on` puts a cache of the Workers Cache API (`server-wallets`) in front of the server wallet list
 (server ID, name, role and personal credit eligibility for display) of `GET /v1/me/credits`. The cache uses the
-same helper as the [local answer cache](host-truth-shadow.md#local-answer-cache)
-(`truth-local-cache.ts`). An entry lives 30 s. The key is `server-wallets:<userId>`, as a SHA-256
+same helper as the local answer cache (`truth-local-cache.ts`). An entry lives 30 s. The key is `server-wallets:<userId>`, as a SHA-256
 hash.
 
 | Read | `off` | `on` |

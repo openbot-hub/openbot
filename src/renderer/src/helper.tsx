@@ -14,7 +14,7 @@ import { SelectionSpeechPopup } from "./features/speech/SelectionSpeechPopup";
 import { I18nProvider } from "./i18n-context";
 import { syncLogoColor } from "./logo-color";
 import { markSoftwareRendering } from "./software-rendering";
-import "./styles.css";
+import "./styles/helper.css";
 
 const root = document.getElementById("root");
 

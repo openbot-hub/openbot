@@ -416,7 +416,7 @@ function mayNotFitWindow({ contextWindow, localServer }: ModelWindow): boolean {
 
 function openCodeCompactionFailure(modelWindow: ModelWindow): string {
   return mayNotFitWindow(modelWindow)
-    ? sourceText("error.provider.opencodeContextTooSmall")
+    ? sourceText("error.provider.contextOverflow")
     : sourceText("error.provider.opencodeCompactionFailed");
 }
 

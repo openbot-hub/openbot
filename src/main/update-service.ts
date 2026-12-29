@@ -655,12 +655,26 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
       if (version === null || !this.#canInstall() || this.#managedByHost) return "not_ready";
       if (this.#checkRequest) yield* Effect.exit(Deferred.await(this.#checkRequest));
       this.#offer = null;
-      const checked = yield* Effect.result(this.#issueCheck());
-      const offer = this.#currentOffer();
+      let checked = yield* Effect.result(this.#issueCheck());
       if (Result.isFailure(checked)) return "check_failed";
       if (this.#downloadedVersion !== version || !this.#canInstall()) return "not_ready";
+      if (
+        options.required &&
+        !checked.success?.isUpdateAvailable &&
+        this.#rolloutMiss !== null &&
+        isNewerRelease(this.#rolloutMiss, version)
+      ) {
+        this.#requestedVersion = this.#rolloutMiss;
+        checked = yield* Effect.result(this.#issueCheck());
+        if (Result.isFailure(checked)) return "check_failed";
+        if (this.#downloadedVersion !== version || !this.#canInstall()) return "not_ready";
+      }
+      const offer = this.#currentOffer();
       const result = checked.success;
-      if (!result?.isUpdateAvailable) return "not_offered";
+      if (!result?.isUpdateAvailable) {
+        if (options.required && this.#rolloutMiss === version) return null;
+        return "not_offered";
+      }
       if (result.updateInfo.version !== version) {
         if (!isNewerRelease(result.updateInfo.version, version)) return "not_offered";
         this.#replaceDownload(result);

@@ -191,6 +191,7 @@ export class ProviderAccounts {
   readonly #store: ProviderAccountStore;
   readonly #host: ProviderAccountsHost;
   readonly #states = new Map<string, AccountState>();
+  readonly #plans = new Map<string, string | null>();
   readonly #removing = new Set<string>();
   readonly #signIns = new Map<string, Fiber.Fiber<string | null>>();
   readonly #added = new Set<string>();
@@ -826,6 +827,10 @@ export class ProviderAccounts {
     return this.keptUsage(accountId);
   }
 
+  plan(accountId: string): string | null {
+    return this.#plans.get(accountId) ?? null;
+  }
+
   keptUsage(accountId: string): AccountUsageLimit | null {
     return this.#usage.get(accountId)?.limit ?? null;
   }
@@ -1032,6 +1037,7 @@ export class ProviderAccounts {
     usesApiKey: boolean,
     checkedAt = Date.now(),
   ): void {
+    this.#plans.set(account.id, signedIn.planType ?? null);
     this.#setState(account.id, {
       state: "connected",
       email: signedIn.email ?? null,
@@ -1423,6 +1429,7 @@ export class ProviderAccounts {
           if (usesApiKey) this.#forgetUsage(account.id);
           yield* this.#clearRefusal(account);
           this.#setConnected(account, signedIn, usesApiKey);
+          this.#notePlan(account, client);
           if (limit) this.#host.usageChanged(limit);
           const listed = yield* this.#host.readModels(client);
           const models = accountListsFollowCli(provider) && !listed?.length ? null : listed;
@@ -1601,18 +1608,27 @@ export class ProviderAccounts {
     return yield* Effect.acquireUseRelease(
       this.#host.authenticate(account.provider, cli, this.environment(account)),
       ({ client }) =>
-        this.#host
-          .readUsage(client, model)
-          .pipe(Effect.map((usage) => ({ usage, resetCredits: this.#host.resetCredits(client) }))),
+        this.#host.readUsage(client, model).pipe(
+          Effect.map((usage) => {
+            this.#notePlan(account, client);
+            return { usage, resetCredits: this.#host.resetCredits(client) };
+          }),
+        ),
       ({ client }) => this.#host.stopClient(client),
     );
   });
+
+  #notePlan(account: StoredProviderAccount, client: AgentClient): void {
+    const plan = client.accountPlan?.();
+    if (plan) this.#plans.set(account.id, plan);
+  }
 
   #storeUsage(
     account: StoredProviderAccount,
     client: AgentClient,
     usage: AccountUsage,
   ): Effect.Effect<AccountUsageLimit | null> {
+    this.#notePlan(account, client);
     return this.#storeReading(account, usage, this.#host.resetCredits(client));
   }
 
@@ -1885,6 +1901,7 @@ export class ProviderAccounts {
     this.#usageGates.delete(accountId);
     this.#agentGenerations.delete(accountId);
     this.#agentListedGenerations.delete(accountId);
+    this.#plans.delete(accountId);
     this.#checkedModels.delete(accountId);
     if (this.#models.delete(accountId)) this.#modelsRevision += 1;
   }

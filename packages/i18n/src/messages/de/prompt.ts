@@ -28,6 +28,11 @@ export const messages = {
   "prompt.approval.deny": "Ablehnen",
   "prompt.approval.cut":
     "Diese Karte zeigt nur den Anfang der Anfrage und bietet daher nur Ablehnen an. Wenn Erlauben nicht bald erscheint, aktualisiere OpenBot auf dem Server.",
+  "prompt.approval.loadingWhole": "Vollständige Anfrage wird geladen …",
+  "prompt.approval.wholeFailed":
+    "OpenBot konnte die vollständige Anfrage nicht laden. Sie ist möglicherweise zu lang, um sie anzuzeigen. Versuche es erneut, oder lehne sie ab und bitte den Agenten um eine kürzere Anfrage.",
+  "prompt.approval.wholeInChat":
+    "Diese Karte zeigt nur den Anfang der Anfrage und bietet deshalb nur Ablehnen an. Öffne den Chat des Agenten, um die vollständige Anfrage zu laden.",
   "prompt.approval.skill.replaceTitle": "Fähigkeit {skill} durch v{version} ersetzen?",
   "prompt.approval.skill.removeTitle": "Fähigkeit {skill} entfernen?",
   "prompt.approval.skill.editsLost": "Deine Änderungen in {files} gehen verloren.",

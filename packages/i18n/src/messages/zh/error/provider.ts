@@ -288,6 +288,8 @@ export const messages = {
     "OpenCode Go 拒绝了该请求。新的 API 密钥无法解决此问题。你的 OpenCode Go 套餐可能未激活，或者 OpenCode Go 可能屏蔽了你的网络：某些服务会屏蔽 VPN、代理或某些国家/地区。请在 OpenCode Console 中确认套餐已激活，或关闭 VPN，然后重试。你也可以选择其他模型。",
   "error.provider.opencodeGoRefusalReason":
     "OpenCode Go 拒绝了该请求。请在 OpenCode Console 中检查你的套餐和 API 密钥，或选择其他模型。\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "OpenCode 目前无法续期你的 OpenCode 账户登录。请稍后重新发送消息。如果错误仍然出现，请检查运行该智能体的电脑的网络连接。",
   "error.provider.opencodeServiceFailure":
     "OpenCode 无法完成这一轮，因为它的本地服务失败了。请重试。如果错误仍然出现，请在“设置”中重新连接 OpenCode。",
   "error.provider.opencodeStorageFailure":
@@ -315,6 +317,10 @@ export const messages = {
     "此聊天超出了模型的上下文窗口。请在 Ollama 或 LM Studio 中以更大的上下文长度加载模型，并在 OpenBot 中该模型提供方的设置里填写相同的窗口。或者选择更大的模型。",
   "error.provider.customEndpointContextTooSmall":
     "此聊天超出了模型的上下文窗口。请在 OpenBot 中该模型提供方的设置里填写模型的真实上下文窗口，或者选择窗口更大的模型。",
+  "error.provider.customEndpointContextOverflow":
+    "助手的指令、工具和该对话超出了“{provider}”的上下文窗口。请在那里以更大的上下文长度加载模型，并在 OpenBot 中填写相同的窗口。或者选择更大的模型。",
+  "error.provider.contextOverflow":
+    "助手的指令、工具和该对话超出了模型的上下文窗口。请选择更大的模型。如果模型由你自己运行，也可以用更大的上下文长度加载它，并在 OpenBot 中该模型提供方的设置里填写相同的窗口。",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "模型服务商的套餐每分钟只接受 {limit} 个 token。此消息需要 {requested} 个 token，因为它还包含智能体的指令和工具。等待或缩短消息都无法解决。请改用其他模型，或在服务商账号中选择更大的套餐。",
   "error.provider.opencodeFreeLimit":

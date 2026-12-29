@@ -50,24 +50,6 @@ const identifierSchema = z
   .regex(/^[A-Za-z0-9_-]+$/u);
 const HELLO_TOKEN_LENGTH_LIMIT = 8_192;
 const channelSchema = z.enum(["team", "remote-desktop"]);
-const signalMessageTypeSchema = z.enum([
-  "hello",
-  "offer",
-  "answer",
-  "ice-candidate",
-  "ice-restart",
-  "turn-refresh",
-  "team-relay-request",
-  "disconnect",
-  "slack-delivery-result",
-  "webhook-delivery-result",
-  "github-delivery-result",
-  "telegram-call",
-  "queued-delivery-ack",
-  "watch-delivery-result",
-  "mcp-delivery-result",
-  "ingress-routes",
-]);
 
 const telegramChatIdSchema = z.int();
 const telegramMessageIdSchema = z.int().positive();
@@ -159,156 +141,211 @@ const hostAppVersionSchema = z
   .max(32)
   .regex(/^\d+\.\d+\.\d+(?:-[\dA-Za-z.-]+)?$/u);
 
-const signalClientMessageSchema = z.discriminatedUnion("type", [
-  z
-    .object({
-      type: z.literal("hello"),
-      version: z.literal(1),
-      peer: z.enum(["host", "client", "ingress"]),
-      token: z.string().min(1).max(INGRESS_RESUME_TOKEN_LENGTH_LIMIT),
-      multiplex: z.boolean().optional(),
-      teamRelay: z.boolean().optional(),
-      peerClients: z.boolean().optional(),
-      appVersion: hostAppVersionSchema.optional().catch(undefined),
-      waitForHost: z.boolean().optional(),
-      slackRoute: z.string().min(1).max(8_192).optional(),
-      discordRoute: z.string().min(1).max(8_192).optional(),
-      webhookRoute: z.string().min(1).max(8_192).optional(),
-      githubRoute: z.string().min(1).max(16_384).optional(),
-      telegramRoute: z.string().min(1).max(16_384).optional(),
-      queueKey: z.string().max(128).optional(),
-      webhookFormats: z.array(z.string().min(1).max(64)).max(8).optional().catch(undefined),
-      watchRelay: z.boolean().optional(),
-      mcpRelay: z.boolean().optional(),
-      goAway: z.boolean().optional(),
-      resumeFrom: z.string().min(1).max(8_192).optional(),
-      ingressResume: z.boolean().optional(),
-      largeSlackBodies: z.boolean().optional(),
-      largeWebhookBodies: z.boolean().optional(),
-    })
-    .refine(
-      (hello) =>
-        hello.token.length <= HELLO_TOKEN_LENGTH_LIMIT || (hello.ingressResume === true && hello.peer === "ingress"),
-    ),
-  z.object({
-    type: z.enum(["offer", "answer"]),
+const helloMessageSchema = z
+  .object({
+    type: z.literal("hello"),
     version: z.literal(1),
-    connectionId: identifierSchema,
-    channel: channelSchema,
-    sdp: z.string().min(1).max(60_000),
-  }),
-  z.object({
-    type: z.literal("ice-candidate"),
-    version: z.literal(1),
-    connectionId: identifierSchema,
-    channel: channelSchema,
-    candidate: z.string().min(1).max(8_192),
-    sdpMid: z.string().min(1).max(256).nullable(),
-    sdpMLineIndex: z.number().int().nonnegative().nullable(),
-  }),
-  z.object({
-    type: z.literal("ice-restart"),
-    version: z.literal(1),
-    connectionId: identifierSchema,
-    channel: channelSchema,
-  }),
-  z.object({
-    type: z.literal("team-relay-request"),
-    version: z.literal(1),
-    connectionId: identifierSchema,
-  }),
-  z.object({
-    type: z.literal("turn-refresh"),
-    version: z.literal(1),
-    connectionId: identifierSchema.nullable(),
-  }),
-  z.object({
-    type: z.literal("disconnect"),
-    version: z.literal(1),
-    connectionId: identifierSchema,
-  }),
-  z.object({
-    type: z.literal("slack-delivery-result"),
-    version: z.literal(1),
-    requestId: identifierSchema,
-    status: z.union([z.literal(200), z.literal(400), z.literal(401), z.literal(404), z.literal(503)]),
-    contentType: z.enum(["application/json", "text/plain"]).optional(),
-    body: z.string().max(SLACK_DELIVERY_RESPONSE_BYTES_LIMIT).optional(),
-  }),
-  z.object({
-    type: z.literal("queued-delivery-ack"),
-    version: z.literal(1),
-    id: identifierSchema,
-  }),
-  z.object({
-    type: z.literal("ingress-routes"),
-    version: z.literal(1),
-    requestId: identifierSchema,
+    peer: z.enum(["host", "client", "ingress"]),
+    token: z.string().min(1).max(INGRESS_RESUME_TOKEN_LENGTH_LIMIT),
+    multiplex: z.boolean().optional(),
+    teamRelay: z.boolean().optional(),
+    peerClients: z.boolean().optional(),
+    appVersion: hostAppVersionSchema.optional().catch(undefined),
+    waitForHost: z.boolean().optional(),
+    slackRoute: z.string().min(1).max(8_192).optional(),
+    discordRoute: z.string().min(1).max(8_192).optional(),
     webhookRoute: z.string().min(1).max(8_192).optional(),
     githubRoute: z.string().min(1).max(16_384).optional(),
     telegramRoute: z.string().min(1).max(16_384).optional(),
-  }),
-  z.object({
-    type: z.literal("webhook-delivery-result"),
-    version: z.literal(1),
-    requestId: identifierSchema,
-    status: z.union([
-      z.literal(200),
-      z.literal(202),
-      z.literal(400),
-      z.literal(401),
-      z.literal(404),
-      z.literal(413),
-      z.literal(429),
-      z.literal(503),
-    ]),
-  }),
-  z.object({
-    type: z.literal("github-delivery-result"),
-    version: z.literal(1),
-    requestId: identifierSchema,
-    status: z.union([z.literal(202), z.literal(400), z.literal(404), z.literal(503)]),
-  }),
-  z.object({
-    type: z.literal("watch-delivery-result"),
-    version: z.literal(1),
-    requestId: identifierSchema,
-    status: z.union([
-      z.literal(200),
-      z.literal(400),
-      z.literal(401),
-      z.literal(403),
-      z.literal(404),
-      z.literal(413),
-      z.literal(429),
-      z.literal(503),
-    ]) satisfies z.ZodType<WatchRelayHostStatus>,
-    sealed: z
-      .string()
-      .refine((value) => isWatchRelaySealed(value, WATCH_RELAY_REPLY_SEALED_LIMIT))
-      .optional(),
-  }),
-  z.object({
-    type: z.literal("mcp-delivery-result"),
-    version: z.literal(1),
-    requestId: identifierSchema,
-    status: z.literal(MCP_RELAY_HOST_STATUSES),
-    bodyBase64: z
-      .base64()
-      .max(Math.ceil(MCP_RELAY_CHUNK_BYTES_LIMIT / 3) * 4)
-      .optional(),
-    more: z.boolean().optional(),
-  }),
+    queueKey: z.string().max(128).optional(),
+    webhookFormats: z.array(z.string().min(1).max(64)).max(8).optional().catch(undefined),
+    watchRelay: z.boolean().optional(),
+    mcpRelay: z.boolean().optional(),
+    goAway: z.boolean().optional(),
+    resumeFrom: z.string().min(1).max(8_192).optional(),
+    ingressResume: z.boolean().optional(),
+    largeSlackBodies: z.boolean().optional(),
+    largeWebhookBodies: z.boolean().optional(),
+  })
+  .refine(
+    (hello) =>
+      hello.token.length <= HELLO_TOKEN_LENGTH_LIMIT || (hello.ingressResume === true && hello.peer === "ingress"),
+  );
+
+const offerAnswerMessageSchema = z.object({
+  type: z.enum(["offer", "answer"]),
+  version: z.literal(1),
+  connectionId: identifierSchema,
+  channel: channelSchema,
+  sdp: z.string().min(1).max(60_000),
+});
+
+const iceCandidateMessageSchema = z.object({
+  type: z.literal("ice-candidate"),
+  version: z.literal(1),
+  connectionId: identifierSchema,
+  channel: channelSchema,
+  candidate: z.string().min(1).max(8_192),
+  sdpMid: z.string().min(1).max(256).nullable(),
+  sdpMLineIndex: z.number().int().nonnegative().nullable(),
+});
+
+const iceRestartMessageSchema = z.object({
+  type: z.literal("ice-restart"),
+  version: z.literal(1),
+  connectionId: identifierSchema,
+  channel: channelSchema,
+});
+
+const teamRelayRequestMessageSchema = z.object({
+  type: z.literal("team-relay-request"),
+  version: z.literal(1),
+  connectionId: identifierSchema,
+});
+
+const turnRefreshMessageSchema = z.object({
+  type: z.literal("turn-refresh"),
+  version: z.literal(1),
+  connectionId: identifierSchema.nullable(),
+});
+
+const disconnectMessageSchema = z.object({
+  type: z.literal("disconnect"),
+  version: z.literal(1),
+  connectionId: identifierSchema,
+});
+
+const slackDeliveryResultMessageSchema = z.object({
+  type: z.literal("slack-delivery-result"),
+  version: z.literal(1),
+  requestId: identifierSchema,
+  status: z.union([z.literal(200), z.literal(400), z.literal(401), z.literal(404), z.literal(503)]),
+  contentType: z.enum(["application/json", "text/plain"]).optional(),
+  body: z.string().max(SLACK_DELIVERY_RESPONSE_BYTES_LIMIT).optional(),
+});
+
+const queuedDeliveryAckMessageSchema = z.object({
+  type: z.literal("queued-delivery-ack"),
+  version: z.literal(1),
+  id: identifierSchema,
+});
+
+const ingressRoutesMessageSchema = z.object({
+  type: z.literal("ingress-routes"),
+  version: z.literal(1),
+  requestId: identifierSchema,
+  webhookRoute: z.string().min(1).max(8_192).optional(),
+  githubRoute: z.string().min(1).max(16_384).optional(),
+  telegramRoute: z.string().min(1).max(16_384).optional(),
+});
+
+const webhookDeliveryResultMessageSchema = z.object({
+  type: z.literal("webhook-delivery-result"),
+  version: z.literal(1),
+  requestId: identifierSchema,
+  status: z.union([
+    z.literal(200),
+    z.literal(202),
+    z.literal(400),
+    z.literal(401),
+    z.literal(404),
+    z.literal(413),
+    z.literal(429),
+    z.literal(503),
+  ]),
+});
+
+const githubDeliveryResultMessageSchema = z.object({
+  type: z.literal("github-delivery-result"),
+  version: z.literal(1),
+  requestId: identifierSchema,
+  status: z.union([z.literal(202), z.literal(400), z.literal(404), z.literal(503)]),
+});
+
+const watchDeliveryResultMessageSchema = z.object({
+  type: z.literal("watch-delivery-result"),
+  version: z.literal(1),
+  requestId: identifierSchema,
+  status: z.union([
+    z.literal(200),
+    z.literal(400),
+    z.literal(401),
+    z.literal(403),
+    z.literal(404),
+    z.literal(413),
+    z.literal(429),
+    z.literal(503),
+  ]) satisfies z.ZodType<WatchRelayHostStatus>,
+  sealed: z
+    .string()
+    .refine((value) => isWatchRelaySealed(value, WATCH_RELAY_REPLY_SEALED_LIMIT))
+    .optional(),
+});
+
+const mcpDeliveryResultMessageSchema = z.object({
+  type: z.literal("mcp-delivery-result"),
+  version: z.literal(1),
+  requestId: identifierSchema,
+  status: z.literal(MCP_RELAY_HOST_STATUSES),
+  bodyBase64: z
+    .base64()
+    .max(Math.ceil(MCP_RELAY_CHUNK_BYTES_LIMIT / 3) * 4)
+    .optional(),
+  more: z.boolean().optional(),
+});
+
+const signalClientMessageSchema = z.discriminatedUnion("type", [
+  helloMessageSchema,
+  offerAnswerMessageSchema,
+  iceCandidateMessageSchema,
+  iceRestartMessageSchema,
+  teamRelayRequestMessageSchema,
+  turnRefreshMessageSchema,
+  disconnectMessageSchema,
+  slackDeliveryResultMessageSchema,
+  queuedDeliveryAckMessageSchema,
+  ingressRoutesMessageSchema,
+  webhookDeliveryResultMessageSchema,
+  githubDeliveryResultMessageSchema,
+  watchDeliveryResultMessageSchema,
+  mcpDeliveryResultMessageSchema,
   telegramCallSchema,
 ]) satisfies z.ZodType<SignalClientMessage>;
 
 export type DecodedSignalClientMessage = z.output<typeof signalClientMessageSchema>;
 export type TelegramCall = z.output<typeof telegramCallSchema>;
 
+const signalClientMessageSchemasByType: Record<SignalClientMessage["type"], z.ZodType<DecodedSignalClientMessage>> = {
+  hello: helloMessageSchema,
+  offer: offerAnswerMessageSchema,
+  answer: offerAnswerMessageSchema,
+  "ice-candidate": iceCandidateMessageSchema,
+  "ice-restart": iceRestartMessageSchema,
+  "turn-refresh": turnRefreshMessageSchema,
+  "team-relay-request": teamRelayRequestMessageSchema,
+  disconnect: disconnectMessageSchema,
+  "slack-delivery-result": slackDeliveryResultMessageSchema,
+  "webhook-delivery-result": webhookDeliveryResultMessageSchema,
+  "github-delivery-result": githubDeliveryResultMessageSchema,
+  "telegram-call": telegramCallSchema,
+  "queued-delivery-ack": queuedDeliveryAckMessageSchema,
+  "watch-delivery-result": watchDeliveryResultMessageSchema,
+  "mcp-delivery-result": mcpDeliveryResultMessageSchema,
+  "ingress-routes": ingressRoutesMessageSchema,
+};
+
+const signalClientMessageSchemas = new Map<string, z.ZodType<DecodedSignalClientMessage>>(
+  Object.entries(signalClientMessageSchemasByType),
+);
+
 export function decodeSignalClientMessage(value: unknown): DecodedSignalClientMessage {
-  const envelope = z.object({ type: z.string() }).safeParse(value);
-  if (envelope.success && !signalMessageTypeSchema.safeParse(envelope.data.type).success) {
-    throw new Error("Unsupported signal message.");
+  if (typeof value === "object" && value !== null && !Array.isArray(value) && "type" in value) {
+    const type = value.type;
+    if (typeof type === "string") {
+      const schema = signalClientMessageSchemas.get(type);
+      if (!schema) throw new Error("Unsupported signal message.");
+      return schema.parse(value);
+    }
   }
   return signalClientMessageSchema.parse(value);
 }

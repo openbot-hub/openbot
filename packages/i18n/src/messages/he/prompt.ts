@@ -28,6 +28,11 @@ export const messages = {
   "prompt.approval.deny": "דחייה",
   "prompt.approval.cut":
     "הכרטיס מציג רק את תחילת הבקשה, ולכן אפשר רק לדחות. אם כפתור האישור לא יופיע בקרוב, יש לעדכן את OpenBot בשרת.",
+  "prompt.approval.loadingWhole": "טוען את הבקשה המלאה…",
+  "prompt.approval.wholeFailed":
+    "ל-OpenBot לא הייתה אפשרות לטעון את הבקשה המלאה. ייתכן שהיא ארוכה מכדי להציג אותה. אפשר לנסות שוב, או לדחות אותה ולבקש מהסוכן בקשה קצרה יותר.",
+  "prompt.approval.wholeInChat":
+    "הכרטיס הזה מציג רק את תחילת הבקשה, ולכן אפשר רק לדחות אותה. פתיחת הצ'אט של הסוכן תטען את הבקשה המלאה.",
   "prompt.approval.skill.replaceTitle": "להחליף את המיומנות {skill} בגרסה v{version}?",
   "prompt.approval.skill.removeTitle": "להסיר את המיומנות {skill}?",
   "prompt.approval.skill.editsLost": "העריכות שלך ב-{files} יאבדו.",

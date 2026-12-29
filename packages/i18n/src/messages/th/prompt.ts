@@ -28,6 +28,10 @@ export const messages = {
   "prompt.approval.deny": "ปฏิเสธ",
   "prompt.approval.cut":
     "การ์ดนี้แสดงเฉพาะส่วนต้นของคำขอ จึงมีให้เลือกเพียง “ปฏิเสธ” หากปุ่ม “อนุญาต” ยังไม่แสดงในไม่ช้า ให้อัปเดต OpenBot บนเซิร์ฟเวอร์",
+  "prompt.approval.loadingWhole": "กำลังโหลดคำขอทั้งหมด…",
+  "prompt.approval.wholeFailed":
+    "OpenBot โหลดคำขอทั้งหมดไม่ได้ คำขออาจยาวเกินกว่าจะแสดงได้ ลองอีกครั้ง หรือปฏิเสธแล้วขอให้เอเจนต์ส่งคำขอที่สั้นลง",
+  "prompt.approval.wholeInChat": "การ์ดนี้แสดงเฉพาะส่วนต้นของคำขอ จึงมีเพียงตัวเลือกปฏิเสธ เปิดแชตของเอเจนต์เพื่อโหลดคำขอทั้งหมด",
   "prompt.approval.skill.replaceTitle": "แทนที่สกิล {skill} ด้วย v{version} ไหม",
   "prompt.approval.skill.removeTitle": "นำสกิล {skill} ออกไหม",
   "prompt.approval.skill.editsLost": "การแก้ไขของคุณใน {files} จะหายไป",

@@ -28,6 +28,7 @@ import {
 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { createSignal, For, onCleanup, onSettled, Show } from "solid-js";
+import "./computer-use.css";
 import { desktopAnalytics } from "../../analytics";
 import { computerUsePort } from "./computer-use-port";
 

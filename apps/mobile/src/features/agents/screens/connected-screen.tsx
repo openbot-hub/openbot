@@ -11,7 +11,7 @@ import { GlassView } from "expo-glass-effect";
 import { type Href, router, Stack, useIsFocused } from "expo-router";
 import { Button, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
-import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   type GestureResponderEvent,
   Pressable,
@@ -356,9 +356,21 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const workspace = useMobileWorkspaceReader();
   const chatOrder = useChatOrderPreference((state) => state.order);
   const sameListedAgents = chatOrder === "manual" ? sameAgentsApartFromMessage : sameAgentsApartFromPreview;
+  const agentRecords = useMobileWorkspaceSelector((current) => current.agentRecords);
+  const subscribeAgentTimestamps = useCallback(
+    (listener: () => void) => (chatOrder === "manual" ? () => undefined : agentRecords.subscribeUpdatedAt(listener)),
+    [chatOrder, agentRecords],
+  );
+  const updatedAtRevision = useSyncExternalStore(subscribeAgentTimestamps, () =>
+    chatOrder === "manual" ? 0 : agentRecords.updatedAtRevision(),
+  );
   const sidebarByServer = useMobileWorkspaceSelector((current) => current.sidebarByServer);
   const agents = useMobileWorkspaceSelector((current) => current.agents, sameListedAgents);
-  const activeAgents = useMobileWorkspaceSelector((current) => current.activeAgents, sameListedAgents);
+  const listedActiveAgents = useMobileWorkspaceSelector((current) => current.activeAgents, sameListedAgents);
+  const activeAgents = useMemo(() => {
+    if (chatOrder === "manual" || updatedAtRevision === 0) return listedActiveAgents;
+    return listedActiveAgents.map((agent) => agentRecords.get(agent.serverId, agent.id) ?? agent);
+  }, [chatOrder, updatedAtRevision, listedActiveAgents, agentRecords]);
   const activeServer = useMobileWorkspaceSelector((current) => current.activeServer);
   const hiddenAgents = useMobileWorkspaceSelector((current) => current.hiddenAgents, sameListedAgents);
   const markAllRead = useMobileWorkspaceSelector((current) => current.markAllRead);

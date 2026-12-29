@@ -28,6 +28,11 @@ export const messages = {
   "prompt.approval.deny": "Odrzuć",
   "prompt.approval.cut":
     "Ta karta pokazuje tylko początek żądania, więc można je tylko odrzucić. Jeśli przycisk Zezwól nie pojawi się wkrótce, zaktualizuj OpenBot na serwerze.",
+  "prompt.approval.loadingWhole": "Wczytywanie całego żądania…",
+  "prompt.approval.wholeFailed":
+    "Nie udało się wczytać całego żądania. Może być zbyt długie, aby je pokazać. Spróbuj ponownie albo odmów i poproś agenta o krótsze żądanie.",
+  "prompt.approval.wholeInChat":
+    "Ta karta pokazuje tylko początek żądania, więc można je tylko odrzucić. Otwórz czat agenta, aby wczytać całe żądanie.",
   "prompt.approval.skill.replaceTitle": "Zastąpić umiejętność {skill} wersją v{version}?",
   "prompt.approval.skill.removeTitle": "Usunąć umiejętność {skill}?",
   "prompt.approval.skill.editsLost": "Twoje zmiany w {files} zostaną utracone.",

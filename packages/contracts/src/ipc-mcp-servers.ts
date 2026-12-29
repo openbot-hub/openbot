@@ -336,6 +336,11 @@ export function decodeMcpSignInPage(value: unknown): string | null {
   return value;
 }
 
+export function decodeMcpSignInLinkReady(value: unknown): boolean {
+  if (typeof value !== "boolean") throw new Error("Invalid MCP server response.");
+  return value;
+}
+
 export function decodeMcpSignInAppState(value: unknown): McpSignInAppState {
   if (
     !isDynamicRecord(value) ||

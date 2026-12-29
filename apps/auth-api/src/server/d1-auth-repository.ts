@@ -324,6 +324,11 @@ export class D1AuthRepository {
     this.#ownerSharing = options.ownerSharing ?? "isolate";
   }
 
+  #hostListReads(): D1Database | D1DatabaseSession {
+    if (!this.#hostTruth) return this.#hosts;
+    return clientReplicaD1(this.#hostTruth) ?? replicaD1(this.#hostTruth);
+  }
+
   readonly #bindingHost = Effect.fn("D1AuthRepository.bindingHost")(function* (
     this: D1AuthRepository,
     hostId: string,
@@ -1736,19 +1741,23 @@ export class D1AuthRepository {
     ): Effect.fn.Return<MobileAuthDevice[], AuthStoreError, AuthDatabase> {
       const database = yield* AuthDatabase;
       if (hostId !== null) {
-        const reachable = yield* storeCall(() =>
-          this.#hosts
-            .prepare(
-              `SELECT 1 AS reachable FROM remote_memberships m
+        const reachable = (source: D1Database | D1DatabaseSession) =>
+          storeCall(() =>
+            source
+              .prepare(
+                `SELECT 1 AS reachable FROM remote_memberships m
              JOIN remote_hosts h ON h.host_id = m.host_id
              WHERE m.host_id = ? AND m.user_id = ? AND m.status = 'active'
                AND COALESCE(h.device_public_key, '') <> ''
              LIMIT 1`,
-            )
-            .bind(hostId, userId)
-            .first<{ reachable: number }>(),
-        );
-        if (!reachable) return [];
+              )
+              .bind(hostId, userId)
+              .first<{ reachable: number }>(),
+          );
+        const found =
+          (yield* reachable(this.#hostListReads())) ??
+          (this.#hostTruth ? yield* reachable(primaryD1(this.#hostTruth)) : null);
+        if (!found) return [];
       }
       const result = yield* storeCall(() =>
         database
@@ -1825,7 +1834,7 @@ export class D1AuthRepository {
               >(),
           ),
           storeCall(() =>
-            this.#hosts
+            this.#hostListReads()
               .prepare(
                 `SELECT auth_session_id, name, operator_host FROM hosted_servers
                   WHERE owner_user_id = ? AND auth_session_id IS NOT NULL AND desired_state != 'deleted'`,

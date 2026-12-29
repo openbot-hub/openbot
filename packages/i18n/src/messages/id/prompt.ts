@@ -28,6 +28,11 @@ export const messages = {
   "prompt.approval.deny": "Tolak",
   "prompt.approval.cut":
     "Kartu ini hanya menampilkan bagian awal permintaan sehingga Anda hanya dapat memilih Tolak. Jika opsi Izinkan tidak segera muncul, perbarui OpenBot di server.",
+  "prompt.approval.loadingWhole": "Memuat permintaan lengkap…",
+  "prompt.approval.wholeFailed":
+    "OpenBot tidak dapat memuat permintaan lengkap. Permintaan mungkin terlalu panjang untuk ditampilkan. Coba lagi, atau tolak dan minta agen membuat permintaan yang lebih pendek.",
+  "prompt.approval.wholeInChat":
+    "Kartu ini hanya menampilkan awal permintaan, jadi Anda hanya dapat menolaknya. Buka obrolan agen untuk memuat permintaan lengkap.",
   "prompt.approval.skill.replaceTitle": "Ganti keahlian {skill} dengan v{version}?",
   "prompt.approval.skill.removeTitle": "Hapus keahlian {skill}?",
   "prompt.approval.skill.editsLost": "Editan Anda di {files} akan hilang.",

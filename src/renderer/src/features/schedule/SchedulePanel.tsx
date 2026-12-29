@@ -16,6 +16,7 @@ import { serverSupportsCapability } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { createPageHeaderFrame } from "../window/page-header-frame";
 import { useWindowPage } from "../window/window-page-context";
+import "./schedule.css";
 import {
   firstScheduleRange,
   firstVisibleRange,
