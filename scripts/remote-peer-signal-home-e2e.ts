@@ -860,8 +860,17 @@ async function signalRefusalOnOpenLink() {
 
   const links = new Map<string, Link>();
   const refusals = new Map<string, SignalRefusal>();
+  const spentTickets = new Set<string>();
+  const movedSessions = new Set<string>();
+  const signalSockets = new Map<string, ServerWebSocket<{ sessionId: string }>>();
   let openingSession = "";
   let connections = 0;
+  let tickets = 0;
+  const issueTicket = (home: string) => {
+    tickets += 1;
+    const claims = encoder.encode(JSON.stringify({ jti: `ticket-${tickets}`, signal: home }));
+    return `e2e.${bytesToBase64Url(claims)}.e2e`;
+  };
   const signal = Bun.serve<{ sessionId: string }>({
     port: 0,
     hostname: "127.0.0.1",
@@ -874,11 +883,16 @@ async function signalRefusalOnOpenLink() {
       message(socket, message) {
         const frame = JSON.parse(String(message));
         const send = (value: SignalServerMessage) => socket.send(JSON.stringify(value));
-        const refusal = refusals.get(socket.data.sessionId);
+        const spent = spentTickets.has(frame.token);
+        const refusal = spent ? "authentication_required" : refusals.get(socket.data.sessionId);
+        if (frame.type === "hello") {
+          signalSockets.set(socket.data.sessionId, socket);
+          if (frame.token !== "resume-link") spentTickets.add(frame.token);
+        }
         if (frame.type === "hello" && refusal) {
           refusals.delete(socket.data.sessionId);
           send({ type: "error", version: SIGNAL_PROTOCOL_VERSION, code: refusal, message: "Refused." });
-          socket.close(refusal === "session_revoked" ? 1008 : 1013);
+          socket.close(refusal === "host_unavailable" || refusal === "host_busy" ? 1013 : 1008);
         } else if (frame.type === "hello") {
           connections += 1;
           send({
@@ -910,7 +924,9 @@ async function signalRefusalOnOpenLink() {
       {
         current: {
           async getBootstrap() {
-            return { sessionId, signalUrl: `ws://127.0.0.1:${signal.port}/${sessionId}`, ticket: "ticket-link" };
+            const home = movedSessions.has(sessionId) ? "home-b" : "home-a";
+            const signalUrl = `ws://127.0.0.1:${signal.port}/${sessionId}?home=${home}`;
+            return { sessionId, signalUrl, ticket: issueTicket(home) };
           },
           async endSession() {},
           async onConnectionUpdate(update) {
@@ -962,26 +978,32 @@ async function signalRefusalOnOpenLink() {
   };
   try {
     const working = await open("working-link");
+    const moved = await open("moved-home");
     const silent = await open("silent-link");
     const busy = await open("busy-host");
     const revoked = await open("revoked-session");
 
-    const keepsWorkingLink = async () => {
-      refusals.set("working-link", "host_unavailable");
-      const requestsBefore = working.link.requests;
-      working.peer.networkRestored();
-      const signalBack = await within(working.signalBack.promise);
-      const checkedLink = working.link.requests > requestsBefore;
-      const answer = await working.readCompatibility();
+    const keepsWorkingLink = async (name: string, entry: typeof working, renew: () => void, sessionId: string) => {
+      refusals.set(sessionId, "host_unavailable");
+      const requestsBefore = entry.link.requests;
+      renew();
+      const signalBack = await within(entry.signalBack.promise);
+      const checkedLink = entry.link.requests > requestsBefore;
+      const answer = await entry.readCompatibility();
       check(
-        "a link that answers stays open when Signal says that the host is offline, and Signal is tried again",
+        name,
         signalBack === true &&
           checkedLink &&
           answer?.ok === true &&
-          working.updates.length === 0 &&
-          working.link.connectionState === "connected",
-        { signalBack, checkedLink, answered: answer?.ok, updates: working.updates, steps: working.steps },
+          entry.updates.length === 0 &&
+          entry.link.connectionState === "connected",
+        { signalBack, checkedLink, answered: answer?.ok, updates: entry.updates, steps: entry.steps },
       );
+    };
+    const moveSignalHome = () => {
+      movedSessions.add("moved-home");
+      const goAway: SignalServerMessage = { type: "go-away", version: SIGNAL_PROTOCOL_VERSION, withinMs: 1 };
+      signalSockets.get("moved-home")?.send(JSON.stringify(goAway));
     };
     const closesSilentLink = async () => {
       refusals.set("silent-link", "host_unavailable");
@@ -1005,7 +1027,18 @@ async function signalRefusalOnOpenLink() {
       );
     };
     await Promise.all([
-      keepsWorkingLink(),
+      keepsWorkingLink(
+        "a link that answers stays open when Signal says that the host is offline, and Signal is tried again",
+        working,
+        () => working.peer.networkRestored(),
+        "working-link",
+      ),
+      keepsWorkingLink(
+        "a link that answers stays open after a Signal home move, and the next try gets a new ticket",
+        moved,
+        moveSignalHome,
+        "moved-home",
+      ),
       closesSilentLink(),
       closesRefusedLink("busy-host", busy, "host_busy"),
       closesRefusedLink("revoked-session", revoked, "session_revoked"),

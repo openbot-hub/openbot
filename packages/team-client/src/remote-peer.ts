@@ -1626,6 +1626,7 @@ export function createRemoteTeamPeer(
           return;
         }
         if (message.code === "host_unavailable" && isPeerOnline(state)) {
+          if (!state.resumeToken) state.failedOpens = FAILED_OPENS_BEFORE_NEW_TICKET;
           probePath(state, "host not on Signal");
           return;
         }
