@@ -44,6 +44,7 @@ export const messages = {
   "agentSettings.folders.inFolder": "{folder} está em {parent}, que já foi adicionada",
   "agentSettings.folders.protected":
     "Não é possível adicionar {folder}: ela contém dados do OpenBot ou arquivos de outros agentes",
+  "agentSettings.folders.wholeDrive": "{folder} é uma unidade inteira. Adicione uma pasta dentro dela",
   "agentSettings.folders.missing": "{folder} não é uma pasta neste computador",
   "agentSettings.folders.limit": {
     one: "Você pode adicionar no máximo {count} pasta",
@@ -85,8 +86,13 @@ export const messages = {
   "agentSettings.backupModels.intro":
     "Quando {model} atinge o limite de uso antes de {name} começar a escrever, {name} pergunta qual modelo você quer usar.",
   "agentSettings.backupModels.introAutomatic":
-    "Quando {model} atinge o limite de uso ou de gastos, {name} troca para o primeiro modelo disponível na ordem. {name} também troca quando {model} falha por um erro do provedor antes de {name} começar a escrever.",
+    "Quando {model} atinge o limite de uso ou de gastos, {name} troca para o primeiro modelo disponível na ordem. {name} também pode trocar quando {model} falha por um erro do provedor.",
+  "agentSettings.backupModels.introLowUsage":
+    "Quando {model} tem {percent} ou menos de um limite de uso restante, {name} começa a próxima mensagem no primeiro modelo disponível na ordem. Ele volta para {model} depois da renovação. {name} também pode trocar quando {model} falha por um erro do provedor.",
   "agentSettings.backupModels.ask": "Perguntar antes de trocar",
+  "agentSettings.backupModels.switchAt": "Trocar com",
+  "agentSettings.backupModels.switchAtLimit": "No limite",
+  "agentSettings.backupModels.switchAtPercent": "{percent} restante",
   "agentSettings.backupModels.order": "Ordem",
   "agentSettings.backupModels.listLabel": "Modelos de reserva, em ordem",
   "agentSettings.backupModels.position": "Modelo de reserva {position}",
@@ -102,6 +108,19 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "Quando um limite de uso para {name} depois de começar a trabalhar, {name} continua o mesmo trabalho no primeiro modelo disponível da ordem. Volta para {model} quando o limite termina, ou 10 minutos após um erro do provedor.",
+  "agentSettings.backupModels.copy": "Copiar para agentes com {model}",
+  "agentSettings.backupModels.copyTitle": {
+    one: "Copiar para {count} agente?",
+    many: "Copiar para {count} agentes?",
+    other: "Copiar para {count} agentes?",
+  },
+  "agentSettings.backupModels.copyDescription":
+    "Isto substitui os modelos de reserva destes agentes pela lista de {name}. O modelo próprio deles não muda.",
+  "agentSettings.backupModels.copyConfirm": "Copiar lista",
+  "agentSettings.backupModels.copyReading": "Verificando os agentes…",
+  "agentSettings.backupModels.copyNone": "Nenhum outro agente com {model} precisa desta lista.",
+  "agentSettings.backupModels.copyUnread": "Não foi possível verificar {names}.",
+  "agentSettings.backupModels.copyFailed": "Não foi possível copiar para {names}: {reason}",
   "agentSettings.groups.brain": "Cérebro",
   "agentSettings.groups.knows": "Sabe",
   "agentSettings.groups.does": "Faz",
@@ -171,7 +190,7 @@ export const messages = {
   "agentSettings.runtime.fullAccessNote":
     "O agente roda com acesso completo ao computador a partir do seu espaço de trabalho e da pasta compartilhada.",
   "agentSettings.runtime.askNote":
-    "Ele pergunta antes de usar uma ferramenta do OpenBot ou publicar um site, e quando o provedor pede aprovação.",
+    "Ele pergunta antes de ações delicadas, como publicar um site, e quando o provedor pede aprovação.",
   "agentSettings.runtime.fullNote": "Ele age sem perguntar, exceto pelas perguntas que faz a você.",
   "agentSettings.access.workspace": "Espaço de trabalho",
   "agentSettings.access.ask": "Perguntar antes",
@@ -186,15 +205,14 @@ export const messages = {
     "{provider} não pode orientar um turno em andamento. As mensagens enviadas enquanto ele trabalha esperam na fila.",
   "agentSettings.notificationLevel.title": "Me notificar",
   "agentSettings.notificationLevel.server": "Padrão do servidor ({level})",
-  "agentSettings.notificationLevel.note":
-    "Esta escolha vale só para você, em todos os seus dispositivos. Se o servidor estiver silenciado ou em “Nada”, este agente também fica em silêncio.",
+  "agentSettings.notificationLevel.note": "Esta escolha vale só para você, em todos os seus dispositivos.",
   "agentSettings.newChat.title": "Chat novo",
   "agentSettings.newChat.description":
-    "O agente começa do zero e ainda pode consultar este chat quando precisar. Sua configuração é mantida.",
+    "O agente começa do zero no chat principal e ainda pode consultar as mensagens anteriores quando precisar. As threads paralelas e sua configuração são mantidas.",
   "agentSettings.newChat.button": "Começar",
   "agentSettings.newChat.confirmTitle": "Começar um novo chat com {name}?",
   "agentSettings.newChat.confirmDescription":
-    "O agente começa do zero e ainda pode consultar este chat quando precisar. As mensagens continuam visíveis acima de um divisor. As instruções, o modelo, as ferramentas, as memórias, o espaço de trabalho e o navegador não mudam.",
+    "O agente começa do zero no chat principal e ainda pode consultar as mensagens anteriores quando precisar. As mensagens continuam visíveis acima de um divisor. As threads paralelas, as instruções, o modelo, as ferramentas, as memórias, o espaço de trabalho e o navegador não mudam.",
   "agentSettings.newChat.confirm": "Começar novo chat",
   "agentSettings.newChat.failed": "Falha ao começar um novo chat.",
   "agentSettings.newChat.busy":
@@ -205,7 +223,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "Excluir",
   "agentSettings.deleteHistory.confirmTitle": "Excluir o histórico do chat com {name}?",
   "agentSettings.deleteHistory.confirmDescription":
-    "Todas as mensagens e arquivos deste chat são excluídos do OpenBot e o agente os esquece. Não é possível desfazer. Threads paralelas, instruções, modelo, ferramentas, memórias, espaço de trabalho e navegador não mudam.",
+    "Todas as mensagens e arquivos deste chat são excluídos do OpenBot e o agente os esquece. Não é possível desfazer. Threads paralelas, instruções, modelo, ferramentas, memórias, espaço de trabalho e navegador não mudam. O OpenBot também exclui o histórico guardado pelo provedor de CLI. Parte dele pode ficar: o Codex só arquiva os chats dele, alguns provedores não podem excluir o deles, e um servidor com uma versão mais antiga mantém o histórico.",
   "agentSettings.deleteHistory.confirm": "Excluir histórico",
   "agentSettings.deleteHistory.failed": "Não foi possível excluir o histórico.",
   "agentSettings.deleteAgent.title": "Excluir agente",
@@ -222,7 +240,7 @@ export const messages = {
   "agentSettings.fullAccess.askConfirm": "Usar Perguntar antes",
   "agentSettings.links.usage": "Consumo",
   "agentSettings.links.apps": "Apps",
-  "agentSettings.links.appsScope": "Todos os agentes",
+  "agentSettings.links.appsCount": { one: "{used} de {count} app", other: "{used} de {count} apps" },
   "agentSettings.links.memories": "Memórias",
   "agentSettings.links.memoriesCount": {
     one: "{count} guardada",
@@ -249,8 +267,10 @@ export const messages = {
   "agentSettings.checkIn.failed": "Não foi possível alterar a verificação. Tente novamente.",
   "agentSettings.runtime.workspaceNote":
     "Somente o espaço de trabalho limita as gravações ao espaço de trabalho deste agente, à pasta compartilhada e às pastas temporárias. A leitura e a rede continuam disponíveis.",
+  "agentSettings.runtime.workspaceNoteClaude":
+    "Somente o espaço de trabalho limita a gravação ao espaço de trabalho deste agente, à pasta compartilhada e às pastas temporárias. A leitura continua disponível, mas os comandos não podem se conectar diretamente a outros computadores, por exemplo com ssh ou a um banco de dados. Para essas conexões, escolha Acesso completo.",
   "agentSettings.runtime.workspaceEnforcedCommand":
-    "Um comando que precise gravar fora desses locais pede sua aprovação.",
+    "Um comando que precise gravar fora desses locais, ou usar a GPU em um Mac, pede sua aprovação. Se você aprovar, só esse comando roda fora da sandbox.",
   "agentSettings.runtime.workspaceEnforcedClaude":
     "A edição de um arquivo fora desses locais pede sua aprovação. Um comando não pode gravar fora desses locais.",
   "agentSettings.runtime.workspaceUnlimited":
@@ -262,7 +282,11 @@ export const messages = {
     "Permitir que scripts no computador anfitrião enviem mensagens, executem rotinas, respondam perguntas e aceitem ou recusem aprovações",
   "agentSettings.agentNewChat.title": "O agente inicia novos chats",
   "agentSettings.agentNewChat.description":
-    "Permite que o agente inicie um novo chat quando o chat dele ficar longo. Ele salva notas antes.",
+    "Permite que o agente inicie um novo chat quando o chat dele ficar longo. Ele salva notas antes. Outros agentes também podem iniciar um para ele.",
+  "agentSettings.autoContinue.title": "Continuar trabalho inacabado",
+  "agentSettings.autoContinue.description":
+    "Depois de uma resposta, o OpenBot verifica se o pedido foi concluído e pode iniciar o agente de novo. Quando desativado, o agente para após a resposta.",
+  "agentSettings.compactionSize.provider": "Igual ao provedor",
   "agentSettings.quickAcknowledgement.title": "Mostrar o plano antes de tarefas longas",
   "agentSettings.quickAcknowledgement.description": "Antes de uma tarefa longa, o agente mostra o plano.",
   "agentSettings.emailSendWithoutAsking.title": "Enviar e-mails sem perguntar",

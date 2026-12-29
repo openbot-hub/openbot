@@ -38,6 +38,7 @@ import {
   AGENT_WAIT_STATE,
   agentListStateLabel,
 } from "@/features/agents/components/agent-wait-badge";
+import { AgentWorkingBadge } from "@/features/agents/components/agent-working-badge";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { CHAT_ROW_AVATAR_SIZE, ChatRowHeading, ChatRowTime } from "@/features/agents/components/chat-row";
 import { FeltCount, FeltSurface } from "@/features/agents/components/felt-surface";
@@ -54,6 +55,7 @@ import {
   useAgentListUnreadThreadCount,
 } from "@/features/workspace/components/use-agent-activity";
 import { useAgentRecord } from "@/features/workspace/components/use-agent-record";
+import { useThreadWaits } from "@/features/workspace/components/use-live-workspace";
 import {
   type MobileAgent,
   useMobileWorkspaceActions,
@@ -63,6 +65,7 @@ import { agentActivityMood, type MobileAgentActivity } from "@/features/workspac
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
 import { refreshThreadUnread } from "@/features/workspace/model/task-cache";
+import { questionPromptMessageId, questionWaitOf } from "@/features/workspace/model/thread-waits";
 import type { MenuAction } from "@/shared/components/menu-view";
 import { formatUpdatedAt } from "@/shared/lib/format-updated-at";
 import { haptics } from "@/shared/lib/haptics";
@@ -169,11 +172,26 @@ const archivable = (entry: QueueEntry) => entry.item.taskId !== null && entry.ki
 const readable = (entry: QueueEntry) =>
   entry.item.taskId !== null && entry.item.messageId !== null && (entry.kind === "failed" || entry.kind === "reply");
 
-function entryHref(serverId: string, entry: QueueEntry, chatHref: Href): Href {
+function entryHref(serverId: string, entry: QueueEntry, chatHref: Href, cardMessageId: string | null): Href {
   const { taskId, agentId } = entry.item;
-  if (!taskId) return chatHref;
-  const thread: Href = { pathname: "/task/[taskId]", params: { serverId, agentId, taskId } };
-  return thread;
+  const messageId = cardMessageId ?? undefined;
+  if (taskId) {
+    const thread: Href = { pathname: "/task/[taskId]", params: { serverId, agentId, taskId, messageId } };
+    return thread;
+  }
+  if (!messageId) return chatHref;
+  const card: Href = { pathname: "/chat/[agentId]", params: { serverId, agentId, messageId } };
+  return card;
+}
+
+function useWaitingCardMessageId(serverId: string, { item, kind }: QueueEntry, offline: boolean): string | null {
+  const waits = useThreadWaits(serverId);
+  const wait = kind === "question" && !offline ? questionWaitOf(waits, item.id) : undefined;
+  const channel = useWaitingChannel(
+    wait && { turnId: wait.turnId, threadId: wait.threadId, phase: "waiting", detail: null },
+    serverId,
+  );
+  return wait && !channel ? questionPromptMessageId(wait.turnId, wait.requestId) : null;
 }
 
 function showInThreads(serverId: string, entry: QueueEntry) {
@@ -182,6 +200,11 @@ function showInThreads(serverId: string, entry: QueueEntry) {
 
 function withoutItem(snapshot: AttentionQueueSnapshot | undefined, id: string) {
   return snapshot ? { items: snapshot.items.filter((item) => item.id !== id) } : snapshot;
+}
+
+function withItem(snapshot: AttentionQueueSnapshot | undefined, item: AttentionQueueItem, index: number) {
+  if (!snapshot || snapshot.items.some((stored) => stored.id === item.id)) return snapshot;
+  return { items: [...snapshot.items.slice(0, index), item, ...snapshot.items.slice(index)] };
 }
 
 export function splitAttentionQueue(entries: readonly QueueEntry[]): {
@@ -209,7 +232,8 @@ function useQueueMarkRead(serverId: string): ((entry: QueueEntry) => void) | nul
       const { taskId, agentId, messageId, id } = entry.item;
       if (!taskId || !messageId) return;
       void haptics.selection();
-      const before = queryClient.getQueryData<AttentionQueueSnapshot>(queryKey);
+      const before = queryClient.getQueryData<AttentionQueueSnapshot>(queryKey)?.items ?? [];
+      const index = before.findIndex((item) => item.id === id);
       queryClient.setQueryData<AttentionQueueSnapshot>(queryKey, (stored) => withoutItem(stored, id));
       markAgentThreadRead({ agentId, taskId, throughMessageId: messageId }, serverId)
         .then((state) => {
@@ -218,8 +242,10 @@ function useQueueMarkRead(serverId: string): ((entry: QueueEntry) => void) | nul
           return queryClient.invalidateQueries({ queryKey: queryKeys.agentThreadReads(queryScope, serverId, agentId) });
         })
         .catch(() => {
-          if (before) queryClient.setQueryData(queryKey, before);
+          if (index >= 0)
+            queryClient.setQueryData<AttentionQueueSnapshot>(queryKey, (stored) => withItem(stored, entry.item, index));
           void haptics.notification("error");
+          void queryClient.invalidateQueries({ queryKey, exact: true });
         });
     },
     [markAgentThreadRead, applyThreadRead, queryClient, queryKey, queryScope, serverId],
@@ -286,14 +312,12 @@ export function AttentionQueueSection({
       busy.current = true;
       void haptics.impact("light");
       setPendingId(id);
-      const before = queryClient.getQueryData<AttentionQueueSnapshot>(queryKey);
       controlAgentTask("close", { agentId, taskId }, serverId)
         .then(() => {
           queryClient.setQueryData<AttentionQueueSnapshot>(queryKey, (stored) => withoutItem(stored, id));
           setArchived(entry);
         })
         .catch((cause: unknown) => {
-          if (before) queryClient.setQueryData(queryKey, before);
           const text = currentText();
           const title = text.t("mobile.server.threads.error.close");
           showFailureAlert(cause, "team", title, text.errorMessage(cause, title));
@@ -630,6 +654,7 @@ function GroupHeader({
   const unreadCount = useAgentListUnreadCount(agent.id) + useAgentListUnreadThreadCount(agent.id);
   const [menuKey, setMenuKey] = useState(0);
   const first = entries[0];
+  const mood = groupMood(entries, agentActivityMood(activity));
   const preview = markdownPreviewText(agent.preview);
   const openLabel = agent.title.trim()
     ? t("mobile.agent.list.openWithTitle", { name: agent.name, title: agent.title.trim() })
@@ -661,10 +686,12 @@ function GroupHeader({
               avatarUrl={agent.avatarUrl}
               size={CHAT_ROW_AVATAR_SIZE}
               animateIdle={false}
-              rings
-              activityMood={groupMood(entries, agentActivityMood(activity))}
+              thinkingDots={false}
+              activityMood={mood}
             />
-            {unreadCount > 0 ? (
+            {mood === "working" ? (
+              <AgentWorkingBadge avatarSize={CHAT_ROW_AVATAR_SIZE} ringColor={background} />
+            ) : unreadCount > 0 ? (
               <AgentUnreadBadge count={unreadCount} avatarSize={CHAT_ROW_AVATAR_SIZE} ringColor={background} />
             ) : first ? (
               <KindBadge kind={first.kind} />
@@ -718,10 +745,12 @@ function ItemBlock({
   const { t } = useText();
   const { serverId, offline } = actions;
   const { item, kind } = entry;
-  const href = entryHref(serverId, entry, chatHref);
+  const cardMessageId = useWaitingCardMessageId(serverId, entry, offline);
+  const href = entryHref(serverId, entry, chatHref, cardMessageId);
   const pending = actions.pendingId === item.id;
   const [menuKey, setMenuKey] = useState(0);
   const title = item.title || t(KIND_STATE[kind]);
+  const shownTime = item.askedAt ?? item.updatedAt;
   const canArchive = archivable(entry) && !offline;
   const canMarkReadNow = actions.markRead !== null && readable(entry) && !offline;
   const onMenu = (id: string) => {
@@ -754,7 +783,7 @@ function ItemBlock({
             >
               {title}
             </Typography.Paragraph>
-            {item.updatedAt ? <ChatRowTime label={formatUpdatedAt(item.updatedAt)} /> : null}
+            {shownTime ? <ChatRowTime label={formatUpdatedAt(shownTime)} /> : null}
           </View>
           {item.summary ? (
             <Typography.Paragraph

@@ -29,6 +29,8 @@ export const messages = {
   "browser.panel.label": "Navegador",
   "browser.empty.title": "Abrir una página",
   "browser.empty.description": "El agente puede navegar aquí mientras trabaja.",
+  "browser.pageStopped.title": "La página se detuvo",
+  "browser.pageStopped.description": "Recarga la página para continuar.",
   "browser.address.label": "Dirección del navegador",
   "browser.address.placeholder": "Busca en Google o introduce una URL",
   "browser.tabs.label": "Pestañas del navegador",
@@ -63,6 +65,9 @@ export const messages = {
   "browser.window.openFailed": "OpenBot no pudo abrir la ventana del navegador.",
   "browser.popupBlocked.title": "Ventana emergente bloqueada",
   "browser.popupBlocked.dismiss": "Descartar mensaje de ventana emergente",
+  "browser.appLink.title": "No se abrió la app",
+  "browser.appLink.description":
+    "Esta página intentó abrir una app, pero el navegador de OpenBot no puede abrir apps. Si la página permite seguir en el navegador, usa esa opción. Si no, empieza de nuevo en un dispositivo que tenga la app.",
   "browser.liveView.label": "Vista en directo de la página en el servidor",
   "browser.liveView.connecting": "Conectando con la página en el servidor…",
   "browser.liveView.failed": "No se pudo mostrar esta página en directo.",
@@ -75,6 +80,10 @@ export const messages = {
   "browser.liveView.dialog.page": "Esta página dice",
   "browser.liveView.dialog.waiting": "La página espera tu respuesta.",
   "browser.liveView.dialog.ok": "Aceptar",
+  "browser.liveView.files.site": "Subir a {site}",
+  "browser.liveView.files.page": "Subir a esta página",
+  "browser.liveView.files.choose": "Elegir de este ordenador…",
+  "browser.liveView.files.failed": "No se pudieron añadir los archivos a esta página. Inténtalo de nuevo.",
   "browser.previews.label": "Vistas previas del navegador",
   "browser.previews.resize": "Cambiar tamaño del panel derecho",
   "browser.previews.empty": "No hay pestañas del navegador",
@@ -93,6 +102,7 @@ export const messages = {
   "browser.secret.submitOnce": "Enviar una vez a {origin}",
   "browser.secret.notAddedToChat": "Este valor no se añade al chat.",
   "browser.secret.codeLength": "Código de {digits} dígitos",
+  "browser.secret.codeCharacters": "Código de {digits} caracteres",
   "browser.secret.password": "Contraseña",
   "browser.secret.signInPage": "Página de inicio de sesión",
   "browser.secret.openSignInPage": "Abrir página de inicio de sesión en el navegador",
@@ -157,6 +167,12 @@ export const messages = {
   "browser.dock.held.sending": "Espera a que se envíe el último mensaje. Luego vuelve a enviar.",
   "browser.tab.newRight": "Nueva pestaña a la derecha",
   "browser.tab.duplicate": "Duplicar",
+  "browser.siteData.action": "Borrar datos del sitio",
+  "browser.siteData.title": "¿Borrar los datos de {site}?",
+  "browser.siteData.description":
+    "Esto cierra la sesión en {site} y elimina sus cookies y datos guardados en este perfil del navegador. Los demás sitios mantienen la sesión. Las páginas abiertas de {site} se vuelven a cargar.",
+  "browser.siteData.confirm": "Borrar datos",
+  "browser.siteData.failed": "OpenBot no pudo borrar los datos del sitio.",
   "browser.tab.moveLeft": "Mover a la izquierda",
   "browser.tab.moveRight": "Mover a la derecha",
   "browser.tab.close": "Cerrar pestaña",
@@ -186,6 +202,7 @@ export const messages = {
   "browser.signIn.windowClosed":
     "La ventana de inicio de sesión está cerrada. Selecciona Listo para enviar el inicio de sesión o abre la ventana de nuevo.",
   "browser.signIn.reopen": "Abrir la ventana de inicio de sesión",
+  "browser.signIn.restart": "Empezar de nuevo",
   "browser.signIn.sending": "Enviando a {server}…",
   "browser.signIn.sent": "Inicio de sesión de {site} enviado a {server}",
   "browser.signIn.notFound":
@@ -193,6 +210,8 @@ export const messages = {
   "browser.signIn.failed": "OpenBot no pudo enviar el inicio de sesión.",
   "browser.httpSignIn.title": "Iniciar sesión en {site}",
   "browser.httpSignIn.description": "Este sitio pide su propio nombre de usuario y contraseña.",
+  "browser.httpSignIn.notSecure":
+    "Este sitio pide su propio nombre de usuario y contraseña por una conexión que no es segura. Inicia sesión solo en un dispositivo de tu propia red.",
   "browser.httpSignIn.refused": "El sitio no aceptó este nombre de usuario o esta contraseña.",
   "browser.httpSignIn.username": "Nombre de usuario",
   "browser.httpSignIn.password": "Contraseña",
@@ -269,7 +288,12 @@ export const messages = {
   "browser.location.block": "Bloquear",
   "browser.location.allow": "Permitir",
   "browser.location.allowAlways": "Permitir siempre",
-  "browser.location.unavailable": "No se pudo obtener la ubicación de este dispositivo.",
+  "browser.location.retry":
+    "No se pudo obtener la ubicación de este dispositivo. Haz clic en Permitir para volver a intentarlo, o en Bloquear.",
+  "browser.location.denied":
+    "Este dispositivo no compartió su ubicación. Activa la ubicación para OpenBot en los ajustes de este dispositivo o del navegador y vuelve a hacer clic en Permitir. Para detener la solicitud, haz clic en Bloquear.",
+  "browser.location.deniedMac":
+    "Este Mac no compartió su ubicación. Abre Ajustes del Sistema > Privacidad y seguridad > Localización, activa la localización y OpenBot, y vuelve a hacer clic en Permitir. Para detener la solicitud, haz clic en Bloquear.",
   "browser.location.answerFailed": "No se pudo responder a la solicitud de ubicación.",
   "browser.elementNotes.pick": "Comentar elementos",
   "browser.elementNotes.list": "Notas sobre elementos de la página",

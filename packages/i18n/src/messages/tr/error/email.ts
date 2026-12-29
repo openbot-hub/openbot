@@ -6,16 +6,36 @@ export const messages = {
     "Bu sunucu e-postayı desteklemiyor. OpenBot'u, sunucuyu çalıştıran bilgisayarda güncelleyin.",
   "error.email.tooLargeToSend": "Bu e-posta, bu istemciye gönderilemeyecek kadar büyük.",
   "error.email.auth": "Posta sunucusu bu kullanıcı adını ve şifreyi kabul etmiyor.",
+  "error.email.imapOff":
+    "Bu posta kutusu için IMAP kapalı, bu yüzden OpenBot onu okuyamıyor. E-posta sağlayıcınızın ayarlarında IMAP'i açın veya e-posta planınızın IMAP'i içerdiğini kontrol edin.",
   "error.email.appPassword":
     "Bu sağlayıcı normal şifrenizi değil, bir uygulama şifresi istiyor. Hesap ayarlarınızda bir uygulama şifresi oluşturun ve burada kullanın.",
+  "error.email.appPasswordRefused":
+    "Sağlayıcı kullanıcı adını veya uygulama şifresini kabul etmedi. İkisini de kontrol edin: normal şifre çalışmaz ve Sunucu ayarları altındaki kullanıcı adı e-posta adresinizden farklı olabilir.",
   "error.email.oauthOnly":
     "Bu sağlayıcı şifre değil, yalnızca kendi oturum açma yöntemini kabul ediyor. OpenBot henüz ona bağlanamıyor.",
+  "error.email.signInAgain":
+    "Microsoft bu posta kutusunun oturumunu sonlandırdı. E-posta sayfasında yeniden oturum açın.",
+  "error.email.microsoftRefused":
+    "Microsoft bu posta kutusunu açmadı. Bu adresin Microsoft hesabını seçin ve Outlook ayarlarında IMAP'nin açık olduğunu kontrol edin. İş veya okul hesabı için yöneticinizden IMAP'yi açmasını isteyin.",
+  "error.email.microsoftDeclined":
+    "Microsoft oturum açma işlemi tamamlanmadı. İş veya okul hesabı için önce bir yöneticinin OpenBot'u onaylaması gerekebilir.",
   "error.email.network":
     "OpenBot posta sunucusuna bağlanamıyor. Sunucu adını, bağlantı noktasını ve internet bağlantısını kontrol edin.",
   "error.email.tls":
     "Posta sunucusu geçerli bir güvenli bağlantı sağlamadı. Sunucu adını ve güvenlik ayarını kontrol edin.",
   "error.email.timeout": "Posta sunucusu zamanında yanıt vermedi. Tekrar deneyin.",
   "error.email.server": "Posta sunucusu isteği reddetti. Daha sonra tekrar deneyin.",
+  "error.email.senderRefused":
+    "Posta sunucusu bu posta kutusunun bu adresten göndermesine izin vermiyor. Başka bir Gönderen adresi seçin.",
+  "error.email.recipientRefused":
+    "Posta sunucusu bir alıcıyı reddetti. Alıcı, Bilgi ve Gizli adreslerini kontrol edin.",
+  "error.email.messageRefused":
+    "Posta sunucusu bu e-postayı reddetti ve göndermedi. E-postayı değiştirin veya nedenini posta sağlayıcınıza sorun.",
+  "error.email.busy":
+    "Posta sunucusu bu e-postayı şu anda alamıyor, bu yüzden gönderilmedi. Daha sonra tekrar deneyin.",
+  "error.email.maybeSent":
+    "Posta sunucusu bu e-postayı onaylamadı, bu yüzden zaten gönderilmiş olabilir. Tekrar göndermeden önce bir alıcıya sorun.",
   "error.email.keywords": "Bu posta sunucusu iletilerde etiket tutamıyor.",
   "error.email.duplicate": "Bu zaten var.",
   "error.email.limit":

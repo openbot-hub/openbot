@@ -24,6 +24,10 @@ export const messages = {
   "startup.newerDataLoopTitle": "最新版本的 OpenBot 未能開啟",
   "startup.newerDataLoopBody":
     "較新版本的 OpenBot 儲存了你的資料，此版本（{version}）無法開啟這些資料。OpenBot {loopVersion} 連續多次在開啟前停止，因此不會再次安裝它。\n\n請在有比 {loopVersion} 更新的版本時安裝它。如需幫助，請開啟指南。\n\n你的本機資料未被重置或覆蓋。",
+  "startup.missingDataTitle": "OpenBot 找不到你的智慧體和聊天",
+  "startup.missingDataBody":
+    "此電腦上有之前使用 OpenBot 時留下的智慧體資料夾，但 OpenBot 資料檔案缺失。如果繼續，OpenBot 啟動後將沒有智慧體和聊天。智慧體資料夾會保留。\n\n如果你有備份，請先退出 OpenBot 並恢復 OpenBot 資料資料夾。",
+  "startup.missingDataStart": "空白啟動",
   "startup.newerDataReleases": "檢視版本",
   "startup.windowBlockedTitle": "OpenBot 無法開啟視窗",
   "startup.windowBlockedBody":

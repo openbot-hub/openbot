@@ -8,6 +8,7 @@ export const SETTING_LINK_SCOPES = {
   "general.agent-steps": "app",
   "general.compact-message-actions": "app",
   "general.external-links": "app",
+  "general.analytics": "app",
   "appearance.theme": "app",
   "appearance.language": "app",
   "appearance.interface-size": "app",
@@ -23,8 +24,10 @@ export const SETTING_LINK_SCOPES = {
   "notifications.preview": "app",
   "notifications.task-sound": "app",
   "notifications.action-sounds": "app",
+  "keyboard.ask-screen": "app",
   "voice.dictation": "app",
   "voice.dictation-language": "app",
+  "voice.preferred-languages": "app",
   "voice.read-replies": "app",
   "voice.speech-voice": "app",
   "voice.speech-speed": "app",
@@ -61,11 +64,12 @@ export const SETTING_LINK_SCOPES = {
   "agent.new-chat": "agent",
   "agent.starts-new-chats": "agent",
   "agent.plan-card": "agent",
+  "agent.auto-continue": "agent",
+  "agent.compaction-size": "agent",
   "agent.builtin-memory": "agent",
 } as const satisfies Record<string, "app" | "agent">;
 
 export type SettingLinkId = keyof typeof SETTING_LINK_SCOPES;
-export type SettingLinkScope = (typeof SETTING_LINK_SCOPES)[SettingLinkId];
 
 export const SETTING_LINK_IDS: readonly SettingLinkId[] = Object.keys(SETTING_LINK_SCOPES).filter(isSettingLinkId);
 
