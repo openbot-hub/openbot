@@ -1,7 +1,7 @@
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { randomUUID, type UUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve as resolvePath, sep } from "node:path";
@@ -131,6 +131,7 @@ import {
   type UnfinishedBackgroundWork,
 } from "./agent-client";
 import { agentScopeLowMemoryStopText, withLowMemoryExit } from "./agent-process-scope";
+import { writeFileAtomically } from "./atomic-json-file";
 import { OPENBOT_BROWSER_NAMESPACE } from "./browser-tools";
 import { CHANNEL_TOOL_DEFINITIONS } from "./channel-tools";
 import { claudeContextCategories } from "./claude-context-categories";
@@ -664,8 +665,8 @@ interface ThreadRuntime {
   nextModel: { model: string; effort: string } | null;
   modelUnconfirmed: boolean;
   streamMessage: { id: string | null; sendsUpdates: boolean; thinkingBlocks: Map<number, string> };
-  mcpConfigFile: string | null;
-  settingsFile: string | null;
+  mcpConfigFile: ClaudeQueryFile | null;
+  settingsFile: ClaudeQueryFile | null;
   closeMcpRelays: Effect.Effect<void>;
   stderr: ClaudeStderrTail;
   refusedTurn: { turnId: string; promptUuid: string } | null;
@@ -2333,7 +2334,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const settingsFile =
       Object.keys(signInSettings).length > 0 && stateDirectory
         ? yield* Effect.acquireRelease(
-            writeClaudeFlagSettings(stateDirectory, "probe", signInSettings).pipe(
+            writeClaudeFlagSettings(stateDirectory, `probe-${randomUUID()}`, signInSettings).pipe(
               Effect.catch((error) =>
                 Effect.sync(() => {
                   queryLogger.warn("Claude checks its models and usage without the sign-in settings.", {
@@ -2351,7 +2352,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       pathToClaudeCodeExecutable: this.#sdkLaunch.executable,
       ...this.#probeProcessSpawner(stderr),
       settingSources: userSetup ? ["user", "project", "local"] : [],
-      ...(settingsFile ? { settings: settingsFile } : {}),
+      ...(settingsFile ? { settings: settingsFile.path } : {}),
       mcpServers: {},
       strictMcpConfig: true,
       persistSession: false,
@@ -3193,7 +3194,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       : {};
     const extraArgs: Record<string, string | null> = {
       ...(claudeTakesPromptSnapshotFlag(this.#cli.version) ? { "system-prompt-snapshot": "off" } : {}),
-      ...(mcpConfigFile ? { "mcp-config": mcpConfigFile } : {}),
+      ...(mcpConfigFile ? { "mcp-config": mcpConfigFile.path } : {}),
     };
     const stderr = new ClaudeStderrTail(this.#sdkLaunch.throughWrapper);
     const modelSdkValues = this.#modelSdkValues;
@@ -3235,7 +3236,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       canUseTool,
       onElicitation,
       ...(settingsFile
-        ? { settings: settingsFile }
+        ? { settings: settingsFile.path }
         : Object.keys(flagSettings).length > 0
           ? { settings: flagSettings }
           : {}),
@@ -6403,11 +6404,10 @@ const writeClaudeMcpConfig = Effect.fn("ClaudeAgentClient.writeMcpConfig")(funct
   threadId: string,
   servers: Record<string, ClaudeMcpServer>,
 ) {
-  const directory = join(stateDirectory, "claude-mcp");
-  const file = join(directory, `${threadId}-${randomUUID()}.json`);
-  yield* providerCall(() => mkdir(directory, { recursive: true, mode: 0o700 }));
-  yield* providerCall(() => writeFile(file, JSON.stringify({ mcpServers: servers }), { mode: 0o600 }));
-  return file;
+  return yield* writeClaudeQueryFile(
+    join(stateDirectory, "claude-mcp", `${threadId}.json`),
+    JSON.stringify({ mcpServers: servers }),
+  );
 });
 
 const relayClaudeStdioMcpServers = Effect.fn("ClaudeAgentClient.relayStdioMcpServers")(function* (
@@ -6508,17 +6508,14 @@ function closeClaudeMcpRelays(relays: ClaudeMcpRelay[]): Effect.Effect<void> {
 
 const writeClaudeFlagSettings = Effect.fn("ClaudeAgentClient.writeFlagSettings")(function* (
   stateDirectory: string,
-  threadId: string,
+  name: string,
   settings: Settings,
   hooks: DynamicRecord | null = null,
 ) {
-  const directory = join(stateDirectory, "claude-settings");
-  const file = join(directory, `${threadId}-${randomUUID()}.json`);
-  yield* providerCall(() => mkdir(directory, { recursive: true, mode: 0o700 }));
-  yield* providerCall(() =>
-    writeFile(file, JSON.stringify(hooks ? { ...settings, hooks } : settings), { mode: 0o600 }),
+  return yield* writeClaudeQueryFile(
+    join(stateDirectory, "claude-settings", `${name}.json`),
+    JSON.stringify(hooks ? { ...settings, hooks } : settings),
   );
-  return file;
 });
 
 const CLAUDE_ALWAYS_LOADED_OPENBOT_TOOLS: ReadonlySet<string> = new Set([
@@ -6652,8 +6649,27 @@ const clearClaudeNeedsAuthMarks = Effect.fn("ClaudeAgentClient.clearNeedsAuthMar
   (effect) => Effect.ignore(effect),
 );
 
-function removeClaudeQueryFile(file: string | null): Effect.Effect<void> {
-  return file ? providerCall(() => rm(file, { force: true })).pipe(Effect.ignore) : Effect.void;
+interface ClaudeQueryFile {
+  readonly path: string;
+}
+
+const lastClaudeQueryFiles = new Map<string, ClaudeQueryFile>();
+
+const writeClaudeQueryFile = Effect.fn("ClaudeAgentClient.writeQueryFile")(function* (path: string, content: string) {
+  const file: ClaudeQueryFile = { path };
+  lastClaudeQueryFiles.set(path, file);
+  yield* writeFileAtomically(path, content, { createDirectory: true }).pipe(
+    Effect.onError(() => removeClaudeQueryFile(file)),
+  );
+  return file;
+});
+
+function removeClaudeQueryFile(file: ClaudeQueryFile | null): Effect.Effect<void> {
+  return providerSync(() => {
+    if (!file || lastClaudeQueryFiles.get(file.path) !== file) return;
+    lastClaudeQueryFiles.delete(file.path);
+    rmSync(file.path, { force: true });
+  }).pipe(Effect.ignore);
 }
 
 const CLAUDE_SIDELOAD_FLAGS_REFUSED = /managed settings \(disableSideloadFlags\)/;
