@@ -1,5 +1,6 @@
 import type { AgentTaskQueuedMessage } from "@openbot/contracts/ipc";
 import { Typography } from "heroui-native";
+import { useRef } from "react";
 import { Pressable, View } from "react-native";
 import { ExpandChevron, useActivityColors } from "@/features/chat/components/chat-activity-line";
 import { ChatFoldPanel, useChatFold } from "@/features/chat/components/chat-fold";
@@ -11,11 +12,16 @@ import { Clock } from "@/shared/ui/icons";
 
 type QueuedMessages = readonly AgentTaskQueuedMessage[];
 
-export function ThreadQueuedMessages({ messages }: { messages: QueuedMessages }) {
+interface FoldScroll {
+  onOpen: () => void;
+  beforeClose: (listHeight: number) => Promise<void>;
+}
+
+export function ThreadQueuedMessages({ messages, ...scroll }: { messages: QueuedMessages } & FoldScroll) {
   const { t } = useText();
   const [first, second] = messages;
   if (!first) return null;
-  if (second) return <FoldedMessages messages={messages} foldKey={`queued:${first.deliveryId}`} />;
+  if (second) return <FoldedMessages messages={messages} foldKey={`queued:${first.deliveryId}`} {...scroll} />;
   return (
     <View className="gap-2">
       <Typography.Paragraph type="body-xs" weight="semibold" className="px-1 text-text-secondary">
@@ -26,10 +32,23 @@ export function ThreadQueuedMessages({ messages }: { messages: QueuedMessages })
   );
 }
 
-function FoldedMessages({ messages, foldKey }: { messages: QueuedMessages; foldKey: string }) {
+function FoldedMessages({
+  messages,
+  foldKey,
+  onOpen,
+  beforeClose,
+}: { messages: QueuedMessages; foldKey: string } & FoldScroll) {
   const { t } = useText();
   const colors = useActivityColors();
-  const { open, toggle } = useChatFold(foldKey, false);
+  const { open, toggle } = useChatFold(foldKey, false, (opens) => {
+    if (opens) onOpen();
+  });
+  const listHeight = useRef(0);
+  const press = async () => {
+    void haptics.selection();
+    if (open) await beforeClose(listHeight.current);
+    toggle();
+  };
   const label = t("mobile.server.threads.queuedCount", { count: messages.length });
   const preview = newestMessage(messages).text.trim();
   return (
@@ -40,10 +59,7 @@ function FoldedMessages({ messages, foldKey }: { messages: QueuedMessages; foldK
         accessibilityState={{ expanded: open }}
         className="min-h-11 flex-row items-center gap-2 rounded-[22px] bg-control/40 px-4 py-2"
         style={({ pressed }) => ({ borderCurve: "continuous", opacity: pressed ? 0.55 : 1 })}
-        onPress={() => {
-          void haptics.selection();
-          toggle();
-        }}
+        onPress={() => void press()}
       >
         <Clock size={16} color={colors.muted} />
         <Typography.Paragraph type="body-xs" weight="semibold" className="shrink text-text-secondary">
@@ -63,12 +79,19 @@ function FoldedMessages({ messages, foldKey }: { messages: QueuedMessages; foldK
         </View>
         <ExpandChevron open={open} />
       </Pressable>
-      <ChatFoldPanel open={open} className="gap-2 pt-2">
-        {messages.map((message, index) => (
-          <DisclosureItem key={message.deliveryId} index={index}>
-            <QueuedMessageBubble text={message.text} />
-          </DisclosureItem>
-        ))}
+      <ChatFoldPanel open={open}>
+        <View
+          className="gap-2 pt-2"
+          onLayout={(event) => {
+            listHeight.current = event.nativeEvent.layout.height;
+          }}
+        >
+          {messages.map((message, index) => (
+            <DisclosureItem key={message.deliveryId} index={index}>
+              <QueuedMessageBubble text={message.text} />
+            </DisclosureItem>
+          ))}
+        </View>
       </ChatFoldPanel>
     </View>
   );

@@ -42,6 +42,8 @@ const ARRIVAL_MEASURE_FRAMES = 30;
 const ARRIVAL_SETTLED_FRAMES = 2;
 const ARRIVAL_SCROLL_MS = 450;
 const ARRIVAL_REST_MS = 100;
+const FOLD_SCROLL_MS = 450;
+const FOLD_PREVIEW_HEIGHT = 120;
 const ARRIVAL_GLIDES = 1;
 const FOCUS_SETTLED_MS = 300;
 const FIRST_COMPOSER_HEIGHT = 98;
@@ -567,6 +569,27 @@ export function useChatMotion(
     setPinnedToLatest(true);
     scrollToLatest();
   }, [scrollToLatest]);
+  const showUnfolding = useCallback(() => {
+    const roomBelow = scrollOffset.get() + header + visibleRoom() - measurements.current.content;
+    if (roomBelow < FOLD_PREVIEW_HEIGHT) pinToLatest();
+  }, [header, pinToLatest, scrollOffset, visibleRoom]);
+  const settleBeforeFold = useCallback(
+    async (foldHeight: number) => {
+      holdPosition();
+      const list = listRef.current;
+      if (!list) return;
+      const state = list.getState();
+      const { lastUserId: tailId } = current.current;
+      const tailTop = tailId === null ? undefined : state.positionByKey(tailId);
+      const tailAtTop = tailTop === undefined ? 0 : tailTop + state.startOffset - header;
+      const endAtBottom = measurements.current.content - foldHeight - header - visibleRoom();
+      const foldedEnd = Math.max(0, tailAtTop, endAtBottom);
+      if (scrollOffset.get() - foldedEnd <= LANDED_DISTANCE) return;
+      const scroll = list.scrollToOffset({ offset: foldedEnd, animated: !reducedMotion });
+      await Promise.race([scroll, new Promise((resolve) => setTimeout(resolve, FOLD_SCROLL_MS))]);
+    },
+    [header, holdPosition, reducedMotion, scrollOffset, visibleRoom],
+  );
   const glideToEnd = useCallback(
     (animated: boolean, startDrags: number) => {
       const interrupted = () => drags.current !== startDrags || pending.current !== null || !followLatest.current;
@@ -763,6 +786,8 @@ export function useChatMotion(
       cancelSend,
       scrollToLatest,
       pinToLatest,
+      showUnfolding,
+      settleBeforeFold,
       followArrival,
       jumpToRow,
       arriveAtRow,
@@ -817,6 +842,8 @@ export function useChatMotion(
       cancelSend,
       scrollToLatest,
       pinToLatest,
+      showUnfolding,
+      settleBeforeFold,
       followArrival,
       jumpToRow,
       arriveAtRow,

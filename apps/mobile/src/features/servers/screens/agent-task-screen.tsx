@@ -27,7 +27,6 @@ import { ChatAttachmentPanel } from "@/features/chat/components/chat-attachment-
 import { ChatBackdropLayer, useChatScreenBackground } from "@/features/chat/components/chat-backdrop-layer";
 import { ChatComposer } from "@/features/chat/components/chat-composer";
 import { ChatEndPullRing, useChatEndPull } from "@/features/chat/components/chat-end-pull";
-import { FoldToggleContext } from "@/features/chat/components/chat-fold";
 import { ChatGlassIconButton } from "@/features/chat/components/chat-glass-icon-button";
 import { ChatHeader } from "@/features/chat/components/chat-header";
 import { openMessageLink } from "@/features/chat/components/chat-markdown";
@@ -803,7 +802,7 @@ function AgentTaskChat({
   const refetchConversation = conversation.refetch;
   const retryHistory = useCallback(() => void refetchConversation(), [refetchConversation]);
   const listLimit = list.data?.limit ?? 1;
-  const { pinToLatest } = motion;
+  const { showUnfolding, settleBeforeFold } = motion;
   const taskNotes = useMemo(() => {
     const compactionRowShowsHold = task?.hold === "agent-busy" && compaction?.status === "running";
     const hold = task && !compactionRowShowsHold ? agentTaskHoldText(task, listLimit, t) : null;
@@ -819,9 +818,7 @@ function AgentTaskChat({
             {hold}
           </Typography.Paragraph>
         ) : null}
-        <FoldToggleContext value={pinToLatest}>
-          <ThreadQueuedMessages messages={task.queuedMessages} />
-        </FoldToggleContext>
+        <ThreadQueuedMessages messages={task.queuedMessages} onOpen={showUnfolding} beforeClose={settleBeforeFold} />
         {task.state === "idle" && task.outcome === "failed" ? (
           <View accessibilityRole="alert" className="gap-1 px-1">
             <Typography.Paragraph weight="medium" className="text-danger-text">
@@ -851,7 +848,8 @@ function AgentTaskChat({
     currentFailure,
     sourceText,
     compaction?.status,
-    pinToLatest,
+    showUnfolding,
+    settleBeforeFold,
   ]);
 
   const { menu: threadMenuActions, run: runThreadAction } = threadActions;
