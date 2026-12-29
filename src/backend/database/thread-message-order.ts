@@ -15,7 +15,7 @@ export const ROLE_RANK_SQL = `CASE
 
 export const STEERED_SQL = "json_extract(message_json, '$.steered') IS 1";
 
-function messageRoleRank(message: ConversationMessage): number {
+function messageRoleRank(message: ConversationMessage) {
   if (message.author === "user") return 0;
   if (message.author === "assistant") {
     return message.itemType === "commentary" || message.itemType === "plan" ? 1 : 3;
