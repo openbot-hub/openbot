@@ -105,13 +105,15 @@ async function seed() {
       older: "completed",
       late: "completed",
       starting: "failed",
+      waited: "failed",
       unrecorded: "failed",
       superseded: "completed",
     } satisfies Record<string, AgentTaskOutcome>;
     for (const [turnId, expected] of Object.entries(expectedOutcomes)) {
       const { threadId, taskId } = threads.create({ agentId, title: turnId, origin: "user", titleSource: "auto" });
       threads.setOutcome(taskId, turnId === "completed" ? "failed" : "completed");
-      const missing = turnId === "starting" || turnId === "unrecorded" || turnId === "superseded";
+      const startLost = turnId === "starting" || turnId === "waited";
+      const missing = startLost || turnId === "unrecorded" || turnId === "superseded";
       const active = !missing && turnId !== "background" && turnId !== "older";
       const createdAt = new Date().toISOString();
       const message: ConversationMessage = {
@@ -146,7 +148,7 @@ async function seed() {
         { agentId, threadId, revision: 0, activeTurnId: active ? turnId : null, messages: missing ? [] : [message] },
         "conversation.snapshot-updated",
       );
-      if (turnId === "late" || turnId === "superseded" || turnId === "unrecorded") {
+      const recordOtherTurn = () => {
         const otherTurnId = `${turnId}:recorded`;
         database.persistConversationChanges({
           agentId,
@@ -163,7 +165,8 @@ async function seed() {
           eventType: "turn.completed",
           detail: { turnId: otherTurnId, status: "completed" },
         });
-      }
+      };
+      if (turnId === "late" || turnId === "superseded" || turnId === "unrecorded") recordOtherTurn();
       if (turnId === "failed" || turnId === "completed" || turnId === "late" || missing) {
         const receipt = await runCauseEffect(
           mailbox.enqueue({ sender: { kind: "user" }, recipientAgentIds: [agentId], taskId, text: "Check work" }),
@@ -173,12 +176,13 @@ async function seed() {
         database.bindProviderSession({
           threadId,
           provider: "codex",
-          externalSessionId: turnId === "starting" ? `starting:${delivery.id}` : turnId,
+          externalSessionId: startLost ? `starting:${delivery.id}` : turnId,
           model: "gpt-5.5",
           effort: "high",
         });
-        await runCauseEffect(mailbox.markStarting(delivery.id));
-        if (turnId !== "starting") {
+        if (turnId === "waited") recordOtherTurn();
+        await runCauseEffect(mailbox.markStarting(delivery.id, { takenAt: new Date(Date.now() + 1).toISOString() }));
+        if (!startLost) {
           const startedAt = new Date(Date.now() + (turnId === "superseded" ? -10_000 : 1)).toISOString();
           await runCauseEffect(mailbox.markRunning(delivery.id, turnId, startedAt));
         }
@@ -223,16 +227,21 @@ async function check() {
       capturedSteps: () => Effect.succeed(null),
       pageText: () => Effect.succeed(null),
     });
-    const result = await runCauseEffect(history.threads(agentId, main, { limit: 10 }));
-    const item = result.contentItems[0];
-    assert.ok(item?.type === "inputText");
-    const page = JSON.parse(item.text);
-    assert.ok(isDynamicRecord(page) && Array.isArray(page.threads));
-    const rows = page.threads.filter(isDynamicRecord);
+    const outcomes = new Map<unknown, unknown>();
+    let cursor: string | undefined;
+    do {
+      const result = await runCauseEffect(history.threads(agentId, main, { limit: 10, ...(cursor ? { cursor } : {}) }));
+      const item = result.contentItems[0];
+      assert.ok(item?.type === "inputText");
+      const page = JSON.parse(item.text);
+      assert.ok(isDynamicRecord(page) && Array.isArray(page.threads));
+      for (const row of page.threads.filter(isDynamicRecord)) outcomes.set(row.taskId, row.outcome);
+      cursor = typeof page.nextCursor === "string" ? page.nextCursor : undefined;
+    } while (cursor);
     const tasks = service.listTasks(agentId).tasks;
     const checks = cases.map(({ turnId, taskId, expected, updatedAt }) => {
       const task = tasks.find((t) => t.id === taskId);
-      const outcome = rows.find((row) => row.taskId === taskId)?.outcome;
+      const outcome = outcomes.get(taskId);
       assert.equal(outcome, expected, `${turnId} history`);
       assert.equal(task?.outcome, expected, `${turnId} task`);
       assert.equal(published.get(taskId), expected, `${turnId} published`);
@@ -242,7 +251,7 @@ async function check() {
     });
     assert.equal(completions, 0);
     assert.equal(mailbox.unresolvedDeliveries().length, 0);
-    assert.equal(rows.find((row) => row.taskId === "main")?.outcome, undefined);
+    assert.equal(outcomes.get("main"), undefined);
     return { checks, completions };
   } finally {
     await runCauseEffect(service.stop());
