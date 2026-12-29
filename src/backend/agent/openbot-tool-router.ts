@@ -5707,11 +5707,16 @@ export class OpenBotToolRouter {
       const caller = this.#requireAgent(senderAgentId);
       const listed = this.#hooks.listModels();
       const statuses = this.#hooks.providerStatuses();
-      const accountId = args.providerAccountId;
       const omitsModel = args.provider === undefined && args.model === undefined;
       const accountProvider = args.provider ?? caller.provider;
-      if (accountId !== undefined)
-        requireListedAccount(accountProvider, accountId, this.#hooks.providerAccounts(accountProvider));
+      const accountId =
+        args.providerAccountId === undefined
+          ? undefined
+          : requireListedAccount(
+              accountProvider,
+              args.providerAccountId,
+              this.#hooks.providerAccounts(accountProvider),
+            );
       const sameAsCaller =
         accountId === undefined &&
         (args.provider === undefined || args.provider === caller.provider) &&

@@ -6002,15 +6002,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 : this.#poolAccountForModel(input.provider, input.model, undefined, agent.id)
               : undefined;
           const modelAccount = poolAccount ?? input.providerAccountId;
+          const accountModels =
+            input.provider && modelAccount !== undefined
+              ? this.#providers.accountModels(input.provider, modelAccount)
+              : [];
           const requested = yield* lifecycleStep("select requested model", () =>
-            creationModel(
-              input,
-              input.provider && modelAccount !== undefined
-                ? [...available, ...this.#providers.accountModels(input.provider, modelAccount)]
-                : available,
-              this.#providers.status().providers,
-              (model) =>
-                this.#offeredToStart(model, agentProviderAccount({ providerAccountId: input.providerAccountId })),
+            creationModel(input, [...accountModels, ...available], this.#providers.status().providers, (model) =>
+              this.#offeredToStart(model, agentProviderAccount({ providerAccountId: input.providerAccountId })),
             ),
           );
           if (requested) {

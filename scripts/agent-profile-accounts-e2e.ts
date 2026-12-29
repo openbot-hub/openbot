@@ -95,8 +95,18 @@ const CATALOG = [
   { model: OTHER_MODEL, displayName: "GPT-6 Sol" },
 ];
 const OWN_SIGN_IN_MODEL = "gpt-6-extra-10";
+const EFFORT_MODEL = "gpt-6-extra-9";
+const ACCOUNT_EFFORT = "xhigh";
 const ACCOUNT_CATALOG = [
-  ...CATALOG.filter(({ model }) => model !== OWN_SIGN_IN_MODEL),
+  ...CATALOG.filter(({ model }) => model !== OWN_SIGN_IN_MODEL).map((entry) =>
+    entry.model === EFFORT_MODEL
+      ? {
+          ...entry,
+          defaultReasoningEffort: "medium",
+          supportedReasoningEfforts: ["medium", ACCOUNT_EFFORT].map((reasoningEffort) => ({ reasoningEffort })),
+        }
+      : entry,
+  ),
   { model: ACCOUNT_MODEL, displayName: "GPT-6.1 Sol" },
 ];
 const ENDPOINT = {
@@ -1226,6 +1236,20 @@ try {
       `${call.text}\n${ranOn}`,
     );
   }
+  const effortTeammate = await createdBy("Account effort", {
+    model: EFFORT_MODEL,
+    reasoningEffort: ACCOUNT_EFFORT,
+    providerAccountId: second.id,
+  });
+  if (effortTeammate.agent) accountTeammates.push(effortTeammate.agent);
+  pass(
+    "create_agent keeps an effort that only the named account has for the model",
+    effortTeammate.call.success &&
+      effortTeammate.agent?.model === EFFORT_MODEL &&
+      effortTeammate.agent.reasoningEffort === ACCOUNT_EFFORT &&
+      effortTeammate.agent.providerAccountId === second.id,
+    `${effortTeammate.call.text}\n${JSON.stringify(effortTeammate.agent ?? null)}`,
+  );
   const agentsBeforeRefusals = store.list().length;
   const unknownCreateAccount = await createdBy("Unknown account", { providerAccountId: "a0123456789abcdef" });
   const otherProviderAccount = await createdBy("Other provider", { provider: "grok", providerAccountId: second.id });

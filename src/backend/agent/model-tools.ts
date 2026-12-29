@@ -483,8 +483,9 @@ export function requireListedAccount(
   provider: AgentProvider,
   accountId: string,
   rows: readonly ProviderAccountStatus[] | undefined,
-): void {
-  if (accountId === DEFAULT_PROVIDER_ACCOUNT_ID || rows?.some((account) => account.id === accountId)) return;
+): string {
+  const listedId = listedAccountId(provider, accountId, rows);
+  if (listedId === DEFAULT_PROVIDER_ACCOUNT_ID || rows?.some((account) => account.id === listedId)) return listedId;
   throw new AgentSettingsRefused(
     sourceText("error.provider.accountNotFound", { provider: agentProviderName(provider) }),
   );
