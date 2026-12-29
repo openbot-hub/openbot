@@ -155,6 +155,7 @@ import { LoadFailedView, RetryLine } from "@/shared/components/states/state-view
 import { haptics } from "@/shared/lib/haptics";
 import { mixColor } from "@/shared/lib/mix-color";
 import { useLoopingMotionPreference, useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT } from "@/shared/lib/motion-values";
 import { useText } from "@/shared/lib/text";
 import { END_X } from "@/shared/lib/text-direction";
 import { useScreenReader } from "@/shared/lib/use-screen-reader";
@@ -327,13 +328,11 @@ const ADAPTIVE_RENDER = { enterVelocity: 1.5, exitVelocity: 0.5 };
 const FOLLOW_END = { animated: false, on: { dataChange: true, itemLayout: true, footerLayout: true, layout: true } };
 
 const USER_MESSAGE_ENTRANCE = FadeInDown.duration(240)
-  .easing(Easing.bezier(0.23, 1, 0.32, 1))
+  .easing(EASE_OUT)
   .withInitialValues({ opacity: 0, transform: [{ translateY: 12 }] })
   .reduceMotion(ReduceMotion.System);
-const PROGRESS_UPDATE_ENTRANCE = FadeIn.duration(220)
-  .easing(Easing.bezier(0.23, 1, 0.32, 1))
-  .reduceMotion(ReduceMotion.System);
-const REPLY_APPEAR = { duration: 220, easing: Easing.bezier(0.23, 1, 0.32, 1), reduceMotion: ReduceMotion.Never };
+const PROGRESS_UPDATE_ENTRANCE = FadeIn.duration(220).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
+const REPLY_APPEAR = { duration: 220, easing: EASE_OUT, reduceMotion: ReduceMotion.Never };
 const BUBBLE_CORNER = { borderCurve: "circular", borderRadius: 22 } as const;
 
 function ChatBubble({
@@ -541,16 +540,15 @@ function ContextResetMarkerRow({ muted }: { muted: ViewStyle["backgroundColor"] 
   );
 }
 
-const LINE_EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const UNREAD_BADGE_IN = new Keyframe({
   0: { opacity: 0, transform: [{ scale: 0.9 }] },
-  100: { opacity: 1, transform: [{ scale: 1 }], easing: LINE_EASE_OUT },
+  100: { opacity: 1, transform: [{ scale: 1 }], easing: EASE_OUT },
 })
   .duration(200)
   .reduceMotion(ReduceMotion.System);
 const UNREAD_LINE_IN = new Keyframe({
   0: { opacity: 0, transform: [{ scaleX: 0 }] },
-  100: { opacity: 1, transform: [{ scaleX: 1 }], easing: LINE_EASE_OUT },
+  100: { opacity: 1, transform: [{ scaleX: 1 }], easing: EASE_OUT },
 })
   .duration(340)
   .delay(60)
