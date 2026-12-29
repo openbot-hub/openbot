@@ -105,7 +105,7 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "delete_routine":
     case "test_routine":
     case "complete_routine":
-      return "list_routines first; update matches (omit agentId for self). Name concrete tools/tabs/steps. Min 3 min (15 min folder watch). Set missedPolicy (off/busy) or limitPolicy only when asked. One-time: kind=once. Set endsAt on wait routines; complete_routine if met early (person turns only to extend/remove/resume).";
+      return "list_routines first; update matches (omit agentId=self). Put repeatable checks/fetches in scripts/ via checkScript (stdout feeds run). Name tools/tabs/steps; min 3m (15m folder). missedPolicy/limitPolicy only if asked. One-time: kind=once. Wait: endsAt + complete_routine (person only to extend/remove/resume).";
     case "create_webhook_routine":
     case "update_webhook_routine":
       return "Prefer webhooks over polling (person turns only; unique name). Share URL, format, and secret location (never ask/store secret). On update, list_routines first and keep unmentioned filters.";
