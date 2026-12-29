@@ -14,7 +14,7 @@ const ROWS = 40_000;
 
 type CheckResult = { problems: string[]; code: number | null };
 
-function checkInHost(databasePath: string): Promise<CheckResult> {
+function askHost(kind: "integrity-check" | "read-ahead", databasePath: string): Promise<CheckResult> {
   return new Promise((done, fail) => {
     const host = spawn("node", [HOST], { stdio: ["pipe", "pipe", "inherit"] });
     host.once("error", fail);
@@ -22,7 +22,7 @@ function checkInHost(databasePath: string): Promise<CheckResult> {
     createInterface({ input: host.stdout }).on("line", (line) => {
       const message: AgentDatabaseHostMessage = JSON.parse(line);
       if ("kind" in message) {
-        host.stdin.write(`${JSON.stringify({ kind: "integrity-check", id: 1, databasePath })}\n`);
+        host.stdin.write(`${JSON.stringify({ kind, id: 1, databasePath })}\n`);
         return;
       }
       done(
@@ -34,6 +34,8 @@ function checkInHost(databasePath: string): Promise<CheckResult> {
     });
   });
 }
+
+const checkInHost = (databasePath: string) => askHost("integrity-check", databasePath);
 
 function build(path: string): DatabaseSync {
   const db = new DatabaseSync(path);
@@ -70,6 +72,9 @@ const fileBytes = statSync(path).size;
 const healthy = await checkInHost(path);
 checks.healthyFilePasses = healthy.problems.length === 1 && healthy.problems[0] === "ok";
 checks.checkKeepsTheWriteAheadLog = existsSync(`${path}-wal`) && statSync(`${path}-wal`).size > 0;
+const readAhead = await askHost("read-ahead", path);
+checks.readAheadAnswersWithNoProblem = readAhead.code === null && readAhead.problems.length === 0;
+checks.readAheadKeepsTheWriteAheadLog = existsSync(`${path}-wal`) && statSync(`${path}-wal`).size > 0;
 checks.openConnectionStillReadsAndWrites =
   open.prepare("DELETE FROM rows WHERE id = 'only-in-the-log'").run().changes === 1;
 open.close();
@@ -83,6 +88,9 @@ checks.otherFileIsFound = isDamaged(await checkInHost(notADatabase));
 
 const missing = await checkInHost(join(OUT, "missing.db"));
 checks.missingFileIsNotCalledDamaged = missing.code === 14 && !isDamaged(missing);
+
+const missingReadAhead = await askHost("read-ahead", join(OUT, "missing.db"));
+checks.readAheadOfAMissingFileDoesNotFail = missingReadAhead.code === null && !existsSync(join(OUT, "missing.db"));
 
 rmSync(path, { force: true });
 rmSync(notADatabase, { force: true });
