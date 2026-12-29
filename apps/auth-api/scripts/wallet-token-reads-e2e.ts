@@ -104,7 +104,9 @@ const currencyReads = reads(/SELECT currency FROM billing_subscriptions/u);
 const ownerReads = reads(/FROM auth_sessions WHERE token_hash IN/u);
 const liveFilterReads = reads(/FROM auth_sessions WHERE token_hash IN .* AND revoked_at IS NULL AND expires_at > \?$/u);
 const emailReads = reads(/^SELECT lower\(email\) AS email FROM users WHERE id = \?1$/u);
-const serverOwnerReads = reads(/^SELECT owner_user_id FROM remote_hosts WHERE host_id = \?1$/u);
+const serverOwnerReads = reads(
+  /^SELECT h\.owner_user_id, \(.+\) AS personal\s+FROM remote_hosts h WHERE h\.host_id = \?1$/su,
+);
 const sessionsOf = (calls: D1Call[]) => calls.map((call) => call.session);
 const servers = (result: ProbeResult): string[] =>
   Array.isArray(result.value) ? result.value.filter((value): value is string => typeof value === "string") : [];
