@@ -152,6 +152,11 @@ interface SpokenCommand {
   durationMs: number;
 }
 
+interface LostRecording {
+  recording: Recording;
+  stopped: Promise<void>;
+}
+
 interface Turn extends Recording {
   own: number;
   stream: MediaStream;
@@ -212,6 +217,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
   let heldAt: number | undefined;
   let heldReplyEnded = false;
   let silentMicrophoneNotice: string | null = null;
+  const lostRecordings: LostRecording[] = [];
   let reopenedAfterEnd = false;
   let reopenedAfterSilence = false;
   let followingReplies = 0;
@@ -337,7 +343,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
       else followingReplies += 1;
       return;
     }
-    if (turn?.spoke || talk.holding() || step === "transcribing") {
+    if (turn?.spoke || lostRecordings.length > 0 || talk.holding() || step === "transcribing") {
       held = true;
       heldAt = performance.now();
       heldReplyEnded = false;
@@ -374,6 +380,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     online = next;
     if (!next) {
       generation += 1;
+      lostRecordings.length = 0;
       releaseTurn();
       dropReply();
       setStep("listening");
@@ -573,8 +580,28 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     await openTurn(own);
   }
 
+  function finishLostRecording(): boolean {
+    const lost = lostRecordings.shift();
+    if (!lost) return false;
+    generation += 1;
+    const own = generation;
+    if (releaseWhenListening && !turn?.spoke) {
+      releaseWhenListening = false;
+      setMuted(true);
+      releaseMicrophone();
+    }
+    setStep("transcribing");
+    setState((draft) => {
+      draft.levels = quietLevels();
+    });
+    finishing = lost.stopped.then(() => finishTurn(lost.recording, own));
+    if (turn) turn.own = own;
+    else void openTurn(own);
+    return true;
+  }
+
   function resumeListening(): void {
-    if (leaving) return;
+    if (leaving || finishLostRecording()) return;
     if (!turn) {
       void listen();
       return;
@@ -632,7 +659,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
   }
 
   async function listenWhileWaiting(own: number): Promise<void> {
-    if (turn && speaking(turn)) holdReply();
+    if (lostRecordings.length > 0 || (turn && speaking(turn))) holdReply();
     else if (!turn) await openTurn(own);
   }
 
@@ -683,7 +710,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     turn = current;
     for (const track of stream.getAudioTracks())
       track.addEventListener("ended", () => {
-        if (turn === current) microphoneEnded(current);
+        if (turn === current && current.recorder.state !== "inactive") microphoneEnded(current);
       });
     record(current, current.recorder);
     startMeter(current);
@@ -703,12 +730,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
   }
 
   function microphoneEnded(current: Turn): void {
-    const recording = current.recorder.state !== "inactive";
-    if (quick || (recording && step === "listening" && (current.spoke || held || keepsQuietSpeech(current)))) {
-      if (recording) current.recorder.stop();
-      return;
-    }
-    if (reopenedAfterEnd) {
+    if (quick || reopenedAfterEnd) {
       applyMute(true);
       setState((draft) => {
         draft.error = currentText().t("composer.voice.microphoneUnavailable");
@@ -716,7 +738,18 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
       return;
     }
     reopenedAfterEnd = true;
-    reopenMicrophone();
+    const { recorder } = current;
+    if (speaking(current) || held || keepsQuietSpeech(current)) {
+      const stopped =
+        recorder.state === "inactive"
+          ? Promise.resolve()
+          : new Promise<void>((resolve) => {
+              recorder.addEventListener("stop", () => resolve(), { once: true });
+            });
+      lostRecordings.push({ recording: currentRecording(current), stopped });
+    }
+    releaseMicrophone();
+    if (step !== "listening" || !finishLostRecording()) void openTurn(generation);
   }
 
   function turnMaximumSeconds() {
@@ -734,17 +767,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
       if (event.data.size > 0) chunks.push(event.data);
     });
     recorder.addEventListener("stop", () => {
-      if (turn !== current || current.recorder !== recorder) return;
-      if (quick) {
-        applyMute(true);
-        setState((draft) => {
-          draft.error = currentText().t("composer.voice.microphoneUnavailable");
-        });
-        return;
-      }
-      const ended = currentRecording(current);
-      releaseTurn();
-      if (step === "listening") finishing = finishTurn(ended, current.own);
+      if (turn === current && current.recorder === recorder) microphoneEnded(current);
     });
     recorder.start(RECORDING_SLICE_MS);
   }
@@ -1266,6 +1289,10 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
 
   function finishOpenTurn(): void {
     if (deps.screenCommand) return;
+    for (const { recording, stopped } of lostRecordings.splice(0)) {
+      const keep = () => stopped.then(() => keepOpenTurn(recording));
+      finishing = finishing.then(keep, keep);
+    }
     const current = turn;
     const released = releaseWhenListening;
     if (current?.recorder.state !== "recording" || !speaking(current)) return;
@@ -1286,6 +1313,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
   async function leave(text: string, ending: VoiceCallEnding, end: () => void): Promise<void> {
     leaving = true;
     generation += 1;
+    lostRecordings.length = 0;
     releaseTurn();
     dropReply();
     setStep("waiting");
