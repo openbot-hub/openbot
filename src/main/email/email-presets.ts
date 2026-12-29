@@ -84,6 +84,8 @@ export const OUTLOOK: EmailPreset = {
   helpUrl: null,
 };
 
+const MICROSOFT_365: EmailPreset = { ...OUTLOOK, smtp: starttls("smtp.office365.com", 587) };
+
 const PROTON: EmailPreset = {
   providerId: "proton",
   auth: "password",
@@ -100,6 +102,27 @@ export const PRIVATE_EMAIL: EmailPreset = {
   helpUrl: null,
 };
 
+function ionos(country: string): EmailPreset {
+  return {
+    providerId: "ionos",
+    auth: "password",
+    imap: tls(`imap.ionos.${country}`, 993),
+    smtp: tls(`smtp.ionos.${country}`, 465),
+    helpUrl: null,
+  };
+}
+
+const IONOS_COM = ionos("com");
+
+export const IONOS_HOST_SUFFIXES: readonly (readonly [string, EmailPreset])[] = [
+  ["ionos.com", IONOS_COM],
+  ["1and1.com", IONOS_COM],
+  ...["co.uk", "de", "es", "fr", "it", "mx"].flatMap((country) => {
+    const preset = ionos(country);
+    return [[`ionos.${country}`, preset] as const, [`1and1.${country}`, preset] as const];
+  }),
+];
+
 const ALL_PRESETS: readonly EmailPreset[] = [
   GMAIL,
   ICLOUD,
@@ -111,6 +134,7 @@ const ALL_PRESETS: readonly EmailPreset[] = [
   OUTLOOK,
   PROTON,
   PRIVATE_EMAIL,
+  IONOS_COM,
 ];
 
 const DOMAIN_PRESETS: ReadonlyMap<string, EmailPreset> = new Map([
@@ -156,6 +180,10 @@ export function presetForDomain(domain: string): EmailPreset | null {
   return null;
 }
 
+export function microsoftPreset(address: string): EmailPreset {
+  return presetForDomain(domainOf(address)) === OUTLOOK ? OUTLOOK : MICROSOFT_365;
+}
+
 export function presetById(providerId: string | null): EmailPreset | null {
   return ALL_PRESETS.find((preset) => preset.providerId === providerId) ?? null;
 }
@@ -175,6 +203,7 @@ const HOST_SUFFIXES: readonly (readonly [string, EmailPreset])[] = [
   ["office365.com", OUTLOOK],
   ["outlook.com", OUTLOOK],
   ["privateemail.com", PRIVATE_EMAIL],
+  ...IONOS_HOST_SUFFIXES,
 ];
 
 function hostMatches(host: string, suffix: string): boolean {

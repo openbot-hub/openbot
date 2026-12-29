@@ -1,34 +1,39 @@
-import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { promisify } from "node:util";
 import type { IngressRoute } from "@openbot/contracts/signal-protocol/ingress-queue";
-import { type Unstable_DevWorker, unstable_dev } from "wrangler";
+import type { Unstable_DevWorker } from "wrangler";
+import type { RouteTarget } from "../src/server/remote-control-plane";
+import { createChecks, reportChecks } from "./e2e-checks.ts";
+import type { D1Call } from "./host-state-object-worker";
+import { probeCaller, startProbeWorker } from "./probe-stack.ts";
 import type { ProbeOptions, ProbeRequest } from "./signal-route-cache-worker";
+import { quote, ticketKeys, tokenHash } from "./test-keys.ts";
 
-const run = promisify(execFile);
 const ROOT = resolve(import.meta.dirname, "../../..");
 const APP = join(ROOT, "apps", "auth-api");
 const OUT = join(ROOT, ".openbot-build", "signal-route-cache");
-const MIGRATIONS = join(APP, "migrations");
 const ENTRY = join(APP, "scripts", "signal-route-cache-worker.ts");
-const WRANGLER = join(ROOT, "node_modules", ".bin", process.platform === "win32" ? "wrangler.cmd" : "wrangler");
 const ENTRY_URL = "wss://signal.test/v1/signal";
 const HOME_URLS: Record<string, string> = { a: "wss://signal-a.test/v1/signal", b: "wss://signal-b.test/v1/signal" };
 const HOMES = Object.entries(HOME_URLS)
   .map(([id, url]) => `${id}=${url}`)
   .join(", ");
 const OWNER = "owner";
-const HOSTS = ["h-off", "h-on", "h-move", "h-equal-off", "h-equal-on"] as const;
+const STATE_HOSTS = ["h-idle", "h-running", "h-stopped", "h-unpaid", "h-archived", "h-restored", "h-deleted"] as const;
+const HOSTS = [
+  "h-off",
+  "h-on",
+  "h-move",
+  "h-equal-off",
+  "h-equal-on",
+  "h-plain",
+  "h-home",
+  "h-race",
+  ...STATE_HOSTS,
+] as const;
 const SLACK_APP = "A0SLACK";
 const TELEGRAM_BOT = "7000000001";
 const TELEGRAM_CHAT = "-1009000001";
-
-interface D1Call {
-  session: string;
-  sql: string;
-}
 
 interface ProbeResult {
   ok: boolean;
@@ -37,18 +42,20 @@ interface ProbeResult {
   d1: D1Call[];
 }
 
-const steps: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  steps.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
+const { checks, check } = createChecks();
 const tokenOf = (hostId: string) => `token-${hostId}`;
-const tokenHash = (token: string) => createHash("sha256").update(token).digest("base64url");
-const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
+
+const slackRouteSql = (teamId: string, hostId: string) =>
+  `INSERT INTO slack_workspace_routes(team_id, host_id, account_id, app_id, bot_user_id, connected_at) VALUES (${quote(teamId)}, ${quote(hostId)}, ${quote(OWNER)}, ${quote(SLACK_APP)}, 'U0BOT', 1);`;
+const hostedSql = (hostId: string, desired: string, observed: string) =>
+  `INSERT INTO hosted_servers(server_id, owner_user_id, name, size, plan, billing_interval, currency, desired_state, observed_state, idempotency_key, created_at, updated_at) VALUES (${quote(hostId)}, ${quote(OWNER)}, ${quote(hostId)}, 'default', 'standard', 'month', 'eur', ${quote(desired)}, ${quote(observed)}, ${quote(`key-${hostId}`)}, 1, 1);`;
+const archiveSql = (hostId: string, restoredAt: number | null) =>
+  `INSERT INTO hosted_server_archives(object_key, server_id, region, bucket, version_id, size_bytes, sha256, wrapped_key, plan_ended_at, delete_after, created_at, restored_at) VALUES (${quote(`archive-${hostId}`)}, ${quote(hostId)}, 'eu', 'bucket', 'v1', 1, ${quote("a".repeat(64))}, 'key', 1, 9, 1, ${restoredAt ?? "NULL"});`;
 
 function seedSql(): string {
   const rows = [
     `INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES (${quote(OWNER)}, 'email:owner@example.test', 'owner@example.test', 'Owner', 1, 1);`,
+    `INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES ('old-owner', 'email:old@example.test', 'old@example.test', 'Old owner', 1, 1);`,
   ];
   for (const hostId of HOSTS)
     rows.push(
@@ -62,68 +69,38 @@ function seedSql(): string {
     `INSERT INTO discord_guild_routes(guild_id, host_id, account_id, connected_at) VALUES ('111', 'h-on', ${quote(OWNER)}, 1);`,
     `INSERT INTO telegram_chat_routes(bot_id, chat_id, host_id, account_id, linked_at) VALUES (${quote(TELEGRAM_BOT)}, ${quote(TELEGRAM_CHAT)}, 'h-on', ${quote(OWNER)}, 1);`,
     `INSERT INTO webhook_routes(route_id, host_id, account_id, connected_at) VALUES ('wh-on', 'h-on', ${quote(OWNER)}, 1);`,
+    `INSERT INTO webhook_routes(route_id, host_id, account_id, connected_at, revoked_at) VALUES ('wh-revoked', 'h-on', ${quote(OWNER)}, 1, 2);`,
+    `INSERT INTO webhook_routes(route_id, host_id, account_id, connected_at) VALUES ('wh-old-owner', 'h-on', 'old-owner', 1);`,
+    slackRouteSql("T0HOME", "h-home"),
+    slackRouteSql("T0HOME2", "h-home"),
+    slackRouteSql("T0RACE", "h-race"),
+    ...STATE_HOSTS.map((hostId) => slackRouteSql(`T-${hostId}`, hostId)),
+    hostedSql("h-idle", "idle", "stopped"),
+    hostedSql("h-running", "running", "running"),
+    hostedSql("h-stopped", "stopped", "stopped"),
+    hostedSql("h-unpaid", "running", "awaiting_payment"),
+    hostedSql("h-archived", "running", "awaiting_payment"),
+    hostedSql("h-restored", "running", "awaiting_payment"),
+    hostedSql("h-deleted", "deleted", "deleted"),
+    archiveSql("h-archived", null),
+    archiveSql("h-restored", 2),
   );
   return rows.join("\n");
 }
 
-async function ticketKeys() {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const privateJwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
-  const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
-  return {
-    REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ ...privateJwk, kid: "ticket-1" }),
-    REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({ keys: [{ ...publicJwk, kid: "ticket-1" }] }),
-    REMOTE_TICKET_KEY_ID: "ticket-1",
-  };
-}
-
 async function startProbe(): Promise<Unstable_DevWorker> {
-  const work = join(OUT, "probe");
-  await rm(work, { recursive: true, force: true });
-  await mkdir(work, { recursive: true });
-  const state = join(work, "state");
-  const config = join(work, "wrangler.jsonc");
-  await writeFile(
-    config,
-    JSON.stringify({
-      name: "signal-route-cache",
-      main: ENTRY,
-      compatibility_date: "2026-08-18",
-      compatibility_flags: ["nodejs_compat"],
-      define: { "import.meta.env.PROD": "false", "import.meta.env.DEV": "true", "import.meta.env.SSR": "true" },
-      d1_databases: [
-        { binding: "DB", database_name: "openbot-auth", database_id: "signal-route-cache", migrations_dir: MIGRATIONS },
-      ],
-      vars: { ...(await ticketKeys()), REMOTE_SIGNAL_URL: ENTRY_URL, REMOTE_SIGNAL_HOMES: HOMES },
-    }),
-  );
-  const env = { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" };
-  const wrangler = (args: string[]) => run(WRANGLER, args, { cwd: work, env, maxBuffer: 64 * 1024 * 1024 });
-  await wrangler(["d1", "migrations", "apply", "openbot-auth", "--local", "--persist-to", state, "-c", config]);
-  const seed = join(work, "seed.sql");
-  await writeFile(seed, seedSql());
-  await wrangler(["d1", "execute", "openbot-auth", "--local", "--persist-to", state, "-c", config, "--file", seed]);
-  return unstable_dev(ENTRY, {
-    config,
-    persistTo: state,
-    local: true,
-    logLevel: "error",
-    experimental: { disableExperimentalWarning: true },
+  return startProbeWorker({
+    work: join(OUT, "probe"),
+    name: "signal-route-cache",
+    main: ENTRY,
+    seeds: { "openbot-auth": seedSql() },
+    config: { vars: { ...(await ticketKeys()), REMOTE_SIGNAL_URL: ENTRY_URL, REMOTE_SIGNAL_HOMES: HOMES } },
   });
 }
 
 function caller(worker: Unstable_DevWorker) {
-  return async (options: ProbeOptions, request: ProbeRequest): Promise<ProbeResult> => {
-    const response = await worker.fetch("http://probe.test/", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ options, request }),
-    });
-    const text = await response.text();
-    if (!response.headers.get("content-type")?.includes("application/json"))
-      throw new Error(`Probe failed with ${response.status}: ${text.slice(0, 2_000)}`);
-    return JSON.parse(text);
-  };
+  const call = probeCaller<{ options: ProbeOptions; request: ProbeRequest }, ProbeResult>(worker);
+  return (options: ProbeOptions, request: ProbeRequest) => call({ options, request });
 }
 
 const ON: ProbeOptions = { cache: "on" };
@@ -142,6 +119,9 @@ const ingressWrites = (result: ProbeResult) =>
   result.d1.filter((call) => call.sql.startsWith("UPDATE remote_hosts SET ingress_signal_home = ?"));
 const homeId = (result: ProbeResult) =>
   result.value && typeof result.value === "object" && "id" in result.value ? result.value.id : undefined;
+const targetOf = (result: ProbeResult): Partial<RouteTarget> =>
+  result.value && typeof result.value === "object" ? result.value : {};
+const hostOf = (result: ProbeResult) => targetOf(result).hostId;
 const sqlOf = (calls: D1Call[]) => calls.map((call) => `${call.session}: ${call.sql}`);
 const hostCall = (hostId: string) => ({ hostId, token: tokenOf(hostId) });
 
@@ -156,12 +136,12 @@ const ROUTES: Record<string, IngressRoute> = {
 
 async function offKeepsOldReads(probe: ReturnType<typeof caller>) {
   const route: IngressRoute = { platform: "slack", appId: SLACK_APP, teamId: "T0OFF" };
-  const first = await probe(OFF, { op: "route-host", route });
-  const second = await probe(OFF, { op: "route-host", route });
+  const first = await probe(OFF, { op: "route-target", route });
+  const second = await probe(OFF, { op: "route-target", route });
   check(
     "off: each route lookup reads D1",
-    first.value === "h-off" &&
-      second.value === "h-off" &&
+    hostOf(first) === "h-off" &&
+      hostOf(second) === "h-off" &&
       routeReads(first).length > 0 &&
       routeReads(second).length > 0,
     { first: sqlOf(first.d1), second: sqlOf(second.d1) },
@@ -184,23 +164,100 @@ async function onAnswersRepeatsFromCache(probe: ReturnType<typeof caller>) {
     unknown: null,
   };
   for (const [name, route] of Object.entries(ROUTES)) {
-    const first = await probe(ON, { op: "route-host", route });
-    const second = await probe(ON, { op: "route-host", route });
+    const first = await probe(ON, { op: "route-target", route });
+    const second = await probe(ON, { op: "route-target", route });
     check(
       `on: a repeated ${name} route lookup makes 0 D1 queries`,
-      first.value === expected[name] &&
-        second.value === expected[name] &&
+      hostOf(first) === expected[name] &&
+        hostOf(second) === expected[name] &&
         routeReads(first).length > 0 &&
         second.d1.length === 0,
       { first: { value: first.value, d1: sqlOf(first.d1) }, second: { value: second.value, d1: sqlOf(second.d1) } },
     );
   }
-  const homeFirst = await probe(ON, { op: "ingress-home", hostId: "h-on" });
-  const homeSecond = await probe(ON, { op: "ingress-home", hostId: "h-on" });
+  const homeFirst = await probe(ON, { op: "ingress-home", hostId: "h-plain" });
+  const homeSecond = await probe(ON, { op: "ingress-home", hostId: "h-plain" });
   check(
     "on: a repeated ingress home lookup makes 0 D1 queries",
     homeReads(homeFirst).length > 0 && homeSecond.d1.length === 0 && homeId(homeSecond) === homeId(homeFirst),
     { first: sqlOf(homeFirst.d1), second: sqlOf(homeSecond.d1) },
+  );
+}
+
+async function oneReadAnswersTheWholeRoute(probe: ReturnType<typeof caller>) {
+  const expected: Record<string, RouteTarget["state"]> = {
+    "h-idle": "sleeping",
+    "h-running": "starting",
+    "h-stopped": null,
+    "h-unpaid": null,
+    "h-archived": "starting",
+    "h-restored": null,
+    "h-deleted": "not_hosted",
+  };
+  for (const [hostId, state] of Object.entries(expected)) {
+    const route: IngressRoute = { platform: "slack", appId: SLACK_APP, teamId: `T-${hostId}` };
+    const found = await probe(ON, { op: "route-target", route });
+    check(
+      `on: one read answers the host, its home and the state of ${hostId}`,
+      hostOf(found) === hostId &&
+        targetOf(found).state === state &&
+        targetOf(found).home?.id === null &&
+        found.d1.length === 1,
+      { value: found.value, d1: sqlOf(found.d1) },
+    );
+  }
+  for (const routeId of ["wh-revoked", "wh-old-owner"]) {
+    const found = await probe(OFF, { op: "route-target", route: { platform: "webhook", routeId } });
+    check(`off: the webhook route ${routeId} finds no host`, hostOf(found) === null, {
+      value: found.value,
+      d1: sqlOf(found.d1),
+    });
+  }
+}
+
+async function cachedHomeWins(probe: ReturnType<typeof caller>) {
+  const host = hostCall("h-home");
+  const routeOf = (teamId: string): IngressRoute => ({ platform: "slack", appId: SLACK_APP, teamId });
+  const before = await probe(ON, { op: "route-target", route: routeOf("T0HOME") });
+  const filled = await probe(ON, { op: "ingress-home", hostId: "h-home" });
+  const placed = await probe(ON, { op: "host-ticket", ...host });
+  const home = Object.entries(HOME_URLS).find(([, url]) => url === placed.value)?.[0];
+  await probe(ON, { op: "ingress-tickets", ...host, routes: [], home: "place" });
+  await probe(ON, { op: "clear-home", hostId: "h-home" });
+  const cachedRoute = await probe(ON, { op: "route-target", route: routeOf("T0HOME") });
+  const newRoute = await probe(ON, { op: "route-target", route: routeOf("T0HOME2") });
+  const after = await probe(ON, { op: "ingress-home", hostId: "h-home" });
+  check(
+    "on: a route lookup fills the ingress home, and an older database row does not replace a moved home",
+    targetOf(before).home?.id === null &&
+      filled.d1.length === 0 &&
+      home !== undefined &&
+      targetOf(cachedRoute).home?.id === home &&
+      targetOf(newRoute).home?.id === home &&
+      newRoute.d1.length === 1 &&
+      homeId(after) === home,
+    {
+      before: before.value,
+      filled: sqlOf(filled.d1),
+      home,
+      cachedRoute: cachedRoute.value,
+      newRoute: { value: newRoute.value, d1: sqlOf(newRoute.d1) },
+      after: after.value,
+    },
+  );
+}
+
+async function homeMovedDuringTheReadWins(probe: ReturnType<typeof caller>) {
+  const host = hostCall("h-race");
+  const placed = await probe(ON, { op: "host-ticket", ...host });
+  const home = Object.entries(HOME_URLS).find(([, url]) => url === placed.value)?.[0];
+  const route: IngressRoute = { platform: "slack", appId: SLACK_APP, teamId: "T0RACE" };
+  const raced = await probe(ON, { op: "route-target-during-move", ...host, route });
+  const after = await probe(ON, { op: "ingress-home", hostId: "h-race" });
+  check(
+    "on: a home that moves during the route read wins over the row that was read before the move",
+    home !== undefined && targetOf(raced).home?.id === home && homeId(after) === home && after.d1.length === 0,
+    { home, raced: raced.value, after: { value: after.value, d1: sqlOf(after.d1) } },
   );
 }
 
@@ -214,18 +271,18 @@ async function unlinkAndLinkPurge(probe: ReturnType<typeof caller>) {
   for (const [name, request] of unlinks) {
     const route = ROUTES[name];
     if (!route) throw new Error(`No route ${name}.`);
-    const cached = await probe(ON, { op: "route-host", route });
+    const cached = await probe(ON, { op: "route-target", route });
     const unlinked = await probe(ON, request);
-    const after = await probe(ON, { op: "route-host", route });
-    const again = await probe(ON, { op: "route-host", route });
+    const after = await probe(ON, { op: "route-target", route });
+    const again = await probe(ON, { op: "route-target", route });
     check(
       `on: a ${name} unlink purges the route entry`,
-      cached.value === "h-on" &&
+      hostOf(cached) === "h-on" &&
         cached.d1.length === 0 &&
         unlinked.ok &&
-        after.value === null &&
+        hostOf(after) === null &&
         routeReads(after).length > 0 &&
-        again.value === null &&
+        hostOf(again) === null &&
         again.d1.length === 0,
       {
         cached: { value: cached.value, d1: sqlOf(cached.d1) },
@@ -236,16 +293,16 @@ async function unlinkAndLinkPurge(probe: ReturnType<typeof caller>) {
     );
   }
   const route: IngressRoute = { platform: "webhook", routeId: "wh-new" };
-  const before = await probe(ON, { op: "route-host", route });
-  const cachedBefore = await probe(ON, { op: "route-host", route });
+  const before = await probe(ON, { op: "route-target", route });
+  const cachedBefore = await probe(ON, { op: "route-target", route });
   const linked = await probe(ON, { op: "webhook-register", ...hostCall("h-on"), routeId: "wh-new" });
-  const after = await probe(ON, { op: "route-host", route });
+  const after = await probe(ON, { op: "route-target", route });
   check(
     "on: a webhook link purges the cached empty answer",
-    before.value === null &&
+    hostOf(before) === null &&
       cachedBefore.d1.length === 0 &&
       linked.ok &&
-      after.value === "h-on" &&
+      hostOf(after) === "h-on" &&
       routeReads(after).length > 0,
     {
       before: before.value,
@@ -336,6 +393,9 @@ try {
   const probe = caller(worker);
   await offKeepsOldReads(probe);
   await onAnswersRepeatsFromCache(probe);
+  await oneReadAnswersTheWholeRoute(probe);
+  await cachedHomeWins(probe);
+  await homeMovedDuringTheReadWins(probe);
   await unlinkAndLinkPurge(probe);
   await homeMoveReplacesEntries(probe);
   await staleHostRowKeepsUpdate(probe);
@@ -344,16 +404,4 @@ try {
 } finally {
   await worker.stop();
 }
-const passed = failure === null && steps.length > 0 && steps.every((step) => step.passed);
-const report = {
-  passed,
-  ...(failure === null ? {} : { failure: failure instanceof Error ? failure.stack : String(failure) }),
-  steps,
-};
-await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-for (const step of steps) process.stdout.write(`${step.passed ? "PASS" : "FAIL"} ${step.name}\n`);
-process.stdout.write(`Report: ${join(OUT, "report.json")}\n`);
-if (!passed) {
-  if (failure !== null) process.stderr.write(`${String(failure)}\n`);
-  process.exit(1);
-}
+if (!(await reportChecks(OUT, checks, { failure }))) process.exit(1);

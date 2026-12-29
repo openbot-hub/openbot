@@ -1,6 +1,7 @@
 import { Easing, FadeIn, FadeInLeft, FadeInRight, FadeInUp, FadeOut, Keyframe } from "react-native-reanimated";
+import { EASE_OUT } from "@/shared/lib/motion-values";
 
-export const SIGN_IN_EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
+export const SIGN_IN_EASE_OUT = EASE_OUT;
 export const SIGN_IN_EASE_MOVE = Easing.bezier(0.32, 0.72, 0, 1);
 
 export const SIGN_IN_TEXT_EASE = Easing.bezier(0.45, 0, 0.55, 1);
@@ -10,10 +11,7 @@ const EXIT_MS = 120;
 const RISE = 8;
 
 export function signInMotion(reduced: boolean) {
-  const fadeIn = (delay = 0) =>
-    FadeIn.duration(ENTER_MS)
-      .delay(reduced ? 0 : delay)
-      .easing(SIGN_IN_EASE_OUT);
+  const fadeIn = () => FadeIn.duration(ENTER_MS).easing(SIGN_IN_EASE_OUT);
   return {
     enter: (delay = 0) =>
       reduced

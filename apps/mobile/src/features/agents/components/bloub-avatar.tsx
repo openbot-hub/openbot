@@ -26,6 +26,7 @@ import { type PlushArt, recordPlush } from "@/features/agents/model/plush/plush-
 import { PLUSH_BODY_SCALE } from "@/features/agents/model/plush/plush-felt";
 import { type PlushGeometry, plushGeometry } from "@/features/agents/model/plush/plush-frames";
 import {
+  discardFailedPlushPicture,
   loadPlushPicture,
   type PlushPictureSpec,
   plushPictureName,
@@ -38,7 +39,7 @@ import {
 } from "@/features/workspace/components/use-connection-appearance";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { showsOnline } from "@/features/workspace/model/server-status";
-import { useMotionPreference } from "@/shared/lib/motion";
+import { useLoopingMotionPreference, useMotionPreference } from "@/shared/lib/motion";
 import { useScreenFocusedWhile } from "@/shared/lib/use-screen-focused-while";
 import { AgentPhoto, type AgentPhotoProps } from "./agent-photo";
 
@@ -50,7 +51,6 @@ interface BloubAvatarProps extends AgentPhotoProps {
   size?: number;
   animateIdle?: boolean;
   paused?: boolean;
-  rings?: boolean;
   thinkingDots?: boolean;
 }
 
@@ -70,39 +70,17 @@ function ChatBloubAvatar(props: BloubAvatarProps) {
   return <LiveBloubAvatar {...props} activityMood={useAgentMood(props.agentId)} />;
 }
 
-function LiveBloubAvatar({
-  agentId,
-  serverId: hostId,
-  avatarUrl,
-  hue,
-  color = null,
-  seed,
-  size = 54,
-  animateIdle = true,
-  paused = false,
-  rings = false,
-  thinkingDots = true,
-  activityMood,
-}: BloubAvatarProps & { activityMood: AvatarMood }) {
+function LiveBloubAvatar({ activityMood, ...props }: BloubAvatarProps & { activityMood: AvatarMood }) {
   const serverId = useMobileWorkspaceSelector(
-    (workspace) => hostId ?? workspace.agents.find((agent) => agent.id === agentId)?.serverId,
+    (workspace) => props.serverId ?? workspace.agents.find((agent) => agent.id === props.agentId)?.serverId,
   );
   const disconnected = useMobileWorkspaceSelector(
     (workspace) => !workspace.servers.some((server) => server.id === serverId && showsOnline(server)),
   );
   return (
     <BloubAvatarPreview
-      agentId={agentId}
+      {...props}
       serverId={serverId}
-      avatarUrl={avatarUrl}
-      hue={hue}
-      color={color}
-      seed={seed}
-      size={size}
-      animateIdle={animateIdle}
-      paused={paused}
-      rings={rings}
-      thinkingDots={thinkingDots}
       disconnected={disconnected}
       mood={disconnected ? "idle" : activityMood}
     />
@@ -110,7 +88,6 @@ function LiveBloubAvatar({
 }
 
 interface AvatarPreviewOptions {
-  disconnected?: boolean;
   mood?: AvatarMood;
   transition?: PlushTransition;
 }
@@ -120,11 +97,7 @@ export const BloubAvatarPreview = memo(function BloubAvatarPreview(
 ) {
   const size = props.size ?? 54;
   return (
-    <AgentPhoto
-      {...props}
-      size={size}
-      rings={props.rings ? !props.disconnected && avatarMoodPresentation(props.mood ?? "idle").rings : undefined}
-    >
+    <AgentPhoto {...props} size={size}>
       <PlushAvatar
         seed={props.seed}
         hue={props.hue}
@@ -165,7 +138,8 @@ const PlushAvatar = memo(function PlushAvatar({
   transition?: PlushTransition;
 }) {
   const facesMove = useMotionPreference("agentFaces");
-  const wantsMotion = facesMove && !paused && !disconnected && (avatarMoodIsBusy(mood) || animateIdle);
+  const facesLoop = useLoopingMotionPreference("agentFaces");
+  const wantsMotion = facesLoop && !paused && !disconnected && (avatarMoodIsBusy(mood) || animateIdle);
   const focused = useScreenFocusedWhile(wantsMotion);
   const animate = wantsMotion && focused;
   const [live, setLive] = useState(animate);
@@ -363,6 +337,34 @@ function usePlushPicture(spec: PlushPictureSpec): string | null {
   return known ?? (loaded?.name === name ? loaded.uri : null);
 }
 
+function usePlushPictureRecovery(spec: PlushPictureSpec) {
+  const wanted = useRef(spec);
+  wanted.current = spec;
+  const redrawn = useRef<string | null>(null);
+  const [reloads, setReloads] = useState(0);
+  const [lostPicture, setLostPicture] = useState<{ name: string } | null>(null);
+  const lost = lostPicture?.name === plushPictureName(spec) && !savedPlushPicture(spec);
+  const onLoad = () => {
+    redrawn.current = null;
+  };
+  const onError = () => {
+    const name = plushPictureName(spec);
+    if (redrawn.current === name) return;
+    redrawn.current = name;
+    discardFailedPlushPicture(spec);
+    void loadPlushPicture(spec).then((uri) => {
+      if (plushPictureName(wanted.current) !== name) return;
+      if (uri) {
+        setReloads((count) => count + 1);
+        return;
+      }
+      redrawn.current = null;
+      setLostPicture({ name });
+    });
+  };
+  return { reloads, lost, onLoad, onError };
+}
+
 function PlushPicture({
   seed,
   hue,
@@ -375,7 +377,9 @@ function PlushPicture({
   crossfade = false,
   onDisplay,
 }: PlushPictureSpec & { size: number; crossfade?: boolean; onDisplay?: () => void }) {
-  const drawn = usePlushPicture({ seed, hue, color, mood, thinkingDots, size, pixels, saturation });
+  const spec = { seed, hue, color, mood, thinkingDots, size, pixels, saturation };
+  const drawn = usePlushPicture(spec);
+  const { reloads, lost, onLoad, onError } = usePlushPictureRecovery(spec);
   const side = size * PLUSH_BODY_SCALE;
   const identity = `${seed}|${hue ?? ""}|${color ?? ""}`;
   const last = useRef<{ identity: string; uri: string } | null>(null);
@@ -383,11 +387,14 @@ function PlushPicture({
   const uri = drawn ?? (last.current?.identity === identity ? last.current.uri : null);
   return (
     <Image
+      key={reloads}
       accessible={false}
-      source={uri ? { uri } : null}
+      source={uri && !lost ? { uri } : null}
       recyclingKey={identity}
       cachePolicy="memory"
       transition={crossfade ? 150 : 0}
+      onLoad={onLoad}
+      onError={drawn ? onError : undefined}
       onDisplay={onDisplay}
       style={{ width: side, height: side }}
     />
@@ -395,7 +402,7 @@ function PlushPicture({
 }
 
 export const BloubAvatarThumbnail = memo(function BloubAvatarThumbnail(
-  props: Omit<BloubAvatarProps, "agentId"> & AgentPhotoProps & { disconnected?: boolean },
+  props: Omit<BloubAvatarProps, "agentId"> & AgentPhotoProps,
 ) {
   return (
     <AgentPhoto {...props} size={props.size ?? 48}>
@@ -412,7 +419,6 @@ export const AvatarThumbnail = memo(function AvatarThumbnail({
   disconnected = false,
   animateColor = false,
 }: Omit<BloubAvatarProps, "agentId"> & {
-  disconnected?: boolean;
   animateColor?: boolean;
 }) {
   const drawn = size * PLUSH_BODY_SCALE;

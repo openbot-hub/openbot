@@ -15,9 +15,13 @@ export const messages = {
   "error.import.routineLimit": "{name}: somente as primeiras {limit} rotinas foram importadas.",
   "error.import.routineInvalid":
     "{name}: a rotina “{routine}” foi ignorada porque o nome, o texto ou o agendamento dela é inválido.",
-  "error.import.memoriesSkipped":
-    "{name}: {skipped} memórias foram ignoradas porque estão vazias ou têm mais de {limit} caracteres.",
+  "error.import.memoriesSkipped": {
+    one: "{name}: {count} memória foi ignorada porque está vazia ou tem mais de {limit} caracteres.",
+    other: "{name}: {count} memórias foram ignoradas porque estão vazias ou têm mais de {limit} caracteres.",
+  },
   "error.import.memoryLimit": "{name}: somente as primeiras {limit} memórias foram importadas.",
+  "error.import.memoryInclusionReset":
+    "{name}: o OpenBot não conseguiu restaurar quais memórias são usadas em cada conversa, então as escolheu de novo.",
   "error.import.manifestMissing": "A exportação precisa incluir {manifest}.",
   "error.import.skillFolderMissing": "{name}: a pasta de habilidade {skill} não tem SKILL.md.",
   "error.import.avatarSkipped": "{name}: o avatar foi ignorado porque não é um PNG, JPEG ou WebP com menos de 512 KB.",
@@ -41,8 +45,34 @@ export const messages = {
   "error.import.zipInvalid":
     "O arquivo selecionado não é um .zip válido. Se o Grok Bot ainda está salvando, aguarde e escolha-o de novo.",
   "error.import.entryDamaged": "O arquivo está danificado na exportação.",
-  "error.import.foldersSkipped":
-    "{number} arquivos nas pastas .git e node_modules ficam de fora. Uma ferramenta pode criá-los de novo.",
+  "error.import.foldersSkipped": {
+    one: "{count} arquivo nas pastas .git e node_modules fica de fora. Uma ferramenta pode criá-lo de novo.",
+    other: "{count} arquivos nas pastas .git e node_modules ficam de fora. Uma ferramenta pode criá-los de novo.",
+  },
+  "error.import.fullPathsSkipped": {
+    one: "{count} arquivo foi deixado de fora porque o nome é um caminho completo do computador.",
+    other: "{count} arquivos foram deixados de fora porque os nomes são caminhos completos do computador.",
+  },
+  "error.import.fullPathSkillsSkipped": {
+    one: "{name}: {count} habilidade foi deixada de fora porque o nome da pasta é um caminho completo do computador.",
+    other:
+      "{name}: {count} habilidades foram deixadas de fora porque os nomes das pastas são caminhos completos do computador.",
+  },
+  "error.import.agentsWithoutItems": {
+    one: "{count} agente não tem habilidades nem rotinas na exportação ({names}). Se ele tinha alguma, faça uma nova exportação e importe esse arquivo no lugar deste. Cada importação adiciona uma nova cópia de um agente.",
+    other:
+      "{count} agentes não têm habilidades nem rotinas na exportação ({names}). Se eles tinham alguma, faça uma nova exportação e importe esse arquivo no lugar deste. Cada importação adiciona uma nova cópia de um agente.",
+  },
+  "error.import.unlistedSkillsSkipped": {
+    one: "{count} habilidade foi deixada de fora porque não está na lista da exportação (agentes: {names}). Para trazê-la, faça uma nova exportação e importe esse arquivo no lugar deste.",
+    other:
+      "{count} habilidades foram deixadas de fora porque não estão na lista da exportação (agentes: {names}). Para trazê-las, faça uma nova exportação e importe esse arquivo no lugar deste.",
+  },
+  "error.import.onlyFullPaths":
+    "Todos os nomes de arquivo da exportação são caminhos completos do computador, então nada pode ser importado. Faça a exportação de novo com o agente de exportação do OpenBot.",
+  "error.import.transferChannelThreadsLeftOut": "As threads de {name} não são transferidas, só o chat principal.",
+  "error.import.transferFoldersLeftOut":
+    "Pastas como node_modules, .venv e .git ficam de fora dos arquivos do espaço de trabalho.",
   "error.import.empty": "Não há nada na exportação.",
   "error.import.remoteZipTooLarge":
     "Para importar em um servidor em que você entrou, a exportação deve ser um .zip com menos de 100 MB.",
@@ -55,6 +85,7 @@ export const messages = {
     "{name}: o servidor já tem a habilidade “{skill}”, então o agente usa essa habilidade. Peça a um administrador que a atualize.",
   "error.import.skillRenamed":
     '{name}: o nome da habilidade "{skill}" é parecido demais com o de outra habilidade, por isso ela é salva como "{renamed}".',
+  "error.import.hermesSkillSkipped": '{name}: a habilidade "{skill}" foi ignorada. {reason}',
   "error.import.transferRemoteTooLarge":
     "Um arquivo de transferência para um servidor ao qual você se conectou deve ter menos de 100 MB. Desative os arquivos do espaço de trabalho ou exporte menos agentes.",
   "error.import.transferNotFile": "Este arquivo não é um arquivo de transferência do OpenBot.",
@@ -67,15 +98,25 @@ export const messages = {
     "Um arquivo de transferência deve ter menos de 64 GB e de 500.000 arquivos. Desative os arquivos do espaço de trabalho ou exporte menos agentes.",
   "error.import.transferHostUpdate":
     "Este servidor aceita arquivos de transferência com menos de 2 GB e de 50.000 arquivos. Atualize o servidor para enviar um arquivo maior.",
+  "error.import.transferCopyHistoryUnavailable":
+    "Um destes servidores não pode copiar o histórico de chats. Atualize o OpenBot nele ou desative “Histórico de chats”.",
+  "error.import.transferMessagesHostUpdate":
+    "Este servidor usa uma versão mais antiga do OpenBot que não consegue importar as mensagens de chats e canais. Para mantê-las, atualize o servidor antes de importar este arquivo.",
   "error.import.transferAgentInvalid": "O agente {number} no arquivo é inválido e por isso foi ignorado.",
   "error.import.transferSettingsInvalid":
     "As configurações do app no arquivo são inválidas e por isso não foram importadas.",
   "error.import.transferModelMissing":
     "{name}: o modelo “{model}” ainda não está disponível aqui, então o agente usa o modelo padrão. Escolha o modelo de novo quando o provedor dele estiver pronto.",
+  "error.import.transferModelWaits":
+    "{name}: o agente mantém o modelo “{model}”. Para usar o agente, conecte {provider}.",
   "error.import.transferSettingSkipped": "{name} não foi importado. {reason}",
+  "error.import.transferRoutineModelMissing":
+    '{name}: o modelo "{model}" da rotina "{routine}" ainda não está disponível aqui, então a rotina usa o modelo do agente.',
   "error.import.transferRunsSkipped": '{name}: o histórico de execuções da rotina "{routine}" não é importado.',
   "error.import.transferSharedSkillsSkipped":
     "Não foi possível ler as habilidades compartilhadas, então elas não estão no arquivo.",
+  "error.import.transferThreadModelMissing":
+    '{name}: o modelo "{model}" do tópico "{thread}" ainda não está disponível aqui, então o tópico usa o modelo do agente.',
   "error.import.transferSharedSkillsNotAdded":
     "Não foi possível adicionar a este servidor as habilidades compartilhadas do arquivo.",
   "error.import.transferMemberPreferencesSkipped": {
@@ -91,10 +132,14 @@ export const messages = {
   "error.import.transferRoutineFlowSkipped": "A importação deixou de fora um fluxo de rotina. {reason}",
   "error.import.transferCustomAgentCommand":
     "{name}: agentes personalizados não são importados, porque executam um comando. Verifique o comando “{command}” e adicione o agente de novo em Configurações.",
+  "error.import.transferOlderSkillLimit":
+    "Uma versão mais antiga do OpenBot importa só as primeiras {limit} habilidades de cada agente.",
   "error.import.transferSkillLimit":
     "{name}: só as primeiras {limit} de suas {total} habilidades estão no arquivo, porque um agente pode ter {limit} habilidades.",
-  "error.import.transferFilesGone":
-    "{number} arquivos foram excluídos durante a exportação, então não estão no arquivo.",
+  "error.import.transferFilesGone": {
+    one: "{count} arquivo foi excluído durante a exportação, então não está no arquivo.",
+    other: "{count} arquivos foram excluídos durante a exportação, então não estão no arquivo.",
+  },
   "error.import.transferFileBusy":
     "Outro programa está usando “{item}”, então a exportação não consegue lê-lo. Feche esse programa e tente de novo.",
   "error.import.transferFileNoAccess":
@@ -111,9 +156,18 @@ export const messages = {
     "{name}: o app foi adicionado desativado. Conecte-o de novo e ative-o na Loja, Apps.",
   "error.import.transferValuesCleared":
     "{name}: valores que podem conter um segredo foram removidos dos argumentos ou do endereço. Digite-os de novo em Configurações.",
-  "error.import.transferSharedKept": "{number} arquivos da pasta Shared já estão aqui, então são mantidos como estão.",
+  "error.import.transferSharedKept": {
+    one: "{count} arquivo da pasta Shared já está aqui, então é mantido como está.",
+    other: "{count} arquivos da pasta Shared já estão aqui, então são mantidos como estão.",
+  },
   "error.import.transferPartSkipped":
     "Algumas partes do arquivo não puderam ser importadas. As outras partes estão neste servidor, então não importe o arquivo de novo.",
   "error.import.transferStalled":
     "O envio parou porque o servidor não respondeu. Verifique a conexão e tente novamente.",
+  "error.import.transferDiskFull":
+    "Não há espaço livre suficiente no disco do servidor para o arquivo de transferência. Libere espaço no servidor e tente de novo.",
+  "error.import.transferQuotaReached":
+    "O servidor atingiu o limite de armazenamento e não pode salvar o arquivo de transferência. Libere espaço no servidor e tente de novo.",
+  "error.import.transferStillPreparing":
+    "O servidor ainda está preparando o arquivo. Aguarde alguns minutos e tente de novo com as mesmas escolhas.",
 } as const satisfies PartialTranslation<typeof source>;

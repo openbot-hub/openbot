@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
-import type { DiscordApiErrorCode, DiscordApiRequest } from "@openbot/contracts/signal-protocol/discord-api";
+import type { DynamicRecord } from "@openbot/contracts/runtime-values";
+import type { DiscordApiRequest } from "@openbot/contracts/signal-protocol/discord-api";
+import { SLACK_BOT_SCOPES } from "@openbot/contracts/slack-app";
 import { Effect } from "effect";
 import {
   type DiscordRestRequest,
@@ -13,23 +14,20 @@ import {
   decodeDiscordApiRequest,
   makeDiscordApi,
 } from "../remote/api/src/discord-api";
-import { DiscordState } from "../remote/api/src/discord-events";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { AgentService } from "../src/backend/agent-service";
-import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { MailboxStore } from "../src/backend/mailbox-store";
+import type { MailboxStore } from "../src/backend/mailbox-store";
 import { discordDriver } from "../src/backend/messaging/discord/discord-driver";
-import { type MessagingCredentials, MessagingService } from "../src/backend/messaging/messaging-service";
-import { MessagingThreads } from "../src/backend/messaging/messaging-threads";
+import type { MessagingAnswerFile, MessagingThreads } from "../src/backend/messaging/messaging-threads";
 import {
   DiscordApiError,
   MessagingAdapterError,
   type MessagingIngress,
 } from "../src/backend/messaging/messaging-types";
 import { slackDriver } from "../src/backend/messaging/slack/slack-driver";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
-import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { discordGateway, memoryCredentials, readyDiscordState, withMessaging } from "./messaging-e2e-support";
+import { unusedInCheck } from "./provider-fakes/host";
+import { record } from "./team-api-test-client";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/messaging-place-history-e2e");
 const REPORT = join(OUT, "report.json");
@@ -42,58 +40,20 @@ const CHANNEL = "110000000000000001";
 const HIDDEN = "110000000000000002";
 const NOTES = "110000000000000003";
 const RUSSIAN = "110000000000000004";
+const HELP = "110000000000000005";
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { steps: Step[]; passed: boolean; unverified: string[] } = {
+const report: { steps: E2eStep[]; passed: boolean; unverified: string[] } = {
   steps: [],
   passed: false,
   unverified: [
     "Discord itself: a fake REST client answers, so Discord's own permission checks are not run.",
     "A read of a Slack, Telegram or WhatsApp place: this check connects only Discord. Each platform uses the same check against the adapter's place list, and the same page and message cut.",
     "An agent turn: the check calls the tool as the tool router does, and no provider runs.",
-    "The Slack Web API: a local fake answers users.conversations, and the check reads the Slack list from the adapter, not through the tool.",
+    "The Slack Web API: a local fake answers, so Slack's own delivery of a direct message is not run.",
   ],
 };
 
-async function step(name: string, run: () => Promise<unknown>): Promise<void> {
-  const entry: Step = { name, passed: false };
-  report.steps.push(entry);
-  try {
-    entry.detail = await run();
-    entry.passed = true;
-  } catch (error) {
-    entry.error = error instanceof Error ? error.message : String(error);
-    throw error;
-  }
-}
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
+const step = makeStep(report.steps, { log: false });
 
 const hostRequests: DiscordApiRequest[] = [];
 const reads: string[] = [];
@@ -109,14 +69,20 @@ const GROUP_MS = Date.now() - 90_000;
 const RUSSIAN_MESSAGES = 40;
 const RUSSIAN_TEXT = (index: number) => `Заметка ${index}.${" Команда проверяет каждый шаг плана.".repeat(42)}`;
 const RESULT_BYTES = 40_000;
-const message = (id: string, username: string, content: string) => ({
+interface MessageExtra {
+  mentions?: { id: string }[];
+  author?: { id: string; username: string; bot: boolean };
+}
+const message = (id: string, username: string, content: string, extra: MessageExtra = {}) => ({
   id,
   content,
   timestamp: new Date(Number((BigInt(id) >> 22n) + DISCORD_EPOCH_MS)).toISOString(),
   author: { id: "200000000000000001", username },
   attachments: [],
   embeds: [],
+  ...extra,
 });
+const mentioning = { mentions: [{ id: APP }] };
 const MESSAGES: Record<string, unknown[]> = {
   [CHANNEL]: [
     message(snowflake(120_000, 1), "anna", "We ship the report on Friday."),
@@ -133,7 +99,17 @@ const MESSAGES: Record<string, unknown[]> = {
   [RUSSIAN]: Array.from({ length: RUSSIAN_MESSAGES }, (_, index) =>
     message(snowflake(1_200_000 - index * 1_000, 10 + index), "olga", RUSSIAN_TEXT(index + 1)),
   ),
+  [HELP]: [
+    message(snowflake(90_000, 4), "anna", `<@${APP}> cevap ver lan`, mentioning),
+    message(snowflake(80_000, 5), "tom", "Lunch at noon?"),
+    message(snowflake(70_000, 6), "tom", `<@!${APP}>`, mentioning),
+    message(snowflake(60_000, 7), "helper", `<@${APP}> status`, {
+      ...mentioning,
+      author: { id: "200000000000000002", username: "helper", bot: true },
+    }),
+  ],
 };
+let olderSignal = false;
 
 const rest = {
   request: (input: DiscordRestRequest) =>
@@ -144,6 +120,7 @@ const rest = {
       if (input.route === `/guilds/${GUILD}/channels`)
         return Effect.succeed([
           { id: CHANNEL, type: 0, name: "general" },
+          { id: HELP, type: 0, name: "help" },
           {
             id: HIDDEN,
             type: 0,
@@ -164,26 +141,14 @@ const rest = {
     }),
 };
 
-const signal = new DiscordState(APP);
-const gateway = (t: string, d: unknown): Parameters<DiscordState["handle"]>[0] =>
-  JSON.parse(JSON.stringify({ op: 0, s: 1, t, d }));
+const signal = readyDiscordState(APP, [GUILD]);
 signal.handle(
-  gateway("READY", {
-    v: 10,
-    user: { id: APP, username: "OpenBot", bot: true },
-    application: { id: APP, flags: 0 },
-    guilds: [{ id: GUILD, unavailable: true }],
-    session_id: "session",
-    resume_gateway_url: "wss://gateway.discord.gg",
-    shard: [0, 1],
-  }),
-);
-signal.handle(
-  gateway("GUILD_CREATE", {
+  discordGateway("GUILD_CREATE", {
     id: GUILD,
     name: "Nightly",
     channels: [
       { id: CHANNEL, type: 0, name: "general" },
+      { id: HELP, type: 0, name: "help" },
       { id: HIDDEN, type: 0, name: "board" },
       { id: NOTES, type: 0, name: "notes" },
       { id: RUSSIAN, type: 0, name: "zametki" },
@@ -192,92 +157,42 @@ signal.handle(
 );
 const signalApi = makeDiscordApi(rest, signal);
 
+let relayRefusal: string | null = null;
 const ingress: MessagingIngress = {
   acquire: () => () => {},
   state: () => "online",
   onState: () => () => {},
   handle: () => {},
-  telegram: { available: () => false, call: unused, download: unused, upload: unused },
+  telegram: { available: () => false, call: unusedInCheck, download: unusedInCheck, upload: unusedInCheck },
   reconnect: () => {},
   onDiscordRoutes: () => () => {},
   onLinkedRoutes: () => () => {},
   discord: (request, decode) => {
     hostRequests.push(request);
     const decoded = decodeDiscordApiRequest(JSON.parse(JSON.stringify(request)));
-    const refused = (code: DiscordApiErrorCode) =>
+    const refused = (code: string) =>
       Effect.fail(new MessagingAdapterError({ cause: new DiscordApiError(request.op, code) }));
+    if (relayRefusal) return refused(relayRefusal);
     if (!decoded) return refused("invalid_request");
     return signalApi.call(decoded, null).pipe(
-      Effect.map((result) => decode(JSON.parse(JSON.stringify(result)))),
+      Effect.map((result) =>
+        decode(
+          JSON.parse(JSON.stringify(result), (key, value) =>
+            olderSignal && key === "mentionsOpenBot" ? undefined : value,
+          ),
+        ),
+      ),
       Effect.catch((failure) => refused(failure.code)),
     );
   },
 };
 
-const values = new Map<string, Record<string, string>>();
-const credentials: MessagingCredentials = {
-  keys: () => [...values.keys()],
-  status: (connectionId) => (values.has(connectionId) ? "saved" : "missing"),
-  get: (connectionId) => values.get(connectionId) ?? null,
-  set: (connectionId, value) => Effect.sync(() => void values.set(connectionId, value)),
-  clear: (connectionId) => Effect.sync(() => void values.delete(connectionId)),
-  retain: () => Effect.void,
-};
+const credentials = memoryCredentials();
 
-async function boot<T>(use: (threads: MessagingThreads, mailbox: MailboxStore) => Promise<T>): Promise<T> {
-  const database = new OpenBotDatabase(userData);
-  const store = new AgentStore(userData, home, database);
-  const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
-  const sidebar = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));
-  await runCauseEffect(sidebar.initialize());
-  await runCauseEffect(store.initialize());
-  await runCauseEffect(mailbox.initialize());
-  const agents = new AgentService({ store, mailbox, browser, sidebarLayout: sidebar });
-  const threads = new MessagingThreads(store.database, mailbox, {
-    schedule: () => {},
-    queueChanged: () => {},
-    busy: () => false,
-    laneBusy: () => false,
-    interrupt: unused,
-    forgetThread: () => Effect.void,
-    ownChat: () => false,
-    appendSystemMessage: () => {},
-    contextSession: () => null,
-    progressUpdates: () => null,
-  });
-  const messaging = new MessagingService({
-    threads,
-    agents: {
-      listAgents: () => agents.listAgents(),
-      respondToApproval: (input) => agents.respondToApproval(input),
-      approvalExecutionThreadId: (requestId) => agents.approvalExecutionThreadId(requestId),
-      onEvent: () => () => {},
-      createAgentProfile: (input) => agents.createAgentProfile(input),
-      createMemory: (input) => agents.createMemory(input),
-      ensureDeletable: (agentId) => agents.ensureAgentDeletable(agentId),
-      deleteAgent: (agentId) => agents.deleteAgent(agentId),
-      sidebarChatIds: () => agents.sidebarChatIds(),
-    },
-    credentials,
-    drivers: [discordDriver({ ingress })],
-    downloadsRoot: join(userData, "messaging-downloads"),
-    ingress,
-    sidebar,
-  });
-  await runCauseEffect(messaging.start());
-  try {
-    return await use(threads, mailbox);
-  } finally {
-    await runCauseEffect(messaging.stop());
-    await runCauseEffect(agents.stop());
-    database.close();
-  }
-}
+const services = () => ({ credentials, drivers: [discordDriver({ ingress })], ingress });
 
-function record(value: unknown): DynamicRecord {
-  assert.ok(isDynamicRecord(value), "The tool result is not an object.");
-  return value;
-}
+const messagesOf = (result: DynamicRecord) =>
+  Array.isArray(result.messages) ? result.messages.map((entry) => record(entry, "The message")) : [];
 
 const AGENT = "agent-place-history-e2e";
 const SECOND_AGENT = "agent-second-e2e";
@@ -290,12 +205,13 @@ async function call(
   args: DynamicRecord,
   turn = ROUTINE_TURN,
   agentId = AGENT,
+  files: MessagingAnswerFile[] = [],
 ) {
   const before = { requests: hostRequests.length, reads: reads.length };
-  const response = await runCauseEffect(threads.outboundTool(agentId, turn, tool, args, () => Effect.succeed([])));
+  const response = await runCauseEffect(threads.outboundTool(agentId, turn, tool, args, () => Effect.succeed(files)));
   return {
     success: response.success,
-    result: record(JSON.parse(response.contentItems[0]?.text ?? "{}")),
+    result: record(JSON.parse(response.contentItems[0]?.text ?? "{}"), "The tool result"),
     requests: hostRequests.slice(before.requests),
     reads: reads.slice(before.reads),
   };
@@ -340,7 +256,127 @@ async function slackPlaces(channelCount: number) {
   }
 }
 
+const SLACK_WORKSPACE = "T0PLACES";
+const SLACK_MEMBER = "U0ANNA";
+const SLACK_DIRECT = "D0ANNA";
+const SLACK_REFUSED_MEMBER = "U0NODIRECT";
+
+async function withSlackTools<T>(
+  use: (slack: { calls: string[]; tool: (name: string, args: DynamicRecord) => ReturnType<typeof call> }) => Promise<T>,
+): Promise<T> {
+  const calls: string[] = [];
+  const answers = (method: string, form: URLSearchParams): DynamicRecord => {
+    switch (method) {
+      case "auth.test":
+        return { ok: true, team_id: SLACK_WORKSPACE, team: "Acme", user_id: "U0BOT", bot_id: "B0BOT" };
+      case "bots.info":
+        return { ok: true, bot: { app_id: "A0PLACES" } };
+      case "users.conversations":
+        return { ok: true, channels: [{ id: "C0GENERAL", name: "general" }] };
+      case "conversations.open":
+        return form.get("users") === SLACK_REFUSED_MEMBER
+          ? { ok: false, error: "cannot_dm_bot" }
+          : { ok: true, channel: { id: SLACK_DIRECT } };
+      case "chat.postMessage":
+        return { ok: true, ts: "1700000000.000100" };
+      default:
+        return { ok: true, channels: [] };
+    }
+  };
+  const server = createServer(async (request, response) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const form = new URLSearchParams(Buffer.concat(chunks).toString());
+    const method = (request.url ?? "").replace("/api/", "");
+    if (method === "conversations.open") calls.push(`${method} ${form.get("users")}`);
+    if (method === "chat.postMessage")
+      calls.push([method, form.get("channel"), form.get("thread_ts")].filter(Boolean).join(" "));
+    response.writeHead(200, { "content-type": "application/json", "x-oauth-scopes": SLACK_BOT_SCOPES.join(",") });
+    response.end(JSON.stringify(answers(method, form)));
+  });
+  await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+  const address = server.address();
+  assert.ok(address && typeof address === "object", "The fake Slack API has no port.");
+  const ingress: MessagingIngress = {
+    acquire: () => () => {},
+    state: () => "online",
+    onState: () => () => {},
+    handle: () => {},
+    telegram: { available: () => false, call: unusedInCheck, download: unusedInCheck, upload: unusedInCheck },
+    reconnect: () => {},
+    discord: unusedInCheck,
+    onDiscordRoutes: () => () => {},
+    onLinkedRoutes: () => () => {},
+  };
+  const slackCredentials = memoryCredentials();
+  const drivers = [slackDriver({ origin: `http://127.0.0.1:${address.port}`, ingress })];
+  const folders = { userData: join(root, "slack-user-data"), home: join(root, "slack-home") };
+  try {
+    await withMessaging(
+      folders,
+      () => ({ credentials: slackCredentials, drivers, ingress }),
+      async ({ threads }) => {
+        const { connectionId } = threads.store.ensureConnection("slack", SLACK_WORKSPACE, "Acme");
+        threads.store.updateConnection(connectionId, { enabled: true });
+        await runCauseEffect(slackCredentials.set(connectionId, { botToken: "xoxb-e2e" }));
+      },
+    );
+    return await withMessaging(
+      folders,
+      () => ({ credentials: slackCredentials, drivers, ingress }),
+      ({ threads }) => {
+        const connection = threads.store.connections()[0]?.connectionId ?? "";
+        return use({ calls, tool: (name, args) => call(threads, name, { connection, ...args }) });
+      },
+    );
+  } finally {
+    await new Promise<void>((closed) => server.close(() => closed()));
+  }
+}
+
 try {
+  await withSlackTools(async ({ calls, tool }) => {
+    await step("a short Slack list tells the agent how to send a direct message", async () => {
+      const listed = await tool("messaging_list_places", {});
+      assert.ok(listed.success, JSON.stringify(listed.result));
+      assert.deepEqual(listed.result.places, [{ id: "C0GENERAL", name: "#general", kind: "channel" }]);
+      assert.match(String(listed.result.note), /member ID/u);
+      return listed.result;
+    });
+
+    await step("a Slack post to a member ID goes to the opened direct message, and opens it once", async () => {
+      for (const replyTo of [undefined, "1700000000.000100"]) {
+        const posted = await tool("messaging_post", {
+          place: SLACK_MEMBER,
+          text: "Daily list",
+          ...(replyTo ? { replyTo } : {}),
+        });
+        assert.ok(posted.success, JSON.stringify(posted.result));
+      }
+      const sent = calls.splice(0);
+      assert.deepEqual(sent, [
+        `conversations.open ${SLACK_MEMBER}`,
+        `chat.postMessage ${SLACK_DIRECT}`,
+        `chat.postMessage ${SLACK_DIRECT} 1700000000.000100`,
+      ]);
+      return { sent };
+    });
+
+    await step("a Slack post still goes out when the direct message does not open, and in a channel", async () => {
+      for (const place of [SLACK_REFUSED_MEMBER, "C0GENERAL"]) {
+        const posted = await tool("messaging_post", { place, text: "Daily list" });
+        assert.ok(posted.success, JSON.stringify(posted.result));
+      }
+      const sent = calls.splice(0);
+      assert.deepEqual(sent, [
+        `conversations.open ${SLACK_REFUSED_MEMBER}`,
+        `chat.postMessage ${SLACK_REFUSED_MEMBER}`,
+        "chat.postMessage C0GENERAL",
+      ]);
+      return { sent };
+    });
+  });
+
   await step("a Slack list that stops at 500 channels tells the agent that more exist", async () => {
     const results = [];
     for (const channelCount of [600, 700]) {
@@ -366,7 +402,7 @@ try {
     return results;
   });
 
-  await boot(async (threads) => {
+  await withMessaging({ userData, home }, services, async ({ threads }) => {
     const connection = threads.store.ensureConnection("discord", GUILD, "Nightly");
     threads.store.updateConnection(connection.connectionId, { enabled: true });
     await runCauseEffect(
@@ -374,7 +410,7 @@ try {
     );
   });
 
-  await boot(async (threads, mailbox) => {
+  await withMessaging({ userData, home }, services, async ({ threads, mailbox }) => {
     const connection = threads.store.connections()[0]?.connectionId ?? "";
     assert.ok(connection, "The Discord connection is missing.");
 
@@ -383,6 +419,7 @@ try {
       assert.ok(listed.success, JSON.stringify(listed.result));
       assert.deepEqual(listed.result.places, [
         { id: CHANNEL, name: "#general", kind: "channel" },
+        { id: HELP, name: "#help", kind: "channel" },
         { id: NOTES, name: "#notes", kind: "channel" },
         { id: RUSSIAN, name: "#zametki", kind: "channel" },
       ]);
@@ -393,7 +430,7 @@ try {
       const read = await call(threads, "messaging_history", { connection, place: CHANNEL });
       assert.ok(read.success, JSON.stringify(read.result));
       assert.equal(read.result.place, "#general");
-      const messages = Array.isArray(read.result.messages) ? read.result.messages.map(record) : [];
+      const messages = messagesOf(read.result);
       assert.deepEqual(
         messages.map((entry) => [entry.author, entry.text]),
         [
@@ -410,7 +447,7 @@ try {
     await step("limit keeps only the newest messages", async () => {
       const read = await call(threads, "messaging_history", { connection, place: CHANNEL, limit: 1 });
       assert.ok(read.success, JSON.stringify(read.result));
-      const messages = Array.isArray(read.result.messages) ? read.result.messages.map(record) : [];
+      const messages = messagesOf(read.result);
       assert.deepEqual(
         messages.map((entry) => entry.author),
         ["tom"],
@@ -421,7 +458,7 @@ try {
     await step("a page keeps messages sent in the same second together, and names the next before value", async () => {
       const read = await call(threads, "messaging_history", { connection, place: NOTES });
       assert.ok(read.success, JSON.stringify(read.result));
-      const messages = Array.isArray(read.result.messages) ? read.result.messages.map(record) : [];
+      const messages = messagesOf(read.result);
       assert.deepEqual(
         messages.map((entry) => entry.text),
         [GROUP_TEXT(1), GROUP_TEXT(2), GROUP_TEXT(3)],
@@ -430,7 +467,7 @@ try {
       assert.equal(before, messages[0]?.sentAt, "The note does not name the time of the oldest message shown.");
       const older = await call(threads, "messaging_history", { connection, place: NOTES, before });
       assert.ok(older.success, JSON.stringify(older.result));
-      const olderMessages = Array.isArray(older.result.messages) ? older.result.messages.map(record) : [];
+      const olderMessages = messagesOf(older.result);
       assert.deepEqual(
         olderMessages.map((entry) => entry.author),
         ["anna", "tom"],
@@ -461,7 +498,7 @@ try {
         assert.ok(read.success, JSON.stringify(read.result));
         const bytes = Buffer.byteLength(JSON.stringify(read.result));
         assert.ok(bytes <= RESULT_BYTES, `A page has ${bytes} bytes.`);
-        const messages = Array.isArray(read.result.messages) ? read.result.messages.map(record) : [];
+        const messages = messagesOf(read.result);
         assert.ok(messages.length > 0, "A page is empty.");
         seen.unshift(...messages.map((entry) => String(entry.text)));
         pages.push({ messages: messages.length, bytes });
@@ -484,6 +521,56 @@ try {
         "A read reached Signal.",
       );
       return read.result;
+    });
+
+    await step("a call that the OpenBot service refuses does not blame Discord or the place ids", async () => {
+      const errors: string[] = [];
+      try {
+        for (const code of ["unauthorized", "unavailable", "unreachable", "http_500"]) {
+          relayRefusal = code;
+          for (const [tool, args] of [
+            ["messaging_list_places", { connection }],
+            ["messaging_history", { connection, place: CHANNEL }],
+            ["messaging_post", { connection, place: CHANNEL, text: "The report is ready." }],
+          ] as const) {
+            const refused = await call(threads, tool, args);
+            const error = String(refused.result.error);
+            assert.equal(refused.success, false, `${tool} accepted a refused call.`);
+            assert.match(error, /Discord did not refuse this call/u);
+            assert.doesNotMatch(error, /The platform refused the call|When the platform limits reads/u);
+            errors.push(`${code} ${tool}: ${error}`);
+          }
+        }
+      } finally {
+        relayRefusal = null;
+      }
+      return { errors };
+    });
+
+    await step("a file with text that the OpenBot service refuses is not sent a second time", async () => {
+      const report = join(root, "report.txt");
+      await writeFile(report, "All checks passed.");
+      relayRefusal = "unauthorized";
+      try {
+        const refused = await call(
+          threads,
+          "messaging_post",
+          { connection, place: CHANNEL, text: "The report is ready.", files: [report] },
+          ROUTINE_TURN,
+          AGENT,
+          [{ path: report, name: "report.txt", mimeType: "text/plain" }],
+        );
+        const error = String(refused.result.error);
+        assert.equal(refused.success, false, "A refused post was accepted.");
+        assert.match(error, /it can be done already/u);
+        assert.deepEqual(
+          refused.requests.map((request) => request.op),
+          ["upload"],
+        );
+        return { error, requests: refused.requests.length };
+      } finally {
+        relayRefusal = null;
+      }
     });
 
     await step("wrong arguments and an unknown connection are refused before Signal", async () => {
@@ -582,6 +669,45 @@ try {
       return read.result;
     });
 
+    await step(
+      "history marks each message that mentions OpenBot, also a message with only the mention (#21880)",
+      async () => {
+        const read = await call(threads, "messaging_history", { connection, place: HELP });
+        assert.ok(read.success, JSON.stringify(read.result));
+        const messages = messagesOf(read.result);
+        assert.deepEqual(
+          messages.map((entry) => [entry.author, entry.text, entry.mentionsOpenBot]),
+          [
+            ["anna", "cevap ver lan", true],
+            ["tom", "Lunch at noon?", false],
+            ["tom", "", true],
+            ["helper (bot)", "status", false],
+          ],
+        );
+        return { messages };
+      },
+    );
+
+    await step("history from an older Signal has no mention field, and the read still works", async () => {
+      olderSignal = true;
+      try {
+        const read = await call(threads, "messaging_history", { connection, place: HELP });
+        assert.ok(read.success, JSON.stringify(read.result));
+        const messages = messagesOf(read.result);
+        assert.deepEqual(
+          messages.map((entry) => [entry.author, entry.text, "mentionsOpenBot" in entry]),
+          [
+            ["anna", "cevap ver lan", false],
+            ["tom", "Lunch at noon?", false],
+            ["helper (bot)", "status", false],
+          ],
+        );
+        return { messages };
+      } finally {
+        olderSignal = false;
+      }
+    });
+
     await step("a teammate's later answer to its own answer goes back to the external chat", async () => {
       const link = threads.store.linkByKey(connection, CHANNEL, "external-conversation");
       assert.ok(link, "The external conversation has no link.");
@@ -658,6 +784,44 @@ try {
       const read = await call(threads, "messaging_history", { connection, place: CHANNEL, scope: "channel" });
       assert.equal(read.success, true, JSON.stringify(read.result));
       return { scope: read.result.scope };
+    });
+
+    await step("the agent's external chats keep an old chat behind 205 newer Slack threads", async () => {
+      const slack = threads.store.ensureConnection("slack", "T-external-chats-e2e", "Nightly Slack").connectionId;
+      threads.store.updateConnection(slack, { enabled: true });
+      const slackLink = (platformChannelId: string, threadKey: string, isDirect: boolean, title = platformChannelId) =>
+        threads.store.ensureLink({
+          connectionId: slack,
+          agentId: AGENT,
+          platformChannelId,
+          threadKey,
+          isDirect,
+          title,
+        });
+      slackLink("D-direct", "direct", true);
+      slackLink("G-group", "group", false, "#mpdm-anna--tom--openbot-1 · Who books the room?");
+      for (let index = 0; index < 205; index++) slackLink("C-support", `thread-${index}`, false);
+      const chats = threads.externalChats(AGENT);
+      assert.deepEqual(chats.map((chat) => [chat.platform, chat.place, chat.unreadable !== undefined]).sort(), [
+        ["Discord", CHANNEL, false],
+        ["Slack", "C-support", false],
+        ["Slack", "D-direct", true],
+        ["Slack", "G-group", true],
+      ]);
+      assert.deepEqual(threads.externalChatPlatforms(AGENT).sort(), ["Discord", "Slack"]);
+      assert.deepEqual(
+        threads.externalChatPlatforms("agent-without-chats-e2e"),
+        [],
+        "An agent with no chat app chat has one.",
+      );
+      threads.store.updateConnection(slack, { enabled: false });
+      assert.deepEqual(threads.externalChatPlatforms(AGENT), ["Discord"], "A connection that is off has a chat.");
+      assert.deepEqual(
+        threads.externalChats(AGENT).map((chat) => chat.place),
+        [CHANNEL],
+        "A connection that is off is in the list.",
+      );
+      return { chats };
     });
 
     await step("a connection that is off is not read", async () => {

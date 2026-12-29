@@ -18,12 +18,21 @@ import {
   AGENT_THREAD_PAGES_CAPABILITY,
   AGENT_THREAD_PAGES_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-thread-pages-v1";
+import {
+  AGENT_THREAD_READS_CAPABILITY,
+  AGENT_THREAD_READS_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-thread-reads-v1";
+import {
+  AGENT_THREADS_ARCHIVE_CAPABILITY,
+  AGENT_THREADS_ARCHIVE_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-threads-archive-v1";
 import { AGENT_THREADS_CAPABILITY, AGENT_THREADS_ROUTES } from "@openbot/contracts/team-protocol/agent-threads-v1";
 import {
   DASHBOARD_PAGES_CAPABILITY,
   DASHBOARD_PAGES_ROUTES,
 } from "@openbot/contracts/team-protocol/dashboard-pages-v1";
 import {
+  DASHBOARD_BUTTONS_CAPABILITY,
   DASHBOARD_CAPABILITY,
   DASHBOARD_NUMBER_FORMS_CAPABILITY,
   DASHBOARD_REFRESH_CAPABILITY,
@@ -130,6 +139,7 @@ const chartRuntime: WebRuntimeFactory = (_accountId, events) => {
       DASHBOARD_NUMBER_FORMS_CAPABILITY,
       DASHBOARD_REFRESH_CAPABILITY,
       DASHBOARD_SPARKLINE_CAPABILITY,
+      DASHBOARD_BUTTONS_CAPABILITY,
     ],
     admin: { request, download: request, team: mock.api.host },
   };
@@ -243,6 +253,8 @@ function previewHostConnections(events: WebRuntimeEvents, online: boolean): WebH
     demote: () => false,
     handOver: () => null,
     holdSelected: () => {},
+    holds: () => true,
+    agentsOf: async () => [],
     reportSelected: () => {},
     refresh: () => {},
     hostPresence: () => {},
@@ -251,6 +263,7 @@ function previewHostConnections(events: WebRuntimeEvents, online: boolean): WebH
     followUpRequest: () => undefined,
     notificationSettings: unavailableHostRead,
     agentPicture: unavailableHostRead,
+    agentColors: async () => ({ agents: [] }),
     setAgentNotificationLevel: unavailableHostRead,
     setOwnServerNotificationLevel: unavailableHostRead,
     notificationRules: async () => null,
@@ -425,19 +438,19 @@ export const InvitedToSleepingServer: Story = {
 };
 
 export const NoHost: Story = {
-  args: { accountEmail: "you@example.com", createRuntime: noHostRuntime },
+  args: { createRuntime: noHostRuntime },
 };
 
 export const HostsFailed: Story = {
-  args: { accountEmail: "you@example.com", createRuntime: failedHostsRuntime },
+  args: { createRuntime: failedHostsRuntime },
 };
 
 export const OpenInAnotherTab: Story = {
-  args: { accountEmail: "you@example.com", createRuntime: otherTabRuntime },
+  args: { createRuntime: otherTabRuntime },
 };
 
 export const Incompatible: Story = {
-  args: { accountEmail: "you@example.com", createRuntime: incompatibleRuntime },
+  args: { createRuntime: incompatibleRuntime },
 };
 
 const NEW_SERVER_ID = "cloud-server";
@@ -553,6 +566,12 @@ function threadsRuntime(events: WebRuntimeEvents, options = THREAD_OPTIONS): Web
     [AGENT_TASKS_ROUTES.stop]: (body) => agent.stopTask({ agentId: body.agentId ?? "", taskId: body.taskId ?? "" }),
     [AGENT_TASKS_ROUTES.close]: (body) => agent.closeTask({ agentId: body.agentId ?? "", taskId: body.taskId ?? "" }),
     [AGENT_TASKS_ROUTES.reopen]: (body) => agent.reopenTask({ agentId: body.agentId ?? "", taskId: body.taskId ?? "" }),
+    [AGENT_THREAD_READS_ROUTES.mark]: (body) =>
+      agent.markTaskRead({
+        agentId: body.agentId ?? "",
+        taskId: body.taskId ?? "",
+        throughMessageId: body.throughMessageId ?? "",
+      }),
     [AGENT_THREADS_ROUTES.rename]: (body) =>
       agent.renameTask({ agentId: body.agentId ?? "", taskId: body.taskId ?? "", title: body.title ?? "" }),
     [AGENT_THREADS_ROUTES.delete]: (body) =>
@@ -593,6 +612,17 @@ function threadsRuntime(events: WebRuntimeEvents, options = THREAD_OPTIONS): Web
         }),
       );
     }
+    if (url.pathname === AGENT_THREAD_READS_ROUTES.list)
+      return decode({ reads: await agent.listTaskReads(fields.agentId ?? "") });
+    if (url.pathname === AGENT_THREADS_ARCHIVE_ROUTES.archive) {
+      const taskIds = body && typeof body === "object" && "taskIds" in body ? body.taskIds : null;
+      return decode(
+        await agent.archiveTasks({
+          agentId: fields.agentId ?? "",
+          taskIds: Array.isArray(taskIds) ? taskIds.map(String) : [],
+        }),
+      );
+    }
     if (url.pathname === AGENT_TASKS_ROUTES.read)
       return decode(
         await agent.readTask({
@@ -611,6 +641,8 @@ function threadsRuntime(events: WebRuntimeEvents, options = THREAD_OPTIONS): Web
       ...(await base.connect(host)),
       AGENT_TASKS_CAPABILITY,
       AGENT_ARCHIVED_THREADS_CAPABILITY,
+      AGENT_THREADS_ARCHIVE_CAPABILITY,
+      AGENT_THREAD_READS_CAPABILITY,
       AGENT_THREAD_PAGES_CAPABILITY,
       AGENT_THREADS_CAPABILITY,
       MESSAGE_PINS_CAPABILITY,
@@ -634,20 +666,11 @@ const readOnlyRoutineThreads =
 
 export const Threads: Story = {
   args: { createRuntime: regularThreads },
-  render: (args) => {
+  beforeEach: () =>
     localStorage.setItem(
       TABS_KEY,
       JSON.stringify({ "preview-host": { [AGENT_ID]: { open: ["pricing", "competitors"], active: "pricing" } } }),
-    );
-    return (
-      <div class="web-app">
-        <Toaster />
-        <ChatChartProvider>
-          <WebWorkspace {...args} />
-        </ChatChartProvider>
-      </div>
-    );
-  },
+    ),
 };
 
 export const RoutineThreads: Story = {
@@ -747,6 +770,7 @@ const otherTabServersRuntime: WebRuntimeFactory = (...args) => {
 };
 
 const FOLDER_SERVERS_ACCOUNT = "folder-servers";
+const SLOW_SWITCH_ACCOUNT = "slow-server-switch";
 const SLOW_FOLDER_SAVE_MS = 6_000;
 
 const folderServersRuntime: WebRuntimeFactory = (_id, events) => {
@@ -793,6 +817,24 @@ export const FolderServers: Story = {
   beforeEach: () => writeWebServerSelection(FOLDER_SERVERS_ACCOUNT, "folder-server-1"),
 };
 
+const SLOW_SWITCH_MS = 1_500;
+
+const slowServerSwitchRuntime: WebRuntimeFactory = (...args) => {
+  const runtime = folderServersRuntime(...args);
+  return {
+    ...runtime,
+    connect: async (host, options) => {
+      await new Promise((resolve) => setTimeout(resolve, SLOW_SWITCH_MS));
+      return runtime.connect(host, options);
+    },
+  };
+};
+
+export const SlowServerSwitch: Story = {
+  args: { accountId: SLOW_SWITCH_ACCOUNT, createRuntime: slowServerSwitchRuntime },
+  beforeEach: () => writeWebServerSelection(SLOW_SWITCH_ACCOUNT, "folder-server-1"),
+};
+
 export const OpenInAnotherTabWithServers: Story = {
-  args: { accountEmail: "you@example.com", createRuntime: otherTabServersRuntime },
+  args: { createRuntime: otherTabServersRuntime },
 };

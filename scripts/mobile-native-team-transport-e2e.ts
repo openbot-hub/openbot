@@ -3,41 +3,63 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID, webcrypto } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { TextDecoder as NodeTextDecoder } from "node:util";
-import type { AgentEvent, ClientAgentSummary } from "@openbot/contracts/ipc";
+import {
+  type AgentEvent,
+  type ClientAgentSummary,
+  isQueuedMessageReceipt,
+  type QueuedMessageReceipt,
+  type SendMessageInput,
+} from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { SIGNAL_PROTOCOL_VERSION, SIGNAL_TEAM_RELAY_CAPABILITY } from "@openbot/contracts/signal-protocol/messages";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { AGENT_TASKS_ROUTES } from "@openbot/contracts/team-protocol/agent-tasks-v1";
-import { readTeamHostCompatibility, TEAM_WEB_CLIENT_PROTOCOL } from "@openbot/contracts/team-protocol/current";
+import {
+  CAPABILITIES_REQUIRED_CODE,
+  CAPABILITY_SESSION_CAPABILITY,
+} from "@openbot/contracts/team-protocol/capability-session-v1";
+import {
+  CONDITIONAL_READ_CAPABILITY,
+  CONDITIONAL_READ_NOT_MODIFIED,
+} from "@openbot/contracts/team-protocol/conditional-read-v1";
+import {
+  encodeTeamCapabilitiesV10,
+  expandTeamCapabilitiesV10,
+  readTeamHostCompatibility,
+  TEAM_WEB_CLIENT_PROTOCOL,
+} from "@openbot/contracts/team-protocol/current";
+import { FRAME_DEFLATE_CAPABILITY } from "@openbot/contracts/team-protocol/frame-deflate-v1";
 import {
   decodeTeamProtocolV2RpcFrame,
+  encodeTeamProtocolV2Frame,
   TEAM_PROTOCOL_V2_CHANNELS,
 } from "@openbot/contracts/team-protocol/webrtc-framing";
+import { sourceText } from "@openbot/i18n/source";
 import {
   listAgentTasks,
   listAgentThreadBranches,
   type TeamApiRequest,
   uploadAttachmentDraft,
 } from "@openbot/team-client/team-api-requests";
-import { TeamWebRtcPayloadDecoder } from "@openbot/team-client/webrtc-framing";
-import { plugin, type ServerWebSocket } from "bun";
+import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "@openbot/team-client/webrtc-framing";
+import type { ServerWebSocket } from "bun";
 import { Effect } from "effect";
 import {
   RTCPeerConnection as LibDataChannelPeerConnection,
   RTCPeerConnectionIceEvent,
   RTCSessionDescription,
 } from "node-datachannel/polyfill";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
-import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
+import { stubElectron } from "./electron-stub";
+import { idleAgentBrowser, idleTeamBrowser } from "./provider-fakes/host";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "mobile-native-team-transport-e2e");
@@ -51,42 +73,7 @@ const LOCAL_ICE = { bindAddress: "127.0.0.1" };
 
 delete process.env.ELECTRON_RENDERER_URL;
 
-plugin({
-  name: "mobile-native-team-transport-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => APP_VERSION, isPackaged: false, on: () => undefined },
-        BrowserWindow: class extends Inert {
-          static getAllWindows() {
-            return [];
-          }
-        },
-        MessageChannelMain: class extends Inert {},
-        Notification: class extends Inert {
-          static isSupported() {
-            return false;
-          }
-        },
-        clipboard: {},
-        desktopCapturer: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: { getAllDisplays: () => [] },
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
-  },
-});
+stubElectron("mobile-native-team-transport-electron-boundary", APP_VERSION);
 
 const NATIVE_QUEUE_LIMIT_BYTES = 16 * 1024 * 1024;
 const NATIVE_REPORT_BYTES = 100 * 1024;
@@ -95,6 +82,11 @@ const NATIVE_BURST_BYTES = 256 * 1024;
 const LARGE_FILE_BYTES = 32 * 1024 * 1024;
 const FULL_QUEUE_BYTES = 3 * 1024 * 1024;
 const DRAIN_LIMIT_MS = 60_000;
+const DOWNLOAD_BYTES = [2, 61_441, 3 * 1024 * 1024 + 1, LARGE_FILE_BYTES];
+const HOST_MESSAGE_BYTES = 256 * 1024;
+const MULTI_PART_BYTES = 1024 * 1024;
+const FILES_ONLY = process.argv.includes("--files");
+const FILES_DONE = new Error("The file steps are complete.");
 
 const nativeEvents = new EventEmitter();
 nativeEvents.setMaxListeners(0);
@@ -177,12 +169,38 @@ class NativeChannel {
 
 class PhoneFile {
   static readonly contents = new Map<string, Uint8Array>();
-  private readonly bytes: Uint8Array;
+  static readonly writes = { base64: 0, bytes: 0 };
 
-  constructor(readonly uri: string) {
-    const bytes = PhoneFile.contents.get(uri);
-    if (!bytes) throw new Error(`This check has no file ${uri}.`);
-    this.bytes = bytes;
+  constructor(readonly uri: string) {}
+
+  private get bytes(): Uint8Array {
+    const bytes = PhoneFile.contents.get(this.uri);
+    if (!bytes) throw new Error(`This check has no file ${this.uri}.`);
+    return bytes;
+  }
+
+  get exists() {
+    return PhoneFile.contents.has(this.uri);
+  }
+
+  get size() {
+    return this.bytes.length;
+  }
+
+  async write(data: string | Uint8Array, { append = false }: { append?: boolean } = {}) {
+    PhoneFile.writes[isString(data) ? "base64" : "bytes"] += 1;
+    const added = isString(data) ? Buffer.from(data, "base64") : data;
+    const before = append && this.exists ? this.bytes : new Uint8Array(0);
+    PhoneFile.contents.set(this.uri, new Uint8Array(Buffer.concat([before, added])));
+  }
+
+  async move(target: PhoneFile) {
+    PhoneFile.contents.set(target.uri, this.bytes);
+    this.delete();
+  }
+
+  delete() {
+    PhoneFile.contents.delete(this.uri);
   }
 
   async digest() {
@@ -326,21 +344,35 @@ mock.module("react-native/Libraries/vendor/emitter/EventEmitter", () => ({
 }));
 const library = join(ROOT, "node_modules", "react-native-webrtc", "src");
 const LibraryDataChannel = (await import(join(library, "RTCDataChannel.ts"))).default;
-(await import(join(library, "EventEmitter.ts"))).setupNativeEvents();
-mock.module("react-native-webrtc", () => ({
-  RTCPeerConnection: PhoneConnection,
-  registerGlobals: () => {
-    nativeWebRtc.registerGlobalsCalls += 1;
-    Object.defineProperty(globalThis, "RTCPeerConnection", {
-      configurable: true,
-      writable: true,
-      value: PhoneConnection,
+const { setupNativeEvents } = await import(join(library, "EventEmitter.ts"));
+const packetDecodes = { files: 0 };
+nativeEvents.on("dataChannelReceiveMessage", (event) => {
+  const tag = isDynamicRecord(event) && isString(event.reactTag) ? event.reactTag : "";
+  const files = nativeChannels.get(tag)?.channel.label === TEAM_PROTOCOL_V2_CHANNELS.files;
+  if (files)
+    setImmediate(() => {
+      if (isDynamicRecord(event) && event.type === "binary") packetDecodes.files += 1;
     });
-  },
-}));
+});
+mock.module("react-native-webrtc", () => {
+  setupNativeEvents();
+  return {
+    RTCPeerConnection: PhoneConnection,
+    registerGlobals: () => {
+      nativeWebRtc.registerGlobalsCalls += 1;
+      Object.defineProperty(globalThis, "RTCPeerConnection", {
+        configurable: true,
+        writable: true,
+        value: PhoneConnection,
+      });
+    },
+  };
+});
 mock.module("expo-crypto", () => ({
   getRandomValues: <T extends Uint8Array>(array: T) => webcrypto.getRandomValues(array),
   randomUUID: () => randomUUID(),
+  CryptoDigestAlgorithm: { SHA256: "SHA-256" },
+  digest: (algorithm: string, bytes: Uint8Array<ArrayBuffer>) => webcrypto.subtle.digest(algorithm, bytes),
 }));
 mock.module("expo-file-system", () => ({
   File: PhoneFile,
@@ -384,7 +416,7 @@ const report: {
   unverified: [
     "The native code of react-native-webrtc and Hermes. A model gives its send queue: it closes a channel over 16 MiB and reports the bytes that it sent. libdatachannel (node-datachannel) gives the real ICE, DTLS and SCTP data channels here; the phone build and its native WebRTC module are checked on a device.",
     "The account service and the production Signal. A local Signal stand-in relays hello, ready, offer, answer and ICE candidates as the Signal protocol defines; the ticket check is the host's own verifyClientTicket.",
-    "File download, the browser view and the remote desktop streams over the native transport.",
+    "The browser view and the remote desktop streams over the native transport.",
     "ServerConnection, the webViewTeamTransport flag, the saved flag value and the automatic switch to the web view. They are React state in the app.",
   ],
   steps: [],
@@ -486,13 +518,77 @@ const resumeLinks = new Map<string, HostLink>();
 const tickets = new Map<string, TicketClaims>();
 
 class HostBridge extends TeamWebRtcBridge {
-  override readonly send = (peerId: string, channel: Channel, data: string | ArrayBuffer) => {
+  override readonly send = (peerId: string, channel: Channel, data: string | ArrayBuffer, deflate = false) => {
     const link = links.get(peerId);
-    if (link?.open) return Effect.sync(() => link.send(channel, data));
+    if (link?.open) return Effect.sync(() => link.send(channel, data, deflate));
     return Effect.fail(new RemoteWorkflowError({ cause: new Error("The data channel is closed.") }));
   };
 
   override readonly disconnectPeer = (peerId: string) => Effect.sync(() => links.get(peerId)?.close());
+}
+
+interface PhoneRequest {
+  method: string;
+  path: string;
+  bytes: number;
+  declared: string[] | null;
+  asksForChange: boolean;
+}
+
+interface HostWire {
+  requests: PhoneRequest[];
+  statuses: number[];
+  compressedAnswers: number;
+}
+
+const newHostWire = (): HostWire => ({ requests: [], statuses: [], compressedAnswers: 0 });
+const hostWire = newHostWire();
+const hostModel = { releasedBeforeWireSavings: false, forgetsListOnce: false };
+const LATER_CAPABILITIES: ReadonlySet<string> = new Set([
+  CAPABILITY_SESSION_CAPABILITY,
+  CONDITIONAL_READ_CAPABILITY,
+  FRAME_DEFLATE_CAPABILITY,
+]);
+
+function recordPhoneRequest(data: string): string | null {
+  const frame = JSON.parse(data);
+  if (!isDynamicRecord(frame) || frame.type !== "request" || !isString(frame.requestId)) return null;
+  if (!isDynamicRecord(frame.payload)) return null;
+  const { method, path, capabilities, absent, ifRevision } = frame.payload;
+  if (!isString(method) || !isString(path)) return null;
+  hostWire.requests.push({
+    method,
+    path,
+    bytes: Buffer.byteLength(data),
+    declared: Array.isArray(capabilities)
+      ? expandTeamCapabilitiesV10({
+          capabilities: capabilities.filter(isString),
+          absent: Array.isArray(absent) ? absent.filter(isString) : [],
+        })
+      : null,
+    asksForChange: ifRevision !== undefined,
+  });
+  return Array.isArray(capabilities) ? null : frame.requestId;
+}
+
+function withoutLaterCapabilities(data: string): string {
+  return JSON.stringify(
+    JSON.parse(data, (_key, value) => {
+      if (!isDynamicRecord(value) || !isString(value.appVersion)) return value;
+      if (!Array.isArray(value.capabilities) || !Array.isArray(value.absent)) return value;
+      const served = expandTeamCapabilitiesV10({
+        capabilities: value.capabilities.filter(isString),
+        absent: value.absent.filter(isString),
+      });
+      return { ...value, ...encodeTeamCapabilitiesV10(served.filter((name) => !LATER_CAPABILITIES.has(name))) };
+    }),
+  );
+}
+
+function recordHostAnswer(data: string): void {
+  const frame = JSON.parse(data);
+  if (isDynamicRecord(frame) && isDynamicRecord(frame.result) && typeof frame.result.status === "number")
+    hostWire.statuses.push(frame.result.status);
 }
 
 const hostBridge = new HostBridge();
@@ -646,6 +742,26 @@ class HostLink {
         return;
       }
     }
+    if (channel === "rpc" && isString(data)) {
+      const unlisted = recordPhoneRequest(data);
+      if (unlisted && hostModel.forgetsListOnce) {
+        hostModel.forgetsListOnce = false;
+        this.send(
+          "rpc",
+          encodeTeamProtocolV2Frame({
+            version: 2,
+            type: "response",
+            requestId: unlisted,
+            error: {
+              code: CAPABILITIES_REQUIRED_CODE,
+              message: "The client must send its capabilities again.",
+              retryable: false,
+            },
+          }),
+        );
+        return;
+      }
+    }
     if (!this.ready) this.queued.push({ channel, data });
     else hostBridge.emit("data", this.peerId, channel, data);
   }
@@ -655,11 +771,17 @@ class HostLink {
     for (const data of this.held.splice(0)) this.receive("rpc", data);
   }
 
-  send(channel: Channel, data: string | ArrayBuffer): void {
+  send(channel: Channel, data: string | ArrayBuffer, deflate = false): void {
     const target = this.channels.get(channel);
     if (target?.readyState !== "open") return;
-    if (isString(data)) target.send(data);
-    else target.send(data);
+    const json = isString(data) && (channel === "rpc" || channel === "events");
+    if (channel === "rpc" && isString(data)) recordHostAnswer(data);
+    if (json && deflate) hostWire.compressedAnswers++;
+    const content = json && hostModel.releasedBeforeWireSavings ? withoutLaterCapabilities(data) : data;
+    for (const frame of encodeTeamWebRtcPayload(content, HOST_MESSAGE_BYTES, undefined, { deflate })) {
+      if (isString(frame)) target.send(frame);
+      else target.send(frame);
+    }
   }
 
   lost(): void {
@@ -803,13 +925,23 @@ interface ConnectionUpdate {
 interface PhoneClient {
   connect(hostId: string, hostPublicKey: string): Promise<{ kept: boolean }>;
   newPage(): void;
-  request: TeamApiRequest;
+  cancelDownload(file: string): void;
+  request<T>(
+    method: string,
+    path: string,
+    decode: (value: unknown) => T,
+    body?: Parameters<TeamApiRequest>[3],
+    upload?: Parameters<TeamApiRequest>[4],
+    onUploadProgress?: (fraction: number) => void,
+    largeDownload?: { maxBytes: number; mimeType?: string; file: string },
+    download?: { size: number; onProgress: (received: number, total: number) => void },
+  ): Promise<T>;
 }
 
 interface PhoneTransport {
   client: PhoneClient;
   setActive(active: boolean): void;
-  close(): void;
+  close(options: { keepsSession: boolean }): void;
 }
 
 interface PhoneHandlers {
@@ -846,6 +978,31 @@ function isDecoderModule(value: unknown): value is {
   StrictUtf8Decoder: new (label?: string, options?: { fatal?: boolean }) => { decode(input?: Uint8Array): string };
 } {
   return isDynamicRecord(value) && typeof value.StrictUtf8Decoder === "function";
+}
+
+interface PhoneOutbox {
+  load(): Promise<void>;
+  subscribe(listener: () => void): () => void;
+  snapshot(): { messages: readonly { state: string }[] };
+  setOnline(serverIds: ReadonlySet<string>): void;
+  add(
+    target: { kind: "agent"; serverId: string; agentId: string },
+    input: { text: string; replyToMessageId: null; files: readonly never[] },
+  ): unknown;
+}
+
+type CreatePhoneOutbox = new (options: {
+  storage: null;
+  randomId: () => string;
+  describeError: (error: unknown) => string;
+  deliver: (
+    message: { text: string; clientMessageId: string },
+    delivery: { beforeStore: (repeatSafe: boolean) => Promise<void> },
+  ) => Promise<{ messageId: string }>;
+}) => PhoneOutbox;
+
+function isOutboxModule(value: unknown): value is { OutboxStore: CreatePhoneOutbox } {
+  return isDynamicRecord(value) && typeof value.OutboxStore === "function";
 }
 
 function isAgentList(value: unknown): value is ClientAgentSummary[] {
@@ -886,57 +1043,6 @@ function decodeOutcome(decode: () => string): string {
 
 const root = await mkdtemp(join(tmpdir(), "openbot-mobile-native-transport-"));
 const userData = join(root, "user-data");
-const unused = () => Effect.die(new Error("Not used by this check."));
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: () => ({ sessions: [] }),
-  open: unused,
-  activate: unused,
-  navigate: unused,
-  reload: unused,
-  stop: unused,
-  answerPermission: unused,
-  takeUserControl: unused,
-  startTeach: unused,
-  stopTeach: () => [],
-  releaseUserControl: () => {},
-  releaseUserControlHeldBy: () => {},
-  releaseUserControlRefused: () => {},
-  close: unused,
-  capturePreview: unused,
-  setVisible: unused,
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused,
-  isPrivate: () => false,
-  startView: unused,
-  dispatchViewInput: unused,
-  copyViewSelection: unused,
-  answerViewDialog: unused,
-  importSignIn: unused,
-  answerHttpSignIn: unused,
-  changeElementNotes: unused,
-  takeElementNotes: unused,
-};
 
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const database = new OpenBotDatabase(userData);
@@ -974,8 +1080,8 @@ const handlers: PhoneHandlers = {
     phoneLog.updates.push({ hostId: update.hostId, state: update.state, message: update.message });
     changed();
   },
-  onDiagnostic: (diagnostic) => {
-    phoneLog.diagnostics.push(diagnostic);
+  onDiagnostic: (step, detail) => {
+    phoneLog.diagnostics.push(detail ? `${step}: ${detail}` : step);
   },
   onPhase: (phase) => {
     phoneLog.phases.push(phase);
@@ -1026,7 +1132,12 @@ try {
           avatarHue: null,
         }),
       );
-      const service = new AgentService({ store: agentStore, mailbox, browser: agentBrowser, sidebarLayout: sidebar });
+      const service = new AgentService({
+        store: agentStore,
+        mailbox,
+        browser: idleAgentBrowser,
+        sidebarLayout: sidebar,
+      });
       await runCauseEffect(team.configure("E2E Native Transport Host", OWNER.username, OWNER.password));
       const ownerId = team.getOwnerMemberId();
       const identity = team.getIdentity();
@@ -1036,7 +1147,7 @@ try {
         agents: service,
         agentTasks: service,
         mailbox,
-        browser: teamBrowser,
+        browser: idleTeamBrowser,
         sidebarLayout: sidebar,
         appVersion: APP_VERSION,
         channels: service.channels,
@@ -1090,13 +1201,17 @@ try {
       );
       if (!isNativeTransportModule(transportModule)) throw new Error("native-team-transport.ts changed its exports.");
       assert.equal(transportModule.nativeTeamTransportAvailable, true, "The native WebRTC module is not seen.");
-      const transport = transportModule.createNativeTeamTransport(
-        serverId,
-        directory,
-        { current: handlers },
-        { endsSession: true },
-      );
-      assert.ok(transport, "The native transport did not start.");
+      const startTransport = (): PhoneTransport => {
+        const started = transportModule.createNativeTeamTransport(
+          serverId,
+          directory,
+          { current: handlers },
+          { endsSession: true },
+        );
+        assert.ok(started, "The native transport did not start.");
+        return started;
+      };
+      const transport = startTransport();
       opened.phone = transport;
       transport.setActive(true);
       const connected = await transport.client.connect(serverId, identity.publicKey);
@@ -1107,7 +1222,15 @@ try {
         StrictUtf8Decoder,
         "The runtime without TextDecoder did not get the decoder.",
       );
-      return { service, transport, serverId, hostPublicKey: identity.publicKey, agentId: agent.id, connected };
+      return {
+        service,
+        transport,
+        startTransport,
+        serverId,
+        hostPublicKey: identity.publicKey,
+        agentId: agent.id,
+        connected,
+      };
     },
     ({ connected }) => ({
       kept: connected.kept,
@@ -1115,7 +1238,7 @@ try {
       phases: [...phoneLog.phases],
     }),
   );
-  const { service, transport, serverId, hostPublicKey, agentId } = setup;
+  const { service, transport, startTransport, serverId, hostPublicKey, agentId } = setup;
 
   const loadAgents = async () => {
     const agents = await transport.client.request("GET", TEAM_API_ROUTES.agents.all, agentsOf);
@@ -1128,8 +1251,24 @@ try {
 
   await step("Load the agents of the host", loadAgents, (agentCount) => ({ agentCount }));
 
-  const uploadLargeFile = async () => {
-    const bytes = new Uint8Array(randomBytes(LARGE_FILE_BYTES));
+  await step("Say that a request is closed when the host refuses an answer to it", async () => {
+    const pendingModule = await import(join(MOBILE, "features", "workspace", "model", "pending-approvals.ts"));
+    const requestId = randomUUID();
+    const closed = {
+      [TEAM_API_ROUTES.respond.prompt]: { requestId, answers: {} },
+      [TEAM_API_ROUTES.respond.approval]: { requestId, decision: "accept" },
+    };
+    for (const [path, body] of Object.entries(closed)) {
+      await assert.rejects(
+        transport.client.request("POST", path, (value) => value, body),
+        (error: unknown) => error instanceof pendingModule.InactiveRequestError,
+        `The phone does not know that the request of ${path} is closed.`,
+      );
+    }
+    return { paths: Object.keys(closed) };
+  });
+
+  const uploadLargeFile = async (bytes = new Uint8Array(randomBytes(LARGE_FILE_BYTES))) => {
     const ref = `file:///${randomUUID()}.bin`;
     PhoneFile.contents.set(ref, bytes);
     try {
@@ -1204,6 +1343,138 @@ try {
     }
   });
 
+  const compatibility = () =>
+    readTeamHostCompatibility(
+      () => transport.client.request("GET", TEAM_API_ROUTES.compatibility, (value) => value),
+      TEAM_WEB_CLIENT_PROTOCOL,
+    );
+  const downloadFile = (id: string, size: number, file: string, onProgress: (received: number) => void) =>
+    transport.client.request(
+      "GET",
+      TEAM_API_ROUTES.attachment(id),
+      (value) => value,
+      undefined,
+      undefined,
+      undefined,
+      { maxBytes: size, mimeType: "application/octet-stream", file },
+      { size, onProgress },
+    );
+
+  await step("Download files of all shapes without a decode in JavaScript", async () => {
+    await compatibility();
+    const results = [];
+    for (const size of DOWNLOAD_BYTES) {
+      const bytes = new Uint8Array(randomBytes(size));
+      const { id } = await uploadLargeFile(bytes);
+      const file = `file:///${randomUUID()}.bin`;
+      const progress: number[] = [];
+      Object.assign(PhoneFile.writes, { base64: 0, bytes: 0 });
+      packetDecodes.files = 0;
+      const answer = await downloadFile(id, size, file, (received) => progress.push(received));
+      const saved = PhoneFile.contents.get(file);
+      const inline = isDynamicRecord(answer) && isString(answer.base64) && answer.base64 !== "" ? answer.base64 : null;
+      assert.ok(
+        Buffer.from(saved ?? Buffer.from(inline ?? "", "base64")).equals(bytes),
+        `The file of ${size} bytes is different.`,
+      );
+      assert.ok(!PhoneFile.contents.has(`${file}.part`), "A partial file is left.");
+      if (saved) assert.equal(progress.at(-1), size);
+      assert.equal(packetDecodes.files, 0, "The library decoded file packets in JavaScript.");
+      assert.equal(PhoneFile.writes.bytes, 0, "File bytes were decoded in JavaScript.");
+      assert.ok(saved || size < MULTI_PART_BYTES, "A large file did not go to the disk.");
+      results.push({
+        size,
+        route: saved ? "saved" : "inline",
+        writes: { ...PhoneFile.writes },
+        progressSteps: progress.length,
+      });
+    }
+    return results;
+  });
+
+  await step("Cancel a running download and download the file again", async () => {
+    const updates = phoneLog.updates.length;
+    const bytes = new Uint8Array(randomBytes(LARGE_FILE_BYTES));
+    const { id } = await uploadLargeFile(bytes);
+    const file = `file:///${randomUUID()}.bin`;
+    let receivedAtCancel = 0;
+    await assert.rejects(
+      downloadFile(id, bytes.length, file, (received) => {
+        if (received < bytes.length / 4 || receivedAtCancel > 0) return;
+        receivedAtCancel = received;
+        transport.client.cancelDownload(file);
+      }),
+      { message: sourceText("error.remote.downloadStopped") },
+    );
+    assert.ok(receivedAtCancel > 0 && receivedAtCancel < bytes.length);
+    assert.ok(!PhoneFile.contents.has(file) && !PhoneFile.contents.has(`${file}.part`));
+    await downloadFile(id, bytes.length, file, () => undefined);
+    const saved = PhoneFile.contents.get(file);
+    assert.ok(saved && Buffer.from(saved).equals(bytes), "The second download is different.");
+    assert.equal(phoneLog.updates.length, updates, "The connection changed.");
+    return { receivedAtCancel, fileBytes: bytes.length };
+  });
+
+  await step("Refuse a linked file over 10 MB with its size and save it after a request with that size", async () => {
+    const bytes = new Uint8Array(randomBytes(LARGE_FILE_BYTES));
+    await writeFile(join(agentStore.sharedRoot, "video.mp4"), bytes);
+    const read = (name: string, saved?: { maxBytes: number; file: string }) =>
+      transport.client.request(
+        "GET",
+        `${TEAM_API_ROUTES.sharedFiles}?${new URLSearchParams({ path: join(agentStore.sharedRoot, name) })}`,
+        (value) => value,
+        undefined,
+        undefined,
+        undefined,
+        saved,
+      );
+    await assert.rejects(read("video.mp4"), {
+      name: "LargeFileRefusal",
+      message: sourceText("error.remote.attachmentTooLarge"),
+      file: { name: "video.mp4", size: bytes.length },
+    });
+    const file = `file:///${randomUUID()}.mp4`;
+    Object.assign(PhoneFile.writes, { base64: 0, bytes: 0 });
+    await read("video.mp4", { maxBytes: bytes.length, file });
+    const saved = PhoneFile.contents.get(file);
+    assert.ok(saved && Buffer.from(saved).equals(bytes), "The saved file is different.");
+    assert.ok(PhoneFile.writes.base64 > 1, "The file was not saved in parts.");
+    await assert.rejects(read("video.mp4", { maxBytes: bytes.length - 1, file: `file:///${randomUUID()}.mp4` }), {
+      name: "LargeFileRefusal",
+      file: { name: "video.mp4", size: bytes.length },
+    });
+    await writeFile(join(agentStore.sharedRoot, "huge.mp4"), "");
+    await truncate(join(agentStore.sharedRoot, "huge.mp4"), 101 * 1024 * 1024);
+    await assert.rejects(read("huge.mp4"), {
+      name: "Error",
+      message: sourceText("error.team.sharedFileTooLarge"),
+    });
+    return { fileBytes: bytes.length, writes: { ...PhoneFile.writes } };
+  });
+
+  await step("Leave the app during a download and download the file again", async () => {
+    const updates = phoneLog.updates.length;
+    const bytes = new Uint8Array(randomBytes(LARGE_FILE_BYTES));
+    const { id } = await uploadLargeFile(bytes);
+    const file = `file:///${randomUUID()}.bin`;
+    let receivedAtLeave = 0;
+    await assert.rejects(
+      downloadFile(id, bytes.length, file, (received) => {
+        if (received < bytes.length / 4 || receivedAtLeave > 0) return;
+        receivedAtLeave = received;
+        transport.setActive(false);
+      }),
+      { message: sourceText("error.remote.appInBackground") },
+    );
+    transport.setActive(true);
+    await downloadFile(id, bytes.length, file, () => undefined);
+    const saved = PhoneFile.contents.get(file);
+    assert.ok(saved && Buffer.from(saved).equals(bytes), "The download after the return is different.");
+    assert.equal(phoneLog.updates.length, updates, "The connection changed.");
+    return { receivedAtLeave, fileBytes: bytes.length };
+  });
+  if (FILES_ONLY) throw FILES_DONE;
+
   await step("Keep both ICE sockets on the test interface", async () => {
     const host = [...links.values()].find((link) => link.open);
     assert.ok(host && phoneConnection);
@@ -1272,6 +1543,79 @@ try {
     assert.equal(counts.tickets, before + 1);
     assert.equal([...tickets.values()].at(-1)?.sessionId, session);
     return { agentCount: await loadAgents(), reply: await streamReply("after-resume", 12) };
+  });
+
+  await step("Confirm a delivered message by itself when a failed connection lost its answer", async () => {
+    const outboxModule = await import(join(MOBILE, "features", "chat", "model", "outbox-store.ts"));
+    if (!isOutboxModule(outboxModule)) throw new Error("outbox-store.ts has no OutboxStore.");
+    const { sendMessage } = service;
+    const receipts = new Map<string, QueuedMessageReceipt>();
+    let deliveries = 0;
+    const storeOnce = Effect.fn(function* (input: SendMessageInput) {
+      deliveries += 1;
+      const key = input.clientMessageId ?? "";
+      const receipt = receipts.get(key) ?? {
+        messageId: randomUUID(),
+        deliveries: [{ id: randomUUID(), recipientAgentId: agentId, status: "queued", position: 1 }],
+      };
+      receipts.set(key, receipt);
+      yield* Effect.sync(changed);
+      return receipt;
+    });
+    Object.assign(service, { sendMessage: storeOnce });
+    const states: string[] = [];
+    const store = new outboxModule.OutboxStore({
+      storage: null,
+      randomId: randomUUID,
+      describeError: (error) => (error instanceof Error ? error.message : String(error)),
+      deliver: async (message, delivery) => {
+        await delivery.beforeStore(true);
+        const receipt = await transport.client.request(
+          "POST",
+          TEAM_API_ROUTES.agent.messages(agentId),
+          (value) => {
+            assert.ok(isQueuedMessageReceipt(value), "The host did not answer with a message receipt.");
+            return value;
+          },
+          {
+            text: message.text,
+            attachmentDraftIds: [],
+            replyToMessageId: null,
+            timezone: "UTC",
+            clientMessageId: message.clientMessageId,
+          },
+        );
+        return { messageId: receipt.messageId };
+      },
+    });
+    store.subscribe(() => {
+      const state = store.snapshot().messages[0]?.state;
+      if (state && states.at(-1) !== state) states.push(state);
+      changed();
+    });
+    try {
+      await store.load();
+      store.setOnline(new Set([serverId]));
+      const previous = phoneConnection;
+      const link = [...links.values()].at(-1);
+      assert.ok(previous && link);
+      link.send = () => undefined;
+      store.add({ kind: "agent", serverId, agentId }, { text: "Synthetic message", replyToMessageId: null, files: [] });
+      await until(() => receipts.size === 1);
+      store.setOnline(new Set());
+      transport.setActive(false);
+      previous.failed = true;
+      transport.setActive(true);
+      store.setOnline(new Set([serverId]));
+      assert.equal((await transport.client.connect(serverId, hostPublicKey)).kept, false);
+      await until(() => ["sent", "failed"].includes(states.at(-1) ?? ""));
+      assert.deepEqual(states, ["waiting", "sending", "waiting", "sending", "sent"]);
+      assert.equal(receipts.size, 1, "The repeat used another client message ID.");
+      return { states, deliveries, storedMessages: receipts.size };
+    } finally {
+      Object.assign(service, { sendMessage });
+      store.setOnline(new Set());
+    }
   });
 
   await step("Send the offer before candidates that arrive during local setup", async () => {
@@ -1396,11 +1740,6 @@ try {
     return { newHostPeers: counts.hostPeers - peersBefore, agentCount, reply };
   });
 
-  const compatibility = () =>
-    readTeamHostCompatibility(
-      () => transport.client.request("GET", TEAM_API_ROUTES.compatibility, (value) => value),
-      TEAM_WEB_CLIENT_PROTOCOL,
-    );
   const verified = await compatibility();
   assert.equal(verified.support.appVersion, APP_VERSION);
 
@@ -1443,6 +1782,119 @@ try {
     const results = await reads;
     for (const result of results) if (result.status === "rejected") throw result.reason;
     return { taskLists: results.length, branchLists: results.length };
+  });
+
+  const watchWire = async (run: () => Promise<unknown>) => {
+    Object.assign(hostWire, newHostWire());
+    await run();
+    const requests = hostWire.requests.map(({ declared, ...request }) => ({ ...request, listed: declared !== null }));
+    return {
+      requests,
+      declared: hostWire.requests.flatMap((request) => request.declared ?? []),
+      statuses: [...hostWire.statuses],
+      compressedAnswers: hostWire.compressedAnswers,
+      bytes: requests.reduce((sum, request) => sum + request.bytes, 0),
+    };
+  };
+  const readAgents = () => transport.client.request("GET", TEAM_API_ROUTES.agents.all, agentsOf);
+  const reconnect = async (how: "new page" | "drop") => {
+    const offlineAt = phoneLog.updates.length;
+    if (how === "new page") transport.client.newPage();
+    else {
+      for (const link of [...links.values()]) link.close();
+      await until(() => phoneLog.updates.slice(offlineAt).some((update) => update.state === "offline"));
+    }
+    assert.equal((await transport.client.connect(serverId, hostPublicKey)).kept, false);
+  };
+
+  await step("Send the capability lists once for each connection and read an unchanged list once", async () => {
+    const results = [];
+    for (const how of ["new page", "drop"] as const) {
+      const agents: ClientAgentSummary[][] = [];
+      const wire = await watchWire(async () => {
+        await reconnect(how);
+        assert.deepEqual(await compatibility(), verified);
+        for (let index = 0; index < 10; index++) agents.push(await readAgents());
+      });
+      const reads = wire.requests.filter((request) => request.path === TEAM_API_ROUTES.agents.all);
+      assert.equal(reads.length, 10);
+      assert.ok(wire.requests.filter((request) => request.listed).length <= 2, "The lists went more than twice.");
+      assert.ok(reads.slice(1).every((request) => !request.listed && request.bytes < 400));
+      assert.ok(reads.slice(1).every((request) => request.asksForChange));
+      assert.equal(wire.statuses.filter((status) => status === CONDITIONAL_READ_NOT_MODIFIED).length, 9);
+      assert.ok(agents.every((list) => list.some((agent) => agent.id === agentId)));
+      for (const list of agents) assert.deepEqual(list, agents[0]);
+      assert.ok(!wire.declared.includes(FRAME_DEFLATE_CAPABILITY), "The phone asked for compressed frames.");
+      assert.equal(wire.compressedAnswers, 0, "The host compressed a frame for the phone runtime.");
+      results.push({ how, requestBytes: wire.bytes, readBytes: reads.map((request) => request.bytes) });
+    }
+    return results;
+  });
+
+  await step("Read a changed agent list after unchanged answers", async () => {
+    const before = await readAgents();
+    const added = await runCauseEffect(
+      agentStore.createAgent({
+        name: "Second native fixture",
+        description: "Synthetic agent for a changed list",
+        avatarSeed: "mobile-native-second",
+        avatarHue: null,
+      }),
+    );
+    const after = await readAgents();
+    assert.ok(!before.some((agent) => agent.id === added.id));
+    assert.ok(
+      after.some((agent) => agent.id === added.id),
+      "The phone kept an old agent list.",
+    );
+    return { before: before.length, after: after.length };
+  });
+
+  await step("Send the lists again when the host forgot them", async () => {
+    await loadTasks();
+    hostModel.forgetsListOnce = true;
+    const wire = await watchWire(async () => {
+      await loadTasks();
+      await loadAgents();
+    });
+    assert.equal(hostModel.forgetsListOnce, false, "The host did not refuse a request.");
+    assert.deepEqual(
+      wire.requests.map((request) => request.listed),
+      [false, true, false, false],
+    );
+    assert.equal(wire.requests[0]?.path, wire.requests[1]?.path);
+    return { requests: wire.requests };
+  });
+
+  await step("Send requests before the phone knows what the host supports", async () => {
+    const wire = await watchWire(async () => {
+      await reconnect("new page");
+      await Promise.all([loadAgents(), loadTasks(), loadAgents()]);
+      await loadAgents();
+    });
+    assert.equal(wire.requests.at(-1)?.path, TEAM_API_ROUTES.agents.all);
+    assert.ok(wire.statuses.every((status) => status < 400));
+    return { requests: wire.requests };
+  });
+
+  await step("Send the lists on each request to a host without the feature", async () => {
+    hostModel.releasedBeforeWireSavings = true;
+    try {
+      const wire = await watchWire(async () => {
+        await reconnect("new page");
+        const { support } = await compatibility();
+        assert.ok(!support.capabilities.some((name) => LATER_CAPABILITIES.has(name)));
+        for (let index = 0; index < 10; index++) await loadAgents();
+        await loadTasks();
+      });
+      assert.ok(wire.requests.length >= 12 && wire.requests.every((request) => request.listed));
+      assert.equal(wire.compressedAnswers, 0);
+      return { requests: wire.requests.length, requestBytes: wire.bytes };
+    } finally {
+      hostModel.releasedBeforeWireSavings = false;
+      await reconnect("new page");
+      assert.deepEqual(await compatibility(), verified);
+    }
   });
 
   await step("Time ten new connections, returns and replacements through the first read", async () => {
@@ -1568,24 +2020,38 @@ try {
 
   await step("A closed transport refuses requests and the host sees the phone leave", async () => {
     const sessionEndsBefore = counts.sessionEnds;
-    transport.close();
+    transport.close({ keepsSession: true });
     opened.phone = null;
     const refused = await transport.client.request("GET", TEAM_API_ROUTES.agents.all, agentsOf).then(
       () => false,
       () => true,
     );
     assert.ok(refused, "The closed transport still sent a request.");
-    await until(() => counts.sessionEnds > sessionEndsBefore);
     await until(() => links.size === 0);
+    assert.equal(counts.sessionEnds, sessionEndsBefore, "An app that closes ended the session that its push needs.");
     assert.equal(counts.hostDisconnects, counts.hostPeers);
     assert.equal(counts.phoneCloses, counts.phonePeers);
     assert.equal(counts.duplicateCandidates, 0);
-    return { openHostLinks: links.size, sessionEndsOnClose: counts.sessionEnds - sessionEndsBefore };
+    return { openHostLinks: links.size };
+  });
+
+  await step("A transport of a removed server ends its session", async () => {
+    const sessionEndsBefore = counts.sessionEnds;
+    const removed = startTransport();
+    opened.phone = removed;
+    removed.setActive(true);
+    await removed.client.connect(serverId, hostPublicKey);
+    await removed.client.request("GET", TEAM_API_ROUTES.agents.all, agentsOf);
+    removed.close({ keepsSession: false });
+    opened.phone = null;
+    await until(() => counts.sessionEnds > sessionEndsBefore);
+    await until(() => links.size === 0);
   });
 
   report.passed = report.steps.every((entry) => entry.passed);
 } catch (error) {
-  if (!report.steps.some((entry) => !entry.passed))
+  if (error === FILES_DONE) report.passed = report.steps.every((entry) => entry.passed);
+  else if (!report.steps.some((entry) => !entry.passed))
     report.steps.push({ name: "setup", passed: false, error: error instanceof Error ? error.message : String(error) });
 } finally {
   report.counts = {
@@ -1602,7 +2068,7 @@ try {
       ready: link.ready,
     })),
   };
-  opened.phone?.close();
+  opened.phone?.close({ keepsSession: false });
   for (const link of [...links.values()]) link.close();
   if (server) await Effect.runPromise(server.stop()).catch(() => undefined);
   signal.stop(true);

@@ -3,6 +3,7 @@ import {
   type AgentDockDisplay,
   type AgentDockDisplayInfo,
   type AgentDockEdge,
+  findAgentDockDisplay,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import {
@@ -29,10 +30,12 @@ import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, createUniqueId, For, onSettled, Show } from "solid-js";
 import { useI18n } from "../../i18n-context";
 import { usePlatform } from "../../platform";
+import { useAgentDockPlacement } from "../agent-dock/AgentDockHost";
 import { agentDockPort } from "../agent-dock/agent-dock-port";
 import {
   type AgentDockPlacement,
   agentDockSeats,
+  saveAgentDockDisplayBounds,
   setAgentDockPreference,
   setAgentDockSeats,
   useAgentDockPreference,
@@ -62,6 +65,11 @@ export function SettingsAgentDockTab(props: { model: AgentDockSettingsModel; sel
   const screenSupport = () =>
     preference().shown && preference().placement === "screen" ? platform.appInfo()?.aboveAppsSupport : undefined;
   const aboveApps = () => preference().shown && preference().placement === "screen";
+  const placement = useAgentDockPlacement();
+  const autoHideDescriptionKey = () =>
+    placement() === "screen" && preference().display.kind === "window"
+      ? "settings.agentDock.autoHide.descriptionOverWindow"
+      : "settings.agentDock.autoHide.description";
   const seats = createMemo(() => {
     const server = props.model.server;
     return server
@@ -112,7 +120,10 @@ export function SettingsAgentDockTab(props: { model: AgentDockSettingsModel; sel
             keys={{
               title: "settings.agentDock.xwayland.title",
               description: "settings.agentDock.xwayland.description",
-              unsupported: "settings.agentDock.xwayland.unsupported",
+              unsupported: {
+                title: "settings.agentDock.noCompositor.title",
+                description: "settings.agentDock.xwayland.unsupported",
+              },
               restart: "settings.agentDock.xwayland.restart",
               noCompositor: {
                 title: "settings.agentDock.noCompositor.title",
@@ -171,7 +182,7 @@ export function SettingsAgentDockTab(props: { model: AgentDockSettingsModel; sel
             disabled={!aboveApps()}
             onChange={(autoHide) => setAgentDockPreference({ autoHide })}
             label={i18n.t("settings.agentDock.autoHide.title")}
-            description={i18n.t("settings.agentDock.autoHide.description")}
+            description={i18n.t(autoHideDescriptionKey())}
           />
           <SwitchField
             data-settings-row="settings.agentDock.edgeStrip.title"
@@ -268,34 +279,36 @@ function ChoiceSelect<T extends string>(props: {
   onChange: (value: T) => void;
 }): JSX.Element {
   const options = createMemo(() => props.choices.map((id) => ({ id })));
-  const label = (id: T) => props.text(id);
   return (
     <Select<{ id: T }>
       class="settings-modal-select"
       options={options()}
       optionValue="id"
-      optionTextValue={(option) => label(option.id)}
+      optionTextValue={(option) => props.text(option.id)}
       value={options().find((option) => option.id === props.value) ?? null}
       disabled={props.disabled}
       onChange={(option) => option && props.onChange(option.id)}
       placement="bottom-end"
-      itemComponent={(itemProps) => <SelectItem item={itemProps.item}>{label(itemProps.item.rawValue.id)}</SelectItem>}
+      itemComponent={(row) => <SelectItem item={row.item}>{props.text(row.item.rawValue.id)}</SelectItem>}
     >
       <SelectTrigger size="sm" aria-label={props.label}>
-        <SelectValue<{ id: T }>>{(state) => label(state.selectedOption().id)}</SelectValue>
+        <SelectValue<{ id: T }>>{(state) => props.text(state.selectedOption().id)}</SelectValue>
       </SelectTrigger>
       <SelectContent mount={props.mount} />
     </Select>
   );
 }
 
-function displayKey(display: AgentDockDisplay): string {
-  return display.kind === "display" ? `display:${display.id}` : display.kind;
+function displayKey(display: AgentDockDisplay, displays: readonly AgentDockDisplayInfo[]): string {
+  if (display.kind !== "display") return display.kind;
+  return `display:${(findAgentDockDisplay(display, displays) ?? display).id}`;
 }
 
-function keyDisplay(key: string): AgentDockDisplay {
+function keyDisplay(key: string, displays: readonly AgentDockDisplayInfo[]): AgentDockDisplay {
   if (key === "window" || key === "primary" || key === "all") return { kind: key };
-  return { kind: "display", id: Number(key.slice("display:".length)) };
+  const id = Number(key.slice("display:".length));
+  const chosen = displays.find((display) => display.id === id);
+  return { kind: "display", id, ...(chosen && { bounds: { ...chosen.bounds }, internal: chosen.internal }) };
 }
 
 function sameKeys(before: string[], after: string[]): boolean {
@@ -311,13 +324,17 @@ function DisplaySelect(props: {
   const i18n = useI18n();
   const [displays, setDisplays] = createSignal<AgentDockDisplayInfo[]>([]);
   let active = true;
-  const load = () =>
+  const load = () => {
+    const checked = props.value;
     void agentDockPort()
       .agentDock.listDisplays()
       .then((list) => {
-        if (active) setDisplays(list);
+        if (!active) return;
+        setDisplays(list);
+        saveAgentDockDisplayBounds(list, checked);
       })
       .catch(() => undefined);
+  };
   onSettled(() => {
     load();
     return () => {
@@ -328,7 +345,7 @@ function DisplaySelect(props: {
   const options = createMemo(
     (): string[] => {
       const listed = displays().map((display) => `display:${display.id}`);
-      const saved = displayKey(props.value);
+      const saved = displayKey(props.value, displays());
       const extra = props.value.kind === "display" && !listed.includes(saved) ? [saved] : [];
       return ["window", "primary", "all", ...listed, ...extra];
     },
@@ -348,13 +365,13 @@ function DisplaySelect(props: {
     <Select<string>
       class="settings-modal-select settings-modal-link-select"
       options={options()}
-      value={displayKey(props.value)}
+      value={displayKey(props.value, displays())}
       disabled={props.disabled}
       onOpenChange={(open) => {
         if (open) load();
       }}
       onChange={(key) => {
-        if (key && key !== displayKey(props.value)) props.onChange(keyDisplay(key));
+        if (key && key !== displayKey(props.value, displays())) props.onChange(keyDisplay(key, displays()));
       }}
       placement="bottom-end"
       sameWidth={false}

@@ -1,5 +1,6 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
+  DASHBOARD_BUTTON_PLACES,
   DASHBOARD_CHANGE_DIRECTIONS,
   DASHBOARD_CHANGE_TONES,
   DASHBOARD_LIMITS,
@@ -7,6 +8,7 @@ import {
   DASHBOARD_SPARKLINE_VARIANTS,
   type DashboardCard,
   type DashboardCardBody,
+  type DashboardCardButton,
   type DashboardChange,
   type DashboardRefreshChange,
   type DashboardSnapshot,
@@ -15,15 +17,16 @@ import {
   dashboardChartType,
   dashboardNearestSize,
 } from "@openbot/contracts/ipc";
+import { redactText } from "@openbot/logging";
 import { Effect } from "effect";
 import { z } from "zod";
-import type { DashboardRefreshOutcome } from "../dashboard-refresher";
+import type { DashboardRefreshOutcome, DashboardRefreshRun } from "../dashboard-refresher";
 import { DashboardChangeRefused, type DashboardStore } from "../dashboard-store";
 import { StoredStateFailure } from "../stored-state-effects";
-import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./routine-tools";
+import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 
 export type AgentDashboard = Pick<DashboardStore, "getSnapshot" | "mutate" | "removeAgent"> & {
-  runRefresh: (cardId: string) => Effect.Effect<DashboardRefreshOutcome>;
+  runRefresh: (cardId: string) => Effect.Effect<DashboardRefreshRun>;
 };
 
 const DASHBOARD_TOOL_ACTIONS = ["list", "add", "update", "move", "resize", "remove"] as const;
@@ -84,6 +87,17 @@ export const dashboardToolSchema = z.strictObject({
     .refine((cardId) => cardId !== "", "before needs a cardId, or null for the last place.")
     .optional(),
   request: z.string().max(DASHBOARD_LIMITS.request).optional(),
+  buttons: z
+    .array(
+      z.strictObject({
+        label: z.string().min(1).max(DASHBOARD_LIMITS.buttonLabel),
+        message: z.string().min(1).max(DASHBOARD_LIMITS.buttonMessage),
+        place: z.enum(DASHBOARD_BUTTON_PLACES).optional(),
+        primary: z.boolean().optional(),
+      }),
+    )
+    .max(DASHBOARD_LIMITS.buttons)
+    .optional(),
   refresh: z
     .strictObject({
       command: z.string().min(1).max(DASHBOARD_LIMITS.refreshCommand),
@@ -95,6 +109,8 @@ export const dashboardToolSchema = z.strictObject({
 
 type DashboardToolArguments = z.infer<typeof dashboardToolSchema>;
 
+const IGNORED_FIELDS_NAMED = 5;
+const IGNORED_FIELD_LENGTH = 40;
 const SAVE_FAILED = "OpenBot could not save the Dashboard.";
 const REFRESH_NEEDED =
   "Give refresh {command,everySeconds}. The command reads the source once and prints only the full card content, with no model call. With no live source, or when an update needs a model, save the values in a file in your workspace and print that file. A routine can update the file.";
@@ -134,6 +150,7 @@ function listedCard(card: DashboardCard, agentId: string, withSource: boolean) {
     rows: card.rows,
     madeByYou: card.agentId === agentId,
     ...(card.request === undefined ? {} : { request: card.request }),
+    ...(card.buttons === undefined ? {} : { buttons: card.buttons }),
     ...(card.refresh === undefined ? {} : { refresh: listedRefresh(card, agentId) }),
     updatedAt: card.updatedAt,
   };
@@ -158,10 +175,16 @@ function refreshFailureText(outcome: Exclude<DashboardRefreshOutcome, "ok">) {
     case "timeout":
       return "The command did not end in 20 seconds.";
     case "output":
-      return "The command output did not fit the card: a chart needs chart block lines, a number its value on the first line and an optional caption on the second line, or one JSON object with the fields of number or numbers.";
+      return 'The command output did not fit the card: a chart needs chart block lines, a number its value on the first line and an optional caption on the second line, or one JSON object with the fields of number. A numbers card needs one JSON object with numbers: 2 to 4 items, each with only a value and a label. It shows no caption or other field. A text card takes Markdown, not JSON. It needs at least one line and at most 64 KiB, and shows only the first 2,000 characters. When the command read the source and there is nothing to list, print a line that says so, such as "No open tasks" for a task list. Change the command to do this: new text alone stays only until the next update. When it cannot read the source, exit with an error.';
     case "start":
       return "The command could not start.";
   }
+}
+
+function ignoredFieldsText(fields: readonly string[]): string {
+  const names = fields.slice(0, IGNORED_FIELDS_NAMED).map((field) => redactText(field).slice(0, IGNORED_FIELD_LENGTH));
+  const more = fields.length - names.length;
+  return `A numbers card shows only the value and label of each item. The card does not show these fields of the output: ${names.join(", ")}${more > 0 ? ` and ${more} more` : ""}. Put needed text in the title or a label.`;
 }
 
 function listDashboard(snapshot: DashboardSnapshot, agentId: string, cardId: string | undefined): OpenBotToolResponse {
@@ -175,6 +198,15 @@ function listDashboard(snapshot: DashboardSnapshot, agentId: string, cardId: str
     cards: snapshot.cards.map((card) => listedCard(card, agentId, false)),
     cardLimit: DASHBOARD_LIMITS.cards,
   });
+}
+
+function buttonsFrom(buttons: NonNullable<DashboardToolArguments["buttons"]>): DashboardCardButton[] {
+  return buttons.map(({ label, message, place, primary }) => ({
+    label,
+    message,
+    place: place ?? "bottom",
+    ...(primary ? { primary: true } : {}),
+  }));
 }
 
 type BodyResult = { body: DashboardCardBody } | { error: string } | null;
@@ -280,6 +312,7 @@ function changeFor(
             ...(args.cols === undefined ? {} : { cols: args.cols }),
             ...(args.rows === undefined ? {} : { rows: args.rows }),
             ...(args.request === undefined ? {} : { request: args.request }),
+            ...(args.buttons ? { buttons: buttonsFrom(args.buttons) } : {}),
             refresh: args.refresh,
             ...(args.before === undefined ? {} : { beforeCardId: args.before }),
           },
@@ -288,8 +321,14 @@ function changeFor(
     }
     case "update": {
       if (args.cardId === undefined) return needsCardId;
-      if (!body && args.title === undefined && args.request === undefined && args.refresh === undefined)
-        return { error: "update needs title, request, refresh, or one of chart, number, numbers or text." };
+      if (
+        !body &&
+        args.title === undefined &&
+        args.request === undefined &&
+        args.buttons === undefined &&
+        args.refresh === undefined
+      )
+        return { error: "update needs title, request, buttons, refresh, or one of chart, number, numbers or text." };
       return {
         ...(body ? { body: body.body } : {}),
         change: {
@@ -299,6 +338,7 @@ function changeFor(
             ...(args.title === undefined ? {} : { title: args.title }),
             ...(body ? { body: body.body } : {}),
             ...(args.request === undefined ? {} : { request: args.request }),
+            ...(args.buttons === undefined ? {} : { buttons: buttonsFrom(args.buttons) }),
             ...(args.refresh === undefined ? {} : { refresh: args.refresh }),
           },
         },
@@ -366,17 +406,19 @@ export function runDashboardTool(
   const withFirstRun = (result: ReturnType<typeof sizedCard>) =>
     refreshedCardId === undefined
       ? Effect.succeed(openBotToolResult(withRefreshHint(result)))
-      : dashboard
-          .runRefresh(refreshedCardId)
-          .pipe(
-            Effect.map((outcome) =>
-              openBotToolResult(
-                outcome === "ok"
-                  ? { ...result, firstUpdate: "done" }
-                  : { ...result, firstUpdateFailed: refreshFailureText(outcome) },
-              ),
+      : dashboard.runRefresh(refreshedCardId).pipe(
+          Effect.map(({ outcome, ignoredFields }) =>
+            openBotToolResult(
+              outcome === "ok"
+                ? {
+                    ...result,
+                    firstUpdate: "done",
+                    ...(ignoredFields.length ? { notShown: ignoredFieldsText(ignoredFields) } : {}),
+                  }
+                : { ...result, firstUpdateFailed: refreshFailureText(outcome) },
             ),
-          );
+          ),
+        );
   return dashboard.mutate(change).pipe(
     Effect.map(sizedCard),
     Effect.flatMap(withFirstRun),

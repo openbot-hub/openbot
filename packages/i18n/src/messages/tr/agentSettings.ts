@@ -88,7 +88,12 @@ export const messages = {
     "{model}, {name} yazmaya başlamadan önce kullanım sınırına ulaşırsa {name} hangi modelin kullanılacağını size sorar.",
   "agentSettings.backupModels.introAutomatic":
     "{model} kullanım veya harcama sınırına ulaşırsa {name} sıradaki ilk uygun modele geçer. {model} bir sağlayıcı hatasıyla başarısız olursa da {name} geçiş yapabilir.",
+  "agentSettings.backupModels.introLowUsage":
+    "{model} için bir kullanım sınırının en fazla {percent} kadarı kaldığında {name} sonraki mesaja sıradaki ilk uygun modelle başlar. Sıfırlamadan sonra {model} modeline döner. {model} bir sağlayıcı hatasıyla başarısız olursa da {name} geçiş yapabilir.",
   "agentSettings.backupModels.ask": "Değiştirmeden önce sor",
+  "agentSettings.backupModels.switchAt": "Geçiş zamanı",
+  "agentSettings.backupModels.switchAtLimit": "Sınırda",
+  "agentSettings.backupModels.switchAtPercent": "{percent} kaldı",
   "agentSettings.backupModels.order": "Sıra",
   "agentSettings.backupModels.listLabel": "Yedek modeller, sırayla",
   "agentSettings.backupModels.position": "Yedek model {position}",
@@ -104,6 +109,18 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "Bir kullanım sınırı {name} işe başladıktan sonra onu durdurursa, {name} aynı işe sıradaki ilk kullanılabilir modelle devam eder. Sınır bittiğinde veya bir sağlayıcı hatasından 10 dakika sonra {model} modeline geri döner.",
+  "agentSettings.backupModels.copy": "{model} kullanan ajanlara kopyala",
+  "agentSettings.backupModels.copyTitle": {
+    one: "{count} ajana kopyalansın mı?",
+    other: "{count} ajana kopyalansın mı?",
+  },
+  "agentSettings.backupModels.copyDescription":
+    "Bu işlem, bu ajanların yedek modellerini {name} listesiyle değiştirir. Kendi modelleri değişmez.",
+  "agentSettings.backupModels.copyConfirm": "Listeyi kopyala",
+  "agentSettings.backupModels.copyReading": "Ajanlar kontrol ediliyor…",
+  "agentSettings.backupModels.copyNone": "{model} kullanan başka hiçbir ajanın bu listeye ihtiyacı yok.",
+  "agentSettings.backupModels.copyUnread": "{names} kontrol edilemedi.",
+  "agentSettings.backupModels.copyFailed": "{names} için kopyalanamadı: {reason}",
   "agentSettings.groups.brain": "Beyin",
   "agentSettings.groups.knows": "Bilgi",
   "agentSettings.groups.does": "Görevler",
@@ -173,7 +190,7 @@ export const messages = {
   "agentSettings.runtime.fullAccessNote":
     "Ajan, çalışma alanı ve paylaşılan klasör üzerinden bilgisayara tam erişimle çalışır.",
   "agentSettings.runtime.askNote":
-    "Bir OpenBot aracı kullanmadan veya bir site yayımlamadan önce ve sağlayıcısı onay istediğinde size sorar.",
+    "Site yayımlamak gibi hassas işlemlerden önce ve sağlayıcısı onay istediğinde size sorar.",
   "agentSettings.runtime.fullNote": "Size sorduğu sorular hariç, sormadan hareket eder.",
   "agentSettings.access.workspace": "Sadece çalışma alanı",
   "agentSettings.access.ask": "Önce sor",
@@ -188,8 +205,7 @@ export const messages = {
     "{provider} çalışan bir turu yönlendiremez. Çalışırken gönderilen mesajlar kuyrukta bekler.",
   "agentSettings.notificationLevel.title": "Bana bildir",
   "agentSettings.notificationLevel.server": "Sunucu varsayılanı ({level})",
-  "agentSettings.notificationLevel.note":
-    "Bu seçim yalnızca sizin için geçerlidir ve tüm cihazlarınızda uygulanır. Sunucu sessize alınmışsa veya “Hiçbir şey” seçiliyse bu ajan da sessiz kalır.",
+  "agentSettings.notificationLevel.note": "Bu seçim yalnızca sizin için geçerlidir ve tüm cihazlarınızda uygulanır.",
   "agentSettings.newChat.title": "Yeni sohbet",
   "agentSettings.newChat.description":
     "Ajan ana sohbette sıfırdan başlar ve gerektiğinde eski mesajlarda arama yapabilir. Yan konular ve yapılandırması kalır.",
@@ -206,7 +222,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "Sil",
   "agentSettings.deleteHistory.confirmTitle": "{name} ile sohbet geçmişi silinsin mi?",
   "agentSettings.deleteHistory.confirmDescription":
-    "Bu sohbetin tüm mesajları ve dosyaları OpenBot'tan silinir ve ajan onları unutur. Bu işlem geri alınamaz. Yan konular, talimatlar, model, araçlar, anılar, çalışma alanı ve tarayıcı değişmez.",
+    "Bu sohbetin tüm mesajları ve dosyaları OpenBot'tan silinir ve ajan onları unutur. Bu işlem geri alınamaz. Yan konular, talimatlar, model, araçlar, anılar, çalışma alanı ve tarayıcı değişmez. OpenBot, CLI sağlayıcısının sakladığı geçmişi de siler. Bir kısmı kalabilir: Codex sohbetlerini yalnızca arşivler, bazı sağlayıcılar kendi geçmişini silemez ve eski sürümlü bir sunucu bu geçmişi saklar.",
   "agentSettings.deleteHistory.confirm": "Geçmişi sil",
   "agentSettings.deleteHistory.failed": "Geçmiş silinemedi.",
   "agentSettings.deleteAgent.title": "Ajanı sil",
@@ -222,7 +238,7 @@ export const messages = {
   "agentSettings.fullAccess.askConfirm": "Önce sor",
   "agentSettings.links.usage": "Kullanım",
   "agentSettings.links.apps": "Uygulamalar",
-  "agentSettings.links.appsScope": "Tüm ajanlar",
+  "agentSettings.links.appsCount": { one: "{used}/{count} uygulama", other: "{used}/{count} uygulama" },
   "agentSettings.links.memories": "Anılar",
   "agentSettings.links.memoriesCount": { one: "{count} kayıtlı", other: "{count} kayıtlı" },
   "agentSettings.links.skills": "Beceriler",
@@ -240,7 +256,10 @@ export const messages = {
   "agentSettings.checkIn.failed": "Kontrol değiştirilemedi. Tekrar deneyin.",
   "agentSettings.runtime.workspaceNote":
     "Yalnızca çalışma alanı seçeneği, yazma işlemlerini bu ajanın çalışma alanı, paylaşılan klasör ve geçici klasörlerle sınırlar. Okuma ve ağ erişimi açık kalır.",
-  "agentSettings.runtime.workspaceEnforcedCommand": "Dışarıya yazması gereken bir komut önce size sorar.",
+  "agentSettings.runtime.workspaceNoteClaude":
+    "Yalnızca çalışma alanı, yazma işlemlerini bu ajanın çalışma alanı, paylaşılan klasör ve geçici klasörlerle sınırlar. Okuma kullanılabilir kalır, ancak komutlar diğer bilgisayarlara doğrudan bağlanamaz; örneğin ssh ile veya bir veritabanına. Bu bağlantılar için Tam erişim'i seçin.",
+  "agentSettings.runtime.workspaceEnforcedCommand":
+    "Dışarıya yazması gereken veya Mac'te GPU'ya ihtiyaç duyan bir komut önce size sorar. Kabul ederseniz yalnızca o komut korumalı alanın dışında çalışır.",
   "agentSettings.runtime.workspaceEnforcedClaude":
     "Dışarıdaki bir dosya düzenlemesi önce size sorar. Bir komut dışarıya yazamaz.",
   "agentSettings.runtime.workspaceUnlimited":
@@ -253,6 +272,10 @@ export const messages = {
   "agentSettings.agentNewChat.title": "Ajan yeni sohbetler başlatır",
   "agentSettings.agentNewChat.description":
     "Sohbeti uzadığında ajanın yeni bir sohbet başlatmasına izin verir. Önce notlarını kaydeder. Diğer ajanlar da onun için yeni bir sohbet başlatabilir.",
+  "agentSettings.autoContinue.title": "Bitmemiş işe devam et",
+  "agentSettings.autoContinue.description":
+    "Bir yanıttan sonra OpenBot isteğin tamamlanıp tamamlanmadığını kontrol eder ve ajanı yeniden başlatabilir. Kapalıyken ajan yanıtından sonra durur.",
+  "agentSettings.compactionSize.provider": "Sağlayıcıyla aynı",
   "agentSettings.quickAcknowledgement.title": "Uzun görevlerden önce planı göster",
   "agentSettings.quickAcknowledgement.description": "Uzun bir görevden önce ajan planını gösterir.",
   "agentSettings.emailSendWithoutAsking.title": "E-postaları sormadan gönder",

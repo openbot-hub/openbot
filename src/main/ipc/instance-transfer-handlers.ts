@@ -7,6 +7,7 @@ import {
   decodeRemoteInstanceTransferResult,
   decodeRemoteInstanceTransferSummary,
   type ExportInstanceInput,
+  FIXED_AGENT_SKILL_LIMIT,
   type InstanceExportResult,
   type InstanceTransferCopyStep,
   type InstanceTransferPreview,
@@ -16,9 +17,10 @@ import {
   parseApplyInstanceTransferInput,
   parseCopyInstanceAgentsInput,
   parseExportInstanceInput,
-  resolveRemoteInstanceTransferResult,
+  resolveImportedAgents,
 } from "@openbot/contracts/ipc";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
+import { AGENT_SKILL_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-skill-limit-v1";
 import { INSTANCE_TRANSFER_CHUNKS_CAPABILITY } from "@openbot/contracts/team-protocol/instance-transfer-chunks-v1";
 import {
   INSTANCE_TRANSFER_FULL_COPY_CAPABILITY,
@@ -32,9 +34,12 @@ import {
 } from "@openbot/contracts/team-protocol/instance-transfer-v1";
 import type { AppTranslate } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
+import { withMessagesLeftOutNotice } from "@openbot/team-client/instance-transfer-copy";
 import { Effect } from "effect";
-import { app, type BrowserWindow, dialog, type OpenDialogOptions, type SaveDialogOptions, shell } from "electron";
+import { app, type BrowserWindow, type OpenDialogOptions, type SaveDialogOptions, shell } from "electron";
 import { runCauseEffect } from "../../backend/effect-boundary";
+import { downloadsSaveDialogPath } from "../downloads-folder";
+import { showOpenDialog, showSaveDialog } from "../file-dialog";
 import type { InstanceTransferService } from "../instance-transfer-service";
 import { decodeAgentSummaries } from "../remote-agent-decoding";
 import {
@@ -82,11 +87,11 @@ export function instanceTransferIpcHandlers({
     const date = new Date().toISOString().slice(0, 10);
     const options: SaveDialogOptions = {
       title: translate("dialog.saveTransfer"),
-      defaultPath: join(app.getPath("downloads"), `openbot-transfer-${date}.zip`),
+      defaultPath: await downloadsSaveDialogPath(`openbot-transfer-${date}.zip`),
       filters,
       showsTagField: false,
     };
-    const result = mainWindow ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options);
+    const result = await showSaveDialog(mainWindow, options);
     return result.canceled || !result.filePath ? null : result.filePath;
   };
 
@@ -97,7 +102,7 @@ export function instanceTransferIpcHandlers({
       properties: ["openFile"],
       filters,
     };
-    const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
+    const result = await showOpenDialog(mainWindow, options);
     return result.canceled || !result.filePaths[0] ? null : result.filePaths[0];
   };
 
@@ -155,7 +160,19 @@ export function instanceTransferIpcHandlers({
     requireRemote(serverId);
     const path = await chooseFile();
     if (!path) return null;
-    return stageRemoteFile(serverId, path);
+    if (inParts(serverId)) return uploadOnce(serverId, path);
+    const bytes = await readWholeFile(path);
+    return withMessagesLeftOutNotice(await runCauseEffect(remoteServers.stageInstanceTransfer(serverId, bytes)), {
+      size: bytes.length,
+      read: (offset, length) => bytes.subarray(offset, offset + length),
+    });
+  };
+
+  const readWholeFile = async (path: string): Promise<Uint8Array> => {
+    const info = await stat(path);
+    if (!info.isFile() || info.size === 0) throw new Error(sourceText("error.import.chooseZip"));
+    if (info.size > INSTANCE_TRANSFER_REMOTE_BYTES) throw new Error(sourceText("error.import.transferRemoteTooLarge"));
+    return new Uint8Array(await readFile(path));
   };
 
   const runningUploads = new Map<string, { file: string; preview: Promise<InstanceTransferPreview> }>();
@@ -186,13 +203,10 @@ export function instanceTransferIpcHandlers({
   const stageRemoteFile = async (
     serverId: string,
     path: string,
-    report?: ReportProgress,
+    report: ReportProgress,
   ): Promise<InstanceTransferPreview> => {
     if (inParts(serverId)) return uploadOnce(serverId, path, report);
-    const info = await stat(path);
-    if (!info.isFile() || info.size === 0) throw new Error(sourceText("error.import.chooseZip"));
-    if (info.size > INSTANCE_TRANSFER_REMOTE_BYTES) throw new Error(sourceText("error.import.transferRemoteTooLarge"));
-    return runCauseEffect(remoteServers.stageInstanceTransfer(serverId, new Uint8Array(await readFile(path))));
+    return runCauseEffect(remoteServers.stageInstanceTransfer(serverId, await readWholeFile(path)));
   };
 
   const applyRemote = async (input: ApplyInstanceTransferInput, serverId: string) => {
@@ -220,7 +234,7 @@ export function instanceTransferIpcHandlers({
         },
       ),
     );
-    return resolveRemoteInstanceTransferResult(
+    return resolveImportedAgents(
       result,
       await runCauseEffect(remoteServers.request(serverId, TEAM_API_ROUTES.agents.all, decodeAgentSummaries)),
     );
@@ -228,12 +242,16 @@ export function instanceTransferIpcHandlers({
 
   const exportTo = async (
     serverId: string,
-    agentIds: string[],
-    includeFiles: boolean,
+    { agentIds, includeFiles = true, includeHistory = false }: CopyInstanceAgentsInput,
     path: string,
     report: ReportProgress,
   ): Promise<string[]> => {
-    const input: ExportInstanceInput = { agentIds, includeFiles, includeSettings: true };
+    const input: ExportInstanceInput = {
+      agentIds,
+      includeFiles,
+      includeSettings: true,
+      ...(includeHistory ? { includeHistory } : {}),
+    };
     if (serverId === LOCAL_SERVER_ID) {
       const prepared = await runCauseEffect(
         instanceTransfer.prepareExport(input, undefined, undefined, { sharedSkills: false }),
@@ -260,11 +278,13 @@ export function instanceTransferIpcHandlers({
       },
     });
 
-  const copy = async (
-    { fromServerId, agentIds, includeFiles = true }: CopyInstanceAgentsInput,
-    serverId: string,
-  ): Promise<InstanceTransferResult> => {
+  const carriesHistory = (serverId: string) => serverId === LOCAL_SERVER_ID || inParts(serverId);
+
+  const copy = async (request: CopyInstanceAgentsInput, serverId: string): Promise<InstanceTransferResult> => {
+    const { fromServerId } = request;
     if (fromServerId === serverId) throw new Error("Invalid copy request: the servers are the same.");
+    if (request.includeHistory && !(carriesHistory(fromServerId) && carriesHistory(serverId)))
+      throw new Error(sourceText("error.import.transferCopyHistoryUnavailable"));
     const reportStep =
       (step: InstanceTransferCopyStep): ReportProgress =>
       (sent, total) =>
@@ -274,9 +294,12 @@ export function instanceTransferIpcHandlers({
     try {
       const path = join(directory, "agents.zip");
       const sharedSkills = sourceText("error.import.transferSharedSkillsSkipped");
-      const exportWarnings = (
-        await exportTo(fromServerId, agentIds, includeFiles, path, reportStep("downloading"))
-      ).filter((text) => text !== sharedSkills);
+      const olderSkillLimit = sourceText("error.import.transferOlderSkillLimit", { limit: FIXED_AGENT_SKILL_LIMIT });
+      const takesAllSkills =
+        serverId === LOCAL_SERVER_ID || remoteServers.supportsCapability(serverId, AGENT_SKILL_LIMIT_CAPABILITY);
+      const exportWarnings = (await exportTo(fromServerId, request, path, reportStep("downloading"))).filter(
+        (text) => text !== sharedSkills && !(takesAllSkills && text === olderSkillLimit),
+      );
       await runCauseEffect(instanceTransfer.keepCopiedSettings(path));
       reportStep(serverId === LOCAL_SERVER_ID ? "installing" : "uploading")(0, 0);
       const preview = await stageAt(serverId, path, reportStep("uploading"));
@@ -305,6 +328,7 @@ export function instanceTransferIpcHandlers({
       input.fromServerId,
       [...input.agentIds].sort(),
       input.includeFiles !== false,
+      input.includeHistory === true,
     ]);
     const running = runningCopies.get(key);
     if (running) return running;
@@ -327,6 +351,7 @@ export function instanceTransferIpcHandlers({
             remoteServers.request(serverId, INSTANCE_TRANSFER_ROUTES.summary, decodeRemoteInstanceTransferSummary, {
               method: "POST",
               body: {},
+              timeoutMs: AGENT_IMPORT_UPLOAD_TIMEOUT_MS,
             }),
           );
         },

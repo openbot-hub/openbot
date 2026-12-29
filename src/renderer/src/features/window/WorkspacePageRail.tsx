@@ -1,8 +1,10 @@
-import { isUpdateActivePhase } from "@openbot/contracts/ipc";
+import { type AgentProviderId, isUpdateActivePhase } from "@openbot/contracts/ipc";
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import { MACHINE_RESOURCES_CAPABILITY } from "@openbot/contracts/team-protocol/machine-resources-v1";
 import { STORAGE_USER_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/storage-user-files-v1";
+import { toast } from "@openbot/ui";
+import type { AccountsMenu } from "@openbot/ui/features/account/AccountMenu";
 import { createRailCreditMove, creditsRailMenu, serverCreditPayment } from "@openbot/ui/features/credits/credits-store";
 import { RailMoveCreditsDialog } from "@openbot/ui/features/credits/MoveCreditsDialog";
 import { ServerMenu } from "@openbot/ui/features/servers/ServerMenu";
@@ -15,11 +17,14 @@ import { useLayout } from "../../layout";
 import { AgentUsagePanel, LibraryPanel, WorkflowsPage } from "../../lazy-views";
 import { usePlatform } from "../../platform";
 import { useAuth } from "../account/account-context";
+import { accountPort } from "../account/account-port";
 import { useAgents } from "../agents/agents-context";
 import { useCreditModels } from "../credits/credits-context";
 import { useCustomAgents } from "../custom-agents/custom-agents-context";
 import { serverHasDashboard } from "../dashboard/dashboard-access";
 import { serverHasEmail } from "../email/email-access";
+import { createEmailNotice } from "../email/email-notice";
+import { desktopEmailHost } from "../email/email-port";
 import {
   hostedPlanStorageGb,
   LIBRARY_FILES_INPUT,
@@ -34,6 +39,7 @@ import {
   serverCanAdminister,
   serverSupportsCapability,
 } from "../servers/server-capabilities";
+import { useServerSelection } from "../servers/server-selection";
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
@@ -63,6 +69,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
   const { activeServer } = useServers();
   const platform = usePlatform();
   const serverActions = useServerActions();
+  const { selectAccount } = useServerSelection();
   const { openServerSettings, serverSettingsTarget, serverSettingsShownSection } = useServerSettings();
   const logo = () => {
     const info = platform.appInfo();
@@ -86,10 +93,25 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
     },
   );
   const auth = useAuth();
+  function changeAccount(change: Promise<unknown>): void {
+    change.catch((error: unknown) => toast.error(text.errorMessage(error, text.t("account.switch.failed"))));
+  }
+  function accountsMenu(): AccountsMenu | undefined {
+    const active = auth.signedInAccount();
+    if (!active || platform.secondaryWindow) return undefined;
+    return {
+      active,
+      saved: auth.savedAccounts(),
+      onSwitch: (accountId) => changeAccount(selectAccount(accountId)),
+      onAdd: () => changeAccount(auth.startAddingAccount()),
+    };
+  }
   const { refreshHostAccountUsage } = useAgents();
-  async function refreshUsage() {
+  async function refreshUsage(provider: AgentProviderId) {
+    const { failed } = await accountPort().agent.refreshUsage(provider);
     const key = auth.accountUsageTargetKey();
     await Promise.all([refreshHostAccountUsage(), key && auth.refreshAccountUsage(key)]);
+    if (failed) throw new Error(text.t("account.usage.readFailed"));
   }
   const mediaCredits = createWorkflowMediaCredits(
     () => (windowPage.page() === "workflows" ? usage.state.serverId : null),
@@ -142,6 +164,12 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
   function emailRailAction(): ((button: HTMLElement) => void) | undefined {
     return serverHasEmail(activeServer()) && usage.emailEnabled() === true ? windowPage.openEmail : undefined;
   }
+  const emailPageOpen = () => windowPage.page() === "email";
+  const emailNotice = createEmailNotice({
+    serverId: () => (emailRailAction() && (!props.hidden || emailPageOpen()) ? activeServer()?.id : undefined),
+    host: desktopEmailHost,
+    pageOpen: emailPageOpen,
+  });
   function emailWindowAction(): (() => void) | undefined {
     const server = activeServer();
     if (!server || !emailRailAction() || !platform.appInfo() || platform.secondaryWindow) return undefined;
@@ -193,7 +221,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
         serverSettingsShownSection() === "providers" && serverSettingsTarget()?.id === activeServer()?.id;
       return providers ? "providers" : null;
     }
-    return page === "pricing" ? null : page;
+    return page === "pricing" || page === "tables" ? null : page;
   };
   return (
     <PageRail
@@ -237,11 +265,13 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
         void LibraryPanel.preload();
         prefetchStorageUsage({ serverId: server.id, input: LIBRARY_FILES_INPUT });
       }}
+      onGameStudio={usage.gameStudioAvailable() ? windowPage.openGameStudio : undefined}
       onProviders={openProviders()}
       onCrm={crmRailAction()}
       onCrmConnectors={crmConnectorsAction()}
       onEmail={emailRailAction()}
       onEmailWindow={emailWindowAction()}
+      emailNotice={emailNotice()}
       onCredits={creditsRailAction()}
       creditWallet={creditWallet()}
       onCreditMove={creditMove.open}
@@ -276,6 +306,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
               hiddenServers={serverActions.hiddenServers()}
               credits={windowPage.creditsMenu()}
               wrapped={wrapped.entry()}
+              accounts={accountsMenu()}
               {...serverActions.callbacks}
             />
           </Show>
@@ -286,6 +317,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
                 credits={move().credits}
                 server={move().server}
                 direction={move().direction}
+                serverPictures={windowPage.creditServerPictures}
                 onChange={windowPage.adoptCredits}
                 onClose={creditMove.close}
               />

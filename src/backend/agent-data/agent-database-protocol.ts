@@ -36,7 +36,24 @@ interface AgentDatabaseIntegrityCheck {
   databasePath: string;
 }
 
-export type AgentDatabaseRequest = AgentDatabaseStatement | AgentDatabaseClose | AgentDatabaseIntegrityCheck;
+interface AgentDatabaseReadAhead {
+  kind: "read-ahead";
+  id: number;
+  databasePath: string;
+}
+
+interface AgentDatabaseIndexCheck {
+  kind: "index-check";
+  id: number;
+  databasePath: string;
+}
+
+export type AgentDatabaseRequest =
+  | AgentDatabaseStatement
+  | AgentDatabaseClose
+  | AgentDatabaseIntegrityCheck
+  | AgentDatabaseReadAhead
+  | AgentDatabaseIndexCheck;
 
 export type AgentDatabaseRequestInput = Omit<AgentDatabaseStatement, "id"> | Omit<AgentDatabaseClose, "id">;
 
@@ -62,7 +79,13 @@ export interface AgentDatabaseHostReady {
   kind: "ready";
 }
 
-export type AgentDatabaseHostMessage = AgentDatabaseResponse | AgentDatabaseHostReady;
+export interface DatabaseReadProgress {
+  kind: "read-progress";
+  readBytes: number;
+  totalBytes: number;
+}
+
+export type AgentDatabaseHostMessage = AgentDatabaseResponse | AgentDatabaseHostReady | DatabaseReadProgress;
 
 export const AGENT_DATABASE_LIMITS = {
   maxSqlLength: 20_000,
@@ -75,13 +98,14 @@ export const AGENT_DATABASE_LIMITS = {
   statementDeadlineMs: 5_000,
   writeDeadlineMs: 30_000,
   hostStartDeadlineMs: 15_000,
+  indexCheckDeadlineMs: 20_000,
+  indexCheckDeadlinePerGigabyteMs: 20_000,
+  longestRepairMs: 15_000,
   hostStartRetryDelayMs: 30_000,
   maxHostStartRetryDelayMs: 300_000,
   queueWaitMs: 50_000,
   busyTimeoutMs: 2_000,
 } as const;
-
-export const AGENT_DATABASE_SCHEMA_VERSION = 1;
 
 export const AGENT_DATABASE_METADATA_TABLE = "openbot_metadata";
 

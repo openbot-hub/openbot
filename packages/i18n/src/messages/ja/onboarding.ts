@@ -56,6 +56,7 @@ export const messages = {
   "onboarding.provider.copilotAccount": "Copilot プランで使える多数のモデル",
   "onboarding.provider.mistralAccount": "Mistral アカウントで使える Mistral のモデル",
   "onboarding.provider.hermesNous": "Nous Portal プランまたはお使いの Hermes の設定",
+  "onboarding.provider.museCodePlan": "Muse Code プランまたは Meta API キー",
   "onboarding.provider.inceptionKey": "Inception API キーで Mercury モデル",
   "onboarding.provider.deepseekKey": "DeepSeek API キーで使う DeepSeek モデル",
   "onboarding.provider.openrouterKey": "OpenRouter API キーで使う多数のモデル",
@@ -92,6 +93,7 @@ export const messages = {
     "{provider} に接続しています。ブラウザーのウィンドウが開いたら、サインインを完了してください。",
   "onboarding.progress": "オンボーディング ステップ {step}/{total}",
   "onboarding.choice.startFreeInstead": "代わりに無料で始める",
+  "onboarding.choice.join": "招待がありますか？サーバーに参加",
   "onboarding.existing.title": "おかえりなさい。",
   "onboarding.existing.description":
     "このアカウントはすでに OpenBot を使っています。サーバーを開いてここで続けましょう。",
@@ -122,6 +124,8 @@ export const messages = {
   "onboarding.server.label": "このサーバーの AI プロバイダーを選択",
   "onboarding.server.hint": "ログイン情報はこのサーバーに保存されます。",
   "onboarding.server.continue": "続行",
+  "onboarding.server.saveFailed": "{server} の AI プロバイダーを保存できませんでした。",
+  "onboarding.server.saveFailedHint": "サーバー設定 → プロバイダーで選択してください。",
   "onboarding.chat.title": "こんにちは、OpenBotです。",
   "onboarding.chat.plan": "この中に、すでに料金を払っているものはありますか？",
   "onboarding.chat.plans.free": "いいえ、無料で始める",
@@ -135,8 +139,9 @@ export const messages = {
   "onboarding.chat.placeholder": "お名前（任意）",
   "onboarding.chat.greet": "{name}さん、よろしくお願いします！",
   "onboarding.history.privacy":
-    "ご契約のプランを使えます。AIアシスタントを提案するために、このコンピューターの最近のチャットも確認します。内容は外に送信されません。",
+    "ご契約のプランを使えます。そのプランのAIがこのコンピューターの最近のチャットも読み、あなた向けのAIアシスタントを作ります。ほかの誰にも送信されません。",
   "onboarding.history.question": "チームに誰を追加しますか？",
+  "onboarding.history.preparing": "チームを準備しています…",
   "onboarding.history.found":
     "{provider} での最近のチャットから選びました。エージェントは、それぞれ1種類の仕事を担当するAIアシスタントです。",
   "onboarding.history.mixed": "{provider} での最近のチャットと目的から選びました。",
@@ -172,6 +177,27 @@ export const messages = {
   "onboarding.chat.notify.question": "作業が終わったときや返事が必要なときに、お知らせしてもいいですか？",
   "onboarding.chat.notify.yes": "はい、通知してください",
   "onboarding.chat.notify.no": "自分で確認します",
+  "onboarding.chat.morning.question": "朝にもう一度行いましょうか？",
+  "onboarding.chat.morning.detail": "初回：{when}。最終回：{last}。いつでも停止できます。",
+  "onboarding.chat.morning.yes": "はい、毎朝お願いします",
+  "onboarding.chat.morning.done": "設定しました。次回：{when}。",
+  "onboarding.chat.morning.saved": "設定しました。保存済みです。",
+  "onboarding.chat.morning.end": "最終回：{date}。",
+  "onboarding.chat.morning.endMissing":
+    "保存しましたが、最終日が設定されていません。OpenBotが最終日の設定をもう一度試します。",
+  "onboarding.chat.morning.local":
+    "このコンピュータの電源が入り、OpenBotが開いている必要があります。その時刻にスリープ中の場合は、復帰したときにタスクを行います。",
+  "onboarding.chat.morning.remote":
+    "{server}を実行しているコンピュータの電源が入り、OpenBotが開いている必要があります。その時刻にスリープ中の場合は、復帰したときにタスクを行います。",
+  "onboarding.chat.morning.phone": "結果をスマホで受け取る",
+  "onboarding.chat.morning.time": "時刻を変更",
+  "onboarding.chat.morning.weekly": "週に1回にする",
+  "onboarding.chat.morning.undo": "元に戻す",
+  "onboarding.chat.morning.ok": "これでOK",
+  "onboarding.chat.morning.failed": "うまくいきませんでした。",
+  "onboarding.chat.morning.retry": "もう一度お試しください。",
+  "onboarding.chat.morning.instruction":
+    "{task}\n\nこれはチャットで行ったタスクの繰り返しです。すでに知っていることを使い、同じ質問をしないでください。前回から新しくなったことだけを教えてください。新しいことがなければ、短く1行で答えてください。",
   "onboarding.chat.phone.question": "スマートフォンからも私と話したいですか？",
   "onboarding.chat.phone.no": "今はいいです",
   "onboarding.chat.phone.later": "チャットからQRコードを開けます。",

@@ -7,6 +7,7 @@ import {
   followUpCheckBack,
   followUpDateFormat,
   followUpMove,
+  followUpSnoozeText,
   followUpTopicTime,
   movedFollowUp,
   snoozeChoices,
@@ -24,9 +25,10 @@ import { MenuButton } from "@/features/servers/components/menu-button";
 import { TopicArt } from "@/features/servers/components/proactivity-art";
 import type { PersonalFollowUps } from "@/features/servers/model/use-follow-ups";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
+import { Disclosure } from "@/shared/components/disclosure";
+import { DisclosureChevron } from "@/shared/components/disclosure-icon";
 import { InlineAction } from "@/shared/components/states/state-views";
 import { useText } from "@/shared/lib/text";
-import { ChevronDown, ChevronUp } from "@/shared/ui/icons";
 
 type EntryState = Pick<PersonalFollowUps, "change" | "pending" | "preferences">;
 
@@ -49,7 +51,6 @@ export function FollowUpEntries({
   const [expanded, setExpanded] = useState<string | null>(null);
   const [lastMove, setLastMove] = useState<FollowUpMove | null>(null);
   const recent = movedFollowUp(groups, lastMove, view);
-  const date = (at: string) => format.date(new Date(at), followUpDateFormat(at, state.preferences.timezone));
   async function change(serverId: string, command: FollowUpChange) {
     if (!(await state.change(serverId, command))) return;
     const move = followUpMove(serverId, command);
@@ -63,7 +64,7 @@ export function FollowUpEntries({
           <SettingsRow
             supportingText={
               recent.item.snoozedUntil
-                ? t("followUps.snoozed", { time: date(recent.item.snoozedUntil) })
+                ? followUpSnoozeText(recent.item.snoozedUntil, state.preferences.timezone, t, format)
                 : t(recent.item.state === "done" ? "common.done" : "followUps.dismissed")
             }
             trailing={
@@ -113,11 +114,7 @@ function FollowUpEntry({ expanded, onToggle, ...props }: EntryProps & { expanded
   const { timezone } = snapshot.settings;
   const open = item.state === "open";
   const title = item.source === "github" ? sourceText(item.title) : item.title;
-  const snoozed = item.snoozedUntil
-    ? t("followUps.snoozed", {
-        time: format.date(new Date(item.snoozedUntil), followUpDateFormat(item.snoozedUntil, timezone)),
-      })
-    : null;
+  const snoozed = item.snoozedUntil ? followUpSnoozeText(item.snoozedUntil, timezone, t, format) : null;
   const details = [
     followUpCheckBack(item) ? t("followUps.checkBack") : null,
     open ? followUpTopicTime(props.row, t, format) : t(item.state === "done" ? "common.done" : "followUps.dismissed"),
@@ -127,7 +124,6 @@ function FollowUpEntry({ expanded, onToggle, ...props }: EntryProps & { expanded
   ]
     .filter(Boolean)
     .join(" · ");
-  const Chevron = expanded ? ChevronUp : ChevronDown;
   return (
     <View>
       <SettingsRow
@@ -137,11 +133,13 @@ function FollowUpEntry({ expanded, onToggle, ...props }: EntryProps & { expanded
         leading={<TopicArt topic={item.topic} />}
         accessibilityLabel={[t(topicLabel[item.topic]), title, details].join(", ")}
         supportingText={details}
-        trailing={<Chevron size={18} color={muted} />}
+        trailing={<DisclosureChevron open={expanded} closed="down" size={18} color={muted} />}
       >
         <Typography.Paragraph>{title}</Typography.Paragraph>
       </SettingsRow>
-      {expanded ? <EntryDetails {...props} /> : null}
+      <Disclosure open={expanded}>
+        <EntryDetails {...props} />
+      </Disclosure>
     </View>
   );
 }

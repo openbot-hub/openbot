@@ -1,10 +1,10 @@
 {
-  "version": "0.95.0",
+  "version": "0.96.9",
   "highlights": [
-    "Update your joined server to 0.95.0 to use the new server features and fixes.",
-    "Set the model and effort of all your agents on one page in Server settings > Agent defaults.",
-    "Set up OpenBot on a new computer in a short chat, with your AI plan or a free model.",
-    "OpenBot no longer closes soon after each start when a Codex or Claude chat has a very large turn.",
-    "Hosted servers no longer restart again and again when agents leave large temporary files."
+    "Update your joined server to 0.96.9 to use the server fixes.",
+    "Agents with Computer Use can take screenshots again on Macs where 0.96.8 refused them.",
+    "The app connects to a joined server again by itself when the connection breaks during sign-in.",
+    "An agent can finish a request that needs several workflow runs.",
+    "OpenBot starts faster and stays smoother while agents write long replies."
   ]
 }

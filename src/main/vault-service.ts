@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   cardBrand,
   checkVaultCardLimit,
+  EMPTY_VAULT_CONTACT,
   VAULT_AGENT_SCOPE_LIMIT,
   VAULT_FILL_SITE_LIMIT,
   VAULT_NOTES_LIMIT,
@@ -28,17 +29,19 @@ import {
   twoStepKeySecret,
   twoStepRemainingMs,
 } from "@openbot/contracts/two-step-code";
-import { vaultPrimaryWebsite, vaultWebsiteAddresses as websiteAddresses } from "@openbot/contracts/vault-website";
-import { type SourceMessages, sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, replaceSecretValueGroup } from "@openbot/logging";
-import { Effect, Semaphore } from "effect";
 import {
-  isWebProtocol,
-  type PasswordVault,
-  PasswordVaultError,
-  websiteMatchesOrigin,
+  vaultAddressListKey,
+  vaultPrimaryWebsite,
+  vaultWebAddressList,
+  vaultWebsiteAddresses as websiteAddresses,
   websiteUrl,
-} from "../backend/password-vault";
+} from "@openbot/contracts/vault-website";
+import type { AppTextKey } from "@openbot/i18n";
+import { sourceText } from "@openbot/i18n/source";
+import { createOpenBotLogger, replaceSecretValueGroup } from "@openbot/logging";
+import { parseLoginCsv } from "@openbot/team-client/vault-csv";
+import { Effect, Semaphore } from "effect";
+import { type PasswordVault, PasswordVaultError, websiteMatchesOrigin } from "../backend/password-vault";
 import type {
   VaultAgent,
   VaultAgentApiKey,
@@ -46,15 +49,15 @@ import type {
   VaultAgentResult,
   VaultCardCharge,
   VaultCardSecret,
+  VaultEnteredAgentKey,
   VaultEnteredItem,
   VaultItems,
   VaultTypedLogin,
 } from "../backend/vault-items";
-import { parseLoginCsv } from "./vault-csv";
 import { decodeVaultSaveInput, vaultWebsite } from "./vault-inputs";
 import type { StoredApiKey, StoredCard, StoredContact, StoredLogin, VaultRecord, VaultStore } from "./vault-store";
 
-type VaultErrorKey = Extract<keyof SourceMessages, `error.vault.${string}`>;
+type VaultErrorKey = Extract<AppTextKey, `error.vault.${string}`>;
 
 function vaultError(key: VaultErrorKey): PasswordVaultError {
   return new PasswordVaultError({ cause: new Error(sourceText(key)) });
@@ -64,9 +67,17 @@ function refuse(key: VaultErrorKey): never {
   throw new Error(sourceText(key));
 }
 
-function registerSecrets(record: VaultRecord): void {
+function registerSecrets(record: VaultRecord, filledLogins: ReadonlySet<string>): void {
   replaceSecretValueGroup("vault", [
-    { values: record.logins.map((login) => login.password), allowShort: true },
+    {
+      values: record.logins.filter(({ id }) => filledLogins.has(id)).map(({ password }) => password),
+      allowShort: true,
+    },
+    {
+      values: record.logins.filter(({ id }) => !filledLogins.has(id)).map(({ password }) => password),
+      allowShort: true,
+      onlyBeforePublish: true,
+    },
     {
       values: record.logins.flatMap(({ twoStepKey }) => {
         const secret = twoStepKey ? twoStepKeySecret(twoStepKey) : null;
@@ -90,24 +101,8 @@ function makeCode(key: TwoStepKey, at: number): Effect.Effect<string, PasswordVa
   return Effect.tryPromise({ try: () => twoStepCode(key, at), catch: (cause) => new PasswordVaultError({ cause }) });
 }
 
-function isWebAddress(address: string): boolean {
-  const url = websiteUrl(address);
-  return url !== null && isWebProtocol(url);
-}
-
-function webAddressList(website: string): string {
-  return websiteAddresses(website).filter(isWebAddress).join(",");
-}
-
-function addressListKey(website: string): string {
-  const addresses = websiteAddresses(website);
-  const web = addresses.filter(isWebAddress);
-  return (web.length > 0 ? web : addresses)
-    .map((address) => {
-      const url = websiteUrl(address);
-      return url ? `${url.protocol}//${url.hostname}` : address;
-    })
-    .join(",");
+function loginKey(website: string, username: string, password: string): string {
+  return JSON.stringify([vaultAddressListKey(website), username, password]);
 }
 
 function loginMatchesOrigin(website: string, origin: string, schemeOf?: string): boolean {
@@ -173,19 +168,6 @@ function sameReader(a: VaultItemScope, b: { readonly agents?: readonly string[] 
   return a.agents.some((agent) => b.agents?.includes(agent));
 }
 
-const EMPTY_CONTACT: VaultContactFields = {
-  label: "",
-  fullName: "",
-  address: "",
-  address2: "",
-  city: "",
-  region: "",
-  postalCode: "",
-  country: "",
-  phone: "",
-  email: "",
-};
-
 function mergeContact(
   saved: VaultContactFields,
   given: Extract<VaultAgentChange, { kind: "contact" }>["fields"],
@@ -223,7 +205,7 @@ function agentSaveInput(record: VaultRecord, change: VaultAgentChange): VaultSav
   switch (change.kind) {
     case "contact": {
       const existing = change.id === undefined ? undefined : find(record.contacts, change.id);
-      const fields = mergeContact(existing ?? EMPTY_CONTACT, change.fields);
+      const fields = mergeContact(existing ?? EMPTY_VAULT_CONTACT, change.fields);
       return decodeVaultSaveInput({ kind: "contact", id: existing?.id ?? null, ...fields });
     }
     case "login": {
@@ -362,13 +344,20 @@ function replaceOrAdd<T extends { id: string }>(items: readonly T[], item: T): T
     : [...items, item];
 }
 
-export const VAULT_CSV_LIMIT = 4 * 1024 * 1024;
-
 const logger = createOpenBotLogger("vault");
 
 export interface VaultServiceOptions {
   store: VaultStore;
   canPersist: () => boolean;
+}
+
+export type VaultChangeGuard = <E>(change: Effect.Effect<VaultEnteredAgentKey | null, E>) => Effect.Effect<void, E>;
+
+function enteredAgentKey(record: VaultRecord, id: string, input: VaultSaveInput): VaultEnteredAgentKey | null {
+  if (input.kind !== "apiKey" || input.key === null) return null;
+  const saved = record.apiKeys.find((item) => item.id === id);
+  const [agentId, ...others] = saved?.agents ?? [];
+  return saved && agentId !== undefined && others.length === 0 ? { agentId, name: saved.name } : null;
 }
 
 export class VaultService {
@@ -378,6 +367,9 @@ export class VaultService {
   readonly #loading = Semaphore.makeUnsafe(1);
   readonly #listeners = new Set<(state: VaultState) => void>();
   readonly #cardPayments = new Map<string, VaultCardPayment>();
+  readonly #unconfirmedPasswords = new Map<string, string>();
+  readonly #filledLogins = new Set<string>();
+  #guardPersonChange: VaultChangeGuard = Effect.asVoid;
 
   constructor(options: VaultServiceOptions) {
     this.#store = options.store;
@@ -393,7 +385,7 @@ export class VaultService {
     }
     const readable = yield* this.#store.load();
     this.#status = readable ? "ready" : "unreadable";
-    if (readable) registerSecrets(this.#store.read());
+    if (readable) registerSecrets(this.#store.read(), this.#filledLogins);
     return this.#status;
   });
 
@@ -423,14 +415,27 @@ export class VaultService {
     return () => this.#listeners.delete(listener);
   }
 
+  guardPersonChanges(guard: VaultChangeGuard): void {
+    this.#guardPersonChange = guard;
+  }
+
   readonly save = Effect.fn("VaultService.save")(function* (this: VaultService, input: VaultSaveInput) {
-    yield* this.#change((record) => this.#putNew(record, input, () => true, undefined).record);
+    const outcome: { entered: VaultEnteredAgentKey | null } = { entered: null };
+    yield* this.#guardPersonChange(
+      this.#change((record) => {
+        const next = this.#putNew(record, input, () => true, undefined);
+        outcome.entered = enteredAgentKey(next.record, next.id, input);
+        return next.record;
+      }).pipe(Effect.map(() => outcome.entered)),
+    );
     return this.state();
   });
 
   readonly delete = Effect.fn("VaultService.delete")(function* (this: VaultService, id: string) {
-    yield* this.#change((record) =>
-      itemName(record, id) ? this.#without(record, id) : refuse("error.vault.itemMissing"),
+    yield* this.#guardPersonChange(
+      this.#change((record) =>
+        itemName(record, id) ? this.#without(record, id) : refuse("error.vault.itemMissing"),
+      ).pipe(Effect.as(null)),
     );
     return this.state();
   });
@@ -468,10 +473,13 @@ export class VaultService {
     let skipped = parsed.otherRows;
     yield* this.#change((record) => {
       const logins = [...record.logins];
-      imported = 0;
-      skipped = parsed.otherRows;
+      const savedIndex = new Map<string, number>();
+      logins.forEach((login, index) => {
+        const key = loginKey(login.website, login.username, login.password);
+        if (!savedIndex.has(key)) savedIndex.set(key, index);
+      });
       for (const row of parsed.logins) {
-        const website = vaultWebsite(webAddressList(row.website));
+        const website = vaultWebsite(vaultWebAddressList(row.website));
         const valid =
           website !== null &&
           row.password.trim().length > 0 &&
@@ -483,12 +491,8 @@ export class VaultService {
           continue;
         }
         const twoStepKey = row.twoStepKey ? normalizeTwoStepKey(row.twoStepKey) : null;
-        const duplicate = logins.findIndex(
-          (login) =>
-            addressListKey(login.website) === addressListKey(website) &&
-            login.username === row.username &&
-            login.password === row.password,
-        );
+        const key = loginKey(website, row.username, row.password);
+        const duplicate = savedIndex.get(key) ?? -1;
         if (duplicate >= 0) {
           const saved = logins[duplicate];
           if (saved && twoStepKey && !saved.twoStepKey) {
@@ -507,6 +511,7 @@ export class VaultService {
           notes: row.notes.slice(0, VAULT_NOTES_LIMIT),
           ...(twoStepKey ? { twoStepKey } : {}),
         });
+        savedIndex.set(key, logins.length - 1);
         imported += 1;
       }
       return imported > 0 ? { ...record, logins } : record;
@@ -523,7 +528,7 @@ export class VaultService {
           return this.state();
         }
         yield* this.#store.clear();
-        registerSecrets(this.#store.read());
+        registerSecrets(this.#store.read(), this.#filledLogins);
         this.#status = "ready";
         this.#emit();
         return this.state();
@@ -565,7 +570,11 @@ export class VaultService {
         const login = this.#store.read().logins.find((item) => item.id === loginId);
         if (!login || !this.#allows(login, agentId) || !loginMatchesOrigin(login.website, origin))
           return Effect.succeed(null);
-        if (kind === "password") return Effect.succeed(login.password || null);
+        if (kind === "password") {
+          this.#unconfirmedPasswords.delete(loginId);
+          this.#registerFilledLogin(loginId);
+          return Effect.succeed(login.password || null);
+        }
         const key = login.twoStepKey ? parseTwoStepKey(login.twoStepKey) : null;
         return key ? makeCode(key, Date.now()) : Effect.succeed(null);
       }),
@@ -655,22 +664,31 @@ export class VaultService {
     if (!login.password.trim() || login.password.length > VAULT_PASSWORD_LIMIT)
       return yield* vaultError("error.vault.passwordRequired");
     const username = login.username.trim();
-    const outcome: { saved: (VaultAgentResult & { created: boolean; changed: boolean }) | null } = { saved: null };
+    const outcome: { saved: (VaultAgentResult & { created: boolean; changed: boolean; keptOther?: true }) | null } = {
+      saved: null,
+    };
     yield* this.#change((record) => {
       const matches = (item: StoredLogin) =>
         item.username === username && loginMatchesOrigin(item.website, website, website);
       const usable = record.logins.filter((item) => vaultItemAllows(item, agent.id) && matches(item));
+      const samePassword = usable.find((item) => item.password === login.password);
       const existing =
-        usable.find((item) => hasLoginHost(item.website, loginHost(website))) ??
-        usable.find((item) => item.password === login.password);
+        (login.keepOtherPassword && samePassword) ||
+        (usable.find((item) => hasLoginHost(item.website, loginHost(website))) ?? samePassword);
       const hidden = !existing && record.logins.some((item) => !vaultItemAllows(item, agent.id) && matches(item));
-      if (existing?.password === login.password) {
+      const keptOther =
+        login.keepOtherPassword &&
+        existing !== undefined &&
+        existing.password !== login.password &&
+        this.#unconfirmedPasswords.get(existing.id) !== existing.password;
+      if (existing && (keptOther || existing.password === login.password)) {
         outcome.saved = {
           id: existing.id,
           kind: "login",
           name: loginTitle(existing.website),
           created: false,
           changed: false,
+          ...(keptOther ? { keptOther } : {}),
         };
         return record;
       }
@@ -694,6 +712,9 @@ export class VaultService {
       };
       return { ...record, logins: replaceOrAdd(record.logins, stored) };
     });
+    if (outcome.saved && !outcome.saved.keptOther) this.#registerFilledLogin(outcome.saved.id);
+    if (outcome.saved && !login.keepOtherPassword) this.#unconfirmedPasswords.delete(outcome.saved.id);
+    else if (outcome.saved?.changed) this.#unconfirmedPasswords.set(outcome.saved.id, login.password);
     return outcome.saved ?? (yield* vaultError("error.vault.itemMissing"));
   });
 
@@ -813,6 +834,11 @@ export class VaultService {
         })),
         contacts: record.contacts.map(({ agents: _agents, ...contact }) => ({ ...contact })),
       };
+    },
+    hiddenFromAgent: (agentId) => {
+      if (this.#status !== "ready") return 0;
+      const { logins, cards, contacts } = this.#store.read();
+      return [...logins, ...cards, ...contacts].filter((item) => !vaultItemAllows(item, agentId)).length;
     },
     cardSecret: (cardId, agentId): VaultCardSecret | null => {
       if (this.#status !== "ready") return null;
@@ -984,9 +1010,15 @@ export class VaultService {
     return item ?? refuse("error.vault.itemMissing");
   }
 
+  #registerFilledLogin(id: string): void {
+    if (this.#filledLogins.has(id)) return;
+    this.#filledLogins.add(id);
+    registerSecrets(this.#store.read(), this.#filledLogins);
+  }
+
   #requireReady(): void {
     if (this.#status === "unavailable") refuse("error.vault.unavailable");
-    if (this.#status === "unreadable") refuse("error.vault.unreadable");
+    if (this.#status === "unreadable") refuse("error.vault.closed");
   }
 
   readonly #change = Effect.fn("VaultService.change")(function* (
@@ -994,11 +1026,11 @@ export class VaultService {
     change: (record: VaultRecord) => VaultRecord,
   ) {
     if (this.#status === "unavailable") return yield* vaultError("error.vault.unavailable");
-    if (this.#status === "unreadable") return yield* vaultError("error.vault.unreadable");
+    if (this.#status === "unreadable") return yield* vaultError("error.vault.closed");
     const before = this.#store.read();
     const next = yield* this.#store.update(change);
     if (next === before) return;
-    registerSecrets(next);
+    registerSecrets(next, this.#filledLogins);
     this.#emit();
   });
 

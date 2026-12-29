@@ -7,6 +7,7 @@ import { BloubAvatarThumbnail } from "@/features/agents/components/bloub-avatar"
 import { ChatLinkPressable } from "@/features/agents/components/chat-link-pressable";
 import type { ChatMessage, ExchangeGroup, ExchangeMarker } from "@/features/chat/model/chat-messages";
 import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-context";
+import { DisclosureItem } from "@/shared/components/disclosure";
 import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import {
@@ -17,7 +18,7 @@ import {
   MessagesSquare,
   type OpenBotIcon,
   Send,
-  UserCheck,
+  UserRoundCheck,
 } from "@/shared/ui/icons";
 import {
   ACTIVITY_ICON_SIZE,
@@ -26,7 +27,7 @@ import {
   ExpandChevron,
   useActivityColors,
 } from "./chat-activity-line";
-import { useKeptOpen } from "./use-kept-open";
+import { ChatFoldPanel, useChatFold } from "./chat-fold";
 
 type RoutingMarker = Extract<ChatMessage, { kind: "channel-routing" }>;
 
@@ -75,14 +76,18 @@ export function ChatExchangeMarker({
 }: MarkerContext & { message: ExchangeMarker | RoutingMarker }) {
   const { t } = useText();
   const colors = useActivityColors();
-  const [open, setOpen] = useKeptOpen(`marker:${message.id}`, false);
+  const { open, toggle } = useChatFold(`marker:${message.id}`, false);
   const routing = message.kind === "channel-routing";
   const label = routing
     ? message.event.action === "assigned"
       ? t("mobile.chat.exchange.assignedTo")
       : t("mobile.chat.exchange.continuingWith")
     : exchangeLabel(message.exchange, t);
-  const Icon = routing ? (message.event.action === "assigned" ? UserCheck : Forward) : exchangeIcon(message.exchange);
+  const Icon = routing
+    ? message.event.action === "assigned"
+      ? UserRoundCheck
+      : Forward
+    : exchangeIcon(message.exchange);
   const icon = <Icon size={ACTIVITY_ICON_SIZE} color={colors.muted} />;
   const ids = routing ? [message.event.agentId] : exchangeAgentIds(message.exchange);
   const participants = ids.map((id) => {
@@ -117,22 +122,21 @@ export function ChatExchangeMarker({
         nameIcon={<AgentStack agents={participants.map(({ agent }) => agent)} />}
         accessibilityLabel={`${label}, ${agentCount}`}
         accessibilityState={{ expanded: open }}
-        onPress={() => setOpen((value) => !value)}
+        onPress={toggle}
         trailing={<ExpandChevron open={open} />}
       />
-      {open ? (
-        <View className="ps-5">
-          {participants.map(({ key, agent, name }) => (
+      <ChatFoldPanel open={open} className="ps-5">
+        {participants.map(({ key, agent, name }, index) => (
+          <DisclosureItem key={key} index={index}>
             <AgentLine
-              key={key}
               agent={agent}
               linked={routing}
               icon={agent ? <AgentThumbnail agent={agent} /> : icon}
               name={name}
             />
-          ))}
-        </View>
-      ) : null}
+          </DisclosureItem>
+        ))}
+      </ChatFoldPanel>
     </View>
   );
 }
@@ -140,7 +144,7 @@ export function ChatExchangeMarker({
 export function ChatExchangeGroup({ group, agents, agentsById }: MarkerContext & { group: ExchangeGroup }) {
   const { t } = useText();
   const colors = useActivityColors();
-  const [open, setOpen] = useKeptOpen(`group:${group.id}`, false);
+  const { open, toggle } = useChatFold(`group:${group.id}`, false);
   const { agents: participants, label: agentsLabel } = exchangeParticipants(group.exchanges, agentsById, t);
   const count = group.exchanges.length;
   const label = t("mobile.chat.exchange.group", { count });
@@ -156,16 +160,16 @@ export function ChatExchangeGroup({ group, agents, agentsById }: MarkerContext &
           agents: agentsLabel,
         })}
         accessibilityState={{ expanded: open }}
-        onPress={() => setOpen((value) => !value)}
+        onPress={toggle}
         trailing={<ExpandChevron open={open} />}
       />
-      {open ? (
-        <View className="ps-5">
-          {group.exchanges.map((item) => (
-            <ChatExchangeMarker key={item.id} message={item} agents={agents} agentsById={agentsById} />
-          ))}
-        </View>
-      ) : null}
+      <ChatFoldPanel open={open} className="ps-5">
+        {group.exchanges.map((item, index) => (
+          <DisclosureItem key={item.id} index={index}>
+            <ChatExchangeMarker message={item} agents={agents} agentsById={agentsById} />
+          </DisclosureItem>
+        ))}
+      </ChatFoldPanel>
     </View>
   );
 }

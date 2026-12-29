@@ -6,6 +6,7 @@ import {
   activityExchanges,
   activityRuns,
 } from "@/features/chat/model/chat-messages";
+import { DisclosureItem } from "@/shared/components/disclosure";
 import { useText } from "@/shared/lib/text";
 import { CircleX, Layers } from "@/shared/ui/icons";
 import { ACTIVITY_ICON_SIZE, ChatActivityLine, ExpandChevron, useActivityColors } from "./chat-activity-line";
@@ -16,14 +17,14 @@ import {
   exchangeParticipants,
   type MarkerContext,
 } from "./chat-exchange-marker";
+import { ChatFoldPanel, useChatFold } from "./chat-fold";
 import { RoutineGroupsContext, RoutineMarkerRow, RoutineRunGroupRow } from "./chat-routine-marker";
-import { useKeptOpen } from "./use-kept-open";
 
 export function ChatActivityGroup({ group, agents, agentsById }: MarkerContext & { group: ActivityGroup }) {
   const { t, format } = useText();
   const colors = useActivityColors();
   const { collapse } = useContext(RoutineGroupsContext);
-  const [open, setOpen] = useKeptOpen(`activity:${group.id}`, !collapse);
+  const { open, toggle } = useChatFold(`activity:${group.id}`, !collapse);
   const runs = activityRuns(group);
   const exchanges = activityExchanges(group);
   const {
@@ -61,16 +62,16 @@ export function ChatActivityGroup({ group, agents, agentsById }: MarkerContext &
           .filter(Boolean)
           .join(", ")}
         accessibilityState={{ expanded: open }}
-        onPress={() => setOpen((value) => !value)}
+        onPress={toggle}
         trailing={<ExpandChevron open={open} />}
       />
-      {open ? (
-        <View className="ps-5">
-          {group.items.map((item) => (
-            <ActivityItemRow key={item.id} item={item} agents={agents} agentsById={agentsById} />
-          ))}
-        </View>
-      ) : null}
+      <ChatFoldPanel open={open} className="ps-5">
+        {group.items.map((item, index) => (
+          <DisclosureItem key={item.id} index={index}>
+            <ActivityItemRow item={item} agents={agents} agentsById={agentsById} />
+          </DisclosureItem>
+        ))}
+      </ChatFoldPanel>
     </View>
   );
 }

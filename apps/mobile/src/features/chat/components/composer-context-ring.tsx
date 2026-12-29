@@ -12,7 +12,8 @@ import Animated, {
 import Svg, { Circle, G } from "react-native-svg";
 import { useCSSVariable } from "uniwind";
 import type { ContextMeterLevel } from "@/features/chat/model/context-usage";
-import { useReducedMotion } from "@/shared/lib/motion";
+import { useLoopingMotion, useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT } from "@/shared/lib/motion-values";
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -23,7 +24,6 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 const COMPACTING_SHARE = 0.28;
 const SPIN_MS = 900;
 const FILL_MS = 300;
-const FILL_EASING = Easing.bezier(0.23, 1, 0.32, 1);
 
 export interface ComposerContextMeter {
   share: number;
@@ -44,6 +44,7 @@ export const ComposerContextRing = memo(function ComposerContextRing({ meter }: 
     "--openbot-accent",
   ]);
   const reducedMotion = useReducedMotion();
+  const loops = useLoopingMotion();
   const color = meter.compacting
     ? accent
     : meter.level === "warning"
@@ -59,14 +60,14 @@ export const ComposerContextRing = memo(function ComposerContextRing({ meter }: 
     fill.set(
       withTiming(target, {
         duration: reducedMotion ? 0 : FILL_MS,
-        easing: FILL_EASING,
+        easing: EASE_OUT,
         reduceMotion: ReduceMotion.System,
       }),
     );
   }, [fill, target, reducedMotion]);
   const turn = useSharedValue(0);
   useEffect(() => {
-    if (!meter.compacting || reducedMotion) {
+    if (!meter.compacting || !loops) {
       cancelAnimation(turn);
       turn.set(0);
       return;
@@ -74,7 +75,7 @@ export const ComposerContextRing = memo(function ComposerContextRing({ meter }: 
     turn.set(0);
     turn.set(withRepeat(withTiming(1, { duration: SPIN_MS, easing: Easing.linear }), -1, false));
     return () => cancelAnimation(turn);
-  }, [meter.compacting, reducedMotion, turn]);
+  }, [loops, meter.compacting, turn]);
   const arcProps = useAnimatedProps(() => ({ strokeDashoffset: CIRCUMFERENCE * (1 - fill.get()) }));
   const turnStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get() * 360}deg` }] }));
   return (

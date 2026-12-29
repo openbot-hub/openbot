@@ -27,7 +27,17 @@ Native root view without a window and keeps it. When the phone scene connects la
 
 While CarPlay is connected, the server connections stay active, as they do for a voice call. When
 CarPlay connects before the phone screen, the app loads the settings (also the voice settings) at once
-if the protected data is readable, as it does for a voice shortcut.
+if the protected data is readable, as it does for a voice shortcut. On a locked phone it loads only
+the voice values (`load-voice.ts`): the voice settings, the ElevenLabs and Groq keys, the voice server
+and the dictation language. `voice-storage.ts` keeps them in Keychain items with access after the
+first unlock. A value from an older version has access only while the phone is unlocked, so the app
+gives it the new access each time it reads it. This needs `expo-secure-store` 58.0.0 or later: its
+`setItemAsync` sends `kSecAttrAccessible` to `SecItemUpdate` when `keychainAccessible` is set
+([expo/expo#49128](https://github.com/expo/expo/pull/49128)). Older versions change only the value and
+keep the old access. The key and the place of the item stay the same, so an
+older bundle can still read it after an update rollback. When a value is not readable, the app waits
+for the unlock and does not use the defaults. Until then, a tap on an agent tells the user to unlock
+the phone.
 
 ## Flows
 
@@ -45,7 +55,8 @@ if the protected data is readable, as it does for a voice shortcut.
   (`useCarVoiceProfile`); without CarPlay it uses the iPhone profile, as before. GPT live voice does
   not use this voice check, so the car does not use GPT live. When a call with that agent runs
   already, the car shows it and does not start it again. The voice screen follows the call phase.
-  End, Back and a CarPlay disconnect end the call.
+  End, Back, a CarPlay disconnect and a spoken goodbye
+  (`packages/contracts/src/voice-call-ending.ts`) end the call.
 - **Needs you**: the request is read aloud. Allow is on only after the whole request was read and
   only when the request is whole (the watch rule). A question shows its answers in an action sheet.
   A request that the car cannot do (a secret, the browser) is read as such and stays in Needs you.

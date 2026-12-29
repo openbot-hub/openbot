@@ -1,3 +1,4 @@
+import type { ChatLink } from "@openbot/contracts/chat-links";
 import type { EmailLink } from "@openbot/contracts/email-links";
 import type {
   AddedAgent,
@@ -7,14 +8,22 @@ import type {
   WorkflowNotificationOpenedEvent,
 } from "@openbot/contracts/ipc";
 import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
+import { classifyFailure } from "@openbot/telemetry";
+import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { currentText } from "@openbot/ui/text";
 import { onSettled } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
 import { appPort } from "../../app-port";
+import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
+import { useTurns } from "../../turns";
+import { useAuth } from "../account/account-context";
+import { answerAgentPicture } from "../agents/agent-picture-requests";
+import { agentTakeoverTabIds } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
+import { cancelChatLinkRequest, requestChatLink, setChatLinkOpener } from "../chat-links/chat-link-requests";
 import { useConversationController } from "../conversation/conversation-controller-context";
 import { useDirectMessages } from "../conversation/direct-messages-context";
 import { requestEmailThread, setEmailLinkOpener } from "../email/email-link-requests";
@@ -23,6 +32,7 @@ import { useRemoteDesktop } from "../remote-desktop/remote-desktop-context";
 import { useSettings } from "../settings/settings-context";
 import { useWindowPage } from "../window/window-page-context";
 import { watchAgentWorkflows } from "../workflows/agent-workflow-toast";
+import { sweepToServer } from "./server-sweep";
 import { useServerSwitch } from "./server-switch";
 import { useServers } from "./servers-context";
 import { activeServerId, serversPort } from "./servers-port";
@@ -30,8 +40,9 @@ import { activeServerId, serversPort } from "./servers-port";
 const ServerSelection = createSimpleContext({
   name: "Server selection",
   init: () => {
-    const { servers, setServers, beginServerSelection, hostStatus } = useServers();
-    const { pendingInviteUrl, setPendingInviteUrl, saveSetup } = useSetup();
+    const auth = useAuth();
+    const { servers, setServers, serversMatchAccount, beginServerSelection, hostStatus } = useServers();
+    const { pendingInviteUrl, setPendingInviteUrl, setJoiningServer, saveSetup } = useSetup();
     const { setSkillsMarketplaceOpen } = useSettings();
     const { disconnectRemoteDesktopWorkspace } = useRemoteDesktop();
     const {
@@ -40,13 +51,52 @@ const ServerSelection = createSimpleContext({
       setPendingChannelSelection,
       setPendingThreadSelection,
       setPreviousServerId,
+      workspaceOpened,
+      workspaceReady,
       serverOpenTiming,
     } = useServerSwitch();
     const { agentList, agentSetupOpen, creatingAgent } = useAgents();
-    const { stopComposerTyping } = useConversationController();
+    const { stopComposerTyping, setBrowserTakeoverPageRequest } = useConversationController();
+    const { pendingPrompts } = useTurns();
+    const { selectAgent } = useNavigation();
     const { setDirectTyping } = useDirectMessages();
     const { secondaryWindow } = usePlatform();
     const windowPage = useWindowPage();
+
+    const activeServerIs = (serverId: string) => servers().find((server) => server.active)?.id === serverId;
+
+    async function leaveWorkspace(isCurrent: () => boolean): Promise<void> {
+      stopComposerTyping();
+      setDirectTyping(false);
+      await disconnectRemoteDesktopWorkspace(false);
+      if (!isCurrent()) return;
+      await serversPort()
+        .browser.setVisible({ visible: false })
+        .catch(() => undefined);
+    }
+
+    async function selectAccount(accountId: string): Promise<void> {
+      if (!(await auth.confirmAccount(accountId))) return;
+      const selectionIsCurrent = beginServerSelection();
+      const accountShown = () =>
+        auth.signedInAccount()?.id === accountId && serversMatchAccount() && servers().some((server) => server.active);
+      setBrowserVisibilitySuspended(true);
+      try {
+        await leaveWorkspace(selectionIsCurrent);
+        if (!selectionIsCurrent()) return;
+        const open = () => auth.switchAccount(accountId);
+        if (workspaceOpened())
+          await sweepToServer(
+            open,
+            () => true,
+            () => workspaceReady() && accountShown(),
+          );
+        else await open();
+        setPreviousServerId(null);
+      } finally {
+        if (selectionIsCurrent()) setBrowserVisibilitySuspended(false);
+      }
+    }
 
     async function selectServer(
       serverId: string,
@@ -59,6 +109,7 @@ const ServerSelection = createSimpleContext({
       const analytics = desktopAnalytics.scope();
       const previousServerId = servers().find((server) => server.active)?.id;
       const switchingServers = Boolean(previousServerId && previousServerId !== serverId);
+      if (switchingServers) cancelChatLinkRequest();
       if (switchingServers) setBrowserVisibilitySuspended(true);
       if (switchingServers && recoverAuthoritativeServer) {
         serverOpenTiming.begin(servers().find((server) => server.id === serverId));
@@ -67,18 +118,19 @@ const ServerSelection = createSimpleContext({
       }
       try {
         if (switchingServers) {
-          stopComposerTyping();
-          setDirectTyping(false);
-          await disconnectRemoteDesktopWorkspace(false);
-          if (!selectionIsCurrent()) return false;
-          await serversPort()
-            .browser.setVisible({ visible: false })
-            .catch(() => undefined);
+          await leaveWorkspace(selectionIsCurrent);
           if (!selectionIsCurrent()) return false;
         }
         let nextServers: ServerSummary[];
         try {
-          nextServers = await serversPort().servers.select(serverId);
+          const select = () => serversPort().servers.select(serverId);
+          const selectIfCurrent = () => (selectionIsCurrent() ? select() : Promise.resolve(servers()));
+          const opened = (next: ServerSummary[]) =>
+            selectionIsCurrent() && next.some((server) => server.active && server.id === serverId);
+          nextServers =
+            switchingServers && workspaceOpened()
+              ? await sweepToServer(selectIfCurrent, opened, () => workspaceReady() && activeServerIs(serverId))
+              : await select();
           if (!selectionIsCurrent()) return false;
           const authoritativeServerId = nextServers.find((server) => server.active)?.id;
           if (authoritativeServerId !== serverId) {
@@ -136,8 +188,22 @@ const ServerSelection = createSimpleContext({
       setSkillsMarketplaceOpen(false);
     }
 
+    function waitingBrowserTabOf(event: NotificationOpenedEvent): string | undefined {
+      const takeovers = Object.values(pendingPrompts()).flatMap((prompt) =>
+        prompt?.type === "browser-takeover-requested" && prompt.request.threadId === event.threadId
+          ? [prompt.request]
+          : [],
+      );
+      return agentTakeoverTabIds(agentList(), takeovers)[event.agentId];
+    }
+
     async function openNotifiedAgent(event: NotificationOpenedEvent): Promise<void> {
       const onServer = servers().find((server) => server.active)?.id === event.serverId;
+      const waitingTabId = onServer && !event.channelId ? waitingBrowserTabOf(event) : undefined;
+      if (waitingTabId && selectAgent(event.agentId, MAIN_THREAD_ID)) {
+        setBrowserTakeoverPageRequest({ agentId: event.agentId, tabId: waitingTabId });
+        return;
+      }
       if (!onServer && !(await selectServer(event.serverId, false))) return;
       if (event.channelId) {
         setPendingChannelSelection(event.channelId);
@@ -153,22 +219,65 @@ const ServerSelection = createSimpleContext({
       }),
     );
 
+    onSettled(() =>
+      serversPort().notifications.onAgentPictureRequested((request) => {
+        void answerAgentPicture(request, serversPort().notifications);
+      }),
+    );
+
     async function openNotifiedWorkflow(event: WorkflowNotificationOpenedEvent): Promise<void> {
       const onServer = servers().find((server) => server.active)?.id === event.serverId;
       if (!onServer && !(await selectServer(event.serverId, false))) return;
       windowPage.openWorkflows(null, event);
     }
 
-    async function openLinkedEmail(link: EmailLink): Promise<void> {
+    async function selectLinkedServer(
+      linkedServerId: string,
+      noServer: "email.link.noServer" | "chat.link.noServer",
+    ): Promise<string | null> {
       const localId = hostStatus().serverId ?? (await serversPort().host.getStatus()).serverId;
-      const serverId = link.serverId === localId ? LOCAL_SERVER_ID : link.serverId;
+      const serverId = linkedServerId === localId ? LOCAL_SERVER_ID : linkedServerId;
       const known = servers().length > 0 ? servers() : await serversPort().servers.list();
       if (!known.some((server) => server.id === serverId)) {
-        actionToast.error(currentText().t("email.link.noServer"));
-        return;
+        actionToast.error(currentText().t(noServer));
+        return null;
       }
       const onServer = servers().find((server) => server.active)?.id === serverId;
-      if (!onServer && !(await selectServer(serverId, false))) return;
+      return onServer || (await selectServer(serverId, false)) ? serverId : null;
+    }
+
+    async function openLinkedChat(link: ChatLink): Promise<void> {
+      if (agentSetupOpen() && creatingAgent()) {
+        chatLinkFailed();
+        return;
+      }
+      const serverId = await selectLinkedServer(link.serverId, "chat.link.noServer");
+      if (serverId !== null) requestChatLink({ ...link, serverId });
+    }
+
+    function chatLinkFailed(): void {
+      actionToast.error(currentText().t("chat.link.openFailed"));
+    }
+
+    onSettled(() => {
+      if (secondaryWindow)
+        return setChatLinkOpener((link) => void appPort().chatLinks.openInMainWindow(link).catch(chatLinkFailed));
+      const open = (link: ChatLink) => void openLinkedChat(link).catch(chatLinkFailed);
+      const stopOpener = setChatLinkOpener(open);
+      const stopEvents = appPort().chatLinks.onOpen(open);
+      void appPort()
+        .chatLinks.takePending()
+        .then((link) => link && open(link))
+        .catch(() => undefined);
+      return () => {
+        stopOpener();
+        stopEvents();
+      };
+    });
+
+    async function openLinkedEmail(link: EmailLink): Promise<void> {
+      const serverId = await selectLinkedServer(link.serverId, "email.link.noServer");
+      if (serverId === null) return;
       requestEmailThread({ serverId, accountId: link.accountId, messageId: link.messageId });
       windowPage.openEmail(null);
     }
@@ -232,8 +341,20 @@ const ServerSelection = createSimpleContext({
     }
 
     async function joinRemoteDuringSetup(input: { inviteUrl: string }, provider: AgentProviderId): Promise<void> {
-      await joinServer(input);
-      await saveSetup(provider);
+      const previousServerId = servers().find((server) => server.active)?.id;
+      setJoiningServer(true);
+      try {
+        await joinServer(input);
+        await saveSetup(provider);
+      } catch (error) {
+        if (servers().find((server) => server.active)?.id !== previousServerId)
+          actionToast.error(currentText().t("onboarding.setup.saveFailed"), {
+            report: { operation: "team", source: "action", cause_code: classifyFailure(error) },
+          });
+        throw error;
+      } finally {
+        setJoiningServer(false);
+      }
     }
 
     async function serverAnswers(serverId: string): Promise<boolean> {
@@ -263,6 +384,7 @@ const ServerSelection = createSimpleContext({
 
     return {
       selectServer,
+      selectAccount,
       joinServer,
       createLocalServer,
       joinRemoteDuringSetup,

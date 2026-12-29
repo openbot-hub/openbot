@@ -5,6 +5,18 @@ export function isStreamingReply(message: ChatMessage): boolean {
   return message.kind === "message" && message.author === "agent" && message.streaming;
 }
 
+function isShortenedReply(message: ChatMessage): boolean {
+  return message.kind === "message" && message.shortened === true;
+}
+
+export function isReplyInProgress(message: ChatMessage): boolean {
+  return isStreamingReply(message) && !isShortenedReply(message);
+}
+
+export function savedChatWorks(messages: readonly ChatMessage[], activeTurnId: string | null): boolean {
+  return messages.some(isReplyInProgress) || (activeTurnId !== null && !messages.some(isShortenedReply));
+}
+
 export function replyWordDelay(word: string): number {
   if (/[.!?…]["'”’)]*\s*$/u.test(word)) return 180;
   if (/[,;:]["'”’)]*\s*$/u.test(word)) return 100;
@@ -16,7 +28,9 @@ const REPLY_FLUSH_TAIL_MS = 500;
 
 export function replyFlushes(words: readonly string[], from: number): boolean {
   let remaining = REPLY_FLUSH_TAIL_MS;
-  for (const word of words.slice(from)) {
+  for (let index = from; index < words.length; index += 1) {
+    const word = words[index];
+    if (word === undefined) continue;
     remaining -= replyWordDelay(word);
     if (remaining < 0) return true;
   }
@@ -40,6 +54,7 @@ function isWholeWord(token: Token): boolean {
     token.type === "skillMention" ||
     token.type === "tabMention" ||
     token.type === "code" ||
+    token.type === "chatPage" ||
     token.type === "inlineMath" ||
     token.type === "blockMath"
   );
@@ -77,6 +92,21 @@ function wordCount(token: Token): number {
     collectWords([token], words);
     count = words.length;
     wordCounts.set(token, count);
+  }
+  return count;
+}
+
+const rowWordCounts = new WeakMap<Tokens.TableCell[], number>();
+
+function rowWordCount(row: Tokens.TableCell[]): number {
+  let count = rowWordCounts.get(row);
+  if (count === undefined) {
+    count = row.reduce((total, cell) => {
+      const words: string[] = [];
+      collectWords(cell.tokens, words);
+      return total + words.length;
+    }, 0);
+    rowWordCounts.set(row, count);
   }
   return count;
 }
@@ -130,7 +160,12 @@ export function createReplyReveal(tokens: Token[]) {
           }
           result.push({ ...token, items });
         } else if (isTable(token)) {
-          const cells = (row: Tokens.TableCell[]) => row.map((cell) => ({ ...cell, tokens: visit(cell.tokens) }));
+          const cells = (row: Tokens.TableCell[]) => {
+            const count = rowWordCount(row);
+            if (remaining <= count) return row.map((cell) => ({ ...cell, tokens: visit(cell.tokens) }));
+            remaining -= count;
+            return row;
+          };
           const header = cells(token.header);
           const rows: Tokens.TableCell[][] = [];
           for (const row of token.rows) {
@@ -167,6 +202,11 @@ export function createReplyReveal(tokens: Token[]) {
 }
 
 const finishedReveals = new WeakMap<Token[], ReturnType<typeof createReplyReveal>>();
+const NO_WORDS: string[] = [];
+
+export function staticReplyReveal(tokens: Token[]): ReturnType<typeof createReplyReveal> {
+  return { words: NO_WORDS, at: () => tokens };
+}
 
 export function finishedReplyReveal(tokens: Token[]): ReturnType<typeof createReplyReveal> {
   let reveal = finishedReveals.get(tokens);
