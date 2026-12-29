@@ -6034,10 +6034,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #workspaceStartingChoice() {
     return lifecycleStep("select workspace model", () => {
-      const providers = this.getStatus().providers ?? [];
       const ready = new Set(
-        providers
-          .filter((row) => providerCanRun(row.id, providers) && !workspaceOnlyUnavailable(row.id))
+        this.getStatus()
+          .providers?.filter(
+            (row) =>
+              !row.off &&
+              (row.state === "available" ||
+                (row.state === "checking" && this.#providers.currentClient(row.id) !== null)) &&
+              !workspaceOnlyUnavailable(row.id),
+          )
           .map((row) => row.id),
       );
       const choice = startingChoice(
