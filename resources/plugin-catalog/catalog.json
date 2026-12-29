@@ -205,6 +205,7 @@
     { "slug": "planetscale", "version": "1.0.0", "featured": false },
     { "slug": "planningcenter", "version": "1.0.0", "featured": false },
     { "slug": "plaud", "version": "1.0.0", "featured": false },
+    { "slug": "plinda", "version": "1.0.0", "featured": false },
     { "slug": "postman", "version": "1.0.0", "featured": false },
     { "slug": "profound", "version": "1.0.0", "featured": false },
     { "slug": "public", "version": "1.0.0", "featured": false },

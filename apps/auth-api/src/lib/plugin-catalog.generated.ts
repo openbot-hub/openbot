@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "98d46d3ab519ff7792514bed9d3e9fe5560604ed900a8c5a55f17f58791a4264",
+  catalogSha256: "14a9b010a6febb233ae750d802a0567a8006e0e851b4cb863cf3a3bfa11bf457",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -223,6 +223,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "planetscale", version: "1.0.0", featured: false },
     { slug: "planningcenter", version: "1.0.0", featured: false },
     { slug: "plaud", version: "1.0.0", featured: false },
+    { slug: "plinda", version: "1.0.0", featured: false },
     { slug: "postman", version: "1.0.0", featured: false },
     { slug: "profound", version: "1.0.0", featured: false },
     { slug: "public", version: "1.0.0", featured: false },
@@ -7724,6 +7725,47 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://www.plaud.ai",
     privacyPolicyUrl: "https://www.plaud.ai/policies/privacy-policy",
     termsUrl: "https://www.plaud.ai/policies/terms-of-service",
+    skills: [],
+  },
+  plinda: {
+    slug: "plinda",
+    name: "Plinda",
+    tagline: "AI assistant recommendation checks",
+    description:
+      "Plinda lets agents check whether AI assistants such as ChatGPT, Claude, Gemini, and Perplexity recommend a business, who they recommend instead, and what they get wrong. Agents can also check whether AI crawlers can read a website and prepare fixes, and changes to a live website wait for a person's approval in Plinda. Each user signs in to their own Plinda account through the browser.",
+    category: "research",
+    creatorName: "Plinda",
+    iconUrl: "https://plinda.com/assets/recursos/icono-180.png",
+    version: "1.0.0",
+    prompts: [
+      {
+        id: "prompt-check-ai-visibility",
+        text: "Check whether AI assistants recommend my business and who they name instead.",
+      },
+      {
+        id: "prompt-cited-sources",
+        text: "Show which sites AI assistants cite when they answer questions in my category.",
+      },
+      { id: "prompt-next-steps", text: "List the next steps to help AI assistants recommend my brand more often." },
+    ],
+    apps: [
+      {
+        id: "app-plinda-mcp",
+        name: "Plinda",
+        description:
+          "AI recommendation checks, crawler access checks, and fixes that wait for approval, over Plinda's MCP server with browser sign-in.",
+        iconUrl: "https://plinda.com/assets/recursos/icono-180.png",
+        server: {
+          name: "plinda",
+          transport: "http",
+          url: "https://app.plinda.com/mcp",
+          auth: [{ id: "plinda-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://plinda.com",
+    privacyPolicyUrl: "https://plinda.com/privacy",
+    termsUrl: "https://plinda.com/terms",
     skills: [],
   },
   postman: {

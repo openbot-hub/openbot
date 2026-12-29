@@ -8599,6 +8599,53 @@ const PLAUD: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/plaud",
 };
 
+const PLINDA: MarketplacePluginDetail = {
+  id: "plugin-plinda",
+  slug: "plinda",
+  name: "Plinda",
+  tagline: "AI assistant recommendation checks",
+  description:
+    "Plinda lets agents check whether AI assistants such as ChatGPT, Claude, Gemini, and Perplexity recommend a business, who they recommend instead, and what they get wrong. Agents can also check whether AI crawlers can read a website and prepare fixes, and changes to a live website wait for a person's approval in Plinda. Each user signs in to their own Plinda account through the browser.",
+  category: "research",
+  creatorName: "Plinda",
+  iconUrl: "https://plinda.com/assets/recursos/icono-180.png",
+  version: "1.0.0",
+  prompts: [
+    {
+      id: "prompt-check-ai-visibility",
+      text: "Check whether AI assistants recommend my business and who they name instead.",
+    },
+    {
+      id: "prompt-cited-sources",
+      text: "Show which sites AI assistants cite when they answer questions in my category.",
+    },
+    { id: "prompt-next-steps", text: "List the next steps to help AI assistants recommend my brand more often." },
+  ],
+  apps: [
+    {
+      id: "app-plinda-mcp",
+      name: "Plinda",
+      description:
+        "AI recommendation checks, crawler access checks, and fixes that wait for approval, over Plinda's MCP server with browser sign-in.",
+      iconUrl: "https://plinda.com/assets/recursos/icono-180.png",
+      server: {
+        name: "plinda",
+        transport: "http",
+        url: "https://app.plinda.com/mcp",
+        auth: [{ id: "plinda-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://plinda.com",
+  privacyPolicyUrl: "https://plinda.com/privacy",
+  termsUrl: "https://plinda.com/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/plinda",
+};
+
 const POSTMAN: MarketplacePluginDetail = {
   id: "plugin-postman",
   slug: "postman",
@@ -11518,6 +11565,7 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   PLANETSCALE,
   PLANNINGCENTER,
   PLAUD,
+  PLINDA,
   POSTMAN,
   PROFOUND,
   PUBLIC,
