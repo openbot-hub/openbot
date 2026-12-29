@@ -1,4 +1,6 @@
+import { agentProviderName } from "@openbot/contracts/agent-providers";
 import type { McpServerConfig } from "@openbot/contracts/ipc";
+import type { CodexLeftOutTools } from "../codex-mcp-tools";
 import { providerMcpServerName } from "../mcp-provider-shapes";
 
 const NAMED_TOOLS = 10;
@@ -43,6 +45,24 @@ export function missingChatToolsNote(
     tools: missing.tools,
     text: `${lacks} ${when} Do not test again in this turn, do not search for them${missing.state === "starting" ? " again" : ""}, and do not reach the server another way, such as curl or a script. Do not save, remove or add the server again. When the request needs them${missing.state === "starting" ? " and you do not have them" : ""}, ${tell}.`,
   };
+}
+
+export function leftOutToolsNote(
+  { name }: McpServerConfig,
+  { refused, appOnly }: CodexLeftOutTools,
+  person: boolean,
+): MissingChatToolsNote | null {
+  const provider = agentProviderName("codex");
+  const texts: string[] = [];
+  if (refused.length > 0)
+    texts.push(
+      `${provider} does not accept the input format of these tools of ${name}: ${refused.join(", ")}. This chat cannot use them, also after a new message or another test. Only the maker of ${name} can change their format. Do not search for them, and do not reach the server another way, such as curl or a script. When the request needs one of them, ${person ? "tell the user" : "say in your report"} in one plain sentence that ${provider} agents cannot use it because of its format, that agents with another provider can, and what you can do without it.`,
+    );
+  if (appOnly.length > 0)
+    texts.push(
+      `${name} keeps these tools for its own app view, not for agents: ${appOnly.join(", ")}. Do not search for them or call them.`,
+    );
+  return texts.length === 0 ? null : { server: name, tools: [...refused, ...appOnly], text: texts.join(" ") };
 }
 
 function arrival(state: MissingChatTools["state"], waitsForBackground: boolean): [string, string, string] {

@@ -91,7 +91,12 @@ import { isPythonKimiCli, type SignInRegion } from "../kimi-region";
 import { KimiSignInRenewal } from "../kimi-sign-in-renewal";
 import { readKimiUsage } from "../kimi-usage";
 import { McpHandoffLog } from "./../mcp-handoff-log";
-import { devinMcpServerName, grokMcpServerName, providerMcpServerName } from "./../mcp-provider-shapes";
+import {
+  devinMcpServerName,
+  grokMcpServerName,
+  type McpServerDrop,
+  providerMcpServerName,
+} from "./../mcp-provider-shapes";
 import { customProvidersOn, openCodeSignInMessage } from "./../opencode-config";
 import { readOpenCodeGoUsage } from "./../opencode-usage";
 import type { ProcessConfinement } from "../process-confinement";
@@ -6447,6 +6452,23 @@ export class ProviderRuntime implements ProviderPort {
     );
   }
 
+  #reportLeftOutMcpTools(client: AgentClient, name: string, threadId: string, key: string): void {
+    if (!client.leftOutMcpTools) return;
+    const report = client.leftOutMcpTools(threadId, key).pipe(
+      Effect.tap((leftOut) =>
+        Effect.sync(() => {
+          const [first] = leftOut?.refused ?? [];
+          if (!leftOut || first === undefined) return;
+          const drop: McpServerDrop = leftOut.othersWork
+            ? { name, reason: "tools_left_out", detail: leftOut.refused.join(", ") }
+            : { name, reason: "unsupported_schema", detail: first };
+          this.#credentials.reportMcpDrops?.(client.provider, [drop]);
+        }),
+      ),
+    );
+    Effect.runFork(report.pipe(Effect.forkIn(this.#scope)));
+  }
+
   #reportMcpStartupStatus(client: AgentClient, params: unknown): void {
     const key = getString(params, "name");
     const status = getString(params, "status");
@@ -6458,6 +6480,7 @@ export class ProviderRuntime implements ProviderPort {
     const conversation = threadId && this.#conversation.isChatSession(threadId) ? threadId : null;
     if (status === "ready") {
       if (server && conversation) this.#forgetMcpServerFailures(client.provider, server, conversation);
+      if (server && threadId) this.#reportLeftOutMcpTools(client, server, threadId, key);
       return;
     }
     const message = shortenDiagnostic(this.#redactMcp(getString(params, "error") ?? ""));

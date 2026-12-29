@@ -3958,6 +3958,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           waitsForBackground: (agentId, threadId) => this.#threads.runtimeRefreshWaitsForBackground(agentId, threadId),
           missingChatTools: (agentId, threadId, config, tested) =>
             this.#threads.missingChatTools(agentId, threadId, config, tested),
+          leftOutTools: (agentId, threadId, tested) => this.#threads.leftOutTools(agentId, threadId, tested),
           callsFailUntilReload: (agentId, threadId, config) =>
             this.#threads.mcpCallsFailUntilRefresh(agentId, threadId, config),
           savedKeyRefused: (agentId, config) => this.#threads.mcpSavedKeyRefused(agentId, config),

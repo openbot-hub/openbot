@@ -1253,6 +1253,42 @@ try {
   });
   assert.match(signedInAndMissing.result.next ?? "", nextTurn);
 
+  const leavesOut = (refused: string[], appOnly: string[], missing: MissingChatTools | null = null) => ({
+    ...lacking(missing),
+    leftOutTools: () => ({ refused, appOnly, othersWork: refused.length + appOnly.length < 3 }),
+  });
+  const refusedTool = await testWiki("a chat whose provider refuses one tool", leavesOut(["create_page"], []));
+  assert.equal(refusedTool.result.inThisChat, "tools_left_out");
+  assert.match(refusedTool.result.next ?? "", /input format of these tools of wiki: create_page\./u);
+  assert.doesNotMatch(refusedTool.result.next ?? "", /come with the next message|reason is not known/u);
+  assert.ok(refusedTool.chatNote && namesMissingTool(refusedTool.chatNote, "mcp__openbot_wiki__create_page"));
+
+  const blockedTask = await call(
+    "a task that has no apps",
+    "test_mcp_server",
+    { name: "wiki" },
+    true,
+    leavesOut(["create_page"], []),
+    true,
+    true,
+  );
+  assert.equal(blockedTask.result.inThisChat, undefined);
+  assert.doesNotMatch(blockedTask.result.next ?? "", /input format/u);
+
+  const appTool = await testWiki("a server with a tool for its app view", leavesOut([], ["create_page"]));
+  assert.equal(appTool.result.inThisChat, undefined);
+  assert.match(
+    appTool.result.next ?? "",
+    /^wiki keeps these tools for its own app view, not for agents: create_page\./u,
+  );
+
+  const refusedAndNext = await testWiki(
+    "a chat that gets one tool with the next message and never another",
+    leavesOut(["create_page"], [], { state: "next_message", tools: ["search"], allTools: false }),
+  );
+  assert.equal(refusedAndNext.result.inThisChat, "next_message");
+  assert.match(refusedAndNext.result.next ?? "", /wiki: search\..*come with the next message.*wiki: create_page\./u);
+
   const { chatNote } = comesNext;
   assert.ok(chatNote);
   for (const name of ["search", "wiki.search", "openbot_wiki.search", "mcp__openbot_wiki__search"])

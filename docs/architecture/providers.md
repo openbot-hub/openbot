@@ -844,6 +844,13 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   (`tool_input_schema_max_bytes`) when Codex uses OpenAI models, because they load the tools only when
   they need them. A custom endpoint and Computer Use keep the Codex default: they can get each tool in
   each request. Codex before 0.158.0 ignores the setting (#36206).
+- Codex leaves out an MCP tool when it cannot read the input schema of the tool, for example `items` as a list
+  or `required: true` in a field. It writes this only to its own log, and `mcpServerStatus/list` still lists the
+  tool (#44431). It also leaves out a tool whose `_meta.ui.visibility` has no `model`. `codexLeftOutTools` holds
+  the rule, measured with Codex 0.172.0 to 0.181.0-alpha.34. When a server is ready, OpenBot reads the schemas from
+  that list and names the refused tools in a notice, one time. `test_mcp_server` names both types, each with its
+  reason. OpenBot does not change the schema. When a new Codex reads such a schema,
+  `scripts/codex-code-mode-mcp-e2e.ts` fails: change the rule then.
 - Codex keeps the closed connection of an MCP server that stopped, and sends no event: each later call
   fails with "Transport closed". `CodexAppServerClient` then sends `config/mcpServer/reload` at once.
   Codex connects only the closed servers again, so the session, the healthy servers, their calls in
