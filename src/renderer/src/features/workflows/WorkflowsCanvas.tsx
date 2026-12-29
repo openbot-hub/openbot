@@ -22,6 +22,7 @@ import "@openbot/ui/features/agent-dock/agent-dock.css";
 import "@openbot/ui/features/workflows/workflow-nodes.css";
 import "@openbot/ui/features/workflows/workflows.css";
 import "./workflow-builder.css";
+import "@openbot/ui/features/settings/github-connector.css";
 import type { WorkflowAgentProgress } from "@openbot/ui/features/workflows/workflow-board";
 import {
   WORKFLOW_FEATURES_V1,
