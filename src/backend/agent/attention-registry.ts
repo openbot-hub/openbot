@@ -332,6 +332,10 @@ function closesWithWorkflowStep(pending: PendingPrompt): boolean {
   );
 }
 
+function belongsToWorkflowStep(pending: PendingPrompt): boolean {
+  return pending.workflowStepId !== undefined && !pending.subagent;
+}
+
 function waitsAfterRoutineRun(pending: PendingPrompt | undefined): boolean {
   return pending?.detached?.untilNextRun === true;
 }
@@ -349,7 +353,7 @@ function mayWaitAfterRoutineRun(pending: PendingPrompt): boolean {
 }
 
 function openCardNote(pending: PendingPrompt): string | undefined {
-  if (pending.workflowStepId && !staysOpenForMessage(pending)) {
+  if (belongsToWorkflowStep(pending) && !staysOpenForMessage(pending)) {
     if (pending.uiBlock?.health) return `${WORKFLOW_STEP_CARD_OPEN_NOTE} ${healthCardOpenNote(pending.uiBlock.health)}`;
     return pending.uiBlock?.confirmed ? WORKFLOW_STEP_CONFIRMED_ACTION_OPEN_NOTE : WORKFLOW_STEP_CARD_OPEN_NOTE;
   }
@@ -364,7 +368,7 @@ function openCardNote(pending: PendingPrompt): string | undefined {
 }
 
 function unansweredNote(pending: PendingPrompt): string | undefined {
-  return asksForDecision(pending) || pending.workflowStepId || pending.uiBlock?.health
+  return asksForDecision(pending) || belongsToWorkflowStep(pending) || pending.uiBlock?.health
     ? undefined
     : UNANSWERED_QUESTION_NOTE;
 }
@@ -3588,7 +3592,7 @@ export class AttentionRegistry {
     const { id, turnId, publicThreadId, agentId, questions, subagent } = pending;
     const takesLateAnswer = this.#lateAnswerTarget(agentId, publicThreadId) !== null;
     const askingStepId = this.#routines.workflowStepOfTurn?.(turnId);
-    if (askingStepId) this.#stepsWithUnansweredCard.delete(askingStepId);
+    if (askingStepId && !subagent) this.#stepsWithUnansweredCard.delete(askingStepId);
     if (askingStepId && takesLateAnswer && closesWithWorkflowStep(pending)) pending.workflowStepId = askingStepId;
     this.#prompts.set(id, pending);
     this.#askedAt.set(pending, Date.now());
@@ -3828,6 +3832,9 @@ export class AttentionRegistry {
 
   #closeFailedAutoAnswer(requestId: RequestId, pending: PendingPrompt, failure: ConfirmedActionFailure): void {
     this.#routines.markRunningForTurn(pending.turnId);
+    const [question] = pending.questions;
+    const heldStepId = pending.detached && question ? this.#heldWorkflowStep(pending) : null;
+    if (heldStepId) this.#stepAnswersOnTheWay.add(heldStepId);
     this.#closePrompt(
       requestId,
       pending,
@@ -3839,11 +3846,10 @@ export class AttentionRegistry {
         respondedAt: new Date().toISOString(),
       },
     );
-    const [question] = pending.questions;
     if (pending.detached && question)
       this.#sendLateAnswer(
         pending.agentId,
-        pending.detached,
+        { ...pending.detached, ...(heldStepId ? { workflowStepId: heldStepId } : {}) },
         lateAnswerText([question], { [question.id]: [failure.outcome] }),
         undefined,
       );
@@ -4192,13 +4198,16 @@ export class AttentionRegistry {
 
   #heldWorkflowStep(pending: PendingPrompt): string | null {
     const { workflowStepId } = pending;
-    return workflowStepId && this.#routines.workflowStepRuns?.(workflowStepId) ? workflowStepId : null;
+    return workflowStepId && belongsToWorkflowStep(pending) && this.#routines.workflowStepRuns?.(workflowStepId)
+      ? workflowStepId
+      : null;
   }
 
   workflowStepCard(workflowStepId: string): WorkflowStepCard | null {
     if (this.#stepAnswersOnTheWay.has(workflowStepId)) return "open";
     for (const pending of this.#prompts.values())
-      if (pending.detached && pending.workflowStepId === workflowStepId) return "open";
+      if (pending.detached && belongsToWorkflowStep(pending) && pending.workflowStepId === workflowStepId)
+        return "open";
     return this.#stepsWithUnansweredCard.has(workflowStepId) ? "closed" : null;
   }
 
@@ -4277,9 +4286,9 @@ export class AttentionRegistry {
   #recoveredAtStart(pending: PendingPrompt): boolean {
     return (
       pending.detached !== undefined &&
-      (pending.detached.taskId === undefined || pending.workflowStepId !== undefined) &&
       !pending.subagent &&
-      pending.responseKind !== "mcp-elicitation"
+      (belongsToWorkflowStep(pending) ||
+        (pending.detached.taskId === undefined && pending.responseKind !== "mcp-elicitation"))
     );
   }
 
@@ -4417,7 +4426,8 @@ export class AttentionRegistry {
     clearTimeout(pending.detach?.timer);
     delete pending.detach;
     pending.detached = target;
-    const workflowStepId = pending.workflowStepId ?? this.#routines.workflowStepOfTurn?.(pending.turnId);
+    const workflowStepId =
+      pending.workflowStepId ?? (pending.subagent ? null : this.#routines.workflowStepOfTurn?.(pending.turnId));
     if (workflowStepId) pending.workflowStepId = workflowStepId;
     pending.detachedAt =
       (target.untilNextRun

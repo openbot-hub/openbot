@@ -162,6 +162,7 @@ const snapshot: ConversationSnapshot = {
 const events: AgentEvent[] = [];
 const errors: string[] = [];
 let lateAnswersOn = false;
+let stepId: string | null = null;
 const EXTERNAL_TURN = "turn-external-request";
 const lateAnswers: Array<{ text: string; sender: string | undefined }> = [];
 const registry = new AttentionRegistry({
@@ -179,6 +180,11 @@ const registry = new AttentionRegistry({
     },
   },
   ...idleAttentionOptions,
+  routines: {
+    ...idleAttentionOptions.routines,
+    workflowStepOfTurn: () => stepId,
+    workflowStepRuns: (id) => id === stepId,
+  },
   emit: (event) => events.push(event),
   emitError: (code) => {
     errors.push(code);
@@ -1001,6 +1007,65 @@ try {
       byTurnEnd: { status: "expired" },
     });
     return closed;
+  });
+
+  await step("a card of a provider subagent does not hold a workflow step", async () => {
+    lateAnswersOn = true;
+    stepId = "step-subagent";
+    try {
+      const id = nextRequest++;
+      registry.surfaceUiBlock(
+        client,
+        {
+          id,
+          method: "item/tool/call",
+          params: { threadId: THREAD, turnId: "turn-subagent" },
+          detachAfterMs: 10,
+          subagent: true,
+        },
+        { blockId: `block-${id}`, spec: repliesSpec },
+      );
+      await client.answered(id);
+      const waiting = client.answers.get(id)?.value;
+      assert.equal(waiting?.status, "waiting");
+      assert.doesNotMatch(waiting?.next ?? "", /workflow step/);
+      assert.equal(registry.workflowStepCard("step-subagent"), null, "the card holds the step");
+      registry.expireWorkflowStepQuestions("step-subagent");
+      assert.equal(registry.workflowStepCard("step-subagent"), null);
+      return waiting;
+    } finally {
+      lateAnswersOn = false;
+      stepId = null;
+    }
+  });
+
+  await step("a restart can find an app question that holds a workflow step", async () => {
+    lateAnswersOn = true;
+    stepId = "step-app";
+    try {
+      const id = nextRequest++;
+      registry.surfaceMcpElicitation(client, {
+        id,
+        method: "mcpServer/elicitation/request",
+        params: {
+          threadId: THREAD,
+          turnId: "turn-app",
+          serverName: "mail",
+          mode: "form",
+          message: "Which label?",
+          requestedSchema: { type: "object", properties: { label: { type: "string" } }, required: ["label"] },
+        },
+      });
+      registry.cancelRequest(client, id, true);
+      assert.equal(registry.workflowStepCard("step-app"), "open");
+      registry.clearPrompts();
+      const message = snapshot.messages.find((candidate) => candidate.id === `question-prompt:turn-app:${id}`);
+      assert.ok(message?.questionPrompt, "the question was not stored");
+      assert.equal(message.questionPrompt.resolution, null, "the restart cannot find the question");
+    } finally {
+      lateAnswersOn = false;
+      stepId = null;
+    }
   });
 
   await step("a member's message keeps an owner-only card open for the owner (#29282)", async () => {
