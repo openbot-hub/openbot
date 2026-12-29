@@ -111,6 +111,22 @@ Agent and channel rows on Home use `ChatRowHeading` (`features/agents/components
   because a row is opaque.
 - Home shows no server name. The drawer shows the servers.
 
+### Shared motion values
+
+`src/shared/lib/motion-values.ts` holds the house ease (`EASE_OUT`, `EASE_OUT_CSS` for CSS transitions,
+`EASE_OUT_FN` in a worklet), the durations (`MOTION_MS`) and `PANEL_SPRING`. Use them for new motion. Do
+not write the curve again.
+
+- A release after a drag uses `PANEL_SPRING` with the velocity of the finger. The drawer, a swiped row and
+  the split pane use it.
+- Content that opens below a row uses `Disclosure` (`src/shared/components/disclosure.tsx`), and its icon uses
+  `DisclosureChevron` or `DisclosureToggle`. Set `gap` to the gap of the parent, so nothing jumps when the
+  closed content leaves the layout.
+- A Home section adds or removes its rows in one list change (`section-motion.tsx`). The rows fade, and the
+  rows below move with the layout transition of the list. Do not animate the height of each row. Give the
+  list a layout transition from its first render (`listLayoutMotion`): a later one mounts all rows again.
+- A swiped row starts its action at release. An archived row leaves in the direction of the swipe.
+
 ### Drawer motion
 
 One shared value (`drawerProgress` in `features/servers/components/app-drawer-shell.tsx`, 0 closed, 1 open)

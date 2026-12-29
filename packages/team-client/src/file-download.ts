@@ -98,6 +98,11 @@ function receivedFile(entry: Download): ReceivedFile {
   return { name: entry.name, mimeType: entry.mimeType, base64: "", file: { ref: entry.target.ref, size: entry.size } };
 }
 
+export interface RefusedLargeFile {
+  name: string;
+  size: number;
+}
+
 interface DownloadAllowance {
   maxBytes: number;
   mimeType: string | undefined;
@@ -125,6 +130,7 @@ export function createRemoteFileReceiver<E, R>(
   nativeDigest: () => NativeDownloadDigest | null = () => null,
   stalled: (requestId: string | undefined, cancel: Effect.Effect<void, FileTransferError, R>) => void = () => undefined,
   paused: () => boolean = () => false,
+  refusedLargeFile: (requestId: string, file: RefusedLargeFile) => void = () => undefined,
 ) {
   const downloads = new Map<string, Download>();
   const cancelled = new Set<string>();
@@ -415,24 +421,19 @@ export function createRemoteFileReceiver<E, R>(
         total + frame.size > MOBILE_ATTACHMENT_BYTES * 2 ||
         downloads.size >= 10
       ) {
+        const reason = sourceText(
+          frame.size <= MOBILE_ATTACHMENT_BYTES
+            ? "error.remote.tooManyDownloads"
+            : open.length > 0
+              ? "error.remote.fileTooLarge"
+              : "error.remote.attachmentTooLarge",
+        );
+        if (frame.requestId !== undefined && frame.size > MOBILE_ATTACHMENT_BYTES)
+          refusedLargeFile(frame.requestId, { name: frame.name, size: frame.size });
         yield* sendFrame(
-          encodeTeamProtocolV2Frame({
-            version: 2,
-            type: "file-cancel",
-            transferId: frame.transferId,
-            reason: "Attachments must be 10 MB or smaller. Download fewer files at once.",
-          }),
+          encodeTeamProtocolV2Frame({ version: 2, type: "file-cancel", transferId: frame.transferId, reason }),
         );
-        fail(
-          frame.transferId,
-          sourceText(
-            frame.size <= MOBILE_ATTACHMENT_BYTES
-              ? "error.remote.tooManyDownloads"
-              : open.length > 0
-                ? "error.remote.fileTooLarge"
-                : "error.remote.attachmentTooLarge",
-          ),
-        );
+        fail(frame.transferId, reason);
         return true;
       }
       const watch = [...watches].find(

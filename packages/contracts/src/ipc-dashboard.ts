@@ -34,6 +34,9 @@ export const DASHBOARD_LIMITS = {
   refreshCommand: 4_000,
   refreshMinSeconds: 10,
   refreshMaxSeconds: 86_400,
+  buttons: 3,
+  buttonLabel: 32,
+  buttonMessage: 1_000,
 } as const;
 
 export const DASHBOARD_REFRESH_FAILURES = ["exit", "timeout", "output", "start"] as const;
@@ -105,6 +108,17 @@ export type DashboardCardBody =
   | DashboardNumbersBody
   | { kind: "text"; text: string };
 
+export const DASHBOARD_BUTTON_PLACES = ["top", "side", "bottom"] as const;
+
+export type DashboardButtonPlace = (typeof DASHBOARD_BUTTON_PLACES)[number];
+
+export interface DashboardCardButton {
+  label: string;
+  message: string;
+  place: DashboardButtonPlace;
+  primary?: true;
+}
+
 export interface DashboardCard {
   id: string;
   agentId: string;
@@ -113,6 +127,7 @@ export interface DashboardCard {
   cols: number;
   rows: number;
   request?: string;
+  buttons?: DashboardCardButton[];
   refresh?: DashboardCardRefresh;
   updatedAt: string;
 }
@@ -148,6 +163,7 @@ export interface DashboardCardDraft {
   cols?: number;
   rows?: number;
   request?: string;
+  buttons?: DashboardCardButton[];
   refresh?: DashboardRefreshPlan;
   beforeCardId?: string | null;
 }
@@ -156,6 +172,7 @@ export interface DashboardCardPatch {
   title?: string;
   body?: DashboardCardBody;
   request?: string;
+  buttons?: DashboardCardButton[];
   refresh?: DashboardRefreshPlan | null;
 }
 
@@ -452,6 +469,21 @@ function cleanRequest(request: string | undefined): string | undefined {
   return trimmed.length > DASHBOARD_LIMITS.request ? trimmed.slice(0, DASHBOARD_LIMITS.request) : trimmed;
 }
 
+function cleanButtons(buttons: readonly DashboardCardButton[] | undefined): DashboardCardButton[] | undefined {
+  if (!buttons || buttons.length === 0) return undefined;
+  if (buttons.length > DASHBOARD_LIMITS.buttons) refuse("content");
+  const cleaned = buttons.map(
+    (button): DashboardCardButton => ({
+      label: cleanText(button.label.replace(/\s+/gu, " "), DASHBOARD_LIMITS.buttonLabel),
+      message: cleanText(button.message, DASHBOARD_LIMITS.buttonMessage),
+      place: button.place,
+      ...(button.primary ? { primary: true } : {}),
+    }),
+  );
+  if (new Set(cleaned.map((button) => button.label)).size !== cleaned.length) refuse("content");
+  return cleaned;
+}
+
 function cleanRefresh(plan: DashboardRefreshPlan): DashboardCardRefresh {
   const command = plan.command.trim();
   if (command.length === 0 || command.length > DASHBOARD_LIMITS.refreshCommand) refuse("refresh");
@@ -517,6 +549,7 @@ export function applyDashboardChange(
             ? { cols, rows }
             : refuse("size");
       const request = cleanRequest(change.card.request);
+      const buttons = cleanButtons(change.card.buttons);
       const refresh = change.card.refresh ? cleanRefresh(change.card.refresh) : undefined;
       const card: DashboardCard = {
         id: change.card.id,
@@ -525,6 +558,7 @@ export function applyDashboardChange(
         body,
         ...size,
         ...(request ? { request } : {}),
+        ...(buttons ? { buttons } : {}),
         ...(refresh ? { refresh } : {}),
         updatedAt: now,
       };
@@ -537,6 +571,7 @@ export function applyDashboardChange(
         ? { cols: card.cols, rows: card.rows }
         : (dashboardNearestSize(body, card.cols, card.rows) ?? refuse("size"));
       const request = change.patch.request === undefined ? card.request : cleanRequest(change.patch.request);
+      const buttons = change.patch.buttons === undefined ? card.buttons : cleanButtons(change.patch.buttons);
       const refresh = patchedRefresh(card, change.patch.refresh);
       const next: DashboardCard = {
         id: card.id,
@@ -545,6 +580,7 @@ export function applyDashboardChange(
         body,
         ...size,
         ...(request ? { request } : {}),
+        ...(buttons ? { buttons } : {}),
         ...(refresh ? { refresh } : {}),
         updatedAt: now,
       };
@@ -635,6 +671,12 @@ function plainNumberBody(body: DashboardCardBody): DashboardCardBody {
 
 export function dashboardSnapshotUsesNumberForms(snapshot: DashboardSnapshot): boolean {
   return snapshot.cards.some(({ body }) => plainNumberBody(body) !== body);
+}
+
+export function dashboardCardWithoutButtons(card: DashboardCard): DashboardCard {
+  if (card.buttons === undefined) return card;
+  const { buttons: _buttons, ...rest } = card;
+  return rest;
 }
 
 export function dashboardCardWithoutSparkline(card: DashboardCard): DashboardCard {
@@ -811,10 +853,25 @@ function decodeRefresh(value: unknown): DashboardCardRefresh {
   return refresh;
 }
 
+function decodeButtons(value: unknown): DashboardCardButton[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > DASHBOARD_LIMITS.buttons)
+    invalid("dashboard card buttons");
+  return value.map((entry) => {
+    const input = decodeExactRecord(entry, ["label", "message", "place", "primary"], "dashboard card button");
+    if (input.primary !== undefined && input.primary !== true) invalid("dashboard card button");
+    return {
+      label: decodeBoundedText(input.label, DASHBOARD_LIMITS.buttonLabel, "dashboard card button label"),
+      message: decodeBoundedText(input.message, DASHBOARD_LIMITS.buttonMessage, "dashboard card button message"),
+      place: decodeOneOf(input.place, DASHBOARD_BUTTON_PLACES, "dashboard card button place"),
+      ...(input.primary === true ? { primary: true as const } : {}),
+    };
+  });
+}
+
 function decodeCard(value: unknown): DashboardCard {
   const input = decodeExactRecord(
     value,
-    ["id", "agentId", "title", "body", "cols", "rows", "request", "refresh", "updatedAt"],
+    ["id", "agentId", "title", "body", "cols", "rows", "request", "buttons", "refresh", "updatedAt"],
     "dashboard card",
   );
   if (!isString(input.updatedAt) || input.updatedAt.length > 64 || Number.isNaN(Date.parse(input.updatedAt)))
@@ -830,6 +887,7 @@ function decodeCard(value: unknown): DashboardCard {
   };
   if (input.request !== undefined)
     card.request = decodeBoundedText(input.request, DASHBOARD_LIMITS.request, "dashboard card request");
+  if (input.buttons !== undefined) card.buttons = decodeButtons(input.buttons);
   if (input.refresh !== undefined) card.refresh = decodeRefresh(input.refresh);
   return card;
 }

@@ -58,6 +58,8 @@ export const messages = {
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md 64 KB'tan daha büyük. Yayımlamadan önce kısaltın.",
   "error.skill.localNoRevisions": "Yerel becerinin yayımlanmış revizyonu yok.",
   "error.skill.localNotFound": "Bu yerel beceri yok. Kimliğini yerel beceriler listesinden kontrol edin.",
+  "error.skill.localIdNear":
+    "{id} kimliğine sahip bir yerel beceri yok. {name} becerisinin kimliği {nearId} ve neredeyse aynı. Bu beceriyi kastediyorsanız onun kimliğiyle tekrar deneyin.",
   "error.skill.localRevisionNotFound": "Bu yerel becerinin {revision} revizyonu yok. En son revizyonu {latest}.",
   "error.skill.localRevisionDamaged":
     "Bu becerinin {revision} revizyonu bozuk. Beceriyi klasöründen yeniden kaydedin. Bu işe yaramazsa klasörünü kopyalayın, beceriyi kaldırın ve kopyadan yeniden oluşturun.",

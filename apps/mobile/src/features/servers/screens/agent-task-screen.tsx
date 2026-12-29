@@ -88,7 +88,7 @@ import {
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import type { MobileAgentActivity } from "@/features/workspace/model/agent-activity";
-import type { PendingApproval } from "@/features/workspace/model/pending-approvals";
+import { InactiveRequestError, type PendingApproval } from "@/features/workspace/model/pending-approvals";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
 import { addStartedTask, loadNewestTaskConversation } from "@/features/workspace/model/task-cache";
@@ -484,8 +484,16 @@ function AgentTaskChat({
         hostAwaitsQuestion(threadWaits, agentId, row.turnId, row.prompt.requestId)),
   );
   const respond = useCallback(
-    (_agentId: string, input: RespondToPromptInput) => respondToTaskPrompt(input, serverId),
-    [respondToTaskPrompt, serverId],
+    (_agentId: string, input: RespondToPromptInput) =>
+      respondToTaskPrompt(input, serverId).catch((error: unknown) => {
+        if (error instanceof InactiveRequestError) void refetch();
+        throw error;
+      }),
+    [respondToTaskPrompt, serverId, refetch],
+  );
+  const returnUnsentText = useCallback(
+    (text: string) => setDraft((current) => (current.trim() ? `${current.trimEnd()}\n${text}` : text)),
+    [],
   );
   const questionForm = useQuestionPrompt(
     serverId,
@@ -493,7 +501,7 @@ function AgentTaskChat({
     canChat && activePrompt?.kind === "question" ? activePrompt : undefined,
     online,
     respond,
-    (text) => setDraft((current) => (current.trim() ? `${current.trimEnd()}\n${text}` : text)),
+    returnUnsentText,
     promptAskedByThisPerson(messages, activePrompt?.id),
   );
   const answersQuestion = Boolean(questionForm.question && !questionForm.question.isSecret && questionForm.replyInChat);

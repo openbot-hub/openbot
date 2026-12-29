@@ -1151,6 +1151,7 @@ export interface AttentionRegistryOptions {
   nearWallet?: NearWallet | null | undefined;
   securityChecks?: SecurityCheckApprovals | undefined;
   agentName?(agentId: string): string | undefined;
+  taskTitle?(agentId: string, publicThreadId: string): string | undefined;
   noteVaultChange?(agentId: string, threadId: string, turnId: string, text: string): void;
   personAnsweredPrompt?(requestId: RequestId, answers: Readonly<Record<string, readonly string[]>>): void;
   promptDetached?(requestId: RequestId): void;
@@ -1217,6 +1218,7 @@ export class AttentionRegistry {
   readonly #nearWallet: NearWallet | null;
   readonly #securityChecks: SecurityCheckApprovals | null;
   readonly #agentName: (agentId: string) => string | undefined;
+  readonly #taskTitle: (agentId: string, publicThreadId: string) => string | undefined;
   readonly #noteVaultChange: (agentId: string, threadId: string, turnId: string, text: string) => void;
   readonly #personAnsweredPrompt: AttentionRegistryOptions["personAnsweredPrompt"];
   readonly #promptDetached: AttentionRegistryOptions["promptDetached"];
@@ -1278,6 +1280,7 @@ export class AttentionRegistry {
     this.#nearWallet = options.nearWallet ?? null;
     this.#securityChecks = options.securityChecks ?? null;
     this.#agentName = options.agentName ?? (() => undefined);
+    this.#taskTitle = options.taskTitle ?? (() => undefined);
     this.#noteVaultChange = options.noteVaultChange ?? (() => undefined);
     this.#personAnsweredPrompt = options.personAnsweredPrompt;
     this.#promptDetached = options.promptDetached;
@@ -2148,10 +2151,13 @@ export class AttentionRegistry {
   }
 
   browserTakeoverBlock(agentId: string, threadId: string, tabId: string | undefined): string | undefined {
-    const blocking = [...this.#takeovers.values()].find(
-      ({ request }) => request.agentId === agentId && (request.tabId === tabId || request.threadId === threadId),
-    );
-    return blocking && browserTakeoverBlocksTools(blocking.request.reason);
+    const blocking = [...this.#takeovers.values()]
+      .map(({ request }) => request)
+      .filter((request) => request.agentId === agentId && (request.tabId === tabId || request.threadId === threadId));
+    const own = blocking.find((request) => request.threadId === threadId);
+    if (own) return browserTakeoverBlocksTools(own.reason);
+    const [other] = blocking;
+    return other && browserTakeoverBlocksTools(other.reason, this.#taskTitle(agentId, other.threadId));
   }
 
   readonly respondToBrowserTakeover = Effect.fn("AttentionRegistry.respondToBrowserTakeover")(

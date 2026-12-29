@@ -1997,6 +1997,18 @@ export function createEmailController(
         return { ok: false, error: "server" };
       }
     },
+    async signIn(address, onRelay) {
+      try {
+        await host.signIn(address, onRelay);
+      } catch (error) {
+        return errorMessage(error, t("email.signIn.failed"));
+      }
+      if (disposed) return null;
+      toast.success(t("email.connect.connected", { address }));
+      forgetCache();
+      await reset();
+      return null;
+    },
     connectDraft() {
       const kept = connectDrafts.get(host)?.get(serverId) ?? null;
       const address = kept?.address.trim().toLowerCase();

@@ -49,6 +49,7 @@ import {
 import { findChatAgent } from "@/features/workspace/model/directory-agents";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { PANEL_SPRING } from "@/shared/lib/motion-values";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { END_X } from "@/shared/lib/text-direction";
@@ -66,7 +67,6 @@ const DRAWER_SURFACE_MIN_RADIUS = 34;
 const DRAWER_SURFACE_ROUNDING_PROGRESS = 0.15;
 const NAVIGATE_AT_PROGRESS = 0.05;
 const DRAWER_SURFACE_ELEVATION = 16;
-const DRAWER_SPRING = { mass: 1, stiffness: 440, damping: 42, energyThreshold: 1e-5, overshootClamping: true } as const;
 const PAGE_TOUCH_PROGRESS = 0.02;
 const DRAWER_CONTENT_SCALE = 0.97;
 const DRAWER_CONTENT_FADE = { start: 0.12, end: 0.76 } as const;
@@ -107,7 +107,7 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
   const reducedMotion = useReducedMotion();
   const drawerSpring = useMemo(
     () => ({
-      ...DRAWER_SPRING,
+      ...PANEL_SPRING,
       reduceMotion: reducedMotion ? ReduceMotion.Always : ReduceMotion.System,
     }),
     [reducedMotion],

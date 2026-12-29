@@ -293,4 +293,8 @@ export const messages = {
   "error.agent.retryWorksAgain": "เอเจนต์กลับมาทำงานแล้ว ไม่ได้ส่งข้อความซ้ำ",
   "error.agent.retryModelUnavailable": "โมเดลนี้ใช้กับเอเจนต์นี้ไม่ได้ในตอนนี้",
   "error.agent.memorySourceAccount": "ลงชื่อเข้าใช้แอปความจำสำหรับเอเจนต์นี้ก่อน",
+  "error.agent.subagentTimedOut": "เอเจนต์ย่อยหมดเวลาแล้ว",
+  "error.agent.subagentStartFailed": "เริ่มเธรดของเอเจนต์ย่อยไม่สำเร็จ",
+  "error.agent.subagentDisconnected": "ผู้ให้บริการของเอเจนต์ย่อยขาดการเชื่อมต่อ",
+  "error.agent.subagentFailed": "เอเจนต์ย่อยทำงานล้มเหลว",
 } as const satisfies PartialTranslation<typeof source>;

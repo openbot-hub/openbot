@@ -43,6 +43,7 @@ import {
   withWithheldNote,
 } from "./mcp-approval-relay";
 import { McpOperationError, mcpCall, mcpSync } from "./mcp-effects";
+import { type IdleLimit, isNoAnswerInTime, NoAnswerInTime, unansweredResponse, withIdleLimit } from "./mcp-idle-limit";
 import type { McpScopeRefusal } from "./mcp-oauth-provider";
 import { RequestEdges, refuseLargeRequest } from "./mcp-request-body";
 import { withResultAsText } from "./mcp-result-text";
@@ -58,7 +59,7 @@ const MAX_ANSWER_BYTES = 4 * 1024 * 1024;
 const MAX_BUFFERED_BYTES = 2 * MAX_BODY_BYTES;
 const BODY_COPIES_IN_MEMORY = 2;
 const UNCOUNTED_BODY_BYTES = 64 * 1024;
-const POST_HEADER_TIMEOUT_MS = 5 * 60_000;
+const CALL_IDLE_MS = 5 * 60_000;
 const MIN_UPLOAD_BYTES_PER_SECOND = 128 * 1024;
 const OTHER_HEADER_TIMEOUT_MS = 30_000;
 const MAX_REDIRECTS = 3;
@@ -114,6 +115,7 @@ export interface McpOAuthProxyOptions {
   resultsAsText?: (agentKey: string) => boolean;
   approve?: McpApprovalHandler;
   toolCallLimitMs?: (agentKey: string) => number;
+  callIdleMs?: number;
   client?: McpOAuthProxyClient;
 }
 
@@ -555,17 +557,46 @@ export class McpOAuthProxy {
     controller: AbortController,
     token = target.token,
   ): Effect.fn.Return<{ answer: Response | UpstreamRefusal; token: string }, McpOperationError> {
-    const first = yield* send(target, token, requestHeaders, method, body, controller);
-    const withheldMessage = target.meter && toolCallNames(body).length > 0 ? target.meter.withheldMessage : null;
+    const { batch, requests } = jsonRpcRequests(body);
+    const limit = this.#idleLimit(batch, requests);
+    const sendWith = (bearer: string) =>
+      send(target, bearer, requestHeaders, method, body, controller, limit.idleMs).pipe(
+        Effect.map((answer) => withIdleLimit(answer, limit)),
+        Effect.catch((error) =>
+          limit.ids.length > 0 && isNoAnswerInTime(error.cause)
+            ? Effect.sync(() => unansweredResponse(limit))
+            : Effect.fail(error),
+        ),
+      );
+    const first = yield* sendWith(token);
+    const withheldMessage =
+      target.meter && requests.some(({ tool }) => tool !== null) ? target.meter.withheldMessage : null;
     if (first.status !== 401) return { answer: withheldAnswer(first, withheldMessage), token };
     yield* discard(first);
     const renewed = yield* this.#options.refresh(target.url, token);
     if (!renewed) return { answer: { challengeError: challengeError(first), renewed: false }, token };
-    const second = yield* send(target, renewed, requestHeaders, method, body, controller);
+    const second = yield* sendWith(renewed);
     if (second.status !== 401) return { answer: withheldAnswer(second, withheldMessage), token: renewed };
     yield* discard(second);
     return { answer: { challengeError: challengeError(second), renewed: true }, token: renewed };
   });
+
+  #idleLimit(batch: boolean, requests: readonly JsonRpcRequest[]): IdleLimit {
+    const idleMs = this.#options.callIdleMs ?? CALL_IDLE_MS;
+    const limited = requests.every(({ tool }) => tool !== null) ? requests : [];
+    return {
+      ids: limited.flatMap(({ id }) => (id === null ? [] : [id])),
+      batch,
+      idleMs,
+      unanswered: (open) => {
+        logger.warn("The MCP server did not answer a call in time.", { idleMs, calls: open.size });
+        return callMessages(
+          limited.filter(({ id }) => id !== null && open.has(id)),
+          sourceText("error.backend.mcpCallNoAnswer", { seconds: Math.round(idleMs / 1000) }),
+        );
+      },
+    };
+  }
 
   readonly #relayToolCall = Effect.fn("McpOAuthProxy.relayToolCall")(function* (
     this: McpOAuthProxy,
@@ -927,6 +958,7 @@ const send = Effect.fn("McpOAuthProxy.send")(function* (
   method: string,
   body: Buffer<ArrayBuffer> | null,
   controller: AbortController,
+  idleMs: number,
 ): Effect.fn.Return<Response, McpOperationError> {
   const headers = yield* mcpSync(() => upstreamHeaders(target, token, requestHeaders));
   if (isOutlookMcpUrl(target.url)) {
@@ -937,7 +969,7 @@ const send = Effect.fn("McpOAuthProxy.send")(function* (
       signal: controller.signal,
     });
   }
-  return yield* sendToMcpServer(target.url, headers, method, body, controller);
+  return yield* sendToMcpServer(target.url, headers, method, body, controller, idleMs);
 });
 
 export const sendToMcpServer = Effect.fn("McpOAuthProxy.sendToServer")(function* (
@@ -946,6 +978,7 @@ export const sendToMcpServer = Effect.fn("McpOAuthProxy.sendToServer")(function*
   method: string,
   body: Buffer<ArrayBuffer> | null,
   controller: AbortController,
+  idleMs = CALL_IDLE_MS,
 ): Effect.fn.Return<Response, McpOperationError> {
   const origin = new URL(address).origin;
   let url = new URL(address);
@@ -961,7 +994,7 @@ export const sendToMcpServer = Effect.fn("McpOAuthProxy.sendToServer")(function*
         redirect: "manual",
       },
       controller,
-      method === "POST" ? postHeaderTimeout(body) : OTHER_HEADER_TIMEOUT_MS,
+      method === "POST" ? postHeaderTimeout(body, idleMs) : OTHER_HEADER_TIMEOUT_MS,
     );
     if (answer.status < 300 || answer.status >= 400) return answer;
     yield* discard(answer);
@@ -976,8 +1009,8 @@ export const sendToMcpServer = Effect.fn("McpOAuthProxy.sendToServer")(function*
   }
 });
 
-function postHeaderTimeout(body: Buffer | null): number {
-  return POST_HEADER_TIMEOUT_MS + Math.ceil((body?.length ?? 0) / MIN_UPLOAD_BYTES_PER_SECOND) * 1000;
+function postHeaderTimeout(body: Buffer | null, idleMs: number): number {
+  return idleMs + Math.ceil((body?.length ?? 0) / MIN_UPLOAD_BYTES_PER_SECOND) * 1000;
 }
 
 function upstreamHeaders(target: McpOAuthProxyTarget, token: string, requestHeaders: IncomingHttpHeaders): Headers {
@@ -1007,7 +1040,10 @@ function upstreamFetch(
   timeoutMs: number,
 ): Effect.Effect<Response, McpOperationError> {
   return mcpCall(async () => {
-    const timer = setTimeout(() => controller.abort(new Error("The MCP server did not answer in time.")), timeoutMs);
+    const timer = setTimeout(
+      () => controller.abort(new NoAnswerInTime("The MCP server did not answer in time.")),
+      timeoutMs,
+    );
     try {
       return await fetch(url, { ...init, signal: controller.signal });
     } catch (error) {
@@ -1094,22 +1130,22 @@ function refuseRequests(response: ServerResponse, method: string, body: Buffer |
 
 function answerRequests(response: ServerResponse, body: Buffer | null, message: string): void {
   const { batch, requests } = jsonRpcRequests(body);
-  writeJsonRpc(
-    response,
-    batch,
-    requests.map(({ id, tool, stateless }) =>
-      tool === null
-        ? { jsonrpc: "2.0", id, error: { code: INTERNAL_ERROR_CODE, message } }
-        : {
-            jsonrpc: "2.0",
-            id,
-            result: {
-              content: [{ type: "text", text: message }],
-              isError: true,
-              ...(stateless ? { resultType: "complete" } : {}),
-            },
+  writeJsonRpc(response, batch, callMessages(requests, message));
+}
+
+function callMessages(requests: readonly JsonRpcRequest[], message: string): DynamicRecord[] {
+  return requests.map(({ id, tool, stateless }) =>
+    tool === null
+      ? { jsonrpc: "2.0", id, error: { code: INTERNAL_ERROR_CODE, message } }
+      : {
+          jsonrpc: "2.0",
+          id,
+          result: {
+            content: [{ type: "text", text: message }],
+            isError: true,
+            ...(stateless ? { resultType: "complete" } : {}),
           },
-    ),
+        },
   );
 }
 

@@ -42,6 +42,8 @@ import type {
   EmailSignatureDefault,
   EmailSignatureInput,
   EmailSignatureResult,
+  EmailSignInInput,
+  EmailSignInResult,
   EmailSuggestInput,
   EmailSyncStatus,
   EmailTemplateInput,
@@ -53,14 +55,16 @@ import type {
 import {
   canSendFromEmailAddress,
   EMAIL_LIMITS,
+  EMAIL_MICROSOFT_SIGN_IN,
   EMAIL_PICTURE_ERROR,
   isEmailAddress,
   ownsEmailAddress,
 } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { registerSecretValue } from "@openbot/logging";
 import { Deferred, Effect, Exit, Fiber, Result, Scope, Semaphore } from "effect";
 import type { EmailAccountEntry, StoredEmailAccount } from "./email-account-store";
-import { EmailAccountStore } from "./email-account-store";
+import { canSignIn, EmailAccountStore } from "./email-account-store";
 import { findAliases } from "./email-aliases";
 import {
   archiveFolder,
@@ -92,9 +96,18 @@ import { BoundedCache, listedKey, messageKey, validityKey } from "./email-cache"
 import { detectEmailSettings } from "./email-detect";
 import { enhanceDictation } from "./email-dictation";
 import { draftReplyHeaders, draftsFolder, knownDraftsFolder, removeDraft, writeDraft } from "./email-drafts";
-import { emailError, logAccountCheckFailure } from "./email-errors";
+import { emailError, logAccountCheckFailure, SMTP_OFF_REASON } from "./email-errors";
 import { type FolderList, folderWithRole, listFolders, versionTracksChanges, versionValidity } from "./email-folders";
-import { closeImap, connectImap, ImapPool, type ImapSession, isGmail, type MailAccess } from "./email-imap";
+import {
+  closeImap,
+  connectImap,
+  failureContext,
+  ImapPool,
+  type ImapSession,
+  imapSession,
+  isGmail,
+  type MailAccess,
+} from "./email-imap";
 import {
   type CachedListing,
   type ListedPage,
@@ -105,15 +118,23 @@ import {
   textKind,
   withoutFlags,
 } from "./email-list";
+import {
+  MICROSOFT_REDIRECT_URL,
+  type MicrosoftGrant,
+  MicrosoftMail,
+  MicrosoftTokens,
+  signInAgainError,
+} from "./email-microsoft";
 import type {
   EmailArrivalListener,
   EmailError,
   EmailService,
   EmailServiceOptions,
+  EmailSignInFlow,
   EmailWorkflowSend,
 } from "./email-operations";
 import { AGENTS_SEND_WITHOUT_ASKING, EmailPreferenceStore, type EmailPreferences } from "./email-preferences";
-import { domainOf, presetForDomain, presetForHost } from "./email-presets";
+import { domainOf, microsoftPreset, OUTLOOK, presetForDomain, presetForHost } from "./email-presets";
 import { earlierRecipient, type InFolder, type ReadMessage, readArrivalMessage, readThread } from "./email-read";
 import {
   appendSent,
@@ -272,12 +293,24 @@ const testAccount = Effect.fn("EmailService.testAccount")(function* (access: Mai
     connectImap(access, false).pipe(
       Effect.tapError((error) => Effect.sync(() => logAccountCheckFailure("imap", error))),
     ),
-    (client) => Effect.succeed(isGmail(client)),
+    (client) =>
+      "tokens" in access
+        ? imapSession(client, failureContext(access.account)).withMailbox("INBOX", () => Effect.succeed(false))
+        : Effect.succeed(isGmail(client)),
     (client) => closeImap(client),
   );
-  yield* verifySmtp(access).pipe(Effect.tapError((error) => Effect.sync(() => logAccountCheckFailure("smtp", error))));
+  yield* verifySmtp(access).pipe(
+    Effect.catch((error) =>
+      "tokens" in access && error.reason === SMTP_OFF_REASON ? Effect.asVoid(access.tokens.send) : Effect.fail(error),
+    ),
+    Effect.tapError((error) => Effect.sync(() => logAccountCheckFailure("smtp", error))),
+  );
   return savesSent;
 });
+
+function signInFailure(error: EmailError): string {
+  return error.code === "oauth-only" ? sourceText("error.email.microsoftRefused") : error.message;
+}
 
 export function createEmailService(options: EmailServiceOptions): EmailService {
   const accounts = new EmailAccountStore({
@@ -289,6 +322,18 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
   const snapshotFile = new EmailSnapshotFile({
     path: join(options.directory, "email-cache.bin"),
     cipher: options.cipher,
+  });
+  const microsoft = new MicrosoftMail(options.microsoft?.fetch ?? fetch);
+  const microsoftTokens = new MicrosoftTokens(microsoft, {
+    refreshToken: (accountId) => accounts.get(accountId)?.refreshToken ?? null,
+    replace: (accountId, used, next) =>
+      Effect.asVoid(
+        accounts.update(accountId, (latest) =>
+          latest.refreshToken === used
+            ? { account: latest.account, password: { refreshToken: next } }
+            : { account: latest.account },
+        ),
+      ),
   });
   const throttle = new EmailThrottle(() => syncChanged());
   const pool = new ImapPool(throttle);
@@ -322,7 +367,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
 
   const sync: EmailSync = createEmailSync(
     {
-      accountIds: () => accounts.list().flatMap((entry) => (entry.password === null ? [] : [entry.account.id])),
+      accountIds: () => accounts.list().flatMap((entry) => (canSignIn(entry) ? [entry.account.id] : [])),
       listFolders: (accountId) => withSession(accountId, (session) => listFolders(session, accountId)),
       listPage: (input) =>
         withSession(input.accountId, (session) => firstPage(session, input)).pipe(
@@ -377,6 +422,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       if (foreign.length > 0) listener.arrived(foreign);
     },
     onState: (accountId, error) => {
+      if (error === "oauth-only") microsoftTokens.drop(accountId);
       if (states.get(accountId) === error) return;
       states.set(accountId, error);
       options.onChanged();
@@ -448,6 +494,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
   }
 
   function accessOf(entry: EmailAccountEntry): MailAccess | null {
+    if (entry.refreshToken !== null) return { account: entry.account, tokens: microsoftTokens.of(entry.account.id) };
     return entry.password === null ? null : { account: entry.account, password: entry.password };
   }
 
@@ -460,13 +507,28 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     });
   }
 
+  function usesMicrosoft(entry: EmailAccountEntry | undefined): boolean {
+    if (entry === undefined || entry.password !== null) return false;
+    return entry.refreshToken !== null || entry.account.providerId === OUTLOOK.providerId;
+  }
+
   function view({ aliasesFound: _found, ...account }: StoredEmailAccount): EmailAccount {
     const errorCode = states.get(account.id) ?? null;
-    return { ...account, state: errorCode ? "error" : "ok", errorCode };
+    return {
+      ...account,
+      state: errorCode ? "error" : "ok",
+      errorCode,
+      ...(usesMicrosoft(accounts.get(account.id)) ? { signIn: EMAIL_MICROSOFT_SIGN_IN } : {}),
+    };
   }
 
   function track<A>(accountId: string, effect: Effect.Effect<A, EmailError>): Effect.Effect<A, EmailError> {
     return effect.pipe(
+      Effect.mapError((error) => {
+        if (error.code !== "oauth-only" || !usesMicrosoft(accounts.get(accountId))) return error;
+        microsoftTokens.drop(accountId);
+        return signInAgainError();
+      }),
       Effect.tap(() => Effect.sync(() => states.set(accountId, null))),
       Effect.tapError((error) =>
         Effect.sync(() => {
@@ -572,6 +634,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     return Effect.suspend(() => {
       sync.forget(accountId);
       throttle.forget(accountId);
+      microsoftTokens.drop(accountId);
       states.delete(accountId);
       serverFilesSent.delete(accountId);
       listings.dropAccount(accountId);
@@ -592,7 +655,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
 
   const detectAliases = Effect.fn("EmailService.detectAliases")(function* (accountId: string) {
     const entry = accounts.get(accountId);
-    if (!entry || entry.account.aliasesFound || entry.password === null) return;
+    if (!entry || entry.account.aliasesFound || !canSignIn(entry)) return;
     const address = entry.account.address;
     const found = yield* withSession(accountId, (session) =>
       Effect.flatMap(folderList(session, accountId, false), (list) => findAliases(session, list, address)),
@@ -627,7 +690,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
   const accountFolders = Effect.fn("EmailService.accountFolders")(function* (entry: EmailAccountEntry) {
     const accountId = entry.account.id;
     const none: EmailFolder[] = [];
-    if (entry.password === null) {
+    if (!canSignIn(entry)) {
       states.set(accountId, "auth");
       return none;
     }
@@ -715,11 +778,109 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       EMAIL_LIMITS.accounts,
     );
     if (typeof entry === "string") return { ok: false, error: entry } satisfies EmailAccountResult;
-    states.set(entry.account.id, null);
-    yield* restartWatcher();
-    yield* detectAliasesLater([entry.account.id]);
-    yield* changed;
+    yield* accountConnected(entry);
     return { ok: true, account: view(entry.account) } satisfies EmailAccountResult;
+  });
+
+  const accountConnected = Effect.fn("EmailService.accountConnected")(function* ({ account }: EmailAccountEntry) {
+    states.set(account.id, null);
+    yield* restartWatcher();
+    yield* detectAliasesLater([account.id]);
+    yield* changed;
+  });
+
+  function accountAt(address: string): EmailAccountEntry | undefined {
+    return accounts.list().find((entry) => entry.account.address.toLowerCase() === address.toLowerCase());
+  }
+
+  const saveMicrosoftAccount = Effect.fn("EmailService.saveMicrosoftAccount")(function* (
+    account: StoredEmailAccount,
+    refreshToken: string,
+  ) {
+    const existing = accountAt(account.address);
+    if (!existing) {
+      const added = yield* accounts.add(account, { refreshToken }, EMAIL_LIMITS.accounts);
+      return typeof added === "string" ? yield* emailError(added) : yield* accountConnected(added);
+    }
+    const { username, imap, smtp, providerId, savesSent } = account;
+    const saved = yield* accounts.update(existing.account.id, (latest) => ({
+      account: { ...latest.account, username, imap, smtp, providerId, savesSent },
+      password: { refreshToken },
+    }));
+    if (!saved) return yield* emailError("missing");
+    yield* forget(saved.account.id);
+    yield* accountConnected(saved);
+  });
+
+  const connectMicrosoft = Effect.fn("EmailService.connectMicrosoft")(function* (
+    address: string,
+    { accessToken, refreshToken }: MicrosoftGrant,
+  ) {
+    if (refreshToken === null) return yield* emailError("server");
+    const preset = microsoftPreset(address);
+    const existing = accountAt(address)?.account;
+    const account: StoredEmailAccount = {
+      id: randomUUID(),
+      name: "",
+      hue: nextHue(accounts.list().map((entry) => entry.account)),
+      aliases: [],
+      aliasesFound: false,
+      catchAll: false,
+      ...existing,
+      address: existing?.address ?? address,
+      username: address,
+      imap: options.microsoft?.servers?.imap ?? preset.imap,
+      smtp: options.microsoft?.servers?.smtp ?? preset.smtp,
+      providerId: preset.providerId,
+      savesSent: false,
+    };
+    let latest = refreshToken;
+    const mail = Effect.succeed(accessToken);
+    const send = Effect.map(microsoft.refreshSend(refreshToken), (grant) => {
+      latest = grant.refreshToken ?? latest;
+      return grant.accessToken;
+    });
+    yield* testAccount({ account, tokens: { mail, renewMail: mail, send } });
+    yield* Effect.uninterruptible(saveMicrosoftAccount(account, latest));
+  });
+
+  const startSignIn = Effect.fn("EmailService.startSignIn")(function* (
+    input: EmailSignInInput,
+    redirectUrl = MICROSOFT_REDIRECT_URL,
+  ) {
+    yield* load;
+    const address = input.address.trim();
+    if (!accountAt(address) && accounts.list().length >= EMAIL_LIMITS.accounts) return yield* emailError("limit");
+    const page = microsoft.signInPage(address, redirectUrl);
+    let result: EmailSignInResult | null = null;
+    let connecting: Fiber.Fiber<void> | null = null;
+    const end = (error: string | null) => {
+      result ??= { error };
+    };
+    return {
+      pageUrl: page.url,
+      result: () => result,
+      receive: (query) => {
+        const code = query.get("code");
+        if (code) registerSecretValue(code);
+        if (result !== null || connecting !== null || query.get("state") !== page.state) return false;
+        if (!code) {
+          end(sourceText("error.email.microsoftDeclined"));
+          return true;
+        }
+        const connect = microsoft.redeem(code, page.verifier, redirectUrl).pipe(
+          Effect.flatMap((grant) => connectMicrosoft(address, grant)),
+          Effect.match({ onFailure: (error) => end(signInFailure(error)), onSuccess: () => end(null) }),
+          Effect.ensuring(Effect.sync(() => end(sourceText("error.mcp.relayEnded")))),
+        );
+        connecting = Effect.runSync(Effect.forkIn(connect, background));
+        return true;
+      },
+      cancel: Effect.suspend(() => {
+        end(sourceText("error.mcp.relayEnded"));
+        return connecting === null ? Effect.void : Effect.asVoid(Fiber.interrupt(connecting));
+      }),
+    } satisfies EmailSignInFlow;
   });
 
   const updateAccount = Effect.fn("EmailService.updateAccount")(function* (patch: EmailAccountPatch) {
@@ -1429,6 +1590,19 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     if (emptyFolder(accountId, path)) yield* withSession(accountId, (session) => folderList(session, accountId, true));
   });
 
+  function sendMessage(access: MailAccess, message: ComposedMessage): Effect.Effect<boolean, EmailError> {
+    return Effect.as(smtp.send(access, message), false).pipe(
+      Effect.catch((error) =>
+        "tokens" in access && error.reason === SMTP_OFF_REASON
+          ? access.tokens.send.pipe(
+              Effect.flatMap((token) => microsoft.send(token, message.ownCopy)),
+              Effect.as(true),
+            )
+          : Effect.fail(error),
+      ),
+    );
+  }
+
   const deliver = Effect.fn("EmailService.deliver")(function* (
     access: MailAccess,
     input: EmailSendInput,
@@ -1449,7 +1623,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     const message = yield* composeMessage(access.account, { ...input, card, automatic }, reply, files, (id) =>
       templateStore.readPicture(id),
     );
-    yield* track(accountId, smtp.send(access, message));
+    const sentThroughGraph = yield* track(accountId, sendMessage(access, message));
     const { messageId } = message;
     if (access.account.savesSent && !replyTo && !draft) return messageId;
     const tidy = withSession(accountId, (session) =>
@@ -1459,7 +1633,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
         if (draft && draft.folderPath === knownDraftsFolder(folders, accountId)) yield* removeDraft(session, draft);
       }),
     );
-    const followUp = access.account.savesSent ? tidy : keepSentCopy(accountId, message, tidy);
+    const followUp = access.account.savesSent || sentThroughGraph ? tidy : keepSentCopy(accountId, message, tidy);
     const sentPath = rolePath(accountId, ["sent"]);
     const paths =
       sentPath === null
@@ -1846,9 +2020,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
         : preferences.get().enabled
           ? accounts
               .list()
-              .flatMap(({ account, password }) =>
-                password === null ? [] : [{ id: account.id, address: account.address }],
-              )
+              .flatMap((entry) => (canSignIn(entry) ? [{ id: entry.account.id, address: entry.account.address }] : []))
           : [],
     checkFollowUp: gated(checkFollowUp),
     readArrival: gated(readArrival),
@@ -1860,6 +2032,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     overview: gated(overview),
     defaultAccountId,
     detect: gated((input: EmailDetectInput) => detectEmailSettings(input)),
+    startSignIn: gated(startSignIn),
     addAccount: gated(addAccount),
     updateAccount: gated(updateAccount),
     removeAccount: gated(removeAccount),

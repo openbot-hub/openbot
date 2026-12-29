@@ -87,6 +87,8 @@ export const messages = {
   "composer.voice.starting": "Memulai rekaman suara",
   "composer.voice.requesting": "Meminta akses mikrofon",
   "composer.voice.transcribing": "Mentranskripsikan prompt suara",
+  "composer.voice.transcribingPlaceholder": "Mentranskripsikan rekaman Anda…",
+  "composer.voice.textAfterStop": "Teks Anda muncul di sini saat Anda menghentikan rekaman.",
   "composer.voice.start": "Buat prompt dengan suara",
   "composer.voice.blocked": "Akses mikrofon diblokir. Izinkan OpenBot menggunakan mikrofon di pengaturan sistem.",
   "composer.voice.noMicrophone": "Tidak ada mikrofon yang tersedia.",

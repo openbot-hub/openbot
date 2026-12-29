@@ -12,6 +12,7 @@ const logger = createOpenBotLogger("email");
 const REPLY_LOG_LIMIT = 300;
 const loggedReplies = new WeakSet<object>();
 const countedThrottles = new WeakSet<object>();
+export const SMTP_OFF_REASON = "smtp-off";
 const LOGGED_IMAP_LEVELS: ReadonlySet<string> = new Set(["warn", "error", "fatal"]);
 
 export function emailError(code: EmailErrorCode): EmailError {
@@ -93,6 +94,7 @@ const THROTTLE_TEXT_PATTERN =
   /too many (?:simultaneous |concurrent |parallel )?(?:connections|logins?|login attempts|requests|commands)|rate[- ]limit|throttl|bandwidth limit|try again later/iu;
 
 const MICROSOFT_BLOCK_PATTERN = /basicauthblocked|5\.7\.139|basic authentication is disabled/iu;
+const SMTP_OFF_PATTERN = /smtpclientauthentication is disabled|5\.7\.139/iu;
 const APP_PASSWORD_PATTERN = /application[- ]specific password|app[- ]password|web login required|webloginrequired/iu;
 const IMAP_OFF_PATTERN =
   /\byet to enable imap\b|\bnot enabled for imap\b|\bimap (?:access |service )?(?:is |has been )?(?:currently )?(?:disabled|not enabled|turned off)\b/iu;
@@ -162,6 +164,10 @@ function failureText(record: FailureRecord): string {
 function isImapOffRefusal(record: FailureRecord): boolean {
   const reply = `${record.responseText} ${record.response}`.replace(/\s+/gu, " ");
   return record.authenticationFailed && IMAP_OFF_PATTERN.test(reply) && !CREDENTIALS_PATTERN.test(reply);
+}
+
+function isSmtpOffRefusal(record: FailureRecord): boolean {
+  return record.command.startsWith("AUTH") && SMTP_OFF_PATTERN.test(record.response);
 }
 
 function isThrottle(record: FailureRecord): boolean {
@@ -279,6 +285,8 @@ function logUnexplainedFailure(cause: unknown): void {
 export function mailFailure(cause: unknown, context: MailFailureContext): EmailError {
   const code = classifyMailFailure(cause, context);
   if (code === "server" && !(cause instanceof EmailError)) logUnexplainedFailure(cause);
+  if (code === "oauth-only" && causeChain(cause).some(isSmtpOffRefusal))
+    return new EmailError({ code, message: sourceText(EMAIL_ERROR_KEYS[code]), reason: SMTP_OFF_REASON });
   if ((code === "auth" || code === "app-password") && causeChain(cause).some(isImapOffRefusal))
     return imapOffError(code);
   return emailError(code);
