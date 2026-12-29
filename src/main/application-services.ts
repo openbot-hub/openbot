@@ -1176,6 +1176,7 @@ interface MessagingServicesContext {
   readHostId: () => string | null;
   issueGitHubRoute: (hostId: string) => Effect.Effect<GitHubRouteIssue, RemoteWorkflowError>;
   repairHost: (refused: boolean) => Effect.Effect<boolean>;
+  webhookRoutesMissing: () => void;
   openLink: (url: string) => Promise<void>;
 }
 
@@ -1207,6 +1208,7 @@ async function createMessagingServices({
   readHostId,
   issueGitHubRoute,
   repairHost,
+  webhookRoutesMissing,
   openLink,
 }: MessagingServicesContext): Promise<{ messaging: MessagingService; signalIngress: SignalIngress }> {
   const messagingCredentials = new MessagingCredentialStore(
@@ -1237,6 +1239,7 @@ async function createMessagingServices({
       centralAuth.issueIngressTickets(hostId, routes, ingressHome).pipe(toRemoteWorkflowError),
     issueGitHubRoute,
     repairHost,
+    webhookRoutesMissing,
     queueKey: () => loadIngressQueueKey(join(workspaceData, INGRESS_QUEUE_KEY_FILE), secretCipher),
     resolveProxy: resolveSessionProxy,
   });
@@ -4073,6 +4076,7 @@ export async function createApplicationServices({
   teardown.push(TEARDOWN_ORDER.routineFeed, "the routine feed", () => Effect.runPromise(routineFeed.stop()));
   let ingressHostId: () => string | null = () => null;
   let repairIngressHost: (refused: boolean) => Effect.Effect<boolean> = () => Effect.succeed(false);
+  let registerWebhookRoutes: () => void = () => {};
   performance.mark("openbot:services.routines");
   const githubRelay = new GitHubRelay({
     account: centralAuth,
@@ -4098,6 +4102,7 @@ export async function createApplicationServices({
     readHostId: () => ingressHostId(),
     issueGitHubRoute: (hostId) => githubRelay.issueRoute(hostId),
     repairHost: (refused) => repairIngressHost(refused),
+    webhookRoutesMissing: () => registerWebhookRoutes(),
     openLink,
   });
   githubConnector.onAgentAccessChanged(() => {
@@ -4346,6 +4351,10 @@ export async function createApplicationServices({
     onDelivery: (report) => reportWebhookDelivery?.(report),
   });
   const eventsRuntime = new HostEventsRuntime(events);
+  registerWebhookRoutes = () => {
+    eventsRuntime.syncRoutes({ all: true });
+    Effect.runFork(openbotMcp.resumePublicAddress());
+  };
   signalIngress.handleWebhooks((input) => events.receive(input));
   signalIngress.handleMcp((delivery) => openbotMcp.handlePublicRequest(delivery));
   githubRelay.handle({
