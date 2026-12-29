@@ -163,6 +163,13 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     about: "The language that dictation listens for.",
     words: "speech language recognition",
   },
+  "voice.preferred-languages": {
+    title: "Preferred languages",
+    place: `On a computer: ${APP} > Voice > Preferred languages > Edit. On the phone app: Settings > Voice > Preferred languages.`,
+    about:
+      "The languages that the user speaks. Codex (GPT) live voice expects these languages, so a short greeting is less often heard as a wrong one. It is not a full language lock, and Gemini live voice and the web client do not use it. Automatic means that no language is chosen.",
+    words: "live voice conversation call wrong language english only speak greeting recognition",
+  },
   "voice.read-replies": {
     title: "Read replies aloud",
     place: `On a computer: ${APP} > Voice. The phone app has no switch that reads replies aloud automatically: there, the user touches and holds one reply, then taps Read aloud.`,
@@ -281,7 +288,7 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     title: "What are credits?",
     place: "OpenBot > Credits (the credits button in the narrow bar on the left, or Help > What are credits?)",
     about:
-      "A short explainer of OpenBot credits: they pay for pictures, videos and voices that agents make, chats do not use them, each media model has its own price, and packs of credits can be bought.",
+      "A short explainer of OpenBot credits: they pay for pictures, videos and voices that agents make, chats do not use them, each media model has its own price, and packs of credits can be bought. Google app calls of agents also use the server's credits after the free calls of each month; the explainer does not show this, the Google apps server place does.",
     words: "credits credit tokens token price prices cost costs pay balance buy pack packs media picture video free",
   },
   "agent.model": {
@@ -389,6 +396,20 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     place: `${AGENT} > Advanced`,
     about: "Before a long task, the agent shows its plan.",
     words: "plan card confirm before start",
+  },
+  "agent.auto-continue": {
+    title: "Continue unfinished work",
+    place: `${AGENT} > Advanced`,
+    about:
+      "After a reply, OpenBot checks if the request is done and can start the agent again. When off, the agent stops after its reply. It still continues after a lost connection.",
+    words: "finish check second reply automatic continuation stop extra turns disable off",
+  },
+  "agent.compaction-size": {
+    title: "Compact chats at",
+    place: `${AGENT} > Advanced`,
+    about:
+      'The size at which the older turns of this agent\'s chats are summed up. A lower size uses fewer tokens. "Same as provider" uses the size in Server settings > Providers. Only for Claude, ChatGPT, OpenCode, Antigravity, Pi, Inception, DeepSeek and OpenRouter.',
+    words: "context size token limit compaction threshold window usage cost long chat automatic",
   },
   "agent.builtin-memory": {
     title: "OpenBot memory",
@@ -557,6 +578,10 @@ const BROWSER_PROFILES_SECTION: NameKeys = {
   computer: "browser.profiles.title",
   phone: "mobile.server.route.browserProfiles",
 };
+const GOOGLE_APPS_SECTION: NameKeys = {
+  computer: "settings.googleApps.title",
+  phone: "mobile.server.route.googleApps",
+};
 
 interface ServerPlaceEntry extends SettingLinkEntry {
   section?: NameKeys;
@@ -604,8 +629,23 @@ const UPDATE_WORDS = ["update", "updating", "upgrade", "version", "latest", "new
 const UPDATED_ON_SERVER_WORDS = ["openbot", "model", "models"];
 const PROXY_WORDS = ["proxy", "proxies", "socks", "socks5", "residential"];
 const BROWSER_NETWORK_WORDS = ["network", "vpn", "ip", "country", "region"];
+const GOOGLE_APP_WORDS = ["google", "gmail", "calendar", "drive"];
+const CREDIT_WORDS = ["credit", "credits"];
+const GOOGLE_APP_USE_WORDS = [
+  ...CREDIT_WORDS,
+  ...["call", "calls", "limit", "limits", "quota", "usage", "cost", "price", "stopped"],
+];
 const OTHER_SUGGESTION_WORDS = ["skill", "skills", "learning", "memory", "proactivity", "proactive"];
 const TYPING_HELP_WORDS = ["autocomplete", "autocompletion", "ghost"];
+
+function asksAboutGoogleAppUse(query: readonly string[]): boolean {
+  return (
+    (query.includes("google") && query.some((term) => ["app", "apps"].includes(term))) ||
+    (query.some((term) => GOOGLE_APP_WORDS.includes(term)) &&
+      query.some((term) => GOOGLE_APP_USE_WORDS.includes(term))) ||
+    (query.includes("server") && query.some((term) => CREDIT_WORDS.includes(term)))
+  );
+}
 
 function asksAboutNextMessage(query: readonly string[]): boolean {
   if (query.some((term) => TYPING_HELP_WORDS.includes(term))) return true;
@@ -688,6 +728,16 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
       "Only the owner or an admin. The saved logins, cards, contact info and API keys that agents use, also the keys that an agent saved with save_api_key. A Marketplace app does not read the Vault: to use a saved key in an app, copy it here, then open Marketplace, open the app, and paste it where the app asks for its key (Change key when the app is connected). A member asks the owner.",
     words: "vault api key keys token tokens secret secrets password passwords credential credentials",
     foundWithoutServerWord: ["vault", "api", "key", "keys", "token", "secret", "credential", "password"],
+  },
+  {
+    title: "Google apps",
+    section: GOOGLE_APPS_SECTION,
+    place: `On a computer: ${SERVER_SETTINGS} > Google apps. On the phone app: the server's Server settings > Google apps.`,
+    about:
+      "Only the owner or an admin, and only on a server with OpenBot 0.88.0 or newer; a member asks the owner. The calls that agents make to Gmail, Google Calendar and Google Drive this month. Each server gets free calls each month; after them, calls use the server's OpenBot credits. When the server has no credits or reaches its monthly credit limit, these calls stop. Here the owner or admin changes the monthly credit limit, and on a computer also buys credits.",
+    words: ["buy balance", ...GOOGLE_APP_WORDS, ...GOOGLE_APP_USE_WORDS].join(" "),
+    matchesQuery: asksAboutGoogleAppUse,
+    shownBesideOthers: true,
   },
   {
     title: "MCP access",
@@ -908,9 +958,9 @@ const PHONE_PLACES: readonly FilteredPlaceEntry[] = [
   {
     title: "Shortcuts",
     place:
-      "Only on the iPhone app with iOS 26 or later: Settings > Shortcuts, then tap the agent picture at the top (or None) to choose the agent that the shortcuts use. On an older iOS and on Android, the phone app has no Shortcuts row.",
+      "Only on the iPhone app with iOS 26 or later, in the personal settings, not in Server settings: open the server menu (Open servers) and tap the user's name at the bottom to open Settings, then Widgets and shortcuts > Shortcuts. When Settings has no Widgets and shortcuts row, Shortcuts is directly in Settings. Then tap the agent picture at the top (or None) to choose the agent that the shortcuts use. On an older iOS and on Android, the phone app has no Shortcuts row.",
     about:
-      "The OpenBot actions of the Apple Shortcuts app, Siri and the Action Button: Send Message sends a message without opening the app, Talk to Agent starts a voice conversation, and Open Agent opens the chat. They use the agent chosen in Settings > Shortcuts, and so does the Ask your agent widget. iPhone can show these names in the language of the phone.",
+      "The OpenBot actions of the Apple Shortcuts app, Siri and the Action Button: Send Message sends a message without opening the app, Talk to Agent starts a voice conversation, and Open Agent opens the chat. They use the agent chosen in the Shortcuts row, and so does the Ask your agent widget. iPhone can show these names in the language of the phone.",
     words: "shortcut shortcuts siri",
   },
   {

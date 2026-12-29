@@ -18,6 +18,7 @@ import {
 } from "@openbot/contracts/team-protocol/current";
 import { FRAME_DEFLATE_CAPABILITY } from "@openbot/contracts/team-protocol/frame-deflate-v1";
 import { readInlineFileBody } from "@openbot/contracts/team-protocol/inline-file-bodies-v1";
+import { mergeMoreAttachments } from "@openbot/contracts/team-protocol/message-attachments-v1";
 import { addNearPayments } from "@openbot/contracts/team-protocol/near-payment-v1";
 import {
   eventSkipsMessageExtensions,
@@ -964,6 +965,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
           addNearPayments(body, wire.body);
         }
         addVoiceRecordings(body, wire.body);
+        mergeMoreAttachments(body, wire.body);
         addAttachmentDimensions(body, wire.body);
         if (method === "GET" && path === "/v1/compatibility" && status === 200)
           yield* remoteDecode(() => this.#learnHostSupport(hostId, body));
@@ -2002,7 +2004,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
   ): void => {
     const active = this.#active.get(hostId);
     if (!active?.authentication?.started) return;
-    const authFrame = isString(data) && channel === "rpc" ? authenticationFrame(data) : null;
+    const authFrame = !active.connected && isString(data) && channel === "rpc" ? authenticationFrame(data) : null;
     if (!active.connected && authFrame?.type !== "auth-ready" && authFrame?.type !== "auth-confirmed") {
       if (channel === "events" && isString(data) && holdEarlyEvent(active, data)) return;
       this.#failProtocol(hostId, "The host sent data before end-to-end authentication.");
@@ -2214,6 +2216,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
             addNearPayments(decoded.event, frame.payload);
           }
           addVoiceRecordings(decoded.event, frame.payload);
+          mergeMoreAttachments(decoded.event, frame.payload);
           addAttachmentDimensions(decoded.event, frame.payload);
         }
         const event = this.#hostSupport.get(hostId)?.queueWelcome

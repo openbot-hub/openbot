@@ -8,7 +8,9 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
+  AGENT_TASKS_SYNC_NAME,
   type AgentEvent,
+  type ClientAgentSummary,
   type ConversationMessage,
   type ConversationPage,
   type ConversationSnapshot,
@@ -18,10 +20,13 @@ import {
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
+import { AGENT_COLORS_ROUTES } from "@openbot/contracts/team-protocol/agent-colors-v1";
 import type { AgentTaskConversationChangeEvent } from "@openbot/contracts/team-protocol/agent-task-conversation-changes-v1";
 import { AGENT_TASKS_ROUTES } from "@openbot/contracts/team-protocol/agent-tasks-v1";
+import { AGENT_VOICES_ROUTES } from "@openbot/contracts/team-protocol/agent-voices-v1";
 import { CAPABILITIES_REQUIRED_CODE } from "@openbot/contracts/team-protocol/capability-session-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
+import { CHAT_COLORS_ROUTES } from "@openbot/contracts/team-protocol/chat-colors-v1";
 import { CLIENT_BROWSER_CAPABILITY, CLIENT_BROWSER_ROUTES } from "@openbot/contracts/team-protocol/client-browser-v1";
 import { CLIENT_COMPUTER_ROUTES } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { INLINE_FILE_BODY_MAX_BYTES } from "@openbot/contracts/team-protocol/inline-file-bodies-v1";
@@ -70,6 +75,9 @@ const APP_VERSION = "0.0.0-e2e";
 const STEP_DEADLINE_MS = 30_000;
 const OWNER = { username: "owner-user", password: "owner-password-123" };
 const CHANNELS = CHANNELS_SYNC_COLLECTION.name;
+const AGENT_COLOR = "#336699";
+const LATE_AGENT_COLOR = "#993366";
+const AGENT_LOOKS_READS = [AGENT_COLORS_ROUTES.read, CHAT_COLORS_ROUTES.read, AGENT_VOICES_ROUTES.read];
 const CLIENT_FINGERPRINTS = { localFingerprint: "client-fingerprint", remoteFingerprint: "host-fingerprint" };
 const HOST_FINGERPRINTS = { localFingerprint: "host-fingerprint", remoteFingerprint: "client-fingerprint" };
 
@@ -177,6 +185,7 @@ function isDeflateFrame(frame: string | ArrayBuffer): boolean {
 
 interface RpcRequest {
   requestId: string;
+  path: string;
   carriesCapabilities: boolean;
   withoutCapabilities: (requestId: string) => string;
 }
@@ -189,6 +198,7 @@ function rpcRequest(data: string | ArrayBuffer): RpcRequest | null {
   if (!isDynamicRecord(payload)) return null;
   return {
     requestId: frame.requestId,
+    path: String(payload.path),
     carriesCapabilities: Array.isArray(payload.capabilities),
     withoutCapabilities: (requestId) =>
       JSON.stringify({
@@ -322,6 +332,10 @@ class LoopbackLink {
   recordHostEvents = false;
   eventGate: Promise<void> | null = null;
   answerGate: Promise<void> | null = null;
+  heldPaths: ReadonlySet<string> = new Set();
+  heldPathGate: Promise<void> | null = null;
+  readonly heldRequests: string[] = [];
+  readonly #heldRequestIds = new Set<string>();
   linkReading: () => TeamWebRtcLinkReading | null = () => null;
   resetReceipt: Promise<void> | null = null;
   readonly tickets = new Map<string, TicketClaims>();
@@ -391,6 +405,10 @@ class LoopbackLink {
     );
     const receipt = this.resetReceipt;
     if (frame?.type === "event-reset" && receipt) return deliver.pipe(Effect.andThen(Effect.promise(() => receipt)));
+    if (channel === "rpc" && this.#heldRequestIds.delete(rpcResponse(data)?.requestId ?? "")) {
+      const held = this.heldPathGate;
+      return Effect.promise(async () => held).pipe(Effect.andThen(deliver));
+    }
     const gate = channel === "events" ? this.eventGate : channel === "rpc" ? this.answerGate : null;
     return gate ? Effect.promise(() => gate).pipe(Effect.andThen(deliver)) : deliver;
   }
@@ -406,6 +424,10 @@ class LoopbackLink {
     }
     const data = this.#carry("client", channel, sent, deflate);
     const request = channel === "rpc" ? rpcRequest(data) : null;
+    if (request && this.heldPaths.has(request.path)) {
+      this.#heldRequestIds.add(request.requestId);
+      this.heldRequests.push(request.path);
+    }
     if (request?.carriesCapabilities === true) this.counts.requestsWithCapabilities += 1;
     if (request?.carriesCapabilities === false) this.counts.requestsWithoutCapabilities += 1;
     const injected = this.refuseOmittedCapabilities;
@@ -613,6 +635,7 @@ try {
           description: "Synthetic agent for the WebRTC sync check",
           avatarSeed: "remote-sync-webrtc",
           avatarHue: null,
+          avatarColor: AGENT_COLOR,
         }),
       );
       const service = new AgentService({
@@ -677,21 +700,26 @@ try {
       link = loopback;
       loopback.probeHostWithoutCapabilities = true;
       const accountUserId = `account-${ownerId}`;
+      let accountHasHost = true;
       const transport = new TeamWebRtcClientTransport({
         bridge: loopback.client,
         listHosts: () =>
-          Effect.succeed([
-            {
-              hostId: serverId,
-              name: identity.serverName,
-              logoKey: null,
-              devicePublicKey: identity.publicKey,
-              keyHandovers: [],
-              authEpoch: 1,
-              membershipId: ownerId,
-              role: "owner" as const,
-            },
-          ]),
+          Effect.succeed(
+            accountHasHost
+              ? [
+                  {
+                    hostId: serverId,
+                    name: identity.serverName,
+                    logoKey: null,
+                    devicePublicKey: identity.publicKey,
+                    keyHandovers: [],
+                    authEpoch: 1,
+                    membershipId: ownerId,
+                    role: "owner" as const,
+                  },
+                ]
+              : [],
+          ),
         startSession: (hostId) =>
           Effect.sync(() => {
             onSessionStart();
@@ -781,6 +809,9 @@ try {
         transport,
         received,
         resets: () => eventResets,
+        leaveAccountHost: () => {
+          accountHasHost = false;
+        },
         serverId,
         hostPort,
         first,
@@ -801,6 +832,7 @@ try {
     transport,
     received,
     resets,
+    leaveAccountHost,
     serverId,
     hostPort,
     first,
@@ -809,6 +841,60 @@ try {
   } = setup;
   const listCalls = () => httpCallCount(hostPort, "GET", CHANNEL_ROUTES.list);
   const hostList = () => runCauseEffect(client.request(serverId, CHANNEL_ROUTES.list, decodeChannelSummaries));
+
+  await step(
+    "The agent list does not wait for slow color and voice reads, and shows them when they arrive",
+    async () => {
+      const colorOf = (agents: readonly ClientAgentSummary[]) =>
+        agents.find(({ id }) => id === agentId)?.avatarColor ?? null;
+      const eventColors: (string | null)[] = [];
+      const record = (from: string, event: AgentEvent) => {
+        if (from === serverId && event.type === "agents-changed") eventColors.push(colorOf(event.agents));
+      };
+      const answers = Promise.withResolvers<void>();
+      const events = Promise.withResolvers<void>();
+      assert.equal(colorOf(await runCauseEffect(client.listAgents(serverId))), AGENT_COLOR);
+      client.on("agent", record);
+      loopback.eventGate = events.promise;
+      await runCauseEffect(
+        transport.request(serverId, AGENT_COLORS_ROUTES.set, {
+          method: "POST",
+          body: { agentId, color: LATE_AGENT_COLOR },
+        }),
+      );
+      loopback.heldPathGate = answers.promise;
+      loopback.heldPaths = new Set(AGENT_LOOKS_READS);
+      try {
+        const startedAt = performance.now();
+        const lists = await Promise.all([
+          runCauseEffect(client.listAgents(serverId)),
+          runCauseEffect(client.listAgents(serverId)),
+        ]);
+        const listedAfterMs = Math.round(performance.now() - startedAt);
+        assert.ok(listedAfterMs < 5_000, `The agent list took ${listedAfterMs} ms.`);
+        assert.deepEqual(
+          lists.map((agents) => [agents.length, colorOf(agents)]),
+          [
+            [1, AGENT_COLOR],
+            [1, AGENT_COLOR],
+          ],
+        );
+        assert.deepEqual([...loopback.heldRequests].sort(), [...AGENT_LOOKS_READS].sort());
+        answers.resolve();
+        await until(client, () => (eventColors.includes(LATE_AGENT_COLOR) ? true : null));
+        loopback.heldPaths = new Set();
+        assert.equal(colorOf(await runCauseEffect(client.listAgents(serverId))), LATE_AGENT_COLOR);
+        return { listedAfterMs, reads: loopback.heldRequests.length, eventColors };
+      } finally {
+        answers.resolve();
+        events.resolve();
+        loopback.eventGate = null;
+        loopback.heldPaths = new Set();
+        loopback.heldPathGate = null;
+        client.off("agent", record);
+      }
+    },
+  );
 
   await step("The first sync arrives as WebRTC event frames, and a read makes no HTTP list call", async () => {
     const synced = await until(client, () => client.sync.channels.values(serverId));
@@ -900,6 +986,11 @@ try {
     const framesBefore = loopback.counts.eventResets;
     received.length = 0;
     let receivedAtReset: number | null = null;
+    let threadListNotices = 0;
+    const countThreadListNotice = (from: string, name: string) => {
+      if (from === serverId && name === AGENT_TASKS_SYNC_NAME) threadListNotices += 1;
+    };
+    client.on("syncChanged", countThreadListNotice);
     transport.once("eventReset", () => {
       receivedAtReset = received.length;
     });
@@ -920,6 +1011,12 @@ try {
     assert.ok(loopback.counts.eventResets > framesBefore, "The host did not send event-reset.");
     assert.ok(resets() > resetsBefore, "The client transport did not report event-reset.");
     assert.ok(receivedAtReset !== null, "The client got no event-reset.");
+    client.off("syncChanged", countThreadListNotice);
+    assert.equal(
+      threadListNotices,
+      resets() - resetsBefore,
+      "Main did not tell the renderer to read the thread lists again after each reset.",
+    );
     assert.ok(
       channelUpserts(received.slice(receivedAtReset)).keys.includes(lost),
       "No sync message after the reset holds the lost channel.",
@@ -930,6 +1027,7 @@ try {
       droppedSyncEvents: loopback.counts.droppedSyncEvents,
       eventResetFrames: loopback.counts.eventResets - framesBefore,
       clientResets: resets() - resetsBefore,
+      threadListNotices,
     };
   });
 
@@ -1743,6 +1841,16 @@ try {
       }
     },
   );
+
+  await step("The account server list is empty after the last server goes, and unknown after a sign-out", async () => {
+    assert.deepEqual(client.accountServerIds(), [serverId], "The account server list does not hold the server.");
+    leaveAccountHost();
+    await runCauseEffect(client.syncRemoteHosts());
+    assert.deepEqual(client.accountServerIds(), [], "The account server list still holds the removed server.");
+    await runCauseEffect(client.disconnectRemoteSessions());
+    assert.equal(client.accountServerIds(), null, "The account server list stayed after the sign-out.");
+    return { joined: 1, left: 0, signedOut: null };
+  });
 
   report.passed = true;
 } finally {
