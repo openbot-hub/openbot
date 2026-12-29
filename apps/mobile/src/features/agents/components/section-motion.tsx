@@ -5,6 +5,7 @@ import Animated, {
   FadeOut,
   LinearTransition,
   ReduceMotion,
+  type SharedValue,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
@@ -95,20 +96,38 @@ export function useSectionScrollSpace({
   const [space, setSpace] = useState<ScrollSpace | null>(null);
   const read = useRef(readScroll);
   read.current = readScroll;
+  const closing = useRef<SharedValue<number> | null>(null);
   useLayoutEffect(() => {
     const leaving = shownRows.filter((row) => row.hidden);
     if (leaving.length === 0 || reducedMotion) return;
     const sizes = listRef.current?.getState().sizes;
     const removed = leaving.reduce((total, row) => total + (sizes?.get(row.key) ?? rowSize), 0);
     const { offset, end, rest } = read.current();
-    const height = Math.min(removed, offset - Math.max(rest, end - removed));
+    const remaining = closing.current?.get() ?? 0;
+    const height = Math.min(removed + remaining, offset - Math.max(rest, end - remaining - removed));
     if (height > 0) setSpace((current) => ({ id: (current?.id ?? 0) + 1, height }));
   }, [shownRows, listRef, rowSize, reducedMotion]);
-  return space ? <SectionScrollSpace key={space.id} height={space.height} onClosed={() => setSpace(null)} /> : null;
+  return space ? (
+    <SectionScrollSpace key={space.id} height={space.height} closing={closing} onClosed={() => setSpace(null)} />
+  ) : null;
 }
 
-function SectionScrollSpace({ height, onClosed }: { height: number; onClosed: () => void }) {
+function SectionScrollSpace({
+  height,
+  closing,
+  onClosed,
+}: {
+  height: number;
+  closing: RefObject<SharedValue<number> | null>;
+  onClosed: () => void;
+}) {
   const shown = useSharedValue(height);
+  useLayoutEffect(() => {
+    closing.current = shown;
+    return () => {
+      if (closing.current === shown) closing.current = null;
+    };
+  }, [closing, shown]);
   const closed = useRef(onClosed);
   useEffect(() => {
     const finish = () => closed.current();

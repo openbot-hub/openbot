@@ -59,6 +59,8 @@ export function DisclosurePanel({
   const [progress] = useState<DisclosureProgress>({ shown, opening });
   const contentHeight = useRef(0);
   const settledOpen = useRef(open);
+  const latestOpen = useRef(open);
+  latestOpen.current = open;
   const awaitsContent = useRef(false);
 
   const unfold = () => {
@@ -72,7 +74,7 @@ export function DisclosurePanel({
     );
   };
   const release = () => {
-    if (keepMounted || settledOpen.current) return;
+    if (keepMounted || latestOpen.current) return;
     contentHeight.current = 0;
     setMounted(false);
   };

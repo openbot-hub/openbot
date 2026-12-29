@@ -63,6 +63,8 @@ export function useRowSwipe(
     else swipeable.current?.openLeft();
   }, [restOffset]);
 
+  const latestCommit = useRef(onCommit);
+  latestCommit.current = onCommit;
   const commit = useCallback(
     (withHaptic = true) => {
       if (committing.get()) return;
@@ -73,13 +75,14 @@ export function useRowSwipe(
         swipeable.current?.close();
         return;
       }
+      const runCommit = latestCommit.current;
       if (!leaves || reducedMotion) {
         swipeable.current?.close();
-        onCommit?.(withHaptic);
+        runCommit?.(withHaptic);
         return;
       }
       const finishLeaving = () => {
-        onCommit?.(withHaptic);
+        runCommit?.(withHaptic);
         if (!mounted.current) return;
         returnTimer.current = setTimeout(() => {
           leaveOffset.set(withSpring(0, RETURN));
@@ -92,7 +95,7 @@ export function useRowSwipe(
         }),
       );
     },
-    [committing, blocked, leaves, reducedMotion, leaveDistance, leaveOffset, onCommit],
+    [committing, blocked, leaves, reducedMotion, leaveDistance, leaveOffset],
   );
   useEffect(() => {
     mounted.current = true;
