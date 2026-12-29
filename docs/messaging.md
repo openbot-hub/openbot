@@ -252,7 +252,9 @@ this change deletes the agent with the last number, and the dialog says so.
 - Personal WhatsApp has no buttons. An approval ends with "Reply 1 to approve or 2 to deny." Only the
   person who wrote the request can answer it. `stop` stops the request.
 - Short messages that one person sends within 1.5 seconds become one request.
-- Files up to 64 MB go both ways. A voice message arrives as an audio file.
+- Files up to 64 MB go both ways. A voice message arrives as an audio file. When an agent sends a mono
+  Opus file in an Ogg container (`.ogg`, `.oga` or `.opus`), WhatsApp shows it as a voice message. The
+  text of the post is then a message of its own. All other audio goes as a document.
 - A message that arrives while OpenBot is off waits on WhatsApp's servers and arrives when the number
   connects again. OpenBot answers messages up to one day old. It saves an older message and its
   files in the chat history, but does not answer it.
