@@ -257,6 +257,7 @@ const FILE_LINKS_DEADLINE_MS = 60_000;
 const DOWNLOAD_DEADLINE_MS = 15 * 60_000;
 const STOP_WAIT_FOR_VOICE_NOTE = "3 seconds";
 const MENTION_MARKERS = /[\uE000-\uE001]/g;
+const FENCE_BACKTICKS = /`(?=``)/g;
 const RESULT_REPORT = /^\s*[*_]*Status:?[*_]*:?\s*(?:done|partial|blocked)\b/i;
 const PROVIDER_WARNING_LINE = /^\s*⚠/;
 const SILENCE_NOTE_LIMIT = 160;
@@ -3110,10 +3111,9 @@ export class MessagingService {
         : approval.kind === "file-change"
           ? t("status.messaging.approvalFileChange")
           : t("status.messaging.approvalPermissions");
-    const detail = redactText([approval.reason, approval.command, approval.cwd].filter(Boolean).join("\n")).replace(
-      MENTION_MARKERS,
-      "",
-    );
+    const detail = redactText([approval.reason, approval.command, approval.cwd].filter(Boolean).join("\n"))
+      .replace(MENTION_MARKERS, "")
+      .replace(FENCE_BACKTICKS, "`\u2060");
     const title = teammate
       ? t("status.messaging.approvalTitleTeammate", { agent: teammate })
       : t("status.messaging.approvalTitle");
