@@ -3870,6 +3870,7 @@ export async function createApplicationServices({
       githubApp: () => githubAppConfig()?.slug ?? null,
       watchGitHub: (repositories) => githubRelay.setRepositories(repositories),
       githubApi: githubRest,
+      githubAccess: (repositories) => githubConnector.workflowAccess(repositories),
       delivery: (deliveryId) => {
         const found = lookupDelivery(deliveryId);
         if (!found) return null;

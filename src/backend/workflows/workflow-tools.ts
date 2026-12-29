@@ -54,6 +54,7 @@ import {
   workflowChangeNeedsAdmin,
 } from "./workflow-access";
 import { hasTypedAnswerSource, WORKFLOW_ANSWER_TOOL } from "./workflow-answers";
+import type { WorkflowGitHubAccess } from "./workflow-github-api";
 import { nodeTimezone, runtimeFields, stepNameOf } from "./workflow-graph";
 import type { WorkflowRunStarter } from "./workflow-run-starter";
 import { isOpenRun, retriedStepIds } from "./workflow-run-store";
@@ -80,6 +81,7 @@ export type WorkflowTools = Pick<
   | "stepRanAs"
   | "stepWait"
   | "giveAnswer"
+  | "githubAccess"
 >;
 
 const identifier = z.string().min(1).max(INPUT_LIMITS.identifier);
@@ -855,6 +857,36 @@ function newAnswerProblems(
   };
 }
 
+function newGitHubRepositories(before: WorkflowGraph, after: WorkflowGraph): string[] | null {
+  const known = new Map(before.nodes.map((node) => [node.id, node]));
+  const changes = after.nodes.flatMap((node) => {
+    if (node.kind !== "trigger" || node.fields.trigger !== "github") return [];
+    const old = known.get(node.id);
+    const watched = new Set(old ? githubTriggerRepositories(old).map((name) => name.toLowerCase()) : []);
+    const added = githubTriggerRepositories(node).filter((name) => !watched.has(name.toLowerCase()));
+    return old?.fields.trigger === "github" && added.length === 0 ? [] : [added];
+  });
+  return changes.length > 0 ? [...new Set(changes.flat())] : null;
+}
+
+function gitHubAccessNotes(access: WorkflowGitHubAccess | null): string[] {
+  if (!access) return [];
+  const press = (button: string) =>
+    `tell the user to open this workflow in OpenBot on a computer, select the GitHub trigger and click ${button}.`;
+  if (!access.connected)
+    return [`GitHub is not connected, so the GitHub trigger does not start runs: ${press("Connect GitHub")}`];
+  const notes: string[] = [];
+  if (access.missing.length > 0)
+    notes.push(
+      `OpenBot cannot see ${access.missing.join(", ")} on GitHub, so events there do not start runs. Check the owner and the name. When they are correct, ${press("Choose repositories")}`,
+    );
+  if (access.eventsOff.length > 0)
+    notes.push(
+      `GitHub does not send events from ${access.eventsOff.join(", ")} yet, so they do not start runs: ${press("Open GitHub")}`,
+    );
+  return notes;
+}
+
 function stepLabel(node: StepNode | undefined) {
   if (!node) return {};
   const field = LABEL_FIELD[node.kind];
@@ -991,11 +1023,20 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
         { workflowId, baseRevision: detail.revision, graph: applied.graph },
         callerId,
       );
-      if (result.ok) return { revision: result.revision, ids: applied.ids, notes: answers.notes };
+      if (result.ok)
+        return {
+          revision: result.revision,
+          ids: applied.ids,
+          notes: answers.notes,
+          repositories: newGitHubRepositories(detail.graph, applied.graph),
+        };
       detail = result.conflict;
     }
     return yield* toolStep(() => refuse("The workflow changed during the edit. Read it and try again."));
   });
+
+  const accessNotes = (repositories: string[] | null) =>
+    repositories ? Effect.map(workflows.githubAccess(repositories), gitHubAccessNotes) : Effect.succeed([]);
 
   const operation = Effect.gen(function* () {
     if (tool === "list_workflows") {
@@ -1044,22 +1085,24 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
         const problem = graphProblem(applied) ?? answers.refusal ?? memberChange(empty, applied.graph);
         if (problem) return openBotToolFailure(problem);
         const created = yield* workflows.create({ title: input.title, graph: applied.graph }, callerId);
+        const notes = [...answers.notes, ...(yield* accessNotes(newGitHubRepositories(empty, applied.graph)))];
         return openBotToolResult({
           workflowId: created.summary.id,
           revision: created.revision,
           ...(Object.keys(applied.ids).length > 0 ? { ids: applied.ids } : {}),
-          ...(answers.notes.length > 0 ? { notes: answers.notes } : {}),
+          ...(notes.length > 0 ? { notes } : {}),
         });
       }
       yield* usable(workflowId, "manage");
       const saved = ops.length > 0 || tidy ? yield* save(workflowId, ops, tidy) : null;
       if (input.title !== undefined) yield* workflows.rename({ workflowId, title: input.title });
       if (!saved) return openBotToolResult({ workflowId });
+      const notes = [...saved.notes, ...(yield* accessNotes(saved.repositories))];
       return openBotToolResult({
         workflowId,
         revision: saved.revision,
         ...(Object.keys(saved.ids).length > 0 ? { ids: saved.ids } : {}),
-        ...(saved.notes.length > 0 ? { notes: saved.notes } : {}),
+        ...(notes.length > 0 ? { notes } : {}),
       });
     }
     if (tool === "delete_workflow") {

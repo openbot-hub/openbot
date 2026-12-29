@@ -18,6 +18,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { PI_OPENBOT_TOOL_PREFIX } from "../src/backend/pi-mcp-names";
 import type { DynamicToolCallParams } from "../src/backend/protocol";
+import type { WorkflowGitHubAccess } from "../src/backend/workflows/workflow-github-api";
 import { WorkflowGitHubStore } from "../src/backend/workflows/workflow-github-store";
 import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
 import { WorkflowStore } from "../src/backend/workflows/workflow-store";
@@ -128,6 +129,9 @@ let workflows: WorkflowsHandle | null = null;
 
 const handoffs: string[] = [];
 
+const accessAsked: string[][] = [];
+let accessAnswer: WorkflowGitHubAccess | null = null;
+
 const deleteAsked: string[] = [];
 let deleteAnswer = true;
 const confirmDelete = (title: string) =>
@@ -201,6 +205,11 @@ try {
       runs: new WorkflowRunStore({ database }),
       github: new WorkflowGitHubStore({ database }),
       githubApp: () => null,
+      githubAccess: (repositories) =>
+        Effect.sync(() => {
+          accessAsked.push([...repositories]);
+          return accessAnswer;
+        }),
       delivery: () => ({ status: "running", turnId: null, error: null }),
       turnAnswer: () => null,
       sendHandoff: (handoff) =>
@@ -799,6 +808,69 @@ try {
       JSON.stringify(noEvent.value).includes("mention") &&
       (await runCauseEffect(workflows.list())).length === libraryBeforeEvents,
     noEvent.value,
+  );
+  const savedNotes = z.object({ workflowId: z.string(), notes: z.array(z.string()).default([]) });
+  const handle = workflows;
+  const available: WorkflowGitHubAccess = { connected: true, missing: [], eventsOff: [] };
+  const saveTrigger = async (answer: WorkflowGitHubAccess | null, repositories: string, workflowId?: string) => {
+    accessAnswer = answer;
+    const node = workflowId
+      ? (await runCauseEffect(handle.get(workflowId))).graph.nodes.find(({ kind }) => kind === "trigger")?.id
+      : undefined;
+    const saved = await call("github-access", "edit_workflow", {
+      ...(workflowId ? { workflowId } : { title: "GitHub access" }),
+      ops: node
+        ? [{ op: "update", node, fields: { repositories } }]
+        : [{ op: "add", kind: "trigger", fields: { trigger: "github", event: "issue.opened", repositories } }],
+    });
+    assert.ok(saved.ok, JSON.stringify(saved.value));
+    return savedNotes.parse(saved.value);
+  };
+  const offline = await saveTrigger({ connected: false, missing: [], eventsOff: [] }, "acme/one");
+  check(
+    "a GitHub trigger saves with a note when GitHub is not connected (#44343)",
+    offline.notes.length === 1 && offline.notes.join().includes("Connect GitHub"),
+    offline,
+  );
+  const hidden = await saveTrigger({ ...available, missing: ["acme/two", "acme/three"] }, "acme/two\nacme/three");
+  check(
+    "one note names each repository that OpenBot cannot see",
+    hidden.notes.length === 1 &&
+      hidden.notes.join().includes("acme/two, acme/three") &&
+      hidden.notes.join().includes("Choose repositories"),
+    hidden,
+  );
+  const silent = await saveTrigger({ ...available, eventsOff: ["acme/one"] }, "acme/one");
+  check(
+    "a note names a repository that sends no events",
+    silent.notes.length === 1 && silent.notes.join().includes("Open GitHub"),
+    silent,
+  );
+  const watched = await saveTrigger(available, "acme/one");
+  const unknown = await saveTrigger(null, "acme/one");
+  check(
+    "a GitHub trigger has no note when its repositories are available or GitHub gives no answer",
+    watched.notes.length === 0 && unknown.notes.length === 0,
+    { watched, unknown },
+  );
+  accessAsked.length = 0;
+  const more = await saveTrigger({ ...available, missing: ["acme/new"] }, "Acme/One\nacme/new", watched.workflowId);
+  check(
+    "an edit asks GitHub only about the repositories that it adds",
+    JSON.stringify(accessAsked) === '[["acme/new"]]' && more.notes.join().includes("acme/new"),
+    { accessAsked, more },
+  );
+  accessAsked.length = 0;
+  await saveTrigger(available, "acme/new", watched.workflowId);
+  const renamed = await call("github-access-other", "edit_workflow", {
+    workflowId: watched.workflowId,
+    title: "Renamed",
+    ops: [{ op: "add", kind: "output", fields: { target: "notify" } }],
+  });
+  check(
+    "an edit that adds no repository does not ask GitHub",
+    renamed.ok && accessAsked.length === 0 && savedNotes.parse(renamed.value).notes.length === 0,
+    { accessAsked, renamed },
   );
   const review = await call("event", "edit_workflow", {
     title: "Pull request review",
