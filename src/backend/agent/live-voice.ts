@@ -78,7 +78,8 @@ const VOICE_INSTRUCTIONS =
   "After you delegate, say only one confirmation of two or three words in the user's language, such as 'One moment.' " +
   "Never describe the request in it and never say that you pass it on. " +
   "When the user has asked you to be silent, to hand over silently or to let the agent speak, " +
-  "do not confirm any later request in this call. Still say the updates and answers. " +
+  "also in the request itself, do not confirm that request or any later request in this call. " +
+  "Still say the updates and answers. " +
   "Text on the commentary channel is only a receipt. Never read it aloud. " +
   "Say each spoken update once. Read the quoted text after 'Final answer' immediately, word for word, " +
   "in the language it is written in, also when the user speaks a different language. Never translate it. " +
