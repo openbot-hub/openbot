@@ -1,14 +1,17 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { createHmac, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
+import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { connect, createServer as createNetServer, type Socket } from "node:net";
 import { join } from "node:path";
+import { SIGNAL_NO_READY_CLOSE_CODE } from "@openbot/contracts/signal-protocol/messages";
 import { REMOTE_TICKET_AUDIENCE, REMOTE_TICKET_PROTOCOL_VERSION } from "@openbot/contracts/signal-protocol/ticket";
 import { app, BrowserWindow } from "electron";
 import { exportJWK, type JWK, SignJWT } from "jose";
 import { z } from "zod";
 import { argument } from "./electron-fixture";
+import { freePort } from "./free-port";
+import { hmac, type SignalCheck, waitForSignalReady } from "./signal-e2e-support";
 
 const projectRoot = argument("project-root");
 const pagePath = argument("page");
@@ -29,13 +32,10 @@ const TEARDOWN_AFTER_REVOKE_MS = 20_000;
 const OPEN_CHANNEL_CHECK_MS = 2_000;
 const SIGNAL_START_CLOCK_SKEW_MS = 60_000;
 const TICKET_LIFETIME_SECONDS = 300;
+const SIGNAL_QUIET_LIMIT_MS = 60_000;
+const SIGNAL_REPLY_LIMIT_MS = 30_000;
 
-interface Check {
-  name: string;
-  passed: boolean;
-  evidence: string;
-}
-const checks: Check[] = [];
+const checks: SignalCheck[] = [];
 const signalOutput: string[] = [];
 
 app.commandLine.appendSwitch("disable-features", "WebRtcHideLocalIpsWithMdns");
@@ -43,19 +43,6 @@ app.commandLine.appendSwitch("disable-features", "WebRtcHideLocalIpsWithMdns");
 function record(name: string, passed: boolean, evidence: string): void {
   checks.push({ name, passed, evidence });
   process.stdout.write(`${passed ? "PASS" : "FAIL"} ${name}: ${evidence}\n`);
-}
-
-function freePort(): Promise<number> {
-  return new Promise((resolvePort, reject) => {
-    const server = createNetServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      server.close(() =>
-        typeof address === "object" && address ? resolvePort(address.port) : reject(new Error("No port.")),
-      );
-    });
-  });
 }
 
 const revokedSessions = new Set<string>();
@@ -85,25 +72,41 @@ function startControlPlane(port: number): Promise<Server> {
 
 class SignalProxy {
   readonly #pairs = new Set<Socket>();
+  readonly #downstreams = new Map<Socket, Socket>();
+  readonly #silenced = new Set<Socket>();
   readonly #server;
   #blocked = false;
 
-  constructor(signalPort: () => number, localAddress: string) {
+  constructor(signalPort: () => number, clientAddress: string) {
     this.#server = createNetServer((downstream) => {
       if (this.#blocked) {
         downstream.destroy();
         return;
       }
-      const upstream = connect({ host: "127.0.0.1", port: signalPort(), localAddress });
+      const upstream = connect({ host: "127.0.0.1", port: signalPort() });
       this.#pairs.add(downstream);
       this.#pairs.add(upstream);
+      this.#downstreams.set(upstream, downstream);
       const end = () => {
-        downstream.destroy();
         upstream.destroy();
-        this.#pairs.delete(downstream);
         this.#pairs.delete(upstream);
+        this.#downstreams.delete(upstream);
+        if (this.#silenced.has(downstream)) return;
+        downstream.destroy();
+        this.#pairs.delete(downstream);
       };
-      downstream.pipe(upstream);
+      let head = Buffer.alloc(0);
+      const forwardHead = (chunk: Buffer) => {
+        head = Buffer.concat([head, chunk]);
+        const requestLineEnd = head.indexOf("\r\n");
+        if (requestLineEnd < 0) return;
+        downstream.off("data", forwardHead);
+        upstream.write(head.subarray(0, requestLineEnd));
+        upstream.write(`\r\nX-Forwarded-For: ${clientAddress}`);
+        upstream.write(head.subarray(requestLineEnd));
+        downstream.pipe(upstream);
+      };
+      downstream.on("data", forwardHead);
       upstream.pipe(downstream);
       downstream.on("error", end).on("close", end);
       upstream.on("error", end).on("close", end);
@@ -126,6 +129,13 @@ class SignalProxy {
 
   unblock(): void {
     this.#blocked = false;
+  }
+
+  dropWithoutClose(): void {
+    for (const [upstream, downstream] of [...this.#downstreams]) {
+      this.#silenced.add(downstream);
+      upstream.destroy();
+    }
   }
 
   close(): void {
@@ -176,6 +186,7 @@ async function startSignal(): Promise<void> {
       REMOTE_SIGNAL_PORT: String(signalPort),
       REMOTE_HEALTH_PORT: String(healthPort),
       REMOTE_TLS_DISABLED: "true",
+      REMOTE_TRUST_PROXY: "true",
       REMOTE_TICKET_PUBLIC_KEYS: JSON.stringify({ keys: [publicJwk] }),
       REMOTE_CONTROL_PLANE_URL: `http://127.0.0.1:${controlPlanePort}`,
       REMOTE_SESSION_SECRET: SESSION_SECRET,
@@ -191,17 +202,7 @@ async function startSignal(): Promise<void> {
   child.stderr?.on("data", (chunk: Buffer) => signalOutput.push(chunk.toString()));
   signal = child;
   signalStartedAt = Date.now();
-  const deadline = Date.now() + 30_000;
-  while (Date.now() < deadline) {
-    if (child.exitCode !== null) throw new Error(`Signal exited with code ${child.exitCode}.`);
-    const ready = await fetch(`http://127.0.0.1:${healthPort}/health/ready`).then(
-      (response) => response.ok,
-      () => false,
-    );
-    if (ready) return;
-    await new Promise((wake) => setTimeout(wake, 200));
-  }
-  throw new Error("Signal did not become ready.");
+  await waitForSignalReady({ name: "Signal", url: `http://127.0.0.1:${healthPort}/health/ready`, child }, 200);
 }
 
 async function stopSignal(): Promise<void> {
@@ -217,7 +218,7 @@ async function revoke(sessionId: string): Promise<number> {
   revokedSessions.add(sessionId);
   const body = JSON.stringify({ type: "remote-session-ended", hostId: HOST_ID, sessionId });
   const timestamp = String(Math.floor(Date.now() / 1_000));
-  const signature = createHmac("sha256", AUTH_WEBHOOK_SECRET).update(`${timestamp}.${body}`).digest("base64url");
+  const signature = hmac(AUTH_WEBHOOK_SECRET, `${timestamp}.${body}`);
   const response = await fetch(`http://127.0.0.1:${signalPort}/internal/auth-events`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "OpenBot-Timestamp": timestamp, "OpenBot-Signature": signature },
@@ -250,14 +251,7 @@ async function clientSession(
   url: string,
 ): Promise<{ sessionId: string; peerId: string }> {
   const sessionId = `session-${name}-${randomUUID()}`;
-  const peerId = await page(
-    z.string(),
-    "connectClient",
-    name,
-    sessionId,
-    url,
-    await ticket({ sessionId, userId, role: "owner" }),
-  );
+  const peerId = await page(z.string(), "connectClient", name, url, await ticket({ sessionId, userId, role: "owner" }));
   return { sessionId, peerId };
 }
 
@@ -267,11 +261,10 @@ async function hostSignalDown(): Promise<void> {
   await page(z.unknown(), "waitHostEvent", from, { type: "signal-closed", peerId: HOST_ID }, 10_000);
 }
 
-async function hostSignalUp(): Promise<number> {
+async function hostSignalUp(): Promise<void> {
   const from = await page(z.number(), "mark");
   hostProxy.unblock();
   await page(z.unknown(), "waitHostEvent", from, { type: "signal-ready", peerId: HOST_ID }, HOST_RECONNECT_MS);
-  return Date.now();
 }
 
 async function staleChannelEvidence(
@@ -434,6 +427,40 @@ async function unusedTicketAfterRestart(): Promise<void> {
   );
 }
 
+async function hostSocketDiesWithoutClose(): Promise<void> {
+  const hello = async () =>
+    page(
+      helloSchema,
+      "hello",
+      memberCUrl,
+      await ticket({ sessionId: `session-silent-${randomUUID()}`, userId: MEMBER_C, role: "owner" }),
+      10_000,
+    );
+  const from = await page(z.number(), "mark");
+  hostProxy.dropWithoutClose();
+  const refused = await hello();
+  await page(z.number(), "advanceClockBy", SIGNAL_QUIET_LIMIT_MS);
+  await page(z.number(), "advanceClockBy", SIGNAL_REPLY_LIMIT_MS);
+  const closed = await page(
+    z.unknown(),
+    "waitHostEvent",
+    from,
+    { type: "signal-closed", peerId: HOST_ID, code: SIGNAL_NO_READY_CLOSE_CODE },
+    5_000,
+  ).then(
+    () => true,
+    () => false,
+  );
+  if (closed)
+    await page(z.unknown(), "waitHostEvent", from, { type: "signal-ready", peerId: HOST_ID }, HOST_RECONNECT_MS);
+  const accepted = await hello();
+  record(
+    "The host replaces a Signal socket that died without a close event before the Signal idle limit",
+    refused.code === "host_unavailable" && closed && accepted.type === "ready",
+    `client before: ${JSON.stringify(refused)}; host closed the socket ${(SIGNAL_QUIET_LIMIT_MS + SIGNAL_REPLY_LIMIT_MS) / 1_000} s after the last frame: ${closed}; client after: ${JSON.stringify(accepted)}`,
+  );
+}
+
 const helloSchema = z.object({ type: z.string(), code: z.string().optional(), closeCode: z.number().optional() });
 
 void main();
@@ -467,6 +494,7 @@ async function main(): Promise<void> {
       revokeWhileHostOffline,
       revokeThenSignalRestart,
       unusedTicketAfterRestart,
+      hostSocketDiesWithoutClose,
     ]) {
       try {
         await scenario();

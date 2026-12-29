@@ -16,7 +16,6 @@ export function createAgentActivity() {
   const { activeServerSupportsCapability } = useServers();
   const {
     activeTurns,
-    subagentTurns,
     queues,
     workingAgentIds,
     failedTurns,
@@ -29,18 +28,7 @@ export function createAgentActivity() {
   const { unreadReplies, recentReplies } = useConversation();
   const agentTasks = useAgentTasks();
   const waits = createMemo(() => threadWaitsOf(pendingPrompts(), approvals()));
-
-  const workingTurns = createMemo((previous?: Record<string, string | null>) => {
-    const turns = { ...activeTurns() };
-    const subagents = subagentTurns();
-    for (const agent of agentList()) {
-      const running = agentTasks.snapshot(agent.id)?.tasks.find((task) => task.state === "running");
-      if (running && !turns[agent.id]) turns[agent.id] = running.activeTurnId ?? running.id;
-      const subagentTurn = subagents[agent.id];
-      if (subagentTurn && !turns[agent.id]) turns[agent.id] = subagentTurn;
-    }
-    return keepPrevious(previous, turns);
-  });
+  const workingTurns = createWorkingTurns();
 
   const agentStates = createMemo((previous?: Record<string, SidebarAgentState>) =>
     keepPrevious(
@@ -85,6 +73,23 @@ export function createAgentActivity() {
   );
 
   return { workingTurns, agentStates, agentMoods };
+}
+
+export function createWorkingTurns() {
+  const { agentList } = useAgents();
+  const { activeTurns, subagentTurns } = useTurns();
+  const agentTasks = useAgentTasks();
+  return createMemo((previous?: Record<string, string | null>) => {
+    const turns = { ...activeTurns() };
+    const subagents = subagentTurns();
+    for (const agent of agentList()) {
+      const running = agentTasks.snapshot(agent.id)?.tasks.find((task) => task.state === "running");
+      if (running && !turns[agent.id]) turns[agent.id] = running.activeTurnId ?? running.id;
+      const subagentTurn = subagents[agent.id];
+      if (subagentTurn && !turns[agent.id]) turns[agent.id] = subagentTurn;
+    }
+    return keepPrevious(previous, turns);
+  });
 }
 
 function keepPrevious<Value>(

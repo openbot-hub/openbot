@@ -1,7 +1,10 @@
 import {
+  type AccountModelSpeed,
   AGENT_TASK_LIMIT_DEFAULT,
   AGENT_TASK_LIMIT_MAX,
+  type AgentAutoContinueSettings,
   type AgentBuiltinMemorySettings,
+  type AgentCompactionSizeSettings,
   type AgentEmailSendSettings,
   type AgentHostSettings,
   type AgentModelOption,
@@ -14,6 +17,8 @@ import {
   agentProviderName,
   type BusyMessageMode,
   canAdministerServer,
+  claudeCompactWindowSizes,
+  isContextCompactionSizeProvider,
   type UpdateAgentHostSettingsInput,
   type UpdateAgentSpeedInput,
 } from "@openbot/contracts/ipc";
@@ -70,6 +75,8 @@ export function useAgentHostRecord<Settings extends object, Input extends Partia
     | "task-limit"
     | "new-chat"
     | "plan-card"
+    | "auto-continue"
+    | "compaction-size"
     | "email-send"
     | "builtin-memory"
     | "memory-source"
@@ -324,6 +331,83 @@ export function AgentPlanCardField(props: AgentHostFieldsProps) {
   );
 }
 
+export function AgentAutoContinueField(props: AgentHostFieldsProps) {
+  const { t } = useText();
+  const { theme } = useUniwind();
+  const workspace = useMobileWorkspaceActions();
+  const { current, enabled, error, errorCause, save } = useAgentHostRecord<
+    AgentAutoContinueSettings,
+    AgentAutoContinueSettings
+  >(props, "auto-continue", workspace.loadAgentAutoContinue, workspace.updateAgentAutoContinue);
+  if (!current) return null;
+  return (
+    <SettingsGroupRow>
+      <SettingsRow description={t("mobile.agent.autoContinue.footer")}>
+        <SettingsSwitch
+          value={current.autoContinue}
+          disabled={!enabled}
+          label={t("mobile.agent.autoContinue.label")}
+          dark={theme === "dark"}
+          onValueChange={(autoContinue) => void save(current, { autoContinue })}
+        />
+      </SettingsRow>
+      <RowSaveError error={error} cause={errorCause} />
+    </SettingsGroupRow>
+  );
+}
+
+type CompactionSizeChoice = "provider" | `${number}`;
+
+function compactionSizeChoice(tokens: number | null): CompactionSizeChoice {
+  return tokens === null ? "provider" : `${tokens}`;
+}
+
+export function AgentCompactionSizeField(props: AgentHostFieldsProps) {
+  const { t, format } = useText();
+  const { theme } = useUniwind();
+  const workspace = useMobileWorkspaceActions();
+  const { current, enabled, error, errorCause, save } = useAgentHostRecord<
+    AgentCompactionSizeSettings,
+    AgentCompactionSizeSettings
+  >(props, "compaction-size", workspace.loadAgentCompactionSize, workspace.updateAgentCompactionSize);
+  const { provider } = props.agent;
+  if (!current || !isContextCompactionSizeProvider(provider)) return null;
+  const choice = compactionSizeChoice(current.compactChatsAt);
+  const label = t("mobile.server.providers.compactWindow");
+  return (
+    <SettingsGroupRow>
+      <SettingsRow
+        description={
+          provider === "claude"
+            ? t("mobile.server.providers.compactWindowHint")
+            : t("mobile.server.providers.compactWindowOpenBotHint")
+        }
+        trailing={
+          <SettingsPicker<CompactionSizeChoice>
+            value={choice}
+            options={claudeCompactWindowSizes(current.compactChatsAt).map((size) => ({
+              value: compactionSizeChoice(size),
+              label:
+                size === null
+                  ? t("mobile.agent.compactionSize.provider")
+                  : t("mobile.server.providers.compactWindowTokens", { size: format.compact(size) }),
+            }))}
+            enabled={enabled}
+            dark={theme === "dark"}
+            label={label}
+            onChange={(next) => {
+              if (next !== choice) void save(current, { compactChatsAt: next === "provider" ? null : Number(next) });
+            }}
+          />
+        }
+      >
+        <Typography.Paragraph>{label}</Typography.Paragraph>
+      </SettingsRow>
+      <RowSaveError error={error} cause={errorCause} />
+    </SettingsGroupRow>
+  );
+}
+
 export function AgentEmailSendField(props: AgentHostFieldsProps) {
   const { t } = useText();
   const { theme } = useUniwind();
@@ -380,7 +464,9 @@ const SPEED_LABEL = {
   ultrafast: "mobile.agent.fastMode.ultrafast",
 } as const satisfies Record<AgentSpeed, MobileTextKey>;
 
-export function AgentSpeedField(props: AgentHostFieldsProps & { model: AgentModelOption }) {
+export function AgentSpeedField(
+  props: AgentHostFieldsProps & { model: AgentModelOption; accountSpeed: AccountModelSpeed | undefined },
+) {
   const { t } = useText();
   const { theme } = useUniwind();
   const workspace = useMobileWorkspaceActions();
@@ -390,11 +476,12 @@ export function AgentSpeedField(props: AgentHostFieldsProps & { model: AgentMode
   >(props, "fast-mode", workspace.loadAgentSpeed, workspace.updateAgentSpeed, true);
   if (!current) return null;
   const settings = current;
-  const value = settings.speed ?? "standard";
-  const speeds: AgentSpeed[] =
-    props.model.ultrafastServiceTier || value === "ultrafast"
-      ? ["standard", "fast", "ultrafast"]
-      : ["standard", "fast"];
+  const saved = settings.speed ?? "standard";
+  const offersUltrafast = props.accountSpeed
+    ? Boolean(props.accountSpeed.ultrafastServiceTier)
+    : Boolean(props.model.ultrafastServiceTier) || saved === "ultrafast";
+  const value = saved === "ultrafast" && !offersUltrafast ? "fast" : saved;
+  const speeds: AgentSpeed[] = offersUltrafast ? ["standard", "fast", "ultrafast"] : ["standard", "fast"];
   const claude = props.agent.provider === "claude" || props.model.provider === "claude";
 
   function change(speed: AgentSpeed): void {

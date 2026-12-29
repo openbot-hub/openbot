@@ -19,6 +19,7 @@ export const messages = {
   "error.workflow.handoffFailed": "OpenBot 无法把该步骤发送给它的助手。",
   "error.workflow.agentStepEnded": "该步骤的助手消息在助手回答之前已被移除。",
   "error.workflow.agentStepStopped": "助手在回答该步骤之前已停止，请再次运行该步骤。",
+  "error.workflow.questionClosed": "该步骤的问题在有人回答之前已关闭，请再次运行该步骤。",
   "error.workflow.conditionUnclear": "模型没有回答“是”或“否”。",
   "error.workflow.answerInvalid": "回答缺少此步骤要求的字段：{fields}。请再次运行该步骤。",
   "error.workflow.answerSetup": "此工作流的回答字段在这里有问题：{fields}。请修正工作流，然后重新运行此步骤。",
@@ -90,6 +91,8 @@ export const messages = {
   "error.workflow.githubActionMissing": "选择该输出在 GitHub 上执行的操作。",
   "error.workflow.githubRepositoryMissing": "为该输出选择一个仓库。",
   "error.workflow.githubItemMissing": "该输出没有议题或拉取请求。从 GitHub 事件启动运行，或在它的输入中填入编号。",
+  "error.workflow.githubItemOtherRepository":
+    "该 GitHub 事件来自 {eventRepository}，但该输出设为 {repository}。将它的仓库设为“与触发器相同”，或在它的输入中填入编号。",
   "error.workflow.githubPullRequestOnly": "该操作仅适用于拉取请求。",
   "error.workflow.githubTextMissing": "该输出没有可发送的文本。连接一个生成文本的步骤。",
   "error.workflow.githubEventText": "该输出无法发送触发器的原始事件。在触发器和该输出之间放置一个助手。",

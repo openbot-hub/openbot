@@ -90,6 +90,10 @@ export const messages = {
   "connector.dangerZone": "Zona de peligro",
   "connector.statusUnknown": "Desconocido",
   "connector.readFailed": "OpenBot no pudo leer el estado de esta conexión.",
+  "connector.statusReconnecting": "Reconectando",
+  "connector.summaryReconnecting": "OpenBot se vuelve a conectar a {app}",
+  "connector.helpReconnecting":
+    "OpenBot se vuelve a conectar a {app} solo. Hasta entonces, no responde a los mensajes de ahí.",
   "connector.slack.title": "Slack",
   "connector.slack.description":
     "Las personas mencionan a @OpenBot en Slack o le envían un mensaje directo. El Orquestador de Slack consulta al agente adecuado y responde.",
@@ -227,6 +231,12 @@ export const messages = {
   "connector.discord.connectWaiting": "Esperando a Discord. Termina la autorización en tu navegador.",
   "connector.discord.connectFailed":
     "La conexión con Discord no se completó. Selecciona el botón de abajo para intentarlo de nuevo.",
+  "connector.messaging.pasteLinkLabel": "Enlace de la página del navegador",
+  "connector.messaging.pasteLinkHint":
+    "¿OpenBot no se abrió desde el navegador? En esa página, selecciona Abrir OpenBot, luego Copiar enlace, y pega el enlace aquí.",
+  "connector.messaging.pasteLinkFinish": "Terminar conexión",
+  "connector.messaging.pasteLinkFailed":
+    "Este enlace no funcionó. Copia el enlace otra vez desde la página del navegador, o cierra esta ventana y vuelve a conectar.",
   "connector.discord.agentStepTitle": "Añadir el Orquestador de Discord",
   "connector.discord.agentStepDescription":
     "Este nuevo agente responde a todo lo que las personas envían a @OpenBot en {workspace}.",
@@ -374,7 +384,6 @@ export const messages = {
     "Vincula un número de WhatsApp a este servidor. El Orquestador de WhatsApp consulta al agente adecuado y responde.",
   "connector.whatsapp.statusConnected": "Conectado",
   "connector.whatsapp.statusAttention": "Requiere atención",
-  "connector.whatsapp.statusReconnecting": "Reconectando",
   "connector.whatsapp.summaryConnected": {
     one: "{count} número · Responde el Orquestador de WhatsApp",
     other: "{count} números · Responde el Orquestador de WhatsApp",
@@ -383,7 +392,6 @@ export const messages = {
     one: "{count} número · Aún no responde ningún agente",
     other: "{count} números · Aún no responde ningún agente",
   },
-  "connector.whatsapp.summaryReconnecting": "OpenBot se vuelve a conectar a WhatsApp",
   "connector.whatsapp.attentionTitle": {
     one: "{count} número requiere atención",
     other: "{count} números requieren atención",
@@ -423,13 +431,15 @@ export const messages = {
     "Se desconectan todos los números. Nadie podrá contactar con tus agentes a través de WhatsApp.",
   "connector.whatsapp.disconnectAllSummaryOrchestrator":
     "Se desconectan todos los números. El Orquestador de WhatsApp y sus conversaciones se eliminan de OpenBot.",
+  "connector.whatsapp.disconnectAllSummaryKept":
+    "Se desconectan todos los números. Las conversaciones y el Orquestador de WhatsApp permanecen en OpenBot. Puedes eliminar el agente si ya no lo necesitas.",
   "connector.whatsapp.rowAction": "{action}: {name}",
   "connector.whatsapp.ownNumber": "Número personal",
   "connector.whatsapp.ownNumberDescription":
     "Solo pueden escribir tu chat «Envíate un mensaje» y las personas que permitas. Las demás no reciben respuesta. Si está desactivado, OpenBot responde a las personas desconocidas con un código.",
   "connector.whatsapp.workingMessage": "Mensaje «Trabajando en ello…»",
   "connector.whatsapp.workingMessageDescription":
-    "OpenBot lo envía mientras el agente trabaja y luego lo sustituye por la respuesta. Una solicitud que espera a otra anterior también recibe un mensaje de espera. Solo tu chat «Envíate un mensaje» recibe estos mensajes; los demás chats y grupos no. Desactívalo para enviar solo la respuesta.",
+    "OpenBot lo envía mientras el agente trabaja y luego lo sustituye por la respuesta. Una solicitud que espera a otra anterior también recibe un mensaje de espera. Solo tu chat «Envíate un mensaje» recibe estos mensajes; los demás chats y grupos no. Si «Número personal» está desactivado, un chat directo sigue recibiendo tu propio texto de «Asignada a un compañero» y un mensaje breve cuando una solicitud se detiene o termina sin respuesta. Desactívalo para enviar solo la respuesta.",
   "connector.whatsapp.statusReactions": "Reacciones de estado",
   "connector.whatsapp.statusReactionsDescription":
     "OpenBot reacciona con 👀 cuando llega un mensaje y con ✅ cuando la respuesta está lista. Desactívalas para no enviar reacciones.",
@@ -504,6 +514,8 @@ export const messages = {
     "OpenBot cierra la sesión de WhatsApp en {number}. Si OpenBot estaba apagado, quita también el dispositivo en WhatsApp > Dispositivos vinculados.",
   "connector.whatsapp.disconnectEffect": "Nadie podrá contactar con tus agentes a través de {number}.",
   "connector.whatsapp.removeEffectKept": "Las conversaciones y el Orquestador de WhatsApp permanecen en OpenBot.",
+  "connector.whatsapp.removeEffectKeptLast":
+    "Las conversaciones y el Orquestador de WhatsApp permanecen en OpenBot. Puedes eliminar el agente si ya no lo necesitas.",
   "connector.whatsapp.removeEffectDeleted":
     "Es el último número, así que el Orquestador de WhatsApp y sus conversaciones se eliminan de OpenBot.",
   "connector.whatsapp.keep": "Mantener vinculado",

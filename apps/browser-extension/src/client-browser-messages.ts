@@ -6,14 +6,17 @@ import {
   clientBrowserCommandEvent,
 } from "@openbot/contracts/team-protocol/client-browser-v1";
 
+export const OFFSCREEN_PAGE = "offscreen.html";
 export const BROWSER_RUN_MESSAGE = "openbot-browser-run";
 export const BROWSER_PRESENCE_MESSAGE = "openbot-browser-presence";
 export const BROWSER_CHANGED_MESSAGE = "openbot-browser-changed";
 export const BROWSER_ANSWER_MESSAGE = "openbot-browser-answer";
 export const BROWSER_HOLD_MESSAGE = "openbot-browser-hold";
+export const BROWSER_LATE_ANSWERS_MESSAGE = "openbot-browser-late-answers";
 
 export const SHARING_KEY = "openbot.client-browser.sharing.v1";
 export const SHARING_ENABLED_KEY = "openbot.client-browser.sharing-enabled.v1";
+export const GROUPED_TABS_KEY = "openbot.client-browser.grouped-tabs.v1";
 export const SITES_KEY = "openbot.client-browser.sites.v1";
 export const ASKS_KEY = "openbot.client-browser.asks.v1";
 export const PRESENCE_KEY = "openbot.client-browser.presence.v1";
@@ -62,6 +65,7 @@ export interface AskLabels extends OverlayLabels {
 export interface RunRequest {
   event: ClientBrowserCommandEvent;
   labels: AskLabels;
+  owner: string | null;
 }
 
 export function decodeRunRequest(value: unknown): RunRequest | null {
@@ -80,7 +84,7 @@ export function decodeRunRequest(value: unknown): RunRequest | null {
       userControl: short(userControl),
       done: short(done),
     };
-    return event ? { event, labels } : null;
+    return event ? { event, labels, owner: isString(value.owner) ? value.owner : null } : null;
   } catch {
     return null;
   }
@@ -119,6 +123,10 @@ export function decodeSharingEnabled(value: unknown): boolean {
 
 export function decodeSharingGroupId(value: unknown): number | null {
   return isDynamicRecord(value) && isNumber(value.groupId) ? value.groupId : null;
+}
+
+export function decodeGroupedTabs(value: unknown): number[] | null {
+  return Array.isArray(value) ? value.filter(isNumber) : null;
 }
 
 export const BLANK_PAGE = "about:blank";

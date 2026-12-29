@@ -42,6 +42,10 @@ import {
   type RoutineEndTimeEntry,
 } from "@openbot/contracts/team-protocol/routine-end-times-v1";
 import {
+  decodeRoutineFailureHolds,
+  ROUTINE_FAILURE_HOLDS_ROUTES,
+} from "@openbot/contracts/team-protocol/routine-failure-holds-v1";
+import {
   decodeRoutinePauseReasons,
   ROUTINE_PAUSE_REASONS_CAPABILITY,
   ROUTINE_PAUSE_REASONS_ROUTES,
@@ -63,6 +67,7 @@ import {
   ROUTINES_ONCE_CAPABILITY,
   ROUTINES_ONCE_ROUTES,
 } from "@openbot/contracts/team-protocol/routines-once-v1";
+import { WORK_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/work-recovery-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import {
@@ -84,6 +89,7 @@ import {
   withRoutineCheckScripts,
   withRoutineEndTime,
   withRoutineEndTimes,
+  withRoutineFailureHolds,
   withRoutinePauseReasons,
   withRoutineRunPlaces,
 } from "@openbot/team-client/team-api-requests";
@@ -104,13 +110,12 @@ import type { RemoteServerManager } from "../remote-server-manager";
 import type { RemoteWorkflowError } from "../remote-service-effects";
 import {
   parseAgentId,
-  parseDeleteRoutine,
   parseListRoutineRuns,
   parseLocalCreateRoutine,
   parseLocalUpdateRoutine,
   parseRoutineCalendar,
+  parseRoutineTarget,
   parseStopRoutineRun,
-  parseTestRoutine,
 } from "./agent-inputs";
 import type { IpcGroupHandlers } from "./define-ipc-group";
 import { scopedHandler } from "./scoped-handler";
@@ -164,7 +169,7 @@ export function routineIpcHandlers({
         local: (parsed) => service.updateRoutine(parsed),
         remote: (input, serverId) => updateRemoteRoutine(remoteServers, serverId, input),
       }),
-      deleteRoutine: scopedHandler(parseDeleteRoutine, {
+      deleteRoutine: scopedHandler(parseRoutineTarget, {
         local: (parsed) => runCauseEffect(service.deleteRoutine(parsed)),
         remote: (parsed, serverId) =>
           runCauseEffect(
@@ -191,7 +196,7 @@ export function routineIpcHandlers({
           );
         },
       }),
-      testRoutine: scopedHandler(parseTestRoutine, {
+      testRoutine: scopedHandler(parseRoutineTarget, {
         local: (parsed) => runCauseEffect(service.testRoutine(parsed)),
         remote: (parsed, serverId) =>
           runCauseEffect(
@@ -214,7 +219,7 @@ export function routineIpcHandlers({
             ),
           ),
       }),
-      automationRunCommand: scopedHandler(parseTestRoutine, {
+      automationRunCommand: scopedHandler(parseRoutineTarget, {
         local: (parsed) => service.automationRunCommand(parsed),
         remote: (parsed, serverId) => {
           if (!remoteServers.supportsCapability(serverId, ROUTINE_RUN_COMMAND_CAPABILITY))
@@ -270,7 +275,7 @@ export function routineIpcHandlers({
 }
 
 async function remoteRoutines(remoteServers: RemoteServerManager, serverId: string, agentId: string) {
-  const [routines, endTimes, checkScripts] = await Promise.all([
+  const [routines, endTimes, checkScripts, holds] = await Promise.all([
     withOnceRoutines(
       remoteServers,
       serverId,
@@ -328,8 +333,18 @@ async function remoteRoutines(remoteServers: RemoteServerManager, serverId: stri
             .pipe(Effect.catch(() => Effect.succeed([]))),
         )
       : Promise.resolve([]),
+    remoteServers.supportsCapability(serverId, WORK_RECOVERY_CAPABILITY)
+      ? runCauseEffect(
+          remoteServers
+            .request(serverId, ROUTINE_FAILURE_HOLDS_ROUTES.list, decodeRoutineFailureHolds, {
+              method: "POST",
+              body: { agentId },
+            })
+            .pipe(Effect.catch(() => Effect.succeed([]))),
+        )
+      : Promise.resolve([]),
   ]);
-  return withRoutineCheckScripts(withRoutineEndTimes(routines, endTimes), checkScripts);
+  return withRoutineFailureHolds(withRoutineCheckScripts(withRoutineEndTimes(routines, endTimes), checkScripts), holds);
 }
 
 function createReleasedRemoteRoutine(
@@ -495,14 +510,19 @@ function remoteCalendarSource(
   const once = remoteServers.supportsCapability(serverId, ROUTINES_ONCE_CAPABILITY);
   const withOnce = <R extends { id: string }>(
     released: Effect.Effect<R[], RemoteWorkflowError>,
-    path: string,
     decode: (value: unknown) => R[],
     owner: { kind: "agent" | "channel"; id: string },
   ): Effect.Effect<R[], RemoteWorkflowError> =>
     once
-      ? Effect.all([released, remoteServers.request(serverId, path, decode, { method: "POST", body: { owner } })], {
-          concurrency: "unbounded",
-        }).pipe(Effect.map(([list, extra]) => [...list, ...extra]))
+      ? Effect.all(
+          [
+            released,
+            remoteServers.request(serverId, ROUTINES_ONCE_ROUTES.list, decode, { method: "POST", body: { owner } }),
+          ],
+          {
+            concurrency: "unbounded",
+          },
+        ).pipe(Effect.map(([list, extra]) => [...list, ...extra]))
       : released;
   return {
     owners: () =>
@@ -527,7 +547,6 @@ function remoteCalendarSource(
       owner.kind === "agent"
         ? withOnce(
             remoteServers.request(serverId, TEAM_API_ROUTES.agent.routines(owner.agentId), decodeRoutines),
-            ROUTINES_ONCE_ROUTES.list,
             (value) => decodeOnceAgentRoutines(value, owner.agentId),
             { kind: "agent", id: owner.agentId },
           )
@@ -536,7 +555,6 @@ function remoteCalendarSource(
               method: "POST",
               body: { channelId: owner.channelId },
             }),
-            ROUTINES_ONCE_ROUTES.list,
             (value) => decodeOnceChannelRoutines(value, owner.channelId),
             { kind: "channel", id: owner.channelId },
           ),

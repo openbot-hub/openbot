@@ -113,6 +113,7 @@ export const messages = {
   "mobile.workflow.status.stopping": "停止中",
   "mobile.workflow.status.done": "完了",
   "mobile.workflow.status.failed": "失敗",
+  "mobile.workflow.status.failedAttempt": "失敗 · 試行 {attempt}",
   "mobile.workflow.status.stopped": "停止",
   "mobile.workflow.status.skipped": "スキップ",
   "mobile.workflow.status.notRun": "未実行",
@@ -333,6 +334,10 @@ export const messages = {
   "mobile.workflow.github.alert.missing": "OpenBot は GitHub 上の {repository} を参照できません。",
   "mobile.workflow.github.alert.readOnly": "OpenBot は {repository} の Issue とプルリクエストを変更できません。",
   "mobile.workflow.github.alert.eventsOff": "GitHub はまだ {repository} のイベントを送信していません。",
+  "mobile.workflow.github.alert.hostRemoved":
+    "この OpenBot はアカウントから削除されたため、GitHub イベントを受信できません。",
+  "mobile.workflow.github.alert.reconnecting":
+    "現在 {repository} のイベントが届いていません。OpenBot が自動で再接続を試みています。",
   "mobile.workflow.github.alert.notReceiving":
     "OpenBot は現在 {repository} のイベントを受信していません。再接続するまで、新しいイベントで実行は始まりません。",
   "mobile.workflow.github.alert.noEvent":

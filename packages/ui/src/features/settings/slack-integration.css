@@ -57,6 +57,18 @@
   justify-content: center;
 }
 
+.channel-paste-link {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-2);
+  align-items: flex-start;
+  margin-top: var(--openbot-space-4);
+}
+
+.channel-paste-link-field {
+  align-self: stretch;
+}
+
 .channel-orchestrator-card {
   display: flex;
   gap: var(--openbot-space-3);
@@ -72,7 +84,8 @@
   gap: var(--openbot-space-1);
 }
 
-.discord-roles {
+.discord-roles,
+.whatsapp-groups {
   display: grid;
   max-height: 40vh;
   margin: 0;
@@ -97,7 +110,8 @@
   background: var(--openbot-bg-control-hover);
 }
 
-.discord-role-name {
+.discord-role-name,
+.whatsapp-group-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -219,6 +233,10 @@
   font-size: var(--openbot-text-sm);
 }
 
+.whatsapp-link-steps .ui-button-variant-link {
+  font-size: inherit;
+}
+
 .whatsapp-agent-picker-menu {
   z-index: calc(var(--openbot-layer-dialog-host) + 3);
 }
@@ -241,18 +259,6 @@
   letter-spacing: var(--openbot-tracking-wide);
 }
 
-.whatsapp-groups {
-  display: grid;
-  max-height: 40vh;
-  margin: 0;
-  padding: var(--openbot-space-1);
-  overflow-y: auto;
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-surface);
-  list-style: none;
-}
-
 .whatsapp-group-row {
   display: flex;
   min-width: 0;
@@ -261,13 +267,6 @@
   justify-content: space-between;
   padding: var(--openbot-space-1) var(--openbot-space-2);
   border-radius: var(--openbot-radius-sm);
-}
-
-.whatsapp-group-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .messaging-status-fields {
@@ -282,4 +281,10 @@
   align-items: center;
   justify-content: flex-end;
   gap: var(--openbot-space-2);
+}
+
+.ui-item-description.whatsapp-notice-language {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
 }

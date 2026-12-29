@@ -4,8 +4,9 @@ import { sep } from "node:path";
 import type { BackgroundProcess } from "@openbot/contracts/ipc";
 import { redactText } from "@openbot/logging";
 import { Effect, Schema } from "effect";
+import type { EndedProgram, LeftProgramAtQuit } from "../backend/agent/restart-stops";
 import { causeHelpers } from "../backend/effect-boundary";
-import { AGENT_PROCESS_VARIABLE } from "./server-memory";
+import { AGENT_PROCESS_VARIABLE, programRuns } from "./server-memory";
 
 class BackgroundProcessFailure extends Schema.TaggedError<BackgroundProcessFailure>()("BackgroundProcessFailure", {
   cause: Schema.Defect(),
@@ -167,6 +168,38 @@ function ownerOf(cwd: string | undefined, agents: readonly BackgroundProcessAgen
   return owner?.id ?? null;
 }
 
+const resolvedWorkspaces = (agents: readonly BackgroundProcessAgent[]) =>
+  Effect.forEach(
+    agents,
+    (agent) =>
+      io(() => realpath(agent.workspacePath)).pipe(
+        Effect.orElseSucceed(() => agent.workspacePath),
+        Effect.map((workspacePath) => ({ id: agent.id, workspacePath })),
+      ),
+    { concurrency: 16 },
+  );
+
+export const agentOfFolder = Effect.fn("BackgroundProcesses.agentOfFolder")(function* (
+  folder: string,
+  agents: readonly BackgroundProcessAgent[],
+) {
+  return ownerOf(folder, yield* resolvedWorkspaces(agents));
+});
+
+export const endedAgentPrograms = Effect.fn("BackgroundProcesses.endedAgentPrograms")(function* (
+  programs: readonly LeftProgramAtQuit[],
+  agents: readonly BackgroundProcessAgent[],
+) {
+  const workspaces = yield* resolvedWorkspaces(agents);
+  const ended = yield* Effect.filter(programs, ({ pid, start }) =>
+    Effect.map(programRuns(pid, start), (running) => !running),
+  );
+  return ended.flatMap(({ name, folder, ports }): EndedProgram[] => {
+    const agentId = ownerOf(folder, workspaces);
+    return agentId === null ? [] : [{ agentId, name, ports }];
+  });
+});
+
 export const listBackgroundProcesses = Effect.fn("BackgroundProcesses.list")(function* (
   platform: NodeJS.Platform,
   agents: readonly BackgroundProcessAgent[],
@@ -180,15 +213,7 @@ export const listBackgroundProcesses = Effect.fn("BackgroundProcesses.list")(fun
     [lsof(["-a", "-d", "cwd", "-p", roots]), lsof(["-a", "-iTCP", "-sTCP:LISTEN", "-p", everyPid])],
     { concurrency: 2 },
   );
-  const workspaces = yield* Effect.forEach(
-    agents,
-    (agent) =>
-      io(() => realpath(agent.workspacePath)).pipe(
-        Effect.orElseSucceed(() => agent.workspacePath),
-        Effect.map((workspacePath) => ({ id: agent.id, workspacePath })),
-      ),
-    { concurrency: 16 },
-  );
+  const workspaces = yield* resolvedWorkspaces(agents);
   return left
     .map(({ root, tree }): BackgroundProcess => {
       const ports = new Set<number>();

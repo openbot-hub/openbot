@@ -22,6 +22,7 @@ export const messages = {
   "error.workflow.handoffFailed": "OpenBot bu adımı ajanına gönderemedi.",
   "error.workflow.agentStepEnded": "Ajana giden mesaj, ajan yanıt vermeden kaldırıldı.",
   "error.workflow.agentStepStopped": "Ajan bu adımı yanıtlamadan durdu. Adımı yeniden çalıştırın.",
+  "error.workflow.questionClosed": "Bu adımın sorusu yanıtlanmadan kapandı. Adımı yeniden çalıştırın.",
   "error.workflow.conditionUnclear": "Model evet ya da hayır yanıtı vermedi.",
   "error.workflow.answerInvalid": "Yanıt bu adımın istediği alanları içermiyordu: {fields}. Adımı yeniden çalıştırın.",
   "error.workflow.answerSetup":
@@ -121,6 +122,8 @@ export const messages = {
   "error.workflow.githubRepositoryMissing": "Bu çıktı için bir depo seçin.",
   "error.workflow.githubItemMissing":
     "Bu çıktının bir sorunu veya çekme isteği yok. Çalıştırmayı bir GitHub olayından başlatın ya da numarayı girdisine yazın.",
+  "error.workflow.githubItemOtherRepository":
+    'GitHub olayı {eventRepository} deposundan geliyor, ancak bu çıktı {repository} olarak ayarlı. Deposunu "Tetikleyiciyle aynı" yapın ya da numarayı girdisine yazın.',
   "error.workflow.githubPullRequestOnly": "Bu eylem yalnızca çekme isteklerinde çalışır.",
   "error.workflow.githubTextMissing": "Bu çıktının gönderecek metni yok. Metni yazan bir adım bağlayın.",
   "error.workflow.githubEventText":

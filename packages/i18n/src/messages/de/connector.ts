@@ -90,6 +90,10 @@ export const messages = {
   "connector.dangerZone": "Gefahrenbereich",
   "connector.statusUnknown": "Unbekannt",
   "connector.readFailed": "OpenBot konnte den Status dieser Verbindung nicht lesen.",
+  "connector.statusReconnecting": "Verbindet neu",
+  "connector.summaryReconnecting": "OpenBot verbindet sich neu mit {app}",
+  "connector.helpReconnecting":
+    "OpenBot verbindet sich selbst neu mit {app}. Bis dahin beantwortet es dort keine Nachrichten.",
   "connector.slack.title": "Slack",
   "connector.slack.description":
     "Personen erwähnen @OpenBot in Slack oder senden ihm eine Direktnachricht. Der Slack Orchestrator fragt den passenden Agenten und antwortet.",
@@ -228,6 +232,12 @@ export const messages = {
   "connector.discord.connectWaiting": "Warten auf Discord. Schließe die Autorisierung in deinem Browser ab.",
   "connector.discord.connectFailed":
     "Die Verbindung mit Discord wurde nicht abgeschlossen. Wähle unten die Schaltfläche, um es erneut zu versuchen.",
+  "connector.messaging.pasteLinkLabel": "Link von der Browserseite",
+  "connector.messaging.pasteLinkHint":
+    "Hat sich OpenBot nicht aus dem Browser geöffnet? Wähle auf dieser Seite „OpenBot öffnen“, dann „Link kopieren“, und füge den Link hier ein.",
+  "connector.messaging.pasteLinkFinish": "Verbindung abschließen",
+  "connector.messaging.pasteLinkFailed":
+    "Dieser Link hat nicht funktioniert. Kopiere den Link erneut von der Browserseite oder schließe dieses Fenster und verbinde neu.",
   "connector.discord.agentStepTitle": "Discord Orchestrator hinzufügen",
   "connector.discord.agentStepDescription":
     "Dieser neue Agent beantwortet alles, was Personen in {workspace} an @OpenBot senden.",
@@ -377,7 +387,6 @@ export const messages = {
     "Verknüpfe eine WhatsApp-Nummer mit diesem Server. Der WhatsApp-Orchestrator fragt den passenden Agenten und antwortet.",
   "connector.whatsapp.statusConnected": "Verbunden",
   "connector.whatsapp.statusAttention": "Handlungsbedarf",
-  "connector.whatsapp.statusReconnecting": "Verbindet neu",
   "connector.whatsapp.summaryConnected": {
     one: "{count} Nummer · WhatsApp-Orchestrator antwortet",
     other: "{count} Nummern · WhatsApp-Orchestrator antwortet",
@@ -386,7 +395,6 @@ export const messages = {
     one: "{count} Nummer · Noch kein Agent antwortet",
     other: "{count} Nummern · Noch kein Agent antwortet",
   },
-  "connector.whatsapp.summaryReconnecting": "OpenBot verbindet sich neu mit WhatsApp",
   "connector.whatsapp.attentionTitle": {
     one: "{count} Nummer erfordert Aufmerksamkeit",
     other: "{count} Nummern erfordern Aufmerksamkeit",
@@ -426,13 +434,15 @@ export const messages = {
     "Alle Nummern werden getrennt. Niemand erreicht deine Agenten dann noch über WhatsApp.",
   "connector.whatsapp.disconnectAllSummaryOrchestrator":
     "Alle Nummern werden getrennt. Der WhatsApp-Orchestrator und seine Unterhaltungen werden aus OpenBot gelöscht.",
+  "connector.whatsapp.disconnectAllSummaryKept":
+    "Alle Nummern werden getrennt. Die Unterhaltungen und der WhatsApp-Orchestrator bleiben in OpenBot. Du kannst den Agenten löschen, wenn du ihn nicht mehr brauchst.",
   "connector.whatsapp.rowAction": "{action}: {name}",
   "connector.whatsapp.ownNumber": "Private Nummer",
   "connector.whatsapp.ownNumberDescription":
     "Nur dein Chat „Nachricht an dich selbst“ und die Personen, die du zulässt, können schreiben. Andere bekommen keine Antwort. Wenn es aus ist, antwortet OpenBot unbekannten Personen mit einem Code.",
   "connector.whatsapp.workingMessage": "Nachricht „Wird bearbeitet…“",
   "connector.whatsapp.workingMessageDescription":
-    "OpenBot sendet sie, während der Agent arbeitet, und ersetzt sie dann durch die Antwort. Eine Anfrage, die auf eine frühere wartet, bekommt auch eine Wartemeldung. Nur dein Chat „Nachricht an dich selbst“ bekommt diese Meldungen, andere Chats und Gruppen nicht. Schalte sie aus, um nur die Antwort zu senden.",
+    "OpenBot sendet sie, während der Agent arbeitet, und ersetzt sie dann durch die Antwort. Eine Anfrage, die auf eine frühere wartet, bekommt auch eine Wartemeldung. Nur dein Chat „Nachricht an dich selbst“ bekommt diese Meldungen, andere Chats und Gruppen nicht. Wenn „Private Nummer“ aus ist, bekommt ein Direktchat weiterhin deinen eigenen Text für „An ein Teammitglied übergeben“ und eine kurze Meldung, wenn eine Anfrage gestoppt wird oder ohne Antwort endet. Schalte sie aus, um nur die Antwort zu senden.",
   "connector.whatsapp.statusReactions": "Status-Reaktionen",
   "connector.whatsapp.statusReactionsDescription":
     "OpenBot reagiert mit 👀, wenn eine Nachricht ankommt, und mit ✅, wenn die Antwort fertig ist. Schalte sie aus, um keine Reaktionen zu senden.",
@@ -508,6 +518,8 @@ export const messages = {
     "OpenBot meldet sich unter {number} von WhatsApp ab. War OpenBot aus, entferne das Gerät auch in WhatsApp > Verknüpfte Geräte.",
   "connector.whatsapp.disconnectEffect": "Personen können deine Agenten nicht mehr über {number} erreichen.",
   "connector.whatsapp.removeEffectKept": "Die Unterhaltungen und der WhatsApp-Orchestrator bleiben in OpenBot.",
+  "connector.whatsapp.removeEffectKeptLast":
+    "Die Unterhaltungen und der WhatsApp-Orchestrator bleiben in OpenBot. Du kannst den Agenten löschen, wenn du ihn nicht mehr brauchst.",
   "connector.whatsapp.removeEffectDeleted":
     "Das ist die letzte Nummer, daher werden der WhatsApp-Orchestrator und seine Unterhaltungen aus OpenBot gelöscht.",
   "connector.whatsapp.keep": "Verknüpft lassen",

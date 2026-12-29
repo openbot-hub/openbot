@@ -65,7 +65,7 @@ export interface BrowserUploadsOptions {
   browser: BrowserUploadTarget;
   attachments: BrowserUploadSources;
   isStopping(): boolean;
-  takeoverBlockNote(agentId: string, threadId: string, tabId: string): string | null;
+  takeoverBlock(agentId: string, threadId: string, tabId: string): string | undefined;
 }
 
 const UPLOAD_SCOPE: AttachmentSourceScope = { allowAnyReadablePath: true };
@@ -117,7 +117,7 @@ export class BrowserUploads {
   readonly #browser: BrowserUploadTarget;
   readonly #attachments: BrowserUploadSources;
   readonly #isStopping: () => boolean;
-  readonly #takeoverBlockNote: (agentId: string, threadId: string, tabId: string) => string | null;
+  readonly #takeoverBlock: BrowserUploadsOptions["takeoverBlock"];
   #scope = Scope.makeUnsafe();
   readonly #roots = new Map<string, Map<string, BrowserUploadRoot[]>>();
   readonly #reservations = new Map<string, Map<symbol, BrowserUploadReservation>>();
@@ -127,7 +127,7 @@ export class BrowserUploads {
     this.#browser = options.browser;
     this.#attachments = options.attachments;
     this.#isStopping = options.isStopping;
-    this.#takeoverBlockNote = options.takeoverBlockNote;
+    this.#takeoverBlock = options.takeoverBlock;
   }
 
   readonly uploadFiles = Effect.fn("BrowserUploads.uploadFiles")(function* (
@@ -245,10 +245,10 @@ export class BrowserUploads {
                     if (!reservation || reservation.invalidated) {
                       throw new Error("The browser document changed while files were being staged.");
                     }
-                    const takeoverNote = this.#takeoverBlockNote(agentId, params.threadId, tabId);
-                    if (takeoverNote) {
+                    const takeoverBlock = this.#takeoverBlock(agentId, params.threadId, tabId);
+                    if (takeoverBlock) {
                       reservation.invalidated = true;
-                      throw new Error(takeoverNote);
+                      throw new Error(takeoverBlock);
                     }
                     if (inputId !== uploadTarget.inputId || documentId !== uploadTarget.documentId) {
                       reservation.invalidated = true;
