@@ -9,6 +9,7 @@ import {
   type TurnRetryOffer,
 } from "@openbot/contracts/ipc";
 import { toast } from "@openbot/ui";
+import type { QuestionPromptProgress } from "@openbot/ui/components/QuestionPromptBubble";
 import type { AgentActivityLabel } from "@openbot/ui/features/conversation/AgentActivity";
 import { currentText } from "@openbot/ui/text";
 import type { UserErrorDetails } from "@openbot/user-errors";
@@ -144,6 +145,7 @@ interface ConversationResources {
 }
 
 const TYPED_PROMPT_ANSWERS_LIMIT = 50;
+const PROMPT_PROGRESS_LIMIT = 50;
 const LEFT_RECORDING_TOAST_ID = "dictation-left-chat";
 
 function hasDraftContent(draft: Pick<ComposerDraft, "text" | "attachments">): boolean {
@@ -201,6 +203,7 @@ export function createStableConversationState(
   const promptSubmissions = createPromptSubmissions();
   const [promptSuggestions, setPromptSuggestions] = createStore<Record<string, PromptSuggestion>>({});
   const [typedPromptAnswers, setTypedPromptAnswers] = createStore<Record<string, Record<string, string>>>({});
+  const promptProgress = new Map<string, QuestionPromptProgress>();
   const [unsentPromptAnswers, setUnsentPromptAnswers] = createSignal<ReadonlySet<string>>(new Set());
   function settleTypedPromptAnswers(settled: (answersKey: string) => boolean): void {
     setUnsentPromptAnswers((unsent) => {
@@ -547,7 +550,10 @@ export function createStableConversationState(
           return;
         }
         kept[key] = answers;
-        for (const oldest of Object.keys(kept).slice(0, -TYPED_PROMPT_ANSWERS_LIMIT)) delete kept[oldest];
+        for (const oldest of Object.keys(kept).slice(0, -TYPED_PROMPT_ANSWERS_LIMIT)) {
+          delete kept[oldest];
+          promptProgress.delete(oldest);
+        }
       });
       setUnsentPromptAnswers((unsent) => {
         if (unsent.has(key) === (answers !== undefined)) return unsent;
@@ -557,8 +563,16 @@ export function createStableConversationState(
         return next;
       });
     },
+    promptProgressOf: (key: string) => promptProgress.get(key),
+    keepPromptProgress(key: string, progress: QuestionPromptProgress | undefined) {
+      promptProgress.delete(key);
+      if (!progress) return;
+      promptProgress.set(key, progress);
+      for (const oldest of [...promptProgress.keys()].slice(0, -PROMPT_PROGRESS_LIMIT)) promptProgress.delete(oldest);
+    },
     settleTypedPromptAnswers,
     clearTypedPromptAnswers() {
+      promptProgress.clear();
       setTypedPromptAnswers((kept) => {
         for (const key of Object.keys(kept)) delete kept[key];
       });

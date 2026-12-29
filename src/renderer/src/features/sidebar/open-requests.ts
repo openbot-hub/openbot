@@ -126,15 +126,20 @@ export type OpenAnswerDrafts = (request: SidebarOpenQuestion) => OpenAnswerDraft
 
 export function createOpenAnswerDrafts(
   serverId: Accessor<string | undefined>,
-  answers: Pick<ConversationController, "typedPromptAnswers" | "keepTypedPromptAnswers">,
+  answers: Pick<
+    ConversationController,
+    "typedPromptAnswers" | "keepTypedPromptAnswers" | "promptProgressOf" | "keepPromptProgress"
+  >,
 ): OpenAnswerDrafts {
   return (request) => {
     const promptKey = promptRequestKey(request.turnId, request.requestId);
-    if (promptKey === null) return { value: undefined, keep: () => {} };
+    if (promptKey === null) return { value: undefined, keep: () => {}, progress: undefined, keepProgress: () => {} };
     const key = typedPromptAnswersKey(serverId() ?? "local", request.conversationId, promptKey);
     return {
       value: answers.typedPromptAnswers[key],
       keep: (typed) => answers.keepTypedPromptAnswers(key, typed),
+      progress: answers.promptProgressOf(key),
+      keepProgress: (progress) => answers.keepPromptProgress(key, progress),
     };
   };
 }

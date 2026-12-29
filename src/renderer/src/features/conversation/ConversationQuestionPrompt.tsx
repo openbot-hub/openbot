@@ -22,6 +22,8 @@ export function ConversationQuestionPrompt(props: {
     openExternalMessageUrl,
     keepUnsentPromptAnswer,
     keepTypedPromptAnswers,
+    promptProgressOf,
+    keepPromptProgress,
     openChatAnswersKey,
     typedPromptAnswersOf,
     promptSubmissionOf,
@@ -98,6 +100,8 @@ export function ConversationQuestionPrompt(props: {
                     registerComposerAnswer={props.registerComposerAnswer}
                     drafts={typedPromptAnswersOf(entry.key)}
                     onDraftsChange={keepDrafts}
+                    progress={promptProgressOf(answersKey)}
+                    onProgressChange={(progress) => keepPromptProgress(answersKey, progress)}
                     sendShortcut={deviceSendShortcut(view.platform)}
                     sent={sentToQuestions()}
                     onSubmit={answer}

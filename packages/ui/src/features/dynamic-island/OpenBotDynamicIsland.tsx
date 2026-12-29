@@ -104,6 +104,22 @@ export interface OpenBotDynamicIslandProps {
   inlineReply?: boolean | undefined;
 }
 
+interface QuestionCardProgress {
+  index: number;
+  answers: Record<string, string[]>;
+  picks: Record<string, string[]>;
+}
+
+interface QuestionCardProgressStore {
+  of: (requestKey: string) => QuestionCardProgress;
+  keep: (requestKey: string, progress: QuestionCardProgress) => void;
+  forget: (requestKey: string) => void;
+}
+
+const NO_QUESTION_CARD_PROGRESS: QuestionCardProgress = { index: 0, answers: {}, picks: {} };
+const KEPT_QUESTION_CARDS_LIMIT = 50;
+const QUESTION_KEY_TEXT_LENGTH = 64;
+
 const COMPACT_INDICES = [0, 1, 2] as const;
 const ROW_INDICES = [0, 1, 2] as const;
 const IDLE_GREETING_EMOJIS = ["👋", "😊", "🙌", "✨"] as const;
@@ -406,8 +422,22 @@ function measureCompactText(text: string, weight: number, fontSize: number): num
   return (estimatedWidth * fontSize) / STATUS_COMPACT_NAME_FONT_SIZE;
 }
 
+function createQuestionCardProgressStore(): QuestionCardProgressStore {
+  const [kept, setKept] = createSignal<ReadonlyMap<string, QuestionCardProgress>>(new Map());
+  return {
+    of: (requestKey) => kept().get(requestKey) ?? NO_QUESTION_CARD_PROGRESS,
+    keep: (requestKey, progress) =>
+      setKept((cards) => {
+        const others = [...cards].filter(([key]) => key !== requestKey);
+        return new Map([...others.slice(1 - KEPT_QUESTION_CARDS_LIMIT), [requestKey, progress]]);
+      }),
+    forget: (requestKey) => setKept((cards) => new Map([...cards].filter(([key]) => key !== requestKey))),
+  };
+}
+
 export function OpenBotDynamicIsland(props: OpenBotDynamicIslandProps): JSX.Element {
   const { t } = useText();
+  const questionProgress = createQuestionCardProgressStore();
   const initialPresentation = untrack(() => props.presentation);
   const [visiblePresentation, setVisiblePresentation] = createSignal(initialPresentation);
   const config = () => OPENBOT_ISLAND_MODE_CONFIG[visiblePresentation().mode];
@@ -675,6 +705,7 @@ export function OpenBotDynamicIsland(props: OpenBotDynamicIslandProps): JSX.Elem
               renderOutgoing={(presentation) => (
                 <ExpandedContent
                   presentation={presentation}
+                  questionProgress={questionProgress}
                   displayMode={props.displayMode}
                   inlineReply={props.inlineReply}
                   onAction={props.onAction}
@@ -685,6 +716,7 @@ export function OpenBotDynamicIsland(props: OpenBotDynamicIslandProps): JSX.Elem
             >
               <ExpandedContent
                 presentation={visiblePresentation()}
+                questionProgress={questionProgress}
                 displayMode={props.displayMode}
                 inlineReply={props.inlineReply}
                 onAction={props.onAction}
@@ -966,6 +998,7 @@ function IdleGreetingEmoji(props: { moving: boolean }): JSX.Element {
 
 function ExpandedContent(props: {
   presentation: DynamicIslandPresentation;
+  questionProgress: QuestionCardProgressStore;
   displayMode?: "notch" | "island" | undefined;
   inlineReply?: boolean | undefined;
   onAction: (action: DynamicIslandAction) => Promise<boolean> | undefined;
@@ -1111,6 +1144,7 @@ function ExpandedContent(props: {
           <QuestionContent
             item={presentation().item}
             serverId={presentation().serverId}
+            progress={props.questionProgress}
             remainingCount={presentation().remainingCount}
             inlineReply={props.inlineReply}
             actionError={props.actionError}
@@ -1302,6 +1336,7 @@ const ROWS_THAT_FILL_THE_QUESTION_CARD = 2;
 function QuestionContent(props: {
   item: DynamicIslandPromptItem;
   serverId: string;
+  progress: QuestionCardProgressStore;
   remainingCount: number;
   inlineReply?: boolean | undefined;
   actionError?: UserErrorDetails | undefined;
@@ -1310,9 +1345,6 @@ function QuestionContent(props: {
   onClose: () => void;
 }): JSX.Element {
   const { t, sourceText } = useText();
-  const [questionIndex, setQuestionIndex] = createSignal(0);
-  const [answers, setAnswers] = createSignal<Record<string, string[]>>({});
-  const [picks, setPicks] = createSignal<Record<string, string[]>>({});
   let questionPrompt: HTMLSpanElement | undefined;
   let questionStep: HTMLDivElement | undefined;
   let questionAnimations: Animation[] = [];
@@ -1322,14 +1354,21 @@ function QuestionContent(props: {
       props.serverId,
       props.item.agent.id,
       props.item.requestId,
-      props.item.questions.map((question) => question.id),
+      props.item.questions.map((question) => [question.id, question.question.slice(0, QUESTION_KEY_TEXT_LENGTH)]),
     ]),
   );
+  const [sentCard, setSentCard] = createSignal<{ requestKey: string; progress: QuestionCardProgress }>();
+  const progress = () => {
+    const sent = sentCard();
+    return sent?.requestKey === requestKey() ? sent.progress : props.progress.of(requestKey());
+  };
+  const keepProgress = (changed: Partial<QuestionCardProgress>) =>
+    props.progress.keep(requestKey(), { ...progress(), ...changed });
+  const questionIndex = () => progress().index;
+  const picks = () => progress().picks;
   createEffect(requestKey, () => {
     resetSubmission();
-    setQuestionIndex(0);
-    setAnswers({});
-    setPicks({});
+    setSentCard(undefined);
   });
   onCleanup(resetSubmission);
   const questions = () => props.item.questions;
@@ -1385,9 +1424,11 @@ function QuestionContent(props: {
     const question = currentQuestion();
     if (!question || pendingAnswer) return;
     const picked = picks()[question.id] ?? [];
-    setPicks({
-      ...picks(),
-      [question.id]: picked.includes(label) ? picked.filter((item) => item !== label) : [...picked, label],
+    keepProgress({
+      picks: {
+        ...picks(),
+        [question.id]: picked.includes(label) ? picked.filter((item) => item !== label) : [...picked, label],
+      },
     });
   }
 
@@ -1410,19 +1451,20 @@ function QuestionContent(props: {
     if (!(directAnswerAvailable() || typedAnswerAvailable()) || pendingAnswer) return false;
     const submission = Symbol();
     pendingAnswer = submission;
-    const nextAnswers = { ...answers(), [question.id]: answer };
+    const nextAnswers = { ...progress().answers, [question.id]: answer };
     if (questionIndex() < questions().length - 1) {
       props.onHaptic?.();
       animateQuestion("exit");
       if (questionAnimations.length > 0) await waitForAnimations(questionAnimations);
       if (pendingAnswer !== submission) return false;
-      setAnswers(nextAnswers);
-      setQuestionIndex((index) => index + 1);
+      keepProgress({ index: questionIndex() + 1, answers: nextAnswers });
       pendingAnswer = undefined;
       animateQuestion("enter");
       return true;
     }
     let sent = false;
+    const sentKey = requestKey();
+    const sentProgress = progress();
     try {
       sent =
         (await props.onAction({
@@ -1432,6 +1474,10 @@ function QuestionContent(props: {
           requestId: props.item.requestId,
           answers: nextAnswers,
         })) !== false;
+      if (sent) {
+        if (requestKey() === sentKey) setSentCard({ requestKey: sentKey, progress: sentProgress });
+        props.progress.forget(sentKey);
+      }
       return sent;
     } finally {
       if (!sent && pendingAnswer === submission) pendingAnswer = undefined;

@@ -1,4 +1,5 @@
 import type { AgentApproval, AgentPromptQuestion } from "@openbot/contracts/ipc";
+import type { QuestionPromptProgress } from "../../components/QuestionPromptBubble";
 import type { AgentProfile } from "../../data";
 import type { MediaApprovalControls } from "../conversation/MediaApprovalCard";
 import type { SendShortcut } from "../conversation/send-shortcut";
@@ -28,6 +29,8 @@ export type SidebarOpenApproval = Extract<SidebarOpenRequest, { kind: "approval"
 export interface OpenAnswerDraft {
   value: Record<string, string> | undefined;
   keep: (typed: Record<string, string> | undefined) => void;
+  progress: QuestionPromptProgress | undefined;
+  keepProgress: (progress: QuestionPromptProgress | undefined) => void;
 }
 
 export interface SidebarOpenRequests {

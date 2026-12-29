@@ -117,6 +117,32 @@ const QUESTION_TEXT = [
 ].join(" ");
 const QUESTION = longQuestion("request-2", ["Done", "I need help", "Skip this step"]);
 const REFUSED_QUESTION = longQuestion("refused-request", ["Done", "I need help"]);
+const THREE_QUESTIONS: Extract<DynamicIslandPresentation, { mode: "question" }> = {
+  serverId: "local",
+  mode: "question",
+  remainingCount: 0,
+  item: {
+    requestId: "request-3",
+    agent: AGENT,
+    title: "Release",
+    detail: null,
+    questions: [
+      shortQuestion("channel", "Where does the release go?", ["Stable", "Beta"]),
+      { ...shortQuestion("systems", "Which systems get it?", ["Linux", "Windows"]), multiSelect: true },
+      shortQuestion("time", "When does it start?", ["Now", "Tomorrow"]),
+    ],
+  },
+};
+const REUSED_REQUEST: DynamicIslandPresentation = {
+  ...THREE_QUESTIONS,
+  item: {
+    ...THREE_QUESTIONS.item,
+    questions: THREE_QUESTIONS.item.questions.map((question) => ({
+      ...question,
+      question: `Next: ${question.question}`,
+    })),
+  },
+};
 const WORKING: DynamicIslandPresentation = {
   serverId: "local",
   mode: "working",
@@ -134,7 +160,14 @@ const IslandInfoSchema = Schema.Struct({
 });
 type IslandInfo = typeof IslandInfoSchema.Type;
 const StatsSchema = Schema.Struct({
-  actions: Schema.Array(Schema.Struct({ type: Schema.String, text: Schema.optional(Schema.String) })),
+  actions: Schema.Array(
+    Schema.Struct({
+      type: Schema.String,
+      text: Schema.optional(Schema.String),
+      requestId: Schema.optional(Schema.Union([Schema.String, Schema.Number])),
+      answers: Schema.optional(Schema.Record(Schema.String, Schema.Array(Schema.String))),
+    }),
+  ),
   regions: Schema.Array(Schema.Struct({ at: Schema.Number, rects: Schema.Array(RectSchema) })),
   interactive: Schema.Array(
     Schema.Struct({ at: Schema.Number, interactive: Schema.Boolean, keyboard: Schema.Boolean }),
@@ -322,6 +355,52 @@ try {
   steps.push({ step: "a failed answer keeps the answers in place and the buttons in the window", detail: openChat });
 
   await leave(app, desktop);
+  await app.publish(THREE_QUESTIONS);
+  await until(async () => await app.eval("island", QUESTION_SHOWN, decodeBoolean), "the card with three questions");
+  await hoverOpen(app, desktop, island);
+  await clickOn(app, desktop, island, optionByText("Stable"), "the Stable option");
+  await untilOption(app, "Linux");
+  await clickOn(app, desktop, island, buttonByText("Later"), "the Later button");
+  await leave(app, desktop);
+  await hoverOpen(app, desktop, island);
+  screenshot(session, "08-question-after-later");
+  await untilOption(app, "Linux", "the second question after Later");
+  await clickOn(app, desktop, island, optionByText("Linux"), "the Linux option");
+  await leave(app, desktop);
+  await app.publish(QUESTION);
+  await hoverOpen(app, desktop, island);
+  await untilOption(app, "Done");
+  await leave(app, desktop);
+  await app.publish(THREE_QUESTIONS);
+  await hoverOpen(app, desktop, island);
+  await untilOption(app, "Linux");
+  assert.equal(
+    await app.eval("island", `${optionByText("Linux")}.getAttribute("aria-pressed")`, decodeString),
+    "true",
+    "a choice that was not sent stays after the pointer leaves and another agent asks",
+  );
+  await clickOn(app, desktop, island, buttonByText("Next"), "the Next button");
+  await untilOption(app, "Now");
+  await clickOn(app, desktop, island, optionByText("Now"), "the Now option");
+  const threeAnswers = await until(
+    async () => (await app.stats()).actions.find((action) => action.requestId === "request-3")?.answers,
+    "the three answers",
+  );
+  assert.deepEqual(threeAnswers, { channel: ["Stable"], systems: ["Linux"], time: ["Now"] });
+  steps.push({ step: "a card with three questions keeps its answers when the island shuts", detail: threeAnswers });
+
+  await leave(app, desktop);
+  await hoverOpen(app, desktop, island);
+  await untilOption(app, "Stable", "the first question of a card that asks again after its answers were sent");
+  await clickOn(app, desktop, island, optionByText("Stable"), "the Stable option");
+  await untilOption(app, "Linux");
+  await leave(app, desktop);
+  await app.publish(REUSED_REQUEST);
+  await hoverOpen(app, desktop, island);
+  await untilOption(app, "Stable", "the first question of a new card with an old request number");
+  steps.push({ step: "a new card with an old request number starts at its first question" });
+
+  await leave(app, desktop);
   await checkOtherWorkspace(session, desktop, island.xid, "08-workspace-2");
   steps.push({ step: "all workspaces" });
 
@@ -480,6 +559,28 @@ async function settle(app: App): Promise<void> {
   await app.eval("island", TWO_FRAMES, () => undefined);
   await until(async () => await app.eval("island", MOTION_DONE, decodeBoolean), "the end of the island motion");
   await app.eval("island", TWO_FRAMES, () => undefined);
+}
+
+async function clickOn(app: App, desktop: Desktop, island: IslandInfo, find: string, what: string): Promise<void> {
+  const point = centreOf(await screenBoxOf(app, island, find, what));
+  desktop.move(point.x, point.y);
+  await settle(app);
+  desktop.click();
+}
+
+async function untilOption(app: App, label: string, what = `the ${label} option`): Promise<void> {
+  await until(async () => await app.eval("island", `${optionByText(label)} !== undefined`, decodeBoolean), what);
+  await settle(app);
+}
+
+function shortQuestion(id: string, question: string, labels: string[]) {
+  return {
+    id,
+    header: id,
+    question,
+    isSecret: false,
+    options: labels.map((label) => ({ label, description: label })),
+  };
 }
 
 function longQuestion(requestId: string, labels: string[]): DynamicIslandPresentation {

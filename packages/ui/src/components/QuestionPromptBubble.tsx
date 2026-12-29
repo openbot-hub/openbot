@@ -62,6 +62,11 @@ export interface SentQuestionAnswers {
   accepted: () => Promise<boolean>;
 }
 
+export interface QuestionPromptProgress {
+  step: number;
+  picks: Record<string, string[]>;
+}
+
 export interface QuestionPromptBubbleProps {
   questions: AgentPromptQuestion[];
   answerLimit?: number;
@@ -90,6 +95,8 @@ export interface QuestionPromptBubbleProps {
   registerComposerAnswer?: ((answer: QuestionPromptComposerAnswer) => () => void) | undefined;
   drafts?: Record<string, string> | undefined;
   onDraftsChange?: ((drafts: Record<string, string> | undefined) => void) | undefined;
+  progress?: QuestionPromptProgress | undefined;
+  onProgressChange?: ((progress: QuestionPromptProgress | undefined) => void) | undefined;
 }
 
 const PICK_HOLD_MS = 180;
@@ -182,11 +189,17 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
   const sent = untrack(() => props.sent);
   const entered = sent && untrack(() => enteredAnswers(props.questions, sent.answers));
   const [state, setState] = createStore<PromptState>({
-    step: untrack(() => (props.resolution ? props.questions.length : sent ? props.questions.length - 1 : 0)),
+    step: untrack(() => {
+      if (props.resolution) return props.questions.length;
+      const last = Math.max(0, props.questions.length - 1);
+      return sent ? last : Math.min(props.progress?.step ?? 0, last);
+    }),
     picks: untrack(
       () =>
         entered?.picks ??
-        Object.fromEntries(Object.entries(props.initialPicks ?? {}).map(([id, values]) => [id, [...values]])),
+        Object.fromEntries(
+          Object.entries({ ...props.initialPicks, ...props.progress?.picks }).map(([id, values]) => [id, [...values]]),
+        ),
     ),
     drafts: untrack(() => ({ ...props.drafts, ...entered?.drafts })),
     holding: false,
@@ -256,6 +269,24 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
       notify(true);
       return () => notify(false);
     },
+  );
+
+  function progressToKeep(): QuestionPromptProgress | undefined {
+    if (resolved() || state.step >= total()) return undefined;
+    const firstSecret = props.questions.findIndex((question) => question.isSecret);
+    const step = firstSecret === -1 ? state.step : Math.min(state.step, firstSecret);
+    const picks = Object.fromEntries(
+      props.questions.flatMap((question) => {
+        const picked = question.isSecret ? [] : [...(state.picks[question.id] ?? [])];
+        return picked.length > 0 ? [[question.id, picked]] : [];
+      }),
+    );
+    return step > 0 || Object.keys(picks).length > 0 ? { step, picks } : undefined;
+  }
+
+  createEffect(
+    () => ({ progress: progressToKeep(), keep: props.onProgressChange }),
+    ({ progress, keep }) => keep?.(progress),
   );
 
   createEffect(
