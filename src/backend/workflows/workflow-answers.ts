@@ -247,14 +247,24 @@ export function answerProblemNames(problems: readonly WorkflowAnswerValueProblem
   return problems.map((problem) => problem.name).join(", ");
 }
 
+function envelopeProblems(body: DynamicRecord, event: ReceivedWebhookEvent): WorkflowAnswerValueProblem[] {
+  const problems: WorkflowAnswerValueProblem[] = [];
+  if (body.type !== event.eventType) problems.push({ name: "type", problem: "type" });
+  if (body.occurredAt !== undefined && body.occurredAt !== event.occurredAt)
+    problems.push({ name: "occurredAt", problem: "type" });
+  return problems;
+}
+
 export function webhookAnswerEvent(
   trigger: WorkflowNode,
   event: ReceivedWebhookEvent,
   body: DynamicRecord | null,
 ): { event: ReceivedWebhookEvent } | { problems: WorkflowAnswerValueProblem[] } {
   const fields = workflowAnswerFieldsOf(trigger);
-  if (fields.length === 0)
-    return body && !Object.hasOwn(body, "type") ? { problems: [{ name: "type", problem: "missing" }] } : { event };
+  if (fields.length === 0) {
+    const envelope = body ? envelopeProblems(body, event) : [];
+    return envelope.length > 0 ? { problems: envelope } : { event };
+  }
   const given = body ? triggerInputRecord(body) : event.data;
   const { answer, problems } = checkWorkflowAnswer(fields, given, "refuseMiscased");
   if (problems.length > 0) return { problems };

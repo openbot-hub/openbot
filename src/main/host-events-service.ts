@@ -315,13 +315,15 @@ function isEventType(value: unknown): value is string {
 function decodeWebhookBody(body: Uint8Array, workflow: boolean): DecodedWebhookBody | null {
   const value = parseJsonObject(body);
   if (!value) return null;
-  const type = workflow && value.type === undefined ? SENDER_DEFAULT_EVENT_TYPE : value.type;
-  if (!isEventType(type)) return null;
-  if (value.occurredAt !== undefined && (!isString(value.occurredAt) || Number.isNaN(Date.parse(value.occurredAt))))
-    return null;
+  const flat = workflow && !Object.hasOwn(value, "data");
+  const defaultType = flat || (workflow && value.type === undefined) ? SENDER_DEFAULT_EVENT_TYPE : null;
+  const type = isEventType(value.type) ? value.type : defaultType;
+  const occurredAt =
+    isString(value.occurredAt) && !Number.isNaN(Date.parse(value.occurredAt)) ? value.occurredAt : null;
+  if (type === null || (!flat && value.occurredAt !== undefined && occurredAt === null)) return null;
   const data = value.data ?? null;
   if (!isEventJsonValue(data)) return null;
-  return { type, occurredAt: value.occurredAt ?? null, data, record: workflow ? value : undefined };
+  return { type, occurredAt, data, record: workflow ? value : undefined };
 }
 
 const ISO_DATE_PREFIX = /^\d{4}-\d{2}-\d{2}T/u;

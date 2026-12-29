@@ -361,6 +361,49 @@ try {
     statuses.flatBad === 400 && (await runsOf(typed.summary.id)).length === 3,
     statuses,
   );
+  statuses.typedRepeat = (await deliverBody(typedRoute, typedSecret.secret, "typed-3", { order: DATA_MARKER })).status;
+  check(
+    "a known delivery is a no-op also when its body no longer fits the fields",
+    statuses.typedRepeat === 200 && (await runsOf(typed.summary.id)).length === 3,
+    statuses,
+  );
+  const typedNow = await runCauseEffect(workflows.get(typed.summary.id));
+  const envelopeNamed = await runCauseEffect(
+    workflows.saveGraph({
+      workflowId: typed.summary.id,
+      baseRevision: typedNow.revision,
+      graph: {
+        ...typedNow.graph,
+        nodes: typedNow.graph.nodes.map((node) =>
+          node.id === "trigger"
+            ? { ...node, fields: { ...node.fields, answer: "type: integer\noccurredAt: text" } }
+            : node,
+        ),
+      },
+    }),
+  );
+  assert.ok(envelopeNamed.ok);
+  const envelopeValues = { type: 7, occurredAt: "next week" };
+  statuses.flatEnvelopeNames = (await deliverBody(typedRoute, typedSecret.secret, "typed-5", envelopeValues)).status;
+  const envelopeNamedOutput = await typedOutput("typed-5");
+  check(
+    "a flat body can give fields named type and occurredAt",
+    statuses.flatEnvelopeNames === 202 &&
+      envelopeNamedOutput?.includes('"data":{"type":7,"occurredAt":"next week"}') === true,
+    { statuses, output: envelopeNamedOutput },
+  );
+  statuses.badEnvelope = (
+    await deliverBody(typedRoute, typedSecret.secret, "typed-6", { type: 7, data: envelopeValues })
+  ).status;
+  statuses.noFieldsBadType = (await deliverBody(routeId, second.secret, "no-type-2", { type: 7 })).status;
+  statuses.noFieldsBadTime = (
+    await deliverBody(routeId, second.secret, "no-type-3", { type: "order.paid", occurredAt: "next week" })
+  ).status;
+  check(
+    "a body with data, and a trigger with no fields, keep the type and occurredAt rules",
+    statuses.badEnvelope === 400 && statuses.noFieldsBadType === 400 && statuses.noFieldsBadTime === 400,
+    statuses,
+  );
   statuses.noFieldsNoType = (await deliverBody(routeId, second.secret, "no-type-1", { order: DATA_MARKER })).status;
   check(
     "a trigger with no fields still refuses a body with no type",
