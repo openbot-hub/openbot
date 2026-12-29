@@ -878,6 +878,8 @@ export class BrowserHost {
   readonly #tabOrder: string[] = [];
   readonly #materializing = new Map<string, Deferred.Deferred<BrowserHostTab, BrowserOperationError>>();
   readonly #recordingOpsPending = new Map<string, number>();
+  #visibilityGeneration = 0;
+  #activeTabGeneration = 0;
   readonly #closingTabDrains = new Map<
     string,
     { tab: BrowserHostTab; drain: Fiber.Fiber<void, BrowserOperationError> }
@@ -1134,14 +1136,7 @@ export class BrowserHost {
     this.#syncAttachedView();
     this.#emitChanged();
 
-    if (this.#activeTabId && this.#visible) {
-      const woken = yield* Effect.exit(this.#materializeDormantTab(this.#activeTabId));
-      if (Exit.isSuccess(woken)) {
-        yield* this.#wake(woken.value);
-      } else {
-        logger.warn("Unable to restore the active browser tab");
-      }
-    }
+    if (this.#activeTabId && this.#visible) yield* this.#materializeAndWakeVisibleActiveTab();
   }).bind(this);
 
   #hasTab(tabId: string): boolean {
@@ -1269,6 +1264,73 @@ export class BrowserHost {
       tab.scope,
       { startImmediately: true },
     );
+  });
+
+  #setTabFocusOnVisible(tabId: string | null, focusOnVisible: boolean): void {
+    if (!tabId) return;
+    const live = this.#tabs.get(tabId);
+    if (live) {
+      live.focusOnVisible = focusOnVisible;
+      return;
+    }
+    const dormant = this.#dormantTabs.get(tabId);
+    if (dormant) dormant.focusOnVisible = focusOnVisible;
+  }
+
+  readonly #materializeAndWakeVisibleActiveTab = Effect.fn("BrowserHost.materializeAndWakeVisibleActiveTab")(function* (
+    this: BrowserHost,
+  ): Effect.fn.Return<BrowserHostTab | null> {
+    const tried = new Set<string>();
+    while (this.#visible && this.#activeTabId) {
+      const currentId = this.#activeTabId;
+      const live = this.#tabs.get(currentId);
+      if (live) {
+        live.lastUsedAt = Date.now();
+        yield* this.#wake(live);
+        this.#syncAttachedView();
+        return live;
+      }
+      if (!this.#dormantTabs.has(currentId) || tried.has(currentId)) return null;
+      tried.add(currentId);
+      const woken = yield* Effect.exit(this.#materializeDormantTab(currentId));
+      if (Exit.isFailure(woken)) {
+        logger.warn("Unable to restore the active browser tab");
+        continue;
+      }
+      if (!this.#visible || this.#activeTabId !== currentId) return null;
+      woken.value.lastUsedAt = Date.now();
+      yield* this.#wake(woken.value);
+      this.#syncAttachedView();
+      return woken.value;
+    }
+    return null;
+  });
+
+  readonly #wakeActiveTab = Effect.fn("BrowserHost.wakeActiveTab")(function* (this: BrowserHost) {
+    if (!this.#visible || !this.#activeTabId) return;
+    const live = this.#tabs.get(this.#activeTabId);
+    if (live) {
+      yield* this.#wake(live);
+      return;
+    }
+    if (!this.#dormantTabs.has(this.#activeTabId)) return;
+    yield* Effect.forkIn(this.#materializeAndWakeVisibleActiveTab(), this.#scope, { startImmediately: true });
+  });
+
+  readonly #requireLiveTab = Effect.fn("BrowserHost.requireLiveTab")(function* (
+    this: BrowserHost,
+    tabId: string,
+    wakeDormant = false,
+  ): Effect.fn.Return<BrowserHostTab, BrowserOperationError> {
+    let tab = this.#tabs.get(tabId);
+    if (!tab && this.#dormantTabs.has(tabId)) {
+      tab = yield* this.#materializeDormantTab(tabId).pipe(
+        Effect.mapError(() => browserFailure(new Error(sourceText("error.backend.browserTabNotFound")))),
+      );
+      if (wakeDormant) yield* this.#wake(tab);
+    }
+    if (!tab || tab.closing) return yield* browserFailure(new Error(sourceText("error.backend.browserTabNotFound")));
+    return tab;
   });
 
   readonly #sleepIdleTabs = Effect.fn("BrowserHost.sleepIdleTabs")(function* (this: BrowserHost) {
@@ -2073,6 +2135,7 @@ export class BrowserHost {
           Effect.gen({ self: this }, function* () {
             const error = operationFailure.cause;
             if (this.#tabs.get(tab.id) === tab && tab.loadGeneration !== loadGeneration) return;
+            let switchedActive = false;
             if (this.#tabs.get(tab.id) === tab && (closeOnFailure || tab.contents.isDestroyed())) {
               this.#unmountView(tab.view);
               this.#tabs.delete(tab.id);
@@ -2085,19 +2148,12 @@ export class BrowserHost {
               tab.contents.close();
               if (this.#activeTabId === tab.id) {
                 this.#activeTabId = this.#tabOrder[0] ?? null;
-                if (this.#activeTabId && this.#visible) {
-                  const nextLive = this.#tabs.get(this.#activeTabId);
-                  if (nextLive) {
-                    yield* this.#wake(nextLive);
-                  } else if (this.#dormantTabs.has(this.#activeTabId)) {
-                    const woken = yield* Effect.exit(this.#materializeDormantTab(this.#activeTabId));
-                    if (Exit.isSuccess(woken)) yield* this.#wake(woken.value);
-                  }
-                }
+                switchedActive = true;
               }
               this.#syncAttachedView();
             }
             this.#emitChanged();
+            if (switchedActive) yield* this.#wakeActiveTab();
             yield* this.#persistState();
             const proxyFailure = yield* this.#loadFailure(tab, operationFailure, normalizedUrl);
             if (proxyFailure !== operationFailure) return yield* pageLoadFailure(proxyFailure);
@@ -2172,8 +2228,17 @@ export class BrowserHost {
     this: BrowserHost,
     tabId: string,
   ): Effect.fn.Return<void, BrowserOperationError> {
-    yield* this.#requireTab(tabId);
+    if (!this.#hasTab(tabId)) return yield* browserFailure(new Error(`Unknown browser tab: ${tabId}`));
+    const generation = ++this.#activeTabGeneration;
     this.#activeTabId = tabId;
+    this.#syncAttachedView();
+    this.#emitChanged();
+    const existing = this.#tabs.get(tabId);
+    const tab = existing ?? (yield* this.#materializeDormantTab(tabId));
+    if (this.#activeTabGeneration !== generation || this.#activeTabId !== tab.id) return;
+    yield* this.#wake(tab);
+    tab.lastUsedAt = Date.now();
+    this.#unthrottle(tab);
     this.#syncAttachedView();
     this.#emitChanged();
     yield* this.#persistState();
@@ -2528,7 +2593,8 @@ export class BrowserHost {
       this.#userControlTabIds.delete(tabId);
       this.#teachRecordings.delete(tabId);
       this.#completeUserControlWaiters(tabId);
-      if (this.#activeTabId === tabId) {
+      const switchedActive = this.#activeTabId === tabId;
+      if (switchedActive) {
         this.#activeTabId =
           tabIds.slice(closedIndex + 1).find((id) => this.#hasTab(id)) ??
           tabIds
@@ -2536,23 +2602,11 @@ export class BrowserHost {
             .reverse()
             .find((id) => this.#hasTab(id)) ??
           null;
-        if (this.#activeTabId) {
-          const nextLive = this.#tabs.get(this.#activeTabId);
-          const nextDormant = this.#dormantTabs.get(this.#activeTabId);
-          if (nextLive) {
-            nextLive.focusOnVisible = browserHadFocus;
-            if (this.#visible) yield* this.#wake(nextLive);
-          } else if (nextDormant) {
-            nextDormant.focusOnVisible = browserHadFocus;
-            if (this.#visible) {
-              const woken = yield* Effect.exit(this.#materializeDormantTab(nextDormant.id));
-              if (Exit.isSuccess(woken)) yield* this.#wake(woken.value);
-            }
-          }
-        }
+        this.#setTabFocusOnVisible(this.#activeTabId, browserHadFocus);
       }
       this.#syncAttachedView();
       this.#emitChanged();
+      if (switchedActive) yield* this.#wakeActiveTab();
       yield* this.#persistState();
       return;
     }
@@ -2577,7 +2631,8 @@ export class BrowserHost {
     this.#teachRecordings.delete(tabId);
     this.#completeUserControlWaiters(tabId);
 
-    if (this.#activeTabId === tabId) {
+    const switchedActive = this.#activeTabId === tabId;
+    if (switchedActive) {
       this.#activeTabId =
         (tab.openerTabId && this.#hasTab(tab.openerTabId) ? tab.openerTabId : null) ??
         tabIds.slice(closedIndex + 1).find((id) => this.#hasTab(id)) ??
@@ -2586,18 +2641,7 @@ export class BrowserHost {
           .reverse()
           .find((id) => this.#hasTab(id)) ??
         null;
-      const active = this.#activeTabId ? this.#tabs.get(this.#activeTabId) : undefined;
-      const activeDormant = this.#activeTabId ? this.#dormantTabs.get(this.#activeTabId) : undefined;
-      if (active) {
-        active.focusOnVisible = browserHadFocus;
-        if (this.#visible) yield* this.#wake(active);
-      } else if (activeDormant) {
-        activeDormant.focusOnVisible = browserHadFocus;
-        if (this.#visible) {
-          const woken = yield* Effect.exit(this.#materializeDormantTab(activeDormant.id));
-          if (Exit.isSuccess(woken)) yield* this.#wake(woken.value);
-        }
-      }
+      this.#setTabFocusOnVisible(this.#activeTabId, browserHadFocus);
     }
     this.#syncAttachedView();
     this.#emitChanged();
@@ -2633,6 +2677,7 @@ export class BrowserHost {
       { startImmediately: true, uninterruptible: true },
     );
     this.#closingTabDrains.set(tab.id, { tab, drain: destroy });
+    if (switchedActive) yield* this.#wakeActiveTab();
     const results = yield* Effect.all([Fiber.join(destroy), this.#persistState()].map(Effect.exit), {
       concurrency: "unbounded",
     });
@@ -2645,13 +2690,7 @@ export class BrowserHost {
     this: BrowserHost,
     tabId: string,
   ): Effect.fn.Return<boolean, BrowserOperationError> {
-    let tab = this.#tabs.get(tabId);
-    if (!tab && this.#dormantTabs.has(tabId)) {
-      tab = yield* this.#materializeDormantTab(tabId).pipe(
-        Effect.mapError(() => browserFailure(new Error(sourceText("error.backend.browserTabNotFound")))),
-      );
-    }
-    if (!tab) return yield* browserFailure(new Error(sourceText("error.backend.browserTabNotFound")));
+    const tab = yield* this.#requireLiveTab(tabId);
     const wasPendingRestore = tab.pendingRestore !== undefined;
     if (wasPendingRestore) yield* this.#wake(tab);
     tab.takeoverStartPage = currentPageWithoutQuery(tab);
@@ -2693,14 +2732,7 @@ export class BrowserHost {
     holder: BrowserUserControlHolder,
     pressedDuring: ReadonlyMap<string, string> | null,
   ): Effect.fn.Return<void, BrowserOperationError> {
-    let tab = this.#tabs.get(tabId);
-    if (!tab && this.#dormantTabs.has(tabId)) {
-      tab = yield* this.#materializeDormantTab(tabId).pipe(
-        Effect.mapError(() => browserFailure(new Error(sourceText("error.backend.browserTabNotFound")))),
-      );
-      yield* this.#wake(tab);
-    }
-    if (!tab || tab.closing) return yield* browserFailure(new Error(sourceText("error.backend.browserTabNotFound")));
+    const tab = yield* this.#requireLiveTab(tabId, true);
     if (tab.secret) return yield* browserFailure(new Error(sourceText("error.backend.browserUserControlBusy")));
     this.#pressHolds.delete(tabId);
     if (this.#userControlTabIds.has(tabId)) return this.#fitHeldPage();
@@ -2764,14 +2796,7 @@ export class BrowserHost {
     tabId: string,
     holder: BrowserUserControlHolder,
   ): Effect.fn.Return<void, BrowserOperationError> {
-    let tab = this.#tabs.get(tabId);
-    if (!tab && this.#dormantTabs.has(tabId)) {
-      tab = yield* this.#materializeDormantTab(tabId).pipe(
-        Effect.mapError(() => browserFailure(new Error(sourceText("error.backend.browserTabNotFound")))),
-      );
-      yield* this.#wake(tab);
-    }
-    if (!tab || tab.closing) return yield* browserFailure(new Error(sourceText("error.backend.browserTabNotFound")));
+    const tab = yield* this.#requireLiveTab(tabId, true);
     if (tab.ownerAgentId === null || tab.privateSession)
       return yield* browserFailure(new Error(sourceText("error.backend.browserTeachUnavailable")));
     const held = this.#userControlTabIds.get(tabId);
@@ -3842,36 +3867,35 @@ export class BrowserHost {
     this: BrowserHost,
     input: BrowserVisibilityInput,
   ) {
-    if (input.visible) {
-      const tried = new Set<string>();
-      while (this.#activeTabId && !this.#tabs.has(this.#activeTabId) && this.#dormantTabs.has(this.#activeTabId)) {
-        const id = this.#activeTabId;
-        if (tried.has(id)) break;
-        tried.add(id);
-        const materialized = yield* Effect.exit(this.#materializeDormantTab(id));
-        if (Exit.isFailure(materialized)) logger.warn("Unable to restore the active browser tab");
-      }
-    }
-    const active = this.#activeTabId ? this.#tabs.get(this.#activeTabId) : undefined;
-    if (active) {
-      active.lastUsedAt = Date.now();
-      if (input.visible) yield* this.#wake(active);
-    } else if (this.#activeTabId) {
-      const dormant = this.#dormantTabs.get(this.#activeTabId);
-      if (dormant) dormant.lastUsedAt = Date.now();
-    }
-    yield* browserSync(() => {
-      if (!input.visible && input.target !== undefined && input.target !== this.#target) return;
+    let focusedTab: BrowserHostTab | null = null;
+    let generation = 0;
+    const applied = yield* browserSync(() => {
+      if (!input.visible && input.target !== undefined && input.target !== this.#target) return false;
+      generation = ++this.#visibilityGeneration;
       const restoreRendererFocus = !input.visible && this.#attachedView?.webContents.isFocused();
       this.#visible = input.visible;
       if (input.bounds) this.#bounds = validateBounds(input.bounds);
       if (input.target) this.#target = input.target;
       this.#offersUserControl = input.target === "main" && input.offersUserControl === true;
+      const active = this.#activeTabId ? this.#tabs.get(this.#activeTabId) : undefined;
+      if (active) active.lastUsedAt = Date.now();
+      else if (this.#activeTabId) {
+        const dormant = this.#dormantTabs.get(this.#activeTabId);
+        if (dormant) dormant.lastUsedAt = Date.now();
+      }
       this.#syncAttachedView();
       if (restoreRendererFocus && this.#window && !this.#window.isDestroyed()) this.#window.webContents.focus();
-      const shown = this.#activeTabId ? this.#tabs.get(this.#activeTabId) : undefined;
-      if (input.visible && input.focus && shown) this.#focusTab(shown);
+      if (input.visible && input.focus && active) {
+        this.#focusTab(active);
+        focusedTab = active;
+      }
+      return true;
     });
+    if (!applied || !input.visible) return;
+    const shown = yield* this.#materializeAndWakeVisibleActiveTab();
+    if (shown && shown !== focusedTab && this.#visible && this.#visibilityGeneration === generation && input.focus) {
+      this.#focusTab(shown);
+    }
   }).bind(this);
 
   readonly snapshot = Effect.fn("BrowserHost.snapshot")(function* (
