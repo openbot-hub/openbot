@@ -444,8 +444,9 @@ A message that joins the running turn of a task has no delivery of its own, so t
 from getting lost (#11994). When the provider reports that the turn ended before the agent read the message
 (`unreadSteers`), and the task is complete, `messagesUnread` makes a new task for the message and the same agent.
 When the agent already started a follow-up turn for the message and that turn fails, for example because the
-provider process stopped, the message gets a failed task instead. The work can have started, so the host does not
-repeat it: the person selects Continue. When the task itself fails, stops or waits, no new task is made, because
+provider process stopped, each message that the turn had taken (`followUpSteers`) gets a failed task instead. The
+work can have started, so the host does not repeat it: the person selects Continue. A turn that posted a result
+before it failed makes no failed task. When the task itself fails, stops or waits, no new task is made, because
 that task already has the message. The host keeps the unread messages in memory only.
 
 Archiving stops channel work and retains its records. Restore makes the chat available for new messages again. Neither action removes agents or linked conversations. The sidebar calls archiving "Delete". On desktop and web, the row menu in Deleted channels restores a channel; it shows to the people who can delete one.

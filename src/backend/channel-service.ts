@@ -347,6 +347,7 @@ export class ChannelService {
   readonly #steeringAssignments = new Set<string>();
   readonly #lateTurns = new Map<string, string>();
   readonly #unreadMessages = new Map<string, Set<string>>();
+  readonly #stoppedFollowUps = new Map<string, readonly string[]>();
   readonly #changedTurns = new Set<string>();
   readonly #replacementQuestions = new Map<string, Set<string>>();
   readonly #deletedChannels = new Set<string>();
@@ -3764,6 +3765,10 @@ export class ChannelService {
     });
   }
 
+  followUpStopped(turnId: string, messageIds: readonly string[]): void {
+    this.#stoppedFollowUps.set(turnId, messageIds);
+  }
+
   #resendUnread(channelId: string, agentId: string, turnId: string): boolean {
     const unread = this.#unreadMessages.get(turnId);
     if (!unread) return false;
@@ -3788,16 +3793,31 @@ export class ChannelService {
     return true;
   }
 
-  #stopFollowUp(channelId: string, turnId: string, assignmentId: string): ChannelTask | undefined {
+  #stopFollowUp(channelId: string, turnId: string, assignmentId: string, messageIds: readonly string[]): ChannelTask[] {
     const assignment = this.store.assignment(channelId, assignmentId);
-    const [message] = assignment ? this.#joinedMessages(assignment, [turnId]) : [];
-    if (!assignment || !message) return undefined;
-    const task = failedTask(
-      this.newTask(channelId, message.id, message.message.text, assignment.agentId),
-      sourceText("error.agent.answerCutOff"),
+    if (!assignment || this.#postedResult(assignment, turnId)) return [];
+    const stopped = this.#joinedMessages(assignment, [...messageIds]).map((message) => ({
+      message,
+      task: failedTask(
+        this.newTask(channelId, message.id, message.message.text, assignment.agentId),
+        sourceText("error.agent.answerCutOff"),
+      ),
+    }));
+    if (!stopped.length) return [];
+    const tasks = stopped.map(({ task }) => task);
+    this.store.update(this.store.get(channelId), {
+      tasks,
+      messages: stopped.map(({ message, task }) => ({ ...message, taskId: task.id })),
+    });
+    return tasks;
+  }
+
+  #postedResult(assignment: ChannelAssignment, turnId: string): boolean {
+    const { channelId } = assignment;
+    return (
+      this.store.message(channelId, channelResultId(assignment))?.message.turnId === turnId ||
+      this.store.message(channelId, lateResultId(assignment, turnId)) !== null
     );
-    this.store.update(this.store.get(channelId), { tasks: [task], messages: [{ ...message, taskId: task.id }] });
-    return task;
   }
 
   #joinedMessages(assignment: ChannelAssignment, messageIds: string[]): ChannelMessage[] {
@@ -3806,7 +3826,8 @@ export class ChannelService {
     if (task?.state !== "completed" || task.revision !== taskRevision || this.store.get(channelId).archived) return [];
     return this.store
       .messagesById(channelId, messageIds)
-      .filter((message) => message.taskId === taskId && message.author.kind === "member");
+      .filter((message) => message.taskId === taskId && message.author.kind === "member")
+      .sort((left, right) => left.sequence - right.sequence);
   }
 
   private complete(
@@ -3821,15 +3842,15 @@ export class ChannelService {
       )).find((item) => item.turnId === turnId);
       this.#changedTurns.delete(turnId);
       this.#replacementQuestions.delete(turnId);
+      const followUps = this.#stoppedFollowUps.get(turnId) ?? [];
+      this.#stoppedFollowUps.delete(turnId);
       if (!assignment) {
         const stopped =
           status === "failed" && lateAssignmentId !== undefined
-            ? yield* channelSync(() => this.#stopFollowUp(channelId, turnId, lateAssignmentId))
-            : undefined;
-        if (stopped) {
-          this.publish(channelId);
-          this.#reportFailure(stopped);
-        }
+            ? yield* channelSync(() => this.#stopFollowUp(channelId, turnId, lateAssignmentId, followUps))
+            : [];
+        if (stopped.length) this.publish(channelId);
+        for (const task of stopped) this.#reportFailure(task);
         return yield* this.wake();
       }
       if (assignment.pendingRevision !== null && this.#steeringAssignments.has(assignment.id)) {
@@ -4191,10 +4212,7 @@ export class ChannelService {
     const tasks = yield* channelSync(() => this.store.tasks(channelId));
     const task = tasks.find((item) => item.id === assignment.taskId);
     if (!task) return null;
-    const result = yield* channelSync(() => this.store.message(channelId, channelResultId(assignment)));
-    const posted =
-      result?.message.turnId === turnId ||
-      (yield* channelSync(() => this.store.message(channelId, lateResultId(assignment, turnId)))) !== null;
+    const posted = yield* channelSync(() => this.#postedResult(assignment, turnId));
     logger.warn("A channel tool was refused in a turn after the task completed.", { channelId, agentId, tool });
     const reason = posted
       ? "Your channel task is complete, and your result is in the shared chat. End your turn now with no more text."

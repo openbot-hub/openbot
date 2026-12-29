@@ -3603,6 +3603,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 Effect.sync(() => this.#emitError("delivery_turn_association_failed", failure.cause, agentId)),
               ),
             ),
+        channelFollowUpStopped: (turnId, messageIds) => this.channels.followUpStopped(turnId, messageIds),
         channelWaitsForMember: (deliveryId) => this.channels.waitsForMember(deliveryId),
         channelResultPosted: (deliveryId) => {
           const assignment = this.channels.store.assignmentForDelivery(deliveryId);

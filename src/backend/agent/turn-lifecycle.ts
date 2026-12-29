@@ -754,6 +754,7 @@ export interface TurnHooks {
     turnId: string,
     messageIds: readonly string[],
   ): Effect.Effect<void>;
+  channelFollowUpStopped(turnId: string, messageIds: readonly string[]): void;
   channelWaitsForMember(deliveryId: string): boolean;
   requeueChannelDelivery(deliveryId: string, continueWork?: boolean, backupWait?: boolean): Effect.Effect<boolean>;
   keepChannelDelivery(
@@ -4742,6 +4743,10 @@ export class TurnLifecycle {
         this.#runningTurns.delete(turnId);
         this.#compaction.threadIdle(agentId, threadId, source);
         yield* this.#requeueUnreadSteers(agentId, threadId, turnId, getArray(turn, "unreadSteers").filter(isString));
+        const followUps = getArray(turn, "followUpSteers")
+          .filter(isString)
+          .filter((messageId) => !this.#mailbox.getDelivery(messageId));
+        if (followUps.length > 0) this.#hooks.channelFollowUpStopped(turnId, followUps);
         yield* this.#completeTurn(agentId, threadId, turnId, status, running).pipe(
           Effect.catchCause((cause) =>
             reportOriginalFailure(cause, (failure) =>
