@@ -20,6 +20,7 @@ import {
   CONVERSATION_CACHE_TOTAL_BYTES_LIMIT,
   ConversationRuntime,
 } from "../src/backend/agent/conversation-runtime";
+import { conversationMessageDigest } from "../src/backend/agent/delivery-content";
 import { moveAnnouncementsToSteps } from "../src/backend/agent/next-step-note";
 import { ProviderAccountStore } from "../src/backend/agent/provider-account-store";
 import { addReportToAnswer } from "../src/backend/agent/routine-report-check";
@@ -29,6 +30,7 @@ import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { AgentThreadStore } from "../src/backend/agent-threads/agent-thread-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import type { HostMemory, HostMemoryLevel } from "../src/backend/host-memory";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import type { ResponseDecoder } from "../src/backend/protocol";
@@ -887,6 +889,201 @@ async function testCachedSnapshotCompletedToActiveTransition(): Promise<void> {
   }
 }
 
+async function testSlotWaiterRegistersMemoryHold(): Promise<void> {
+  await withFakeEnv(async ({ dir }) => {
+    const userData = join(dir, "u-mem");
+    const home = join(dir, "home");
+    const database = new OpenBotDatabase(userData);
+    const store = new AgentStore(userData, home, database);
+    const mailbox = new MailboxStore(userData, store.sharedRoot, database);
+    const accounts = new ProviderAccountStore(join(userData, "accounts.json"), join(userData, "accounts"));
+    await runCauseEffect(store.initialize());
+    await runCauseEffect(mailbox.initialize());
+    await runCauseEffect(accounts.load());
+    const hub = new FakeProviderHub();
+    let memoryLevel: HostMemoryLevel = "ok";
+    const listeners = new Set<() => void>();
+    const fakeMemory: HostMemory = {
+      host: "computer",
+      level: () => memoryLevel,
+      recentShortage: () => memoryLevel !== "ok",
+      turnLimit: () => 1,
+      reserveTurn: () => () => {},
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    };
+    const triggerMemory = (next: HostMemoryLevel) => {
+      memoryLevel = next;
+      for (const listener of listeners) listener();
+    };
+    const service = new AgentService({
+      store,
+      mailbox,
+      browser: idleAgentBrowser,
+      providerAccounts: accounts,
+      preferredProvider: "codex",
+      offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+      credentials: { ...NO_PROVIDER_CREDENTIALS },
+      hostMemory: fakeMemory,
+      clientFactory: (provider) => new FakeProviderClient(provider, "0.160.1", hub),
+    });
+    const lowMemoryAgents: string[] = [];
+    service.on("event", (event: AgentEvent) => {
+      if (event.type === "error" && event.code === "host_memory_low" && event.agentId)
+        lowMemoryAgents.push(event.agentId);
+    });
+    try {
+      await runCauseEffect(service.initialize());
+      const blocker = await runCauseEffect(
+        store.createAgent({ name: "Blocker", description: "Holds slot", avatarSeed: "mb", avatarHue: null }),
+      );
+      await runCauseEffect(store.updateAgent({ agentId: blocker.id, provider: "codex", model: "gpt-6.3-astra" }));
+      const waiter = await runCauseEffect(
+        store.createAgent({ name: "Waiter", description: "Slot waiter", avatarSeed: "mw", avatarHue: null }),
+      );
+      await runCauseEffect(store.updateAgent({ agentId: waiter.id, provider: "codex", model: "gpt-6.3-astra" }));
+
+      await runCauseEffect(service.sendMessage({ agentId: blocker.id, text: "HOLD-SINGLE-SLOT" }));
+      await waitFor("blocker starts first turn", () => hub.startedByPrompt.length === 1, 10_000);
+
+      await runCauseEffect(service.sendMessage({ agentId: waiter.id, text: "WAIT-ON-SLOT" }));
+      await new Promise((done) => setTimeout(done, 50));
+      assert.equal(hub.startedByPrompt.length, 1, "waiter waits on the single slot");
+
+      triggerMemory("low");
+      await waitFor("slot waiter emits host_memory_low", () => lowMemoryAgents.includes(waiter.id), 5_000);
+
+      const blockerTurn = hub.startedByPrompt[0];
+      assert.ok(blockerTurn);
+      hub.complete(blockerTurn, "Blocker done");
+      await new Promise((done) => setTimeout(done, 50));
+      assert.equal(hub.startedByPrompt.length, 1, "waiter stays held while memory is low");
+
+      triggerMemory("ok");
+      await waitFor(
+        "waiter wakes via MemoryHold scheduleAll when memory recovers",
+        () => hub.startedByPrompt.some((turn) => turn.prompt.includes("WAIT-ON-SLOT")),
+        10_000,
+      );
+      const waiterTurn = hub.startedByPrompt.find((turn) => turn.prompt.includes("WAIT-ON-SLOT"));
+      assert.ok(waiterTurn);
+      hub.complete(waiterTurn, "Waiter done");
+    } finally {
+      await runCauseEffect(service.stop()).catch(() => undefined);
+      database.close();
+    }
+  });
+}
+
+async function testLateItemCompletedCopyOnWriteDigest(): Promise<void> {
+  await withFakeEnv(async ({ dir }) => {
+    const userData = join(dir, "u-late");
+    const home = join(dir, "home");
+    const database = new OpenBotDatabase(userData);
+    const store = new AgentStore(userData, home, database);
+    const mailbox = new MailboxStore(userData, store.sharedRoot, database);
+    const accounts = new ProviderAccountStore(join(userData, "accounts.json"), join(userData, "accounts"));
+    await runCauseEffect(store.initialize());
+    await runCauseEffect(mailbox.initialize());
+    await runCauseEffect(accounts.load());
+    const hub = new FakeProviderHub();
+    const service = new AgentService({
+      store,
+      mailbox,
+      browser: idleAgentBrowser,
+      providerAccounts: accounts,
+      preferredProvider: "codex",
+      offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+      credentials: { ...NO_PROVIDER_CREDENTIALS },
+      clientFactory: (provider) => new FakeProviderClient(provider, "0.160.1", hub),
+    });
+    const publishedSnapshots: ConversationSnapshot[] = [];
+    service.on("event", (event: AgentEvent) => {
+      if (event.type === "conversation") publishedSnapshots.push(event.snapshot);
+    });
+    try {
+      await runCauseEffect(service.initialize());
+      const agent = await runCauseEffect(
+        store.createAgent({ name: "Late Item", description: "Late item/completed", avatarSeed: "li", avatarHue: null }),
+      );
+      await runCauseEffect(store.updateAgent({ agentId: agent.id, provider: "codex", model: "gpt-6.3-astra" }));
+      await runCauseEffect(service.sendMessage({ agentId: agent.id, text: "Say initial answer" }));
+      await waitFor("turn started", () => hub.startedByPrompt.length === 1, 10_000);
+      const turn = hub.startedByPrompt[0];
+      assert.ok(turn);
+      hub.complete(turn, "Initial answer");
+      const itemId = `item-${turn.turnId}`;
+      await waitFor(
+        "completed snapshot published",
+        () =>
+          publishedSnapshots.some(
+            (snapshot) =>
+              snapshot.agentId === agent.id &&
+              snapshot.activeTurnId === null &&
+              snapshot.messages.some(
+                (message) =>
+                  message.id === itemId && message.status === "completed" && message.text === "Initial answer",
+              ),
+          ),
+        10_000,
+      );
+      const completedSnapshot = publishedSnapshots.findLast(
+        (snapshot) =>
+          snapshot.agentId === agent.id &&
+          snapshot.activeTurnId === null &&
+          snapshot.messages.some((message) => message.id === itemId && message.status === "completed"),
+      );
+      assert.ok(completedSnapshot);
+      const beforeMessage = completedSnapshot.messages.find((message) => message.id === itemId);
+      assert.ok(beforeMessage);
+      const beforeDigest = conversationMessageDigest(beforeMessage).hash;
+
+      turn.client.emit("notification", {
+        method: "item/completed",
+        params: {
+          threadId: turn.threadId,
+          turnId: turn.turnId,
+          item: { type: "agentMessage", id: itemId, text: "Corrected late answer", phase: "final_answer" },
+        },
+      });
+      await waitFor(
+        "corrected late item published",
+        () =>
+          publishedSnapshots.some(
+            (snapshot) =>
+              snapshot.agentId === agent.id &&
+              snapshot.messages.some((message) => message.id === itemId && message.text === "Corrected late answer"),
+          ),
+        10_000,
+      );
+      assert.equal(
+        beforeMessage.text,
+        "Initial answer",
+        "late item/completed did not mutate previously published completed message in place",
+      );
+      const afterSnapshot = publishedSnapshots.findLast(
+        (snapshot) =>
+          snapshot.agentId === agent.id &&
+          snapshot.messages.some((message) => message.id === itemId && message.text === "Corrected late answer"),
+      );
+      assert.ok(afterSnapshot);
+      const afterMessage = afterSnapshot.messages.find((message) => message.id === itemId);
+      assert.ok(afterMessage);
+      assert.notEqual(afterMessage, beforeMessage, "late item/completed replaced message with a new object");
+      assert.notEqual(
+        conversationMessageDigest(afterMessage).hash,
+        beforeDigest,
+        "message digest changed for late item/completed update",
+      );
+    } finally {
+      await runCauseEffect(service.stop()).catch(() => undefined);
+      database.close();
+    }
+  });
+}
+
 const report: { passed: boolean; steps: E2eStep[] } = { passed: false, steps: [] };
 const step = makeStep(report.steps);
 
@@ -895,6 +1092,8 @@ try {
   await step("cow-completed-message-mutations", testCowCompletedMessageMutations);
   await step("drain-slot-waiter-provider-hold", testProviderHoldWaiterStarvation);
   await step("drain-slot-waiter-one-turn-multilane", testOneTurnMultiLaneWaiterStarvation);
+  await step("drain-slot-waiter-memory-hold", testSlotWaiterRegistersMemoryHold);
+  await step("late-item-completed-cow-digest", testLateItemCompletedCopyOnWriteDigest);
   await step("cached-snapshot-completed-to-active", testCachedSnapshotCompletedToActiveTransition);
   report.passed = true;
 } finally {

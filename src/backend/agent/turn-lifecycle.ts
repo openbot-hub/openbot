@@ -8731,13 +8731,17 @@ export class TurnLifecycle {
     }
     if (item.type !== "agentMessage" || !isString(item.id)) return;
     const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
-    let message =
-      this.#heldQuietAnswers.get(turnId)?.get(item.id)?.message ??
-      snapshot.messages.find((candidate) => candidate.id === item.id);
+    const heldEntry = this.#heldQuietAnswers.get(turnId)?.get(item.id);
+    const index = heldEntry ? -1 : snapshot.messages.findIndex((candidate) => candidate.id === item.id);
+    let message = heldEntry?.message ?? (index === -1 ? undefined : snapshot.messages[index]);
     const fresh = message === undefined;
     if (!message) {
       message = newAssistantMessage(item.id, turnId);
       snapshot.messages.push(message);
+    } else {
+      message = { ...message };
+      if (heldEntry) heldEntry.message = message;
+      else if (index !== -1) snapshot.messages[index] = message;
     }
     if (isString(item.text)) message.text = this.#replyMask.complete(item.id, item.text);
     if (isString(item.phase)) message.itemType = item.phase;

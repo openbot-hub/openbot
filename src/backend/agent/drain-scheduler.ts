@@ -1081,7 +1081,18 @@ export class DrainScheduler {
   }
 
   retrySlotWaiters(): void {
-    if (this.#wakingSlotWaiters || this.#slotWaiters.size === 0 || !this.#memory.mayDrain()) return;
+    if (this.#wakingSlotWaiters || this.#slotWaiters.size === 0) return;
+    if (!this.#memory.mayDrain()) {
+      this.#wakingSlotWaiters = true;
+      try {
+        const waiters = [...this.#slotWaiters];
+        this.#slotWaiters.clear();
+        for (const key of waiters) this.#scheduleLane(laneOf(key));
+      } finally {
+        this.#wakingSlotWaiters = false;
+      }
+      return;
+    }
     this.#slots.round(() => {
       const free = this.#slots.freeSlots();
       if (free === 0) return;
