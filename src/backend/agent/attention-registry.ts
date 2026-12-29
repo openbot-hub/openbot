@@ -139,6 +139,7 @@ import {
   apiKeyPromptResult,
   apiKeyWaitingResult,
   approvalPermissions,
+  browserTakeoverBlocksTools,
   browserTakeoverError,
   browserTakeoverExpiredResult,
   browserTakeoverLateNotes,
@@ -152,6 +153,7 @@ import {
   closedQuestionTitle,
   codexAppReconnectText,
   codexAppSignInKey,
+  codexAsksItself,
   commandText,
   confirmedActionPromptResult,
   DENIAL_NOTE_ID_PREFIX,
@@ -236,6 +238,7 @@ interface PendingPrompt {
   sendTried?: boolean;
   autoAnswer?: { state: UiBlockAutoAnswer; timer: ReturnType<typeof setTimeout> };
   detach?: { target: LateAnswerTarget; timer?: ReturnType<typeof setTimeout> };
+  expiry?: ReturnType<typeof setTimeout>;
   detached?: LateAnswerTarget;
   detachedAt?: number;
   heldForOwner?: true;
@@ -1692,6 +1695,7 @@ export class AttentionRegistry {
       this.#prompts.delete(input.requestId);
       clearTimeout(pending.autoAnswer?.timer);
       clearTimeout(pending.detach?.timer);
+      clearTimeout(pending.expiry);
       if (!responder?.teammate && !responder?.automatic) {
         this.#routineQuestionsSince.delete(closedQuestionKey(pending.agentId, pending.publicThreadId));
         this.#personAnsweredPrompt?.(input.requestId, answers);
@@ -2028,10 +2032,11 @@ export class AttentionRegistry {
     }
   }
 
-  browserTakeoverBlocks(agentId: string, threadId: string, tabId: string | undefined): boolean {
-    return [...this.#takeovers.values()].some(
+  browserTakeoverBlock(agentId: string, threadId: string, tabId: string | undefined): string | undefined {
+    const blocking = [...this.#takeovers.values()].find(
       ({ request }) => request.agentId === agentId && (request.tabId === tabId || request.threadId === threadId),
     );
+    return blocking && browserTakeoverBlocksTools(blocking.request.reason);
   }
 
   readonly respondToBrowserTakeover = Effect.fn("AttentionRegistry.respondToBrowserTakeover")(
@@ -3755,7 +3760,7 @@ export class AttentionRegistry {
 
     const messageId = this.#persistQuestionPrompt(agentId, publicThreadId, turnId, request.id, questions);
     this.#expireDetachedInChat(agentId, publicThreadId, turnId);
-    this.#publishPrompt({
+    const pending: PendingPrompt = {
       client,
       id: request.id,
       responseKind: "mcp-elicitation",
@@ -3765,7 +3770,10 @@ export class AttentionRegistry {
       turnId,
       messageId,
       questions,
-    });
+    };
+    if (!questions.some((question) => question.isSecret) && !codexAsksItself(params))
+      pending.expiry = setTimeout(() => this.#expireUnanswered(request.id, pending), this.#userAnswerLimitMs);
+    this.#publishPrompt(pending);
   }
 
   clearForTurn(threadId: string, turnId: string, completed: boolean): void {
@@ -4169,6 +4177,13 @@ export class AttentionRegistry {
     );
   }
 
+  #expireUnanswered(requestId: RequestId, pending: PendingPrompt): void {
+    if (this.#prompts.get(requestId) !== pending || pending.saving || pending.detached) return;
+    this.#routines.markRunningForTurn(pending.turnId);
+    this.#expirePrompt(requestId, pending);
+    this.#emitRuntimeSnapshot();
+  }
+
   #expirePrompt(requestId: RequestId, pending: PendingPrompt, persist = true): void {
     this.#closePrompt(
       requestId,
@@ -4193,6 +4208,7 @@ export class AttentionRegistry {
     this.#prompts.delete(requestId);
     clearTimeout(pending.autoAnswer?.timer);
     clearTimeout(pending.detach?.timer);
+    clearTimeout(pending.expiry);
     this.#emitInputResolved("prompt", requestId, pending.agentId);
     if (pending.client.running && !pending.detached) {
       try {

@@ -61,6 +61,8 @@ export interface StudioProjectPort {
   gameWindow?: GameWindowPort;
   engine?: StudioEnginePort | undefined;
   saveApp?: ((id: string) => Promise<SaveGameAppResult>) | undefined;
+  exportWeb?: ((id: string) => Promise<SaveGameAppResult>) | undefined;
+  openExport?: ((id: string) => Promise<void>) | undefined;
   build?: ((id: string) => Promise<void>) | undefined;
   limit(id: string): StudioLimit | undefined;
   share(input: StudioShareInput): Promise<StudioShareResult>;

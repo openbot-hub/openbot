@@ -441,6 +441,8 @@ export const messages = {
   "routine.webhook.relayOffline": "المضيف غير متصل. تفشل الطلبات إلى نقطة النهاية هذه حتى يتصل.",
   "routine.webhook.hostRemoved":
     "أُزيل OpenBot هذا من حسابك، لذا توقفت نقطة النهاية هذه عن العمل. أعد توصيله للحصول على نقطة نهاية جديدة، ثم أعطها للمرسِل.",
+  "routine.webhook.secretUnreadable":
+    "لا يستطيع OpenBot قراءة سر التوقيع لهذه المهمة الدورية، لذا يرفض كل طلب. أعد إنشاء السر، ثم أعطِ السر الجديد للمرسِل.",
   "routine.webhook.connectAgain": "إعادة التوصيل",
   "routine.webhook.connectAgainFailed": "تعذّرت إعادة توصيل OpenBot هذا. حاول مرة أخرى.",
   "routine.webhook.events": "الأحداث",
@@ -528,6 +530,7 @@ export const messages = {
   "routine.settings.limitPolicy.wait": "الانتظار والتشغيل بعد إعادة التعيين",
   "routine.settings.limitPolicy.skip": "تخطي هذا التشغيل",
   "routine.settings.missedPolicy": "إذا كان OpenBot مغلقًا في الوقت المجدول",
+  "routine.settings.missedPolicyBusy": "إذا كان OpenBot مغلقًا أو مشغولًا في الوقت المجدول",
   "routine.settings.missedPolicy.skip": "تخطي هذا التشغيل",
   "routine.settings.missedPolicy.runOnce": "التشغيل مرة واحدة عند فتح OpenBot",
   "routine.settings.runInThread": "التشغيل في سلسلة منفصلة",

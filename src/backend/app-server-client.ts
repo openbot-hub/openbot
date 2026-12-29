@@ -22,6 +22,7 @@ import {
   RequestTimeoutError,
   type ThreadMcpTools,
 } from "./agent-client";
+import { withLowMemoryExit } from "./agent-process-scope";
 import { cliSpawnTarget, codexReportsThreadMcpTools } from "./cli";
 import { CodexCommandWaits } from "./codex-command-waits";
 import { listedFixedEffort, noteListedEffort, sentEffort, withoutEffort } from "./codex-fixed-efforts";
@@ -279,6 +280,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   readonly #pending = new Map<RequestId, PendingRequest>();
   readonly #toolRequests = new Map<RequestId, { threadId: string; turnId: string; controller: AbortController }>();
   readonly #serverRequestIds = new Map<string, RequestId>();
+  readonly #elicitations = new Map<RequestId, AbortController>();
   readonly #interruptedTurns = new Set<string>();
   readonly #openTurns = new Set<string>();
   readonly #liveTurns = new Set<string>();
@@ -375,6 +377,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     this.#chatgptSignIn = false;
     this.#decoder = new JsonLineDecoder();
     this.#serverRequestIds.clear();
+    this.#elicitations.clear();
     const target = cliSpawnTarget(this.#executable, [
       "app-server",
       ...this.#configOverrides.flatMap((override) => ["-c", override]),
@@ -426,10 +429,8 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         const crash = signal && CRASH_SIGNALS.has(signal) ? (processCrash?.record ?? null) : null;
         const detail = signal ? crash : output;
         const unshownOutput = detail === null ? output : null;
-        this.#fail(
-          new AgentProcessExitError(`Codex App Server exited with ${ending}.`, detail, { unshownOutput }),
-          child,
-        );
+        const exit = new AgentProcessExitError(`Codex App Server exited with ${ending}.`, detail, { unshownOutput });
+        this.#fail(withLowMemoryExit(child, exit), child);
       };
       if (child.stderr.readableEnded) return fail();
       const wait = setTimeout(fail, STDERR_END_WAIT_MS);
@@ -647,6 +648,8 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   ): Effect.fn.Return<ThreadMcpTools> {
     if (!this.running) return "pending";
     if (this.cliVersion !== undefined && !codexReportsThreadMcpTools(this.cliVersion)) return "unreadable";
+    if (this.#mcpStartups.get(threadId)?.get(serverKey) === "starting")
+      return this.#failedMcpServers.get(threadId)?.has(serverKey) ? "retrying" : "starting";
     const listed = yield* Effect.result(
       this.#send(
         "mcpServerStatus/list",
@@ -664,8 +667,12 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     }
     const server = listed.success.data.find((row) => row.name === serverKey);
     if (!server) return [];
-    if (server.toolsError || (server.runtimeStatus && server.runtimeStatus !== "connected")) return "pending";
-    return Object.values(server.tools).map((tool) => tool.name);
+    if (server.runtimeStatus === "disabled") return "off";
+    if (server.runtimeStatus === "starting" || server.runtimeStatus === "notStarted") return "starting";
+    const tools = Object.values(server.tools).map((tool) => tool.name);
+    const connected = !server.toolsError && (!server.runtimeStatus || server.runtimeStatus === "connected");
+    if (connected) return tools;
+    return tools.length > 0 ? "pending" : "failed";
   }).bind(this);
 
   #observeMcpStartupStatus(method: string, params: unknown): void {
@@ -903,6 +910,10 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
 
   backgroundWorkThreads(): string[] {
     return [...new Set(Array.from(this.#linuxSandboxCommands.values(), (running) => running.threadId))];
+  }
+
+  unfinishedWorkThreads(): string[] {
+    return this.backgroundWorkThreads();
   }
 
   #endLateCommands(threadId: string, commands: ReadonlyMap<string, string | null>): void {
@@ -1627,7 +1638,12 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       return { ...params, turnId: continuation.activeId };
     if (!Array.isArray(params.input)) return params;
     if (method === "turn/steer") {
-      const { steerDuringCommand: _steerDuringCommand, hostNote: _hostNote, ...steer } = params;
+      const {
+        steerDuringCommand: _steerDuringCommand,
+        hostNote: _hostNote,
+        userLanguageSample: _languageSample,
+        ...steer
+      } = params;
       return {
         ...steer,
         ...(continuation && params.expectedTurnId === continuation.turnId
@@ -1849,6 +1865,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
 
   #takeServerRequestId(id: RequestId): RequestId | undefined {
     this.#toolRequests.delete(id);
+    this.#elicitations.delete(id);
     if (!isString(id)) return undefined;
     const host = this.#hostRequests.get(id);
     this.#hostRequests.delete(id);
@@ -1856,6 +1873,15 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     const codexId = this.#serverRequestIds.get(id);
     this.#serverRequestIds.delete(id);
     return codexId;
+  }
+
+  #releaseResolvedElicitation(params: unknown): void {
+    if (!isRecord(params) || (!isString(params.requestId) && !isNumber(params.requestId))) return;
+    for (const [id, controller] of this.#elicitations) {
+      if (!isString(id) || this.#serverRequestIds.get(id) !== params.requestId) continue;
+      this.#takeServerRequestId(id);
+      controller.abort();
+    }
   }
 
   #write(message: unknown): void {
@@ -1935,6 +1961,10 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
             this.#toolRequests.delete(id);
             controller.abort();
           }
+        } else if (message.method === "mcpServer/elicitation/request") {
+          const controller = new AbortController();
+          this.#elicitations.set(id, controller);
+          signal = controller.signal;
         }
         this.emit("request", {
           ...(signal ? { signal } : {}),
@@ -1956,6 +1986,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         if (turnKey !== null && message.method === "turn/completed") this.#endStopWatch(turnKey);
         this.#observeTurnClock(message.method, message.params, turnKey);
         this.#observeSubagents(message.method, message.params);
+        if (message.method === "serverRequest/resolved") this.#releaseResolvedElicitation(message.params);
         if (
           message.method === "turn/completed" &&
           isRecord(message.params) &&

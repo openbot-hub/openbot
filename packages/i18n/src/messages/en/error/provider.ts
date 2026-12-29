@@ -35,6 +35,10 @@ export const messages = defineMessages("error.provider", {
     "{provider} did not load OpenBot's tools in this chat, so the agent cannot reach its teammates, use the browser or attach files here. Start a new chat to load them again.",
   "error.provider.acpRefusesOpenBotTools":
     "{provider} does not accept OpenBot's tools, so this agent works without them. It cannot reach its teammates, use the browser, attach files or use your MCP servers.",
+  "error.provider.acpToolsUnreached":
+    "{provider} did not connect to OpenBot's tools, so this agent cannot reach its teammates, use the browser or attach files. Make sure that the agent can use MCP servers over HTTP, then start a new chat.",
+  "error.provider.acpToolsUnreachedWsl":
+    "{provider} runs in WSL and cannot reach OpenBot's tools, so this agent cannot reach its teammates, use the browser or attach files. Open WSL Settings, set Networking mode to Mirrored, restart the computer, then start a new chat.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} could not start the MCP server {name}, so the reply stopped. This server is in your own {provider} settings, not in OpenBot. Remove the server there or repair it, then start a new chat.",
   "error.provider.endpointsReadOnly":
@@ -277,6 +281,8 @@ export const messages = defineMessages("error.provider", {
     'The model provider "{provider}" refused the request. OpenCode has a key for this provider, so the cause can be your network: some providers block VPNs, proxies or some countries. Turn off the VPN or use a different network, then try again. If the error continues, the key can be incorrect: run `opencode auth login` in a terminal and enter the key again.',
   "error.provider.opencodeProviderKeyRefused":
     'The model provider "{provider}" refused the API key that OpenCode has for it. Run `opencode auth login` in a terminal and enter the correct key for this provider. Then try again.',
+  "error.provider.opencodeProviderRefusedReason":
+    'The model provider "{provider}" refused the request. Check your plan, balance and API key there, or choose another model. Reason:\n{detail}',
   "error.provider.opencodeFreeModelRefused":
     "OpenCode refused this free model. Some free models are not available in every country. Choose a different model with the Free label, or paste an OpenCode Go key in the OpenCode settings and choose an OpenCode Go model.",
   "error.provider.customEndpointKeyRefused":
@@ -415,6 +421,8 @@ export const messages = defineMessages("error.provider", {
     "Windows security settings, such as Smart App Control, stopped this provider from starting. Use a different provider.",
   "error.provider.windowsBlockedStart":
     "Windows or a security program on the computer that runs OpenBot may have stopped {provider} from starting, for example Smart App Control or an antivirus program. Try again. If it fails again, use a different provider.",
+  "error.provider.processLimitStart":
+    "{provider} could not start, because the computer or server that runs OpenBot cannot start more processes now. Wait until other agents finish, then try again. If it continues, restart OpenBot, or raise the process limit of that computer or server.",
   "error.provider.windowsBlockedUpdate":
     "Windows or a security program on this computer, such as Smart App Control or an antivirus program, blocked a file of the new {provider} version. OpenBot keeps using the current version.",
   "error.provider.opencodeDatabaseNewer":
@@ -492,6 +500,8 @@ export const messages = defineMessages("error.provider", {
     "Gemini refused this request and did not give the cause. OpenBot started a new Gemini session with the chat history. Try again. If the error continues, choose another model.",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini could not read the saved history of this chat. OpenBot started a new Gemini session with the chat history. Send your message again.",
+  "error.provider.antigravityStoppedInNewSession":
+    "Gemini stopped before it answered, also in a new Gemini session. A program that Gemini starts on the computer that runs this agent can cause this. Choose another model or provider, then send your message again.",
   "error.provider.acpTurnStuck":
     "{provider} did not end its earlier turn, so it did not accept this message. OpenBot started a new {provider} session with the chat history. Send your message again.",
   "error.provider.antigravityLicenseRefused":
@@ -506,6 +516,8 @@ export const messages = defineMessages("error.provider", {
     "Grok cannot connect to its service. Check your internet connection, then send the message again.",
   "error.provider.grokRefused":
     "The Grok model refused this request. Change the request, or select a different model for this agent, then try again.\n{detail}",
+  "error.provider.kiroNeedsV3Engine":
+    '{provider} cannot use the tools of this agent on its older engine. Edit this custom ACP agent, add "--agent-engine=v3" at the end of Arguments, and send the message again. This needs Kiro CLI 2.36 or later.',
   "error.provider.antigravityRemoteWindowsSignIn":
     "On a Windows host, Gemini opens the Google page on the host itself. Connect Gemini on the host computer.",
   "error.provider.cursorArchivePath": "The Cursor archive has an unexpected file.",
@@ -728,6 +740,8 @@ export const messages = defineMessages("error.provider", {
     "Gemini refused the saved API key. Replace or remove the key in Settings, then connect again.",
   "error.provider.geminiKeyRateLimited":
     "Gemini refused the request because your saved Gemini API key reached a rate limit or its quota. The key is used instead of your Google plan. Wait a few minutes or choose another model, then try again. To use your Google plan, remove the key in Settings.\n{detail}",
+  "error.provider.geminiKeyCreditsDepleted":
+    "Your saved Gemini API key has no credits left. The key is used instead of your Google plan. Add credits to the key in AI Studio, or remove the key in Settings to use your Google plan.\n{detail}",
   "error.provider.geminiKeyQuotaZero":
     "Your saved Gemini API key has no quota for this model. The key is used instead of your Google plan. Choose another model, or remove the key in Settings to use your Google plan.\n{detail}",
   "error.provider.geminiAccountSettingsUnreadable":

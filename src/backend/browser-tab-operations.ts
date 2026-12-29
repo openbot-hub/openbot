@@ -10,6 +10,7 @@ import {
   describeChallenge,
   httpSignInChallenge,
   insecureHttpSignInChallenge,
+  PICTURE_VENDOR,
   TURNSTILE_SELF_PASS_MS,
 } from "./browser-challenge";
 import { BrowserInputHold, type BrowserOperationError, browserFailure, browserSync } from "./browser-effects";
@@ -261,7 +262,10 @@ export const readTabSnapshot = Effect.fn("BrowserTab.readTabSnapshot")(function*
   const clickOffer = tab.challengeClick?.document === tab.documents ? tab.challengeClick : undefined;
   if (clickOffer && !clickOffer.waited) {
     clickOffer.waited = true;
-    yield* waitWhile((challenge) => challenge.kind !== "block" && !challenge.puzzle, CHALLENGE_CLICK_WAIT_MS);
+    yield* waitWhile(
+      (challenge) => challenge.kind !== "block" && !challenge.puzzle && challenge.vendor !== PICTURE_VENDOR,
+      CHALLENGE_CLICK_WAIT_MS,
+    );
   }
   if (!clickOffer && current.result.challenge?.vendor === "turnstile" && current.result.challenge.checkbox)
     yield* waitWhile((challenge) => challenge.vendor === "turnstile" && !challenge.puzzle, TURNSTILE_SELF_PASS_MS);
@@ -278,7 +282,7 @@ export const readTabSnapshot = Effect.fn("BrowserTab.readTabSnapshot")(function*
           ? priorWaitMs
           : 0;
     const checking = CHALLENGE_WAIT_MS - sharedWaitMs > CHALLENGE_POLL_MS;
-    const detected = result.challenge;
+    const detected = result.challenge?.answered ? null : result.challenge;
     const origin = URL.canParse(result.snapshot.url) ? new URL(result.snapshot.url).origin : "";
     if (detected) tab.checkOrigin = origin;
     else delete tab.checkOrigin;
@@ -301,8 +305,10 @@ export const readTabSnapshot = Effect.fn("BrowserTab.readTabSnapshot")(function*
       clickOnce,
       afterTakeover,
     );
-    if (!detected) tab.triedCheckOrigin = undefined;
+    if (!result.challenge) tab.triedCheckOrigin = undefined;
+    else if (result.challenge.answered) tab.triedCheckOrigin = origin;
     tab.untriedCheckOrigin = challenge?.status === "needs-user" && tab.triedCheckOrigin !== origin ? origin : undefined;
+    tab.untriedPicture = detected?.vendor === PICTURE_VENDOR;
     if (challenge) result.snapshot.challenge = challenge;
     else if (tab.httpSignIn || tab.insecureHttpSignIn) {
       result.snapshot.challenge = tab.httpSignIn ? httpSignInChallenge() : insecureHttpSignInChallenge();

@@ -344,6 +344,8 @@ export const messages = {
   "routine.webhook.relayOffline": "המארח לא מחובר. בקשות לנקודת הקצה הזו ייכשלו עד שיתחבר.",
   "routine.webhook.hostRemoved":
     "ה-OpenBot הזה הוסר מהחשבון שלך, ולכן נקודת הקצה הזו הפסיקה לעבוד. יש לחבר אותו שוב כדי לקבל נקודת קצה חדשה ולמסור אותה לשולח.",
+  "routine.webhook.secretUnreadable":
+    "OpenBot לא יכול לקרוא את סוד החתימה של השגרה הזו, ולכן הוא דוחה כל בקשה. יש ליצור את הסוד מחדש ולמסור את הסוד החדש לשולח.",
   "routine.webhook.connectAgain": "חיבור מחדש",
   "routine.webhook.connectAgainFailed": "לא ניתן לחבר שוב את ה-OpenBot הזה. יש לנסות שוב.",
   "routine.webhook.events": "אירועים",
@@ -421,6 +423,7 @@ export const messages = {
   "routine.settings.limitPolicy.wait": "להמתין ולהריץ אחרי האיפוס",
   "routine.settings.limitPolicy.skip": "לדלג על הריצה הזו",
   "routine.settings.missedPolicy": "אם OpenBot היה סגור בזמן המתוזמן",
+  "routine.settings.missedPolicyBusy": "אם OpenBot היה סגור או עסוק בזמן המתוזמן",
   "routine.settings.missedPolicy.skip": "לדלג על הריצה הזו",
   "routine.settings.missedPolicy.runOnce": "להריץ פעם אחת כש-OpenBot נפתח",
   "routine.settings.runInThread": "הרצה בשרשור נפרד",

@@ -91,6 +91,7 @@ class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
   authMethod = "chatgpt";
   managed = false;
   speechGate: Deferred.Deferred<"say" | "refuse"> | null = null;
+  keepsTalking = false;
   startError: string | null = null;
 
   start() {
@@ -140,6 +141,7 @@ class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
         if (label === "OpenBot note") this.notes.push(text);
         this.spoken.push(text);
         this.emit("speech", text);
+        if (!this.keepsTalking) this.voiceStops();
       }
       if (method === "turn/interrupt") {
         const turnId = getString(params, "turnId");
@@ -174,6 +176,10 @@ class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
       method: final ? "thread/realtime/transcript/done" : "thread/realtime/transcript/delta",
       params: { threadId: THREAD, role: "assistant", ...(final ? { text } : { delta: text }) },
     });
+  }
+
+  voiceStops() {
+    this.voiceSays("");
   }
 
   handoff(id: string, request: string, threadId = THREAD) {
@@ -247,7 +253,9 @@ const voice = new LiveVoice({
   reply: () => answer,
   turn: (id) => (queuedIds.has(id) ? null : deliveryTurn),
   questions: (agentId, turnId, requestId) =>
-    agentId === agent.id && turnId === "agent-turn" ? (pendingCards.get(requestId) ?? null) : null,
+    agentId === agent.id && ["agent-turn", "card-behind"].includes(turnId)
+      ? (pendingCards.get(requestId) ?? null)
+      : null,
   queued: (id) => queuedIds.has(id),
   queueNoticeDelay: Effect.suspend(() => {
     const delay = Deferred.makeUnsafe<void>();
@@ -886,6 +894,59 @@ try {
     ["I am checking the ferry.", "The ferry leaves at noon."],
   );
   assert.equal(server.answers.at(-2), "The ferry leaves at noon.");
+
+  from = server.spoken.length;
+  await request("behind", "Check this computer.");
+  server.keepsTalking = true;
+  await server.speechAfter(() => update("behind", "I am checking the disk."));
+  server.voiceSays("I am checking", false);
+  update("behind", "The disk is fine.", 1);
+  update("behind", "The memory is fine.", 2);
+  update("behind", "```\nfree -h\n```", 9);
+  await setImmediate();
+  assert.equal(server.spoken.length, from + 1, "An update waits until the voice is quiet.");
+  assert.equal(await server.speechAfter(() => server.voiceStops()), "The memory is fine.");
+  update("behind", "The processor is fine.", 3);
+  assert.deepEqual(
+    await spokenAfter("voice behind the agent", from, () => finish("behind", "This computer is fine.")),
+    ["I am checking the disk.", "The memory is fine.", "This computer is fine."],
+    "The voice skips the updates that a newer update or the answer replaces.",
+  );
+  server.voiceStops();
+
+  from = server.spoken.length;
+  await request("promoted", "Check the boat.");
+  await server.speechAfter(() => update("promoted", "I am checking the boat."));
+  update("promoted", "The boat leaves at six.", 1);
+  assert.deepEqual(
+    await spokenAfter("waiting update becomes the answer", from, () => finish("promoted", "The boat leaves at six.")),
+    ["I am checking the boat.", "The boat leaves at six."],
+  );
+  assert.equal(server.answers.at(-2), "The boat leaves at six.", "A skipped update does not count as said.");
+  server.voiceStops();
+
+  from = server.spoken.length;
+  await request("card-behind", "Book the boat.");
+  await server.speechAfter(() => update("card-behind", "I am looking for seats."));
+  update("card-behind", "There are two seats.", 1);
+  pendingCards.set("boat-card", second);
+  showCard("boat-card", "card-behind");
+  await server.speechAfter(() => server.voiceStops());
+  assert.deepEqual(
+    await spokenAfter("question behind an update", from, () => finish("card-behind", "The boat is booked.")),
+    ["I am looking for seats.", "There are two seats.", "Do you want a meal?", "The boat is booked."],
+    "A question card is never skipped.",
+  );
+  server.voiceStops();
+
+  await request("lost-end", "Check the plane.");
+  await server.speechAfter(() => update("lost-end", "I am checking the plane."));
+  const afterLostEnd = once(server, "speech", { signal: AbortSignal.timeout(10_000) });
+  update("lost-end", "The plane is late.", 1);
+  assert.deepEqual(await afterLostEnd, ["The plane is late."], "A lost end of speech does not stop the updates.");
+  server.keepsTalking = false;
+  server.voiceStops();
+  await spokenAfter("lost end of speech", server.spoken.length, () => finish("lost-end", "The plane lands at ten."));
 
   const prose = "You visit a new town and walk along its old harbor. ".repeat(20).trim();
   from = server.spoken.length;

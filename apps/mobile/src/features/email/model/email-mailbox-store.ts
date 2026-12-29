@@ -40,6 +40,7 @@ import {
   filterMatches,
   folderLabel,
   INBOX_PLACE,
+  isDraftsFolder,
   placeExists,
   placeMatches,
   placeSources,
@@ -153,6 +154,8 @@ export type EmailRefreshResult = "updated" | "failed" | "superseded";
 
 type LoadMode = "reset" | "refresh" | "more";
 
+type LinkedEmailTarget = { kind: "thread"; key: string } | { kind: "draft"; item: EmailListItem };
+
 export interface EmailMailbox {
   store: StoreApi<MailboxState>;
   clear: () => void;
@@ -175,7 +178,7 @@ export interface EmailMailbox {
   prefetchThread: (target: EmailListItem) => Promise<EmailMessage[] | undefined> | undefined;
   openThread: (key: string) => () => void;
   reloadThread: (key: string) => void;
-  openLink: (accountId: string, messageId: string) => Promise<string | null>;
+  openLink: (accountId: string, messageId: string, drafts: boolean) => Promise<LinkedEmailTarget | null>;
   item: (key: string) => EmailListItem | undefined;
   knownSenders: (accountId: string) => EmailSender[];
   setFlags: (key: string, change: { seen?: boolean; flagged?: boolean }) => void;
@@ -1146,13 +1149,14 @@ function createMailbox(serverId: string): EmailMailbox {
     void loadThreads("reset");
   }
 
-  async function openLink(accountId: string, messageId: string): Promise<string | null> {
+  async function openLink(accountId: string, messageId: string, drafts: boolean): Promise<LinkedEmailTarget | null> {
     const host = link.host;
     if (!host || !accountById(get().overview, accountId)) return null;
-    const { thread } = await host.locate({ accountId, messageId });
+    const { thread, draft } = await host.locate({ accountId, messageId });
     const overview = get().overview;
     if (!thread || !overview) return null;
-    const target = toItem(thread);
+    const target = toItem((drafts ? draft : undefined) ?? thread);
+    if (drafts && isDraftsFolder(overview, accountId, target.folderPath)) return { kind: "draft", item: target };
     const inInbox = roleFolder(overview, accountId, "inbox")?.path === target.folderPath;
     set({
       place: inInbox ? INBOX_PLACE : { kind: "folder", accountId, path: target.folderPath },
@@ -1172,9 +1176,9 @@ function createMailbox(serverId: string): EmailMailbox {
             target.refs.some((own) => own.folderPath === ref.folderPath && own.uid === ref.uid),
           )),
     );
-    if (listed) return listed.key;
+    if (listed) return { kind: "thread", key: listed.key };
     set({ threads: newestFirst([...get().threads, target]), keptUnread: target.key });
-    return target.key;
+    return { kind: "thread", key: target.key };
   }
 
   function leaveRemovedPlace(removed: (place: EmailPlace) => boolean): void {

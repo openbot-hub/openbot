@@ -183,6 +183,11 @@ import {
 } from "@openbot/contracts/team-protocol/agent-waits-v1";
 import { attachmentPosterPath } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import {
+  BROWSER_APP_LINKS_CAPABILITY,
+  BROWSER_APP_LINKS_ROUTES,
+  decodeBrowserAppLinksSnapshot,
+} from "@openbot/contracts/team-protocol/browser-app-links-v1";
+import {
   BROWSER_ELEMENT_NOTES_CAPABILITY,
   BROWSER_ELEMENT_NOTES_ROUTES,
   decodeBrowserElementNotesSnapshot,
@@ -639,6 +644,7 @@ export interface WebWorkspaceRuntime {
   setAvatar(agentId: string, image: AvatarImageInput | null): Promise<void>;
   agentAvatar(agentId: string, avatarUrl: string): Promise<string>;
   hostAgentPicture?: (hostId: string, agentId: string, source: string) => Promise<string>;
+  hostAgentColors?: (hostId: string) => Promise<AgentColors>;
   models(): Promise<ClientAgentModelOption[]>;
   status(): Promise<AgentStatus>;
   modelSources?: () => Promise<ProviderModelSourceEntry[]>;
@@ -1213,6 +1219,10 @@ export function createWebWorkspaceRuntime(
       () => agent,
     );
   }
+  async function listOwnAgentColors(): Promise<AgentColors> {
+    if (!capabilities.includes(AGENT_COLORS_CAPABILITY)) return { agents: [] };
+    return runTeamEffect(readAgentColors(teamApi).pipe(Effect.mapError((error) => error.cause)));
+  }
   async function writeAgentVoices(input: AgentVoiceChanges): Promise<AgentVoices> {
     if (!capabilities.includes(AGENT_VOICES_CAPABILITY))
       throw new Error(currentText().t("error.team.agentVoicesUnsupported"));
@@ -1662,6 +1672,13 @@ export function createWebWorkspaceRuntime(
             ),
           )
         : new Map<string, BrowserHttpSignIn>();
+      const appLinks = capabilities.includes(BROWSER_APP_LINKS_CAPABILITY)
+        ? new Map(
+            decodeBrowserAppLinksSnapshot(await request("POST", BROWSER_APP_LINKS_ROUTES.state, {})).tabs.map(
+              ({ tabId, id }) => [tabId, { id }],
+            ),
+          )
+        : new Map<string, { id: string }>();
       const elementNotes = capabilities.includes(BROWSER_ELEMENT_NOTES_CAPABILITY)
         ? new Map(
             decodeBrowserElementNotesSnapshot(await request("POST", BROWSER_ELEMENT_NOTES_ROUTES.state, {})).tabs.map(
@@ -1671,12 +1688,14 @@ export function createWebWorkspaceRuntime(
         : new Map<string, BrowserElementNotes>();
       return value.map(decodeWebBrowserTab).map((tab) => {
         const httpSignIn = httpSignIns.get(tab.id);
+        const appLink = appLinks.get(tab.id);
         const notes = elementNotes.get(tab.id);
         return {
           ...tab,
           ...(held.has(tab.id) ? { userControl: true as const } : {}),
           ...pageStates.get(tab.id),
           ...(httpSignIn ? { httpSignIn } : {}),
+          ...(appLink ? { appLink } : {}),
           ...(notes ? { elementNotes: notes } : {}),
         };
       });
@@ -2096,6 +2115,9 @@ export function createWebWorkspaceRuntime(
         );
       return backgroundHosts().agentPicture(hostId, agentId, source);
     },
+    async hostAgentColors(hostId) {
+      return hostId === lockedHostId ? listOwnAgentColors() : backgroundHosts().agentColors(hostId);
+    },
     async send(id, text, attachmentDraftIds, replyToMessageId = null, clientMessageId, voiceRecordingDraftId, spoken) {
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
       if (
@@ -2281,10 +2303,7 @@ export function createWebWorkspaceRuntime(
       runTeamEffect(listHiddenAgents(teamApi).pipe(Effect.mapError((error) => error.cause))),
     setAgentHidden: (input) =>
       runTeamEffect(setAgentHidden(teamApi, input).pipe(Effect.mapError((error) => error.cause))),
-    async listAgentColors() {
-      if (!capabilities.includes(AGENT_COLORS_CAPABILITY)) return { agents: [] };
-      return runTeamEffect(readAgentColors(teamApi).pipe(Effect.mapError((error) => error.cause)));
-    },
+    listAgentColors: listOwnAgentColors,
     async listAgentVoices() {
       if (!capabilities.includes(AGENT_VOICES_CAPABILITY)) return { agents: [] };
       return runTeamEffect(readAgentVoices(teamApi).pipe(Effect.mapError((error) => error.cause)));

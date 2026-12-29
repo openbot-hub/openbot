@@ -345,6 +345,10 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "Este agente ya tiene {count} esperas abiertas. Cierra una espera con openbot.close_wait antes de abrir otra.",
   "error.backend.agentWaitGone": "Esta espera no está abierta. El agente la cerró o alguien la canceló.",
+  "error.backend.agentWaitOtherAgent":
+    "Esta espera está abierta, pero pertenece a otro agente. Para cerrarla, llama de nuevo a openbot.close_wait con agentId {agentId}.",
+  "error.backend.agentWaitUnknown":
+    "Ninguna espera abierta tiene este ID. La espera ya está cerrada o el ID es incorrecto. El resultado incluye las esperas abiertas.",
   "error.backend.agentWaitNoRequest":
     "Una espera necesita un mensaje para continuar. Este turno no tiene ningún mensaje.",
   "error.backend.agentWaitOwnChatOnly":
@@ -516,6 +520,8 @@ export const messages = {
     "{provider} no pudo obtener las herramientas de GitHub, porque GitHub no respondió. Abre GitHub en Marketplace, Apps, y vuelve a conectarlo si te lo pide. Luego inicia un chat nuevo para intentarlo de nuevo.",
   "error.backend.computerUseNotStarted":
     "{provider} no pudo iniciar el uso del equipo, así que los agentes no pueden usar otras apps ahora. Inicia un chat nuevo para intentarlo de nuevo. Si vuelve a fallar, reinicia OpenBot y revisa la configuración en Ajustes, Uso del equipo.",
+  "error.backend.codexAutoReviewRequired":
+    "La política de Codex de tu organización exige la revisión automática. Codex aprueba o rechaza las acciones de este agente, así que OpenBot no te pregunta antes.",
   "error.backend.mcpOAuthProxyUnavailable":
     "OpenBot no pudo iniciar su conexión local de inicio de sesión para este servidor. Reinicia OpenBot y vuelve a intentarlo.",
   "error.backend.mcpOAuthSignInNeeded":
@@ -525,6 +531,8 @@ export const messages = {
   "error.backend.mcpOAuthScopeUnavailable":
     "El servidor MCP necesita más acceso para esta solicitud del que puede dar el inicio de sesión de Google de OpenBot. El inicio de sesión se mantiene para las otras herramientas, y un nuevo inicio de sesión no puede dar este acceso. El usuario puede hacer esta acción en la propia app, por ejemplo en su página web, o guardar su propia app de inicio de sesión para este servidor en OpenBot.",
   "error.backend.mcpServerUnreachable": "OpenBot no pudo conectar con el servidor. Revisa la URL y tu red.",
+  "error.backend.mcpServerUnreachableAt":
+    "El equipo que ejecuta OpenBot no pudo conectar con {host}. Comprueba que un cortafuegos, una VPN, un proxy o un filtro DNS de ese equipo no bloquee esta dirección.",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot no confía en el certificado de seguridad de este servidor. Asegúrate de que el ordenador que ejecuta OpenBot confíe en él. Si lo marcaste como de confianza después de abrir OpenBot, cierra OpenBot en ese ordenador y vuelve a abrirlo.",
   "error.backend.mcpLocalServerOff":

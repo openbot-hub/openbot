@@ -306,6 +306,7 @@ async function runCase(
     code = "e2e-grant",
     secretForPublic = false,
     methodRequired = false,
+    signInApp = false,
   }: {
     storedDiscovery?: boolean;
     secretAccepted?: SecretAccepted;
@@ -324,6 +325,7 @@ async function runCase(
     code?: string;
     secretForPublic?: boolean;
     methodRequired?: boolean;
+    signInApp?: boolean;
   } = {},
 ): Promise<Case> {
   const server = await fakeServer(
@@ -401,10 +403,16 @@ async function runCase(
         relayDeepLink === undefined ? oauth.signIn(url) : oauth.signIn(url, relayed, relayDeepLink ?? undefined),
     };
     const results: Case["attempts"] = [];
-    for (attempt = 0; attempt < attempts; attempt++)
+    if (signInApp)
+      await runCauseEffect(
+        oauth.saveSignInApp(server.url, { clientId: "e2e-app", clientSecret: CLIENT_SECRET, scope: "" }),
+      );
+    for (attempt = 0; attempt < attempts; attempt++) {
+      if (signInApp && attempt > 0) await runCauseEffect(oauth.signOut(server.url));
       results.push(
         await runCauseEffect(inspectMcpServer(httpConfig(server.url), 10_000, undefined, authority, "here")),
       );
+    }
     const silent = { accessToken: (url: string) => oauth.accessToken(url), signIn: () => null };
     const silentTest = accountRefused
       ? await runCauseEffect(inspectMcpServer(httpConfig(server.url), 10_000, undefined, silent, "here"))
@@ -692,10 +700,52 @@ function occupyIpv6(server: Server, port: number): Promise<number> {
   });
 }
 
+const OTHER_SIGN_IN = "state-of-another-sign-in";
+
+async function localRefusalAnswers(): Promise<ListenerCase["answers"]> {
+  const server = await fakeServer(["none"], false, null);
+  const relayed: string[] = [];
+  const pageStatuses: number[] = [];
+  const listener = await startMcpOAuthRedirectServer({
+    deliver: () => false,
+    refuse: (state) => oauth.refuseAuthorization(state),
+    relayRefusal: (state) => void relayed.push(state),
+    language: { locale: "en", translate: translateFor("en") },
+  });
+  const oauth: McpOAuth = new McpOAuth({
+    storage: memoryOAuthStorage(new Map<string, McpOAuthRecord>()),
+    openExternal: async (page) => {
+      const { searchParams } = new URL(page);
+      for (const state of [OTHER_SIGN_IN, searchParams.get("state") ?? ""]) {
+        const back = new URL(searchParams.get("redirect_uri") ?? "");
+        back.search = new URLSearchParams({ error: "access_denied", state }).toString();
+        pageStatuses.push((await fetch(back)).status);
+      }
+    },
+    redirectUrl: listener.redirectUrl,
+    signInTimeoutMs: 10_000,
+  });
+  try {
+    const signIn = oauth.signIn(server.url);
+    assert.ok(signIn, "the sign-in starts");
+    const error = await signInError(signIn);
+    return {
+      refusedSignIn: error ?? "signed in",
+      refusedPages: pageStatuses.join(),
+      relayedRefusals: relayed.join(),
+    };
+  } finally {
+    await runCauseEffect(oauth.close());
+    await listener.close();
+    await server.close();
+  }
+}
+
 async function listenerCase(): Promise<ListenerCase> {
   const start = (preferredPort?: number) =>
     startMcpOAuthRedirectServer({
       deliver: () => true,
+      refuse: () => false,
       relayRefusal: () => undefined,
       language: { locale: "en", translate: translateFor("en") },
       ...(preferredPort === undefined ? {} : { preferredPort }),
@@ -716,6 +766,7 @@ async function listenerCase(): Promise<ListenerCase> {
   answers.ipv4WithIpv6Taken = await callbackStatus("127.0.0.1", taken, `localhost:${taken}`);
   await second.close();
   await new Promise<void>((done) => other.close(() => done()));
+  Object.assign(answers, await localRefusalAnswers());
   const expected = {
     ipv4: 200,
     ipv6: 200,
@@ -723,6 +774,9 @@ async function listenerCase(): Promise<ListenerCase> {
     ipv6AfterClose: "ECONNREFUSED",
     keepsPort: 200,
     ipv4WithIpv6Taken: 200,
+    refusedSignIn: sourceText("error.backend.mcpSignInRefused"),
+    refusedPages: "400,400",
+    relayedRefusals: OTHER_SIGN_IN,
   };
   return {
     answers,
@@ -1006,6 +1060,29 @@ async function main(): Promise<void> {
     );
     check(makeCached, makeCached.signedIn, "no token is stored after the sign-in");
     report.cases.push(makeCached);
+
+    const bothSecretMethods = ["client_secret_basic", "client_secret_post"];
+    for (const { name, secretAccepted, error, tokenRequests } of [
+      { name: "sign-in-app-post-only", secretAccepted: true, error: null, tokenRequests: 4 },
+      { name: "sign-in-app-basic-only", secretAccepted: "basic", error: null, tokenRequests: 2 },
+      {
+        name: "sign-in-app-refused",
+        secretAccepted: false,
+        error: sourceText("error.backend.mcpSignInAppRefused"),
+        tokenRequests: 4,
+      },
+    ] as const) {
+      const app = await runCase(name, bothSecretMethods, 2, { secretAccepted, signInApp: true });
+      for (const [index, attempt] of app.attempts.entries())
+        check(app, attempt.error === error, `attempt ${index + 1} reported: ${attempt.error}`);
+      check(
+        app,
+        app.tokenRequestsWithSecret.length === tokenRequests,
+        `the two sign-ins sent ${app.tokenRequestsWithSecret.length} token requests`,
+      );
+      check(app, app.signedIn === (error === null), `the app is signed in: ${app.signedIn}`);
+      report.cases.push(app);
+    }
 
     const revenueCat = await runCase("registration-refused-invalid-client", ["client_secret_basic", "none"], 2, {
       registrationRefused: "revenueCat",
@@ -1911,6 +1988,12 @@ async function main(): Promise<void> {
       registers: false,
       asksOffer: true,
     };
+    const atlas = {
+      mcpUrl: "https://mcp.mongodb.com/",
+      issuer: "https://authorize.mongodb.com",
+      registers: false,
+      asksOffer: true,
+    };
     for (const { name, options } of [
       { name: "godaddy-new-client-opens-no-page", options: goDaddy },
       { name: "godaddy-document-client-opens-no-page", options: { ...goDaddy, stored: "document" as const } },
@@ -1919,6 +2002,12 @@ async function main(): Promise<void> {
       {
         name: "xero-web-client-opens-no-page",
         options: { ...xero, offeredRedirect: MCP_SIGN_IN_RETURN_URLS.web },
+      },
+      { name: "atlas-new-client-opens-no-page", options: atlas },
+      { name: "atlas-document-client-opens-no-page", options: { ...atlas, stored: "document" as const } },
+      {
+        name: "atlas-web-client-opens-no-page",
+        options: { ...atlas, offeredRedirect: MCP_SIGN_IN_RETURN_URLS.web },
       },
     ]) {
       const entry = await heyGenCase(name, options);
@@ -1934,6 +2023,7 @@ async function main(): Promise<void> {
     for (const { name, options } of [
       { name: "godaddy-sign-in-app-signs-in", options: { ...goDaddy, stored: "app" as const } },
       { name: "xero-sign-in-app-signs-in", options: { ...xero, stored: "app" as const } },
+      { name: "atlas-sign-in-app-signs-in", options: { ...atlas, stored: "app" as const } },
       {
         name: "godaddy-address-with-another-sign-in-server-signs-in",
         options: { ...goDaddy, issuer: "https://sign-in.e2e.example" },
