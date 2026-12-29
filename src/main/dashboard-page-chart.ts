@@ -5,6 +5,7 @@ import {
   chatChartHeading,
   chatChartReferences,
   chatChartRowNote,
+  chatChartViewSpec,
   parseChatChart,
 } from "@openbot/contracts/chat-chart";
 
@@ -21,6 +22,8 @@ export const STATIC_CHART_STYLE = `
 .figure { margin: 0; position: relative; font-variant-numeric: tabular-nums; }
 .figure + .figure { margin-top: 20px; }
 .figure figcaption { font-weight: 600; margin-bottom: 8px; }
+.chart-view + .chart-view { margin-top: 16px; }
+.chart-view-title { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--muted-foreground); }
 .figure svg { direction: ltr; display: block; width: 100%; max-width: 960px; height: auto; overflow: visible; }
 .figure text { fill: var(--muted-foreground); font-size: 11px; font-family: var(--font-sans); }
 .figure .grid-line { stroke: var(--line); stroke-dasharray: 4 4; }
@@ -695,5 +698,14 @@ export function staticChartHtml(source: string, language: string | undefined, fo
   if (spec === null) return null;
   const title = chatChartHeading(spec);
   const caption = title ? `<figcaption>${escapeText(title)}</figcaption>` : "";
+  if (spec.views && spec.views.length > 1) {
+    const sections = spec.views
+      .map((view, index) => {
+        const viewSpec = chatChartViewSpec(spec, index);
+        return `<section class="chart-view"><h4 class="chart-view-title">${escapeText(view.label)}</h4>${chartBody(viewSpec, forecastLabel)}${chartNotes(viewSpec, forecastLabel)}</section>`;
+      })
+      .join("");
+    return `<figure class="figure">${caption}${sections}</figure>`;
+  }
   return `<figure class="figure">${caption}${chartBody(spec, forecastLabel)}${chartNotes(spec, forecastLabel)}</figure>`;
 }

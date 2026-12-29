@@ -9,8 +9,6 @@ export const messages = {
   "mobile.server.remoteDesktop.connecting": "コンピューターに接続しています…",
   "mobile.server.remoteDesktop.unsupported":
     "このサーバーは画面を共有できません。コンピューターの OpenBot をアップデートしてください。",
-  "mobile.server.remoteDesktop.notReady":
-    "このコンピューターではリモートデスクトップが設定されていません。コンピューターの OpenBot の「設定」で設定してください。",
   "mobile.server.remoteDesktop.offline": "サーバーに接続されていません。オンラインになってからもう一度お試しください。",
   "mobile.server.remoteDesktop.appUpdate": "コンピューターを操作するには、アプリをアップデートしてください。",
   "mobile.server.remoteDesktop.streamNotReady":

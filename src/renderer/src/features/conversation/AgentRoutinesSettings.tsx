@@ -155,6 +155,7 @@ interface AgentRoutinesSettingsProps {
   onSelectionRequestHandled?: ((nonce: number) => void) | undefined;
   onOpenRun?: ((messageId: string, routineId?: string) => void) | undefined;
   onOpenThread?: ((routineId: string) => Promise<boolean>) | undefined;
+  queuedRunNote?: ((run: RoutineRunFields) => string | null) | undefined;
   agentName?: string | undefined;
 }
 
@@ -1481,6 +1482,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                       onRegenerateSecret={regenerateSecret}
                       onUseSenderSecret={senderSecret()}
                       agentSecret={agentSecret()}
+                      secretUnreadable={savedWebhook()?.secretUnreadable === true}
                       domain={webhookDomain()}
                       onSave={() => void saveDraft()}
                       saving={saving()}
@@ -1525,6 +1527,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
               </Show>
               <Show when={props.port.missedPolicy && current().triggerKind === "schedule"}>
                 <RoutineMissedPolicyField
+                  skipsLateRuns={props.port.ownerNoun === "agent" && current().scheduleDraft.kind !== "once"}
                   value={current().missedPolicy}
                   onChange={(missedPolicy) => changeDraft((value) => ({ ...value, missedPolicy }))}
                 />
@@ -1633,6 +1636,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
               <RoutineRunHistory
                 runs={runs()}
                 onOpenRun={props.onOpenRun ? requestOpenRun : undefined}
+                queuedRunNote={props.queuedRunNote}
                 activity={webhookActivity()}
                 deliveries={deliveryHistory()}
               />

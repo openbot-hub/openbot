@@ -8,8 +8,6 @@ export const messages = {
   "mobile.server.remoteDesktop.unlockPrompt": "ألغِ القفل للتحكم في الحاسوب",
   "mobile.server.remoteDesktop.connecting": "جارٍ الاتصال بالحاسوب…",
   "mobile.server.remoteDesktop.unsupported": "لا يمكن لهذا الخادم مشاركة شاشته. حدّث OpenBot على الحاسوب.",
-  "mobile.server.remoteDesktop.notReady":
-    "سطح المكتب البعيد غير مُعدّ على هذا الحاسوب. أعدّه في OpenBot على الحاسوب، من الإعدادات.",
   "mobile.server.remoteDesktop.offline": "الخادم غير متصل. أعد المحاولة عندما يصبح متصلًا.",
   "mobile.server.remoteDesktop.appUpdate": "حدّث التطبيق للتحكم في حاسوب.",
   "mobile.server.remoteDesktop.streamNotReady": "لم يرسل الحاسوب شاشته. أعد المحاولة.",

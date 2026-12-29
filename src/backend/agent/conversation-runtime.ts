@@ -471,6 +471,10 @@ export class ConversationRuntime {
     );
   }
 
+  channelThreadWithTurn(agentId: string, turnId: string): string | null {
+    return this.workingChannelSnapshots(agentId).find((snapshot) => snapshot.activeTurnId === turnId)?.threadId ?? null;
+  }
+
   registerChannelThread(agentId: string, threadId: string, channelId: string): void {
     if (this.#forgottenExecutionThreads.has(threadId) || this.#store.ownsThread(threadId)) return;
     this.#channelThreads.set(threadId, channelId);

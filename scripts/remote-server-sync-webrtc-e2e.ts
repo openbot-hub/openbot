@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
+  AGENT_TASKS_SYNC_NAME,
   type AgentEvent,
   type ClientAgentSummary,
   type ConversationMessage,
@@ -985,6 +986,11 @@ try {
     const framesBefore = loopback.counts.eventResets;
     received.length = 0;
     let receivedAtReset: number | null = null;
+    let threadListNotices = 0;
+    const countThreadListNotice = (from: string, name: string) => {
+      if (from === serverId && name === AGENT_TASKS_SYNC_NAME) threadListNotices += 1;
+    };
+    client.on("syncChanged", countThreadListNotice);
     transport.once("eventReset", () => {
       receivedAtReset = received.length;
     });
@@ -1005,6 +1011,12 @@ try {
     assert.ok(loopback.counts.eventResets > framesBefore, "The host did not send event-reset.");
     assert.ok(resets() > resetsBefore, "The client transport did not report event-reset.");
     assert.ok(receivedAtReset !== null, "The client got no event-reset.");
+    client.off("syncChanged", countThreadListNotice);
+    assert.equal(
+      threadListNotices,
+      resets() - resetsBefore,
+      "Main did not tell the renderer to read the thread lists again after each reset.",
+    );
     assert.ok(
       channelUpserts(received.slice(receivedAtReset)).keys.includes(lost),
       "No sync message after the reset holds the lost channel.",
@@ -1015,6 +1027,7 @@ try {
       droppedSyncEvents: loopback.counts.droppedSyncEvents,
       eventResetFrames: loopback.counts.eventResets - framesBefore,
       clientResets: resets() - resetsBefore,
+      threadListNotices,
     };
   });
 

@@ -1886,6 +1886,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     screenAsk: {
       configure: async () => "unavailable",
       previewShortcut: async () => "unavailable",
+      onShortcutTaken: () => () => undefined,
       open: async () => undefined,
       takeSnapshot: async () => {
         throw new Error("Screen selection requires the desktop app.");
@@ -1991,16 +1992,19 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       requestPublishWake: async () => undefined,
       onPublishWake: () => () => undefined,
       getPresentation: async () => clone(dynamicIslandPresentation),
+      getLayout: async () => ({ detached: false, alignX: 0.5, expandDirection: "down" as const }),
       getBuiltInDisplayGeometry: async () => ({ width: 192, height: 32 }),
       openBrowserTakeover: async () => undefined,
       onPreference: () => () => undefined,
       onPresentation: () => () => undefined,
       onGeometry: () => () => undefined,
+      onLayout: () => () => undefined,
       performAction: async () => undefined,
       performHaptic: async () => undefined,
       onAction: () => () => undefined,
       setInteractive: async () => undefined,
       setInputRegion: async () => undefined,
+      drag: async () => undefined,
       setXWayland: async () => undefined,
     },
     macAutomation: {

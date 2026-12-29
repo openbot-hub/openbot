@@ -801,9 +801,10 @@
 }
 
 .agent-activity-shine-text {
+  position: absolute;
+  left: calc(200% / 3);
   display: -webkit-box;
   width: calc(100% / 3);
-  margin-left: calc(200% / 3);
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: inherit;
@@ -877,8 +878,8 @@
 }
 
 .agent-activity-entry[data-plain="true"] .agent-activity-shine-text {
+  left: calc(75% - 100% / 60);
   width: 50%;
-  margin-left: calc(75% - 100% / 60);
   -webkit-text-fill-color: var(--openbot-text-primary);
   animation: agent-activity-plain-shine-text 1.1s steps(15, end) -0.8125s infinite;
 }

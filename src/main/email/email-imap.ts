@@ -12,6 +12,7 @@ import type { EmailThrottle } from "./email-throttle";
 export const CONNECT_TIMEOUT_MS = 20_000;
 export const OPERATION_TIMEOUT_MS = 60_000;
 const LOGOUT_TIMEOUT_MS = 5_000;
+const GMAIL_EXTENSION = "X-GM-EXT-1";
 
 export interface MailAccess {
   account: StoredEmailAccount;
@@ -112,6 +113,10 @@ export function imapSession(client: ImapFlow, context: MailFailureContext): Imap
       );
     },
   };
+}
+
+export function isGmail(client: ImapFlow): boolean {
+  return client.capabilities.has(GMAIL_EXTENSION);
 }
 
 const CLIENTS_PER_ACCOUNT = 3;

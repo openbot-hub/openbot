@@ -1428,6 +1428,23 @@
     "tr",
     "zh"
   ],
+  "connector.whatsappAgent.stepNoAgents": [
+    "ar",
+    "de",
+    "es",
+    "fr",
+    "he",
+    "it",
+    "ja",
+    "ko",
+    "nl",
+    "pl",
+    "pt",
+    "ru",
+    "th",
+    "tr",
+    "zh"
+  ],
   "connector.whatsappAgent.stepSettings": [
     "ar",
     "de",
@@ -2158,7 +2175,6 @@
   "error.import.hermesNoProfiles": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
   "error.import.hermesProfileMissing": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
   "error.import.hermesSkillCodeAdded": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
-  "error.import.hermesSkillSkipped": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
   "error.import.hermesSoulLong": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
   "error.import.transferAgentNewChats": [
     "ar",
@@ -2463,23 +2479,6 @@
     "pl",
     "pt",
     "ru",
-    "tr",
-    "zh"
-  ],
-  "error.mcp.linkUnavailable": [
-    "ar",
-    "de",
-    "es",
-    "fr",
-    "he",
-    "it",
-    "ja",
-    "ko",
-    "nl",
-    "pl",
-    "pt",
-    "ru",
-    "th",
     "tr",
     "zh"
   ],

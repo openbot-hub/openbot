@@ -349,6 +349,10 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "このエージェントにはすでに開いている待機が {count} 件あります。別の待機を開く前に、openbot.close_wait で待機を閉じてください。",
   "error.backend.agentWaitGone": "この待機は開いていません。エージェントが閉じたか、誰かがキャンセルしました。",
+  "error.backend.agentWaitOtherAgent":
+    "この待機は開いていますが、別のエージェントのものです。閉じるには、agentId {agentId} を指定して openbot.close_wait をもう一度呼び出してください。",
+  "error.backend.agentWaitUnknown":
+    "この ID の開いている待機はありません。待機がすでに閉じられているか、ID が間違っています。結果に開いている待機の一覧があります。",
   "error.backend.agentWaitNoRequest": "待機を続行するにはメッセージが必要です。このターンにはメッセージがありません。",
   "error.backend.agentWaitOwnChatOnly":
     "待機は自分のチャットかサイドスレッドで開いてください。チャンネルやメッセージングの会話は待機できません。",
@@ -519,6 +523,8 @@ export const messages = {
     "GitHub が応答しなかったため、{provider} は GitHub のツールを取得できませんでした。マーケットプレイス、アプリで GitHub を開き、求められた場合はもう一度接続してください。その後、新しいチャットを開始して、もう一度お試しください。",
   "error.backend.computerUseNotStarted":
     "{provider} が Computer Use を開始できなかったため、エージェントは今ほかのアプリを使えません。新しいチャットを開始してもう一度試してください。再び失敗した場合は、OpenBot を再起動し、設定、Computer Use でセットアップを確認してください。",
+  "error.backend.codexAutoReviewRequired":
+    "組織の Codex ポリシーでは、自動レビューが必須です。このエージェントの操作は Codex が承認または拒否するため、OpenBot は事前に確認しません。",
   "error.backend.mcpOAuthProxyUnavailable":
     "OpenBot はこのサーバーのローカルサインイン接続を開始できませんでした。OpenBot を再起動してから、もう一度お試しください。",
   "error.backend.mcpOAuthSignInNeeded":
@@ -529,6 +535,8 @@ export const messages = {
     "このリクエストには、OpenBot の Google サインインで付与できる範囲を超えるアクセスが MCP サーバーに必要です。サインインはほかのツールのために維持されます。新しくサインインしても、このアクセスは付与できません。ユーザーはこの操作をアプリ自体（たとえばその Web ページ）で行うか、OpenBot でこのサーバー用の独自のサインインアプリを保存できます。",
   "error.backend.mcpServerUnreachable":
     "OpenBot はサーバーに接続できませんでした。URL とネットワークを確認してください。",
+  "error.backend.mcpServerUnreachableAt":
+    "OpenBot を実行しているコンピューターが {host} に接続できませんでした。そのコンピューターのファイアウォール、VPN、プロキシ、DNS フィルターがこのアドレスをブロックしていないか確認してください。",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot はこのサーバーのセキュリティ証明書を信頼していません。OpenBot を実行しているコンピューターがこの証明書を信頼していることを確認してください。OpenBot の起動後に信頼した場合は、そのコンピューターで OpenBot を終了してから、もう一度開いてください。",
   "error.backend.mcpLocalServerOff":

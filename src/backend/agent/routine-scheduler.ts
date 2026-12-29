@@ -37,7 +37,11 @@ import { type AppTranslate, translateFor } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactSecrets, redactText } from "@openbot/logging";
 import { routineFixAction, routinePausedText } from "@openbot/team-client/routine-failure-text";
-import { collapseMissedOccurrences, RoutineInputError } from "@openbot/team-client/routine-schedule";
+import {
+  collapseMissedOccurrences,
+  nextValidRoutineOccurrence,
+  RoutineInputError,
+} from "@openbot/team-client/routine-schedule";
 import { type CauseCode, classifyFailure } from "@openbot/telemetry";
 import { Effect, Schema, Semaphore } from "effect";
 import { AgentRoutineStore, type LinkedRoutineStep } from "../agent-routine-store";
@@ -96,6 +100,9 @@ import {
   COMPLETE_ROUTINE_TOOL,
   localTimezone,
   ROUTINE_LIST_OMITTED_NOTE,
+  type RoutineAnswerPlace,
+  routineAnswersNote,
+  routineAnswersSentTo,
   routineListInstruction,
   routineSavedByTool,
   routineToolActive,
@@ -155,6 +162,7 @@ export interface RoutineHooks {
   hasOwnModel(agentId: string, routineId: string): boolean;
   waitsForBackup(agentId: string, routineId: string): boolean;
   routineRunsOn?(agentId: string, routineId: string): RoutineRunsOn | null;
+  answerPlace?(routineId: string): RoutineAnswerPlace | null;
   signInFailed?(account: RunAccount): void;
   routineThread(
     agentId: string,
@@ -175,6 +183,7 @@ export interface RoutineHooks {
 const logger = createOpenBotLogger("routine-scheduler");
 
 const DELIVERY_TIMEZONE_LIMIT = 10_000;
+const STALE_RUN_MIN_DELAY_MS = 60 * 60_000;
 const LONG_PROMPT_CACHE_MS = 60 * 60_000;
 const PROVIDER_FAILURE_WARNING_AT = 3;
 const NOTED_FAILURE_LIMIT = 1_000;
@@ -760,6 +769,66 @@ export class RoutineScheduler implements RoutineDueSource {
     for (const run of this.#routines.pendingRuns()) this.#leftoverRunIds.add(run.id);
     this.#routines.skipMissed(now, held, closedPeriod);
     this.#clearStreaksAhead(now);
+    this.#routines.keepRunsQueuedBeforeLateRunCheck();
+  }
+
+  noteUsageLimitHold(queuedDeliveryIds: readonly string[]): void {
+    try {
+      for (const deliveryId of queuedDeliveryIds) {
+        const run = this.#routines.runForDelivery(deliveryId);
+        if (run?.kind === "scheduled") this.#routines.keepWhenLate(run);
+      }
+    } catch (error) {
+      logger.warn("OpenBot could not save that a routine run waits for a usage limit.", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  skipStaleRun(deliveryId: string, now = Date.now()): boolean {
+    const run = this.#routines.runForDelivery(deliveryId);
+    if (!run) return false;
+    try {
+      if (!this.#startsTooLate(run, deliveryId, now)) return false;
+      this.#cancelRun(run, sourceText("status.agent.routineSkippedTooLate"));
+    } catch (error) {
+      logger.warn("OpenBot could not check whether a queued routine run is too late. The run starts.", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    }
+    this.#hooks.emitQueue(run.agentId);
+    this.stateChanged(run.agentId);
+    return true;
+  }
+
+  #startsTooLate(run: RoutineRun, deliveryId: string, now: number): boolean {
+    if (run.kind !== "scheduled" || run.source !== undefined || run.status !== "queued") return false;
+    const context = this.#mailbox.getDelivery(deliveryId);
+    if (
+      context?.delivery.status !== "queued" ||
+      context.delivery.turnId ||
+      context.resumeAfterUsageLimit ||
+      context.planContinuation ||
+      context.restartedResult ||
+      context.restartedTurnId ||
+      context.turnStarts
+    )
+      return false;
+    const routine = this.#routines.getRecord(run.agentId, run.routineId);
+    if (
+      routine?.missedPolicy !== "skip" ||
+      routine.trigger.kind !== "schedule" ||
+      routine.trigger.id !== run.triggerId ||
+      routine.trigger.schedule.kind === "once"
+    )
+      return false;
+    const scheduledFor = new Date(run.scheduledFor);
+    return (
+      now - scheduledFor.getTime() >= STALE_RUN_MIN_DELAY_MS &&
+      nextValidRoutineOccurrence(routine.trigger.schedule, routine.timezone, scheduledFor).getTime() <= now &&
+      !this.#routines.keptWhenLate(run.id)
+    );
   }
 
   clockMovedBack(now: Date): void {
@@ -1129,7 +1198,7 @@ export class RoutineScheduler implements RoutineDueSource {
     this.stateChanged(run.agentId);
   }
 
-  #cancelRun(run: RoutineRun): void {
+  #cancelRun(run: RoutineRun, reason: string | null = null): void {
     const current = this.#routines.run(run.id);
     if (!current || current.status === "succeeded" || current.status === "failed" || current.status === "cancelled")
       return;
@@ -1138,7 +1207,7 @@ export class RoutineScheduler implements RoutineDueSource {
       () => {
         const deliveryId = this.#deliveryIdOf(current);
         if (deliveryId) this.#cancelIfQueued(current.agentId, deliveryId);
-        this.#transitionRunWithConversation(current, "cancelled");
+        this.#transitionRunWithConversation(current, "cancelled", reason);
       },
       () => this.#mailbox.restorePersistedState(),
     );
@@ -1301,6 +1370,15 @@ export class RoutineScheduler implements RoutineDueSource {
     return agentId === senderAgentId ? undefined : this.#conversation.requireKnownAgent(agentId).name;
   }
 
+  answerPlace(routineId: string): RoutineAnswerPlace | null {
+    return this.#hooks.answerPlace?.(routineId) ?? null;
+  }
+
+  #savedByTool(routine: Routine, args: DynamicRecord) {
+    const place = this.answerPlace(routine.id);
+    return { ...routineSavedByTool(routine, args), ...routineAnswersSentTo(place), ...routineAnswersNote([place]) };
+  }
+
   readonly #handleTool = Effect.fn("RoutineScheduler.handleTool")(function* (
     this: RoutineScheduler,
     params: DynamicToolCallParams,
@@ -1318,6 +1396,7 @@ export class RoutineScheduler implements RoutineDueSource {
         .map(({ instruction, ...routine }) => ({
           ...routine,
           ...(onlyId === null ? routineListInstruction(instruction) : { instruction }),
+          ...routineAnswersSentTo(this.answerPlace(routine.id)),
           lastRun: this.#lastRun(agentId, routine.id),
         }));
       return openBotToolResult({
@@ -1325,12 +1404,19 @@ export class RoutineScheduler implements RoutineDueSource {
         ...(routines.some((routine) => "instructionLength" in routine)
           ? { omittedInstructions: ROUTINE_LIST_OMITTED_NOTE }
           : {}),
+        ...routineAnswersNote(
+          this.#routines
+            .listRecords(agentId)
+            .filter(shown)
+            .map((routine) => this.answerPlace(routine.id)),
+        ),
         webhookRoutines: this.#routines.listRecords(agentId).flatMap((routine) =>
           routine.trigger.kind === "webhook" && shown(routine)
             ? [
                 {
                   ...webhookRoutineSummary({ ...routine, trigger: routine.trigger }),
                   ...(onlyId === null ? {} : { instruction: routine.instruction }),
+                  ...routineAnswersSentTo(this.answerPlace(routine.id)),
                   lastRun: this.#lastRun(agentId, routine.id),
                   lastEvent: this.#lastWebhookEvent(routine.id),
                 },
@@ -1384,7 +1470,7 @@ export class RoutineScheduler implements RoutineDueSource {
         },
         this.#toolMutationOptions(agentId, senderAgentId, params),
       );
-      return openBotToolResult(routineSavedByTool(routine, args));
+      return openBotToolResult(this.#savedByTool(routine, args));
     }
 
     if (params.tool === CREATE_WEBHOOK_ROUTINE_TOOL) {
@@ -1506,7 +1592,7 @@ export class RoutineScheduler implements RoutineDueSource {
       }
       if (!requestedByPerson()) refuseEndTimeExtension(current, input);
       const updated = this.update(input, this.#toolMutationOptions(input.agentId, senderAgentId, params));
-      return openBotToolResult(routineSavedByTool(updated, args));
+      return openBotToolResult(this.#savedByTool(updated, args));
     }
 
     if (params.tool === "delete_routine") {

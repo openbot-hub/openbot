@@ -21,6 +21,7 @@ import type {
   QueueDelivery,
   QueueDeliveryStatus,
   QueuedMessageReceipt,
+  QueueRequestOutcome,
   QueueSnapshot,
   QueueSteerFallback,
 } from "@openbot/contracts/ipc";
@@ -262,6 +263,7 @@ interface StoredDelivery extends UsageLimitState {
   steeredAt?: string;
   joinedAt?: string;
   takenAt?: string;
+  startingAt?: string;
   steerFallback?: QueueSteerFallback;
   planContinuation?: PlanContinuationMarker;
   turnStarts?: DeliveryTurnStarts;
@@ -316,6 +318,8 @@ function isActiveDelivery(delivery: StoredDelivery): boolean {
 const HANDED_ON_STATUSES: ReadonlySet<string> = new Set(["completed", "failed"]);
 
 type AgentRequest = StoredMessage & { sender: { kind: "agent"; agentId: string } };
+type StartedDelivery = StoredDelivery & { turnId: string };
+type SourceTurnIndex = { turnIds: Map<string, string | undefined>; messageIds: Map<string, string[]> };
 type HandedOnCheck = (delivery: Pick<StoredDelivery, "recipientAgentId" | "messageId">) => boolean;
 type HandedOnResult = { requestId: string; requesterId: string; heldTurnIds: string[] };
 
@@ -479,6 +483,7 @@ export interface DeliveryContext extends UsageLimitState {
   restartedResult?: true;
   restartedTurnId?: string;
   shownAt?: string | undefined;
+  startingAt?: string;
   turnStarts?: DeliveryTurnStarts;
   waitClosed?: true;
   takeoverAnswer?: true;
@@ -583,7 +588,7 @@ export class MailboxStore {
   #keptDeliveriesByMessage: KeptIndex<StoredDelivery, Map<string, StoredDelivery[]>> | undefined;
   #keptOpenDeliveries: OpenDeliveryIndex | undefined;
   #idempotencyRevision = 0;
-  #keptTurnIds: { mark: IdempotencyMark; turnIds: Map<string, string | undefined> } | undefined;
+  #keptTurnIds: ({ mark: IdempotencyMark } & SourceTurnIndex) | undefined;
   #reactionsRevision = 0;
   #keptReactionsByAgent:
     | {
@@ -2014,7 +2019,7 @@ export class MailboxStore {
   handedOnResults(agentId: string, messageIds: readonly string[]): HandedOnResult[] {
     const requests = messageIds.flatMap((id) => this.#requestsBehindAnswer(agentId, id));
     const earlier = requests.filter(({ id }) => !messageIds.includes(id));
-    return this.#releasedResults(agentId, earlier);
+    return this.#releasedResults(agentId, earlier, messageIds);
   }
 
   heldResultsAfter(deliveryId: string): (HandedOnResult & { agentId: string })[] {
@@ -2027,10 +2032,10 @@ export class MailboxStore {
     const requests = asked
       ? this.#requestsBehindRequest(message, recipientAgentId)
       : this.#requestsBehindAnswer(agentId, message.id);
-    return this.#releasedResults(agentId, requests).map((result) => ({ ...result, agentId }));
+    return this.#releasedResults(agentId, requests, [message.id]).map((result) => ({ ...result, agentId }));
   }
 
-  #releasedResults(agentId: string, requests: readonly AgentRequest[]): HandedOnResult[] {
+  #releasedResults(agentId: string, requests: readonly AgentRequest[], answerIds: readonly string[]): HandedOnResult[] {
     const handedOn = this.#handedOnCheck();
     return [...new Map(requests.map((request) => [request.id, request])).values()]
       .filter(({ id }) => !handedOn({ recipientAgentId: agentId, messageId: id }) && !this.heldByTask(agentId, id))
@@ -2038,22 +2043,93 @@ export class MailboxStore {
         requestId: id,
         requesterId: sender.agentId,
         heldTurnIds: this.#heldAnswerTurnIds(agentId, id, sender.agentId),
-      }));
+      }))
+      .filter(({ requestId, heldTurnIds }) => {
+        const heldAnswerIds = heldTurnIds.flatMap((turnId) => this.#messageIdsOfTurn(agentId, turnId));
+        return !this.#comesFromPassedOnResult(agentId, requestId, [...answerIds, ...heldAnswerIds]);
+      });
   }
 
-  #heldAnswerTurnIds(agentId: string, requestId: string, requesterId: string): string[] {
-    const chain = new Set<string>();
+  #comesFromPassedOnResult(agentId: string, requestId: string, answerIds: readonly string[]): boolean {
+    const followed = new Set<string>();
+    const goesAround = (id: string, passedOn: ReadonlySet<string>): boolean => {
+      const message = this.#messageById(id);
+      if (!message || !isTeammateReply(message)) return false;
+      const { sender, replyToMessageId } = message;
+      const turnId = this.#turnOfAutomaticReply(sender.agentId, id, replyToMessageId);
+      const readIds = turnId === undefined ? [] : this.#messageIdsOfTurn(sender.agentId, turnId);
+      const request = this.#messageById(replyToMessageId);
+      if (readIds.length === 0 || readIds.includes(replyToMessageId) || request?.sender.kind !== "agent") return false;
+      const key = `${sender.agentId}:${replyToMessageId}`;
+      if (passedOn.has(key) || followed.has(id)) return true;
+      followed.add(id);
+      const reportedIds = this.#heldAnswerTurnIds(
+        sender.agentId,
+        replyToMessageId,
+        request.sender.agentId,
+        turnId,
+      ).flatMap((heldTurnId) => this.#messageIdsOfTurn(sender.agentId, heldTurnId));
+      return [...readIds, ...reportedIds].every((readId) => goesAround(readId, new Set([...passedOn, key])));
+    };
+    return answerIds.every((id) => goesAround(id, new Set([`${agentId}:${requestId}`])));
+  }
+
+  #turnOfAutomaticReply(agentId: string, messageId: string, requestId: string): string | undefined {
+    const sentWith = (key: string) => this.#state.idempotency[key] === messageId;
+    const turnId = this.#sourceTurnIds().get(messageId);
+    if (turnId) return sentWith(`${AUTO_RESULT_KEY_PREFIX}${turnId}:${requestId}`) ? turnId : undefined;
+    const failed = this.#deliveriesFor(agentId).find(
+      (delivery) => delivery.turnId !== null && sentWith(failedLaterTurnKey(delivery.turnId, requestId)),
+    );
+    return failed?.turnId ?? undefined;
+  }
+
+  #messageIdsOfTurn(agentId: string, turnId: string): string[] {
+    return this.#deliveriesOfTurn(agentId, turnId).map(({ messageId }) => messageId);
+  }
+
+  #heldAnswerTurnIds(agentId: string, requestId: string, requesterId: string, beforeTurnId?: string): string[] {
     const held = new Set<string>();
-    for (const delivery of this.#deliveriesFor(agentId)) {
-      const isRequest = delivery.messageId === requestId;
-      const behind = isRequest || chain.size === 0 ? null : this.#turnBehind(agentId, delivery.messageId, undefined);
-      if (delivery.turnId === null || (!isRequest && (behind === null || !chain.has(behind)))) continue;
-      for (const turnId of this.attemptTurnIds(agentId, delivery.turnId)) chain.add(turnId);
-      if (isRequest || delivery.status !== "completed") continue;
-      if (this.wroteTo(agentId, delivery.turnId, requesterId)) held.clear();
-      else held.add(delivery.turnId);
+    for (const { turnId, status } of this.#inStartOrder(this.#answersBehindRequest(agentId, requestId))) {
+      if (turnId === beforeTurnId) break;
+      const failureTold = this.#state.idempotency[failedLaterTurnKey(turnId, requestId)] !== undefined;
+      if (failureTold) held.clear();
+      if (status !== "completed") continue;
+      if (this.wroteTo(agentId, turnId, requesterId)) held.clear();
+      else held.add(turnId);
     }
     return [...held];
+  }
+
+  #answersBehindRequest(agentId: string, requestId: string): StartedDelivery[] {
+    const started = this.#deliveriesFor(agentId).filter(hasTurn);
+    const request = started.find(({ messageId }) => messageId === requestId);
+    const turnIds = new Set(request ? this.attemptTurnIds(agentId, request.turnId) : []);
+    const answersByTurn = new Map<string, StartedDelivery[]>();
+    for (const delivery of started) {
+      const behind = delivery === request ? null : this.#turnBehind(agentId, delivery.messageId, undefined);
+      if (behind !== null) answersByTurn.set(behind, [...(answersByTurn.get(behind) ?? []), delivery]);
+    }
+    const answers = new Set<StartedDelivery>();
+    for (const turnId of turnIds)
+      for (const answer of answersByTurn.get(turnId) ?? []) {
+        answers.add(answer);
+        for (const attemptId of this.attemptTurnIds(agentId, answer.turnId)) turnIds.add(attemptId);
+      }
+    return [...answers];
+  }
+
+  #inStartOrder(deliveries: readonly StartedDelivery[]): StartedDelivery[] {
+    return deliveries
+      .map((delivery) => ({
+        delivery,
+        startedAt:
+          turnStartedAt(delivery.turnStarts, delivery.turnId).turnStartedAt ??
+          deliveryShownAt(delivery) ??
+          delivery.createdAt,
+      }))
+      .sort((left, right) => Number(left.startedAt > right.startedAt) - Number(left.startedAt < right.startedAt))
+      .map(({ delivery }) => delivery);
   }
 
   answersHandedOnRequest(deliveryId: string): boolean {
@@ -2992,14 +3068,16 @@ export class MailboxStore {
   }, Effect.uninterruptible).bind(this);
 
   #sourceTurnIds(): ReadonlyMap<string, string | undefined> {
+    return this.#sourceTurnIndex().turnIds;
+  }
+
+  #sourceTurnIndex(): SourceTurnIndex {
     const mark = this.#idempotencyMark();
-    if (this.#keptTurnIds && sameIdempotencyMark(this.#keptTurnIds.mark, mark)) return this.#keptTurnIds.turnIds;
-    const turnIds = new Map<string, string | undefined>();
-    for (const [key, messageId] of Object.entries(this.#state.idempotency)) {
-      if (!turnIds.has(messageId)) turnIds.set(messageId, sourceTurnIdOfKey(key));
-    }
-    this.#keptTurnIds = { mark, turnIds };
-    return turnIds;
+    if (this.#keptTurnIds && sameIdempotencyMark(this.#keptTurnIds.mark, mark)) return this.#keptTurnIds;
+    const index: SourceTurnIndex = { turnIds: new Map(), messageIds: new Map() };
+    for (const [key, messageId] of Object.entries(this.#state.idempotency)) addSourceTurn(index, key, messageId);
+    this.#keptTurnIds = { mark, ...index };
+    return index;
   }
 
   #idempotencyMark(): IdempotencyMark {
@@ -3023,8 +3101,8 @@ export class MailboxStore {
     this.#changes.idempotencyUpserts.set(key, messageId);
     this.#idempotencyChanged();
     if (!extendsKeptTurnIds) return;
-    if (!kept.turnIds.has(messageId)) kept.turnIds.set(messageId, sourceTurnIdOfKey(key));
-    this.#keptTurnIds = { mark: this.#idempotencyMark(), turnIds: kept.turnIds };
+    addSourceTurn(kept, key, messageId);
+    this.#keptTurnIds = { ...kept, mark: this.#idempotencyMark() };
   }
 
   #forgetIdempotencyKeysOf(messageIds: ReadonlySet<string>): void {
@@ -3049,11 +3127,18 @@ export class MailboxStore {
     return [...result];
   }
 
-  nextQueued(agentId: string, taskId: string | null = null): DeliveryContext | null {
+  nextQueued(
+    agentId: string,
+    taskId: string | null = null,
+    accepts: (deliveryId: string) => boolean = () => true,
+  ): DeliveryContext | null {
     if (this.laneActive(agentId, taskId)) return null;
     const messages = this.#messagesById();
     const delivery = this.#queuedFor(agentId).find(
-      (candidate) => this.#laneOf(candidate, messages) === taskId && !this.#isHeldReply(candidate, messages),
+      (candidate) =>
+        this.#laneOf(candidate, messages) === taskId &&
+        !this.#isHeldReply(candidate, messages) &&
+        accepts(candidate.id),
     );
     return delivery && this.#mayStart(delivery) ? this.#context(delivery, undefined, messages) : null;
   }
@@ -4124,6 +4209,21 @@ export class MailboxStore {
     });
   }
 
+  #failedRequestOutcome(message: StoredMessage): QueueRequestOutcome | undefined {
+    const { sender, replyToMessageId } = message;
+    if (sender.kind !== "agent" || replyToMessageId === null || message.expectsReply !== false) return undefined;
+    const key = Object.entries(this.#state.idempotency).find(
+      ([candidate, messageId]) => messageId === message.id && candidate.startsWith(FAILED_REQUEST_KEY_PREFIX),
+    )?.[0];
+    if (key === undefined) return undefined;
+    const request =
+      this.#deliveryById(key.slice(FAILED_REQUEST_KEY_PREFIX.length)) ??
+      this.#deliveriesFor(sender.agentId).find(
+        ({ turnId }) => turnId !== null && failedLaterTurnKey(turnId, replyToMessageId) === key,
+      );
+    return request?.status === "interrupted" || request?.status === "cancelled" ? request.status : "failed";
+  }
+
   hasSentResultFor(deliveryId: string): boolean {
     const delivery = this.#deliveryById(deliveryId);
     if (!delivery?.turnId) return false;
@@ -4156,8 +4256,7 @@ export class MailboxStore {
     if (!delivery || !outcome || request?.sender.kind !== "agent" || request.channelId) return [];
     const teammateId = delivery.recipientAgentId;
     const { turnId } = delivery;
-    const noteKey = (requestId: string) =>
-      `${FAILED_REQUEST_KEY_PREFIX}${turnId?.replaceAll(":", "-") ?? `start-${teammateId}`}-${requestId}`;
+    const noteKey = (requestId: string) => failedLaterTurnKey(turnId ?? `start-${teammateId}`, requestId);
     if (isAnswer(request)) {
       const handedOn = this.handedOnResults(teammateId, [request.id]).filter(
         ({ requestId, requesterId: askingId }) =>
@@ -4356,10 +4455,10 @@ export class MailboxStore {
     turnRequestIds: ReadonlySet<string>,
     counts: (message: StoredMessage) => boolean,
   ): boolean {
-    const turnIds = this.#sourceTurnIds();
-    return this.#state.messages.some((message) => {
-      if (message.sender.kind !== "agent" || message.sender.agentId !== agentId) return false;
-      if (turnIds.get(message.id) !== turnId || !counts(message)) return false;
+    const messageIds = this.#sourceTurnIndex().messageIds.get(turnId) ?? [];
+    return messageIds.some((messageId) => {
+      const message = this.#messageById(messageId);
+      if (message?.sender.kind !== "agent" || message.sender.agentId !== agentId || !counts(message)) return false;
       if (message.replyToMessageId !== null && turnRequestIds.has(message.replyToMessageId)) return false;
       return (
         this.#deliveriesOfMessage(message.id).some((delivery) => delivery.recipientAgentId === recipientAgentId) &&
@@ -4601,6 +4700,7 @@ export class MailboxStore {
       yield* this.#updateDeliveryEffect(deliveryId, ["queued"], {
         status: "starting",
         error: null,
+        startingAt: takenAt,
         ...(steeredAt === undefined ? firstStart : { steeredAt }),
       });
     } catch (cause) {
@@ -6007,6 +6107,7 @@ export class MailboxStore {
       ...(restartedTurnId ? { restartedTurnId } : {}),
       ...(delivery.turnStarts ? { turnStarts: delivery.turnStarts } : {}),
       shownAt: deliveryShownAt(delivery),
+      ...(delivery.startingAt ? { startingAt: delivery.startingAt } : {}),
       ...(delivery.waitClosed ? { waitClosed: true as const } : {}),
       ...(message.takeoverAnswer ? { takeoverAnswer: true as const } : {}),
       ...(message.workflowRunReport ? { workflowRunReport: message.workflowRunReport } : {}),
@@ -6035,6 +6136,7 @@ export class MailboxStore {
       steeredAt: _steeredAt,
       joinedAt: _joinedAt,
       takenAt: _takenAt,
+      startingAt: _startingAt,
       steerFallback,
       resumeAfterUsageLimit: _resumeAfterUsageLimit,
       planContinuation: _planContinuation,
@@ -6050,9 +6152,11 @@ export class MailboxStore {
       publicDelivery.status = "running";
       publicDelivery.turnId = delivery.planContinuation?.turnIds.at(-1) ?? null;
     }
+    const requestOutcome = delivery.status === "queued" ? this.#failedRequestOutcome(message) : undefined;
     return {
       ...publicDelivery,
       ...(steerFallback && delivery.status === "queued" ? { steerFallback } : {}),
+      ...(requestOutcome ? { requestOutcome } : {}),
       sender: structuredClone(message.sender),
       text: message.text,
       attachments: message.attachments.map(toAttachmentSummary),
@@ -6766,12 +6870,30 @@ function deliveryShownAt(delivery: StoredDelivery): string | undefined {
   return delivery.joinedAt ?? delivery.steeredAt ?? delivery.takenAt;
 }
 
+function hasTurn(delivery: StoredDelivery): delivery is StartedDelivery {
+  return delivery.turnId !== null;
+}
+
 function deliveryRan(delivery: StoredDelivery): boolean {
   return Boolean(delivery.turnStarts ?? delivery.planContinuation ?? delivery.resumeAfterUsageLimit);
 }
 
 function sameIdempotencyMark(left: IdempotencyMark, right: IdempotencyMark): boolean {
   return left.source === right.source && left.revision === right.revision;
+}
+
+function addSourceTurn({ turnIds, messageIds }: SourceTurnIndex, key: string, messageId: string): void {
+  if (turnIds.has(messageId)) return;
+  const turnId = sourceTurnIdOfKey(key);
+  turnIds.set(messageId, turnId);
+  if (turnId === undefined) return;
+  const sent = messageIds.get(turnId);
+  if (sent) sent.push(messageId);
+  else messageIds.set(turnId, [messageId]);
+}
+
+function failedLaterTurnKey(turnId: string, requestId: string): string {
+  return `${FAILED_REQUEST_KEY_PREFIX}${turnId.replaceAll(":", "-")}-${requestId}`;
 }
 
 function sourceTurnIdOfKey(key: string): string | undefined {
@@ -6894,6 +7016,7 @@ function isStoredDelivery(value: unknown): value is StoredDelivery {
     (value.steeredAt === undefined || (isString(value.steeredAt) && Number.isFinite(Date.parse(value.steeredAt)))) &&
     (value.joinedAt === undefined || (isString(value.joinedAt) && Number.isFinite(Date.parse(value.joinedAt)))) &&
     (value.takenAt === undefined || (isString(value.takenAt) && Number.isFinite(Date.parse(value.takenAt)))) &&
+    (value.startingAt === undefined || (isString(value.startingAt) && Number.isFinite(Date.parse(value.startingAt)))) &&
     (value.waitReminders === undefined ||
       (Array.isArray(value.waitReminders) && value.waitReminders.every(isString))) &&
     (value.waitClosed === undefined || value.waitClosed === true) &&

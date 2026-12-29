@@ -13,6 +13,7 @@ import {
   TURN_FAILURE_NOTICE_ITEM_TYPE,
   type TurnRetryOffer,
 } from "@openbot/contracts/ipc";
+import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_PROTOCOL_VERSION_HEADER } from "@openbot/contracts/team-protocol";
 import { CLAUDE_API_KEY_ACCOUNT_ID } from "@openbot/contracts/team-protocol/claude-api-key-v1";
 import { teamCapabilityHeaders } from "@openbot/contracts/team-protocol/current";
@@ -25,6 +26,7 @@ import { Effect } from "effect";
 import { z } from "zod";
 import { completeLines, readJsonLines } from "./complete-lines";
 import { stubElectron } from "./electron-stub";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
 import { idleAgentBrowser as browser, waitForProvider as waitFor } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-ended-sign-in-e2e");
@@ -41,10 +43,15 @@ const loginErrorsFile = join(root, "login-errors");
 const servedFile = join(root, "served.json");
 const sessionLog = join(root, "claude-sessions.log");
 const heldTurnEnd = join(root, "held-turn-end");
+const codexExecutable = join(root, "codex");
+const codexLog = join(root, "codex.jsonl");
+const toolCallFile = join(root, "tool-call.json");
+const toolAnswerFile = join(root, "tool-answer.json");
 for (const name of Object.keys(process.env)) if (/^(ANTHROPIC|CLAUDE)/.test(name)) delete process.env[name];
 process.env.HOME = home;
 process.env.CLAUDE_CONFIG_DIR = claudeHome;
 process.env.OPENBOT_CLAUDE_PATH = executable;
+process.env.OPENBOT_CODEX_PATH = codexExecutable;
 mkdirSync(home, { recursive: true });
 mkdirSync(claudeHome, { recursive: true });
 
@@ -119,6 +126,7 @@ const models = [{ value: ${JSON.stringify(MODEL)}, resolvedModel: ${JSON.stringi
 const served = () => readJson(${JSON.stringify(servedFile)});
 let model = option("--model") ?? args.find((arg) => arg.startsWith("--model="))?.slice("--model=".length) ?? null;
 let buffer = "";
+let afterToolCall = () => {};
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk) => {
   buffer += chunk;
@@ -129,7 +137,10 @@ process.stdin.on("data", (chunk) => {
     newline = buffer.indexOf(NL);
     if (!line) continue;
     const message = JSON.parse(line);
-    if (message.type === "control_request") {
+    if (message.type === "control_response" && message.response?.request_id === "req_tool_call") {
+      fs.writeFileSync(${JSON.stringify(toolAnswerFile)}, JSON.stringify(message.response));
+      afterToolCall();
+    } else if (message.type === "control_request") {
       if (message.request?.subtype === "set_model") model = message.request.model ?? model;
       write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { models, commands: [], agents: [], ...served().answer, ...served().answers?.[VERSION]?.[folder === ${JSON.stringify(claudeHome)} ? "own" : "added"] } } });
     } else if (message.type === "user") {
@@ -155,6 +166,12 @@ process.stdin.on("data", (chunk) => {
       write({ type: "result", subtype: "success", is_error: false, result: "Done.", session_id: sessionId, uuid: randomUUID(),
         duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 0, output_tokens: 0 }, permission_denials: [] });
       };
+      if (JSON.stringify(message.message).includes("TOOL-CALL")) {
+        afterToolCall = answer;
+        write({ type: "control_request", request_id: "req_tool_call", request: { subtype: "mcp_message", server_name: "openbot",
+          message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: readJson(${JSON.stringify(toolCallFile)}) } } });
+        continue;
+      }
       if (!JSON.stringify(message.message).includes("HELD-")) { answer(); continue; }
       const poll = setInterval(() => { if (fs.existsSync(${JSON.stringify(heldTurnEnd)})) { clearInterval(poll); answer(); } }, 20);
     }
@@ -294,6 +311,7 @@ async function openService(
   startKey: string | null,
   startVariables: Record<string, string> = {},
   providerIdleRelease?: { afterMs: number; checkMs: number },
+  providers: readonly string[] = ["claude"],
 ) {
   const userData = join(root, name);
   let key = startKey;
@@ -318,7 +336,7 @@ async function openService(
       providerEnvironment: (provider) => (provider === "claude" ? variables : {}),
     },
     preferredProvider: "claude",
-    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
+    offProviders: AGENT_PROVIDERS.filter((provider) => !providers.includes(provider)),
     ...(providerIdleRelease ? { providerIdleRelease } : {}),
   });
   const retryOffers: TurnRetryOffer[] = [];
@@ -1429,6 +1447,178 @@ async function addedAccountModels() {
   }
 }
 
+const codexAnswers = () =>
+  readJsonLines<unknown>(codexLog)
+    .map((entry) => JSON.stringify(entry))
+    .filter((line) => line.includes("preferredProvider"));
+
+async function callAgentTool(service: Service, agentId: string, name: string, args: DynamicRecord) {
+  await rm(toolAnswerFile, { force: true });
+  writeFileSync(
+    toolCallFile,
+    JSON.stringify({ name: "tool_call", arguments: { name: `openbot.${name}`, arguments: args } }),
+  );
+  await service.send(agentId, "TOOL-CALL");
+  return readFileSync(toolAnswerFile, "utf8");
+}
+
+const CODEX_MODEL = "gpt-6-luna";
+
+async function programReplacedOutsideOpenBot() {
+  const version = "2.1.354";
+  const older = [OLDER_OPUS, OLDER_SONNET, HAIKU];
+  const newer = [OPUS, SONNET, HAIKU];
+  const newest = [...newer, "claude-opus-5-7"];
+  const lists = (ids: readonly string[]) => ({ own: ids, added: ids });
+  const replaceProgram = async (body: string) => {
+    const next = `${executable}-next`;
+    await writeFile(next, body, { mode: 0o755 });
+    await rename(next, executable);
+  };
+  const program = (to: string) => FAKE_CLAUDE.replace(`VERSION = "${version}"`, `VERSION = "${to}"`);
+  writeSignIn("rt-replaced");
+  serveAccounts({ [version]: lists(older), "2.1.355": lists(newer), "2.1.356": lists(newest) });
+  const idleRelease = { afterMs: Number.MAX_SAFE_INTEGER, checkMs: 100 };
+  const service = await openService("replaced-program", null, {}, idleRelease, ["claude", "codex"]);
+  const realNow = Date.now;
+  await writeFile(
+    codexExecutable,
+    fakeCodexProgram({
+      logPath: codexLog,
+      callMark: "CODEX-CALL",
+      models: [{ model: CODEX_MODEL, displayName: "Luna" }],
+    }),
+    { mode: 0o755 },
+  );
+  try {
+    const added = await service.addPlanAccount();
+    await runCauseEffect(service.agents.initialize());
+    await waitFor("the added account to list its models", () => service.account(added)?.models !== undefined);
+    const own = await service.create("Own", "REPLACED-OWN", OLDER_OPUS);
+    const other = await service.create("Other", "REPLACED-OTHER", OLDER_OPUS);
+    await runCauseEffect(
+      service.agents.updateAgent({
+        agentId: other,
+        providerAccountId: added,
+        provider: "claude",
+        model: OLDER_OPUS,
+      }),
+    );
+    await service.send(other, "REPLACED-ADDED");
+    const listModels = () => callAgentTool(service, own, "list_models", { provider: "claude" });
+    await waitFor("Codex to list its model", () => service.agents.listModels().some(({ id }) => id === CODEX_MODEL));
+    const caller = await runCauseEffect(
+      service.agents.createAgent({
+        name: "Caller",
+        description: "Caller",
+        avatarSeed: "caller",
+        avatarHue: null,
+        initialMessage: "CODEX-FIRST",
+        provider: "codex",
+        model: CODEX_MODEL,
+      }),
+    );
+    const listModelsFromCodex = async () => {
+      const answered = codexAnswers().length;
+      const call = JSON.stringify({ __tool: "list_models", provider: "claude" });
+      await runCauseEffect(service.agents.sendMessage({ agentId: caller.id, text: `CODEX-CALL <<ARGS${call}ARGS>>` }));
+      return waitFor("the answer for Codex", () => codexAnswers()[answered]);
+    };
+
+    const before = await listModels();
+    pass(
+      "list_models gives the list of the first program",
+      before.includes(OLDER_OPUS) && !before.includes(OPUS),
+      before,
+    );
+
+    await replaceProgram(program("2.1.355"));
+    const chosen = await callAgentTool(service, own, "update_profile", { agentId: own, model: OPUS });
+    pass(
+      "update_profile takes a new model at once after the user updated Claude Code",
+      service.store.get(own)?.model === OPUS,
+      chosen,
+    );
+    const after = await listModels();
+    pass("list_models then lists the new models", after.includes(OPUS) && after.includes(SONNET), after);
+    pass(
+      "The added account with a running agent has the new models too",
+      !service.account(added)?.models?.some(({ id }) => id === OLDER_OPUS),
+      service.account(added)?.models,
+    );
+    const { turns } = await service.send(own, "REPLACED-NEW-MODEL");
+    pass("The next message runs on the new model", turns.at(-1)?.model === OPUS, turns);
+
+    const starts = service.starts();
+    await listModelsFromCodex();
+    pass("list_models starts no Claude for a program it already read", service.starts() === starts, service.starts());
+
+    await replaceProgram(
+      `#!${process.execPath}\nrequire("node:fs").appendFileSync(${JSON.stringify(sessionLog)}, "session\\n");\nprocess.exit(1);\n`,
+    );
+    const broken = await listModelsFromCodex();
+    const brokenStarts = service.starts();
+    await listModelsFromCodex();
+    pass(
+      "A new program that does not start keeps the last list, and is not tried again at once",
+      broken.includes(OPUS) && brokenStarts > starts && service.starts() === brokenStarts,
+      { starts, brokenStarts, now: service.starts() },
+    );
+
+    let stopped = false;
+    const stopTee = teeLogLines(["provider-runtime"], (line) => {
+      stopped ||= line.includes("Stopped an idle provider CLI.");
+    });
+    idleRelease.afterMs = 0;
+    await waitFor("the idle Claude to stop", () => stopped);
+    idleRelease.afterMs = Number.MAX_SAFE_INTEGER;
+    stopTee();
+    await replaceProgram(program("2.1.356"));
+    const whileStopped = await listModelsFromCodex();
+    pass(
+      "list_models reads the new models while the own Claude is stopped",
+      whileStopped.includes("claude-opus-5-7"),
+      whileStopped,
+    );
+
+    writeSignIn("");
+    await restart(service);
+    await waitFor(
+      "the own sign-in to be missing while the added account stays connected",
+      () =>
+        service.account(DEFAULT_PROVIDER_ACCOUNT_ID)?.state === "signed-out" &&
+        service.account(added)?.state === "connected",
+    );
+    const chooseOnAdded = async (model: string) => {
+      const answer = await callAgentTool(service, other, "update_profile", { agentId: other, model });
+      return { chosen: service.store.get(other)?.model === model, answer };
+    };
+    await service.send(other, "REPLACED-SIGNED-OUT");
+
+    serveAccounts({ "2.1.356": lists(newest), "2.1.357": lists([...newest, "claude-opus-5-8"]) });
+    await replaceProgram(program("2.1.357"));
+    const signedOut = await chooseOnAdded("claude-opus-5-8");
+    pass("An added account gets the new models while the own sign-in is missing", signedOut.chosen, signedOut);
+
+    serveAccounts({ "2.1.358": { own: newest, added: [] } });
+    await replaceProgram(program("2.1.358"));
+    const failedRead = await chooseOnAdded("claude-opus-5-9");
+    serveAccounts({ "2.1.358": { own: newest, added: [...newest, "claude-opus-5-9"] } });
+    Date.now = () => realNow() + 31_000;
+    const retried = await chooseOnAdded("claude-opus-5-9");
+    pass(
+      "A failed list read of an added account is tried again after 30 seconds",
+      !failedRead.chosen && retried.chosen,
+      { failedRead, retried },
+    );
+  } finally {
+    Date.now = realNow;
+    await service.close();
+    await writeFile(executable, FAKE_CLAUDE, { mode: 0o755 });
+    await rm(servedFile, { force: true });
+  }
+}
+
 const { apiKeySet, apiKeyClear } = PROVIDERS_ADMIN_ROUTES;
 const NEW_KEY = `${KEY}-new`;
 const LOST_WORK_NOTE = "This background work stopped";
@@ -1810,6 +2000,7 @@ try {
   await opusOnProPlan();
   await plansWithTheirOwnList();
   await addedAccountModels();
+  await programReplacedOutsideOpenBot();
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

@@ -11,6 +11,8 @@ import { Linking, View } from "react-native";
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
 import { ChatMarkdown } from "@/features/chat/components/chat-markdown";
+import { useMcpAgentsSummary } from "@/features/servers/components/mcp-access-section";
+import { useMcpAccess } from "@/features/servers/model/use-mcp-access";
 import { SettingsNote, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import {
   useMobileWorkspaceActions,
@@ -45,7 +47,7 @@ import {
   skillListing,
 } from "../model/marketplace-listings";
 import type { MobilePlugin } from "../model/plugin-catalog.generated";
-import { pluginConnectMethod, pluginServerId } from "../model/plugin-connect";
+import { claimedByPlugin, pluginConnectMethod, pluginServerId } from "../model/plugin-connect";
 import { useMarketplaceInstalled } from "../model/use-marketplace";
 import { useMobilePlugins } from "../model/use-mobile-plugins";
 import { usePluginConnect } from "../model/use-plugin-connect";
@@ -376,6 +378,39 @@ function SkillPage({
   );
 }
 
+function ConnectedSection({
+  serverId,
+  mcpServerId,
+  agentsSummary = null,
+}: {
+  serverId: string;
+  mcpServerId: string | null;
+  agentsSummary?: string | null;
+}) {
+  const { t } = useText();
+  const open = (pathname: "/server-settings/mcp-server" | "/server-settings/mcp-server-agents") =>
+    mcpServerId ? () => router.push({ pathname, params: { serverId, mcpServerId } }) : undefined;
+  return (
+    <SettingsSection footer={t("mobile.marketplace.app.connectedHint")}>
+      <SettingsRow onPress={open("/server-settings/mcp-server")}>
+        <Typography.Paragraph>{t("mobile.marketplace.app.connected")}</Typography.Paragraph>
+      </SettingsRow>
+      {agentsSummary === null ? null : (
+        <SettingsRow value={agentsSummary} onPress={open("/server-settings/mcp-server-agents")}>
+          <Typography.Paragraph>{t("mobile.server.mcp.access.agents")}</Typography.Paragraph>
+        </SettingsRow>
+      )}
+    </SettingsSection>
+  );
+}
+
+function ConnectedSectionWithAgents({ serverId, mcpServerId }: { serverId: string; mcpServerId: string }) {
+  const { available, snapshot, entry } = useMcpAccess(serverId, mcpServerId);
+  const summary = useMcpAgentsSummary(serverId, entry);
+  const listed = available && snapshot.data?.servers?.[mcpServerId] !== undefined;
+  return <ConnectedSection serverId={serverId} mcpServerId={mcpServerId} agentsSummary={listed ? summary : null} />;
+}
+
 function AppPage({
   serverId,
   listing,
@@ -398,7 +433,9 @@ function AppPage({
   const method = app ? pluginConnectMethod(app, canRelay) : null;
   const connect = usePluginConnect(serverId, app, method);
   const connected = connect.state.phase === "done" || installed.installed(listing);
-  const connectedServerId = connected ? pluginServerId(plugin, installed.mcpServers ?? []) : null;
+  const mcpServers = installed.mcpServers ?? [];
+  const connectedServerId = connected ? pluginServerId(plugin, mcpServers) : null;
+  const hasOneAccount = mcpServers.filter((config) => claimedByPlugin(config, plugin)).length === 1;
   const working = connect.state.phase === "working";
   useEffect(() => onBusy(working), [onBusy, working]);
   const installable =
@@ -467,21 +504,11 @@ function AppPage({
       <Typography.Paragraph>{plugin.description}</Typography.Paragraph>
       {working ? <SettingsNote>{t("mobile.marketplace.app.connecting")}</SettingsNote> : null}
       {connected ? (
-        <SettingsSection footer={t("mobile.marketplace.app.connectedHint")}>
-          <SettingsRow
-            onPress={
-              connectedServerId
-                ? () =>
-                    router.push({
-                      pathname: "/server-settings/mcp-server",
-                      params: { serverId, mcpServerId: connectedServerId },
-                    })
-                : undefined
-            }
-          >
-            <Typography.Paragraph>{t("mobile.marketplace.app.connected")}</Typography.Paragraph>
-          </SettingsRow>
-        </SettingsSection>
+        connectedServerId && hasOneAccount ? (
+          <ConnectedSectionWithAgents key={connectedServerId} serverId={serverId} mcpServerId={connectedServerId} />
+        ) : (
+          <ConnectedSection serverId={serverId} mcpServerId={connectedServerId} />
+        )
       ) : block ? (
         <InstallBlock cause={block} />
       ) : needsMac ? (

@@ -107,7 +107,7 @@ import { addPastedFiles, ComposerPasteTarget, type PastedFiles } from "./compose
 import type { ComposerVoice } from "./composer-voice";
 import { ScanCropEditor } from "./scan-crop-editor";
 import type { ChatAttachments, ScanCrop } from "./use-chat-attachments";
-import type { ComposerDictation } from "./use-composer-dictation";
+import { type ComposerDictation, showNoWordsNotice } from "./use-composer-dictation";
 import { VoiceCallBar } from "./voice-call-bar";
 
 const MAX_INPUT_LINES = 5;
@@ -778,6 +778,10 @@ export const ChatComposer = memo(function ChatComposer({
     if (draft !== null) latestTextRef.current = draft;
     const { blocked, attachments } = draftState.current;
     const empty = attachments === 0 && !latestTextRef.current.trim();
+    if (empty && draft !== null && !deferredExit.current && !stateSheetOpen() && showNoWordsNotice()) {
+      inputRef.current?.blur();
+      return false;
+    }
     if (empty || blocked || draft === null) {
       editAfterDictation.current = !empty || !deferredExit.current;
       return empty && !stateSheetOpen();
