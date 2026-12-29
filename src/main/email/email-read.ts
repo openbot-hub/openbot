@@ -7,7 +7,7 @@ import type { Address, Attachment, Email } from "postal-mime";
 import { collapseBlankLines, htmlToText } from "../../backend/mail-text";
 import { type BoundedCache, type MessageCacheScope, mailboxKey, messageKey } from "./email-cache";
 import { emailError } from "./email-errors";
-import type { ImapSession } from "./email-imap";
+import { type ImapSession, isGmail } from "./email-imap";
 import { messageParents, messageTime, person } from "./email-list";
 import type { EmailError } from "./email-operations";
 import {
@@ -27,7 +27,6 @@ const SOURCE_BATCH_BYTES = 8 * 1024 * 1024;
 const SENT_REPLY_LIMIT = 50;
 const SENT_SEARCH_IDS = 10;
 const REPLY_SEARCH_TIMEOUT_MS = 30_000;
-const GMAIL_EXTENSION = "X-GM-EXT-1";
 const REPLY_HEADER_FIELDS = {
   uid: true,
   envelope: true,
@@ -243,12 +242,8 @@ const META_FIELDS = {
   size: true,
 } as const;
 
-function gmailThreads(session: ImapSession): boolean {
-  return session.client.capabilities.has(GMAIL_EXTENSION);
-}
-
 function threadField(session: ImapSession, threads: Set<string> | null): { threadId?: true } {
-  return threads !== null && gmailThreads(session) ? { threadId: true } : {};
+  return threads !== null && isGmail(session.client) ? { threadId: true } : {};
 }
 
 function keepThreadIds(threads: Set<string> | null, fetched: readonly FetchMessageObject[]): void {
@@ -438,10 +433,19 @@ function sameSearch(left: readonly string[], right: readonly string[]): boolean 
   return known.size === other.length && other.every((id) => known.has(id));
 }
 
-function replyTerms(session: ImapSession, ids: readonly string[], threads: readonly string[]): SearchObject[] {
-  if (gmailThreads(session) && threads.length > 0)
-    return threads.slice(0, SENT_SEARCH_IDS).map((threadId): SearchObject => ({ threadId }));
-  return ids.flatMap((id): SearchObject[] => [{ header: { "in-reply-to": id } }, { header: { references: id } }]);
+function replySearches(
+  session: ImapSession,
+  ids: readonly string[],
+  threads: readonly string[],
+  confirmNoReply: boolean,
+): SearchObject[][] {
+  const byHeader = ids.flatMap((id): SearchObject[] => [
+    { header: { "in-reply-to": id } },
+    { header: { references: id } },
+  ]);
+  if (!isGmail(session.client) || threads.length === 0) return [byHeader];
+  const byThread = threads.slice(0, SENT_SEARCH_IDS).map((threadId): SearchObject => ({ threadId }));
+  return confirmNoReply ? [byThread, byHeader] : [byThread];
 }
 
 const findReplies = Effect.fn("EmailRead.replies")(function* (
@@ -449,23 +453,27 @@ const findReplies = Effect.fn("EmailRead.replies")(function* (
   folderPath: string,
   ids: readonly string[],
   threads: readonly string[] | null,
+  confirmNoReply: boolean,
 ) {
-  if (threads === null && gmailThreads(session)) return null;
+  if (threads === null && isGmail(session.client)) return null;
   const searched = searchedIds(ids);
   if (searched.length === 0) return [];
-  const terms = replyTerms(session, searched, threads ?? []);
   const wanted = new Set(searched.map((id) => id.toLowerCase()));
   return yield* session.withMailbox(folderPath, () =>
     Effect.gen(function* () {
-      const found = yield* session.call((client) => client.search({ or: terms }, { uid: true }));
-      if (found === false) return yield* Effect.fail(emailError("server"));
-      const newest = [...(found ?? [])].sort((left, right) => right - left).slice(0, SENT_REPLY_LIMIT);
-      if (newest.length === 0) return [];
-      const fetched = yield* session.call((client) => client.fetchAll(newest, REPLY_HEADER_FIELDS, { uid: true }));
-      return fetched
-        .filter((message) => messageParents(message).some((id) => wanted.has(id.toLowerCase())))
-        .map((message) => message.uid)
-        .sort((left, right) => right - left);
+      for (const terms of replySearches(session, searched, threads ?? [], confirmNoReply)) {
+        const found = yield* session.call((client) => client.search({ or: terms }, { uid: true }));
+        if (found === false) return yield* Effect.fail(emailError("server"));
+        const newest = [...(found ?? [])].sort((left, right) => right - left).slice(0, SENT_REPLY_LIMIT);
+        if (newest.length === 0) continue;
+        const fetched = yield* session.call((client) => client.fetchAll(newest, REPLY_HEADER_FIELDS, { uid: true }));
+        const replies = fetched
+          .filter((message) => messageParents(message).some((id) => wanted.has(id.toLowerCase())))
+          .map((message) => message.uid)
+          .sort((left, right) => right - left);
+        if (replies.length > 0) return replies;
+      }
+      return [];
     }),
   );
 });
@@ -567,6 +575,7 @@ export type InFolder = <A>(
 export interface ThreadHints {
   listedIds: readonly string[] | null;
   empty: (folderPath: string) => boolean;
+  confirmNoReply: boolean;
   optionalReplies: InFolder | null;
 }
 
@@ -591,14 +600,14 @@ export const readThread = Effect.fn("EmailRead.thread")(function* (
   const searchReplies = (folderPath: string, ids: readonly string[], threads: string[] | null) =>
     hints.optionalReplies
       ? hints.optionalReplies(folderPath, (session) =>
-          findReplies(session, folderPath, ids, threads).pipe(
+          findReplies(session, folderPath, ids, threads, hints.confirmNoReply).pipe(
             Effect.timeoutOrElse({
               duration: REPLY_SEARCH_TIMEOUT_MS,
               orElse: () => Effect.fail(emailError("timeout")),
             }),
           ),
         )
-      : inFolder(folderPath, (session) => findReplies(session, folderPath, ids, threads));
+      : inFolder(folderPath, (session) => findReplies(session, folderPath, ids, threads, hints.confirmNoReply));
   const repliesIn = (folderPath: string, ids: readonly string[], threads: string[] | null) =>
     Effect.flatMap(
       searchReplies(folderPath, ids, threads),

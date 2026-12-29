@@ -94,7 +94,7 @@ import { enhanceDictation } from "./email-dictation";
 import { draftReplyHeaders, draftsFolder, knownDraftsFolder, removeDraft, writeDraft } from "./email-drafts";
 import { emailError } from "./email-errors";
 import { type FolderList, folderWithRole, listFolders, versionTracksChanges, versionValidity } from "./email-folders";
-import { closeImap, connectImap, ImapPool, type ImapSession, type MailAccess } from "./email-imap";
+import { closeImap, connectImap, ImapPool, type ImapSession, isGmail, type MailAccess } from "./email-imap";
 import {
   type CachedListing,
   type ListedPage,
@@ -145,7 +145,6 @@ import { EmailThrottle } from "./email-throttle";
 import { type EmailArrival, EmailWatcher } from "./email-watcher";
 
 const HUES = [155, 75, 300, 25, 240, 95, 200, 340] as const;
-const GMAIL_EXTENSION = "X-GM-EXT-1";
 const SERVER_COPY_WAITS_MS = [0, 1_000, 1_000, 2_000] as const;
 const SENDER_CHECK_TIMEOUT_MS = 8_000;
 const QUIT_SAVE_TIMEOUT_MS = 3_000;
@@ -271,7 +270,7 @@ function accountRefused({ code, reason }: EmailError): EmailAccountRefusal {
 const testAccount = Effect.fn("EmailService.testAccount")(function* (access: MailAccess) {
   const savesSent = yield* Effect.acquireUseRelease(
     connectImap(access, false),
-    (client) => Effect.succeed(client.capabilities.has(GMAIL_EXTENSION)),
+    (client) => Effect.succeed(isGmail(client)),
     (client) => closeImap(client),
   );
   yield* verifySmtp(access);
@@ -964,6 +963,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     const found = yield* readThread(inFolder, access.account, input.refs, threadFolders, messages, {
       listedIds: listedIdsOf(accountId, input.refs),
       empty: (folderPath) => emptyFolder(accountId, folderPath),
+      confirmNoReply: false,
       optionalReplies: requireReplies ? null : (folderPath, use) => untrackedSession(accountId, use, folderPath),
     });
     const depends = [
@@ -1736,6 +1736,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       {
         listedIds: null,
         empty: () => false,
+        confirmNoReply: true,
         optionalReplies: null,
       },
     );
