@@ -4,6 +4,7 @@ import type { FileTransferProgress } from "@openbot/ui/features/conversation/Fil
 import { Loading, lazy, onCleanup } from "solid-js";
 import { writeClipboardText } from "../../clipboard";
 import { usePlatform } from "../../platform";
+import { isChatVisualAppShortcut } from "../conversation/chat-visual-shortcuts";
 import { escapeClosesViewer } from "./viewer-escape";
 
 const FilePreviewPanel = lazy(() => import("../conversation/FilePreviewPanel"));
@@ -57,6 +58,7 @@ export function FileViewer(props: {
           pageHtml={props.pageHtml}
           onOpenPageFile={props.onOpenPageFile}
           onPageCopyText={writeClipboardText}
+          isPageAppShortcut={isChatVisualAppShortcut}
           maxWidth={() => VIEWER_WIDTH}
           onWidthChange={() => undefined}
           onOpenLink={props.onOpenLink}
