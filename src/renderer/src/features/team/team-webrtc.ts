@@ -292,8 +292,8 @@ async function handleCommand(command: BridgeCommand): Promise<void> {
             if (channel === "files" && typeof data === "string") {
               const control = readFileControlFrame(data);
               if (control?.type === "file-complete") {
-                await state.filesSender?.flushTransfer(control.transferId);
                 await state.bulkPool?.flushTransfer(control.transferId);
+                await state.filesSender?.flushTransfer(control.transferId);
               } else if (control?.type === "file-cancel") {
                 state.bulkPool?.dropTransfer(control.transferId);
               }

@@ -199,6 +199,7 @@ export interface ReceivedWebRtcFile {
 }
 
 interface CompletedTransfer extends ReceivedWebRtcFile {
+  sha256: string;
   bytes?: Uint8Array | undefined;
 }
 
@@ -945,6 +946,12 @@ export class TeamWebRtcFileTransfer {
           yield* this.#acknowledge(existing);
           return;
         }
+        const completed = this.#completed.get(key);
+        if (completed) {
+          if (completed.size !== frame.size || completed.sha256 !== frame.sha256) return;
+          yield* this.#acknowledge({ peerId, transferId: frame.transferId, received: completed.size });
+          return;
+        }
         if (this.#waitingOpens.has(key)) {
           this.#waitingOpens.set(key, { peerId, frame });
           this.#scheduleExpiration(key);
@@ -1010,7 +1017,12 @@ export class TeamWebRtcFileTransfer {
     const key = transferKey(peerId, chunk.transferId);
     const transfer = this.#incoming.get(key);
     const end = chunk.offset + chunk.bytes.byteLength;
-    if (!transfer || end > transfer.size) {
+    if (!transfer) {
+      const completed = this.#completed.get(key);
+      if (completed && end <= completed.size) return;
+      return yield* new RemoteWorkflowError({ cause: new Error("The WebRTC file offset is invalid.") });
+    }
+    if (end > transfer.size) {
       return yield* new RemoteWorkflowError({ cause: new Error("The WebRTC file offset is invalid.") });
     }
     if (end <= transfer.received) {
@@ -1151,6 +1163,7 @@ export class TeamWebRtcFileTransfer {
       name: transfer.name,
       mimeType: transfer.mimeType,
       size: transfer.size,
+      sha256: transfer.sha256,
       path: transfer.path,
       ...(transfer.bytes ? { bytes: transfer.bytes } : {}),
     };
@@ -1166,7 +1179,11 @@ export class TeamWebRtcFileTransfer {
     }
   });
 
-  #acknowledge({ peerId, transferId, received }: IncomingTransfer): Effect.Effect<void, RemoteWorkflowError> {
+  #acknowledge({
+    peerId,
+    transferId,
+    received,
+  }: Pick<IncomingTransfer, "peerId" | "transferId" | "received">): Effect.Effect<void, RemoteWorkflowError> {
     return this.#bridge
       .send(
         peerId,
@@ -1408,6 +1425,7 @@ export class TeamWebRtcFileTransfer {
         const sendParts = Effect.gen({ self: this }, function* () {
           for (let start = transfer.acknowledged; start < transfer.size; start += FILE_PART_BYTES) {
             if (this.#bridge.hasParallelLanes?.(transfer.peerId)) usedParallelLanes = true;
+            const windowWaitStartedAt = Date.now();
             while (
               this.#bridge.hasParallelLanes?.(transfer.peerId) &&
               start - transfer.acknowledged >= MAX_IN_FLIGHT_BYTES
@@ -1422,7 +1440,7 @@ export class TeamWebRtcFileTransfer {
                   : new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.fileTransferTimeout")) });
               }
               const ackBeforeWait = transfer.acknowledged;
-              const resendDeadline = transfer.lastProgressAt + PARALLEL_RESEND_IDLE_MS;
+              const resendDeadline = Math.max(transfer.lastProgressAt, windowWaitStartedAt) + PARALLEL_RESEND_IDLE_MS;
               if (now >= resendDeadline) return false;
               yield* this.#waitUntilEffect(
                 () =>
@@ -1505,6 +1523,7 @@ export class TeamWebRtcFileTransfer {
           "files",
           encodeTeamProtocolV2Frame({ version: 2, type: "file-complete", transferId: transfer.transferId }),
         );
+        const completedSentAt = Date.now();
         if (usedParallelLanes || this.#bridge.hasParallelLanes?.(transfer.peerId)) {
           while (
             !transfer.cancelled &&
@@ -1519,7 +1538,10 @@ export class TeamWebRtcFileTransfer {
                 : new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.fileTransferTimeout")) });
             }
             const ackAtStart = transfer.acknowledged;
-            const resendDeadline = Math.min(deadline, transfer.lastProgressAt + PARALLEL_RESEND_IDLE_MS);
+            const resendDeadline = Math.min(
+              deadline,
+              Math.max(transfer.lastProgressAt, completedSentAt) + PARALLEL_RESEND_IDLE_MS,
+            );
             if (now >= resendDeadline) return false;
             const progressed = yield* this.#waitUntilEffect(
               () =>

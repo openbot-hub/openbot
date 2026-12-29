@@ -3290,8 +3290,8 @@ export function createRemoteTeamPeer(
         const control = readFileControlFrame(data);
         if (control?.type === "file-complete") {
           yield* peerCall(async () => {
-            await state.filesSender?.flushTransfer(control.transferId);
             await state.bulkPool?.flushTransfer(control.transferId);
+            await state.filesSender?.flushTransfer(control.transferId);
           });
         } else if (control?.type === "file-cancel") {
           state.bulkPool?.dropTransfer(control.transferId);

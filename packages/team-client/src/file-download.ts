@@ -492,15 +492,17 @@ export function createRemoteFileReceiver<E, R>(
           yield* cancelInactive(frame.transferId);
           return true;
         }
-        resumed.completeReceived = false;
-        resumed.outOfOrder.clear();
-        resumed.outOfOrderBytes = 0;
+        if (!resumed.complete) {
+          resumed.completeReceived = false;
+          resumed.outOfOrder.clear();
+          resumed.outOfOrderBytes = 0;
+        }
         yield* sendFrame(
           encodeTeamProtocolV2Frame({
             version: 2,
             type: "file-ack",
             transferId: frame.transferId,
-            receivedThrough: resumed.received,
+            receivedThrough: resumed.complete ? resumed.size : resumed.received,
           }),
         );
         return true;
