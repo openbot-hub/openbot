@@ -1190,12 +1190,8 @@ const Conversation = createSimpleContext({
         return false;
       }
       const newerDeltas = merge === "older" || !covered ? [] : liveText.newerThan(page);
-      return showConversationPage(
-        page,
-        withLiveText(page, newerDeltas, readsLatest ? "latest" : "around"),
-        merge,
-        windowMode,
-      );
+      showConversationPage(page, withLiveText(page, newerDeltas, readsLatest ? "latest" : "around"), merge, windowMode);
+      return true;
     }
 
     function showConversationPage(
@@ -1203,7 +1199,7 @@ const Conversation = createSimpleContext({
       page: ConversationPage,
       merge: "replace" | "older" | "latest",
       windowMode: "latest" | "around" | undefined,
-    ): boolean {
+    ): void {
       if (merge !== "older") {
         keepStreamingBodies(page);
         pageRevisions.set(page.agentId, confirmed.revision);
@@ -1246,7 +1242,7 @@ const Conversation = createSimpleContext({
       if (merge === "latest")
         for (const messageId of openExchangesOutside(conversations[page.agentId]?.messages ?? [], page.messages))
           refreshOpenExchange(page.agentId, messageId);
-      if (merge === "older") return true;
+      if (merge === "older") return;
       const pageActiveTurnId = completedTurnByAgent.get(page.agentId) === page.activeTurnId ? null : page.activeTurnId;
       setActiveTurns((current) =>
         current[page.agentId] === pageActiveTurnId ? current : { ...current, [page.agentId]: pageActiveTurnId },
@@ -1262,7 +1258,6 @@ const Conversation = createSimpleContext({
         const unreadIds = liveMessages.filter(({ itemType }) => itemType !== "commentary").map(({ id }) => id);
         applyConversationReadState(page.agentId, retainedState ?? withUnreadMessages(page.readState, unreadIds));
       }
-      return true;
     }
 
     const openExchangeReads = new Map<string, { again: boolean }>();
