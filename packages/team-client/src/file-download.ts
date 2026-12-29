@@ -184,6 +184,16 @@ export function createRemoteFileReceiver<E, R>(
       waiter.timer = clientRuntime.setTimeout(() => expire(id), DOWNLOAD_IDLE_MS);
     }
   }
+  function startWatchTimer(watch: DownloadWatch) {
+    const { requestId } = watch;
+    if (requestId === undefined) return;
+    if (watch.timer !== undefined) clientRuntime.clearTimeout(watch.timer);
+    watch.timer = clientRuntime.setTimeout(() => {
+      if (watch.transferId !== null) expire(watch.transferId);
+      else if (paused()) startWatchTimer(watch);
+      else if (isRequestPending(requestId)) stalled(requestId, Effect.void);
+    }, DOWNLOAD_IDLE_MS);
+  }
   const sendFrame = (data: string) => send(data).pipe(Effect.mapError(fileTransferError));
   const cancelInactive = (transferId: string) =>
     sendFrame(
@@ -327,7 +337,10 @@ export function createRemoteFileReceiver<E, R>(
         if (!(yield* save(chunk.transferId, entry))) return true;
         entry.saving = false;
       }
-      if (chunk.size > 0) touch(chunk.transferId);
+      if (chunk.size > 0) {
+        touch(chunk.transferId);
+        for (const watch of watches) if (watch.transferId === null) startWatchTimer(watch);
+      }
       report(chunk.transferId, entry.received, entry.size);
       if (entry.received < entry.size && entry.received - entry.acknowledged < ACK_BYTES) return true;
       entry.acknowledged = entry.received;
@@ -510,12 +523,7 @@ export function createRemoteFileReceiver<E, R>(
     },
     watch(size: number, onProgress: (received: number, size: number) => void, requestId?: string) {
       const watch: DownloadWatch = { size, onProgress, transferId: null, requestId, timer: undefined };
-      const expireWatch = () => {
-        if (watch.transferId !== null) return expire(watch.transferId);
-        if (paused()) watch.timer = clientRuntime.setTimeout(expireWatch, DOWNLOAD_IDLE_MS);
-        else if (requestId !== undefined && isRequestPending(requestId)) stalled(requestId, Effect.void);
-      };
-      if (requestId !== undefined) watch.timer = clientRuntime.setTimeout(expireWatch, DOWNLOAD_IDLE_MS);
+      startWatchTimer(watch);
       watches.add(watch);
       return () => {
         if (watch.timer !== undefined) clientRuntime.clearTimeout(watch.timer);

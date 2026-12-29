@@ -902,11 +902,12 @@ export class TeamWebRtcFileTransfer {
     transfer.hash?.update(fresh);
     transfer.received = end;
     this.#scheduleExpiration(key);
-    for (const watch of this.#watches)
-      if (watch.peerId === peerId && watch.transferId === chunk.transferId) {
-        watch.lastProgressAt = performance.now();
-        watch.onProgress(transfer.received, transfer.size);
-      }
+    for (const watch of this.#watches) {
+      if (watch.peerId !== peerId) continue;
+      const own = watch.transferId === chunk.transferId;
+      if (own || this.#waitsToStart(watch)) watch.lastProgressAt = performance.now();
+      if (own) watch.onProgress(transfer.received, transfer.size);
+    }
     if (transfer.received === transfer.size || transfer.received - transfer.lastAcknowledged >= ACK_INTERVAL_BYTES) {
       transfer.lastAcknowledged = transfer.received;
       yield* this.#acknowledge(transfer);
@@ -926,6 +927,10 @@ export class TeamWebRtcFileTransfer {
           () => Effect.void,
         ),
       );
+  }
+
+  #waitsToStart({ peerId, transferId }: IncomingWatch): boolean {
+    return transferId === null || this.#waitingOpens.has(transferKey(peerId, transferId));
   }
 
   #hasIncomingRoom(peerId: string, size: number): boolean {
