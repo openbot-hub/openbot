@@ -13,6 +13,7 @@ export function createMicrosoftSignIn(options: { model: () => EmailModel; addres
   const [error, setError] = createSignal("");
   let run = 0;
   let stop: (() => void) | undefined;
+  let connectedBefore = false;
 
   const cancel = () => {
     run += 1;
@@ -30,12 +31,13 @@ export function createMicrosoftSignIn(options: { model: () => EmailModel; addres
       ) === true;
   onCleanup(() => {
     run += 1;
-    if (!untrack(connected)) stop?.();
+    if (connectedBefore || !untrack(connected)) stop?.();
   });
 
   const start = async () => {
     const current = ++run;
     let reachable = false;
+    connectedBefore = untrack(connected);
     setError("");
     setSigningIn(true);
     const failure = await options.model().signIn(options.address(), (next) => {
@@ -92,31 +94,37 @@ export function MicrosoftPasswordRow(props: { signIn: MicrosoftSignIn }) {
 }
 
 export function MicrosoftPasteAddress(props: { signIn: MicrosoftSignIn }) {
+  return (
+    <Show when={props.signIn.relay()?.page}>
+      {(page) => (
+        <PasteAddress listening={page().listening} onPaste={async (address) => props.signIn.relay()?.paste(address)} />
+      )}
+    </Show>
+  );
+}
+
+function PasteAddress(props: { listening: boolean; onPaste: (address: string) => Promise<void> }) {
   const { t } = useText();
   const [asked, setAsked] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   return (
-    <Show when={props.signIn.relay()?.page}>
-      {(page) => (
-        <div class="email-microsoft-paste">
-          <Show
-            when={asked() || !page().listening}
-            fallback={
-              <Button type="button" variant="link" size="xs" class="email-connect-link" onClick={() => setAsked(true)}>
-                {t("email.signIn.notBack")}
-              </Button>
-            }
-          >
-            <McpSignInAddressForm
-              description={t(page().listening ? "mcp.signIn.relayPasteHint" : "mcp.signIn.relayPasteRequired")}
-              error={error()}
-              onError={setError}
-              onPaste={async (address) => props.signIn.relay()?.paste(address)}
-            />
-          </Show>
-        </div>
-      )}
-    </Show>
+    <div class="email-microsoft-paste">
+      <Show
+        when={asked() || !props.listening}
+        fallback={
+          <Button type="button" variant="link" size="xs" class="email-connect-link" onClick={() => setAsked(true)}>
+            {t("email.signIn.notBack")}
+          </Button>
+        }
+      >
+        <McpSignInAddressForm
+          description={t(props.listening ? "mcp.signIn.relayPasteHint" : "mcp.signIn.relayPasteRequired")}
+          error={error()}
+          onError={setError}
+          onPaste={props.onPaste}
+        />
+      </Show>
+    </div>
   );
 }
 
