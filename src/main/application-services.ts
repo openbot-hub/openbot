@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 import { existsSync, statSync } from "node:fs";
 import { readdir, readFile, rm } from "node:fs/promises";
 import { homedir, hostname, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 import { avatarHeadColor } from "@openbot/brand/bloub-avatar";
@@ -124,7 +124,7 @@ import { AgentMemoryStore } from "../backend/agent-memory-store";
 import { useAgentProcessScopes } from "../backend/agent-process-scope";
 import { AgentRoutineStore } from "../backend/agent-routine-store";
 import { AgentLifecycleFailed, AgentService } from "../backend/agent-service";
-import { AgentStore } from "../backend/agent-store";
+import { AgentStore, LEGACY_AGENTS_STATE_FILE } from "../backend/agent-store";
 import { AgentThreadStore } from "../backend/agent-threads/agent-thread-store";
 import { TRANSFERS_FOLDER } from "../backend/attachment-files";
 import { type BrowserAgentChat, BrowserHost } from "../backend/browser-host";
@@ -143,6 +143,7 @@ import { DASHBOARD_FILE, DashboardStore } from "../backend/dashboard-store";
 import { diskRestoreEnded, diskRestoring } from "../backend/disk-restore";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { followUpMemberActive } from "../backend/follow-ups/sources";
+import { agentFoldersWithoutData, KEPT_DATA_FOLDER, KeptData } from "../backend/kept-data";
 import { LIBRARY_FOLDERS_FILE, LibraryFoldersStore } from "../backend/library-folders-store";
 import { MailboxStore } from "../backend/mailbox-store";
 import { MCP_OAUTH_REDIRECT_PORT, McpOAuth } from "../backend/mcp-oauth-provider";
@@ -546,6 +547,7 @@ import {
 import { createMemoryReviewPreferenceStore, type MemoryReviewPreferenceStore } from "./memory-review-preference-store";
 import { MessagingCredentialStore } from "./messaging-credential-store";
 import { MessagingInstallAttempts } from "./messaging-install-attempts";
+import { askToStartWithoutData, takeMissingDataTest } from "./missing-data-question";
 import { MissingLinkHosts } from "./missing-link-hosts";
 import { createModelReasoningSupport, MODEL_REASONING_RETRY_WAITS_MS } from "./model-reasoning-probe";
 import { ModelReleaseCatalog, ModelVisibility } from "./model-visibility";
@@ -826,6 +828,19 @@ const ONEPASSWORD_CONNECTOR_FILE = "openbot-onepassword-connector-v1.json";
 const BITWARDEN_CONNECTOR_FILE = "openbot-bitwarden-connector-v1.json";
 const PROTONPASS_CONNECTOR_FILE = "openbot-protonpass-connector-v1.json";
 const VAULT_FILE = "openbot-vault-v1.json";
+const KEPT_WORKSPACE_FILES = [
+  TEAM_STORE_FILE,
+  LEGACY_TEAM_STORE_FILE,
+  SETUP_FILE,
+  SIDEBAR_LAYOUT_FILE,
+  LIBRARY_FOLDERS_FILE,
+  DASHBOARD_FILE,
+  DASHBOARD_PAGES_FILE,
+  SHARED_GAMES_FILE,
+  CUSTOM_WIDGETS_FILE,
+  WORKFLOW_FOLDERS_FILE,
+  AGENT_ACCESS_FILE,
+] as const;
 const HERMES_IMPORT_LINKS_FILE = "openbot-hermes-imports-v1.json";
 
 const PACKAGED_BUNDLE_IDENTIFIER = "app.openbot.desktop";
@@ -938,6 +953,7 @@ export interface ApplicationServiceContext {
   localServerControl: Readable | null;
   systemTimezone: () => string;
   previousUncleanExit: UncleanExitProperties | null;
+  dataFolderOpened: (path: string) => void;
   installedAutomatically: boolean;
   closedPeriod: ClosedPeriod | undefined;
   macHapticFeedback: MacHapticFeedback;
@@ -1435,6 +1451,7 @@ export async function createApplicationServices({
   localServerControl,
   systemTimezone,
   previousUncleanExit,
+  dataFolderOpened,
   installedAutomatically,
   closedPeriod,
   macHapticFeedback,
@@ -1487,6 +1504,7 @@ export async function createApplicationServices({
             "telegram",
             "messaging-downloads",
             "openbot-messaging-status-v1.json",
+            KEPT_DATA_FOLDER,
           ],
           trash: (path) => shell.trashItem(path),
           warn: (cause) => logger.warn("Could not finish the default server file operation.", toLogValue(cause)),
@@ -1953,10 +1971,28 @@ export async function createApplicationServices({
   );
   const hostAgentLimit = hostAgentLimitSetting(hostAgentLimitPreference, () => store.agentCount());
   performance.mark("openbot:services.pre-store");
+  const keptData = new KeptData(workspaceData, KEPT_WORKSPACE_FILES);
+  dataFolderOpened(workspaceData);
+  keptData.restore();
   const databaseAtStartup = await Effect.runPromise(startupDatabaseState(store.database.path));
+  if (
+    (databaseAtStartup === "missing" || databaseAtStartup === "empty") &&
+    !defaultServerDeleted &&
+    !existsSync(join(workspaceData, LEGACY_AGENTS_STATE_FILE)) &&
+    agentFoldersWithoutData(join(dirname(store.sharedRoot), "Agents")) > 0
+  ) {
+    logger.warn("The database is missing, but agent folders of an earlier use are on this computer.");
+    const ownDataFolder = app.isPackaged && !app.commandLine.hasSwitch("user-data-dir");
+    if (!runsAsServer && (ownDataFolder || takeMissingDataTest(process.env, app.isPackaged)))
+      await askToStartWithoutData(language.translate);
+  }
   await runCauseEffect(store.initialize().pipe(Effect.ensuring(Effect.sync(() => databaseStartWindow?.close()))));
+  keptData.start();
   performance.mark("openbot:services.store");
-  const closeDatabase = () => store.database.close();
+  const closeDatabase = () => {
+    store.database.close();
+    keptData.stop();
+  };
   teardown.push(TEARDOWN_ORDER.database, "the database", closeDatabase, { afterAbandonedSteps: true });
   const managedSkills = managedSkillsAt(
     app.isPackaged

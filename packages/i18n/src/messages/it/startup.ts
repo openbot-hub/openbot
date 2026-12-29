@@ -25,6 +25,10 @@ export const messages = {
   "startup.newerDataLoopTitle": "L’ultima versione di OpenBot non si è aperta",
   "startup.newerDataLoopBody":
     "Una versione più recente di OpenBot ha salvato i tuoi dati e questa versione ({version}) non può aprirli. OpenBot {loopVersion} si è fermato prima di aprirsi più volte di seguito, quindi non viene installato di nuovo.\n\nInstalla una versione più recente di {loopVersion} quando sarà disponibile. Per ricevere aiuto, apri la guida.\n\nI tuoi dati locali non sono stati reimpostati né sovrascritti.",
+  "startup.missingDataTitle": "OpenBot non trova i tuoi agenti e le tue chat",
+  "startup.missingDataBody":
+    "Questo computer contiene cartelle di agenti di un uso precedente di OpenBot, ma il file di dati di OpenBot manca. Se continui, OpenBot si avvia senza agenti e senza chat. Le cartelle degli agenti restano.\n\nSe hai un backup, esci da OpenBot e ripristina prima la cartella dati di OpenBot.",
+  "startup.missingDataStart": "Avvia vuoto",
   "startup.newerDataReleases": "Mostra versioni",
   "startup.windowBlockedTitle": "OpenBot non è riuscito ad aprire la sua finestra",
   "startup.windowBlockedBody":

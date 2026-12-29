@@ -757,6 +757,7 @@ export interface BuiltInProviderDriver {
   retriesUsageAfterRecovery?: boolean;
   retriesUsageAfterWake?: boolean;
   hasSavedSignIn?(): boolean;
+  readsSignInWhileStopped?: boolean;
   codeSignIn?: ProviderCodeSignIn;
   accounts?: ProviderAccountSupport;
   signOut?: ProviderCliCommand | ((cli: AgentCliInfo) => ProviderCliCommand);
@@ -1073,6 +1074,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
   {
     id: "claude",
     signIn: { kind: "cli-command", command: CLAUDE_SIGN_IN },
+    readsSignInWhileStopped: true,
     retriesUsageAfterWake: true,
     codeSignIn: { kind: "cli", flow: "paste", command: CLAUDE_CODE_SIGN_IN },
     accounts: {

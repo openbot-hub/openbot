@@ -185,6 +185,7 @@ export interface DrainHooks extends TurnInputHooks {
   requeueChannelDelivery(deliveryId: string, continueWork?: boolean, backupWait?: boolean): Effect.Effect<boolean>;
   blockedBackups(agentId: string): BlockedBackups | null;
   mayFailOver(agentId: string): boolean;
+  mayContinueOnBackup(agentId: string): boolean;
   runAgent(agent: AgentSummary, taskId: string | null): AgentSummary;
   runStarted(agent: AgentSummary, taskId: string, run: AgentSummary, messageIds: readonly string[]): void;
   runFailsOver(agent: AgentSummary, taskId: string, run: AgentSummary): boolean;
@@ -607,7 +608,12 @@ export class DrainScheduler {
     if (!this.#routines.mayDrain(agentId)) return "routine";
     if (ownRun) {
       if (this.#usageLimits.atLimit({ ...runAccountOf(ownRun), model: ownRun.model })) return "usage-limit";
-    } else if (!this.#usageLimits.mayDrain(agentId) && !this.#usageLimits.mayTry(agentId)) return "usage-limit";
+    } else if (
+      !this.#usageLimits.mayDrain(agentId) &&
+      !this.#usageLimits.mayTry(agentId) &&
+      !this.#chatAppRunsAtSpendLimit(lane)
+    )
+      return "usage-limit";
     else if (this.#usageLimits.passesOver(agentId) && this.#hooks.mayFailOver(agentId))
       return this.#usageLimits.failedWithoutLimit(agentId) ? "provider-failover" : "usage-limit";
     if (this.#hooks.pendingRuntimeWaits(agentId)) return "pending-runtime";
@@ -616,6 +622,12 @@ export class DrainScheduler {
     if (agent && this.#hooks.waitsForConnection(agent))
       return this.#hooks.offlineBackupReady(agentId) ? "provider-failover" : "offline";
     return null;
+  }
+
+  #chatAppRunsAtSpendLimit({ agentId, taskId }: Lane): boolean {
+    if (taskId !== MESSAGING_LANE || !this.#usageLimits.waitsForSpendReset(agentId)) return false;
+    const continuesWork = this.#mailbox.nextQueued(agentId, taskId)?.resumeAfterUsageLimit !== undefined;
+    return !(continuesWork ? this.#hooks.mayContinueOnBackup(agentId) : this.#hooks.mayFailOver(agentId));
   }
 
   #passesTaskLimit(lane: Lane): boolean {

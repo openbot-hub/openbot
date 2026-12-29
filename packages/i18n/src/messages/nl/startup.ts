@@ -25,6 +25,10 @@ export const messages = {
   "startup.newerDataLoopTitle": "De nieuwste OpenBot opende niet",
   "startup.newerDataLoopBody":
     "Een nieuwere versie van OpenBot heeft je gegevens opgeslagen, en deze versie ({version}) kan ze niet openen. OpenBot {loopVersion} stopte meerdere keren achter elkaar voordat het opende, dus het wordt niet opnieuw geïnstalleerd.\n\nInstalleer een versie nieuwer dan {loopVersion} zodra er een beschikbaar is. Open de gids voor hulp.\n\nJe lokale gegevens zijn niet gereset of overschreven.",
+  "startup.missingDataTitle": "OpenBot kan je agents en chats niet vinden",
+  "startup.missingDataBody":
+    "Deze computer heeft agentmappen van een eerder gebruik van OpenBot, maar het gegevensbestand van OpenBot ontbreekt. Als je doorgaat, start OpenBot zonder agents en zonder chats. De agentmappen blijven staan.\n\nHeb je een back-up, stop OpenBot dan en zet eerst de gegevensmap van OpenBot terug.",
+  "startup.missingDataStart": "Leeg starten",
   "startup.newerDataReleases": "Versies tonen",
   "startup.windowBlockedTitle": "OpenBot kon zijn venster niet openen",
   "startup.windowBlockedBody":

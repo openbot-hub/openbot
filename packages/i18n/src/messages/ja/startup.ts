@@ -25,6 +25,10 @@ export const messages = {
   "startup.newerDataLoopTitle": "最新の OpenBot が開きませんでした",
   "startup.newerDataLoopBody":
     "新しいバージョンの OpenBot がデータを保存したため、このバージョン ({version}) では開けません。OpenBot {loopVersion} は開く前に何度も続けて停止したため、再インストールしません。\n\n{loopVersion} より新しいバージョンが公開されたら、それをインストールしてください。サポートが必要な場合は、ガイドを開いてください。\n\nローカルデータはリセットも上書きもされていません。",
+  "startup.missingDataTitle": "エージェントとチャットが見つかりません",
+  "startup.missingDataBody":
+    "このコンピュータには以前使用した OpenBot のエージェントフォルダがありますが、OpenBot のデータファイルがありません。続行すると、OpenBot はエージェントもチャットもない状態で起動します。エージェントフォルダは残ります。\n\nバックアップがある場合は、OpenBot を終了し、先に OpenBot のデータフォルダを復元してください。",
+  "startup.missingDataStart": "空の状態で開始",
   "startup.newerDataReleases": "リリースを表示",
   "startup.windowBlockedTitle": "OpenBot のウィンドウを開けませんでした",
   "startup.windowBlockedBody":
