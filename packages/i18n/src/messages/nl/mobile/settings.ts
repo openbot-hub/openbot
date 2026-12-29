@@ -92,6 +92,8 @@ export const messages = {
   "mobile.settings.dictation.footer":
     "Automatisch gebruikt de taal van het toetsenbord waarmee je typt, en anders de eerste ondersteunde taal uit de instellingen van je telefoon.",
   "mobile.settings.dictation.serviceFooter": "Bij Automatisch herkent de spraakdienst de taal zelf.",
+  "mobile.settings.dictation.modelFooter":
+    "Bij Automatisch herkent het model de taal zelf. Als je een taal kiest, kan spraak in andere talen ook in die taal worden geschreven.",
   "mobile.settings.dictation.automatic": "Automatisch",
   "mobile.settings.dictation.otherEngineInUse":
     "{model} wordt gebruikt voor spraakherkenning. Het gebruikt de dicteertaal niet. Gebruik Phone recognizer om in deze taal te dicteren.",

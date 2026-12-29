@@ -101,6 +101,7 @@ import { ATTENTION_QUEUE_CAPABILITY } from "./attention-queue-v1";
 import { BACKGROUND_COMPACTION_CAPABILITY } from "./background-compaction-v1";
 import { BACKGROUND_PROCESSES_CAPABILITY } from "./background-processes-v1";
 import { BITWARDEN_CONNECTOR_CAPABILITY } from "./bitwarden-connector-v1";
+import { BROWSER_APP_LINKS_CAPABILITY } from "./browser-app-links-v1";
 import { BROWSER_EGRESS_CAPABILITY } from "./browser-egress-v1";
 import { BROWSER_ELEMENT_NOTES_CAPABILITY } from "./browser-element-notes-v1";
 import { BROWSER_HTTP_SIGN_IN_CAPABILITY, BROWSER_LOCAL_HTTP_SIGN_IN_CAPABILITY } from "./browser-http-sign-in-v1";
@@ -111,6 +112,7 @@ import { BROWSER_PROFILES_EVENTS_CAPABILITY } from "./browser-profiles-events-v1
 import { BROWSER_PROFILES_CAPABILITY } from "./browser-profiles-v1";
 import { BROWSER_PROXIES_CAPABILITY } from "./browser-proxies-v1";
 import { BROWSER_SECRET_VAULT_CAPABILITY } from "./browser-secret-vault-v1";
+import { BROWSER_SIGN_IN_SITE_CAPABILITY } from "./browser-sign-in-site-v1";
 import { BROWSER_SIGN_IN_STORAGE_CAPABILITY } from "./browser-sign-in-storage-v1";
 import { BROWSER_SIGN_IN_CAPABILITY } from "./browser-sign-in-v1";
 import { BROWSER_SITE_DATA_CAPABILITY } from "./browser-site-data-v1";
@@ -334,6 +336,7 @@ import { ANDROID_PUSH_NOTIFICATIONS_CAPABILITY } from "./push-notifications-andr
 import { PUSH_NOTIFICATIONS_CAPABILITY } from "./push-notifications-v1";
 import { TEAM_QUEUE_EDIT_CAPABILITY } from "./queue-edit-v1";
 import { QUEUE_HOLD_CAPABILITY, QUEUE_HOLD_SIGN_IN_CAPABILITY, QUEUE_HOLD_WORK_CAPABILITY } from "./queue-hold-v1";
+import { QUEUE_REQUEST_OUTCOME_CAPABILITY } from "./queue-request-outcome-v1";
 import { QUEUE_WELCOME_CAPABILITY } from "./queue-welcome-v1";
 import { QUIET_TURN_CAPABILITY } from "./quiet-turn-v1";
 import { TEAM_REASONING_EFFORTS_CAPABILITY } from "./reasoning-efforts-v1";
@@ -589,6 +592,7 @@ export {
   BACKGROUND_COMPACTION_CAPABILITY,
   BACKGROUND_PROCESSES_CAPABILITY,
   BITWARDEN_CONNECTOR_CAPABILITY,
+  BROWSER_APP_LINKS_CAPABILITY,
   BROWSER_EGRESS_CAPABILITY,
   BROWSER_ELEMENT_NOTES_CAPABILITY,
   BROWSER_HTTP_SIGN_IN_CAPABILITY,
@@ -1390,6 +1394,9 @@ const TEAM_CAPABILITY_REGISTRY = [
   [WHATSAPP_NOTICE_LANGUAGE_CAPABILITY, V10],
   [QUEUE_HOLD_WORK_CAPABILITY, V10],
   [AGENT_CHANNEL_TURNS_CAPABILITY, V10],
+  [QUEUE_REQUEST_OUTCOME_CAPABILITY, V10],
+  [BROWSER_SIGN_IN_SITE_CAPABILITY, V10],
+  [BROWSER_APP_LINKS_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);
@@ -1412,6 +1419,9 @@ export const TEAM_CLIENT_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string
   EMAIL_SEND_REFUSALS_CAPABILITY,
   QUEUE_HOLD_WORK_CAPABILITY,
   AGENT_CHANNEL_TURNS_CAPABILITY,
+  QUEUE_REQUEST_OUTCOME_CAPABILITY,
+  AGENT_TASK_CONTINUED_ANSWER_CAPABILITY,
+  CHANNEL_PAGE_TASKS_CAPABILITY,
 ]);
 export const TEAM_HOST_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>([
   OUTLOOK_MCP_CAPABILITY,
@@ -1424,6 +1434,9 @@ export const TEAM_HOST_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>(
   WHATSAPP_NOTICE_LANGUAGE_CAPABILITY,
   ROUTINES_ONCE_TIMEZONE_CAPABILITY,
   WORKFLOWS_MEDIA_CLIPS_CAPABILITY,
+  SIDE_QUESTION_THREADS_CAPABILITY,
+  BROWSER_SIGN_IN_SITE_CAPABILITY,
+  ATTACHMENT_RANGES_CAPABILITY,
 ]);
 export const TEAM_HOST_CAPABILITIES: readonly TeamCurrentCapability[] = TEAM_CURRENT_CAPABILITIES.filter(
   (capability) => !TEAM_CLIENT_ONLY_CAPABILITIES.has(capability),

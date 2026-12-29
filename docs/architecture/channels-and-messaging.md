@@ -422,6 +422,13 @@ turn starts or ends. A client on a host with `agent-channel-turns-v1` (protocol 
 The agent's own chat then shows "Working in {channel}" while the agent works in a channel that the
 client can see. A host without the capability sends no field, and the chat shows the row only for the
 channel-task queue hold, as before.
+The channel uses the same field for work that an agent starts by itself after its task is complete, for
+example when a background command ends. `ownChannelTurns` (`packages/contracts/src/ipc-chat-channels.ts`)
+returns the turns of the channel whose agent has no running task there. The channel shows these agents as
+working and offers Stop to a person with chat access. Stop first stops the open tasks and then sends the
+agent interrupt for each of these turns. `AgentService.interrupt` finds the channel thread of such a
+turn, so it does not end the plan continuation of the agent's own chat. The task stays
+complete.
 
 Archiving stops channel work and retains its records. Restore makes the chat available for new messages again. Neither action removes agents or linked conversations. The sidebar calls archiving "Delete". On desktop and web, the row menu in Deleted channels restores a channel; it shows to the people who can delete one.
 
@@ -1320,6 +1327,12 @@ transport for its events. `messaging-types.ts` is the seam; the core never reads
   A provider can add its own warning after the token: Hermes does it for each `NO_REPLY` in an ACP
   session. An answer that is a token line and then only one line that starts with "⚠" is also quiet
   (`isProviderWarningAfterQuietLine`). Other text after a first token line is posted.
+  Some models write a note about their own silence in place of the token, such as "I ended the turn with
+  no text, as instructed." In a direct chat on a personal number, where the answer shows as a message from
+  the owner, an answer is also quiet when it is only one short line of a known form: such a note, an
+  "(Empty output: …)" note in brackets, or only dashes or dots (`isSilenceNote`, #34807). As with `NO_REPLY`,
+  the text stays only in the stored execution thread, which the app does not show. Other wording, other
+  languages, groups and separate numbers are posted as before.
   For a quiet answer, `finalPost` keeps the reaction and posts
   nothing, and the adapter's `remove` deletes the status post. An adapter without `remove` edits it
   to the no-answer text. A follow-up turn that ends quiet with no answer, such as a wake after background

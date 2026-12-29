@@ -1100,7 +1100,7 @@ export const messages = {
   "server.computer.approve.computerUse": "Gunakan mouse, papan ketik, dan layar komputer ini: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "Tolak",
   "server.computer.approve.allow": "Izinkan",
-  "server.computer.approve.always": "Selalu izinkan agen ini",
+  "server.computer.approve.always": "Izinkan agen ini hingga Anda menonaktifkan berbagi",
   "server.settings.computerName": "Nama komputer",
   "server.settings.computerNameDescription":
     "Agen menggunakan nama ini untuk komputer ini. Semua server yang Anda izinkan mengakses komputer ini melihat nama yang sama. Kosongkan untuk menggunakan nama sistem.",

@@ -443,6 +443,7 @@ export interface WorkflowWebhookDelivery {
   workflowId: string;
   nodeId: string;
   event: ReceivedWebhookEvent;
+  body?: DynamicRecord | null;
 }
 
 export type WorkflowWebhookResult =
@@ -2196,13 +2197,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                 return { kind: "gone" };
               const receipt = { workflowId, nodeId, deliveryId: event.deliveryId, receivedAt: event.receivedAt };
               if (yield* attempt(() => runs.hasWebhookReceipt(receipt))) return { kind: "duplicate" };
-              if (detail.summary.paused) {
-                yield* attempt(() =>
-                  runs.addWebhookReceipt({ ...receipt, status: "ignored", reason: "refused", runId: null }),
-                );
-                return { kind: "ignored", reason: "refused" };
-              }
-              const checked = webhookAnswerEvent(trigger, event);
+              const checked = webhookAnswerEvent(trigger, event, input.body ?? null);
               if ("problems" in checked) {
                 logger.warn("A workflow webhook request did not match the trigger's answer fields.", {
                   workflowId,
@@ -2210,6 +2205,12 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                   fields: answerProblemNames(checked.problems),
                 });
                 return { kind: "bad-answer" };
+              }
+              if (detail.summary.paused) {
+                yield* attempt(() =>
+                  runs.addWebhookReceipt({ ...receipt, status: "ignored", reason: "refused", runId: null }),
+                );
+                return { kind: "ignored", reason: "refused" };
               }
               const payload = workflowWebhookPayload(nodeId, checked.event);
               if (payload.length > INPUT_LIMITS.workflowWebhookPayload) return { kind: "too-large" };

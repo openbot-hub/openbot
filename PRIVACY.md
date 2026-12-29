@@ -341,7 +341,9 @@ changes to data. API keys and peer credentials stay valid until the owner or an 
 Later requests for the connection list do not return the key.
 
 The host stores messages and attachments as it does for other agent tasks. The agent's provider
-processes the input. Depending on the grant, an app can get replies, files, chat messages,
+processes the input. When an app creates an agent through MCP, the host can select a different
+connected provider if the default cannot run with Workspace only. Check the returned provider
+and model before you share the agent. Depending on the grant, an app can get replies, files, chat messages,
 memories, channel history, records, agent settings and member information. It can keep or forward
 what it gets. A grant with delegation can also send work to another host. OpenBot masks known
 secrets in text responses. Only share files that you have checked. A file can contain private
@@ -2135,8 +2137,8 @@ open a new tab there, with your sign-ins, and use only the tabs that it opened; 
 the titles or addresses of your other tabs. A routine, a message from another agent, a message from a chat app
 such as WhatsApp, and a channel message from the app do not reach your Chrome. The extension tells
 your server the address, title and active state of your open web tabs (at most 50, the tab that you
-look at first), through the same encrypted connection, when they change and every 30 seconds. When an
-agent works in a tab, the tab joins a Chrome tab group named "OpenBot", unless it is in another group. When an agent acts on a site for the
+look at first), through the same encrypted connection, when they change and every 30 seconds. A tab
+that an agent opens is in a Chrome tab group named "OpenBot" while the agent works in it. Your own tabs do not join the group. When an agent acts on a site for the
 first time, the side panel asks you (Allow once, Always for this site, Deny); the sites that you allow
 always stay in the browser's extension storage until you remove them in the side panel's Settings. The extension
 always asks again before an agent types into a password or payment field, downloads a file, or acts
@@ -2155,7 +2157,7 @@ display. It is off by default, and you turn it on for each server in Server Sett
 it is on, the app tells the server a random computer id, the computer's name, its system, your home folder, your shell and
 the approval mode, through the same encrypted connection, when they change and every 30 seconds. Only
 a message that you send yourself can make an agent use your computer. In "Ask each time" mode, the app
-asks you before each action (Deny, Allow, Always allow this agent); "Always allow this agent" lasts until the app quits.
+asks you before each action (Deny, Allow, Allow this agent until you stop sharing). The last choice also ends when the app quits.
 In "Full access" mode, the app does not ask, so the people who control the server can control this
 computer. What an action returns goes to your server and to the model provider of the agent: command
 output, file contents, folder lists and screenshots. Text that an agent writes goes from your server

@@ -1233,6 +1233,7 @@ export const IPC_ENDPOINTS = {
   screenAsk: {
     configure: request<ScreenAskWorkspace | null, GlobalShortcutStatus>()("screen-ask:configure"),
     previewShortcut: request<GlobalShortcutKey | null, GlobalShortcutStatus>()("screen-ask:preview-shortcut"),
+    shortcutTaken: event<undefined>()("screen-ask:shortcut-taken"),
     open: request<ChatWindowTarget, void>()("screen-ask:open"),
     takeSnapshot: request<undefined, ScreenAskSnapshot>()("screen-ask:take-snapshot"),
     ready: request<undefined, void>()("screen-ask:ready"),

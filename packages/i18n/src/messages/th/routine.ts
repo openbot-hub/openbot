@@ -367,6 +367,7 @@ export const messages = {
   "routine.settings.limitPolicy.wait": "รอและทำงานหลังรีเซ็ต",
   "routine.settings.limitPolicy.skip": "ข้ามการทำงานครั้งนี้",
   "routine.settings.missedPolicy": "หาก OpenBot ปิดอยู่ในเวลาที่กำหนด",
+  "routine.settings.missedPolicyBusy": "หาก OpenBot ปิดอยู่หรือไม่ว่างในเวลาที่กำหนด",
   "routine.settings.missedPolicy.skip": "ข้ามการทำงานครั้งนี้",
   "routine.settings.missedPolicy.runOnce": "ทำงานหนึ่งครั้งเมื่อ OpenBot เปิด",
   "routine.settings.runInThread": "ทำงานในเธรดแยก",

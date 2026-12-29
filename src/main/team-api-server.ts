@@ -10,6 +10,7 @@ import {
   type AgentSummary,
   AnalyticsInputError,
   agentAccessRank,
+  browserAppLinks,
   browserElementNotes,
   browserHttpSignInPrompts,
   type ChatColors,
@@ -105,6 +106,7 @@ import {
 } from "@openbot/contracts/team-protocol/attachment-thumbhash-v1";
 import { BACKGROUND_COMPACTION_CAPABILITY } from "@openbot/contracts/team-protocol/background-compaction-v1";
 import { BACKGROUND_PROCESSES_CAPABILITY } from "@openbot/contracts/team-protocol/background-processes-v1";
+import { BROWSER_APP_LINKS_CAPABILITY } from "@openbot/contracts/team-protocol/browser-app-links-v1";
 import { BROWSER_EGRESS_CAPABILITY } from "@openbot/contracts/team-protocol/browser-egress-v1";
 import { BROWSER_ELEMENT_NOTES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-element-notes-v1";
 import { BROWSER_HTTP_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/browser-http-sign-in-v1";
@@ -474,6 +476,7 @@ import {
   QUEUE_HOLD_SIGN_IN_CAPABILITY,
   QUEUE_HOLD_WORK_CAPABILITY,
 } from "@openbot/contracts/team-protocol/queue-hold-v1";
+import { QUEUE_REQUEST_OUTCOME_CAPABILITY } from "@openbot/contracts/team-protocol/queue-request-outcome-v1";
 import { QUEUE_WELCOME_CAPABILITY } from "@openbot/contracts/team-protocol/queue-welcome-v1";
 import { TEAM_REASONING_EFFORTS_CAPABILITY } from "@openbot/contracts/team-protocol/reasoning-efforts-v1";
 import {
@@ -3223,6 +3226,11 @@ export class TeamApiServer {
     this.#sendEventFor(client, connection, { type: "browser-permissions-changed", requests });
   }
 
+  #sendBrowserAppLinks(client: Ws.WebSocket, connection: EventClientState): void {
+    const tabs = browserAppLinks(this.#options.browser.listTabs());
+    this.#sendEventFor(client, connection, { type: "browser-app-links-changed", tabs });
+  }
+
   #sendBrowserHttpSignIn(client: Ws.WebSocket, connection: EventClientState): void {
     const tabs = browserHttpSignInPrompts(this.#options.browser.listTabs());
     this.#sendEventFor(client, connection, { type: "browser-http-sign-in-changed", tabs });
@@ -3275,6 +3283,10 @@ export class TeamApiServer {
       return requests ? { ...event, requests } : event;
     }
     if (event.type === "browser-element-notes-changed") {
+      const tabs = this.#shownTabRows(connection, event.tabs, access);
+      return tabs ? { ...event, tabs } : event;
+    }
+    if (event.type === "browser-app-links-changed") {
       const tabs = this.#shownTabRows(connection, event.tabs, access);
       return tabs ? { ...event, tabs } : event;
     }
@@ -3439,6 +3451,7 @@ export class TeamApiServer {
             const pageStateWasSent = connection.capabilities.has(BROWSER_PAGE_STATE_CAPABILITY);
             const permissionsWereSent = connection.capabilities.has(BROWSER_PERMISSIONS_CAPABILITY);
             const httpSignInWasSent = connection.capabilities.has(BROWSER_HTTP_SIGN_IN_CAPABILITY);
+            const appLinksWereSent = connection.capabilities.has(BROWSER_APP_LINKS_CAPABILITY);
             const elementNotesWereSent = connection.capabilities.has(BROWSER_ELEMENT_NOTES_CAPABILITY);
             const machineAlertsWereSent = connection.capabilities.has(MACHINE_RESOURCES_CAPABILITY);
             const colorsWereSent = connection.capabilities.has(AGENT_COLORS_CAPABILITY);
@@ -3473,6 +3486,8 @@ export class TeamApiServer {
               this.#sendBrowserPermissions(client, connection);
             if (!httpSignInWasSent && connection.capabilities.has(BROWSER_HTTP_SIGN_IN_CAPABILITY))
               this.#sendBrowserHttpSignIn(client, connection);
+            if (!appLinksWereSent && connection.capabilities.has(BROWSER_APP_LINKS_CAPABILITY))
+              this.#sendBrowserAppLinks(client, connection);
             if (!elementNotesWereSent && connection.capabilities.has(BROWSER_ELEMENT_NOTES_CAPABILITY))
               this.#sendBrowserElementNotes(client, connection);
             if (!colorsWereSent && connection.capabilities.has(AGENT_COLORS_CAPABILITY))
@@ -3918,6 +3933,7 @@ export class TeamApiServer {
       queueHoldSignIn: route.capabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY),
       queueHoldWork: route.capabilities.has(QUEUE_HOLD_WORK_CAPABILITY),
       queueWelcome: route.capabilities.has(QUEUE_WELCOME_CAPABILITY),
+      queueRequestOutcome: route.capabilities.has(QUEUE_REQUEST_OUTCOME_CAPABILITY),
     };
     const projected = Boolean(
       status < 400 && route.hiddenAgentIds && (route.protocol < 8 || route.hiddenAgentIds.size > 0),
@@ -5177,6 +5193,7 @@ function eventCapability(event: AgentEvent): TeamCurrentCapability | null {
   if (event.type === "browser-page-state-changed") return BROWSER_PAGE_STATE_CAPABILITY;
   if (event.type === "browser-permissions-changed") return BROWSER_PERMISSIONS_CAPABILITY;
   if (event.type === "browser-http-sign-in-changed") return BROWSER_HTTP_SIGN_IN_CAPABILITY;
+  if (event.type === "browser-app-links-changed") return BROWSER_APP_LINKS_CAPABILITY;
   if (event.type === "browser-element-notes-changed") return BROWSER_ELEMENT_NOTES_CAPABILITY;
   if (
     event.type === "agent-tasks-changed" ||

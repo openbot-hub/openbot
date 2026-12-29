@@ -156,6 +156,7 @@ declare namespace chrome {
       groupId?: number;
       createProperties?: { windowId: number };
     }): Promise<number>;
+    function ungroup(tabIds: number[]): Promise<void>;
     interface TabChange {
       url?: string;
       title?: string;
@@ -186,6 +187,7 @@ declare namespace chrome {
     interface TabGroup {
       id: number;
       title?: string;
+      color?: Color;
       windowId: number;
     }
     type Color = "grey" | "blue" | "red" | "yellow" | "green" | "pink" | "purple" | "cyan" | "orange";

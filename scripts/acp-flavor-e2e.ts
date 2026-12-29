@@ -41,6 +41,7 @@ import {
   runTurn,
   startThread,
   stopClients,
+  type TurnResult,
   waitForProvider,
   xorCipher,
 } from "./provider-fakes/host";
@@ -522,8 +523,39 @@ async function runCopilotSessionWork(
 
   const lost = await run("LOST");
   assert.equal(lost.status, "failed", `${name}: a lost session fails the message.`);
-  await exited;
-  return { name, parallel, background, failed, server, during, steered, declined, lost, ownTurns, steps, waits };
+  let reopened: { refused: string; afterLost: TurnResult; afterRefusal: TurnResult } | null = null;
+  if (provider === "copilot") await exited;
+  else {
+    const afterLost = await run("HELLO");
+    assert.equal(afterLost.reply, "A plain answer.", `${name}: the chat answers after a lost session.`);
+    await runCauseEffect(client.releaseIdleThreads());
+    const refused = await runCauseEffect(
+      client.request("thread/resume", { threadId: thread, model: "refused", cwd }, (value) => value),
+    ).then(
+      () => "opened",
+      (error: Error) => error.message,
+    );
+    assert.match(refused, /fetch failed/u, `${name}: a refused model setting fails the opening of a saved chat.`);
+    await runCauseEffect(client.request("thread/resume", { threadId: thread, cwd }, (value) => value));
+    const afterRefusal = await run("HELLO");
+    assert.equal(afterRefusal.reply, "A plain answer.", `${name}: the chat answers after the refused setting.`);
+    reopened = { refused, afterLost, afterRefusal };
+  }
+  return {
+    name,
+    parallel,
+    background,
+    failed,
+    server,
+    during,
+    steered,
+    declined,
+    lost,
+    reopened,
+    ownTurns,
+    steps,
+    waits,
+  };
 }
 
 async function runHermesLateReply(
