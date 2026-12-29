@@ -1,14 +1,16 @@
 import { ACCOUNT_LIVE_BROWSER_PATH, ACCOUNT_LIVE_PATH, hostLiveHostId } from "@openbot/contracts/account-live";
 import { Effect, Exit, Result } from "effect";
 import { routeRequest as routeHostedSiteRequest } from "../../../site-router/src/index";
+import type { LiveBindings } from "../../../site-router/src/live-route";
 import { passkeyWalletHostResponse } from "../lib/near-sign-csp";
 import { OPENBOT_SITE_URL } from "../lib/site-metadata";
-import { checkAccessToken, isAccessToken } from "./access-tokens";
+import { checkAccessToken, isAccessToken, withRequestAccessTokenCache } from "./access-tokens";
 import { sendAccountActivitySnapshots } from "./account-activity";
 import { createAccountAnalytics, createAccountEventDelivery } from "./account-analytics";
 import { createAccountDeletion } from "./account-deletion-runtime";
 import { withAccountLiveCredits } from "./account-live";
-import { applyAppsHostChanges, appsD1, appsD1Main, tickAppsD1 } from "./apps-d1";
+import { AgentTemplates } from "./agent-templates";
+import { type AppsD1ModeBindings, applyAppsHostChanges, appsD1, appsD1Main, tickAppsD1 } from "./apps-d1";
 import {
   type AuthRetentionResult,
   pruneDeliveredHostAuthEvents,
@@ -16,7 +18,6 @@ import {
   pruneExpiredRateLimits,
   pruneExpiredRemoteSessions,
 } from "./auth-data-retention";
-import { flushBillingCopyCounts } from "./billing-copy";
 import { billingD1 } from "./billing-d1";
 import { tickBillingD1 } from "./billing-d1-copy";
 import { BillingSales } from "./billing-sales";
@@ -52,8 +53,9 @@ import { HostedSiteService } from "./hosted-site-service";
 import { checkMailReputation } from "./mail-reputation-alert";
 import { enforceMarketplaceIngress, MarketplaceRateLimitError } from "./marketplace-request-policy";
 import { mediaGatewayFromBinding } from "./media-gateway";
-import { flushMembershipTruthCounts } from "./membership-truth";
 import { d1OverloadedRecently, observedD1 } from "./observed-d1";
+import { observedObjectBindings, takeObjectCallFailures } from "./observed-objects";
+import { deliverPaymentReminders, type PaymentReminderBindings } from "./payment-reminders";
 import {
   deliverDueRemoteAuthEvents,
   deliverRolledBackHostEvents,
@@ -76,9 +78,9 @@ import {
 } from "./session-truth";
 import { checkSignalEntry, SIGNAL_ENTRY_CRON, type SignalEntryBindings } from "./signal-entry-failover";
 import { flushSigninD1Counts, pruneSigninD1, type SigninD1Settings } from "./signin-d1";
-import { flushTicketTruthCounts } from "./ticket-truth";
 import { tokenOwnerReadsOn } from "./token-owner-reads";
 import { withStrictTransportSecurity } from "./transport-security";
+import { flushTruthCounts } from "./truth-counters";
 import type { WorkerBindings } from "./types";
 
 type WorkerFetch = (
@@ -105,7 +107,6 @@ type WorkerFetchBindings = Pick<WorkerBindings, "MARKETPLACE_INGRESS_RATE_LIMITE
       | "ACCOUNT_LIVE"
       | "HOST_STATE"
       | "HOST_LIVE_PUSH"
-      | "HOST_DB"
       | "HOST_D1_MODE"
       | "HOST_D1_COMPARE_SAMPLE"
       | "TRUTH_ADD_BACK_CUTS"
@@ -134,10 +135,6 @@ function canCloneRequestBody(request: Request): boolean {
 
 function parseClonedRequest(value: unknown): Request | null {
   return value instanceof Request ? value : null;
-}
-
-function cloneRetryRequest(request: Request): Request | null {
-  return parseClonedRequest(request.clone());
 }
 
 const expiredAccessTokenResponse = Effect.fn("Worker.expiredAccessTokenResponse")(function* (
@@ -173,6 +170,20 @@ function withOverloadRetryAfter(response: Response): Response {
   return delayed;
 }
 
+function reportObjectCallFailures(
+  bindings: Pick<WorkerFetchBindings, "OPENPANEL_CLIENT_ID" | "OPENPANEL_CLIENT_SECRET">,
+  context: WorkerExecutionContext,
+) {
+  const events = takeObjectCallFailures();
+  if (events.length === 0) return;
+  const deliver = createAccountEventDelivery({
+    clientId: bindings.OPENPANEL_CLIENT_ID,
+    clientSecret: bindings.OPENPANEL_CLIENT_SECRET,
+    fetch: (input, init) => fetch(input, init),
+  });
+  context.waitUntil(runApiEffect(Effect.forEach(events, deliver, { concurrency: 4, discard: true })));
+}
+
 export function createWorkerHandler(
   fetchHandler: WorkerFetch,
   prune: AuthDataPruner = pruneExpiredAuthData,
@@ -184,9 +195,11 @@ export function createWorkerHandler(
     workerBindings: WorkerFetchBindings,
     context: WorkerExecutionContext | undefined,
   ): Promise<Response> {
-    const bindings = workerBindings.DB
-      ? { ...workerBindings, DB: hostD1Main({ ...workerBindings, DB: observedD1(workerBindings.DB) }) }
-      : workerBindings;
+    const bindings = observedObjectBindings(
+      workerBindings.DB
+        ? { ...workerBindings, DB: hostD1Main({ ...workerBindings, DB: observedD1(workerBindings.DB) }) }
+        : workerBindings,
+    );
     const hostRedirect = canonicalHostRedirect(request) ?? passkeyWalletHostResponse(request, OPENBOT_SITE_URL);
     if (hostRedirect) return hostRedirect;
     if (isAccountLiveRequest(request)) {
@@ -247,14 +260,17 @@ export function createWorkerHandler(
 
   return {
     async fetch(request: Request, workerBindings: WorkerFetchBindings, context?: WorkerExecutionContext) {
+      if (context) reportObjectCallFailures(workerBindings, context);
       const runAttempt = (attemptRequest: Request) =>
-        withRequestContinent(attemptRequest, () =>
-          withRequestAuthEventLeases(() =>
-            withD1RequestSession(
-              attemptRequest,
-              workerBindings.DB,
-              () => handleFetch(attemptRequest, workerBindings, context),
-              workerBindings.HOST_DB,
+        withRequestAccessTokenCache(() =>
+          withRequestContinent(attemptRequest, () =>
+            withRequestAuthEventLeases(() =>
+              withD1RequestSession(
+                attemptRequest,
+                workerBindings.DB,
+                () => handleFetch(attemptRequest, workerBindings, context),
+                workerBindings.HOST_DB,
+              ),
             ),
           ),
         );
@@ -275,7 +291,7 @@ export function createWorkerHandler(
             const hasBody = currentRequest.body !== null;
             nextClone =
               hasBody && attempt < HOST_D1_MOVED_TRIES && canCloneRequestBody(currentRequest)
-                ? cloneRetryRequest(currentRequest)
+                ? parseClonedRequest(currentRequest.clone())
                 : null;
             return runAttempt(currentRequest);
           },
@@ -301,6 +317,7 @@ export function createWorkerHandler(
       controller: Pick<ScheduledController, "scheduledTime"> & Partial<Pick<ScheduledController, "cron">>,
       workerBindings: RemoteAuthEventBindings &
         CustomServerReadyEmailBindings &
+        PaymentReminderBindings &
         Partial<
           Pick<
             WorkerBindings,
@@ -319,6 +336,7 @@ export function createWorkerHandler(
             | "TRUTH_ADD_BACK_CUTS"
             | "CF_VERSION_METADATA"
             | "AVATARS"
+            | "SKILLS"
           > &
             SignalEntryBindings
         > &
@@ -357,9 +375,7 @@ export function createWorkerHandler(
           runTruthTask(() =>
             retryPendingHostTruthSyncs(bindings, controller.scheduledTime).pipe(
               Effect.andThen(sweepPendingHostTruth(bindings, controller.scheduledTime)),
-              Effect.andThen(flushTicketTruthCounts(bindings, controller.scheduledTime)),
-              Effect.andThen(flushMembershipTruthCounts(bindings, controller.scheduledTime)),
-              Effect.andThen(flushBillingCopyCounts(bindings, controller.scheduledTime)),
+              Effect.andThen(flushTruthCounts(bindings, bindings.DB, controller.scheduledTime)),
             ),
           ),
         ]);
@@ -374,6 +390,15 @@ export function createWorkerHandler(
               ),
             );
           }).catch(() => console.warn("Custom server email check failed.")),
+          withHostD1Truth(bindings, () => {
+            const { analytics, flush } = tickAnalytics(bindings);
+            return runApiEffect(
+              deliverPaymentReminders(bindings, analytics, controller.scheduledTime).pipe(
+                Effect.catch(() => Effect.sync(() => console.warn("Payment reminder check failed."))),
+                Effect.ensuring(flush),
+              ),
+            );
+          }).catch(() => console.warn("Payment reminder check failed.")),
         ]);
         return;
       }
@@ -666,7 +691,15 @@ const tickContaboPool = Effect.fn("ContaboPool.tick")(function* (bindings: Conta
       }),
     ),
   );
-  if (result && (result.adopted || result.ordered || result.prepared || result.failed || result.dead.length > 0)) {
+  if (
+    result &&
+    (result.adopted ||
+      result.ordered ||
+      result.prepared ||
+      result.failed ||
+      result.dead.length > 0 ||
+      result.waitingForOwner.length > 0)
+  ) {
     console.info("Contabo pool refill completed.", result);
   }
 });
@@ -766,7 +799,8 @@ function tickHostedServers(
 
 function tickAccountDeletion(
   bindings: RemoteAuthEventBindings &
-    Partial<Pick<WorkerBindings, HostedServerTickBindingKey | SessionTruthBindingKey | "AVATARS">>,
+    AppsD1ModeBindings &
+    Partial<Pick<WorkerBindings, HostedServerTickBindingKey | SessionTruthBindingKey | "AVATARS" | "SKILLS">>,
   now: number,
 ) {
   const scheduled: Effect.Effect<void, unknown>[] = [];
@@ -787,6 +821,7 @@ function tickAccountDeletion(
       return remote;
     },
     avatars: bindings.AVATARS ?? null,
+    templates: bindings.SKILLS ? new AgentTemplates({ DB: appsD1(bindings), SKILLS: bindings.SKILLS }) : null,
     profileChanged: (userId) => notifyAccountProfileChanged(bindings, userId, later),
   });
   return deletion.tick(now).pipe(
@@ -816,7 +851,7 @@ function tickAccountDeletion(
 
 function serveLocalHostedSite(
   request: Request,
-  bindings: Partial<Pick<WorkerBindings, "SITES" | "SITE_LOCAL_ORIGIN">>,
+  bindings: Partial<Pick<WorkerBindings, "SITES" | "SITE_LOCAL_ORIGIN">> & LiveBindings,
 ) {
   if (!bindings.SITES || !bindings.SITE_LOCAL_ORIGIN) return Effect.succeed(null);
   const requestUrl = new URL(request.url);
@@ -835,9 +870,17 @@ function serveLocalHostedSite(
   hostedUrl.protocol = "https:";
   hostedUrl.hostname = `${label}.openbot.site`;
   hostedUrl.port = "";
+  const headers = new Headers(request.headers);
+  if (headers.get("Origin") === requestUrl.origin) headers.set("Origin", hostedUrl.origin);
+  const { SITES, LIVE_ENABLED, LIVE_SITES, LIVE_ROOMS } = bindings;
   return routeHostedSiteRequest(
-    new Request(hostedUrl, request),
-    { SITES: bindings.SITES, SITE_SERVE_ENABLED: "true", ACCOUNT_ORIGIN: configuredOrigin.origin },
+    new Request(new Request(hostedUrl, request), { headers }),
+    {
+      SITES,
+      SITE_SERVE_ENABLED: "true",
+      ACCOUNT_ORIGIN: configuredOrigin.origin,
+      ...(LIVE_ENABLED && LIVE_SITES && LIVE_ROOMS ? { LIVE_ENABLED, LIVE_SITES, LIVE_ROOMS } : {}),
+    },
     Date.now(),
   );
 }

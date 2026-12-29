@@ -3,10 +3,10 @@ import {
   type SidebarLayoutAction,
   type SidebarLayoutSnapshot,
   type SidebarPin,
+  samePinList,
   sidebarFolderPinMove,
   sidebarPinKey,
 } from "@openbot/contracts/ipc";
-import { samePinList } from "./agent-pins";
 import { type MobileSidebarItem, moveSidebarChat } from "./sidebar-layout";
 
 export interface DraggedChat {
@@ -76,7 +76,7 @@ export function chatDropTarget(
 ): { target: ChatDropTarget; mark: DropMark } | null {
   if (frames.pinArea && contains(frames.pinArea, x, y, PIN_AREA_SLOP)) {
     if (!dragged.pinned && !options.canPin) return null;
-    return pinTarget(frames, dragged, x, y);
+    return pinTarget(frames.pins, frames.pinArea, dragged, x, y);
   }
   if (dragged.pinned) {
     if (options.drops === "none") return unpinTarget(frames.list, y);
@@ -126,20 +126,15 @@ function unpinTarget(list: readonly ListFrame[], y: number): { target: ChatDropT
 }
 
 function pinTarget(
-  frames: DropFrames,
+  pins: DropFrames["pins"],
+  pinArea: DragRect,
   dragged: DraggedChat,
   x: number,
   y: number,
 ): { target: ChatDropTarget; mark: DropMark } | null {
   const draggedKey = sidebarPinKey(dragged.chat);
-  const group = frames.pins.filter(
-    (tile) => tile.chat.kind === dragged.chat.kind && sidebarPinKey(tile.chat) !== draggedKey,
-  );
-  if (group.length === 0 || !frames.pinArea) {
-    return frames.pinArea
-      ? { target: { area: "pins", beforeKey: null }, mark: { shape: "zone", rect: frames.pinArea } }
-      : null;
-  }
+  const group = pins.filter((tile) => tile.chat.kind === dragged.chat.kind && sidebarPinKey(tile.chat) !== draggedKey);
+  if (group.length === 0) return { target: { area: "pins", beforeKey: null }, mark: { shape: "zone", rect: pinArea } };
   let nearest = group[0];
   let best = Number.POSITIVE_INFINITY;
   for (const tile of group) {

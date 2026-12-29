@@ -52,8 +52,6 @@ const SCROLL_FRAME_MS = 1000 / 60;
 const MAX_SCROLL_FRAME_MS = 50;
 export const DRAG_AVATAR_SIZE = 40;
 
-type ViewRef = ViewInstance;
-
 export interface ChatDragSource extends DraggedChat {
   name: string;
   preview: ReactNode;
@@ -77,7 +75,7 @@ export interface ChatDragScreen {
 }
 
 interface ChatDragContextValue {
-  register: (key: string, view: ViewRef | null) => void;
+  register: (key: string, view: ViewInstance | null) => void;
   begin: (key: string, source: ChatDragSource, x: number, y: number) => void;
   move: (x: number, y: number) => void;
   end: (drop: boolean) => void;
@@ -98,7 +96,7 @@ export function sectionDragKey(sectionId: string): string {
   return `section:${sectionId}`;
 }
 
-function measure(view: ViewRef | undefined): DragRect | null {
+function measure(view: ViewInstance | undefined): DragRect | null {
   if (!view) return null;
   const rect = view.getBoundingClientRect();
   return rect.height >= 1 && rect.width >= 1 ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null;
@@ -135,8 +133,8 @@ interface DragSession {
 }
 
 export function ChatDragProvider({ screen, children }: PropsWithChildren<{ screen: ChatDragScreen }>) {
-  const views = useRef(new Map<string, ViewRef>());
-  const root = useRef<ViewRef>(null);
+  const views = useRef(new Map<string, ViewInstance>());
+  const root = useRef<ViewInstance>(null);
   const screenRef = useRef(screen);
   screenRef.current = screen;
   const session = useRef<DragSession | null>(null);
@@ -295,7 +293,7 @@ export function ChatDragProvider({ screen, children }: PropsWithChildren<{ scree
     [],
   );
 
-  const register = useCallback((key: string, view: ViewRef | null) => {
+  const register = useCallback((key: string, view: ViewInstance | null) => {
     if (view) views.current.set(key, view);
     else views.current.delete(key);
   }, []);
@@ -320,22 +318,6 @@ export function ChatDragProvider({ screen, children }: PropsWithChildren<{ scree
 
 function DropMarkView({ mark }: { mark: DropMark }) {
   const [accent] = useThemeColor(["accent"]);
-  if (mark.shape === "zone") {
-    return (
-      <View
-        style={{
-          position: "absolute",
-          left: mark.rect.x,
-          top: mark.rect.y,
-          width: mark.rect.width,
-          height: mark.rect.height,
-          borderRadius: 20,
-          borderWidth: 2,
-          borderColor: accent,
-        }}
-      />
-    );
-  }
   return (
     <View
       style={{
@@ -344,8 +326,9 @@ function DropMarkView({ mark }: { mark: DropMark }) {
         top: mark.rect.y,
         width: mark.rect.width,
         height: mark.rect.height,
-        borderRadius: 2,
-        backgroundColor: accent,
+        ...(mark.shape === "zone"
+          ? { borderRadius: 20, borderWidth: 2, borderColor: accent }
+          : { borderRadius: 2, backgroundColor: accent }),
       }}
     />
   );
@@ -456,7 +439,7 @@ export function useChatDrag(place: "pin" | "row", source: () => ChatDragSource) 
   );
   const gesture: PanGesture = usePanGesture(config);
 
-  const ref = useCallback((view: ViewRef | null) => drag?.register(keyRef.current, view), [drag]);
+  const ref = useCallback((view: ViewInstance | null) => drag?.register(keyRef.current, view), [drag]);
   const style = useAnimatedStyle(() => ({ opacity: activeKey && activeKey.get() === key ? 0.35 : 1 }));
 
   return {
@@ -521,7 +504,7 @@ export function AgentDragPreview({ agent }: { agent: MobileAgent }) {
 
 export function useChatDropTarget(key: string) {
   const drag = useContext(ChatDragContext);
-  return useCallback((view: ViewRef | null) => drag?.register(key, view), [drag, key]);
+  return useCallback((view: ViewInstance | null) => drag?.register(key, view), [drag, key]);
 }
 
 const styles = StyleSheet.create({

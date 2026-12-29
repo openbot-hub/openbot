@@ -1,6 +1,7 @@
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 
 export const BROWSER_ELEMENT_REF = /^(\d+):[^:\s]+:\d+$/u;
+export const CHROME_TAB_ELEMENT_REF = /^e\d+$/u;
 const REF_LINE = /^(\d+:[^:\s]+:\d+)\s/u;
 const ROLE_LINE = /^([a-z]+) "(.+)"$/u;
 const CSS_PREFIX = /^css:?\s+(.+)$/su;
@@ -37,6 +38,7 @@ const TARGET_TOOLS = new Set([
   "hover",
   "scroll",
   "select_option",
+  "fill_date",
   "set_checked",
   "upload_files",
   "wait_for",
@@ -108,6 +110,9 @@ function repairFields(tool: string, fields: DynamicRecord): DynamicRecord {
     const { replace, clear, ...rest } = args;
     const flag = typeof replace === "boolean" ? replace : clear;
     if (typeof flag === "boolean") args = { ...rest, mode: flag ? "replace" : "append" };
+  }
+  if (tool === "set_environment" && (args.reducedMotion === "true" || args.reducedMotion === "false")) {
+    args = { ...args, reducedMotion: args.reducedMotion === "true" };
   }
   if (tool === "wait_for") {
     const { snapshot: _snapshot, state, condition, ...named } = args;
