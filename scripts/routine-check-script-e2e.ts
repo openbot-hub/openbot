@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import type { AgentAccess, Routine, RoutineRun } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
@@ -58,7 +60,7 @@ interface CaseResult {
 const ownedRoots: string[] = [];
 const cases: CaseResult[] = [];
 
-async function openFixture(access: AgentAccess = "full", limited = false): Promise<Fixture> {
+async function openFixture(access: AgentAccess = "full", limited = false, awakeLimitMs?: number): Promise<Fixture> {
   const root = await mkdtemp(join(tmpdir(), "openbot-routine-check-script-"));
   ownedRoots.push(root);
   const database = new OpenBotDatabase(join(root, "state"));
@@ -95,13 +97,16 @@ async function openFixture(access: AgentAccess = "full", limited = false): Promi
         const owner = store.list().find((candidate) => candidate.id === run.agentId);
         if (!owner) return Effect.succeed(false);
         counter.scriptRuns += 1;
-        return runRoutineCheckScript({
-          agent: owner,
-          sharedRoot: store.sharedRoot,
-          checkScript,
-          routineId: run.routineId,
-          scheduledFor: run.scheduledFor,
-        }).pipe(Effect.map((outcome) => outcome === "skip"));
+        return runRoutineCheckScript(
+          {
+            agent: owner,
+            sharedRoot: store.sharedRoot,
+            checkScript,
+            routineId: run.routineId,
+            scheduledFor: run.scheduledFor,
+          },
+          awakeLimitMs,
+        ).pipe(Effect.map((outcome) => outcome === "skip"));
       },
       forkRun: (run) => {
         forkedRuns.push(Effect.runPromise(run));
@@ -276,6 +281,66 @@ async function wakeOnFailure(): Promise<CaseDetails> {
     const run = await scheduledRun(fixture, everyFiveMinutes(fixture, "feed-check.sh"));
     assertWoke(run);
     return details(fixture, run, "A script that exits with an error wakes the agent.");
+  } finally {
+    fixture.close();
+  }
+}
+
+function freezeThisProcess(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+async function waitUntil(done: () => boolean): Promise<void> {
+  const deadline = performance.now() + 5_000;
+  while (!done() && performance.now() < deadline) await setImmediate();
+  assert.ok(done(), "The expected state came in time.");
+}
+
+async function sleepDoesNotUseTheLimit(): Promise<CaseDetails> {
+  const fixture = await openFixture("full", false, 3_000);
+  try {
+    const gate = join(fixture.root, "check-may-finish");
+    const started = join(fixture.root, "check-started");
+    await writeScript(
+      scriptsFolder(fixture),
+      "slow-check.sh",
+      [`touch '${started}'`, `while [ ! -f '${gate}' ]; do sleep 0.05; done`, `echo '${SKIP_LINE}'`].join("\n"),
+    );
+    const routine = everyFiveMinutes(fixture, "slow-check.sh");
+    await runCauseEffect(fixture.scheduler.processDue(new Date(routine.trigger.nextRunAt)));
+    assert.equal(latestRun(fixture, routine).status, "queued", "The run waits while its script runs.");
+    await waitUntil(() => existsSync(started));
+    freezeThisProcess(5_000);
+    await writeFile(gate, "");
+    await fixture.settleForkedRuns();
+    const run = latestRun(fixture, routine);
+    assertSkipped(run);
+    assert.deepEqual(fixture.errors, []);
+    return details(fixture, run, "OpenBot stood still for longer than the limit; the script finished after it.");
+  } finally {
+    fixture.close();
+  }
+}
+
+function processRuns(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function awakeLimitStopsTheScript(): Promise<CaseDetails> {
+  const fixture = await openFixture("full", false, 1_500);
+  try {
+    const pidFile = join(fixture.root, "script-pid");
+    await writeScript(scriptsFolder(fixture), "endless.sh", [`echo $$ > '${pidFile}'`, "exec sleep 600"].join("\n"));
+    const run = await scheduledRun(fixture, everyFiveMinutes(fixture, "endless.sh"));
+    assertWoke(run);
+    const pid = Number(await readFile(pidFile, "utf8"));
+    await waitUntil(() => !processRuns(pid));
+    return details(fixture, run, "A script that does not end in the awake limit is stopped and wakes the agent.");
   } finally {
     fixture.close();
   }
@@ -659,6 +724,8 @@ const CASES: [string, () => Promise<CaseDetails>][] = [
   ["a script that finds nothing new skips the model", skipWhenNothingIsNew],
   ["other output wakes the agent", wakeOnOtherOutput],
   ["a failed script wakes the agent", wakeOnFailure],
+  ["a computer sleep does not use the time limit", sleepDoesNotUseTheLimit],
+  ["a script that reaches the awake limit is stopped and wakes the agent", awakeLimitStopsTheScript],
   ["a .ps1 script runs and can skip the model", powerShellScript],
   ["a missing script wakes the agent", wakeOnMissingScript],
   ["a link out of the scripts folder wakes the agent", wakeOnLinkOutOfFolder],

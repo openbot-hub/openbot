@@ -379,7 +379,8 @@ the whole prompt prefix. The routine's
 not have it) is a file name with no folder part (`isRoutineCheckScriptName`). It is never a command
 line. `runRoutineCheckScript` (`src/backend/agent/routine-check-script.ts`) resolves it in the agent's
 `scripts` folder, follows symbolic links, and refuses a file outside that folder. It runs the file with
-`execFile` and no shell, in the workspace, with a 60 second limit, 64 KB of output, and a small
+`execFile` and no shell, in the workspace, with a limit of 60 seconds of awake time (`sleepWhileAwake`:
+a computer sleep does not use the limit, and the script goes on after the wake), 64 KB of output, and a small
 environment: `PATH`, `HOME`, `LANG` and a few others, the standard Windows system, user and folder
 variables (`SystemRoot`, `SystemDrive`, `ProgramData`, `HOMEPATH` and others, which Windows tools such
 as `ssh.exe` need), with `OPENBOT_AGENT_ID`, `OPENBOT_ROUTINE_ID` and `OPENBOT_ROUTINE_SCHEDULED_FOR`. On Windows, `routineCheckScriptLaunch` starts a `.cmd` or `.bat` file through

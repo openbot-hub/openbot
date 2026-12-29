@@ -13,11 +13,12 @@ import {
   customAgentStatePaths,
   type SpawnTarget,
 } from "../process-confinement";
+import { sleepWhileAwake } from "../system-sleep";
 import { windowsPowerShellFolder, windowsPowerShellPathEnv } from "../windows-powershell-path";
 import { workspaceExcludedFolders, workspaceWritableRoots } from "./workspace-sandbox";
 
 export const ROUTINE_CHECK_SCRIPT_FOLDER = "scripts";
-const ROUTINE_CHECK_SCRIPT_TIMEOUT_MS = 60_000;
+const ROUTINE_CHECK_SCRIPT_AWAKE_LIMIT_MS = 60_000;
 const OUTPUT_LIMIT_BYTES = 64 * 1024;
 const PASSED_ENVIRONMENT = [
   "PATH",
@@ -149,7 +150,6 @@ function runTarget(target: SpawnTarget, cwd: string, env: NodeJS.ProcessEnv) {
           cwd,
           env,
           signal,
-          timeout: ROUTINE_CHECK_SCRIPT_TIMEOUT_MS,
           maxBuffer: OUTPUT_LIMIT_BYTES,
           windowsHide: true,
           windowsVerbatimArguments: target.windowsVerbatimArguments,
@@ -165,7 +165,15 @@ function runTarget(target: SpawnTarget, cwd: string, env: NodeJS.ProcessEnv) {
   });
 }
 
-export const runRoutineCheckScript = Effect.fn("routineCheckScript.run")(function* (run: RoutineCheckScriptRun) {
+const failAtAwakeLimit = Effect.fn("routineCheckScript.failAtAwakeLimit")(function* (limitMs: number) {
+  yield* sleepWhileAwake(limitMs);
+  return yield* Effect.fail(new Error(`The script did not end in ${limitMs} ms of awake time.`));
+});
+
+export const runRoutineCheckScript = Effect.fn("routineCheckScript.run")(function* (
+  run: RoutineCheckScriptRun,
+  awakeLimitMs: number = ROUTINE_CHECK_SCRIPT_AWAKE_LIMIT_MS,
+) {
   const script = yield* resolveScript(run.agent.workspacePath, run.checkScript);
   if (script === null) {
     logger.warn("The routine check script was not found in the scripts folder. The agent wakes.", {
@@ -183,6 +191,7 @@ export const runRoutineCheckScript = Effect.fn("routineCheckScript.run")(functio
     return "wake";
   }
   const stdout = yield* runTarget(target, run.agent.workspacePath, scriptEnvironment(run)).pipe(
+    Effect.raceFirst(failAtAwakeLimit(awakeLimitMs)),
     Effect.catch((error) =>
       Effect.sync(() => {
         logger.warn("The routine check script failed. The agent wakes.", {
