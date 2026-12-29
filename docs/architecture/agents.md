@@ -3771,6 +3771,12 @@ joined server has no such files.
 If the registry is full or the HTML exceeds 8 MiB, the client can show the source. Preview handling
 does not change the MIME type of an imported attachment.
 
+The desktop app shows a PDF in Chromium's own viewer. The password dialog of that viewer is 512 px
+wide, but the side panel can be 360 px wide. `fitPdfPasswordPrompt` limits the dialog to the width of
+the viewer with the Chromium CSS variable `--cr-dialog-width`. After an Electron update, open a
+locked PDF in a 360 px panel and check that Submit shows. The web client uses the viewer of the
+browser, which OpenBot cannot change.
+
 The preview state for the server releases the page when the preview closes, changes or is
 disposed of. It also releases pages from obsolete responses. Switching between source and
 preview keeps the URL valid. The main process clears the registry before an app-controlled
