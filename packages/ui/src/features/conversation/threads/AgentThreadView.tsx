@@ -1662,6 +1662,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
             {(items) => (
               <AwaitingReplies
                 items={items()}
+                canOpenAgent={props.canOpenAgent}
                 onOpenAgent={props.onOpenWaitingAgent ?? props.onSelectAgent}
                 onOpenChannel={props.onOpenWaitingChannel}
               />

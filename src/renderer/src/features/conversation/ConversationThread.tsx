@@ -185,7 +185,7 @@ export function ConversationThread() {
     },
   );
   const awaiting = createMemo(() =>
-    threadAwaitingReplies(props.threads?.open, props.agents, props.agentWaits, props.queue),
+    threadAwaitingReplies(props.threads?.open, props.namedAgents ?? props.agents, props.agentWaits, props.queue),
   );
   const view = () => {
     const agent = props.agent;
