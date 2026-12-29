@@ -2227,6 +2227,10 @@ export class ProviderRuntime implements ProviderPort {
   }
 
   #canReadModelFiles(provider: AgentProvider): boolean {
+    return !this.#ownSignedOut.has(provider) && this.#canReadModels(provider);
+  }
+
+  #canReadModels(provider: AgentProvider): boolean {
     return (
       this.isReady() &&
       !this.#hooks.isStopping() &&
@@ -2234,7 +2238,6 @@ export class ProviderRuntime implements ProviderPort {
       !this.#catalogRefreshes &&
       !this.#off.has(provider) &&
       !this.#startFailures.has(provider) &&
-      !this.#ownSignedOut.has(provider) &&
       !this.signInRequired(provider) &&
       !(isCustomProviderHarness(provider) && this.#hooks.endpointsPending?.(provider)) &&
       !this.#environmentReloadPending.has(provider) &&
@@ -2543,22 +2546,16 @@ export class ProviderRuntime implements ProviderPort {
 
   #updatedProgram(provider: AgentProvider): ProgramVersion | null {
     const program = this.#programOnDisk(provider);
-    if (
-      !program ||
-      this.#relisting.has(provider) ||
-      this.#providerChanging(provider) ||
-      !this.#canReadModelFiles(provider)
-    )
+    if (!program || this.#relisting.has(provider) || this.#providerChanging(provider) || !this.#canReadModels(provider))
       return null;
+    const failed = this.#failedProgramReads.get(provider);
+    if (failed?.fileVersion === program.fileVersion)
+      return Date.now() - failed.at < FAILED_PROGRAM_READ_GAP_MS ? null : program;
     const listed = [this.#listedPrograms.get(provider), this.#wakeClis.get(provider)].find(
       (known) => known?.cli === program.cli,
     );
     if (!listed) this.#listedPrograms.set(provider, program);
-    if (!listed || listed.fileVersion === program.fileVersion) return null;
-    const failed = this.#failedProgramReads.get(provider);
-    const failedNow =
-      failed?.fileVersion === program.fileVersion && Date.now() - failed.at < FAILED_PROGRAM_READ_GAP_MS;
-    return failedNow ? null : program;
+    return !listed || listed.fileVersion === program.fileVersion ? null : program;
   }
 
   readonly #readUpdatedProgram = Effect.fn("ProviderRuntime.readUpdatedProgram")(function* (
@@ -2586,10 +2583,13 @@ export class ProviderRuntime implements ProviderPort {
     const ownModels = Effect.suspend(() =>
       this.#clients.has(provider) ? this.#rereadRunningModels(provider) : this.#rereadStoppedProvider(provider, cli),
     ).pipe(Effect.ensuring(Effect.sync(() => this.#releaseRelisting(provider))));
-    const [listed] = yield* Effect.all([ownModels, this.#rereadAccountModels((id) => id === provider)], {
-      concurrency: "unbounded",
-    });
-    if (listed) this.#failedProgramReads.delete(provider);
+    const [ownListed, accountsListed] = yield* Effect.all(
+      [ownModels, this.#rereadAccountModels((id) => id === provider)],
+      {
+        concurrency: "unbounded",
+      },
+    );
+    if (ownListed && accountsListed) this.#failedProgramReads.delete(provider);
     else this.#failedProgramReads.set(provider, { fileVersion, at: Date.now() });
   });
 
@@ -6864,7 +6864,7 @@ export class ProviderRuntime implements ProviderPort {
     return true;
   });
 
-  #rereadAccountModels(isDue: (provider: AgentProvider) => boolean): Effect.Effect<void> {
+  #rereadAccountModels(isDue: (provider: AgentProvider) => boolean): Effect.Effect<boolean> {
     const accounts = new Map<string, AgentProvider>();
     for (const { client, accountId } of this.#confined.values()) {
       if (accountId === null || this.#off.has(client.provider) || !isDue(client.provider)) continue;
@@ -6872,9 +6872,9 @@ export class ProviderRuntime implements ProviderPort {
     }
     return Effect.forEach(
       accounts,
-      ([id, provider]) => this.#providerAccounts?.readAgentModels(provider, id) ?? Effect.void,
-      { concurrency: "unbounded", discard: true },
-    );
+      ([id, provider]) => this.#providerAccounts?.readAgentModels(provider, id) ?? Effect.succeed(true),
+      { concurrency: "unbounded" },
+    ).pipe(Effect.map((listed) => listed.every(Boolean)));
   }
 
   #relistLateModels(client: AgentClient): void {

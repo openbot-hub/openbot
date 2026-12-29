@@ -1480,6 +1480,7 @@ async function programReplacedOutsideOpenBot() {
   serveAccounts({ [version]: lists(older), "2.1.355": lists(newer), "2.1.356": lists(newest) });
   const idleRelease = { afterMs: Number.MAX_SAFE_INTEGER, checkMs: 100 };
   const service = await openService("replaced-program", null, {}, idleRelease, ["claude", "codex"]);
+  const realNow = Date.now;
   await writeFile(
     codexExecutable,
     fakeCodexProgram({
@@ -1579,7 +1580,39 @@ async function programReplacedOutsideOpenBot() {
       whileStopped.includes("claude-opus-5-7"),
       whileStopped,
     );
+
+    writeSignIn("");
+    await restart(service);
+    await waitFor(
+      "the own sign-in to be missing while the added account stays connected",
+      () =>
+        service.account(DEFAULT_PROVIDER_ACCOUNT_ID)?.state === "signed-out" &&
+        service.account(added)?.state === "connected",
+    );
+    const chooseOnAdded = async (model: string) => {
+      const answer = await callAgentTool(service, other, "update_profile", { agentId: other, model });
+      return { chosen: service.store.get(other)?.model === model, answer };
+    };
+    await service.send(other, "REPLACED-SIGNED-OUT");
+
+    serveAccounts({ "2.1.356": lists(newest), "2.1.357": lists([...newest, "claude-opus-5-8"]) });
+    await replaceProgram(program("2.1.357"));
+    const signedOut = await chooseOnAdded("claude-opus-5-8");
+    pass("An added account gets the new models while the own sign-in is missing", signedOut.chosen, signedOut);
+
+    serveAccounts({ "2.1.358": { own: newest, added: [] } });
+    await replaceProgram(program("2.1.358"));
+    const failedRead = await chooseOnAdded("claude-opus-5-9");
+    serveAccounts({ "2.1.358": { own: newest, added: [...newest, "claude-opus-5-9"] } });
+    Date.now = () => realNow() + 31_000;
+    const retried = await chooseOnAdded("claude-opus-5-9");
+    pass(
+      "A failed list read of an added account is tried again after 30 seconds",
+      !failedRead.chosen && retried.chosen,
+      { failedRead, retried },
+    );
   } finally {
+    Date.now = realNow;
     await service.close();
     await writeFile(executable, FAKE_CLAUDE, { mode: 0o755 });
     await rm(servedFile, { force: true });

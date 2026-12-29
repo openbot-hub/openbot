@@ -1458,9 +1458,9 @@ export class ProviderAccounts {
     return this.#agentListedGenerations.get(accountId) === this.agentGeneration(accountId);
   }
 
-  readAgentModels(provider: AgentProviderId, accountId: string, started?: AgentClient): Effect.Effect<void> {
+  readAgentModels(provider: AgentProviderId, accountId: string, started?: AgentClient): Effect.Effect<boolean> {
     if (accountListsFollowCli(provider)) return this.#rereadModels(provider, accountId);
-    if (!relistsAfterStart(provider)) return Effect.void;
+    if (!relistsAfterStart(provider)) return Effect.succeed(true);
     return Effect.gen({ self: this }, function* () {
       const current = () =>
         this.#host.agentClients(provider, accountId).filter((client) => this.#isCurrentAgent(accountId, client));
@@ -1479,7 +1479,7 @@ export class ProviderAccounts {
       this.#modelsRevision += 1;
       this.#models.set(accountId, shown);
       this.#host.changed();
-    });
+    }).pipe(Effect.as(true));
   }
 
   readonly #rereadModels = Effect.fn("ProviderAccounts.rereadModels")(function* (
@@ -1495,13 +1495,16 @@ export class ProviderAccounts {
       this.#clientCliVersions.get(client) === this.#host.cli(provider)?.version &&
       this.#host.agentClients(provider, accountId).includes(client);
     const client = this.#host.agentClients(provider, accountId).findLast(mayRead);
-    if (!client) return;
+    if (!client) return true;
     const models = yield* this.#checkPermits.withPermit(this.#host.readModels(client));
-    if (!models?.length || !mayRead(client) || isDeepStrictEqual(this.#models.get(accountId), models)) return;
+    if (!mayRead(client)) return true;
+    if (!models?.length) return false;
+    if (isDeepStrictEqual(this.#models.get(accountId), models)) return true;
     this.#checkedModels.set(accountId, models);
     this.#modelsRevision += 1;
     this.#models.set(accountId, models);
     this.#host.changed();
+    return true;
   });
 
   readonly #readUsage = Effect.fn("ProviderAccounts.readUsage")(function* (
