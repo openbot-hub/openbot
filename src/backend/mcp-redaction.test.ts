@@ -283,6 +283,7 @@ describe("mcpSecretValues", () => {
         listedWithin: () => false,
         calledSince: () => false,
         renew: () => [],
+        renewAll: () => [],
         trace: () => ({
           port: null,
           connections: 0,

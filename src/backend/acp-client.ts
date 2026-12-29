@@ -1129,6 +1129,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   readonly #openingSessionProcesses = new Set<AcpConnection>();
   readonly #historyReplays = new Map<string, HistoryReplay>();
   readonly #reopeningSessions = new Set<string>();
+  readonly #serversLoadedOnReopen = new Map<string, readonly string[]>();
   readonly #backgroundReplays = new Map<string, SessionUpdate[]>();
   readonly #openingTurns = new Map<string, number>();
   readonly #stoppedBusySessions = new Map<string, { refusals: number; stoppedAt: number }>();
@@ -4368,18 +4369,21 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         ...(unprompted || wake ? { unprompted: true } : {}),
       },
     });
-    if (thread.toolsMissingWarning) {
-      thread.toolsMissingWarning = false;
-      this.emit("notification", {
-        method: "warning",
-        params: {
-          threadId: thread.id,
-          turnId: turn.id,
-          message: sourceText("error.provider.acpToolsMissingInChat", { provider: this.#label }),
-        },
-      });
-    }
+    this.#warnOfMissingTools(thread, turn);
     return turn;
+  }
+
+  #warnOfMissingTools(thread: AcpThread, turn: AcpTurn): void {
+    if (!thread.toolsMissingWarning) return;
+    thread.toolsMissingWarning = false;
+    this.emit("notification", {
+      method: "warning",
+      params: {
+        threadId: thread.id,
+        turnId: turn.id,
+        message: sourceText("error.provider.acpToolsMissingInChat", { provider: this.#label }),
+      },
+    });
   }
 
   #listedModelId(id: string): string {
@@ -4475,6 +4479,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           unread = [{ type: "text", text: REPEATED_REQUEST_NOTE }];
           sent = yield* send();
         }
+      }
+      if (Result.isFailure(sent) && this.#refusedStart(thread, turn, sent.failure.cause)) {
+        const reopened = yield* this.#reopenAfterRefusedStart(thread, turn, params);
+        if (turnEnded(thread, turn)) sent = Result.succeed({ stopReason: "cancelled" });
+        else if (reopened) sent = yield* send();
       }
       let response = providerResult(sent);
       if (!thread.transport) this.#promptAnswered = true;
@@ -5462,6 +5471,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     thread: AcpThread,
     restore: AcpSessionRestore,
     params: unknown,
+    method: "load" | "resume" = "resume",
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     const model = thread.currentModelId;
     const resumedAt = Date.now();
@@ -5469,7 +5479,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const restored = yield* this.#restoreSessionEffect(
       () => this.#sessionConnection(thread),
       { sessionId: thread.id, ...restore },
-      "resume",
+      method,
     );
     if (!thread.mcpListed) thread.mcpListed = this.#toolsListedSince(thread.mcp, resumedAt);
     thread.restore = restore;
@@ -5514,6 +5524,74 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       providerFailure(sourceText("error.provider.acpSessionStale", { provider: this.#providerName(thread) })),
     );
   });
+
+  #refusedStart(thread: AcpThread, turn: AcpTurn, error: unknown): boolean {
+    return (
+      this.#flavor.refusedStart?.refused(error, turn.text) === true &&
+      thread.mcp.servers.length > 0 &&
+      !turnEnded(thread, turn) &&
+      !turn.reasoned &&
+      !turn.thoughtStarted &&
+      turn.toolNames.size === 0
+    );
+  }
+
+  readonly #reopenAfterRefusedStart = Effect.fn("AcpAgentClient.reopenAfterRefusedStart")(function* (
+    this: AcpAgentClient,
+    thread: AcpThread,
+    turn: AcpTurn,
+    params: unknown,
+  ): Effect.fn.Return<boolean> {
+    const own = new Set(thread.mcp.servers.map((server) => server.name));
+    const apps = thread.restore.mcpServers.filter((server) => !own.has(server.name));
+    const restore = { ...thread.restore, mcpServers: [...apps, ...thread.mcp.renewAll()] };
+    const sentAt = Date.now();
+    const method = this.#supportsSessionResume ? "resume" : "load";
+    this.#reopeningSessions.add(thread.id);
+    const reopened = yield* Effect.result(
+      this.#resumeWithTurnSettings(thread, restore, params, method).pipe(
+        this.#backgroundTimeout(`session/${method}`, ACP_REPEAT_REOPEN_MS),
+        Effect.ensuring(Effect.sync(() => this.#reopeningSessions.delete(thread.id))),
+      ),
+    );
+    const loaded = this.#serversLoadedOnReopen.get(thread.id);
+    this.#serversLoadedOnReopen.delete(thread.id);
+    if (Result.isFailure(reopened)) {
+      thread.restore = restore;
+      thread.needsResume = true;
+      logger.warn("OpenBot could not open a chat again after its agent refused to start a turn.", {
+        provider: this.provider,
+        reason: this.#redact(failureText(reopened.failure.cause)),
+      });
+      return false;
+    }
+    const missing = loaded ? apps.filter((server) => !loaded.includes(server.name)) : [];
+    logger.warn("An ACP agent refused to start a turn. OpenBot opened the chat again and repeats the message.", {
+      provider: this.provider,
+      appsLeftOut: missing.length,
+    });
+    this.#reportAppsLeftOut(thread, missing);
+    thread.mcpSentAt = sentAt;
+    thread.toolsMissingWarning = thread.mcp.unlistedSince(sentAt);
+    this.#warnOfMissingTools(thread, turn);
+    this.#clearMessage(turn);
+    turn.receivedOutput = false;
+    turn.lastActivityAt = Date.now();
+    return true;
+  });
+
+  #reportAppsLeftOut(thread: AcpThread, servers: readonly McpServer[]): void {
+    if (servers.length === 0) return;
+    const provider = agentProviderName(this.provider);
+    this.options.reportMcpDrops?.(
+      this.provider,
+      servers.map((server) => {
+        const name = this.#savedMcpServerName(thread.cwd, server.name);
+        const detail = sourceText("error.backend.mcpServerFailedInProvider", { provider, name });
+        return { name, reason: "failed_in_provider" as const, detail };
+      }),
+    );
+  }
 
   #canRepeatWithoutLoopingApps(thread: AcpThread, turn: AcpTurn, error: unknown): boolean {
     const refusal = this.#flavor.toolLoopRefusal;
@@ -5950,8 +6028,17 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       : sourceText("error.provider.acpOwnMcpServerFailed", { provider: this.#label, name: failure.name });
   }
 
+  #noteServersLoadedOnReopen({ sessionId, update }: SessionNotification): void {
+    if (update.sessionUpdate !== "agent_message_chunk" || update.content.type !== "text") return;
+    const loaded = this.#flavor.refusedStart?.loadedServers(update.content.text);
+    if (loaded) this.#serversLoadedOnReopen.set(sessionId, loaded);
+  }
+
   #sessionUpdate(notification: SessionNotification): Promise<void> | undefined {
-    if (this.#reopeningSessions.has(notification.sessionId)) return;
+    if (this.#reopeningSessions.has(notification.sessionId)) {
+      this.#noteServersLoadedOnReopen(notification);
+      return;
+    }
     if (notification.sessionId === this.#privateSession?.sessionId) {
       const update = notification.update;
       if (update.sessionUpdate === "agent_message_chunk" && update.content.type === "text")

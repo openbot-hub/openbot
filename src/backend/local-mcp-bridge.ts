@@ -65,6 +65,7 @@ export interface LocalMcpSession {
   listedWithin(from: number, limitMs: number): boolean;
   calledSince(from: number): boolean;
   renew(): LocalMcpSession["servers"];
+  renewAll(): LocalMcpSession["servers"];
   trace(from: number): LocalMcpTrace;
   close(): void;
 }
@@ -281,6 +282,11 @@ export class LocalMcpBridge {
         headers: [{ name: "Authorization", value: `Bearer ${route.tokens.at(-1)}` }],
       }));
     const current = servers();
+    const renewTokens = (renewed: readonly BridgeRoute[]) => {
+      for (const route of renewed) this.#renewToken(route, member);
+      current.splice(0, current.length, ...servers());
+      return current;
+    };
     return {
       servers: current,
       setThreadId(threadId) {
@@ -315,11 +321,8 @@ export class LocalMcpBridge {
       listedWithin: (from, limitMs) =>
         routes.some((route) => route.listedTimes.some((at) => at >= from && at - from <= limitMs)),
       calledSince: (from) => member.calledAt !== null && member.calledAt >= from,
-      renew: () => {
-        for (const route of routes) if (route.dropped) this.#renewToken(route, member);
-        current.splice(0, current.length, ...servers());
-        return current;
-      },
+      renew: () => renewTokens(routes.filter((route) => route.dropped)),
+      renewAll: () => renewTokens(routes),
       trace: (from) => {
         const since = (kind: TrafficKind) =>
           this.#trafficEvents.filter((event) => event.kind === kind && event.at >= from).length;

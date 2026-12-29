@@ -3261,6 +3261,14 @@ reply starts with that notice, it does not count as work, so the backup model an
 An unknown failure keeps the general Hermes error. Team API protocols below 8 hide Hermes.
 Protocol 8 and newer carry it as any other provider ID.
 
+Hermes 0.22.7 to 1.1.2 refuses a turn when one MCP server of the session does not connect in 5
+seconds (`acp_mcp_discovery_failed` in its log), and sends only `admitted_turn_failed` and a general
+notice. When the turn has no other text, no thought and no tool call, OpenBot opens the session again
+one time and repeats the message (`refusedStart` in `acp-flavor.ts`). It renews the tokens of its own
+servers for this, because Hermes finds the servers again only when the list changes. Hermes then
+leaves out a server that still does not connect, and names the servers that it kept. OpenBot reports
+the other ones as not available in that chat (#11387).
+
 OpenBot gives its Hermes agents two `agent` settings, `HERMES_AGENT_SETTINGS` in
 `src/backend/hermes-settings.ts`: `coding_context: focus` shows the skills of non-coding categories
 by name only, and `disabled_toolsets: [browser]` removes the Hermes browser tools, because each agent

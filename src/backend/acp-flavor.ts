@@ -308,6 +308,7 @@ export interface AcpFlavor {
   mcpConnectsOneByOnePerUrl?: { acrossFoldersBefore: string };
   mcpListedBeforeOpenReply?: true;
   openWaitEnded?(error: unknown): boolean;
+  refusedStart?: { refused(error: unknown, answer: string): boolean; loadedServers(notice: string): string[] | null };
   mcpListLimit?: { ms: number; since: string };
   openBotToolsUnreached?(provider: string): string;
   relayStdioMcpServers?: true | "unconfined" | "unconfined-working-directory";
@@ -753,6 +754,18 @@ function hermesAdmittedTurnFailed(error: unknown): error is { data: DynamicRecor
   return isRecord(error) && isRecord(error.data) && error.data.details === "admitted_turn_failed";
 }
 
+const HERMES_REFUSED_START_NOTICE = /^\s*⚠[^\n]*\n?[^\n]*\/retry\b[^\n]*\/new\b[^\n]*(?:\n\n[^\n]+)?\s*$/u;
+
+const HERMES_LOADED_SERVERS = /^Editor MCP tools changed \(servers: ([^)\n]*)\)/u;
+
+const HERMES_REFUSED_START: NonNullable<AcpFlavor["refusedStart"]> = {
+  refused: (error, answer) =>
+    hermesAdmittedTurnFailed(error) &&
+    hermesFailureReport(error.data, answer).cause === null &&
+    (answer.trim() === "" || HERMES_REFUSED_START_NOTICE.test(answer)),
+  loadedServers: (notice) => HERMES_LOADED_SERVERS.exec(notice)?.[1]?.split(", ") ?? null,
+};
+
 function hermesFailureCause(error: unknown, answer: string): CauseCode | null {
   if (error instanceof RequestError && hermesModelUnresolved(error)) return "not_found";
   if (hermesGatewayLost(error)) return "network";
@@ -847,6 +860,7 @@ const HERMES_SHARED_FLAVOR: AcpFlavor = {
   sessionProcessesBefore: HERMES_SESSION_MCP_SINCE,
   mcpListedBeforeOpenReply: true,
   openWaitEnded: hermesOpenWaitEnded,
+  refusedStart: HERMES_REFUSED_START,
   setsConfigOnlyOnChange: true,
   resendsAnswer: true,
   failureReport: HERMES_FAILURE_SUMMARY,

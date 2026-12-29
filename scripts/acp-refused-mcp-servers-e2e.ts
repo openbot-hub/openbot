@@ -83,8 +83,9 @@ async function customAgent(
   name: string,
   agent: string,
   env: Readonly<Record<string, string>>,
+  command = "fake-acp-agent",
 ): Promise<{ client: AgentClient; log: string }> {
-  const executable = join(root, name, "fake-acp-agent");
+  const executable = join(root, name, command);
   const log = join(root, name, "requests.jsonl");
   await installFakeAgent(executable, agent, { ...env, FAKE_LOG: log });
   const store = new CustomAgentStore({ path: join(root, name, "custom-agents.json"), cipher: xorCipher });
@@ -391,6 +392,41 @@ try {
     [["none"], ["stdio"]],
     "OpenBot tries the types before it opens the session without servers.",
   );
+
+  const hermes = await customAgent("Harbor", "hermes-refused-start", {}, "hermes");
+  const hermesModel = "harbor/default";
+  const hermesWarnings: string[] = [];
+  hermes.client.on("notification", (notification: AppServerNotification) => {
+    if (notification.method === "warning") hermesWarnings.push(getString(notification.params, "message") ?? "");
+  });
+  let seen = 0;
+  const hermesTurn = async (key: string, text: string) => {
+    const thread = await openThread(hermes.client, "thread/start", { model: hermesModel });
+    const before = drops.length;
+    const [result, lines] = await phase(hermes.log, seen, async () => {
+      const turn = await runTurn(hermes.client, thread, { model: hermesModel, text, timeoutMs: 30_000 });
+      return { reply: turn.reply, error: turn.error };
+    });
+    seen = lines;
+    report.phases[key] = result;
+    return { ...result, drops: drops.slice(before) };
+  };
+  const repeated = await hermesTurn("hermesAppDown", "Reply with OK only.");
+  assert.equal(repeated.error, null, "A Hermes turn that did not start because an app is down has no error.");
+  assert.equal(repeated.reply, "OK", "The chat shows only the answer, not the Hermes notice or the old history.");
+  assert.equal(repeated.prompts.length, 2, "OpenBot sends the message again once.");
+  assert.deepEqual(
+    repeated.drops.map((drop) => [drop.name, drop.reason]),
+    [[USER_SERVER.name, "failed_in_provider"]],
+    "The user is told which app the chat does not have.",
+  );
+  const refusedAgain = await hermesTurn("hermesAlwaysRefuses", "ALWAYS-REFUSE");
+  assert.equal(refusedAgain.error, sourceText("error.provider.hermesTurnFailed"), "A second refusal fails the turn.");
+  assert.equal(refusedAgain.prompts.length, 2, "OpenBot repeats a refused message only once.");
+  const worked = await hermesTurn("hermesFailsAfterTool", "RUN-TOOL");
+  assert.equal(worked.error, sourceText("error.provider.hermesTurnFailed"), "A failure after a tool call stays.");
+  assert.equal(worked.prompts.length, 1, "OpenBot does not repeat a message that already ran a tool.");
+  assert.deepEqual(hermesWarnings, [], "The opened chat has OpenBot's tools, so there is no warning.");
 
   report.passed = true;
 } finally {
