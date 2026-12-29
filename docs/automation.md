@@ -74,7 +74,7 @@ that you add with **New server on this computer**. For an agent on an added serv
 the server name, in a third column or in `server` with `--json`. If the first server has an agent with
 the name that you enter, the command uses that agent. To use an agent with the same name on an added
 server, enter its ID. If a server does not answer, `list` shows the other agents and writes a warning
-to standard error.
+to standard error. Until that server answers, use the ID for an agent on an added server.
 
 - `run` returns the delivery ID when OpenBot queues the message. Give this ID to `status` to
   check the delivery later. Use `-` to read the task from standard input.

@@ -203,7 +203,14 @@ async function selectAgent(reference) {
     if (group === main) mainFailed = failures.length > 0;
     if (group === main && !isId && (named.length || mainFailed)) break;
   }
-  if (named.length === 1 && named[0]) return named[0];
+  if (named.length === 1 && named[0]) {
+    if (!failures.length) return named[0];
+    const cause = failures[0] instanceof Error ? failures[0].message : failures[0];
+    throw new CliError(
+      `${cause} That server can also have an agent "${reference}". Use the agent ID.`,
+      EXIT.unreachable,
+    );
+  }
   if (!named.length) {
     if (mainFailed || failures.length === targets.length) throw failures[0];
     warnAboutMissingAgents(failures);

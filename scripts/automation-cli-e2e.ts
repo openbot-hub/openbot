@@ -483,6 +483,13 @@ async function serversOnThisComputer(): Promise<void> {
     add("A name of the first server stays on the first server", byName.code === 0 && sent.length === 0, byName);
     const byId = await run("run", ada, "hello");
     add("An ID reaches the added server", byId.code === 0 && isDeepStrictEqual(sent, [ada]), byId);
+    const unsure = await run("run", "Dee", "hello");
+    add(
+      "A name on an added server needs the ID while another server does not answer",
+      unsure.code === 5 && sent.length === 1 && unsure.stderr.includes("Use the agent ID."),
+      unsure,
+    );
+    rmSync(dead, { recursive: true });
     const waited = await run("run", "Dee", "hello", "--json", "--wait");
     await restartedAdded;
     add(
