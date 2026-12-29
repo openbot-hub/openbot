@@ -689,6 +689,10 @@ export function createRemoteTeamPeer(
           if (!digest) throw new Error("This client cannot read device files.");
           return digest(ref);
         }).pipe(Effect.mapError(deviceFileError)),
+      digestBytes: (bytes) =>
+        peerCall(async () => (await actions.current.digestDownloadBytes?.(bytes)) ?? "").pipe(
+          Effect.mapError(fileTransferError),
+        ),
       read: (ref, offset, length) =>
         peerCall(() => {
           const read = actions.current.readUploadFile;
