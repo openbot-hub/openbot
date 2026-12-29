@@ -131,6 +131,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Açık ana makine akışı sayısı fazla.",
   "error.remote.streamSocketFailed": "Ana makine akış soketinde hata oluştu.",
   "error.remote.signalRecoveryFailed": "Remote Signal kurtarma işlemi başarısız oldu.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Bu bilgisayar OpenBot bağlantı hizmetine zamanında bağlanamadı. İnternet bağlantısını, VPN'i veya proxy'yi kontrol edip yeniden deneyin.",
   "error.remote.signalTimeout": "Remote Signal bağlantısı zaman aşımına uğradı.",
   "error.remote.serverConnectionReplaced": "Sunucu bağlantısının yerine yenisi geçti.",
   "error.remote.selectedServerOffline": "Seçilen sunucu çevrimdışı.",
@@ -240,7 +242,6 @@ export const messages = {
   "error.remote.ownerTransferInvalid":
     "Bu sahiplik devri artık geçerli değil. Sahibinden yeniden göndermesini isteyin.",
   "error.remote.channelsUnsupported": "Kanalları kullanmak için bu masaüstü sunucusunu güncelleyin.",
-  "error.remote.channelDeleteUnsupported": "Kanalları silmek için bu masaüstü sunucusunu güncelleyin.",
   "error.remote.historyRefreshFailed": "Mesaj gönderildi, ancak sohbet geçmişi yenilenemedi.",
   "error.remote.taskHistoryRefreshFailed": "Görev değiştirildi, ancak sohbet geçmişi yenilenemedi.",
   "error.remote.serverNotLoaded": "OpenBot sunucuyu yükleyemedi. Tekrar deneyin.",

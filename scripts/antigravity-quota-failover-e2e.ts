@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentEvent, MODEL_SWITCH_ITEM_TYPES } from "@openbot/contracts/ipc";
+import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { THREAD_TITLE_MARKER } from "../src/backend/agent/thread-title";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { idleAgentBrowser } from "./provider-fakes/host";
+import { isIdle, waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-quota-failover-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-antigravity-quota-failover-"));
@@ -20,7 +22,7 @@ const fakeAgy = join(install, "1.5.4", "bin", "antigravity");
 const logPath = join(root, "agy.jsonl");
 const BACKUP = "gemini-flash";
 const CONTINUATION =
-  "The previous provider stopped after starting this task: it reached its usage limit or failed with an error.";
+  "The previous provider stopped after starting this task: it reached its usage limit, failed with an error, or the user left its account out of the account pool.";
 
 process.env.HOME = home;
 process.env.GEMINI_HOME = join(home, ".gemini");
@@ -34,6 +36,7 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { providerResetDelayMs } = await import("../src/backend/agent/provider-diagnostics");
+const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
 
 const FAKE_AGY = `#!/usr/bin/env node
 const fs = require("node:fs");
@@ -44,7 +47,7 @@ if (process.argv[2] === "--version") {
 }
 const log = (entry) => fs.appendFileSync(process.env.FAKE_AGY_LOG, JSON.stringify(entry) + NL);
 const write = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + NL);
-const MODELS = ["gemini-quota-a", "gemini-quota-b", "gemini-quota-c", "gemini-quota-d", "gemini-quota-e", "gemini-spent", "gemini-rate", "gemini-rate-b", "gemini-net", "gemini-gone", "gemini-gone-b", "gemini-gone-c", "gemini-gone-d", "gemini-license", "gemini-license-long", "gemini-credits-a", "gemini-credits-b", "gemini-lost", "gemini-lost-b", "gemini-lost-c", "gemini-reset", "gemini-locked-a", "gemini-locked-b", "gemini-parallel", "gemini-asker", "gemini-reply-a", "gemini-reply-b", "gemini-reply-c", "gemini-reply-q", "gemini-open-a", "gemini-open-b", "gemini-open-c", "gemini-open-d", "gemini-open-e", "gemini-open-f", "gemini-open-g", "gemini-open-h", "gemini-forbidden", "gemini-forbidden-page", "gemini-flash", "gemini-quota-held", "gemini-rate-held", "gemini-rate-act"];
+const MODELS = ["gemini-quota-a", "gemini-quota-b", "gemini-quota-c", "gemini-quota-d", "gemini-quota-e", "gemini-quota-pool", "gemini-quota-reason", "gemini-quota-reason-b", "gemini-spent", "gemini-rate", "gemini-rate-b", "gemini-net", "gemini-gone", "gemini-gone-b", "gemini-gone-c", "gemini-gone-d", "gemini-license", "gemini-license-long", "gemini-credits-a", "gemini-credits-b", "gemini-lost", "gemini-lost-b", "gemini-lost-c", "gemini-reset", "gemini-locked-a", "gemini-locked-b", "gemini-parallel", "gemini-asker", "gemini-reply-a", "gemini-reply-b", "gemini-reply-c", "gemini-reply-q", "gemini-open-a", "gemini-open-b", "gemini-open-c", "gemini-open-d", "gemini-open-e", "gemini-open-f", "gemini-open-g", "gemini-open-h", "gemini-forbidden", "gemini-forbidden-page", "gemini-location-a", "gemini-location-b", "gemini-location-c", "gemini-location-d", "gemini-location-e", "gemini-location-f", "gemini-location-g", "gemini-location-h", "gemini-location-i", "gemini-flash", "gemini-quota-held", "gemini-rate-held", "gemini-rate-act", "gemini-key", "gemini-key-b", "gemini-key-c", "gemini-key-d", "gemini-key-held", "gemini-short-hold"];
 const servers = new Map();
 const models = { availableModels: MODELS.map((modelId) => ({ modelId, name: modelId })) };
 const current = new Map();
@@ -89,7 +92,14 @@ function handle(message) {
     const locked = model.startsWith("gemini-locked-") && text.includes("LOCK-NOW");
     const open = model.startsWith("gemini-open-") && text.includes("OPEN-NOW");
     const forbidden = model.startsWith("gemini-forbidden") && text.includes("FORBIDDEN-NOW");
-    log({ model, quota: quota || credits || reset || locked || open, rate: rate || net || gone || license || licenseLong || lost || forbidden, text });
+    const location = model.startsWith("gemini-location-") && /LOCATION-NOW|PING-NOW gemini-location-/.test(text);
+    log({ model, quota: quota || credits || reset || locked || open, rate: rate || net || gone || license || licenseLong || lost || forbidden || location, text });
+    if (location) {
+      if (text.includes("ACT-FIRST"))
+        update(params.sessionId, { sessionUpdate: "tool_call", toolCallId: "read-" + Date.now(), title: "Read notes.txt", kind: "read", status: "completed", rawInput: { path: "notes.txt" } });
+      update(params.sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: NL + "\u26A0 FAILED_PRECONDITION (code 400): User location is not supported for the API use." } });
+      return write({ id: message.id, result: { stopReason: "end_turn" } });
+    }
     if (licenseLong)
       return write({ id: message.id, error: { code: -32603, message: "Internal error: " + JSON.stringify({ request: "x".repeat(260), error: { code: 403, message: "You do not have a valid license of this product.", status: "PERMISSION_DENIED" } }) } });
     if (lost || reset) {
@@ -121,6 +131,18 @@ function handle(message) {
       const lock = "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 89h21m";
       const failure = model === "gemini-locked-a" ? "\u26A0 Usage Limit Reached" + NL + NL + lock : "\u26A0 Agent execution error: " + lock;
       update(params.sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: NL + failure } });
+      return write({ id: message.id, result: { stopReason: "end_turn" } });
+    }
+    if (model === "gemini-short-hold" && text.includes("HOLD-NOW")) {
+      update(params.sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: NL + "\u26A0 Agent execution error: Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 1s" } });
+      return write({ id: message.id, result: { stopReason: "end_turn" } });
+    }
+    if (model.startsWith("gemini-key") && text.includes("KEY-RATE")) {
+      update(params.sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: NL + "\u26A0 Agent execution error: agent executor error: Error 429, Message: Resource has been exhausted (e.g. check quota)., Status: RESOURCE_EXHAUSTED, Details: []" } });
+      return write({ id: message.id, result: { stopReason: "end_turn" } });
+    }
+    if (model.startsWith("gemini-key") && text.includes("KEY-NOW") && process.env.GEMINI_API_KEY) {
+      update(params.sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: NL + "\u26A0 Agent execution error: agent executor error: Error 402, Message: Your prepayment credits are depleted. Please go to AI Studio at https://ai.studio/projects to manage your project and billing., Status: RESOURCE_EXHAUSTED, Details: []" } });
       return write({ id: message.id, result: { stopReason: "end_turn" } });
     }
     if (credits) {
@@ -168,7 +190,12 @@ function handle(message) {
     if (quota) {
       if (text.includes("ACT-FIRST") && model !== "gemini-spent")
         update(params.sessionId, { sessionUpdate: "tool_call", toolCallId: "read-" + Date.now(), title: "Read notes.txt", kind: "read", status: "completed", rawInput: { path: "notes.txt" } });
-      update(params.sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: NL + "\u26A0 Usage Limit Reached" + NL + NL + "You have reached your current quota for this period. Your limit will reset in 6 days, 22 hours." } });
+      const notice = model === "gemini-quota-pool"
+        ? "\u26A0 RESOURCE_EXHAUSTED (code 429): Quota pool exhausted. Contact your administrator to enable overages."
+        : model.startsWith("gemini-quota-reason")
+          ? "\u26A0 Agent execution error: agent executor error: Error 429, Message: You have no more requests for this model., Status: RESOURCE_EXHAUSTED, Details: [map[@type:type.googleapis.com/google.rpc.ErrorInfo domain:cloudcode-pa.googleapis.com reason:QUOTA_EXHAUSTED]]"
+          : "\u26A0 Usage Limit Reached" + NL + NL + "You have reached your current quota for this period. Your limit will reset in 6 days, 22 hours.";
+      update(params.sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: NL + notice } });
       return write({ id: message.id, result: { stopReason: "end_turn" } });
     }
     update(params.sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Done." } });
@@ -266,61 +293,42 @@ interface CaseReport {
 
 const report: { cases: CaseReport[]; passed: boolean; error?: string } = { cases: [], passed: false };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
-function prompts(): Prompt[] {
-  let text = "";
-  try {
-    text = readFileSync(logPath, "utf8");
-  } catch {
-    return [];
-  }
-  return completeLines(text)
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-}
+const prompts = () => readJsonLines<Prompt>(logPath);
 
 await mkdir(join(install, "1.5.4", "bin"), { recursive: true });
 await writeFile(fakeAgy, FAKE_AGY, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+let savedKey: string | null = null;
+const saveKey = async (key: string | null) => {
+  const change = agents.changeProviderCredential("antigravity", () =>
+    Effect.sync(() => {
+      savedKey = key;
+    }),
+  );
+  const busy = sourceText("error.provider.cliBusyRetry", { provider: "Gemini" });
+  const deadline = Date.now() + 20_000;
+  for (;;) {
+    const failure = await runCauseEffect(change).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    if (failure === null) return;
+    if (!(failure instanceof Error && failure.message === busy) || Date.now() > deadline) throw failure;
+    await new Promise((done) => setTimeout(done, 100));
+  }
+};
 const agents = new AgentService({
   store,
   mailbox,
-  browser,
+  browser: idleAgentBrowser,
   preferredProvider: "antigravity",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "antigravity"),
+  credentials: {
+    ...NO_PROVIDER_CREDENTIALS,
+    apiKey: (provider) => (provider === "antigravity" ? savedKey : null),
+  },
 });
 const events: AgentEvent[] = [];
 agents.on("event", (event) => events.push(event));
@@ -336,10 +344,51 @@ const skipRoutine = (agentId: string) =>
     limitPolicy: "skip",
   });
 
-const idle = (agentId: string) =>
-  agents
-    .listQueue(agentId)
-    .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status));
+const idle = (agentId: string) => isIdle(agents, agentId);
+
+function endedStatus(deliveryId: string | undefined) {
+  const status = deliveryId ? mailbox.getDelivery(deliveryId)?.delivery.status : undefined;
+  return status === "completed" || status === "failed" || status === "interrupted" ? status : null;
+}
+
+const promptReport = ({ model, quota, rate, text }: Prompt): CaseReport["prompts"][number] => ({
+  model,
+  quota,
+  rate,
+  continuation: text.includes(CONTINUATION),
+  workSteps: text.includes("Read notes.txt"),
+});
+
+async function createIdleAgent(options: {
+  name: string;
+  model: string;
+  description: string;
+  label?: string;
+  automatic?: boolean;
+  order?: readonly string[];
+}) {
+  const { name, model, description, label = name, automatic = true, order } = options;
+  const agent = await runCauseEffect(
+    agents.createAgent({
+      name,
+      description,
+      avatarSeed: model,
+      avatarHue: null,
+      provider: "antigravity",
+      model,
+      initialMessage: "Hello.",
+    }),
+  );
+  await waitFor(`${label}: the first turn`, () => idle(agent.id));
+  if (order)
+    await runCauseEffect(
+      agents.updateAgent({
+        agentId: agent.id,
+        backupModels: { automatic, order: order.map((backup) => ({ provider: "antigravity", model: backup })) },
+      }),
+    );
+  return agent;
+}
 
 async function runCase(
   name: string,
@@ -348,46 +397,18 @@ async function runCase(
   text: string,
   order: readonly string[] = [BACKUP],
 ): Promise<CaseReport> {
-  const agent = await runCauseEffect(
-    agents.createAgent({
-      name,
-      description: "Checks a spent Gemini quota.",
-      avatarSeed: model,
-      avatarHue: null,
-      provider: "antigravity",
-      model,
-      initialMessage: "Hello.",
-    }),
-  );
-  await waitFor(`${name}: the first turn`, () => idle(agent.id));
-  await runCauseEffect(
-    agents.updateAgent({
-      agentId: agent.id,
-      backupModels: { automatic, order: order.map((backup) => ({ provider: "antigravity", model: backup })) },
-    }),
-  );
+  const agent = await createIdleAgent({ name, model, description: "Checks a spent Gemini quota.", automatic, order });
   const since = events.length;
   const before = prompts().length;
   const receipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
   const deliveryId = receipt.deliveries[0]?.id;
   assert.ok(deliveryId, `${name}: the message has a delivery`);
-  const status = await waitFor(`${name}: the message to end`, () => {
-    const value = mailbox.getDelivery(deliveryId)?.delivery.status;
-    return value === "completed" || value === "failed" || value === "interrupted" ? value : null;
-  });
+  const status = await waitFor(`${name}: the message to end`, () => endedStatus(deliveryId));
   const result: CaseReport = {
     name,
     status,
     model: store.list().find((candidate) => candidate.id === agent.id)?.model,
-    prompts: prompts()
-      .slice(before)
-      .map((prompt) => ({
-        model: prompt.model,
-        quota: prompt.quota,
-        rate: prompt.rate,
-        continuation: prompt.text.includes(CONTINUATION),
-        workSteps: prompt.text.includes("Read notes.txt"),
-      })),
+    prompts: prompts().slice(before).map(promptReport),
     errors: events.slice(since).filter((event) => event.type === "error" && event.agentId === agent.id).length,
     passed: false,
   };
@@ -415,6 +436,8 @@ try {
   for (const [name, model, automatic] of [
     ["quota after work, switch without asking", "gemini-quota-b", true],
     ["quota after work, ask before switching", "gemini-quota-c", false],
+    ["exhausted quota pool after work, switch without asking", "gemini-quota-pool", true],
+    ["429 with an exhausted quota after work, ask before switching", "gemini-quota-reason", false],
   ] as const) {
     const after = await runCase(name, model, automatic, "ACT-FIRST QUOTA-NOW");
     assert.deepEqual(
@@ -513,26 +536,16 @@ try {
 
   {
     const name = "404 before work, no backup";
-    const agent = await runCauseEffect(
-      agents.createAgent({
-        name,
-        description: "Checks the text of a Gemini 404.",
-        avatarSeed: "gemini-lost-c",
-        avatarHue: null,
-        provider: "antigravity",
-        model: "gemini-lost-c",
-        initialMessage: "Hello.",
-      }),
-    );
-    await waitFor(`${name}: the first turn`, () => idle(agent.id));
+    const agent = await createIdleAgent({
+      name,
+      model: "gemini-lost-c",
+      description: "Checks the text of a Gemini 404.",
+    });
     const before = prompts().length;
     const receipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "LOST-NOW" }));
     const deliveryId = receipt.deliveries[0]?.id;
     assert.ok(deliveryId, `${name}: the message has a delivery`);
-    const status = await waitFor(`${name}: the message to end`, () => {
-      const value = mailbox.getDelivery(deliveryId)?.delivery.status;
-      return value === "completed" || value === "failed" || value === "interrupted" ? value : null;
-    });
+    const status = await waitFor(`${name}: the message to end`, () => endedStatus(deliveryId));
     await waitFor(`${name}: the queue to settle`, () => idle(agent.id));
     const error = mailbox.getDelivery(deliveryId)?.delivery.error ?? "";
     const sent = prompts()
@@ -555,20 +568,75 @@ try {
     );
   }
 
+  for (const [name, model, text, order] of [
+    ["location refused before work", "gemini-location-a", "LOCATION-NOW", [BACKUP]],
+    ["location refused after work", "gemini-location-b", "ACT-FIRST LOCATION-NOW", [BACKUP]],
+    ["location refused, first backup refused too", "gemini-location-c", "LOCATION-NOW", ["gemini-location-d", BACKUP]],
+  ] as const) {
+    const refused = await runCase(name, model, true, text, order);
+    const continues = text.includes("ACT-FIRST");
+    assert.deepEqual(
+      refused.prompts.map((prompt) => [prompt.model, prompt.continuation]),
+      [model, ...order].map((expected, index) => [expected, continues && index > 0]),
+      `${name}: each model gets the message one time, and the last backup answers.`,
+    );
+    const agentId = store.list().find((candidate) => candidate.name === name)?.id;
+    assert.ok(agentId, `${name}: the agent exists`);
+    const notes = (await runCauseEffect(agents.readConversation(agentId))).messages
+      .filter((message) => message.itemType === MODEL_SWITCH_ITEM_TYPES["provider-error"])
+      .map((message) => message.text);
+    assert.deepEqual(
+      notes,
+      order.map((backup) =>
+        sourceText("status.agent.modelSwitchedForErrorReason", {
+          model: agents.listModels().find((option) => option.id === backup)?.name ?? backup,
+          reason: sourceText("status.agent.modelSwitchCauseGeminiLocation"),
+        }),
+      ),
+      `${name}: each note says that the location is the reason.`,
+    );
+    refused.passed = true;
+  }
+
+  {
+    const name = "location refused, all backups refused";
+    const order = ["gemini-location-f"];
+    const agent = await createIdleAgent({
+      name,
+      model: "gemini-location-e",
+      description: "Checks the text of a refused location.",
+      order,
+    });
+    const before = prompts().length;
+    const receipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "LOCATION-NOW" }));
+    const deliveryId = receipt.deliveries[0]?.id;
+    assert.ok(deliveryId, `${name}: the message has a delivery`);
+    const status = await waitFor(`${name}: the message to end`, () => endedStatus(deliveryId));
+    await waitFor(`${name}: the queue to settle`, () => idle(agent.id));
+    const error = mailbox.getDelivery(deliveryId)?.delivery.error ?? "";
+    const sent = prompts().slice(before);
+    const plain = sourceText("error.provider.antigravityLocationUnsupported", { detail: "" }).trim();
+    const passed = status === "failed" && sent.length === 2 && error.includes(plain);
+    report.cases.push({
+      name,
+      status,
+      model: store.list().find((candidate) => candidate.id === agent.id)?.model,
+      prompts: sent.map(promptReport),
+      errors: 0,
+      passed,
+    });
+    assert.equal(status, "failed", `${name}: the message fails`);
+    assert.deepEqual(
+      sent.map((prompt) => prompt.model),
+      ["gemini-location-e", ...order],
+      `${name}: each model gets the message one time`,
+    );
+    assert.ok(error.includes(plain), `${name}: the error says that the location is the reason: ${error}`);
+  }
+
   {
     const name = "quota with a Google reset delay, no backup";
-    const agent = await runCauseEffect(
-      agents.createAgent({
-        name,
-        description: "Checks a Google reset delay.",
-        avatarSeed: "gemini-reset",
-        avatarHue: null,
-        provider: "antigravity",
-        model: "gemini-reset",
-        initialMessage: "Hello.",
-      }),
-    );
-    await waitFor(`${name}: the first turn`, () => idle(agent.id));
+    const agent = await createIdleAgent({ name, model: "gemini-reset", description: "Checks a Google reset delay." });
     const receipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "RESET-NOW" }));
     const deliveryId = receipt.deliveries[0]?.id;
     assert.ok(deliveryId, `${name}: the message has a delivery`);
@@ -632,24 +700,12 @@ try {
 
   {
     const name = "message sent while the quota stop waits for the open prompt";
-    const agent = await runCauseEffect(
-      agents.createAgent({
-        name,
-        description: "Checks a message during a quota stop.",
-        avatarSeed: "gemini-open-f",
-        avatarHue: null,
-        provider: "antigravity",
-        model: "gemini-open-f",
-        initialMessage: "Hello.",
-      }),
-    );
-    await waitFor(`${name}: the first turn`, () => idle(agent.id));
-    await runCauseEffect(
-      agents.updateAgent({
-        agentId: agent.id,
-        backupModels: { automatic: true, order: [{ provider: "antigravity", model: BACKUP }] },
-      }),
-    );
+    const agent = await createIdleAgent({
+      name,
+      model: "gemini-open-f",
+      description: "Checks a message during a quota stop.",
+      order: [BACKUP],
+    });
     const before = prompts().length;
     const first = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "SAY-FIRST OPEN-NOW" }));
     await waitFor(`${name}: the quota notice`, () =>
@@ -664,13 +720,9 @@ try {
       await runCauseEffect(
         agents.steerQueuedMessage({ agentId: agent.id, deliveryId: secondId, expectedTurnId: turnId }),
       ).catch(() => undefined);
-    const ended = (deliveryId: string | undefined) => {
-      const value = deliveryId ? mailbox.getDelivery(deliveryId)?.delivery.status : undefined;
-      return value === "completed" || value === "failed" || value === "interrupted" ? value : null;
-    };
     const statuses = await waitFor(`${name}: both messages to end`, () => {
-      const a = ended(first.deliveries[0]?.id);
-      const b = ended(second.deliveries[0]?.id);
+      const a = endedStatus(first.deliveries[0]?.id);
+      const b = endedStatus(second.deliveries[0]?.id);
       return a && b ? [a, b] : null;
     });
     const sent = prompts().slice(before);
@@ -687,13 +739,7 @@ try {
       name,
       status: statuses.join(", "),
       model: store.list().find((candidate) => candidate.id === agent.id)?.model,
-      prompts: sent.map((prompt) => ({
-        model: prompt.model,
-        quota: prompt.quota,
-        rate: prompt.rate,
-        continuation: prompt.text.includes(CONTINUATION),
-        workSteps: prompt.text.includes("Read notes.txt"),
-      })),
+      prompts: sent.map(promptReport),
       errors: 0,
       passed: true,
     });
@@ -702,18 +748,7 @@ try {
   {
     const name = "Google plan lock, no backup";
     const lockMs = (89 * 60 + 21) * 60_000;
-    const agent = await runCauseEffect(
-      agents.createAgent({
-        name,
-        description: "Checks a Google plan lock.",
-        avatarSeed: "gemini-locked-b",
-        avatarHue: null,
-        provider: "antigravity",
-        model: "gemini-locked-b",
-        initialMessage: "Hello.",
-      }),
-    );
-    await waitFor(`${name}: the first turn`, () => idle(agent.id));
+    const agent = await createIdleAgent({ name, model: "gemini-locked-b", description: "Checks a Google plan lock." });
     const since = events.length;
     const before = prompts().length;
     const sentAt = Date.now();
@@ -731,15 +766,7 @@ try {
       name,
       status: "queued",
       model: store.list().find((candidate) => candidate.id === agent.id)?.model,
-      prompts: prompts()
-        .slice(before)
-        .map((prompt) => ({
-          model: prompt.model,
-          quota: prompt.quota,
-          rate: prompt.rate,
-          continuation: prompt.text.includes(CONTINUATION),
-          workSteps: prompt.text.includes("Read notes.txt"),
-        })),
+      prompts: prompts().slice(before).map(promptReport),
       errors: events.slice(since).filter((event) => event.type === "error" && event.agentId === agent.id).length,
       passed: false,
     };
@@ -766,28 +793,18 @@ try {
   const heldBackup = await runCase("quota on a backup model", "gemini-quota-held", true, "QUOTA-NOW");
   heldBackup.passed = true;
 
-  {
-    const name = "rate limit while the backup model is held";
-    const agent = await runCauseEffect(
-      agents.createAgent({
-        name,
-        description: "Checks a rate limit while the backup is held.",
-        avatarSeed: "gemini-rate-held",
-        avatarHue: null,
-        provider: "antigravity",
-        model: "gemini-rate-held",
-        initialMessage: "Hello.",
-      }),
-    );
-    await waitFor(`${name}: the first turn`, () => idle(agent.id));
-    await runCauseEffect(
-      agents.updateAgent({
-        agentId: agent.id,
-        backupModels: { automatic: true, order: [{ provider: "antigravity", model: "gemini-quota-held" }] },
-      }),
-    );
+  for (const [name, model, text] of [
+    ["rate limit while the backup model is held", "gemini-rate-held", "RATE-NOW"],
+    ["exhausted quota while the backup model is held", "gemini-quota-reason-b", "QUOTA-NOW"],
+  ] as const) {
+    const agent = await createIdleAgent({
+      name,
+      model,
+      description: "Checks a limit while the backup is held.",
+      order: ["gemini-quota-held"],
+    });
     const since = events.length;
-    const receipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "RATE-NOW" }));
+    const receipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
     const deliveryId = receipt.deliveries[0]?.id;
     assert.ok(deliveryId, `${name}: the message has a delivery`);
     await waitFor(
@@ -807,31 +824,20 @@ try {
     };
     report.cases.push(result);
     assert.notEqual(run.status, "cancelled", `${name}: a routine that skips at a usage limit still runs`);
-    assert.equal(result.errors, 0, `${name}: no usage limit notice shows for a rate limit`);
+    assert.equal(result.errors, 0, `${name}: no usage limit notice shows while the message waits`);
     await runCauseEffect(agents.cancelQueuedMessage(agent.id, deliveryId));
     result.passed = true;
   }
 
   {
     const name = "channel routine turn that acts before a rate limit while the backup model is held";
-    const agent = await runCauseEffect(
-      agents.createAgent({
-        name: "Channel lead",
-        description: "Checks a channel routine at a rate limit while the backup is held.",
-        avatarSeed: "gemini-rate-act",
-        avatarHue: null,
-        provider: "antigravity",
-        model: "gemini-rate-act",
-        initialMessage: "Hello.",
-      }),
-    );
-    await waitFor(`${name}: the first turn`, () => idle(agent.id));
-    await runCauseEffect(
-      agents.updateAgent({
-        agentId: agent.id,
-        backupModels: { automatic: true, order: [{ provider: "antigravity", model: "gemini-quota-held" }] },
-      }),
-    );
+    const agent = await createIdleAgent({
+      name: "Channel lead",
+      model: "gemini-rate-act",
+      description: "Checks a channel routine at a rate limit while the backup is held.",
+      label: name,
+      order: ["gemini-quota-held"],
+    });
     const channelId = randomUUID();
     await runCauseEffect(
       agents.channels.command(
@@ -888,14 +894,16 @@ try {
     result.passed = true;
   }
 
-  for (const [name, model, text] of [
-    ["dropped connection before work", "gemini-net", "NET-NOW"],
-    ["unknown model before work", "gemini-gone", "GONE-NOW"],
-    ["unavailable model before work", "gemini-gone-b", "GONE-NOW"],
-    ["410 Gone model before work", "gemini-gone-c", "GONE-NOW"],
-    ["retired model before work", "gemini-gone-d", "GONE-NOW"],
-    ["403 Forbidden before work", "gemini-forbidden", "FORBIDDEN-NOW"],
-    ["Google 403 page before work", "gemini-forbidden-page", "FORBIDDEN-NOW"],
+  const connectionLost = sourceText("status.agent.modelSwitchCauseConnectionLost", { provider: "Gemini" });
+  const modelUnavailable = sourceText("status.agent.modelSwitchCauseGeminiModelUnavailable");
+  for (const [name, model, text, cause] of [
+    ["dropped connection before work", "gemini-net", "NET-NOW", connectionLost],
+    ["unknown model before work", "gemini-gone", "GONE-NOW", modelUnavailable],
+    ["unavailable model before work", "gemini-gone-b", "GONE-NOW", modelUnavailable],
+    ["410 Gone model before work", "gemini-gone-c", "GONE-NOW", modelUnavailable],
+    ["retired model before work", "gemini-gone-d", "GONE-NOW", modelUnavailable],
+    ["403 Forbidden before work", "gemini-forbidden", "FORBIDDEN-NOW", null],
+    ["Google 403 page before work", "gemini-forbidden-page", "FORBIDDEN-NOW", null],
   ] as const) {
     const moved = await runCase(name, model, true, text);
     assert.deepEqual(
@@ -905,6 +913,21 @@ try {
         [BACKUP, false],
       ],
       `${name}: the message runs again on the backup.`,
+    );
+    const agent = store.list().find((candidate) => candidate.name === name);
+    assert.ok(agent, `${name}: the agent exists`);
+    const backup =
+      agents.listModels().find((option) => option.provider === "antigravity" && option.id === BACKUP)?.name ?? BACKUP;
+    assert.deepEqual(
+      (await runCauseEffect(agents.readConversation(agent.id))).messages
+        .filter((message) => message.itemType === MODEL_SWITCH_ITEM_TYPES["provider-error"])
+        .map((message) => message.text),
+      [
+        cause === null
+          ? sourceText("status.agent.modelSwitchedForError", { model: backup })
+          : sourceText("status.agent.modelSwitchedForErrorReason", { model: backup, reason: cause }),
+      ],
+      `${name}: the note gives the cause when OpenBot knows it, and no provider text.`,
     );
     moved.passed = true;
   }
@@ -945,10 +968,7 @@ try {
   const retry = await runCauseEffect(agents.sendMessage({ agentId: unlicensed.id, text: "LICENSE-NOW" }));
   const retryId = retry.deliveries[0]?.id;
   assert.ok(retryId, "license refusal, chosen again: the message has a delivery");
-  const retryStatus = await waitFor("license refusal, chosen again: the message to end", () => {
-    const value = mailbox.getDelivery(retryId)?.delivery.status;
-    return value === "completed" || value === "failed" || value === "interrupted" ? value : null;
-  });
+  const retryStatus = await waitFor("license refusal, chosen again: the message to end", () => endedStatus(retryId));
   assert.equal(retryStatus, "completed", "license refusal, chosen again: the backup completes the message");
   assert.equal(
     store.list().find((candidate) => candidate.id === unlicensed.id)?.model,
@@ -1011,24 +1031,12 @@ try {
     passed: false,
   };
   report.cases.push(channelCase);
-  const member = await runCauseEffect(
-    agents.createAgent({
-      name: channelCase.name,
-      description: "Checks a spent Gemini quota.",
-      avatarSeed: "gemini-quota-e",
-      avatarHue: null,
-      provider: "antigravity",
-      model: "gemini-quota-e",
-      initialMessage: "Hello.",
-    }),
-  );
-  await waitFor(`${channelCase.name}: the first turn`, () => idle(member.id));
-  await runCauseEffect(
-    agents.updateAgent({
-      agentId: member.id,
-      backupModels: { automatic: true, order: [{ provider: "antigravity", model: BACKUP }] },
-    }),
-  );
+  const member = await createIdleAgent({
+    name: channelCase.name,
+    model: "gemini-quota-e",
+    description: "Checks a spent Gemini quota.",
+    order: [BACKUP],
+  });
   const channelId = randomUUID();
   const actor = { id: "local", name: "Alex" };
   await runCauseEffect(
@@ -1074,15 +1082,7 @@ try {
     channelCase.status = task.state;
   }
   channelCase.model = store.list().find((candidate) => candidate.id === member.id)?.model;
-  channelCase.prompts = prompts()
-    .slice(channelBefore)
-    .map((prompt) => ({
-      model: prompt.model,
-      quota: prompt.quota,
-      rate: prompt.rate,
-      continuation: prompt.text.includes(CONTINUATION),
-      workSteps: prompt.text.includes("Read notes.txt"),
-    }));
+  channelCase.prompts = prompts().slice(channelBefore).map(promptReport);
   assert.deepEqual(
     channelCase.prompts.map((prompt) => prompt.model),
     ["gemini-quota-e", BACKUP],
@@ -1092,37 +1092,19 @@ try {
   assert.equal(channelCase.model, BACKUP, `${channelCase.name}: the agent is on the backup model`);
   channelCase.passed = true;
 
-  const asker = await runCauseEffect(
-    agents.createAgent({
-      name: "Asker",
-      description: "Asks a teammate.",
-      avatarSeed: "gemini-asker",
-      avatarHue: null,
-      provider: "antigravity",
-      model: "gemini-asker",
-      initialMessage: "Hello.",
-    }),
-  );
-  await waitFor("asker: the first turn", () => idle(asker.id));
-  const askTeammate = async (name: string, model: string) => {
-    const teammate = await runCauseEffect(
-      agents.createAgent({
-        name,
-        description: "Answers a teammate.",
-        avatarSeed: model,
-        avatarHue: null,
-        provider: "antigravity",
-        model,
-        initialMessage: "Hello.",
-      }),
-    );
-    await waitFor(`${name}: the first turn`, () => idle(teammate.id));
-    await runCauseEffect(
-      agents.updateAgent({
-        agentId: teammate.id,
-        backupModels: { automatic: true, order: [{ provider: "antigravity", model: BACKUP }] },
-      }),
-    );
+  const asker = await createIdleAgent({
+    name: "Asker",
+    model: "gemini-asker",
+    description: "Asks a teammate.",
+    label: "asker",
+  });
+  const askTeammate = async (name: string, model: string, hasBackup = true) => {
+    const teammate = await createIdleAgent({
+      name,
+      model,
+      description: "Answers a teammate.",
+      ...(hasBackup ? { order: [BACKUP] } : {}),
+    });
     const before = prompts().length;
     await runCauseEffect(agents.sendMessage({ agentId: asker.id, text: `ASK-TEAMMATE ${teammate.id} ${model}` }));
     const request = await waitFor(`${name}: the request`, () =>
@@ -1159,6 +1141,77 @@ try {
     report.cases.push(result);
     return { teammate, result, replies };
   };
+
+  {
+    const name = "location refused for a teammate, no backup";
+    const { result, replies } = await askTeammate(name, "gemini-location-g", false);
+    result.passed = result.status === "failed" && replies.length === 1 && !replies[0]?.includes("can be temporary");
+    assert.equal(result.status, "failed", `${name}: the request fails`);
+    assert.equal(replies.length, 1, `${name}: the asker gets one note`);
+    assert.ok(
+      !replies[0]?.includes("can be temporary"),
+      `${name}: the note does not tell the asker to send it again: ${replies[0]}`,
+    );
+  }
+
+  {
+    const name = "location refused for a scheduled routine, no backup";
+    const agent = await createIdleAgent({ name, model: "gemini-location-i", description: "Runs a routine." });
+    const routine = agents.createRoutine({
+      agentId: agent.id,
+      name: "City check",
+      instruction: "LOCATION-NOW Name one city.",
+      active: true,
+      timezone: "UTC",
+      schedule: { kind: "daily", time: "09:00" },
+    });
+    database.connection
+      .prepare("UPDATE projection_routine_triggers SET next_run_at = ? WHERE routine_id = ?")
+      .run(new Date(Date.now() - 1_000).toISOString(), routine.id);
+    agents.armRoutines();
+    const streak = await waitFor(`${name}: the failed run`, () => {
+      const saved = database.commandResult(`routine:failure-streak:${routine.id}`);
+      return isDynamicRecord(saved) ? saved : null;
+    });
+    report.cases.push({
+      name,
+      status: String(streak.kind),
+      model: "gemini-location-i",
+      prompts: [],
+      errors: 0,
+      passed: streak.kind === "other",
+    });
+    assert.equal(streak.kind, "other", `${name}: the routine does not handle the refusal as a temporary failure`);
+  }
+
+  {
+    const name = "location refused for a channel lead, no backup";
+    const lead = await createIdleAgent({ name, model: "gemini-location-h", description: "Leads a channel." });
+    const leadChannelId = randomUUID();
+    const step = () => ({ channelId: leadChannelId, operationId: randomUUID() });
+    const author = { id: "local", name: "Alex" };
+    const members = [{ agentId: lead.id }, { agentId: asker.id }];
+    const draft = { name: "Location", title: "", instructions: "Answer.", leadAgentId: lead.id, members };
+    await runCauseEffect(agents.channels.command({ ...step(), type: "save", draft }, author));
+    const target = { recipientAgentId: null, replyToMessageId: null, attachmentDraftIds: [] };
+    await runCauseEffect(
+      agents.channels.command({ ...step(), type: "send", text: "LOCATION-NOW Prepare the notes.", ...target }, author),
+    );
+    const task = await waitFor(`${name}: the routing to end`, () =>
+      agents.channels.store.tasks(leadChannelId).find((item) => ["completed", "failed", "paused"].includes(item.state)),
+    );
+    const plain = sourceText("error.provider.antigravityLocationUnsupported", { detail: "" }).trim();
+    const saysWhy = task.error?.includes(plain) === true;
+    report.cases.push({
+      name,
+      status: task.state,
+      model: store.list().find((candidate) => candidate.id === lead.id)?.model,
+      prompts: [],
+      errors: 0,
+      passed: saysWhy,
+    });
+    assert.ok(saysWhy, `${name}: the channel says that the location is the reason: ${task.error}`);
+  }
 
   for (const [name, model] of [
     ["teammate replied, then a network error, tool call shown", "gemini-reply-a"],
@@ -1212,24 +1265,12 @@ try {
     passed: false,
   };
   report.cases.push(parallelCase);
-  const parallel = await runCauseEffect(
-    agents.createAgent({
-      name: parallelCase.name,
-      description: "Checks a spent Gemini quota in two chats at once.",
-      avatarSeed: "gemini-parallel",
-      avatarHue: null,
-      provider: "antigravity",
-      model: "gemini-parallel",
-      initialMessage: "Hello.",
-    }),
-  );
-  await waitFor(`${parallelCase.name}: the first turn`, () => idle(parallel.id));
-  await runCauseEffect(
-    agents.updateAgent({
-      agentId: parallel.id,
-      backupModels: { automatic: true, order: [{ provider: "antigravity", model: BACKUP }] },
-    }),
-  );
+  const parallel = await createIdleAgent({
+    name: parallelCase.name,
+    model: "gemini-parallel",
+    description: "Checks a spent Gemini quota in two chats at once.",
+    order: [BACKUP],
+  });
   const parallelSince = events.length;
   const parallelBefore = prompts().length;
   const googlePrompts = () =>
@@ -1264,15 +1305,7 @@ try {
   parallelCase.errors = events
     .slice(parallelSince)
     .filter((event) => event.type === "error" && event.agentId === parallel.id).length;
-  parallelCase.prompts = prompts()
-    .slice(parallelBefore)
-    .map((prompt) => ({
-      model: prompt.model,
-      quota: prompt.quota,
-      rate: prompt.rate,
-      continuation: prompt.text.includes(CONTINUATION),
-      workSteps: prompt.text.includes("Read notes.txt"),
-    }));
+  parallelCase.prompts = prompts().slice(parallelBefore).map(promptReport);
   assert.equal(googlePrompts(), 2, "Each chat runs once on the spent model and does not run there again.");
   assert.equal(mainStatus, "completed", `${parallelCase.name}: the main chat message completes`);
   assert.equal(taskOutcome, "completed", `${parallelCase.name}: the task completes`);
@@ -1285,6 +1318,154 @@ try {
     "The backup continues the work that each chat started.",
   );
   parallelCase.passed = true;
+
+  {
+    const createKeyAgent = async (name: string, model: string, backup: string) => {
+      const agent = await runCauseEffect(
+        agents.createAgent({
+          name,
+          description: "Checks a saved key with no credits.",
+          avatarSeed: model,
+          avatarHue: null,
+          provider: "antigravity",
+          model,
+          initialMessage: "Hello.",
+        }),
+      );
+      await waitFor(`${name}: the first turn`, () => idle(agent.id));
+      await runCauseEffect(
+        agents.updateAgent({
+          agentId: agent.id,
+          backupModels: { automatic: true, order: [{ provider: "antigravity", model: backup }] },
+        }),
+      );
+      return agent.id;
+    };
+    const outcome = async (name: string, agentId: string, text: string, timeoutMs = 20_000) => {
+      const receipt = await runCauseEffect(agents.sendMessage({ agentId, text }));
+      const deliveryId = receipt.deliveries[0]?.id;
+      assert.ok(deliveryId, `${name}: the message has a delivery`);
+      await waitFor(
+        `${name}: the message to complete`,
+        () => mailbox.getDelivery(deliveryId)?.delivery.status === "completed",
+        timeoutMs,
+      );
+      const agent = store.list().find((candidate) => candidate.id === agentId);
+      const notes = (await runCauseEffect(agents.readConversation(agentId))).messages
+        .filter((message) => message.itemType === MODEL_SWITCH_ITEM_TYPES["provider-error"])
+        .map((message) => message.text);
+      report.cases.push({ name, status: "completed", model: agent?.model, prompts: [], errors: 0, passed: false });
+      return { model: agent?.model, returnTo: agent?.usageLimitReturn ?? null, notes };
+    };
+    const pass = () => {
+      const last = report.cases.at(-1);
+      if (last) last.passed = true;
+    };
+    const keyNote = sourceText("status.agent.modelSwitchedForSpentKey", {
+      previous: modelName("gemini-key"),
+      model: modelName(BACKUP),
+    });
+    const stays = { model: BACKUP, returnTo: null, notes: [keyNote] };
+    const limitNote = (backup: string, key: "geminiKeyRateLimited" | "antigravityRateLimited") =>
+      sourceText("status.agent.modelSwitchedForErrorReason", {
+        model: modelName(backup),
+        reason: `${sourceText(`error.provider.${key}`, { detail: "" }).split(". ")[0]}.`,
+      });
+
+    await saveKey("AIzaSyFakeKeyForTheFailoverCheck0000000");
+    const first = await createKeyAgent("Key agent one", "gemini-key", BACKUP);
+    const second = await createKeyAgent("Key agent two", "gemini-key", BACKUP);
+    const third = await createKeyAgent("Key agent three", "gemini-key", BACKUP);
+    const waiting = await createKeyAgent("Key agent that waits", "gemini-key-held", "gemini-quota-held");
+
+    assert.deepEqual(await outcome("saved key with no credits", first, "KEY-NOW"), stays);
+    pass();
+    assert.deepEqual(
+      await outcome("saved key with no credits, second agent on the model", second, "Hello again."),
+      stays,
+    );
+    pass();
+
+    const toppedUp = await createKeyAgent("Key agent with new credits", "gemini-key-b", BACKUP);
+    await outcome("saved key with no credits, before the user adds credits", toppedUp, "KEY-NOW");
+    pass();
+    await runCauseEffect(agents.updateAgent({ agentId: toppedUp, model: "gemini-key-b" }));
+    const keyLimit = await outcome("rate limit of the saved key after the user added credits", toppedUp, "KEY-RATE");
+    assert.equal(keyLimit.notes.at(-1), limitNote(BACKUP, "geminiKeyRateLimited"));
+    assert.equal(keyLimit.returnTo?.model, "gemini-key-b", "The agent goes back by itself after a rate limit.");
+    pass();
+
+    const heldName = "saved key with no credits while the backup model is held";
+    const heldBefore = prompts().length;
+    const since = events.length;
+    const receipt = await runCauseEffect(agents.sendMessage({ agentId: waiting, text: "KEY-NOW" }));
+    const heldId = receipt.deliveries[0]?.id;
+    assert.ok(heldId, `${heldName}: the message has a delivery`);
+    await waitFor(
+      `${heldName}: the message to wait for the backup`,
+      () =>
+        prompts().length > heldBefore &&
+        mailbox.getDelivery(heldId)?.delivery.status === "queued" &&
+        agents.getRuntimeSnapshot().usageLimits?.some((entry) => entry.agentId === waiting),
+    );
+    const heldErrors = events
+      .slice(since)
+      .filter((event) => event.type === "error" && event.agentId === waiting).length;
+    report.cases.push({
+      name: heldName,
+      status: "queued",
+      model: "gemini-key-held",
+      prompts: [],
+      errors: heldErrors,
+      passed: heldErrors === 0,
+    });
+    assert.equal(heldErrors, 0, `${heldName}: no error shows`);
+    await runCauseEffect(agents.cancelQueuedMessage(waiting, heldId));
+
+    const SHORT_HOLD = "gemini-short-hold";
+    const holder = await createKeyAgent("Agent that holds the backup", SHORT_HOLD, BACKUP);
+    const emptied = await createKeyAgent("Agent that empties the key", "gemini-key-c", BACKUP);
+    const limitedLater = await createKeyAgent("Agent with a later rate limit", "gemini-key-c", SHORT_HOLD);
+    const emptyWhileHeld = await createKeyAgent("Agent with an empty key", "gemini-key-d", SHORT_HOLD);
+    await outcome("saved key with no credits, before a rate limit of a different agent", emptied, "KEY-NOW");
+    pass();
+    await runCauseEffect(agents.sendMessage({ agentId: holder, text: "HOLD-NOW" }));
+    await waitFor("the short hold of the backup model", () =>
+      agents.getRuntimeSnapshot().usageLimitedModels?.some((entry) => entry.model === SHORT_HOLD),
+    );
+    const [lateLimit, lateEmpty] = await Promise.all([
+      outcome("rate limit of the saved key after its credits, backup model held", limitedLater, "KEY-RATE", 180_000),
+      outcome("saved key with no credits, after the hold of the backup model", emptyWhileHeld, "KEY-NOW", 180_000),
+    ]);
+    assert.equal(
+      lateLimit.notes[0],
+      limitNote(SHORT_HOLD, "geminiKeyRateLimited"),
+      "A rate limit after the wait does not say that the key has no credits.",
+    );
+    assert.deepEqual(lateEmpty, {
+      model: SHORT_HOLD,
+      returnTo: null,
+      notes: [
+        sourceText("status.agent.modelSwitchedForSpentKey", {
+          previous: modelName("gemini-key-d"),
+          model: modelName(SHORT_HOLD),
+        }),
+      ],
+    });
+    for (const heldCase of report.cases.slice(-2)) heldCase.passed = true;
+
+    await saveKey(null);
+    assert.deepEqual(await outcome("saved key removed, third agent on the model", third, "KEY-NOW"), {
+      model: "gemini-key",
+      returnTo: null,
+      notes: [],
+    });
+    pass();
+    const planLimit = await outcome("rate limit of the Google plan after the key is removed", third, "KEY-RATE");
+    assert.deepEqual(planLimit.notes, [limitNote(BACKUP, "antigravityRateLimited")]);
+    assert.equal(planLimit.returnTo?.model, "gemini-key", "The agent goes back by itself after a plan rate limit.");
+    pass();
+  }
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

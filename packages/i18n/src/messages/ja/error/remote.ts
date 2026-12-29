@@ -135,6 +135,8 @@ export const messages = {
   "error.remote.tooManyStreams": "開いているホストのストリームが多すぎます。",
   "error.remote.streamSocketFailed": "ホストのストリームソケットに失敗しました。",
   "error.remote.signalRecoveryFailed": "Remote Signal の復旧に失敗しました。",
+  "error.remote.hostConnectionServiceTimeout":
+    "このコンピューターは時間内に OpenBot の接続サービスに接続できませんでした。インターネット接続、VPN、プロキシを確認して、もう一度お試しください。",
   "error.remote.signalTimeout": "Remote Signal への接続がタイムアウトしました。",
   "error.remote.serverConnectionReplaced": "サーバーへの接続が置き換えられました。",
   "error.remote.selectedServerOffline": "選択したサーバーはオフラインです。",
@@ -248,7 +250,6 @@ export const messages = {
   "error.remote.ownerTransferInvalid":
     "この所有権の移行は利用できなくなりました。所有者にもう一度送るよう依頼してください。",
   "error.remote.channelsUnsupported": "チャンネルを使うには、このデスクトップサーバーを更新してください。",
-  "error.remote.channelDeleteUnsupported": "チャンネルを削除するには、このデスクトップサーバーを更新してください。",
   "error.remote.historyRefreshFailed": "メッセージは送信されましたが、チャット履歴を更新できませんでした。",
   "error.remote.taskHistoryRefreshFailed": "タスクは変更されましたが、チャット履歴を更新できませんでした。",
   "error.remote.serverNotLoaded": "OpenBot はサーバーを読み込めませんでした。もう一度お試しください。",

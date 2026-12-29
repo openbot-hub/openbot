@@ -118,6 +118,8 @@ export const messages = {
   "error.remote.tooManyStreams": "打开的主机流太多。",
   "error.remote.streamSocketFailed": "主机流套接字失败。",
   "error.remote.signalRecoveryFailed": "远程 Signal 恢复失败。",
+  "error.remote.hostConnectionServiceTimeout":
+    "此电脑未能及时连接到 OpenBot 连接服务。请检查网络连接、VPN 或代理，然后重试。",
   "error.remote.signalTimeout": "远程 Signal 连接超时。",
   "error.remote.serverConnectionReplaced": "服务器连接被新的连接取代。",
   "error.remote.selectedServerOffline": "所选服务器已离线。",
@@ -220,7 +222,6 @@ export const messages = {
   "error.remote.ownerTransferHosted": "由 OpenBot 托管的服务器无法更换所有者。",
   "error.remote.ownerTransferInvalid": "此所有权转移已失效。请让所有者重新发送。",
   "error.remote.channelsUnsupported": "请更新此桌面服务器以使用频道。",
-  "error.remote.channelDeleteUnsupported": "请更新此桌面服务器以删除频道。",
   "error.remote.historyRefreshFailed": "消息已发送，但聊天记录无法刷新。",
   "error.remote.taskHistoryRefreshFailed": "任务已更改，但聊天记录无法刷新。",
   "error.remote.serverNotLoaded": "OpenBot 无法加载该服务器。请重试。",

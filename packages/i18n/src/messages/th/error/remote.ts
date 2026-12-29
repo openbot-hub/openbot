@@ -118,6 +118,8 @@ export const messages = {
   "error.remote.tooManyStreams": "เปิดสตรีมของโฮสต์ไว้มากเกินไป",
   "error.remote.streamSocketFailed": "ซ็อกเก็ตสตรีมของโฮสต์ล้มเหลว",
   "error.remote.signalRecoveryFailed": "กู้คืน Remote Signal ไม่สำเร็จ",
+  "error.remote.hostConnectionServiceTimeout":
+    "คอมพิวเตอร์นี้เชื่อมต่อกับบริการเชื่อมต่อของ OpenBot ไม่ทันเวลา ตรวจสอบการเชื่อมต่ออินเทอร์เน็ต VPN หรือพร็อกซี แล้วลองอีกครั้ง",
   "error.remote.signalTimeout": "การเชื่อมต่อ Remote Signal หมดเวลา",
   "error.remote.serverConnectionReplaced": "การเชื่อมต่อเซิร์ฟเวอร์ถูกแทนที่",
   "error.remote.selectedServerOffline": "เซิร์ฟเวอร์ที่เลือกออฟไลน์อยู่",
@@ -220,7 +222,6 @@ export const messages = {
   "error.remote.ownerTransferHosted": "เซิร์ฟเวอร์ที่ OpenBot โฮสต์ไม่สามารถเปลี่ยนเจ้าของได้",
   "error.remote.ownerTransferInvalid": "การโอนความเป็นเจ้าของนี้ไม่พร้อมใช้งานแล้ว ขอให้เจ้าของส่งอีกครั้ง",
   "error.remote.channelsUnsupported": "อัปเดตเซิร์ฟเวอร์เดสก์ท็อปนี้เพื่อใช้ช่อง",
-  "error.remote.channelDeleteUnsupported": "อัปเดตเซิร์ฟเวอร์เดสก์ท็อปนี้เพื่อลบช่อง",
   "error.remote.historyRefreshFailed": "ส่งข้อความแล้ว แต่ไม่สามารถรีเฟรชประวัติแชทได้",
   "error.remote.taskHistoryRefreshFailed": "เปลี่ยนงานแล้ว แต่ไม่สามารถรีเฟรชประวัติแชทได้",
   "error.remote.serverNotLoaded": "OpenBot โหลดเซิร์ฟเวอร์ไม่สำเร็จ ลองอีกครั้ง",

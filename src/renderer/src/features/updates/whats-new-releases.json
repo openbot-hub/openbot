@@ -1,5 +1,229 @@
 [
   {
+    "version": "0.97.0",
+    "date": "2026-12-29",
+    "notices": [
+      "Update your joined server to 0.97.0 to use the new server features and fixes.",
+      "If you duplicated an \"Ask first\" agent before this version, set the copy to \"Ask first\" in its settings under Permissions. Your existing chats and files are not affected."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Use more than one OpenBot account in the desktop app. Open the server menu at the bottom left to switch accounts or add one.",
+          "Write to a joined server while it is offline. OpenBot holds your messages and sends them in order when the server comes back.",
+          "See every waiting question and approval in one place. Select \"Needs you\" in the sidebar to answer from the list or open the chat.",
+          "Connect Outlook.com, Hotmail, Live and Microsoft 365 mailboxes in Email. Enter your address, select Connect and sign in on the Microsoft page.",
+          "Organize Dashboard cards into tabs and add action buttons to cards. Drag a card onto a tab, search across all tabs, or ask an agent to add a button.",
+          "Make surveys and multiplayer games in App Studio. Collect survey answers as a spreadsheet, invite friends with a room code, or point at any part of an app to change it.",
+          "Agents can delegate tasks to other connected providers and models. Live progress and provider logos appear right in the chat.",
+          "Drag the Dynamic Island to any spot on each display. On a MacBook with a notch, drag it out to float or back near the top center to snap in.",
+          "Agents now receive the text of WhatsApp voice messages using your installed speech model. You can speak to an agent on WhatsApp instead of typing."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "The desktop app now installs updates automatically while you are away and plugged in. It waits until no work is open, and you can turn this off in Settings > Updates.",
+          "Attach up to 50 files to a single message. Before, the limit was 10.",
+          "OpenBot starts faster, loads chat images and Library thumbnails faster, and uses less CPU and memory during long sessions.",
+          "Computer Use now asks you to turn on Chrome remote debugging yourself at chrome://inspect/#remote-debugging to let an agent use your signed-in Chrome."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Duplicating an \"Ask first\" agent now keeps \"Ask first\" on the copy. Before, the copy started with \"Full access\".",
+          "Messages sent while an agent works now stay in the right order at the bottom of the chat instead of appearing above earlier routine reports.",
+          "Messages are no longer lost when a provider refuses its sign-in or reaches a free-model limit. They wait in the queue until you sign in or pick another model.",
+          "Routines that fail repeatedly now slow down and pause with one clear notice and a button to fix the cause.",
+          "Ordinary text no longer shows as redacted when a saved password or API key is 1 to 3 characters long."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.9",
+    "date": "2026-12-27",
+    "notices": ["Update your joined server to 0.96.9 to use the server fixes."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "OpenBot starts faster and stays smoother while agents write. It also uses less CPU in long chats and channels.",
+          "An agent can finish a request that needs several workflow runs. Before, it stopped after the first run and waited for a new message."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agents with Computer Use can take screenshots again. On some Macs, version 0.96.8 refused each screenshot.",
+          "The app connects to a joined server again by itself when the connection breaks during sign-in. Before, you had to click Retry.",
+          "A very long reply no longer freezes the window.",
+          "A chat file stays available after you edit it in another app, such as Excel. If a file already shows \"This file is no longer available\", attach it again.",
+          "A routine shows \"Failed\" with the reason when its agent could not do the task. Before, it could show \"Succeeded\".",
+          "Telegram messages no longer go missing after a start of OpenBot when Discord or a GitHub trigger is connected too."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.8",
+    "date": "2026-12-27",
+    "notices": ["Update your joined server to 0.96.8 to use the server fixes."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": ["Long agent replies use less CPU while they arrive. OpenBot also writes less data to the disk."]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot no longer stops when an agent closes a browser tab that crashed. Before, this could end all active chats.",
+          "A Gemini agent moves to its backup model when a usage limit comes after a background command. The backup continues the same request.",
+          "\"Delete history\" also deletes the copy of the chat that OpenCode, Claude Code or Pi keeps. If you continued the chat in the provider's own app, it is deleted there too.",
+          "Agents now see why a workflow step waits. Before, an agent could start the same work again."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.7",
+    "date": "2026-12-26",
+    "notices": ["Update your joined server to 0.96.7 to use the server fixes."],
+    "groups": [
+      {
+        "type": "fixed",
+        "items": [
+          "Agents can read PDFs again. Version 0.96.6 could not read any PDF.",
+          "Spreadsheet cells and App Studio work again. You can edit cells, go back to an earlier version of an app, and open an App Studio starter.",
+          "A new thread in a channel of a joined server opens again. Your first message is sent.",
+          "ChatGPT and Gemini come back by themselves after a long network failure. OpenBot tries again every 5 minutes.",
+          "Agents keep their full conversation when an update brings a new version of Bun. ChatGPT and Kimi agents still continue from a short history.",
+          "A dictation that stops by itself now plays a sound and shows the reason."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.6",
+    "date": "2026-12-26",
+    "notices": ["Update your joined server to 0.96.6 to use the new server features and fixes."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Local scripts can see what each agent does. The command \"openbot-cli list --json\" shows if an agent is ready, working, queued, or waiting for a person."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Each server now gets 50,000 free Gmail, Google Calendar and Google Drive calls each month. Before, it got 5,000.",
+          "The Computer view of a joined server opens faster. This helps most on a slow connection."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "A Claude agent no longer stays at \"working\" after it finishes. It takes your next messages.",
+          "Unsent text comes back after a crash or a forced quit. Only the last second or two can be lost.",
+          "Models that you turned off stay off when the file with your choices is damaged. OpenBot uses the choices from the last normal start.",
+          "A password that you type with \"Save to Vault\" on is saved also when OpenBot cannot finish the form.",
+          "The desktop app connects to a joined server again by itself when the server stops answering.",
+          "OpenRouter, DeepSeek and Inception agents keep working after OpenBot updates Pi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.5",
+    "date": "2026-12-25",
+    "notices": ["Update your joined server to 0.96.5 to use the new server features and fixes."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Connect an app on another computer or in the cloud to a server that is signed in to OpenBot. Create an MCP access connection and choose where the app runs."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "The chat shows when an agent runs several tools at the same time. The steps list has one line for each step.",
+          "The open steps of a finished reply now show above the reply. Before, they showed below it."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Providers no longer stay at \"Checking\" after an update because of a large Gemini folder.",
+          "Routines run again when \"Restart now\" cannot save the browser data first. The update now installs also in this case.",
+          "An agent can no longer change or delete every row of a shared table by mistake. OpenBot refuses the change and tells the agent how to correct it.",
+          "The built-in browser keeps you signed in to Discord and similar websites. Before, you could have to sign in again after you quit OpenBot.",
+          "OpenBot on Linux keeps the old AppImage when an update cannot install. Before, OpenBot could disappear from the computer.",
+          "Agents that you transfer to a new computer keep their model. This works also when you connect the provider after the import."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.4",
+    "date": "2026-12-25",
+    "notices": [
+      "Update your joined server to 0.96.4 to use the new server features and fixes.",
+      "In a WhatsApp group that is set to \"Every message\", your own messages now also start your agents and use agent turns."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Choose a model and a reasoning effort for one thread. Open the model menu in the thread. \"Same as agent\" goes back to the agent's model.",
+          "Get a notification when work in a channel stops before it is finished. Open the channel, then select \"Continue\" or give the task to another agent.",
+          "Approve all the CRM suggestions that you see with one click. Select \"Approve all\" in the Suggestions panel."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Your messages in a chat now use your own chat color. To get the agent's color back, set \"Chat color\" to \"None\".",
+          "The message box of an agent has one + button again. \"Attach files\" is the first item in its menu."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot on a Mac no longer crashes when \"Read selected text aloud\" reads text in OpenBot itself.",
+          "OpenBot on Linux no longer closes when the desktop cannot open the file window. It now tells you what to install.",
+          "Routines run again when \"Restart now\" finds that the update file is missing. Before, they stayed stopped until you restarted OpenBot.",
+          "A routine no longer stops in the middle of its plan and then shows as succeeded. The agent now continues with the open steps.",
+          "A Mac with \"Keep this computer awake\" on stays awake while OpenBot restarts to install an update.",
+          "You can open the same page of an agent's browser on two devices at the same time."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.3",
+    "date": "2026-12-24",
+    "notices": ["Update your joined server to 0.96.3 to use the new server features and fixes."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": ["Files that an agent attaches to a reply now show below the text. Before, they showed above it."]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Pictures in chats, agent pictures and server logos show again after OpenBot starts. Before, they could be missing until the window loaded again.",
+          "A message that you send at the moment when a Claude agent finishes now gets its answer. Before, it could show as delivered and get no answer.",
+          "Agents can read Apple Calendar again on a Mac with many calendars. macOS asks once if OpenBot can use your calendars: allow full access.",
+          "Agents enter the correct value in date, time and color fields on websites. Before, an agent could enter a wrong date and continue."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.2",
     "date": "2026-12-24",
     "notices": [
@@ -302,7 +526,7 @@
     "version": "0.91.0",
     "date": "2026-12-16",
     "notices": [
-      "Update your joined server to 0.91.0 to use the new server features.",
+      "Update your joined server to 0.91.1 or later to use the new server features.",
       "If you saved an SSH private key in the Vault before, paste it again."
     ],
     "groups": [

@@ -2,7 +2,6 @@ import { BlurTargetView, BlurView } from "expo-blur";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { StyleSheet, type ViewInstance } from "react-native";
 import Animated, {
-  Easing,
   ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
@@ -11,8 +10,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useReducedMotion } from "@/shared/lib/motion";
-
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
+import { EASE_OUT } from "@/shared/lib/motion-values";
 
 export function BlurReveal<T>({
   value,
@@ -20,7 +18,6 @@ export function BlurReveal<T>({
   collapseOnHide = false,
   interactive = false,
   enterDuration = 240,
-  exitDuration = 180,
   enterDelay = 0,
 }: {
   value: T | null;
@@ -28,7 +25,6 @@ export function BlurReveal<T>({
   collapseOnHide?: boolean;
   interactive?: boolean;
   enterDuration?: number;
-  exitDuration?: number;
   enterDelay?: number;
 }) {
   const [retained, setRetained] = useState(value);
@@ -52,7 +48,7 @@ export function BlurReveal<T>({
         withTiming(
           visible ? 1 : 0,
           {
-            duration: visible ? enterDuration : exitDuration,
+            duration: visible ? enterDuration : 180,
             easing: EASE_OUT,
             reduceMotion: ReduceMotion.System,
           },
@@ -66,7 +62,7 @@ export function BlurReveal<T>({
     return () => {
       cancelled = true;
     };
-  }, [collapseOnHide, enterDelay, enterDuration, exitDuration, progress, visible]);
+  }, [collapseOnHide, enterDelay, enterDuration, progress, visible]);
 
   const contentStyle = useAnimatedStyle(() => ({
     opacity: progress.get(),

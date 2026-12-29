@@ -5,23 +5,15 @@ import { join, resolve } from "node:path";
 import type { ConversationSnapshot } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect } from "effect";
 import { AttentionRegistry } from "../src/backend/agent/attention-registry";
 import { promptQuestions } from "../src/backend/agent/prompts";
 import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import {
-  type AppServerNotification,
-  type AppServerRequest,
-  getString,
-  PROVIDER_STOPPED_WAITING,
-} from "../src/backend/protocol";
-import { requireProviderDriver } from "../src/backend/provider-drivers";
-import { CustomAgentStore } from "../src/main/custom-agent-store";
-import { installFakeAgent, readJsonl, startThread, stopClients, xorCipher } from "./provider-fakes/host";
+import { type AppServerRequest, PROVIDER_STOPPED_WAITING } from "../src/backend/protocol";
+import { abortOf, nextRequest, startCustomAgents, turnEnd, within } from "./provider-fakes/custom-agents";
+import { idleAttentionOptions, installFakeAgent, readJsonl, startThread, stopClients } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/acp-permission-question-e2e");
-const WAIT_MS = 15_000;
 
 type Mode =
   | "pick first"
@@ -54,14 +46,23 @@ interface Case {
   refusal: string | null;
 }
 
+interface FormCase {
+  action: string | undefined;
+  content: DynamicRecord | null | undefined;
+  sentToAgent: string[];
+  refusal: string | null;
+  card: unknown;
+}
+
 interface Report {
   passed: boolean;
   cases: Partial<Record<Mode, Case>>;
+  appForms: Record<string, FormCase>;
   failure?: string;
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-acp-permission-question-e2e-"));
-const report: Report = { passed: false, cases: {} };
+const report: Report = { passed: false, cases: {}, appForms: {} };
 const clients: AgentClient[] = [];
 const sentToAgent: string[] = [];
 let agentThreadTakesMessages = true;
@@ -73,6 +74,8 @@ const snapshot: ConversationSnapshot = {
   messages: [],
 };
 const registry = new AttentionRegistry({
+  ...idleAttentionOptions,
+  emit: () => {},
   conversation: {
     agentForThread: () => "agent-1",
     publicThreadId: () => "agent-thread",
@@ -81,17 +84,6 @@ const registry = new AttentionRegistry({
       snapshot.revision += 1;
     },
   },
-  browser: {
-    listTabs: () => [],
-    toolCanUseTab: () => false,
-    beginTakeover: () => Effect.succeed(false),
-    endTakeover: () => {},
-  },
-  hostedSites: { prepareApproval: () => Effect.succeed(null), resolveApproval: () => Effect.void },
-  routines: { markNeedsAttention: () => {}, markRunningForTurn: () => {}, runsTurn: () => false },
-  emit: () => {},
-  emitError: () => {},
-  emitRuntimeSnapshot: () => {},
   lateAnswerTarget: () => (agentThreadTakesMessages ? {} : null),
   sendLateAnswer: (_agentId, _target, text) => {
     sentToAgent.push(text);
@@ -112,50 +104,8 @@ async function answerInApp(requestId: AppServerRequest["id"], answer: string[]):
   }
 }
 
-function within<T>(promise: Promise<T>, what: string): Promise<T> {
-  return new Promise<T>((done, fail) => {
-    const timer = setTimeout(() => fail(new Error(`Timed out: ${what}.`)), WAIT_MS);
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        done(value);
-      },
-      (error: unknown) => {
-        clearTimeout(timer);
-        fail(error);
-      },
-    );
-  });
-}
-
-function nextCard(client: AgentClient): Promise<AppServerRequest> {
-  return new Promise((asked) => {
-    const listener = (request: AppServerRequest) => {
-      if (!request.method.endsWith("/requestApproval") && request.method !== "item/tool/requestUserInput") return;
-      client.off("request", listener);
-      asked(request);
-    };
-    client.on("request", listener);
-  });
-}
-
-function abortOf(signal: AbortSignal | undefined): Promise<string> {
-  if (!signal) return Promise.reject(new Error("The card request has no signal."));
-  if (signal.aborted) return Promise.resolve(String(signal.reason));
-  return new Promise((aborted) =>
-    signal.addEventListener("abort", () => aborted(String(signal.reason)), { once: true }),
-  );
-}
-
-function turnEnd(client: AgentClient, thread: string): Promise<void> {
-  return new Promise((finish) => {
-    const listener = (notification: AppServerNotification) => {
-      if (getString(notification.params, "threadId") !== thread || notification.method !== "turn/completed") return;
-      client.off("notification", listener);
-      finish();
-    };
-    client.on("notification", listener);
-  });
+function opensCard(method: string): boolean {
+  return method.endsWith("/requestApproval") || method === "item/tool/requestUserInput";
 }
 
 function answerOf(mode: Mode): DynamicRecord {
@@ -167,7 +117,7 @@ function answerOf(mode: Mode): DynamicRecord {
 }
 
 async function runCase(client: AgentClient, thread: string, flags: string, log: string, mode: Mode): Promise<Case> {
-  const card = nextCard(client);
+  const card = nextRequest(client, opensCard);
   const ended = turnEnd(client, thread);
   await runCauseEffect(
     client.request(
@@ -208,6 +158,60 @@ async function runCase(client: AgentClient, thread: string, flags: string, log: 
   };
 }
 
+const APPROVAL_FIELD: DynamicRecord = {
+  type: "string",
+  title: "Allow OpenBot to use delete_event?",
+  enum: ["ALLOW_ONCE", "ALLOW_TOOL_ALWAYS", "DENY_ONCE"],
+  enumNames: ["Allow once", "Always allow this tool", "Don't allow"],
+};
+
+async function answerAppForm(
+  name: string,
+  answers: Record<string, string[]>,
+  { fields = {}, takesMessages = true }: { fields?: DynamicRecord; takesMessages?: boolean } = {},
+): Promise<FormCase> {
+  agentThreadTakesMessages = takesMessages;
+  const sentBefore = sentToAgent.length;
+  const closed = new AbortController();
+  const answered = runCauseEffect(
+    registry.awaitMcpApproval(
+      {
+        provider: "opencode",
+        threadId: "agent-thread",
+        turnId: "app-form-turn",
+        serverName: "Google Calendar",
+        message: "Delete Team sync",
+        requestedSchema: {
+          type: "object",
+          required: ["approval_choice"],
+          properties: { approval_choice: APPROVAL_FIELD, ...fields },
+        },
+      },
+      closed.signal,
+    ),
+  );
+  const prompt = registry.pendingPrompts()[0];
+  assert.ok(prompt, `The ${name} card must open.`);
+  let refusal: string | null = null;
+  try {
+    await runCauseEffect(registry.respondToPrompt({ requestId: prompt.requestId, answers }));
+  } catch (error) {
+    refusal = error instanceof Error ? error.message : String(error);
+    assert.equal(registry.pendingPrompts().length, 1, "A refused app form must stay open.");
+    closed.abort();
+  }
+  const answer = await within(answered, `the ${name} answer`);
+  const result = {
+    action: answer?.action,
+    content: answer?.content,
+    sentToAgent: sentToAgent.slice(sentBefore),
+    refusal,
+    card: snapshot.messages.at(-1)?.questionPrompt?.resolution,
+  };
+  report.appForms[name] = result;
+  return result;
+}
+
 try {
   const executable = join(root, "bin", "cmd");
   const workspace = join(root, "workspace");
@@ -217,10 +221,8 @@ try {
   await mkdir(flags);
   await installFakeAgent(executable, "permission-question");
 
-  const store = new CustomAgentStore({ path: join(root, "custom-agents.json"), cipher: xorCipher });
-  await runCauseEffect(store.load());
-  await runCauseEffect(
-    store.save({
+  const client = await startCustomAgents(root, [
+    {
       id: "fakecmd",
       name: "Fake Command Code",
       command: executable,
@@ -230,18 +232,9 @@ try {
         { name: "FAKE_FLAGS", value: flags },
       ],
       usagePrompt: null,
-    }),
-  );
-  const driver = requireProviderDriver("acp");
-  const cli = await runCauseEffect(driver.resolveCli());
-  const client = driver.createClient(
-    cli,
-    20_000,
-    { apiKey: () => null, customProviders: () => [], mcpServers: () => [], customAgents: () => store.configs() },
-    undefined,
-  );
+    },
+  ]);
   clients.push(client);
-  client.start();
   const thread = await startThread(client, { model: "fakecmd/fake", cwd: workspace });
 
   const first = await runCase(client, thread, flags, log, "pick first");
@@ -309,6 +302,62 @@ try {
   assert.equal(permission.method, "item/permissions/requestApproval", "A tool permission keeps the approval card.");
   assert.equal(permission.agentOutcome, "reject_once");
   report.cases.permission = permission;
+
+  const typedLabel = await answerAppForm("typed choice", { approval_choice: [" allow ONCE "] });
+  assert.equal(typedLabel.action, "accept");
+  assert.deepEqual(typedLabel.content, { approval_choice: "ALLOW_ONCE" }, "A typed label must select its choice.");
+  assert.deepEqual(typedLabel.sentToAgent, []);
+
+  const rawValue = await answerAppForm("raw choice value", { approval_choice: ["ALLOW_TOOL_ALWAYS"] });
+  assert.deepEqual(rawValue.content, { approval_choice: "ALLOW_TOOL_ALWAYS" }, "The form's own value must stay valid.");
+
+  const typedText = await answerAppForm("typed text", { approval_choice: ["yes, I approve"] });
+  assert.equal(typedText.action, "cancel", "Text that is no choice must approve and decline nothing.");
+  assert.deepEqual(typedText.sentToAgent, ["> Delete Team sync\n\nyes, I approve"]);
+  assert.deepEqual(typedText.card, { status: "cancelled", closedBy: "message" });
+
+  const inChannel = await answerAppForm(
+    "typed in a channel",
+    { approval_choice: ["yes, I approve"] },
+    { takesMessages: false },
+  );
+  assert.equal(inChannel.refusal, sourceText("error.backend.promptChoiceOnly"));
+  assert.deepEqual(inChannel.sentToAgent, []);
+
+  const skippedForm = await answerAppForm("skipped", { approval_choice: [] });
+  assert.equal(skippedForm.action, "decline", "Skip must not approve.");
+  assert.deepEqual(skippedForm.sentToAgent, []);
+
+  const mixed = await answerAppForm(
+    "typed text beside a password",
+    { approval_choice: ["wait"], password: ["e2e-password"], note: ["later"] },
+    { fields: { password: { type: "string", format: "password" }, note: { type: "string", title: "Note" } } },
+  );
+  assert.equal(mixed.action, "cancel");
+  assert.equal(mixed.sentToAgent.length, 1);
+  assert.equal(mixed.sentToAgent[0]?.includes("e2e-password"), false, "A private answer must not go to the agent.");
+
+  const secretTitle = { approval_choice: { ...APPROVAL_FIELD, title: "Allow OpenBot to use reset_password?" } };
+  const secretLabel = await answerAppForm(
+    "typed choice, title with a secret word",
+    { approval_choice: ["allow once"] },
+    { fields: secretTitle },
+  );
+  assert.deepEqual(secretLabel.content, { approval_choice: "ALLOW_ONCE" });
+  const secretText = await answerAppForm(
+    "typed text, title with a secret word",
+    { approval_choice: ["e2e-private"] },
+    { fields: secretTitle },
+  );
+  assert.equal(secretText.refusal, sourceText("error.backend.promptChoiceOnly"), "Private text keeps the form open.");
+  assert.deepEqual(secretText.sentToAgent, []);
+
+  const freeText = await answerAppForm(
+    "free text field",
+    { approval_choice: ["Allow once"], note: ["any text"], notify: ["No"] },
+    { fields: { note: { type: "string", title: "Note" }, notify: { type: "boolean", title: "Notify guests" } } },
+  );
+  assert.deepEqual(freeText.content, { approval_choice: "ALLOW_ONCE", note: "any text", notify: false });
 
   report.passed = true;
 } catch (error) {

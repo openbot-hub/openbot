@@ -131,6 +131,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Terlalu banyak aliran data host yang terbuka.",
   "error.remote.streamSocketFailed": "Soket aliran data host gagal.",
   "error.remote.signalRecoveryFailed": "Pemulihan Signal jarak jauh gagal.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Komputer ini tidak dapat terhubung ke layanan koneksi OpenBot tepat waktu. Periksa koneksi internet, VPN, atau proksinya, lalu coba lagi.",
   "error.remote.signalTimeout": "Waktu koneksi Signal jarak jauh habis.",
   "error.remote.serverConnectionReplaced": "Koneksi server diganti.",
   "error.remote.selectedServerOffline": "Server yang dipilih sedang offline.",
@@ -239,7 +241,6 @@ export const messages = {
   "error.remote.ownerTransferHosted": "Pemilik server yang dikelola OpenBot tidak dapat diganti.",
   "error.remote.ownerTransferInvalid": "Pengalihan kepemilikan ini sudah tidak tersedia. Minta pemilik mengirim ulang.",
   "error.remote.channelsUnsupported": "Perbarui server desktop ini untuk menggunakan saluran.",
-  "error.remote.channelDeleteUnsupported": "Perbarui server desktop ini untuk menghapus saluran.",
   "error.remote.historyRefreshFailed": "Pesan terkirim, tetapi riwayat obrolan gagal disegarkan.",
   "error.remote.taskHistoryRefreshFailed": "Tugas diubah, tetapi riwayat obrolan gagal disegarkan.",
   "error.remote.serverNotLoaded": "OpenBot gagal memuat server. Coba lagi.",

@@ -22,6 +22,7 @@ export function CrmScreen(props: {
         onLayoutChange={crm.onLayoutChange}
         apply={crm.apply}
         sources={crm.sources}
+        onOpenUrl={crm.onOpenUrl}
         onLoadPaid={crm.onLoadPaid}
         onSelect={crm.onSelect}
         connectors={props.connectors}

@@ -8,8 +8,10 @@ import {
   type ChannelMessage,
   type ConversationMessage,
   fitAgentTaskTitle,
+  isAgentBackupModelChoice,
   isChannelMessage,
   isConversationMessage,
+  type ThreadModelChoice,
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
@@ -39,10 +41,8 @@ export interface TransferHistoryAgents {
   importTransferHistory(
     input: ImportHistoryThreadInput,
     readerId: string,
-  ): Effect.Effect<void, AgentHistoryTransferFailed>;
+  ): Effect.Effect<{ modelKept: boolean }, AgentHistoryTransferFailed>;
 }
-
-export type HistoryEntry = TransferZipEntry;
 
 interface IndexThread {
   main: boolean;
@@ -54,6 +54,7 @@ interface IndexThread {
   routineKey: string | null;
   parts: string[];
   preview?: string;
+  model?: ThreadModelChoice;
 }
 
 interface IndexFile {
@@ -69,7 +70,7 @@ export const exportHistory = Effect.fn("InstanceTransfer.exportHistory")(functio
   owner: string,
   prefix: string,
   agentKeys: ReadonlyMap<string, string>,
-  entries: HistoryEntry[],
+  entries: TransferZipEntry[],
 ): Effect.fn.Return<{ index: string | null; bytes: number }, ArchiveOperationError> {
   const threads = agents.readTransferHistory(agentId);
   if (threads.length === 0) return { index: null, bytes: 0 };
@@ -107,6 +108,7 @@ export const exportHistory = Effect.fn("InstanceTransfer.exportHistory")(functio
       routineKey: thread.routineId,
       parts,
       ...(thread.preview ? { preview: thread.preview } : {}),
+      ...(thread.model ? { model: withoutAccount(thread.model) } : {}),
     });
   }
   const index = `${folder}/index.json`;
@@ -114,6 +116,10 @@ export const exportHistory = Effect.fn("InstanceTransfer.exportHistory")(functio
   entries.push({ name: index, read: () => Promise.resolve(data) });
   return { index, bytes: bytes + data.byteLength };
 });
+
+function withoutAccount({ provider, model, reasoningEffort }: ThreadModelChoice): ThreadModelChoice {
+  return { provider, model, ...(reasoningEffort ? { reasoningEffort } : {}) };
+}
 
 function exportedMessage(message: ConversationMessage, agentKeys: ReadonlyMap<string, string>): ConversationMessage {
   const { delivery: _delivery, reaction: _reaction, reactions: _reactions, senderAgentId, ...rest } = message;
@@ -160,7 +166,7 @@ export const importHistory = Effect.fn("InstanceTransfer.importHistory")(functio
                 messages.push(...decodePart(bytes).map(keepAvailableFiles));
               }
               if (messages.length === 0) return;
-              yield* agents
+              const { modelKept } = yield* agents
                 .importTransferHistory(
                   {
                     agentId: input.agentId,
@@ -173,6 +179,14 @@ export const importHistory = Effect.fn("InstanceTransfer.importHistory")(functio
                   input.readerId,
                 )
                 .pipe(Effect.mapError((failure) => archiveFailure(failure.cause)));
+              if (thread.model && !modelKept)
+                warnings.push(
+                  sourceText("error.import.transferThreadModelMissing", {
+                    name: input.agentName,
+                    thread: thread.title,
+                    model: thread.model.model,
+                  }),
+                );
             }),
           );
           if (Result.isFailure(result)) failed += 1;
@@ -191,7 +205,7 @@ const addMessageFiles = Effect.fn("InstanceTransfer.addMessageFiles")(function* 
   owner: string,
   files: IndexFile[],
   fileIds: Set<string>,
-  entries: HistoryEntry[],
+  entries: TransferZipEntry[],
 ): Effect.fn.Return<number> {
   let bytes = 0;
   for (const attachment of messages.flatMap(messageFiles)) {
@@ -263,12 +277,28 @@ function decodeIndex(
   return parsed(bytes, (value) => decodeIndexValue(value, folder), null);
 }
 
+function isInFolder(path: unknown, folder: string): path is string {
+  return typeof path === "string" && path.startsWith(folder) && !path.includes("..");
+}
+
+export function decodeFiles(value: unknown, folder: string): IndexFile[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item): IndexFile[] =>
+    isDynamicRecord(item) &&
+    typeof item.id === "string" &&
+    isInFolder(item.path, folder) &&
+    typeof item.name === "string" &&
+    typeof item.mimeType === "string"
+      ? [{ id: item.id, path: item.path, name: item.name.slice(0, 255), mimeType: item.mimeType.slice(0, 255) }]
+      : [],
+  );
+}
+
 function decodeIndexValue(value: unknown, folder: string): { threads: IndexThread[]; files: IndexFile[] } | null {
   if (!isDynamicRecord(value) || !Array.isArray(value.threads) || !Array.isArray(value.files)) return null;
-  const inFolder = (path: unknown): path is string =>
-    typeof path === "string" && path.startsWith(folder) && !path.includes("..");
   const threads = value.threads.flatMap((item): IndexThread[] => {
-    if (!isDynamicRecord(item) || !Array.isArray(item.parts) || !item.parts.every(inFolder)) return [];
+    if (!isDynamicRecord(item) || !Array.isArray(item.parts) || !item.parts.every((path) => isInFolder(path, folder)))
+      return [];
     const titleSource = TITLE_SOURCES.find((known) => known === item.titleSource) ?? "agent";
     const origin = ORIGINS.find((known) => known === item.origin) ?? "user";
     return [
@@ -285,18 +315,11 @@ function decodeIndexValue(value: unknown, folder: string): { threads: IndexThrea
         routineKey: typeof item.routineKey === "string" ? item.routineKey : null,
         parts: item.parts,
         ...(item.main === true && typeof item.preview === "string" ? { preview: item.preview } : {}),
+        ...(isAgentBackupModelChoice(item.model) ? { model: withoutAccount(item.model) } : {}),
       },
     ];
   });
-  const files = value.files.flatMap((item): IndexFile[] =>
-    isDynamicRecord(item) &&
-    typeof item.id === "string" &&
-    inFolder(item.path) &&
-    typeof item.name === "string" &&
-    typeof item.mimeType === "string"
-      ? [{ id: item.id, path: item.path, name: item.name.slice(0, 255), mimeType: item.mimeType.slice(0, 255) }]
-      : [],
-  );
+  const files = decodeFiles(value.files, folder);
   const main = threads.findIndex((thread) => thread.main);
   return { threads: threads.filter((thread, number) => !thread.main || number === main), files };
 }
@@ -323,18 +346,16 @@ export interface TransferChannelHistory {
   };
   mailbox: Pick<
     MailboxStore,
-    "stageGeneratedCopy" | "persistGeneratedAttachmentsWith" | "discardStagedGeneratedAttachments"
+    "stageGenerated" | "persistGeneratedAttachmentsWith" | "discardStagedGeneratedAttachments"
   >;
 }
-
-export type ChannelFile = IndexFile;
 
 interface ImportChannelInput {
   channelId: string;
   channelName: string;
   warnings: string[];
   parts: readonly string[];
-  files: readonly ChannelFile[];
+  files: readonly IndexFile[];
   prefix: string;
   agentIds: ReadonlyMap<string, string>;
   routineIds: ReadonlyMap<string, string>;
@@ -352,8 +373,8 @@ export const exportChannelMessages = Effect.fn("InstanceTransfer.exportChannelMe
   owner: string,
   prefix: string,
   agentKeys: ReadonlyMap<string, string>,
-  entries: HistoryEntry[],
-): Effect.fn.Return<{ parts: string[]; files: ChannelFile[]; bytes: number }> {
+  entries: TransferZipEntry[],
+): Effect.fn.Return<{ parts: string[]; files: IndexFile[]; bytes: number }> {
   const messages = channels.store.messages(channelId).flatMap((entry): ChannelMessage[] => {
     if (entry.author.kind === "agent") {
       const key = agentKeys.get(entry.author.id);
@@ -362,7 +383,7 @@ export const exportChannelMessages = Effect.fn("InstanceTransfer.exportChannelMe
     }
     return [{ ...entry, taskId: null, message: exportedMessage(entry.message, agentKeys) }];
   });
-  const files: ChannelFile[] = [];
+  const files: IndexFile[] = [];
   const fileIds = new Set<string>();
   let bytes = 0;
   bytes += yield* addMessageFiles(
@@ -485,7 +506,7 @@ const importChannelParts = Effect.fn("InstanceTransfer.importChannelParts")(func
           const file = files.get(attachment.id);
           if (!file || copies.has(attachment.id)) continue;
           const copy = yield* channels.mailbox
-            .stageGeneratedCopy({ ...file, sourcePath: file.path, ownerAgentId: owner, ownerThreadId: threadOf(owner) })
+            .stageGenerated({ ...file, sourcePath: file.path, ownerAgentId: owner, ownerThreadId: threadOf(owner) })
             .pipe(Effect.mapError((failure) => archiveFailure(failure.cause)));
           staged.push(copy.id);
           copies.set(attachment.id, copy);
@@ -512,19 +533,4 @@ function withMessageFiles(
     ...(message.attachments ? { attachments: message.attachments.map(file) } : {}),
     ...(message.voiceRecording ? { voiceRecording: file(message.voiceRecording) } : {}),
   };
-}
-
-export function decodeChannelFiles(value: unknown, prefix: string): ChannelFile[] {
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((item): ChannelFile[] =>
-    isDynamicRecord(item) &&
-    typeof item.id === "string" &&
-    typeof item.path === "string" &&
-    item.path.startsWith(`${prefix}files/`) &&
-    !item.path.includes("..") &&
-    typeof item.name === "string" &&
-    typeof item.mimeType === "string"
-      ? [{ id: item.id, path: item.path, name: item.name.slice(0, 255), mimeType: item.mimeType.slice(0, 255) }]
-      : [],
-  );
 }

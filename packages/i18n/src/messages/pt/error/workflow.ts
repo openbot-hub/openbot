@@ -24,6 +24,8 @@ export const messages = {
   "error.workflow.handoffFailed": "O OpenBot não conseguiu enviar esta etapa ao agente.",
   "error.workflow.agentStepEnded": "A mensagem ao agente foi removida antes da resposta.",
   "error.workflow.agentStepStopped": "O agente parou antes de responder a esta etapa. Execute a etapa novamente.",
+  "error.workflow.questionClosed":
+    "A pergunta desta etapa foi fechada antes de alguém responder. Execute a etapa novamente.",
   "error.workflow.conditionUnclear": "O modelo não respondeu sim ou não.",
   "error.workflow.answerInvalid":
     "A resposta não tinha os campos que esta etapa pede: {fields}. Execute a etapa novamente.",
@@ -128,6 +130,8 @@ export const messages = {
   "error.workflow.githubRepositoryMissing": "Escolha um repositório para esta saída.",
   "error.workflow.githubItemMissing":
     "Esta saída não tem issue nem pull request. Inicie a execução a partir de um evento do GitHub ou coloque o número na entrada dela.",
+  "error.workflow.githubItemOtherRepository":
+    'O evento do GitHub vem de {eventRepository}, mas esta saída usa {repository}. Defina o repositório dela como "Igual ao gatilho" ou coloque o número na entrada dela.',
   "error.workflow.githubPullRequestOnly": "Esta ação funciona apenas em pull requests.",
   "error.workflow.githubTextMissing": "Esta saída não tem texto para enviar. Conecte uma etapa que o escreva.",
   "error.workflow.githubEventText":

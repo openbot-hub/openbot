@@ -13,9 +13,11 @@ import {
   isEmailPictureResult,
   isEmailSaveResult,
   isEmailSendResult,
+  isEmailSentFromResult,
   isEmailSettings,
   isEmailSignatureCardList,
   isEmailSignatureResult,
+  isEmailSignInResult,
   isEmailSuggestResult,
   isEmailTemplateLibrary,
   isEmailTemplateResult,
@@ -26,6 +28,7 @@ import { isBoolean } from "@openbot/contracts/runtime-values";
 
 export const decodeEmailSettings = guardedDecoder(isEmailSettings, "email feature settings response");
 export const decodeEmailOverview = guardedDecoder(isEmailOverview, "email overview response");
+export const decodeEmailSignInResult = guardedDecoder(isEmailSignInResult, "email sign-in response");
 export const decodeEmailDetectResult = guardedDecoder(isEmailDetectResult, "email settings response");
 export const decodeEmailAccountResult = guardedDecoder(isEmailAccountResult, "email account response");
 export const decodeEmailApplyResult = guardedDecoder(isEmailApplyResult, "email change response");
@@ -41,6 +44,7 @@ export const decodeEmailSaveResult = guardedDecoder(isEmailSaveResult, "email sa
 export const decodeEmailPictureResult = guardedDecoder(isEmailPictureResult, "email picture response");
 export const decodeEmailPictureData = guardedDecoder(isEmailPictureData, "email picture data response");
 export const decodeEmailSuggestResult = guardedDecoder(isEmailSuggestResult, "email reply suggestions response");
+export const decodeEmailSentFromResult = guardedDecoder(isEmailSentFromResult, "email sender response");
 export const decodeEmailMessageLinkResult = guardedDecoder(isEmailMessageLinkResult, "email link response");
 export const decodeEmailLocateResult = guardedDecoder(isEmailLocateResult, "email locate response");
 export const decodeEmailAttachmentSaved = guardedDecoder(isBoolean, "email attachment save response");

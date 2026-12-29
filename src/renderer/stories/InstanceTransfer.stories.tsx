@@ -190,12 +190,16 @@ const copyArgs = (overrides: Partial<CopyArgs> = {}): CopyArgs => ({
   onToChange: fn(),
   fromAgents: STORY_AGENT_SUMMARIES,
   toAgents: TEAM_AGENTS,
-  loadError: null,
+  fromError: null,
+  toError: null,
   phase: "idle",
   result: null,
   error: null,
   includeFiles: true,
   onIncludeFilesChange: fn(),
+  historyAvailable: true,
+  includeHistory: false,
+  onIncludeHistoryChange: fn(),
   onCopy: fn(),
   onOpenServer: fn(),
   onClose: fn(),
@@ -203,6 +207,16 @@ const copyArgs = (overrides: Partial<CopyArgs> = {}): CopyArgs => ({
 });
 
 export const Copy: Story = { name: "Copy", render: () => <CopyAgentsDialog {...copyArgs()} /> };
+
+export const CopyWithChatHistory: Story = {
+  name: "Copy: with chat history",
+  render: () => <CopyAgentsDialog {...copyArgs({ includeHistory: true })} />,
+};
+
+export const CopyOlderServer: Story = {
+  name: "Copy: a server without chat history",
+  render: () => <CopyAgentsDialog {...copyArgs({ historyAvailable: false })} />,
+};
 
 export const CopyManyAgents: Story = {
   name: "Copy: 50 agents",
