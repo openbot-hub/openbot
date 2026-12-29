@@ -663,6 +663,11 @@ async function main(): Promise<void> {
         }
         assert.deepEqual(await installed(callerWorkspace), before);
         assert.deepEqual(await Effect.runPromise(library.revisions(skillId)), revisions);
+        const latest = Math.max(...revisions);
+        const spaced = await run("caller", "read_local_skill", { skillId: ` ${skillId}\n`, revision: latest + 1 });
+        assert.ok(Exit.isFailure(spaced));
+        const missing = { revision: String(latest + 1), latest: String(latest) };
+        assert.ok(String(spaced.cause).includes(sourceText("error.skill.localRevisionNotFound", missing)));
         const unknown = await run("caller", "read_local_skill", {
           skillId: "local-skill-00000000-0000-4000-8000-000000000099",
         });

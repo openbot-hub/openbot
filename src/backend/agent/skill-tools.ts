@@ -269,7 +269,8 @@ const nameNearSkill = Effect.fn("SkillTools.nameNear")(function* (
   failure: ToolOperationFailed,
 ): Effect.fn.Return<never, ToolOperationFailed> {
   if (!isDynamicRecord(args) || typeof args.skillId !== "string") return yield* failure;
-  const { agentId, skillId: id } = args;
+  const { agentId } = args;
+  const id = args.skillId.trim();
   const target = () => targetAgent(typeof agentId === "string" ? agentId : undefined);
   const known = yield* knownSkills(api, tool, target).pipe(Effect.orElseSucceed(() => []));
   if (known.some((skill) => skill.id === id)) return yield* failure;
