@@ -114,9 +114,9 @@ Rollback: remove `hosted-list` from `TRUTH_ADD_BACK_CUTS`.
 
 Not confirmed. The 12-04 peak measure has no per-host repeat data.
 
-- Status: about 82 status 404/min no longer rerun the handler on the primary. A key-only primary
-  probe replaces the full row read, so the first ask still makes one primary `hosted_servers`
-  query. Repeats in one location within 60 s make none.
+- Status: about 82 status 404/min no longer rerun the handler on the primary. The first ask for
+  a registered host makes one replica read and no primary read. Only a server with neither row on the
+  replica makes the primary key-only probe. Repeats in one location within 60 s make no query.
 - `routeState`: Signal already keeps route wake answers, so few repeats reach the Worker. The saving
   is small.
 - Register: a register of the same host in one location within 60 s skips the reservation read.
