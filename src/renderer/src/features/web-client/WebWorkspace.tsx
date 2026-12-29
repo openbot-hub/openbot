@@ -2954,12 +2954,27 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         );
         return;
       }
+      if (event.type === "agent-tasks-changed") {
+        if (serverId)
+          errorBanners.clearAtThreadTurnStart(
+            event.snapshot,
+            (agentId) => composerDraftKey({ agentId, serverId }),
+            controller.setConversationErrors,
+            controller.setConversationErrorRuns,
+          );
+        return;
+      }
       if (event.type === "runtime-snapshot") {
         if (!serverId) return;
         const { setConversationErrors, setConversationErrorRuns } = controller;
         const bannerKeyOf = (agentId: string) => composerDraftKey({ agentId, serverId });
         errorBanners.clearAfterCompaction(event.snapshot, bannerKeyOf, setConversationErrors, setConversationErrorRuns);
-        errorBanners.clearAtWorkStart(event.snapshot, bannerKeyOf, setConversationErrors, setConversationErrorRuns);
+        errorBanners.clearAtChannelTurnStart(
+          event.snapshot,
+          bannerKeyOf,
+          setConversationErrors,
+          setConversationErrorRuns,
+        );
         return;
       }
       if (event.type === "model-switch-error") {

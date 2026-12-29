@@ -25,7 +25,8 @@ export class MemoryHold {
   readonly #chosenTurnLimit: () => number | "unlimited" | null;
   readonly #hooks: MemoryHoldHooks;
   #scope = Scope.makeUnsafe();
-  readonly #told = new Set<string>();
+  readonly #held = new Set<string>();
+  readonly #warned = new Set<string>();
   #releaseFailed = false;
   #releasing = false;
   #criticalReleased = false;
@@ -67,13 +68,14 @@ export class MemoryHold {
   }
 
   held(agentId: string): void {
-    if (this.#told.has(agentId)) return;
-    this.#told.add(agentId);
+    this.#held.add(agentId);
+    if (this.#warned.has(agentId)) return;
+    this.#warned.add(agentId);
     this.#hooks.emitError("host_memory_low", new Error(lowMemoryWaitText(this.#memory)), agentId);
   }
 
   turnStarted(agentId: string): void {
-    this.#told.delete(agentId);
+    this.#warned.delete(agentId);
   }
 
   reserveTurn(): () => void {
@@ -98,7 +100,7 @@ export class MemoryHold {
     if (!this.#releasing && level !== "ok") {
       this.#releasing = true;
       const releases = [this.#hooks.releaseQuietBackgroundThreads()];
-      if (critical || this.#told.size > 0) {
+      if (critical || this.#held.size > 0) {
         releases.push(this.#hooks.releaseIdleThreads(), this.#hooks.releaseIdleBrowserTabs());
       } else releases.push(this.#hooks.releaseExtraIdleThreads());
       if (critical) this.#criticalReleased = true;
@@ -118,8 +120,9 @@ export class MemoryHold {
       ).pipe(Effect.ensuring(Effect.sync(() => (this.#releasing = false))));
     }
     if (level === "ok") this.#releaseFailed = false;
-    if (level === "ok" && this.#told.size > 0) {
-      this.#told.clear();
+    if (level === "ok" && this.#held.size > 0) {
+      this.#held.clear();
+      this.#warned.clear();
       this.#hooks.scheduleAll();
     }
   });

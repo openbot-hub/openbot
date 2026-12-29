@@ -214,6 +214,7 @@ export function AgentEventBridge() {
       soundLevel(agentId) !== "nothing" && soundAgents().some((agent) => agent.id === agentId && agent.notifications),
   );
   const errorBanners = createTurnErrorBanners();
+  const bannerKeyOf = (agentId: string) => composerDraftKey({ agentId, serverId: activeServerId() });
   const isMainThread = (agentId: string, threadId: string) =>
     agentList().some((agent) => agent.id === agentId && agent.threadId === threadId);
   const ownsSuggestion = (agentId: string, threadId: string) =>
@@ -380,6 +381,14 @@ export function AgentEventBridge() {
         setTurnStepLines((current) => withRunningTurnSteps(current, event));
         return;
       case "agent-tasks-changed":
+        errorBanners.clearAtThreadTurnStart(
+          event.snapshot,
+          bannerKeyOf,
+          setConversationErrors,
+          setConversationErrorRuns,
+        );
+        agentTasks.applyEvent(event);
+        return;
       case "agent-task-conversation":
       case "agent-task-conversation-delta":
       case "agent-thread-reads-changed":
@@ -399,7 +408,7 @@ export function AgentEventBridge() {
         return;
       case "turn-started": {
         completedTurnByAgent.delete(event.agentId);
-        const bannerKey = composerDraftKey({ agentId: event.agentId, serverId: activeServerId() });
+        const bannerKey = bannerKeyOf(event.agentId);
         errorBanners.clearAtTurnStart(bannerKey, setConversationErrors, setConversationErrorRuns);
         if (isMainThread(event.agentId, event.threadId)) errorBanners.noteTurnStarted(bannerKey);
         setTurnProgress((current) => {
@@ -710,9 +719,8 @@ export function AgentEventBridge() {
         Object.fromEntries((snapshot.threadContextStates ?? []).map((state) => [state.threadId, state])),
       ),
     );
-    const bannerKeyOf = (agentId: string) => composerDraftKey({ agentId, serverId: activeServerId() });
     errorBanners.clearAfterCompaction(snapshot, bannerKeyOf, setConversationErrors, setConversationErrorRuns);
-    errorBanners.clearAtWorkStart(snapshot, bannerKeyOf, setConversationErrors, setConversationErrorRuns);
+    errorBanners.clearAtChannelTurnStart(snapshot, bannerKeyOf, setConversationErrors, setConversationErrorRuns);
     const usageLimits = Object.fromEntries(
       (snapshot.usageLimits ?? []).map((limit) => [limit.agentId, limit.resetsAt]),
     );

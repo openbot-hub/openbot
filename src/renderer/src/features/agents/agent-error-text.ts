@@ -1,4 +1,9 @@
-import { type AgentRuntimeSnapshot, agentProviderName, isAgentProvider } from "@openbot/contracts/ipc";
+import {
+  type AgentRuntimeSnapshot,
+  type AgentTasksSnapshot,
+  agentProviderName,
+  isAgentProvider,
+} from "@openbot/contracts/ipc";
 import { matchingSourceKeys } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
@@ -92,7 +97,8 @@ export function createTurnErrorBanners() {
     { readable: string; seenRunning: boolean; mainCompactionBefore: string | undefined }
   >();
   const keptThroughNextTurn = new Set<string>();
-  let workingKeys: ReadonlySet<string> = new Set();
+  const threadTurns = new Map<string, ReadonlySet<string>>();
+  let channelTurns: ReadonlySet<string> | undefined;
   function clearNotice<Run extends { message: string }>(
     notices: Map<string, string>,
     key: string,
@@ -167,16 +173,31 @@ export function createTurnErrorBanners() {
         setRuns((current) => (current[key]?.message === notice.readable ? withoutBanner(current, key) : current));
       }
     },
-    clearAtWorkStart<Run extends { message: string }>(
+    clearAtThreadTurnStart<Run extends { message: string }>(
+      snapshot: AgentTasksSnapshot,
+      keyOf: (agentId: string) => string,
+      setErrors: BannerUpdate<string>,
+      setRuns: BannerUpdate<Run>,
+    ): void {
+      const key = keyOf(snapshot.agentId);
+      const before = threadTurns.get(key);
+      const running = new Set(snapshot.tasks.flatMap(({ activeTurnId }) => activeTurnId ?? []));
+      threadTurns.set(key, running);
+      if (before && [...running].some((turnId) => !before.has(turnId)))
+        clearNotice(waitingNotices, key, setErrors, setRuns);
+    },
+    clearAtChannelTurnStart<Run extends { message: string }>(
       snapshot: AgentRuntimeSnapshot,
       keyOf: (agentId: string) => string,
       setErrors: BannerUpdate<string>,
       setRuns: BannerUpdate<Run>,
     ): void {
-      if (snapshot.workingAgents === undefined) return;
-      const before = workingKeys;
-      workingKeys = new Set(snapshot.workingAgents.map(({ agentId }) => keyOf(agentId)));
-      for (const key of workingKeys) if (!before.has(key)) clearNotice(waitingNotices, key, setErrors, setRuns);
+      if (snapshot.channelTurns === undefined) return;
+      const before = channelTurns;
+      channelTurns = new Set(snapshot.channelTurns.map(({ turnId }) => turnId));
+      if (!before) return;
+      for (const { agentId, turnId } of snapshot.channelTurns)
+        if (!before.has(turnId)) clearNotice(waitingNotices, keyOf(agentId), setErrors, setRuns);
     },
     clearAtTurnStart<Run extends { message: string }>(
       key: string,
