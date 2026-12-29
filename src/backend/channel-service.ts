@@ -2685,6 +2685,15 @@ export class ChannelService {
     return !task || this.#answersPerson(task);
   }
 
+  personWaitsFor(deliveryId: string): boolean {
+    const assignment = this.store.assignmentForDelivery(deliveryId);
+    const task = assignment && this.store.task(assignment.channelId, assignment.taskId);
+    if (!task) return true;
+    return [task, this.store.task(task.channelId, task.rootTaskId)].some(
+      (item) => item && requestPerson(this.store.message(item.channelId, item.requestMessageId)) !== null,
+    );
+  }
+
   #answersPerson(task: ChannelTask): boolean {
     const request = this.store.message(task.channelId, task.requestMessageId);
     return (task.parentTaskId === null || request?.taskId === task.id) && requestPerson(request) !== null;

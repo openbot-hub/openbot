@@ -3226,7 +3226,7 @@ export class DrainScheduler {
   #personWaits(agentId: string, batch: readonly DeliveryContext[]): boolean {
     return batch.some(
       ({ delivery }) =>
-        delivery.sender.kind === "user" ||
+        (delivery.sender.kind === "user" && this.#channels?.personWaitsFor(delivery.id) !== false) ||
         (delivery.sender.kind === "agent" &&
           this.#mailbox.userRequestsOfReply(agentId, delivery.messageId, this.#hooks.reportBriefs(agentId)).length > 0),
     );
