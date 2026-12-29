@@ -42,9 +42,18 @@ export const messages = {
   "mobile.car.voice.reading": "Читает",
   "mobile.car.voice.sending": "Отправка",
   "mobile.car.voice.unavailable": "Голосовые диалоги не настроены в OpenBot.",
+  "mobile.car.voice.needsUnlock":
+    "OpenBot пока не может прочитать настройки голоса. Разблокируйте телефон и попробуйте снова.",
+  "mobile.car.voice.needsUnlockShort": "Разблокируйте телефон и попробуйте снова",
   "mobile.car.voice.needsVoiceMatch":
     "Чтобы говорить в машине, откройте OpenBot на телефоне и включите {setting} в разделе Настройки > {section} > {page}.",
   "mobile.car.voice.needsVoiceMatchShort": "Включите {setting} в OpenBot на телефоне",
+  "mobile.car.voice.needsReplyVoice":
+    "Выберите голос ответов в OpenBot на телефоне: Настройки > {section} > {setting}.",
+  "mobile.car.voice.needsReplyVoiceShort": "Выберите голос ответов в OpenBot на телефоне",
+  "mobile.car.voice.needsVoiceModel":
+    "Скачайте голосовую модель в OpenBot на телефоне: Настройки > {section} > {setting}.",
+  "mobile.car.voice.needsVoiceModelShort": "Скачайте голосовую модель в OpenBot на телефоне",
   "mobile.car.voice.ok": "ОК",
   "mobile.car.action.mute": "Без звука",
   "mobile.car.action.unmute": "Вкл. звук",

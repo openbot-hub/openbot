@@ -1,4 +1,5 @@
 import { agentTemplateIdFromWebAppSearch, WEB_APP_AGENT_TEMPLATE_PARAM } from "@openbot/contracts/agent-template-links";
+import { WEB_APP_BILLING_PARAM, WEB_APP_BILLING_PAYMENT } from "@openbot/contracts/billing";
 import { companySignInErrorKey, WEB_APP_COMPANY_SIGN_IN_ERROR_PARAM } from "@openbot/contracts/company-sign-in";
 import { type EmailLink, emailLinkFromWebAppSearch, withoutEmailLinkParams } from "@openbot/contracts/email-links";
 import { type FirstTouch, readFirstTouch } from "@openbot/contracts/first-touch";
@@ -11,6 +12,12 @@ import {
   WEB_APP_MARKETPLACE_AGENT_PARAM,
   WEB_APP_MARKETPLACE_SKILL_PARAM,
 } from "@openbot/contracts/marketplace-links";
+import {
+  type McpInstallRequest,
+  mcpInstallFromWebAppSearch,
+  WEB_APP_MCP_INSTALL_CONFIG_PARAM,
+  WEB_APP_MCP_INSTALL_NAME_PARAM,
+} from "@openbot/contracts/mcp-install-links";
 import { pluginSlugFromWebAppSearch, WEB_APP_PLUGIN_PARAM } from "@openbot/contracts/plugin-links";
 import { forgetReferralCode, readReferralCode } from "@openbot/contracts/referral";
 import { isBoolean, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
@@ -43,13 +50,21 @@ import { syncTextStyle } from "../../text-style-preference";
 import { ChatChartProvider } from "../conversation/chat-chart";
 import { clearStoredQueueEdit, clearStoredThreadQueueEdit } from "../conversation/composer-draft";
 import { clearStoredComposerDrafts } from "../conversation/composer-draft-storage";
+import { clearSavedSends } from "../conversation/stores/pending-send-storage";
 import { clearStorageUsageCache } from "../files/storage-usage";
+import { forgetFirstRun } from "../first-morning/first-morning-store";
+import { forgetUnsavedAppData } from "../game-studio/studio-app-data";
 import { AnalyticsConsentRow, ConsentNotice } from "../onboarding/AnalyticsConsent";
 import { createOnboardingTeam, onboardingSessionSeed } from "../onboarding/onboarding-avatars";
+import { SignInScene } from "../onboarding/SignInScene";
 import { keepLoadedSchedules } from "../schedule/schedule-cache";
+import { connectionBarToastOffset } from "../servers/connection-bar";
 import { deleteRemoteWorkspaceFrames } from "../servers/remote-workspace-frame";
+import { clearServerLastOnline } from "../servers/server-last-online";
 import { keepUsageReports } from "../usage/usage-report-cache";
 import { WindowBackdropBubbles } from "../window/backdrop-bubbles";
+import { startupWindow } from "../window/startup-window";
+import { forgetSavedWindow } from "../window/startup-window-store";
 import { keepCachedWorkflows } from "../workflows/workflow-cache";
 import { WebExtensionConnect } from "./WebExtensionConnect";
 import { WebLanguageStep } from "./WebLanguageStep";
@@ -60,13 +75,15 @@ import { createWebAccountCalls } from "./web-account";
 import { startWebAccountLive } from "./web-account-live";
 import { deleteSavedAgentPictures } from "./web-agent-pictures";
 import { createWebAppearancePreference } from "./web-appearance-preference";
-import { takeWebAppStart, WEB_APP_BILLING_PARAM, type WebAppStart } from "./web-billing";
+import { takeWebAppStart, type WebAppStart } from "./web-billing";
 import { syncWebChatBackground } from "./web-chat-background";
-import type { WebRuntimeFactory } from "./web-client-context";
+import { saveChatLinkForSignIn, takeChatLink } from "./web-chat-link";
 import { extensionReturnUrl, forgetExtensionConnect, takeExtensionConnect } from "./web-extension-connect";
 import { deleteCachedWebHosts } from "./web-host-cache";
 import { takeHostingReturn } from "./web-hosted-servers";
 import { createWebLanguagePreference } from "./web-language-preference";
+import { restorePendingLinks, savePendingLinksForSignIn } from "./web-pending-links";
+import { deleteWebRequestReminders } from "./web-request-reminders";
 
 export { loadSavedLanguage } from "./web-language-preference";
 
@@ -178,6 +195,16 @@ function takeMarketplaceLink(): MarketplaceListingLink | null {
   return link;
 }
 
+function takeMcpInstallLink(): McpInstallRequest | null {
+  const url = new URL(window.location.href);
+  const request = mcpInstallFromWebAppSearch(url.search);
+  if (!request) return null;
+  url.searchParams.delete(WEB_APP_MCP_INSTALL_NAME_PARAM);
+  url.searchParams.delete(WEB_APP_MCP_INSTALL_CONFIG_PARAM);
+  window.history.replaceState(window.history.state, "", url);
+  return request;
+}
+
 function takeEmailLink(): EmailLink | null {
   const url = new URL(window.location.href);
   const link = emailLinkFromWebAppSearch(url.search);
@@ -188,14 +215,19 @@ function takeEmailLink(): EmailLink | null {
 
 type BillingReturn = DesktopAnalyticsProperties<"billing_return_viewed">;
 
-function takeBillingReturn(): BillingReturn | null {
+interface BillingLink {
+  event: BillingReturn | null;
+}
+
+function takeBillingLink(): BillingLink | null {
   const url = new URL(window.location.href);
   const kind = url.searchParams.get(WEB_APP_BILLING_PARAM);
   if (kind === null) return null;
   const outcome = url.searchParams.get("cancelled") === "1" ? "cancelled" : "completed";
   for (const name of [WEB_APP_BILLING_PARAM, "cancelled"]) url.searchParams.delete(name);
   window.history.replaceState(window.history.state, "", url);
-  return kind === "license" || kind === "portal" ? { outcome, kind } : { outcome };
+  if (kind === WEB_APP_BILLING_PAYMENT) return { event: null };
+  return { event: kind === "license" || kind === "portal" ? { outcome, kind } : { outcome } };
 }
 
 function takeStartLink(): WebAppStart | null {
@@ -205,15 +237,15 @@ function takeStartLink(): WebAppStart | null {
   return start;
 }
 
-export function WebApp(props: { createRuntime?: WebRuntimeFactory } = {}) {
+export function WebApp() {
   return (
     <WindowBackdropBubbles>
-      <WebAppContent {...props} />
+      <WebAppContent />
     </WindowBackdropBubbles>
   );
 }
 
-function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
+function WebAppContent() {
   const text = currentText();
   const [state, setState] = createStore<{
     account: CentralAuthUser | null;
@@ -252,11 +284,14 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
     setAnalyticsChoice(webReportsEnabled());
     analyticsTouched = false;
   }
+  restorePendingLinks();
   const [agentTemplateId, setAgentTemplateId] = createSignal(takeAgentTemplateLink());
   const [inviteUrl, setInviteUrl] = createSignal(takeInviteLink());
   const [pluginSlug, setPluginSlug] = createSignal(takePluginLink());
   const [marketplaceListing, setMarketplaceListing] = createSignal(takeMarketplaceLink());
+  const [mcpInstallRequest, setMcpInstallRequest] = createSignal(takeMcpInstallLink());
   const [emailLink, setEmailLink] = createSignal(takeEmailLink());
+  const [chatLink, setChatLink] = createSignal(takeChatLink());
   const [startLink, setStartLink] = createSignal(takeStartLink());
   const extensionConnect = takeExtensionConnect();
   createEffect(
@@ -267,12 +302,12 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
       window.location.assign(extensionReturnUrl(extensionConnect, { error: "login_required" }));
     },
   );
-  const initialBillingReturn = takeBillingReturn();
+  const initialBillingLink = takeBillingLink();
   const initialHostingReturn = takeHostingReturn();
-  const [billingReturn, setBillingReturn] = createSignal(initialBillingReturn !== null);
+  const [billingReturn, setBillingReturn] = createSignal(initialBillingLink !== null);
   const [hostingReturn, setHostingReturn] = createSignal(initialHostingReturn);
   let billingReturnEvent: BillingReturn | null =
-    initialBillingReturn ??
+    initialBillingLink?.event ??
     (initialHostingReturn ? { outcome: initialHostingReturn.paid ? "completed" : "cancelled", kind: "plan" } : null);
   let companySignInReturnError = takeCompanySignInError();
   const addressHadLink =
@@ -280,10 +315,12 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
     inviteUrl() !== null ||
     pluginSlug() !== null ||
     marketplaceListing() !== null ||
+    mcpInstallRequest() !== null ||
     emailLink() !== null ||
+    chatLink() !== null ||
     startLink() !== null ||
     extensionConnect !== null ||
-    initialBillingReturn !== null ||
+    initialBillingLink !== null ||
     initialHostingReturn !== null ||
     companySignInReturnError !== null;
   const [workspace, setWorkspace] = createSignal<typeof WebWorkspace>();
@@ -306,7 +343,9 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
       keepLoadedSchedules(null);
       keepUsageReports(null);
       deleteCachedWebHosts(null);
+      deleteWebRequestReminders();
       clearStorageUsageCache();
+      forgetSavedWindow();
     }
     sessionGeneration += 1;
     flush(() =>
@@ -317,6 +356,10 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
     );
     if (ended) {
       clearStoredComposerDrafts();
+      clearSavedSends();
+      forgetUnsavedAppData();
+      clearServerLastOnline();
+      forgetFirstRun();
       clearStoredQueueEdit();
       clearStoredThreadQueueEdit();
     }
@@ -363,7 +406,11 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
       ...(body ? { body: JSON.stringify(body) } : {}),
       ...(send ? { signal: send.signal } : {}),
     });
-    const value = await response.json();
+    const value = await response.json().catch((error: unknown) => {
+      if (!(error instanceof SyntaxError)) throw error;
+      if (response.ok) throw new Error(text.t("webClient.login.responseInvalid"));
+      return undefined;
+    });
     if (!response.ok) {
       if (
         path === "email/start" &&
@@ -403,14 +450,6 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
       );
     }
     return value;
-  }
-  async function signInRequest(path: "email/start" | "email/verify", body: Parameters<typeof request>[1]) {
-    try {
-      return await request(path, body);
-    } catch (error) {
-      if (error instanceof SignInIssueShown) return null;
-      throw error;
-    }
   }
   function accountFrom(value: unknown): CentralAuthUser {
     if (
@@ -487,7 +526,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
                 message:
                   error instanceof DOMException && error.name === "TimeoutError"
                     ? sourceText("error.auth.sessionTimeout")
-                    : sourceText("error.auth.serviceUnavailable"),
+                    : sourceText("error.auth.serviceUnreachable"),
               },
             };
           });
@@ -578,6 +617,18 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
     });
     const value = await response.json().catch(() => null);
     if (response.ok && isDynamicRecord(value) && isString(value.authorizationUrl)) {
+      const link = chatLink();
+      if (link) saveChatLinkForSignIn(link);
+      savePendingLinksForSignIn({
+        agentTemplateId: agentTemplateId(),
+        inviteUrl: inviteUrl(),
+        pluginSlug: pluginSlug(),
+        marketplaceListing: marketplaceListing(),
+        mcpInstallRequest: mcpInstallRequest(),
+        emailLink: emailLink(),
+        start: startLink(),
+        paymentLink: initialBillingLink?.event === null && billingReturn(),
+      });
       window.location.assign(value.authorizationUrl);
       return;
     }
@@ -591,11 +642,14 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
   }
   async function verify(challengeId: string, code: string, referralCode?: string) {
     const firstTouch = readFirstTouch(() => window.localStorage, Date.now());
-    const value = await signInRequest("email/verify", {
+    const value = await request("email/verify", {
       challengeId,
       code,
       ...(firstTouch ? { firstTouch } : {}),
       ...(referralCode ? { referralCode } : {}),
+    }).catch((error: unknown) => {
+      if (error instanceof SignInIssueShown) return null;
+      throw error;
     });
     if (value === null) return;
     forgetReferralCode(() => window.localStorage);
@@ -609,7 +663,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
       setState((draft) => {
         draft.login = {
           status: "error",
-          issue: { code: "auth_api_unavailable", message: sourceText("error.auth.serviceUnavailable") },
+          issue: { code: "auth_api_unavailable", message: sourceText("error.auth.serviceUnreachable") },
         };
       });
       return;
@@ -660,7 +714,11 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
       <ChatChartProvider>
         <NotificationObserver onShown={reportNotification}>
           <div class="web-app">
-            <Toaster onToastShown={reportNotification} />
+            <Toaster
+              offset={connectionBarToastOffset()}
+              mobileOffset={connectionBarToastOffset()}
+              onToastShown={reportNotification}
+            />
             <Show when={state.loaded && phoneAppShown()}>
               <WebPhoneAppScreen variant={variant} onContinue={() => setPhoneAppShown(false)} />
             </Show>
@@ -673,7 +731,6 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
                     when={!languageWheelOpen()}
                     fallback={
                       <WebLanguageStep
-                        variant={variant}
                         language={languagePreference.language()}
                         onChangeLanguage={languagePreference.setLanguage}
                         onDone={() => setLanguageWheelOpen(false)}
@@ -682,6 +739,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
                   >
                     <AccountLogin
                       variant={variant}
+                      scene={() => <SignInScene />}
                       language={resolveLocale(languagePreference.language(), navigator.language)}
                       onChangeLanguage={() => setLanguageWheelOpen(true)}
                       state={state.login}
@@ -733,6 +791,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
                       <Dynamic
                         component={workspace()}
                         accountId={accountId}
+                        splashShown={loadingShown}
                         accountEmail={state.account?.email ?? ""}
                         accountName={state.account?.name ?? null}
                         accountAvatarUrl={state.account?.avatarUrl ?? null}
@@ -742,7 +801,6 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
                         onSessionCheck={checkSession}
                         accountSessionEnded={() => sessionEnded}
                         onLogout={logout}
-                        createRuntime={props.createRuntime}
                         accountLive={startWebAccountLive}
                         agentTemplateId={agentTemplateId()}
                         onAgentTemplateClose={() => setAgentTemplateId(null)}
@@ -752,8 +810,12 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
                         onPluginSlugConsumed={() => setPluginSlug(null)}
                         marketplaceListing={marketplaceListing()}
                         onMarketplaceListingConsumed={() => setMarketplaceListing(null)}
+                        mcpInstallRequest={mcpInstallRequest()}
+                        onMcpInstallRequestConsumed={() => setMcpInstallRequest(null)}
                         emailLink={emailLink()}
                         onEmailLinkConsumed={() => setEmailLink(null)}
+                        chatLink={chatLink()}
+                        onChatLinkConsumed={() => setChatLink(null)}
                         start={startLink()}
                         onStartConsumed={() => setStartLink(null)}
                         billingReturn={billingReturn()}
@@ -785,6 +847,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
                 label={text.t("app.loading")}
                 title={text.t("app.loading")}
                 scene={startupLoadingScene()}
+                appWindow={startupWindow()}
                 ready={state.loaded}
                 onExited={() => {
                   setLoadingShown(false);

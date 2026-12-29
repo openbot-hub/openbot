@@ -1,4 +1,4 @@
-import { Badge, Button, Clock3, Lock } from "@openbot/ui";
+import { Badge, Button, badgeVariants, Clock3, Lock, Popover, Spinner } from "@openbot/ui";
 import { ProviderModelPicker } from "@openbot/ui/components/ProviderModelPicker";
 import type { AgentProfile } from "@openbot/ui/data";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
@@ -8,7 +8,7 @@ import { PinnedMessages, type PinnedMessagesProps } from "@openbot/ui/features/c
 import { TabShape } from "@openbot/ui/features/conversation/TabShape";
 import { useText } from "@openbot/ui/text";
 import type { ComponentProps, JSX } from "@solidjs/web";
-import { createEffect, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, onSettled, Show } from "solid-js";
 import { modelPickerFit } from "./model-picker-fit";
 
 export interface ConversationHeaderProps {
@@ -16,6 +16,7 @@ export interface ConversationHeaderProps {
   title?: JSX.Element | undefined;
   modelPicker: ComponentProps<typeof ProviderModelPicker>;
   pendingModel?: ConversationHeaderPendingModel | undefined;
+  switchingModel?: boolean | undefined;
   onSettingsIntent: () => void;
   onOpenSettings: () => void;
   onOpenChat?: (() => void) | undefined;
@@ -28,6 +29,65 @@ export interface ConversationHeaderProps {
 export interface ConversationHeaderPendingModel {
   running: string;
   next: string;
+  waitsFor?: "otherWork" | "backgroundWork" | undefined;
+  onKeepRunning?: (() => void) | undefined;
+}
+
+function PendingModelBadge(props: { change: ConversationHeaderPendingModel }) {
+  const { t } = useText();
+  const detail = () => t("conversation.header.modelNextTurnDetail", props.change);
+  return (
+    <Badge variant="info-light" class="conversation-model-pending" role="status" title={detail()}>
+      <Clock3 aria-hidden="true" />
+      {t("conversation.header.modelNextTurn")}
+      <span class="sr-only">{detail()}</span>
+    </Badge>
+  );
+}
+
+const MODEL_WAIT_TEXT = {
+  otherWork: {
+    label: "conversation.header.modelAfterWork",
+    detail: "conversation.header.modelAfterWorkDetail",
+  },
+  backgroundWork: {
+    label: "conversation.header.modelAfterBackground",
+    detail: "conversation.header.modelAfterBackgroundDetail",
+  },
+} as const;
+
+function WorkHoldsModel(props: {
+  change: ConversationHeaderPendingModel;
+  work: NonNullable<ConversationHeaderPendingModel["waitsFor"]>;
+}) {
+  const { t } = useText();
+  const [open, setOpen] = createSignal(false);
+  const keep = () => {
+    setOpen(false);
+    props.change.onKeepRunning?.();
+  };
+  return (
+    <Popover.Root open={open()} onOpenChange={setOpen} placement="bottom-end" gutter={6}>
+      <Popover.Trigger
+        class={`${badgeVariants({ variant: "info-light" })} conversation-model-pending conversation-model-wait-trigger`}
+      >
+        <Clock3 aria-hidden="true" />
+        {t(MODEL_WAIT_TEXT[props.work].label)}
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content class="ui-popover-menu-surface conversation-model-wait">
+          <Popover.Description class="conversation-model-wait-detail">
+            {t(MODEL_WAIT_TEXT[props.work].detail, { running: props.change.running, next: props.change.next })}
+          </Popover.Description>
+          <Show when={props.change.onKeepRunning}>
+            <Button variant="outline" size="sm" type="button" onClick={keep}>
+              {t("conversation.header.modelKeepRunning", props.change)}
+            </Button>
+          </Show>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
 }
 
 export interface ConversationHeaderRemoteControl {
@@ -156,17 +216,18 @@ export function ConversationHeader(props: ConversationHeaderProps) {
         {props.threads}
       </div>
       <div class="conversation-header-actions no-drag">
+        <Show when={props.agent && props.switchingModel}>
+          <Badge variant="info-light" class="conversation-model-pending" role="status">
+            <Spinner size="sm" />
+            {t("conversation.header.modelSwitching")}
+          </Badge>
+        </Show>
         <Show when={props.agent && props.pendingModel}>
-          {(change) => {
-            const detail = () => t("conversation.header.modelNextTurnDetail", change());
-            return (
-              <Badge variant="info-light" class="conversation-model-pending" role="status" title={detail()}>
-                <Clock3 aria-hidden="true" />
-                {t("conversation.header.modelNextTurn")}
-                <span class="sr-only">{detail()}</span>
-              </Badge>
-            );
-          }}
+          {(change) => (
+            <Show when={change().waitsFor} fallback={<PendingModelBadge change={change()} />}>
+              {(work) => <WorkHoldsModel change={change()} work={work()} />}
+            </Show>
+          )}
         </Show>
         <Show when={props.agent}>
           <ProviderModelPicker {...props.modelPicker} />
@@ -192,7 +253,7 @@ export function ConversationHeader(props: ConversationHeaderProps) {
         </Show>
         <Show when={props.pinnedMessages}>{(pins) => <PinnedMessages {...pins()} />}</Show>
       </div>
-      <Show when={props.agent && titleTab() !== undefined}>
+      <Show when={(props.agent || props.title) && titleTab() !== undefined}>
         <TabShape
           selected='.conversation-title[data-tab][data-selected], .agent-threads-tab[aria-selected="true"], .agent-threads-switcher'
           sized=".conversation-title, .agent-threads-tabs, .agent-threads-tab, .agent-threads-switcher"
