@@ -93,6 +93,7 @@
     { "slug": "brightdata", "version": "1.0.0", "featured": false },
     { "slug": "browserless", "version": "1.0.0", "featured": false },
     { "slug": "buffer", "version": "1.0.0", "featured": false },
+    { "slug": "bugotter", "version": "1.0.0", "featured": false },
     { "slug": "buildkite", "version": "1.0.0", "featured": false },
     { "slug": "calendly", "version": "1.0.0", "featured": false },
     { "slug": "cartesia", "version": "1.0.0", "featured": false },
