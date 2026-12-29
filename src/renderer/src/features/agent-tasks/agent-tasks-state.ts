@@ -388,13 +388,13 @@ export function createAgentTasks(options: AgentTasksOptions) {
       stored !== undefined &&
       oldest !== undefined &&
       state.history[taskId]?.hasOlder === true &&
-      !state.history[taskId]?.hasNewer &&
       !stored.messages.some((message) => message.id === oldest.id);
     const changedOutside =
       stored !== undefined &&
       state.history[taskId]?.hasNewer === true &&
       snapshot.revision > stored.revision &&
       before === newestMessages.get(taskId);
+    let keptPart = false;
     setState((current) => {
       const held = current.conversations[taskId];
       if (held && snapshot.revision < held.revision) return;
@@ -415,6 +415,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
           return;
         }
         current.conversations[taskId] = { ...snapshot, messages: held.messages };
+        keptPart = true;
         return;
       }
       if (held && history?.paged) {
@@ -434,7 +435,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     });
     keepHiddenConversation(taskId);
     if (changedOutside) void readPartAgain(snapshot.agentId, taskId);
-    if (olderCameBack) readHistory(snapshot.agentId, taskId, snapshot, true);
+    if (olderCameBack && !keptPart) readHistory(snapshot.agentId, taskId, snapshot, true);
   }
 
   async function readPartAgain(agentId: string, taskId: string): Promise<void> {
