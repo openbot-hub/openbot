@@ -22,7 +22,7 @@ const meta = {
   argTypes: {
     state: {
       control: "select",
-      options: ["loading", "sign-in", "checking", "signed-in", "not-needed", "sent", "not-needed-sent", "unavailable"],
+      options: ["loading", "sign-in", "signed-in", "not-needed", "sent", "not-needed-sent", "unavailable"],
     },
   },
   parameters: { layout: "centered", a11y: { test: "error" } },
@@ -36,8 +36,6 @@ export const SignIn: Story = {};
 export const SignedIn: Story = { args: { state: "signed-in" } };
 
 export const Sent: Story = { args: { state: "sent" } };
-
-export const Checking: Story = { args: { state: "checking" } };
 
 export const NotNeeded: Story = { args: { state: "not-needed" } };
 

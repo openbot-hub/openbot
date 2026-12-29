@@ -95,7 +95,6 @@ import {
   resetAgentSessionSetting,
   setAgentSessionSetting,
   setAgentSkillEnabled,
-  testMcpServer,
   uninstallAgentSkill,
   unpublishAgentTemplate,
 } from "@openbot/team-client/team-admin-requests";
@@ -494,10 +493,6 @@ export function createWebConversationRuntime(
       },
       ...(adminRequest
         ? {
-            testMcpServer: async (input, serverId) => {
-              if (serverId !== hostId()) throw new Error(currentText().t("webClient.error.hostChanged"));
-              return runTeamEffect(testMcpServer(adminRequest(), input).pipe(Effect.mapError((error) => error.cause)));
-            },
             getMcpAccess: async (serverId) => {
               if (serverId !== hostId()) throw new Error(currentText().t("webClient.error.hostChanged"));
               return runTeamEffect(getHostMcpAccess(adminRequest()).pipe(Effect.mapError((error) => error.cause)));

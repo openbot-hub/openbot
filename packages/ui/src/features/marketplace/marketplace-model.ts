@@ -71,6 +71,7 @@ export interface MarketplaceAppConnection {
   multipleAccounts: boolean;
   keySaved?: boolean;
   paused?: boolean;
+  signedIn?: boolean;
 }
 
 export type MarketplaceApp =
@@ -185,6 +186,7 @@ export interface MarketplaceModel {
     appId: string,
     accountId?: string | undefined,
   ) => Promise<boolean>;
+  signOutApp?: ((app: Extract<MarketplaceApp, { kind: "plugin" }>, appId: string) => Promise<void>) | undefined;
   addAccount: (app: Extract<MarketplaceApp, { kind: "plugin" }>, appId: string) => Promise<boolean>;
   renameAccount: (
     app: Extract<MarketplaceApp, { kind: "plugin" }>,

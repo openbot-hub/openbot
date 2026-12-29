@@ -96,10 +96,8 @@ export function paymentRecordTransition(from: string, to: string): ResultWaveTra
   return null;
 }
 
-const SIGN_IN_WAITS = new Set(["sign-in", "checking"]);
-
 export function signInTransition(from: string, to: string): ResultWaveTransition | null {
-  if (SIGN_IN_WAITS.has(from) && (to === "signed-in" || to === "not-needed")) return SUCCEEDED;
+  if (from === "sign-in" && (to === "signed-in" || to === "not-needed")) return SUCCEEDED;
   if (from === "signed-in" && to === "sent") return ANSWERED;
   if (from === "not-needed" && to === "not-needed-sent") return ANSWERED;
   return null;
