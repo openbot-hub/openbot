@@ -315,6 +315,10 @@ export const messages = {
   "status.agent.nextStepContinues": "توقف الوكيل قبل خطوته التالية. سيتابع ({current} من {limit}).",
   "status.agent.planContinues": "في الخطة خطوات مفتوحة. سيتابع الوكيل ({current} من {limit}).",
   "status.agent.planStopped": "توقف الوكيل وفي خطته خطوات مفتوحة. أرسل رسالة للمتابعة.",
+  "status.agent.stalledAfterReply": "تم تسليم الرد. ثم توقف {provider} عن الاستجابة.",
+  "status.agent.connectionLostAfterReply": "تم تسليم الرد. ثم انقطع الاتصال بـ {provider}.",
+  "status.agent.failedAfterReply": "تم تسليم الرد. ثم تعذّر على {provider} إكمال الدور.",
+  "status.agent.errorAfterReply": "تم تسليم الرد. ثم فشل الدور. {reason}",
   "status.agent.turnStopped": "توقف الوكيل.",
   "status.agent.turnStoppedVideo":
     "توقف الوكيل، لكن الفيديو الذي بدأه لا يتوقف. يستهلك {credits} من الأرصدة ويظهر في هذه المحادثة عندما يصبح جاهزًا.",

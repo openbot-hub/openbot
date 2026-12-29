@@ -412,6 +412,10 @@ export const messages = defineMessages("status.agent", {
   "status.agent.nextStepContinues": "The agent stopped before its next step. It continues ({current} of {limit}).",
   "status.agent.planContinues": "The plan has open steps. The agent continues ({current} of {limit}).",
   "status.agent.planStopped": "The agent stopped with open steps in its plan. Send a message to continue.",
+  "status.agent.stalledAfterReply": "The reply was delivered. {provider} stopped responding after that.",
+  "status.agent.connectionLostAfterReply": "The reply was delivered. The connection to {provider} then closed.",
+  "status.agent.failedAfterReply": "The reply was delivered. {provider} then failed to finish the turn.",
+  "status.agent.errorAfterReply": "The reply was delivered. The turn then failed. {reason}",
   "status.agent.turnStopped": "The agent stopped.",
   "status.agent.turnStoppedVideo":
     "The agent stopped, but the video that it started does not stop. It uses {credits} credits and shows in this chat when it is ready.",

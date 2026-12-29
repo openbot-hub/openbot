@@ -300,6 +300,10 @@ export const messages = {
   "status.agent.nextStepContinues": "הסוכן נעצר לפני השלב הבא שלו. הוא ממשיך ({current} מתוך {limit}).",
   "status.agent.planContinues": "בתוכנית יש שלבים פתוחים. הסוכן ממשיך ({current} מתוך {limit}).",
   "status.agent.planStopped": "הסוכן עצר כשבתוכנית שלו יש שלבים פתוחים. שלחו הודעה כדי להמשיך.",
+  "status.agent.stalledAfterReply": "התשובה נמסרה. לאחר מכן {provider} הפסיק להגיב.",
+  "status.agent.connectionLostAfterReply": "התשובה נמסרה. לאחר מכן החיבור אל {provider} נותק.",
+  "status.agent.failedAfterReply": "התשובה נמסרה. לאחר מכן {provider} לא הצליח לסיים את התור.",
+  "status.agent.errorAfterReply": "התשובה נמסרה. לאחר מכן התור נכשל. {reason}",
   "status.agent.turnStopped": "הסוכן עצר.",
   "status.agent.turnStoppedVideo":
     "הסוכן עצר, אבל הסרטון שהוא התחיל לא נעצר. הוא עולה {credits} קרדיטים ויופיע בצ׳אט הזה כשיהיה מוכן.",

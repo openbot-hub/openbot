@@ -292,6 +292,10 @@ export const messages = {
   "status.agent.nextStepContinues": "助手在下一步之前停下了。继续工作（{current}/{limit}）。",
   "status.agent.planContinues": "计划还有未完成的步骤。助手继续工作（{current}/{limit}）。",
   "status.agent.planStopped": "助手已停止，但计划还有未完成的步骤。发送消息即可继续。",
+  "status.agent.stalledAfterReply": "回复已送达。随后，{provider} 停止响应。",
+  "status.agent.connectionLostAfterReply": "回复已送达。随后，与 {provider} 的连接中断。",
+  "status.agent.failedAfterReply": "回复已送达。随后，{provider} 未能完成本轮操作。",
+  "status.agent.errorAfterReply": "回复已送达。随后，本轮操作失败。{reason}",
   "status.agent.turnStopped": "助手已停止。",
   "status.agent.turnStoppedVideo":
     "助手已停止，但它开始生成的视频不会停止。该视频将花费 {credits} 积分，完成后会显示在此聊天中。",
