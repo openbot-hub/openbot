@@ -5406,6 +5406,7 @@ export class BrowserCdpEngine {
     },
     BrowserOperationError
   > {
+    yield* send("Accessibility.enable", {}, sessionId);
     const [description, partialAxTree, pageState] = yield* Effect.all(
       [
         send("DOM.describeNode", { backendNodeId, depth: 0 }, sessionId),
