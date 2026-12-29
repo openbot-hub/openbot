@@ -10,7 +10,7 @@ import {
   type ClientBrowserTarget,
   type ClientTab,
 } from "@openbot/contracts/team-protocol/client-browser-v1";
-import { redactText } from "@openbot/logging";
+import { redactSecretsKeepingUnscanned, redactText } from "@openbot/logging";
 import { Effect, Schema } from "effect";
 import { type BrowserStepOutcome, runBrowserScript } from "../browser-script";
 import {
@@ -304,7 +304,7 @@ const CLIENT_SCRIPT_READ_VALUE_MAX_CHARS = 32_000;
 
 function redactScriptValue(value: BrowserJsonValue | undefined): BrowserJsonValue | undefined {
   if (value === undefined || value === null || typeof value === "boolean" || typeof value === "number") return value;
-  if (typeof value === "string") return redactText(value);
+  if (typeof value === "string") return redactSecretsKeepingUnscanned(value);
   if (Array.isArray(value)) return value.map((item) => redactScriptValue(item) ?? null);
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, redactScriptValue(item) ?? null]));
 }

@@ -9,7 +9,7 @@ import {
   clientComputerNeedsComputerUse,
   decodeClientComputerCommand,
 } from "@openbot/contracts/team-protocol/client-computer-v1";
-import { redactText } from "@openbot/logging";
+import { redactSecretsKeepingUnscanned, redactText } from "@openbot/logging";
 import { Effect, Schema } from "effect";
 import { capHeadTailText } from "../model-text-limit";
 import { type DynamicToolResult, isRecord } from "../protocol";
@@ -247,7 +247,7 @@ function userComputerCommand(args: unknown): ClientComputerCommand | string {
 const USER_COMPUTER_TEXT_MAX_CHARS = 32_000;
 
 function boundedComputerText(raw: string): string {
-  const redacted = redactText(raw);
+  const redacted = redactSecretsKeepingUnscanned(raw);
   if (redacted.length <= USER_COMPUTER_TEXT_MAX_CHARS) return redacted;
   const hint = `\n[Output truncated on host from ${redacted.length} chars; filter with head/tail/grep or read a smaller slice.]`;
   return `${capHeadTailText(redacted, USER_COMPUTER_TEXT_MAX_CHARS - hint.length)}${hint}`;

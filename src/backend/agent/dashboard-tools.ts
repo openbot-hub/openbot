@@ -19,7 +19,7 @@ import {
   dashboardChartType,
   dashboardNearestSize,
 } from "@openbot/contracts/ipc";
-import { redactText } from "@openbot/logging";
+import { redactSecretsKeepingUnscanned, redactText } from "@openbot/logging";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { DashboardRefreshOutcome, DashboardRefreshRun } from "../dashboard-refresher";
@@ -217,7 +217,7 @@ function ignoredFieldsText(fields: readonly string[]): string {
 }
 
 function previewText(raw: string): string {
-  const collapsed = redactText(raw).replace(/\s+/gu, " ").trim();
+  const collapsed = redactSecretsKeepingUnscanned(raw).replace(/\s+/gu, " ").trim();
   if (collapsed.length <= DASHBOARD_LIST_PREVIEW_CHARS) return collapsed;
   const limit = DASHBOARD_LIST_PREVIEW_CHARS - 1;
   const end = splitsSurrogatePair(collapsed, limit) ? limit - 1 : limit;
@@ -248,7 +248,7 @@ function cardPreview(body: DashboardCardBody): string {
 function listedCardSummary(card: DashboardCard, tabs: readonly DashboardCardTab[], agentId: string) {
   return {
     cardId: card.id,
-    title: redactText(card.title),
+    title: redactSecretsKeepingUnscanned(card.title),
     kind: card.body.kind,
     preview: cardPreview(card.body),
     cols: card.cols,

@@ -720,7 +720,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
   browserTool({
     name: "run_script",
     description:
-      "Run sandboxed JS on one tab (<=200 steps, 60s default; no net/fs) + final snapshot. Await: navigate, click, type, press, hover, scroll, selectOption, fillDate, setChecked, waitFor, sleep, evaluate, snapshot, declareCommits, enteringCommit, notCommitted, confirmCommit, saveAndReadBack, step. Targets: CSS, role(r,n?), text(s), or object (.nth(i)). On possibleCommit, read back before retry. log(...); return JSON.",
+      "Run sandboxed JS on one tab (<=200 steps, 60s default; no net/fs) + final snapshot. Await: navigate(url), click(t,opts?), type(t,text,opts?), press(key,t?), hover(t), scroll(dy,t?), selectOption(t,vals), fillDate(t,isoDate,format?,opts?), setChecked(t,bool), waitFor(text|cond|fn), sleep(ms), evaluate(expr|fn), snapshot(), declareCommits(names,settings?), enteringCommit(name), notCommitted(name), confirmCommit(kind?), saveAndReadBack({save,read,wanted,freeText?}), step({action,...fields}). Targets: CSS, role(r,n?), text(s), or object (.nth(i)). On possibleCommit, read back before retry. log(...); return JSON.",
     shape: {
       tabId,
       script: requiredString(BROWSER_SCRIPT_MAX_CHARS).describe(

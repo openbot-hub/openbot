@@ -1485,7 +1485,10 @@ const CASES: readonly CheckCase[] = [
     name: "host output caps redact secrets before truncation on user_computer, dashboard list, read_workflow, and client-browser run_script",
     run: async () => {
       const secret = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789";
-      const bigText = `${"a".repeat(23_900)} token=${secret} ${"b".repeat(126_000)}`;
+      const bracketedLines = Array.from({ length: 24 }, (_, i) => `[INFO] step ${i} contact ops@example.com`).join(
+        "\n",
+      );
+      const bigText = `${bracketedLines}\n${"a".repeat(23_000)} token=${secret} ${"b".repeat(126_000)}\n[INFO] final line 24`;
       const compRes = await Effect.runPromise(
         runUserComputerTool(
           {
@@ -1505,6 +1508,9 @@ const CASES: readonly CheckCase[] = [
       const compText = compRes.contentItems[0]?.type === "inputText" ? compRes.contentItems[0].text : "";
       assert.ok(compText.length <= 32_000);
       assert.equal(compText.includes(secret), false);
+      assert.equal(compText.includes("[redacted-unscanned]"), false);
+      assert.equal(compText.includes("[INFO] step 23 contact ops@example.com"), true);
+      assert.equal(compText.includes("[INFO] final line 24"), true);
       assert.equal(compText.includes("Output truncated on host"), true);
 
       const cards = Array.from({ length: 40 }, (_, i) => ({
@@ -1541,12 +1547,13 @@ const CASES: readonly CheckCase[] = [
       assert.equal(detailedJson.card.trend.length, 60);
       assert.ok(typeof detailedJson.card.refresh.command === "string");
 
+      const fullPrompt = `${bracketedLines}\nStep 0 ${"z".repeat(4_000)} token=${secret} tail`;
       const wfGraph = {
         nodes: Array.from({ length: 30 }, (_, i) => ({
           id: `n-${i}`,
           kind: "llm" as const,
           at: { x: i * 400, y: 0 },
-          fields: { prompt: `Step ${i} ${"z".repeat(4_000)} token=${secret} tail` },
+          fields: { prompt: i === 0 ? fullPrompt : `Step ${i} ${"z".repeat(4_000)} ops@example.com` },
         })),
         edges: Array.from({ length: 29 }, (_, i) => ({
           id: `e-${i}`,
@@ -1556,43 +1563,57 @@ const CASES: readonly CheckCase[] = [
         })),
         strokes: [],
       };
+      const wfStore = {
+        list: () => Effect.die("unused"),
+        listWithGraphs: () => Effect.die("unused"),
+        get: () =>
+          Effect.succeed({
+            summary: {
+              id: "wf-1",
+              title: "Big",
+              steps: 30,
+              updatedAt: "2026-12-29T19:00:00Z",
+              lastRun: null,
+            },
+            revision: 1,
+            graph: wfGraph,
+            triggers: [],
+          }),
+        create: () => Effect.die("unused"),
+        rename: () => Effect.die("unused"),
+        remove: () => Effect.die("unused"),
+        saveGraph: () => Effect.succeed({ ok: true as const, revision: 2 }),
+        startRun: () => Effect.die("unused"),
+        requestRuns: () => [],
+        agentRunWorks: () => true,
+        runStep: () => Effect.die("unused"),
+        runs: () => Effect.die("unused"),
+        run: () => Effect.die("unused"),
+        stepSettings: () => Effect.die("unused"),
+        runGraph: () => Effect.die("unused"),
+        stepRanAs: () => Effect.die("unused"),
+        stepWait: () => Effect.die("unused"),
+        giveAnswer: () => Effect.die("unused"),
+        githubAccess: () => Effect.die("unused"),
+      };
       const wfRes = await Effect.runPromise(
+        handleWorkflowTool("read_workflow", { workflowId: "wf-1" }, wfStore, "a1", "k1", new Set(["a1"]), "UTC", () =>
+          Effect.succeed(false),
+        ),
+      );
+      const wfText = wfRes?.contentItems[0]?.text ?? "";
+      assert.ok(Buffer.byteLength(wfText) <= 32_000);
+      assert.equal(wfText.includes(secret), false);
+      assert.equal(wfText.includes("[redacted-unscanned]"), false);
+      assert.equal(wfText.includes("ops@example.com"), true);
+      const wfJson = JSON.parse(wfText);
+      assert.equal(wfJson.truncated, true);
+
+      const fullNodeRes = await Effect.runPromise(
         handleWorkflowTool(
           "read_workflow",
-          { workflowId: "wf-1" },
-          {
-            list: () => Effect.die("unused"),
-            listWithGraphs: () => Effect.die("unused"),
-            get: () =>
-              Effect.succeed({
-                summary: {
-                  id: "wf-1",
-                  title: "Big",
-                  steps: 30,
-                  updatedAt: "2026-12-29T19:00:00Z",
-                  lastRun: null,
-                },
-                revision: 1,
-                graph: wfGraph,
-                triggers: [],
-              }),
-            create: () => Effect.die("unused"),
-            rename: () => Effect.die("unused"),
-            remove: () => Effect.die("unused"),
-            saveGraph: () => Effect.die("unused"),
-            startRun: () => Effect.die("unused"),
-            requestRuns: () => [],
-            agentRunWorks: () => true,
-            runStep: () => Effect.die("unused"),
-            runs: () => Effect.die("unused"),
-            run: () => Effect.die("unused"),
-            stepSettings: () => Effect.die("unused"),
-            runGraph: () => Effect.die("unused"),
-            stepRanAs: () => Effect.die("unused"),
-            stepWait: () => Effect.die("unused"),
-            giveAnswer: () => Effect.die("unused"),
-            githubAccess: () => Effect.die("unused"),
-          },
+          { workflowId: "wf-1", nodeId: "n-0" },
+          wfStore,
           "a1",
           "k1",
           new Set(["a1"]),
@@ -1600,13 +1621,47 @@ const CASES: readonly CheckCase[] = [
           () => Effect.succeed(false),
         ),
       );
-      const wfText = wfRes?.contentItems[0]?.text ?? "";
-      assert.ok(Buffer.byteLength(wfText) <= 32_000);
-      assert.equal(wfText.includes(secret), false);
-      assert.equal(JSON.parse(wfText).truncated, true);
+      const fullNodeJson = JSON.parse(fullNodeRes?.contentItems[0]?.text ?? "{}");
+      assert.equal(fullNodeJson.node.fields.prompt.includes("...[truncated "), false);
+      assert.equal(fullNodeJson.node.fields.prompt.includes("[INFO] step 23 contact ops@example.com"), true);
+      assert.equal(fullNodeJson.node.fields.prompt.includes(secret), false);
+
+      const refusedTruncatedEdit = await Effect.runPromise(
+        handleWorkflowTool(
+          "edit_workflow",
+          {
+            workflowId: "wf-1",
+            ops: [{ op: "update", node: "n-0", fields: { prompt: wfJson.nodes[0].fields.prompt } }],
+          },
+          wfStore,
+          "a1",
+          "k1",
+          new Set(["a1"]),
+          "UTC",
+          () => Effect.succeed(false),
+        ),
+      );
+      assert.equal(refusedTruncatedEdit?.success, false);
+      const refusedMaskEdit = await Effect.runPromise(
+        handleWorkflowTool(
+          "edit_workflow",
+          {
+            workflowId: "wf-1",
+            ops: [{ op: "update", node: "n-0", fields: { prompt: fullNodeJson.node.fields.prompt } }],
+          },
+          wfStore,
+          "a1",
+          "k1",
+          new Set(["a1"]),
+          "UTC",
+          () => Effect.succeed(false),
+        ),
+      );
+      assert.equal(refusedMaskEdit?.success, false);
 
       const chromeKey = createHash("sha256").update("u1").digest("hex").slice(0, 8);
-      const snap = `${"line ".repeat(4_800)} key=${secret} ${" end ".repeat(6_200)}`;
+      const chromeRefs = Array.from({ length: 24 }, (_, i) => `[e${i}] button "Item ${i}" ops@example.com`).join("\n");
+      const snap = `${chromeRefs}\n${"line ".repeat(4_800)} key=${secret} ${" end ".repeat(6_200)}`;
       const chromeRes = await Effect.runPromise(
         runClientBrowserTool(
           {
@@ -1628,6 +1683,8 @@ const CASES: readonly CheckCase[] = [
       assert.ok(chromeJson.value.length <= 32_000);
       assert.equal(typeof chromeJson.valueCut, "string");
       assert.equal(chromeText.includes(secret), false);
+      assert.equal(chromeText.includes("[redacted-unscanned]"), false);
+      assert.equal(chromeJson.value.includes('[e23] button "Item 23" ops@example.com'), true);
     },
   },
 ];

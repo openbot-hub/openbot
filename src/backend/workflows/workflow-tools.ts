@@ -40,7 +40,7 @@ import {
 } from "@openbot/contracts/ipc";
 
 import { isOneOf } from "@openbot/contracts/runtime-values";
-import { redactText } from "@openbot/logging";
+import { redactSecretsKeepingUnscanned } from "@openbot/logging";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
 import { Effect } from "effect";
 import { z } from "zod";
@@ -119,7 +119,14 @@ const opSchema = z
 export type WorkflowOp = z.infer<typeof opSchema>;
 
 const listSchema = z.object({}).strict();
-const readSchema = z.object({ workflowId: identifier, layout: z.boolean().optional() }).strict();
+const readSchema = z
+  .object({
+    workflowId: identifier,
+    layout: z.boolean().optional(),
+    nodeId: identifier.optional(),
+    field: z.string().min(1).max(64).optional(),
+  })
+  .strict();
 const editSchema = z
   .object({
     workflowId: identifier.optional(),
@@ -150,7 +157,7 @@ export const WORKFLOW_TOOL_DEFINITIONS = [
   {
     name: "read_workflow",
     description:
-      "Read a workflow: nodes with run fields (e.g. github repositories), edges, manual/schedule/webhook triggers. layout adds positions, sizes.",
+      "Read a workflow: nodes with run fields (e.g. github repositories), edges, manual/schedule/webhook triggers. layout adds positions, sizes; nodeId (and optional field) reads full fields.",
     shape: readSchema.shape,
   },
   {
@@ -272,6 +279,8 @@ const CANVAS_FIELDS: Partial<Record<WorkflowNodeKind, readonly string[]>> = {
 const OUTPUT_CHARS = 600;
 const READ_WORKFLOW_MAX_BYTES = 32_000;
 const READ_WORKFLOW_MIN_FIELD_CHARS = 160;
+const READ_REDACTION_MASK = "[redacted]";
+const READ_TRUNCATION_NOTICE = /\.\.\.\[truncated \d+ chars\]\.\.\./u;
 
 class WorkflowEditRefused extends Error {}
 
@@ -279,17 +288,44 @@ function refuse(message: string): never {
   throw new WorkflowEditRefused(message);
 }
 
+function savesReadArtifact(saved: unknown, next: unknown): boolean {
+  if (typeof next !== "string") return false;
+  const prior = typeof saved === "string" ? saved : "";
+  if (READ_TRUNCATION_NOTICE.test(next) && !READ_TRUNCATION_NOTICE.test(prior)) return true;
+  if (!next.includes(READ_REDACTION_MASK) || !prior) return false;
+  const shown = redactSecretsKeepingUnscanned(prior);
+  if (shown === prior) return false;
+  const savedWords = prior.split(/\s+/u);
+  const shownWords = shown.split(/\s+/u);
+  const nextWords = next.split(/\s+/u);
+  const countOf = (list: readonly string[], word: string) => list.filter((item) => item === word).length;
+  return savedWords.some((word) => {
+    const count = countOf(savedWords, word);
+    return countOf(shownWords, word) < count && countOf(nextWords, word) < count;
+  });
+}
+
+function checkEditedFields(existing: WorkflowNode["fields"], patch: WorkflowOp["fields"], op: number): void {
+  for (const [key, value] of Object.entries(patch ?? {})) {
+    if (savesReadArtifact(existing[key], value)) {
+      refuse(
+        `Op ${op}: ${key} contains a read mask or truncation notice that would overwrite existing text. Call read_workflow with nodeId and field to read the full value first, and leave unchanged secrets untouched.`,
+      );
+    }
+  }
+}
+
 function readFields(node: WorkflowNode) {
   const name = stepNameOf(node);
   const fields = name ? { ...runtimeFields(node), [WORKFLOW_STEP_NAME_FIELD]: name } : runtimeFields(node);
   const redacted: WorkflowNode["fields"] = {};
   for (const [key, value] of Object.entries(fields)) {
-    redacted[key] = typeof value === "string" ? redactText(value) : value;
+    redacted[key] = typeof value === "string" ? redactSecretsKeepingUnscanned(value) : value;
   }
   if (node.kind !== "trigger" || node.fields.trigger !== "github") return redacted;
   const repositories = githubTriggerRepositories(node).join("\n");
   delete redacted.repositories;
-  return repositories ? { ...redacted, repositories: redactText(repositories) } : redacted;
+  return repositories ? { ...redacted, repositories: redactSecretsKeepingUnscanned(repositories) } : redacted;
 }
 
 function compactGraph(graph: WorkflowGraph, layout: boolean) {
@@ -343,7 +379,7 @@ function boundedReadWorkflowPayload(
         edges: graph.edges,
         truncated: true,
         truncatedFields,
-        note: "Long workflow field values were truncated to fit the size limit.",
+        note: "Long workflow field values were truncated to fit the size limit. Call read_workflow with nodeId (and field if needed) to read full text before editing.",
       },
       nodes,
       truncatedFields,
@@ -709,6 +745,7 @@ function applyWorkflowOps(
       }
       case "update": {
         const node = resolve(op.node, n);
+        checkEditedFields(node.fields, op.fields, n);
         checkAgentStepModel(node.kind, op.fields, n);
         badFieldNames ??= fieldNameProblem(node.kind, op.fields, n);
         const fields = withRepositoryList(node.kind, mergeFields(node.fields, op.fields), op.fields, n);
@@ -1197,10 +1234,45 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
     if (tool === "read_workflow") {
       const input = yield* toolStep(() => readSchema.parse(args));
       const detail = yield* seen(input.workflowId);
+      if (input.nodeId !== undefined) {
+        const node = detail.graph.nodes.find((candidate) => candidate.id === input.nodeId);
+        if (!node) return openBotToolFailure(`No node ${input.nodeId} in this workflow.`);
+        const fields = readFields(node);
+        if (input.field !== undefined) {
+          return openBotToolResult({
+            workflowId: detail.summary.id,
+            revision: detail.revision,
+            nodeId: node.id,
+            field: input.field,
+            value: Object.hasOwn(fields, input.field) ? fields[input.field] : null,
+          });
+        }
+        const entry = {
+          id: node.id,
+          kind: node.kind,
+          fields,
+          ...(node.schedule ? { schedule: node.schedule } : {}),
+          ...(node.locked ? { locked: true } : {}),
+          ...(input.layout === true ? { at: node.at, size: cardSize(node) } : {}),
+        };
+        const single = { workflowId: detail.summary.id, revision: detail.revision, node: entry };
+        if (Buffer.byteLength(JSON.stringify(single)) <= READ_WORKFLOW_MAX_BYTES) return openBotToolResult(single);
+        const boundedFields: WorkflowNode["fields"] = {};
+        for (const [key, value] of Object.entries(fields)) {
+          boundedFields[key] = typeof value === "string" ? capHeadTailText(value, 2_000) : value;
+        }
+        return openBotToolResult({
+          workflowId: detail.summary.id,
+          revision: detail.revision,
+          node: { ...entry, fields: boundedFields },
+          truncated: true,
+          note: "This node has multiple large fields. Call read_workflow with nodeId and field to read one field in full.",
+        });
+      }
       return openBotToolResult(
         boundedReadWorkflowPayload(
           {
-            title: redactText(detail.summary.title),
+            title: redactSecretsKeepingUnscanned(detail.summary.title),
             revision: detail.revision,
             ...(detail.summary.paused ? { paused: true as const } : {}),
             triggers: detail.triggers.map((trigger) => ({
