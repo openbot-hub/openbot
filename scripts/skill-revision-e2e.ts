@@ -552,6 +552,7 @@ async function main(): Promise<void> {
       });
       for (const root of ROOTS) await writeSkill(readerWorkspace, `${root}/notes`, V1);
       await writeSkill(readerWorkspace, ".openbot/skills-disabled/drafts", V1);
+      await writeSkill(readerWorkspace, ".claude/skills/damaged", V2);
       await writeFile(
         join(readerWorkspace, ".openbot/skills-lock.json"),
         JSON.stringify({
@@ -559,6 +560,7 @@ async function main(): Promise<void> {
           skills: {
             "openbot-curated-skill-notes": entry("notes", true),
             "openbot-curated-skill-drafts": entry("drafts", false),
+            "openbot-curated-skill-damaged": { ...entry("damaged", true), version: "1" },
           },
         }),
       );
@@ -585,6 +587,34 @@ async function main(): Promise<void> {
         enabled: false,
         state: "installed",
         installedVersion: 1,
+      });
+
+      const otherRevision = await read({ skillId: "openbot-curated-skill-notes", revision: 2 });
+      assert.ok(Exit.isFailure(otherRevision));
+      assert.ok(String(otherRevision.cause).includes("Skill not found."));
+
+      await rm(join(readerWorkspace, ".agents/skills/notes/SKILL.md"));
+      const repair = await read({ skillId: "openbot-curated-skill-notes" });
+      assert.ok(Exit.isSuccess(repair));
+      assert.deepEqual(repair.value, {
+        id: "openbot-curated-skill-notes",
+        name: "notes",
+        origin: "marketplace",
+        enabled: true,
+        state: "needs-repair",
+        installedVersion: 1,
+      });
+
+      const damaged = await read({ skillId: "openbot-curated-skill-damaged" });
+      assert.ok(Exit.isSuccess(damaged));
+      assert.deepEqual(damaged.value, {
+        id: "openbot-curated-skill-damaged",
+        name: "damaged",
+        origin: "marketplace",
+        enabled: true,
+        state: "modified",
+        installedVersion: 0,
+        problem: sourceText("error.skill.recordDamaged"),
       });
 
       const missing = await read({ skillId: "openbot-curated-skill-missing" });
