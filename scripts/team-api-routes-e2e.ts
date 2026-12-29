@@ -4279,7 +4279,7 @@ const geminiTurns = new Map<string, string>();
 const geminiEarlierTurns = new Map<string, string[]>();
 const geminiTurnAnswers = new Map<string, string>();
 const geminiInFinishCheck = new Set<string>();
-let geminiApprovalWaits = false;
+let geminiWaitingApprovals: string[] = [];
 const geminiListeners = new Set<(event: GeminiLiveEvent, memberId: string | null) => void>();
 const geminiVoice = new GeminiLiveVoice({
   agent: (agentId) => {
@@ -4308,7 +4308,7 @@ const geminiVoice = new GeminiLiveVoice({
   earlierTurns: (deliveryId) => geminiEarlierTurns.get(deliveryId) ?? [],
   answer: (_agentId, turnId) => geminiTurnAnswers.get(turnId) ?? null,
   turn: (deliveryId) => geminiTurns.get(deliveryId) ?? null,
-  approvalWaits: () => geminiApprovalWaits,
+  waitingApprovals: () => geminiWaitingApprovals,
   emit: (event, memberId) => {
     for (const listener of geminiListeners) listener(event, memberId);
   },
@@ -26473,11 +26473,12 @@ try {
           geminiTurns.set(deliveryId, `${voice.sessionId}-approval`);
           return deliveryId;
         };
-        const opened = (turnId: string) =>
+        const opened = (turnId: string, requestId: string) => {
+          geminiWaitingApprovals.push(requestId);
           geminiVoice.observe({
             type: "approval",
             approval: {
-              requestId: `approval-${turnId}`,
+              requestId,
               agentId: "agent-ada",
               threadId: "thread-ada",
               turnId,
@@ -26489,13 +26490,17 @@ try {
               permissions: null,
             },
           });
+        };
         const deleting = await ask("approval-1", "Delete the old agent");
-        geminiApprovalWaits = true;
-        opened("another-turn");
-        opened(`${voice.sessionId}-approval`);
+        const turn = `${voice.sessionId}-approval`;
+        opened("another-turn", "other-card");
+        opened(turn, "first-card");
+        opened(turn, "same-group-card");
+        geminiWaitingApprovals = [];
+        opened(turn, "later-card");
         const status = await ask("approval-2", "How is it going?");
         await ask("approval-3", "How is it going?");
-        geminiApprovalWaits = false;
+        geminiWaitingApprovals = [];
         for (const deliveryId of [deleting, status])
           geminiReplies.set(deliveryId, { success: true, text: "The agent is deleted.", turnId: "approval" });
         voice.settle();
@@ -26505,8 +26510,9 @@ try {
       };
       const noticed = await approvalNotices([...capabilities, GEMINI_LIVE_VOICE_EARLY_ANSWERS_CAPABILITY]);
       check(
-        "while an approval card waits, each spoken request gets a notice in its open call, and later the answer",
+        "while an approval card waits, each spoken request gets one notice in its open call, a card after an answered card gets its own, and the answer comes later",
         isDeepStrictEqual(noticed, [
+          ["approval-1", LIVE_VOICE_APPROVAL_NOTICE, true],
           ["approval-1", LIVE_VOICE_APPROVAL_NOTICE, true],
           ["approval-2", LIVE_VOICE_APPROVAL_NOTICE, true],
           ["approval-2", GEMINI_LIVE_ANSWERED_MARK, null],

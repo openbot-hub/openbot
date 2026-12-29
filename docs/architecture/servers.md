@@ -668,7 +668,8 @@ Answers and question cards are never replaced.
 
 When an approval card opens in the turn of a spoken request, the voice says that the agent waits for an
 approval and that the card is in the chat. It says this again after each new request while a card of that
-chat waits, because the agent cannot answer before the card is answered (#44526). Just before it speaks,
+chat waits, because the agent cannot answer before the card is answered (#44526). A second card that opens
+while an announced card still waits gets no notice of its own. Just before it speaks,
 the host checks that the card still waits. The voice does not read the text of the card, and it does not
 say at the same time that the request is in the queue. The user answers the card in the app, not by voice.
 

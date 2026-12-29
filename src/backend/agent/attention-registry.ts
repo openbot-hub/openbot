@@ -1490,10 +1490,10 @@ export class AttentionRegistry {
     return kinds;
   }
 
-  approvalWaitsInThread(agentId: string, publicThreadId: string): boolean {
-    return [...this.#approvals.values()].some(
-      ({ approval }) => approval.agentId === agentId && approval.threadId === publicThreadId,
-    );
+  waitingApprovalsInThread(agentId: string, publicThreadId: string): RequestId[] {
+    return [...this.#approvals.values()]
+      .filter(({ approval }) => approval.agentId === agentId && approval.threadId === publicThreadId)
+      .map(({ id }) => id);
   }
 
   waitsForPersonInTurn(agentId: string, turnId: string): boolean {

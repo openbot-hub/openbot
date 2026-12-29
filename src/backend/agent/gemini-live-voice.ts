@@ -101,7 +101,7 @@ export interface GeminiLiveVoiceHooks {
   earlierTurns(deliveryId: string): readonly string[];
   answer(agentId: string, turnId: string): string | null;
   turn(deliveryId: string): string | null;
-  approvalWaits(agentId: string, taskId: string | null): boolean;
+  waitingApprovals(agentId: string, taskId: string | null): readonly (string | number)[];
   emit(event: GeminiLiveEvent, memberId: string | null): void;
   redact(text: string): string;
   fetch?: GeminiLiveFetch;
@@ -124,6 +124,7 @@ interface PendingAsk {
   deliveryId: string | null;
   readonly words: string;
   readonly said: Set<string>;
+  approvalNotice?: { readonly callId: string; readonly cards: readonly (string | number)[] };
 }
 
 interface RequestAnswer {
@@ -358,8 +359,11 @@ export class GeminiLiveVoice {
   #tellWaitingApproval(ask: PendingAsk): void {
     const { session, callId } = ask;
     if (!session.earlyAnswers || !this.#asks.has(ask)) return;
-    if (this.#hooks.approvalWaits(session.agentId, session.taskId))
-      this.#sendResult(session, callId, true, LIVE_VOICE_APPROVAL_NOTICE, true);
+    const waiting = this.#hooks.waitingApprovals(session.agentId, session.taskId);
+    const told = ask.approvalNotice;
+    if (waiting.length === 0 || (told?.callId === callId && told.cards.some((card) => waiting.includes(card)))) return;
+    ask.approvalNotice = { callId, cards: waiting };
+    this.#sendResult(session, callId, true, LIVE_VOICE_APPROVAL_NOTICE, true);
   }
 
   #answer(session: GeminiSession, callId: string, reply: LiveVoiceReply, more = false): void {

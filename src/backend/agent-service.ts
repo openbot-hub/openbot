@@ -3425,7 +3425,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       reply: (agentId, deliveryId) => this.#liveVoiceReply(agentId, deliveryId),
       turn: (deliveryId) => this.#mailbox.getDelivery(deliveryId)?.delivery.turnId ?? null,
       questions: (agentId, turnId, requestId) => this.#attention.speakableQuestions(agentId, turnId, requestId),
-      approvalWaits: (agentId, taskId) => this.#approvalWaitsInCall(agentId, taskId),
+      waitingApprovals: (agentId, taskId) => this.#waitingApprovalsInCall(agentId, taskId),
       queued: (deliveryId) => this.#mailbox.getDelivery(deliveryId)?.delivery.status === "queued",
       queueNoticeDelay: Effect.sleep(2_000),
       busy: (agentId, taskId) => this.#drain.busyWithOtherWork(agentId, taskId),
@@ -3458,7 +3458,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       earlierTurns: (deliveryId) => this.#mailbox.earlierTurnIds(deliveryId),
       answer: (agentId, turnId) => this.#turnAnswer(agentId, turnId),
       turn: (deliveryId) => this.#mailbox.getDelivery(deliveryId)?.delivery.turnId ?? null,
-      approvalWaits: (agentId, taskId) => this.#approvalWaitsInCall(agentId, taskId),
+      waitingApprovals: (agentId, taskId) => this.#waitingApprovalsInCall(agentId, taskId),
       emit: (event, memberId) => this.emit("geminiLive", event, memberId),
       redact: (text) => this.#mcp.redact(text),
       ...(options.geminiLiveFetch ? { fetch: options.geminiLiveFetch } : {}),
@@ -10959,9 +10959,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return (taskId === null ? this.#store.get(agentId)?.threadId : this.#tasks.threadId(taskId)) ?? null;
   }
 
-  #approvalWaitsInCall(agentId: string, taskId: string | null): boolean {
+  #waitingApprovalsInCall(agentId: string, taskId: string | null): (string | number)[] {
     const threadId = this.#calledThreadId(agentId, taskId);
-    return threadId !== null && this.#attention.approvalWaitsInThread(agentId, threadId);
+    return threadId === null ? [] : this.#attention.waitingApprovalsInThread(agentId, threadId);
   }
 
   #liveVoiceReply(agentId: string, deliveryId: string): LiveVoiceReply | null {

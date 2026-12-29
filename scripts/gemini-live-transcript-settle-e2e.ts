@@ -94,7 +94,7 @@ function geminiVoice(refuseTurnEnd: boolean, hooks: Partial<GeminiLiveVoiceHooks
     earlierTurns: () => [],
     answer: () => null,
     turn: () => null,
-    approvalWaits: () => false,
+    waitingApprovals: () => [],
     emit: () => undefined,
     redact: (text) => text,
     fetch: async (_input, init) => {

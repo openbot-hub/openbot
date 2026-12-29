@@ -214,7 +214,7 @@ export interface LiveVoiceHooks {
   reply(agentId: string, deliveryId: string): LiveVoiceReply | null;
   turn(deliveryId: string): string | null;
   questions(agentId: string, turnId: string, requestId: string | number): readonly AgentPromptQuestion[] | null;
-  approvalWaits(agentId: string, taskId: string | null): boolean;
+  waitingApprovals(agentId: string, taskId: string | null): readonly (string | number)[];
   queued(deliveryId: string): boolean;
   readonly queueNoticeDelay: Effect.Effect<void>;
   busy(agentId: string, taskId: string | null): boolean;
@@ -322,6 +322,7 @@ interface LiveSession {
   readonly readUpdates: Set<string>;
   readonly askedCards: Set<string>;
   approvalNotice: Fiber.Fiber<void> | null;
+  announcedApprovals: readonly (string | number)[];
 }
 
 interface SentAsk {
@@ -407,6 +408,7 @@ export class LiveVoice {
       readUpdates: new Set(),
       askedCards: new Set(),
       approvalNotice: null,
+      announcedApprovals: [],
     };
     this.#sessions.set(session.id, session);
     relay.client.on("notification", session.onNotification);
@@ -503,9 +505,11 @@ export class LiveVoice {
     if (event.type === "prompt") this.#sayCard(event.agentId, event.turnId, event.requestId);
     if (event.type === "approval") {
       const { agentId, turnId } = event.approval;
-      for (const session of this.#sessions.values())
-        if (session.agentId === agentId && this.#turnUpdates(session, turnId).length > 0)
-          this.#sayWaitingApproval(session);
+      for (const session of this.#sessions.values()) {
+        if (session.agentId !== agentId || this.#turnUpdates(session, turnId).length === 0) continue;
+        const waiting = this.#hooks.waitingApprovals(agentId, session.taskId);
+        if (!session.announcedApprovals.some((card) => waiting.includes(card))) this.#sayWaitingApproval(session);
+      }
     }
     if (event.type === "queue-changed" || event.type === "turn-completed") {
       const agentId = event.type === "queue-changed" ? event.snapshot.agentId : event.agentId;
@@ -709,7 +713,7 @@ export class LiveVoice {
   }
 
   #holdsQueue({ agentId, taskId }: LiveSession): boolean {
-    return this.#hooks.busy(agentId, taskId) && !this.#hooks.approvalWaits(agentId, taskId);
+    return this.#hooks.busy(agentId, taskId) && this.#hooks.waitingApprovals(agentId, taskId).length === 0;
   }
 
   #updateQueueNotice(session: LiveSession): void {
@@ -823,17 +827,17 @@ export class LiveVoice {
   }
 
   #sayWaitingApproval(session: LiveSession): void {
-    const waits = () => this.#hooks.approvalWaits(session.agentId, session.taskId);
-    if (session.approvalNotice || !waits()) return;
+    const waiting = () => this.#hooks.waitingApprovals(session.agentId, session.taskId);
+    if (session.approvalNotice || waiting().length === 0) return;
     const fiber = this.#say(
       session,
       untilVoiceEnds(session).pipe(
-        Effect.map(
-          (): SpokenLine =>
-            waits()
-              ? { label: "OpenBot note", text: LIVE_VOICE_APPROVAL_NOTICE, requestStillRuns: true }
-              : { text: "" },
-        ),
+        Effect.map((): SpokenLine => {
+          session.announcedApprovals = waiting();
+          return session.announcedApprovals.length > 0
+            ? { label: "OpenBot note", text: LIVE_VOICE_APPROVAL_NOTICE, requestStillRuns: true }
+            : { text: "" };
+        }),
       ),
     );
     session.approvalNotice = fiber;
