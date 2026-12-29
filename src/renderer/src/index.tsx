@@ -1,7 +1,6 @@
 import { Toaster } from "@openbot/ui";
 import { installPointerFocusGuard } from "@openbot/ui/pointer-focus";
 import { render } from "@solidjs/web";
-import "katex/contrib/copy-tex";
 import "./selection-copy";
 import { App } from "./App";
 import { startActionSounds } from "./action-sounds";
@@ -15,7 +14,7 @@ import { I18nProvider } from "./i18n-context";
 import { syncWindowButtonsScale } from "./interface-size";
 import { syncLogoColor } from "./logo-color";
 import { startRendererTiming } from "./renderer-timing";
-import "./styles.css";
+import "./styles/desktop.css";
 
 const root = document.getElementById("root");
 
