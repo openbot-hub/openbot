@@ -1,7 +1,7 @@
 import { needsMicrosoftSignIn } from "@openbot/contracts/ipc";
 import { Button, CircleAlert, Dialog, IconButton, Lock, X } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
-import { createSignal, For, onCleanup, Show } from "solid-js";
+import { createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import { McpSignInRelayControls } from "../settings/McpSignInPage";
 import type { EmailModel, EmailSignInRelay } from "./email-model";
 import type { EmailViewState } from "./email-state";
@@ -21,18 +21,25 @@ export function EmailMicrosoftSignIn(props: { model: EmailModel; address: string
     setSigningIn(false);
     setRelay(null);
   };
+  const connected = () =>
+    props.model.data.overview?.accounts.some(
+      (account) => account.address.toLowerCase() === props.address.toLowerCase() && !needsMicrosoftSignIn(account),
+    ) === true;
   onCleanup(() => {
     run += 1;
-    stop?.();
+    if (!untrack(connected)) stop?.();
   });
 
   const signIn = async () => {
     const current = ++run;
+    let reachable = false;
     setError("");
     setSigningIn(true);
     const failure = await props.model.signIn(props.address, (next) => {
+      const first = !reachable;
+      reachable = true;
       if (current !== run) {
-        next.cancel();
+        if (first) next.cancel();
         return;
       }
       stop = next.cancel;

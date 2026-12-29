@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Button, Spinner } from "heroui-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
@@ -15,10 +15,12 @@ import { useText } from "@/shared/lib/text";
 export function EmailMicrosoftSignIn({
   serverId,
   address,
+  onActive,
   onDone,
 }: {
   serverId: string;
   address: string;
+  onActive?: (active: boolean) => void;
   onDone?: () => void;
 }) {
   const { t, errorMessage } = useText();
@@ -32,8 +34,11 @@ export function EmailMicrosoftSignIn({
   const page = relay.state.phase === "signIn" ? relay.state : null;
   const waiting = relay.state.phase !== "idle";
 
+  useEffect(() => () => onActive?.(false), [onActive]);
+
   async function signIn() {
     if (waiting) return;
+    onActive?.(true);
     setFailure(null);
     setCallback("");
     try {
@@ -42,6 +47,7 @@ export function EmailMicrosoftSignIn({
       if (!relay.mounted.current) return;
       void haptics.notification("error");
       setFailure(errorMessage(cause, t("mobile.emailAccounts.signIn.failed")));
+      onActive?.(false);
       return;
     }
     if (!relay.mounted.current) return;

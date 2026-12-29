@@ -31,7 +31,6 @@ import type { Effect } from "effect";
 const POLL_MS = 1_000;
 
 interface RelayWait {
-  cancel: () => void;
   page: URL;
   view: McpSignInRelayPage;
   state: string | null;
@@ -53,6 +52,7 @@ export function webMcpRelay(
   hostedReturn: () => boolean = () => false,
 ): WebMcpRelay {
   const waits = new Map<string, RelayWait>();
+  const cancels = new Map<string, () => void>();
   let channel: BroadcastChannel | null = null;
   const receiveReturn = (event: MessageEvent) => {
     const returned = decodeWebMcpSignInReturn(event.data);
@@ -82,6 +82,8 @@ export function webMcpRelay(
   ): Promise<McpTestResult | H> {
     const { flowId } = await runTeamRequest(start);
     const status = () => runTeamRequest(signInRelayStatus(request, flowId));
+    const cancel = () => void runTeamRequest(cancelSignInRelay(request, flowId)).catch(() => undefined);
+    cancels.set(url, cancel);
     let own: RelayWait | null = null;
     const forget = () => {
       if (own !== null && waits.get(url) === own) waits.delete(url);
@@ -110,8 +112,7 @@ export function webMcpRelay(
       });
       const listening = mcpSignInReturnClient(page.searchParams.get("redirect_uri")) === "web";
       const view = { authorizeHost: page.host, url: relayPageUrl(page), listening, pasteable: true };
-      const cancel = () => void runTeamRequest(cancelSignInRelay(request, flowId)).catch(() => undefined);
-      own = { cancel, page, view, state: page.searchParams.get("state"), receive };
+      own = { page, view, state: page.searchParams.get("state"), receive };
       waits.set(url, own);
       listenForReturns();
       onPage(url, view);
@@ -135,6 +136,7 @@ export function webMcpRelay(
       throw error;
     } finally {
       forget();
+      if (cancels.get(url) === cancel) cancels.delete(url);
       if (!waits.has(url)) onPage(url, null);
     }
   }
@@ -173,7 +175,7 @@ export function webMcpRelay(
       wait.receive(query);
       return Promise.resolve();
     },
-    cancel: (url) => waits.get(url)?.cancel(),
+    cancel: (url) => cancels.get(url)?.(),
   };
 }
 

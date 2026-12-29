@@ -71,6 +71,7 @@ function ConnectForm({ serverId, blocked }: { serverId: string; blocked: string 
   const [serversOpen, setServersOpen] = useState(false);
   const [checking, setChecking] = useState(false);
   const [finished, setFinished] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const detectRun = useRef("");
   const pending = useRef(false);
@@ -96,7 +97,7 @@ function ConnectForm({ serverId, blocked }: { serverId: string; blocked: string 
   useDiscardGuard(!finished && (typed !== "" || password !== "" || checking), { busy: () => pending.current });
   useBackWhenFinished(finished);
 
-  if (blocked && !checking && !finished) return <EmailAccountsNote text={blocked} />;
+  if (blocked && !checking && !signingIn && !finished) return <EmailAccountsNote text={blocked} />;
 
   async function detect() {
     if (!host || !isEmailAddress(typed) || typed === detectedFor) return;
@@ -212,8 +213,14 @@ function ConnectForm({ serverId, blocked }: { serverId: string; blocked: string 
         <FormHint text={ready && !oauthOnly && found === null ? t("mobile.emailAccounts.connect.notFound") : null} />
         <FormError error={oauthOnly && !microsoft ? t("error.email.oauthOnly") : null} />
       </View>
-      {microsoft && !blocked ? (
-        <EmailMicrosoftSignIn key={typed} serverId={serverId} address={typed} onDone={() => setFinished(true)} />
+      {microsoft && (!blocked || signingIn) ? (
+        <EmailMicrosoftSignIn
+          key={typed}
+          serverId={serverId}
+          address={typed}
+          onActive={setSigningIn}
+          onDone={() => setFinished(true)}
+        />
       ) : null}
       {ready && !oauthOnly ? (
         <>

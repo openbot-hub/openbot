@@ -77,7 +77,7 @@ export function webEmailHost(options: WebEmailHostOptions): EmailHost {
         const { error } = await signInRelay.signInEmail(options.request(), key, address);
         if (error) throw new Error(error);
       } finally {
-        signInPages.delete(key);
+        if (signInPages.get(key) === show) signInPages.delete(key);
       }
     },
     async saveAttachment(input) {
