@@ -47,11 +47,14 @@ function computer(name: string, otherApp = true) {
   put(join(shared, "report.md"), "user file");
   put(join(shared, "Data", "agent-data.db"), "tables");
   put(join(shared, "Transfers", "t1", "old.png"), "old picture");
-  if (otherApp) {
+  if (linux) symlinkSync(root, root.replace(/OpenBot$/, "OPENBOT"));
+  const installOtherApp = () => {
     put(join(root, DEPLOYMENT), "{}");
     if (linux) linkSync(join(root, DEPLOYMENT), join(root, DEPLOYMENT.toUpperCase()));
-  }
+  };
+  if (otherApp) installOtherApp();
   return {
+    installOtherApp,
     root,
     shared,
     previous,
@@ -97,6 +100,21 @@ for (const end of ["succeed", "undo"] as const) {
       async () => {
         const pc = computer(`open-${end}`);
         pc.open();
+        pc.setAside();
+        await pc.linkIsBack();
+        pc[end]();
+        pc.close();
+        pc.assertKept();
+      },
+    ],
+    [
+      `the other app is installed while OpenBot runs, update: ${end}`,
+      async () => {
+        const pc = computer(`installed-${end}`, false);
+        pc.open();
+        assert.ok(entry(pc.shared)?.isDirectory());
+        pc.installOtherApp();
+        await pc.linkIsBack();
         pc.setAside();
         await pc.linkIsBack();
         pc[end]();
@@ -183,6 +201,21 @@ cases.push(
       pc.close();
       pc.assertKept();
       assert.equal(read(join(pc.shared, "Transfers", "t2", "new.png")), "new picture");
+    },
+  ],
+  [
+    "a relative link from Shared to a folder beside it still works",
+    () => {
+      const pc = computer("relative");
+      put(join(pc.root, "Agents", "a1", "out.txt"), "agent file");
+      if (process.platform !== "win32") symlinkSync("../Agents/a1/out.txt", join(pc.shared, "out.txt"));
+      const beside = join(pc.root, MOVED, "..", "Agents", "a1", "out.txt");
+      pc.open();
+      pc.close();
+      assert.equal(read(beside), "agent file");
+      if (process.platform !== "win32") assert.equal(read(join(pc.shared, "out.txt")), "agent file");
+      rmSync(join(pc.root, "Shared-data"), { recursive: true });
+      assert.equal(read(join(pc.root, "Agents", "a1", "out.txt")), "agent file");
     },
   ],
   [

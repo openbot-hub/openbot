@@ -44,7 +44,8 @@ export class SharedFolderGuard {
   start(): void {
     this.#attempt(() => this.#protect());
     this.#attempt(() => this.#mergeFound());
-    if (this.#watcher || !(isFolder(this.#moved) || this.#otherAppTakesShared())) return;
+    this.#attempt(() => this.#linkNeighbors());
+    if (this.#watcher || !(isFolder(this.#moved) || ignoresLetterCase(this.#root))) return;
     try {
       this.#watcher = watch(this.#root, () => this.#attempt(() => this.#protect()));
       this.#watcher.on("error", (error) => {
@@ -92,6 +93,7 @@ export class SharedFolderGuard {
     renameSync(source, this.#moved);
     this.#attempt(() => this.#mergeFound());
     this.#link();
+    this.#attempt(() => this.#linkNeighbors());
     logger.warn(`Another app in this folder deletes Shared when it updates. The shared files are in ${MOVED_SHARED}.`);
   }
 
@@ -123,6 +125,17 @@ export class SharedFolderGuard {
     for (const name of readdirSync(folder).filter((item) => item.startsWith(FOUND))) {
       mergeFolder(join(folder, name), this.#moved, join(this.#moved, RECOVERED, name.slice(FOUND.length)));
       logger.warn("Put the files of a second Shared folder into the first one.");
+    }
+  }
+
+  #linkNeighbors(): void {
+    if (!isFolder(this.#moved)) return;
+    for (const item of readdirSync(this.#root, { withFileTypes: true })) {
+      if (!item.isDirectory() || item.name.startsWith(".") || item.name === MOVED_FOLDER) continue;
+      const link = join(dirname(this.#moved), item.name);
+      if (existsSync(link)) continue;
+      if (entry(link)) unlinkSync(link);
+      symlinkSync(join(this.#root, item.name), link, "junction");
     }
   }
 

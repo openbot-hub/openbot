@@ -325,12 +325,13 @@ A different app that is also named OpenBot (CopilotKit/OpenBot) keeps its files 
 folder. Its update deletes a folder named `shared`. macOS and Windows usually ignore upper and lower
 case, so this is also your `Shared` folder.
 
-When OpenBot finds the record file of that app (`.openbot-deployment`) at a start, it moves your files to
-`OpenBot/Shared-data/OpenBot/Shared` and puts a link with the name `Shared` in the old place. Do not
-delete `Shared-data`: it holds your files, not a copy. Agents and chats continue to use
+When OpenBot finds the record file of that app (`.openbot-deployment`), at a start or while it runs, it
+moves your files to `OpenBot/Shared-data/OpenBot/Shared` and puts a link with the name `Shared` in the old
+place. Do not delete `Shared-data`: it holds your files, not a copy. Agents and chats continue to use
 `OpenBot/Shared`. When the update takes the link, OpenBot puts it back.
 
-- If you install the other app while OpenBot runs, start OpenBot again before you update the other app.
+- `Shared-data/OpenBot` also has links to the folders beside `Shared`, such as `Agents`. They keep relative
+  paths from your shared files correct.
 - When two Shared folders have a file with the same name, the newer folder's file is in
   `Shared/Recovered files`.
 - Files that an update deleted before this do not come back. Restore them from a backup.
