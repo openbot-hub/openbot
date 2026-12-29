@@ -34,7 +34,8 @@ prebuilt AAR of an Expo module and ignores a patch to its Kotlin source, so
 A patch to the native code of another Expo module needs the same entry. iOS also links precompiled
 Expo modules by default, so a patch to Expo Swift code needs `expo.autolinking.ios.buildFromSource`.
 
-These patches and config plugins stop crashes and "not responding" reports of Android 1.4.19:
+These patches and config plugins stop crashes and "not responding" reports of Android 1.4.19. They make
+a new runtime version, so they need a store build and cannot go to 1.4.19 as an update:
 
 - `patches/expo-image@58.0.19.patch` limits each picture to the largest bitmap that Android can draw,
   also with `allowDownscaling={false}` and for placeholders.

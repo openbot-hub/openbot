@@ -236,12 +236,19 @@ diff --git a/android/src/main/java/com/swmansion/rnscreens/ScreensModule.kt b/an
 index b07ef1e1817fedca67b732154e612e3c97c524f0..116c85651938e38b89a7b497199bb71ddc75dfee 100644
 --- a/android/src/main/java/com/swmansion/rnscreens/ScreensModule.kt
 +++ b/android/src/main/java/com/swmansion/rnscreens/ScreensModule.kt
-@@ -144,7 +144,7 @@ class ScreensModule(
+@@ -144,7 +144,14 @@ class ScreensModule(
      // LifecycleEventListener
  
      override fun onHostResume() {
 -        setupFabric()
-+        reactContext.runOnJSQueueThread { setupFabric() }
++        val uiManager = UIManagerHelper.getUIManager(reactContext, UIManagerType.FABRIC) ?: return
++        proxy?.apply {
++            uiManager.removeUIManagerEventListener(this)
++            uiManager.addUIManagerEventListener(this)
++        }
++        reactContext.runOnJSQueueThread {
++            proxy?.nativeAddMutationsListener(uiManager as FabricUIManager)
++        }
      }
  
      override fun onHostPause() = Unit

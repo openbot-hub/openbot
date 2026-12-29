@@ -1,6 +1,7 @@
 import { isAndroid } from "@/shared/lib/platform";
 import { PREVIEW_PART_CHARACTERS } from "./attachment-file-preview";
 
+const HIGH_SURROGATE = /[\uD800-\uDBFF]/u;
 const ANDROID_TEXT_PART_CHARACTERS = 40_000;
 const TEXT_PART_CHARACTERS = isAndroid ? ANDROID_TEXT_PART_CHARACTERS : PREVIEW_PART_CHARACTERS;
 
@@ -19,6 +20,7 @@ export function textPreviewParts(text: string): TextPreviewPart[] {
     if (end < text.length) {
       const lineEnd = text.lastIndexOf("\n", end - 1);
       if (lineEnd >= start) end = lineEnd + 1;
+      else if (HIGH_SURROGATE.test(text.charAt(end - 1))) end -= 1;
     }
     parts.push({ start, end, firstLine: line });
     for (let index = text.indexOf("\n", start); index !== -1 && index < end; index = text.indexOf("\n", index + 1))
