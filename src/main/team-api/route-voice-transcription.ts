@@ -9,7 +9,7 @@ import { parseVoiceTranscription } from "../ipc/voice-inputs";
 import type { TeamApiVoiceTranscription } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readBinary } from "./request-helpers";
+import { readBinary, validInput } from "./request-helpers";
 
 export async function routeVoiceTranscription(
   context: TeamApiRequestContext,
@@ -24,13 +24,10 @@ export async function routeVoiceTranscription(
       throw new HttpError(413, sourceText("error.voice.host.tooLong"));
     throw error;
   });
+  validInput(parseVoiceTranscription, { audio }, sourceText("error.voice.host.invalidRecording"));
   try {
-    parseVoiceTranscription({ audio });
-  } catch {
-    throw new HttpError(400, sourceText("error.voice.host.invalidRecording"));
-  }
-  try {
-    return json(200, await runCauseEffect(voice.transcribe(audio)));
+    const { text } = await runCauseEffect(voice.transcribe(audio));
+    return json(200, { text });
   } catch (error) {
     if (error instanceof Error && isFixedSourceText(error.message)) throw new HttpError(409, error.message);
     throw error;
