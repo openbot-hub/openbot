@@ -47,6 +47,12 @@ interface NoOpResult {
   errors: string[];
 }
 
+interface LongInputResult {
+  delivered: boolean;
+  compactions: number;
+  errors: string[];
+}
+
 interface UnmarkedResult {
   message: string;
   statuses: string[];
@@ -87,6 +93,7 @@ interface Report {
   manual?: { compaction: AgentContextState["compaction"]; usedTokens: number | null };
   failed?: { compaction: AgentContextState["compaction"]; errors: string[] };
   noOps?: NoOpResult[];
+  longInput?: LongInputResult;
   tooSmall?: { compaction: AgentContextState["compaction"]; errors: { code: string; message: string }[] };
   unmarked?: UnmarkedResult[];
   longTurns?: LongTurnsResult;
@@ -161,6 +168,27 @@ async function noOpCompactions(message: string): Promise<NoOpResult> {
   return {
     message,
     statuses,
+    errors: errors.filter((error) => error.agentId === agentId).map((error) => error.code),
+  };
+}
+async function longInputWithNothingToCompact(): Promise<LongInputResult> {
+  const { id: agentId } = await runCauseEffect(
+    agents.createAgent({
+      name: "Long input",
+      description: "Checks a long message to a chat that OpenCode cannot compact.",
+      avatarSeed: "opencode-compaction-long-input",
+      avatarHue: null,
+      initialMessage: "Nearly full.",
+    }),
+  );
+  await waitForProvider("the nearly full chat", () => idle(agentId) && contextState(agentId)?.usage);
+  const compactions = async () => (await fake()).filter((line) => line.event === "compact").length;
+  const before = await compactions();
+  await runCauseEffect(agents.sendMessage({ agentId, text: "Long input. ".repeat(4_000) }));
+  const delivered = await waitForProvider("the long message", () => idle(agentId), 5_000).catch(() => false);
+  return {
+    delivered,
+    compactions: (await compactions()) - before,
     errors: errors.filter((error) => error.agentId === agentId).map((error) => error.code),
   };
 }
@@ -412,6 +440,10 @@ try {
     if (codes.length > 0) report.failures.push(`${message} The chat reported ${codes.join()}.`);
   }
 
+  report.longInput = await longInputWithNothingToCompact();
+  if (!report.longInput.delivered || report.longInput.compactions !== 1 || report.longInput.errors.length > 0)
+    report.failures.push(`A long message to a nearly full chat gave ${JSON.stringify(report.longInput)}.`);
+
   const tooSmall = await runCauseEffect(
     agents.createAgent({
       name: "Window too small",
@@ -441,9 +473,9 @@ try {
   const prompted = new Set(lines.filter((line) => line.event === "prompt").map((line) => line.sessionId));
   const lastPrompt = lines.findLastIndex((line) => line.event === "prompt");
   const opensAfterPrompt = lines.slice(lastPrompt + 1).filter((line) => line.event === "session-new").length;
-  if (prompted.size !== 5) report.failures.push(`OpenCode got messages in ${prompted.size} sessions, not 5.`);
+  if (prompted.size !== 6) report.failures.push(`OpenCode got messages in ${prompted.size} sessions, not 6.`);
   if (opensAfterPrompt !== 0) report.failures.push(`OpenCode opened ${opensAfterPrompt} sessions after a compaction.`);
-  if (compacts.length !== 9) report.failures.push(`OpenCode got ${compacts.length} compactions, not 9.`);
+  if (compacts.length !== 10) report.failures.push(`OpenCode got ${compacts.length} compactions, not 10.`);
   if (compacts.some((line) => line.blocks !== 1 || line.text !== "/compact"))
     report.failures.push("A compaction prompt was not the bare /compact command.");
   if (compacts.some((line) => !prompted.has(line.sessionId)))

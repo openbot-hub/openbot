@@ -1036,9 +1036,9 @@ export class ContextCompaction {
       (compactedBefore || (known !== null && known.usedTokens / known.compactionWindow < CONTEXT_COMPACTION_THRESHOLD));
     const tooFull = noOp && known !== null && known.usedTokens / known.contextWindow >= CONTEXT_COMPACTION_THRESHOLD;
     const outcome = alreadyCompact || !noOp ? status : "failed";
+    if (budget && (noOp || outcome !== "completed")) budget.lastCompactedTokens = budget.usedTokens;
     if (budget && outcome === "completed") budget.failedCompactions = 0;
     if (budget && outcome !== "completed") {
-      budget.lastCompactedTokens = budget.usedTokens;
       if (budget.phase !== "stopping") {
         logger.warn("A compaction turn did not complete.", { status, nothingToCompact: noOp });
         const stops = budget.failedCompactions + 1 === FAILED_COMPACTION_LIMIT;
