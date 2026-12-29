@@ -1,5 +1,5 @@
 ### Fixed
 
-- OpenBot uses less graphics power while an agent waits for replies from other agents. The turning rings
-  and the pulsing "Working" labels now move in small steps, like the light on the agent's working line.
-  Before, they made the window draw again on every frame of the display.
+- On Linux with no graphics card, OpenBot draws its window less often while an agent waits for replies from
+  other agents. The turning rings and the pulsing "Working" labels in the list, and the hopping balls on the
+  sidebar badge of an agent that works, now move in small steps, like the light on the agent's working line.
