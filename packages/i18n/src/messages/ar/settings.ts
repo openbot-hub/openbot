@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "مضغوط",
   "settings.chatLineSpacing.regular": "عادي",
   "settings.chatLineSpacing.relaxed": "مريح",
+  "settings.chatWidth.title": "عرض الدردشة",
+  "settings.chatWidth.description": "المساحة التي تشغلها الرسائل في نافذة عريضة.",
+  "settings.chatWidth.narrow": "ضيق",
+  "settings.chatWidth.default": "الافتراضي",
+  "settings.chatWidth.full": "كامل",
   "settings.motion.title": "الحركة",
   "settings.backgroundBlur.title": "تمويه الخلفية",
   "settings.backgroundBlur.description": "تمويه خلف القوائم ومربعات الحوار. يبدأ متوقفًا على جهاز بلا GPU.",
@@ -125,6 +130,13 @@ export const messages = {
   "settings.keepAwake.title": "إبقاء هذا الحاسوب في وضع التشغيل",
   "settings.keepAwake.description":
     "تعمل المهام الدورية في موعدها ما دام الحاسوب متصلًا بالكهرباء. يمكن أن تنطفئ الشاشة مع ذلك.",
+  "settings.keepAwakeOffer.title": "هل تريد إبقاء هذا الحاسوب في وضع التشغيل أثناء توصيله بالكهرباء؟",
+  "settings.keepAwakeOffer.body":
+    "لا يمكن لهاتفك وللأعضاء الوصول إلى وكلائك إلا عندما يكون هذا الحاسوب في وضع التشغيل. ما زال بإمكان الشاشة أن تنطفئ. وعند استخدام البطارية أو إغلاق الغطاء، قد يدخل الحاسوب في وضع السكون.",
+  "settings.keepAwakeOffer.accept": "إبقاؤه مشغّلًا",
+  "settings.keepAwakeOffer.decline": "لا، شكرًا",
+  "settings.keepAwakeOffer.accepted":
+    "يبقى هذا الحاسوب في وضع التشغيل أثناء توصيله بالكهرباء. يمكنك تغيير ذلك في الإعدادات > سلوك التطبيق.",
   "settings.keepAwakeOnBattery.title": "على البطارية أيضًا",
   "settings.keepAwakeOnBattery.description": "إبقاء الحاسوب في وضع التشغيل على البطارية أيضًا. تنفد البطارية أسرع.",
   "settings.restoreWorkspace.title": "استعادة آخر مساحة عمل عند التشغيل",
@@ -453,13 +465,17 @@ export const messages = {
     "عرض شعار OpenBot والتحية عند عدم وجود حالة نشطة. على شاشة ذات نتوء، حرّك المؤشر إلى النتوء لرؤيتهما.",
   "settings.notch.displays.title": "العرض على شاشات إضافية",
   "settings.notch.displays.description": "عرض Dynamic Island على الشاشات الخارجية المتصلة.",
+  "settings.notch.position.title": "الموضع",
+  "settings.notch.position.description": "اسحب الجزيرة إلى أي مكان على الشاشة.",
+  "settings.notch.position.reset": "إعادة تعيين",
   "settings.notch.haptics.title": "الاستجابة اللمسية",
   "settings.notch.haptics.description": "استخدام لوحة التتبع Force Touch لتأكيد التفاعلات مع Dynamic Island.",
   "settings.notch.servers.title": "الخوادم",
   "settings.notch.servers.description": "اختر الخوادم التي تعرض عناصر في الجزيرة.",
   "settings.notch.servers.later": "عرض الخوادم التي تضيفها لاحقًا",
   "settings.notch.size.title": "الحجم",
-  "settings.notch.size.description": "على شاشة ذات نتوء، لا تكون الجزيرة أصغر من النتوء أبدًا.",
+  "settings.notch.size.description":
+    "على شاشة ذات نتوء، لا تكون الجزيرة أصغر من النتوء أبدًا. عند أصغر عرض، تبقى داخل النتوء ولا تعرض الحالة إلا عند فتحها.",
   "settings.notch.size.reset": "إعادة التعيين إلى الافتراضي",
   "settings.notch.size.width": "العرض",
   "settings.notch.size.height": "الارتفاع",
@@ -523,8 +539,6 @@ export const messages = {
   "settings.telemetryOff.confirm": "إيقاف",
   "settings.tab.general.title": "عام",
   "settings.tab.general.description": "اختر كيف تعمل المحادثات وما يشاركه OpenBot.",
-  "settings.tab.agents.title": "الوكلاء",
-  "settings.tab.agents.description": "اختر ما يمكن للوكلاء على هذا الحاسوب فعله عندما لا تحدده لوكيل.",
   "settings.tab.notifications.title": "الإشعارات",
   "settings.tab.notifications.description": "اختر كيف ينبّهك OpenBot.",
   "settings.tab.voice.title": "الصوت",
@@ -560,8 +574,6 @@ export const messages = {
   "settings.preferences.loadFailed": "تعذّر تحميل إعداداتك.",
   "settings.preferences.saveFailed": "تعذّر حفظ هذا الإعداد. حاول مرة أخرى.",
   "settings.agentSelect.placeholder": "اختر وكيلًا",
-  "settings.agentSelect.empty": "لا وكلاء محليين",
-  "settings.agentSelect.label": "التثبيت في",
   "settings.disconnect.action": "قطع الاتصال",
   "settings.disconnect.pending": "جارٍ قطع الاتصال…",
   "settings.mobileConnect.phones.title": "هواتفك",
@@ -751,11 +763,12 @@ export const messages = {
   },
   "settings.profile.deletion.sharedServers": {
     zero: "لا تملك أي خادم يستخدمه أشخاص آخرون.",
-    one: "تملك خادمًا واحدًا يستخدمه أشخاص آخرون. أزِل الأشخاص الآخرين، أو انقل الخادم إلى مالك جديد.",
-    two: "تملك خادمين يستخدمهما أشخاص آخرون. أزِل الأشخاص الآخرين، أو انقل الخادمين إلى مالكين جدد.",
-    few: "تملك {count} خوادم يستخدمها أشخاص آخرون. أزِل الأشخاص الآخرين، أو انقل الخوادم إلى مالكين جدد.",
-    many: "تملك {count} خادمًا يستخدمها أشخاص آخرون. أزِل الأشخاص الآخرين، أو انقل الخوادم إلى مالكين جدد.",
-    other: "تملك {count} خادم يستخدمها أشخاص آخرون. أزِل الأشخاص الآخرين، أو انقل الخوادم إلى مالكين جدد.",
+    one: "تملك خادمًا واحدًا يستخدمه أشخاص آخرون. أزِل الأشخاص الآخرين في إعدادات الخادم > الأعضاء. إذا ظهر هناك «نقل الملكية»، فيمكنك بدلًا من ذلك نقل الخادم إلى مالك جديد.",
+    two: "تملك خادمين يستخدمهما أشخاص آخرون. أزِل الأشخاص الآخرين من كل خادم في إعدادات الخادم > الأعضاء. إذا ظهر هناك «نقل الملكية»، فيمكنك بدلًا من ذلك نقل ذلك الخادم إلى مالك جديد.",
+    few: "تملك {count} خوادم يستخدمها أشخاص آخرون. أزِل الأشخاص الآخرين من كل خادم في إعدادات الخادم > الأعضاء. إذا ظهر هناك «نقل الملكية»، فيمكنك بدلًا من ذلك نقل ذلك الخادم إلى مالك جديد.",
+    many: "تملك {count} خادمًا يستخدمها أشخاص آخرون. أزِل الأشخاص الآخرين من كل خادم في إعدادات الخادم > الأعضاء. إذا ظهر هناك «نقل الملكية»، فيمكنك بدلًا من ذلك نقل ذلك الخادم إلى مالك جديد.",
+    other:
+      "تملك {count} خادم يستخدمها أشخاص آخرون. أزِل الأشخاص الآخرين من كل خادم في إعدادات الخادم > الأعضاء. إذا ظهر هناك «نقل الملكية»، فيمكنك بدلًا من ذلك نقل ذلك الخادم إلى مالك جديد.",
   },
   "settings.profile.deletion.openBilling": "فتح الفوترة",
   "settings.profile.deletion.action": "حذف الحساب",
@@ -850,7 +863,7 @@ export const messages = {
   "settings.updates.actionFailed": "تعذّر تحديث OpenBot.",
   "settings.updates.autoInstall.title": "تثبيت التحديثات تلقائيًا",
   "settings.updates.autoInstall.description":
-    "يعيد OpenBot التشغيل إلى تحديث منزَّل عندما يكون الوكلاء في وضع الخمول. يُقطع اتصال أعضاء خوادمك لوقت قصير.",
+    "يعيد OpenBot التشغيل إلى تحديث منزَّل عندما تكون بعيدًا عن الكمبيوتر ويكون الوكلاء في وضع الخمول. ينتظر ما دام هناك نص غير محفوظ، ولا يطلب كلمة مرور أبدًا. يُقطع اتصال أعضاء خوادمك لوقت قصير.",
   "settings.updates.idleRestart.title": "إعادة تشغيل OpenBot",
   "settings.updates.idleRestart.relaunchDescription":
     "يعيد OpenBot التشغيل عندما لا يعمل أي وكيل. تستمر المهام الدورية في العمل حتى ذلك الحين.",
@@ -884,9 +897,6 @@ export const messages = {
   "settings.hostedSites.deleting": "جارٍ الحذف…",
   "settings.hostedSites.loadFailed": "تعذّر تحميل المواقع المستضافة.",
   "settings.hostedSites.deleteFailed": "تعذّر حذف الموقع.",
-  "settings.hostedSites.reloadFailed": "تعذّرت إعادة تحميل المواقع المستضافة.",
-  "settings.hostedServers.title": "خوادمك",
-  "settings.hostedServers.description": "لكل خادم وكلاؤه وملفاته ومهامه الدورية.",
   "settings.hostedServers.add": "إضافة خادم",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU، وذاكرة {memory} GB، وتخزين {disk} GB",
   "settings.hostedServers.creating": "جارٍ الإنشاء…",
@@ -984,11 +994,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "اللغة التي تتحدث بها. يعرف هذا النموذج هذه اللغات فقط، ولا يكتشف اللغة بنفسه.",
   "settings.voice.language.parakeetChoose":
-    "يتعرّف Parakeet على اللغة المنطوقة بنفسه. إذا كتب بلغة خاطئة، فاختر لغتك هنا. يستخدم الإملاء الصوتي بعد ذلك Whisper large-v3 turbo ({size})، ولا يظهر النص إلا بعد أن تتوقف.",
+    "يتعرّف Parakeet على اللغة المنطوقة بنفسه. إذا كتب بلغة خاطئة، فاختر لغتك هنا. تستخدم الإنجليزية Parakeet Unified EN ({englishSize}). وتستخدم الصينية والكانتونية Qwen3-ASR ({chineseSize})، الذي يتعرّف على اللغة بنفسه. وتستخدم اللغات الأخرى Whisper large-v3 turbo ({size}). ولا يُظهر كلاهما النص إلا بعد أن تتوقف.",
   "settings.voice.language.englishOnly":
     "يتعرّف Bark على الإنجليزية فقط. لتحديد لغة، استخدم Whisper أو Cohere أو ElevenLabs.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "يتعرّف Parakeet Unified على الإنجليزية فقط. لتحديد لغة، استخدم Whisper أو Cohere أو ElevenLabs.",
+  "settings.voice.language.parakeetEnglish":
+    "يتعرّف Parakeet Unified على الإنجليزية فقط. يستخدم الخيار «تلقائي» Parakeet TDT ({automaticSize}). وتستخدم الصينية والكانتونية Qwen3-ASR ({chineseSize})، الذي يتعرّف على اللغة بنفسه. وتستخدم اللغات الأخرى Whisper large-v3 turbo ({size}). ولا يُظهر كلاهما النص إلا بعد أن تتوقف.",
   "settings.voice.language.automatic": "تلقائي",
   "settings.voice.pause.title": "التوقف قبل الإرسال",
   "settings.voice.pause.description":
@@ -1160,6 +1170,7 @@ export const messages = {
   "settings.voice.model.results": "النتائج",
   "settings.voice.model.noMatches": "لا يوجد نموذج يطابق البحث.",
   "settings.voice.model.noSuggested": "لا يوجد هنا نموذج يعرف كل لغاتك جيدًا.",
+  "settings.voice.model.noneKnowsWell": "لا يوجد هنا بعد نموذج يعرف هذه اللغات جيدًا: {languages}.",
   "settings.voice.model.gradeHelp":
     "الدرجات هي تقدير OpenBot لمدى معرفة النموذج بكل لغة من لغاتك، من A (الأفضل) إلى C. مع 3 لغات أو أكثر، يعرض الصف أضعف درجة. تعني الشرطة أن النموذج لا يدعم اللغة.",
   "settings.voice.model.parakeetUltra.description":
@@ -1179,7 +1190,8 @@ export const messages = {
   "settings.voice.languages.description":
     "تظهر النماذج التي تعرف هذه اللغات جيدًا أولًا، كمقترحة. ويتوقع صوت Codex المباشر أيضًا سماع هذه اللغات.",
   "settings.voice.languages.edit": "تعديل اللغات المفضلة",
-  "settings.voice.languages.dialogDescription": "يقترح OpenBot نماذج الكلام التي تعرف هذه اللغات أفضل من غيرها.",
+  "settings.voice.languages.dialogDescription":
+    "يقترح OpenBot نماذج الكلام التي تعرف هذه اللغات أفضل من غيرها. ويتوقع صوت Codex المباشر أيضًا سماع هذه اللغات.",
   "settings.voice.languages.search": "ابحث عن لغات",
   "settings.voice.languages.chosen": "لغاتك",
   "settings.voice.languages.all": "كل اللغات",

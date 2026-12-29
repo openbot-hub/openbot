@@ -3,9 +3,15 @@ import {
   type AgentProviderStatus,
   type AgentSummary,
   DEFAULT_PROVIDER_ACCOUNT_ID,
+  type UsageReading,
 } from "@openbot/contracts/ipc";
 import { usageWithoutMoney } from "@openbot/contracts/team-protocol/usage-money-v1";
-import { type PlanLimitListedWindow, planLimitRows, planLimitWindowKind } from "@openbot/team-client/plan-limits";
+import {
+  type PlanLimitListedWindow,
+  planLimitRows,
+  planLimitWindowKind,
+  sharedLoginAccountId,
+} from "@openbot/team-client/plan-limits";
 import { z } from "zod";
 import { type AgentAccountChoice, agentAccountUse } from "./agent-account-use";
 
@@ -20,7 +26,7 @@ export interface UsageToolRequest {
   onlyAccountsOf: readonly AgentAccountChoice[] | null;
 }
 
-export function usageOfAccounts({
+function usageOfAccounts({
   usage,
   statuses,
   onlyAccountsOf,
@@ -34,15 +40,30 @@ export function usageOfAccounts({
   };
 }
 
+export function usageCardReading({
+  usage,
+  statuses,
+  reader,
+  onlyAccountsOf,
+  membersCanOpenChat,
+}: UsageToolRequest & { membersCanOpenChat: boolean }): UsageReading {
+  const asked = usageWithoutMoney(usageOfAccounts({ usage, statuses, onlyAccountsOf }));
+  if (!membersCanOpenChat) return asked;
+  const shown = usageOfAccounts({ usage, statuses, onlyAccountsOf: [reader] });
+  return planLimitRows(shown).length < planLimitRows(asked).length ? { ...shown, accountsLeftOut: true } : shown;
+}
+
 export function usageToolPayload({ usage, statuses, reader, onlyAccountsOf }: UsageToolRequest) {
   const rows = planLimitRows(usageOfAccounts({ usage, statuses, onlyAccountsOf }));
   const read = new Set<string>(rows.map((row) => row.provider));
   return {
     accounts: rows.map((row) => {
       const id = row.accountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
-      const label = statuses
-        .find((status) => status.id === row.provider)
-        ?.accounts?.find((account) => account.id === id)?.label;
+      const accounts = statuses.find((status) => status.id === row.provider)?.accounts;
+      const label = accounts?.find((account) => account.id === id)?.label;
+      const sharesQuota =
+        sharedLoginAccountId(accounts) === id &&
+        rows.some((other) => other.provider === row.provider && other.accountId === null);
       const yours =
         reader.provider === row.provider && (reader.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID) === id;
       return {
@@ -50,7 +71,10 @@ export function usageToolPayload({ usage, statuses, reader, onlyAccountsOf }: Us
         providerAccountId: id,
         ...(label && !onlyAccountsOf ? { label } : {}),
         ...(yours ? { yours: true as const } : {}),
-        ...(row.unavailable ? { unavailable: row.unavailable } : { windows: row.listedWindows.map(usageWindow) }),
+        ...(sharesQuota ? { sharesQuotaWith: DEFAULT_PROVIDER_ACCOUNT_ID } : {}),
+        ...(row.unavailable
+          ? { unavailable: row.unavailable, ...(row.readFailedCause ? { cause: row.readFailedCause } : {}) }
+          : { windows: row.listedWindows.map(usageWindow) }),
         ...(row.money.length > 0 ? { money: row.money } : {}),
       };
     }),

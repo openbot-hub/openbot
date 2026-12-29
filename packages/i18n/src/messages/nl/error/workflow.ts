@@ -25,6 +25,8 @@ export const messages = {
   "error.workflow.agentStepEnded": "Het bericht van de agent voor deze stap is verwijderd voordat de agent antwoordde.",
   "error.workflow.agentStepStopped":
     "De agent is gestopt voordat hij deze stap beantwoordde. Voer de stap opnieuw uit.",
+  "error.workflow.questionClosed":
+    "De vraag van deze stap is gesloten voordat iemand antwoordde. Voer de stap opnieuw uit.",
   "error.workflow.conditionUnclear": "Het model antwoordde niet met ja of nee.",
   "error.workflow.answerInvalid":
     "Het antwoord had niet de velden die deze stap vraagt: {fields}. Voer de stap opnieuw uit.",
@@ -130,6 +132,8 @@ export const messages = {
   "error.workflow.githubRepositoryMissing": "Kies een repository voor deze uitvoer.",
   "error.workflow.githubItemMissing":
     "Deze uitvoer heeft geen issue of pull request. Start de run vanuit een GitHub-event of zet het nummer in de invoer.",
+  "error.workflow.githubItemOtherRepository":
+    "Het GitHub-event komt uit {eventRepository}, maar deze uitvoer staat op {repository}. Zet de repository op “Zelfde als trigger”, of zet het nummer in de invoer.",
   "error.workflow.githubPullRequestOnly": "Deze actie werkt alleen bij pull requests.",
   "error.workflow.githubTextMissing":
     "Deze uitvoer heeft geen tekst om te sturen. Verbind een stap die de tekst schrijft.",

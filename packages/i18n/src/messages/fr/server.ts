@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.place": "Où l’application s’exécute",
+  "server.mcp.placeLocal": "Sur l’ordinateur de ce serveur",
+  "server.mcp.placeLocalHint": "Utilise une adresse locale. Les autres ordinateurs ne peuvent pas se connecter.",
+  "server.mcp.placeRemote": "Sur un autre ordinateur ou dans le cloud",
   "server.mcp.relayHint": "Les requêtes et les réponses passent par OpenBot. OpenBot ne les stocke pas.",
   "server.connection.planEnded": "Le forfait de {name} a pris fin",
   "server.connection.wakeFailed": "Impossible de démarrer {name}",
@@ -27,6 +31,17 @@ export const messages = {
   "server.connection.loadingHint": "Vous pouvez sélectionner un autre serveur pendant le chargement de celui-ci.",
   "server.connection.cachedHint":
     "Le contenu chargé et les brouillons sont conservés. Les actions du serveur reprendront après la reconnexion.",
+  "server.connection.waitingMessages": {
+    one: "{count} message sera envoyé au retour de {name}.",
+    other: "{count} messages seront envoyés au retour de {name}.",
+  },
+  "server.connection.editWaiting": "Mettre en brouillon",
+  "server.connection.offlineReason":
+    "L’ordinateur est probablement en veille ou éteint, ou OpenBot y est fermé. OpenBot se reconnecte automatiquement à son retour.",
+  "server.connection.offlineOwnerStep":
+    "S’il s’agit d’un Mac ou d’un ordinateur Windows, activez « {setting} » dans ses réglages OpenBot. Vérifiez aussi que « {publish} » est activé.",
+  "server.connection.offlineMemberStep": "S’il reste hors ligne, demandez à son propriétaire de le démarrer.",
+  "server.connection.lastOnline": "Dernière connexion : {time}",
   "server.connection.computerOffline":
     "{name} est hors ligne. Vérifiez que son ordinateur est allumé, qu'OpenBot est ouvert et que Publier ce serveur est activé dans Réglages du serveur > Membres.",
   "server.connection.conversationFailed": "Impossible de charger la conversation. Réessayez.",
@@ -473,7 +488,7 @@ export const messages = {
   "server.settings.turnLimitsLoadFailed": "Impossible de charger les limites de fils de ce serveur.",
   "server.settings.agentTaskLimit": "Fils en parallèle par agent",
   "server.settings.agentTaskLimitDescription":
-    "Le nombre de fils que chaque agent sans limite propre peut exécuter en même temps.",
+    "Le nombre de fils que chaque agent sans limite propre peut exécuter en même temps. Au-delà de 8, un agent peut aussi lancer lui-même plus de fils.",
   "server.settings.agentTaskLimitDefault": "Par défaut ({count})",
   "server.settings.agentLimit": "Agents sur ce serveur",
   "server.settings.agentLimitDescription": {
@@ -850,8 +865,18 @@ export const messages = {
   "server.update.reason.fileTransfer": "un transfert de fichier",
   "server.update.reason.browserControl": "le contrôle du navigateur par un agent",
   "server.update.reason.updateOperation": "une autre étape de mise à jour",
+  "server.update.reason.temporarySpace": "de l’espace libre pour les fichiers temporaires du serveur",
   "server.update.reason.initialization": "le démarrage d’OpenBot",
   "server.update.reason.openQuestion": "une réponse à la question d’un agent",
+  "server.update.reason.computerInUse": "votre départ de l’ordinateur",
+  "server.update.reason.unsavedWork": "texte ou fichiers non enregistrés",
+  "server.update.reason.openWindow": "une fenêtre OpenBot ouverte",
+  "server.update.reason.openTerminal": "un terminal ouvert",
+  "server.update.reason.voiceCall": "un appel vocal ou un enregistrement",
+  "server.update.reason.battery": "l’adaptateur secteur",
+  "server.update.reason.routineDue": "une routine qui démarre bientôt",
+  "server.update.reason.releaseCheck": "une vérification de la version",
+  "server.update.reason.clientUse": "une personne qui utilise ce serveur",
   "server.update.reason.other": "d’autres travaux",
   "server.restartNotice.waitingTitle": "{name} redémarre pour installer une mise à jour",
   "server.restartNotice.waitingVersionTitle": "{name} redémarre pour installer OpenBot {version}",
@@ -945,7 +970,7 @@ export const messages = {
     "Utiliser la souris, le clavier et l'écran de cet ordinateur : {tool}\n\n{arguments}",
   "server.computer.approve.deny": "Refuser",
   "server.computer.approve.allow": "Autoriser",
-  "server.computer.approve.always": "Toujours autoriser cet agent",
+  "server.computer.approve.always": "Autoriser cet agent jusqu’à l’arrêt du partage",
   "server.settings.computerName": "Nom de l’ordinateur",
   "server.settings.computerNameDescription":
     "Les agents utilisent ce nom pour cet ordinateur. Tous les serveurs avec lesquels vous le partagez voient le même nom. Laissez le champ vide pour utiliser le nom du système.",

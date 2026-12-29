@@ -25,6 +25,10 @@ export const messages = {
   "startup.newerDataLoopTitle": "OpenBot terbaru gagal dibuka",
   "startup.newerDataLoopBody":
     "Versi OpenBot yang lebih baru menyimpan data Anda dan versi ini ({version}) tidak dapat membukanya. OpenBot {loopVersion} berhenti sebelum terbuka beberapa kali berturut-turut sehingga tidak dipasang ulang.\n\nPasang versi yang lebih baru dari {loopVersion} saat tersedia. Untuk mendapatkan bantuan, buka panduan.\n\nData lokal Anda tidak direset atau ditimpa.",
+  "startup.missingDataTitle": "OpenBot tidak menemukan agen dan chat Anda",
+  "startup.missingDataBody":
+    "Komputer ini memiliki folder agen dari penggunaan OpenBot sebelumnya, tetapi file data OpenBot tidak ada. Jika Anda melanjutkan, OpenBot dimulai tanpa agen dan tanpa chat. Folder agen tetap ada.\n\nJika Anda memiliki cadangan, keluar dari OpenBot dan pulihkan folder data OpenBot terlebih dahulu.",
+  "startup.missingDataStart": "Mulai kosong",
   "startup.newerDataReleases": "Tampilkan rilis",
   "startup.windowBlockedTitle": "OpenBot gagal membuka jendelanya",
   "startup.windowBlockedBody":

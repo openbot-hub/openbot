@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "Плотный",
   "settings.chatLineSpacing.regular": "Обычный",
   "settings.chatLineSpacing.relaxed": "Свободный",
+  "settings.chatWidth.title": "Ширина чата",
+  "settings.chatWidth.description": "Сколько места сообщения занимают в широком окне.",
+  "settings.chatWidth.narrow": "Узкая",
+  "settings.chatWidth.default": "По умолчанию",
+  "settings.chatWidth.full": "Полная",
   "settings.motion.title": "Движение",
   "settings.backgroundBlur.title": "Размытие фона",
   "settings.backgroundBlur.description": "Размытие за меню и диалогами. На компьютере без GPU сначала выключено.",
@@ -127,6 +132,13 @@ export const messages = {
   "settings.keepAwake.title": "Не переводить компьютер в сон",
   "settings.keepAwake.description":
     "Регулярные задачи запускаются вовремя, пока компьютер подключён к сети. Экран всё равно может выключаться.",
+  "settings.keepAwakeOffer.title": "Не переводить компьютер в сон, пока он подключён к питанию?",
+  "settings.keepAwakeOffer.body":
+    "Ваш телефон и участники могут связаться с агентами, только пока этот компьютер не спит. Экран по-прежнему может выключаться. При работе от батареи или с закрытой крышкой компьютер может уснуть.",
+  "settings.keepAwakeOffer.accept": "Не усыплять",
+  "settings.keepAwakeOffer.decline": "Нет, спасибо",
+  "settings.keepAwakeOffer.accepted":
+    "Этот компьютер не будет засыпать, пока он подключён к питанию. Это можно изменить в разделе «Настройки» > «Работа приложения».",
   "settings.keepAwakeOnBattery.title": "И от батареи",
   "settings.keepAwakeOnBattery.description":
     "Не давать компьютеру засыпать и при работе от батареи. Батарея разряжается быстрее.",
@@ -441,13 +453,17 @@ export const messages = {
     "Когда нет активного статуса, показывать логотип OpenBot и приветствие. На экране с вырезом подведите указатель к вырезу, чтобы увидеть их.",
   "settings.notch.displays.title": "Показывать на других экранах",
   "settings.notch.displays.description": "Показывать Dynamic Island на подключённых внешних экранах.",
+  "settings.notch.position.title": "Положение",
+  "settings.notch.position.description": "Перетащите остров в любое место на экране.",
+  "settings.notch.position.reset": "Сбросить",
   "settings.notch.haptics.title": "Вибрация",
   "settings.notch.haptics.description": "Трекпад Force Touch подтверждает действия с Dynamic Island.",
   "settings.notch.servers.title": "Серверы",
   "settings.notch.servers.description": "Выберите серверы, элементы которых показывает панель.",
   "settings.notch.servers.later": "Показывать серверы, добавленные позже",
   "settings.notch.size.title": "Размеры",
-  "settings.notch.size.description": "На экране с вырезом остров никогда не бывает меньше выреза.",
+  "settings.notch.size.description":
+    "На экране с вырезом остров никогда не бывает меньше выреза. При минимальной ширине он остается внутри выреза и показывает статус, только когда вы его открываете.",
   "settings.notch.size.reset": "Сбросить размер",
   "settings.notch.size.width": "Ширина",
   "settings.notch.size.height": "Высота",
@@ -511,9 +527,6 @@ export const messages = {
   "settings.telemetryOff.confirm": "Отключить",
   "settings.tab.general.title": "Общие",
   "settings.tab.general.description": "Как работают чаты и чем делится OpenBot.",
-  "settings.tab.agents.title": "Агенты",
-  "settings.tab.agents.description":
-    "Выберите, что могут делать агенты на этом компьютере, если вы не задали это для агента.",
   "settings.tab.notifications.title": "Уведомления",
   "settings.tab.notifications.description": "Выберите, как OpenBot сообщает вам о событиях.",
   "settings.tab.voice.title": "Голос",
@@ -549,8 +562,6 @@ export const messages = {
   "settings.preferences.loadFailed": "Не удалось загрузить настройки.",
   "settings.preferences.saveFailed": "Не удалось сохранить эту настройку. Повторите попытку.",
   "settings.agentSelect.placeholder": "Выбрать агента",
-  "settings.agentSelect.empty": "Локальных агентов нет",
-  "settings.agentSelect.label": "Установить в",
   "settings.disconnect.action": "Отсоединить",
   "settings.disconnect.pending": "Отсоединение…",
   "settings.mobileConnect.phones.title": "Ваши телефоны",
@@ -733,11 +744,11 @@ export const messages = {
     other: "Вы оплачиваете {count} тарифа. Отмените их в разделе «Оплата» и дождитесь окончания оплаченного периода.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "Вы владеете {count} сервером, которым пользуются другие люди. Удалите других людей или передайте сервер новому владельцу.",
-    few: "Вы владеете {count} серверами, которыми пользуются другие люди. Удалите других людей или передайте серверы новым владельцам.",
-    many: "Вы владеете {count} серверами, которыми пользуются другие люди. Удалите других людей или передайте серверы новым владельцам.",
+    one: "Вы владеете {count} сервером, которым пользуются другие люди. Удалите других людей в разделе «Параметры сервера» > «Участники». Если там есть «Передать владение», вместо этого можно передать сервер новому владельцу.",
+    few: "Вы владеете {count} серверами, которыми пользуются другие люди. На каждом сервере удалите других людей в разделе «Параметры сервера» > «Участники». Если там есть «Передать владение», вместо этого можно передать этот сервер новому владельцу.",
+    many: "Вы владеете {count} серверами, которыми пользуются другие люди. На каждом сервере удалите других людей в разделе «Параметры сервера» > «Участники». Если там есть «Передать владение», вместо этого можно передать этот сервер новому владельцу.",
     other:
-      "Вы владеете {count} сервера, которыми пользуются другие люди. Удалите других людей или передайте серверы новым владельцам.",
+      "Вы владеете {count} сервера, которыми пользуются другие люди. На каждом сервере удалите других людей в разделе «Параметры сервера» > «Участники». Если там есть «Передать владение», вместо этого можно передать этот сервер новому владельцу.",
   },
   "settings.profile.deletion.openBilling": "Открыть раздел «Оплата»",
   "settings.profile.deletion.action": "Удалить аккаунт",
@@ -836,7 +847,7 @@ export const messages = {
   "settings.updates.actionFailed": "OpenBot обновить не удалось.",
   "settings.updates.autoInstall.title": "Автоматическая установка обновлений",
   "settings.updates.autoInstall.description":
-    "OpenBot перезапускается в скачанное обновление, когда агенты простаивают. Участники ваших серверов ненадолго отключаются.",
+    "OpenBot перезапускается в скачанное обновление, когда вас нет за компьютером, а агенты простаивают. Он ждёт, пока есть несохранённый текст, и никогда не запрашивает пароль. Участники ваших серверов ненадолго отключаются.",
   "settings.updates.idleRestart.title": "Перезапуск OpenBot",
   "settings.updates.idleRestart.relaunchDescription":
     "OpenBot перезапустится, когда ни один агент не работает. До этого регулярные задачи продолжают выполняться.",
@@ -869,9 +880,6 @@ export const messages = {
   "settings.hostedSites.deleting": "Удаляем…",
   "settings.hostedSites.loadFailed": "Список размещённых сайтов загрузить не удалось.",
   "settings.hostedSites.deleteFailed": "Сайт удалить не удалось.",
-  "settings.hostedSites.reloadFailed": "Не удалось обновить список размещённых сайтов.",
-  "settings.hostedServers.title": "Мои серверы",
-  "settings.hostedServers.description": "Каждый сервер хранит собственных агентов, файлы и регулярные задачи.",
   "settings.hostedServers.add": "Новый сервер",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU, память {memory} ГБ, диск {disk} ГБ",
   "settings.hostedServers.creating": "Создаём…",
@@ -968,11 +976,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "Язык, на котором вы говорите. Эта модель знает только эти языки и не определяет язык сама.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet сам определяет язык речи. Если он пишет не на том языке, выберите здесь свой язык. Тогда диктовка будет использовать Whisper large-v3 turbo ({size}), и текст появится только после остановки.",
+    "Parakeet сам определяет язык речи. Если он пишет не на том языке, выберите здесь свой. Для английского используется Parakeet Unified EN ({englishSize}). Для китайского и кантонского — Qwen3-ASR ({chineseSize}), который сам определяет язык. Для других языков — Whisper large-v3 turbo ({size}). Обе модели показывают текст только после остановки.",
   "settings.voice.language.englishOnly":
     "Bark распознаёт только английский. Чтобы задать язык, используйте Whisper, Cohere или ElevenLabs.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified распознаёт только английский. Чтобы задать язык, используйте Whisper, Cohere или ElevenLabs.",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified распознаёт только английский. При автоматическом выборе используется Parakeet TDT ({automaticSize}). Для китайского и кантонского — Qwen3-ASR ({chineseSize}), который сам определяет язык. Для других языков — Whisper large-v3 turbo ({size}). Обе модели показывают текст только после остановки.",
   "settings.voice.language.automatic": "Автоматически",
   "settings.voice.pause.title": "Пауза перед отправкой",
   "settings.voice.pause.description":
@@ -1121,6 +1129,7 @@ export const messages = {
   "settings.voice.model.results": "Результаты",
   "settings.voice.model.noMatches": "Нет модели, подходящей под поиск.",
   "settings.voice.model.noSuggested": "Здесь нет модели, которая хорошо знает все ваши языки.",
+  "settings.voice.model.noneKnowsWell": "Здесь пока нет модели, которая хорошо знает эти языки: {languages}.",
   "settings.voice.model.gradeHelp":
     "Оценки — это прогноз OpenBot, насколько хорошо модель знает каждый из ваших языков, от A (лучше всего) до C. При 3 и более языках в строке показана самая низкая оценка. Прочерк означает, что модель не поддерживает язык.",
   "settings.voice.model.parakeetUltra.description":
@@ -1141,7 +1150,7 @@ export const messages = {
     "Модели, которые хорошо знают эти языки, показываются первыми как рекомендуемые. Живой голос Codex тоже ожидает услышать эти языки.",
   "settings.voice.languages.edit": "Изменить предпочтительные языки",
   "settings.voice.languages.dialogDescription":
-    "OpenBot предлагает речевые модели, которые лучше всего знают эти языки.",
+    "OpenBot предлагает речевые модели, которые лучше всего знают эти языки. Живой голос Codex тоже ожидает услышать эти языки.",
   "settings.voice.languages.search": "Поиск языков",
   "settings.voice.languages.chosen": "Ваши языки",
   "settings.voice.languages.all": "Все языки",

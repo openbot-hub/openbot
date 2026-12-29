@@ -18,8 +18,6 @@ export class AgentWaitLimitError extends AgentWaitError {}
 
 export interface AgentWaitStoreOptions {
   database: OpenBotDatabase;
-  createId?: () => string;
-  now?: () => Date;
 }
 
 export interface OpenAgentWaitInput {
@@ -32,13 +30,9 @@ export interface OpenAgentWaitInput {
 
 export class AgentWaitStore {
   readonly #database: OpenBotDatabase;
-  readonly #createId: () => string;
-  readonly #now: () => Date;
 
   constructor(options: AgentWaitStoreOptions) {
     this.#database = options.database;
-    this.#createId = options.createId ?? (() => crypto.randomUUID());
-    this.#now = options.now ?? (() => new Date());
   }
 
   list(agentId: string): AgentWait[] {
@@ -59,8 +53,15 @@ export class AgentWaitStore {
     return row ? toWait(row) : null;
   }
 
+  agentOf(waitId: string): string | null {
+    const row = databaseRow(
+      this.#database.connection.prepare("SELECT agent_id FROM agent_waits WHERE wait_id = ?").get(waitId),
+    );
+    return row ? requiredStringColumn(row, "agent_id") : null;
+  }
+
   open(input: OpenAgentWaitInput): AgentWait {
-    const waitId = this.#createId();
+    const waitId = crypto.randomUUID();
     const inserted = this.#database.connection
       .prepare(
         `INSERT INTO agent_waits (wait_id, agent_id, request_delivery_id, request_text, note, routine_id, created_at)
@@ -74,7 +75,7 @@ export class AgentWaitStore {
         input.requestText,
         input.note,
         input.routineId,
-        this.#now().toISOString(),
+        new Date().toISOString(),
         input.agentId,
         INPUT_LIMITS.agentWaits,
       );
@@ -125,7 +126,7 @@ export class AgentWaitStore {
         `UPDATE agent_waits SET woken_at = ?, wake_delivery_id = ?
          WHERE agent_id = ? AND wait_id IN (${waitIds.map(() => "?").join(", ")})`,
       )
-      .run(this.#now().toISOString(), deliveryId, agentId, ...waitIds);
+      .run(new Date().toISOString(), deliveryId, agentId, ...waitIds);
   }
 
   wokenBy(deliveryId: string): AgentWait[] {
