@@ -12,6 +12,7 @@ const GPU_CRASH_FILE = "gpu-crash.json";
 const GPU_RESTART_LOOP_FILE = "gpu-restart-loop.json";
 const GPU_RECORD_VERSION = 2;
 const STARTUP_GRACE_MS = 30_000;
+const GPU_FAILURE_WINDOW_MS = 60_000;
 const GPU_EXIT_ON_CONTEXT_LOST = 34 << 8;
 const GPU_RESTART_LOOP_LIMIT = 10;
 const GPU_RESTART_LOOP_WINDOW_MS = 60_000;
@@ -169,10 +170,21 @@ function monitorGpu(userDataPath: string, mode: LinuxGpuMode, movedForSoftwareRe
     stopping = true;
   };
   app.once("before-quit", stop);
-  void app.whenReady().then(() => powerMonitor.on("shutdown", stop));
+  let readyAt = Number.POSITIVE_INFINITY;
+  void app.whenReady().then(() => {
+    readyAt = performance.now();
+    powerMonitor.on("shutdown", stop);
+  });
   app.on("child-process-gone", (_, details) => {
     if (stopping || !isGpuFailure(details)) return;
-    logger.warn(`GPU failure: ${details.reason} (exit code ${details.exitCode}).`);
+    const failure = `GPU failure: ${details.reason} (exit code ${details.exitCode}).`;
+    if (performance.now() - readyAt > GPU_FAILURE_WINDOW_MS) {
+      logger.warn(
+        `${failure} It came more than ${GPU_FAILURE_WINDOW_MS / 1000} s after the start, so it does not change the next start.`,
+      );
+      return;
+    }
+    logger.warn(failure);
     recordGpuCrash(crashPath, chromiumMajor);
   });
 }
