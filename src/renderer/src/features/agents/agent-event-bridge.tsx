@@ -77,7 +77,6 @@ import {
   providerErrorTitle,
   readableAgentError,
   remoteAgentError,
-  runningSnapshotTurns,
   runningThreadTurns,
 } from "./agent-error-text";
 import { createAgentEventSounds } from "./agent-event-sounds";
@@ -723,7 +722,7 @@ export function AgentEventBridge() {
     );
     errorBanners.clearAfterCompaction(snapshot, bannerKeyOf, setConversationErrors, setConversationErrorRuns);
     errorBanners.clearAtNewTurn(
-      runningSnapshotTurns(snapshot),
+      snapshot.channelTurns ?? [],
       bannerKeyOf,
       setConversationErrors,
       setConversationErrorRuns,

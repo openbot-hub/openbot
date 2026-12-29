@@ -97,13 +97,6 @@ export function runningThreadTurns({ agentId, tasks }: AgentTasksSnapshot): Star
   return tasks.flatMap(({ activeTurnId }) => (activeTurnId ? [{ agentId, turnId: activeTurnId }] : []));
 }
 
-export function runningSnapshotTurns({ channelTurns = [], work }: AgentRuntimeSnapshot): StartedTurn[] {
-  const running = work.flatMap(({ agentId, turnId, status }) =>
-    turnId && status !== "failed" ? [{ agentId, turnId }] : [],
-  );
-  return [...channelTurns, ...running];
-}
-
 export function createTurnErrorBanners() {
   const retryNotices = new Map<string, string>();
   const waitingNotices = new Map<string, string>();

@@ -411,7 +411,6 @@ import {
   mcpFailureFixableInMarketplace,
   readableAgentError,
   remoteAgentError,
-  runningSnapshotTurns,
   runningThreadTurns,
 } from "../agents/agent-error-text";
 import { channelWorkFor, keepEqualRecord } from "../agents/agent-runtime-snapshot";
@@ -2977,7 +2976,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         const bannerKeyOf = (agentId: string) => composerDraftKey({ agentId, serverId });
         errorBanners.clearAfterCompaction(event.snapshot, bannerKeyOf, setConversationErrors, setConversationErrorRuns);
         errorBanners.clearAtNewTurn(
-          runningSnapshotTurns(event.snapshot),
+          event.snapshot.channelTurns ?? [],
           bannerKeyOf,
           setConversationErrors,
           setConversationErrorRuns,
