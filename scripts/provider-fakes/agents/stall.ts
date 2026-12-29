@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { setTimeout as setTimeoutAsync } from "node:timers/promises";
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
 import { type AcpPeer, type AcpRequest, logEntry, promptText, serveFakeAcpAgent } from "../acp-agent";
@@ -46,6 +47,7 @@ const resumeDelayMs = Number(process.env.FAKE_RESUME_DELAY_MS ?? 0);
 const NO_SESSION_ID = "00000000-0000-0000-0000-000000000000";
 const checkAnswer = process.env.FAKE_CHECK ?? "answer";
 const holdRestore = process.env.FAKE_HOLD_RESTORE;
+const openCodeDatabase = process.env.FAKE_OPENCODE_DB;
 const resumed = new Set<string>();
 const held = new Map<string, HeldPrompt>();
 let count = 0;
@@ -78,6 +80,21 @@ function sameStepInput(input: string, step: number): Readonly<Record<string, str
   return input === "shell" ? { command: `make part-${step}` } : { [`path${step % 3}`]: `missing-${step}.txt` };
 }
 
+function storeReply(sessionId: string, callIds: readonly string[], status: "completed" | "error"): void {
+  if (!openCodeDatabase) return;
+  const database = new DatabaseSync(openCodeDatabase);
+  database.exec(`PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS session_message (seq INTEGER PRIMARY KEY, id, session_id, type, time_created);
+    CREATE TABLE IF NOT EXISTS session_part (message_id, call_id, data)`);
+  const id = `reply-${process.pid}-${count}`;
+  database
+    .prepare("INSERT INTO session_message (id, session_id, type, time_created) VALUES (?, ?, 'assistant', ?)")
+    .run(id, sessionId, Date.now());
+  const part = database.prepare("INSERT INTO session_part VALUES (?, ?, ?)");
+  for (const callId of callIds) part.run(id, callId, JSON.stringify({ state: { status } }));
+  database.close();
+}
+
 async function failSameStep(
   request: AcpRequest,
   peer: AcpPeer,
@@ -87,11 +104,19 @@ async function failSameStep(
   const [title, kind] = input === "shell" ? (["bash", "execute"] as const) : (["read", "other"] as const);
   for (let reply = 0; reply < replies; reply += 1) {
     count += 1;
-    const steps = Array.from({ length: calls }, (_, call) => ({
-      toolCallId: `same-step-${count}-${call}`,
+    const reused = input === "reused";
+    const last = reply === replies - 1;
+    const steps = Array.from({ length: reused && !last ? 1 : calls }, (_, call) => ({
+      toolCallId: reused ? `call-${call}` : `same-step-${count}-${call}`,
       rawInput: sameStepInput(input, reply * calls + call),
     }));
-    const status = input === "mixed" && reply % 4 === 3 ? "completed" : "failed";
+    const succeeds = reused ? reply > 0 && !last : input === "mixed" && reply % 4 === 3;
+    const status = succeeds ? "completed" : "failed";
+    storeReply(
+      sessionId,
+      steps.map((step) => step.toolCallId),
+      succeeds ? "completed" : "error",
+    );
     const batches = input === "streamed" ? steps.map((step) => [step]) : [steps];
     for (const batch of batches) {
       for (const { toolCallId, rawInput } of batch)
@@ -306,7 +331,7 @@ serveFakeAcpAgent(
         });
         return;
       }
-      const sameStep = /^same-step:(empty|input|changing|streamed|mixed|shell):(\d+)x(\d+)$/u.exec(text);
+      const sameStep = /^same-step:(empty|input|changing|streamed|mixed|shell|reused):(\d+)x(\d+)$/u.exec(text);
       if (sameStep) {
         void failSameStep(request, peer, sessionId, {
           input: sameStep[1] ?? "empty",

@@ -480,15 +480,20 @@ export const readOpenCodeTruncatedReplyTokens = Effect.fn("OpenCode.readTruncate
 });
 
 const OPENCODE_NEWEST_REPLIES = 16;
-const REPLIES_WITH_CALLS_QUERY = `SELECT count(*) AS replies FROM (
-  SELECT id FROM session_message WHERE session_id = ? AND type = 'assistant' ORDER BY seq DESC LIMIT ${OPENCODE_NEWEST_REPLIES}
-) reply WHERE EXISTS (
-  SELECT 1 FROM session_part WHERE message_id = reply.id AND call_id IN (SELECT value FROM json_each(?))
-)`;
+const FAILED_REPLIES_QUERY = `WITH newest AS (
+  SELECT id, seq, time_created FROM session_message
+  WHERE session_id = ? AND type = 'assistant' ORDER BY seq DESC LIMIT ${OPENCODE_NEWEST_REPLIES}
+), calls AS (
+  SELECT newest.seq, json_extract(part.data, '$.state.status') AS status
+  FROM newest JOIN session_part part ON part.message_id = newest.id
+  WHERE newest.time_created >= ? AND part.call_id IN (SELECT value FROM json_each(?))
+) SELECT count(DISTINCT seq) AS replies FROM calls
+  WHERE status = 'error' AND seq > (SELECT coalesce(max(seq), -1) FROM calls WHERE status = 'completed')`;
 
-export const countOpenCodeRepliesWithCalls = Effect.fn("OpenCode.countRepliesWithCalls")(function* (
+export const countOpenCodeFailedReplies = Effect.fn("OpenCode.countFailedReplies")(function* (
   sessionId: string,
   callIds: readonly string[],
+  sinceMs: number,
   env: NodeJS.ProcessEnv,
 ) {
   const databasePath = openCodeDatabasePath(env);
@@ -496,7 +501,7 @@ export const countOpenCodeRepliesWithCalls = Effect.fn("OpenCode.countRepliesWit
   const row = yield* Effect.try({
     try: () =>
       readOpenCodeDatabase(databasePath, (database) =>
-        database.prepare(REPLIES_WITH_CALLS_QUERY).get(sessionId, JSON.stringify(callIds)),
+        database.prepare(FAILED_REPLIES_QUERY).get(sessionId, sinceMs, JSON.stringify(callIds)),
       ),
     catch: (cause) => new OpenCodeUsageFailed({ cause }),
   }).pipe(Effect.orElseSucceed(() => undefined));

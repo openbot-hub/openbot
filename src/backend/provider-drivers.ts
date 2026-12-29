@@ -156,7 +156,7 @@ import { openCodeLoadsPlugins, writeOpenCodePlugin } from "./opencode-plugin";
 import { OPENCODE_THINKING_LIMIT_PLUGIN } from "./opencode-thinking-limit-plugin";
 import {
   checkOpenCodeGoKey,
-  countOpenCodeRepliesWithCalls,
+  countOpenCodeFailedReplies,
   hasOpenCodeMediaSignIn,
   hasOpenCodeProviderKey,
   openCodeSignInsReader,
@@ -1300,9 +1300,12 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
           Effect.runSync(
             readOpenCodeTruncatedReplyTokens(sessionId, { ...process.env, ...context.agentEnvironment?.() }),
           ),
-        repliesWithCalls: (sessionId, callIds) =>
+        failedReplies: (sessionId, callIds, sinceMs) =>
           Effect.runSync(
-            countOpenCodeRepliesWithCalls(sessionId, callIds, { ...process.env, ...context.agentEnvironment?.() }),
+            countOpenCodeFailedReplies(sessionId, callIds, sinceMs, {
+              ...process.env,
+              ...context.agentEnvironment?.(),
+            }),
           ),
         storedTurnUsage: (sessionId, sinceMs) =>
           Effect.runSync(

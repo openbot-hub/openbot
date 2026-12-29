@@ -939,7 +939,7 @@ export interface AcpProviderOptions {
   providerKeyStored?: (provider: string, cwd: string) => boolean;
   providerRefusal?: (sessionId: string, cwd: string) => AcpProviderRefusal | null;
   truncatedReplyTokens?: (sessionId: string) => number | null;
-  repliesWithCalls?: (sessionId: string, callIds: readonly string[]) => number | null;
+  failedReplies?: (sessionId: string, callIds: readonly string[], sinceMs: number) => number | null;
   storedTurnUsage?: (sessionId: string, sinceMs: number) => AcpStoredTurnUsage | null;
   storedSessionTotals?: (sessionId: string) => AcpSessionTotals | null;
   savedKeyShadowed?: () => boolean;
@@ -7120,7 +7120,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #keepsFailingTool(thread: AcpThread, turn: AcpTurn): boolean {
     const failures = turn.toolFailures;
     if (!failures || failures.callIds.length < failures.checkAt) return false;
-    const replies = this.options.repliesWithCalls?.(thread.id, failures.callIds) ?? 0;
+    const turnStart = Math.floor(turn.startedAt * 1_000);
+    const replies = this.options.failedReplies?.(thread.id, failures.callIds, turnStart) ?? 0;
     turn.toolFailures = { ...failures, checkAt: failures.callIds.length + ACP_REPEATED_STEPS - replies };
     return replies >= ACP_REPEATED_STEPS;
   }
