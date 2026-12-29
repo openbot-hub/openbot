@@ -10,12 +10,12 @@ function latestTurnOfRun(messages: readonly ConversationMessage[], request: Conv
   const turn = (turnId: string | undefined) =>
     turnId ? messages.filter((message) => message.turnId === turnId && message.author === "assistant") : [];
   const first = turn(request.turnId);
-  const answer = first.findLast(isAgentAnswer);
-  if (!answer || answer.itemType === ROUTINE_REPORTED_ANSWER_ITEM_TYPE) return first;
+  if (first.findLast(isAgentAnswer)?.itemType === ROUTINE_REPORTED_ANSWER_ITEM_TYPE) return first;
   const after = messages.slice(messages.indexOf(request) + 1);
   const nextRequest = after.findIndex((message) => message.author === "user" && message.turnId !== request.turnId);
   const ofRun = nextRequest < 0 ? after : after.slice(0, nextRequest);
-  return turn(ofRun.findLast((message) => message.author === "assistant" && message.turnId)?.turnId);
+  const last = ofRun.findLast((message) => message.author === "assistant" && message.turnId);
+  return last ? turn(last.turnId) : first;
 }
 
 export function routineRunDetails(messages: readonly ConversationMessage[], runId: string) {

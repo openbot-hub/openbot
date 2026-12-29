@@ -52,6 +52,7 @@ import {
   MESSAGING_LANE,
   type ReminderReference,
   type ReportBriefs,
+  repeatsInNewTurn,
 } from "../mailbox-store";
 import type { MessagingThreads } from "../messaging/messaging-threads";
 import { ProcessLimitStartError } from "../process-limit-start";
@@ -2032,7 +2033,7 @@ export class DrainScheduler {
               return yield* new DeliveryStartFailed({ cause: new Error(sourceText("error.backend.threadNotFound")) });
           }
           const taskUpdate = informationalTaskTurn(batch);
-          const resendsPersonMessage = delivery.sender.kind === "user" && context.restartedTurnId !== undefined;
+          const repeatsCutTurn = repeatsInNewTurn(delivery.sender.kind) && context.restartedTurnId !== undefined;
           const hasRunClock = batch.some(
             (item) => item.delivery.sender.kind === "routine" && !this.#routines.continuesWait(item.delivery.id),
           );
@@ -2079,7 +2080,7 @@ export class DrainScheduler {
             (this.#routines.fromScheduledRun(delivery) || this.#channels?.fromScheduledRun(delivery.id))
               ? { scheduledRoutine: true }
               : {}),
-            ...((context.resumeAfterUsageLimit || resendsPersonMessage || planNote !== undefined) &&
+            ...((context.resumeAfterUsageLimit || repeatsCutTurn || planNote !== undefined) &&
             client.provider !== "codex"
               ? { clientTurnId: randomUUID() }
               : {}),

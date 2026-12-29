@@ -8,6 +8,7 @@ import {
   AGENT_PROVIDERS,
   isNoAnswerNotice,
   type RoutineRun,
+  routineCardMessageId,
   routineRunConversationEventItemType,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
@@ -26,6 +27,10 @@ const fakeHold = join(root, "hold");
 const fakeNoStart = join(root, "no-start");
 const fakeStartGate = join(root, "start-gate");
 const fakeHistoryGate = join(root, "history-gate");
+
+const NO_REPORT_INSTRUCTION = "Write the monthly letter.";
+const QUIET_INSTRUCTION = "Write the yearly letter.";
+const CUT_TEXT = "Dear team, this";
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
@@ -70,7 +75,19 @@ const afterGate = (gate, message, result) => {
       const hold = existsSync(HOLD);
       log({ method: "turn/start", turnId, held: hold, text: inputText(message) });
       startTurn(message, turnId);
-      return hold ? held.add(turnId) : finish(params.threadId, turnId, "Report: all good.");
+      const noReport = inputText(message).includes(${JSON.stringify(NO_REPORT_INSTRUCTION)});
+      const quiet = inputText(message).includes(${JSON.stringify(QUIET_INSTRUCTION)});
+      if (hold && (noReport || quiet)) {
+        const item = { type: "agentMessage", id: "cut-" + turnId, text: "", phase: "final_answer" };
+        write({ method: "item/started", params: { threadId: params.threadId, turnId, item } });
+        write({ method: "item/agentMessage/delta", params: { threadId: params.threadId, turnId, itemId: item.id, delta: ${JSON.stringify(CUT_TEXT)} } });
+      } else if (noReport) {
+        const item = { type: "commandExecution", id: "command-" + turnId, command: "true", cwd: "/", status: "completed", exitCode: 0, aggregatedOutput: "ok", commandActions: [] };
+        write({ method: "item/started", params: { threadId: params.threadId, turnId, item: { ...item, status: "inProgress" } } });
+        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
+        return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } });
+      }
+      return hold ? held.add(turnId) : finish(params.threadId, turnId, quiet ? "[[no-update]]" : "Report: all good.");
     }
     case "turn/interrupt": {
       if (held.has(params.turnId)) return;
@@ -134,6 +151,7 @@ interface LateRun {
 
 const report: {
   lateRuns: Record<string, LateRun>;
+  cutText?: { noReport: string; quiet: string; quietCard: boolean; turns: number };
   firstRestart?: FirstRestart;
   secondRestart?: SecondRestart;
   newerSlotRestart?: NewerSlotRestart;
@@ -406,6 +424,66 @@ async function checkRunsThatWaitedTooLong(agentId: string) {
   );
 }
 
+async function checkTextThatARestartCut(agentId: string) {
+  const routines = [NO_REPORT_INSTRUCTION, QUIET_INSTRUCTION].map((instruction) =>
+    service.agents.createRoutine({
+      agentId,
+      name: instruction,
+      instruction,
+      active: true,
+      timezone: "UTC",
+      schedule: { kind: "daily", time: "09:00" },
+      missedPolicy: "run-once",
+    }),
+  );
+  await writeFile(fakeHold, "");
+  makeDue(
+    service,
+    routines.map((routine) => routine.id),
+  );
+  await waitFor(
+    "the cut text to be stored",
+    () =>
+      service.database.connection
+        .prepare(
+          "SELECT message_id FROM projection_thread_messages WHERE status = 'streaming' AND item_type = 'final_answer'",
+        )
+        .all().length === routines.length,
+    60_000,
+  );
+  await close(service);
+  await rm(fakeHold);
+  service = open();
+  await runCauseEffect(service.agents.initialize());
+  const [noReport, quiet] = await Promise.all(
+    routines.map((routine) =>
+      waitFor(
+        `the repeat to end (${routine.name})`,
+        () => runs(service, agentId, routine.id).find((run) => !["queued", "running"].includes(run.status)),
+        60_000,
+      ),
+    ),
+  );
+  assert.ok(noReport && quiet);
+  const chat = (await runCauseEffect(service.agents.readConversation(agentId))).messages;
+  report.cutText = {
+    noReport: noReport.status,
+    quiet: quiet.status,
+    quietCard: chat.some((message) => message.id === routineCardMessageId(quiet.id)),
+    turns: turns(NO_REPORT_INSTRUCTION).length + turns(QUIET_INSTRUCTION).length,
+  };
+  pass(
+    "Text that the restart cut is not the report of a repeat with no report",
+    noReport.status === "failed" && report.cutText.turns === 4,
+    JSON.stringify(report.cutText),
+  );
+  pass(
+    "Text that the restart cut does not keep the card of a repeat with nothing new",
+    quiet.status === "succeeded" && !report.cutText.quietCard,
+    JSON.stringify(report.cutText),
+  );
+}
+
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 let service = open();
 
@@ -665,6 +743,7 @@ try {
   }
 
   await checkRunsThatWaitedTooLong(reminders.id);
+  await checkTextThatARestartCut(mail.id);
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

@@ -12,7 +12,9 @@ import {
   type RoutineRun,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n";
+import { routineRunDetails } from "@openbot/team-client/agent-tasks";
 import { Effect } from "effect";
+import type { RequestId } from "../src/backend/protocol";
 import { readJsonLines } from "./complete-lines";
 import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
 import { claudeProgram, claudeTranscript } from "./provider-fakes/claude-program";
@@ -32,6 +34,9 @@ const CUT_INSTRUCTION = "Map the replies on the timeline.";
 const DONE_INSTRUCTION = "Post the morning summary.";
 const DONE_NULL_INSTRUCTION = "Count the new followers.";
 const CUT_ANSWER_INSTRUCTION = "Write the weekly letter.";
+const FILE_INSTRUCTION = "Collect the open invoices.";
+const FILE_NAME = "invoices.txt";
+const CLERK_REQUEST = "Count the paid invoices.";
 const DONE_STEER_INSTRUCTION = "Sort the new messages.";
 const PERSON_MESSAGE = "Tidy the project notes.";
 const LAST_MESSAGE = "Thank you.";
@@ -94,7 +99,7 @@ const turn = (message) => {
       write(frame({ type: "assistant", uuid, message: part, user_message_uuid: message.uuid }));
     }
   };
-  if (text.includes(${JSON.stringify(CUT_INSTRUCTION)}) || text.includes(${JSON.stringify(PERSON_MESSAGE)})) {
+  if (text.includes(${JSON.stringify(CUT_INSTRUCTION)}) || text.includes(${JSON.stringify(PERSON_MESSAGE)}) || text.includes(${JSON.stringify(FILE_INSTRUCTION)})) {
     callTool();
     return;
   }
@@ -140,8 +145,17 @@ const report: {
   endedWithoutStopReason?: CaseResult;
   endedAfterSteer?: CaseResult;
   cutInAnswer?: CaseResult;
+  cutTurnTools?: string[];
+  cutRunWork?: { files: string[]; teammateTurns: number };
+  cutRunTurns?: { status: string; current: boolean }[];
   personMessage?: { prompts: number; status: string; chat: string[] };
-  secondRestart?: { cutPrompts: number; personPrompts: number; chat: string[]; routineThread: string[] };
+  secondRestart?: {
+    cutPrompts: number;
+    personPrompts: number;
+    chat: string[];
+    routineThread: string[];
+    cardTime: string | undefined;
+  };
   readers?: Record<string, ReaderResult>;
   checks: { name: string; passed: boolean; detail?: string }[];
   passed: boolean;
@@ -169,6 +183,38 @@ function pass(name: string, condition: boolean, detail?: string) {
   assert.ok(condition, detail ? `${name}: ${detail}` : name);
 }
 
+class ToolCallingClaude extends ClaudeStandIn {
+  readonly #calls = new Map<RequestId, (result: unknown) => void>();
+
+  override respond(id: RequestId, result: unknown): void {
+    const settle = this.#calls.get(id);
+    this.#calls.delete(id);
+    if (settle) settle(result);
+    else super.respond(id, result);
+  }
+
+  callTool(threadId: string, turnId: string, name: string, args: unknown): Promise<unknown> {
+    const id = `call-${randomUUID()}`;
+    return new Promise((resolveCall) => {
+      this.#calls.set(id, resolveCall);
+      this.emit("request", {
+        id,
+        method: "item/tool/call",
+        params: {
+          threadId,
+          turnId,
+          callId: id,
+          namespace: "openbot",
+          tool: "tool_call",
+          arguments: { name: `openbot.${name}`, arguments: args },
+        },
+      });
+    });
+  }
+}
+
+let claude: ToolCallingClaude | undefined;
+
 function open() {
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
@@ -179,7 +225,10 @@ function open() {
     browser,
     preferredProvider: "claude",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
-    clientFactory: (_provider, cli) => new ClaudeStandIn(new ClaudeAgentClient(cli), CLAUDE_MODEL),
+    clientFactory: (_provider, cli) => {
+      claude = new ToolCallingClaude(new ClaudeAgentClient(cli), CLAUDE_MODEL);
+      return claude;
+    },
   });
   return { database, mailbox, agents };
 }
@@ -304,7 +353,7 @@ async function chatTexts(service: Service, agentId: string): Promise<string[]> {
   return messages.slice(start).map((message) => message.text);
 }
 
-function routineThreadTexts(service: Service, deliveryId: string): string[] {
+function routineThread(service: Service, deliveryId: string): ConversationMessage[] {
   const rows = service.database.connection
     .prepare(
       `SELECT message_json FROM projection_thread_messages
@@ -312,7 +361,19 @@ function routineThreadTexts(service: Service, deliveryId: string): string[] {
     )
     .all(deliveryId);
   const messages = rows.map((row): ConversationMessage => JSON.parse(String(row.message_json)));
-  return sortConversationMessages(messages).map((message) => message.text);
+  return sortConversationMessages(messages);
+}
+
+function routineTurns(service: Service, deliveryId: string): { status: string; current: boolean }[] {
+  const currentTurnId = service.mailbox.getDelivery(deliveryId)?.delivery.turnId;
+  return service.database.connection
+    .prepare(
+      `SELECT turn_id, status FROM projection_turns
+       WHERE thread_id = (SELECT thread_id FROM projection_thread_messages WHERE message_id = ? LIMIT 1)
+       ORDER BY started_at, rowid`,
+    )
+    .all(deliveryId)
+    .map((row) => ({ status: String(row.status), current: row.turn_id === currentTurnId }));
 }
 
 await writeFile(claudeExecutable, STAND_IN_CLAUDE, { mode: 0o755 });
@@ -336,6 +397,7 @@ try {
     { name: "Followers", instruction: DONE_NULL_INSTRUCTION },
     { name: "Inbox", instruction: DONE_STEER_INSTRUCTION },
     { name: "Letter", instruction: CUT_ANSWER_INSTRUCTION },
+    { name: "Invoices", instruction: FILE_INSTRUCTION },
   ];
   const created = [];
   for (const { name, instruction } of cases) {
@@ -375,6 +437,18 @@ try {
     }),
   );
   await waitFor("the first turn of Helper to end", () => idle(service, helper.id), 60_000);
+  const clerk = await runCauseEffect(
+    service.agents.createAgent({
+      name: "Clerk",
+      description: "Counts invoices.",
+      avatarSeed: "clerk",
+      avatarHue: null,
+      initialMessage: "Hello.",
+      provider: "claude",
+      model: CLAUDE_MODEL,
+    }),
+  );
+  await waitFor("the first turn of Clerk to end", () => idle(service, clerk.id), 60_000);
 
   await writeFile(holdPath, "");
   await runCauseEffect(service.agents.sendMessage({ agentId: helper.id, text: PERSON_MESSAGE }));
@@ -394,6 +468,25 @@ try {
         30_000,
       ),
     );
+  }
+  const invoices = created[5]?.agent;
+  const invoicesDelivery = service.mailbox.getDelivery(cutRuns[5]?.deliveryId ?? "")?.delivery;
+  assert.ok(invoices && invoicesDelivery?.turnId && claude);
+  const session = service.database.connection
+    .prepare(
+      `SELECT external_session_id FROM projection_provider_sessions WHERE state = 'active'
+       AND thread_id = (SELECT thread_id FROM projection_thread_messages WHERE message_id = ? LIMIT 1)`,
+    )
+    .get(invoicesDelivery.id);
+  const invoicesFile = join(invoices.workspacePath, FILE_NAME);
+  await writeFile(invoicesFile, "Invoice 7 is open.");
+  report.cutTurnTools = [];
+  for (const [name, args] of [
+    ["attach_files_to_response", { paths: [invoicesFile] }],
+    ["send_message", { recipientAgentIds: [clerk.id], text: CLERK_REQUEST }],
+  ] as const) {
+    const result = await claude.callTool(String(session?.external_session_id), invoicesDelivery.turnId, name, args);
+    report.cutTurnTools.push(`${name}: ${JSON.stringify(result).slice(0, 300)}`);
   }
   await close(service);
 
@@ -442,6 +535,33 @@ try {
   );
   pass("The retry tells the agent to check what it already did", cut.retryHasNote);
   pass("The retry finishes the same run", cut.runStatus === "succeeded" && cut.runs === 1, cut.runStatus);
+  await waitFor("the queue of Clerk to be idle", () => idle(service, clerk.id), 60_000);
+  await waitFor("the queue of Invoices to be idle again", () => idle(service, invoices.id), 60_000);
+  const invoicesChat = (await runCauseEffect(service.agents.readConversation(invoices.id))).messages;
+  report.cutRunWork = {
+    files: invoicesChat.flatMap((message) => message.attachments?.map(({ name }) => name) ?? []),
+    teammateTurns: service.mailbox.routineRunTurns(invoicesDelivery.id)?.teammateTurnIds.length ?? 0,
+  };
+  pass(
+    "The report has the file that the cut turn made, one time",
+    report.cutRunWork.files.join() === FILE_NAME,
+    JSON.stringify(report.cutRunWork),
+  );
+  pass(
+    "The run knows the teammate that the cut turn asked",
+    report.cutRunWork.teammateTurns === 1,
+    JSON.stringify(report.cutRunWork),
+  );
+  report.cutRunTurns = routineTurns(service, cutRuns[0]?.deliveryId ?? "");
+  pass(
+    "The retry has its own turn record, and the cut turn stays interrupted",
+    JSON.stringify(report.cutRunTurns) ===
+      JSON.stringify([
+        { status: "interrupted", current: false },
+        { status: "completed", current: true },
+      ]),
+    JSON.stringify(report.cutRunTurns),
+  );
   pass("A run that Claude ended with end_turn does not run again", endTurn.turns === 1, String(endTurn.turns));
   pass("A run with a final answer and no stop reason does not run again", nullStop.turns === 1, String(nullStop.turns));
   pass("A run that Claude ended after a steer does not run again", afterSteer.turns === 1, String(afterSteer.turns));
@@ -462,16 +582,24 @@ try {
   await runCauseEffect(service.agents.sendMessage({ agentId: helper.id, text: LAST_MESSAGE }));
   await waitFor("the last message to reach Claude", () => prompts(LAST_MESSAGE).length === 1, 60_000);
   await waitFor("the queue of Helper to be idle again", () => idle(service, helper.id), 60_000);
+  const thread = routineThread(service, cutRuns[0]?.deliveryId ?? "");
   report.secondRestart = {
     cutPrompts: prompts(CUT_INSTRUCTION).length,
     personPrompts: prompts(PERSON_MESSAGE).length,
     chat: await chatTexts(service, helper.id),
-    routineThread: routineThreadTexts(service, cutRuns[0]?.deliveryId ?? ""),
+    routineThread: thread.map((message) => message.text),
+    cardTime: routineRunDetails(thread, cutRuns[0]?.id ?? "")?.endedAt,
   };
   pass(
     "The thread of the cut run shows the first text and then the answer, one time",
     report.secondRestart.routineThread.join("|") === [CUT_INSTRUCTION, "I start.", "Done."].join("|"),
     report.secondRestart.routineThread.join("|"),
+  );
+  pass(
+    "The card of the cut run takes its end time from the retry",
+    report.secondRestart.cardTime !== undefined &&
+      report.secondRestart.cardTime === thread.find((message) => message.text === "Done.")?.createdAt,
+    String(report.secondRestart.cardTime),
   );
   pass(
     "A second restart starts nothing again",

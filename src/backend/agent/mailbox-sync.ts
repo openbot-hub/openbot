@@ -19,7 +19,7 @@ import { withoutQueuePositions } from "../database/conversation-writer";
 import { databaseRow } from "../database/database-rows";
 import { cachedStatement } from "../database/statement-cache";
 import { turnStartedAt } from "../delivery-turn-start";
-import type { MailboxStore } from "../mailbox-store";
+import { type MailboxStore, repeatsInNewTurn } from "../mailbox-store";
 import type { OpenBotDatabase } from "../openbot-database";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { conversationContentSignature } from "./delivery-content";
@@ -84,7 +84,7 @@ export class MailboxSync {
     const turnId =
       context.planContinuation?.turnIds[0] ??
       context.resumeAfterUsageLimit?.previousTurnIds[0] ??
-      (context.delivery.sender.kind === "user" ? context.restartedTurnId : undefined) ??
+      (repeatsInNewTurn(context.delivery.sender.kind) ? context.restartedTurnId : undefined) ??
       context.delivery.turnId;
     if (turnId === null) delete nextMessage.turnId;
     else nextMessage.turnId = turnId;
