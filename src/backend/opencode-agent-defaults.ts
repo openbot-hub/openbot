@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { compareReleases, isVersion } from "@openbot/contracts/cli-version";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Option, Schema } from "effect";
+import { isSecretHeader } from "./opencode-config";
 import { openCodeDatabasePath, readOpenCodeDatabase } from "./opencode-usage";
 
 const logger = createOpenBotLogger("opencode-agent-defaults");
@@ -262,11 +263,14 @@ export function openCodeUserConfigSetsModel(env: NodeJS.ProcessEnv, modelId: str
   });
 }
 
-const ProviderKeyFields = Schema.Struct({
+const ProviderHeaders = Schema.optional(Schema.Record(Schema.String, Schema.Json));
+
+const ProviderAccess = Schema.Struct({
   apiKey: Schema.optional(Schema.String),
   authToken: Schema.optional(Schema.String),
   accessToken: Schema.optional(Schema.String),
   gatewayApiKey: Schema.optional(Schema.String),
+  headers: ProviderHeaders,
 });
 
 const ProviderEntries = Schema.Record(Schema.String, Schema.Json);
@@ -277,9 +281,11 @@ const decodeUserProviderEntries = Schema.decodeUnknownOption(
   ),
 );
 
-const decodeLegacyProviderEntry = Schema.decodeUnknownOption(Schema.Struct({ options: ProviderKeyFields }));
+const decodeLegacyProviderEntry = Schema.decodeUnknownOption(Schema.Struct({ options: ProviderAccess }));
 
-const decodeProviderEntry = Schema.decodeUnknownOption(Schema.Struct({ settings: ProviderKeyFields }));
+const decodeProviderEntry = Schema.decodeUnknownOption(
+  Schema.Struct({ settings: Schema.optional(ProviderAccess), headers: ProviderHeaders }),
+);
 
 const CONFIG_REFERENCE = /\{(env|file):([^}]+)\}/gu;
 
@@ -305,26 +311,41 @@ function resolvedKeySecrets(raw: string, source: ConfigSource): string[] {
   return resolved ? [resolved, ...parts] : [];
 }
 
-function providerKeySecrets(fields: typeof ProviderKeyFields.Type, source: ConfigSource): string[] {
-  return [fields.apiKey, fields.authToken, fields.accessToken, fields.gatewayApiKey].flatMap((value) =>
+function keySecrets(access: typeof ProviderAccess.Type, source: ConfigSource): string[] {
+  return [access.apiKey, access.authToken, access.accessToken, access.gatewayApiKey].flatMap((value) =>
     value ? resolvedKeySecrets(value, source) : [],
   );
 }
 
-function configProviderKeys(text: string, source: ConfigSource, keys: Map<string, string[]>): void {
+function headerSecrets(headers: typeof ProviderHeaders.Type, source: ConfigSource): string[] {
+  return Object.entries(headers ?? {}).flatMap(([name, raw]) => {
+    const values = typeof raw === "string" ? resolvedKeySecrets(raw, source) : [];
+    return values[0] !== undefined && isSecretHeader({ name, value: values[0] }) ? values : [];
+  });
+}
+
+interface UserConfigSecrets {
+  readonly providersWithKey: Set<string>;
+  readonly values: string[];
+}
+
+function collectConfigSecrets(text: string, source: ConfigSource, secrets: UserConfigSecrets): void {
   const config = decodeUserProviderEntries(stripJsonc(text));
   if (Option.isNone(config)) return;
-  const entries = [
-    ...Object.entries(config.value.provider ?? {}).map(
-      ([id, entry]) => [id, Option.map(decodeLegacyProviderEntry(entry), (decoded) => decoded.options)] as const,
-    ),
-    ...Object.entries(config.value.providers ?? {}).map(
-      ([id, entry]) => [id, Option.map(decodeProviderEntry(entry), (decoded) => decoded.settings)] as const,
-    ),
-  ];
-  for (const [id, fields] of entries) {
-    const secrets = Option.isSome(fields) ? providerKeySecrets(fields.value, source) : [];
-    if (secrets.length > 0) keys.set(id, [...(keys.get(id) ?? []), ...secrets]);
+  const collect = (
+    id: string,
+    access: typeof ProviderAccess.Type | undefined,
+    headers?: typeof ProviderHeaders.Type,
+  ) => {
+    const keys = access ? keySecrets(access, source) : [];
+    if (keys.length > 0) secrets.providersWithKey.add(id);
+    secrets.values.push(...keys, ...headerSecrets(access?.headers, source), ...headerSecrets(headers, source));
+  };
+  for (const [id, entry] of Object.entries(config.value.provider ?? {}))
+    collect(id, Option.getOrUndefined(decodeLegacyProviderEntry(entry))?.options);
+  for (const [id, entry] of Object.entries(config.value.providers ?? {})) {
+    const decoded = Option.getOrUndefined(decodeProviderEntry(entry));
+    collect(id, decoded?.settings, decoded?.headers);
   }
 }
 
@@ -346,16 +367,16 @@ function projectConfigFiles(cwd: string): string[] {
   }
 }
 
-export function openCodeUserConfigProviderKeys(
+export function openCodeUserConfigSecrets(
   env: NodeJS.ProcessEnv,
   cwd: string,
-): ReadonlyMap<string, readonly string[]> {
-  const keys = new Map<string, string[]>();
+): { readonly providersWithKey: ReadonlySet<string>; readonly values: readonly string[] } {
+  const secrets: UserConfigSecrets = { providersWithKey: new Set(), values: [] };
   for (const file of [...openCodeUserConfigFiles(env), ...projectConfigFiles(cwd)]) {
     const text = readTextOrNull(file);
-    if (text !== null) configProviderKeys(text, { folder: dirname(file), env }, keys);
+    if (text !== null) collectConfigSecrets(text, { folder: dirname(file), env }, secrets);
   }
-  return keys;
+  return secrets;
 }
 
 const KEY_VARIABLE = /(?:_API_KEY|_TOKEN)$/u;

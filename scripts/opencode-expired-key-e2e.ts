@@ -40,7 +40,7 @@ interface Report {
   refusedV2?: { saved: string; notSaved: string; refused401: string | null; refused403: string | null };
   goRefusals?: Record<string, string | null>;
   providerRefused?: { error: string; keyRefused: string };
-  configKey?: { unsetReference: string | null; refused: string | null; reason: string | null };
+  configKey?: Record<"unsetReference" | "refused" | "word" | "reason", string | null>;
   inheritedEnvKey?: { envKey: string | null; configKey: string | null };
   ownGoKey?: { error: string; firstMajorError: string; pluginError: string; plugins: string[] };
   endpointPlugins?: string[];
@@ -446,6 +446,7 @@ try {
   const configKeyClient = open(cli);
   let unsetReference: string | null;
   let configRefused: string | null;
+  let configWord: string | null;
   let configReason: string | null;
   try {
     unsetReference = (await runTurn(configKeyClient, await startThread(configKeyClient, { cwd: workspace }))).error;
@@ -467,31 +468,45 @@ try {
     process.env.OPENBOT_E2E_PROJECT_KEY = projectKey;
     await writeFile(
       join(workspace, "opencode.json"),
-      JSON.stringify({ providers: { anthropic: { settings: { apiKey: "{env:OPENBOT_E2E_PROJECT_KEY}" } } } }),
+      JSON.stringify({
+        providers: {
+          anthropic: {
+            settings: { apiKey: "{env:OPENBOT_E2E_PROJECT_KEY}" },
+            headers: { "x-api-key": "gateway-pass" },
+          },
+        },
+      }),
     );
-    const reasonSession = await startThread(configKeyClient, { cwd: workspace });
-    const reasonTurns = new DatabaseSync(join(openCodeData, "opencode.db"));
-    try {
-      const error = {
-        type: "provider.auth",
-        message: `Your plan does not include this model.\n\nKey: ${projectKey}, Go key: expired-v2`,
-        status: 401,
-        response: { body: "{}" },
-      };
-      reasonTurns
-        .prepare("INSERT INTO session_message (id, session_id, type, seq, data) VALUES (?, ?, ?, ?, ?)")
-        .run(`${reasonSession}-1`, reasonSession, "idle", 1, JSON.stringify({ outcome: "failed", error }));
-    } finally {
-      reasonTurns.close();
-    }
-    configReason = (await runTurn(configKeyClient, reasonSession)).error;
+    const refusedWith = async (status: number, message: string) => {
+      const session = await startThread(configKeyClient, { cwd: workspace });
+      const turns = new DatabaseSync(join(openCodeData, "opencode.db"));
+      try {
+        const error = { type: "provider.auth", message, status, response: { body: "{}" } };
+        turns
+          .prepare("INSERT INTO session_message (id, session_id, type, seq, data) VALUES (?, ?, ?, ?, ?)")
+          .run(`${session}-1`, session, "idle", 1, JSON.stringify({ outcome: "failed", error }));
+      } finally {
+        turns.close();
+      }
+      return (await runTurn(configKeyClient, session)).error;
+    };
+    configWord = await refusedWith(403, "Forbidden");
+    assert.equal(
+      configWord,
+      sourceText("error.provider.opencodeProviderRefused", { provider: "anthropic" }),
+      "One word is no reason: the chat keeps the advice about the network.",
+    );
+    configReason = await refusedWith(
+      401,
+      `Your plan does not include this model.\n\nKey: ${projectKey}, header: gateway-pass, Go key: expired-v2`,
+    );
     assert.equal(
       configReason,
       sourceText("error.provider.opencodeProviderRefusedReason", {
         provider: "anthropic",
-        detail: "Your plan does not include this model. Key: [redacted], Go key: [redacted]",
+        detail: "Your plan does not include this model. Key: [redacted], header: [redacted], Go key: [redacted]",
       }),
-      "A key in the project's OpenCode config is a key, and the chat shows the provider's reason without the config key or OpenCode's stored key (#32530).",
+      "A key in the project's OpenCode config is a key, and the chat shows the provider's reason without the config key, its secret header or OpenCode's stored key (#32530).",
     );
   } finally {
     delete process.env.OPENBOT_E2E_PROJECT_KEY;
@@ -499,7 +514,7 @@ try {
     await rm(join(configKeyFolder, "anthropic.key"), { force: true });
     await rm(join(workspace, "opencode.json"), { force: true });
   }
-  report.configKey = { unsetReference, refused: configRefused, reason: configReason };
+  report.configKey = { unsetReference, refused: configRefused, word: configWord, reason: configReason };
   await runCauseEffect(configKeyClient.stop());
 
   const database = new DatabaseSync(join(openCodeData, "opencode.db"));

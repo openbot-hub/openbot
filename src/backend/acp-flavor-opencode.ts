@@ -299,7 +299,7 @@ function storedKeyRefusal(
     { provider },
   );
   const reason = readableRefusalReason(redact(refused?.reason ?? ""));
-  if (reason === null) return withoutReason;
+  if (reason === null || isOneWord(reason)) return withoutReason;
   const withReason = sourceText("error.provider.opencodeProviderRefusedReason", {
     provider,
     detail: shownFailureDetail(reason, PROVIDER_REFUSAL_ROOM - provider.length),

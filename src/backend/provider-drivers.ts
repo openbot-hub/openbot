@@ -127,7 +127,7 @@ import {
   openCodeKeyVariableValues,
   openCodeUserConfigFiles,
   openCodeUserConfigHasMediaSetup,
-  openCodeUserConfigProviderKeys,
+  openCodeUserConfigSecrets,
   openCodeUserExperimental,
   withoutSecretValues,
 } from "./opencode-agent-defaults";
@@ -1279,7 +1279,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
           const env = { ...process.env, ...context.agentEnvironment?.() };
           return (
             Effect.runSync(hasOpenCodeProviderKey(provider, env)) ||
-            openCodeUserConfigProviderKeys(env, cwd).has(provider)
+            openCodeUserConfigSecrets(env, cwd).providersWithKey.has(provider)
           );
         },
         providerRefusal: (sessionId, cwd) => {
@@ -1287,7 +1287,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
           const refusal = Effect.runSync(readOpenCodeRefusal(sessionId, env));
           if (!refusal?.reason) return refusal;
           const secrets = [
-            ...[...openCodeUserConfigProviderKeys(env, cwd).values()].flat(),
+            ...openCodeUserConfigSecrets(env, cwd).values,
             ...Effect.runSync(readOpenCodeStoredSecrets(env)),
             ...openCodeKeyVariableValues(env),
           ];

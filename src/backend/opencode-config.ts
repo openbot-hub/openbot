@@ -56,7 +56,7 @@ const SECRET_HEADER_NAME_PARTS = new Set([
 ]);
 const PLAIN_WORD = /^[a-z]+(?:[-_.][a-z]+)*$/u;
 
-function isSecretHeader(header: { readonly name: string; readonly value: string }): boolean {
+export function isSecretHeader(header: { readonly name: string; readonly value: string }): boolean {
   const name = header.name.trim().toLowerCase();
   if (PUBLIC_HEADER_NAMES.has(name)) return false;
   const secretName = name.split(/[-_]/u).some((part) => SECRET_HEADER_NAME_PARTS.has(part));

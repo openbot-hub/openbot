@@ -1801,7 +1801,7 @@ OpenCode 2.3.0 also sends each HTTP 401 and 403 of a provider as this `-32000`, 
 when a firewall blocks a VPN address (#10166). The client's `providerKeyStored` option then reads
 OpenCode's own store (`hasOpenCodeProviderKey` in `opencode-usage.ts`): an active `credential` row
 of OpenCode 2, an `auth.json` entry, or `OPENCODE_AUTH_CONTENT`. It also reads the user's OpenCode
-config files (`openCodeUserConfigProviderKeys` in `opencode-agent-defaults.ts`): `config.json`,
+config files (`openCodeUserConfigSecrets` in `opencode-agent-defaults.ts`): `config.json`,
 `opencode.json` and `opencode.jsonc` in the global config folders, `OPENCODE_CONFIG`, and
 `opencode.json(c)` and `.opencode/opencode.json(c)` from the agent folder up to the folder that holds
 `.git`. An `apiKey`, `authToken`, `accessToken` or `gatewayApiKey` in `provider.<id>.options`
@@ -1814,13 +1814,13 @@ for OpenCode. A key only in an environment variable is not found, so the text st
 
 With a key for the provider, the flavor shows the provider's message from the stored row:
 `error.provider.opencodeProviderRefusedReason`. The rules for the reason of a custom provider below
-apply: one line, under the 300 characters of the chat, and no web page or raw JSON. With no such
-reason, a 401 shows `error.provider.opencodeProviderKeyRefused`, and other statuses show
+apply: one line, under the 300 characters of the chat, and no web page or raw JSON. One word, such as
+`Forbidden`, is no reason, as for OpenCode Go. With no such reason, a 401 shows `error.provider.opencodeProviderKeyRefused`, and other statuses show
 `error.provider.opencodeProviderRefused`: the provider refused the request, and a VPN, a proxy or a
 blocked country can be the cause.
 
-`providerRefusal` replaces these values in the message with `[redacted]`: the config keys with their
-resolved references, the keys and tokens in `auth.json` (or `OPENCODE_AUTH_CONTENT`) and in the active
+`providerRefusal` replaces these values in the message with `[redacted]`: the config keys and the
+secret headers of each provider (`isSecretHeader`) with their resolved references, the keys and tokens in `auth.json` (or `OPENCODE_AUTH_CONTENT`) and in the active
 `credential` rows, and the values of the `*_API_KEY` and `*_TOKEN` variables of the agent. Then the
 client's redaction masks the known key formats.
 
