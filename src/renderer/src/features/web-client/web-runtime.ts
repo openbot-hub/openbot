@@ -2700,16 +2700,22 @@ export function decodeWebFile(value: unknown): WebFile {
 }
 
 const UPLOAD_FAILURE_KEYS = [
-  "error.remote.uploadTimeout",
-  "error.remote.attachmentConnectionClosed",
-  "error.remote.attachmentConnectionChanged",
   "error.remote.attachmentRejected",
   "error.remote.attachmentChanged",
   "error.remote.fileTooLarge",
   "error.remote.uploadCancelled",
 ] as const;
 
-const STOPPED_UPLOAD_KEYS = ["error.remote.channelBackpressure", "error.remote.serverDisconnected"] as const;
+const STOPPED_UPLOAD_KEYS = [
+  "error.remote.uploadTimeout",
+  "error.remote.attachmentConnectionClosed",
+  "error.remote.attachmentConnectionChanged",
+  "error.remote.channelBackpressure",
+  "error.remote.channelNotOpen",
+  "error.remote.requestNotSent",
+  "error.remote.selectedServerOffline",
+  "error.remote.serverDisconnected",
+] as const;
 
 function uploadFailure(result: RemoteTeamCommandResult): string | null {
   if (result.ok || result.status !== undefined || result.reference?.startsWith("host/") || !result.error) return null;
