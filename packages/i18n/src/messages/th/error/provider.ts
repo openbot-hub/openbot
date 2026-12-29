@@ -467,7 +467,7 @@ export const messages = {
   "error.provider.grokConnectionFailed": "Grok เชื่อมต่อบริการไม่ได้ ตรวจสอบการเชื่อมต่ออินเทอร์เน็ต แล้วส่งข้อความอีกครั้ง",
   "error.provider.grokRefused": "โมเดล Grok ปฏิเสธคำขอนี้ เปลี่ยนคำขอ หรือเลือกโมเดลอื่นให้เอเจนต์นี้ แล้วลองอีกครั้ง\n{detail}",
   "error.provider.kiroNeedsV3Engine":
-    '{provider} ใช้เครื่องมือของเอเจนต์นี้บนเอนจินรุ่นเก่าไม่ได้ แก้ไขเอเจนต์ ACP ที่กำหนดเองนี้ ตั้งค่าอาร์กิวเมนต์เป็น "acp --agent-engine v3" แล้วส่งข้อความอีกครั้ง ต้องใช้ Kiro CLI 2.36 ขึ้นไป',
+    '{provider} ใช้เครื่องมือของเอเจนต์นี้บนเอนจินรุ่นเก่าไม่ได้ แก้ไขเอเจนต์ ACP ที่กำหนดเองนี้ เพิ่ม "--agent-engine=v3" ที่ท้ายอาร์กิวเมนต์ แล้วส่งข้อความอีกครั้ง ต้องใช้ Kiro CLI 2.36 ขึ้นไป',
   "error.provider.antigravityRemoteWindowsSignIn":
     "บนโฮสต์ Windows นั้น Gemini จะเปิดหน้า Google บนโฮสต์เอง เชื่อมต่อ Gemini บนคอมพิวเตอร์โฮสต์",
   "error.provider.cursorArchivePath": "ไฟล์บีบอัดของ Cursor มีไฟล์ที่ไม่คาดคิด",

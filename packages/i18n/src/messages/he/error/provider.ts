@@ -498,7 +498,7 @@ export const messages = {
   "error.provider.grokRefused":
     "מודל Grok סירב לבקשה הזאת. יש לשנות את הבקשה או לבחור מודל אחר לסוכן הזה, ואז לנסות שוב.\n{detail}",
   "error.provider.kiroNeedsV3Engine":
-    '{provider} לא יכול להשתמש בכלים של הסוכן הזה עם המנוע הישן שלו. יש לערוך את סוכן ה-ACP המותאם אישית הזה, להגדיר את ארגומנטים ל-"acp --agent-engine v3" ולשלוח את ההודעה שוב. נדרש Kiro CLI 2.36 ומעלה.',
+    '{provider} לא יכול להשתמש בכלים של הסוכן הזה עם המנוע הישן שלו. יש לערוך את סוכן ה-ACP המותאם אישית הזה, להוסיף "--agent-engine=v3" בסוף הארגומנטים ולשלוח את ההודעה שוב. נדרש Kiro CLI 2.36 ומעלה.',
   "error.provider.antigravityRemoteWindowsSignIn":
     "במארח Windows, ‏Gemini פותח את דף Google במארח עצמו. יש לחבר את Gemini במחשב המארח.",
   "error.provider.cursorArchivePath": "בארכיון של Cursor יש קובץ לא צפוי.",
