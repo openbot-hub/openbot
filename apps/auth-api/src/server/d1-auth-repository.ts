@@ -131,6 +131,7 @@ export interface D1AuthRepositoryOptions {
   ownerSharing?: SessionOwnerSharing;
   hosts?: D1Database;
   hostTruth?: D1Database | null;
+  hostReachable?: ((hostId: string, userId: string, now: number) => Effect.Effect<boolean | null>) | undefined;
 }
 
 interface HostBindingRow {
@@ -312,10 +313,12 @@ export class D1AuthRepository {
   readonly #ownerSharing: SessionOwnerSharing;
   readonly #hosts: D1Database;
   readonly #hostTruth: D1Database | null;
+  readonly #hostReachable: ((hostId: string, userId: string, now: number) => Effect.Effect<boolean | null>) | null;
   constructor(database: D1Database, options: D1AuthRepositoryOptions = {}) {
     this.#layer = Layer.succeed(AuthDatabase, database);
     this.#hostTruth = options.hostTruth ?? null;
     this.#hosts = this.#hostTruth ?? options.hosts ?? database;
+    this.#hostReachable = options.hostReachable ?? null;
     this.#sessionCache = options.sessionCache ?? null;
     this.#sessionTruth = options.sessionTruth ?? null;
     this.#activity = options.activity ?? options.sessionTruth?.activity ?? null;
@@ -1741,23 +1744,27 @@ export class D1AuthRepository {
     ): Effect.fn.Return<MobileAuthDevice[], AuthStoreError, AuthDatabase> {
       const database = yield* AuthDatabase;
       if (hostId !== null) {
-        const reachable = (source: D1Database | D1DatabaseSession) =>
-          storeCall(() =>
-            source
-              .prepare(
-                `SELECT 1 AS reachable FROM remote_memberships m
+        const fromTruth = this.#hostReachable ? yield* this.#hostReachable(hostId, userId, now) : null;
+        if (fromTruth === false) return [];
+        if (fromTruth === null) {
+          const reachable = (source: D1Database | D1DatabaseSession) =>
+            storeCall(() =>
+              source
+                .prepare(
+                  `SELECT 1 AS reachable FROM remote_memberships m
              JOIN remote_hosts h ON h.host_id = m.host_id
              WHERE m.host_id = ? AND m.user_id = ? AND m.status = 'active'
                AND COALESCE(h.device_public_key, '') <> ''
              LIMIT 1`,
-              )
-              .bind(hostId, userId)
-              .first<{ reachable: number }>(),
-          );
-        const found =
-          (yield* reachable(this.#hostListReads())) ??
-          (this.#hostTruth ? yield* reachable(primaryD1(this.#hostTruth)) : null);
-        if (!found) return [];
+                )
+                .bind(hostId, userId)
+                .first<{ reachable: number }>(),
+            );
+          const found =
+            (yield* reachable(this.#hostListReads())) ??
+            (this.#hostTruth ? yield* reachable(primaryD1(this.#hostTruth)) : null);
+          if (!found) return [];
+        }
       }
       const result = yield* storeCall(() =>
         database

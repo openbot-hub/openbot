@@ -1,12 +1,19 @@
 import { ACCOUNT_BOOKMARK_HEADER } from "@openbot/contracts/account-bookmark";
+import type { Effect } from "effect";
+import { D1AuthRepository } from "../src/server/d1-auth-repository";
 import { withD1RequestSession } from "../src/server/d1-request-session";
 import { HostCredentialCache } from "../src/server/host-credential-cache";
 import { HostedServerService } from "../src/server/hosted-server-service";
 import { observedD1 } from "../src/server/observed-d1";
 import { RemoteControlPlane } from "../src/server/remote-control-plane";
+import { SessionCache } from "../src/server/session-cache";
+import { sessionTruth } from "../src/server/session-truth";
 import type { AuthUser } from "../src/server/types";
 import type { D1Call } from "./host-state-object-worker";
+import { MeasuredAccountLive } from "./measured-account-live";
 import { compactSql, outcome } from "./probe-outcome";
+
+export { MeasuredAccountLive };
 
 export interface ProbeOptions {
   cuts: "on" | "off";
@@ -14,6 +21,8 @@ export interface ProbeOptions {
   lifecycle?: boolean;
   listCache?: "on" | "off";
   sessionBookmark?: string;
+  ordered?: boolean;
+  sessionTruth?: boolean;
 }
 
 export type ProbeRequest =
@@ -21,6 +30,7 @@ export type ProbeRequest =
   | { op: "status"; userId: string; serverId: string }
   | { op: "register"; userId: string; hostId: string }
   | { op: "activity"; serverId: string; token: string; inUse: boolean; nextRunAt?: number | null }
+  | { op: "revoke-session"; token: string }
   | { op: "pool"; hostId: string; token: string }
   | { op: "row"; serverId: string }
   | { op: "list"; userId: string; bookmark?: string }
@@ -28,6 +38,8 @@ export type ProbeRequest =
 
 interface ProbeEnv {
   DB: D1Database;
+  HOST_DB?: D1Database;
+  ACCOUNT_LIVE?: DurableObjectNamespace<MeasuredAccountLive>;
   REMOTE_TICKET_PRIVATE_JWK: string;
   REMOTE_TICKET_PUBLIC_JWKS: string;
   REMOTE_TICKET_KEY_ID: string;
@@ -98,17 +110,37 @@ async function run(
   env: ProbeEnv,
   database: D1Database,
   counted: D1Database,
+  hostDatabase: D1Database | null,
   options: ProbeOptions,
+  schedule: (work: Effect.Effect<void>) => void,
 ) {
   const addBacks = [
     ...(options.listCache === "on" ? ["hosted-list"] : []),
     ...(options.lifecycle ? ["hosted-lifecycle"] : []),
+    ...(options.sessionTruth ? ["owner"] : []),
   ];
-  const hosting = new HostedServerService({
+  const truthBindings = {
     DB: database,
-    HOSTED_SERVER_D1_CUTS: options.cuts,
-    TRUTH_ADD_BACK_CUTS: addBacks.length > 0 ? addBacks.join(",") : "off",
-  });
+    ...(env.ACCOUNT_LIVE ? { ACCOUNT_LIVE: env.ACCOUNT_LIVE } : {}),
+    SESSION_TRUTH_MODE: options.sessionTruth ? "read" : "off",
+    SESSION_TRUTH_SOURCE: options.sessionTruth ? "object" : "d1",
+    TRUTH_LOCAL_CACHE: options.sessionTruth ? "on" : "off",
+  };
+  const cache = options.sessionTruth ? new SessionCache(database, "on") : null;
+  const truth = options.sessionTruth ? sessionTruth(truthBindings, schedule) : null;
+  const hosting = new HostedServerService(
+    {
+      DB: database,
+      HOSTED_SERVER_D1_CUTS: options.cuts,
+      TRUTH_ADD_BACK_CUTS: addBacks.length > 0 ? addBacks.join(",") : "off",
+    },
+    {
+      ...(hostDatabase ? { hostTruth: hostDatabase } : {}),
+      ...(cache ? { sessionCache: cache } : {}),
+      ...(truth ? { sessionTruth: truth } : {}),
+      schedule,
+    },
+  );
   switch (request.op) {
     case "activity": {
       const report =
@@ -117,14 +149,23 @@ async function run(
           : { inUse: request.inUse, nextRunAt: request.nextRunAt };
       return outcome(hosting.reportActivity(request.token, request.serverId, report));
     }
+    case "revoke-session": {
+      const repo = new D1AuthRepository(database, {
+        ...(cache ? { sessionCache: cache } : {}),
+        ...(truth ? { sessionTruth: truth } : {}),
+        ...(hostDatabase ? { hostTruth: hostDatabase } : {}),
+      });
+      return outcome(repo.revokeSession(request.token, Date.now()));
+    }
     case "pool":
       return outcome(hosting.poolAssignment(request.hostId, request.token));
     case "row":
       return {
         ok: true as const,
-        value: await env.DB.prepare(
-          "SELECT desired_state, next_run_at, last_active_at, updated_at FROM hosted_servers WHERE server_id = ?",
-        )
+        value: await (options.ordered && env.HOST_DB ? env.HOST_DB : env.DB)
+          .prepare(
+            "SELECT desired_state, next_run_at, last_active_at, updated_at FROM hosted_servers WHERE server_id = ?",
+          )
           .bind(request.serverId)
           .first(),
       };
@@ -200,8 +241,18 @@ export default {
   async fetch(request: Request, env: ProbeEnv): Promise<Response> {
     const body = await request.json<{ options: ProbeOptions; request: ProbeRequest }>();
     const calls: D1Call[] = [];
+    const hostCalls: D1Call[] = [];
     const counted = countedDatabase(env.DB, calls, body.options);
-    const result = await run(body.request, env, observedD1(counted), counted, body.options);
-    return Response.json({ ...result, d1: calls });
+    const countedHost =
+      body.options.ordered && env.HOST_DB ? observedD1(countedDatabase(env.HOST_DB, hostCalls, body.options)) : null;
+    const background: Effect.Effect<void>[] = [];
+    const result = await run(body.request, env, observedD1(counted), counted, countedHost, body.options, (work) => {
+      background.push(work);
+    });
+    const { Effect } = await import("effect");
+    for (let work = background.shift(); work; work = background.shift()) {
+      await Effect.runPromise(work).catch(() => undefined);
+    }
+    return Response.json({ ...result, d1: calls, hostD1: hostCalls });
   },
 };

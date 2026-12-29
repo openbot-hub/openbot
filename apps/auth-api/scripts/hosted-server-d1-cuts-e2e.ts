@@ -37,6 +37,7 @@ interface ProbeResult {
   value?: string | string[] | ProbeFields | null;
   code?: string;
   d1: D1Call[];
+  hostD1?: D1Call[];
 }
 
 const { checks, check } = createChecks();
@@ -67,6 +68,19 @@ function poolSql(): string[] {
   ];
 }
 
+function hostSeedSql(): string {
+  const orderedRow = (serverId: string, desired: string, observed: string) => [
+    hostedRow(serverId, OWNER, desired, observed),
+    `UPDATE hosted_servers SET auth_session_id = ${quote(`${serverId}-session`)} WHERE server_id = ${quote(serverId)};`,
+  ];
+  return [
+    ...orderedRow("hs-ord-active", "running", "running"),
+    ...orderedRow("hs-ord-stopped", "stopped", "stopped"),
+    ...orderedRow("hs-ord-gone", "deleted", "stopped"),
+    ...orderedRow("hs-ord-revoked", "running", "running"),
+  ].join("\n");
+}
+
 function seedSql(): string {
   return [
     ...[OWNER, OTHER, LISTER].map(
@@ -85,6 +99,15 @@ function seedSql(): string {
       ...reportingRow(`hs-gone-${cut}`, "deleted", "stopped"),
       ...reportingRow(`hs-revoked-${cut}`, "running", "running", true),
     ]),
+    ...[
+      ["hs-ord-active", false],
+      ["hs-ord-stopped", false],
+      ["hs-ord-gone", false],
+      ["hs-ord-revoked", true],
+    ].flatMap(([serverId, revoked]) => [
+      `INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at, revoked_at) VALUES (${quote(`${String(serverId)}-session`)}, ${quote(OWNER)}, ${quote(tokenHash(reportToken(String(serverId))))}, ${FAR}, 1, 1, ${revoked ? 1 : "NULL"});`,
+      `INSERT INTO session_token_directory(token_hash, user_id, kind, session_id, created_at) VALUES (${quote(tokenHash(reportToken(String(serverId))))}, ${quote(OWNER)}, 'auth', ${quote(`${String(serverId)}-session`)}, 1);`,
+    ]),
     ...poolSql(),
     hostedRow("hs-list-a", LISTER, "running", "running"),
     hostedRow("hs-list-b", LISTER, "idle", "running"),
@@ -97,8 +120,12 @@ async function startProbe(): Promise<Unstable_DevWorker> {
     work: join(OUT, "probe"),
     name: "hosted-server-d1-cuts",
     main: ENTRY,
-    seeds: { "openbot-auth": seedSql() },
-    config: { vars: { ...(await ticketKeys()), REMOTE_SIGNAL_URL: "wss://signal.test/v1/signal" } },
+    seeds: { "openbot-auth": seedSql(), "openbot-hosts": hostSeedSql() },
+    config: {
+      durable_objects: { bindings: [{ name: "ACCOUNT_LIVE", class_name: "MeasuredAccountLive" }] },
+      migrations: [{ tag: "hosted-cuts-v1", new_sqlite_classes: ["MeasuredAccountLive"] }],
+      vars: { ...(await ticketKeys()), REMOTE_SIGNAL_URL: "wss://signal.test/v1/signal" },
+    },
   });
 }
 
@@ -373,6 +400,85 @@ async function activityCuts(probe: Probe) {
   );
 }
 
+async function orderedActivityCuts(probe: Probe) {
+  const nextRunAt = Date.now() + 60 * 60_000;
+  const ORDERED_D1: ProbeOptions = { cuts: "off", lifecycle: true, ordered: true };
+  const ORDERED_TRUTH: ProbeOptions = { cuts: "off", lifecycle: true, ordered: true, sessionTruth: true };
+  const authPrimary = (result: ProbeResult) =>
+    result.d1.filter((call) => call.session === "primary" && /\bauth_sessions\b/u.test(call.sql));
+  const hostCalls = (result: ProbeResult) => result.hostD1 ?? [];
+
+  const revokedD1 = await probe(ORDERED_D1, activity("hs-ord-revoked", true, nextRunAt));
+  const stoppedD1 = await probe(ORDERED_D1, activity("hs-ord-stopped", true));
+  const noopD1 = await probe(ORDERED_D1, activity("hs-ord-active", false));
+  check(
+    "ordered without SessionTruth: revoked session, stopped server, and no-op each query auth_sessions once (no double-query fallback)",
+    !revokedD1.ok &&
+      revokedD1.code === "hosted_server_not_found" &&
+      authPrimary(revokedD1).length === 1 &&
+      hostCalls(revokedD1).length === 0 &&
+      stoppedD1.ok &&
+      authPrimary(stoppedD1).length === 1 &&
+      noopD1.ok &&
+      authPrimary(noopD1).length === 1 &&
+      hostCalls(noopD1).length === 1,
+    {
+      revoked: { d1: revokedD1.d1, hostD1: hostCalls(revokedD1) },
+      stopped: { d1: stoppedD1.d1, hostD1: hostCalls(stoppedD1) },
+      noop: { d1: noopD1.d1, hostD1: hostCalls(noopD1) },
+    },
+  );
+
+  await probe(ORDERED_TRUTH, activity("hs-ord-active", true, nextRunAt));
+  const warmActive = await probe(ORDERED_TRUTH, activity("hs-ord-active", true, nextRunAt));
+  const warmNoopSameRun = await probe(ORDERED_TRUTH, activity("hs-ord-active", false, nextRunAt));
+  const warmNoopNoRun = await probe(ORDERED_TRUTH, activity("hs-ord-active", false));
+  const warmStopped = await probe(ORDERED_TRUTH, activity("hs-ord-stopped", true));
+  const warmRevoked = await probe(ORDERED_TRUTH, activity("hs-ord-revoked", true, nextRunAt));
+  const warmGone = await probe(ORDERED_TRUTH, activity("hs-ord-gone", true, nextRunAt));
+  const counts = {
+    activeMainAuthPrimary: authPrimary(warmActive).length,
+    activeHostD1: hostCalls(warmActive).length,
+    noopSameRunMainAuthPrimary: authPrimary(warmNoopSameRun).length,
+    noopNoRunMainAuthPrimary: authPrimary(warmNoopNoRun).length,
+    noopNoRunHostD1: hostCalls(warmNoopNoRun).length,
+    stoppedMainAuthPrimary: authPrimary(warmStopped).length,
+    revokedMainAuthPrimary: authPrimary(warmRevoked).length,
+    revokedHostD1: hostCalls(warmRevoked).length,
+    goneMainAuthPrimary: authPrimary(warmGone).length,
+  };
+  check(
+    "ordered with SessionTruth: warm active, no-op, stopped, revoked, and deleted reports make 0 Main D1 primary auth_sessions queries",
+    warmActive.ok &&
+      counts.activeMainAuthPrimary === 0 &&
+      counts.activeHostD1 === 1 &&
+      warmNoopSameRun.ok &&
+      counts.noopSameRunMainAuthPrimary === 0 &&
+      warmNoopNoRun.ok &&
+      counts.noopNoRunMainAuthPrimary === 0 &&
+      counts.noopNoRunHostD1 === 1 &&
+      warmStopped.ok &&
+      counts.stoppedMainAuthPrimary === 0 &&
+      !warmRevoked.ok &&
+      warmRevoked.code === "hosted_server_not_found" &&
+      counts.revokedMainAuthPrimary === 0 &&
+      counts.revokedHostD1 === 0 &&
+      !warmGone.ok &&
+      warmGone.code === "hosted_server_not_found" &&
+      counts.goneMainAuthPrimary === 0,
+    counts,
+  );
+
+  const revoked = await probe(ORDERED_TRUTH, { op: "revoke-session", token: reportToken("hs-ord-active") });
+  const afterRevoke = await probe(ORDERED_TRUTH, activity("hs-ord-active", true, nextRunAt));
+  check(
+    "ordered with SessionTruth: revoking the session immediately refuses activity reports with 404",
+    revoked.ok && !afterRevoke.ok && afterRevoke.code === "hosted_server_not_found",
+    { revoked, afterRevoke: summary(afterRevoke) },
+  );
+  return counts;
+}
+
 async function poolCuts(probe: Probe) {
   const LIFECYCLE: ProbeOptions = { ...OFF, lifecycle: true };
   const pool = (hostId: string, token = POOL_TOKEN): ProbeRequest => ({ op: "pool", hostId, token });
@@ -514,12 +620,14 @@ const worker = await startProbe();
 let failure: unknown = null;
 let hostedServerReads: unknown = null;
 let listReads: unknown = null;
+let orderedActivityCounts: unknown = null;
 try {
   const probe = caller(worker);
   await routeStateCuts(probe);
   await statusCuts(probe);
   await reservationCuts(probe);
   await activityCuts(probe);
+  orderedActivityCounts = await orderedActivityCuts(probe);
   await poolCuts(probe);
   hostedServerReads = await sameMixReads(probe);
   listReads = await listCache(probe);
@@ -528,4 +636,10 @@ try {
 } finally {
   await worker.stop();
 }
-if (!(await reportChecks(OUT, checks, { failure, fields: { hostedServerReads, listReads } }))) process.exit(1);
+if (
+  !(await reportChecks(OUT, checks, {
+    failure,
+    fields: { hostedServerReads, listReads, orderedActivityCounts },
+  }))
+)
+  process.exit(1);
