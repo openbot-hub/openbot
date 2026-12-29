@@ -151,6 +151,9 @@ describe("native interactive chat charts, stats, and tables", () => {
     expect(chatChartSyncGroup("type: line\nsync: ops\nday,V\n2026-01-01,1")).toBe("ops");
     expect(chatChartSyncGroup("type: line\nday,V\n2026-01-01,1\nsync: ops")).toBe("ops");
     expect(parseComparableTableNumber("-$1,250.50")).toBe(-1250.5);
+    expect(parseComparableTableNumber("−$1,250.50")).toBe(-1250.5);
+    expect(parseComparableTableNumber("−5%")).toBe(-5);
+    expect(parseComparableTableNumber("−$-5")).toBeNull();
     expect(parseComparableTableNumber("spark: 10, 20, 30")).toBe(30);
     if (sliced) {
       expect(sliced.viewColumn).toBe("scenario");
