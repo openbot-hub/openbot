@@ -125,6 +125,8 @@ function eventRoutineRun({
   error,
   missed,
   quiet,
+  linkedFailure,
+  linkedSkip,
   createdAt,
   updatedAt,
 }: RoutineRunFields): EventRoutineRun {
@@ -141,6 +143,8 @@ function eventRoutineRun({
     error: error?.slice(0, ROUTINE_RECOVERY_RUN_ERROR_LIMIT) ?? null,
     ...(missed === undefined ? {} : { missed }),
     ...(quiet === undefined ? {} : { quiet }),
+    ...(linkedFailure === undefined ? {} : { linkedFailure }),
+    ...(linkedSkip === undefined ? {} : { linkedSkip }),
     createdAt,
     updatedAt,
   };

@@ -9,7 +9,6 @@ declare namespace chrome {
     const local: StorageArea;
     const session: StorageArea;
     interface StorageChange {
-      oldValue?: StoredValue;
       newValue?: StoredValue;
     }
     const onChanged: {
@@ -87,7 +86,6 @@ declare namespace chrome {
     const onClicked: { addListener(listener: (tab: tabs.Tab) => void): void };
   }
   export namespace windows {
-    const WINDOW_ID_CURRENT: number;
     const WINDOW_ID_NONE: number;
     type WindowType = "normal" | "popup" | "panel" | "app" | "devtools";
     interface Window {
@@ -123,6 +121,7 @@ declare namespace chrome {
   export namespace tabs {
     interface Tab {
       id?: number;
+      openerTabId?: number;
       url?: string;
       title?: string;
       active: boolean;
@@ -130,7 +129,6 @@ declare namespace chrome {
       groupId: number;
       status?: string;
       lastAccessed?: number;
-      openerTabId?: number;
       discarded?: boolean;
     }
     function create(properties: {

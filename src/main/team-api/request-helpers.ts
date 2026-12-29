@@ -38,6 +38,7 @@ import {
   USAGE_READING_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
+import { agentFirstRequest } from "@openbot/contracts/team-protocol/agent-first-request-v1";
 import { teamProtocolCapabilityLimit } from "@openbot/contracts/team-protocol/capability-limits";
 import {
   CHANNEL_BROWSER_CAPABILITY,
@@ -75,6 +76,7 @@ import {
   type TeamCapabilitiesV10,
 } from "@openbot/contracts/team-protocol/v10";
 import { sourceText } from "@openbot/i18n/source";
+import type { ConversationMarkerExclusions } from "../../backend/database/conversation-queries";
 import { firstSkills, firstSkillsOfEachFolder, skillsWithinBytes } from "../../backend/skill-list-limit";
 import { readBodyWithin } from "../http-body";
 import { HttpError } from "./http-error";
@@ -135,8 +137,29 @@ function cutText(text: string, maxBytes: number): string {
   }
 }
 
-function jsonBytes(value: string): number {
+export function parsedInput<Input, T>(parse: (input: Input) => T, input: Input, fallback: string): T {
+  try {
+    return parse(input);
+  } catch (error) {
+    throw new HttpError(400, error instanceof Error ? error.message : fallback);
+  }
+}
+
+export function validInput<Input, T>(parse: (input: Input) => T, input: Input, message: string): T {
+  try {
+    return parse(input);
+  } catch {
+    throw new HttpError(400, message);
+  }
+}
+
+export function jsonBytes(value: unknown): number {
   return Buffer.byteLength(JSON.stringify(value));
+}
+
+export function fittedToFrame<T>(value: T, message: string): T {
+  if (jsonBytes(value) > WEBRTC_FRAME_BODY_BUDGET) throw new HttpError(413, message);
+  return value;
 }
 
 function isHighSurrogate(code: number): boolean {
@@ -220,16 +243,7 @@ function supportedConversationCursor(
   return null;
 }
 
-export function markerExclusionsForCapabilities(capabilities: ReadonlySet<string>): {
-  excludeRoutineEvents: boolean;
-  excludeRoutineRunEvents: boolean;
-  excludeHostedSiteEvents: boolean;
-  excludeRoutineQuietAnswers: boolean;
-  excludeSettingLinks?: boolean;
-  excludeDashboardPageEvents?: boolean;
-  excludeCustomWidgetEvents?: boolean;
-  excludeUsageReadings?: boolean;
-} {
+export function markerExclusionsForCapabilities(capabilities: ReadonlySet<string>): ConversationMarkerExclusions {
   return {
     excludeRoutineEvents: !capabilities.has("routine-event-markers"),
     excludeRoutineRunEvents: !capabilities.has("routine-run-event-markers"),
@@ -326,12 +340,20 @@ export function requireVisibleBodyAgent(body: DynamicRecord, hiddenAgentIds: Rea
   }
 }
 
+export function hasAgentLevel(
+  context: Pick<TeamApiRequestContext, "agentLevel">,
+  agentId: string,
+  required: Exclude<AgentAccessLevel, "none">,
+): boolean {
+  return agentAccessRank(context.agentLevel(agentId)) >= agentAccessRank(required);
+}
+
 export function requireAgentLevel(
   context: Pick<TeamApiRequestContext, "agentLevel">,
   agentId: string,
   required: Exclude<AgentAccessLevel, "none">,
 ): void {
-  if (agentAccessRank(context.agentLevel(agentId)) >= agentAccessRank(required)) return;
+  if (hasAgentLevel(context, agentId, required)) return;
   throw new HttpError(
     403,
     sourceText(required === "manage" ? "error.team.agentManageDenied" : "error.team.agentViewOnly"),
@@ -441,18 +463,27 @@ export function stringArray(
   value: DynamicRecord,
   field: string,
   maxItems: number = INPUT_LIMITS.attachments,
-  maxLength: number = INPUT_LIMITS.identifier,
 ): string[] {
   const item = value[field];
   if (item === undefined) return [];
   if (
     !Array.isArray(item) ||
     item.length > maxItems ||
-    !item.every((entry) => isString(entry) && entry.length <= maxLength)
+    !item.every((entry) => isString(entry) && entry.length <= INPUT_LIMITS.identifier)
   ) {
     throw new HttpError(400, `${field} must be a string array.`);
   }
   return item;
+}
+
+export function attachmentIds(value: DynamicRecord, field: "attachmentDraftIds" | "keepAttachmentIds"): string[] {
+  const more = field === "attachmentDraftIds" ? "moreAttachmentDraftIds" : "moreKeepAttachmentIds";
+  const ids = [
+    ...stringArray(value, field, INPUT_LIMITS.messageAttachments),
+    ...stringArray(value, more, INPUT_LIMITS.messageAttachments),
+  ];
+  if (ids.length > INPUT_LIMITS.messageAttachments) throw new HttpError(400, `${field} must be a string array.`);
+  return ids;
 }
 
 export function promptRequestId(value: unknown): string | number {
@@ -582,6 +613,7 @@ export function agentCreate(value: DynamicRecord): CreateAgentInput {
     avatarSeed: value.avatarSeed,
     avatarHue,
     initialMessage: requiredCreateText(value.initialMessage, "initialMessage", INPUT_LIMITS.messageText),
+    ...agentFirstRequest(value),
     ...(value.provider === undefined ? {} : { provider: value.provider }),
     ...(value.model === undefined ? {} : { model: value.model }),
     ...(value.reasoningEffort === undefined ? {} : { reasoningEffort: value.reasoningEffort }),

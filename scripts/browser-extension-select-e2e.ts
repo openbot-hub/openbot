@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
@@ -18,18 +18,17 @@ import {
   SHARING_KEY,
   SITES_KEY,
 } from "../apps/browser-extension/src/client-browser-messages";
+import { buildTestExtension, extensionFlags, extensionTabId, htmlPage } from "./browser-extension-fixture";
 
 const NAME = "browser-extension-select-e2e";
 const OUT = resolve(import.meta.dirname, `../.openbot-build/${NAME}`);
-const EXTENSION = resolve(OUT, "extension");
 const SOURCE = resolve(import.meta.dirname, "../apps/browser-extension/src");
 const run = crypto.randomUUID().slice(0, 6);
-rmSync(OUT, { recursive: true, force: true });
-mkdirSync(EXTENSION, { recursive: true });
+const define = { "import.meta.env": "{}" };
 
-const entry = resolve(OUT, "entry.ts");
-writeFileSync(
-  entry,
+const EXTENSION = await buildTestExtension(
+  OUT,
+  "OpenBot select test",
   `import { runCommand } from ${JSON.stringify(resolve(SOURCE, "client-browser-executor.ts"))};
 import { startClientBrowser } from ${JSON.stringify(resolve(SOURCE, "client-browser-worker.ts"))};
 startClientBrowser({
@@ -51,16 +50,14 @@ Object.assign(globalThis, {
     }),
 });
 `,
+  {
+    define,
+    manifest: {
+      permissions: ["debugger", "tabs", "tabGroups", "storage", "downloads", "notifications"],
+      action: {},
+    },
+  },
 );
-const define = { "import.meta.env": "{}" };
-const built = await Bun.build({
-  entrypoints: [entry],
-  outdir: EXTENSION,
-  naming: "background.js",
-  target: "browser",
-  define,
-});
-assert.ok(built.success, built.logs.map(String).join("\n"));
 const linkEntry = resolve(OUT, "link.ts");
 writeFileSync(
   linkEntry,
@@ -85,25 +82,12 @@ const linkBuilt = await Bun.build({
 });
 assert.ok(linkBuilt.success, linkBuilt.logs.map(String).join("\n"));
 writeFileSync(resolve(EXTENSION, "link.html"), '<!doctype html><script type="module" src="link.js"></script>');
-writeFileSync(
-  resolve(EXTENSION, "manifest.json"),
-  JSON.stringify({
-    manifest_version: 3,
-    name: "OpenBot select test",
-    version: "1.0.0",
-    permissions: ["debugger", "tabs", "tabGroups", "storage", "downloads", "notifications"],
-    action: {},
-    background: { service_worker: "background.js", type: "module" },
-  }),
-);
 
-const html = (body: string) =>
-  new Response(`<!doctype html><meta charset="utf-8">${body}`, { headers: { "content-type": "text/html" } });
 const framed = Bun.serve({
   port: 0,
   hostname: "127.0.0.1",
   fetch: () =>
-    html(
+    htmlPage(
       `<label>Shipping <select id="shipping"><option value="">Choose</option><option value="fast">Express</option></select></label>`,
     ),
 });
@@ -113,10 +97,10 @@ const top = Bun.serve({
   hostname: "127.0.0.1",
   fetch: (request) =>
     new URL(request.url).pathname.startsWith("/group/")
-      ? html(`<title>Group ${run}</title><a target="_blank" href="/group/child">Open child</a>`)
+      ? htmlPage(`<title>Group ${run}</title><a target="_blank" href="/group/child">Open child</a>`)
       : new URL(request.url).pathname === "/next"
-        ? html(`<title>Next ${run}</title><p>Next page</p>`)
-        : html(`<title>Form ${run}</title>
+        ? htmlPage(`<title>Next ${run}</title><p>Next page</p>`)
+        : htmlPage(`<title>Form ${run}</title>
 <script>
   window.seen = [];
   addEventListener("input", (event) => seen.push("input:" + event.target.id + ":" + event.target.value));
@@ -159,7 +143,7 @@ const launch = (...extra: string[]) =>
   chromium.launchPersistentContext(profile, {
     channel: "chromium",
     headless: true,
-    args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`, "--site-per-process", ...extra],
+    args: [...extensionFlags(EXTENSION), "--site-per-process", ...extra],
   });
 let context = await launch();
 const report: {
@@ -190,10 +174,7 @@ try {
   const page = await context.newPage();
   await page.goto(topUrl);
   await page.frameLocator("iframe").getByText("Shipping").waitFor();
-  const tabId = await worker.evaluate<unknown>(
-    `chrome.tabs.query({ url: ${JSON.stringify(topUrl)} }).then(([tab]) => String(tab?.id))`,
-  );
-  assert.ok(isString(tabId));
+  const tabId = await extensionTabId(worker, topUrl);
   const command = async (name: string, value: ClientBrowserCommand): Promise<string> => {
     const answer = await worker.evaluate<unknown>(
       `globalThis.run(${JSON.stringify(value)}).catch((error) => ({ text: "Error: " + error.message }))`,

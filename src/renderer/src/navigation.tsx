@@ -11,12 +11,13 @@ import { type ChatHistoryEntry, createChatHistory } from "./chat-history";
 import { useAgentTasks } from "./features/agent-tasks/agent-tasks-context";
 import { useAgentThreads } from "./features/agent-threads/agent-threads-context";
 import { useAgents } from "./features/agents/agents-context";
-import { useChannels } from "./features/channels/channels-context";
+import { useChannels, useChannelThreadTabs } from "./features/channels/channels-context";
 import { cancelChatLinkRequest } from "./features/chat-links/chat-link-requests";
 import { useConversation } from "./features/conversation/conversation-context";
 import { useDirectMessages } from "./features/conversation/direct-messages-context";
 import { useServers } from "./features/servers/servers-context";
 import { usePresence } from "./features/team/team-context";
+import { useUsage } from "./features/usage/usage-context";
 import { useWindowPage } from "./features/window/window-page-context";
 import { createGlobalSearchVisibility } from "./global-search-visibility";
 import { createShortcut, insideOverlay } from "./keyboard-shortcut-preference";
@@ -30,9 +31,11 @@ const Navigation = createSimpleContext({
     const platform = usePlatform();
     const { peopleEnabled } = platform;
     const { activeServerId } = useServers();
+    const { gameStudioDraft, gameStudioAvailable } = useUsage();
     const { currentTeamMember, directPeople } = usePresence();
     const {
       agentList,
+      studioProjects,
       activeAgent,
       activeAgentId,
       setActiveAgentId,
@@ -46,6 +49,7 @@ const Navigation = createSimpleContext({
     } = useAgents();
     const { activeDirectMember, setDirectTyping, clearDirectSelection, openDirectConversation } = useDirectMessages();
     const channels = useChannels();
+    const channelThreadTabs = useChannelThreadTabs();
     const agentTasks = useAgentTasks();
     const agentThreads = useAgentThreads();
     const windowPage = useWindowPage();
@@ -74,8 +78,20 @@ const Navigation = createSimpleContext({
       return openAgent(agentId);
     }
 
+    function playGame(agentId: string): void {
+      gameStudioDraft().playProject(agentId);
+      windowPage.openGameStudio(null);
+    }
+
     function openAgent(agentId: string, tabId?: string): boolean {
       cancelChatLinkRequest();
+      if (studioProjects().some((project) => project.id === agentId)) {
+        if (!platform.secondaryWindow && gameStudioAvailable()) {
+          gameStudioDraft().selectProject(agentId);
+          windowPage.openGameStudio(null);
+        }
+        return false;
+      }
       if (tabId !== undefined) agentThreads.open(agentId, tabId);
       const chatWindow = platform.chatWindow;
       if (chatWindow && agentId !== chatWindow.agentId) {
@@ -167,7 +183,7 @@ const Navigation = createSimpleContext({
         selectAgent(agentId);
         return;
       }
-      if (!selectAgent(agentId) && platform.secondaryWindow) return;
+      if (!selectAgent(agentId)) return;
       void openAgentMessage(agentId, messageId);
     }
 
@@ -214,7 +230,10 @@ const Navigation = createSimpleContext({
       if (entry.kind === "channel") {
         return (
           channels.supported() &&
-          channels.state.channels.some((channel) => channel.id === entry.id && !channel.archived)
+          !channelThreadTabs.hidden(entry.id) &&
+          channels.state.channels.some(
+            (channel) => channel.id === (channels.parentOf(entry.id) ?? entry.id) && !channel.archived,
+          )
         );
       }
       return peopleEnabled && directPeople().some((member) => member.id === entry.id);
@@ -223,7 +242,8 @@ const Navigation = createSimpleContext({
 
     const currentChat = (): ChatHistoryEntry | null => {
       if (agentSetupOpen()) return null;
-      const channelId = channels.state.selectedId;
+      const { selectedId } = channels.state;
+      const channelId = channels.isDraft(selectedId) ? channels.openChannelId() : selectedId;
       if (channelId) return { kind: "channel", id: channelId };
       const member = activeDirectMember();
       if (member) return { kind: "person", id: member.id };
@@ -288,6 +308,7 @@ const Navigation = createSimpleContext({
 
     return {
       selectAgent,
+      playGame,
       openCreatedAgent,
       selectDirectMember,
       openAgentMessage,

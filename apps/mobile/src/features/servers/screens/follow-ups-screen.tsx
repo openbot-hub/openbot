@@ -1,7 +1,7 @@
 import { FOLLOW_UP_TOPICS } from "@openbot/contracts/follow-up-preferences";
-import { FOLLOW_UP_LIMITS } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import {
   type FollowUpGroup,
+  type FollowUpView,
   followUpAgentChoices,
   followUpAgentScope,
   followUpCleared,
@@ -9,6 +9,7 @@ import {
   followUpDateFormat,
   followUpDescription,
   followUpEventRows,
+  followUpListFull,
   followUpOverview,
   followUpScope,
   followUpSummary,
@@ -45,7 +46,7 @@ import { FollowUpEditor, FollowUpSettings, FollowUpSourceList } from "@/features
 import { ProactivityArt, TopicArt } from "@/features/servers/components/proactivity-art";
 import { type ProactivityTab, ProactivityTabs } from "@/features/servers/components/proactivity-tabs";
 import { ServerAvatar } from "@/features/servers/components/server-avatar";
-import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
+import { ServerQueryState } from "@/features/servers/components/server-query-state";
 import { ServerUnavailableView } from "@/features/servers/components/server-unavailable-view";
 import {
   type FollowUpsScreenState,
@@ -83,16 +84,7 @@ function FollowUpPage({ Page }: { Page: ComponentType<FollowUpsScreenState> }) {
   if (query.isError || !query.data)
     return (
       <SettingsContent>
-        {query.isError ? (
-          <ServerLoadFailedView
-            title={t("error.agent.followUpsRead")}
-            error={query.error}
-            retrying={query.isFetching}
-            onRetry={() => void query.refetch()}
-          />
-        ) : (
-          <SettingsNote>{t("common.loading")}</SettingsNote>
-        )}
+        <ServerQueryState title={t("error.agent.followUpsRead")} loading={t("common.loading")} query={query} />
       </SettingsContent>
     );
   return <Page key={serverId} {...state} snapshot={query.data} />;
@@ -113,16 +105,7 @@ function FollowUpSourcesPage(props: FollowUpsScreenState) {
   if (!hasControls || controlsQuery.data) return <FollowUpSettings {...props} />;
   return (
     <SettingsContent>
-      {controlsQuery.isError ? (
-        <ServerLoadFailedView
-          title={t("error.agent.followUpsRead")}
-          error={controlsQuery.error}
-          retrying={controlsQuery.isFetching}
-          onRetry={() => void controlsQuery.refetch()}
-        />
-      ) : (
-        <SettingsNote>{t("common.loading")}</SettingsNote>
-      )}
+      <ServerQueryState title={t("error.agent.followUpsRead")} loading={t("common.loading")} query={controlsQuery} />
     </SettingsContent>
   );
 }
@@ -404,9 +387,17 @@ function EmptyFollowUps({ title, description }: { title: string; description: st
   );
 }
 
-function ServerNotes({ groups, retry }: { groups: readonly FollowUpGroup[]; retry: () => void }) {
+function ServerNotes({
+  groups,
+  retry,
+  view,
+}: {
+  groups: readonly FollowUpGroup[];
+  retry: () => void;
+  view?: FollowUpView;
+}) {
   const { t, format } = useText();
-  const summary = followUpSummary(groups);
+  const summary = followUpSummary(groups, view);
   const notes: ReactNode[] = groups.map((server) => {
     const { snapshot } = server;
     if (!server.online)
@@ -429,7 +420,7 @@ function ServerNotes({ groups, retry }: { groups: readonly FollowUpGroup[]; retr
         ? t("followUps.off")
         : snapshot.settings.enabled && snapshot.issue
           ? t(issueLabel[snapshot.issue])
-          : snapshot.items.filter((item) => item.state === "open").length >= FOLLOW_UP_LIMITS.items
+          : followUpListFull(server)
             ? t("followUps.full")
             : null;
     return issue ? (
@@ -519,7 +510,7 @@ export function FollowUpListScreen() {
           />
         </View>
       ) : null}
-      <ServerNotes groups={showing} retry={state.retry} />
+      <ServerNotes groups={showing} retry={state.retry} view={view} />
       {current ? <ControlsErrors groups={showing} state={state} /> : null}
       {current ? <ClearedFollowUps state={state} now={now} /> : null}
       <FollowUpEntries

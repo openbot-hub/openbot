@@ -55,7 +55,10 @@ export function browserHttpSignInPrompts(
   );
 }
 
-export type BrowserHttpSignInInput = { tabId: string } & ({ username: string; password: string } | { cancel: true });
+export type BrowserHttpSignInInput = { tabId: string } & (
+  | { username: string; password: string; origin?: string }
+  | { cancel: true }
+);
 
 export interface BrowserElementNote {
   id: string;
@@ -94,16 +97,6 @@ export interface BrowserElementPickerLabels {
   parent: string;
   openNote: string;
 }
-
-export const BROWSER_ELEMENT_PICKER_LABEL_KEYS = [
-  "placeholder",
-  "add",
-  "save",
-  "remove",
-  "close",
-  "parent",
-  "openNote",
-] as const satisfies readonly (keyof BrowserElementPickerLabels)[];
 
 export type BrowserElementNotesChange = { tabId: string } & (
   | { kind: "start"; labels: BrowserElementPickerLabels }
@@ -421,6 +414,11 @@ export type BrowserNavigationDirection = "back" | "forward";
 export type BrowserNavigateInput =
   | { tabId: string; direction: BrowserNavigationDirection }
   | { tabId: string; url: string };
+
+export interface BrowserLiveViewStart {
+  tabId: string;
+  viewport?: { width: number; height: number } | undefined;
+}
 
 export interface BrowserVisibilityInput {
   visible: boolean;

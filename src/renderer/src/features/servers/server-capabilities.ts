@@ -117,8 +117,11 @@ export function serverSupportsCapability(
       capability === "agent-host-settings-v1" ||
       capability === "agent-backup-models-v1" ||
       capability === "agent-backup-model-effort-v1" ||
+      capability === "agent-backup-switch-percent-v1" ||
       capability === "agent-task-limit-v1" ||
       capability === "agent-plan-card-v1" ||
+      capability === "agent-auto-continue-v1" ||
+      capability === "agent-compaction-size-v1" ||
       capability === "agent-email-send-v1" ||
       capability === "agent-builtin-memory-v1" ||
       capability === "agent-defaults-v1" ||
@@ -126,6 +129,7 @@ export function serverSupportsCapability(
       capability === "provider-usage-reset-v1" ||
       capability === "skills-admin-v1" ||
       capability === "shared-tables-v1" ||
+      capability === "shared-table-rows-v1" ||
       capability === "agent-install-v1" ||
       capability === "agent-publish-v1" ||
       capability === "providers-v1" ||
@@ -137,6 +141,7 @@ export function serverSupportsCapability(
       capability === "custom-provider-edit-v1" ||
       capability === "custom-provider-harness-choice-v1" ||
       capability === "custom-provider-model-settings-v1" ||
+      capability === "custom-provider-all-models-v1" ||
       capability === "agent-session-settings-v1" ||
       capability === "acp-registry-v1" ||
       capability === "host-admin-v1" ||
@@ -151,6 +156,7 @@ export function serverSupportsCapability(
       capability === "host-appearance-v1" ||
       capability === "agent-memory-limit-v1" ||
       capability === "agent-skill-limit-v1" ||
+      capability === "new-agent-skills-v1" ||
       capability === "retention-v1" ||
       capability === "memory-review-v1" ||
       capability === "skill-learning-v1" ||
@@ -160,6 +166,7 @@ export function serverSupportsCapability(
       capability === "prompt-cache-ttl-pi-v1" ||
       capability === "cache-expiry-compaction-v1" ||
       capability === "background-compaction-v1" ||
+      capability === "app-studio-setting-v1" ||
       capability === "prompt-suggestion-v1" ||
       capability === "media-approval-credits-v1" ||
       capability === "google-apps-usage-v1" ||
@@ -171,6 +178,7 @@ export function serverSupportsCapability(
       capability === "antigravity-account-code-sign-in-v1" ||
       capability === "host-personality-v1" ||
       capability === "host-shared-instructions-v1" ||
+      capability === "host-remote-control-policy-v1" ||
       capability === "agent-access-v1" ||
       capability === "sidebar-folders-v1" ||
       capability === "library-folders-v1" ||
@@ -187,6 +195,7 @@ export function serverSupportsCapability(
       capability === "routine-cards-v1" ||
       capability === "routine-check-scripts-v1" ||
       capability === "routine-end-times-v1" ||
+      capability === "routine-models-v1" ||
       capability === "webhook-tests-v1" ||
       capability === "webhook-sender-secret-v1" ||
       capability === "agent-import-v1" ||
@@ -208,6 +217,7 @@ export function serverSupportsCapability(
       capability === "channel-assignment-limit-v1" ||
       capability === "side-question-v1" ||
       capability === "side-question-threads-v1" ||
+      capability === "live-voice-threads-v1" ||
       capability === "workflows-github-v1" ||
       capability === "agent-notification-levels-v1" ||
       capability === "notification-rules-v1" ||
@@ -250,6 +260,9 @@ export function serverSupportsCapability(
       capability === "owner-transfer-v1" ||
       capability === "provider-detection-v1" ||
       capability === "workspace-directory-v1" ||
+      capability === "studio-history-v1" ||
+      capability === "studio-share-v1" ||
+      capability === "studio-apps-v1" ||
       capability === "agent-voices-v1" ||
       capability === "host-update-early-access-v1" ||
       capability === "dashboard-v1" ||
@@ -286,6 +299,15 @@ export function serverGivesWebhookSecretToAgent(server: ServerSummary | undefine
   return serverCanAdminister(server, "webhook-agent-secret-v1");
 }
 
+export function serverHidesWebhookRoutines(server: ServerSummary | undefined): boolean {
+  return (
+    server?.kind === "remote" &&
+    Boolean(server.role) &&
+    !serverRoleCanAdminister(server) &&
+    serverSupportsCapability(server, "events-v1")
+  );
+}
+
 export function serverSetsWebhookDomain(server: ServerSummary | undefined): boolean {
   return serverCanAdminister(server, "webhook-domain-v1");
 }
@@ -318,6 +340,11 @@ export function serverRotatesHostKey(server: ServerSummary | undefined): server 
 
 export function serverRoleCanAdminister(server: Pick<ServerSummary, "kind" | "role"> | undefined): boolean {
   return server?.kind === "local" || canAdministerServer(server?.role);
+}
+
+export function serverManagesRemoteControl(server: ServerSummary): boolean {
+  if (server.kind === "local") return true;
+  return server.role === "owner" && serverSupportsCapability(server, "host-remote-control-policy-v1");
 }
 
 export function serverCanAdminister(

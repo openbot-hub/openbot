@@ -1,15 +1,17 @@
-import { ErrorReference, IconButton, Pencil, RotateCcw, TriangleAlert, X } from "@openbot/ui";
+import { Button, ErrorReference, IconButton, Pencil, RotateCcw, TriangleAlert, X } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 
 export interface PendingSendStatusProps {
-  state: "waiting" | "sending" | "failed";
+  state: "waiting" | "held" | "expired" | "sending" | "failed";
   error?: string | null;
   errorReference?: string | null;
   updateRequired?: boolean;
   heldByFailed?: boolean;
+  serverName?: string | undefined;
   retrySafe: boolean;
+  restorable: boolean;
   canEdit: boolean;
   onRetry: () => void;
   onEdit: () => void;
@@ -19,6 +21,8 @@ export interface PendingSendStatusProps {
 export function PendingSendStatus(props: PendingSendStatusProps): JSX.Element {
   const { t } = useText();
   const failed = () => props.state === "failed";
+  const expired = () => props.state === "expired";
+  const removable = () => failed() || expired() || props.state === "held";
   return (
     <div class="pending-send-status" data-state={props.state}>
       <span role="status" class="pending-send-label">
@@ -28,10 +32,17 @@ export function PendingSendStatus(props: PendingSendStatusProps): JSX.Element {
           <Show when={props.error}>{(error) => <span class="pending-send-error">{error()}</span>}</Show>
           <ErrorReference reference={props.errorReference ?? null} />
         </Show>
+        <Show when={props.state === "held"}>{t("chat.send.held", { server: props.serverName ?? "" })}</Show>
+        <Show when={expired()}>{t("chat.send.expired")}</Show>
         <Show when={props.state === "waiting" && props.heldByFailed}>{t("chat.send.waitingForFailed")}</Show>
       </span>
-      <Show when={failed()}>
-        <Show when={props.retrySafe && !props.updateRequired}>
+      <Show when={removable()}>
+        <Show when={expired() && !props.updateRequired}>
+          <Button variant="ghost" size="xs" onClick={() => props.onRetry()}>
+            {t("chat.send.now")}
+          </Button>
+        </Show>
+        <Show when={failed() && props.retrySafe && !props.updateRequired}>
           <IconButton variant="ghost" size="icon-xs" label={t("common.retry")} onClick={() => props.onRetry()}>
             <RotateCcw aria-hidden="true" />
           </IconButton>
@@ -40,12 +51,18 @@ export function PendingSendStatus(props: PendingSendStatusProps): JSX.Element {
           variant="ghost"
           size="icon-xs"
           label={t("chat.send.edit")}
-          disabled={!props.canEdit}
+          disabled={!props.restorable || !props.canEdit}
           onClick={() => props.onEdit()}
         >
           <Pencil aria-hidden="true" />
         </IconButton>
-        <IconButton variant="ghost" size="icon-xs" label={t("chat.send.dismiss")} onClick={() => props.onDismiss()}>
+        <IconButton
+          variant="ghost"
+          size="icon-xs"
+          label={props.restorable ? t("chat.send.dismiss") : t("common.delete")}
+          disabled={props.restorable && !props.canEdit}
+          onClick={() => props.onDismiss()}
+        >
           <X aria-hidden="true" />
         </IconButton>
       </Show>
