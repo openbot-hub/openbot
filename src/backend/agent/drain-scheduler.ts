@@ -563,8 +563,8 @@ export class DrainScheduler {
     if (this.#hooks.isDeleting(agentId)) return "deleting";
     if (this.#settingsHolds.has(agentId)) return "session-settings";
     if (this.#laneTurnActive(lane)) return "active-turn";
-    if (this.#providerTurnHolds.has(laneKey(lane))) return "provider-turn";
     if (this.#refusedStarts.get(laneKey(lane)) === "waits") return "provider-start";
+    if (this.#providerTurnHolds.has(laneKey(lane))) return "provider-turn";
     if (this.#tasks.oneTurnAtATime(agentId) && this.#otherLaneRuns(lane)) return "one-turn";
     const channelId = laneChannelId(taskId);
     if (channelId !== null && this.#runningChannelTurns(agentId, taskId) >= this.channelTurnLimit(agentId))
