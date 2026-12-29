@@ -38,6 +38,8 @@ const AGENT_DOCK_WINDOW_SIZE = { width: 502, height: 640 } as const;
 const DOCK_REOPEN_MAX = 3;
 const DOCK_REOPEN_WINDOW_MS = 60_000;
 
+const FULL_SCREEN_CHECK_INTERVAL_MS = 1000;
+
 export type AgentDockSendAction = Extract<AgentDockAction, { type: "send" | "start-thread" }>;
 
 export class AgentDockFailed extends Schema.TaggedError<AgentDockFailed>()("AgentDockFailed", {
@@ -61,6 +63,12 @@ export interface AgentDockWindowControllerOptions {
   desktopIgnoresWindowShape?: boolean;
   pointerForwarding?: PointerForwardingGate | null;
   topmost?: WindowsTopmostKeeper | null;
+  fullScreenApps?:
+    | {
+        filledDisplays: (displays: readonly Display[]) => ReadonlySet<number>;
+        watch: (onChange: () => void) => () => void;
+      }
+    | undefined;
 }
 
 interface DockWindow {
@@ -97,10 +105,14 @@ export class AgentDockWindowController {
   readonly #followedWindows = new WeakSet<BrowserWindow>();
   readonly #appliedShapes = new WeakMap<BrowserWindow, string>();
   #reopens: number[] = [];
+  #filled: ReadonlySet<number> = new Set();
+  #filledCheck: ReturnType<typeof setInterval> | null = null;
+  readonly #stopWatchingSpaces: (() => void) | null;
   #destroyed = false;
 
   constructor(options: AgentDockWindowControllerOptions) {
     this.#options = options;
+    this.#stopWatchingSpaces = options.fullScreenApps?.watch(() => this.#checkFullScreenApps()) ?? null;
   }
 
   get presentation(): AgentDockPresentation | null {
@@ -482,10 +494,12 @@ export class AgentDockWindowController {
           }
           this.#windows = this.#liveWindows();
           if (this.#presentation === null) {
+            this.#setFilled(new Set());
             for (const { window } of this.#windows) window.hide();
             return Effect.void;
           }
           const targets = this.#targetDisplays();
+          this.#setFilled(this.#options.fullScreenApps?.filledDisplays(targets) ?? new Set());
           const targetIds = new Set(targets.map((display) => display.id));
           const spare = this.#windows.filter((entry) => !targetIds.has(entry.displayId));
           const opens: Display[] = [];
@@ -499,7 +513,9 @@ export class AgentDockWindowController {
             this.#applyZoom(current);
             const bounds = this.#placedBounds(current, display);
             if (!isDeepStrictEqual(current.window.getBounds(), bounds)) current.window.setBounds(bounds, false);
-            if (!current.window.isVisible()) this.#show(current.window);
+            if (this.#filled.has(display.id)) {
+              if (current.window.isVisible()) this.#hideForFullScreenApp(current);
+            } else if (!current.window.isVisible()) this.#show(current.window);
           }
           for (const entry of spare) this.#closeWindow(entry.window);
           return Effect.forEach(opens, (display) =>
@@ -560,7 +576,7 @@ export class AgentDockWindowController {
           if (this.#mayReopen()) void Effect.runPromise(this.reconcileWindow());
         });
         window.once("ready-to-show", () => {
-          if (!owned() || this.#presentation === null) return;
+          if (!owned() || this.#presentation === null || this.#filled.has(entry.displayId)) return;
           this.#show(window);
         });
         window.on("move", () => {
@@ -602,8 +618,33 @@ export class AgentDockWindowController {
     showOverlaysOnAllKwinDesktops();
   }
 
+  #checkFullScreenApps(): void {
+    const apps = this.#options.fullScreenApps;
+    if (!apps || this.#destroyed || this.#presentation === null) return;
+    if (isDeepStrictEqual(apps.filledDisplays(this.#targetDisplays()), this.#filled)) return;
+    void Effect.runPromise(this.reconcileWindow());
+  }
+
+  #hideForFullScreenApp(entry: DockWindow): void {
+    if (this.#chatOwner === entry.rendererId) sendToRenderer(entry.window, IPC_ENDPOINTS.agentDock.closeChat);
+    this.#release(entry);
+    entry.window.hide();
+  }
+
+  #setFilled(filled: ReadonlySet<number>): void {
+    this.#filled = filled;
+    if (filled.size > 0 && this.#filledCheck === null) {
+      this.#filledCheck = setInterval(() => this.#checkFullScreenApps(), FULL_SCREEN_CHECK_INTERVAL_MS);
+    } else if (filled.size === 0 && this.#filledCheck !== null) {
+      clearInterval(this.#filledCheck);
+      this.#filledCheck = null;
+    }
+  }
+
   destroy(): void {
     this.#destroyed = true;
+    this.#stopWatchingSpaces?.();
+    this.#setFilled(new Set());
     this.#destroyWindow();
   }
 

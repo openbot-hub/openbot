@@ -487,6 +487,7 @@ import { localSkillTools } from "./local-skill-tools";
 import { createLoginItem } from "./login-item";
 import { LOGO_COLOR_PREFERENCE_FILE, LogoColorService } from "./logo-color-service";
 import { captureMacDisplay } from "./mac-display-capture";
+import { displaysFilledByOtherApps } from "./mac-full-screen-windows";
 import type { MacHapticFeedback } from "./mac-haptic-feedback";
 import { macHotkeyHeldByAnotherApp } from "./mac-hotkey-probe";
 import { restartFromInstalledCopy } from "./mac-installed-copy";
@@ -1645,6 +1646,19 @@ export async function createApplicationServices({
         presentMainWindow: showMainWindow,
         pointerForwarding,
         topmost,
+        fullScreenApps:
+          process.platform === "darwin"
+            ? {
+                filledDisplays: displaysFilledByOtherApps,
+                watch: (onChange) => {
+                  const id = systemPreferences.subscribeWorkspaceNotification(
+                    "NSWorkspaceActiveSpaceDidChangeNotification",
+                    onChange,
+                  );
+                  return () => systemPreferences.unsubscribeWorkspaceNotification(id);
+                },
+              }
+            : undefined,
         sendMessage: (action) =>
           Effect.suspend(() => {
             if (!criticalActionTargets) {
