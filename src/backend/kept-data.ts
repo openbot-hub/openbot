@@ -1,4 +1,4 @@
-import { linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
+import { linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
@@ -11,6 +11,7 @@ const logger = createOpenBotLogger("kept-data");
 export const KEPT_DATA_FOLDER = "kept-data";
 const DATABASE = "openbot.db";
 const WAL = `${DATABASE}-wal`;
+const DAMAGED_MARKER = "database-damaged";
 const REFRESH_MS = 60_000;
 
 interface FileIdentity {
@@ -33,14 +34,15 @@ export class KeptData {
     this.#files = files;
   }
 
-  restore(databaseDamaged = false): string[] {
-    const restored = this.#restoreDatabase(databaseDamaged) ? [DATABASE] : [];
+  restore(): string[] {
+    const restored = this.#restoreDatabase() ? [DATABASE] : [];
     for (const name of this.#files) if (this.#restoreFile(name)) restored.push(name);
     if (restored.length > 0) logger.warn(`Restored missing or damaged data files: ${restored.join(", ")}.`);
     return restored;
   }
 
   start(): void {
+    rmSync(this.#kept(DAMAGED_MARKER), { force: true });
     this.keep();
     this.#timer ??= setInterval(() => this.keep(), REFRESH_MS);
     this.#timer.unref();
@@ -105,7 +107,7 @@ export class KeptData {
     );
   }
 
-  #restoreDatabase(databaseDamaged: boolean): boolean {
+  #restoreDatabase(): boolean {
     const database = this.#source(DATABASE);
     const wal = this.#source(WAL);
     const kept = identity(this.#kept(DATABASE));
@@ -115,7 +117,7 @@ export class KeptData {
       if (current.id === kept.id) this.#restoreWal(current);
       return false;
     }
-    if (!current && databaseDamaged) {
+    if (!current && identity(this.#kept(DAMAGED_MARKER))) {
       this.#setAsideDatabase();
       logger.warn("The database was damaged and is gone now, so its second name is not used.");
       return false;
@@ -137,10 +139,13 @@ export class KeptData {
     const wal = identity(this.#source(WAL));
     const kept = identity(this.#kept(WAL));
     if (!kept || wal?.id === kept.id) return;
-    if (wal || kept.modified < database.modified) {
-      this.#setAside(this.#kept(WAL), `earlier-${this.#stamp()}.db-wal`);
+    if ((wal && wal.size > 0n) || kept.modified < database.modified) {
+      const earlier = `earlier-${this.#stamp()}.db-wal`;
+      this.#setAside(this.#kept(WAL), earlier);
+      logger.warn(`The kept ${WAL} does not belong to the current database. It is ${earlier} in ${KEPT_DATA_FOLDER}.`);
       return;
     }
+    if (wal) rmSync(this.#source(WAL));
     rmSync(this.#source(`${DATABASE}-shm`), { force: true });
     linkSync(this.#kept(WAL), this.#source(WAL));
     logger.warn(`Restored the missing ${WAL}.`);
@@ -202,6 +207,16 @@ export class KeptData {
 
   #stamp(): string {
     return new Date().toISOString().replaceAll(":", "-");
+  }
+}
+
+export function noteDamagedDatabase(dataPath: string): void {
+  const folder = join(dataPath, KEPT_DATA_FOLDER);
+  if (!identity(folder)) return;
+  try {
+    writeFileSync(join(folder, DAMAGED_MARKER), "", { mode: 0o600 });
+  } catch (error) {
+    logger.warn("Could not note the damaged database.", toLogValue(error));
   }
 }
 

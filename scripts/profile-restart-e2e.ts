@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmod, copyFile, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { AgentRoutineStore } from "../src/backend/agent-routine-store";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { agentFoldersWithoutData, KEPT_DATA_FOLDER, KeptData } from "../src/backend/kept-data";
+import { agentFoldersWithoutData, KEPT_DATA_FOLDER, KeptData, noteDamagedDatabase } from "../src/backend/kept-data";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
@@ -59,19 +59,21 @@ async function crashWithoutWal(path: string) {
   kept.start();
   await runCauseEffect(store.createAgent({ name: "crash", description: "", avatarSeed: "crash", avatarHue: null }));
   await rm(join(path, "openbot.db-wal"));
+  if (process.argv[4] === "empty-wal") {
+    const worker = new DatabaseSync(join(path, "openbot.db"));
+    try {
+      worker.prepare("SELECT count(*) FROM sqlite_schema").get();
+    } catch {}
+    assert.equal((await stat(join(path, "openbot.db-wal"))).size, 0);
+  }
   kept.keep();
   process.kill(process.pid, "SIGKILL");
   await new Promise(() => {});
 }
 
-async function keptRun(
-  path: string,
-  name: string,
-  duringRun: () => Promise<void> = async () => {},
-  databaseDamaged = false,
-) {
+async function keptRun(path: string, name: string, duringRun: () => Promise<void> = async () => {}) {
   const kept = new KeptData(path, [SERVER_FILE, LAYOUT_FILE]);
-  const restored = kept.restore(databaseDamaged);
+  const restored = kept.restore();
   const database = new OpenBotDatabase(path);
   const store = new AgentStore(path, `${path}-home`, database);
   await runCauseEffect(store.initialize());
@@ -179,6 +181,11 @@ async function keepsLostFiles() {
   assert.equal((await readdir(path)).includes("openbot.db-wal"), false);
   assert.equal((await keptRun(path, "sixteen")).agentsAtStart, agentsBeforeCrash + 1);
   checks.push("Keep the last changes when only the WAL is removed before a crash");
+  const emptyWal = spawnSync(process.execPath, [...process.execArgv, import.meta.filename, "crash", path, "empty-wal"]);
+  assert.equal(emptyWal.signal, "SIGKILL", emptyWal.stderr.toString());
+  assert.equal((await stat(join(path, "openbot.db-wal"))).size, 0);
+  assert.equal((await keptRun(path, "after-empty-wal")).agentsAtStart, agentsBeforeCrash + 3);
+  checks.push("Keep the last changes when a worker made an empty WAL before a crash");
 
   const layoutFile = join(path, LAYOUT_FILE);
   await rm(keptServerFile);
@@ -199,9 +206,13 @@ async function keepsLostFiles() {
   assert.deepEqual((await keptRun(path, "twenty")).restored, []);
   checks.push("Do not bring back a workspace file that its store set aside");
 
+  noteDamagedDatabase(path);
   await rename(join(path, "openbot.db"), join(root, "moved-damaged.db"));
-  assert.deepEqual(await keptRun(path, "twenty-one", undefined, true), { restored: [], agentsAtStart: 0 });
-  checks.push("Do not bring back a damaged database that the user moved away");
+  assert.deepEqual(await keptRun(path, "twenty-one"), { restored: [], agentsAtStart: 0 });
+  assert.equal((await keptRun(path, "twenty-two")).agentsAtStart, 1);
+  await removeDatabase(path);
+  assert.deepEqual(await keptRun(path, "twenty-three"), { restored: ["openbot.db"], agentsAtStart: 2 });
+  checks.push("Do not bring back a damaged database that the user moved away, and protect the new one");
 
   const last = new DatabaseSync(join(path, "openbot.db"));
   assert.equal(last.prepare("PRAGMA integrity_check").get()?.integrity_check, "ok");

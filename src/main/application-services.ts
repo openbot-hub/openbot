@@ -949,7 +949,7 @@ export interface ApplicationServiceContext {
   localServerControl: Readable | null;
   systemTimezone: () => string;
   previousUncleanExit: UncleanExitProperties | null;
-  databaseWasDamaged: boolean;
+  dataFolderOpened: (path: string) => void;
   installedAutomatically: boolean;
   closedPeriod: ClosedPeriod | undefined;
   macHapticFeedback: MacHapticFeedback;
@@ -1445,7 +1445,7 @@ export async function createApplicationServices({
   localServerControl,
   systemTimezone,
   previousUncleanExit,
-  databaseWasDamaged,
+  dataFolderOpened,
   installedAutomatically,
   closedPeriod,
   macHapticFeedback,
@@ -1944,7 +1944,8 @@ export async function createApplicationServices({
   const hostAgentLimit = hostAgentLimitSetting(hostAgentLimitPreference, () => store.agentCount());
   performance.mark("openbot:services.pre-store");
   const keptData = new KeptData(workspaceData, KEPT_WORKSPACE_FILES);
-  keptData.restore(databaseWasDamaged);
+  dataFolderOpened(workspaceData);
+  keptData.restore();
   const databaseAtStartup = await Effect.runPromise(startupDatabaseState(store.database.path));
   if (
     (databaseAtStartup === "missing" || databaseAtStartup === "empty") &&
