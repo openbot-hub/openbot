@@ -1790,8 +1790,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   const loadLatestMessages = useCallback(
     async (agentId: string, serverId?: string) => {
       if (conversationStore.showLatest(agentId)) {
-        if (!conversationStore.isUpToDate(agentId))
-          void loadConversation(agentId, serverId, true).catch(() => undefined);
+        void loadConversation(agentId, serverId, true).catch(() => undefined);
         return;
       }
       await loadConversation(agentId, serverId, true, true);

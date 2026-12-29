@@ -187,6 +187,10 @@ export class MobileConversationStore {
     return live;
   }
 
+  #liveMessageIds(agentId: string): ReadonlySet<string> {
+    return new Set(this.#liveText.get(agentId)?.deltas.map((delta) => delta.messageId));
+  }
+
   #keepDeltas(agentId: string, deltas: readonly Delta[]) {
     const live = this.#live(agentId);
     live.deltas.push(...deltas);
@@ -420,6 +424,7 @@ export class MobileConversationStore {
     if (cursor && (!current || current.threadId !== page.threadId || current.pageInfo.olderCursor !== cursor)) return;
     const saved = current?.detached ? this.#beforeDetach.get(page.agentId) : undefined;
     const live = this.#live(page.agentId);
+    const liveIds = this.#liveMessageIds(page.agentId);
     if (!cursor && current && page.revision < live.pageRevision && !this.#cached.has(page.agentId)) return;
     if (!cursor) {
       live.pageRevision = page.revision;
@@ -440,7 +445,8 @@ export class MobileConversationStore {
     const keptPlace = restoring ? undefined : this.#keptPlaces.get(page.agentId);
     const placeShown = Boolean(keptPlace && indices?.has(keptPlace));
     if (!cursor && !restoring) this.#keptPlaces.delete(page.agentId);
-    const keepDetached = (current?.detached || placeShown) && sameThread && !attach && !overlap;
+    const joins = keptPlace ? page.messages.some(({ id }) => indices?.has(id) && !liveIds.has(id)) : Boolean(overlap);
+    const keepDetached = (current?.detached || placeShown) && sameThread && !attach && !joins;
     if (!cursor && current && keepDetached && page.pageInfo.hasOlder) {
       if (!current.detached) this.#publish(page.agentId, { ...current, detached: true }, false);
       this.#beforeDetach.set(page.agentId, replaceEqualDeep(saved, page));
@@ -531,27 +537,32 @@ export class MobileConversationStore {
     const current = this.#entries.get(page.agentId);
     const indices =
       current && !current.detached && current.threadId === page.threadId ? this.#indices.get(page.agentId) : undefined;
-    const overlap = indices ? page.messages.findIndex((message) => indices.has(message.id)) : -1;
+    const live = this.#liveMessageIds(page.agentId);
+    const settled = ({ id }: ConversationMessage) => Boolean(indices?.has(id)) && !live.has(id);
+    const overlap = page.messages.findIndex(settled);
     const latest = current && !current.detached ? this.cachedPage(page.agentId) : undefined;
     const outdated = !this.#upToDate.has(page.agentId);
-    if (current && overlap >= 0) {
-      const lastId = current.messages.at(-1)?.id;
-      const end = outdated ? page.messages.findIndex((message) => message.id === lastId) : -1;
-      const newer = end < 0 ? [] : page.messages.slice(end + 1);
-      if (overlap === 0 && !newer.length) return;
-      if (newer.length) {
-        if (latest) this.#beforeDetach.set(page.agentId, latest);
-        this.#outdatedSaved.add(page.agentId);
-        this.#latestPages.delete(page.agentId);
+    if (current && indices && overlap >= 0) {
+      const references = { ...current.references, ...page.references };
+      const pageInfo = overlap === 0 ? current.pageInfo : page.pageInfo;
+      const older = page.messages.slice(0, overlap);
+      const lastSettled = page.messages.findLast(({ id }) => !live.has(id));
+      if (!outdated || !lastSettled || settled(lastSettled)) {
+        if (overlap > 0) {
+          const messages = [...older, ...current.messages];
+          this.#publish(page.agentId, { ...current, messages, references, pageInfo, olderError: false });
+        }
+        return;
       }
-      this.#publish(page.agentId, {
-        ...current,
-        messages: [...page.messages.slice(0, overlap), ...current.messages, ...newer],
-        references: { ...current.references, ...page.references },
-        pageInfo: overlap === 0 ? current.pageInfo : page.pageInfo,
-        olderError: false,
-        detached: newer.length > 0,
-      });
+      let place = overlap;
+      while (page.messages.slice(place, place + 1).some(settled)) place += 1;
+      const joint = indices.get(page.messages[place - 1]?.id ?? "") ?? 0;
+      const messages = [...older, ...current.messages.slice(0, joint + 1), ...page.messages.slice(place)];
+      if (latest) this.#beforeDetach.set(page.agentId, latest);
+      this.#outdatedSaved.add(page.agentId);
+      this.#latestPages.delete(page.agentId);
+      const window = { ...current, messages, references, pageInfo, revision: page.revision, olderError: false };
+      this.#publish(page.agentId, this.#withLiveText({ ...window, detached: true }));
       return;
     }
     if (latest) {
@@ -560,7 +571,8 @@ export class MobileConversationStore {
     }
     if (!this.#beforeDetach.has(page.agentId)) this.#upToDate.delete(page.agentId);
     this.#latestPages.delete(page.agentId);
-    this.#publish(page.agentId, { ...page, olderLoading: false, olderError: false, detached: true });
+    const window = { ...page, olderLoading: false, olderError: false, detached: true };
+    this.#publish(page.agentId, this.#withLiveText(window));
   }
 
   loadLatest(
@@ -693,7 +705,7 @@ export class MobileConversationStore {
   showLatest(agentId: string): boolean {
     this.flush();
     const current = this.#entries.get(agentId);
-    if (!current?.detached) return Boolean(current);
+    if (!current?.detached) return false;
     const saved = this.#savedLatest(agentId);
     const firstId = saved?.messages[0]?.id;
     if (!saved || !firstId) return false;

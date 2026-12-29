@@ -1299,6 +1299,44 @@ async function windowEdges() {
   leaveQuoted();
 }
 
+function unreadPageBelowLiveText() {
+  for (const inPage of [false, true]) {
+    const frames = createFrames();
+    const store = new MobileConversationStore(frames.schedule);
+    store.restore(windowPage(9, 1, 20));
+    const leave = store.subscribe(AGENT, () => {});
+    for (const word of words(41, 42)) store.enqueue(delta(word.revision, word.text));
+    frames.run();
+    const found = windowPage(41, 15, 30);
+    store.applyAround(inPage ? { ...found, messages: [...found.messages, replyMessage("w41 ")] } : found);
+    const ids = store.get(AGENT)?.messages.map((message) => message.id) ?? [];
+    const expected = rowsOf(1, 30).map((message) => message.id);
+    check(
+      `unread place: a reply that runs does not hide the first unread message, reply in the page ${inPage}`,
+      isDeepStrictEqual(ids, inPage ? [...expected, REPLY] : expected) &&
+        store.get(AGENT)?.detached === true &&
+        (!inPage || replyText(store) === "w41 w42 "),
+      { ids, text: replyText(store) },
+    );
+    leave();
+  }
+  const apart = new MobileConversationStore(createFrames().schedule);
+  apart.restore(windowPage(9, 1, 20));
+  const leaveApart = apart.subscribe(AGENT, () => {});
+  for (const word of words(41, 42)) apart.enqueue(delta(word.revision, word.text));
+  const far = windowPage(41, 60, 70);
+  apart.applyAround({ ...far, messages: [...far.messages, replyMessage("w41 ")] });
+  check(
+    "unread place: a running reply in both parts does not join messages that are apart",
+    apart.get(AGENT)?.messages[0]?.id === "m60" && replyText(apart) === "w41 w42 ",
+    { ids: apart.get(AGENT)?.messages.map((message) => message.id) },
+  );
+  leaveApart();
+  const attached = new MobileConversationStore(createFrames().schedule);
+  attached.applyPage(windowPage(9, 1, 20));
+  check("old window: a chat at its newest page still reads again when the user asks", !attached.showLatest(AGENT));
+}
+
 function answeredRequestAtAnOlderMessage() {
   const store = new MobileConversationStore(createFrames().schedule);
   const unsubscribe = store.subscribe(AGENT, () => {});
@@ -1656,6 +1694,7 @@ async function run() {
   await sentCopyWaitsAfterTheQueue();
   await refreshSavedHistory();
   answeredRequestAtAnOlderMessage();
+  unreadPageBelowLiveText();
   closedCardAtAnOlderMessage();
   healthCardOfARoutineRun();
   const failed = await failedLoads();
