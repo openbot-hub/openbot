@@ -1306,6 +1306,34 @@ async function main(): Promise<void> {
     await unloaded(draft.contents);
     recordCases("tab-sleeps-after-its-text-is-cleared", "search-text-does-not-keep-a-tab-loaded");
 
+    const controlled = await openSleepTab("/controlled-draft");
+    const typedControlled = await runCauseEffect(
+      sleepy.handleDynamicTool(
+        params("type", {
+          tabId: controlled.tab.id,
+          target: { kind: "css", selector: "#draft" },
+          text: "First line\nSecond line",
+        }),
+      ),
+    );
+    assert.equal(typedControlled.success, true, toolText(typedControlled));
+    const afterControlled: Electron.WebContents[] = [];
+    for (const index of [1, 2, 3, 4, 5])
+      afterControlled.push((await openSleepTab(`/form?controlled=${index}`)).contents);
+    const firstAfterControlled = afterControlled[0];
+    assert(firstAfterControlled, "Missing tab after controlled draft.");
+    await unloaded(firstAfterControlled);
+    assert(!controlled.contents.isDestroyed(), "A tab with a controlled-editor draft slept.");
+    assert.equal(
+      await controlled.contents.executeJavaScript("document.querySelector('#draft').textContent"),
+      "First line\nSecond line",
+      "A tab with a controlled-editor draft lost its text.",
+    );
+    recordCases("controlled-draft-stays-loaded");
+    await controlled.contents.executeJavaScript("document.querySelector('#draft').replaceChildren()");
+    await unloaded(controlled.contents);
+    recordCases("controlled-draft-sleeps-after-clear");
+
     await writeFixtureReport(
       reportPath,
       passedReport({
@@ -1332,6 +1360,23 @@ const PAGES: Record<string, string> = {
   "/draft": `<!doctype html><meta charset="utf-8"><title>Draft</title>
     <form role="search"><input id="query" aria-label="Search"></form>
     <div id="draft" contenteditable="true" role="textbox" aria-label="Post"></div>`,
+  "/controlled-draft": `<!doctype html><meta charset="utf-8"><title>Controlled draft</title>
+    <div id="draft" contenteditable="true" role="textbox" aria-label="Message"><p><br></p></div>
+    <script>
+      const draft = document.getElementById("draft");
+      draft.addEventListener("beforeinput", (event) => {
+        if (event.inputType === "insertText" || event.inputType === "insertParagraph" || event.inputType === "insertLineBreak") {
+          event.preventDefault();
+          const current = draft.textContent ?? "";
+          const added = event.inputType === "insertText" ? (event.data ?? "") : "\\n";
+          const paragraph = document.createElement("p");
+          const span = document.createElement("span");
+          span.textContent = current + added;
+          paragraph.appendChild(span);
+          draft.replaceChildren(paragraph);
+        }
+      });
+    </script>`,
   "/busy-on-load": `<!doctype html><meta charset="utf-8"><title>Busy</title><script>for (;;) {}</script>`,
   "/postback": `<!doctype html><meta charset="utf-8"><title>Postback</title>
     <form action="/postback"><label>Country <select id="country" name="country" onchange="setTimeout(() => this.form.submit(), 0)">
