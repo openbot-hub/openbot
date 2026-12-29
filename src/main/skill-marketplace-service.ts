@@ -1141,7 +1141,7 @@ export class SkillMarketplaceService {
 
 function installedCopyFolders(skill: InstalledSkill, reads: readonly string[]): string[] {
   if (isFolderSkill(skill)) return skill.location ? [skill.location] : [];
-  if (!isSkillEnabled(skill) || skill.problem) return [];
+  if (!isSkillEnabled(skill) || skill.problem || skill.state === "needs-repair") return [];
   const managed = new Set<string>(MANAGED_SKILL_FOLDERS);
   const folders = new Set([...reads.filter((folder) => managed.has(folder)), ...managed]);
   return [...folders].map((folder) => `${folder}/${skill.slug}`);

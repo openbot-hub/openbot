@@ -605,6 +605,8 @@ async function main(): Promise<void> {
         return decodeInstructionsFile(exit.value);
       };
       const claudeCopy = ".claude/skills/notes/SKILL.md";
+      await rm(join(readerWorkspace, claudeCopy));
+      assert.deepEqual(await fileOf("reader"), { state: "needs-repair" });
       await writeFile(join(readerWorkspace, claudeCopy), V2);
       assert.deepEqual(await fileOf("reader"), {
         state: "modified",
@@ -613,8 +615,6 @@ async function main(): Promise<void> {
       assert.deepEqual(await fileOf("claude-reader"), { state: "modified", instructionsFile: claudeCopy });
       await rm(join(readerWorkspace, ".agents/skills/notes"), { recursive: true });
       assert.deepEqual(await fileOf("reader"), { state: "modified", instructionsFile: claudeCopy });
-      await rm(join(readerWorkspace, claudeCopy));
-      assert.deepEqual(await fileOf("reader"), { state: "needs-repair" });
 
       const damaged = await read({ skillId: "openbot-curated-skill-damaged" });
       assert.ok(Exit.isSuccess(damaged));
