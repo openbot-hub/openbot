@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { readdir, readFile, rm } from "node:fs/promises";
 import { homedir, hostname, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -754,6 +754,7 @@ import { wslOutputEnvironment } from "./wsl-output-environment";
 
 const logger = createOpenBotLogger("application-services");
 const REVIEWED_SKILLS_PER_FOLDER = 200;
+const LARGE_DATABASE_BYTES = 1024 ** 3;
 const SETUP_FILE = "openbot-setup-v2.json";
 const SHARED_COMPUTER_USE_HIGHLIGHT_ID = "shared";
 const ANALYTICS_PREFERENCE_FILE = "openbot-analytics-preference-v1.json";
@@ -1934,7 +1935,13 @@ export async function createApplicationServices({
           databaseStartWindow?.showReadProgress(progress);
         }),
       ),
-      Effect.andThen(showDatabaseStep("updating")),
+      Effect.andThen(
+        Effect.suspend(() =>
+          statSync(databasePath).size >= LARGE_DATABASE_BYTES
+            ? (databaseStartWindow?.showStepNow("updating") ?? Effect.void)
+            : showDatabaseStep("updating"),
+        ),
+      ),
     );
   const store = new AgentStore(
     workspaceData,

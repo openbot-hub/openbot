@@ -15,6 +15,7 @@ import { lockedDataPagePreferences } from "./locked-data-page";
 const PARTITION = "openbot-database-check";
 const SHOW_DELAY_MS = 1_000;
 const PAINT_DEADLINE_MS = 250;
+const OPEN_DEADLINE_MS = 2_000;
 
 const STEP_LABELS = {
   reading: "startup.databaseReading",
@@ -34,6 +35,7 @@ export interface DatabaseStartWindowOptions {
 
 export interface DatabaseStartWindow {
   showStep(step: DatabaseStartStep): Effect.Effect<void>;
+  showStepNow(step: DatabaseStartStep): Effect.Effect<void>;
   showReadProgress(progress: DatabaseReadProgress): void;
   close(): void;
 }
@@ -68,6 +70,14 @@ export function createDatabaseStartWindow(options: DatabaseStartWindowOptions): 
         showLater();
         const painted = push(pageState(options, step, null));
         return Effect.promise(() => Promise.race([painted, wait(PAINT_DEADLINE_MS)]));
+      }),
+    showStepNow: (step) =>
+      Effect.suspend(() => {
+        clearTimeout(showTimer);
+        const opens = window === null;
+        window ??= createWindow(options, pageState(options, step, null));
+        const painted = push(pageState(options, step, null));
+        return Effect.promise(() => Promise.race([painted, wait(opens ? OPEN_DEADLINE_MS : PAINT_DEADLINE_MS)]));
       }),
     showReadProgress: (progress) => {
       void push(pageState(options, "reading", progress));
