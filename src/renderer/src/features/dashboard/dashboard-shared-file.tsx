@@ -1,9 +1,9 @@
-import type { FileAction, FilePreview } from "@openbot/contracts/ipc";
+import { type FileAction, type FilePreview, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { useText } from "@openbot/ui/text";
 import { createSignal, flush, onCleanup } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { releaseFilePreviewPage } from "../conversation/conversation-port";
-import { filePreviewError } from "../conversation/stores/panels-store";
+import { filePreviewError, sharedFileMayBeMissing } from "../conversation/stores/panels-store";
 import { FileViewer } from "../files/FileViewer";
 import type { DashboardSharedFiles } from "./dashboard-port";
 
@@ -30,25 +30,39 @@ export function createDashboardSharedFile(serverId: () => string, files: () => D
     if (origin?.isConnected) origin.focus({ preventScroll: true });
   };
 
-  const open = (path: string) => {
+  const open = (path: string, asWritten?: string, cutPath?: string) => {
     const shared = files();
     if (!shared) return;
     const server = serverId();
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
     const current = ++generation;
-    void shared.calls.previewSharedFile({ path }, server).then(
-      (preview) => {
-        if (current !== generation || server !== serverId()) {
-          releaseFilePreviewPage(preview.pageUrl);
-          return;
-        }
-        show({ path, preview, origin: shown()?.origin ?? focused });
-      },
-      (error: unknown) => {
-        if (current !== generation) return;
-        actionToast.error(filePreviewError(error, path));
-      },
-    );
+    const read = (target: string, otherTarget?: string) => {
+      void shared.calls.previewSharedFile({ path: target }, server).then(
+        (preview) => {
+          if (current !== generation || server !== serverId()) {
+            releaseFilePreviewPage(preview.pageUrl);
+            return;
+          }
+          show({ path: target, preview, origin: shown()?.origin ?? focused });
+        },
+        (error: unknown) => {
+          if (current !== generation) return;
+          if (otherTarget && sharedFileMayBeMissing(error)) {
+            read(otherTarget);
+            return;
+          }
+          const showError = () => {
+            if (current === generation) actionToast.error(filePreviewError(error, path));
+          };
+          if (server !== LOCAL_SERVER_ID) {
+            showError();
+            return;
+          }
+          void shared.calls.openSharedFile({ path: target, action: "reveal" }, server).catch(showError);
+        },
+      );
+    };
+    read(path, asWritten ?? cutPath);
   };
 
   onCleanup(close);
@@ -62,7 +76,7 @@ export function DashboardSharedFileViewer(props: {
   files: DashboardSharedFiles;
   remoteContent: boolean;
   onOpenLink: (url: string) => void;
-  onOpenSharedFile: (path: string) => void;
+  onOpenSharedFile: (path: string, asWritten?: string, cutPath?: string) => void;
   onClose: () => void;
 }) {
   const { t, errorMessage } = useText();

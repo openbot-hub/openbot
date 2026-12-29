@@ -64,6 +64,7 @@ import {
   type DashboardModelPicker,
   DashboardPageDocument,
   type DashboardPagePublishing,
+  type DashboardSharedFileOpener,
   isRtl,
 } from "./DashboardPageDocument";
 import { type DashboardPageTabs, DashboardTabs } from "./DashboardTabs";
@@ -86,7 +87,7 @@ export type DashboardViewProps = Readonly<{
   onAskUpdate?: ((card: DashboardCard) => void) | undefined;
   onOpenLink: (url: string) => void;
   chatLinkAgent?: DashboardChatLinkAgent | undefined;
-  onOpenSharedFile?: ((path: string) => void) | undefined;
+  onOpenSharedFile?: DashboardSharedFileOpener | undefined;
   onOpenWindow?: (() => void) | undefined;
   pages?: readonly DashboardPageSummary[] | undefined;
   selectedPageId?: string | null | undefined;
@@ -661,7 +662,7 @@ function CardBody(props: {
   height: number;
   onOpenLink: (url: string) => void;
   chatLinkAgent?: DashboardChatLinkAgent | undefined;
-  onOpenSharedFile: ((path: string) => void) | undefined;
+  onOpenSharedFile: DashboardSharedFileOpener | undefined;
 }) {
   const body = () => props.card.body;
   const stat = () => {
@@ -748,7 +749,7 @@ function DashboardGridCard(props: {
   onAskUpdate: ((card: DashboardCard) => void) | undefined;
   onOpenLink: (url: string) => void;
   chatLinkAgent?: DashboardChatLinkAgent | undefined;
-  onOpenSharedFile: ((path: string) => void) | undefined;
+  onOpenSharedFile: DashboardSharedFileOpener | undefined;
 }) {
   const { t, format } = useText();
   const agent = () => props.agentName(props.card.agentId);

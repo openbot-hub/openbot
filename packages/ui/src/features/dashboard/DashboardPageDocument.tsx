@@ -77,6 +77,8 @@ export type DashboardModelPicker = ComponentProps<typeof ProviderModelPicker>;
 
 export type DashboardChatLinkAgent = NonNullable<ComponentProps<typeof MarkdownMessageText>["chatLinkAgent"]>;
 
+export type DashboardSharedFileOpener = NonNullable<ComponentProps<typeof MarkdownMessageText>["onOpenSharedFile"]>;
+
 export type DashboardPageDocumentProps = Readonly<{
   readOnly: boolean;
   draftState: ReturnType<typeof createDashboardPageDraft>;
@@ -90,7 +92,7 @@ export type DashboardPageDocumentProps = Readonly<{
   onOpenChat?: (() => void) | undefined;
   onOpenLink: (url: string) => void;
   chatLinkAgent?: DashboardChatLinkAgent | undefined;
-  onOpenSharedFile?: ((path: string) => void) | undefined;
+  onOpenSharedFile?: DashboardSharedFileOpener | undefined;
   publishing?: DashboardPagePublishing | undefined;
   remoteContent?: boolean | undefined;
   htmlSource?: string | null | undefined;

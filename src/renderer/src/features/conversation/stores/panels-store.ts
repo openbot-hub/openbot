@@ -1221,7 +1221,7 @@ function fileMissing(error: unknown): boolean {
   return targetMissing(error, MISSING_FILE_KEYS);
 }
 
-function sharedFileMayBeMissing(error: unknown): boolean {
+export function sharedFileMayBeMissing(error: unknown): boolean {
   return linkTargetMissing(error) || /^(?:http|host)\/500(?:\/|$)/u.test(errorReference(error) ?? "");
 }
 

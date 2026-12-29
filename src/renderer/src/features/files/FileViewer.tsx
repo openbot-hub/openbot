@@ -21,7 +21,7 @@ export function FileViewer(props: {
   allowExternalOpen: boolean;
   transfer?: FileTransferProgress | undefined;
   onOpenLink: (url: string) => void;
-  onOpenSharedFile: (path: string) => void;
+  onOpenSharedFile: (path: string, asWritten?: string, cutPath?: string) => void;
   onOpenExternally: FileViewerAction;
   onDownload: FileViewerAction;
   onReveal: FileViewerAction | undefined;
