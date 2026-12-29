@@ -517,6 +517,7 @@ interface ActiveTurn {
   origins: readonly string[];
   modelStep: "idle" | "working" | "reply";
   writesFileChange: boolean;
+  writesToolInput: boolean;
   heldSteers: SDKUserMessage[];
   steersUnreadAtText: Set<string>;
   followUpSteers: Set<string>;
@@ -1694,7 +1695,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (!runtime || !turn || turn.id !== turnId || turn.stopRequested || turn.stalled) return null;
     if (turn.personRequests > 0 || this.#waitsForPerson(threadId, turnId)) return null;
     if (turn.toolCalls.size > 0 || turn.hostToolCalls.size > 0 || turn.hostRequests > 0) return null;
-    if (runtime.compacting || turn.writesFileChange) return null;
+    if (runtime.compacting || turn.writesToolInput) return null;
     return turnSilenceSince(turn.lastActivityAt, TURN_SILENCE_NOTICE_MS);
   }
 
@@ -4437,6 +4438,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       origins: runtime.endedTaskTurns.filter(isString),
       modelStep: "idle",
       writesFileChange: false,
+      writesToolInput: false,
       heldSteers: [],
       steersUnreadAtText: new Set<string>(),
       followUpSteers: new Set<string>(),
@@ -5059,6 +5061,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       if (event.type === "message_start") {
         this.#closeBlockedReply(runtime);
         this.#endUnfinishedFileChange(runtime);
+        if (runtime.activeTurn) runtime.activeTurn.writesToolInput = false;
         this.#releaseHeldUpdate(runtime);
         runtime.streamMessage = {
           id: getString(event.message, "id"),
@@ -5104,8 +5107,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             this.#showHeldUpdate(runtime);
             this.#startModelStep(runtime, "working", false);
             this.#showFileChangeBeingWritten(runtime, getString(block, "name"));
+            if (runtime.activeTurn) runtime.activeTurn.writesToolInput = true;
             break;
         }
+      } else if (event.type === "content_block_stop") {
+        if (runtime.activeTurn) runtime.activeTurn.writesToolInput = false;
       } else if (event.type === "content_block_delta" && isRecord(delta)) {
         if (delta.type === "text_delta" && isString(delta.text)) {
           const turn = this.#outputTurn(runtime);
