@@ -407,6 +407,7 @@ export interface ExternalChatEntry {
   place: string;
   lastActivityAt: string;
   stopped?: string;
+  unreadable?: string;
 }
 
 interface ThreadEntry extends ThreadProgress {

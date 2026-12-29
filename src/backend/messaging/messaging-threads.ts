@@ -390,6 +390,8 @@ export function stoppedConnectionText(platform: MessagingPlatform, reason: Messa
     return `This Telegram group became a supergroup and got a new id, so this link does not run. The bot is still in the group. Tell the user to link the group again in ${apps} > Link a chat.`;
   return `This Telegram chat link does not run: the bot was removed from the chat, or the group became a supergroup and got a new id. Tell the user to check that the bot is in the chat, then link the chat again in ${apps} > Link a chat.`;
 }
+const SLACK_DIRECT_UNREADABLE =
+  "messaging_history cannot read this Slack direct message from here. Tell the user that the chat exists and that you can answer about it only in that Slack chat.";
 export const PLATFORM_NAMES: Record<MessagingPlatform, string> = {
   slack: "Slack",
   discord: "Discord",
@@ -572,28 +574,23 @@ export class MessagingThreads {
   });
 
   externalChats(agentId: string): ExternalChatEntry[] {
-    const enabled = new Map(
-      this.store
-        .connections()
-        .filter((record) => record.enabled)
-        .map((record) => [record.connectionId, record]),
-    );
-    const chats = new Map<string, ExternalChatEntry>();
-    for (const link of this.store.links(agentId)) {
-      const record = enabled.get(link.connectionId);
-      const key = `${link.connectionId}\n${link.platformChannelId}`;
-      if (!record || chats.has(key)) continue;
+    const connections = new Map(this.store.connections().map((record) => [record.connectionId, record]));
+    return this.store.newestLinkOfEachPlace(agentId).flatMap((link) => {
+      const record = connections.get(link.connectionId);
+      if (!record) return [];
       const reason = this.#outbound?.stopped(record.connectionId);
-      chats.set(key, {
-        platform: PLATFORM_NAMES[record.platform],
-        name: link.title,
-        connection: link.connectionId,
-        place: link.platformChannelId,
-        lastActivityAt: link.updatedAt,
-        ...(reason ? { stopped: stoppedConnectionText(record.platform, reason) } : {}),
-      });
-    }
-    return [...chats.values()];
+      return [
+        {
+          platform: PLATFORM_NAMES[record.platform],
+          name: link.title,
+          connection: link.connectionId,
+          place: link.platformChannelId,
+          lastActivityAt: link.updatedAt,
+          ...(reason ? { stopped: stoppedConnectionText(record.platform, reason) } : {}),
+          ...(record.platform === "slack" && link.isDirect ? { unreadable: SLACK_DIRECT_UNREADABLE } : {}),
+        },
+      ];
+    });
   }
 
   readonly outboundTool = Effect.fn("MessagingThreads.outboundTool")(function* (

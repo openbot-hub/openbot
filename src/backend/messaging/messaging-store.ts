@@ -432,6 +432,19 @@ export class MessagingStore {
     ).map(decodeLink);
   }
 
+  newestLinkOfEachPlace(agentId: string): MessagingLink[] {
+    return databaseRows(
+      this.#database.connection
+        .prepare(
+          `SELECT *, MAX(updated_at) FROM projection_messaging_threads
+           WHERE agent_id = ? AND connection_id IN
+             (SELECT connection_id FROM projection_messaging_connections WHERE enabled = 1)
+           GROUP BY connection_id, platform_channel_id ORDER BY updated_at DESC, link_id`,
+        )
+        .all(agentId),
+    ).map(decodeLink);
+  }
+
   executionThreads(): Array<{ id: string; threadId: string }> {
     return databaseRows(
       this.#database.connection.prepare("SELECT agent_id, thread_id FROM projection_messaging_threads").all(),

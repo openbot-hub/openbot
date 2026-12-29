@@ -665,6 +665,35 @@ try {
       return { scope: read.result.scope };
     });
 
+    await step("the agent's external chats keep an old chat behind 205 newer Slack threads", async () => {
+      const slack = threads.store.ensureConnection("slack", "T-external-chats-e2e", "Nightly Slack").connectionId;
+      threads.store.updateConnection(slack, { enabled: true });
+      const slackLink = (platformChannelId: string, threadKey: string, isDirect: boolean) =>
+        threads.store.ensureLink({
+          connectionId: slack,
+          agentId: AGENT,
+          platformChannelId,
+          threadKey,
+          isDirect,
+          title: platformChannelId,
+        });
+      slackLink("D-direct", "direct", true);
+      for (let index = 0; index < 205; index++) slackLink("C-support", `thread-${index}`, false);
+      const chats = threads.externalChats(AGENT);
+      assert.deepEqual(chats.map((chat) => [chat.platform, chat.place, chat.unreadable !== undefined]).sort(), [
+        ["Discord", CHANNEL, false],
+        ["Slack", "C-support", false],
+        ["Slack", "D-direct", true],
+      ]);
+      threads.store.updateConnection(slack, { enabled: false });
+      assert.deepEqual(
+        threads.externalChats(AGENT).map((chat) => chat.place),
+        [CHANNEL],
+        "A connection that is off is in the list.",
+      );
+      return { chats };
+    });
+
     await step("a connection that is off is not read", async () => {
       threads.store.updateConnection(connection, { enabled: false });
       const read = await call(threads, "messaging_history", { connection, place: CHANNEL });
