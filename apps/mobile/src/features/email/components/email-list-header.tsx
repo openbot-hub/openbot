@@ -7,39 +7,15 @@ import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
 import { X } from "@/shared/ui/icons";
 
-function FilterChip({
-  label,
-  removeLabel,
-  pressed = false,
-  onPress,
-  onRemove,
-}: {
-  label: string;
-  removeLabel: string;
-  pressed?: boolean;
-  onPress?: () => void;
-  onRemove: () => void;
-}) {
+function FilterChip({ label, removeLabel, onRemove }: { label: string; removeLabel: string; onRemove: () => void }) {
   const foreground = String(useThemeColor("foreground"));
   return (
-    <View
-      className={
-        pressed
-          ? "flex-row items-center rounded-full bg-control-active"
-          : "flex-row items-center rounded-full bg-control"
-      }
-    >
-      <Pressable
-        accessibilityRole={onPress ? "button" : "text"}
-        accessibilityState={onPress ? { selected: pressed } : undefined}
-        disabled={!onPress}
-        className="py-1.5 pl-3"
-        onPress={onPress}
-      >
+    <View className="flex-row items-center rounded-full bg-control">
+      <View accessible accessibilityRole="text" className="py-1.5 pl-3">
         <Typography.Paragraph numberOfLines={1} className="font-medium" style={typeScale.caption}>
           {label}
         </Typography.Paragraph>
-      </Pressable>
+      </View>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={removeLabel}
@@ -78,19 +54,23 @@ export function EmailSearchField({ value, onChange }: { value: string; onChange:
 
 export function EmailFilterChips({
   filter,
+  tagName,
   looseSender,
   senderLabel,
   onClearFilter,
+  onClearTag,
   onClearSender,
 }: {
   filter: EmailFilter;
+  tagName: string | null;
   looseSender: string | null;
   senderLabel: (address: string) => string;
   onClearFilter: () => void;
+  onClearTag: () => void;
   onClearSender: () => void;
 }) {
   const { t } = useText();
-  if (filter === "all" && looseSender === null) return null;
+  if (filter === "all" && tagName === null && looseSender === null) return null;
   const filterName = filter === "all" ? null : t(EMAIL_FILTER_NAMES[filter]);
   return (
     <View className="flex-row flex-wrap gap-2 px-4 pb-2">
@@ -99,6 +79,13 @@ export function EmailFilterChips({
           label={filterName}
           removeLabel={t("mobile.email.filter.remove", { name: filterName })}
           onRemove={onClearFilter}
+        />
+      ) : null}
+      {tagName ? (
+        <FilterChip
+          label={tagName}
+          removeLabel={t("mobile.email.filter.remove", { name: tagName })}
+          onRemove={onClearTag}
         />
       ) : null}
       {looseSender ? (

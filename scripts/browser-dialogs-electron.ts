@@ -10,7 +10,7 @@ import {
   decodeBrowserViewHostMessage,
   encodeBrowserViewInput,
 } from "@openbot/contracts/team-protocol/browser-view-v1";
-import { redactText } from "@openbot/logging";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import {
   app,
@@ -28,14 +28,17 @@ import { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { DynamicToolCallParams, DynamicToolResult } from "../src/backend/protocol";
 import { BrowserViewGateway } from "../src/main/browser-view-gateway";
+import { browserPageRefusalText } from "../src/main/team-api/browser-page-refusal";
 import {
   argument,
-  destroyFixture,
+  browserToolParams,
+  closeFixture,
   fixturePaths,
   fixtureProgress,
   hiddenFixtureWindow,
   launchFixture,
   listenOnLoopback,
+  toolText,
   writeFixtureReport,
 } from "./browser-electron-fixture";
 
@@ -43,10 +46,10 @@ const { fixtureRoot, reportPath } = fixturePaths();
 const pagePreload = argument("page-preload");
 const runId = argument("run-id");
 
-const { cases, phase, recordCases, currentPhase } = fixtureProgress(runId);
+const { phase, recordCases, passedReport, reportFailure, waitUntil } = fixtureProgress(runId);
+const toolParams = browserToolParams("dialogs");
 const THREAD_ID = "fixture-thread";
 const TURN_ID = "fixture-turn";
-const STATE_WAIT_MS = 10_000;
 const VIEW_TOKEN = "fixture-view-token";
 const VIEW_MEMBER = "fixture-member";
 
@@ -69,13 +72,24 @@ const FILES_PAGE = `<!doctype html><meta charset="utf-8"><title>start</title>
   oncancel="document.title = 'cancelled'"
   onchange="Promise.all([...this.files].map(async (file) => file.name + '=' + await file.text())).then((files) => { document.title = 'files:' + files.join(','); })">`;
 
+const UNSAVED_PAGE = `<!doctype html><meta charset="utf-8"><title>unsaved</title>
+<input id="note"><a id="leave" href="/done">Leave</a><a id="jump" href="#below">Jump</a><p id="below">Below</p>
+<script>window.guard = (event) => event.preventDefault(); addEventListener("beforeunload", guard);</script>`;
+
+const SIGN_IN_PASSWORD = "Fixture-pass-41";
+const SIGN_IN_PAGE = `<!doctype html><meta charset="utf-8"><title>sign-in</title>
+<form onsubmit="return false"><input id="user" autocomplete="username" value="fixture">
+<input id="pw" type="password" autocomplete="current-password">
+<button id="go" type="button" onclick="alert('Wrong password ' + document.getElementById('pw').value); document.title = 'refused'">Sign in</button></form>`;
+
 let passwordChecks = 0;
 let gateLoads = 0;
 let statusSaves = 0;
 
 const server = createServer((request, response) => {
   response.setHeader("Content-Type", "text/html; charset=utf-8");
-  if (request.url === "/check") {
+  if (request.url === "/sign-in") response.end(SIGN_IN_PAGE);
+  else if (request.url === "/check") {
     passwordChecks += 1;
     response.statusCode = 403;
     response.end();
@@ -96,6 +110,7 @@ const server = createServer((request, response) => {
   } else if (request.url === "/done") response.end('<!doctype html><meta charset="utf-8"><title>done</title>');
   else if (request.url === "/greet")
     response.end("<!doctype html><title>start</title><script>alert('Welcome'); document.title = 'greeted'</script>");
+  else if (request.url?.startsWith("/unsaved")) response.end(UNSAVED_PAGE);
   else if (request.url?.startsWith("/files")) response.end(FILES_PAGE);
   else response.end(PAGE);
 });
@@ -149,31 +164,15 @@ async function main(): Promise<void> {
       tool: string,
       args: DynamicToolCallParams["arguments"],
       turnId = TURN_ID,
-    ): Promise<DynamicToolResult> =>
-      Effect.runPromise(
-        host.handleDynamicTool({
-          namespace: "openbot_browser",
-          tool,
-          arguments: args,
-          ownerAgentId: "fixture-agent",
-          threadId: THREAD_ID,
-          turnId,
-          callId: `dialogs-${++sequence}`,
-        } satisfies DynamicToolCallParams),
-      );
-    const text = (result: DynamicToolResult): string => {
-      const item = result.contentItems.find((content) => content.type === "inputText");
-      assert(item?.type === "inputText", "Missing tool result text.");
-      return item.text;
-    };
+    ): Promise<DynamicToolResult> => Effect.runPromise(host.handleDynamicTool({ ...toolParams(tool, args), turnId }));
     const dialogResult = z.object({
       tabId: z.string(),
       dialog: z.object({ id: z.string().optional(), type: z.enum(["alert", "confirm"]), message: z.string() }),
       note: z.string(),
     });
     const parsedDialog = (result: DynamicToolResult) => {
-      assert.equal(result.success, true, text(result));
-      return dialogResult.parse(JSON.parse(text(result)));
+      assert.equal(result.success, true, toolText(result));
+      return dialogResult.parse(JSON.parse(toolText(result)));
     };
     const agentDialog = (result: DynamicToolResult) => {
       const parsed = parsedDialog(result);
@@ -182,14 +181,14 @@ async function main(): Promise<void> {
     };
     const failure = (result: DynamicToolResult, pattern: RegExp) => {
       assert.equal(result.success, false, "The tool call did not fail.");
-      assert.match(text(result), pattern);
+      assert.match(toolText(result), pattern);
     };
     const click = (tabId: string, selector: string, turnId = TURN_ID) =>
       call("click", { tabId, target: { kind: "css", selector } }, turnId);
     const answer = (tabId: string, dialogId: string, accept: boolean, turnId = TURN_ID) =>
       call("handle_dialog", { tabId, dialogId, accept }, turnId);
-    const open = async (): Promise<{ tabId: string; contents: WebContents }> => {
-      const tab = await runCauseEffect(host.open(`${origin}/page-${++sequence}`, THREAD_ID, "fixture-agent"));
+    const open = async (path = `/page-${++sequence}`): Promise<{ tabId: string; contents: WebContents }> => {
+      const tab = await runCauseEffect(host.open(`${origin}${path}`, THREAD_ID, "fixture-agent"));
       const contents = webContents.getAllWebContents().find((item) => item.getURL() === tab.url);
       assert(contents, "Missing fixture contents.");
       return { tabId: tab.id, contents };
@@ -210,22 +209,22 @@ async function main(): Promise<void> {
       recordCases("native-box-shown-for-person");
       const refused = await call("snapshot", { tabId, image: "never" });
       failure(refused, /Answer it first with handle_dialog/);
-      assert.match(text(refused), new RegExp(opened.id));
+      assert.match(toolText(refused), new RegExp(opened.id));
       recordCases("other-tool-refused-while-open");
       failure(await answer(tabId, opened.id, true, "other-turn"), /Only a person can answer/);
       recordCases("other-turn-cannot-answer");
       failure(await answer(tabId, "not-a-dialog", true), /This dialog is closed/);
       recordCases("unknown-dialog-id-refused");
       const answered = await answer(tabId, opened.id, true);
-      assert.equal(answered.success, true, text(answered));
-      assert.equal(JSON.parse(text(answered)).answered, "accepted");
+      assert.equal(answered.success, true, toolText(answered));
+      assert.equal(JSON.parse(toolText(answered)).answered, "accepted");
       assert.equal(await title(contents), "confirm:true");
       recordCases("accept-presses-ok");
       assert.equal((await box).aborted, true, "Electron's box stayed open after the answer.");
       recordCases("native-box-closed-after-answer");
 
       const dismissed = agentDialog(await click(tabId, "#confirm"));
-      assert.equal(JSON.parse(text(await answer(tabId, dismissed.id, false))).answered, "dismissed");
+      assert.equal(JSON.parse(toolText(await answer(tabId, dismissed.id, false))).answered, "dismissed");
       assert.equal(await title(contents), "confirm:false");
       recordCases("dismiss-presses-cancel");
 
@@ -257,10 +256,13 @@ async function main(): Promise<void> {
       recordCases("dialog-text-redacted");
 
       const prompt = await click(tabId, "#prompt");
-      assert.equal(prompt.success, true, text(prompt));
-      assert.equal(JSON.parse(text(prompt)).dialog, undefined, "The agent got a prompt dialog.");
-      assert.doesNotMatch(text(prompt), /prompt\(\) is not supported/);
-      assert.match(text(prompt), /page got Cancel and may have continued.*Check the page before you report the result/);
+      assert.equal(prompt.success, true, toolText(prompt));
+      assert.equal(JSON.parse(toolText(prompt)).dialog, undefined, "The agent got a prompt dialog.");
+      assert.doesNotMatch(toolText(prompt), /prompt\(\) is not supported/);
+      assert.match(
+        toolText(prompt),
+        /page got Cancel and may have continued.*Check the page before you report the result/,
+      );
       assert.equal(await title(contents), "prompt:null");
       assert.equal(
         await contents.executeJavaScript("prompt.toString()"),
@@ -271,14 +273,14 @@ async function main(): Promise<void> {
 
       const submit = agentDialog(await click(tabId, "#submit"));
       const submitted = await answer(tabId, submit.id, true);
-      assert.equal(submitted.success, true, text(submitted));
-      assert.match(JSON.parse(text(submitted)).url, /\/done\??$/);
+      assert.equal(submitted.success, true, toolText(submitted));
+      assert.match(JSON.parse(toolText(submitted)).url, /\/done\??$/);
       recordCases("form-navigation-kept-after-accept");
 
       const greeting = agentDialog(await call("navigate", { tabId, url: `${origin}/greet` }));
       assert.equal(greeting.message, "Welcome");
       const greeted = await answer(tabId, greeting.id, true);
-      assert.equal(greeted.success, true, text(greeted));
+      assert.equal(greeted.success, true, toolText(greeted));
       assert.equal(await title(contents), "greeted");
       recordCases("dialog-during-navigation-returned");
     }
@@ -286,11 +288,11 @@ async function main(): Promise<void> {
     {
       const { tabId, contents } = await open();
       const loop = await click(tabId, "#prompt-loop");
-      assert.equal(loop.success, true, text(loop));
-      assert.match(text(loop), /cannot show this pop-up/);
+      assert.equal(loop.success, true, toolText(loop));
+      assert.match(toolText(loop), /cannot show this pop-up/);
       assert.equal(await title(contents), "prompt-loop:3");
       const after = await call("snapshot", { tabId, image: "never" });
-      assert.equal(after.success, true, text(after));
+      assert.equal(after.success, true, toolText(after));
       recordCases("prompt-retry-loop-ends");
     }
 
@@ -298,7 +300,7 @@ async function main(): Promise<void> {
       const { tabId, contents } = await open();
       let result = await click(tabId, "#prompt-alert-loop");
       let alerts = 0;
-      while (JSON.parse(text(result)).dialog !== undefined) {
+      while (JSON.parse(toolText(result)).dialog !== undefined) {
         alerts += 1;
         assert.ok(alerts <= 3, "The prompt and alert loop did not end.");
         const required = agentDialog(result);
@@ -323,7 +325,7 @@ async function main(): Promise<void> {
     {
       const { tabId, contents } = await open();
       const framed = await call("navigate", { tabId, url: `${origin}/framed` });
-      assert.equal(framed.success, true, text(framed));
+      assert.equal(framed.success, true, toolText(framed));
       const innerReady = async () => {
         const inner = contents.mainFrame.frames[0];
         if (!inner?.url.endsWith("/inner")) return false;
@@ -342,15 +344,15 @@ async function main(): Promise<void> {
       );
       recordCases("prompt-in-loaded-frame-throws-with-no-input");
       const asked = await call("click", { tabId, target: { kind: "role", role: "button", name: "Ask in frame" } });
-      assert.equal(asked.success, true, text(asked));
+      assert.equal(asked.success, true, toolText(asked));
       assert.equal(await inner.executeJavaScript("document.title"), "inner:null");
-      assert.match(text(asked), /cannot show this pop-up/);
+      assert.match(toolText(asked), /cannot show this pop-up/);
       recordCases("prompt-in-loaded-frame-cancels");
       const askedAgain = await call("click", {
         tabId,
         target: { kind: "role", role: "button", name: "Ask again in frame" },
       });
-      assert.equal(askedAgain.success, true, text(askedAgain));
+      assert.equal(askedAgain.success, true, toolText(askedAgain));
       assert.equal(await inner.executeJavaScript("document.title"), "inner-loop:3");
       recordCases("prompt-retry-loop-in-loaded-frame-ends");
     }
@@ -359,12 +361,12 @@ async function main(): Promise<void> {
       const { tabId } = await open();
       const loadsBefore = gateLoads;
       const gate = await call("navigate", { tabId, url: `${origin}/gate` });
-      assert.equal(gate.success, true, text(gate));
+      assert.equal(gate.success, true, toolText(gate));
       const gateSnapshot = await call("snapshot", { tabId, image: "never" });
-      assert.equal(gateSnapshot.success, true, text(gateSnapshot));
+      assert.equal(gateSnapshot.success, true, toolText(gateSnapshot));
       assert.equal(gateLoads - loadsBefore, 1, "A prompt() while the page loads made it reload again.");
-      assert.match(`${text(gate)}\n${text(gateSnapshot)}`, /cannot show this pop-up/);
-      assert.match(`${text(gate)}\n${text(gateSnapshot)}`, /its action did not finish/);
+      assert.match(`${toolText(gate)}\n${toolText(gateSnapshot)}`, /cannot show this pop-up/);
+      assert.match(`${toolText(gate)}\n${toolText(gateSnapshot)}`, /its action did not finish/);
       recordCases("prompt-at-load-reload-gate-stops");
     }
 
@@ -372,11 +374,11 @@ async function main(): Promise<void> {
       const { tabId, contents } = await open();
       const savesBefore = statusSaves;
       const optional = await click(tabId, "#prompt-optional");
-      assert.equal(optional.success, true, text(optional));
+      assert.equal(optional.success, true, toolText(optional));
       await waitUntil(async () => (await title(contents)) === "status:contacted");
       assert.equal(statusSaves - savesBefore, 1);
-      assert.match(text(optional), /may have continued without the text/);
-      assert.doesNotMatch(text(optional), /did not finish/);
+      assert.match(toolText(optional), /may have continued without the text/);
+      assert.doesNotMatch(toolText(optional), /did not finish/);
       recordCases("prompt-optional-note-save-not-reported-as-failed");
     }
 
@@ -386,7 +388,7 @@ async function main(): Promise<void> {
       assert.equal(script.success, false);
       const run = z
         .object({ status: z.literal("dialog"), dialog: z.object({ id: z.string() }) })
-        .parse(JSON.parse(text(script)));
+        .parse(JSON.parse(toolText(script)));
       assert.equal((await answer(tabId, run.dialog.id, true)).success, true);
       assert.equal(await title(contents), "confirm:true");
       recordCases("run-script-stops-at-dialog");
@@ -401,8 +403,8 @@ async function main(): Promise<void> {
       failure(await answer(tabId, opened.id, true, "turn-2"), /Only a person can answer/);
       const personRefusal = await call("snapshot", { tabId, image: "never" }, "turn-2");
       failure(personRefusal, /only a person can answer it/);
-      assert.match(text(personRefusal), /A confirm dialog .*"Delete the test item\?"/);
-      assert(!text(personRefusal).includes(opened.id), "The agent got the id of a person's dialog.");
+      assert.match(toolText(personRefusal), /A confirm dialog .*"Delete the test item\?"/);
+      assert(!toolText(personRefusal).includes(opened.id), "The agent got the id of a person's dialog.");
       recordCases("turn-end-hands-off");
       (await box).answer(0);
       await waitUntil(async () => (await title(contents)) === "confirm:true");
@@ -432,10 +434,38 @@ async function main(): Promise<void> {
       assert.equal((await box).aborted, true, "Electron's box stayed open after the page alert.");
       recordCases("page-alert-accepted-in-agent-tab");
       const snapshot = await call("snapshot", { tabId, image: "never" });
-      assert.equal(snapshot.success, true, text(snapshot));
-      assert.match(text(snapshot), /Session expired/);
-      assert(!text(snapshot).includes("hunter2"), "The alert text kept a secret.");
+      assert.equal(snapshot.success, true, toolText(snapshot));
+      assert.match(toolText(snapshot), /Session expired/);
+      assert(!toolText(snapshot).includes("hunter2"), "The alert text kept a secret.");
       recordCases("page-alert-reported-to-agent");
+    }
+
+    {
+      const { tabId, contents } = await open("/sign-in");
+      const box = nextBox();
+      const secret = await runCauseEffect(
+        host.prepareSecret(
+          toolParams("submit_secret", {
+            tabId,
+            method: "password",
+            targets: [{ kind: "css", selector: "#pw" }],
+            submission: "click",
+            submitTarget: { kind: "css", selector: "#go" },
+          }),
+        ),
+      );
+      assert.equal(await runCauseEffect(secret.submit(SIGN_IN_PASSWORD, false)), "submitted");
+      assert.equal(await title(contents), "refused");
+      assert.equal((await box).aborted, true, "Electron's box stayed open after the sign-in alert.");
+      recordCases("secure-submit-alert-accepted");
+      const alert = secret.pageAlert();
+      assert.match(alert ?? "", /Wrong password/);
+      assert(!alert?.includes(SIGN_IN_PASSWORD), "The sign-in alert text kept the password.");
+      recordCases("secure-submit-alert-returned-without-secret");
+      const snapshot = await call("snapshot", { tabId, image: "never" });
+      assert.equal(snapshot.success, true, toolText(snapshot));
+      assert(!toolText(snapshot).includes(SIGN_IN_PASSWORD), "The snapshot kept the password.");
+      recordCases("secure-submit-tab-usable-after-alert");
     }
 
     {
@@ -500,7 +530,7 @@ async function main(): Promise<void> {
       const box = nextBox();
       agentDialog(await click(tabId, "#confirm", "turn-4"));
       const closed = await call("close_tab", { tabId }, "turn-4");
-      assert.equal(closed.success, true, text(closed));
+      assert.equal(closed.success, true, toolText(closed));
       assert(!host.listTabs().some((tab) => tab.id === tabId));
       const shown = await box;
       await waitUntil(async () => shown.aborted);
@@ -529,7 +559,7 @@ async function main(): Promise<void> {
         browser: host,
         attachments: { openSources: () => Effect.succeed([]) },
         isStopping: () => false,
-        hasTakeover: () => false,
+        takeoverBlock: () => undefined,
       });
       const discarded: string[] = [];
       const gateway = new BrowserViewGateway({
@@ -550,18 +580,15 @@ async function main(): Promise<void> {
         if (gateway.handlesUpgrade(url)) gateway.handleUpgrade(request, socket, head, url);
         else socket.destroy();
       });
-      await new Promise<void>((resolve) => viewServer.listen(0, "127.0.0.1", resolve));
-      const viewAddress = viewServer.address();
-      assert(viewAddress && typeof viewAddress === "object", "View server address missing.");
+      const viewPort = await listenOnLoopback(viewServer);
       try {
         const box = nextBox();
         const opened = agentDialog(await click(tabId, "#confirm", "turn-view"));
         await box;
         const session = gateway.createSession({ memberId: VIEW_MEMBER, teamSessionId: "fixture-session", tabId });
-        const socket = new WebSocket(
-          `ws://127.0.0.1:${viewAddress.port}${session.streamPath}?${BROWSER_VIEW_DIALOG_QUERY}=1`,
-          [`openbot-token.${VIEW_TOKEN}`],
-        );
+        const socket = new WebSocket(`ws://127.0.0.1:${viewPort}${session.streamPath}?${BROWSER_VIEW_DIALOG_QUERY}=1`, [
+          `openbot-token.${VIEW_TOKEN}`,
+        ]);
         socket.binaryType = "arraybuffer";
         const dialogs: Array<BrowserViewDialog | null> = [];
         let frames = 0;
@@ -599,23 +626,7 @@ async function main(): Promise<void> {
 
         const alertBox = nextBox();
         const shownBeforeAlert = dialogs.length;
-        const target: { x: number; y: number } = await contents.executeJavaScript(
-          "(() => { const r = document.getElementById('alert').getBoundingClientRect(); return { x: (r.x + r.width / 2) / innerWidth, y: (r.y + r.height / 2) / innerHeight }; })()",
-          true,
-        );
-        for (const action of ["down", "up"] as const)
-          socket.send(
-            encodeBrowserViewInput({
-              type: "pointer",
-              action,
-              ...target,
-              button: "left",
-              clickCount: 1,
-              deltaX: 0,
-              deltaY: 0,
-              modifiers: 0,
-            }),
-          );
+        await pressElement(socket, contents, "alert");
         await waitUntil(async () => dialogs.length > shownBeforeAlert);
         const personAlert = dialogs.at(-1);
         assert(personAlert, "The view got no alert that the person's click opened.");
@@ -641,7 +652,7 @@ async function main(): Promise<void> {
             teamSessionId: "fixture-session",
             tabId: files.id,
           });
-          const view = new WebSocket(`ws://127.0.0.1:${viewAddress.port}${filesSession.streamPath}${query}`, [
+          const view = new WebSocket(`ws://127.0.0.1:${viewPort}${filesSession.streamPath}${query}`, [
             `openbot-token.${VIEW_TOKEN}`,
           ]);
           view.binaryType = "arraybuffer";
@@ -657,24 +668,7 @@ async function main(): Promise<void> {
               reports.push({ chooser: hostMessage.chooser, failed: hostMessage.failed });
           });
           await waitUntil(async () => drawn);
-          const press = async () => {
-            const at: { x: number; y: number } = await filesPage.executeJavaScript(
-              "(() => { const r = document.getElementById('upload').getBoundingClientRect(); return { x: (r.x + r.width / 2) / innerWidth, y: (r.y + r.height / 2) / innerHeight }; })()",
-            );
-            for (const action of ["down", "up"] as const)
-              view.send(
-                encodeBrowserViewInput({
-                  type: "pointer",
-                  action,
-                  ...at,
-                  button: "left",
-                  clickCount: 1,
-                  deltaX: 0,
-                  deltaY: 0,
-                  modifiers: 0,
-                }),
-              );
-          };
+          const press = () => pressElement(view, filesPage, "upload");
           const chooser = async (): Promise<BrowserViewFileChooser> => {
             const before = reports.length;
             await press();
@@ -748,6 +742,88 @@ async function main(): Promise<void> {
     }
 
     {
+      const { tabId, contents } = await open();
+      const url = `${origin}/unsaved`;
+      const other = `${origin}/done`;
+      const note = /stayed open: the link, download or form that this action started did not open/;
+      const refusal = /stayed open and the navigation did not start/;
+      const stays = async () => {
+        assert.equal(contents.getURL(), url);
+        assert.equal(await contents.executeJavaScript("document.getElementById('note').value"), "draft");
+      };
+      const typeDraft = () =>
+        call("type", { tabId, target: { kind: "css", selector: "#note" }, text: "draft", mode: "replace" });
+      const allText = (result: DynamicToolResult) =>
+        result.contentItems.map((item) => (item.type === "inputText" ? item.text : "")).join("\n");
+      const ownNote = (result: DynamicToolResult) =>
+        result.contentItems.some((item) => item.type === "inputText" && item.text.startsWith("The page warns"));
+      const refusedAtOnce = async <A>(run: () => Promise<A>): Promise<A> => {
+        const startedAt = Date.now();
+        const result = await run();
+        assert(Date.now() - startedAt < 5_000, "The refusal waited for a time limit.");
+        await stays();
+        return result;
+      };
+
+      assert.equal((await call("navigate", { tabId, url: other })).success, true);
+      assert.equal((await call("navigate", { tabId, url })).success, true);
+      const typed = await typeDraft();
+      assert.equal(typed.success, true, toolText(typed));
+      assert.doesNotMatch(allText(typed), note);
+      for (const target of [{ direction: "reload" }, { direction: "back" }, { url: other }])
+        failure(await refusedAtOnce(() => call("navigate", { tabId, ...target })), refusal);
+      const history = allText(await call("snapshot", { tabId }));
+      assert.match(history, refusal);
+      assert.doesNotMatch(history, /close the tab to discard/, "The agent got the text for a person.");
+      recordCases("agent-navigation-refused-by-unsaved-page");
+
+      const clicked = await refusedAtOnce(() => click(tabId, "#leave"));
+      assert.equal(clicked.success, true, toolText(clicked));
+      assert.match(allText(clicked), note);
+      const shown = await refusedAtOnce(() =>
+        call("click", { tabId, target: { kind: "css", selector: "#leave" }, snapshot: true }),
+      );
+      assert.equal(ownNote(shown), true, "The click with a snapshot got no note.");
+      const script = await refusedAtOnce(() =>
+        call("run_script", { tabId, script: 'await click(css("#leave")); await hover(css("#note"));' }),
+      );
+      assert.equal(ownNote(script), true, "The script got no note.");
+      assert.match(allText(await click(tabId, "#leave")), note);
+      const read = await call("run_script", { tabId, script: "return await evaluate(() => document.title);" });
+      assert.equal(read.success, true, toolText(read));
+      assert.equal(ownNote(read), false, "A script that only reads the page got the note of an earlier click.");
+      recordCases("agent-click-refused-by-unsaved-page");
+
+      assert.doesNotMatch(allText(await call("hover", { tabId, target: { kind: "css", selector: "#note" } })), note);
+      const kept = sourceText("error.backend.browserPageKeptOpen");
+      assert.equal(browserPageRefusalText(kept), kept);
+      for (const run of [
+        () => host.reload(tabId),
+        () => host.navigate(tabId, "back"),
+        () => host.loadUrl(tabId, other),
+      ])
+        await refusedAtOnce(() =>
+          assert.rejects(runCauseEffect(run()), (error: unknown) => error instanceof Error && error.message === kept),
+        );
+      recordCases("person-navigation-refused-by-unsaved-page");
+
+      const jumped = await click(tabId, "#jump");
+      assert.equal(contents.getURL(), `${url}#below`);
+      assert.doesNotMatch(allText(jumped), note);
+      await contents.executeJavaScript("removeEventListener('beforeunload', guard)");
+      const left = await click(tabId, "#leave");
+      assert.equal(contents.getURL(), other);
+      assert.doesNotMatch(allText(left), note);
+      recordCases("saved-page-leaves-without-a-note");
+
+      assert.equal((await call("navigate", { tabId, url })).success, true);
+      await typeDraft();
+      assert.equal((await call("close_tab", { tabId })).success, true);
+      assert.equal(contents.isDestroyed(), true);
+      recordCases("unsaved-page-closes");
+    }
+
+    {
       const { tabId } = await open();
       const box = nextBox();
       agentDialog(await click(tabId, "#confirm", "turn-5"));
@@ -757,35 +833,38 @@ async function main(): Promise<void> {
       recordCases("destroy-with-open-dialog");
     }
 
-    const report = {
-      status: "passed",
-      runId,
-      sourceSha: argument("source-sha"),
-      harnessRuntime: argument("harness-runtime"),
-      bunVersion: argument("bun-version"),
-      electron: process.versions.electron,
-      cases,
-      scope:
-        "Owned hidden native process, temporary profile, and a loopback page. BrowserHost tool calls, Electron's own dialog listeners, and a stand-in for the native box. No provider calls.",
-    };
-    await writeFixtureReport(reportPath, report);
+    await writeFixtureReport(
+      reportPath,
+      passedReport({
+        scope:
+          "Owned hidden native process, temporary profile, and a loopback page. BrowserHost tool calls, Electron's own dialog listeners, and a stand-in for the native box. No provider calls.",
+      }),
+    );
   } catch (error) {
-    await writeFixtureReport(reportPath, {
-      status: "failed",
-      runId,
-      sourceSha: argument("source-sha"),
-      phase: currentPhase(),
-      cases,
-      reason: redactText(String(error)),
-    });
-    process.exitCode = 1;
+    await reportFailure(reportPath, error);
   } finally {
     phase("native-cleanup");
-    await destroyFixture(browser, window);
-    server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-    app.exit(Number(process.exitCode ?? 0));
+    await closeFixture(browser, window, server);
   }
+}
+
+async function pressElement(socket: WebSocket, contents: WebContents, id: string): Promise<void> {
+  const at: { x: number; y: number } = await contents.executeJavaScript(
+    `(() => { const r = document.getElementById(${JSON.stringify(id)}).getBoundingClientRect(); return { x: (r.x + r.width / 2) / innerWidth, y: (r.y + r.height / 2) / innerHeight }; })()`,
+  );
+  for (const action of ["down", "up"] as const)
+    socket.send(
+      encodeBrowserViewInput({
+        type: "pointer",
+        action,
+        ...at,
+        button: "left",
+        clickCount: 1,
+        deltaX: 0,
+        deltaY: 0,
+        modifiers: 0,
+      }),
+    );
 }
 
 function nextBox(): Promise<NativeBox> {
@@ -799,12 +878,4 @@ function nextBox(): Promise<NativeBox> {
     };
     boxListeners.add(check);
   });
-}
-
-async function waitUntil(check: () => Promise<boolean>): Promise<void> {
-  const deadline = Date.now() + STATE_WAIT_MS;
-  while (!(await check())) {
-    if (Date.now() > deadline) throw new Error(`State did not change in phase ${currentPhase()}.`);
-    await new Promise<void>((resolve) => setImmediate(resolve));
-  }
 }

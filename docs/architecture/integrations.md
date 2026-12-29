@@ -20,7 +20,7 @@ computer of the user who signs in. A sign-in uses one of these kinds:
 
 | Kind | Example | On this computer | On a joined server |
 | --- | --- | --- | --- |
-| Loopback callback | URL MCP servers (`McpOAuth`), Codex browser sign-in, a page that an agent's CLI prints | The page sends the browser to `http://127.0.0.1:<port>/...`. The MCP listener uses port 28417 and takes the paths `/mcp-auth` and `/callback` ([`mcp-oauth-redirect-server.ts`](../../src/main/mcp-oauth-redirect-server.ts)). A sign-in on this computer registers `/callback` first: New Relic accepts a loopback page only on a common path such as `/callback` (#13216). A client that never finished a sign-in at `/mcp-auth` registers again. A sign-in that another computer opens (relay or live view) keeps `/mcp-auth`, because clients older than 0.70.0 take only that path. The exception is the servers in `CALLBACK_PATH_MCP_SERVERS` (New Relic, #17755), matched by resource and issuer: their sign-in page refuses `/mcp-auth`, so OpenBot registers `/callback` for them on every sign-in and does not use the hosted return address or the deep link, which that page also refuses. The web client, the phone app and a desktop client older than 0.70.0 then ask the user to paste the address. The servers in `LOCALHOST_FIRST_MCP_SERVERS` (Typeform, eToro and Gojiberry, #36832), matched the same way, get `http://localhost:<port>` on every try, and `127.0.0.1` only when the registration refuses `localhost`: a firewall in front of their sign-in page answers 403 to an address with `127.0.0.1`, after the registration was accepted, so OpenBot does not see the refusal. Their path and the hosted return address do not change. They do not use the deep link, which the Gojiberry page refuses. A new sign-in replaces a client that lists only `127.0.0.1`; the saved tokens stay until it finishes. The listener takes `127.0.0.1` and, when the computer has it, `::1`, because a browser can try IPv6 first for `localhost`. A server that refuses one path at registration gets the other. | The [callback relay](#remote-sign-in-the-callback-relay) (`sign-in-relay-v1`). MCP on an older host: the host's live view (`mcp-sign-in-v1`). |
+| Loopback callback | URL MCP servers (`McpOAuth`), Codex browser sign-in, a page that an agent's CLI prints | The page sends the browser to `http://127.0.0.1:<port>/...`. The MCP listener uses port 28417 and takes the paths `/mcp-auth` and `/callback` ([`mcp-oauth-redirect-server.ts`](../../src/main/mcp-oauth-redirect-server.ts)). A sign-in on this computer registers `/callback` first: New Relic accepts a loopback page only on a common path such as `/callback` (#13216). A client that never finished a sign-in at `/mcp-auth` registers again. A sign-in that another computer opens (relay or live view) keeps `/mcp-auth`, because clients older than 0.70.0 take only that path. The exception is the servers in `CALLBACK_PATH_MCP_SERVERS` (New Relic, #17755, and Spacemail, #13076), matched by resource and issuer: their sign-in page refuses `/mcp-auth`, so OpenBot registers `/callback` for them on every sign-in and does not use the hosted return address or the deep link, which that page also refuses. The web client, the phone app and a desktop client older than 0.70.0 then ask the user to paste the address. The servers in `LOCALHOST_FIRST_MCP_SERVERS` (Typeform, eToro and Gojiberry, #36832), matched the same way, get `http://localhost:<port>` on every try, and `127.0.0.1` only when the registration refuses `localhost`: a firewall in front of their sign-in page answers 403 to an address with `127.0.0.1`, after the registration was accepted, so OpenBot does not see the refusal. Their path and the hosted return address do not change. They do not use the deep link, which the Gojiberry page refuses. A new sign-in replaces a client that lists only `127.0.0.1`; the saved tokens stay until it finishes. The listener takes `127.0.0.1` and, when the computer has it, `::1`, because a browser can try IPv6 first for `localhost`. A server that refuses one path at registration gets the other. | The [callback relay](#remote-sign-in-the-callback-relay) (`sign-in-relay-v1`). MCP on an older host: the host's live view (`mcp-sign-in-v1`). |
 | Device code | Codex (`codex-device`), Grok, Cline, Kimi, Muse, the GitHub connector | The user types a short code on the provider's page. Nothing comes back to OpenBot. | The host starts it and the client shows the code (`providers-v1` to `providers-v5`; Kimi `providers-v8` only). Muse: the relay opens its device page with no callback. GitHub: `connectors-v1`. |
 | Pasted code | Claude on Linux (`cli` / `paste`), Cursor (`cli` / `link`) | The page shows a code, and the user pastes it into OpenBot. | The host starts it and the client takes the code (`providers-v3` to `providers-v5`). |
 | CLI-owned browser login | Claude (`auth login`), Codex, Gemini (`acp-authenticate`) | The provider's CLI opens the browser and takes its own callback. | The relay (`provider/start`): the host captures the page, and the client sends the callback query to the CLI's listener on the host. Grok, Cursor and Cline: a code kind. Mistral: the host takes the page from Vibe (`acp-delegated`) and the client shows it as a link (`providers-v8` with `mistral-code-sign-in-v1`). |
@@ -158,7 +158,7 @@ probe are not changed.
 | Address | `http://127.0.0.1:<port>/mcp/<route>/<agent>`. The route is a digest of the row id and its URL, so a changed URL is a new route. The agent segment is a digest of the agent id (`mcpOAuthProxyAgentKey`). `/mcp/<route>` with no agent segment stays valid: Codex sessions from before the segment hold it. |
 | Bearer | An HMAC of the route and the agent segment with the proxy secret. A bearer opens one route for one agent only. It is compared with `timingSafeEqual` and registered for redaction. |
 | Identity | The `clientInfo` of each `initialize` becomes `{ name: "openbot", title: "<agent name> (OpenBot)", version, websiteUrl }`; the name is read at each `initialize`, so a rename shows in the next session. With no known agent the title is `OpenBot`. `User-Agent` is `OpenBot/<version>` unless the row sets one. A body that is not JSON, is a batch, or is larger than 64 KiB goes through unchanged. |
-| Approval forms | For an agent whose provider is OpenCode, the proxy removes `elicitation` from the `capabilities` of `initialize` and from the `io.modelcontextprotocol/clientCapabilities` of each request's `_meta`, also in a batch. OpenCode up to 2.5.1 and its dev builds of 2026-12-14 offer forms but keep a server's form away from OpenBot (the form gets the session `"global"`), so a call that needs approval (Google Calendar `delete_event`) waited until the turn stopped (#30817, anomalyco/opencode#66682). Without the offer the server refuses at once. A refusal for approval in the answer to a tool call (a JSON-RPC error whose `data.requiredCapabilities` has `elicitation`, or an error result with Google's "requires user confirmation" or `CONFIRMATION_REQUIRED` text) becomes `error.backend.mcpApprovalUnavailable`, in a JSON or an event-stream answer. The provider and the OpenCode version are read at each request. |
+| Approval forms | For an agent whose provider is OpenCode, the proxy removes `elicitation` from the `capabilities` of `initialize` and from the `io.modelcontextprotocol/clientCapabilities` of each request's `_meta`, also in a batch. OpenCode up to 2.5.1 and its dev builds of 2026-12-14 offer forms but keep a server's form away from OpenBot (the form gets the session `"global"`), so a call that needs approval (Google Calendar `delete_event`) waited until the turn stopped (#30817, anomalyco/opencode#66682). Without the offer the server refuses at once. A refusal for approval in the answer to a tool call (a JSON-RPC error whose `data.requiredCapabilities` has `elicitation`, or an error result with Google's "requires user confirmation" or `CONFIRMATION_REQUIRED` text) becomes `error.backend.mcpApprovalUnavailable`, in a JSON or an event-stream answer. The provider and the OpenCode version are read at each request. Typed text on a field with fixed choices selects the choice with that label (`mcpAnswersWithinChoices`). Other text cancels the form and goes to the agent as a message, without private answers. In a chat with no late answers, such as a channel or a routine, the form stays open. |
 | Approval forms: end of the filter | `OPENCODE_SENDS_MCP_FORMS_SINCE` in `src/backend/mcp-approval-filter.ts` is `null`: no tested OpenCode release sends these forms, so the filter applies to every version. When a release does, run `OPENCODE_CLI=<that binary> OPENCODE_REQUIRE_FORMS=1 bun run test:opencode-mcp-approval`; it checks that the approval request reaches OpenBot and that approve, decline and Stop end the call. When it passes, set the constant to that version. Then the filter applies only to an older version, and to a version that OpenBot cannot read (unknown, not `x.y.z`, or a dev build, which reads as `0.0.0`). |
 | Approval forms: withheld Google items | The proxy removes a provider's form offer to a Google server, so Gmail answers `search_threads` and `list_drafts` with a normal result whose `omittedContent` has the reason `DATA_PROTECTION_POLICY`. For a read tool (`search_`, `list_`, `get_`, `read_`), the proxy then sends the call again with a form offer and shows Google's approval card in the chat of the turn. A write tool is never sent again for this reason. When nobody approves, the second call fails, or the time is over, the card closes and the agent gets the first result with its visible items. The time depends on how long the provider waits for a tool (`mcpToolCallLimitMs`, else `heldCallLimitMs`), less a margin: 165 s for Claude, Codex, OpenCode 2 and Gemini, 50 s for a limit of 60 s (Kimi, Cursor) and 25 s for a provider with an unknown limit. OpenCode 1.x never gets an answer that comes after about 10 s (seen with 1.19.6, also for a server that is only slow), so it gets no card. Each result that still misses items gets `error.backend.googleItemsWithheld`, in the text and as `openbotNote` in `structuredContent`, because Codex and OpenCode give the model only `structuredContent`. |
 | Google calls of `openbot.tool_call` | The call goes directly to the server, not through the proxy's address. When the answer to a call with an agent and a thread asks for an approval or withholds items, `McpOAuthProxy.approveChatCall` runs the same approval step inside the app and shows the card in the thread of the call. The time limit counts from the start of `openbot.tool_call`, so it includes the wait for the agent's own tool approval. Stop or a timeout of the provider closes the card. Google gets no thread ID. |
@@ -213,7 +213,7 @@ three start routes, and `provider-account-relay-v1` and `-v2` add one more each.
 | `provider-account/start` | An account after the first of Codex or Claude (`PROVIDER_ACCOUNT_RELAY_PROVIDERS`), new or signed out. The separate capability `provider-account-relay-v1` adds this route ([`provider-account-relay-v1.ts`](../../packages/contracts/src/team-protocol/provider-account-relay-v1.ts)) | It replays the query to the loopback listener of the account's CLI on the host, as for `provider/start`. |
 | `provider-account/v2/start` | An account after the first of Codex, Claude or Gemini (`PROVIDER_ACCOUNT_RELAY_V2_PROVIDERS`), new or signed out. The separate capability `provider-account-relay-v2` adds this route ([`provider-account-relay-v2.ts`](../../packages/contracts/src/team-protocol/provider-account-relay-v2.ts)). A host advertises it with v1, and a client uses the newest one that the host advertises | As for `provider-account/start`. |
 | `mcp/start-return` | As `mcp/start`, with `client` `web` or `app`. The separate capability `sign-in-relay-return-v1` adds this route ([`sign-in-relay-return-v1.ts`](../../packages/contracts/src/team-protocol/sign-in-relay-return-v1.ts)). The web client and the phone app send it. The host registers the hosted return address `https://openbot.run/mcp-sign-in/web` or `/mcp-sign-in/app` ([`mcp-sign-in-return.ts`](../../packages/contracts/src/mcp-sign-in-return.ts)) first, with the same fallback as the deep link: a server that refuses it at registration gets the loopback addresses, and the client shows the paste field. The host takes the site from its account service address (`api.openbot.run` gives `https://openbot.run`). A development stack uses its local API for the web page and the Mobile Connect API address (`OPENBOT_MOBILE_AUTH_API_URL`, a private network address) for the app address, so a real phone can reach it. The development LAN guard (`apps/auth-api/dev-network-access.ts`) lets a phone reach `/mcp-sign-in/app` only. The MCP sign-in waits 10 minutes, as long as a relay flow | The web page gives `{state, query}` to the web client tab of the same browser on the `openbot:mcp-sign-in` `BroadcastChannel`; with no tab, it shows the address to copy. The app address answers 303 to `openbot://mcp-sign-in?<query>`, which the phone's auth session takes. The client sends the query with `complete`; the host gives the code to `McpOAuth`. |
-| `mcp/start-deep-link` | As `mcp/start`. The separate capability `sign-in-relay-deep-link-v1` adds this route ([`sign-in-relay-deep-link-v1.ts`](../../packages/contracts/src/team-protocol/sign-in-relay-deep-link-v1.ts)). A desktop client sends it only while its operating system opens `openbot://` in OpenBot. After two sign-ins of the same address got no grant back on `127.0.0.1` and on `localhost`, the host registers `openbot://mcp-auth`: TradingView's firewall blocks a page that returns to a loopback name (#9209). For the servers in `HIDDEN_FRAME_RETURN_MCP_SERVERS` (Octoparse, #19918), one sign-in with no grant is enough | The client takes the callback from `openbot://mcp-auth` by `state` and sends it with `complete`; the host gives the code to `McpOAuth`. |
+| `mcp/start-deep-link` | As `mcp/start`. The separate capability `sign-in-relay-deep-link-v1` adds this route ([`sign-in-relay-deep-link-v1.ts`](../../packages/contracts/src/team-protocol/sign-in-relay-deep-link-v1.ts)). A desktop client sends it only while its operating system opens `openbot://` in OpenBot. After two sign-ins of the same address got no grant back on `127.0.0.1` and on `localhost`, the host registers `openbot://mcp-auth`, because some firewalls block a page that returns to a loopback name (#9209). TradingView refuses that link at registration, so the servers in `RELAY_RETURN_MCP_SERVERS` return through `https://openbot.run/oauth/mcp-callback` from the first sign-in (#16846). For the servers in `HIDDEN_FRAME_RETURN_MCP_SERVERS` (Octoparse, #19918), one sign-in with no grant is enough | The client takes the callback from `openbot://mcp-auth` by `state` and sends it with `complete`; the host gives the code to `McpOAuth`. |
 
 ### Sequence
 
@@ -280,7 +280,10 @@ answers one GET with that exact path and `state` with a 303 to `openbot://mcp-si
 the auth session takes as it does for the hosted return. It refuses all other requests and logs
 nothing. The app starts it again when it comes back to the foreground, because iOS can close the
 socket of a suspended app. The phone uses the external browser and the paste field when the binary has
-no such module, the port is in use, or the user closes the session. Meta Ads returns through
+no such module, the port is in use, or the user closes the session. When the operating system refuses
+the auth session, the app clears it and opens the page in the external browser: the hosted return then
+arrives as the `openbot://mcp-sign-in` link, and a loopback return uses the paste field. The support
+log gets only the error code, because the error text can hold the page address. Meta Ads returns through
 `openbot.run/oauth/mcp-callback`, so it keeps the paste field. `bun run test:mobile-sign-in-return`
 drives the Swift file on macOS, and the Kotlin file with `--kotlinc=<path>`.
 
@@ -347,7 +350,7 @@ other places.
 
 1. **Descriptor.** Add the id to `AGENT_PROVIDERS` and a row to `AGENT_PROVIDER_DESCRIPTOR_TABLE` in
    [`packages/contracts/src/agent-providers.ts`](../../packages/contracts/src/agent-providers.ts):
-   `displayName`, `cliName`, `authKind`, `signInMessage`, `localCodeSignIn`, `skillFolders` and the
+   `displayName`, `cliName`, `signInMessage`, `localCodeSignIn`, `skillFolders` and the
    other fields. The table uses `satisfies Record<AgentProviderId, ...>`, so a missing row does not
    compile. Do not add to `AGENT_IDS_RESERVED_AT_RELEASE`: it is frozen.
 2. **Driver.** Add a row to `BUILT_IN_PROVIDER_DRIVERS` in
@@ -362,8 +365,7 @@ other places.
    [`codex-login.ts`](../../src/backend/agent/codex-login.ts) and
    [`provider-terminal-login.ts`](../../src/backend/provider-terminal-login.ts).
 3. **Backend.** `resolve<X>Cli` in `src/backend/cli.ts`, the state paths in
-   `src/backend/process-confinement.ts`, `providerLabel` in `src/backend/agent/thread-items.ts` and
-   `src/backend/agent/provider-diagnostics.ts`.
+   `src/backend/process-confinement.ts`, and `src/backend/agent/provider-diagnostics.ts`.
 4. **Managed runtime** (when OpenBot installs the CLI): `native-runtime.lock.json`,
    `scripts/agent-runtime-lock.ts`, and `src/main/provider-runtime-descriptors.ts`,
    `provider-runtime-releases.ts` and `provider-runtime-manager.ts`.
@@ -441,6 +443,7 @@ is one folder per plugin in [`marketplace/plugin-catalog/`](../../marketplace/pl
    ```
    The build writes `src/renderer/src/features/settings/marketplace-plugin-catalog.ts`,
    `apps/auth-api/src/lib/plugin-catalog.generated.ts`,
+   `apps/auth-api/src/lib/plugin-panel.generated.ts` (the header panel of the public site),
    `apps/mobile/src/features/marketplace/model/plugin-catalog.generated.ts` and
    `resources/plugin-catalog/`. Do not edit them by hand. The mobile copy states its own types and
    leaves out the vendor icon addresses: the phone loads icons from `/plugins/icon/<slug>?app=<id>`.
@@ -485,12 +488,33 @@ registers. If the document cannot be read or does not list the hosted address, t
 Do not use the document first for all servers: Canva and others list support for it and refuse the
 hosted address. `scripts/mcp-sign-in-client-refused-e2e.ts` checks these cases.
 
+Canva (#37979) answers a registration with 201 for the hosted address and for `openbot://mcp-auth`,
+but its sign-in page then answers `Invalid redirect URI.` OpenBot does not see that refusal, so the
+fallback of a refused registration does not start. The servers in `LOOPBACK_ONLY_MCP_SERVERS`,
+matched by resource and issuer, get only the loopback addresses, which Canva accepts. The phone app
+takes that return with its own listener or the paste field, and the web client shows the paste field.
+Swiggy (#43589; Instamart, Food and Dineout) is in the same list: it registers the hosted address with
+201, and its sign-in page then says `Oops, this client isn't whitelisted yet`.
+
 GoDaddy (#22921) lists its tools with no sign-in, but lets only the apps that it knows sign in. It
 answers OpenBot's registration with 401 and refuses the client document with `client_id`. For the
 servers in `KNOWN_APPS_ONLY_MCP_SERVERS`, OpenBot offers no Sign in card, a sign-in ends with
 `error.backend.mcpRegistrationRefused` before a page opens, and `test_mcp_server` tells the agent to
 offer the service's website. The public tools and a saved sign-in app still work. Remove the entry
 when the sign-in page of GoDaddy accepts `https://openbot.run/oauth/mcp-client.json`.
+
+Xero (#25257, `https://mcp.xero.com/mcp`) is in the same list. It gives no tools without a sign-in, so
+the agent gets a different text: the service's website, or a local MCP server. Xero lists support for
+client documents and has no registration endpoint, but accepts the documents of known apps only. It
+answers `The redirect_uri is not registered for this client.` to the hosted addresses that OpenBot's
+document lists, and its firewall answers a 403 page to each request that contains `127.0.0.1`. Thus a
+saved sign-in app also ends on that page. Remove the entry when Xero's sign-in page accepts
+OpenBot's document.
+
+The list is in [`known-apps-only-mcp.ts`](../../packages/contracts/src/known-apps-only-mcp.ts),
+because the settings page of the desktop and the web client reads it too. For a listed address, the
+page shows the refusal and does not ask for a sign-in app, and a new server can still be saved. The
+error key stays `error.backend.mcpRegistrationRefused`: released phone apps and clients know it.
 
 A server that registers only the clients it approved, and that approved OpenBot's own app, gets a
 **built-in client** (`BUILT_IN_MCP_CLIENTS` in
@@ -511,6 +535,11 @@ The Meta app must list the relay address in "Valid OAuth Redirect URIs", and a u
 App Review puts the app in Live mode. `bun run test:mcp-sign-in-https-relay` checks the Meta page,
 the relay, and that another server that names Meta's issuer does not get the app.
 
+TradingView registers clients, but it accepts neither a loopback address on its sign-in page nor
+`openbot://` at registration. `RELAY_RETURN_MCP_SERVERS` gives it the same `openbot.run` redirect with a
+client that OpenBot registers. The dialog of a joined server shows that OpenBot waits for the browser
+only when the listener of that computer has port 28417, and always takes a pasted address.
+
 The one exception is Google's MCP servers (Gmail, Drive, Docs, Sheets, Slides, Calendar). OpenBot brings its
 own Google sign-in app for them ([`google-mcp-sign-in.ts`](../../src/backend/google-mcp-sign-in.ts)):
 `GOOGLE_MCP_SCOPES` names each server URL and its scopes, and the smoke skips the registration check
@@ -527,7 +556,13 @@ asks for a ticket before the page opens, so a refusal shows before the user give
 account service refuses the stored credential (`host_unauthorized`), before the page or at a later
 code exchange or refresh, the host registers once and asks for the ticket once more
 ([`google-host.ts`](../../src/main/google-host.ts)). Any other ticket failure keeps the credential,
-writes a log line and gets the "try again later" text. To add a
+writes a log line and gets the "try again later" text. When the registration fails for a cause that
+a retry does not fix, the user gets that cause: a host that its owner removed from the account
+(`host_removed`), a host of another account (`host_owner_mismatch` or the local owner check), or a
+deleted local server. For a removed host on this computer, the Marketplace dialog shows **Connect
+again**: it registers the host again as a user action (`events:connect-again`,
+`host.refreshRegistration()`, the same path as the webhook "Connect again"), then opens the Google
+page. The host is not published. To add a
 Google server, add its URL and scopes to `GOOGLE_MCP_SCOPES` and its scopes to the OAuth consent
 screen of the OpenBot Google Cloud project. `bun run test:mcp-google-broker` checks the sign-in.
 
@@ -546,7 +581,7 @@ do not ask for a sign-in. An account with its own sign-in app keeps the usual ne
 
 All accounts that use the OpenBot app share the daily quota of that project, and Google bills each
 call of the Scaled Tier. So [`google-mcp-usage.ts`](../../src/backend/google-mcp-usage.ts) gives each
-account with the OpenBot app a number of units a day for each Google server, counted on the host and
+sign-in with the OpenBot app a number of units a day for each Google server, counted on the host and
 reset at midnight Pacific time, as Google does. Gmail `search_threads` and `list_drafts` count 10,
 as at Google; other tools count 1. The sign-in proxy and `McpGateway.callTool` answer a call over
 the limit with a plain tool error, and do not send it to Google. They also replace Google's HTTP 429
@@ -559,12 +594,16 @@ host ticket, the account service reads the server plan and puts `googleMcpDailyU
 when that plan has a limit other than `GOOGLE_MCP_FREE_DAILY_UNITS` (500). The units of each plan
 are in `GOOGLE_MCP_PLAN_DAILY_UNITS` (`packages/contracts/src/billing.ts`); all plans have 500 now,
 so the account service does not read the plan, and no screen shows the limit. Each token request
-of the host sends `usage`: a 32-character SHA-256 prefix of the account key (never the address), the
-Pacific day and the units used. Signal keeps the highest count of each host and account for the
-day, in memory, and answers with the `OpenBot-Google-Daily-Units` and `OpenBot-Google-Units-Today`
-headers. The host takes the limit from the first header and keeps the higher of the two counts, so a
-restart of the host gets the count back at its next token request (at the latest when the access
-token ends, within an hour). Signal refuses a token request with `429 daily_limit` only when a count
+of the host sends `usage`: a 32-character SHA-256 prefix of the usage key (never the address), the
+Pacific day and the units used. The usage key is the connection address and `googleSignInId`, a random
+ID that each completed browser sign-in saves in the encrypted sign-in record. So a sign-in with another
+Google account on the same connection starts a new count, and a token renewal keeps the count. A new
+sign-in with the same account also starts a new count. A record without the ID, from an older version,
+keeps the connection address as its key until the next sign-in. Signal keeps the highest count of each
+host and usage key for the day, in memory, and answers with the `OpenBot-Google-Daily-Units` and
+`OpenBot-Google-Units-Today` headers. The host takes the limit from the first header and keeps the
+higher of the two counts, so a restart of the host gets the count back at its next token request (at
+the latest when the access token ends, within an hour). Signal refuses a token request with `429 daily_limit` only when a count
 that is already at or over the limit grows, which an unchanged host never sends. So a user at the
 limit keeps the sign-in, also when a lower plan limit comes after more use on that day. A Signal that does not know `usage` refuses it as `invalid_request`; the host then sends the
 request again without it. A plan change takes effect with the next host ticket (3 minutes) and the
@@ -573,7 +612,7 @@ next token request. `bun run test:mcp-google-broker` checks this with a real Sig
 Gmail, Calendar and Drive are the Google servers that Google bills. For them, a host that has
 [`google-apps-allowance.ts`](../../src/main/google-apps-allowance.ts) uses a monthly meter in place of
 the daily one: `GoogleMcpUsage.useAppsMeter`. The counts use the same rule (a Gmail search counts 10).
-Each server gets `GOOGLE_APPS_FREE_CALLS` (5,000) calls each UTC month, then 1 credit for each
+Each server gets `GOOGLE_APPS_FREE_CALLS` (50,000) calls each UTC month, then 1 credit for each
 `GOOGLE_APPS_CALLS_PER_CREDIT` (50) calls (`packages/contracts/src/google-apps-usage.ts`). The host
 keeps the count of each app, the paid credits and the monthly credit limit
 (`GOOGLE_APPS_DEFAULT_LIMIT`, 5,000 credits at the start) in
@@ -607,7 +646,7 @@ tool error and does not go to Google. An owner or admin reads the counts and set
 `google-apps-usage-v1` (`/v1/admin/host/google-apps-usage`). With each Google token request for
 Gmail, Calendar or Drive, the host also sends `apps`: the month, its call count and its last receipt.
 Signal verifies the receipt with the account service JWKS, the ticket host ID and the month; a
-receipt that is not valid counts as 0 paid credits. When the count is more than 5,000 + 50 × paid
+receipt that is not valid counts as 0 paid credits. When the count is more than 50,000 + 50 × paid
 credits, Signal answers 429 `monthly_limit`, and the host shows
 `error.backend.googleAppsMonthlyLimit`. This stops a changed usage file or transfer file, but not a
 changed host that sends a false count. A Signal that does not know `apps` refuses it as
@@ -628,9 +667,13 @@ The item type does not count as unread and search skips it. The desktop and the 
 the newest one as a card (`GoogleAppsStopChatCard.tsx`) until the user sends a message, the month
 ends, or the user closes it (a per-viewer list in `localStorage`). An owner or admin gets Buy for
 `credits` and Raise limit (Server Settings > Google apps) for `limit`; a member gets the text only.
+For `credits`, the card also says how many calls a search counts and when new free calls start. It
+shows the number of free calls that the host sends (`freeCalls`); without it, as for a member, the
+text has no number, because an older host can give fewer free calls.
 When the balance or the usage store shows that the stop no longer applies, the card says thank you
-and Try again sends a message to the agent. The mobile app hides the system message; the agent's
-reply carries the refusal there.
+and Try again sends a message to the agent. When the usage that the card read after the stop has free
+or paid calls left, a `credits` card becomes the small marker instead. The mobile app hides the system
+message; the agent's reply carries the refusal there.
 
 Two OpenBot tools use the Gmail REST API (`gmail.googleapis.com`) with the token of the Gmail MCP
 sign-in, on the host, so they also work on a joined server: `send_gmail_draft`
@@ -734,6 +777,14 @@ and work or school Microsoft 365 accounts without requiring a Copilot license:
   `openbot.send_outlook_draft` (`src/backend/outlook-drafts.ts`), which displays the Send
   confirmation card and sends the draft through Microsoft Graph only after owner or admin approval
   and only when the draft's `changeKey` has not changed.
+- `get_message` and `get_conversation` return an HTML email as text, with each `http`, `https` and
+  `mailto` link address in parentheses after its link text. A link with only a picture says `link with
+  no text`, and links in HTML comments are not shown. The words have their own limit of 24,000
+  characters for each email. The addresses share a separate limit of 24,000 characters for each call,
+  so long tracking links cannot cut the words. The newest email and the last links of each email get
+  their addresses first, because the unsubscribe link is usually at the end. The text says how many
+  addresses are left out. Microsoft Safe Links stay as they are, so Microsoft still checks the link when
+  it is opened.
 - `list_folders` reads the mail folders at every level, because `/me/mailFolders` returns only the
   top level. It returns at most 100 folders at a time with their paths; `skip` and `parentFolder`
   reach the others. It sends at most 3 requests at the same time, because Microsoft allows 4 for each
@@ -767,8 +818,8 @@ To add a connector:
    (`openbot://...`) reaches only the computer that opened the page. Add its kind to
    [`deep-link-router.ts`](../../src/main/deep-link-router.ts), and keep a grant out of the renderer.
 4. Add the id to `CONNECTOR_IDS` and its entry to `CONNECTORS` in
-   [`connectors.ts`](../../packages/ui/src/features/connectors/connectors.ts). `server` is the capability that
-   lets a joined server run it, or `null` when only the user's own computer can, as for a vault app.
+   [`connectors.ts`](../../packages/ui/src/features/connectors/connectors.ts). Its value is the
+   `TeamCurrentCapability` that a joined server needs to run it.
    [`connector-access.ts`](../../src/renderer/src/features/connectors/connector-access.ts) reads it;
    no surface has its own gate.
 5. Add its name, tagline, Marketplace category and mark to `CONNECTOR_LISTINGS` in
@@ -787,7 +838,7 @@ To add a connector:
 [`connectors-context.tsx`](../../src/renderer/src/features/connectors/connectors-context.tsx) makes
 two registries on the desktop: one for the server on screen (Marketplace and chat cards) and one
 for the server whose settings are open. The browser client makes one in `WebWorkspace.tsx`. A
-registry gives each connector its access: `available` with its controller, `local-only`,
+registry gives each connector its access: `available` with its controller,
 `hidden`, `unsupported` (such as GitHub with no GitHub App), or `loading` before the first read.
 
 On a joined server, the optional capability `connectors-v1`
@@ -829,6 +880,13 @@ client uses the same WhatsApp page through `hostWhatsAppPort`
 ([`whatsapp-connector.ts`](../../src/renderer/src/features/connectors/whatsapp-connector.ts)). No route
 carries a stored key; the QR code text holds the one-use secret of its link.
 
+The optional protocol 10 capability `whatsapp-unlink-v1`
+([`whatsapp-unlink-v1.ts`](../../packages/contracts/src/team-protocol/whatsapp-unlink-v1.ts), host route
+[`route-whatsapp-unlink.ts`](../../src/main/team-api/route-whatsapp-unlink.ts)) disconnects a number and
+keeps the WhatsApp Orchestrator. The released `disconnect` route still deletes the orchestrator of the
+last number, because an older client tells its user so. A client reads the capability into
+`keepsOrchestrator` of its overview, shows the matching text, and sends the route that matches the text.
+
 The optional capability `whatsapp-agent-connector-v1`
 ([`whatsapp-agent-connector-v1.ts`](../../packages/contracts/src/team-protocol/whatsapp-agent-connector-v1.ts),
 host route [`route-whatsapp-agent-connector.ts`](../../src/main/team-api/route-whatsapp-agent-connector.ts))
@@ -839,7 +897,8 @@ back. The client gates the default WhatsApp page on this capability (`hostWhatsA
 host that does not have it, the page shows only the linked-device (legacy) flow.
 
 The host uses its current language for status messages, approval buttons and WhatsApp reply
-instructions. It keeps agent answers and the commands `stop`, `1` and `2` unchanged. The optional
+instructions. A linked WhatsApp number with a notice language uses that language for them. The host
+keeps agent answers and the commands `stop`, `1` and `2` unchanged. The optional
 capability `messaging-status-v1` lets an admin read and set up to seven messages for one connection at
 `POST /v1/admin/connectors/status-messages`. The request identifies the platform and workspace.
 Omit `texts` to read the settings. Send only the fields that changed. An empty field restores its default. The host stores the
@@ -884,8 +943,15 @@ older hosts. Each change updates only the fields that the client sends. The host
 the number's credentials when it links again.
 
 By default, the host uses its current language for failure notices. Groups get a short notice.
-The agent's main chat keeps the safe reason. The notice language applies to failures and full
-queues on that number. The `failed` and `busy` fields of `messaging-status-v1` replace the
+The agent's main chat keeps the safe reason. The notice language applies to all automatic
+messages of that number: the code for a new person, the approval, welcome and status messages, the
+approval and stop instructions, failures and full queues. The first welcome message of a new number
+uses the host language, because the owner can select a language only after the link. The capability
+`whatsapp-notice-language-v1` has no route. It tells a client that the language applies to all these
+messages. On a host without it, the language applies only to failures and full queues, and the client
+does not show the description of the wider scope. The defaults in the reply of `messaging-status-v1`
+stay in the host language, and the client shows them in the notice language of the number.
+The `failed` and `busy` fields of `messaging-status-v1` replace the
 respective notices in all chats that get them. Clear a field to restore its default.
 With private group notices on, OpenBot clears its 👀 reaction and sends no ❌ or
 failure text to the group. It sends the notice, group name and time to the linked number's own
@@ -919,8 +985,25 @@ clears `every_message`, and setting a group to every message sets its mode to `r
 such a group starts the orchestrator, also without a mention or a reply to an OpenBot post
 (`answersEveryMessage` in `whatsapp-senders.ts`, `whatsapp-events.ts`). A message that quotes an
 OpenBot post continues that thread; all other messages of the group share one conversation, as a
-direct chat does. The owner's own messages in the group still get the `save` decision, because on a
-personal number OpenBot posts as the owner. Each turn prompt in such a group tells the agent to answer
+direct chat does.
+
+A message that the linked number itself sends in an allowed group follows the mode of the group, as a
+message of a member does (#7941). In a “Mentions only” group it starts work only when it mentions the
+number, replies to an OpenBot post, or replies to a request of the linked number, such as “stop”. A
+reply to another member's request is only saved, because there the owner answers that person. OpenBot's
+own posts are dropped by message ID (`isOwnPost`) before the sender decision.
+
+When a second OpenBot uses the same number, its posts look like messages of the owner. So the last 6
+characters of the message ID of each group post are a check value of the group and the rest of the ID
+(`groupPostId`). Each OpenBot only saves a post of the linked number with such an ID, or with a known
+status text (`isOtherOpenBotPost`). Thus two OpenBots do not answer each other. An OpenBot version
+without the check value never starts work for a group message of the linked number.
+`WhatsAppOwnMessageLimit` also limits the linked number's requests in each group as it does in “Message
+yourself”, for other programs that post with the number. A group gets no pause notice, and the messages
+stay in the history. The agent treats the owner in a group as any other
+member: `fromOwner` stays false, so the limits for private data and approvals do not change.
+
+In an “Every message” group, each turn prompt tells the agent to answer
 `NO_REPLY` when the message is not for it (`messaging-prompt.ts`), and OpenBot shows no status
 reactions there, so the group does not see 👀 on each message. The optional capability
 `whatsapp-every-message-v1`
@@ -1123,8 +1206,8 @@ The extension (`apps/browser-extension`) sends a post from X to the user's X age
 (`X_AGENT_LISTING_ID` in `packages/contracts/src/browser-extension-x.ts`, a Marketplace Agent in
 `marketplace/production-catalog`). On desktop and web, the user adds this agent with the X app of
 the Marketplace (`MarketplaceXAppPage` in `packages/ui/src/features/marketplace`), not from the Agents
-tab. Its setup has two steps, as a chat app has: get the extension (`X_EXTENSION_URL`), then add the
-agent through the usual Marketplace install. `X_EXTENSION_URL` is the Chrome Web Store page of the
+tab. Its setup has two steps, as a chat app has: get the extension (`CHROME_EXTENSION_URL`), then add the
+agent through the usual Marketplace install. `CHROME_EXTENSION_URL` is the Chrome Web Store page of the
 extension (ID `eggdpikcggoicfcfdpdihfkinajchpfj`, also in `BROWSER_EXTENSION_IDS` of
 `apps/auth-api/wrangler.jsonc`). The X app shows on this computer, and on a joined server only for an
 admin that can install agents (`agent-install-v1`), as Discord and the other chat apps do.
@@ -1217,14 +1300,39 @@ The extension is a remote client, so no new data channel is necessary:
   `chrome:<member key>:<Chrome key>:<tab id>`; the member key is a short hash of the member id, and the
   Chrome key a short hash of the session that shares the tab, so a command reaches only the Chrome that
   listed the tab (else `not-found`). Only a turn with a message from a session that shares Chrome tabs
-  reaches a Chrome: the Team API request context sets `fromChrome` from the hub, the routes pass it to
+  reaches the tabs that the person opened: the Team API request context sets `fromChrome` from the hub, the routes pass it to
   `sendMessage` and `startTask`, and the agent service keeps those delivery ids in memory (the newest
   200; a message that waits through a host restart counts as an app message). Such a turn gets a note
   in its prompt to work in that Chrome, and `list_tabs` adds the shared tabs of each Chrome of the one
   person who requested it (`#turnRequesters`). `open` with `browser: "chrome"` opens a tab in that
-  person's newest shared Chrome. A message from the OpenBot app or the web app, a routine run, or a
-  message from another agent reaches no Chrome, and the agent instructions do not mention Chrome.
-  In a channel, the route passes `fromChrome` with the command, and only the first agent that gets the
+  person's newest shared Chrome.
+- **Turns from the app.** A message that the person sends in a direct chat or thread from the desktop
+  app, the web app or the phone can open pages in that person's Chrome while the extension shares tabs
+  with this host (#17281). `#chromeTurnOf` in `openbot-tool-router.ts` decides it: the turn has a
+  message of exactly one person in a person chat, and its answer goes only to that person. A turn of more than one
+  person, a routine run, a message from another agent, a channel message from the app, a chat-app message
+  and a script message with no member reach no Chrome. When a person's message and another agent's message are in
+  the same turn, the person's message decides, in each order, as in a side panel turn: a teammate's message that
+  joins the turn does not end the work in Chrome. But page text must go only to that person. So
+  `answersOnlyPerson` follows where the answer of each message goes: a teammate's request, a request that a thread
+  report still holds, and the request that a teammate's result answers, back through the agents that asked. When it ends
+  at a routine, another person or a chat app, or loses the trace, Chrome is refused in that turn, and the agent asks the
+  person to send the request again later. A note, a reminder, or a report of the agent's own thread that holds no request
+  sends no answer back, so it does not count when it is in the turn itself. Farther back, each step must lead to the
+  person: a thread that an agent started for somebody else refuses Chrome. The
+  prompt note goes only on a person's message. Such a turn uses only the tabs that the agent
+  opened there. `OpenedChromeTabs` keeps their ids in memory with the agent (the 200 that were used last on this host, also from
+  side panel turns), until the tab closes or the host restarts, and the host checks each command against
+  it. `list_tabs` says that the Chrome is connected and lists only those tabs: the titles and addresses of the
+  person's other tabs do not go to the agent. For a tab that the person opened, the agent asks the
+  person to send the request from the side panel. The prompt of each such message gets a note
+  (`APP_CHROME_NOTE`) while the extension shares tabs: Chrome is connected, and the agent uses it only when the
+  person asks for it. The OpenBot browser stays the default. Without the note, a Codex agent repeated its last
+  `open` with `browser: "chrome"` for unrelated sites, because only `list_tabs` gave the rule. The note and the
+  tools use the same check (`#chromeTurnOf`). The approvals in the extension are the same
+  for each kind of turn. There is no protocol change, so a released extension works with it. A person
+  with no connected extension gets the text of #16239, which does not name an extension.
+- **Channels and commands.** In a channel, the route passes `fromChrome` with the command, and only the first agent that gets the
   person's message gets the tabs; work that this agent gives to another agent does not. A channel turn
   that another person corrected, or a task that has a message from another person, counts as a turn of
   two people, so it reaches no Chrome.
@@ -1346,7 +1454,11 @@ window.
   Chrome does not give the window of a side panel, so each side panel sends its window ID over its
   `openbot-panel` port; a panel without one, or a panel page in a tab, counts as not in view.
   While a card waits, the OpenBot toolbar icon shows the badge "!". The card waits 100 s, then the
-  command fails with `timeout`. A command also has a deadline 10 s before the host gives up on it
+  command fails with `timeout`. The host replaces the released text of that timeout
+  (`APPROVAL_UNANSWERED` in `client-browser-tools.ts`) with the steps to open the side panel, so the
+  extension must keep that text. A side panel that opens closes the offscreen page. When a command of
+  that page still runs, the worker keeps its answer for 120 s, and the side panel, which uses the same
+  remote session, sends it. Only a page with the same server and account gets the answer. A command also has a deadline 10 s before the host gives up on it
   (120 s from its arrival): after the deadline it does not act, so the agent is never told "timeout"
   for an action that then runs. These ask every time, also on an allowed site, and have no "Always":
   typing into a password field, typing or choosing an option in a field with `autocomplete="cc-*"`, or a field inside a frame or a closed shadow root, which the extension cannot see into (card and login fields are often there); fields in an open shadow root are checked as usual; a download; and a click, key,
@@ -1442,10 +1554,24 @@ data channel is necessary. The model is the same as for the member's Chrome (abo
   text with the names. `list_machines` answers on the host and sends nothing to a computer.
   `rename_machine` sends the `rename` command, which needs the same approval as the other actions. A
   rename to the current name answers on the host, and a name that another shared computer has fails
-  there. A turn of many people, a routine run or a message from another agent reaches no
+  there. A Codex helper agent that still works after the reply of its parent ended uses the computer of the
+  person who sent the messages of that parent turn. When no person is known (a turn with no message, a
+  reminder or a chat app message), the text asks for a new message and does not blame sharing. A message
+  from a local script has its own text: the mailbox keeps `fromScript` on the message, so the text stays
+  correct after a restart. When no computer is available, the text says which computers of that member the server lost and how long ago, or
+  that it has seen none since it started. The hub keeps this in memory for the newest 200 computers. It
+  does not say that sharing is off, because a desktop sends the same message when sharing goes off and when
+  OpenBot closes. A turn of many people, a routine run or a message from another agent reaches no
   computer. A channel turn reaches no computer either, because all members read the channel: the
   tool tells the agent to ask the person to send the request in its direct chat, as `request_location`
   and `read_health` do. A failure text that the computer sends is redacted before the model sees it.
+- **Wait line.** The question opens only on the shared computer. When an action on a computer in "Ask each
+  time" mode has no answer after 3 s, the host sends a `turn-progress` event, so the activity line of the
+  chat says which computer to look at. The host sends it again when another tool of the turn ends while
+  the action still waits. The host cannot know if a question is open ("Always allow this agent" is kept on
+  the desktop), so the line says "if". There is no line for `computer_tools`, in "Full access" mode, or
+  for a turn that ended. In the "classic" response style, the newest comment of the agent shows in place
+  of the line. The timeout text names the computer and its screen.
 - **Approval.** In "Ask each time" mode, the desktop shows one question at a time (Deny / Allow /
   "Always allow this agent") in its own window (`src/main/client-computer-approval-window.ts`) with the agent, the server and
   the full command, target or written text. The text wraps and the window grows to show it, up to 85% of the

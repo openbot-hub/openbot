@@ -26,9 +26,11 @@ export const messages = {
     "Entre na sua conta do {name}. O OpenBot recebe as ferramentas que essa conta alcança, e nenhuma senha.",
   "mcp.signIn.waiting": "Esperando o navegador…",
   "mcp.signIn.continue": "Continuar para o {name}",
+  "mcp.signIn.connectAgain": "Conectar de novo",
   "mcp.signIn.pageDescription": "Esta página está aberta no navegador de {host}. Entre aqui.",
   "mcp.signIn.copyHint": "Se a página não carregar, copie o link e abra-o em outro navegador.",
   "mcp.signIn.copyLink": "Copiar link",
+  "mcp.signIn.otherDevice": "Entrou em outro dispositivo?",
   "mcp.signIn.pasteHint":
     "Se você entrar em outro dispositivo, copie o endereço que o navegador dele mostra no final e cole-o aqui.",
   "mcp.test.connected": {
@@ -113,13 +115,16 @@ export const messages = {
   "mcp.panel.useAddress": "Usar este endereço",
   "mcp.panel.signInTo": "Entrar em {name}",
   "mcp.panel.noSignInNeeded": "{name} não precisa de login. Já funciona.",
+  "mcp.panel.signInAppNeeded":
+    "O servidor de login não consegue registrar o OpenBot como aplicativo. Para entrar, adicione um app de login na seção App de login.",
+  "mcp.panel.signInAppNeededTools": {
+    one: "O servidor responde e tem {count} ferramenta. O servidor de login dele não consegue registrar o OpenBot como aplicativo. Para entrar, adicione um app de login na seção App de login.",
+    other:
+      "O servidor responde e tem {count} ferramentas. O servidor de login dele não consegue registrar o OpenBot como aplicativo. Para entrar, adicione um app de login na seção App de login.",
+  },
   "mcp.panel.signInWaiting": {
     one: "Conclua o login no navegador. O OpenBot para de esperar após {count} minuto.",
     other: "Conclua o login no navegador. O OpenBot para de esperar após {count} minutos.",
-  },
-  "mcp.panel.signInWaitingOn": {
-    one: "Abrindo a página de login em {host}. O OpenBot para de esperar após {count} minuto.",
-    other: "Abrindo a página de login em {host}. O OpenBot para de esperar após {count} minutos.",
   },
   "mcp.panel.addSignInApp": "Adicionar app de login",
   "mcp.panel.appTitle": "App de login",

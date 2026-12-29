@@ -23,9 +23,11 @@ export const messages = {
   "mcp.signIn.description": "登录你的 {name} 账号。OpenBot 会获得该账号可使用的工具，但不会获得密码。",
   "mcp.signIn.waiting": "等待浏览器响应…",
   "mcp.signIn.continue": "继续前往 {name}",
+  "mcp.signIn.connectAgain": "重新连接",
   "mcp.signIn.pageDescription": "该页面已在 {host} 的浏览器中打开，请在这里登录。",
   "mcp.signIn.copyHint": "如果页面无法加载，请复制链接并在其他浏览器中打开。",
   "mcp.signIn.copyLink": "复制链接",
+  "mcp.signIn.otherDevice": "已在其他设备上登录？",
   "mcp.signIn.pasteHint": "如果你在其他设备上登录，请在完成后复制该设备浏览器显示的地址并粘贴到这里。",
   "mcp.test.connected": {
     other: "已接入 · 共 {count} 个工具",
@@ -102,11 +104,13 @@ export const messages = {
   "mcp.panel.useAddress": "使用此地址",
   "mcp.panel.signInTo": "登录到 {name}",
   "mcp.panel.noSignInNeeded": "{name} 无需登录，可以直接使用。",
+  "mcp.panel.signInAppNeeded": "登录服务器无法将 OpenBot 注册为应用。要登录，请在“登录用应用”部分添加登录应用。",
+  "mcp.panel.signInAppNeededTools": {
+    other:
+      "服务器有响应，共有 {count} 个工具。登录服务器无法将 OpenBot 注册为应用。要登录，请在“登录用应用”部分添加登录应用。",
+  },
   "mcp.panel.signInWaiting": {
     other: "请在浏览器中完成登录。{count} 分钟后 OpenBot 将停止等待。",
-  },
-  "mcp.panel.signInWaitingOn": {
-    other: "正在{host}上打开登录页面。{count} 分钟后 OpenBot 将停止等待。",
   },
   "mcp.panel.addSignInApp": "添加登录应用",
   "mcp.panel.appTitle": "登录用应用",

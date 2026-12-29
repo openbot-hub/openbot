@@ -80,6 +80,7 @@ export interface VaultTypedLogin {
   origin: string;
   username: string;
   password: string;
+  keepOtherPassword?: true;
 }
 
 export interface VaultAgent {
@@ -109,6 +110,11 @@ export function vaultClosedText(status: VaultStatus | undefined) {
   return "No Vault is available on this computer. Ask the user.";
 }
 
+export interface VaultEnteredAgentKey {
+  agentId: string;
+  name: string;
+}
+
 export interface VaultItems {
   ready(): boolean;
   status(): VaultStatus;
@@ -122,6 +128,7 @@ export interface VaultItems {
     cards: VaultCardForAgent[];
     contacts: VaultContactForAgent[];
   };
+  hiddenFromAgent(agentId: string): number;
   cardSecret(cardId: string, agentId: string): VaultCardSecret | null;
   chargeCard(charge: VaultCardCharge): Effect.Effect<boolean, PasswordVaultError>;
   holdCardPayment(payment: VaultCardPayment): () => void;
@@ -134,7 +141,7 @@ export interface VaultItems {
   saveLogin(
     login: VaultTypedLogin,
     agent: VaultAgent,
-  ): Effect.Effect<VaultAgentResult & { created: boolean; changed: boolean }, PasswordVaultError>;
+  ): Effect.Effect<VaultAgentResult & { created: boolean; changed: boolean; keptOther?: true }, PasswordVaultError>;
   saveApiKey(
     apiKey: VaultAgentApiKey,
     agent: VaultAgent,

@@ -4,20 +4,24 @@ import {
   agentProviderName,
   showsAccountUsage,
 } from "@openbot/contracts/ipc";
-import { CLAUDE_API_KEY_ACCOUNT_ID } from "@openbot/contracts/team-protocol/claude-api-key-v1";
 import {
+  type JoinedLoginRow,
+  joinSharedLoginRows,
   type PlanLimitListedWindow,
   type PlanLimitRow,
   type PlanLimits,
-  type PlanLimitUnavailable,
   type PlanLimitWindow,
   planLimitRows,
   planLimitWindowKind,
+  sharedLoginAccountId,
+  USAGE_READ_FAILED_CAUSE_TEXT,
+  type UsageReadingAge,
 } from "@openbot/team-client/plan-limits";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { useMobileSession, useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { savedPlanLimits, savePlanLimits } from "@/features/servers/model/plan-limits-file";
+import { providerAccountName } from "@/features/servers/model/provider-account-name";
 import { isProviderKeyAccount } from "@/features/servers/model/provider-admin";
 import {
   useMobileWorkspaceActions,
@@ -52,7 +56,10 @@ export function usePlanLimits(serverId: string, { poll = true }: { poll?: boolea
   useEffect(() => {
     if (account && reading) savePlanLimits(account, serverId, reading);
   }, [account, serverId, reading]);
-  const rows = useMemo(() => planLimitRows(limits.data?.usage), [limits.data]);
+  const rows = useMemo(
+    () => planLimitAccountRows(limits.data?.usage, limits.data?.accounts ?? null, { kind: "live", nowMs: Date.now() }),
+    [limits.data],
+  );
   const notReported = useMemo(
     () => (accounts ? planLimitsNotReported(limits.data?.accounts ?? null, rows) : []),
     [accounts, limits.data, rows],
@@ -67,6 +74,20 @@ export function usePlanLimits(serverId: string, { poll = true }: { poll?: boolea
   };
 }
 
+function accountsOf(accounts: PlanLimits["accounts"], provider: AgentProviderId) {
+  return accounts?.find((entry) => entry.provider === provider)?.accounts ?? [];
+}
+
+export function planLimitAccountRows(
+  usage: PlanLimits["usage"] | undefined,
+  accounts: PlanLimits["accounts"],
+  age: UsageReadingAge,
+): JoinedLoginRow<PlanLimitRow>[] {
+  return joinSharedLoginRows(planLimitRows(usage), age, (provider) =>
+    sharedLoginAccountId(accountsOf(accounts, provider)),
+  );
+}
+
 function planLimitsNotReported(accounts: PlanLimits["accounts"], rows: readonly PlanLimitRow[]): AgentProviderId[] {
   return (accounts ?? []).flatMap(({ provider, accounts: list }) =>
     !showsAccountUsage(provider) &&
@@ -79,30 +100,42 @@ function planLimitsNotReported(accounts: PlanLimits["accounts"], rows: readonly 
 
 export function planLimitName(row: PlanLimitRow, accounts: PlanLimits["accounts"], t: Translate): string {
   const provider = agentProviderName(row.provider);
-  const list = accounts?.find((entry) => entry.provider === row.provider)?.accounts ?? [];
+  const list = accountsOf(accounts, row.provider);
   if (list.length < 2) return provider;
   const index = row.accountId === null ? 0 : list.findIndex((account) => account.id === row.accountId);
   const account = list[index];
-  if (!account) return provider;
-  const name =
-    account.label ||
-    account.email ||
-    (account.usesApiKey || account.id === CLAUDE_API_KEY_ACCOUNT_ID
-      ? t("mobile.agent.runtime.accountApiKey")
-      : t("mobile.agent.runtime.accountNumbered", { number: index + 1 }));
-  return `${provider} · ${name}`;
+  return account ? `${provider} · ${providerAccountName(t, account, index, list)}` : provider;
+}
+
+export function planLimitSameAccountText(
+  row: JoinedLoginRow<PlanLimitRow>,
+  accounts: PlanLimits["accounts"],
+  t: Translate,
+): string | null {
+  const list = accountsOf(accounts, row.provider);
+  const joined = row.joinedAccountId;
+  const index =
+    joined !== undefined
+      ? list.findIndex((account) => account.id === joined)
+      : row.accountId !== null && sharedLoginAccountId(list) === row.accountId
+        ? 0
+        : -1;
+  const other = list[index];
+  return other ? t("mobile.server.planLimits.sameAccount", { name: providerAccountName(t, other, index, list) }) : null;
 }
 
 function sortRemainingPercent(row: PlanLimitRow): number {
   return row.unavailable ? 101 : row.remainingPercent;
 }
 
-export function lowestPlanLimitsFirst(rows: readonly PlanLimitRow[]): PlanLimitRow[] {
+export function lowestPlanLimitsFirst<Row extends PlanLimitRow>(rows: readonly Row[]): Row[] {
   return [...rows].sort((left, right) => sortRemainingPercent(left) - sortRemainingPercent(right));
 }
 
-export function planLimitUnavailableText(unavailable: PlanLimitUnavailable, t: Translate): string {
-  return unavailable === "readFailed"
+export function planLimitUnavailableText(row: PlanLimitRow, t: Translate): string {
+  if (row.readFailedCause)
+    return t(USAGE_READ_FAILED_CAUSE_TEXT[row.readFailedCause], { provider: agentProviderName(row.provider) });
+  return row.unavailable === "readFailed"
     ? t("mobile.server.planLimits.readFailed")
     : t("mobile.server.planLimits.notReported");
 }

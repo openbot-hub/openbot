@@ -127,6 +127,9 @@ export const messages = {
   "provider.picker.customCounts": "{endpoints} · {agents}",
   "provider.picker.agentModel": "エージェントのモデル",
   "provider.picker.model": "モデル",
+  "provider.picker.threadModel": "スレッドのモデル",
+  "provider.picker.threadOnly": "このスレッドのみ",
+  "provider.picker.sameAsAgent": "エージェントと同じ",
   "provider.picker.title": "エージェントのモデルを選択",
   "provider.picker.providers": "モデルプロバイダー",
   "provider.picker.downloading": "ダウンロード中 {percent}",
@@ -274,7 +277,6 @@ export const messages = {
   "provider.account.moreActions": "{name} のその他の操作",
   "provider.account.renameLabel": "{name} の名前",
   "provider.account.signInAgain": "もう一度サインイン",
-  "provider.account.cancelSignIn": "サインインをキャンセル",
   "provider.account.finishSignIn": "ブラウザーでサインインを完了してください。",
   "provider.account.remove": "アカウントを削除",
   "provider.account.disconnect": "切断",
@@ -407,7 +409,7 @@ export const messages = {
   "provider.settings.deleteOn":
     "{name} をオフにして、OpenBot がダウンロードした CLI を削除します。アカウント、サインイン、エージェントは残ります。",
   "provider.settings.deleteOff":
-    "OpenBot が {name} 用にダウンロードした CLI（{size}）を削除します。アカウント、サインイン、エージェントは残ります。",
+    "OpenBot がダウンロードした CLI（{size}）を削除します。アカウント、サインイン、エージェントは残ります。",
   "provider.settings.removeDownloadFailed": "ダウンロードを削除できませんでした。",
   "provider.settings.disconnectLocalOnly":
     "OpenBot はこのコンピュータで {provider} からサインアウトします。ターミナルの {provider} CLI はサインインしたままです。",
