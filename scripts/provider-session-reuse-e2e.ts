@@ -633,18 +633,47 @@ try {
     await restart();
     assert.deepEqual(
       blocks(await send("restart-changed")),
-      { context: true, file: false },
-      "A restart must send the changed profile again. Codex reads AGENTS.md itself.",
+      { context: true, file: true },
+      "A restart must send the changed profile and file again.",
     );
     await runCauseEffect(current.agents.updateAgent({ agentId: agent.id, title: "", description: agent.description }));
     const reverted = await send("profile-reverted");
     assert.ok(reverted.context && !reverted.text.includes("Release lead"), "The first profile was not sent again.");
+    const endsFile = (turn: { file: boolean; text: string }) =>
+      turn.file && turn.text.includes("Its earlier text no longer applies.");
     await rm(instructionsPath);
-    const removed = await send("instructions-removed");
-    assert.ok(removed.file && removed.text.includes("Its earlier text no longer applies."));
+    await restart();
+    assert.ok(endsFile(await send("instructions-removed")), "A file removed before a restart still applies.");
 
     details.sessions = Object.fromEntries(turns.map((turn) => [turn.step, [turn.threadId]]));
     assert.equal(new Set(turns.map((turn) => turn.threadId)).size, 1, "A profile change started a new session.");
+  });
+
+  await runCase("codex-removed-start-file-ends", "codex", async (profile, details) => {
+    const agent = await createAgent(profile.agents, "Codex start file", "codex");
+    const claudeFile = join(agent.workspacePath, "CLAUDE.md");
+    const lastTurn = () => {
+      const turn = readJsonLines<{ method: string; threadId: string; text: string }>(codexLog).findLast(
+        (entry) => entry.method === "turn/start",
+      );
+      assert.ok(turn, "Codex got no turn.");
+      return turn;
+    };
+    await writeFile(claudeFile, "- Use metric units.\n");
+    await runCauseEffect(profile.agents.refreshAllAgentRuntimes("now"));
+    await sendTurn(profile, agent.id, "file-in-start-instructions");
+    const started = lastTurn();
+    assert.ok(!started.text.includes("<openbot_agent_instructions>"), "The start instructions already have the file.");
+    await rm(claudeFile);
+    const agents = await profile.restart();
+    await sendTurn({ ...profile, agents }, agent.id, "file-removed");
+    const ended = lastTurn();
+    details.sessions = { start: [started.threadId], removed: [ended.threadId] };
+    assert.equal(ended.threadId, started.threadId, "The removed file started a new session.");
+    assert.ok(
+      ended.text.includes("Its earlier text no longer applies."),
+      "A CLAUDE.md of the start instructions still applies after its removal.",
+    );
   });
 
   await runCase("codex-model-provider-change-starts-session", "codex", async (profile, details) => {
@@ -1093,7 +1122,7 @@ try {
   const stopService = (profile: Profile) => runCauseEffect(profile.agents.stop());
   await runGroupCase("codex-stop-ends-process-group", "codex", stopService);
 
-  report.passed = report.cases.length === 15 && report.cases.every((entry) => entry.passed);
+  report.passed = report.cases.length === 16 && report.cases.every((entry) => entry.passed);
 } finally {
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

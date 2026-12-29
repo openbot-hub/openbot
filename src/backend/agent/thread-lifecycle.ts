@@ -184,6 +184,7 @@ const SESSION_NAME_PREFIX = "OpenBot · ";
 
 const AS_STARTED = "start";
 const CHANGED_SINCE_START = "changed";
+const SESSION_TEXTS = 2;
 
 interface InstructionsFileInPrompt {
   fileName: PromptInstructionsFile["fileName"];
@@ -1540,7 +1541,7 @@ export class ThreadLifecycle {
             externalThreadId,
             this.toolFingerprint(agent, mcpServers, own, approvals, toolRuntimes, environment, proxy),
             approvals,
-            sessionContextState(params),
+            sessionTextStates(params),
           );
         } else if (instructionsFixedAtStart(client)) {
           yield* this.#writeToolManifest(externalThreadId, instructionsFingerprint(instructionsFile), []);
@@ -1886,9 +1887,9 @@ export class ThreadLifecycle {
     sessionId: string,
     fingerprint: string,
     approvals: CodexToolApprovals,
-    sessionContext = "",
+    sessionTexts: readonly string[] = [],
   ) {
-    const lines = [fingerprint, JSON.stringify(approvals), ...(sessionContext ? [sessionContext] : [])];
+    const lines = [fingerprint, JSON.stringify(approvals), ...sessionTexts];
     yield* threadIo(() => mkdir(this.toolManifestDirectory(), { recursive: true, mode: 0o700 }));
     yield* threadIo(() => writeFile(this.toolManifestPath(sessionId), lines.join("\n"), { mode: 0o600 }));
   });
@@ -2133,7 +2134,7 @@ export class ThreadLifecycle {
     const section = this.#sectionTeammates(agent.id);
     const approvals = this.#toolApprovals(configs, own);
     const instructionsFile = yield* this.#instructionsFile(agent, client);
-    const [storedFingerprint, storedApprovals, storedContext = ""] = stored.success.split("\n");
+    const [storedFingerprint, storedApprovals, ...storedTexts] = stored.success.split("\n");
     const fingerprintWith = (
       sessionApprovals: CodexToolApprovals,
       profileInFingerprint?: Parameters<ThreadLifecycle["toolFingerprint"]>[7],
@@ -2153,12 +2154,16 @@ export class ThreadLifecycle {
         (olderSection) =>
           storedFingerprint === fingerprintWith(sessionApprovals, { instructionsFile, section: olderSection }),
       );
-    const contextFromOlderFormat = () =>
-      storedContext === sharedInstructionsFingerprint(this.#sharedInstructions()) ? AS_STARTED : CHANGED_SINCE_START;
+    const textsFromOlderFormat = () => [
+      (storedTexts[0] ?? "") === sharedInstructionsFingerprint(this.#sharedInstructions())
+        ? AS_STARTED
+        : CHANGED_SINCE_START,
+      AS_STARTED,
+    ];
     const fingerprint = yield* threadStep(() => fingerprintWith(approvals));
     if (storedFingerprint === fingerprint) return true;
     if (yield* threadStep(() => matchesOlderFormat(approvals))) {
-      yield* this.#writeToolManifest(sessionId, fingerprint, approvals, contextFromOlderFormat());
+      yield* this.#writeToolManifest(sessionId, fingerprint, approvals, textsFromOlderFormat());
       return true;
     }
     if (storedApprovals === undefined) return false;
@@ -2172,7 +2177,7 @@ export class ThreadLifecycle {
       sessionId,
       fingerprint,
       approvals,
-      currentFormat ? storedContext : contextFromOlderFormat(),
+      currentFormat ? storedTexts : textsFromOlderFormat(),
     );
     return true;
   });
@@ -2186,18 +2191,19 @@ export class ThreadLifecycle {
     if (!this.#agentContextUpdates(client)) return {};
     const stored = yield* Effect.result(threadIo(() => readFile(this.toolManifestPath(sessionId), "utf8")));
     if (Result.isFailure(stored) && !missingSessionFile(stored.failure.cause)) return yield* stored.failure;
-    const [fingerprint = "", approvals = "", state = ""] = Result.isSuccess(stored) ? stored.success.split("\n") : [];
-    const current = sessionContextState(params);
-    const asStarted = state === AS_STARTED || state === current;
-    const next = asStarted ? current : CHANGED_SINCE_START;
-    const olderFormat = !state.startsWith(AS_STARTED) && state !== CHANGED_SINCE_START;
-    if (!olderFormat && state !== next)
+    const [fingerprint = "", approvals = "", ...states] = Result.isSuccess(stored) ? stored.success.split("\n") : [];
+    const known = states.length === SESSION_TEXTS;
+    const next = sessionTextStates(params).map((current, index) =>
+      states[index] === AS_STARTED || states[index] === current ? current : CHANGED_SINCE_START,
+    );
+    if (known && next.some((state, index) => state !== states[index]))
       yield* threadIo(() =>
-        writeFile(this.toolManifestPath(sessionId), [fingerprint, approvals, next].join("\n"), { mode: 0o600 }),
+        writeFile(this.toolManifestPath(sessionId), [fingerprint, approvals, ...next].join("\n"), { mode: 0o600 }),
       );
+    const [context, file] = next;
     return {
-      agentContextInSession: asStarted,
-      instructionsFileInSession: asStarted || codexReadsFile(params.instructionsFile),
+      agentContextInSession: known && context !== CHANGED_SINCE_START,
+      instructionsFileInSession: known && file !== CHANGED_SINCE_START,
     };
   });
 
@@ -3050,16 +3056,10 @@ function instructionsFileEntries({ fileName, found }: InstructionsFileInPrompt):
   ];
 }
 
-function codexReadsFile(file: unknown): boolean {
-  return !isDynamicRecord(file) || file.readByCli === true;
-}
-
-function sessionContextState({ agentContext, instructionsFile }: DynamicRecord): string {
-  const file = isDynamicRecord(instructionsFile) && !codexReadsFile(instructionsFile) ? instructionsFile.text : null;
-  const hash = createHash("sha256")
-    .update(JSON.stringify([agentContext, file]))
-    .digest("hex");
-  return `${AS_STARTED}:${hash}`;
+function sessionTextStates({ agentContext, instructionsFile }: DynamicRecord): string[] {
+  return [agentContext, instructionsFile].map(
+    (text) => `${AS_STARTED}:${createHash("sha256").update(JSON.stringify(text)).digest("hex")}`,
+  );
 }
 
 function sharedInstructionsFingerprint({ enabled, aboutUser, rules }: HostSharedInstructions): string {
