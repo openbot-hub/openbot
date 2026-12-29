@@ -114,6 +114,7 @@ export interface ChannelHooks {
   endStarts?(deliveryIds: readonly string[]): Effect.Effect<void, ChannelOperationError> | undefined;
   interrupt(agentId: string, turnId: string, threadId: string): Effect.Effect<void, ChannelOperationError>;
   settleUnconfirmedStart?(deliveryId: string): Effect.Effect<void>;
+  turnSettled?(turnId: string): boolean;
   fromChrome?(deliveryId: string, personIds: ReadonlySet<string>): void;
   steeredByOther?(deliveryId: string, personId: string): void;
   busy(agentId: string, channelId: string): boolean;
@@ -4984,6 +4985,7 @@ export class ChannelService {
         }
       }
       if (assignment.turnId) {
+        if (yield* this.#settleEndedTurn(assignment)) continue;
         const terminal = this.#deletedChannels.has(channelId)
           ? this.waitForAssignmentTerminal(channelId, assignment.id)
           : null;
@@ -5054,6 +5056,28 @@ export class ChannelService {
       return !holdsWaitingTask || (!terminal(task) && !stopped(task));
     });
     return continuesOtherTask ? null : { id, threadId };
+  }
+
+  settleEndedDelivery(deliveryId: string): Effect.Effect<void, ChannelOperationError> {
+    return channelSync(() => this.store.assignmentForDelivery(deliveryId)).pipe(
+      Effect.flatMap((assignment) =>
+        assignment && activeAssignment(assignment) ? Effect.asVoid(this.#settleEndedTurn(assignment)) : Effect.void,
+      ),
+    );
+  }
+
+  #settleEndedTurn(assignment: ChannelAssignment): Effect.Effect<boolean, ChannelOperationError> {
+    const turnId = assignment.turnId;
+    const delivery = assignment.deliveryId ? this.mailbox.getDelivery(assignment.deliveryId)?.delivery : undefined;
+    const status = delivery?.status;
+    if (
+      !turnId ||
+      delivery?.turnId !== turnId ||
+      (status !== "completed" && status !== "failed" && status !== "interrupted") ||
+      !this.hooks.turnSettled?.(turnId)
+    )
+      return Effect.succeed(false);
+    return this.complete(assignment.channelId, turnId, status).pipe(Effect.as(true));
   }
 
   private requireMember(channel: Channel, agentId: string): void {

@@ -678,6 +678,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "Bezig",
   "mobile.chat.queue.replyState.replied": "Beantwoord",
   "mobile.chat.queue.replyState.failed": "Mislukt",
+  "mobile.chat.queue.replyState.interrupted": "Onderbroken",
   "mobile.chat.queue.repliesReadNext": "{name} leest hierna de antwoorden.",
   "mobile.chat.queue.repliesWaitForAll": "{name} leest de antwoorden als elk teamlid klaar is.",
   "mobile.chat.queue.repliesHide": "Verberg deze lijst",
@@ -802,12 +803,17 @@ export const messages = {
   "mobile.chat.healthRequest.share": "Eén keer delen",
   "mobile.chat.healthRequest.save": "Eén keer opslaan",
   "mobile.chat.healthRequest.alwaysAllow": "Altijd toestaan",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "Deze routine altijd toestaan",
   "mobile.chat.healthRequest.decline": "Niet delen",
   "mobile.chat.healthRequest.declineSave": "Niet opslaan",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "Deze agent leest je gegevens uit Gezondheid zonder te vragen terwijl je de app gebruikt.",
   "mobile.chat.healthRequest.alwaysAllowedWrite":
     "Deze agent slaat gegevens op in Gezondheid zonder te vragen terwijl je de app gebruikt.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "Deze routine leest je gegevens uit Gezondheid zonder te vragen terwijl deze chat open is.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "Deze routine slaat gegevens op in Gezondheid zonder te vragen terwijl deze chat open is.",
   "mobile.chat.healthRequest.askEveryTime": "Elke keer vragen",
   "mobile.chat.healthRequest.reading": "Gezondheid lezen…",
   "mobile.chat.healthRequest.loading": "Gezondheid-verzoek laden…",

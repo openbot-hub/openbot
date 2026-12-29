@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "Compacto",
   "settings.chatLineSpacing.regular": "Normal",
   "settings.chatLineSpacing.relaxed": "Amplo",
+  "settings.chatWidth.title": "Largura do chat",
+  "settings.chatWidth.description": "Quanto espaço as mensagens ocupam em uma janela larga.",
+  "settings.chatWidth.narrow": "Estreita",
+  "settings.chatWidth.default": "Padrão",
+  "settings.chatWidth.full": "Total",
   "settings.motion.title": "Movimento",
   "settings.backgroundBlur.title": "Desfoque do fundo",
   "settings.backgroundBlur.description":
@@ -448,7 +453,8 @@ export const messages = {
   "settings.notch.servers.description": "Escolha os servidores cujos itens a ilha mostra.",
   "settings.notch.servers.later": "Mostrar servidores adicionados depois",
   "settings.notch.size.title": "Tamanho",
-  "settings.notch.size.description": "Em uma tela com entalhe, a ilha nunca fica menor que o entalhe.",
+  "settings.notch.size.description":
+    "Em uma tela com entalhe, a ilha nunca fica menor que o entalhe. Na menor largura, ela fica dentro do entalhe e mostra o status só quando você a abre.",
   "settings.notch.size.reset": "Restaurar o padrão",
   "settings.notch.size.width": "Largura",
   "settings.notch.size.height": "Altura",

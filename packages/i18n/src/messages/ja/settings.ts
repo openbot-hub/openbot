@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "狭い",
   "settings.chatLineSpacing.regular": "標準",
   "settings.chatLineSpacing.relaxed": "広い",
+  "settings.chatWidth.title": "チャットの幅",
+  "settings.chatWidth.description": "広いウィンドウでメッセージが使う幅。",
+  "settings.chatWidth.narrow": "狭い",
+  "settings.chatWidth.default": "デフォルト",
+  "settings.chatWidth.full": "全幅",
   "settings.motion.title": "モーション",
   "settings.backgroundBlur.title": "背景のぼかし",
   "settings.backgroundBlur.description":
@@ -416,7 +421,8 @@ export const messages = {
   "settings.notch.servers.description": "アイランドに項目を表示するサーバーを選択します。",
   "settings.notch.servers.later": "後で追加するサーバーを表示",
   "settings.notch.size.title": "サイズ",
-  "settings.notch.size.description": "ノッチのあるディスプレイでは、アイランドはノッチより小さくなりません。",
+  "settings.notch.size.description":
+    "ノッチのあるディスプレイでは、アイランドはノッチより小さくなりません。幅を最小にすると、ノッチの中に収まり、開いたときだけ状況を表示します。",
   "settings.notch.size.reset": "デフォルトに戻す",
   "settings.notch.size.width": "幅",
   "settings.notch.size.height": "高さ",

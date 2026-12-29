@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "Compacto",
   "settings.chatLineSpacing.regular": "Normal",
   "settings.chatLineSpacing.relaxed": "Amplio",
+  "settings.chatWidth.title": "Ancho del chat",
+  "settings.chatWidth.description": "Cuánto espacio ocupan los mensajes en una ventana ancha.",
+  "settings.chatWidth.narrow": "Estrecho",
+  "settings.chatWidth.default": "Predeterminado",
+  "settings.chatWidth.full": "Completo",
   "settings.motion.title": "Movimiento",
   "settings.backgroundBlur.title": "Desenfoque de fondo",
   "settings.backgroundBlur.description":
@@ -451,7 +456,8 @@ export const messages = {
   "settings.notch.servers.description": "Elige los servidores cuyos elementos muestra la isla.",
   "settings.notch.servers.later": "Mostrar los servidores que añadas más adelante",
   "settings.notch.size.title": "Tamaño",
-  "settings.notch.size.description": "En una pantalla con muesca, la isla nunca es más pequeña que la muesca.",
+  "settings.notch.size.description":
+    "En una pantalla con muesca, la isla nunca es más pequeña que la muesca. Con el ancho mínimo, se queda dentro de la muesca y muestra el estado solo cuando la abres.",
   "settings.notch.size.reset": "Restablecer",
   "settings.notch.size.width": "Ancho",
   "settings.notch.size.height": "Alto",

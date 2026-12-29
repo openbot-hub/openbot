@@ -25,6 +25,7 @@ import {
   type ConversationMessage,
   type ConversationSnapshot,
   fitAgentTaskTitle,
+  isAgentErrorLink,
   isReasoningEffort,
 } from "@openbot/contracts/ipc";
 import { agentThreadRequestsOf } from "@openbot/contracts/team-protocol/agent-thread-requests-v1";
@@ -241,6 +242,7 @@ export class AgentTasks implements TaskLanes {
   readonly #models: ThreadModels;
   readonly #hooks: AgentTasksHooks;
   readonly #progress = new Map<string, string>();
+  readonly #errorLinks = new Map<string, string>();
   readonly #steps = new Map<string, { turnId: string; next: number }>();
   readonly #naming = new Set<string>();
   readonly #unsavedThreads = new Map<
@@ -302,10 +304,12 @@ export class AgentTasks implements TaskLanes {
     return agent !== undefined && !agentProviderDescriptor(agent.provider).concurrentTurns;
   }
 
-  failed(taskId: string, message: string): void {
+  failed(taskId: string, message: string, link?: string): void {
     const task = this.#store.task(taskId);
     if (!task) return;
     this.#store.setError(taskId, message.slice(0, INPUT_LIMITS.agentTaskError));
+    if (isAgentErrorLink(link)) this.#errorLinks.set(taskId, link);
+    else this.#errorLinks.delete(taskId);
     this.changed(task.agentId);
   }
 
@@ -922,6 +926,7 @@ export class AgentTasks implements TaskLanes {
     this.#pendingRoutineArchives.delete(task.taskId);
     this.#naming.delete(task.taskId);
     this.#progress.delete(task.taskId);
+    this.#errorLinks.delete(task.taskId);
     this.#steps.delete(task.taskId);
     this.#stoppedTurns.delete(task.taskId);
     this.#userStops.delete(task.taskId);
@@ -1096,6 +1101,12 @@ export class AgentTasks implements TaskLanes {
     return this.#store.taskForThread(threadId)?.taskId ?? null;
   }
 
+  recoverTurn(threadId: string, turnId: string, outcome: AgentTaskOutcome, startedAt: string | null): void {
+    const task = this.#taskOf(threadId);
+    if (task && this.#store.setRecoveredOutcome(threadId, turnId, outcome, startedAt))
+      this.#progress.delete(task.taskId);
+  }
+
   threadIdsForAgent(agentId: string): string[] {
     return this.#store.threadIdsForAgent(agentId);
   }
@@ -1106,6 +1117,7 @@ export class AgentTasks implements TaskLanes {
       this.#archiveWhenIdle.delete(taskId);
       this.#pendingRoutineArchives.delete(taskId);
       this.#progress.delete(taskId);
+      this.#errorLinks.delete(taskId);
       this.#steps.delete(taskId);
       this.#stoppedTurns.delete(taskId);
       this.#userStops.delete(taskId);
@@ -1592,6 +1604,7 @@ export class AgentTasks implements TaskLanes {
         const task = this.#taskOf(event.threadId);
         if (!task) return false;
         this.#progress.delete(task.taskId);
+        this.#errorLinks.delete(task.taskId);
         if (!this.#hooks.selfStartedTurn?.(event.turnId)) this.#shownAnswers.delete(task.taskId);
         if (this.#userStops.get(task.taskId) !== event.turnId) this.#userStops.delete(task.taskId);
         if (task.error !== null) this.#store.setError(task.taskId, null);
@@ -2104,6 +2117,7 @@ export class AgentTasks implements TaskLanes {
     const hold = state === "queued" ? publicHold(this.#hooks.hold(task.agentId, task.taskId)) : null;
     const startedByAgentId = this.#mailbox.teammateStarter(task.agentId, task.taskId);
     const continuedAnswerId = this.#continuedAnswerId(task.taskId, activeTurnId);
+    const errorLink = task.outcome === "failed" ? this.#errorLinks.get(task.taskId) : undefined;
     const model = task.routineId === null ? this.#models.choice(task.threadId) : null;
     return {
       id: task.taskId,
@@ -2132,6 +2146,7 @@ export class AgentTasks implements TaskLanes {
       ...(model ? { model } : {}),
       ...(startedByAgentId === null ? {} : { startedByAgentId }),
       ...(continuedAnswerId === undefined ? {} : { continuedAnswerId }),
+      ...(errorLink === undefined ? {} : { errorLink }),
     };
   }
 

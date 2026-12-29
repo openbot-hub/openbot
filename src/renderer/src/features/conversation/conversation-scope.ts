@@ -488,10 +488,10 @@ export function createConversationViewScope(props: ConversationProps) {
       const save = props.runtime
         ? props.runtime.saveSkillSuggestion?.(input)
         : conversationPort().agent.saveSkillSuggestion(input, props.server?.id);
-      const result = await save?.catch(() => null);
+      const result = await save;
       if (result?.saved === true) return "saved";
     }
-    return sendCardReplyNow(reply, target) ? "sent" : null;
+    return sendCardReplyNow(reply, target);
   }
   const skills = createSkillsStore({ props, settingsOpen });
   const { installedSkills, installedSkillsLoadFailed } = skills;
@@ -932,8 +932,9 @@ export function createConversationViewScope(props: ConversationProps) {
     closeSidePanel();
   }
   function toggleTeammateThread(agentId: string, taskId: string) {
+    const hasChat = props.agents.some((agent) => agent.id === agentId);
     if (shownTeammateThread()?.taskId === taskId) closeTeammateThread();
-    else if (teammateThreadMissing(agentId, taskId)) props.onSelectAgent(agentId, taskId);
+    else if (!hasChat || teammateThreadMissing(agentId, taskId)) props.onSelectAgent(agentId, taskId);
     else openTeammateThread({ agentId, taskId });
   }
   createEffect(

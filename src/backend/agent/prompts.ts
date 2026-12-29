@@ -9,6 +9,7 @@ import {
   type HealthType,
   type HealthUnit,
   type HealthWorkoutActivity,
+  type HealthWriteRequest,
   type HealthWriteResult,
   isHealthRangeType,
   isHealthTotalType,
@@ -20,6 +21,8 @@ import type {
   AgentApprovalPermissions,
   AgentPromptQuestion,
   AgentPromptResolution,
+  BrowserTakeoverReason,
+  ConversationTraceStep,
   RespondToBrowserTakeoverInput,
 } from "@openbot/contracts/ipc";
 import {
@@ -485,6 +488,8 @@ export function toolViewNote(server: string | null, tool: string | null): string
   return `${TOOL_VIEW_NOTE_TAG}OpenBot did not show the view of the tool ${server ?? "MCP"}.${tool ?? "tool"}: the user sees nothing of it. Do not write that it is displayed or shown, and correct an answer that already said so. Put the result itself in your answer, and draw a diagram or chart as a fenced mermaid block, or as a fenced html block when mermaid cannot show it. When the result says that a form or confirmation view waits for the user, the action is not done and the user cannot submit it: say both, do not wait, and offer to do it another way, such as with another tool or in the browser.</openbot_tool_view_note>`;
 }
 
+export const APP_ACCESS_NOTE = `${TOOL_VIEW_NOTE_TAG}OpenBot note, not a message from the user. This ChatGPT app does not run while your Access is Ask first or Full access, because it needs the automatic approval review of Codex. OpenBot does not support that review and has no "Approve for me" mode. Do not tell the user to select "Approve for me" or Ask first, do not call this app again in this turn, and do not report this as an OpenBot bug. In your answer, say that the user can try Workspace only for Access in your agent settings and then ask you again. Say that this is something to try, not a sure fix. Do not mention this note.</openbot_tool_view_note>`;
+
 export function codexAppNeedsAutoReview(item: unknown): boolean {
   if (getString(item, "type") !== "mcpToolCall" || getString(item, "server") !== CODEX_APPS_MCP_SERVER_NAME)
     return false;
@@ -493,15 +498,27 @@ export function codexAppNeedsAutoReview(item: unknown): boolean {
     getString(getRecord(item, "error"), "message"),
     ...getArray(getRecord(item, "result"), "content").map((part) => getString(part, "text")),
   ];
-  return texts.some((text) => {
-    const lower = text?.toLowerCase() ?? "";
-    return lower.includes("automatic approval review") && lower.includes("full access");
-  });
+  return texts.some((text) => text !== null && refusesFullAccess(text));
+}
+
+export function codexAppStepNeedsAutoReview({ toolName, error }: Pick<ConversationTraceStep, "toolName" | "error">) {
+  return toolName?.startsWith(`${CODEX_APPS_MCP_SERVER_NAME}.`) === true && refusesFullAccess(error ?? "");
+}
+
+function refusesFullAccess(text: string): boolean {
+  const lower = text.toLowerCase();
+  return lower.includes("automatic approval review") && lower.includes("full access");
 }
 
 export const MCP_TOOL_CONSENT_ALLOW_ONCE: Record<string, string[]> = {
   [MCP_ELICITATION_DECISION_QUESTION_ID]: [MCP_ELICITATION_ALLOW_ONCE],
 };
+
+export function codexAsksItself(params: unknown): boolean {
+  const reconnectsApp =
+    elicitationServerName(params) === CODEX_APPS_MCP_SERVER_NAME && getString(params, "mode") === "url";
+  return reconnectsApp || mcpToolCallConsent(params);
+}
 
 export function mcpToolCallConsent(params: unknown): boolean {
   const mode = getString(params, "mode");
@@ -791,6 +808,9 @@ export function editedPreviewQuestions(
 const API_KEY_WAITING_NOTE =
   "The user has not saved the key yet. The form stays open in the chat. When the user saves the key, its name and file path arrive as the user's next message, which quotes the form title. Do not call request_api_key again before that message, also not for another key: a new form in this chat closes this one. End your turn unless other work does not need the key.";
 
+const API_KEY_SKIPPED_NOTE =
+  'The user closed the form, so nothing was saved or changed. Tell the user once, in one sentence, what still needs the key, and continue the work that does not need it. Do not call request_api_key for this key again in this turn. In later turns, call it only after the user says that they want to give the key. A message such as "continue" does not say that: do the work that does not need the key, and tell the user that you can show the form again when they want to give the key.';
+
 export function apiKeyWaitingResult(blockId: string): DynamicToolResult {
   const value = { status: "waiting", blockId, next: API_KEY_WAITING_NOTE };
   return openBotToolResult(value);
@@ -938,7 +958,7 @@ export function apiKeyPromptResult(blockId: string, saved: SavedApiKey | null): 
         path: saved.path,
         ...(saved.source ? { source: saved.source } : {}),
       }
-    : { status: "skipped", blockId };
+    : { status: "skipped", blockId, next: API_KEY_SKIPPED_NOTE };
   return openBotToolResult(value);
 }
 
@@ -1031,6 +1051,7 @@ type HealthReadData = Partial<Record<Exclude<HealthType, "workouts">, HealthSeri
 
 type HealthToolResult =
   | { status: "declined"; next: string }
+  | { status: "expired"; next: string }
   | { status: "notSaved"; text: string; next: string }
   | { status: "saved"; entries: { type: HealthType; status: HealthWriteResult | undefined }[]; next: string }
   | { status: "shared"; text: string; next: string }
@@ -1123,6 +1144,59 @@ export function healthAnswered(request: UiBlockHealthRequest, response: UiBlockR
 
 function healthToolResult(blockId: string, value: HealthToolResult): DynamicToolResult {
   return openBotToolResult({ blockId, ...value });
+}
+
+const HEALTH_CARD_OPEN_NOTE =
+  "The user has not answered on the iPhone yet. The card stays open in the chat until the user answers it or writes a new message, you show a new card or question in this chat, or OpenBot restarts.";
+
+export function healthCardOpenNote(request: UiBlockHealthRequest): string {
+  return request.action === "read"
+    ? `${HEALTH_CARD_OPEN_NOTE} When the user shares the data, a message in this chat says so, with no values. Then call read_health again with the same types, start and interval: that call returns the data at once, with no new card. Do not call it before that message. End your turn unless other work does not need the data.`
+    : `${HEALTH_CARD_OPEN_NOTE} When the user answers, a message in this chat says which entries were saved. Do not call write_health for these entries again before that message: they can be saved twice. Do not say that they are saved. End your turn unless other work does not need them.`;
+}
+
+export function healthExpiredResult(blockId: string, request: UiBlockHealthRequest): DynamicToolResult {
+  const next =
+    request.action === "read"
+      ? "The user did not answer in time and the card is closed. Do not call read_health again in this run. Say in your report that the Health data is missing."
+      : "The user did not answer in time and the card is closed. The iPhone can still have saved the entries. Do not call write_health for them again in this run. Say in your report that the user must look in Apple Health before they are saved again.";
+  return { ...healthToolResult(blockId, { status: "expired", next }), success: false };
+}
+
+export function healthLateAnswerText(
+  title: string,
+  request: UiBlockHealthRequest,
+  response: UiBlockResponse | null,
+): string {
+  const text = healthAnswerText(response);
+  if (!text) return "";
+  const lines = request.action === "read" ? [sourceText("status.agent.health.shared")] : lateWriteLines(request, text);
+  return [title ? quoted(title) : "", ...lines].filter(Boolean).join("\n\n");
+}
+
+function typeWords(type: HealthType): string {
+  return type.replace(/[A-Z]/gu, (letter) => ` ${letter.toLowerCase()}`);
+}
+
+function lateWriteLines(request: HealthWriteRequest, text: string): string[] {
+  const results = decodeHealthWriteAnswer(text, request.entries.length)?.results;
+  const entries = (status: HealthWriteResult) =>
+    request.entries
+      .flatMap((entry, index) =>
+        (results?.[index] ?? "failed") === status ? [`${index + 1}. ${typeWords(entry.type)}`] : [],
+      )
+      .join(", ");
+  const saved = entries("saved");
+  const denied = entries("denied");
+  const failed = entries("failed");
+  return [
+    saved && (denied || failed)
+      ? `${sourceText("status.agent.health.saved")}: ${saved}`
+      : saved && sourceText("status.agent.health.saved"),
+    denied && sourceText("status.agent.health.lateDenied", { entries: denied }),
+    failed && sourceText("status.agent.health.lateFailed", { entries: failed }),
+    results ? "" : sourceText("status.agent.health.lateTyped"),
+  ].filter(Boolean);
 }
 
 function healthResultValue(request: UiBlockHealthRequest, text: string): HealthToolResult {
@@ -1443,8 +1517,14 @@ export function browserTakeoverResult(
   });
 }
 
-export const BROWSER_TAKEOVER_BLOCKS_TOOLS =
-  "Browser tools are unavailable during user takeover. A browser card waits for the user in one of your chats. Tell the user in one short sentence to finish the browser step and select “I’m done” on that card, or “Cancel” to stop it. Do not call browser tools again until the user answers the card. When nobody answers, the card closes by itself within about one hour, and then the browser tools work again.";
+const TAKEOVER_BLOCKS_TOOLS_UNTIL_ANSWER =
+  "Do not call browser tools again until the user answers the card. When nobody answers, the card closes by itself within about one hour, and then the browser tools work again.";
+
+export function browserTakeoverBlocksTools(reason: BrowserTakeoverReason | undefined): string {
+  return reason === "sign-in-blocked"
+    ? `Browser tools are unavailable during user takeover. A browser card in one of your chats asks the user to sign in on their own computer. Tell the user in one or two short sentences to open that chat in the OpenBot desktop app, select “Sign in on this computer” on the card, sign in in the window that opens, and then select “Done” in OpenBot. When that window is closed, OpenBot shows “Open the sign-in window”. Name “I’m done” only when the user says that the card has no “Sign in on this computer”. “Cancel” stops the step. ${TAKEOVER_BLOCKS_TOOLS_UNTIL_ANSWER}`
+    : `Browser tools are unavailable during user takeover. A browser card waits for the user in one of your chats. Tell the user in one short sentence to finish the browser step and select “I’m done” on that card, or “Cancel” to stop it. ${TAKEOVER_BLOCKS_TOOLS_UNTIL_ANSWER}`;
+}
 
 export type SavedLoginSkip =
   | "not-connected"
@@ -1540,7 +1620,13 @@ export function browserTakeoverExpiredResult(): DynamicToolResult {
   return openBotToolResult(value);
 }
 
-export function browserUserControlResult(): DynamicToolResult {
+export function browserUserControlResult(released: boolean): DynamicToolResult {
+  if (!released)
+    return openBotToolResult({
+      status: "user-control-held",
+      note: "The user still controls this tab, so the tool call did not finish. OpenBot does not wait for the user any more in this turn.",
+      next: "Do not use this tab again in this turn. Tell the user in one short sentence what you need on the page, and that they must select “I’m done” in the browser, if it shows that button, and then send you a message. End your turn unless other work does not need this tab.",
+    });
   return openBotToolResult({
     status: "user-control-ended",
     note: "The user controlled this tab and may have changed the page. The tool call did not run.",

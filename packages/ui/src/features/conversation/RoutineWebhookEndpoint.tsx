@@ -75,6 +75,7 @@ export interface RoutineWebhookSecretFieldProps {
   onRegenerateSecret: () => Promise<void>;
   onUseSenderSecret?: ((secret: string) => Promise<void>) | undefined;
   agentSecret?: RoutineWebhookAgentSecret | undefined;
+  secretUnreadable?: boolean | undefined;
   onCopy?: (() => void) | undefined;
 }
 
@@ -216,6 +217,11 @@ export function RoutineWebhookSecretField(props: RoutineWebhookSecretFieldProps)
             onCopy={props.onCopy}
           />
         )}
+      </Show>
+      <Show when={props.secretUnreadable && !props.secret && !agent().given}>
+        <Text as="p" variant="caption" tone="warning" role="status" class="routine-webhook-note">
+          {t("routine.webhook.secretUnreadable")}
+        </Text>
       </Show>
       <Show when={!props.secret && agent().given ? props.agentSecret : undefined}>
         {(action) => (
@@ -384,6 +390,7 @@ export interface RoutineWebhookEndpointProps {
   onRegenerateSecret: () => Promise<void>;
   onUseSenderSecret?: ((secret: string) => Promise<void>) | undefined;
   agentSecret?: RoutineWebhookAgentSecret | undefined;
+  secretUnreadable?: boolean | undefined;
 }
 
 export function RoutineWebhookEndpoint(props: RoutineWebhookEndpointProps) {
@@ -403,6 +410,7 @@ export function RoutineWebhookEndpoint(props: RoutineWebhookEndpointProps) {
         onRegenerateSecret={props.onRegenerateSecret}
         onUseSenderSecret={props.onUseSenderSecret}
         agentSecret={props.agentSecret}
+        secretUnreadable={props.secretUnreadable}
       />
     </>
   );

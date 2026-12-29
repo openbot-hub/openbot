@@ -52,6 +52,11 @@ export interface LeftProgram {
   ports: number[];
 }
 
+export interface RunningLeftProgram extends LeftProgram {
+  pid: number;
+  start: string;
+}
+
 export function agentProcessEnvironment(cpuLimitModule: string | null): Readonly<Record<string, string>> {
   const preload = cpuLimitModule ? `--require=${JSON.stringify(cpuLimitModule)}` : null;
   return {
@@ -113,6 +118,10 @@ export class ServerMemory implements HostMemory {
   recentShortage(): boolean {
     this.#countOomKills();
     return this.#shortAt !== null && this.#now() - this.#shortAt <= SHORTAGE_WINDOW_MS;
+  }
+
+  leftPrograms(): RunningLeftProgram[] {
+    return this.#agentProcesses.leftPrograms();
   }
 
   turnLimit(): 2 | 8 | 16 {
@@ -396,6 +405,7 @@ interface Classification {
   seenAt: number;
   parent: boolean;
   grouped: boolean;
+  program?: LeftProgram | null;
 }
 
 class AgentProcesses {
@@ -403,6 +413,11 @@ class AgentProcesses {
   #electronExe: string | null | undefined;
   #agentCgroup: AgentCgroup | null | undefined;
   readonly #stopping = new Map<number, { start: string; at: number; killed: boolean }>();
+  #leftPrograms: RunningLeftProgram[] = [];
+
+  leftPrograms(): RunningLeftProgram[] {
+    return this.#leftPrograms;
+  }
 
   update = Effect.fn("ServerMemory.agentProcesses")(function* (this: AgentProcesses, neededBytes: number, now: number) {
     if (this.#electronExe === undefined) {
@@ -492,6 +507,7 @@ class AgentProcesses {
 
     const stopped: (StoppedAgentProcess & { program: LeftProgram | null })[] = [];
     const orphans = agents.filter(({ entry, known }) => known.marked && !descendants.has(entry.pid));
+    yield* this.#readRunningPrograms(orphans, now);
     let freeing = 0;
     for (const { entry } of orphans) {
       const stopping = this.#stopping.get(entry.pid);
@@ -532,7 +548,37 @@ class AgentProcesses {
     }
     return stopped;
   });
+
+  readonly #readRunningPrograms = Effect.fnUntraced(function* (
+    this: AgentProcesses,
+    orphans: readonly { entry: ProcessEntry; known: Classification }[],
+    now: number,
+  ) {
+    const orphanPids = new Set(orphans.map(({ entry }) => entry.pid));
+    const roots = orphans.filter(
+      ({ entry, known }) =>
+        entry.state !== "Z" &&
+        !orphanPids.has(entry.parent) &&
+        !this.#stopping.has(entry.pid) &&
+        now - known.seenAt >= STOP_MIN_AGE_MS,
+    );
+    yield* Effect.forEach(
+      roots.filter(({ known }) => known.program === undefined || known.program?.ports.length === 0),
+      ({ entry, known }) =>
+        Effect.map(readLeftProgram(entry), (program) => {
+          known.program = program;
+        }),
+      { concurrency: PROC_READ_CONCURRENCY, discard: true },
+    ).pipe(Effect.interruptible, Effect.timeoutOption(PROGRAM_READ_TIMEOUT_MS));
+    this.#leftPrograms = roots.flatMap(({ entry, known }) =>
+      known.program ? [{ ...known.program, pid: entry.pid, start: entry.start }] : [],
+    );
+  });
 }
+
+export const programRuns = Effect.fn("ServerMemory.programRuns")(function* (pid: number, start: string) {
+  return (yield* readProcessEntry(pid))?.start === start;
+});
 
 const readProcessEntry = Effect.fn("ServerMemory.readProcess")(function* (pid: number) {
   const stat = yield* optionalMemoryIO(() => readFile(`/proc/${pid}/stat`, "utf8"));

@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "Sıkı",
   "settings.chatLineSpacing.regular": "Normal",
   "settings.chatLineSpacing.relaxed": "Geniş",
+  "settings.chatWidth.title": "Sohbet genişliği",
+  "settings.chatWidth.description": "Mesajların geniş bir pencerede kapladığı alan.",
+  "settings.chatWidth.narrow": "Dar",
+  "settings.chatWidth.default": "Varsayılan",
+  "settings.chatWidth.full": "Tam",
   "settings.motion.title": "Hareket",
   "settings.backgroundBlur.title": "Arka plan bulanıklığı",
   "settings.backgroundBlur.description":
@@ -420,7 +425,8 @@ export const messages = {
   "settings.notch.servers.description": "Adanın öğelerini gösterdiği sunucuları seçin.",
   "settings.notch.servers.later": "Daha sonra eklediğiniz sunucuları göster",
   "settings.notch.size.title": "Ölçü",
-  "settings.notch.size.description": "Çentikli bir ekranda ada, çentikten hiçbir zaman küçük olmaz.",
+  "settings.notch.size.description":
+    "Çentikli bir ekranda ada, çentikten hiçbir zaman küçük olmaz. En küçük genişlikte çentiğin içinde kalır ve durumu yalnızca siz açtığınızda gösterir.",
   "settings.notch.size.reset": "Öntanımlıya dön",
   "settings.notch.size.width": "En",
   "settings.notch.size.height": "Boy",

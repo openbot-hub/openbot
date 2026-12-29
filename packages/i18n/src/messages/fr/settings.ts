@@ -45,6 +45,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "Compact",
   "settings.chatLineSpacing.regular": "Normal",
   "settings.chatLineSpacing.relaxed": "Aéré",
+  "settings.chatWidth.title": "Largeur du chat",
+  "settings.chatWidth.description": "L’espace que les messages occupent dans une fenêtre large.",
+  "settings.chatWidth.narrow": "Étroite",
+  "settings.chatWidth.default": "Par défaut",
+  "settings.chatWidth.full": "Pleine",
   "settings.motion.title": "Mouvement",
   "settings.backgroundBlur.title": "Flou d’arrière-plan",
   "settings.backgroundBlur.description":
@@ -454,7 +459,8 @@ export const messages = {
   "settings.notch.servers.description": "Choisissez les serveurs dont l’îlot affiche les éléments.",
   "settings.notch.servers.later": "Afficher les serveurs ajoutés plus tard",
   "settings.notch.size.title": "Taille",
-  "settings.notch.size.description": "Sur un écran avec encoche, l’îlot n’est jamais plus petit que l’encoche.",
+  "settings.notch.size.description":
+    "Sur un écran avec encoche, l’îlot n’est jamais plus petit que l’encoche. À la largeur minimale, il reste dans l’encoche et n’affiche l’état que lorsque vous l’ouvrez.",
   "settings.notch.size.reset": "Rétablir par défaut",
   "settings.notch.size.width": "Largeur",
   "settings.notch.size.height": "Hauteur",

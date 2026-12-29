@@ -49,6 +49,7 @@ export const messages = {
     "Dilewati karena pelaksanaan terakhir menunggu kapasitas kosong di komputer yang menjalankan OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "Dilewati karena pelaksanaan terakhir menunggu penyedia dimulai",
   "status.agent.routineSkippedUsageLimit": "Dilewati karena batas penggunaan tercapai",
+  "status.agent.routineSkippedTooLate": "Dilewati karena jadwal berikutnya tiba sebelum pelaksanaan ini dapat dimulai",
   "status.agent.routineSkippedNotRunning": "Dilewati karena OpenBot tidak berjalan",
   "status.agent.routineSkippedFailures":
     "Dilewati karena beberapa pelaksanaan terakhir gagal, jadi OpenBot lebih jarang menjalankan rutinitas ini",
@@ -95,6 +96,8 @@ export const messages = {
   "status.agent.modelSwitchedForNoAnswer": "{previous} mengakhiri giliran tanpa jawaban. Beralih ke {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "Kredit {previous} habis. Beralih ke {model}. Untuk menggunakannya lagi, tambahkan kredit lalu pilih kembali.",
+  "status.agent.modelSwitchedForSpentKey":
+    "Kredit kunci API Gemini yang tersimpan habis. Beralih ke {model}. Kunci tersebut digunakan sebagai pengganti paket Google Anda. Tambahkan kredit ke kunci, atau hapus kunci di Pengaturan untuk menggunakan paket Google Anda. Lalu pilih kembali {previous}.",
   "status.agent.modelSwitchedForDisabledAccount":
     "Google menonaktifkan akun Google ini untuk Gemini. Beralih ke {model}. Untuk meminta Google mengaktifkan kembali akun ini: {link}",
   "status.agent.modelSwitchedForNoLicense":
@@ -373,6 +376,7 @@ export const messages = {
   "status.agent.teammateAnswered": "{name} menjawab pertanyaan ini.",
   "status.agent.uiBlockClosedByMessage": "Ditutup oleh pesan baru",
   "status.agent.emailClosedByMessage": "Email tidak dikirim. Ditutup oleh pesan baru.",
+  "status.agent.emailNotSent": "OpenBot tidak mengirim email ini. {reason}",
   "status.agent.vaultAdded": "Disimpan ke Brankas: {name}",
   "status.agent.vaultUpdated": "Diubah di Brankas: {name}",
   "status.agent.vaultDeleted": "Dihapus dari Brankas: {name}",
@@ -391,6 +395,9 @@ export const messages = {
   "status.agent.health.submit": "Kirim",
   "status.agent.health.shared": "Data kesehatan dibagikan",
   "status.agent.health.saved": "Disimpan ke Apple Health",
+  "status.agent.health.lateDenied": "Tidak diizinkan di Apple Health: {entries}",
+  "status.agent.health.lateFailed": "Tidak disimpan ke Apple Health: {entries}",
+  "status.agent.health.lateTyped": "Saya mengetik jawaban di kartu. Tanyakan kepada saya di obrolan ini.",
   "status.agent.vaultExpiryHint": "MM/YY",
   "status.agent.vaultField.website": "Situs web",
   "status.agent.vaultField.username": "Nama pengguna atau email",

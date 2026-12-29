@@ -63,6 +63,7 @@ import { Effect, Predicate, Result } from "effect";
 import { z } from "zod";
 import { richerHtmlText, withoutLeadingMimeHeaders } from "../mail-text";
 import type { AgentAppLinks } from "./app-links";
+import type { ConfirmedActionFailure } from "./attention-registry";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 
 export interface AgentEmailFailure {
@@ -80,7 +81,7 @@ export interface AgentEmail {
   settings(): Effect.Effect<EmailSettings, AgentEmailFailure>;
   overview(): Effect.Effect<EmailOverview, AgentEmailFailure>;
   list(input: EmailListInput): Effect.Effect<EmailListPage, AgentEmailFailure>;
-  thread(input: EmailThreadInput): Effect.Effect<EmailThread, AgentEmailFailure>;
+  thread(input: EmailThreadInput, requireReplies?: boolean): Effect.Effect<EmailThread, AgentEmailFailure>;
   apply(change: EmailChange): Effect.Effect<EmailApplyResult, AgentEmailFailure>;
   send(input: EmailSendInput): Effect.Effect<EmailSendResult, AgentEmailFailure>;
   saveDraft(input: EmailDraftInput): Effect.Effect<EmailDraftResult, AgentEmailFailure>;
@@ -126,6 +127,8 @@ const EMAIL_FILES_FOLDER = "email-files";
 export const EMAIL_SEND_ACTION_ID = "send";
 export const EMAIL_SEND_ALWAYS_ACTION_ID = "send-always";
 export const EMAIL_AUTO_SEND_AFTER_MS = 10_000;
+const TEMPORARY_SEND_ERRORS: ReadonlySet<EmailErrorCode> = new Set(["busy", "network", "timeout"]);
+const SAYS_NOT_SENT: ReadonlySet<EmailErrorCode> = new Set(["busy", "message-refused"]);
 const MAIL_READ_TURNS = 1_000;
 const MAIL_READING_TOOLS: ReadonlySet<string> = new Set(["email_find", "email_read"]);
 
@@ -463,9 +466,9 @@ export class AgentEmailTools {
     whenSent: Effect.Effect<Readonly<Record<string, string>>> = Effect.succeed({}),
   ): Effect.Effect<Readonly<Record<string, string>>, { readonly cause: unknown }> {
     const email = this.email();
-    if (!email) return Effect.fail({ cause: new Error(sourceText(EMAIL_ERROR_KEYS.missing)) });
+    if (!email) return Effect.fail({ cause: new EmailSendRefused("missing") });
     return email.send(letter).pipe(
-      Effect.mapError((failure) => ({ cause: new Error(failure.message) })),
+      Effect.mapError(({ code, message }) => ({ cause: new EmailSendRefused(code, message) })),
       Effect.flatMap((result) =>
         result.ok
           ? Effect.map(Effect.all([whenSent, shownSender(email, letter, result.sentId)]), ([settled, sender]) => ({
@@ -475,7 +478,7 @@ export class AgentEmailTools {
               to: letter.to.join(", "),
               ...settled,
             }))
-          : Effect.fail({ cause: new Error(sourceText(EMAIL_ERROR_KEYS[result.error])) }),
+          : Effect.fail({ cause: new EmailSendRefused(result.error) }),
       ),
     );
   }
@@ -829,7 +832,7 @@ export class AgentEmailTools {
         const found = overview.accounts.find((entry) => entry.id === handle.accountId);
         if (!found) return fail(UNKNOWN_ID);
         account = found;
-        const thread = yield* email.thread({ accountId: account.id, refs: handle.refs, drafts: true });
+        const thread = yield* email.thread({ accountId: account.id, refs: handle.refs, drafts: true }, true);
         const messages = thread.messages.filter((message) => message.draft !== true);
         const incoming = [...messages].reverse().find((message) => !message.outgoing);
         const last = messages.at(-1);
@@ -932,6 +935,35 @@ function shownSender(
 
 function turnKey(context: Pick<EmailToolContext, "agentId" | "turnId">): string {
   return `${context.agentId}\n${context.turnId}`;
+}
+
+class EmailSendRefused extends Error {
+  readonly code: EmailErrorCode;
+
+  constructor(code: EmailErrorCode, message: string = sourceText(EMAIL_ERROR_KEYS[code])) {
+    super(message);
+    this.code = code;
+  }
+}
+
+export function emailSendFailure(cause: unknown): ConfirmedActionFailure | null {
+  if (!(cause instanceof EmailSendRefused)) return null;
+  const { code, message } = cause;
+  if (code === "maybe-sent")
+    return {
+      temporary: false,
+      outcome: message,
+      answer: openBotToolFailure(`${message} Do not send it again. Tell the user.`),
+    };
+  const temporary = TEMPORARY_SEND_ERRORS.has(code);
+  const next = temporary
+    ? "Do not send it again in this turn. Tell the user that it was not sent."
+    : "Correct the cause if you can. If not, tell the user that it was not sent.";
+  return {
+    temporary,
+    outcome: SAYS_NOT_SENT.has(code) ? message : sourceText("status.agent.emailNotSent", { reason: message }),
+    answer: openBotToolFailure(`The email was not sent. ${message} ${next}`),
+  };
 }
 
 export function emailSendCardSpec(card: EmailSendCard, mode: EmailSendMode = "ask"): UiBlockSpec | null {

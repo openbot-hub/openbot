@@ -129,6 +129,7 @@ class SpeechModule : Module() {
   /** Only the recognition executor reads and writes it. */
   private var recognizer: OfflineSpeechRecognizer? = null
   private var recognizerSource: RecognizerSource? = null
+  private var recognizerLanguage = ""
   private var memoryCallbacks: ComponentCallbacks2? = null
   private var memoryContext: Context? = null
   private var speakerModel: SpeakerModel? = null
@@ -137,7 +138,7 @@ class SpeechModule : Module() {
   private val capture = SpeechCapture(
     executor = captureExecutor,
     recognition = recognition,
-    recognizer = { recognizer ?: reloadedRecognizer() },
+    recognizer = { (recognizer ?: reloadedRecognizer())?.also { it.language = recognizerLanguage } },
     send = { name, body -> sendEvent(name, body) },
     interrupt = {
       pausePlayback()
@@ -251,6 +252,10 @@ class SpeechModule : Module() {
 
     AsyncFunction("loadSenseVoiceRecognizer") { location: String, threads: Int, promise: Promise ->
       loadRecognizer(location, RecognizerModel.SENSE_VOICE, threads, promise)
+    }
+
+    Function("setRecognizerLanguage") { language: String ->
+      recognition.execute { recognizerLanguage = language }
     }
 
     /** Frees the recognizer, such as before its files are deleted. */

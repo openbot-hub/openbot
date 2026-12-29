@@ -1,5 +1,6 @@
 import { parseAccountDeletionStatus } from "@openbot/contracts/account-deletion";
 import { isAgentTemplateId } from "@openbot/contracts/agent-template-links";
+import { isAvatarMimeType } from "@openbot/contracts/avatar-images";
 import { parseBillingPaymentDue, parseBillingPlanChangePreview, parseBillingState } from "@openbot/contracts/billing";
 import { parseBillingDetails } from "@openbot/contracts/billing-details";
 import { type ChatLink, chatLinkFromParts } from "@openbot/contracts/chat-links";
@@ -20,6 +21,7 @@ import {
   AGENT_DEFAULT_KEYS,
   type AgentDefaults,
   type AgentMemoryLimitPreference,
+  type AgentPictureRequest,
   type AnalyticsPreference,
   type AppAppearancePreference,
   type AppBehaviorPreference,
@@ -32,6 +34,7 @@ import {
   type AppSetupState,
   type AppThemePalette,
   AUTOMATIC_UPDATE_REFUSALS,
+  type AvatarImageInput,
   type BitwardenConnectorStatus,
   type BusyMessageModePreference,
   type CentralAuthIssue,
@@ -67,6 +70,8 @@ import {
   isAppThemePaletteId,
   isAutomationRunsPerHour,
   isAvatarColor,
+  isAvatarHue,
+  isAvatarSeed,
   isBusyMessageMode,
   isChatBackgroundColor,
   isCodexLiveModel,
@@ -718,6 +723,31 @@ export function decodeNotificationOpenedEvent(value: unknown): NotificationOpene
     threadId: nullableString(opened, "threadId"),
     ...(opened.channelId === undefined ? {} : { channelId: requiredString(opened, "channelId") }),
   };
+}
+
+export function decodeAgentPictureRequest(value: unknown): AgentPictureRequest {
+  const request = decodeRecord(value, "agent picture request");
+  const { avatarSeed, avatarHue, avatarColor, photo } = request;
+  if (
+    !isAvatarSeed(avatarSeed) ||
+    (avatarHue !== null && !isAvatarHue(avatarHue)) ||
+    (avatarColor !== null && !isAvatarColor(avatarColor))
+  )
+    throw new Error("Invalid agent picture request.");
+  return {
+    requestId: requiredString(request, "requestId"),
+    avatarSeed,
+    avatarHue,
+    avatarColor,
+    photo: photo === null ? null : decodeAgentPhoto(photo),
+  };
+}
+
+function decodeAgentPhoto(value: unknown): AvatarImageInput {
+  const photo = decodeRecord(value, "agent photo");
+  const mimeType = requiredString(photo, "mimeType");
+  if (!isAvatarMimeType(mimeType) || !(photo.bytes instanceof Uint8Array)) throw new Error("Invalid agent photo.");
+  return { mimeType, bytes: photo.bytes };
 }
 
 export function decodeFollowUpsOpenedEvent(value: unknown): { serverId: string } {

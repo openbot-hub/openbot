@@ -40,7 +40,7 @@ export const messages = {
   "server.connection.offlineMemberStep": "如果一直離線，請聯絡它的所有者啟動它。",
   "server.connection.lastOnline": "上次線上：{time}",
   "server.connection.computerOffline":
-    "{name} 已離線。請確認它的電腦已開機並開啟了 OpenBot，且已在伺服器設定 > 成員中開啟發布該伺服器。",
+    "{name} 已離線。請確認它的電腦已開機並開啟了 OpenBot，且已在伺服器選項 > 成員管理中開啟「發布此伺服器」。",
   "server.connection.conversationFailed": "無法載入對話。請重試。",
   "server.connection.panelsFailed": "部分工作區面板無法載入。請重試。",
   "server.connection.retry": "再試一次",
@@ -948,7 +948,7 @@ export const messages = {
   "server.computer.approve.computerUse": "使用這台電腦的滑鼠、鍵盤和螢幕：{tool}\n\n{arguments}",
   "server.computer.approve.deny": "不允許",
   "server.computer.approve.allow": "允許",
-  "server.computer.approve.always": "始終允許該助手",
+  "server.computer.approve.always": "關閉共享前始終允許該助手",
   "server.settings.computerName": "電腦名稱",
   "server.settings.computerNameDescription":
     "助手用這個名稱稱呼這台電腦。你與之共享的所有伺服器都看到同一個名稱。留空則使用系統名稱。",

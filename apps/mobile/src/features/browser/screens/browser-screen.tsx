@@ -27,6 +27,7 @@ import { ChatGlassButton, ChatGlassIconButton } from "@/features/chat/components
 import {
   useAgentBrowserTab,
   useAgentBrowserTabs,
+  useBrowserAppLinkId,
   useBrowserHttpSignIn,
   useBrowserRequests,
   useBrowserTabsLoaded,
@@ -64,6 +65,7 @@ import {
 import { BrowserHttpSignInCard } from "../components/browser-http-sign-in-card";
 import { BrowserKeyTarget, type BrowserKeyTargetHandle } from "../components/browser-key-target";
 import { BrowserLiveStage, type BrowserLiveStageHandle } from "../components/browser-live-stage";
+import { useBrowserAppLink } from "../components/use-browser-app-link";
 import { useBrowserFeature } from "../components/use-browser-feature";
 import { useBrowserFileChooser } from "../components/use-browser-file-chooser";
 import { useBrowserLandscape } from "../components/use-browser-landscape";
@@ -199,6 +201,7 @@ function BrowserView({
   const tabs = useAgentBrowserTabs(agent.serverId, agent.id, threadId);
   const tab = useAgentBrowserTab(agent.serverId, agent.id, preferredTabId, threadId);
   const livePrompt = useBrowserHttpSignIn(agent.serverId, tab?.id ?? null);
+  const appLinkId = useBrowserAppLinkId(agent.serverId, tab?.id ?? null);
   const [answering, setAnswering] = useState<{ tabId: string; origin: string } | null>(null);
   const [signInUsername, setSignInUsername] = useState({ key: "", value: "" });
   const httpSignIn =
@@ -306,6 +309,7 @@ function BrowserView({
     setNotice(text);
   };
   useBrowserPopupFailure(tab, fail);
+  useBrowserAppLink(appLinkId);
 
   const copyText = async (text: string) => {
     try {

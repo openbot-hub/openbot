@@ -82,6 +82,7 @@ import type { AgentEnvironmentSource } from "../provider-drivers";
 import { TimeoutError, withTimeout } from "../with-timeout";
 import { isHiggsfieldServer } from "../workflows/higgsfield-media";
 import type { AgentMemories } from "./agent-memories";
+import { CodexApprovalsReviewers } from "./codex-approvals-reviewer";
 import { CodexArchiveRetries } from "./codex-archive-retries";
 import { readCodexMcpConfig } from "./codex-mcp-config";
 import { type CodexModelRoute, codexThreadUsesCurrentProvider, readCodexModelRoute } from "./codex-model-source";
@@ -418,6 +419,7 @@ export class ThreadLifecycle {
   readonly #givenTurnContext = new Map<string, string | null>();
   readonly #handoffWrites = Semaphore.makeUnsafe(1);
   readonly #archiveRetries: CodexArchiveRetries;
+  readonly #approvalsReviewers = new CodexApprovalsReviewers();
   readonly #pendingRuntimeRefreshes = new Map<string, PendingRuntimeRefresh>();
   readonly #mcpRuntimeRefreshes = new Set<string>();
   readonly #threadRuntimeRefreshes = new Map<string, number>();
@@ -477,6 +479,10 @@ export class ThreadLifecycle {
 
   approvalPolicy(agent: Pick<AgentSummary, "id" | "access">): CodexApprovalPolicy {
     return codexApprovalPolicy(agent, this.#asksFirst(agent.id));
+  }
+
+  approvalsReviewer(client: AgentClient): string {
+    return this.#approvalsReviewers.forClient(client);
   }
 
   #toolRuntimes(): McpToolRuntimes {
@@ -1412,7 +1418,7 @@ export class ThreadLifecycle {
       effort: agent.reasoningEffort,
       ...workspace,
       approvalPolicy: this.approvalPolicy(agent),
-      approvalsReviewer: "user",
+      approvalsReviewer: yield* this.#approvalsReviewers.refresh(client),
       sandbox: codexSandboxMode(agent),
       ...this.#workspaceOnlyParam(agent, client),
       ...this.#computerUseParam(agent, client),
@@ -2261,7 +2267,7 @@ export class ThreadLifecycle {
       effort: agent.reasoningEffort,
       ...workspace,
       approvalPolicy: this.approvalPolicy(agent),
-      approvalsReviewer: "user",
+      approvalsReviewer: this.approvalsReviewer(client),
       sandbox: codexSandboxMode(agent),
       ...this.#workspaceOnlyParam(agent, client),
       ...this.#computerUseParam(agent, client),
@@ -2308,6 +2314,7 @@ export class ThreadLifecycle {
     if (client.provider === "codex") yield* this.#archiveRetries.forget(externalThreadId);
     this.#conversation.bindThread(externalThreadId, agent.id);
     const givenContext = yield* this.#turnContextKey(agent, client);
+    yield* this.#approvalsReviewers.refresh(client);
     const { mcpServers, params: threadParams } = yield* this.#resumeParams(agent, client, externalThreadId);
     const publicThreadId = this.#conversation.publicThreadId(agent.id, externalThreadId);
     const routine = this.#hooks.isRoutineThread(publicThreadId);

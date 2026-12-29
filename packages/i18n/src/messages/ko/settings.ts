@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "좁게",
   "settings.chatLineSpacing.regular": "보통",
   "settings.chatLineSpacing.relaxed": "넓게",
+  "settings.chatWidth.title": "채팅 너비",
+  "settings.chatWidth.description": "넓은 창에서 메시지가 차지하는 너비예요.",
+  "settings.chatWidth.narrow": "좁게",
+  "settings.chatWidth.default": "기본",
+  "settings.chatWidth.full": "전체",
   "settings.motion.title": "모션",
   "settings.backgroundBlur.title": "배경 흐림",
   "settings.backgroundBlur.description":
@@ -410,7 +415,8 @@ export const messages = {
   "settings.notch.servers.description": "아일랜드에 항목을 표시할 서버를 선택해요.",
   "settings.notch.servers.later": "나중에 추가하는 서버도 표시",
   "settings.notch.size.title": "크기",
-  "settings.notch.size.description": "노치가 있는 디스플레이에서는 아일랜드가 노치보다 작아지지 않아요.",
+  "settings.notch.size.description":
+    "노치가 있는 디스플레이에서는 아일랜드가 노치보다 작아지지 않아요. 너비를 가장 작게 하면 노치 안에 머물고, 열 때만 상태를 보여 줘요.",
   "settings.notch.size.reset": "기본값으로 재설정",
   "settings.notch.size.width": "너비",
   "settings.notch.size.height": "높이",

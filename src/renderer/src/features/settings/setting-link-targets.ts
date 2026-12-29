@@ -33,6 +33,7 @@ const TARGETS: Record<Exclude<AppSettingLinkId, "island.show">, AppSettingLinkTa
   "notifications.preview": { tab: "notifications", row: "settings.notificationPreview.title" },
   "notifications.task-sound": { tab: "notifications", row: "settings.taskSound.title" },
   "notifications.action-sounds": { tab: "notifications", row: "settings.soundFeedback.title" },
+  "keyboard.ask-screen": { tab: "keyboard", row: "agent.screenAsk.title" },
   "voice.dictation": { tab: "voice", row: "settings.voice.dictation.section" },
   "voice.dictation-language": { tab: "voice", row: "settings.voice.language.section" },
   "voice.preferred-languages": { tab: "voice", row: "settings.voice.languages.title" },

@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "Kompakt",
   "settings.chatLineSpacing.regular": "Normal",
   "settings.chatLineSpacing.relaxed": "Weit",
+  "settings.chatWidth.title": "Chatbreite",
+  "settings.chatWidth.description": "Wie viel Platz Nachrichten in einem breiten Fenster nutzen.",
+  "settings.chatWidth.narrow": "Schmal",
+  "settings.chatWidth.default": "Standard",
+  "settings.chatWidth.full": "Voll",
   "settings.motion.title": "Bewegung",
   "settings.backgroundBlur.title": "Hintergrundunschärfe",
   "settings.backgroundBlur.description":
@@ -433,7 +438,8 @@ export const messages = {
   "settings.notch.servers.description": "Server auswählen, deren Einträge die Insel anzeigt.",
   "settings.notch.servers.later": "Später hinzugefügte Server anzeigen",
   "settings.notch.size.title": "Größe",
-  "settings.notch.size.description": "Auf einem Display mit Aussparung ist die Insel nie kleiner als die Aussparung.",
+  "settings.notch.size.description":
+    "Auf einem Display mit Aussparung ist die Insel nie kleiner als die Aussparung. Bei der kleinsten Breite bleibt sie in der Aussparung und zeigt den Status erst, wenn du sie öffnest.",
   "settings.notch.size.reset": "Auf Standard zurücksetzen",
   "settings.notch.size.width": "Breite",
   "settings.notch.size.height": "Höhe",

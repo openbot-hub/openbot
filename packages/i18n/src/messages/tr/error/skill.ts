@@ -53,6 +53,8 @@ export const messages = {
   "error.skill.ownCopyOlder":
     "Bu ajanın kendi {slug} becerisi bu becerinin daha eski bir revizyonu. Dosyalarını bu revizyonla değiştirin, ardından beceriyi yeniden ekleyin.",
   "error.skill.managedSlug": "OpenBot her ajana kendi {slug} becerisini verir. Bu beceriye başka bir ad verin.",
+  "error.skill.managedReadOnly":
+    "Yerleşik {slug} becerisi salt okunurdur. Kişisel kurallar eklemek için ajan ayarlarında Talimatlar’ı açın.",
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md 64 KB'tan daha büyük. Yayımlamadan önce kısaltın.",
   "error.skill.localNoRevisions": "Yerel becerinin yayımlanmış revizyonu yok.",
   "error.skill.localNotFound": "Bu yerel beceri yok. Kimliğini yerel beceriler listesinden kontrol edin.",

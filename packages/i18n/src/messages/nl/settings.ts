@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "Compact",
   "settings.chatLineSpacing.regular": "Normaal",
   "settings.chatLineSpacing.relaxed": "Ruim",
+  "settings.chatWidth.title": "Chatbreedte",
+  "settings.chatWidth.description": "Hoeveel ruimte berichten in een breed venster gebruiken.",
+  "settings.chatWidth.narrow": "Smal",
+  "settings.chatWidth.default": "Standaard",
+  "settings.chatWidth.full": "Volledig",
   "settings.motion.title": "Beweging",
   "settings.backgroundBlur.title": "Achtergrondvervaging",
   "settings.backgroundBlur.description":
@@ -431,7 +436,8 @@ export const messages = {
   "settings.notch.servers.description": "Kies de servers die items in het eiland tonen.",
   "settings.notch.servers.later": "Toon servers die je later toevoegt",
   "settings.notch.size.title": "Grootte",
-  "settings.notch.size.description": "Op een scherm met een notch is het eiland nooit kleiner dan de notch.",
+  "settings.notch.size.description":
+    "Op een scherm met een notch is het eiland nooit kleiner dan de notch. Bij de kleinste breedte blijft het in de notch en toont het de status pas als je het opent.",
   "settings.notch.size.reset": "Standaard herstellen",
   "settings.notch.size.width": "Breedte",
   "settings.notch.size.height": "Hoogte",

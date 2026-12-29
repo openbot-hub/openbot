@@ -2,10 +2,23 @@ import { setSystemTime } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { AgentEvent, ConversationMessage, ConversationPage, QueueDelivery } from "@openbot/contracts/ipc";
+import { isDeepStrictEqual } from "node:util";
+import type {
+  AgentEvent,
+  ChannelMessage,
+  ChannelTask,
+  ConversationMessage,
+  ConversationPage,
+  QueueDelivery,
+} from "@openbot/contracts/ipc";
+import { routineConversationEventItemType } from "@openbot/contracts/ipc";
 import type { LiveVoiceEvent } from "@openbot/contracts/team-protocol/live-voice-v1";
 import { createOpenBotLogger } from "@openbot/logging";
-import { projectChatMessages } from "../apps/mobile/src/features/chat/model/chat-messages";
+import {
+  channelProgressUpdateIds,
+  projectChannelMessages,
+  projectChatMessages,
+} from "../apps/mobile/src/features/chat/model/chat-messages";
 import { createSpokenWords } from "../apps/mobile/src/features/chat/model/gpt-live-words";
 import { replyCatchUpStep } from "../apps/mobile/src/features/chat/model/reply-catch-up";
 import { savedChatWorks } from "../apps/mobile/src/features/chat/model/reply-reveal";
@@ -1230,15 +1243,166 @@ async function sentCopyWaitsAfterTheQueue() {
   );
 }
 
+function streamedRowsMatchAFullPass() {
+  const progress = { provider: () => "claude" as const };
+  const localize = (text: string) => text;
+  const note = (id: string, text: string, status: "streaming" | "completed"): ConversationMessage => ({
+    ...replyMessage(text),
+    id: `${TURN}:narration:${id}`,
+    turnId: TURN,
+    itemType: "commentary",
+    status,
+  });
+  const answer = (text: string): ConversationMessage => ({
+    ...replyMessage(text),
+    id: "answer",
+    turnId: TURN,
+    status: "streaming",
+  });
+  const base = [userMessage, note("0", "Same words", "completed")];
+  const steps = [
+    [...base, note("1", "Reading", "streaming"), answer("Same")],
+    [...base, note("1", "Reading files", "streaming"), answer("Same")],
+    [...base, note("1", "Reading files", "streaming"), answer("Same words")],
+    [...base, note("1", "Reading files", "streaming"), answer("Same words and more")],
+    [...base, note("1", "Reading files", "completed"), answer("Same words and more")],
+  ];
+  const entries = (messages: ConversationMessage[]): ChannelMessage[] =>
+    messages.map((message, index) => ({
+      id: `entry-${message.id}`,
+      channelId: "channel-1",
+      sequence: index + 1,
+      author:
+        message.author === "user"
+          ? { kind: "member", id: "member-1", name: "Member" }
+          : { kind: "agent", id: AGENT, name: "Agent" },
+      taskId: null,
+      superseded: false,
+      message,
+    }));
+  const tasks: ChannelTask[] = [];
+  const project = (messages: ConversationMessage[], rows: ChannelMessage[]) => ({
+    chat: projectChatMessages(messages, null, null, progress),
+    channel: projectChannelMessages(rows, tasks, "member-1", localize, progress),
+    updates: [...channelProgressUpdateIds(rows, progress)],
+  });
+  let previous: ChannelMessage[] = [];
+  const kept = new Map<string, ConversationMessage>();
+  const streamed = steps.map((step) => {
+    const messages = step.map((message) => {
+      const known = kept.get(message.id);
+      if (known && isDeepStrictEqual(known, message)) return known;
+      kept.set(message.id, message);
+      return message;
+    });
+    previous = entries(messages).map((entry) => previous.find((item) => item.message === entry.message) ?? entry);
+    return structuredClone(project(messages, previous));
+  });
+  const full = steps.map((step, index) => {
+    const messages = structuredClone(step);
+    return project(
+      messages,
+      entries(messages).map((entry) => ({ ...entry, channelId: `full-pass-${index}` })),
+    );
+  });
+  steps.forEach((_, index) => {
+    check(
+      `streamed rows: update ${index + 1} of a channel gives the rows of a full pass`,
+      isDeepStrictEqual(
+        [streamed[index]?.channel, streamed[index]?.updates],
+        [full[index]?.channel, full[index]?.updates],
+      ),
+      streamed[index]?.channel,
+    );
+  });
+  const thinking = streamed[1]?.chat.find((row) => row.kind === "thinking");
+  check(
+    "streamed rows: a note delta changes its own step only",
+    thinking?.kind === "thinking" &&
+      isDeepStrictEqual(
+        thinking.steps.map((item) => item.text),
+        ["Same words", "Reading files"],
+      ),
+    thinking,
+  );
+}
+
+function healthCardOfARoutineRun() {
+  const starter = (id: string, change: Partial<ConversationMessage> = {}): ConversationMessage => ({
+    ...userMessage,
+    id,
+    ...change,
+  });
+  const routine = (routineId: string) => ({
+    routineId,
+    runId: `run-${routineId}`,
+    name: "Health",
+    scheduledFor: CREATED_AT,
+  });
+  const card: ConversationMessage = {
+    id: "health-card",
+    turnId: TURN,
+    author: "system",
+    source: "system",
+    text: "",
+    createdAt: CREATED_AT,
+    status: "completed",
+    questionPrompt: {
+      requestId: "health-request",
+      questions: [{ id: "health", header: "Health", question: "Health", isSecret: true, options: null }],
+      resolution: null,
+    },
+  };
+  const routineOfCard = (...starters: ConversationMessage[]) => {
+    const row = projectChatMessages([...starters, card], "member-1").find((item) => item.kind === "question");
+    return row?.kind === "question" ? row.routineId : "no card";
+  };
+  const run = starter("run", { routine: routine("routine-1") });
+  const otherMember = { id: "member-2", name: "Ada" };
+  const lifecycle = starter("updated", {
+    author: "system",
+    source: "system",
+    text: "Health",
+    itemType: routineConversationEventItemType("updated", "routine-1"),
+  });
+  check("health card: a routine run names its routine", routineOfCard(run) === "routine-1", routineOfCard(run));
+  check(
+    "health card: an earlier message of another turn does not hide the routine",
+    routineOfCard(starter("earlier", { turnId: "turn-0" }), run) === "routine-1",
+  );
+  check("health card: a person's message names no routine", routineOfCard(starter("own")) === undefined);
+  check(
+    "health card: a changed routine in another member's turn names no routine",
+    routineOfCard(starter("other", { senderMember: otherMember }), lifecycle) === undefined,
+  );
+  check(
+    "health card: another member's message in the run names no routine",
+    routineOfCard(run, starter("joined", { senderMember: otherMember, steered: true })) === undefined,
+  );
+  check(
+    "health card: the card of another run names no routine",
+    routineOfCard(starter("own"), {
+      ...starter("other-run", { author: "system", source: "system", routine: routine("routine-2") }),
+      turnId: undefined,
+    }) === undefined,
+  );
+  check(
+    "health card: two routines in one turn name no routine",
+    routineOfCard(run, starter("second-run", { routine: routine("routine-2") })) === undefined,
+  );
+}
+
 async function run() {
   await mkdir(OUT, { recursive: true });
   notificationCopies();
+  streamedRowsMatchAFullPass();
   liveCallKeepsUnsentWords();
   sentMessageStaysVisible();
   await sentCopyWaitsAfterTheQueue();
   await refreshSavedHistory();
   answeredRequestAtAnOlderMessage();
   closedCardAtAnOlderMessage();
+  healthCardOfARoutineRun();
   const failed = await failedLoads();
   await failedLoadReadsLiveAfterAJoin();
   await failedLoadKeepsDeltas();

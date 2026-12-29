@@ -164,6 +164,15 @@ triggers, and the `ingress` socket sends it to Signal. The account service check
 with the host's GitHub sign-in; D1 keeps none of them. Signal gives each event to every host that
 watches its repository, and the host answers with `github-delivery-result`.
 
+The route needs a host credential. While a GitHub trigger is active, `SignalIngress` asks
+`WebhookRelay.repairHost` to register the host before it opens the socket when the credential is
+missing, and once more after a `host_unauthorized` answer. It is an automatic register, so a removed
+host stays removed. The GitHub catalog then has `hostRemoved`, and the trigger shows **Connect again**
+on that computer (`events:connect-again`). A later refusal in the same run gives `hostRefused`: OpenBot does not replace the credential again, so two
+copies of one server do not take it from each other, and the trigger shows the general warning with
+**Connect again**. For other faults the catalog has `reconnecting`. The fields are optional: older
+clients drop them and show the general warning.
+
 `Workflows.receiveGitHub` records each delivery in `workflow_github_deliveries`, without the body,
 the newest 50 per trigger (`WORKFLOW_GITHUB_DELIVERY_LIMIT`). A delivery ID that is there already
 records nothing. A delivery is `started`, `waiting` (its item has an open run), or `skipped` with a
