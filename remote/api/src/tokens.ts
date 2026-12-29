@@ -435,7 +435,7 @@ export class RemoteTokenService {
     const active = this.#pendingJwksReload;
     if (active) return active;
     const nowMs = Date.now();
-    if (this.#es256Keys.length > 0 && nowMs - this.#lastJwksReloadAt < JWKS_RELOAD_COOLDOWN_MS)
+    if (!this.#es256KeysStale(nowMs) && nowMs - this.#lastJwksReloadAt < JWKS_RELOAD_COOLDOWN_MS)
       return Promise.reject(new Error("Signature verification failed."));
     this.#lastJwksReloadAt = nowMs;
     const reload = (async () => {
