@@ -1206,7 +1206,8 @@ For a page's own `alert` with no watch, the engine calls the reply callback of E
 | Event | Dialog |
 | --- | --- |
 | Page's own `alert` in an agent tab, with no agent action and no person input in the last 5 s | OK at once. The agent gets the text in its next snapshot. |
-| `alert` while an agent's `submit_secret` fills and submits a sign-in form | OK at once, so the submit click returns and the fields are cleared. The text, without the submitted secret, goes to the agent as `pageAlert` in the `submit_secret` result. A `confirm` there stays native, and the submit goes to a takeover. |
+| `alert` while an agent's `submit_secret` fills and submits a sign-in form | OK at once, so the submit click returns and the fields are cleared. The text, without the submitted secret, goes to the agent as `pageAlert` in the `submit_secret` result. |
+| `confirm` during that `submit_secret`, or an `alert` in the 5 s after a person's input | Native box for 5 s, so a person at the host can answer and the sign-in goes on. With no answer, OpenBot presses Cancel for a `confirm` and OK for an `alert` with the same CDP answer as `handle_dialog`. For this, the engine keeps its debugger and `Page` events on during the submit. An open box holds the submit click, and the tab queue waits behind it, so the tab would stay locked. If the page does not change after Cancel, the submit goes to a takeover with a fixed reason, without the text of the page, and the page stays usable. |
 | Person's click, or a `confirm` from a tool that is not an input action, or any dialog in a person's tab | Native box. The agent is not told. A live view with `browser-view-dialog-v1` shows it (below). |
 | Turn ends | Handed off: the box stays for a person, and the agent can no longer answer it. |
 | Person answers first | `handle_dialog` fails with "This dialog is closed". |
