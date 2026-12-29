@@ -553,6 +553,33 @@ try {
     },
   );
 
+  await check("a scheduled run that never started keeps its wait for the limit after a restart", async () => {
+    limited.add(SMALL);
+    setModel(pinned, { provider: "codex", model: SMALL, reasoningEffort: "low" });
+    const first = await start(pinned);
+    await waitFor("the run that reaches the limit", () => runOf(pinned, first)?.status === "queued");
+    await waitFor("the end of its turn", () => turns.at(-1)?.ended === "failed");
+    const late = createRoutine("OLDCHAT");
+    setModel(late, { provider: "codex", model: SMALL, reasoningEffort: "low" });
+    const from = turns.length;
+    const runId = await startScheduled(late);
+    await chat("CHAT-AT-LIMIT");
+    assert.deepEqual(turnsSince(from, "OLDCHAT"), [], "The run waits with no turn.");
+    moveSlotToYesterday(runId);
+    await runCauseEffect(service.stop());
+    database.close();
+    longTimers.clear();
+    ({ database, store, service } = await startService());
+    await waitFor("the turn that reaches the limit again", () => turnsSince(from, "OLDCHAT")[0]?.ended === "failed");
+    await waitFor("the wait at the limit", () => runOf(late, runId)?.status === "queued");
+    limited.delete(SMALL);
+    for (const wake of [...longTimers]) wake();
+    await waitFor("the run after the limit", () => runOf(late, runId)?.status === "succeeded");
+    await waitFor("the first run after the limit", () => runOf(pinned, first)?.status === "succeeded");
+    await runCauseEffect(service.deleteRoutine({ agentId, routineId: late }));
+    setModel(pinned, { provider: "codex", model: MIDDLE, reasoningEffort: "low" });
+  });
+
   await check("a sign-out moves only the runs on that provider to a backup model", async () => {
     const waits = (provider: AgentProvider) =>
       waitFor(`${provider} to need a sign-in`, () =>

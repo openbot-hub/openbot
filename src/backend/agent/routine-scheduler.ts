@@ -343,7 +343,6 @@ export class RoutineScheduler implements RoutineDueSource {
   readonly #webhookRoutines: (() => WebhookRoutineWriter) | undefined;
   readonly #deliveryTimezones = new Map<string, string>();
   readonly #dispatching = new Set<string>();
-  readonly #limitHeldDeliveries = new Set<string>();
   readonly #waitingDispatches = new Map<string, WaitingDispatch>();
   readonly #refusedRuns = new Map<string, RefusedRun>();
   readonly #leftoverRunIds = new Set<string>();
@@ -766,18 +765,23 @@ export class RoutineScheduler implements RoutineDueSource {
     for (const run of this.#routines.pendingRuns()) this.#leftoverRunIds.add(run.id);
     this.#routines.skipMissed(now, held, closedPeriod);
     this.#clearStreaksAhead(now);
+    this.#routines.lateRunCheckStart(now);
   }
 
   noteUsageLimitHold(queuedDeliveryIds: readonly string[]): void {
-    for (const deliveryId of this.#limitHeldDeliveries) {
-      if (this.#mailbox.getDelivery(deliveryId)?.delivery.status !== "queued")
-        this.#limitHeldDeliveries.delete(deliveryId);
+    try {
+      for (const deliveryId of queuedDeliveryIds) {
+        const run = this.#routines.runForDelivery(deliveryId);
+        if (run?.kind === "scheduled") this.#routines.rememberUsageLimitWait(run);
+      }
+    } catch (error) {
+      logger.warn("OpenBot could not save that a routine run waits for a usage limit.", {
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
-    for (const deliveryId of queuedDeliveryIds) this.#limitHeldDeliveries.add(deliveryId);
   }
 
   skipStaleRun(deliveryId: string, now = Date.now()): boolean {
-    if (this.#limitHeldDeliveries.has(deliveryId)) return false;
     const run = this.#routines.runForDelivery(deliveryId);
     if (!run) return false;
     try {
@@ -818,7 +822,9 @@ export class RoutineScheduler implements RoutineDueSource {
     const scheduledFor = new Date(run.scheduledFor);
     return (
       now - scheduledFor.getTime() >= STALE_RUN_MIN_DELAY_MS &&
-      nextValidRoutineOccurrence(routine.trigger.schedule, routine.timezone, scheduledFor).getTime() <= now
+      nextValidRoutineOccurrence(routine.trigger.schedule, routine.timezone, scheduledFor).getTime() <= now &&
+      !this.#routines.waitedAtUsageLimit(run.id) &&
+      run.createdAt >= this.#routines.lateRunCheckStart(new Date(now))
     );
   }
 

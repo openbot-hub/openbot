@@ -340,12 +340,13 @@ async function checkRunsThatWaitedTooLong(agentId: string) {
       schedule: timing,
       missedPolicy,
     }).id;
-  const [blocker, stale, runOnce, sameSlot, minutesLate] = [
+  const [blocker, stale, runOnce, sameSlot, minutesLate, beforeUpdate] = [
     create("blocker"),
     create("day before"),
     create("run once", "run-once"),
     create("same slot"),
     create("minutes late", "skip", everyQuarter),
+    create("queued before the update"),
   ];
   await setThreadLimit(1);
   await writeFile(fakeHold, "");
@@ -356,6 +357,10 @@ async function checkRunsThatWaitedTooLong(agentId: string) {
   const runOnceRun = await queuedRun(agentId, runOnce, 26 * HOUR_MS);
   const sameSlotRun = await queuedRun(agentId, sameSlot, 2 * HOUR_MS);
   const minutesLateRun = await queuedRun(agentId, minutesLate, HOUR_MS / 3);
+  const beforeUpdateRun = await queuedRun(agentId, beforeUpdate, 26 * HOUR_MS);
+  service.database.connection
+    .prepare("UPDATE projection_routine_runs SET created_at = scheduled_for WHERE run_id = ?")
+    .run(beforeUpdateRun.id);
   await setThreadLimit(4);
   const skipped = await lateRunEnd("day before", staleRun);
   pass("A queued run whose next slot came does not start", skippedTooLate(skipped), JSON.stringify(skipped));
@@ -369,6 +374,7 @@ async function checkRunsThatWaitedTooLong(agentId: string) {
     ["run once", runOnceRun],
     ["same slot", sameSlotRun],
     ["minutes late", minutesLateRun],
+    ["queued before the update", beforeUpdateRun],
   ] as const) {
     const late = await lateRunEnd(name, run);
     pass(`A late run still starts: ${name}`, late.status === "succeeded" && late.turns === 1, JSON.stringify(late));

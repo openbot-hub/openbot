@@ -34,6 +34,12 @@ function quietRunKey(runId: string): string {
   return `routine:quiet-run:${runId}`;
 }
 
+function usageLimitWaitKey(runId: string): string {
+  return `routine:usage-limit-wait:${runId}`;
+}
+
+const LATE_RUN_CHECK_START_COMMAND_ID = "routine:late-run-check-start";
+
 function runWaitsKey(runId: string): string {
   return `routine:run-waits:${runId}`;
 }
@@ -251,6 +257,40 @@ export class AgentRoutineStore extends RoutineStore {
         },
       ],
       () => true,
+    );
+  }
+
+  rememberUsageLimitWait(run: RoutineRun): void {
+    this.database.dispatch(
+      usageLimitWaitKey(run.id),
+      [
+        {
+          aggregateType: this.tables.runAggregate,
+          aggregateId: run.routineId,
+          eventType: "routine.usage-limit-wait",
+          payload: { runId: run.id },
+        },
+      ],
+      () => true,
+    );
+  }
+
+  waitedAtUsageLimit(runId: string): boolean {
+    return this.database.commandResult(usageLimitWaitKey(runId)) === true;
+  }
+
+  lateRunCheckStart(now: Date): string {
+    return this.database.dispatch(
+      LATE_RUN_CHECK_START_COMMAND_ID,
+      [
+        {
+          aggregateType: "agent-routine-late-run-check",
+          aggregateId: LATE_RUN_CHECK_START_COMMAND_ID,
+          eventType: "routine.late-run-check-started",
+          payload: {},
+        },
+      ],
+      () => now.toISOString(),
     );
   }
 
