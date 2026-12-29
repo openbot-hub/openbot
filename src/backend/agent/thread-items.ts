@@ -27,6 +27,7 @@ import { OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
 import { piOpenBotToolName } from "../pi-mcp-names";
 import {
   bridgedToolName,
+  calledToolName,
   type DynamicToolCallParams,
   getArray,
   getRecord,
@@ -742,7 +743,7 @@ function acpBridgedTool(item: ThreadItem) {
   if (!call?.named) return undefined;
   const { server, tool, named, input } = call;
   if (named === ACP_TOOL_CALL) {
-    const called = getString(input, "name") ?? getString(input, "tool");
+    const called = calledToolName(input);
     return called ? BUILTIN_TOOL_CATALOG.find((entry) => entry.name === qualifiedToolName(called)) : undefined;
   }
   return server && tool
@@ -1172,7 +1173,7 @@ function acpCalledToolName(item: ThreadItem): string | null {
   const name = acpMcpToolName(item);
   if (!name || !ACP_OPENBOT_TOOL_CALL.test(name)) return name;
   const input = acpCall(item)?.input;
-  const called = getString(input, "name") ?? getString(input, "tool");
+  const called = calledToolName(input);
   return called ? qualifiedToolName(called) : null;
 }
 

@@ -78,6 +78,7 @@ import type { ModelTextMask } from "../mcp-redaction";
 import { perfCount } from "../perf-probe-hooks";
 import {
   type AppServerNotification,
+  calledToolName,
   type DynamicToolCallParams,
   type DynamicToolResult,
   decodeAccountLoginCompletedResult,
@@ -9326,7 +9327,7 @@ function channelNoteStep(item: DynamicRecord): "result" | "other" | null {
   }
   if (!BRIDGE_TOOL.test(name)) return CHANNEL_RESULT_NAME.test(name) ? "result" : "other";
   const args = threadItem.arguments;
-  const called = getString(args, "name") ?? getString(args, "tool") ?? getString(args, "tool_name");
+  const called = calledToolName(args) ?? getString(args, "tool_name");
   if (called === null) return null;
   return CHANNEL_RESULT_NAME.test(called) ? "result" : "other";
 }
@@ -9343,7 +9344,7 @@ function outcomeOfItem(item: ThreadItem): RoutineRunOutcome | null {
 
 function codeModeOpenBotTool(call: unknown): string | null {
   const tool = getString(call, "tool");
-  const name = tool === "openbot.tool_call" ? getString(getRecord(call, "input"), "name") : tool;
+  const name = tool === "openbot.tool_call" ? calledToolName(getRecord(call, "input")) : tool;
   return name?.startsWith("openbot.") ? name.slice("openbot.".length) : null;
 }
 
