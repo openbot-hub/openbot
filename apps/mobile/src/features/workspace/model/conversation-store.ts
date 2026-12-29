@@ -445,10 +445,13 @@ export class MobileConversationStore {
     const keptPlace = restoring ? undefined : this.#keptPlaces.get(page.agentId);
     const placeShown = Boolean(keptPlace && indices?.has(keptPlace));
     if (!cursor && !restoring) this.#keptPlaces.delete(page.agentId);
-    const joins = keptPlace ? page.messages.some(({ id }) => indices?.has(id) && !liveIds.has(id)) : Boolean(overlap);
+    const joins = page.messages.some(({ id }) => id === keptPlace || (indices?.has(id) && !liveIds.has(id)));
     const keepDetached = (current?.detached || placeShown) && sameThread && !attach && !joins;
     if (!cursor && current && keepDetached && page.pageInfo.hasOlder) {
-      if (!current.detached) this.#publish(page.agentId, { ...current, detached: true }, false);
+      if (!current.detached) {
+        const end = current.messages.findLastIndex(({ id }) => id === keptPlace || !liveIds.has(id));
+        this.#publish(page.agentId, { ...current, messages: current.messages.slice(0, end + 1), detached: true });
+      }
       this.#beforeDetach.set(page.agentId, replaceEqualDeep(saved, page));
       this.#outdatedSaved.delete(page.agentId);
       return;

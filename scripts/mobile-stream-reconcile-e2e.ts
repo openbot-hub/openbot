@@ -1299,7 +1299,7 @@ async function windowEdges() {
   leaveQuoted();
 }
 
-function unreadPageBelowLiveText() {
+async function unreadPageBelowLiveText() {
   for (const inPage of [false, true]) {
     const frames = createFrames();
     const store = new MobileConversationStore(frames.schedule);
@@ -1332,6 +1332,41 @@ function unreadPageBelowLiveText() {
     { ids: apart.get(AGENT)?.messages.map((message) => message.id) },
   );
   leaveApart();
+  const placedFrames = createFrames();
+  const placed = new MobileConversationStore(placedFrames.schedule);
+  placed.restore(windowPage(9, 1, 20));
+  const leavePlaced = placed.subscribe(AGENT, () => {});
+  for (const word of words(91, 92)) placed.enqueue(delta(word.revision, word.text));
+  placedFrames.run();
+  check("unread place: the running reply shows below the saved rows", replyText(placed) === "w91 w92 ");
+  placed.keepPlace(AGENT, "m18");
+  for (const revision of [91, 93]) {
+    const newest = windowPage(revision, 60, 90);
+    placed.applyPage({ ...newest, messages: [...newest.messages, replyMessage("w91 ")] });
+  }
+  const placedIds = placed.get(AGENT)?.messages.map((message) => message.id) ?? [];
+  const anchors: string[] = [];
+  await placed.loadNewer(
+    AGENT,
+    async (messageId) => {
+      anchors.push(messageId);
+      return windowPage(93, 15, 40);
+    },
+    () => true,
+  );
+  check(
+    "unread place: a running reply and a second newest page do not move the reader or skip messages",
+    placedIds.at(0) === "m1" &&
+      placedIds.at(-1) === "m20" &&
+      anchors.join() === "m20" &&
+      placed.get(AGENT)?.messages.at(-1)?.id === "m40",
+    { last: placedIds.at(-1), first: placedIds.at(0), anchors, end: placed.get(AGENT)?.messages.at(-1)?.id },
+  );
+  check(
+    "unread place: the arrow shows the newest page with the running reply",
+    placed.showLatest(AGENT) && placed.get(AGENT)?.messages.at(-1)?.id === REPLY,
+  );
+  leavePlaced();
   const attached = new MobileConversationStore(createFrames().schedule);
   attached.applyPage(windowPage(9, 1, 20));
   check("old window: a chat at its newest page still reads again when the user asks", !attached.showLatest(AGENT));
@@ -1694,7 +1729,7 @@ async function run() {
   await sentCopyWaitsAfterTheQueue();
   await refreshSavedHistory();
   answeredRequestAtAnOlderMessage();
-  unreadPageBelowLiveText();
+  await unreadPageBelowLiveText();
   closedCardAtAnOlderMessage();
   healthCardOfARoutineRun();
   const failed = await failedLoads();
