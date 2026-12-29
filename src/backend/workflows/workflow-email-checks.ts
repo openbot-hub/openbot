@@ -40,7 +40,7 @@ function emailTriggerProblem({ fields }: WorkflowNode, names: ReadonlySet<string
   return null;
 }
 
-function emailOutputProblem({ fields }: WorkflowNode, names: ReadonlySet<string>): string | null {
+function emailOutputProblem({ fields }: WorkflowNode, names: ReadonlySet<string>) {
   const changed = (name: string) => names.has("target") || names.has(name);
   if (changed("mode") && !isOneOf(WORKFLOW_EMAIL_MODES, fields.mode))
     return "the email output has no mode, so it would send with no Send card. Set mode to draft, or to send only if the user asked to send without a check.";
@@ -51,19 +51,33 @@ function emailOutputProblem({ fields }: WorkflowNode, names: ReadonlySet<string>
   return null;
 }
 
-function changedNodes(before: WorkflowGraph, after: WorkflowGraph): WorkflowNode[] {
-  const saved = new Map(before.nodes.map((node) => [node.id, workflowFieldsKey(node)]));
-  return after.nodes.filter((node) => saved.get(node.id) !== workflowFieldsKey(node));
-}
-
 export function changedEmailNodes(before: WorkflowGraph, after: WorkflowGraph): WorkflowNode[] {
-  return changedNodes(before, after).filter((node) => isEmailTrigger(node) || isEmailOutput(node));
+  const saved = new Map(before.nodes.map((node) => [node.id, workflowFieldsKey(node)]));
+  return after.nodes.filter(
+    (node) => (isEmailTrigger(node) || isEmailOutput(node)) && saved.get(node.id) !== workflowFieldsKey(node),
+  );
 }
 
-const sendsEmail = (node: WorkflowNode) => isEmailOutput(node) && node.fields.mode !== "draft";
+function pathInto(graph: WorkflowGraph, outputId: string): string {
+  const ids = new Set([outputId]);
+  for (const id of ids) for (const edge of graph.edges) if (edge.to === id) ids.add(edge.from);
+  const nodes = graph.nodes
+    .filter((node) => ids.has(node.id))
+    .map((node) => JSON.stringify([node.id, workflowFieldsKey(node), node.schedule ?? null]));
+  const edges = graph.edges
+    .filter((edge) => ids.has(edge.to))
+    .map((edge) => JSON.stringify([edge.from, edge.to, edge.type, edge.branch ?? null]));
+  return JSON.stringify([nodes.sort(), edges.sort()]);
+}
 
-export function changesEmailSend(changed: readonly WorkflowNode[], after: WorkflowGraph): boolean {
-  return changed.some(sendsEmail) || (changed.some(isEmailTrigger) && after.nodes.some(sendsEmail));
+function emailSendPaths(graph: WorkflowGraph): Map<string, string> {
+  const sends = graph.nodes.filter((node) => isEmailOutput(node) && node.fields.mode !== "draft");
+  return new Map(sends.map((node) => [node.id, pathInto(graph, node.id)]));
+}
+
+export function changesEmailSend(before: WorkflowGraph, after: WorkflowGraph): boolean {
+  const saved = emailSendPaths(before);
+  return [...emailSendPaths(after)].some(([id, path]) => saved.get(id) !== path);
 }
 
 export function emailMailboxProblem(node: WorkflowNode, mailboxes: readonly WorkflowEmailFolders[]): string | null {

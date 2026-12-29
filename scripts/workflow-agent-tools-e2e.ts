@@ -769,6 +769,41 @@ try {
       change.value,
     );
   }
+  sendRefusal = null;
+  const guarded = await mailCall("email-send-approval", [
+    { op: "add", ref: "mail", kind: "trigger", fields: { trigger: "email", connectionId: "acct-1" } },
+    { op: "add", ref: "ok", kind: "approval", from: "mail", fields: { question: "Send it?" } },
+    {
+      op: "add",
+      ref: "reply",
+      kind: "output",
+      from: "ok",
+      fields: { target: "email", mode: "send", action: "reply" },
+    },
+  ]);
+  check("a sending workflow with an approval is saved with consent", guarded.ok, guarded.value);
+  const { workflowId: guardedId, ids: guardedIds } = created.parse(guarded.value);
+  sendRefusal = "No send in this turn.";
+  for (const [label, ops] of [
+    [
+      "removes the approval",
+      [
+        { op: "remove", node: guardedIds.ok },
+        { op: "connect", from: guardedIds.mail, to: guardedIds.reply },
+      ],
+    ],
+    ["adds a way around the approval", [{ op: "connect", from: guardedIds.mail, to: guardedIds.reply }]],
+    ["changes a step before the send", [{ op: "update", node: guardedIds.ok, fields: { question: "Go?" } }]],
+  ] as const) {
+    const change = await mailCall(`failure-send-path-${label}`, ops, guardedId);
+    check(`an edit that ${label} needs consent`, refusedWith(change, "No send in this turn."), change.value);
+  }
+  const toDraft = await mailCall(
+    "send-to-draft",
+    [{ op: "update", node: guardedIds.reply, fields: { mode: "draft" } }],
+    guardedId,
+  );
+  check("a change from send to draft needs no consent", toDraft.ok, toDraft.value);
   const otherStep = await mailCall("send-other-step", [{ op: "add", kind: "note", fields: { text: "Hi" } }], sendId);
   check("another change of a sending workflow needs no consent", otherStep.ok, otherStep.value);
   for (const [field, value, text] of [

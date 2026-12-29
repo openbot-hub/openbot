@@ -992,11 +992,11 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
     before: WorkflowGraph,
     applied: { graph: WorkflowGraph; ids: Record<string, string> },
   ) {
-    const nodes = email ? changedEmailNodes(before, applied.graph) : [];
-    if (!email || nodes.length === 0) return null;
-    const refusal = changesEmailSend(nodes, applied.graph) ? email.sendRefusal() : null;
+    if (!email) return null;
+    const refusal = changesEmailSend(before, applied.graph) ? email.sendRefusal() : null;
     if (refusal) return refusal;
-    const mailboxes = yield* email.mailboxes();
+    const nodes = changedEmailNodes(before, applied.graph);
+    const mailboxes = nodes.length > 0 ? yield* email.mailboxes() : null;
     if (!mailboxes) return null;
     for (const node of nodes) {
       const problem = emailMailboxProblem(node, mailboxes);
