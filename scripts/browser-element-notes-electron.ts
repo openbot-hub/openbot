@@ -385,7 +385,7 @@ async function main(): Promise<void> {
       await guardedContents.executeJavaScript(`(() => {
         const rows = document.createElement("div");
         rows.id = "rows";
-        rows.style.cssText = "position:absolute;left:0;top:50px;width:280px;height:120px;background:white";
+        rows.style.cssText = "position:absolute;left:0;top:50px;width:800px;height:500px;background:white";
         rows.innerHTML = [0, 1, 2].map((row) => '<div style="position:absolute;top:' + row * 40 + 'px;height:40px;width:280px"><input type="checkbox"><span id="row' + row + '">Customer ' + row + "</span></div>").join("");
         document.body.append(rows);
         const box = document.querySelector("#row2").getBoundingClientRect();
