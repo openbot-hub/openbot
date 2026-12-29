@@ -42,6 +42,7 @@ export interface BrowserHostTab {
   hasSharedBrowsingContext?: boolean;
   secretDocument?: boolean;
   secretShown?: boolean;
+  blankBeforeReload?: boolean;
   keptSecrets?: readonly string[] | undefined;
   filledCard?: boolean;
   chargedCardFill?: { payment: string; numberField: string } | undefined;

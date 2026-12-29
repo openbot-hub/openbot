@@ -1400,7 +1400,8 @@ as the page, it ignores the part after `#`, which a browser does not send to a s
 in through a hidden frame this way. It reads the full address when agent code ran on the site of the
 frame, and it checks each redirect, because a redirect keeps the part after `#`. The saved-login fill
 uses the same rule. Otherwise it loads the current
-URL with GET to replace the document without replaying a form POST. Failure retains protection and falls back to takeover. A new document releases it and
+URL with GET to replace the document without replaying a form POST. For an address with a `#` part, Chromium only
+moves inside the page, so OpenBot opens `about:blank` first; that blank step does not release the protection. Failure retains protection and falls back to takeover. A new document releases it and
 clears navigation history; manual takeover
 completion alone cannot release it. Secrets are not retried. Authentication inside unsupported frames,
 unclear OAuth account selection, a CAPTCHA that the agent could not solve,
