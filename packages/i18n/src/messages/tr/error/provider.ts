@@ -330,6 +330,8 @@ export const messages = {
     "OpenCode Go isteği reddetti. Yeni bir API anahtarı bunu düzeltmez. OpenCode Go planınız etkin olmayabilir veya OpenCode Go ağınızı engelliyor olabilir: bazı hizmetler VPN'leri, proxy'leri veya bazı ülkeleri engeller. Planınızın OpenCode Console'da etkin olduğundan emin olun ya da VPN'i kapatın, sonra yeniden deneyin. Başka bir model de seçebilirsiniz.",
   "error.provider.opencodeGoRefusalReason":
     "OpenCode Go isteği reddetti. OpenCode Console'da planınızı ve API anahtarınızı kontrol edin veya başka bir model seçin.\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "OpenCode, OpenCode hesabınızın oturumunu şu anda yenileyemedi. Mesajınızı biraz sonra yeniden gönderin. Hata sürerse ajanı çalıştıran bilgisayarın internet bağlantısını kontrol edin.",
   "error.provider.opencodeServiceFailure":
     "OpenCode, yerel hizmeti başarısız olduğu için bu turu tamamlayamadı. Tekrar deneyin. Hata sürerse Ayarlar'da OpenCode'u yeniden bağlayın.",
   "error.provider.opencodeStorageFailure":

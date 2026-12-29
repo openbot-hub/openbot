@@ -295,6 +295,8 @@ export const messages = {
     "OpenCode Go ปฏิเสธคำขอ API key ใหม่แก้ปัญหานี้ไม่ได้ แพ็กเกจ OpenCode Go ของคุณอาจไม่ได้ใช้งานอยู่ หรือ OpenCode Go อาจบล็อกเครือข่ายของคุณ: บางบริการบล็อก VPN พร็อกซี หรือบางประเทศ ตรวจสอบว่าแพ็กเกจของคุณใช้งานอยู่ใน OpenCode Console หรือปิด VPN แล้วลองอีกครั้ง คุณยังเลือกโมเดลอื่นได้ด้วย",
   "error.provider.opencodeGoRefusalReason":
     "OpenCode Go ปฏิเสธคำขอ ตรวจสอบแพ็กเกจและ API key ของคุณใน OpenCode Console หรือเลือกโมเดลอื่น\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "ตอนนี้ OpenCode ต่ออายุการลงชื่อเข้าใช้บัญชี OpenCode ของคุณไม่ได้ ส่งข้อความอีกครั้งในอีกสักครู่ หากข้อผิดพลาดยังเกิดอยู่ ให้ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตของคอมพิวเตอร์ที่รันเอเจนต์",
   "error.provider.opencodeServiceFailure":
     "OpenCode ทำรอบนี้ไม่เสร็จเพราะบริการภายในเครื่องล้มเหลว ลองอีกครั้ง หากข้อผิดพลาดยังเกิดอยู่ ให้เชื่อมต่อ OpenCode อีกครั้งในการตั้งค่า",
   "error.provider.opencodeStorageFailure":

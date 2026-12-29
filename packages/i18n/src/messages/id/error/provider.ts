@@ -333,6 +333,8 @@ export const messages = {
     "OpenCode Go menolak permintaan. Kunci API baru tidak akan mengatasinya. Paket OpenCode Go Anda mungkin tidak aktif atau OpenCode Go memblokir jaringan Anda. Beberapa layanan memblokir VPN, proksi, atau negara tertentu. Pastikan paket Anda aktif di OpenCode Console atau nonaktifkan VPN, lalu coba lagi. Anda juga dapat memilih model lain.",
   "error.provider.opencodeGoRefusalReason":
     "OpenCode Go menolak permintaan. Periksa paket dan kunci API Anda di OpenCode Console, atau pilih model lain.\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "OpenCode tidak dapat memperbarui sesi masuk akun OpenCode Anda saat ini. Kirim lagi pesan Anda sebentar lagi. Jika kesalahan berlanjut, periksa koneksi internet komputer yang menjalankan agen.",
   "error.provider.opencodeServiceFailure":
     "OpenCode gagal menyelesaikan giliran ini karena layanan lokalnya bermasalah. Coba lagi. Jika kesalahan berlanjut, hubungkan kembali OpenCode di Pengaturan.",
   "error.provider.opencodeStorageFailure":

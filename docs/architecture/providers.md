@@ -2036,6 +2036,13 @@ OpenCode 2.6.7). With no saved key, OpenBot adds the plugin `openbot-account-mod
 - When the account's provider is missing, it adds the saved one with its `sourceConnection`. It does so
   only for the same sign-in, account server and workspace, and not when OpenCode reports that the
   sign-in needs the user.
+- OpenCode renews an account sign-in 5 minutes before it ends. When that renewal fails, OpenCode gives a
+  folder that it opens then no Go models, and reads the account again only after 5 to 6 minutes
+  (#44537, OpenCode 2.6.7 and 2.7.0). So when the sign-in does not renew within 5 s, the plugin uses the
+  saved provider for the same connection ID. It asks for the sign-in again every 15 s, 20 times at most,
+  and then compares the account server and workspace and asks the account for Go as usual. The turn
+  still needs the renewal: OpenBot shows `error.provider.opencodeAccountRenewalFailed` when the saved
+  error of the turn names the renewal, and `error.provider.opencodeAuthRequired` after a sign-out.
 - Only the account's own answer deletes the file. A loaded list replaces the saved one. When it adds
   the saved provider, or when Go is missing or hidden after a load, the plugin asks the account
   itself with a limit of 60 s. An answer with no Go, a rule that blocks Go (`provider.use`,
