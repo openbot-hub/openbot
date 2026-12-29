@@ -234,6 +234,8 @@ export const messages = {
   "mobile.agent.webhook.secret": "Rahasia penandatanganan",
   "mobile.agent.webhook.secretHidden": "Rahasia penandatanganan, disembunyikan",
   "mobile.agent.webhook.secretOnce": "Salin rahasia ini sekarang. Rahasia tidak akan ditampilkan lagi.",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot tidak dapat membaca rahasia penandatanganan rutinitas ini sehingga menolak setiap permintaan. Buat rahasia baru, lalu berikan kepada pengirim.",
   "mobile.agent.webhook.copySecret": "Salin rahasia",
   "mobile.agent.webhook.secretUrl": "URL dengan rahasia",
   "mobile.agent.webhook.copySecretUrl": "Salin URL dengan rahasia",

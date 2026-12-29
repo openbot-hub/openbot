@@ -118,7 +118,8 @@ import {
   markedUnreadState,
   sameReadState,
 } from "../conversation/conversation-read-state";
-import type { PromptAnswerOptions } from "../conversation/conversation-types";
+import type { AgentSendMessageResult, PromptAnswerOptions } from "../conversation/conversation-types";
+import { deliveryUncertain } from "../conversation/stores/pending-send-store";
 import { appendTurnStepLine, type TurnStepLines, withRunningTurnSteps } from "../conversation/turn-step-lines";
 import { forgetLoadedSchedules, keepLoadedSchedules } from "../schedule/schedule-cache";
 import {
@@ -2496,7 +2497,7 @@ export function createWebWorkspace(
     clientMessageId?: string,
     voiceRecordingDraftId?: string,
     spoken?: boolean,
-  ): Promise<{ messageId: string } | { error: string; connectionDrop?: true; notDelivered?: true }> {
+  ): Promise<AgentSendMessageResult> {
     const { t, errorMessage } = currentText();
     if (state.status !== "online") return { error: t("chat.errorStatus.send"), notDelivered: true };
     if (text.length > INPUT_LIMITS.messageText) return { error: t("webClient.error.messageTooLong") };
@@ -2516,7 +2517,9 @@ export function createWebWorkspace(
       );
     } catch (error) {
       const message = errorMessage(error, t("webClient.error.deliveryUnconfirmed"));
-      return isConnectionDrop(error) ? { error: message, connectionDrop: true } : { error: message };
+      return isConnectionDrop(error)
+        ? { error: message, connectionDrop: true }
+        : { error: message, deliveryUncertain: deliveryUncertain(error) };
     }
     if (current === generation && !disposed)
       refresh().catch((error: unknown) => {

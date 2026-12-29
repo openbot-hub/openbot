@@ -21,6 +21,7 @@ import {
   type AppVariant,
   agentAccessRank,
   agentBrowserProfile,
+  agentComputerUseEnabled,
   agentOpenBotMemoryActive,
   type BrowserDisplayState,
   type CapabilityState,
@@ -4088,6 +4089,20 @@ export async function createApplicationServices({
       void Effect.runPromise(computerUseReads.close());
     }
   });
+  if (process.platform === "darwin") {
+    const focusChecks = new Set<Fiber.Fiber<void>>();
+    const recheckComputerUseOnFocus = () => {
+      if (!service.listAgents().some(agentComputerUseEnabled)) return;
+      const check = Effect.runFork(cuaDriver.recheckMissingPermissions());
+      focusChecks.add(check);
+      check.addObserver(() => focusChecks.delete(check));
+    };
+    app.on("browser-window-focus", recheckComputerUseOnFocus);
+    teardown.push(TEARDOWN_ORDER.computerUsePermissionHelp, "the Computer Use permission check on focus", async () => {
+      app.removeListener("browser-window-focus", recheckComputerUseOnFocus);
+      await Effect.runPromise(Fiber.interruptAll(focusChecks));
+    });
+  }
   const computerUseWarmUp = Effect.runFork(
     cuaDriver.warmUp().pipe(
       Effect.tap(() => Effect.sync(startComputerUseHighlight)),
