@@ -12,7 +12,7 @@ import {
   knownIceCandidateRoute,
 } from "@openbot/team-client/ice-diagnostics";
 import { Deferred, Effect, Exit, Fiber, Scope } from "effect";
-import { BrowserWindow, MessageChannelMain, type MessagePortMain, webContents } from "electron";
+import { BrowserWindow, MessageChannelMain, type MessagePortMain, type Session, webContents } from "electron";
 import { z } from "zod";
 import { RemoteWorkflowError, remoteCall, remoteDecode } from "./remote-service-effects";
 
@@ -57,7 +57,7 @@ interface TeamWebRtcBridgeEvents {
 interface TeamWebRtcBridgeOptions {
   developmentUrl?: string | null | undefined;
   iceTransportPolicy?: "all" | "relay";
-  prepareWindow?: () => void;
+  windowSession?: () => Session;
   hostedAppVersion?: string | undefined;
   idleTeardownMs?: number | undefined;
 }
@@ -448,12 +448,13 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
   }
 
   readonly #start = Effect.fn("TeamWebRtcBridge.load")(function* (this: TeamWebRtcBridge) {
-    yield* remoteDecode(() => this.#options.prepareWindow?.());
+    const windowSession = yield* remoteDecode(() => this.#options.windowSession?.());
     const window = yield* remoteDecode(
       () =>
         new BrowserWindow({
           show: false,
           webPreferences: {
+            ...(windowSession === undefined ? {} : { session: windowSession }),
             preload: join(__dirname, "../preload/teamWebrtc.cjs"),
             sandbox: true,
             contextIsolation: true,
