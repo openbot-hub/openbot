@@ -6,9 +6,8 @@ import {
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
   type HostProviderAccounts,
 } from "@openbot/contracts/ipc";
-import { CLAUDE_API_KEY_ACCOUNT_ID } from "@openbot/contracts/team-protocol/claude-api-key-v1";
-import { create } from "zustand";
-import { isProviderKeyAccount } from "@/features/servers/model/provider-admin";
+import { isPlanlessAccount } from "@/features/servers/model/provider-admin";
+import { createPickerStore } from "@/shared/lib/picker-store";
 
 export interface AgentModelPickerRequest {
   serverId: string;
@@ -16,16 +15,11 @@ export interface AgentModelPickerRequest {
   model: string | undefined;
   accountModels: readonly AgentModelOption[];
   shows: (option: AgentModelOption) => boolean;
+  anyProvider?: boolean;
   choose: (option: AgentModelOption) => void;
 }
 
-export const useAgentModelPicker = create<{
-  request: AgentModelPickerRequest | null;
-  open: (request: AgentModelPickerRequest) => void;
-}>((set) => ({
-  request: null,
-  open: (request) => set({ request }),
-}));
+export const useAgentModelPicker = createPickerStore<AgentModelPickerRequest>();
 
 export type CustomEndpointIds = ReadonlyMap<string, CustomProviderHarness>;
 
@@ -56,14 +50,23 @@ export function withAccountModels(
   ];
 }
 
+export function currentProviderFirst(
+  options: readonly AgentModelOption[],
+  provider: AgentProviderId,
+): AgentModelOption[] {
+  return [
+    ...options.filter((option) => option.provider === provider),
+    ...options.filter((option) => option.provider !== provider),
+  ];
+}
+
 export function poolAccountModels(
   host: HostProviderAccounts | null,
   provider: AgentProviderId,
   accountId: string,
 ): AgentModelOption[] {
   const pool = host?.pools?.find((entry) => entry.provider === provider)?.pool;
-  const member = (id: string) =>
-    id !== CLAUDE_API_KEY_ACCOUNT_ID && !isProviderKeyAccount(provider, id) && !pool?.leftOut.includes(id);
+  const member = (id: string) => !isPlanlessAccount(provider, { id }) && !pool?.leftOut.includes(id);
   if (!pool?.accountModels || !member(accountId)) return [];
   return (host?.providers.find((entry) => entry.provider === provider)?.accounts ?? []).flatMap((account) =>
     account.state === "connected" && member(account.id) ? (account.models ?? []) : [],

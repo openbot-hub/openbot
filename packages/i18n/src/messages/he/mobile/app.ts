@@ -2,7 +2,6 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/app";
 
 export const messages = {
-  "mobile.app.route.scanQrCode": "סריקת קוד QR",
   "mobile.app.route.actionsNeeded": "נדרשות פעולות",
   "mobile.app.route.newChannel": "ערוץ חדש",
   "mobile.app.route.createAgent": "יצירת סוכן",
@@ -14,11 +13,11 @@ export const messages = {
   "mobile.app.route.about": "אודות",
   "mobile.app.route.support": "תמיכה",
   "mobile.app.route.supportLog": "יומן תמיכה",
-  "mobile.app.route.hiddenChats": "צ'אטים מוסתרים",
   "mobile.app.route.share": "שיתוף",
   "mobile.app.route.deletedChannels": "ערוצים שנמחקו",
   "mobile.app.route.cropPhoto": "הזזה ושינוי גודל",
   "mobile.app.route.queuedMessages": "הודעות בתור",
+  "mobile.app.route.channelWaits": "ממתינים",
   "mobile.app.route.pinnedMessages": "הודעות מוצמדות",
   "mobile.app.route.thinking": "חשיבה",
   "mobile.app.route.subagents": "תתי-סוכנים",

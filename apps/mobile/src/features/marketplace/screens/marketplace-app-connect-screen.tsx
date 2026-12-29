@@ -1,4 +1,5 @@
 import { type McpAuthValues, mcpFlowComplete } from "@openbot/contracts/mcp-connect-flows";
+import { META_ADS_MCP_URL, mcpSignInReturnsToLoopback } from "@openbot/contracts/mcp-sign-in-return";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
 import { Button, Spinner, Typography } from "heroui-native";
@@ -7,6 +8,7 @@ import { useEffect, useState } from "react";
 import { Linking, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
+import { takesLoopbackSignInReturns } from "@/features/servers/model/loopback-sign-in-return";
 import { RELAY_PASTE_PLACEHOLDER } from "@/features/servers/model/use-mcp-sign-in-relay";
 import { SettingsNote, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
@@ -34,6 +36,7 @@ export function MarketplaceAppConnectScreen() {
   const plugin = listing?.kind === "app" && listing.source === "plugin" ? listing.plugin : null;
   const app = plugin?.apps[0] ?? null;
   const canRelay = useMobileWorkspaceSelector((workspace) => workspace.canRelayMcpSignIn(serverId));
+  const canReturnToApp = useMobileWorkspaceSelector((workspace) => workspace.canReturnMcpSignInToApp(serverId));
   const startMethod = app ? pluginConnectMethod(app, canRelay) : null;
   const connect = usePluginConnect(serverId, app, startMethod);
   const relaying = connect.state.phase === "waiting" || connect.state.phase === "signIn";
@@ -49,25 +52,23 @@ export function MarketplaceAppConnectScreen() {
 
   if (!listing || !method || (method.kind !== "key" && method.kind !== "link"))
     return (
-      <SheetScrollView
-        className="bg-sheet"
-        contentContainerClassName="px-4 pt-5"
-        contentInsetAdjustmentBehavior="automatic"
-      >
+      <SheetScrollView className="bg-sheet" contentContainerClassName="px-4 pt-5">
         <SettingsNote>{t("mobile.marketplace.listing.notFound")}</SettingsNote>
       </SheetScrollView>
     );
 
   const ready = method.kind === "link" || mcpFlowComplete(method.flow, values);
   const signingIn = connect.state.phase === "signIn" ? connect.state : null;
-  const pasteSteps = Boolean(signingIn?.paste && !signingIn.returnsToApp);
+  const appUrl = app?.server.transport === "http" ? app.server.url : null;
+  const returnsToLoopback = !canReturnToApp || (appUrl !== null && mcpSignInReturnsToLoopback(appUrl));
+  const expectsPaste = returnsToLoopback && (!takesLoopbackSignInReturns || appUrl === META_ADS_MCP_URL);
+  const pasteSteps = signingIn ? signingIn.paste && !signingIn.returnsToApp : expectsPaste;
   const step = signingIn ? 1 : 0;
 
   return (
     <SheetScrollView
       className="bg-sheet"
       contentContainerClassName="gap-6 px-4 pb-safe-offset-5 pt-5"
-      contentInsetAdjustmentBehavior="automatic"
       keyboardDismissMode="interactive"
       keyboardShouldPersistTaps="handled"
     >
@@ -169,7 +170,7 @@ export function MarketplaceAppConnectScreen() {
               <Button.Label className="text-action-foreground">{t("mobile.marketplace.app.finishSignIn")}</Button.Label>
             </Button>
           ) : null}
-          {signingIn?.paste && !signingIn.returnsToApp ? null : signingIn ? (
+          {signingIn?.paste && !signingIn.openedInApp ? null : signingIn ? (
             <Button variant="secondary" feedbackVariant="scale" onPress={connect.reopen}>
               <Button.Label>{t("mobile.marketplace.app.openAgain")}</Button.Label>
             </Button>

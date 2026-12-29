@@ -2,18 +2,23 @@ import { leadingAddress } from "@openbot/contracts/chat-tag-references";
 import {
   type AgentApproval,
   type AgentEvent,
+  type AgentRuntimeChannelTurn,
   type BrowserTakeoverRequest,
   type CreditsHoldAction,
   channelBrowserAgent,
+  ownChannelTurns,
 } from "@openbot/contracts/ipc";
 import { channelLimitWaits } from "@openbot/team-client/channel-limit-waits";
+import { sideThreadSummary } from "@openbot/team-client/channel-notifications";
+import { type HeldModels, modelAfterOtherWork } from "@openbot/team-client/model-after-other-work";
 import type { AgentMessage } from "@openbot/ui/data";
 import { unloadedHistory } from "@openbot/ui/features/conversation/ChatScrollRail";
 import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
 import { useText } from "@openbot/ui/text";
-import { createEffect, createMemo } from "solid-js";
+import { createEffect, createMemo, mapArray, untrack } from "solid-js";
 import { agentMessagesEqual } from "../../app-message-projection";
 import { channelAwaitingReplies } from "../../awaiting-replies";
+import { isConnectionDrop } from "../../ui-errors";
 import type {
   AgentSettingsRequest,
   ConversationChannelSource,
@@ -35,6 +40,7 @@ import {
   channelApproval,
   channelBrowserTakeover,
   channelConversationRows,
+  channelEntryMessage,
   channelMessageHasContent,
   channelWorkers,
   channelWorkingTurns,
@@ -45,29 +51,42 @@ import {
   waitingChannelPrompt,
 } from "./channel-conversation-rows";
 import { useChannels } from "./channels-context";
+import type { ChannelsController } from "./channels-controller";
 
 export interface ChannelConversationEnvironment {
   channelId: string;
+  parentId?: string | undefined;
+  channels?: ChannelsController | undefined;
   isOwnSender: (senderId: string) => boolean;
   connectionReady: () => boolean;
   routines: ChannelRoutineHost;
   approvals: () => readonly AgentApproval[];
   takeovers: () => readonly BrowserTakeoverRequest[];
   prompts: () => readonly Extract<AgentEvent, { type: "prompt" }>[];
+  channelTurns: () => readonly AgentRuntimeChannelTurn[];
+  chatRefused: (agentId: string) => boolean;
   pausedAgentIds: () => ReadonlySet<string>;
   usageLimits?: () => Readonly<Record<string, number | null>>;
+  heldModels?: () => HeldModels;
   usageLimitCardAgentId?: () => string | undefined;
 }
 
 export function createChannelConversation(env: ChannelConversationEnvironment) {
-  const channels = useChannels();
+  const channels = env.channels ?? useChannels();
   const { t, errorDetails, sourceText } = useText();
   const channelId = env.channelId;
+  const parentId = env.parentId ?? untrack(() => channels.parentOf(channelId)) ?? undefined;
   const page = () => {
     const current = channels.state.page;
     return current?.channel.id === channelId ? current : null;
   };
-  const summary = () => channels.state.channels.find((channel) => channel.id === channelId);
+  const summary = createMemo(() => {
+    const listed = channels.state.channels.find((channel) => channel.id === (parentId ?? channelId));
+    if (!parentId || !listed) return listed;
+    const thread = channels.state.threads.find((entry) => entry.id === channelId);
+    return thread ? sideThreadSummary(listed, thread) : undefined;
+  });
+  const parentName = () => channels.state.channels.find((channel) => channel.id === parentId)?.name;
   const threads = () => summary()?.threads;
   const readOnly = () => page()?.channel.archived === true;
   const memberThreadIds = createMemo(() => new Set(threads()?.map((thread) => thread.threadId)));
@@ -91,15 +110,23 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
   };
 
   const entries = createMemo(() => page()?.messages.filter(channelMessageHasContent) ?? []);
-  const limitWaits = createMemo(() => {
+  const heldByLimit = createMemo(() => {
     const current = page();
-    if (!current) return [];
+    return current ? channelLimitWaits(current, new Map(Object.entries(env.usageLimits?.() ?? {}))) : [];
+  });
+  const limitWaits = createMemo(() => {
     const cardAgentId = env.usageLimitCardAgentId?.();
-    return channelLimitWaits(current, new Map(Object.entries(env.usageLimits?.() ?? {}))).filter(
-      (wait) => wait.agentId !== cardAgentId,
-    );
+    const held = env.heldModels?.();
+    return heldByLimit().flatMap((wait) => {
+      if (wait.agentId === cardAgentId) return [];
+      const agent = channels.agents().find((candidate) => candidate.id === wait.agentId);
+      return [{ ...wait, changesModel: held !== undefined && modelAfterOtherWork(agent, held) !== undefined }];
+    });
   });
 
+  const convertedEntries = mapArray(entries, (entry) => createMemo(() => channelEntryMessage(entry(), sourceText)), {
+    keyed: (entry) => entry.id,
+  });
   let rowsById = new Map<string, AgentMessage>();
   let drawn = false;
   const ownRow = (row: AgentMessage) =>
@@ -107,8 +134,15 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
   const messages = createMemo((): AgentMessage[] => {
     const current = page();
     if (!current) return [];
+    const currentEntries = entries();
+    const converted = convertedEntries();
     const next = new Map<string, AgentMessage>();
-    const mappedRows = channelConversationRows(entries(), current.tasks, sourceText);
+    const mappedRows = channelConversationRows(
+      currentEntries,
+      current.tasks,
+      sourceText,
+      (entry, index) => converted[index]?.() ?? channelEntryMessage(entry, sourceText),
+    );
     const lastKnown = mappedRows.findLastIndex((mapped) => rowsById.has(mapped.id));
     const rows = mappedRows.map((mapped, index) => {
       const known = rowsById.get(mapped.id);
@@ -124,9 +158,13 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
   });
   const unreadCount = () => summary()?.unreadCount ?? 0;
   const stoppedTurns = new Set<string>();
+  const ownTurns = createMemo(() => {
+    const current = page();
+    return current ? ownChannelTurns(current, env.channelTurns()) : [];
+  });
   const workingTurns = createMemo(() => {
     const current = page();
-    return current ? channelWorkingTurns(current, stoppedTurns) : [];
+    return current ? [...channelWorkingTurns(current, stoppedTurns), ...ownTurns().map((turn) => turn.turnId)] : [];
   });
 
   const waiting = createMemo(() => {
@@ -161,6 +199,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     const current = page();
     return current ? activeChannelRuns(current) : [];
   });
+  const stoppableTurns = () => ownTurns().filter((turn) => !env.chatRefused(turn.agentId));
   const replyView = createMemo(() => ({ messages: page()?.messages ?? [], tasks: page()?.tasks ?? [] }));
   const voiceAgent = createMemo(() => {
     const current = page();
@@ -194,7 +233,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     _target?: unknown,
     clientMessageId?: string,
   ): Promise<SendMessageResult> {
-    if (!env.connectionReady()) return { error: t("error.kind.network") };
+    if (!env.connectionReady()) return { error: t("error.kind.network"), notDelivered: true };
     if (readOnly()) return { error: t("error.backend.channelArchived") };
     const baseline = page()?.throughSequence ?? null;
     const sequenceBefore = baseline ?? 0;
@@ -217,7 +256,8 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
       return messageId ? { messageId } : { unconfirmed: true };
     } catch (error) {
       const details = errorDetails(error, t("chat.errorStatus.send"));
-      return { error: details.message, reference: details.reference };
+      const failure = { error: details.message, reference: details.reference };
+      return isConnectionDrop(error) ? { ...failure, connectionDrop: true } : failure;
     }
   }
 
@@ -239,6 +279,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
   let rowStopping = false;
   async function stopWork() {
     if (!env.connectionReady()) return;
+    const turns = stoppableTurns();
     for (const taskId of activeRuns()) {
       const stopped = await channels.command({
         type: "stop",
@@ -249,13 +290,20 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
       });
       if (!stopped) return;
     }
+    const running = turns.filter(({ turnId }) => ownTurns().some((turn) => turn.turnId === turnId));
+    if (running.length === 0) return;
+    await respond(async () => {
+      await Promise.all(running.map(({ agentId, turnId }) => channels.port().agent.interrupt({ agentId, turnId })));
+    });
   }
 
   const source: ConversationChannelSource = {
     id: channelId,
+    parentId,
     loading: () => selected() && channels.state.loading,
-    name: () => page()?.channel.name ?? summary()?.name ?? "",
+    name: () => parentName() ?? page()?.channel.name ?? summary()?.name ?? "",
     readOnly,
+    sendsLater: () => !channels.isDraft(channelId) && !readOnly(),
     ownMessage: ownRow,
     author: (message) => {
       const id = message.senderAgentId ?? "";
@@ -269,7 +317,13 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     workers: () => {
       const current = page();
       return current
-        ? channelWorkers(current, channels.agents(), t("chat.activity.agentFallback"), env.pausedAgentIds())
+        ? channelWorkers(
+            current,
+            channels.agents(),
+            t("chat.activity.agentFallback"),
+            env.pausedAgentIds(),
+            ownTurns().map((turn) => turn.agentId),
+          )
         : [];
     },
     memberThreadIds,
@@ -287,6 +341,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
         tasks: current.tasks,
         agents: channels.agents(),
         name: (id) => (id ? agentName(id) : t("sidebar.section.unassigned")),
+        limitWaits: heldByLimit(),
       });
     },
     stopAwaitingReply: (taskId) => {
@@ -300,10 +355,17 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     },
     replyView,
     voiceAgent,
-    HeaderTitle: (props) => <ChannelHeaderTitle channelId={channelId} onOpenSettings={props.onOpenSettings} />,
+    HeaderTitle: (props) => (
+      <ChannelHeaderTitle
+        channelId={channelId}
+        onOpenSettings={props.onOpenSettings}
+        onOpenChat={props.onOpenChat}
+        selected={props.selected}
+      />
+    ),
     SettingsPane: (props) => (
       <ChannelSettingsPane
-        channelId={channelId}
+        channelId={parentId ?? channelId}
         routines={env.routines}
         maxWidth={props.maxWidth}
         onWidthChange={props.onWidthChange}
@@ -334,12 +396,13 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     unreadCount,
     firstUnreadMessageId: () => firstUnreadChannelMessageId(entries(), unreadCount(), env.isOwnSender),
     hasOlder: () => Boolean(page()?.olderCursor),
+    olderLoading: () => channels.state.olderLoadingId === channelId,
     unloadedHistory: () => unloadedHistory(page()),
     mentionAgents: () => {
       const members = memberAgentIds();
       return channels.agents().filter((agent) => members.has(agent.id));
     },
-    activeTurnId: () => activeRuns()[0] ?? null,
+    activeTurnId: () => activeRuns()[0] ?? stoppableTurns()[0]?.turnId ?? null,
     prompt,
     promptUiBlock: () => waiting()?.entry.message.uiBlock,
     approval,
@@ -400,3 +463,5 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     canDeleteMessage,
   };
 }
+
+export type ChannelConversation = ReturnType<typeof createChannelConversation>;
