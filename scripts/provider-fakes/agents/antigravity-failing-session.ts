@@ -1,13 +1,15 @@
 import { type AcpHandler, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
+const MODEL = process.env.FAKE_MODEL ?? "gemini-flash";
+
 if (process.argv.includes("--version")) {
-  process.stdout.write("1.5.4\n");
+  process.stdout.write(`${process.env.FAKE_VERSION ?? "1.5.4"}\n`);
   process.exit(0);
 }
 
 const models = {
-  availableModels: [{ modelId: "gemini-flash", name: "gemini-flash" }],
-  currentModelId: "gemini-flash",
+  availableModels: [{ modelId: MODEL, name: MODEL }],
+  currentModelId: MODEL,
 };
 const reopen: AcpHandler = (request, peer) => peer.reply(request, { sessionId: request.params.sessionId, models });
 let sessions = 0;
@@ -34,7 +36,7 @@ serveFakeAcpAgent({
     if (fail)
       return peer.fail(request, {
         code: -32603,
-        message: "stream idle timeout (5m0s): context deadline exceeded",
+        message: process.env.FAKE_ERROR ?? "stream idle timeout (5m0s): context deadline exceeded",
       });
     peer.say(sessionId, "Done.");
     peer.reply(request, { stopReason: "end_turn" });
