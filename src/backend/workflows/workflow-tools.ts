@@ -8,6 +8,7 @@ import {
   WORKFLOW_ANSWER_FIELD,
   WORKFLOW_BRANCHES,
   WORKFLOW_DISCORD_EVENTS,
+  WORKFLOW_EMAIL_MODES,
   WORKFLOW_GITHUB_EVENTS,
   WORKFLOW_GROUP_FIELDS,
   WORKFLOW_MAX_COORDINATE,
@@ -438,6 +439,15 @@ function checkTriggerEvent(node: WorkflowNode, op: number): void {
   refuse(`Op ${op}: the ${trigger} trigger ${given}. Set event to one of: ${events.join(", ")}.`);
 }
 
+function checkEmailMode(node: WorkflowNode, op: number, names: ReadonlySet<string>): void {
+  if (node.kind !== "output" || node.fields.target !== "email") return;
+  if (!names.has("target") && !names.has("mode")) return;
+  if (isOneOf(WORKFLOW_EMAIL_MODES, node.fields.mode)) return;
+  refuse(
+    `Op ${op}: the email output has no mode, so it would send with no Send card. Set mode to draft, or to send only if the user asked to send without a check.`,
+  );
+}
+
 function checkKnownValues(node: WorkflowNode, op: number, names: ReadonlySet<string>): void {
   const unknown = workflowUnknownFields(node.kind, node.fields).find((field) => names.has(field.name));
   if (!unknown) return;
@@ -644,7 +654,10 @@ function applyWorkflowOps(
     const op = eventChanges.get(node.id);
     if (op !== undefined) checkTriggerEvent(node, op);
     const changed = valueChanges.get(node.id);
-    if (changed !== undefined) checkKnownValues(node, changed.op, changed.names);
+    if (changed !== undefined) {
+      checkKnownValues(node, changed.op, changed.names);
+      checkEmailMode(node, changed.op, changed.names);
+    }
   }
   const empty = graph.nodes.every((node) => ANNOTATION_KINDS.has(node.kind));
   if (tidy || empty) {

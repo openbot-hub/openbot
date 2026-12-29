@@ -653,6 +653,53 @@ try {
       (await runCauseEffect(workflows.get(workflowId))).revision === beforeWrongField,
     wrongField.value,
   );
+  const emailOutput = (requestId: string, fields: { action: string; mode?: string }) =>
+    call(requestId, "edit_workflow", {
+      title: "Answer email",
+      ops: [
+        { op: "add", ref: "mail", kind: "trigger", fields: { trigger: "email", connectionId: "acct-1" } },
+        { op: "add", ref: "reply", kind: "output", from: "mail", fields: { target: "email", ...fields } },
+      ],
+    });
+  const beforeNoMode = (await runCauseEffect(workflows.list())).length;
+  const noMode = await emailOutput("failure-email-mode", { action: "reply" });
+  check(
+    "an email output with no mode is refused, because it would send with no Send card (#35132)",
+    refusedWith(noMode, "Op 2: the email output has no mode") &&
+      (await runCauseEffect(workflows.list())).length === beforeNoMode,
+    noMode.value,
+  );
+  const draftOutput = await emailOutput("email-draft", { action: "reply", mode: "draft" });
+  check("an email output with mode draft is saved", draftOutput.ok, draftOutput.value);
+  const { workflowId: mailId, ids: mailIds } = created.parse(draftOutput.value);
+  const clearedMode = await call("failure-email-mode-clear", "edit_workflow", {
+    workflowId: mailId,
+    ops: [{ op: "update", node: mailIds.reply, fields: { mode: null } }],
+  });
+  check(
+    "an edit cannot remove the mode of an email output",
+    refusedWith(clearedMode, "has no mode"),
+    clearedMode.value,
+  );
+  const mailDetail = await runCauseEffect(workflows.get(mailId));
+  const canvasMail = await runCauseEffect(
+    workflows.saveGraph({
+      workflowId: mailId,
+      baseRevision: mailDetail.revision,
+      graph: {
+        ...mailDetail.graph,
+        nodes: mailDetail.graph.nodes.map((node) =>
+          node.id === mailIds.reply ? { ...node, fields: { target: "email", action: "reply" } } : node,
+        ),
+      },
+    }),
+  );
+  assert.ok(canvasMail.ok);
+  const savedOutput = await call("email-other-field", "edit_workflow", {
+    workflowId: mailId,
+    ops: [{ op: "update", node: mailIds.reply, fields: { message: "Thank you" } }],
+  });
+  check("an edit of another field of a saved email output still works", savedOutput.ok, savedOutput.value);
   const lockedDetail = await runCauseEffect(workflows.get(workflowId));
   const saved = await runCauseEffect(
     workflows.saveGraph({
