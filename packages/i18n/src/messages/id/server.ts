@@ -13,7 +13,8 @@ export const messages = {
   "server.links.pair": "{first} dan {second}",
   "server.links.linking": "Menautkan…",
   "server.links.linked": "Tertaut. Agen di setiap server dapat menggunakan semua alat MCP di server lainnya.",
-  "server.links.waiting": "Ditautkan saat {name} online",
+  "server.links.unchecked":
+    "Tertaut di {saved}. {name} tidak dapat diperiksa sekarang. Jika baris ini nanti menampilkan “Belum tertaut”, tautkan lagi kedua server.",
   "server.links.isAsleep": "{name} dalam mode tidur",
   "server.links.notLinked": "Belum tertaut",
   "server.links.switchPair": "Tautkan {first} dan {second}",
@@ -62,7 +63,7 @@ export const messages = {
   "server.mcp.selectAll": "Pilih semua",
   "server.mcp.agentLimit": "Pilih maksimal {limit} agen untuk kunci ini.",
   "server.mcp.permissions": "Izin",
-  "server.mcp.more": "Opsi lainnya",
+  "server.mcp.more": "Saluran, rutinitas, dan lainnya",
   "server.mcp.less": "Lebih sedikit opsi",
   "server.mcp.resources": "ID sumber daya, pisahkan dengan koma",
   "server.mcp.redirect": "URI pengalihan OAuth (opsional)",
@@ -94,6 +95,14 @@ export const messages = {
   "server.connection.loadingHint": "Anda dapat memilih server lain saat server ini dimuat.",
   "server.connection.cachedHint":
     "Konten yang sudah dimuat dan draf tetap disimpan. Tindakan server akan dilanjutkan setelah terhubung kembali.",
+  "server.connection.waitingMessages": { other: "{count} pesan akan dikirim saat {name} kembali." },
+  "server.connection.editWaiting": "Pindahkan ke draf",
+  "server.connection.offlineReason":
+    "Komputer mungkin sedang tidur atau mati, atau OpenBot ditutup di komputer itu. OpenBot terhubung lagi secara otomatis saat komputer kembali.",
+  "server.connection.offlineOwnerStep":
+    "Jika itu komputer Mac atau Windows, aktifkan “{setting}” di pengaturan OpenBot-nya. Pastikan juga “{publish}” aktif.",
+  "server.connection.offlineMemberStep": "Jika tetap offline, minta pemiliknya untuk menyalakannya.",
+  "server.connection.lastOnline": "Terakhir online: {time}",
   "server.connection.computerOffline":
     "{name} sedang offline. Pastikan komputernya menyala, OpenBot terbuka, dan Publikasikan server ini aktif di Pengaturan server > Anggota.",
   "server.connection.conversationFailed": "Gagal memuat percakapan. Coba lagi.",
@@ -982,6 +991,15 @@ export const messages = {
   "server.update.reason.temporarySpace": "ruang kosong untuk file sementara di server",
   "server.update.reason.initialization": "proses memulai OpenBot",
   "server.update.reason.openQuestion": "jawaban atas pertanyaan agen",
+  "server.update.reason.computerInUse": "Anda meninggalkan komputer",
+  "server.update.reason.unsavedWork": "teks atau file yang belum disimpan",
+  "server.update.reason.openWindow": "jendela OpenBot yang terbuka",
+  "server.update.reason.openTerminal": "terminal yang terbuka",
+  "server.update.reason.voiceCall": "panggilan suara atau rekaman",
+  "server.update.reason.battery": "adaptor daya",
+  "server.update.reason.routineDue": "rutinitas yang segera dimulai",
+  "server.update.reason.releaseCheck": "pemeriksaan rilis",
+  "server.update.reason.clientUse": "orang yang menggunakan server ini",
   "server.update.reason.other": "pekerjaan lain",
   "server.restartNotice.waitingTitle": "{name} dimulai ulang untuk memasang pembaruan",
   "server.restartNotice.waitingVersionTitle": "{name} dimulai ulang untuk memasang OpenBot {version}",
@@ -1082,7 +1100,7 @@ export const messages = {
   "server.computer.approve.computerUse": "Gunakan mouse, papan ketik, dan layar komputer ini: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "Tolak",
   "server.computer.approve.allow": "Izinkan",
-  "server.computer.approve.always": "Selalu izinkan agen ini",
+  "server.computer.approve.always": "Izinkan agen ini hingga Anda menonaktifkan berbagi",
   "server.settings.computerName": "Nama komputer",
   "server.settings.computerNameDescription":
     "Agen menggunakan nama ini untuk komputer ini. Semua server yang Anda izinkan mengakses komputer ini melihat nama yang sama. Kosongkan untuk menggunakan nama sistem.",

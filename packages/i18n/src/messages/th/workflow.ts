@@ -428,6 +428,8 @@ export const messages = {
   "workflow.github.alert.missing": "OpenBot มองไม่เห็น {repository} บน GitHub",
   "workflow.github.alert.readOnly": "OpenBot เปลี่ยนแปลง Issue และ Pull request ใน {repository} ไม่ได้",
   "workflow.github.alert.eventsOff": "GitHub ยังไม่ได้ส่งเหตุการณ์จาก {repository}",
+  "workflow.github.alert.hostRemoved": "OpenBot นี้ถูกนำออกจากบัญชีของคุณแล้ว จึงไม่ได้รับเหตุการณ์ GitHub",
+  "workflow.github.alert.reconnecting": "ไม่มีเหตุการณ์จาก {repository} OpenBot กำลังพยายามเชื่อมต่อใหม่",
   "workflow.github.alert.notReceiving":
     "OpenBot ไม่ได้รับเหตุการณ์จาก {repository} ในขณะนี้ เหตุการณ์ใหม่จะไม่เริ่มการรันจนกว่าจะเชื่อมต่อได้อีกครั้ง",
   "workflow.github.alert.noEvent": "ทริกเกอร์ไม่ใช่เหตุการณ์ GitHub เลือกที่เก็บ และนำหมายเลขจากอินพุต",
@@ -540,6 +542,8 @@ export const messages = {
   "workflow.canvas.label": "แคนวาสเวิร์กโฟลว์: {name}",
   "workflow.canvas.untitled": "เวิร์กโฟลว์ไม่มีชื่อ",
   "workflow.canvas.opening": "กำลังเปิดเวิร์กโฟลว์…",
+  "workflow.canvas.failed.title": "เปิดเวิร์กโฟลว์นี้ไม่ได้",
+  "workflow.canvas.failed.open": "เปิด {name}",
   "workflow.canvas.updating": "กำลังอัปเดต…",
   "workflow.canvas.copyOf": "สำเนา {name}",
   "workflow.canvas.step": "ขั้นตอน",
@@ -786,6 +790,7 @@ export const messages = {
   "workflow.builder.change.removed": "นำออกแล้ว",
   "workflow.builder.change.linked": "เชื่อมต่อแล้ว",
   "workflow.page.failed": "OpenBot ทำสิ่งนี้ไม่ได้ ลองอีกครั้ง",
-  "workflow.page.needsNewerApp": "เวิร์กโฟลว์นี้มีขั้นตอนจาก OpenBot เวอร์ชันที่ใหม่กว่า อัปเดต OpenBot เพื่อแก้ไข",
+  "workflow.page.needsNewerApp": "เวิร์กโฟลว์นี้มีขั้นตอนจาก OpenBot เวอร์ชันที่ใหม่กว่า อัปเดตแอป OpenBot บนคอมพิวเตอร์เครื่องนี้เพื่อแก้ไข",
+  "workflow.page.needsReload": "เวิร์กโฟลว์นี้มีขั้นตอนจาก OpenBot เวอร์ชันที่ใหม่กว่า โหลดหน้านี้ใหม่เพื่อแก้ไข",
   "workflow.page.manageOnly": "หากต้องการแก้ไขเวิร์กโฟลว์นี้ คุณต้องมีสิทธิ์ “จัดการได้” ในเอเจนต์ทุกตัวของเวิร์กโฟลว์",
 } as const satisfies PartialTranslation<typeof source>;

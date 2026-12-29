@@ -40,7 +40,7 @@ export interface LostClientComputer {
   lostAt: number;
 }
 
-export type ComputerRequesters = readonly string[] | "unknown" | null;
+export type ComputerRequesters = readonly string[] | "unknown" | "script" | null;
 
 export interface ClientComputer {
   computers(memberId: string): readonly ClientComputerInfo[];
@@ -73,6 +73,9 @@ const SHOWN_LOST_COMPUTERS = 5;
 const UNKNOWN_REQUESTER =
   "OpenBot does not know which person this work is for, so it cannot use a shared computer now, and sharing is not the cause. Tell the person to send the request again in a new message in the OpenBot app. Do not try another way to reach their computer.";
 
+const SCRIPT_REQUESTER =
+  "A local script sent this message, not a person in the OpenBot app, so it cannot use a person's shared computer, and sharing is not the cause. When the request is about the computer that runs you, use your own shell, files and browser for it. When it is about another computer, tell the person to send the request to you in their own message in the OpenBot app. Do not tell them to change a setting, and do not try another way to reach that computer.";
+
 const NOT_PERSON_TURN =
   "This turn cannot use the person's computer, and sharing is not the cause. A shared computer works only in a turn whose messages all come from the one person who shares it, and this turn did not come only from that person (for example, it also holds a message from another agent, a routine or another person). Tell the person to send the request again in their own message. Do not try another way to reach their computer.";
 
@@ -80,12 +83,15 @@ const IN_CHANNEL = `${USER_COMPUTER_TOOL} does not work in a channel, because al
 
 const SENT_HERE = `The person sent this message from OpenBot on the computer that runs you, so you already run on that computer: use your own shell, files and browser for it, with no sharing. No other computer of theirs is shared with this server now. When they mean another computer, tell them: ${SHARING_STEPS} Do not try another way to reach that computer.`;
 
-const FAILURES: Record<Exclude<ClientComputerFailureCode, "not-shared">, string> = {
+const FAILURES: Record<Exclude<ClientComputerFailureCode, "not-shared" | "timeout">, string> = {
   denied: "The person denied this action on their computer. Do not try it again in another way; tell the person.",
   "not-found": "The file or folder does not exist on the person's computer.",
-  timeout: "The person's computer sent no answer in time. The person may not have answered the approval request.",
   failed: "The action failed on the person's computer.",
 };
+
+function noAnswer(name: string): string {
+  return `The person's computer "${name}" sent no answer in time. If it asked for approval, the request opened only on the screen of "${name}", not in this chat, and it closed after 2 minutes. Tell the person this: keep OpenBot open on "${name}", unlock it, and look at its screen for the request when you try again.`;
+}
 
 function lostAgo(lostAt: number, now: number): string {
   const minutes = Math.floor((now - lostAt) / 60_000);
@@ -106,8 +112,13 @@ function notReachable(computer: ClientComputer | null, memberId: string | undefi
   return `${NOT_REACHABLE_NOW} This person shared a computer before, and the server lost it: ${names}. ${recent ? WAIT_FIRST : CHECK_SHARING} ${SAME_COMPUTER}`;
 }
 
-function failureText(error: ClientComputerFailed, computer: ClientComputer, memberId: string): string {
-  const reason = error.code === "not-shared" ? notReachable(computer, memberId) : FAILURES[error.code];
+function failureReason(code: ClientComputerFailureCode, computer: ClientComputer, memberId: string, name: string) {
+  if (code === "not-shared") return notReachable(computer, memberId);
+  return code === "timeout" ? noAnswer(name) : FAILURES[code];
+}
+
+function failureText(error: ClientComputerFailed, computer: ClientComputer, memberId: string, name: string): string {
+  const reason = failureReason(error.code, computer, memberId, name);
   return error.message ? `${reason} ${redactText(error.message)}` : reason;
 }
 
@@ -115,7 +126,7 @@ function failure(text: string): DynamicToolResult {
   return { success: false, contentItems: [{ type: "inputText", text }] };
 }
 
-function personTurn(requesters: Exclude<ComputerRequesters, "unknown">): requesters is readonly string[] {
+function personTurn(requesters: Exclude<ComputerRequesters, "unknown" | "script">): requesters is readonly string[] {
   return requesters !== null && requesters.length <= 1;
 }
 
@@ -177,7 +188,8 @@ const VISIBLE_TEXT = "Text must not hold NUL or invisible format characters, suc
 const PLATFORM_NAMES = { darwin: "macOS", win32: "Windows", linux: "Linux" } as const;
 
 function describedComputer(computer: ClientComputerInfo): string {
-  const access = computer.access === "full" ? "full access" : "asks the person before each action";
+  const access =
+    computer.access === "full" ? "full access" : "asks the person before each action unless they always allowed you";
   const computerUse = computer.computerUse ? ", Computer Use" : "";
   return `"${computer.name}" (${PLATFORM_NAMES[computer.platform]}, home folder ${computer.home}, shell ${computer.shell}, ${access}${computerUse})`;
 }
@@ -237,7 +249,7 @@ function resultItems(result: ClientComputerResult): DynamicToolResult["contentIt
 }
 
 function profileAccessStep(computer: ClientComputerInfo): string {
-  return `OpenBot runs the driver on "${computer.name}", and its access to signed-in browser profiles is off there. Do not follow advice to stop or configure cua-driver, and do not try again yet. Ask the person to open the main OpenBot window on "${computer.name}" and turn on "${PROFILE_ACCESS_SWITCH}" in Settings > Computer Use. If that switch is not there, OpenBot on "${computer.name}" is older than version 0.93.0: ask the person to update it there in Settings > Updates. The switch is on by default after the update. Never turn it on yourself. When the person says that it is on, call list_windows again and then browser_prepare one more time.`;
+  return `OpenBot runs the driver on "${computer.name}", and its access to signed-in browser profiles is off there. Do not follow advice to stop or configure cua-driver or to run cua-driver grant, and do not try again yet. Ask the person to open the main OpenBot window on "${computer.name}" and turn on "${PROFILE_ACCESS_SWITCH}" in Settings > Computer Use. If that switch is not there, OpenBot on "${computer.name}" is older than version 0.93.0: ask the person to update it there in Settings > Updates. The switch is on by default after the update. Never turn it on yourself. When the person says that it is on, call list_windows again and then browser_prepare one more time.`;
 }
 
 function withProfileAccessStep(
@@ -266,15 +278,18 @@ function renameCheck(
 }
 
 const PROFILE_ACCESS_SWITCH = "Use signed-in browser profiles";
-const PROFILE_ACCESS_OFF = /launch_grant_required|requires --grant existing-profile/u;
+const PROFILE_ACCESS_OFF = /launch_grant_required|(?:requires|needs) --grant existing-profile/u;
 
-const COMPUTER_USE_NOTE = `A computer marked Computer Use also lets you control its apps with the mouse and keyboard through two more ${USER_COMPUTER_TOOL} actions (they are not separate tools): first action computer_tools once, for the Computer Use tool names; then action computer_use with tool (one of those names) and arguments (an object), such as get_window_state before click or type_text. For their signed-in Chrome, use get_guide topic browser and get_browser_state on that computer. Use browser_prepare with existing_profile only on request. Only the person can enable access in Settings > Computer Use there. The person sees your cursor and glow on their screen and can stop you.`;
+const COMPUTER_USE_NOTE = `A computer marked Computer Use also lets you control its apps with the mouse and keyboard through two more ${USER_COMPUTER_TOOL} actions (they are not separate tools): first action computer_tools once, for the Computer Use tool names; then action computer_use with tool (one of those names) and arguments (an object), such as get_window_state before click or type_text. For their signed-in Chrome, call get_browser_state on that computer and do what its answer says. Use browser_prepare with existing_profile only on request. Only the person can enable access in Settings > Computer Use there. The person sees your cursor and glow on their screen and can stop you.`;
 
 export const MACOS_UNRESOLVED_WINDOW_RULE =
   "When a read has degraded_reason ax_window_unresolved, or a pixel action is refused with reason window_never_read, the driver kept no screenshot frame for that window: call get_window_state on it again with include_accessibility_tree false and include_screenshot true, and take x,y from that screenshot.";
 
+export const WINDOWS_FRONT_TIME_RULE =
+  "When a window is not in front, one foreground run_steps call can keep it in front for 2 seconds in total, and for 250 ms without input. Then the driver stops after some steps ran. So use delay_ms 100 or less and at most 5 steps in a foreground call. When the steps need longer waits or more time, call bring_to_front with the pid and window_id first: then these limits do not apply.";
+
 const WINDOWS_COVERED_BROWSER_NOTE =
-  "On a Windows computer, a window picture of Chrome, Edge or another Chromium app can show a blank page while other windows cover the app, with no error. Take it without screenshot_out_file, and look at it before you attach or describe it. When the page is blank, use get_browser_state with include_screenshot true, or bring_to_front and a new window picture; the app needs about a second to draw, so try that picture twice. When it stays blank, do not send it: ask the person to uncover that window.";
+  "On a Windows computer, a window picture of Chrome, Edge or another Chromium app can show a blank page while other windows cover the app, with no error. Take it without screenshot_out_file, and look at it before you attach or describe it. When the page is blank, use bring_to_front and a new window picture; the app needs about a second to draw, so try that picture twice. When it stays blank, do not send it: ask the person to uncover that window.";
 
 function computerUseMissing(computer: ClientComputerInfo): string {
   return `Computer Use is not available on "${computer.name}". The person must update OpenBot on that computer and set up Computer Use there. You can still use the other actions.`;
@@ -292,12 +307,18 @@ export function userComputerTurnNote(computers: readonly ClientComputerInfo[]): 
     "Your own shell, files and browser are on the server, not on these computers. Use user_computer when the person asks about their computer, its files, apps or browser. A denied action is final.",
     ...(computers.some((computer) => computer.computerUse) ? [COMPUTER_USE_NOTE] : []),
     ...(computers.some((computer) => computer.computerUse && computer.platform === "win32")
-      ? [WINDOWS_COVERED_BROWSER_NOTE]
+      ? [WINDOWS_COVERED_BROWSER_NOTE, `For Computer Use on Windows: ${WINDOWS_FRONT_TIME_RULE}`]
       : []),
     ...(computers.some((computer) => computer.computerUse && computer.platform === "darwin")
       ? [`For Computer Use on a Mac: ${MACOS_UNRESOLVED_WINDOW_RULE}`]
       : []),
   ].join(" ");
+}
+
+const WAIT_LINE_DELAY_MS = 3_000;
+
+function canAsk(computer: ClientComputerInfo, command: ClientComputerCommand): boolean {
+  return computer.access === "ask" && command.kind !== "computer_tools";
 }
 
 export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
@@ -307,10 +328,12 @@ export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
   args: unknown,
   place: "chat" | "channel" = "chat",
   sentHere = false,
+  waiting: (computerName: string) => void = () => undefined,
 ) {
   if (place === "channel") return failure(IN_CHANNEL);
   if (!computer) return failure(notReachable(null, undefined));
   if (requesters === "unknown") return failure(UNKNOWN_REQUESTER);
+  if (requesters === "script") return failure(SCRIPT_REQUESTER);
   if (!personTurn(requesters)) return failure(NOT_PERSON_TURN);
   const [memberId] = requesters;
   const computers = memberId === undefined ? [] : computer.computers(memberId);
@@ -328,11 +351,17 @@ export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
     const renamed = renameCheck(computers, target, command.name);
     if (renamed) return renamed;
   }
+  const waitLine = canAsk(target, command)
+    ? Effect.sync(() => waiting(target.name)).pipe(Effect.delay(WAIT_LINE_DELAY_MS), Effect.andThen(Effect.never))
+    : Effect.never;
   return yield* computer.call(memberId, target.id, agent, command).pipe(
+    Effect.raceFirst(waitLine),
     Effect.map((result): DynamicToolResult => {
       const items = resultItems(withProfileAccessStep(target, command, result));
       return { success: true, contentItems: items.length ? items : [{ type: "inputText", text: "Done." }] };
     }),
-    Effect.catchTag("ClientComputerFailed", (error) => Effect.succeed(failure(failureText(error, computer, memberId)))),
+    Effect.catchTag("ClientComputerFailed", (error) =>
+      Effect.succeed(failure(failureText(error, computer, memberId, target.name))),
+    ),
   );
 });

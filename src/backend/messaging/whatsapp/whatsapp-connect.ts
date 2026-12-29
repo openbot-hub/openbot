@@ -9,7 +9,8 @@ import type {
   WhatsAppLinkState,
   WhatsAppSender,
 } from "@openbot/contracts/ipc";
-import { cutMessagingName, isWhatsAppPairingRequest, isWhatsAppSender, MESSAGING_LIMITS } from "@openbot/contracts/ipc";
+import { isWhatsAppPairingRequest, isWhatsAppSender, MESSAGING_LIMITS } from "@openbot/contracts/ipc";
+import { cutText } from "@openbot/contracts/ipc-bounded-values";
 import { sourceText, type TranslatedLocale } from "@openbot/i18n/source";
 import { sourceTranslateFor } from "@openbot/i18n/source-languages";
 import { newStoreKey } from "@openbot/whatsapp/auth-store";
@@ -64,7 +65,7 @@ interface RunningLink {
 }
 
 export class WhatsAppConnect implements WhatsAppPolicy {
-  readonly locale: () => TranslatedLocale;
+  readonly #hostLocale: () => TranslatedLocale;
   readonly #statusTexts: WhatsAppConnectOptions["statusTexts"];
   readonly #runtime: WhatsAppRuntime;
   readonly #store: MessagingStore;
@@ -77,7 +78,7 @@ export class WhatsAppConnect implements WhatsAppPolicy {
   #state: WhatsAppLinkState = IDLE;
 
   constructor(options: WhatsAppConnectOptions) {
-    this.locale = options.locale;
+    this.#hostLocale = options.locale;
     this.#statusTexts = options.statusTexts;
     this.#runtime = options.runtime;
     this.#store = options.store;
@@ -196,7 +197,7 @@ export class WhatsAppConnect implements WhatsAppPolicy {
         failureNotices: this.failureNotices(record.connectionId),
         allowedSenders: this.#store
           .allowedSenders(record.connectionId)
-          .map((sender) => ({ ...sender, name: cutMessagingName(sender.name) }))
+          .map((sender) => ({ ...sender, name: cutText(sender.name, MESSAGING_LIMITS.name) }))
           .filter(isWhatsAppSender)
           .slice(0, MESSAGING_LIMITS.allowedSenders),
         pendingRequests: this.#requests.list(record.workspaceId).filter(isWhatsAppPairingRequest),
@@ -295,7 +296,7 @@ export class WhatsAppConnect implements WhatsAppPolicy {
     if (handle)
       yield* handle.session
         .send(userJid(request.senderId), {
-          text: sourceTranslateFor(this.locale())("status.messaging.whatsappPairingApproved"),
+          text: sourceTranslateFor(this.connectionLocale(connectionId))("status.messaging.whatsappPairingApproved"),
         })
         .pipe(Effect.catch(() => Effect.void));
   });
@@ -409,7 +410,7 @@ export class WhatsAppConnect implements WhatsAppPolicy {
     this.#hooks.dispatch(
       link.handle.session
         .send(userJid(identity.number), {
-          text: sourceTranslateFor(this.locale())(
+          text: sourceTranslateFor(this.locale(identity.number))(
             ownNumber ? "status.messaging.whatsappWelcomeOwn" : "status.messaging.whatsappWelcomeDedicated",
           ),
         })
@@ -491,9 +492,14 @@ export class WhatsAppConnect implements WhatsAppPolicy {
     };
   }
 
-  failureLocale(connectionId: string): TranslatedLocale {
+  connectionLocale(connectionId: string): TranslatedLocale {
     const { language } = this.failureNotices(connectionId);
-    return language === "system" ? this.locale() : language;
+    return language === "system" ? this.#hostLocale() : language;
+  }
+
+  locale(workspaceId: string): TranslatedLocale {
+    const record = this.#store.connectionForWorkspace("whatsapp", workspaceId);
+    return record ? this.connectionLocale(record.connectionId) : this.#hostLocale();
   }
 
   failureDestination(connectionId: string, platformChannelId: string): "self" | "chat" | "quiet" {

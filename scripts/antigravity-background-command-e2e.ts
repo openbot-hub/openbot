@@ -11,9 +11,22 @@ import { type AppServerNotification, getRecord, getString, isRecord } from "../s
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
 import { DesktopMemory } from "../src/main/desktop-memory";
 import { idleAgentBrowser, installFakeAgent, readJsonl, startThread, stopClients } from "./provider-fakes/host";
+import { waitFor as waitForLabel } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-background-command-e2e");
 const WAIT_MS = 60_000;
+const NO_UPDATE_TOOLS = {
+  type: "namespace",
+  name: "openbot",
+  tools: [
+    {
+      type: "function",
+      name: "routine_no_update",
+      description: "End the run with no message.",
+      inputSchema: { type: "object", properties: {} },
+    },
+  ],
+};
 
 interface LogEntry {
   event: string;
@@ -41,11 +54,16 @@ interface Report {
     wakePrompt: string;
   };
   otherTurn?: { events: Seen[]; turnsStarted: number; listedWhileOpen: boolean; answeredWhileOpen: boolean };
+  chatFiles?: { saved: Seen[]; savedLists: number; damaged: Seen[] };
+  selfWakes?: Record<string, { holdsProcess: boolean; sessionChecks: number }>;
   silentWake?: { events: Seen[] };
   answeredInNextTurn?: { events: Seen[]; waitsAfterTurn: boolean };
   ownReply?: { events: Seen[]; prompts: number; waitsAfterReply: boolean };
   openPrompt?: Record<string, Seen[]>;
+  limits?: { name: string; notice: string; texts: string[] }[];
   fullChat?: { answers: string[]; sessionsWhileCommandRan: number; sessionsAfterReport: number };
+  typedCompact?: { steerRefusal: string; sessionsWhileBusy: number; sessionsAfter: number; nextPrompt: string };
+  vibeOwnWork?: Record<string, { disabledTools: string; held: boolean[]; seen: Seen[] }>;
   macMemory?: { heldAtWarning: boolean; heldAtCritical: boolean };
   failure?: string;
 }
@@ -53,19 +71,14 @@ interface Report {
 const root = await mkdtemp(join(tmpdir(), "openbot-antigravity-background-command-e2e-"));
 process.env.GEMINI_HOME = join(root, "gemini");
 process.env.HOME = join(root, "home");
+process.env.VIBE_HOME = join(root, "vibe");
 await mkdir(process.env.HOME, { recursive: true });
 const finishDir = join(root, "finished");
 await mkdir(finishDir, { recursive: true });
 const report: Report = { passed: false };
 const clients: AgentClient[] = [];
 
-async function waitFor(check: () => boolean | Promise<boolean>, what: string): Promise<void> {
-  const deadline = Date.now() + WAIT_MS;
-  while (!(await check())) {
-    if (Date.now() > deadline) throw new Error(`Timed out: ${what}.`);
-    await new Promise((settle) => setTimeout(settle, 25));
-  }
-}
+const waitFor = (check: () => boolean | Promise<boolean>, what: string) => waitForLabel(what, check, WAIT_MS);
 
 function record(client: AgentClient, thread: string): Seen[] {
   const seen: Seen[] = [];
@@ -91,6 +104,7 @@ function record(client: AgentClient, thread: string): Seen[] {
 async function open(
   name: string,
   env: Record<string, string> = {},
+  dynamicTools: readonly object[] = [],
 ): Promise<{ client: AgentClient; log: string; thread: string }> {
   const executable = join(root, name, "bin", "antigravity");
   const log = join(root, name, "agent.jsonl");
@@ -105,12 +119,60 @@ async function open(
     NO_PROVIDER_CREDENTIALS,
   );
   clients.push(client);
-  client.on("request", (request) =>
-    client.respondError(request.id, { code: -32601, message: `The test does not answer ${request.method}.` }),
+  client.on("request", (request) => {
+    if (request.method === "item/tool/call" && getString(request.params, "tool") === "routine_no_update")
+      client.respond(request.id, {
+        success: true,
+        contentItems: [{ type: "inputText", text: JSON.stringify({ status: "quiet" }) }],
+      });
+    else client.respondError(request.id, { code: -32601, message: `The test does not answer ${request.method}.` });
+  });
+  client.start();
+  const thread = await startThread(client, { cwd: root, dynamicTools });
+  return { client, log, thread };
+}
+
+async function vibeOwnWork(kind: "subagent" | "commands", works: readonly string[]) {
+  const executable = join(root, `vibe-${kind}`, "bin", "vibe-acp");
+  const log = join(root, `vibe-${kind}`, "agent.jsonl");
+  await installFakeAgent(executable, "vibe-own-work", { FAKE_LOG: log, FAKE_FINISH_DIR: finishDir });
+  const client = requireProviderDriver("mistral").createClient(
+    { executable, version: "3.2.9", source: "managed" },
+    10_000,
+    NO_PROVIDER_CREDENTIALS,
   );
+  clients.push(client);
   client.start();
   const thread = await startThread(client, { cwd: root });
-  return { client, log, thread };
+  const seen = record(client, thread);
+  const events = async (event: string) => (await readJsonl<LogEntry>(log)).filter((entry) => entry.event === event);
+  const holds = () => client.runsBackgroundWork?.() === true;
+  await startTurn(client, thread, false, `start ${kind}`);
+  await waitFor(() => completions(seen) === 1, `the turn that started a Vibe ${kind} completes`);
+  await startTurn(client, thread, false, "another question");
+  await waitFor(() => completions(seen) === 2, "a message during the work gets its answer");
+  const held: boolean[] = [holds()];
+  for (const [index, work] of works.entries()) {
+    assert.equal((await events("wake")).length, index, "Work that still runs must not wake the agent.");
+    await writeFile(join(finishDir, work), "");
+    await waitFor(() => completions(seen) === index + 3, `the end of ${work} wakes the agent`);
+    held.push(holds());
+  }
+  assert.deepEqual(held, [...works.map(() => true), false], "The process stays until the last work ends.");
+  if (kind === "subagent") {
+    const before = completions(seen);
+    await startTurn(client, thread, false, "follow up");
+    await waitFor(() => completions(seen) === before + 1, "the turn with a follow-up to the subagent completes");
+    held.push(holds());
+    await writeFile(join(finishDir, "child-0a1b2c"), "");
+    await waitFor(() => completions(seen) === before + 2, "the end of the follow-up wakes the agent");
+    held.push(holds());
+    assert.deepEqual(held, [true, false, true, false], "A follow-up to a subagent holds the process again.");
+  }
+  assert.equal(finalAnswers(seen).at(-1), "The work is done.");
+  const disabledTools = (await events("started"))[0]?.text ?? "";
+  assert.deepEqual(JSON.parse(disabledTools), ["cron", "create_goal"]);
+  return { disabledTools, held, seen };
 }
 
 async function startTurn(
@@ -142,18 +204,71 @@ const lists = async (log: string) => (await readJsonl<LogEntry>(log)).filter((en
 const finalAnswers = (seen: Seen[]) =>
   seen.filter((entry) => entry.phase === "final_answer").map((entry) => entry.text);
 
-async function openHeld(name: string, ownChat = true, usageBefore = "") {
-  const { client, log, thread } = await open(`held-${name}`, {
-    FAKE_HOLD_PROMPT: "1",
-    FAKE_VERSION: "1.6.3",
-    FAKE_USAGE_BEFORE: usageBefore,
-  });
+async function wakesFromChatFiles() {
+  const chats = [];
+  for (const chatFiles of ["saved", "damaged"] as const) {
+    const { client, log, thread } = await open(`chat-files-${chatFiles}`, { FAKE_CHAT_FILES: chatFiles });
+    const seen = record(client, thread);
+    await startTurn(client, thread, true);
+    await waitFor(() => completions(seen) === 1, `the turn with a ${chatFiles} chat file completes`);
+    chats.push({ chatFiles, log, thread, seen });
+  }
+  const [saved, damaged] = chats;
+  assert.ok(saved && damaged);
+  await waitFor(async () => (await lists(damaged.log)) > 1, "both chats were checked while their commands run");
+  for (const { chatFiles, thread, seen } of chats) {
+    assert.equal(completions(seen), 1, `A running command must not wake the agent (${chatFiles}).`);
+    await writeFile(join(finishDir, thread), "");
+    await waitFor(() => completions(seen) === 2, `the end of the command wakes the agent (${chatFiles})`);
+    assert.equal(finalAnswers(seen).at(-1), "The command finished.");
+  }
+  const savedLists = await lists(saved.log);
+  assert.equal(savedLists, 0, "OpenBot must read the file of one chat and not ask for the list of all chats.");
+  return { saved: saved.seen, savedLists, damaged: damaged.seen };
+}
+
+async function waitsOnlyForWorkAfterPrompt() {
+  const chats = await Promise.all(
+    ["1.5.14", "1.5.15"].flatMap((version) =>
+      ["subagent", "timer", "daemon"].map(async (tool) => {
+        const name = `${tool}-${version}`;
+        const { client, log, thread } = await open(name, { FAKE_VERSION: version });
+        const seen = record(client, thread);
+        await startTurn(client, thread, true, tool);
+        await waitFor(() => completions(seen) === 1, `the ${name} turn completes`);
+        return { name, holds: version === "1.5.14" || tool === "daemon", client, log };
+      }),
+    ),
+  );
+  await Promise.all(
+    chats
+      .filter(({ holds }) => holds)
+      .map(({ name, log }) =>
+        waitFor(async () => (await lists(log)) > 1, `the ${name} chat is checked for a wake after its prompt`),
+      ),
+  );
+  const results: NonNullable<Report["selfWakes"]> = {};
+  report.selfWakes = results;
+  for (const { name, client, log } of chats)
+    results[name] = { holdsProcess: client.canReleaseProcess?.() === false, sessionChecks: await lists(log) };
+  for (const { name, holds } of chats) {
+    assert.equal(results[name]?.holdsProcess, holds, `Only work that outlives the prompt is held (${name}).`);
+    if (!holds) assert.equal(results[name]?.sessionChecks, 0, `An ended prompt leaves no work to wait for (${name}).`);
+  }
+}
+
+async function openHeld(name: string, ownChat = true, usageBefore = "", text = "linger", tools: object[] = []) {
+  const { client, log, thread } = await open(
+    `held-${name}`,
+    { FAKE_HOLD_PROMPT: "1", FAKE_VERSION: "1.6.3", FAKE_USAGE_BEFORE: usageBefore },
+    tools,
+  );
   const seen = record(client, thread);
   const usageTurns: string[] = [];
   client.on("notification", (notification: AppServerNotification) => {
     if (notification.method === "openbot/usage") usageTurns.push(getString(notification.params, "turnId") ?? "");
   });
-  const turnId = await startTurn(client, thread, ownChat);
+  const turnId = await startTurn(client, thread, ownChat, text);
   const entries = async (event: string) => (await readJsonl<LogEntry>(log)).filter((entry) => entry.event === event);
   await waitFor(async () => (await entries("prompt")).length === 1, `the ${name} prompt reaches the agent`);
   const sessionId = (await entries("prompt"))[0]?.sessionId ?? "";
@@ -410,6 +525,43 @@ async function messageWhileAnswerStreams(): Promise<Seen[]> {
   return own.seen;
 }
 
+async function quietRunsDuringCommand(text: "quiet" | "quiet-silent"): Promise<Seen[]> {
+  const run = await openHeld(text, false, "", text, [NO_UPDATE_TOOLS]);
+  await run.turns(1);
+  assert.equal((await run.entries("answered")).length, 0, "A quiet run must end while its command holds the prompt.");
+  assert.deepEqual(run.client.backgroundWorkThreads?.(), [run.thread], "The command must keep the session open.");
+  await startTurn(run.client, run.thread, false, "quiet");
+  await run.turns(2);
+  assert.equal((await run.entries("answered")).length, 1, "The command of a quiet run must not hold the next run.");
+  await startTurn(run.client, run.thread, false, "answer");
+  await run.turns(3);
+  assert.equal((await run.entries("answered")).length, 2, "The command of a quiet run must not hold an answer.");
+  assert.equal(finalAnswers(run.seen).at(-1), "Answer to answer.");
+  assert.equal((await run.entries("cancel")).length, 0, "The command must run on.");
+  await run.signal("end");
+  await waitFor(async () => (await run.entries("answered")).length === 3, `the ${text} command ends`);
+  assert.deepEqual(
+    run.seen.filter((entry) => entry.method === "turn/completed").map((entry) => entry.status),
+    ["completed", "completed", "completed"],
+  );
+  assert.ok(!run.seen.some((entry) => entry.method === "background-work"));
+  return run.seen;
+}
+
+async function questionAfterQuietTurn(): Promise<Seen[]> {
+  const own = await openHeld("quiet-own-chat", true, "", "quiet", [NO_UPDATE_TOOLS]);
+  await own.turns(1);
+  assert.equal(await waits(own.client, own.thread), false, "A quiet turn must not show a wait.");
+  await startTurn(own.client, own.thread, true, "question");
+  await own.turns(2);
+  assert.equal(await waits(own.client, own.thread), true, "The chat must wait for the command after an answer.");
+  await own.signal("end");
+  await own.turns(3);
+  assert.deepEqual(finalAnswers(own.seen).slice(-2), ["Answer to question.", "The command finished by itself."]);
+  assert.equal(await waits(own.client, own.thread), false);
+  return own.seen;
+}
+
 async function teammateTurnDuringCommand(): Promise<Seen[]> {
   const own = await openHeld("teammate-turn");
   await own.turns(1);
@@ -450,8 +602,8 @@ function steer(own: { client: AgentClient; thread: string; turnId: string }, tex
   return runCauseEffect(own.client.request("turn/steer", params, () => true));
 }
 
-async function commandInFullChat(): Promise<NonNullable<Report["fullChat"]>> {
-  const folder = join(root, "full-chat");
+async function openService(name: string, env: Record<string, string>) {
+  const folder = join(root, name);
   const executable = join(folder, "bin", "antigravity");
   const log = join(folder, "agent.jsonl");
   await installFakeAgent(executable, "antigravity-background-command", {
@@ -459,7 +611,7 @@ async function commandInFullChat(): Promise<NonNullable<Report["fullChat"]>> {
     FAKE_FINISH_DIR: finishDir,
     FAKE_HOLD_PROMPT: "1",
     FAKE_VERSION: "1.5.10",
-    FAKE_USED: "900",
+    ...env,
   });
   process.env.OPENBOT_ANTIGRAVITY_PATH = executable;
   const { AgentService } = await import("../src/backend/agent-service");
@@ -477,6 +629,61 @@ async function commandInFullChat(): Promise<NonNullable<Report["fullChat"]>> {
     preferredProvider: "antigravity",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "antigravity"),
   });
+  const close = async () => {
+    await runCauseEffect(service.stop());
+    database.close();
+  };
+  return { service, mailbox, store, database, log, close };
+}
+
+async function limitAfterCommand(name: string, notice: string): Promise<NonNullable<Report["limits"]>[number]> {
+  const { service, store, database, log, close } = await openService(name, { FAKE_BACKUP_MODEL: "1" });
+  try {
+    await runCauseEffect(service.initialize());
+    const agent = await runCauseEffect(
+      service.createAgent({
+        name: "Limited",
+        description: "Reaches a usage limit after a command.",
+        avatarSeed: name,
+        avatarHue: null,
+        provider: "antigravity",
+        model: "gemini-fake",
+        initialMessage: "linger",
+      }),
+    );
+    const messages = () =>
+      database.readConversationPage(agent.id, store.get(agent.id)?.threadId ?? "", { type: "latest" }, 50).messages;
+    const shows = (text: string) =>
+      waitFor(() => messages().some((message) => message.text.trim() === text), `${name}: the chat shows "${text}"`);
+    await shows("The report is ready.");
+    await runCauseEffect(
+      service.updateAgent({
+        agentId: agent.id,
+        backupModels: { automatic: true, order: [{ provider: "antigravity", model: "gemini-backup" }] },
+      }),
+    );
+    await runCauseEffect(service.sendMessage({ agentId: agent.id, text: "second" }));
+    await shows("Answer to second.");
+    const prompts = async () => (await readJsonl<LogEntry>(log)).filter((entry) => entry.event === "prompt");
+    const before = await prompts();
+    await writeFile(join(finishDir, `${before[0]?.sessionId}.limit-end`), notice);
+    await shows("The backup finished the work.");
+    const continuation = (await prompts()).slice(before.length).map((entry) => entry.text ?? "");
+    const texts = messages().map((message) => message.text);
+    assert.equal(store.get(agent.id)?.model, "gemini-backup", `${name}: the agent is on its backup model.`);
+    assert.equal(continuation.length, 1, `${name}: only one request continues.`);
+    assert.match(continuation[0] ?? "", /\blinger\s*$/u, `${name}: the request that started the command continues.`);
+    assert.ok(!texts.some((text) => text.includes(notice.trim())), `${name}: the raw limit text is not a reply.`);
+    const switched = texts.filter((text) => text.startsWith("Usage limit reached. Switched to"));
+    assert.equal(switched.length, 1, `${name}: the chat says why the model changed.`);
+    return { name, notice, texts };
+  } finally {
+    await close();
+  }
+}
+
+async function commandInFullChat(): Promise<NonNullable<Report["fullChat"]>> {
+  const { service, store, database, log, close } = await openService("full-chat", { FAKE_USED: "900" });
   try {
     await runCauseEffect(service.initialize());
     const agent = await runCauseEffect(
@@ -509,9 +716,81 @@ async function commandInFullChat(): Promise<NonNullable<Report["fullChat"]>> {
     await waitFor(() => sessions() === 2, "the full chat compacts after the report of the command");
     return { answers: answers(), sessionsWhileCommandRan, sessionsAfterReport: sessions() };
   } finally {
-    await runCauseEffect(service.stop());
-    database.close();
+    await close();
   }
+}
+
+async function typedCompactInBusyChat(): Promise<NonNullable<Report["typedCompact"]>> {
+  const { service, mailbox, store, database, log, close } = await openService("typed-compact", {});
+  try {
+    await runCauseEffect(service.initialize());
+    const agent = await runCauseEffect(
+      service.createAgent({
+        name: "Typed compact",
+        description: "Gets a typed compact command.",
+        avatarSeed: "typed-compact",
+        avatarHue: null,
+        provider: "antigravity",
+        model: "gemini-fake",
+        initialMessage: "linger",
+      }),
+    );
+    const threadId = () => store.get(agent.id)?.threadId ?? "";
+    const sessions = () => database.listProviderSessions(threadId()).length;
+    const prompts = async () => (await readJsonl<LogEntry>(log)).filter((entry) => entry.event === "prompt");
+    const send = async (text: string) => {
+      const receipt = await runCauseEffect(
+        service.sendMessage({ agentId: agent.id, text }, { id: "member-1", name: "Alice" }),
+      );
+      return receipt.deliveries[0]?.id ?? "";
+    };
+    const status = (deliveryId: string) => mailbox.getDelivery(deliveryId)?.delivery.status;
+    const activeTurn = () => database.readActiveTurnId(agent.id, threadId());
+    await waitFor(async () => (await prompts()).length === 1 && activeTurn() === null, "the first answer ends");
+    const work = await send("Keep the blue logo and work slowly");
+    await waitFor(() => status(work) === "running" && activeTurn() !== null, "the slow turn runs");
+    const compact = await send("/compact");
+    const turnId = activeTurn() ?? "";
+    const steer = service.steerQueuedMessage({ agentId: agent.id, deliveryId: compact, expectedTurnId: turnId });
+    const steerRefusal = await runCauseEffect(steer).then(
+      () => "",
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+    assert.equal(steerRefusal, "Wait for the active turn and queue to finish before compacting the context.");
+    assert.equal(status(compact), "queued", "A typed /compact must wait for the running turn.");
+    const sessionsWhileBusy = sessions();
+    assert.equal(sessionsWhileBusy, 1);
+    const sessionId = (await prompts())[0]?.sessionId ?? "";
+    await writeFile(join(finishDir, `${sessionId}.end`), "");
+    await waitFor(() => status(compact) === "completed" && sessions() === 2, "the typed /compact compacts the chat");
+    await waitFor(
+      () =>
+        service.getRuntimeSnapshot().contextStates?.find((state) => state.agentId === agent.id)?.compaction?.status ===
+        "completed",
+      "the chat shows the finished compaction",
+    );
+    await send("What color is the logo?");
+    await waitFor(async () => (await prompts()).length === 3, "the next message reaches the agent");
+    const nextPrompt = (await prompts())[2]?.text ?? "";
+    assert.match(nextPrompt, /Keep the blue logo and work slowly/u, "The new session must get the earlier chat.");
+    assert.ok(!(await prompts()).some((entry) => entry.text?.includes("/compact")), "The model must not get /compact.");
+    return { steerRefusal, sessionsWhileBusy, sessionsAfter: sessions(), nextPrompt: nextPrompt.slice(-600) };
+  } finally {
+    await close();
+  }
+}
+
+async function serviceCases() {
+  report.fullChat = await commandInFullChat();
+  report.typedCompact = await typedCompactInBusyChat();
+  const limited = "RESOURCE_EXHAUSTED (code 429): 5-hour third-party usage limit reached.";
+  report.limits = [
+    await limitAfterCommand(
+      "five-hour-limit",
+      `\n\u26A0 ${limited} Switch to Gemini models or wait for your limit to reset.\n`,
+    ),
+    await limitAfterCommand("spent-quota", "\n\u26A0 You have exhausted your quota on this model.\n"),
+  ];
 }
 
 try {
@@ -536,12 +815,14 @@ try {
     lateRefusalDuringSlowAnswer: () => refusedMessageDuringSlowAnswer("refuse-late"),
     messageWhileAnswerStreams,
     teammateTurn: teammateTurnDuringCommand,
+    quietRun: () => quietRunsDuringCommand("quiet"),
+    questionAfterQuietTurn,
+    quietRunWithNoText: () => quietRunsDuringCommand("quiet-silent"),
   };
-  const [fullChat, ...openPrompt] = await Promise.all([
-    commandInFullChat(),
+  const [, ...openPrompt] = await Promise.all([
+    Promise.all([serviceCases(), waitsOnlyForWorkAfterPrompt()]),
     ...Object.entries(cases).map(async ([name, run]) => [name, await run()] as const),
   ]);
-  report.fullChat = fullChat;
   report.openPrompt = Object.fromEntries(openPrompt);
 
   const own = await open("own-chat");
@@ -584,6 +865,8 @@ try {
   const waitsAfterWake = await waits(own.client, own.thread);
   assert.equal(waitsAfterWake, false);
   report.ownChat = { answered, waitsWhileCommandRuns, woke, waitsAfterWake, wakePrompt };
+
+  report.chatFiles = await wakesFromChatFiles();
 
   const other = await open("other-turn");
   const otherSeen = record(other.client, other.thread);
@@ -708,6 +991,7 @@ try {
       scheduleAll: () => {},
       retryWaiting: () => {},
       releaseIdleThreads: () => lowOnMemory.client.releaseIdleThreads?.() ?? Effect.void,
+      releaseExtraIdleThreads: () => lowOnMemory.client.releaseExtraIdleThreads?.() ?? Effect.void,
       releaseQuietBackgroundThreads: () => {
         quietReleases += 1;
         return lowOnMemory.client.releaseQuietBackgroundThreads?.() ?? Effect.void;
@@ -736,6 +1020,12 @@ try {
     Date.now = realNow;
     await Effect.runPromise(hold.dispose());
   }
+
+  const [subagent, commands] = await Promise.all([
+    vibeOwnWork("subagent", ["child-0a1b2c"]),
+    vibeOwnWork("commands", ["process-6a7b8c", "process-3d4e5f"]),
+  ]);
+  report.vibeOwnWork = { subagent, commands };
 
   report.passed = true;
 } catch (error) {

@@ -52,9 +52,12 @@ export const messages = {
   "conversation.header.modelsUnavailable": "에이전트 CLI가 연결되면 모델을 사용할 수 있어요.",
   "conversation.header.modelNextTurn": "이번 턴 이후",
   "conversation.header.modelNextTurnDetail": "{running}이(가) 이번 턴을 마치고, 다음 턴부터 {next}이(가) 시작돼요.",
-  "conversation.header.modelAfterThreads": "사이드 스레드 이후",
-  "conversation.header.modelAfterThreadsDetail":
-    "사이드 스레드가 끝나면 {next}이(가) 시작돼요. 그때까지 새 메시지는 기다려요.",
+  "conversation.header.modelAfterWork": "다른 작업 이후",
+  "conversation.header.modelAfterWorkDetail":
+    "사이드 스레드나 채널 작업 같은 에이전트의 다른 작업이 끝나면 {next}이(가) 시작돼요. 그때까지 새 메시지는 기다려요.",
+  "conversation.header.modelAfterBackground": "백그라운드 작업 이후",
+  "conversation.header.modelAfterBackgroundDetail":
+    "백그라운드 작업이 끝나면 {next}이(가) 시작돼요. 그때까지 {running}이(가) 새 메시지에 답해요.",
   "conversation.header.modelKeepRunning": "{running} 유지",
   "conversation.header.modelSwitching": "전환 중…",
   "conversation.sidePanel.label": "사이드 패널",
@@ -91,6 +94,7 @@ export const messages = {
   "conversation.threads.waitingCount": "나를 기다리는 중: {count}",
   "conversation.threads.allUnread": "모든 스레드, 새 답장 있음",
   "conversation.threads.notShownCount": { other: "스레드 {count}개" },
+  "conversation.threads.hiddenStatus": "{title}: {status}",
   "conversation.threads.open": "열려 있는 스레드",
   "conversation.threads.current": "스레드: {title}",
   "conversation.threads.actions": "스레드 작업",
@@ -140,7 +144,8 @@ export const messages = {
   "conversation.threads.error.delete": "스레드를 삭제할 수 없어요.",
   "conversation.threads.state.queued": "대기 중",
   "conversation.threads.state.failed": "실패",
-  "conversation.threads.hold.agentRestarting": "에이전트가 다시 시작되기를 기다리는 중이에요.",
+  "conversation.threads.hold.agentRestarting":
+    "대기 중이에요. 실행 중인 작업이 끝나면 에이전트가 자동으로 다시 시작돼요.",
   "conversation.threads.hold.usageLimit": "제공자의 사용 한도가 초기화되기를 기다리는 중이에요.",
   "conversation.threads.hold.serverBusy": "대기 중이에요. 이 컴퓨터는 메모리가 허용하는 만큼의 턴을 실행해요.",
   "conversation.threads.hold.agentBusy": "이 에이전트의 다른 작업이 끝나기를 기다리는 중이에요.",
@@ -251,8 +256,6 @@ export const messages = {
   "conversation.tasks.panel.resize": "스레드 패널 크기 조정",
   "conversation.tasks.section.needsYou": "확인 필요",
   "conversation.tasks.section.waiting": "대기 중",
-  "conversation.tasks.section.unread": "읽지 않음",
-  "conversation.tasks.section.read": "읽음",
   "conversation.tasks.section.working": "작업 중",
   "conversation.tasks.showAll": { other: "모두 보기 ({count})" },
   "conversation.tasks.showLess": "간단히 보기",

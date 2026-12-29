@@ -17,7 +17,8 @@ import {
   openCodeConfigEnv,
 } from "../src/backend/opencode-config";
 import { getArray, getRecord, getString, isRecord } from "../src/backend/protocol";
-import { requireProviderDriver } from "../src/backend/provider-drivers";
+import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
+import { freePort } from "./free-port";
 import { runTurn, startThread, stopClients } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/custom-provider-pi-harness");
@@ -38,7 +39,10 @@ const NEEDED_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 const REFUSED_VALUES: Readonly<Record<string, string>> = {
   "fake-tool-choice": "Unsupported value: 'none' is not supported. Supported values are: 'auto', 'required'.",
   "fake-verbosity": "Unsupported value: 'low' is not supported for text.verbosity. Supported values are: 'medium'.",
+  "fake-chinese-service-tier": "该推理模型不支持此 service_tier；请使用 low 或 max。",
 };
+const CHINESE_EFFORT_MODEL = "fake-chinese-effort";
+const CHINESE_EFFORT_REFUSAL = "该模型始终思考，不支持关闭思考；请使用 low、high 或 max。";
 const LONG_TEXT = "lorem ipsum ".repeat(8_000);
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
@@ -65,7 +69,12 @@ interface Report {
   reply?: string;
   status?: string | null;
   failure?: { error: string | null; status: string | null; messages: string[] };
-  effortNeeded?: { error: string | null; german: string; otherRefusals: Record<string, string | null> };
+  effortNeeded?: {
+    error: string | null;
+    german: string;
+    chinese: string | null;
+    otherRefusals: Record<string, string | null>;
+  };
   unreachable?: { error: string | null; status: string | null };
   extensionFiles?: string[];
   openCodeEndpoints?: string[];
@@ -125,7 +134,9 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
     const refusedValue =
       model === NEEDS_EFFORT_MODEL && !NEEDED_EFFORTS.some((effort) => effort === sent.reasoningEffort)
         ? `Unsupported value: '${sent.reasoningEffort ?? "none"}' is not supported with this model. Supported values are: 'low', 'medium', 'high', 'xhigh', and 'max'.`
-        : REFUSED_VALUES[model ?? ""];
+        : model === CHINESE_EFFORT_MODEL
+          ? CHINESE_EFFORT_REFUSAL
+          : REFUSED_VALUES[model ?? ""];
     if (refusedValue) {
       response.writeHead(400, { "content-type": "application/json" });
       response.end(JSON.stringify({ error: { message: refusedValue, type: "ModelParamsError" } }));
@@ -165,15 +176,6 @@ function sessionsOf(model: string): (string | null)[] {
   return report.requests.filter((request) => request.model === model).map((request) => request.session);
 }
 
-async function closedLocalHost(): Promise<string> {
-  const probe = createServer();
-  await new Promise<void>((listening) => probe.listen(0, "127.0.0.1", listening));
-  const address = probe.address();
-  await new Promise<void>((closed) => probe.close(() => closed()));
-  if (!address || typeof address === "string") throw new Error("The closed port probe has no port.");
-  return `127.0.0.1:${address.port}`;
-}
-
 async function extensionFiles(directory: string): Promise<{ names: string[]; text: string }> {
   const names: string[] = [];
   let text = "";
@@ -194,7 +196,7 @@ try {
   const baseUrl = `http://127.0.0.1:${address.port}/v1`;
   for (const name of ["HTTP_PROXY", "http_proxy"]) process.env[name] = `http://127.0.0.1:${address.port}`;
   for (const name of ["NO_PROXY", "no_proxy"]) process.env[name] = "127.0.0.1";
-  const closedHost = await closedLocalHost();
+  const closedHost = `127.0.0.1:${await freePort()}`;
 
   const agentDirectory = join(root, "agent");
   await mkdir(agentDirectory, { recursive: true });
@@ -259,7 +261,7 @@ try {
     baseUrl,
     apiKey: null,
     headers: [],
-    models: [NEEDS_EFFORT_MODEL, ...Object.keys(REFUSED_VALUES)].map((id) => ({ id, name: id })),
+    models: [NEEDS_EFFORT_MODEL, CHINESE_EFFORT_MODEL, ...Object.keys(REFUSED_VALUES)].map((id) => ({ id, name: id })),
     harness: "pi",
   };
   const source = () => [onPi, onOpenCode, commandCode, ownSession, stopped, needsEffort];
@@ -275,9 +277,8 @@ try {
   report.piVersion = cli.version;
   const createClient = () =>
     requireProviderDriver("pi").createClient(cli, 60_000, {
-      apiKey: () => null,
+      ...NO_PROVIDER_CREDENTIALS,
       customProviders: source,
-      mcpServers: () => [],
       providerStateDirectory: stateDirectory,
     });
   const client = createClient();
@@ -455,6 +456,12 @@ try {
   });
   assert.equal(await shownFailure(NEEDS_EFFORT_MODEL), effortAdvice, "The refusal must say which efforts to select.");
   assert.equal(await shownFailure(NEEDS_EFFORT_MODEL, "medium"), effortAdvice, "An agent on Medium gets the advice.");
+  const chineseRefusal = await shownFailure(CHINESE_EFFORT_MODEL);
+  assert.equal(
+    chineseRefusal,
+    sourceText("error.provider.customEndpointEffortNeeded", { levels: "low, high, max", provider: needsEffort.name }),
+    "A Chinese refusal must say which efforts to select.",
+  );
   const otherRefusals: Record<string, string | null> = {};
   for (const [model, text] of Object.entries(REFUSED_VALUES)) {
     const shown = await shownFailure(model);
@@ -463,7 +470,7 @@ try {
   }
   const german = localizeSourceText(effortAdvice, "de");
   assert.ok(german.includes(NEEDED_EFFORTS.join(", ")) && german !== effortAdvice, `The advice is English: ${german}`);
-  report.effortNeeded = { error: effortAdvice, german, otherRefusals };
+  report.effortNeeded = { error: effortAdvice, german, chinese: chineseRefusal, otherRefusals };
 
   needsEffort = {
     ...needsEffort,

@@ -1,6 +1,7 @@
 import { chmod, copyFile, stat } from "node:fs/promises";
 import { extname } from "node:path";
-import { cutMessagingName, MESSAGING_LIMITS, parseWhatsAppPhoneNumber } from "@openbot/contracts/ipc";
+import { MESSAGING_LIMITS, parseWhatsAppPhoneNumber } from "@openbot/contracts/ipc";
+import { cutText } from "@openbot/contracts/ipc-bounded-values";
 import { sourceText } from "@openbot/i18n/source";
 import { sourceTranslateFor } from "@openbot/i18n/source-languages";
 import { WhatsAppStoreUnreadable } from "@openbot/whatsapp/auth-store";
@@ -31,6 +32,7 @@ import {
   type MessagingDriver,
   type MessagingPlace,
   type MessagingPlaces,
+  OPENBOT_AUTHOR_NAME,
   type RecentMessages,
   type SkippedUpload,
   type StatusReaction,
@@ -141,8 +143,8 @@ function maskedNumber(number: string): string {
 export function whatsAppWorkspaceName(profileName: string | undefined, number: string): string {
   const masked = maskedNumber(number);
   const trimmed = profileName?.trim();
-  const name = trimmed ? cutMessagingName(trimmed, Math.max(0, MESSAGING_LIMITS.name - masked.length - 3)).trim() : "";
-  return name ? `${name} (${masked})` : cutMessagingName(masked);
+  const name = trimmed ? cutText(trimmed, Math.max(0, MESSAGING_LIMITS.name - masked.length - 3)).trim() : "";
+  return name ? `${name} (${masked})` : cutText(masked, MESSAGING_LIMITS.name);
 }
 
 class WhatsAppAdapter implements MessagingAdapter {
@@ -412,7 +414,8 @@ class WhatsAppAdapter implements MessagingAdapter {
           platformChannelId,
           ownNumber,
         );
-        return messages.length < limit ? { messages, note: SAVED_HISTORY_NOTE } : { messages };
+        const oneOfManyThreads = threadKey !== null && isJidGroup(platformChannelId);
+        return messages.length < limit && !oneOfManyThreads ? { messages, note: SAVED_HISTORY_NOTE } : { messages };
       },
       catch: (cause) => new MessagingAdapterError({ cause }),
     });
@@ -586,7 +589,7 @@ class WhatsAppAdapter implements MessagingAdapter {
       chatJid: target.platformChannelId,
       threadKey: this.#threadKey(target, postId),
       authorId: whatsAppIdentity(this.#handle)?.number ?? "",
-      authorName: "OpenBot",
+      authorName: OPENBOT_AUTHOR_NAME,
       text,
       sentAt: new Date().toISOString(),
     });
@@ -671,7 +674,7 @@ class WhatsAppAdapter implements MessagingAdapter {
     const facts = this.#handle.chats.keyOf(messageId);
     if (!facts || facts.chatJid !== target.platformChannelId) return null;
     if (isJidGroup(target.platformChannelId) && !facts.fromMe && !facts.participant) return null;
-    const t = sourceTranslateFor(this.#runtime.policy.locale());
+    const t = this.#translate();
     const text = facts.text.trim() || (facts.media ? t("status.messaging.whatsappQuotedMedia") : "");
     if (!text) return null;
     return {
@@ -685,13 +688,17 @@ class WhatsAppAdapter implements MessagingAdapter {
     };
   }
 
+  #translate() {
+    return sourceTranslateFor(this.#runtime.policy.locale(whatsAppIdentity(this.#handle)?.number ?? ""));
+  }
+
   #ownKey(target: MessageTarget, messageId: string): WAMessageKey {
     return { remoteJid: target.platformChannelId, id: messageId, fromMe: true };
   }
 
   #statusText(body: MessageBody): string {
     const actions = new Set(body.buttons?.map((button) => button.action));
-    const t = sourceTranslateFor(this.#runtime.policy.locale());
+    const t = this.#translate();
     const menu = [
       actions.has("accept") && actions.has("decline") ? t("status.messaging.whatsappApprovalMenu") : "",
       actions.has("stop") ? t("status.messaging.whatsappStopMenu") : "",

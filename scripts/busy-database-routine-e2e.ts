@@ -11,8 +11,9 @@ import { sourceText } from "@openbot/i18n/source";
 import { userErrorMessage } from "@openbot/user-errors";
 import { Effect } from "effect";
 import { ROUTINE_CHECK_SCRIPT_FOLDER } from "../src/backend/agent/routine-check-script";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { completeLines } from "./complete-lines";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
 
 const NAME = "busy-database-routine-e2e";
 const OUT = resolve(import.meta.dirname, "../.openbot-build", NAME);
@@ -20,6 +21,7 @@ const INSTRUCTION = "Check the open orders and report.";
 const SHORT_LOCK_MS = 6_500;
 const LONG_LOCK_MS = 14_000;
 const LONG_WAIT_MS = 61_000;
+const THIRD_TRY_LOCK_MS = 40_000;
 const PLAIN_TEXT = sourceText("error.kind.databaseBusy");
 const SCENARIOS = [
   "short-lock",
@@ -42,6 +44,14 @@ const SCENARIOS = [
   "script-lock-before-delivery",
   "script-lock-before-attach",
   "script-started-before-attach",
+  "lock-before-start",
+  "lock-at-start",
+  "long-lock-at-start",
+  "minute-lock-at-start",
+  "quit-after-lock-at-start",
+  "lock-at-chat-start",
+  "lock-after-request",
+  "other-error-at-start",
   "chat-send",
 ] as const;
 type Scenario = (typeof SCENARIOS)[number];
@@ -66,29 +76,6 @@ const wait = setInterval(() => {
   }, Number(milliseconds));
 }, 2);
 `;
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  prepareSecret: unused,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
 
 const scenario = SCENARIOS.find((name) => name === process.argv[2]);
 if (!scenario) await runAll();
@@ -148,6 +135,7 @@ async function runScenario(name: Scenario) {
   const { runCauseEffect } = await import("../src/backend/effect-boundary");
   const { MailboxStore } = await import("../src/backend/mailbox-store");
   const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+  const { StoredStateFailure } = await import("../src/backend/stored-state-effects");
 
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
@@ -238,9 +226,9 @@ async function runScenario(name: Scenario) {
         missedPolicy: "run-once",
         ...(checkScript ? { checkScript } : {}),
       });
-    const oneRunSucceeds = async (routineId: string) => {
+    const oneRunSucceeds = async (routineId: string, timeoutMs = 45_000) => {
       const runs = () => agents.listRoutineRuns({ agentId: agent.id, routineId });
-      await waitFor("the run", () => runs().some((run) => run.status === "succeeded"), 45_000);
+      await waitFor("the run", () => runs().some((run) => run.status === "succeeded"), timeoutMs);
       await waitFor("the queue", idle, 20_000);
       assert.deepEqual(
         runs().map((run) => run.status),
@@ -582,6 +570,119 @@ async function runScenario(name: Scenario) {
       assert.deepEqual(errors, []);
     }
 
+    if (
+      name === "lock-before-start" ||
+      name === "lock-at-start" ||
+      name === "long-lock-at-start" ||
+      name === "minute-lock-at-start" ||
+      name === "quit-after-lock-at-start" ||
+      name === "lock-at-chat-start" ||
+      name === "lock-after-request" ||
+      name === "other-error-at-start"
+    ) {
+      const minute = name === "minute-lock-at-start";
+      const quits = name === "quit-after-lock-at-start";
+      const takeLock = await lockFromOtherProcess(
+        minute ? THIRD_TRY_LOCK_MS : name === "long-lock-at-start" || quits ? LONG_LOCK_MS : SHORT_LOCK_MS,
+      );
+      let pending = true;
+      const lockOnce = () => {
+        if (!pending) return;
+        pending = false;
+        takeLock();
+        if (!minute) return;
+        const now = Date.now;
+        setTimeout(() => {
+          Date.now = () => now() + LONG_WAIT_MS;
+        }, 12_000);
+      };
+      const { markStarting, markRunning, verifyDeliveryAttachments } = mailbox;
+      mailbox.markStarting = (...input) =>
+        Effect.suspend(() => {
+          if (name === "lock-before-start") lockOnce();
+          return markStarting(...input);
+        }).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              if (name !== "lock-after-request" && name !== "other-error-at-start") lockOnce();
+            }),
+          ),
+        );
+      mailbox.markRunning = (...input) =>
+        Effect.suspend(() => {
+          if (name === "lock-after-request") lockOnce();
+          return markRunning(...input);
+        });
+      mailbox.verifyDeliveryAttachments = (...input) =>
+        name === "other-error-at-start"
+          ? Effect.fail(new StoredStateFailure({ cause: new Error("other failure") }))
+          : verifyDeliveryAttachments(...input);
+      if (quits) {
+        const text = "Send this message.";
+        await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
+        const isFree = () => {
+          const probe = new DatabaseSync(database.path);
+          try {
+            probe.exec("BEGIN IMMEDIATE");
+            probe.exec("ROLLBACK");
+            return true;
+          } catch {
+            return false;
+          } finally {
+            probe.close();
+          }
+        };
+        await waitFor("the lock to end", () => !pending && isFree(), 30_000);
+        const starting = database.connection
+          .prepare("SELECT COUNT(*) AS n FROM projection_deliveries WHERE status = 'starting'")
+          .get();
+        assert.equal(starting?.n, 1, "The message waits for the write that returns it to the queue.");
+        await runCauseEffect(agents.stop());
+        assert.equal(turns(text), 0);
+        const nextDatabase = new OpenBotDatabase(userData);
+        const nextStore = new AgentStore(userData, home, nextDatabase);
+        const next = new AgentService({
+          store: nextStore,
+          mailbox: new MailboxStore(userData, nextStore.sharedRoot, nextStore.database),
+          browser,
+          preferredProvider: "codex",
+          offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+        });
+        try {
+          await runCauseEffect(next.initialize());
+          await waitFor("the message after a restart", () => turns(text) > 0, 30_000);
+          const open = () => next.listQueue(agent.id).deliveries.some(({ status }) => status !== "completed");
+          await waitFor("the queue after a restart", () => !open(), 20_000);
+          assert.equal(turns(text), 1, "The message ran one time.");
+        } finally {
+          await runCauseEffect(next.stop()).catch(() => {});
+          nextDatabase.close();
+        }
+      } else if (name === "lock-at-chat-start") {
+        const text = "Send this message.";
+        await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
+        await waitFor("the sent message", () => turns(text) === 1 && idle(), 45_000);
+        assert.equal(agents.listQueue(agent.id).deliveries.at(-1)?.status, "completed");
+        assert.deepEqual(errors, []);
+      } else {
+        const routine = createRoutine();
+        makeDue("projection_routine_triggers", routine.id);
+        agents.armRoutines();
+        if (name === "other-error-at-start") {
+          const run = () => agents.listRoutineRuns({ agentId: agent.id, routineId: routine.id })[0];
+          await waitFor("the run to fail", () => run()?.status === "failed", 10_000);
+          assert.equal(run()?.error, "other failure");
+          assert.equal(turns(INSTRUCTION), 0);
+        } else {
+          await oneRunSucceeds(routine.id, 75_000);
+          assert.equal(pending, false, "The lock was held.");
+          if (minute)
+            assert.deepEqual(errors, [{ code: "delivery_start_failed", message: PLAIN_TEXT, agentId: agent.id }]);
+          else if (name !== "lock-after-request") assert.deepEqual(errors, []);
+        }
+      }
+    }
+
     if (name === "chat-send") {
       const text = "Send this message.";
       const send = () => runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
@@ -621,73 +722,20 @@ function busyError(): Error {
 }
 
 function fakeCodexSource(fakeLog: string): string {
-  return `#!/usr/bin/env node
-const { appendFileSync } = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.170.0\\n");
-  process.exit(0);
-}
-const LOG = ${JSON.stringify(fakeLog)};
-const config = { config: { mcp_servers: {} }, layers: [] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const log = (entry) => appendFileSync(LOG, JSON.stringify(entry) + "\\n");
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const inputText = (input) => (Array.isArray(input) ? input.map((item) => item.text || "").join("\\n") : "");
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: process.pid + "-thread-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/archive": return write({ id: message.id, result: {} });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+  return fakeCodexProgram({
+    version: "0.170.0",
+    logPath: fakeLog,
+    cases: `
+    case "config/read": return reply(message, { config: { mcp_servers: {} }, layers: [] });
+    case "thread/start": return reply(message, { thread: { id: process.pid + "-thread-" + (++threads), turns: [] } });
+    case "thread/archive": return reply(message, {});
     case "turn/start": {
       const turnId = process.pid + "-turn-" + (++turns);
-      log({ method: "turn/start", turnId, text: inputText(params.input) });
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
-      const item = { type: "agentMessage", id: "message-" + turnId, text: "Report: all good.", phase: "final_answer" };
-      write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } });
-    }
-    case "turn/interrupt": {
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-    }
-    newline = buffer.indexOf("\\n");
-  }
-});
-`;
+      log({ method: "turn/start", turnId, text: inputText(message) });
+      startTurn(message, turnId);
+      return finish(params.threadId, turnId, "Report: all good.");
+    }`,
+  });
 }
 
 async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs: number): Promise<T> {

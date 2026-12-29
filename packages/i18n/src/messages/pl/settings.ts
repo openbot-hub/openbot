@@ -129,6 +129,13 @@ export const messages = {
   "settings.keepAwake.title": "Nie usypiaj komputera",
   "settings.keepAwake.description":
     "Rutyny działają o czasie, gdy komputer jest podłączony do zasilania. Ekran nadal może się wyłączyć.",
+  "settings.keepAwakeOffer.title": "Nie usypiać komputera, gdy jest podłączony do zasilania?",
+  "settings.keepAwakeOffer.body":
+    "Telefon i członkowie mogą połączyć się z Twoimi agentami tylko wtedy, gdy ten komputer nie śpi. Ekran nadal może się wyłączyć. Na baterii lub z zamkniętą pokrywą komputer nadal może się uśpić.",
+  "settings.keepAwakeOffer.accept": "Nie usypiaj",
+  "settings.keepAwakeOffer.decline": "Nie, dziękuję",
+  "settings.keepAwakeOffer.accepted":
+    "Ten komputer nie uśpi się, gdy jest podłączony do zasilania. Możesz to zmienić w Ustawienia > Działanie aplikacji.",
   "settings.keepAwakeOnBattery.title": "Także na baterii",
   "settings.keepAwakeOnBattery.description": "Nie usypiaj komputera także na baterii. Bateria rozładuje się szybciej.",
   "settings.restoreWorkspace.title": "Przywracaj ostatni obszar roboczy po uruchomieniu",
@@ -442,13 +449,17 @@ export const messages = {
     "Pokazuj logo OpenBot i powitanie, gdy żaden status nie jest aktywny. Na ekranie z wycięciem przesuń wskaźnik na wycięcie, aby je zobaczyć.",
   "settings.notch.displays.title": "Pokazuj na dodatkowych ekranach",
   "settings.notch.displays.description": "Pokazuj Dynamic Island na podłączonych ekranach zewnętrznych.",
+  "settings.notch.position.title": "Położenie",
+  "settings.notch.position.description": "Przeciągnij wyspę w dowolne miejsce na ekranie.",
+  "settings.notch.position.reset": "Przywróć",
   "settings.notch.haptics.title": "Reakcja haptyczna",
   "settings.notch.haptics.description": "Używaj gładzika Force Touch do potwierdzania interakcji z Dynamic Island.",
   "settings.notch.servers.title": "Serwery",
   "settings.notch.servers.description": "Wybierz serwery, których elementy pokazuje wyspa.",
   "settings.notch.servers.later": "Pokazuj serwery dodane później",
   "settings.notch.size.title": "Rozmiar",
-  "settings.notch.size.description": "Na ekranie z wycięciem wyspa nigdy nie jest mniejsza niż wycięcie.",
+  "settings.notch.size.description":
+    "Na ekranie z wycięciem wyspa nigdy nie jest mniejsza niż wycięcie. Przy najmniejszej szerokości zostaje w wycięciu i pokazuje status dopiero po otwarciu.",
   "settings.notch.size.reset": "Przywróć domyślne",
   "settings.notch.size.width": "Szerokość",
   "settings.notch.size.height": "Wysokość",
@@ -513,9 +524,6 @@ export const messages = {
   "settings.telemetryOff.confirm": "Wyłącz",
   "settings.tab.general.title": "Ogólne",
   "settings.tab.general.description": "Określ, jak działają czaty i co udostępnia OpenBot.",
-  "settings.tab.agents.title": "Agenci",
-  "settings.tab.agents.description":
-    "Wybierz, co mogą robić agenci na tym komputerze, gdy nie ustawisz tego dla agenta.",
   "settings.tab.notifications.title": "Powiadomienia",
   "settings.tab.notifications.description": "Wybierz, jak OpenBot cię powiadamia.",
   "settings.tab.voice.title": "Głos",
@@ -551,8 +559,6 @@ export const messages = {
   "settings.preferences.loadFailed": "Nie udało się wczytać ustawień.",
   "settings.preferences.saveFailed": "Nie udało się zapisać tego ustawienia. Spróbuj ponownie.",
   "settings.agentSelect.placeholder": "Wybierz agenta",
-  "settings.agentSelect.empty": "Brak lokalnych agentów",
-  "settings.agentSelect.label": "Zainstaluj w",
   "settings.disconnect.action": "Odłącz",
   "settings.disconnect.pending": "Odłączanie…",
   "settings.mobileConnect.phones.title": "Twoje telefony",
@@ -840,7 +846,7 @@ export const messages = {
   "settings.updates.actionFailed": "Nie udało się zaktualizować OpenBot.",
   "settings.updates.autoInstall.title": "Instaluj aktualizacje automatycznie",
   "settings.updates.autoInstall.description":
-    "OpenBot uruchamia się ponownie z pobraną aktualizacją, gdy agenci są bezczynni. Członkowie twoich serwerów zostają na krótko rozłączeni.",
+    "OpenBot uruchamia się ponownie z pobraną aktualizacją, gdy nie ma cię przy komputerze, a agenci są bezczynni. Czeka, dopóki jest niezapisany tekst, i nigdy nie pyta o hasło. Członkowie twoich serwerów zostają na krótko rozłączeni.",
   "settings.updates.idleRestart.title": "Uruchom ponownie OpenBot",
   "settings.updates.idleRestart.relaunchDescription":
     "OpenBot uruchamia się ponownie, gdy żaden agent nie pracuje. Do tego czasu rutyny nadal się wykonują.",
@@ -873,9 +879,6 @@ export const messages = {
   "settings.hostedSites.deleting": "Usuwanie…",
   "settings.hostedSites.loadFailed": "Nie udało się wczytać hostowanych witryn.",
   "settings.hostedSites.deleteFailed": "Nie udało się usunąć witryny.",
-  "settings.hostedSites.reloadFailed": "Nie udało się ponownie wczytać hostowanych witryn.",
-  "settings.hostedServers.title": "Twoje serwery",
-  "settings.hostedServers.description": "Każdy serwer ma własnych agentów, pliki i rutyny.",
   "settings.hostedServers.add": "Dodaj serwer",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU, {memory} GB pamięci, {disk} GB miejsca",
   "settings.hostedServers.creating": "Tworzenie…",
@@ -972,11 +975,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "Język, którym mówisz. Ten model zna tylko te języki i nie rozpoznaje języka sam.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet sam rozpoznaje język mowy. Jeśli pisze w złym języku, wybierz tutaj swój język. Dyktowanie użyje wtedy Whisper large-v3 turbo ({size}), a tekst pojawi się dopiero po zatrzymaniu.",
+    "Parakeet sam rozpoznaje język mowy. Jeśli pisze w złym języku, wybierz tutaj swój. Angielski używa Parakeet Unified EN ({englishSize}). Chiński i kantoński używają Qwen3-ASR ({chineseSize}), który sam rozpoznaje język. Inne języki używają Whisper large-v3 turbo ({size}). Oba pokazują tekst dopiero po zatrzymaniu.",
   "settings.voice.language.englishOnly":
     "Bark rozpoznaje tylko angielski. Aby ustawić język, użyj Whisper, Cohere lub ElevenLabs.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified rozpoznaje tylko angielski. Aby ustawić język, użyj Whisper, Cohere lub ElevenLabs.",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified rozpoznaje tylko angielski. Wybór automatyczny używa Parakeet TDT ({automaticSize}). Chiński i kantoński używają Qwen3-ASR ({chineseSize}), który sam rozpoznaje język. Inne języki używają Whisper large-v3 turbo ({size}). Oba pokazują tekst dopiero po zatrzymaniu.",
   "settings.voice.language.automatic": "Automatycznie",
   "settings.voice.pause.title": "Pauza przed wysłaniem",
   "settings.voice.pause.description":
@@ -1145,7 +1148,8 @@ export const messages = {
   "settings.voice.languages.description":
     "Modele, które dobrze znają te języki, są na górze, jako sugerowane. Głos na żywo Codex też spodziewa się tych języków.",
   "settings.voice.languages.edit": "Edytuj preferowane języki",
-  "settings.voice.languages.dialogDescription": "OpenBot sugeruje modele mowy, które najlepiej znają te języki.",
+  "settings.voice.languages.dialogDescription":
+    "OpenBot sugeruje modele mowy, które najlepiej znają te języki. Głos na żywo Codex też spodziewa się tych języków.",
   "settings.voice.languages.search": "Szukaj języków",
   "settings.voice.languages.chosen": "Twoje języki",
   "settings.voice.languages.all": "Wszystkie języki",

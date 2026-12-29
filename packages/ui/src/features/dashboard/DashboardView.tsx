@@ -64,6 +64,7 @@ import {
   type DashboardModelPicker,
   DashboardPageDocument,
   type DashboardPagePublishing,
+  type DashboardSharedFileOpener,
   isRtl,
 } from "./DashboardPageDocument";
 import { type DashboardPageTabs, DashboardTabs } from "./DashboardTabs";
@@ -86,6 +87,7 @@ export type DashboardViewProps = Readonly<{
   onAskUpdate?: ((card: DashboardCard) => void) | undefined;
   onOpenLink: (url: string) => void;
   chatLinkAgent?: DashboardChatLinkAgent | undefined;
+  onOpenSharedFile?: DashboardSharedFileOpener | undefined;
   onOpenWindow?: (() => void) | undefined;
   pages?: readonly DashboardPageSummary[] | undefined;
   selectedPageId?: string | null | undefined;
@@ -93,7 +95,7 @@ export type DashboardViewProps = Readonly<{
   page?: DashboardPageView | null | undefined;
   pageSource?: string | null | undefined;
   onSelectPage?: ((pageId: string | null) => void) | undefined;
-  onSendPageRequest?: ((page: DashboardPageView, text: string) => Promise<void>) | undefined;
+  onSendPageRequest: (page: DashboardPageView, text: string) => Promise<void>;
   onRemovePage?: ((pageId: string) => void) | undefined;
   onMakeMainPage?: ((pageId: string) => void) | undefined;
   onSetPageIcon?: ((pageId: string, icon: DashboardPageIcon | null) => void) | undefined;
@@ -106,7 +108,6 @@ export type DashboardViewProps = Readonly<{
   onOpenAgentChat?: ((agentId: string) => void) | undefined;
   modelPicker?: ((agentId: string) => DashboardModelPicker | undefined) | undefined;
   tabs?: DashboardPageTabs | undefined;
-  class?: string | undefined;
 }>;
 
 type GridSize = { cols: number; rows: number };
@@ -661,6 +662,7 @@ function CardBody(props: {
   height: number;
   onOpenLink: (url: string) => void;
   chatLinkAgent?: DashboardChatLinkAgent | undefined;
+  onOpenSharedFile: DashboardSharedFileOpener | undefined;
 }) {
   const body = () => props.card.body;
   const stat = () => {
@@ -706,6 +708,7 @@ function CardBody(props: {
               onSelectAgent={() => undefined}
               onOpenLink={props.onOpenLink}
               chatLinkAgent={props.chatLinkAgent}
+              onOpenSharedFile={props.onOpenSharedFile}
             />
           </div>
         )}
@@ -746,6 +749,7 @@ function DashboardGridCard(props: {
   onAskUpdate: ((card: DashboardCard) => void) | undefined;
   onOpenLink: (url: string) => void;
   chatLinkAgent?: DashboardChatLinkAgent | undefined;
+  onOpenSharedFile: DashboardSharedFileOpener | undefined;
 }) {
   const { t, format } = useText();
   const agent = () => props.agentName(props.card.agentId);
@@ -865,6 +869,7 @@ function DashboardGridCard(props: {
           height={height()}
           onOpenLink={props.onOpenLink}
           chatLinkAgent={props.chatLinkAgent}
+          onOpenSharedFile={props.onOpenSharedFile}
         />
         <Show when={props.canChange}>
           <Button
@@ -1017,6 +1022,7 @@ function DashboardCards(props: DashboardViewProps & { grid: DashboardGrid }) {
               onAskUpdate={props.onAskUpdate}
               onOpenLink={props.onOpenLink}
               chatLinkAgent={props.chatLinkAgent}
+              onOpenSharedFile={props.onOpenSharedFile}
             />
           )}
         </For>
@@ -1078,9 +1084,7 @@ function DashboardPageArea(
           draftState={mode === "read" ? createDashboardPageDraft() : props.draftFor(props.page.id)}
           page={props.page}
           agentName={props.agentName(props.page.agentId)}
-          onSend={(text) =>
-            readOnly() ? Promise.reject() : (props.onSendPageRequest?.(props.page, text) ?? Promise.resolve())
-          }
+          onSend={(text) => (readOnly() ? Promise.reject() : props.onSendPageRequest(props.page, text))}
           onRemove={() => {
             if (!readOnly()) props.onRemovePage?.(props.page.id);
           }}
@@ -1090,6 +1094,7 @@ function DashboardPageArea(
           onOpenChat={openChat()}
           onOpenLink={props.onOpenLink}
           chatLinkAgent={props.chatLinkAgent}
+          onOpenSharedFile={props.onOpenSharedFile}
           publishing={publishing()}
           remoteContent={props.remoteContent}
           htmlSource={props.pageSource}
@@ -1104,7 +1109,6 @@ function DashboardPageArea(
 export function DashboardView(props: DashboardViewProps) {
   const { t } = useText();
   const grid = createDashboardGrid(props);
-  const pageClass = () => (props.class ? `dashboard-page ${props.class}` : "dashboard-page");
   const pages = () => props.pages ?? [];
   const drafts = new Map<string, ReturnType<typeof createDashboardPageDraft>>();
   function draftFor(id: string) {
@@ -1146,7 +1150,7 @@ export function DashboardView(props: DashboardViewProps) {
     return page && page.id === activePage() ? page : null;
   };
   return (
-    <section class={pageClass()} aria-label={t("dashboard.page.title")}>
+    <section class="dashboard-page" aria-label={t("dashboard.page.title")}>
       <PageHeader title={t("dashboard.page.title")} frame="window" class="dashboard-header">
         <Show when={settled() && pages().length === 0 && cardsTitle()}>
           {(count) => <span class="dashboard-title-count">{count()}</span>}

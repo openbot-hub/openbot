@@ -19,14 +19,15 @@ import { HistoryReferenceUnavailable, type TurnProgressNote } from "../database/
 import type { ProviderSession } from "../database/provider-sessions";
 import { stoppedBeforeStart, TASK_HOLD_REASON } from "./delivery-content";
 import { capturedNote } from "./handoff-tool-steps";
-import { openBotToolResult } from "./routine-tools";
+import { openBotToolResult } from "./openbot-tool-result";
 import { type ToolOperationFailed, toolStep } from "./tool-operation";
 
 export const MAIN_CHAT_TASK_ID = "main";
 const THREADS_RESULT_CHARACTERS = 8_000;
 const RELATIVE_BOUND = /^(\d{1,4})([mhdw])$/;
 const DATE_BOUND = /^(\d{4})-(\d{2})-(\d{2})$/;
-const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+const ISO_TIME = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}/;
+const REAL_DAY = z.iso.date();
 const UNIT_MS: Readonly<Record<string, number>> = { m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 };
 
 function windowBound(text: string, now: number): string | null {
@@ -39,7 +40,7 @@ function windowBound(text: string, now: number): string | null {
     const day = new Date(Number(date[1]), Number(date[2]) - 1, Number(date[3]));
     return day.getDate() === Number(date[3]) && day.getMonth() === Number(date[2]) - 1 ? day.toISOString() : null;
   }
-  const time = ISO_TIME.test(text) ? Date.parse(text) : Number.NaN;
+  const time = REAL_DAY.safeParse(ISO_TIME.exec(text)?.[1]).success ? Date.parse(text) : Number.NaN;
   return Number.isFinite(time) ? new Date(time).toISOString() : null;
 }
 
@@ -276,6 +277,12 @@ function unknownReference(argument: "messageId" | "before", input: string): z.Zo
 
 function cursorRefused(argument: "cursor" | "before" | "query" | "taskId", message: string): z.ZodError {
   return new z.ZodError([{ code: "custom", path: [argument], input: undefined, message }]);
+}
+
+function refusePastEnd(argument: "offset" | "workStepsOffset", offset: number, length: number): void {
+  if (offset <= length) return;
+  const message = `This is past the end. It counts characters, and this text has ${length}. Use 0 to read from the start.`;
+  throw new z.ZodError([{ code: "custom", path: [argument], input: offset, message }]);
 }
 
 function sameSearch(left: string, right: string): boolean {
@@ -597,6 +604,7 @@ export class HistoryTools {
       const attachments = message.attachments.map((file) => redact(file.name));
       const match = searchMatch([text, ...attachments].join("\n"), terms);
       if (match < 0) return [];
+      refusePastEnd("offset", offset, text.length);
       const start = terms.length && match < text.length ? Math.max(0, match - 100) : offset;
       const excerpt = text.slice(start, start + size);
       return [
@@ -961,7 +969,7 @@ export class HistoryTools {
         continue;
       }
       let offset = read?.offset ?? 0;
-      if (offset > text.length) throw new Error(sourceText("error.agent.historyUnavailable"));
+      refusePastEnd("offset", offset, text.length);
       if (search) offset = match < text.length ? Math.max(0, match - 100) : 0;
       const excerpt = text.slice(offset, offset + (search ? 400 : 12000));
       const sentTo = message.exchange?.direction === "outgoing" ? message.exchange.recipientAgentIds : null;
@@ -1019,7 +1027,7 @@ export class HistoryTools {
         const steps = turnId ? turnSteps.get(turnId) : undefined;
         const stepText = redact(steps ?? "Captured work steps are unavailable.");
         const stepOffset = read.workStepsOffset ?? 0;
-        if (stepOffset > stepText.length) throw new Error(sourceText("error.agent.historyUnavailable"));
+        refusePastEnd("workStepsOffset", stepOffset, stepText.length);
         let size = Math.min(4000, stepText.length - stepOffset);
         while (JSON.stringify(JSON.stringify(stepText.slice(stepOffset, stepOffset + size))).length > 6000)
           size = Math.floor(size / 2);

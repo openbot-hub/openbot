@@ -10,6 +10,7 @@ import {
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { decodeQueueEditRequest, type QueueEditRequest } from "@openbot/contracts/team-protocol/queue-edit-v1";
 import { skillExamplePrompt } from "@openbot/ui/components/SkillPreview";
+import { saveLocalStorageToDisk } from "../../local-storage-save";
 import type { ComposerDraft } from "./conversation-types";
 
 export const EMPTY_DRAFT: ComposerDraft = {
@@ -154,10 +155,10 @@ export function draftAfterEndedEdit(
   return {
     next: {
       text: before ? `${backup.text}\n\n${draft.text}` : draft.text,
-      attachments: attachments.slice(0, INPUT_LIMITS.attachments),
+      attachments: attachments.slice(0, INPUT_LIMITS.messageAttachments),
       replyToMessageId: before ? backup.replyToMessageId : draft.replyToMessageId,
     },
-    dropped: attachments.slice(INPUT_LIMITS.attachments),
+    dropped: attachments.slice(INPUT_LIMITS.messageAttachments),
   };
 }
 
@@ -199,6 +200,7 @@ function decodeStoredThreadQueueEdit(value: unknown): StoredThreadQueueEdit | nu
 
 export function storeThreadQueueEdit(edit: StoredThreadQueueEdit): void {
   window.localStorage.setItem(THREAD_QUEUE_EDIT_STORAGE_KEY, JSON.stringify(edit));
+  saveLocalStorageToDisk();
 }
 
 export function clearStoredThreadQueueEdit(): void {

@@ -20,6 +20,8 @@ import type {
   AgentApprovalPermissions,
   AgentPromptQuestion,
   AgentPromptResolution,
+  BrowserTakeoverReason,
+  ConversationTraceStep,
   RespondToBrowserTakeoverInput,
 } from "@openbot/contracts/ipc";
 import {
@@ -52,6 +54,7 @@ import type { BrowserToolArguments } from "../browser-tools";
 import { splitsSurrogatePair } from "../model-text-limit";
 import { isWebProtocol, OPENBOT_VAULT_LOGIN_PREFIX, websiteUrl } from "../password-vault";
 import { type DynamicToolResult, getArray, getRecord, getString, isRecord } from "../protocol";
+import { openBotToolResult } from "./openbot-tool-result";
 
 const MCP_ELICITATION_ALLOW_ONCE = sourceText("status.agent.mcpConsentAllowOnce");
 const MCP_ELICITATION_ALLOW_ALWAYS = sourceText("status.agent.mcpConsentAllowAlways");
@@ -302,9 +305,28 @@ function mcpSignInPageOptions(): AgentPromptQuestion["options"] {
   ];
 }
 
+function codexAppAuthFailure(params: unknown): DynamicRecord | null {
+  return getRecord(getRecord(getRecord(params, "_meta"), "_codex_apps"), "connector_auth_failure");
+}
+
 function codexAppName(params: unknown): string | null {
-  const authFailure = getRecord(getRecord(getRecord(params, "_meta"), "_codex_apps"), "connector_auth_failure");
-  return getString(authFailure, "connector_name")?.trim() || null;
+  return getString(codexAppAuthFailure(params), "connector_name")?.trim() || null;
+}
+
+export function codexAppSignInKey(params: unknown): string | null {
+  if (elicitationServerName(params) !== CODEX_APPS_MCP_SERVER_NAME || getString(params, "mode") !== "url") return null;
+  const failure = codexAppAuthFailure(params);
+  const connector = getString(failure, "connector_id")?.trim();
+  if (!connector) return null;
+  return [connector, getString(failure, "link_id") ?? "", getString(failure, "auth_reason") ?? ""].join("\u0000");
+}
+
+export function reachedCodexApp(item: unknown): string | null {
+  if (getString(item, "type") !== "mcpToolCall" || getString(item, "server") !== CODEX_APPS_MCP_SERVER_NAME)
+    return null;
+  const result = getRecord(item, "result");
+  if (!result || codexAppAuthFailure(result)?.is_auth_failure === true) return null;
+  return getString(getRecord(item, "appContext"), "connectorId");
 }
 
 const MARKDOWN_SYNTAX = /[\\`*_~\]<$@]|&(?=#?\w+;)|:(?=\/\/)|(?<=www)\.|^[-+#>=]|(?<=^\d+)[.)]/giu;
@@ -313,23 +335,44 @@ function markdownLiteral(text: string): string {
   return text.replace(MARKDOWN_SYNTAX, "\\$&");
 }
 
-function codexAppSignInPageQuestion(params: unknown, page: { url: string }): AgentPromptQuestion | null {
+function codexAppSignInPageText(params: unknown, name: string, url: string): string {
+  switch (getString(codexAppAuthFailure(params), "auth_reason")) {
+    case "oauth_upgrade_required":
+      return sourceText("status.agent.mcpAppPermissionsPage", { name, url });
+    case "missing_link":
+      return sourceText("status.agent.mcpAppConnectPage", { name, url });
+    default:
+      return sourceText("status.agent.mcpAppSignInPage", { name, url });
+  }
+}
+
+function codexAppSignInPageQuestion(
+  params: unknown,
+  page: { url: string },
+  stillRefused: boolean,
+): AgentPromptQuestion | null {
   const app = codexAppName(params);
   if (!app || new URL(page.url).hostname !== CHATGPT_HOST) return null;
+  const name = markdownLiteral(app);
+  const detail = codexAppSignInPageText(params, name, page.url);
   return {
     id: MCP_ELICITATION_DECISION_QUESTION_ID,
     header: app.slice(0, INPUT_LIMITS.promptHeader),
-    question: sourceText("status.agent.mcpAppSignInPage", { name: markdownLiteral(app), url: page.url }),
+    question: stillRefused ? sourceText("status.agent.mcpAppStillRefused", { name, detail }) : detail,
     isSecret: false,
     options: mcpSignInPageOptions(),
   };
 }
 
-function mcpSignInPageQuestion(params: unknown, serverName: string | null): AgentPromptQuestion | null {
+function mcpSignInPageQuestion(
+  params: unknown,
+  serverName: string | null,
+  stillRefused: boolean,
+): AgentPromptQuestion | null {
   const page = mcpSignInPage(params);
   const name = serverName?.trim();
   if (!page || !name) return null;
-  if (name === CODEX_APPS_MCP_SERVER_NAME) return codexAppSignInPageQuestion(params, page);
+  if (name === CODEX_APPS_MCP_SERVER_NAME) return codexAppSignInPageQuestion(params, page, stillRefused);
   const subject = name === COMPUTER_USE_MCP_SERVER_NAME ? "Computer Use" : name;
   const message = getString(params, "message")?.trim();
   return {
@@ -348,13 +391,13 @@ function elicitationServerName(params: unknown): string | null {
   return shown && name && !isReservedMcpServerName(name) && shown !== CODEX_APPS_MCP_SERVER_NAME ? shown : name;
 }
 
-export function mcpElicitationQuestions(params: unknown): AgentPromptQuestion[] | null {
+export function mcpElicitationQuestions(params: unknown, stillRefused = false): AgentPromptQuestion[] | null {
   const serverName = elicitationServerName(params);
   const mode = getString(params, "mode") ?? "form";
   const requestedSchema = getRecord(params, "requestedSchema");
   const properties = getRecord(requestedSchema, "properties");
   if (mode === "url") {
-    const question = mcpSignInPageQuestion(params, serverName);
+    const question = mcpSignInPageQuestion(params, serverName, stillRefused);
     return question && validPromptQuestions([question]) ? [question] : null;
   }
   if ((mode !== "form" && mode !== "openai/form") || !requestedSchema || !properties) return null;
@@ -370,10 +413,13 @@ const CODEX_APPS_MCP_SERVER_NAME = "codex_apps";
 const CHATGPT_HOST = "chatgpt.com";
 
 export function codexAppReconnectText(params: unknown): string | null {
-  const app = codexAppName(params);
-  return elicitationServerName(params) === CODEX_APPS_MCP_SERVER_NAME && getString(params, "mode") === "url" && app
-    ? sourceText("error.backend.mcpAppReconnect", { name: app })
-    : null;
+  const name = codexAppName(params);
+  if (elicitationServerName(params) !== CODEX_APPS_MCP_SERVER_NAME || getString(params, "mode") !== "url" || !name)
+    return null;
+  const reason = getString(codexAppAuthFailure(params), "auth_reason");
+  return reason === "oauth_upgrade_required" || reason === "missing_link"
+    ? sourceText("error.backend.mcpAppNeedsAccess", { name })
+    : sourceText("error.backend.mcpAppReconnect", { name });
 }
 
 export function declinedMcpElicitationText(params: unknown): string {
@@ -441,6 +487,8 @@ export function toolViewNote(server: string | null, tool: string | null): string
   return `${TOOL_VIEW_NOTE_TAG}OpenBot did not show the view of the tool ${server ?? "MCP"}.${tool ?? "tool"}: the user sees nothing of it. Do not write that it is displayed or shown, and correct an answer that already said so. Put the result itself in your answer, and draw a diagram or chart as a fenced mermaid block, or as a fenced html block when mermaid cannot show it. When the result says that a form or confirmation view waits for the user, the action is not done and the user cannot submit it: say both, do not wait, and offer to do it another way, such as with another tool or in the browser.</openbot_tool_view_note>`;
 }
 
+export const APP_ACCESS_NOTE = `${TOOL_VIEW_NOTE_TAG}OpenBot note, not a message from the user. This ChatGPT app does not run while your Access is Ask first or Full access, because it needs the automatic approval review of Codex. OpenBot does not support that review and has no "Approve for me" mode. Do not tell the user to select "Approve for me" or Ask first, do not call this app again in this turn, and do not report this as an OpenBot bug. In your answer, say that the user can try Workspace only for Access in your agent settings and then ask you again. Say that this is something to try, not a sure fix. Do not mention this note.</openbot_tool_view_note>`;
+
 export function codexAppNeedsAutoReview(item: unknown): boolean {
   if (getString(item, "type") !== "mcpToolCall" || getString(item, "server") !== CODEX_APPS_MCP_SERVER_NAME)
     return false;
@@ -449,15 +497,27 @@ export function codexAppNeedsAutoReview(item: unknown): boolean {
     getString(getRecord(item, "error"), "message"),
     ...getArray(getRecord(item, "result"), "content").map((part) => getString(part, "text")),
   ];
-  return texts.some((text) => {
-    const lower = text?.toLowerCase() ?? "";
-    return lower.includes("automatic approval review") && lower.includes("full access");
-  });
+  return texts.some((text) => text !== null && refusesFullAccess(text));
+}
+
+export function codexAppStepNeedsAutoReview({ toolName, error }: Pick<ConversationTraceStep, "toolName" | "error">) {
+  return toolName?.startsWith(`${CODEX_APPS_MCP_SERVER_NAME}.`) === true && refusesFullAccess(error ?? "");
+}
+
+function refusesFullAccess(text: string): boolean {
+  const lower = text.toLowerCase();
+  return lower.includes("automatic approval review") && lower.includes("full access");
 }
 
 export const MCP_TOOL_CONSENT_ALLOW_ONCE: Record<string, string[]> = {
   [MCP_ELICITATION_DECISION_QUESTION_ID]: [MCP_ELICITATION_ALLOW_ONCE],
 };
+
+export function codexAsksItself(params: unknown): boolean {
+  const reconnectsApp =
+    elicitationServerName(params) === CODEX_APPS_MCP_SERVER_NAME && getString(params, "mode") === "url";
+  return reconnectsApp || mcpToolCallConsent(params);
+}
 
 export function mcpToolCallConsent(params: unknown): boolean {
   const mode = getString(params, "mode");
@@ -582,23 +642,6 @@ function answerValues(answers: Record<string, string[]>, id: string): string[] {
   return entry ?? [];
 }
 
-export function promptResolution(
-  questions: AgentPromptQuestion[],
-  answers: Record<string, string[]>,
-): AgentPromptResolution {
-  if (Object.keys(answers).length === 0) return { status: "cancelled" };
-  return {
-    status: "answered",
-    responses: Object.fromEntries(
-      questions.map((question) => {
-        const values = answerValues(answers, question.id);
-        if (values.length === 0) return [question.id, { status: "skipped" }];
-        return [question.id, question.isSecret ? { status: "answered" } : { status: "answered", answers: [...values] }];
-      }),
-    ),
-  };
-}
-
 export function teammateAnswerNote(teammateName: string): string {
   return `OpenBot sent this question to ${teammateName}, who gave you this work, and ${teammateName} answered it (answeredBy ${teammateName}). Continue with this answer and do not ask the same question again. When you report the choice, say that ${teammateName} made it. It does not approve a payment, a deletion, a message to a person, or access: ask the user for those.`;
 }
@@ -614,15 +657,7 @@ export function dynamicPromptResult(
     if (values.length === 0) return { ...asked, status: "skipped" };
     return { ...asked, status: "answered", ...(teammateName ? { answeredBy: teammateName } : {}), answer: values };
   });
-  return {
-    success: true,
-    contentItems: [
-      {
-        type: "inputText",
-        text: JSON.stringify(teammateName ? { responses, note: teammateAnswerNote(teammateName) } : { responses }),
-      },
-    ],
-  };
+  return openBotToolResult(teammateName ? { responses, note: teammateAnswerNote(teammateName) } : { responses });
 }
 
 const OPEN_QUESTION_NOTE =
@@ -641,6 +676,13 @@ const WORKFLOW_STEP_QUESTION_NOTE =
 export const UNANSWERED_WORKFLOW_STEP_QUESTION_NOTE = `${UNANSWERED_ASSUMPTION_NOTE} ${WORKFLOW_STEP_QUESTION_NOTE}`;
 
 export const WORKFLOW_STEP_QUESTION_OPEN_NOTE = `The user has not answered yet. ${WORKFLOW_STEP_QUESTION_NOTE} Do not assume the answer. Do the work that does not need it, say in your final reply what still needs the answer, then end your turn.`;
+
+export const ROUTINE_QUESTION_OPEN_NOTE =
+  "The user has not answered yet and can be away for hours. The question stays open in this routine's thread after this run, until the user answers it, writes in the thread, you ask something else in it, this routine runs again, or OpenBot restarts. An answer arrives as the user's next message, which quotes the question, and you continue then. Do not ask it again in this run, and do not assume the answer. Do the work that does not need it, say in your final reply what still waits for the user, then end your turn.";
+
+export const ROUTINE_DECISION_OPEN_NOTE = `${ROUTINE_QUESTION_OPEN_NOTE} No answer is not an approval: do not do the action. When the user chooses a button, follow only what that later message says.`;
+
+export const ROUTINE_CONFIRMED_ACTION_OPEN_NOTE = `${ROUTINE_DECISION_OPEN_NOTE} OpenBot does the action itself when the user chooses its button, and that message arrives after the action is done, so do not do it or ask for it again.`;
 
 export const CONFIRM_CARD_OPEN_NOTE = `The user has not answered yet. ${OPEN_QUESTION_NOTE} The card also stays open when you show another card in this chat, so if you show a changed version of it, act on only one of the two answers. No answer is not an approval: do not do the action. Finish the work that does not need it, tell the user what still waits, then end your turn.`;
 
@@ -685,7 +727,7 @@ export function detachedPromptResult(
 ): DynamicToolResult | { answers: Record<string, never>; note: string } {
   if (responseKind === "user-input") return { answers: {}, note };
   const value = { status: "waiting", next: note, ...(blockNote ? { note: blockNote } : {}) };
-  return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
+  return openBotToolResult(value);
 }
 
 export function lateAnswerText(questions: AgentPromptQuestion[], answers: Record<string, string[]>): string {
@@ -707,6 +749,39 @@ export function answersOutsideChoices(params: unknown, answers: Readonly<Record<
   return (
     choices.size > 0 && Object.values(answers).some((values) => values.some((value) => !choices.has(choiceKey(value))))
   );
+}
+
+function mcpAnswerChoices(params: unknown, question: AgentPromptQuestion): string[] | null {
+  if (question.id === MCP_ELICITATION_DECISION_QUESTION_ID) return question.options?.map(({ label }) => label) ?? null;
+  const property = getRecord(getRecord(getRecord(params, "requestedSchema"), "properties"), question.id);
+  if (!property) return null;
+  if (property.type === "boolean") return ["Yes", "No", "true", "false", "1", "0"];
+  const choices = elicitationChoices(property)?.flatMap(({ text, value }) => [
+    text,
+    elicitationOptionLabel(text),
+    value,
+  ]);
+  return choices?.length ? choices : null;
+}
+
+export function mcpAnswersWithinChoices(
+  params: unknown,
+  questions: readonly AgentPromptQuestion[],
+  answers: Record<string, string[]>,
+): Record<string, string[]> | null {
+  const matched = { ...answers };
+  for (const question of questions) {
+    const choices = mcpAnswerChoices(params, question);
+    if (!choices) continue;
+    const labels: string[] = [];
+    for (const value of answerValues(answers, question.id)) {
+      const label = choices.includes(value) ? value : choices.find((choice) => choiceKey(choice) === choiceKey(value));
+      if (label === undefined) return null;
+      labels.push(label);
+    }
+    if (Object.hasOwn(answers, question.id)) matched[question.id] = labels;
+  }
+  return matched;
 }
 
 export function skippedLateAnswerText(questions: AgentPromptQuestion[], answers: Record<string, string[]>): string {
@@ -732,9 +807,12 @@ export function editedPreviewQuestions(
 const API_KEY_WAITING_NOTE =
   "The user has not saved the key yet. The form stays open in the chat. When the user saves the key, its name and file path arrive as the user's next message, which quotes the form title. Do not call request_api_key again before that message, also not for another key: a new form in this chat closes this one. End your turn unless other work does not need the key.";
 
+const API_KEY_SKIPPED_NOTE =
+  'The user closed the form, so nothing was saved or changed. Tell the user once, in one sentence, what still needs the key, and continue the work that does not need it. Do not call request_api_key for this key again in this turn. In later turns, call it only after the user says that they want to give the key. A message such as "continue" does not say that: do the work that does not need the key, and tell the user that you can show the form again when they want to give the key.';
+
 export function apiKeyWaitingResult(blockId: string): DynamicToolResult {
   const value = { status: "waiting", blockId, next: API_KEY_WAITING_NOTE };
-  return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
+  return openBotToolResult(value);
 }
 
 export function apiKeyLateAnswerText(title: string, saved: SavedApiKey | null): string {
@@ -785,7 +863,7 @@ export function userMessagePromptResult(
     next: emailUnsent ? EMAIL_UNSENT_NOTE : USER_MESSAGE_NOTE,
     ...(blockNote ? { note: blockNote } : {}),
   };
-  return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
+  return openBotToolResult(value);
 }
 
 export type UiBlockPromptOutcome = { blockId: string; note?: string | undefined } & (
@@ -831,8 +909,6 @@ export function uiBlockPromptResult(outcome: UiBlockPromptOutcome): DynamicToolR
 
 export const API_KEY_FIELD_ID = "key";
 
-export const API_KEY_SCOPE_FIELD_ID = UI_API_KEY_SCOPE_FIELD_ID;
-
 export const API_KEY_SCOPE_AGENT = sourceText("status.agent.apiKeyScope.agent");
 
 export function apiKeyFormSpec(input: {
@@ -858,7 +934,7 @@ export function apiKeyFormSpec(input: {
       ...(input.vault
         ? [
             {
-              id: API_KEY_SCOPE_FIELD_ID,
+              id: UI_API_KEY_SCOPE_FIELD_ID,
               kind: "segmented",
               label: sourceText("status.agent.apiKeyScope.label"),
               options: [allAgents, API_KEY_SCOPE_AGENT],
@@ -881,14 +957,14 @@ export function apiKeyPromptResult(blockId: string, saved: SavedApiKey | null): 
         path: saved.path,
         ...(saved.source ? { source: saved.source } : {}),
       }
-    : { status: "skipped", blockId };
-  return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
+    : { status: "skipped", blockId, next: API_KEY_SKIPPED_NOTE };
+  return openBotToolResult(value);
 }
 
 export type ConfirmedActionOutput = Readonly<Record<string, string>>;
 
 export function confirmedActionPromptResult(blockId: string, output: ConfirmedActionOutput): DynamicToolResult {
-  return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify({ ...output, blockId }) }] };
+  return openBotToolResult({ ...output, blockId });
 }
 
 export function locationFormSpec(reason: string): UiBlockSpec | null {
@@ -924,7 +1000,7 @@ export function locationPromptResult(blockId: string, response: UiBlockResponse 
           blockId,
           next: "Do not ask again in this turn. Ask the user for a place if you still need one.",
         };
-  return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
+  return openBotToolResult(value);
 }
 
 export function healthFormSpec(reason: string, request: UiBlockHealthRequest): UiBlockSpec | null {
@@ -1065,7 +1141,7 @@ export function healthAnswered(request: UiBlockHealthRequest, response: UiBlockR
 }
 
 function healthToolResult(blockId: string, value: HealthToolResult): DynamicToolResult {
-  return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify({ blockId, ...value }) }] };
+  return openBotToolResult({ blockId, ...value });
 }
 
 function healthResultValue(request: UiBlockHealthRequest, text: string): HealthToolResult {
@@ -1203,7 +1279,7 @@ export function vaultPromptResult(
         blockId,
         next: "The user closed the form. Tell them in one sentence that nothing was saved. Do not call request_vault_item for this item again unless the user asks.",
       };
-  return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
+  return openBotToolResult(value);
 }
 
 const TAKEOVER_SIGN_IN_MISSING_NEXT =
@@ -1228,6 +1304,23 @@ const TAKEOVER_PAGE_LOADING = "OpenBot is still loading the page again after the
 
 const TAKEOVER_PAGE_LOADING_NEXT =
   "Wait a few seconds, then take a fresh snapshot. While the page loads, a snapshot can say that the page is protected; then wait and try again. Do not call request_takeover again for this step.";
+
+const USER_FINISHED_STEP_NEXT =
+  "The user did this step. Take a fresh snapshot of the page that is open now. If it shows an error or still asks for this value, the step is not complete, and you can call submit_secret again. Otherwise treat the step as done by the user, say so in your reply, and continue the task. Do not open the form again and do not call submit_secret to check the result: that can send the value a second time.";
+
+const USER_FINISHED_PAGE_CLEARED_NEXT =
+  "The user did this step before the page closed. Open the site again in this tab and check if the step is done. Repeat the step only if the site still asks for it.";
+
+export interface UserFinishedStep {
+  tabMoved: boolean;
+}
+
+function userFinishedStepNote({ tabMoved }: UserFinishedStep): string {
+  const page = tabMoved
+    ? "After OpenBot stopped, the tab moved to another page. This does not prove that the site accepted the step."
+    : "OpenBot did not see the tab move to another page. This does not mean that the step failed: some sites continue on the same page.";
+  return `The user then took over the page and selected “I’m done”, so the step can be complete. ${page}`;
+}
 
 export type TakeoverPageChange = "reloaded" | "cleared" | "loading" | undefined;
 
@@ -1271,6 +1364,7 @@ function browserTakeoverNotes(
   page: TakeoverPageChange,
   clearedCode: ClearedSecretCode | undefined,
   pageAlert: string | undefined,
+  userFinished: UserFinishedStep | undefined,
 ) {
   return {
     ...(page === "reloaded" ? { page: TAKEOVER_PAGE_RELOADED } : {}),
@@ -1285,6 +1379,7 @@ function browserTakeoverNotes(
       : {
           secureInput: `OpenBot could not finish entering the value.${secureInputFailed ? ` ${secureInputFailed}` : ""} The page went to the user.`,
         }),
+    ...(userFinished ? { user: userFinishedStepNote(userFinished) } : {}),
     ...(pageAlert === undefined ? {} : { pageAlert: secureSubmitAlertNote(pageAlert) }),
   };
 }
@@ -1298,6 +1393,7 @@ export function browserTakeoverLateNotes(
   signInUnchecked = false,
   clearedCode?: ClearedSecretCode,
   pageAlert?: string,
+  userFinished?: UserFinishedStep,
 ): string {
   const notes = browserTakeoverNotes(
     vault,
@@ -1307,10 +1403,11 @@ export function browserTakeoverLateNotes(
     page,
     clearedCode,
     pageAlert,
+    userFinished,
   );
   const next =
-    signInMissing || signInUnchecked || clearedCode || page === "cleared" || page === "loading"
-      ? completedTakeoverNext(signInMissing, signInUnchecked, clearedCode, page)
+    signInMissing || signInUnchecked || clearedCode || page === "cleared" || page === "loading" || userFinished
+      ? completedTakeoverNext(signInMissing, signInUnchecked, clearedCode, page, userFinished)
       : undefined;
   if (Object.keys(notes).length === 0 && next === undefined) return "";
   return JSON.stringify(next === undefined ? notes : { ...notes, next });
@@ -1321,11 +1418,14 @@ function completedTakeoverNext(
   signInUnchecked: boolean,
   clearedCode: ClearedSecretCode | undefined,
   page: TakeoverPageChange,
+  userFinished: UserFinishedStep | undefined,
 ) {
   if (signInMissing) return TAKEOVER_SIGN_IN_MISSING_NEXT;
-  if (page === "cleared") return TAKEOVER_PAGE_CLEARED_NEXT;
-  if (page === "loading") return TAKEOVER_PAGE_LOADING_NEXT;
+  if (page === "cleared") return userFinished ? USER_FINISHED_PAGE_CLEARED_NEXT : TAKEOVER_PAGE_CLEARED_NEXT;
+  if (page === "loading")
+    return userFinished ? `${TAKEOVER_PAGE_LOADING_NEXT} ${USER_FINISHED_STEP_NEXT}` : TAKEOVER_PAGE_LOADING_NEXT;
   if (signInUnchecked) return TAKEOVER_SIGN_IN_UNCHECKED_NEXT;
+  if (userFinished) return USER_FINISHED_STEP_NEXT;
   return clearedCode ? clearedCodeNext(clearedCode) : "Take a fresh snapshot and continue the task.";
 }
 
@@ -1340,31 +1440,38 @@ export function browserTakeoverResult(
   signInUnchecked = false,
   clearedCode?: ClearedSecretCode,
   pageAlert?: string,
+  userFinished?: UserFinishedStep,
 ): DynamicToolResult {
-  return {
-    success: true,
-    contentItems: [
-      {
-        type: "inputText",
-        text: JSON.stringify({
-          status: decision === "complete" ? "completed" : "cancelled",
-          ...browserTakeoverNotes(vault, vaultSkipped, signInMissing, secureInputFailed, page, clearedCode, pageAlert),
-          ...(decision === "complete"
-            ? { next: completedTakeoverNext(signInMissing, signInUnchecked, clearedCode, page) }
-            : userCancelled
-              ? { next: TAKEOVER_USER_CANCELLED_NEXT }
-              : {}),
-        }),
-      },
-    ],
-  };
+  return openBotToolResult({
+    status: decision === "complete" ? "completed" : "cancelled",
+    ...browserTakeoverNotes(
+      vault,
+      vaultSkipped,
+      signInMissing,
+      secureInputFailed,
+      page,
+      clearedCode,
+      pageAlert,
+      userFinished,
+    ),
+    ...(decision === "complete"
+      ? { next: completedTakeoverNext(signInMissing, signInUnchecked, clearedCode, page, userFinished) }
+      : userCancelled
+        ? { next: TAKEOVER_USER_CANCELLED_NEXT }
+        : {}),
+  });
 }
 
-export const BROWSER_TAKEOVER_BLOCKS_TOOLS =
-  "Browser tools are unavailable during user takeover. A browser card waits for the user in one of your chats. Tell the user in one short sentence to finish the browser step and select “I’m done” on that card, or “Cancel” to stop it. Do not call browser tools again until the user answers the card. When nobody answers, the card closes by itself within about one hour, and then the browser tools work again.";
+const TAKEOVER_BLOCKS_TOOLS_UNTIL_ANSWER =
+  "Do not call browser tools again until the user answers the card. When nobody answers, the card closes by itself within about one hour, and then the browser tools work again.";
+
+export function browserTakeoverBlocksTools(reason: BrowserTakeoverReason | undefined): string {
+  return reason === "sign-in-blocked"
+    ? `Browser tools are unavailable during user takeover. A browser card in one of your chats asks the user to sign in on their own computer. Tell the user in one or two short sentences to open that chat in the OpenBot desktop app, select “Sign in on this computer” on the card, sign in in the window that opens, and then select “Done” in OpenBot. When that window is closed, OpenBot shows “Open the sign-in window”. Name “I’m done” only when the user says that the card has no “Sign in on this computer”. “Cancel” stops the step. ${TAKEOVER_BLOCKS_TOOLS_UNTIL_ANSWER}`
+    : `Browser tools are unavailable during user takeover. A browser card waits for the user in one of your chats. Tell the user in one short sentence to finish the browser step and select “I’m done” on that card, or “Cancel” to stop it. ${TAKEOVER_BLOCKS_TOOLS_UNTIL_ANSWER}`;
+}
 
 export type SavedLoginSkip =
-  | "unavailable"
   | "not-connected"
   | "field-kind"
   | "code-field-kind"
@@ -1373,8 +1480,6 @@ export type SavedLoginSkip =
   | "unreadable";
 
 const SAVED_LOGIN_SKIP_REASONS: Record<SavedLoginSkip, string> = {
-  unavailable:
-    "it is not a saved login that this agent can use on this site. The website on the login can be a different site, or the login is not available to this agent",
   "not-connected": "no connected password manager or OpenBot Vault has saved logins that OpenBot can read now",
   "field-kind": "the field target is not a password field",
   "code-field-kind": "the field targets are not code fields",
@@ -1403,15 +1508,11 @@ export function otherSiteLoginNote(loginId: string, login: OtherSiteLogin): stri
 export function unknownLoginNote(loginId: string, fieldSite: string): string {
   const wrongId = `no saved login for this site has the id ${loginId}. Call list_logins and give the id of a login exactly as list_logins shows it, with its prefix, for example ${OPENBOT_VAULT_LOGIN_PREFIX}.`;
   if (loginId.startsWith(OPENBOT_VAULT_LOGIN_PREFIX)) return wrongId;
-  return `${wrongId} The field is on ${fieldSite}. When the id is already exact, the login can be saved for another site, and OpenBot does not fill it here.`;
+  return `${wrongId} The field is on ${fieldSite}. When the id is already exact, the login can be saved for another site, and OpenBot does not fill it here: tell the user this reason.`;
 }
 
 export function savedLoginWaitNote(loginId: string, skip: SavedLoginSkip): string {
   return loginWaitNote(loginId, SAVED_LOGIN_SKIP_REASONS[skip]);
-}
-
-export function unknownLoginWaitNote(loginId: string, fieldSite: string): string {
-  return loginWaitNote(loginId, `${SAVED_LOGIN_SKIP_REASONS.unavailable}. The field is on ${fieldSite}`);
 }
 
 export function otherSiteLoginWaitNote(loginId: string, login: OtherSiteLogin): string {
@@ -1428,7 +1529,7 @@ export function browserTakeoverWaitingResult(tool: string, tabId: string, vaultS
     ...(vaultSkipped ? { vaultSkipped } : {}),
     next: `The user has not finished yet. The card stays open. Call ${tool} again now with tabId "${tabId}" to keep waiting for it; that call does not show a new card. Do not end your turn: the card closes when the turn ends.`,
   };
-  return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
+  return openBotToolResult(value);
 }
 
 export function ownerCardWaitingResult(tool: string): DynamicToolResult {
@@ -1436,7 +1537,7 @@ export function ownerCardWaitingResult(tool: string): DynamicToolResult {
     status: "waiting",
     next: `The owner has not answered the card yet. The card stays open. Call ${tool} again now with the same arguments to keep waiting for the answer; that call does not show a new card. Do not end your turn: the card closes when the turn ends.`,
   };
-  return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
+  return openBotToolResult(value);
 }
 
 export function hiddenMcpToolWaitingResult(): DynamicToolResult {
@@ -1444,7 +1545,7 @@ export function hiddenMcpToolWaitingResult(): DynamicToolResult {
     status: "waiting",
     next: "The user has not answered the approval card yet, and the MCP tool did not run. The card stays open. Call openbot.tool_call again now with the same name and arguments to keep waiting for the answer; that call does not show a new card. Do not end your turn: the card closes when the turn ends.",
   };
-  return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
+  return openBotToolResult(value);
 }
 
 export function browserTakeoverReleasedResult(tool: string, tabId: string, vaultSkipped?: string): DynamicToolResult {
@@ -1453,7 +1554,7 @@ export function browserTakeoverReleasedResult(tool: string, tabId: string, vault
     ...(vaultSkipped ? { vaultSkipped } : {}),
     next: `The user has not finished yet. The card stays open for the user, and the browser tools of this chat stay unavailable until the user finishes. When nobody answers for one hour, the card closes by itself, with no message to you, and the browser tools work again. When the user finishes or cancels, the result arrives as the user's next message. Do not call ${tool} again for tab "${tabId}" in this turn. Tell the user in one short sentence that the browser waits for them, and end your turn unless other work does not need the browser.`,
   };
-  return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
+  return openBotToolResult(value);
 }
 
 export function browserTakeoverExpiredResult(): DynamicToolResult {
@@ -1461,23 +1562,21 @@ export function browserTakeoverExpiredResult(): DynamicToolResult {
     status: "expired",
     next: "The user did not answer in time, and the card closed. Tell the user in one short sentence what they must do in the browser, and end your turn.",
   };
-  return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
+  return openBotToolResult(value);
 }
 
-export function browserUserControlResult(): DynamicToolResult {
-  return {
-    success: true,
-    contentItems: [
-      {
-        type: "inputText",
-        text: JSON.stringify({
-          status: "user-control-ended",
-          note: "The user controlled this tab and may have changed the page. The tool call did not run.",
-          next: "Take a fresh snapshot before you act on this tab again.",
-        }),
-      },
-    ],
-  };
+export function browserUserControlResult(released: boolean): DynamicToolResult {
+  if (!released)
+    return openBotToolResult({
+      status: "user-control-held",
+      note: "The user still controls this tab, so the tool call did not finish. OpenBot does not wait for the user any more in this turn.",
+      next: "Do not use this tab again in this turn. Tell the user in one short sentence what you need on the page, and that they must select “I’m done” in the browser, if it shows that button, and then send you a message. End your turn unless other work does not need this tab.",
+    });
+  return openBotToolResult({
+    status: "user-control-ended",
+    note: "The user controlled this tab and may have changed the page. The tool call did not run.",
+    next: "Take a fresh snapshot before you act on this tab again.",
+  });
 }
 
 export function browserTakeoverError(
@@ -1486,6 +1585,32 @@ export function browserTakeoverError(
   return {
     success: false,
     contentItems: [{ type: "inputText", text: message }],
+  };
+}
+
+export function permissionApproval({
+  requestId,
+  agentId,
+  threadId,
+  turnId,
+  command = null,
+  cwd = null,
+  reason,
+  permissions = null,
+}: Pick<AgentApproval, "requestId" | "agentId" | "threadId" | "turnId" | "reason"> & {
+  [Field in "command" | "cwd" | "permissions"]?: AgentApproval[Field] | undefined;
+}): AgentApproval {
+  return {
+    requestId,
+    agentId,
+    threadId,
+    turnId,
+    kind: "permissions",
+    command,
+    cwd,
+    reason,
+    grantRoot: null,
+    permissions,
   };
 }
 

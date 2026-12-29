@@ -26,6 +26,7 @@ export const messages = {
     "Log in bij je {name}-account. OpenBot krijgt de tools die dat account kan bereiken, en geen wachtwoord.",
   "mcp.signIn.waiting": "Wachten op de browser…",
   "mcp.signIn.continue": "Doorgaan naar {name}",
+  "mcp.signIn.connectAgain": "Opnieuw verbinden",
   "mcp.signIn.pageDescription": "Deze pagina is geopend in de browser op {host}. Log hier in.",
   "mcp.signIn.copyHint": "Laadt de pagina niet? Kopieer de link en open hem in een andere browser.",
   "mcp.signIn.copyLink": "Link kopiëren",
@@ -121,10 +122,6 @@ export const messages = {
   "mcp.panel.signInWaiting": {
     one: "Rond het inloggen af in je browser. OpenBot stopt met wachten na {count} minuut.",
     other: "Rond het inloggen af in je browser. OpenBot stopt met wachten na {count} minuten.",
-  },
-  "mcp.panel.signInWaitingOn": {
-    one: "De inlogpagina wordt geopend op {host}. OpenBot stopt met wachten na {count} minuut.",
-    other: "De inlogpagina wordt geopend op {host}. OpenBot stopt met wachten na {count} minuten.",
   },
   "mcp.panel.addSignInApp": "Inlog-app toevoegen",
   "mcp.panel.appTitle": "Inlog-app",

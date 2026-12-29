@@ -6,6 +6,7 @@ import {
   ARCHIVE_ATTACHMENT_EXTENSIONS,
   assertSupportedAttachmentName,
   attachmentFileExtension,
+  attachmentMimeTypeForName,
   IMAGE_ATTACHMENT_EXTENSIONS,
   isOpenableAttachmentName,
   MEDIA_ATTACHMENT_EXTENSIONS,
@@ -13,7 +14,7 @@ import {
   SVG_ATTACHMENT_EXTENSIONS,
   supportedAttachmentExtensions,
 } from "@openbot/contracts/attachment-files";
-import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type DownloadAttachmentsInput,
   decodeFoundWorkspacePath,
@@ -26,6 +27,7 @@ import {
   type OpenStoredFileInput,
   type SpreadsheetFileTarget,
 } from "@openbot/contracts/ipc";
+import { decodeURIComponentSafely, isOneOf } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import {
   TEAM_ANY_FILE_ATTACHMENTS_CAPABILITY,
@@ -35,6 +37,10 @@ import {
   TEAM_SVG_ATTACHMENTS_CAPABILITY,
   TEAM_ZIP_ATTACHMENTS_CAPABILITY,
 } from "@openbot/contracts/team-protocol/current";
+import {
+  MESSAGE_ATTACHMENTS_CAPABILITY,
+  messageAttachmentLimit,
+} from "@openbot/contracts/team-protocol/message-attachments-v1";
 import {
   SPREADSHEET_CELLS_CAPABILITY,
   SPREADSHEET_CELLS_ROUTES,
@@ -57,11 +63,11 @@ import type { AgentService } from "../../backend/agent-service";
 import { uniqueDownloadPath } from "../../backend/download-path";
 import { causeHelpers, runCauseEffect } from "../../backend/effect-boundary";
 import type { MailboxStore } from "../../backend/mailbox-store";
-import { decodePath, withoutLocationSuffix } from "../../backend/workspace-paths";
+import { withoutLocationSuffix } from "../../backend/workspace-paths";
 import { downloadsFolderForSave, downloadsSaveDialogPath } from "../downloads-folder";
 import { openWithXdg } from "../external-link-opener";
 import { showOpenDialog, showSaveDialog } from "../file-dialog";
-import { filePreviewFromBytes, localFilePreview, mimeTypeForName } from "../file-preview";
+import { filePreviewFromBytes, localFilePreview } from "../file-preview";
 import { filePreviewPages } from "../file-preview-pages";
 import { AttachmentDownloadStopped } from "../remote-attachment-cache";
 import { decodeVoid } from "../remote-host-decoding";
@@ -115,7 +121,7 @@ export interface AttachmentIpcDependencies {
     | "resolveLocalWorkspaceFile"
     | "listLocalWorkspaceDirectory"
   >;
-  mailbox: Pick<MailboxStore, "resolveAttachment">;
+  mailbox: Pick<MailboxStore, "resolveAttachment" | "attachmentPathToOpen">;
   remoteServers: Pick<
     RemoteServerManager,
     | "supportsCapability"
@@ -351,7 +357,7 @@ export function attachmentIpcHandlers({
           await deliverRemoteFile(
             "remote-workspace-files",
             key,
-            decodePath(parsed.path.trim()),
+            decodeURIComponentSafely(parsed.path.trim()),
             () => runCauseEffect(remoteServers.downloadWorkspaceFile(parsed.agentId, parsed.path, serverId)),
             parsed.action,
           );
@@ -461,7 +467,7 @@ export function attachmentIpcHandlers({
 }
 
 export type OpenAttachmentDependencies = Pick<AttachmentIpcDependencies, "getMainWindow" | "translate"> & {
-  mailbox: Pick<MailboxStore, "resolveAttachment">;
+  mailbox: Pick<MailboxStore, "resolveAttachment" | "attachmentPathToOpen">;
   remoteServers: Pick<RemoteServerManager, "downloadAttachment">;
 };
 
@@ -472,25 +478,24 @@ export function openAttachmentForServer(
 ): Promise<void> {
   return routeToServer<void>(serverId, {
     local: async () => {
+      if (input.action !== "save" && input.action !== "download") {
+        const path = await runCauseEffect(mailbox.attachmentPathToOpen(input.attachmentId));
+        if (!path) throw new Error(sourceText("error.attachment.unavailable"));
+        if (input.action === "reveal") shell.showItemInFolder(path);
+        else await openOrRevealPath(path);
+        return;
+      }
       const attachment = await runCauseEffect(mailbox.resolveAttachment(input.attachmentId));
       if (!attachment) throw new Error(sourceText("error.attachment.unavailable"));
       if (input.action === "save") {
         await saveInDownloads(attachment.name, (path) => copyFile(attachment.path, path, constants.COPYFILE_EXCL));
         return;
       }
-      if (input.action === "download") {
-        const safeId = basename(input.attachmentId).replace(/[^a-z0-9_-]/gi, "-") || "attachment";
-        const suggestedName = basename(attachment.name) || `attachment-${safeId}`;
-        const filePath = await chooseSavePath(getMainWindow(), translate, suggestedName);
-        if (!filePath) return;
-        await copyFile(attachment.path, filePath);
-        return;
-      }
-      if (input.action === "reveal") {
-        shell.showItemInFolder(attachment.path);
-        return;
-      }
-      await openOrRevealPath(attachment.path);
+      const safeId = basename(input.attachmentId).replace(/[^a-z0-9_-]/gi, "-") || "attachment";
+      const suggestedName = basename(attachment.name) || `attachment-${safeId}`;
+      const filePath = await chooseSavePath(getMainWindow(), translate, suggestedName);
+      if (!filePath) return;
+      await copyFile(attachment.path, filePath);
     },
     remote: async (target) => {
       const chosenPath =
@@ -686,7 +691,7 @@ const readUploadFiles = Effect.fn("AttachmentIpc.readUploadFiles")(function* (
     opened,
     ({ path, file, size }) =>
       remoteCall(() => readUploadFile(file, size)).pipe(
-        Effect.map((bytes) => ({ name: basename(path), mimeType: mimeTypeForName(path), bytes })),
+        Effect.map((bytes) => ({ name: basename(path), mimeType: attachmentMimeTypeForName(path), bytes })),
       ),
     { concurrency: "unbounded" },
   );
@@ -701,15 +706,15 @@ function assertUploadSizes(sizes: readonly number[]): void {
   }
 }
 
+const PARALLEL_UPLOADS = 8;
+
 const uploadRemotePaths = Effect.fn("AttachmentIpc.uploadRemotePaths")(function* (
   remoteServers: AttachmentIpcDependencies["remoteServers"],
   serverId: string,
   paths: string[],
 ) {
   yield* remoteDecode(() => {
-    if (paths.length > INPUT_LIMITS.attachments) {
-      throw new Error(sourceText("error.attachment.tooMany", { limit: INPUT_LIMITS.attachments }));
-    }
+    assertRemoteAttachmentCount(remoteServers, serverId, paths.length);
     assertRemoteAttachmentSupport(
       remoteServers,
       serverId,
@@ -726,9 +731,7 @@ export const uploadRemoteImports = Effect.fn("AttachmentIpc.uploadRemoteImports"
   input: ImportAttachmentsInput,
 ) {
   yield* remoteDecode(() => {
-    if (input.paths.length + input.data.length > INPUT_LIMITS.attachments) {
-      throw new Error(sourceText("error.attachment.tooMany", { limit: INPUT_LIMITS.attachments }));
-    }
+    assertRemoteAttachmentCount(remoteServers, serverId, input.paths.length + input.data.length);
     assertRemoteAttachmentSupport(remoteServers, serverId, [
       ...input.paths.map((path) => basename(path)),
       ...input.data.map((item) => basename(item.name)),
@@ -761,10 +764,19 @@ function uploadRemoteFiles(
       Effect.forEach(
         files,
         (file) => remoteServers.uploadAttachment(file.name, file.mimeType, file.bytes, serverId, progressId),
-        { concurrency: "unbounded" },
+        { concurrency: PARALLEL_UPLOADS },
       ),
     ),
   );
+}
+
+function assertRemoteAttachmentCount(
+  remoteServers: AttachmentIpcDependencies["remoteServers"],
+  serverId: string,
+  count: number,
+): void {
+  const limit = messageAttachmentLimit(remoteServers.supportsCapability(serverId, MESSAGE_ATTACHMENTS_CAPABILITY));
+  if (count > limit) throw new Error(sourceText("error.attachment.tooMany", { limit }));
 }
 
 function assertRemoteAttachmentNames(
@@ -776,43 +788,47 @@ function assertRemoteAttachmentNames(
   for (const name of names) assertSupportedAttachmentName(name);
 }
 
+const ATTACHMENT_KINDS = [
+  {
+    extensions: MEDIA_ATTACHMENT_EXTENSIONS,
+    capability: TEAM_MEDIA_ATTACHMENTS_CAPABILITY,
+    unsupported: "error.attachment.mediaUnsupported",
+  },
+  {
+    extensions: ARCHIVE_ATTACHMENT_EXTENSIONS,
+    capability: TEAM_ZIP_ATTACHMENTS_CAPABILITY,
+    unsupported: "error.attachment.zipUnsupported",
+  },
+  {
+    extensions: MP4_ATTACHMENT_EXTENSIONS,
+    capability: TEAM_MP4_ATTACHMENTS_CAPABILITY,
+    unsupported: "error.attachment.mp4Unsupported",
+  },
+  {
+    extensions: SVG_ATTACHMENT_EXTENSIONS,
+    capability: TEAM_SVG_ATTACHMENTS_CAPABILITY,
+    unsupported: "error.attachment.svgUnsupported",
+  },
+  {
+    extensions: ["eml"],
+    capability: TEAM_EML_ATTACHMENTS_CAPABILITY,
+    unsupported: "error.attachment.emlUnsupported",
+  },
+] as const;
+
 function assertRemoteAttachmentSupport(
   remoteServers: AttachmentIpcDependencies["remoteServers"],
   serverId: string,
   names: readonly string[],
 ): void {
   assertRemoteAttachmentNames(remoteServers, serverId, names);
-  if (
-    names.some((name) =>
-      MEDIA_ATTACHMENT_EXTENSIONS.some((extension) => extension === attachmentFileExtension(name)),
-    ) &&
-    !remoteServers.supportsCapability(serverId, TEAM_MEDIA_ATTACHMENTS_CAPABILITY)
-  ) {
-    throw new Error(sourceText("error.attachment.mediaUnsupported"));
+  for (const { extensions, capability, unsupported } of ATTACHMENT_KINDS) {
+    if (
+      names.some((name) => isOneOf<string>(extensions, attachmentFileExtension(name))) &&
+      !remoteServers.supportsCapability(serverId, capability)
+    )
+      throw new Error(sourceText(unsupported));
   }
-  if (
-    names.some((name) =>
-      ARCHIVE_ATTACHMENT_EXTENSIONS.some((extension) => extension === attachmentFileExtension(name)),
-    ) &&
-    !remoteServers.supportsCapability(serverId, TEAM_ZIP_ATTACHMENTS_CAPABILITY)
-  ) {
-    throw new Error(sourceText("error.attachment.zipUnsupported"));
-  }
-  if (
-    names.some((name) => MP4_ATTACHMENT_EXTENSIONS.some((extension) => extension === attachmentFileExtension(name))) &&
-    !remoteServers.supportsCapability(serverId, TEAM_MP4_ATTACHMENTS_CAPABILITY)
-  ) {
-    throw new Error(sourceText("error.attachment.mp4Unsupported"));
-  }
-  if (
-    names.some((name) => SVG_ATTACHMENT_EXTENSIONS.some((extension) => extension === attachmentFileExtension(name))) &&
-    !remoteServers.supportsCapability(serverId, TEAM_SVG_ATTACHMENTS_CAPABILITY)
-  ) {
-    throw new Error(sourceText("error.attachment.svgUnsupported"));
-  }
-  if (!names.some((name) => attachmentFileExtension(name) === "eml")) return;
-  if (remoteServers.supportsCapability(serverId, TEAM_EML_ATTACHMENTS_CAPABILITY)) return;
-  throw new Error(sourceText("error.attachment.emlUnsupported"));
 }
 
 class AttachmentArchiveFailed extends Schema.TaggedError<AttachmentArchiveFailed>()("AttachmentArchiveFailed", {

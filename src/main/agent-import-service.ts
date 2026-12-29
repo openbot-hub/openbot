@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, open, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { AVATAR_IMAGE_LIMITS } from "@openbot/contracts/input-limits";
 import {
@@ -24,6 +23,7 @@ import { Deferred, Effect, Exit, Result } from "effect";
 import type { AgentService } from "../backend/agent-service";
 import type { ChannelService } from "../backend/channel-service";
 import { runCauseEffect } from "../backend/effect-boundary";
+import { fsPromisesWithoutAsarArchives } from "../backend/fs-without-asar-archives";
 import { diskSpace } from "../backend/storage-usage";
 import {
   type ArchiveEntry,
@@ -41,13 +41,16 @@ import {
 import {
   AGENT_IMPORT_MANIFEST,
   decodeImportManifest,
+  EXPORT_SKILL_NAME,
   type ImportAgent,
   type ImportChannel,
 } from "./agent-import-manifest";
-import { validTimezone } from "./agent-marketplace-service";
 import { type ArchiveOperationError, archiveCall, archiveFailure, archiveSync } from "./archive-effects";
 import type { LocalSkillLibrary } from "./local-skill-library";
 import type { SkillMarketplaceFailure } from "./skill-marketplace-service";
+import { validTimezone } from "./valid-timezone";
+
+const { mkdir, open, rm, writeFile } = fsPromisesWithoutAsarArchives;
 
 const SKILL_STAGING = ".openbot/import-skills";
 const IMPORTED_FILES = "imported";
@@ -143,6 +146,7 @@ interface StagedImport {
   channels: ImportChannel[];
   wrapper: string;
   avatars: Map<string, AvatarImageInput>;
+  unlistedSkills: ReadonlyMap<string, number>;
 }
 
 interface StagedSlot {
@@ -171,6 +175,7 @@ interface ImportSkill {
 }
 
 const LOCAL_IMPORT_OWNER = "local";
+const NAMED_AGENTS = 3;
 const UPLOAD_SLOTS = 4;
 const UPLOAD_TTL_MS = 30 * 60_000;
 const PART_UPLOAD_IDLE_MS = 10 * 60_000;
@@ -455,6 +460,7 @@ export class AgentImportService {
     const avatarBytes = yield* readEntriesEffect(archive, avatarPaths, AVATAR_IMAGE_LIMITS.sourceBytes);
     const avatars = new Map<string, AvatarImageInput>();
     const existing = new Set(this.agents.listAgents().map((agent) => agent.name.toLowerCase()));
+    const unlistedSkills = countUnlistedSkills([...inner.keys()], manifest.agents);
     for (const agent of manifest.agents) {
       const fullPathSkills = agent.skills.filter(hasDrivePart).length;
       if (fullPathSkills) {
@@ -485,6 +491,7 @@ export class AgentImportService {
         channels: manifest.channels,
         wrapper,
         avatars,
+        unlistedSkills,
       },
       temporary,
       expiry: null,
@@ -526,7 +533,7 @@ export class AgentImportService {
         memoryCount: channel.memories.length,
         routineCount: channel.routines.length,
       })),
-      warnings: bounded(warnings),
+      warnings: bounded([...missingItemWarnings(manifest.agents, unlistedSkills), ...warnings]),
     };
   });
 
@@ -635,7 +642,17 @@ export class AgentImportService {
         skippedChannels.push({ key: channel.key, name: channel.name, reason: message(importedChannel.failure.cause) });
       } else channels.push(importedChannel.success);
     }
-    return { agents: imported, skipped, channels, skippedChannels, warnings: bounded(warnings) };
+    const missingItems = missingItemWarnings(
+      selected.filter((agent) => agentIds.has(agent.key)),
+      staged.unlistedSkills,
+    );
+    return {
+      agents: imported,
+      skipped,
+      channels,
+      skippedChannels,
+      warnings: bounded([...missingItems, ...warnings]),
+    };
   });
 
   readonly #importChannel = Effect.fn("AgentImportService.importChannel")(function* (
@@ -666,9 +683,8 @@ export class AgentImportService {
       this.agents.channels
         .command({ type: "save", operationId: randomUUID(), channelId: randomUUID(), draft }, context.actor)
         .pipe(Effect.mapError((error) => archiveFailure(error.cause))),
-      (created) =>
+      (channel) =>
         Effect.gen({ self: this }, function* () {
-          const channel = created;
           try {
             for (const text of source.memories) this.agents.createChannelMemory({ channelId: channel.id, text });
             for (const routine of source.routines) {
@@ -697,12 +713,7 @@ export class AgentImportService {
             return yield* archiveFailure(error);
           }
         }),
-      (channel) =>
-        completed
-          ? Effect.void
-          : Effect.gen({ self: this }, function* () {
-              yield* this.agents.deleteChannel(channel.id).pipe(Effect.ignore);
-            }).pipe(Effect.orDie),
+      (channel) => (completed ? Effect.void : this.agents.deleteChannel(channel.id).pipe(Effect.ignore)),
     );
   });
 
@@ -869,7 +880,7 @@ export class AgentImportService {
                 this.agents.listAgents().map((item) => item.id),
                 published,
               );
-            }).pipe(Effect.orDie),
+            }),
     );
   });
 }
@@ -883,6 +894,47 @@ function wrapperFolder(names: string[]): string {
 
 function filesUnder(entries: Map<string, ArchiveEntry>, folder: string): Array<[string, ArchiveEntry]> {
   return [...entries].filter(([name]) => name.startsWith(`${folder}/`));
+}
+
+function countUnlistedSkills(names: string[], agents: readonly ImportAgent[]): ReadonlyMap<string, number> {
+  const listed = new Set(agents.flatMap((agent) => agent.skills.map((skill) => `${skill}/`)));
+  const inZip = names
+    .filter((name) => /^agents\/[^/]+\/skills\/.+\/SKILL\.md$/u.test(name))
+    .map((name) => name.slice(0, -"SKILL.md".length));
+  const counts = new Map<string, number>();
+  let outerSkill: string | null = null;
+  for (const folder of [...new Set([...listed, ...inZip])].sort()) {
+    if (outerSkill !== null && folder.startsWith(outerSkill)) continue;
+    outerSkill = folder;
+    if (listed.has(folder) || folder.endsWith(`/${EXPORT_SKILL_NAME}/`)) continue;
+    const key = folder.split("/", 2)[1] ?? "";
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function missingItemWarnings(agents: readonly ImportAgent[], unlistedSkills: ReadonlyMap<string, number>): string[] {
+  const withoutItems = agents.filter((agent) => agent.listsNoItems && !unlistedSkills.has(agent.key));
+  const withUnlisted = agents.filter((agent) => unlistedSkills.has(agent.key));
+  const unlisted = withUnlisted.reduce((total, agent) => total + (unlistedSkills.get(agent.key) ?? 0), 0);
+  return [
+    ...(withoutItems.length > 0
+      ? [
+          sourceText("error.import.agentsWithoutItems", {
+            count: withoutItems.length,
+            names: firstNames(withoutItems),
+          }),
+        ]
+      : []),
+    ...(unlisted > 0
+      ? [sourceText("error.import.unlistedSkillsSkipped", { count: unlisted, names: firstNames(withUnlisted) })]
+      : []),
+  ];
+}
+
+function firstNames(agents: readonly ImportAgent[]): string {
+  const names = agents.slice(0, NAMED_AGENTS).map((agent) => agent.name);
+  return [...names, ...(agents.length > names.length ? ["…"] : [])].join(", ");
 }
 
 function gigabytes(bytes: number, round: (value: number) => number): string {

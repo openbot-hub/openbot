@@ -8,6 +8,8 @@ import {
   liftsVisualBlock,
   narrationKey,
   showsNarration,
+  steerAnswerNoteIds,
+  type TurnTimelineEntry,
 } from "@openbot/contracts/conversation-narration";
 import { sortConversationMessages } from "@openbot/contracts/conversation-order";
 import { itemTypeCountsAsUnread } from "@openbot/contracts/conversation-read";
@@ -31,6 +33,7 @@ import type {
   ImageGenerationInfo,
   QueueDelivery,
   RoutineConversationEventAction,
+  RoutinePausedNotice,
   RoutineRunStatus,
   SkillConversationEvent,
   SkillSuggestionEvent,
@@ -38,7 +41,6 @@ import type {
   VideoGenerationInfo,
 } from "@openbot/contracts/ipc";
 import {
-  type AccountUsage,
   AGENT_INSTRUCTIONS_CHANGE_ITEM_TYPE,
   CONVERSATION_MEMORY_CHANGES_ITEM_TYPE,
   CONVERSATION_PLAN_ITEM_TYPE,
@@ -65,12 +67,14 @@ import {
   replacedConversationPlans,
   routineCardMessageId,
   routineConversationEvent,
+  routinePausedNotice,
   routineRunConversationEvent,
   SETTING_LINK_ITEM_TYPE_PREFIX,
   settingLinkEvent,
   signInFailureProvider,
   skillConversationEvent,
   skillSuggestionEvent,
+  type UsageReading,
   usageReadingEvent,
 } from "@openbot/contracts/ipc";
 import { OUTLOOK_MCP_PLUGINS } from "@openbot/contracts/outlook-mcp";
@@ -94,6 +98,7 @@ import {
 import { MOBILE_PLUGINS } from "../../marketplace/model/plugin-catalog.generated";
 import { isMobileConnectorId } from "../../servers/model/connectors";
 import type { MobileConversationMessage } from "../../workspace/model/conversation-store";
+import { NO_CHANGED_INDEX, oneChangedIndex } from "./one-changed-index";
 import { thinkingRowId } from "./turn-thinking";
 
 export type RoutineMarkerEvent = RoutineConversationEventAction | RoutineRunStatus;
@@ -112,7 +117,10 @@ export type ChatNoticeKind =
   | "instructions-change"
   | "feedback-request"
   | "feedback-sent"
-  | "feedback-withdrawn";
+  | "feedback-withdrawn"
+  | "routine-paused";
+
+export type RoutineFixTarget = Pick<RoutinePausedNotice, "action" | "routineId">;
 
 interface RoutineQuietAnswer {
   id: string;
@@ -150,7 +158,7 @@ export type ChatMessage =
   | { id: string; kind: "plan-stopped"; text: string }
   | { id: string; kind: "app-suggestion"; appId: string }
   | { id: string; kind: "proactivity-setting" }
-  | { id: string; kind: "usage-reading"; usage: AccountUsage }
+  | { id: string; kind: "usage-reading"; usage: UsageReading }
   | { id: string; kind: "mcp-sign-in"; mcpServerId: string }
   | { id: string; kind: "skill-suggestion"; suggestion: SkillSuggestionEvent; saved: boolean }
   | { id: string; kind: "dashboard-page"; action: DashboardPageEventAction; pageId: string; title: string }
@@ -180,6 +188,7 @@ export type ChatMessage =
       url?: string;
       problem?: true;
       provider?: AgentProviderId;
+      routine?: RoutineFixTarget;
     }
   | {
       id: string;
@@ -368,14 +377,10 @@ const projectedBubbles = new WeakMap<
   ConversationMessage,
   { readerKey: string; replaced: boolean; bubble: ChatMessage }
 >();
+const projectedEvents = new WeakMap<ConversationMessage, ChatMessage>();
 const projectedExchanges = new WeakMap<ConversationMessage, ChatMessage>();
-const projectedQuestions = new WeakMap<ConversationMessage, ChatMessage>();
-const projectedMemoryChanges = new WeakMap<ConversationMessage, ChatMessage>();
 const projectedRoutines = new WeakMap<ConversationMessage, ChatMessage>();
 const projectedQuietRoutines = new WeakMap<ConversationMessage, { key: string; item: ChatMessage }>();
-const projectedResets = new WeakMap<ConversationMessage, ChatMessage>();
-const projectedNoAnswers = new WeakMap<ConversationMessage, ChatMessage>();
-const projectedPlanStops = new WeakMap<ConversationMessage, ChatMessage>();
 const projectedUpdates = new WeakMap<ConversationMessage, ChatMessage>();
 
 export interface ProgressUpdates {
@@ -384,6 +389,19 @@ export interface ProgressUpdates {
 }
 
 const NO_ASIDE_NOTES: ReadonlySet<string> = new Set();
+
+function turnTimelineEntry(message: ConversationMessage): TurnTimelineEntry[] {
+  const turnId = message.turnId;
+  if (!turnId || message.delivery?.status === "queued" || message.delivery?.status === "cancelled") return [];
+  const { id, createdAt, turnStartedAt } = message;
+  if (message.author === "user" || message.exchange?.direction === "incoming") {
+    const fromPerson = !message.exchange && !message.routine;
+    return [{ kind: "input", turnId, id, createdAt, turnStartedAt, steered: message.steered === true, fromPerson }];
+  }
+  if (message.author !== "assistant" || message.itemType !== "commentary") return [];
+  const streaming = message.status === "streaming";
+  return [{ kind: "note", turnId, createdAt, id, text: message.text, streaming }];
+}
 
 function shownProgressUpdate(
   message: ConversationMessage,
@@ -410,11 +428,9 @@ function shownUpdate(
   progressUpdates: ProgressUpdates | undefined,
   provider: AgentProviderRef | undefined,
   shown: Set<string>,
-  asidesWithLaterNote: ReadonlySet<string> = NO_ASIDE_NOTES,
 ): boolean {
   return (
-    (progressUpdates !== undefined &&
-      shownProgressUpdate(message, progressUpdates, provider, shown, asidesWithLaterNote)) ||
+    (progressUpdates !== undefined && shownProgressUpdate(message, progressUpdates, provider, shown, NO_ASIDE_NOTES)) ||
     shownVisualUpdate(message, shown)
   );
 }
@@ -460,6 +476,20 @@ function beforeAnswer(message: ConversationMessage, answered: ReadonlyMap<string
   return !answer || message.createdAt <= answer;
 }
 
+function shownAgentChatUpdate(
+  message: ConversationMessage,
+  answered: ReadonlyMap<string, string>,
+  progressUpdates: ProgressUpdates | undefined,
+  shown: Set<string>,
+  asidesWithLaterNote: ReadonlySet<string>,
+): boolean {
+  return (
+    (progressUpdates !== undefined &&
+      shownProgressUpdate(message, progressUpdates, progressUpdates.provider(undefined), shown, asidesWithLaterNote)) ||
+    (beforeAnswer(message, answered) && shownVisualUpdate(message, shown))
+  );
+}
+
 function progressBubble(id: string, message: ConversationMessage): Extract<ChatMessage, { kind: "message" }> {
   return {
     id,
@@ -472,13 +502,6 @@ function progressBubble(id: string, message: ConversationMessage): Extract<ChatM
     progress: true,
   };
 }
-
-const projectedSuggestions = new WeakMap<ConversationMessage, ChatMessage>();
-const projectedProactivity = new WeakMap<ConversationMessage, ChatMessage>();
-const projectedSignIns = new WeakMap<ConversationMessage, ChatMessage>();
-const projectedWidgets = new WeakMap<ConversationMessage, ChatMessage>();
-const projectedDashboardPages = new WeakMap<ConversationMessage, ChatMessage>();
-const projectedUsageReadings = new WeakMap<ConversationMessage, ChatMessage>();
 
 function suggestedApp(message: ConversationMessage): string | null {
   const appId = marketplaceSuggestionEvent(message)?.appId;
@@ -638,7 +661,6 @@ function projectRoutineMarker(
 }
 const aliasedMessages = new WeakMap<ChatMessage, ChatMessage>();
 
-const projectedEvents = new WeakMap<ConversationMessage, ChatMessage>();
 const projectedSkillSuggestions = new WeakMap<ConversationMessage, SkillSuggestionRow>();
 
 type SkillSuggestionRow = Extract<ChatMessage, { kind: "skill-suggestion" }>;
@@ -741,7 +763,13 @@ function projectSiteEvent(
   }));
 }
 
-type NoticeKind = { notice: ChatNoticeKind; url?: string; problem?: true; provider?: AgentProviderId };
+type NoticeKind = {
+  notice: ChatNoticeKind;
+  url?: string;
+  problem?: true;
+  provider?: AgentProviderId;
+  routine?: RoutineFixTarget;
+};
 
 const RECOVERED_MODEL_SWITCHES: ReadonlySet<string> = new Set(["usage-limit-ended", "provider-error-ended"]);
 
@@ -757,6 +785,14 @@ function noticeKind(message: ConversationMessage): NoticeKind | null {
   if (isPlanContinuationMarker(message)) return { notice: "plan-continuation" };
   const signInProvider = signInFailureProvider(message);
   if (signInProvider) return { notice: "sign-in-failure", problem: true, provider: signInProvider };
+  const paused = routinePausedNotice(message);
+  if (paused)
+    return {
+      notice: "routine-paused",
+      problem: true,
+      ...(paused.provider ? { provider: paused.provider } : {}),
+      routine: { action: paused.action, routineId: paused.routineId },
+    };
   if (message.author === "system" && message.itemType === AGENT_INSTRUCTIONS_CHANGE_ITEM_TYPE)
     return { notice: "instructions-change" };
   if (feedbackRequest(message)) return { notice: "feedback-request" };
@@ -785,6 +821,7 @@ function projectNotice(message: ConversationMessage): ChatMessage | "hidden" | n
     ...(kind.url ? { url: kind.url } : {}),
     ...(kind.problem ? { problem: true as const } : {}),
     ...(kind.provider ? { provider: kind.provider } : {}),
+    ...(kind.routine ? { routine: kind.routine } : {}),
   }));
 }
 
@@ -859,6 +896,7 @@ function sameSortFields(before: ConversationMessage | undefined, after: Conversa
     before.createdAt === after.createdAt &&
     before.author === after.author &&
     before.itemType === after.itemType &&
+    before.steered === after.steered &&
     before.exchange?.direction === after.exchange?.direction
   );
 }
@@ -902,6 +940,7 @@ export function projectChatMessages(
   const asidesWithLaterNote = progressUpdates
     ? claudeAsideNotesWithLaterNote(sorted.map((message) => message.id))
     : NO_ASIDE_NOTES;
+  const steerAnswers = progressUpdates ? NO_ASIDE_NOTES : steerAnswerNoteIds(sorted.flatMap(turnTimelineEntry));
   const replacedIds = replacedConversationPlans(
     sorted.map((message) => ({
       id: message.id,
@@ -927,19 +966,19 @@ export function projectChatMessages(
     if (message.routine) continue;
     if (isContextResetMarker(message)) {
       result.push(
-        projectedMarker(projectedResets, message, () => ({ id: `context-reset:${message.id}`, kind: "context-reset" })),
+        projectedMarker(projectedEvents, message, () => ({ id: `context-reset:${message.id}`, kind: "context-reset" })),
       );
       continue;
     }
     if (isNoAnswerNotice(message) || isTurnFailureNotice(message)) {
       result.push(
-        projectedMarker(projectedNoAnswers, message, () => ({ id: message.id, kind: "no-answer", text: message.text })),
+        projectedMarker(projectedEvents, message, () => ({ id: message.id, kind: "no-answer", text: message.text })),
       );
       continue;
     }
     if (isPlanStoppedNotice(message)) {
       result.push(
-        projectedMarker(projectedPlanStops, message, () => ({
+        projectedMarker(projectedEvents, message, () => ({
           id: message.id,
           kind: "plan-stopped",
           text: message.text,
@@ -951,7 +990,7 @@ export function projectChatMessages(
       const appId = suggestedApp(message);
       if (appId)
         result.push(
-          projectedMarker(projectedSuggestions, message, () => ({ id: message.id, kind: "app-suggestion", appId })),
+          projectedMarker(projectedEvents, message, () => ({ id: message.id, kind: "app-suggestion", appId })),
         );
       continue;
     }
@@ -963,7 +1002,7 @@ export function projectChatMessages(
     const signIn = mcpSignInEvent(message);
     if (signIn) {
       result.push(
-        projectedMarker(projectedSignIns, message, () => ({
+        projectedMarker(projectedEvents, message, () => ({
           id: message.id,
           kind: "mcp-sign-in",
           mcpServerId: signIn.mcpServerId,
@@ -974,7 +1013,7 @@ export function projectChatMessages(
     const widget = customWidgetEvent(message);
     if (widget) {
       result.push(
-        projectedMarker(projectedWidgets, message, () => ({
+        projectedMarker(projectedEvents, message, () => ({
           id: message.id,
           kind: "custom-widget",
           action: widget.action,
@@ -986,15 +1025,13 @@ export function projectChatMessages(
     }
     const usage = usageReadingEvent(message);
     if (usage) {
-      result.push(
-        projectedMarker(projectedUsageReadings, message, () => ({ id: message.id, kind: "usage-reading", usage })),
-      );
+      result.push(projectedMarker(projectedEvents, message, () => ({ id: message.id, kind: "usage-reading", usage })));
       continue;
     }
     const dashboardPage = dashboardPageEvent(message);
     if (dashboardPage) {
       result.push(
-        projectedMarker(projectedDashboardPages, message, () => ({
+        projectedMarker(projectedEvents, message, () => ({
           id: message.id,
           kind: "dashboard-page",
           ...dashboardPage,
@@ -1021,9 +1058,7 @@ export function projectChatMessages(
       continue;
     }
     if (settingLinkEvent(message)?.settingId === "proactivity.enabled") {
-      result.push(
-        projectedMarker(projectedProactivity, message, () => ({ id: message.id, kind: "proactivity-setting" })),
-      );
+      result.push(projectedMarker(projectedEvents, message, () => ({ id: message.id, kind: "proactivity-setting" })));
       continue;
     }
     if (desktopOnlyCard(message)) continue;
@@ -1044,7 +1079,7 @@ export function projectChatMessages(
     if (message.questionPrompt) {
       const prompt = message.questionPrompt;
       result.push(
-        projectedMarker(projectedQuestions, message, () => ({
+        projectedMarker(projectedEvents, message, () => ({
           id: message.id,
           kind: "question",
           turnId: message.turnId,
@@ -1062,7 +1097,7 @@ export function projectChatMessages(
     ) {
       const changes = message.memoryChanges;
       result.push(
-        projectedMarker(projectedMemoryChanges, message, () => ({ id: message.id, kind: "memory-changes", changes })),
+        projectedMarker(projectedEvents, message, () => ({ id: message.id, kind: "memory-changes", changes })),
       );
       continue;
     }
@@ -1080,14 +1115,8 @@ export function projectChatMessages(
         result.push(thinking);
       }
       const update =
-        beforeAnswer(message, answered) &&
-        shownUpdate(
-          message,
-          progressUpdates,
-          progressUpdates?.provider(undefined),
-          shownNotes(key),
-          asidesWithLaterNote,
-        );
+        shownAgentChatUpdate(message, answered, progressUpdates, shownNotes(key), asidesWithLaterNote) ||
+        (steerAnswers.has(message.id) && showsNarration(message.text, shownNotes(key)));
       thinking.steps.push({
         id: message.id,
         text: cleanedStepText(message),
@@ -1220,18 +1249,7 @@ function rememberProjection(entry: ProjectionEntry) {
   recentProjections.length = Math.min(recentProjections.length, RECENT_PROJECTIONS);
 }
 
-export const NO_CHANGED_INDEX = -1;
-
-export function oneChangedIndex<T>(before: readonly T[], after: readonly T[]): number | null {
-  if (before.length !== after.length) return null;
-  let changed = NO_CHANGED_INDEX;
-  for (let index = 0; index < after.length; index += 1) {
-    if (before[index] === after[index]) continue;
-    if (changed !== NO_CHANGED_INDEX) return null;
-    changed = index;
-  }
-  return changed;
-}
+export { NO_CHANGED_INDEX, oneChangedIndex };
 
 function standaloneBubble(message: ConversationMessage): boolean {
   return (
@@ -1243,12 +1261,7 @@ function standaloneBubble(message: ConversationMessage): boolean {
     message.itemType !== ROUTINE_QUIET_ANSWER_ITEM_TYPE &&
     message.delivery?.status !== "queued" &&
     message.delivery?.status !== "cancelled" &&
-    Boolean(message.text.trim() || message.attachments?.length || message.imageGeneration || message.videoGeneration) &&
-    routineMarker(message) === null &&
-    !isContextResetMarker(message) &&
-    !isNoAnswerNotice(message) &&
-    !marketplaceSuggestionEvent(message) &&
-    !mcpSignInEvent(message)
+    Boolean(message.text.trim() || message.attachments?.length || message.imageGeneration || message.videoGeneration)
   );
 }
 
@@ -1330,36 +1343,100 @@ function notesForWaitingCard<Note extends { id: string; text: string; createdAt?
   return afterAnswer.slice(-1);
 }
 
+const EMPTY_PROGRESS_IDS: ReadonlySet<string> = new Set();
+
+interface ProgressUpdateCacheEntry {
+  messages: readonly ConversationMessage[];
+  progressUpdates: ProgressUpdates;
+  commentaryTurns: ReadonlySet<string>;
+  ids: ReadonlySet<string>;
+}
+
+const RECENT_PROGRESS_UPDATES = 4;
+const recentProgressUpdates: ProgressUpdateCacheEntry[] = [];
+
+function rememberProgressUpdates(entry: ProgressUpdateCacheEntry): void {
+  const known = recentProgressUpdates.findIndex(
+    (item) => item.messages === entry.messages && item.progressUpdates === entry.progressUpdates,
+  );
+  if (known >= 0) recentProgressUpdates.splice(known, 1);
+  recentProgressUpdates.unshift(entry);
+  recentProgressUpdates.length = Math.min(recentProgressUpdates.length, RECENT_PROGRESS_UPDATES);
+}
+
+function sameIdSet(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
+  if (left.size !== right.size) return false;
+  for (const id of right) if (!left.has(id)) return false;
+  return true;
+}
+
 export function progressUpdateIds(
   messages: readonly ConversationMessage[],
   progressUpdates: ProgressUpdates | undefined,
   channelAuthor?: (message: ConversationMessage) => string | undefined,
 ): ReadonlySet<string> {
+  if (!progressUpdates) return EMPTY_PROGRESS_IDS;
+  let previousIds: ReadonlySet<string> | undefined;
+  if (!channelAuthor) {
+    for (const entry of recentProgressUpdates) {
+      if (entry.progressUpdates !== progressUpdates) continue;
+      const index = oneChangedIndex(entry.messages, messages);
+      if (index === null) continue;
+      if (index === NO_CHANGED_INDEX) return entry.ids;
+      previousIds = entry.ids;
+      const before = entry.messages[index];
+      const after = messages[index];
+      if (
+        before &&
+        after &&
+        sameBubbleContext(before, after) &&
+        (!after.turnId || !entry.commentaryTurns.has(after.turnId))
+      ) {
+        rememberProgressUpdates({ ...entry, messages });
+        return entry.ids;
+      }
+      break;
+    }
+  }
+  const commentaryTurns = new Set<string>();
+  let hasCommentary = false;
+  for (const message of messages) {
+    if (message.author === "assistant" && message.itemType === "commentary" && !message.routine) {
+      hasCommentary = true;
+      if (message.turnId) commentaryTurns.add(message.turnId);
+    }
+  }
+  if (!hasCommentary) {
+    if (!channelAuthor)
+      rememberProgressUpdates({ messages, progressUpdates, commentaryTurns, ids: EMPTY_PROGRESS_IDS });
+    return EMPTY_PROGRESS_IDS;
+  }
   const ids = new Set<string>();
-  if (!progressUpdates) return ids;
   const ordered = channelAuthor ? messages : sortedConversationMessages(messages);
   const answered = answerTimes(ordered);
   const shownNotes = turnShownNotes(ordered);
-  const asidesWithLaterNote = channelAuthor
-    ? NO_ASIDE_NOTES
-    : claudeAsideNotesWithLaterNote(ordered.map((message) => message.id));
+  const asidesWithLaterNote = claudeAsideNotesWithLaterNote(ordered.map((message) => message.id));
+  const showsUpdate = (message: ConversationMessage) => {
+    const shown = shownNotes(message.turnId ?? message.id);
+    if (!channelAuthor) return shownAgentChatUpdate(message, answered, progressUpdates, shown, asidesWithLaterNote);
+    return (
+      beforeAnswer(message, answered) &&
+      shownUpdate(message, progressUpdates, progressUpdates.provider(channelAuthor(message)), shown)
+    );
+  };
   for (const message of ordered)
     if (
       message.author === "assistant" &&
       message.itemType === "commentary" &&
       !message.routine &&
       message.text.trim() &&
-      beforeAnswer(message, answered) &&
-      shownUpdate(
-        message,
-        progressUpdates,
-        progressUpdates.provider(channelAuthor?.(message)),
-        shownNotes(message.turnId ?? message.id),
-        asidesWithLaterNote,
-      )
+      showsUpdate(message)
     )
       ids.add(message.id);
-  return ids;
+  const kept: ReadonlySet<string> =
+    ids.size === 0 ? EMPTY_PROGRESS_IDS : previousIds && sameIdSet(previousIds, ids) ? previousIds : ids;
+  if (!channelAuthor) rememberProgressUpdates({ messages, progressUpdates, commentaryTurns, ids: kept });
+  return kept;
 }
 
 export function withQuestionContext(rows: ChatMessage[], activeTurnId: string | null | undefined): ChatMessage[] {
@@ -1909,7 +1986,7 @@ function projectChannelMessage(
   }
   const plan = entry.author.kind === "agent" ? projectPlan(entry.message, replaced) : null;
   if (plan) return { ...plan, id: entry.id };
-  if (entry.author.kind === "agent" && entry.message.itemType === "commentary" && !entry.superseded) {
+  if (entry.author.kind === "agent" && entry.message.itemType === "commentary") {
     if (progress) return { ...progressBubble(entry.id, entry.message), speaker: entry.author };
     return {
       id: entry.id,
@@ -1960,10 +2037,8 @@ function channelNotesForWaitingCards(
     const start = newest(
       turn.filter((entry) => entry.author.kind === "member" || entry.message.questionPrompt?.resolution),
     );
-    const notes = turn.flatMap(({ author, message, superseded }) =>
-      author.kind === "agent" && !superseded && message.itemType === "commentary" && message.status !== "streaming"
-        ? [message]
-        : [],
+    const notes = turn.flatMap(({ author, message }) =>
+      author.kind === "agent" && message.itemType === "commentary" && message.status !== "streaming" ? [message] : [],
     );
     for (const note of notesForWaitingCard(notes, start?.createdAt, answeredCard)) shown.add(note.id);
   }
@@ -1971,7 +2046,7 @@ function channelNotesForWaitingCards(
 }
 
 export function projectChannelMessages(
-  messages: ChannelMessage[],
+  messages: readonly ChannelMessage[],
   tasks: readonly ChannelTask[],
   memberId: string | null,
   localize: (text: string) => string,
@@ -1994,7 +2069,6 @@ export function projectChannelMessages(
     const shown = shownNotes(entry.message.turnId ?? entry.message.id);
     return (
       entry.author.kind === "agent" &&
-      !entry.superseded &&
       entry.message.itemType === "commentary" &&
       beforeAnswer(entry.message, answered) &&
       (shownUpdate(entry.message, progressUpdates, progressUpdates?.provider(entry.author.id), shown) ||

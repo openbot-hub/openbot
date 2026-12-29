@@ -30,6 +30,8 @@ export const messages = {
   "error.provider.acpSettingsTimedOut": "{provider} non ha risposto in tempo. Riprova tra un momento.",
   "error.provider.acpPlanUsedUp":
     "{provider} segnala che il tuo piano è esaurito. Scegli un altro modello o passa a un piano {provider} superiore.",
+  "error.provider.acpPaymentNeeded":
+    "{provider} chiede un metodo di pagamento per continuare. Controlla l'utilizzo e le impostazioni di pagamento del tuo account {provider}, oppure scegli un altro modello.",
   "error.provider.acpMcpNotLoaded":
     "{provider} non ha caricato gli strumenti di OpenBot, quindi questo agente non può usarli né contattare i suoi compagni. Una policy del team {provider} può bloccare i server MCP locali. Chiedi all’amministratore del team di consentirli, poi riprova.",
   "error.provider.acpToolsNotLoaded":
@@ -38,6 +40,10 @@ export const messages = {
     "{provider} non ha caricato gli strumenti di OpenBot in questa chat, quindi qui l’agente non può contattare i compagni, usare il browser né allegare file. Avvia una nuova chat per caricarli di nuovo.",
   "error.provider.acpRefusesOpenBotTools":
     "{provider} non accetta gli strumenti di OpenBot, quindi questo agente funziona senza. Non può contattare i compagni, usare il browser, allegare file né usare i tuoi server MCP.",
+  "error.provider.acpToolsUnreached":
+    "{provider} non si è collegato agli strumenti di OpenBot, quindi questo agente non può contattare i suoi compagni, usare il browser né allegare file. Verifica che l’agente possa usare server MCP via HTTP, poi avvia una nuova chat.",
+  "error.provider.acpToolsUnreachedWsl":
+    "{provider} è in esecuzione in WSL e non raggiunge gli strumenti di OpenBot, quindi questo agente non può contattare i suoi compagni, usare il browser né allegare file. Apri WSL Settings, imposta Networking mode su Mirrored, riavvia il computer, poi avvia una nuova chat.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} non è riuscito ad avviare il server MCP {name}, quindi la risposta si è fermata. Questo server è nelle tue impostazioni di {provider}, non in OpenBot. Rimuovilo o riparalo lì, poi avvia una nuova chat.",
   "error.provider.endpointsReadOnly":
@@ -123,6 +129,8 @@ export const messages = {
     "Installazione del runtime non riuscita: un altro programma sta usando i suoi file. Chiudilo e riprova.",
   "error.provider.runtimeInstallFailed":
     "Il download è completo, ma OpenBot non è riuscito a installare i file. Un antivirus o un altro programma può bloccarli. Riprova.",
+  "error.provider.runtimeStartTimedOut":
+    "Il download è completo, ma il programma non si è avviato entro il tempo previsto. Forse il computer è sotto carico. Riprova. Se succede di nuovo, riavvia il computer che esegue OpenBot.",
   "error.provider.runtimeFilesNotInstalled":
     "Il download è completo, ma OpenBot non è riuscito a installare i file su questo computer. Riprova. Se l’errore continua, segnala il problema a OpenBot.",
   "error.provider.runtimeSetupFailed": "OpenBot non è riuscito a completare la configurazione. Riprova.",
@@ -279,6 +287,8 @@ export const messages = {
   "error.provider.cliActivateFailed": "Attivazione della CLI gestita non riuscita.",
   "error.provider.noMainlandChinaSignIn": "{provider} non ha un accesso per la Cina continentale.",
   "error.provider.cliNewVersionNotStarted": "La nuova versione non si è avviata.",
+  "error.provider.cliVersionNotStarted":
+    "La versione {version} non si avvia su questo computer. OpenBot mantiene la versione che funziona.",
   "error.provider.cliBusyReconnect":
     "La CLI di {provider} sta lavorando a un turno. Aspetta che finisca, poi riconnetti.",
   "error.provider.signOutBusyAgents":
@@ -295,6 +305,8 @@ export const messages = {
     "Il provider del modello \"{provider}\" ha rifiutato la richiesta. OpenCode ha una chiave per questo provider, quindi la causa può essere la tua rete: alcuni provider bloccano VPN, proxy o alcuni paesi. Disattiva la VPN o usa un'altra rete, poi riprova. Se l'errore continua, la chiave potrebbe essere errata: esegui `opencode auth login` in un terminale e inserisci di nuovo la chiave.",
   "error.provider.opencodeProviderKeyRefused":
     'Il provider del modello "{provider}" ha rifiutato la chiave API che OpenCode ha per lui. Esegui `opencode auth login` in un terminale e inserisci la chiave corretta per questo provider. Poi riprova.',
+  "error.provider.opencodeProviderRefusedReason":
+    'Il provider del modello "{provider}" ha rifiutato la richiesta. Controlla lì piano, credito e chiave API, o scegli un altro modello. Motivo:\n{detail}',
   "error.provider.opencodeFreeModelRefused":
     "OpenCode ha rifiutato questo modello gratuito. Alcuni modelli gratuiti non sono disponibili in tutti i paesi. Scegli un altro modello con l'etichetta Gratuito, oppure incolla una chiave OpenCode Go nelle impostazioni di OpenCode e scegli un modello OpenCode Go.",
   "error.provider.customEndpointKeyRefused":
@@ -307,6 +319,8 @@ export const messages = {
     'L\'endpoint "{provider}" ha bisogno di una chiave API. Aggiungi la chiave in Impostazioni server → Provider, poi riprova.',
   "error.provider.customEndpointEffortRefused":
     'L\'endpoint "{provider}" ha rifiutato l\'impegno di ragionamento di questo modello. In Impostazioni server → Provider, modifica "{provider}". In Impegno, lascia solo i livelli che questo modello accetta, oppure seleziona Nessun ragionamento. Poi riprova.',
+  "error.provider.customEndpointThinkingLimit":
+    'Per ragionare, questo modello richiede un limite di output superiore a {tokens} token. In Impostazioni server → Provider, modifica "{provider}" e imposta Finestra di contesto e un Output massimo più alto. Oppure scegli un impegno più basso o un altro modello.',
   "error.provider.customEndpointEffortNeeded":
     'Questo modello richiede uno di questi livelli di impegno di ragionamento: {levels}. In Impostazioni server → Provider, modifica "{provider}". In Impegno, seleziona solo questi livelli. Poi riprova.',
   "error.provider.customEndpointNotFound":
@@ -360,6 +374,8 @@ export const messages = {
     "Il piano del provider del modello accetta solo {limit} token al minuto. Questo messaggio richiede {requested} token, perché contiene anche le istruzioni e gli strumenti dell'agente. Aspettare o scrivere un messaggio più breve non risolve. Scegli un altro modello oppure un piano più grande nell'account del provider.",
   "error.provider.opencodeFreeLimit":
     "I modelli gratuiti di OpenCode hanno raggiunto il limite di utilizzo. Tutti i modelli gratuiti condividono questo limite. Per continuare, incolla una chiave OpenCode Go nelle impostazioni di OpenCode, oppure scegli un modello di un altro provider.",
+  "error.provider.opencodeFreeLimitWithGo":
+    "I modelli gratuiti di OpenCode hanno raggiunto il limite di utilizzo. Tutti i modelli gratuiti condividono questo limite. Il tuo spazio di lavoro ha OpenCode Go. Per continuare, scegli un modello OpenCode Go o un modello di un altro provider.",
   "error.provider.opencodeFreeLimitResetMinutes": {
     one: "I modelli gratuiti di OpenCode hanno raggiunto il limite di utilizzo comune. Non è legato a nessun account e si azzera tra circa {count} minuto. Per continuare subito, incolla una chiave OpenCode Go nelle impostazioni di OpenCode, oppure scegli un modello di un altro provider.",
     other:
@@ -380,6 +396,8 @@ export const messages = {
     "La risposta del modello si è interrotta o non era valida. Invia di nuovo il messaggio o scegli un altro modello.\n{detail}",
   "error.provider.opencodeOutputLimit":
     "La risposta del modello ha superato il suo limite di output tre volte, quindi il turno si è fermato. Scegli un impegno più basso o un altro modello, poi invia di nuovo il messaggio.",
+  "error.provider.opencodeThinkingLimit":
+    "Per ragionare, questo modello richiede un limite di output superiore a {tokens} token. Scegli un impegno più basso o un altro modello, oppure imposta un limite di output più alto per questo modello nella configurazione di OpenCode. Poi riprova.",
   "error.provider.opencodeOutputLimitEndpoint":
     "La risposta del modello ha superato il suo limite di output tre volte, quindi il turno si è fermato. In Impostazioni, apri Provider personalizzato, fai clic su Modifica per questo endpoint e imposta un Output massimo più alto per questo modello. Oppure scegli un impegno più basso o un altro modello.",
   "error.provider.opencodeOutputLimitEndpointNoLowerEffort":
@@ -428,6 +446,8 @@ export const messages = {
     "Le impostazioni di sicurezza di Windows, come Smart App Control, hanno impedito l'avvio di questo provider. Usa un altro provider.",
   "error.provider.windowsBlockedStart":
     "Windows o un programma di sicurezza del computer che esegue OpenBot potrebbe aver impedito l'avvio di {provider}, ad esempio Smart App Control o un antivirus. Riprova. Se non riesce di nuovo, usa un altro provider.",
+  "error.provider.processLimitStart":
+    "{provider} non è riuscito ad avviarsi, perché il computer o il server che esegue OpenBot non può avviare altri processi in questo momento. Attendi che altri agenti finiscano, poi riprova. Se continua, riavvia OpenBot o aumenta il limite di processi di quel computer o server.",
   "error.provider.windowsBlockedUpdate":
     "Windows o un programma di sicurezza di questo computer, come Smart App Control o un antivirus, ha bloccato un file della nuova versione di {provider}. OpenBot continua a usare la versione attuale.",
   "error.provider.opencodeDatabaseNewer":
@@ -508,6 +528,8 @@ export const messages = {
     "Gemini ha rifiutato questa richiesta senza indicarne la causa. OpenBot ha avviato una nuova sessione Gemini con la cronologia della chat. Riprova. Se l’errore continua, scegli un altro modello.",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini non è riuscito a leggere la cronologia salvata di questa chat. OpenBot ha avviato una nuova sessione Gemini con la cronologia della chat. Invia di nuovo il messaggio.",
+  "error.provider.antigravityStoppedInNewSession":
+    "Gemini si è fermato prima di rispondere, anche in una nuova sessione Gemini. La causa può essere un programma che Gemini avvia sul computer che esegue questo agente. Scegli un altro modello o un altro provider, poi invia di nuovo il messaggio.",
   "error.provider.acpTurnStuck":
     "{provider} non ha terminato il turno precedente, quindi non ha accettato questo messaggio. OpenBot ha avviato una nuova sessione di {provider} con la cronologia della chat. Invia di nuovo il messaggio.",
   "error.provider.antigravityLicenseRefused":
@@ -518,8 +540,6 @@ export const messages = {
     "Gemini si è fermato a causa di un errore. Invia di nuovo il messaggio. Se si ferma ancora, scegli un altro modello o un altro provider.",
   "error.provider.antigravityConnectionLost":
     "Gemini ha perso la connessione con il suo agente e si è fermato. Invia un messaggio per continuare.",
-  "error.provider.grokServiceFailure":
-    "Il servizio Grok è occupato o ha un errore. Riprova tra qualche minuto o scegli un altro modello.",
   "error.provider.grokConnectionFailed":
     "Grok non riesce a connettersi al suo servizio. Controlla la connessione a internet, poi invia di nuovo il messaggio.",
   "error.provider.grokRefused":
@@ -646,6 +666,14 @@ export const messages = {
     "Codex non ha potuto continuare questa chat, perché un passaggio nella sua cronologia salvata è incompleto. Il tuo prossimo messaggio andrà a una nuova sessione di Codex con la cronologia della chat. Riprova.",
   "error.provider.codexRequestRefused":
     "{provider} ha rifiutato la richiesta di questa chat senza indicarne la causa. Può succedere in una chat lunga con molte immagini. OpenBot ha avviato una nuova sessione {provider} con la cronologia della chat. Riprova.",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider} ha bloccato questo messaggio per le sue regole di sicurezza: {reason} Invia di nuovo la richiesta con parole diverse. Se {provider} continua a bloccare, avvia una nuova chat.",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider} ha bloccato questo messaggio per le sue regole di sicurezza: {reason} Invia di nuovo la richiesta con parole diverse. Se {provider} continua a bloccare, usa la chat principale o un nuovo thread secondario.",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider} ha bloccato questo messaggio per le sue regole di sicurezza: {reason} Invia di nuovo la richiesta con parole diverse. Se {provider} continua a bloccare, avvia una nuova conversazione nelle impostazioni del canale.",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider} ha bloccato questo messaggio per le sue regole di sicurezza: {reason} Invia di nuovo la richiesta con parole diverse. Se {provider} continua a bloccare, scegli un altro provider per l'agente.",
   "error.provider.codexSafetyBlocked":
     "{provider} ha bloccato questo messaggio per le sue regole di sicurezza: {reason} L'agente non vede più questo messaggio, quindi non blocca i tuoi prossimi messaggi. Invia di nuovo la richiesta con parole diverse.",
   "error.provider.codexSafetyBlockedKept":
@@ -740,6 +768,8 @@ export const messages = {
     "Gemini ha rifiutato la chiave API salvata. Sostituisci o rimuovi la chiave nelle Impostazioni, poi connettiti di nuovo.",
   "error.provider.geminiKeyRateLimited":
     "Gemini ha rifiutato la richiesta perché la chiave API di Gemini salvata ha raggiunto un limite di richieste o la sua quota. La chiave viene usata al posto del tuo piano Google. Attendi qualche minuto o scegli un altro modello, poi riprova. Per usare il tuo piano Google, rimuovi la chiave nelle Impostazioni.\n{detail}",
+  "error.provider.geminiKeyCreditsDepleted":
+    "La chiave API di Gemini salvata non ha più crediti. La chiave viene usata al posto del tuo piano Google. Aggiungi crediti alla chiave in AI Studio, oppure rimuovi la chiave nelle Impostazioni per usare il tuo piano Google.\n{detail}",
   "error.provider.geminiKeyQuotaZero":
     "La chiave API di Gemini salvata non ha quota per questo modello. La chiave viene usata al posto del tuo piano Google. Scegli un altro modello, oppure rimuovi la chiave nelle Impostazioni per usare il tuo piano Google.\n{detail}",
   "error.provider.geminiAccountSettingsUnreadable":
@@ -766,6 +796,8 @@ export const messages = {
     "L’account {provider} della chiave API salvata non ha credito. Aggiungi credito all’account, poi riprova.",
   "error.provider.keyProviderLowCredit":
     "L’account {provider} della chiave API salvata non ha credito sufficiente per una risposta di questo modello. Aggiungi credito all’account o scegli un altro modello, poi riprova.",
+  "error.provider.modelServiceFailure":
+    "Il servizio {provider} è occupato o ha un errore. Riprova tra qualche minuto o scegli un altro modello.",
   "error.provider.modelServiceRefused":
     "Il servizio del modello ha rifiutato la richiesta. Scegli un altro modello o controlla il tuo accesso a questo modello presso il servizio.",
   "error.provider.modelServiceRefusedReason":
@@ -925,7 +957,6 @@ export const messages = {
   "error.provider.museUnexpectedProvider": "Il provider di modelli restituito da Muse Code non è quello previsto.",
   "error.provider.museNoActiveTurn": "Muse Code non ha alcun turno attivo da indirizzare.",
   "error.provider.museInvalidProtocol": "La risposta di protocollo restituita da Muse Code non è valida.",
-  "error.provider.museNotStarted": "Avvio di Muse Code non riuscito.",
   "error.provider.museNativeWindows": "Su Windows Muse Code richiede un eseguibile nativo.",
   "error.provider.museStartTimeout": "Tempo scaduto per l'inizializzazione di Muse Code.",
   "error.provider.museStartStopped": "Muse Code si è fermato durante l’inizializzazione.",

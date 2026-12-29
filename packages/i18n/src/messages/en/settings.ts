@@ -125,6 +125,13 @@ export const messages = defineMessages("settings", {
   "settings.keepAwake.title": "Keep this computer awake",
   "settings.keepAwake.description":
     "Routines run on time while the computer is connected to power. The display can still turn off.",
+  "settings.keepAwakeOffer.title": "Keep this computer awake while it is plugged in?",
+  "settings.keepAwakeOffer.body":
+    "Your phone and members can reach your agents only while this computer is awake. The screen can still turn off. On battery, or with the lid closed, the computer can still go to sleep.",
+  "settings.keepAwakeOffer.accept": "Keep awake",
+  "settings.keepAwakeOffer.decline": "No, thanks",
+  "settings.keepAwakeOffer.accepted":
+    "This computer stays awake while it is plugged in. You can change this in Settings > App behavior.",
   "settings.keepAwakeOnBattery.title": "Also on battery",
   "settings.keepAwakeOnBattery.description":
     "Keep the computer awake on battery power too. The battery runs down faster.",
@@ -406,13 +413,17 @@ export const messages = defineMessages("settings", {
     "Show the OpenBot logo and greeting when no status is active. On a display with a notch, move the pointer onto the notch to see them.",
   "settings.notch.displays.title": "Show on additional displays",
   "settings.notch.displays.description": "Show Dynamic Island on connected external displays.",
+  "settings.notch.position.title": "Position",
+  "settings.notch.position.description": "Drag the island anywhere on the screen.",
+  "settings.notch.position.reset": "Reset",
   "settings.notch.haptics.title": "Haptic feedback",
   "settings.notch.haptics.description": "Use the Force Touch trackpad to confirm Dynamic Island interactions.",
   "settings.notch.servers.title": "Servers",
   "settings.notch.servers.description": "Choose the servers that show items in the island.",
   "settings.notch.servers.later": "Show servers that you add later",
   "settings.notch.size.title": "Size",
-  "settings.notch.size.description": "On a display with a notch, the island is never smaller than the notch.",
+  "settings.notch.size.description":
+    "On a display with a notch, the island is never smaller than the notch. At the smallest width, it stays inside the notch and shows the status only when you open it.",
   "settings.notch.size.reset": "Reset to default",
   "settings.notch.size.width": "Width",
   "settings.notch.size.height": "Height",
@@ -477,9 +488,6 @@ export const messages = defineMessages("settings", {
   "settings.telemetryOff.confirm": "Turn off",
   "settings.tab.general.title": "General",
   "settings.tab.general.description": "Choose how chats work and what OpenBot shares.",
-  "settings.tab.agents.title": "Agents",
-  "settings.tab.agents.description":
-    "Choose what the agents on this computer can do when you do not set it for an agent.",
   "settings.tab.notifications.title": "Notifications",
   "settings.tab.notifications.description": "Choose how OpenBot alerts you.",
   "settings.tab.voice.title": "Voice",
@@ -517,8 +525,6 @@ export const messages = defineMessages("settings", {
   "settings.preferences.loadFailed": "Could not load your settings.",
   "settings.preferences.saveFailed": "Could not save this setting. Try again.",
   "settings.agentSelect.placeholder": "Choose an agent",
-  "settings.agentSelect.empty": "No local agents",
-  "settings.agentSelect.label": "Install to",
   "settings.disconnect.action": "Disconnect",
   "settings.disconnect.pending": "Disconnecting…",
   "settings.mobileConnect.phones.title": "Your phones",
@@ -777,7 +783,7 @@ export const messages = defineMessages("settings", {
   "settings.updates.actionFailed": "Could not update OpenBot.",
   "settings.updates.autoInstall.title": "Install updates automatically",
   "settings.updates.autoInstall.description":
-    "OpenBot restarts into a downloaded update when the agents are idle. Members of your servers are disconnected for a short time.",
+    "OpenBot restarts into a downloaded update when you are away from the computer and the agents are idle. It waits while text is unsaved, and never asks for a password. Members of your servers are disconnected for a short time.",
   "settings.updates.idleRestart.title": "Restart OpenBot",
   "settings.updates.idleRestart.relaunchDescription":
     "OpenBot restarts when no agent works. Routines continue to run until then.",
@@ -805,9 +811,6 @@ export const messages = defineMessages("settings", {
   "settings.hostedSites.deleting": "Deleting…",
   "settings.hostedSites.loadFailed": "Could not load hosted sites.",
   "settings.hostedSites.deleteFailed": "Could not delete the site.",
-  "settings.hostedSites.reloadFailed": "Could not reload hosted sites.",
-  "settings.hostedServers.title": "Your servers",
-  "settings.hostedServers.description": "Each server has its own agents, files and routines.",
   "settings.hostedServers.add": "Add server",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU, {memory} GB memory, {disk} GB storage",
   "settings.hostedServers.creating": "Creating…",
@@ -893,11 +896,11 @@ export const messages = defineMessages("settings", {
   "settings.voice.language.modelLanguages":
     "The language that you speak. This model knows only these languages and does not find the language itself.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet finds the spoken language itself. If it writes the wrong language, select your language here. Dictation then uses Whisper large-v3 turbo ({size}), and the text shows only after you stop.",
+    "Parakeet finds the spoken language itself. If it writes the wrong language, select yours here. English uses Parakeet Unified EN ({englishSize}). Chinese and Cantonese use Qwen3-ASR ({chineseSize}), which finds the language itself. Other languages use Whisper large-v3 turbo ({size}). Both show the text only after you stop.",
   "settings.voice.language.englishOnly":
     "Bark recognizes English only. To set a language, use Whisper, Cohere or ElevenLabs.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified recognizes English only. To set a language, use Whisper, Cohere or ElevenLabs.",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified recognizes English only. Automatic uses Parakeet TDT ({automaticSize}). Chinese and Cantonese use Qwen3-ASR ({chineseSize}), which finds the language itself. Other languages use Whisper large-v3 turbo ({size}). Both show the text only after you stop.",
   "settings.voice.language.automatic": "Automatic",
   "settings.voice.pause.title": "Pause before sending",
   "settings.voice.pause.description":
@@ -1113,7 +1116,8 @@ export const messages = defineMessages("settings", {
   "settings.voice.languages.description":
     "Models that know these languages well show first, as suggested. Codex live voice also expects to hear these languages.",
   "settings.voice.languages.edit": "Edit preferred languages",
-  "settings.voice.languages.dialogDescription": "OpenBot suggests the speech models that know these languages best.",
+  "settings.voice.languages.dialogDescription":
+    "OpenBot suggests the speech models that know these languages best. Codex live voice also expects to hear these languages.",
   "settings.voice.languages.search": "Search languages",
   "settings.voice.languages.chosen": "Your languages",
   "settings.voice.languages.all": "All languages",

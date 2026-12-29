@@ -10,6 +10,12 @@ export const messages = {
   "composer.providerWait.offlineTitle": "Nessuna connessione a Internet",
   "composer.providerWait.offline": "{provider} non può rispondere finché questo computer non torna online.",
   "composer.providerWait.silent": "{provider} non invia nulla da {duration}.",
+  "composer.providerWait.noAnswerTitle": "Ancora nessuna risposta",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} non invia nulla da alcuni minuti. Riprova interrompe questo turno e invia di nuovo il tuo messaggio.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} non invia nulla da alcuni minuti. Non è possibile riprovare perché l’agente potrebbe aver già svolto parte del lavoro. Attendi o interrompilo.",
+  "composer.providerWait.stop": "Interrompi",
   "composer.notice.dismiss": "Chiudi l’errore",
   "composer.signIn.title": "Serve l’accesso",
   "composer.signIn.body": "Per inviare messaggi, accedi a {provider}.",
@@ -98,6 +104,7 @@ export const messages = {
   "composer.attachment.attachAgain": "Allega di nuovo {name}",
   "composer.placeholder.hostSetup": "Per iniziare, completa la configurazione del provider sul tuo host",
   "composer.placeholder.connectHost": "Per iniziare, connettiti al tuo host",
+  "composer.placeholder.sendLater": "Scrivi un messaggio. Verrà inviato quando {server} tornerà",
   "composer.placeholder.hostSleeping": "Questo server è in stop. Premi un tasto o fai clic per riattivarlo",
   "composer.placeholder.hostWaking": "Sto riattivando il server…",
   "composer.placeholder.cliSetup": "Completa la configurazione della CLI dell’agente per iniziare",
@@ -126,6 +133,11 @@ export const messages = {
     "La registrazione si è fermata al limite di 10 minuti. Quello che hai detto è nel messaggio.",
   "composer.voice.microphoneStopped":
     "Il microfono si è fermato. Quello che hai detto fino a quel momento è nel messaggio.",
+  "composer.voice.leftChat":
+    "La registrazione si è fermata perché hai lasciato il messaggio che stavi dettando. Quello che hai detto è in quel messaggio.",
+  "composer.voice.stopped.limit": "La registrazione si è fermata al limite di 10 minuti.",
+  "composer.voice.stopped.microphone": "Il microfono si è fermato.",
+  "composer.voice.stopped.left": "La registrazione si è fermata perché hai lasciato il messaggio che stavi dettando.",
   "composer.voice.languageNotice":
     "La dettatura riconosce da sola la lingua, tra 25 lingue europee come l’inglese. Per un’altra lingua, o se le tue parole escono nella lingua sbagliata, scegli la tua lingua. La dettatura usa poi un modello più grande ({size}) e il testo appare dopo lo stop.",
   "composer.voice.languageNotice.action": "Parlo un’altra lingua",

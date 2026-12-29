@@ -21,6 +21,8 @@ export const messages = {
   "error.provider.acpStopUnfinished": "{provider} ไม่จบรอบที่หยุดไว้ OpenBot จึงปิดโปรเซส",
   "error.provider.acpSettingsTimedOut": "{provider} ไม่ตอบกลับภายในเวลาที่กำหนด ลองอีกครั้งในอีกสักครู่",
   "error.provider.acpPlanUsedUp": "{provider} แจ้งว่าแพ็กเกจของคุณใช้หมดแล้ว เลือกโมเดลอื่น หรืออัปเกรดแพ็กเกจ {provider}",
+  "error.provider.acpPaymentNeeded":
+    "{provider} ขอวิธีชำระเงินเพื่อดำเนินการต่อ ตรวจสอบการใช้งานและการตั้งค่าการชำระเงินของบัญชี {provider} หรือเลือกโมเดลอื่น",
   "error.provider.acpMcpNotLoaded":
     "{provider} ไม่ได้โหลดเครื่องมือของ OpenBot เอเจนต์นี้จึงใช้เครื่องมือเหล่านั้นหรือติดต่อเพื่อนร่วมทีมไม่ได้ นโยบายทีมของ {provider} อาจบล็อกเซิร์ฟเวอร์ MCP ภายในเครื่อง ขอให้ผู้ดูแลทีมอนุญาต แล้วลองอีกครั้ง",
   "error.provider.acpToolsNotLoaded":
@@ -29,6 +31,10 @@ export const messages = {
     "{provider} ไม่ได้โหลดเครื่องมือของ OpenBot ในแชตนี้ เอเจนต์จึงติดต่อเพื่อนร่วมทีม ใช้เบราว์เซอร์ หรือแนบไฟล์ในแชตนี้ไม่ได้ เริ่มแชตใหม่เพื่อโหลดอีกครั้ง",
   "error.provider.acpRefusesOpenBotTools":
     "{provider} ไม่รับเครื่องมือของ OpenBot เอเจนต์นี้จึงทำงานโดยไม่มีเครื่องมือเหล่านั้น และติดต่อเพื่อนร่วมทีม ใช้เบราว์เซอร์ แนบไฟล์ หรือใช้เซิร์ฟเวอร์ MCP ของคุณไม่ได้",
+  "error.provider.acpToolsUnreached":
+    "{provider} ไม่ได้เชื่อมต่อกับเครื่องมือของ OpenBot เอเจนต์นี้จึงติดต่อเพื่อนร่วมทีม ใช้เบราว์เซอร์ หรือแนบไฟล์ไม่ได้ ตรวจสอบว่าเอเจนต์ใช้เซิร์ฟเวอร์ MCP ผ่าน HTTP ได้ แล้วเริ่มแชตใหม่",
+  "error.provider.acpToolsUnreachedWsl":
+    "{provider} ทำงานใน WSL และเข้าถึงเครื่องมือของ OpenBot ไม่ได้ เอเจนต์นี้จึงติดต่อเพื่อนร่วมทีม ใช้เบราว์เซอร์ หรือแนบไฟล์ไม่ได้ เปิด WSL Settings ตั้ง Networking mode เป็น Mirrored รีสตาร์ตคอมพิวเตอร์ แล้วเริ่มแชตใหม่",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} ไม่สามารถเริ่มเซิร์ฟเวอร์ MCP {name} ได้ การตอบกลับจึงหยุด เซิร์ฟเวอร์นี้อยู่ในการตั้งค่า {provider} ของคุณเอง ไม่ได้อยู่ใน OpenBot นำเซิร์ฟเวอร์ออกหรือซ่อมแซมที่นั่น แล้วเริ่มแชทใหม่",
   "error.provider.endpointsReadOnly":
@@ -104,6 +110,8 @@ export const messages = {
   "error.provider.runtimeFilesInUse": "ติดตั้งรันไทม์ไม่ได้เพราะโปรแกรมอื่นเปิดไฟล์ของรันไทม์อยู่ ปิดโปรแกรมนั้นแล้วลองอีกครั้ง",
   "error.provider.runtimeInstallFailed":
     "ดาวน์โหลดเสร็จแล้ว แต่ OpenBot ติดตั้งไฟล์ไม่ได้ ซอฟต์แวร์ป้องกันไวรัสหรือโปรแกรมอื่นอาจบล็อกไฟล์ ลองอีกครั้ง",
+  "error.provider.runtimeStartTimedOut":
+    "ดาวน์โหลดเสร็จแล้ว แต่โปรแกรมไม่เริ่มทำงานภายในเวลาที่กำหนด คอมพิวเตอร์อาจทำงานหนักอยู่ ลองอีกครั้ง หากเกิดขึ้นอีก ให้รีสตาร์ทคอมพิวเตอร์ที่ใช้รัน OpenBot",
   "error.provider.runtimeFilesNotInstalled":
     "ดาวน์โหลดเสร็จแล้ว แต่ OpenBot ติดตั้งไฟล์บนคอมพิวเตอร์เครื่องนี้ไม่ได้ ลองอีกครั้ง หากยังเกิดข้อผิดพลาด ให้รายงานปัญหาไปยัง OpenBot",
   "error.provider.runtimeSetupFailed": "OpenBot ตั้งค่าไม่เสร็จ ลองอีกครั้ง",
@@ -231,6 +239,8 @@ export const messages = {
   "error.provider.cliActivateFailed": "OpenBot ไม่สามารถเปิดใช้งาน CLI ที่จัดการโดย OpenBot ได้",
   "error.provider.noMainlandChinaSignIn": "{provider} ไม่มีการลงชื่อเข้าใช้สำหรับจีนแผ่นดินใหญ่",
   "error.provider.cliNewVersionNotStarted": "เวอร์ชันใหม่เริ่มทำงานไม่ได้",
+  "error.provider.cliVersionNotStarted":
+    "เวอร์ชัน {version} เริ่มทำงานบนคอมพิวเตอร์เครื่องนี้ไม่ได้ OpenBot จะใช้เวอร์ชันที่ทำงานได้ต่อไป",
   "error.provider.cliBusyReconnect": "{provider} CLI กำลังทำงานในรอบหนึ่งอยู่ รอให้เสร็จ แล้วเชื่อมต่ออีกครั้ง",
   "error.provider.signOutBusyAgents":
     "เอเจนต์เหล่านี้ยังใช้ {provider} อยู่: {agents} หยุดงานของเอเจนต์ หรือรอให้งานเสร็จ แล้วยกเลิกการเชื่อมต่อ เอเจนต์ยกเลิกการเชื่อมต่อผู้ให้บริการที่ตัวเองใช้อยู่ไม่ได้",
@@ -245,6 +255,8 @@ export const messages = {
     "ผู้ให้บริการโมเดล “{provider}” ปฏิเสธคำขอ OpenCode มีคีย์สำหรับผู้ให้บริการนี้แล้ว สาเหตุจึงอาจเป็นเครือข่ายของคุณ: ผู้ให้บริการบางรายบล็อก VPN พร็อกซี หรือบางประเทศ ปิด VPN หรือใช้เครือข่ายอื่น แล้วลองอีกครั้ง หากข้อผิดพลาดยังเกิดอยู่ คีย์อาจไม่ถูกต้อง: รัน `opencode auth login` ในเทอร์มินัลแล้วป้อนคีย์อีกครั้ง",
   "error.provider.opencodeProviderKeyRefused":
     "ผู้ให้บริการโมเดล “{provider}” ปฏิเสธ API key ที่ OpenCode มีสำหรับผู้ให้บริการนี้ รัน `opencode auth login` ในเทอร์มินัลแล้วป้อนคีย์ที่ถูกต้องสำหรับผู้ให้บริการนี้ แล้วลองอีกครั้ง",
+  "error.provider.opencodeProviderRefusedReason":
+    "ผู้ให้บริการโมเดล “{provider}” ปฏิเสธคำขอ ตรวจสอบแพ็กเกจ ยอดเงิน และ API key กับผู้ให้บริการนี้ หรือเลือกโมเดลอื่น เหตุผล:\n{detail}",
   "error.provider.opencodeFreeModelRefused":
     "OpenCode ปฏิเสธโมเดลฟรีนี้ โมเดลฟรีบางตัวใช้ไม่ได้ในทุกประเทศ เลือกโมเดลอื่นที่มีป้าย Free หรือวางคีย์ OpenCode Go ในการตั้งค่า OpenCode แล้วเลือกโมเดล OpenCode Go",
   "error.provider.customEndpointKeyRefused":
@@ -257,6 +269,8 @@ export const messages = {
     "เอนด์พอยต์ “{provider}” ต้องใช้ API key เพิ่มคีย์ใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ แล้วลองอีกครั้ง",
   "error.provider.customEndpointEffortRefused":
     "เอนด์พอยต์ “{provider}” ปฏิเสธระดับการใช้เหตุผลของโมเดลนี้ ใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ ให้แก้ไข “{provider}” ในส่วน “ระดับ” ให้เก็บเฉพาะระดับที่โมเดลนี้รองรับ หรือเลือก “ไม่ใช้เหตุผล” จากนั้นลองอีกครั้ง",
+  "error.provider.customEndpointThinkingLimit":
+    "โมเดลนี้ต้องใช้ขีดจำกัดเอาต์พุตมากกว่า {tokens} โทเค็นสำหรับการคิด ใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ ให้แก้ไข “{provider}” แล้วตั้ง “หน้าต่างบริบท” และ “เอาต์พุตสูงสุด” ที่มากขึ้นให้โมเดลนี้ หรือเลือกระดับที่ต่ำลงหรือโมเดลอื่น",
   "error.provider.customEndpointEffortNeeded":
     "โมเดลนี้ต้องใช้ระดับการใช้เหตุผลระดับใดระดับหนึ่งต่อไปนี้: {levels} ใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ ให้แก้ไข “{provider}” ในส่วน “ระดับความพยายาม” ให้เลือกเฉพาะระดับเหล่านี้ จากนั้นลองอีกครั้ง",
   "error.provider.customEndpointNotFound":
@@ -310,6 +324,8 @@ export const messages = {
     "แพ็กเกจของผู้ให้บริการโมเดลรับได้เพียง {limit} โทเค็นต่อนาที ข้อความนี้ต้องใช้ {requested} โทเค็น เพราะมีคำสั่งและเครื่องมือของเอเจนต์รวมอยู่ด้วย การรอหรือส่งข้อความที่สั้นลงไม่ช่วยแก้ปัญหานี้ เลือกโมเดลอื่น หรือเลือกแพ็กเกจที่ใหญ่ขึ้นในบัญชีผู้ให้บริการ",
   "error.provider.opencodeFreeLimit":
     "โมเดล OpenCode ฟรีถึงขีดจำกัดการใช้งานแล้ว โมเดลฟรีทั้งหมดใช้ขีดจำกัดนี้ร่วมกัน หากต้องการทำต่อ ให้วางคีย์ OpenCode Go ในการตั้งค่า OpenCode หรือเลือกโมเดลจากผู้ให้บริการอื่น",
+  "error.provider.opencodeFreeLimitWithGo":
+    "โมเดล OpenCode ฟรีถึงขีดจำกัดการใช้งานแล้ว โมเดลฟรีทั้งหมดใช้ขีดจำกัดนี้ร่วมกัน เวิร์กสเปซของคุณมี OpenCode Go หากต้องการทำต่อ ให้เลือกโมเดล OpenCode Go หรือโมเดลจากผู้ให้บริการอื่น",
   "error.provider.opencodeFreeLimitResetMinutes": {
     other:
       "โมเดล OpenCode ฟรีถึงขีดจำกัดการใช้งานแล้ว โมเดลฟรีทั้งหมดใช้ขีดจำกัดนี้ร่วมกัน และขีดจำกัดนี้ไม่ได้ผูกกับบัญชีใด ขีดจำกัดจะรีเซ็ตในอีกประมาณ {count} นาที หากต้องการทำต่อตอนนี้ ให้วางคีย์ OpenCode Go ในการตั้งค่า OpenCode หรือเลือกโมเดลจากผู้ให้บริการอื่น",
@@ -326,6 +342,8 @@ export const messages = {
   "error.provider.opencodeIncompleteReply": "คำตอบของโมเดลถูกตัดหรือไม่ถูกต้อง ส่งข้อความอีกครั้ง หรือเลือกโมเดลอื่น\n{detail}",
   "error.provider.opencodeOutputLimit":
     "คำตอบของโมเดลยาวเกินขีดจำกัดเอาต์พุตสามครั้ง รอบนี้จึงหยุด เลือกระดับที่ต่ำลงหรือโมเดลอื่น แล้วส่งข้อความอีกครั้ง",
+  "error.provider.opencodeThinkingLimit":
+    "โมเดลนี้ต้องใช้ขีดจำกัดเอาต์พุตมากกว่า {tokens} โทเค็นสำหรับการคิด เลือกระดับที่ต่ำลงหรือโมเดลอื่น หรือตั้งขีดจำกัดเอาต์พุตที่มากขึ้นให้โมเดลนี้ในการกำหนดค่า OpenCode ของคุณ แล้วลองอีกครั้ง",
   "error.provider.opencodeOutputLimitEndpoint":
     "คำตอบของโมเดลยาวเกินขีดจำกัดเอาต์พุตสามครั้ง รอบนี้จึงหยุด ในการตั้งค่า ให้เปิด “ผู้ให้บริการแบบกำหนดเอง” คลิก “แก้ไข” ที่เอนด์พอยต์นี้ แล้วตั้ง “เอาต์พุตสูงสุด” ที่มากขึ้นให้โมเดลนี้ หรือเลือกระดับที่ต่ำลงหรือโมเดลอื่น",
   "error.provider.opencodeOutputLimitEndpointNoLowerEffort":
@@ -370,6 +388,8 @@ export const messages = {
     "การตั้งค่าความปลอดภัยของ Windows เช่น Smart App Control หยุดไม่ให้ผู้ให้บริการนี้เริ่มทำงาน ใช้ผู้ให้บริการอื่น",
   "error.provider.windowsBlockedStart":
     "Windows หรือโปรแกรมความปลอดภัยในคอมพิวเตอร์ที่เรียกใช้ OpenBot อาจหยุดไม่ให้ {provider} เริ่มทำงาน เช่น Smart App Control หรือโปรแกรมป้องกันไวรัส ลองอีกครั้ง หากล้มเหลวอีก ให้ใช้ผู้ให้บริการอื่น",
+  "error.provider.processLimitStart":
+    "{provider} เริ่มทำงานไม่ได้ เพราะคอมพิวเตอร์หรือเซิร์ฟเวอร์ที่เรียกใช้ OpenBot เริ่มโปรเซสเพิ่มไม่ได้ในตอนนี้ รอให้เอเจนต์อื่นทำงานเสร็จ แล้วลองอีกครั้ง หากยังเกิดขึ้นอีก ให้รีสตาร์ท OpenBot หรือเพิ่มขีดจำกัดโปรเซสของคอมพิวเตอร์หรือเซิร์ฟเวอร์นั้น",
   "error.provider.windowsBlockedUpdate":
     "Windows หรือโปรแกรมความปลอดภัยในคอมพิวเตอร์นี้ เช่น Smart App Control หรือโปรแกรมป้องกันไวรัส บล็อกไฟล์ของ {provider} เวอร์ชันใหม่ OpenBot ยังคงใช้เวอร์ชันปัจจุบัน",
   "error.provider.opencodeDatabaseNewer":
@@ -438,6 +458,8 @@ export const messages = {
     "Gemini ปฏิเสธคำขอนี้โดยไม่บอกสาเหตุ OpenBot เริ่มเซสชัน Gemini ใหม่พร้อมประวัติแชท ลองอีกครั้ง หากข้อผิดพลาดยังเกิดอยู่ ให้เลือกโมเดลอื่น",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini อ่านประวัติที่บันทึกไว้ของแชทนี้ไม่ได้ OpenBot เริ่มเซสชัน Gemini ใหม่พร้อมประวัติแชท ส่งข้อความอีกครั้ง",
+  "error.provider.antigravityStoppedInNewSession":
+    "Gemini หยุดก่อนตอบ แม้ในเซสชัน Gemini ใหม่ โปรแกรมที่ Gemini เปิดบนคอมพิวเตอร์ที่รันเอเจนต์นี้อาจเป็นสาเหตุ เลือกโมเดลหรือผู้ให้บริการอื่น แล้วส่งข้อความอีกครั้ง",
   "error.provider.acpTurnStuck":
     "{provider} ไม่ได้จบรอบก่อนหน้า จึงไม่ยอมรับข้อความนี้ OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชท ส่งข้อความอีกครั้ง",
   "error.provider.antigravityLicenseRefused":
@@ -446,7 +468,6 @@ export const messages = {
     "Google ไม่อนุญาตให้ Gemini ทำงานจากตำแหน่งเครือข่ายของคอมพิวเตอร์ที่รันเอเจนต์นี้ ใช้ Gemini บนคอมพิวเตอร์เครื่องอื่น หรือเลือกผู้ให้บริการอื่นให้เอเจนต์นี้\n{detail}",
   "error.provider.antigravityTurnStopped": "Gemini หยุดเพราะเกิดข้อผิดพลาด ส่งข้อความอีกครั้ง หากหยุดอีก ให้เลือกโมเดลหรือผู้ให้บริการอื่น",
   "error.provider.antigravityConnectionLost": "Gemini ขาดการเชื่อมต่อกับเอเจนต์และหยุดทำงาน ส่งข้อความเพื่อดำเนินการต่อ",
-  "error.provider.grokServiceFailure": "บริการ Grok ไม่ว่างหรือเกิดข้อผิดพลาด ลองอีกครั้งในอีกสักครู่ หรือเลือกโมเดลอื่น",
   "error.provider.grokConnectionFailed": "Grok เชื่อมต่อบริการไม่ได้ ตรวจสอบการเชื่อมต่ออินเทอร์เน็ต แล้วส่งข้อความอีกครั้ง",
   "error.provider.grokRefused": "โมเดล Grok ปฏิเสธคำขอนี้ เปลี่ยนคำขอ หรือเลือกโมเดลอื่นให้เอเจนต์นี้ แล้วลองอีกครั้ง\n{detail}",
   "error.provider.antigravityRemoteWindowsSignIn":
@@ -563,6 +584,14 @@ export const messages = {
     "Codex ทำแชทนี้ต่อไม่ได้ เพราะขั้นตอนหนึ่งในประวัติที่บันทึกไว้ไม่สมบูรณ์ ข้อความถัดไปของคุณจะไปที่เซสชัน Codex ใหม่พร้อมประวัติแชท ลองอีกครั้ง",
   "error.provider.codexRequestRefused":
     "{provider} ปฏิเสธคำขอสำหรับแชทนี้โดยไม่บอกสาเหตุ อาจเกิดขึ้นในแชทยาวที่มีรูปภาพจำนวนมาก OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชท ลองอีกครั้ง",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider} บล็อกข้อความนี้ตามกฎความปลอดภัย: {reason} ส่งคำขออีกครั้งด้วยถ้อยคำอื่น หาก {provider} บล็อกข้อความถัดไปของคุณด้วย ให้เริ่มแชทใหม่",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider} บล็อกข้อความนี้ตามกฎความปลอดภัย: {reason} ส่งคำขออีกครั้งด้วยถ้อยคำอื่น หาก {provider} บล็อกข้อความถัดไปของคุณด้วย ให้ใช้แชทหลักหรือเธรดย่อยใหม่",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider} บล็อกข้อความนี้ตามกฎความปลอดภัย: {reason} ส่งคำขออีกครั้งด้วยถ้อยคำอื่น หาก {provider} บล็อกข้อความถัดไปของคุณด้วย ให้เริ่มบทสนทนาใหม่ในการตั้งค่าช่อง",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider} บล็อกข้อความนี้ตามกฎความปลอดภัย: {reason} ส่งคำขออีกครั้งด้วยถ้อยคำอื่น หาก {provider} บล็อกข้อความถัดไปของคุณด้วย ให้เลือกผู้ให้บริการอื่นสำหรับเอเจนต์",
   "error.provider.codexSafetyBlocked":
     "{provider} บล็อกข้อความนี้ตามกฎความปลอดภัย: {reason} ตอนนี้เอเจนต์ไม่เห็นข้อความนี้ จึงไม่บล็อกข้อความถัดไปของคุณ ส่งคำขออีกครั้งด้วยถ้อยคำอื่น",
   "error.provider.codexSafetyBlockedKept":
@@ -654,6 +683,8 @@ export const messages = {
   "error.provider.geminiKeyRefused": "Gemini ปฏิเสธ API key ที่บันทึกไว้ แทนที่หรือนำคีย์ออกในการตั้งค่า แล้วเชื่อมต่ออีกครั้ง",
   "error.provider.geminiKeyRateLimited":
     "Gemini ปฏิเสธคำขอเพราะ Gemini API key ที่บันทึกไว้ถึงขีดจำกัดอัตราหรือโควตาแล้ว ระบบใช้คีย์นี้แทนแพ็กเกจ Google ของคุณ รอสักครู่หรือเลือกโมเดลอื่น แล้วลองอีกครั้ง หากต้องการใช้แพ็กเกจ Google ให้นำคีย์ออกในการตั้งค่า\n{detail}",
+  "error.provider.geminiKeyCreditsDepleted":
+    "Gemini API key ที่บันทึกไว้ไม่มีเครดิตเหลือ ระบบใช้คีย์นี้แทนแพ็กเกจ Google ของคุณ เติมเครดิตให้คีย์ใน AI Studio หรือลบคีย์ในการตั้งค่าเพื่อใช้แพ็กเกจ Google ของคุณ\n{detail}",
   "error.provider.geminiKeyQuotaZero":
     "Gemini API key ที่บันทึกไว้ไม่มีโควตาสำหรับโมเดลนี้ ระบบใช้คีย์นี้แทนแพ็กเกจ Google ของคุณ เลือกโมเดลอื่น หรือนำคีย์ออกในการตั้งค่าเพื่อใช้แพ็กเกจ Google\n{detail}",
   "error.provider.geminiAccountSettingsUnreadable":
@@ -677,6 +708,7 @@ export const messages = {
   "error.provider.keyProviderNoBalance": "บัญชี {provider} ของ API key ที่บันทึกไว้ไม่มียอดเงินคงเหลือ เพิ่มเครดิตในบัญชี แล้วลองอีกครั้ง",
   "error.provider.keyProviderLowCredit":
     "บัญชี {provider} ของ API key ที่บันทึกไว้มีเครดิตไม่พอสำหรับคำตอบจากโมเดลนี้ เพิ่มเครดิตในบัญชี หรือเลือกโมเดลอื่น แล้วลองอีกครั้ง",
+  "error.provider.modelServiceFailure": "บริการ {provider} ไม่ว่างหรือเกิดข้อผิดพลาด ลองอีกครั้งในอีกสักครู่ หรือเลือกโมเดลอื่น",
   "error.provider.modelServiceRefused": "บริการโมเดลปฏิเสธคำขอ เลือกโมเดลอื่น หรือตรวจสอบสิทธิ์การเข้าถึงโมเดลนี้ที่บริการ",
   "error.provider.modelServiceRefusedReason":
     "บริการโมเดลปฏิเสธคำขอ: {reason} เลือกโมเดลอื่น หรือตรวจสอบสิทธิ์การเข้าถึงโมเดลนี้ที่บริการ",
@@ -810,7 +842,6 @@ export const messages = {
   "error.provider.museUnexpectedProvider": "Muse Code ส่งผู้ให้บริการโมเดลที่ไม่คาดคิดกลับมา",
   "error.provider.museNoActiveTurn": "Muse Code ไม่มีรอบที่ทำงานอยู่ให้ปรับทิศทาง",
   "error.provider.museInvalidProtocol": "Muse Code ส่งการตอบกลับโปรโตคอลที่ไม่ถูกต้องกลับมา",
-  "error.provider.museNotStarted": "Muse Code เริ่มทำงานไม่ได้",
   "error.provider.museNativeWindows": "Muse Code ต้องใช้ไฟล์ปฏิบัติการแบบเนทีฟบน Windows",
   "error.provider.museStartTimeout": "การเริ่มต้น Muse Code หมดเวลา",
   "error.provider.museStartStopped": "Muse Code หยุดระหว่างการเริ่มต้น",

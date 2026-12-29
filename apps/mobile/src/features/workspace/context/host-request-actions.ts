@@ -5,14 +5,17 @@ import {
   type ArchivedAgentTasksCursor,
   type ArchivedAgentTasksPage,
   type AvatarColor,
+  agentBackupModelFields,
   agentSpeed,
   assertStorageUsageScope,
   CHANNEL_CHATS_CAPABILITY,
   canAdministerServer,
   type DashboardPageView,
   decodeAgentAdminSettings,
+  decodeAgentAutoContinueSettings,
   decodeAgentBackupModelSettings,
   decodeAgentBuiltinMemorySettings,
+  decodeAgentCompactionSizeSettings,
   decodeAgentDefaultsOverview,
   decodeAgentEmailSendSettings,
   decodeAgentFastModels,
@@ -68,6 +71,10 @@ import { AGENT_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-
 import { AGENT_ADMIN_CAPABILITY, AGENT_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/agent-admin-v1";
 import { AGENT_ARCHIVED_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-archived-threads-v1";
 import {
+  AGENT_AUTO_CONTINUE_CAPABILITY,
+  AGENT_AUTO_CONTINUE_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-auto-continue-v1";
+import {
   AGENT_BACKUP_MODELS_CAPABILITY,
   AGENT_BACKUP_MODELS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-backup-models-v1";
@@ -81,6 +88,10 @@ import {
   type AgentColorsSnapshot,
   decodeAgentColorsSnapshot,
 } from "@openbot/contracts/team-protocol/agent-colors-v1";
+import {
+  AGENT_COMPACTION_SIZE_CAPABILITY,
+  AGENT_COMPACTION_SIZE_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-compaction-size-v1";
 import { AGENT_DEFAULTS_CAPABILITY, AGENT_DEFAULTS_ROUTES } from "@openbot/contracts/team-protocol/agent-defaults-v1";
 import { AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-delete-provider-history-v1";
 import {
@@ -243,6 +254,7 @@ import {
   LIVE_VOICE_CAPABILITY,
   LIVE_VOICE_LANGUAGES_CAPABILITY,
   LIVE_VOICE_MODEL_CAPABILITY,
+  LIVE_VOICE_UNSENT_WORDS_CAPABILITY,
 } from "@openbot/contracts/team-protocol/live-voice-v1";
 import {
   MACHINE_RESOURCES_CAPABILITY,
@@ -258,6 +270,10 @@ import {
 import { MEDIA_APPROVAL_CREDITS_CAPABILITY } from "@openbot/contracts/team-protocol/media-approval-credits-v1";
 import { MEMBER_ACCOUNT_USAGE_CAPABILITY } from "@openbot/contracts/team-protocol/member-account-usage-v1";
 import { MEMORY_REVIEW_CAPABILITY } from "@openbot/contracts/team-protocol/memory-review-v1";
+import {
+  MESSAGE_ATTACHMENTS_CAPABILITY,
+  messageAttachmentLimit,
+} from "@openbot/contracts/team-protocol/message-attachments-v1";
 import { MESSAGE_DELETE_CAPABILITY, MESSAGE_DELETE_ROUTES } from "@openbot/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "@openbot/contracts/team-protocol/message-pins-v1";
 import { MESSAGING_STATUS_CAPABILITY } from "@openbot/contracts/team-protocol/messaging-status-v1";
@@ -310,6 +326,10 @@ import {
   ROUTINE_END_TIMES_ROUTES,
   type RoutineEndTimeEntry,
 } from "@openbot/contracts/team-protocol/routine-end-times-v1";
+import {
+  decodeRoutineFailureHolds,
+  ROUTINE_FAILURE_HOLDS_ROUTES,
+} from "@openbot/contracts/team-protocol/routine-failure-holds-v1";
 import { ROUTINE_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-models-v1";
 import { ROUTINE_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/routine-recovery-v1";
 import { ROUTINE_RESULTS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-results-v1";
@@ -349,11 +369,15 @@ import { VAULT_V5_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v5";
 import { VOICE_AGENT_PREPARE_CAPABILITY } from "@openbot/contracts/team-protocol/voice-agent-prepare-v1";
 import { WHATSAPP_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-connector-v1";
 import { WHATSAPP_EVERY_MESSAGE_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-every-message-v1";
-import { WHATSAPP_FAILURE_NOTICES_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
+import {
+  WHATSAPP_FAILURE_NOTICES_CAPABILITY,
+  WHATSAPP_NOTICE_LANGUAGE_CAPABILITY,
+} from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-read-only-v1";
 import { WHATSAPP_STATUS_REACTIONS_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-status-reactions-v1";
 import { WHATSAPP_UNLINK_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-unlink-v1";
 import { WHATSAPP_WORKING_MESSAGE_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-working-message-v1";
+import { WORK_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/work-recovery-v1";
 import { WORKFLOWS_CHATS_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-chats-v1";
 import { WORKFLOWS_GITHUB_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-github-v1";
 import { WORKFLOWS_MEDIA_SIZE_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-media-size-v1";
@@ -368,7 +392,7 @@ import {
 } from "@openbot/contracts/team-protocol/workspace-path-find-v1";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { sourceText } from "@openbot/i18n/source";
-import { readHostAnalytics } from "@openbot/team-client";
+import { readHostAnalytics, runTeamRequest } from "@openbot/team-client";
 import {
   requestAssistance,
   requestFollowUpControls,
@@ -615,6 +639,7 @@ import {
   stageAgentImportInParts,
   stageInstanceTransfer,
   stageInstanceTransferInParts,
+  stageInstanceTransferWithoutMessages,
   startAgentTask,
   startLiveVoice,
   stopLiveVoice,
@@ -627,7 +652,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { Effect } from "effect";
 import * as Crypto from "expo-crypto";
 import { createEmailHost } from "@/features/email/api/email-host";
-import { createProviderAdmin } from "@/features/servers/model/provider-admin";
+import { createProviderAdmin, decodeAgentStatus } from "@/features/servers/model/provider-admin";
 import { savedAgentAvatar, saveUploadedAvatar } from "@/features/workspace/model/agent-avatar-cache";
 import { isConnectionStop } from "@/features/workspace/model/connection-waits";
 import { decodeConversationSearchPage } from "@/features/workspace/model/conversation";
@@ -641,7 +666,6 @@ import {
   type ServerCapabilities,
 } from "@/features/workspace/model/server-capabilities";
 import { loadNewestAgentTasks } from "@/features/workspace/model/task-cache";
-import { runTeamRequest } from "@/features/workspace/model/team-request";
 import { decodeAgentSummaries, ignoreResponse } from "@/features/workspace/model/workspace-records";
 import type {
   MobileWorkspaceActions,
@@ -675,314 +699,12 @@ export type HostRequestChecks = Pick<
   Exclude<MobileWorkspaceCapabilityCheck, "browserViewSupport">
 >;
 
-type HostRequestActions = Pick<
-  MobileWorkspaceActions,
-  | "saveAgentMemory"
-  | "deleteAgentMemory"
-  | "createAgentRoutine"
-  | "updateAgentRoutine"
-  | "deleteAgentRoutine"
-  | "testAgentRoutine"
-  | "loadAgentModels"
-  | "loadAgentMemories"
-  | "loadArchivedAgentMemories"
-  | "archiveAgentMemory"
-  | "restoreAgentMemory"
-  | "loadAgentMemorySelection"
-  | "setAgentMemoryInclusion"
-  | "loadAgentRoutines"
-  | "loadOnceAgentRoutines"
-  | "loadRoutineCalendar"
-  | "loadCompactRoutineCalendar"
-  | "listEventRoutines"
-  | "saveEventRoutine"
-  | "loadRoutineResultOptions"
-  | "loadRoutineResultDestination"
-  | "loadRoutineCheckScripts"
-  | "removeRoutineCheckScript"
-  | "loadRoutineEndTimes"
-  | "loadRoutineModels"
-  | "setRoutineEndTime"
-  | "setRoutineModel"
-  | "setRoutineResultDestination"
-  | "deleteEventRoutine"
-  | "testEventRoutine"
-  | "rotateEventRoutineSecret"
-  | "giveEventRoutineSecretToAgent"
-  | "listEventActivity"
-  | "loadHostAnalytics"
-  | "searchMessages"
-  | "searchFiles"
-  | "loadAgentTasks"
-  | "followUpServer"
-  | "followUpStatus"
-  | "proactiveAssistance"
-  | "followUpControls"
-  | "followUps"
-  | "loadArchivedRoutineTask"
-  | "loadAttentionQueue"
-  | "loadAgentTaskConversation"
-  | "loadOlderAgentTaskMessages"
-  | "startAgentTask"
-  | "setThreadModel"
-  | "runQueuedMessageAsTask"
-  | "sendAgentTaskMessage"
-  | "stopRoutineRun"
-  | "controlAgentTask"
-  | "archiveAgentThreads"
-  | "renameAgentThread"
-  | "deleteAgentThread"
-  | "branchAgentThread"
-  | "loadAgentThreadReads"
-  | "loadAgentThreadUnread"
-  | "markAgentThreadRead"
-  | "loadMessagePins"
-  | "setMessagePinned"
-  | "askSideQuestion"
-  | "respondToTaskPrompt"
-  | "loadAgentSkills"
-  | "loadSkillLibrary"
-  | "installAgentSkill"
-  | "setAgentSkillEnabled"
-  | "uninstallAgentSkill"
-  | "loadAgentStorage"
-  | "loadServerStorage"
-  | "loadLibraryFolders"
-  | "changeLibraryFolders"
-  | "loadDashboard"
-  | "changeDashboard"
-  | "refreshDashboardCard"
-  | "loadDashboardPages"
-  | "loadDashboardPage"
-  | "changeDashboardPages"
-  | "loadCustomWidgets"
-  | "changeCustomWidget"
-  | "loadCustomWidgetPicture"
-  | "loadServerDisk"
-  | "loadMachineMetrics"
-  | "clearServerStorage"
-  | "loadAgentAdminSettings"
-  | "updateAgentAdminSettings"
-  | "loadAgentHostSettings"
-  | "updateAgentHostSettings"
-  | "loadAgentBackupModels"
-  | "updateAgentBackupModels"
-  | "loadAgentTaskLimit"
-  | "updateAgentTaskLimit"
-  | "loadAgentNewChat"
-  | "updateAgentNewChat"
-  | "loadAgentPlanCard"
-  | "updateAgentPlanCard"
-  | "loadAgentEmailSend"
-  | "updateAgentEmailSend"
-  | "loadAgentBuiltinMemory"
-  | "updateAgentBuiltinMemory"
-  | "loadAgentMemorySource"
-  | "updateAgentMemorySource"
-  | "loadAgentDefaults"
-  | "updateAgentDefaults"
-  | "setAgentDefaultChoice"
-  | "loadBackgroundProcesses"
-  | "stopBackgroundProcess"
-  | "loadAgentSpeed"
-  | "updateAgentSpeed"
-  | "loadAgentInstructions"
-  | "saveAgentInstructions"
-  | "loadProviderAccounts"
-  | "loadPlanLimits"
-  | "setAgentProviderAccount"
-  | "startNewChat"
-  | "loadAgentVoices"
-  | "setAgentLiveVoice"
-  | "startLiveVoice"
-  | "prepareVoiceAgent"
-  | "stopLiveVoice"
-  | "compactContext"
-  | "deleteAgentHistory"
-  | "loadAgentSessionSettings"
-  | "loadAgentFolders"
-  | "addAgentFolder"
-  | "removeAgentFolder"
-  | "excludeAgentFolder"
-  | "includeAgentFolder"
-  | "browseAgentFolders"
-  | "loadChannelFolders"
-  | "addChannelFolder"
-  | "removeChannelFolder"
-  | "browseChannelFolders"
-  | "restartServerItself"
-  | "loadServerTimezone"
-  | "setServerTimezone"
-  | "loadServerTurnLimits"
-  | "setServerTurnLimits"
-  | "loadServerAgentLimit"
-  | "setServerAgentLimit"
-  | "loadServerVoiceModel"
-  | "meetModelSettings"
-  | "changeServerVoiceModel"
-  | "setServerVoiceLanguage"
-  | "loadServerSignalHome"
-  | "setServerSignalHome"
-  | "loadAgentMemoryLimit"
-  | "setAgentMemoryLimit"
-  | "loadAgentSkillLimit"
-  | "setAgentSkillLimit"
-  | "loadNewAgentSkills"
-  | "setNewAgentSkill"
-  | "loadMediaApprovalCredits"
-  | "setMediaApprovalCredits"
-  | "loadGoogleAppsUsage"
-  | "setGoogleAppsLimit"
-  | "loadCreditAsksMuted"
-  | "setCreditAsksMuted"
-  | "loadMemoryReview"
-  | "setMemoryReview"
-  | "loadSkillLearning"
-  | "setSkillLearning"
-  | "saveSkillSuggestion"
-  | "loadBrowsingMemory"
-  | "setBrowsingMemory"
-  | "loadRemoteChatContent"
-  | "setRemoteChatContent"
-  | "loadServerPersonality"
-  | "setServerPersonality"
-  | "loadServerSharedInstructions"
-  | "setServerSharedInstructions"
-  | "loadServerRoles"
-  | "setServerRoles"
-  | "loadServerAuditLog"
-  | "loadAgentNotificationLevels"
-  | "setAgentNotificationLevel"
-  | "setOwnServerNotificationLevel"
-  | "loadNotificationRules"
-  | "setNotificationDefaults"
-  | "setNotificationException"
-  | "removeNotificationException"
-  | "githubConnector"
-  | "disconnectGitHubAccount"
-  | "loadGitHubRepositories"
-  | "loadOnePasswordConnector"
-  | "connectOnePassword"
-  | "disconnectOnePassword"
-  | "loadBitwardenConnector"
-  | "connectBitwarden"
-  | "disconnectBitwarden"
-  | "loadPasswordManagers"
-  | "connectPasswordManager"
-  | "cancelPasswordManager"
-  | "disconnectPasswordManager"
-  | "loadVault"
-  | "loadVaultCodes"
-  | "saveVaultItem"
-  | "deleteVaultItem"
-  | "importVaultCsv"
-  | "checkAgentExport"
-  | "stageAgentImport"
-  | "applyAgentImport"
-  | "discardAgentImport"
-  | "loadInstanceTransferSummary"
-  | "downloadInstanceTransfer"
-  | "stageInstanceTransfer"
-  | "stageInstanceTransferFile"
-  | "applyInstanceTransfer"
-  | "discardInstanceTransfer"
-  | "loadBrowserProfiles"
-  | "createBrowserProfile"
-  | "updateBrowserProfile"
-  | "clearBrowserData"
-  | "deleteBrowserProfile"
-  | "loadAgentBrowserProfile"
-  | "updateAgentBrowserProfile"
-  | "loadBrowserProxies"
-  | "saveBrowserProxy"
-  | "deleteBrowserProxy"
-  | "setBrowserProfileProxy"
-  | "loadMessagingConnections"
-  | "connectMessaging"
-  | "completeMessagingInstall"
-  | "reconnectMessaging"
-  | "disconnectMessaging"
-  | "setMessagingEnabled"
-  | "addMessagingOrchestrator"
-  | "loadWhatsAppConnector"
-  | "startWhatsAppLink"
-  | "loadWhatsAppLinkState"
-  | "cancelWhatsAppLink"
-  | "disconnectWhatsAppNumber"
-  | "reconnectWhatsAppNumber"
-  | "setWhatsAppEnabled"
-  | "addWhatsAppOrchestrator"
-  | "loadWhatsAppGroups"
-  | "addWhatsAppSender"
-  | "removeWhatsAppSender"
-  | "answerWhatsAppRequest"
-  | "setWhatsAppOwnNumber"
-  | "statusMessages"
-  | "setWhatsAppWorkingMessage"
-  | "setWhatsAppStatusReactions"
-  | "setWhatsAppFailureNotices"
-  | "setWhatsAppSenderReadOnly"
-  | "setWhatsAppGroupEveryMessage"
-  | "loadServerUpdate"
-  | "checkServerUpdate"
-  | "startServerUpdate"
-  | "cancelServerUpdate"
-  | "setServerUpdateSettings"
-  | "loadServerEarlyAccess"
-  | "setServerEarlyAccess"
-  | "loadServerRelease"
-  | "checkServerRelease"
-  | "loadHostedSites"
-  | "emailHost"
-  | "deleteHostedSite"
-  | "providerAdmin"
-  | "manageOpenBotMcp"
-  | "listMcpServers"
-  | "saveMcpServer"
-  | "removeMcpServer"
-  | "setMcpServerEnabled"
-  | "testMcpServer"
-  | "listMcpSignIns"
-  | "signOutMcpServer"
-  | "loadMcpSignInApp"
-  | "saveMcpSignInApp"
-  | "removeMcpSignInApp"
-  | "loadMcpAccess"
-  | "setMcpAccess"
-  | "setAgentSessionSetting"
-  | "resetAgentSessionSetting"
-  | "listSharedTables"
-  | "deleteSharedTable"
-  | "loadAgentTemplatePreview"
-  | "publishAgentTemplate"
-  | "unpublishAgentTemplate"
-  | "deleteStoredFile"
-  | "installAgentTemplate"
-  | "installMarketplaceAgent"
-  | "mcpSignInRelay"
-  | "loadAgentAvatar"
-  | "duplicateAgent"
-  | "loadQueue"
-  | "loadAgentUsageLimits"
-  | "editQueue"
-  | "changeQueue"
-  | "setMessageReaction"
-  | "deleteMessage"
-  | "downloadAttachment"
-  | "hasAttachmentCopies"
-  | "downloadAttachmentCopy"
-  | "prioritizeAttachmentDownload"
-  | "cancelAttachmentDownload"
-  | "downloadMessageFile"
-  | "findWorkspacePath"
->;
-
 interface SavedDownload {
   file: string;
   promise: Promise<RemoteFileUpload>;
   ended: Promise<void>;
   wanted: ((() => boolean) | undefined)[];
-  status: { cancelled: boolean };
+  status: { cancelled: boolean; tapped: boolean };
   cancel: (error: Error) => void;
 }
 
@@ -992,16 +714,16 @@ function startSavedDownload(
   savedKey: string,
   file: string,
   wanted: SavedDownload["wanted"],
-  run: (cancelled: () => boolean) => Promise<RemoteFileUpload>,
+  tapped: boolean,
+  run: (status: SavedDownload["status"]) => Promise<RemoteFileUpload>,
 ): Promise<RemoteFileUpload> {
   let cancel: SavedDownload["cancel"] = () => undefined;
   const stopped = new Promise<never>((_, reject) => {
     cancel = reject;
   });
   const previous = savedDownloads.get(savedKey)?.ended;
-  const status = { cancelled: false };
-  const cancelled = () => status.cancelled;
-  const started = previous ? previous.then(() => run(cancelled)) : run(cancelled);
+  const status = { cancelled: false, tapped };
+  const started = previous ? previous.then(() => run(status)) : run(status);
   const entry: SavedDownload = {
     file,
     promise: Promise.race([started, stopped]),
@@ -1093,6 +815,7 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
     canSearchFiles: (serverId) => has(serverId, CONVERSATION_FILE_SEARCH_CAPABILITY),
     canUseRoutineCards: (serverId) => has(serverId, ROUTINE_CARDS_CAPABILITY),
     canUseRoutineEndTimes: (serverId) => has(serverId, ROUTINE_END_TIMES_CAPABILITY),
+    canUseRoutineFailureHolds: (serverId) => has(serverId, WORK_RECOVERY_CAPABILITY),
     canUseRoutineModels: (serverId) => has(serverId, ROUTINE_MODELS_CAPABILITY),
     canUseThreadModels: (serverId) => has(serverId, THREAD_MODELS_CAPABILITY),
     canUseTasks: (serverId) => has(serverId, AGENT_TASKS_CAPABILITY),
@@ -1172,7 +895,9 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
     canDeleteMessages: (serverId) => has(serverId, MESSAGE_DELETE_CAPABILITY),
     canMarkUnreadFrom: (serverId) => has(serverId, CONVERSATION_UNREAD_FROM_CAPABILITY),
     canUseLiveVoice: (serverId) => has(serverId, LIVE_VOICE_CAPABILITY),
+    hostKeepsLiveVoiceWords: (serverId) => has(serverId, LIVE_VOICE_UNSENT_WORDS_CAPABILITY),
     canUseAgentVoices: (serverId) => has(serverId, AGENT_VOICES_CAPABILITY),
+    attachmentLimit: (serverId) => messageAttachmentLimit(has(serverId, MESSAGE_ATTACHMENTS_CAPABILITY)),
     attachmentSupport: (serverId) => {
       const advertised = capabilities.get(serverId) ?? [];
       return {
@@ -1195,7 +920,9 @@ export function createHostRequestActions({
   queryClient,
   queryScope,
   capabilities,
+  keptCapabilities,
   attachmentDownloads,
+  attachmentCopyDownloads,
   largeAttachmentDownloads,
   synced,
 }: {
@@ -1206,10 +933,12 @@ export function createHostRequestActions({
   queryClient: QueryClient;
   queryScope: QueryScope;
   capabilities: ServerCapabilities;
+  keptCapabilities: ServerCapabilities;
   attachmentDownloads: DownloadQueue;
+  attachmentCopyDownloads: DownloadQueue;
   largeAttachmentDownloads: DownloadQueue;
   synced: WorkspaceSyncCollections;
-}): { checks: HostRequestChecks; actions: HostRequestActions } {
+}) {
   const has = (serverId: string, capability: string) => hasCapability(capabilities, serverId, capability);
   function capabilityApi(
     serverId: string,
@@ -1300,6 +1029,8 @@ export function createHostRequestActions({
     capabilityApi(serverId, ROUTINE_CHECK_SCRIPTS_CAPABILITY, "error.team.routineCheckScriptsUnsupported");
   const endTimesApi = (serverId: string) =>
     capabilityApi(serverId, ROUTINE_END_TIMES_CAPABILITY, "error.team.routineEndTimesUnsupported");
+  const failureHoldsApi = (serverId: string) =>
+    capabilityApi(serverId, WORK_RECOVERY_CAPABILITY, "error.team.routineFailureHoldsUnsupported");
   const routineModelsApi = (serverId: string) =>
     capabilityApi(serverId, ROUTINE_MODELS_CAPABILITY, "error.team.routineModelsUnsupported");
   const threadModelsApi = (serverId: string) =>
@@ -1458,7 +1189,7 @@ export function createHostRequestActions({
       void queryClient.invalidateQueries({ queryKey: queryKeys.agentRecord(queryScope, serverId, agentId, part) });
   }
   const checks = createHostRequestChecks(capabilities);
-  const actions: HostRequestActions = {
+  const actions = {
     restartServerItself: async (serverId) => runTeamRequest(requestHostRestart(restartAdmin(serverId))),
     loadServerTimezone: async (serverId) => runTeamRequest(getHostTimezone(timezoneAdmin(serverId))),
     setServerTimezone: async (timezone, serverId) => runTeamRequest(setHostTimezone(timezoneAdmin(serverId), timezone)),
@@ -1629,7 +1360,7 @@ export function createHostRequestActions({
       if (file.size > INSTANCE_TRANSFER_REMOTE_BYTES)
         throw new Error(sourceText("error.import.transferRemoteTooLarge"));
       const upload = { name: file.name, mimeType: "application/zip", base64: await file.readAll() };
-      return runTeamRequest(stageInstanceTransfer(transferAdmin(serverId, onProgress), upload));
+      return runTeamRequest(stageInstanceTransferWithoutMessages(transferAdmin(serverId, onProgress), upload));
     },
     applyInstanceTransfer: async (input, serverId) =>
       runTeamRequest(applyInstanceTransfer(transferAdmin(serverId), input, phoneTimezone())),
@@ -1694,6 +1425,7 @@ export function createHostRequestActions({
           Effect.map((settings) => ({
             ...withWhatsAppSettings(...settings),
             keepsOrchestrator: has(serverId, WHATSAPP_UNLINK_CAPABILITY),
+            noticeLanguageForAll: has(serverId, WHATSAPP_NOTICE_LANGUAGE_CAPABILITY),
           })),
         ),
       );
@@ -1889,6 +1621,8 @@ export function createHostRequestActions({
     setRoutineModel: (input, serverId) => runTeamRequest(setRoutineModel(routineModelsApi(serverId), input)),
     loadRoutineEndTimes: async (agentId, serverId) =>
       endTimesApi(serverId)("POST", ROUTINE_END_TIMES_ROUTES.list, decodeRoutineEndTimes, { agentId }),
+    loadRoutineFailureHolds: async (agentId, serverId) =>
+      failureHoldsApi(serverId)("POST", ROUTINE_FAILURE_HOLDS_ROUTES.list, decodeRoutineFailureHolds, { agentId }),
     setRoutineEndTime: async (input, serverId) => {
       const saved = await endTimesApi(serverId)("POST", ROUTINE_END_TIMES_ROUTES.set, decodeRoutineEndTime, input);
       queryClient.setQueryData<RoutineEndTimeEntry[]>(
@@ -2008,6 +1742,8 @@ export function createHostRequestActions({
     testAgentRoutine: async (agentId, routineId, serverId) => {
       await request("POST", TEAM_API_ROUTES.agent.routineTest(agentId, routineId), ignoreResponse, undefined, serverId);
     },
+    loadAgentStatus: (serverId) =>
+      request("GET", TEAM_API_ROUTES.agents.status, decodeAgentStatus, undefined, serverId),
     loadAgentModels: async (serverId) => {
       const models = request(
         "GET",
@@ -2312,6 +2048,14 @@ export function createHostRequestActions({
         input,
       );
     },
+    loadLibraryFiles: async (serverId, force = false) => {
+      requireCapability(capabilities, serverId, STORAGE_CAPABILITY, "mobile.workspace.error.filesUnsupported");
+      const input = { scope: "host" as const, filesOnly: true, ...(force ? { force: true } : {}) };
+      return assertStorageUsageScope(
+        await request("POST", STORAGE_ROUTES.usage, decodeStorageUsage, input, serverId),
+        input,
+      );
+    },
     loadLibraryFolders: async (serverId) => {
       requireCapability(
         capabilities,
@@ -2427,18 +2171,7 @@ export function createHostRequestActions({
         : null,
     updateAgentBackupModels: async (input, serverId) => {
       requireCapability(capabilities, serverId, AGENT_BACKUP_MODELS_CAPABILITY, "mobile.agent.host.unsupported");
-      const backupModels = input.backupModels && {
-        automatic: input.backupModels.automatic,
-        order: input.backupModels.order.map(({ provider, model, providerAccountId, reasoningEffort }) => ({
-          provider,
-          model,
-          ...(providerAccountId === undefined ? {} : { providerAccountId }),
-          ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
-        })),
-        ...(input.backupModels.switchAtPercentLeft === undefined
-          ? {}
-          : { switchAtPercentLeft: input.backupModels.switchAtPercentLeft }),
-      };
+      const backupModels = input.backupModels && agentBackupModelFields(input.backupModels);
       return request(
         "POST",
         AGENT_BACKUP_MODELS_ROUTES.update,
@@ -2470,6 +2203,40 @@ export function createHostRequestActions({
     updateAgentPlanCard: async (input, serverId) => {
       requireCapability(capabilities, serverId, AGENT_PLAN_CARD_CAPABILITY, "mobile.agent.host.unsupported");
       return request("POST", AGENT_PLAN_CARD_ROUTES.update, decodeAgentPlanCardSettings, { ...input }, serverId);
+    },
+    loadAgentAutoContinue: async (agentId, serverId) =>
+      has(serverId, AGENT_AUTO_CONTINUE_CAPABILITY)
+        ? request("POST", AGENT_AUTO_CONTINUE_ROUTES.settings, decodeAgentAutoContinueSettings, { agentId }, serverId)
+        : null,
+    updateAgentAutoContinue: async (input, serverId) => {
+      requireCapability(capabilities, serverId, AGENT_AUTO_CONTINUE_CAPABILITY, "mobile.agent.host.unsupported");
+      return request(
+        "POST",
+        AGENT_AUTO_CONTINUE_ROUTES.update,
+        decodeAgentAutoContinueSettings,
+        { ...input },
+        serverId,
+      );
+    },
+    loadAgentCompactionSize: async (agentId, serverId) =>
+      has(serverId, AGENT_COMPACTION_SIZE_CAPABILITY)
+        ? request(
+            "POST",
+            AGENT_COMPACTION_SIZE_ROUTES.settings,
+            decodeAgentCompactionSizeSettings,
+            { agentId },
+            serverId,
+          )
+        : null,
+    updateAgentCompactionSize: async (input, serverId) => {
+      requireCapability(capabilities, serverId, AGENT_COMPACTION_SIZE_CAPABILITY, "mobile.agent.host.unsupported");
+      return request(
+        "POST",
+        AGENT_COMPACTION_SIZE_ROUTES.update,
+        decodeAgentCompactionSizeSettings,
+        { ...input },
+        serverId,
+      );
     },
     loadAgentEmailSend: async (agentId, serverId) =>
       has(serverId, AGENT_EMAIL_SEND_CAPABILITY)
@@ -2679,7 +2446,13 @@ export function createHostRequestActions({
     },
     deleteAgentHistory: async (agentId, serverId) => {
       requireCapability(capabilities, serverId, CHAT_HISTORY_CAPABILITY, "error.team.historyDeleteUnsupported");
-      await request("POST", CHAT_HISTORY_ROUTES.agentDelete, ignoreResponse, { agentId }, serverId);
+      await request(
+        "POST",
+        CHAT_HISTORY_ROUTES.agentDelete,
+        ignoreResponse,
+        { agentId, deleteProviderHistory: true },
+        serverId,
+      );
     },
     listSharedTables: async (serverId) => runTeamRequest(listSharedTables(sharedTablesAdmin(serverId))),
     deleteSharedTable: async (name, serverId) => runTeamRequest(deleteSharedTable(sharedTablesAdmin(serverId), name)),
@@ -2817,39 +2590,49 @@ export function createHostRequestActions({
       const running = savedKey ? savedDownloads.get(savedKey) : undefined;
       if (running && !running.status.cancelled) {
         running.wanted.push(wanted);
-        if (tapped) queue.prioritize(key);
+        if (tapped) {
+          running.status.tapped = true;
+          queue.prioritize(key);
+        }
         return running.promise;
       }
       const wants = [wanted];
       const stillWanted = () => wants.some((check) => check?.() !== false);
-      const download = async (cancelled: () => boolean) => {
-        const stopUnwanted = () => {
-          if (cancelled() || !stillWanted()) throw new Error(sourceText("error.remote.downloadStopped"));
-        };
-        stopUnwanted();
+      const stopUnwanted = (status: SavedDownload["status"]) => {
+        if (status.cancelled || !stillWanted()) throw new Error(sourceText("error.remote.downloadStopped"));
+      };
+      const waitAndDownload = async (status: SavedDownload["status"]) => {
+        stopUnwanted(status);
         await whenConnected(serverId);
-        stopUnwanted();
-        return request(
-          "GET",
-          TEAM_API_ROUTES.attachment(attachmentId),
-          (value) => decodeHostFile(value, largeDownload?.file),
-          undefined,
-          serverId,
-          undefined,
-          undefined,
-          largeDownload,
-          progress && {
-            size: progress.size,
-            onProgress: (received, total) => {
-              if (!cancelled()) progress.onProgress(received, total);
-            },
+        stopUnwanted(status);
+        return queue.run(
+          key,
+          async () => {
+            stopUnwanted(status);
+            await whenConnected(serverId);
+            stopUnwanted(status);
+            return request(
+              "GET",
+              TEAM_API_ROUTES.attachment(attachmentId),
+              (value) => decodeHostFile(value, largeDownload?.file),
+              undefined,
+              serverId,
+              undefined,
+              undefined,
+              largeDownload,
+              progress && {
+                size: progress.size,
+                onProgress: (received, total) => {
+                  if (!status.cancelled) progress.onProgress(received, total);
+                },
+              },
+            );
           },
+          status.tapped,
         );
       };
-      if (!savedKey || !file) return queue.run(key, () => download(() => false), tapped);
-      return startSavedDownload(savedKey, file, wants, (cancelled) =>
-        queue.run(key, () => download(cancelled), tapped),
-      );
+      if (!savedKey || !file) return waitAndDownload({ cancelled: false, tapped: Boolean(tapped) });
+      return startSavedDownload(savedKey, file, wants, Boolean(tapped), waitAndDownload);
     },
     cancelAttachmentDownload: (serverId, attachmentId) => {
       const prefix = `${attachmentDownloadKey(serverId, attachmentId)}\n`;
@@ -2861,10 +2644,26 @@ export function createHostRequestActions({
         cancelDownload(serverId, entry.file);
       }
     },
-    hasAttachmentCopies: (serverId) => has(serverId, ATTACHMENT_PREVIEW_CAPABILITY),
-    downloadAttachmentCopy: (serverId, attachmentId, wanted) =>
-      attachmentDownloads.run(`${attachmentDownloadKey(serverId, attachmentId)}\ncopy`, async () => {
+    hasAttachmentCopies: (serverId) =>
+      hasCapability(
+        capabilities.has(serverId) ? capabilities : keptCapabilities,
+        serverId,
+        ATTACHMENT_PREVIEW_CAPABILITY,
+      ),
+    downloadAttachmentCopy: async (serverId, attachmentId, wanted) => {
+      const stopUnwanted = () => {
         if (wanted?.() === false) throw new Error(sourceText("error.remote.downloadStopped"));
+      };
+      stopUnwanted();
+      try {
+        await whenConnected(serverId);
+      } catch (error) {
+        if (error instanceof Error && isConnectionStop(error)) throw error;
+        return null;
+      }
+      stopUnwanted();
+      return attachmentCopyDownloads.run(`${attachmentDownloadKey(serverId, attachmentId)}\ncopy`, async () => {
+        stopUnwanted();
         try {
           return await request(
             "GET",
@@ -2877,10 +2676,16 @@ export function createHostRequestActions({
           if (error instanceof Error && isConnectionStop(error)) throw error;
           return null;
         }
-      }),
+      });
+    },
     prioritizeAttachmentDownload: (serverId, attachmentId) => {
       const key = attachmentDownloadKey(serverId, attachmentId);
+      const prefix = `${key}\n`;
+      for (const [savedKey, entry] of savedDownloads) {
+        if (savedKey.startsWith(prefix)) entry.status.tapped = true;
+      }
       attachmentDownloads.prioritize(key);
+      attachmentCopyDownloads.prioritize(`${key}\ncopy`);
       largeAttachmentDownloads.prioritize(key);
     },
     downloadMessageFile: (serverId, file) =>
@@ -2905,7 +2710,7 @@ export function createHostRequestActions({
       );
       return found.path;
     },
-  };
+  } satisfies Partial<MobileWorkspaceActions>;
   return { checks, actions };
 }
 

@@ -9,7 +9,7 @@ import type {
   SkillConversationEvent,
   UninstallSkillInput,
 } from "@openbot/contracts/ipc";
-import { GITHUB_SKILL_ID_MAX_LENGTH, isFolderSkill } from "@openbot/contracts/ipc";
+import { GITHUB_SKILL_ID_MAX_LENGTH, isFolderSkill, isSkillEnabled } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result } from "effect";
 import { z } from "zod";
@@ -17,7 +17,8 @@ import type { ToolApprovalDecision } from "./attention-registry";
 import { ToolOperationFailed, toolStep } from "./tool-operation";
 
 const sourcePath = z.string().min(1).max(INPUT_LIMITS.path);
-const skillId = z.string().regex(/^local-skill-[\da-f-]{36}$/u);
+const LOCAL_SKILL_ID = /^local-skill-[\da-f-]{36}$/u;
+const skillId = z.string().regex(LOCAL_SKILL_ID);
 const revision = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const createSkillSchema = z.object({ sourcePath }).strict();
 const reviseSkillSchema = z.object({ skillId, expectedRevision: revision, sourcePath }).strict();
@@ -30,6 +31,7 @@ const targetAgentId = z
   .describe("Stable id of the agent to change, from list_agents. Omit it to change your own agent.")
   .optional();
 const installedSkillId = z.string().trim().min(1).max(GITHUB_SKILL_ID_MAX_LENGTH);
+const readSkillToolSchema = z.object({ skillId: installedSkillId, revision: revision.optional() }).strict();
 export const installLocalSkillSchema = z.object({ agentId: targetAgentId, skillId, revision }).strict();
 const setSkillEnabledSchema = z
   .object({ agentId: targetAgentId, skillId: installedSkillId, enabled: z.boolean() })
@@ -79,10 +81,12 @@ export interface LocalSkillTools {
   staleOwnFolders(
     input: LocalSkillRevisionInput & { agentId: string; revision: number },
   ): Effect.Effect<StaleOwnFolders>;
+  separateFolders(input: { agentId: string; skillId: string }): Effect.Effect<string[]>;
+  instructionsFile(input: { agentId: string; skill: InstalledSkill }): Effect.Effect<string | undefined>;
   list(): Effect.Effect<LocalSkillListing, ToolOperationFailed>;
   get(
     input: LocalSkillRevisionInput & SkillToolCaller,
-  ): Effect.Effect<MarketplaceSkillDetail & { archivePath: string }, ToolOperationFailed>;
+  ): Effect.Effect<MarketplaceSkillDetail & { archivePath: string; separateFolders: string[] }, ToolOperationFailed>;
   install(
     input: LocalSkillRevisionInput & SkillToolCaller & { agentId: string; revision: number; replaceModified?: boolean },
   ): Effect.Effect<InstalledSkill, ToolOperationFailed>;
@@ -113,7 +117,7 @@ export const LOCAL_SKILL_TOOL_DEFINITIONS = [
   {
     name: "read_local_skill",
     description: "Read a local skill's instructions, file list and revision before using or revising it.",
-    shape: readSkillSchema.shape,
+    shape: readSkillToolSchema.shape,
   },
   {
     name: "install_local_skill",
@@ -134,6 +138,19 @@ export const LOCAL_SKILL_TOOL_DEFINITIONS = [
     shape: uninstallSkillSchema.shape,
   },
 ];
+
+function installedSkillRead(skill: InstalledSkill, file: string | undefined) {
+  return {
+    id: skill.skillId,
+    name: skill.name,
+    origin: skill.origin ?? "marketplace",
+    enabled: isSkillEnabled(skill),
+    state: skill.state,
+    installedVersion: skill.installedVersion,
+    ...(skill.problem ? { problem: skill.problem } : {}),
+    ...(file ? { instructionsFile: file } : {}),
+  };
+}
 
 function skillToolSummary(skill: MarketplaceSkillDetail) {
   return {
@@ -156,6 +173,24 @@ function staleOwnFolderNotice(revision: number, source: string, { older, changed
   if (changed.length === 0)
     return `${saved} They are an older revision. To apply revision ${revision}, replace all files there with the files of ${source}, then call install_local_skill with revision ${revision}.`;
   return `${saved} ${changed.join(" and ")} also has content that no saved revision has. If it is this skill, bring the changes of ${source} into it, but keep that content and do not call install_local_skill. If it is a different skill with the same name, do not change it. Tell the user what you did.`;
+}
+
+function separateFoldersNotice(
+  slug: string,
+  folders: readonly string[],
+  when: "installed" | "on install",
+): { notice?: string } {
+  if (folders.length === 0) return {};
+  const names = folders.join(", ");
+  const place =
+    "each as a skill of its own next to the main skill folder (.agents/skills/<folder> and .claude/skills/<folder> while the skill is on)";
+  const moved =
+    when === "installed"
+      ? `No file is missing. OpenBot installed these folders of skills/ ${place}. Folders: ${names}.`
+      : `An install puts these folders of skills/ ${place}. Folders: ${names}.`;
+  return {
+    notice: `${moved} In the installed SKILL.md, a link to skills/<folder>/ does not work. If the skill has such links, correct them in the source folder and use revise_skill; never edit the installed copy. Link to ../<folder>/, or rename the folder so that its name does not start with "${slug}-": it then stays in the main skill folder.`,
+  };
 }
 
 function skillToolDetail(skill: MarketplaceSkillDetail) {
@@ -223,7 +258,8 @@ export const runLocalSkillTool = Effect.fn("SkillTools.run")(function* (
       const input = yield* toolStep(() => createSkillSchema.parse(args));
       const skill = yield* api.create({ agentId, callerId: agentId, ...input });
       onChanged?.({ action: "created", skillId: skill.id, revision: skill.version, skillName: skill.name });
-      return skillToolDetail(skill);
+      const folders = yield* api.separateFolders({ agentId, skillId: skill.id });
+      return { ...skillToolDetail(skill), ...separateFoldersNotice(skill.slug, folders, "installed") };
     }
     case "revise_skill": {
       const input = yield* toolStep(() => reviseSkillSchema.parse(args));
@@ -231,16 +267,31 @@ export const runLocalSkillTool = Effect.fn("SkillTools.run")(function* (
       onChanged?.({ action: "revised", skillId: skill.id, revision: skill.version, skillName: skill.name });
       const stale = yield* api.staleOwnFolders({ agentId, skillId: skill.id, revision: skill.version });
       const notice = staleOwnFolderNotice(skill.version, input.sourcePath, stale);
-      return notice ? { ...skillToolDetail(skill), notice } : skillToolDetail(skill);
+      if (notice) return { ...skillToolDetail(skill), notice };
+      const folders = yield* api.separateFolders({ agentId, skillId: skill.id });
+      return { ...skillToolDetail(skill), ...separateFoldersNotice(skill.slug, folders, "installed") };
     }
     case "read_local_skill": {
-      const input = yield* toolStep(() => readSkillSchema.parse(args));
+      const input = yield* toolStep(() => readSkillToolSchema.parse(args));
+      if (!LOCAL_SKILL_ID.test(input.skillId)) {
+        const installed = (yield* api.listInstalled(agentId)).find(
+          (skill) =>
+            skill.skillId === input.skillId &&
+            (input.revision === undefined || input.revision === skill.installedVersion),
+        );
+        if (!installed) return yield* new ToolOperationFailed({ cause: new Error(sourceText("error.skill.notFound")) });
+        return installedSkillRead(installed, yield* api.instructionsFile({ agentId, skill: installed }));
+      }
       const skill = yield* api.get({
         callerId: agentId,
         skillId: input.skillId,
         ...(input.revision === undefined ? {} : { revision: input.revision }),
       });
-      return { ...skillToolDetail(skill), archivePath: skill.archivePath };
+      return {
+        ...skillToolDetail(skill),
+        archivePath: skill.archivePath,
+        ...separateFoldersNotice(skill.slug, skill.separateFolders, "on install"),
+      };
     }
     case "install_local_skill": {
       const input = yield* toolStep(() => installLocalSkillSchema.parse(args));
@@ -258,7 +309,8 @@ export const runLocalSkillTool = Effect.fn("SkillTools.run")(function* (
         revision: skill.installedVersion,
         skillName: skill.name,
       });
-      return skill;
+      const folders = yield* api.separateFolders({ agentId: target, skillId: skill.skillId });
+      return { ...skill, ...separateFoldersNotice(skill.slug, folders, "installed") };
     }
     case "list_local_skills": {
       const { skills, unreadable } = yield* api.list();

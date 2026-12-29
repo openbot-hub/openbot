@@ -76,6 +76,10 @@ export const messages = {
   "connector.dangerZone": "Zona bahaya",
   "connector.statusUnknown": "Tidak diketahui",
   "connector.readFailed": "OpenBot tidak dapat membaca status koneksi ini.",
+  "connector.statusReconnecting": "Menghubungkan kembali",
+  "connector.summaryReconnecting": "OpenBot menghubungkan kembali ke {app}",
+  "connector.helpReconnecting":
+    "OpenBot menghubungkan kembali ke {app} secara otomatis. Sampai tersambung, OpenBot tidak membalas pesan di sana.",
   "connector.slack.title": "Slack",
   "connector.slack.description":
     "Pengguna menyebut @OpenBot di Slack atau mengiriminya pesan langsung. Slack Orchestrator bertanya kepada agen yang sesuai lalu membalas.",
@@ -327,10 +331,8 @@ export const messages = {
     "Tautkan nomor WhatsApp ke server ini. WhatsApp Orchestrator bertanya kepada agen yang sesuai lalu membalas.",
   "connector.whatsapp.statusConnected": "Terhubung",
   "connector.whatsapp.statusAttention": "Perlu perhatian",
-  "connector.whatsapp.statusReconnecting": "Menghubungkan kembali",
   "connector.whatsapp.summaryConnected": { other: "{count} nomor · WhatsApp Orchestrator membalas" },
   "connector.whatsapp.summaryNoAgent": { other: "{count} nomor · Belum ada agen yang membalas" },
-  "connector.whatsapp.summaryReconnecting": "OpenBot menghubungkan kembali ke WhatsApp",
   "connector.whatsapp.attentionTitle": { other: "{count} nomor perlu perhatian" },
   "connector.whatsapp.attentionDescription": "Status di bawah menunjukkan tindakan yang perlu dilakukan.",
   "connector.whatsapp.noAgentTitle": { other: "{count} nomor tanpa agen" },
@@ -372,7 +374,7 @@ export const messages = {
     "Hanya Anda melalui obrolan “Kirim pesan ke diri sendiri” dan orang yang Anda izinkan yang dapat mengirim pesan. Orang lain tidak mendapat balasan. Jika opsi ini nonaktif, OpenBot membalas orang yang tidak dikenal dengan kode.",
   "connector.whatsapp.workingMessage": "Pesan “Sedang dikerjakan…”",
   "connector.whatsapp.workingMessageDescription":
-    "OpenBot mengirimnya saat agen bekerja, lalu menggantinya dengan jawaban. Permintaan yang menunggu permintaan sebelumnya juga mendapat pesan tunggu. Pesan ini hanya dikirim ke obrolan “Kirim pesan ke diri sendiri”, tidak ke obrolan lain atau grup. Nonaktifkan untuk mengirim jawaban saja.",
+    "OpenBot mengirimnya saat agen bekerja, lalu menggantinya dengan jawaban. Permintaan yang menunggu permintaan sebelumnya juga mendapat pesan tunggu. Pesan ini hanya dikirim ke obrolan “Kirim pesan ke diri sendiri”, tidak ke obrolan lain atau grup. Jika “Nomor pribadi” nonaktif, obrolan langsung tetap mendapat teks Anda sendiri untuk “Ditugaskan ke rekan tim”, dan pesan singkat saat permintaan dihentikan atau berakhir tanpa jawaban. Nonaktifkan untuk mengirim jawaban saja.",
   "connector.whatsapp.statusReactions": "Reaksi status",
   "connector.whatsapp.statusReactionsDescription":
     "OpenBot memberi reaksi 👀 saat pesan masuk dan ✅ saat jawaban siap. Nonaktifkan agar tidak ada reaksi yang dikirim.",
@@ -450,9 +452,9 @@ export const messages = {
   "connector.whatsapp.keep": "Tetap tertaut",
   "connector.whatsapp.close": "Tutup",
   "connector.whatsappAgent.description":
-    "Bicara dengan agen OpenBot di obrolan WhatsApp Anda sendiri. Agen tidak dapat mengirim pesan di grup. WhatsApp memberikan kunci untuk tiap agen di Setelan > Agen.",
+    "Bicara dengan agen OpenBot di obrolan WhatsApp Anda sendiri. Agen tidak dapat mengirim pesan di grup. Aplikasi WhatsApp di ponsel Anda memberikan kunci untuk tiap agen di Setelan > Agen.",
   "connector.whatsappAgent.descriptionHost":
-    "Bicara dengan agen di server ini melalui obrolan WhatsApp Anda sendiri. Agen tidak dapat mengirim pesan di grup. WhatsApp memberikan kunci untuk tiap agen di Setelan > Agen.",
+    "Bicara dengan agen di server ini melalui obrolan WhatsApp Anda sendiri. Agen tidak dapat mengirim pesan di grup. Aplikasi WhatsApp di ponsel Anda memberikan kunci untuk tiap agen di Setelan > Agen.",
   "connector.whatsappAgent.summary": { other: "{count} agen di WhatsApp" },
   "connector.whatsappAgent.attentionTitle": { other: "{count} agen WhatsApp perlu perhatian" },
   "connector.whatsappAgent.connect": "Hubungkan WhatsApp",
@@ -469,6 +471,7 @@ export const messages = {
   "connector.whatsappAgent.dialogDescription":
     "Hanya Anda yang dapat mengirim pesan ke agen ini di WhatsApp. Agen tidak dapat mengirim pesan di grup. Pesan melewati server WhatsApp dan tidak dienkripsi secara end-to-end.",
   "connector.whatsappAgent.stepSettings": "Di WhatsApp pada ponsel Anda, buka Setelan, lalu Agen",
+  "connector.whatsappAgent.stepNoAgents": "Tidak ada Agen di WhatsApp?",
   "connector.whatsappAgent.stepAdd": "Ketuk Tambahkan agen, ketik nama, lalu salin kunci API",
   "connector.whatsappAgent.stepPaste": "Tempel kunci di sini dan pilih agen yang akan membalas",
   "connector.whatsappAgent.keyLabel": "Kunci API",
@@ -477,7 +480,7 @@ export const messages = {
   "connector.whatsappAgent.connectButton": "Hubungkan",
   "connector.whatsappAgent.disconnectTitle": "Putuskan koneksi {name}?",
   "connector.whatsappAgent.disconnectDescription":
-    "OpenBot menghapus kunci dan berhenti membaca obrolan WhatsApp ini. Untuk menghapus agen dari WhatsApp juga, hapus di Setelan > Agen.",
+    "OpenBot menghapus kunci dan berhenti membaca obrolan WhatsApp ini. Untuk menghapus agen dari WhatsApp juga, hapus di Setelan > Agen di aplikasi WhatsApp pada ponsel Anda.",
   "connector.whatsappAgent.disconnectEffect": "Anda tidak dapat lagi mengirim pesan ke {name} di WhatsApp.",
   "connector.whatsappAgent.disconnectKept": "Agen dan percakapannya tetap ada di OpenBot.",
   "connector.whatsappAgent.legacyLabel": "Tautkan nomor sebagai perangkat",

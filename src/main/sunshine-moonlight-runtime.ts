@@ -8,12 +8,8 @@ import { createServer as createTcpServer } from "node:net";
 import { dirname, join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import type { PeerCertificate } from "node:tls";
-import type {
-  RemoteDesktopDisplay,
-  RemoteDesktopIceServer,
-  RemoteDesktopSetupStatus,
-  RemoteDesktopTestStatus,
-} from "@openbot/contracts/ipc";
+import type { RemoteDesktopDisplay, RemoteDesktopSetupStatus, RemoteDesktopTestStatus } from "@openbot/contracts/ipc";
+import type { IceServer } from "@openbot/contracts/signal-protocol/messages";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result, Schema } from "effect";
 import { runCauseEffect } from "../backend/effect-boundary";
@@ -24,6 +20,7 @@ import { listenLoopback } from "./listen-loopback";
 import { desktopCall, desktopFailure, desktopSync, type RemoteDesktopOperationError } from "./remote-desktop-effects";
 import type { RemoteDesktopRuntimePaths } from "./remote-desktop-runtime-artifact";
 import { forwardDiagnosticLines, stopRemoteProcess } from "./remote-diagnostics";
+import { windowsAsciiFolder } from "./windows-ascii-folder";
 import { windowsShortPath } from "./windows-short-path";
 
 export class SunshineApiError extends Schema.TaggedError<SunshineApiError>()("SunshineApiError", {
@@ -63,6 +60,7 @@ const MOONLIGHT_WEBRTC_RANGE_SIZE = 32;
 const MOONLIGHT_WEBRTC_RANGE_START = 40_000;
 const SUNSHINE_SCREEN_CAPTURE_DENIED = "No screen capture permission";
 const SUNSHINE_WINDOWS_CAPTURE_DENIED = "DuplicateOutput() test failed [0x80070005]";
+const SUNSHINE_NO_OUTPUT_AFTER_DISPLAY_WAKE = "Failed to locate an output device";
 
 function createOutputPhraseWatcher(phrase: string): (message: string) => boolean {
   let printed = "";
@@ -74,12 +72,24 @@ function createOutputPhraseWatcher(phrase: string): (message: string) => boolean
   };
 }
 
-function sunshineHttpPortForBase(basePort: number): number {
-  return basePort;
-}
-
-function sunshineHttpsPortForBase(basePort: number): number {
-  return basePort + 1;
+function createWindowsCaptureRefusalWatcher(): (message: string) => boolean {
+  let denied = false;
+  let printed = "";
+  return (message) => {
+    printed = `${printed}${message}`;
+    if (!denied) {
+      const deniedAt = printed.indexOf(SUNSHINE_WINDOWS_CAPTURE_DENIED);
+      if (deniedAt < 0) {
+        printed = printed.slice(-SUNSHINE_WINDOWS_CAPTURE_DENIED.length);
+        return false;
+      }
+      denied = true;
+      printed = printed.slice(deniedAt + SUNSHINE_WINDOWS_CAPTURE_DENIED.length);
+    }
+    const refused = printed.includes(SUNSHINE_NO_OUTPUT_AFTER_DISPLAY_WAKE);
+    printed = printed.slice(-SUNSHINE_NO_OUTPUT_AFTER_DISPLAY_WAKE.length);
+    return refused;
+  };
 }
 
 function sunshinePortFamilyForBase(basePort: number): { min: number; max: number } {
@@ -323,7 +333,7 @@ interface SunshineMoonlightRuntimeOptions {
   credentials: { username: string; password: string };
   getDisplays: () => RemoteDesktopDisplay[];
   getDisplayScreenOrigin?: ((displayId: string) => { x: number; y: number } | undefined) | undefined;
-  getIceServers: () => Effect.Effect<RemoteDesktopIceServer[], RemoteDesktopOperationError>;
+  getIceServers: () => Effect.Effect<IceServer[], RemoteDesktopOperationError>;
   spawnProcess?: RemoteRuntimeSpawn;
   onDiagnostic?: ((source: "sunshine" | "moonlight", message: string) => void) | undefined;
   onExit?: (source: "sunshine" | "moonlight") => void;
@@ -359,28 +369,12 @@ export class SunshineMoonlightRuntime {
     this.#spawn = options.spawnProcess ?? nodeSpawn;
   }
 
-  get sunshineBasePort(): number | null {
+  get sunshineHttpPort(): number | null {
     return this.#sunshineBasePort;
   }
 
-  get sunshineHttpPort(): number | null {
-    return this.#sunshineBasePort === null ? null : sunshineHttpPortForBase(this.#sunshineBasePort);
-  }
-
   get sunshineHttpsPort(): number | null {
-    return this.#sunshineBasePort === null ? null : sunshineHttpsPortForBase(this.#sunshineBasePort);
-  }
-
-  get moonlightPort(): number | null {
-    return this.#moonlightPort;
-  }
-
-  get webRtcPortRange(): MoonlightWebRtcPortRange | null {
-    return this.#webRtcRange ? { ...this.#webRtcRange } : null;
-  }
-
-  get state(): SunshineMoonlightRuntimeState | null {
-    return this.#state ? { ...this.#state } : null;
+    return this.#sunshineBasePort === null ? null : this.#sunshineBasePort + 1;
   }
 
   screenCaptureDenied(): boolean {
@@ -650,7 +644,7 @@ export class SunshineMoonlightRuntime {
   ): Effect.fn.Return<void, RemoteDesktopOperationError> {
     const basePort = this.#sunshineBasePort;
     if (basePort === null) return yield* desktopFailure(new Error("Sunshine ports have not been allocated yet."));
-    const directory = windowsShortPath(this.#options.stateDirectory);
+    const directory = yield* windowsAsciiFolder(this.#options.stateDirectory);
     this.#softwareEncoder = this.#options.platform === "win32" && (yield* this.#softwareEncoderActiveEffect());
     const values = [
       "sunshine_name = OpenBot Remote Desktop",
@@ -794,8 +788,9 @@ export class SunshineMoonlightRuntime {
     this.#screenCaptureDenied = false;
     this.#windowsCaptureDenied = false;
     const executable = windowsShortPath(this.#options.paths.sunshine);
+    const directory = yield* windowsAsciiFolder(this.#options.stateDirectory);
     this.#sunshine = yield* desktopSync(() =>
-      this.#spawn(executable, [join(windowsShortPath(this.#options.stateDirectory), "sunshine.conf")], {
+      this.#spawn(executable, [join(directory, "sunshine.conf")], {
         cwd: dirname(executable),
         env: {
           ...process.env,
@@ -991,7 +986,7 @@ export class SunshineMoonlightRuntime {
         },
       ];
     });
-    return yield* desktopCall(() => (displays.length === 0 ? structuredClone(local) : displays));
+    return displays.length === 0 ? structuredClone(local) : displays;
   });
 
   readonly #waitForPairingRequestEffect = Effect.fn("SunshineMoonlightRuntime.waitForPairingRequest")(function* (
@@ -1013,7 +1008,7 @@ export class SunshineMoonlightRuntime {
       const [match, ...others] = matches;
       if (others.length > 0)
         return yield* desktopFailure(new Error(sourceText("error.backend.sunshineAmbiguousPairing")));
-      if (match) return yield* desktopCall(() => match.id);
+      if (match) return match.id;
       yield* Effect.sleep(200);
     }
     return yield* desktopFailure(new Error(sourceText("error.backend.sunshineNoPairingRequest")));
@@ -1114,7 +1109,7 @@ export class SunshineMoonlightRuntime {
   ): Effect.fn.Return<string, RemoteDesktopOperationError> {
     if (this.#iceServer) {
       const address = Schema.decodeUnknownResult(localAddressSchema)(this.#iceServer.address());
-      if (Result.isSuccess(address)) return yield* desktopCall(() => `http://127.0.0.1:${address.success.port}/ice`);
+      if (Result.isSuccess(address)) return `http://127.0.0.1:${address.success.port}/ice`;
     }
     this.#iceToken = randomBytes(32).toString("base64url");
     let retained = false;
@@ -1170,12 +1165,12 @@ export class SunshineMoonlightRuntime {
   #pipeDiagnostics(process: ChildProcess, source: "sunshine" | "moonlight"): void {
     for (const stream of [process.stdout, process.stderr]) {
       const saidCaptureDenied = createOutputPhraseWatcher(SUNSHINE_SCREEN_CAPTURE_DENIED);
-      const saidWindowsCaptureDenied = createOutputPhraseWatcher(SUNSHINE_WINDOWS_CAPTURE_DENIED);
+      const saidWindowsCaptureRefused = createWindowsCaptureRefusalWatcher();
       stream?.on("data", (chunk) => {
         if (source !== "sunshine") return;
         const text = chunk.toString("utf8");
         if (saidCaptureDenied(text)) this.#screenCaptureDenied = true;
-        if (saidWindowsCaptureDenied(text)) this.#windowsCaptureDenied = true;
+        if (saidWindowsCaptureRefused(text)) this.#windowsCaptureDenied = true;
       });
       forwardDiagnosticLines(stream, (text) =>
         this.#options.onDiagnostic?.(source, text.replaceAll(this.#moonlightHeader, "[REDACTED]")),
@@ -1189,8 +1184,8 @@ const moonlightJsonEffect = Effect.fn("RemoteDesktop.moonlightJson")(function* <
   path: string,
   schema: Schema.Decoder<T>,
   authHeader: string,
-  init: MoonlightRequestInit = {},
-  user = moonlightSlotUser(1),
+  init: MoonlightRequestInit,
+  user: string,
 ) {
   return yield* Effect.acquireUseRelease(
     moonlightHttpResponseEffect(baseUrl, path, init, user, authHeader),
@@ -1371,6 +1366,8 @@ function childEnded(child: WatchedChild | null | undefined): boolean {
   return child !== null && child !== undefined && (child.exitCode !== null || child.signalCode !== null);
 }
 
+const READINESS_CHECK_MS = 40;
+
 const waitForHttpsEffect = Effect.fn("RemoteDesktop.waitForHttps")(function* (
   port: number,
   certificatePath: string,
@@ -1408,7 +1405,7 @@ const waitForHttpsEffect = Effect.fn("RemoteDesktop.waitForHttps")(function* (
     );
     if (Result.isSuccess(ready)) return;
     lastError = ready.failure.cause;
-    yield* Effect.sleep(200);
+    yield* Effect.sleep(READINESS_CHECK_MS);
   }
   const message =
     lastError instanceof Error
@@ -1455,7 +1452,7 @@ const waitForHttpEffect = Effect.fn("RemoteDesktop.waitForHttp")(function* (
       ),
     );
     if (Result.isSuccess(ready) && ready.success) return;
-    yield* Effect.sleep(200);
+    yield* Effect.sleep(READINESS_CHECK_MS);
   }
   return yield* desktopFailure(new Error(sourceText("error.backend.moonlightWebNotReady")));
 });

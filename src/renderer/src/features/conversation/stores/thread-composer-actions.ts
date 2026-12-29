@@ -14,6 +14,7 @@ import {
 import { DRAFT_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { currentText } from "@openbot/ui/text";
 import { actionToast } from "../../../action-toast";
+import { serverAttachmentLimit } from "../attachment-limit";
 import { EMPTY_DRAFT } from "../composer-draft";
 import { composerDraftKey, threadDraftKey } from "../conversation-keys";
 import { conversationRuntime, discardDraft } from "../conversation-runtime";
@@ -47,14 +48,15 @@ export interface ThreadComposerActionsDeps {
   setThreadDrafts: (update: (current: Drafts) => Drafts) => void;
   pastePreviews: () => readonly PastePreview[];
   setPastePreviews: (update: (current: readonly PastePreview[]) => readonly PastePreview[]) => void;
-  draftLocked?: ((key: string) => boolean) | undefined;
-  keepsAttachment?: ((id: string) => boolean) | undefined;
-  uploadFailed?: ((key: string) => boolean) | undefined;
+  draftLocked: (key: string) => boolean;
+  keepsAttachment: (id: string) => boolean;
+  uploadFailed: (key: string) => boolean;
   refuseUpload: AttachmentUploadStore["refuse"];
 }
 
 export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
   const { imports, sendingDrafts } = deps;
+  const attachmentLimit = () => serverAttachmentLimit(deps.props.server);
 
   function trackImport(requestId: string, key: string): void {
     let end = () => {};
@@ -85,7 +87,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     sendingDrafts.add(key);
     try {
       await importsEnded(key);
-      return !deps.uploadFailed?.(key) && (await run());
+      return !deps.uploadFailed(key) && (await run());
     } finally {
       sendingDrafts.delete(key);
     }
@@ -108,7 +110,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
   }
 
   function updateDraft(key: string, update: (draft: ComposerDraft) => ComposerDraft): void {
-    if (deps.draftLocked?.(key)) return;
+    if (deps.draftLocked(key)) return;
     deps.setThreadDrafts((current) => {
       const next = update(current[key] ?? EMPTY_DRAFT);
       if (next.text || next.attachments.length > 0 || next.replyToMessageId) return { ...current, [key]: next };
@@ -120,7 +122,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
 
   function discard(attachments: readonly DraftAttachment[], serverId: string): void {
     for (const attachment of attachments)
-      if (!deps.keepsAttachment?.(attachment.id))
+      if (!deps.keepsAttachment(attachment.id))
         discardDraft(conversationRuntime(deps.props).agent, attachment.id, serverId);
   }
 
@@ -187,12 +189,12 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     at?: { before: string; selection: ComposerSelection },
   ): ComposerPasteResult | undefined {
     dropUnreferenced(key, serverId);
-    const available = Math.max(0, INPUT_LIMITS.attachments - draft(key).attachments.length);
+    const available = Math.max(0, attachmentLimit() - draft(key).attachments.length);
     const accepted = imported.slice(0, available);
     discard(imported.slice(available), serverId);
     if (imported.length > accepted.length) {
       const target = currentConversationTarget(deps.props);
-      const exceeded = t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.attachments });
+      const exceeded = t("composer.error.attachmentLimit", { limit: attachmentLimit() });
       if (target) deps.refuseUpload(target, imported.slice(available), exceeded, key);
       else actionToast.error(exceeded);
     }
@@ -252,6 +254,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
         () => draft(key).attachments.length,
         (data) => conversationRuntime(deps.props).agent.importAttachmentData(data, target.serverId),
         previews.onAccepted,
+        attachmentLimit(),
       );
       return addFiles(key, target.serverId, imported, { before, selection }) ?? fallback(before);
     } catch (error) {

@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { messagingStatusChanges } from "@openbot/contracts/ipc";
-import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import type {
   TelegramCallMethod,
   TelegramCallParams,
@@ -12,13 +12,9 @@ import type {
 } from "@openbot/contracts/signal-protocol/telegram-route";
 import { sourceTranslateFor } from "@openbot/i18n/source-languages";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { AgentService } from "../src/backend/agent-service";
-import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { MailboxStore } from "../src/backend/mailbox-store";
-import { type MessagingCredentials, MessagingService } from "../src/backend/messaging/messaging-service";
-import { MessagingThreads } from "../src/backend/messaging/messaging-threads";
+import type { MessagingService } from "../src/backend/messaging/messaging-service";
+import type { MessagingThreads } from "../src/backend/messaging/messaging-threads";
 import { MESSAGING_TOOL_DEFINITIONS } from "../src/backend/messaging/messaging-tools";
 import {
   MessagingAdapterError,
@@ -28,7 +24,10 @@ import {
 import { SavedMessagingFiles, savedFileName } from "../src/backend/messaging/saved-files";
 import { telegramDriver } from "../src/backend/messaging/telegram/telegram-driver";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
-import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { memoryCredentials, withMessaging } from "./messaging-e2e-support";
+import { unusedInCheck } from "./provider-fakes/host";
+import { record } from "./team-api-test-client";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/messaging-place-history-e2e");
 const REPORT = join(OUT, "telegram-sent-history.json");
@@ -41,14 +40,7 @@ const CHAT = "-1001234567890";
 const AGENT = "agent-telegram-sent-history-e2e";
 const ROUTINE_TURN = { threadId: "thread-routine-e2e", turnId: "turn-routine-e2e" };
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { steps: Step[]; passed: boolean; unverified: string[] } = {
+const report: { steps: E2eStep[]; passed: boolean; unverified: string[] } = {
   steps: [],
   passed: false,
   unverified: [
@@ -57,41 +49,9 @@ const report: { steps: Step[]; passed: boolean; unverified: string[] } = {
   ],
 };
 
-async function step(name: string, run: () => Promise<unknown>): Promise<void> {
-  const entry: Step = { name, passed: false };
-  report.steps.push(entry);
-  try {
-    entry.detail = await run();
-    entry.passed = true;
-  } catch (error) {
-    entry.error = error instanceof Error ? error.message : String(error);
-    throw error;
-  }
-}
+const step = makeStep(report.steps, { log: false });
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-const sent: { method: TelegramCallMethod; text: string }[] = [];
+const sent: string[] = [];
 let nextMessageId = 900;
 let refuseNextPost = false;
 const UPGRADED_CHAT = "-4567890";
@@ -117,6 +77,8 @@ const telegramFiles = new SavedMessagingFiles(FILES_ROOT);
 const downloads: string[] = [];
 let downloadFailure: Error | null = null;
 const placements: DynamicRecord[] = [];
+const TOPICS_CHAT = "-1003000000004";
+const received: number[] = [];
 
 const refused = (description: string, migratedTo: string | null = null) =>
   Effect.fail(new MessagingAdapterError({ cause: new TelegramCallError(400, description, null, migratedTo) }));
@@ -130,7 +92,7 @@ const ingress: MessagingIngress = {
   onState: () => () => {},
   handle: () => {},
   reconnect: () => {},
-  discord: unused,
+  discord: unusedInCheck,
   onDiscordRoutes: () => () => {},
   onLinkedRoutes: () => () => {},
   telegram: {
@@ -145,6 +107,7 @@ const ingress: MessagingIngress = {
       const refusal = "chat_id" in params ? forbidden.get(String(params.chat_id)) : undefined;
       if (refusal) return Effect.fail(new MessagingAdapterError({ cause: new TelegramCallError(403, refusal, null) }));
       if ("file_name" in params) return Effect.succeed({ uploadToken: String(params.chat_id) });
+      if ("reaction" in params && params.reaction.some(({ emoji }) => emoji === "👀")) received.push(params.message_id);
       if (method !== "sendMessage" || !("text" in params)) return Effect.succeed({});
       if ("chat_id" in params && upgraded.has(String(params.chat_id))) return upgradedChat(String(params.chat_id));
       const topic = "message_thread_id" in params ? params.message_thread_id : undefined;
@@ -155,11 +118,9 @@ const ingress: MessagingIngress = {
       });
       if (refuseNextPost) {
         refuseNextPost = false;
-        return Effect.fail(
-          new MessagingAdapterError({ cause: new TelegramCallError(400, "Bad Request: chat not found", null) }),
-        );
+        return refused("Bad Request: chat not found");
       }
-      sent.push({ method, text: "text" in params ? (params.text ?? "") : "" });
+      sent.push("text" in params ? (params.text ?? "") : "");
       nextMessageId += 1;
       return Effect.succeed({ messageId: nextMessageId });
     },
@@ -170,81 +131,34 @@ const ingress: MessagingIngress = {
         writeFileSync(destination, `content of ${fileToken}`, { mode: 0o600 });
         return Effect.void;
       }),
-    upload: (uploadToken) => upgradedChat(uploadToken),
+    upload: (uploadToken) => {
+      if (upgraded.has(uploadToken)) return upgradedChat(uploadToken);
+      nextMessageId += 1;
+      return Effect.succeed(nextMessageId);
+    },
   },
 };
 
-const values = new Map<string, Record<string, string>>();
-const credentials: MessagingCredentials = {
-  keys: () => [...values.keys()],
-  status: (connectionId) => (values.has(connectionId) ? "saved" : "missing"),
-  get: (connectionId) => values.get(connectionId) ?? null,
-  set: (connectionId, value) => Effect.sync(() => void values.set(connectionId, value)),
-  clear: (connectionId) => Effect.sync(() => void values.delete(connectionId)),
-  retain: () => Effect.void,
-};
+const credentials = memoryCredentials();
 
 async function boot<T>(use: (threads: MessagingThreads, messaging: MessagingService) => Promise<T>): Promise<T> {
-  const database = new OpenBotDatabase(userData);
-  const store = new AgentStore(userData, home, database);
-  const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
-  const sidebar = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));
-  await runCauseEffect(sidebar.initialize());
-  await runCauseEffect(store.initialize());
-  await runCauseEffect(mailbox.initialize());
-  const agents = new AgentService({ store, mailbox, browser, sidebarLayout: sidebar });
-  const threads = new MessagingThreads(store.database, mailbox, {
-    schedule: () => {},
-    queueChanged: () => {},
-    busy: () => false,
-    laneBusy: () => false,
-    interrupt: unused,
-    forgetThread: () => Effect.void,
-    ownChat: () => false,
-    appendSystemMessage: () => {},
-    contextSession: () => null,
-    progressUpdates: () => null,
-  });
-  const messaging = new MessagingService({
-    threads,
-    locale: () => "pt",
-    statusPath: join(userData, "messaging-status.json"),
-    agents: {
-      listAgents: () => agents.listAgents(),
-      respondToApproval: (input) => agents.respondToApproval(input),
-      approvalExecutionThreadId: (requestId) => agents.approvalExecutionThreadId(requestId),
-      onEvent: () => () => {},
-      createAgentProfile: (input) => agents.createAgentProfile(input),
-      createMemory: (input) => agents.createMemory(input),
-      ensureDeletable: (agentId) => agents.ensureAgentDeletable(agentId),
-      deleteAgent: (agentId) => agents.deleteAgent(agentId),
-      sidebarChatIds: () => agents.sidebarChatIds(),
-    },
-    credentials,
-    drivers: [telegramDriver({ ingress, history: threads.history, files: telegramFiles })],
-    telegramFiles,
-    downloadsRoot: join(userData, "messaging-downloads"),
-    ingress,
-    telegramApp: {
-      createLink: unused,
-      unlink: (chatId) => Effect.sync(() => void unlinked.push(chatId)),
-      openExternal: async () => {},
-    },
-    sidebar,
-  });
-  await runCauseEffect(messaging.start());
-  try {
-    return await use(threads, messaging);
-  } finally {
-    await runCauseEffect(messaging.stop());
-    await runCauseEffect(agents.stop());
-    database.close();
-  }
-}
-
-function record(value: unknown): DynamicRecord {
-  assert.ok(isDynamicRecord(value), "The tool result is not an object.");
-  return value;
+  return withMessaging(
+    { userData, home },
+    (threads) => ({
+      locale: () => "pt",
+      statusPath: join(userData, "messaging-status.json"),
+      credentials,
+      drivers: [telegramDriver({ ingress, history: threads.history, files: telegramFiles })],
+      telegramFiles,
+      ingress,
+      telegramApp: {
+        createLink: unusedInCheck,
+        unlink: (chatId) => Effect.sync(() => void unlinked.push(chatId)),
+        openExternal: async () => {},
+      },
+    }),
+    ({ threads, messaging }) => use(threads, messaging),
+  );
 }
 
 async function call(threads: MessagingThreads, tool: string, args: DynamicRecord) {
@@ -253,13 +167,16 @@ async function call(threads: MessagingThreads, tool: string, args: DynamicRecord
       Effect.succeed(paths.map((path) => ({ name: basename(path), path, mimeType: "text/plain" }))),
     ),
   );
-  return { success: response.success, result: record(JSON.parse(response.contentItems[0]?.text ?? "{}")) };
+  return {
+    success: response.success,
+    result: record(JSON.parse(response.contentItems[0]?.text ?? "{}"), "The tool result"),
+  };
 }
 
 function messagesOf(result: DynamicRecord): DynamicRecord[] {
   const messages = result.messages;
   assert.ok(Array.isArray(messages), `The history has no message list: ${JSON.stringify(result)}`);
-  return messages.map(record);
+  return messages.map((message) => record(message, "The message"));
 }
 
 async function linkGroup(threads: MessagingThreads, chatId: string): Promise<string> {
@@ -274,7 +191,7 @@ async function linkGroup(threads: MessagingThreads, chatId: string): Promise<str
 async function stopped(messaging: MessagingService, chatId: string): Promise<void> {
   const deadline = Date.now() + 5_000;
   const state = () =>
-    messaging.telegramOverview().connections.find((connection) => connection.workspaceId === chatId)?.state;
+    messaging.overview("telegram").connections.find((connection) => connection.workspaceId === chatId)?.state;
   while (state() !== "removed") {
     assert.ok(Date.now() < deadline, `The old chat ${chatId} still shows ${state()}.`);
     await new Promise((wake) => setImmediate(wake));
@@ -291,7 +208,7 @@ async function statusPostHtml(text: string): Promise<string> {
     { connectionId: "telegram-status-post-e2e", rateLimited: () => {} },
   );
   await runCauseEffect(adapter.post({ platformChannelId: CHAT, replyThreadId: null }, { text }));
-  return sent.at(-1)?.text ?? "";
+  return sent.at(-1) ?? "";
 }
 
 try {
@@ -481,7 +398,7 @@ try {
         const before = sent.length;
         const posted = await call(threads, "messaging_post", { connection, place: CHAT, text });
         assert.ok(posted.success, JSON.stringify(posted.result));
-        const parts = sent.slice(before).map((message) => message.text);
+        const parts = sent.slice(before);
         assert.ok(parts.length > 1, "The long post is one message.");
         const arrived = parts.join("\n");
         assert.deepEqual(
@@ -576,7 +493,7 @@ try {
       });
       assert.match(String(other.result.error), /telegram_400/u);
       const states = messaging
-        .telegramOverview()
+        .overview("telegram")
         .connections.filter((connection) => [CHAT, NEW_CHAT_WITH_ID].includes(connection.workspaceId))
         .map((connection) => connection.state);
       assert.deepEqual(states, ["connected", "connected"]);
@@ -605,7 +522,7 @@ try {
   const filesOf = (result: DynamicRecord, messageId: string): DynamicRecord[] => {
     const files = messagesOf(result).find((message) => message.id === messageId)?.files;
     assert.ok(Array.isArray(files), `Message ${messageId} has no files: ${JSON.stringify(result)}`);
-    return files.map(record);
+    return files.map((file) => record(file, "The file"));
   };
   let filesConnection = "";
   let voicePath = "";
@@ -704,6 +621,29 @@ try {
       return { errors };
     });
 
+    await step("filesOf says that OpenBot sent a file, and not that the message has no files", async () => {
+      const clip = join(root, "clip.mp4");
+      writeFileSync(clip, "video");
+      const answers: DynamicRecord[] = [];
+      for (const text of ["New clip", undefined]) {
+        const posted = await call(threads, "messaging_post", { ...place(), files: [clip], ...(text ? { text } : {}) });
+        assert.ok(posted.success, JSON.stringify(posted.result));
+        const id = String(posted.result.messageId);
+        const shown = messagesOf((await read({})).result).find((message) => message.id === id);
+        assert.match(String(shown?.text), /Files: clip\.mp4$/u);
+        const answer = await read({ filesOf: id });
+        assert.equal(answer.success, false, JSON.stringify(answer.result));
+        assert.doesNotMatch(String(answer.result.error), /has no files/u);
+        assert.match(String(answer.result.error), /OpenBot sent the message.+Telegram accepted/u);
+        answers.push(answer.result);
+      }
+      const namesake = { from: { id: 6, is_bot: false, first_name: "OpenBot" }, text: "Files: clip.mp4" };
+      await runCauseEffect(messaging.deliver(FILES_CHAT, update(15, namesake)));
+      const person = await read({ filesOf: "15" });
+      assert.match(String(person.result.error), /has no files/u);
+      return { answers, person: person.result };
+    });
+
     await step("a turn that answers a chat gets files of its own chat only", async () => {
       const linked = (connectionId: string, platformChannelId: string) =>
         threads.store.ensureLink({
@@ -720,7 +660,10 @@ try {
         const answer = await runCauseEffect(
           threads.tool(link, "turn-chat", "call-1", "messaging_history", { filesOf: "11" }),
         );
-        return { success: answer.success, result: record(JSON.parse(answer.contentItems[0]?.text ?? "{}")) };
+        return {
+          success: answer.success,
+          result: record(JSON.parse(answer.contentItems[0]?.text ?? "{}"), "The tool result"),
+        };
       };
       const mine = await ask(own);
       assert.equal(filesOf(mine.result, "11")[0]?.path, voicePath);
@@ -737,6 +680,144 @@ try {
       );
       assert.equal(named.success, false, "A turn of a chat named another chat.");
       return { mine: mine.result, foreign: foreign.result, named: named.contentItems };
+    });
+
+    await step("a /start with no link code counts as a message, and a link code stays hidden (#41892)", async () => {
+      const mention = `/start@${BOT_USERNAME}`;
+      const code = "A".repeat(43);
+      const start = (messageId: number, text: string, content: DynamicRecord = {}) =>
+        runCauseEffect(
+          messaging.deliver(
+            FILES_CHAT,
+            update(messageId, {
+              text,
+              entities: [{ type: "bot_command", offset: 0, length: text.split(" ")[0]?.length }],
+              ...content,
+            }),
+          ),
+        );
+      placements.length = 0;
+      await start(21, `${mention} ${code}`);
+      await start(22, "/start");
+      await start(23, mention);
+      await start(24, `${mention} report`);
+      await start(25, "/start", { chat: { id: Number(FILES_CHAT), type: "private" } });
+      const answered = () => placements.map(({ reply }) => Number(reply)).sort((left, right) => left - right);
+      const deadline = Date.now() + 5_000;
+      while (placements.length < 3) {
+        assert.ok(Date.now() < deadline, `The bot answered only the messages [${answered().join(", ")}].`);
+        await new Promise((wake) => setImmediate(wake));
+      }
+      assert.deepEqual(answered(), [23, 24, 25]);
+      const saved = threads.history
+        .recent(filesConnection, FILES_CHAT, null, 50)
+        .filter(({ id }) => Number(id) > 20 && Number(id) < 26)
+        .map(({ id, text }) => ({ id, text }));
+      assert.deepEqual(saved, [
+        { id: "22", text: "/start" },
+        { id: "23", text: "/start" },
+        { id: "24", text: "/start report" },
+        { id: "25", text: "/start" },
+      ]);
+      return { answered: answered(), saved };
+    });
+  });
+
+  let topicsConnection = "";
+  await boot(async (threads) => {
+    topicsConnection = await linkGroup(threads, TOPICS_CHAT);
+  });
+
+  await boot(async (threads, messaging) => {
+    await runCauseEffect(messaging.addTelegramOrchestrator({}));
+    const chat = { id: Number(TOPICS_CHAT), type: "supergroup", title: "Topics", is_forum: true };
+    const ana = { id: 5, is_bot: false, first_name: "Ana" };
+    const bot = { id: Number(BOT), is_bot: true, first_name: "OpenBot" };
+    const topic = (id: number, creator: DynamicRecord = ana) => ({
+      message_thread_id: id,
+      is_topic_message: true,
+      reply_to_message: { message_id: id, from: creator, chat, forum_topic_created: { name: "Work" } },
+    });
+    const replyTo = (messageId: number, from: DynamicRecord = ana) => ({
+      reply_to_message: { message_id: messageId, from, chat, text: "Earlier" },
+    });
+    const say = (messageId: number, text: string, content: DynamicRecord = {}) =>
+      runCauseEffect(
+        messaging.deliver(
+          TOPICS_CHAT,
+          update(messageId, { chat, from: { ...ana, id: messageId }, forward_origin: undefined, text, ...content }),
+        ),
+      );
+    const mention = {
+      text: `@${BOT_USERNAME} help`,
+      entities: [{ type: "mention", offset: 0, length: BOT_USERNAME.length + 1 }],
+    };
+    const receives = async (expected: number[]) => {
+      const deadline = Date.now() + 5_000;
+      while (!expected.every((id) => received.includes(id))) {
+        assert.ok(Date.now() < deadline, `The agent received only the messages [${received.join(", ")}].`);
+        await new Promise((wake) => setImmediate(wake));
+      }
+      assert.deepEqual(
+        received.toSorted((left, right) => left - right),
+        expected,
+      );
+    };
+
+    await step("a linked topic gives the agent only messages for the bot (#16073)", async () => {
+      received.length = 0;
+      await say(100, "", { ...topic(87), ...mention });
+      await receives([100]);
+      await say(101, "Hello Ben", topic(87));
+      await say(102, "Hello Ana", { ...topic(87), ...replyTo(101) });
+      await say(103, "And tomorrow?", { ...topic(87), ...replyTo(900, bot) });
+      await say(104, "I agree", { ...topic(87), ...replyTo(100) });
+      await say(105, "stop", topic(87));
+      await say(106, "", { ...topic(87), ...mention });
+      await receives([100, 103, 104, 106]);
+      const saved = threads.history.recent(topicsConnection, TOPICS_CHAT, "t87", 50).map(({ id }) => id);
+      for (const id of ["100", "101", "102", "105"])
+        assert.ok(saved.includes(id), `The topic history has no message ${id}.`);
+      return { received: [...received], saved };
+    });
+
+    await step("the first message of a topic that the bot made is not a reply to the bot (#16073)", async () => {
+      received.length = 0;
+      await say(110, "", { ...topic(88, bot), ...mention });
+      await receives([110]);
+      await say(111, "Hello Ben", topic(88, bot));
+      await say(112, "", { ...topic(88, bot), ...mention });
+      await receives([110, 112]);
+      return { received: [...received] };
+    });
+
+    await step("the General topic uses the same rule (#16073)", async () => {
+      received.length = 0;
+      await say(120, "", mention);
+      await receives([120]);
+      await say(121, "Hello Ben");
+      await say(122, "I agree", { ...replyTo(120), message_thread_id: 120 });
+      await say(123, "", mention);
+      await receives([120, 122, 123]);
+      return { received: [...received] };
+    });
+
+    await step("the other pictures of an album that mentions the bot reach the agent (#16073)", async () => {
+      received.length = 0;
+      const picture = (id: string) => ({
+        text: undefined,
+        media_group_id: "album-1",
+        photo: [{ file_id: id, file_unique_id: id, width: 1, height: 1, file_size: 8 }],
+      });
+      await say(130, "", {
+        ...topic(87),
+        ...picture("ALBUM-1"),
+        caption: mention.text,
+        caption_entities: mention.entities,
+      });
+      await say(131, "", { ...topic(87), ...picture("ALBUM-2") });
+      await receives([130, 131]);
+      return { received: [...received] };
     });
   });
 

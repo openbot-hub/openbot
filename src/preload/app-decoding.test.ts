@@ -9,6 +9,8 @@ import type {
   CentralAuthState,
   MobileConnectedDevice,
   NotificationOpenedEvent,
+  SavedAccount,
+  SavedAccountsState,
   UpdateStatus,
   WorkflowNotificationOpenedEvent,
 } from "@openbot/contracts/ipc";
@@ -23,6 +25,7 @@ import {
   decodeAppLanguagePreference,
   decodeApprovalAutomationPreference,
   decodeAppSetupState,
+  decodeBillingPaymentDue,
   decodeBillingPlanChangePreview,
   decodeBillingState,
   decodeCentralAuthState,
@@ -47,6 +50,7 @@ import {
   decodePendingEmailLink,
   decodePendingMarketplaceListing,
   decodeProviderDetectionSettings,
+  decodeSavedAccountsState,
   decodeSentMessageStats,
   decodeTelemetryPreference,
   decodeUpdatePreference,
@@ -111,6 +115,14 @@ const codeSent = {
   resendAvailableAt: 1,
 } satisfies CentralAuthState;
 
+const savedAccount = {
+  id: "user-2",
+  email: "second@example.com",
+  name: null,
+  avatarUrl: null,
+  expired: false,
+} satisfies SavedAccount;
+
 const voiceServer = {
   address: "http://studio.local:8000/v1",
   hasApiKey: true,
@@ -122,6 +134,38 @@ const voiceServer = {
     voice: null,
   },
 };
+
+const behavior = {
+  launchAtLogin: true,
+  keepRunningInBackground: false,
+  showInDock: true,
+  keepAwake: null,
+  keepAwakeOnBattery: null,
+  keepAwakeOfferAnswered: null,
+  quitGuard: null,
+  useGpu: null,
+  useGpuAtStart: null,
+};
+
+const appearance = {
+  appearance: "dark",
+  transparentWindow: false,
+  palette: null,
+  palettes: [],
+  chatBackgroundLight: null,
+  chatBackgroundDark: null,
+  interfaceFont: null,
+  codeFont: null,
+} satisfies AppAppearancePreference;
+
+const connectedDevice = {
+  sessionId: "session-1",
+  name: "Phone",
+  platform: "ios",
+  connectedAt: 1,
+  lastActiveAt: 2,
+  via: "link",
+} satisfies MobileConnectedDevice;
 
 const valid: [string, (value: unknown) => unknown, unknown][] = [
   ["server latency null", decodeHostedServerLatency, null],
@@ -138,25 +182,13 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
       showInDock: true,
       keepAwake: null,
       keepAwakeOnBattery: null,
+      keepAwakeOfferAnswered: null,
       quitGuard: "always",
       useGpu: false,
       useGpuAtStart: true,
     },
   ],
-  [
-    "app behavior with no quit guard",
-    decodeAppBehaviorPreference,
-    {
-      launchAtLogin: true,
-      keepRunningInBackground: false,
-      showInDock: true,
-      keepAwake: null,
-      keepAwakeOnBattery: null,
-      quitGuard: null,
-      useGpu: null,
-      useGpuAtStart: null,
-    },
-  ],
+  ["app behavior with no quit guard", decodeAppBehaviorPreference, behavior],
   ["a voice server", decodeVoiceServerSettings, voiceServer],
   ["no voice server", decodeVoiceServerSettings, null],
   [
@@ -333,6 +365,16 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
   ],
   ["code sent", decodeCentralAuthState, codeSent],
   [
+    "saved accounts",
+    decodeSavedAccountsState,
+    { accounts: [savedAccount], complete: true, adding: null } satisfies SavedAccountsState,
+  ],
+  [
+    "saved accounts with a sign-in",
+    decodeSavedAccountsState,
+    { accounts: [], complete: false, adding: codeSent } satisfies SavedAccountsState,
+  ],
+  [
     "code sent with every option",
     decodeCentralAuthState,
     {
@@ -478,6 +520,27 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
     { ...updateStatus, phase: "downloading", requiredVersion: "0.70.0" } satisfies UpdateStatus,
   ],
   [
+    "update status after an automatic install",
+    decodeUpdateStatus,
+    { ...updateStatus, installedAutomatically: true, automaticRefusal: "outside_rollout" } satisfies UpdateStatus,
+  ],
+  [
+    "update status during an automatic install",
+    decodeUpdateStatus,
+    { ...updateStatus, phase: "installing", installingAutomatically: true } satisfies UpdateStatus,
+  ],
+  [
+    "default update preference",
+    decodeUpdatePreference,
+    {
+      autoDownload: true,
+      allowRemoteUpdates: true,
+      autoInstall: true,
+      autoInstallIsDefault: true,
+      earlyAccess: false,
+    },
+  ],
+  [
     "update preference",
     decodeUpdatePreference,
     { autoDownload: true, allowRemoteUpdates: true, autoInstall: false, earlyAccess: true },
@@ -530,57 +593,10 @@ const malformed: [string, (value: unknown) => unknown, unknown][] = [
   ["server latency Number.NaN", decodeHostedServerLatency, Number.NaN],
   ["a custom server checkout without a result", decodeCustomServerCheckoutResult, {}],
   ["a custom server checkout with a text result", decodeCustomServerCheckoutResult, { opened: "yes" }],
-  [
-    "an unknown quit guard",
-    decodeAppBehaviorPreference,
-    {
-      launchAtLogin: true,
-      keepRunningInBackground: false,
-      showInDock: true,
-      keepAwake: null,
-      keepAwakeOnBattery: null,
-      quitGuard: "sometimes",
-    },
-  ],
-  [
-    "a missing quit guard",
-    decodeAppBehaviorPreference,
-    {
-      launchAtLogin: true,
-      keepRunningInBackground: false,
-      showInDock: true,
-      keepAwake: null,
-      keepAwakeOnBattery: null,
-    },
-  ],
-  [
-    "a Dock choice that is not a switch",
-    decodeAppBehaviorPreference,
-    {
-      launchAtLogin: true,
-      keepRunningInBackground: true,
-      showInDock: "hidden",
-      keepAwake: null,
-      keepAwakeOnBattery: null,
-      quitGuard: null,
-      useGpu: null,
-      useGpuAtStart: null,
-    },
-  ],
-  [
-    "a GPU choice that is not a switch",
-    decodeAppBehaviorPreference,
-    {
-      launchAtLogin: true,
-      keepRunningInBackground: false,
-      showInDock: true,
-      keepAwake: null,
-      keepAwakeOnBattery: null,
-      quitGuard: null,
-      useGpu: "off",
-      useGpuAtStart: true,
-    },
-  ],
+  ["an unknown quit guard", decodeAppBehaviorPreference, { ...behavior, quitGuard: "sometimes" }],
+  ["a missing quit guard", decodeAppBehaviorPreference, { ...behavior, quitGuard: undefined }],
+  ["a Dock choice that is not a switch", decodeAppBehaviorPreference, { ...behavior, showInDock: "hidden" }],
+  ["a GPU choice that is not a switch", decodeAppBehaviorPreference, { ...behavior, useGpu: "off" }],
   ["sent message stats with a negative count", decodeSentMessageStats, { firstSentAt: null, sentCount: -1 }],
   ["a license reminder claim with a text answer", decodeLicenseReminderClaim, "false"],
   [
@@ -628,7 +644,7 @@ const malformed: [string, (value: unknown) => unknown, unknown][] = [
   [
     "a voice server test with an empty model",
     decodeVoiceServerProbe,
-    { ok: true, models: { transcription: [""], speech: [], voices: [] } },
+    { ok: true, models: { transcription: [""], speech: [], other: [], voices: [] } },
   ],
   [
     "app info on an unknown platform",
@@ -650,120 +666,77 @@ const malformed: [string, (value: unknown) => unknown, unknown][] = [
   ],
   ["approval automation without overrides", decodeApprovalAutomationPreference, { defaultAutoApprove: true }],
   ["language preference with an unknown tag", decodeAppLanguagePreference, { language: "xx" }],
-  ["appearance preference with no transparent window", decodeAppAppearancePreference, { appearance: "dark" }],
+  [
+    "appearance preference with no transparent window",
+    decodeAppAppearancePreference,
+    { ...appearance, transparentWindow: undefined },
+  ],
   [
     "appearance preference with a string transparent window",
     decodeAppAppearancePreference,
-    { appearance: "dark", transparentWindow: "true" },
+    { ...appearance, transparentWindow: "true" },
   ],
   [
     "appearance preference with no theme palettes",
     decodeAppAppearancePreference,
-    { appearance: "dark", transparentWindow: false, palette: null },
+    { ...appearance, palettes: undefined },
   ],
-  [
-    "a theme palette id with a path",
-    decodeAppAppearancePreference,
-    { appearance: "dark", transparentWindow: false, palette: "../omarchy", palettes: [] },
-  ],
+  ["a theme palette id with a path", decodeAppAppearancePreference, { ...appearance, palette: "../omarchy" }],
   [
     "a theme palette color that is not hex",
     decodeAppAppearancePreference,
     {
-      appearance: "dark",
-      transparentWindow: false,
-      palette: null,
+      ...appearance,
       palettes: [{ ...omarchyPalette, colors: { ...omarchyPalette.colors, accent: "red; background: url(x)" } }],
     },
   ],
   [
     "a theme palette with a missing color",
     decodeAppAppearancePreference,
-    {
-      appearance: "dark",
-      transparentWindow: false,
-      palette: null,
-      palettes: [{ ...omarchyPalette, colors: { canvas: "#1a1b26" } }],
-    },
+    { ...appearance, palettes: [{ ...omarchyPalette, colors: { ...omarchyPalette.colors, accent: undefined } }] },
   ],
   [
     "appearance preference with no chat background",
     decodeAppAppearancePreference,
-    { appearance: "dark", transparentWindow: false, palette: null, palettes: [] },
+    { ...appearance, chatBackgroundLight: undefined },
   ],
-  [
-    "appearance preference with no font",
-    decodeAppAppearancePreference,
-    {
-      appearance: "dark",
-      transparentWindow: false,
-      palette: null,
-      palettes: [],
-      chatBackgroundLight: null,
-      chatBackgroundDark: null,
-    },
-  ],
+  ["appearance preference with no font", decodeAppAppearancePreference, { ...appearance, interfaceFont: undefined }],
   [
     "a font name that ends the CSS string",
     decodeAppAppearancePreference,
-    {
-      appearance: "dark",
-      transparentWindow: false,
-      palette: null,
-      palettes: [],
-      chatBackgroundLight: null,
-      chatBackgroundDark: null,
-      interfaceFont: 'Arial"; background: url(x)',
-      codeFont: null,
-    },
+    { ...appearance, interfaceFont: 'Arial"; background: url(x)' },
   ],
   ["an installed font with a semicolon", decodeInstalledFonts, ["Arial", "Menlo; color: red"]],
   ["installed fonts that are not a list", decodeInstalledFonts, "Arial"],
   [
     "a chat background that is not a hex color",
     decodeAppAppearancePreference,
-    {
-      appearance: "dark",
-      transparentWindow: false,
-      palette: null,
-      palettes: [],
-      chatBackgroundLight: null,
-      chatBackgroundDark: "red; background: url(x)",
-    },
+    { ...appearance, chatBackgroundDark: "red; background: url(x)" },
   ],
   [
     "a chat background with an alpha channel",
     decodeAppAppearancePreference,
-    {
-      appearance: "light",
-      transparentWindow: false,
-      palette: null,
-      palettes: [],
-      chatBackgroundLight: "#f1f2ff00",
-      chatBackgroundDark: null,
-    },
+    { ...appearance, chatBackgroundLight: "#f1f2ff00" },
   ],
   ["an unknown account status", decodeCentralAuthState, { status: "banned" }],
   ["signed out with an unknown reason", decodeCentralAuthState, { status: "signed_out", reason: "expired" }],
   ["signed in without a user", decodeCentralAuthState, { status: "signed_in" }],
+  ["saved accounts with no list", decodeSavedAccountsState, { complete: true, adding: null }],
+  ["saved accounts with no complete flag", decodeSavedAccountsState, { accounts: [savedAccount], adding: null }],
+  [
+    "a saved account with no expired flag",
+    decodeSavedAccountsState,
+    { accounts: [{ ...savedAccount, expired: undefined }], complete: true, adding: null },
+  ],
+  [
+    "saved accounts with a wrong sign-in",
+    decodeSavedAccountsState,
+    { accounts: [], complete: true, adding: { ...codeSent, expiresAt: "soon" } },
+  ],
   ["code sent with a text expiry", decodeCentralAuthState, { ...codeSent, expiresAt: "soon" }],
   ["Mobile Connect ticket without data", decodeMobileConnectTicket, { expiresAt: 1 }],
-  [
-    "an invalid phone link host",
-    decodeMobileConnectedDevices,
-    [
-      {
-        sessionId: "s",
-        name: "n",
-        platform: "ios",
-        connectedAt: 1,
-        lastActiveAt: 2,
-        via: "link",
-        connectLinkHostId: false,
-      },
-    ],
-  ],
-  ["a device on an unknown platform", decodeMobileConnectedDevices, [{ sessionId: "s", name: "n", platform: "tv" }]],
+  ["an invalid phone link host", decodeMobileConnectedDevices, [{ ...connectedDevice, connectLinkHostId: false }]],
+  ["a device on an unknown platform", decodeMobileConnectedDevices, [{ ...connectedDevice, platform: "tv" }]],
   ["account sessions that are not a list", decodeAccountSessions, { sessionId: "s" }],
   [
     "an account session with a text revocable",
@@ -914,6 +887,13 @@ describe("pending Marketplace listing", () => {
     ["an id that is not text", { kind: "agent", id: 42 }],
   ])("refuses %s", (_name, value) => {
     expect(decodePendingMarketplaceListing(value)).toBeNull();
+  });
+});
+
+describe("saved accounts", () => {
+  it("drops a session token", () => {
+    const state = { accounts: [{ ...savedAccount, sessionToken: "secret" }], complete: true, adding: null };
+    expect(decodeSavedAccountsState(state)).toEqual({ accounts: [savedAccount], complete: true, adding: null });
   });
 });
 
@@ -1105,5 +1085,20 @@ describe("plan change preview decoding", () => {
     ["a period end that is text", { ...upgrade, periodEnd: "soon" }],
   ])("refuses an upgrade with %s", (_name, value) => {
     expect(() => decodeBillingPlanChangePreview(value)).toThrow("Invalid plan change response.");
+  });
+});
+
+describe("payment status decoding", () => {
+  it("keeps the products with a payment that is past due", () => {
+    expect(decodeBillingPaymentDue({ products: [] })).toEqual({ products: [] });
+    expect(decodeBillingPaymentDue({ products: ["server", "card"], extra: 1 })).toEqual({ products: ["server"] });
+  });
+
+  it.each([
+    ["no products", {}],
+    ["text for the products", { products: "server" }],
+    ["no object", null],
+  ])("refuses a response with %s", (_name, value) => {
+    expect(() => decodeBillingPaymentDue(value)).toThrow("Invalid payment status response.");
   });
 });
