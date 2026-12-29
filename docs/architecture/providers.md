@@ -283,8 +283,10 @@ lost, and the model got only excerpts of the chat. The start instructions stay i
 `developerInstructions`, and the next turn gets the current text in `<openbot_agent_context>` or
 `<openbot_agent_instructions>`, only when it is different from the text of the session start:
 
-- The third line of the session's file in `provider-toolsets` has the hash of that start text, or `changed`
-  after the first difference. A session that changed gets the current text again after an OpenBot
+- The block says that it replaces the profile and settings rules of the start text (`REPLACES_START_CONTEXT`).
+  Without this line, Codex models still follow a rule that is off now, because the start text keeps it.
+- The third line of the session's file in `provider-toolsets` has the hash of that start text (`start:<hash>`),
+  or `changed` after the first difference. `start` alone is a session of an older version. A session that changed gets the current text again after an OpenBot
   restart and after a compaction, because Codex then puts its start instructions back.
 - Codex reads `AGENTS.md` itself when it loads a thread, and adds a changed file to the end of the chat
   (checked with 0.180.0). It does not see a change while the thread stays loaded, so OpenBot sends it.

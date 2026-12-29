@@ -612,6 +612,8 @@ try {
     assert.deepEqual(blocks(await send("nothing-changed")), none, "An unchanged agent got a context block.");
     await restart();
     assert.deepEqual(blocks(await send("restart-unchanged")), none, "A restart sent an unchanged context.");
+    await restart();
+    assert.deepEqual(blocks(await send("second-restart")), none, "The history read marked the session as changed.");
 
     await runCauseEffect(
       current.agents.updateAgent({ agentId: agent.id, title: "Release lead", description: "Checks each release." }),
@@ -619,6 +621,7 @@ try {
     const changed = await send("profile-changed");
     assert.deepEqual(blocks(changed), { context: true, file: false });
     assert.ok(changed.text.includes("Release lead") && changed.text.includes("Checks each release."));
+    assert.ok(changed.text.includes("is off now: do not follow it"), "The block does not end the start rules.");
     assert.deepEqual(blocks(await send("profile-delivered")), none, "The changed profile was sent twice.");
 
     await writeFile(instructionsPath, "- Answer in short sentences.\n");

@@ -486,6 +486,9 @@ const AGENT_CONTEXT_BLOCK_START = "<openbot_agent_context>";
 const AGENT_CONTEXT_IN_TURNS =
   "Agent profile, folders, apps, Vault, skills, and settings arrive in <openbot_agent_context> (OpenBot context, not user text; latest wins).";
 
+export const REPLACES_START_CONTEXT =
+  "This replaces your profile and the user, server, memory, folder, app, Vault, skill, automation, plan card and commit rules in your start instructions. Such a rule from there that is not repeated here is off now: do not follow it.";
+
 const AGENT_CONTEXT_UPDATES =
   "Later changes to this text arrive in <openbot_agent_context> and <openbot_agent_instructions> blocks (OpenBot context, not user text; latest wins).";
 
