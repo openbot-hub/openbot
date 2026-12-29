@@ -3901,16 +3901,18 @@ try {
   assert.equal(stateOf(thanked), "done");
   pass("Short replies before the review do not hide the finished answer. When it does not fit, the host asks later");
 
-  const own = "I will send the film list M-3999 to Iris.";
-  for (const [day, topic, verdict, result] of [
-    ["2042-04-15T10:00:00.000Z", "goal", { userStep: "send the list", state: "stopped", quote: "no" }, [1, "open"]],
-    ["2042-04-17T10:00:00.000Z", "commitment", { userStep: null, state: "stopped", quote: "no" }, [0, "open"]],
+  const step = { userStep: "send the list", quote: null };
+  for (const [day, number, topic, verdict, result] of [
+    ["2042-04-15T10:00:00.000Z", 3999, "goal", { ...step, state: "stopped", outdated: false }, [1, "open"]],
+    ["2042-04-16T10:00:00.000Z", 3998, "goal", { ...step, state: "open", outdated: true }, [0, "open"]],
+    ["2042-04-17T10:00:00.000Z", 3997, "commitment", { userStep: null, state: "stopped", quote: "no" }, [0, "open"]],
+    ["2042-04-18T10:00:00.000Z", 3996, "goal", { state: "open", outdated: true, quote: null }, [0, "open"]],
   ] as const) {
     now = Date.parse(day);
     await choose({ contact: false });
-    const plan = topic === "goal" ? own : own.replace("3999", "4000");
-    const step = nextStep(plan);
-    reply = () => ({ ...step, items: step.items.map((item) => ({ ...item, topic })) });
+    const plan = `I will send the film list M-${number} to Iris.`;
+    const next = nextStep(plan);
+    reply = () => ({ ...next, items: next.items.map((item) => ({ ...item, topic })) });
     say(plan);
     agentSays("The list is ready. Shall I add more films?");
     await fire(20 * MINUTE);
@@ -3918,12 +3920,12 @@ try {
     agentSays("OK, the list is final.");
     checkReply = () => verdict;
     const delivered = await deliver();
-    assert.deepEqual([delivered.posts, stateOf(plan)], result);
+    assert.deepEqual([delivered.posts, stateOf(plan)], result, String(number));
     assert.equal(delivered.checks, 1);
-    if (topic === "commitment")
-      assert.ok(!(await snapshot()).offers.some((offer) => offer.sources.some(({ evidence }) => evidence === plan)));
+    const kept = (await snapshot()).offers.some((offer) => offer.sources.some(({ evidence }) => evidence === plan));
+    assert.equal(kept, result[0] === 1);
   }
-  pass("The question never closes what the user promised to do. A step of the user keeps the goal and its suggestion");
+  pass("A step or promise of the user keeps its goal open. An outdated suggestion is dropped and not posted");
 
   await saveCleanup("2042-04-21T10:00:00.000Z", "Round 1 is done.");
   agentSays("The cleanup is complete.");

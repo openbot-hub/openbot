@@ -745,14 +745,14 @@ export class Assistance {
       update({ readThrough: offer.readThrough, held: { until, tries: failures } });
       return false;
     }
-    if (answer.state === "open") {
+    if (!answer.outdated) {
       update({ readThrough: last, held: undefined });
       return true;
     }
-    const action = answer.state === "finished" ? "done" : "dismiss";
+    const action = answer.over === "finished" ? "done" : "dismiss";
     this.store.write(memberId, { ...record, offers: record.offers.filter((row) => row.id !== offer.id) });
     const items = fresh.items.map((entry) =>
-      entry.item.id === plan.id && plan.topic !== "commitment"
+      answer.over && entry.item.id === plan.id && plan.topic !== "commitment"
         ? editEntry(entry, { kind: "item", id: plan.id, action }, now, redact)
         : entry,
     );

@@ -1030,12 +1030,12 @@ right after the post, and with a later message that names a draft (at most the t
 This does not count as an answer.
 A conflict and an approval need no extra model call to deliver a message. A next step can become old. If the
 chat has rows that the review did not read, the host asks the background model one question just before a post
-or a private alert (`#stillOpen` in `assistance.ts`, #44411). It sends the plan, the suggestion and up to 40
-later messages, redacted and cut to 500 characters each, with no messages of other people or answers to them. If
-the work is finished or stopped, the host posts nothing and closes the goal. The model must quote the chat, and
-the user can reopen the goal in History. A step that the user still must do personally keeps the goal open, and
-the host never closes a `commitment` here. The question uses the agent's budget. After three failed answers, the
-suggestion stays only in the private list until the user selects Later.
+or a private alert (`#stillOpen` in `assistance.ts`, #44411), with the plan, the suggestion and up to 40 later
+messages of this user and the agent, redacted and cut to 500 characters each. If the suggestion is outdated, the
+host drops it. If the work is finished or stopped, it also closes the goal, which the user can reopen in
+History. The model must quote the chat. A step that the user still must do keeps the goal open, and the host
+never closes a `commitment` here. After three failed answers, the suggestion stays only in the private list
+until the user selects Later.
 
 A private alert contains no suggestion text. With the main window or browser tab in focus,
 the app shows a short notice. Open takes the user to the private list on the correct server.

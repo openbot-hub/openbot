@@ -179,6 +179,7 @@ export const decodeAssistanceReview = Effect.fn("Assistance.decode")(function* (
 const StillOpen = Schema.Struct({
   userStep: Schema.optional(Schema.NullOr(Schema.String)),
   state: Schema.Literals(["open", "finished", "stopped"]),
+  outdated: Schema.optional(Schema.NullOr(Schema.Boolean)),
   quote: Schema.optional(Schema.NullOr(Schema.String)),
 });
 
@@ -196,7 +197,8 @@ export function stillOpenCheck(
     "chat is what the user and the agent said after the user's plan, oldest first. Return state finished if it says that the planned work is done, stopped if the user ended or declined that work, else open. A partial result, a plan, a question, other work, a later time or an answer to an automatic suggestion about something else is open. When unsure return open.",
     "First fill userStep: a step of the plan that the user said they will do personally, such as sending a file or checking the result, if chat does not say that they did it or dropped it. Else null. Work of the agent, optional help and later ideas are no such step. If userStep is not null, state is open, also when the agent's part is finished or the user stopped the agent.",
     "For finished and stopped, copy the words that prove it from one chat text into quote: exact, continuous, at most 240 characters. For open, quote is null.",
-    '{"userStep":null,"state":"open","quote":null}',
+    "Set outdated true if chat shows that the suggestion is no longer right: its message or draft has an old number or state, or asks for work that is done, stopped or declined. A suggestion that helps with userStep is not outdated. Else false.",
+    '{"userStep":null,"state":"open","outdated":false,"quote":null}',
     JSON.stringify({
       plan: { title: redact(plan.title), text: redact(plan.evidence) },
       suggestion: { message: redact(offer.message), draft: redact(offer.draft) },
@@ -205,14 +207,11 @@ export function stillOpenCheck(
   ].join("\n");
   const decode = Effect.fn("Assistance.decodeStillOpen")(function* (answer: string) {
     const json = yield* Effect.try(() => extractJsonObject(answer));
-    const { userStep, state, quote } = yield* Schema.decodeUnknownEffect(StillOpen)(json);
-    if (userStep) return { state: "open" as const };
-    if (
-      state !== "open" &&
-      !chat.some((row) => !!quote && row.from !== "automatic suggestion" && row.text.includes(quote))
-    )
+    const { userStep, state, outdated, quote } = yield* Schema.decodeUnknownEffect(StillOpen)(json);
+    const over = userStep || state === "open" ? null : state;
+    if (over && !chat.some((row) => !!quote && row.from !== "automatic suggestion" && row.text.includes(quote)))
       return yield* Effect.fail("invalid");
-    return { state };
+    return { over, outdated: !!over || outdated === true };
   });
   return { body, decode };
 }
