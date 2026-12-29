@@ -19,6 +19,7 @@ export const messages = {
   "preview.folder.empty": "Deze map is leeg.",
   "preview.folder.truncated": "Alleen de eerste {limit} items worden getoond.",
   "preview.truncated": "Voorvertoning ingekort na {limit} tekens.",
+  "preview.withoutColors": "Zonder kleuren, omdat het bestand of een regel erin erg lang is.",
   "preview.unavailable": "Voorvertoning niet beschikbaar.",
   "preview.unsupported.title": "Voorvertoning niet beschikbaar",
   "preview.unsupported.description": "Dit bestandstype kan worden geopend in de standaardapp.",

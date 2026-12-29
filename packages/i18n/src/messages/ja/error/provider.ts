@@ -251,6 +251,8 @@ export const messages = {
     "{provider} の起動が {seconds} 秒以内に完了しませんでした。コンピューターの負荷が高い可能性があります。",
   "error.provider.acpModelsTimedOut":
     "{provider} が {seconds} 秒以内にモデルを一覧表示しませんでした。コンピューターの負荷が高い可能性があります。",
+  "error.provider.acpChatUnsupported":
+    "{provider} はチャットを開始できません。このバージョンの {provider} は OpenBot でのチャットに対応していません。プロバイダーを開き、{provider} を選択して削除してください。作成者が新しいバージョンを公開したら、もう一度インストールできます。",
   "error.provider.startStopped":
     "{provider} の起動に続けて何度も失敗したため、OpenBot は再試行を停止しました。プロバイダーを更新して再試行してください。",
   "error.provider.startPaused":
@@ -539,6 +541,8 @@ export const messages = {
     "Grok がサービスに接続できません。インターネット接続を確認してから、メッセージをもう一度送信してください。",
   "error.provider.grokRefused":
     "Grok のモデルがこのリクエストを拒否しました。リクエストを変更するか、このエージェントに別のモデルを選んでから、もう一度お試しください。\n{detail}",
+  "error.provider.kiroNeedsV3Engine":
+    "{provider} は古いエンジンでこのエージェントのツールを使えません。このカスタム ACP エージェントを編集し、引数の最後に「--agent-engine=v3」を追加してから、メッセージをもう一度送信してください。Kiro CLI 2.36 以降が必要です。",
   "error.provider.antigravityRemoteWindowsSignIn":
     "Windows ホストでは、Gemini は Google のページをホスト上で開きます。ホストのコンピューターで Gemini を接続してください。",
   "error.provider.cursorArchivePath": "Cursor のアーカイブに予期しないファイルがあります。",

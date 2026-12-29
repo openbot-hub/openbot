@@ -526,6 +526,10 @@ export const messages = {
   "error.backend.dashboardChart": "התרשים בכרטיס אינו תקין.",
   "error.backend.dashboardContent": "הכותרת או התוכן של הכרטיס ריקים או ארוכים מדי.",
   "error.backend.dashboardRefresh": "עדכון אוטומטי צריך פקודה ומרווח זמן בין 10 שניות ליום אחד.",
+  "error.backend.dashboardTabLimit": "לוח המחוונים יכול להכיל רק {limit} לשוניות.",
+  "error.backend.dashboardTabGone": "הלשונית לא קיימת או שכבר נמחקה.",
+  "error.backend.dashboardTabAccess":
+    "בלשונית הזו יש כרטיסים של סוכנים שאין לך אפשרות להשתמש בהם. יש לבקש ממנהל לשנות אותה.",
   "error.backend.dashboardPageLimit": "לוח המחוונים יכול להכיל רק {limit} דפים.",
   "error.backend.dashboardPageGone": "הדף לא קיים או שכבר הוסר.",
   "error.backend.dashboardPagePublishUnavailable": "יש להתחבר ל-OpenBot כדי לפרסם דף.",
@@ -699,6 +703,7 @@ export const messages = {
     "לסוכן הזה כבר יש {count} משימות שלא הסתיימו. יש להתחיל משימה נוספת כשאחת מהן תסתיים.",
   "error.backend.taskOpenLimitReached": "לסוכן הזה יש {count} משימות פתוחות. יש לסגור משימה ואז להתחיל או לפתוח אחרת.",
   "error.backend.taskRemoteUnsupported": "משימות זמינות רק לסוכנים שנמצאים במחשב הזה.",
+  "error.backend.taskFollowUpFailed": "הטיפול בהודעת ההמשך בשעה {time} UTC ב״{title}״ נכשל. {reason}",
   "error.backend.taskMessageFailed": "OpenBot לא הצליח לשלוח את ההודעה למשימה. יש לנסות שוב מאוחר יותר.",
   "error.backend.taskStartFailed": "OpenBot לא הצליח להתחיל את המשימה. יש לבצע את העבודה בתור הזה במקום.",
   "error.backend.uiBlockActionRunning": "OpenBot עדיין מבצע את הפעולה. יש להמתין עד שתסתיים.",

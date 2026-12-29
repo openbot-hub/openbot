@@ -243,6 +243,8 @@ export const messages = {
   "error.provider.acpStartTimedOut": "{provider} belum selesai dimulai dalam {seconds} detik. Komputer mungkin sibuk.",
   "error.provider.acpModelsTimedOut":
     "{provider} tidak menampilkan daftar model dalam {seconds} detik. Komputer mungkin sibuk.",
+  "error.provider.acpChatUnsupported":
+    "{provider} tidak dapat memulai obrolan. Versi {provider} ini tidak mendukung obrolan di OpenBot. Buka Penyedia, pilih {provider}, lalu hapus. Anda dapat menginstalnya lagi setelah pembuatnya merilis versi baru.",
   "error.provider.startStopped":
     "{provider} gagal dimulai beberapa kali berturut-turut sehingga OpenBot berhenti mencoba. Segarkan daftar penyedia untuk mencoba lagi.",
   "error.provider.startPaused":
@@ -527,6 +529,8 @@ export const messages = {
     "Grok tidak dapat terhubung ke layanannya. Periksa koneksi internet, lalu kirim ulang pesan.",
   "error.provider.grokRefused":
     "Model Grok menolak permintaan ini. Ubah permintaan atau pilih model lain untuk agen ini, lalu coba lagi.\n{detail}",
+  "error.provider.kiroNeedsV3Engine":
+    '{provider} tidak dapat menggunakan alat agen ini dengan mesin lamanya. Edit agen ACP khusus ini, tambahkan "--agent-engine=v3" di akhir Argumen, lalu kirim ulang pesan Anda. Ini memerlukan Kiro CLI 2.36 atau yang lebih baru.',
   "error.provider.antigravityRemoteWindowsSignIn":
     "Di host Windows, Gemini membuka halaman Google di host itu sendiri. Hubungkan Gemini di komputer host.",
   "error.provider.cursorArchivePath": "Arsip Cursor berisi file yang tidak sesuai.",

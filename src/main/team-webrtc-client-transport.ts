@@ -341,6 +341,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       resolve: (value: TeamProtocolV2Json) => void;
       reject: (error: Error) => void;
       timer: ReturnType<typeof setTimeout>;
+      startedAt: number;
       profile: RemoteRequestProfile | null;
     }
   >();
@@ -1081,6 +1082,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         resolve,
         reject,
         profile,
+        startedAt: Date.now(),
         timer: startRemoteRequestDeadline(
           timeoutMs,
           () => this.#lastAnswerAt.get(hostId) ?? 0,
@@ -1242,6 +1244,11 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
 
   hasActiveTransfers(): boolean {
     return this.#files.hasActiveTransfers();
+  }
+
+  hasRequestRunningFor(milliseconds: number): boolean {
+    const startedBefore = Date.now() - milliseconds;
+    return [...this.#pending.values()].some((request) => request.startedAt <= startedBefore);
   }
 
   #inMemorySession(hostId: string): ActiveHost | RetainedSession | undefined {

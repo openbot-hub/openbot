@@ -431,7 +431,6 @@ export const messages = {
   "mobile.chat.imageGallery.shareNeedsUpdate":
     "Voor het delen van meerdere afbeeldingen is de nieuwste versie van de app nodig.",
   "mobile.chat.fileGallery.count": { one: "{count} bestand", other: "{count} bestanden" },
-  "mobile.chat.fileGallery.seeAll": { one: "Bekijk {count} bestand", other: "Bekijk alle {count} bestanden" },
   "mobile.chat.fileGallery.position": "{current} van {total}",
   "mobile.chat.fileGallery.options": "Bestandsopties",
   "mobile.chat.fileGallery.downloadAll": "Alles downloaden",
@@ -803,12 +802,17 @@ export const messages = {
   "mobile.chat.healthRequest.share": "Eén keer delen",
   "mobile.chat.healthRequest.save": "Eén keer opslaan",
   "mobile.chat.healthRequest.alwaysAllow": "Altijd toestaan",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "Deze routine altijd toestaan",
   "mobile.chat.healthRequest.decline": "Niet delen",
   "mobile.chat.healthRequest.declineSave": "Niet opslaan",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "Deze agent leest je gegevens uit Gezondheid zonder te vragen terwijl je de app gebruikt.",
   "mobile.chat.healthRequest.alwaysAllowedWrite":
     "Deze agent slaat gegevens op in Gezondheid zonder te vragen terwijl je de app gebruikt.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "Deze routine leest je gegevens uit Gezondheid zonder te vragen terwijl deze chat open is.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "Deze routine slaat gegevens op in Gezondheid zonder te vragen terwijl deze chat open is.",
   "mobile.chat.healthRequest.askEveryTime": "Elke keer vragen",
   "mobile.chat.healthRequest.reading": "Gezondheid lezen…",
   "mobile.chat.healthRequest.loading": "Gezondheid-verzoek laden…",

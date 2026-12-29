@@ -357,6 +357,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "元に戻す",
   "mobile.server.threads.reopen": "復元",
   "mobile.server.threads.queued": "このスレッドで待機中のメッセージ",
+  "mobile.server.threads.queuedCount": { other: "待機中のメッセージ {count} 件" },
   "mobile.server.threads.failedTitle": "スレッドが失敗しました",
   "mobile.server.threads.failedBody": "プロバイダーから理由が示されませんでした。メッセージを送ると再試行します。",
   "mobile.server.threads.messagePlaceholder": "スレッドにメッセージ",
@@ -656,7 +657,7 @@ export const messages = {
     "ここでスレッド上限を変更するには、このサーバーの OpenBot を更新してください。",
   "mobile.server.settings.agentTaskLimit": "エージェントごとの並列スレッド",
   "mobile.server.settings.agentTaskLimitDescription":
-    "独自の上限がない各エージェントが同時に実行できるスレッド数です。",
+    "独自の上限がない各エージェントが同時に実行できるスレッド数です。8 を超える値にすると、エージェントが自分で開始できるスレッドも増えます。",
   "mobile.server.settings.agentTaskLimitDefault": "デフォルト ({count})",
   "mobile.server.settings.agentLimit": "このサーバーのエージェント",
   "mobile.server.settings.agentLimitDescription": {
@@ -832,6 +833,8 @@ export const messages = {
     "「自動」は、サーバーを実行しているコンピューターのプロキシ設定を使用します。変更するとプロファイルの開いているタブは閉じます。",
   "mobile.server.browserProxies.shareHint":
     "あなたのコンピュータを使用するには、OpenBot デスクトップアプリで共有してください。",
+  "mobile.server.vault.statusUnreadable":
+    "{host} の OpenBot は Vault のファイルを読み取れません。{host} でシステムのキーリングのロックを解除してから、OpenBot を終了してもう一度開いてください。それでも解決しない場合にだけ、{host} で Vault をリセットしてください。",
   "mobile.server.vault.importFailedTitle": "パスワードをインポートできませんでした",
   "mobile.server.vault.payWithoutAsking": "確認なしで支払う",
   "mobile.server.vault.cardLimitPayment": "1 回の支払いの上限 (USD)",

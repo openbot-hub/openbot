@@ -161,6 +161,10 @@ export const messages = {
     "Jika browser tidak kembali ke OpenBot, salin alamat yang ditampilkan dan tempel di sini.",
   "mcp.signIn.relayPasteRequired":
     "OpenBot tidak dapat mengambil data masuk dari browser secara otomatis. Setelah selesai, salin alamat yang ditampilkan browser dan tempel di sini.",
+  "mcp.signIn.relayStepAllow": "Masuk dan izinkan akses.",
+  "mcp.signIn.relayStepNotLoaded": "Halaman terakhir tidak dimuat. Ini normal.",
+  "mcp.signIn.relayStepCopy": "Klik bilah alamat dan salin alamat lengkapnya.",
+  "mcp.signIn.relayStepPaste": "Kembali ke OpenBot dan tempel alamat di bawah.",
   "mcp.signIn.relayAddress": "Alamat browser",
   "mcp.signIn.relaySend": "Kirim",
   "mcp.panel.callbackUrlRelayed":

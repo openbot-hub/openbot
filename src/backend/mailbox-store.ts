@@ -79,6 +79,7 @@ const FAILED_REQUEST_KEY_PREFIX = "failed-request:";
 const LIMIT_WAIT_KEY_PREFIX = "limit-wait:";
 const LIMIT_WAIT_NOTE_END = "Do not send the request again. This note needs no reply.";
 export const AUTO_RESULT_KEY_PREFIX = "auto-result:";
+export const MESSAGE_TASK_KEY_PREFIX = "message-task:";
 export const CHANNEL_RETURN_KEY_PREFIX = "channel-request-result:";
 export const SKIPPABLE_TASK_REPORT_KEY_PREFIX = "skippable-task-report:";
 export const SHOWN_TASK_REPORT_KEY_PREFIX = "shown-task-report:";
@@ -442,7 +443,7 @@ interface EnqueueInput {
   expectsReply?: boolean | undefined;
   welcome?: boolean;
   agentSetup?: boolean;
-  reminder?: { ref: ReminderReference; current(): boolean };
+  reminder?: { ref?: ReminderReference; current(): boolean };
   takeoverAnswer?: boolean;
   fromScript?: boolean;
   workflowRunReport?: WorkflowRunReport;
@@ -473,6 +474,7 @@ export interface MailboxStoredFile {
 }
 
 export interface DeliveryContext extends UsageLimitState {
+  informationalTaskUpdate?: true;
   delivery: QueueDelivery;
   managedAttachments: Array<AttachmentSummary & { path: string }>;
   voiceMessage?: AttachmentSummary & { path: string };
@@ -825,6 +827,10 @@ export class MailboxStore {
     this.#idempotencyChanged();
   }
 
+  isTaskFollowUp(messageId: string): boolean {
+    return this.#queuedWithKeyPrefix(messageId, MESSAGE_TASK_KEY_PREFIX);
+  }
+
   taskIdForKey(key: string): string | null {
     const messageId = this.#state.idempotency[key];
     return messageId ? (this.#messageById(messageId)?.taskId ?? null) : null;
@@ -834,6 +840,13 @@ export class MailboxStore {
     const messageId = this.#state.idempotency[key];
     const delivery = messageId ? this.#deliveriesOfMessage(messageId)[0] : undefined;
     return delivery ? this.#context(delivery) : null;
+  }
+
+  deliveriesForKeyPrefix(prefix: string): QueueDelivery[] {
+    return Object.entries(this.#state.idempotency)
+      .filter(([key]) => key.startsWith(prefix))
+      .flatMap(([, messageId]) => this.#deliveriesOfMessage(messageId))
+      .map((delivery) => this.#context(delivery).delivery);
   }
 
   messagingOrigin(deliveryId: string): MessagingOrigin | null {
@@ -1033,6 +1046,14 @@ export class MailboxStore {
     );
   }
 
+  messagingRequestText({ linkId, platformMessageId }: MessagingOrigin): string | null {
+    const request = this.#state.messages.find(
+      ({ sender, messaging }) =>
+        sender.kind === "user" && messaging?.linkId === linkId && messaging.platformMessageId === platformMessageId,
+    );
+    return request?.text ?? null;
+  }
+
   unresolvedMessagingDeliveries(linkId: string): DeliveryContext[] {
     return this.#contexts(
       this.#openDeliveries()
@@ -1156,7 +1177,9 @@ export class MailboxStore {
         ...(input.expectsReply === false ? { expectsReply: false as const } : {}),
         ...(input.welcome ? { welcome: true as const } : {}),
         ...(input.agentSetup ? { agentSetup: true as const } : {}),
-        ...(input.reminder ? { reminder: true as const, reminderRef: input.reminder.ref } : {}),
+        ...(input.reminder
+          ? { reminder: true as const, ...(input.reminder.ref ? { reminderRef: input.reminder.ref } : {}) }
+          : {}),
         ...(input.takeoverAnswer ? { takeoverAnswer: true as const } : {}),
         ...(input.fromScript ? { fromScript: true as const } : {}),
         ...(input.workflowRunReport ? { workflowRunReport: input.workflowRunReport } : {}),
@@ -1872,12 +1895,32 @@ export class MailboxStore {
     return this.#openDeliveriesOf(agentId).some((delivery) => this.#taskIdOf(delivery, messages) === taskId);
   }
 
-  taskAwaitsAgent(agentId: string, taskId: string): boolean {
+  taskAwaitsAgent(agentId: string, taskId: string, countsUpdates = false): boolean {
     const messages = this.#messagesById();
     return this.#openDeliveriesOf(agentId).some((delivery) => {
       const message = messages.get(delivery.messageId);
-      return message?.taskId === taskId && message.sender.kind === "agent";
+      return (
+        message?.taskId === taskId &&
+        message.sender.kind === "agent" &&
+        (countsUpdates || !isInformationalTaskUpdate(message, delivery))
+      );
     });
+  }
+
+  onlyReadsInformationalUpdates(agentId: string, taskId: string, activeTurnId: string | null): boolean {
+    const messages = this.#messagesById();
+    const open = this.#openDeliveriesOf(agentId).filter((delivery) => this.#taskIdOf(delivery, messages) === taskId);
+    if (
+      open.length === 0 ||
+      !open.every((delivery) => isInformationalTaskUpdate(this.#requireMessage(delivery.messageId, messages), delivery))
+    )
+      return false;
+    return (
+      activeTurnId === null ||
+      open.some(({ id, status, turnId }) =>
+        turnId === null ? status === "starting" : turnId === activeTurnId && !this.steeredIntoOtherWork(id),
+      )
+    );
   }
 
   awaitsTeammate(agentId: string, taskId: string | null, turnIds: ReadonlySet<string> | null): boolean {
@@ -4119,6 +4162,11 @@ export class MailboxStore {
     );
   }
 
+  hasFinalResultFrom(agentId: string, messageId: string): boolean {
+    const reply = this.#lastReply(agentId, messageId);
+    return reply?.expectsReply === false && FINAL_RESULT.test(reply.text);
+  }
+
   #continuesAfterInterimReply(agentId: string, messageId: string): boolean {
     const interimReplyId = this.#deliveriesOfMessage(messageId).find(
       (delivery) => delivery.recipientAgentId === agentId,
@@ -5677,12 +5725,16 @@ export class MailboxStore {
   resolveAttachment = Effect.fn("MailboxStore.resolveAttachment")(function* (
     this: MailboxStore,
     id: string,
-  ): Effect.fn.Return<{ path: string; mimeType: string; name: string } | null, StoredStateFailure> {
+  ): Effect.fn.Return<{ path: string; mimeType: string; name: string; sha256?: string } | null, StoredStateFailure> {
     const draft = this.#state.drafts.find((candidate) => candidate.id === id);
-    if (draft) return yield* this.#files.resolveDraft(draft).pipe(toStoredStateFailure);
+    if (draft) {
+      const resolved = yield* this.#files.resolveDraft(draft).pipe(toStoredStateFailure);
+      return resolved ? { ...resolved, sha256: draft.sha256 } : null;
+    }
     const attachment = this.#storedFile(id, true)?.attachment;
     if (!attachment || attachment.deletedAt) return null;
-    return yield* this.#files.resolveTransfer(attachment).pipe(toStoredStateFailure);
+    const resolved = yield* this.#files.resolveTransfer(attachment).pipe(toStoredStateFailure);
+    return resolved ? { ...resolved, sha256: attachment.sha256 } : null;
   }, Effect.uninterruptible).bind(this);
 
   attachmentPathToOpen = Effect.fn("MailboxStore.attachmentPathToOpen")(function* (
@@ -6097,6 +6149,7 @@ export class MailboxStore {
     return {
       delivery: this.#publicDelivery(delivery, positions, message),
       ...(resumeAfterUsageLimit ? { resumeAfterUsageLimit } : {}),
+      ...(isInformationalTaskUpdate(message, delivery) ? { informationalTaskUpdate: true as const } : {}),
       ...(delivery.planContinuation ? { planContinuation: delivery.planContinuation } : {}),
       ...(channelId ? { channelId } : {}),
       ...(message.senderTaskId ? { senderTaskId: message.senderTaskId } : {}),
@@ -6903,6 +6956,21 @@ function briefKey(senderAgentId: string, taskId: string): string {
   return `${senderAgentId}:${taskId}`;
 }
 
+function isInformationalTaskUpdate(message: StoredMessage, delivery: StoredDelivery): boolean {
+  return (
+    message.taskId !== undefined &&
+    message.sender.kind === "agent" &&
+    message.sender.agentId === delivery.recipientAgentId &&
+    message.expectsReply === false &&
+    !message.replyToMessageId &&
+    !message.senderTaskId &&
+    !message.workflowRunReport &&
+    !message.channelId &&
+    !delivery.planContinuation &&
+    !delivery.resumeAfterUsageLimit
+  );
+}
+
 function isOwnTaskReport(message: StoredMessage): boolean {
   return (
     message.sender.kind === "agent" &&
@@ -7102,6 +7170,8 @@ function isChatMessageFromPerson(message: StoredMessage): boolean {
     message.messagingReturn === undefined
   );
 }
+
+const FINAL_RESULT = /^\s*[*_]*Status:?[*_]*:?\s*[*_]*(?:done|blocked)\b/i;
 
 function isAcknowledgement(message: StoredMessage): boolean {
   return message.expectsReply === false && message.attachments.length === 0 && onlyAcknowledgesRequest(message.text);

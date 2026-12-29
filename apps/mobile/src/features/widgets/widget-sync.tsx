@@ -322,7 +322,10 @@ function WidgetKitSync({
       set.routines.status === "ready" &&
       routinesRef.current.some((item) => item.refreshing && now - item.updatedAt > ROUTINE_REFRESH_MS);
     const { parts, next } = changedWidgets(set, sentWidgets.current, routinesOutdated ? ["routines"] : []);
-    if (Object.keys(parts).length === 0) return;
+    if (Object.keys(parts).length === 0) {
+      if (foregroundRef.current) sentAt.current = now;
+      return;
+    }
     if (!sendWidgets(kit, parts, now)) return;
     sentWidgets.current = next;
     sentAt.current = now;

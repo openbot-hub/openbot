@@ -71,6 +71,7 @@ import {
   withDatabaseTransaction,
 } from "./conversation-runtime";
 import {
+  type AnsweredWorkflowStep,
   type EndedRoutineRun,
   failedRunReason,
   routineStatusForDelivery,
@@ -79,7 +80,7 @@ import {
 import { OTHER_WORK_HOLDS } from "./drain-scheduler";
 import { historyExcerpt } from "./handoff-history";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
-import { RoutineCards, type RoutineProviderFailure } from "./routine-cards";
+import { RoutineCards, type RoutineProviderFailure, type RoutineReportThreads } from "./routine-cards";
 import {
   aheadOfClock,
   fixedByOtherModel,
@@ -145,7 +146,7 @@ export interface RoutineTriggerAccess {
   webhook?: boolean | undefined;
 }
 
-export interface RoutineHooks {
+export interface RoutineHooks extends RoutineReportThreads {
   emit(event: AgentEvent): void;
   emitError(code: string, error: unknown, agentId?: string): void;
   redactMcp(text: string): string;
@@ -368,7 +369,7 @@ export class RoutineScheduler implements RoutineDueSource {
     this.#timer = options.timer;
     this.#routines = new AgentRoutineStore(options.store.database);
     this.#streaks = new RoutineFailureStreaks(options.store.database);
-    this.cards = new RoutineCards(options.store, options.mailbox, options.conversation, this.#routines);
+    this.cards = new RoutineCards(options.store, options.mailbox, options.conversation, this.#routines, options.hooks);
     this.#workflowRuns = new WorkflowRunStore({ database: options.store.database });
     this.#waits = options.waits;
     this.#timezone = options.timezone ?? localTimezone;
@@ -477,10 +478,7 @@ export class RoutineScheduler implements RoutineDueSource {
 
   sourceThreadId(deliveryId: string): string | null | undefined {
     const run = this.runForDelivery(deliveryId);
-    if (!run) return undefined;
-    const route = this.cards.route(run);
-    if (route && !this.cards.hasSource(run.agentId, route)) return null;
-    return route?.sideThreadId ?? undefined;
+    return run ? this.cards.contextThread(run) : undefined;
   }
 
   skippedBefore(run: RoutineRun): SkippedRoutineRuns | null {
@@ -509,7 +507,18 @@ export class RoutineScheduler implements RoutineDueSource {
   }
 
   workflowStepOfTurn(turnId: string): string | null {
+    const current = this.#workflowRuns
+      .openSteps()
+      .find(
+        ({ kind, status, deliveryId }) =>
+          kind === "agent" &&
+          status === "running" &&
+          deliveryId !== null &&
+          this.#mailbox.getDelivery(deliveryId)?.delivery.turnId === turnId,
+      );
+    if (current) return current.id;
     const delivery = this.#mailbox.findDeliveryByTurn(turnId)?.delivery;
+    if (delivery?.sender.kind === "user") return this.#stepOfAnswer(delivery.id);
     if (delivery?.sender.kind !== "routine") return null;
     const { runId } = delivery.sender;
     if (this.#workflowRuns.handoffSource(runId) === null) return null;
@@ -517,13 +526,70 @@ export class RoutineScheduler implements RoutineDueSource {
     return step?.status === "running" ? step.id : null;
   }
 
+  workflowStepRuns(stepId: string): boolean {
+    return this.#workflowRuns.step(stepId)?.status === "running";
+  }
+
+  continueWorkflowStep(stepId: string, deliveryId: string): boolean {
+    const current = this.#workflowRuns.step(stepId)?.deliveryId;
+    return current ? this.#workflowRuns.replaceDelivery(stepId, current, deliveryId) : false;
+  }
+
+  earlierStepDeliveries(deliveryId: string): readonly string[] {
+    const step = this.#workflowRuns.runningAgentStep(deliveryId);
+    return step ? this.#stepDeliveryIds(step.id).filter((id) => id !== deliveryId) : [];
+  }
+
+  answersWorkflowStep(deliveryId: string): boolean {
+    return this.#stepOfAnswer(deliveryId) !== null;
+  }
+
+  turnAnswersWorkflowStep(agentId: string, turnId: string): boolean {
+    return this.#mailbox
+      .findDeliveriesByTurn(agentId, turnId)
+      .some(({ delivery }) => this.answersWorkflowStep(delivery.id));
+  }
+
+  #stepOfAnswer(deliveryId: string): string | null {
+    if (this.#mailbox.getDelivery(deliveryId)?.delivery.sender.kind !== "user") return null;
+    const step = this.#workflowRuns
+      .openSteps()
+      .find(
+        ({ id, kind, status, deliveryId: current }) =>
+          kind === "agent" &&
+          status === "running" &&
+          (current === deliveryId || this.#stepDeliveryIds(id).includes(deliveryId)),
+      );
+    return step?.id ?? null;
+  }
+
+  #stepDeliveryIds(stepId: string): string[] {
+    return this.#mailbox.deliveriesForKeyPrefix(`workflow-step:${stepId}`).map(({ id }) => id);
+  }
+
+  answeredWorkflowStep(deliveryId: string): AnsweredWorkflowStep | null {
+    if (this.#mailbox.taskIdForDelivery(deliveryId) !== null) return null;
+    const stepId = this.#stepOfAnswer(deliveryId);
+    const asked = stepId === null ? null : this.#mailbox.deliveryForKey(`workflow-step:${stepId}`);
+    if (asked?.delivery.sender.kind !== "routine") return null;
+    return {
+      workflowName: asked.delivery.sender.routineName,
+      task: asked.delivery.text,
+      files: asked.managedAttachments.map(({ name, path }) => ({ name, path })),
+      askedInTurnId: asked.delivery.turnId,
+    };
+  }
+
+  idleWorkflowStepOfTurn(turnId: string): string | null {
+    const ended = this.#mailbox.findDeliveryByTurn(turnId)?.delivery.status === "completed";
+    return ended ? this.workflowStepOfTurn(turnId) : null;
+  }
+
   #workflowStepOf(runId: string, agentId: string, deliveryId: string) {
     return this.#workflowRuns
       .agentStepsOf(runId, agentId)
       .find(
-        (candidate) =>
-          candidate.deliveryId === deliveryId ||
-          this.#mailbox.deliveryForKey(`workflow-step:${candidate.id}`)?.delivery.id === deliveryId,
+        (candidate) => candidate.deliveryId === deliveryId || this.#stepDeliveryIds(candidate.id).includes(deliveryId),
       );
   }
 
@@ -2655,7 +2721,7 @@ export class RoutineScheduler implements RoutineDueSource {
     failure?: RoutineProviderFailure,
   ): RoutineRun {
     if (run.status === status && run.error === error) return run;
-    const route = this.cards.route(run);
+    const route = status === "failed" ? this.cards.openRoute(run) : this.cards.route(run);
     if (!route && !run.deliveryId && status === "cancelled") return this.cards.endedBeforeStart(run, status, error);
     if (route) {
       if (status === "running" || status === "needs-attention") return this.cards.transition(run, route, status, error);

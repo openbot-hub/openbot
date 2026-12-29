@@ -276,6 +276,7 @@ export const messages = {
   "status.agent.teammateAnswered": "На этот вопрос отвечает {name}.",
   "status.agent.uiBlockClosedByMessage": "Закрыто новым сообщением",
   "status.agent.emailClosedByMessage": "Письмо не отправлено. Закрыто новым сообщением.",
+  "status.agent.emailNotSent": "OpenBot не отправил это письмо. {reason}",
   "status.agent.vaultPasswordNotSaved": "Пароль не сохранён в Vault: {name}",
   "status.agent.apiKeyScope.label": "Сохранить для",
   "status.agent.apiKeyScope.vault": "Все агенты (Vault)",
@@ -290,6 +291,9 @@ export const messages = {
   "status.agent.health.submit": "Отправить",
   "status.agent.health.shared": "Данные о здоровье отправлены",
   "status.agent.health.saved": "Сохранено в «Здоровье»",
+  "status.agent.health.lateDenied": "Нет разрешения в «Здоровье»: {entries}",
+  "status.agent.health.lateFailed": "Не сохранено в «Здоровье»: {entries}",
+  "status.agent.health.lateTyped": "Ответ введён в карточке. Спросите меня о нём в этом чате.",
   "status.agent.nextStepContinues": "Агент остановился перед следующим шагом. Он продолжает ({current} из {limit}).",
   "status.agent.planContinues": "В плане есть незавершённые шаги. Агент продолжает ({current} из {limit}).",
   "status.agent.planStopped":

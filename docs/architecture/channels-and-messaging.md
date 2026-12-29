@@ -86,6 +86,16 @@ words and redaction marks as `•••`. A reply that is only an HTML page or o
 shows the page title, else its headings, else its visible text, without styles and scripts
 (`replyPreview`); secrets are redacted after this step. The Live Activity shows the same lead, without this HTML step. Otherwise it is the fixed desktop text, such as "Finished working.".
 
+A notification on a computer shows the picture of its agent. The page of the main window draws it as a
+256 px PNG (`drawAgentPicture`): the photo, or the generated avatar in its color. For the desktop, the
+main process asks the page (`agentPictureRequested`), checks the size and type of the answer, and gives
+the picture to Electron as the `icon` (`AgentNotificationPictures`). macOS shows it as an attachment
+beside the text; Windows and Linux show it in place of the app icon. For a joined server, the photo comes
+from the picture cache of that server. The web client draws the picture itself
+(`createWebNotificationIcons`). A notification waits at most 1.5 seconds for its picture, and then shows
+without it; an answer to the request, a mute or a focused window in that time stops the notification. A
+reminder about several agents has no agent picture.
+
 A question, an approval, a browser takeover or a provider sign-in that still waits gets a reminder after
 15 minutes and one last reminder after 4 hours (`RequestReminders` in
 `packages/team-client/src/request-reminders.ts`). The first step covers a user who missed the
@@ -430,6 +440,15 @@ agent interrupt for each of these turns. `AgentService.interrupt` finds the chan
 turn, so it does not end the plan continuation of the agent's own chat. The task stays
 complete.
 
+A message that joins the running turn of a task has no delivery of its own, so the channel service keeps it
+from getting lost (#11994). When the provider reports that the turn ended before the agent read the message
+(`unreadSteers`), and the task is complete, `messagesUnread` makes a new task for the message and the same agent.
+When the agent already started a follow-up turn for the message and that turn fails, for example because the
+provider process stopped, each message that the turn had taken (`followUpSteers`) gets a failed task instead. The
+work can have started, so the host does not repeat it: the person selects Continue. A turn that posted a result
+before it failed makes no failed task. When the task itself fails, stops or waits, no new task is made, because
+that task already has the message. The host keeps the unread messages in memory only.
+
 Archiving stops channel work and retains its records. Restore makes the chat available for new messages again. Neither action removes agents or linked conversations. The sidebar calls archiving "Delete". On desktop and web, the row menu in Deleted channels restores a channel; it shows to the people who can delete one.
 
 A channel can have a picture. `channel_json` keeps an optional icon (`{ name, hue }`) and an
@@ -687,8 +706,13 @@ request, so it becomes an ordinary task with the default expected result and ans
 request allows `CHANNEL_REPLY_LIMIT` (2) member replies, counted from the reply tasks of each root
 task of that request, whoever writes them: one message to two members shares one limit. A reply
 task that fails lets the caller continue without the answer (`settled`), because a short question
-must not hold the request until a person acts. `channel_result` is refused while a reply of the
-task waits for its answer. `channel_reply` refuses, with
+must not hold the request until a person acts. `channel_result` is refused while a reply of the task
+waits for its answer. The refusal tells the agent to end its turn (`endTurn: true`). At the second
+such refusal in a turn, OpenBot ends the turn as completed when no other tool is open
+(`TurnLifecycle.#endWaitingChannelTurn`), so the task waits and then continues with the answer.
+Without this, a model that sent its result again and again ran into the limit for repeated steps,
+and the task failed although the answer came (#44072). A person's message to the caller during the
+turn closes the wait, so OpenBot does not end that turn. `channel_reply` refuses, with
 `accepted: false`, a reply after the caller's `channel_result`, in a run that ended, to a message of
 a person or of the caller, to a streaming message, to a member that takes no work, and over the
 limit. Each refusal tells the model not to mention it, because a model wrote one in the chat. Claude
@@ -1280,6 +1304,13 @@ transport for its events. `messaging-types.ts` is the seam; the core never reads
   whose provider runs one turn at a time, keep the own chat's lane (`MailboxStore.useMessagingLane`).
   `DrainScheduler` asks `MessagingThreads.prepare` for the thread and the prompt, which frames the text as external input and adds earlier messages of the thread
   and the connection's facts, rebuilt each turn, so a new fact needs no provider-thread reload.
+  When Claude Code or OpenCode cannot find the saved session of the conversation and the turn made no
+  output, `TurnLifecycle` runs the same message one more time in a new session, and the chat gets no
+  failure text. The first try moved the history cursor of the conversation, so
+  `MessagingThreads.sendHistoryAgain` clears it and the new session gets the recent messages of the
+  chat again. When the message is from a teammate, such as its result, `prepare` also returns a
+  `preface` with the guidance, the recent messages and the request of the chat, so the new session knows
+  what the result is about. A second failure ends the request as before (#26336).
   `MessagingService.#receive` names each user mention (`InboundMessage.mentionedUserIds`) with the
   adapter's name cache; the adapters do the same for context messages.
 - **Tools.** `messaging_remember`, `messaging_forget_memory` and `messaging_history` are deferred
@@ -1478,6 +1509,11 @@ its agent and its conversations. A host keeps up to 5 rows (`WHATSAPP_AGENT_LIMI
 no OpenBot service takes part: no Signal route, no account service row, no route ticket. A connection
 is one linked number (`workspace_id` is the number in digits).
 
+- **Queue.** For a linked number, the limit of 2 open requests per sender applies separately to
+  direct messages and group messages. OpenBot accepts a new group request only when fewer than
+  19 non-direct requests are open and the agent has fewer than 20 open requests. Other connectors
+  still use the shared limit of 20. A message at a limit can still join a waiting request from the
+  same sender in the same chat.
 - **Client.** `packages/whatsapp` vendors Baileys v7.0.0-rc14 (MIT) without its copyleft parts
   (`libsignal`, `whatsapp-rust-bridge`); `src/signal/` is OpenBot's clean-room Signal code, and
   `signal-repository.ts` gives it to Baileys as its `SignalRepository`. See
@@ -1514,9 +1550,10 @@ is one linked number (`workspace_id` is the number in digits).
   arrives late is in the agent's context and a reply to it reaches the agent. OpenBot does not send it
   again by itself, so a post that arrives late is not doubled. File uploads and other posts still count
   as sent after a slow ack. Before each post, Baileys asks WhatsApp for the devices of the recipient and
-  of this number. When no answer comes in 60 seconds, or the answer has no device of the recipient,
-  nothing goes out and the send fails with `WhatsAppNoDeviceList` (`no_device_list`). It never goes to
-  only some of the devices. When the answer lists the number of the recipient with an empty device list
+  of this number. When no answer comes in 60 seconds, or the answer has no device of the recipient
+  (in the "Message yourself" chat: no device of this number other than OpenBot), nothing goes out and
+  the send fails with `WhatsAppNoDeviceList` (`no_device_list`). When there is no answer, it never goes
+  to only some of the devices. When the answer lists the number of the recipient with an empty device list
   and no LID, the number has no WhatsApp account, for example because the contact was saved without its
   country code. The send then fails with `no_account`, as the account check before the post does: it is
   refused, not tried again, and the agent tells the user to correct the number. For `no_device_list`,
@@ -1529,6 +1566,12 @@ is one linked number (`workspace_id` is the number in digits).
   phone number); the page reads the link state about every second. When the device opens, the store
   becomes the connection's store, the store of an earlier device of the number is deleted, and the
   connection starts.
+  A pairing code shows only after WhatsApp accepts the request for it. A refusal ends the link with
+  `refused`, and the log has the code of the refusal. No answer ends it with `unavailable`. A code ends
+  when WhatsApp asks for a new one (`refresh_code`) or the connection closes. The host then requests a
+  new code, at most 5 for each link, and the page shows it at the next read. When WhatsApp wants the
+  user to ask for the new code, the link ends with `timeout`. A number counts as linked only when
+  WhatsApp confirms it: until then a new connection registers again and does not log in.
 - **Senders.** `whatsapp-senders.ts` applies the rules before anything shows that a message was seen.
   The owner's own chat always counts. On the owner's personal number (the default) nobody else counts
   unless the owner allowed them, and OpenBot never writes to anyone first. On a number used only by

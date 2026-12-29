@@ -25,6 +25,7 @@ const SECOND_COMMAND = "tool-linger-2";
 const LATER_THAN_POLL_MS = 2_300;
 const ownReply = process.env.FAKE_OWN_REPLY === "1";
 const silentWake = process.env.FAKE_SILENT_WAKE === "1";
+const stepAfterReply = process.env.FAKE_STEP_AFTER_REPLY === "1";
 const holdsPrompt = process.env.FAKE_HOLD_PROMPT === "1";
 const chatFiles = process.env.FAKE_CHAT_FILES ?? "";
 const usageBefore = process.env.FAKE_USAGE_BEFORE ?? "";
@@ -101,21 +102,25 @@ function takeSignal(sessionId: string, name: string): boolean {
   return true;
 }
 
+function runLateStep(peer: AcpPeer, sessionId: string): void {
+  peer.update(sessionId, {
+    sessionUpdate: "tool_call",
+    toolCallId: "tool-late",
+    title: "cat notes.txt",
+    kind: "execute",
+    status: "in_progress",
+    rawInput: { CommandLine: "cat notes.txt" },
+  });
+  peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: "tool-late", status: "completed" });
+}
+
 function followHeldCommand(peer: AcpPeer, sessionId: string): void {
   const poll = setInterval(() => {
     if (takeSignal(sessionId, "status")) {
       sayResponse(peer, sessionId, "\n\nThe command still runs.");
     }
     if (takeSignal(sessionId, "step")) {
-      peer.update(sessionId, {
-        sessionUpdate: "tool_call",
-        toolCallId: "tool-late",
-        title: "cat notes.txt",
-        kind: "execute",
-        status: "in_progress",
-        rawInput: { CommandLine: "cat notes.txt" },
-      });
-      peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: "tool-late", status: "completed" });
+      runLateStep(peer, sessionId);
       sayResponse(peer, sessionId, "One more fact.");
     }
     if (takeSignal(sessionId, "answer")) {
@@ -151,6 +156,10 @@ function followHeldCommand(peer: AcpPeer, sessionId: string): void {
     if (!silent && !failed) {
       if (heldPrompts.has(sessionId)) sayResponse(peer, sessionId, "\n\nThe command finished by itself.");
       else peer.say(sessionId, "\n\nThe command finished by itself.");
+    }
+    if (stepAfterReply) {
+      runLateStep(peer, sessionId);
+      endResponse(peer, sessionId);
     }
     const held = heldPrompts.get(sessionId);
     heldPrompts.delete(sessionId);
@@ -341,6 +350,7 @@ serveFakeAcpAgent(
         startCommand(peer, sessionId, COMMAND);
         peer.say(sessionId, "The report is ready.");
         peer.update(sessionId, { sessionUpdate: "usage_update", used: 100, size: 1000 });
+        if (stepAfterReply) runLateStep(peer, sessionId);
       } else if (text.includes("<openbot_background_wake>") && finishedCommand(sessionId)) {
         peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: COMMAND, status: "completed" });
         if (!silentWake) peer.say(sessionId, "The command finished.");

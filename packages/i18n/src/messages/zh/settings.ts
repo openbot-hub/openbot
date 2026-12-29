@@ -43,6 +43,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "紧凑",
   "settings.chatLineSpacing.regular": "常规",
   "settings.chatLineSpacing.relaxed": "宽松",
+  "settings.chatWidth.title": "聊天宽度",
+  "settings.chatWidth.description": "消息在宽窗口中占用的宽度。",
+  "settings.chatWidth.narrow": "窄",
+  "settings.chatWidth.default": "默认",
+  "settings.chatWidth.full": "全宽",
   "settings.motion.title": "动效",
   "settings.backgroundBlur.title": "背景模糊",
   "settings.backgroundBlur.description": "菜单和对话框背后的模糊效果。在没有 GPU 的电脑上默认关闭。",
@@ -433,6 +438,8 @@ export const messages = {
   "settings.agentDock.size.description": "拖动以更改显示在其他应用上方的停靠栏大小。在主窗口中，停靠栏跟随界面大小。",
   "settings.agentDock.autoHide.title": "不使用时隐藏",
   "settings.agentDock.autoHide.description": "停靠栏会滑入边缘。将指针移到边缘即可显示。",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "停靠栏会滑入边缘。将指针移到边缘即可显示。按当前的“显示器”选项，即使关闭此项，OpenBot 窗口在最前面时停靠栏也会隐藏。",
   "settings.agentDock.edgeStrip.title": "在边缘显示细条",
   "settings.agentDock.edgeStrip.description":
     "停靠栏隐藏后，边缘会留下一条细条。将指针移近即可显示停靠栏。当代理向你提问时，细条上会有一道彩色波浪经过。",
@@ -1126,6 +1133,12 @@ export const messages = {
     "助手所在的频道、自动化任务流程、工作流和共享文件夹也会被复制。API 密钥、登录、连接器和聊天记录不会被复制。请在另一台服务器上重新设置。",
   "settings.transfer.copy.notCopiedNoFiles":
     "助手所在的频道、自动化任务流程和工作流也会被复制。API 密钥、登录、连接器和聊天记录不会被复制。请在另一台服务器上重新设置。",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "助手所在的频道、自动化任务流程、工作流和共享文件夹也会被复制。API 密钥、登录和连接器不会被复制。请在另一台服务器上重新设置。",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "助手所在的频道、自动化任务流程和工作流也会被复制。API 密钥、登录和连接器不会被复制。请在另一台服务器上重新设置。",
+  "settings.transfer.copy.historyDescription":
+    "对话、侧边线程和频道消息，以及其文件。未选中的助手的频道消息不会被复制。复制可能需要更长时间。",
   "settings.transfer.copy.submit": { one: "复制 {count} 个助手", other: "复制 {count} 个助手" },
   "settings.transfer.copy.duplicatesTitle": "复制重复的助手？",
   "settings.transfer.copy.duplicatesDescription":

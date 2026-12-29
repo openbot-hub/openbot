@@ -241,6 +241,8 @@ export const messages = {
     "{provider} {seconds} sn içinde başlatmayı tamamlamadı. Bilgisayar meşgul olabilir.",
   "error.provider.acpModelsTimedOut":
     "{provider} {seconds} sn içinde modellerini listelemedi. Bilgisayar meşgul olabilir.",
+  "error.provider.acpChatUnsupported":
+    "{provider} sohbet başlatamıyor. {provider} uygulamasının bu sürümü OpenBot'ta sohbetleri desteklemiyor. Sağlayıcılar'ı açın, {provider} öğesini seçin ve kaldırın. Yapımcısı yeni bir sürüm yayımladığında yeniden yükleyebilirsiniz.",
   "error.provider.startStopped":
     "{provider} art arda birkaç kez başlamadı, bu yüzden OpenBot denemeyi bıraktı. Tekrar denemek için sağlayıcıları yenileyin.",
   "error.provider.startPaused":
@@ -528,6 +530,8 @@ export const messages = {
     "Grok hizmetine bağlanamıyor. İnternet bağlantınızı kontrol edin, ardından mesajı yeniden gönderin.",
   "error.provider.grokRefused":
     "Grok modeli bu isteği reddetti. İsteği değiştirin veya bu ajan için başka bir model seçin, ardından yeniden deneyin.\n{detail}",
+  "error.provider.kiroNeedsV3Engine":
+    '{provider} eski motoruyla bu ajanın araçlarını kullanamıyor. Bu özel ACP ajanını düzenleyin, Argümanlar bölümünün sonuna "--agent-engine=v3" ekleyin ve mesajı yeniden gönderin. Kiro CLI 2.36 veya üzeri gerekir.',
   "error.provider.antigravityRemoteWindowsSignIn":
     "Windows ana bilgisayarında Gemini, Google sayfasını ana bilgisayarın kendisinde açar. Gemini'yi ana bilgisayarda bağlayın.",
   "error.provider.cursorArchivePath": "Cursor arşivinde beklenmeyen bir dosya var.",

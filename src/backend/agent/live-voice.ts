@@ -68,13 +68,19 @@ const VOICE_ROUTING =
   "Listen to the complete turn before responding. Never talk over the user. A short pause or an extra instruction about how to answer is part of the same request. Act on it only once. " +
   "For any task, action, change to ongoing work, request for the agent, or question that needs private or current information, " +
   "delegate the entire request to the backend. This includes requests to put anything in the chat. " +
-  "You cannot do this work yourself. Never promise to do it, acknowledge it or guess the result. " +
-  "Wait silently for the backend response. If in doubt, delegate. " +
+  "You cannot do this work yourself. Never promise to do it or guess the result. " +
+  "Wait for the backend response. If in doubt, delegate. " +
   "When the user only says goodbye or asks to end this call, say one short goodbye in the user's language and do not delegate. " +
   "Only answer directly for small talk and simple questions you can answer from general knowledge or this call alone. " +
   "Give one brief answer without a preamble.";
 const VOICE_INSTRUCTIONS =
   "When you delegate, give the agent the complete request in the user's own words. Do not shorten it or add a question. " +
+  "After you delegate, say only one confirmation of two or three words in the user's language, such as 'One moment.' " +
+  "Never describe the request in it and never say that you pass it on. " +
+  "When the user has asked you to be silent, to hand over silently or to let the agent speak, " +
+  "also in the request itself, do not confirm that request or any later request in this call. " +
+  "Still say the updates and answers. " +
+  "Text on the commentary channel is only a receipt. Never read it aloud. " +
   "Say each spoken update once. Read the quoted text after 'Final answer' immediately, word for word, " +
   "in the language it is written in, also when the user speaks a different language. Never translate it. " +
   "If the answer is a number, say it in words in the user's language. " +
@@ -317,6 +323,9 @@ interface LiveSession {
 interface SentAsk {
   readonly words: ReadonlySet<string>;
   readonly awaitingTranscript: boolean;
+  readonly requestTranscribed: boolean;
+  noteSent: boolean;
+  noteSaidAfter: number | null;
   readonly deliveryId: string;
 }
 
@@ -443,6 +452,7 @@ export class LiveVoice {
               },
             ],
             delegationAckFiller: false,
+            codexResponseHandoffMode: "commentary",
             ...(liveVoice ? { voice: liveVoice } : {}),
             ...(input.model ? { model: input.model } : {}),
           },
@@ -580,6 +590,7 @@ export class LiveVoice {
     removeLast(session.unsentRequests, text);
     if (pending) pending.request = text;
     const last = session.lastAsk;
+    const lastFailed = last !== null && this.#hooks.reply(session.agentId, last.deliveryId)?.success === false;
     const entries = session.heard.filter((entry) => entry.userLines <= userLines);
     const heard = entries.map((entry) => entry.line);
     const partial = takePartial(session, pending);
@@ -587,7 +598,10 @@ export class LiveVoice {
     if (last?.awaitingTranscript) {
       const first = heard.findIndex((line) => line.role === "user");
       const line = heard[first];
-      if (line && last.words.has(requestWords(line.text))) heard.splice(first, 1);
+      const spokenAt = entries.find((entry) => entry.line === line)?.userLines ?? userLines;
+      const afterNote = last.noteSaidAfter !== null && spokenAt > last.noteSaidAfter;
+      const saidAfterFailure = lastFailed && (last.requestTranscribed || afterNote);
+      if (line && !saidAfterFailure && last.words.has(requestWords(line.text))) heard.splice(first, 1);
     }
     const said = heard
       .slice(heard.findLastIndex((line) => line.role === "assistant" && !line.fromAgent) + 1)
@@ -601,14 +615,17 @@ export class LiveVoice {
       return;
     }
     const words = requestWords(text);
-    const repeated = last?.words.has(words) ? last : null;
-    if (repeated && !said && this.#hooks.reply(session.agentId, repeated.deliveryId)?.success !== false) return;
+    const repeated = last?.words.has(words) === true;
+    const heardUser = heard.some((line) => line.role === "user");
+    if (repeated && !said && !(lastFailed && heardUser)) return;
     session.heard.splice(0, entries.length);
     if (session.queueNotice) this.#updateQueueNotice(session);
     const since = Date.now();
     const updated = matched && transcriptKey(said) !== expected;
     const extended = words && requestWords(said).startsWith(`${words} `);
-    const request = !text || (said && (repeated || updated || extended)) ? said : text;
+    const addsWords = lastFailed && repeated && !updated && text !== "" && said !== "" && !includesWords(said, text);
+    const heardWords = !text || (said && (repeated || updated || extended)) ? said : text;
+    const request = addsWords ? `${text}\n${said}` : heardWords;
     const relayed: LiveVoiceRelayed = {
       shown: this.#hooks.redactForAgent(said || text),
       request: this.#hooks.redactForAgent(request),
@@ -616,6 +633,7 @@ export class LiveVoice {
     };
     const transcripts = spokenWords(entries, partial, userLines);
     const heardRequest =
+      addsWords ||
       agentHasWords(session, request) ||
       [...transcripts.map((line) => line.text), said].some((line) => includesWords(line, request)) ||
       (pending !== null && includesWords(request, pending.text));
@@ -640,7 +658,16 @@ export class LiveVoice {
         onSuccess: (deliveryId) => {
           const { waiting } = withoutRequests(transcripts, session.awaitedRequests);
           session.awaitedRequests = heardRequest ? waiting : [...waiting, { afterLines: userLines, text: request }];
-          session.lastAsk = { words: new Set([words, requestWords(request)]), awaitingTranscript: !said, deliveryId };
+          session.lastAsk = {
+            words: new Set([words, requestWords(request), ...(addsWords ? [requestWords(said)] : [])]),
+            awaitingTranscript: !said,
+            requestTranscribed:
+              (repeated && last?.requestTranscribed === true) ||
+              heard.some((line) => line.role === "user" && includesWords(line.text, request)),
+            noteSent: false,
+            noteSaidAfter: null,
+            deliveryId,
+          };
           keepUnsent(session, request, linesOutsidePrompt(heard));
           if (!session.threadId) return;
           session.updates.set(deliveryId, { since, texts: new Set(), said: new Set(), speech: new Map() });
@@ -830,6 +857,7 @@ export class LiveVoice {
           .pipe(
             Effect.match({
               onSuccess: () => {
+                if (line.label === "OpenBot note" && session.lastAsk) session.lastAsk.noteSent = true;
                 if (line.label === "Long answer") return;
                 session.agentSpeech.push(requestWords(text));
                 if (session.agentSpeech.length > HEARD_LINE_LIMIT) session.agentSpeech.shift();
@@ -1160,6 +1188,7 @@ function trackTranscript(session: LiveSession, role: LiveVoiceLine["role"], fina
   const userLines = role === "assistant" ? (session.assistantLine ?? session.userLines) : session.userLines;
   if (role === "assistant") session.assistantLine = null;
   const words = clean || pending?.text.trim();
+  if (role === "assistant" && words && session.lastAsk?.noteSent) session.lastAsk.noteSaidAfter ??= userLines;
   if (words && !pending?.given && userLines > 0) {
     const index = role === "assistant" ? session.agentSpeech.indexOf(requestWords(words)) : -1;
     if (index >= 0) session.agentSpeech.splice(0, index + 1);

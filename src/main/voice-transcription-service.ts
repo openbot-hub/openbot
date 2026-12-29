@@ -85,6 +85,7 @@ export const MODEL_ENGINES: Record<LocalVoiceModelId, VoiceTranscriptionEngine> 
   "zipformer-thai": "zipformer-transducer",
   "lomasub-open": "whisper",
 };
+const MULTILINGUAL_MODELS: readonly LocalVoiceModelId[] = ["parakeet-tdt-0.6b-v3", "whisper-turbo"];
 const LANGUAGE_ENGINES: readonly VoiceTranscriptionEngine[] = ["whisper", "cohere-transcribe"];
 const LEADING_SILENCE_SAMPLES: Record<LocalVoiceModelId, number> = {
   "parakeet-tdt-0.6b-v3": 0,
@@ -318,6 +319,27 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
         Effect.forkIn(this.#scope, { startImmediately: true }),
         Effect.flatMap((fiber) =>
           meetModel ? Fiber.join(fiber).pipe(Effect.onInterrupt(() => Fiber.interrupt(fiber))) : Fiber.join(fiber),
+        ),
+      ),
+  );
+
+  readonly installedModel = Effect.fn("VoiceTranscription.installedModel")(function* (this: VoiceTranscriptionService) {
+    const { modelId: selected } = this.#preferences.get();
+    for (const modelId of new Set([selected, ...MULTILINGUAL_MODELS])) {
+      if (isLocalVoiceModelId(modelId) && (yield* this.#status(modelId)).phase === "ready") return modelId;
+    }
+    return null;
+  }).bind(this);
+
+  readonly transcribeWithInstalledModel = Effect.fn("VoiceTranscription.transcribeWithInstalledModel")(
+    (pcm: Uint8Array, modelId: LocalVoiceModelId): Effect.Effect<HeardTranscript, VoiceOperationError> =>
+      this.#whileBusy(() =>
+        Effect.suspend(() => this.#request(pcm, modelId, this.#preferences.get().language)).pipe(
+          Effect.mapError((error) => {
+            const category = errorCategory(error.cause);
+            if (category !== "not-understood") logger.error("A recording was not transcribed.", category);
+            return new VoiceOperationError({ cause: userFacingError(error.cause) });
+          }),
         ),
       ),
   );

@@ -555,6 +555,10 @@ export const messages = {
   "error.backend.dashboardContent": "Kartın başlığı veya içeriği boş ya da çok uzun.",
   "error.backend.dashboardRefresh":
     "Otomatik güncelleme için bir komut ve 10 saniye ile 1 gün arasında bir aralık gerekir.",
+  "error.backend.dashboardTabLimit": "Pano yalnızca {limit} sekme içerebilir.",
+  "error.backend.dashboardTabGone": "Sekme yok veya zaten silinmiş.",
+  "error.backend.dashboardTabAccess":
+    "Bu sekmede kullanamadığınız ajanların kartları var. Değiştirmesi için bir yöneticiye sorun.",
   "error.backend.dashboardPageLimit": "Pano yalnızca {limit} sayfa tutabilir.",
   "error.backend.dashboardPageGone": "Sayfa yok veya zaten kaldırılmış.",
   "error.backend.dashboardPagePublishUnavailable": "Sayfa yayımlamak için OpenBot'ta oturum açın.",
@@ -729,6 +733,7 @@ export const messages = {
   "error.backend.taskOpenLimitReached":
     "Bu ajanın {count} açık görevi var. Bir görevi kapatın, ardından başka bir görev başlatın veya açın.",
   "error.backend.taskRemoteUnsupported": "Görevler yalnızca bu bilgisayardaki ajanlar için kullanılabilir.",
+  "error.backend.taskFollowUpFailed": "“{title}” içindeki {time} UTC tarihli takip mesajı işlenemedi. {reason}",
   "error.backend.taskMessageFailed": "OpenBot mesajı göreve gönderemedi. Daha sonra yeniden deneyin.",
   "error.backend.taskStartFailed": "OpenBot görevi başlatamadı. Bunun yerine işi bu turda yapın.",
   "error.backend.uiBlockActionRunning": "OpenBot bunu hâlâ yapıyor. Bitmesini bekle.",

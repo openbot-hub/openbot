@@ -166,6 +166,8 @@ export const messages = {
     "La connexion s’est interrompue pendant que l’agent compactait son contexte, la tâche s’est donc arrêtée. Vérifiez votre connexion internet, puis envoyez un message pour continuer.",
   "error.agent.compactionConnectionLostAddress":
     "La connexion s’est interrompue pendant que l’agent compactait son contexte, la tâche s’est donc arrêtée. Vérifiez votre connexion internet et que {variable}, sous Variables dans les réglages de {provider}, est l’adresse API de votre service de modèles (souvent en /v1). Puis envoyez un message.",
+  "error.agent.offlineRunsAgain":
+    "{provider} n’a pas pu répondre, car cet ordinateur n’a pas de connexion internet. Le message sera relancé quand la connexion reviendra.",
   "error.agent.compactionLoopStopped":
     "{provider} a compacté le contexte encore et encore, et il restait chaque fois trop plein pour continuer : OpenBot a donc arrêté ce tour. Choisissez un modèle avec une fenêtre de contexte plus grande. Si vous ou l'agent avez changé le moment où {provider} compacte, annulez ce changement.",
   "error.agent.compactionLoopFreshSession":
@@ -336,4 +338,8 @@ export const messages = {
   "error.agent.retryWorksAgain": "L’agent travaille à nouveau. Le message n’a pas été renvoyé.",
   "error.agent.retryModelUnavailable": "Ce modèle n’est pas disponible pour cet agent en ce moment.",
   "error.agent.memorySourceAccount": "Connectez-vous d’abord à l’app de mémoire pour cet agent.",
+  "error.agent.subagentTimedOut": "Le sous-agent a expiré.",
+  "error.agent.subagentStartFailed": "Impossible de démarrer le fil du sous-agent.",
+  "error.agent.subagentDisconnected": "Le fournisseur du sous-agent s’est déconnecté.",
+  "error.agent.subagentFailed": "Le sous-agent a échoué.",
 } as const satisfies PartialTranslation<typeof source>;

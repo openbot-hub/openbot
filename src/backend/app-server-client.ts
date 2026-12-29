@@ -912,6 +912,10 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     return [...new Set(Array.from(this.#linuxSandboxCommands.values(), (running) => running.threadId))];
   }
 
+  unfinishedWorkThreads(): string[] {
+    return this.backgroundWorkThreads();
+  }
+
   #endLateCommands(threadId: string, commands: ReadonlyMap<string, string | null>): void {
     Effect.runFork(
       this.#endCommands(threadId, commands).pipe(
@@ -1655,6 +1659,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     const {
       openBotApiReference: _reference,
       openBotLocalTime: _localTime,
+      openBotSharedComputers: _sharedComputers,
       openBotStopNote: _stopNote,
       userLanguageSample: _languageSample,
       ...wire
@@ -1698,6 +1703,8 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         this.#linuxSandboxTurns.add(turnKey);
         this.#checkLinuxSandbox(params.threadId, turn.id, params.cwd);
       }
+    } else if (method === "turn/steer") {
+      if (Array.isArray(params.input)) this.#turnContext.noteSteer(params.threadId, params.input);
     } else if (method === "thread/resume") {
       this.#turnContext.set(params.threadId, params, true);
       this.#silentThreads.delete(params.threadId);
@@ -2545,6 +2552,10 @@ function withoutTurnContextParams(params: unknown): DynamicRecord {
     memoryApp: _memoryApp,
     sectionTeammates: _section,
     savedLogins: _logins,
+    instructionsFile: _instructionsFile,
+    instructionsFileInSession: _instructionsFileInSession,
+    agentContext: _agentContext,
+    agentContextInSession: _agentContextInSession,
     turnStyleReminder: _style,
     ...rest
   } = params;

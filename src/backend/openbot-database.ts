@@ -121,8 +121,9 @@ export class OpenBotDatabase {
     readonly userDataPath: string,
     checkIntegrity?: DatabaseCoreOptions["checkIntegrity"],
     findDamagedIndexes?: FindDamagedIndexes,
+    readAhead?: DatabaseCoreOptions["readAhead"],
   ) {
-    this.#core = new DatabaseCore({ userDataPath, checkIntegrity });
+    this.#core = new DatabaseCore({ userDataPath, checkIntegrity, readAhead });
     this.#indexRepair = new IndexRepair({ core: this.#core, findDamagedIndexes });
     this.usage = new AgentUsage(this.#core);
     this.#conversations = new ConversationQueries({ core: this.#core });

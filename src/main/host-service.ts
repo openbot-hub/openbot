@@ -900,6 +900,14 @@ export class HostService extends EventEmitter<HostEvents> {
     return reasons;
   }
 
+  hasRequestRunningFor(milliseconds: number): boolean {
+    return this.#webrtcGateway?.hasRequestRunningFor(milliseconds) ?? false;
+  }
+
+  hasWebRtcDevices(): boolean {
+    return this.#webrtcGateway?.hasWebRtcDevices() ?? false;
+  }
+
   unbindChangedAccount(user: CentralAuthUser | null): void {
     const nextAccountId = user?.id ?? null;
     if (this.#boundAccountId === undefined || this.#boundAccountId === nextAccountId) return;
@@ -1477,7 +1485,7 @@ export class HostService extends EventEmitter<HostEvents> {
       const apiPort = yield* HostApiRuntime.use((api) => api.start());
       this.#setStatus({
         phase: "online",
-        apiUrl: `http://localhost:${apiPort}`,
+        apiUrl: `http://127.0.0.1:${apiPort}`,
         apiOnline: true,
         message: "Local development host is ready.",
       });

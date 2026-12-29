@@ -3,19 +3,13 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { createServer, request as httpRequest, type Server, type ServerResponse } from "node:http";
 import { resolve } from "node:path";
 import { text } from "node:stream/consumers";
-import { MCP_SIGN_IN_RETURN_URLS } from "@openbot/contracts/mcp-sign-in-return";
+import { MCP_OAUTH_RELAY_URL, MCP_SIGN_IN_RETURN_URLS } from "@openbot/contracts/mcp-sign-in-return";
 import { translateFor } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { z } from "zod";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import {
-  MCP_OAUTH_RELAY_URL,
-  McpOAuth,
-  type McpOAuthRecord,
-  type McpSignIn,
-  mcpOAuthAccountKey,
-} from "../src/backend/mcp-oauth-provider";
+import { McpOAuth, type McpOAuthRecord, type McpSignIn, mcpOAuthAccountKey } from "../src/backend/mcp-oauth-provider";
 import { inspectMcpServer } from "../src/backend/mcp-probe";
 import { startMcpOAuthRedirectServer } from "../src/main/mcp-oauth-redirect-server";
 import { listenOnLoopback } from "./electron-fixture";
@@ -1988,6 +1982,12 @@ async function main(): Promise<void> {
       registers: false,
       asksOffer: true,
     };
+    const atlas = {
+      mcpUrl: "https://mcp.mongodb.com/",
+      issuer: "https://authorize.mongodb.com",
+      registers: false,
+      asksOffer: true,
+    };
     for (const { name, options } of [
       { name: "godaddy-new-client-opens-no-page", options: goDaddy },
       { name: "godaddy-document-client-opens-no-page", options: { ...goDaddy, stored: "document" as const } },
@@ -1996,6 +1996,12 @@ async function main(): Promise<void> {
       {
         name: "xero-web-client-opens-no-page",
         options: { ...xero, offeredRedirect: MCP_SIGN_IN_RETURN_URLS.web },
+      },
+      { name: "atlas-new-client-opens-no-page", options: atlas },
+      { name: "atlas-document-client-opens-no-page", options: { ...atlas, stored: "document" as const } },
+      {
+        name: "atlas-web-client-opens-no-page",
+        options: { ...atlas, offeredRedirect: MCP_SIGN_IN_RETURN_URLS.web },
       },
     ]) {
       const entry = await heyGenCase(name, options);
@@ -2011,6 +2017,7 @@ async function main(): Promise<void> {
     for (const { name, options } of [
       { name: "godaddy-sign-in-app-signs-in", options: { ...goDaddy, stored: "app" as const } },
       { name: "xero-sign-in-app-signs-in", options: { ...xero, stored: "app" as const } },
+      { name: "atlas-sign-in-app-signs-in", options: { ...atlas, stored: "app" as const } },
       {
         name: "godaddy-address-with-another-sign-in-server-signs-in",
         options: { ...goDaddy, issuer: "https://sign-in.e2e.example" },

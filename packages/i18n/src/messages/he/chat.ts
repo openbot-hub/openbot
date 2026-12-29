@@ -98,6 +98,7 @@ export const messages = {
   "chat.trace.toolCalls": "קריאות לכלים",
   "chat.trace.errors": "שגיאות",
   "chat.trace.slowest": "האיטי ביותר",
+  "chat.trace.unknownDuration": "משך לא ידוע",
   "chat.trace.legend": "סוגי קטעים",
   "chat.trace.replay": "הפעלה חוזרת",
   "chat.trace.pauseReplay": "השהיית ההפעלה החוזרת",

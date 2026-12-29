@@ -580,14 +580,6 @@ export const messages = {
     many: "{count} ملفًا",
     other: "{count} ملف",
   },
-  "mobile.chat.fileGallery.seeAll": {
-    zero: "عرض الملفات",
-    one: "عرض الملف",
-    two: "عرض الملفين",
-    few: "عرض كل الملفات ({count})",
-    many: "عرض كل الملفات ({count})",
-    other: "عرض كل الملفات ({count})",
-  },
   "mobile.chat.fileGallery.position": "{current} من {total}",
   "mobile.chat.fileGallery.options": "خيارات الملفات",
   "mobile.chat.fileGallery.downloadAll": "تنزيل الكل",
@@ -1021,11 +1013,16 @@ export const messages = {
   "mobile.chat.healthRequest.share": "مشاركة مرة واحدة",
   "mobile.chat.healthRequest.save": "حفظ مرة واحدة",
   "mobile.chat.healthRequest.alwaysAllow": "السماح دائمًا",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "السماح دائمًا لهذه المهمة الدورية",
   "mobile.chat.healthRequest.decline": "عدم المشاركة",
   "mobile.chat.healthRequest.declineSave": "عدم الحفظ",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "يقرأ هذا الوكيل بياناتك في «صحتي» دون أن يسأل أثناء استخدامك للتطبيق.",
   "mobile.chat.healthRequest.alwaysAllowedWrite": "يحفظ هذا الوكيل في «صحتي» دون أن يسأل أثناء استخدامك للتطبيق.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "تقرأ هذه المهمة الدورية بياناتك في «صحتي» دون أن تسأل أثناء فتح هذه الدردشة.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "تحفظ هذه المهمة الدورية في «صحتي» دون أن تسأل أثناء فتح هذه الدردشة.",
   "mobile.chat.healthRequest.askEveryTime": "السؤال في كل مرة",
   "mobile.chat.healthRequest.reading": "جارٍ القراءة من «صحتي»…",
   "mobile.chat.healthRequest.loading": "جارٍ تحميل طلب «صحتي»…",

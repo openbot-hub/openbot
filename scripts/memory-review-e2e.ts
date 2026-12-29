@@ -189,6 +189,7 @@ const report: {
 } = { checks: [], passed: false };
 
 const LOCAL_SKILL_TOOLS: LocalSkillTools = {
+  managedSkillSlugs: new Set(),
   create: unusedInCheck,
   revise: () =>
     Effect.succeed({

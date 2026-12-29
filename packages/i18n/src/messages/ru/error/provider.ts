@@ -237,6 +237,8 @@ export const messages = {
     "{provider} не может подключиться к своему сервису. Проверьте подключение к интернету, затем повторите попытку.",
   "error.provider.acpStartTimedOut": "{provider} не завершил запуск за {seconds} с. Возможно, компьютер занят.",
   "error.provider.acpModelsTimedOut": "{provider} не вывел список моделей за {seconds} с. Возможно, компьютер занят.",
+  "error.provider.acpChatUnsupported":
+    "{provider} не может начать чат. Эта версия {provider} не поддерживает чаты в OpenBot. Откройте «Провайдеры», выберите {provider} и удалите его. Вы сможете установить его снова, когда разработчик выпустит новую версию.",
   "error.provider.startStopped":
     "{provider} несколько раз подряд не запустился, поэтому OpenBot перестал пытаться. Обновите провайдеров, чтобы повторить попытку.",
   "error.provider.startPaused":
@@ -527,6 +529,8 @@ export const messages = {
     "Grok не может подключиться к своему сервису. Проверьте подключение к интернету и отправьте сообщение ещё раз.",
   "error.provider.grokRefused":
     "Модель Grok отказалась выполнить этот запрос. Измените запрос или выберите другую модель для этого агента, затем попробуйте ещё раз.\n{detail}",
+  "error.provider.kiroNeedsV3Engine":
+    "{provider} не может использовать инструменты этого агента на старом движке. Измените этого собственного ACP-агента, добавьте «--agent-engine=v3» в конец раздела «Аргументы» и отправьте сообщение ещё раз. Нужен Kiro CLI 2.36 или новее.",
   "error.provider.antigravityRemoteWindowsSignIn":
     "На хосте с Windows Gemini открывает страницу Google на самом хосте. Подключите Gemini на компьютере-хосте.",
   "error.provider.cursorArchivePath": "Архив Cursor содержит неожиданный файл.",

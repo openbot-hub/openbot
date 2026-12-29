@@ -33,6 +33,7 @@ interface CachedServer {
   sidebar: SidebarLayoutSnapshot | null;
   conversations: ConversationPage[];
   capabilities: readonly string[] | null;
+  remoteChatContent: boolean | null;
   drawer: DrawerSnapshot | null;
   channels: { channels: ChannelSummary[]; pages: ChannelPage[] } | null;
 }
@@ -84,6 +85,7 @@ export interface CachedWorkspace {
   colors: { agentId: string; color: AvatarColor }[] | null;
   sidebar: SidebarLayoutSnapshot | null;
   capabilities: readonly string[] | null;
+  remoteChatContent: boolean | null;
   drawer: DrawerSnapshot | null;
   channels: ChannelSummary[] | null;
   syncCollections?: ReadonlyMap<string, readonly SyncSeedEntry[]>;
@@ -278,6 +280,7 @@ function decodeWorkspaceFields(value: DynamicRecord) {
     colors: decodeCachedColors(value.colors),
     sidebar: value.sidebar === null ? null : decodeSidebarLayout(value.sidebar),
     capabilities: Array.isArray(capabilities) && capabilities.every(isString) ? capabilities : null,
+    remoteChatContent: isBoolean(value.remoteChatContent) ? value.remoteChatContent : null,
     drawer: decodeDrawerSnapshot(value.drawer),
   };
 }
@@ -966,6 +969,7 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
           colors: value.colors,
           sidebar: value.sidebar,
           capabilities: value.capabilities,
+          remoteChatContent: value.remoteChatContent,
           drawer: value.drawer,
           channels: value.channels?.channels ?? null,
           ...(Object.values(syncVersions).some((pairs) => pairs.length) ? { syncVersions } : {}),

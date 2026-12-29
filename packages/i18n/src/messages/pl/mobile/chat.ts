@@ -560,12 +560,6 @@ export const messages = {
     many: "{count} plików",
     other: "{count} pliku",
   },
-  "mobile.chat.fileGallery.seeAll": {
-    one: "Zobacz {count} plik",
-    few: "Zobacz wszystkie {count} pliki",
-    many: "Zobacz wszystkie {count} plików",
-    other: "Zobacz wszystkie {count} pliku",
-  },
   "mobile.chat.fileGallery.position": "{current} z {total}",
   "mobile.chat.fileGallery.options": "Opcje plików",
   "mobile.chat.fileGallery.downloadAll": "Pobierz wszystko",
@@ -971,12 +965,17 @@ export const messages = {
   "mobile.chat.healthRequest.share": "Udostępnij raz",
   "mobile.chat.healthRequest.save": "Zapisz raz",
   "mobile.chat.healthRequest.alwaysAllow": "Zawsze zezwalaj",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "Zawsze zezwalaj tej rutynie",
   "mobile.chat.healthRequest.decline": "Nie udostępniaj",
   "mobile.chat.healthRequest.declineSave": "Nie zapisuj",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "Ten agent odczytuje Twoje dane z aplikacji Zdrowie bez pytania, gdy używasz aplikacji.",
   "mobile.chat.healthRequest.alwaysAllowedWrite":
     "Ten agent zapisuje dane w aplikacji Zdrowie bez pytania, gdy używasz aplikacji.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "Ta rutyna odczytuje Twoje dane z aplikacji Zdrowie bez pytania, gdy ten czat jest otwarty.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "Ta rutyna zapisuje dane w aplikacji Zdrowie bez pytania, gdy ten czat jest otwarty.",
   "mobile.chat.healthRequest.askEveryTime": "Pytaj za każdym razem",
   "mobile.chat.healthRequest.reading": "Odczyt z aplikacji Zdrowie…",
   "mobile.chat.healthRequest.loading": "Wczytywanie prośby aplikacji Zdrowie…",

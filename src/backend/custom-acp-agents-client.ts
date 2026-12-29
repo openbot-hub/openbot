@@ -424,7 +424,7 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
 
   #flavorOf(agentId: string | null): AcpFlavor | undefined {
     const config = agentId ? this.#source().find((candidate) => candidate.id === agentId) : undefined;
-    return config ? customAgentFlavor(config.command) : undefined;
+    return config ? customAgentFlavor(config.command, config.args) : undefined;
   }
 
   readonly releaseThread = Effect.fn("CustomAcp.releaseThread")(function* (
@@ -1033,6 +1033,7 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
     const known = matchingSourceKeys(reason);
     if (
       known.includes("error.provider.acpModelsTimedOut") ||
+      known.includes("error.provider.acpChatUnsupported") ||
       known.includes("error.provider.customAgentProgramMissing")
     )
       return reason;

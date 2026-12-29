@@ -43,6 +43,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "แน่น",
   "settings.chatLineSpacing.regular": "ปกติ",
   "settings.chatLineSpacing.relaxed": "ห่าง",
+  "settings.chatWidth.title": "ความกว้างของแชท",
+  "settings.chatWidth.description": "พื้นที่ที่ข้อความใช้ในหน้าต่างกว้าง",
+  "settings.chatWidth.narrow": "แคบ",
+  "settings.chatWidth.default": "ค่าเริ่มต้น",
+  "settings.chatWidth.full": "เต็ม",
   "settings.motion.title": "การเคลื่อนไหว",
   "settings.backgroundBlur.title": "เบลอพื้นหลัง",
   "settings.backgroundBlur.description": "เบลอด้านหลังเมนูและกล่องโต้ตอบ จะปิดไว้ตั้งแต่แรกบนคอมพิวเตอร์ที่ไม่มี GPU",
@@ -433,6 +438,8 @@ export const messages = {
   "settings.agentDock.size.description": "ลากเพื่อเปลี่ยนขนาดของแท่นที่อยู่เหนือแอปอื่น ในหน้าต่างหลัก แท่นจะใช้ขนาดตามขนาดอินเทอร์เฟซ",
   "settings.agentDock.autoHide.title": "ซ่อนเมื่อไม่ได้ใช้",
   "settings.agentDock.autoHide.description": "แท่นจะเลื่อนเข้าไปในขอบ เลื่อนตัวชี้ไปที่ขอบเพื่อแสดง",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "แท่นจะเลื่อนเข้าไปในขอบ เลื่อนตัวชี้ไปที่ขอบเพื่อแสดง ด้วยตัวเลือก “จอ” ปัจจุบัน แท่นจะซ่อนขณะที่หน้าต่าง OpenBot อยู่ด้านหน้า แม้จะปิดตัวเลือกนี้ไว้",
   "settings.agentDock.edgeStrip.title": "แสดงแถบที่ขอบ",
   "settings.agentDock.edgeStrip.description":
     "แถบบางๆ จะอยู่ตรงที่แท่นซ่อน เลื่อนตัวชี้เข้าใกล้เพื่อแสดงแท่น แถบสีจะไล่ขึ้นเมื่อเอเจนต์ถามบางอย่างกับคุณ",
@@ -1171,6 +1178,12 @@ export const messages = {
     "ช่อง โฟลว์งานประจำ เวิร์กโฟลว์ และโฟลเดอร์ Shared ของเอเจนต์จะถูกคัดลอกด้วย API key การลงชื่อเข้าใช้ ตัวเชื่อมต่อ และประวัติแชทจะไม่ถูกคัดลอก ตั้งค่าอีกครั้งบนเซิร์ฟเวอร์อื่น",
   "settings.transfer.copy.notCopiedNoFiles":
     "ช่อง โฟลว์งานประจำ และเวิร์กโฟลว์ของเอเจนต์จะถูกคัดลอกด้วย API key การลงชื่อเข้าใช้ ตัวเชื่อมต่อ และประวัติแชทจะไม่ถูกคัดลอก ตั้งค่าอีกครั้งบนเซิร์ฟเวอร์อื่น",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "ช่อง โฟลว์งานประจำ เวิร์กโฟลว์ และโฟลเดอร์ Shared ของเอเจนต์จะถูกคัดลอกด้วย API key การลงชื่อเข้าใช้ และตัวเชื่อมต่อจะไม่ถูกคัดลอก ตั้งค่าอีกครั้งบนเซิร์ฟเวอร์อื่น",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "ช่อง โฟลว์งานประจำ และเวิร์กโฟลว์ของเอเจนต์จะถูกคัดลอกด้วย API key การลงชื่อเข้าใช้ และตัวเชื่อมต่อจะไม่ถูกคัดลอก ตั้งค่าอีกครั้งบนเซิร์ฟเวอร์อื่น",
+  "settings.transfer.copy.historyDescription":
+    "แชท เธรดย่อย และข้อความในช่อง พร้อมไฟล์ ข้อความในช่องจากเอเจนต์ที่ไม่ได้เลือกจะไม่ถูกคัดลอก การคัดลอกอาจใช้เวลานานขึ้น",
   "settings.transfer.copy.submit": { other: "คัดลอกเอเจนต์ {count} ตัว" },
   "settings.transfer.copy.duplicatesTitle": "คัดลอกเอเจนต์ที่ซ้ำกันไหม",
   "settings.transfer.copy.duplicatesDescription":

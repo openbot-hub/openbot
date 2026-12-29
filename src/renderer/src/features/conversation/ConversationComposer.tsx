@@ -64,7 +64,7 @@ import {
 import { type OpenWaitItem, OpenWaits } from "@openbot/ui/features/conversation/OpenWaits";
 import { SpeakingBar } from "@openbot/ui/features/conversation/SpeakingBar";
 import { localizeTeammateAnswer, teammateTurnIds } from "@openbot/ui/features/conversation/teammate-reply-labels";
-import { ComposerVoiceControls } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
+import { ComposerVoiceControls, voicePlaceholder } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
 import { useText } from "@openbot/ui/text";
 import { usesTouchLayout } from "@openbot/ui/utils";
 import {
@@ -193,6 +193,7 @@ export function ConversationComposer() {
     dismissVoiceLanguageNotice,
     chooseOtherVoiceLanguage,
     voiceLiveText,
+    voiceLivePreview,
     voicePhase: sharedVoicePhase,
     voiceThreadKey,
     voiceModelProgress,
@@ -230,6 +231,10 @@ export function ConversationComposer() {
   );
   const connectApp = (appId: string) => props.onOpenMarketplaceApp?.({ appId, connect: true });
   const voicePhase = () => (voiceThreadKey() === undefined ? sharedVoicePhase() : "idle");
+  const voiceStatusText = () => {
+    const key = voicePlaceholder(voicePhase(), voiceLivePreview());
+    return key ? t(key) : undefined;
+  };
   const threadVoiceBusy = () => voiceThreadKey() !== undefined && sharedVoicePhase() !== "idle";
   const messageLabel = () =>
     channel
@@ -1142,7 +1147,8 @@ export function ConversationComposer() {
               draftSaved
               disabled={submitting() || voicePhase() === "transcribing" || editorLocked() || savePending()}
               placeholder={
-                !agentReady()
+                voiceStatusText() ??
+                (!agentReady()
                   ? props.agentsConnecting
                     ? t("common.connecting")
                     : props.runtime || props.server?.kind === "remote"
@@ -1160,7 +1166,7 @@ export function ConversationComposer() {
                     ? t("composer.placeholder.reply")
                     : composerAnswersPrompt()
                       ? t("composer.placeholder.answer")
-                      : messageLabel()
+                      : messageLabel())
               }
               suggestion={promptSuggestion()}
               onDismissSuggestion={dismissPromptSuggestion}

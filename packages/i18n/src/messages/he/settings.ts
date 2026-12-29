@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "צפוף",
   "settings.chatLineSpacing.regular": "רגיל",
   "settings.chatLineSpacing.relaxed": "מרווח",
+  "settings.chatWidth.title": "רוחב הצ'אט",
+  "settings.chatWidth.description": "כמה מקום ההודעות תופסות בחלון רחב.",
+  "settings.chatWidth.narrow": "צר",
+  "settings.chatWidth.default": "ברירת מחדל",
+  "settings.chatWidth.full": "מלא",
   "settings.motion.title": "תנועה",
   "settings.backgroundBlur.title": "טשטוש רקע",
   "settings.backgroundBlur.description": "טשטוש מאחורי תפריטים ותיבות דו-שיח. כבוי בהתחלה במחשב בלי GPU.",
@@ -476,6 +481,8 @@ export const messages = {
     "גררו כדי לשנות את גודל המעגן מעל אפליקציות אחרות. בחלון הראשי, המעגן עוקב אחר גודל הממשק.",
   "settings.agentDock.autoHide.title": "הסתרה כשלא בשימוש",
   "settings.agentDock.autoHide.description": "המעגן נכנס לקצה. הזזת המצביע לקצה מציגה אותו.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    'המעגן נכנס לקצה. הזזת המצביע לקצה מציגה אותו. עם הבחירה הנוכחית ב"תצוגה", המעגן מוסתר כשחלון OpenBot מלפנים, גם כשהאפשרות הזו כבויה.',
   "settings.agentDock.edgeStrip.title": "הצגת פס בקצה",
   "settings.agentDock.edgeStrip.description":
     "פס דק נשאר במקום שבו המעגן נעלם. קירוב המצביע אליו מציג את המעגן. גל צבע עולה בפס כשסוכן שואל אותך משהו.",
@@ -1219,6 +1226,12 @@ export const messages = {
     "גם הערוצים שלהם, זרימות השגרה, תהליכי העבודה ותיקיית Shared מועתקים. מפתחות API, התחברויות, מחברים והיסטוריית צ׳אט לא מועתקים. יש להגדיר אותם מחדש בשרת השני.",
   "settings.transfer.copy.notCopiedNoFiles":
     "גם הערוצים שלהם, זרימות השגרה ותהליכי העבודה מועתקים. מפתחות API, התחברויות, מחברים והיסטוריית צ׳אט לא מועתקים. יש להגדיר אותם מחדש בשרת השני.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "גם הערוצים שלהם, זרימות השגרה, תהליכי העבודה ותיקיית Shared מועתקים. מפתחות API, התחברויות ומחברים לא מועתקים. יש להגדיר אותם מחדש בשרת השני.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "גם הערוצים שלהם, זרימות השגרה ותהליכי העבודה מועתקים. מפתחות API, התחברויות ומחברים לא מועתקים. יש להגדיר אותם מחדש בשרת השני.",
+  "settings.transfer.copy.historyDescription":
+    "הצ'אטים, השרשורים הצדדיים והודעות הערוצים, עם הקבצים שלהם. הודעות ערוצים של סוכנים שלא נבחרו לא מועתקות. ההעתקה עשויה להימשך זמן רב יותר.",
   "settings.transfer.copy.submit": { one: "העתקת סוכן אחד", two: "העתקת שני סוכנים", other: "העתקת {count} סוכנים" },
   "settings.transfer.copy.duplicatesTitle": "להעתיק סוכנים כפולים?",
   "settings.transfer.copy.duplicatesDescription":

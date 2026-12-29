@@ -182,6 +182,7 @@ function localService(state: DefaultServer) {
       apiOrigin: "https://example.invalid",
       requestAuthorized: () => Effect.die("Unexpected request"),
       downloadAuthorized: () => Effect.die("Unexpected download"),
+      createServerClaim: () => Effect.die("Unexpected server claim"),
     },
     log: { info: () => undefined, warn: () => undefined },
     platform: process.platform,
