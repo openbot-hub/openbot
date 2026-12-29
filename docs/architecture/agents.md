@@ -3593,10 +3593,12 @@ in local IPC. It does not cross the Team API or change the released adapters.
 
 `FilePreviewPages` holds up to eight pages in memory, including PDF previews. The protocol
 looks up a page by its opaque token. A file path cannot select a page. HTML uses the sandbox
-response for HTML attachments. A local HTML preview can load supported assets from its folder.
-Downloaded bytes have no local asset folder. If the registry is full or the HTML exceeds 8 MiB,
-the client can show the source. Preview handling does not change the MIME type of an imported
-attachment.
+response for HTML attachments. A local HTML preview can load supported assets from its folder. When
+the page goes to another HTML file in its folder or below it, that file shows in the same tab with the
+same sandbox, frame script and remote content setting as the opened page. A clicked link still opens a
+new tab. Downloaded bytes have no local asset folder, so a page of a joined server has no such files.
+If the registry is full or the HTML exceeds 8 MiB, the client can show the source. Preview handling
+does not change the MIME type of an imported attachment.
 
 The preview state for the server releases the page when the preview closes, changes or is
 disposed of. It also releases pages from obsolete responses. Switching between source and

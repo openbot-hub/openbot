@@ -180,6 +180,30 @@ describe("workspace preview protocol", () => {
       expect((await pages.response(new Request(`${address}/style.css`))).status).toBe(404);
     });
 
+    it("shows a neighbouring HTML file with the sandbox and remote content policy of the opened page (#43963)", async () => {
+      const pages = new FilePreviewPages();
+      const folder = await reviewFolder();
+      await writeFile(join(folder, "index.html"), htmlText);
+      await writeFile(join(folder, ".hidden.html"), htmlText);
+      await writeFile(join(folder, "large.html"), new Uint8Array(PAGE_FILE_LIMIT + 1));
+      await writeFile(join(root ?? "", "outside.html"), htmlText);
+      await symlink(join(root ?? "", "outside.html"), join(folder, "escape.html"));
+      const address = pages.add("text/html", html, pages.generation, folder) ?? "";
+      const open = (path: string) => pages.response(new Request(`${address}${path}`));
+      const policy = async (path: string) => (await open(path)).headers.get("Content-Security-Policy");
+
+      const scripted = await policy("");
+      expect(await policy("/index.html")).toBe(scripted);
+      expect(await (await open("/index.html")).text()).toContain(htmlText);
+      const withoutScripts = await policy("?static=1&appearance=dark");
+      expect(withoutScripts).not.toBe(scripted);
+      expect(await policy("/index.html")).toBe(withoutScripts);
+      for (const path of ["/%2e%2e/outside.html", "/escape.html", "/.hidden.html", "/large.html", "/missing.html"])
+        expect((await open(path)).status, path).toBe(404);
+      pages.release(address);
+      expect((await open("/index.html")).status).toBe(404);
+    });
+
     it("gives no files and no base to a page without a folder, or to a page with its own base address", async () => {
       const pages = new FilePreviewPages();
       const folder = await reviewFolder();
