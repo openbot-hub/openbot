@@ -35,6 +35,7 @@ export type RemoteFileUploadSource = RemoteFileUpload & { bytes?: Uint8Array<Arr
 
 export type RemoteFileReader = {
   digest: (ref: string) => Effect.Effect<string, FileTransferError>;
+  digestBytes?: ((bytes: Uint8Array) => Effect.Effect<string, FileTransferError>) | undefined;
   read: (ref: string, offset: number, length: number) => Effect.Effect<Uint8Array, FileTransferError>;
 };
 
@@ -152,6 +153,19 @@ export function createRemoteFileSender<E, R>(
   ) {
     return yield* uploadTurn.withPermits(1)(transfer(input, onProgress));
   });
+  const bytesDigest = Effect.fnUntraced(function* (bytes: Uint8Array<ArrayBuffer>, binaryInput: boolean) {
+    if (reader?.digestBytes) {
+      const digest = yield* reader.digestBytes(bytes);
+      if (SHA256_HEX.test(digest)) return digest;
+    }
+    const digest =
+      binaryInput && globalThis.crypto?.subtle
+        ? new Uint8Array(
+            yield* Effect.tryPromise({ try: () => crypto.subtle.digest("SHA-256", bytes), catch: fileTransferError }),
+          )
+        : sha256(bytes);
+    return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  });
   const uploadSource = Effect.fn("RemoteFileSender.source")(function* (input: RemoteFileUploadSource) {
     const tooLarge = () => new FileTransferError({ message: sourceText("error.remote.attachmentTooLarge") });
     const unavailable = () => new FileTransferError({ message: sourceText("error.remote.attachmentChanged") });
@@ -177,15 +191,10 @@ export function createRemoteFileSender<E, R>(
     const bytes =
       input.bytes ?? (yield* Effect.try({ try: () => base64ToBytes(input.base64), catch: fileTransferError }));
     if (bytes.length > maxBytes) return yield* tooLarge();
-    const digest =
-      input.bytes && globalThis.crypto?.subtle
-        ? new Uint8Array(
-            yield* Effect.tryPromise({ try: () => crypto.subtle.digest("SHA-256", bytes), catch: fileTransferError }),
-          )
-        : sha256(bytes);
+    const digest = yield* bytesDigest(bytes, input.bytes !== undefined);
     return {
       size: bytes.length,
-      sha256: Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join(""),
+      sha256: digest,
       read: (offset: number, length: number) => Effect.succeed(bytes.subarray(offset, offset + length)),
     };
   });

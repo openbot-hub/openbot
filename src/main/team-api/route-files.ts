@@ -1,11 +1,20 @@
-import { open } from "node:fs/promises";
+import type { Stats } from "node:fs";
+import { open, stat } from "node:fs/promises";
 import type { OutgoingHttpHeaders, ServerResponse } from "node:http";
 import { basename } from "node:path";
 import { pipeline } from "node:stream/promises";
+import { playableMediaKind } from "@openbot/contracts/attachment-files";
 import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { canAdministerServer } from "@openbot/contracts/ipc";
+import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES, WORKSPACE_FILE_EXACT_PATH_QUERY } from "@openbot/contracts/team-api-routes";
+import { asksForAttachmentPoster } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import { readAttachmentRange } from "@openbot/contracts/team-protocol/attachment-ranges-v1";
+import {
+  FILE_INFO_ROUTE,
+  FILE_VERSION_QUERY,
+  type HostFileTarget,
+} from "@openbot/contracts/team-protocol/file-ranges-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Semaphore } from "effect";
 import { runCauseEffect } from "../../backend/effect-boundary";
@@ -13,7 +22,7 @@ import { remoteCall } from "../remote-service-effects";
 import type { TeamApiAgents, TeamApiAttachmentPreviews, TeamApiMailbox } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { pathIdentifier, readBinary } from "./request-helpers";
+import { pathIdentifier, readBinary, readJson, stringField } from "./request-helpers";
 import { rethrowWorkspacePathError } from "./route-workspace-directory";
 
 const ATTACHMENT_UPLOAD_SLOTS = 2;
@@ -31,13 +40,14 @@ export interface FileRouteDependencies {
   >;
   mailbox: TeamApiMailbox;
   attachmentPreviews?: TeamApiAttachmentPreviews | undefined;
+  hiddenAgentIds: ReadonlySet<string>;
 }
 
 export async function routeFiles(
   context: TeamApiRequestContext,
-  { agents, mailbox, attachmentPreviews }: FileRouteDependencies,
+  { agents, mailbox, attachmentPreviews, hiddenAgentIds }: FileRouteDependencies,
 ): Promise<RouteOutcome> {
-  const { method, url, request, response, member, json, empty } = context;
+  const { method, url, request, response, json, empty } = context;
 
   if (method === "POST" && url.pathname === TEAM_API_ROUTES.attachments) {
     const name = url.searchParams.get("name")?.trim();
@@ -89,9 +99,16 @@ export async function routeFiles(
     const attachmentId = pathIdentifier(previewMatch[1], "attachmentId");
     const attachment = await runCauseEffect(mailbox.resolveAttachment(attachmentId));
     if (!attachment) throw new HttpError(404, sourceText("error.team.attachmentNotFound"));
-    if (!attachment.mimeType.startsWith("image/")) throw new HttpError(415, "The attachment is not an image.");
+    const source = { path: attachment.path, mimeType: attachment.mimeType };
+    const poster = asksForAttachmentPoster(url.searchParams);
+    if (poster && playableMediaKind(attachment.mimeType) !== "video")
+      throw new HttpError(415, "The attachment is not a video.");
+    if (!poster && !attachment.mimeType.startsWith("image/"))
+      throw new HttpError(415, "The attachment is not an image.");
     const preview = await runCauseEffect(
-      attachmentPreviews.file(attachmentId, { path: attachment.path, mimeType: attachment.mimeType }),
+      poster
+        ? (attachmentPreviews.poster?.(attachmentId, source) ?? Effect.succeed(null))
+        : attachmentPreviews.file(attachmentId, source),
     );
     if (!preview) throw new HttpError(415, "The attachment has no preview.");
     return sendFile(response, preview.path, null, (size) => ({
@@ -101,23 +118,21 @@ export async function routeFiles(
       "X-Content-Type-Options": "nosniff",
     }));
   }
+  if (method === "POST" && url.pathname === FILE_INFO_ROUTE) {
+    const file = hostFileFromBody(await readJson(request));
+    if (file.kind === "workspace" && hiddenAgentIds.has(file.agentId))
+      throw new HttpError(404, sourceText("error.team.agentNotFound"));
+    const { path, name, size } = await resolveHostFile(context, agents, file);
+    if (size > ATTACHMENT_LIMITS.fileBytes) throw new HttpError(413, tooLargeText(file));
+    const metadata = await stat(path);
+    return json(200, { name, size: metadata.size, version: fileVersion(metadata) });
+  }
   if (method === "GET" && url.pathname === TEAM_API_ROUTES.sharedFiles) {
     const sharedPath = url.searchParams.get("path");
     if (!sharedPath || sharedPath.length > INPUT_LIMITS.path) {
       throw new HttpError(400, "A valid shared file path is required.");
     }
-    const sharedFile = await runCauseEffect(
-      agents.resolveSharedFile(sharedPath, { followLinks: canAdministerServer(member.role) }),
-    ).catch(rethrowWorkspacePathError);
-    if (sharedFile.size > ATTACHMENT_LIMITS.fileBytes) {
-      throw new HttpError(413, sourceText("error.team.sharedFileTooLarge"));
-    }
-    return sendFile(response, sharedFile.path, sourceText("error.team.sharedFileTooLarge"), (size) => ({
-      "Content-Type": "application/octet-stream",
-      "Content-Length": String(size),
-      "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(sharedFile.name)}`,
-      "X-Content-Type-Options": "nosniff",
-    }));
+    return sendHostFile(context, agents, { kind: "shared", path: sharedPath });
   }
   if (method === "GET" && url.pathname === TEAM_API_ROUTES.workspaceFiles) {
     const agentId = url.searchParams.get("botId");
@@ -129,23 +144,69 @@ export async function routeFiles(
       throw new HttpError(400, "A valid workspace file path is required.");
     }
     const exactPath = url.searchParams.get(WORKSPACE_FILE_EXACT_PATH_QUERY) === "1";
-    const workspaceFile = await runCauseEffect(
-      canAdministerServer(member.role)
-        ? agents.resolveLocalWorkspaceFile(agentId, workspacePath, { exactPath })
-        : agents.resolveWorkspaceFile(agentId, workspacePath),
-    ).catch(rethrowWorkspacePathError);
-    if (workspaceFile.size > ATTACHMENT_LIMITS.fileBytes) {
-      throw new HttpError(413, sourceText("error.team.workspaceFileTooLarge"));
-    }
-    return sendFile(response, workspaceFile.path, sourceText("error.team.workspaceFileTooLarge"), (size) => ({
-      "Content-Type": "application/octet-stream",
-      "Content-Length": String(size),
-      "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(workspaceFile.name)}`,
-      "X-Content-Type-Options": "nosniff",
-    }));
+    return sendHostFile(context, agents, { kind: "workspace", agentId, path: workspacePath, exactPath });
   }
 
   return "unmatched";
+}
+
+function hostFileFromBody(body: DynamicRecord): HostFileTarget {
+  const path = stringField(body, "path", false, INPUT_LIMITS.path);
+  if (body.kind === "shared") return { kind: "shared", path };
+  if (body.kind !== "workspace") throw new HttpError(400, "A valid file kind is required.");
+  return { kind: "workspace", agentId: stringField(body, "agentId"), path, exactPath: body.exactPath === true };
+}
+
+function tooLargeText(file: HostFileTarget): string {
+  return sourceText(file.kind === "shared" ? "error.team.sharedFileTooLarge" : "error.team.workspaceFileTooLarge");
+}
+
+function fileVersion(metadata: Pick<Stats, "size" | "mtimeMs">): string {
+  return `${metadata.size}-${metadata.mtimeMs}`;
+}
+
+function resolveHostFile(
+  { member }: TeamApiRequestContext,
+  agents: FileRouteDependencies["agents"],
+  file: HostFileTarget,
+): Promise<{ path: string; name: string; size: number }> {
+  const administers = canAdministerServer(member.role);
+  if (file.kind === "shared")
+    return runCauseEffect(agents.resolveSharedFile(file.path, { followLinks: administers })).catch(
+      rethrowWorkspacePathError,
+    );
+  return runCauseEffect(
+    administers
+      ? agents.resolveLocalWorkspaceFile(file.agentId, file.path, { exactPath: file.exactPath })
+      : agents.resolveWorkspaceFile(file.agentId, file.path),
+  ).catch(rethrowWorkspacePathError);
+}
+
+async function sendHostFile(
+  context: TeamApiRequestContext,
+  agents: FileRouteDependencies["agents"],
+  target: HostFileTarget,
+): Promise<"handled"> {
+  const { searchParams } = context.url;
+  const range = readAttachmentRange(searchParams);
+  const version = searchParams.get(FILE_VERSION_QUERY);
+  if (range === "invalid" || (range && !version)) throw new HttpError(400, "The file range is invalid.");
+  const file = await resolveHostFile(context, agents, target);
+  const tooLarge = tooLargeText(target);
+  if (file.size > ATTACHMENT_LIMITS.fileBytes) throw new HttpError(413, tooLarge);
+  return sendFile(
+    context.response,
+    file.path,
+    tooLarge,
+    (size) => ({
+      "Content-Type": "application/octet-stream",
+      "Content-Length": String(size),
+      "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+      "X-Content-Type-Options": "nosniff",
+    }),
+    range,
+    range ? version : null,
+  );
 }
 
 export async function sendFile(
@@ -154,6 +215,7 @@ export async function sendFile(
   tooLarge: string | null,
   headers: (size: number) => OutgoingHttpHeaders,
   range: { start: number; length: number } | null = null,
+  version: string | null = null,
 ): Promise<"handled"> {
   const file = await open(path, "r");
   const start = range?.start ?? 0;
@@ -163,6 +225,8 @@ export async function sendFile(
     const metadata = await file.stat();
     if (!metadata.isFile()) throw new Error("The requested path is not a file.");
     if (tooLarge !== null && metadata.size > ATTACHMENT_LIMITS.fileBytes) throw new HttpError(413, tooLarge);
+    if (version !== null && fileVersion(metadata) !== version)
+      throw new HttpError(409, "The file changed after its information was read.");
     size = range ? Math.max(0, Math.min(range.length, metadata.size - start)) : metadata.size;
     head = headers(size);
   } catch (error) {

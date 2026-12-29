@@ -1,8 +1,13 @@
 import type { ChatChartSpec } from "@openbot/contracts/chat-chart";
-import { activeDashboardPageId, DASHBOARD_CARDS_VIEW } from "@openbot/contracts/dashboard-page-document";
+import {
+  activeDashboardPageId,
+  DASHBOARD_CARDS_VIEW,
+  dashboardActionSubject,
+} from "@openbot/contracts/dashboard-page-document";
 import {
   DASHBOARD_LIMITS,
   DASHBOARD_SIZES,
+  type DashboardButtonPlace,
   type DashboardCard,
   type DashboardChangeDirection,
   type DashboardNumbersBody,
@@ -41,6 +46,7 @@ import {
   TriangleAlert,
 } from "@openbot/ui";
 import { createScrollFades } from "@openbot/ui/components/createScrollFades";
+import type { AgentPickerAgent } from "@openbot/ui/features/agents/AgentPicker";
 import { useSparklineView } from "@openbot/ui/features/conversation/chat-chart-view";
 import { MarkdownMessageText } from "@openbot/ui/features/conversation/MarkdownMessageText";
 import { PageHeader } from "@openbot/ui/features/window/PageHeader";
@@ -57,6 +63,13 @@ import {
   Show,
   Switch,
 } from "solid-js";
+import {
+  createDashboardCardMessage,
+  type DashboardCardActions,
+  DashboardCardButtons,
+  DashboardCardMessagePopover,
+  type SendDashboardCardMessage,
+} from "./DashboardCardMessage";
 import { DashboardChart, DashboardChartToggle } from "./DashboardChart";
 import {
   createDashboardPageDraft,
@@ -64,6 +77,8 @@ import {
   type DashboardModelPicker,
   DashboardPageDocument,
   type DashboardPagePublishing,
+  type DashboardSharedFileOpener,
+  isRtl,
 } from "./DashboardPageDocument";
 import { type DashboardPageTabs, DashboardTabs } from "./DashboardTabs";
 import { createClock, relativeTime } from "./dashboard-time";
@@ -83,8 +98,11 @@ export type DashboardViewProps = Readonly<{
   onRemove: (cardId: string) => void;
   onRefresh?: ((card: DashboardCard) => Promise<boolean>) | undefined;
   onAskUpdate?: ((card: DashboardCard) => void) | undefined;
+  agents?: readonly AgentPickerAgent[] | undefined;
+  onSendCardMessage?: SendDashboardCardMessage | undefined;
   onOpenLink: (url: string) => void;
   chatLinkAgent?: DashboardChatLinkAgent | undefined;
+  onOpenSharedFile?: DashboardSharedFileOpener | undefined;
   onOpenWindow?: (() => void) | undefined;
   pages?: readonly DashboardPageSummary[] | undefined;
   selectedPageId?: string | null | undefined;
@@ -92,7 +110,7 @@ export type DashboardViewProps = Readonly<{
   page?: DashboardPageView | null | undefined;
   pageSource?: string | null | undefined;
   onSelectPage?: ((pageId: string | null) => void) | undefined;
-  onSendPageRequest?: ((page: DashboardPageView, text: string) => Promise<void>) | undefined;
+  onSendPageRequest: (page: DashboardPageView, text: string) => Promise<void>;
   onRemovePage?: ((pageId: string) => void) | undefined;
   onMakeMainPage?: ((pageId: string) => void) | undefined;
   onSetPageIcon?: ((pageId: string, icon: DashboardPageIcon | null) => void) | undefined;
@@ -105,7 +123,6 @@ export type DashboardViewProps = Readonly<{
   onOpenAgentChat?: ((agentId: string) => void) | undefined;
   modelPicker?: ((agentId: string) => DashboardModelPicker | undefined) | undefined;
   tabs?: DashboardPageTabs | undefined;
-  class?: string | undefined;
 }>;
 
 type GridSize = { cols: number; rows: number };
@@ -135,6 +152,7 @@ const MIN_VALUE_CHARS = 3;
 const GRID_ROW = 136;
 const GRID_GAP = 8;
 const CARD_CHROME = 60;
+const BUTTON_ROW = 32;
 const LAYOUT_DURATION = 160;
 const LAYOUT_EASING = "cubic-bezier(0.2, 0, 0, 1)";
 const RESIZE_KEYS: Readonly<Record<string, GridSize>> = {
@@ -306,6 +324,7 @@ function createDashboardGrid(props: DashboardViewProps) {
     const startY = event.clientY;
     const startWidth = slot.offsetWidth;
     const startHeight = slot.offsetHeight;
+    const rtl = isRtl(grid);
     const column = (grid.clientWidth - GRID_GAP * (DASHBOARD_LIMITS.columns - 1)) / DASHBOARD_LIMITS.columns;
     const minCols = Number(getComputedStyle(slot).getPropertyValue("--dashboard-min-cols")) || 1;
     const minimum = cardPixels(fittedSize(card, 1, 1) ?? { cols: 1, rows: 1 }, column, minCols);
@@ -314,8 +333,11 @@ function createDashboardGrid(props: DashboardViewProps) {
       event,
       (pointer) => {
         if (!grid) return;
-        const maximumWidth = grid.getBoundingClientRect().right - slot.getBoundingClientRect().left;
-        const width = clamp(startWidth + pointer.clientX - startX, minimum.width, maximumWidth);
+        const gridBox = grid.getBoundingClientRect();
+        const slotBox = slot.getBoundingClientRect();
+        const maximumWidth = rtl ? slotBox.right - gridBox.left : gridBox.right - slotBox.left;
+        const outward = rtl ? startX - pointer.clientX : pointer.clientX - startX;
+        const width = clamp(startWidth + outward, minimum.width, maximumWidth);
         const height = clamp(startHeight + pointer.clientY - startY, minimum.height, maximumHeight);
         setLive({ id: card.id, width, height, settling: false });
         const shown = current(card.id) ?? card;
@@ -654,9 +676,12 @@ function CardBody(props: {
   chart: ChatChartSpec | null;
   showTable: boolean;
   height: number;
+  actions: DashboardCardActions | undefined;
   onOpenLink: (url: string) => void;
   chatLinkAgent?: DashboardChatLinkAgent | undefined;
+  onOpenSharedFile: DashboardSharedFileOpener | undefined;
 }) {
+  const { t } = useText();
   const body = () => props.card.body;
   const stat = () => {
     const value = body();
@@ -671,6 +696,22 @@ function CardBody(props: {
     return value.kind === "text" ? value.text : null;
   };
   const plotAttribute = () => (body().kind === "text" ? undefined : "");
+  const actionKey = (action: string) => `action:${action}`;
+  const chooseAction = () => {
+    const actions = props.actions;
+    if (!actions) return undefined;
+    return (action: string, label: string, anchor: HTMLElement) => {
+      const links = [...(anchor.closest(".dashboard-text")?.querySelectorAll(".markdown-action") ?? [])];
+      const part = dashboardActionSubject(text() ?? "", action, links.indexOf(anchor));
+      actions.open({
+        card: props.card,
+        key: actionKey(action),
+        text: part === "" ? label : t("dashboard.doc.choice.row", { choice: label, part }),
+        choice: { label, action },
+        anchor,
+      });
+    };
+  };
   return (
     <div class="dashboard-card-body" data-plot={plotAttribute()} data-kind={body().kind}>
       <Show when={body().kind === "chart"}>
@@ -701,6 +742,9 @@ function CardBody(props: {
               onSelectAgent={() => undefined}
               onOpenLink={props.onOpenLink}
               chatLinkAgent={props.chatLinkAgent}
+              onOpenSharedFile={props.onOpenSharedFile}
+              onAction={chooseAction()}
+              actionState={(action) => (props.actions?.sent(props.card, actionKey(action)) ? "chosen" : undefined)}
             />
           </div>
         )}
@@ -739,8 +783,10 @@ function DashboardGridCard(props: {
   agentName: (agentId: string) => string | undefined;
   onRefresh: DashboardViewProps["onRefresh"];
   onAskUpdate: ((card: DashboardCard) => void) | undefined;
+  actions: DashboardCardActions | undefined;
   onOpenLink: (url: string) => void;
   chatLinkAgent?: DashboardChatLinkAgent | undefined;
+  onOpenSharedFile: DashboardSharedFileOpener | undefined;
 }) {
   const { t, format } = useText();
   const agent = () => props.agentName(props.card.agentId);
@@ -764,9 +810,19 @@ function DashboardGridCard(props: {
     const size = liveSize();
     return size ? { width: `${size.width}px`, height: `${size.height}px` } : {};
   };
+  const buttonsAt = (place: DashboardButtonPlace) =>
+    props.actions ? (props.card.buttons ?? []).filter((button) => button.place === place) : [];
+  const buttonRow = (place: DashboardButtonPlace) => (
+    <Show when={buttonsAt(place).length > 0 ? props.actions : undefined}>
+      {(actions) => (
+        <DashboardCardButtons card={props.card} buttons={buttonsAt(place)} place={place} actions={actions()} />
+      )}
+    </Show>
+  );
   const height = () => {
     const size = liveSize();
-    return size && !size.settling ? size.height - CARD_CHROME : bodyHeight(props.card.rows);
+    const full = size && !size.settling ? size.height - CARD_CHROME : bodyHeight(props.card.rows);
+    return buttonsAt("bottom").length > 0 ? full - BUTTON_ROW : full;
   };
   const askUpdate = () => {
     const ask = props.onAskUpdate;
@@ -815,6 +871,7 @@ function DashboardGridCard(props: {
               </bdi>
             )}
           </Show>
+          {buttonRow("top")}
           <div class="dashboard-card-tools">
             <Show when={chart()}>
               <DashboardChartToggle inCard showTable={showTable()} onToggle={() => setShowTable((shown) => !shown)} />
@@ -858,9 +915,13 @@ function DashboardGridCard(props: {
           chart={chart()}
           showTable={showTable()}
           height={height()}
+          actions={props.actions}
           onOpenLink={props.onOpenLink}
           chatLinkAgent={props.chatLinkAgent}
+          onOpenSharedFile={props.onOpenSharedFile}
         />
+        {buttonRow("side")}
+        {buttonRow("bottom")}
         <Show when={props.canChange}>
           <Button
             variant="ghost"
@@ -989,6 +1050,9 @@ function DashboardCards(props: DashboardViewProps & { grid: DashboardGrid }) {
   const empty = () => props.loaded && props.cards.length === 0;
   const fades = createScrollFades();
   onSettled(() => fades.stop);
+  const message = createDashboardCardMessage();
+  const actionsFor = (card: DashboardCard) =>
+    props.onSendCardMessage && props.canChange?.(card.agentId) !== false ? message.actions : undefined;
   return (
     <div class={["dashboard-scroll", fades.classes()]} ref={fades.bind} onScroll={fades.measure}>
       <Show when={empty()}>
@@ -1010,12 +1074,24 @@ function DashboardCards(props: DashboardViewProps & { grid: DashboardGrid }) {
               agentName={props.agentName}
               onRefresh={props.onRefresh}
               onAskUpdate={props.onAskUpdate}
+              actions={actionsFor(card())}
               onOpenLink={props.onOpenLink}
               chatLinkAgent={props.chatLinkAgent}
+              onOpenSharedFile={props.onOpenSharedFile}
             />
           )}
         </For>
       </div>
+      <Show when={props.onSendCardMessage}>
+        {(send) => (
+          <DashboardCardMessagePopover
+            message={message}
+            agents={props.agents ?? []}
+            agentName={props.agentName}
+            onSend={(agentId, text) => send()(agentId, text)}
+          />
+        )}
+      </Show>
     </div>
   );
 }
@@ -1073,9 +1149,7 @@ function DashboardPageArea(
           draftState={mode === "read" ? createDashboardPageDraft() : props.draftFor(props.page.id)}
           page={props.page}
           agentName={props.agentName(props.page.agentId)}
-          onSend={(text) =>
-            readOnly() ? Promise.reject() : (props.onSendPageRequest?.(props.page, text) ?? Promise.resolve())
-          }
+          onSend={(text) => (readOnly() ? Promise.reject() : props.onSendPageRequest(props.page, text))}
           onRemove={() => {
             if (!readOnly()) props.onRemovePage?.(props.page.id);
           }}
@@ -1085,6 +1159,7 @@ function DashboardPageArea(
           onOpenChat={openChat()}
           onOpenLink={props.onOpenLink}
           chatLinkAgent={props.chatLinkAgent}
+          onOpenSharedFile={props.onOpenSharedFile}
           publishing={publishing()}
           remoteContent={props.remoteContent}
           htmlSource={props.pageSource}
@@ -1099,7 +1174,6 @@ function DashboardPageArea(
 export function DashboardView(props: DashboardViewProps) {
   const { t } = useText();
   const grid = createDashboardGrid(props);
-  const pageClass = () => (props.class ? `dashboard-page ${props.class}` : "dashboard-page");
   const pages = () => props.pages ?? [];
   const drafts = new Map<string, ReturnType<typeof createDashboardPageDraft>>();
   function draftFor(id: string) {
@@ -1141,7 +1215,7 @@ export function DashboardView(props: DashboardViewProps) {
     return page && page.id === activePage() ? page : null;
   };
   return (
-    <section class={pageClass()} aria-label={t("dashboard.page.title")}>
+    <section class="dashboard-page" aria-label={t("dashboard.page.title")}>
       <PageHeader title={t("dashboard.page.title")} frame="window" class="dashboard-header">
         <Show when={settled() && pages().length === 0 && cardsTitle()}>
           {(count) => <span class="dashboard-title-count">{count()}</span>}

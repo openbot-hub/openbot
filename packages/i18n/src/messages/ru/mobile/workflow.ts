@@ -125,6 +125,7 @@ export const messages = {
   "mobile.workflow.status.stopping": "Остановка",
   "mobile.workflow.status.done": "Готово",
   "mobile.workflow.status.failed": "Ошибка",
+  "mobile.workflow.status.failedAttempt": "Ошибка · попытка {attempt}",
   "mobile.workflow.status.stopped": "Остановлен",
   "mobile.workflow.status.skipped": "Пропущен",
   "mobile.workflow.status.notRun": "Не запущен",
@@ -360,6 +361,10 @@ export const messages = {
   "mobile.workflow.github.alert.missing": "OpenBot не видит {repository} на GitHub.",
   "mobile.workflow.github.alert.readOnly": "OpenBot не может изменять задачи и пул-реквесты в {repository}.",
   "mobile.workflow.github.alert.eventsOff": "GitHub пока не присылает события из {repository}.",
+  "mobile.workflow.github.alert.hostRemoved":
+    "Этот OpenBot удалён из вашего аккаунта, поэтому не получает события GitHub.",
+  "mobile.workflow.github.alert.reconnecting":
+    "События из {repository} сейчас не приходят. OpenBot сам пытается подключиться снова.",
   "mobile.workflow.github.alert.notReceiving":
     "OpenBot сейчас не получает события из {repository}. Новые события не запустят выполнение, пока соединение не восстановится.",
   "mobile.workflow.github.alert.noEvent":

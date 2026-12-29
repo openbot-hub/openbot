@@ -6,6 +6,8 @@ import {
   type ConversationMessage,
   type ConversationSnapshot,
   isAgentAnswer,
+  NO_ANSWER_NOTICE_ITEM_TYPE,
+  PLAN_STOPPED_ID_SUFFIX,
   ROUTINE_REPORTED_ANSWER_ITEM_TYPE,
   type RoutineRun,
   routineCardMessageId,
@@ -13,6 +15,7 @@ import {
   routineRunConversationEventItemType,
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import type { AgentRoutineStore } from "../agent-routine-store";
 import type { AgentStore } from "../agent-store";
@@ -45,9 +48,21 @@ function cardKey(runId: string): string {
   return `routine:card:${runId}`;
 }
 
-function cardMessage(run: RoutineRun, status: RoutineRun["status"]): ConversationMessage {
+function waitThreadKey(runId: string): string {
+  return `routine:wait-thread:${runId}`;
+}
+
+function waitThreadMessageId(runId: string): string {
+  return `routine-wait-run:${runId}`;
+}
+
+function cardMessage(
+  run: RoutineRun,
+  status: RoutineRun["status"],
+  id = routineCardMessageId(run.id),
+): ConversationMessage {
   return {
-    id: routineCardMessageId(run.id),
+    id,
     author: "system",
     source: "system",
     text: run.routineName,
@@ -219,14 +234,48 @@ export class RoutineCards {
     this.transition(run, route, "queued", null);
   }
 
+  rememberWaitThread(run: RoutineRun, threadId: string): void {
+    this.#store.database.dispatch(
+      waitThreadKey(run.id),
+      [
+        {
+          aggregateType: "routine-run",
+          aggregateId: run.routineId,
+          eventType: "routine.wait-thread",
+          payload: { runId: run.id, threadId },
+        },
+      ],
+      () => threadId,
+    );
+  }
+
+  waitThread(run: RoutineRun): string | null {
+    const threadId = this.#store.database.commandResult(waitThreadKey(run.id));
+    return isString(threadId) ? threadId : null;
+  }
+
+  transitionInWaitThread(
+    run: RoutineRun,
+    threadId: string,
+    status: RoutineRun["status"],
+    error: string | null,
+  ): RoutineRun {
+    return this.#threads.taskForThread(threadId)?.agentId === run.agentId
+      ? this.#record(run, threadId, status, error, undefined, "wait-thread")
+      : this.#routines.updateRunStatus(run.id, status, error);
+  }
+
   route(run: RoutineRun): RoutineCardRoute | null {
     return cardRoute(this.#store.database.commandResult(cardKey(run.id)));
   }
 
   #quiet(run: RoutineRun): boolean {
-    const turnId = run.deliveryId && this.#mailbox.getDelivery(run.deliveryId)?.delivery.turnId;
+    const context = run.deliveryId ? this.#mailbox.getDelivery(run.deliveryId) : null;
+    const turnId = context?.delivery.turnId;
     if (!turnId) return false;
-    const answers = this.#store.database.readTurnAssistantMessages(run.agentId, turnId);
+    const answers = [...new Set([turnId, ...(context.planContinuation?.turnIds ?? [])])].flatMap((id) =>
+      this.#store.database.readTurnAssistantMessages(run.agentId, id),
+    );
     return !answers.some(
       (message) => (isAgentAnswer(message) && !isNoUpdateAnswer(message.text)) || message.attachments?.length,
     );
@@ -264,16 +313,17 @@ export class RoutineCards {
     status: RoutineRun["status"],
     error: string | null,
     failure?: RoutineProviderFailure,
-    mode: "card" | "notice-only" = "card",
+    mode: "card" | "notice-only" | "wait-thread" = "card",
   ): RoutineRun {
-    const id = routineCardMessageId(run.id);
-    const hide = status === "succeeded" && this.#quiet(run);
+    const id = mode === "wait-thread" ? waitThreadMessageId(run.id) : routineCardMessageId(run.id);
+    const promptShowsQueue = mode === "wait-thread" && status === "queued";
+    const hide = promptShowsQueue || (status === "succeeded" && this.#quiet(run));
     const record = ({ threadId, snapshot }: ConversationTransaction) => {
       const updated =
         run.status === status && run.error === error
           ? run
           : this.#routines.updateRunStatus(run.id, status, error, failure?.count);
-      const changedMessages = hide || mode === "notice-only" ? [] : [cardMessage(run, status)];
+      const changedMessages = hide || mode === "notice-only" ? [] : [cardMessage(run, status, id)];
       if (failure?.notice) changedMessages.push(failure.notice);
       snapshot.messages = snapshot.messages.filter((entry) => entry.id !== id && entry.id !== failure?.notice?.id);
       snapshot.messages.push(...changedMessages);
@@ -346,9 +396,10 @@ export class RoutineCards {
       firstTurn && answer.turnId && answer.turnId !== firstTurn ? `${reportId}:reply:${answer.turnId}` : reportId;
     const files = new Map<string, AttachmentSummary>();
     const staged: string[] = [];
-    const originals = worker.messages.filter(
-      (message) => message.turnId === answer.turnId && message.author === "assistant",
-    );
+    const originals = [
+      ...this.#earlierFiles(run, answer, worker),
+      ...worker.messages.filter((message) => message.turnId === answer.turnId && message.author === "assistant"),
+    ];
     const markReported = () => {
       worker.messages = worker.messages.map((message) => {
         if (message.turnId !== answer.turnId || message.author !== "assistant") return message;
@@ -369,7 +420,7 @@ export class RoutineCards {
           const file = yield* this.#mailbox.resolveAttachment(attachment.id).pipe(Effect.orElseSucceed(() => null));
           if (!file) continue;
           const copy = yield* this.#mailbox
-            .stageGeneratedCopy({
+            .stageGenerated({
               sourcePath: file.path,
               name: file.name,
               mimeType: file.mimeType,
@@ -408,10 +459,60 @@ export class RoutineCards {
         yield* discard();
         return null;
       }
+      if (this.#stoppedWithOpenSteps(run, answer, worker))
+        reports.push({
+          id: `${id}:stopped`,
+          author: "system",
+          source: "system",
+          status: "completed",
+          createdAt: new Date().toISOString(),
+          itemType: NO_ANSWER_NOTICE_ITEM_TYPE,
+          text: sourceText("status.agent.planStopped"),
+        });
       this.#publish(snapshot, threadId, run, card ? [card, ...reports] : reports, staged);
       return markReported();
     }).pipe(Effect.onError(discard));
   });
+
+  #earlierFiles(run: RoutineRun, answer: ConversationMessage, worker: ConversationSnapshot): ConversationMessage[] {
+    const ownTurnIds = this.#ownTurnIds(run);
+    if (!answer.turnId || !ownTurnIds.includes(answer.turnId)) return [];
+    const otherTurnIds = ownTurnIds.filter((turnId) => turnId !== answer.turnId);
+    const messagesOf = (turnId: string) => {
+      const loaded = worker.messages.filter((message) => message.turnId === turnId && message.author === "assistant");
+      return loaded.length > 0 ? loaded : this.#store.database.readTurnAssistantMessages(run.agentId, turnId);
+    };
+    const fileKey = ({ name, size }: AttachmentSummary) => JSON.stringify([name, size]);
+    const taken = new Set(
+      messagesOf(answer.turnId ?? "").flatMap(({ attachments }) => attachments?.map(fileKey) ?? []),
+    );
+    return otherTurnIds
+      .toReversed()
+      .map((turnId) => {
+        const found = messagesOf(turnId).flatMap((message) => {
+          const attachments = message.attachments?.filter((file) => !taken.has(fileKey(file))) ?? [];
+          return attachments.length > 0 ? [{ ...message, attachments, text: "" }] : [];
+        });
+        for (const { attachments } of found) for (const file of attachments) taken.add(fileKey(file));
+        return found;
+      })
+      .toReversed()
+      .flat();
+  }
+
+  #stoppedWithOpenSteps(run: RoutineRun, answer: ConversationMessage, worker: ConversationSnapshot): boolean {
+    if (!answer.turnId) return false;
+    const ownTurnIds = this.#ownTurnIds(run);
+    const turnIds = ownTurnIds.includes(answer.turnId) ? ownTurnIds : [answer.turnId];
+    const stopLineIds = new Set(turnIds.map((turnId) => `${turnId}${PLAN_STOPPED_ID_SUFFIX}`));
+    return worker.messages.some(({ id }) => stopLineIds.has(id));
+  }
+
+  #ownTurnIds(run: RoutineRun): string[] {
+    const context = run.deliveryId ? this.#mailbox.getDelivery(run.deliveryId) : null;
+    const turnId = context?.delivery.turnId;
+    return [...new Set([...(context?.planContinuation?.turnIds ?? []), ...(turnId ? [turnId] : [])])];
+  }
 
   #publish(
     snapshot: ConversationSnapshot,

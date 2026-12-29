@@ -2,7 +2,7 @@ import { Effect, Semaphore } from "effect";
 import type { ModelAccountUsage } from "./account-usage";
 
 const USAGE_READ_INTERVAL_MS = 4 * 60_000;
-const USAGE_ASKED_READ_INTERVAL_MS = 60_000;
+export const USAGE_ASKED_READ_INTERVAL_MS = 60_000;
 const USAGE_RETRY_MS = 5 * 60_000;
 const USAGE_RETRY_MAX_MS = 60 * 60_000;
 const USAGE_SOON_RETRY_MS = 60_000;
@@ -40,6 +40,7 @@ export class UsageReadGate {
     kept: () => A;
     stale?: (readAt: number) => boolean;
     retriesSoon?: (error: E) => boolean;
+    startsNoWait?: (error: E) => boolean;
     asked?: boolean;
   }): Effect.Effect<A, E, R> {
     return this.#lock.withPermit(
@@ -60,7 +61,13 @@ export class UsageReadGate {
             }),
           ),
           Effect.tapError((error) =>
-            Effect.sync(() => this.#failed(generation, failureGeneration, options.retriesSoon?.(error) === true)),
+            Effect.sync(() => {
+              if (options.startsNoWait?.(error)) {
+                if (this.#failures === 0) this.#nextReadAt = 0;
+                return;
+              }
+              this.#failed(generation, failureGeneration, options.retriesSoon?.(error) === true);
+            }),
           ),
         );
       }),
@@ -71,6 +78,7 @@ export class UsageReadGate {
     read: Effect.Effect<A, E, R>;
     waiting: () => A;
     retriesSoon?: (error: E) => boolean;
+    startsNoWait?: (error: E) => boolean;
   }): Effect.Effect<A, E, R> {
     return Effect.suspend(() => {
       if (this.#failures > 0 && Date.now() < this.#nextReadAt) return Effect.succeed(options.waiting());
@@ -83,7 +91,10 @@ export class UsageReadGate {
           }),
         ),
         Effect.tapError((error) =>
-          Effect.sync(() => this.#failed(generation, failureGeneration, options.retriesSoon?.(error) === true)),
+          Effect.sync(() => {
+            if (options.startsNoWait?.(error)) return;
+            this.#failed(generation, failureGeneration, options.retriesSoon?.(error) === true);
+          }),
         ),
       );
     });

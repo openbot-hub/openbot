@@ -12,8 +12,10 @@ import {
   type RoutineRun,
   routineQuietStepsItemId,
 } from "@openbot/contracts/ipc";
+import { CLOSE_WAIT_TOOL } from "../agent-waits/agent-waits";
 import { piOpenBotToolName } from "../pi-mcp-names";
-import { bridgedToolName, getString, type ThreadItem } from "../protocol";
+import { bridgedToolName, getRecord, getString, type ThreadItem } from "../protocol";
+import { isNoUpdateCallText } from "./no-update-call-text";
 
 export const ROUTINE_NO_UPDATE_MARKER = "[[no-update]]";
 
@@ -63,12 +65,76 @@ export const ROUTINE_REPORT_FAILURE_TOOL = "routine_report_failure";
 
 export const QUIET_TURN_EMPTY_ANSWER_METHOD = "openbot/quiet-turn-empty-answer";
 
+const NO_FAILURE_WORDS = [
+  "none",
+  "nothing",
+  "no errors",
+  "no failures",
+  "n/a",
+  "ninguno",
+  "ninguna",
+  "nada",
+  "aucun",
+  "aucune",
+  "rien",
+  "keine",
+  "keiner",
+  "nichts",
+  "geen",
+  "nessuno",
+  "nessuna",
+  "niente",
+  "nenhum",
+  "nenhuma",
+  "brak",
+  "нет",
+  "无",
+  "無",
+  "没有",
+  "なし",
+  "特になし",
+  "없음",
+];
+
+const NO_FAILURE_REASON = new RegExp(`^(?:${NO_FAILURE_WORDS.join("|")})\\s*(?:[;.；。]|$)`, "iu");
+
+export type RoutineFailureReport = "questioned" | "failed";
+
+export type RoutineFailureWithdrawal = "withdrawn" | "failed";
+
+export function saysNothingFailed(reason: string): boolean {
+  return NO_FAILURE_REASON.test(reason.trim());
+}
+
 export function isNoUpdateToolCall(item: ThreadItem): boolean {
-  if (bridgedToolName(item) === `openbot.${ROUTINE_NO_UPDATE_TOOL}`) return true;
-  if (item.type === "toolCall") return getString(item, "name") === `mcp__openbot__${ROUTINE_NO_UPDATE_TOOL}`;
+  return callsOpenBotTool(item, ROUTINE_NO_UPDATE_TOOL);
+}
+
+export function isCloseWaitCall(item: ThreadItem): boolean {
+  return callsOpenBotTool(item, CLOSE_WAIT_TOOL);
+}
+
+export function isAcceptedFailureReport(item: ThreadItem): boolean {
+  return (
+    callsOpenBotTool(item, ROUTINE_REPORT_FAILURE_TOOL) &&
+    item.success !== false &&
+    getString(item, "status") !== "failed" &&
+    getString(item, "status") !== "declined"
+  );
+}
+
+export function withdrawsFailureReport(item: ThreadItem): boolean {
+  const args = getRecord(item, "arguments");
+  const toolArgs = bridgedToolName(item) === null ? args : getRecord(args, "arguments");
+  return toolArgs?.withdraw === true;
+}
+
+function callsOpenBotTool(item: ThreadItem, name: string): boolean {
+  if (bridgedToolName(item) === `openbot.${name}`) return true;
+  if (item.type === "toolCall") return getString(item, "name") === `mcp__openbot__${name}`;
   if (item.type !== "dynamicToolCall" && item.type !== "mcpToolCall") return false;
   const tool = getString(item, "tool");
-  return (piOpenBotToolName(tool) ?? tool) === ROUTINE_NO_UPDATE_TOOL;
+  return (piOpenBotToolName(tool) ?? tool) === name;
 }
 
 export function quietRoutineRun(run: Pick<RoutineRun, "kind" | "source">): boolean {
@@ -86,10 +152,12 @@ export function quietTeammateDelivery(delivery: QueueDelivery, followsUpOwnAnswe
   );
 }
 
+export function carriesResult(delivery: QueueDelivery): boolean {
+  return delivery.sender.kind === "agent" && delivery.expectsReply === false;
+}
+
 export function answeredRequestId(delivery: QueueDelivery): string | null {
-  return delivery.sender.kind === "agent" && delivery.expectsReply === false && delivery.replyToMessageId
-    ? delivery.replyToMessageId
-    : null;
+  return carriesResult(delivery) && delivery.replyToMessageId ? delivery.replyToMessageId : null;
 }
 
 export function teammateRequest(delivery: QueueDelivery, followsUpOwnAnswer: FollowsUpOwnAnswer): boolean {
@@ -125,6 +193,10 @@ export function isFillerAnswer(text: string): boolean {
 
 export function isNoResponseRequestedAnswer(text: string): boolean {
   return fillerPhrase(text) === NO_RESPONSE_REQUESTED;
+}
+
+export function isEmptyRunAnswer(text: string): boolean {
+  return isNoUpdateAnswer(text) || isNoResponseRequestedAnswer(text);
 }
 
 function visibleText(text: string): string {
@@ -185,7 +257,8 @@ export function settleQuietRoutineTurn(
   turnId: string,
   noUpdateCalled: boolean,
   provider: AgentProviderRef | undefined,
-  routineRun = false,
+  routineRun: boolean,
+  callTextEndsRun: boolean,
 ): boolean {
   const own = (message: ConversationMessage) => message.turnId === turnId && message.author === "assistant";
   const isMarker = (text: string) => isNoUpdateAnswer(text) || (routineRun && isRoutinePlaceholderAnswer(text));
@@ -195,7 +268,7 @@ export function settleQuietRoutineTurn(
   for (const message of snapshot.messages) {
     if (!own(message) || isWorkNote(message)) continue;
     if (isTextAnswer(message)) {
-      if (noUpdateCalled || isMarker(message.text)) {
+      if (noUpdateCalled || isMarker(message.text) || (callTextEndsRun && isNoUpdateCallText(message.text))) {
         markers.add(message);
         quietSignal = true;
         continue;
@@ -295,13 +368,22 @@ export function writesNoAnswer(snapshot: ConversationSnapshot, turnId: string): 
   );
 }
 
+export function writesOnlyText(snapshot: ConversationSnapshot, turnId: string): boolean {
+  return snapshot.messages.every(
+    (message) => message.author !== "assistant" || message.turnId !== turnId || !hasNonTextContent(message),
+  );
+}
+
 export function keptQuietAnswer(message: ConversationMessage): boolean {
   return isTextAnswer(message) && message.text.trim() !== "" && !isNoUpdateAnswer(message.text);
 }
 
+function carriesMedia({ attachments, imageGeneration, videoGeneration }: ConversationMessage): boolean {
+  return Boolean(attachments?.length || imageGeneration || videoGeneration);
+}
+
 function hasNonTextContent(message: ConversationMessage): boolean {
-  const { itemType, attachments, imageGeneration, videoGeneration } = message;
-  return itemType === "question_prompt" || Boolean(attachments?.length || imageGeneration || videoGeneration);
+  return message.itemType === "question_prompt" || carriesMedia(message);
 }
 
 export function isTextAnswer(message: ConversationMessage): boolean {

@@ -3,6 +3,7 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/vault";
 
 export const messages = {
+  "error.vault.closed": "OpenBot 無法讀取保險庫。請在「伺服器設定 > 保險庫」中檢視處理方法。",
   "error.vault.unavailable": "這台電腦沒有金鑰儲存，因此保險庫無法儲存條目。",
   "error.vault.unreadable": "無法讀取保險庫檔案。請重置保險庫後再使用。",
   "error.vault.tooLarge": "保險庫已滿。請刪除一些條目後重試。",
@@ -18,4 +19,18 @@ export const messages = {
   "error.vault.contactMissing": "帳單聯絡人已不在保險庫中。",
   "error.vault.csvInvalid": "此檔案不是 CSV 格式的密碼匯出檔案。",
   "error.vault.csvTooLarge": "該 CSV 檔案太大。",
+  "error.vault.csvRowTooLarge":
+    "CSV 檔案中有一個條目大於 {size} KB。請刪除其備註，或從檔案中刪除該條目，然後重新匯入該檔案。",
+  "error.vault.csvListTooLarge":
+    "此檔案中的登入憑據過多，超出了此伺服器保險庫的容量，因此未匯入任何內容。保險庫最多可顯示伺服器上的 {limit} 個條目；如果條目備註較長，可顯示的條目會更少。請匯入登入憑據更少或備註更短的檔案。",
+  "error.vault.csvListFull": {
+    one: "保險庫已從此檔案匯入 {count} 項登入憑據，沒有空間容納其餘登入憑據。保險庫最多可顯示伺服器上的 {limit} 個條目；如果條目備註較長，可顯示的條目會更少。請刪除一些條目，然後重新匯入該檔案。",
+    other:
+      "保險庫已從此檔案匯入 {count} 項登入憑據，沒有空間容納其餘登入憑據。保險庫最多可顯示伺服器上的 {limit} 個條目；如果條目備註較長，可顯示的條目會更少。請刪除一些條目，然後重新匯入該檔案。",
+  },
+  "error.vault.csvPartlyImported": {
+    one: "{reason} 出現此錯誤前，保險庫已匯入 {count} 項登入憑據。請重新匯入該檔案以新增其餘登入憑據。保險庫會跳過已有的登入憑據。",
+    other:
+      "{reason} 出現此錯誤前，保險庫已匯入 {count} 項登入憑據。請重新匯入該檔案以新增其餘登入憑據。保險庫會跳過已有的登入憑據。",
+  },
 } as const satisfies PartialTranslation<typeof source>;

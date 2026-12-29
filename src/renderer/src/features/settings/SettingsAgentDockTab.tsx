@@ -30,6 +30,7 @@ import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, createUniqueId, For, onSettled, Show } from "solid-js";
 import { useI18n } from "../../i18n-context";
 import { usePlatform } from "../../platform";
+import { useAgentDockPlacement } from "../agent-dock/AgentDockHost";
 import { agentDockPort } from "../agent-dock/agent-dock-port";
 import {
   type AgentDockPlacement,
@@ -64,6 +65,11 @@ export function SettingsAgentDockTab(props: { model: AgentDockSettingsModel; sel
   const screenSupport = () =>
     preference().shown && preference().placement === "screen" ? platform.appInfo()?.aboveAppsSupport : undefined;
   const aboveApps = () => preference().shown && preference().placement === "screen";
+  const placement = useAgentDockPlacement();
+  const autoHideDescriptionKey = () =>
+    placement() === "screen" && preference().display.kind === "window"
+      ? "settings.agentDock.autoHide.descriptionOverWindow"
+      : "settings.agentDock.autoHide.description";
   const seats = createMemo(() => {
     const server = props.model.server;
     return server
@@ -176,7 +182,7 @@ export function SettingsAgentDockTab(props: { model: AgentDockSettingsModel; sel
             disabled={!aboveApps()}
             onChange={(autoHide) => setAgentDockPreference({ autoHide })}
             label={i18n.t("settings.agentDock.autoHide.title")}
-            description={i18n.t("settings.agentDock.autoHide.description")}
+            description={i18n.t(autoHideDescriptionKey())}
           />
           <SwitchField
             data-settings-row="settings.agentDock.edgeStrip.title"
@@ -273,21 +279,20 @@ function ChoiceSelect<T extends string>(props: {
   onChange: (value: T) => void;
 }): JSX.Element {
   const options = createMemo(() => props.choices.map((id) => ({ id })));
-  const label = (id: T) => props.text(id);
   return (
     <Select<{ id: T }>
       class="settings-modal-select"
       options={options()}
       optionValue="id"
-      optionTextValue={(option) => label(option.id)}
+      optionTextValue={(option) => props.text(option.id)}
       value={options().find((option) => option.id === props.value) ?? null}
       disabled={props.disabled}
       onChange={(option) => option && props.onChange(option.id)}
       placement="bottom-end"
-      itemComponent={(itemProps) => <SelectItem item={itemProps.item}>{label(itemProps.item.rawValue.id)}</SelectItem>}
+      itemComponent={(row) => <SelectItem item={row.item}>{props.text(row.item.rawValue.id)}</SelectItem>}
     >
       <SelectTrigger size="sm" aria-label={props.label}>
-        <SelectValue<{ id: T }>>{(state) => label(state.selectedOption().id)}</SelectValue>
+        <SelectValue<{ id: T }>>{(state) => props.text(state.selectedOption().id)}</SelectValue>
       </SelectTrigger>
       <SelectContent mount={props.mount} />
     </Select>
