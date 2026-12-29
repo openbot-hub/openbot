@@ -1,7 +1,11 @@
 import { avatarHeadColor, serverPlushHex } from "@openbot/brand/bloub-avatar";
 import { coordinatorText } from "@openbot/contracts/coordinator-text";
 import type { ChannelSummary, ConversationMessage, SidebarLayoutSnapshot, SidebarPin } from "@openbot/contracts/ipc";
-import { markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
+import {
+  markdownPlainText,
+  markdownPreviewSource,
+  markdownPreviewText,
+} from "@openbot/contracts/markdown-preview-text";
 import {
   WATCH_APPROVAL_LIMIT,
   WATCH_CHANNEL_MEMBERS,
@@ -20,13 +24,15 @@ import {
   watchTimestamp,
 } from "@openbot/contracts/watch-protocol";
 import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
+import { approvalCommandText, shortPath } from "@openbot/team-client/approval-command";
 import { feedbackApproval } from "@openbot/team-client/feedback-approval";
+import { approvalIsCut } from "@openbot/team-client/runtime-attention";
 import { Platform } from "react-native";
-import { approvalCommandText, approvalTitle, shortPath } from "@/features/chat/model/approval-text";
+import { approvalTitle } from "@/features/chat/model/approval-text";
 import type { MobileAgentActivity } from "@/features/workspace/model/agent-activity";
 import type { MobileConversation } from "@/features/workspace/model/conversation-store";
 import type { LiveWorkspaceState } from "@/features/workspace/model/live-workspace-store";
-import { approvalIsPartial, type PendingApproval } from "@/features/workspace/model/pending-approvals";
+import type { PendingApproval } from "@/features/workspace/model/pending-approvals";
 import { mobileSidebarItems } from "@/features/workspace/model/sidebar-layout";
 import type { MobileThreadWait } from "@/features/workspace/model/thread-waits";
 import type { MobileAgent, MobileServer } from "@/features/workspace/model/workspace-types";
@@ -61,6 +67,7 @@ const WATCH_TEXT_KEYS = [
   "mobile.watch.done.stopped",
   "mobile.watch.done.onPhone",
   "mobile.watch.listen.reading",
+  "mobile.chat.liveVoice.speakFailed",
   "mobile.watch.reply.none",
   "mobile.watch.offline.title",
   "mobile.watch.offline.detail",
@@ -98,6 +105,7 @@ const WEAR_OS_TEXT_KEYS = {
   "mobile.watch.approval.onPhone": "mobile.watch.android.approval.onPhone",
   "mobile.watch.question.onPhone": "mobile.watch.android.question.onPhone",
   "mobile.watch.question.private": "mobile.watch.android.question.private",
+  "mobile.chat.question.next": "mobile.watch.android.question.next",
   "mobile.watch.takeover.onPhone": "mobile.watch.android.takeover.onPhone",
   "mobile.watch.done.onPhone": "mobile.watch.android.done.onPhone",
   "mobile.watch.offline.title": "mobile.watch.android.offline.title",
@@ -137,6 +145,7 @@ function watchTexts(t: MobileText["t"], waiting: number): Record<string, string>
 
 export const WATCH_SNAPSHOT_LIVE_KEYS = [
   "activityByServer",
+  "workingAgentIdsByServer",
   "approvalRequests",
   "threadWaitsByServer",
   "unreadAgentIds",
@@ -192,7 +201,7 @@ function approvalWait(approval: PendingApproval, t: MobileText["t"], sourceText:
     body,
     where: approval.command && approval.cwd ? shortPath(approval.cwd) : null,
     why: watchText(approval.reason ? sourceText(approval.reason) : null),
-    whole: !approvalIsPartial(approval) && whole.length <= WATCH_APPROVAL_LIMIT,
+    whole: !approvalIsCut(approval) && whole.length <= WATCH_APPROVAL_LIMIT,
   };
 }
 
@@ -223,13 +232,15 @@ function questionWait(wait: MobileThreadWait, conversation: MobileConversation |
   };
 }
 
-function lastReply(messages: readonly ConversationMessage[] | undefined): string | null {
+function lastReply(agentKey: string, messages: readonly ConversationMessage[] | undefined): string | null {
   if (!messages) return null;
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
     if (!message || (message.author !== "assistant" && message.author !== "agent")) continue;
     const text = cleanAgentMessageText(message.text);
-    if (text.trim()) return watchText(text, WATCH_REPLY_LIMIT);
+    if (!text.trim()) continue;
+    const reply = latestWatchText(agentReplies, agentKey, text, watchAgentReply);
+    if (reply) return reply;
   }
   return null;
 }
@@ -258,9 +269,13 @@ function waitingActivity(activity: MobileAgentActivity | undefined): WatchWait |
   return { kind: "phone", reason: activity.reason ?? "question", text: null };
 }
 
-function stateOf(wait: WatchWait | null, activity: MobileAgentActivity | undefined): WatchAgent["state"] {
+function stateOf(
+  wait: WatchWait | null,
+  activity: MobileAgentActivity | undefined,
+  listedAsWorking: boolean,
+): WatchAgent["state"] {
   if (wait) return "waiting";
-  return activity ? "working" : "idle";
+  return activity || listedAsWorking ? "working" : "idle";
 }
 
 interface PlacedAgent {
@@ -302,7 +317,6 @@ function appOrder(
     input.layout(server.id),
     visible.filter((agent) => !pinnedAgents.has(agent.id)),
     open.filter((channel) => !pinnedChannels.has(channel.id)),
-    undefined,
     input.text.t,
     { folderPins: input.folderPins(server.id) },
   )) {
@@ -353,6 +367,36 @@ function channelReply(text: string): string | null {
   return reply;
 }
 
+interface LatestWatchText {
+  source: string;
+  text: string | null;
+}
+
+const agentReplies = new Map<string, LatestWatchText>();
+const agentReplyPreviews = new Map<string, LatestWatchText>();
+const agentDetails = new Map<string, LatestWatchText>();
+
+function latestWatchText(
+  cache: Map<string, LatestWatchText>,
+  key: string,
+  source: string,
+  convert: (source: string) => string | null,
+): string | null {
+  const known = cache.get(key);
+  if (known?.source === source) return known.text;
+  const text = convert(source);
+  cache.set(key, { source, text });
+  return text;
+}
+
+function watchAgentReply(text: string): string | null {
+  return watchText(markdownPlainText(markdownPreviewSource(text)), WATCH_REPLY_LIMIT);
+}
+
+function watchAgentDetail(text: string): string | null {
+  return watchText(markdownPreviewText(text), 160);
+}
+
 export function buildWatchSnapshot(input: WatchSnapshotInput): WatchSnapshot {
   const { servers, live, text } = input;
   const listed: WatchAgent[] = [];
@@ -364,6 +408,7 @@ export function buildWatchSnapshot(input: WatchSnapshotInput): WatchSnapshot {
     const approvals = live.approvalRequests[server.id] ?? [];
     const waits = live.threadWaitsByServer[server.id] ?? [];
     const activities = live.activityByServer[server.id] ?? {};
+    const working = new Set(live.workingAgentIdsByServer[server.id]);
     const placed = appOrder(input, server);
     const agentsById = new Map(
       input.agents.filter((agent) => agent.serverId === server.id).map((agent) => [agent.id, agent]),
@@ -375,8 +420,9 @@ export function buildWatchSnapshot(input: WatchSnapshotInput): WatchSnapshot {
       const conversation = input.conversation(agent.id);
       const activity = activities[agent.id];
       const wait = agentWait(agent, approvals, waits, conversation, text) ?? waitingActivity(activity);
-      const state = stateOf(wait, activity);
-      sources.set(`${server.id}/${agent.id}`, agent);
+      const state = stateOf(wait, activity, working.has(agent.id));
+      const agentKey = `${server.id}/${agent.id}`;
+      sources.set(agentKey, agent);
       listed.push({
         serverId: server.id,
         id: agent.id,
@@ -388,11 +434,16 @@ export function buildWatchSnapshot(input: WatchSnapshotInput): WatchSnapshot {
         position,
         unread: unreadIds.has(agent.id) ? Math.max(1, live.unreadCounts[agent.id] ?? 1) : 0,
         state,
-        detail: watchText(state === "working" ? (activity?.detail ?? null) : agent.preview, 160),
+        detail:
+          state === "working"
+            ? watchText(activity?.detail ?? null, 160)
+            : latestWatchText(agentDetails, agentKey, agent.preview, watchAgentDetail),
         updated: agent.updatedLabel || null,
         ...watchTimestamp(agent.updatedAt),
         turnId: activity?.turnId ?? null,
-        reply: lastReply(conversation?.messages) ?? watchText(agent.preview, WATCH_REPLY_LIMIT),
+        reply:
+          lastReply(agentKey, conversation?.messages) ??
+          latestWatchText(agentReplyPreviews, agentKey, agent.preview, watchAgentReply),
         wait,
       });
     }

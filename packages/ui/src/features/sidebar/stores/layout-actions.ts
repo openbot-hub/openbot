@@ -1,10 +1,13 @@
 import {
   SIDEBAR_UNASSIGNED_SECTION_ID,
   type SidebarLayoutAction,
+  sidebarChatOrderSortsSections,
+  sidebarFolderPinMove,
   type TeamPresenceMember,
 } from "@openbot/contracts/ipc";
 import { currentText } from "../../../text";
 import { teamMemberName } from "../../team/TeamPersonAvatar";
+import { sidebarSectionResolver } from "../sidebar-agent-order";
 import type {
   ChatDropTarget,
   PersonDropTarget,
@@ -13,7 +16,20 @@ import type {
   SidebarDropTarget,
 } from "../sidebar-drag-model";
 import { type SidebarPinnedItem, sidebarPinnedItemKey } from "../sidebar-pins";
-import { type SidebarChatItem, type SidebarProps, sidebarChatOrderSortsSections } from "../sidebar-types";
+import type { SidebarChatItem, SidebarProps } from "../sidebar-types";
+
+export async function saveSidebarFolder(
+  props: SidebarProps,
+  action: Extract<SidebarLayoutAction, { type: "assign" | "create" | "rename" }>,
+): Promise<void> {
+  const chatId = action.type === "rename" ? undefined : action.agentId;
+  const pin = chatId ? props.pinnedItems.find((item) => item.kind !== "person" && item.id === chatId) : undefined;
+  const moved =
+    action.type !== "assign" ||
+    sidebarSectionResolver(props.layout)(action.agentId) !== (action.sectionId ?? SIDEBAR_UNASSIGNED_SECTION_ID);
+  await props.onMutateLayout(action);
+  if (pin && moved) props.onUnpin(pin);
+}
 
 export function createSidebarLayoutActions(deps: {
   chatPinnedItems: () => SidebarPinnedItem[];
@@ -112,13 +128,7 @@ export function createSidebarLayoutActions(deps: {
   }
 
   function assignChatSection(chatId: string, sectionId: string | null): void {
-    void props.onMutateLayout({ type: "assign", agentId: chatId, sectionId }).catch(announceError);
-  }
-
-  function sectionChatIdsWithout(sectionId: string, chatId: string): string[] {
-    return (filteredChatsBySection().get(sectionId) ?? [])
-      .map((item) => item.id)
-      .filter((candidate) => candidate !== chatId);
+    void saveSidebarFolder(props, { type: "assign", agentId: chatId, sectionId }).catch(announceError);
   }
 
   function reorderDraggedPerson(sourceMemberId: string, target: PersonDropTarget): void {
@@ -213,15 +223,19 @@ export function createSidebarLayoutActions(deps: {
 
   function moveChatAction(chatId: string, target: ChatDropTarget): SidebarLayoutAction | null {
     if (sidebarChatOrderSortsSections(props.chatOrder)) return appendChatAction(chatId, target.sectionId);
-    const idsWithoutSource = sectionChatIdsWithout(target.sectionId, chatId);
-    const targetIndex = idsWithoutSource.indexOf(target.chatId);
+    const rows = filteredChatsBySection().get(target.sectionId) ?? [];
+    const rest = rows.filter((item) => item.id !== chatId);
+    const targetIndex = rest.findIndex((item) => item.id === target.chatId);
     if (targetIndex < 0) return null;
-    return {
-      type: "move-agent",
+    const move = {
+      type: "move-agent" as const,
       agentId: chatId,
       sectionId: target.sectionId === SIDEBAR_UNASSIGNED_SECTION_ID ? null : target.sectionId,
-      beforeAgentId: target.placement === "before" ? target.chatId : (idsWithoutSource[targetIndex + 1] ?? null),
+      beforeAgentId: target.placement === "before" ? target.chatId : (rest[targetIndex + 1]?.id ?? null),
     };
+    return sidebarFolderPinMove(props.layout, move, rows, props.folderPinnedItems, () =>
+      [...(props.channels ?? []), ...props.agents].map((chat) => chat.id),
+    );
   }
 
   function appendChatAction(chatId: string, sectionId: string): SidebarLayoutAction {
@@ -266,7 +280,7 @@ export function createSidebarLayoutActions(deps: {
   }
 
   function commitSidebarDrop(source: SidebarDragSource, target: SidebarDropTarget | null): void {
-    if ("origin" in source && source.origin === "pinned") {
+    if (source.kind === "pinned") {
       if (target?.kind === "pinned") {
         if (target.key) reorderPinnedItem(source.key, target.key);
       } else {
@@ -327,15 +341,10 @@ export function createSidebarLayoutActions(deps: {
     assignChatSection,
     commitSidebarDrop,
     duplicateSection,
-    moveDraggedChat,
     moveFolderTo,
     movePersonByKeyboard,
     movePinnedItem,
     moveSection,
-    pinDraggedSidebarItem,
-    reorderDraggedPerson,
-    reorderDraggedSection,
-    reorderPinnedItem,
     sectionSiblingIndex,
   };
 }

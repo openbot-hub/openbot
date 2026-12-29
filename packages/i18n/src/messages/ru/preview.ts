@@ -7,7 +7,7 @@ export const messages = {
   "preview.panel.copy": "Копировать текст файла",
   "preview.panel.openExternally": "Открыть файл в другом приложении",
   "preview.panel.download": "Загрузить файл",
-  "preview.panel.reveal": "Показать в Finder",
+  "preview.panel.reveal": "Показать в папке",
   "preview.panel.transfer.title": "Загрузка с сервера",
   "preview.panel.transfer.speed": "{size}/с",
   "preview.panel.transfer.timeLeft": "осталось {time}",
@@ -25,6 +25,9 @@ export const messages = {
   "preview.unsupported.openExternally": "Открыть в программе",
   "preview.tooLarge.title": "Файл слишком большой для просмотра",
   "preview.tooLarge.description": "Просмотр работает до 100 МБ. Этот файл можно открыть в программе по умолчанию.",
+  "preview.tooLarge.pageDescription":
+    "HTML-страницы показываются здесь до {megabytes} МБ. Откройте файл вне OpenBot, чтобы посмотреть его.",
+  "preview.opening": "Открытие {name}…",
   "preview.spreadsheet.readFailed": "Эту таблицу прочитать не удалось.",
   "preview.spreadsheet.tooLarge":
     "Эта таблица слишком большая для просмотра. Откройте или скачайте файл, чтобы увидеть её целиком.",

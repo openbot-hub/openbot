@@ -1,84 +1,50 @@
 import { MOBILE_ATTACHMENT_BYTES } from "@openbot/team-client/remote-peer";
-import { router } from "expo-router";
-import { Typography } from "heroui-native";
-import { useState } from "react";
 import { useUniwind } from "uniwind";
 import { fileLimitText, MOBILE_LARGE_FILE_BYTES } from "@/features/chat/model/large-files";
-import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
-import { SettingsSwitch } from "@/features/settings/components/settings-controls";
+import { PreferenceSwitchSection } from "@/features/settings/components/preference-switch-section";
+import { SettingsContent, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsPictureChoice } from "@/features/settings/components/settings-picture-choice";
-import { ComposerPicture, SwipePicture } from "@/features/settings/components/settings-pictures";
-import { RowIcon } from "@/features/settings/components/settings-row-icon";
+import { ComposerPicture } from "@/features/settings/components/settings-pictures";
 import {
-  type ChatSwipeAction,
-  saveChatPullPreference,
-  saveChatSwipePreference,
-  useChatPullPreference,
-  useChatSwipePreference,
-} from "@/features/settings/model/chat-swipe";
+  saveAcpNotesDisplayPreference,
+  saveMemoryChangesDisplayPreference,
+  saveSubagentsDisplayPreference,
+  saveThinkingDisplayPreference,
+  useAcpNotesDisplayPreference,
+  useMemoryChangesDisplayPreference,
+  useSubagentsDisplayPreference,
+  useThinkingDisplayPreference,
+} from "@/features/settings/model/chat-details";
 import { saveLargeFilePreference, useLargeFilePreference } from "@/features/settings/model/large-files";
 import { useMotionPreferences } from "@/features/settings/model/motion";
 import { saveMotionPreference } from "@/features/settings/model/motion-storage";
 import { savePhotoQualityPreference, usePhotoQualityPreference } from "@/features/settings/model/photo-quality";
-import { haptics } from "@/shared/lib/haptics";
+import {
+  saveRoutineCollapsePreference,
+  useRoutineCollapsePreference,
+} from "@/features/settings/model/routine-collapse";
+import { saveFullVisualPreference, useFullVisualPreference } from "@/features/settings/model/visual-preview";
 import { useReducedMotion } from "@/shared/lib/motion";
-import type { SaveFailure } from "@/shared/lib/save-failure";
+import { useSaveFailure } from "@/shared/lib/save-failure";
 import { useText } from "@/shared/lib/text";
-import { END_X } from "@/shared/lib/text-direction";
-import { EyeOff } from "@/shared/ui/icons";
-
-type ConversationSetting = "compactComposer" | "swipe" | "pull" | "largeFiles" | "photoQuality";
-
-type ConversationFailures = ReadonlyMap<ConversationSetting, unknown>;
-
-function withoutSetting(failures: ConversationFailures, setting: ConversationSetting): ConversationFailures {
-  if (!failures.has(setting)) return failures;
-  const next = new Map(failures);
-  next.delete(setting);
-  return next;
-}
 
 export function ConversationsSettingsScreen() {
   const text = useText();
   const { t } = text;
   const { theme } = useUniwind();
   const dark = theme === "dark";
-  const [failed, setFailed] = useState<ConversationFailures>(() => new Map());
-  function save(setting: ConversationSetting, write: Promise<void>) {
-    setFailed((current) => withoutSetting(current, setting));
-    void write.catch((cause: unknown) => {
-      setFailed((current) => new Map(current).set(setting, cause));
-      void haptics.notification("error");
-    });
-  }
-  function failure(setting: ConversationSetting): SaveFailure | null {
-    return failed.has(setting) ? { message: t("mobile.settings.saveFailed"), cause: failed.get(setting) } : null;
-  }
-
+  const { failure, fail, clear } = useSaveFailure();
   const motion = useMotionPreferences();
   const reduced = useReducedMotion();
-  const chatSwipe = useChatSwipePreference();
-  const chatPull = useChatPullPreference();
   const largeFiles = useLargeFilePreference();
   const photoQuality = usePhotoQualityPreference();
-  const chatSwipeLabel =
-    END_X === 1 ? t("mobile.settings.conversations.swipeLeft") : t("mobile.settings.conversations.swipeRight");
 
   return (
     <SettingsContent>
-      <SettingsSection>
-        <SettingsRow leading={<RowIcon icon={EyeOff} />} onPress={() => router.push("/settings/hidden-chats")}>
-          <Typography.Paragraph>{t("mobile.settings.conversations.hiddenChats")}</Typography.Paragraph>
-        </SettingsRow>
-      </SettingsSection>
       <SettingsSection
         title={t("mobile.settings.conversations.messageField")}
-        failure={failure("compactComposer")}
-        footer={
-          reduced
-            ? t("mobile.settings.conversations.compactComposerReduced")
-            : t("mobile.settings.conversations.compactFooter")
-        }
+        failure={failure}
+        footer={reduced ? t("mobile.settings.conversations.compactComposerReduced") : undefined}
       >
         <SettingsPictureChoice<boolean>
           label={t("mobile.settings.conversations.messageField")}
@@ -96,86 +62,82 @@ export function ConversationsSettingsScreen() {
               picture: (play) => <ComposerPicture compact={false} play={play} />,
             },
           ]}
-          onChange={(compact) => save("compactComposer", saveMotionPreference("composerResize", compact))}
+          onChange={(compact) => {
+            clear();
+            void saveMotionPreference("composerResize", compact).catch(fail);
+          }}
         />
       </SettingsSection>
-      <SettingsSection
-        title={chatSwipeLabel}
-        failure={failure("swipe")}
-        footer={t("mobile.settings.conversations.swipeFooter")}
-      >
-        <SettingsPictureChoice<ChatSwipeAction>
-          label={chatSwipeLabel}
-          value={chatSwipe.action}
-          disabled={!chatSwipe.ready}
-          options={[
-            {
-              value: "question",
-              label: t("mobile.settings.conversations.swipeQuestion"),
-              picture: (play) => <SwipePicture target="question" play={play} />,
-            },
-            {
-              value: "threads",
-              label: t("mobile.settings.conversations.swipeThreads"),
-              picture: (play) => <SwipePicture target="threads" play={play} />,
-            },
-            {
-              value: "browser",
-              label: t("mobile.settings.conversations.swipeBrowser"),
-              picture: (play) => <SwipePicture target="browser" play={play} />,
-            },
-            {
-              value: "off",
-              label: t("mobile.settings.conversations.swipeOff"),
-              picture: (play) => <SwipePicture target="off" play={play} />,
-            },
-          ]}
-          onChange={(next) => save("swipe", saveChatSwipePreference(next))}
-        />
-      </SettingsSection>
-      <SettingsSection failure={failure("pull")} footer={t("mobile.settings.conversations.pullInfoFooter")}>
-        <SettingsRow>
-          <SettingsSwitch
-            value={chatPull.enabled}
-            disabled={!chatPull.ready}
-            label={t("mobile.settings.conversations.pullInfo")}
-            dark={dark}
-            onValueChange={(enabled) => save("pull", saveChatPullPreference(enabled))}
-          />
-        </SettingsRow>
-      </SettingsSection>
-      <SettingsSection
+      <ReplyDetailsSection dark={dark} />
+      <PreferenceSwitchSection
         title={t("mobile.settings.conversations.media")}
-        failure={failure("largeFiles")}
-        footer={t("mobile.settings.conversations.largeFilesFooter", {
-          small: fileLimitText(text, MOBILE_ATTACHMENT_BYTES),
-          large: fileLimitText(text, MOBILE_LARGE_FILE_BYTES),
-        })}
-      >
-        <SettingsRow>
-          <SettingsSwitch
-            value={largeFiles.automatic}
-            disabled={!largeFiles.ready || largeFiles.saving}
-            label={t("mobile.settings.conversations.largeFiles")}
-            dark={dark}
-            onValueChange={(automatic) => save("largeFiles", saveLargeFilePreference(automatic))}
-          />
-        </SettingsRow>
-      </SettingsSection>
-      <SettingsSection
-        failure={failure("photoQuality")}
-        footer={t("mobile.settings.conversations.fullQualityPhotosFooter")}
-      >
-        <SettingsRow>
-          <SettingsSwitch
-            value={photoQuality.fullQuality}
-            disabled={!photoQuality.ready || photoQuality.saving}
-            label={t("mobile.settings.conversations.fullQualityPhotos")}
-            dark={dark}
-            onValueChange={(fullQuality) => save("photoQuality", savePhotoQualityPreference(fullQuality))}
-          />
-        </SettingsRow>
-      </SettingsSection>
+        switches={[
+          {
+            label: t("mobile.settings.conversations.largeFiles"),
+            description: t("mobile.settings.conversations.largeFilesFooter", {
+              small: fileLimitText(text, MOBILE_ATTACHMENT_BYTES),
+              large: fileLimitText(text, MOBILE_LARGE_FILE_BYTES),
+            }),
+            preference: largeFiles,
+            save: saveLargeFilePreference,
+          },
+          {
+            label: t("mobile.settings.conversations.fullQualityPhotos"),
+            preference: photoQuality,
+            save: savePhotoQualityPreference,
+          },
+        ]}
+        dark={dark}
+      />
     </SettingsContent>
+  );
+}
+
+function ReplyDetailsSection({ dark }: { dark: boolean }) {
+  const { t } = useText();
+  const thinking = useThinkingDisplayPreference();
+  const subagents = useSubagentsDisplayPreference();
+  const memoryChanges = useMemoryChangesDisplayPreference();
+  const acpNotes = useAcpNotesDisplayPreference();
+  const routineCollapse = useRoutineCollapsePreference();
+  const fullVisual = useFullVisualPreference();
+  return (
+    <PreferenceSwitchSection
+      title={t("mobile.settings.appearance.replyDetails")}
+      switches={[
+        {
+          label: t("mobile.settings.appearance.showThinking"),
+          preference: thinking,
+          save: saveThinkingDisplayPreference,
+        },
+        {
+          label: t("mobile.settings.appearance.showSubagents"),
+          preference: subagents,
+          save: saveSubagentsDisplayPreference,
+        },
+        {
+          label: t("mobile.settings.appearance.showMemoryChanges"),
+          preference: memoryChanges,
+          save: saveMemoryChangesDisplayPreference,
+        },
+        {
+          label: t("mobile.settings.appearance.showAcpNotes"),
+          description: t("mobile.settings.appearance.showAcpNotesFooter"),
+          preference: acpNotes,
+          save: saveAcpNotesDisplayPreference,
+        },
+        {
+          label: t("mobile.settings.appearance.fullVisuals"),
+          preference: fullVisual,
+          save: saveFullVisualPreference,
+        },
+        {
+          label: t("mobile.settings.appearance.collapseRoutines"),
+          preference: routineCollapse,
+          save: saveRoutineCollapsePreference,
+        },
+      ]}
+      dark={dark}
+    />
   );
 }
