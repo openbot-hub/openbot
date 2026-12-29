@@ -138,6 +138,7 @@ await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening))
 const address = server.address();
 assert.ok(address && typeof address !== "string", "The fake OpenCode Go has a port.");
 const { port } = address;
+const accountMetadata = { server: `http://127.0.0.1:${port}${ACCOUNT_SERVICE_PATH}`, orgID: ACCOUNT_WORKSPACE };
 
 await mkdir(workspace);
 await mkdir(userPlugin);
@@ -197,7 +198,7 @@ function accountSignIn(id: string, key: string): StoredSignIn {
     value: {
       type: "key",
       key,
-      metadata: { server: `http://127.0.0.1:${port}${ACCOUNT_SERVICE_PATH}`, orgID: ACCOUNT_WORKSPACE },
+      metadata: accountMetadata,
     },
   };
 }
@@ -258,13 +259,19 @@ async function turnInFolderThatSelectsGo(): Promise<Turn> {
 }
 
 async function turnsWhileTheSignInRenews() {
-  const { metadata } = accountSignIn("cred_renewing", "").value;
   storeSignIn({
     id: "cred_renewing",
     integrationID: "opencode",
     label: "cred_renewing",
     active: true,
-    value: { type: "oauth", methodID: "device", access: "old", refresh: "first", expires: 1, metadata },
+    value: {
+      type: "oauth",
+      methodID: "device",
+      access: "old",
+      refresh: "first",
+      expires: 1,
+      metadata: accountMetadata,
+    },
   });
   switchSignIn("cred_renewing");
   const client = requireProviderDriver("opencode").createClient(cli, 60_000, {
