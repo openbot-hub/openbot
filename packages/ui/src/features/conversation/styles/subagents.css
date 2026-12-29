@@ -164,10 +164,6 @@
   flex: 1 1 auto;
 }
 
-.subagents-dock-live:empty {
-  display: none;
-}
-
 @container run-activity (width < 96px) {
   .subagents-dock-live .subagents-live {
     display: none;

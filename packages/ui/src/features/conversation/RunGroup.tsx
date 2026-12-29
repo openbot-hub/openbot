@@ -534,7 +534,7 @@ function offset(from: DOMRect, to: DOMRect): string {
 
 export interface RunDockProps {
   group: RunGroupModel | undefined;
-  cardHeader: () => DOMRect | undefined;
+  cardHeader?: () => DOMRect | undefined;
   onReveal: (id?: string) => void;
   menu?: RunMenu | undefined;
 }
@@ -565,7 +565,7 @@ export function RunDock(props: RunDockProps) {
       }
       if (leaving) return;
       const isSubagentPill = untrack(shown)?.kind === "subagents";
-      const target = isSubagentPill ? undefined : cardHeader();
+      const target = isSubagentPill ? undefined : cardHeader?.();
       if (!bar?.isConnected || prefersReducedMotion()) {
         setShown(undefined);
         return;
@@ -621,7 +621,7 @@ export function RunDock(props: RunDockProps) {
         );
         return;
       }
-      const from = props.cardHeader();
+      const from = props.cardHeader?.();
       if (!from) return;
       element.animate(
         [

@@ -1260,7 +1260,7 @@ import type {
   TeamApiRoutineRunPlaces,
   TeamApiVoiceTranscription,
 } from "../src/main/team-api/dependencies";
-import { isPeerHiddenProvider } from "../src/main/team-api/provider-visibility";
+import { hiddenAgentView, isPeerHiddenProvider } from "../src/main/team-api/provider-visibility";
 import { WEBRTC_FRAME_BODY_BUDGET } from "../src/main/team-api/request-helpers";
 import { visiblePeerChannelsByIds } from "../src/main/team-api/route-channels";
 import type { TeamApiGeminiLiveVoice } from "../src/main/team-api/route-gemini-live-voice";
@@ -6656,6 +6656,51 @@ try {
       "the frozen provider lists hide each provider that a protocol below 8 does not know, and protocol 8 hides none",
       hiddenRows.every((row) => isDeepStrictEqual(row.hidden, row.expected)),
       hiddenRows,
+    );
+    const subagentSample = {
+      id: "msg-subagents",
+      role: "assistant",
+      subagents: [
+        {
+          id: "sub-known",
+          title: "Claude check",
+          provider: "claude",
+          agentType: "research",
+          prompt: null,
+          status: "completed",
+          startedAt: "2026-12-28T10:00:00.000Z",
+          endedAt: "2026-12-28T10:00:05.000Z",
+          steps: [],
+          error: null,
+        },
+        {
+          id: "sub-hidden-provider",
+          title: "Copilot check",
+          provider: "copilot",
+          agentType: "review",
+          prompt: null,
+          status: "completed",
+          startedAt: "2026-12-28T10:00:00.000Z",
+          endedAt: "2026-12-28T10:00:05.000Z",
+          steps: [],
+          error: null,
+        },
+      ],
+    };
+    const subagentV7 = hiddenAgentView(subagentSample, new Set(), 7);
+    const subagentV8 = hiddenAgentView(subagentSample, new Set(), 8);
+    const subagentRowsV7 = list(field(subagentV7, "subagents"));
+    const subagentRowsV8 = list(field(subagentV8, "subagents"));
+    check(
+      "protocol 7 keeps subagent rows whose provider it does not know and omits only provider, while protocol 8 keeps provider",
+      subagentRowsV7.length === 2 &&
+        field(subagentRowsV7[0], "id") === "sub-known" &&
+        field(subagentRowsV7[0], "provider") === "claude" &&
+        field(subagentRowsV7[1], "id") === "sub-hidden-provider" &&
+        field(subagentRowsV7[1], "provider") === undefined &&
+        subagentRowsV8.length === 2 &&
+        field(subagentRowsV8[1], "provider") === "copilot",
+      { subagentRowsV7, subagentRowsV8 },
     );
     const listQueueCalls = callsOf("listQueue").length;
     const pathV3 = await call("GET", TEAM_API_ROUTES.agent.queue("agent-oc"), { token: bobToken, protocol: 3 });

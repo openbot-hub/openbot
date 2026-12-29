@@ -267,7 +267,7 @@ const CLAUDE_THINKING_UPDATE_MODELS = /claude-(?:(?:fable|mythos)-5|(?:opus|sonn
 const CLAUDE_IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"] as const;
 type ClaudeEffort = (typeof CLAUDE_EFFORTS)[number];
 const CLAUDE_SUBAGENT_DISALLOWED = ["Agent", "Task"];
-const CLAUDE_READ_ONLY_DISALLOWED = ["Write", "Edit", "MultiEdit", "NotebookEdit", "Bash"];
+const CLAUDE_READ_ONLY_DISALLOWED = ["Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "PowerShell"];
 const CLAUDE_READ_ONLY_TOOLS = new Set(CLAUDE_READ_ONLY_DISALLOWED);
 
 const CLAUDE_NATIVE_SCHEDULING = [

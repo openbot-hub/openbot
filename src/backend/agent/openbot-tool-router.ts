@@ -453,7 +453,7 @@ import {
   DELEGATE_TASK_TOOL,
   type DelegatedSubagentFailed,
   type DelegateTaskInput,
-  type DelegateTaskResult,
+  type DelegateTaskOutcome,
   delegateTaskToolSchema,
 } from "./subagent-delegation";
 import { keepTeammateApprovals, teammateLimits } from "./teammate-limits";
@@ -787,9 +787,9 @@ export interface OpenBotToolRouterHooks {
   customEndpoints(): readonly ListedCustomEndpoint[];
   preferredProvider(): AgentProvider;
   delegateTask(
-    context: { agent: AgentSummary; threadId: string; turnId: string },
+    context: { agent: AgentSummary; threadId: string; turnId: string; answerBeforeMs?: number },
     input: DelegateTaskInput,
-  ): Effect.Effect<DelegateTaskResult, DelegatedSubagentFailed>;
+  ): Effect.Effect<DelegateTaskOutcome, DelegatedSubagentFailed>;
   createAgent(
     input: CreateAgentInput,
     configure?: (agent: AgentSummary) => Effect.Effect<AgentSummary, ToolOperationFailed>,
@@ -3690,12 +3690,14 @@ export class OpenBotToolRouter {
       const args = delegateTaskToolSchema.parse(params.arguments ?? {});
       const sender = this.#store.get(senderAgentId);
       if (!sender) throw new Error("The calling agent no longer exists.");
+      const deadlines = [request.detachAfterMs, request.answerBeforeMs].filter((ms) => ms !== undefined);
       const result = yield* this.#hooks
         .delegateTask(
           {
             agent: sender,
             threadId: params.threadId,
             turnId: params.turnId,
+            ...(deadlines.length > 0 ? { answerBeforeMs: Math.min(...deadlines) } : {}),
           },
           args,
         )

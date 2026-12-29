@@ -14,7 +14,7 @@ import {
 import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
-import { Duration, Effect, Fiber, Result, Schema } from "effect";
+import { Deferred, Duration, Effect, Fiber, Option, Result, Schema, type Scope } from "effect";
 import type { AgentClient, AgentProvider } from "../agent-client";
 import { codexTurnedOffServers } from "../mcp-provider-shapes";
 import { type ProcessConfinement, workspaceOnlyRefusedText, workspaceOnlyUnavailable } from "../process-confinement";
@@ -64,10 +64,11 @@ const WARM_RELEASE_TIMEOUT_MS = 3_000;
 const STEP_EMIT_COALESCE_MS = 80;
 const MAX_STOPPED_TURNS = 200;
 const DELEGATED_TASK_TIMEOUT_MS = 10 * 60_000;
+const FINISHED_DELEGATION_KEPT = "5 minutes";
 const DELEGATED_ANSWER_LIMIT = 48_000;
 const DEFAULT_TITLE_LIMIT = 80;
 
-export interface DelegateTaskResult {
+interface DelegateTaskResult {
   readonly taskId: string;
   readonly title: string;
   readonly provider: AgentProvider;
@@ -77,6 +78,19 @@ export interface DelegateTaskResult {
   readonly durationMs: number;
   readonly summary: string;
 }
+
+interface DelegateTaskWaitingResult {
+  readonly taskId?: string;
+  readonly title: string;
+  readonly provider?: AgentProvider;
+  readonly model?: string;
+  readonly role: DelegateTaskRole | null;
+  readonly status: "running";
+  readonly durationMs: number;
+  readonly next: string;
+}
+
+export type DelegateTaskOutcome = DelegateTaskResult | DelegateTaskWaitingResult;
 
 export class DelegatedSubagentFailed extends Schema.TaggedError<DelegatedSubagentFailed>()("DelegatedSubagentFailed", {
   reason: Schema.String,
@@ -115,6 +129,7 @@ interface DelegatedSubagentDeps {
   readonly autoApproves: (agentId: string) => boolean;
   readonly upsertSubagent: (agentId: string, threadId: string, turnId: string, row: ConversationSubagent) => void;
   readonly redact: (text: string) => string;
+  readonly scope: () => Scope.Scope;
 }
 
 interface ActiveChild {
@@ -125,9 +140,58 @@ interface ActiveChild {
   childThreadId: string | null;
   childTurnId: string | null;
   turnStarted: boolean;
+  earlyFinish: boolean;
   cancel: (() => void) | null;
   stopPromise: Promise<void> | null;
   cancelled: boolean;
+}
+
+interface RunningDelegation {
+  readonly key: string;
+  readonly agentId: string;
+  readonly threadId: string;
+  readonly turnId: string;
+  readonly startedAt: number;
+  readonly title: string;
+  readonly role: DelegateTaskRole | null;
+  taskId?: string;
+  provider?: AgentProvider;
+  model?: string;
+  readonly result: Deferred.Deferred<Result.Result<DelegateTaskResult, DelegatedSubagentFailed>>;
+  readonly consumed: Deferred.Deferred<void>;
+}
+
+function delegationKey(agentId: string, threadId: string, turnId: string, input: DelegateTaskInput): string {
+  return JSON.stringify([
+    agentId,
+    threadId,
+    turnId,
+    input.task,
+    input.title ?? null,
+    input.provider ?? null,
+    input.model ?? null,
+    input.reasoningEffort ?? null,
+    input.role ?? null,
+    input.tools ?? true,
+  ]);
+}
+
+function stillRunningDelegation(running: RunningDelegation): DelegateTaskWaitingResult {
+  const durationMs = Math.max(0, Date.now() - running.startedAt);
+  const reason = "The delegated subagent is still running.";
+  return {
+    ...(running.taskId ? { taskId: running.taskId } : {}),
+    title: running.title,
+    ...(running.provider ? { provider: running.provider } : {}),
+    ...(running.model ? { model: running.model } : {}),
+    role: running.role,
+    status: "running",
+    durationMs,
+    next:
+      durationMs < DELEGATED_TASK_TIMEOUT_MS
+        ? `${reason} Run openbot.delegate_task again now with the same arguments to wait for the result. That call does not start a second subagent.`
+        : `${reason} Do not wait longer in this turn.`,
+  };
 }
 
 interface WarmClientCache {
@@ -209,10 +273,7 @@ function childInstructions(
   };
 }
 
-export function delegatedChildStep(
-  item: DynamicRecord,
-  redact: (text: string) => string,
-): ConversationSubagentStep | null {
+function delegatedChildStep(item: DynamicRecord, redact: (text: string) => string): ConversationSubagentStep | null {
   if (!isString(item.id)) return null;
   const id = item.id;
   const textField = (record: unknown, key: string) => {
@@ -266,7 +327,7 @@ function cloneSubagent(row: ConversationSubagent): ConversationSubagent {
   };
 }
 
-export function resolveDelegatedModel(
+function resolveDelegatedModel(
   parent: Pick<AgentSummary, "provider" | "model" | "reasoningEffort" | "providerAccountId">,
   input: Pick<DelegateTaskInput, "provider" | "model" | "reasoningEffort">,
   deps: Pick<
@@ -358,6 +419,7 @@ function allowSubagentApproval(
 export class DelegatedSubagentRunner {
   readonly #deps: DelegatedSubagentDeps;
   readonly #active = new Set<ActiveChild>();
+  readonly #running = new Map<string, RunningDelegation>();
   readonly #warmPool: WarmClientEntry[] = [];
   readonly #stoppingClients = new Set<Promise<void>>();
   readonly #providerEpochs = new Map<AgentProvider, number>();
@@ -369,21 +431,32 @@ export class DelegatedSubagentRunner {
     this.#deps = deps;
   }
 
-  activeCount(): number {
-    return this.#active.size;
-  }
-
   warmCount(): number {
     return this.#warmPool.length;
   }
 
-  #stopInBackground(client: AgentClient): Promise<void> {
+  #stopTracked(client: AgentClient): Promise<void> {
     const promise = Effect.runPromise(stopToolless(client).pipe(Effect.ignore));
     this.#stoppingClients.add(promise);
     void promise.finally(() => {
       this.#stoppingClients.delete(promise);
     });
     return promise;
+  }
+
+  #stopInBackground(client: AgentClient): void {
+    void this.#stopTracked(client);
+  }
+
+  #forgetRunning(key: string, running: RunningDelegation): void {
+    if (this.#running.get(key) === running) this.#running.delete(key);
+    Deferred.doneUnsafe(running.consumed, Effect.void);
+  }
+
+  #forgetMatchingRunning(matches: (running: RunningDelegation) => boolean): void {
+    for (const [key, running] of [...this.#running.entries()]) {
+      if (matches(running)) this.#forgetRunning(key, running);
+    }
   }
 
   #detachWarmEntry(entry: WarmClientEntry): void {
@@ -494,7 +567,7 @@ export class DelegatedSubagentRunner {
       child.cancel?.();
     }
     if (!child.stopPromise && child.client) {
-      child.stopPromise = this.#stopInBackground(child.client);
+      child.stopPromise = this.#stopTracked(child.client);
     }
     const pending = child.stopPromise;
     return pending ? Effect.promise(() => pending) : Effect.void;
@@ -502,6 +575,7 @@ export class DelegatedSubagentRunner {
 
   stopTurn(turnId: string): void {
     this.#rememberStoppedTurn(turnId);
+    this.#forgetMatchingRunning((running) => running.turnId === turnId);
     for (const child of this.#active) {
       if (child.turnId !== turnId) continue;
       void Effect.runPromise(this.#cancelChild(child));
@@ -510,6 +584,7 @@ export class DelegatedSubagentRunner {
 
   stopAgent(agentId: string): void {
     this.#evictWarmAgent(agentId);
+    this.#forgetMatchingRunning((running) => running.agentId === agentId);
     for (const child of this.#active) {
       if (child.agentId !== agentId) continue;
       void Effect.runPromise(this.#cancelChild(child));
@@ -517,6 +592,7 @@ export class DelegatedSubagentRunner {
   }
 
   stopThread(threadId: string): void {
+    this.#forgetMatchingRunning((running) => running.threadId === threadId);
     for (const child of this.#active) {
       if (child.threadId !== threadId) continue;
       void Effect.runPromise(this.#cancelChild(child));
@@ -526,6 +602,7 @@ export class DelegatedSubagentRunner {
   dispose(): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
       this.#disposing = true;
+      this.#forgetMatchingRunning(() => true);
       const children = [...this.#active];
       const warmEntries = this.#warmPool.splice(0, this.#warmPool.length);
       for (const entry of warmEntries) this.#detachWarmEntry(entry);
@@ -553,8 +630,71 @@ export class DelegatedSubagentRunner {
       agent: DelegatedSubagentParent;
       threadId: string;
       turnId: string;
+      answerBeforeMs?: number;
     },
     rawInput: DelegateTaskInput,
+  ): Effect.fn.Return<DelegateTaskOutcome, DelegatedSubagentFailed> {
+    if (this.#disposing || this.#stoppedTurns.has(context.turnId)) {
+      return yield* new DelegatedSubagentFailed({ reason: "Subagent cancelled.", stopped: true });
+    }
+    const input = yield* Effect.try({
+      try: () => delegateTaskToolSchema.parse(rawInput),
+      catch: (error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) }),
+    });
+    if (context.answerBeforeMs === undefined) {
+      return yield* this.#runTask(context, input);
+    }
+    const answerAt = Date.now() + context.answerBeforeMs;
+    const key = delegationKey(context.agent.id, context.threadId, context.turnId, input);
+    const running = this.#running.get(key) ?? (yield* this.#startDetached(key, context, input));
+    const waited = yield* Deferred.await(running.result).pipe(Effect.timeoutOption(Math.max(0, answerAt - Date.now())));
+    if (Option.isNone(waited)) return stillRunningDelegation(running);
+    this.#forgetRunning(key, running);
+    if (Result.isFailure(waited.value)) return yield* waited.value.failure;
+    return waited.value.success;
+  }).bind(this);
+
+  readonly #startDetached = Effect.fn("DelegatedSubagentRunner.startDetached")(function* (
+    this: DelegatedSubagentRunner,
+    key: string,
+    context: {
+      agent: DelegatedSubagentParent;
+      threadId: string;
+      turnId: string;
+    },
+    input: DelegateTaskInput,
+  ) {
+    const running: RunningDelegation = {
+      key,
+      agentId: context.agent.id,
+      threadId: context.threadId,
+      turnId: context.turnId,
+      startedAt: Date.now(),
+      title: this.#redact(input.title ?? defaultTitle(input.task)),
+      role: input.role ?? null,
+      result: Deferred.makeUnsafe(),
+      consumed: Deferred.makeUnsafe(),
+    };
+    this.#running.set(key, running);
+    yield* this.#runTask(context, input, running).pipe(
+      Effect.result,
+      Deferred.into(running.result),
+      Effect.andThen(Effect.raceFirst(Deferred.await(running.consumed), Effect.sleep(FINISHED_DELEGATION_KEPT))),
+      Effect.ensuring(Effect.sync(() => this.#forgetRunning(key, running))),
+      Effect.forkIn(this.#deps.scope(), { startImmediately: true }),
+    );
+    return running;
+  });
+
+  readonly #runTask = Effect.fn("DelegatedSubagentRunner.runTask")(function* (
+    this: DelegatedSubagentRunner,
+    context: {
+      agent: DelegatedSubagentParent;
+      threadId: string;
+      turnId: string;
+    },
+    input: DelegateTaskInput,
+    running?: RunningDelegation,
   ) {
     if (this.#disposing || this.#stoppedTurns.has(context.turnId)) {
       return yield* new DelegatedSubagentFailed({ reason: "Subagent cancelled.", stopped: true });
@@ -564,10 +704,6 @@ export class DelegatedSubagentRunner {
         reason: `Too many delegated subagents are already running (limit ${MAX_DELEGATED_SUBAGENTS}). Wait for one to finish.`,
       });
     }
-    const input = yield* Effect.try({
-      try: () => delegateTaskToolSchema.parse(rawInput),
-      catch: (error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) }),
-    });
     const active: ActiveChild = {
       agentId: context.agent.id,
       threadId: context.threadId,
@@ -576,6 +712,7 @@ export class DelegatedSubagentRunner {
       childThreadId: null,
       childTurnId: null,
       turnStarted: false,
+      earlyFinish: false,
       cancel: null,
       stopPromise: null,
       cancelled: false,
@@ -683,6 +820,11 @@ export class DelegatedSubagentRunner {
 
       const taskId = `delegate:${randomUUID()}`;
       const title = this.#redact(input.title ?? defaultTitle(input.task));
+      if (running) {
+        running.taskId = taskId;
+        running.provider = resolved.provider;
+        running.model = resolved.model.id;
+      }
       const startedAtMs = Date.now();
       row = {
         id: taskId,
@@ -711,7 +853,7 @@ export class DelegatedSubagentRunner {
             }));
           active.client = client;
           if (active.cancelled || this.#disposing || this.#stoppedTurns.has(context.turnId)) {
-            active.stopPromise ??= this.#stopInBackground(client);
+            active.stopPromise ??= this.#stopTracked(client);
             return yield* new DelegatedSubagentFailed({ reason: "Subagent cancelled.", stopped: true });
           }
           const tempDir = useTools
@@ -719,7 +861,7 @@ export class DelegatedSubagentRunner {
             : yield* Effect.tryPromise({
                 try: () => mkdtemp(join(tmpdir(), "openbot-subagent-")),
                 catch: (error) => {
-                  active.stopPromise ??= this.#stopInBackground(client);
+                  active.stopPromise ??= this.#stopTracked(client);
                   return new DelegatedSubagentFailed({ reason: String(error) });
                 },
               });
@@ -762,6 +904,7 @@ export class DelegatedSubagentRunner {
             const canRelease = Boolean(client.releaseThread || client.deleteThread);
             if (
               executionSucceeded &&
+              !active.earlyFinish &&
               canRelease &&
               !active.cancelled &&
               !this.#disposing &&
@@ -786,10 +929,10 @@ export class DelegatedSubagentRunner {
               }
             }
             if (!pooled) {
-              if (executionSucceeded && !active.cancelled && !this.#disposing) {
-                active.stopPromise ??= this.#stopInBackground(client);
+              if (executionSucceeded && !active.earlyFinish && !active.cancelled && !this.#disposing) {
+                active.stopPromise ??= this.#stopTracked(client);
               } else {
-                active.stopPromise ??= this.#stopInBackground(client);
+                active.stopPromise ??= this.#stopTracked(client);
                 const pending = active.stopPromise;
                 yield* Effect.promise(() => pending);
               }
@@ -842,7 +985,7 @@ export class DelegatedSubagentRunner {
         Effect.sync(() => {
           clearEmitTimer();
           if (!clientOwnedByAcquire && active.client) {
-            active.stopPromise ??= this.#stopInBackground(active.client);
+            active.stopPromise ??= this.#stopTracked(active.client);
           }
           this.#active.delete(active);
           if (row && !settled) {
@@ -853,7 +996,7 @@ export class DelegatedSubagentRunner {
         }),
       ),
     );
-  }).bind(this);
+  });
 
   readonly #codexToolConfig = Effect.fn("DelegatedSubagentRunner.codexToolConfig")(function* (
     this: DelegatedSubagentRunner,
@@ -869,7 +1012,7 @@ export class DelegatedSubagentRunner {
       cache.mcpServers !== undefined
         ? Effect.succeed(cache.mcpServers)
         : client.request("config/read", { includeLayers: false }, decodeRecordResponse).pipe(
-            Effect.catch(() => Effect.succeed<DynamicRecord>({})),
+            Effect.mapError((error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) })),
             Effect.map((read) => {
               const servers = getRecord(getRecord(read, "config"), "mcp_servers");
               cache.mcpServers = servers;
@@ -1128,6 +1271,7 @@ export class DelegatedSubagentRunner {
           }
         }
         if (answer().length > DELEGATED_ANSWER_LIMIT) {
+          active.earlyFinish = true;
           finish(Effect.succeed(answer().slice(0, DELEGATED_ANSWER_LIMIT)));
         }
       };

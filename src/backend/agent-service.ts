@@ -3754,6 +3754,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       upsertSubagent: (agentId, threadId, turnId, row) =>
         this.#turn.upsertDelegatedSubagent(agentId, threadId, turnId, row),
       redact: (text) => this.#mcp.redactForAgent(text),
+      scope: () => this.#scope,
     });
     this.#teammateQuestions = new TeammateQuestionRelay({
       attention: this.#attention,
@@ -3901,7 +3902,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             };
           }),
         preferredProvider: () => this.preferredProvider(),
-        delegateTask: (context, input) => this.#delegatedSubagents.run(context, input),
+        delegateTask: (context, input) => {
+          const publicThreadId = this.#conversation.publicThreadId(context.agent.id, context.threadId);
+          const scopedAgent = this.#threads.withThreadFolders(
+            this.#threadAgent(context.agent, context.threadId),
+            publicThreadId,
+          );
+          return this.#delegatedSubagents.run({ ...context, agent: scopedAgent }, input);
+        },
         createAgent: (input, configure, request) =>
           this.createAgent(
             input,
