@@ -46,40 +46,44 @@ export class WebhookRelay implements HostWebhookRelay {
   }
 
   ensureHost(): Effect.Effect<void> {
-    return Effect.asVoid(this.#ensureHost(false));
+    return this.#registration.withPermit(Effect.asVoid(this.#ensureHost(false)));
   }
 
   repairHost(refused: boolean): Effect.Effect<boolean> {
-    return Effect.suspend(() => {
-      if (this.#removed || (refused && this.#credentialReplaced)) return Effect.succeed(false);
-      if (!refused) return this.#ensureHost(false);
-      this.#credentialReplaced = true;
-      return this.#ensureHost(true).pipe(
-        Effect.tap((registered) =>
-          Effect.sync(() => {
-            this.#credentialReplaced = registered;
-          }),
-        ),
-      );
-    });
+    return this.#registration.withPermit(
+      Effect.suspend(() => {
+        if (this.#removed || (refused && this.#credentialReplaced)) return Effect.succeed(false);
+        return this.#ensureHost(refused).pipe(
+          Effect.tap((registered) =>
+            Effect.sync(() => {
+              if (refused) this.#credentialReplaced = registered;
+            }),
+          ),
+        );
+      }),
+    );
   }
 
   hostConnected(): void {
     this.#removed = false;
-    this.#credentialReplaced = false;
   }
 
   credentialChanged(): void {
     if (!this.#removed) return;
-    this.hostConnected();
+    this.#forgetRefusal();
     this.#options.ingress.reconnect();
+  }
+
+  #forgetRefusal(): void {
+    this.#removed = false;
+    this.#credentialReplaced = false;
   }
 
   connectAgain(): Effect.Effect<void, { readonly cause: unknown }> {
     return this.#options.connectAgain().pipe(
       Effect.tap(() =>
         Effect.sync(() => {
-          this.hostConnected();
+          this.#forgetRefusal();
           this.#options.ingress.reconnect();
         }),
       ),
@@ -87,13 +91,11 @@ export class WebhookRelay implements HostWebhookRelay {
   }
 
   #ensureHost(replaceCredential: boolean): Effect.Effect<boolean> {
-    return this.#registration.withPermit(
-      Effect.suspend(() => this.#options.ensureHost(replaceCredential)).pipe(
-        Effect.map((registration) => {
-          if (registration !== "unchanged") this.#removed = registration === "removed";
-          return registration === "registered";
-        }),
-      ),
+    return Effect.suspend(() => this.#options.ensureHost(replaceCredential)).pipe(
+      Effect.map((registration) => {
+        if (registration !== "unchanged") this.#removed = registration === "removed";
+        return registration === "registered";
+      }),
     );
   }
 
@@ -106,7 +108,7 @@ export class WebhookRelay implements HostWebhookRelay {
   }
 
   setAccountActive(active: boolean): void {
-    this.hostConnected();
+    this.#forgetRefusal();
     if (this.#release) this.#options.ingress.reconnect();
     if (!active) this.setEnabled(false);
   }
@@ -141,15 +143,14 @@ export class WebhookRelay implements HostWebhookRelay {
     const register = this.#options.account.registerWebhookRoute(hostId, routeId);
     yield* register.pipe(
       Effect.catch((failure) => {
-        if (!hasAuthCode(failure, "host_unauthorized") || this.#removed || this.#credentialReplaced)
-          return Effect.fail(failure);
+        if (!hasAuthCode(failure, "host_unauthorized") || this.#removed) return Effect.fail(failure);
         return this.repairHost(true).pipe(Effect.andThen(register));
       }),
       Effect.mapError((failure) =>
         hasAuthCode(failure, "webhook_route_conflict") ? new WebhookRouteConflict() : failure,
       ),
     );
-    this.hostConnected();
+    this.#forgetRefusal();
     return hostId;
   });
 

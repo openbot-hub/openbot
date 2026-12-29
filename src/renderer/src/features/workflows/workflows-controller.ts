@@ -428,9 +428,11 @@ export function createWorkflowsController(
     if (connectingAgain()) return;
     setConnectingAgain(true);
     connect()
-      .then(readGitHubCatalog, report)
+      .catch(report)
       .finally(() => {
-        if (!disposed) setConnectingAgain(false);
+        if (disposed) return;
+        setConnectingAgain(false);
+        readGitHubCatalog();
       });
   };
   let connectionState: string | undefined;
