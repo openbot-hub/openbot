@@ -175,6 +175,7 @@ import {
   codexAppNeedsAutoReview,
   codexToolFormShown,
   codexToolViewShown,
+  isHostNoteId,
   TOOL_VIEW_NOTE_ID_PREFIX,
   toolFormNote,
   toolViewNote,
@@ -8129,6 +8130,7 @@ export class TurnLifecycle {
     completed: boolean,
   ) {
     if (!completed && this.#endedTurns.has(turnId)) return;
+    if (item.type === "userMessage" && item.clientId && isHostNoteId(item.clientId)) return;
     if (isString(item.id)) this.#lastTurnItems.set(turnId, item.id);
     if (item.type === "userMessage") this.#retriedAnswers.delete(turnId);
     const usage = completed ? toolUsage(item) : null;
