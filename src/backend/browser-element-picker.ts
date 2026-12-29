@@ -166,6 +166,20 @@ export function pickerScript(
     const first = event.composedPath()[0];
     return first instanceof Element ? first : null;
   };
+  const FORM_CONTROLS = "input, select, textarea, button";
+  const sitsOnPage = (node, sameForm) =>
+    node instanceof Element &&
+    ["absolute", "fixed"].includes(getComputedStyle(node).position) &&
+    (!sameForm || node.querySelector(FORM_CONTROLS) !== null);
+  const dragTarget = (press, released) => {
+    if (!press.element.isConnected) return released;
+    const at = press.path.findIndex((node) => node instanceof Element && node.contains(released));
+    if (at === -1) return released;
+    const shared = press.path[at];
+    const sameForm = press.element.closest("form")?.contains(shared) === true;
+    const leftLayer = press.path.slice(0, at).some((node) => sitsOnPage(node, sameForm));
+    return leftLayer ? press.element : shared;
+  };
   const icon = (name) => {
     const span = document.createElement("span");
     span.className = "icon";
@@ -527,9 +541,9 @@ export function pickerScript(
   };
   const onMove = (event) => {
     if (!picking || isOurs(event)) return;
-    if (pagePress && (event.buttons & 1)) return;
-    pagePress = null;
-    const element = targetOf(event);
+    if (!(event.buttons & 1)) pagePress = null;
+    const released = targetOf(event);
+    const element = pagePress && released ? dragTarget(pagePress, released) : released;
     if (element === hovered) return;
     hovered = element;
     schedule();
@@ -545,9 +559,7 @@ export function pickerScript(
     event.preventDefault();
     event.stopImmediatePropagation();
     const clicked = targetOf(event);
-    const matchesPress = event.detail > 0 && press?.element.isConnected &&
-      (press.path.includes(clicked) || event.composedPath().includes(press.element));
-    const element = matchesPress ? press.element : clicked;
+    const element = press && clicked && event.detail > 0 ? dragTarget(press, clicked) : clicked;
     if (!element || element === document.documentElement || element === document.body) return;
     const pin = pins.find((entry) => pinned.get(entry.id) === element);
     if (pin) select(element, pin);

@@ -53,6 +53,7 @@ const GUARDED_PAGE = `<!doctype html><meta charset="utf-8"><title>guarded</title
   <article>${"Background text ".repeat(45)}</article>
   <form id="overlay" style="position:absolute;left:100px;top:20px;width:300px;height:160px;background:white">
     <label>Delivery address <input></label>
+    <button type="button">Save address</button>
   </form>
 </main>
 <script>
@@ -341,9 +342,23 @@ async function main(): Promise<void> {
     await settled(guarded.id, (current) => current.elementNotes?.notes.length === 2);
     const formNote = notesOf(guarded.id)[1];
     assert.equal(formNote?.selector, "#overlay");
-    assert.equal(formNote.elementText, "Delivery address");
+    assert.equal(formNote.elementText, "Delivery address Save address");
     assert.equal(await guardedContents.executeJavaScript("window.pageClicks"), 0, "The page got the drag click.");
     recordCases("drag-one-pixel-past-form-keeps-form-text");
+
+    await runCauseEffect(host.changeElementNotes({ tabId: guarded.id, kind: "remove", noteId: formNote.id }));
+    await settled(guarded.id, (current) => current.elementNotes?.notes.length === 1);
+    const saveButton = decodePoint(
+      await guardedContents.executeJavaScript(`(() => {
+        const box = document.querySelector("#overlay button").getBoundingClientRect();
+        return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+      })()`),
+    );
+    await pickAndNote(guardedContents, "#overlay input", "Check the whole form", saveButton);
+    await settled(guarded.id, (current) => current.elementNotes?.notes.length === 2);
+    assert.equal(notesOf(guarded.id)[1]?.selector, "#overlay");
+    assert.equal(notesOf(guarded.id)[1]?.elementText, "Delivery address Save address");
+    recordCases("drag-inside-form-selects-the-form");
 
     await writeFixtureReport(
       reportPath,
