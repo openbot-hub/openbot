@@ -16,7 +16,7 @@ import { useCSSVariable, useUniwind } from "uniwind";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { EmailAccountsNote, FormError, useBackWhenFinished } from "@/features/email/accounts/email-accounts-parts";
 import { useEmailToast } from "@/features/email/accounts/email-library";
-import { EmailMicrosoftSignIn } from "@/features/email/accounts/email-microsoft-sign-in";
+import { EmailMicrosoftFields, useEmailMicrosoftSignIn } from "@/features/email/accounts/email-microsoft-sign-in";
 import { useEmailAccess } from "@/features/email/hooks/use-email-access";
 import { useEmailHost } from "@/features/email/hooks/use-email-host";
 import { refreshEmailOverview, useEmailOverview } from "@/features/email/hooks/use-email-overview";
@@ -78,6 +78,7 @@ function AccountForm({ serverId, account }: { serverId: string; account: EmailAc
   const queryClient = useQueryClient();
   const queryScope = useQueryScope();
   const toast = useEmailToast();
+  const signIn = useEmailMicrosoftSignIn(serverId);
   const [baseline, setBaseline] = useState<AccountDraft>(() => draftOf(account));
   const [draft, setDraft] = useState<AccountDraft>(baseline);
   const [candidate, setCandidate] = useState("");
@@ -210,10 +211,15 @@ function AccountForm({ serverId, account }: { serverId: string; account: EmailAc
         label={t("mobile.emailAccounts.account.save")}
         onSave={() => void save()}
       />
-      {needsMicrosoftSignIn(account) ? (
+      {needsMicrosoftSignIn(account) || signIn.active ? (
         <View className="gap-3">
-          <FormError error={t("mobile.emailAccounts.signIn.ended")} />
-          <EmailMicrosoftSignIn serverId={serverId} address={account.address} />
+          <FormError error={signIn.error ?? t("mobile.emailAccounts.signIn.ended")} />
+          <EmailMicrosoftFields signIn={signIn} />
+          {signIn.active ? null : (
+            <Button className="bg-action" feedbackVariant="scale" onPress={() => void signIn.start(account.address)}>
+              <Button.Label className="text-action-foreground">{t("mobile.emailAccounts.signIn.again")}</Button.Label>
+            </Button>
+          )}
         </View>
       ) : null}
       <SheetFormField

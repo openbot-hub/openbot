@@ -152,9 +152,10 @@ Each request uses HTTPS only, a 5 s deadline and a size limit. The parser takes 
 `smtp` servers with SSL or STARTTLS.
 
 `auth` tells the form what to show: `password`, `app-password` (a link to `helpUrl`) or `oauth-only`
-(Outlook.com and Microsoft 365, which refuse basic sign-in). With `oauth-only`, the form shows "Sign in
-with Microsoft" when the result has `signIn: "microsoft"`. An older host does not send `signIn`, so the
-form stops there. See [Microsoft sign-in](#microsoft-sign-in).
+(Outlook.com and Microsoft 365, which refuse basic sign-in). The form has the same shape for each kind:
+address, password row, one button. With `oauth-only` and `signIn: "microsoft"`, the password row says that
+the user enters the password on the Microsoft page, and Connect opens that page. An older host does not
+send `signIn`, so the form stops there. See [Microsoft sign-in](#microsoft-sign-in).
 
 A refused sign-in at an `app-password` provider has the code `app-password`, also when the user name is
 wrong. The connect form shows `error.email.appPasswordRefused` for that code, because it has the user

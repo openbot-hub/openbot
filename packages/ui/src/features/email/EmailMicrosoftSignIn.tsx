@@ -1,13 +1,13 @@
 import { needsMicrosoftSignIn } from "@openbot/contracts/ipc";
-import { Button, CircleAlert, Dialog, IconButton, Lock, X } from "@openbot/ui";
+import { Button, CircleAlert, Dialog, IconButton, Input, Spinner, X } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { createSignal, For, onCleanup, Show, untrack } from "solid-js";
-import { McpSignInRelayControls } from "../settings/McpSignInPage";
+import { McpSignInAddressForm } from "../settings/McpSignInPage";
 import type { EmailModel, EmailSignInRelay } from "./email-model";
 import type { EmailViewState } from "./email-state";
 
-export function EmailMicrosoftSignIn(props: { model: EmailModel; address: string; onDone?: (() => void) | undefined }) {
-  const { t } = useText();
+export function createMicrosoftSignIn(options: { model: () => EmailModel; address: () => string; onDone: () => void }) {
+  const { t, errorMessage } = useText();
   const [signingIn, setSigningIn] = createSignal(false);
   const [relay, setRelay] = createSignal<EmailSignInRelay | null>(null);
   const [error, setError] = createSignal("");
@@ -22,20 +22,23 @@ export function EmailMicrosoftSignIn(props: { model: EmailModel; address: string
     setRelay(null);
   };
   const connected = () =>
-    props.model.data.overview?.accounts.some(
-      (account) => account.address.toLowerCase() === props.address.toLowerCase() && !needsMicrosoftSignIn(account),
-    ) === true;
+    options
+      .model()
+      .data.overview?.accounts.some(
+        (account) =>
+          account.address.toLowerCase() === options.address().toLowerCase() && !needsMicrosoftSignIn(account),
+      ) === true;
   onCleanup(() => {
     run += 1;
     if (!untrack(connected)) stop?.();
   });
 
-  const signIn = async () => {
+  const start = async () => {
     const current = ++run;
     let reachable = false;
     setError("");
     setSigningIn(true);
-    const failure = await props.model.signIn(props.address, (next) => {
+    const failure = await options.model().signIn(options.address(), (next) => {
       const first = !reachable;
       reachable = true;
       if (current !== run) {
@@ -49,45 +52,109 @@ export function EmailMicrosoftSignIn(props: { model: EmailModel; address: string
     stop = undefined;
     setSigningIn(false);
     setRelay(null);
-    if (failure === null) props.onDone?.();
+    if (failure === null) options.onDone();
     else setError(failure);
   };
 
+  const open = async () => {
+    setError("");
+    try {
+      await relay()?.open();
+    } catch (cause) {
+      setError(errorMessage(cause, t("error.mcp.relayEnded")));
+    }
+  };
+
+  return { signingIn, relay, error, clearError: () => setError(""), start, cancel, open };
+}
+
+export type MicrosoftSignIn = ReturnType<typeof createMicrosoftSignIn>;
+
+export function MicrosoftPasswordRow(props: { signIn: MicrosoftSignIn }) {
+  const { t } = useText();
+  const listening = () => props.signIn.relay()?.page?.listening ?? true;
   return (
-    <div class="email-microsoft">
-      <Show
-        when={signingIn()}
-        fallback={
-          <>
-            <Show when={error()}>
-              <p class="email-connect-error" role="alert">
-                {error()}
-              </p>
-            </Show>
-            <Button type="button" onClick={() => void signIn()}>
-              <Lock aria-hidden="true" />
-              {t("email.signIn.microsoft")}
-            </Button>
-          </>
-        }
-      >
-        <p class="email-connect-hint" role="status">
-          {t("email.signIn.waiting")}
-        </p>
-        <Show when={relay()?.page}>
-          {(page) => (
-            <McpSignInRelayControls
-              page={page()}
-              onOpen={() => relay()?.open()}
-              onPaste={async (address) => relay()?.paste(address)}
-            />
-          )}
+    <div class="email-connect-field">
+      <span>{t("email.connect.password")}</span>
+      <div class="email-microsoft-row" role="status">
+        <Show when={props.signIn.signingIn() && listening()}>
+          <Spinner size="sm" />
         </Show>
-        <Button type="button" variant="ghost" onClick={cancel}>
-          {t("mcp.panel.cancelSignIn")}
-        </Button>
-      </Show>
+        <span>{props.signIn.signingIn() && listening() ? t("email.signIn.waiting") : t("email.signIn.onPage")}</span>
+        <Show when={props.signIn.relay()?.page}>
+          <Button type="button" variant="link" size="xs" onClick={() => void props.signIn.open()}>
+            {listening() ? t("email.signIn.openAgain") : t("email.signIn.open")}
+          </Button>
+        </Show>
+      </div>
     </div>
+  );
+}
+
+export function MicrosoftPasteAddress(props: { signIn: MicrosoftSignIn }) {
+  const { t } = useText();
+  const [asked, setAsked] = createSignal(false);
+  const [error, setError] = createSignal<string | null>(null);
+  return (
+    <Show when={props.signIn.relay()?.page}>
+      {(page) => (
+        <div class="email-microsoft-paste">
+          <Show
+            when={asked() || !page().listening}
+            fallback={
+              <Button type="button" variant="link" size="xs" class="email-connect-link" onClick={() => setAsked(true)}>
+                {t("email.signIn.notBack")}
+              </Button>
+            }
+          >
+            <McpSignInAddressForm
+              description={t(page().listening ? "mcp.signIn.relayPasteHint" : "mcp.signIn.relayPasteRequired")}
+              error={error()}
+              onError={setError}
+              onPaste={async (address) => props.signIn.relay()?.paste(address)}
+            />
+          </Show>
+        </div>
+      )}
+    </Show>
+  );
+}
+
+function SignInAgain(props: { model: EmailModel; address: string; onDone: () => void }) {
+  const { t } = useText();
+  const signIn = createMicrosoftSignIn({
+    model: () => props.model,
+    address: () => props.address,
+    onDone: () => props.onDone(),
+  });
+  return (
+    <>
+      <div class="email-connect-form">
+        <label class="email-connect-field">
+          <span>{t("email.connect.address")}</span>
+          <Input type="email" value={props.address} readonly />
+        </label>
+        <MicrosoftPasswordRow signIn={signIn} />
+        <Show when={signIn.error()}>
+          <p class="email-connect-error" role="alert">
+            {signIn.error()}
+          </p>
+        </Show>
+        <Show
+          when={signIn.signingIn()}
+          fallback={
+            <Button type="button" onClick={() => void signIn.start()}>
+              {t("email.connect.submit")}
+            </Button>
+          }
+        >
+          <Button type="button" variant="outline" onClick={signIn.cancel}>
+            {t("email.connect.cancel")}
+          </Button>
+        </Show>
+      </div>
+      <MicrosoftPasteAddress signIn={signIn} />
+    </>
   );
 }
 
@@ -132,8 +199,8 @@ export function EmailSignInNotice(props: { view: EmailViewState }) {
                     </IconButton>
                   </header>
                   <div class="email-connect">
-                    <Dialog.Title as="h3">{t("email.signIn.title", { address: open })}</Dialog.Title>
-                    <EmailMicrosoftSignIn model={props.view.model} address={open} onDone={() => setAddress(null)} />
+                    <Dialog.Title as="h3">{t("email.signIn.again")}</Dialog.Title>
+                    <SignInAgain model={props.view.model} address={open} onDone={() => setAddress(null)} />
                   </div>
                 </Dialog.Content>
               </Dialog.Overlay>
