@@ -135,11 +135,17 @@ export function sheetLayout<R>(
   };
 }
 
-function Website(props: { domain: string }) {
+function Website(props: { crm: CrmViewModel; domain: string }) {
   return (
     <Show when={websiteUrl(props.domain)} fallback={props.domain}>
       {(url) => (
-        <a class="crm-sheet-link" href={url()} target="_blank" rel="noreferrer">
+        <a
+          class="crm-sheet-link"
+          href={url()}
+          target="_blank"
+          rel="noreferrer"
+          onClick={(event) => props.crm.openLink(event, url())}
+        >
           <Link2 class="crm-sheet-link-icon" aria-hidden="true" />
           {props.domain}
         </a>
@@ -392,7 +398,7 @@ function useCustomerColumns(crm: CrmViewModel): SheetColumn<CustomerRow>[] {
         field: column.field,
         sort: { kind: "text", value: (row) => row.customer[column.field] || null },
         cell: (row) =>
-          column.field === "domain" ? <Website domain={row.customer.domain} /> : row.customer[column.field],
+          column.field === "domain" ? <Website crm={crm} domain={row.customer.domain} /> : row.customer[column.field],
         text: (row) => row.customer[column.field],
       }),
     ),

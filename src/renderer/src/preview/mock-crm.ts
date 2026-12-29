@@ -394,8 +394,11 @@ export function mockCrm(seed: MockCrmSeed, emit: () => void): OpenBotDesktopApi[
         agentIds = [...change.agentIds];
         trustedAgentIds = trustedAgentIds.filter((id) => agentIds.includes(id));
         return { ok: true, id: null };
-      case "agent-trust":
-        trustedAgentIds = agentIds.filter((id) => change.agentIds.includes(id));
+      case "agent-level":
+        agentIds = agentIds.filter((id) => id !== change.agentId);
+        trustedAgentIds = trustedAgentIds.filter((id) => id !== change.agentId);
+        if (change.level !== "none") agentIds.push(change.agentId);
+        if (change.level === "edit") trustedAgentIds.push(change.agentId);
         return { ok: true, id: null };
       case "proposal-decide": {
         const proposal = proposals.find((entry) => entry.id === change.proposalId) ?? fail("error.crm.proposalMissing");

@@ -283,8 +283,11 @@ function customers(database: OpenBotDatabase, agentId: string) {
     apply({ kind: "proposal-decide", proposalId, approve });
     assert.equal(crm.customer(customerId).notes, approve ? "Approved" : "");
   }
-  apply({ kind: "agent-trust", agentIds: [agentId] });
+  apply({ kind: "agent-level", agentId, level: "edit" });
   assert.equal(crm.isTrustedAgent(agentId), true);
+  apply({ kind: "agent-level", agentId, level: "none" });
+  assert.equal(crm.hasAgentAccess(agentId), false);
+  apply({ kind: "agent-access", agentIds: [agentId] });
   apply({ kind: "agent-access", agentIds: [] });
   assert.equal(crm.hasAgentAccess(agentId), false);
   apply({ kind: "private-fields", fields: [] });

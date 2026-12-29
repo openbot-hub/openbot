@@ -309,6 +309,10 @@ export const CRM_PROPOSED_KINDS = [
   "payment-split",
 ] as const satisfies readonly CrmProposedChange["kind"][];
 
+export const CRM_AGENT_LEVELS = ["none", "suggest", "edit"] as const;
+
+export type CrmAgentLevel = (typeof CRM_AGENT_LEVELS)[number];
+
 export type CrmChange =
   | Exclude<CrmProposedChange, { kind: "customer-update" }>
   | { kind: "customer-update"; customerId: string; patch: CrmCustomerPatch; baseRevision: number }
@@ -322,7 +326,7 @@ export type CrmChange =
   | { kind: "payment-delete"; paymentId: string }
   | { kind: "private-fields"; fields: CrmPrivateField[] }
   | { kind: "agent-access"; agentIds: string[] }
-  | { kind: "agent-trust"; agentIds: string[] }
+  | { kind: "agent-level"; agentId: string; level: CrmAgentLevel }
   | { kind: "proposal-decide"; proposalId: string; approve: boolean };
 
 export type CrmApplyResult = { ok: true; id: string | null } | { ok: false; conflict: "revision" };
@@ -563,8 +567,13 @@ export function isCrmChange(value: unknown): value is CrmChange {
         new Set(value.fields).size === value.fields.length
       );
     case "agent-access":
-    case "agent-trust":
       return hasOnly(value, ["kind", "agentIds"]) && isIdList(value.agentIds, CRM_LIMITS.agents);
+    case "agent-level":
+      return (
+        hasOnly(value, ["kind", "agentId", "level"]) &&
+        isIdentifier(value.agentId) &&
+        isOneOf(CRM_AGENT_LEVELS, value.level)
+      );
     case "proposal-decide":
       return (
         hasOnly(value, ["kind", "proposalId", "approve"]) && isIdentifier(value.proposalId) && isBoolean(value.approve)

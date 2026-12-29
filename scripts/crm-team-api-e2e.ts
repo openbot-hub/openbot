@@ -496,10 +496,21 @@ try {
     assert.ok((await failure([lead("Refused", "Demo booked")], true)).includes('"lead"'));
     assert.ok(!(await overview()).statuses.some((status) => status.label === "Demo booked"));
 
-    const member = await wire(CRM_ROUTES.apply, memberToken, { kind: "agent-trust", agentIds: [agentId] });
+    const member = await wire(CRM_ROUTES.apply, memberToken, {
+      kind: "agent-level",
+      agentId,
+      level: "edit",
+    });
     assert.equal(member.status, 403, JSON.stringify(member.body));
-    await applied(ownerToken, { kind: "agent-trust", agentIds: [agentId, "without-access"] });
-    assert.deepEqual((await overview()).trustedAgentIds, [agentId]);
+    const setLevel = async (level: "none" | "suggest" | "edit") => {
+      await applied(ownerToken, { kind: "agent-level", agentId, level });
+      const { agentIds, trustedAgentIds } = await overview();
+      return [agentIds, trustedAgentIds];
+    };
+    assert.deepEqual(await setLevel("none"), [[], []]);
+    assert.deepEqual(await setLevel("edit"), [[agentId], [agentId]]);
+    assert.deepEqual(await setLevel("suggest"), [[agentId], []]);
+    assert.deepEqual(await setLevel("edit"), [[agentId], [agentId]]);
 
     const batch = await Effect.runPromise(
       propose(

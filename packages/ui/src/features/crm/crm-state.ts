@@ -1,5 +1,6 @@
 import type {
   CrmActivity,
+  CrmAgentLevel,
   CrmApplyResult,
   CrmChange,
   CrmCustomer,
@@ -62,6 +63,7 @@ export interface CrmViewProps {
   onLayoutChange: (layout: CrmLayout) => void;
   apply: CrmApply;
   sources: CrmSourceActions;
+  onOpenUrl: (url: string) => void;
   onLoadPaid: () => void;
   onSelect: (customerId: string | null) => void;
   connectors?: CrmConnectorsRequest | undefined;
@@ -128,10 +130,6 @@ export function createCrmView(props: CrmViewProps) {
   const ok = async (change: CrmChange): Promise<boolean> => (await props.apply(change))?.ok === true;
   const setPrivate = createListChanges(privateFields, (fields) => ok({ kind: "private-fields", fields }));
   const setAccess = createListChanges(access, (agentIds) => ok({ kind: "agent-access", agentIds }));
-  const setTrusted = createListChanges(
-    () => trusted() ?? [],
-    (agentIds) => ok({ kind: "agent-trust", agentIds }),
-  );
 
   const crm = {
     layout,
@@ -150,6 +148,10 @@ export function createCrmView(props: CrmViewProps) {
     proposals: () => overview()?.proposals ?? [],
     source: (kind: CrmSourceKind): CrmSource | undefined => overview()?.sources.find((source) => source.kind === kind),
     sourceActions: () => props.sources,
+    openLink: (event: MouseEvent, url: string) => {
+      event.preventDefault();
+      props.onOpenUrl(url);
+    },
     access,
     trusted,
     customer: (id: string | null | undefined): CrmCustomer | undefined =>
@@ -226,12 +228,9 @@ export function createCrmView(props: CrmViewProps) {
       if (id !== null) await crm.updateCustomer(current, { statusId: id });
     },
     setPrivate,
-    async setAgentLevel(agentId: string, level: "none" | "suggest" | "edit"): Promise<boolean> {
-      const hasAccess = access().includes(agentId);
-      if (level === "none") return setAccess(agentId, false);
-      if (!hasAccess && !(await setAccess(agentId, true))) return false;
-      const isTrusted = trusted()?.includes(agentId) === true;
-      return isTrusted === (level === "edit") || setTrusted(agentId, level === "edit");
+    setAgentLevel(agentId: string, level: CrmAgentLevel): Promise<boolean> {
+      if (trusted() === undefined) return setAccess(agentId, level !== "none");
+      return ok({ kind: "agent-level", agentId, level });
     },
     markPaid(paymentIds: readonly string[]) {
       if (paymentIds.length === 0) return Promise.resolve(false);

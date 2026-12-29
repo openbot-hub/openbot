@@ -123,7 +123,7 @@ export function CrmCustomerPanel(props: { crm: CrmViewModel; customer: CrmCustom
         <>
           <PrivateMark crm={crm} field={name} />
           <Show when={name === "domain"}>
-            <WebsiteLink domain={props.customer.domain} />
+            <WebsiteLink crm={props.crm} domain={props.customer.domain} />
           </Show>
         </>
       }

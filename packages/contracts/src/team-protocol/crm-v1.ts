@@ -165,7 +165,11 @@ const change = variant({
   "payment-delete": fields({ kind: oneOf("payment-delete"), paymentId: identifier }),
   "private-fields": fields({ kind: oneOf("private-fields"), fields: list(privateField, PRIVATE_FIELDS.length) }),
   "agent-access": fields({ kind: oneOf("agent-access"), agentIds: ids(500) }),
-  "agent-trust": fields({ kind: oneOf("agent-trust"), agentIds: ids(500) }),
+  "agent-level": fields({
+    kind: oneOf("agent-level"),
+    agentId: identifier,
+    level: oneOf("none", "suggest", "edit"),
+  }),
   "proposal-decide": fields({ kind: oneOf("proposal-decide"), proposalId: identifier, approve: boolean }),
 });
 

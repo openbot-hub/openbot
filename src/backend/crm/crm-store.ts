@@ -16,6 +16,7 @@ import {
   type CrmActivityPage,
   type CrmActivityPageInput,
   type CrmActor,
+  type CrmAgentLevel,
   type CrmApplyResult,
   type CrmChange,
   type CrmCustomer,
@@ -928,17 +929,29 @@ export class CrmWrite {
         for (const agentId of change.agentIds) insert.run(agentId, this.#at);
         return null;
       }
-      case "agent-trust":
-        this.#db
-          .prepare(
-            `UPDATE crm_agent_access SET trusted_at =
-               CASE WHEN agent_id IN (SELECT value FROM json_each(?)) THEN coalesce(trusted_at, ?) END`,
-          )
-          .run(JSON.stringify(change.agentIds), this.#at);
+      case "agent-level":
+        this.#changedAll = true;
+        this.#setAgentLevel(change.agentId, change.level);
         return null;
       case "proposal-decide":
         throw crmRefused("error.crm.invalidChange");
     }
+  }
+
+  #setAgentLevel(agentId: string, level: CrmAgentLevel): void {
+    if (level === "none") {
+      this.#db.prepare("DELETE FROM crm_agent_access WHERE agent_id = ?").run(agentId);
+      return;
+    }
+    this.#db
+      .prepare(
+        `INSERT INTO crm_agent_access (agent_id, granted_at, trusted_at) VALUES (?, ?, ?)
+         ON CONFLICT (agent_id) DO UPDATE SET trusted_at =
+           CASE WHEN excluded.trusted_at IS NOT NULL THEN coalesce(trusted_at, excluded.trusted_at) END`,
+      )
+      .run(agentId, this.#at, level === "edit" ? this.#at : null);
+    if (this.#count("SELECT count(*) AS count FROM crm_agent_access") > CRM_LIMITS.agents)
+      throw crmRefused("error.crm.invalidChange");
   }
 
   createCustomer(input: CrmCustomerInput): string {

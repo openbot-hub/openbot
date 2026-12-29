@@ -1,4 +1,11 @@
-import type { CrmCustomer, CrmPayment, CrmPlan, CrmSourceKind, CrmTextField } from "@openbot/contracts/ipc";
+import type {
+  CrmAgentLevel,
+  CrmCustomer,
+  CrmPayment,
+  CrmPlan,
+  CrmSourceKind,
+  CrmTextField,
+} from "@openbot/contracts/ipc";
 import {
   Badge,
   Button,
@@ -378,7 +385,7 @@ export function PrivateMark(props: { crm: CrmViewModel; field: CrmTextField }) {
   );
 }
 
-export function WebsiteLink(props: { domain: string }) {
+export function WebsiteLink(props: { crm: CrmViewModel; domain: string }) {
   const { t } = useText();
   return (
     <Show when={websiteUrl(props.domain)}>
@@ -391,6 +398,7 @@ export function WebsiteLink(props: { domain: string }) {
           variant="ghost"
           size="icon-xs"
           class="crm-open-website"
+          onClick={(event: MouseEvent) => props.crm.openLink(event, url())}
           aria-label={t("crm.field.openWebsite")}
           title={t("crm.field.openWebsite")}
         >
@@ -786,8 +794,6 @@ function PlanActions(props: { crm: CrmViewModel; customer: CrmCustomer; plan: Cr
   );
 }
 
-type AccessLevel = "none" | "suggest" | "edit";
-
 const ACCESS_TEXT_KEY = {
   none: "crm.access.noAccess",
   suggest: "crm.access.suggest",
@@ -802,7 +808,7 @@ const ACCESS_DETAIL_KEY = {
 
 const ACCESS_SEARCH_MINIMUM = 8;
 
-function AccessOption(props: { level: AccessLevel }) {
+function AccessOption(props: { level: CrmAgentLevel }) {
   const { t } = useText();
   const detail = () => ACCESS_DETAIL_KEY[props.level];
   return (
@@ -816,11 +822,11 @@ function AccessOption(props: { level: AccessLevel }) {
 function AgentAccessRow(props: { crm: CrmViewModel; agent: CrmAgent }) {
   const { t } = useText();
   const nameId = createUniqueId();
-  const level = (): AccessLevel => {
+  const level = (): CrmAgentLevel => {
     if (!props.crm.access().includes(props.agent.id)) return "none";
     return props.crm.trusted()?.includes(props.agent.id) ? "edit" : "suggest";
   };
-  const levels = (): AccessLevel[] =>
+  const levels = (): CrmAgentLevel[] =>
     props.crm.trusted() === undefined ? ["none", "suggest"] : ["none", "suggest", "edit"];
   return (
     <li class="crm-access-row">
@@ -828,7 +834,7 @@ function AgentAccessRow(props: { crm: CrmViewModel; agent: CrmAgent }) {
       <span id={nameId} class="crm-access-name" title={props.agent.name}>
         {props.agent.name}
       </span>
-      <Select<AccessLevel>
+      <Select<CrmAgentLevel>
         class="crm-access-level"
         placement="bottom-end"
         sameWidth={false}
@@ -844,7 +850,7 @@ function AgentAccessRow(props: { crm: CrmViewModel; agent: CrmAgent }) {
         )}
       >
         <SelectTrigger size="sm" class="crm-access-trigger" data-level={level()} aria-labelledby={nameId}>
-          <SelectValue<AccessLevel>>{() => t(ACCESS_TEXT_KEY[level()])}</SelectValue>
+          <SelectValue<CrmAgentLevel>>{() => t(ACCESS_TEXT_KEY[level()])}</SelectValue>
         </SelectTrigger>
         <SelectContent class="crm-access-levels" />
       </Select>
