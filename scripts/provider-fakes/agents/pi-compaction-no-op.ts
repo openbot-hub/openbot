@@ -18,6 +18,22 @@ function contextTokens(): number | null {
   return saved === "unknown" ? null : Number(saved);
 }
 
+function runLongTurn(): void {
+  const [first, last] = readFileSync(join(fakeDir, "long-turn"), "utf8").split(",");
+  const endMessage = (content: unknown[], stopReason: string, tokens = "") => {
+    writeFileSync(join(fakeDir, "context-tokens"), tokens);
+    write({
+      type: "message_end",
+      message: { role: "assistant", content, stopReason, usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 } },
+    });
+  };
+  endMessage([{ type: "toolCall", id: "step", name: "read", arguments: {} }], "toolUse", first);
+  setTimeout(() => {
+    endMessage([{ type: "text", text: "done" }], "stop", last);
+    write({ type: "agent_settled" });
+  }, 300);
+}
+
 const handlers: Record<string, (command: RpcRecord) => void> = {
   get_state: (command) => answer(command, { sessionFile, isStreaming: false, isCompacting: false }),
   switch_session: (command) => {
@@ -33,6 +49,10 @@ const handlers: Record<string, (command: RpcRecord) => void> = {
     log({ event: "prompt" });
     compactedSinceLastPrompt = false;
     answer(command, { disposition: "started" });
+    if (existsSync(join(fakeDir, "long-turn"))) {
+      runLongTurn();
+      return;
+    }
     write({
       type: "message_end",
       message: {
@@ -66,7 +86,9 @@ const handlers: Record<string, (command: RpcRecord) => void> = {
     }
     compactedSinceLastPrompt = true;
     writeFileSync(join(fakeDir, "context-tokens"), "unknown");
-    answer(command, { summary: "Summary.", firstKeptEntryId: "entry-1", tokensBefore });
+    const result = { summary: "Summary.", firstKeptEntryId: "entry-1", tokensBefore };
+    write({ type: "compaction_end", reason: "manual", result, aborted: false, willRetry: false });
+    answer(command, result);
   },
   abort: (command) => answer(command),
   clear_queue: (command) => answer(command, { steering: [], followUp: [] }),
