@@ -117,7 +117,11 @@ function streamCall(response: ServerResponse, id: unknown, tool: string, params:
   if (tool === "partial_event") response.write('event: message\ndata: {"jsonrpc":"2.0","method":"notifications/pro');
   if (tool === "server_pings") {
     let pings = 0;
-    const timer = setInterval(() => response.write(event({ id: `ping-${++pings}`, method: "ping" })), 1_000);
+    const timer = setInterval(() => {
+      const [name, data] = event({ id: `ping-${++pings}`, method: "ping" }).split(/(?=data: )/u);
+      response.write(name);
+      setTimeout(() => response.write(data), 100);
+    }, 1_000);
     response.once("close", () => clearInterval(timer));
   }
   if (tool === "slow_approval") response.end(answer);

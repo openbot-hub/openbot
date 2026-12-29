@@ -32,13 +32,16 @@ export function withIdleLimit(answer: Response, limit: IdleLimit): Response {
   const events = isEventStream ? new EventProgress(limit.ids) : null;
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
-  let left = limit.idleMs;
+  let waited = 0;
+  let progressAt = 0;
   let started = false;
   const body = new ReadableStream<Uint8Array>(
     {
       pull: async (controller) => {
         const waitsSince = Date.now();
-        const read = events?.settled ? await reader.read() : await readWithin(reader, left);
+        const read = events?.settled
+          ? await reader.read()
+          : await readWithin(reader, Math.max(0, limit.idleMs - (waited - progressAt)));
         if (read === null) {
           reader.cancel().catch(() => undefined);
           if (!events && started) {
@@ -54,8 +57,9 @@ export function withIdleLimit(answer: Response, limit: IdleLimit): Response {
           return;
         }
         started = true;
-        const progress = !events || events.settled || events.read(decoder.decode(read.value, { stream: true }));
-        left = progress ? limit.idleMs : Math.max(0, left - (Date.now() - waitsSince));
+        waited += Date.now() - waitsSince;
+        if (!events) progressAt = waited;
+        else if (!events.settled) progressAt = events.read(decoder.decode(read.value, { stream: true }), waited);
         controller.enqueue(read.value);
       },
       cancel: (reason) => reader.cancel(reason),
@@ -96,6 +100,8 @@ class EventProgress {
   #comment: boolean | null = null;
   #data: string[] = [];
   #waitsForClient = false;
+  #progressAt = 0;
+  #progressBeforeEvent = 0;
 
   constructor(ids: readonly RequestId[]) {
     this.#open = new Set(ids);
@@ -109,9 +115,7 @@ class EventProgress {
     return this.#open;
   }
 
-  read(text: string): boolean {
-    let progress = false;
-    let progressBeforeEvent = false;
+  read(text: string, now: number): number {
     let start = 0;
     while (start <= text.length) {
       const end = text.indexOf("\n", start);
@@ -120,16 +124,16 @@ class EventProgress {
         this.#comment ??= piece.startsWith(":");
         if (!this.#comment) {
           this.#line.push(piece);
-          progress = true;
+          this.#progressAt = now;
         }
       }
       if (end === -1) break;
       const ended = this.#endLine();
-      if (ended === "ping") progress = progressBeforeEvent;
-      if (ended !== null) progressBeforeEvent = progress;
+      if (ended === "ping") this.#progressAt = this.#progressBeforeEvent;
+      if (ended !== null) this.#progressBeforeEvent = this.#progressAt;
       start = end + 1;
     }
-    return progress;
+    return this.#progressAt;
   }
 
   #endLine(): "event" | "ping" | null {
