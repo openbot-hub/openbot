@@ -172,6 +172,20 @@ cases.push(
     },
   ],
   [
+    "the first start keeps the old folder when a new Shared is there and the update is not complete",
+    () => {
+      const pc = computer("first-both");
+      pc.setAside();
+      put(join(pc.shared, "Transfers", "t2", "new.png"), "new picture");
+      put(join(pc.shared, "Data", "agent-data.db"), "new tables");
+      pc.open();
+      pc.succeed();
+      pc.close();
+      pc.assertKept();
+      assert.equal(read(join(pc.shared, "Transfers", "t2", "new.png")), "new picture");
+    },
+  ],
+  [
     "a stop between the move and the link, and a deleted target, do not stop the start",
     () => {
       const pc = computer("stopped");

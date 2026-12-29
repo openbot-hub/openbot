@@ -83,11 +83,15 @@ export class SharedFolderGuard {
 
   #moveAway(): void {
     if (!this.#otherAppTakesShared()) return;
-    if (!entry(this.#shared) && isFolder(join(this.#aside, "Transfers"))) renameSync(this.#aside, this.#shared);
-    if (!isFolder(this.#shared)) return;
+    const source = isFolder(join(this.#aside, "Transfers")) ? this.#aside : this.#shared;
+    if (!isFolder(source)) return;
+    const taken = entry(this.#shared);
+    if (source === this.#aside && taken && !taken.isDirectory()) return;
     mkdirSync(dirname(this.#moved), { recursive: true, mode: 0o700 });
-    renameSync(this.#shared, this.#moved);
+    if (source === this.#aside && taken) this.#putWithFound(this.#shared);
+    renameSync(source, this.#moved);
     this.#link();
+    this.#mergeFound();
     logger.warn(`Another app in this folder deletes Shared when it updates. The shared files are in ${MOVED_SHARED}.`);
   }
 
@@ -103,10 +107,14 @@ export class SharedFolderGuard {
   }
 
   #recover(folder: string): void {
-    const stamp = new Date().toISOString().replaceAll(":", "-");
-    renameSync(folder, join(this.#root, MOVED_FOLDER, `${FOUND}${stamp}`));
+    this.#putWithFound(folder);
     if (!this.#isOwnLink(this.#shared)) this.#link();
     this.#mergeFound();
+  }
+
+  #putWithFound(folder: string): void {
+    const stamp = new Date().toISOString().replaceAll(":", "-");
+    renameSync(folder, join(this.#root, MOVED_FOLDER, `${FOUND}${stamp}`));
   }
 
   #mergeFound(): void {
