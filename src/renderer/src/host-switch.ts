@@ -12,7 +12,7 @@ interface HostSwitchPort {
 
 export interface HostSwitch {
   enabled: () => boolean | undefined;
-  set: (enabled: boolean) => Promise<void>;
+  set: (enabled: boolean, port?: HostSwitchPort) => Promise<void>;
 }
 
 export function createHostSwitch(host: () => HostSwitchPort | undefined): HostSwitch {
@@ -48,12 +48,13 @@ export function createHostSwitch(host: () => HostSwitchPort | undefined): HostSw
   });
   return {
     enabled,
-    async set(next) {
+    async set(next, port) {
       const current = host();
-      if (!current) return;
-      const request = ++latestSave;
+      const target = port ?? current;
+      if (!target) return;
+      const request = target === current ? ++latestSave : undefined;
       const earlierRead = latestRead;
-      const settings = await current.setSettings({ enabled: next });
+      const settings = await target.setSettings({ enabled: next });
       if (request !== latestSave) return;
       staleRead = Math.max(staleRead, earlierRead);
       setEnabled(settings.enabled);

@@ -49,7 +49,13 @@ export function ServerComputerAccessSetting(
   const [setting, setSetting] = createSignal<ComputerAccessSetting | null>(null);
   const [loadError, setLoadError] = createSignal<string | null>(null);
   const sharingChoice = createSwitchChoice(() => props.serverId);
+  const newest = new Map<string, ComputerAccessSetting>();
   let generation = 0;
+
+  function keep(serverId: string, next: ComputerAccessSetting | null): void {
+    if (next) newest.set(serverId, next);
+    if (untrack(() => props.serverId) === serverId) setSetting(next);
+  }
 
   createEffect(
     () => props.serverId,
@@ -61,7 +67,7 @@ export function ServerComputerAccessSetting(
         .getComputerAccess(serverId)
         .then(
           (next) => {
-            if (current === generation) setSetting(next);
+            if (current === generation) keep(serverId, next);
           },
           (error: unknown) => {
             if (current === generation)
@@ -80,7 +86,7 @@ export function ServerComputerAccessSetting(
     const serverId = props.serverId;
     props.calls.getComputerAccess(serverId).then(
       (next) => {
-        if (current === generation && next && !sameSetting(setting(), next)) setSetting(next);
+        if (current === generation && next && !sameSetting(setting(), next)) keep(serverId, next);
       },
       () => undefined,
     );
@@ -90,16 +96,14 @@ export function ServerComputerAccessSetting(
 
   function save(change: Partial<ComputerAccessSetting>): Promise<boolean> {
     const serverId = props.serverId;
-    const sameServer = () => untrack(() => props.serverId) === serverId;
     generation += 1;
     return props.run("computerAccess", async () => {
-      const current = setting();
-      if (!sameServer() || !current) return;
+      const current = newest.get(serverId);
+      if (!current) return;
       const next = { ...current, ...change };
       await props.calls.setComputerAccess(next, serverId);
-      if (sameServer()) setSetting(next);
-      const saved = await props.calls.getComputerAccess(serverId);
-      if (sameServer()) setSetting(saved);
+      keep(serverId, next);
+      keep(serverId, await props.calls.getComputerAccess(serverId));
     });
   }
 

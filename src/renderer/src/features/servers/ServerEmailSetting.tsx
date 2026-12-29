@@ -77,7 +77,10 @@ export function ServerEmailSetting(props: {
             <Switch
               checked={choice.shown(email.enabled() === true)}
               disabled={props.disabled}
-              onChange={(enabled) => choice.choose(enabled, () => props.run("email", () => email.set(enabled)))}
+              onChange={(enabled) => {
+                const host = props.host;
+                choice.choose(enabled, () => props.run("email", () => email.set(enabled, host)));
+              }}
               aria-labelledby="server-settings-email-label"
             />
           </ItemActions>

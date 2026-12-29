@@ -92,7 +92,6 @@ export function createHostSetting<Value, Input>(options: {
     });
     queue = queue.then(async () => {
       try {
-        if (request !== generation) return;
         const saved = await options.save(input, serverId);
         if (request !== generation) return;
         confirmed = saved;

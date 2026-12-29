@@ -41,6 +41,7 @@ export function ServerSharedInstructionsSetting(
   const [draft, setDraft] = createSignal<HostSharedInstructions | null>(null);
   const [loadError, setLoadError] = createSignal<string | null>(null);
   const choice = createSwitchChoice(() => props.serverId);
+  const newest = new Map<string, HostSharedInstructions>();
   let generation = 0;
 
   const unsaved = () => {
@@ -58,6 +59,7 @@ export function ServerSharedInstructionsSetting(
         (next) => {
           if (current !== generation) return;
           const typed = unsaved();
+          newest.set(serverId, next);
           setSaved(next);
           setDraft((previous) => (typed && previous ? { ...previous, enabled: next.enabled } : next));
         },
@@ -85,12 +87,12 @@ export function ServerSharedInstructionsSetting(
 
   function store(build: (current: HostSharedInstructions) => HostSharedInstructions): Promise<boolean> {
     const serverId = props.serverId;
-    const sameServer = () => untrack(() => props.serverId) === serverId;
     return props.run("sharedInstructions", async () => {
-      const current = saved();
-      if (!sameServer() || !current) return;
+      const current = newest.get(serverId);
+      if (!current) return;
       const stored = await calls().setSharedInstructions(build(current), serverId);
-      if (!sameServer()) return;
+      newest.set(serverId, stored);
+      if (untrack(() => props.serverId) !== serverId) return;
       generation += 1;
       setSaved(stored);
       setDraft((previous) => (previous ? { ...previous, enabled: stored.enabled } : stored));

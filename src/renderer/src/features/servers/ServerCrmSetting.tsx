@@ -24,7 +24,10 @@ export function ServerCrmSetting(props: {
           <Switch
             checked={choice.shown(crm.enabled() === true)}
             disabled={props.disabled}
-            onChange={(enabled) => choice.choose(enabled, () => props.run("crm", () => crm.set(enabled)))}
+            onChange={(enabled) => {
+              const host = props.host;
+              choice.choose(enabled, () => props.run("crm", () => crm.set(enabled, host)));
+            }}
             aria-labelledby="server-settings-crm-label"
           />
         </ItemActions>
