@@ -72,6 +72,9 @@ export const messages = {
   "dashboard.cardTabs.moveDown": "نقل لأسفل",
   "dashboard.cardTabs.emptyTitle": "لا توجد بطاقات في علامة التبويب هذه",
   "dashboard.cardTabs.emptyText": "انقل بطاقة إلى علامة التبويب هذه، أو اطلب من وكيل إضافة واحدة.",
+  "dashboard.search.label": "البحث في لوحة المعلومات",
+  "dashboard.search.placeholder": "ابحث في البطاقات وعلامات التبويب والصفحات",
+  "dashboard.search.tabs": "علامات التبويب",
   "dashboard.doc.sources": {
     zero: "{count} مصدر",
     one: "مصدر واحد",

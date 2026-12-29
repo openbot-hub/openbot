@@ -1117,6 +1117,18 @@
   pointer-events: auto;
 }
 
+.search-field.sidebar-search-trigger.dashboard-search-field {
+  padding-inline-end: 12px;
+}
+
+.page-header.dashboard-header > .dashboard-search-button[data-beside-list] {
+  display: none;
+}
+
+.dashboard-slot[data-found] > .dashboard-card {
+  border-color: var(--openbot-border-focus);
+}
+
 .dashboard-side .library-side-scroll {
   position: relative;
   padding-block-start: var(--openbot-space-2);
@@ -1192,6 +1204,10 @@
   .dashboard-side.library-side,
   .dashboard-header:has(> .dashboard-narrow-switcher) .page-header-identity {
     display: none;
+  }
+
+  .page-header.dashboard-header > .dashboard-search-button[data-beside-list] {
+    display: inline-flex;
   }
 
   .page-header.dashboard-header > .dashboard-narrow-switcher:not(.page-header-identity) {

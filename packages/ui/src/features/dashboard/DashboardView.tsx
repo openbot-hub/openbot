@@ -93,8 +93,10 @@ import {
   type DashboardSharedFileOpener,
   isRtl,
 } from "./DashboardPageDocument";
+import { DashboardSearch, DashboardSearchButton } from "./DashboardSearch";
 import { type DashboardPageTabs, DashboardTabs } from "./DashboardTabs";
 import { playViewEnter } from "./dashboard-motion";
+import { type DashboardSearchResult, dashboardSearchResults } from "./dashboard-search";
 import { createClock, relativeTime } from "./dashboard-time";
 
 export type { DashboardCardTabsControl, DashboardModelPicker, DashboardPageTabs };
@@ -138,6 +140,7 @@ export type DashboardViewProps = Readonly<{
   modelPicker?: ((agentId: string) => DashboardModelPicker | undefined) | undefined;
   tabs?: DashboardPageTabs | undefined;
   cardTabs?: DashboardCardTabsControl | undefined;
+  registerSearch?: ((open: () => void) => void) | undefined;
 }>;
 
 type GridSize = { cols: number; rows: number };
@@ -164,6 +167,7 @@ const CHANGE_LABELS = {
 const RING_RADIUS = 15;
 const MIN_VALUE_CHARS = 3;
 
+const FOUND_DURATION = 1_600;
 const GRID_ROW = 136;
 const GRID_GAP = 8;
 const CARD_CHROME = 60;
@@ -1325,7 +1329,28 @@ export function DashboardView(props: DashboardViewProps) {
       props.cards.every((card) => card.tabId !== tabId || props.canChange?.(card.agentId) !== false),
     onSelect: (view) => props.onSelectPage?.(view),
     onNewTab: () => newTab(),
+    onSearch: () => openSearch(),
   });
+  const [searching, setSearching] = createSignal(false);
+  const [found, setFound] = createSignal<{ cardId: string } | null>(null);
+  const openSearch = () => {
+    if (props.loaded && props.cards.length > 0) setSearching(true);
+  };
+  untrack(() => props.registerSearch)?.(openSearch);
+  const searchResults = createMemo(() =>
+    searching()
+      ? dashboardSearchResults({
+          cards: props.cards,
+          tabs: props.cardTabs?.tabs ?? [],
+          pages: orderedPages(),
+          overview: t("dashboard.cardTabs.overview"),
+        })
+      : [],
+  );
+  const openResult = (result: DashboardSearchResult) => {
+    props.onSelectPage?.(result.view);
+    setFound(result.kind === "card" ? { cardId: result.card.id } : null);
+  };
   const moveToTab = (): MoveCardToTab | undefined => {
     const control = props.cardTabs;
     return control && { tabs: control.tabs, onPlace: control.onPlace, onNewTab: newTab };
@@ -1355,6 +1380,17 @@ export function DashboardView(props: DashboardViewProps) {
     if (!panel || !previous || previous.id === view) return;
     playViewEnter(panel, next.index < previous.index ? "up" : "down");
   });
+  createEffect(found, (target) => {
+    if (!target) return;
+    const slot = panel?.querySelector(`[data-dashboard-card="${CSS.escape(target.cardId)}"]`);
+    slot?.setAttribute("data-found", "");
+    slot?.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
+    const timer = window.setTimeout(() => slot?.removeAttribute("data-found"), FOUND_DURATION);
+    return () => {
+      window.clearTimeout(timer);
+      slot?.removeAttribute("data-found");
+    };
+  });
   return (
     <section class="dashboard-page" aria-label={t("dashboard.page.title")}>
       <PageHeader title={t("dashboard.page.title")} frame="window" class="dashboard-header">
@@ -1373,6 +1409,9 @@ export function DashboardView(props: DashboardViewProps) {
           />
         </Show>
         <div class="dashboard-header-actions" ref={setActionsMount} />
+        <Show when={props.loaded && props.cards.length > 0}>
+          <DashboardSearchButton beside={sideControl() !== undefined} onSearch={openSearch} />
+        </Show>
         <OpenWindowButton onOpen={props.onOpenWindow} />
       </PageHeader>
       <div class="dashboard-tab-panel" ref={panel}>
@@ -1411,6 +1450,9 @@ export function DashboardView(props: DashboardViewProps) {
           </Show>
         </div>
       </div>
+      <Show when={searching()}>
+        <DashboardSearch results={searchResults()} onOpenChange={setSearching} onSelect={openResult} />
+      </Show>
     </section>
   );
 }

@@ -19,6 +19,7 @@ import { currentText } from "@openbot/ui/text";
 import { createEffect, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { appPort } from "../../app-port";
+import { createShortcut } from "../../keyboard-shortcut-preference";
 import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
 import { useAgents } from "../agents/agents-context";
@@ -118,6 +119,8 @@ export function DashboardScreen(props: {
     },
   };
   const cardTabs = () => (store.hasTabs() ? tabControl : undefined);
+  let openSearch: (() => void) | undefined;
+  createShortcut("searchChat", () => openSearch?.());
   const tabs = createDashboardTabs({
     serverId: () => props.serverId,
     activeView: () => activePage() ?? DASHBOARD_CARDS_VIEW,
@@ -209,6 +212,9 @@ export function DashboardScreen(props: {
           modelPicker={(agentId) => (access(agentId) === "manage" ? props.modelPicker?.(agentId) : undefined)}
           tabs={tabs}
           cardTabs={cardTabs()}
+          registerSearch={(open) => {
+            openSearch = open;
+          }}
         />
       </div>
       <Show when={viewedFile()} keyed>

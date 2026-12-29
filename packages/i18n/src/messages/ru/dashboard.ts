@@ -71,6 +71,9 @@ export const messages = {
   "dashboard.cardTabs.moveDown": "Ниже",
   "dashboard.cardTabs.emptyTitle": "На этой вкладке нет карточек",
   "dashboard.cardTabs.emptyText": "Переместите карточку на эту вкладку или попросите агента добавить её.",
+  "dashboard.search.label": "Поиск по панели",
+  "dashboard.search.placeholder": "Поиск карточек, вкладок и страниц",
+  "dashboard.search.tabs": "Вкладки",
   "dashboard.doc.sources": {
     one: "{count} источник",
     few: "{count} источника",

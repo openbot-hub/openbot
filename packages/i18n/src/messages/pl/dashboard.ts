@@ -66,6 +66,9 @@ export const messages = {
   "dashboard.cardTabs.moveDown": "W dół",
   "dashboard.cardTabs.emptyTitle": "Brak kart w tej zakładce",
   "dashboard.cardTabs.emptyText": "Przenieś kartę do tej zakładki lub poproś agenta o jej dodanie.",
+  "dashboard.search.label": "Szukaj na pulpicie",
+  "dashboard.search.placeholder": "Szukaj kart, zakładek i stron",
+  "dashboard.search.tabs": "Zakładki",
   "dashboard.doc.sources": {
     one: "{count} źródło",
     few: "{count} źródła",

@@ -27,6 +27,7 @@ import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import { DashboardPageGlyph } from "./DashboardPageIcon";
+import { DashboardSearchBar } from "./DashboardSearch";
 import { playIconMotion } from "./dashboard-motion";
 
 const OVERVIEW_VALUE = "";
@@ -52,6 +53,7 @@ export interface DashboardSideProps {
   canChangeTab: (tabId: string) => boolean;
   onSelect: (view: string) => void;
   onNewTab: () => void;
+  onSearch: () => void;
 }
 
 export function dashboardTabUnder(element: Element | null): string | undefined {
@@ -318,22 +320,10 @@ export function DashboardSideList(props: DashboardSideProps) {
   const overviewCount = () => props.cards.filter((card) => card.tabId === undefined).length;
   return (
     <nav class="library-side dashboard-side" aria-label={t("dashboard.page.title")}>
+      <DashboardSearchBar onSearch={props.onSearch} onNewTab={props.onNewTab} />
       <div class="library-side-scroll">
         <SelectedPill side={props} />
         <section class="library-section" aria-label={t("dashboard.tabs.cards")}>
-          <header class="library-section-head">
-            <h2 class="dashboard-side-title">{t("dashboard.tabs.cards")}</h2>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              class="library-section-action"
-              aria-label={t("dashboard.cardTabs.new")}
-              title={t("dashboard.cardTabs.new")}
-              onClick={() => props.onNewTab()}
-            >
-              <Plus aria-hidden="true" />
-            </Button>
-          </header>
           <ul class="library-side-list">
             <Show when={showsOverview(props)}>
               <li>
@@ -526,7 +516,7 @@ export function MoveToTabMenu(props: {
             </DropdownMenu.RadioGroup>
             <DropdownMenu.Separator />
           </Show>
-          <DropdownMenu.Item onSelect={() => props.onNewTab()}>
+          <DropdownMenu.Item onSelectAfterClose={() => props.onNewTab()}>
             <Plus class="size-4" aria-hidden="true" />
             <span>{t("dashboard.cardTabs.new")}</span>
           </DropdownMenu.Item>

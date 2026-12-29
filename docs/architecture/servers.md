@@ -250,6 +250,10 @@ the list is a menu in the header. The phone shows the tabs in its tab row and ca
 and rename tabs on a computer. On a switch, the highlight slides to the new row and the cards
 enter from the side of that row (`dashboard-motion.ts`). Reduced motion turns this off.
 
+The search field above that list opens a dialog with the same parts as the global search
+(`SearchDialogParts.tsx`). It looks only in the cards and pages that the client already has, so it needs
+no route (`dashboard-search.ts`). The header has a search button when the list is not visible.
+
 ### Dashboard pages
 
 The optional `dashboard-pages-v1` capability (`team-protocol/dashboard-pages-v1.ts`, protocol 10 only)
