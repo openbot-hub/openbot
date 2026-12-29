@@ -1568,10 +1568,10 @@ export function unknownLoginNote(loginId: string, fieldSite: string): string {
 }
 
 export function wrongFieldNext(password: boolean): string {
-  const typed = password
-    ? "call submit_secret without loginId so that the user types the password in a card"
-    : "call submit_secret without loginId, with digits from the page, so that the user types the code in a card";
-  return `Take a fresh snapshot, correct the target and call submit_secret again with the loginId. Only when the target is the right field, ${typed}, and tell the user why OpenBot did not use the saved login.`;
+  const [value, card] = password
+    ? ["password", "without loginId, so that the user types the password in a card"]
+    : ["code", "without loginId and with digits from the page, so that the user types the code in a card"];
+  return `Do not send the same target with the loginId again. Take a fresh snapshot. When the page has another field for the ${value}, call submit_secret with that field and the loginId. When this is the only field for the ${value}, OpenBot cannot fill it: call submit_secret now for this field ${card}, and tell the user why OpenBot did not use the saved login.`;
 }
 
 export function savedLoginWaitNote(loginId: string, skip: SavedLoginSkip): string {

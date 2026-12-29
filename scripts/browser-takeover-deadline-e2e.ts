@@ -2329,14 +2329,14 @@ try {
         method: "password",
         reason: /the field target is not a password input\./u,
         typed: SECRET,
-        retry: /call submit_secret without loginId so that the user types the password in a card/u,
+        retry: /call submit_secret now for this field without loginId, so that the user types the password in a card/u,
       },
       {
         method: "authenticator",
         reason: /the field targets are not code fields\./u,
         typed: "123456",
         retry:
-          /call submit_secret without loginId, with digits from the page, so that the user types the code in a card/u,
+          /for this field without loginId and with digits from the page, so that the user types the code in a card/u,
       },
     ] as const) {
       const filled: string[] = [];
