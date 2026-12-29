@@ -1203,6 +1203,7 @@ try {
     assert.equal(cards().length, 1, "the hour of the chat closed the card of the routine");
     assert.equal(closed(), 0, "the notification of the waiting card was withdrawn");
     assert.equal(routineCards.hasAttentionFor(AGENT), false, "the waiting card holds the other chats of the agent");
+    assert.deepEqual(routineCards.waitsFor(AGENT), [], "teammates hear that the agent waits in the browser");
     assert.equal(routineCards.hasAttentionFor(AGENT, "other-task"), false, "the card holds a different thread");
     assert.equal(routineCards.hasAttentionFor(AGENT, "routine-task"), true, "the routine goes on past its own card");
     assert.match(routineCards.browserTakeoverBlock(AGENT, "other-chat", TAB) ?? "", /open the page in a new tab/);
@@ -1464,12 +1465,23 @@ try {
       withQuestion: island({ pendingPrompts: [prompt], pendingBrowserTakeovers: [routineCard] }),
       withChatCard: island({ activeTurns, pendingBrowserTakeovers: [routineCard, chatCard] }),
       runningOverQuestion: island({ activeTurns, pendingPrompts: [prompt], pendingBrowserTakeovers: [chatCard] }),
+      sideCardOverOldQuestion: island({
+        activeTurns,
+        pendingPrompts: [{ ...prompt, detached: true }],
+        pendingBrowserTakeovers: [{ ...chatCard, requestId: "side-card", threadId: "side", turnId: "side-turn" }],
+      }),
+      oldQuestionOfIdleAgent: island({
+        pendingPrompts: [{ ...prompt, detached: true }],
+        pendingBrowserTakeovers: [routineCard],
+      }),
     };
     assert.deepEqual(shown, {
       alone: "takeover:routine-card",
       withQuestion: "question:chat-question",
       withChatCard: "takeover:chat-card",
       runningOverQuestion: "takeover:chat-card",
+      sideCardOverOldQuestion: "takeover:side-card",
+      oldQuestionOfIdleAgent: "question:chat-question",
     });
 
     const desktop = (takeovers: (typeof routineCard)[], questions: (typeof prompt)[] = []) => {

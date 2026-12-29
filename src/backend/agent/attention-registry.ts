@@ -1482,7 +1482,10 @@ export class AttentionRegistry {
     if ([...this.#approvals.values()].some((pending) => pending.approval.agentId === agentId)) kinds.push("approval");
     if ([...this.#prompts.values()].some((pending) => pending.agentId === agentId && pending.detached === undefined))
       kinds.push("answer");
-    if ([...this.#takeovers.values()].some((pending) => pending.request.agentId === agentId)) kinds.push("browser");
+    if (
+      [...this.#takeovers.values()].some((pending) => pending.request.agentId === agentId && !waitsForNextRun(pending))
+    )
+      kinds.push("browser");
     return kinds;
   }
 
