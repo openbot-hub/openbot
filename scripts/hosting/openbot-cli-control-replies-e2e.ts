@@ -408,6 +408,7 @@ const cases: Case[] = [
       "Account: signed out. Check the keyring.",
       "/srv/openbot-hosted/keyrings/login.keyring",
       "~openbot/.config/openbot-hosted/keyring-password",
+      "sudo chown openbot: /srv/openbot-hosted/keyrings/login.keyring ~openbot/.config/openbot-hosted/keyring-password",
       "sudo mv /srv/openbot-keyring /srv/openbot-keyring.old",
     ],
     absent: ["Sign in with: openbot login"],

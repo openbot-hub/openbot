@@ -254,13 +254,19 @@ check_answer() {
 }
 
 show_keyring_restore_steps() {
+  local user keyring password
+  user=$(service_user)
+  keyring=/srv/openbot-hosted/keyrings/login.keyring
+  password="~$user/.config/openbot-hosted/keyring-password"
   cat <<EOF
 To put the original keyring back:
   1. Run: sudo openbot stop
   2. Put back both files of the original keyring:
-       /srv/openbot-hosted/keyrings/login.keyring
-       ~$(service_user)/.config/openbot-hosted/keyring-password
+       $keyring
+       $password
      If OpenBot replaced them at a start, they are in /srv/openbot-keyring/replaced.
+     Then give them to the user of the service:
+       sudo chown $user: $keyring $password
   3. Move the copy that OpenBot keeps away, or the next start can put it back:
        sudo mv /srv/openbot-keyring /srv/openbot-keyring.old
   4. Run: sudo openbot start
