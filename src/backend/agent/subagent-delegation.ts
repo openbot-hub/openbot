@@ -13,7 +13,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, redactSecrets, toLogValue } from "@openbot/logging";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Duration, Effect, Fiber, Result, Schema } from "effect";
 import type { AgentClient, AgentProvider } from "../agent-client";
 import { codexTurnedOffServers } from "../mcp-provider-shapes";
@@ -58,6 +58,10 @@ const logger = createOpenBotLogger("subagent-delegation");
 export { DELEGATE_TASK_TOOL, type DelegateTaskInput, delegateTaskToolSchema };
 
 const MAX_DELEGATED_SUBAGENTS = 6;
+const MAX_WARM_CLIENTS = 4;
+const WARM_CLIENT_IDLE_MS = 60_000;
+const WARM_RELEASE_TIMEOUT_MS = 3_000;
+const STEP_EMIT_COALESCE_MS = 80;
 const MAX_STOPPED_TURNS = 200;
 const DELEGATED_TASK_TIMEOUT_MS = 10 * 60_000;
 const DELEGATED_ANSWER_LIMIT = 48_000;
@@ -92,7 +96,7 @@ export type DelegatedSubagentParent = Pick<
   | "excludedFolders"
 >;
 
-export interface DelegatedSubagentDeps {
+interface DelegatedSubagentDeps {
   readonly listModels: () => AgentModelOption[];
   readonly agentModels: (choice: Pick<AgentModelChoice, "provider" | "providerAccountId">) => AgentModelOption[];
   readonly hiddenModels: HiddenModels;
@@ -118,9 +122,39 @@ interface ActiveChild {
   readonly threadId: string;
   readonly turnId: string;
   client: AgentClient | null;
+  childThreadId: string | null;
+  childTurnId: string | null;
+  turnStarted: boolean;
   cancel: (() => void) | null;
   stopPromise: Promise<void> | null;
   cancelled: boolean;
+}
+
+interface WarmClientCache {
+  mcpServers?: DynamicRecord | null;
+  toollessConfig?: DynamicRecord;
+}
+
+interface WarmClientEntry {
+  readonly key: string;
+  readonly provider: AgentProvider;
+  readonly agentId: string;
+  readonly client: AgentClient;
+  readonly cache: WarmClientCache;
+  readonly onExit: () => void;
+  readonly timer: ReturnType<typeof setTimeout>;
+}
+
+function warmClientKey(
+  provider: AgentProvider,
+  accountId: string | undefined,
+  useTools: boolean,
+  confinement: ProcessConfinement | undefined,
+): string {
+  const confined = confinement ? "1" : "0";
+  const roots = confinement ? [...confinement.writableRoots].sort().join("\0") : "";
+  const excluded = confinement?.excludedFolders ? [...confinement.excludedFolders].sort().join("\0") : "";
+  return `${provider}\u0001${accountId ?? ""}\u0001${useTools ? "1" : "0"}\u0001${confined}\u0001${roots}\u0001${excluded}`;
 }
 
 const READ_ONLY_ROLES: ReadonlySet<DelegateTaskRole> = new Set(["research", "review"]);
@@ -324,7 +358,11 @@ function allowSubagentApproval(
 export class DelegatedSubagentRunner {
   readonly #deps: DelegatedSubagentDeps;
   readonly #active = new Set<ActiveChild>();
+  readonly #warmPool: WarmClientEntry[] = [];
+  readonly #stoppingClients = new Set<Promise<void>>();
+  readonly #providerEpochs = new Map<AgentProvider, number>();
   readonly #stoppedTurns = new Set<string>();
+  #globalEpoch = 0;
   #disposing = false;
 
   constructor(deps: DelegatedSubagentDeps) {
@@ -335,8 +373,106 @@ export class DelegatedSubagentRunner {
     return this.#active.size;
   }
 
+  warmCount(): number {
+    return this.#warmPool.length;
+  }
+
+  #stopInBackground(client: AgentClient): Promise<void> {
+    const promise = Effect.runPromise(stopToolless(client).pipe(Effect.ignore));
+    this.#stoppingClients.add(promise);
+    void promise.finally(() => {
+      this.#stoppingClients.delete(promise);
+    });
+    return promise;
+  }
+
+  #detachWarmEntry(entry: WarmClientEntry): void {
+    clearTimeout(entry.timer);
+    entry.client.off("exit", entry.onExit);
+  }
+
+  #checkoutWarmClient(key: string): { client: AgentClient; cache: WarmClientCache } | null {
+    for (let i = this.#warmPool.length - 1; i >= 0; i -= 1) {
+      const entry = this.#warmPool[i];
+      if (!entry || entry.key !== key) continue;
+      this.#warmPool.splice(i, 1);
+      this.#detachWarmEntry(entry);
+      if (entry.client.running) {
+        return { client: entry.client, cache: entry.cache };
+      }
+      this.#stopInBackground(entry.client);
+    }
+    return null;
+  }
+
+  #epochFor(provider: AgentProvider): number {
+    return this.#globalEpoch + (this.#providerEpochs.get(provider) ?? 0);
+  }
+
+  evictProvider(provider: AgentProvider): void {
+    this.#providerEpochs.set(provider, (this.#providerEpochs.get(provider) ?? 0) + 1);
+    for (let i = this.#warmPool.length - 1; i >= 0; i -= 1) {
+      const entry = this.#warmPool[i];
+      if (!entry || entry.provider !== provider) continue;
+      this.#warmPool.splice(i, 1);
+      this.#detachWarmEntry(entry);
+      this.#stopInBackground(entry.client);
+    }
+  }
+
+  evictAllWarm(): void {
+    this.#globalEpoch += 1;
+    const entries = this.#warmPool.splice(0, this.#warmPool.length);
+    for (const entry of entries) {
+      this.#detachWarmEntry(entry);
+      this.#stopInBackground(entry.client);
+    }
+  }
+
+  #evictWarmAgent(agentId: string): void {
+    for (let i = this.#warmPool.length - 1; i >= 0; i -= 1) {
+      const entry = this.#warmPool[i];
+      if (!entry || entry.agentId !== agentId) continue;
+      this.#warmPool.splice(i, 1);
+      this.#detachWarmEntry(entry);
+      this.#stopInBackground(entry.client);
+    }
+  }
+
+  #returnWarmClient(
+    key: string,
+    provider: AgentProvider,
+    agentId: string,
+    client: AgentClient,
+    cache: WarmClientCache,
+  ): boolean {
+    if (this.#disposing || !client.running) return false;
+    while (this.#warmPool.length >= MAX_WARM_CLIENTS) {
+      const oldest = this.#warmPool.shift();
+      if (!oldest) break;
+      this.#detachWarmEntry(oldest);
+      this.#stopInBackground(oldest.client);
+    }
+    const onExit = () => {
+      const index = this.#warmPool.indexOf(entry);
+      if (index >= 0) this.#warmPool.splice(index, 1);
+      clearTimeout(entry.timer);
+    };
+    const timer = setTimeout(() => {
+      const index = this.#warmPool.indexOf(entry);
+      if (index >= 0) this.#warmPool.splice(index, 1);
+      client.off("exit", onExit);
+      this.#stopInBackground(client);
+    }, WARM_CLIENT_IDLE_MS);
+    timer.unref?.();
+    const entry: WarmClientEntry = { key, provider, agentId, client, cache, onExit, timer };
+    client.once("exit", onExit);
+    this.#warmPool.push(entry);
+    return true;
+  }
+
   #redact(text: string): string {
-    return this.#deps.redact(redactSecrets(text));
+    return this.#deps.redact(text);
   }
 
   #errorReason(error: unknown): string {
@@ -358,8 +494,7 @@ export class DelegatedSubagentRunner {
       child.cancel?.();
     }
     if (!child.stopPromise && child.client) {
-      const client = child.client;
-      child.stopPromise = Effect.runPromise(stopToolless(client).pipe(Effect.ignore));
+      child.stopPromise = this.#stopInBackground(child.client);
     }
     const pending = child.stopPromise;
     return pending ? Effect.promise(() => pending) : Effect.void;
@@ -374,6 +509,7 @@ export class DelegatedSubagentRunner {
   }
 
   stopAgent(agentId: string): void {
+    this.#evictWarmAgent(agentId);
     for (const child of this.#active) {
       if (child.agentId !== agentId) continue;
       void Effect.runPromise(this.#cancelChild(child));
@@ -391,10 +527,23 @@ export class DelegatedSubagentRunner {
     return Effect.gen({ self: this }, function* () {
       this.#disposing = true;
       const children = [...this.#active];
-      yield* Effect.forEach(children, (child) => this.#cancelChild(child), {
-        concurrency: "unbounded",
-        discard: true,
-      });
+      const warmEntries = this.#warmPool.splice(0, this.#warmPool.length);
+      for (const entry of warmEntries) this.#detachWarmEntry(entry);
+      const pendingStops = [...this.#stoppingClients];
+      yield* Effect.all(
+        [
+          Effect.forEach(children, (child) => this.#cancelChild(child), {
+            concurrency: "unbounded",
+            discard: true,
+          }),
+          Effect.forEach(warmEntries, (entry) => stopToolless(entry.client).pipe(Effect.ignore), {
+            concurrency: "unbounded",
+            discard: true,
+          }),
+          Effect.promise(() => Promise.allSettled(pendingStops)),
+        ],
+        { concurrency: "unbounded", discard: true },
+      );
     });
   }
 
@@ -424,6 +573,9 @@ export class DelegatedSubagentRunner {
       threadId: context.threadId,
       turnId: context.turnId,
       client: null,
+      childThreadId: null,
+      childTurnId: null,
+      turnStarted: false,
       cancel: null,
       stopPromise: null,
       cancelled: false,
@@ -432,9 +584,39 @@ export class DelegatedSubagentRunner {
 
     let row: ConversationSubagent | null = null;
     let settled = false;
-    const emit = () => {
+    let clientOwnedByAcquire = false;
+    let emitTimer: ReturnType<typeof setTimeout> | null = null;
+    let lastStepEmitAt = 0;
+    const clearEmitTimer = () => {
+      if (emitTimer === null) return;
+      clearTimeout(emitTimer);
+      emitTimer = null;
+    };
+    const emitNow = () => {
+      clearEmitTimer();
       if (!row) return;
       this.#deps.upsertSubagent(context.agent.id, context.threadId, context.turnId, cloneSubagent(row));
+    };
+    const emitStep = () => {
+      if (!row) return;
+      const now = Date.now();
+      if (lastStepEmitAt === 0 || now - lastStepEmitAt >= STEP_EMIT_COALESCE_MS) {
+        lastStepEmitAt = now;
+        emitNow();
+        return;
+      }
+      if (emitTimer !== null) return;
+      emitTimer = setTimeout(
+        () => {
+          emitTimer = null;
+          lastStepEmitAt = Date.now();
+          if (row && !settled) {
+            this.#deps.upsertSubagent(context.agent.id, context.threadId, context.turnId, cloneSubagent(row));
+          }
+        },
+        STEP_EMIT_COALESCE_MS - (now - lastStepEmitAt),
+      );
+      emitTimer.unref?.();
     };
 
     return yield* Effect.gen({ self: this }, function* () {
@@ -447,7 +629,10 @@ export class DelegatedSubagentRunner {
       }
       const resolved = yield* Effect.try({
         try: () => resolveDelegatedModel(context.agent, input, this.#deps),
-        catch: (error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) }),
+        catch: (error) => {
+          if (input.provider) this.evictProvider(input.provider);
+          return new DelegatedSubagentFailed({ reason: this.#errorReason(error) });
+        },
       });
 
       const role = input.role ?? null;
@@ -480,11 +665,20 @@ export class DelegatedSubagentRunner {
         });
       }
 
-      yield* this.#deps
-        .ensureProvider(resolved.provider)
-        .pipe(Effect.mapError((error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) })));
-      if (active.cancelled || this.#disposing || this.#stoppedTurns.has(context.turnId)) {
-        return yield* new DelegatedSubagentFailed({ reason: "Subagent cancelled.", stopped: true });
+      const sharedRoot = this.#deps.sharedRoot();
+      const confinement = buildSubagentConfinement(resolved.provider, context.agent, sharedRoot, useTools, readOnly);
+      const poolKey = warmClientKey(resolved.provider, resolved.accountId, useTools, confinement);
+      const epoch = this.#epochFor(resolved.provider);
+      const warm = this.#checkoutWarmClient(poolKey);
+      if (warm) {
+        active.client = warm.client;
+      } else {
+        yield* this.#deps
+          .ensureProvider(resolved.provider)
+          .pipe(Effect.mapError((error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) })));
+        if (active.cancelled || this.#disposing || this.#stoppedTurns.has(context.turnId)) {
+          return yield* new DelegatedSubagentFailed({ reason: "Subagent cancelled.", stopped: true });
+        }
       }
 
       const taskId = `delegate:${randomUUID()}`;
@@ -502,35 +696,41 @@ export class DelegatedSubagentRunner {
         steps: [],
         error: null,
       };
-      emit();
+      emitNow();
 
-      const sharedRoot = this.#deps.sharedRoot();
-      const confinement = buildSubagentConfinement(resolved.provider, context.agent, sharedRoot, useTools, readOnly);
-      const client = yield* Effect.try({
-        try: () => this.#deps.createSubagentClient(resolved.provider, resolved.accountId, useTools, confinement),
-        catch: (error) => {
-          const message = this.#errorReason(error);
-          if (row) endSubagent(row, "failed", new Date().toISOString(), message);
-          settled = true;
-          emit();
-          return new DelegatedSubagentFailed({ reason: message });
-        },
-      });
-      active.client = client;
-
+      const cache: WarmClientCache = warm?.cache ?? {};
+      const reused = warm !== null;
+      let executionSucceeded = false;
       const outcome = yield* Effect.acquireUseRelease(
-        Effect.gen(function* () {
+        Effect.gen({ self: this }, function* () {
+          const client =
+            warm?.client ??
+            (yield* Effect.try({
+              try: () => this.#deps.createSubagentClient(resolved.provider, resolved.accountId, useTools, confinement),
+              catch: (error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) }),
+            }));
+          active.client = client;
+          if (active.cancelled || this.#disposing || this.#stoppedTurns.has(context.turnId)) {
+            active.stopPromise ??= this.#stopInBackground(client);
+            return yield* new DelegatedSubagentFailed({ reason: "Subagent cancelled.", stopped: true });
+          }
           const tempDir = useTools
             ? null
             : yield* Effect.tryPromise({
                 try: () => mkdtemp(join(tmpdir(), "openbot-subagent-")),
-                catch: (error) => new DelegatedSubagentFailed({ reason: String(error) }),
+                catch: (error) => {
+                  active.stopPromise ??= this.#stopInBackground(client);
+                  return new DelegatedSubagentFailed({ reason: String(error) });
+                },
               });
-          return { cwd: tempDir ?? context.agent.workspacePath, tempDir };
+          clientOwnedByAcquire = true;
+          return { client, cwd: tempDir ?? context.agent.workspacePath, tempDir };
         }),
-        ({ cwd }) =>
+        ({ client, cwd }) =>
           this.#executeChild(
             client,
+            reused,
+            cache,
             cwd,
             sharedRoot,
             resolved.model,
@@ -541,7 +741,7 @@ export class DelegatedSubagentRunner {
             context.agent,
             active,
             (step) => {
-              if (row && pushSubagentStep(row, step)) emit();
+              if (row && pushSubagentStep(row, step)) emitStep();
             },
           ).pipe(
             Effect.timeoutOrElse({
@@ -549,15 +749,51 @@ export class DelegatedSubagentRunner {
               orElse: () =>
                 Effect.fail(new DelegatedSubagentFailed({ reason: sourceText("error.agent.subagentTimedOut") })),
             }),
+            Effect.tap(() =>
+              Effect.sync(() => {
+                executionSucceeded = true;
+              }),
+            ),
           ),
-        ({ tempDir }) =>
-          Effect.gen(function* () {
+        ({ client, tempDir }) =>
+          Effect.gen({ self: this }, function* () {
             active.cancel = null;
-            if (!active.stopPromise) {
-              active.stopPromise = Effect.runPromise(stopToolless(client).pipe(Effect.ignore));
+            let pooled = false;
+            const canRelease = Boolean(client.releaseThread || client.deleteThread);
+            if (
+              executionSucceeded &&
+              canRelease &&
+              !active.cancelled &&
+              !this.#disposing &&
+              this.#epochFor(resolved.provider) === epoch &&
+              client.running &&
+              active.childThreadId !== null
+            ) {
+              const threadId = active.childThreadId;
+              const cleaned = yield* Effect.gen(function* () {
+                if (client.deleteThread) yield* client.deleteThread(threadId);
+                if (client.releaseThread) yield* client.releaseThread(threadId, false);
+              }).pipe(
+                Effect.as(true),
+                Effect.timeoutOrElse({
+                  duration: Duration.millis(WARM_RELEASE_TIMEOUT_MS),
+                  orElse: () => Effect.succeed(false),
+                }),
+                Effect.catch(() => Effect.succeed(false)),
+              );
+              if (cleaned && !active.cancelled && !this.#disposing && this.#epochFor(resolved.provider) === epoch) {
+                pooled = this.#returnWarmClient(poolKey, resolved.provider, context.agent.id, client, cache);
+              }
             }
-            const pending = active.stopPromise;
-            yield* Effect.promise(() => pending);
+            if (!pooled) {
+              if (executionSucceeded && !active.cancelled && !this.#disposing) {
+                active.stopPromise ??= this.#stopInBackground(client);
+              } else {
+                active.stopPromise ??= this.#stopInBackground(client);
+                const pending = active.stopPromise;
+                yield* Effect.promise(() => pending);
+              }
+            }
             if (tempDir) {
               yield* Effect.tryPromise({
                 try: () => rm(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }),
@@ -579,7 +815,7 @@ export class DelegatedSubagentRunner {
         const safeReason = this.#redact(failure.reason);
         if (row) endSubagent(row, status, endedAt, status === "failed" ? safeReason : null);
         settled = true;
-        emit();
+        emitNow();
         return yield* new DelegatedSubagentFailed({ reason: safeReason, stopped: status === "stopped" });
       }
 
@@ -589,7 +825,7 @@ export class DelegatedSubagentRunner {
         endSubagent(row, "completed", endedAt);
       }
       settled = true;
-      emit();
+      emitNow();
 
       return {
         taskId,
@@ -604,11 +840,15 @@ export class DelegatedSubagentRunner {
     }).pipe(
       Effect.ensuring(
         Effect.sync(() => {
+          clearEmitTimer();
+          if (!clientOwnedByAcquire && active.client) {
+            active.stopPromise ??= this.#stopInBackground(active.client);
+          }
           this.#active.delete(active);
           if (row && !settled) {
             settled = true;
             endSubagent(row, "stopped", new Date().toISOString(), null);
-            emit();
+            emitNow();
           }
         }),
       ),
@@ -618,21 +858,30 @@ export class DelegatedSubagentRunner {
   readonly #codexToolConfig = Effect.fn("DelegatedSubagentRunner.codexToolConfig")(function* (
     this: DelegatedSubagentRunner,
     client: AgentClient,
+    cache: WarmClientCache,
     parent: DelegatedSubagentParent,
     sharedRoot: string,
     writeAreas: readonly string[],
     workspaceRoots: readonly string[],
     readOnly: boolean,
   ) {
-    const read = yield* client
-      .request("config/read", { includeLayers: false }, decodeRecordResponse)
-      .pipe(Effect.catch(() => Effect.succeed<DynamicRecord>({})));
-    const configured = getRecord(getRecord(read, "config"), "mcp_servers");
-    const sandbox = readOnly
-      ? {}
-      : yield* codexSandboxConfig(parent, sharedRoot, writeAreas, workspaceRoots).pipe(
+    const readMcp =
+      cache.mcpServers !== undefined
+        ? Effect.succeed(cache.mcpServers)
+        : client.request("config/read", { includeLayers: false }, decodeRecordResponse).pipe(
+            Effect.catch(() => Effect.succeed<DynamicRecord>({})),
+            Effect.map((read) => {
+              const servers = getRecord(getRecord(read, "config"), "mcp_servers");
+              cache.mcpServers = servers;
+              return servers;
+            }),
+          );
+    const readSandbox = readOnly
+      ? Effect.succeed<DynamicRecord>({})
+      : codexSandboxConfig(parent, sharedRoot, writeAreas, workspaceRoots).pipe(
           Effect.mapError((error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) })),
         );
+    const [configured, sandbox] = yield* Effect.all([readMcp, readSandbox], { concurrency: "unbounded" });
     return {
       ...sandbox,
       agents: { enabled: false },
@@ -644,6 +893,8 @@ export class DelegatedSubagentRunner {
   readonly #executeChild = Effect.fn("DelegatedSubagentRunner.executeChild")(function* (
     this: DelegatedSubagentRunner,
     client: AgentClient,
+    reused: boolean,
+    cache: WarmClientCache,
     cwd: string,
     sharedRoot: string,
     model: AgentModelOption,
@@ -661,36 +912,48 @@ export class DelegatedSubagentRunner {
       { startImmediately: true },
     );
     if (active.cancelled) return yield* new DelegatedSubagentFailed({ reason: "Subagent cancelled.", stopped: true });
-    yield* startToolless(client).pipe(
-      Effect.mapError((error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) })),
-    );
-    if (active.cancelled) return yield* new DelegatedSubagentFailed({ reason: "Subagent cancelled.", stopped: true });
 
     const writeAreas = useTools ? this.#deps.writeAreas() : [];
-    const workspace: { cwd: string; sharedRoot: string; runtimeWorkspaceRoots: string[] } = useTools
-      ? yield* providerWorkspace(parent, client.provider, sharedRoot, writeAreas).pipe(
+    const startEffect = reused
+      ? Effect.void
+      : startToolless(client).pipe(
+          Effect.mapError((error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) })),
+        );
+    const workspaceEffect: Effect.Effect<
+      { cwd: string; sharedRoot: string; runtimeWorkspaceRoots: string[] },
+      DelegatedSubagentFailed
+    > = useTools
+      ? providerWorkspace(parent, client.provider, sharedRoot, writeAreas).pipe(
           Effect.mapError((error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) })),
         )
-      : { cwd, sharedRoot, runtimeWorkspaceRoots: [] };
+      : Effect.succeed({ cwd, sharedRoot, runtimeWorkspaceRoots: [] });
+    const [, workspace] = yield* Effect.all([startEffect, workspaceEffect], { concurrency: "unbounded" });
+    if (active.cancelled) return yield* new DelegatedSubagentFailed({ reason: "Subagent cancelled.", stopped: true });
+
     const effectiveCwd = useTools ? workspace.cwd : cwd;
-    const config = !useTools
-      ? yield* toollessConfig(client, "text").pipe(
+    let config: DynamicRecord | undefined;
+    if (!useTools) {
+      if (cache.toollessConfig === undefined) {
+        cache.toollessConfig = yield* toollessConfig(client, "text").pipe(
           Effect.mapError((error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) })),
-        )
-      : client.provider === "codex"
-        ? yield* this.#codexToolConfig(
-            client,
-            parent,
-            sharedRoot,
-            writeAreas,
-            workspace.runtimeWorkspaceRoots,
-            readOnly,
-          )
-        : undefined;
+        );
+      }
+      config = cache.toollessConfig;
+    } else if (client.provider === "codex") {
+      config = yield* this.#codexToolConfig(
+        client,
+        cache,
+        parent,
+        sharedRoot,
+        writeAreas,
+        workspace.runtimeWorkspaceRoots,
+        readOnly,
+      );
+    }
     const sandbox = readOnly ? "read-only" : codexSandboxMode(parent);
     const workspaceOnly = !useTools || workspaceAccessEnforced(parent);
     const excludedFolders = useTools ? workspaceExcludedFolders(parent) : [];
-    const thread = yield* client
+    const startThread = client
       .request(
         "thread/start",
         {
@@ -717,19 +980,22 @@ export class DelegatedSubagentRunner {
         decodeRecordResponse,
       )
       .pipe(Effect.mapError((error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) })));
+    const readSandboxPolicy =
+      useTools && client.provider === "codex" && !readOnly
+        ? codexSandboxPolicy(parent, "codex", sharedRoot, writeAreas, workspace.runtimeWorkspaceRoots).pipe(
+            Effect.mapError((error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) })),
+          )
+        : Effect.succeed(undefined);
+    const [thread, sandboxPolicy] = yield* Effect.all([startThread, readSandboxPolicy], { concurrency: "unbounded" });
     const childThreadId = getString(getRecord(thread, "thread"), "id");
     if (!childThreadId) {
       return yield* new DelegatedSubagentFailed({ reason: sourceText("error.agent.subagentStartFailed") });
     }
+    active.childThreadId = childThreadId;
     if (active.cancelled) return yield* new DelegatedSubagentFailed({ reason: "Subagent cancelled.", stopped: true });
 
-    const sandboxPolicy =
-      useTools && client.provider === "codex" && !readOnly
-        ? yield* codexSandboxPolicy(parent, "codex", sharedRoot, writeAreas, workspace.runtimeWorkspaceRoots).pipe(
-            Effect.mapError((error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) })),
-          )
-        : undefined;
-    yield* client
+    active.turnStarted = true;
+    const turnResponse = yield* client
       .request(
         "turn/start",
         {
@@ -744,6 +1010,7 @@ export class DelegatedSubagentRunner {
         decodeRecordResponse,
       )
       .pipe(Effect.mapError((error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) })));
+    active.childTurnId = getString(getRecord(turnResponse, "turn"), "id");
     return yield* Fiber.join(completion);
   });
 
@@ -787,16 +1054,14 @@ export class DelegatedSubagentRunner {
         );
       const request = (req: AppServerRequest) => {
         if (req.method.endsWith("/requestApproval")) {
-          const decision = allowSubagentApproval(
-            req,
-            parent,
-            sharedRoot,
-            useTools,
-            readOnly,
-            this.#deps.autoApproves(parent.id),
-          )
-            ? "accept"
-            : "decline";
+          const reqThreadId = getString(req.params, "threadId");
+          const sameThread =
+            reqThreadId === null || (active.childThreadId !== null && reqThreadId === active.childThreadId);
+          const decision =
+            sameThread &&
+            allowSubagentApproval(req, parent, sharedRoot, useTools, readOnly, this.#deps.autoApproves(parent.id))
+              ? "accept"
+              : "decline";
           client.respond(req.id, { decision });
           return;
         }
@@ -807,11 +1072,16 @@ export class DelegatedSubagentRunner {
       };
       const notification = (event: AppServerNotification) => {
         const params = event.params;
+        const eventThreadId = getString(params, "threadId");
+        if (eventThreadId !== null) {
+          if (active.childThreadId === null || eventThreadId !== active.childThreadId) return;
+        }
         if (event.method === "error") {
           const message = getString(params, "message") ?? getString(getRecord(params, "error"), "message");
           if (message) lastError = message;
         }
         if (event.method === "item/started" || event.method === "item/completed") {
+          if (!active.turnStarted) return;
           const item = getRecord(params, "item");
           if (item) {
             const id = getString(item, "id");
@@ -832,13 +1102,17 @@ export class DelegatedSubagentRunner {
           }
         }
         if (event.method === "item/agentMessage/delta") {
+          if (!active.turnStarted) return;
           const id = getString(params, "itemId") ?? "";
           if (!commentary.has(id)) {
             answers.set(id, (answers.get(id) ?? "") + (getString(params, "delta") ?? ""));
           }
         }
         if (event.method === "turn/completed") {
+          if (!active.turnStarted) return;
           const turn = getRecord(params, "turn");
+          const turnId = getString(turn, "id");
+          if (turnId !== null && active.childTurnId !== null && turnId !== active.childTurnId) return;
           const status = getString(turn, "status");
           const turnError = getString(getRecord(turn, "error"), "message");
           if (turnError) lastError = turnError;

@@ -5,6 +5,7 @@ import {
   clampConversationSubagents,
   isConversationSubagents,
 } from "@openbot/contracts/ipc";
+import { redactSecrets } from "@openbot/logging";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import type { AgentClient, AgentProvider } from "../agent-client";
@@ -23,8 +24,10 @@ class FakeAgentClient extends EventEmitter implements AgentClient {
   readonly requests: { method: string; params: unknown }[] = [];
   readonly responses: { id: RequestId; result: unknown }[] = [];
   readonly errorResponses: { id: RequestId; error: RpcError }[] = [];
+  readonly releasedThreads: string[] = [];
   running = false;
   started = false;
+  startCount = 0;
   stopped = false;
   onTurnStart?: (client: FakeAgentClient, params: unknown) => void;
   stopEffect?: () => Effect.Effect<void>;
@@ -36,7 +39,14 @@ class FakeAgentClient extends EventEmitter implements AgentClient {
 
   start(): void {
     this.started = true;
+    this.startCount += 1;
     this.running = true;
+  }
+
+  releaseThread(externalThreadId: string): Effect.Effect<void> {
+    return Effect.sync(() => {
+      this.releasedThreads.push(externalThreadId);
+    });
   }
 
   stop(): Effect.Effect<void> {
@@ -139,9 +149,14 @@ const STATUSES = [
 ];
 
 function makeRunner(
-  clientFactory: (provider: AgentProvider, confinement?: ProcessConfinement) => FakeAgentClient,
+  clientFactory: (
+    provider: AgentProvider,
+    confinement?: ProcessConfinement,
+    accountId?: string,
+    tools?: boolean,
+  ) => FakeAgentClient,
   updates: ConversationSubagent[],
-  redact = (text: string) => text,
+  redact = (text: string) => redactSecrets(text),
   autoApproves: (agentId: string) => boolean = () => true,
 ) {
   return new DelegatedSubagentRunner({
@@ -152,7 +167,8 @@ function makeRunner(
     customEndpoints: () => [],
     recheckMissingProviders: () => Effect.void,
     ensureProvider: () => Effect.void,
-    createSubagentClient: (provider, _accountId, _tools, confinement) => clientFactory(provider, confinement),
+    createSubagentClient: (provider, accountId, tools, confinement) =>
+      clientFactory(provider, confinement, accountId, tools),
     sharedRoot: () => "/tmp/openbot-shared",
     writeAreas: () => ["/tmp/openbot-workspace", "/tmp/openbot-shared"],
     autoApproves,
@@ -247,9 +263,13 @@ describe("subagent-delegation", () => {
     expect(result.provider).toBe("codex");
     expect(result.model).toBe("gpt-5.3-codex");
     expect(result.summary).toBe("Found 2 risks using [REDACTED].");
-    expect(client.stopped).toBe(true);
+    expect(client.releasedThreads).toEqual(["child-thread-1"]);
+    expect(runner.warmCount()).toBe(1);
     expect(client.responses).toEqual([{ id: "approval-1", result: { decision: "decline" } }]);
     expect(client.errorResponses).toEqual([]);
+    await Effect.runPromise(runner.dispose());
+    expect(client.stopped).toBe(true);
+    expect(runner.warmCount()).toBe(0);
 
     const threadStart = client.requests.find((entry) => entry.method === "thread/start");
     expect(threadStart?.params).toMatchObject({
@@ -413,6 +433,239 @@ describe("subagent-delegation", () => {
     await Effect.runPromise(runner.dispose());
     await Promise.all(runs);
     expect(runner.activeCount()).toBe(0);
+  });
+
+  it("reuses warm clients for matching keys, isolates confinements and accounts, and evicts on disconnect or stopAgent", async () => {
+    const updates: ConversationSubagent[] = [];
+    const created: FakeAgentClient[] = [];
+    const completeWithSteps = (stepCount: number) => (fake: FakeAgentClient) => {
+      for (let i = 0; i < stepCount; i += 1) {
+        fake.emitNotification({
+          method: "item/started",
+          params: { item: { id: `step-${i}`, type: "commandExecution", command: `check ${i}` } },
+        });
+      }
+      fake.emitNotification({
+        method: "item/completed",
+        params: { item: { id: "msg-final", type: "agentMessage", text: "ok" } },
+      });
+      fake.emitNotification({
+        method: "turn/completed",
+        params: { turn: { status: "completed" } },
+      });
+    };
+
+    const runner = makeRunner((provider) => {
+      const client = new FakeAgentClient(provider);
+      client.onTurnStart = completeWithSteps(10);
+      created.push(client);
+      return client;
+    }, updates);
+
+    await Effect.runPromise(
+      runner.run(
+        { agent: PARENT_AGENT, threadId: "t1", turnId: "turn-warm-1" },
+        { provider: "codex", role: "research", task: "First check" },
+      ),
+    );
+    const updatesAfterFirst = updates.length;
+    expect(updatesAfterFirst).toBeLessThan(6);
+    expect(updates.at(-1)?.steps.length).toBe(11);
+
+    await Effect.runPromise(
+      runner.run(
+        { agent: PARENT_AGENT, threadId: "t1", turnId: "turn-warm-2" },
+        { provider: "codex", role: "research", task: "Second check" },
+      ),
+    );
+    expect(created.length).toBe(1);
+    expect(created[0]?.startCount).toBe(1);
+    expect(created[0]?.requests.filter((r) => r.method === "initialize").length).toBe(1);
+    expect(created[0]?.requests.filter((r) => r.method === "config/read").length).toBe(1);
+    expect(created[0]?.releasedThreads.length).toBe(2);
+
+    const otherWorkspaceAgent: DelegatedSubagentParent = {
+      ...PARENT_AGENT,
+      id: "agent-other",
+      workspacePath: "/tmp/openbot-other-workspace",
+    };
+    await Effect.runPromise(
+      runner.run(
+        { agent: PARENT_AGENT, threadId: "t1", turnId: "turn-ws-1" },
+        { provider: "antigravity", role: "implementation", task: "Workspace 1 write" },
+      ),
+    );
+    await Effect.runPromise(
+      runner.run(
+        { agent: otherWorkspaceAgent, threadId: "t2", turnId: "turn-ws-2" },
+        { provider: "antigravity", role: "implementation", task: "Workspace 2 write" },
+      ),
+    );
+    expect(created.length).toBe(3);
+    expect(runner.warmCount()).toBe(3);
+
+    runner.stopAgent(PARENT_AGENT.id);
+    expect(created[0]?.stopped).toBe(true);
+    expect(created[1]?.stopped).toBe(true);
+    expect(created[2]?.stopped).toBe(false);
+    expect(runner.warmCount()).toBe(1);
+
+    created[2]?.emit("exit", new Error("gone"));
+    expect(runner.warmCount()).toBe(0);
+
+    await Effect.runPromise(runner.dispose());
+    expect(runner.warmCount()).toBe(0);
+  });
+
+  it("isolates unconfined full-write clients from empty-root read-only clients and blocks stale-epoch pooling", async () => {
+    const updates: ConversationSubagent[] = [];
+    const created: FakeAgentClient[] = [];
+    const fullParent: DelegatedSubagentParent = {
+      ...PARENT_AGENT,
+      access: "full",
+      excludedFolders: [],
+    };
+    const runner = makeRunner((provider) => {
+      const client = new FakeAgentClient(provider);
+      client.onTurnStart = (fake) => {
+        fake.emitNotification({
+          method: "item/completed",
+          params: { item: { id: "m1", type: "agentMessage", text: "done" } },
+        });
+        fake.emitNotification({
+          method: "turn/completed",
+          params: { turn: { status: "completed" } },
+        });
+      };
+      created.push(client);
+      return client;
+    }, updates);
+
+    await Effect.runPromise(
+      runner.run(
+        { agent: fullParent, threadId: "t-iso", turnId: "turn-full-write" },
+        { provider: "antigravity", role: "implementation", task: "Full write run" },
+      ),
+    );
+    await Effect.runPromise(
+      runner.run(
+        { agent: fullParent, threadId: "t-iso", turnId: "turn-readonly" },
+        { provider: "antigravity", role: "research", task: "Read-only confined run" },
+      ),
+    );
+    expect(created.length).toBe(2);
+    expect(runner.warmCount()).toBe(2);
+
+    const inFlightClient = new FakeAgentClient("codex");
+    const runner2 = makeRunner(() => inFlightClient, updates);
+    inFlightClient.onTurnStart = (fake) => {
+      runner2.evictProvider("codex");
+      fake.emitNotification({
+        method: "item/completed",
+        params: { item: { id: "m2", type: "agentMessage", text: "stale-epoch" } },
+      });
+      fake.emitNotification({
+        method: "turn/completed",
+        params: { turn: { status: "completed" } },
+      });
+    };
+    await Effect.runPromise(
+      runner2.run(
+        { agent: fullParent, threadId: "t-epoch", turnId: "turn-epoch" },
+        { provider: "codex", role: "research", task: "In-flight during eviction" },
+      ),
+    );
+    expect(runner2.warmCount()).toBe(0);
+    await Effect.runPromise(runner2.dispose());
+    expect(inFlightClient.stopped).toBe(true);
+    await Effect.runPromise(runner.dispose());
+  });
+
+  it("ignores stray notifications from prior threads on warm clients and awaits background eviction stops in dispose", async () => {
+    const updates: ConversationSubagent[] = [];
+    let threadSeq = 0;
+    const stopGate = { resolve: () => {} };
+    const client = new FakeAgentClient("codex");
+    const origRequest = client.request.bind(client);
+    client.request = <T>(method: string, params: unknown, decode: (value: unknown) => T): Effect.Effect<T> => {
+      if (method === "thread/start") {
+        threadSeq += 1;
+        return Effect.sync(() => decode({ thread: { id: `child-thread-${threadSeq}` } }));
+      }
+      return origRequest(method, params, decode);
+    };
+    client.onTurnStart = (fake) => {
+      if (threadSeq === 1) {
+        fake.emitNotification({
+          method: "item/completed",
+          params: { threadId: "child-thread-1", item: { id: "m1", type: "agentMessage", text: "first" } },
+        });
+        fake.emitNotification({
+          method: "turn/completed",
+          params: { threadId: "child-thread-1", turn: { id: "child-turn-1", status: "completed" } },
+        });
+        return;
+      }
+      fake.emitNotification({
+        method: "item/agentMessage/delta",
+        params: { threadId: "child-thread-1", itemId: "stale", delta: "STALE_BLEED " },
+      });
+      fake.emitNotification({
+        method: "turn/completed",
+        params: { threadId: "child-thread-1", turn: { id: "child-turn-1", status: "failed" } },
+      });
+      fake.emitNotification({
+        method: "item/completed",
+        params: { threadId: "child-thread-2", item: { id: "m2", type: "agentMessage", text: "second" } },
+      });
+      fake.emitNotification({
+        method: "turn/completed",
+        params: { threadId: "child-thread-2", turn: { id: "child-turn-1", status: "completed" } },
+      });
+    };
+
+    const runner = makeRunner(() => client, updates);
+    const first = await Effect.runPromise(
+      runner.run(
+        { agent: PARENT_AGENT, threadId: "t1", turnId: "turn-bleed-1" },
+        { provider: "codex", role: "research", task: "Run 1" },
+      ),
+    );
+    expect(first.summary).toBe("first");
+
+    const second = await Effect.runPromise(
+      runner.run(
+        { agent: PARENT_AGENT, threadId: "t1", turnId: "turn-bleed-2" },
+        { provider: "codex", role: "research", task: "Run 2" },
+      ),
+    );
+    expect(second.summary).toBe("second");
+
+    client.stopEffect = () =>
+      Effect.promise(
+        () =>
+          new Promise<void>((resolve) => {
+            stopGate.resolve = () => {
+              client.stopped = true;
+              client.running = false;
+              resolve();
+            };
+          }),
+      );
+    runner.evictProvider("codex");
+    expect(runner.warmCount()).toBe(0);
+
+    let disposed = false;
+    const disposePromise = Effect.runPromise(runner.dispose()).then(() => {
+      disposed = true;
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(disposed).toBe(false);
+    stopGate.resolve();
+    await disposePromise;
+    expect(disposed).toBe(true);
+    expect(client.stopped).toBe(true);
   });
 
   it("maps provider child items including Claude/ACP toolCall and Pi reasoning", () => {
