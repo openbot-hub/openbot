@@ -919,6 +919,12 @@ try {
         await chmod(oldFolder, 0o300);
         assert.deepEqual(await listed(), ["VAULT_TOKEN"], "folder with no read access");
         await strictFails();
+        for (const blocked of [vaultFolder, join(vaultFolder, ".."), join(oldFolder, "..")]) {
+          await chmod(blocked, 0o000);
+          await assert.rejects(listed(), "a Vault key that cannot be listed: the list does not hide it");
+          await chmod(blocked, 0o700);
+        }
+        assert.deepEqual(await listed(), ["VAULT_TOKEN"], "access to the Vault copies restored");
         await chmod(oldFolder, 0o700);
         assert.deepEqual(await listed(), ["OLD_TOKEN", "VAULT_TOKEN"], "folder access restored");
         const moved = vault.items.apiKeys(AGENT).find((key) => key.name === "OLD_TOKEN");
