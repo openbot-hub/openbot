@@ -2115,6 +2115,8 @@ export class AgentTasks implements TaskLanes {
         for (const message of added) chat.messages.splice(chat.messages.indexOf(message), 1);
         throw error;
       }
+      const shownIn = this.#store.taskForThread(threadId);
+      if (shownIn) this.openReportThread(task.agentId, shownIn.taskId);
       this.#conversation.publishConversation(chat);
       return allShown;
     }).pipe(Effect.onError(() => this.#mailbox.discardStagedGeneratedAttachments(staged).pipe(Effect.ignore)));

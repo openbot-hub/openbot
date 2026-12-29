@@ -307,9 +307,11 @@ export class RoutineCards {
     return task && this.#reportThreads.reportThreadHasRoom(agentId, task.taskId) ? task.threadId : null;
   }
 
-  openRoute(run: RoutineRun): RoutineCardRoute | null {
-    const route = this.route(run);
-    if (!route?.sideThreadId || this.#openSource(run.agentId, route.sideThreadId)) return route;
+  openRoute({ id }: RoutineRun): RoutineCardRoute | null {
+    const run = this.#routines.run(id);
+    const route = run && this.route(run);
+    if (!run || !route?.sideThreadId || run.status === "cancelled") return route;
+    if (this.#openSource(run.agentId, route.sideThreadId)) return route;
     const source = this.#source(run.agentId, route.sideThreadId);
     return withDatabaseTransaction(this.#store.database, () => {
       this.#store.database.dispatch(
@@ -324,7 +326,7 @@ export class RoutineCards {
         ],
         () => true,
       );
-      if (source) this.#record(run, source, run.status, run.error, undefined, "removed");
+      if (source && run.status !== "succeeded") this.#record(run, source, run.status, run.error, undefined, "removed");
       this.#record(run, null, run.status, run.error);
       return { ...route, sideThreadId: null };
     });
