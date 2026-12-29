@@ -1729,6 +1729,80 @@ try {
     );
   }
 
+  const unchanged = await runCauseEffect(
+    workflows.create({
+      title: "Unchanged input",
+      graph: {
+        nodes: [
+          node("start", "trigger", 0, hookTrigger),
+          node("prep", "agent", 300, { agentId: AGENT, task: "Prepare it.", answer: "topic: text" }),
+          node("note", "llm", 300, { prompt: "Note it." }),
+          node("left", "agent", 600, { agentId: AGENT, task: "Check it.", answer: "passed: yes/no" }),
+          node("tell", "output", 900, { target: "notify", message: "{{issue}} is {{passed}}" }),
+        ],
+        edges: [
+          { id: "start-prep", from: "start", to: "prep", type: "text" },
+          { id: "start-note", from: "start", to: "note", type: "text" },
+          { id: "prep-left", from: "prep", to: "left", type: "text" },
+          { id: "left-tell", from: "left", to: "tell", type: "text" },
+          { id: "note-tell", from: "note", to: "tell", type: "text" },
+        ],
+        strokes: [],
+      },
+    }),
+  );
+  const unchangedId = unchanged.summary.id;
+  modelReplies = ["A note."];
+  await chainRun(unchangedId, "start", ['{"topic":"x"}', '{"passed":true}'], '{"issue":"I-1","project":"WKC"}');
+  modelReplies = ["A note."];
+  await chainRun(unchangedId, "start", ['{"topic":"x"}', null], '{"issue":"I-2","project":"WKC"}');
+  modelReplies = ["A note."];
+  const fromNewNote = await chainRun(unchangedId, "note", []);
+  const tellRefused = await Effect.runPromise(
+    Effect.result(workflows.runStep({ workflowId: unchangedId, nodeId: "tell", requestId: crypto.randomUUID() })),
+  );
+  check(
+    "a run from a step reads one event in all its steps, and a step behind a failed one does not run alone",
+    report.modelPrompts.at(-1)?.includes("I-2") === true &&
+      report.modelPrompts.at(-1)?.includes("I-1") === false &&
+      fromNewNote[0] === "I-2 is yes" &&
+      tellRefused._tag === "Failure",
+    [report.modelPrompts.at(-1), fromNewNote, tellRefused],
+  );
+
+  const otherChat = await runCauseEffect(
+    workflows.create({
+      title: "Other chat",
+      graph: {
+        nodes: [
+          node("start", "trigger", 0, { trigger: "discord" }),
+          node("second", "trigger", 0, { trigger: "slack" }),
+          node("left", "agent", 300, { agentId: AGENT, task: "Check it.", answer: "passed: yes/no" }),
+          node("note", "llm", 300, { prompt: "Note it." }),
+          node("tell", "output", 600, { target: "notify", message: "{{author}} at {{workspace}}" }),
+        ],
+        edges: [
+          { id: "start-left", from: "start", to: "left", type: "text" },
+          { id: "second-note", from: "second", to: "note", type: "text" },
+          { id: "left-tell", from: "left", to: "tell", type: "text" },
+          { id: "note-tell", from: "note", to: "tell", type: "text" },
+        ],
+        strokes: [],
+      },
+    }),
+  );
+  modelReplies = ["A note."];
+  await chainRun(
+    otherChat.summary.id,
+    "second",
+    [],
+    JSON.stringify({ data: { text: "Hi", author: "Sam", authorId: "1", messageId: "s1", workspace: "Acme" } }),
+  );
+  await chainRun(otherChat.summary.id, "start", ['{"passed":true}'], chat("Dana", "d1"));
+  modelReplies = ["A note."];
+  const mixedChats = await chainRun(otherChat.summary.id, "note", []);
+  check("a step never joins the fields of two triggers in one message", mixedChats.length === 0, mixedChats);
+
   const reportGraph = (answer: string): WorkflowGraph => ({
     nodes: [
       node("start", "trigger", 0, hookTrigger),

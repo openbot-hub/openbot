@@ -55,13 +55,26 @@ function givenAnswers(
   nodeId: string,
   latest: ReadonlyMap<string, StoredWorkflowStep>,
 ): GivenAnswer[] {
-  return workflowAnswerSources(graph, nodeId)
+  const sources = workflowAnswerSources(graph, nodeId);
+  const farTriggerId = newestFarTrigger(sources, latest);
+  return sources
+    .filter((source) => !source.far || source.node.id === farTriggerId)
     .flatMap((source) => {
       const step = latest.get(source.node.id);
       return step?.status === "done" && step.output ? [{ source, step, output: step.output }] : [];
     })
     .sort((left, right) => left.step.sequence - right.step.sequence)
     .map(({ source, output }) => ({ source, answer: givenAnswer(source, output) }));
+}
+
+function newestFarTrigger(
+  sources: readonly WorkflowAnswerSource[],
+  latest: ReadonlyMap<string, StoredWorkflowStep>,
+): string | undefined {
+  return sources
+    .flatMap((source) => (source.far ? (latest.get(source.node.id) ?? []) : []))
+    .filter((step) => step.status === "done")
+    .sort((left, right) => right.sequence - left.sequence)[0]?.nodeId;
 }
 
 export function stepAnswer(
@@ -146,9 +159,10 @@ function emptyFarFields(
   answer: WorkflowAnswer,
 ): string[] {
   const far = sources.filter((source) => source.far);
+  const farTriggerId = newestFarTrigger(sources, latest);
   const given = new Set(
     far
-      .filter((source) => latest.get(source.node.id)?.status === "done")
+      .filter((source) => source.node.id === farTriggerId)
       .flatMap((source) => source.fields.filter((field) => field.optional || Object.hasOwn(answer, field.name)))
       .map((field) => field.name),
   );
