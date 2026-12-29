@@ -57,7 +57,7 @@ export interface AgentDatabaseTableCounts {
   limits: AgentDatabaseLimits;
 }
 
-export interface AgentDatabaseReadPageFilter {
+interface AgentDatabaseReadPageFilter {
   column: string;
   text: string | null;
   min: number | null;
