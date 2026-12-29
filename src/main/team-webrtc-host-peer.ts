@@ -881,13 +881,51 @@ export class TeamWebRtcHostPeer {
       return { status, body };
     }
     if (!this.#peerId || (!this.#localSessionToken && !this.#linkHostId)) return undefined;
-    if (payload.capabilities === undefined && payload.absent !== undefined) return undefined;
-    const baseline = payload.capabilities?.includes(TEAM_CAPABILITY_BASELINE_CAPABILITY) ?? false;
-    const lists = baseline ? readTeamCapabilitiesV10(payload.capabilities, payload.absent ?? []) : null;
-    if (baseline && !lists) return undefined;
-    const peerCapabilities = new Set(lists ? expandTeamCapabilitiesV10(lists) : (payload.capabilities ?? []));
+    const negotiated = yield* this.#negotiatePeerCapabilities(payload).pipe(Effect.catch(() => Effect.succeed(null)));
+    if (!negotiated) return undefined;
+    const { peerCapabilities, protocol, preserveSemanticTags } = negotiated;
+    const rawBody = yield* remoteDecode(() => readCompatibility(protocol)).pipe(
+      Effect.catch(() => Effect.succeed(null)),
+    );
+    if (rawBody === null || rawBody === undefined) return undefined;
+    const encoded = yield* remoteDecode(() =>
+      this.#encodeCompatibilityBody(rawBody, peerCapabilities, protocol, preserveSemanticTags),
+    ).pipe(Effect.catch(() => Effect.succeed(null)));
+    if (encoded === null) return undefined;
+    return { status: 200, body: encoded };
+  });
+
+  readonly #negotiatePeerCapabilities = Effect.fn("TeamHostPeer.negotiatePeerCapabilities")(function* (
+    this: TeamWebRtcHostPeer,
+    input: Pick<HttpRequestPayload, "capabilities" | "absent">,
+  ): Effect.fn.Return<
+    { peerCapabilities: Set<string>; protocol: number; preserveSemanticTags: boolean },
+    RemoteWorkflowError
+  > {
+    if (input.capabilities === undefined && input.absent !== undefined)
+      return yield* new RemoteWorkflowError({
+        cause: new GatewayError(400, "protocol_error", "Invalid Team API protocol headers."),
+      });
+    const sessionCapabilities = this.#peerCapabilities.has(CAPABILITY_SESSION_CAPABILITY);
+    if (input.capabilities === undefined && !sessionCapabilities && this.#peerCapabilities.size > 0)
+      return yield* new RemoteWorkflowError({
+        cause: new GatewayError(428, CAPABILITIES_REQUIRED_CODE, "The client must send its capabilities again."),
+      });
+    const baseline = input.capabilities?.includes(TEAM_CAPABILITY_BASELINE_CAPABILITY) ?? false;
+    const lists = baseline ? readTeamCapabilitiesV10(input.capabilities, input.absent ?? []) : null;
+    if (baseline && !lists)
+      return yield* new RemoteWorkflowError({
+        cause: new GatewayError(400, "protocol_error", "Invalid Team API protocol headers."),
+      });
+    const peerCapabilities =
+      input.capabilities === undefined && sessionCapabilities
+        ? this.#peerCapabilities
+        : new Set(lists ? expandTeamCapabilitiesV10(lists) : (input.capabilities ?? []));
     const protocol = webRtcPeerProtocol(peerCapabilities);
-    if (protocol === null) return undefined;
+    if (protocol === null)
+      return yield* new RemoteWorkflowError({
+        cause: new GatewayError(426, "client_update_required", sourceText("error.team.clientUpdateRequired")),
+      });
     const capabilitiesChanged =
       peerCapabilities.size !== this.#peerCapabilities.size ||
       [...peerCapabilities].some((capability) => !this.#peerCapabilities.has(capability));
@@ -897,32 +935,32 @@ export class TeamWebRtcHostPeer {
         this.#connectLocalEvents(this.#localSessionToken);
       else this.#sendAgentEventScope();
     }
-    const rawBody = yield* remoteDecode(() => readCompatibility(protocol)).pipe(
-      Effect.catch(() => Effect.succeed(null)),
-    );
-    if (rawBody === null || rawBody === undefined) return undefined;
-    const preserveSemanticTags = supportsTeamSemanticTags(peerCapabilities);
-    const encoded = yield* remoteDecode(() => {
-      const value = withBlockExtensions(
-        peerCapabilities,
-        rawBody,
-        protocol >= TEAM_PROTOCOL_V10
-          ? { ...decodeTeamProtocolSupportV10(rawBody) }
-          : peerCapabilities.has(TEAM_LONG_CAPABILITY_LISTS_CAPABILITY)
-            ? { ...decodeTeamProtocolSupportV9(rawBody) }
-            : webRtcResponseEncoder(protocol)(
-                "GET",
-                TEAM_API_ROUTES.compatibility,
-                200,
-                rawBody,
-                buildResponseOptions(peerCapabilities, preserveSemanticTags),
-              ),
-      );
-      return decodeTeamProtocolV2Json(value);
-    }).pipe(Effect.catch(() => Effect.succeed(null)));
-    if (encoded === null) return undefined;
-    return { status: 200, body: encoded };
+    return {
+      peerCapabilities,
+      protocol,
+      preserveSemanticTags: supportsTeamSemanticTags(peerCapabilities),
+    };
   });
+
+  #encodeCompatibilityBody(
+    body: TeamProtocolSupportV1 | TeamProtocolSupportV10 | TeamProtocolV2Json,
+    peerCapabilities: ReadonlySet<string>,
+    protocol: number,
+    preserveSemanticTags: boolean,
+  ): TeamProtocolV2Json {
+    const responseOptions = buildResponseOptions(peerCapabilities, preserveSemanticTags);
+    return decodeTeamProtocolV2Json(
+      withBlockExtensions(
+        peerCapabilities,
+        body,
+        protocol >= TEAM_PROTOCOL_V10
+          ? { ...decodeTeamProtocolSupportV10(body) }
+          : peerCapabilities.has(TEAM_LONG_CAPABILITY_LISTS_CAPABILITY)
+            ? { ...decodeTeamProtocolSupportV9(body) }
+            : webRtcResponseEncoder(protocol)("GET", TEAM_API_ROUTES.compatibility, 200, body, responseOptions),
+      ),
+    );
+  }
 
   #acceptInitialSync(sync: readonly SyncClientMessage[]): boolean {
     if (!this.#localSessionToken) return false;
@@ -1096,39 +1134,7 @@ export class TeamWebRtcHostPeer {
       return yield* new RemoteWorkflowError({
         cause: new GatewayError(503, "remote_disconnected", sourceText("error.remote.peerDisconnected")),
       });
-    if (input.capabilities === undefined && input.absent !== undefined)
-      return yield* new RemoteWorkflowError({
-        cause: new GatewayError(400, "protocol_error", "Invalid Team API protocol headers."),
-      });
-    const sessionCapabilities = this.#peerCapabilities.has(CAPABILITY_SESSION_CAPABILITY);
-    if (input.capabilities === undefined && !sessionCapabilities && this.#peerCapabilities.size > 0)
-      return yield* new RemoteWorkflowError({
-        cause: new GatewayError(428, CAPABILITIES_REQUIRED_CODE, "The client must send its capabilities again."),
-      });
-    const baseline = input.capabilities?.includes(TEAM_CAPABILITY_BASELINE_CAPABILITY) ?? false;
-    const lists = baseline ? readTeamCapabilitiesV10(input.capabilities, input.absent ?? []) : null;
-    if (baseline && !lists)
-      return yield* new RemoteWorkflowError({
-        cause: new GatewayError(400, "protocol_error", "Invalid Team API protocol headers."),
-      });
-    const peerCapabilities =
-      input.capabilities === undefined && sessionCapabilities
-        ? this.#peerCapabilities
-        : new Set(lists ? expandTeamCapabilitiesV10(lists) : (input.capabilities ?? []));
-    const protocol = webRtcPeerProtocol(peerCapabilities);
-    if (protocol === null)
-      return yield* new RemoteWorkflowError({
-        cause: new GatewayError(426, "client_update_required", sourceText("error.team.clientUpdateRequired")),
-      });
-    const capabilitiesChanged =
-      peerCapabilities.size !== this.#peerCapabilities.size ||
-      [...peerCapabilities].some((capability) => !this.#peerCapabilities.has(capability));
-    this.#peerCapabilities = peerCapabilities;
-    if (capabilitiesChanged) {
-      if (!this.#eventsSocket && this.#localSessionToken && peerCapabilities.has(LARGE_AGENT_LISTS_CAPABILITY))
-        this.#connectLocalEvents(this.#localSessionToken);
-      else this.#sendAgentEventScope();
-    }
+    const { peerCapabilities, protocol, preserveSemanticTags } = yield* this.#negotiatePeerCapabilities(input);
     if (
       !compatibilityRead &&
       this.#eventsOpening &&
@@ -1148,7 +1154,7 @@ export class TeamWebRtcHostPeer {
       requestId,
       peerCapabilities,
       protocol,
-      preserveSemanticTags: supportsTeamSemanticTags(peerCapabilities),
+      preserveSemanticTags,
     };
     if (input.bodyTransferId) {
       return yield* this.#files.useReceived(peerId, input.bodyTransferId, (uploaded) =>
@@ -1363,18 +1369,19 @@ export class TeamWebRtcHostPeer {
           }
           const responseOptions = buildResponseOptions(peerCapabilities, preserveSemanticTags);
           const encoded = yield* remoteDecode(() =>
-            withBlockExtensions(
-              peerCapabilities,
-              body,
-              sideRoute
-                ? sideRoute.response(input.path, response.status, body, responseOptions)
-                : protocol >= TEAM_PROTOCOL_V10 && isCompatibilityRead(input.method, input.path, response.status)
-                  ? { ...decodeTeamProtocolSupportV10(body) }
-                  : peerCapabilities.has(TEAM_LONG_CAPABILITY_LISTS_CAPABILITY) &&
-                      isCompatibilityRead(input.method, input.path, response.status)
-                    ? { ...decodeTeamProtocolSupportV9(body) }
-                    : webRtcResponseEncoder(protocol)(input.method, input.path, response.status, body, responseOptions),
-            ),
+            sideRoute
+              ? withBlockExtensions(
+                  peerCapabilities,
+                  body,
+                  sideRoute.response(input.path, response.status, body, responseOptions),
+                )
+              : isCompatibilityRead(input.method, input.path, response.status)
+                ? this.#encodeCompatibilityBody(body, peerCapabilities, protocol, preserveSemanticTags)
+                : withBlockExtensions(
+                    peerCapabilities,
+                    body,
+                    webRtcResponseEncoder(protocol)(input.method, input.path, response.status, body, responseOptions),
+                  ),
           );
           return conditionalAnswer(input, url.pathname, peerCapabilities, response.status, encoded);
         }),
