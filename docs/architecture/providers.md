@@ -2579,8 +2579,8 @@ Antigravity 1.3.0 keeps `session/prompt` open until its harness reports
 `STATE_FULLY_IDLE`. A background task can thus keep a turn open after answer text
 arrives. The adapter streams that text at once. A later tool or thought changes
 the same message to commentary. It does not use a quiet period or a usage update
-as proof that the turn ended, with one exception: in the agent's own chat, a complete
-answer ends the turn when only shell commands hold the prompt (`docs/architecture/agents.md`).
+as proof that the turn ended, with two exceptions, when only shell commands hold the prompt: a complete
+answer in the agent's own chat, and a turn that called `routine_no_update` (`docs/architecture/agents.md`).
 
 Stop sends `session/cancel`, ends the local turn, and saves unfinished tool calls
 as interrupted. Before the next message, `session/resume` rebuilds the harness

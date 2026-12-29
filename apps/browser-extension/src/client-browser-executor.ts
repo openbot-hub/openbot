@@ -46,6 +46,7 @@ const DETACHED_BY_CHROME =
   'Chrome stopped OpenBot\'s access to this tab while this action ran. The action may have happened: read the page before you try again. Usually another Chrome extension caused this: it shows its own part inside the page when the pointer moves or a field gets focus, for example a password manager or a writing helper menu. If the next try fails again, do not try again. Tell the person: in Chrome, click the Extensions button (the puzzle piece) next to the address bar, and turn off the other extensions for this site one at a time, or set their site access to "When you click the extension". Then reload the page. Try again only after the person says that it is done.';
 const SNAPSHOT_TEXT = 40_000;
 const SNAPSHOT_ELEMENTS = 400;
+const SHADOW_ROOTS = 500;
 const FRAME_WAIT_MS = 5_000;
 const MAX_FRAMES = 12;
 const FRAME_BUDGET_MS = 30_000;
@@ -1060,7 +1061,7 @@ async function frameSections(id: number, budget: { start: number; elements: numb
     if (box && (box.width < 1 || box.height < 1)) continue;
     read += 1;
     const name = isWebUrl(frame.url) ? new URL(frame.url).origin : "an embedded document";
-    const input = { ...budget, interactive: INTERACTIVE };
+    const input = { ...budget, interactive: INTERACTIVE, shadowRoots: SHADOW_ROOTS };
     const value =
       budget.elements > 0 && budget.text > 0 ? await inPage(id, pageSnapshot, input, frame).catch(quiet) : null;
     if (!value || !isString(value.elements) || !isString(value.text) || !isNumber(value.count)) {
@@ -1087,6 +1088,7 @@ async function snapshot(id: number): Promise<ClientBrowserResult> {
     text: SNAPSHOT_TEXT,
     elements: SNAPSHOT_ELEMENTS,
     interactive: INTERACTIVE,
+    shadowRoots: SHADOW_ROOTS,
     start: 0,
   });
   if (
@@ -1205,7 +1207,7 @@ async function locate(
   const interactive = purpose === "select" ? "select" : INTERACTIVE;
   const frame = frameOf(id, target);
   const gone = `No element matches ${targetWords(target)}. Take a new snapshot.`;
-  const input = { target, focus, interactive, purpose, multiline, again };
+  const input = { target, focus, interactive, shadowRoots: SHADOW_ROOTS, purpose, multiline, again };
   const value: DynamicRecord = await inPage(id, pageLocate, input, frame).catch((error: unknown) => {
     if (!frame) throw error;
     quietUnlessLost(error);
@@ -1372,8 +1374,15 @@ async function waitForText(id: number, text: string): Promise<ClientBrowserResul
   await attach(id);
   const deadline = Date.now() + CLIENT_BROWSER_LIMITS.waitMs;
   for (;;) {
-    if ((await inPage(id, pageHasText, text)).found === true)
-      return result(`The page shows "${text}".`, await chrome.tabs.get(id));
+    const page = await inPage(id, pageSnapshot, {
+      text: 0,
+      elements: 0,
+      interactive: INTERACTIVE,
+      shadowRoots: SHADOW_ROOTS,
+      start: 0,
+      find: text,
+    });
+    if (page.found === true) return result(`The page shows "${text}".`, await chrome.tabs.get(id));
     if (Date.now() > deadline) throw new BrowserCommandError("failed", `The page did not show "${text}" in 30 s.`);
     await sleep(TEXT_POLL_MS);
   }
@@ -1505,11 +1514,52 @@ async function pressKey(id: number, key: string): Promise<void> {
 const INTERACTIVE =
   "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=tab], [role=menuitem], [role=option], [role=switch], [role=textbox], [role=combobox], [role=searchbox], [contenteditable=''], [contenteditable=true]";
 
-function pageSnapshot(input: { text: number; elements: number; interactive: string; start: number }) {
+function pageSnapshot(input: {
+  text: number;
+  elements: number;
+  interactive: string;
+  shadowRoots: number;
+  start: number;
+  find?: string;
+}) {
   const clean = (value: string, max: number) => {
     const text = value.replace(/\s+/g, " ").trim();
     return text.length > max ? `${text.slice(0, max - 1)}…` : text;
   };
+  const roots: (Document | ShadowRoot)[] = [document];
+  for (const root of roots) {
+    if (roots.length > input.shadowRoots) break;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+    for (let node = walker.nextNode(); node && roots.length <= input.shadowRoots; node = walker.nextNode()) {
+      if (node instanceof Element && node.shadowRoot && node.localName !== "openbot-agent-overlay")
+        roots.push(node.shadowRoot);
+    }
+  }
+  const shownText = (parent: Node): string[] =>
+    [...parent.childNodes].flatMap((node) => {
+      if (node instanceof Text) {
+        const box = parent instanceof ShadowRoot ? parent.host : parent;
+        if (box instanceof Element && getComputedStyle(box).visibility !== "visible") return [];
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return range.getClientRects().length > 0 ? [node.data.replace(/\s+/g, " ").trim()] : [];
+      }
+      if (!(node instanceof HTMLElement)) return [];
+      if (node instanceof HTMLSlotElement) return node.assignedNodes().length > 0 ? [] : shownText(node);
+      if (getComputedStyle(node).display === "contents") return shownText(node);
+      return node.checkVisibility() ? [node.innerText] : [];
+    });
+  const text = [document.body?.innerText ?? "", ...roots.slice(1).flatMap(shownText)]
+    .filter(Boolean)
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  if (input.find !== undefined) return { found: text.toLowerCase().includes(input.find.toLowerCase()) };
+  const slottedText = (element: Element) =>
+    [...element.querySelectorAll("slot")]
+      .flatMap((slot) => slot.assignedNodes({ flatten: true }))
+      .map((node) => (node instanceof HTMLElement ? node.innerText : (node.textContent ?? "")))
+      .join(" ");
   const refs = new Map<string, WeakRef<Element>>();
   globalThis.openbotRefs = refs;
   const lines: string[] = [];
@@ -1538,7 +1588,7 @@ function pageSnapshot(input: { text: number; elements: number; interactive: stri
     return shown.length ? ` options: ${shown.join(", ")}` : "";
   };
   let count = 0;
-  for (const element of document.querySelectorAll(input.interactive)) {
+  for (const element of roots.flatMap((root) => [...root.querySelectorAll(input.interactive)])) {
     if (count >= input.elements) break;
     if (!(element instanceof HTMLElement)) continue;
     const box = element.getBoundingClientRect();
@@ -1557,7 +1607,7 @@ function pageSnapshot(input: { text: number; elements: number; interactive: stri
     const name = clean(
       element.getAttribute("aria-label") ||
         (field?.labels?.[0]?.innerText ?? "") ||
-        (select ? labelWithoutOptions(select) : element.innerText) ||
+        (select ? labelWithoutOptions(select) : element.innerText || slottedText(element)) ||
         element.getAttribute("placeholder") ||
         element.getAttribute("title") ||
         (field && (field.type === "submit" || field.type === "button") ? field.value : ""),
@@ -1579,7 +1629,6 @@ function pageSnapshot(input: { text: number; elements: number; interactive: stri
       `[${ref}] ${role} "${name}"${value ? ` value="${value}"` : ""}${flags.length ? ` (${flags.join(", ")})` : ""}${href}${select && !payment ? optionList(select) : ""}`,
     );
   }
-  const text = (document.body?.innerText ?? "").replace(/\n{3,}/g, "\n\n").trim();
   return {
     title: document.title,
     url: location.href,
@@ -1905,10 +1954,6 @@ function pageViewport(_input: null) {
   };
 }
 
-function pageHasText(text: string) {
-  return { found: (document.body?.innerText ?? "").toLowerCase().includes(text.toLowerCase()) };
-}
-
 function pageSelect(values: string[]) {
   const failed = (text: string) => ({ done: false, text: text.slice(0, 1_500) });
   const select = globalThis.openbotField?.deref();
@@ -1998,6 +2043,7 @@ function pageLocate(input: {
   target: ClientBrowserTarget;
   focus: boolean;
   interactive: string;
+  shadowRoots: number;
   purpose: "click" | "type" | "select";
   multiline: boolean;
   again: boolean;
@@ -2017,13 +2063,18 @@ function pageLocate(input: {
       if (!node.parentElement?.closest("select")) text += node.textContent ?? "";
     return text.trim();
   };
+  const slottedText = (element: Element) =>
+    [...element.querySelectorAll("slot")]
+      .flatMap((slot) => slot.assignedNodes({ flatten: true }))
+      .map((node) => (node instanceof HTMLElement ? node.innerText : (node.textContent ?? "")))
+      .join(" ");
   const nameOf = (element: Element) =>
     (
       element.getAttribute("aria-label") ||
       (element instanceof HTMLSelectElement
         ? labelWithoutOptions(element)
         : element instanceof HTMLElement
-          ? element.innerText
+          ? element.innerText || slottedText(element)
           : "") ||
       (element instanceof HTMLInputElement ? element.value || element.placeholder : "") ||
       element.getAttribute("title") ||
@@ -2059,6 +2110,15 @@ function pageLocate(input: {
       field.matches(`${fields}, [role=textbox], [role=combobox], [role=searchbox]`)
     );
   };
+  const shownAt = (x: number, y: number) => {
+    let shown = document.elementsFromPoint(x, y).find((found) => found.localName !== "openbot-agent-overlay") ?? null;
+    while (shown?.shadowRoot) {
+      const inner = shown.shadowRoot.elementFromPoint(x, y);
+      if (!inner || inner === shown) break;
+      shown = inner;
+    }
+    return shown;
+  };
   let element: Element | null = null;
   if (input.again) {
     const found = globalThis.openbotTarget?.element.deref();
@@ -2074,9 +2134,18 @@ function pageLocate(input: {
     }
   } else if ("text" in target) {
     const wanted = target.text.replace(/\s+/g, " ").trim().toLowerCase();
+    const roots: (Document | ShadowRoot)[] = [document];
+    for (const root of roots) {
+      if (roots.length > input.shadowRoots) break;
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+      for (let node = walker.nextNode(); node && roots.length <= input.shadowRoots; node = walker.nextNode()) {
+        if (node instanceof Element && node.shadowRoot && node.localName !== "openbot-agent-overlay")
+          roots.push(node.shadowRoot);
+      }
+    }
     let loose: Element | null = null;
     let namedDropdown: HTMLSelectElement | null = null;
-    for (const candidate of document.querySelectorAll(input.interactive)) {
+    for (const candidate of roots.flatMap((root) => [...root.querySelectorAll(input.interactive)])) {
       if (!visible(candidate)) continue;
       const name = searchName(candidate).toLowerCase();
       if (input.purpose === "type" && candidate instanceof HTMLSelectElement) {
@@ -2092,10 +2161,12 @@ function pageLocate(input: {
     }
     if (namedDropdown && shownName(namedDropdown).toLowerCase() === wanted) element ??= namedDropdown;
     element ??= loose;
-    if (!element && document.body) {
-      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (const root of [document.body, ...roots.slice(1)]) {
+      if (element) break;
+      if (!root) continue;
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        const parent = node.parentElement;
+        const parent = node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
         if (parent && visible(parent) && (node.textContent ?? "").toLowerCase().includes(wanted)) {
           element = parent.closest(input.interactive) ?? parent;
           break;
@@ -2104,14 +2175,7 @@ function pageLocate(input: {
     }
     if (namedDropdown && !(element && takesText(element))) element = namedDropdown;
   } else {
-    element =
-      document.elementsFromPoint(target.x, target.y).find((found) => found.localName !== "openbot-agent-overlay") ??
-      null;
-    while (element?.shadowRoot) {
-      const inner = element.shadowRoot.elementFromPoint(target.x, target.y);
-      if (!inner || inner === element) break;
-      element = inner;
-    }
+    element = shownAt(target.x, target.y);
   }
   if (!element) return { found: false };
   const field = fieldOf(element);
@@ -2129,7 +2193,12 @@ function pageLocate(input: {
     node instanceof HTMLObjectElement ||
     (!field.matches(fields) && node.tagName.includes("-") && !node.shadowRoot);
   const tokens = (field.getAttribute("autocomplete") ?? "").split(/\s+/);
-  const link = element.closest("a[href]");
+  const aboveInClickPath = (node: Element) => {
+    const root = node.getRootNode();
+    return node.assignedSlot ?? node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+  };
+  let link: Element | null = element;
+  while (link && !link.matches("a[href]")) link = aboveInClickPath(link);
   let x = 0;
   let y = 0;
   if ("x" in target) {
@@ -2140,12 +2209,12 @@ function pageLocate(input: {
     const box = element.getBoundingClientRect();
     x = box.left + box.width / 2;
     y = box.top + box.height / 2;
-    const shown = document
-      .elementsFromPoint(Math.round(x), Math.round(y))
-      .find((found) => found.localName !== "openbot-agent-overlay");
+    const shown = shownAt(Math.round(x), Math.round(y));
+    let above = shown;
+    while (above && above !== element) above = aboveInClickPath(above);
     globalThis.openbotTarget = {
       element: new WeakRef(element),
-      cover: shown && !element.contains(shown) ? new WeakRef(shown) : undefined,
+      cover: shown && !above ? new WeakRef(shown) : undefined,
     };
   }
   if (input.focus && field instanceof HTMLElement) {

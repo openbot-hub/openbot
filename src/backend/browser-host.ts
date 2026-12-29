@@ -117,9 +117,11 @@ import {
   isPageKeptOpen,
   isSlowShownPage,
   isTabClosedDuringNavigation,
+  isUncommittedNavigationTimeout,
   NAVIGATION_TIMEOUT_MS,
   type NavigationEnd,
   navigateAndWait,
+  navigationTimeoutBeforeCommit,
   opensNewDocument,
   waitForLoading,
   waitForPageLoad,
@@ -297,6 +299,7 @@ const VIEW_CONTEXT_MENU_MS = 1_500;
 const DIALOG_ACTION_WAIT_MS = 10_000;
 const OPEN_REDIRECT_WAIT_MS = 5_000;
 const AGENT_OPEN_LOAD_TIMEOUT_MS = 30_000;
+const PROFILE_PROXY_TIMEOUT_MS = 30_000;
 const AGENT_OPEN_SETTLE_MS = 5_000;
 const SIGN_IN_STORAGE_WRITE_TIMEOUT_MS = 5_000;
 const SIGN_IN_STORAGE_WORLD = 1_021;
@@ -868,6 +871,7 @@ export class BrowserHost {
   readonly #idleMemoryLow: Effect.Effect<boolean>;
   readonly #memoryCritical: () => boolean;
   readonly #memoryHost: HostMemoryKind;
+  readonly #repairNetworkService: (probe: Session, failedOpenStartedAt: number) => Effect.Effect<boolean>;
   readonly #tabLimit: () => number;
   readonly #totalTabLimit: () => number;
   readonly #processLimit: HostProcessLimit | null;
@@ -898,6 +902,7 @@ export class BrowserHost {
       idleMemoryLow?: Effect.Effect<boolean>;
       memoryCritical?: () => boolean;
       memoryHost?: HostMemoryKind;
+      repairNetworkService?: (probe: Session, failedOpenStartedAt: number) => Effect.Effect<boolean>;
       tabLimit?: () => number;
       totalTabLimit?: () => number;
       processLimit?: HostProcessLimit;
@@ -948,6 +953,7 @@ export class BrowserHost {
     this.#idleMemoryLow = options.idleMemoryLow ?? Effect.sync(this.#memoryLow);
     this.#memoryCritical = options.memoryCritical ?? (() => false);
     this.#memoryHost = options.memoryHost ?? "server";
+    this.#repairNetworkService = options.repairNetworkService ?? (() => Effect.succeed(false));
     this.#tabLimit = options.tabLimit ?? (() => INPUT_LIMITS.browserTabs);
     this.#totalTabLimit = options.totalTabLimit ?? (() => Math.max(this.#tabLimit(), GLOBAL_BROWSER_TAB_LIMIT));
     this.#processLimit = options.processLimit ?? null;
@@ -1733,7 +1739,12 @@ export class BrowserHost {
     }
     const normalizedUrl = yield* browserSync(() => normalizeBrowserUrl(url));
     const tabSession = privateSession || !ownerAgentId ? undefined : yield* this.#agentTabSession(ownerAgentId);
-    yield* this.#applyProfileProxy(tabSession);
+    yield* this.#applyProfileProxy(tabSession).pipe(
+      Effect.timeoutOrElse({
+        duration: PROFILE_PROXY_TIMEOUT_MS,
+        orElse: () => Effect.fail(pageLoadFailure(navigationTimeoutBeforeCommit())),
+      }),
+    );
     if (!this.#hasTabCapacity(ownerThreadId, ownerAgentId))
       yield* this.#makeRoom(ownerThreadId, ownerAgentId, openedBy);
     if (!this.#hasTabCapacity(ownerThreadId, ownerAgentId)) {
@@ -1814,7 +1825,7 @@ export class BrowserHost {
               url: normalizedUrl,
               reason: String(error),
             });
-            const openFailure = browserFailure(new Error(this.#crashText(tab, openFailed)));
+            const openFailure = browserFailure(new Error(this.#crashText(tab, openFailed), { cause: error }));
             return yield* isTabClosedDuringNavigation(operationFailure) ? openFailure : pageLoadFailure(openFailure);
           }),
         ),
@@ -3681,17 +3692,24 @@ export class BrowserHost {
     open: ({ args }, params) =>
       Effect.gen({ self: this }, function* () {
         const startedAt = Date.now();
-        const tab = yield* this.#open(
-          args.url,
-          params.threadId,
-          params.ownerAgentId ?? null,
-          false,
-          true,
-          AGENT_OPEN_LOAD_TIMEOUT_MS,
-          "agent",
-          undefined,
-          "ready",
-          args.keep === true,
+        const openStartedAt = performance.now();
+        const openTab = () =>
+          this.#open(
+            args.url,
+            params.threadId,
+            params.ownerAgentId ?? null,
+            false,
+            true,
+            AGENT_OPEN_LOAD_TIMEOUT_MS,
+            "agent",
+            undefined,
+            "ready",
+            args.keep === true,
+          );
+        const tab = yield* openTab().pipe(
+          Effect.catchIf(stalledOpenFailure, (failure) =>
+            this.#reopenAfterNetworkRepair(failure, openStartedAt, openTab),
+          ),
         );
         this.#controls.updateTab(params, tab.id);
         if (this.#crashedAtLimit(tab.id)) return yield* this.#crashedOpenFailure(tab.id, args.url);
@@ -4089,6 +4107,18 @@ export class BrowserHost {
     request_link_payment: rejectTakeoverTool,
     request_near_payment: rejectTakeoverTool,
   };
+
+  #reopenAfterNetworkRepair<A>(
+    failure: BrowserOperationError,
+    openStartedAt: number,
+    reopen: () => Effect.Effect<A, BrowserOperationError>,
+  ): Effect.Effect<A, BrowserOperationError> {
+    return Effect.gen({ self: this }, function* () {
+      if (this.#destroying || this.#memoryCritical() || this.#activeDownloads > 0) return yield* Effect.fail(failure);
+      if (!(yield* this.#repairNetworkService(this.#session, openStartedAt))) return yield* Effect.fail(failure);
+      return yield* reopen();
+    });
+  }
 
   #siteRecall(params: DynamicToolCallParams) {
     const agentId = params.ownerAgentId;
@@ -6995,4 +7025,13 @@ function deliveredSnapshot(
   snapshot: BrowserSnapshot | ClosedTabResult | DialogTabResult | null | undefined,
 ) {
   return snapshot && "elements" in snapshot ? deliver(snapshot) : snapshot;
+}
+
+function stalledOpenFailure(failure: BrowserOperationError): boolean {
+  let cause = failure.cause;
+  while (cause instanceof Error) {
+    if (isUncommittedNavigationTimeout(cause)) return true;
+    cause = cause.cause;
+  }
+  return false;
 }

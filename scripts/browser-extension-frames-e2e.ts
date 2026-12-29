@@ -69,10 +69,13 @@ const MOVES: Record<string, string> = {
   covered: `${TOOLBAR}<script>const cover = document.createElement("button"); cover.textContent = "Cover";
 cover.style = "position:fixed;inset:0;width:100%;height:100%;opacity:0"; document.body.append(cover);</script>`,
   changed: `${TOOLBAR}<script>addEventListener("mousemove", () => { ${grow} [...document.querySelectorAll("button")].find((button) => button.textContent === "Warnings").textContent = "Delete all"; }, { once: true });</script>`,
+  shadow: `<x-bar></x-bar><script>const root = document.querySelector("x-bar").attachShadow({ mode: "open" });
+root.innerHTML = ${JSON.stringify(TOOLBAR)}; addEventListener("mousemove", () => { ${grow.replace("document.querySelector", "root.querySelector")} }, { once: true });</script>`,
   always: `${TOOLBAR}<script>addEventListener("mousemove", () => { ${grow} });</script>`,
 };
 const RECORD_CLICKS = `<script>document.body.dataset.clicks = "";
-for (const button of document.querySelectorAll("button"))
+const shadow = document.querySelector("x-bar")?.shadowRoot;
+for (const button of [...document.querySelectorAll("button"), ...(shadow?.querySelectorAll("button") ?? [])])
   for (const type of ["pointerdown", "click"]) button.addEventListener(type, () => (document.body.dataset.clicks += type + ":" + button.textContent + " "));</script>`;
 const moving = Bun.serve({
   port: 0,
@@ -94,7 +97,50 @@ const top = Bun.serve({
   fetch: () =>
     htmlPage(`<title>Outer ${run}</title><h1>Outer page</h1>
 <iframe src="${framedOrigin}/report" style="width:600px;height:240px;border:4px solid #888"></iframe>
-<iframe title="Text editor area" srcdoc="${editor}" style="width:600px;height:120px"></iframe>`),
+<iframe title="Text editor area" srcdoc="${editor}" style="width:600px;height:120px"></iframe>
+<shadow-app><span>Slotted note ${run}</span></shadow-app>
+<a href="/oauth/authorize?client_id=outer" onclick="event.preventDefault()"><shadow-inner></shadow-inner></a>
+<shadow-link><button type="button">Continue with slot</button></shadow-link>
+<shadow-label onclick="document.body.dataset.label='clicked'"></shadow-label>
+<shadow-label style="visibility:hidden"></shadow-label>
+<shadow-hidden></shadow-hidden>
+<script>
+customElements.define("shadow-part", class extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" }).innerHTML = "<a href='#next'>Nested link ${run}</a>";
+  }
+});
+customElements.define("shadow-button", class extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" }).innerHTML = "<button type='button'><slot></slot></button>";
+  }
+});
+const PARTS = {
+  "shadow-inner": "<button type='button'>Continue with link</button>",
+  "shadow-link": "<a href='/oauth/authorize?client_id=slot' onclick='event.preventDefault()'><slot></slot></a>",
+  "shadow-label": "Open settings ${run}",
+  "shadow-hidden": "<style>:host { visibility: hidden }</style>Hidden label ${run}<slot>Hidden fallback ${run}</slot>",
+};
+for (const [name, content] of Object.entries(PARTS))
+  customElements.define(name, class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML = content;
+    }
+  });
+customElements.define("shadow-app", class extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" }).innerHTML = \`<style>h2 { color: #333 }</style><h2>Shadow access ${run}</h2>
+<slot>Unused fallback ${run}</slot>
+<input type="password" aria-label="Shadow password" value="hunter2-${run}">
+<button type="button" onclick="document.body.dataset.shadow='clicked'">Shadow continue</button>
+<shadow-part></shadow-part><shadow-button>Save draft</shadow-button>\`;
+  }
+});
+</script>`),
 });
 const madePage = `<title>Made ${run}</title><p>Made report ${run}</p><button type="button" onclick="document.body.dataset.clicked='yes'">Approve</button>`;
 const OPENS: Record<string, string> = {
@@ -145,6 +191,11 @@ interface Report {
   comment?: string;
   commentPress?: string;
   inner?: string;
+  shadowClick?: string;
+  shadowTextClick?: string;
+  shadowWait?: string;
+  shadowLinks?: Record<string, Ask[]>;
+  shadowLabelClick?: string;
   terminal?: string;
   script?: string;
   multiline?: string;
@@ -180,6 +231,58 @@ try {
   assert.match(snapshot, new RegExp(`Quarterly report ${run}`), "The snapshot has the cross-origin frame text.");
   assert.match(snapshot, new RegExp(`Frame from ${framedOrigin} at `), "The snapshot names the frame and its place.");
   assert.match(snapshot, /\(payment field\)/, "The card field in the frame is marked.");
+  assert.match(snapshot, new RegExp(`Shadow access ${run}`), "The snapshot has the text of an open shadow root.");
+  assert.match(snapshot, new RegExp(`Slotted note ${run}`), "The snapshot has the slotted text.");
+  assert.equal(snapshot.split(`Slotted note ${run}`).length, 2, "The slotted text shows once.");
+  assert.doesNotMatch(snapshot, /Unused fallback|hunter2|color: #333/, "Hidden, secret and style text stays out.");
+  assert.match(
+    snapshot,
+    /\[e\d+\] input password "Shadow password" \(password field\)/,
+    "The shadow password is marked.",
+  );
+  assert.match(snapshot, new RegExp(`\\[e\\d+\\] link "Nested link ${run}"`), "A nested open shadow root is read.");
+  assert.doesNotMatch(snapshot, /Take over|Frames test/, "The agent overlay of OpenBot stays out of the snapshot.");
+  assert.match(snapshot, /\[e\d+\] button "Save draft"/, "A button gets its name from slotted text.");
+  report.shadowWait = await command({ kind: "wait_for", tabId, text: `Shadow access ${run}` });
+  assert.match(report.shadowWait, /The page shows/, "Waiting for text finds the text of an open shadow root.");
+  const shadowRef = /\[(e\d+)\] button "Shadow continue"/.exec(snapshot)?.[1];
+  assert.ok(shadowRef, "The snapshot gives a ref for a button in an open shadow root.");
+  report.shadowClick = await command({ kind: "click", tabId, target: { ref: shadowRef } });
+  assert.equal(
+    await page.evaluate(() => document.body.dataset.shadow),
+    "clicked",
+    "The click reached the shadow button.",
+  );
+  await page.evaluate(() => delete document.body.dataset.shadow);
+  report.shadowTextClick = await command({ kind: "click", tabId, target: { text: "Shadow continue" } });
+  assert.equal(
+    await page.evaluate(() => document.body.dataset.shadow),
+    "clicked",
+    "A text target finds the shadow button.",
+  );
+
+  assert.equal(snapshot.split(`Open settings ${run}`).length, 2, "Only the visible label shows.");
+  assert.doesNotMatch(snapshot, /Hidden label|Hidden fallback/, "Hidden text directly in a shadow root stays out.");
+  report.shadowLabelClick = await command({ kind: "click", tabId, target: { text: `Open settings ${run}` } });
+  assert.equal(
+    await page.evaluate(() => document.body.dataset.label),
+    "clicked",
+    "A text target finds text directly in a shadow root.",
+  );
+  report.shadowLinks = {};
+  for (const name of ["Continue with link", "Continue with slot"]) {
+    const ref = new RegExp(`\\[(e\\d+)\\] button "${name}"`).exec(snapshot)?.[1];
+    assert.ok(ref, `The snapshot gives a ref for "${name}".`);
+    const before = (await asks()).length;
+    await command({ kind: "click", tabId, target: { ref } });
+    const approvals = (await asks()).slice(before);
+    report.shadowLinks[name] = approvals;
+    assert.ok(
+      approvals.some((ask) => ask.kind === "sign-in"),
+      `"${name}" activates a sign-in link across a shadow root, so it asks the sign-in approval.`,
+    );
+  }
+
   const exportRef = /\[(e\d+)\] button "Export"/.exec(snapshot)?.[1];
   const cardRef = /\[(e\d+)\] input text "Card number"/.exec(snapshot)?.[1];
   const editorRef = /\[(e\d+)\] body ""/.exec(snapshot)?.[1];
