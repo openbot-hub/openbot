@@ -5452,25 +5452,26 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const running = activeTurnId
       ? { turnId: activeTurnId, toolSteps: this.#turn.newestToolSteps(activeTurnId, SIDE_QUESTION_PROGRESS_STEPS) }
       : null;
-    const client = this.#providers.createProfileClient(agent.provider, agent.providerAccountId);
-    return yield* this.#profileClients
-      .run(client, (cancelled) =>
-        generateTextWithoutTools(
-          client,
-          { ...model, defaultReasoningEffort: agent.reasoningEffort },
-          sideQuestionPrompt(
-            agent,
-            messages,
-            input,
-            instructionsFile,
-            this.#sharedInstructions?.(),
-            running,
-            agentOpenBotMemoryActive(this.#store.get(agent.id) ?? agent)
-              ? this.#memories.essentialFirstFor(agent.id)
-              : [],
-          ),
-          cancelled,
+    return yield* this.#warmGenerations
+      .generateWith(
+        agent.provider,
+        { ...model, defaultReasoningEffort: agent.reasoningEffort },
+        sideQuestionPrompt(
+          agent,
+          messages,
+          input,
+          instructionsFile,
+          this.#sharedInstructions?.(),
+          running,
+          agentOpenBotMemoryActive(this.#store.get(agent.id) ?? agent)
+            ? this.#memories.essentialFirstFor(agent.id)
+            : [],
         ),
+        {
+          accountId: agent.providerAccountId,
+          cancelled: () => this.#stopping,
+          promptCache: true,
+        },
       )
       .pipe(
         Effect.filterOrFail(
@@ -10956,21 +10957,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (!this.#profileClients.hasSpare()) return yield* failed(sourceText("error.agent.webSearchBusy"), "busy");
     const model = this.#sideCodexModel();
     if (!model) return yield* failed(sourceText("error.provider.noModel"));
-    const client = yield* Effect.try({
-      try: () => this.#providers.createProfileClient("codex"),
-      catch: notReady,
-    });
-    return yield* this.#profileClients
-      .run(client, (cancelled) =>
-        generateTextWithoutTools(
-          client,
-          model,
-          query,
-          cancelled,
-          sideSessionUsageObserver("web-search", this.#store.database.usage, agent.id, "codex", model.id),
-          "webSearch",
-        ),
-      )
+    return yield* this.#warmGenerations
+      .generateWith("codex", model, query, {
+        cancelled: () => this.#stopping,
+        hooks: sideSessionUsageObserver("web-search", this.#store.database.usage, agent.id, "codex", model.id),
+        mode: "webSearch",
+      })
       .pipe(
         Effect.tapError((failure) =>
           Effect.sync(() => logger.warn("Could not search the web.", { agentId, error: failure.cause })),
@@ -11044,20 +11036,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const model = this.#sideCodexModel();
     if (!model) return yield* Effect.fail(failed("No Codex model."));
     const agent = this.#store.get(agentId);
-    const client = yield* Effect.try({
-      try: () => this.#providers.createProfileClient("codex", this.#liveVoiceAccountId(agent)),
-      catch: (cause) => ({ cause }),
-    });
-    return yield* this.#profileClients
-      .run(client, (cancelled) =>
-        generateTextWithoutTools(
-          client,
-          model,
-          prompt,
-          cancelled,
-          sideSessionUsageObserver("voice-summary", this.#store.database.usage, agentId, "codex", model.id),
-        ),
-      )
+    return yield* this.#warmGenerations
+      .generateWith("codex", model, prompt, {
+        accountId: this.#liveVoiceAccountId(agent),
+        cancelled: () => this.#stopping,
+        hooks: sideSessionUsageObserver("voice-summary", this.#store.database.usage, agentId, "codex", model.id),
+        promptCache: true,
+      })
       .pipe(Effect.mapError((failure) => ({ cause: failure.cause })));
   }).bind(this);
 

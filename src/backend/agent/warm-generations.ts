@@ -13,6 +13,7 @@ import {
   removeToollessDirectory,
   startToolless,
   stopToolless,
+  type ToollessMode,
   toollessConfig,
   toollessTurn,
 } from "./profile-generation";
@@ -25,7 +26,7 @@ interface WarmClient {
   readonly owner: AgentClient;
   readonly client: AgentClient;
   readonly cwd: string;
-  config: DynamicRecord | null;
+  readonly configs: Partial<Record<ToollessMode, DynamicRecord>>;
   busy: boolean;
   stale: boolean;
   timer: ReturnType<typeof setTimeout> | null;
@@ -42,6 +43,7 @@ export interface WarmGenerateOptions {
   readonly cancelled?: (() => boolean) | undefined;
   readonly hooks?: GenerationHooks | undefined;
   readonly images?: readonly string[] | undefined;
+  readonly mode?: ToollessMode | undefined;
   readonly outputSchema?: DynamicRecord | null | undefined;
   readonly promptCache?: boolean | undefined;
 }
@@ -90,7 +92,15 @@ export class WarmGenerations {
     prompt: string,
     options: WarmGenerateOptions = {},
   ) {
-    const { accountId, cancelled: externalCancelled, hooks, images = [], outputSchema = null, promptCache } = options;
+    const {
+      accountId,
+      cancelled: externalCancelled,
+      hooks,
+      images = [],
+      mode = "text",
+      outputSchema = null,
+      promptCache,
+    } = options;
     const isCancelled = (slotCancelled: () => boolean) => slotCancelled() || externalCancelled?.() === true;
     const key = warmKey(provider, accountId);
     const owner = this.#options.ownerFor(provider);
@@ -112,7 +122,7 @@ export class WarmGenerations {
           prompt,
           checkCancelled,
           guardHooks(hooks, checkCancelled),
-          "text",
+          mode,
           images,
           outputSchema,
           null,
@@ -130,7 +140,7 @@ export class WarmGenerations {
             catch: (cause) => new ProfileGenerationFailed({ cause }),
           });
           const cwd = yield* makeToollessDirectory();
-          entry = { key, provider, owner, client, cwd, config: null, busy: false, stale: false, timer: null };
+          entry = { key, provider, owner, client, cwd, configs: {}, busy: false, stale: false, timer: null };
           this.#warm.set(key, entry);
         }
         const current = entry;
@@ -139,7 +149,19 @@ export class WarmGenerations {
         current.busy = true;
         return yield* Effect.gen({ self: this }, function* () {
           const turn = yield* restore(
-            this.#turn(key, current, model, prompt, started, isCancelled, hooks, images, outputSchema, promptCache),
+            this.#turn(
+              key,
+              current,
+              model,
+              prompt,
+              started,
+              isCancelled,
+              hooks,
+              mode,
+              images,
+              outputSchema,
+              promptCache,
+            ),
           );
           if (current.client.releaseThread) yield* current.client.releaseThread(turn.threadId).pipe(Effect.ignore);
           if (current.stale || !current.client.running || this.#warm.get(key) !== current)
@@ -159,6 +181,7 @@ export class WarmGenerations {
     started: boolean,
     isCancelled: (slotCancelled: () => boolean) => boolean,
     hooks: GenerationHooks | undefined,
+    mode: ToollessMode,
     images: readonly string[],
     outputSchema: DynamicRecord | null,
     promptCache: boolean | undefined,
@@ -176,26 +199,26 @@ export class WarmGenerations {
               );
             return started ? Effect.void : startToolless(entry.client);
           });
-          if (!started) {
-            yield* prepare;
-            entry.config = yield* toollessConfig(entry.client, "text");
-          } else if (entry.config === null) {
-            entry.config = yield* toollessConfig(entry.client, "text");
+          yield* prepare;
+          let config = entry.configs[mode];
+          if (!config) {
+            config = yield* toollessConfig(entry.client, mode);
+            entry.configs[mode] = config;
           }
           return yield* toollessTurn(
             entry.client,
             entry.cwd,
             model,
             prompt,
-            started ? prepare : Effect.void,
+            Effect.void,
             guardHooks(hooks, checkCancelled),
-            "text",
+            mode,
             images,
             outputSchema,
             undefined,
             null,
             promptCache,
-            entry.config,
+            config,
           );
         }),
       )

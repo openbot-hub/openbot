@@ -3623,6 +3623,8 @@ export class OpenBotToolRouter {
     }
 
     if (params.tool === "list_agents") {
+      const LIST_AGENTS_MAX_BYTES = 32_000;
+      const redact = (value: string) => this.#hooks.redactMcp(redactText(value));
       const workingAgentIds = this.#hooks.workingAgentIds();
       const openWaits = this.#waits.countByAgent();
       const awaitedTeammates = this.#mailbox.awaitedTeammates();
@@ -3656,9 +3658,9 @@ export class OpenBotToolRouter {
         );
         return {
           id: agent.id,
-          name: agent.name,
-          title: agent.title,
-          description: listedDescription(agent.description),
+          name: redact(agent.name),
+          title: redact(agent.title),
+          description: listedDescription(redact(agent.description)),
           status: this.#hooks.isDeleting(agent.id)
             ? "deleting"
             : working
@@ -3681,7 +3683,44 @@ export class OpenBotToolRouter {
         };
       });
       const chatLink = agentChatUrlPattern(this.#appLinks());
-      return openBotToolResult({ agents, ...(chatLink === null ? {} : { chatLink }) });
+      const linkField = chatLink === null ? {} : { chatLink };
+      const fullPayload = { agents, ...linkField };
+      if (Buffer.byteLength(JSON.stringify(fullPayload)) <= LIST_AGENTS_MAX_BYTES)
+        return openBotToolResult(fullPayload);
+      const compactAgents = agents.map(({ description: _description, ...rest }) => rest);
+      const compactPayload = {
+        agents: compactAgents,
+        ...linkField,
+        note: "Descriptions omitted to fit the size limit. Call read_agent(agentId) for full details.",
+      };
+      if (Buffer.byteLength(JSON.stringify(compactPayload)) <= LIST_AGENTS_MAX_BYTES)
+        return openBotToolResult(compactPayload);
+      const note = "Agent list truncated to fit the size limit. Call read_agent(agentId) for details.";
+      const kept: typeof compactAgents = [];
+      let usedBytes = Buffer.byteLength(
+        JSON.stringify({
+          agents: [],
+          ...linkField,
+          truncated: true,
+          totalAgents: compactAgents.length,
+          omittedAgents: compactAgents.length,
+          note,
+        }),
+      );
+      for (const entry of compactAgents) {
+        const entryBytes = Buffer.byteLength(JSON.stringify(entry)) + (kept.length === 0 ? 0 : 1);
+        if (usedBytes + entryBytes > LIST_AGENTS_MAX_BYTES) break;
+        kept.push(entry);
+        usedBytes += entryBytes;
+      }
+      return openBotToolResult({
+        agents: kept,
+        ...linkField,
+        truncated: true,
+        totalAgents: compactAgents.length,
+        omittedAgents: compactAgents.length - kept.length,
+        note,
+      });
     }
 
     if (params.tool === "list_models") {

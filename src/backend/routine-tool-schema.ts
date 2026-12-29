@@ -64,6 +64,21 @@ export const routineScheduleZodSchema = z
   ])
   .describe("HH:mm local; weekday 0=Sun..6=Sat; >=3 min.");
 
+export const advertisedRoutineScheduleZodSchema = z
+  .object({
+    kind: z.enum(["hourly", "daily", "weekdays", "weekly", "monthly", "interval", "advanced", "custom", "once"]),
+    minute: z.number().int().optional(),
+    weekday: z.number().int().optional(),
+    day: z.number().int().optional(),
+    amount: z.number().int().optional(),
+    months: z.array(z.number().int()).optional(),
+    days: z.object({ kind: z.string(), days: z.array(z.number().int()).optional() }).optional(),
+  })
+  .catchall(z.unknown())
+  .describe(
+    "HH:mm local, >=3m, weekday 0=Sun..6=Sat: hourly{minute}, daily|weekdays{time}, weekly{weekday,time}, monthly{day,time}, interval{amount,unit:minutes|hours|days,anchorAt}, advanced{months,days:{kind:every-day|days-of-week|days-of-month,days?},time:{kind:at-time,time}|{kind:every,amount,unit}}, custom{expression}, once{date:YYYY-MM-DD,time}.",
+  );
+
 export const ROUTINE_INSTRUCTION_RULE =
   "Self-contained (no chat history): name tools, tabs, accounts, steps, report target, and when silent. Runs cannot create routines.";
 
