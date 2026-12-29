@@ -3815,7 +3815,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       }
       if (this.#flavor.sessionBusy?.(error)) return yield* this.#refuseBusySession(request.sessionId);
       recovery = this.#flavor.restoreFailure?.(error, method) ?? null;
-      if (!recovery && isUnloadableSession(error, method, this.#flavor)) {
+      if (!recovery && isUnloadableSession(error, this.#flavor)) {
         logger.warn("An ACP agent could not open a saved session. OpenBot starts a new one.", {
           provider: this.provider,
           method,
@@ -3846,7 +3846,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       } catch (error) {
         if (
           (method === "load" && isSessionNotFound(error, request.sessionId, this.#flavor)) ||
-          isUnloadableSession(error, method, this.#flavor)
+          isUnloadableSession(error, this.#flavor)
         )
           return yield* providerFailure(
             new MissingAcpSessionError(`ACP session not found: ${request.sessionId}`, error),
@@ -9594,7 +9594,7 @@ function isSessionNotFound(error: unknown, sessionId: string, flavor: AcpFlavor)
 const DAMAGED_SESSION_STORE =
   /\bdatabase disk image is malformed\b|\bfile is not a database\b|\bdatabase (?:is )?corrupt/iu;
 
-const UNREADABLE_SESSION_STORE = /^Invalid Unified session store:/u;
+const UNREADABLE_SESSION_STORE = /^(?:Invalid Unified session store|stored JSON document is at capacity):/u;
 
 const SESSION_TOO_LONG_TO_OPEN = /\bMaximum call stack size exceeded\b/u;
 
@@ -9603,7 +9603,7 @@ const MODEL_RESTORE_REFUSAL =
 
 const INTERNAL_ERROR_PREFIX = /^Internal error:\s*/iu;
 
-function isUnloadableSession(error: unknown, method: "load" | "resume", flavor: AcpFlavor): boolean {
+function isUnloadableSession(error: unknown, flavor: AcpFlavor): boolean {
   if (!(error instanceof RequestError)) return false;
   if (error.code === -32603)
     return (
@@ -9611,7 +9611,7 @@ function isUnloadableSession(error: unknown, method: "load" | "resume", flavor: 
       SESSION_TOO_LONG_TO_OPEN.test(failureText(error)) ||
       (flavor.unloadableOnBareRestoreError === true && isBareInternalError(error))
     );
-  return method === "load" && error.code === -31002 && UNREADABLE_SESSION_STORE.test(error.message);
+  return error.code === -31002 && UNREADABLE_SESSION_STORE.test(error.message);
 }
 
 function isBareInternalError(error: RequestError): boolean {

@@ -47,6 +47,7 @@ import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
 import { useServers } from "../servers/servers-context";
 import { noteLicenseReminderSend } from "../settings/license-reminder";
+import { noteSidebarPromoMessageSent } from "../sidebar/sidebar-promo-schedule";
 import { notifyTeamTyping } from "../team/team-typing";
 import { useWindowPage } from "../window/window-page-context";
 import { takeAttachmentKinds } from "./attachment-analytics";
@@ -1540,6 +1541,7 @@ const Conversation = createSimpleContext({
         });
         noteAgentMessageSent();
         noteSocialFollowMessageSent();
+        if (!landingPreview) noteSidebarPromoMessageSent();
         return { messageId: receipt.deliveries[0]?.id ?? receipt.messageId };
       } catch (error) {
         analytics.track("message_send", {

@@ -19,6 +19,7 @@ export const messages = {
   "preview.folder.empty": "Bu klasör boş.",
   "preview.folder.truncated": "Yalnızca ilk {limit} öğe gösteriliyor.",
   "preview.truncated": "Önizleme, {limit} karakterde kesildi.",
+  "preview.withoutColors": "Dosya veya satırlarından biri çok uzun olduğu için renksiz gösteriliyor.",
   "preview.unavailable": "Önizleme yok.",
   "preview.unsupported.title": "Önizleme yok",
   "preview.unsupported.description": "Bu tür dosyalar kendi varsayılan uygulamasıyla açılabilir.",

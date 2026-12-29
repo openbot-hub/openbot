@@ -1881,11 +1881,13 @@
 }
 
 aside.sidebar:hover .wrapped-promo,
+.wrapped-promo[data-pointer-in-sidebar],
 .wrapped-promo:focus-within {
   --wrapped-promo-play: running;
 }
 
 :root[data-openbot-ambient-motion-paused] aside.sidebar:hover .wrapped-promo,
+:root[data-openbot-ambient-motion-paused] .wrapped-promo[data-pointer-in-sidebar],
 :root[data-openbot-ambient-motion-paused] .wrapped-promo:focus-within {
   --wrapped-promo-play: paused;
 }
@@ -2061,11 +2063,7 @@ aside.sidebar:hover .wrapped-promo,
   animation-play-state: running, var(--wrapped-promo-play);
 }
 
-.wrapped-promo-actions {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.wrapped-promo-actions svg {
+.wrapped-promo .sidebar-mobile-app-platforms svg {
   fill: currentColor;
 }
 

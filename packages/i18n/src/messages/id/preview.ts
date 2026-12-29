@@ -19,6 +19,7 @@ export const messages = {
   "preview.folder.empty": "Folder ini kosong.",
   "preview.folder.truncated": "Hanya {limit} item pertama yang ditampilkan.",
   "preview.truncated": "Pratinjau dipotong setelah {limit} karakter.",
+  "preview.withoutColors": "Ditampilkan tanpa warna karena file atau salah satu barisnya sangat panjang.",
   "preview.unavailable": "Pratinjau tidak tersedia.",
   "preview.unsupported.title": "Pratinjau tidak tersedia",
   "preview.unsupported.description": "Jenis file ini dapat dibuka di aplikasi bawaannya.",

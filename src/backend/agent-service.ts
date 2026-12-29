@@ -1794,16 +1794,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         queueHold: (agentId, taskId) => this.#drain.laneHold(agentId, taskId),
         endNoticeShown: (report) => this.#reportShown(report),
         pauseNoticeShown: ({ agentId, text }) => this.#updateMessagePreview(agentId, text, "report"),
-        checkScriptSkips: (run, checkScript) => {
+        runCheckScript: (run, checkScript) => {
           const agent = this.listAgents().find((entry) => entry.id === run.agentId);
-          if (!agent) return Effect.succeed(false);
+          if (!agent) return Effect.succeed({ kind: "wake", scriptName: checkScript });
           return runRoutineCheckScript({
             agent,
             sharedRoot: this.#store.sharedRoot,
             checkScript,
             routineId: run.routineId,
             scheduledFor: run.scheduledFor,
-          }).pipe(Effect.map((outcome) => outcome === "skip"));
+            redact: (text) => this.#mcp.redactForAgent(text),
+          });
         },
         forkRun: this.#forkRoutineRun,
         routineDeleted: (agentId, routineId) => {

@@ -399,8 +399,17 @@ provider (`confineSpawnTarget`), so the script has the agent's access, not the h
 non-empty output line is the JSON object `{"wakeAgent": false}`, `RoutineScheduler` marks the run
 `succeeded` with no delivery, no model turn and no chat message. Any other output, an exit code other
 than 0, a time-out, a missing file, or an agent that cannot be confined wakes the agent as before.
-Manual, Test, script and webhook runs never run the check script. OpenBot does not put the script output
-in the prompt. The due pass does not wait for a script: `RoutineScheduler` gives the run to the
+Manual, Test, script and webhook runs never run the check script. When the script wakes the agent with
+non-empty output, OpenBot redacts secrets (`redactForAgent` / `redactSecrets`, keeping emails and large
+JSON intact), caps the text to 8,000 characters (keeping both the head and tail when truncated), persists
+it atomically with delivery attachment in `AgentRoutineStore` (`routine:check-script-result:<runId>`),
+passes it to the model as untrusted data after `--- end of routine task ---` in `deliveryPromptInput` so
+the agent does not repeat checks the script already completed, and deletes the stored receipt once the
+run succeeds or is cancelled, or when the routine is deleted (failed or interrupted runs keep the result
+so a retried turn still receives it). A bare `{"wakeAgent": true}` marker on the last line is stripped. When the
+script is missing, cannot be confined, times out, hits the 64 KB output limit, or exits non-zero,
+OpenBot still wakes the agent and includes a short redacted failure reason and up to 2,000 characters of
+stderr/stdout so the agent can complete the task or fix the script. The due pass does not wait for a script: `RoutineScheduler` gives the run to the
 `forkRun` hook, which `AgentService` forks into its scope, so a slow script does not delay other
 routines, and stop interrupts the script. While the script runs, the routine counts as live, so the next
 occurrence does not overlap it. A run that stop interrupts stays queued and runs again at the next start. When the script ends, a run that a person stopped stays cancelled, and a run whose agent is gone or is being deleted ends as cancelled with no delivery.

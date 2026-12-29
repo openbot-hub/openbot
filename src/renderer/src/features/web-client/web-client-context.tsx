@@ -133,6 +133,7 @@ import {
 import { followsServerUpdate } from "../servers/server-update-flow";
 import { noteLicenseReminderSend } from "../settings/license-reminder";
 import { createSidebarPreferences } from "../sidebar/sidebar-preferences";
+import { noteSidebarPromoMessageSent } from "../sidebar/sidebar-promo-schedule";
 import { defaultSidebarLayout } from "../sidebar/sidebar-sections";
 import { createHostRestartToasts, type HostRestartView } from "../updates/host-restart-toast";
 import { forgetUsageReports, keepUsageReports } from "../usage/usage-report-cache";
@@ -2556,6 +2557,7 @@ export function createWebWorkspace(
         if (current === generation) report(error);
       });
     if (hostId) noteLicenseReminderSend(sender, hostId);
+    noteSidebarPromoMessageSent();
     return { messageId };
   }
   function markRead() {

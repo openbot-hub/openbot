@@ -19,6 +19,7 @@ export const messages = {
   "preview.folder.empty": "Dieser Ordner ist leer.",
   "preview.folder.truncated": "Es werden nur die ersten {limit} Elemente angezeigt.",
   "preview.truncated": "Vorschau nach {limit} Zeichen gekürzt.",
+  "preview.withoutColors": "Ohne Farben, weil die Datei oder eine ihrer Zeilen sehr lang ist.",
   "preview.unavailable": "Vorschau nicht verfügbar.",
   "preview.unsupported.title": "Vorschau nicht verfügbar",
   "preview.unsupported.description": "Dieser Dateityp kann in seiner Standardanwendung geöffnet werden.",

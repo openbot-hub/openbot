@@ -34,6 +34,13 @@ prebuilt AAR of an Expo module and ignores a patch to its Kotlin source, so
 A patch to the native code of another Expo module needs the same entry. iOS also links precompiled
 Expo modules by default, so a patch to Expo Swift code needs `expo.autolinking.ios.buildFromSource`.
 
+expo-sharing 58.0.24 is patched in `patches/expo-sharing@58.0.24.patch` so Android keeps a share that
+starts the app again. When Android stopped the process but the app is still in Recents, the share comes
+through `onNewIntent` while `expo-updates` holds the app load, and `ReactActivityDelegateWrapper` of
+`expo` drops it. The patch also saves the share from the AndroidX new intent listener, which still gets
+it. Remove this part when an Expo release has [#51192](https://github.com/expo/expo/pull/51192). The same
+patch ends a share that stays open and removes OpenBot from its own share sheet.
+
 These patches and config plugins stop crashes and "not responding" reports of Android 1.4.19. They make
 a new runtime version, so they need a store build and cannot go to 1.4.19 as an update:
 

@@ -19,6 +19,7 @@ export const messages = {
   "preview.folder.empty": "هذا المجلد فارغ.",
   "preview.folder.truncated": "تظهر أول {limit} عناصر فقط.",
   "preview.truncated": "اقتُطعت المعاينة بعد {limit} حرف.",
+  "preview.withoutColors": "يظهر الملف بلا ألوان لأنه طويل جدًا أو يحتوي على سطر طويل جدًا.",
   "preview.unavailable": "المعاينة غير متاحة.",
   "preview.unsupported.title": "المعاينة غير متاحة",
   "preview.unsupported.description": "يمكن فتح هذا النوع من الملفات في تطبيقه الافتراضي.",

@@ -128,6 +128,8 @@ export const messages = defineMessages("error.remote", {
   "error.remote.tooManyStreams": "Too many host streams are open.",
   "error.remote.streamSocketFailed": "The host stream socket failed.",
   "error.remote.signalRecoveryFailed": "Remote Signal recovery failed.",
+  "error.remote.hostConnectionServiceTimeout":
+    "This computer could not connect to the OpenBot connection service in time. Check its internet connection, VPN or proxy, then try again.",
   "error.remote.signalTimeout": "The Remote Signal connection timed out.",
   "error.remote.serverConnectionReplaced": "The server connection was replaced.",
   "error.remote.selectedServerOffline": "The selected server is offline.",
