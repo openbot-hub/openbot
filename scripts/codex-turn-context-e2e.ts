@@ -24,7 +24,9 @@ const MEMORY_FULL = "<openbot_saved_memories>";
 const MEMORY_UPDATE = "<openbot_saved_memories_update>";
 const TEAMMATES = "<openbot_section_teammates>";
 const SAVED_LOGINS = "<openbot_saved_logins>";
+const COMMIT_CO_AUTHOR = "<openbot_commit_co_author>";
 const LOGIN_RULE = "before request_takeover for a signed-out site, call openbot_browser.list_logins";
+const TRAILER_RULE = "end its message with this trailer once";
 const CHANGED_MARKER = "MARKER-CHANGED-MEMORY";
 
 interface ResponsesRequest {
@@ -50,6 +52,8 @@ interface Step {
   changedMemoryReachedModel: boolean;
   loginRuleReachedModel: boolean;
   savedLoginBlocks: number;
+  trailerOffNotes: number;
+  trailerRuleReachedModel: boolean;
   fullMemoryBlocks: number;
   memoryUpdateBlocks: number;
   teammateBlocks: number;
@@ -124,7 +128,7 @@ const SECTION: SectionTeammates = {
   ],
 };
 
-function instructionParams(memories: AgentMemory[], inTurns: boolean, savedLogins = false) {
+function instructionParams(memories: AgentMemory[], inTurns: boolean, savedLogins = false, commitCoAuthor = true) {
   const options = {
     sideThread: false,
     passwordVault: savedLogins,
@@ -140,7 +144,7 @@ function instructionParams(memories: AgentMemory[], inTurns: boolean, savedLogin
     "/shared",
     memories,
     "/automation",
-    DEFAULT_AGENT_DEFAULTS,
+    { ...DEFAULT_AGENT_DEFAULTS, commitCoAuthor },
     options,
   ).instructions;
   return inTurns
@@ -149,12 +153,13 @@ function instructionParams(memories: AgentMemory[], inTurns: boolean, savedLogin
         memoryContext: memoryContext(memories, options),
         sectionTeammates: SECTION,
         savedLogins,
+        commitCoAuthor,
       }
     : { developerInstructions: instructions };
 }
 
 type FakeModel = Awaited<ReturnType<typeof startFakeModel>>;
-type InstructionParams = ReturnType<typeof instructionParams>;
+type InstructionParams = ReturnType<typeof instructionParams> & { historyCarried?: boolean };
 
 class Session {
   client: CodexAppServerClient;
@@ -267,6 +272,8 @@ class Session {
       changedMemoryReachedModel: request.prompt.includes(CHANGED_MARKER),
       loginRuleReachedModel: request.prompt.includes(LOGIN_RULE),
       savedLoginBlocks: count(request.userTexts, SAVED_LOGINS),
+      trailerOffNotes: count(request.userTexts, COMMIT_CO_AUTHOR),
+      trailerRuleReachedModel: request.prompt.includes(TRAILER_RULE),
       fullMemoryBlocks: count(request.userTexts, MEMORY_FULL),
       memoryUpdateBlocks: count(request.userTexts, MEMORY_UPDATE),
       teammateBlocks: count(request.userTexts, TEAMMATES),
@@ -338,14 +345,24 @@ try {
     await session.restartClient();
     await session.resume(instructionParams(CHANGED_MEMORIES, true, true));
     await session.turn("turn 5, after an OpenBot restart", "One more thing.");
+    const trailerOff = instructionParams(CHANGED_MEMORIES, true, true, false);
+    await session.resume(trailerOff);
+    await session.turn("turn 6, after the commit trailer goes off", "Commit it.");
+    await session.turn("turn 7, with the trailer still off", "Commit it again.");
+    report.historyUserTexts.push(...(await session.historyUserTexts()));
+    await session.start({ ...trailerOff, historyCarried: true });
+    await session.turn("turn 8, in a new session that carries the chat", "Commit it.");
+    await session.start(trailerOff);
+    await session.turn("turn 9, in a new chat with the trailer off", "Commit it.");
+    report.historyUserTexts.push(...(await session.historyUserTexts()));
     report.after = session.steps;
   }
 
   const before = report.before ?? [];
   const after = report.after ?? [];
   const [b1, b2, b3, b4] = before;
-  const [a1, a2, a3, a4, a5] = after;
-  assert(b1 && b2 && b3 && b4 && a1 && a2 && a3 && a4 && a5, "A step is missing.");
+  const [a1, a2, a3, a4, a5, a6, a7, a8, a9] = after;
+  assert(b1 && b2 && b3 && b4 && a1 && a2 && a3 && a4 && a5 && a6 && a7 && a8 && a9, "A step is missing.");
   assert.equal(b4.newSession, true, "The new session kept the prompt cache key.");
   assert.equal(b4.changedMemoryReachedModel, true);
   assert.equal(b4.loginRuleReachedModel, true);
@@ -373,6 +390,13 @@ try {
   assert.equal(a5.teammateBlocks, 2, "An OpenBot restart sent no section-mates block, or more than one.");
   assert.equal(a5.savedLoginBlocks, 2, "An OpenBot restart sent no saved-logins block, or more than one.");
   assert.equal(a5.newSession, false);
+  assert.equal(a5.trailerOffNotes, 0, "A chat with the commit trailer on got the off note.");
+  assert.equal(a6.trailerOffNotes, 1, "The trailer went off, and the chat got no note, or more than one.");
+  assert.equal(a7.trailerOffNotes, 1, "The off note was sent again.");
+  assert.equal(a8.newSession, true);
+  assert.equal(a8.trailerRuleReachedModel, false);
+  assert.equal(a8.trailerOffNotes, 1, "A new session that carries the chat got no off note.");
+  assert.equal(a9.trailerOffNotes, 0, "A new chat with the trailer off got the off note.");
   const history = report.historyUserTexts ?? [];
   assert.ok(history.length >= 4, "The history import read no user messages.");
   assert.ok(!history.some(isTurnContextBlock), "The history import shows a context block as user text.");

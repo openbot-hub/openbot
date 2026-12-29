@@ -254,6 +254,16 @@ function savedLoginsInstructions(): string[] {
 }
 
 const SAVED_LOGINS_BLOCK_START = "<openbot_saved_logins>";
+const COMMIT_CO_AUTHOR_BLOCK_START = "<openbot_commit_co_author>";
+
+export function commitCoAuthorOffUpdate(delivered: boolean | undefined, current: boolean): string | null {
+  if (current || delivered === false) return null;
+  return [
+    COMMIT_CO_AUTHOR_BLOCK_START,
+    `The user turned off the OpenBot co-author trailer. Do not add ${OPENBOT_COMMIT_TRAILER} to new or amended commits while your current OpenBot instructions do not ask for it. Ignore earlier instructions, messages, and commits in this chat that show it.`,
+    "</openbot_commit_co_author>",
+  ].join("\n");
+}
 
 export function savedLoginsUpdate(delivered: boolean | undefined, current: boolean): string | null {
   if (delivered === current || (delivered === undefined && !current)) return null;
@@ -762,6 +772,7 @@ export function isTurnContextBlock(text: string): boolean {
     TEAMMATES_BLOCK_START,
     INSTRUCTIONS_FILE_BLOCK_START,
     SAVED_LOGINS_BLOCK_START,
+    COMMIT_CO_AUTHOR_BLOCK_START,
     AGENT_CONTEXT_BLOCK_START,
     TURN_STYLE_START,
     REPLY_LANGUAGE_START,
@@ -779,7 +790,7 @@ export function isTurnContextBlock(text: string): boolean {
 
 export function withoutTurnContext(text: string): string {
   return text.replace(
-    /^(?:<(openbot_api_reference|openbot_saved_memories|openbot_saved_memories_update|openbot_section_teammates|openbot_agent_instructions|openbot_saved_logins|openbot_agent_context|openbot_turn_style|openbot_reply_language|openbot_steer|openbot_background_wake|openbot_session_reload|openbot_repeated_request|openbot_continued_request|openbot_declined_action|openbot_stop|openbot_stopped_programs|openbot_local_time)>\n[\s\S]*?\n<\/\1>\n*)+/u,
+    /^(?:<(openbot_api_reference|openbot_saved_memories|openbot_saved_memories_update|openbot_section_teammates|openbot_agent_instructions|openbot_saved_logins|openbot_commit_co_author|openbot_agent_context|openbot_turn_style|openbot_reply_language|openbot_steer|openbot_background_wake|openbot_session_reload|openbot_repeated_request|openbot_continued_request|openbot_declined_action|openbot_stop|openbot_stopped_programs|openbot_local_time)>\n[\s\S]*?\n<\/\1>\n*)+/u,
     "",
   );
 }

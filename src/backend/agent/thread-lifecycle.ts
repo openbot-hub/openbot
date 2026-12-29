@@ -1479,6 +1479,7 @@ export class ThreadLifecycle {
           ...(routine ? this.#routineParams(agent.id, params) : params),
           ephemeral: false,
           ...(projectId ? { projectId } : {}),
+          ...(startReason === "new-session" ? {} : { historyCarried: true }),
         },
         decodeThreadResponse,
       )
@@ -2174,6 +2175,9 @@ export class ThreadLifecycle {
           ...(externalMemory ? { memoryApp: externalMemory.app } : {}),
           sectionTeammates: section,
           savedLogins: options.passwordVault,
+          ...(isGameStudioProfile(agent.description)
+            ? {}
+            : { commitCoAuthor: this.#store.agentDefaults().commitCoAuthor }),
           ...(options.instructionsFileInTurns ? { instructionsFile: options.instructionsFile } : {}),
           ...(options.agentContextInTurns ? { agentContext: agentContext.join("\n") } : {}),
           ...(options.responseStyle === "natural" && takesTurnStyleReminder(client.provider)
