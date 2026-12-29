@@ -3017,10 +3017,22 @@ export class OpenBotToolRouter {
     return agent;
   }
 
-  #peerAgents(senderAgentId: string): AgentSummary[] {
+  #peerAgents(senderAgentId: string, answersBuilder = false): AgentSummary[] {
     return this.#hooks
       .listAgents()
-      .filter((agent) => agent.id === senderAgentId || !isWorkflowBuilderAgentId(agent.id));
+      .filter((agent) => agent.id === senderAgentId || answersBuilder || !isWorkflowBuilderAgentId(agent.id));
+  }
+
+  #answersBuilderRequest(agentId: string, turnId: string, replyToMessageId: unknown): boolean {
+    const reference = isString(replyToMessageId) ? cleanReplyReference(replyToMessageId) : null;
+    const messageId = reference && this.#mailbox.replyReferenceMessageId(reference);
+    const replied = messageId ? this.#mailbox.deliveryForMessage(messageId, agentId) : null;
+    return [...this.#mailbox.findDeliveriesByTurn(agentId, turnId), ...(replied ? [replied] : [])].some(
+      ({ delivery }) =>
+        delivery.sender.kind === "agent" &&
+        isWorkflowBuilderAgentId(delivery.sender.agentId) &&
+        delivery.expectsReply !== false,
+    );
   }
 
   readonly #readAgent = Effect.fn("OpenBotToolRouter.readAgent")(function* (
@@ -5351,8 +5363,8 @@ export class OpenBotToolRouter {
     return [...ids];
   }
 
-  #reachableAgents(senderAgentId: string, requesterIds: readonly string[]): AgentSummary[] {
-    return this.#peerAgents(senderAgentId).filter(
+  #reachableAgents(senderAgentId: string, requesterIds: readonly string[], answersBuilder = false): AgentSummary[] {
+    return this.#peerAgents(senderAgentId, answersBuilder).filter(
       (agent) =>
         agent.id === senderAgentId ||
         requesterIds.every(
@@ -6215,7 +6227,10 @@ export class OpenBotToolRouter {
       }
       if (recipientValues.includes(senderAgentId)) throw new Error("An agent cannot message itself.");
       const requesterIds = this.#memberRequesters(senderAgentId, params.turnId);
-      const agents = this.#reachableAgents(senderAgentId, requesterIds);
+      const answersBuilder =
+        params.arguments.newThreadTitle === undefined &&
+        this.#answersBuilderRequest(senderAgentId, params.turnId, params.arguments.replyToMessageId);
+      const agents = this.#reachableAgents(senderAgentId, requesterIds, answersBuilder);
       const known = new Map(agents.map((agent) => [agent.id, agent]));
       for (const recipient of recipientValues) {
         const agent = known.get(recipient);
@@ -6309,6 +6324,8 @@ export class OpenBotToolRouter {
       );
       const [answerTaskId = null] = answerTaskIds.size === 1 ? answerTaskIds : [];
       const taskId = answerTaskId && this.#tasks.threadId(answerTaskId) !== null ? answerTaskId : undefined;
+      if (taskId === undefined && recipientValues.some((id) => isWorkflowBuilderAgentId(id)))
+        return openBotToolFailure(BUILDER_REPLY_REFUSED);
       const answersThread = taskId !== undefined && replyTo !== null && this.#mailbox.expectsReply(replyTo);
       const continuedTaskId =
         replyTo && !answersThread && threadAgentId !== undefined && recipientValues.length === 1
@@ -6387,6 +6404,9 @@ function sendsOnlyToSelf(args: unknown, senderAgentId: string): boolean {
     args.recipientAgentIds[0] === senderAgentId
   );
 }
+
+const BUILDER_REPLY_REFUSED =
+  "Send the answer to the Workflow builder alone, with the message id of its request as replyToMessageId. If that fails too, write the full result as your final answer: OpenBot sends it to the Workflow builder.";
 
 const OWN_CHAT_NOTE_SENT =
   "OpenBot sent the note to your main chat for the user to read. It starts no task and gets no reply. Do not wait. If the person asked for a new task thread there, tell them what to type in your main chat to start it. Otherwise continue the channel work here.";

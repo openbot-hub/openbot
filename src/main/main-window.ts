@@ -86,7 +86,7 @@ import { sendToRenderer } from "./renderer-ipc";
 import { isTrustedRendererUrl } from "./trusted-renderer";
 import type { StartWindowState } from "./unattended-update-policy";
 import type { UpdateService } from "./update-service";
-import { followWindowGlass, glassWindowOptions } from "./window-appearance";
+import { followNativeFrameTheme, followWindowGlass, glassWindowOptions } from "./window-appearance";
 import { followWindowButtonSide, WINDOW_BUTTON_INSET } from "./window-buttons";
 
 const MAIN_WINDOW_DARK_BACKGROUND = "#0b0d0e";
@@ -395,6 +395,7 @@ export function createMainWindowController({
     });
     hideMenuBar(window);
     followWindowGlass(window, MAIN_WINDOW_DARK_BACKGROUND);
+    followNativeFrameTheme(window);
 
     window.once("ready-to-show", async () => {
       await earlyEntryHold?.released;
@@ -582,6 +583,7 @@ export function createMainWindowController({
     });
     hideMenuBar(window);
     followWindowGlass(window, MAIN_WINDOW_DARK_BACKGROUND);
+    followNativeFrameTheme(window);
     window.once("ready-to-show", () => window.show());
     window.on("closed", options.onClosed);
     keepDockWhileWindowShows(window);

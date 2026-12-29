@@ -52,7 +52,7 @@ import type { ClosedPeriod } from "../backend/routine-store";
 import { OWNER_NOTIFICATION_KEY } from "./agent-notification-level-store";
 import { watchAppArchive } from "./app-archive-watch";
 import { readAppVariant, resolveAppIconPath, resolveLogoColorIconPath, resolveMenuBarIconPath } from "./app-icon";
-import { readSavedAppearance, readSavedTransparentWindow } from "./appearance-service";
+import { readSavedAppearance, readSavedScheme, readSavedTransparentWindow } from "./appearance-service";
 import { removeAppImageLaunchEnvironment } from "./appimage-runtime-environment";
 import {
   APPEARANCE_PREFERENCE_FILE,
@@ -99,6 +99,7 @@ import {
   restartOnXWaylandWithoutMonitor,
   setAboveAppsXWayland,
   takeXWaylandRestartMarker,
+  usesX11Windows,
 } from "./linux-wayland-output";
 import {
   LOCAL_SERVER_DAMAGED_DATABASE_EXIT_CODE,
@@ -176,6 +177,7 @@ import {
 import { trustSystemCertificates } from "./system-certificates";
 import { systemHourCycle } from "./system-hour-cycle";
 import { TeardownRegistry } from "./teardown-registry";
+import { THEME_PALETTE_DIRECTORY } from "./theme-palette-files";
 import type { TraceFile } from "./trace-file";
 import { setIpcCallObserver } from "./trusted-ipc";
 import {
@@ -188,7 +190,12 @@ import { macShipItDirectory, shipItInstallInProgress } from "./update-install-gu
 import { holdWakeOverUpdateRestart } from "./update-restart-wake-hold";
 import { UPDATE_INSTALL_TIMEOUT_MS } from "./update-service";
 import { WaitingPhoneHost } from "./waiting-phone-host";
-import { setInitialNativeFrameTheme, setInitialWindowGlass, setWindowAppearance } from "./window-appearance";
+import {
+  setInitialFrameScheme,
+  setInitialNativeFrameTheme,
+  setInitialWindowGlass,
+  setWindowAppearance,
+} from "./window-appearance";
 import { placeWindowButtons } from "./window-buttons";
 import { configureWindowsGpu, windowsGpuRelaunchArguments } from "./windows-gpu-recovery";
 import { clearWindowsNotifications } from "./windows-notification-history";
@@ -1948,6 +1955,15 @@ if (!hasSingleInstanceLock) {
         if (process.platform === "win32")
           setInitialNativeFrameTheme(
             await runCauseEffect(readSavedAppearance(join(app.getPath("userData"), APPEARANCE_PREFERENCE_FILE))),
+          );
+        if (usesX11Windows())
+          setInitialFrameScheme(
+            await runCauseEffect(
+              readSavedScheme(
+                join(app.getPath("userData"), APPEARANCE_PREFERENCE_FILE),
+                join(app.getPath("userData"), THEME_PALETTE_DIRECTORY),
+              ),
+            ),
           );
       }
       const mainWindow = runsAsServer ? null : windows.openMainWindow();

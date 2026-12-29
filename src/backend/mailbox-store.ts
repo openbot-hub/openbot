@@ -21,6 +21,7 @@ import type {
   QueueDelivery,
   QueueDeliveryStatus,
   QueuedMessageReceipt,
+  QueueRequestOutcome,
   QueueSnapshot,
   QueueSteerFallback,
 } from "@openbot/contracts/ipc";
@@ -4206,6 +4207,21 @@ export class MailboxStore {
     });
   }
 
+  #failedRequestOutcome(message: StoredMessage): QueueRequestOutcome | undefined {
+    const { sender, replyToMessageId } = message;
+    if (sender.kind !== "agent" || replyToMessageId === null || message.expectsReply !== false) return undefined;
+    const key = Object.entries(this.#state.idempotency).find(
+      ([candidate, messageId]) => messageId === message.id && candidate.startsWith(FAILED_REQUEST_KEY_PREFIX),
+    )?.[0];
+    if (key === undefined) return undefined;
+    const request =
+      this.#deliveryById(key.slice(FAILED_REQUEST_KEY_PREFIX.length)) ??
+      this.#deliveriesFor(sender.agentId).find(
+        ({ turnId }) => turnId !== null && failedLaterTurnKey(turnId, replyToMessageId) === key,
+      );
+    return request?.status === "interrupted" || request?.status === "cancelled" ? request.status : "failed";
+  }
+
   hasSentResultFor(deliveryId: string): boolean {
     const delivery = this.#deliveryById(deliveryId);
     if (!delivery?.turnId) return false;
@@ -6134,9 +6150,11 @@ export class MailboxStore {
       publicDelivery.status = "running";
       publicDelivery.turnId = delivery.planContinuation?.turnIds.at(-1) ?? null;
     }
+    const requestOutcome = delivery.status === "queued" ? this.#failedRequestOutcome(message) : undefined;
     return {
       ...publicDelivery,
       ...(steerFallback && delivery.status === "queued" ? { steerFallback } : {}),
+      ...(requestOutcome ? { requestOutcome } : {}),
       sender: structuredClone(message.sender),
       text: message.text,
       attachments: message.attachments.map(toAttachmentSummary),

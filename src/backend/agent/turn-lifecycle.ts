@@ -4560,7 +4560,8 @@ export class TurnLifecycle {
           this.#compaction.clearRunningCompaction(threadId);
           return;
         }
-        this.#compaction.observeCompaction(threadId, status, "none");
+        const runningSince = isRecord(params) && typeof params.startedAt === "number" ? params.startedAt : undefined;
+        this.#compaction.observeCompaction(threadId, status, "none", runningSince);
         if (status === "completed" && getString(params, "compactionId"))
           this.#countHandoffCompaction(agentId, threadId, source);
         return;
