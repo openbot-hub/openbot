@@ -87,7 +87,7 @@ export const messages = {
     "Non ho potuto confermare entro la scadenza che {person} avesse approvato «{subject}».",
   "followUps.next": "Prossima verifica · {time}",
   "followUps.watchAgain": "Segui di nuovo",
-  "followUps.pending": "In attesa di verifica · {total}",
+  "followUps.pending": "Messaggi che l’agente deve controllare · {total}",
   "followUps.provider": "Il modello non ha completato la verifica. OpenBot riproverà più tardi.",
   "followUps.capacity": "In attesa di un agente disponibile.",
   "followUps.budget": "Hai raggiunto il limite giornaliero di verifiche. Le verifiche riprenderanno domani.",
@@ -161,6 +161,7 @@ export const messages = {
   "followUps.reserveUnknown":
     "Il fornitore non indica la quota residua. Imposta la riserva allo 0% per consentire i controlli.",
   "followUps.modelPause": "Seleziona di nuovo l’agente e il modello per riprendere i controlli.",
+  "followUps.selectAgain": "Seleziona di nuovo",
   "followUps.reviewFailed": "Il modello non ha completato il controllo.",
   "followUps.conflict": "Conflitto di orari",
   "followUps.conflictTiming": "Il tuo incontro inizia alle {meeting}. Arrivi alle {arrival}.",

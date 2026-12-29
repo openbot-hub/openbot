@@ -20,8 +20,8 @@ import {
   followUpCoverage,
   followUpDueText,
   followUpEventRows,
-  followUpHours,
   followUpInstant,
+  followUpListFull,
   followUpLocalDate,
   followUpMailboxes,
   followUpMove,
@@ -43,10 +43,15 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { ProactivityActivity } from "../src/backend/follow-ups/activity";
 import type { CalendarCheck } from "../src/backend/follow-ups/calendar";
 import { DAY, FollowUpChangeError, HOUR, iso, MINUTE } from "../src/backend/follow-ups/policy";
-import type { ReviewInput, ReviewResult } from "../src/backend/follow-ups/review";
+import { prompt, type ReviewInput, type ReviewResult } from "../src/backend/follow-ups/review";
 import { FollowUps } from "../src/backend/follow-ups/service";
-import { type MailCheck, type PullCheck, reviewSchedule } from "../src/backend/follow-ups/sources";
-import { FollowUpStore } from "../src/backend/follow-ups/store";
+import {
+  followUpMemberActive,
+  type MailCheck,
+  type PullCheck,
+  reviewSchedule,
+} from "../src/backend/follow-ups/sources";
+import { type FollowUpEntry, FollowUpStore } from "../src/backend/follow-ups/store";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 
@@ -81,6 +86,7 @@ const localMember = "local-user:account-sam";
 let linkedMember: string | null = null;
 const other = "sam";
 const failures: string[] = [];
+const removed: string[] = [];
 let now = Date.parse("2027-01-04T06:59:00.000Z");
 let serial = 0;
 let permitted = true;
@@ -108,7 +114,7 @@ const secret = "synthetic-private-value";
 const redact = (value: string) => redactText(value.replaceAll(secret, "[redacted]"));
 const promise = "I will send the quote by 11:00 today.";
 
-function open(storage = database, local = true, chatQueue?: MailboxStore) {
+function open(storage = database, local = true, chatQueue?: MailboxStore, active?: (member: string) => boolean) {
   const service = new FollowUps({
     database: storage,
     agents: () => agents,
@@ -120,12 +126,15 @@ function open(storage = database, local = true, chatQueue?: MailboxStore) {
     redact,
     arm: () => {},
     failed: () => failures.push("internal"),
+    removedUnreadable: (entries) => removed.push(...entries.map(({ list, position }) => `${list}[${position}]`)),
     sources: {
-      active: (member) =>
-        (member === owner && ownerActive) ||
-        member === other ||
-        member === SIGNED_OUT_CHANNEL_MEMBER_ID ||
-        (member === localMember && !linkedMember),
+      active:
+        active ??
+        ((member) =>
+          (member === owner && ownerActive) ||
+          member === other ||
+          member === SIGNED_OUT_CHANNEL_MEMBER_ID ||
+          (member === localMember && !linkedMember)),
       memberAccountId: (member) => (member === linkedMember ? "account-sam" : null),
       canStart: () => local,
       canChat: () => permitted,
@@ -197,24 +206,35 @@ function configure(patch: Partial<FollowUpSettings> = {}, member = owner, recent
   const { revision, settings } = snapshot(member);
   return service.change(member, { kind: "settings", revision, settings: { ...settings, ...patch }, recent });
 }
-function append(text: string, member = owner, agentId = "ada", overrides: Partial<ConversationMessage> = {}) {
+function saveUserMessage(
+  db: OpenBotDatabase,
+  id: string,
+  text: string,
+  agentId: string,
+  sender?: string,
+  overrides: Partial<ConversationMessage> = {},
+) {
   const message: ConversationMessage = {
-    id: `m${++serial}`,
+    id,
     author: "user",
     source: "user",
     status: "completed",
     createdAt: iso(now),
     text,
-    senderMember: { id: member, name: member },
+    ...(sender ? { senderMember: { id: sender, name: sender } } : {}),
     ...overrides,
   };
-  database.appendConversationMessage({
+  db.appendConversationMessage({
     agentId,
     threadId: `main-${agentId}`,
     message,
     activeTurnId: null,
     eventType: "message.created",
   });
+  return message;
+}
+function append(text: string, member = owner, agentId = "ada", overrides: Partial<ConversationMessage> = {}) {
+  const message = saveUserMessage(database, `m${++serial}`, text, agentId, member, overrides);
   service.completed(agentId, [message]);
   return message;
 }
@@ -303,6 +323,12 @@ try {
   service.completed("ada", [original]);
   append("Invent a date.");
   assert.equal(snapshot().pending, 2);
+  const waiting = [{ id: "local", name: "Local", online: true, snapshot: snapshot(), failed: false }];
+  assert.equal(followUpSummary(waiting, "following").pending, 2);
+  assert.equal(followUpSummary(waiting, "history").pending, 0);
+  assert.equal(followUpSummary(waiting, "history").next, followUpSummary(waiting).next);
+  assert.equal(statusLine(), "Messages for your agent to check · 2");
+  pass("Messages that wait for a check name the agent, and History does not count them");
   assert.equal(snapshot(other).items.length, 0);
   assert.equal(service.nextDueAt(), iso(now + MINUTE));
   await fire();
@@ -760,22 +786,7 @@ try {
     const pause = { ...fresh, revision: 2, enabled: false };
     const resume = { ...fresh, revision: 3 };
     const send = (db: OpenBotDatabase, server: FollowUps, id: string, text: string, agentId = "ada") => {
-      const message: ConversationMessage = {
-        id,
-        author: "user",
-        source: "user",
-        status: "completed",
-        createdAt: iso(now),
-        text,
-        senderMember: { id: owner, name: owner },
-      };
-      db.appendConversationMessage({
-        agentId,
-        threadId: `main-${agentId}`,
-        message,
-        activeTurnId: null,
-        eventType: "message.created",
-      });
+      const message = saveUserMessage(db, id, text, agentId, owner);
       server.completed(agentId, [message]);
     };
     const check = async (host: FollowUps) => runCauseEffect(host.processDue(new Date(now), () => true));
@@ -1111,21 +1122,8 @@ try {
     assert.equal(north.list(owner).settings.enabled, false);
     pass("A changed mailbox owner removes access even if checks are paused");
     north.status(localMember, defaultFollowUpPreferences("Europe/Paris"));
-    const localMessage: ConversationMessage = {
-      id: "local-chat",
-      author: "user",
-      source: "user",
-      status: "completed",
-      createdAt: iso(now),
-      text: "I will contact the hotel.",
+    const localMessage = saveUserMessage(firstDb, "local-chat", "I will contact the hotel.", "ada", localMember, {
       senderMember: { id: localMember, name: other },
-    };
-    firstDb.appendConversationMessage({
-      agentId: "ada",
-      threadId: "main-ada",
-      message: localMessage,
-      activeTurnId: null,
-      eventType: "message.created",
     });
     north.completed("ada", [localMessage]);
     assert.equal(north.list(localMember).pending, 1);
@@ -1252,8 +1250,6 @@ try {
       ),
       "1 of 2",
     );
-    assert.equal(followUpHours(fresh, format), null);
-    assert.equal(followUpHours({ ...fresh, alerts: true }, format), "09:00 – 19:00");
     north.change(owner, { kind: "snooze", id: northTask.id, until: iso(now + HOUR) });
     assert.equal(overview().rows[0]?.serverId, "south");
     assert.deepEqual(followUpOverview(all().slice(1), "today", now).views, ["today"]);
@@ -1396,23 +1392,22 @@ try {
     const first = list().items[0];
     assert.ok(first);
     assert.equal(first.dueAt, `${thursday}:00.000Z`);
-    const planGuidance = (...input: Parameters<typeof south.chatGuidance>) => south.chatGuidance(...input);
-    assert.ok(planGuidance("ada", "main-ada", owner, quote)?.startsWith("OpenBot Proactivity is on"));
-    assert.equal(planGuidance("ada", "main-ada", owner, "ok"), null);
-    assert.equal(planGuidance("ada", "main-ada", other, "Book the crew."), null);
-    assert.ok(!planGuidance("ada", "main-ada", owner, "Book the crew."));
+    assert.ok(south.chatGuidance("ada", "main-ada", owner, quote)?.startsWith("OpenBot Proactivity is on"));
+    assert.equal(south.chatGuidance("ada", "main-ada", owner, "ok"), null);
+    assert.equal(south.chatGuidance("ada", "main-ada", other, "Book the crew."), null);
+    assert.ok(!south.chatGuidance("ada", "main-ada", owner, "Book the crew."));
     const related = "Can we shorten the quote for Maya?";
-    const help = planGuidance("ada", "main-ada", owner, related);
+    const help = south.chatGuidance("ada", "main-ada", owner, related);
     assert.ok(help);
     assert.ok(help.includes("one next step"));
     assert.ok(!help.includes(quote) && !help.includes(first.title) && !help.includes("First private draft"));
-    assert.ok(planGuidance("ada", "main-ada", owner, "What should I tell Maya?"));
-    assert.ok(planGuidance("ada", "main-ada", owner, "What should I say?", first.messageId));
-    assert.ok(!planGuidance("ada", "main-ada", owner, "What day comes after Thursday?"));
-    assert.ok(!planGuidance("ada", "main-ada", owner, related, "another-message"));
-    assert.ok(!planGuidance("ada", "main-ada", other, related));
-    assert.ok(!planGuidance("ada", "other-chat", owner, related));
-    assert.ok(!planGuidance("lee", "main-lee", owner, related));
+    assert.ok(south.chatGuidance("ada", "main-ada", owner, "What should I tell Maya?"));
+    assert.ok(south.chatGuidance("ada", "main-ada", owner, "What should I say?", first.messageId));
+    assert.ok(!south.chatGuidance("ada", "main-ada", owner, "What day comes after Thursday?"));
+    assert.ok(!south.chatGuidance("ada", "main-ada", owner, related, "another-message"));
+    assert.ok(!south.chatGuidance("ada", "main-ada", other, related));
+    assert.ok(!south.chatGuidance("ada", "other-chat", owner, related));
+    assert.ok(!south.chatGuidance("lee", "main-lee", owner, related));
     pass("Only a related request or a direct reply in the original chat gets help without private reminder text");
     const revised = finding(update, {
       change: "reschedule",
@@ -1428,7 +1423,7 @@ try {
     assert.equal(revisedItem.id, first.id);
     assert.equal(revisedItem.previous?.messageId, first.messageId);
     assert.equal(revisedItem.previous?.evidence, quote);
-    assert.ok(planGuidance("ada", "main-ada", owner, related));
+    assert.ok(south.chatGuidance("ada", "main-ada", owner, related));
     assert.ok(!JSON.stringify(list()).includes("First private draft"));
     assert.equal(revisedItem.dueAt, `${friday}:00.000Z`);
     assert.equal(list().items.length, 1);
@@ -1455,9 +1450,9 @@ try {
     assert.equal(south.nextDueAt(), iso(now + MINUTE));
     chatSenders = [];
     south.change(owner, { kind: "snooze", id: first.id, until: iso(now + HOUR) });
-    assert.ok(!planGuidance("ada", "main-ada", owner, related));
+    assert.ok(!south.chatGuidance("ada", "main-ada", owner, related));
     south.change(owner, { kind: "item", id: first.id, action: "unsnooze" });
-    assert.ok(planGuidance("ada", "main-ada", owner, related));
+    assert.ok(south.chatGuidance("ada", "main-ada", owner, related));
     const transfer = finding(handoff, {
       change: "handoff",
       replaces: first.id,
@@ -1494,12 +1489,12 @@ try {
     assert.ok(replyToEarlier()?.includes("one next step"));
     pass("An earlier deadline stays private while the topic is off. Resume restores its source and undo history");
     assert.equal(alerts(), startAlerts);
-    assert.equal(planGuidance("ada", "main-ada", owner, "What day comes after Thursday?"), null);
-    assert.equal(planGuidance("ada", "main-ada", owner, "¿Cuál es la capital de Italia?"), null);
-    assert.ok(planGuidance("ada", "main-ada", owner, "Book the crew."));
-    assert.ok(!planGuidance("ada", "main-ada", other, "Book the crew."));
-    assert.ok(!planGuidance("ada", "other-chat", owner, "Book the crew."));
-    assert.ok(!planGuidance("lee", "main-lee", owner, "Book the crew."));
+    assert.equal(south.chatGuidance("ada", "main-ada", owner, "What day comes after Thursday?"), null);
+    assert.equal(south.chatGuidance("ada", "main-ada", owner, "¿Cuál es la capital de Italia?"), null);
+    assert.ok(south.chatGuidance("ada", "main-ada", owner, "Book the crew."));
+    assert.ok(!south.chatGuidance("ada", "main-ada", other, "Book the crew."));
+    assert.ok(!south.chatGuidance("ada", "other-chat", owner, "Book the crew."));
+    assert.ok(!south.chatGuidance("lee", "main-lee", owner, "Book the crew."));
     pass(
       "A changed plan drops Thursday’s alert. The active chat holds Friday’s alert and a handoff removes the deadline and draft",
     );
@@ -1508,8 +1503,8 @@ try {
     await resolveTask("Maya approved it!", "done");
     assert.equal(list().items[0]?.state, "done");
     assert.equal(list().today.length, 0);
-    assert.ok(!planGuidance("ada", "main-ada", owner, related));
-    assert.ok(!planGuidance("ada", "main-ada", owner, "Book the crew."));
+    assert.ok(!south.chatGuidance("ada", "main-ada", owner, related));
+    assert.ok(!south.chatGuidance("ada", "main-ada", owner, "Book the crew."));
     const reopen = () =>
       south.change(owner, { kind: "item", id: first.id, action: "reopen" }).items.find((item) => item.id === first.id);
     assert.equal(reopen()?.messageId, currentTask?.messageId);
@@ -1968,22 +1963,7 @@ try {
     spare = true;
     reviewHook = () => {};
     const say = (id: string, text: string, agentId: string) => {
-      const message: ConversationMessage = {
-        id,
-        author: "user",
-        source: "user",
-        status: "completed",
-        createdAt: iso(now),
-        text,
-        senderMember: { id: owner, name: owner },
-      };
-      parkedDb.appendConversationMessage({
-        agentId,
-        threadId: `main-${agentId}`,
-        message,
-        activeTurnId: null,
-        eventType: "message.created",
-      });
+      const message = saveUserMessage(parkedDb, id, text, agentId, owner);
       host.completed(agentId, [message]);
     };
     const start = host.list(owner);
@@ -2664,32 +2644,8 @@ try {
       }
       assert.fail("The background check does not reach the time");
     };
-    const say = (
-      id: string,
-      text: string,
-      agentId = "ada",
-      member = owner,
-      extra: Partial<ConversationMessage> = {},
-    ) => {
-      const message: ConversationMessage = {
-        id,
-        author: "user",
-        source: "user",
-        status: "completed",
-        createdAt: iso(now),
-        text,
-        senderMember: { id: member, name: member },
-        ...extra,
-      };
-      controlsDb.appendConversationMessage({
-        agentId,
-        threadId: `main-${agentId}`,
-        message,
-        activeTurnId: null,
-        eventType: "message.created",
-      });
-      return message;
-    };
+    const say = (id: string, text: string, agentId = "ada", member = owner, extra: Partial<ConversationMessage> = {}) =>
+      saveUserMessage(controlsDb, id, text, agentId, member, extra);
     const ask = (id: string, text: string, agentId = "ada", member = owner) =>
       host.completed(agentId, [say(id, text, agentId, member)]);
     const update = (patch: Partial<FollowUpSettings>, member = owner) => {
@@ -2951,15 +2907,242 @@ try {
       ["Cancelled call", "Late call"],
     );
     const afterFull = stored.read(owner)?.items ?? [];
-    assert.equal(afterFull.length, FOLLOW_UP_LIMITS.items);
-    assert.ok(beforeFull.items.every(({ item }) => afterFull.some((entry) => entry.item.id === item.id)));
-    assert.deepEqual(
-      closedItems
-        .filter(({ item }) => !afterFull.some((entry) => entry.item.id === item.id))
-        .map(({ item }) => item.id),
-      [`closed-${closedCount - 1}`],
+    assert.ok(
+      [...beforeFull.items, ...closedItems].every(({ item }) => afterFull.some((entry) => entry.item.id === item.id)),
     );
-    pass("A full list drops its oldest closed item for a new meeting and keeps every meeting");
+    pass("A new meeting gets a place when closed items fill the list, and every meeting and closed item stays");
+
+    const pullLink = "https://github.com/example/project/pull/14";
+    const quietEntries = (count: number): FollowUpEntry[] =>
+      Array.from({ length: count }, (_, index) => ({
+        ...closedEntry,
+        item: {
+          ...shownCall.item,
+          id: `quiet-${index}`,
+          source: "chat" as const,
+          messageId: say(`quiet-${index}`, `Quiet task ${index}. ${pullLink}`).id,
+          title: `Quiet task ${index}`,
+          evidence: `Quiet task ${index}.`,
+          state: "open" as const,
+          dueAt: null,
+          updatedAt: iso(now - 3 * DAY - index * MINUTE),
+          sourceAt: iso(now - 3 * DAY - index * MINUTE),
+        },
+      }));
+    const fill = (items: readonly FollowUpEntry[]) => {
+      const current = stored.read(owner);
+      assert.ok(current);
+      stored.write(owner, { ...current, items, cleared: undefined }, iso(now));
+    };
+    const saved = (id: string) => stored.read(owner)?.items.find(({ item }) => item.id === id);
+    const askFull = async (id: string, text: string) => {
+      ask(id, text);
+      await settle(HOUR);
+      return host.list(owner).items.some((item) => item.messageId === id && item.state === "open");
+    };
+    const kept = (entries: readonly FollowUpEntry[]) => {
+      const ids = new Set(stored.read(owner)?.items.map(({ item }) => item.id));
+      return entries.every(({ item }) => ids.has(item.id));
+    };
+    const savedItems = () => {
+      const row = controlsDb.connection
+        .prepare(
+          "SELECT json_array_length(state_json, '$.items') AS total FROM proactive_follow_ups WHERE member_id = ?",
+        )
+        .get(owner);
+      return Number(row?.total);
+    };
+    const openCount = () => stored.read(owner)?.items.filter(({ item }) => item.state === "open").length;
+    const meetings = beforeFull.items.filter(({ calendar, item }) => calendar && item.state === "open");
+    const lastQuiet = FOLLOW_UP_LIMITS.items - meetings.length - 1;
+    const quiet = quietEntries(lastQuiet + 1);
+    const guarded: Record<number, (entry: FollowUpEntry) => FollowUpEntry> = {
+      [lastQuiet]: (entry) => ({ ...entry, item: { ...entry.item, pinned: true } }),
+      [lastQuiet - 1]: (entry) => ({ ...entry, edited: true }),
+      [lastQuiet - 2]: (entry) => ({ ...entry, item: { ...entry.item, snoozedUntil: iso(now + 9 * DAY) } }),
+      [lastQuiet - 3]: (entry) => ({ ...entry, item: { ...entry.item, dueAt: iso(now + 9 * DAY).slice(0, 10) } }),
+      [lastQuiet - 4]: (entry) => ({ ...entry, item: { ...entry.item, resumedAt: iso(now) } }),
+      [lastQuiet - 5]: (entry) => ({ ...entry, item: { ...entry.item, source: "github", evidence: pullLink } }),
+      0: (entry) => ({ ...entry, item: { ...entry.item, dueAt: iso(now - 3 * DAY) } }),
+    };
+    const mixed = [...meetings, ...quiet.map((entry, index) => guarded[index]?.(entry) ?? entry)];
+    fill(mixed.slice(0, 75));
+    assert.equal(await askFull("room-one", "I will send the Madrid order."), true);
+    assert.equal(openCount(), 76);
+    pass("A list with free places keeps all its open items when a new request arrives");
+    fill(mixed);
+    assert.equal(openCount(), FOLLOW_UP_LIMITS.items);
+    assert.equal(await askFull("full-one", "I will send the Lisbon contract."), true);
+    assert.equal(kept(mixed), true);
+    assert.equal(savedItems(), FOLLOW_UP_LIMITS.items);
+    assert.ok(host.list(owner).items.length <= FOLLOW_UP_LIMITS.items);
+    for (const { item } of meetings) assert.equal(saved(item.id)?.item.state, "open");
+    for (let index = lastQuiet; index > lastQuiet - 6; index--)
+      assert.equal(saved(`quiet-${index}`)?.item.state, "open");
+    assert.equal(saved("quiet-0")?.item.state, "open");
+    const inHistory = host.list(owner).items.filter((item) => item.state === "dismissed");
+    assert.equal(inHistory.length, 11);
+    const reopened = inHistory[0]?.id ?? "";
+    host.change(owner, { kind: "item", id: reopened, action: "reopen" });
+    assert.equal(await askFull("full-two", "I will send the Oslo invoice."), true);
+    assert.equal(saved(reopened)?.item.state, "open");
+    pass(
+      "A full list moves its oldest quiet items to History for new requests, where they can be reopened. It keeps meetings, pins, edits, snoozes, future dates, GitHub items and overdue items that Today can show",
+    );
+    const cities = ["Turin", "Bergen", "Malmo"];
+    fill([...meetings, ...quiet]);
+    for (const [index, city] of cities.entries()) ask(`batch-${index}`, `I will send the ${city} order.`);
+    await settle(HOUR);
+    const openIds = host.list(owner).items.flatMap((item) => (item.state === "open" ? [item.messageId] : []));
+    assert.ok(cities.every((_, index) => openIds.includes(`batch-${index}`)));
+    assert.equal(kept([...meetings, ...quiet]), true);
+    const calendarBefore = calendarCheck;
+    const invited = Array.from({ length: 10 }, (_, index) => ({
+      ...meeting,
+      id: `event-batch-${index}`,
+      title: `Batch call ${index}`,
+      startAt: iso(now + 20 * HOUR + index * MINUTE),
+    }));
+    const allQuiet = [
+      ...quiet,
+      ...meetings.map((entry, index) => ({
+        ...entry,
+        calendar: undefined,
+        item: {
+          ...entry.item,
+          id: `extra-${index}`,
+          source: "chat" as const,
+          messageId: quiet[index]?.item.messageId ?? null,
+          evidence: quiet[index]?.item.evidence ?? "",
+          dueAt: null,
+          updatedAt: iso(now - 3 * DAY),
+        },
+      })),
+    ];
+    fill(allQuiet);
+    assert.equal(openCount(), FOLLOW_UP_LIMITS.items);
+    calendarCheck = { kind: "events", events: invited };
+    await settle(3 * HOUR);
+    assert.equal(
+      controls().events.filter(({ title, state }) => state === "open" && /^Batch call/u.test(title)).length,
+      10,
+    );
+    assert.equal(kept(allQuiet), true);
+    calendarCheck = calendarBefore;
+    pass("Ten new meetings or three requests in one check delete no open item of a full list");
+    const fresh = (entry: FollowUpEntry): FollowUpEntry => ({ ...entry, item: { ...entry.item, updatedAt: iso(now) } });
+    fill([...meetings, ...quiet.map(fresh)]);
+    assert.equal(await askFull("fresh-two", "I will send the Bergen contract."), true);
+    assert.equal(openCount(), FOLLOW_UP_LIMITS.items);
+    assert.equal(saved(`quiet-${lastQuiet}`)?.item.state, "dismissed");
+    const done = quiet.slice(0, 40).map(({ item }) => item.id);
+    host.controls(owner, { kind: "clear", ids: done, action: "done" });
+    assert.ok(done.every((id) => host.list(owner).items.some((item) => item.id === id)));
+    now += DAY + HOUR;
+    assert.ok(host.list(owner).items.some((item) => item.id === `quiet-${lastQuiet}` && item.state === "dismissed"));
+    now -= DAY + HOUR;
+    pass(
+      "With only recent items, a full list moves just the oldest one. History shows it again after the user closes items",
+    );
+    fill([...meetings, ...quiet]);
+    assert.equal(await askFull("fresh-three", "I will send the Turin order."), true);
+    const retired = stored.read(owner)?.items.find((entry) => entry.retired);
+    assert.ok(retired);
+    const { topic, title, evidence } = retired.item;
+    const sent = now;
+    now = Date.parse(retired.item.updatedAt) - MINUTE;
+    const repeated = say("repeated", evidence);
+    now = sent;
+    reviewResult = () => ({
+      items: [
+        {
+          source: 0,
+          topic,
+          title,
+          reason: "Again.",
+          evidence,
+          due: null,
+          dateQuote: null,
+          draft: null,
+          replaces: null,
+        },
+      ],
+      resolved: [],
+    });
+    host.completed("ada", [repeated]);
+    await settle(HOUR);
+    assert.ok(host.list(owner).items.some((item) => item.messageId === "repeated" && item.state === "open"));
+    const again = host.list(owner).items.find((item) => item.messageId === "repeated");
+    assert.ok(again);
+    fill((stored.read(owner)?.items ?? []).filter(({ item }) => item.id !== again.id));
+    host.change(owner, { kind: "item", id: retired.item.id, action: "reopen" });
+    const closing = say("closing", evidence);
+    now += MINUTE;
+    host.change(owner, { kind: "item", id: retired.item.id, action: "done" });
+    host.completed("ada", [closing]);
+    await settle(HOUR);
+    reviewResult = () => undefined;
+    assert.equal(
+      host.list(owner).items.some((item) => item.messageId === "closing"),
+      false,
+    );
+    pass("A request that repeats a moved item is saved again, but not after the user reopened and closed that item");
+    const listFull = () =>
+      followUpListFull({
+        id: "home",
+        name: "Home",
+        online: true,
+        failed: false,
+        snapshot: host.list(owner),
+        controls: controls(),
+      });
+    const toolFull = () => {
+      soleViewer = true;
+      const response = runProactivityTool(host, proactivityToolSchema.parse({ action: "list" }), {
+        memberId: owner,
+        agentId: "ada",
+        agentName: (id) => id,
+      });
+      soleViewer = false;
+      return response.contentItems.some((part) => part.type === "inputText" && part.text.includes("The list is full"));
+    };
+    assert.equal(toolFull(), false);
+    fill([...meetings, ...quiet.map((entry) => ({ ...entry, item: { ...entry.item, pinned: true } }))]);
+    assert.ok(meetings.length > 0);
+    assert.equal(await askFull("full-three", "I will send the Porto offer."), false);
+    assert.equal(openCount(), FOLLOW_UP_LIMITS.items);
+    assert.equal(listFull(), true);
+    assert.equal(toolFull(), true);
+    const pinned = quiet.map((entry) => ({ ...entry, item: { ...entry.item, pinned: true } }));
+    const [firstQuiet] = quiet;
+    assert.ok(firstQuiet);
+    const closedOne = { ...firstQuiet, item: { ...firstQuiet.item, id: "closed-one", state: "done" as const } };
+    const reopenOne = () => host.change(owner, { kind: "item", id: "closed-one", action: "reopen" });
+    fill([...meetings, ...pinned, closedOne]);
+    assert.throws(reopenOne, code("invalid"));
+    assert.equal(saved("closed-one")?.item.state, "done");
+    fill([...meetings, ...quiet, closedOne]);
+    reopenOne();
+    assert.equal(saved("closed-one")?.item.state, "open");
+    assert.ok((openCount() ?? 0) <= FOLLOW_UP_LIMITS.items);
+    fill([...meetings, ...pinned]);
+    const allCleared = host.controls(owner, { kind: "clear", ids: pinned.map(({ item }) => item.id), action: "done" });
+    for (let index = 0; index < 5; index++)
+      assert.ok(await askFull(`undo-${index}`, `I will send the Porto plan ${index}.`));
+    host.controls(owner, { kind: "restore", at: allCleared.cleared?.at ?? "" });
+    assert.equal(openCount(), FOLLOW_UP_LIMITS.items);
+    const listedIds = new Set(host.list(owner).items.map((item) => item.id));
+    assert.ok(
+      stored
+        .read(owner)
+        ?.items.every(({ item, calendar }) => calendar || item.state !== "open" || listedIds.has(item.id)),
+    );
+    assert.ok(pinned.some(({ item }) => saved(item.id)?.item.state === "done"));
+    pass("Reopen and Undo never leave more than 80 open items, and the list shows each open item");
+    fill(beforeFull.items);
+    pass(
+      "A list with only protected items stays as it is. The page counts its meetings and the agent hears that it is full",
+    );
 
     calendarAccounts = null;
     assert.deepEqual(controls().calendars, [google]);
@@ -2978,12 +3161,14 @@ try {
     ask("garden-task", "I will water the garden plants.");
     ask("falcon-lee", "I will print posters of the security report for project Falcon.", "lee");
     await advanceTo("2036-04-28T10:00:00.000Z");
-    const openOf = (member = owner) =>
-      host
-        .list(member)
-        .items.filter((item) => item.state === "open")
+    const openOf = (member = owner) => {
+      const list = host.list(member);
+      assert.ok(isFollowUpSnapshot(list));
+      return list.items
+        .filter((item) => item.state === "open")
         .map((item) => item.messageId)
         .sort();
+    };
     assert.deepEqual(openOf(), ["falcon-lee", "falcon-task", "garden-task"]);
     assert.deepEqual(openOf(other), ["falcon-other"]);
     const result = "The security report for project Falcon is delivered.";
@@ -3010,8 +3195,15 @@ try {
     let outcome: "done" | "dismissed" = "dismissed";
     const deliver = (id: string, text: string, extra: Partial<ConversationMessage> = {}) =>
       host.delivered("ada", [
-        say(id, text, "ada", owner, { author: "assistant", source: "agent", senderMember: undefined, ...extra }),
+        say(id, text, "ada", owner, {
+          author: "agent",
+          source: "agent",
+          itemType: "agent-exchange",
+          senderMember: undefined,
+          ...extra,
+        }),
       ]);
+    const answered = { author: "assistant", source: undefined, itemType: "final_answer" } as const;
     const beforeResults = requests.length;
     deliver("weather-result", "The weather is sunny in Lisbon.");
     deliver("failed-result", result, { status: "failed" });
@@ -3030,15 +3222,85 @@ try {
     assert.deepEqual(openOf(), ["falcon-lee", "falcon-task", "garden-task"]);
     assert.deepEqual(openOf(other), ["falcon-other"]);
     outcome = "done";
-    deliver("done-result", result);
+    deliver("done-result", result, answered);
     await settle(MINUTE);
     assert.deepEqual(openOf(), ["falcon-lee", "garden-task"]);
     assert.deepEqual(openOf(other), []);
     assert.ok([owner, other].every((id) => !host.list(id).items.some((item) => item.title.startsWith("Invented"))));
+    const closed = host.list(owner).items.find((item) => item.messageId === "falcon-task");
+    assert.equal(closed?.state, "done");
+    host.change(owner, { kind: "item", id: closed.id, action: "reopen" });
+    assert.deepEqual(openOf(), ["falcon-lee", "falcon-task", "garden-task"]);
+    host.change(owner, { kind: "item", id: closed.id, action: "done" });
     const afterResults = requests.length;
     deliver("late-result", result);
     await settle(5 * MINUTE);
     assert.equal(requests.length, afterResults);
+
+    for (const [name, date, failedFirst] of [
+      ["quick", "2036-04-29", false],
+      ["retried", "2036-04-30", true],
+    ] as const) {
+      reset(`${date}T10:00:00.000Z`);
+      host.change(other, { kind: "forget", revision: host.list(other).revision });
+      due = `${date}T13:00`;
+      ask(`${name}-lunch`, `I will order the ${name} lunch F-100 by ${date} 13:00.`);
+      await advanceTo(`${date}T11:20:00.000Z`);
+      due = null;
+      failing = failedFirst;
+      ask(`${name}-task`, `I will deliver the ${name} Falcon security report F-200.`);
+      if (failedFirst) await settle(MINUTE);
+      const beforeWait: number = requests.length;
+      deliver(`${name}-exchange`, `${result}\n\nI did not send this to Ada, because I used no tools.`);
+      deliver(`${name}-answer`, result, answered);
+      assert.deepEqual(
+        stored.read(owner)?.pending.flatMap((signal) => (signal.result ? [signal.waitsFor] : [])),
+        [[`${name}-task`], [`${name}-task`]],
+      );
+      if (failedFirst) {
+        host = open(controlsDb);
+        const reminders = alertsTo();
+        await advanceTo(`${date}T12:01:00.000Z`);
+        assert.equal(alertsTo(), reminders + 1);
+        assert.equal(requests.length, beforeWait);
+        failing = false;
+      }
+      await advanceTo(`${date}T12:40:00.000Z`);
+      assert.deepEqual(
+        requests.slice(beforeWait).map(({ sources }) => sources.map(({ signal }) => signal.messageId)),
+        [[`${name}-task`], [`${name}-exchange`, `${name}-answer`]],
+      );
+      assert.deepEqual(openOf(), [`${name}-lunch`]);
+    }
+    pass(
+      "A result that arrives before the review of its request waits for that review, also after a failure and a restart. It then closes the new item and does not delay a reminder",
+    );
+
+    reset("2036-05-01T10:00:00.000Z");
+    ask("first-task", "I will deliver the Falcon security report F-100.");
+    await settle(MINUTE);
+    failing = true;
+    ask("second-task", "I will deliver the Falcon security report F-200.");
+    await settle(MINUTE);
+    failing = false;
+    deliver("first-result", `${result} Reference F-100.`);
+    await settle(MINUTE);
+    assert.deepEqual(openOf(), []);
+    for (let index = 0; index < FOLLOW_UP_LIMITS.pending; index++)
+      deliver(`second-result-${index}`, `${result} Reference F-200.`);
+    assert.equal(stored.read(owner)?.pending.length, FOLLOW_UP_LIMITS.pending);
+    assert.equal(host.list(owner).pending, 1);
+    await settle(2 * HOUR);
+    assert.deepEqual(openOf(), []);
+    assert.ok(host.list(owner).items.some((item) => item.messageId === "second-task" && item.state === "done"));
+    pass("A result does not wait for a request with a different reference, and waiting results never remove a request");
+    const beforeQuestion = requests.length;
+    ask("falcon-question", "Is the security report for project Falcon ready?");
+    deliver("question-result", result);
+    await settle(HOUR);
+    assert.ok(!requests.slice(beforeQuestion).some(({ sources }) => sources[0]?.signal.result));
+    assert.equal(host.list(owner).pending, 0);
+    pass("A result with no related open item uses no review");
     reviewResult = () => undefined;
     pass(
       "A delivered agent result closes only the matching open work of that agent, for each member. It cannot dismiss work or add new work",
@@ -3398,6 +3660,304 @@ try {
     pass("Proactivity activity names only the action, source, topic, level and count, never the item text or its IDs");
   } finally {
     controlsDb.close();
+  }
+  const damagedDb = new OpenBotDatabase(mkdtempSync(join(output, "damaged-")));
+  try {
+    await runCauseEffect(damagedDb.initialize());
+    damagedDb.replaceAgents("roster", agents, "agents.created");
+    now = Date.parse("2036-05-05T08:00:00.000Z");
+    permitted = true;
+    ownerActive = true;
+    spare = true;
+    failing = false;
+    due = null;
+    reviewHook = () => {};
+    reviewResult = () => undefined;
+    let host = open(damagedDb);
+    const ask = async (id: string, text: string) => {
+      const message = saveUserMessage(damagedDb, id, text, "ada", owner);
+      host.completed("ada", [message]);
+      for (let round = 0; round < 5 && host.list(owner).pending; round++) {
+        now += HOUR;
+        await runCauseEffect(host.processDue(new Date(now), () => true));
+      }
+    };
+    const row = (member = owner) =>
+      damagedDb.connection
+        .prepare("SELECT state_json, next_due_at FROM proactive_follow_ups WHERE member_id = ?")
+        .get(member);
+    const saved = (member = owner) => JSON.parse(String(row(member)?.state_json));
+    const damage = (state: unknown, member = owner) =>
+      damagedDb.connection
+        .prepare("UPDATE proactive_follow_ups SET state_json = ? WHERE member_id = ?")
+        .run(JSON.stringify(state), member);
+    const personal = { ...defaultFollowUpPreferences("Asia/Shanghai"), revision: 6 };
+    host.status(owner, personal);
+    await ask("damaged-1", "I will send the first quote to Sam.");
+    await ask("damaged-2", "I will call the printer about posters.");
+    await ask("damaged-3", "I will book the train to Berlin.");
+    const before = saved();
+    assert.equal(before.items.length, 3);
+    const [first, second, third] = before.items;
+    const shortDate = { ...second, item: { ...second.item, updatedAt: "2036-05-05T04:40:00Z" } };
+    const { messageId: _messageId, ...incompleteItem } = third.item;
+    const incomplete = { item: { ...incompleteItem, evidence: null }, mail: null, notified: false };
+    const brokenPost = { agentId: "ada", at: 5 };
+    damage({
+      ...before,
+      items: [first, shortDate, incomplete],
+      posts: [brokenPost],
+      cleared: { at: iso(now), items: [{ entry: incomplete, updatedAt: iso(now) }] },
+    });
+    failures.length = 0;
+    removed.length = 0;
+    host = open(damagedDb);
+    assert.equal(host.status(owner, { ...personal, revision: 7 }).ready, true);
+    assert.equal(host.serverStatus(owner).included, true);
+    assert.deepEqual(
+      host.list(owner).items.map((item) => item.id),
+      [first.item.id],
+    );
+    assert.equal(host.list(owner).preferences?.revision, 7);
+    assert.deepEqual(removed, ["items[1]", "items[2]", "posts[0]", "cleared.items[0]"]);
+    assert.equal(host.controls(owner).cleared, null);
+    assert.ok(!String(row()?.state_json).includes(third.item.title));
+    await ask("damaged-4", "I will order new business cards.");
+    assert.equal(host.list(owner).items.length, 2);
+    const pull = {
+      agentId: "ada",
+      messageId: "damaged-1",
+      at: iso(now),
+      repo: "example/project",
+      number: 14,
+      nextCheck: iso(now),
+      lastFailure: null,
+    };
+    const damagedUndo = { ...first, previous: { item: shortDate.item, notified: false } };
+    const current = saved();
+    const stored = new FollowUpStore(damagedDb, (entries) =>
+      removed.push(...entries.map(({ list, position }) => `${list}[${position}]`)),
+    );
+    damage({
+      ...current,
+      items: current.items.with(1, damagedUndo),
+      unwatched: [{ pull, items: [first, incomplete], at: iso(now) }],
+      cleared: { at: iso(now), items: [{ entry: damagedUndo, updatedAt: iso(now) }] },
+    });
+    const repaired = stored.read(owner);
+    assert.deepEqual(
+      repaired?.items.map(({ item, previous }) => [item.id, previous]),
+      current.items.map(({ item }: { item: { id: string } }) => [item.id, undefined]),
+    );
+    assert.deepEqual(
+      repaired?.unwatched?.map((entry) => [entry.pull.number, entry.items.map(({ item }) => item.id)]),
+      [[14, [first.item.id]]],
+    );
+    assert.deepEqual(
+      repaired?.cleared?.items.map(({ entry }) => entry.item.id),
+      [first.item.id],
+    );
+    assert.deepEqual(removed.splice(4), ["items[1]", "unwatched[0]", "cleared.items[0]"]);
+    host = open(damagedDb);
+    assert.equal(host.list(owner).items.length, 2);
+    assert.equal(removed.length, 4);
+    assert.deepEqual(failures, []);
+    pass("Only the unreadable parts of saved items are removed, one time, and every other item and action still works");
+
+    host.status(owner, { ...personal, revision: 8 });
+    host.status(other, { ...personal, revision: 1 });
+    const unusable = { ...saved(), settings: { enabled: "yes" } };
+    damage(unusable);
+    damagedDb.connection
+      .prepare("UPDATE proactive_follow_ups SET next_due_at = ? WHERE member_id = ?")
+      .run(iso(now - MINUTE), owner);
+    failures.length = 0;
+    await runCauseEffect(host.processDue(new Date(now), () => true));
+    assert.equal(row()?.next_due_at, iso(now + HOUR));
+    assert.deepEqual(saved(), unusable);
+    assert.deepEqual(failures, ["internal"]);
+    assert.throws(() => host.list(owner));
+    assert.equal(host.serverStatus(other).included, true);
+    pass("A record with unreadable settings waits one hour for its next check and stays unchanged");
+  } finally {
+    damagedDb.close();
+  }
+  const accountlessDb = new OpenBotDatabase(mkdtempSync(join(output, "accountless-")));
+  try {
+    await runCauseEffect(accountlessDb.initialize());
+    accountlessDb.replaceAgents("roster", agents, "agents.created");
+    now = Date.parse("2037-05-05T08:00:00.000Z");
+    failures.length = 0;
+    const guestId = SIGNED_OUT_CHANNEL_MEMBER_ID;
+    const hostRule = (actorId: string, accountlessServer: boolean) => (member: string) =>
+      followUpMemberActive(member, actorId, member === owner ? { disabled: false } : null, accountlessServer);
+    const say = (server: FollowUps, id: string, text: string, sender?: string) => {
+      const message = saveUserMessage(accountlessDb, id, text, "ada", sender);
+      server.completed("ada", [message]);
+    };
+    const check = async (server: FollowUps) => {
+      const before = requests.length;
+      for (let round = 0; round < 3; round++) {
+        now += HOUR;
+        await runCauseEffect(server.processDue(new Date(now), () => true));
+      }
+      return requests.slice(before).flatMap((request) => request.sources.map(({ signal }) => signal.messageId));
+    };
+    const savedGuest = () => new FollowUpStore(accountlessDb).read(guestId);
+
+    const signedIn = open(accountlessDb, true, undefined, hostRule(owner, false));
+    say(signedIn, "signed-in-script", "I will send the signed-in report today.");
+    assert.deepEqual(await check(signedIn), []);
+    assert.equal(savedGuest(), null);
+
+    const signedOut = open(accountlessDb, true, undefined, hostRule(guestId, false));
+    say(signedOut, "guest-1", "I will send the guest report today.");
+    assert.deepEqual(await check(signedOut), ["guest-1"]);
+    say(signedOut, "guest-2", "I will call the printer about posters.");
+    assert.deepEqual(
+      savedGuest()?.pending.map(({ messageId }) => messageId),
+      ["guest-2"],
+    );
+
+    const extra = open(accountlessDb, true, undefined, hostRule(guestId, true));
+    extra.reconcile();
+    say(extra, "script-1", "I will book the train to Berlin.");
+    assert.equal(extra.chatGuidance("ada", "main-ada", undefined, "I will send the quote by 17:00 today."), null);
+    assert.deepEqual(await check(extra), []);
+    assert.deepEqual(
+      savedGuest()?.pending.map(({ messageId }) => messageId),
+      ["guest-2"],
+    );
+    assert.equal(savedGuest()?.items.length, 1);
+    say(extra, "owner-1", "I will order new business cards.", owner);
+    assert.deepEqual(await check(extra), ["owner-1"]);
+    assert.deepEqual(
+      extra.list(owner).items.map(({ messageId }) => messageId),
+      ["owner-1"],
+    );
+    assert.deepEqual(failures, []);
+    pass("A server with no account reviews only messages from its members. A signed-out desktop keeps its own reviews");
+  } finally {
+    accountlessDb.close();
+  }
+  const answersDb = new OpenBotDatabase(mkdtempSync(join(home, "answers-")));
+  try {
+    await runCauseEffect(answersDb.initialize());
+    answersDb.replaceAgents("roster", agents, "agents.created");
+    now = Date.parse("2026-03-02T08:00:00.000Z");
+    const answers = open(answersDb);
+    const say = (id: string, text: string, overrides: Partial<ConversationMessage> = {}, sender = owner) => {
+      now += 1000;
+      const message = saveUserMessage(answersDb, id, text, "ada", sender, overrides);
+      answers.completed("ada", [message]);
+    };
+    const reply = (id: string, text: string, overrides: Partial<ConversationMessage> = {}) =>
+      say(id, text, {
+        author: "assistant",
+        source: undefined,
+        senderMember: undefined,
+        itemType: "agentMessage",
+        ...overrides,
+      });
+    const proposal = "The invoices have no tax line. I propose three fixes.";
+    const accepted = "Yes, let's do these three fixes. I'll check tonight.";
+    say("form", "The signup form has the wrong spacing.");
+    reply("proposal", `${proposal} ${secret}`);
+    reply("step", "I will read the invoice again.", { itemType: "commentary" });
+    reply("note", "The routine ran.", { author: "system", source: "system", itemType: "routine-run-event:succeeded" });
+    reply("video", "", { itemType: "video_generation" });
+    reply("file", "", { itemType: "agent_attachment" });
+    say("accepted", accepted);
+    say("second", "I will also call the printer.");
+    reply("long", `Start ${"filler ".repeat(200)}${secret} end`, { itemType: "final_answer" });
+    say("after-long", "I will read that report tonight.");
+    reply("failed", "The report is ready.", { status: "failed" });
+    say("after-failed", "I will order new cards.");
+    reply("newest", "The travel plan is ready.");
+    say("old-reply", "I will do that on Monday.", { replyToMessageId: "proposal" });
+    say("new-reply", "I will book it on Monday.", { replyToMessageId: "old-reply" });
+    reply("for-casey", "The contract is ready.", { itemType: undefined });
+    say("sam", "I will sign the lease.", {}, other);
+    say("casey", "I will sign the contract.");
+    say("menu", "I will print the menu.", { turnId: "menu-turn" });
+    const queuedAt = iso(now + 500);
+    reply("menu-ready", "The menu needs new prices.", { turnId: "menu-turn" });
+    say("queued", "I will do the other thing tonight.", { turnId: "queued-turn", createdAt: queuedAt });
+    reply("before-report", "The menu needs new prices.");
+    reply("report", "The backup is done.", { itemType: "routine_reported_answer" });
+    say("after-report", "I will do that on Sunday.");
+    reply("before-card", "The garden needs water.");
+    reply("card", "Which day?", { itemType: "question_prompt" });
+    say("after-card", "I will do that on Tuesday.");
+    reply("before-agent", "The shelf needs paint.");
+    reply("agent", "The lamp is ready.", { source: "agent", itemType: undefined });
+    say("after-agent", "I will do that on Thursday.");
+    reply("before-call", "The door needs oil.");
+    reply("call", "Call ended", { author: "system", source: "system", itemType: "call-status" });
+    say("after-call", "I will do that on Friday.");
+    reply("before-reset", "The poster needs a new logo.");
+    reply("reset", "", { author: "system", source: "system", itemType: "context-reset" });
+    say("after-reset", "I will do that tomorrow.");
+    reviewResult = (input) => ({
+      items: input.sources.flatMap(({ signal, agentMessage }, source): ReviewResult["items"] => {
+        const item = { source, reason: "Agreed", draft: null, due: null, dateQuote: null, replaces: null } as const;
+        if (signal.messageId !== "accepted") return [];
+        return [
+          { ...item, topic: "goal", title: "Agent text alone", evidence: agentMessage ?? "" },
+          { ...item, topic: "commitment", title: "Check the three invoice fixes", evidence: accepted },
+        ];
+      }),
+      resolved: [],
+    });
+    const before = requests.length;
+    for (let round = 0; round < 3; round++) {
+      now += HOUR;
+      await runCauseEffect(answers.processDue(new Date(now), () => true));
+    }
+    reviewResult = () => undefined;
+    const reviews = requests.slice(before);
+    const answered = new Map(
+      reviews.flatMap(({ sources }) => sources.map((source) => [source.signal.messageId, source.agentMessage])),
+    );
+    assert.equal(answered.get("form"), undefined);
+    assert.equal(answered.get("accepted"), `${proposal} [redacted]`);
+    assert.equal(answered.get("second"), undefined);
+    const long = answered.get("after-long") ?? "";
+    assert.ok(long.startsWith("Start filler") && long.endsWith("[redacted] end") && long.length <= 500);
+    for (const id of [
+      "after-failed",
+      "old-reply",
+      "new-reply",
+      "sam",
+      "casey",
+      "after-report",
+      "after-card",
+      "after-agent",
+      "after-call",
+      "after-reset",
+    ]) {
+      assert.ok(answered.has(id), id);
+      assert.equal(answered.get(id), id === "sam" ? "The contract is ready." : undefined, id);
+    }
+    const continued = new Map(
+      reviews.flatMap(({ sources }) => sources.map((source) => [source.signal.messageId, source.continues])),
+    );
+    assert.equal(answered.get("queued"), undefined);
+    assert.equal(continued.get("queued"), "menu");
+    assert.equal(continued.get("second"), "accepted");
+    for (const id of ["accepted", "after-failed", "old-reply", "casey", "after-card", "after-reset"])
+      assert.equal(continued.get(id), undefined, id);
+    const bodies = reviews.map((review) => prompt(review, redact)).join("\n");
+    assert.ok(bodies.includes(JSON.stringify(`${proposal} [redacted]`)));
+    assert.ok(!bodies.includes(secret));
+    assert.deepEqual(
+      answers.list(owner).items.map(({ title, messageId }) => [title, messageId]),
+      [["Check the three invoice fixes", "accepted"]],
+    );
+    assert.deepEqual(failures, []);
+    pass("A review gets the redacted agent message that the user answers and makes no item from it alone");
+  } finally {
+    answersDb.close();
   }
   writeFileSync(
     join(output, "report.json"),

@@ -17,6 +17,7 @@ A skill follows the [Agent Skills specification](https://agentskills.io/specific
 | `<workspace>/.gemini/skills/` | the user, the agent | Gemini |
 | `<workspace>/.cursor/skills/` | the user, the agent | Cursor |
 | `<workspace>/.cline/skills/`, `<workspace>/.clinerules/skills/` | the user, the agent | Cline |
+| `<workspace>/.omp/skills/`, `<workspace>/.agent/skills/` | the user, the agent | a custom agent that runs `omp` (Oh My Pi), which also reads `.agents/skills/`, `.claude/skills/`, `.codex/skills/` and `.opencode/skills/`. OpenBot lists these two folders only for such an agent |
 | `~/.agents/skills/` | the user | Codex, Grok, OpenCode, Cursor, Cline, Pi; Claude through OpenBot (see below) |
 | `~/.claude/skills/` | the user | Claude Code, OpenCode, Grok, Cursor |
 | `~/.codex/skills/`, `~/.config/opencode/skills/` | the user | Codex, OpenCode |
@@ -36,11 +37,13 @@ Marketplace keeps the limit of 200 files and 10 MB (`apps/auth-api/src/server/sk
 the account Worker expands it in 128 MB of memory, and older apps refuse a larger download. The
 GitHub preview lists the first 200 files, because the released Team API codec permits no more.
 
-`src/main/skill-folder-discovery.ts` lists all other skills in the seven workspace folders as
+`src/main/skill-folder-discovery.ts` lists all other skills in the workspace skill folders as
 `workspace` skills. The list is read-only: OpenBot never writes, moves or deletes these folders, and
 they do not count toward the agent's skill limit (`agent-skill-limit-v1` in [servers.md](servers.md)). A folder without `SKILL.md` is not a skill. A
 skill gets a `problem` when its `SKILL.md` does not follow the specification, or when it is in a
-folder that the agent's provider does not read. An agent keeps its workspace when its provider
+folder that the agent's provider does not read. A Codex agent's skill in such a folder has no problem
+when the `skills` folder of its Codex home (`CODEX_HOME`, the home of its added account, or
+`~/.codex`) has a skill with the same name, because Codex loads that copy. An agent keeps its workspace when its provider
 changes, so a skill in `.agents/skills` stops working after a change to Claude Code. A skill with a
 problem is not offered as a chat tag.
 
@@ -94,6 +97,23 @@ In a channel, the `$` list holds the skills of each agent in the channel, one en
 name, so an agent without that skill reads the name only. When the list of one agent fails, the list
 shows the skills that loaded and tries again after a reconnect.
 
+### Skills for new agents
+
+An owner or an admin can turn on "Add to new agents too" for a skill in the Marketplace. The host keeps
+the skill IDs in `openbot-new-agent-skills-v1.json`. `SkillMarketplaceService.installForNewAgent` installs
+the newest version of each one, after the agent has its own skills and before its first message.
+
+- It runs for an agent that a person, another agent, a chat app or an MCP client makes, and for an agent
+  from the Marketplace or a shared template. A duplicate, an import and a server transfer copy an agent
+  that exists, so they get only the skills of that agent.
+- A skill that the agent already has keeps its version.
+- A skill that cannot be installed (no network, the skill limit, a folder with the same name) goes to the
+  log and does not stop the new agent. The new agent waits at most 8 seconds for the installs, because a joined client waits 15 seconds for the new agent. Installs that take longer end in the background. An agent from the Marketplace or a shared template does not wait, because it has no first message.
+- "Your skills" in the Marketplace lists the skills that only new agents get, also a GitHub skill and a
+  skill that is no longer published.
+- Off removes the skill from no agent. A skill that is deleted from the library leaves the list.
+- A server transfer file does not have the list, because a library skill gets a new ID on the other server.
+
 MCP servers do not use folders. `projection_mcp_servers` in SQLite is the source of truth for the
 whole computer. No shared MCP file format exists: Claude Code reads `.mcp.json` and
 `~/.claude.json`, Codex reads `config.toml`, OpenCode reads `opencode.json`, and Cursor, Cline and
@@ -124,6 +144,13 @@ lets the saved login fill, and a scheduled routine has nobody to answer a card (
 `loginId`, the card opens instead, so the agent can still let the user type the password. In a routine
 turn, a call that names a `loginId` never opens a card: when OpenBot skips the saved login for any
 reason, or its fill does not finish, the agent gets the reason at once and reports the sign-in (#16283).
+In a chat, a call with a `loginId` that `list_logins` does not show for the site also gets an error at once, with no
+card, because the agent can correct the id (#41419). A login of the OpenBot Vault that is for another site has a
+correct id, so it opens the card.
+A reload can remove the form of a page from a one-time link, such as a password reset. On such a page the
+skip text tells the agent not to reload, but to call `submit_secret` without `loginId`, so that the user
+types the password. In a routine or an external chat, the agent stops and reports. The card of a
+new-password form does not show the `agent-script` reason, because that text asks for a reload (#41037).
 The mark is per document, and it stays until a main-frame navigation, a close, or an idle unload.
 A main-frame load that fails and shows an error page also ends it, when no frame of the tab still shows a marked origin: Electron reports that load only with `did-fail-load`, not `did-navigate`.
 A script can also write Cache Storage that a service worker serves as page code, also to a page that
@@ -143,6 +170,16 @@ loads. The same rules apply to `fill_card`, and
 [card payments](browser.md#card-payments) describes its approval and limits. A login matches by 1Password's autofill rule, on the registrable domain
 with private suffixes such as `github.io` counted. Agents and providers never receive the token, a
 password or a code.
+
+OpenBot keeps the list of 1Password logins for five minutes. When no login fits a page and the list
+is more than 30 seconds old, the lookup reads the vault again before it answers. It tries this at most
+once every 30 seconds, also after a failure, because 1Password limits the requests of a service
+account per day. When that read fails or takes more than 10 seconds, the lookup uses the list it has.
+`list_logins` then names 1Password in `unreadable`, not in `checked`, and its text says that a new login
+can be missing, in place of the advice to check the website of the login. An entry for the same site that OpenBot does
+not use is in `skipped` with its title and the reason: an `http://` website, an autofill setting that
+does not permit the page, a website field that is not one full address, or an item that is not of the
+type Login. The answer does not name entries of other sites (#38711).
 
 The Bitwarden connector also implements `PasswordVault`. It uses an installed `bw` executable,
 resolved to an absolute path from absolute `PATH` entries or common installation directories.
@@ -181,7 +218,15 @@ and not encrypted. A failed save leaves the form open. The agent gets only the n
 reads the file in its own command. Only the server owner or an admin can answer. The
 value is registered for log redaction when it is saved and at startup, and the stored block keeps no
 secret field value. `list_api_keys` and `remove_api_key` are the reverse actions, and deleting the agent
-deletes its folder. The form is refused in Slack, Discord and Telegram chats.
+deletes its folder. The form is refused in Slack, Discord and Telegram chats. For a key
+that the Vault already has, the answer there is `already_saved` with the path, not `saved`: nobody
+entered a value (#38487).
+
+`AgentApiKeys.syncVault` moves a plain file at `<agentId>/<NAME>` into the Vault, and its value wins,
+because a key that is saved while the Vault is closed is newer than the Vault key. A value that a
+person enters is newer than that file. So "Only this agent" saves the value and deletes the file under
+the file lock, before a sync can read it. `VaultService.save` and `VaultService.delete`, which the
+Vault page uses on each client, do the same through `AgentApiKeys.guardVaultChange` (#38487).
 
 When the agent already has a secret, such as one that the user pasted in the chat, `openbot.save_api_key`
 saves it in the encrypted Vault as an `apiKey` item for every agent (`VaultItems.saveApiKey`), and
@@ -206,7 +251,9 @@ has a key with that name for the agent, the agent then reads the Vault key, and 
 `bitwarden:` and Proton Pass ids with `proton:`. Existing 1Password ids stay unchanged. The
 router reads 1Password and Bitwarden from their services, and one source for each driver of the
 password-manager engine (see [integrations](integrations.md#password-managers-on-a-joined-server)). A failed list stops automatic account selection
-rather than hiding a source and selecting a different account. Main returns only connection state
+rather than hiding a source and selecting a different account. A password manager that is not
+connected gives no list. When no login fits, `list_logins` names the sources that OpenBot read in
+`checked`, so the agent can say that a manager outside this list is not connected. Main returns only connection state
 through the local Bitwarden IPC group. The shared panel is used in desktop Marketplace and server
 settings.
 
@@ -267,6 +314,9 @@ agent can give to the user. With no key it answers 503, and the desktop keeps th
   session to its token. A tool call with `owner` and `repo` arguments uses that repository's bot
   token. The port and the secret stay in the encrypted record, so a resumed Codex session keeps its
   URL and header.
+  One request can be at most 4 MiB. The proxy reads a larger request to its end, at most 256 MiB, and
+  does not send it. It answers JSON-RPC error `-32000` with the request ID, or 413 when it cannot
+  find the ID. The text gives the limit and tells the agent to split the files.
   The proxy masks secrets in text, metadata and structured data before it splits or stores a reply.
   It limits each tool result to 40,000 bytes of UTF-8 JSON, including the cursor notice.
   `openbot_read_result_page` reads the next part from host memory. It checks the current account
@@ -321,14 +371,14 @@ The page says so. Run `bun run test:github-agent-access` to check the list with 
 
 The shared package validator handles local and marketplace bundles. The existing installer owns per-agent files, hashes, disabled storage, and both provider directories. Local installations skip marketplace downloads and receipt requests. Installation operations are serialized per agent; a library revision updates only the installed copy of the agent that revises it (`revise_skill`), and other agents keep their revision until an explicit install.
 
-A pack is one bundle that holds skills of its own in `skills/<slug>-<name>/SKILL.md`. The installer writes each one as the sibling folder `<slug>-<name>` in both provider directories, so a provider finds it and `$<slug>-<name>` lists it, and keeps them all under the pack's one lock entry: install, update, disable, enable and removal act on every folder together, with one download and one install receipt.
+A pack is one bundle that holds skills of its own in `skills/<slug>-<name>/SKILL.md`. The installer writes each one as the sibling folder `<slug>-<name>` in both provider directories, so a provider finds it and `$<slug>-<name>` lists it, and keeps them all under the pack's one lock entry: install, update, disable, enable and removal act on every folder together, with one download and one install receipt. This rule also applies to a skill that an agent makes from a folder. The results of `create_skill`, `revise_skill` and `install_local_skill` have a `notice` that names the folders that the install record of the agent holds as separate skills; `read_local_skill` names the folders that an install separates.
 
 The backend local skill tools derive the agent from the calling provider session. Main-process IPC validates local library inputs independently of sender validation. The renderer reads local previews through that bridge. The released Team API adapters are unchanged; local creation and revision are not exposed as remote operations.
 
 ## Plugin distribution
 
-A plugin is one developer's bundle: an MCP server, shown as an app, the skills that drive it, and the listing text. The catalog of available plugins is a static file set that the Account Worker serves from `openbot.run` without an account, and the main process keeps a copy in the user-data directory rather than in SQLite, because a remote catalog is a cache and not the source of truth. An install saves the app as a host-global MCP server and installs the pinned skills into the chosen agent. A share link at `openbot.run/plugins/<slug>` opens a public page, and `openbot://plugins/<slug>` opens the listing in the app; neither one installs anything.
+A plugin is one developer's bundle: an MCP server, shown as an app, the skills that drive it, and the listing text. The catalog of available plugins is a static file set that the Account Worker serves from `openbot.run` without an account. An install saves the app as a host-global MCP server and installs the pinned skills into the chosen agent. A share link at `openbot.run/plugins/<slug>` opens a public page, and `openbot://plugins/<slug>` opens the listing in the app; neither one installs anything.
 
-See [plugin distribution and sharing](../plugin-distribution.md) for the catalog shape, the fetch and cache rules, the install and uninstall order, the deep-link parser rules, and the security review. Three parts of that design run today. The Apps tab installs the listing's pinned skills into the chosen agent and saves its app as a host-global MCP server. The links work: `openbot.run/marketplace/apps` (which `openbot.run/plugins` redirects to) and `openbot.run/plugins/<slug>` are pages on the public site, and `openbot://plugins/<slug>` opens that listing in the app, which is one of the link kinds that `src/main/deep-link-router.ts` recognises beside an invitation. Both sides read one catalog, generated from `marketplace/plugin-catalog/`, because a listing that said one thing on the page and another in the app would be two catalogs. The Apps tab also uninstalls a listing.
+See [plugin distribution and sharing](../plugin-distribution.md) for the catalog shape, the install and uninstall order, the deep-link parser rules, and the security review. The Apps tab installs the listing's pinned skills into the chosen agent and saves its app as a host-global MCP server. The links work: `openbot.run/marketplace/apps` (which `openbot.run/plugins` redirects to) and `openbot.run/plugins/<slug>` are pages on the public site, and `openbot://plugins/<slug>` opens that listing in the app, which is one of the link kinds that `src/main/deep-link-router.ts` recognises beside an invitation. Both sides read one catalog, generated from `marketplace/plugin-catalog/`, because a listing that said one thing on the page and another in the app would be two catalogs. The Apps tab also uninstalls a listing.
 
 The Account Worker serves the whole catalog as JSON at `/v1/plugins/catalog` (`apps/auth-api/src/lib/plugin-catalog-response.ts`), with an ETag from the catalog hash. A merge to `main` deploys the Worker, so a catalog change reaches every client without a desktop release, a store build or an OTA update. The desktop renderer reads it through the main process (`skills:plugin-catalog`), the web client and the phone read it directly (`@openbot/team-client/marketplace-catalog`), and each client keeps its generated list as the first and offline list, and keeps each generated entry that the remote list does not have. The host (`src/main/plugin-catalog-service.ts`) loads it at start and every 6 hours, tries again after 30 minutes when a load fails, and loads it on demand when a remote client tests or saves a server that the loaded catalog does not recognise or when an agent suggests an app that it does not list. A loaded catalog stays current for 30 minutes, so an on-demand load asks for it again only after that time. The host keeps its bundled snapshot for entries that the remote list does not have, and uses the result to recognise catalog apps (the `npx` runtime, the agent's app setup steps and analytics slugs). A host announces `plugin-catalog-v1` only after it has loaded the remote catalog once. A client shows a new remote entry with a `stdio` app only on a host with that capability; a new `http` app shows on every host. `decodePluginCatalog` (`packages/contracts/src/plugin-catalog.ts`) drops an entry that it cannot read, such as a sign-in kind that an older client does not know, so a new entry that needs new client code still needs a release. The agent tool that suggests an app names the apps of the loaded catalog and of the bundled snapshot. `bun run test:plugin-catalog` checks the whole path.

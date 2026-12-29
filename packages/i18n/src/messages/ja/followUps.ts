@@ -83,7 +83,7 @@ export const messages = {
   "followUps.approvalUnconfirmed": "期限までに{person}さんが「{subject}」を承認したことを確認できませんでした。",
   "followUps.next": "次回の確認 {time}",
   "followUps.watchAgain": "再度フォロー",
-  "followUps.pending": "確認待ち · {total}",
+  "followUps.pending": "エージェントの確認待ちメッセージ · {total}",
   "followUps.provider": "モデルが確認を完了できませんでした。OpenBot は後でもう一度試します。",
   "followUps.capacity": "利用可能なエージェントを待っています。",
   "followUps.budget": "1 日の確認回数の上限に達しました。確認は明日再開します。",
@@ -155,6 +155,7 @@ export const messages = {
   "followUps.reserveUnknown":
     "プロバイダーから残りの利用枠が報告されていません。チェックを許可するには、予備枠を 0% に設定してください。",
   "followUps.modelPause": "確認を再開するにはエージェントとモデルを選び直してください。",
+  "followUps.selectAgain": "選び直してください",
   "followUps.reviewFailed": "モデルが確認を完了できませんでした。",
   "followUps.conflict": "予定の重複",
   "followUps.conflictTiming": "待ち合わせは{meeting}です。到着は{arrival}です。",

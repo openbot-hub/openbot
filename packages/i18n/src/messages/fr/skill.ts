@@ -64,9 +64,11 @@ export const messages = {
   "skill.local.add": "Ajouter",
   "skill.local.loading": "Chargement des compétences locales…",
   "skill.local.empty": "Aucune compétence locale pour le moment.",
+  "skill.local.deleteDescription":
+    "La compétence est supprimée de la bibliothèque de compétences et de chaque agent qui l’a, avec ses modifications locales. Cette action est irréversible.",
+  "skill.local.deleteFailed": "Impossible de supprimer la compétence. Réessayez.",
 
   "skill.preview.label": "Aperçu de {name}",
-  "skill.preview.creator": "Par {name}",
   "skill.preview.examplePrompt": "Aidez-moi à utiliser cette compétence.",
   "skill.preview.try": "Essayer la compétence",
   "skill.preview.linkFailed": "Impossible d’ouvrir le lien.",

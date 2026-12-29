@@ -1,4 +1,10 @@
-import type { AgentTasksSnapshot, ConversationMessage, ConversationSnapshot } from "@openbot/contracts/ipc";
+import type { AgentProviderRef } from "@openbot/contracts/agent-providers";
+import {
+  type AgentTasksSnapshot,
+  type ConversationMessage,
+  type ConversationSnapshot,
+  ownChannelTurns,
+} from "@openbot/contracts/ipc";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { HeaderHeightContext } from "expo-router/react-navigation";
@@ -33,10 +39,15 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
+import { withoutReplacedNoteCopies } from "@/features/channels/model/channel-notes";
 import { channelTaskActivities } from "@/features/channels/model/channel-task-actions";
 import { useRemoteChatContent } from "@/features/servers/model/use-remote-chat-content";
 import { useThreadOlderMessages } from "@/features/servers/model/use-thread-older-messages";
-import { useAgentActivity, useTurnStepLinesOf } from "@/features/workspace/components/use-agent-activity";
+import {
+  useAgentActivity,
+  useChannelTurns,
+  useTurnStepLinesOf,
+} from "@/features/workspace/components/use-agent-activity";
 import {
   useMobileWorkspaceActions,
   useMobileWorkspaceSelector,
@@ -56,6 +67,7 @@ import { useShownAfterDelay } from "../components/chat-sync-status";
 import { turnDuration } from "../components/chat-turn-steps-row";
 import { firstParam, useAgentConversation, useLatestPageState } from "../components/use-conversation-message";
 import { type FollowedReply, useFollowedTurnId, useReplyMissing } from "../components/use-followed-turn";
+import { progressUpdateIds } from "../model/chat-messages";
 import {
   latestTurnId,
   type RunningTurnProof,
@@ -65,6 +77,7 @@ import {
   turnThinkingSteps,
   turnTimes,
 } from "../model/turn-thinking";
+import { useProgressUpdates } from "../model/use-progress-updates";
 
 const FOLLOW_SLACK = 48;
 const STEP_PAGE = 30;
@@ -249,6 +262,7 @@ interface TurnConversation extends FollowedReply {
   olderError: boolean;
   loadOlder: () => Promise<unknown>;
   agentId?: string;
+  threadProvider?: AgentProviderRef | undefined;
 }
 
 function useChannelTurnConversation(
@@ -287,21 +301,22 @@ function useChannelTurnConversation(
   }, [channelStore, serverId, channelId]);
   const page = view?.page;
   const leadAgentId = (view?.summary ?? page?.channel)?.leadAgentId ?? null;
+  const channelTurns = useChannelTurns(serverId);
   return useMemo(() => {
     if (channelId === undefined) return null;
     const entries = page?.messages ?? [];
-    const shown = entries.filter((entry) => !(entry.superseded && entry.message.itemType === "commentary"));
     const agentId =
       memberAgentId ??
       entries.find((entry) => entry.author.kind === "agent" && entry.message.turnId === openedTurnId)?.author.id;
     const replyMessages = entries.flatMap((entry) => (entry.author.id === agentId ? [entry.message] : []));
+    const ownTurns = page ? ownChannelTurns(page, channelTurns) : [];
     const memberActivity = (startingTaskIds?: readonly string[]) =>
-      channelTaskActivities(page?.tasks ?? [], entries, leadAgentId, startingTaskIds).find(
+      channelTaskActivities(page?.tasks ?? [], entries, leadAgentId, startingTaskIds, ownTurns).find(
         (candidate) => candidate.agentId === agentId,
       );
     const activity = memberActivity();
     return {
-      messages: shown.map((entry) => entry.message),
+      messages: withoutReplacedNoteCopies(entries).map((entry) => entry.message),
       latestPage: "current",
       liveTurnId: activity?.turnId ?? null,
       activeTurnId: activity ? (activity.turnId ?? latestTurnId(replyMessages)) : null,
@@ -316,7 +331,7 @@ function useChannelTurnConversation(
       runningTurnMayBeOld: replyMessages.findLast((message) => message.turnId)?.status !== "streaming",
       replyMessages,
     };
-  }, [channelId, page, leadAgentId, openedTurnId, memberAgentId, older, loadOlder]);
+  }, [channelId, page, channelTurns, leadAgentId, openedTurnId, memberAgentId, older, loadOlder]);
 }
 
 function useTurnConversation(agentId: string, serverId: string, taskId: string | undefined): TurnConversation {
@@ -367,6 +382,7 @@ function useTurnConversation(agentId: string, serverId: string, taskId: string |
   const activeTurnId = task?.activeTurnId ?? null;
   const messages = taskOlder.messages ?? NO_MESSAGES;
   return {
+    threadProvider: task?.model?.provider,
     messages,
     latestPage: "current",
     liveTurnId: activeTurnId,
@@ -434,7 +450,22 @@ export function TurnThinkingScreen() {
   const awaitingReply = followedTurnId === null && !replyMissing;
   const shownTurnIds = useMemo(() => [turnId], [turnId]);
   const lines = useTurnStepLinesOf(serverId, shownTurnIds)[turnId];
-  const steps = useMemo(() => turnThinkingSteps(messages, turnId, lines), [messages, turnId, lines]);
+  const ownAgents = useMemo(() => (agent ? [agent] : []), [agent]);
+  const inChannel = channelConversation !== null;
+  const progressUpdates = useProgressUpdates(
+    serverId,
+    ownAgents,
+    inChannel ? undefined : agentId,
+    turnConversation.threadProvider,
+  );
+  const bubbleIds = useMemo(
+    () => progressUpdateIds(messages, progressUpdates, inChannel ? () => agentId : undefined),
+    [messages, progressUpdates, inChannel, agentId],
+  );
+  const steps = useMemo(
+    () => turnThinkingSteps(messages, turnId, lines ?? [], bubbleIds),
+    [messages, turnId, lines, bubbleIds],
+  );
   const times = useMemo(() => turnTimes(messages, turnId), [messages, turnId]);
   const running = followedTurnId !== null && activeTurnId === followedTurnId;
   const connected = useMobileWorkspaceSelector(
@@ -586,7 +617,8 @@ export function TurnThinkingScreen() {
     scroll.current?.scrollToEnd({ animated: !reducedMotion });
   }, [reducedMotion]);
 
-  const stepCount = t("mobile.chat.thinking.steps", { count: steps.length });
+  const stepCount = steps.length > 0 ? t("mobile.chat.thinking.steps", { count: steps.length }) : null;
+  const liveDuration = elapsed === null ? "" : turnDuration(elapsed, text);
   const title =
     running || awaitingReply
       ? t("mobile.chat.thinking.titleLive")
@@ -594,10 +626,9 @@ export function TurnThinkingScreen() {
         ? t("mobile.chat.thinking.titleDone", { duration: turnDuration(seconds, text) })
         : t("mobile.app.route.thinking");
   const status = confirmed
-    ? t("mobile.chat.thinking.statusLive", {
-        steps: stepCount,
-        duration: elapsed === null ? "" : turnDuration(elapsed, text),
-      })
+    ? stepCount === null
+      ? t("mobile.chat.thinking.statusLiveNoSteps", { duration: liveDuration })
+      : t("mobile.chat.thinking.statusLive", { steps: stepCount, duration: liveDuration })
     : followedTurnId === null
       ? null
       : [stepCount, waitingKey && waitingShown ? t(waitingKey) : null].filter(Boolean).join(" · ");

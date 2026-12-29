@@ -1,7 +1,6 @@
-import { appendFileSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
-import { isDynamicRecord, type DynamicRecord as RpcRecord } from "@openbot/contracts/runtime-values";
+import { answer, log, type RpcRecord, refuse, serveFakePi, write } from "../pi-agent";
 
 if (process.argv.includes("--version")) {
   process.stdout.write("1.6.0\n");
@@ -10,27 +9,13 @@ if (process.argv.includes("--version")) {
 
 const CONTEXT_WINDOW = 1_000_000;
 const fakeDir = process.env.FAKE_DIR ?? process.cwd();
-let sessionFile = join(fakeDir, `pi-${process.pid}.jsonl`);
+const resumedSession = process.argv.includes("--session") ? process.argv[process.argv.indexOf("--session") + 1] : null;
+let sessionFile = resumedSession ?? join(fakeDir, `pi-${process.pid}.jsonl`);
+let compactedSinceLastPrompt = false;
 
-function contextTokens(): number {
-  return Number(readFileSync(join(fakeDir, "context-tokens"), "utf8"));
-}
-
-function log(entry: RpcRecord): void {
-  const path = process.env.FAKE_LOG;
-  if (path) appendFileSync(path, `${JSON.stringify({ ...entry, pid: process.pid })}\n`);
-}
-
-function write(record: RpcRecord): void {
-  process.stdout.write(`${JSON.stringify(record)}\n`);
-}
-
-function answer(command: RpcRecord, data: RpcRecord = {}): void {
-  write({ type: "response", id: command.id, command: command.type, success: true, data });
-}
-
-function refuse(command: RpcRecord, error: string): void {
-  write({ type: "response", id: command.id, command: command.type, success: false, error });
+function contextTokens(): number | null {
+  const saved = readFileSync(join(fakeDir, "context-tokens"), "utf8");
+  return saved === "unknown" ? null : Number(saved);
 }
 
 const handlers: Record<string, (command: RpcRecord) => void> = {
@@ -46,6 +31,7 @@ const handlers: Record<string, (command: RpcRecord) => void> = {
     }),
   prompt: (command) => {
     log({ event: "prompt" });
+    compactedSinceLastPrompt = false;
     answer(command, { disposition: "started" });
     write({
       type: "message_end",
@@ -56,11 +42,31 @@ const handlers: Record<string, (command: RpcRecord) => void> = {
         usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
       },
     });
+    if (existsSync(join(fakeDir, "compacts-itself"))) {
+      write({ type: "compaction_start", reason: "threshold" });
+      writeFileSync(join(fakeDir, "context-tokens"), "unknown");
+      write({ type: "compaction_end", reason: "threshold", aborted: false, willRetry: false });
+    }
     write({ type: "agent_settled" });
   },
   compact: (command) => {
-    log({ event: "compact", contextTokens: contextTokens() });
-    refuse(command, "Nothing to compact (session too small)");
+    const tokensBefore = contextTokens();
+    log({ event: "compact", contextTokens: tokensBefore });
+    if (existsSync(join(fakeDir, "compact-fails"))) {
+      refuse(command, readFileSync(join(fakeDir, "compact-fails"), "utf8") || "Summarization failed");
+      return;
+    }
+    if (!existsSync(join(fakeDir, "compacts"))) {
+      refuse(command, "Nothing to compact (session too small)");
+      return;
+    }
+    if (compactedSinceLastPrompt) {
+      refuse(command, "Already compacted");
+      return;
+    }
+    compactedSinceLastPrompt = true;
+    writeFileSync(join(fakeDir, "context-tokens"), "unknown");
+    answer(command, { summary: "Summary.", firstKeptEntryId: "entry-1", tokensBefore });
   },
   abort: (command) => answer(command),
   clear_queue: (command) => answer(command, { steering: [], followUp: [] }),
@@ -71,20 +77,4 @@ const handlers: Record<string, (command: RpcRecord) => void> = {
   set_thinking_level: (command) => answer(command),
 };
 
-let exited = false;
-function exit(): void {
-  if (exited) return;
-  exited = true;
-  process.exit(0);
-}
-
-process.on("SIGTERM", exit);
-createInterface({ input: process.stdin })
-  .on("line", (line) => {
-    const command = line.trim() ? JSON.parse(line) : null;
-    if (!isDynamicRecord(command)) return;
-    const handler = handlers[String(command.type)];
-    if (handler) handler(command);
-    else refuse(command, `The fake Pi does not implement ${String(command.type)}.`);
-  })
-  .on("close", exit);
+serveFakePi(handlers);

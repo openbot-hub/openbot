@@ -1,5 +1,10 @@
 import { isInstallerProvider } from "@openbot/contracts/agent-providers";
-import { isAgentProvider, type ProviderRuntimeSnapshot, providerDisplayName } from "@openbot/contracts/ipc";
+import {
+  CUSTOM_PROVIDER_LIMITS,
+  isAgentProvider,
+  type ProviderRuntimeSnapshot,
+  providerDisplayName,
+} from "@openbot/contracts/ipc";
 import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useState } from "react";
@@ -8,7 +13,7 @@ import { useCSSVariable, useUniwind } from "uniwind";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { ProviderMark } from "@/features/servers/components/provider-mark";
 import { ProviderSettingSection } from "@/features/servers/components/provider-setting-section";
-import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
+import { ServerQueryState } from "@/features/servers/components/server-query-state";
 import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
 import { TrailingValue } from "@/features/servers/components/trailing-value";
 import {
@@ -25,12 +30,7 @@ import {
   useUnreadableCustomProviders,
 } from "@/features/servers/model/use-server-providers";
 import { showCustomProviderRemoveFailed } from "@/features/servers/screens/server-custom-provider-screen";
-import {
-  SettingsContent,
-  SettingsNote,
-  SettingsRow,
-  SettingsSection,
-} from "@/features/settings/components/settings-content";
+import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsPicker } from "@/features/settings/components/settings-controls";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
 import { RetryLine } from "@/shared/components/states/state-views";
@@ -57,16 +57,11 @@ export function ServerProvidersScreen() {
   if (!status.data)
     return (
       <SettingsContent>
-        {status.isError ? (
-          <ServerLoadFailedView
-            title={t("mobile.server.providers.loadFailed")}
-            error={status.error}
-            retrying={status.isFetching}
-            onRetry={() => void status.refetch()}
-          />
-        ) : (
-          <SettingsNote>{t("mobile.server.providers.loading")}</SettingsNote>
-        )}
+        <ServerQueryState
+          title={t("mobile.server.providers.loadFailed")}
+          loading={t("mobile.server.providers.loading")}
+          query={status}
+        />
       </SettingsContent>
     );
   const connected = rows.filter((row) => row.status?.state === "available");
@@ -231,7 +226,7 @@ function CustomProvidersSection({ serverId, admin }: { serverId: string; admin: 
       title={t("mobile.server.customProviders.title")}
       footer={t("mobile.server.customProviders.description")}
     >
-      {list.isPending && !list.isError ? (
+      {list.isPending ? (
         <SettingsRow disclosure={false}>
           <Typography.Paragraph className="text-grouped-secondary">
             {t("mobile.server.customProviders.loading")}
@@ -241,7 +236,11 @@ function CustomProvidersSection({ serverId, admin }: { serverId: string; admin: 
       {list.data?.map((provider) => (
         <SettingsRow
           key={provider.id}
-          supportingText={provider.baseUrl}
+          supportingText={
+            provider.models.length > CUSTOM_PROVIDER_LIMITS.models
+              ? t("mobile.server.customProviders.tooManyModels", { max: CUSTOM_PROVIDER_LIMITS.models })
+              : provider.baseUrl
+          }
           leading={
             <View className="py-1.5 pr-1">
               <Server size={22} color={String(muted)} />
@@ -353,7 +352,7 @@ function AgentsSection({ serverId, admin }: { serverId: string; admin: ProviderA
           : "mobile.server.customProviders.agentsRegistryHint",
       )}
     >
-      {admin.customAgents && list.isPending && !list.isError ? (
+      {admin.customAgents && list.isPending ? (
         <SettingsRow disclosure={false}>
           <Typography.Paragraph className="text-grouped-secondary">
             {t("mobile.server.customAgents.loading")}

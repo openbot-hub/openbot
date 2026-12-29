@@ -2,6 +2,7 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   AGENT_ACCESS_MODES,
   AGENT_BACKUP_MODEL_LIMIT,
+  AGENT_BACKUP_SWITCH_PERCENT_MAX,
   AGENT_PROVIDERS,
   AGENT_REASONING_EFFORTS,
   type AgentAccess,
@@ -10,13 +11,23 @@ import {
   AVATAR_SEED_PATTERN,
   type AvatarHue,
   agentComputerUseEnabled,
+  isAgentProvider,
   isAvatarHue,
   isProviderAccountId,
+  isReasoningEffort,
   type UpdateAgentInput,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
+import { redactSecrets } from "@openbot/logging";
 import { z } from "zod";
 import { agentFoldersArgument } from "./agent-folders-tool";
+import {
+  assignAgentSectionToolSchema,
+  createSectionToolSchema,
+  deleteSectionToolSchema,
+  moveSectionToolSchema,
+  renameSectionToolSchema,
+} from "./sidebar-tools";
 
 const AVATAR_HUE_NAMES = {
   0: "red",
@@ -48,6 +59,8 @@ const profileFields = {
     .describe(`Color, only ${AVATAR_HUE_CHOICES}. Else use the nearest.`),
 };
 
+const providerAccountId = z.string().refine(isProviderAccountId, "Use an account id from list_models.");
+
 export const createAgentToolSchema = z
   .object({
     ...profileFields,
@@ -72,6 +85,11 @@ export const createAgentToolSchema = z
         "Effort from list_models. Omit for your effort if the new agent gets your model, else the model default.",
       )
       .optional(),
+    providerAccountId: providerAccountId
+      .describe(
+        "Account id from list_models, of provider or else your provider. Omit for your account with your model, else the provider's own sign-in or pool.",
+      )
+      .optional(),
     folders: agentFoldersArgument
       .describe(
         "Absolute paths of folders on the computer that runs OpenBot that the new agent can change. The owner approves them on a card.",
@@ -93,30 +111,42 @@ export const listModelsToolSchema = z
   })
   .strict();
 
-const providerAccountId = z.string().refine(isProviderAccountId, "Use an account id from list_models.");
+const backupModelFields = {
+  provider: z.string().refine(isAgentProvider, "Use a provider from list_models."),
+  model: z.string().trim().min(1).max(INPUT_LIMITS.modelName),
+  providerAccountId: providerAccountId.optional(),
+  reasoningEffort: z.string().refine(isReasoningEffort, "Use an effort from list_models."),
+};
+const backupModelsFields = {
+  automatic: z.boolean(),
+  switchAtPercentLeft: z.number().int().min(0).max(AGENT_BACKUP_SWITCH_PERCENT_MAX),
+};
 
 const backupModelToolSchema = z
   .object({
-    provider: z.enum(AGENT_PROVIDERS),
-    model: z.string().trim().min(1).max(INPUT_LIMITS.modelName).describe("Model id from list_models."),
-    providerAccountId: providerAccountId
-      .describe("Account id from list_models. Omit it for the provider's own sign-in.")
-      .optional(),
-    reasoningEffort: z.enum(AGENT_REASONING_EFFORTS).describe("Omit for the agent's effort.").optional(),
+    ...backupModelFields,
+    model: backupModelFields.model.describe("Model id from list_models."),
+    reasoningEffort: backupModelFields.reasoningEffort.describe("Omit for the agent's effort.").optional(),
   })
   .strict();
 
 const backupModelsToolSchema = z
   .object({
-    automatic: z
-      .boolean()
-      .describe(
-        "true: on a usage limit or an early provider error, move at once to the first ready model. false: ask in the chat first.",
-      ),
+    automatic: backupModelsFields.automatic.describe(
+      "true: on a usage limit or early provider error, move to the first ready model. false: ask in the chat.",
+    ),
+    order: z.array(backupModelToolSchema).max(AGENT_BACKUP_MODEL_LIMIT),
+    switchAtPercentLeft: backupModelsFields.switchAtPercentLeft.describe("0: at limit. Omit to keep.").optional(),
+  })
+  .strict();
+
+const agentsBackupModelsToolSchema = z
+  .object({
+    automatic: backupModelsFields.automatic,
     order: z
-      .array(backupModelToolSchema)
-      .max(AGENT_BACKUP_MODEL_LIMIT)
-      .describe("The backup models to try, first to last."),
+      .array(z.object({ ...backupModelFields, reasoningEffort: backupModelFields.reasoningEffort.optional() }).strict())
+      .max(AGENT_BACKUP_MODEL_LIMIT),
+    switchAtPercentLeft: backupModelsFields.switchAtPercentLeft.optional(),
   })
   .strict();
 
@@ -152,9 +182,10 @@ export const updateProfileToolSchema = z
         "Account id from list_models ('default' is the provider's own sign-in), or null for it (also after a provider change). A runtime change during work waits as pendingRuntime for the next turn. With pooled accounts, a named account stays until a limit; null gives it to the pool.",
       )
       .optional(),
+    providerAccountEmail: z.string().trim().describe("Or the email from the user.").optional(),
     backupModels: backupModelsToolSchema
       .nullable()
-      .describe("Replaces the backup models. null removes them: the agent asks in the chat.")
+      .describe("Replaces them. null removes them: the agent asks in the chat.")
       .optional(),
     access: z
       .enum(AGENT_ACCESS_MODES)
@@ -179,12 +210,13 @@ export const updateAgentsToolSchema = z
       .min(1)
       .max(UPDATE_AGENTS_LIMIT)
       .refine((ids) => new Set(ids).size === ids.length, "Pass each agent id once.")
-      .describe("Stable ids from list_agents of the agents to change."),
+      .describe("Ids from list_agents."),
     provider: updateProfileFields.provider,
     model: updateProfileFields.model,
     reasoningEffort: updateProfileFields.reasoningEffort,
-    access: updateProfileFields.access,
-    computerUse: updateProfileFields.computerUse,
+    backupModels: agentsBackupModelsToolSchema.nullable().optional(),
+    access: z.enum(AGENT_ACCESS_MODES).optional(),
+    computerUse: z.boolean().optional(),
     notifications: updateProfileFields.notifications,
   })
   .strict();
@@ -231,6 +263,17 @@ export function restrictionInput(
 }
 
 const UNSUPPORTED_PROFILE_FIELDS = "Remove unsupported profile fields.";
+const NAMED_REFUSED_FIELDS = 5;
+const NAMEABLE_FIELD = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+
+function refusedFieldsText(keys: readonly string[]): string {
+  const named = keys
+    .filter((key) => NAMEABLE_FIELD.test(key) && redactSecrets(key) === key)
+    .slice(0, NAMED_REFUSED_FIELDS);
+  const others = keys.length - named.length;
+  if (named.length === 0) return `Refused fields: ${others} (names hidden).`;
+  return `Refused fields: ${named.join(", ")}${others > 0 ? ` and ${others} more` : ""}.`;
+}
 
 export function profileToolErrorMessage(
   error: unknown,
@@ -240,7 +283,7 @@ export function profileToolErrorMessage(
   const details: string[] = [];
   for (const issue of error.issues) {
     if (issue.code === "unrecognized_keys") {
-      details.push(unsupportedFields(issue.path));
+      details.push(unsupportedFields(issue.path), refusedFieldsText(issue.keys));
       continue;
     }
     const field = issue.path.join(".") || "arguments";
@@ -257,6 +300,11 @@ const PROFILE_TOOL_FIELDS: ReadonlyMap<string, readonly string[]> = new Map([
   ["create_agent", Object.keys(createAgentToolSchema.shape)],
   ["update_profile", Object.keys(updateProfileToolSchema.shape)],
   ["update_agents", Object.keys(updateAgentsToolSchema.shape)],
+  ["create_section", Object.keys(createSectionToolSchema.shape)],
+  ["move_section", Object.keys(moveSectionToolSchema.shape)],
+  ["rename_section", Object.keys(renameSectionToolSchema.shape)],
+  ["delete_section", Object.keys(deleteSectionToolSchema.shape)],
+  ["assign_agent_section", Object.keys(assignAgentSectionToolSchema.shape)],
 ]);
 const BACKUP_MODELS_FIELDS = Object.keys(backupModelsToolSchema.shape).join(", ");
 const BACKUP_MODEL_FIELDS = Object.keys(backupModelToolSchema.shape).join(", ");
@@ -265,7 +313,8 @@ export function profileAgentToolErrorMessage(tool: string, error: unknown): stri
   return profileToolErrorMessage(error, (path) => {
     const toolFields = path.length === 0 ? PROFILE_TOOL_FIELDS.get(tool) : undefined;
     if (toolFields) return `${UNSUPPORTED_PROFILE_FIELDS} ${tool} takes only: ${toolFields.join(", ")}.`;
-    if (tool !== "update_profile" || path[0] !== "backupModels") return UNSUPPORTED_PROFILE_FIELDS;
+    if ((tool !== "update_profile" && tool !== "update_agents") || path[0] !== "backupModels")
+      return UNSUPPORTED_PROFILE_FIELDS;
     const entryFields = `Each backupModels.order entry takes only: ${BACKUP_MODEL_FIELDS}.`;
     if (path.length === 1)
       return `${UNSUPPORTED_PROFILE_FIELDS} backupModels takes only: ${BACKUP_MODELS_FIELDS}. ${entryFields}`;

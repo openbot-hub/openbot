@@ -86,7 +86,7 @@ export const messages = {
   "followUps.approvalUnconfirmed": "{person} tarafından “{subject}” için verilen onayı süresi içinde doğrulayamadım.",
   "followUps.next": "Sonraki kontrol · {time}",
   "followUps.watchAgain": "Yeniden takip et",
-  "followUps.pending": "İnceleme bekleyenler · {total}",
+  "followUps.pending": "Ajanının kontrol edeceği mesajlar · {total}",
   "followUps.provider": "Model incelemeyi bitiremedi. OpenBot daha sonra tekrar deneyecek.",
   "followUps.capacity": "Uygun bir ajan bekleniyor.",
   "followUps.budget": "Günlük inceleme sınırına ulaşıldı. Kontroller yarın devam edecek.",
@@ -160,6 +160,7 @@ export const messages = {
   "followUps.reserveUnknown":
     "Sağlayıcı kalan kotayı bildirmiyor. Kontrollere izin vermek için rezervi %0 olarak ayarlayın.",
   "followUps.modelPause": "Kontrollere devam etmek için ajanı ve modeli tekrar seç.",
+  "followUps.selectAgain": "Tekrar seç",
   "followUps.reviewFailed": "Model bu kontrolü tamamlayamadı.",
   "followUps.conflict": "Zaman çakışması",
   "followUps.conflictTiming": "Görüşmen saat {meeting} itibarıyla başlıyor. Varış saatin {arrival}.",

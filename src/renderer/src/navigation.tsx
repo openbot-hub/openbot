@@ -11,7 +11,7 @@ import { type ChatHistoryEntry, createChatHistory } from "./chat-history";
 import { useAgentTasks } from "./features/agent-tasks/agent-tasks-context";
 import { useAgentThreads } from "./features/agent-threads/agent-threads-context";
 import { useAgents } from "./features/agents/agents-context";
-import { useChannels } from "./features/channels/channels-context";
+import { useChannels, useChannelThreadTabs } from "./features/channels/channels-context";
 import { cancelChatLinkRequest } from "./features/chat-links/chat-link-requests";
 import { useConversation } from "./features/conversation/conversation-context";
 import { useDirectMessages } from "./features/conversation/direct-messages-context";
@@ -49,6 +49,7 @@ const Navigation = createSimpleContext({
     } = useAgents();
     const { activeDirectMember, setDirectTyping, clearDirectSelection, openDirectConversation } = useDirectMessages();
     const channels = useChannels();
+    const channelThreadTabs = useChannelThreadTabs();
     const agentTasks = useAgentTasks();
     const agentThreads = useAgentThreads();
     const windowPage = useWindowPage();
@@ -82,10 +83,16 @@ const Navigation = createSimpleContext({
       windowPage.openGameStudio(null);
     }
 
+    const isStudioAgent = (agentId: string) => studioProjects().some((project) => project.id === agentId);
+
+    function canOpenAgent(agentId: string): boolean {
+      return !isStudioAgent(agentId) || (!platform.secondaryWindow && gameStudioAvailable());
+    }
+
     function openAgent(agentId: string, tabId?: string): boolean {
       cancelChatLinkRequest();
-      if (studioProjects().some((project) => project.id === agentId)) {
-        if (!platform.secondaryWindow && gameStudioAvailable()) {
+      if (isStudioAgent(agentId)) {
+        if (canOpenAgent(agentId)) {
           gameStudioDraft().selectProject(agentId);
           windowPage.openGameStudio(null);
         }
@@ -229,7 +236,10 @@ const Navigation = createSimpleContext({
       if (entry.kind === "channel") {
         return (
           channels.supported() &&
-          channels.state.channels.some((channel) => channel.id === entry.id && !channel.archived)
+          !channelThreadTabs.hidden(entry.id) &&
+          channels.state.channels.some(
+            (channel) => channel.id === (channels.parentOf(entry.id) ?? entry.id) && !channel.archived,
+          )
         );
       }
       return peopleEnabled && directPeople().some((member) => member.id === entry.id);
@@ -238,7 +248,8 @@ const Navigation = createSimpleContext({
 
     const currentChat = (): ChatHistoryEntry | null => {
       if (agentSetupOpen()) return null;
-      const channelId = channels.state.selectedId;
+      const { selectedId } = channels.state;
+      const channelId = channels.isDraft(selectedId) ? channels.openChannelId() : selectedId;
       if (channelId) return { kind: "channel", id: channelId };
       const member = activeDirectMember();
       if (member) return { kind: "person", id: member.id };
@@ -303,6 +314,7 @@ const Navigation = createSimpleContext({
 
     return {
       selectAgent,
+      canOpenAgent,
       playGame,
       openCreatedAgent,
       selectDirectMember,

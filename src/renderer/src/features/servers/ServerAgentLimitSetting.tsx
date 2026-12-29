@@ -27,6 +27,12 @@ type AgentLimitChoice = "default" | `${number}`;
 
 const AGENT_LIMIT_CHOICES: AgentLimitChoice[] = [
   "default",
+  "1",
+  "2",
+  "3",
+  "5",
+  "10",
+  "15",
   "25",
   "50",
   "150",
@@ -65,7 +71,7 @@ export function ServerAgentLimitSetting(
   function choose(limit: number | null): void {
     const current = settings();
     if (!current || current.limit === limit) return;
-    save("agentLimit", (serverId) => calls().setAgentLimit({ limit }, serverId));
+    void save("agentLimit", (serverId) => calls().setAgentLimit({ limit }, serverId));
   }
 
   const label = (choice: AgentLimitChoice) =>

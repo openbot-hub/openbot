@@ -44,10 +44,40 @@ type HyprlandMonitor = typeof HyprlandMonitor.Type;
 
 const decodeMonitors = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(HyprlandMonitor)));
 
-type OverlayScreen = Pick<
+const HyprlandMonitorScale = Schema.Struct({ scale: Schema.Finite.check(Schema.isGreaterThan(0)) });
+const decodeMonitorScales = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(HyprlandMonitorScale)));
+
+const HyprlandSwitchOption = Schema.Union([
+  Schema.Struct({ bool: Schema.Boolean }),
+  Schema.Struct({ int: Schema.Number }),
+]);
+const decodeSwitchOption = Schema.decodeUnknownOption(Schema.fromJsonString(HyprlandSwitchOption));
+
+export type OverlayScreen = Pick<
   Screen,
   "getAllDisplays" | "getPrimaryDisplay" | "getDisplayMatching" | "getCursorScreenPoint"
 >;
+
+export interface OverlayWorkAreas {
+  onChange: (listener: () => void) => void;
+  refresh: () => void;
+  screen: (screen: OverlayScreen) => OverlayScreen;
+  dispose: () => void;
+}
+
+export function overlayScreenWithWorkAreas(
+  screen: OverlayScreen,
+  withWorkAreas: (displays: Display[]) => Display[],
+): OverlayScreen {
+  const displays = () => withWorkAreas(screen.getAllDisplays());
+  const current = (display: Display) => displays().find((candidate) => candidate.id === display.id) ?? display;
+  return {
+    getAllDisplays: displays,
+    getPrimaryDisplay: () => current(screen.getPrimaryDisplay()),
+    getDisplayMatching: (rectangle) => current(screen.getDisplayMatching(rectangle)),
+    getCursorScreenPoint: () => screen.getCursorScreenPoint(),
+  };
+}
 
 function hyprlandDirectory(environment: NodeJS.ProcessEnv): string | null {
   const signature = environment.HYPRLAND_INSTANCE_SIGNATURE?.trim();
@@ -80,6 +110,30 @@ function request(directory: string, command: string): Effect.Effect<string, Hypr
     }),
   );
 }
+
+export const readLargestHyprlandXWaylandScale = Effect.fn("readLargestHyprlandXWaylandScale")(function* (
+  environment: NodeJS.ProcessEnv,
+) {
+  const directory = hyprlandDirectory(environment);
+  if (!directory) return null;
+  const answers = yield* Effect.all(
+    [request(directory, "j/monitors"), request(directory, "j/getoption xwayland:force_zero_scaling")],
+    { concurrency: 2 },
+  ).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        logger.warn("Could not read the Hyprland monitor scale:", toLogValue(error.cause));
+        return null;
+      }),
+    ),
+  );
+  if (!answers) return null;
+  const monitors = decodeMonitorScales(answers[0]);
+  const option = decodeSwitchOption(answers[1]);
+  if (Option.isNone(monitors) || Option.isNone(option) || monitors.value.length === 0) return null;
+  const appsScaleThemselves = "bool" in option.value ? option.value.bool : option.value.int !== 0;
+  return appsScaleThemselves ? Math.max(...monitors.value.map((monitor) => monitor.scale)) : 1;
+});
 
 function sameTitle(first: string, second: string): boolean {
   return first.replace(TEXT_DIRECTION_MARKS, "") === second.replace(TEXT_DIRECTION_MARKS, "");
@@ -195,7 +249,7 @@ function byPosition(first: { x: number; y: number }, second: { x: number; y: num
   return first.x - second.x || first.y - second.y;
 }
 
-export class HyprlandWorkAreas {
+export class HyprlandWorkAreas implements OverlayWorkAreas {
   readonly #directory: string;
   readonly #listeners = new Set<() => void>();
   readonly #oneRead = Semaphore.makeUnsafe(1);
@@ -220,14 +274,7 @@ export class HyprlandWorkAreas {
   }
 
   screen(screen: OverlayScreen): OverlayScreen {
-    const displays = () => this.#withReservedAreas(screen.getAllDisplays());
-    const current = (display: Display) => displays().find((candidate) => candidate.id === display.id) ?? display;
-    return {
-      getAllDisplays: displays,
-      getPrimaryDisplay: () => current(screen.getPrimaryDisplay()),
-      getDisplayMatching: (rectangle) => current(screen.getDisplayMatching(rectangle)),
-      getCursorScreenPoint: () => screen.getCursorScreenPoint(),
-    };
+    return overlayScreenWithWorkAreas(screen, (displays) => this.#withReservedAreas(displays));
   }
 
   dispose(): void {

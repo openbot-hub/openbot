@@ -85,7 +85,7 @@ export const messages = {
   "followUps.approvalUnconfirmed": "Hingga tenggat, saya belum dapat memastikan bahwa {person} menyetujui “{subject}”.",
   "followUps.next": "Pemeriksaan berikutnya {time}",
   "followUps.watchAgain": "Pantau lagi",
-  "followUps.pending": "Menunggu tinjauan · {total}",
+  "followUps.pending": "Pesan yang akan diperiksa agen Anda · {total}",
   "followUps.provider": "Model tidak dapat menyelesaikan tinjauan. OpenBot akan mencoba lagi nanti.",
   "followUps.capacity": "Menunggu agen yang tersedia.",
   "followUps.budget": "Batas tinjauan harian tercapai. Pemeriksaan dilanjutkan besok.",
@@ -157,6 +157,7 @@ export const messages = {
   "followUps.reserveUnknown":
     "Penyedia tidak melaporkan sisa kuota. Atur cadangan ke 0% untuk mengizinkan pemeriksaan.",
   "followUps.modelPause": "Pilih ulang agen dan model untuk melanjutkan pemeriksaan.",
+  "followUps.selectAgain": "Pilih ulang",
   "followUps.reviewFailed": "Model tidak dapat menyelesaikan pemeriksaan ini.",
   "followUps.conflict": "Jadwal bentrok",
   "followUps.conflictTiming": "Rapat Anda dimulai pukul {meeting}. Anda tiba pukul {arrival}.",

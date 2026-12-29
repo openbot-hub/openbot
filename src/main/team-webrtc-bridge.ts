@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { join } from "node:path";
-import type { RemoteDesktopIceServer } from "@openbot/contracts/ipc";
+import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { type IceServer, SIGNAL_HOME_WATCH_CAPABILITY } from "@openbot/contracts/signal-protocol/messages";
 import type { RemoteMemberRole } from "@openbot/contracts/signal-protocol/ticket";
 import { sourceText } from "@openbot/i18n/source";
@@ -51,13 +51,15 @@ interface TeamWebRtcBridgeEvents {
   egressData: [peerId: string, data: string | ArrayBuffer];
   path: [peerId: string, path: "p2p" | "relay"];
   error: [peerId: string, code: string, message: string, terminal?: boolean];
-  iceServers: [peerId: string, servers: RemoteDesktopIceServer[]];
+  iceServers: [peerId: string, servers: IceServer[]];
 }
 
 interface TeamWebRtcBridgeOptions {
   developmentUrl?: string | null | undefined;
-  preloadPath?: string;
   iceTransportPolicy?: "all" | "relay";
+  prepareWindow?: () => void;
+  hostedAppVersion?: string | undefined;
+  idleTeardownMs?: number | undefined;
 }
 
 const iceServerSchema = z
@@ -117,9 +119,48 @@ const bridgeMessageSchema = z
     wasConnected: z.boolean().optional(),
     localCandidates: iceCandidateTallySchema.optional(),
     remoteCandidates: iceCandidateTallySchema.optional(),
+    pairId: z.string().optional(),
+    received: z.number().nonnegative().optional(),
   })
   .loose();
 type BridgeMessage = z.infer<typeof bridgeMessageSchema>;
+
+function isBridgeChannel(value: unknown): value is "rpc" | "events" | "files" | "desktop" {
+  return value === "rpc" || value === "events" || value === "files" || value === "desktop";
+}
+
+function isBridgeData(value: unknown): value is string | ArrayBuffer {
+  return typeof value === "string" || value instanceof ArrayBuffer;
+}
+
+function parseBridgeMessage(value: unknown): BridgeMessage {
+  if (isDynamicRecord(value)) {
+    const type = value.type;
+    if (type === "data") {
+      if (
+        Object.keys(value).length === 4 &&
+        typeof value.peerId === "string" &&
+        isBridgeChannel(value.channel) &&
+        isBridgeData(value.data)
+      ) {
+        return { type: "data", peerId: value.peerId, channel: value.channel, data: value.data };
+      }
+    } else if (type === "command-complete") {
+      if (Object.keys(value).length === 2 && typeof value.commandId === "string") {
+        return { type: "command-complete", commandId: value.commandId };
+      }
+    } else if (type === "egress-data") {
+      if (Object.keys(value).length === 3 && typeof value.peerId === "string" && isBridgeData(value.data)) {
+        return { type: "egress-data", peerId: value.peerId, data: value.data };
+      }
+    } else if (type === "transport-progress") {
+      if (Object.keys(value).length === 2 && typeof value.peerId === "string") {
+        return { type: "transport-progress", peerId: value.peerId };
+      }
+    }
+  }
+  return bridgeMessageSchema.parse(value);
+}
 
 type BridgeCommand =
   | {
@@ -131,6 +172,7 @@ type BridgeCommand =
       iceTransportPolicy: "all" | "relay";
       privateNetwork?: boolean;
       waitForHost?: boolean;
+      appVersion?: string;
     }
   | { type: "prepare-signal"; peerId: string; signalUrl: string; iceTransportPolicy: "all" | "relay" }
   | { type: "move-signal"; peerId: string; signalUrl: string; token: string }
@@ -139,11 +181,11 @@ type BridgeCommand =
       type:
         | "disconnect"
         | "disconnect-peer"
-        | "restart-ice"
         | "renew-host-signal"
         | "close"
         | "open-egress"
         | "close-egress"
+        | "read-link"
         | "ping";
       peerId: string;
     }
@@ -154,8 +196,14 @@ const COMMAND_TIMEOUT_MS = 15_000;
 const EGRESS_SEND_COMMAND_TIMEOUT_MS = 75_000;
 const LIVENESS_INTERVAL_MS = 30_000;
 const LIVENESS_MISSES = 2;
+const IDLE_TEARDOWN_MS = 2 * 60_000;
 
 const logger = createOpenBotLogger("team-webrtc-bridge");
+
+export interface TeamWebRtcLinkReading {
+  pairId: string;
+  received: number;
+}
 
 export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
   readonly #options: TeamWebRtcBridgeOptions;
@@ -165,9 +213,11 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
   #ready: Fiber.Fiber<void, RemoteWorkflowError> | null = null;
   #scope = Scope.makeUnsafe();
   #stopping: Deferred.Deferred<void, RemoteWorkflowError> | null = null;
-  readonly #iceServers = new Map<string, RemoteDesktopIceServer[]>();
+  readonly #iceServers = new Map<string, IceServer[]>();
+  readonly #linkReadings = new Map<string, TeamWebRtcLinkReading>();
   readonly #peers = new Set<string>();
   #lostWindow: BrowserWindow | null = null;
+  #idleTeardownTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: TeamWebRtcBridgeOptions = {}) {
     super();
@@ -175,6 +225,7 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
   }
 
   readonly start = Effect.fn("TeamWebRtcBridge.start")(function* (this: TeamWebRtcBridge) {
+    this.#cancelIdleTeardown();
     if (this.#stopping) yield* Deferred.await(this.#stopping);
     if (this.#ready) return yield* Fiber.join(this.#ready);
     const ready = yield* Effect.forkIn(this.#start(), this.#scope, { startImmediately: false });
@@ -199,15 +250,23 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
       waitForHost?: boolean;
     },
   ) {
+    this.#cancelIdleTeardown();
     yield* this.start();
     this.#peers.add(input.peerId);
-    yield* this.#command({ type: "connect", ...input, iceTransportPolicy: this.#options.iceTransportPolicy ?? "all" });
+    const { hostedAppVersion, iceTransportPolicy = "all" } = this.#options;
+    yield* this.#command({
+      type: "connect",
+      ...input,
+      iceTransportPolicy,
+      ...(input.peer === "host" && hostedAppVersion ? { appVersion: hostedAppVersion } : {}),
+    });
   }).bind(this);
 
   readonly moveSignal = Effect.fn("TeamWebRtcBridge.moveSignal")(function* (
     this: TeamWebRtcBridge,
     input: { peerId: string; signalUrl: string; token: string },
   ) {
+    this.#cancelIdleTeardown();
     yield* this.start();
     yield* this.#command({ type: "move-signal", ...input });
   }).bind(this);
@@ -235,7 +294,13 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
 
   readonly disconnect = Effect.fn("TeamWebRtcBridge.disconnect")(function* (this: TeamWebRtcBridge, peerId: string) {
     this.#peers.delete(peerId);
-    if (this.#port) yield* this.#command({ type: "disconnect", peerId });
+    yield* (this.#port ? this.#command({ type: "disconnect", peerId }) : Effect.void).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (this.#peers.size === 0) this.#scheduleIdleTeardown();
+        }),
+      ),
+    );
   }).bind(this);
 
   readonly disconnectPeer = Effect.fn("TeamWebRtcBridge.disconnectPeer")(function* (
@@ -258,6 +323,18 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     );
   }).bind(this);
 
+  readonly readLink = Effect.fn("TeamWebRtcBridge.readLink")(function* (
+    this: TeamWebRtcBridge,
+    peerId: string,
+  ): Effect.fn.Return<TeamWebRtcLinkReading | null, RemoteWorkflowError> {
+    if (!this.#port) return null;
+    this.#linkReadings.delete(peerId);
+    yield* this.#command({ type: "read-link", peerId });
+    const reading = this.#linkReadings.get(peerId) ?? null;
+    this.#linkReadings.delete(peerId);
+    return reading;
+  }).bind(this);
+
   readonly openEgress = Effect.fn("TeamWebRtcBridge.openEgress")(function* (this: TeamWebRtcBridge, peerId: string) {
     yield* this.#command({ type: "open-egress", peerId });
   }).bind(this);
@@ -274,19 +351,16 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     yield* this.#command({ type: "send-egress", peerId, data });
   }).bind(this);
 
-  readonly restartIce = Effect.fn("TeamWebRtcBridge.restartIce")(function* (this: TeamWebRtcBridge, peerId: string) {
-    yield* this.#command({ type: "restart-ice", peerId });
-  }).bind(this);
-
   readonly renewHostSignal = Effect.fn("TeamWebRtcBridge.renewHostSignal")(function* (this: TeamWebRtcBridge) {
     if (this.#port) yield* this.#command({ type: "renew-host-signal", peerId: "all" });
   }).bind(this);
 
-  getIceServers(peerId: string): RemoteDesktopIceServer[] {
+  getIceServers(peerId: string): IceServer[] {
     return structuredClone(this.#iceServers.get(peerId) ?? []);
   }
 
   readonly stop = Effect.fn("TeamWebRtcBridge.stop")(function* (this: TeamWebRtcBridge) {
+    this.#cancelIdleTeardown();
     if (this.#stopping) return yield* Deferred.await(this.#stopping);
     const stopping = Deferred.makeUnsafe<void, RemoteWorkflowError>();
     this.#stopping = stopping;
@@ -306,7 +380,29 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     );
   }, Effect.uninterruptible).bind(this);
 
+  #cancelIdleTeardown(): void {
+    if (this.#idleTeardownTimer) clearTimeout(this.#idleTeardownTimer);
+    this.#idleTeardownTimer = null;
+  }
+
+  #scheduleIdleTeardown(): void {
+    this.#cancelIdleTeardown();
+    const delay = this.#options.idleTeardownMs ?? IDLE_TEARDOWN_MS;
+    if (delay <= 0 || this.#peers.size > 0 || this.#stopping || (!this.#window && !this.#ready)) return;
+    this.#idleTeardownTimer = setTimeout(() => {
+      this.#idleTeardownTimer = null;
+      if (this.#peers.size > 0 || this.#stopping || (!this.#window && !this.#ready)) return;
+      if (this.#pending.size > 0) {
+        this.#scheduleIdleTeardown();
+        return;
+      }
+      Effect.runFork(this.stop().pipe(Effect.ignore));
+    }, delay);
+    this.#idleTeardownTimer.unref?.();
+  }
+
   #reset(message: string): void {
+    this.#cancelIdleTeardown();
     const port = this.#port;
     this.#port = null;
     port?.close();
@@ -327,12 +423,13 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
   }
 
   readonly #start = Effect.fn("TeamWebRtcBridge.load")(function* (this: TeamWebRtcBridge) {
+    yield* remoteDecode(() => this.#options.prepareWindow?.());
     const window = yield* remoteDecode(
       () =>
         new BrowserWindow({
           show: false,
           webPreferences: {
-            preload: this.#options.preloadPath ?? join(__dirname, "../preload/teamWebrtc.cjs"),
+            preload: join(__dirname, "../preload/teamWebrtc.cjs"),
             sandbox: true,
             contextIsolation: true,
             nodeIntegration: false,
@@ -353,7 +450,7 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     this.#port = port1;
     const ready = Deferred.makeUnsafe<void, RemoteWorkflowError>();
     const listener = (event: { data: unknown }) => {
-      const message = bridgeMessageSchema.parse(event.data);
+      const message = parseBridgeMessage(event.data);
       this.#handleMessage(message);
       if (message.type === "bridge-ready") Deferred.doneUnsafe(ready, Effect.void);
     };
@@ -554,6 +651,8 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     } else if (message.type === "data" && message.channel && message.data !== undefined)
       this.emit("data", message.peerId, message.channel, message.data);
     else if (message.type === "transport-progress") this.emit("progress", message.peerId);
+    else if (message.type === "link-reading" && message.pairId !== undefined && message.received !== undefined)
+      this.#linkReadings.set(message.peerId, { pairId: message.pairId, received: message.received });
     else if (message.type === "egress-open") this.emit("egressOpen", message.peerId);
     else if (message.type === "egress-closed") this.emit("egressClosed", message.peerId);
     else if (message.type === "egress-data" && message.data !== undefined)

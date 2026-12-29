@@ -16,6 +16,8 @@ import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
 import { WorkflowStore } from "../src/backend/workflows/workflow-store";
 import { workflowScheduleDueAt } from "../src/backend/workflows/workflow-triggers";
 import { createWorkflows, type WorkflowsHandle } from "../src/backend/workflows/workflows";
+import { makeCheck } from "./e2e-report";
+import { workflowWith } from "./workflow-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/workflow-output-e2e");
 const CONNECTION = "messaging-e2e";
@@ -30,10 +32,7 @@ interface Report {
 }
 
 const report: Report = { checks: [], posts: [], passed: false };
-const check = (name: string, ok: boolean, detail?: unknown) => {
-  assert.ok(ok, `${name}${detail === undefined ? "" : `: ${JSON.stringify(detail)}`}`);
-  report.checks.push(name);
-};
+const check = makeCheck(report.checks);
 
 type PostAnswer = { posted: true; skippedFiles?: readonly string[] } | { failure: MessagingPostFailure };
 
@@ -121,6 +120,7 @@ async function open() {
         prompt.includes("Is it urgent?")
           ? Effect.succeed(conditionReply)
           : Effect.fail({ message: "The model step fails." }),
+      generateMedia: () => Effect.succeed("picture-file"),
       notify: () => {},
       connectionOn: (connectionId) =>
         database.connection
@@ -195,14 +195,6 @@ let requests = 0;
 async function runOnce(workflows: WorkflowsHandle, workflowId: string, fromNodeId?: string) {
   const start = { workflowId, requestId: `request-${++requests}`, ...(fromNodeId ? { fromNodeId } : {}) };
   return (await runCauseEffect(workflows.startRun(start))).run;
-}
-async function workflowWith(workflows: WorkflowsHandle, title: string, graph: WorkflowGraph) {
-  const created = await runCauseEffect(workflows.create({ title }));
-  const saved = await runCauseEffect(
-    workflows.saveGraph({ workflowId: created.summary.id, baseRevision: created.revision, graph }),
-  );
-  assert.ok(saved.ok);
-  return created.summary.id;
 }
 
 try {
@@ -381,9 +373,9 @@ try {
     "yes",
   );
   const model = afterGraph({ id: "llm", kind: "llm", at: { x: 0, y: 0 }, fields: { prompt: "Write the post." } });
-  for (const [title, graph] of [
-    ["Condition", checked],
-    ["Failed text", model],
+  for (const [title, graph, status] of [
+    ["Condition", checked, "skipped"],
+    ["Failed text", model, "done"],
   ] as const) {
     postsQuiet = report.posts.length;
     step = await outputStep(
@@ -393,7 +385,7 @@ try {
     );
     check(
       `${title}: a picture does not go out when its text step gave no text`,
-      step.status === "done" && report.posts.length === postsQuiet,
+      step.status === status && report.posts.length === postsQuiet,
       { step, posts: report.posts.slice(postsQuiet) },
     );
   }
@@ -420,6 +412,16 @@ try {
     edges: [...edges, { id: "picture-edge", from: "picture", to: "output", type: "image" }],
     strokes: [],
   });
+  const withGeneratedPicture = (nodes: WorkflowNode[], edges: WorkflowGraph["edges"]): WorkflowGraph => {
+    const graph = withPicture(nodes, edges);
+    const picture: WorkflowNode = { id: "picture", kind: "image", at, fields: { prompt: "A menu." } };
+    return { ...graph, nodes: graph.nodes.map((node) => (node.id === picture.id ? picture : node)) };
+  };
+  const style: WorkflowNode = { id: "style", kind: "prompt", at, fields: { text: "Short and friendly." } };
+  const promptedBranch = withGeneratedPicture(
+    [prompt, gate, style, failing],
+    [text("prompt", "gate"), text("gate", "llm", "yes"), text("style", "llm"), text("llm", "output")],
+  );
   const eitherBranch = withPicture(
     [prompt, gate, approval],
     [text("prompt", "gate"), text("gate", "approval", "yes"), text("approval", "output"), text("gate", "output", "no")],
@@ -443,6 +445,13 @@ try {
       ),
       reply: "no",
       sends: false,
+    },
+    { title: "Prompted text step on a closed branch", graph: promptedBranch, reply: "no", sends: false },
+    {
+      title: "Generated picture after a passed check",
+      graph: withGeneratedPicture([prompt, gate], [text("prompt", "gate"), text("gate", "output", "yes")]),
+      reply: "yes",
+      sends: true,
     },
     {
       title: "Check passed before its loop ran",
@@ -657,7 +666,9 @@ try {
       !report.posts.slice(postsRestart).some((post) => post.markdown === ""),
     { step, posts: report.posts.slice(postsRestart) },
   );
-  check("both runs end", (await runEnd(workflows, cutRun.id)) === "failed");
+  const cutEnd = await runEnd(workflows, cutRun.id);
+  const waitingEnd = await runEnd(workflows, waitingRun.id);
+  check("both runs end", cutEnd === "failed" && waitingEnd === "done", { cutEnd, waitingEnd });
 
   report.passed = true;
 } catch (error) {
