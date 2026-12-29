@@ -20,7 +20,7 @@ import { ToolOperationFailed, toolStep } from "./tool-operation";
 
 const sourcePath = z.string().min(1).max(INPUT_LIMITS.path);
 const LOCAL_SKILL_ID = /^local-skill-[\da-f-]{36}$/u;
-const skillId = z.string().regex(LOCAL_SKILL_ID);
+const skillId = z.string().trim().regex(LOCAL_SKILL_ID);
 const revision = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const createSkillSchema = z.object({ sourcePath }).strict();
 const reviseSkillSchema = z.object({ skillId, expectedRevision: revision, sourcePath }).strict();
