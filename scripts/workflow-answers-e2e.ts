@@ -1619,6 +1619,58 @@ try {
     [slackFirst, discordLast, fromNote],
   );
 
+  const noteGraph = (leftFrom: string): WorkflowGraph => ({
+    nodes: [
+      node("start", "trigger", 0, { trigger: "discord" }),
+      node("rules", "prompt", 0, { text: "The rules." }),
+      node("left", "agent", 300, { agentId: AGENT, task: "Check it.", answer: "passed: yes/no" }),
+      node("note", "llm", 300, { prompt: "Note it." }),
+      node("tell", "output", 600, { target: "notify", message: "{{author}} is {{passed}}" }),
+    ],
+    edges: [
+      { id: "from-left", from: leftFrom, to: "left", type: "text" },
+      { id: "start-note", from: "start", to: "note", type: "text" },
+      { id: "left-tell", from: "left", to: "tell", type: "text" },
+      { id: "note-tell", from: "note", to: "tell", type: "text" },
+    ],
+    strokes: [],
+  });
+  const noteRun = async (workflowId: string, from: string, reply?: string | null) => {
+    const handoffs = report.handoffs.length;
+    const notices = report.notices.length;
+    modelReplies = ["A note."];
+    const { run } = await runCauseEffect(
+      workflows.startRun(
+        { workflowId, requestId: crypto.randomUUID(), fromNodeId: from },
+        from === "start" ? chat("Dana", "d1") : undefined,
+      ),
+    );
+    if (reply !== undefined) {
+      await runUntil(workflows, run.id, () => report.handoffs.length > handoffs);
+      const deliveryId = report.handoffs.at(-1)?.deliveryId ?? "";
+      if (reply === null) deliveries.set(deliveryId, { status: "completed", turnId: null, error: "It stopped." });
+      else complete(deliveryId, reply);
+    }
+    await runUntil(workflows, run.id, (item) => ended(item) || report.handoffs.length > handoffs + 1);
+    return { notices: report.notices.slice(notices), handoffs: report.handoffs.length - handoffs };
+  };
+  const constant = await runCauseEffect(workflows.create({ title: "Constant", graph: noteGraph("rules") }));
+  const constantRun = await noteRun(constant.summary.id, "start", '{"passed":false}');
+  check(
+    "a typed step that does not come from the trigger does not hide the trigger fields",
+    constantRun.notices[0] === "Dana is no",
+    constantRun,
+  );
+  const sameEvent = await runCauseEffect(workflows.create({ title: "Same event", graph: noteGraph("start") }));
+  const answeredRun = await noteRun(sameEvent.summary.id, "start", '{"passed":false}');
+  await noteRun(sameEvent.summary.id, "start", null);
+  const reusedRun = await noteRun(sameEvent.summary.id, "note");
+  check(
+    "a run from a later step does not run an answered agent again when its trigger is newer",
+    answeredRun.notices[0] === "Dana is no" && reusedRun.handoffs === 0 && reusedRun.notices[0] === "Dana is no",
+    [answeredRun, reusedRun],
+  );
+
   const reportGraph = (answer: string): WorkflowGraph => ({
     nodes: [
       node("start", "trigger", 0, hookTrigger),

@@ -91,6 +91,19 @@ export function runScope(
   return { nodes, reused: new Set(graphOrder(graph.nodes, forward, reused)) };
 }
 
+export function newestAnswersLast(graph: WorkflowGraph, steps: readonly StoredWorkflowStep[]): StoredWorkflowStep[] {
+  const loops = workflowLoopEdges(graph.nodes, graph.edges);
+  const next = outgoing(graph.edges.filter((edge) => !loops.has(edge.id)));
+  const waiting = [...steps].sort((left, right) => right.sequence - left.sequence);
+  const ordered: StoredWorkflowStep[] = [];
+  while (waiting.length > 0) {
+    const ids = new Set(waiting.map((step) => step.nodeId));
+    const last = waiting.findIndex((step) => !(next.get(step.nodeId) ?? []).some((edge) => ids.has(edge.to)));
+    ordered.push(...waiting.splice(Math.max(last, 0), 1));
+  }
+  return ordered.reverse();
+}
+
 export type AnswerBasis =
   | { kind: "run"; graph: WorkflowGraph }
   | { kind: "retry"; graph: WorkflowGraph }

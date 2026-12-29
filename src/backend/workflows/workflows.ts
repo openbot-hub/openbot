@@ -228,6 +228,7 @@ import {
   mediaStepPrompt,
   mediaVoice,
   modelStepPrompt,
+  newestAnswersLast,
   nextActions,
   runScope,
   soloInputs,
@@ -1607,9 +1608,10 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
             });
           const near = doneOf(workflowAnswerSources(graph, nodeId).flatMap(({ node, far }) => (far ? [] : [node.id])));
           const connected = graph.edges.flatMap((edge) => (edge.to === nodeId ? [edge.from] : []));
-          const behind = triggersOfNewestAnswer(near.length > 0 ? near : doneOf(connected), (stepId) =>
-            runs.step(stepId),
-          );
+          const triggersOf = (answers: readonly StoredWorkflowStep[]) =>
+            triggersOfNewestAnswer(answers, (stepId) => runs.step(stepId));
+          const nearTriggers = triggersOf(near);
+          const behind = nearTriggers.size > 0 ? nearTriggers : triggersOf(doneOf(connected));
           return new Map([
             ...[...latest].filter(([id]) => !far.includes(id)),
             ...[...behind].filter(([id]) => far.includes(id)),
@@ -2110,14 +2112,14 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           const scope = runScope(detail.graph, start, new Set(answered.keys()));
           if (detail.graph.nodes.some((node) => scope.nodes.has(node.id) && unsupportedNode(node)))
             return yield* refuse("refused", sourceText("error.workflow.nodeUnsupported"));
-          const reused = [...scope.reused].flatMap((nodeId) => answered.get(nodeId) ?? []);
+          const earlierSteps = [...scope.reused].flatMap((nodeId) => answered.get(nodeId) ?? []);
           const readsFarTrigger = detail.graph.nodes.some(
             (node) =>
               scope.nodes.has(node.id) &&
               !scope.reused.has(node.id) &&
               workflowFarTriggersRead(detail.graph, node).length > 0,
           );
-          if (readsFarTrigger) reused.sort((left, right) => left.sequence - right.sequence);
+          const reused = readsFarTrigger ? newestAnswersLast(detail.graph, earlierSteps) : earlierSteps;
           markPendingSweep();
           const started = yield* attempt(() =>
             runs.startRun(
