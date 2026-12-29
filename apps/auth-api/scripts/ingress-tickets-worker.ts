@@ -276,6 +276,12 @@ async function control(path: string, body: ShimBody): Promise<Response> {
   if (path === "/__host" && body.hostId !== undefined && body.machineToken !== undefined) {
     return Response.json(seedHost(database, { hostId: body.hostId, machineToken: body.machineToken, telegramBotId }));
   }
+  if (path === "/__remove-webhook-routes" && body.hostId !== undefined) {
+    database.prepare("DELETE FROM webhook_routes WHERE host_id = ?").run(body.hostId);
+    return Response.json({});
+  }
+  if (path === "/__register-webhook-route" && body.hostId !== undefined && body.machineToken !== undefined)
+    return answer(planes.withTelegram.registerWebhookRoute(body.hostId, body.machineToken, `route-${body.hostId}`));
   return new Response("not found", { status: 404 });
 }
 

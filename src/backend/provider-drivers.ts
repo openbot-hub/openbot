@@ -146,6 +146,7 @@ import {
   openCodeSignInMessage,
 } from "./opencode-config";
 import { OPENCODE_GO_KEY_PLUGIN } from "./opencode-go-key-plugin";
+import type { OpenCodeHost } from "./opencode-host";
 import {
   OPENCODE_MEDIA_PROVIDER_PLUGIN,
   OPENCODE_SENDS_NO_PROVIDER_TEXT_SINCE,
@@ -606,6 +607,7 @@ export interface ProviderClientContext {
   readonly mcpToolRuntimes?: McpToolRuntimeSource;
   readonly mcpEndpoint?: McpEndpointSource;
   readonly mcpReconnect?: McpReconnectSource;
+  readonly openCodeHost?: OpenCodeHost;
   readonly mcpOAuth?: McpOAuthAuthority;
   readonly mcpOAuthProxySettings?: McpOAuthProxySettingsStore;
   readonly appVersion?: string;
@@ -757,6 +759,7 @@ export interface BuiltInProviderDriver {
   retriesUsageAfterRecovery?: boolean;
   retriesUsageAfterWake?: boolean;
   hasSavedSignIn?(): boolean;
+  readsSignInWhileStopped?: boolean;
   codeSignIn?: ProviderCodeSignIn;
   accounts?: ProviderAccountSupport;
   signOut?: ProviderCliCommand | ((cli: AgentCliInfo) => ProviderCliCommand);
@@ -1073,6 +1076,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
   {
     id: "claude",
     signIn: { kind: "cli-command", command: CLAUDE_SIGN_IN },
+    readsSignInWhileStopped: true,
     retriesUsageAfterWake: true,
     codeSignIn: { kind: "cli", flow: "paste", command: CLAUDE_CODE_SIGN_IN },
     accounts: {
@@ -1208,8 +1212,9 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       readPlanUsage: (key) => readOpenCodeGoUsage(key),
       keyCoversSomeModels: true,
     },
-    createClient: (cli, timeout, context, confinement) =>
-      new AcpAgentClient(cli, timeout, {
+    createClient: (cli, timeout, context, confinement) => {
+      context.openCodeHost?.toolLists.startOnce({ ...process.env, ...context.agentEnvironment?.() });
+      return new AcpAgentClient(cli, timeout, {
         ...acpAgentOptions(context),
         endsQuietWithCallText: context.endsQuietWithCallText,
         judgeUnfinishedReply: context.judgeUnfinishedReply,
@@ -1347,7 +1352,11 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         steer: steerAcpSession,
         steers: acpSessionSteers,
         history: context.history?.("opencode"),
-      }),
+        mcpAddresses: context.openCodeHost?.addressesOf(
+          confinement ? JSON.stringify(confinement) : context.accountEnvironment ? "account" : "shared",
+        ),
+      });
+    },
     createProfileClient: (cli, timeout, context) =>
       new AcpAgentClient(cli, timeout, {
         ...acpProfileOptions(context),

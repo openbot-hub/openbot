@@ -4136,6 +4136,11 @@ export class MailboxStore {
     );
   }
 
+  hasFinalResultFrom(agentId: string, messageId: string): boolean {
+    const reply = this.#lastReply(agentId, messageId);
+    return reply?.expectsReply === false && FINAL_RESULT.test(reply.text);
+  }
+
   #continuesAfterInterimReply(agentId: string, messageId: string): boolean {
     const interimReplyId = this.#deliveriesOfMessage(messageId).find(
       (delivery) => delivery.recipientAgentId === agentId,
@@ -7119,6 +7124,8 @@ function isChatMessageFromPerson(message: StoredMessage): boolean {
     message.messagingReturn === undefined
   );
 }
+
+const FINAL_RESULT = /^\s*[*_]*Status:?[*_]*:?\s*[*_]*(?:done|blocked)\b/i;
 
 function isAcknowledgement(message: StoredMessage): boolean {
   return message.expectsReply === false && message.attachments.length === 0 && onlyAcknowledgesRequest(message.text);
