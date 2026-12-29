@@ -153,6 +153,12 @@ Natural chat shows it only when the turn has a later note. The text above a wait
 in both styles and in channels, so the user can read the explanation before the answer. The agent dock keeps its own
 rows for the Classic style and for channels.
 
+A note that Claude starts before it reads a message that joined the turn gets the id
+`<turn>:narration:before:<message>:narration:<n>`, with the first message that Claude had not read. The host knows this
+from the `command_lifecycle` events of Claude Code. The Classic style shows the first note after a message that the user
+sent during a turn (`steerAnswerNoteIds`), and this id keeps an earlier note from taking the place of the reply. The id
+keeps the same start and end as other notes, so released clients and the history import read it as before.
+
 Claude can write one more message in the same turn after a reply that ended with `stop_reason: "end_turn"`, for
 example when a Stop hook returns `additionalContext`. Claude Code sends no message for that hook. When thinking or a
 tool call comes before the new text, `claude-client.ts` closes the ended reply as a progress message with the id

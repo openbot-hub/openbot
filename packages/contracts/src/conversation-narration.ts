@@ -16,6 +16,12 @@ export function claudeEndedReplyItemId(turnId: string, index: number): string {
   return `${turnId}:narration:reply:narration:${index}`;
 }
 
+const CLAUDE_NOTE_BEFORE_STEER_ID = /:narration:before:([^:]+):narration:/u;
+
+export function claudeNoteBeforeSteerOwner(turnId: string, steerId: string): string {
+  return `${turnId}:narration:before:${steerId}`;
+}
+
 export function isNarrationItemId(id: string | undefined, provider: AgentProviderRef | undefined): boolean {
   if (id === undefined) return false;
   if (NARRATION_ITEM_ID.test(id)) return true;
@@ -36,9 +42,9 @@ export function isAcpNoteItemId(id: string | undefined, provider: AgentProviderR
   return ACP_TEXT_BEFORE_STEP_ITEM_ID.test(id) || TURN_ANSWER_ITEM_ID.test(id);
 }
 
-const CLAUDE_ASIDE_NOTE_PARTS = /^(.*):narration:(\d+):aside$/u;
+const CLAUDE_ASIDE_NOTE_PARTS = /^(.*?)(?::narration:before:[^:]+)?:narration:(\d+):aside$/u;
 
-const CLAUDE_NOTE_PARTS = /^(.*):narration:(\d+)$/u;
+const CLAUDE_NOTE_PARTS = /^(.*?)(?::narration:before:[^:]+)?:narration:(\d+)$/u;
 
 export function claudeAsideNotesWithLaterNote(ids: Iterable<string | undefined>): ReadonlySet<string> {
   const lastNote = new Map<string, number>();
@@ -84,48 +90,60 @@ export interface NarrationItem {
   readonly streaming: boolean;
 }
 
-export type TurnTimelineEntry =
-  | { readonly kind: "input"; readonly turnId: string; readonly createdAt: string; readonly steered: boolean }
-  | {
-      readonly kind: "note";
-      readonly turnId: string;
-      readonly createdAt: string;
-      readonly id: string;
-      readonly text: string;
-      readonly streaming: boolean;
-    };
+interface TurnTimelineInput {
+  readonly kind: "input";
+  readonly turnId: string;
+  readonly id: string;
+  readonly createdAt: string;
+  readonly turnStartedAt: string | undefined;
+  readonly steered: boolean;
+  readonly fromPerson: boolean;
+}
 
-function isSteerAnswerNote(id: string): boolean {
-  return [NARRATION_ITEM_ID, CODEX_MESSAGE_ITEM_ID, CLAUDE_ASIDE_ITEM_ID].some((pattern) => pattern.test(id));
+interface TurnTimelineNote extends NarrationItem {
+  readonly kind: "note";
+  readonly turnId: string;
+  readonly createdAt: string;
+}
+
+export type TurnTimelineEntry = TurnTimelineInput | TurnTimelineNote;
+
+function mayAnswerSteer(note: TurnTimelineNote): boolean {
+  if (![NARRATION_ITEM_ID, CODEX_MESSAGE_ITEM_ID, CLAUDE_ASIDE_ITEM_ID].some((pattern) => pattern.test(note.id)))
+    return false;
+  return note.streaming || (narrationKey(note.text).match(CONTENT_CHARACTER)?.length ?? 0) >= 2;
+}
+
+function byTime(left: TurnTimelineEntry, right: TurnTimelineEntry): number {
+  return left.createdAt.localeCompare(right.createdAt);
+}
+
+function sentDuringTurn(inputs: readonly TurnTimelineInput[]): TurnTimelineInput[] {
+  const startedAt = inputs.find((input) => input.turnStartedAt)?.turnStartedAt ?? inputs[0]?.createdAt ?? "";
+  return inputs.filter((input) => input.fromPerson && (input.steered || input.createdAt > startedAt));
 }
 
 export function steerAnswerNoteIds(entries: Iterable<TurnTimelineEntry>): ReadonlySet<string> {
-  const turns = new Map<
-    string,
-    { inputs: Extract<TurnTimelineEntry, { kind: "input" }>[]; notes: Extract<TurnTimelineEntry, { kind: "note" }>[] }
-  >();
+  const turns = new Map<string, { inputs: TurnTimelineInput[]; notes: TurnTimelineNote[] }>();
   for (const entry of entries) {
-    if (entry.kind === "note" && !isSteerAnswerNote(entry.id)) continue;
     const turn = turns.get(entry.turnId) ?? { inputs: [], notes: [] };
     if (entry.kind === "input") turn.inputs.push(entry);
-    else turn.notes.push(entry);
+    else if (mayAnswerSteer(entry)) turn.notes.push(entry);
     turns.set(entry.turnId, turn);
   }
   const answers = new Set<string>();
   for (const { inputs, notes } of turns.values()) {
-    const steers = [...inputs]
-      .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
-      .flatMap((input, index) => (input.steered || index > 0 ? [input.createdAt] : []));
-    const timed = [...notes].sort((left, right) => left.createdAt.localeCompare(right.createdAt));
-    for (const [index, steerAt] of steers.entries()) {
-      const nextSteerAt = steers[index + 1];
-      const answer = timed.find(
-        (note) =>
-          note.createdAt >= steerAt &&
-          (nextSteerAt === undefined || note.createdAt < nextSteerAt) &&
-          (note.streaming || (narrationKey(note.text).match(CONTENT_CHARACTER)?.length ?? 0) >= 2),
+    const steers = sentDuringTurn(inputs.sort(byTime));
+    const answered = new Set<TurnTimelineInput>();
+    for (const note of notes.sort(byTime)) {
+      const unreadId = CLAUDE_NOTE_BEFORE_STEER_ID.exec(note.id)?.[1];
+      const unreadFrom = inputs.find((input) => input.id === unreadId)?.createdAt;
+      const steer = steers.findLast(
+        ({ createdAt }) => createdAt <= note.createdAt && (unreadFrom === undefined || createdAt < unreadFrom),
       );
-      if (answer && !answer.streaming) answers.add(answer.id);
+      if (!steer || answered.has(steer)) continue;
+      answered.add(steer);
+      if (!note.streaming) answers.add(note.id);
     }
   }
   return answers;

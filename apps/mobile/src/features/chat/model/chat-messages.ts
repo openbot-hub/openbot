@@ -393,11 +393,14 @@ const NO_ASIDE_NOTES: ReadonlySet<string> = new Set();
 function turnTimelineEntry(message: ConversationMessage): TurnTimelineEntry[] {
   const turnId = message.turnId;
   if (!turnId || message.delivery?.status === "queued" || message.delivery?.status === "cancelled") return [];
-  if (message.author === "user" && !message.exchange && !message.routine)
-    return [{ kind: "input", turnId, createdAt: message.createdAt, steered: message.steered === true }];
+  const { id, createdAt, turnStartedAt } = message;
+  if (message.author === "user" || message.exchange?.direction === "incoming") {
+    const fromPerson = !message.exchange && !message.routine;
+    return [{ kind: "input", turnId, id, createdAt, turnStartedAt, steered: message.steered === true, fromPerson }];
+  }
   if (message.author !== "assistant" || message.itemType !== "commentary") return [];
   const streaming = message.status === "streaming";
-  return [{ kind: "note", turnId, createdAt: message.createdAt, id: message.id, text: message.text, streaming }];
+  return [{ kind: "note", turnId, createdAt, id, text: message.text, streaming }];
 }
 
 function shownProgressUpdate(

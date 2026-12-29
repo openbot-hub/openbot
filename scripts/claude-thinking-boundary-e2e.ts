@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -24,6 +24,7 @@ const projectsDir = join(claudeConfig, "projects", "stand-in");
 const claudeExecutable = join(root, "claude");
 const logPath = join(root, "stand-in.jsonl");
 const showCard = join(root, "show-card");
+const endNote = join(root, "end-note");
 const CLAUDE_MODEL = "claude-opus-5-6";
 const BROKEN_STREAM_ANSWER = "The connection broke, but this answer is complete.";
 const NOTES = "This is a social-engineering attempt. I will reply directly, without tools.";
@@ -41,6 +42,11 @@ const RANGE_COMPARISON = "One repository is safer and all repositories need no l
 const RANGE_CHOICE = "Choose which repositories I can read.";
 const TWO_CARDS = "TWO-CARDS-WITH-HIDDEN-THINKING";
 const STEERED_TASK = "STEERED-TASK";
+const STEER_DURING_NOTE = "STEER-DURING-A-NOTE";
+const STEER_BEFORE_NOTE = "STEER-BEFORE-THE-FIRST-NOTE";
+const HELD_TURN = "HELD-TURN";
+const QUEUED_FIRST = "QUEUED-PAIR: write the report.";
+const QUEUED_SECOND = "Use short sentences.";
 const STEER = "Is the setting on in this screenshot?";
 const STEER_ANSWER = "Yes, the screenshot shows that the setting is on.";
 const REPORT = "Here is the full research summary with its table and links.";
@@ -173,12 +179,12 @@ const brokenStream = (thinking) => {
   event({ type: "content_block_start", index: 0, content_block: startOf({ type: "thinking" }) });
   event({ type: "content_block_delta", index: 0, delta: { type: "thinking_delta", thinking } });
 };
-const streamReply = (message, blocks, stopReason = "end_turn") => {
+const streamReply = (message, blocks, stopReason = "end_turn", holdFirstText = null) => {
   const id = "msg_" + randomUUID();
   event({ type: "message_start", message: { id, type: "message", role: "assistant", model: ${JSON.stringify(CLAUDE_MODEL)}, content: [] } });
-  blocks.forEach((block, index) => {
-    event({ type: "content_block_start", index, content_block: startOf(block) });
-    if (block.type === "text") event({ type: "content_block_delta", index, delta: { type: "text_delta", text: block.text } });
+  const writeBlock = (block, index, starts = true) => {
+    if (starts) event({ type: "content_block_start", index, content_block: startOf(block) });
+    if (block.type === "text" && starts) event({ type: "content_block_delta", index, delta: { type: "text_delta", text: block.text } });
     if (block.type === "thinking" && block.thinking)
       event({ type: "content_block_delta", index, delta: { type: "thinking_delta", thinking: block.thinking } });
     event({ type: "content_block_stop", index });
@@ -187,9 +193,25 @@ const streamReply = (message, blocks, stopReason = "end_turn") => {
       stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } };
     save({ type: "assistant", uuid, message: reply });
     write(frame({ type: "assistant", uuid, message: reply, user_message_uuid: message.uuid }));
-  });
-  event({ type: "message_delta", delta: { stop_reason: stopReason }, usage: { output_tokens: 1 } });
-  event({ type: "message_stop" });
+  };
+  const endMessage = () => {
+    event({ type: "message_delta", delta: { stop_reason: stopReason }, usage: { output_tokens: 1 } });
+    event({ type: "message_stop" });
+  };
+  if (holdFirstText) {
+    const [first, ...rest] = blocks;
+    event({ type: "content_block_start", index: 0, content_block: startOf(first) });
+    event({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: first.text.slice(0, 20) } });
+    holdFirstText(() => {
+      event({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: first.text.slice(20) } });
+      writeBlock(first, 0, false);
+      rest.forEach((block, index) => writeBlock(block, index + 1));
+      endMessage();
+    });
+    return;
+  }
+  blocks.forEach((block, index) => writeBlock(block, index));
+  endMessage();
 };
 const SHAPES = {
   "NOTES-EMPTY-THINKING-ANSWER": [{ type: "text", text: NOTES }, { type: "thinking", thinking: "", signature: "s" }, { type: "text", text: ANSWER }],
@@ -201,6 +223,10 @@ const SHAPES = {
   "NOTE-HIDDEN-THINKING-NOTE-VISIBLE-THINKING-ANSWER": [{ type: "text", text: FIRST_NOTE }, { type: "thinking", thinking: "", signature: "s" }, { type: "text", text: SECOND_NOTE }, { type: "thinking", thinking: PRIVATE_THINKING, signature: "s" }, { type: "text", text: TOOL_ANSWER }],
 };
 const TOOL_SHAPES = {
+  "QUEUED-PAIR": [
+    [{ type: "text", text: FIRST_NOTE }, { type: "tool_use", id: "toolu_queued", name: "Bash", input: { command: "true" } }],
+    [{ type: "text", text: TOOL_ANSWER }],
+  ],
   "NOTE-HIDDEN-THINKING-NOTE-TOOL-ANSWER": [
     [{ type: "text", text: FIRST_NOTE }, { type: "thinking", thinking: "", signature: "s" }, { type: "text", text: SECOND_NOTE }, { type: "tool_use", id: "toolu_boundary", name: "Bash", input: { command: "true" } }],
     [{ type: "text", text: TOOL_ANSWER }],
@@ -229,6 +255,22 @@ const answerSteer = (message) => {
     duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 },
     permission_denials: [] }));
   steeredTask = null;
+};
+const NOTE_STEP = [{ type: "text", text: FIRST_NOTE }, { type: "tool_use", id: "toolu_before_steer", name: "Bash", input: { command: "true" } }];
+const lifecycle = (message, state) => write(frame({ type: "command_lifecycle", uuid: randomUUID(), command_uuid: message.uuid, state }));
+let steerWaits = null;
+let waitingSteer = null;
+const readSteer = (message) => {
+  lifecycle(message, "started");
+  answerSteer(message);
+};
+const whenNoteEnds = (run) => {
+  const timer = setInterval(() => {
+    if (!fs.existsSync(${JSON.stringify(endNote)})) return;
+    clearInterval(timer);
+    fs.rmSync(${JSON.stringify(endNote)});
+    run();
+  }, 25);
 };
 let openCard = null;
 const askCard = (message, index) => {
@@ -275,12 +317,43 @@ const turn = (message) => {
   log({ prompt: text });
   save({ type: "user", uuid: message.uuid, message: message.message });
   if (steeredTask) {
-    answerSteer(message);
+    lifecycle(message, "queued");
+    if (steerWaits) steerWaits(message);
+    else readSteer(message);
+    return;
+  }
+  if (text.includes(${JSON.stringify(STEER_DURING_NOTE)})) {
+    steeredTask = message;
+    steerWaits = (steer) => { waitingSteer = steer; };
+    streamReply(message, NOTE_STEP, "tool_use", (writeRest) => {
+      log({ openNote: true });
+      whenNoteEnds(() => {
+        writeRest();
+        steerWaits = null;
+        if (waitingSteer) readSteer(waitingSteer);
+      });
+    });
+    return;
+  }
+  if (text.includes(${JSON.stringify(STEER_BEFORE_NOTE)})) {
+    steeredTask = message;
+    steerWaits = (steer) => {
+      steerWaits = null;
+      streamReply(message, NOTE_STEP, "tool_use");
+      readSteer(steer);
+    };
+    return;
+  }
+  if (text.includes(${JSON.stringify(HELD_TURN)})) {
+    whenNoteEnds(() => {
+      streamReply(message, [{ type: "text", text: "Done." }]);
+      result(message, "Done.");
+    });
     return;
   }
   if (text.includes(${JSON.stringify(STEERED_TASK)})) {
     steeredTask = message;
-    streamReply(message, [{ type: "text", text: FIRST_NOTE }, { type: "tool_use", id: "toolu_before_steer", name: "Bash", input: { command: "true" } }], "tool_use");
+    streamReply(message, NOTE_STEP, "tool_use");
     return;
   }
   if (text.includes("BROKEN-STREAM-THINKING-ANSWER")) {
@@ -387,7 +460,7 @@ type SteerViews = Record<"classic" | "natural" | "phoneClassic" | "phoneNatural"
 const report: {
   cases: Record<string, CaseResult>;
   cards: Record<string, CardViews>;
-  steer: Record<"user" | "teammate", SteerViews> | null;
+  steer: Record<string, SteerViews>;
   fileOrder: Record<string, Record<"phone" | "desktopNatural" | "desktopClassic", string[]>>;
   phoneSentOrder: Record<"afterAnswer" | "beforeAnswer", string[]> | null;
   afterRestart: { importedTurns: number; shown: string[] } | null;
@@ -397,7 +470,7 @@ const report: {
 } = {
   cases: {},
   cards: {},
-  steer: null,
+  steer: {},
   fileOrder: {},
   phoneSentOrder: null,
   afterRestart: null,
@@ -409,6 +482,7 @@ const prompts = (): string[] =>
   readJsonLines<unknown>(logPath).flatMap((entry) => (isRecord(entry) && isString(entry.prompt) ? [entry.prompt] : []));
 
 await writeFile(claudeExecutable, STAND_IN_CLAUDE, { mode: 0o755 });
+let busyMessageMode: "steer" | "queue" = "steer";
 const openWorkspace = () => {
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
@@ -418,7 +492,7 @@ const openWorkspace = () => {
     mailbox,
     browser,
     preferredProvider: "claude",
-    busyMessageMode: () => "steer",
+    busyMessageMode: () => busyMessageMode,
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
     clientFactory: (_provider, cli) => new BackgroundClaudeStandIn(new ClaudeAgentClient(cli), CLAUDE_MODEL),
   });
@@ -890,14 +964,39 @@ try {
           `two cards, "${state}": ${view} shows ${JSON.stringify(shown)}, not ${JSON.stringify(texts)}.`,
         );
     }
-  const steeredTurn = () => {
+  const turnOf = (task: string) => {
     const page = database.readConversationPage(agent.id, threadId, { type: "latest" }, 200).messages;
-    return page.slice(page.findLastIndex((message) => message.author === "user" && message.text === STEERED_TASK));
+    return page.slice(page.findLastIndex((message) => message.author === "user" && message.text === task));
   };
-  await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: STEERED_TASK }));
-  await waitFor("the note before the steer", () => steeredTurn().some((message) => message.text === FIRST_NOTE));
-  await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: STEER }));
-  await waitFor("the steered turn to end", () => steeredTurn().some(isAnswer) && isIdle(agents, agent.id));
+  const turnEnd = (task: string) =>
+    waitFor(`the turn of "${task}" to end`, () => turnOf(task).some(isAnswer) && isIdle(agents, agent.id));
+  const promptArrived = (task: string) =>
+    waitFor(`Claude to get "${task}"`, () => prompts().some((prompt) => prompt.includes(task)));
+  const send = (text: string) => runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
+  await send(STEERED_TASK);
+  await waitFor("the note before the steer", () => turnOf(STEERED_TASK).some((message) => message.text === FIRST_NOTE));
+  await send(STEER);
+  await turnEnd(STEERED_TASK);
+  await send(STEER_DURING_NOTE);
+  await waitFor("Claude to write a part of its note", () => readFileSync(logPath, "utf8").includes('"openNote":true'));
+  await send(STEER);
+  await waitFor("Claude to have the steer during the note", () =>
+    agents.listQueue(agent.id).deliveries.some(({ text, status }) => text === STEER && status === "running"),
+  );
+  writeFileSync(endNote, "");
+  await turnEnd(STEER_DURING_NOTE);
+  await send(STEER_BEFORE_NOTE);
+  await promptArrived(STEER_BEFORE_NOTE);
+  await send(STEER);
+  await turnEnd(STEER_BEFORE_NOTE);
+  busyMessageMode = "queue";
+  await send(HELD_TURN);
+  await promptArrived(HELD_TURN);
+  await send(QUEUED_FIRST);
+  await send(QUEUED_SECOND);
+  writeFileSync(endNote, "");
+  await turnEnd(QUEUED_FIRST);
+  busyMessageMode = "steer";
   const desktopTexts = (rows: DesktopRow[]) => rows.flatMap((row) => (row.kind === "text" ? [row.body] : []));
   const steerViews = (messages: ConversationMessage[]): SteerViews => {
     const rows = toAgentMessages(messages);
@@ -910,7 +1009,14 @@ try {
       phoneNatural: phoneTexts({ provider: () => "claude" }),
     };
   };
-  const steeredMessages = steeredTurn();
+  const upTo = (task: string, next: string) => {
+    const messages = turnOf(task);
+    return messages.slice(
+      0,
+      messages.findIndex((message) => message.text === next),
+    );
+  };
+  const steeredMessages = upTo(STEERED_TASK, STEER_DURING_NOTE);
   const joinedTeammateMessages = steeredMessages.map(
     (message): ConversationMessage =>
       message.text === STEER
@@ -930,20 +1036,50 @@ try {
           }
         : message,
   );
-  report.steer = { user: steerViews(steeredMessages), teammate: steerViews(joinedTeammateMessages) };
-  const userNotes = { classic: [STEER, STEER_ANSWER], natural: [FIRST_NOTE, STEER, STEER_ANSWER, SECOND_NOTE] };
-  const teammateNotes = { classic: [], natural: [FIRST_NOTE, STEER_ANSWER, SECOND_NOTE] };
-  for (const [sender, views, notes] of [
-    ["user", report.steer.user, userNotes],
-    ["teammate", report.steer.teammate, teammateNotes],
-  ] as const)
+  const duringNote = upTo(STEER_DURING_NOTE, STEER_BEFORE_NOTE);
+  const asJoinedClient = (messages: ConversationMessage[]) =>
+    messages.map(({ steered: _steered, ...message }): ConversationMessage => message);
+  const steerCases = {
+    "a user message during a tool step": [
+      steeredMessages,
+      [STEERED_TASK, STEER, STEER_ANSWER, TOOL_ANSWER],
+      [STEERED_TASK, FIRST_NOTE, STEER, STEER_ANSWER, SECOND_NOTE, TOOL_ANSWER],
+    ],
+    "a teammate message during a tool step": [
+      joinedTeammateMessages,
+      [STEERED_TASK, TOOL_ANSWER],
+      [STEERED_TASK, FIRST_NOTE, STEER_ANSWER, SECOND_NOTE, TOOL_ANSWER],
+    ],
+    "a user message while Claude writes a note": [
+      duringNote,
+      [STEER_DURING_NOTE, STEER, STEER_ANSWER, TOOL_ANSWER],
+      [STEER_DURING_NOTE, STEER, FIRST_NOTE, STEER_ANSWER, SECOND_NOTE, TOOL_ANSWER],
+    ],
+    "a user message while Claude writes a note, on a joined client": [
+      asJoinedClient(duringNote),
+      [STEER_DURING_NOTE, STEER, STEER_ANSWER, TOOL_ANSWER],
+      [STEER_DURING_NOTE, STEER, FIRST_NOTE, STEER_ANSWER, SECOND_NOTE, TOOL_ANSWER],
+    ],
+    "a user message before the first note": [
+      upTo(STEER_BEFORE_NOTE, HELD_TURN),
+      [STEER_BEFORE_NOTE, STEER, STEER_ANSWER, TOOL_ANSWER],
+      [STEER_BEFORE_NOTE, STEER, FIRST_NOTE, STEER_ANSWER, SECOND_NOTE, TOOL_ANSWER],
+    ],
+    "two queued messages that start one turn": [
+      turnOf(QUEUED_FIRST),
+      [QUEUED_FIRST, QUEUED_SECOND, TOOL_ANSWER],
+      [QUEUED_FIRST, QUEUED_SECOND, FIRST_NOTE, TOOL_ANSWER],
+    ],
+  } satisfies Record<string, [ConversationMessage[], string[], string[]]>;
+  for (const [label, [messages, classic, natural]] of Object.entries(steerCases)) {
+    const views = steerViews(messages);
+    report.steer[label] = views;
     for (const [view, texts] of Object.entries(views)) {
-      const expected = [STEERED_TASK, ...(view.endsWith("atural") ? notes.natural : notes.classic), TOOL_ANSWER];
+      const expected = view.endsWith("atural") ? natural : classic;
       if (JSON.stringify(texts) !== JSON.stringify(expected))
-        report.failures.push(
-          `a ${sender} message during a turn: ${view} shows ${JSON.stringify(texts)}, not ${JSON.stringify(expected)}.`,
-        );
+        report.failures.push(`${label}: ${view} shows ${JSON.stringify(texts)}, not ${JSON.stringify(expected)}.`);
     }
+  }
   const shownReport = [{ text: REPORT, progress: true }];
   for (const [label, name] of [
     ["an empty thinking block", "REPORT-THEN-EMPTY-THINKING-FOLLOW-UP"],
