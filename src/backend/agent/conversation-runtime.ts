@@ -571,7 +571,13 @@ export class ConversationRuntime {
     if (this.#forgottenExecutionThreads.has(threadId)) return;
     if (this.#store.ownsThread(threadId)) return;
     if (!this.#executionSnapshots.has(threadId)) {
-      this.#setExecutionSnapshot(threadId, this.#store.database.readLatestConversation(agentId, threadId));
+      this.#storeExecutionSnapshot(threadId, {
+        agentId,
+        threadId,
+        activeTurnId: null,
+        revision: 0,
+        messages: [],
+      });
     }
   }
 
@@ -745,6 +751,7 @@ export class ConversationRuntime {
           messageId: replacedMessageId,
           eventType,
           detail,
+          timestampsNormalized: true,
         });
       } else if (
         !cached ||
@@ -761,6 +768,7 @@ export class ConversationRuntime {
           removedMessageIds,
           eventType,
           detail,
+          timestampsNormalized: true,
         });
       } else this.#countUnstoredSend(snapshot, snapshot.threadId);
     }

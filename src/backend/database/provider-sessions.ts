@@ -78,8 +78,8 @@ export class ProviderSessions {
 
   listProviderSessions(threadId: string): ProviderSession[] {
     return databaseRows(
-      this.#core.connection
-        .prepare(
+      this.#core
+        .statement(
           `SELECT id, thread_id, provider, external_session_id, model, effort, state,
                   created_at, updated_at, resume_cursor
            FROM projection_provider_sessions
@@ -91,6 +91,34 @@ export class ProviderSessions {
       const session = this.#knownProviderRow(row);
       return session ? [session] : [];
     });
+  }
+
+  listSessionsNeedingHistoryBackfill(): Map<string, ProviderSession[]> {
+    const byThread = new Map<string, ProviderSession[]>();
+    const rows = databaseRows(
+      this.#core
+        .statement(
+          `SELECT session.id, session.thread_id, session.provider, session.external_session_id,
+                  session.model, session.effort, session.state, session.created_at,
+                  session.updated_at, session.resume_cursor
+           FROM projection_provider_sessions AS session
+           LEFT JOIN provider_history_imports AS import_state ON import_state.session_id = session.id
+           WHERE session.state <> 'inactive'
+              OR import_state.session_id IS NULL
+              OR import_state.state <> 'complete'
+              OR import_state.updated_at < session.updated_at
+           ORDER BY session.thread_id, session.created_at, session.last_event_sequence`,
+        )
+        .all(),
+    );
+    for (const row of rows) {
+      const session = this.#knownProviderRow(row);
+      if (!session) continue;
+      const list = byThread.get(session.threadId);
+      if (list) list.push(session);
+      else byThread.set(session.threadId, [session]);
+    }
+    return byThread;
   }
 
   #knownProviderRow(row: DynamicRecord): ProviderSession | null {
