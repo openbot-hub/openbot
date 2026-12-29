@@ -18,6 +18,7 @@ import {
   ItemGroup,
   ItemMedia,
   ItemTitle,
+  RadioGroup,
   SettingsSection,
   Spinner,
   Text,
@@ -176,6 +177,7 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
 
   let loadRun = 0;
   let urlRefreshInFlight = false;
+  let activeVerifyRoutineId: string | null = null;
 
   async function refreshPendingWebhookUrl(routineId: string): Promise<void> {
     const webhook = props.connect.webhook;
@@ -202,18 +204,11 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
   }
 
   const notionVerify = createNotionWebhookVerification({
-    verify: () => {
-      const current = webhookWizard();
-      const webhook = props.connect.webhook;
-      if (current?.step !== 1 || !webhook) return undefined;
-      const routine = current.routine;
-      return (action) => webhook.verify(routine, action);
-    },
     errorMessage: (cause) => errorMessage(cause, t("routine.webhook.notionFailed")),
     onReady: () => {
-      const current = webhookWizard();
-      if (current?.step === 1) {
-        setVerifiedRoutineIds((previous) => new Set([...previous, current.routine.id]));
+      const routineId = activeVerifyRoutineId;
+      if (routineId) {
+        setVerifiedRoutineIds((previous) => new Set([...previous, routineId]));
       }
     },
     onPoll: () => {
@@ -271,11 +266,16 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
   }
 
   createEffect(
-    () => props.connect,
+    () => props.connect.serverId,
     () => {
       loadRun += 1;
       const run = loadRun;
-      notionVerify.reset();
+      activeVerifyRoutineId = null;
+      notionVerify.cancel();
+      setAiWizard(null);
+      setWebhookWizard(null);
+      setRevokingGrant(null);
+      setRemovingRoutine(null);
       setMcpState(null);
       setWebhookSupported(false);
       setWebhooks([]);
@@ -283,6 +283,28 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
       setVerifiedRoutineIds(new Set<string>());
       void loadMcp(run);
       void loadWebhooks(run);
+    },
+  );
+
+  createEffect(
+    () => ({ serverId: props.connect.serverId, hasMcp: Boolean(props.connect.mcp) }),
+    ({ hasMcp }, previous) => {
+      if (!previous || previous.serverId !== props.connect.serverId) return;
+      if (!hasMcp) setAiWizard(null);
+      void loadMcp(loadRun);
+    },
+  );
+
+  createEffect(
+    () => ({ serverId: props.connect.serverId, hasWebhook: Boolean(props.connect.webhook) }),
+    ({ hasWebhook }, previous) => {
+      if (!previous || previous.serverId !== props.connect.serverId) return;
+      if (!hasWebhook) {
+        activeVerifyRoutineId = null;
+        notionVerify.cancel();
+        setWebhookWizard(null);
+      }
+      void loadWebhooks(loadRun);
     },
   );
 
@@ -359,10 +381,12 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
   }
 
   async function startWebhookVerification(routine: NotionWebhookRoutineSummary): Promise<void> {
-    if (!props.connect.webhook) return;
+    const webhook = props.connect.webhook;
+    if (!webhook) return;
+    activeVerifyRoutineId = routine.id;
     setWebhookWizard({ step: 1, routine });
     if (!routine.url) void refreshPendingWebhookUrl(routine.id);
-    await notionVerify.start();
+    await notionVerify.start((action) => webhook.verify(routine, action));
   }
 
   async function createWebhookRoutine(): Promise<void> {
@@ -391,6 +415,7 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
   }
 
   function closeWebhookWizard(): void {
+    activeVerifyRoutineId = null;
     notionVerify.cancel();
     setWebhookWizard(null);
   }
@@ -794,48 +819,49 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
                         onChange={(agentId) => setWebhookWizard({ ...step0(), agentId, error: null })}
                       />
                     </div>
-                    <div
-                      class="notion-connect-group"
-                      role="radiogroup"
-                      aria-label={t("marketplace.notion.webhook.eventsLabel")}
-                    >
+                    <div class="notion-connect-group">
                       <span class="notion-connect-credential-label">{t("marketplace.notion.webhook.eventsLabel")}</span>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        role="radio"
-                        aria-checked={step0().event === "comments" ? "true" : "false"}
-                        class="notion-connect-check-row"
-                        data-checked={step0().event === "comments" ? "" : undefined}
-                        onClick={() => setWebhookWizard({ ...step0(), event: "comments", error: null })}
+                      <RadioGroup.Root
+                        class="settings-mobile-route-choice"
+                        aria-label={t("marketplace.notion.webhook.eventsLabel")}
+                        value={step0().event}
+                        onChange={(value) =>
+                          setWebhookWizard({
+                            ...step0(),
+                            event: value === "tasks" ? "tasks" : "comments",
+                            error: null,
+                          })
+                        }
                       >
-                        <span class="notion-connect-radio" aria-hidden="true" />
-                        <span class="notion-connect-check-text">
-                          <span class="notion-connect-check-title">
-                            {t("marketplace.notion.webhook.commentsLabel")}
-                          </span>
-                          <Text as="span" variant="caption" tone="muted" class="notion-connect-check-hint">
-                            {t("marketplace.notion.webhook.commentsHint")}
-                          </Text>
-                        </span>
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        role="radio"
-                        aria-checked={step0().event === "tasks" ? "true" : "false"}
-                        class="notion-connect-check-row"
-                        data-checked={step0().event === "tasks" ? "" : undefined}
-                        onClick={() => setWebhookWizard({ ...step0(), event: "tasks", error: null })}
-                      >
-                        <span class="notion-connect-radio" aria-hidden="true" />
-                        <span class="notion-connect-check-text">
-                          <span class="notion-connect-check-title">{t("marketplace.notion.webhook.tasksLabel")}</span>
-                          <Text as="span" variant="caption" tone="muted" class="notion-connect-check-hint">
-                            {t("marketplace.notion.webhook.tasksHint")}
-                          </Text>
-                        </span>
-                      </Button>
+                        <RadioGroup.Item class="settings-mobile-route-option" value="comments">
+                          <RadioGroup.ItemInput />
+                          <RadioGroup.ItemControl class="settings-mobile-route-card">
+                            <span class="settings-mobile-route-dot" aria-hidden="true" />
+                            <span class="settings-mobile-route-text">
+                              <RadioGroup.ItemLabel class="settings-mobile-route-name">
+                                {t("marketplace.notion.webhook.commentsLabel")}
+                              </RadioGroup.ItemLabel>
+                              <RadioGroup.ItemDescription class="settings-mobile-route-hint">
+                                {t("marketplace.notion.webhook.commentsHint")}
+                              </RadioGroup.ItemDescription>
+                            </span>
+                          </RadioGroup.ItemControl>
+                        </RadioGroup.Item>
+                        <RadioGroup.Item class="settings-mobile-route-option" value="tasks">
+                          <RadioGroup.ItemInput />
+                          <RadioGroup.ItemControl class="settings-mobile-route-card">
+                            <span class="settings-mobile-route-dot" aria-hidden="true" />
+                            <span class="settings-mobile-route-text">
+                              <RadioGroup.ItemLabel class="settings-mobile-route-name">
+                                {t("marketplace.notion.webhook.tasksLabel")}
+                              </RadioGroup.ItemLabel>
+                              <RadioGroup.ItemDescription class="settings-mobile-route-hint">
+                                {t("marketplace.notion.webhook.tasksHint")}
+                              </RadioGroup.ItemDescription>
+                            </span>
+                          </RadioGroup.ItemControl>
+                        </RadioGroup.Item>
+                      </RadioGroup.Root>
                     </div>
                   </div>
                 )}

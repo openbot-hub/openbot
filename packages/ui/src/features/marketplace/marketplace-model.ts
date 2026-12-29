@@ -147,6 +147,7 @@ export interface NotionWebhookRoutineSummary {
 }
 
 export interface MarketplaceNotionConnect {
+  serverId: string;
   mcp?: {
     list: () => Promise<McpManagementState>;
     create: (agentIds: readonly string[]) => Promise<McpManagementState>;

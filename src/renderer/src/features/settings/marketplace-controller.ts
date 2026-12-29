@@ -2098,6 +2098,7 @@ export function createMarketplaceController(
     const eventsCalls = props.notionWebhooks ? calls().events : undefined;
     if (!mcpCall && !eventsCalls) return undefined;
     return {
+      serverId,
       ...(mcpCall
         ? {
             mcp: {
