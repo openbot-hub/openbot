@@ -23,24 +23,64 @@ async function clicksBeforeScripts(browser: Browser) {
   await page.goto(new URL("/pricing", origin).href, { waitUntil: "commit" });
   await page.getByText("Starter license", { exact: true }).waitFor();
   const initial = await selected();
-  for (const name of ["Monthly", "USD", "Pro", "Starter license"]) {
+  for (const name of ["Monthly", "USD", "PLN", "Pro", "Starter license"]) {
     await page.getByText(name, { exact: true }).first().click();
   }
   const waiting = await selected();
   assert.deepEqual(waiting, initial);
   scripts.resolve();
-  for (const name of ["Monthly", "USD", /^Pro/, /^Starter license/]) {
+  for (const name of ["Monthly", "PLN", /^Pro/, /^Starter license/]) {
     await page.getByRole("radio", { name, checked: true }).waitFor({ state: "attached" });
   }
   const ready = await selected();
-  assert.deepEqual(ready, ["month", "usd", "pro", "starter"]);
+  assert.deepEqual(ready, ["month", "pln", "pro", "starter"]);
   await page.close();
   return { initial, waiting, ready };
+}
+
+async function currencyToggleKeyboardAndNodes(browser: Browser) {
+  const page = await browser.newPage({ locale: "en-US", reducedMotion: "reduce" });
+  page.setDefaultTimeout(10000);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto(new URL("/pricing", origin).href, { waitUntil: "networkidle" });
+  const currency = page.getByRole("radiogroup", { name: "Currency" });
+  const usdLabel = currency.getByText("USD", { exact: true });
+  const usdHandle = await usdLabel.elementHandle();
+  assert.ok(usdHandle);
+  await usdLabel.click();
+  await currency.getByRole("radio", { name: "USD", checked: true }).waitFor({ state: "attached" });
+  assert.equal(await usdHandle.evaluate((node) => node.isConnected), true);
+  const totalAmount = page.locator(".order-form-total .order-form-price-amount");
+  const expectedUsdTotal = await totalAmount.locator(".sr-only").textContent();
+  assert.equal(await totalAmount.locator(".t-digit-group").textContent(), expectedUsdTotal);
+  const focusedAfterClick = await page.evaluate(() => {
+    const active = document.activeElement;
+    return active instanceof HTMLInputElement ? active.value : null;
+  });
+  assert.equal(focusedAfterClick, "usd");
+  await page.keyboard.press("ArrowRight");
+  await currency.getByRole("radio", { name: "PLN", checked: true }).waitFor({ state: "attached" });
+  const focusedAfterFirstArrow = await page.evaluate(() => {
+    const active = document.activeElement;
+    return active instanceof HTMLInputElement ? active.value : null;
+  });
+  assert.equal(focusedAfterFirstArrow, "pln");
+  await page.keyboard.press("ArrowLeft");
+  await currency.getByRole("radio", { name: "USD", checked: true }).waitFor({ state: "attached" });
+  const focusedAfterSecondArrow = await page.evaluate(() => {
+    const active = document.activeElement;
+    return active instanceof HTMLInputElement ? active.value : null;
+  });
+  assert.equal(focusedAfterSecondArrow, "usd");
+  assert.deepEqual(errors, []);
+  await page.close();
 }
 
 const browser = await chromium.launch({ channel: "chrome" });
 try {
   const earlyClicks = await clicksBeforeScripts(browser);
+  await currencyToggleKeyboardAndNodes(browser);
   const page = await browser.newPage({ locale: "en-US", reducedMotion: "reduce" });
   page.setDefaultTimeout(10000);
   const errors: string[] = [];
