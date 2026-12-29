@@ -986,6 +986,17 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     matchesQuery: (query) => query.some((term) => term.startsWith("whatsapp")),
     shownBesideOthers: true,
   },
+  {
+    title: "WhatsApp: Read only",
+    place:
+      "On a computer, in the OpenBot app (also in a browser at openbot.run/app): Marketplace > Apps > WhatsApp, then the list on the row of the contact or group in the section Who can write to (the number). On the phone app: Marketplace > Apps > WhatsApp, then tap the contact or group.",
+    about:
+      "Only the owner or an admin. For one allowed contact or group. Read only: agents read the chat, and OpenBot never replies or posts there. To let OpenBot reply again, on a computer select Can give work for a contact, or Mentions only or Every message for a group; on the phone app tap Let it give work. An agent can ask to turn Read only on, but cannot turn it off.",
+    words:
+      "read only readonly contact contacts group groups chat reply replies answer answers post send write again allow access silent stop work mention mentions",
+    matchesQuery: (query) => query.some((term) => term.startsWith("whatsapp")),
+    shownBesideOthers: true,
+  },
 ];
 
 interface FilteredPlaceEntry extends SettingLinkEntry {
