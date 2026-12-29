@@ -996,6 +996,7 @@ export class SignalIngress implements MessagingIngress {
     const routes = resumeGrantRoutes(token);
     if (!hostId || !signalUrl || !routes || !this.#capabilities.has(INGRESS_RESUME_CAPABILITY)) return;
     if (this.#holds("telegram") && !this.#telegramMissing) routes.kinds.add("telegram");
+    if (this.#webhookMissing) routes.kinds.delete("webhook");
     this.#resumeGrant = { hostId, signalUrl, placed: this.#placed, token, expiresAt, ...routes };
   }
 
