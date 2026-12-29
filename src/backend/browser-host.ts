@@ -108,6 +108,7 @@ import {
   restoreFocusTakenByPage,
   restoreWebContentsFocus,
   type ScriptedCache,
+  settleHeldSignIn,
   toPublicTab,
 } from "./browser-host-tab";
 import { BrowserHintRequests, sessionBrowserUserAgent } from "./browser-identity";
@@ -129,7 +130,7 @@ import {
   waitForLoading,
   waitForPageLoad,
 } from "./browser-navigation";
-import { BrowserPageRequests } from "./browser-page-requests";
+import { BrowserPageRequests, type PageRequestDetails } from "./browser-page-requests";
 import {
   appLinkScheme,
   browserLoadOptions,
@@ -308,6 +309,8 @@ const OPEN_REDIRECT_WAIT_MS = 5_000;
 const AGENT_OPEN_LOAD_TIMEOUT_MS = 30_000;
 const PROFILE_PROXY_TIMEOUT_MS = 30_000;
 const AGENT_OPEN_SETTLE_MS = 5_000;
+const HELD_SIGN_IN_TIMEOUT_MS = 10 * 60_000;
+const HELD_SIGN_IN_RESULT_WAIT_MS = 3_000;
 const SIGN_IN_STORAGE_WRITE_TIMEOUT_MS = 5_000;
 const SIGN_IN_STORAGE_WORLD = 1_021;
 const SERVICE_WORKER_CLEAR_WAIT_MS = 10_000;
@@ -1562,6 +1565,7 @@ export class BrowserHost {
     const { view, contents, engine } = tab;
     engine.releaseDialogs();
     this.#forgetLocation(tab.id);
+    settleHeldSignIn(tab, null);
     yield* engine.destroy();
     const replaced = yield* browserSync(() => {
       if (tab.closing || this.#destroying || this.#tabs.get(tab.id) !== tab) return false;
@@ -2108,6 +2112,8 @@ export class BrowserHost {
     const prompt = tab.httpSignIn;
     if (!prompt || !answersHttpSignInPrompt(input, prompt.origin))
       return yield* browserFailure(new Error(sourceText("error.backend.browserHttpSignInInactive")));
+    if ("cancel" in input) tab.httpSignInQuietOrigin = prompt.origin;
+    if (prompt.held) return yield* this.#answerHeldSignIn(tab, prompt.held.requests, "cancel" in input ? null : input);
     delete tab.httpSignIn;
     this.#emitChanged();
     if ("cancel" in input) return;
@@ -2120,6 +2126,21 @@ export class BrowserHost {
     if (this.#takeoverTabIds.has(input.tabId)) this.#takeoverSignInTabIds.add(input.tabId);
     yield* this.reload(input.tabId).pipe(Effect.ignore);
   }).bind(this);
+
+  readonly #answerHeldSignIn = Effect.fn("BrowserHost.answerHeldSignIn")(function* (
+    this: BrowserHost,
+    tab: BrowserHostTab,
+    requests: Set<number>,
+    answer: { username: string; password: string } | null,
+  ) {
+    const done = Deferred.makeUnsafe<void>();
+    if (answer) tab.httpSignInAnswered = { requests, done };
+    settleHeldSignIn(tab, answer);
+    this.#emitChanged();
+    if (!answer) return;
+    if (this.#takeoverTabIds.has(tab.id)) this.#takeoverSignInTabIds.add(tab.id);
+    yield* Deferred.await(done).pipe(Effect.timeoutOption(HELD_SIGN_IN_RESULT_WAIT_MS));
+  });
 
   readonly changeElementNotes = Effect.fn("BrowserHost.changeElementNotes")(function* (
     this: BrowserHost,
@@ -2286,6 +2307,7 @@ export class BrowserHost {
     this.#releaseScriptedDocument(tab);
     this.#tabs.delete(tabId);
     this.#forgetLocation(tabId);
+    settleHeldSignIn(tab, null);
     const signInSession = tab.popup ? undefined : tab.privateSession;
     const childDrains = [...this.#tabs.values()]
       .filter((child) => child.openerTabId === tabId || (signInSession && child.privateSession === signInSession))
@@ -5034,6 +5056,7 @@ export class BrowserHost {
         for (const target of this.#persistentSessions()) target.flushStorageData();
         for (const tab of this.#tabs.values()) {
           tab.closing = true;
+          settleHeldSignIn(tab, null);
           tab.engine.releaseDialogs();
           this.#unmountView(tab.view);
           drains.push(
@@ -5506,7 +5529,7 @@ export class BrowserHost {
       this.#answerWhenSiteCleared(target, details, () => callback(responseHeaders ? { responseHeaders } : {}));
     });
     target.webRequest.onCompleted((details) => {
-      this.#pageRequests.ended(details);
+      this.#pageRequestEnded(details);
       const tab = [...this.#tabs.values()].find((candidate) => candidate.contents.id === details.webContentsId);
       if (tab && details.resourceType === "mainFrame")
         this.#noteProxyLoad(tab, details.statusCode === 407 ? "signIn" : null);
@@ -5522,7 +5545,7 @@ export class BrowserHost {
       if (details.statusCode >= 400) this.#emitPageChange();
     });
     target.webRequest.onErrorOccurred((details) => {
-      this.#pageRequests.ended(details);
+      this.#pageRequestEnded(details);
       const tab = [...this.#tabs.values()].find((candidate) => candidate.contents.id === details.webContentsId);
       const proxyError = PROXY_ERRORS.get(details.error);
       if (tab && details.resourceType === "mainFrame" && proxyError !== undefined) {
@@ -5673,6 +5696,65 @@ export class BrowserHost {
     );
   }
 
+  #pageRequestEnded(details: PageRequestDetails): void {
+    this.#pageRequests.ended(details);
+    for (const tab of this.#tabs.values()) {
+      const held = tab.httpSignIn?.held;
+      if (held?.requests.delete(details.id) && held.requests.size === 0) {
+        settleHeldSignIn(tab, null);
+        this.#emitChanged();
+      }
+      const answered = tab.httpSignInAnswered;
+      if (answered?.requests.delete(details.id) && answered.requests.size === 0) this.#heldSignInDone(tab);
+    }
+  }
+
+  #heldSignInDone(tab: BrowserHostTab): void {
+    if (tab.httpSignInAnswered) Deferred.doneUnsafe(tab.httpSignInAnswered.done, Exit.void);
+    tab.httpSignInAnswered = undefined;
+  }
+
+  #holdSignIn(
+    tab: BrowserHostTab,
+    url: URL,
+    realm: string,
+    refused: boolean,
+    event: ElectronEvent,
+    answer: (username?: string, password?: string) => void,
+  ): void {
+    const { origin } = url;
+    const open = tab.httpSignIn;
+    if (
+      tab.closing ||
+      tab.httpSignInQuietOrigin === origin ||
+      origin !== webPageOrigin(tab.contents.getURL()) ||
+      !isHttpSignInOrigin(url) ||
+      (url.protocol === "http:" && this.#tabProxy(tab) !== null) ||
+      (open && (!open.held || open.origin !== origin || open.realm !== realm))
+    )
+      return;
+    const request = this.#pageRequests.backgroundRequest(
+      tab.contents.id,
+      withoutFragment(url.href),
+      open?.held?.requests,
+    );
+    if (request === null) return;
+    event.preventDefault();
+    if (open?.held) {
+      open.held.requests.add(request);
+      open.held.answers.push(answer);
+      return;
+    }
+    const deadline = setTimeout(() => {
+      settleHeldSignIn(tab, null);
+      this.#emitChanged();
+    }, HELD_SIGN_IN_TIMEOUT_MS);
+    deadline.unref();
+    tab.httpSignIn = { origin, realm, refused, held: { requests: new Set([request]), answers: [answer], deadline } };
+    this.#heldSignInDone(tab);
+    this.#emitChanged();
+  }
+
   #siteSignIn(
     tab: BrowserHostTab,
     details: AuthenticationResponseDetails,
@@ -5682,14 +5764,12 @@ export class BrowserHost {
   ): void {
     const scheme = authInfo.scheme.toLowerCase();
     const url = URL.canParse(details.url) ? new URL(details.url) : null;
-    if (
-      !details.isRequestForNavigation ||
-      (scheme !== "basic" && scheme !== "digest") ||
-      url === null ||
-      details.url !== tab.mainFrameRequestUrl ||
-      tab.secret
-    )
+    if ((scheme !== "basic" && scheme !== "digest") || url === null) return;
+    if (!details.isRequestForNavigation) {
+      this.#holdSignIn(tab, url, authInfo.realm, !details.firstAuthAttempt, event, callback);
       return;
+    }
+    if (details.url !== tab.mainFrameRequestUrl || tab.secret) return;
     if (!isHttpSignInOrigin(url) || (url.protocol === "http:" && this.#tabProxy(tab) !== null)) {
       if (url.protocol === "http:") tab.insecureHttpSignIn = true;
       return;
@@ -5701,6 +5781,7 @@ export class BrowserHost {
       callback(answer.username, answer.password);
       return;
     }
+    settleHeldSignIn(tab, null);
     tab.httpSignIn = { origin: url.origin, realm: authInfo.realm, refused: !details.firstAuthAttempt };
     this.#emitChanged();
   }
@@ -5751,7 +5832,9 @@ export class BrowserHost {
       if (!details.isMainFrame || details.isSameDocument) return;
       tab.mainFrameRequestUrl = withoutFragment(details.url);
       delete tab.insecureHttpSignIn;
+      delete tab.httpSignInQuietOrigin;
       if (!tab.httpSignIn) return;
+      settleHeldSignIn(tab, null);
       delete tab.httpSignIn;
       changed();
     });

@@ -311,7 +311,9 @@ export const readTabSnapshot = Effect.fn("BrowserTab.readTabSnapshot")(function*
     tab.untriedPicture = detected?.vendor === PICTURE_VENDOR;
     if (challenge) result.snapshot.challenge = challenge;
     else if (tab.httpSignIn || tab.insecureHttpSignIn) {
-      result.snapshot.challenge = tab.httpSignIn ? httpSignInChallenge() : insecureHttpSignInChallenge();
+      result.snapshot.challenge = tab.httpSignIn
+        ? httpSignInChallenge(tab.httpSignIn.held !== undefined)
+        : insecureHttpSignInChallenge();
       delete result.snapshot.emptyPageNote;
     }
   }
