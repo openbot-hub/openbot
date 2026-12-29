@@ -55,6 +55,7 @@ export const messages = {
     "OpenBot gagal menyelesaikan pengisian kata sandi atau kode. Kolom mungkin kosong kembali. Ketik ulang semua nilai dan selesaikan pemeriksaan yang diminta di halaman. Selesaikan proses masuk, lalu muat ulang halaman browser sebelum memilih “Saya sudah selesai”. Pemeriksaan halaman tetap diblokir hingga halaman dimuat ulang.",
   "prompt.browser.continuing": "{name} melanjutkan pekerjaan.",
   "prompt.browser.cancelledBody": "Langkah di browser dibatalkan.",
+  "prompt.browser.pageStopped": "Halaman berhenti. Muat ulang untuk melanjutkan.",
   "prompt.browser.pendingBody":
     "Buka halaman untuk menyelesaikan proses masuk, verifikasi, atau persetujuan. Lalu izinkan {name} melanjutkan.",
   "prompt.browser.openPage": "Buka {title}",

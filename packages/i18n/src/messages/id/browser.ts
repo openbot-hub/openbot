@@ -29,6 +29,8 @@ export const messages = {
   "browser.panel.label": "Browser",
   "browser.empty.title": "Buka halaman",
   "browser.empty.description": "Agen dapat menjelajahi web di sini saat bekerja.",
+  "browser.pageStopped.title": "Halaman berhenti",
+  "browser.pageStopped.description": "Muat ulang halaman untuk melanjutkan.",
   "browser.address.label": "Alamat browser",
   "browser.address.placeholder": "Telusuri Google atau masukkan URL",
   "browser.tabs.label": "Tab browser",
