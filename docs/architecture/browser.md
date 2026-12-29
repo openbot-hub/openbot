@@ -968,6 +968,12 @@ when the idle check throttles or freezes the tab; the next agent call on the tab
 Linux with a hidden main window, the views stay visible in the background window and get no hold,
 because without a GPU the drawing uses the CPU of the server for the full turn.
 
+A tab view is `#0b0b0b` while the tab is blank and white from the moment that a page commits
+(`did-navigate`), so a page with no background color of its own can be read while a request is still open.
+When the load ends, the view takes the background color of the page (`BrowserHost.#syncViewBackground`).
+Do not move this to a script that runs earlier: `webContents.executeJavaScript` waits for the end of the
+load, and `dom-ready` waits for each `defer` script. `bun run test:browser --scenario=late-draw` covers it.
+
 A tab has sound only while a person can see it on the host computer: it is the selected tab, the browser
 panel, the browser window or the picture-in-picture window shows it, and that window is not hidden or
 minimized (`BrowserHost.#syncTabSound`). Another app in front of the window does not stop the sound.

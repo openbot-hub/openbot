@@ -359,6 +359,8 @@ function viewContextMenu(
     ...(image === undefined ? {} : { image }),
   };
 }
+const BLANK_TAB_BACKGROUND = "#0b0b0b";
+const PAGE_BACKGROUND = "#ffffff";
 const IDLE_TAB_SLEEP_MS = 15 * 60_000;
 const LOW_MEMORY_TAB_SLEEP_MS = 5 * 60_000;
 const IDLE_TAB_SWEEP_MS = 60_000;
@@ -5088,7 +5090,7 @@ export class BrowserHost {
       },
     });
     view.webContents.setAudioMuted(true);
-    view.setBackgroundColor("#0b0b0b");
+    view.setBackgroundColor(BLANK_TAB_BACKGROUND);
     allowPinchZoom(view.webContents);
     return view;
   }
@@ -5594,6 +5596,7 @@ export class BrowserHost {
       if (contents.isFocused()) restoreFocusAfterCommit();
     });
     contents.on("did-navigate", (_event, url) => {
+      tab.view.setBackgroundColor(url === "about:blank" ? BLANK_TAB_BACKGROUND : PAGE_BACKGROUND);
       if (this.#locations.navigated(tab.id, webPageOrigin(url)) && this.#sharedLocations.delete(tab.id))
         void runCauseEffect(tab.engine.setLocation(null)).catch(() => {});
       tab.documents += 1;
@@ -5815,7 +5818,7 @@ export class BrowserHost {
           if (body !== transparent) return body;
           const root = getComputedStyle(document.documentElement).backgroundColor;
           if (root !== transparent) return root;
-          return location.href === "about:blank" ? "#0b0b0b" : "#ffffff";
+          return location.href === "about:blank" ? "${BLANK_TAB_BACKGROUND}" : "${PAGE_BACKGROUND}";
         })()`,
           true,
         ),

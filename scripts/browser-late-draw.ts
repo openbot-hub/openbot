@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import type { ServerResponse } from "node:http";
+import { nativeImage } from "electron";
 import { z } from "zod";
 import type { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -59,6 +60,7 @@ const PAGES: Record<string, string> = {
   "hcaptcha.com/checkbox": `<!doctype html><meta charset="utf-8"><label><input type="checkbox">I am human</label>`,
   empty: page("", ""),
   logo: page(`<img src="${ROOT}picture" width="200" height="100">`, ""),
+  "open-request": page(`Sign in<img src="${ROOT}data-20000" width="1" height="1">`, ""),
   "text-only": page("Only text", `fetch("${ROOT}data-20000").catch(() => undefined);`),
 };
 
@@ -182,6 +184,13 @@ export async function runLateDrawScenario(browser: BrowserHost, origin: string):
     assert.deepEqual([textOnly.text, textOnly.emptyPageNote], ["Only text", undefined]);
     assert(textOnly.ms < 2_000, `A page with text waited for its open request: ${textOnly.ms} ms.`);
   });
+
+  const openRequest = await read("open", { url: `${origin}${ROOT}open-request` });
+  assert.deepEqual([openRequest.text, openRequest.loading], ["Sign in", true]);
+  const preview = await runCauseEffect(browser.capturePreview(openRequest.tabId));
+  await runCauseEffect(browser.close(openRequest.tabId));
+  const corner = [...nativeImage.createFromDataURL(preview.dataUrl).toBitmap().subarray(-4, -1)];
+  assert.deepEqual(corner, [255, 255, 255], "A new tab is not white while a page with no background loads.");
 
   await slowNextPage;
   await mkdir(".openbot-build", { recursive: true });
