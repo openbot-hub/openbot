@@ -4,7 +4,7 @@ import { Readable, Writable } from "node:stream";
 import { promisify } from "node:util";
 import { type Client, ClientSideConnection, ndJsonStream } from "@agentclientprotocol/sdk";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger } from "@openbot/logging";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Deferred, Effect } from "effect";
 import { retryRefusedRequestsTyped } from "./acp-typed-retry";
 import { AgentProcessExitError, type DiagnosticOrigin, ProviderExitedBeforeStartError } from "./agent-client";
@@ -387,14 +387,25 @@ const endProcess = Effect.fn("AcpConnection.endProcess")(function* (
   child: StreamedProcess,
   detachedHelper: DetachedHelperMatch | undefined,
 ) {
+  const uncheckedHelpers = (cause: unknown) =>
+    logger.warn("OpenBot could not check the helper processes of a provider.", {
+      pid: child.pid,
+      cause: toLogValue(cause),
+    });
   const helpers =
     detachedHelper && child.pid !== undefined && child.exitCode === null
-      ? yield* findDetachedHelpers(child.pid, detachedHelper)
+      ? yield* findDetachedHelpers(child.pid, detachedHelper).pipe(
+          Effect.tapError((cause) => Effect.sync(() => uncheckedHelpers(cause))),
+          Effect.orElseSucceed(() => []),
+        )
       : [];
   if (process.platform !== "win32") child.stdin.end();
   if (stopUnspawned(child)) return;
   yield* endProcessTree(child).pipe(Effect.mapError((failure) => providerFailure(failure.cause)));
-  const outlived = yield* endDetachedHelpers(helpers);
+  const outlived = yield* endDetachedHelpers(helpers).pipe(
+    Effect.tapError((cause) => Effect.sync(() => uncheckedHelpers(cause))),
+    Effect.orElseSucceed(() => 0),
+  );
   if (outlived > 0)
     logger.warn("A provider helper process outlived its parent.", { pid: child.pid, helpers: outlived });
 });
