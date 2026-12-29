@@ -680,8 +680,11 @@ entire call, including the final snapshot, and cannot exceed 30 seconds.
 
 The tool accepts native `textarea` elements and `input` elements of type `text`, `search`, `tel`,
 `url` or `email` in the main frame. It rejects the request before typing if any reference is
-missing or repeated. It also rejects hidden, disabled, read-only and `contenteditable` elements,
-nested frames, password fields and autocomplete hints for passwords, one-time codes or cards.
+missing or repeated. It also rejects hidden, disabled and `contenteditable` elements, nested
+frames, password fields and autocomplete hints for passwords, one-time codes or cards.
+Some sign-in pages keep a field read-only until it gets focus. So the tool checks for read-only
+only after it focuses the field. A field that stays read-only gets no text and stops the request
+with `invalid_target`. The result is `partial` when earlier fields already have their text.
 HTML attributes cannot identify all secrets or predict the effects of typing. Use secure input
 or browser takeover for authentication, payments and decisions that need a person.
 
@@ -693,7 +696,7 @@ The engine uses one CDP lease and one place in the tab queue for the complete op
    A change in the navigation generation or document node detects a reload at the same URL.
    Stop if the target changed. Never search for a substitute.
 3. Use CDP to emulate focus on the page. After the focus handlers run, check the target again
-   before sending trusted input. Read the native value to confirm each edit. The tool does not
+   before sending trusted input. Refuse a field that is still read-only. Read the native value to confirm each edit. The tool does not
    request OS focus, click, press Enter, submit, navigate or run caller scripts.
 4. Let the page settle once. Take one bounded semantic snapshot. Check the host policy again
    before returning it. Release the handles and the lease when the work ends.
