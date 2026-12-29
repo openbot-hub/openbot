@@ -3364,9 +3364,9 @@ function unconfirmedPostFilesNote(files: MessagingAnswerFile[], skipped: string[
 }
 
 const WHATSAPP_NO_DEVICE_LIST =
-  "OpenBot sent nothing: WhatsApp did not answer when OpenBot asked where to deliver the message. The connection and place ids are not the cause. Tell the user that the message was not sent. You can post it again in a few minutes.";
+  "OpenBot sent nothing: WhatsApp gave OpenBot no device to deliver the message to. The connection and place ids are not the cause. Tell the user that the message was not sent. You can post it again in a few minutes.";
 const WHATSAPP_NO_DEVICE_LIST_FOR_REST =
-  "WhatsApp did not answer when OpenBot asked where to deliver the rest of the text, so only the first part was sent. Tell the user that the rest is missing.";
+  "WhatsApp gave OpenBot no device to deliver the rest of the text to, so only the first part was sent. Tell the user that the rest is missing.";
 
 const WHATSAPP_LOCAL_REFUSALS = new Map([
   ["no_device_list", WHATSAPP_NO_DEVICE_LIST],
@@ -3496,7 +3496,7 @@ function uploadSkipText(skip: MessagingUploadSkip): string {
     case "no_answer":
       return `${TELEGRAM_RELAY_TIMEOUT} The file can be in the place already: do not post it again only because of this.`;
     case "no_device_list":
-      return "WhatsApp did not answer when OpenBot asked where to deliver this file, so the file was not sent. You can post the file again in a few minutes.";
+      return "WhatsApp gave OpenBot no device to deliver this file to, so the file was not sent. You can post the file again in a few minutes.";
     case "chat_moved":
     case "no_topic":
     case "not_linked":
