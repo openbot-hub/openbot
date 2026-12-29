@@ -411,6 +411,8 @@ export const messages = {
     "このチャットがモデルのコンテキストウィンドウを使い切ったため、モデルが応答する余地がありませんでした。コンテキストを圧縮するか新しいチャットを始めてから、メッセージをもう一度送信してください。",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode はこの推論の強さでこのモデルの推論を読み取れませんでした。推論の強さを下げるか別のモデルを選んでから、メッセージをもう一度送信してください。",
+  "error.provider.opencodeModelNeedsOtherApi":
+    "このモデルは、このプロバイダー経由では動作しません。別のモデルを選んでから、もう一度メッセージを送ってください。\n{detail}",
   "error.provider.opencodeModelNotServed":
     "モデルのプロバイダーは現在、このモデルをあなたのアカウントに提供していません。別のモデルを選んでから、メッセージをもう一度送信してください。",
   "error.provider.opencodeToolFormatRefused":

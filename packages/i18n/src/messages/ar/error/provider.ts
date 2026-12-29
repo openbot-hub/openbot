@@ -388,6 +388,8 @@ export const messages = {
     "ملأت هذه الدردشة نافذة سياق النموذج، فلم يبقَ للنموذج مكان للرد. اضغط السياق أو ابدأ دردشة جديدة، ثم أرسل رسالتك مرة أخرى.",
   "error.provider.opencodeReasoningOverlap":
     "تعذّر على OpenCode قراءة تفكير هذا النموذج بهذا المستوى من الجهد. اختر جهدًا أقل أو نموذجًا آخر، ثم أرسل رسالتك مرة أخرى.",
+  "error.provider.opencodeModelNeedsOtherApi":
+    "لا يعمل هذا النموذج عبر هذا المزوّد. اختر نموذجًا آخر، ثم أرسل رسالتك مرة أخرى.\n{detail}",
   "error.provider.opencodeModelNotServed":
     "لا يوفّر مزوّد النموذج هذا النموذج لحسابك الآن. اختر نموذجًا آخر، ثم أرسل رسالتك مرة أخرى.",
   "error.provider.opencodeToolFormatRefused":

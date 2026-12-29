@@ -402,6 +402,8 @@ export const messages = {
     "Ten czat wypełnił okno kontekstu modelu, więc model nie miał już miejsca na odpowiedź. Skompaktuj kontekst lub rozpocznij nowy czat, a potem wyślij wiadomość ponownie.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode nie mógł odczytać rozumowania tego modelu przy tym poziomie wysiłku. Wybierz niższy wysiłek lub inny model, a potem wyślij wiadomość ponownie.",
+  "error.provider.opencodeModelNeedsOtherApi":
+    "Ten model nie działa przez tego dostawcę. Wybierz inny model, a potem wyślij wiadomość ponownie.\n{detail}",
   "error.provider.opencodeModelNotServed":
     "Dostawca modelu nie udostępnia teraz tego modelu Twojemu kontu. Wybierz inny model, a następnie wyślij wiadomość ponownie.",
   "error.provider.opencodeToolFormatRefused":
