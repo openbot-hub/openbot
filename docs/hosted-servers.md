@@ -229,6 +229,19 @@ when a server is idle or boat stops a sandbox; and `error` and `deleted`. The Wo
    1,500 reads a second and 443 MB/s, the check of a 422 MB file took 1 second and not 55 seconds. A
    larger file gets the same check without this step. The worker and main threads never do this step:
    when a process closes a second descriptor of the database, it loses its SQLite locks.
+
+   Migrations run on the main thread, so a slow read there stops the app. Before a migration of an
+   existing database, the host process does the same read in order, with the same memory limit. On a
+   10 GB file that was not in the system cache, one migration stopped the main thread for 22 seconds
+   without this step. When the host process cannot start, the migration runs without the read.
+
+   On a desktop app, a small window (`src/main/database-start-window.ts`) shows the step when one
+   takes more than a second: read, update, check. It stays open until the last step ends. A migration
+   blocks the main thread, so no timer can open the window then. Thus the window opens before the
+   migration of a database of 1 GB or more, and the start waits at most 2 seconds for it. The host
+   process reports the read bytes. A migration and the check report no progress, so the bar only
+   moves. The page has no script of its own and no preload: the main process sends it the text and
+   the percentage.
 6. **Start after a failure.** A client that cannot reach the host first calls
    `GET /v2/hosting/servers/:id/status` (owner or member; 404 for a host that is not a hosted
    server). It returns `{serverId, state, error, sleeping}` and writes nothing, so it does not count

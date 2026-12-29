@@ -1156,6 +1156,27 @@ try {
     return { answer, resolved: expiryEvents.filter((event) => event.type === "browser-takeover-resolved").length };
   });
 
+  await step("another chat gets the name of the task whose takeover card blocks its tab", async () => {
+    const TASK = "Sign in to the shop";
+    const inTask = limitedRegistry(() => ({}), {
+      taskTitle: (agentId, threadId) => (agentId === AGENT && threadId === THREAD ? TASK : undefined),
+    });
+    await callOn(inTask, "request_takeover", "turn-task-block");
+    const other = inTask.browserTakeoverBlock(AGENT, "thread-other", TAB) ?? "";
+    assert(other.includes(`in your task “${TASK}”, not in this chat`), other);
+    assert.match(other, /open that task, finish the browser step and select “I’m done”/u);
+    const own = inTask.browserTakeoverBlock(AGENT, THREAD, TAB) ?? "";
+    assert(own !== "" && !own.includes(TASK), "the chat with the card was sent to a task");
+    inTask.clearForTurn(THREAD, "turn-task-block", false);
+    await callOn(inTask, "request_takeover", "turn-task-sign-in", undefined, { reason: "sign-in-blocked" });
+    const signIn = inTask.browserTakeoverBlock(AGENT, "thread-other", TAB) ?? "";
+    assert(signIn.includes(`in your task “${TASK}”, not in this chat`), signIn);
+    assert.match(signIn, /open that task in the OpenBot desktop app, select “Sign in on this computer”/u);
+    inTask.clearForTurn(THREAD, "turn-task-sign-in", false);
+    assert.equal(inTask.browserTakeoverBlock(AGENT, "thread-other", TAB), undefined, "the tab stayed locked");
+    return { other, signIn };
+  });
+
   await step("a message of a script closes a released card and leaves an open question", async () => {
     await callOn(limited, "request_takeover", "turn-limit-script");
     limited.clearForTurn(THREAD, "turn-limit-script", true);

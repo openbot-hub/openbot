@@ -56,7 +56,10 @@ export const messages = {
   "startup.recoveryQuit": "Quitter",
   "startup.recoveryDiagnosticsSaved": "Le fichier de diagnostic est enregistré.",
   "startup.recoveryActionFailed": "OpenBot n’a pas pu effectuer cette action.",
-  "startup.databaseCheckTitle": "Vérification de la base de données",
-  "startup.databaseCheckBody":
-    "OpenBot vérifie vos données avant de s’ouvrir. Avec une base de données volumineuse, cela peut prendre quelques minutes.",
+  "startup.databaseTitle": "Préparation de vos données",
+  "startup.databaseBody": "OpenBot s’ouvrira tout seul à la fin.",
+  "startup.databaseReading": "Lecture de vos données",
+  "startup.databaseReadAmount": "{read} sur {total}",
+  "startup.databaseUpdating": "Mise à jour de vos données pour cette version",
+  "startup.databaseChecking": "Vérification de l’état de vos données",
 } as const satisfies PartialTranslation<typeof source>;

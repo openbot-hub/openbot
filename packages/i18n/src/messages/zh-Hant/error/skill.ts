@@ -53,6 +53,8 @@ export const messages = {
   "error.skill.templateMarkdownTooLarge": "{name}：SKILL.md 超過 64 KB。發布之前請縮短它。",
   "error.skill.localNoRevisions": "本機技能沒有已發布的修訂。",
   "error.skill.localNotFound": "此本機技能不存在。請在本機技能清單中核對其 ID。",
+  "error.skill.localIdNear":
+    "沒有 ID 為 {id} 的本機技能。技能 {name} 的 ID {nearId} 幾乎相同。如果你指的是該技能，請用它的 ID 重試。",
   "error.skill.localRevisionNotFound": "此本機技能沒有修訂版本 {revision}。最新的修訂版本是 {latest}。",
   "error.skill.localRevisionDamaged":
     "此技能的修訂版本 {revision} 已損壞。請從技能資料夾重新儲存。如果失敗，請先複製其資料夾，解除安裝該技能，然後用副本重新建立。",

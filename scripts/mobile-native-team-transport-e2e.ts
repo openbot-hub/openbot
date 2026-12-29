@@ -1251,6 +1251,23 @@ try {
 
   await step("Load the agents of the host", loadAgents, (agentCount) => ({ agentCount }));
 
+  await step("Say that a request is closed when the host refuses an answer to it", async () => {
+    const pendingModule = await import(join(MOBILE, "features", "workspace", "model", "pending-approvals.ts"));
+    const requestId = randomUUID();
+    const closed = {
+      [TEAM_API_ROUTES.respond.prompt]: { requestId, answers: {} },
+      [TEAM_API_ROUTES.respond.approval]: { requestId, decision: "accept" },
+    };
+    for (const [path, body] of Object.entries(closed)) {
+      await assert.rejects(
+        transport.client.request("POST", path, (value) => value, body),
+        (error: unknown) => error instanceof pendingModule.InactiveRequestError,
+        `The phone does not know that the request of ${path} is closed.`,
+      );
+    }
+    return { paths: Object.keys(closed) };
+  });
+
   const uploadLargeFile = async (bytes = new Uint8Array(randomBytes(LARGE_FILE_BYTES))) => {
     const ref = `file:///${randomUUID()}.bin`;
     PhoneFile.contents.set(ref, bytes);

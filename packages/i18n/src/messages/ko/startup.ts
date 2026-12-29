@@ -55,7 +55,10 @@ export const messages = {
   "startup.recoveryQuit": "종료",
   "startup.recoveryDiagnosticsSaved": "진단 파일을 저장했습니다.",
   "startup.recoveryActionFailed": "OpenBot이 이 작업을 하지 못했습니다.",
-  "startup.databaseCheckTitle": "데이터베이스 확인 중",
-  "startup.databaseCheckBody":
-    "OpenBot이 열기 전에 데이터를 확인합니다. 데이터베이스가 크면 몇 분 정도 걸릴 수 있습니다.",
+  "startup.databaseTitle": "데이터 준비 중",
+  "startup.databaseBody": "완료되면 OpenBot이 자동으로 열립니다.",
+  "startup.databaseReading": "데이터를 읽는 중",
+  "startup.databaseReadAmount": "{total} 중 {read}",
+  "startup.databaseUpdating": "이 버전에 맞게 데이터를 업데이트하는 중",
+  "startup.databaseChecking": "데이터가 손상되었는지 확인하는 중",
 } as const satisfies PartialTranslation<typeof source>;

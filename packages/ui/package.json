@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./styles.css": "./src/styles/primitives.css",
     "./assets/onboarding/robot-hand-free.webp": "./src/assets/onboarding/robot-hand-free.webp",
+    "./assets/plush/*.webp": "./src/assets/plush/*.webp",
     "./text": "./src/text.tsx",
     "./unsaved-edits": "./src/unsaved-edits.ts",
     "./voice-recording": "./src/voice-recording.ts",

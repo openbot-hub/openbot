@@ -2437,7 +2437,9 @@ export class MessagingService {
         posted: true as const,
         messageId,
         ...(guildId ? { url: `https://discord.com/channels/${guildId}/${target.platformChannelId}/${messageId}` } : {}),
-        ...(pinged.length ? { ping: { userIds: pinged, text } } : directPing(text)),
+        ...(pinged.length
+          ? { ping: { userIds: pinged, text, platformChannelId: target.platformChannelId } }
+          : directPing(text)),
       })),
       Effect.catch((failure) => {
         const reason = refusal(failure, live.record.platform);
@@ -3319,7 +3321,11 @@ const WHATSAPP_ALLOWED_PLACES =
 const DISCORD_PLACES_NOTE =
   "This list has only the Discord channels and threads where OpenBot can post, and Discord gives it new at each call. A private channel shows only when the OpenBot app, or a role that it has, can view the channel and send messages in it. When the user gives that access, the channel shows in the next list. OpenBot does not need to connect again.";
 
+const SLACK_DIRECT_MESSAGES =
+  "This list has only channels. A direct message never shows in it, also after the person writes to OpenBot. To send a direct message, call messaging_post with the Slack member ID of the person (U...) as the place. The person does not have to write first, and gets the message from the OpenBot app. When you do not have the member ID, do not guess it: ask the user to open the profile of the person in Slack, click ⋮, then Copy member ID. For a routine, keep the ID in its prompt. messaging_history does not read direct messages.";
+
 const PLACES_NOTES: Partial<Record<MessagingPlatform, string>> = {
+  slack: SLACK_DIRECT_MESSAGES,
   whatsapp: WHATSAPP_ALLOWED_PLACES,
   telegram: TELEGRAM_LINKED_CHATS,
   discord: DISCORD_PLACES_NOTE,

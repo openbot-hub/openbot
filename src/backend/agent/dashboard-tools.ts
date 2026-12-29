@@ -1,5 +1,6 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
+  DASHBOARD_BUTTON_PLACES,
   DASHBOARD_CHANGE_DIRECTIONS,
   DASHBOARD_CHANGE_TONES,
   DASHBOARD_LIMITS,
@@ -7,6 +8,7 @@ import {
   DASHBOARD_SPARKLINE_VARIANTS,
   type DashboardCard,
   type DashboardCardBody,
+  type DashboardCardButton,
   type DashboardChange,
   type DashboardRefreshChange,
   type DashboardSnapshot,
@@ -85,6 +87,17 @@ export const dashboardToolSchema = z.strictObject({
     .refine((cardId) => cardId !== "", "before needs a cardId, or null for the last place.")
     .optional(),
   request: z.string().max(DASHBOARD_LIMITS.request).optional(),
+  buttons: z
+    .array(
+      z.strictObject({
+        label: z.string().min(1).max(DASHBOARD_LIMITS.buttonLabel),
+        message: z.string().min(1).max(DASHBOARD_LIMITS.buttonMessage),
+        place: z.enum(DASHBOARD_BUTTON_PLACES).optional(),
+        primary: z.boolean().optional(),
+      }),
+    )
+    .max(DASHBOARD_LIMITS.buttons)
+    .optional(),
   refresh: z
     .strictObject({
       command: z.string().min(1).max(DASHBOARD_LIMITS.refreshCommand),
@@ -137,6 +150,7 @@ function listedCard(card: DashboardCard, agentId: string, withSource: boolean) {
     rows: card.rows,
     madeByYou: card.agentId === agentId,
     ...(card.request === undefined ? {} : { request: card.request }),
+    ...(card.buttons === undefined ? {} : { buttons: card.buttons }),
     ...(card.refresh === undefined ? {} : { refresh: listedRefresh(card, agentId) }),
     updatedAt: card.updatedAt,
   };
@@ -184,6 +198,15 @@ function listDashboard(snapshot: DashboardSnapshot, agentId: string, cardId: str
     cards: snapshot.cards.map((card) => listedCard(card, agentId, false)),
     cardLimit: DASHBOARD_LIMITS.cards,
   });
+}
+
+function buttonsFrom(buttons: NonNullable<DashboardToolArguments["buttons"]>): DashboardCardButton[] {
+  return buttons.map(({ label, message, place, primary }) => ({
+    label,
+    message,
+    place: place ?? "bottom",
+    ...(primary ? { primary: true } : {}),
+  }));
 }
 
 type BodyResult = { body: DashboardCardBody } | { error: string } | null;
@@ -289,6 +312,7 @@ function changeFor(
             ...(args.cols === undefined ? {} : { cols: args.cols }),
             ...(args.rows === undefined ? {} : { rows: args.rows }),
             ...(args.request === undefined ? {} : { request: args.request }),
+            ...(args.buttons ? { buttons: buttonsFrom(args.buttons) } : {}),
             refresh: args.refresh,
             ...(args.before === undefined ? {} : { beforeCardId: args.before }),
           },
@@ -297,8 +321,14 @@ function changeFor(
     }
     case "update": {
       if (args.cardId === undefined) return needsCardId;
-      if (!body && args.title === undefined && args.request === undefined && args.refresh === undefined)
-        return { error: "update needs title, request, refresh, or one of chart, number, numbers or text." };
+      if (
+        !body &&
+        args.title === undefined &&
+        args.request === undefined &&
+        args.buttons === undefined &&
+        args.refresh === undefined
+      )
+        return { error: "update needs title, request, buttons, refresh, or one of chart, number, numbers or text." };
       return {
         ...(body ? { body: body.body } : {}),
         change: {
@@ -308,6 +338,7 @@ function changeFor(
             ...(args.title === undefined ? {} : { title: args.title }),
             ...(body ? { body: body.body } : {}),
             ...(args.request === undefined ? {} : { request: args.request }),
+            ...(args.buttons === undefined ? {} : { buttons: buttonsFrom(args.buttons) }),
             ...(args.refresh === undefined ? {} : { refresh: args.refresh }),
           },
         },

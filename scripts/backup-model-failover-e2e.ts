@@ -17,8 +17,10 @@ import {
   MODEL_SWITCH_ITEM_TYPES,
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { translateFor } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { redactPostText } from "@openbot/logging";
+import { notificationForAgentEvent } from "@openbot/team-client/agent-notifications";
 import { Effect, Result } from "effect";
 import { z } from "zod";
 import { PARTIAL_LIST_RECHECK_MS } from "../src/backend/acp-flavor";
@@ -150,6 +152,7 @@ const { AddressLookupError } = await import("../src/backend/network-address");
 const { ClaudeAgentClient } = await import("../src/backend/claude-client");
 const { CodexAppServerClient } = await import("../src/backend/app-server-client");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
+const { RATE_LIMIT_RETRY_METHOD } = await import("../src/backend/agent/usage-limit-gate");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { ProviderAccountStore } = await import("../src/backend/agent/provider-account-store");
@@ -710,6 +713,20 @@ function execute(thread, params, reply) {
         finish("completed");
       };
       return release();
+    }
+    if (current.includes("acknowledge-first")) {
+      item({ type: "agentMessage", id: randomUUID(), phase: "final_answer", text: "Understood. I will do it now." });
+      return finish("completed");
+    }
+    const answeredThen = current.includes("Your last turn only acknowledged it") ? "capacity" : /answered-then-(capacity|rate-limit)/.exec(current)?.[1];
+    if (answeredThen) {
+      const stop = () => {
+        if (!fs.existsSync(${JSON.stringify(heldTurnFile)})) return setTimeout(stop, 25);
+        if (answeredThen === "rate-limit") return notify(${JSON.stringify(RATE_LIMIT_RETRY_METHOD)}, { turnId, message: "Too Many Requests" });
+        const error = { message: "Reconnecting... 2/5", codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } }, additionalDetails: "Selected model is at capacity. Please try a different model." };
+        notify("error", { turnId, error, willRetry: true });
+      };
+      return stop();
     }
     if (current.includes("capacity-")) {
       const error = { message: "Reconnecting... 2/5", codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } }, additionalDetails: "Selected model is at capacity. Please try a different model." };
@@ -2961,6 +2978,187 @@ try {
     assert.equal(agentOf(agent.id).provider, "codex", "The agent stays on its own model.");
     assert.deepEqual(errorsFor(agent.id, since), [], "No capacity error shows.");
     return outcome;
+  });
+
+  const teammateResult = "Status: done\nResult: The report is ready.\nEvidence: none";
+  for (const [cause, reply, text, alerts] of [
+    ["capacity", "result", teammateResult, false],
+    ["rate-limit", "result", teammateResult, false],
+    ["capacity", "blocked result", "**Status:** blocked\nResult: No access.\nUnblock: Share the file.", false],
+    ["capacity", "acknowledgement", "On it, I will report back when it is done.", true],
+    ["capacity", "partial result", "Status: partial\nResult: Half is ready. The rest follows.", true],
+    ["capacity", "question", "Which file do you mean?", true],
+  ] as const)
+    await check(
+      `a ${cause} hand-off after a teammate ${reply} ${alerts ? "keeps the" : "sends no"} failure notification`,
+      async () => {
+        await rm(heldTurnFile, { force: true });
+        await restart();
+        const requester = await createCodex(`Requester ${cause} ${reply}`);
+        const askTeammate = codexTools;
+        assert.ok(askTeammate, "The requester ran a turn.");
+        const responder = await createCodex(`Responder ${cause} ${reply}`, automaticBackups);
+        const earlierTools = codexTools;
+        const since = events.length;
+        const { deliveries } = await askTeammate("send_message", {
+          recipientAgentIds: [responder.id],
+          text: `answered-then-${cause}`,
+          expectsReply: true,
+        });
+        const requestId = deliveries[0]?.id;
+        assert.ok(requestId, "The request has a delivery.");
+        const answer = await waitFor("the responder to start", () => (codexTools === earlierTools ? null : codexTools));
+        await waitFor("the request to run", () => mailbox.getDelivery(requestId)?.delivery.status === "running");
+        const request = mailbox.getDelivery(requestId)?.delivery;
+        assert.ok(request, "The request is in the mailbox.");
+        await answer(
+          "send_message",
+          {
+            recipientAgentIds: [requester.id],
+            text,
+            replyToMessageId: request.messageId,
+            expectsReply: reply === "question",
+          },
+          true,
+        );
+        const replies = () =>
+          service.listQueue(requester.id).deliveries.filter((entry) => entry.replyToMessageId === request.messageId);
+        await waitFor("the requester to receive the reply", () => replies()[0]?.status === "completed");
+        writeFileSync(heldTurnFile, "release");
+        const ended = await waitFor("the responder to stop", () =>
+          events.slice(since).find((event) => event.type === "turn-completed" && event.agentId === responder.id),
+        );
+        assert.ok(ended.type === "turn-completed");
+        assert.equal(ended.status, "failed", "The turn keeps its failure.");
+        assert.ok(service.getRuntimeSnapshot().failedTurns.some(({ turnId }) => turnId === ended.turnId));
+        assert.ok(errorsFor(responder.id, since).length > 0, "The chat shows the error.");
+        if (reply !== "question")
+          assert.equal(mailbox.getDelivery(requestId)?.delivery.status, "completed", "The request is complete.");
+        const alert = notificationForAgentEvent(ended, service.listAgents(), translateFor("en"), "all");
+        assert.equal(
+          alert?.body ?? null,
+          alerts ? translateFor("en")("notification.failed") : null,
+          "Only a final result makes the hand-off silent.",
+        );
+        const next = await send(responder.id, "Next request.");
+        assert.equal(next.status, "completed", `The backup runs the next request: ${next.error}`);
+        assert.equal(agentOf(responder.id).provider, "claude", "The responder is on its backup model.");
+        assert.deepEqual(
+          replies().map((entry) => entry.text),
+          [text],
+          "The requester gets one reply.",
+        );
+        return { request: "completed", replies: replies().length, status: ended.status, alert: alert?.body ?? null };
+      },
+    );
+
+  await check(
+    "a hand-off of a continued request with only acknowledgements keeps the failure notification",
+    async () => {
+      await rm(heldTurnFile, { force: true });
+      await restart();
+      const requester = await createCodex("Requester continued");
+      const askTeammate = codexTools;
+      assert.ok(askTeammate, "The requester ran a turn.");
+      const responder = await createCodex("Responder continued", automaticBackups);
+      const since = events.length;
+      const { deliveries } = await askTeammate("send_message", {
+        recipientAgentIds: [responder.id],
+        text: "acknowledge-first: write the report.",
+        expectsReply: true,
+      });
+      const requestId = deliveries[0]?.id;
+      assert.ok(requestId, "The request has a delivery.");
+      const request = await waitFor("the request to continue", () => {
+        const continued = readJsonLines<CodexTurn>(codexLog).findLast(({ input }) =>
+          input.includes("Your last turn only acknowledged it"),
+        );
+        const delivery = mailbox.getDelivery(requestId)?.delivery;
+        return continued && delivery?.status === "running" && delivery.turnId === continued.turnId && delivery;
+      });
+      const answer = codexTools;
+      assert.ok(answer, "The continued turn has tools.");
+      await answer(
+        "send_message",
+        {
+          recipientAgentIds: [requester.id],
+          text: "Understood. I will do it now.",
+          replyToMessageId: request.messageId,
+          expectsReply: false,
+        },
+        true,
+      );
+      writeFileSync(heldTurnFile, "release");
+      const ended = await waitFor("the continued turn to stop", () =>
+        events
+          .slice(since)
+          .find(
+            (event) => event.type === "turn-completed" && event.agentId === responder.id && event.status === "failed",
+          ),
+      );
+      const alert = notificationForAgentEvent(ended, service.listAgents(), translateFor("en"), "all");
+      assert.equal(alert?.body, translateFor("en")("notification.failed"), "A note of OpenBot is not a result.");
+      const notes = service.listQueue(requester.id).deliveries.map(({ text }) => text.split("\n")[0]);
+      return { alert: alert.body, notes };
+    },
+  );
+
+  await check("a hand-off after a thank-you for a teammate's result keeps the failure notification", async () => {
+    await rm(heldTurnFile, { force: true });
+    await restart();
+    const worker = await createCodex("Delegated worker");
+    const lead = await createCodex("Delegating lead", automaticBackups);
+    const nextTurn = (label: string, before: typeof codexTools) =>
+      waitFor(label, () => (codexTools === before ? null : codexTools));
+    const since = events.length;
+    let earlier = codexTools;
+    const userRequestId = await submit(lead.id, "hold-until-asked");
+    const leadTurn = await nextTurn("the lead to start", earlier);
+    earlier = codexTools;
+    await leadTurn(
+      "send_message",
+      { recipientAgentIds: [worker.id], text: "hold-until-worked", expectsReply: true },
+      true,
+    );
+    const workerTurn = await nextTurn("the worker to start", earlier);
+    writeFileSync(join(root, "hold-asked"), "");
+    await waitFor(
+      "the lead to finish asking",
+      () => mailbox.getDelivery(userRequestId)?.delivery.status === "completed",
+    );
+    const request = service.listQueue(worker.id).deliveries.find(({ sender }) => sender.kind === "agent");
+    assert.ok(request, "The worker has the request.");
+    earlier = codexTools;
+    await workerTurn(
+      "send_message",
+      {
+        recipientAgentIds: [lead.id],
+        text: "answered-then-capacity",
+        replyToMessageId: request.messageId,
+        expectsReply: false,
+      },
+      true,
+    );
+    writeFileSync(join(root, "hold-worked"), "");
+    const resultTurn = await nextTurn("the lead to read the result", earlier);
+    const result = service
+      .listQueue(lead.id)
+      .deliveries.find(({ replyToMessageId }) => replyToMessageId === request.messageId);
+    assert.ok(result, "The lead has the result.");
+    await resultTurn(
+      "send_message",
+      { recipientAgentIds: [worker.id], text: "Thank you.", replyToMessageId: result.messageId, expectsReply: false },
+      true,
+    );
+    writeFileSync(heldTurnFile, "release");
+    const ended = await waitFor("the lead to stop", () =>
+      events
+        .slice(since)
+        .find((event) => event.type === "turn-completed" && event.agentId === lead.id && event.status === "failed"),
+    );
+    const alert = notificationForAgentEvent(ended, service.listAgents(), translateFor("en"), "all");
+    assert.equal(alert?.body, translateFor("en")("notification.failed"), "The user learns that the answer is missing.");
+    return { alert: alert.body };
   });
 
   await check("a silent turn that did no work moves to the backup model", async () => {

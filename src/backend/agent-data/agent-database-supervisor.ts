@@ -178,8 +178,9 @@ export class AgentDatabaseSupervisor {
   }
 
   #message(message: AgentDatabaseHostMessage, generation: number): void {
-    if ("kind" in message) this.#ready(generation);
-    else this.#receive(message, generation);
+    if ("kind" in message) {
+      if (message.kind === "ready") this.#ready(generation);
+    } else this.#receive(message, generation);
   }
 
   #ready(generation: number): void {

@@ -61,6 +61,7 @@ import type { StoredStateFailure } from "../stored-state-effects";
 import { WindowsBlockedStartError } from "../windows-file-block";
 import { TimeoutError } from "../with-timeout";
 import { type automaticApiReference, referenceBlock } from "./api-reference";
+import { userComputerTurnNote } from "./client-computer-tools";
 import type { ContextCompaction } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
 import {
@@ -1773,7 +1774,13 @@ export class DrainScheduler {
               appChrome: appChrome && index === openThreadsItem,
               sendsVoiceAudio: this.#hooks.sendsVoiceAudio(agent.provider),
               provider: agent.provider,
-              sharedComputers: this.#hooks.sharedComputers(this.#mailbox.senderMember(item.delivery.messageId)?.id),
+              ...(client.turnContext
+                ? {}
+                : {
+                    sharedComputers: this.#hooks.sharedComputers(
+                      this.#mailbox.senderMember(item.delivery.messageId)?.id,
+                    ),
+                  }),
               sender: this.#mailbox.senderMember(item.delivery.messageId),
               senderRole: this.#hooks.senderRole(this.#mailbox.senderMember(item.delivery.messageId)?.id),
               closedQuestions: this.#hooks.closedQuestions(item.delivery.id),
@@ -1949,6 +1956,22 @@ export class DrainScheduler {
             (item) => item.delivery.sender.kind === "routine" && !this.#routines.continuesWait(item.delivery.id),
           );
           const localTime = hasRunClock ? null : zonedTime(new Date().toISOString(), turnTimezone);
+          const sharedComputersEntry = client.turnContext
+            ? batch.reduce<{ computers: readonly ClientComputerInfo[]; senderName: string | undefined } | null>(
+                (found, item) => {
+                  if (found || item.delivery.sender.kind !== "user") return found;
+                  const member = this.#mailbox.senderMember(item.delivery.messageId);
+                  const computers = this.#hooks.sharedComputers(member?.id);
+                  return computers.length > 0 ? { computers, senderName: member?.name } : null;
+                },
+                null,
+              )
+            : null;
+          const sharedComputersNote = client.turnContext
+            ? sharedComputersEntry
+              ? userComputerTurnNote(sharedComputersEntry.computers, sharedComputersEntry.senderName)
+              : ""
+            : undefined;
           const params = {
             threadId: providerThreadId,
             model: agent.model,
@@ -1984,6 +2007,7 @@ export class DrainScheduler {
             ...(userText ? { userLanguageSample: userLanguageSample(userText) } : {}),
             ...stopNoteFor(providerThreadId),
             ...(localTime ? { openBotLocalTime: localTimeBlock(localTime) } : {}),
+            ...(sharedComputersNote !== undefined ? { openBotSharedComputers: sharedComputersNote } : {}),
             cwd,
             runtimeWorkspaceRoots,
             approvalPolicy: this.#threads.approvalPolicy(agent),

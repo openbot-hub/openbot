@@ -32,6 +32,7 @@ import {
   DASHBOARD_PAGES_ROUTES,
 } from "@openbot/contracts/team-protocol/dashboard-pages-v1";
 import {
+  DASHBOARD_BUTTONS_CAPABILITY,
   DASHBOARD_CAPABILITY,
   DASHBOARD_NUMBER_FORMS_CAPABILITY,
   DASHBOARD_REFRESH_CAPABILITY,
@@ -138,6 +139,7 @@ const chartRuntime: WebRuntimeFactory = (_accountId, events) => {
       DASHBOARD_NUMBER_FORMS_CAPABILITY,
       DASHBOARD_REFRESH_CAPABILITY,
       DASHBOARD_SPARKLINE_CAPABILITY,
+      DASHBOARD_BUTTONS_CAPABILITY,
     ],
     admin: { request, download: request, team: mock.api.host },
   };

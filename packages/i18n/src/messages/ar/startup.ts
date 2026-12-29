@@ -60,6 +60,10 @@ export const messages = {
   "startup.recoveryQuit": "إنهاء",
   "startup.recoveryDiagnosticsSaved": "تم حفظ ملف التشخيص.",
   "startup.recoveryActionFailed": "تعذّر على OpenBot تنفيذ هذا الإجراء.",
-  "startup.databaseCheckTitle": "جارٍ فحص قاعدة البيانات",
-  "startup.databaseCheckBody": "يفحص OpenBot بياناتك قبل أن يفتح. مع قاعدة بيانات كبيرة، قد يستغرق ذلك بضع دقائق.",
+  "startup.databaseTitle": "جارٍ تجهيز بياناتك",
+  "startup.databaseBody": "سيفتح OpenBot تلقائيًا عند الانتهاء.",
+  "startup.databaseReading": "جارٍ قراءة بياناتك",
+  "startup.databaseReadAmount": "{read} من {total}",
+  "startup.databaseUpdating": "جارٍ تحديث بياناتك لهذا الإصدار",
+  "startup.databaseChecking": "جارٍ التحقق من عدم تلف بياناتك",
 } as const satisfies PartialTranslation<typeof source>;
