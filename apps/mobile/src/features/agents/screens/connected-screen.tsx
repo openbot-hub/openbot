@@ -764,11 +764,11 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     [offsetRest],
   );
   const dragScroll = useRef({ offset: 0, content: 0, viewport: 0 });
-  const readScrollEnd = () =>
-    Math.max(
-      offsetRest,
-      dragScroll.current.content - dragScroll.current.viewport + (scroll.ownsInset ? 0 : insets.bottom),
-    );
+  const contentInsetEnd = scroll.ownsInset ? 0 : insets.bottom;
+  const readScrollEnd = useCallback(
+    () => Math.max(offsetRest, dragScroll.current.content - dragScroll.current.viewport + contentInsetEnd),
+    [offsetRest, contentInsetEnd],
+  );
   const sectionScrollSpace = useSectionScrollSpace({
     shownRows,
     listRef,
@@ -796,8 +796,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       },
       scrollBy: (delta) => {
         const state = dragScroll.current;
-        const end = Math.max(offsetRest, state.content - state.viewport + (scroll.ownsInset ? 0 : insets.bottom));
-        const offset = Math.min(end, Math.max(offsetRest, state.offset + delta));
+        const offset = Math.min(readScrollEnd(), Math.max(offsetRest, state.offset + delta));
         if (Math.abs(offset - state.offset) < 0.5) return false;
         state.offset = offset;
         void listRef.current?.scrollToOffset({ offset, animated: false });
@@ -822,10 +821,10 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       headerHeight,
       insets.bottom,
       scroll.scrolled,
-      scroll.ownsInset,
       offsetRest,
       serverId,
       workspace,
+      readScrollEnd,
     ],
   );
   const optionsActions = useMemo<MenuAction[]>(() => {
