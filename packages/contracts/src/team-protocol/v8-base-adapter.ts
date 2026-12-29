@@ -5,10 +5,14 @@ import { isTeamRealtimeEvent, type TeamRealtimeEvent } from "../ipc-team-host";
 import { copyJsonValue, parseJsonValue } from "../json-value";
 import { isBoolean, isDynamicRecord, isNumber, isString } from "../runtime-values";
 import { withRuntimeSnapshotBackgroundWork } from "./agent-background-work-v1";
+import { withRuntimeSnapshotChannelTurns } from "./agent-channel-turns-v1";
 import { withAgentErrorLink } from "./agent-error-link-v1";
 import { withEventAgentPendingRuntimes } from "./agent-pending-runtime-v1";
 import { withRuntimeSnapshotPlanSteps } from "./agent-plan-steps-v1";
+import { withEventAgentSetupGuide } from "./agent-setup-guide-v1";
+import { withRuntimeSnapshotSilentTurns } from "./agent-silent-turns-v1";
 import { withAgentTurnRetry } from "./agent-turn-retry-v1";
+import { withRuntimeSnapshotWorkingAgents } from "./agent-working-list-v1";
 import { restoreBrowserSecretMetadata } from "./browser-secret-v1";
 import { restoreBrowserTakeoverReason } from "./browser-sign-in-v1";
 import { restoreBrowserVaultSkip } from "./browser-vault-skip-v1";
@@ -31,6 +35,7 @@ import { withConversationSubagents } from "./subagents-v1";
 import { withConversationTurnStarts } from "./turn-started-at-v1";
 import { withConversationUiBlocks } from "./ui-blocks-v1";
 import { withUsageEventGroups } from "./usage-groups-v1";
+import { withUsageEventMoney } from "./usage-money-v1";
 import { withUsageEventReadFailedReason } from "./usage-read-failed-reason-v1";
 import { withUsageEventReadFailed } from "./usage-read-failed-v1";
 import { withUsageEventTertiary } from "./usage-tertiary-v1";
@@ -55,11 +60,46 @@ export function decodeTeamProtocolV8BaseCurrentEvent(value: unknown): TeamProtoc
     const current = toCurrentAgentKeys(wireValue);
     return isAgentEvent(current) ? { kind: "known", event: current } : { kind: "invalid", type: value.type };
   }
+  if (isDynamicRecord(value) && value.type === "conversation-delta") {
+    if (
+      !isString(value.botId) ||
+      !isString(value.threadId) ||
+      !isString(value.turnId) ||
+      !isString(value.messageId) ||
+      !isString(value.delta) ||
+      !isString(value.createdAt) ||
+      !isNumber(value.revision) ||
+      !Number.isFinite(value.revision)
+    )
+      return { kind: "invalid", type: value.type };
+    let current: TeamProtocolV8BaseJsonValue = {
+      type: "conversation-delta",
+      agentId: value.botId,
+      threadId: value.threadId,
+      turnId: value.turnId,
+      messageId: value.messageId,
+      delta: value.delta,
+      createdAt: value.createdAt,
+      revision: value.revision,
+    };
+    try {
+      current = withConversationDeltaItemType(current, value);
+    } catch {
+      return { kind: "invalid", type: value.type };
+    }
+    return isAgentEvent(current) ? { kind: "known", event: current } : { kind: "invalid", type: value.type };
+  }
   const decoded = decodeTeamProtocolV8BaseEvent(value);
   if (decoded.kind !== "known") return decoded;
-  const decodedValue: TeamProtocolV8BaseJsonValue = copyJsonValue(decoded.event);
   let current: unknown;
   try {
+    const decodedValue = withRuntimeSnapshotChannelTurns(
+      withRuntimeSnapshotSilentTurns(
+        withRuntimeSnapshotWorkingAgents(withEventAgentSetupGuide(copyJsonValue(decoded.event), value), value),
+        value,
+      ),
+      value,
+    );
     current = withEventPromptMultiSelect(
       withEventConversationPlans(
         restoreBrowserVaultSkip(
@@ -68,15 +108,18 @@ export function decodeTeamProtocolV8BaseCurrentEvent(value: unknown): TeamProtoc
               toCurrentAgentKeys(
                 withQueueEventHold(
                   withEventAgentPendingRuntimes(
-                    withUsageEventReadFailedReason(
-                      withUsageEventReadFailed(
-                        withUsageEventGroups(
-                          withUsageEventTertiary(
-                            withRuntimeSnapshotPlanSteps(
-                              withRuntimeSnapshotBackgroundWork(
-                                withRuntimeSnapshotContextUsage(
-                                  withConversationDeltaItemType(
-                                    withAgentTurnRetry(withAgentErrorLink(decodedValue, value), value),
+                    withUsageEventMoney(
+                      withUsageEventReadFailedReason(
+                        withUsageEventReadFailed(
+                          withUsageEventGroups(
+                            withUsageEventTertiary(
+                              withRuntimeSnapshotPlanSteps(
+                                withRuntimeSnapshotBackgroundWork(
+                                  withRuntimeSnapshotContextUsage(
+                                    withConversationDeltaItemType(
+                                      withAgentTurnRetry(withAgentErrorLink(decodedValue, value), value),
+                                      value,
+                                    ),
                                     value,
                                   ),
                                   value,
@@ -121,39 +164,90 @@ export function decodeTeamProtocolV8BaseCurrentEvent(value: unknown): TeamProtoc
     : { kind: "invalid", type: decoded.event.type };
 }
 
+export interface TeamProtocolV8EventEncodeOptions {
+  preserveSemanticTags?: boolean;
+  preserveBrowserSecrets?: boolean;
+  browserSignIn?: boolean;
+  browserVaultSkip?: boolean;
+  uiBlocks?: boolean;
+  subagents?: boolean;
+  promptMultiSelect?: boolean;
+  videoGeneration?: boolean;
+  contextUsage?: boolean;
+  backgroundWork?: boolean;
+  planSteps?: boolean;
+  workingAgents?: boolean;
+  silentTurns?: boolean;
+  channelTurns?: boolean;
+  usageTertiary?: boolean;
+  usageGroups?: boolean;
+  usageReadFailed?: boolean;
+  usageReadFailedReason?: boolean;
+  usageMoney?: boolean;
+  agentPendingRuntime?: boolean;
+  agentSetupGuide?: boolean;
+  memoryChanges?: boolean;
+  turnStartedAt?: boolean;
+  queueHold?: boolean;
+  queueHoldSignIn?: boolean;
+  queueHoldWork?: boolean;
+  queueWelcome?: boolean;
+  errorLink?: boolean;
+  turnRetry?: boolean;
+  signInRetry?: boolean;
+  deltaItemType?: boolean;
+}
+
 export function encodeTeamProtocolV8BaseCurrentEvent(
   event: AgentEvent | TeamRealtimeEvent,
-  options: {
-    preserveSemanticTags?: boolean;
-    preserveBrowserSecrets?: boolean;
-    browserSignIn?: boolean;
-    browserVaultSkip?: boolean;
-    uiBlocks?: boolean;
-    subagents?: boolean;
-    promptMultiSelect?: boolean;
-    videoGeneration?: boolean;
-    contextUsage?: boolean;
-    backgroundWork?: boolean;
-    planSteps?: boolean;
-    usageTertiary?: boolean;
-    usageGroups?: boolean;
-    usageReadFailed?: boolean;
-    usageReadFailedReason?: boolean;
-    agentPendingRuntime?: boolean;
-    memoryChanges?: boolean;
-    turnStartedAt?: boolean;
-    queueHold?: boolean;
-    queueHoldSignIn?: boolean;
-    queueWelcome?: boolean;
-    errorLink?: boolean;
-    turnRetry?: boolean;
-    deltaItemType?: boolean;
-  } = {},
+  options: TeamProtocolV8EventEncodeOptions = {},
 ): string | null {
+  const encoded = encodeTeamProtocolV8BaseEventOutput(event, options);
+  if (encoded === null) return null;
+  return typeof encoded === "string" ? encoded : JSON.stringify(encoded);
+}
+
+export function encodeTeamProtocolV8BaseCurrentEventValue(
+  event: AgentEvent | TeamRealtimeEvent,
+  options: TeamProtocolV8EventEncodeOptions = {},
+): TeamProtocolV8BaseJsonValue | null {
+  const encoded = encodeTeamProtocolV8BaseEventOutput(event, options);
+  if (encoded === null) return null;
+  return typeof encoded === "string" ? parseJsonValue(encoded) : encoded;
+}
+
+function encodeTeamProtocolV8BaseEventOutput(
+  event: AgentEvent | TeamRealtimeEvent,
+  options: TeamProtocolV8EventEncodeOptions,
+): string | TeamProtocolV8BaseJsonValue | null {
   if (event.type === "turn-progress") {
     const { retry, ...progress } = event;
     const sent = options.turnRetry === true && retry !== undefined ? { ...progress, retry } : progress;
-    return JSON.stringify(toWireAgentKeys(copyJsonValue(sent)));
+    return toWireAgentKeys(copyJsonValue(sent));
+  }
+  if (event.type === "conversation-delta") {
+    if (
+      !isString(event.agentId) ||
+      !isString(event.threadId) ||
+      !isString(event.turnId) ||
+      !isString(event.messageId) ||
+      !isString(event.delta) ||
+      !isString(event.createdAt) ||
+      !isNumber(event.revision) ||
+      !Number.isFinite(event.revision)
+    )
+      return null;
+    const wire: TeamProtocolV8BaseJsonObject = {
+      type: "conversation-delta",
+      botId: event.agentId,
+      threadId: event.threadId,
+      turnId: event.turnId,
+      messageId: event.messageId,
+      delta: event.delta,
+      createdAt: event.createdAt,
+      revision: event.revision,
+    };
+    return options.deltaItemType === true ? withConversationDeltaItemType(wire, event, true) : wire;
   }
   const eventValue: TeamProtocolV8BaseJsonValue = copyJsonValue(event);
   const currentValue =
@@ -165,38 +259,46 @@ export function encodeTeamProtocolV8BaseCurrentEvent(
   const decoded = decodeTeamProtocolV8BaseEvent(downconvertedValue);
   if (decoded.kind !== "known") return null;
   const encoded = encodeTeamProtocolV8BaseEvent(decoded.event);
+  if (!encoded) return null;
   const promptMultiSelect = options.promptMultiSelect === true && eventHasPromptQuestions(event.type);
   const contextUsage = options.contextUsage === true && event.type === "runtime-snapshot";
   const backgroundWork = options.backgroundWork === true && event.type === "runtime-snapshot";
   const planSteps = options.planSteps === true && event.type === "runtime-snapshot";
+  const workingAgents = options.workingAgents === true && event.type === "runtime-snapshot";
+  const silentTurns = options.silentTurns === true && event.type === "runtime-snapshot";
+  const channelTurns = options.channelTurns === true && event.type === "runtime-snapshot";
   const usageTertiary = options.usageTertiary === true && event.type === "usage-changed";
   const usageGroups = options.usageGroups === true && event.type === "usage-changed";
   const usageReadFailed = options.usageReadFailed === true && event.type === "usage-changed";
+  const usageMoney = options.usageMoney === true && event.type === "usage-changed";
   const pendingRuntime = options.agentPendingRuntime === true && event.type === "agents-changed";
+  const setupGuide = options.agentSetupGuide === true && event.type === "agents-changed";
   const queueHold = options.queueHold === true && event.type === "queue-changed";
   const queueWelcome = options.queueWelcome === true && event.type === "queue-changed";
   const errorLink = options.errorLink === true && event.type === "error";
   const turnRetry = options.turnRetry === true && event.type === "error";
-  const deltaItemType = options.deltaItemType === true && event.type === "conversation-delta";
   if (
-    !encoded ||
-    (!options.preserveBrowserSecrets &&
-      !options.browserSignIn &&
-      !options.browserVaultSkip &&
-      !eventConversationKey(event.type) &&
-      !promptMultiSelect &&
-      !contextUsage &&
-      !backgroundWork &&
-      !planSteps &&
-      !usageTertiary &&
-      !usageGroups &&
-      !usageReadFailed &&
-      !pendingRuntime &&
-      !queueHold &&
-      !queueWelcome &&
-      !errorLink &&
-      !turnRetry &&
-      !deltaItemType)
+    !options.preserveBrowserSecrets &&
+    !options.browserSignIn &&
+    !options.browserVaultSkip &&
+    !eventConversationKey(event.type) &&
+    !promptMultiSelect &&
+    !contextUsage &&
+    !backgroundWork &&
+    !planSteps &&
+    !workingAgents &&
+    !silentTurns &&
+    !channelTurns &&
+    !usageTertiary &&
+    !usageGroups &&
+    !usageReadFailed &&
+    !usageMoney &&
+    !pendingRuntime &&
+    !setupGuide &&
+    !queueHold &&
+    !queueWelcome &&
+    !errorLink &&
+    !turnRetry
   )
     return encoded;
   const withPlans = withEventConversationPlans(
@@ -214,26 +316,28 @@ export function encodeTeamProtocolV8BaseCurrentEvent(
     : withMultiSelect;
   const withWork = backgroundWork ? withRuntimeSnapshotBackgroundWork(withContext, wireValue, true) : withContext;
   const withSteps = planSteps ? withRuntimeSnapshotPlanSteps(withWork, wireValue, true) : withWork;
-  const withUsage = usageTertiary ? withUsageEventTertiary(withSteps, wireValue, true) : withSteps;
+  const withWorking = workingAgents ? withRuntimeSnapshotWorkingAgents(withSteps, wireValue, true) : withSteps;
+  const withSilent = silentTurns ? withRuntimeSnapshotSilentTurns(withWorking, wireValue, true) : withWorking;
+  const withTurns = channelTurns ? withRuntimeSnapshotChannelTurns(withSilent, wireValue, true) : withSilent;
+  const withUsage = usageTertiary ? withUsageEventTertiary(withTurns, wireValue, true) : withTurns;
   const withGroups = usageGroups ? withUsageEventGroups(withUsage, wireValue, true) : withUsage;
   const withReadFailed = usageReadFailed ? withUsageEventReadFailed(withGroups, wireValue, true) : withGroups;
   const withReadFailedReason =
     usageReadFailed && options.usageReadFailedReason
       ? withUsageEventReadFailedReason(withReadFailed, wireValue)
       : withReadFailed;
-  const withPending = pendingRuntime
-    ? withEventAgentPendingRuntimes(withReadFailedReason, wireValue, true)
-    : withReadFailedReason;
+  const withMoney = usageMoney ? withUsageEventMoney(withReadFailedReason, wireValue, true) : withReadFailedReason;
+  const withPending = pendingRuntime ? withEventAgentPendingRuntimes(withMoney, wireValue, true) : withMoney;
+  const withGuide = setupGuide ? withEventAgentSetupGuide(withPending, wireValue) : withPending;
   const held = queueHold
-    ? withQueueEventHold(withPending, wireValue, true, options.queueHoldSignIn === true)
-    : withPending;
+    ? withQueueEventHold(withGuide, wireValue, true, options.queueHoldSignIn === true, options.queueHoldWork === true)
+    : withGuide;
   const output = queueWelcome ? withQueueEventWelcome(held, wireValue) : held;
   const withSecrets = options.preserveBrowserSecrets ? restoreBrowserSecretMetadata(output, wireValue) : output;
   const withReason = options.browserSignIn ? restoreBrowserTakeoverReason(withSecrets, wireValue) : withSecrets;
   const withVaultSkip = options.browserVaultSkip ? restoreBrowserVaultSkip(withReason, wireValue) : withReason;
   const withLink = errorLink ? withAgentErrorLink(withVaultSkip, currentValue, true) : withVaultSkip;
-  const withRetry = turnRetry ? withAgentTurnRetry(withLink, currentValue, true) : withLink;
-  return JSON.stringify(deltaItemType ? withConversationDeltaItemType(withRetry, currentValue, true) : withRetry);
+  return turnRetry ? withAgentTurnRetry(withLink, currentValue, true, options.signInRetry === true) : withLink;
 }
 
 function withEventConversationPlans(
@@ -286,26 +390,23 @@ export function decodeTeamProtocolV8BaseCurrentHttpRequest(
   path: string,
   value: unknown,
 ): TeamProtocolV8BaseJsonObject {
-  return toCurrentAgentKeysObjectForPath(
-    path,
-    structuredClone(decodeTeamProtocolV8BaseHttpRequest(method, path, value)),
-  );
+  return toCurrentAgentKeysObjectForPath(path, decodeTeamProtocolV8BaseHttpRequest(method, path, value));
 }
 
-export function encodeTeamProtocolV8BaseCurrentHttpResponse(
+export function encodeTeamProtocolV8BaseCurrentHttpResponseValue(
   method: string,
   path: string,
   status: number,
   value: unknown,
   options: { preserveSemanticTags?: boolean } = {},
-): string {
+): TeamProtocolV8BaseJsonValue {
   const responseValue: TeamProtocolV8BaseJsonValue = copyJsonValue(value);
   const currentValue =
     status < 400 && isAgentStatusRoute(method, path) ? withProviderDisplayNames(responseValue) : responseValue;
   const wireValue = toWireAgentKeysForRequestPath(path, currentValue);
-  if (status < 400 && isInstalledSkillsRoute(method, path)) return JSON.stringify(wireValue);
+  if (status < 400 && isInstalledSkillsRoute(method, path)) return wireValue;
   const downconvertedValue = options.preserveSemanticTags ? wireValue : downconvertCurrentTags(wireValue);
-  return JSON.stringify(decodeTeamProtocolV8BaseHttpResponse(method, path, status, downconvertedValue));
+  return decodeTeamProtocolV8BaseHttpResponse(method, path, status, downconvertedValue);
 }
 
 function downconvertCurrentTags(value: TeamProtocolV8BaseJsonValue, key = ""): TeamProtocolV8BaseJsonValue {
@@ -327,12 +428,9 @@ export function decodeTeamProtocolV8BaseCurrentHttpResponse(
 ): TeamProtocolV8BaseJsonValue {
   if (status < 400 && isInstalledSkillsRoute(method, path)) {
     const wireValue: TeamProtocolV8BaseJsonValue = copyJsonValue(value);
-    return toCurrentAgentKeysForResponsePath(path, structuredClone(wireValue));
+    return toCurrentAgentKeysForResponsePath(path, wireValue);
   }
-  return toCurrentAgentKeysForResponsePath(
-    path,
-    structuredClone(decodeTeamProtocolV8BaseHttpResponse(method, path, status, value)),
-  );
+  return toCurrentAgentKeysForResponsePath(path, decodeTeamProtocolV8BaseHttpResponse(method, path, status, value));
 }
 
 function isAgentStatusRoute(method: string, path: string): boolean {

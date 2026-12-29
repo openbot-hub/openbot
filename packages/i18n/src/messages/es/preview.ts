@@ -7,7 +7,7 @@ export const messages = {
   "preview.panel.copy": "Copiar el texto del archivo",
   "preview.panel.openExternally": "Abrir archivo externamente",
   "preview.panel.download": "Descargar archivo",
-  "preview.panel.reveal": "Mostrar archivo en Finder",
+  "preview.panel.reveal": "Mostrar archivo en la carpeta",
   "preview.panel.transfer.title": "Descargando del servidor",
   "preview.panel.transfer.speed": "{size}/s",
   "preview.panel.transfer.timeLeft": "quedan {time}",
@@ -26,6 +26,9 @@ export const messages = {
   "preview.tooLarge.title": "Archivo demasiado grande para la vista previa",
   "preview.tooLarge.description":
     "La vista previa llega hasta 100 MB. Puedes abrir este archivo en su aplicación predeterminada.",
+  "preview.tooLarge.pageDescription":
+    "Las páginas HTML se muestran aquí hasta {megabytes} MB. Abre el archivo fuera de OpenBot para verlo.",
+  "preview.opening": "Abriendo {name}…",
   "preview.spreadsheet.readFailed": "No se pudo leer esta hoja de cálculo.",
   "preview.spreadsheet.tooLarge":
     "Esta hoja de cálculo es demasiado grande para la vista previa. Abre o descarga el archivo para verla completa.",

@@ -138,6 +138,10 @@ publishing it. Keep the grant and receipt records on the receiving host.
   agents that are not hidden, also with Full access or Computer Use, and all actions except
   delegation. A exposes B to its agents as an MCP server at `http://127.0.0.1:<port>/link/<B>/mcp`
   with a local bearer token. A response is limited to 1.5 MiB.
+  A link session lasts 10 minutes. A starts to renew it 30 seconds before the end: running calls get
+  until 2 seconds before the end, and new tool calls wait for the next session. Other requests, such
+  as a tool list, use the old session while it is open. A does not repeat a
+  failed call, because it cannot know if B completed it.
 - **Private hosts.** A local adapter or peer needs an encrypted path to a joined host.
   Evaluate [Team transport](team-api.md) for this path. Its [current ticket](../../src/main/team-webrtc-host-peer.ts)
   opens a member session. A restricted ticket and routing for MCP calls are new work. Never
@@ -146,8 +150,10 @@ publishing it. Keep the grant and receipt records on the receiving host.
   out of the account service. Do not open a public port automatically.
 
 Test both the installed SDK's `2025-11-25` handshake and the `2026-07-28` per-request protocol.
-The private bridge returns method-not-found for `server/discover`. Verify SDK support before
-claiming both versions. See [MCP compatibility](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning).
+The private bridge returns method-not-found for `server/discover`. The local MCP servers for agents
+send every reply chunked (`src/backend/chunked-server-response.ts`): the web protection of Norton 360
+and Avast on Windows breaks a reply with `Content-Length` on a path that ends in `/mcp`. Verify SDK
+support before claiming both versions. See [MCP compatibility](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning).
 
 ## First working flow
 

@@ -9,14 +9,19 @@ import {
   type ConversationMessage,
   hostedSiteConversationEvent,
   isAgentModel,
+  LOCAL_SERVER_ID,
   parseRoutineRunConversationEventItemType,
   ROUTINE_RUN_SOURCES,
   type RoutineRunConversationEventStatus,
+  TURN_END_REASONS,
   type UsageTokens,
   WORKFLOW_RUN_SOURCES,
 } from "@openbot/contracts/ipc";
 import { isBoolean, isDynamicRecord, isFunction, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+import { ATTENTION_LEVELS } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
+import { FOLLOW_UP_LIMITS, FOLLOW_UP_TOPICS } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import { normalizeEmailAddress } from "@openbot/contracts/validation";
+import type { ReminderRequest, RequestReminder, RequestReminderStep } from "@openbot/team-client/request-reminders";
 import {
   ANALYTICS_GENERATIONS,
   type CauseCode,
@@ -37,6 +42,7 @@ import type { TurnTiming } from "../backend/agent/turn-lifecycle";
 import type { AgentContextCompactionReport } from "../backend/agent-service";
 import type { BrowserSiteVisit } from "../backend/browser-host";
 import type { TurnModelUsage } from "../backend/database/agent-usage";
+import { PROACTIVITY_ACTIONS, PROACTIVITY_SOURCES, type ProactivityActivity } from "../backend/follow-ups/activity";
 import type { WorkflowRunEnd } from "../backend/workflows/workflows";
 import { type AnalyticsOperationFailure, analyticsIO, analyticsSync } from "./analytics-effects";
 import { PROVIDER_AUTH_KINDS, type ProviderAuthKind } from "./analytics-provider-auth";
@@ -54,8 +60,14 @@ import {
   type RemoteConnectPhase,
   type RemoteConnectSummary,
 } from "./remote-connect-trace";
-import type { MainLoopStallProfile, RendererStallProfile } from "./resource-monitor";
-import { localDay, RESOURCE_ENUMS, RESOURCE_PROPERTY_NAMES, type ResourceProperties } from "./resource-summary";
+import type { MainLoopStallProfile, RendererStallProfile, WindowGone } from "./resource-monitor";
+import {
+  GONE_REASONS,
+  localDay,
+  RESOURCE_ENUMS,
+  RESOURCE_PROPERTY_NAMES,
+  type ResourceProperties,
+} from "./resource-summary";
 import { UNCLEAN_EXIT_ENUMS, type UncleanExitProperties } from "./run-marker";
 import { SERVICE_STEP_PROPERTY_NAMES, SERVICE_STEPS, START_KINDS, type StartupProperties } from "./startup-timing";
 
@@ -104,6 +116,11 @@ const REMOTE_CONNECT_ENUMS = {
 const STARTUP_PROPERTY_NAMES = [
   "start_kind",
   "host_kind",
+  "before_main_ms",
+  "main_entry_ms",
+  "main_loaded_ms",
+  "system_certificates_ms",
+  "main_setup_ms",
   "when_ready_ms",
   "window_ready_ms",
   "services_ready_ms",
@@ -134,6 +151,7 @@ const SESSION_STARTS = [
   "resumed",
   "routine-session",
   "configuration-change",
+  "held-session",
   "missing-session",
   "retired-session",
   "provider-switch",
@@ -148,6 +166,8 @@ const TOKEN_PROPERTIES = [
 const MAX_SITE_TABS = 1_000;
 const MAX_ROUTINE_RUNS = 10_000;
 const MAX_WORKFLOW_RUN_STEPS = 1_000;
+const MAX_REMINDER_REQUESTS = 100;
+const MAX_REMINDED_REQUESTS = 200;
 const MAX_WORKFLOW_RUN_MS = 30 * 24 * 60 * 60 * 1_000;
 const WORKFLOW_RUN_STEP_COUNTS = [
   ["agent_step_count", ["agent"]],
@@ -242,6 +262,10 @@ const CREDIT_MEDIA_SPEC_PATTERN = /^[a-z0-9][a-z0-9:.x_-]{0,15}$/iu;
 const MAX_CREDIT_MEDIA_CREDITS = 1_000_000;
 const MAX_CREDIT_MEDIA_MS = 24 * 60 * 60 * 1_000;
 const WEBHOOK_DELIVERY_WINDOW_MS = 60 * 1_000;
+const TURN_ORIGINS = ["user", "greeting", "routine", "agent", "unknown"] as const;
+const ROUTINE_FAILURE_SOURCES = ["turn", "start", "reported"] as const;
+const MAX_ROUTINE_TURNS_PER_HOUR = 20;
+const ROUTINE_TURN_WINDOW_MS = 60 * 60 * 1_000;
 
 type AnalyticsIdentity = Pick<CentralAuthUser, "id" | "email">;
 type AnalyticsSubject = { id: string; email: string | null };
@@ -259,6 +283,8 @@ type HostEventName =
   | "system_routine_run"
   | "system_workflow_run"
   | "system_credit_media"
+  | "system_proactivity"
+  | "system_request_reminder"
   | "system_context_compaction"
   | "system_webhook_delivery"
   | "system_inventory"
@@ -267,6 +293,7 @@ type HostEventName =
   | "system_unclean_exit"
   | "system_main_loop_profile"
   | "system_renderer_profile"
+  | "system_window_gone"
   | "system_remote_connect"
   | "system_telemetry_disabled"
   | "hosted_site_action";
@@ -297,6 +324,7 @@ export interface HostAnalyticsOptions {
   resolveProviderAuth?: (agent: AgentSummary) => ProviderAuthKind;
   resolveTurnUsage?: (agentId: string, turnId: string, since: string) => readonly TurnModelUsage[];
   resolveTurnTiming?: (turnId: string) => TurnTiming | null;
+  isGreetingTurn?: (turnId: string) => boolean;
   resolveMcpServer?: (name: string) => { slug: string | null } | null;
   resolveRoutineRun?: (agentId: string, routineId: string, runId: string) => AnalyticsRoutineRun | null;
   resolveInventory?: () => Effect.Effect<AnalyticsInventory, AnalyticsOperationFailure>;
@@ -314,7 +342,10 @@ interface AnalyticsRoutineRun {
   runKind: "scheduled" | "manual";
   runSource: (typeof ROUTINE_RUN_SOURCES)[number] | null;
   triggerType: string;
+  failure?: { cause: CauseCode; source: (typeof ROUTINE_FAILURE_SOURCES)[number] } | null;
 }
+
+type TurnEvent = Extract<AgentEvent, { type: "turn-started" | "turn-completed" }>;
 
 interface AnalyticsInventory {
   agentCount: number;
@@ -368,11 +399,12 @@ const MAX_PROFILE_MS = 60 * 60_000;
 const MAX_RENDERER_PROFILE_LONG_TASKS = 10_000;
 
 const HOST_ALLOWLIST = {
-  system_turn_started: [...AGENT_PROPERTY_NAMES, "origin"],
+  system_turn_started: [...AGENT_PROPERTY_NAMES, "origin", "skipped_count"],
   system_turn_completed: [
     ...AGENT_PROPERTY_NAMES,
     "origin",
     "status",
+    "end_reason",
     "failure_code",
     "cause_code",
     "provider_auth",
@@ -422,7 +454,15 @@ const HOST_ALLOWLIST = {
     "total_tokens",
   ],
   system_site_visited: [...AGENT_PROPERTY_NAMES, "domain", "actor"],
-  system_routine_run: [...AGENT_PROPERTY_NAMES, "status", "run_kind", "run_source", "trigger_type"],
+  system_routine_run: [
+    ...AGENT_PROPERTY_NAMES,
+    "status",
+    "run_kind",
+    "run_source",
+    "trigger_type",
+    "cause_code",
+    "failure_source",
+  ],
   system_credit_media: [
     ...AGENT_PROPERTY_NAMES,
     "origin",
@@ -466,6 +506,8 @@ const HOST_ALLOWLIST = {
     "test",
     "skipped_count",
   ],
+  system_proactivity: ["action", "source", "topic", "attention", "item_count"],
+  system_request_reminder: ["action", "kind", "step", "delivery", "joined_server", "request_count"],
   system_workflow_run: [
     "status",
     "source",
@@ -502,6 +544,7 @@ const HOST_ALLOWLIST = {
   ],
   system_main_loop_profile: MAIN_LOOP_PROFILE_PROPERTY_NAMES,
   system_renderer_profile: RENDERER_PROFILE_PROPERTY_NAMES,
+  system_window_gone: ["reason", "host_kind"],
   system_remote_connect: [
     "outcome",
     "connection",
@@ -540,6 +583,7 @@ type ActiveTurn = {
   startedAt: number;
   startedAtTime: number;
   origin: string;
+  reported: boolean;
   owner: AnalyticsSubject | null;
   ownerResolutionPending: boolean;
   tools: Map<string, ToolUseRow>;
@@ -553,6 +597,7 @@ export class HostAnalytics {
   readonly #resolveProviderAuth: HostAnalyticsOptions["resolveProviderAuth"];
   readonly #resolveTurnUsage: HostAnalyticsOptions["resolveTurnUsage"];
   readonly #resolveTurnTiming: HostAnalyticsOptions["resolveTurnTiming"];
+  readonly #isGreetingTurn: NonNullable<HostAnalyticsOptions["isGreetingTurn"]>;
   readonly #resolveMcpServer: NonNullable<HostAnalyticsOptions["resolveMcpServer"]>;
   readonly #resolveRoutineRun: NonNullable<HostAnalyticsOptions["resolveRoutineRun"]>;
   readonly #resolveInventory: HostAnalyticsOptions["resolveInventory"];
@@ -566,6 +611,7 @@ export class HostAnalytics {
   #bufferOwnerlessEvents = true;
   #pending: HostPendingEvent[] = [];
   readonly #activeTurns = new Map<string, ActiveTurn>();
+  readonly #remindedRequests = new Map<string | number, { kind: ReminderKind; step: RequestReminderStep }>();
   readonly #hostedSiteOwners = new Map<string, AnalyticsSubject | null>();
   readonly #hostedSiteTerminalOperations = new Set<string>();
   readonly #siteDomains = new Map<string, string>();
@@ -575,6 +621,9 @@ export class HostAnalytics {
   #webhookWindowStart = 0;
   #webhookWindowCount = 0;
   #webhookSkipped = 0;
+  #routineTurnWindowStart = 0;
+  #routineTurnWindowCount = 0;
+  #routineTurnsSkipped = 0;
   readonly #createdAt = Date.now();
   #closed = false;
   readonly #scope = Scope.makeUnsafe();
@@ -590,6 +639,7 @@ export class HostAnalytics {
     this.#resolveProviderAuth = options.resolveProviderAuth;
     this.#resolveTurnUsage = options.resolveTurnUsage;
     this.#resolveTurnTiming = options.resolveTurnTiming;
+    this.#isGreetingTurn = options.isGreetingTurn ?? (() => false);
     this.#resolveMcpServer = options.resolveMcpServer ?? (() => null);
     this.#resolveRoutineRun = options.resolveRoutineRun ?? (() => null);
     this.#resolveInventory = options.resolveInventory;
@@ -617,6 +667,10 @@ export class HostAnalytics {
     }
   }
 
+  handleThreadTurn(event: TurnEvent): void {
+    if (event.origin === "routine" || this.#activeTurns.has(event.turnId)) this.handleAgentEvent(event);
+  }
+
   handleAgentEvent(event: AgentEvent): void {
     if (event.type === "conversation" && this.#client) {
       this.#handleHostedSiteConversation(event.snapshot.messages);
@@ -633,25 +687,21 @@ export class HostAnalytics {
         if (this.#activeTurns.has(event.turnId)) return;
         this.#makeTurnCapacity();
         const owner = this.#currentSubject();
+        const origin = this.#turnOrigin(event.turnId, event.origin);
+        const reported = origin !== "routine" || this.#takeRoutineTurn(Date.now());
         this.#activeTurns.set(event.turnId, {
           ...(this.#reports ? { failureScope: this.#reports.scope() } : {}),
           agentId: event.agentId,
           properties: this.#agentProperties(event.agentId),
           startedAt: now,
           startedAtTime: Date.now(),
-          origin: event.origin ?? "unknown",
+          origin,
+          reported,
           owner,
           ownerResolutionPending: owner === null && this.#bufferOwnerlessEvents,
           tools: new Map(),
         });
-        this.#track(
-          "system_turn_started",
-          {
-            ...this.#agentProperties(event.agentId),
-            origin: event.origin ?? "unknown",
-          },
-          owner,
-        );
+        if (reported) this.#trackTurnStarted(event.agentId, origin, owner);
         this.#checkInventory();
         this.checkResources();
         return;
@@ -659,8 +709,11 @@ export class HostAnalytics {
       case "turn-completed": {
         const activeTurn = this.#activeTurns.get(event.turnId);
         this.#activeTurns.delete(event.turnId);
+        if (activeTurn?.reported === false) return;
         const origin =
-          event.origin && event.origin !== "unknown" ? event.origin : (activeTurn?.origin ?? event.origin ?? "unknown");
+          event.origin && event.origin !== "unknown"
+            ? this.#turnOrigin(event.turnId, event.origin)
+            : (activeTurn?.origin ?? "unknown");
         const usage = activeTurn && this.#turnUsage(event.agentId, event.turnId, activeTurn.startedAtTime);
         this.#track(
           "system_turn_completed",
@@ -668,6 +721,7 @@ export class HostAnalytics {
             ...this.#agentProperties(event.agentId),
             origin,
             status: normalizedTurnStatus(event.status),
+            ...(event.endReason ? { end_reason: event.endReason } : {}),
             ...(event.status === "failed" && activeTurn?.failure
               ? { failure_code: activeTurn.failure.failureCode, cause_code: activeTurn.failure.causeCode }
               : {}),
@@ -759,6 +813,34 @@ export class HostAnalytics {
     }
   }
 
+  #turnOrigin(turnId: string, origin: TurnEvent["origin"]): (typeof TURN_ORIGINS)[number] {
+    if (origin !== "user") return origin ?? "unknown";
+    return safely(() => this.#isGreetingTurn(turnId)) ? "greeting" : "user";
+  }
+
+  #takeRoutineTurn(now: number): boolean {
+    if (now - this.#routineTurnWindowStart >= ROUTINE_TURN_WINDOW_MS) {
+      this.#routineTurnWindowStart = now;
+      this.#routineTurnWindowCount = 0;
+    }
+    if (this.#routineTurnWindowCount >= MAX_ROUTINE_TURNS_PER_HOUR) {
+      this.#routineTurnsSkipped += 1;
+      return false;
+    }
+    this.#routineTurnWindowCount += 1;
+    return true;
+  }
+
+  #trackTurnStarted(agentId: string, origin: string, owner: AnalyticsSubject | null): void {
+    const skipped = origin === "routine" ? this.#routineTurnsSkipped : 0;
+    if (skipped > 0) this.#routineTurnsSkipped = 0;
+    this.#track(
+      "system_turn_started",
+      { ...this.#agentProperties(agentId), origin, ...(skipped > 0 ? { skipped_count: skipped } : {}) },
+      owner,
+    );
+  }
+
   #configureReports(): void {
     if (!this.#reports) return;
     const subject = this.#trackingEnabled ? normalizeAnalyticsIdentity(this.#resolveOwner()) : this.#install;
@@ -795,6 +877,11 @@ export class HostAnalytics {
     };
     addProfileTop(properties, profile.top);
     this.#track("system_renderer_profile", properties);
+  }
+
+  handleWindowGone({ reason, hostKind }: WindowGone): void {
+    if (this.#closed) return;
+    this.#track("system_window_gone", { reason, host_kind: hostKind });
   }
 
   handleRemoteConnect(summary: RemoteConnectSummary): void {
@@ -868,11 +955,7 @@ export class HostAnalytics {
     const reportKey = `${end.runId}:${end.status}`;
     if (this.#workflowRunReports.has(reportKey)) return;
     this.#workflowRunReports.add(reportKey);
-    while (this.#workflowRunReports.size > MAX_ROUTINE_RUNS) {
-      const oldest = this.#workflowRunReports.values().next();
-      if (oldest.done) break;
-      this.#workflowRunReports.delete(oldest.value);
-    }
+    forgetOldest(this.#workflowRunReports, MAX_ROUTINE_RUNS);
     this.#track("system_workflow_run", {
       status: end.status,
       source: end.source,
@@ -939,6 +1022,52 @@ export class HostAnalytics {
     );
   }
 
+  handleProactivity(activity: ProactivityActivity): void {
+    if (!this.#client) return;
+    this.#track("system_proactivity", {
+      action: activity.action,
+      ...optionalProperty("source", activity.source ?? null),
+      ...optionalProperty("topic", activity.topic ?? null),
+      ...optionalProperty("attention", activity.attention ?? null),
+      ...optionalProperty("item_count", activity.itemCount ?? null),
+    });
+  }
+
+  handleRequestReminder(action: "sent" | "opened", delivery: "computer" | "phone", reminder: RequestReminder): void {
+    const joined = reminder.serverId !== LOCAL_SERVER_ID;
+    if (action === "sent" && !joined) this.#noteReminded(reminder);
+    const [oldest] = reminder.requests;
+    if (!this.#client || !oldest) return;
+    this.#track("system_request_reminder", {
+      action,
+      delivery,
+      kind: reminderKind(oldest.request),
+      step: reminder.step,
+      joined_server: joined,
+      request_count: reminder.requests.length,
+    });
+  }
+
+  handleRequestAnswered(requestId: string | number): void {
+    const reminded = this.#remindedRequests.get(requestId);
+    this.#remindedRequests.delete(requestId);
+    if (!this.#client || !reminded) return;
+    this.#track("system_request_reminder", { action: "answered", joined_server: false, ...reminded });
+  }
+
+  #noteReminded(reminder: RequestReminder): void {
+    for (const { request } of reminder.requests) {
+      const requestId = reminderRequestId(request);
+      if (requestId === null) continue;
+      this.#remindedRequests.delete(requestId);
+      this.#remindedRequests.set(requestId, { kind: reminderKind(request), step: reminder.step });
+    }
+    for (const oldest of this.#remindedRequests.keys()) {
+      if (this.#remindedRequests.size <= MAX_REMINDED_REQUESTS) break;
+      this.#remindedRequests.delete(oldest);
+    }
+  }
+
   handleWebhookDelivery(report: WebhookDeliveryReport): void {
     if (!this.#client) return;
     const now = Date.now();
@@ -973,11 +1102,7 @@ export class HostAnalytics {
     if (!domain || this.#siteDomains.get(visit.tabId) === domain) return;
     this.#siteDomains.delete(visit.tabId);
     this.#siteDomains.set(visit.tabId, domain);
-    while (this.#siteDomains.size > MAX_SITE_TABS) {
-      const oldest = this.#siteDomains.keys().next();
-      if (oldest.done) break;
-      this.#siteDomains.delete(oldest.value);
-    }
+    forgetOldest(this.#siteDomains, MAX_SITE_TABS);
     const agentProperties = visit.actor === "agent" && visit.agentId ? this.#agentProperties(visit.agentId) : {};
     this.#track("system_site_visited", { ...agentProperties, domain, actor: visit.actor });
   }
@@ -1083,16 +1208,8 @@ export class HostAnalytics {
         false,
       );
     }
-    while (this.#hostedSiteOwners.size > MAX_HOSTED_SITE_OPERATIONS) {
-      const oldest = this.#hostedSiteOwners.keys().next();
-      if (oldest.done) break;
-      this.#hostedSiteOwners.delete(oldest.value);
-    }
-    while (this.#hostedSiteTerminalOperations.size > MAX_HOSTED_SITE_OPERATIONS) {
-      const oldest = this.#hostedSiteTerminalOperations.values().next();
-      if (oldest.done) break;
-      this.#hostedSiteTerminalOperations.delete(oldest.value);
-    }
+    forgetOldest(this.#hostedSiteOwners, MAX_HOSTED_SITE_OPERATIONS);
+    forgetOldest(this.#hostedSiteTerminalOperations, MAX_HOSTED_SITE_OPERATIONS);
   }
 
   #handleRoutineRunConversation(agentId: string, messages: readonly ConversationMessage[]): void {
@@ -1127,6 +1244,7 @@ export class HostAnalytics {
                 run_kind: run.runKind,
                 ...(run.runSource ? { run_source: run.runSource } : {}),
                 trigger_type: run.triggerType,
+                ...(run.failure ? { cause_code: run.failure.cause, failure_source: run.failure.source } : {}),
               }
             : {}),
         },
@@ -1134,16 +1252,8 @@ export class HostAnalytics {
         false,
       );
     }
-    while (this.#routineRunOwners.size > MAX_ROUTINE_RUNS) {
-      const oldest = this.#routineRunOwners.keys().next();
-      if (oldest.done) break;
-      this.#routineRunOwners.delete(oldest.value);
-    }
-    while (this.#routineRunReports.size > MAX_ROUTINE_RUNS) {
-      const oldest = this.#routineRunReports.values().next();
-      if (oldest.done) break;
-      this.#routineRunReports.delete(oldest.value);
-    }
+    forgetOldest(this.#routineRunOwners, MAX_ROUTINE_RUNS);
+    forgetOldest(this.#routineRunReports, MAX_ROUTINE_RUNS);
   }
 
   #toolUseRow(usage: ToolUsageSignal): ToolUseRow {
@@ -1445,6 +1555,17 @@ export class HostAnalytics {
   }, Effect.uninterruptible);
 }
 
+function forgetOldest<K>(
+  entries: { readonly size: number; keys(): Iterator<K>; delete(key: K): boolean },
+  limit: number,
+): void {
+  while (entries.size > limit) {
+    const oldest = entries.keys().next();
+    if (oldest.done) break;
+    entries.delete(oldest.value);
+  }
+}
+
 function safely<T>(resolve: () => T | null): T | null {
   try {
     return resolve();
@@ -1532,6 +1653,9 @@ function sanitizeHostProperty(name: HostEventName, key: string, value: unknown):
     if (key.endsWith("_stack")) return isRendererProfileStack(value) ? value : undefined;
     return isNumber(value) && value >= 0 && value <= 100 ? value : undefined;
   }
+  if (name === "system_window_gone") {
+    return isOneOf(key === "reason" ? GONE_REASONS : RESOURCE_ENUMS.host_kind, value) ? value : undefined;
+  }
   if (name === "system_unclean_exit") {
     if (key === "phase" || key === "uptime_class" || key === "host_kind") {
       const allowed: readonly string[] = UNCLEAN_EXIT_ENUMS[key];
@@ -1593,9 +1717,11 @@ function sanitizeHostProperty(name: HostEventName, key: string, value: unknown):
   }
   if (key === "model") return isAgentModel(value) ? reportedModel(value) : undefined;
   if (key === "origin") {
-    return isOneOf(["user", "routine", "agent", "unknown"] as const, value) ? value : undefined;
+    return isOneOf(TURN_ORIGINS, value) ? value : undefined;
   }
+  if (name === "system_turn_started" && key === "skipped_count") return boundedCount(value, 1_000_000);
   if (name === "system_routine_run") {
+    if (key === "failure_source") return isOneOf(ROUTINE_FAILURE_SOURCES, value) ? value : undefined;
     if (key === "status") {
       return isOneOf([...ROUTINE_TERMINAL_STATUSES, "needs-attention"] as const, value) ? value : undefined;
     }
@@ -1615,6 +1741,22 @@ function sanitizeHostProperty(name: HostEventName, key: string, value: unknown):
     if (key === "skipped_count") return boundedCount(value, 1_000_000);
     if (key === "test") return isBoolean(value) ? value : undefined;
     return undefined;
+  }
+  if (name === "system_proactivity") {
+    if (key === "action") return isOneOf(PROACTIVITY_ACTIONS, value) ? value : undefined;
+    if (key === "source") return isOneOf(PROACTIVITY_SOURCES, value) ? value : undefined;
+    if (key === "topic") return isOneOf(FOLLOW_UP_TOPICS, value) ? value : undefined;
+    if (key === "attention") return isOneOf(ATTENTION_LEVELS, value) ? value : undefined;
+    return boundedCount(value, FOLLOW_UP_LIMITS.items);
+  }
+  if (name === "system_request_reminder") {
+    if (key === "action") return isOneOf(["sent", "opened", "answered"] as const, value) ? value : undefined;
+    if (key === "kind")
+      return isOneOf(["prompt", "approval", "browser", "sign_in"] as const, value) ? value : undefined;
+    if (key === "step") return isOneOf(["first", "last"] as const, value) ? value : undefined;
+    if (key === "delivery") return isOneOf(["computer", "phone"] as const, value) ? value : undefined;
+    if (key === "joined_server") return isBoolean(value) ? value : undefined;
+    return boundedCount(value, MAX_REMINDER_REQUESTS);
   }
   if (name === "system_workflow_run") {
     if (key === "status") return isOneOf(["done", "failed", "stopped"] as const, value) ? value : undefined;
@@ -1652,6 +1794,7 @@ function sanitizeHostProperty(name: HostEventName, key: string, value: unknown):
     if (key === "trigger") return isOneOf(COMPACTION_TRIGGERS, value) ? value : undefined;
     if (key === "status") return isOneOf(["completed", "failed"] as const, value) ? value : undefined;
   }
+  if (key === "end_reason") return isOneOf(TURN_END_REASONS, value) ? value : undefined;
   if (key === "provider_auth") return isOneOf(PROVIDER_AUTH_KINDS, value) ? value : undefined;
   if (key === "agent_source") return isOneOf(["curated", "community", "custom"] as const, value) ? value : undefined;
   if (key === "agent_listing") return isString(value) && LISTING_SLUG_PATTERN.test(value) ? value : undefined;
@@ -1758,6 +1901,19 @@ function isRoutineRunFinished(status: RoutineRunConversationEventStatus): boolea
   return isOneOf(ROUTINE_TERMINAL_STATUSES, status);
 }
 
+type ReminderKind = "prompt" | "approval" | "browser" | "sign_in";
+
+function reminderKind(request: ReminderRequest): ReminderKind {
+  if (request.type === "browser-takeover-requested") return "browser";
+  return request.type === "provider-sign-in-wait" ? "sign_in" : request.type;
+}
+
+function reminderRequestId(request: ReminderRequest): string | number | null {
+  if (request.type === "prompt") return request.requestId;
+  if (request.type === "approval") return request.approval.requestId;
+  return request.type === "browser-takeover-requested" ? request.request.requestId : null;
+}
+
 function reportedModel(value: string): string {
   if (value.startsWith("custom:")) return "custom";
   const separator = value.indexOf("/");
@@ -1782,9 +1938,12 @@ function noteTurnFailure(turn: ActiveTurn, failure: FailureSignal): void {
 function systemFailureCode(value: string): string {
   switch (value) {
     case "context_compaction_failed":
+    case "delivery_reconcile_failed":
     case "delivery_start_failed":
     case "delivery_turn_association_failed":
+    case "host_memory_low":
     case "interrupt_failed":
+    case "mcp_server_not_started":
     case "memory_commit_failed":
     case "provider_history_backfill_pending":
     case "provider_metadata_refresh_failed":
@@ -1792,6 +1951,8 @@ function systemFailureCode(value: string): string {
     case "routine_delivery_recovery_failed":
     case "routine_scheduler_failed":
     case "server_request_failed":
+    case "turn_completion_failed":
+    case "usage_collection_failed":
       return value;
     default:
       if (PROVIDER_EVENT_PATTERN.test(value)) return value;

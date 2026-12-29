@@ -1,4 +1,5 @@
 import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import { onServerReconnect } from "../../server-reconnect";
 
 export interface DashboardPort {
   storage: Pick<
@@ -14,6 +15,12 @@ export interface DashboardPort {
   onDashboardPagesChanged: (serverId: string, listener: () => void) => () => void;
   sendMessage: (serverId: string, agentId: string, text: string) => Promise<void>;
   htmlPages?: DashboardHtmlPages | undefined;
+  sharedFiles?: DashboardSharedFiles | undefined;
+}
+
+export interface DashboardSharedFiles {
+  calls: Pick<OpenBotDesktopApi["agent"], "previewSharedFile" | "openSharedFile">;
+  opensFiles: boolean;
 }
 
 export interface DashboardHtmlPages {
@@ -41,12 +48,7 @@ export function dashboardPort(): DashboardPort {
         )
           listener();
       });
-      let online = true;
-      const stopServers = api.servers.onEvent((servers) => {
-        const next = servers.some((server) => server.id === serverId && server.state === "online");
-        if (next && !online) listener();
-        online = next;
-      });
+      const stopServers = onServerReconnect(serverId, listener);
       return () => {
         stop();
         stopServers();
@@ -59,5 +61,6 @@ export function dashboardPort(): DashboardPort {
       add: (html) => api.agent.addPreviewPage(html),
       release: (url) => void api.agent.releaseFilePreview(url).catch(() => undefined),
     },
+    sharedFiles: { calls: api.agent, opensFiles: true },
   };
 }
