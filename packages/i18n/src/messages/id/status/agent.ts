@@ -376,6 +376,7 @@ export const messages = {
   "status.agent.teammateAnswered": "{name} menjawab pertanyaan ini.",
   "status.agent.uiBlockClosedByMessage": "Ditutup oleh pesan baru",
   "status.agent.emailClosedByMessage": "Email tidak dikirim. Ditutup oleh pesan baru.",
+  "status.agent.emailNotSent": "OpenBot tidak mengirim email ini. {reason}",
   "status.agent.vaultAdded": "Disimpan ke Brankas: {name}",
   "status.agent.vaultUpdated": "Diubah di Brankas: {name}",
   "status.agent.vaultDeleted": "Dihapus dari Brankas: {name}",

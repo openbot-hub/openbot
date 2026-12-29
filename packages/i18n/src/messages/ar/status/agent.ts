@@ -272,6 +272,7 @@ export const messages = {
   "status.agent.teammateAnswered": "أجاب {name} عن هذا السؤال.",
   "status.agent.uiBlockClosedByMessage": "أُغلق برسالة جديدة",
   "status.agent.emailClosedByMessage": "لم تُرسل الرسالة الإلكترونية. أُغلق برسالة جديدة.",
+  "status.agent.emailNotSent": "لم يرسل OpenBot هذه الرسالة الإلكترونية. {reason}",
   "status.agent.vaultAdded": "تم الحفظ في الخزنة: {name}",
   "status.agent.vaultUpdated": "تم التغيير في الخزنة: {name}",
   "status.agent.vaultDeleted": "تم الحذف من الخزنة: {name}",

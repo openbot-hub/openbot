@@ -281,6 +281,7 @@ export const messages = {
   "status.agent.teammateAnswered": "{name} heeft deze vraag beantwoord.",
   "status.agent.uiBlockClosedByMessage": "Gesloten door een nieuw bericht",
   "status.agent.emailClosedByMessage": "De e-mail is niet verzonden. Gesloten door een nieuw bericht.",
+  "status.agent.emailNotSent": "OpenBot heeft deze e-mail niet verzonden. {reason}",
   "status.agent.vaultAdded": "Opgeslagen in de Kluis: {name}",
   "status.agent.vaultUpdated": "Gewijzigd in de Kluis: {name}",
   "status.agent.vaultDeleted": "Verwijderd uit de Kluis: {name}",
