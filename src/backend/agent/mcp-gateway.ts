@@ -118,7 +118,7 @@ export interface McpGatewayHooks {
   reloadMcpServers?(): Effect.Effect<void>;
   refreshChatsWithOtherTools?(
     config: McpServerConfig,
-    tested: Pick<McpProbeOutcome, "toolCount" | "tools" | "providerNote">,
+    tested: Pick<McpProbeOutcome, "toolCount" | "tools" | "codexRefusal" | "providerNote">,
   ): Effect.Effect<void, McpGatewayFailed>;
 }
 
@@ -325,7 +325,7 @@ export class McpGateway {
 
   recordFailedStart(config: McpServerConfig, codexKind?: CodexMcpFailureKind): void {
     this.#providerFailedStarts.add(config.id);
-    if (codexKind === "no_tool_list" || codexKind === "refused_answer")
+    if (codexKind === "refused_list" || codexKind === "refused_answer")
       this.#codexRefusals.set(config.id, { config: savedFingerprint(config), kind: codexKind });
   }
 
@@ -333,7 +333,7 @@ export class McpGateway {
     this.#codexRefusals.delete(config.id);
   }
 
-  reportNoToolList(name: string, text: string): void {
+  reportRefusedToolList(name: string, text: string): void {
     const config = this.#servers.listEnabled().find((row) => row.name === name);
     const emit = (alert: string) => this.#hooks.emitError("mcp_server_not_started", this.redact(alert));
     if (!config) {

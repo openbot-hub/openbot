@@ -613,7 +613,7 @@ export class ProviderRuntime implements ProviderPort {
   readonly #reportMcpSignIn: ((provider: AgentProvider, server: string, signInText: string) => void) | null;
   readonly #recordMcpStartFailure: ((config: McpServerConfig, codexKind?: CodexMcpFailureKind) => void) | null;
   readonly #recordCodexMcpStart: ((config: McpServerConfig) => void) | null;
-  readonly #reportNoMcpToolList: ((server: string, text: string) => void) | null;
+  readonly #reportRefusedMcpToolList: ((server: string, text: string) => void) | null;
   readonly #mcpAwaitsSignIn: ((config: McpServerConfig) => boolean) | null;
   readonly #configRevisions = new WeakMap<AgentClient, number>();
   readonly #codexMcpKeys = new WeakMap<AgentClient, Map<string, string>>();
@@ -762,7 +762,7 @@ export class ProviderRuntime implements ProviderPort {
     reportMcpSignIn?: (provider: AgentProvider, server: string, signInText: string) => void;
     recordMcpStartFailure?: (config: McpServerConfig, codexKind?: CodexMcpFailureKind) => void;
     recordCodexMcpStart?: (config: McpServerConfig) => void;
-    reportNoMcpToolList?: (server: string, text: string) => void;
+    reportRefusedMcpToolList?: (server: string, text: string) => void;
     mcpAwaitsSignIn?: (config: McpServerConfig) => boolean;
     accounts?: ProviderAccountStore;
     idleRelease?: ProviderIdleRelease;
@@ -791,7 +791,7 @@ export class ProviderRuntime implements ProviderPort {
     this.#reportMcpSignIn = options.reportMcpSignIn ?? null;
     this.#recordMcpStartFailure = options.recordMcpStartFailure ?? null;
     this.#recordCodexMcpStart = options.recordCodexMcpStart ?? null;
-    this.#reportNoMcpToolList = options.reportNoMcpToolList ?? null;
+    this.#reportRefusedMcpToolList = options.reportRefusedMcpToolList ?? null;
     this.#mcpAwaitsSignIn = options.mcpAwaitsSignIn ?? null;
     this.#codexLogin = new CodexLoginFlow({
       bundledExecutable: () => this.#bundledExecutables.codex,
@@ -7245,7 +7245,7 @@ export class ProviderRuntime implements ProviderPort {
     }
     const text = sourceText(MCP_PROVIDER_FAILURE_TEXT[kind], { provider: agentProviderName(provider), name: server });
     if (kind === "sign_in" && this.#reportMcpSignIn) this.#reportMcpSignIn(provider, server, text);
-    else if (kind === "no_tool_list" && this.#reportNoMcpToolList) this.#reportNoMcpToolList(server, text);
+    else if (kind === "refused_list" && this.#reportRefusedMcpToolList) this.#reportRefusedMcpToolList(server, text);
     else this.#emitError("mcp_server_not_started", text);
   }
 

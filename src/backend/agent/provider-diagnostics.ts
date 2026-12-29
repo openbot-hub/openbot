@@ -44,12 +44,13 @@ export function isMcpSessionClosingDiagnostic(message: string): boolean {
 
 export type McpProviderFailureKind = "sign_in" | "rate_limit" | "timeout" | "unavailable" | "unreachable" | "failed";
 
-export type CodexMcpFailureKind = McpProviderFailureKind | "no_tool_list" | "refused_answer";
+export type CodexMcpFailureKind = McpProviderFailureKind | "no_tool_list" | "refused_list" | "refused_answer";
 
 export function codexMcpFailureKind(message: string): CodexMcpFailureKind {
   const kind = mcpProviderFailureKind(message);
   if (kind !== "failed") return kind;
-  if (isCodexToolListDiagnostic(message)) return "no_tool_list";
+  if (isCodexToolListError(message)) return "no_tool_list";
+  if (isCodexRefusedListDiagnostic(message)) return "refused_list";
   return isCodexRefusedAnswerDiagnostic(message) ? "refused_answer" : kind;
 }
 
@@ -68,12 +69,17 @@ export const MCP_PROVIDER_FAILURE_TEXT = {
   unavailable: "error.backend.mcpServerUnavailableInProvider",
   unreachable: "error.backend.mcpServerUnreachableInProvider",
   no_tool_list: "error.backend.mcpServerNoToolListInProvider",
+  refused_list: "error.backend.mcpServerNoToolListInProvider",
   refused_answer: "error.backend.mcpServerAnswerRefusedByProvider",
   failed: "error.backend.mcpServerFailedInProvider",
 } as const;
 
-function isCodexToolListDiagnostic(message: string): boolean {
-  return /\bMCP startup failed: (?:Unexpected response type\b|invalid tools\/list result\b|tools\/list returned a repeated pagination cursor\b|Mcp error: -?\d+)/i.test(
+function isCodexToolListError(message: string): boolean {
+  return /\bMCP startup failed: Mcp error: -?\d+/i.test(message);
+}
+
+function isCodexRefusedListDiagnostic(message: string): boolean {
+  return /\bMCP startup failed: (?:Unexpected response type\b|invalid tools\/list result\b|tools\/list returned a repeated pagination cursor\b)/i.test(
     message,
   );
 }

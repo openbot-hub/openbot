@@ -152,12 +152,12 @@ async function codexRefusal(opened: McpGateway, sent: { text: string }[]) {
   const waiting = sourceText(MCP_PROVIDER_FAILURE_TEXT.no_tool_list, { provider: "ChatGPT", name: "Design" });
   const alert = async () => {
     sent.length = 0;
-    opened.reportNoToolList("Design", waiting);
+    opened.reportRefusedToolList("Design", waiting);
     while (sent.length === 0) await new Promise((next) => setImmediate(next));
     return sent[0]?.text;
   };
   const beforeAnyStart = await test();
-  opened.recordFailedStart(saved, "no_tool_list");
+  opened.recordFailedStart(saved, "refused_list");
   const refused = { alert: await alert(), test: await test() };
   await writeFile(join(folder, "corrected"), "");
   const correctedList = await test();
@@ -168,7 +168,9 @@ async function codexRefusal(opened: McpGateway, sent: { text: string }[]) {
   const lastStart = await test();
   opened.recordCodexStart(saved);
   const started = await test();
-  return { waiting, beforeAnyStart, refused, correctedList, goodList, goodAlert, lastStart, started };
+  opened.recordFailedStart(saved, "no_tool_list");
+  const temporary = await test();
+  return { waiting, beforeAnyStart, refused, correctedList, goodList, goodAlert, lastStart, started, temporary };
 }
 
 async function testWithoutToolList(opened: McpGateway): Promise<string | null> {
@@ -349,14 +351,14 @@ try {
     }
   }
 
-  for (const cause of [
-    "Unexpected response type",
-    "invalid tools/list result: missing field `tools`",
-    "Mcp error: -32603: No window open",
-    "tools/list returned a repeated pagination cursor",
+  for (const [cause, expected] of [
+    ["Unexpected response type", "refused_list"],
+    ["invalid tools/list result: missing field `tools`", "refused_list"],
+    ["tools/list returned a repeated pagination cursor", "refused_list"],
+    ["Mcp error: -32603: No window open", "no_tool_list"],
   ]) {
     const kind = codexMcpFailureKind(`MCP client for \`openbot_Design\` failed to start: MCP startup failed: ${cause}`);
-    assert.equal(kind, "no_tool_list", `Codex says "${cause}" when it gets no tool list.`);
+    assert.equal(kind, expected, `Codex says "${cause}" when it gets no tool list.`);
   }
   const handshake = "MCP startup failed: handshaking with MCP server failed: ";
   const bothFailed = "discover and legacy initialize both failed";
@@ -412,6 +414,7 @@ try {
     sourceText("error.backend.mcpServerToolRefusedByProvider", { ...names, tool: "check" }),
     "An outputSchema gets the blame only when no other part of a tool is refused.",
   );
+  assert.deepEqual(refusal.temporary, { toolCount: 2, error: null }, "A temporary error of the server is no refusal.");
   assert.deepEqual(refusal.started, { toolCount: 2, error: null }, "A start of Codex ends the note.");
 
   const leftOut = Array.from({ length: 12 }, (_, index) => `UpdateIssueTemplate${index}`);

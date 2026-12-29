@@ -9,7 +9,7 @@ export interface MissingChatTools {
   state: "next_message" | "starting" | "missing";
   tools: readonly string[];
   allTools: boolean;
-  refusal?: string;
+  refusal?: { readonly reason: string; readonly proven: boolean };
 }
 
 export interface MissingChatToolsReader {
@@ -67,9 +67,15 @@ export function leftOutToolsNote(
   return texts.length === 0 ? null : { server: name, tools: [...refused, ...appOnly], text: texts.join(" ") };
 }
 
-function refused(refusal: string): [string, string, string] {
+function refused({ reason, proven }: NonNullable<MissingChatTools["refusal"]>): [string, string, string] {
+  if (!proven)
+    return [
+      `${reason} ChatGPT tries the server again with the next message. That brings the tools only when the server changed since then.`,
+      "works in the test, but ChatGPT did not accept it at its last start",
+      "ask them to send the request again if they changed the server, say that an agent with another provider can possibly use it",
+    ];
   return [
-    `${refusal} While the server stays the same, a new message or another test will not bring them.`,
+    `${reason} While the server stays the same, a new message or another test will not bring them.`,
     "works in the test but does not work with ChatGPT",
     "that an agent with another provider can possibly use it, and what you can do without it",
   ];
