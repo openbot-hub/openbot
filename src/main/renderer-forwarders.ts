@@ -72,6 +72,7 @@ import {
 import { decodeChannelThreadPage, readChannelThreadPages } from "@openbot/team-client/channel-thread-pages";
 import { notificationRulesAllow, notificationTargetMuted } from "@openbot/team-client/notification-rules";
 import type { RequestReminder } from "@openbot/team-client/request-reminders";
+import { TeammateQuestionHold } from "@openbot/team-client/teammate-question-hold";
 import { BrowserWindow, type NativeImage, Notification } from "electron";
 import { isNoUpdateAnswer } from "../backend/agent/routine-quiet-runs";
 import type { AgentService } from "../backend/agent-service";
@@ -540,6 +541,8 @@ export function createRendererForwarders({
 
   const requestNotifications = new Map<string, Notification | null>();
 
+  const teammateQuestions = new TeammateQuestionHold();
+
   const shownReminders = new Set<ShownReminder>();
 
   function withdrawReminder(key: string, current: ShownReminder | null = null): void {
@@ -565,6 +568,7 @@ export function createRendererForwarders({
   }
 
   function withdrawSettledNotifications(serverId: string, snapshot: AgentRuntimeSnapshot): void {
+    teammateQuestions.synced(serverId, snapshot);
     const reminded = [...shownReminders].flatMap((reminder) => [...reminder.keys]);
     for (const key of settledRequestKeys(serverId, snapshot, new Set([...requestNotifications.keys(), ...reminded])))
       withdrawRequestNotification(key);
@@ -603,6 +607,16 @@ export function createRendererForwarders({
       return;
     }
     withdrawResolvedNotification(serverId, received);
+    if (received.type === "runtime-snapshot" && serverId === LOCAL_SERVER_ID)
+      teammateQuestions.synced(serverId, received.snapshot);
+    if (
+      teammateQuestions.holds(
+        serverId,
+        received,
+        (question) => void notifyAgentEvent(serverId, question).catch(() => undefined),
+      )
+    )
+      return;
     if (teammateTurnCompleted(received)) return;
     const sideThread = received.type === "thread-turn-completed" && !received.routine;
     const taskId = received.type === "thread-turn-completed" ? received.taskId : null;

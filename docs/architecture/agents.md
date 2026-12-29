@@ -279,7 +279,11 @@ the person had an earlier unread message, when a message that waits has an earli
 turn. Side threads keep their own marks. The rule is on the host, so older clients also get it. The
 desktop, the web client and the phone show no notification for it and play no completion sound
 (`teammateTurnCompleted` in `packages/team-client/src/agent-notifications.ts`). A prompt, an
-approval, a browser step and a failed turn still notify. If the model reaches capacity, or its
+approval, a browser step and a failed turn still notify. A question that the agent that gave the work can
+answer (`teammateAsked`) shows its card at once, but its notification, phone push and sound wait 30 seconds
+(`TeammateQuestionHold` in `packages/team-client/src/teammate-question-hold.ts`). An answer in that time
+cancels them. When the question leaves its turn or does not reach the other agent, the host removes the mark
+in the next runtime snapshot, and the clients notify at once (#44269). If the model reaches capacity, or its
 provider retries at a rate limit, after it has sent the final result of every teammate request in a
 main chat, the switch to a backup model sets `quiet` on the completion event. The chat keeps the
 error. The backup handles the next request. A final result starts with `Status: done` or
@@ -367,7 +371,7 @@ a new count. The last run event holds `providerFailures` so a restart keeps the 
 without this field count as zero. The third failure adds one `turn-failure-notice` to the chat with
 the routine card in the same database transaction. A routine that runs in the main chat gets the
 same notice there. A retry of the same turn does not add another warning. If the user deleted
-the source thread, OpenBot keeps the warning in the existing routine thread without a new card.
+the source thread, the card and the warning go to the main chat.
 The notice includes the routine name after redaction. It does not go to the result destination.
 The trigger, next run time and active state stay the same.
 
@@ -399,8 +403,17 @@ provider (`confineSpawnTarget`), so the script has the agent's access, not the h
 non-empty output line is the JSON object `{"wakeAgent": false}`, `RoutineScheduler` marks the run
 `succeeded` with no delivery, no model turn and no chat message. Any other output, an exit code other
 than 0, a time-out, a missing file, or an agent that cannot be confined wakes the agent as before.
-Manual, Test, script and webhook runs never run the check script. OpenBot does not put the script output
-in the prompt. The due pass does not wait for a script: `RoutineScheduler` gives the run to the
+Manual, Test, script and webhook runs never run the check script. When the script wakes the agent with
+non-empty output, OpenBot redacts secrets (`redactForAgent` / `redactSecrets`, keeping emails and large
+JSON intact), caps the text to 8,000 characters (keeping both the head and tail when truncated), persists
+it atomically with delivery attachment in `AgentRoutineStore` (`routine:check-script-result:<runId>`),
+passes it to the model as untrusted data after `--- end of routine task ---` in `deliveryPromptInput` so
+the agent does not repeat checks the script already completed, and deletes the stored receipt once the
+run succeeds or is cancelled, or when the routine is deleted (failed or interrupted runs keep the result
+so a retried turn still receives it). A bare `{"wakeAgent": true}` marker on the last line is stripped. When the
+script is missing, cannot be confined, times out, hits the 64 KB output limit, or exits non-zero,
+OpenBot still wakes the agent and includes a short redacted failure reason and up to 2,000 characters of
+stderr/stdout so the agent can complete the task or fix the script. The due pass does not wait for a script: `RoutineScheduler` gives the run to the
 `forkRun` hook, which `AgentService` forks into its scope, so a slow script does not delay other
 routines, and stop interrupts the script. While the script runs, the routine counts as live, so the next
 occurrence does not overlap it. A run that stop interrupts stays queued and runs again at the next start. When the script ends, a run that a person stopped stays cancelled, and a run whose agent is gone or is being deleted ends as cancelled with no delivery.
@@ -1084,6 +1097,11 @@ follows the report setting of that run (#43179). Only the report uses this link:
 does not get the task of the routine again, and cannot end quietly as part of the run. The card holds the automatic continuation of its own thread, not of the other
 chats of the agent. A provider that can wait keeps the question in its call, so the run waits for the answer. Secret
 questions, app forms, and location, health, API key and Vault cards still close when the provider stops the call.
+The browser card of a routine run also waits for the next run (#38385). It ends its call after 10 minutes, as in
+the main chat, but has no one-hour limit: a nightly run can ask while the user sleeps. The rules above apply to it,
+with these differences: every provider ends the call, it does not hold an automatic update restart, and it closes with
+its browser tab. When a different chat of the agent calls `request_takeover` on the same tab, the card of that chat
+replaces it. The browser card of a workflow step or of a channel routine still expires after 10 minutes.
 A delayed answer follows the report setting and destination of its original run. This also applies
 when the agent makes a second request after it receives a reply.
 On restart, the host checks for unfinished work before it archives an unopened thread. If the
@@ -1215,8 +1233,17 @@ a later turn of the same run can then write a real report. The host puts the car
 message ID and the start time of the run (`RoutineCards.restoreCard`, #37444). With `runIn: "chat"`, the
 card and the report are one database write. With `thread`, the card is the only entry to the hidden
 thread, so the host also records it as due and tries again when the database is busy, as it does for a
-report. A card that the user deleted does not come back. When a user deletes a source thread,
-the host keeps the result in the routine thread. It does not send the result to the main chat.
+report. A card that the user deleted does not come back in that conversation.
+
+The host selects the destination when it posts a report or a failed run (`RoutineCards.openRoute`, #44220). When the
+source thread is archived, the host opens it again, so the user sees the report in that thread. When the user deleted the
+source thread, or the agent has no free thread place, the card and the report of that run go to the main chat. The host
+does not archive another thread to make room. The receipt `routine.card-moved` records the move, so later replies of the
+same run also go to the main chat. The next run tries the source thread again. A card of a finished run stays in the source thread when only a later reply moves. Pages and
+files of a thread that a run started also open the source thread. A report in a source thread counts as
+activity of that thread, so the automatic archive of idle threads does not hide a thread that still gets reports. A quiet
+run, a stopped run and a run that waits for the user do not open an archived source thread. The context of a run always
+comes from its source thread.
 
 A run that names a wait of a side thread (`waitId`) works in that thread and has no routine thread, so it gets no
 card receipt. `RoutineCards.rememberWaitThread` saves the thread in the receipt for `routine.wait-thread`, and each
@@ -1364,6 +1391,9 @@ names the agent whose flows changed.
   these turns, for one hour at most (`AgentService.routineLaterTurns`), and hands on the answers of all
   its turns, oldest first. The wait stays in memory: after a restart, Claude background work has ended,
   so the flow hands on the answers that it has. A run with no next agent does not wait.
+  `get_routine_result` of the OpenBot MCP server, which a linked server uses, also gives the answers of all
+  turns, oldest first (`allRunAnswers`). It does not wait: a call before the later turn ends gives the answers
+  so far, or `null`. It leaves out quiet turns and never gives a `forNextAgent` text.
 - In a quiet run, a step can have a result for the next agent and nothing for the user. The prompt of a
   step with a next agent says so, and the agent gives that result to `routine_no_update` in
   `forNextAgent`. The chat stays quiet, and the flow hands the text on
@@ -1411,6 +1441,11 @@ models, conditions, approvals and outputs. The host keeps the workflows. A joine
 web client use them through the optional `workflows-v1` capability (see
 [Workflows](servers.md#workflows)). The agent event `workflows-changed` names the workflow that
 changed, on this computer and on a joined host.
+
+With no workflows, the page shows the templates and a blank canvas (`WorkflowFirstScreen.tsx`). It
+makes the workflow only when the user picks one, so a look at the page leaves no empty workflow. The
+new workflow already has the steps and the name of the template. A template that starts by itself makes
+a paused workflow.
 
 - `packages/ui/src/features/workflows/` is the canvas. It reads no application context: it takes
   the document, catalogs, run state and callbacks as props. Edits stay local for fast drags and
@@ -1683,13 +1718,21 @@ does not move the switch.
   turn in an external chat (Slack, Telegram, Discord) or a channel thread, whose readers can be people
   who are not owners or admins. An agent that an active member (not an owner or admin) can see is
   refused too (`HostService.agentVisibleToMembers`): the member reads the agent's chat and can add a
-  routine to it. A routine run of an agent that no member can see can read the CRM. An agent
-  never writes: `crm_propose` stores a pending proposal, and an owner or admin approves or rejects it
-  on the page. An approved proposal applies as the person who approved it, and its activity names
+  routine to it. A routine run of an agent that no member can see can read the CRM. For an
+  agent that is not trusted, `crm_propose` stores a pending proposal, and an owner or admin approves
+  or rejects it on the page. An approved proposal applies as the person who approved it, and its activity names
   the agent. Amounts in tool input are decimal text in the customer's currency.
 - `crm-agent-view.ts` hides the private fields: a private name reads as `Customer <number>` and other
   private values as `hidden`. A search does not match a private value, so an agent cannot test a
   guess. CRM data does not go to the shared agent data tables.
+- An owner or admin can also trust an agent that has access (`crm_agent_access.trusted_at`, migration
+  93). For a trusted agent, `crm_propose` applies a new customer, a customer update and a tag change at
+  once, as that agent in the activity. Plans, payments and a change to a hidden field always wait for a
+  person. `createMissingLabels` adds a missing status or tag, only for a change that applies at once.
+  When the agent loses access, it also loses the trust.
+- One `crm_propose` call takes 1 to 50 changes in one transaction: all of them are saved or none. An
+  agent can have 250 pending proposals. `crm_find` with no filter also lists the statuses and tags, and
+  an unknown status or tag gets an error that lists the correct ones.
 - A payment source fills the CRM with no agent and no approval. `crm-source.ts` owns the sync and the
   matching; `crm-stripe.ts` is the only adapter. The Connectors button on the CRM page opens the
   dialog. The right-click menu of a pinned CRM rail button also has Connectors (`onCrmConnectors` in
@@ -2157,7 +2200,13 @@ list can leave out an archived source, so the divider takes its title from the l
 the web read `branches` after the task list and add the links, and read the list again when an event names a task
 that they do not know. A server without the capability does not show "Branch from here", and a joined desktop
 refuses a branch with `error.backend.branchRemoteUnsupported`. The phone does not branch. A thread read has the
-newest 100 messages of the thread. The optional `agent-thread-pages-v1` capability
+newest 100 messages of the thread. When they do not fit in `WEBRTC_FRAME_BODY_BUDGET`, the host leaves out the
+oldest ones, and cuts the text of the newest message when that message alone does not fit, as the main chat does
+(`threadSnapshotWithin` in `src/main/team-api/request-helpers.ts`). A live `agent-task-conversation` event larger
+than `JSON_LIMIT` gets the same fit with `THREAD_EVENT_BODY_BUDGET`; a smaller event does not change. With
+`agent-task-conversation-changes-v1`, the next change starts from the shorter thread, so it stays small, and it
+brings the older messages back when they fit in one event. The optional
+`agent-thread-pages-v1` capability
 (`packages/contracts/src/team-protocol/agent-thread-pages-v1.ts`, host route `routeAgentThreadPages` in
 `src/main/team-api/route-agent-threads.ts`) adds `POST /v1/agent-threads/read-older` with
 `{agentId, taskId, beforeMessageId, limit}`. It answers `{conversation, hasOlder}`: the messages from before that message, oldest first, in the
@@ -3613,6 +3662,12 @@ thread is archived, unless another Codex app continued it. The delete also clear
 `provider_history_staging` rows of these sessions and marks their imports complete, so that the next start
 does not read the deleted chat again. The host keeps the provider history when a client does not send
 `deleteProviderHistory` ([servers.md](servers.md#delete-history-and-channel-context)).
+OpenCode keeps the output of each command in `shell/<project ID>` of its data folder, and other cut tool
+output in `tool-output`, also after it deletes the session. So after the delete of an OpenCode session, the
+host deletes these files too (`src/backend/agent/opencode-output-files.ts`, #29488). When the project has no
+session left, it deletes all output files of the project. Otherwise it deletes only the files that the rows
+of the deleted session name: cut output, background commands and some failed ones. No row names a short
+output, so that file stays for the chats that share the project, and OpenCode deletes it after 7 days.
 
 `openbot.set_commit_co_author` turns off, or on again, the `commitCoAuthor` agent default: the
 OpenBot co-author trailer that the developer instructions tell each agent to add to its git commits.
@@ -3700,7 +3755,10 @@ page, and the chat or the panel shows the Quote action of a chat selection over 
 quote shortcut in the page, adds the text as a quote of the page file, so the chip opens the page in
 the side panel. In the chat, full screen puts the frame's
 box in the top layer with the Popover API, so the frame does not load again; it exits before the app
-opens a dialog for the page. Only the renderer's allowlist of shortcuts (`chat-visual-shortcuts.ts`)
+opens a dialog for the page. The height that the page reports is the height of its root element. A
+popover or dialog that the user opens in the page is in the top layer, outside the root element, so
+the frame script measures it one time when it opens, and the frame is that high until it closes. It
+does not measure a box that opens with no click or key, such as a tooltip. Only the renderer's allowlist of shortcuts (`chat-visual-shortcuts.ts`)
 leaves the page, as a key event on the frame element. Mobile runs the
 page in its own react-native-webview `WebView` (`html-page-view.native.tsx`), in the chat at the agent's
 height with no touches, and on the preview screen. It gets the base styles and the app theme from
@@ -3733,6 +3791,12 @@ joined server has no such files.
 If the registry is full or the HTML exceeds 8 MiB, the client can show the source. Preview handling
 does not change the MIME type of an imported attachment.
 
+The desktop app shows a PDF in Chromium's own viewer. The password dialog of that viewer is 512 px
+wide, but the side panel can be 360 px wide. `fitPdfPasswordPrompt` limits the dialog to the width of
+the viewer with the Chromium CSS variable `--cr-dialog-width`. After an Electron update, open a
+locked PDF in a 360 px panel and check that Submit shows. The web client uses the viewer of the
+browser, which OpenBot cannot change.
+
 The preview state for the server releases the page when the preview closes, changes or is
 disposed of. It also releases pages from obsolete responses. Switching between source and
 preview keeps the URL valid. The main process clears the registry before an app-controlled
@@ -3762,8 +3826,10 @@ Only after the switch is stored, `saveWorkSteps` writes the rendered steps of th
 are retired before the write, so a turn that starts during it keeps its new session and reads the
 provider instead. The file is
 deleted and reconciled with the other session files, and a file that does not parse counts as no
-capture. The handoff does not read a provider. A session without a capture, such as one that no
-client held, gives no steps. `readCapturedSteps` (`src/backend/agent/handoff-tool-steps.ts`) renders
+capture. "Delete history" of an agent chat or a channel deletes the handoff and work-step files
+of each session of that thread after the sessions are released; the session rows stay inactive.
+The handoff does not read a provider. A session without a capture, such as one that no client
+held, gives no steps. `readCapturedSteps` (`src/backend/agent/handoff-tool-steps.ts`) renders
 the work log: commands with exit code and output tail, changed file paths, tool
 calls, searches and progress notes. The handoff adds the steps of each turn that matches a
 transcript message. Each field is redacted before it is cut, and each turn has a

@@ -93,8 +93,10 @@ const SIDE_THREAD_ROWS_SQL = `${CHANNEL_SUMMARY_SELECT} WHERE NOT ${LISTED_CHANN
 const CHANNEL_SUMMARY_ROWS_BY_ID_SQL = `${CHANNEL_SUMMARY_SELECT}
   WHERE c.channel_id IN (SELECT value FROM json_each(?)) AND ${LISTED_CHANNEL_SQL} ORDER BY c.rowid`;
 
-const TASK_COUNTS_SQL = `SELECT
-    COALESCE(SUM(json_extract(task_json, '$.state') = 'running'), 0) AS running,
+const ACTIVE_TASK_STATES_SQL =
+  "json_extract(task_json, '$.state') IN ('queued', 'waiting', 'running', 'paused', 'failed')";
+
+const TASK_COUNTS_COLUMNS_SQL = `COALESCE(SUM(json_extract(task_json, '$.state') = 'running'), 0) AS running,
     COALESCE(SUM(json_extract(task_json, '$.state') IN ('queued', 'waiting', 'running')), 0) AS open,
     json_group_array(json_object(
       'agentId', json_extract(task_json, '$.ownerAgentId'), 'at', json_extract(task_json, '$.unexpectedStop.at')
@@ -103,17 +105,76 @@ const TASK_COUNTS_SQL = `SELECT
     json_group_array(json_object(
       'agentId', json_extract(task_json, '$.ownerAgentId'), 'at', json_extract(task_json, '$.failure.at')
     )) FILTER (WHERE json_extract(task_json, '$.state') = 'failed'
-      AND json_extract(task_json, '$.failure.revision') = json_extract(task_json, '$.revision')) AS failed
-  FROM projection_channel_tasks WHERE channel_id = ?`;
+      AND json_extract(task_json, '$.failure.revision') = json_extract(task_json, '$.revision')) AS failed`;
+
+const TASK_COUNTS_SQL = `SELECT ${TASK_COUNTS_COLUMNS_SQL}
+  FROM projection_channel_tasks INDEXED BY channel_tasks_state
+  WHERE ${ACTIVE_TASK_STATES_SQL} AND channel_id = ?`;
 
 const TASK_COUNTS_WITHOUT_AGENTS_SQL = `${TASK_COUNTS_SQL}
     AND COALESCE(json_extract(task_json, '$.ownerAgentId'), '') NOT IN (SELECT value FROM json_each(?))`;
+
+const TASK_COUNTS_ALL_SQL = `SELECT channel_id, ${TASK_COUNTS_COLUMNS_SQL}
+  FROM projection_channel_tasks INDEXED BY channel_tasks_state
+  WHERE ${ACTIVE_TASK_STATES_SQL}
+  GROUP BY channel_id`;
+
+const CHANNEL_VERSIONS_SQL = `SELECT c.channel_id,
+    COALESCE((SELECT MAX(s.sequence) FROM sync_message_changes AS s
+      WHERE s.scope = 'channel' AND s.owner_id = c.channel_id), 0) AS msg_seq,
+    COALESCE((SELECT MAX(e.sequence) FROM orchestration_events AS e
+      WHERE e.aggregate_type = 'channel' AND e.aggregate_id = c.channel_id), 0) AS evt_seq,
+    COALESCE((SELECT json_group_array(json_array(r.member_id, r.through_sequence) ORDER BY r.member_id)
+      FROM projection_channel_reads AS r
+      WHERE r.channel_id = c.channel_id), '[]') AS read_sig
+  FROM projection_channels AS c`;
+
+const ACTIVE_TASK_SIGNATURES_SQL = `SELECT channel_id,
+    json_group_array(
+      json_array(
+        task_id,
+        json_extract(task_json, '$.state'),
+        json_extract(task_json, '$.revision'),
+        json_extract(task_json, '$.ownerAgentId'),
+        json_extract(task_json, '$.unexpectedStop.at'),
+        json_extract(task_json, '$.unexpectedStop.revision'),
+        json_extract(task_json, '$.failure.at'),
+        json_extract(task_json, '$.failure.revision')
+      )
+      ORDER BY task_id
+    ) AS task_sig
+  FROM projection_channel_tasks INDEXED BY channel_tasks_state
+  WHERE ${ACTIVE_TASK_STATES_SQL}
+  GROUP BY channel_id`;
+
+const TASK_COUNTS_ALL_WITHOUT_AGENTS_SQL = `SELECT channel_id, ${TASK_COUNTS_COLUMNS_SQL}
+  FROM projection_channel_tasks INDEXED BY channel_tasks_state
+  WHERE ${ACTIVE_TASK_STATES_SQL}
+    AND COALESCE(json_extract(task_json, '$.ownerAgentId'), '') NOT IN (SELECT value FROM json_each(?))
+  GROUP BY channel_id`;
 
 interface TaskCounts {
   running: number;
   open: number;
   stoppedWork: ChannelStoppedWork[];
   failedWork: ChannelStoppedWork[];
+}
+
+const EMPTY_TASK_COUNTS: TaskCounts = {
+  running: 0,
+  open: 0,
+  stoppedWork: [],
+  failedWork: [],
+};
+
+function taskCountsFromRow(row: DynamicRecord | null | undefined): TaskCounts {
+  if (!row) return EMPTY_TASK_COUNTS;
+  const running = Number(row.running ?? 0);
+  const open = Number(row.open ?? 0);
+  const stoppedWork = stoppedWorkOf(row.stopped);
+  const failedWork = stoppedWorkOf(row.failed);
+  if (running === 0 && open === 0 && stoppedWork.length === 0 && failedWork.length === 0) return EMPTY_TASK_COUNTS;
+  return { running, open, stoppedWork, failedWork };
 }
 
 function stoppedWorkOf(stopped: unknown): ChannelStoppedWork[] {
@@ -136,12 +197,7 @@ const CHANNEL_THREADS_SQL =
 const CHANNEL_THREADS_BY_ID_SQL = `SELECT channel_id, agent_id, thread_id FROM projection_channel_contexts
   WHERE channel_id IN (SELECT value FROM json_each(?)) ORDER BY channel_id, agent_id`;
 
-const UNREAD_COUNT_SQL = `SELECT COUNT(*) AS unread FROM projection_channel_messages AS m
-  WHERE m.channel_id = ?
-    AND m.sequence > COALESCE(
-      (SELECT r.through_sequence FROM projection_channel_reads AS r
-        WHERE r.channel_id = ? AND r.member_id = ?), 0)
-    AND ${SHOWN_MESSAGE_SQL.replaceAll("message_json", "m.message_json")}
+const UNREAD_MESSAGE_FILTERS_SQL = `${SHOWN_MESSAGE_SQL.replaceAll("message_json", "m.message_json")}
     AND json_extract(m.message_json, '$.author.id') IS NOT ?
     AND json_extract(m.message_json, '$.author.id') IS NOT ?
     AND COALESCE(json_extract(m.message_json, '$.message.itemType'), '') != 'plan'
@@ -154,9 +210,37 @@ const UNREAD_COUNT_SQL = `SELECT COUNT(*) AS unread FROM projection_channel_mess
     AND COALESCE(json_extract(m.message_json, '$.message.itemType'), '') NOT LIKE ?
     AND COALESCE(json_extract(m.message_json, '$.message.itemType'), '') NOT LIKE ?`;
 
-const UNREAD_COUNT_WITHOUT_AGENTS_SQL = `${UNREAD_COUNT_SQL}
-    AND NOT (json_extract(m.message_json, '$.author.kind') = 'agent'
+const UNREAD_HIDDEN_AGENTS_SQL = `AND NOT (json_extract(m.message_json, '$.author.kind') = 'agent'
       AND json_extract(m.message_json, '$.author.id') IN (SELECT value FROM json_each(?)))`;
+
+const UNREAD_COUNT_SQL = `SELECT COUNT(*) AS unread FROM projection_channel_messages AS m
+  WHERE m.channel_id = ?
+    AND m.sequence > COALESCE(
+      (SELECT r.through_sequence FROM projection_channel_reads AS r
+        WHERE r.channel_id = ? AND r.member_id = ?), 0)
+    AND ${UNREAD_MESSAGE_FILTERS_SQL}`;
+
+const UNREAD_COUNT_WITHOUT_AGENTS_SQL = `${UNREAD_COUNT_SQL}
+    ${UNREAD_HIDDEN_AGENTS_SQL}`;
+
+const UNREAD_COUNTS_BATCH_SQL = `SELECT ch.value AS channel_id,
+  (SELECT COUNT(*) FROM projection_channel_messages AS m
+    WHERE m.channel_id = ch.value
+      AND m.sequence > COALESCE(r.through_sequence, 0)
+      AND ${UNREAD_MESSAGE_FILTERS_SQL}) AS unread
+  FROM json_each(?) AS ch
+  LEFT JOIN projection_channel_reads AS r
+    ON r.channel_id = ch.value AND r.member_id = ?`;
+
+const UNREAD_COUNTS_BATCH_WITHOUT_AGENTS_SQL = `SELECT ch.value AS channel_id,
+  (SELECT COUNT(*) FROM projection_channel_messages AS m
+    WHERE m.channel_id = ch.value
+      AND m.sequence > COALESCE(r.through_sequence, 0)
+      AND ${UNREAD_MESSAGE_FILTERS_SQL}
+      ${UNREAD_HIDDEN_AGENTS_SQL}) AS unread
+  FROM json_each(?) AS ch
+  LEFT JOIN projection_channel_reads AS r
+    ON r.channel_id = ch.value AND r.member_id = ?`;
 
 const MESSAGES_AFTER_READ_SQL = `SELECT COUNT(*) AS messages FROM (
   SELECT 1 FROM projection_channel_messages
@@ -390,6 +474,7 @@ export class ChannelStore {
   readonly #reportedUnreadable = new Set<string>();
   readonly #unreadableChannels = new Set<string>();
   readonly #validatedMessages = new Map<string, Map<string, number>>();
+  #channelVersions = new Map<string, string>();
   #countsConnection: DatabaseSync | null = null;
   #countsDataVersion: unknown = null;
   #workEpoch = 0;
@@ -456,11 +541,47 @@ export class ChannelStore {
     this.#newestTasks.delete(channelId);
   }
 
+  #invalidateChannelCaches(channelId: string): void {
+    this.#forgetCounts(channelId);
+    this.#forgetWork(channelId);
+    this.#unreadableChannels.delete(channelId);
+    this.#validatedMessages.delete(channelId);
+  }
+
+  #cachedChannelIds(): Set<string> {
+    const ids = new Set<string>();
+    for (const id of this.#unreadCounts.keys()) ids.add(id);
+    for (const id of this.#taskCounts.keys()) ids.add(id);
+    for (const id of this.#turnAssignments.keys()) ids.add(id);
+    for (const id of this.#newestTasks.keys()) ids.add(id);
+    for (const id of this.#validatedMessages.keys()) ids.add(id);
+    for (const id of this.#unreadableChannels) ids.add(id);
+    for (const id of this.#workRevisions.keys()) ids.add(id);
+    return ids;
+  }
+
+  #readChannelVersions(db: DatabaseSync): Map<string, string> {
+    const taskSigs = new Map<string, string>();
+    for (const row of databaseRows(cachedStatement(db, ACTIVE_TASK_SIGNATURES_SQL).all())) {
+      taskSigs.set(requiredStringColumn(row, "channel_id"), requiredStringColumn(row, "task_sig"));
+    }
+    const versions = new Map<string, string>();
+    for (const row of databaseRows(cachedStatement(db, CHANNEL_VERSIONS_SQL).all())) {
+      const channelId = requiredStringColumn(row, "channel_id");
+      const msgSeq = requiredNumberColumn(row, "msg_seq");
+      const evtSeq = requiredNumberColumn(row, "evt_seq");
+      const readSig = requiredStringColumn(row, "read_sig");
+      const taskSig = taskSigs.get(channelId) ?? "[]";
+      versions.set(channelId, JSON.stringify([msgSeq, evtSeq, readSig, taskSig]));
+    }
+    return versions;
+  }
+
   #keepsCounts(): boolean {
     const db = this.database.connection;
     if (db.isTransaction) return false;
     const dataVersion = databaseRow(cachedStatement(db, "PRAGMA data_version").get())?.data_version;
-    if (db !== this.#countsConnection || dataVersion !== this.#countsDataVersion) {
+    if (db !== this.#countsConnection) {
       this.#unreadCounts.clear();
       this.#taskCounts.clear();
       this.#workRevisions.clear();
@@ -469,7 +590,25 @@ export class ChannelStore {
       this.#unreadableChannels.clear();
       this.#validatedMessages.clear();
       this.#workEpoch = nextWorkRevision();
+      this.#channelVersions = this.#readChannelVersions(db);
       this.#countsConnection = db;
+      this.#countsDataVersion = dataVersion;
+    } else if (dataVersion !== this.#countsDataVersion) {
+      const nextVersions = this.#readChannelVersions(db);
+      for (const [channelId, previous] of this.#channelVersions) {
+        if (nextVersions.get(channelId) !== previous) this.#invalidateChannelCaches(channelId);
+      }
+      for (const channelId of nextVersions.keys()) {
+        if (!this.#channelVersions.has(channelId)) this.#invalidateChannelCaches(channelId);
+      }
+      for (const channelId of this.#cachedChannelIds()) {
+        if (!nextVersions.has(channelId)) this.#invalidateChannelCaches(channelId);
+      }
+      this.#workRevisions.clear();
+      this.#turnAssignments.clear();
+      this.#newestTasks.clear();
+      this.#workEpoch = nextWorkRevision();
+      this.#channelVersions = nextVersions;
       this.#countsDataVersion = dataVersion;
     }
     return true;
@@ -484,6 +623,61 @@ export class ChannelStore {
       cachedStatement(this.database.connection, MESSAGES_AFTER_READ_SQL).get(channelId, channelId, memberId, limit),
     );
     return Number(row?.messages ?? 0);
+  }
+
+  #unreadCountsForChannels(
+    channelIds: readonly string[],
+    memberId: string,
+    excludedId: string,
+    hiddenAgentIdsJson: string | null,
+    keep: boolean,
+  ): ReadonlyMap<string, number> {
+    const key =
+      hiddenAgentIdsJson === null ? `${memberId}\n${excludedId}` : `${memberId}\n${excludedId}\n${hiddenAgentIdsJson}`;
+    const results = new Map<string, number>();
+    const missing: string[] = [];
+    for (const channelId of channelIds) {
+      const kept = keep ? this.#unreadCounts.get(channelId)?.get(key) : undefined;
+      if (kept !== undefined) results.set(channelId, kept);
+      else missing.push(channelId);
+    }
+    if (missing.length === 0) return results;
+    if (missing.length === 1 && missing[0] !== undefined) {
+      const channelId = missing[0];
+      results.set(channelId, this.#unreadCount(channelId, memberId, excludedId, hiddenAgentIdsJson, keep));
+      return results;
+    }
+    const filterParameters = [
+      memberId,
+      excludedId,
+      `${CHANNEL_ROUTING_EVENT_ITEM_TYPE_PREFIX}%`,
+      `${MCP_SIGN_IN_ITEM_TYPE_PREFIX}%`,
+      `${SETTING_LINK_ITEM_TYPE_PREFIX}%`,
+      `${MARKETPLACE_SUGGESTION_ITEM_TYPE_PREFIX}%`,
+    ];
+    const missingJson = JSON.stringify(missing);
+    const connection = this.database.connection;
+    const rows = databaseRows(
+      hiddenAgentIdsJson === null
+        ? cachedStatement(connection, UNREAD_COUNTS_BATCH_SQL).all(...filterParameters, missingJson, memberId)
+        : cachedStatement(connection, UNREAD_COUNTS_BATCH_WITHOUT_AGENTS_SQL).all(
+            ...filterParameters,
+            hiddenAgentIdsJson,
+            missingJson,
+            memberId,
+          ),
+    );
+    for (const row of rows) {
+      const channelId = requiredStringColumn(row, "channel_id");
+      const count = Number(row.unread ?? 0);
+      results.set(channelId, count);
+      if (keep) {
+        const counts = this.#unreadCounts.get(channelId) ?? new Map<string, number>();
+        counts.set(key, count);
+        this.#unreadCounts.set(channelId, counts);
+      }
+    }
+    return results;
   }
 
   #unreadCount(
@@ -533,14 +727,44 @@ export class ChannelStore {
         ? cachedStatement(connection, TASK_COUNTS_SQL).get(channelId)
         : cachedStatement(connection, TASK_COUNTS_WITHOUT_AGENTS_SQL).get(channelId, hiddenAgentIdsJson),
     );
-    const counts = {
-      running: Number(row?.running ?? 0),
-      open: Number(row?.open ?? 0),
-      stoppedWork: stoppedWorkOf(row?.stopped),
-      failedWork: stoppedWorkOf(row?.failed),
-    };
+    const counts = taskCountsFromRow(row);
     if (keep) this.#taskCounts.set(channelId, (this.#taskCounts.get(channelId) ?? new Map()).set(key, counts));
     return counts;
+  }
+
+  #taskCountsForChannels(
+    channelIds: readonly string[],
+    hiddenAgentIdsJson: string | null,
+    keep: boolean,
+  ): ReadonlyMap<string, TaskCounts> {
+    const key = hiddenAgentIdsJson ?? "";
+    const results = new Map<string, TaskCounts>();
+    const missing: string[] = [];
+    for (const channelId of channelIds) {
+      const kept = keep ? this.#taskCounts.get(channelId)?.get(key) : undefined;
+      if (kept) results.set(channelId, kept);
+      else missing.push(channelId);
+    }
+    if (missing.length === 0) return results;
+    if (missing.length === 1 && missing[0] !== undefined) {
+      const channelId = missing[0];
+      results.set(channelId, this.#taskCountsOf(channelId, hiddenAgentIdsJson, keep));
+      return results;
+    }
+    const connection = this.database.connection;
+    const rows = databaseRows(
+      hiddenAgentIdsJson === null
+        ? cachedStatement(connection, TASK_COUNTS_ALL_SQL).all()
+        : cachedStatement(connection, TASK_COUNTS_ALL_WITHOUT_AGENTS_SQL).all(hiddenAgentIdsJson),
+    );
+    const loaded = new Map<string, TaskCounts>();
+    for (const row of rows) loaded.set(requiredStringColumn(row, "channel_id"), taskCountsFromRow(row));
+    for (const channelId of missing) {
+      const counts = loaded.get(channelId) ?? EMPTY_TASK_COUNTS;
+      results.set(channelId, counts);
+      if (keep) this.#taskCounts.set(channelId, (this.#taskCounts.get(channelId) ?? new Map()).set(key, counts));
+    }
+    return results;
   }
 
   completedMessageChanges(channelId: string): number {
@@ -662,38 +886,46 @@ export class ChannelStore {
       });
       contextsByChannel.set(channelId, list);
     }
-    return rows
-      .flatMap((row) => {
-        const thread = decodeChannel(JSON.parse(requiredStringColumn(row, "channel_json")));
-        const parent = parents.get(thread.parentChannelId ?? "");
-        if (!parent) return [];
-        const channel = threadChannel(thread, parent);
-        const parentChannelId = parent.id;
-        const latest = listedChannelMessage(row.latest_json);
-        return [{ channel, parentChannelId, latest, updatedAt: latest?.message.createdAt ?? channel.createdAt }];
-      })
-      .map(({ channel, parentChannelId, latest, updatedAt }) => {
-        const tasks = this.#taskCountsOf(channel.id, hiddenAgentIdsJson, keepsCounts);
-        return {
-          id: channel.id,
-          parentChannelId,
-          title: channel.name,
-          archived: channel.archived,
-          createdAt: channel.createdAt,
-          updatedAt,
-          unreadCount: this.#unreadCount(channel.id, memberId, excludedId, hiddenAgentIdsJson, keepsCounts),
-          activeTasks: tasks.running,
-          openTasks: tasks.open,
-          ...(tasks.stoppedWork.length ? { stoppedWork: tasks.stoppedWork } : {}),
-          ...(tasks.failedWork.length ? { failedWork: tasks.failedWork } : {}),
-          lastMessage: latest ? channelPreview(latest, names) : null,
-          threads: channel.archived
-            ? []
-            : (contextsByChannel.get(channel.id) ?? []).filter((context) =>
-                channel.members.some((member) => member.agentId === context.agentId),
-              ),
-        };
-      });
+    const entries = rows.flatMap((row) => {
+      const thread = decodeChannel(JSON.parse(requiredStringColumn(row, "channel_json")));
+      const parent = parents.get(thread.parentChannelId ?? "");
+      if (!parent) return [];
+      const channel = threadChannel(thread, parent);
+      const parentChannelId = parent.id;
+      const latest = listedChannelMessage(row.latest_json);
+      return [{ channel, parentChannelId, latest, updatedAt: latest?.message.createdAt ?? channel.createdAt }];
+    });
+    const entryIds = entries.map(({ channel }) => channel.id);
+    const taskCountsByChannel = this.#taskCountsForChannels(entryIds, hiddenAgentIdsJson, keepsCounts);
+    const unreadCountsByChannel = this.#unreadCountsForChannels(
+      entryIds,
+      memberId,
+      excludedId,
+      hiddenAgentIdsJson,
+      keepsCounts,
+    );
+    return entries.map(({ channel, parentChannelId, latest, updatedAt }) => {
+      const tasks = taskCountsByChannel.get(channel.id) ?? EMPTY_TASK_COUNTS;
+      return {
+        id: channel.id,
+        parentChannelId,
+        title: channel.name,
+        archived: channel.archived,
+        createdAt: channel.createdAt,
+        updatedAt,
+        unreadCount: unreadCountsByChannel.get(channel.id) ?? 0,
+        activeTasks: tasks.running,
+        openTasks: tasks.open,
+        ...(tasks.stoppedWork.length ? { stoppedWork: tasks.stoppedWork } : {}),
+        ...(tasks.failedWork.length ? { failedWork: tasks.failedWork } : {}),
+        lastMessage: latest ? channelPreview(latest, names) : null,
+        threads: channel.archived
+          ? []
+          : (contextsByChannel.get(channel.id) ?? []).filter((context) =>
+              channel.members.some((member) => member.agentId === context.agentId),
+            ),
+      };
+    });
   }
 
   threadContexts(channelId: string): ChannelThread[] {
@@ -791,13 +1023,24 @@ export class ChannelStore {
       };
       threads.set(channelId, [...(threads.get(channelId) ?? []), thread]);
     }
-    return rows.map((row) => {
-      const channel = decodeChannel(JSON.parse(requiredStringColumn(row, "channel_json")));
-      const latest = listedChannelMessage(row.latest_json);
-      const tasks = this.#taskCountsOf(channel.id, hiddenAgentIdsJson, keepsCounts);
+    const decoded = rows.map((row) => ({
+      channel: decodeChannel(JSON.parse(requiredStringColumn(row, "channel_json"))),
+      latest: listedChannelMessage(row.latest_json),
+    }));
+    const channelIds = decoded.map(({ channel }) => channel.id);
+    const taskCountsByChannel = this.#taskCountsForChannels(channelIds, hiddenAgentIdsJson, keepsCounts);
+    const unreadCountsByChannel = this.#unreadCountsForChannels(
+      channelIds,
+      memberId,
+      excludedId,
+      hiddenAgentIdsJson,
+      keepsCounts,
+    );
+    return decoded.map(({ channel, latest }) => {
+      const tasks = taskCountsByChannel.get(channel.id) ?? EMPTY_TASK_COUNTS;
       return {
         ...channel,
-        unreadCount: this.#unreadCount(channel.id, memberId, excludedId, hiddenAgentIdsJson, keepsCounts),
+        unreadCount: unreadCountsByChannel.get(channel.id) ?? 0,
         activeTasks: tasks.running,
         openTasks: tasks.open,
         ...(tasks.stoppedWork.length ? { stoppedWork: tasks.stoppedWork } : {}),

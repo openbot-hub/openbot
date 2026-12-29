@@ -250,6 +250,8 @@ export const messages = {
     "{provider} wurde nicht innerhalb von {seconds} s fertig gestartet. Der Computer ist möglicherweise ausgelastet.",
   "error.provider.acpModelsTimedOut":
     "{provider} hat seine Modelle nicht innerhalb von {seconds} s aufgelistet. Der Computer ist möglicherweise ausgelastet.",
+  "error.provider.acpChatUnsupported":
+    "{provider} kann keinen Chat starten. Diese Version von {provider} unterstützt keine Chats in OpenBot. Öffne Anbieter, wähle {provider} aus und entferne es. Du kannst es wieder installieren, wenn der Hersteller eine neue Version veröffentlicht.",
   "error.provider.startStopped":
     "{provider} ist mehrmals hintereinander nicht gestartet, daher versucht OpenBot es nicht mehr. Aktualisiere die Anbieter, um es erneut zu versuchen.",
   "error.provider.startPaused":
@@ -340,6 +342,8 @@ export const messages = {
     "OpenCode Go hat die Anfrage abgelehnt. Ein neuer API-Schlüssel hilft hier nicht. Dein OpenCode-Go-Abo ist vielleicht nicht aktiv, oder OpenCode Go blockiert dein Netzwerk: Manche Dienste blockieren VPNs, Proxys oder bestimmte Länder. Prüfe in der OpenCode Console, ob dein Abo aktiv ist, oder schalte das VPN aus. Versuche es dann erneut. Du kannst auch ein anderes Modell wählen.",
   "error.provider.opencodeGoRefusalReason":
     "OpenCode Go hat die Anfrage abgelehnt. Prüfe Abo und API-Schlüssel in der OpenCode Console oder wähle ein anderes Modell.\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "OpenCode konnte die Anmeldung deines OpenCode-Kontos gerade nicht erneuern. Sende deine Nachricht gleich noch einmal. Falls der Fehler weiter auftritt, prüfe die Internetverbindung des Computers, auf dem der Agent läuft.",
   "error.provider.opencodeServiceFailure":
     "OpenCode konnte diesen Durchlauf nicht abschließen, da sein lokaler Dienst fehlgeschlagen ist. Versuche es erneut. Falls der Fehler weiter auftritt, verbinde OpenCode in den Einstellungen erneut.",
   "error.provider.opencodeStorageFailure":
@@ -368,6 +372,10 @@ export const messages = {
     "Dieser Chat passt nicht in das Kontextfenster des Modells. Lade das Modell in Ollama oder LM Studio mit einer größeren Kontextlänge und trage dasselbe Fenster in OpenBot in den Einstellungen seines Anbieters ein. Oder wähle ein größeres Modell.",
   "error.provider.customEndpointContextTooSmall":
     "Dieser Chat passt nicht in das Kontextfenster des Modells. Trage das echte Kontextfenster des Modells in OpenBot in den Einstellungen seines Anbieters ein, oder wähle ein Modell mit einem größeren Fenster.",
+  "error.provider.customEndpointContextOverflow":
+    "Die Anweisungen und Tools des Agenten und dieser Chat passen nicht in das Kontextfenster von „{provider}“. Lade das Modell dort mit größerer Kontextlänge und trage dasselbe Fenster in OpenBot ein. Oder wähle ein größeres Modell.",
+  "error.provider.contextOverflow":
+    "Die Anweisungen und Tools des Agenten und dieser Chat passen nicht in das Kontextfenster des Modells. Wähle ein größeres Modell. Ein eigenes Modell kannst du auch mit größerer Kontextlänge laden und dasselbe Fenster in OpenBot in den Einstellungen seines Anbieters eintragen.",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "Der Tarif des Modellanbieters erlaubt nur {limit} Tokens pro Minute. Diese Nachricht braucht {requested} Tokens, weil sie auch die Anweisungen und Werkzeuge des Agenten enthält. Warten oder eine kürzere Nachricht hilft nicht. Wähle ein anderes Modell oder einen größeren Tarif im Anbieterkonto.",
   "error.provider.opencodeFreeLimit":

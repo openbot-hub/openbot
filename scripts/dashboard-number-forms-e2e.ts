@@ -37,6 +37,7 @@ const dashboard: AgentDashboard = {
 
 const listedCardSchema = z.object({
   cardId: z.string(),
+  tab: z.string().optional(),
   change: z.object({ text: z.string(), direction: z.string(), tone: z.string() }).optional(),
   trend: z.array(z.number()).optional(),
   sparkline: dashboardToolSchema.shape.sparkline,
@@ -56,6 +57,7 @@ const toolResultSchema = z.object({
   schemaError: z.array(z.string()).optional(),
   card: listedCardSchema.optional(),
   cards: z.array(listedCardSchema).optional(),
+  tabs: z.array(z.string()).optional(),
 });
 type ToolResult = z.infer<typeof toolResultSchema>;
 
@@ -555,6 +557,74 @@ await call("remove the sparkline and restore the old number format", {
 });
 assert.deepEqual(card(revenueId).body, original.body);
 await call("remove the test revenue card", { action: "remove", cardId: revenueId });
+
+const untabbed = await call("list cards with no tabs", { action: "list" });
+assert.equal(untabbed.result.tabs, undefined);
+assert.ok(untabbed.result.cards?.every((listed) => listed.tab === undefined));
+const grouped = await call("add a card in a new tab", {
+  action: "add",
+  title: "Uptime",
+  number: "99.98%",
+  tab: "Servers",
+  refresh: printing({ number: "99.98%" }),
+});
+const groupedId = grouped.result.cardId;
+const serversTab = store.getSnapshot().tabs?.[0];
+assert.equal(serversTab?.name, "Servers");
+assert.equal(card(groupedId).tabId, serversTab?.id);
+const second = await call("use the same tab with other letter case", {
+  action: "add",
+  title: "Disk",
+  number: "412 GB",
+  tab: "servers",
+  refresh: printing({ number: "412 GB" }),
+});
+assert.equal(store.getSnapshot().tabs?.length, 1);
+assert.equal(card(second.result.cardId).tabId, serversTab?.id);
+const listedTabs = await call("list the tabs", { action: "list" });
+assert.deepEqual(listedTabs.result.tabs, ["Overview", "Servers"]);
+assert.equal(listedTabs.result.cards?.find((listed) => listed.cardId === groupedId)?.tab, "Servers");
+const parallel = await Promise.all(
+  ["Plays", "Follows"].map((title) =>
+    call(`add ${title} to the same new tab at the same time`, {
+      action: "add",
+      title,
+      number: "1",
+      tab: "Podcast",
+      refresh: printing({ number: "1" }),
+    }),
+  ),
+);
+const podcastTabs = store.getSnapshot().tabs?.filter((tab) => tab.name === "Podcast") ?? [];
+assert.equal(podcastTabs.length, 1);
+for (const { result } of parallel) {
+  assert.equal(card(result.cardId).tabId, podcastTabs[0]?.id);
+  await call("remove a parallel card", { action: "remove", cardId: result.cardId });
+}
+await runCauseEffect(store.mutate({ type: "remove-tab", tabId: podcastTabs[0]?.id ?? "" }));
+const updatedAt = card(groupedId).updatedAt;
+await call("move the card to Overview", { action: "update", cardId: groupedId, tab: "Overview" });
+assert.equal(card(groupedId).tabId, undefined);
+assert.equal(card(groupedId).updatedAt, updatedAt);
+const blankTab = await call("refuse a blank tab", { action: "update", cardId: groupedId, tab: " " });
+assert.equal(blankTab.success, false);
+const misplaced = await call("refuse tab with move", { action: "move", cardId: groupedId, tab: "Servers" });
+assert.equal(misplaced.success, false);
+await runCauseEffect(refresher.runNow(second.result.cardId ?? ""));
+assert.equal(card(second.result.cardId).tabId, serversTab?.id);
+await runCauseEffect(store.flush());
+assert.equal(storedVersion(join(userData, DASHBOARD_FILE)), 5);
+const tabStore = new DashboardStore(join(userData, DASHBOARD_FILE));
+await runCauseEffect(tabStore.initialize());
+assert.deepEqual(tabStore.getSnapshot(), store.getSnapshot());
+await runCauseEffect(tabStore.removeAgent(agentId));
+assert.deepEqual(tabStore.getSnapshot().tabs, store.getSnapshot().tabs);
+await runCauseEffect(store.mutate({ type: "remove-tab", tabId: serversTab?.id ?? "" }));
+assert.equal(card(second.result.cardId).tabId, undefined);
+assert.deepEqual(store.getSnapshot().tabs, []);
+steps.push({ step: "a deleted tab keeps its cards", success: true, result: {} });
+await call("remove the uptime card", { action: "remove", cardId: groupedId });
+await call("remove the disk card", { action: "remove", cardId: second.result.cardId });
 
 await runCauseEffect(refresher.dispose());
 await runCauseEffect(store.flush());

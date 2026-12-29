@@ -18,7 +18,7 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
 import { Deferred, Effect, Exit, Fiber, Option, Result, Schedule, Scope, Semaphore } from "effect";
-import { type NativeImage, nativeImage, type WebContents } from "electron";
+import type { NativeImage, WebContents } from "electron";
 import { type CaptchaArea, findCaptchaArea, sameCaptchaArea } from "./browser-captcha-area";
 import {
   BROWSER_CARD_FIELDS,
@@ -261,6 +261,7 @@ const CHOOSER_ARM_WAIT_MS = 250;
 const CHOOSER_CLOSED_ERROR = "The page no longer waits for files.";
 const DROP_FRAME_WAIT_MS = 1_500;
 const SCALE_PROBE_SIZE = 100;
+const RECORDED_PAGE_MAX_SCALE = 2;
 const UNDRAWN_VIEW_ERROR = "UnknownVizError";
 const UNDRAWN_VIEW_RETRY_MS = 50;
 const UNDRAWN_VIEW_WAIT_MS = 3_000;
@@ -669,6 +670,11 @@ export interface BrowserDialogOwner {
   turnId: string;
 }
 
+interface SignInDialogWait {
+  readonly stillBlocked: () => boolean;
+  readonly closed: (dialog: BrowserDialog) => void;
+}
+
 interface DialogWatch {
   owner: BrowserDialogOwner;
   opened: Deferred.Deferred<BrowserDialog>;
@@ -676,6 +682,7 @@ interface DialogWatch {
 
 const DIALOG_MESSAGE_LIMIT = 2_000;
 const PERSON_ACTIVATION_MS = 5_000;
+const SIGN_IN_DIALOG_ANSWER_MS = 5_000;
 const CANCEL_DIALOGS_EVENT = "-cancel-dialogs";
 const RUN_DIALOG_EVENT = "-run-dialog";
 const DIALOG_CLOSED_ERROR = "This dialog is closed. A person answered it, or the page closed it. Read the tab again.";
@@ -721,6 +728,12 @@ function requestedOption(index: number, values: string[], labels: string[]): Req
 function opensFileChooser(input: BrowserViewportInput): boolean {
   if (input.type === "key") return input.action === "down";
   return input.type === "pointer" && (input.action === "down" || input.action === "up");
+}
+
+function scaledPart(image: NativeImage, scale: number): NativeImage {
+  if (scale === 1) return image;
+  const { width, height } = image.getSize();
+  return image.crop({ x: 0, y: 0, width: Math.round(width * scale), height: Math.round(height * scale) });
 }
 
 const retryUndrawnView = <A>(capture: Effect.Effect<A, BrowserOperationError>) =>
@@ -779,6 +792,7 @@ export class BrowserCdpEngine {
     submission: "on_input" | "enter" | "click",
     submitTarget: BrowserTarget | undefined,
     singlePassword: boolean,
+    codeFields: number,
   ): Effect.fn.Return<
     {
       enter: (
@@ -887,35 +901,69 @@ export class BrowserCdpEngine {
         const typedPasswords: boolean[] = [];
         let newPassword = false;
         let servedByWorker = false;
-        for (const node of inputs) {
+        for (const [index, node] of inputs.entries()) {
           const kind = yield* this.#callOnNode(
             send,
             node.backendNodeId,
-            `function() {
+            `function(boxIndex, boxCount) {
               ${FIELD_NAME_SCRIPT}
               ${CODE_FIELD_WORDS_SCRIPT}
               const codeWord = /totp|\\b(?:otp|2fa|twofa|mfa)+(?:code|token|pin)?\\b|\\bauthenticator\\b|\\bauthentication ?(?:app|code)\\b|\\bone ?time ?(?:code|password|passcode|pin)\\b|\\bverification ?code\\b|\\btwo ?(?:factor|step)\\b|\\bmulti ?factor\\b/;
-              const otherInput = (node) => [...node.querySelectorAll('input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="submit"], [type="button"], [type="image"], [type="reset"])')].some((element) => element !== this && element.checkVisibility({ visibilityProperty: true }));
+              const visibleInputs = (node) => [...node.querySelectorAll('input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="submit"], [type="button"], [type="image"], [type="reset"])')].filter((element) => element.checkVisibility({ visibilityProperty: true }));
+              const otherInput = (node) => visibleInputs(node).some((element) => element !== this);
               const authenticatorText = () => { for (let node = this.form ?? this.parentElement; node && node !== this.ownerDocument.body && node !== this.ownerDocument.documentElement; node = node.parentElement) { if (node !== this.form && otherInput(node)) return false; const text = words(node.innerText ?? ''); if (/\\be ?mail(?:ed)?\\b|\\bsms\\b|\\btext (?:message|messaged)\\b|\\btexted\\b/.test(text) || translated.message.test(text)) return false; if (/\\bauthenticator\\b|\\bauthentication ?app\\b|\\btotp\\b/.test(text) || translated.authenticatorApp.test(text)) return true; if (node.matches('dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"]') || node.querySelector('h1, h2, h3, h4, h5, h6, [role="heading"]')) return false; } return false; };
               const isDialog = (node) => node.matches('dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"]');
-              const textOutsideLinks = (node) => { const texts = []; const walker = this.ownerDocument.createTreeWalker(node, NodeFilter.SHOW_TEXT); while (walker.nextNode()) { const parent = walker.currentNode.parentElement; if (parent.checkVisibility({ visibilityProperty: true }) && !parent.closest('a[href]:not([role="tab"], [aria-selected], [aria-current])')) texts.push(walker.currentNode.data); } return words(texts.join(' ')); };
+              const textOutside = (node, skipped) => { const texts = []; const walker = this.ownerDocument.createTreeWalker(node, NodeFilter.SHOW_TEXT); while (walker.nextNode()) { const parent = walker.currentNode.parentElement; if (parent.checkVisibility({ visibilityProperty: true }) && !parent.closest(skipped)) texts.push(walker.currentNode.data); } return words(texts.join(' ')); };
+              const notSelected = ':not([role="tab"], [aria-selected], [aria-current])';
+              const textOutsideLinks = (node) => textOutside(node, 'a[href]' + notSelected);
+              const textOutsideControls = (node) => textOutside(node, [...['a[href]', 'button', '[role="button"]'].map((control) => control + notSelected), '[aria-selected="false"]'].join());
               const codeSent = (text) => /\\be ?mailed\\b|\\binbox\\b|\\bsms\\b|\\bwhats ?app\\b|\\btext (?:messages?|messaged|you|me)\\b|\\btexted\\b|\\bsent\\b/.test(text) || translated.message.test(text);
               const otherCode = (text) => /\\be ?mail\\b|\\b(?:re)?send\\b|\\bphone\\b|\\bcall(?:ed|ing)?\\b|\\bpin\\b|\\bcaptcha\\b/.test(text);
               const backupCode = (text) => /\\bback ?up\\b|\\brecovery\\b/.test(text);
               const englishFactor = (text) => /\\b(?:second|2nd|multi) ?factor\\b|\\b(?:two|2) ?(?:factor|step)\\b|\\bauthentication ?app\\b/.test(text);
               const otherFactor = (text) => (/\\bauthenticator\\b|\\btotp\\b|\\b(?:2fa|mfa)\\b/.test(text) || translated.authenticatorApp.test(text)) && !translated.otherField.test(text);
               const secondFactorText = () => { let found = false; for (let node = this.form ?? this.parentElement; node && node !== this.ownerDocument.documentElement; node = node.parentElement) { const text = words(node.innerText ?? ''); if (codeSent(text)) return false; if (!found) { if (node === this.ownerDocument.body || otherInput(node)) return false; const ownText = textOutsideLinks(node); if (otherCode(text) || backupCode(ownText)) return false; found = englishFactor(ownText) || otherFactor(ownText); if (!found && node.querySelector('h1, h2, h3, h4, h5, h6, [role="heading"]')) return false; } if (isDialog(node)) return found; } return found; };
+              const namesApp = (text) => /\\bauthenticator\\b|\\bauthentication ?app\\b|\\btotp\\b/.test(text) || translated.authenticatorApp.test(text);
+              const phoneCode = (text) => /\\bphone\\b|\\bcall(?:ed|ing)?\\b|\\bvoice\\b/.test(text.replace(/\\b(?:app|authenticator)(?: [a-z]+)? (?:on|in|from) (?:your|the)(?: [a-z]+)? phone\\b|\\bphone (?:s|open (?:your|the|an)) (?:authenticator|authentication)\\b/g, ' '));
+              const calledUser = (text) => /\\bcalled\\b|\\bcalling you|\\b(?:phone|voice) call\\b/.test(text);
+              const codeResent = (text) => /\\bre ?send\\b|\\bsend (?:it |(?:the |a )?(?:new )?code )?again\\b/.test(text);
+              const newCodeControl = (node) => [...node.querySelectorAll('a[href], button, [role="button"]')].some((control) => control.checkVisibility({ visibilityProperty: true }) && /\\bnew code\\b/.test(words(control.innerText ?? '')));
+              const digitBoxText = () => {
+                let node = this.parentElement;
+                while (node && visibleInputs(node).length < boxCount) node = node.parentElement;
+                if (!node || visibleInputs(node).length !== boxCount || visibleInputs(node)[boxIndex] !== this) return false;
+                let app = false;
+                let factor = false;
+                for (; node && node !== this.ownerDocument.documentElement; node = node.parentElement) {
+                  const text = words(node.innerText ?? '');
+                  const ownText = textOutsideControls(node);
+                  const searching = !app && !factor;
+                  app ||= namesApp(ownText);
+                  if (codeSent(app ? ownText : text) || codeResent(text) || newCodeControl(node) || calledUser(ownText)) return false;
+                  if (backupCode(ownText) || /\\bpin\\b|\\bcaptcha\\b/.test(ownText)) return false;
+                  if (searching) {
+                    if (node === this.ownerDocument.body || visibleInputs(node).length !== boxCount) return false;
+                    if (phoneCode(ownText) || translated.recovery.test(ownText) || (!app && otherCode(text))) return false;
+                    factor = englishFactor(ownText) || otherFactor(ownText);
+                    if (!app && !factor && node.querySelector('h1, h2, h3, h4, h5, h6, [role="heading"]')) return false;
+                  }
+                  if (isDialog(node)) break;
+                }
+                return app || factor;
+              };
               const autocomplete = (this.getAttribute('autocomplete') ?? '').toLowerCase().split(/\\s+/);
               const passwordNamed = /pass(?!code)|pwd/.test(named.replace(/\\bone ?time ?password\\b/g, ' ')) || autocomplete.some((token) => token === 'current-password' || token === 'new-password');
               const codeNamed = this.type === 'password' ? codeWord.test(named) && !passwordNamed : ['text', 'tel', 'number'].includes(this.type) && (codeWord.test(named) || ((/\\b(?:pass)?code\\b/.test(named) || translated.code.test(named)) && !translated.message.test(named) && !translated.otherField.test(named) && (translated.authenticatorApp.test(named) || authenticatorText())));
-              const secondFactorField = () => this.getRootNode() === this.ownerDocument && ['text', 'tel', 'number'].includes(this.type) && this.maxLength >= 6 && this.maxLength <= 8 && !passwordNamed && !/captcha|\\bpin|pin\\b|answer/.test(named) && !translated.message.test(named) && !translated.otherField.test(named) && secondFactorText();
-              const oneTimeCode = autocomplete.includes('one-time-code') || ((codeNamed || secondFactorField()) && !/backup|recovery|mail|phone|sms|name|label|promo|coupon|voucher|discount|gift|invite|referral|zip|postal|country|card|cvc|cvv|csc/.test(named.replace(/\\bfloating ?label/g, ' ')));
+              const unnamedField = () => this.getRootNode() === this.ownerDocument && ['text', 'tel', 'number'].includes(this.type) && !passwordNamed && !/captcha|\\bpin|pin\\b|answer/.test(named) && !translated.message.test(named) && !translated.otherField.test(named);
+              const secondFactorField = () => this.maxLength >= 6 && this.maxLength <= 8 && unnamedField() && secondFactorText();
+              const digitBox = () => boxCount >= 4 && this.maxLength !== 0 && this.maxLength <= boxCount && unnamedField() && digitBoxText();
+              const oneTimeCode = autocomplete.includes('one-time-code') || ((codeNamed || secondFactorField() || digitBox()) && !/backup|recovery|mail|phone|sms|name|label|promo|coupon|voucher|discount|gift|invite|referral|zip|postal|country|card|cvc|cvv|csc/.test(named.replace(/\\bfloating ?label/g, ' ')));
               const shown = (element) => element.checkVisibility({ visibilityProperty: true });
               const formInputs = [...(this.form?.elements ?? [])].filter((element) => element.localName === 'input' && element !== this);
               const hiddenPassword = this.type === 'password' && !shown(this) && formInputs.some((element) => ['text', 'email', 'tel'].includes(element.type) && !element.disabled && !element.readOnly && shown(element)) && !formInputs.some((element) => element.type === 'password' && shown(element));
               return { password: this.type === 'password' || (this.type === 'text' && !['', 'none'].includes(getComputedStyle(this).getPropertyValue('-webkit-text-security'))), oneTimeCode, hiddenPassword, typedPassword: this.type === 'password', network: ${LOADED_FROM_NETWORK} };
             }`,
-            [],
+            [index - (inputs.length - codeFields), codeFields],
             node.sessionId,
             node.contextId,
           );
@@ -1410,6 +1458,7 @@ export class BrowserCdpEngine {
   #cancelDialogBox = false;
   #dialogsReleased = false;
   #acceptsPageAlert: ((message: string) => boolean) | undefined;
+  #signInDialogWait: SignInDialogWait | undefined;
   #personInputAt = Number.NEGATIVE_INFINITY;
   #highlightSessionId: string | undefined;
   readonly #uploadDocumentIds = new Set<string>();
@@ -3737,6 +3786,30 @@ export class BrowserCdpEngine {
     this.#acceptsPageAlert = accepts;
   }
 
+  closeUnansweredSignInDialogs(wait: SignInDialogWait): () => void {
+    this.#signInDialogWait = wait;
+    return () => {
+      if (this.#signInDialogWait !== wait) return;
+      this.#signInDialogWait = undefined;
+      this.#releaseIdleDebugger();
+    };
+  }
+
+  readonly #closeUnansweredSignInDialog = Effect.fn("BrowserCdp.closeUnansweredSignInDialog")(function* (
+    this: BrowserCdpEngine,
+    dialog: BrowserDialog,
+    wait: SignInDialogWait,
+  ) {
+    yield* Effect.sleep(SIGN_IN_DIALOG_ANSWER_MS);
+    if (this.#dialog?.id !== dialog.id || !wait.stillBlocked()) return;
+    yield* this.#sendDialogAnswer(dialog.id, dialog.type === "alert");
+    wait.closed(dialog);
+  });
+
+  #dialogMessage(text: unknown): string {
+    return redactText(this.#cardScrub.text(stringValue(text))).slice(0, DIALOG_MESSAGE_LIMIT);
+  }
+
   #notePersonInput(): void {
     if (this.#activeLeases === 0) this.#personInputAt = Date.now();
   }
@@ -3755,8 +3828,7 @@ export class BrowserCdpEngine {
       return false;
     if (Date.now() - this.#personInputAt < PERSON_ACTIVATION_MS) return false;
     if (!isDynamicRecord(info) || info.dialogType !== "alert" || typeof reply !== "function") return false;
-    const message = redactText(this.#cardScrub.text(stringValue(info.messageText))).slice(0, DIALOG_MESSAGE_LIMIT);
-    if (!this.#acceptsPageAlert(message)) return false;
+    if (!this.#acceptsPageAlert(this.#dialogMessage(info.messageText))) return false;
     reply(true, "");
     return true;
   }
@@ -3781,13 +3853,20 @@ export class BrowserCdpEngine {
     const dialog: BrowserDialog = {
       id: randomUUID(),
       type,
-      message: redactText(this.#cardScrub.text(stringValue(params.message))).slice(0, DIALOG_MESSAGE_LIMIT),
+      message: this.#dialogMessage(params.message),
       agent,
     };
     this.#dialog = { ...dialog, owner: agent ? watch.owner : undefined };
     this.#dialogBoxPending = true;
     for (const current of this.#dialogWatches) Deferred.doneUnsafe(current.opened, Effect.succeed(dialog));
     this.#signalDialogChange();
+    if (this.#signInDialogWait)
+      Effect.runFork(
+        this.#closeUnansweredSignInDialog(dialog, this.#signInDialogWait).pipe(
+          Effect.ignore,
+          Effect.forkIn(this.#scope),
+        ),
+      );
   }
 
   #dialogClosed(): void {
@@ -3811,7 +3890,8 @@ export class BrowserCdpEngine {
       !this.#retainDebugger &&
       !this.#location &&
       !this.#dialog &&
-      this.#dialogWatches.size === 0
+      this.#dialogWatches.size === 0 &&
+      !this.#signInDialogWait
     );
   }
 
@@ -4066,12 +4146,25 @@ export class BrowserCdpEngine {
     send: SendCommand,
     clip: Electron.Rectangle | undefined,
   ): Effect.fn.Return<NativeImage, BrowserOperationError> {
-    const shot = yield* send("Page.captureScreenshot", { format: "png" });
-    const image = yield* browserSync(() => nativeImage.createFromBuffer(Buffer.from(stringValue(shot.data), "base64")));
-    if (!clip) return image;
     const contextId = yield* automationContextId(send);
-    const result = yield* send("Runtime.evaluate", { expression: "innerWidth", contextId, returnByValue: true });
-    const cssWidth = numberValue(recordValue(result.result)?.value);
+    const result = yield* send("Runtime.evaluate", {
+      expression: "({ width: innerWidth, height: innerHeight })",
+      contextId,
+      returnByValue: true,
+    });
+    const viewport = recordValue(recordValue(result.result)?.value);
+    const cssWidth = numberValue(viewport?.width);
+    const maxScale = this.#contents.getZoomFactor() * RECORDED_PAGE_MAX_SCALE;
+    const surface = yield* browserCall(() =>
+      this.#contents.capturePage({
+        x: 0,
+        y: 0,
+        width: Math.ceil(cssWidth * maxScale),
+        height: Math.ceil(numberValue(viewport?.height) * maxScale),
+      }),
+    );
+    const image = scaledPart(surface, this.pageScale);
+    if (!clip) return image;
     const size = image.getSize();
     if (cssWidth < 1 || size.width < 1 || size.height < 1) return image;
     const scale = size.width / cssWidth / this.#contents.getZoomFactor();
@@ -5852,7 +5945,9 @@ export class BrowserCdpEngine {
         return result;
       });
     return yield* Effect.gen({ self: this }, function* () {
-      if ((this.#dialogWatches.size > 0 || this.#viewDialogWatches > 0) && this.#ownsDebugger && !this.#pageEnabled) {
+      const watchesDialogs =
+        this.#dialogWatches.size > 0 || this.#viewDialogWatches > 0 || this.#signInDialogWait !== undefined;
+      if (watchesDialogs && this.#ownsDebugger && !this.#pageEnabled) {
         yield* send("Page.enable");
         this.#pageEnabled = true;
       }

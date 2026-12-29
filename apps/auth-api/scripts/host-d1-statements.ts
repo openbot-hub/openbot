@@ -327,6 +327,11 @@ export const HOST_D1_KEPT_STATEMENTS: readonly HostD1KeptStatement[] = [
     writeModeTest: AUTH_EVENT_OUTBOX_TEST,
   },
   {
+    key: "src/server/remote-control-plane.ts#statement:e0a7eac775e6",
+    reason: AUTH_EVENTS,
+    writeModeTest: AUTH_EVENT_OUTBOX_TEST,
+  },
+  {
     key: "src/server/remote-control-plane.ts#statement:e5c43f5c49e4",
     reason: AUTH_EVENTS,
     writeModeTest: AUTH_EVENT_OUTBOX_TEST,

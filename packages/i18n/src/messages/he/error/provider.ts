@@ -225,6 +225,8 @@ export const messages = {
     "{provider} לא מצליח להתחבר לשירות שלו. יש לבדוק את החיבור לאינטרנט ואז לנסות שוב.",
   "error.provider.acpStartTimedOut": "{provider} לא סיים להתחיל תוך {seconds} שניות. ייתכן שהמחשב עמוס.",
   "error.provider.acpModelsTimedOut": "{provider} לא הציג את המודלים שלו תוך {seconds} שניות. ייתכן שהמחשב עמוס.",
+  "error.provider.acpChatUnsupported":
+    "{provider} לא יכול להתחיל צ׳אט. הגרסה הזו של {provider} לא תומכת בצ׳אטים ב-OpenBot. יש לפתוח את ספקים, לבחור את {provider} ולהסיר אותו. אפשר להתקין אותו שוב כשהיוצר שלו יפרסם גרסה חדשה.",
   "error.provider.startStopped":
     "{provider} לא התחיל כמה פעמים ברצף, ולכן OpenBot הפסיק לנסות. יש לרענן את הספקים כדי לנסות שוב.",
   "error.provider.startPaused":
@@ -308,6 +310,8 @@ export const messages = {
     "OpenCode Go דחה את הבקשה. מפתח API חדש לא יפתור את זה. ייתכן שהתוכנית שלך ב-OpenCode Go לא פעילה, או ש-OpenCode Go חוסם את הרשת שלך: חלק מהשירותים חוסמים VPN, שרתי Proxy או מדינות מסוימות. ודא ב-OpenCode Console שהתוכנית פעילה, או כבה את ה-VPN, ואז נסה שוב. אפשר גם לבחור מודל אחר.",
   "error.provider.opencodeGoRefusalReason":
     "OpenCode Go דחה את הבקשה. יש לבדוק את התוכנית ואת מפתח ה-API ב-OpenCode Console, או לבחור מודל אחר.\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "OpenCode לא הצליח לחדש כעת את הכניסה לחשבון OpenCode שלך. יש לשלוח שוב את ההודעה בעוד רגע. אם השגיאה נמשכת, יש לבדוק את חיבור האינטרנט של המחשב שמריץ את הסוכן.",
   "error.provider.opencodeServiceFailure":
     "OpenCode לא הצליח להשלים את הפעולה הזו כי השירות המקומי שלו נכשל. יש לנסות שוב. אם השגיאה נמשכת, יש לחבר מחדש את OpenCode בהגדרות.",
   "error.provider.opencodeStorageFailure":
@@ -335,6 +339,10 @@ export const messages = {
     "השיחה הזו לא נכנסת בחלון ההקשר של המודל. ב-Ollama או ב-LM Studio, טען את המודל עם אורך הקשר גדול יותר, והזן את אותו חלון בהגדרות הספק שלו ב-OpenBot. או בחר מודל גדול יותר.",
   "error.provider.customEndpointContextTooSmall":
     "השיחה הזו לא נכנסת בחלון ההקשר של המודל. הזן את חלון ההקשר האמיתי של המודל בהגדרות הספק שלו ב-OpenBot, או בחר מודל עם חלון גדול יותר.",
+  "error.provider.customEndpointContextOverflow":
+    "ההוראות והכלים של הסוכן והשיחה הזו לא נכנסים בחלון ההקשר של ״{provider}״. טען שם את המודל עם אורך הקשר גדול יותר, והזן את אותו חלון ב-OpenBot. או בחר מודל גדול יותר.",
+  "error.provider.contextOverflow":
+    "ההוראות והכלים של הסוכן והשיחה הזו לא נכנסים בחלון ההקשר של המודל. בחר מודל גדול יותר. אם אתה מריץ את המודל בעצמך, אפשר גם לטעון אותו עם אורך הקשר גדול יותר ולהזין את אותו חלון בהגדרות הספק שלו ב-OpenBot.",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "התוכנית של ספק המודלים מקבלת רק {limit} טוקנים בדקה. ההודעה הזו צריכה {requested} טוקנים, כי היא כוללת גם את ההוראות והכלים של הסוכן. המתנה או הודעה קצרה יותר לא יפתרו זאת. יש לבחור מודל אחר, או תוכנית גדולה יותר בחשבון הספק.",
   "error.provider.opencodeFreeLimit":

@@ -46,6 +46,8 @@ import {
   isUpdateBusyPhase,
   LOCAL_SERVER_ID,
   latestTurnAnswer,
+  multilingualVoiceModelId,
+  PARAKEET_TDT_LANGUAGES,
   type ProviderRuntimeSnapshot,
   type SidebarPin,
   type SpeechModelStatus,
@@ -54,6 +56,8 @@ import {
   type VoiceModelStatus,
   type VoiceServerSettings,
   type VoiceStreamTranscript,
+  WHISPER_LANGUAGE_ALIASES,
+  WHISPER_LANGUAGES,
   withoutWorkflowBuilder,
 } from "@openbot/contracts/ipc";
 import { decodeRecord, requiredString } from "@openbot/contracts/ipc-decoding";
@@ -78,6 +82,7 @@ import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CLIENT_COMPUTER_USE_CAPABILITY } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { NEAR_WALLET_SIGNING_ORIGIN } from "@openbot/contracts/team-protocol/near-wallet-v1";
 import { OPENBOT_MCP_LINK_ROUTE } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
+import { TINYASR_MODEL_DIRECTORY } from "@openbot/contracts/tinyasr-models";
 import { createFormat } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { localizeSourceText } from "@openbot/i18n/source-languages";
@@ -115,7 +120,7 @@ import { toHostedSiteOperationFailed } from "../backend/agent/hosted-site-coordi
 import { toMcpGatewayFailed } from "../backend/agent/mcp-gateway";
 import { ProviderAccountStore } from "../backend/agent/provider-account-store";
 import { RESTART_STOPS_FILE } from "../backend/agent/restart-stops";
-import { routineRunAnswer } from "../backend/agent/routine-run-answer";
+import { allRunAnswers, routineRunAnswer } from "../backend/agent/routine-run-answer";
 import { toToolOperationFailed } from "../backend/agent/tool-operation";
 import { AgentApiKeys, apiKeyFailureLog } from "../backend/agent-api-keys";
 import { AgentDatabaseSupervisor } from "../backend/agent-data/agent-database-supervisor";
@@ -319,6 +324,7 @@ import {
   createClaudeUserSetupPreferenceStore,
 } from "./claude-user-setup-preference-store";
 import { ClientBrowserHub } from "./client-browser-hub";
+import type { ClientComputerClient } from "./client-computer-client";
 import { electronComputerDevice, encodeComputerUseImage } from "./client-computer-device";
 import { ClientComputerHub } from "./client-computer-hub";
 import { RemoteComputerUse } from "./client-computer-use";
@@ -336,6 +342,7 @@ import {
   liveSession,
   pointerOnDesktop,
 } from "./computer-use-target-window";
+import { holdSleepWhileConnectionsAreUsed } from "./connection-sleep-hold";
 import {
   type ContextCompactionSizesControl,
   contextCompactionSizesControl,
@@ -435,6 +442,7 @@ import { HostedSiteDesktopService } from "./hosted-site-service";
 import {
   CONTAINER_UPDATE_PATHS,
   CONTAINER_UPDATE_TRIGGER,
+  HOSTED_ROLLOUT_ID_PATH,
   HOSTED_UPDATE_TRIGGER,
   HostedUpdateAdapter,
   usesHostedRuntimeDirectory,
@@ -736,6 +744,7 @@ import {
   removeLegacyWhisperCache,
   VoiceOperationError,
 } from "./voice-model-service";
+import { LocalVoiceNoteReader } from "./voice-note-reader";
 import { VoicePreferenceStore } from "./voice-preference-store";
 import { createVoiceServerPreferenceStore, VoiceServerService } from "./voice-server-service";
 import { VoiceSpeechService } from "./voice-speech-service";
@@ -884,6 +893,7 @@ const TEARDOWN_ORDER = {
   providerRuntimes: 50,
   pluginCatalog: 56,
   localServers: 57,
+  connectionSleepHold: 58,
   remoteServers: 60,
   voice: 70,
   speech: 71,
@@ -1197,6 +1207,7 @@ interface MessagingServicesContext {
   repairHost: (refused: boolean) => Effect.Effect<boolean>;
   webhookRoutesMissing: () => void;
   openLink: (url: string) => Promise<void>;
+  voiceReady: Promise<VoiceTranscriptionService>;
 }
 
 function voiceModelDirectory(name: string, developmentName = name): string {
@@ -1229,6 +1240,7 @@ async function createMessagingServices({
   repairHost,
   webhookRoutesMissing,
   openLink,
+  voiceReady,
 }: MessagingServicesContext): Promise<{ messaging: MessagingService; signalIngress: SignalIngress }> {
   const messagingCredentials = new MessagingCredentialStore(
     join(workspaceData, MESSAGING_CREDENTIAL_FILE),
@@ -1301,6 +1313,7 @@ async function createMessagingServices({
     },
     whatsappAgent,
     telegramFiles,
+    voiceNotes: new LocalVoiceNoteReader(() => voiceReady),
     sidebar: sidebarLayout,
     slackApp: {
       authorize: (input) =>
@@ -2072,7 +2085,7 @@ export async function createApplicationServices({
   const license = new LicenseDesktopService(centralAuth, openLink);
   const credits = new CreditsDesktopService(centralAuth, openLink);
   const hostedServers = new HostedServerDesktopService(
-    withHostingDeveloperKey(centralAuth, hostingDeveloperKey),
+    localServerChild ? localServerMarketplace : withHostingDeveloperKey(centralAuth, hostingDeveloperKey),
     openLink,
     Date.now,
     (serverId) => {
@@ -3165,6 +3178,12 @@ export async function createApplicationServices({
       config.command === "npx" &&
       catalogPluginSlug(config, pluginCatalog.servers(), homedir()) !== null,
   );
+  const limitedOsascriptDirectory = join(agentRuntimeDirectory, "apple-apps");
+  providerRuntimes.setCatalogAppPathDirectory((config) =>
+    process.platform === "darwin" && catalogPluginSlug(config, pluginCatalog.servers(), homedir()) === "apple-apps"
+      ? limitedOsascriptDirectory
+      : null,
+  );
   const workflowStore = new WorkflowStore({
     database: store.database,
     nextDueAt: workflowScheduleDueAt(() => serverTimezone.effective()),
@@ -3322,7 +3341,8 @@ export async function createApplicationServices({
       serverWallet: Boolean(hostedServer || serverModeEnvironment || localServerChild),
     }),
     serverClaims: {
-      signedIn: () => centralAuth.getState().status === "signed_in",
+      signedIn: () =>
+        localServerChild ? localServerMarketplace.signedIn() : centralAuth.getState().status === "signed_in",
       signInFromTerminal: Boolean(serverModeEnvironment) && !hostedServer,
       create: () => hostedServers.createServerClaim().pipe(toToolOperationFailed),
     },
@@ -3783,7 +3803,9 @@ export async function createApplicationServices({
       routineAnswer: (run) => {
         const context = run.deliveryId ? mailbox.getDelivery(run.deliveryId) : null;
         return context?.delivery.recipientAgentId === run.agentId
-          ? routineRunAnswer(context, (turnId) => turnHistory.turnAnswer(run.agentId, turnId))
+          ? allRunAnswers(context, service.routineLaterTurns(context.delivery.id)?.turnIds ?? [], (turnId) =>
+              turnHistory.turnAnswer(run.agentId, turnId),
+            )
           : null;
       },
       instructions: agentInstructions,
@@ -3867,6 +3889,7 @@ export async function createApplicationServices({
       githubApp: () => githubAppConfig()?.slug ?? null,
       watchGitHub: (repositories) => githubRelay.setRepositories(repositories),
       githubApi: githubRest,
+      githubAccess: (repositories) => githubConnector.workflowAccess(repositories),
       delivery: (deliveryId) => {
         const found = lookupDelivery(deliveryId);
         if (!found) return null;
@@ -4152,6 +4175,7 @@ export async function createApplicationServices({
     held: githubRouteHeldFile(join(workspaceData, GITHUB_ROUTE_HELD_FILE)),
   });
   const localKeys = new LocalServerKeys((line) => process.stdout.write(line));
+  const voiceReady = Promise.withResolvers<VoiceTranscriptionService>();
   const { messaging, signalIngress } = await createMessagingServices({
     language,
     workspaceData,
@@ -4166,6 +4190,7 @@ export async function createApplicationServices({
     repairHost: (refused) => repairIngressHost(refused),
     webhookRoutesMissing: () => registerWebhookRoutes(),
     openLink,
+    voiceReady: voiceReady.promise,
   });
   githubConnector.onAgentAccessChanged(() => {
     service.followUps.reconcile();
@@ -4724,7 +4749,7 @@ export async function createApplicationServices({
         const identity = teamStore.configured ? teamStore.getIdentity() : null;
         if (!identity) return null;
         const logo = teamStore.resolveLogo();
-        return { name: identity.serverName, logo: logo ? { path: logo.path, mimeType: logo.mimeType } : null };
+        return { name: identity.chosenServerName, logo: logo ? { path: logo.path, mimeType: logo.mimeType } : null };
       },
       save: (input) => host.updateIdentity(input),
     },
@@ -5765,6 +5790,7 @@ export async function createApplicationServices({
       roundTripMs: developmentRoundTripMs,
     }),
   );
+  let sharedComputer: ClientComputerClient | null = null;
   const remoteServers: RemoteServerManager | null = desktop
     ? new desktop.RemoteServerManager(
         join(app.getPath("userData"), REMOTE_SERVERS_FILE),
@@ -5936,6 +5962,7 @@ export async function createApplicationServices({
       },
       remoteComputerUse,
     );
+    sharedComputer = clientComputerClient;
     remoteServers.on("changed", clientComputerClient.reconcile);
     remoteServers.on("clientComputerCommand", clientComputerClient.receive);
     const stopComputerUseReconcile = cuaDriver.onMcpServerChanged(() => {
@@ -6017,6 +6044,7 @@ export async function createApplicationServices({
             requestAuthorized: (path, init, timeoutMs) =>
               centralAuth.requestAuthorized(path, init, (value) => value, timeoutMs).pipe(toRemoteWorkflowError),
             downloadAuthorized: (path) => centralAuth.downloadAuthorized(path).pipe(toRemoteWorkflowError),
+            createServerClaim: () => hostedServers.createServerClaim().pipe(toRemoteWorkflowError),
           },
           log: {
             info: (message) => logger.info(message),
@@ -6179,17 +6207,48 @@ export async function createApplicationServices({
   if (remoteDesktop) {
     teardown.push(TEARDOWN_ORDER.remoteDesktop, "remote desktop", () => Effect.runPromise(remoteDesktop.stop()));
   }
+  teardown.push(
+    TEARDOWN_ORDER.connectionSleepHold,
+    "the sleep hold of used connections",
+    holdSleepWhileConnectionsAreUsed({
+      agents: service,
+      bridge: teamWebRtcBridge,
+      linkBridge,
+      linkTransport,
+      host,
+      remoteServers,
+      remoteDesktop,
+      clientComputer: sharedComputer,
+    }),
+  );
+  const parakeetDirectory = voiceModelDirectory(PARAKEET_MODEL_DIRECTORY, "model");
+  const tinyAsrDirectory = voiceModelDirectory(TINYASR_MODEL_DIRECTORY);
   const whisperTurboDirectory = voiceModelDirectory(WHISPER_TURBO_MODEL_DIRECTORY);
   const qwen3AsrDirectory = voiceModelDirectory(QWEN3_ASR_MODEL_DIRECTORY);
-  const onlyWhisperTurboDownloaded =
-    hasVoiceModelFiles("whisper-turbo", whisperTurboDirectory) &&
-    !hasVoiceModelFiles("qwen3-asr-0.6b", qwen3AsrDirectory);
-  const voicePreferences = new VoicePreferenceStore(join(app.getPath("userData"), "voice-preference.json"), () => {
+  const parakeetDownloaded = hasVoiceModelFiles("parakeet-tdt-0.6b-v3", parakeetDirectory);
+  const qwen3Downloaded = hasVoiceModelFiles("qwen3-asr-0.6b", qwen3AsrDirectory);
+  const whisperTurboDownloaded = hasVoiceModelFiles("whisper-turbo", whisperTurboDirectory);
+  const voiceLocale = () => {
     const chosen = language.preference.language;
-    const defaults = defaultVoiceSettings(chosen === DEFAULT_APP_LANGUAGE ? app.getLocale() : chosen);
-    return defaults.modelId === "qwen3-asr-0.6b" && onlyWhisperTurboDownloaded
-      ? { ...defaults, modelId: "whisper-turbo" }
-      : defaults;
+    return chosen === DEFAULT_APP_LANGUAGE ? app.getLocale() : chosen;
+  };
+  const voicePreferences = new VoicePreferenceStore(join(app.getPath("userData"), "voice-preference.json"), () => {
+    const locale = voiceLocale();
+    const defaults = defaultVoiceSettings(locale);
+    const code = locale.toLowerCase().split(/[-_]/u)[0] ?? "";
+    const localeLanguage = WHISPER_LANGUAGE_ALIASES[code] ?? code;
+    if (defaults.modelId === "tinyasr") {
+      if (
+        parakeetDownloaded &&
+        (!WHISPER_LANGUAGES.some((item) => item === localeLanguage) ||
+          PARAKEET_TDT_LANGUAGES.some((item) => item === localeLanguage))
+      )
+        return { ...defaults, modelId: "parakeet-tdt-0.6b-v3" };
+      if (multilingualVoiceModelId([localeLanguage]) === "qwen3-asr-0.6b" && qwen3Downloaded)
+        return { ...defaults, modelId: "qwen3-asr-0.6b" };
+      if (whisperTurboDownloaded) return { ...defaults, modelId: "whisper-turbo" };
+    }
+    return defaults;
   });
   const voiceApiKeys = new VoiceApiKeyStore({
     path: join(app.getPath("userData"), "voice-api-key.json"),
@@ -6238,7 +6297,8 @@ export async function createApplicationServices({
   const voice = new VoiceTranscriptionService({
     resourcesRoot: app.isPackaged ? join(process.resourcesPath, "voice") : resolve(".openbot-build/voice"),
     modelDirectories: {
-      "parakeet-tdt-0.6b-v3": voiceModelDirectory(PARAKEET_MODEL_DIRECTORY, "model"),
+      tinyasr: tinyAsrDirectory,
+      "parakeet-tdt-0.6b-v3": parakeetDirectory,
       "parakeet-unified-en-0.6b": voiceModelDirectory(PARAKEET_UNIFIED_MODEL_DIRECTORY),
       "bark-3.0-plus": voiceModelDirectory(BARK_PLUS_MODEL_DIRECTORY),
       "whisper-turbo": whisperTurboDirectory,
@@ -6253,8 +6313,10 @@ export async function createApplicationServices({
     apiKeys: { elevenlabs: voiceApiKeys, groq: groqVoiceKeys },
     spawnHost: () => spawnVoiceHost("voice-transcription-host.js", "OpenBot voice transcription"),
     openStreamSocket: openScribeSocket,
+    defaultLanguages: () => [voiceLocale()],
     modelFetch: voiceModelFetch,
   });
+  voiceReady.resolve(voice);
   const hostVoiceModel = new HostVoiceModelService(voice);
   if (app.isPackaged) {
     void Effect.runPromise(removeLegacyWhisperCache(join(app.getPath("userData"), "runtimes", "whisper"))).catch(
@@ -6264,7 +6326,13 @@ export async function createApplicationServices({
   void Effect.runPromise(voice.removeRetiredModelFiles()).catch((error) =>
     logger.warn("Could not remove the old voice model files.", toLogValue(error)),
   );
-  teardown.push(TEARDOWN_ORDER.voice, "voice transcription", () => Effect.runPromise(voice.shutdown()));
+  const stopVoiceLanguage = language.subscribe(() => {
+    void Effect.runPromise(voice.refreshDefaultModelStatus());
+  });
+  teardown.push(TEARDOWN_ORDER.voice, "voice transcription", () => {
+    stopVoiceLanguage();
+    return Effect.runPromise(voice.shutdown());
+  });
   voice.on("modelStatus", forwardVoiceModelStatus);
   voice.on("streamTranscript", forwardVoiceStreamTranscript);
   const speech = new VoiceSpeechService({
@@ -6368,7 +6436,8 @@ export async function createApplicationServices({
     updateAdapter = new HostedUpdateAdapter({
       currentVersion,
       arch: process.arch,
-      ...(containerInstaller ? { paths: CONTAINER_UPDATE_PATHS } : {}),
+      fallbackRolloutIdPath: join(app.getPath("userData"), ".updaterId"),
+      ...(containerInstaller ? { paths: CONTAINER_UPDATE_PATHS } : { rolloutIdPath: HOSTED_ROLLOUT_ID_PATH }),
     });
   } else if (updatesEnabled) {
     if (loadedUpdaterAdapter) {
@@ -6542,6 +6611,10 @@ export async function createApplicationServices({
     clientInUse: hostedServer || desktopInstallation ? clientInUseSinceStart : undefined,
     alwaysAutomatic: Boolean(hostedServer),
     unattended: unattendedInstall,
+    checkAutomaticRelease:
+      !desktopInstallation && updaterEnabled
+        ? (required) => updater.findReleaseRefusal({ required, minimumAgeMs: 0 })
+        : undefined,
     maximumIdleWait: hostedServer
       ? { afterMs: HOSTED_UPDATE_MAXIMUM_IDLE_WAIT_MS, providerOperationPending: () => service.hasProviderOperation() }
       : undefined,

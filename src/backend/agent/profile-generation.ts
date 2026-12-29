@@ -91,7 +91,7 @@ export const generateProfile = Effect.fn("Agent.generateProfile")(function* (
 });
 
 export type GenerationObserver = (notification: AppServerNotification) => void;
-type GenerationHooks = GenerationObserver | { beforeStart(): boolean; observe: GenerationObserver };
+export type GenerationHooks = GenerationObserver | { beforeStart(): boolean; observe: GenerationObserver };
 
 export const generateTextWithoutTools = Effect.fn("Agent.generateTextWithoutTools")(function* (
   client: AgentClient,
@@ -103,6 +103,7 @@ export const generateTextWithoutTools = Effect.fn("Agent.generateTextWithoutTool
   images: readonly string[] = [],
   outputSchema: DynamicRecord | null = null,
   claudeSettingsFolder: string | null = null,
+  promptCache?: boolean,
 ) {
   let cleanupFailure: ProfileGenerationFailed | null = null;
   const result = yield* Effect.acquireUseRelease(
@@ -124,6 +125,7 @@ export const generateTextWithoutTools = Effect.fn("Agent.generateTextWithoutTool
         outputSchema,
         undefined,
         claudeSettingsFolder,
+        promptCache,
       ).pipe(Effect.result),
     (cwd) =>
       Effect.gen(function* () {
@@ -287,6 +289,8 @@ export const toollessTurn = Effect.fnUntraced(function* (
   outputSchema: DynamicRecord | null = null,
   existingThread?: string,
   claudeSettingsFolder: string | null = null,
+  promptCache?: boolean,
+  cachedConfig?: DynamicRecord | null,
 ) {
   const provider: ProviderErrorText = { last: null, causeCode: null };
   const structured = outputSchema !== null && client.structuredOutput === true;
@@ -299,7 +303,7 @@ export const toollessTurn = Effect.fnUntraced(function* (
     yield* prepare;
     let threadId = existingThread;
     if (!threadId) {
-      const config = yield* toollessConfig(client, mode);
+      const config = cachedConfig ?? (yield* toollessConfig(client, mode));
       const thread = yield* client
         .request(
           "thread/start",
@@ -310,7 +314,7 @@ export const toollessTurn = Effect.fnUntraced(function* (
             ephemeral: true,
             persistSession: false,
             profileGeneration: true,
-            promptCache: mode !== "text" || structured,
+            promptCache: promptCache ?? (mode !== "text" || structured),
             sandbox: "read-only",
             approvalPolicy: "never",
             dynamicTools: [],

@@ -20,6 +20,7 @@ export const messages = {
   "preview.folder.empty": "此資料夾為空。",
   "preview.folder.truncated": "只列出前 {limit} 項。",
   "preview.truncated": "預覽已在 {limit} 個字元後截斷。",
+  "preview.withoutColors": "檔案或其中某一行太長，因此不顯示顏色。",
   "preview.unavailable": "無法預覽。",
   "preview.unsupported.title": "無法預覽",
   "preview.unsupported.description": "此檔案型別可以用其預設應用開啟。",

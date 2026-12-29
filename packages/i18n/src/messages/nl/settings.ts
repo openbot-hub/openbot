@@ -1074,6 +1074,8 @@ export const messages = {
   "settings.voice.model.noneKnowsWell": "Nog geen model hier kent deze talen goed: {languages}.",
   "settings.voice.model.gradeHelp":
     "De cijfers zijn de schatting van OpenBot van hoe goed een model elk van je talen kent, van A (best) tot C. Met 3 of meer talen toont de rij het zwakste cijfer. Een streepje betekent dat het model de taal niet ondersteunt.",
+  "settings.voice.model.tinyasr.description":
+    "Het snelst. Kleine download per taal, voor 65 talen. Herkent de gesproken taal zelf, of je kunt er een kiezen.",
   "settings.voice.model.parakeetUltra.description":
     "Minder fouten dan Parakeet TDT, in dezelfde 25 Europese talen. Herkent zelf de gesproken taal.",
   "settings.voice.model.qwen.description":
@@ -1088,6 +1090,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open herkent alleen Thai. Gebruik Whisper, Cohere of ElevenLabs om een taal in te stellen.",
   "settings.voice.languages.title": "Voorkeurstalen",
+  "settings.voice.languages.tinyasrDescription":
+    "Kies de talen die je spreekt. TinyASR installeert Engels en een klein pakket voor elke taal hier en herkent ze automatisch.",
   "settings.voice.languages.description":
     "Modellen die deze talen goed kennen, staan bovenaan, als voorgesteld. Codex live spraak verwacht ook deze talen.",
   "settings.voice.languages.edit": "Voorkeurstalen bewerken",

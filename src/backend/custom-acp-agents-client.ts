@@ -1033,6 +1033,7 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
     const known = matchingSourceKeys(reason);
     if (
       known.includes("error.provider.acpModelsTimedOut") ||
+      known.includes("error.provider.acpChatUnsupported") ||
       known.includes("error.provider.customAgentProgramMissing")
     )
       return reason;

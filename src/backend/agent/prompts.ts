@@ -51,6 +51,7 @@ import {
 import { vaultWebsiteAddresses } from "@openbot/contracts/vault-website";
 import { sourceText } from "@openbot/i18n/source";
 import type { SavedApiKey } from "../agent-api-keys";
+import { SUBMIT_BUTTON_NOT_READY } from "../browser-effects";
 import type { BrowserToolArguments } from "../browser-tools";
 import { splitsSurrogatePair } from "../model-text-limit";
 import { isWebProtocol, OPENBOT_VAULT_LOGIN_PREFIX, websiteUrl } from "../password-vault";
@@ -1368,11 +1369,19 @@ const USER_FINISHED_STEP_NEXT =
 const USER_FINISHED_PAGE_CLEARED_NEXT =
   "The user did this step before the page closed. Open the site again in this tab and check if the step is done. Repeat the step only if the site still asks for it.";
 
-export interface UserFinishedStep {
+export interface UserEndedStep {
+  finished: boolean;
   tabMoved: boolean;
 }
 
-function userFinishedStepNote({ tabMoved }: UserFinishedStep): string {
+function userEndedStepNote({ finished, tabMoved }: UserEndedStep, secureInputFailed: string | undefined): string {
+  if (!finished) {
+    const button = secureInputFailed === SUBMIT_BUTTON_NOT_READY ? " OpenBot did not press the button." : "";
+    const page = tabMoved
+      ? "Before that, the tab moved to another page, so the value can be sent already. This does not prove that the site accepted it."
+      : "OpenBot did not see the tab move to another page. This does not prove that nothing was sent: some pages send the value without the button.";
+    return `OpenBot stopped first.${button} The user then took over the page and selected “Cancel”. ${page}`;
+  }
   const page = tabMoved
     ? "After OpenBot stopped, the tab moved to another page. This does not prove that the site accepted the step."
     : "OpenBot did not see the tab move to another page. This does not mean that the step failed: some sites continue on the same page.";
@@ -1421,7 +1430,7 @@ function browserTakeoverNotes(
   page: TakeoverPageChange,
   clearedCode: ClearedSecretCode | undefined,
   pageAlert: string | undefined,
-  userFinished: UserFinishedStep | undefined,
+  userEnded: UserEndedStep | undefined,
 ) {
   return {
     ...(page === "reloaded" ? { page: TAKEOVER_PAGE_RELOADED } : {}),
@@ -1436,7 +1445,7 @@ function browserTakeoverNotes(
       : {
           secureInput: `OpenBot could not finish entering the value.${secureInputFailed ? ` ${secureInputFailed}` : ""} The page went to the user.`,
         }),
-    ...(userFinished ? { user: userFinishedStepNote(userFinished) } : {}),
+    ...(userEnded ? { user: userEndedStepNote(userEnded, secureInputFailed) } : {}),
     ...(pageAlert === undefined ? {} : { pageAlert: secureSubmitAlertNote(pageAlert) }),
   };
 }
@@ -1450,7 +1459,7 @@ export function browserTakeoverLateNotes(
   signInUnchecked = false,
   clearedCode?: ClearedSecretCode,
   pageAlert?: string,
-  userFinished?: UserFinishedStep,
+  userEnded?: UserEndedStep,
 ): string {
   const notes = browserTakeoverNotes(
     vault,
@@ -1460,8 +1469,9 @@ export function browserTakeoverLateNotes(
     page,
     clearedCode,
     pageAlert,
-    userFinished,
+    userEnded,
   );
+  const userFinished = userEnded?.finished === true;
   const next =
     signInMissing || signInUnchecked || clearedCode || page === "cleared" || page === "loading" || userFinished
       ? completedTakeoverNext(signInMissing, signInUnchecked, clearedCode, page, userFinished)
@@ -1475,7 +1485,7 @@ function completedTakeoverNext(
   signInUnchecked: boolean,
   clearedCode: ClearedSecretCode | undefined,
   page: TakeoverPageChange,
-  userFinished: UserFinishedStep | undefined,
+  userFinished: boolean,
 ) {
   if (signInMissing) return TAKEOVER_SIGN_IN_MISSING_NEXT;
   if (page === "cleared") return userFinished ? USER_FINISHED_PAGE_CLEARED_NEXT : TAKEOVER_PAGE_CLEARED_NEXT;
@@ -1497,7 +1507,7 @@ export function browserTakeoverResult(
   signInUnchecked = false,
   clearedCode?: ClearedSecretCode,
   pageAlert?: string,
-  userFinished?: UserFinishedStep,
+  userEnded?: UserEndedStep,
 ): DynamicToolResult {
   return openBotToolResult({
     status: decision === "complete" ? "completed" : "cancelled",
@@ -1509,10 +1519,10 @@ export function browserTakeoverResult(
       page,
       clearedCode,
       pageAlert,
-      userFinished,
+      userEnded,
     ),
     ...(decision === "complete"
-      ? { next: completedTakeoverNext(signInMissing, signInUnchecked, clearedCode, page, userFinished) }
+      ? { next: completedTakeoverNext(signInMissing, signInUnchecked, clearedCode, page, userEnded?.finished === true) }
       : userCancelled
         ? { next: TAKEOVER_USER_CANCELLED_NEXT }
         : {}),
@@ -1522,7 +1532,18 @@ export function browserTakeoverResult(
 const TAKEOVER_BLOCKS_TOOLS_UNTIL_ANSWER =
   "Do not call browser tools again until the user answers the card. When nobody answers, the card closes by itself within about one hour, and then the browser tools work again.";
 
-export function browserTakeoverBlocksTools(reason: BrowserTakeoverReason | undefined, task?: string): string {
+const ROUTINE_TAKEOVER_STAYS =
+  "A routine run asked for this step, so the card stays open until the user answers it or the routine runs again.";
+
+export const ROUTINE_TAKEOVER_BLOCKS_ITS_CHAT = `Do not call browser tools again until the user answers the card. ${ROUTINE_TAKEOVER_STAYS}`;
+
+export const ROUTINE_TAKEOVER_BLOCKS_OTHER_CHAT = `${ROUTINE_TAKEOVER_STAYS} To continue in this chat, open the page in a new tab with open, or call request_takeover on this tab when the user must do the step: the card then moves to this chat.`;
+
+export function browserTakeoverBlocksTools(
+  reason: BrowserTakeoverReason | undefined,
+  task?: string,
+  until = TAKEOVER_BLOCKS_TOOLS_UNTIL_ANSWER,
+): string {
   const place = task === undefined ? "one of your chats" : `your task “${task}”, not in this chat,`;
   const opened = task === undefined ? "that chat" : "that task";
   const waits =
@@ -1531,8 +1552,8 @@ export function browserTakeoverBlocksTools(reason: BrowserTakeoverReason | undef
       : `waits for the user in your task “${task}”, not in this chat`;
   const openTask = task === undefined ? "" : "open that task, ";
   return reason === "sign-in-blocked"
-    ? `Browser tools are unavailable during user takeover. A browser card in ${place} asks the user to sign in on their own computer. Tell the user in one or two short sentences to open ${opened} in the OpenBot desktop app, select “Sign in on this computer” on the card, sign in in the window that opens, and then select “Done” in OpenBot. When that window is closed, OpenBot shows “Open the sign-in window”. Name “I’m done” only when the user says that the card has no “Sign in on this computer”. “Cancel” stops the step. ${TAKEOVER_BLOCKS_TOOLS_UNTIL_ANSWER}`
-    : `Browser tools are unavailable during user takeover. A browser card ${waits}. Tell the user in one short sentence to ${openTask}finish the browser step and select “I’m done” on that card, or “Cancel” to stop it. ${TAKEOVER_BLOCKS_TOOLS_UNTIL_ANSWER}`;
+    ? `Browser tools are unavailable during user takeover. A browser card in ${place} asks the user to sign in on their own computer. Tell the user in one or two short sentences to open ${opened} in the OpenBot desktop app, select “Sign in on this computer” on the card, sign in in the window that opens, and then select “Done” in OpenBot. When that window is closed, OpenBot shows “Open the sign-in window”. Name “I’m done” only when the user says that the card has no “Sign in on this computer”. “Cancel” stops the step. ${until}`
+    : `Browser tools are unavailable during user takeover. A browser card ${waits}. Tell the user in one short sentence to ${openTask}finish the browser step and select “I’m done” on that card, or “Cancel” to stop it. ${until}`;
 }
 
 export type SavedLoginSkip = "not-connected" | "no-password" | "no-authenticator-key" | "unreadable";
@@ -1611,11 +1632,19 @@ export function hiddenMcpToolWaitingResult(): DynamicToolResult {
   return openBotToolResult(value);
 }
 
-export function browserTakeoverReleasedResult(tool: string, tabId: string, vaultSkipped?: string): DynamicToolResult {
+export function browserTakeoverReleasedResult(
+  tool: string,
+  tabId: string,
+  vaultSkipped?: string,
+  untilNextRun = false,
+): DynamicToolResult {
+  const closes = untilNextRun
+    ? "When nobody answers, the card closes when this routine runs again, with no message to you."
+    : "When nobody answers for one hour, the card closes by itself, with no message to you, and the browser tools work again.";
   const value = {
     status: "waiting",
     ...(vaultSkipped ? { vaultSkipped } : {}),
-    next: `The user has not finished yet. The card stays open for the user, and the browser tools of this chat stay unavailable until the user finishes. When nobody answers for one hour, the card closes by itself, with no message to you, and the browser tools work again. When the user finishes or cancels, the result arrives as the user's next message. Do not call ${tool} again for tab "${tabId}" in this turn. Tell the user in one short sentence that the browser waits for them, and end your turn unless other work does not need the browser.`,
+    next: `The user has not finished yet. The card stays open for the user, and the browser tools of this chat stay unavailable until the user finishes. ${closes} When the user finishes or cancels, the result arrives as the user's next message. Do not call ${tool} again for tab "${tabId}" in this turn. Tell the user in one short sentence that the browser waits for them, and end your turn unless other work does not need the browser.`,
   };
   return openBotToolResult(value);
 }

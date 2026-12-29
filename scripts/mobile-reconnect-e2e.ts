@@ -1,4 +1,4 @@
-import { mock } from "bun:test";
+import { mock, spyOn } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { sourceText } from "@openbot/i18n/source";
@@ -27,6 +27,10 @@ const CHANGE_SETTLE_MS = 1_000;
 const MOVE_LIMIT_MS = 200;
 const NETWORK_EVENT_LIMIT_MS = 3_000;
 const NETWORK_QUIET_MS = 1_500;
+const HOLD_QUIET_MS = 1_000;
+const HOLD_RETURN_LIMIT_MS = 100;
+const HOLD_TEST_LIMIT_MS = 400;
+const SHARE_SEND_LIMIT_MS = 120_000;
 
 const checks: E2eCheck[] = [];
 const check = makeRecord(checks);
@@ -185,8 +189,12 @@ mock.module("expo-network", () => ({
     return address;
   },
 }));
+const appState = { current: "active" };
 mock.module("react-native", () => ({
   AppState: {
+    get currentState() {
+      return appState.current;
+    },
     addEventListener: (_event: string, listener: (state: string) => void) => {
       appStateListeners.add(listener);
       return { remove: () => appStateListeners.delete(listener) };
@@ -208,6 +216,125 @@ const NETWORK_PATH_MODULE = join(ROOT, "apps", "mobile", "src", "shared", "lib",
 const networkPath = await import(NETWORK_PATH_MODULE);
 if (!isNetworkPathModule(networkPath)) throw new Error("network-path.ts does not export subscribeNetworkMoves.");
 const { subscribeNetworkMoves } = networkPath;
+
+interface ReconnectHold {
+  held(): boolean;
+  startWhileInactive(): void;
+  end(): void;
+  cancel(): void;
+}
+type CreateReconnectHold = (onEnd: () => void, limitMs?: number) => ReconnectHold;
+
+function isReconnectHoldModule(value: unknown): value is { createReconnectHold: CreateReconnectHold } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "createReconnectHold" in value &&
+    typeof value.createReconnectHold === "function"
+  );
+}
+
+const RECONNECT_HOLD_MODULE = join(
+  ROOT,
+  "apps",
+  "mobile",
+  "src",
+  "features",
+  "workspace",
+  "model",
+  "reconnect-hold.ts",
+);
+const reconnectHoldModule = await import(RECONNECT_HOLD_MODULE);
+if (!isReconnectHoldModule(reconnectHoldModule)) throw new Error("reconnect-hold.ts does not export the hold.");
+const { createReconnectHold } = reconnectHoldModule;
+
+function changeAppState(state: string) {
+  appState.current = state;
+  for (const listener of [...appStateListeners]) listener(state);
+}
+
+async function dropWhile(state: "active" | "inactive", limitMs?: number) {
+  appState.current = "active";
+  const statuses: string[] = [];
+  let attempts = 0;
+  let attempted = Promise.withResolvers<void>();
+  const recovery = createRemoteConnectionRecovery(
+    async () => {
+      attempts += 1;
+      attempted.resolve();
+    },
+    () => {},
+    (status) => statuses.push(status.phase),
+  );
+  const hold = createReconnectHold(() => recovery.setActive(true), limitMs);
+  recovery.setActive(true);
+  await attempted.promise;
+  await new Promise((done) => setTimeout(done, 20));
+  attempted = Promise.withResolvers<void>();
+  statuses.length = 0;
+  changeAppState(state);
+  const timers = spyOn(globalThis, "setTimeout");
+  hold.startWhileInactive();
+  const holdLimitMs = timers.mock.calls.at(-1)?.[1] ?? 0;
+  timers.mockRestore();
+  if (hold.held()) recovery.setActive(false);
+  recovery.offline(new Error("The other client took the session."));
+  return {
+    recovery,
+    hold,
+    holdLimitMs,
+    statuses,
+    attempts: () => attempts,
+    nextAttempt: (withinMs: number) =>
+      within(
+        attempted.promise.then(() => true),
+        withinMs,
+      ),
+  };
+}
+
+async function reconnectHolds() {
+  const shared = await dropWhile("inactive");
+  const heldAttempts = shared.attempts();
+  shared.recovery.refresh();
+  shared.recovery.hostOnline();
+  shared.recovery.networkRestored();
+  shared.recovery.resume();
+  shared.recovery.resetBackoff();
+  await shared.nextAttempt(HOLD_QUIET_MS);
+  const duringHold = { attempts: shared.attempts() - heldAttempts, statuses: [...shared.statuses] };
+  changeAppState("active");
+  const onReturn = { attempted: await shared.nextAttempt(HOLD_RETURN_LIMIT_MS), held: shared.hold.held() };
+  await new Promise((done) => setTimeout(done, HOLD_QUIET_MS));
+  const afterReturn = shared.attempts() - heldAttempts;
+  shared.recovery.dispose();
+
+  const visible = await dropWhile("active");
+  const whileActive = { held: visible.hold.held(), attempted: await visible.nextAttempt(HOLD_QUIET_MS) };
+  visible.recovery.dispose();
+
+  const long = await dropWhile("inactive", HOLD_TEST_LIMIT_MS);
+  const beforeLimit = await long.nextAttempt(HOLD_TEST_LIMIT_MS / 2);
+  const afterLimit = await long.nextAttempt(HOLD_TEST_LIMIT_MS);
+  long.recovery.dispose();
+
+  const left = await dropWhile("inactive", HOLD_TEST_LIMIT_MS);
+  left.hold.cancel();
+  changeAppState("active");
+  const afterCancel = await left.nextAttempt(HOLD_TEST_LIMIT_MS * 2);
+  left.recovery.dispose();
+  appState.current = "active";
+  return {
+    limitMs: shared.holdLimitMs,
+    duringHold,
+    onReturn,
+    afterReturn,
+    whileActive,
+    beforeLimit,
+    afterLimit,
+    afterCancel,
+  };
+}
 
 function addressRead(): Promise<void> {
   const count = native.reads + 1;
@@ -462,6 +589,29 @@ async function run() {
     away,
   );
 
+  const holds = await reconnectHolds();
+  check(
+    "a connection lost while the app is inactive is not taken back from the share sheet",
+    holds.duringHold.attempts === 0 && holds.duringHold.statuses.length === 0,
+    holds,
+  );
+  check(
+    "the app connects once, at once, when it is active again",
+    holds.onReturn.attempted === true && !holds.onReturn.held && holds.afterReturn === 1,
+    holds,
+  );
+  check(
+    "a connection lost while the app is active comes back with no wait",
+    !holds.whileActive.held && holds.whileActive.attempted === true,
+    holds,
+  );
+  check(
+    "an app that stays inactive connects after the limit",
+    holds.beforeLimit === null && holds.afterLimit === true && holds.limitMs > SHARE_SEND_LIMIT_MS,
+    holds,
+  );
+  check("a cancelled hold starts no connection", holds.afterCancel === null, holds);
+
   const network = await networkScenarios();
   for (const scenario of network) {
     const changes = scenario.events.map((event) => event.change);
@@ -495,6 +645,7 @@ async function run() {
       gapsMs: gaps.map(Math.round),
       onlineAfterMs: Math.round(recovery.onlineAfterMs),
     },
+    reconnectHolds: holds,
     network,
     checks,
   };

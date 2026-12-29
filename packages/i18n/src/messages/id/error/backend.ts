@@ -589,6 +589,10 @@ export const messages = {
   "error.backend.dashboardChart": "Bagan pada kartu tidak valid.",
   "error.backend.dashboardContent": "Judul atau isi kartu kosong atau terlalu panjang.",
   "error.backend.dashboardRefresh": "Pembaruan otomatis memerlukan perintah dan interval antara 10 detik dan 1 hari.",
+  "error.backend.dashboardTabLimit": "Dasbor hanya dapat memuat {limit} tab.",
+  "error.backend.dashboardTabGone": "Tab tidak ada atau sudah dihapus.",
+  "error.backend.dashboardTabAccess":
+    "Tab ini berisi kartu dari agen yang tidak dapat Anda gunakan. Minta admin untuk mengubahnya.",
   "error.backend.dashboardPageLimit": "Dasbor hanya dapat memuat {limit} halaman.",
   "error.backend.dashboardPageGone": "Halaman tidak ada atau sudah dihapus.",
   "error.backend.dashboardPagePublishUnavailable": "Masuk ke OpenBot untuk memublikasikan halaman.",
@@ -782,6 +786,7 @@ export const messages = {
   "error.backend.taskOpenLimitReached":
     "Agen ini memiliki {count} tugas terbuka. Tutup satu tugas, lalu mulai atau buka tugas lain.",
   "error.backend.taskRemoteUnsupported": "Tugas hanya tersedia untuk agen di komputer ini.",
+  "error.backend.taskFollowUpFailed": "Tindak lanjut pukul {time} UTC di “{title}” gagal. {reason}",
   "error.backend.taskMessageFailed": "OpenBot gagal mengirim pesan ke tugas. Coba lagi nanti.",
   "error.backend.taskStartFailed": "OpenBot gagal memulai tugas. Kerjakan tugasnya dalam giliran ini.",
   "error.backend.uiBlockActionRunning": "OpenBot masih mengerjakannya. Tunggu hingga selesai.",

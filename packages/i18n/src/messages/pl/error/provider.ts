@@ -239,6 +239,8 @@ export const messages = {
     "{provider} nie zakończył uruchamiania w ciągu {seconds} s. Komputer może być zajęty.",
   "error.provider.acpModelsTimedOut":
     "{provider} nie podał listy modeli w ciągu {seconds} s. Komputer może być zajęty.",
+  "error.provider.acpChatUnsupported":
+    "{provider} nie może rozpocząć czatu. Ta wersja {provider} nie obsługuje czatów w OpenBot. Otwórz Dostawcy, wybierz {provider} i usuń go. Możesz zainstalować go ponownie, gdy jego twórca wyda nową wersję.",
   "error.provider.startStopped":
     "{provider} kilka razy z rzędu się nie uruchomił, więc OpenBot przestał próbować. Odśwież dostawców, aby spróbować ponownie.",
   "error.provider.startPaused":
@@ -325,6 +327,8 @@ export const messages = {
     "OpenCode Go odrzucił żądanie. Nowy klucz API tego nie naprawi. Twój plan OpenCode Go może być nieaktywny albo OpenCode Go może blokować Twoją sieć: niektóre usługi blokują VPN, serwery proxy lub niektóre kraje. Sprawdź w OpenCode Console, czy plan jest aktywny, albo wyłącz VPN, a potem spróbuj ponownie. Możesz też wybrać inny model.",
   "error.provider.opencodeGoRefusalReason":
     "OpenCode Go odrzucił żądanie. Sprawdź swój plan i klucz API w OpenCode Console albo wybierz inny model.\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "OpenCode nie mógł teraz odnowić logowania do Twojego konta OpenCode. Za chwilę wyślij wiadomość ponownie. Jeśli błąd się powtarza, sprawdź połączenie internetowe komputera, na którym działa agent.",
   "error.provider.opencodeServiceFailure":
     "OpenCode nie ukończył tej tury, ponieważ jego lokalna usługa uległa awarii. Spróbuj ponownie. Jeśli błąd się powtarza, połącz ponownie OpenCode w Ustawieniach.",
   "error.provider.opencodeStorageFailure":
@@ -352,6 +356,10 @@ export const messages = {
     "Ten czat nie mieści się w oknie kontekstu modelu. W Ollama lub LM Studio wczytaj model z większą długością kontekstu i wpisz to samo okno w ustawieniach jego dostawcy w OpenBot. Możesz też wybrać większy model.",
   "error.provider.customEndpointContextTooSmall":
     "Ten czat nie mieści się w oknie kontekstu modelu. Wpisz prawdziwe okno kontekstu modelu w ustawieniach jego dostawcy w OpenBot albo wybierz model z większym oknem.",
+  "error.provider.customEndpointContextOverflow":
+    "Instrukcje i narzędzia agenta oraz ten czat nie mieszczą się w oknie kontekstu „{provider}”. Wczytaj tam model z większą długością kontekstu i wpisz to samo okno w OpenBot. Możesz też wybrać większy model.",
+  "error.provider.contextOverflow":
+    "Instrukcje i narzędzia agenta oraz ten czat nie mieszczą się w oknie kontekstu modelu. Wybierz większy model. Jeśli uruchamiasz model u siebie, możesz też wczytać go z większą długością kontekstu i wpisać to samo okno w ustawieniach jego dostawcy w OpenBot.",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "Plan dostawcy modelu przyjmuje tylko {limit} tokenów na minutę. Ta wiadomość potrzebuje {requested} tokenów, bo zawiera też instrukcje i narzędzia agenta. Czekanie ani krótsza wiadomość tego nie naprawi. Wybierz inny model albo większy plan na koncie dostawcy.",
   "error.provider.opencodeFreeLimit":

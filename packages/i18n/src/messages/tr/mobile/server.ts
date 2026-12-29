@@ -364,6 +364,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "Geri al",
   "mobile.server.threads.reopen": "Geri yükle",
   "mobile.server.threads.queued": "Bu dizide bekleyen mesajlar",
+  "mobile.server.threads.queuedCount": { one: "{count} mesaj bekliyor", other: "{count} mesaj bekliyor" },
   "mobile.server.threads.failedTitle": "Dizi başarısız oldu",
   "mobile.server.threads.failedBody": "Sağlayıcı bir neden belirtmedi. Yeniden denemek için mesaj gönder.",
   "mobile.server.threads.messagePlaceholder": "Diziye mesaj",

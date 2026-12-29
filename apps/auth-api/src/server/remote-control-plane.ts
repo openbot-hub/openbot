@@ -173,7 +173,7 @@ import {
   hostTruthSessionEndedHosts,
   hostTruthStore,
 } from "./host-truth";
-import type { HostTruthExpected, HostTruthHost } from "./host-truth-object";
+import type { HostTruthExpected, HostTruthHost, HostTruthMemberRow } from "./host-truth-object";
 import {
   type HostTruthSourceStore,
   hostTruthSourceStore,
@@ -191,7 +191,13 @@ import {
 } from "./hosted-absence-cache";
 import { ROUTE_STATE_COLUMNS, routeHostState } from "./hosted-route-state";
 import { CheckingLiveCredential, noteLiveCheck } from "./live-credential";
-import { type HostReadStart, type MembershipTruth, membershipTruth } from "./membership-truth";
+import {
+  type HostReadStart,
+  type ListedMemberRow,
+  type MembershipTruth,
+  membershipTruth,
+  sortedMemberRows,
+} from "./membership-truth";
 import {
   bookmarkedPrimaryD1,
   clientBookmarkD1,
@@ -802,6 +808,7 @@ interface RemoteMembershipRow {
 
 interface CheckedMembership extends RemoteMembershipRow {
   host_read_start?: HostReadStart;
+  member_rows?: readonly HostTruthMemberRow[] | null;
 }
 
 interface RemoteSessionRow extends RemoteMembershipRow {
@@ -3030,28 +3037,57 @@ export class RemoteControlPlane {
     (operation) => operation.pipe(Effect.provide(this.#layer)),
   ).bind(this);
 
-  readonly listMembers = Effect.fn("RemoteControlPlane.listMembers")(
-    function* (this: RemoteControlPlane, userId: string, hostId: string) {
-      const dependencies = yield* RemoteDependencies;
-      const reader = yield* this.#requireRole(hostId, userId, ["owner", "admin", "member"], "replica");
-      const memberships = yield* remoteCall(() =>
-        memberRows(dependencies, reader.host_read_start ?? null)
-          .prepare(
-            `SELECT m.membership_id, m.user_id, m.role, m.status, m.created_at
+  readonly #listedMemberRows = Effect.fn("RemoteControlPlane.listedMemberRows")(function* (
+    this: RemoteControlPlane,
+    hostId: string,
+    userId: string,
+  ): Effect.fn.Return<readonly HostTruthMemberRow[], RemoteFailure, RemoteDependencies> {
+    const dependencies = yield* RemoteDependencies;
+    const truth = dependencies.membershipTruth?.mode === "read" ? dependencies.membershipTruth : null;
+    const served = truth !== null && dependencies.addBackCuts.has("member-rows");
+    const compared = truth !== null && !served && dependencies.addBackCuts.has("member-rows-compare");
+    const reader = yield* this.#requireRole(
+      hostId,
+      userId,
+      ["owner", "admin", "member"],
+      served || compared ? "replica-members" : "replica",
+    );
+    const copied = reader.member_rows ?? null;
+    if (served) yield* truth.countRows(copied ? "object" : "d1", dependencies.now());
+    if (served && copied) return sortedMemberRows(copied);
+    const memberships = yield* remoteCall(() =>
+      memberRows(dependencies, reader.host_read_start ?? null)
+        .prepare(
+          `SELECT m.membership_id, m.user_id, m.role, m.status, m.created_at
          FROM remote_memberships m
          WHERE m.host_id = ?
          ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, m.created_at`,
+        )
+        .bind(hostId)
+        .all<HostTruthMemberRow>(),
+    );
+    const listed = memberships.results ?? [];
+    if (compared) {
+      const primary = remoteCall(() =>
+        hostTruthPrimary(dependencies, primaryD1(dependencies.database))
+          .prepare(
+            "SELECT membership_id, user_id, role, status, created_at, updated_at FROM remote_memberships WHERE host_id = ?",
           )
           .bind(hostId)
-          .all<{
-            membership_id: string;
-            user_id: string;
-            role: RemoteMemberRole;
-            status: "active" | "revoked";
-            created_at: number;
-          }>(),
+          .all<ListedMemberRow>(),
+      ).pipe(
+        Effect.map((result) => result.results ?? []),
+        Effect.orElseSucceed(() => null),
       );
-      const rows = memberships.results ?? [];
+      truth.compareRows(hostId, userId, { copied, listed, primary }, dependencies.now());
+    }
+    return listed;
+  });
+
+  readonly listMembers = Effect.fn("RemoteControlPlane.listMembers")(
+    function* (this: RemoteControlPlane, userId: string, hostId: string) {
+      const dependencies = yield* RemoteDependencies;
+      const rows = yield* this.#listedMemberRows(hostId, userId);
       const accounts =
         rows.length === 0
           ? []
@@ -3362,6 +3398,13 @@ export class RemoteControlPlane {
             )
             .bind(now, invite.host_id, user.id, ...joinedNow),
           this.#authEventStatement({ type: "account-servers-changed", userId: user.id }, now, undefined, writes),
+          this.#ownerServersChangedStatement(
+            invite.host_id,
+            user.id,
+            now,
+            { sql: JOINED_NOW_SQL, binds: [...joinedNow] },
+            writes,
+          ),
         ]),
       );
       if ((accepted[0]?.meta.changes ?? 0) > 0)
@@ -3449,6 +3492,13 @@ export class RemoteControlPlane {
               sql: JOINED_NOW_SQL,
               binds: [...joinedNow],
             },
+            writes,
+          ),
+          this.#ownerServersChangedStatement(
+            hostId,
+            userId,
+            now,
+            { sql: JOINED_NOW_SQL, binds: [...joinedNow] },
             writes,
           ),
         ]),
@@ -3626,6 +3676,7 @@ export class RemoteControlPlane {
             applied,
             writes,
           ),
+          this.#ownerServersChangedStatement(input.hostId, membership.user_id, now, applied, writes),
         ]),
       );
       yield* this.#hostChanged(input.hostId, true, "all", "notified-by-caller");
@@ -6353,12 +6404,19 @@ export class RemoteControlPlane {
     hostId: string,
     userId: string,
     roles: RemoteMemberRole[],
-    reads: "request" | "replica" | "written" = "request",
+    reads: "request" | "replica" | "replica-members" | "written" = "request",
   ): Effect.fn.Return<CheckedMembership, RemoteFailure, RemoteDependencies> {
     const dependencies = yield* RemoteDependencies;
     const truth = dependencies.membershipTruth;
+    const replicaReads = reads === "replica" || reads === "replica-members";
     if (truth?.mode === "read" && reads !== "written") {
-      const answer = yield* truth.read(hostId, userId, dependencies.now(), reads === "replica" ? "cache" : "none");
+      const answer = yield* truth.read(
+        hostId,
+        userId,
+        dependencies.now(),
+        replicaReads ? "cache" : "none",
+        reads === "replica-members" ? "with-members" : undefined,
+      );
       if (answer.state === "unavailable") return yield* hostTruthUnavailable();
       const found = answer.membership;
       return yield* remoteValidate(() =>
@@ -6369,6 +6427,7 @@ export class RemoteControlPlane {
             user_id: userId,
             status: "active",
             host_read_start: answer.hostReadStart,
+            member_rows: answer.members,
           },
           roles,
         ),
@@ -6391,13 +6450,13 @@ export class RemoteControlPlane {
           .first<RemoteMembershipRow>(),
       );
     const hostTruth = dependencies.hostTruthDatabase;
-    if (reads === "replica") {
+    if (replicaReads) {
       const replica = yield* membership(replicaD1(hostTruth ?? dependencies.database));
       if (replica && roles.includes(replica.role)) return compared(replica);
     }
     const row = compared(
       yield* membership(
-        hostTruthPrimary(dependencies, reads === "replica" ? primaryD1(dependencies.database) : dependencies.database),
+        hostTruthPrimary(dependencies, replicaReads ? primaryD1(dependencies.database) : dependencies.database),
       ),
     );
     return yield* remoteValidate(() => this.#assertRole(row, roles));
@@ -7890,6 +7949,29 @@ export class RemoteControlPlane {
       return authEventStatement(writes.database, event, now, condition, this.#leaseAuthEvent(now, "host"), "host");
     }
     return authEventStatement(this.#database, event, now, condition, this.#leaseAuthEvent(now));
+  }
+
+  #ownerServersChangedStatement(
+    hostId: string,
+    excludeUserId: string,
+    now: number,
+    condition: SqlCondition | undefined,
+    writes: AuthEventWrites,
+  ): D1PreparedStatement {
+    const lease = this.#leaseAuthEvent(now, writes.outbox);
+    return writes.database
+      .prepare(
+        outboxSql(
+          writes.outbox,
+          `INSERT INTO remote_auth_events(event_id, payload, created_at, attempts, next_attempt_at, attempted_at)
+         SELECT ?,
+                json_object('type', 'account-servers-changed', 'userId', owner_user_id),
+                ?, 0, ?, ?
+           FROM remote_hosts
+          WHERE host_id = ? AND owner_user_id <> ?${condition ? ` AND ${condition.sql}` : ""}`,
+        ),
+      )
+      .bind(lease.eventId, now, lease.until, now, hostId, excludeUserId, ...(condition?.binds ?? []));
   }
 
   #authEpochEventStatement(

@@ -206,6 +206,8 @@ export const messages = {
   "error.provider.serviceUnreachableTryAgain": "{provider} 無法連線到其服務。請檢查網路連線，然後重試。",
   "error.provider.acpStartTimedOut": "{provider} 未能在 {seconds} 秒內完成啟動。電腦可能正忙。",
   "error.provider.acpModelsTimedOut": "{provider} 未能在 {seconds} 秒內列出它的模型。電腦可能正忙。",
+  "error.provider.acpChatUnsupported":
+    "{provider} 無法開始對話。該版本的 {provider} 不支援在 OpenBot 中對話。請開啟供應商，選擇 {provider} 並將其移除。在其開發者發布新版本後，你可以重新安裝。",
   "error.provider.startStopped": "{provider} 連續多次沒有啟動，因此 OpenBot 不再嘗試。請重新整理供應商後重試。",
   "error.provider.startPaused":
     "{provider} 連續多次啟動失敗。OpenBot 會在下一條訊息或自動化任務時再試。要立即重試，請重新整理供應商。",
@@ -287,6 +289,8 @@ export const messages = {
     "OpenCode Go 拒絕了該請求。新的 API 金鑰無法解決此問題。你的 OpenCode Go 方案可能未啟用，或者 OpenCode Go 可能遮蔽了你的網路：某些服務會遮蔽 VPN、代理或某些國家/地區。請在 OpenCode Console 中確認方案已啟用，或關閉 VPN，然後重試。你也可以選擇其他模型。",
   "error.provider.opencodeGoRefusalReason":
     "OpenCode Go 拒絕了該請求。請在 OpenCode Console 中檢查你的方案和 API 金鑰，或選擇其他模型。\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "OpenCode 目前無法續期你的 OpenCode 帳戶登入。請稍後重新發送訊息。如果錯誤仍然出現，請檢查執行該智慧體的電腦的網路連線。",
   "error.provider.opencodeServiceFailure":
     "OpenCode 無法完成這一輪，因為它的本機服務失敗了。請重試。如果錯誤仍然出現，請在「設定」中重新連線 OpenCode。",
   "error.provider.opencodeStorageFailure":
@@ -314,6 +318,10 @@ export const messages = {
     "此聊天超出了模型的上下文視窗。請在 Ollama 或 LM Studio 中以更大的上下文長度載入模型，並在 OpenBot 中該模型提供方的設定裡填寫相同的視窗。或者選擇更大的模型。",
   "error.provider.customEndpointContextTooSmall":
     "此聊天超出了模型的上下文視窗。請在 OpenBot 中該模型提供方的設定裡填寫模型的真實上下文視窗，或者選擇視窗更大的模型。",
+  "error.provider.customEndpointContextOverflow":
+    "助手的指令、工具和該對話超出了「{provider}」的上下文視窗。請在那裡以更大的上下文長度載入模型，並在 OpenBot 中填寫相同的視窗。或者選擇更大的模型。",
+  "error.provider.contextOverflow":
+    "助手的指令、工具和該對話超出了模型的上下文視窗。請選擇更大的模型。如果模型由你自己執行，也可以用更大的上下文長度載入它，並在 OpenBot 中該模型提供方的設定裡填寫相同的視窗。",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "模型供應商的方案每分鐘只接受 {limit} 個 token。此訊息需要 {requested} 個 token，因為它還包含智慧體的指令和工具。等待或縮短訊息都無法解決。請改用其他模型，或在供應商帳號中選擇更大的方案。",
   "error.provider.opencodeFreeLimit":

@@ -420,6 +420,12 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "Cofnij",
   "mobile.server.threads.reopen": "Przywróć",
   "mobile.server.threads.queued": "Wiadomości czekające w tym wątku",
+  "mobile.server.threads.queuedCount": {
+    one: "{count} wiadomość czeka",
+    few: "{count} wiadomości czekają",
+    many: "{count} wiadomości czeka",
+    other: "{count} wiadomości czeka",
+  },
   "mobile.server.threads.failedTitle": "Wątek nie powiódł się",
   "mobile.server.threads.failedBody": "Dostawca nie podał przyczyny. Wyślij wiadomość, aby spróbować ponownie.",
   "mobile.server.threads.messagePlaceholder": "Wiadomość do wątku",

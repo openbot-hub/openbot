@@ -57,7 +57,7 @@ const executablePath = resolve(appPath, "openbot");
 const resourcesPath = resolve(appPath, "resources");
 const asarPath = resolve(resourcesPath, "app.asar");
 const voiceRuntimePath = resolve(resourcesPath, "voice/runtime");
-const voiceRuntimeLibraries = ["sherpa-onnx.node", "libsherpa-onnx-c-api.so", "libonnxruntime.so"];
+const voiceRuntimeLibraries = ["sherpa-onnx.node", "libsherpa-onnx-c-api.so", "libonnxruntime.so", "libtinyasr.so"];
 const voiceSessionSettingsPath = resolve(voiceRuntimePath, "no-arena.cfg");
 const voiceHostPath = resolve(resourcesPath, "app.asar.unpacked/out/main/voice-transcription-host.js");
 const speechHostPath = resolve(resourcesPath, "app.asar.unpacked/out/main/voice-speech-host.js");
@@ -73,6 +73,7 @@ await Promise.all([
   access(resolve(resourcesPath, "licenses/LICENSES.chromium.html")),
   access(resolve(resourcesPath, "licenses/THIRD-PARTY-LICENSES.txt")),
   access(resolve(resourcesPath, "licenses/sherpa-onnx-LICENSE")),
+  access(resolve(resourcesPath, "licenses/Telegram-TinyASR-LICENSE")),
   access(resolve(resourcesPath, "licenses/onnxruntime-LICENSE")),
   ...voiceRuntimeLibraries.map((name) => access(resolve(voiceRuntimePath, name))),
   access(voiceSessionSettingsPath),
@@ -119,23 +120,22 @@ for (const [path, name] of [
     throw new Error(`The ${name} host must import nothing but node: builtins.`);
   }
 }
-if (architecture === "x64") {
-  await Promise.all(
-    ["sunshine", "web-server", "streamer", "static/stream.html"].map((name) =>
-      access(resolve(resourcesPath, "remote-desktop-runtime/linux/x64", name)),
-    ),
-  );
-  await Promise.all(
-    ["darwin", "win32"].map((name) =>
-      assertAbsent(resolve(resourcesPath, "remote-desktop-runtime", name), "Only this platform's runtime ships"),
-    ),
-  );
-} else {
-  await assertAbsent(
-    resolve(resourcesPath, "remote-desktop-runtime"),
-    "Remote desktop is not available on Linux arm64",
-  );
-}
+const remoteDesktopRuntimePath = resolve(resourcesPath, "remote-desktop-runtime/linux", architecture);
+const remoteDesktopExecutables = ["sunshine", "web-server", "streamer"];
+await Promise.all([
+  ...remoteDesktopExecutables.map((name) => access(resolve(remoteDesktopRuntimePath, name))),
+  access(resolve(remoteDesktopRuntimePath, "static/stream.html")),
+]);
+await Promise.all(remoteDesktopExecutables.map((name) => assertElfMachine(resolve(remoteDesktopRuntimePath, name))));
+await Promise.all([
+  ...["darwin", "win32"].map((name) =>
+    assertAbsent(resolve(resourcesPath, "remote-desktop-runtime", name), "Only this platform's runtime ships"),
+  ),
+  assertAbsent(
+    resolve(resourcesPath, "remote-desktop-runtime/linux", architecture === "x64" ? "arm64" : "x64"),
+    "Only this architecture's runtime ships",
+  ),
+]);
 
 await Promise.all(
   ["codex", "claude", "grok", "cloudflared"].map((name) =>

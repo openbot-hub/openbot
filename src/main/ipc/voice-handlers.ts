@@ -205,9 +205,11 @@ export function voiceIpcHandlers({
       ),
       transcribe: payloadHandler(
         parseVoiceTranscription,
-        ({ audio }): Promise<VoiceTranscriptionResult> =>
+        ({ audio, context }): Promise<VoiceTranscriptionResult> =>
           runCauseEffect(
-            server.dictates() ? server.transcribe(audio, voice.getSettings().language) : voice.transcribe(audio),
+            server.dictates()
+              ? server.transcribe(audio, voice.getSettings().language)
+              : voice.transcribe(audio, undefined, context),
           ),
       ),
       hasSpeech: payloadHandler(

@@ -250,6 +250,17 @@ export function appendRoutineDigest(
   return handoffPacket(history, digests);
 }
 
+export function restoredHandoff(
+  sent: string | undefined,
+  pending: string | undefined,
+  note: string | null,
+): string | undefined {
+  if (sent === undefined && note === null) return pending;
+  const before = handoffParts(sent);
+  const history = note === null ? before.history : [before.history, redactSecrets(note)].join("\n\n");
+  return handoffPacket(history, [...new Set([...before.digests, ...handoffParts(pending).digests])]);
+}
+
 export function unsentHandoff(current: string, sent: string | undefined): string | undefined {
   if (current === sent) return undefined;
   const now = handoffParts(current);

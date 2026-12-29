@@ -445,8 +445,9 @@ approval, queue, routine, workflow, Proactivity, team, server opening time, brow
 provider, voice transcription, voice conversation, spoken reply, voice model download, spoken reply setting,
 reaction, Hosted Site, hosted server offer, hosted server plans, plan and member limits, license,
 contact sales, provider usage limit, agent template, phone connection, connector, Computer Use
-permission, help link, channel, server export and import, Usage view, and confirmed
-application-version-change actions. Plans and license events send the plan, billing interval,
+permission, help link, channel, server export and import, Usage view, page rail, and confirmed
+application-version-change actions. Page rail events send only which page you opened,
+such as Library, and whether you opened it from the rail or from its **More** menu. Plans and license events send the plan, billing interval,
 currency, where the plans were opened, and whether a license user count went up or down; they do
 not send a price, a payment detail or a Stripe ID. Onboarding events send which of the offered
 tasks you selected, whether you typed your own task, the kind of weekly task you chose, and how many
@@ -3308,7 +3309,8 @@ environment that started OpenBot. OpenBot gives that key only to the local CLI, 
 and does not store it. The CLI keeps its login and session files in `~/.cline`, or in `$CLINE_DIR`.
 OpenBot does not read, copy, or upload these files. When OpenBot reads the Cline model list, it
 also sends `GET https://api.cline.bot/api/v1/ai/cline/recommended-models` to read Cline's free
-models, which the CLI does not list. The request has no account, key, or prompt in it, and Cline
+models, which the CLI does not list, and `GET https://api.cline.bot/api/v1/ai/cline/models` to hide
+free models that Cline does not offer now. The requests have no account, key, or prompt in them, and Cline
 sees the IP address of this computer. Cline's terms apply:
 <https://cline.bot/tos>. Team members see the host's Cline agents, as
 for the other providers, when their app supports Cline.

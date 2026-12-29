@@ -251,6 +251,8 @@ export const messages = {
     "{provider} の起動が {seconds} 秒以内に完了しませんでした。コンピューターの負荷が高い可能性があります。",
   "error.provider.acpModelsTimedOut":
     "{provider} が {seconds} 秒以内にモデルを一覧表示しませんでした。コンピューターの負荷が高い可能性があります。",
+  "error.provider.acpChatUnsupported":
+    "{provider} はチャットを開始できません。このバージョンの {provider} は OpenBot でのチャットに対応していません。プロバイダーを開き、{provider} を選択して削除してください。作成者が新しいバージョンを公開したら、もう一度インストールできます。",
   "error.provider.startStopped":
     "{provider} の起動に続けて何度も失敗したため、OpenBot は再試行を停止しました。プロバイダーを更新して再試行してください。",
   "error.provider.startPaused":
@@ -339,6 +341,8 @@ export const messages = {
     "OpenCode Go がリクエストを拒否しました。新しい API キーでは解決しません。OpenCode Go のプランが有効でないか、OpenCode Go がお使いのネットワークをブロックしている可能性があります。一部のサービスは VPN、プロキシ、または一部の国をブロックします。OpenCode Console でプランが有効か確認するか、VPN をオフにしてから、もう一度お試しください。別のモデルを選ぶこともできます。",
   "error.provider.opencodeGoRefusalReason":
     "OpenCode Go がリクエストを拒否しました。OpenCode Console でプランと API キーを確認するか、別のモデルを選んでください。\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "OpenCode アカウントのサインインを今は更新できませんでした。少し待ってからメッセージをもう一度送信してください。エラーが続く場合は、エージェントを実行しているコンピューターのインターネット接続を確認してください。",
   "error.provider.opencodeServiceFailure":
     "OpenCode のローカルサービスが失敗したため、このターンを完了できませんでした。もう一度お試しください。エラーが続く場合は、設定で OpenCode を再接続してください。",
   "error.provider.opencodeStorageFailure":
@@ -367,6 +371,10 @@ export const messages = {
     "このチャットはモデルのコンテキストウィンドウに収まりません。Ollama または LM Studio で、より大きいコンテキスト長でモデルを読み込み、OpenBot のプロバイダー設定に同じウィンドウを入力してください。または、より大きいモデルを選んでください。",
   "error.provider.customEndpointContextTooSmall":
     "このチャットはモデルのコンテキストウィンドウに収まりません。OpenBot のプロバイダー設定にモデルの実際のコンテキストウィンドウを入力するか、より大きいウィンドウのモデルを選んでください。",
+  "error.provider.customEndpointContextOverflow":
+    "エージェントの指示、ツール、このチャットが「{provider}」のコンテキストウィンドウに収まりません。そこでより大きいコンテキスト長でモデルを読み込み、OpenBot に同じウィンドウを入力してください。または、より大きいモデルを選んでください。",
+  "error.provider.contextOverflow":
+    "エージェントの指示、ツール、このチャットがモデルのコンテキストウィンドウに収まりません。より大きいモデルを選んでください。モデルを自分で動かしている場合は、より大きいコンテキスト長で読み込み、OpenBot のプロバイダー設定に同じウィンドウを入力することもできます。",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "モデルプロバイダーのプランでは 1 分あたり {limit} トークンまでしか受け付けません。このメッセージにはエージェントの指示とツールも含まれるため、{requested} トークンが必要です。待っても、メッセージを短くしても解決しません。別のモデルを選ぶか、プロバイダーのアカウントでより大きなプランを選んでください。",
   "error.provider.opencodeFreeLimit":

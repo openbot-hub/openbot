@@ -1,4 +1,4 @@
-import type { ChannelPage, ChannelTaskWait } from "@openbot/contracts/ipc";
+import { type ChannelPage, type ChannelTaskWait, cancelEndsOtherChannelWork } from "@openbot/contracts/ipc";
 import type { ChannelLimitWait } from "@openbot/team-client/channel-limit-waits";
 import { Button, ErrorReference } from "@openbot/ui";
 import { SettingsPanel, SettingsPanelContent, SettingsPanelHeader } from "@openbot/ui/components/SettingsPanel";
@@ -343,6 +343,7 @@ export function ChannelAboveComposer(props: { channelId: string; limitWaits: Lim
             name={name}
             onResume={resumeTask}
             onCancel={onCancel()}
+            cancelEndsOtherWork={(taskId) => cancelEndsOtherChannelWork(current().tasks, taskId)}
             assignmentLimit={channels.assignmentLimitSettings(current().channel)}
           />
         </>

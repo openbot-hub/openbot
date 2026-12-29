@@ -1107,6 +1107,8 @@ export const messages = {
   "settings.voice.model.noneKnowsWell": "Aucun modèle ici ne connaît encore bien ces langues : {languages}.",
   "settings.voice.model.gradeHelp":
     "Les notes sont l’estimation d’OpenBot de la façon dont un modèle connaît chacune de vos langues, de A (la meilleure) à C. Avec 3 langues ou plus, la ligne affiche la note la plus faible. Un tiret signifie que le modèle ne prend pas en charge la langue.",
+  "settings.voice.model.tinyasr.description":
+    "Le plus rapide. Téléchargement léger par langue, pour 65 langues. Détecte la langue parlée automatiquement, ou vous pouvez en choisir une.",
   "settings.voice.model.parakeetUltra.description":
     "Moins d’erreurs que Parakeet TDT, dans les mêmes 25 langues européennes. Détecte seul la langue parlée.",
   "settings.voice.model.qwen.description":
@@ -1121,6 +1123,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open reconnaît uniquement le thaï. Pour fixer une langue, utilisez Whisper, Cohere ou ElevenLabs.",
   "settings.voice.languages.title": "Langues préférées",
+  "settings.voice.languages.tinyasrDescription":
+    "Choisissez les langues que vous parlez. TinyASR installe l’anglais et un petit pack pour chaque langue ici, et les détecte automatiquement.",
   "settings.voice.languages.description":
     "Les modèles qui connaissent bien ces langues s’affichent en premier, comme suggestions. La voix en direct Codex s’attend aussi à entendre ces langues.",
   "settings.voice.languages.edit": "Modifier les langues préférées",

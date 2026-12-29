@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { deflateSync } from "node:zlib";
+import { TinyAsrFailure, transcribeWithTinyAsr } from "./tinyasr-native";
 import type {
   HeardTranscript,
   VoiceSpeechCheckRequest,
@@ -12,6 +13,7 @@ import type {
 
 const SAMPLE_RATE = 16_000;
 const KNOWN_ENGINES: Record<VoiceTranscriptionEngine, true> = {
+  tinyasr: true,
   "nemo-transducer": true,
   whisper: true,
   "cohere-transcribe": true,
@@ -430,6 +432,31 @@ function toSamples(pcm: Uint8Array, leadingSilence: number): Float32Array {
 }
 
 async function transcribe(request: VoiceTranscriptionRequest): Promise<HeardTranscript> {
+  if (request.engine === "tinyasr") {
+    const libraryPath = request.tinyAsrLibraryPath;
+    if (!libraryPath) throw new HostFailure("runtime-unavailable", "Missing TinyASR shared library path.");
+    const recording = toSamples(request.pcm, request.leadingSilenceSamples);
+    try {
+      const text = transcribeWithTinyAsr({
+        libraryPath,
+        modelDirectory: request.modelDirectory,
+        speechDetector: request.speechDetector,
+        candidates: request.tinyAsrCandidates ?? [],
+        lidFile: request.tinyAsrLidFile,
+        paraFile: request.tinyAsrParaFile,
+        numThreads: request.numThreads,
+        context: request.context,
+        samples: request.pcm.byteLength < 2 ? new Float32Array(0) : recording,
+      });
+      if (!text) return { text: "" };
+      if (isDenseRepeatLoop(text, recording.length / SAMPLE_RATE)) throw new HostFailure("not-understood");
+      return { text };
+    } catch (error) {
+      if (error instanceof HostFailure) throw error;
+      if (error instanceof TinyAsrFailure) throw new HostFailure(error.category, error.detail);
+      throw new HostFailure("inference-failed");
+    }
+  }
   const recording = toSamples(request.pcm, request.leadingSilenceSamples);
   if (
     request.pcm.byteLength >= 2 &&

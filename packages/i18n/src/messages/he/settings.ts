@@ -1096,6 +1096,8 @@ export const messages = {
   "settings.voice.model.noneKnowsWell": "עדיין אין כאן מודל שמכיר היטב את השפות האלה: {languages}.",
   "settings.voice.model.gradeHelp":
     "הציונים הם הערכה של OpenBot לכמה טוב המודל מכיר כל אחת מהשפות שלך, מ-A (הכי טוב) עד C. עם 3 שפות או יותר, השורה מציגה את הציון החלש ביותר. מקף אומר שהמודל לא תומך בשפה.",
+  "settings.voice.model.tinyasr.description":
+    "המהיר ביותר. הורדה קטנה לכל שפה, ב-65 שפות. מזהה את השפה המדוברת בעצמו, או שאפשר לבחור שפה.",
   "settings.voice.model.parakeetUltra.description":
     "פחות שגיאות מ-Parakeet TDT, באותן 25 שפות אירופיות. מזהה בעצמו את השפה המדוברת.",
   "settings.voice.model.qwen.description": "איטי יותר. 30 שפות, גם סינית מעורבת באנגלית. מזהה בעצמו את השפה המדוברת.",
@@ -1109,6 +1111,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open מזהה תאית בלבד. כדי להגדיר שפה, יש להשתמש ב-Whisper, ב-Cohere או ב-ElevenLabs.",
   "settings.voice.languages.title": "שפות מועדפות",
+  "settings.voice.languages.tinyasrDescription":
+    "אפשר לבחור את השפות המדוברות. TinyASR מתקין אנגלית וחבילה קטנה לכל שפה כאן, ומזהה אותן אוטומטית.",
   "settings.voice.languages.description":
     "מודלים שמכירים היטב את השפות האלה מופיעים ראשונים, כמוצעים. גם הקול החי של Codex מצפה לשמוע את השפות האלה.",
   "settings.voice.languages.edit": "עריכת שפות מועדפות",

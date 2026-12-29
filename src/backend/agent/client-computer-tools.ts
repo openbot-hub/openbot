@@ -45,6 +45,8 @@ export type ComputerRequesters = readonly string[] | "unknown" | "script" | null
 export interface ClientComputer {
   computers(memberId: string): readonly ClientComputerInfo[];
   lostComputers(memberId: string): readonly LostClientComputer[];
+  hadComputerUse(memberId: string, computerId: string): boolean;
+  waitForComputerUse(memberId: string, computerId: string, longestMs: number): Effect.Effect<void>;
   call(
     memberId: string,
     computerId: string,
@@ -265,8 +267,10 @@ function renameCheck(
 
 const COMPUTER_USE_NOTE = `Computer Use: action computer_tools once, then computer_use (tool, arguments); Chrome: get_browser_state (existing_profile only on request); user sees cursor and can stop you.`;
 
-const WINDOWS_COMPUTER_USE_TURN_NOTE =
-  "Win: blank Chromium capture -> bring_to_front, retry twice; foreground run_steps <=5, delay_ms <=100, else bring_to_front.";
+export const WINDOWS_WEB_PAGE_WINDOW_RULE =
+  "A msedgewebview2 window is often a page that another app shows in its own window: if a click there is refused or a reread shows no effect, take a new picture of that app's main window and, if it shows the item, click it there once by x,y (no element_token, delivery_mode foreground; allowed, do not ask), then reread.";
+
+const WINDOWS_COMPUTER_USE_TURN_NOTE = `Win: blank Chromium capture -> bring_to_front, retry twice; foreground run_steps <=5, delay_ms <=100, else bring_to_front. ${WINDOWS_WEB_PAGE_WINDOW_RULE}`;
 
 const MACOS_COMPUTER_USE_TURN_NOTE =
   "Mac: ax_window_unresolved/window_never_read -> get_window_state(include_accessibility_tree:false, include_screenshot:true).";
@@ -274,6 +278,30 @@ const MACOS_COMPUTER_USE_TURN_NOTE =
 function computerUseMissing(computer: ClientComputerInfo): string {
   return `Computer Use is not available on "${computer.name}". The person must update OpenBot on that computer and set up Computer Use there. You can still use the other actions.`;
 }
+
+const AFTER_COMPUTER_USE_STOP =
+  "Your last action may have worked, and pictures and elements from before the stop are no longer valid: read the window again with get_window_state before you click, type or repeat an action.";
+
+function computerUseStopped(computer: ClientComputerInfo): string {
+  return `Computer Use stopped on "${computer.name}" and is not back yet. It worked there before, so do not ask the person to update OpenBot or to set it up again. Try once more in about 30 seconds. ${AFTER_COMPUTER_USE_STOP} If Computer Use is still off then, ask the person to open Settings > Computer Use in OpenBot on that computer, which starts it again or shows what is missing. You can still use the other actions.`;
+}
+
+function computerUseBack(computer: ClientComputerInfo): string {
+  return `Computer Use stopped on "${computer.name}" and is back now, so continue the task with it. This call did not run. ${AFTER_COMPUTER_USE_STOP} If the window shows that your last action did not happen, do only that action again and finish the task.`;
+}
+
+const lostComputerUse = Effect.fn("lostComputerUse")(function* (
+  computer: ClientComputer,
+  memberId: string,
+  target: ClientComputerInfo,
+  longestWaitMs: number,
+) {
+  if (!computer.hadComputerUse(memberId, target.id)) return computerUseMissing(target);
+  yield* computer.waitForComputerUse(memberId, target.id, longestWaitMs);
+  const current = computer.computers(memberId).find((shared) => shared.id === target.id);
+  if (!current) return notReachable(computer, memberId);
+  return current.computerUse ? computerUseBack(current) : computerUseStopped(current);
+});
 
 function compactComputerSummary(computer: ClientComputerInfo): string {
   const access = computer.access === "full" ? "full" : "ask";
@@ -335,6 +363,7 @@ export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
   place: "chat" | "channel" = "chat",
   sentHere = false,
   waiting: (computerName: string) => void = () => undefined,
+  longestWaitMs = Number.POSITIVE_INFINITY,
 ) {
   if (place === "channel") return failure(IN_CHANNEL);
   if (!computer) return failure(notReachable(null, undefined));
@@ -352,7 +381,8 @@ export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
   if (isString(command)) return failure(command);
   const target = chosenComputer(computers, isRecord(args) ? args.machine : undefined);
   if (isString(target)) return failure(target);
-  if (clientComputerNeedsComputerUse(command) && !target.computerUse) return failure(computerUseMissing(target));
+  if (clientComputerNeedsComputerUse(command) && !target.computerUse)
+    return failure(yield* lostComputerUse(computer, memberId, target, longestWaitMs));
   if (command.kind === "rename") {
     const renamed = renameCheck(computers, target, command.name);
     if (renamed) return renamed;

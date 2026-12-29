@@ -565,6 +565,10 @@ export const messages = {
   "error.backend.dashboardChart": "Wykres na karcie jest nieprawidłowy.",
   "error.backend.dashboardContent": "Tytuł lub treść karty jest pusta albo za długa.",
   "error.backend.dashboardRefresh": "Automatyczna aktualizacja wymaga polecenia i odstępu od 10 sekund do 1 dnia.",
+  "error.backend.dashboardTabLimit": "Pulpit może mieć tylko {limit} zakładek.",
+  "error.backend.dashboardTabGone": "Zakładka nie istnieje lub została już usunięta.",
+  "error.backend.dashboardTabAccess":
+    "Ta zakładka ma karty agentów, których nie możesz używać. Poproś administratora o jej zmianę.",
   "error.backend.dashboardPageLimit": "Pulpit może mieć tylko {limit} stron.",
   "error.backend.dashboardPageGone": "Strona nie istnieje lub została już usunięta.",
   "error.backend.dashboardPagePublishUnavailable": "Zaloguj się do OpenBot, aby opublikować stronę.",
@@ -740,6 +744,8 @@ export const messages = {
   "error.backend.taskOpenLimitReached":
     "Liczba otwartych zadań tego agenta: {count}. Zamknij zadanie, a potem rozpocznij lub otwórz inne.",
   "error.backend.taskRemoteUnsupported": "Zadania są dostępne tylko dla agentów na tym komputerze.",
+  "error.backend.taskFollowUpFailed":
+    "Nie udało się przetworzyć kolejnej wiadomości z godziny {time} UTC w wątku „{title}”. {reason}",
   "error.backend.taskMessageFailed": "OpenBot nie może wysłać wiadomości do zadania. Spróbuj ponownie później.",
   "error.backend.taskStartFailed": "OpenBot nie może rozpocząć zadania. Zamiast tego wykonaj pracę w tej turze.",
   "error.backend.uiBlockActionRunning": "OpenBot jeszcze to wykonuje. Poczekaj, aż skończy.",

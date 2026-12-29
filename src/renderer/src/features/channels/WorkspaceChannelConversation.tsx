@@ -147,7 +147,7 @@ function DesktopChannelConversation(props: {
   const appLinks = useConversationAppLinks();
   const { skillsMarketplaceOpen, openMarketplaceApp, generalSettings } = useSettings();
   const { agentStatus, agentList, allProfiles, updateAgent, setAgentAvatar } = useAgents();
-  const { usageLimits } = useTurns();
+  const { usageLimits, wholeApproval } = useTurns();
   const {
     browserTabs,
     activeBrowserTabId,
@@ -241,6 +241,7 @@ function DesktopChannelConversation(props: {
       onTypingChange={() => {}}
       onAnswerPrompt={view.onAnswerPrompt}
       onRespondToApproval={view.onRespondToApproval}
+      wholeApproval={wholeApproval}
       mediaApproval={{
         ...view.mediaApproval,
         setDefault: desktopMediaApprovalDefault(activeServerId),

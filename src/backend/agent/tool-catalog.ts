@@ -271,15 +271,79 @@ export function toolCatalogNames(provider: AgentProviderId): string {
   return catalogNames(catalogFor(provider));
 }
 
-export function visibleToolDefinitions(provider: AgentProviderId) {
-  return OWN_WEB_SEARCH_PROVIDERS.has(provider) ? OWN_WEB_SEARCH_TOOL_DEFINITIONS : ALL_TOOL_DEFINITIONS;
+export interface DirectToolCapabilities {
+  readonly memories?: boolean | undefined;
+  readonly reaction?: boolean | undefined;
+  readonly routineNoUpdate?: boolean | undefined;
+  readonly savedLogins?: boolean | undefined;
 }
 
-export function visibleDynamicTools(provider: AgentProviderId) {
-  if (provider === "codex") return CODEX_DYNAMIC_TOOLS;
-  if (provider === "kimi") return KIMI_DYNAMIC_TOOLS;
-  if (provider === "antigravity") return ANTIGRAVITY_DYNAMIC_TOOLS;
-  return OWN_WEB_SEARCH_PROVIDERS.has(provider) ? OWN_WEB_SEARCH_DYNAMIC_TOOLS : ALL_DYNAMIC_TOOLS;
+export function dynamicToolsKey(params: unknown): string | null {
+  if (!isRecord(params) || !Array.isArray(params.dynamicTools)) return null;
+  const entries = params.dynamicTools.flatMap((namespace) => {
+    if (!isRecord(namespace) || typeof namespace.name !== "string" || !Array.isArray(namespace.tools)) return [];
+    const names = namespace.tools.flatMap((tool) =>
+      isRecord(tool) && typeof tool.name === "string" ? [tool.name] : [],
+    );
+    return [[namespace.name, names] as const];
+  });
+  return JSON.stringify(entries);
+}
+
+const MEMORY_DIRECT_TOOLS: ReadonlySet<string> = new Set(["search_memories", "remember"]);
+
+function allowDirectOpenBotTool(name: string, capabilities?: DirectToolCapabilities): boolean {
+  if (!capabilities) return true;
+  if (capabilities.memories === false && MEMORY_DIRECT_TOOLS.has(name)) return false;
+  if (capabilities.reaction === false && name === "react_to_user_message") return false;
+  if (capabilities.routineNoUpdate === false && name === "routine_no_update") return false;
+  return true;
+}
+
+function hasToolRestrictions(capabilities?: DirectToolCapabilities): boolean {
+  return (
+    capabilities !== undefined &&
+    (capabilities.memories === false ||
+      capabilities.reaction === false ||
+      capabilities.routineNoUpdate === false ||
+      capabilities.savedLogins === false)
+  );
+}
+
+export function visibleToolDefinitions(provider: AgentProviderId, capabilities?: DirectToolCapabilities) {
+  const base = OWN_WEB_SEARCH_PROVIDERS.has(provider) ? OWN_WEB_SEARCH_TOOL_DEFINITIONS : ALL_TOOL_DEFINITIONS;
+  return hasToolRestrictions(capabilities)
+    ? base.filter((tool) => allowDirectOpenBotTool(tool.name, capabilities))
+    : base;
+}
+
+export function visibleDynamicTools(provider: AgentProviderId, capabilities?: DirectToolCapabilities) {
+  const base =
+    provider === "codex"
+      ? CODEX_DYNAMIC_TOOLS
+      : provider === "kimi"
+        ? KIMI_DYNAMIC_TOOLS
+        : provider === "antigravity"
+          ? ANTIGRAVITY_DYNAMIC_TOOLS
+          : OWN_WEB_SEARCH_PROVIDERS.has(provider)
+            ? OWN_WEB_SEARCH_DYNAMIC_TOOLS
+            : ALL_DYNAMIC_TOOLS;
+  if (!hasToolRestrictions(capabilities)) return base;
+  return base.flatMap((namespace) => {
+    if (namespace.name === OPENBOT_DYNAMIC_TOOLS.name) {
+      return [
+        {
+          ...namespace,
+          tools: namespace.tools.filter((tool) => allowDirectOpenBotTool(tool.name, capabilities)),
+        },
+      ];
+    }
+    if (namespace.name === OPENBOT_BROWSER_NAMESPACE && capabilities?.savedLogins === false) {
+      const tools = namespace.tools.filter((tool) => tool.name !== "list_logins");
+      return tools.length > 0 ? [{ ...namespace, tools }] : [];
+    }
+    return [namespace];
+  });
 }
 
 function mcpCatalogTools(catalog: typeof BUILTIN_TOOL_CATALOG): Map<string, DynamicToolNamespace["tools"][number]> {

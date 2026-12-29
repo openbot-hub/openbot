@@ -1037,6 +1037,8 @@ export const messages = {
   "settings.voice.model.noneKnowsWell": "아직 이 언어를 잘 아는 모델이 여기에 없어요: {languages}",
   "settings.voice.model.gradeHelp":
     "등급은 모델이 각 언어를 얼마나 잘 아는지에 대한 OpenBot의 추정치로, A(최고)부터 C까지입니다. 언어가 3개 이상이면 행에 가장 낮은 등급이 표시됩니다. 대시는 모델이 그 언어를 지원하지 않는다는 뜻입니다.",
+  "settings.voice.model.tinyasr.description":
+    "가장 빠릅니다. 65개 언어를 지원하며 언어당 다운로드 용량이 작습니다. 말한 언어를 자동으로 감지하거나 직접 지정할 수 있습니다.",
   "settings.voice.model.parakeetUltra.description":
     "같은 25개 유럽 언어에서 Parakeet TDT보다 오류가 적어요. 말하는 언어를 스스로 찾아내요.",
   "settings.voice.model.qwen.description":
@@ -1051,6 +1053,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open는 태국어만 인식해요. 언어를 지정하려면 Whisper, Cohere 또는 ElevenLabs를 사용해 주세요.",
   "settings.voice.languages.title": "선호 언어",
+  "settings.voice.languages.tinyasrDescription":
+    "사용하는 언어를 선택하세요. TinyASR은 영어와 여기에 추가한 각 언어의 작은 팩을 설치하고 자동으로 감지합니다.",
   "settings.voice.languages.description":
     "이 언어를 잘 아는 모델이 맨 위에 추천으로 표시됩니다. Codex 라이브 음성도 이 언어를 예상하고 듣습니다.",
   "settings.voice.languages.edit": "선호 언어 편집",

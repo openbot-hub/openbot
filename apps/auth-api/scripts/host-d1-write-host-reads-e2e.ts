@@ -1071,7 +1071,10 @@ function ownerTruth(hostReadStart: HostReadStart): MembershipTruth {
         state: "valid",
         membership: { membership_id: "membership-owner", role: "owner" },
         hostReadStart,
+        members: null,
       }),
+    compareRows: () => undefined,
+    countRows: () => Effect.void,
     members: () => Effect.succeed({ state: "unavailable" }),
   };
 }

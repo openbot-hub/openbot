@@ -18,7 +18,7 @@ import { createOpenBotLogger, type LogValue, redactSecrets, redactText } from "@
 import { type CauseCode, classifyFailure, httpStatusCause, structuredCause } from "@openbot/telemetry";
 import { Cause, Deferred, Effect, Exit, Fiber, Option, Schema, Scope, Semaphore } from "effect";
 import { shownFailureDetail } from "./acp-flavor";
-import { chineseAcceptedEfforts, endpointConnectionFailure } from "./acp-flavor-opencode";
+import { chineseAcceptedEfforts, contextOverflowText, endpointConnectionFailure } from "./acp-flavor-opencode";
 import { CONTEXT_COMPACTION_THRESHOLD } from "./agent/context-compaction";
 import { withoutTurnContext } from "./agent/developer-instructions";
 import { secretElicitationField } from "./agent/prompts";
@@ -26,6 +26,7 @@ import { isContextTooSmallFailure, isPiCompactionNoOp } from "./agent/provider-d
 import { waitForSuccessfulProcess } from "./agent/provider-status";
 import { RunawayRepetitionWatch } from "./agent/runaway-repetition";
 import { holdsPicture, toolActivity, toolProgressText } from "./agent/thread-items";
+import { dynamicToolsKey } from "./agent/tool-catalog";
 import { TurnContext } from "./agent/turn-context";
 import {
   type AgentClient,
@@ -554,9 +555,10 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       provider: this.provider,
       reason: this.#redact(reason),
     });
-    return endpointId !== null && this.options.hostedEndpoint?.(endpointId)
-      ? sourceText("error.provider.customEndpointContextTooSmall")
-      : sourceText("error.provider.opencodeContextTooSmall");
+    const endpoint = this.options.customEndpoints?.().find((candidate) => candidate.id === endpointId);
+    return contextOverflowText(
+      endpoint ? { name: endpoint.name, hosted: this.options.hostedEndpoint?.(endpoint.id) === true } : null,
+    );
   }
 
   readonly cancelCompaction = Effect.fn("PiAgentClient.cancelCompaction")(function* (
@@ -1100,7 +1102,9 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const requestedId = getString(params, "threadId");
     if (resume && requestedId) {
       const live = this.#threads.get(requestedId);
-      if (live && (live.configured || !configured)) return live;
+      const nextTools = dynamicToolsKey(params);
+      const toolsChanged = live !== undefined && nextTools !== null && nextTools !== dynamicToolsKey(live.params);
+      if (live && (live.configured || !configured) && !toolsChanged) return live;
       if (live) {
         const replaced = yield* live.gate.withPermit(
           Effect.gen({ self: this }, function* () {

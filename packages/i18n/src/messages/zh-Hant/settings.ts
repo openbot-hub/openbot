@@ -1003,6 +1003,8 @@ export const messages = {
   "settings.voice.model.noneKnowsWell": "這裡還沒有能很好支援這些語言的模型：{languages}。",
   "settings.voice.model.gradeHelp":
     "等級是 OpenBot 對模型掌握你每種語言程度的估計，從 A（最好）到 C。有 3 種或更多語言時，該行顯示最低的等級。短橫線表示模型不支援該語言。",
+  "settings.voice.model.tinyasr.description":
+    "最快。支援 65 種語言，每種語言下載體積小。可自動識別所說語言，也可以手動指定。",
   "settings.voice.model.parakeetUltra.description":
     "在同樣的 25 種歐洲語言中，錯誤比 Parakeet TDT 更少。可自動識別語言。",
   "settings.voice.model.qwen.description": "速度較慢，支援 30 種語言，也支援中英混說。可自動識別語言。",
@@ -1014,6 +1016,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open 只能識別泰語。要指定語言，請使用 Whisper、Cohere 或 ElevenLabs。",
   "settings.voice.languages.title": "首選語言",
+  "settings.voice.languages.tinyasrDescription":
+    "選擇你使用的語言。TinyASR 會安裝英語以及此處每種語言的小體積語音包，並自動識別。",
   "settings.voice.languages.description":
     "最擅長這些語言的模型會作為推薦，顯示在最前面。Codex 即時語音也會按這些語言來聽。",
   "settings.voice.languages.edit": "編輯首選語言",

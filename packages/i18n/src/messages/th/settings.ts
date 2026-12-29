@@ -1049,6 +1049,8 @@ export const messages = {
   "settings.voice.model.noneKnowsWell": "ยังไม่มีโมเดลในที่นี้ที่รู้จักภาษาเหล่านี้ดี: {languages}",
   "settings.voice.model.gradeHelp":
     "เกรดตัวอักษรคือการประเมินของ OpenBot ว่าโมเดลรู้จักแต่ละภาษาของคุณดีเพียงใด จาก A (ดีที่สุด) ถึง C เมื่อมี 3 ภาษาขึ้นไป แถวจะแสดงเกรดที่ต่ำที่สุด ขีดหมายความว่าโมเดลไม่รองรับภาษานั้น",
+  "settings.voice.model.tinyasr.description":
+    "เร็วที่สุด ดาวน์โหลดขนาดเล็กต่อภาษา รองรับ 65 ภาษา ตรวจจับภาษาที่พูดเองได้ หรือเลือกภาษาเองได้",
   "settings.voice.model.parakeetUltra.description": "ผิดพลาดน้อยกว่า Parakeet TDT ใน 25 ภาษายุโรปเดียวกัน ตรวจหาภาษาที่พูดเองได้",
   "settings.voice.model.qwen.description": "ช้ากว่า 30 ภาษา รวมถึงภาษาจีนปนภาษาอังกฤษ ตรวจหาภาษาที่พูดเองได้",
   "settings.voice.model.senseVoice.description": "เร็ว จีน กวางตุ้ง ญี่ปุ่น เกาหลี และอังกฤษ",
@@ -1060,6 +1062,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open รู้จักเฉพาะภาษาไทย หากต้องการตั้งภาษา ให้ใช้ Whisper, Cohere หรือ ElevenLabs",
   "settings.voice.languages.title": "ภาษาที่ต้องการ",
+  "settings.voice.languages.tinyasrDescription":
+    "เลือกภาษาที่คุณพูด TinyASR จะติดตั้งภาษาอังกฤษและแพ็กขนาดเล็กสำหรับแต่ละภาษาที่เลือกที่นี่ และตรวจจับโดยอัตโนมัติ",
   "settings.voice.languages.description":
     "โมเดลที่รู้จักภาษาเหล่านี้ดีจะแสดงก่อน เป็นรายการแนะนำ เสียงสดของ Codex จะคาดว่าได้ยินภาษาเหล่านี้ด้วย",
   "settings.voice.languages.edit": "แก้ไขภาษาที่ต้องการ",

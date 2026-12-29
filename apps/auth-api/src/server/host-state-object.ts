@@ -568,9 +568,22 @@ export class HostState extends DurableObject<WorkerBindings> {
     this.ctx.waitUntil(this.#announce(hostId, true, Date.now()));
   }
 
+  #presenceMembers(): readonly string[] | undefined {
+    if (!hostTruthSourceOn(this.env)) return undefined;
+    const members = this.#hostTables().truth.readMembers();
+    if (members.state === "valid") return members.user_ids;
+    if (members.state === "deleted") return [];
+    return undefined;
+  }
+
   #announce(hostId: string, online: boolean, at: number): Promise<void> {
     const announced = this.#announcing
-      .then(() => withHostD1Truth(this.env, () => runApiEffect(announceHostPresence(this.env, hostId, online, at))))
+      .then(() => {
+        const members = this.#presenceMembers();
+        return members !== undefined
+          ? runApiEffect(announceHostPresence(this.env, hostId, online, at, members))
+          : withHostD1Truth(this.env, () => runApiEffect(announceHostPresence(this.env, hostId, online, at)));
+      })
       .then(
         () => undefined,
         () => undefined,
@@ -729,6 +742,11 @@ export class HostState extends DurableObject<WorkerBindings> {
   readTruthMembership(userId: string): HostTruthMembershipAnswer {
     this.#countCall("readTruthMembership");
     return this.#hostTables().truth.readMembership(userId);
+  }
+
+  readTruthMemberRows(userId: string): HostTruthMembershipAnswer {
+    this.#countCall("readTruthMemberRows");
+    return this.#hostTables().truth.readMemberRows(userId);
   }
 
   readTruthMembers(): HostTruthMembersAnswer {

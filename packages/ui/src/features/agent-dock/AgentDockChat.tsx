@@ -11,6 +11,7 @@ import type {
   LocalBrowserSecretResponse,
 } from "@openbot/contracts/ipc";
 import { AGENT_DOCK_LIMITS, SCREEN_ASK_FILE } from "@openbot/contracts/ipc";
+import type { WholeApprovalControls } from "@openbot/team-client/whole-approval-reads";
 import {
   AppWindow,
   ArrowUp,
@@ -86,6 +87,7 @@ export interface AgentDockChatAnswers {
   usageLimitSend: (limit: AgentDockUsageLimit, option: AgentDockBackupModel, remember: boolean) => Promise<void>;
   usageLimitWait: (limit: AgentDockUsageLimit) => void | Promise<void>;
   media?: MediaApprovalControls | undefined;
+  wholeApproval?: WholeApprovalControls | undefined;
 }
 
 export interface AgentDockPendingMessage {
@@ -679,6 +681,7 @@ export function AgentDockChat(props: {
                           onApprove={() => respond(current().approval, "accept")}
                           onReject={() => respond(current().approval, "decline")}
                           media={props.answers?.media}
+                          wholeApproval={props.answers?.wholeApproval}
                           onHold={answeredApproval.hold(current())}
                         />
                       </div>

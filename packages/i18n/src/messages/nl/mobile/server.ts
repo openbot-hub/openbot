@@ -360,6 +360,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "Ongedaan maken",
   "mobile.server.threads.reopen": "Herstellen",
   "mobile.server.threads.queued": "Berichten die in deze thread wachten",
+  "mobile.server.threads.queuedCount": { one: "{count} bericht wacht", other: "{count} berichten wachten" },
   "mobile.server.threads.failedTitle": "De thread is mislukt",
   "mobile.server.threads.failedBody": "De aanbieder gaf geen reden. Stuur een bericht om het opnieuw te proberen.",
   "mobile.server.threads.messagePlaceholder": "Bericht aan de thread",

@@ -361,6 +361,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "Desfazer",
   "mobile.server.threads.reopen": "Restaurar",
   "mobile.server.threads.queued": "Mensagens em espera neste tópico",
+  "mobile.server.threads.queuedCount": { one: "{count} mensagem em espera", other: "{count} mensagens em espera" },
   "mobile.server.threads.failedTitle": "O tópico falhou",
   "mobile.server.threads.failedBody": "O provedor não deu um motivo. Envie uma mensagem para tentar de novo.",
   "mobile.server.threads.messagePlaceholder": "Mensagem para o tópico",

@@ -246,6 +246,8 @@ export const messages = {
   "error.provider.acpStartTimedOut":
     "{provider} no terminó de iniciarse en {seconds} s. El equipo puede estar ocupado.",
   "error.provider.acpModelsTimedOut": "{provider} no listó sus modelos en {seconds} s. El equipo puede estar ocupado.",
+  "error.provider.acpChatUnsupported":
+    "{provider} no puede iniciar un chat. Esta versión de {provider} no admite chats en OpenBot. Abre Proveedores, selecciona {provider} y quítalo. Puedes instalarlo de nuevo cuando su creador publique una versión nueva.",
   "error.provider.startStopped":
     "{provider} no se inició varias veces seguidas, así que OpenBot dejó de intentarlo. Actualiza los proveedores para intentarlo de nuevo.",
   "error.provider.startPaused":
@@ -335,6 +337,8 @@ export const messages = {
     "OpenCode Go rechazó la solicitud. Una clave de API nueva no lo soluciona. Puede que tu plan de OpenCode Go no esté activo, o que OpenCode Go bloquee tu red: algunos servicios bloquean VPN, proxies o algunos países. Comprueba que tu plan esté activo en OpenCode Console o desactiva la VPN, y luego inténtalo de nuevo. También puedes elegir otro modelo.",
   "error.provider.opencodeGoRefusalReason":
     "OpenCode Go rechazó la solicitud. Revisa tu plan y tu clave de API en OpenCode Console, o elige otro modelo.\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "OpenCode no pudo renovar ahora el inicio de sesión de tu cuenta de OpenCode. Vuelve a enviar tu mensaje en un momento. Si el error continúa, revisa la conexión a internet del ordenador que ejecuta el agente.",
   "error.provider.opencodeServiceFailure":
     "OpenCode no pudo completar este turno porque falló su servicio local. Inténtalo de nuevo. Si el error continúa, vuelve a conectar OpenCode en Ajustes.",
   "error.provider.opencodeStorageFailure":
@@ -362,6 +366,10 @@ export const messages = {
     "Este chat no cabe en la ventana de contexto del modelo. En Ollama o LM Studio, carga el modelo con una longitud de contexto mayor e introduce la misma ventana en la configuración de su proveedor en OpenBot. O elige un modelo más grande.",
   "error.provider.customEndpointContextTooSmall":
     "Este chat no cabe en la ventana de contexto del modelo. Introduce la ventana de contexto real del modelo en la configuración de su proveedor en OpenBot, o elige un modelo con una ventana más grande.",
+  "error.provider.customEndpointContextOverflow":
+    "Las instrucciones y herramientas del agente y este chat no caben en la ventana de contexto de «{provider}». Carga allí el modelo con un contexto mayor e introduce la misma ventana en OpenBot. O elige un modelo más grande.",
+  "error.provider.contextOverflow":
+    "Las instrucciones y herramientas del agente y este chat no caben en la ventana de contexto del modelo. Elige un modelo más grande. Si ejecutas tú el modelo, también puedes cargarlo con un contexto mayor e introducir la misma ventana en la configuración de su proveedor en OpenBot.",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "El plan del proveedor del modelo acepta solo {limit} tokens por minuto. Este mensaje necesita {requested} tokens, porque también contiene las instrucciones y herramientas del agente. Esperar o enviar un mensaje más corto no lo resuelve. Elige otro modelo o un plan mayor en la cuenta del proveedor.",
   "error.provider.opencodeFreeLimit":

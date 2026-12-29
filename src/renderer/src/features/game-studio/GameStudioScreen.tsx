@@ -23,6 +23,8 @@ import { findModelOption } from "@openbot/ui/components/provider-accounts";
 import type { CreationPreference, DevelopmentCreation } from "@openbot/ui/features/agents/agent-creation-model";
 import { createFirstAgentDraft } from "@openbot/ui/features/agents/FirstAgentSetup";
 import { GameStudio, StudioFrame } from "@openbot/ui/features/game-studio/GameStudio";
+import "@openbot/ui/features/agent-dock/agent-dock.css";
+import "@openbot/ui/features/game-studio/game-studio.css";
 import { STARTERS } from "@openbot/ui/features/game-studio/starters";
 import type { SidebarAgentState } from "@openbot/ui/features/sidebar/sidebar-types";
 import { useText } from "@openbot/ui/text";

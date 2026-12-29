@@ -582,6 +582,9 @@ export const messages = defineMessages("error.backend", {
   "error.backend.dashboardChart": "The chart on the card is not valid.",
   "error.backend.dashboardContent": "The card title or content is empty or too long.",
   "error.backend.dashboardRefresh": "The automatic update needs a command and an interval from 10 seconds to 1 day.",
+  "error.backend.dashboardTabLimit": "The Dashboard can hold only {limit} tabs.",
+  "error.backend.dashboardTabGone": "The tab does not exist or is already deleted.",
+  "error.backend.dashboardTabAccess": "This tab has cards of agents that you cannot use. Ask an admin to change it.",
   "error.backend.dashboardPageLimit": "The Dashboard can hold only {limit} pages.",
   "error.backend.dashboardPageGone": "The page does not exist or is already removed.",
   "error.backend.dashboardPagePublishUnavailable": "Sign in to OpenBot to publish a page.",
@@ -770,6 +773,7 @@ export const messages = defineMessages("error.backend", {
   "error.backend.taskOpenLimitReached":
     "This agent has {count} open tasks. Close a task, then start or open another one.",
   "error.backend.taskRemoteUnsupported": "Tasks are only available for agents on this computer.",
+  "error.backend.taskFollowUpFailed": "The follow-up at {time} UTC in “{title}” failed. {reason}",
   "error.backend.taskMessageFailed": "OpenBot could not send the message to the task. Try again later.",
   "error.backend.taskStartFailed": "OpenBot could not start the task. Do the work in this turn instead.",
   "error.backend.uiBlockActionRunning": "OpenBot is still doing this. Wait until it is done.",

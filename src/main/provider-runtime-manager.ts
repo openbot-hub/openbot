@@ -164,6 +164,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
   readonly #downloads: string;
   readonly #target: RuntimeTarget | null;
   #isCatalogNpxApp: (config: McpServerConfig) => boolean = () => false;
+  #catalogAppPathDirectory: (config: McpServerConfig) => string | null = () => null;
   readonly #fetch: Fetch;
   readonly #lock: AgentRuntimeLock;
   readonly #availableDiskBytes: () => Promise<number>;
@@ -717,7 +718,10 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       if (!executable || !version || phase !== "ready" || this.#tasks.has(provider) || configuredCliPath(provider))
         return;
       const installRoot = dirname(dirname(executable));
-      if (this.#repairedCopies.has(installRoot)) return;
+      if (this.#repairedCopies.has(installRoot)) {
+        yield* this.#offerMissingCopyEffect(provider, executable);
+        return;
+      }
       const damage = (yield* this.#missesFilesEffect(provider, target, executable))
         ? "missing"
         : (yield* this.#failsStartDamagedEffect(provider, target, version, executable))
@@ -731,11 +735,22 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
           runtime: provider,
           version,
         });
+        yield* this.#offerMissingCopyEffect(provider, executable);
         return;
       }
       if (this.#stopping) return;
       logger.warn(`Provider runtime files are ${damage}. Repairing the runtime.`, { runtime: provider, version });
       yield* this.#startDownload(provider, target, true, spec);
+    });
+  }
+
+  #offerMissingCopyEffect(
+    provider: ManagedProviderId,
+    executable: string,
+  ): Effect.Effect<void, ProviderRuntimeFailure> {
+    return Effect.gen({ self: this }, function* () {
+      if (!this.#cliInUse(provider) || (yield* pathExists(executable)) || this.#tasks.has(provider)) return;
+      this.#setStatus(provider, emptyStatus());
     });
   }
 
@@ -889,13 +904,20 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     const executable = this.#statuses.bun.phase === "ready" ? this.executablePath("bun") : null;
     const bunx = executable ? join(dirname(executable), bunxExecutableName(target)) : null;
     const isCatalogNpxApp = this.#isCatalogNpxApp;
+    const catalogAppPathDirectory = this.#catalogAppPathDirectory;
     const bunVersion = this.#statuses.bun.version ?? runtimeSpec("bun", target, this.#lock).version;
     const packages = executable && target === "win32-x64" ? this.#bunxPackagesPath(bunVersion) : null;
     const environment = packages ? { TEMP: packages, TMP: packages, TMPDIR: packages } : null;
     const catalogCommand: McpToolRuntimes["catalogCommand"] = (config) => {
       if (!isCatalogNpxApp(config)) return null;
       if (!bunx) return "pending";
-      return environment ? { command: bunx, args: ["--bun"], environment } : { command: bunx, args: ["--bun"] };
+      const firstPathDirectory = catalogAppPathDirectory(config);
+      return {
+        command: bunx,
+        args: ["--bun"],
+        ...(environment ? { environment } : {}),
+        ...(firstPathDirectory ? { firstPathDirectory } : {}),
+      };
     };
     const managedCommand = managedBunCommand(join(this.#runtimeRoot("bun"), target), {
       [runtimeSpec("bun", target, this.#lock).executableName]: executable,
@@ -908,6 +930,11 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
   setCatalogNpxApps(isCatalogNpxApp: (config: McpServerConfig) => boolean): void {
     this.#isCatalogNpxApp = isCatalogNpxApp;
   }
+
+  setCatalogAppPathDirectory(catalogAppPathDirectory: (config: McpServerConfig) => string | null): void {
+    this.#catalogAppPathDirectory = catalogAppPathDirectory;
+  }
+
   download(
     runtime: ManagedRuntimeId | InstallerProviderId,
   ): Effect.Effect<ProviderRuntimeSnapshot, ProviderRuntimeFailure> {

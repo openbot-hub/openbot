@@ -17,6 +17,7 @@ import { Deferred, Effect, Exit, Fiber, Option, Result, Schedule, Schema, Scope 
 import { ACP_SESSION_PROCESS_START_TIMEOUT_MS } from "./acp-client";
 import { shownFailureDetail } from "./acp-flavor";
 import { secretElicitationField } from "./agent/prompts";
+import { dynamicToolsKey } from "./agent/tool-catalog";
 import { TurnContext } from "./agent/turn-context";
 import { USAGE_LIMIT_METHOD } from "./agent/usage-limit-gate";
 import {
@@ -30,11 +31,15 @@ import {
 import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "./cli";
 import { runCauseEffect } from "./effect-boundary";
 import { isDynamicToolNamespace, LocalMcpBridge, type LocalMcpSession } from "./local-mcp-bridge";
+import { mcpStdioEnvironment } from "./mcp-probe";
 import {
+  type AcpMcpServer,
+  acpMcpServerName,
   acpMcpServers,
   type McpDropReporter,
   type McpEndpointSource,
   type McpServerSource,
+  type McpToolFilter,
   type McpToolRuntimeSource,
   mcpAgentParam,
   providerMcpServerName,
@@ -51,7 +56,9 @@ import {
   modelTextMask,
   redactMcpValues,
 } from "./mcp-redaction";
+import { startStdioMcpRelay } from "./mcp-stdio-relay";
 import { McpToolCheck } from "./mcp-tool-check";
+import { startMcpToolFilterRelay } from "./mcp-tool-filter-relay";
 import {
   isShownMuseItem,
   MuseApproval,
@@ -127,13 +134,17 @@ interface MuseTextMask {
   values: string[];
   text(value: string): string;
 }
+type AppRelays = Effect.Effect<void>[];
+type StdioMcpApp = Exclude<AcpMcpServer, { type: "http" }>;
 interface MuseThread {
   id: string;
   cwd: string;
   instructions: string;
   instructionsSent: string | null;
   roots: string[];
+  dynamicToolsKey: string | null;
   mcp: LocalMcpSession;
+  appRelays: AppRelays;
   turn: MuseTurn | null;
   approvals: Map<string, AbortController>;
   resolvedApprovals: Set<string>;
@@ -158,6 +169,9 @@ interface MuseSessionHolder {
 
 const museSessionHolders = new Map<string, MuseSessionHolder>();
 const museSessionOpens = new Map<string, Deferred.Deferred<void>>();
+
+const closeAppRelays = (relays: AppRelays): Effect.Effect<void> =>
+  Effect.suspend(() => Effect.forEach(relays.splice(0), (close) => close, { discard: true, concurrency: "unbounded" }));
 
 const sessionInUse = (failure: ProviderClientOperationError): boolean =>
   failure.cause instanceof MspError && failure.cause.kind === "sessionInUse";
@@ -260,7 +274,11 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       for (const controller of thread.approvals.values()) controller.abort();
       thread.mcp.close();
     }
-    yield* providerCall(() => this.#handshake?.close());
+    yield* providerCall(() => this.#handshake?.close()).pipe(
+      Effect.ensuring(
+        Effect.forEach([...this.#threads.values()], ({ appRelays }) => closeAppRelays(appRelays), { discard: true }),
+      ),
+    );
     this.#diagnostics.flush();
     yield* providerCall(() => this.#events);
     yield* Scope.close(this.#scope, Exit.void);
@@ -284,6 +302,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     yield* this.#read("view/unsubscribe", { sessionId: id });
     this.#showBackgroundWork(thread, false, true);
     thread.mcp.close();
+    yield* closeAppRelays(thread.appRelays);
     this.#threads.delete(id);
     this.#turnContext.forget(id);
   });
@@ -674,6 +693,77 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     return thread;
   });
 
+  readonly #relayStdioApp = Effect.fn("MuseAgentClient.relayStdioApp")(function* (
+    this: MuseAgentClient,
+    app: StdioMcpApp,
+    cwd: string,
+    relays: AppRelays,
+  ) {
+    const direct = cliSpawnTarget(app.command, app.args);
+    const target = yield* providerSync(() => this.#options.confine?.(direct) ?? null);
+    const { LANG, TMPDIR } = this.#options.env ?? process.env;
+    const relay = yield* startStdioMcpRelay({
+      command: target?.command ?? app.command,
+      args: target?.args ?? app.args,
+      cwd,
+      advertisePageTool: true,
+      env: mcpStdioEnvironment({
+        ...(LANG ? { LANG } : {}),
+        ...(TMPDIR ? { TMPDIR } : {}),
+        ...cliPathEnvironment(this.#cli),
+        ...Object.fromEntries(app.env.map(({ name, value }) => [name, value])),
+      }),
+    }).pipe(
+      Effect.tap((started) => Effect.sync(() => relays.unshift(started.close().pipe(Effect.ignore)))),
+      Effect.uninterruptible,
+    );
+    const headers = [{ name: "Authorization", value: `Bearer ${relay.token}` }];
+    return { type: "http" as const, name: app.name, url: relay.url, headers };
+  });
+
+  readonly #filterApp = Effect.fn("MuseAgentClient.filterApp")(function* (
+    this: MuseAgentClient,
+    app: AcpMcpServer,
+    accepts: McpToolFilter["accepts"],
+    cwd: string,
+    relays: AppRelays,
+  ) {
+    const target = "type" in app ? app : yield* this.#relayStdioApp(app, cwd, relays);
+    const relay = yield* startMcpToolFilterRelay(target, accepts).pipe(
+      Effect.tap(({ close }) => Effect.sync(() => relays.unshift(close))),
+      Effect.uninterruptible,
+    );
+    return relay.server;
+  });
+
+  readonly #filterApps = Effect.fn("MuseAgentClient.filterApps")(function* (
+    this: MuseAgentClient,
+    apps: readonly AcpMcpServer[],
+    filters: readonly McpToolFilter[],
+    cwd: string,
+    relays: AppRelays,
+  ) {
+    const acceptsOf = new Map(filters.map(({ server, accepts }) => [server, accepts]));
+    const failed = new Set<string>();
+    const filtered = yield* Effect.forEach(apps, (app) => {
+      const accepts = acceptsOf.get(app.name);
+      if (!accepts) return Effect.succeed([app]);
+      return this.#filterApp(app, accepts, cwd, relays).pipe(
+        Effect.map((server) => [server]),
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            logger.warn("Muse opens a chat without an app, because its relay did not start.", {
+              reason: this.#failureReason(error.cause),
+            });
+            failed.add(app.name);
+            return [];
+          }),
+        ),
+      );
+    });
+    return { apps: filtered.flat(), failed };
+  });
+
   readonly #openThread = Effect.fn("MuseAgentClient.openThread")(function* (
     this: MuseAgentClient,
     params: unknown,
@@ -682,11 +772,13 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     const host = yield* this.#ensureHost();
     const id = resume ? yield* providerSync(() => requiredString(params, "threadId")) : host.connection.mintCommandId();
     const held = this.#threads.get(id);
-    if (held) {
+    const nextToolsKey = dynamicToolsKey(params);
+    if (held && (held.turn || nextToolsKey === null || nextToolsKey === held.dynamicToolsKey)) {
       held.instructions = getString(params, "developerInstructions") ?? held.instructions;
       this.#turnContext.set(id, params, true);
       return { thread: { id } };
     }
+    if (held) yield* this.releaseThread(id).pipe(Effect.ignore);
     const cwd = yield* providerSync(() => requiredString(params, "cwd"));
     const tools = getArray(params, "dynamicTools").filter(isDynamicToolNamespace);
     const bridge = yield* this.#bridge
@@ -706,6 +798,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
             ),
       )
       .pipe(toProviderClientOperationError);
+    const appRelays: AppRelays = [];
     const setup = Effect.gen({ self: this }, function* () {
       const resolved = yield* usableMcpServers(
         sessionMcpServers(this.#options.mcpServers, sessionMcpScope(params)),
@@ -717,15 +810,24 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       const allServerNames = resolved.map((server) => providerMcpServerName(server.config.name));
       const offered = acpMcpServers(resolved, allServerNames);
       const handoff = yield* this.#schemaChecks.handoff(resolved, offered, allServerNames);
-      for (const server of [...handoff.servers, ...bridge.servers]) {
+      const { apps, failed } = yield* this.#filterApps(handoff.servers, handoff.filters, cwd, appRelays);
+      const failedNames = new Set(
+        resolved.flatMap(({ config }) => (failed.has(acpMcpServerName(config, allServerNames)) ? [config.name] : [])),
+      );
+      for (const server of [...handoff.servers, ...apps, ...bridge.servers]) {
         for (const entry of "headers" in server ? server.headers : server.env) {
           if (!isInheritedProfileValue(entry.name, entry.value)) this.#mcpValues.add(entry.value);
         }
       }
-      this.#options.reportMcpDrops?.(this.provider, handoff.dropped);
+      this.#options.reportMcpDrops?.(
+        this.provider,
+        handoff.dropped.map((drop) =>
+          failedNames.has(drop.name) ? { name: drop.name, reason: "failed_to_start", detail: "" } : drop,
+        ),
+      );
       const mcpServers = Object.fromEntries(
         [
-          ...handoff.servers.map((server) => ({ server, mode: "optional" })),
+          ...apps.map((server) => ({ server, mode: "optional" })),
           ...bridge.servers.map((server) => ({ server, mode: "required" })),
         ].map(({ server, mode }) => [
           server.name,
@@ -753,7 +855,9 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
         instructions: getString(params, "developerInstructions") ?? "",
         instructionsSent: null,
         roots: getArray(params, "runtimeWorkspaceRoots").filter(isString),
+        dynamicToolsKey: nextToolsKey,
         mcp: bridge,
+        appRelays,
         turn: null,
         approvals: new Map(),
         resolvedApprovals: new Set(),
@@ -801,7 +905,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
         Effect.sync(() => {
           bridge.close();
           this.#threads.delete(id);
-        }),
+        }).pipe(Effect.andThen(closeAppRelays(appRelays))),
       ),
     );
   });

@@ -1108,6 +1108,8 @@ export const messages = {
     "Belum ada model di sini yang menguasai bahasa berikut dengan baik: {languages}.",
   "settings.voice.model.gradeHelp":
     "Nilai huruf menunjukkan perkiraan OpenBot tentang kemampuan model dalam tiap bahasa Anda, dari A (terbaik) hingga C. Jika Anda memilih 3 bahasa atau lebih, baris menampilkan nilai terendah. Tanda pisah berarti model tidak mendukung bahasa tersebut.",
+  "settings.voice.model.tinyasr.description":
+    "Tercepat. Unduhan kecil per bahasa, mencakup 65 bahasa. Mendeteksi bahasa yang diucapkan secara otomatis, atau Anda dapat memilihnya.",
   "settings.voice.model.parakeetUltra.description":
     "Lebih sedikit kesalahan daripada Parakeet TDT untuk 25 bahasa Eropa yang sama. Mendeteksi bahasa lisan secara otomatis.",
   "settings.voice.model.qwen.description":
@@ -1123,6 +1125,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open hanya mengenali bahasa Thai. Untuk menetapkan bahasa, gunakan Whisper, Cohere, atau ElevenLabs.",
   "settings.voice.languages.title": "Bahasa pilihan",
+  "settings.voice.languages.tinyasrDescription":
+    "Pilih bahasa yang Anda gunakan. TinyASR memasang bahasa Inggris dan paket kecil untuk setiap bahasa di sini, lalu mendeteksinya secara otomatis.",
   "settings.voice.languages.description":
     "Model yang menguasai bahasa ini berada di urutan teratas sebagai saran. Suara langsung Codex juga memperkirakan Anda berbicara dalam bahasa ini.",
   "settings.voice.languages.edit": "Edit bahasa pilihan",

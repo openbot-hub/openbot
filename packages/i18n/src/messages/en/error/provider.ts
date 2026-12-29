@@ -233,6 +233,8 @@ export const messages = defineMessages("error.provider", {
   "error.provider.acpStartTimedOut": "{provider} did not finish starting within {seconds} s. The computer may be busy.",
   "error.provider.acpModelsTimedOut":
     "{provider} did not list its models within {seconds} s. The computer may be busy.",
+  "error.provider.acpChatUnsupported":
+    "{provider} cannot start a chat. This version of {provider} does not support chats in OpenBot. Open Providers, select {provider} and remove it. You can install it again when its maker releases a new version.",
   "error.provider.startStopped":
     "{provider} did not start several times in a row, so OpenBot stopped trying. Refresh the providers to try again.",
   "error.provider.startPaused":
@@ -319,6 +321,8 @@ export const messages = defineMessages("error.provider", {
     "OpenCode Go refused the request. A new API key does not fix this. Your OpenCode Go plan may not be active, or OpenCode Go may block your network: some services block VPNs, proxies or some countries. Make sure that your plan is active in OpenCode Console, or turn off the VPN, then try again. You can also choose a different model.",
   "error.provider.opencodeGoRefusalReason":
     "OpenCode Go refused the request. Check your plan and API key in OpenCode Console, or choose another model.\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "OpenCode could not renew the sign-in of your OpenCode account now. Send your message again in a moment. If the error continues, check the internet connection of the computer that runs the agent.",
   "error.provider.opencodeServiceFailure":
     "OpenCode could not complete this turn because its local service failed. Try again. If the error continues, reconnect OpenCode in Settings.",
   "error.provider.opencodeStorageFailure":
@@ -346,6 +350,10 @@ export const messages = defineMessages("error.provider", {
     "This chat does not fit in the model's context window. In Ollama or LM Studio, load the model with a larger context length, and enter the same window in its OpenBot provider settings. Or choose a larger model.",
   "error.provider.customEndpointContextTooSmall":
     "This chat does not fit in the model's context window. Enter the model's real context window in its OpenBot provider settings, or choose a model with a larger window.",
+  "error.provider.customEndpointContextOverflow":
+    'The agent\'s instructions, tools and this chat do not fit in the context window of "{provider}". Load the model there with a larger context length, and enter the same window in OpenBot. Or choose a larger model.',
+  "error.provider.contextOverflow":
+    "The agent's instructions, tools and this chat do not fit in the model's context window. Choose a larger model. If you run the model yourself, you can also load it with a larger context length, and enter the same window in its OpenBot provider settings.",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "The model provider's plan accepts only {limit} tokens per minute. This message needs {requested} tokens, because it also contains the agent's instructions and tools. Waiting or a shorter message does not help. Choose another model, or a larger plan in the provider account.",
   "error.provider.opencodeFreeLimit":

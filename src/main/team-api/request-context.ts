@@ -20,6 +20,11 @@ export interface TeamApiRequestContext {
   readonly clientUsed?: () => void;
   readonly agentLevel: (agentId: string) => AgentAccessLevel;
   readonly json: (status: number, value: object | null) => RouteOutcome;
+  readonly jsonWithinBudget?: (
+    status: number,
+    value: object | null,
+    maxBytes: number,
+  ) => { outcome: RouteOutcome } | { bytes: number };
   readonly empty: (status: number) => RouteOutcome;
   readonly syncChanged?: (name: string, keys: readonly string[]) => void;
   readonly syncLogChanged?: (name: string) => void;

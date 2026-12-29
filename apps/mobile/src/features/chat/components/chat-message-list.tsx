@@ -31,6 +31,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import {
   AccessibilityInfo,
@@ -419,6 +420,7 @@ interface ChatMessageListProps {
   olderLoading: boolean;
   olderError: boolean;
   onLoadOlder: () => void;
+  onLoadNewer?: () => void;
   muted: ViewStyle["backgroundColor"];
   showStarter: boolean;
   topInset: number;
@@ -1335,6 +1337,101 @@ const MessageRow = memo(function MessageRow({
   );
 });
 
+interface MessageLookup {
+  get(id: string): ChatMessage | undefined;
+}
+
+interface MessageIndexState {
+  messages: readonly ChatMessage[];
+  aliases: ReadonlyMap<string, string>;
+  references: readonly ChatMessage[];
+  base: Map<string, ChatMessage>;
+  aliasedLocalIds: ReadonlySet<string>;
+  single: ChatMessage | null;
+  overrides: ReadonlyMap<string, ChatMessage> | null;
+  lookup: MessageLookup;
+  changedIds: ReadonlySet<string> | null;
+}
+
+function nextMessageIndex(
+  previous: MessageIndexState | null,
+  messages: readonly ChatMessage[],
+  aliases: ReadonlyMap<string, string>,
+  references: readonly ChatMessage[],
+): MessageIndexState {
+  if (
+    previous &&
+    previous.messages === messages &&
+    previous.aliases === aliases &&
+    previous.references === references
+  ) {
+    return previous;
+  }
+  if (
+    previous &&
+    previous.aliases === aliases &&
+    previous.references === references &&
+    previous.messages.length === messages.length
+  ) {
+    const changed: ChatMessage[] = [];
+    let incremental = true;
+    for (let index = 0; index < messages.length; index += 1) {
+      const before = previous.messages[index];
+      const after = messages[index];
+      if (before === after) continue;
+      if (!before || !after || before.id !== after.id || previous.aliasedLocalIds.has(after.id)) {
+        incremental = false;
+        break;
+      }
+      changed.push(after);
+    }
+    if (incremental) {
+      if (changed.length === 0) return { ...previous, messages, changedIds: NO_IDS };
+      const tail = changed.length === 1 ? changed[0] : undefined;
+      if (tail && previous.overrides === null && (previous.single === null || previous.single.id === tail.id)) {
+        const base = previous.base;
+        return {
+          ...previous,
+          messages,
+          single: tail,
+          lookup: { get: (id) => (id === tail.id ? tail : base.get(id)) },
+          changedIds: new Set([tail.id]),
+        };
+      }
+      const nextOverrides = new Map(previous.overrides ?? undefined);
+      if (previous.single) nextOverrides.set(previous.single.id, previous.single);
+      const changedIds = new Set<string>();
+      for (const message of changed) {
+        nextOverrides.set(message.id, message);
+        changedIds.add(message.id);
+      }
+      if (nextOverrides.size <= 8) {
+        const base = previous.base;
+        return {
+          ...previous,
+          messages,
+          single: null,
+          overrides: nextOverrides,
+          lookup: { get: (id) => nextOverrides.get(id) ?? base.get(id) },
+          changedIds,
+        };
+      }
+    }
+  }
+  const base = indexChatMessages(messages, aliases, references);
+  return {
+    messages,
+    aliases,
+    references,
+    base,
+    aliasedLocalIds: aliases.size > 0 ? new Set(aliases.values()) : NO_IDS,
+    single: null,
+    overrides: null,
+    lookup: base,
+    changedIds: null,
+  };
+}
+
 interface RowContextValue {
   shared: MessageRowShared;
   rows: readonly VisibleMessage[];
@@ -1353,7 +1450,7 @@ interface RowContextValue {
   responseVisible: boolean;
   responseStyle: ComponentProps<typeof Animated.View>["style"];
   firstUserId: string | null;
-  messagesById: ReadonlyMap<string, ChatMessage>;
+  messagesById: MessageLookup;
   replyJumpOf: (replyId: string) => ReplyJumpState | undefined;
   promptController: QuestionPromptController | undefined;
   upload: ChatUpload | null | undefined;
@@ -1414,7 +1511,116 @@ function FocusHighlight({ color, run, shown }: RowHighlight) {
   );
 }
 
-const RowContext = createContext<RowContextValue | null>(null);
+interface RowStore {
+  get: () => RowContextValue;
+  stage: (next: RowContextValue) => void;
+  subscribe: (id: string, listener: () => void) => () => void;
+  publish: (next: RowContextValue, changedMessageIds: ReadonlySet<string> | null) => void;
+}
+
+function sameGlobalRowContext(previous: RowContextValue, next: RowContextValue): boolean {
+  return (
+    previous.shared === next.shared &&
+    previous.canSend === next.canSend &&
+    previous.keepWorkingRowId === next.keepWorkingRowId &&
+    previous.pinnedIds === next.pinnedIds &&
+    previous.stillWorkingIds === next.stillWorkingIds &&
+    previous.branchPoints === next.branchPoints &&
+    previous.animationActive === next.animationActive &&
+    previous.playbackActive === next.playbackActive &&
+    previous.playbackResumes === next.playbackResumes &&
+    previous.playbackPaused === next.playbackPaused &&
+    previous.arrivals === next.arrivals &&
+    previous.revealedIds === next.revealedIds &&
+    previous.responseIds === next.responseIds &&
+    previous.responseVisible === next.responseVisible &&
+    previous.responseStyle === next.responseStyle &&
+    previous.firstUserId === next.firstUserId &&
+    previous.replyJumpOf === next.replyJumpOf &&
+    previous.promptController === next.promptController &&
+    previous.upload === next.upload &&
+    previous.outboxStatuses === next.outboxStatuses &&
+    previous.selectingMessageId === next.selectingMessageId &&
+    previous.turnSummaries === next.turnSummaries &&
+    previous.onOpenTurn === next.onOpenTurn &&
+    previous.dayLabels === next.dayLabels &&
+    previous.branchDivider === next.branchDivider &&
+    previous.unreadLineRowId === next.unreadLineRowId &&
+    previous.unreadLine === next.unreadLine &&
+    previous.highlightedRowId === next.highlightedRowId &&
+    previous.highlight === next.highlight
+  );
+}
+
+function createRowStore(initial: RowContextValue): RowStore {
+  let committed = initial;
+  let latest = initial;
+  const listenersById = new Map<string, Set<() => void>>();
+  const notifyIds = (ids: Iterable<string>) => {
+    for (const id of ids) {
+      const listeners = listenersById.get(id);
+      if (listeners) for (const listener of [...listeners]) listener();
+    }
+  };
+  return {
+    get: () => latest,
+    stage: (next) => {
+      latest = next;
+    },
+    subscribe: (id, listener) => {
+      let listeners = listenersById.get(id);
+      if (!listeners) {
+        listeners = new Set();
+        listenersById.set(id, listeners);
+      }
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size === 0 && listenersById.get(id) === listeners) listenersById.delete(id);
+      };
+    },
+    publish: (next, changedMessageIds) => {
+      const previous = committed;
+      latest = next;
+      if (previous === next) return;
+      committed = next;
+      if (
+        changedMessageIds !== null &&
+        sameGlobalRowContext(previous, next) &&
+        previous.rows.length === next.rows.length
+      ) {
+        const dirtyIds = new Set<string>();
+        let sameRowIds = true;
+        for (let index = 0; index < next.rows.length; index += 1) {
+          const before = previous.rows[index];
+          const after = next.rows[index];
+          if (before === after) continue;
+          if (!before || !after || before.id !== after.id) {
+            sameRowIds = false;
+            break;
+          }
+          dirtyIds.add(after.id);
+        }
+        if (sameRowIds) {
+          if (changedMessageIds.size > 0) {
+            for (const row of next.rows) {
+              if (row.kind === "message" && row.replyToMessageId && changedMessageIds.has(row.replyToMessageId)) {
+                dirtyIds.add(row.id);
+              }
+            }
+          }
+          notifyIds(dirtyIds);
+          return;
+        }
+      }
+      for (const listeners of [...listenersById.values()]) {
+        for (const listener of [...listeners]) listener();
+      }
+    },
+  };
+}
+
+const RowStoreContext = createContext<RowStore | null>(null);
 
 const MESSAGE_TIME = { hour: "numeric", minute: "2-digit" } as const;
 
@@ -1587,50 +1793,96 @@ const ChatRowBody = memo(function ChatRowBody({
   );
 });
 
-function ChatRow({ item, index }: { item: VisibleMessage; index: number }) {
-  const row = useContext(RowContext);
-  if (!row) return null;
+function buildRowProps(row: RowContextValue, item: VisibleMessage, index: number): ChatRowBodyProps {
   const latest = row.rows[index];
   const message = latest?.id === item.id ? latest : item;
   const response = row.responseIds.has(message.id);
   const arriving = row.arrivals.has(message.id);
   const revealed = row.revealedIds.has(message.id);
+  return {
+    message,
+    hidden: response && !row.responseVisible,
+    responseStyle: response ? row.responseStyle : undefined,
+    highlight: message.id === row.highlightedRowId ? row.highlight : null,
+    day: row.dayLabels.get(message.id),
+    unreadLine: message.id === row.unreadLineRowId ? row.unreadLine : null,
+    turn: row.turnSummaries?.get(message.id),
+    onOpenTurn: row.onOpenTurn,
+    branchDivider: row.branchDivider?.rowId === message.id ? row.branchDivider : null,
+    isFirstUser: message.id === row.firstUserId,
+    source:
+      message.kind === "message" && message.replyToMessageId
+        ? row.messagesById.get(message.replyToMessageId)
+        : undefined,
+    replyJump: row.replyJumpOf(message.id),
+    questionForm: message.id === row.promptController?.messageId ? row.promptController : undefined,
+    upload: row.upload?.messageId === message.id ? row.upload : undefined,
+    outbox: row.outboxStatuses?.get(message.id),
+    selecting: message.id === row.selectingMessageId,
+    arriving,
+    animate: row.animationActive && (arriving || revealed),
+    playing: arriving && row.playbackActive,
+    playbackResumes: revealed && row.playbackResumes,
+    playbackPaused: revealed && row.playbackPaused,
+    revealed,
+    pinned: row.pinnedIds.has(message.id),
+    stillWorking: row.stillWorkingIds.has(message.id),
+    branchable: row.branchPoints.has(message.id),
+    canAnswer: (message.kind === "question" && row.canSend) || message.id === row.keepWorkingRowId,
+    shared: row.shared,
+  };
+}
+
+function sameRowProps(previous: ChatRowBodyProps, next: ChatRowBodyProps): boolean {
   return (
-    <ChatRowBody
-      message={message}
-      hidden={response && !row.responseVisible}
-      responseStyle={response ? row.responseStyle : undefined}
-      highlight={message.id === row.highlightedRowId ? row.highlight : null}
-      day={row.dayLabels.get(message.id)}
-      unreadLine={message.id === row.unreadLineRowId ? row.unreadLine : null}
-      turn={row.turnSummaries?.get(message.id)}
-      onOpenTurn={row.onOpenTurn}
-      branchDivider={row.branchDivider?.rowId === message.id ? row.branchDivider : null}
-      isFirstUser={message.id === row.firstUserId}
-      source={
-        message.kind === "message" && message.replyToMessageId
-          ? row.messagesById.get(message.replyToMessageId)
-          : undefined
-      }
-      replyJump={row.replyJumpOf(message.id)}
-      questionForm={message.id === row.promptController?.messageId ? row.promptController : undefined}
-      upload={row.upload?.messageId === message.id ? row.upload : undefined}
-      outbox={row.outboxStatuses?.get(message.id)}
-      selecting={message.id === row.selectingMessageId}
-      arriving={arriving}
-      animate={row.animationActive && (arriving || revealed)}
-      playing={arriving && row.playbackActive}
-      playbackResumes={revealed && row.playbackResumes}
-      playbackPaused={revealed && row.playbackPaused}
-      revealed={revealed}
-      pinned={row.pinnedIds.has(message.id)}
-      stillWorking={row.stillWorkingIds.has(message.id)}
-      branchable={row.branchPoints.has(message.id)}
-      canAnswer={(message.kind === "question" && row.canSend) || message.id === row.keepWorkingRowId}
-      shared={row.shared}
-    />
+    previous.message === next.message &&
+    previous.hidden === next.hidden &&
+    previous.responseStyle === next.responseStyle &&
+    previous.highlight === next.highlight &&
+    previous.day === next.day &&
+    previous.unreadLine === next.unreadLine &&
+    previous.turn === next.turn &&
+    previous.onOpenTurn === next.onOpenTurn &&
+    previous.branchDivider === next.branchDivider &&
+    previous.isFirstUser === next.isFirstUser &&
+    previous.source === next.source &&
+    previous.replyJump === next.replyJump &&
+    previous.questionForm === next.questionForm &&
+    previous.upload === next.upload &&
+    previous.outbox === next.outbox &&
+    previous.selecting === next.selecting &&
+    previous.arriving === next.arriving &&
+    previous.animate === next.animate &&
+    previous.playing === next.playing &&
+    previous.playbackResumes === next.playbackResumes &&
+    previous.playbackPaused === next.playbackPaused &&
+    previous.revealed === next.revealed &&
+    previous.pinned === next.pinned &&
+    previous.stillWorking === next.stillWorking &&
+    previous.branchable === next.branchable &&
+    previous.canAnswer === next.canAnswer &&
+    previous.shared === next.shared
   );
 }
+
+const ChatRow = memo(function ChatRow({ item, index }: { item: VisibleMessage; index: number }) {
+  const store = useContext(RowStoreContext);
+  const subscribe = useCallback(
+    (listener: () => void) => (store ? store.subscribe(item.id, listener) : () => undefined),
+    [store, item.id],
+  );
+  const kept = useRef<ChatRowBodyProps | null>(null);
+  const getSnapshot = useCallback(() => {
+    if (!store) return null;
+    const next = buildRowProps(store.get(), item, index);
+    const previous = kept.current;
+    if (previous && sameRowProps(previous, next)) return previous;
+    kept.current = next;
+    return next;
+  }, [store, item, index]);
+  const props = useSyncExternalStore(subscribe, getSnapshot);
+  return props ? <ChatRowBody {...props} /> : null;
+});
 
 function renderRow({ item, index }: { item: VisibleMessage; index: number }) {
   return <ChatRow item={item} index={index} />;
@@ -2246,6 +2498,7 @@ function sameListProps(previous: ChatMessageListProps, next: ChatMessageListProp
   return sameValues(previousRest, nextRest) && sameValues(previousMotion, nextMotion, SCREEN_MOTION);
 }
 
+const NEWER_PAGE_SCREENS = 2;
 const NO_APPROVALS: readonly PendingApproval[] = [];
 const NO_BROWSER_REQUESTS: readonly BrowserTakeoverRequest[] = [];
 const NO_IDS: ReadonlySet<string> = new Set();
@@ -2299,6 +2552,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   olderLoading,
   olderError,
   onLoadOlder,
+  onLoadNewer,
   muted,
   showStarter,
   outsideMainChat = false,
@@ -2350,10 +2604,12 @@ export const ChatMessageList = memo(function ChatMessageList({
   const agentsById = useMemo(() => new Map(agents.map((agent) => [agent.id, agent])), [agents]);
   const rowAgents = useKeptValue(agents, sameRowAgents);
   const rowAgentsById = useMemo(() => new Map(rowAgents.map((agent) => [agent.id, agent])), [rowAgents]);
-  const messagesById = useMemo(
-    () => indexChatMessages(messages, messageAliases, referenceMessages),
+  const messageIndexRef = useRef<MessageIndexState | null>(null);
+  const messageIndex = useMemo(
+    () => nextMessageIndex(messageIndexRef.current, messages, messageAliases, referenceMessages),
     [messages, messageAliases, referenceMessages],
   );
+  const messagesById = messageIndex.lookup;
   const screenReaderEnabled = useScreenReader();
   useEffect(() => stopReadAloud, []);
   const announcedPromptId = useRef<string | null>(null);
@@ -2544,6 +2800,7 @@ export const ChatMessageList = memo(function ChatMessageList({
     focusIndex: focusId === null && soughtRowId ? chatRowIndex(rows, soughtRowId) : focusIndex,
     readerMoved: motion.readerMoved,
     showsArrivals: motion.historyVisible && (watchesArrivals || catchingUp),
+    detached,
   });
   const { startPlacement, settleFocus, endOpeningFollow, arriveAtRow } = motion;
   const [placedKey, setPlacedKey] = useState<string | null>(null);
@@ -2989,26 +3246,21 @@ export const ChatMessageList = memo(function ChatMessageList({
     () => ({ color: highlightColor, run: highlightRun, shown: highlightShown }),
     [highlightColor, highlightRun, highlightShown],
   );
-  const placedFiles = useMemo(() => answersAbovePlacedFiles(messages), [messages]);
-  const lastMessage = messages.findLast(
-    (message) =>
-      !placedFiles.has(message.id) &&
-      message.kind !== "skill" &&
-      message.kind !== "skill-suggestion" &&
-      message.kind !== "site" &&
-      message.kind !== "notice" &&
-      message.kind !== "compaction",
-  );
-  const keepWorkingRowId =
-    onKeepWorking &&
-    canSend &&
-    !activeTurnId &&
-    !sending &&
-    !awaitingTurn &&
-    lastMessage &&
-    offersKeepWorking(lastMessage)
-      ? lastMessage.id
-      : null;
+  const canOfferKeepWorking = Boolean(onKeepWorking && canSend && !activeTurnId && !sending && !awaitingTurn);
+  const keepWorkingRowId = useMemo(() => {
+    if (!canOfferKeepWorking) return null;
+    const placedFiles = answersAbovePlacedFiles(messages);
+    const lastMessage = messages.findLast(
+      (message) =>
+        !placedFiles.has(message.id) &&
+        message.kind !== "skill" &&
+        message.kind !== "skill-suggestion" &&
+        message.kind !== "site" &&
+        message.kind !== "notice" &&
+        message.kind !== "compaction",
+    );
+    return lastMessage && offersKeepWorking(lastMessage) ? lastMessage.id : null;
+  }, [canOfferKeepWorking, messages]);
   const replyJumpOf = replyJump.stateOf;
   const rowContext = useMemo<RowContextValue>(
     () => ({
@@ -3078,6 +3330,12 @@ export const ChatMessageList = memo(function ChatMessageList({
       highlight,
     ],
   );
+  const [rowStore] = useState(() => createRowStore(rowContext));
+  rowStore.stage(rowContext);
+  useLayoutEffect(() => {
+    messageIndexRef.current = messageIndex;
+    rowStore.publish(rowContext, messageIndex.changedIds);
+  }, [rowStore, rowContext, messageIndex]);
   const showThinking = useThinkingDisplayPreference((state) => state.enabled);
   const silenceProvider = target.kind === "agent" ? agentsById.get(target.id)?.provider : undefined;
   const silenceTurnId = activity?.turnId ?? activeTurnId;
@@ -3230,6 +3488,19 @@ export const ChatMessageList = memo(function ChatMessageList({
   useEffect(() => {
     if (historyVisible && online && startListRef.current?.getState().isNearStart) startReached.current();
   }, [historyVisible, online, startListRef, startReached]);
+  const loadsNewer = historyVisible && online && detached;
+  const endReached = useLatest(() => {
+    if (loadsNewer && !motion.isJumping()) onLoadNewer?.();
+  });
+  const onEndReached = useCallback(() => endReached.current(), [endReached]);
+  useEffect(() => {
+    if (!loadsNewer || listRows.length === 0) return;
+    const frame = requestAnimationFrame(() => {
+      const left = startListRef.current?.getState().distanceFromEnd;
+      if (left !== undefined && left < screen.height * NEWER_PAGE_SCREENS) endReached.current();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [loadsNewer, listRows, screen.height, startListRef, endReached]);
   useNearbyMarkdown(rows, listRows, historyVisible && isFocused && appActive, startListRef);
   const olderPageFrom = useRef<string | number | null>(null);
   useEffect(() => {
@@ -3353,6 +3624,8 @@ export const ChatMessageList = memo(function ChatMessageList({
         onReady={onReady}
         onStartReached={onStartReached}
         onStartReachedThreshold={0.5}
+        onEndReached={onEndReached}
+        onEndReachedThreshold={NEWER_PAGE_SCREENS}
         style={LIST_STYLE}
         contentContainerStyle={contentContainerStyle}
         contentInsetAdjustmentBehavior="never"
@@ -3393,6 +3666,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       keyboardLiftBehavior,
       onReady,
       onStartReached,
+      onEndReached,
       contentContainerStyle,
       onContentSizeChange,
       onViewportLayout,
@@ -3558,7 +3832,7 @@ export const ChatMessageList = memo(function ChatMessageList({
                     <KeptOpenContext value={replySession.keptOpen}>
                       <FoldToggleContext value={motion.holdPosition}>
                         <ArrivalEntrancesContext value={entrances}>
-                          <RowContext value={rowContext}>
+                          <RowStoreContext value={rowStore}>
                             <ChatSwipeGestureContext value={swipeGesture ?? null}>
                               <ChatTimeRevealContext value={timeReveal}>
                                 <ChatTimesMountedContext value={timesMounted}>
@@ -3576,7 +3850,7 @@ export const ChatMessageList = memo(function ChatMessageList({
                                 </ChatTimesMountedContext>
                               </ChatTimeRevealContext>
                             </ChatSwipeGestureContext>
-                          </RowContext>
+                          </RowStoreContext>
                         </ArrivalEntrancesContext>
                       </FoldToggleContext>
                     </KeptOpenContext>

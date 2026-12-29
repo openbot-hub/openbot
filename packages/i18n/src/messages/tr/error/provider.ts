@@ -241,6 +241,8 @@ export const messages = {
     "{provider} {seconds} sn içinde başlatmayı tamamlamadı. Bilgisayar meşgul olabilir.",
   "error.provider.acpModelsTimedOut":
     "{provider} {seconds} sn içinde modellerini listelemedi. Bilgisayar meşgul olabilir.",
+  "error.provider.acpChatUnsupported":
+    "{provider} sohbet başlatamıyor. {provider} uygulamasının bu sürümü OpenBot'ta sohbetleri desteklemiyor. Sağlayıcılar'ı açın, {provider} öğesini seçin ve kaldırın. Yapımcısı yeni bir sürüm yayımladığında yeniden yükleyebilirsiniz.",
   "error.provider.startStopped":
     "{provider} art arda birkaç kez başlamadı, bu yüzden OpenBot denemeyi bıraktı. Tekrar denemek için sağlayıcıları yenileyin.",
   "error.provider.startPaused":
@@ -328,6 +330,8 @@ export const messages = {
     "OpenCode Go isteği reddetti. Yeni bir API anahtarı bunu düzeltmez. OpenCode Go planınız etkin olmayabilir veya OpenCode Go ağınızı engelliyor olabilir: bazı hizmetler VPN'leri, proxy'leri veya bazı ülkeleri engeller. Planınızın OpenCode Console'da etkin olduğundan emin olun ya da VPN'i kapatın, sonra yeniden deneyin. Başka bir model de seçebilirsiniz.",
   "error.provider.opencodeGoRefusalReason":
     "OpenCode Go isteği reddetti. OpenCode Console'da planınızı ve API anahtarınızı kontrol edin veya başka bir model seçin.\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "OpenCode, OpenCode hesabınızın oturumunu şu anda yenileyemedi. Mesajınızı biraz sonra yeniden gönderin. Hata sürerse ajanı çalıştıran bilgisayarın internet bağlantısını kontrol edin.",
   "error.provider.opencodeServiceFailure":
     "OpenCode, yerel hizmeti başarısız olduğu için bu turu tamamlayamadı. Tekrar deneyin. Hata sürerse Ayarlar'da OpenCode'u yeniden bağlayın.",
   "error.provider.opencodeStorageFailure":
@@ -355,6 +359,10 @@ export const messages = {
     "Bu sohbet modelin bağlam penceresine sığmıyor. Ollama veya LM Studio'da modeli daha büyük bir bağlam uzunluğuyla yükleyin ve OpenBot'taki sağlayıcı ayarlarına aynı pencereyi girin. Ya da daha büyük bir model seçin.",
   "error.provider.customEndpointContextTooSmall":
     "Bu sohbet modelin bağlam penceresine sığmıyor. Modelin gerçek bağlam penceresini OpenBot'taki sağlayıcı ayarlarına girin ya da daha büyük pencereli bir model seçin.",
+  "error.provider.customEndpointContextOverflow":
+    'Ajanın talimatları, araçları ve bu sohbet "{provider}" bağlam penceresine sığmıyor. Modeli orada daha büyük bir bağlam uzunluğuyla yükleyin ve OpenBot\'a aynı pencereyi girin. Ya da daha büyük bir model seçin.',
+  "error.provider.contextOverflow":
+    "Ajanın talimatları, araçları ve bu sohbet modelin bağlam penceresine sığmıyor. Daha büyük bir model seçin. Modeli kendiniz çalıştırıyorsanız, onu daha büyük bir bağlam uzunluğuyla yükleyip OpenBot'taki sağlayıcı ayarlarına aynı pencereyi de girebilirsiniz.",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "Model sağlayıcısının planı dakikada yalnızca {limit} token kabul ediyor. Bu mesaj, ajanın talimatlarını ve araçlarını da içerdiği için {requested} token gerektiriyor. Beklemek veya daha kısa bir mesaj bunu düzeltmez. Başka bir model ya da sağlayıcı hesabında daha büyük bir plan seçin.",
   "error.provider.opencodeFreeLimit":

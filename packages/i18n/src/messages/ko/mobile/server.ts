@@ -351,6 +351,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "실행 취소",
   "mobile.server.threads.reopen": "복원",
   "mobile.server.threads.queued": "이 스레드에서 대기 중인 메시지",
+  "mobile.server.threads.queuedCount": { other: "대기 중인 메시지 {count}개" },
   "mobile.server.threads.failedTitle": "스레드가 실패했어요",
   "mobile.server.threads.failedBody": "제공자가 이유를 알려주지 않았어요. 메시지를 보내 다시 시도해 주세요.",
   "mobile.server.threads.messagePlaceholder": "스레드에 메시지",

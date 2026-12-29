@@ -16,7 +16,8 @@ import {
   type EmailDeliveryError,
 } from "./email-delivery";
 import type { LicenseEmailInput } from "./email-templates";
-import { hostD1Mode, hostD1Rows, hostD1WriteTruth } from "./host-d1";
+import { hostD1Mode, hostD1Rows, hostD1WriteTruth, settledHostD1At } from "./host-d1";
+import { hostListCopyNamespace } from "./host-list-copy";
 import { BACKEND_TEAM_ROLE_ID, createHostedPoolAlert } from "./hosted-pool-alert";
 import {
   type HostedServerBindings,
@@ -45,6 +46,9 @@ export type HostedBillingBindings = HostedServerBindings &
       | "OPENPANEL_CLIENT_ID"
       | "OPENPANEL_CLIENT_SECRET"
       | "ACCOUNT_LIVE"
+      | "HOST_LIST_COPY_MODE"
+      | "TRUTH_ADD_BACK_CUTS"
+      | "CF_VERSION_METADATA"
       | "BILLING_OBJECT_MODE"
       | "BILLING_OBJECT_COMPARE_SAMPLE"
       | "TRUTH_COUNTERS"
@@ -84,6 +88,7 @@ export function createHostedBilling(
   );
   const hostTruth = hostD1WriteTruth(bindings);
   const hostMode = hostD1Mode(bindings);
+  const hostListCopy = hostListCopyNamespace(bindings);
   const secretKey = bindings.STRIPE_SECRET_KEY?.trim();
   const sales =
     bindings.OPENPANEL_CLIENT_ID?.trim() && bindings.OPENPANEL_CLIENT_SECRET?.trim()
@@ -104,6 +109,20 @@ export function createHostedBilling(
         billingReads: billingD1Reads(bindings),
         walletCopy: billingWalletCopy(bindings, options.schedule),
         serverWallets: serverWalletCache(bindings),
+        ...(hostListCopy
+          ? {
+              serverWalletsCopy: (userId, bookmarks, separate) =>
+                Effect.tryPromise(
+                  async () =>
+                    await hostListCopy
+                      .get(hostListCopy.idFromName(userId))
+                      .serverWallets(userId, bookmarks.main, bookmarks.host, separate, settledHostD1At(bindings)),
+                ).pipe(
+                  Effect.map((reply) => (reply.kind === "rows" ? reply.rows : null)),
+                  Effect.catch(() => Effect.succeed(null)),
+                ),
+            }
+          : {}),
         secretKey,
         webhookSecret: bindings.STRIPE_WEBHOOK_SECRET?.trim() || null,
         licenseTrialEnd: parseLicenseTrialEnd(bindings.LICENSE_TRIAL_END),

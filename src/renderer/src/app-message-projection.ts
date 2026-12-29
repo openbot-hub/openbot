@@ -200,6 +200,78 @@ export function planTitle(plan: AgentMessagePlan, replaced: boolean): string {
   return t("chat.taskList.title");
 }
 
+export function isHiddenConversationMessage(message: ConversationMessage): boolean {
+  if ((message.delivery?.status === "queued" || message.delivery?.status === "cancelled") && !message.routine) {
+    return true;
+  }
+  if (message.itemType === AGENT_WELCOME_ITEM_TYPE || message.itemType === CHANNEL_RESUME_ITEM_TYPE) return true;
+  return isNextStepContinuationNotice(message);
+}
+
+export function isCommentaryConversationMessage(message: ConversationMessage): boolean {
+  return message.author === "assistant" && message.itemType === "commentary";
+}
+
+export function toThinkingAgentMessage(
+  key: string,
+  messages: readonly ConversationMessage[],
+  commentaryRow?: (message: ConversationMessage, index: number) => AgentMessage,
+): AgentMessage {
+  const first = messages[0];
+  if (!first) {
+    return {
+      id: `thinking:${key}`,
+      author: "agent",
+      body: "",
+      time: "",
+      createdAt: "",
+      streaming: false,
+      itemType: "commentary",
+      kind: "thinking",
+      items: [],
+      itemIds: [],
+      itemCreatedAt: [],
+      itemStreaming: [],
+    };
+  }
+  const items: string[] = [];
+  const itemIds: string[] = [];
+  const itemCreatedAt: string[] = [];
+  const itemStreaming: boolean[] = [];
+  let streaming = false;
+  let trace = first.trace;
+  let firstTime: string | undefined;
+  for (let index = 0; index < messages.length; index += 1) {
+    const message = messages[index];
+    if (!message) continue;
+    const commentary = commentaryRow?.(message, index);
+    if (index === 0) firstTime = commentary?.time;
+    items.push(commentary?.body ?? cleanAgentMessageText(message.text));
+    itemIds.push(message.id);
+    itemCreatedAt.push(message.createdAt);
+    const itemIsStreaming = message.status === "streaming";
+    itemStreaming.push(itemIsStreaming);
+    streaming = streaming || itemIsStreaming;
+    if (message.trace) trace = message.trace;
+  }
+  return {
+    id: `thinking:${key}`,
+    ...(first.turnId === undefined ? {} : { turnId: first.turnId }),
+    author: "agent",
+    body: "",
+    time: firstTime ?? formatMessageTime(first.createdAt),
+    createdAt: first.createdAt,
+    streaming,
+    itemType: "commentary",
+    kind: "thinking",
+    items,
+    itemIds,
+    itemCreatedAt,
+    itemStreaming,
+    ...(trace === undefined ? {} : { trace }),
+  };
+}
+
 export function toAgentMessages(
   messages: readonly ConversationMessage[],
   ownerAgentId?: string,
@@ -210,12 +282,8 @@ export function toAgentMessages(
   const result: AgentMessage[] = [];
   const thinkingByTurn = new Map<string, AgentMessage>();
   for (const [index, message] of messages.entries()) {
-    if ((message.delivery?.status === "queued" || message.delivery?.status === "cancelled") && !message.routine) {
-      continue;
-    }
-    if (message.itemType === AGENT_WELCOME_ITEM_TYPE || message.itemType === CHANNEL_RESUME_ITEM_TYPE) continue;
-    if (isNextStepContinuationNotice(message)) continue;
-    if (message.author !== "assistant" || message.itemType !== "commentary") {
+    if (isHiddenConversationMessage(message)) continue;
+    if (!isCommentaryConversationMessage(message)) {
       result.push(convert(message, index));
       continue;
     }
@@ -234,22 +302,7 @@ export function toAgentMessages(
       continue;
     }
 
-    const thinking: AgentMessage = {
-      id: `thinking:${key}`,
-      ...(message.turnId === undefined ? {} : { turnId: message.turnId }),
-      author: "agent",
-      body: "",
-      time: commentary?.time ?? formatMessageTime(message.createdAt),
-      createdAt: message.createdAt,
-      streaming: message.status === "streaming",
-      itemType: "commentary",
-      kind: "thinking",
-      items: [text],
-      itemIds: [message.id],
-      itemCreatedAt: [message.createdAt],
-      itemStreaming: [message.status === "streaming"],
-      ...(message.trace === undefined ? {} : { trace: message.trace }),
-    };
+    const thinking = toThinkingAgentMessage(key, [message], commentary ? () => commentary : undefined);
     thinkingByTurn.set(key, thinking);
     result.push(thinking);
   }

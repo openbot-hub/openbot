@@ -107,6 +107,10 @@ import {
   TEAM_PROMPT_DETAIL_CAPABILITY,
 } from "@openbot/contracts/team-protocol/prompt-detail-v1";
 import {
+  addPromptTeammateMarks,
+  TEAM_PROMPT_TEAMMATE_ASKED_CAPABILITY,
+} from "@openbot/contracts/team-protocol/prompt-teammate-asked-v1";
+import {
   PROVIDER_ACCOUNT_USAGE_CAPABILITY,
   providerAccountUsageSendMode,
 } from "@openbot/contracts/team-protocol/provider-account-usage-v1";
@@ -236,9 +240,20 @@ import type { VerifiedRemoteSessionTicket } from "./central-auth-manager";
 import { contentDispositionFileName } from "./content-disposition";
 import { RemoteWorkflowError, remoteCall, remoteDecode } from "./remote-service-effects";
 import { conditionalReadRevision } from "./team-api/conditional-read";
+import {
+  LOCAL_FILE_HANDOFF_HEADER,
+  LOCAL_FILE_HANDOFF_ID_HEADER,
+  localFileHandoffToken,
+  takeLocalFileHandoff,
+} from "./team-api/local-file-handoff";
 import type { TeamStore } from "./team-store";
 import type { TeamWebRtcBridge } from "./team-webrtc-bridge";
-import { type ReceivedWebRtcFile, TeamFileTooLargeError, TeamWebRtcFileTransfer } from "./team-webrtc-file-transfer";
+import {
+  type ReceivedWebRtcFile,
+  TeamFileChangedError,
+  TeamFileTooLargeError,
+  TeamWebRtcFileTransfer,
+} from "./team-webrtc-file-transfer";
 import type { TeamWebRtcHeldUploads } from "./team-webrtc-held-uploads";
 import { rawDataBytes, sendableCloseCode } from "./ws-raw-data";
 
@@ -267,11 +282,22 @@ const LATEST_STATE_EVENTS: ReadonlyMap<string, string> = new Map([
   ["browser-control-changed", "browser-control-changed"],
 ]);
 
+type EventLane = "sync" | "live-text" | "ordered";
+
 interface QueuedEvent {
   readonly frame: string;
   readonly sequence: number;
   readonly latestState: string | null;
+  readonly lane: EventLane;
 }
+
+const LIVE_TEXT_EVENTS: ReadonlySet<unknown> = new Set(["conversation-delta", "agent-task-conversation-delta"]);
+
+function eventLane(event: unknown): EventLane {
+  return isDynamicRecord(event) && LIVE_TEXT_EVENTS.has(event.type) ? "live-text" : "ordered";
+}
+
+const EVENT_FRAME_START = /^\{"version":2,"type":"event","sequence":\d+,/u;
 
 function latestStateOf(event: unknown): string | null {
   if (!isDynamicRecord(event) || !isString(event.type)) return null;
@@ -281,6 +307,8 @@ function latestStateOf(event: unknown): string | null {
 }
 
 function withEventSequence(frame: string, sequence: number): string {
+  if (EVENT_FRAME_START.test(frame))
+    return frame.replace(EVENT_FRAME_START, `{"version":2,"type":"event","sequence":${sequence},`);
   const value = JSON.parse(frame);
   return isDynamicRecord(value) ? JSON.stringify({ ...value, sequence }) : frame;
 }
@@ -343,9 +371,13 @@ export class TeamWebRtcHostPeer {
   readonly #verifyClientTicket:
     | ((ticket: string) => Effect.Effect<VerifiedRemoteSessionTicket, RemoteWorkflowError>)
     | null;
+  overWebRtc = true;
   readonly #responses = new Map<string, string>();
   #responseCharacters = 0;
-  readonly #responsesInFlight = new Map<string, Fiber.Fiber<string, RemoteWorkflowError>>();
+  readonly #responsesInFlight = new Map<
+    string,
+    { response: Fiber.Fiber<string, RemoteWorkflowError>; startedAt: number }
+  >();
   readonly #inlineBodies = new Map<string, number>();
   #inlineBodyBytes = 0;
   readonly #events: (QueuedEvent | undefined)[] = [];
@@ -444,6 +476,11 @@ export class TeamWebRtcHostPeer {
 
   hasActiveTransfers(): boolean {
     return this.#files.hasActiveTransfers();
+  }
+
+  hasRequestRunningFor(milliseconds: number): boolean {
+    const startedBefore = Date.now() - milliseconds;
+    return [...this.#responsesInFlight.values()].some((request) => request.startedAt <= startedBefore);
   }
 
   #dispatch(operation: Effect.Effect<void, RemoteWorkflowError, HostPeerTransport>): void {
@@ -871,7 +908,7 @@ export class TeamWebRtcHostPeer {
     }
     const sessionId = this.#localSessionId;
     const inFlightKey = `${sessionId}\0${request.requestId}`;
-    let responseOperation = this.#responsesInFlight.get(inFlightKey);
+    let responseOperation = this.#responsesInFlight.get(inFlightKey)?.response;
     if (!responseOperation) {
       responseOperation = yield* Effect.forkIn(
         this.#createRpcResponse(request).pipe(
@@ -886,10 +923,10 @@ export class TeamWebRtcHostPeer {
         this.#runtime.scope,
         { startImmediately: false },
       );
-      this.#responsesInFlight.set(inFlightKey, responseOperation);
+      this.#responsesInFlight.set(inFlightKey, { response: responseOperation, startedAt: Date.now() });
       const pending = responseOperation;
       pending.addObserver(() => {
-        if (this.#responsesInFlight.get(inFlightKey) === pending) this.#responsesInFlight.delete(inFlightKey);
+        if (this.#responsesInFlight.get(inFlightKey)?.response === pending) this.#responsesInFlight.delete(inFlightKey);
       });
     }
     yield* Effect.gen({ self: this }, function* () {
@@ -1177,6 +1214,7 @@ export class TeamWebRtcHostPeer {
             "OpenBot-Capabilities": forwarded.capabilities.join(","),
             ...(forwarded.absent.length ? { [TEAM_ABSENT_CAPABILITIES_HEADER]: forwarded.absent.join(",") } : {}),
             ...(this.#localSessionId ? { "X-OpenBot-WebRTC-Session": this.#localSessionId } : {}),
+            ...(input.method === "GET" ? { [LOCAL_FILE_HANDOFF_HEADER]: localFileHandoffToken() } : {}),
             [TEAM_CLIENT_KIND_HEADER]: readTeamClientKind(input.client),
           },
           ...(requestBody === undefined ? {} : { body: requestBody }),
@@ -1206,6 +1244,41 @@ export class TeamWebRtcHostPeer {
           if (response.status !== 204 && (isFile || !contentType.includes("json"))) {
             const name = contentDispositionFileName(response.headers.get("content-disposition"), "remote-file");
             const mimeType = contentType || "application/octet-stream";
+            const fileRequestId =
+              protocol >= TEAM_PROTOCOL_V10 && peerCapabilities.has(FILE_REQUEST_ID_CAPABILITY) ? requestId : undefined;
+            const handoffId = response.headers.get(LOCAL_FILE_HANDOFF_ID_HEADER);
+            if (handoffId) {
+              const handoff = takeLocalFileHandoff(handoffId);
+              if (!handoff) {
+                return yield* new RemoteWorkflowError({
+                  cause: new GatewayError(503, "file_handoff_expired", "The local file transfer handoff expired."),
+                });
+              }
+              const { transferId, size } = yield* this.#files
+                .sendLocalFile(peerId, {
+                  path: handoff.path,
+                  start: handoff.start,
+                  size: handoff.size,
+                  mtimeMs: handoff.mtimeMs,
+                  fullFile: handoff.fullFile,
+                  sha256: handoff.sha256,
+                  name,
+                  mimeType,
+                  requestId: fileRequestId,
+                })
+                .pipe(
+                  Effect.mapError((error) =>
+                    error.cause instanceof TeamFileChangedError
+                      ? new RemoteWorkflowError({ cause: new GatewayError(409, "file_changed", error.cause.message) })
+                      : error,
+                  ),
+                );
+              return {
+                status: response.status,
+                body: null,
+                file: { transferId, name, mimeType, size },
+              };
+            }
             const declaredSize = declaredContentLength(response.headers.get("content-length"));
             if (
               peerCapabilities.has(INLINE_FILE_BODIES_CAPABILITY) &&
@@ -1226,10 +1299,7 @@ export class TeamWebRtcHostPeer {
               mimeType,
               body: response.body ?? [],
               expectedSize: declaredSize,
-              requestId:
-                protocol >= TEAM_PROTOCOL_V10 && peerCapabilities.has(FILE_REQUEST_ID_CAPABILITY)
-                  ? requestId
-                  : undefined,
+              requestId: fileRequestId,
             });
             return {
               status: response.status,
@@ -1339,7 +1409,7 @@ export class TeamWebRtcHostPeer {
             wrapped.length * 3 <= TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES ||
             Buffer.byteLength(wrapped, "utf8") <= TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES
           ) {
-            this.#queueAndDispatchEvent({ frame: wrapped, sequence, latestState: null });
+            this.#queueAndDispatchEvent({ frame: wrapped, sequence, latestState: null, lane: "sync" });
             return;
           }
         }
@@ -1348,9 +1418,11 @@ export class TeamWebRtcHostPeer {
       }
       let frame: string;
       let latestState: string | null;
+      let lane: EventLane;
       try {
         const event = JSON.parse(raw);
         latestState = latestStateOf(event);
+        lane = eventLane(event);
         const channel = optionalTeamEvent(event, {
           routineCards: this.#peerCapabilities.has(ROUTINE_CARDS_CAPABILITY),
           agentTaskUiBlocks: this.#peerCapabilities.has(AGENT_TASK_UI_BLOCKS_CAPABILITY),
@@ -1415,7 +1487,7 @@ export class TeamWebRtcHostPeer {
         this.#restartThreadConversations();
         return;
       }
-      this.#queueAndDispatchEvent({ frame, sequence, latestState });
+      this.#queueAndDispatchEvent({ frame, sequence, latestState, lane });
     });
     socket.once("error", () => {
       socket.close();
@@ -1488,7 +1560,11 @@ export class TeamWebRtcHostPeer {
       if (this.#queuedEventCount() > 0) this.#eventResetPending = true;
       this.#clearEvents();
     }
-    this.#events.push(event);
+    let place = this.#events.length;
+    if (event.lane === "sync")
+      while (place > this.#eventHead && this.#events[place - 1]?.lane === "live-text") place -= 1;
+    if (place === this.#events.length) this.#events.push(event);
+    else this.#events.splice(place, 0, event);
     this.#eventCharacters += event.frame.length;
   }
 
@@ -1914,6 +1990,7 @@ function withBlockExtensions<Value>(capabilities: ReadonlySet<string>, source: u
   if (capabilities.has(TEAM_PROMPT_DETAIL_CAPABILITY)) addPromptQuestionDetails(encoded, source);
   if (capabilities.has(TEAM_PROMPT_CLOSE_REASON_CAPABILITY)) addPromptCloseReasons(encoded, source);
   if (capabilities.has(TEAM_PROMPT_ANSWERED_BY_CAPABILITY)) addPromptAnsweringAgents(encoded, source);
+  if (capabilities.has(TEAM_PROMPT_TEAMMATE_ASKED_CAPABILITY)) addPromptTeammateMarks(encoded, source);
   if (capabilities.has(TEAMMATE_THREADS_CAPABILITY)) addRecipientThreads(encoded, source);
   if (capabilities.has(VOICE_MESSAGE_AUDIO_CAPABILITY)) addVoiceRecordings(encoded, source);
   if (capabilities.has(MESSAGE_ATTACHMENTS_CAPABILITY)) addMoreAttachments(encoded, source);

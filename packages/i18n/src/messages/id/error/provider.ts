@@ -243,6 +243,8 @@ export const messages = {
   "error.provider.acpStartTimedOut": "{provider} belum selesai dimulai dalam {seconds} detik. Komputer mungkin sibuk.",
   "error.provider.acpModelsTimedOut":
     "{provider} tidak menampilkan daftar model dalam {seconds} detik. Komputer mungkin sibuk.",
+  "error.provider.acpChatUnsupported":
+    "{provider} tidak dapat memulai obrolan. Versi {provider} ini tidak mendukung obrolan di OpenBot. Buka Penyedia, pilih {provider}, lalu hapus. Anda dapat menginstalnya lagi setelah pembuatnya merilis versi baru.",
   "error.provider.startStopped":
     "{provider} gagal dimulai beberapa kali berturut-turut sehingga OpenBot berhenti mencoba. Segarkan daftar penyedia untuk mencoba lagi.",
   "error.provider.startPaused":
@@ -331,6 +333,8 @@ export const messages = {
     "OpenCode Go menolak permintaan. Kunci API baru tidak akan mengatasinya. Paket OpenCode Go Anda mungkin tidak aktif atau OpenCode Go memblokir jaringan Anda. Beberapa layanan memblokir VPN, proksi, atau negara tertentu. Pastikan paket Anda aktif di OpenCode Console atau nonaktifkan VPN, lalu coba lagi. Anda juga dapat memilih model lain.",
   "error.provider.opencodeGoRefusalReason":
     "OpenCode Go menolak permintaan. Periksa paket dan kunci API Anda di OpenCode Console, atau pilih model lain.\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "OpenCode tidak dapat memperbarui sesi masuk akun OpenCode Anda saat ini. Kirim lagi pesan Anda sebentar lagi. Jika kesalahan berlanjut, periksa koneksi internet komputer yang menjalankan agen.",
   "error.provider.opencodeServiceFailure":
     "OpenCode gagal menyelesaikan giliran ini karena layanan lokalnya bermasalah. Coba lagi. Jika kesalahan berlanjut, hubungkan kembali OpenCode di Pengaturan.",
   "error.provider.opencodeStorageFailure":
@@ -358,6 +362,10 @@ export const messages = {
     "Obrolan ini melebihi kapasitas jendela konteks model. Di Ollama atau LM Studio, muat model dengan konteks lebih panjang dan masukkan ukuran jendela yang sama di pengaturan penyedianya di OpenBot. Anda juga dapat memilih model lebih besar.",
   "error.provider.customEndpointContextTooSmall":
     "Obrolan ini melebihi kapasitas jendela konteks model. Masukkan jendela konteks model yang sebenarnya di pengaturan penyedianya di OpenBot, atau pilih model dengan jendela lebih besar.",
+  "error.provider.customEndpointContextOverflow":
+    "Instruksi dan alat agen serta obrolan ini melebihi jendela konteks “{provider}”. Muat model di sana dengan konteks lebih panjang dan masukkan ukuran jendela yang sama di OpenBot. Atau pilih model lebih besar.",
+  "error.provider.contextOverflow":
+    "Instruksi dan alat agen serta obrolan ini melebihi jendela konteks model. Pilih model lebih besar. Jika Anda menjalankan model sendiri, Anda juga dapat memuatnya dengan konteks lebih panjang dan memasukkan ukuran jendela yang sama di pengaturan penyedianya di OpenBot.",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "Paket penyedia model hanya menerima {limit} token per menit. Pesan ini memerlukan {requested} token karena juga memuat instruksi dan alat agen. Menunggu atau mempersingkat pesan tidak akan membantu. Pilih model lain atau paket yang lebih besar di akun penyedia.",
   "error.provider.opencodeFreeLimit":
