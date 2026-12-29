@@ -83,6 +83,7 @@ export interface RequestedUpdateOptions {
   clientInUse?: (() => boolean) | undefined;
   alwaysAutomatic?: boolean;
   unattended?: UnattendedInstallPolicy | undefined;
+  checkAutomaticRelease?: ((required: boolean) => Effect.Effect<AutomaticUpdateRefusal | null>) | undefined;
   refusalRetryMs?: number;
   maximumIdleWait?: RequestedUpdateMaximumIdleWait | undefined;
 }
@@ -125,6 +126,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
   readonly #clientInUse: (() => boolean) | null;
   readonly #alwaysAutomatic: boolean;
   readonly #unattended: UnattendedInstallPolicy | null;
+  readonly #checkAutomaticRelease: ((required: boolean) => Effect.Effect<AutomaticUpdateRefusal | null>) | null;
   readonly #refusalRetryMs: number;
   readonly #maximumIdleWait: RequestedUpdateMaximumIdleWait | null;
   #required = false;
@@ -154,6 +156,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     this.#clientInUse = options.clientInUse ?? null;
     this.#alwaysAutomatic = options.alwaysAutomatic ?? false;
     this.#unattended = options.unattended ?? null;
+    this.#checkAutomaticRelease = options.checkAutomaticRelease ?? null;
     this.#declinedVersion = this.#unattended?.refusedVersion() ?? null;
     this.#refusalRetryMs = options.refusalRetryMs ?? DEFAULT_REFUSAL_RETRY_MS;
     this.#maximumIdleWait = options.maximumIdleWait ?? null;
@@ -375,6 +378,13 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     if (!schedule || this.#updater.getStatus().phase !== "ready" || this.#readyIgnoring(schedule) === null) return;
     const policy = schedule.memberId === null ? this.#unattended : null;
     if (policy && !(yield* this.#passesPolicy(schedule, policy))) return;
+    if (
+      !policy &&
+      schedule.memberId === null &&
+      this.#checkAutomaticRelease &&
+      !(yield* this.#passesReleaseCheck(schedule, this.#checkAutomaticRelease))
+    )
+      return;
     const unattended = yield* Effect.result(this.#updater.assertUnattendedInstall());
     if (this.#schedule !== schedule || this.#installing) return;
     if (Result.isFailure(unattended)) {
@@ -456,6 +466,29 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
       this.#clear();
       return false;
     }
+    schedule.waitingFor = [RELEASE_CHECK_REASON];
+    this.#publish();
+    this.#scheduleAttempt(this.#refusalRetryMs);
+    return false;
+  });
+
+  readonly #passesReleaseCheck = Effect.fn("RequestedUpdate.passesReleaseCheck")(function* (
+    this: RequestedUpdate,
+    schedule: Schedule,
+    checkRelease: (required: boolean) => Effect.Effect<AutomaticUpdateRefusal | null>,
+  ) {
+    const version = this.#updater.getStatus().availableVersion;
+    const refusal = yield* checkRelease(this.#required);
+    if (this.#schedule !== schedule || this.#installing) return false;
+    this.#setRefusal(refusal);
+    const status = this.#updater.getStatus();
+    if (status.phase !== "ready") return false;
+    if (status.availableVersion !== version) {
+      this.#scheduleAttempt(this.#graceMs);
+      return false;
+    }
+    if (!refusal) return true;
+    this.#log(`The automatic install of ${version} is refused: ${refusal}.`);
     schedule.waitingFor = [RELEASE_CHECK_REASON];
     this.#publish();
     this.#scheduleAttempt(this.#refusalRetryMs);
