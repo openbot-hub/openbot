@@ -212,10 +212,15 @@ async function open(
     ...(customEndpoint ? { customEndpoint } : {}),
     ...(firstUpdateMs ? { firstUpdateMs } : {}),
     ...(endpointCheckMs ? { endpointCheckMs } : {}),
+    ...(provider === "opencode" ? { repliesWithCalls: sameStepReplies } : {}),
   });
   clients.push(client);
   client.start();
   return client;
+}
+
+function sameStepReplies(_sessionId: string, callIds: readonly string[]): number {
+  return new Set(callIds.map((id) => id.replace(/-\d+$/u, ""))).size;
 }
 
 async function listeningServer(): Promise<{ server: Server; url: string }> {
@@ -566,6 +571,9 @@ try {
     ["changing:7x2", false],
     ["changing:10x1", true],
     ["changing:10x2", true],
+    ["streamed:1x12", false],
+    ["streamed:7x3", false],
+    ["streamed:10x3", true],
     ["mixed:12x1", false],
     ["shell:12x1", false],
   ] as const) {

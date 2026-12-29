@@ -86,14 +86,18 @@ async function failSameStep(
 ): Promise<void> {
   const [title, kind] = input === "shell" ? (["bash", "execute"] as const) : (["read", "other"] as const);
   for (let reply = 0; reply < replies; reply += 1) {
+    count += 1;
     const steps = Array.from({ length: calls }, (_, call) => ({
-      toolCallId: `same-step-${++count}-${call}`,
+      toolCallId: `same-step-${count}-${call}`,
       rawInput: sameStepInput(input, reply * calls + call),
     }));
     const status = input === "mixed" && reply % 4 === 3 ? "completed" : "failed";
-    for (const { toolCallId, rawInput } of steps)
-      peer.update(sessionId, openStep(toolCallId, title, kind, "pending", rawInput));
-    for (const step of steps) peer.update(sessionId, { sessionUpdate: "tool_call_update", status, ...step });
+    const batches = input === "streamed" ? steps.map((step) => [step]) : [steps];
+    for (const batch of batches) {
+      for (const { toolCallId, rawInput } of batch)
+        peer.update(sessionId, openStep(toolCallId, title, kind, "pending", rawInput));
+      for (const step of batch) peer.update(sessionId, { sessionUpdate: "tool_call_update", status, ...step });
+    }
   }
   peer.say(sessionId, "Recovered");
   await setTimeoutAsync(chunkGapMs);
@@ -302,7 +306,7 @@ serveFakeAcpAgent(
         });
         return;
       }
-      const sameStep = /^same-step:(empty|input|changing|mixed|shell):(\d+)x(\d+)$/u.exec(text);
+      const sameStep = /^same-step:(empty|input|changing|streamed|mixed|shell):(\d+)x(\d+)$/u.exec(text);
       if (sameStep) {
         void failSameStep(request, peer, sessionId, {
           input: sameStep[1] ?? "empty",

@@ -479,6 +479,30 @@ export const readOpenCodeTruncatedReplyTokens = Effect.fn("OpenCode.readTruncate
   return tokenSum(reply.value.tokens);
 });
 
+const OPENCODE_NEWEST_REPLIES = 16;
+const REPLIES_WITH_CALLS_QUERY = `SELECT count(*) AS replies FROM (
+  SELECT id FROM session_message WHERE session_id = ? AND type = 'assistant' ORDER BY seq DESC LIMIT ${OPENCODE_NEWEST_REPLIES}
+) reply WHERE EXISTS (
+  SELECT 1 FROM session_part WHERE message_id = reply.id AND call_id IN (SELECT value FROM json_each(?))
+)`;
+
+export const countOpenCodeRepliesWithCalls = Effect.fn("OpenCode.countRepliesWithCalls")(function* (
+  sessionId: string,
+  callIds: readonly string[],
+  env: NodeJS.ProcessEnv,
+) {
+  const databasePath = openCodeDatabasePath(env);
+  if (!databasePath) return null;
+  const row = yield* Effect.try({
+    try: () =>
+      readOpenCodeDatabase(databasePath, (database) =>
+        database.prepare(REPLIES_WITH_CALLS_QUERY).get(sessionId, JSON.stringify(callIds)),
+      ),
+    catch: (cause) => new OpenCodeUsageFailed({ cause }),
+  }).pipe(Effect.orElseSucceed(() => undefined));
+  return row ? Number(row.replies) : null;
+});
+
 const SESSION_TREE_COST_QUERY = `WITH RECURSIVE tree(id) AS (
   SELECT ? UNION SELECT child.id FROM session_v2 child JOIN tree ON child.parent_id = tree.id
 ) SELECT sum(cost) AS cost FROM session_v2 WHERE id IN (SELECT id FROM tree)`;
