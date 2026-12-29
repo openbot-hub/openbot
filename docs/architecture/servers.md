@@ -1824,6 +1824,8 @@ the agent named a saved login, `login-choice` when several fit or the named one 
 manager could not be read. It names no login, account or value. With no saved login for the site, the
 card has no reason, because asking the user is the usual step. The host does not read the vault only
 to choose a reason: a password manager sync would delay the card.
+Since #14181 and #44149, a call that names a saved login gets the `agent-script` and `field-kind` reasons as an error,
+with no card. The `field-kind` value stays in the contract for released hosts.
 The host adds the field only for a client with the capability. A client decodes a present value and
 refuses an unknown one. The secret card on the desktop, the web client and mobile shows one line that
 says why; an older host or client shows the card with no reason. The agent still gets its own

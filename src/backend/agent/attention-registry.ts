@@ -210,6 +210,7 @@ import {
   vaultRequestFormSpec,
   WORKFLOW_STEP_CARD_OPEN_NOTE,
   WORKFLOW_STEP_CONFIRMED_ACTION_OPEN_NOTE,
+  wrongFieldNext,
 } from "./prompts";
 import { compactRuntimeApproval, compactRuntimeQuestion } from "./runtime-snapshot";
 import { isDynamicToolCall } from "./thread-items";
@@ -4663,7 +4664,6 @@ export class AttentionRegistry {
     const codeFields =
       'A code field has autocomplete="one-time-code", or is a text, tel, or number input with a word such as otp, totp, authentication code, or verification code in its id, name, aria-label, placeholder, title, or label, or a field named "code" or "passcode", also in another language that OpenBot supports, whose form, or the nearest part of the page around it, shows text that names an authenticator app and no email or SMS. A text, tel, or number input with another name is a code field only when it is the only visible input of its form, has a maxlength from 6 to 8, and that text names an authenticator app or a second factor, and no email, SMS, phone, call, sent code, PIN, CAPTCHA, or backup code. A password input is a code field only with such a word, and with no password word or password autocomplete. Its name and label have no backup, recovery, mail, phone, SMS, name, label (except "floating label"), promo, coupon, voucher, discount, gift, invite, referral, zip, postal, country, card, CVC, CVV, or CSC word.';
     if (pending.secret.vaultFillable !== true) {
-      waitNote(kind === "password" ? "field-kind" : "code-field-kind");
       return skip(
         "field-kind",
         withCode
@@ -4788,6 +4788,8 @@ export class AttentionRegistry {
       return `${skipped} On an HTTP page, OpenBot fills only a saved login. Use request_takeover so that the user signs in.`;
     if (pending.loginUnknown)
       return `${pending.vaultSkipped} When no listed login fits, call submit_secret without loginId so that the user types the password or code in a card.`;
+    if (pending.request.vaultSkip === "field-kind" && loginId)
+      return `${pending.vaultSkipped} ${wrongFieldNext(pending.secret?.request.method === "password")}`;
     if (pending.request.vaultSkip === "agent-script" && loginId)
       return `${pending.vaultSkipped} When OpenBot still does not fill the saved login, call submit_secret without loginId so that the user types the password, or use request_takeover.`;
     return null;
