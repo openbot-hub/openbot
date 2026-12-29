@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { createWebAppEmailUrl, emailLinkFromParts } from "@openbot/contracts/email-links";
-import { emailQuote, emailQuoteWithin } from "@openbot/contracts/email-quote";
+import { emailQuote, emailQuoteWithin, personText } from "@openbot/contracts/email-quote";
 import {
   canSendFromEmailAddress,
   EMAIL_FOLDER_ROLES,
@@ -27,7 +27,6 @@ import {
   type EmailMessageLinkResult,
   type EmailMessageRef,
   type EmailOverview,
-  type EmailPerson,
   type EmailSaveResult,
   type EmailSendInput,
   type EmailSendResult,
@@ -1286,13 +1285,6 @@ function readCursor(cursor: string): Position[] | null {
   } catch {
     return null;
   }
-}
-
-function personText(person: EmailPerson): string {
-  const name = person.name.trim();
-  return name.length > 0 && name.toLowerCase() !== person.address.toLowerCase()
-    ? `${name} <${person.address}>`
-    : person.address;
 }
 
 function shortTime(at: string): string {

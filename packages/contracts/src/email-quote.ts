@@ -13,7 +13,7 @@ function oneLine(text: string, limit: number): string {
   return line.length > limit ? `${line.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/u, "")}…` : line;
 }
 
-function personText(person: EmailPerson): string {
+export function personText(person: EmailPerson): string {
   const name = person.name.trim();
   return name !== "" && name.toLowerCase() !== person.address.toLowerCase()
     ? `${name} <${person.address}>`
