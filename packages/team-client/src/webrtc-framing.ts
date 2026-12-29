@@ -48,18 +48,10 @@ export function encodeTeamWebRtcPayload(
   messageId = allocateMessageId(),
   options: TeamWebRtcEncodeOptions = {},
 ): Array<string | ArrayBuffer> {
-  const maximumFrameBytes = normalizedMaximumMessageSize(maximumMessageSize);
-  const plain = isString(data) ? textEncoder.encode(data) : new Uint8Array(data);
-  if (plain.byteLength > TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES) {
-    throw new Error("The WebRTC payload is larger than the protocol limit.");
-  }
-  const compressed = isString(data) && options.deflate === true ? smallerDeflatedText(plain) : null;
-  if (isString(data) && !compressed && plain.byteLength <= maximumFrameBytes) return [data];
-  const bytes = compressed ?? plain;
-  const maximumChunkBytes = maximumFrameBytes - FRAME_HEADER_BYTES;
-  if (maximumChunkBytes <= 0) throw new Error("The negotiated WebRTC message size is too small.");
+  const prepared = prepareTeamWebRtcPayload(data, maximumMessageSize, messageId, options);
+  if (prepared.kind === "raw-text") return [prepared.text];
+  const { bytes, maximumChunkBytes, type } = prepared;
   const frames: Array<ArrayBuffer> = [];
-  const type = compressed ? FRAME_TYPE_DEFLATE_JSON : isString(data) ? FRAME_TYPE_TEXT : FRAME_TYPE_BINARY;
   for (
     let offset = 0;
     offset < bytes.byteLength || (bytes.byteLength === 0 && offset === 0);
@@ -67,12 +59,15 @@ export function encodeTeamWebRtcPayload(
   ) {
     const chunk = bytes.subarray(offset, Math.min(bytes.byteLength, offset + maximumChunkBytes));
     const frame = new Uint8Array(FRAME_HEADER_BYTES + chunk.byteLength);
-    const view = new DataView(frame.buffer);
-    view.setUint32(0, FRAME_MAGIC);
-    view.setUint32(4, messageId);
-    view.setUint32(8, bytes.byteLength);
-    view.setUint32(12, offset);
-    frame[16] = type;
+    writeTeamWebRtcFrameHeader(
+      frame,
+      new DataView(frame.buffer),
+      0,
+      prepared.messageId,
+      bytes.byteLength,
+      offset,
+      type,
+    );
     frame.set(chunk, FRAME_HEADER_BYTES);
     frames.push(frame.buffer);
     if (bytes.byteLength === 0) break;

@@ -249,10 +249,15 @@ export class TeamRelay {
     if (decoded !== undefined) this.#options.data(channel, decoded);
   }
 
-  #write(record: Uint8Array): void {
-    if (!this.#session || !this.open || this.#socket.readyState !== WebSocket.OPEN)
+  #writableSession() {
+    const session = this.#session;
+    if (!session || !this.open || this.#socket.readyState !== WebSocket.OPEN)
       throw new Error(sourceText("error.remote.channelNotOpen"));
-    const sealed = this.#session.tx.next().encrypt(record);
+    return session;
+  }
+
+  #write(record: Uint8Array): void {
+    const sealed = this.#writableSession().tx.next().encrypt(record);
     this.#socket.send(
       sealed.byteOffset === 0 && sealed.byteLength === sealed.buffer.byteLength
         ? sealed.buffer
@@ -288,6 +293,7 @@ export class TeamRelay {
       const windowLimit = channel === "files" ? WINDOW_BYTES - PRIORITY_RESERVE_BYTES : WINDOW_BYTES;
       if (prepared.kind === "raw-text") {
         if (!prepared.bytes && this.#outstanding + 1 + prepared.maxUtf8Bytes <= windowLimit) {
+          this.#writableSession();
           this.#scratch[0] = channelIndex | TEXT;
           const { written } = encoder.encodeInto(prepared.text, this.#scratch.subarray(1));
           const recordLength = 1 + written;
@@ -298,6 +304,7 @@ export class TeamRelay {
         const bytes = prepared.bytes ?? encoder.encode(prepared.text);
         const recordLength = 1 + bytes.byteLength;
         while (this.open && this.#outstanding + recordLength > windowLimit) await this.#waitForAck();
+        this.#writableSession();
         this.#scratch[0] = channelIndex | TEXT;
         this.#scratch.set(bytes, 1);
         this.#write(this.#scratch.subarray(0, recordLength));
@@ -314,6 +321,7 @@ export class TeamRelay {
         const chunkLength = chunkEnd - offset;
         const recordLength = 1 + FRAME_HEADER_BYTES + chunkLength;
         while (this.open && this.#outstanding + recordLength > windowLimit) await this.#waitForAck();
+        this.#writableSession();
         this.#scratch[0] = channelIndex;
         writeTeamWebRtcFrameHeader(this.#scratch, this.#scratchView, 1, messageId, bytes.byteLength, offset, type);
         this.#scratch.set(bytes.subarray(offset, chunkEnd), 1 + FRAME_HEADER_BYTES);
