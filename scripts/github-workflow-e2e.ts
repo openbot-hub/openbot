@@ -20,6 +20,7 @@ import {
   type WorkflowsHandle,
 } from "../src/backend/workflows/workflows";
 import { GitHubRelay, receiveGitHubDelivery } from "../src/main/github-relay";
+import { createGitHubRest } from "../src/main/github-rest";
 import { githubRouteHeldFile } from "../src/main/github-route-held";
 import type { GitHubIngressHandler } from "../src/main/signal-ingress";
 import { makeCheck } from "./e2e-report";
@@ -89,6 +90,25 @@ const githubOutput = (fields: Record<string, string>): WorkflowNode => ({
   fields: { target: "github", repository: "trigger", ...fields },
 });
 
+const pullFrom = (ref: string) => ({
+  number: 21,
+  title: "Fix login",
+  user: { login: "ana", type: "User" },
+  head: { ref },
+  base: { ref: "main" },
+});
+const ASSIGNED = "acme/assigned";
+const assignedRest = createGitHubRest({
+  tokens: () => Effect.succeed({ user: "fixture-user", bot: null }),
+  fetch: async (url) => {
+    const { pathname } = new URL(url);
+    if (pathname === `/repos/${ASSIGNED}/pulls/21`) return Response.json(pullFrom("misaka/assigned"));
+    assert.equal(pathname, `/repos/${ASSIGNED}/issues`);
+    const { head: _head, base: _base, ...listed } = pullFrom("");
+    return Response.json([{ ...listed, pull_request: {}, assignees: [{ login: "ben" }] }]);
+  },
+});
+
 let commentId = 100;
 const comment = (repository: string, number: number, login: string, type: "User" | "Bot" = "User", text?: string) => {
   commentId += 1;
@@ -152,11 +172,13 @@ try {
         ],
         people: ["ana", "ben"],
       }),
-    recentEvents: (repository) =>
-      Effect.succeed([
-        { event: "issue_comment", body: JSON.parse(comment(repository, 11, "dependabot[bot]", "Bot").body) },
-        { event: "issue_comment", body: JSON.parse(comment(repository, 12, "ana").body) },
-      ]),
+    recentEvents: (repository, event) =>
+      repository === ASSIGNED
+        ? assignedRest.recentEvents(repository, event)
+        : Effect.succeed([
+            { event: "issue_comment", body: JSON.parse(comment(repository, 11, "dependabot[bot]", "Bot").body) },
+            { event: "issue_comment", body: JSON.parse(comment(repository, 12, "ana").body) },
+          ]),
   };
   const runEnds = new Map<string, (end: WorkflowRunEnd) => void>();
   const ended = new Map<string, WorkflowRunEnd>();
@@ -707,8 +729,7 @@ try {
     longGaps,
   );
 
-  const headBranchRun = async (event: string, delivered: { name: string; body: object }, approve = false) => {
-    const repository = `acme/head-${event.replace(".", "-").toLowerCase()}${approve ? "-saved" : ""}`;
+  const headBranchWorkflow = (repository: string, event: string, approve = false) => {
     const steps: WorkflowNode[] = [
       { id: "check", kind: "condition", at: { x: 450, y: 0 }, fields: { check: 'head_branch contains "misaka/"' } },
       { id: "tell", kind: "output", at: { x: 600, y: 0 }, fields: { target: "notify", message: "{{head_branch}}" } },
@@ -720,7 +741,11 @@ try {
       nodes: line.nodes.map((node) => (node.id === "trigger" ? { ...node, fields: { ...node.fields, event } } : node)),
       edges: line.edges.map((edge) => (edge.from === "check" ? { ...edge, branch: "yes" } : edge)),
     };
-    const created = await run(workflows.create({ title: repository, graph }));
+    return run(workflows.create({ title: repository, graph }));
+  };
+  const headBranchRun = async (event: string, delivered: { name: string; body: object }, approve = false) => {
+    const repository = `acme/head-${event.replace(".", "-").toLowerCase()}${approve ? "-saved" : ""}`;
+    const created = await headBranchWorkflow(repository, event, approve);
     const body = { repository: { full_name: repository }, sender: { login: "ana", type: "User" }, ...delivered.body };
     const sent = await send(JSON.stringify(body), undefined, delivered.name);
     const row = await delivery(created.summary.id, sent.deliveryId);
@@ -735,13 +760,6 @@ try {
       message: steps.find((step) => step.nodeId === "tell")?.output,
     };
   };
-  const pullFrom = (ref: string) => ({
-    number: 21,
-    title: "Fix login",
-    user: { login: "ana", type: "User" },
-    head: { ref },
-    base: { ref: "main" },
-  });
   const review = { id: 77, state: "approved", body: "Good.", user: { login: "ben", type: "User" } };
   const failedChecks = {
     name: "check_suite",
@@ -782,6 +800,16 @@ try {
     const result = await headBranchResult(await headBranchRun(event, { name, body }));
     check(`${event} gives a condition the head branch`, result.branch === branch && result.message === message, result);
   }
+  const assigned = await headBranchWorkflow(ASSIGNED, "assigned");
+  const assignedLast = await run(
+    workflows.githubLastEvent({ workflowId: assigned.summary.id, nodeId: "trigger", requestId: "assigned-1" }),
+  );
+  const assignedResult = await headBranchResult(assignedLast.run.id);
+  check(
+    '"Run with last event" of an assigned pull request gives a condition the head branch',
+    assignedResult.branch === "yes" && assignedResult.message === "misaka/assigned",
+    assignedResult,
+  );
   const savedRun = await headBranchRun("pr.checksFailed", failedChecks, true);
   database.connection
     .prepare(
