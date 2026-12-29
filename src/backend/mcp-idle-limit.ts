@@ -1,6 +1,6 @@
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 
-export type RequestId = string | number;
+type RequestId = string | number;
 
 export interface IdleLimit {
   ids: readonly RequestId[];
@@ -111,6 +111,7 @@ class EventProgress {
 
   read(text: string): boolean {
     let progress = false;
+    let progressBeforeEvent = false;
     let start = 0;
     while (start <= text.length) {
       const end = text.indexOf("\n", start);
@@ -123,37 +124,42 @@ class EventProgress {
         }
       }
       if (end === -1) break;
-      this.#endLine();
+      const ended = this.#endLine();
+      if (ended === "ping") progress = progressBeforeEvent;
+      if (ended !== null) progressBeforeEvent = progress;
       start = end + 1;
     }
     return progress;
   }
 
-  #endLine(): void {
+  #endLine(): "event" | "ping" | null {
     const line = this.#line.join("").replace(/\r$/u, "");
     const comment = this.#comment;
     this.#line = [];
     this.#comment = null;
-    if (comment) return;
-    if (line === "") this.#endEvent();
-    else if (line.startsWith("data:")) this.#data.push(line.slice("data:".length).replace(/^ /u, ""));
+    if (comment) return null;
+    if (line === "") return this.#endEvent() ? "ping" : "event";
+    if (line.startsWith("data:")) this.#data.push(line.slice("data:".length).replace(/^ /u, ""));
+    return null;
   }
 
-  #endEvent(): void {
-    if (this.#data.length === 0) return;
+  #endEvent(): boolean {
+    if (this.#data.length === 0) return false;
     const text = this.#data.join("\n");
     this.#data = [];
     let parsed: unknown;
     try {
       parsed = JSON.parse(text);
     } catch {
-      return;
+      return false;
     }
+    if (isDynamicRecord(parsed) && parsed.method === "ping") return true;
     for (const item of Array.isArray(parsed) ? parsed : [parsed]) {
       if (!isDynamicRecord(item) || !("id" in item)) continue;
       const { id } = item;
       if (isString(item.method)) this.#waitsForClient = true;
       else if ((isString(id) || typeof id === "number") && ("result" in item || "error" in item)) this.#open.delete(id);
     }
+    return false;
   }
 }

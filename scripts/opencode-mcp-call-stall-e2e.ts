@@ -41,6 +41,7 @@ const TOOLS = {
   silent_json: NO_ANSWER,
   no_headers: NO_ANSWER,
   partial_event: NO_ANSWER,
+  server_pings: NO_ANSWER,
   slow_progress: ANSWER,
   answered_stream_open: ANSWER,
   slow_approval: ANSWER,
@@ -53,12 +54,14 @@ const CASES: ReadonlyArray<{ server: Server; tool: Tool }> = [
   { server: "app", tool: "silent_json" },
   { server: "app", tool: "no_headers" },
   { server: "app", tool: "partial_event" },
+  { server: "app", tool: "server_pings" },
   { server: "app", tool: "slow_progress" },
   { server: "app", tool: "answered_stream_open" },
   { server: "google", tool: "silent_after_headers" },
   { server: "google", tool: "silent_json" },
   { server: "google", tool: "no_headers" },
   { server: "google", tool: "partial_event" },
+  { server: "google", tool: "server_pings" },
   { server: "google", tool: "slow_progress" },
   { server: "google", tool: "answered_stream_open" },
   { server: "google", tool: "slow_approval" },
@@ -74,7 +77,13 @@ interface CaseResult {
   seconds: number;
 }
 
-const report: { passed: boolean; openCodeVersion?: string; cases: CaseResult[]; error?: string } = {
+const report: {
+  passed: boolean;
+  openCodeVersion?: string;
+  idleSubscriptionStaysOpen?: boolean;
+  cases: CaseResult[];
+  error?: string;
+} = {
   passed: false,
   cases: [],
 };
@@ -106,6 +115,11 @@ function streamCall(response: ServerResponse, id: unknown, tool: string, params:
   response.flushHeaders();
   if (tool === "silent_after_headers" || tool === "silent_after_approval") ping();
   if (tool === "partial_event") response.write('event: message\ndata: {"jsonrpc":"2.0","method":"notifications/pro');
+  if (tool === "server_pings") {
+    let pings = 0;
+    const timer = setInterval(() => response.write(event({ id: `ping-${++pings}`, method: "ping" })), 1_000);
+    response.once("close", () => clearInterval(timer));
+  }
   if (tool === "slow_approval") response.end(answer);
   if (tool === "answered_stream_open") {
     response.write(answer);
@@ -183,6 +197,7 @@ const upstream = createServer((request, response) => {
           })),
         },
       });
+    if (method === "subscriptions/listen") return streamCall(response, id, "silent_after_headers", params);
     if (method !== "tools/call" || !isString(params.name)) return reply({ result: {} });
     const approval = approvalAnswer(params.name, params);
     if (approval) return reply(approval);
@@ -247,6 +262,33 @@ async function startNodeProxy(upstreamUrl: string): Promise<Record<Server, { url
   });
 }
 
+async function idleSubscriptionStaysOpen({ url, bearer }: { url: string; bearer: string }): Promise<boolean> {
+  const stop = new AbortController();
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${bearer}`,
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: "sub", method: "subscriptions/listen", params: {} }),
+    signal: stop.signal,
+  });
+  assert.ok(response.body, "the subscription has a stream");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const startedAt = Date.now();
+  let text = "";
+  let open = true;
+  while (open && Date.now() - startedAt < IDLE_MS + 2_000) {
+    const { done, value } = await reader.read();
+    if (value) text += decoder.decode(value, { stream: true });
+    open = !done;
+  }
+  stop.abort();
+  return open && !text.includes("data:");
+}
+
 try {
   const modelPort = await listenOnLoopback(model);
   const upstreamPort = await listenOnLoopback(upstream);
@@ -254,6 +296,8 @@ try {
   const workspace = join(root, "workspace");
   await mkdir(workspace, { recursive: true });
   const routes = await startNodeProxy(`http://127.0.0.1:${upstreamPort}/mcp`);
+  const subscription = idleSubscriptionStaysOpen(routes.app);
+  subscription.catch(() => undefined);
   const servers = (["app", "google"] as const).map((name) =>
     mcpServerConfig({
       id: `mcp-${name}`,
@@ -294,6 +338,8 @@ try {
     assert.ok(result.toolResult?.includes(expected), `${name} must give "${expected}": ${result.toolResult}`);
     if (expected === ANSWER) assert.ok(!result.toolResult?.includes(NO_ANSWER), `${name} was answered in time`);
   }
+  report.idleSubscriptionStaysOpen = await subscription;
+  assert.ok(report.idleSubscriptionStaysOpen, "The limit must not end an idle subscription.");
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

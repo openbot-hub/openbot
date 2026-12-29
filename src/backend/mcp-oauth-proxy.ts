@@ -583,7 +583,7 @@ export class McpOAuthProxy {
 
   #idleLimit(batch: boolean, requests: readonly JsonRpcRequest[]): IdleLimit {
     const idleMs = this.#options.callIdleMs ?? CALL_IDLE_MS;
-    const limited = requests.filter(({ method }) => method !== "initialize");
+    const limited = requests.every(({ tool }) => tool !== null) ? requests : [];
     return {
       ids: limited.flatMap(({ id }) => (id === null ? [] : [id])),
       batch,
@@ -1215,7 +1215,6 @@ type JsonRpcId = string | number | null;
 
 interface JsonRpcRequest {
   id: JsonRpcId;
-  method: string;
   tool: string | null;
   stateless: boolean;
 }
@@ -1234,7 +1233,7 @@ function jsonRpcRequests(body: Buffer | null): { batch: boolean; requests: JsonR
       isDynamicRecord(item) &&
       isString(item.method) &&
       (isString(item.id) || typeof item.id === "number" || item.id === null)
-        ? [{ id: item.id, method: item.method, tool: toolName(item), stateless: statelessRevision(item) }]
+        ? [{ id: item.id, tool: toolName(item), stateless: statelessRevision(item) }]
         : [],
     ),
   };
