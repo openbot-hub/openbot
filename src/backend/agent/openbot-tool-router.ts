@@ -319,8 +319,7 @@ import {
 import { handleExternalMemoryTool } from "./external-memory";
 import { deliveryObservations } from "./feedback-observations";
 import type { FeedbackWithdrawal } from "./feedback-withdrawal";
-import type { GameBuildHost } from "./game-build";
-import { type GamePlaytestHost, PLAYTEST_GAME_TOOL, playtestGame } from "./game-playtest";
+import { type GamePlaytests, PLAYTEST_GAME_TOOL } from "./game-playtest";
 import { HistoryTools, historyCursorThread, isHistoryBrowse, MAIN_CHAT_TASK_ID } from "./history-tools";
 import type { HostedSiteCoordinator } from "./hosted-site-coordinator";
 import { isHostedSiteMutationTool } from "./hosted-site-events";
@@ -877,8 +876,7 @@ export interface OpenBotToolRouterOptions {
   chosenTimezone?: (() => string | null) | undefined;
   approvalAutomation?: ApprovalAutomationPolicy | undefined;
   visualPreview?: ChatVisualPreviewHost | null | undefined;
-  gamePlaytest?: GamePlaytestHost | undefined;
-  gameBuild?: GameBuildHost | undefined;
+  gamePlaytests: GamePlaytests;
   studioShare?: StudioShareHost | null | undefined;
   setCommitCoAuthor?: SetCommitCoAuthor | undefined;
   screenCapture?: ScreenCaptureHost | null | undefined;
@@ -1020,8 +1018,7 @@ export class OpenBotToolRouter {
   readonly #chosenTimezone: (() => string | null) | undefined;
   readonly #approvalAutomation: ApprovalAutomationPolicy;
   readonly #visualPreview: ChatVisualPreviewHost | null;
-  readonly #gamePlaytest: GamePlaytestHost | undefined;
-  readonly #gameBuild: GameBuildHost | undefined;
+  readonly #gamePlaytests: GamePlaytests;
   readonly #studioShare: StudioShareHost | null;
   readonly #setCommitCoAuthor: SetCommitCoAuthor | null;
   readonly #screenCapture: ScreenCaptureHost | null;
@@ -1136,8 +1133,7 @@ export class OpenBotToolRouter {
     this.#chosenTimezone = options.chosenTimezone;
     this.#approvalAutomation = options.approvalAutomation ?? NO_APPROVAL_AUTOMATION;
     this.#visualPreview = options.visualPreview ?? null;
-    this.#gamePlaytest = options.gamePlaytest;
-    this.#gameBuild = options.gameBuild;
+    this.#gamePlaytests = options.gamePlaytests;
     this.#studioShare = options.studioShare ?? null;
     this.#setCommitCoAuthor = options.setCommitCoAuthor ?? null;
     this.#screenCapture = options.screenCapture ?? null;
@@ -3332,11 +3328,12 @@ export class OpenBotToolRouter {
       )
         return openBotToolFailure("Only a person's request in App Studio can start a game test.");
       const agent = this.#conversation.requireKnownAgent(senderAgentId);
-      return yield* playtestGame(
-        { play: this.#gamePlaytest, build: this.#gameBuild },
+      const deadlines = [request.detachAfterMs, request.answerBeforeMs].filter((ms) => ms !== undefined);
+      return yield* this.#gamePlaytests.run(
         agent,
         params.arguments,
         (text) => this.#hooks.redactMcp(text),
+        deadlines.length > 0 ? Math.min(...deadlines) : undefined,
       );
     }
 
