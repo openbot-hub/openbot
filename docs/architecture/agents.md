@@ -1534,7 +1534,8 @@ a paused workflow.
   or output takes the only mailbox when the server has one. The board offers email steps only while
   the server has a mailbox. The "Answer new email" template (`workflow-start.tsx`) saves the agent's
   reply as a draft. The "Add node" search also matches the trigger and output type names. While Email is off, the step fails with
-  `error.workflow.emailDisabled`. It has no row in `workflow_output_deliveries`: it sends at most once, and a restart
+  `error.workflow.emailDisabled`. When the email contains a saved secret, OpenBot saves a draft in place of the
+  send and the step fails (see [Workflows in Email](email.md#workflows)). It has no row in `workflow_output_deliveries`: it sends at most once, and a restart
   during the send fails the step as interrupted, so the error asks the user to look in Sent first. A
   graph with an email node has workflow format 5. Export clears a chosen mailbox, and a transfer asks
   for a new link.
@@ -3074,6 +3075,11 @@ that ended during the response. The CLI gives no sign when a response starts, so
 the first text counts when it wakes the agent by itself (`schedule`, a subagent), or when it is a command
 that ran at least as long as its background wait: 1000 ms with the OpenBot hook, else its
 `WaitMsBeforeAsync` (`AcpFlavor.commandBackgroundWaitMs`).
+
+Antigravity sends the tool calls of a subagent in the chat of its parent, while the parent still writes its reply
+(#44790). Their ID is `<subagent chat>:<call>` (`AcpFlavor.subagentToolCallId`). Such a call shows as a step, but it
+does not end the text of the parent. When a `usage_update` ended the response before the call, the text of the parent
+is complete, and counts as an answer before a wake. `scripts/antigravity-steer-e2e.ts` checks this.
 
 The ACP client only marks such a text (`beforeWake`). `TurnLifecycle` decides: when each message of the
 turn is from the user and the turn is not in a channel, the text stays in the chat as `agentMessage`. For a

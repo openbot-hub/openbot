@@ -4378,6 +4378,74 @@ async function runLiveViewScenario(browser: BrowserHost, tabId: string, contents
   await writeJsonReport(".openbot-build/browser-live-view-frames.json", { captured, delivered: afterStop });
   await runLiveViewPageCopy(browser, tabId, contents);
   await runLiveViewWithTwoViewers(browser, contents);
+  await runLiveViewOfTallPage(browser, contents);
+}
+
+async function runLiveViewOfTallPage(browser: BrowserHost, source: WebContents): Promise<void> {
+  const { tab } = await openTabWithContents(browser, new URL("/", source.getURL()).href);
+  const wide = { width: 1_600, height: 1_000 };
+  const tall = { width: 1_000, height: 1_600 };
+  const watch = async (size: { width: number; height: number }, frameSize?: { width: number; height: number }) => {
+    await setPageSize(size);
+    const seen = { page: "", width: 0, height: 0 };
+    const stop = await runCauseEffect(
+      browser.startView(
+        tab.id,
+        (frame) => {
+          const picture = nativeImage.createFromBuffer(Buffer.from(frame.image)).getSize();
+          Object.assign(seen, picture, { page: `${frame.width}x${frame.height}` });
+        },
+        undefined,
+        frameSize ? { frameSize } : {},
+      ),
+    );
+    return { seen, stop: () => runCauseEffect(stop()) };
+  };
+  const setPageSize = async (size: { width: number; height: number }) => {
+    const result = await callBrowserTool(browser, "set_environment", {
+      tabId: tab.id,
+      preset: "custom",
+      deviceScaleFactor: 1,
+      ...size,
+    });
+    if (!result.success) throw new Error(`The page size did not change: ${toolError(result)}`);
+  };
+  const expectHeight = async (
+    { seen }: { seen: { page: string; width: number; height: number } },
+    page: { width: number; height: number },
+    [least, most]: [number, number],
+    description: string,
+  ) => {
+    const fits = () =>
+      seen.page === `${page.width}x${page.height}` &&
+      seen.height >= least &&
+      seen.height <= most &&
+      Math.abs(seen.width / seen.height - page.width / page.height) < 0.01;
+    await waitFor(async () => fits(), description).catch((error: unknown) => {
+      throw new Error(`No ${description}: the last one was ${JSON.stringify(seen)}.`, { cause: error });
+    });
+    return `${seen.width}x${seen.height}`;
+  };
+  try {
+    const phone = await watch(tall);
+    const phoneTall = await expectHeight(phone, tall, [1_250, 1_285], "tall picture for a client with no size");
+    await setPageSize(wide);
+    const phoneWide = await expectHeight(phone, wide, [795, 805], "wide picture after the page changed its shape");
+    await setPageSize(tall);
+    await expectHeight(phone, tall, [1_250, 1_285], "tall picture after the page changed its shape again");
+    await phone.stop();
+    const small = await watch(tall, { width: 1_000, height: 700 });
+    const smallWindow = await expectHeight(
+      small,
+      tall,
+      [795, 805],
+      "tall picture that is not made higher for a small window",
+    );
+    await small.stop();
+    await writeJsonReport(".openbot-build/browser-live-view-tall-page.json", { phoneTall, phoneWide, smallWindow });
+  } finally {
+    await runCauseEffect(browser.close(tab.id));
+  }
 }
 
 async function runLiveViewWithTwoViewers(browser: BrowserHost, source: WebContents): Promise<void> {

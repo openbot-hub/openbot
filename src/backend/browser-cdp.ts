@@ -356,6 +356,7 @@ export interface BrowserScreencastOptions {
   quality: number;
   maxWidth: number;
   maxHeight: number;
+  tallPageMaxHeight: number;
   viewport?: { width: number; height: number };
   onPageCopy?: (text: string) => void;
   watchDialogs?: boolean;
@@ -378,18 +379,29 @@ interface ScreencastView {
   readonly options: BrowserScreencastOptions;
   readonly show: (picture: ScreencastPicture) => void;
   rejoin: () => void;
+  refit: () => void;
 }
 
 type ScreencastLimits = Pick<BrowserScreencastOptions, "quality" | "maxWidth" | "maxHeight">;
 
-function limitsForEveryView(views: ReadonlySet<ScreencastView>): ScreencastLimits | undefined {
+const TALL_PAGE_MAX_PIXELS = 1_600_000;
+
+function limitsForEveryView(
+  views: ReadonlySet<ScreencastView>,
+  page: { width: number; height: number } | null,
+): ScreencastLimits | undefined {
   if (views.size === 0) return undefined;
   const options = [...views].map((view) => view.options);
-  return {
-    quality: Math.min(...options.map((option) => option.quality)),
-    maxWidth: Math.min(...options.map((option) => option.maxWidth)),
-    maxHeight: Math.min(...options.map((option) => option.maxHeight)),
-  };
+  const quality = Math.min(...options.map((option) => option.quality));
+  const maxWidth = Math.min(...options.map((option) => option.maxWidth));
+  const maxHeight = Math.min(...options.map((option) => option.maxHeight));
+  if (!page || page.height <= page.width) return { quality, maxWidth, maxHeight };
+  const pixels = Math.min(TALL_PAGE_MAX_PIXELS, maxWidth * maxHeight);
+  const tallest = Math.min(...options.map((option) => option.tallPageMaxHeight));
+  const samePixels = Math.floor(Math.sqrt((pixels * page.height) / page.width));
+  const tallHeight = Math.max(maxHeight, Math.min(tallest, samePixels));
+  const tallWidth = Math.min(maxWidth, Math.ceil((tallHeight * page.width) / page.height));
+  return { quality, maxWidth: tallWidth, maxHeight: tallHeight };
 }
 
 function sameLimits(left: ScreencastLimits, right: ScreencastLimits): boolean {
@@ -771,6 +783,7 @@ export class BrowserCdpEngine {
   readonly #screencastChange = Semaphore.makeUnsafe(1);
   #screencastLimits: ScreencastLimits | undefined;
   readonly #screencastAckPacer = createScreencastAckPacer();
+  #screencastPage: { width: number; height: number } | null = null;
   #sentScale = 1;
   #sentScaleDrawn = true;
   #navigationGeneration = 0;
@@ -4237,7 +4250,16 @@ export class BrowserCdpEngine {
       height: Math.max(1, Math.round(numberValue(metadata?.deviceHeight))),
     };
     for (const view of [...this.#screencastViews]) view.show(picture);
+    this.#screencastPage = { width: picture.width, height: picture.height };
+    this.#refitToPage();
   };
+
+  #refitToPage(): void {
+    const limits = limitsForEveryView(this.#screencastViews, this.#screencastPage);
+    if (!limits || !this.#screencastLimits || sameLimits(limits, this.#screencastLimits)) return;
+    const [view] = this.#screencastViews;
+    view?.refit();
+  }
 
   #clearScreencastAcks(): void {
     this.#screencastAckPacer.clear();
@@ -4253,6 +4275,7 @@ export class BrowserCdpEngine {
     if (this.#screencastViews.size === 0) {
       this.#contents.debugger.off("message", this.#showScreencastFrame);
       this.#clearScreencastAcks();
+      this.#screencastPage = null;
     }
   }
 
@@ -4263,21 +4286,24 @@ export class BrowserCdpEngine {
     this.#screencastLimits = undefined;
     this.#clearScreencastAcks();
     yield* send("Page.stopScreencast");
-    const limits = limitsForEveryView(this.#screencastViews);
+    const limits = limitsForEveryView(this.#screencastViews, this.#screencastPage);
     if (!limits) return;
     yield* send("Page.startScreencast", { format: "jpeg", ...limits, everyNthFrame: 1 });
     this.#screencastLimits = limits;
+    this.#refitToPage();
   });
 
   #joinScreencast(send: SendCommand): Effect.Effect<void, BrowserOperationError> {
+    const viewport = this.#appliedEnvironment(this.#environment)?.viewport;
+    if (viewport?.mode === "custom") this.#screencastPage ??= { width: viewport.width, height: viewport.height };
     return this.#screencastChange.withPermits(1)(this.#restartScreencast(send));
   }
 
-  #leaveScreencast(send: SendCommand): Effect.Effect<void> {
+  #refitScreencast(send: SendCommand): Effect.Effect<void> {
     return this.#screencastChange
       .withPermits(1)(
         Effect.suspend(() => {
-          const limits = limitsForEveryView(this.#screencastViews);
+          const limits = limitsForEveryView(this.#screencastViews, this.#screencastPage);
           const keeps = limits && this.#screencastLimits && sameLimits(limits, this.#screencastLimits);
           return keeps ? Effect.void : this.#restartScreencast(send);
         }),
@@ -4338,6 +4364,7 @@ export class BrowserCdpEngine {
         onFrame({ image, width, height, sequence });
       },
       rejoin: () => {},
+      refit: () => {},
     };
     const running = yield* Effect.forkIn(
       Effect.gen({ self: this }, function* () {
@@ -4355,6 +4382,9 @@ export class BrowserCdpEngine {
             (send) =>
               Effect.gen({ self: this }, function* () {
                 this.#contents.debugger.on("detach", onDetach);
+                view.refit = () => {
+                  Effect.runFork(this.#refitScreencast(send).pipe(Effect.forkIn(this.#scope)));
+                };
                 this.#addScreencastView(view);
                 yield* Effect.gen({ self: this }, function* () {
                   yield* this.#joinScreencast(send);
@@ -4370,7 +4400,7 @@ export class BrowserCdpEngine {
                       this.#contents.debugger.off("detach", onDetach);
                       this.#removeScreencastView(view);
                       if (joined && !stopRequested) return;
-                      yield* this.#leaveScreencast(send);
+                      yield* this.#refitScreencast(send);
                       if (!stopRequested) return;
                       const viewportReleased = releaseViewport();
                       if (!releaseLiveView() && !viewportReleased) return;

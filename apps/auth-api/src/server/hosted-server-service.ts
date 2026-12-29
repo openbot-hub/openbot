@@ -451,6 +451,8 @@ const ROW_COLUMNS = `configuration, delivery_host, server_id, owner_user_id, nam
   last_active_at, lease_until, next_run_at, last_wake_reason, start_requested_at, created_at, updated_at, deletion_scheduled_at,
   deletion_subscription_id, storage_tier, plan_ended_at, move_started_at, restore_failures, ${ARCHIVED_SQL} AS archived`;
 
+type HostedStatusRead = (HostedServerRow & { member: number }) | { server_id: null; registered: number };
+
 export type HostedServerBilling = Pick<
   BillingService,
   | "catalog"
@@ -4339,16 +4341,24 @@ export class HostedServerService {
           `SELECT ${ROW_COLUMNS}, (owner_user_id = ? OR EXISTS(
            SELECT 1 FROM remote_memberships m
            WHERE m.host_id = hosted_servers.server_id AND m.user_id = ? AND m.status = 'active'
-         )) AS member FROM hosted_servers WHERE server_id = ?`,
+         )) AS member, EXISTS(
+           SELECT 1 FROM remote_hosts h WHERE h.host_id = asked.asked_server_id
+         ) AS registered
+         FROM (SELECT ? AS asked_server_id) AS asked
+         LEFT JOIN hosted_servers ON hosted_servers.server_id = asked.asked_server_id`,
         )
         .bind(user.id, user.id, serverId)
-        .first<HostedServerRow & { member: number }>(),
+        .first<HostedStatusRead>(),
     );
-    if (row) {
+    if (row && row.server_id !== null) {
       if (row.desired_state !== "deleted") {
         if (row.member) return row;
         return requestRechecksOnPrimary(dependencies.hosts) ? yield* notFound() : null;
       }
+      yield* rememberAbsent(dependencies.absence, serverId, now);
+      return yield* notFound();
+    }
+    if (row?.registered) {
       yield* rememberAbsent(dependencies.absence, serverId, now);
       return yield* notFound();
     }

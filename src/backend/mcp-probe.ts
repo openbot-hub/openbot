@@ -32,13 +32,14 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { GITHUB_CONNECTOR_MCP_SERVER_ID, hasMcpCredentialHeader, type McpServerConfig } from "@openbot/contracts/ipc";
 import { parseRecord } from "@openbot/contracts/json-value";
 import { isOutlookMcpUrl } from "@openbot/contracts/outlook-mcp";
-import { isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import crossSpawn from "cross-spawn";
 import { Effect, Exit, Result, Schema, Scope, Semaphore } from "effect";
 import { z } from "zod";
 import { forgetWindowsRegistryPath } from "./cli";
+import { type CodexLeftOutTools, codexLeftOutTools, isMcpToolForModel } from "./codex-mcp-tools";
 import { causeHelpers } from "./effect-boundary";
 import { asksForApproval } from "./mcp-approval-relay";
 import { failedRequestHost, recordFailedRequest } from "./mcp-effects";
@@ -93,6 +94,7 @@ export interface McpProbeOutcome {
   error: string | null;
   tools: string[];
   toolSignature: string;
+  codexLeftOut?: CodexLeftOutTools;
   needs: McpProbeNeed | null;
   scopeRefused?: true;
   refusedUnsigned?: true;
@@ -549,6 +551,7 @@ const probeMcpServerEffect = Effect.fnUntraced(function* (
     error: null,
     tools: listed.names,
     toolSignature: listed.signature,
+    codexLeftOut: listed.codexLeftOut,
     needs: null,
   });
   const afterSignIn = Effect.fnUntraced(function* (active: McpSignIn) {
@@ -757,7 +760,12 @@ const connectAndCountOlderEffect = Effect.fnUntraced(function* (
 
 const LISTED_TOOLS_PAGE = z.object({
   tools: z.array(
-    z.object({ name: z.string(), description: z.string().nullish(), inputSchema: z.unknown().optional() }),
+    z.object({
+      name: z.string(),
+      description: z.string().nullish(),
+      inputSchema: z.unknown().optional(),
+      _meta: z.unknown().optional(),
+    }),
   ),
   nextCursor: z.string().optional(),
 });
@@ -1143,6 +1151,7 @@ interface ListedTools {
   count: number;
   names: string[];
   signature: string;
+  codexLeftOut: CodexLeftOutTools;
   unsupported: UnsupportedMcpTool | null;
 }
 
@@ -1183,10 +1192,12 @@ const countToolsEffect = Effect.fnUntraced(function* (client: ProbeClient, check
   const seen = new Set<string>();
   const names: string[] = [];
   const toolDigests: string[] = [];
+  const tools: DynamicRecord[] = [];
   const listed = (count: number, unsupported: UnsupportedMcpTool | null): ListedTools => ({
     count,
     names,
     signature: sha256([...toolDigests].sort().join("\n")),
+    codexLeftOut: codexLeftOutTools(tools),
     unsupported,
   });
   let count = 0;
@@ -1196,8 +1207,13 @@ const countToolsEffect = Effect.fnUntraced(function* (client: ProbeClient, check
       client.listTools(cursor === undefined ? undefined : { cursor }, { signal }),
     ).pipe(Effect.mapError(unreadableToolList));
     for (const tool of page.tools) {
+      tools.push({ ...tool, name: tool.name.slice(0, MCP_PROBE_TOOL_NAME_LENGTH) });
       if (names.length < MCP_PROBE_TOOL_NAMES) names.push(tool.name.slice(0, MCP_PROBE_TOOL_NAME_LENGTH));
-      toolDigests.push(sha256(sortedKeysJson([tool.name, tool.description ?? null, tool.inputSchema ?? null])));
+      toolDigests.push(
+        sha256(
+          sortedKeysJson([tool.name, tool.description ?? null, tool.inputSchema ?? null, isMcpToolForModel(tool)]),
+        ),
+      );
       const reason = checkTool?.(tool.name, tool.inputSchema, tool);
       if (reason) return listed(count, { reason, detail: tool.name.slice(0, MCP_PROBE_TOOL_NAME_LENGTH) });
     }
