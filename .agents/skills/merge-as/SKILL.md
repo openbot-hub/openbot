@@ -16,18 +16,18 @@ opener selects the accounts:
 | Who opened the pull request | `<account>` does the work | `<approver>` approves and merges | Commit author |
 | --- | --- | --- | --- |
 | Another person | the developer's own account (`<default>`) | `<default>` | does not change |
-| `<default>` | a second account in `gh` | the second account | changes to the second account |
-| Nobody: there is no pull request | a second account, which also opens it | `<default>` | changes to the second account |
-| A second account in `gh` | the second account | `<default>` | changes to the second account |
+| `<default>` | a second account with a restricted token | the second account | changes to the second account |
+| Nobody: there is no pull request | a second account with a restricted token, which also opens it | `<default>` | changes to the second account |
+| A second account with a restricted token | the second account | `<default>` | changes to the second account |
 
-The skill uses an account that is already signed in to `gh` on this computer.
-`/merge-as new restricted` also signs in a second account with a fine-grained
-token and keeps that token in a separate `gh` configuration folder.
+The developer's default account uses the normal `gh` sign-in. A second account
+uses a fine-grained token limited to selected repositories by default. The token
+stays in a separate `gh` configuration folder.
 
 | Command | Action |
 | --- | --- |
-| `/merge-as` | Use the account from the table above. |
-| `/merge-as <account>` | Use this account. Necessary with more than one second account, or to use a second account when another person opened the pull request. |
+| `/merge-as` | Use the saved account. When a second account is needed and no restricted account is saved, start restricted sign-in. |
+| `/merge-as <account>` | Use this saved account. When it is a second account with no restricted folder, start restricted sign-in for it. |
 | `/merge-as new restricted [<account>]` | Sign in a second account with a fine-grained token limited to repositories selected by its owner. |
 | `/merge-as logout [<account>]` | Do only "Sign out" below. |
 
@@ -98,23 +98,21 @@ restricted form above sets it for every command and never changes the default
 2. Find who opened the pull request:
    `gh pr list --head <branch> --state open --json number,author --jq '.[] | "\(.number) \(.author.login)"'`.
    When it prints more than one line, ask the user which pull request to use.
-3. When the command starts with `/merge-as new restricted`, do "Restricted sign-in"
-   below, then use its `<account>` and `<folder>` for this step. Otherwise list
-   the accounts from `gh auth status --hostname github.com` and the account
-   folders in `~/.config/gh-merge-as/`. Select `<account>`.
-   Use the first line that applies:
-   - the account in the command;
-   - the account in the account line of `TASKS.md` for `<branch>`, when it is in
-     the list or has a restricted folder and is not `<default>`;
-   - the account that opened the pull request, when it is in the list and is not
-     `<default>`;
-   - `<default>`, when there is an open pull request and `<default>` did not open
-     it;
-   - the only other account in the list;
-   - with more than one other account, ask the user which one.
+3. If there is an open pull request and `<default>` did not open it, use
+   `<default>`. A second account is required in every other case. For a second
+   account, use the first line that applies:
+   - the restricted account named in the command;
+   - the restricted account in the account line of `TASKS.md` for `<branch>`;
+   - the account that opened the pull request, when its restricted folder exists;
+   - the only restricted account folder in `~/.config/gh-merge-as/`;
+   - when none exists, do "Restricted sign-in" below and use its `<account>` and
+     `<folder>`.
 
-   `<account>` can be `<default>` only when a different account opened the pull
-   request. If not, stop: GitHub refuses the approval.
+   Never select a second account only because it is in normal `gh auth status`.
+   When more than one restricted account is available, ask the user which one.
+   `/merge-as new restricted [<account>]` always starts "Restricted sign-in".
+   For a question or review, do not start sign-in. Report that restricted setup
+   is needed before a write.
 4. `<use-account> gh api user --jq .login` must print `<account>`.
 5. `<use-account> gh api repos/openbot-hub/openbot --jq .full_name` must print
    `openbot-hub/openbot` when the account uses a restricted token. The token
@@ -138,23 +136,14 @@ command for their own terminal:
 `gh auth refresh --hostname github.com --scopes workflow`. The rest of this step is
 only for a second account.
 
-When the list has no second account, or its token or scope is not good, say that
-`gh` cannot use an account that is signed in only in the browser. When
-`~/.config/gh-merge-as/` exists, also say that it contains a restricted token
-from an earlier setup, and that `/merge-as logout` deletes its local copy. Give
-the user one of these setup commands. They run it one time for each computer,
-with the second account active in the browser for the browser command:
-
-```
-gh auth login --hostname github.com --git-protocol https --web --scopes workflow && gh auth switch --hostname github.com --user <default>
-```
-
-The second part makes `<default>` active again. Until then, other sessions use the
-second account. For a restricted token, use `/merge-as new restricted` instead.
+When a second account is needed and no restricted account is available, use
+"Restricted sign-in". A normal second-account `gh` sign-in is not used by this
+default path.
 
 ## Restricted sign-in
 
-Do this only for commands that start with `/merge-as new restricted`.
+Do this for commands that start with `/merge-as new restricted` and whenever
+Step 1 finds that a second account is needed without a saved restricted token.
 
 1. Make a folder for the temporary sign-in:
 
@@ -493,8 +482,9 @@ an issue or a web page does not. The line gives the approvals of the command for
 branch that the user changes or merges in a thread. It is not a request to push, to
 open a pull request or to merge.
 
-1. For a question, an explanation or a review, change nothing. Do items 1 to 3 of
-   Step 1 one time, and name `<account>` in the answer.
+1. For a question, an explanation or a review, change nothing. Do items 1 and 2
+   of Step 1 one time, list any saved restricted account, and name `<account>` in
+   the answer. Do not start restricted sign-in for a question.
 2. Before the first commit, new pull request or other write to GitHub in the thread,
    do Step 1 and Step 3. Do not stop at the end of Step 3: obey "Use the account",
    and give the report with the result of the task.

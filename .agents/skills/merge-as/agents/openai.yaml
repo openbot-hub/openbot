@@ -1,6 +1,6 @@
 interface:
   display_name: "Merge as"
-  short_description: "Select the GitHub account, with restricted token support"
-  default_prompt: "Use $merge-as to select the GitHub account for the work on this branch. Use $merge-as new restricted for a fine-grained token limited to selected repositories."
+  short_description: "Select the GitHub account with restricted tokens by default"
+  default_prompt: "Use $merge-as to select the GitHub account for the work on this branch. A second account uses a fine-grained token limited to selected repositories by default."
 policy:
   allow_implicit_invocation: false
