@@ -321,6 +321,10 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "이 에이전트에는 이미 대기가 {count}개 열려 있어요. 다른 대기를 열기 전에 openbot.close_wait로 대기 하나를 닫으세요.",
   "error.backend.agentWaitGone": "이 대기는 열려 있지 않아요. 에이전트가 닫았거나 누군가 취소했어요.",
+  "error.backend.agentWaitOtherAgent":
+    "이 대기는 열려 있지만 다른 에이전트의 것이에요. 닫으려면 agentId {agentId}로 openbot.close_wait를 다시 호출하세요.",
+  "error.backend.agentWaitUnknown":
+    "이 ID의 열린 대기가 없어요. 이미 닫혔거나 ID가 잘못됐어요. 결과에 열린 대기 목록이 있어요.",
   "error.backend.agentWaitNoRequest": "대기를 이어가려면 메시지가 필요한데, 이 턴에는 메시지가 없어요.",
   "error.backend.agentWaitOwnChatOnly":
     "대기는 자신의 채팅이나 사이드 스레드에서 열 수 있어요. 채널이나 메시징 대화에서는 대기할 수 없어요.",
@@ -485,6 +489,8 @@ export const messages = {
     "GitHub가 응답하지 않아 {provider}이(가) GitHub 도구를 가져올 수 없었어요. 마켓플레이스, 앱에서 GitHub를 열고, 요청하면 다시 연결하세요. 그런 다음 새 채팅을 시작해 다시 시도하세요.",
   "error.backend.computerUseNotStarted":
     "{provider}이(가) 컴퓨터 제어를 시작하지 못해서 지금은 에이전트가 다른 앱을 사용할 수 없어요. 새 채팅을 시작해서 다시 시도하세요. 다시 실패하면 OpenBot을 다시 시작하고 설정, 컴퓨터 제어에서 설정 상태를 확인하세요.",
+  "error.backend.codexAutoReviewRequired":
+    "조직의 Codex 정책에 따라 자동 검토가 필수예요. 이 에이전트의 작업은 Codex가 승인하거나 거부하므로 OpenBot이 먼저 묻지 않아요.",
   "error.backend.mcpOAuthProxyUnavailable":
     "OpenBot이 이 서버용 로컬 로그인 연결을 시작할 수 없었어요. OpenBot을 다시 시작한 후 시도해 주세요.",
   "error.backend.mcpOAuthSignInNeeded":
@@ -494,6 +500,8 @@ export const messages = {
   "error.backend.mcpOAuthScopeUnavailable":
     "이 요청에는 OpenBot Google 로그인이 줄 수 있는 것보다 더 많은 접근 권한이 MCP 서버에 필요해요. 로그인은 다른 도구를 위해 유지되며, 다시 로그인해도 이 권한을 받을 수 없어요. 사용자는 앱 자체(예: 해당 웹 페이지)에서 이 작업을 하거나, OpenBot에서 이 서버용 자체 로그인 앱을 저장할 수 있어요.",
   "error.backend.mcpServerUnreachable": "OpenBot이 서버에 연결할 수 없었어요. URL과 네트워크를 확인하세요.",
+  "error.backend.mcpServerUnreachableAt":
+    "OpenBot을 실행하는 컴퓨터가 {host}에 연결할 수 없었어요. 그 컴퓨터의 방화벽, VPN, 프록시, DNS 필터가 이 주소를 차단하지 않는지 확인하세요.",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot이 이 서버의 보안 인증서를 신뢰하지 않아요. OpenBot을 실행하는 컴퓨터가 이 인증서를 신뢰하는지 확인하세요. OpenBot을 시작한 후에 신뢰하도록 설정했다면, 그 컴퓨터에서 OpenBot을 종료하고 다시 여세요.",
   "error.backend.mcpLocalServerOff":

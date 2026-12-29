@@ -283,6 +283,9 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "此智能体已有 {count} 个未结束的等待。请先用 openbot.close_wait 关闭一个等待，再开启新的。",
   "error.backend.agentWaitGone": "该等待未开启。助手已将其关闭，或有人取消了它。",
+  "error.backend.agentWaitOtherAgent":
+    "该等待仍未结束，但属于另一个助手。要关闭它，请使用 agentId {agentId} 再次调用 openbot.close_wait。",
+  "error.backend.agentWaitUnknown": "没有使用此 ID 的未结束等待。该等待已关闭，或 ID 有误。结果中列出了未结束的等待。",
   "error.backend.agentWaitNoRequest": "等待需要一条消息才能继续。这一轮没有消息。",
   "error.backend.agentWaitOwnChatOnly": "请在自己的对话或侧边线程中开启等待。频道或消息对话无法等待。",
   "error.backend.agentWaitNoteRequired": "请写一条简短的备注，说明该等待的用途。",
@@ -434,6 +437,8 @@ export const messages = {
     "{provider} 无法获取 GitHub 工具，因为 GitHub 没有响应。请在 市场、应用 中打开 GitHub，如果它提示，请重新连接。然后开始新的聊天再试一次。",
   "error.backend.computerUseNotStarted":
     "{provider} 无法启动 Computer Use，所以智能体现在无法使用其他应用。请开始新的聊天再试一次。如果再次失败，请重启 OpenBot，并在 设置、Computer Use 中检查设置。",
+  "error.backend.codexAutoReviewRequired":
+    "你所在组织的 Codex 策略要求自动审核。该助手的操作由 Codex 批准或拒绝，因此 OpenBot 不会事先询问你。",
   "error.backend.mcpOAuthProxyUnavailable": "OpenBot 无法为该服务器启动本地登录连接。请重启 OpenBot 后重试。",
   "error.backend.mcpOAuthSignInNeeded": "该 MCP 服务器的登录已结束。用户必须在 OpenBot 中重新登录。",
   "error.backend.mcpOAuthRenewalFailed":
@@ -441,6 +446,8 @@ export const messages = {
   "error.backend.mcpOAuthScopeUnavailable":
     "该 MCP 服务器处理这个请求需要的访问权限超出了 OpenBot Google 登录能提供的范围。登录会为其他工具保留，重新登录也无法获得该权限。用户可以在该应用本身中完成这个操作，例如在其网页上，或在 OpenBot 中为该服务器保存自己的登录应用。",
   "error.backend.mcpServerUnreachable": "OpenBot 无法连接该服务器。请检查 URL 和你的网络。",
+  "error.backend.mcpServerUnreachableAt":
+    "运行 OpenBot 的计算机无法连接到 {host}。请确认该计算机上的防火墙、VPN、代理或 DNS 过滤器没有阻止此地址。",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot 不信任该服务器的安全证书。请确认运行 OpenBot 的电脑信任此证书。如果你是在 OpenBot 启动后才信任它的，请在那台电脑上退出 OpenBot，然后重新打开。",
   "error.backend.mcpLocalServerOff":

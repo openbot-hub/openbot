@@ -190,6 +190,8 @@ export interface ConversationProps {
   agent: AgentProfile | undefined;
   agents: AgentProfile[];
   mentionAgents?: AgentProfile[] | undefined;
+  namedAgents?: AgentProfile[] | undefined;
+  canOpenAgent?: ((agentId: string) => boolean) | undefined;
   availableRoutineIds?: readonly string[] | undefined;
   routines?: readonly RoutineFields[] | undefined;
   modelOptions: ClientAgentModelOption[];
@@ -218,6 +220,7 @@ export interface ConversationProps {
   settingsRequest: AgentSettingsRequest | null;
   messageFocusRequest: { agentId: string; messageId: string; nonce: number } | null;
   queue: QueueSnapshot | undefined;
+  channelWork?: { channelId: string; channelName: string } | null | undefined;
   waits?: readonly AgentWait[] | undefined;
   threads?: ConversationThreads | undefined;
   browserTabs: BrowserTab[];
@@ -329,7 +332,13 @@ export interface ConversationProps {
 
 export type AgentSendMessageResult =
   | { messageId: string }
-  | { error: string; reference?: string | null; connectionDrop?: true; notDelivered?: true };
+  | {
+      error: string;
+      reference?: string | null;
+      connectionDrop?: true;
+      notDelivered?: true;
+      deliveryUncertain?: boolean;
+    };
 
 export type SendMessageResult = AgentSendMessageResult | { unconfirmed: true };
 

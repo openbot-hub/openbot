@@ -181,6 +181,8 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.dictation.footer":
     "Automatic uses the language of the keyboard you type with, then the first language in your phone settings that it supports.",
   "mobile.settings.dictation.serviceFooter": "Automatic lets the speech service find the language.",
+  "mobile.settings.dictation.modelFooter":
+    "Automatic lets the model find the language. If you select a language, speech in other languages can also be written in it.",
   "mobile.settings.dictation.automatic": "Automatic",
   "mobile.settings.dictation.otherEngineInUse":
     "{model} is in use for speech recognition. It does not use the Dictation language. To dictate in this language, use the Phone recognizer.",

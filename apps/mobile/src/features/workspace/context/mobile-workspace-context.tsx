@@ -59,6 +59,11 @@ import { APPROVAL_REQUEST_SCOPE_CAPABILITY } from "@openbot/contracts/team-proto
 import { BACKGROUND_PROCESSES_CAPABILITY } from "@openbot/contracts/team-protocol/background-processes-v1";
 import { BITWARDEN_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-protocol/bitwarden-connector-v1";
 import {
+  BROWSER_APP_LINKS_CAPABILITY,
+  BROWSER_APP_LINKS_ROUTES,
+  decodeBrowserAppLinksSnapshot,
+} from "@openbot/contracts/team-protocol/browser-app-links-v1";
+import {
   BROWSER_HTTP_SIGN_IN_CAPABILITY,
   BROWSER_HTTP_SIGN_IN_ROUTES,
   decodeBrowserHttpSignInSnapshot,
@@ -254,7 +259,7 @@ import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import { trackWorkspaceActions } from "@/features/analytics/workspace-actions";
 import { fetchMobileAccount } from "@/features/auth/api/account-fetch";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
-import { decodeMobileBrowserTabs, mobileHttpSignIns } from "@/features/browser/model/browser-tabs";
+import { decodeMobileBrowserTabs, mobileAppLinks, mobileHttpSignIns } from "@/features/browser/model/browser-tabs";
 import { useCarPlayConnected } from "@/features/car-play/car-play-native";
 import { CarPlaySync } from "@/features/car-play/car-play-sync";
 import { MobileChannelStore } from "@/features/channels/model/channel-store";
@@ -332,7 +337,9 @@ import { useServerOrder } from "@/features/workspace/context/use-server-order";
 import { createWorkflowActions } from "@/features/workspace/context/workflow-actions";
 import { WorkspaceContexts } from "@/features/workspace/context/workspace-store";
 import {
+  NO_CHANNEL_TURNS,
   reduceAgentActivity,
+  reduceChannelTurns,
   reduceSilentTurns,
   reduceWorkingAgentIds,
 } from "@/features/workspace/model/agent-activity";
@@ -427,7 +434,6 @@ import { hostAwaitsQuestion, reduceThreadWaits } from "@/features/workspace/mode
 import { trustedHostKeys } from "@/features/workspace/model/trusted-host-keys";
 import { appendTurnStepLine, latestThoughtId, withRunningTurnSteps } from "@/features/workspace/model/turn-step-lines";
 import {
-  type CachedPages,
   type CachedWorkspace,
   openWorkspaceCache,
   WORKSPACE_CACHE_SYNC_COLLECTIONS,
@@ -523,7 +529,7 @@ async function yieldToVisibleChat(busy: () => boolean) {
 
 interface RestoredPages {
   id: string;
-  readPages: () => Promise<CachedPages | null>;
+  readPages: CachedWorkspace["readPages"];
 }
 
 interface DelayedCacheWrite {
@@ -741,6 +747,15 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       savedAvatars,
     };
   const directoryAgents = directoryAgentsRef.current.agents;
+  const liveAgentsRef = useRef<{ source: MobileAgent[]; agents: readonly MobileAgent[]; savedAvatars: number }>({
+    source: agents,
+    agents,
+    savedAvatars,
+  });
+  if (liveAgentsRef.current.savedAvatars !== savedAvatars)
+    liveAgentsRef.current = { source: agents, agents: [...agents], savedAvatars };
+  else if (liveAgentsRef.current.source !== agents) liveAgentsRef.current = { source: agents, agents, savedAvatars };
+  const liveAgents = liveAgentsRef.current.agents;
   const serverAgentIds = useRef(new Map<string, Set<string>>());
   const removedServers = useRef(new Set<string>());
   const wasServerRemoved = useCallback((serverId: string) => removedServers.current.has(serverId), []);
@@ -946,6 +961,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       liveState.update("activityByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("workingAgentIdsByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("silentTurnsByServer", (current) => withoutKeys(current, serverIds));
+      liveState.update("channelTurnsByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("contextByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("threadWaitsByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("turnLinesByServer", (current) => withoutKeys(current, serverIds));
@@ -954,6 +970,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       liveState.update("browserTabs", (current) => withoutKeys(current, serverIds));
       liveState.update("browserPermissions", (current) => withoutKeys(current, serverIds));
       liveState.update("browserHttpSignIns", (current) => withoutKeys(current, serverIds));
+      liveState.update("browserAppLinks", (current) => withoutKeys(current, serverIds));
       liveState.update("agentErrors", (current) => withoutKeys(current, serverIds));
       liveState.update("promptSuggestionsByServer", (current) => withoutKeys(current, serverIds));
       const kept = keptHosts.current;
@@ -1556,23 +1573,39 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     async (restored: readonly RestoredPages[]) => {
       if (restored.length === 0) return;
       perfMarks.cacheStage("pages-asked");
-      const reads = await Promise.all(restored.map(({ readPages }) => readPages().catch(() => null)));
-      perfMarks.cacheStage("pages-ready");
-      for (const [index, { id }] of restored.entries()) {
-        const pages = reads[index];
-        const restore = pageRestores.current.get(id);
-        pageRestores.current.delete(id);
-        if (pages && !removedServers.current.has(id)) {
-          for (const [name, checkpoint] of pages.syncLogs ?? []) serverSync.seedLog(id, name, checkpoint);
-          const { conversations, channelPages, warmed } = pages;
-          const preloaded = new Set(warmed?.conversations);
-          for (const conversation of conversations) {
-            conversationStore.restore(conversation, preloaded.has(conversation.agentId));
+      await Promise.all(
+        restored.map(async ({ id, readPages }) => {
+          let streamed = false;
+          try {
+            const pages = await readPages((entry) => {
+              streamed = true;
+              if (removedServers.current.has(id)) return;
+              if (entry.syncLog) serverSync.seedLog(id, entry.syncLog.name, entry.syncLog.log);
+              if (entry.kind === "conversation") conversationStore.restore(entry.page, entry.warmed);
+              else
+                channelStore.restorePages(
+                  id,
+                  [entry.page],
+                  entry.warmed ? new Set([entry.page.channel.id]) : undefined,
+                );
+            }).catch(() => null);
+            if (pages && !streamed && !removedServers.current.has(id)) {
+              for (const [name, checkpoint] of pages.syncLogs ?? []) serverSync.seedLog(id, name, checkpoint);
+              const { conversations, channelPages, warmed } = pages;
+              const preloaded = new Set(warmed?.conversations);
+              for (const conversation of conversations) {
+                conversationStore.restore(conversation, preloaded.has(conversation.agentId));
+              }
+              channelStore.restorePages(id, channelPages, new Set(warmed?.channels));
+            }
+          } finally {
+            const restore = pageRestores.current.get(id);
+            pageRestores.current.delete(id);
+            if (restore?.persistLater) persistServer(id);
           }
-          channelStore.restorePages(id, channelPages, new Set(warmed?.channels));
-        }
-        if (restore?.persistLater) persistServer(id);
-      }
+        }),
+      );
+      perfMarks.cacheStage("pages-ready");
       perfMarks.cacheStage("pages");
     },
     [conversationStore, channelStore, persistServer, serverSync],
@@ -2008,6 +2041,17 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
             }));
           })
           .catch(() => undefined);
+        if (compatibility.capabilities.includes(BROWSER_APP_LINKS_CAPABILITY))
+          void client
+            .request("POST", BROWSER_APP_LINKS_ROUTES.state, decodeBrowserAppLinksSnapshot, {})
+            .then((snapshot) => {
+              if (!context.isCurrent()) return;
+              liveState.update("browserAppLinks", (current) => ({
+                ...current,
+                [serverId]: mobileAppLinks(snapshot.tabs),
+              }));
+            })
+            .catch(() => undefined);
         if (compatibility.capabilities.includes(BROWSER_HTTP_SIGN_IN_CAPABILITY))
           void client
             .request("POST", BROWSER_HTTP_SIGN_IN_ROUTES.state, decodeBrowserHttpSignInSnapshot, {})
@@ -2480,6 +2524,11 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       liveState.update("silentTurnsByServer", (current) => {
         const previous = current[serverId];
         const next = reduceSilentTurns(previous, event);
+        return next === previous ? current : { ...current, [serverId]: next };
+      });
+      liveState.update("channelTurnsByServer", (current) => {
+        const previous = current[serverId] ?? NO_CHANNEL_TURNS;
+        const next = reduceChannelTurns(previous, event);
         return next === previous ? current : { ...current, [serverId]: next };
       });
       liveState.update("contextByServer", (current) => {
@@ -3899,7 +3948,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           <WatchSync
             servers={orderedServers}
             serversReady={serverDirectoryState === "ready"}
-            agents={directoryAgents}
+            agents={liveAgents}
             preferences={visiblePreferences}
             capabilities={serverCapabilities.current}
             teamApi={teamApi}
@@ -3907,13 +3956,13 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           <CarPlaySync
             servers={orderedServers}
             serversReady={serverDirectoryState === "ready"}
-            agents={directoryAgents}
+            agents={liveAgents}
             preferences={visiblePreferences}
           />
           <WidgetSync
             servers={orderedServers}
             serversReady={serverDirectoryState === "ready"}
-            agents={directoryAgents}
+            agents={liveAgents}
             preferences={visiblePreferences}
           />
           <AppBadgeSync

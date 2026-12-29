@@ -31,7 +31,16 @@ import {
   NO_PROVIDER_CREDENTIALS,
   requireProviderDriver,
 } from "../src/backend/provider-drivers";
-import { installFakeAgent, readJsonl, runTurn, startThread, stopClients, waitForProvider } from "./provider-fakes/host";
+import {
+  installFakeAgent,
+  providerExited,
+  readJsonl,
+  runTurn,
+  startThread,
+  stopClients,
+  waitForProvider,
+} from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-service-failure-e2e");
 const WAIT_MS = 45_000;
@@ -89,6 +98,7 @@ interface Report {
   stuckModel?: ModelReport;
   effortGone?: Record<string, EffortGoneReport>;
   slowOtherProvider?: { otherProvider: string | undefined; models: string[] };
+  stuckHelper?: { helperStopped: boolean; commandKept: boolean };
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-opencode-service-failure-e2e-"));
@@ -103,6 +113,29 @@ function openClient(executable: string, version: string, provider: AgentProvider
   );
   clients.push(client);
   return client;
+}
+
+async function stopStuckOpenCode(): Promise<NonNullable<Report["stuckHelper"]>> {
+  const log = join(root, "stuck-helper.jsonl");
+  const executable = join(root, "opencode-detached-helper", "bin", "opencode");
+  await installFakeAgent(executable, "opencode-detached-helper", { FAKE_LOG: log });
+  const client = openClient(executable, "2.6.7");
+  client.start();
+  const { agent, helper, command } = await waitFor(
+    "OpenCode to start its helper",
+    async () => (await readJsonl<{ agent: number; helper: number; command: number }>(log))[0],
+  );
+  try {
+    process.kill(helper, "SIGSTOP");
+    process.kill(agent, "SIGSTOP");
+    await runCauseEffect(client.stop());
+    const helperStopped = await waitFor("the stuck helper to stop", () => providerExited(helper), 5_000).catch(
+      () => false,
+    );
+    return { helperStopped, commandKept: !providerExited(command) };
+  } finally {
+    for (const pid of [helper, command]) if (!providerExited(pid)) process.kill(pid, "SIGKILL");
+  }
 }
 
 async function turnWithModelRefusals(name: string, refusals: number, refusalMs: number): Promise<ModelReport> {
@@ -710,6 +743,10 @@ try {
     "checking",
     "The models of a ready provider show while another provider still starts.",
   );
+
+  report.stuckHelper = await stopStuckOpenCode();
+  assert.ok(report.stuckHelper.helperStopped, "The helper of a stuck OpenCode stops with it.");
+  assert.ok(report.stuckHelper.commandKept, "Another process that OpenCode started keeps running.");
   report.passed = true;
 } finally {
   await stopClients(clients);

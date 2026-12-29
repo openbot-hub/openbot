@@ -120,6 +120,8 @@ export const messages = {
   "onboarding.server.label": "Bu sunucunun yapay zekâ sağlayıcısını seçin",
   "onboarding.server.hint": "Oturum bu sunucuda açık kalır.",
   "onboarding.server.continue": "Devam",
+  "onboarding.server.saveFailed": "OpenBot, {server} için yapay zekâ sağlayıcısını kaydedemedi.",
+  "onboarding.server.saveFailedHint": "Sunucu ayarları → Sağlayıcılar bölümünden seçin.",
   "onboarding.chat.title": "Merhaba, ben OpenBot.",
   "onboarding.chat.plan": "Bunlardan biri için zaten ödeme yapıyor musunuz?",
   "onboarding.chat.plans.free": "Hayır, ücretsiz başla",

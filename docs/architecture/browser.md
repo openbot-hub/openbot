@@ -140,12 +140,23 @@ set `otherChatWorking` while a turn in another chat uses the tab, including the 
 calls. This hint also covers the last 2 minutes of recent use. It does not lock the tab.
 A channel or messaging thread uses only its own tabs. Other chats cannot see those tabs.
 Any chat also uses the tabs that a person tags with @ in it (`sharedThreadIds`).
+When an agent has tabs that the chat cannot use, `list_tabs` and `status` add `otherChatTabs` and a note.
+In the main chat and side threads, the note tells the agent to ask for the @ tag. The @ list of a channel
+has no browser tabs and a messaging app has no @ list, so there the note tells the agent to open the
+address that the user gave, or to offer to open the page again or to continue in its own chat.
 `request_takeover`, `submit_secret` and `list_logins` use the same check (`toolCanUseTab`).
 
-When a person takes control of a tab, calls to that tab wait for release. The same applies to
-`open`, `list_tabs` and `status` for the owner, a chat that shares the tab, a turn that used the tab,
-or a tab without a thread. Other chats can still open and list their own tabs. The host omits the
-held tab and its download notes from their results.
+When a person takes control of a tab, calls to that tab wait for release, for at most 10 minutes
+(`USER_CONTROL_WAIT_MS`). The same applies to `open`, `list_tabs` and `status` for the owner, a chat
+that shares the tab, a turn that used the tab, or a tab without a thread. Other chats can still open
+and list their own tabs. The host omits the held tab and its download notes from their results.
+
+The limit counts from the first wait of the turn, also when the provider ends a call earlier and the
+agent calls again. At the limit the call returns `user-control-held`. The agent tells the user what it
+needs and ends its turn. The person keeps the tab. In that turn, later calls to the tab return the same
+result at once, and `open`, `list_tabs` and `status` no longer wait. A later turn waits again. The limit
+also covers `submit_secret`. Without it, a forgotten "Take over" kept a turn on "working" for hours
+(#30394).
 
 An element reference includes its revision, frame target and node ID. If the agent sends only
 the first number, the tool explains how to copy the full reference. It sends no input to the page.
@@ -676,8 +687,11 @@ entire call, including the final snapshot, and cannot exceed 30 seconds.
 
 The tool accepts native `textarea` elements and `input` elements of type `text`, `search`, `tel`,
 `url` or `email` in the main frame. It rejects the request before typing if any reference is
-missing or repeated. It also rejects hidden, disabled, read-only and `contenteditable` elements,
-nested frames, password fields and autocomplete hints for passwords, one-time codes or cards.
+missing or repeated. It also rejects hidden, disabled and `contenteditable` elements, nested
+frames, password fields and autocomplete hints for passwords, one-time codes or cards.
+Some sign-in pages keep a field read-only until it gets focus. So the tool checks for read-only
+only after it focuses the field. A field that stays read-only gets no text and stops the request
+with `invalid_target`. The result is `partial` when earlier fields already have their text.
 HTML attributes cannot identify all secrets or predict the effects of typing. Use secure input
 or browser takeover for authentication, payments and decisions that need a person.
 
@@ -689,7 +703,7 @@ The engine uses one CDP lease and one place in the tab queue for the complete op
    A change in the navigation generation or document node detects a reload at the same URL.
    Stop if the target changed. Never search for a substitute.
 3. Use CDP to emulate focus on the page. After the focus handlers run, check the target again
-   before sending trusted input. Read the native value to confirm each edit. The tool does not
+   before sending trusted input. Refuse a field that is still read-only. Read the native value to confirm each edit. The tool does not
    request OS focus, click, press Enter, submit, navigate or run caller scripts.
 4. Let the page settle once. Take one bounded semantic snapshot. Check the host policy again
    before returning it. Release the handles and the lease when the work ends.
@@ -1396,7 +1410,8 @@ as the page, it ignores the part after `#`, which a browser does not send to a s
 in through a hidden frame this way. It reads the full address when agent code ran on the site of the
 frame, and it checks each redirect, because a redirect keeps the part after `#`. The saved-login fill
 uses the same rule. Otherwise it loads the current
-URL with GET to replace the document without replaying a form POST. Failure retains protection and falls back to takeover. A new document releases it and
+URL with GET to replace the document without replaying a form POST. For an address with a `#` part, Chromium only
+moves inside the page, so OpenBot opens `about:blank` first; that blank step does not release the protection. Failure retains protection and falls back to takeover. A new document releases it and
 clears navigation history; manual takeover
 completion alone cannot release it. Secrets are not retried. Authentication inside unsupported frames,
 unclear OAuth account selection, a CAPTCHA that the agent could not solve,

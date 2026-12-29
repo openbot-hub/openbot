@@ -114,6 +114,8 @@ export const messages = {
   "onboarding.server.label": "เลือกผู้ให้บริการ AI ของเซิร์ฟเวอร์นี้",
   "onboarding.server.hint": "การเข้าสู่ระบบจะคงอยู่ในเซิร์ฟเวอร์นี้",
   "onboarding.server.continue": "ดำเนินการต่อ",
+  "onboarding.server.saveFailed": "OpenBot บันทึกผู้ให้บริการ AI ของ {server} ไม่ได้",
+  "onboarding.server.saveFailedHint": "เลือกได้ใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ",
   "onboarding.chat.title": "สวัสดี ฉันคือ OpenBot",
   "onboarding.chat.plan": "คุณจ่ายเงินใช้บริการใดในนี้อยู่แล้วไหม",
   "onboarding.chat.plans.free": "ไม่ เริ่มใช้ฟรี",

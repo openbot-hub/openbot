@@ -102,6 +102,7 @@ export function localSkillTools(skills: SkillMarketplaceService): LocalSkillTool
         explainLostSkill(input.callerId, input.agentId, input.skillId),
       ),
     edits: (input) => skills.localEdits(input).pipe(toToolOperationFailed),
+    instructionsFile: (input) => skills.instructionsFile(input.agentId, input.skill),
     listInstalled: (agentId) =>
       skills.listInstalled(agentId).pipe(Effect.tap(keepSkillIdsReadable), toToolOperationFailed),
     setEnabled: (input) =>
@@ -113,7 +114,7 @@ export function localSkillTools(skills: SkillMarketplaceService): LocalSkillTool
     create: (input) =>
       Effect.gen(function* () {
         const skill = yield* library.create(input.agentId, input.sourcePath).pipe(toToolOperationFailed);
-        const source = posix.normalize(input.sourcePath);
+        const source = posix.normalize(library.sourceRelativePath(input.sourcePath) ?? input.sourcePath);
         if (MANAGED_SKILL_FOLDERS.some((folder) => source === `${folder}/${skill.slug}`)) return skill;
         yield* skills.installLocal({ agentId: input.agentId, skillId: skill.id, revision: skill.version }).pipe(
           Effect.mapError(

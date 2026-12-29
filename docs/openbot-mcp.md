@@ -46,6 +46,13 @@ lets the app create agents and edit the profiles, models and instructions of sha
 A new agent starts with workspace-only access. Share it separately to let the app use it.
 A key with only task permissions cannot create agents.
 
+If the default provider cannot run a new agent with **Workspace only**, the host selects
+another available provider. The host skips Claude when Claude cannot start its sandbox on
+that computer. Check the provider and model in the `create_agent` result
+before you share the agent. The host default stays the same. If no model can run,
+the tool returns `workspace_model_unavailable` and creates no agent. Connect a compatible
+provider in **Server Settings → Providers** and retry the request with the same ID.
+
 Use a separate key for each client. Review the most recent 200 events in **MCP access**.
 A task can still stop to ask a person a question or request permission in the agent's chat.
 The MCP key cannot answer those requests.
@@ -104,6 +111,8 @@ When one account owns two or more servers, the owner or an admin of those server
   apps do. Both servers must have this update, and the server must be published to the account.
 - Admin access alone is not sufficient: one account must own both servers. OpenBot checks this before it
   saves a link. The panel shows which saved links fail the check. You can always turn them off.
+- When a server was removed from the account, it cannot link until you publish it again. The panel names that
+  server. On its computer, open **Server settings → Members** and turn on **Publish this server**.
 - When the app cannot read one of the servers, the row says which server has the link and which server
   cannot be checked now. The link can still work: the app and the link use different connections. In the
   desktop and phone apps, the row changes when the app can read that server again. The web client can

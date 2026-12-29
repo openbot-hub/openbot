@@ -120,6 +120,7 @@ interface TasksViewProps {
   onBack?: (() => void) | undefined;
   source: TasksSource;
   agents: AgentProfile[];
+  namedAgents?: AgentProfile[] | undefined;
   voice?: ((controls: TasksVoiceControls) => TasksVoiceAdapter) | undefined;
   onOpenLink: (url: string) => void;
   onAttachmentAction: (attachment: AttachmentSummary, action: "open" | "reveal" | "download") => void;
@@ -944,6 +945,8 @@ export function TasksView(props: TasksViewProps) {
               ownChatColor={props.ownChatColor}
               responseStyle={props.responseStyle}
               agents={props.agents}
+              namedAgents={props.namedAgents}
+              canOpenAgent={(agentId) => props.agents.some((agent) => agent.id === agentId)}
               messages={shownMessages()}
               draft={textOf(taskId)}
               draftAttachments={filesOf(taskId)}
