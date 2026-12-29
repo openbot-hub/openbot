@@ -1473,6 +1473,52 @@ try {
     optionalOther,
   );
 
+  const approvalGraph: WorkflowGraph = {
+    nodes: [
+      node("start", "trigger", 0, hookTrigger),
+      node("council", "agent", 300, { agentId: AGENT, task: "Check it.", answer: "passed: yes/no" }),
+      node("ask", "approval", 600, { question: "Send {{issue}}?" }),
+      node("tell", "output", 900, { target: "notify", message: "{{issue}} is {{passed}}" }),
+    ],
+    edges: [
+      { id: "start-council", from: "start", to: "council", type: "text" },
+      { id: "council-ask", from: "council", to: "ask", type: "text" },
+      { id: "ask-tell", from: "ask", to: "tell", type: "text" },
+    ],
+    strokes: [],
+  };
+  const approvals = await runCauseEffect(workflows.create({ title: "Approval", graph: approvalGraph }));
+  const askRun = async (issue: string, reply: string) => {
+    const handoffs = report.handoffs.length;
+    const { run } = await runCauseEffect(
+      workflows.startRun(
+        { workflowId: approvals.summary.id, requestId: crypto.randomUUID(), fromNodeId: "start" },
+        JSON.stringify({ issue, project: "WKC" }),
+      ),
+    );
+    await runUntil(workflows, run.id, () => report.handoffs.length > handoffs);
+    complete(report.handoffs.at(-1)?.deliveryId ?? "", reply);
+    return await runUntil(workflows, run.id, (item) => stepOf(item, "ask")?.status === "approval");
+  };
+  const tellAlone = async () => {
+    const notices = report.notices.length;
+    await runCauseEffect(
+      workflows.runStep({ workflowId: approvals.summary.id, nodeId: "tell", requestId: crypto.randomUUID() }),
+    );
+    return report.notices.slice(notices);
+  };
+  const firstAsk = await askRun("I-1", '{"passed":false}');
+  const aloneBeforeApproval = await tellAlone();
+  await runCauseEffect(workflows.decide({ stepId: stepOf(firstAsk, "ask")?.id ?? "", approved: true }));
+  await runUntil(workflows, firstAsk.run.id, ended);
+  await askRun("I-2", '{"passed":true}');
+  const aloneInSecondRun = await tellAlone();
+  check(
+    "one step alone behind an approval takes all its fields from the same event",
+    aloneBeforeApproval[0] === "I-1 is no" && aloneInSecondRun[0] === "I-2 is yes",
+    [aloneBeforeApproval, aloneInSecondRun],
+  );
+
   const reportGraph = (answer: string): WorkflowGraph => ({
     nodes: [
       node("start", "trigger", 0, hookTrigger),

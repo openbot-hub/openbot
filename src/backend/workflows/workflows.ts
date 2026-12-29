@@ -1597,8 +1597,10 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           const node = graph.nodes.find((candidate) => candidate.id === nodeId);
           const far = node ? workflowFarTriggersRead(graph, node) : [];
           if (far.length === 0) return latest;
-          const before = graph.edges.flatMap((edge) => (edge.to === nodeId ? (latest.get(edge.from) ?? []) : []));
-          const behind = triggerStepsBehind(before, (stepId) => runs.step(stepId));
+          const near = workflowAnswerSources(graph, nodeId).flatMap((source) =>
+            source.far ? [] : (latest.get(source.node.id) ?? []),
+          );
+          const behind = triggerStepsBehind(near, (stepId) => runs.step(stepId));
           const answers = new Map([...latest].filter(([id]) => !far.includes(id)));
           for (const id of far) {
             const trigger = behind.get(id);
