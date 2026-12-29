@@ -1,6 +1,15 @@
-import { type AgentStep, AgentStepsDisclosure } from "@openbot/ui/features/conversation/AgentSteps";
+import type { AgentStep } from "@openbot/ui/data";
+import {
+  AgentStepsDisclosure,
+  createAgentStepsControl,
+  MessageAgentSteps,
+} from "@openbot/ui/features/conversation/AgentSteps";
 import { ChatMessageRow } from "@openbot/ui/features/conversation/ChatMessageRow";
-import { MessageActions, MessageMenuItems } from "@openbot/ui/features/conversation/MessageRendering";
+import {
+  MessageActions,
+  MessageFailedSteps,
+  MessageMenuItems,
+} from "@openbot/ui/features/conversation/MessageRendering";
 import { type TraceSpan, TraceWaterfall } from "@openbot/ui/features/conversation/TraceWaterfall";
 import { createMemo, createSignal, onSettled } from "solid-js";
 import { fn } from "storybook/test";
@@ -233,6 +242,23 @@ export const Finished: Story = {
   ),
 };
 
+export const MeasuredCalls: Story = {
+  render: () => {
+    const spans: TraceSpan[] = [
+      { id: "turn", name: "Mira", parentId: null, kind: "model", icon: "agent", start: 0, end: 9000, modelRequests: 3 },
+      { id: "read", name: "Read", parentId: "turn", kind: "tool", start: 0, end: 200, durationMs: 200 },
+      { id: "wait", name: "Waiting", parentId: "turn", kind: "waiting", start: 200, end: 7000 },
+      { id: "search", name: "Search", parentId: "turn", kind: "tool", start: 7000, end: 7000, durationMs: null },
+      { id: "answer", name: "Answer", parentId: "turn", kind: "model", start: 7000, end: 9000 },
+    ];
+    return (
+      <div style={{ width: "1000px", height: "640px", display: "flex" }}>
+        <TraceWaterfall spans={spans} now={9000} keyboard="pc" />
+      </div>
+    );
+  },
+};
+
 export const Live: Story = {
   render: () => {
     const now = createStoryClock();
@@ -278,7 +304,7 @@ export const FromStepsRow: Story = {
         steps={STEPS}
         defaultOpen={false}
         trace={{ spans: () => FINISHED, keyboard: "mac" }}
-        facts={{ durationMs: TURN_LENGTH, failed: FINISHED.filter((span) => span.failed).length }}
+        facts={{ durationMs: TURN_LENGTH, failed: FINISHED.filter((span) => span.failed).length, closesTurn: true }}
       />
     </div>
   ),
@@ -287,6 +313,8 @@ export const FromStepsRow: Story = {
 function ChannelAnswer(props: { id: string; agent: number; body: string; first: boolean }) {
   const agent = STORY_AGENTS[props.agent];
   const message = { id: props.id, author: "agent" as const, body: props.body, time: "09:31", kind: "text" as const };
+  const control = createAgentStepsControl(() => false);
+  const facts = { durationMs: TURN_LENGTH, failed: FINISHED.filter((span) => span.failed).length, closesTurn: true };
   return (
     <div class="virtual-chat-list-static">
       <div class="virtual-chat-row" data-grouped={props.first ? undefined : "sender"}>
@@ -309,17 +337,24 @@ function ChannelAnswer(props: { id: string; agent: number; body: string; first: 
               onReact={fn()}
               onReply={fn()}
               menu={() => (
-                <MessageMenuItems message={message} reactions={false} onReact={fn()} onReply={fn()} onCopy={fn()} />
+                <MessageMenuItems
+                  message={message}
+                  reactions={false}
+                  onReact={fn()}
+                  onReply={fn()}
+                  onCopy={fn()}
+                  steps={{ onOpenTrace: control.openTrace, facts }}
+                />
               )}
             />
           }
+          failedSteps={<MessageFailedSteps steps={{ onOpenTrace: control.openTrace, facts }} />}
           steps={
-            <AgentStepsDisclosure
+            <MessageAgentSteps
               steps={STEPS}
-              defaultOpen={false}
+              control={control}
               list={false}
               trace={{ spans: () => FINISHED, keyboard: "mac" }}
-              facts={{ durationMs: TURN_LENGTH, failed: FINISHED.filter((span) => span.failed).length }}
             />
           }
           onSelectAgent={fn()}

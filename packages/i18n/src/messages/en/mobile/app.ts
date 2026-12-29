@@ -1,7 +1,6 @@
 import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("mobile.app", {
-  "mobile.app.route.scanQrCode": "Scan QR code",
   "mobile.app.route.actionsNeeded": "Actions needed",
   "mobile.app.route.newChannel": "New channel",
   "mobile.app.route.createAgent": "Create an agent",
@@ -13,11 +12,11 @@ export const messages = defineMessages("mobile.app", {
   "mobile.app.route.about": "About",
   "mobile.app.route.support": "Support",
   "mobile.app.route.supportLog": "Support log",
-  "mobile.app.route.hiddenChats": "Hidden chats",
   "mobile.app.route.share": "Share",
   "mobile.app.route.deletedChannels": "Deleted channels",
   "mobile.app.route.cropPhoto": "Move and Scale",
   "mobile.app.route.queuedMessages": "Queued messages",
+  "mobile.app.route.channelWaits": "Waiting",
   "mobile.app.route.pinnedMessages": "Pinned messages",
   "mobile.app.route.thinking": "Thinking",
   "mobile.app.route.subagents": "Subagents",
@@ -92,4 +91,5 @@ export const messages = defineMessages("mobile.app", {
   "mobile.app.rate.feedbackThanks": "Thanks — we read every message.",
   "mobile.app.rate.openFailed": "Could not open the page.",
   "mobile.app.notification.unreadable": "You have a new notification. Open OpenBot to see it.",
+  "mobile.app.screenError.title": "This screen could not open",
 });

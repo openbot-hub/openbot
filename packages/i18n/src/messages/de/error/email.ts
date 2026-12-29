@@ -6,16 +6,36 @@ export const messages = {
     "Dieser Server unterstützt E-Mail nicht. Aktualisiere OpenBot auf dem Computer, auf dem er läuft.",
   "error.email.tooLargeToSend": "Diese E-Mail ist zu groß, um sie an diesen Client zu senden.",
   "error.email.auth": "Der Mailserver akzeptiert diesen Benutzernamen und dieses Passwort nicht.",
+  "error.email.imapOff":
+    "IMAP ist für dieses Postfach ausgeschaltet, deshalb kann OpenBot es nicht lesen. Schalte IMAP in den Einstellungen deines E-Mail-Anbieters ein oder prüfe, ob dein E-Mail-Tarif es enthält.",
   "error.email.appPassword":
     "Dieser Anbieter braucht ein App-Passwort, nicht dein normales Passwort. Erstelle ein App-Passwort in deinen Kontoeinstellungen und verwende es hier.",
+  "error.email.appPasswordRefused":
+    "Der Anbieter hat den Benutzernamen oder das App-Passwort nicht akzeptiert. Prüfe beides: Ein normales Passwort funktioniert nicht, und der Benutzername unter „Servereinstellungen“ kann sich von deiner E-Mail-Adresse unterscheiden.",
   "error.email.oauthOnly":
     "Dieser Anbieter akzeptiert nur seine eigene Anmeldung, kein Passwort. OpenBot kann sich noch nicht damit verbinden.",
+  "error.email.signInAgain":
+    "Microsoft hat die Anmeldung bei diesem Postfach beendet. Melde dich auf der E-Mail-Seite neu an.",
+  "error.email.microsoftRefused":
+    "Microsoft hat dieses Postfach nicht geöffnet. Wähle das Microsoft-Konto dieser Adresse und prüfe, ob IMAP in den Outlook-Einstellungen aktiviert ist. Bitte bei einem Geschäfts- oder Schulkonto deinen Admin, IMAP zu aktivieren.",
+  "error.email.microsoftDeclined":
+    "Die Microsoft-Anmeldung wurde nicht abgeschlossen. Bei einem Geschäfts- oder Schulkonto muss ein Admin OpenBot eventuell zuerst genehmigen.",
   "error.email.network":
     "OpenBot kann keine Verbindung zum Mailserver herstellen. Prüfe den Servernamen, den Port und die Internetverbindung.",
   "error.email.tls":
     "Der Mailserver hat keine gültige sichere Verbindung geliefert. Prüfe den Servernamen und die Sicherheitseinstellung.",
   "error.email.timeout": "Der Mailserver hat nicht rechtzeitig geantwortet. Versuche es erneut.",
   "error.email.server": "Der Mailserver hat die Anfrage abgelehnt. Versuche es später erneut.",
+  "error.email.senderRefused":
+    "Der Mailserver erlaubt diesem Postfach nicht, von dieser Adresse zu senden. Wähle eine andere Von-Adresse.",
+  "error.email.recipientRefused":
+    "Der Mailserver hat einen Empfänger abgelehnt. Prüfe die Adressen bei An, Cc und Bcc.",
+  "error.email.messageRefused":
+    "Der Mailserver hat diese E-Mail abgelehnt und nicht gesendet. Ändere die E-Mail oder frage deinen E-Mail-Anbieter nach dem Grund.",
+  "error.email.busy":
+    "Der Mailserver kann diese E-Mail gerade nicht annehmen, daher wurde sie nicht gesendet. Versuche es später erneut.",
+  "error.email.maybeSent":
+    "Der Mailserver hat diese E-Mail nicht bestätigt, daher wurde sie vielleicht schon gesendet. Frage einen Empfänger, bevor du sie erneut sendest.",
   "error.email.keywords": "Dieser Mailserver kann keine Tags an Nachrichten speichern.",
   "error.email.duplicate": "Das gibt es bereits.",
   "error.email.limit":

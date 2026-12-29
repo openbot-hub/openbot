@@ -4,6 +4,12 @@
   width: calc(100% - var(--settings-panel-width, 360px));
 }
 
+.conversation-panel[data-settings-panel]:where(:not(.browser-panel-active)) > .subagents-dock {
+  width: calc(100% - var(--settings-panel-width, 360px) - 2 * var(--openbot-space-3));
+  max-width: none;
+  margin-inline: var(--openbot-space-3) auto;
+}
+
 .conversation-panel[data-settings-panel] .chat-search {
   inset-inline-end: calc(var(--settings-panel-width, 360px) + 16px);
   max-width: calc(100% - var(--settings-panel-width, 360px) - 32px);
@@ -52,30 +58,6 @@
   }
   to {
     transform: translateY(0);
-  }
-}
-
-@keyframes agent-activity-dot {
-  0%,
-  60%,
-  100% {
-    opacity: 0.34;
-    transform: translateY(0);
-  }
-  30% {
-    opacity: 1;
-    transform: translateY(-2px);
-  }
-}
-
-@keyframes agent-picker-in {
-  from {
-    opacity: 0;
-    transform: translateY(-3px) scale(0.995);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
   }
 }
 
@@ -155,17 +137,6 @@
   }
   to {
     opacity: 1;
-  }
-}
-
-@keyframes modal-in {
-  from {
-    opacity: 0;
-    transform: scale(0.97) translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
   }
 }
 

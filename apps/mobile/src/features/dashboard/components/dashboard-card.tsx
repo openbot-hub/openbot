@@ -1,17 +1,21 @@
 import type { ChatChartSpec } from "@openbot/contracts/chat-chart";
-import { type DashboardCard, dashboardCardChart } from "@openbot/contracts/ipc";
+import { dashboardActionSubject } from "@openbot/contracts/dashboard-page-document";
+import { type DashboardCard, type DashboardCardButton, dashboardCardChart } from "@openbot/contracts/ipc";
+import { useIsFocused } from "expo-router";
 import { Button, Spinner, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { type AccessibilityActionInfo, View } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
+import { MarkdownActionsContext } from "@/features/chat/components/chat-dashboard-links";
 import { ChatMarkdown } from "@/features/chat/components/chat-markdown";
-import { ChartView, chartScrolls } from "@/shared/components/chart-view";
+import { cardAgeText, useMinuteClock } from "@/features/dashboard/model/card-age";
 import { type MenuAction, MenuView } from "@/shared/components/menu-view";
 import { isAndroid } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
 import { Check, Ellipsis, RefreshCw, TriangleAlert } from "@/shared/ui/icons";
+import { DashboardChart, DashboardChartToggle } from "./dashboard-chart";
 import { DashboardNumbers, DashboardStat } from "./dashboard-number";
 
 const CHART_HEIGHT = 200;
@@ -24,27 +28,22 @@ export interface CardTitleAccessibility {
   onAction: (actionName: string) => void;
 }
 
+export interface DashboardCardChoice {
+  label: string;
+  action: string;
+}
+
 export interface DashboardCardActions {
   agentName: string | undefined;
   canAct: boolean;
   onRefresh: ((card: DashboardCard) => Promise<boolean>) | undefined;
   onAskUpdate: (card: DashboardCard) => void;
+  onMessage: (card: DashboardCard, request: string, choice?: DashboardCardChoice) => void;
   onRemove: (card: DashboardCard) => void;
 }
 
 function chartHeight(card: DashboardCard) {
   return card.rows >= 3 ? TALL_CHART_HEIGHT : CHART_HEIGHT;
-}
-
-function ChartUnavailable({ height }: { height: number }) {
-  const { t } = useText();
-  return (
-    <View className="justify-center" style={{ height }}>
-      <Typography.Paragraph className="text-muted">
-        {t("mobile.server.dashboard.chartUnavailable")}
-      </Typography.Paragraph>
-    </View>
-  );
 }
 
 function CardRefresh({ card, title, actions }: { card: DashboardCard; title: string; actions: DashboardCardActions }) {
@@ -58,7 +57,7 @@ function CardRefresh({ card, title, actions }: { card: DashboardCard; title: str
     return () => clearTimeout(timer);
   }, [state]);
   const failed = card.refresh?.failure !== undefined;
-  const status = t(failed ? "mobile.server.dashboard.autoUpdateFailed" : "mobile.server.dashboard.autoUpdate");
+  const status = t(failed ? "dashboard.card.autoUpdateFailed" : "dashboard.card.autoUpdate");
   const icon = failed ? (
     <TriangleAlert color={danger} size={MARK_SIZE} />
   ) : (
@@ -113,14 +112,14 @@ function CardMenu({ card, actions }: { card: DashboardCard; actions: DashboardCa
   const menu = useMemo<MenuAction[]>(() => {
     const remove: MenuAction = {
       id: "remove",
-      title: t("mobile.server.dashboard.remove"),
+      title: t("dashboard.card.remove"),
       image: "trash",
       attributes: { destructive: true },
     };
     if (!actions.agentName) return [remove];
     const askUpdate: MenuAction = {
       id: "askUpdate",
-      title: t("mobile.server.dashboard.askUpdate", { agent: actions.agentName }),
+      title: t("dashboard.card.askUpdate", { agent: actions.agentName }),
       image: "arrow.clockwise",
     };
     return [askUpdate, remove];
@@ -138,7 +137,7 @@ function CardMenu({ card, actions }: { card: DashboardCard; actions: DashboardCa
       <View
         accessible
         accessibilityRole="button"
-        accessibilityLabel={t("mobile.server.dashboard.options", { title: card.title })}
+        accessibilityLabel={t("dashboard.card.options", { title: card.title })}
         className="items-center justify-center"
         style={{ width: MENU_BUTTON_SIZE, height: MENU_BUTTON_SIZE }}
       >
@@ -158,17 +157,31 @@ function cardSource(
   return agentName ?? card.request ?? null;
 }
 
+function CardAge({ updatedAt }: { updatedAt: string }) {
+  const text = useText();
+  const now = useMinuteClock(useIsFocused());
+  const age = cardAgeText(updatedAt, now, text);
+  if (!age) return null;
+  return (
+    <Typography.Paragraph className="text-grouped-secondary" numberOfLines={1} style={typeScale.caption}>
+      {age}
+    </Typography.Paragraph>
+  );
+}
+
 function CardHeader({
   card,
   title,
   actions,
   showSource,
   titleAccessibility,
+  children,
 }: {
   card: DashboardCard;
   title: string;
   actions: DashboardCardActions;
   showSource: boolean;
+  children: ReactNode;
   titleAccessibility: CardTitleAccessibility | undefined;
 }) {
   const { t } = useText();
@@ -191,15 +204,70 @@ function CardHeader({
             {source}
           </Typography.Paragraph>
         ) : null}
+        <CardAge updatedAt={card.updatedAt} />
       </View>
+      {children}
       <CardRefresh card={card} title={title} actions={actions} />
       {actions.canAct ? <CardMenu card={card} actions={actions} /> : null}
     </View>
   );
 }
 
-function CardBody({ card, chart }: { card: DashboardCard; chart: ChatChartSpec | null }) {
+function CardText({ card, text, actions }: { card: DashboardCard; text: string; actions: DashboardCardActions }) {
+  const { t } = useText();
   const [foreground] = useThemeColor(["foreground"]);
+  const choices = {
+    disabled: !actions.canAct,
+    state: () => null,
+    choose: (action: string, label: string) => {
+      const part = dashboardActionSubject(text, action);
+      const request = part === "" ? label : t("dashboard.doc.choice.row", { choice: label, part });
+      actions.onMessage(card, request, { label, action });
+    },
+  };
+  return (
+    <MarkdownActionsContext value={choices}>
+      <ChatMarkdown body={text} color={foreground} compact finished selectable={false} />
+    </MarkdownActionsContext>
+  );
+}
+
+function CardButtons({
+  card,
+  buttons,
+  actions,
+}: {
+  card: DashboardCard;
+  buttons: readonly DashboardCardButton[];
+  actions: DashboardCardActions;
+}) {
+  return (
+    <View className="flex-row flex-wrap gap-2">
+      {buttons.map((button) => (
+        <Button
+          key={button.label}
+          size="sm"
+          variant={button.primary ? "primary" : "secondary"}
+          onPress={() => actions.onMessage(card, button.message)}
+        >
+          <Button.Label numberOfLines={1}>{button.label}</Button.Label>
+        </Button>
+      ))}
+    </View>
+  );
+}
+
+function CardBody({
+  card,
+  chart,
+  showTable,
+  actions,
+}: {
+  card: DashboardCard;
+  actions: DashboardCardActions;
+  chart: ChatChartSpec | null;
+  showTable: boolean;
+}) {
   const body = card.body;
   switch (body.kind) {
     case "stat":
@@ -207,15 +275,15 @@ function CardBody({ card, chart }: { card: DashboardCard; chart: ChatChartSpec |
     case "numbers":
       return <DashboardNumbers numbers={body} />;
     case "text":
-      return <ChatMarkdown body={body.text} color={foreground} compact finished selectable={false} />;
+      return <CardText card={card} text={body.text} actions={actions} />;
     case "chart":
       return (
-        <ChartView
+        <DashboardChart
           source={body.source}
+          spec={chart}
           title={chart?.title ?? card.title}
           height={chartHeight(card)}
-          scroll={chartScrolls(chart?.type ?? null)}
-          unavailable={<ChartUnavailable height={chartHeight(card)} />}
+          showTable={showTable}
         />
       );
   }
@@ -242,6 +310,7 @@ export function DashboardCardView({
   titleAccessibility?: CardTitleAccessibility;
 }) {
   const chart = useMemo(() => dashboardCardChart(card), [card]);
+  const [showTable, setShowTable] = useState(false);
   const title = chart?.title ?? card.title;
   return (
     <CardFrame title={title}>
@@ -251,8 +320,13 @@ export function DashboardCardView({
         actions={actions}
         showSource={card.body.kind !== "stat" && card.body.kind !== "numbers"}
         titleAccessibility={titleAccessibility}
-      />
-      <CardBody card={card} chart={chart} />
+      >
+        {chart ? (
+          <DashboardChartToggle showTable={showTable} title={title} onToggle={() => setShowTable((shown) => !shown)} />
+        ) : null}
+      </CardHeader>
+      <CardBody card={card} chart={chart} showTable={showTable} actions={actions} />
+      {actions.canAct && card.buttons ? <CardButtons card={card} buttons={card.buttons} actions={actions} /> : null}
     </CardFrame>
   );
 }

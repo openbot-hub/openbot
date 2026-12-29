@@ -33,7 +33,7 @@ export const messages = {
     "建立託管伺服器，即可在此瀏覽器中與助手對話。你也可以在自己的電腦上執行 OpenBot，或透過邀請加入伺服器。",
   "webClient.connect.stepInstall": "在電腦上安裝並開啟 OpenBot。",
   "webClient.connect.stepSignIn": "使用電子郵件登入。",
-  "webClient.connect.stepRemote": "在 OpenBot 中開啟伺服器設定 > 成員，然後開啟發布該伺服器。",
+  "webClient.connect.stepRemote": "在 OpenBot 中開啟伺服器選項 > 成員管理，然後開啟「發布此伺服器」。",
   "webClient.notice.download": "取得 OpenBot",
   "webClient.notice.createServer": "建立託管伺服器",
   "webClient.notice.join": "透過邀請加入",
@@ -41,6 +41,11 @@ export const messages = {
   "webClient.otherTab.title": "{name} 已在另一個分頁中開啟",
   "webClient.otherTab.description": "OpenBot 一次只能在一個分頁中使用伺服器。",
   "webClient.otherTab.useHere": "在此使用",
+  "webClient.identityChanged.title": "{name} 的身份已更新",
+  "webClient.identityChanged.description":
+    "此瀏覽器儲存了 {name} 的另一個身份。所有者重新設定伺服器時會出現這種情況。信任新身份前，請先詢問所有者。",
+  "webClient.identityChanged.code": "新身份程式碼：{code}",
+  "webClient.identityChanged.trust": "信任新身份",
   "webClient.agent.modelsFailed": "伺服器的模型載入失敗。",
   "webClient.agent.refreshFailed": "助手已建立，但工作區無法重新整理。請重新載入後再試。",
   "webClient.agent.unconfirmed": "結果尚未確認。請關閉此表單並檢查伺服器，然後再試。",
@@ -50,6 +55,7 @@ export const messages = {
     "此伺服器尚未設定語音識別。伺服器所有者或管理員可以在 伺服器設定 → 助手 → 語音識別 中選擇模型。",
   "webClient.voice.notUnderstood":
     "OpenBot 沒能聽懂這段錄音。請再說一次。如果反覆出現，該伺服器的所有者或管理員可以在 伺服器設定 → 助手 → 語音識別 中選擇其他模型。",
+  "webClient.voice.liveTimedOut": "Codex 即時語音未能及時啟動。檢查網路連線後重試。",
   "webClient.settings.preferences.title": "偏好",
   "webClient.settings.preferences.description": "選擇 OpenBot 在此瀏覽器中的語言和聲音。",
   "webClient.error.checkConversation": "請先檢查對話，再重新發送。",

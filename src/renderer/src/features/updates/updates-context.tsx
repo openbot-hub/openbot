@@ -1,12 +1,18 @@
-import type { UpdateStatus } from "@openbot/contracts/ipc";
-import { createSignal, flush, onSettled } from "solid-js";
+import type { UpdatePreference, UpdateStatus } from "@openbot/contracts/ipc";
+import { needsManualDownload } from "@openbot/ui/features/updates/update-status";
+import { createEffect, createSignal, flush, onSettled } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 import { FALLBACK_UPDATE_STATUS } from "../../app-defaults";
+import { appPort } from "../../app-port";
+import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
+import { useSetup } from "../onboarding/onboarding-context";
 import { useSettings } from "../settings/settings-context";
+import { createAutomaticUpdateNotice } from "./automatic-update-notice";
 import { createIdleRestartToast } from "./idle-restart-toast";
 import { createScheduledUpdateToast } from "./scheduled-update-toast";
 import { idleRestartTarget, updatesPort } from "./updates-port";
+import { useWhatsNew } from "./whats-new-context";
 
 const Updates = createSimpleContext({
   name: "Updates",
@@ -29,8 +35,13 @@ const Updates = createSimpleContext({
       const current = status();
       if (current.managedByHost === true) return;
       const phase = current.phase;
+      if (needsManualDownload(current)) {
+        await appPort().openExternal("download");
+        return;
+      }
       if (phase === "ready") {
         try {
+          idleRestartToast.showAfterNextRequest();
           const next = await updatesPort().update.install();
           setStatus(next);
           analytics.track("update_action", { action: "install", result: "succeeded", phase: next.phase });
@@ -78,6 +89,7 @@ const Updates = createSimpleContext({
     createScheduledUpdateToast({ status, cancel: cancelScheduledRestart });
 
     async function restartWhenIdle(): Promise<void> {
+      idleRestartToast.showAfterNextRequest();
       setStatus(await updatesPort().update.restartWhenIdle(idleRestartTarget(status())));
     }
 
@@ -90,13 +102,77 @@ const Updates = createSimpleContext({
     }
 
     const { openAppSettings } = useSettings();
-    createIdleRestartToast({
+    const openUpdateSettings = (trigger?: HTMLElement) => openAppSettings(trigger ?? null, "updates");
+    const idleRestartToast = createIdleRestartToast({
       status,
       cancel: cancelIdleRestart,
-      openSettings: () => openAppSettings(null, "updates"),
+      openSettings: () => openUpdateSettings(),
     });
 
-    return { status, runAction, cancelScheduledRestart, restartWhenIdle, cancelIdleRestart, restartNow };
+    const platform = usePlatform();
+    if (!platform.secondaryWindow && !platform.landingPreview) {
+      const setup = useSetup();
+      const whatsNew = useWhatsNew();
+      const [preference, setPreference] = createSignal<UpdatePreference | null>(null);
+      onSettled(() => {
+        let changed = false;
+        const unsubscribe = updatesPort().update.onPreference((next) => {
+          changed = true;
+          setPreference(next);
+        });
+        void updatesPort()
+          .update.getPreference()
+          .then((loaded) => {
+            if (!changed) setPreference(loaded);
+          })
+          .catch(() => undefined);
+        return unsubscribe;
+      });
+      createAutomaticUpdateNotice({
+        installedBefore: whatsNew.installedBefore,
+        status,
+        preference,
+        ready: () => setup.setupState()?.completed === true && !whatsNew.state.open,
+        openSettings: () => openUpdateSettings(),
+      });
+
+      const reportedRefusals = new Set<string>();
+      createEffect(
+        () => ({ refusal: status().automaticRefusal, version: status().availableVersion }),
+        ({ refusal, version }) => {
+          const reported = `${version ?? ""}:${refusal ?? ""}`;
+          if (refusal === undefined || reportedRefusals.has(reported)) return;
+          reportedRefusals.add(reported);
+          desktopAnalytics.track("update_action", {
+            action: "automatic_install",
+            result: "failed",
+            failure_code: refusal,
+          });
+        },
+      );
+
+      createEffect(
+        () => status().installingAutomatically === true,
+        (installingAutomatically) => {
+          if (!installingAutomatically) return;
+          desktopAnalytics.track("update_action", {
+            action: "automatic_install",
+            result: "succeeded",
+            phase: "installing",
+          });
+        },
+      );
+    }
+
+    return {
+      status,
+      runAction,
+      openUpdateSettings,
+      cancelScheduledRestart,
+      restartWhenIdle,
+      cancelIdleRestart,
+      restartNow,
+    };
   },
 });
 
