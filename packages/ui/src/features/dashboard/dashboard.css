@@ -1184,35 +1184,18 @@
   overflow-y: auto;
 }
 
-.dashboard-narrow-switcher {
-  display: none;
-  min-width: 0;
-}
-
-.dashboard-narrow-switcher .ui-button {
-  min-width: 0;
-  max-width: 100%;
-  color: var(--openbot-text-primary);
-}
-
-.dashboard-narrow-menu {
+.dashboard-views-menu {
   max-height: calc(100vh - 64px);
   overflow-y: auto;
 }
 
 @media (max-width: 720px) {
-  .dashboard-side.library-side,
-  .dashboard-header:has(> .dashboard-narrow-switcher) .page-header-identity {
+  .dashboard-side.library-side {
     display: none;
   }
 
   .page-header.dashboard-header > .dashboard-search-button[data-beside-list] {
     display: inline-flex;
-  }
-
-  .page-header.dashboard-header > .dashboard-narrow-switcher:not(.page-header-identity) {
-    display: flex;
-    flex: 0 1 auto;
   }
 }
 

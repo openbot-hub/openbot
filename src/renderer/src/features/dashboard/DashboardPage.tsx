@@ -83,14 +83,15 @@ export function DashboardScreen(props: {
   );
   const pagesLoaded = () => props.pagesEnabled !== true || pages.listed();
   const hasCards = () => !store.ready() || store.cards().length > 0;
-  const activePage = () =>
+  const activeView = () =>
     activeDashboardView({
       pages: pages.pages(),
       tabs: store.tabs(),
       hasCards: hasCards(),
       selected: pages.selected(),
       mainPageId: pages.mainPageId(),
-    }).pageId;
+    });
+  const activePage = () => activeView().pageId;
   const tabControl: DashboardCardTabsControl = {
     get tabs() {
       return store.tabs();
@@ -122,11 +123,12 @@ export function DashboardScreen(props: {
   let openSearch: (() => void) | undefined;
   const tabs = createDashboardTabs({
     serverId: () => props.serverId,
-    activeView: () => activePage() ?? DASHBOARD_CARDS_VIEW,
+    activeView: () => activePage() ?? dashboardTabView(activeView().tabId),
     knownViews: () => {
       if (!pages.listed() || !store.ready()) return [];
-      const views = pages.pages().map((page) => page.id);
-      return hasCards() || views.length === 0 ? [...views, DASHBOARD_CARDS_VIEW] : views;
+      const cardTabs = store.tabs().map((tab) => dashboardTabView(tab.id));
+      const views = [...pages.pages().map((page) => page.id), ...cardTabs];
+      return hasCards() || cardTabs.length > 0 || views.length === 0 ? [...views, DASHBOARD_CARDS_VIEW] : views;
     },
     select: pages.select,
   });

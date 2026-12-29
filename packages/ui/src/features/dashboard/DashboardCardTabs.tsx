@@ -11,7 +11,6 @@ import {
   Button,
   buttonVariants,
   Check,
-  ChevronDown,
   ChevronRight,
   DropdownMenu,
   Ellipsis,
@@ -377,14 +376,14 @@ export function DashboardSideList(props: DashboardSideProps) {
 function SwitcherItem(props: {
   title: string;
   icon: JSX.Element;
-  current: boolean;
+  open: boolean;
   onSelect: () => void;
   marks?: JSX.Element;
 }) {
   return (
     <DropdownMenu.Item class="dashboard-switcher-item" onSelect={() => props.onSelect()}>
       <span class="dashboard-switcher-check" aria-hidden="true">
-        <Show when={props.current}>
+        <Show when={props.open}>
           <Check />
         </Show>
       </span>
@@ -395,93 +394,50 @@ function SwitcherItem(props: {
   );
 }
 
-export function DashboardNarrowSwitcher(props: DashboardSideProps) {
+export function DashboardViewsMenu(props: { side: DashboardSideProps; openViews: readonly string[] }) {
   const { t } = useText();
-  const tab = () => props.control.tabs.find((entry) => dashboardTabView(entry.id) === props.activeView);
-  const page = () => props.pages.find((entry) => entry.id === props.activeView);
-  const title = () => tab()?.name ?? page()?.title ?? t("dashboard.cardTabs.overview");
-  const changeableTab = () => {
-    const active = tab();
-    return active && props.canChangeTab(active.id) ? active : undefined;
-  };
-  const renamed = () => {
-    const active = tab();
-    return active && props.renaming === active.id ? active : undefined;
-  };
+  const open = (view: string) => props.openViews.includes(view);
   const glyph = () => <LayoutDashboard class="dashboard-switcher-icon" aria-hidden="true" />;
   return (
-    <div class="dashboard-narrow-switcher">
-      <Show
-        when={renamed()}
-        fallback={
-          <DropdownMenu.Root placement="bottom-start" gutter={4}>
-            <DropdownMenu.Trigger class={buttonVariants({ variant: "ghost", size: "sm", class: "no-drag" })}>
-              <DashboardPageGlyph icon={page()?.icon} />
-              <span class="dashboard-switcher-name" dir="auto">
-                {title()}
-              </span>
-              <ChevronDown aria-hidden="true" />
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content
-                class="dashboard-switcher-menu dashboard-narrow-menu"
-                aria-label={t("dashboard.page.title")}
-              >
-                <Show when={showsOverview(props)}>
-                  <SwitcherItem
-                    title={t("dashboard.cardTabs.overview")}
-                    icon={glyph()}
-                    current={props.activeView === dashboardTabView(null)}
-                    onSelect={() => props.onSelect(dashboardTabView(null))}
-                  />
-                </Show>
-                <For each={props.control.tabs} keyed={(entry) => entry.id}>
-                  {(entry) => (
-                    <SwitcherItem
-                      title={entry().name}
-                      icon={glyph()}
-                      current={props.activeView === dashboardTabView(entry().id)}
-                      onSelect={() => props.onSelect(dashboardTabView(entry().id))}
-                    />
-                  )}
-                </For>
-                <Show when={props.pages.length > 0}>
-                  <DropdownMenu.Separator />
-                  <For each={props.pages} keyed={(entry) => entry.id}>
-                    {(entry) => (
-                      <SwitcherItem
-                        title={entry().title}
-                        icon={<DashboardPageGlyph icon={entry().icon} class="dashboard-switcher-icon" />}
-                        current={props.activeView === entry().id}
-                        onSelect={() => props.onSelect(entry().id)}
-                        marks={<PageMarks page={entry()} mainPageId={props.mainPageId} />}
-                      />
-                    )}
-                  </For>
-                </Show>
-                <DropdownMenu.Separator />
-                <DropdownMenu.Item onSelectAfterClose={() => props.onNewTab()}>
-                  <Plus class="size-4" aria-hidden="true" />
-                  <span>{t("dashboard.cardTabs.new")}</span>
-                </DropdownMenu.Item>
-                <Show when={changeableTab()}>{(active) => <TabMenuItems side={props} tab={active()} />}</Show>
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
-        }
-      >
-        {(active) => (
-          <TabNameField
-            tab={active()}
-            onDone={(name) => {
-              const { renaming, control, onRenaming } = props;
-              if (name !== null && renaming !== null) control.onRename(renaming, name);
-              onRenaming(null);
-            }}
+    <DropdownMenu.Content class="dashboard-switcher-menu dashboard-views-menu" aria-label={t("dashboard.page.title")}>
+      <Show when={showsOverview(props.side)}>
+        <SwitcherItem
+          title={t("dashboard.cardTabs.overview")}
+          icon={glyph()}
+          open={open(dashboardTabView(null))}
+          onSelect={() => props.side.onSelect(dashboardTabView(null))}
+        />
+      </Show>
+      <For each={props.side.control.tabs} keyed={(tab) => tab.id}>
+        {(tab) => (
+          <SwitcherItem
+            title={tab().name}
+            icon={glyph()}
+            open={open(dashboardTabView(tab().id))}
+            onSelect={() => props.side.onSelect(dashboardTabView(tab().id))}
           />
         )}
+      </For>
+      <Show when={props.side.pages.length > 0}>
+        <DropdownMenu.Separator />
+        <For each={props.side.pages} keyed={(page) => page.id}>
+          {(page) => (
+            <SwitcherItem
+              title={page().title}
+              icon={<DashboardPageGlyph icon={page().icon} class="dashboard-switcher-icon" />}
+              open={open(page().id)}
+              onSelect={() => props.side.onSelect(page().id)}
+              marks={<PageMarks page={page()} mainPageId={props.side.mainPageId} />}
+            />
+          )}
+        </For>
       </Show>
-    </div>
+      <DropdownMenu.Separator />
+      <DropdownMenu.Item onSelectAfterClose={() => props.side.onNewTab()}>
+        <Plus class="size-4" aria-hidden="true" />
+        <span>{t("dashboard.cardTabs.new")}</span>
+      </DropdownMenu.Item>
+    </DropdownMenu.Content>
   );
 }
 

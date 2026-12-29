@@ -1,7 +1,6 @@
 import type { ChatChartSpec } from "@openbot/contracts/chat-chart";
 import {
   activeDashboardView,
-  DASHBOARD_CARDS_VIEW,
   dashboardActionSubject,
   dashboardTabView,
 } from "@openbot/contracts/dashboard-page-document";
@@ -75,7 +74,6 @@ import {
 } from "./DashboardCardMessage";
 import {
   type DashboardCardTabsControl,
-  DashboardNarrowSwitcher,
   DashboardSideList,
   type DashboardSideProps,
   DashboardTabEmpty,
@@ -168,6 +166,7 @@ const RING_RADIUS = 15;
 const MIN_VALUE_CHARS = 3;
 
 const FOUND_DURATION = 1_600;
+const LIST_HIDDEN_QUERY = "(max-width: 720px)";
 const GRID_ROW = 136;
 const GRID_GAP = 8;
 const CARD_CHROME = 60;
@@ -1262,6 +1261,7 @@ export function DashboardView(props: DashboardViewProps) {
   const hasCards = () => !props.loaded || props.cards.length > 0;
   const cardsTitle = createMemo(() => {
     const count = props.cards.length;
+    if (props.cardTabs?.tabs.length) return t("dashboard.cardTabs.overview");
     return count > 0 ? t("dashboard.page.cards", { count }) : undefined;
   });
   const mainPageId = () => props.mainPageId ?? null;
@@ -1286,13 +1286,17 @@ export function DashboardView(props: DashboardViewProps) {
     },
   });
   const grid = createDashboardGrid(cardProps);
-  const [renaming, setRenaming] = createSignal<string | null>(null);
+  const [renaming, setRenaming] = createSignal<{ tabId: string; place: "list" | "row" } | null>(null);
+  const renamingIn = (place: "list" | "row") => {
+    const current = renaming();
+    return current?.place === place ? current.tabId : null;
+  };
   const newTab = (cardId?: string) => {
     const control = props.cardTabs;
     if (!control) return;
     const tabId = control.onAdd(t("dashboard.cardTabs.new"), cardId);
     props.onSelectPage?.(dashboardTabView(tabId));
-    setRenaming(tabId);
+    setRenaming({ tabId, place: window.matchMedia(LIST_HIDDEN_QUERY).matches ? "row" : "list" });
   };
   const inTabs = () => (props.cardTabs?.tabs.length ?? 0) > 0;
   const sideControl = () => {
@@ -1319,9 +1323,9 @@ export function DashboardView(props: DashboardViewProps) {
       return active().pageId ?? dashboardTabView(active().tabId);
     },
     get renaming() {
-      return renaming();
+      return renamingIn("list");
     },
-    onRenaming: setRenaming,
+    onRenaming: (tabId) => setRenaming(tabId === null ? null : { tabId, place: "list" }),
     get dropTab() {
       return grid.dropTab();
     },
@@ -1353,6 +1357,10 @@ export function DashboardView(props: DashboardViewProps) {
     props.onSelectPage?.(result.view);
     setFound(result.kind === "card" ? { cardId: result.card.id } : null);
   };
+  const rowSide = createMemo(() => {
+    const control = sideControl();
+    return control && side(control);
+  });
   const moveToTab = (): MoveCardToTab | undefined => {
     const control = props.cardTabs;
     return control && { tabs: control.tabs, onPlace: control.onPlace, onNewTab: newTab };
@@ -1396,17 +1404,19 @@ export function DashboardView(props: DashboardViewProps) {
   return (
     <section class="dashboard-page" aria-label={t("dashboard.page.title")}>
       <PageHeader title={t("dashboard.page.title")} frame="window" class="dashboard-header">
-        <Show when={sideControl()}>{(control) => <DashboardNarrowSwitcher {...side(control())} />}</Show>
         <Show when={settled() && pages().length === 0 && !sideControl() && cardsTitle()}>
           {(count) => <span class="dashboard-title-count">{count()}</span>}
         </Show>
-        <Show when={settled() && pages().length > 0 && !props.cardTabs}>
+        <Show when={sideControl() || (settled() && pages().length > 0)}>
           <DashboardTabs
             pages={pages()}
             mainPageId={mainPageId()}
-            activeView={activePage() ?? DASHBOARD_CARDS_VIEW}
+            activeView={active().pageId ?? dashboardTabView(active().tabId)}
             cardsTitle={cardsTitle()}
             control={props.tabs}
+            side={rowSide()}
+            renameTab={renamingIn("row")}
+            onRenameStarted={() => setRenaming(null)}
             onSelect={(view) => props.onSelectPage?.(view)}
           />
         </Show>

@@ -245,8 +245,10 @@ each card in it; otherwise the answer is 403. A tab that holds only cards of age
 cannot see is not in the snapshot, and an action on it gets 404. The tabs stay when an agent is removed.
 
 The desktop and the web client show the tabs and the pages in a list at the left
-(`packages/ui/src/features/dashboard/DashboardCardTabs.tsx`) when there is a tab or a page. Below 721 px
-the list is a menu in the header. The phone shows the tabs in its tab row and can move a card; users make
+(`packages/ui/src/features/dashboard/DashboardCardTabs.tsx`) when there is a tab or a page. A
+click in the list also opens the view in the tab row of the header, where users close, reorder and rename
+it (`DashboardTabs.tsx`); the open tabs stay on the client. Below 721 px the list is hidden, and the "+"
+menu of the row has all views and **New tab**. The phone shows the tabs in its tab row and can move a card; users make
 and rename tabs on a computer. On a switch, the highlight slides to the new row and the cards
 enter from the side of that row (`dashboard-motion.ts`). Reduced motion turns this off.
 
