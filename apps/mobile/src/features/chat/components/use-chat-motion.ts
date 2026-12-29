@@ -570,11 +570,14 @@ export function useChatMotion(
     setPinnedToLatest(true);
     scrollToLatest();
   }, [scrollToLatest]);
+  const foldTaps = useRef(0);
   const showUnfolded = useCallback(
     async (foldHeight: RefObject<number>) => {
+      foldTaps.current += 1;
+      const startTaps = foldTaps.current;
       const startDrags = drags.current;
       await new Promise((resolve) => setTimeout(resolve, MOTION_MS.open));
-      if (drags.current !== startDrags) return;
+      if (drags.current !== startDrags || foldTaps.current !== startTaps) return;
       const room = visibleRoom();
       const shown = Math.min(foldHeight.current, room * UNFOLDED_SHARE);
       const offset = measurements.current.content - foldHeight.current + shown - header - room;
@@ -585,6 +588,7 @@ export function useChatMotion(
   );
   const settleBeforeFold = useCallback(
     async (foldHeight: number) => {
+      foldTaps.current += 1;
       holdPosition();
       const list = listRef.current;
       if (!list) return;
