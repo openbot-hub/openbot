@@ -61,6 +61,7 @@ export const messages = {
   "sidebar.topbar.forward": "تقدّم",
   "sidebar.topbar.forwardTo": "التقدّم إلى {name}",
   "sidebar.empty.noAgents": "لا وكلاء بعد",
+  "sidebar.empty.notConnected": "غير متصل",
   "sidebar.empty.firstAgent": "أنشئ وكيلك الأول",
   "sidebar.section.layoutUnsupported": "لا يدعم هذا الخادم تغيير تخطيط الشريط الجانبي.",
   "sidebar.section.actions": "إجراءات المجلد",
@@ -202,6 +203,15 @@ export const messages = {
     many: "يحتاج إليك، {count} دردشة",
     other: "يحتاج إليك، {count} دردشة",
   },
+  "sidebar.openRequests.title": "الطلبات المفتوحة",
+  "sidebar.openRequests.label": {
+    zero: "يحتاج إليك، لا طلبات مفتوحة",
+    one: "يحتاج إليك، طلب مفتوح واحد",
+    two: "يحتاج إليك، طلبان مفتوحان",
+    few: "يحتاج إليك، {count} طلبات مفتوحة",
+    many: "يحتاج إليك، {count} طلبًا مفتوحًا",
+    other: "يحتاج إليك، {count} طلب مفتوح",
+  },
   "sidebar.unread.title": "غير مقروءة",
   "sidebar.unread.label": {
     zero: "غير مقروءة، لا دردشات",
@@ -268,6 +278,8 @@ export const messages = {
   "sidebar.delete.title": "حذف {name}؟",
   "sidebar.delete.agentDescription":
     "يزيل هذا الوكيل ومحادثته في OpenBot من التطبيق. تُحذف قائمة انتظاره وذكرياته ومهامه الدورية ومساحة العمل الخاصة به. لا يُحذف السجل الذي يخزّنه مزوّد CLI المتصل بشكل منفصل.",
+  "sidebar.delete.agentDescriptionWithProviderHistory":
+    "يزيل هذا الوكيل ومحادثته في OpenBot من التطبيق. تُحذف قائمة انتظاره وذكرياته ومهامه الدورية ومساحة العمل الخاصة به. يُحذف أيضًا سجل محادثاته الذي يحفظه مزوّد CLI المتصل. يؤرشف Codex محادثاته فقط، وقد يبقى بعض سجل المزوّد.",
   "sidebar.delete.channelDescription":
     "يوقف هذا القناة. يبقى سجلها في «القنوات المحذوفة» للمعاينة فقط. يمكنك استعادتها من هناك. يُحتفَظ بالوكلاء الأعضاء.",
   "sidebar.delete.sectionDescription":

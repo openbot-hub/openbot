@@ -113,11 +113,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
         writeScroll(offset, scroll, instance);
         return;
       }
-      if (options.followLatest) options.followLatest(element);
-      else {
-        const bottom = element.scrollHeight - element.clientHeight;
-        writeScroll(bottom, { ...scroll, adjustments: 0 }, instance);
-      }
+      options.followLatest?.(element);
     },
     overscan: 5,
     anchorTo: "end",
@@ -143,9 +139,27 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
 
   const unmeasuredRows = new Set<TItemElement>();
   let measureQueued = false;
+  let pruneQueued = false;
+
+  const pruneDisconnectedElements = (): void => {
+    if (virtualizer.elementsCache.size > 0) virtualizer.measureElement(null);
+    for (const element of unmeasuredRows) {
+      if (!element.isConnected) unmeasuredRows.delete(element);
+    }
+  };
+
+  const schedulePrune = (): void => {
+    if (pruneQueued) return;
+    pruneQueued = true;
+    queueMicrotask(() => {
+      pruneQueued = false;
+      pruneDisconnectedElements();
+    });
+  };
 
   const measureNewRows = (): void => {
     measureQueued = false;
+    pruneDisconnectedElements();
     for (const element of unmeasuredRows) if (element.isConnected) virtualizer.measureElement(element);
     unmeasuredRows.clear();
   };
@@ -155,11 +169,11 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     const distanceFromEnd = element ? element.scrollHeight - element.scrollTop : undefined;
     drawFrom = index;
     flush(refresh);
-    const drawnRows = [...unmeasuredRows];
+    const drawnHeights = [...unmeasuredRows]
+      .filter((row) => row.isConnected)
+      .map((row) => [row, Math.round(row.getBoundingClientRect().height)] as const);
     measureNewRows();
-    for (const row of drawnRows)
-      if (row.isConnected)
-        virtualizer.resizeItem(virtualizer.indexFromElement(row), Math.round(row.getBoundingClientRect().height));
+    for (const [row, height] of drawnHeights) virtualizer.resizeItem(virtualizer.indexFromElement(row), height);
     if (element && distanceFromEnd !== undefined) {
       element.scrollTop = element.scrollHeight - distanceFromEnd;
       reportLiveScrollOffset(element);
@@ -211,6 +225,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
   };
 
   const refresh = (): void => {
+    pruneDisconnectedElements();
     const measured = [...virtualizer.getVirtualItems()];
     const count = options.count();
     const isVirtualized = untrack(virtualized);
@@ -246,6 +261,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
         : nextItems,
     );
     setTotalSize(virtualizer.getTotalSize() || count * options.estimateSize(0));
+    if (virtualizer.elementsCache.size > nextItems.length) schedulePrune();
   };
 
   const scheduleRefresh = (): void => {
@@ -280,17 +296,28 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
   };
 
   const selectedRows = (): SelectedRows | undefined => {
+    if (!untrack(virtualized)) return undefined;
     const selection = document.getSelection();
-    if (!untrack(virtualized) || !selection?.rangeCount) return undefined;
+    if (!selection || selection.rangeCount === 0) return undefined;
+    const scrollElement = virtualizer.scrollElement ?? options.getScrollElement();
+    if (!scrollElement) return undefined;
     const range = selection.getRangeAt(0);
+    const ancestor = range.commonAncestorContainer;
+    if (!scrollElement.contains(ancestor) && !ancestor.contains(scrollElement)) return undefined;
     let first = Number.POSITIVE_INFINITY;
     let last = -1;
+    let hasDisconnected = false;
     for (const element of virtualizer.elementsCache.values()) {
-      if (!element.isConnected || !range.intersectsNode(element)) continue;
+      if (!element.isConnected) {
+        hasDisconnected = true;
+        continue;
+      }
+      if (!range.intersectsNode(element)) continue;
       const index = virtualizer.indexFromElement(element);
       first = Math.min(first, index);
       last = Math.max(last, index);
     }
+    if (hasDisconnected) virtualizer.measureElement(null);
     return last < 0 ? undefined : [first, last];
   };
 
@@ -321,7 +348,8 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
       untrack(() => {
         keptPageIndexes = kept;
         const previousKeys = itemKeys;
-        if (keys !== itemKeys) {
+        const keysChanged = keys !== itemKeys;
+        if (keysChanged) {
           itemKeys = keys;
           itemKey = (index) => options.getItemKey(index);
         }
@@ -349,13 +377,36 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
             untrack(() => options.onChange?.(instance));
           },
         });
+        if (keysChanged && virtualizer.itemSizeCache.size > 0) {
+          if (count === 0) {
+            virtualizer.itemSizeCache.clear();
+          } else if (virtualizer.itemSizeCache.size > count) {
+            const currentKeys = new Set<VirtualItem["key"]>();
+            for (let index = 0; index < count; index += 1) currentKeys.add(options.getItemKey(index));
+            for (const key of virtualizer.itemSizeCache.keys()) {
+              if (!currentKeys.has(key)) virtualizer.itemSizeCache.delete(key);
+            }
+          } else {
+            let overlaps = false;
+            for (let index = 0; index < count; index += 1) {
+              if (virtualizer.itemSizeCache.has(options.getItemKey(index))) {
+                overlaps = true;
+                break;
+              }
+            }
+            if (!overlaps) virtualizer.itemSizeCache.clear();
+          }
+        }
         virtualizer._willUpdate();
       });
       scheduleRefresh();
     },
   );
 
-  onCleanup(stopDrawingEarlierRows);
+  onCleanup(() => {
+    stopDrawingEarlierRows();
+    unmeasuredRows.clear();
+  });
 
   onSettled(() => {
     const cleanup = virtualizer._didMount();
@@ -366,18 +417,20 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     return () => {
       document.removeEventListener("selectionchange", keepSelectedRows);
       cleanup();
+      virtualizer.elementsCache.clear();
+      virtualizer.itemSizeCache.clear();
+      unmeasuredRows.clear();
+      stableItems.clear();
     };
   });
 
   return {
-    getVirtualItems: () => {
-      return virtualItems();
-    },
+    getVirtualItems: virtualItems,
     getTotalSize: totalSize,
     isVirtualized: virtualized,
     measureElement: (element) => {
       if (!element) {
-        virtualizer.measureElement(null);
+        pruneDisconnectedElements();
         return;
       }
       unmeasuredRows.add(element);

@@ -7,6 +7,7 @@ import {
   type WhatsAppPairingRequest,
   type WhatsAppSender,
 } from "@openbot/contracts/ipc";
+import { connectionKind, maskedWhatsAppNumber, sharedOrchestrator } from "@openbot/contracts/messaging-connections";
 import { APP_LANGUAGE_OPTIONS } from "@openbot/i18n/languages";
 import { errorReference } from "@openbot/user-errors";
 import type { UseQueryResult } from "@tanstack/react-query";
@@ -16,18 +17,16 @@ import { Fragment, useState } from "react";
 import { Alert } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { BloubAvatarThumbnail } from "@/features/agents/components/bloub-avatar";
+import { ConnectionStatusRows } from "@/features/servers/components/connection-status-rows";
 import { ConnectorError, ConnectorHeader, ConnectorLoading } from "@/features/servers/components/connector-header";
 import {
-  CONNECTION_KIND_KEYS,
   CONNECTOR_STATUS_KEYS,
-  connectionKind,
-  maskedWhatsAppNumber,
-  telegramOrchestrator,
   whatsappAttentionCount,
   whatsappNumberName,
   whatsappPhoneNumber,
   whatsappStatus,
 } from "@/features/servers/model/connectors";
+import { useReconnectOffers } from "@/features/servers/model/use-reconnect-offers";
 import { useConnectorAction } from "@/features/servers/model/use-server-connectors";
 import {
   SettingsContent,
@@ -68,6 +67,8 @@ function numberNote({ t, format }: MobileText, connection: MessagingConnection, 
       return t("mobile.server.connectors.whatsapp.helpKeysUnreadable");
     case "error":
       return t("mobile.server.connectors.whatsapp.helpError");
+    case "reconnecting":
+      return t("mobile.server.connectors.whatsapp.helpReconnecting");
     default:
       return account?.ownNumber === false
         ? t("mobile.server.connectors.whatsapp.dedicatedNote")
@@ -77,10 +78,12 @@ function numberNote({ t, format }: MobileText, connection: MessagingConnection, 
 
 function FailureNoticeSettings({
   notices,
+  languageForAll,
   busy,
   onChange,
 }: {
   notices: WhatsAppFailureNotices;
+  languageForAll: boolean | undefined;
   busy: boolean;
   onChange: (notices: Partial<WhatsAppFailureNotices>) => void;
 }) {
@@ -106,6 +109,7 @@ function FailureNoticeSettings({
       </SettingsGroupRow>
       <SettingsGroupRow>
         <SettingsRow
+          supportingText={languageForAll ? t("common.statusMessages.languageHint") : undefined}
           trailing={
             <SettingsPicker
               value={notices.language}
@@ -155,12 +159,13 @@ export function WhatsAppConnectorPage({
   const [denied, setDenied] = useState<DeniedRequest | null>(null);
   const reference = query.isError ? errorReference(query.error) : null;
   const overview = reference === "http/401" || reference === "http/403" ? undefined : query.data;
+  const reconnectOffers = useReconnectOffers(overview?.connections ?? []);
   if (!overview) return <ConnectorLoading query={query} />;
-  const { connections, accounts } = overview;
+  const { connections, accounts, keepsOrchestrator: keepOrchestrator = false, noticeLanguageForAll } = overview;
   const serverId = server.id;
   const status = whatsappStatus(connections, agents);
   const attention = whatsappAttentionCount(connections, agents);
-  const orchestrator = telegramOrchestrator(connections, agents);
+  const orchestrator = sharedOrchestrator(connections, agents);
   const account = (workspaceId: string) => accounts.find((entry) => entry.workspaceId === workspaceId);
   const linked = connections.flatMap((connection) => {
     const settings = account(connection.workspaceId);
@@ -175,14 +180,16 @@ export function WhatsAppConnectorPage({
 
   const disconnect = (connection: MessagingConnection) => {
     const number = whatsappNumberName(connection);
-    const deletes = connections.length === 1 && orchestrator !== null;
+    const last = connections.length === 1 && orchestrator !== null;
     const body = [
       t("mobile.server.connectors.whatsapp.disconnectBody", { number }),
       t("mobile.server.connectors.whatsapp.disconnectEffect", { number }),
       t(
-        deletes
-          ? "mobile.server.connectors.whatsapp.removeEffectDeleted"
-          : "mobile.server.connectors.whatsapp.removeEffectKept",
+        !last
+          ? "mobile.server.connectors.whatsapp.removeEffectKept"
+          : keepOrchestrator
+            ? "mobile.server.connectors.whatsapp.removeEffectKeptLast"
+            : "mobile.server.connectors.whatsapp.removeEffectDeleted",
       ),
     ].join("\n\n");
     showConfirmSheet(t("mobile.server.connectors.whatsapp.disconnectTitle", { number }), body, [
@@ -190,52 +197,61 @@ export function WhatsAppConnectorPage({
       {
         text: t("mobile.server.connectors.disconnect"),
         style: "destructive",
-        onPress: () => run(() => disconnectWhatsAppNumber({ workspaceId: connection.workspaceId }, serverId)),
+        onPress: () =>
+          run(() => disconnectWhatsAppNumber({ workspaceId: connection.workspaceId, keepOrchestrator }, serverId)),
       },
     ]);
   };
   const senderOptions = (workspaceId: string, sender: WhatsAppSender, name: string) =>
-    Alert.alert(name, senderDetail(sender), [
-      { text: t("common.cancel"), style: "cancel" as const },
-      ...(sender.kind !== "group" || sender.everyMessage === undefined || sender.readOnly
-        ? []
-        : [
-            {
-              text: t(
-                sender.everyMessage
-                  ? "mobile.server.connectors.whatsapp.answerMentionsOnly"
-                  : "mobile.server.connectors.whatsapp.answerEveryMessage",
-              ),
-              onPress: () =>
-                run(() =>
-                  setWhatsAppGroupEveryMessage(
-                    { workspaceId, groupId: sender.id, everyMessage: !sender.everyMessage },
-                    serverId,
+    Alert.alert(
+      name,
+      senderDetail(sender),
+      [
+        { text: t("common.cancel"), style: "cancel" as const },
+        ...(sender.kind !== "group" || sender.everyMessage === undefined || sender.readOnly
+          ? []
+          : [
+              {
+                text: t(
+                  sender.everyMessage
+                    ? "mobile.server.connectors.whatsapp.answerMentionsOnly"
+                    : "mobile.server.connectors.whatsapp.answerEveryMessage",
+                ),
+                onPress: () =>
+                  run(() =>
+                    setWhatsAppGroupEveryMessage(
+                      { workspaceId, groupId: sender.id, everyMessage: !sender.everyMessage },
+                      serverId,
+                    ),
                   ),
+              },
+            ]),
+        ...(sender.readOnly === undefined
+          ? []
+          : [
+              {
+                text: t(
+                  sender.readOnly
+                    ? "mobile.server.connectors.whatsapp.allowWork"
+                    : "mobile.server.connectors.whatsapp.makeReadOnly",
                 ),
-            },
-          ]),
-      ...(sender.readOnly === undefined
-        ? []
-        : [
-            {
-              text: t(
-                sender.readOnly
-                  ? "mobile.server.connectors.whatsapp.allowWork"
-                  : "mobile.server.connectors.whatsapp.makeReadOnly",
-              ),
-              onPress: () =>
-                run(() =>
-                  setWhatsAppSenderReadOnly({ workspaceId, senderId: sender.id, readOnly: !sender.readOnly }, serverId),
-                ),
-            },
-          ]),
-      {
-        text: t("mobile.server.connectors.whatsapp.removeSender"),
-        style: "destructive" as const,
-        onPress: () => run(() => removeWhatsAppSender({ workspaceId, senderId: sender.id }, serverId)),
-      },
-    ]);
+                onPress: () =>
+                  run(() =>
+                    setWhatsAppSenderReadOnly(
+                      { workspaceId, senderId: sender.id, readOnly: !sender.readOnly },
+                      serverId,
+                    ),
+                  ),
+              },
+            ]),
+        {
+          text: t("mobile.server.connectors.whatsapp.removeSender"),
+          style: "destructive" as const,
+          onPress: () => run(() => removeWhatsAppSender({ workspaceId, senderId: sender.id }, serverId)),
+        },
+      ],
+      { cancelable: true },
+    );
   const senderDetail = (sender: WhatsAppSender) => {
     if (sender.readOnly) return t("mobile.server.connectors.whatsapp.readOnlyDetail");
     if (sender.kind === "group" && sender.everyMessage)
@@ -265,6 +281,7 @@ export function WhatsAppConnectorPage({
         { text: t("mobile.server.connectors.whatsapp.deny"), style: "destructive", onPress: () => answer(false) },
         { text: t("mobile.server.connectors.whatsapp.approve"), onPress: () => answer(true) },
       ],
+      { cancelable: true },
     );
   };
   const deniedIn = (workspaceId: string, settings: WhatsAppAccount) => {
@@ -307,37 +324,15 @@ export function WhatsAppConnectorPage({
             key={JSON.stringify([serverId, connection.platform, connection.workspaceId])}
             title={index === 0 ? t("mobile.server.connectors.whatsapp.numbersTitle") : undefined}
           >
-            <SettingsGroupRow>
-              <SettingsRow
-                disclosure={false}
-                supportingText={numberNote(text, connection, settings)}
-                trailing={
-                  <Typography.Paragraph
-                    type="body-xs"
-                    className={kind === "attention" ? "text-warning-text" : "text-grouped-secondary"}
-                  >
-                    {t(CONNECTION_KIND_KEYS[kind])}
-                  </Typography.Paragraph>
-                }
-              >
-                <Typography.Paragraph>{name}</Typography.Paragraph>
-              </SettingsRow>
-            </SettingsGroupRow>
-            {kind === "live" || kind === "paused" ? (
-              <SettingsGroupRow>
-                <SettingsRow>
-                  <SettingsSwitch
-                    value={connection.enabled}
-                    disabled={action.busy}
-                    label={t("mobile.server.connectors.answerMessages")}
-                    dark={theme === "dark"}
-                    onValueChange={(enabled) =>
-                      run(() => setWhatsAppEnabled({ workspaceId: connection.workspaceId, enabled }, serverId))
-                    }
-                  />
-                </SettingsRow>
-              </SettingsGroupRow>
-            ) : null}
+            <ConnectionStatusRows
+              connection={connection}
+              name={name}
+              supportingText={numberNote(text, connection, settings)}
+              disabled={action.busy}
+              onEnabledChange={(enabled) =>
+                run(() => setWhatsAppEnabled({ workspaceId: connection.workspaceId, enabled }, serverId))
+              }
+            />
             {settings ? (
               <SettingsGroupRow>
                 <SettingsRow supportingText={t("mobile.server.connectors.whatsapp.ownNumberDescription")}>
@@ -390,6 +385,7 @@ export function WhatsAppConnectorPage({
             {settings?.failureNotices ? (
               <FailureNoticeSettings
                 notices={settings.failureNotices}
+                languageForAll={noticeLanguageForAll}
                 busy={action.busy}
                 onChange={(failureNotices) =>
                   run(() =>
@@ -402,6 +398,7 @@ export function WhatsAppConnectorPage({
               serverId={serverId}
               connection={connection}
               noticeLanguage={settings?.failureNotices?.language}
+              noticeLanguageForAll={noticeLanguageForAll}
               disabled={action.busy}
             />
             {connection.state === "invalid_token" || connection.state === "secret_storage_unavailable" ? (
@@ -417,13 +414,16 @@ export function WhatsAppConnectorPage({
                   </Typography.Paragraph>
                 </SettingsRow>
               </SettingsGroupRow>
-            ) : kind === "attention" ? (
+            ) : kind === "attention" || reconnectOffers.offers(connection) ? (
               <SettingsGroupRow>
                 <SettingsRow
                   disclosure={false}
                   disabled={action.busy}
                   accessibilityLabel={rowLabel(t("mobile.server.connectors.reconnect"), name)}
-                  onPress={() => run(() => reconnectWhatsAppNumber({ workspaceId: connection.workspaceId }, serverId))}
+                  onPress={() => {
+                    reconnectOffers.restart(connection);
+                    run(() => reconnectWhatsAppNumber({ workspaceId: connection.workspaceId }, serverId));
+                  }}
                 >
                   <Typography.Paragraph className="text-accent">
                     {t("mobile.server.connectors.reconnect")}
