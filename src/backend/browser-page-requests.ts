@@ -1,3 +1,5 @@
+import { withoutFragment } from "./browser-policy";
+
 const PAGE_WORK: ReadonlySet<string> = new Set(["mainFrame", "subFrame", "xhr"]);
 const SENDING_METHODS: ReadonlySet<string> = new Set(["POST", "PUT", "PATCH"]);
 const REQUEST_KEEP_MS = 60_000;
@@ -86,7 +88,7 @@ export class BrowserPageRequests {
 
   backgroundRequest(webContentsId: number, url: string, known: ReadonlySet<number> | undefined): number | null {
     for (const [id, request] of this.#contents.get(webContentsId)?.open ?? [])
-      if (request.background && !known?.has(id) && request.url.replace(/#.*$/su, "") === url) return id;
+      if (request.background && !known?.has(id) && withoutFragment(request.url) === url) return id;
     return null;
   }
 
