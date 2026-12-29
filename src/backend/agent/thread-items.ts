@@ -38,6 +38,7 @@ import {
 } from "../protocol";
 import {
   GEMINI_INVALID_ARGUMENT,
+  GEMINI_REQUEST_TOO_LARGE,
   GEMINI_UNREADABLE_HISTORY,
   isContextTooSmallFailure,
   isImageCountDiagnostic,
@@ -447,7 +448,7 @@ export function refusedSessionFailure(
     return sourceText("error.provider.imageUnreadable", { provider: agentProviderName(provider) });
   if (isMediaUnreadableDiagnostic(message))
     return sourceText("error.provider.mediaUnreadable", { provider: agentProviderName(provider) });
-  if (isRequestBodyLimitDiagnostic(message))
+  if (isRequestBodyLimitDiagnostic(message) || (provider === "antigravity" && GEMINI_REQUEST_TOO_LARGE.test(message)))
     return sourceText("error.provider.requestTooLarge", { provider: agentProviderName(provider) });
   if (provider === "opencode" && isUnreadableContentDiagnostic(message))
     return sourceText("error.provider.opencodeUnreadableContent");

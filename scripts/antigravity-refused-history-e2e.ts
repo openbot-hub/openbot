@@ -55,6 +55,9 @@ const UNLINKED = "Agent execution error: agent executor error: generating and ex
 const COUNTED = "At most 3 images may be provided in one request.";
 const DUPLICATE = "Error 400, Message: Duplicate function_call_output for call_id call_7. Each function_call must have exactly one matching function_call_output (invalid_request_error) [param=call_id], Status: INVALID_ARGUMENT, Details: []";
 const BUDGET = "Agent execution error: agent executor error: generating and executing: streaming response: resolving message[1170] media part[4] (image/png, uri=file:///workspace/screenshots/step-0042.png): mediaresolve: request inline media budget exceeded: request media exceeds limit 25165824";
+const CUT = "INVALID_ARGUMENT (code 400): Invalid JSON payload received. Closing quote expected in string.";
+const KEYED_SIZE = "Agent execution error: agent executor error: generating and executing: Error 400, Message: The message size exceeds 30.000MB limit, Status: FAILED_PRECONDITION, Details: []";
+const KEYED_CUT = "Agent execution error: agent executor error: generating and executing: Error 400, Message: Invalid JSON payload received. Closing quote expected in string., Status: INVALID_ARGUMENT, Details: []";
 const answer = (failure) => (failure.startsWith("Agent execution error: ") ? failure : NL + "\\u26A0 " + failure);
 let sessions = 0;
 let tools = 0;
@@ -91,11 +94,15 @@ function handle(message) {
     if (prompt.includes("HEAVY")) poisoned.set(params.sessionId, BUDGET);
     if (prompt.includes("GRANITE")) poisoned.set(params.sessionId, INVALID);
     if (prompt.includes("MARBLE")) poisoned.set(params.sessionId, BUDGET);
+    if (prompt.includes("CUTOFF") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, CUT);
+    if (prompt.includes("KEYSIZE") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, KEYED_SIZE);
+    if (prompt.includes("KEYCUT") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, KEYED_CUT);
+    if (prompt.includes("QUARTZ")) poisoned.set(params.sessionId, CUT);
     const firstRunOf = (word) => prompt.includes(word) && !logged().includes(word);
     const refused = poisoned.has(params.sessionId);
     const fresh = !prompt.includes("PELICAN");
     const shattered = refused && prompt.endsWith("SHATTERED document.");
-    const tool = shattered || (refused && ((prompt.includes("TOOL") && fresh) || firstRunOf("GRANITE") || firstRunOf("MARBLE")));
+    const tool = shattered || (refused && ((prompt.includes("TOOL") && fresh) || firstRunOf("GRANITE") || firstRunOf("MARBLE") || firstRunOf("QUARTZ")));
     const file = shattered ? "/work/shattered.docx" : "/work/broken.png";
     log({ sessionId: params.sessionId, refused, tool, pictures: pictures.length, text: prompt });
     if (tool) {
@@ -340,6 +347,14 @@ try {
     budgetTool.prompts[0]?.sessionId,
     "The next message runs on a new session.",
   );
+
+  await runsAgain(agent.id, "CUTOFF request in this session.", "A request that Google cut off runs again and answers");
+  for (const [text, refusal] of [
+    ["CUTOFF request with a TOOL step.", "A request that Google cut off"],
+    ["KEYSIZE request with a TOOL step.", "A too large chat with an API key"],
+    ["KEYCUT request with a TOOL step.", "A request that Google cut off with an API key"],
+  ] as const)
+    assertContinuedAfterTool(await send(agent.id, text), refusal);
 
   await runsAgain(agent.id, "MEDIA in this session.", "A refused file in the history runs again and answers");
 
@@ -601,6 +616,22 @@ try {
     marble.error,
     sourceText("error.provider.requestTooLarge", { provider: agentProviderName("antigravity") }),
     "The request shows the too-large-chat text.",
+  );
+
+  const quartz = await send(agent.id, "QUARTZ request that Google cuts off again after a tool step.");
+  assert.equal(quartz.status, "failed", "A second cut-off request after a tool step fails the request.");
+  assert.deepEqual(
+    quartz.prompts.map(({ refused, tool }) => ({ refused, tool })),
+    [
+      { refused: true, tool: true },
+      { refused: true, tool: false },
+    ],
+    "The request continued one time only, and its tool step ran one time.",
+  );
+  assert.equal(
+    quartz.error,
+    sourceText("error.provider.requestTooLarge", { provider: agentProviderName("antigravity") }),
+    "The request shows the too-large-chat text, not the text of Google.",
   );
   report.passed = true;
 } catch (error) {
