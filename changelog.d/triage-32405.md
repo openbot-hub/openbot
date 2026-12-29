@@ -1,3 +1,3 @@
 ### Fixed
 
-- Channels: when an agent's turn failed at the moment it started, the agent no longer stays busy in that channel. Before, its next tasks in the channel waited until you restarted OpenBot, and Stop or Cancel did not help. Now the task shows the failure, and Stop or Cancel frees the agent at once.
+- Channels: Stop and Cancel free an agent again when OpenBot could not save the end of its task, for example because the database was locked. Before, the agent stayed busy in that channel, and its next tasks waited until you restarted OpenBot. A joined server must also be on this version.

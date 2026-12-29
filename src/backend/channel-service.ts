@@ -201,7 +201,6 @@ const ROUTING_RECENT_MESSAGES = 5;
 const ROUTING_TEXT_CHARACTERS = 600;
 const ROUTING_REQUEST_BYTES = 20_000;
 const ROUTING_PROMPT_CHARACTERS = 120_000;
-const UNMATCHED_TURN_END_LIMIT = 256;
 const QUEUE_START_NOTICE_MS = 60_000;
 const FIRST_SUMMARY_PAUSE_MS = 60_000;
 const SECOND_SUMMARY_PAUSE_MS = 5 * 60_000;
@@ -336,7 +335,6 @@ export class ChannelService {
   readonly #commands = new Map<string, Deferred.Deferred<void>>();
   readonly #commandFibers = new Set<Fiber.Fiber<Channel | void, ChannelOperationError | MessageDeleteRefused>>();
   readonly #events = new Set<Fiber.Fiber<void>>();
-  readonly #unmatchedTurnEnds = new Map<string, string>();
   readonly #summaries = new Map<string, Fiber.Fiber<void>>();
   readonly #summaryPauses = new Map<string, Map<string, SummaryPause>>();
   #stopped = false;
@@ -443,14 +441,6 @@ export class ChannelService {
       Effect.suspend(() => this.apply(command, actor)),
     );
   });
-
-  #rememberUnmatchedTurnEnd(turnId: string, status: string): void {
-    this.#unmatchedTurnEnds.set(turnId, status);
-    for (const oldest of this.#unmatchedTurnEnds.keys()) {
-      if (this.#unmatchedTurnEnds.size <= UNMATCHED_TURN_END_LIMIT) break;
-      this.#unmatchedTurnEnds.delete(oldest);
-    }
-  }
 
   readonly postNote = Effect.fn("ChannelService.postNote")(function* (
     this: ChannelService,
@@ -3374,12 +3364,6 @@ export class ChannelService {
         }),
       );
       this.publish(assignment.channelId);
-      const endedStatus = this.#unmatchedTurnEnds.get(turnId);
-      if (endedStatus !== undefined) {
-        this.#unmatchedTurnEnds.delete(turnId);
-        yield* this.complete(assignment.channelId, turnId, endedStatus);
-        return;
-      }
       if (
         task.revision !== assignment.taskRevision ||
         (yield* channelSync(() => this.store.get(assignment.channelId))).archived
@@ -3769,10 +3753,7 @@ export class ChannelService {
       )).find((item) => item.turnId === turnId);
       this.#changedTurns.delete(turnId);
       this.#replacementQuestions.delete(turnId);
-      if (!assignment) {
-        this.#rememberUnmatchedTurnEnd(turnId, status);
-        return yield* this.wake();
-      }
+      if (!assignment) return yield* this.wake();
       if (assignment.pendingRevision !== null && this.#steeringAssignments.has(assignment.id)) {
         yield* channelSync(() =>
           this.store.update(this.store.get(channelId), { assignments: [{ ...assignment, pendingOutcome: status }] }),
