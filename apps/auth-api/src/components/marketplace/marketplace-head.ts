@@ -1,8 +1,16 @@
 import { isNotFound } from "@tanstack/solid-router";
-import { OPENBOT_X_HANDLE, type PageSocialImage, pageSocialImageMeta } from "../../lib/site-metadata";
-import { MARKETPLACE_AGENT_SOCIAL_IMAGE, MARKETPLACE_SKILL_SOCIAL_IMAGE } from "../../lib/social-cards";
-import { isMarketplaceMissingData } from "./MarketplaceMissingPage";
-import type { MarketplaceHeadText, MarketplaceListingHeadText } from "./marketplace-page-text";
+import {
+  OPENBOT_X_HANDLE,
+  openBotNotFoundSocialMeta,
+  type PageSocialImage,
+  pageSocialImageMeta,
+} from "../../lib/site-metadata";
+import { type MarketplaceListingCardKind, marketplaceListingImageMeta } from "../../lib/social-cards";
+import {
+  isMarketplaceMissingData,
+  type MarketplaceHeadText,
+  type MarketplaceListingHeadText,
+} from "./marketplace-page-text";
 
 const NOINDEX = { name: "robots", content: "noindex, nofollow" } as const;
 
@@ -37,13 +45,9 @@ export function marketplaceIndexHead(route: string, siteUrl: string, text: Marke
   };
 }
 
-const LISTING_FALLBACK_IMAGES = {
-  agent: MARKETPLACE_AGENT_SOCIAL_IMAGE,
-  skill: MARKETPLACE_SKILL_SOCIAL_IMAGE,
-} as const satisfies Record<string, PageSocialImage>;
-
 export interface MarketplaceListingHeadInput {
-  kind: keyof typeof LISTING_FALLBACK_IMAGES;
+  kind: MarketplaceListingCardKind;
+  id: string;
   path: string;
   text: MarketplaceListingHeadText;
   cardUrl: string | null | undefined;
@@ -53,30 +57,23 @@ export interface MarketplaceListingHeadInput {
 export async function marketplaceListingHead(input: MarketplaceListingHeadInput, siteUrl: string) {
   const url = new URL(input.path, siteUrl).toString();
   const { AGENT_TEMPLATE_CARD } = await import("@openbot/contracts/ipc");
-  const cardUrl = input.cardUrl ? new URL(input.cardUrl, siteUrl).toString() : null;
-  const fallback = pageSocialImageMeta(LISTING_FALLBACK_IMAGES[input.kind], siteUrl);
-  const card = cardUrl
-    ? [
-        { property: "og:image", content: cardUrl },
-        { property: "og:image:type", content: "image/png" },
-        { property: "og:image:width", content: String(AGENT_TEMPLATE_CARD.width) },
-        { property: "og:image:height", content: String(AGENT_TEMPLATE_CARD.height) },
-        { property: "og:image:alt", content: input.text.imageAlt },
-        { name: "twitter:image", content: cardUrl },
-        { name: "twitter:image:alt", content: input.text.imageAlt },
-      ]
-    : [...fallback.openGraph, ...fallback.twitter];
+  const card = marketplaceListingImageMeta(
+    { kind: input.kind, id: input.id, alt: input.text.imageAlt, cardUrl: input.cardUrl },
+    siteUrl,
+    AGENT_TEMPLATE_CARD,
+  );
   return {
     meta: [...pageMeta(url, input.text), ...(input.pending ? [NOINDEX] : []), ...card],
     links: [{ rel: "canonical", href: url }],
   };
 }
 
-export function marketplaceMissingHead(error: unknown) {
+export function marketplaceMissingHead(error: unknown, siteUrl: string) {
   if (!isNotFound(error)) return {};
   const data = error.data;
-  if (!isMarketplaceMissingData(data)) return { meta: [NOINDEX] };
-  return { meta: [{ title: data.text.title }, NOINDEX] };
+  const meta = [NOINDEX, ...openBotNotFoundSocialMeta(siteUrl)];
+  if (!isMarketplaceMissingData(data)) return { meta };
+  return { meta: [{ title: data.text.title }, ...meta] };
 }
 
 export function marketplaceListingHeaders(pending: boolean): Record<string, string> {
