@@ -57,6 +57,8 @@ export const messages = defineMessages("error.skill", {
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md is larger than 64 KB. Shorten it before publishing.",
   "error.skill.localNoRevisions": "Local skill has no published revisions.",
   "error.skill.localNotFound": "This local skill does not exist. Check its ID in the list of local skills.",
+  "error.skill.localIdNear":
+    "No local skill has the ID {id}. The skill {name} has the ID {nearId}, which is almost the same. If you mean that skill, try again with its ID.",
   "error.skill.localRevisionNotFound": "This local skill has no revision {revision}. Its latest revision is {latest}.",
   "error.skill.localRevisionDamaged":
     "Revision {revision} of this skill is damaged. Save the skill again from its folder. If that fails, copy its folder, uninstall the skill, then create it again from the copy.",

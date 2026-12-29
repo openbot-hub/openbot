@@ -42,7 +42,7 @@ function browserGuidance(tool: string): string[] {
     `Call ${OPENBOT_BROWSER_NAMESPACE}.list_logins once per site/tab; type username, pass loginId to submit_secret (omit if none/refused/new password; reload after evaluate unless one-time link).`,
     "Popups: list_tabs (openerTabId), snapshot popup, verify on opener after close. X Google sign-in: https://x.com/, clear cookies, reload once on Input2SSO: Unsupported provider, else request_takeover.",
     "submit_secret: pick method, fresh snapshot; set method (password|otp|authenticator), digits (omit with loginId+1 field), submission=click+submitTarget if any submit button exists (even disabled), on_input only with no button; no username; 1 step/doc; never repeat refused/uncertain submits.",
-    `request_takeover: unclear method/digits/OAuth, recovery/symbol codes, CAPTCHA, ${browserRefusesPasskeys() ? "security keys, " : "passkeys, "}bank approval, unsupported frames, or no handoff. Wait for return (turn end cancels; in routines, report a sign-in that needs the user, not a takeover).`,
+    `request_takeover: unclear method/digits/OAuth, recovery/symbol codes, CAPTCHA, ${browserRefusesPasskeys() ? "security-key-only, " : "passkeys, "}bank approval, unsupported frames, or no handoff. Await it (turn end cancels; in routines, report a sign-in that needs the user, not a takeover).`,
   ].join("\n");
   const vault = [
     `Call ${OPENBOT_BROWSER_NAMESPACE}.list_vault_items before checkout/address forms (contacts: fill_fields in main frame, type/select_option in frames).`,
@@ -147,7 +147,7 @@ function openbotGuidance(namespace: string, tool: string): string {
       return "list_media_models for named models/options/prices. Spends credits—no unasked variants. Local paths in images to edit; no retry if declined.";
     case "dashboard":
     case "dashboard_page":
-      return "dashboard=recurring metrics, dashboard_page=reports; list first, update matches (openbot-charts). Link chats via list_agents chatLink.";
+      return "dashboard=recurring metrics, dashboard_page=reports; list first, update matches (openbot-charts). Link chats via list_agents chatLink. A message with a card ID is a button click: act, then update the card.";
     case "set_backdrop":
       return "Preview via html_preview first; include matching bubbles unless page-only.";
     case PROACTIVITY_TOOL:

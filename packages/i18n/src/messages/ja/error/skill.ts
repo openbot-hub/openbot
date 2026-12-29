@@ -60,6 +60,8 @@ export const messages = {
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md が 64 KB を超えています。公開する前に短くしてください。",
   "error.skill.localNoRevisions": "ローカルスキルに公開済みのリビジョンがありません。",
   "error.skill.localNotFound": "このローカルスキルは存在しません。ローカルスキルの一覧で ID を確認してください。",
+  "error.skill.localIdNear":
+    "ID {id} のローカルスキルはありません。スキル {name} の ID {nearId} がほぼ同じです。このスキルのことなら、その ID でもう一度お試しください。",
   "error.skill.localRevisionNotFound":
     "このローカルスキルにはリビジョン {revision} がありません。最新のリビジョンは {latest} です。",
   "error.skill.localRevisionDamaged":

@@ -56,6 +56,8 @@ export const messages = {
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md גדול מ-64 KB. יש לקצר אותו לפני הפרסום.",
   "error.skill.localNoRevisions": "למיומנות מקומית אין גרסאות שפורסמו.",
   "error.skill.localNotFound": "המיומנות המקומית הזו לא קיימת. יש לבדוק את המזהה שלה ברשימת המיומנויות המקומיות.",
+  "error.skill.localIdNear":
+    "לאף מיומנות מקומית אין את המזהה {id}. למיומנות {name} יש את המזהה {nearId}, שהוא כמעט זהה. אם הכוונה למיומנות הזו, יש לנסות שוב עם המזהה שלה.",
   "error.skill.localRevisionNotFound": "למיומנות המקומית הזו אין גרסה {revision}. הגרסה האחרונה שלה היא {latest}.",
   "error.skill.localRevisionDamaged":
     "גרסה {revision} של המיומנות הזו פגומה. יש לשמור שוב את המיומנות מהתיקייה שלה. אם זה נכשל, יש להעתיק את התיקייה שלה, להסיר את התקנת המיומנות וליצור אותה מחדש מההעתק.",

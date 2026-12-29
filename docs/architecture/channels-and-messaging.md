@@ -706,8 +706,13 @@ request, so it becomes an ordinary task with the default expected result and ans
 request allows `CHANNEL_REPLY_LIMIT` (2) member replies, counted from the reply tasks of each root
 task of that request, whoever writes them: one message to two members shares one limit. A reply
 task that fails lets the caller continue without the answer (`settled`), because a short question
-must not hold the request until a person acts. `channel_result` is refused while a reply of the
-task waits for its answer. `channel_reply` refuses, with
+must not hold the request until a person acts. `channel_result` is refused while a reply of the task
+waits for its answer. The refusal tells the agent to end its turn (`endTurn: true`). At the second
+such refusal in a turn, OpenBot ends the turn as completed when no other tool is open
+(`TurnLifecycle.#endWaitingChannelTurn`), so the task waits and then continues with the answer.
+Without this, a model that sent its result again and again ran into the limit for repeated steps,
+and the task failed although the answer came (#44072). A person's message to the caller during the
+turn closes the wait, so OpenBot does not end that turn. `channel_reply` refuses, with
 `accepted: false`, a reply after the caller's `channel_result`, in a run that ended, to a message of
 a person or of the caller, to a streaming message, to a member that takes no work, and over the
 limit. Each refusal tells the model not to mention it, because a model wrote one in the chat. Claude

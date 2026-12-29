@@ -60,6 +60,8 @@ export const messages = {
     "{name}: ukuran SKILL.md melebihi 64 KB. Persingkat isinya sebelum memublikasikan.",
   "error.skill.localNoRevisions": "Keahlian lokal belum memiliki revisi yang dipublikasikan.",
   "error.skill.localNotFound": "Keahlian lokal ini tidak ada. Periksa ID-nya di daftar keahlian lokal.",
+  "error.skill.localIdNear":
+    "Tidak ada keahlian lokal dengan ID {id}. Keahlian {name} memiliki ID {nearId} yang hampir sama. Jika itu keahlian yang Anda maksud, coba lagi dengan ID keahlian tersebut.",
   "error.skill.localRevisionNotFound":
     "Keahlian lokal ini tidak memiliki revisi {revision}. Revisi terbaru adalah {latest}.",
   "error.skill.localRevisionDamaged":

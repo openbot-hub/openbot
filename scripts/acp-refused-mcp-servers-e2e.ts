@@ -23,18 +23,19 @@ const DYNAMIC_TOOLS = [
   },
 ];
 
-const USER_SERVER = mcpServerConfig({
-  id: "user-server",
-  name: "user_server",
-  transport: "stdio",
-  command: "/bin/sh",
-  args: ["-c", "sleep 120"],
-});
+function userServer(name: string) {
+  return mcpServerConfig({ id: name, name, transport: "stdio", command: "/bin/sh", args: ["-c", "sleep 120"] });
+}
+
+const USER_SERVER = userServer("user_server");
+const LONG_NAME = "Lenovo_workstation_in_the_back_office";
+const LONG_NAME_IN_HARNESS = "Lenovo_workstation_i_0dfd3bdb";
 
 interface LogLine {
   event: "open" | "prompt";
   method?: string;
   servers?: number;
+  names?: string[];
   sessionId?: string | null;
   refused?: boolean;
   toolsNote?: boolean;
@@ -84,6 +85,7 @@ async function customAgent(
   agent: string,
   env: Readonly<Record<string, string>>,
   command = "fake-acp-agent",
+  servers = [USER_SERVER],
 ): Promise<{ client: AgentClient; log: string }> {
   const executable = join(root, name, command);
   const log = join(root, name, "requests.jsonl");
@@ -97,7 +99,7 @@ async function customAgent(
   const context = {
     apiKey: () => null,
     customProviders: () => [],
-    mcpServers: () => [USER_SERVER],
+    mcpServers: () => servers,
     reportMcpDrops: (_provider: string, dropped: readonly McpServerDrop[]) => drops.push(...dropped),
     customAgents: () => store.configs(),
   };
@@ -329,6 +331,59 @@ try {
       "The note uses the catalog text.",
     );
   }
+
+  const offlineEnv = {
+    FAKE_HTTP: "true",
+    FAKE_OFFLINE: JSON.stringify({ notion: "notion", [LONG_NAME]: LONG_NAME_IN_HARNESS }),
+  };
+  const apps = [userServer("notion"), USER_SERVER, userServer(LONG_NAME)];
+  const appNames = apps.map((app) => app.name);
+  const ownAnd = (names: readonly string[]) => [...names, "openbot"];
+  const harness = await customAgent("Harness", "refused-mcp", offlineEnv, "dsh", apps);
+  const harnessModel = "harness/default";
+  const dropsBefore = drops.length;
+  let harnessThread = "";
+  const [offline, afterOffline] = await phase(harness.log, 0, async () => {
+    harnessThread = await openThread(harness.client, "thread/start", { model: harnessModel });
+    const turn = await runTurn(harness.client, harnessThread, { model: harnessModel, text: "Reply with OK only." });
+    return { reply: turn.reply, error: turn.error };
+  });
+  report.phases.offline = offline;
+  assert.deepEqual([offline.reply, offline.error], ["OK", null], "The chat answers while two apps are offline.");
+  assert.deepEqual(
+    fromFirstRefusal(offline.opens).map((line) => [line.method, line.names]),
+    [
+      ["session/new", ownAnd(appNames)],
+      ["session/new", ownAnd(["user_server", LONG_NAME])],
+      ["session/new", ownAnd(["user_server"])],
+    ],
+    "Only the apps that DeepSeek Harness names are left out, one at a time.",
+  );
+  assert.deepEqual(
+    drops.slice(dropsBefore).map((drop) => [drop.name, drop.reason]),
+    [
+      ["notion", "failed_to_start"],
+      [LONG_NAME, "failed_to_start"],
+    ],
+    "The user is told which apps did not start, with their saved names.",
+  );
+
+  const harnessAgain = await customAgent("Harness", "refused-mcp", offlineEnv, "dsh", apps);
+  const [offlineResumed] = await phase(harnessAgain.log, afterOffline, async () => {
+    await openThread(harnessAgain.client, "thread/resume", { threadId: harnessThread, model: harnessModel });
+    const turn = await runTurn(harnessAgain.client, harnessThread, {
+      model: harnessModel,
+      text: "Reply with OK only.",
+    });
+    return { reply: turn.reply, error: turn.error };
+  });
+  report.phases.offlineResumed = offlineResumed;
+  assert.deepEqual([offlineResumed.reply, offlineResumed.error], ["OK", null], "The resumed chat answers.");
+  assert.deepEqual(
+    fromFirstRefusal(offlineResumed.opens).map((line) => [line.method, line.names?.length, line.sessionId]),
+    [4, 3, 2].map((count) => ["session/resume", count, offline.prompts[0]?.sessionId]),
+    "A saved chat keeps its session when its apps are offline.",
+  );
 
   const typed = await customAgent("Tagger", "typed-requests", { FAKE_MODE: "typed" });
   let taggedThread = "";

@@ -161,8 +161,8 @@ const saveArchived = (threads) => fs.writeFileSync(archivedPath, JSON.stringify(
       setTimeout(complete, 50);
       return;
     }`,
-  onMessage: `const instructions = (message.params || {}).developerInstructions;
-    const rules = instructions ? { rules: instructions.match(/SHARED-RULE-\\w+/)?.[0] ?? null } : {};
+  onMessage: `const turnInput = message.method === "turn/start" ? JSON.stringify(message.params.input) : "";
+    const rules = turnInput.includes("<openbot_agent_context>") ? { rules: turnInput.match(/SHARED-RULE-\\w+/)?.[0] ?? null } : {};
     logOwn({ method: message.method ?? null, threadId: (message.params || {}).threadId ?? null, ...rules });
     if (!message.method && String(message.id).startsWith("read-")) logOwn({ subagentRead: message.result?.success === true, threadId: message.id.slice("read-".length) });`,
 });
@@ -221,15 +221,14 @@ interface Report {
   };
   sharedRules?: {
     unchangedKept: boolean;
-    keptWithTerminal: boolean;
-    replacedAfterTerminal: boolean;
-    keptAfterReplacement: boolean;
-    keptAfterRevert: boolean;
+    sentWithTerminal: boolean;
+    sentOnce: boolean;
+    revertSendsNothing: boolean;
     droppedWhenOff: boolean;
     toolsForSubagentAfterRelease: boolean;
-    keptWithSubagentAfterRelease: boolean;
-    replacedAfterSubagent: boolean;
-    replacedAfterRestart: boolean;
+    sentWithSubagentAfterRelease: boolean;
+    keptAfterSubagent: boolean;
+    sentAfterRestart: boolean;
   };
   switchedOffApp?: {
     keptDuringTurn: boolean;
@@ -436,7 +435,7 @@ async function changeSharedRules(): Promise<NonNullable<Report["sharedRules"]>> 
     const session = app.store.activeProviderSession(agentId)?.externalSessionId ?? "";
     const started = protocol()
       .slice(from)
-      .find((line) => line.method === "thread/start");
+      .find((line) => line.method === "turn/start" && line.threadId === session);
     return { session, kept: session === before, rules: started?.rules };
   };
 
@@ -444,9 +443,9 @@ async function changeSharedRules(): Promise<NonNullable<Report["sharedRules"]>> 
   control({ terminals: true });
   save("SHARED-RULE-NEW");
   const withTerminal = await turn();
-  const keptWithTerminal = withTerminal.kept && count("thread/archive", thread) === 0;
+  const sentWithTerminal =
+    withTerminal.kept && withTerminal.rules === "SHARED-RULE-NEW" && count("thread/archive", thread) === 0;
   control({});
-  const replaced = await turn();
   const next = await turn();
   save("SHARED-RULE-OTHER");
   save("SHARED-RULE-NEW");
@@ -468,7 +467,10 @@ async function changeSharedRules(): Promise<NonNullable<Report["sharedRules"]>> 
   control({ subagent: true });
   save("SHARED-RULE-SUBAGENT");
   const withSubagent = await turn();
-  const keptWithSubagentAfterRelease = withSubagent.kept && count("thread/archive", delegating.session) === 0;
+  const sentWithSubagentAfterRelease =
+    withSubagent.kept &&
+    withSubagent.rules === "SHARED-RULE-SUBAGENT" &&
+    count("thread/archive", delegating.session) === 0;
   control({});
   await waitFor(
     "both turns of the subagent to end",
@@ -484,16 +486,15 @@ async function changeSharedRules(): Promise<NonNullable<Report["sharedRules"]>> 
   const restarted = await turn();
   save("", false);
   return {
-    unchangedKept: unchanged.kept,
-    keptWithTerminal,
-    replacedAfterTerminal: !replaced.kept && replaced.rules === "SHARED-RULE-NEW",
-    keptAfterReplacement: next.kept,
-    keptAfterRevert: reverted.kept,
-    droppedWhenOff: !off.kept && off.rules === null,
+    unchangedKept: unchanged.kept && unchanged.rules === undefined,
+    sentWithTerminal,
+    sentOnce: next.kept && next.rules === undefined,
+    revertSendsNothing: reverted.kept && reverted.rules === undefined,
+    droppedWhenOff: off.kept && off.rules === null,
     toolsForSubagentAfterRelease: read.subagentRead === true,
-    keptWithSubagentAfterRelease,
-    replacedAfterSubagent: !afterSubagent.kept && afterSubagent.rules === "SHARED-RULE-SUBAGENT",
-    replacedAfterRestart: !restarted.kept && restarted.rules === "SHARED-RULE-LATER",
+    sentWithSubagentAfterRelease,
+    keptAfterSubagent: afterSubagent.kept && afterSubagent.rules === undefined,
+    sentAfterRestart: restarted.kept && restarted.rules === "SHARED-RULE-LATER",
   };
 }
 

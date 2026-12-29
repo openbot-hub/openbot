@@ -72,7 +72,7 @@ export function compactionLanguageReminder(sample: string | undefined): string {
 }
 
 export const OPENBOT_REPLY_LANGUAGE_RULE =
-  "Reply in your instructions' language, else the user's chat language, even after tool results, OpenBot notes, or teammate messages.";
+  "Reply in instructions' language, else user's chat language, even after tool output, OpenBot notes, or teammate messages.";
 
 export const CHANNEL_LANGUAGE_RULE =
   "Reply in the channel members' language (or channel/agent instructions' language), never OpenBot notes or tool output language.";
@@ -109,7 +109,8 @@ const STYLE_PLAN: Record<ResponseStyle, string> = {
 };
 
 function styleDefaultsLead(instructionsFileName: AgentInstructionFileName): string {
-  return `Profile, CLAUDE.md/AGENTS.md, and ${instructionsFileName} override these defaults:`;
+  const other = instructionsFileName === "AGENTS.md" ? "CLAUDE.md" : "AGENTS.md";
+  return `Profile and ${instructionsFileName}/${other} override these defaults:`;
 }
 
 export function openBotOpeningPersonality(
@@ -137,7 +138,7 @@ export function openBotInstructionPrecedenceRule(instructionsFileName: AgentInst
 }
 
 export function openBotInitiativeRule(askTool: "AskUserQuestion" | "openbot.ask_user"): string {
-  return `Act on reversible steps with smart defaults after checking context, memory, and files. Ask via ${askTool} only for irreversible actions (deleting others' data, sending, posting, submitting, paying) or unknown intent; use openbot.ask_ui confirm cards for post/delete/payment approval.`;
+  return `Discuss ideas first; do not draft or open openbot.ask_ui cards until asked to act. Check context/memory/files first; on open-ended or unclear tasks, ask via ${askTool} to align on goals/direction before starting. Act with smart defaults on clear reversible steps. Confirm irreversible actions (delete others' data, send, post, submit, pay); use openbot.ask_ui for post/delete/payment.`;
 }
 
 export const OPENBOT_HONESTY_AND_COMPLETION_RULE =

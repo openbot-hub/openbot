@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { readdir, readFile, rm } from "node:fs/promises";
 import { homedir, hostname, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -78,6 +78,7 @@ import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CLIENT_COMPUTER_USE_CAPABILITY } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { NEAR_WALLET_SIGNING_ORIGIN } from "@openbot/contracts/team-protocol/near-wallet-v1";
 import { OPENBOT_MCP_LINK_ROUTE } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
+import { createFormat } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { localizeSourceText } from "@openbot/i18n/source-languages";
 import { createOpenBotLogger, redactSecrets, registerSecretValue, toLogValue } from "@openbot/logging";
@@ -215,6 +216,7 @@ import { AgentAvatarPngRenderer } from "./agent-avatar-png";
 import {
   checkDatabaseIntegrityOffMainThread,
   findDamagedIndexesInHost,
+  readDatabaseAheadInHost,
   spawnAgentDatabaseHost,
 } from "./agent-database-host-process";
 import {
@@ -317,6 +319,7 @@ import {
   createClaudeUserSetupPreferenceStore,
 } from "./claude-user-setup-preference-store";
 import { ClientBrowserHub } from "./client-browser-hub";
+import type { ClientComputerClient } from "./client-computer-client";
 import { electronComputerDevice, encodeComputerUseImage } from "./client-computer-device";
 import { ClientComputerHub } from "./client-computer-hub";
 import { RemoteComputerUse } from "./client-computer-use";
@@ -334,6 +337,7 @@ import {
   liveSession,
   pointerOnDesktop,
 } from "./computer-use-target-window";
+import { holdSleepWhileConnectionsAreUsed } from "./connection-sleep-hold";
 import {
   type ContextCompactionSizesControl,
   contextCompactionSizesControl,
@@ -361,7 +365,7 @@ import { CustomProviderStore } from "./custom-provider-store";
 import { DASHBOARD_PAGE_PUBLISH_FOLDER, DashboardPagePublisher } from "./dashboard-page-publisher";
 import { DashboardPagesService } from "./dashboard-pages-service";
 import { DashboardService } from "./dashboard-service";
-import { whileDatabaseCheckWindowShows } from "./database-check-window";
+import { createDatabaseStartWindow, type DatabaseStartStep } from "./database-start-window";
 import { MCP_OAUTH_REDIRECT_URL } from "./deep-link-router";
 import { DesktopMemory } from "./desktop-memory";
 import { desktopRulesAgentEventLevel, desktopShowsAgentEvent, showRetainedNotification } from "./desktop-notifications";
@@ -754,6 +758,7 @@ import { wslOutputEnvironment } from "./wsl-output-environment";
 
 const logger = createOpenBotLogger("application-services");
 const REVIEWED_SKILLS_PER_FOLDER = 200;
+const LARGE_DATABASE_BYTES = 1024 ** 3;
 const SETUP_FILE = "openbot-setup-v2.json";
 const SHARED_COMPUTER_USE_HIGHLIGHT_ID = "shared";
 const ANALYTICS_PREFERENCE_FILE = "openbot-analytics-preference-v1.json";
@@ -881,6 +886,7 @@ const TEARDOWN_ORDER = {
   providerRuntimes: 50,
   pluginCatalog: 56,
   localServers: 57,
+  connectionSleepHold: 58,
   remoteServers: 60,
   voice: 70,
   speech: 71,
@@ -1924,25 +1930,48 @@ export async function createApplicationServices({
   const workspaceData = defaultServerDeleted
     ? join(app.getPath("userData"), "desktop-client")
     : app.getPath("userData");
+  const databaseStartWindow = showsStartWindows
+    ? createDatabaseStartWindow({
+        locale: language.locale,
+        translate: language.translate,
+        format: createFormat(language.locale),
+        iconPath: appIconPath,
+        showWithoutFocus: windowsOpenInBackground(),
+      })
+    : null;
+  let databaseWasReadAhead = false;
+  const showDatabaseStep = (step: DatabaseStartStep) => databaseStartWindow?.showStep(step) ?? Effect.void;
+  const checkDatabaseAtStart = (databasePath: string) =>
+    showDatabaseStep("checking").pipe(
+      Effect.andThen(
+        checkDatabaseIntegrityOffMainThread(databasePath, (progress) => {
+          if (databaseWasReadAhead) return;
+          if (progress.readBytes < progress.totalBytes) databaseStartWindow?.showReadProgress(progress);
+          else Effect.runFork(showDatabaseStep("checking"));
+        }),
+      ),
+      Effect.ensuring(Effect.sync(() => databaseStartWindow?.close())),
+    );
+  const isLargeDatabase = (databasePath: string) =>
+    Effect.try(() => statSync(databasePath).size >= LARGE_DATABASE_BYTES).pipe(Effect.orElseSucceed(() => false));
+  const readDatabaseBeforeMigration = (databasePath: string) =>
+    showDatabaseStep("reading").pipe(
+      Effect.andThen(
+        readDatabaseAheadInHost(databasePath, (progress) => {
+          databaseWasReadAhead = true;
+          databaseStartWindow?.showReadProgress(progress);
+        }),
+      ),
+      Effect.andThen(
+        Effect.flatMap(isLargeDatabase(databasePath), (large) =>
+          large ? (databaseStartWindow?.showStepNow("updating") ?? Effect.void) : showDatabaseStep("updating"),
+        ),
+      ),
+    );
   const store = new AgentStore(
     workspaceData,
     homedir(),
-    new OpenBotDatabase(
-      workspaceData,
-      (databasePath) =>
-        showsStartWindows
-          ? whileDatabaseCheckWindowShows(
-              {
-                locale: language.locale,
-                translate: language.translate,
-                iconPath: appIconPath,
-                showWithoutFocus: windowsOpenInBackground(),
-              },
-              checkDatabaseIntegrityOffMainThread(databasePath),
-            )
-          : checkDatabaseIntegrityOffMainThread(databasePath),
-      findDamagedIndexesInHost,
-    ),
+    new OpenBotDatabase(workspaceData, checkDatabaseAtStart, findDamagedIndexesInHost, readDatabaseBeforeMigration),
     () => agentDefaults.get(),
     defaultServerDeleted ? join(workspaceData, "workspace") : localServerChild?.agentRoot,
     () => hostAgentLimitPreference.agentLimit(),
@@ -1964,7 +1993,7 @@ export async function createApplicationServices({
     if (!runsAsServer && (ownDataFolder || takeMissingDataTest(process.env, app.isPackaged)))
       await askToStartWithoutData(language.translate);
   }
-  await runCauseEffect(store.initialize());
+  await runCauseEffect(store.initialize().pipe(Effect.ensuring(Effect.sync(() => databaseStartWindow?.close()))));
   keptData.start();
   performance.mark("openbot:services.store");
   const closeDatabase = () => {
@@ -5739,6 +5768,7 @@ export async function createApplicationServices({
       roundTripMs: developmentRoundTripMs,
     }),
   );
+  let sharedComputer: ClientComputerClient | null = null;
   const remoteServers: RemoteServerManager | null = desktop
     ? new desktop.RemoteServerManager(
         join(app.getPath("userData"), REMOTE_SERVERS_FILE),
@@ -5910,6 +5940,7 @@ export async function createApplicationServices({
       },
       remoteComputerUse,
     );
+    sharedComputer = clientComputerClient;
     remoteServers.on("changed", clientComputerClient.reconcile);
     remoteServers.on("clientComputerCommand", clientComputerClient.receive);
     const stopComputerUseReconcile = cuaDriver.onMcpServerChanged(() => {
@@ -6153,6 +6184,20 @@ export async function createApplicationServices({
   if (remoteDesktop) {
     teardown.push(TEARDOWN_ORDER.remoteDesktop, "remote desktop", () => Effect.runPromise(remoteDesktop.stop()));
   }
+  teardown.push(
+    TEARDOWN_ORDER.connectionSleepHold,
+    "the sleep hold of used connections",
+    holdSleepWhileConnectionsAreUsed({
+      agents: service,
+      bridge: teamWebRtcBridge,
+      linkBridge,
+      linkTransport,
+      host,
+      remoteServers,
+      remoteDesktop,
+      clientComputer: sharedComputer,
+    }),
+  );
   const whisperTurboDirectory = voiceModelDirectory(WHISPER_TURBO_MODEL_DIRECTORY);
   const qwen3AsrDirectory = voiceModelDirectory(QWEN3_ASR_MODEL_DIRECTORY);
   const onlyWhisperTurboDownloaded =

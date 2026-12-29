@@ -3258,7 +3258,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       tasks: this.#tasks,
       hooks: {
         apiReference: options.apiReference ?? automaticApiReference,
-        emitError: (code, error, agentId) => this.#emitError(code, error, agentId),
+        emitError: (code, error, agentId, context) => this.#emitError(code, error, agentId, context),
         prepareGame: (agent) => {
           if (options.gameBuild)
             Effect.runFork(options.gameBuild.prepare(gameProject(agent)).pipe(Effect.forkIn(this.#scope)));
@@ -3360,6 +3360,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         offlineBackupReady: (agentId) => this.#offlineBackupReady(agentId),
         offlineWait: (agentId, deliveryIds, provider, model) =>
           this.#turn.offlineWait(agentId, deliveryIds, provider, model),
+        followPendingRuntime: (agentId) => this.#startPendingRuntime(agentId),
         followUsageLimit: (agentId, returnOnly = false) => {
           if (this.#startPendingRuntime(agentId)) return true;
           if (!this.#usageLimitMove(agentId, returnOnly)) {
@@ -3691,6 +3692,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ),
         taskReportsLostWork: (taskId) => this.#tasks.reportsLostWork(taskId),
         taskReporting: (taskId) => this.#tasks.reporting(taskId),
+        followUpsFailed: (taskId, deliveries, reason) =>
+          this.#tasks.followUpsFailed(taskId, deliveries, reason, (text) => this.#mcp.redact(text)),
         reportBriefs: (agentId) => this.#tasks.reportBriefs(agentId),
         keepTurnsRead: (agentId, turnIds, waitingSince) => this.#reader.keepTurnsRead(agentId, turnIds, waitingSince),
         keepThreadTurnsRead: (agentId, threadId, turnIds, waitingSince) =>
@@ -4017,6 +4020,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         turnUnfinished: (turnId) => this.#turn.turnStartedAt(turnId) !== null || this.#turn.isCompleting(turnId),
         requestsBehindSelfStartedTurn: (agentId, turnId) => this.#turn.requestsBehindSelfStartedTurn(agentId, turnId),
         startedTask: (turnId) => this.#turn.startedTask(turnId),
+        channelResultMustWait: (turnId) => this.#turn.channelResultMustWait(turnId),
         showWaitLine: (agentId, threadId, turnId, callId, text) =>
           this.#turn.showWaitLine(agentId, threadId, turnId, callId, text),
         endWaitLine: (turnId, callId) => this.#turn.endWaitLine(turnId, callId),
@@ -8492,6 +8496,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ...(leaveUsageLimit ? { leaveUsageLimit } : {}),
         };
         yield* this.#applyAgentUpdate(update, undefined, "next-turn", false, null, !leaveUsageLimit);
+        this.#drain.forgetStartRetries(agentId);
         return true;
       }),
     );
@@ -8990,9 +8995,27 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.followUps.reconcile();
     yield* this.#threads.endThreadContext(target.threadId);
     yield* lifecycleStep("delete agent history", () => this.#store.database.closeDeletedProviderSessions(sessions));
+    yield* this.#deleteHistorySessionFiles(sessions);
     yield* this.#memoryReview.chatCleared(agentId);
     if (providerHistory === "delete") yield* this.#removal.deleteChatHistory([{ agentId, sessions }]);
   }, Effect.uninterruptible).bind(this);
+
+  readonly #deleteHistorySessionFiles = Effect.fn("AgentService.deleteHistorySessionFiles")(function* (
+    this: AgentService,
+    sessions: readonly ProviderSession[],
+  ) {
+    for (const session of sessions)
+      yield* this.#threads.deleteProviderSessionFiles(session.externalSessionId, session.id).pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() =>
+            logger.warn("Could not delete the provider files of a deleted chat history.", {
+              provider: session.provider,
+              error: failure.cause,
+            }),
+          ),
+        ),
+      );
+  });
 
   readonly compactAgentContext = Effect.fn("AgentService.compactAgentContext")(function* (
     this: AgentService,
@@ -9220,6 +9243,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               this.#turn.fileHistory.forgetThread(threadId);
               yield* this.#threads.endThreadContext(threadId);
               yield* channelSync(() => this.#store.database.closeDeletedProviderSessions(sessions));
+              yield* this.#deleteHistorySessionFiles(sessions);
             }),
           { discard: true },
         ),
@@ -10496,6 +10520,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   get meetEnabled() {
     return this.#meet !== undefined;
+  }
+
+  get inMeetCall() {
+    return this.#meet?.inCall ?? false;
   }
 
   stopMeet() {
@@ -12771,7 +12799,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       if (!executionThreadId) {
         rememberBoundedMapEntry(this.#stoppedTurns, agentId, turnId, BOUNDED_TURN_TRACKING_LIMIT);
         this.#tasks.turnStoppedByUser(agentId, turnId);
-      }
+      } else this.#turn.dropWaitingStop(turnId);
       const taskId = executionThreadId ? this.#tasks.taskForThread(executionThreadId) : null;
       if (taskId !== null) this.#cancelRunBetweenTurns(agentId, taskId);
       const endContinuation =

@@ -67,7 +67,7 @@ type MarkdownMessageTextProps = Omit<RichMessageTextProps, "showCitationFooter">
   excerpt?: boolean | undefined;
   document?: boolean | undefined;
   math?: boolean | undefined;
-  onAction?: ((action: string, label: string) => void) | undefined;
+  onAction?: ((action: string, label: string, button: HTMLElement) => void) | undefined;
   actionState?: ((action: string) => MarkdownActionState | undefined) | undefined;
   onQuote?: ((text: string) => void) | undefined;
   mailLinks?: boolean | undefined;
@@ -1105,7 +1105,7 @@ function MarkdownInline(props: {
                     type="button"
                     aria-pressed={pressed()}
                     data-action-state={state()}
-                    onClick={() => props.content.onAction?.(action, label)}
+                    onClick={(event) => props.content.onAction?.(action, label, event.currentTarget)}
                   >
                     {label}
                   </Button>

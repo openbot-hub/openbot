@@ -91,11 +91,7 @@ export const dashboardPageToolSchema = z.strictObject({
   sources: z.array(z.string().max(DASHBOARD_PAGE_LIMITS.source)).max(DASHBOARD_PAGE_LIMITS.sources).optional(),
   routineId: z.string().nullable().optional(),
   icon: z.enum(DASHBOARD_PAGE_ICONS).nullable().optional(),
-  password: z
-    .string()
-    .nullable()
-    .optional()
-    .describe("8-128 chars to protect; omit to keep existing password; null removes password protection."),
+  password: z.string().nullable().optional(),
   offset: z.number().int().min(0).optional(),
   replace: z.string().max(DASHBOARD_PAGE_LIMITS.html).optional(),
 });

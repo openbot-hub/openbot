@@ -435,7 +435,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "dashboard",
     description:
-      "Dashboard cards (add/remove on request). list(cardId) returns chart lines. add needs title, request, refresh {command,everySeconds:10-86400} (no model calls; outputs chart lines, number[+caption], JSON, or Markdown; never empty, exit 1 on failure), and one of chart/number/numbers(2-4)/text. By cardId: update, move(before), resize(cols/rows 1-4), remove; refresh:null stops.",
+      'Dashboard cards (add/remove on request). list(cardId) returns chart lines. add needs title, request, refresh {command,everySeconds:10-86400} (no model calls; outputs chart lines, number[+caption], JSON, or Markdown; never empty, exit 1 on failure), and one of chart/number/numbers(2-4)/text. buttons (on request, max 3; the user sends message on click) replace the set, [] clears, refreshes keep them. Text cards also take [Approve](action:id "primary"). By cardId: update, move(before), resize(cols/rows 1-4), remove; refresh:null stops.',
     shape: dashboardToolSchema.shape,
   },
   {
@@ -798,12 +798,12 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: START_TASK_TOOL,
     description:
-      "Start a background task thread; final reply reports here. The brief must stand alone: the task does not see this chat.",
+      "Start a background task thread; final reply reports here. The brief must stand alone: it can't see this chat.",
     shape: startTaskToolSchema.shape,
   },
   {
     name: MESSAGE_TASK_TOOL,
-    description: "Follow up on a task thread you started.",
+    description: "Follow up on your task; expectsReply false: FYI.",
     shape: messageTaskToolSchema.shape,
   },
   {
@@ -978,7 +978,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "react_to_user_message",
     description: "Add one Unicode emoji reaction to the current user message for a clear emotional moment.",
-    shape: { emoji: z.string().min(1).max(64).describe("One Unicode emoji.") },
+    shape: { emoji: z.string().min(1).max(64) },
   },
   {
     name: "pin_message",

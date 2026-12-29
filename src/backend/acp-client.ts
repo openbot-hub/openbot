@@ -58,6 +58,7 @@ import {
   currentModelFromSessionSetup,
   listedEffort,
   modelsFromSessionSetup,
+  plainChatRefusal,
   sessionListsModel,
 } from "./acp-configuration";
 import { AcpConnection, type AcpConnectionOptions, type AcpFailureContext } from "./acp-connection";
@@ -527,6 +528,7 @@ interface AcpTurn {
   continuesWhenCut: boolean;
   handedOver: boolean;
   answerCut: boolean;
+  allowEmptyTaskUpdate?: boolean;
   messages: ThreadItem[];
   toolNames: Map<string, string>;
   toolKinds: Map<string, string>;
@@ -852,7 +854,7 @@ function ranTool(turn: AcpTurn): boolean {
 }
 
 function ignoreEmptyAnswer(turn: AcpTurn, pattern: RegExp | undefined, reply: string): boolean {
-  if (!turn.receivedOutput && !turn.answerOptional) return false;
+  if (!turn.receivedOutput && !turn.answerOptional && turn.allowEmptyTaskUpdate !== true) return false;
   return pattern?.test(reply) === true;
 }
 
@@ -2351,6 +2353,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         if (turnChanged() || (!steer && !turn.answered))
           return yield* providerFailure(new Error(sourceText("error.backend.steerTurnChanged")));
         turn.quietNoUpdate = false;
+        turn.allowEmptyTaskUpdate = false;
         if (steer) yield* this.#steerSession(steer, thread, turn, getString(params, "clientUserMessageId"), blocks);
         else
           yield* turn.steerLock.withPermit(
@@ -2895,7 +2898,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #plainRefusal(failure: ProviderClientOperationError, agentId: string | null): ProviderClientOperationError {
     const { cause } = failure;
     if (!this.#flavor.retriesRefusedRequestsTyped || !(cause instanceof RequestError) || cause.code !== -32602)
-      return failure;
+      return plainChatRefusal(failure, this.provider, this.#label);
     logger.warn("A custom ACP agent refused a new session.", {
       provider: this.provider,
       reason: redactMcpValues(
@@ -3361,6 +3364,23 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
                     ),
                   ).pipe(Effect.map((response) => ({ id: response.sessionId, response })));
             let opened = yield* Effect.result(openSession(mcpServers));
+            while (Result.isFailure(opened)) {
+              const { cause } = opened.failure;
+              const refused = this.#refusedMcpServer(cause, given);
+              if (!refused) break;
+              given = given.filter((entry) => entry !== refused);
+              mcpServers = [...given, ...mcp.servers];
+              const secrets = mcpSecretValues(this.options.mcpServers?.(agentId) ?? []);
+              this.#reportFailedMcpServer(
+                cwd,
+                refused.name,
+                sourceText("error.backend.mcpServerFailedToStart", {
+                  reason: shownFailureDetail(redactMcpValues(this.#redact(refusalReason(cause)), secrets)),
+                }),
+              );
+              sentAt = Date.now();
+              opened = yield* Effect.result(openSession(mcpServers));
+            }
             let openedWithoutMcp = refusedBefore;
             if (Result.isFailure(opened) && this.#refusesSessionMcp(mcpServers, opened.failure)) {
               const withoutServers = yield* Effect.result(openSession([]));
@@ -4228,12 +4248,15 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
     if (!command) blocks.unshift(...(stoppedUnsentPrompts.get(thread.id)?.blocks ?? []));
     thread.wakesAfterCommands = isRecord(params) && params.wakeAfterCommands === true;
+    const answerOptional = isRecord(params) && params.answerOptional === true;
+    const taskUpdate = answerOptional && params.taskUpdate === true;
     const turn = this.#beginTurn(thread, turnId, {
       unprompted: false,
-      answerOptional: isRecord(params) && params.answerOptional === true,
+      answerOptional: answerOptional && !taskUpdate,
     });
     turn.continuesWhenCut = isRecord(params) && params.continueCutAnswer === true;
     if (!command) turn.promptSent = Deferred.makeUnsafe<void>();
+    turn.allowEmptyTaskUpdate = taskUpdate;
     turn.task = yield* Effect.forkIn(this.#consumePrompt(thread, turn, blocks, params), this.#scope, {
       startImmediately: true,
     });
@@ -4691,9 +4714,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           yield* this.#endAgentProcess(this.options.signInMessage);
           return;
         }
-        turn.failureCause = reported?.causeCode ?? "empty_answer";
-        yield* this.#completeTurn(thread, turn, "failed", reported?.message ?? emptyAnswerFailure);
-        return;
+        if (!turn.allowEmptyTaskUpdate || reported) {
+          turn.failureCause = reported?.causeCode ?? "empty_answer";
+          yield* this.#completeTurn(thread, turn, "failed", reported?.message ?? emptyAnswerFailure);
+          return;
+        }
       }
       const sdkHarness = this.#flavor.sdkHarness;
       const textToolCallAt = turn.textToolCallAt;
@@ -4873,7 +4898,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         }
       }
       if (!turn.stopped && this.#flavor.emptyAnswerError?.test(failureText(failure))) {
-        if (turn.answerOptional) {
+        if (turn.answerOptional || (turn.allowEmptyTaskUpdate && !turn.providerError)) {
           yield* this.#completeTurn(thread, turn, "completed", null);
           return;
         }
@@ -5982,6 +6007,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     ]);
   }
 
+  #refusedMcpServer(error: unknown, given: readonly AcpMcpServer[]): AcpMcpServer | undefined {
+    const names = given.map((entry) => entry.name);
+    const refused = this.#flavor.mcpStartupRefusal?.(failureText(error), names);
+    return refused ? given.find((entry) => entry.name === refused) : undefined;
+  }
+
   #reportFailedMcpServer(cwd: string, name: string, detail: string): void {
     this.options.reportMcpDrops?.(this.provider, [
       { name: this.#savedMcpServerName(cwd, name), reason: "failed_to_start", detail },
@@ -6579,7 +6610,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         return;
       }
       if (!turn.text.trim() && this.#flavor.emptyReplyChunk?.test(received)) {
-        if (turn.answerOptional) return;
+        if (turn.answerOptional || turn.allowEmptyTaskUpdate) return;
         turn.receivedOutput = true;
         turn.failureCause = "empty_answer";
         turn.providerError = sourceText("error.provider.acpNoAnswer", { provider: this.#label });
@@ -6713,6 +6744,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       return;
     }
     if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") {
+      turn.allowEmptyTaskUpdate = false;
       turn.receivedOutput = true;
       if (update.sessionUpdate === "tool_call") {
         this.#completeThought(thread, turn);
@@ -9648,6 +9680,10 @@ function dataHttpStatus(data: unknown): number | null {
     if (typeof value === "string" && /^\d{1,3}$/u.test(value)) return Number(value);
   }
   return null;
+}
+
+function refusalReason(error: unknown): string {
+  return (error instanceof RequestError && failureDetail(error)) || failureText(error);
 }
 
 function failureText(error: unknown): string {

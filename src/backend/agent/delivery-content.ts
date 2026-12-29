@@ -288,6 +288,7 @@ export interface DeliveryPromptSources {
   teammateQuestion?: boolean;
   personAnswers?: readonly string[];
   openThreads?: readonly OpenThreadNote[];
+  externalChatPlatforms?: readonly string[];
   shownReports?: readonly ShownReport[];
   pastedTexts?: PastedTexts;
   separatesCommand?: boolean;
@@ -346,6 +347,10 @@ function openThreadsNote(threads: readonly OpenThreadNote[]): string {
   return `OpenBot note, not from the user: your open threads, newest first: ${list}. When this message continues the topic of one of them, send it to that thread with openbot.message_task and its taskId. Do not start a second thread for the same topic.`;
 }
 
+function externalChatsNote(platforms: readonly string[]): string {
+  return `OpenBot note, not from the user: this message was written in OpenBot, not in a chat app. You also have conversations in ${platforms.join(", ")}. They are separate threads, and their messages are not in this chat. Before you say what arrived there or what you answered there, list them with openbot.history_search with no query, and read them as its next field says.`;
+}
+
 function forgottenWaitsNote(waits: readonly AgentWait[]): string {
   const list = waits
     .map((wait) => `"${tagLine(wait.note, WAIT_NOTE_LIMIT)}" (waitId ${wait.id}, opened ${wait.createdAt})`)
@@ -384,6 +389,10 @@ function skippedRoutineRunsNote(skipped: SkippedRoutineRuns): string {
   const { reasons } = skipped;
   const runs = skippedRunsCount(skipped);
   return `OpenBot note, not from the user: ${runs} of this routine did not happen before this run. Reason: ${reasons.map((reason) => reason.replace(/\.$/u, "")).join("; ")}. Start your answer with this, in plain words: how many runs did not happen, the reason as OpenBot gives it (do not guess another cause), what the user missed, and what to change if it can happen again. Then report this run.`;
+}
+
+export function informationalTaskTurn(deliveries: readonly DeliveryContext[]): boolean {
+  return deliveries.length > 0 && deliveries.every((item) => item.informationalTaskUpdate);
 }
 
 export interface TaskReportState {
@@ -1006,7 +1015,9 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   } else if (delivery.sender.kind === "agent" && delivery.sender.agentId === delivery.recipientAgentId) {
     text = [
       "This message comes from your own chat, which started this task with openbot.start_task. The task is a separate conversation beside that chat.",
-      "Do the work here, and do not end your turn while background work of yours still runs. End with a compact result that has the data your chat needs, without your steps: OpenBot sends your final answer to your chat. Do not send it with openbot.send_message.",
+      context.informationalTaskUpdate
+        ? "This is information only. No action or reply is needed. You can end this turn silently."
+        : "Do the work here, and do not end your turn while background work of yours still runs. End with a compact result that has the data your chat needs, without your steps: OpenBot sends your final answer to your chat. Do not send it with openbot.send_message.",
       COLLABORATOR_SEPARATOR,
       displayText,
     ].join("\n");
@@ -1272,6 +1283,8 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   if (sources.closedQuestions?.length) text = `${closedQuestionsNote(sources.closedQuestions)}\n\n${text}`;
   if (delivery.sender.kind === "user" && sources.openThreads?.length)
     text = `${openThreadsNote(sources.openThreads)}\n\n${text}`;
+  if (delivery.sender.kind === "user" && sources.externalChatPlatforms?.length)
+    text = `${externalChatsNote(sources.externalChatPlatforms)}\n\n${text}`;
   if (delivery.sender.kind === "user" && sources.forgottenWaits?.length)
     text = `${forgottenWaitsNote(sources.forgottenWaits)}\n\n${text}`;
   if (sources.shownReports?.length) text = `${shownReportsNote(sources.shownReports)}\n\n${text}`;

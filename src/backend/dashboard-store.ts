@@ -23,7 +23,8 @@ export const DASHBOARD_FILE = "openbot-dashboard-v1.json";
 
 const logger = createOpenBotLogger("dashboard-store");
 
-const STORED_VERSION = 3;
+const STORED_VERSION = 4;
+const SPARKLINE_VERSION = 3;
 const NUMBER_FORMS_VERSION = 2;
 const PLAIN_NUMBERS_VERSION = 1;
 
@@ -31,7 +32,12 @@ const REFRESH_WRITE_DELAY_MS = 60_000;
 
 const DASHBOARD_FORMAT: VersionedJsonFormat<DashboardSnapshot> = {
   current: STORED_VERSION,
-  releases: { 1: decodeDashboardSnapshot, 2: decodeDashboardSnapshot, 3: decodeDashboardSnapshot },
+  releases: {
+    1: decodeDashboardSnapshot,
+    2: decodeDashboardSnapshot,
+    3: decodeDashboardSnapshot,
+    4: decodeDashboardSnapshot,
+  },
 };
 
 export class DashboardChangeRefused extends Error {
@@ -69,6 +75,12 @@ function apply(current: DashboardSnapshot, change: DashboardChange): DashboardSn
     if (error instanceof DashboardRefusal) throw new DashboardChangeRefused(error.reason);
     throw error;
   }
+}
+
+function storedVersion({ cards }: DashboardSnapshot) {
+  if (cards.some(({ buttons }) => buttons !== undefined)) return STORED_VERSION;
+  if (cards.some(({ body }) => body.kind === "stat" && body.sparkline)) return SPARKLINE_VERSION;
+  return dashboardSnapshotUsesNumberForms({ revision: 0, cards }) ? NUMBER_FORMS_VERSION : PLAIN_NUMBERS_VERSION;
 }
 
 export class DashboardStore {
@@ -176,12 +188,7 @@ export class DashboardStore {
   }
 
   #write = Effect.fn("Dashboard.write")(function* (this: DashboardStore, next: DashboardSnapshot) {
-    const version = next.cards.some(({ body }) => body.kind === "stat" && body.sparkline)
-      ? STORED_VERSION
-      : dashboardSnapshotUsesNumberForms(next)
-        ? NUMBER_FORMS_VERSION
-        : PLAIN_NUMBERS_VERSION;
-    yield* writeFileAtomically(this.#writePath, `${JSON.stringify({ version, ...next })}\n`).pipe(
+    yield* writeFileAtomically(this.#writePath, `${JSON.stringify({ version: storedVersion(next), ...next })}\n`).pipe(
       Effect.mapError(({ cause }) => new StoredStateFailure({ cause })),
     );
     this.#unsaved = false;
