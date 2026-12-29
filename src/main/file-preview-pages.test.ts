@@ -4,6 +4,7 @@ import { join } from "node:path";
 import {
   CHAT_BACKDROP_MOTION_MESSAGE,
   CHAT_BACKDROP_STATIC_PAUSE_STYLE,
+  CHAT_BACKDROP_STATIC_REST_STYLE,
   chatBackdropFrameUrl,
   chatBackdropStaticFrameUrl,
   chatVisualAppTheme,
@@ -86,9 +87,16 @@ describe("workspace preview protocol", () => {
 
     const staticActive = await fetchPage(new URL(chatBackdropStaticFrameUrl(document.href, "dark", false)));
     expect(staticActive.status).toBe(200);
-    expect(await staticActive.text()).not.toContain(CHAT_BACKDROP_STATIC_PAUSE_STYLE);
+    const staticActiveText = await staticActive.text();
+    expect(staticActiveText).toContain(CHAT_BACKDROP_STATIC_REST_STYLE);
+    expect(staticActiveText).not.toContain(CHAT_BACKDROP_STATIC_PAUSE_STYLE);
 
-    for (const query of ["?backdrop=still", "?backdrop=bridge&path=/private.html", "?static=1&backdrop=bridge"]) {
+    for (const query of [
+      "?backdrop=still",
+      "?backdrop=rest",
+      "?backdrop=bridge&path=/private.html",
+      "?static=1&backdrop=bridge",
+    ]) {
       expect((await fetchPage(new URL(query, document))).status, query).toBe(404);
     }
   });
