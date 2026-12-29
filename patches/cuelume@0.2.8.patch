@@ -68,7 +68,7 @@ index c1efb7d917aa0e4b42298a7fc22ea4ef5186405e..cc20a44a01489aefcb7e43c2b725af76
          return;
      const holding = gesture ? `${name}:${gesture}` : name;
      let played;
-@@ -168,14 +189,17 @@ export function playInContext(sound, options, interaction, part = "both", gestur
+@@ -168,14 +189,16 @@ export function playInContext(sound, options, interaction, part = "both", gestur
          return;
      // ponytail: bus built lazily inside render, only once a layer will actually sound
      const getBus = () => (sharedBus ?? (sharedBus = createOutput(context)));
@@ -82,10 +82,9 @@ index c1efb7d917aa0e4b42298a7fc22ea4ef5186405e..cc20a44a01489aefcb7e43c2b725af76
 -            void context.resume().then(() => {
 -                if (enabled && context.state === "running")
 +            void (suspending ? suspending.then(() => context.resume()) : context.resume()).then(() => {
-+                if ((enabled || force) && context.state === "running") {
++                if ((enabled || force) && context.state === "running")
                      renderRecipe(context, getBus, voices, name, played, part);
-+                    suspendWhenQuiet(context);
-+                }
++                suspendWhenQuiet(context);
              }, () => { });
          }
          catch {
