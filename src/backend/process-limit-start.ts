@@ -15,8 +15,9 @@ export class ProcessLimitStartError extends Error {
   }
 }
 
-function isRefusedSpawn(cause: unknown): boolean {
+function isRefusedSpawn(cause: unknown): cause is Error {
   return (
+    cause instanceof Error &&
     isDynamicRecord(cause) &&
     cause.code === "EAGAIN" &&
     typeof cause.syscall === "string" &&
@@ -24,7 +25,7 @@ function isRefusedSpawn(cause: unknown): boolean {
   );
 }
 
-export function processLimitStart(providerName: string, startError: Error): ProcessLimitStartError | null {
+export function processLimitStart(providerName: string, startError: unknown): ProcessLimitStartError | null {
   if (!isRefusedSpawn(startError)) return null;
   logger.warn("The system refused to start a process for a provider.", {
     provider: providerName,

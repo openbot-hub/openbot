@@ -97,7 +97,7 @@ import { customProvidersOn, openCodeSignInMessage } from "./../opencode-config";
 import { readOpenCodeGoUsage } from "./../opencode-usage";
 import type { ProcessConfinement } from "../process-confinement";
 import type { RunningProcess } from "../process-launch";
-import { ProcessLimitStartError, processLimitStartOf } from "../process-limit-start";
+import { ProcessLimitStartError, processLimitStart, processLimitStartOf } from "../process-limit-start";
 import {
   type AccountLoginCompletedResult,
   type AccountReadResult,
@@ -4940,6 +4940,10 @@ export class ProviderRuntime implements ProviderPort {
     }
   });
 
+  #startError(provider: AgentProvider, error: unknown): unknown {
+    return processLimitStart(agentProviderName(provider), error) ?? this.#withExitDetail(error);
+  }
+
   #withExitDetail<E>(error: E): E | AgentProcessExitError {
     if (!(error instanceof AgentProcessExitError)) return error;
     const detailed = error.withDetail(this.#redactMcp);
@@ -5077,7 +5081,15 @@ export class ProviderRuntime implements ProviderPort {
         (client) => (transferred ? Effect.void : client.stop().pipe(Effect.catch(() => Effect.void))),
       );
     },
-    Effect.mapError((failure) => new ProviderOperationFailed({ cause: this.#withExitDetail(failure.cause) })),
+    (effect, provider) =>
+      effect.pipe(
+        Effect.mapError(
+          ({ cause }) =>
+            new ProviderOperationFailed({
+              cause: this.#startError(provider, cause),
+            }),
+        ),
+      ),
   );
 
   readonly #activateProviderClient = Effect.fn("ProviderRuntime.activateClient")(function* (
@@ -5805,7 +5817,7 @@ export class ProviderRuntime implements ProviderPort {
               const thrown = problem.cause;
               if (this.#clients.has(provider)) return null;
               if (thrown instanceof AgentStartEnded) return this.#showStartStopped(provider);
-              const error = this.#withExitDetail(thrown);
+              const error = this.#startError(provider, thrown);
               logger.warn("A provider did not start.", {
                 provider,
                 stage,
