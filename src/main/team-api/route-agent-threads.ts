@@ -31,6 +31,11 @@ import {
   AGENT_THREAD_UNREAD_CAPABILITY,
   AGENT_THREAD_UNREAD_ROUTE,
 } from "@openbot/contracts/team-protocol/agent-thread-unread-v1";
+import {
+  AGENT_THREADS_ARCHIVE_CAPABILITY,
+  AGENT_THREADS_ARCHIVE_LIMIT,
+  AGENT_THREADS_ARCHIVE_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-threads-archive-v1";
 import { AGENT_THREADS_CAPABILITY, AGENT_THREADS_ROUTES } from "@openbot/contracts/team-protocol/agent-threads-v1";
 import { ROUTINE_CARDS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-cards-v1";
 import { sourceText } from "@openbot/i18n/source";
@@ -40,6 +45,7 @@ import type { TeamApiAgentTasks } from "./dependencies";
 import { HttpError } from "./http-error";
 import { countSentMessage, type RouteOutcome, type TeamApiRequestContext } from "./request-context";
 import {
+  attachmentIds,
   conversationSnapshotForCapabilities,
   markerExclusionsForCapabilities,
   memberSender,
@@ -151,7 +157,7 @@ export async function routeAgentThreadFiles(
   const message = {
     agentId,
     text: stringField(body, "text", true, INPUT_LIMITS.messageText),
-    attachmentDraftIds: stringArray(body, "attachmentDraftIds"),
+    attachmentDraftIds: attachmentIds(body, "attachmentDraftIds"),
     ...(isString(body.clientMessageId) ? { clientMessageId: body.clientMessageId } : {}),
   };
   if (url.pathname === AGENT_THREAD_FILES_ROUTES.start)
@@ -202,7 +208,7 @@ export async function routeAgentThreadReplies(
     agentId,
     taskId: stringField(body, "taskId"),
     text: stringField(body, "text", true, INPUT_LIMITS.messageText),
-    attachmentDraftIds: stringArray(body, "attachmentDraftIds"),
+    attachmentDraftIds: attachmentIds(body, "attachmentDraftIds"),
     replyToMessageId: stringField(body, "replyToMessageId"),
     ...(isString(body.clientMessageId) ? { clientMessageId: body.clientMessageId } : {}),
   };
@@ -291,6 +297,30 @@ export async function routeAgentArchivedThreads(
     : null;
   const page = tasks.listArchivedTasks({ agentId, before });
   return json(200, agentTasksWireSnapshot(page, capabilities, tasks, context.member.id));
+}
+
+export async function routeAgentThreadsArchive(
+  context: TeamApiRequestContext,
+  tasks: TeamApiAgentTasks | undefined,
+  hiddenAgentIds: ReadonlySet<string>,
+): Promise<RouteOutcome> {
+  const { method, url, capabilities, request, json } = context;
+  if (method !== "POST" || url.pathname !== AGENT_THREADS_ARCHIVE_ROUTES.archive) return "unmatched";
+  if (!tasks || !capabilities.has(AGENT_THREADS_ARCHIVE_CAPABILITY))
+    throw new HttpError(400, sourceText("error.backend.threadRemoteUnsupported"));
+  const body = await readJson(request);
+  const agentId = stringField(body, "agentId");
+  if (hiddenAgentIds.has(agentId)) throw new HttpError(404, sourceText("error.team.agentNotFound"));
+  requireListedAgent(tasks, agentId);
+  requireAgentLevel(context, agentId, "chat");
+  const taskIds = stringArray(body, "taskIds", AGENT_THREADS_ARCHIVE_LIMIT);
+  try {
+    return json(200, tasks.archiveTasks({ agentId, taskIds }));
+  } catch (error) {
+    if (error instanceof Error && error.message === sourceText("error.backend.archiveThreadsInUse"))
+      throw new HttpError(409, error.message);
+    throw error;
+  }
 }
 
 export async function routeAgentThreadPages(
