@@ -43,6 +43,7 @@
     "./routine-schedule-draft": "./src/routine-schedule-draft.ts",
     "./routines-once": "./src/routines-once.ts",
     "./runtime-attention": "./src/runtime-attention.ts",
+    "./whole-approval-reads": "./src/whole-approval-reads.ts",
     "./agent-notifications": "./src/agent-notifications.ts",
     "./notification-rules": "./src/notification-rules.ts",
     "./request-reminders": "./src/request-reminders.ts",

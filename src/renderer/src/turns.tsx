@@ -16,8 +16,15 @@ import type {
   RoutineFields,
   TurnRetryWait,
 } from "@openbot/contracts/ipc";
+import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import type { AgentActiveQueues } from "@openbot/contracts/team-protocol/agent-active-queues-v1";
 import { approvalIsCut, withWholeApproval } from "@openbot/team-client/runtime-attention";
+import {
+  createWholeApprovalReads,
+  type WholeApprovalControls,
+  type WholeApprovalReadStates,
+  wholeApprovalKey,
+} from "@openbot/team-client/whole-approval-reads";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, createStore, untrack } from "solid-js";
 import { desktopAnalytics } from "./analytics";
@@ -157,31 +164,37 @@ const Turns = createSimpleContext({
           : current,
       );
     }
-    const wholeApprovalReads = new Set<string>();
+    const [wholeApprovalStates, setWholeApprovalStates] = createSignal<WholeApprovalReadStates>({});
+    const wholeApprovalReads = createWholeApprovalReads({
+      read: async ({ agentId, requestId }) => {
+        const whole = await turnsPort().agent.readPendingApproval({ agentId, requestId });
+        if (whole) return whole;
+        if (scopeServerId === LOCAL_SERVER_ID) throw new Error("The approval no longer waits.");
+        return "unsupported";
+      },
+      apply: (whole) => {
+        let applied = false;
+        setApprovals((current) => {
+          const next = withWholeApproval(current, whole);
+          applied = next !== current;
+          return applied ? [...next] : current;
+        });
+        return applied;
+      },
+      show: (states) => {
+        if (scopeIsCurrent()) setWholeApprovalStates(states);
+      },
+    });
     createEffect(
       () => approvals().filter(approvalIsCut),
       (cut) => {
-        for (const approval of cut) {
-          const key = JSON.stringify([scopeServerId, approval.agentId, approval.turnId, approval.requestId]);
-          if (wholeApprovalReads.has(key)) continue;
-          wholeApprovalReads.add(key);
-          void turnsPort()
-            .agent.readPendingApproval({ agentId: approval.agentId, requestId: approval.requestId })
-            .then((whole) => {
-              if (!whole) {
-                wholeApprovalReads.delete(key);
-                return;
-              }
-              if (!scopeIsCurrent()) return;
-              setApprovals((current) => {
-                const next = withWholeApproval(current, whole);
-                return next === current ? current : [...next];
-              });
-            })
-            .catch(() => wholeApprovalReads.delete(key));
-        }
+        wholeApprovalReads.follow(cut);
       },
     );
+    const wholeApproval: WholeApprovalControls = {
+      state: (approval) => wholeApprovalStates()[wholeApprovalKey(approval)] ?? "loading",
+      retry: wholeApprovalReads.retry,
+    };
     const completedTurnByAgent = new Map<string, string>();
     const queueSnapshotRequests = new Map<string, number>();
     const waitSnapshotRequests = new Map<string, number>();
@@ -787,6 +800,7 @@ const Turns = createSimpleContext({
       answerPromptRequest,
       respondToApproval,
       respondToApprovalRequest,
+      wholeApproval,
       readMediaApproval,
       respondToMediaApproval,
       respondToCreditsHold,
