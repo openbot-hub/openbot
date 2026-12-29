@@ -7,7 +7,7 @@ export const messages = {
   "preview.panel.copy": "Dosya metnini kopyala",
   "preview.panel.openExternally": "Dosyayı dışarıda aç",
   "preview.panel.download": "Dosyayı bilgisayara indir",
-  "preview.panel.reveal": "Dosyayı Finder'da aç",
+  "preview.panel.reveal": "Dosyayı klasörde göster",
   "preview.panel.transfer.title": "Sunucudan indiriliyor",
   "preview.panel.transfer.speed": "{size}/sn",
   "preview.panel.transfer.timeLeft": "{time} kaldı",
@@ -25,6 +25,9 @@ export const messages = {
   "preview.unsupported.openExternally": "Dışarıda aç",
   "preview.tooLarge.title": "Dosya önizleme için çok büyük",
   "preview.tooLarge.description": "Önizleme 100 MB'a kadar çalışır. Bu dosyayı varsayılan uygulamasında açabilirsiniz.",
+  "preview.tooLarge.pageDescription":
+    "HTML sayfaları burada en fazla {megabytes} MB gösterilir. Görmek için dosyayı OpenBot dışında açın.",
+  "preview.opening": "{name} açılıyor…",
   "preview.spreadsheet.readFailed": "Bu hesap tablosu okunamadı.",
   "preview.spreadsheet.tooLarge":
     "Bu elektronik tablo önizleme için çok büyük. Tamamını görmek için dosyayı açın veya indirin.",

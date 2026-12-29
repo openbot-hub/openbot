@@ -1,4 +1,8 @@
-import type { DynamicIslandNotchSize } from "@openbot/contracts/ipc";
+import type {
+  DynamicIslandDragPhase,
+  DynamicIslandExpandDirection,
+  DynamicIslandNotchSize,
+} from "@openbot/contracts/ipc";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, createUniqueId, onCleanup, onSettled, Show, untrack } from "solid-js";
 import { computedBlur, computedScale, type Spring, springKeyframes } from "./spring-motion";
@@ -48,10 +52,14 @@ export interface DynamicIslandProps {
   sharedMotion?: DynamicIslandSharedMotion;
   compactContentFollowsResize?: boolean;
   displayMode?: DynamicIslandDisplayMode | undefined;
+  expandDirection?: DynamicIslandExpandDirection | undefined;
   notchSize?: DynamicIslandNotchSize | undefined;
+  onDrag?: ((phase: DynamicIslandDragPhase) => void) | undefined;
   ariaLive?: "off" | "polite" | "assertive" | undefined;
   class?: string;
 }
+
+const DRAG_THRESHOLD_PX = 5;
 
 const HOVER_EXPAND_DELAY = 300;
 const HOVER_EXIT_DELAY = 100;
@@ -89,9 +97,9 @@ const DEFAULT_HOVER_CONTENT_MOTION: DynamicIslandHoverContentMotion = {
 export const DYNAMIC_ISLAND_COMPACT_EAR_TRACK_WIDTH = 38;
 
 export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
-  const local = props;
   const text = useText();
   const panelId = `dynamic-island-${createUniqueId()}`;
+  let rootSection: HTMLElement | undefined;
   let shell: HTMLDivElement | undefined;
   let sizeTarget: HTMLDivElement | undefined;
   let silhouetteRoot: HTMLSpanElement | undefined;
@@ -110,19 +118,24 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
   let panelExitTimer: ReturnType<typeof setTimeout> | undefined;
   let layoutCloseTimer: ReturnType<typeof setTimeout> | undefined;
   let pointerInside = false;
-  let initialHoverReady = !local.suppressInitialHover;
+  let initialHoverReady = !props.suppressInitialHover;
   let hoverOpenedState: Exclude<DynamicIslandViewState, "compact"> | null = null;
+  let dragging = false;
+  let activeDragCleanup: (() => void) | undefined;
+  let suppressNextClick = false;
+  let suppressClickTimer: ReturnType<typeof setTimeout> | undefined;
   const [isHovering, setHoverSignal] = createSignal(false);
+  const [isDragging, setIsDragging] = createSignal(false);
   function setIsHovering(hovering: boolean): void {
     setHoverSignal(hovering);
-    local.onHoverChange?.(hovering);
+    props.onHoverChange?.(hovering);
   }
 
-  const viewState = () => local.state;
+  const viewState = () => props.state;
   const isExpanded = () => viewState() === "expanded";
   const toggleLabel = () => {
     const key = viewState() === "compact" ? "island.action.expand" : "island.action.collapse";
-    return text.t(key, { label: local.label });
+    return text.t(key, { label: props.label });
   };
   const initialViewState = untrack(viewState);
   const [layoutState, setLayoutState] = createSignal<DynamicIslandViewState>(initialViewState);
@@ -132,7 +145,7 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
 
   function setState(next: DynamicIslandViewState, reason: DynamicIslandStateChangeReason): void {
     if (next === viewState()) return;
-    local.onStateChange(next, reason);
+    props.onStateChange(next, reason);
   }
 
   function clearHoverTimers(): void {
@@ -161,19 +174,19 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
   }
 
   function beginHover(): void {
-    if (!initialHoverReady) return;
+    if (!initialHoverReady || dragging) return;
     if (pointerInside) return;
     pointerInside = true;
     setIsHovering(true);
     if (hoverExitTimer !== undefined) clearTimeout(hoverExitTimer);
     hoverExitTimer = undefined;
-    const hoverBehavior = local.hoverBehavior ?? "none";
+    const hoverBehavior = props.hoverBehavior ?? "none";
     if (hoverBehavior !== "expand" || viewState() === "expanded") return;
 
     if (hoverExpandTimer !== undefined) clearTimeout(hoverExpandTimer);
     hoverExpandTimer = setTimeout(() => {
       hoverExpandTimer = undefined;
-      if (!isHovering() || viewState() === "expanded") return;
+      if (!isHovering() || dragging || viewState() === "expanded") return;
       hoverOpenedState = "expanded";
       setState("expanded", "hover");
     }, HOVER_EXPAND_DELAY);
@@ -185,6 +198,7 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
   }
 
   function endHover(): void {
+    if (dragging) return;
     if (!initialHoverReady) {
       initialHoverReady = true;
       return;
@@ -198,12 +212,97 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
     if (hoverExitTimer !== undefined) clearTimeout(hoverExitTimer);
     hoverExitTimer = setTimeout(() => {
       hoverExitTimer = undefined;
-      if (pointerInside) return;
+      if (pointerInside || dragging) return;
       setIsHovering(false);
       if (!openedState || hoverOpenedState !== openedState || viewState() !== openedState) return;
       hoverOpenedState = null;
       setState("compact", "hover-exit");
     }, HOVER_EXIT_DELAY);
+  }
+
+  function handleShellPointerDown(event: PointerEvent): void {
+    const onDrag = props.onDrag;
+    const shellElement = shell;
+    if (
+      !onDrag ||
+      !shellElement ||
+      viewState() !== "compact" ||
+      event.button !== 0 ||
+      event.ctrlKey ||
+      activeDragCleanup
+    )
+      return;
+    const pointerId = event.pointerId;
+    const startX = event.screenX;
+    const startY = event.screenY;
+    let started = false;
+    let moved = false;
+    let frame = 0;
+
+    const step = () => {
+      if (moved) {
+        moved = false;
+        onDrag("move");
+      }
+      frame = requestAnimationFrame(step);
+    };
+
+    const onMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== pointerId) return;
+      if ((moveEvent.buttons & 1) === 0) {
+        finish();
+        return;
+      }
+      if (!started) {
+        if (Math.hypot(moveEvent.screenX - startX, moveEvent.screenY - startY) < DRAG_THRESHOLD_PX) return;
+        started = true;
+        dragging = true;
+        suppressNextClick = true;
+        clearHoverTimers();
+        setIsDragging(true);
+        try {
+          shellElement.setPointerCapture(pointerId);
+        } catch {}
+        onDrag("start");
+        frame = requestAnimationFrame(step);
+      }
+      moved = true;
+    };
+
+    const finish = () => {
+      activeDragCleanup = undefined;
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", finish);
+      window.removeEventListener("blur", finish);
+      shellElement.removeEventListener("lostpointercapture", finish);
+      if (!started) return;
+      try {
+        if (shellElement.hasPointerCapture(pointerId)) shellElement.releasePointerCapture(pointerId);
+      } catch {}
+      dragging = false;
+      setIsDragging(false);
+      onDrag("end");
+      if (!rootSection?.matches(":hover")) endHover();
+      if (suppressClickTimer !== undefined) clearTimeout(suppressClickTimer);
+      suppressClickTimer = setTimeout(() => {
+        suppressClickTimer = undefined;
+        suppressNextClick = false;
+      }, 0);
+    };
+
+    const onUp = (upEvent: PointerEvent) => {
+      if (upEvent.pointerId !== pointerId) return;
+      finish();
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", finish);
+    window.addEventListener("blur", finish);
+    shellElement.addEventListener("lostpointercapture", finish);
+    activeDragCleanup = finish;
   }
 
   createEffect(
@@ -256,7 +355,7 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
     container: () => shell,
     content: () => sizeTarget,
     compactContent: () => [toggleButton, notchSafeZone],
-    compactContentEnabled: () => local.compactContentFollowsResize ?? true,
+    compactContentEnabled: () => props.compactContentFollowsResize ?? true,
     silhouette: () => ({
       root: silhouetteRoot,
       body: silhouetteBody,
@@ -264,32 +363,32 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
       trailingShoulder,
     }),
     silhouetteTarget: () =>
-      islandSilhouetteTarget(viewState(), local.displayMode ?? "notch", compactHeightScale(local)),
+      islandSilhouetteTarget(viewState(), props.displayMode ?? "notch", compactHeightScale(props)),
     sharedLeading: () => leadingContent,
-    sharedLeadingEnabled: () => Boolean(local.sharedMotion?.leading),
+    sharedLeadingEnabled: () => Boolean(props.sharedMotion?.leading),
     sharedLeadingTarget: () =>
       sharedLeadingTarget(
         viewState(),
-        local.sharedMotion?.leading?.x ?? 27,
-        local.sharedMotion?.leading?.y ?? 54,
-        local.sharedMotion?.leading?.scale ?? 2.4,
+        props.sharedMotion?.leading?.x ?? 27,
+        props.sharedMotion?.leading?.y ?? 54,
+        props.sharedMotion?.leading?.scale ?? 2.4,
       ),
     sharedTrailing: () => trailingContent,
-    sharedTrailingEnabled: () => Boolean(local.sharedMotion?.trailing),
+    sharedTrailingEnabled: () => Boolean(props.sharedMotion?.trailing),
     sharedTrailingTarget: () =>
       sharedLeadingTarget(
         viewState(),
-        local.sharedMotion?.trailing?.x ?? 0,
-        local.sharedMotion?.trailing?.y ?? 0,
-        local.sharedMotion?.trailing?.scale ?? 1,
+        props.sharedMotion?.trailing?.x ?? 0,
+        props.sharedMotion?.trailing?.y ?? 0,
+        props.sharedMotion?.trailing?.scale ?? 1,
       ),
   });
   createHoverContentMotion({
     leading: () => hoverLeadingContent,
     trailing: () => hoverTrailingContent,
-    active: () => isHovering() && viewState() !== "expanded" && (local.hoverBehavior ?? "none") !== "none",
+    active: () => isHovering() && viewState() !== "expanded" && (props.hoverBehavior ?? "none") !== "none",
     state: viewState,
-    motion: () => local.hoverContentMotion ?? DEFAULT_HOVER_CONTENT_MOTION,
+    motion: () => props.hoverContentMotion ?? DEFAULT_HOVER_CONTENT_MOTION,
   });
   createSpringContentTransition({
     content: () => panelContent,
@@ -298,6 +397,18 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
     renderedState: renderedPanelState,
   });
   onSettled(() => {
+    const shellElement = shell;
+    const interceptClick = (event: MouseEvent) => {
+      if (!suppressNextClick) return;
+      suppressNextClick = false;
+      if (suppressClickTimer !== undefined) {
+        clearTimeout(suppressClickTimer);
+        suppressClickTimer = undefined;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    shellElement?.addEventListener("click", interceptClick, true);
     const resetHover = () => {
       clearHoverTimers();
       pointerInside = false;
@@ -305,26 +416,34 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
       setIsHovering(false);
     };
     window.addEventListener("blur", resetHover);
-    return () => window.removeEventListener("blur", resetHover);
+    return () => {
+      shellElement?.removeEventListener("click", interceptClick, true);
+      window.removeEventListener("blur", resetHover);
+    };
   });
   onCleanup(() => {
+    activeDragCleanup?.();
     clearHoverTimers();
+    if (suppressClickTimer !== undefined) clearTimeout(suppressClickTimer);
     if (panelExitTimer !== undefined) clearTimeout(panelExitTimer);
     if (layoutCloseTimer !== undefined) clearTimeout(layoutCloseTimer);
   });
 
   return (
     <section
-      class={cx("dynamic-island", local.class, local.displayMode === "island" && "dynamic-island-external")}
-      style={dynamicIslandStyle(local)}
+      ref={rootSection}
+      class={cx("dynamic-island", props.class, props.displayMode === "island" && "dynamic-island-external")}
+      style={dynamicIslandStyle(props)}
       data-slot="dynamic-island"
       data-state={viewState()}
       data-layout-state={layoutState()}
       data-hovered={isHovering() ? "true" : undefined}
-      data-shared-leading={local.sharedMotion?.leading ? "true" : undefined}
-      data-pointer-toggle={local.pointerToggle === false ? "false" : undefined}
-      aria-label={local.label}
-      aria-live={local.ariaLive}
+      data-dragging={isDragging() ? "true" : undefined}
+      data-expand-direction={props.expandDirection}
+      data-shared-leading={props.sharedMotion?.leading ? "true" : undefined}
+      data-pointer-toggle={props.pointerToggle === false ? "false" : undefined}
+      aria-label={props.label}
+      aria-live={props.ariaLive}
       onPointerEnter={handlePointerEnter}
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
@@ -340,10 +459,10 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
         queueMicrotask(() => toggleButton?.focus());
       }}
     >
-      <Show when={local.extendedHoverArea}>
+      <Show when={props.extendedHoverArea}>
         <span class="dynamic-island-hover-zone" aria-hidden="true" />
       </Show>
-      <div ref={shell} class="dynamic-island-shell" data-state={viewState()}>
+      <div ref={shell} class="dynamic-island-shell" data-state={viewState()} onPointerDown={handleShellPointerDown}>
         <span ref={silhouetteRoot} class="dynamic-island-silhouette" aria-hidden="true">
           <span ref={silhouetteBody} class="dynamic-island-silhouette-body" />
           <svg
@@ -373,17 +492,17 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
             aria-controls={panelId}
             aria-expanded={isExpanded() ? "true" : "false"}
             aria-label={toggleLabel()}
-            data-cuelume-open={local.pointerToggle === false ? undefined : isExpanded() ? "close" : ""}
+            data-cuelume-open={props.pointerToggle === false ? undefined : isExpanded() ? "close" : ""}
             data-cuelume-emphasis="subtle"
             onClick={(event) => {
-              if (event.detail > 0 && local.pointerToggle === false) return;
+              if (event.detail > 0 && props.pointerToggle === false) return;
               toggle(event.detail === 0 ? "keyboard" : "pointer");
             }}
           >
             <span class="dynamic-island-ear dynamic-island-ear-leading" aria-hidden="true">
               <span ref={leadingContent} class="dynamic-island-ear-content">
                 <span ref={hoverLeadingContent} class="dynamic-island-hover-content dynamic-island-hover-leading">
-                  {local.compactLeading}
+                  {props.compactLeading}
                 </span>
               </span>
             </span>
@@ -392,7 +511,7 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
               <span ref={trailingContent} class="dynamic-island-ear-content dynamic-island-trailing-content">
                 <span class="dynamic-island-trailing-compact">
                   <span ref={hoverTrailingContent} class="dynamic-island-hover-content dynamic-island-hover-trailing">
-                    {local.compactTrailing}
+                    {props.compactTrailing}
                   </span>
                 </span>
               </span>
@@ -412,7 +531,7 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
                 inert={viewState() === "compact" ? true : undefined}
               >
                 <div ref={panelContent} class="dynamic-island-content">
-                  {local.expandedContent}
+                  {props.expandedContent}
                 </div>
               </div>
             )}
@@ -603,6 +722,10 @@ function createSmoothSizeResize(options: SmoothSizeResizeOptions): void {
 
   createEffect(options.silhouetteTarget, (target) => {
     targetSilhouette = target;
+    if (previousSilhouette && animations.length === 0 && !silhouetteGeometryMatches(previousSilhouette, target)) {
+      previousSilhouette = target;
+      writeSilhouetteGeometry(options.silhouette(), target);
+    }
   });
   createEffect(options.compactContentEnabled, (enabled) => {
     compactContentEnabled = enabled;
@@ -635,6 +758,10 @@ function createSmoothSizeResize(options: SmoothSizeResizeOptions): void {
     compactContentAnimating = false;
     const container = options.container();
     container?.removeAttribute("data-resizing");
+    if (previousSilhouette && !silhouetteGeometryMatches(previousSilhouette, targetSilhouette)) {
+      previousSilhouette = targetSilhouette;
+      writeSilhouetteGeometry(options.silhouette(), targetSilhouette);
+    }
     settleCompactResize();
   }
 
@@ -820,8 +947,12 @@ function writeSilhouetteGeometry(
   },
   geometry: IslandSilhouetteGeometry,
 ): void {
-  if (silhouette.root && geometry.capsuleRadius !== undefined) {
-    silhouette.root.style.borderRadius = `${geometry.capsuleRadius}px`;
+  if (silhouette.root) {
+    if (geometry.capsuleRadius !== undefined) {
+      silhouette.root.style.borderRadius = `${geometry.capsuleRadius}px`;
+    } else {
+      silhouette.root.style.removeProperty("border-radius");
+    }
   }
   if (silhouette.body) {
     silhouette.body.style.insetInlineStart = `${geometry.topRadius}px`;

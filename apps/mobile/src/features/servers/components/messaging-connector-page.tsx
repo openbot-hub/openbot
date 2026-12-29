@@ -4,29 +4,29 @@ import {
   type MessagingConnection,
   type MessagingOverview,
 } from "@openbot/contracts/ipc";
+import { connectionKind, sharedOrchestrator, workspaceOrchestrator } from "@openbot/contracts/messaging-connections";
 import type { MessagingConnectorPage as HostPage } from "@openbot/team-client/team-admin-requests";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { openAuthSessionAsync } from "expo-web-browser";
 import { Typography } from "heroui-native";
-import { Alert, Linking } from "react-native";
-import { useUniwind } from "uniwind";
+import { useEffect, useRef } from "react";
+import { Alert, AppState, Linking } from "react-native";
 import { BloubAvatarThumbnail } from "@/features/agents/components/bloub-avatar";
+import { ConnectionStatusRows } from "@/features/servers/components/connection-status-rows";
 import { ConnectorError, ConnectorHeader, ConnectorLoading } from "@/features/servers/components/connector-header";
 import {
   attentionCount,
-  CONNECTION_KIND_KEYS,
   CONNECTOR_STATUS_KEYS,
-  connectionKind,
+  connectsAgain,
   isTelegramGroup,
   MESSAGING_INSTALL_RETURN,
   MESSAGING_TEXT,
   messagingInstallGrant,
   messagingStatus,
   platformPage,
-  telegramOrchestrator,
   type WorkspacePlatform,
-  workspaceOrchestrator,
 } from "@/features/servers/model/connectors";
+import { useReconnectOffers } from "@/features/servers/model/use-reconnect-offers";
 import { useConnectorAction } from "@/features/servers/model/use-server-connectors";
 import {
   SettingsContent,
@@ -34,8 +34,8 @@ import {
   SettingsRow,
   SettingsSection,
 } from "@/features/settings/components/settings-content";
-import { SettingsSwitch } from "@/features/settings/components/settings-controls";
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
+import { retryNotSent } from "@/features/workspace/model/connection-waits";
 import type { MobileAgent, MobileServer } from "@/features/workspace/model/workspace-types";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { currentText, type MobileText, useText } from "@/shared/lib/text";
@@ -48,6 +48,8 @@ const TITLE_KEYS = {
 } as const;
 
 const AVATAR_SIZE = 32;
+
+const NOT_SENT_INSTALL_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000];
 
 function connectionHelp(
   { t }: MobileText,
@@ -136,7 +138,6 @@ export function MessagingConnectorPage({
 }) {
   const text = useText();
   const { t, format, errorMessage } = text;
-  const { theme } = useUniwind();
   const {
     connectMessaging,
     completeMessagingInstall,
@@ -146,14 +147,22 @@ export function MessagingConnectorPage({
     addMessagingOrchestrator,
   } = useMobileWorkspaceActions();
   const action = useConnectorAction(query.refetch);
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
   const connections = query.data?.connections;
+  const reconnectOffers = useReconnectOffers(connections ?? []);
   const host = server.name;
   const title = t(TITLE_KEYS[platform]);
   if (!connections) return <ConnectorLoading query={query} />;
   const workspace = isWorkspacePlatform(platform) ? MESSAGING_TEXT[platform] : null;
   const status = messagingStatus(platform, connections, agents);
   const attention = attentionCount(platform, connections, agents);
-  const telegramAgent = workspace ? null : telegramOrchestrator(connections, agents);
+  const telegramAgent = workspace ? null : sharedOrchestrator(connections, agents);
   const orchestrator = (connection: MessagingConnection) =>
     workspace ? workspaceOrchestrator(connection, agents) : telegramAgent;
   const orchestrators = [
@@ -167,7 +176,11 @@ export function MessagingConnectorPage({
   const needsAgent = connections.find((connection) => !orchestrator(connection)) ?? null;
   const complete = (grant: { nonce: string; grant: string }) =>
     isWorkspacePlatform(platform)
-      ? completeMessagingInstall({ platform, ...grant }, server.id)
+      ? retryNotSent(
+          () => completeMessagingInstall({ platform, ...grant }, server.id),
+          NOT_SENT_INSTALL_RETRY_DELAYS_MS,
+          () => shown.current && AppState.currentState === "active",
+        )
       : Promise.resolve(false);
 
   const addAgent = (connection: MessagingConnection) =>
@@ -176,10 +189,15 @@ export function MessagingConnectorPage({
     });
   const offerAgent = (connection: MessagingConnection) => {
     if (!workspace) return;
-    Alert.alert(t(workspace.agentPromptTitle), t(workspace.agentPromptBody, { workspace: connection.workspaceName }), [
-      { text: t("mobile.server.connectors.later"), style: "cancel" },
-      { text: t("mobile.server.connectors.addAgent"), onPress: () => addAgent(connection) },
-    ]);
+    Alert.alert(
+      t(workspace.agentPromptTitle),
+      t(workspace.agentPromptBody, { workspace: connection.workspaceName }),
+      [
+        { text: t("mobile.server.connectors.later"), style: "cancel" },
+        { text: t("mobile.server.connectors.addAgent"), onPress: () => addAgent(connection) },
+      ],
+      { cancelable: true },
+    );
   };
   const connect = (place: "group" | "direct" | null) => {
     const before = new Set(connections.map((connection) => connection.workspaceId));
@@ -247,6 +265,7 @@ export function MessagingConnectorPage({
       return t(workspace ? workspace.retryAt : "mobile.server.connectors.telegram.retryAt", {
         time: format.date(new Date(connection.retryAt), { hour: "numeric", minute: "2-digit" }),
       });
+    if (connectsAgain(connection)) return t("mobile.server.connectors.helpReconnecting", { app: title });
     const help = connectionHelp(text, platform, connection.state, host);
     if (help) return help;
     if (workspace) return t(workspace.connectionDescription);
@@ -295,44 +314,19 @@ export function MessagingConnectorPage({
                   )
             }
           >
-            <SettingsGroupRow>
-              <SettingsRow
-                disclosure={false}
-                supportingText={note(connection)}
-                trailing={
-                  <Typography.Paragraph
-                    type="body-xs"
-                    className={kind === "attention" ? "text-warning-text" : "text-grouped-secondary"}
-                  >
-                    {t(CONNECTION_KIND_KEYS[kind])}
-                  </Typography.Paragraph>
-                }
-              >
-                <Typography.Paragraph>{name}</Typography.Paragraph>
-              </SettingsRow>
-            </SettingsGroupRow>
-            {kind === "live" || kind === "paused" ? (
-              <SettingsGroupRow>
-                <SettingsRow>
-                  <SettingsSwitch
-                    value={connection.enabled}
-                    disabled={action.busy}
-                    label={t("mobile.server.connectors.answerMessages")}
-                    dark={theme === "dark"}
-                    onValueChange={(enabled) =>
-                      void action.perform(async () => {
-                        await setMessagingEnabled(
-                          { platform, workspaceId: connection.workspaceId, enabled },
-                          server.id,
-                        );
-                      })
-                    }
-                  />
-                </SettingsRow>
-              </SettingsGroupRow>
-            ) : null}
+            <ConnectionStatusRows
+              connection={connection}
+              name={name}
+              supportingText={note(connection)}
+              disabled={action.busy}
+              onEnabledChange={(enabled) =>
+                void action.perform(async () => {
+                  await setMessagingEnabled({ platform, workspaceId: connection.workspaceId, enabled }, server.id);
+                })
+              }
+            />
             <MessagingStatusRows serverId={server.id} connection={connection} disabled={action.busy} />
-            {kind === "attention" && connection.state !== "removed" ? (
+            {(kind === "attention" && connection.state !== "removed") || reconnectOffers.offers(connection) ? (
               <SettingsGroupRow>
                 <SettingsRow
                   disclosure={false}
@@ -341,7 +335,10 @@ export function MessagingConnectorPage({
                     action: t("mobile.server.connectors.reconnect"),
                     name,
                   })}
-                  onPress={() => reconnect(connection)}
+                  onPress={() => {
+                    reconnectOffers.restart(connection);
+                    reconnect(connection);
+                  }}
                 >
                   <Typography.Paragraph className="text-accent">
                     {t("mobile.server.connectors.reconnect")}
