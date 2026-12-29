@@ -3571,6 +3571,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         emitToolUsage: (usage) => this.emit("toolUsage", usage),
         noteMcpCall: (externalThreadId, server, failed) => this.#threads.noteMcpCall(externalThreadId, server, failed),
         forgetMcpCalls: (externalThreadId) => this.#threads.forgetMcpCalls(externalThreadId),
+        noteMcpKeyAnswer: (provider, externalThreadId, server, refused) =>
+          this.#threads.noteMcpKeyAnswer(provider, externalThreadId, server, refused),
         turnModel: (agentId, turnId) => this.#drain.modelForTurn(agentId, turnId),
         followProviderModel: (agentId, from, to) => {
           Effect.runFork(
@@ -3901,6 +3903,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             this.#threads.missingChatTools(agentId, threadId, config, tested),
           callsFailUntilReload: (agentId, threadId, config) =>
             this.#threads.mcpCallsFailUntilRefresh(agentId, threadId, config),
+          savedKeyRefused: (config) => this.#threads.mcpSavedKeyRefused(config),
         },
         () => options.mcpAgentAccessReadable?.() ?? true,
       ),
