@@ -3,7 +3,9 @@ import {
   BILLING_METADATA,
   type BillingCurrency,
   type BillingInterval,
+  type BillingPlanId,
   type BillingStorageTier,
+  parseBillingLookupKey,
   parseStorageTierPrice,
 } from "@openbot/contracts/billing";
 import { type BillingAddress, type BillingBusiness, parseBillingAddress } from "@openbot/contracts/billing-details";
@@ -197,6 +199,8 @@ const subscriptionSchema = Schema.Struct({
           id: Schema.String,
           status: Schema.optional(Schema.NullOr(Schema.String)),
           billing_reason: Schema.optional(Schema.NullOr(Schema.String)),
+          amount_due: Schema.optional(Schema.NullOr(Schema.Int)),
+          next_payment_attempt: Schema.optional(Schema.NullOr(Schema.Int)),
         }),
       ]),
     ),
@@ -773,8 +777,7 @@ export class StripeClient {
       : null;
     const fallback = input.referralCouponId ? withDiscount(body, "coupon", input.referralCouponId) : body;
     const session = yield* promotionCodeId
-      ? // A code whose restrictions this order does not meet (a first order only, a minimum amount, other
-        create(withDiscount(body, "promotion_code", promotionCodeId)).pipe(
+      ? create(withDiscount(body, "promotion_code", promotionCodeId)).pipe(
           Effect.catchIf(isRefusedPromotionCode, () => create(fallback)),
         )
       : create(fallback);
@@ -1203,6 +1206,16 @@ export function subscriptionLicenseItem(subscription: StripeSubscription): Strip
   return subscription.items.data.find((item) => isLicensePrice(item.price)) ?? null;
 }
 
+export function planLookupKey(price: {
+  lookup_key: string | null;
+  metadata: Readonly<Record<string, string>>;
+}): { plan: BillingPlanId; interval: BillingInterval } | null {
+  return (
+    parseBillingLookupKey(price.lookup_key) ??
+    parseBillingLookupKey(`openbot_${price.metadata.openbot_plan}_${price.metadata.openbot_interval}`)
+  );
+}
+
 function isStoragePrice(price: { lookup_key: string | null; metadata: Readonly<Record<string, string>> }) {
   return parseStorageTierPrice(price) !== null;
 }
@@ -1290,6 +1303,37 @@ export function subscriptionLatestCycleInvoiceStatus(subscription: StripeSubscri
     : null;
 }
 
+export interface FailedRenewal {
+  invoiceId: string;
+  amountDue: number | null;
+  nextAttemptAt: number | null;
+}
+
+export function subscriptionFailedRenewal(subscription: StripeSubscription): FailedRenewal | null {
+  const invoice = subscription.latest_invoice;
+  if (
+    subscription.status !== "past_due" ||
+    subscriptionCancelling(subscription) ||
+    !invoice ||
+    typeof invoice === "string"
+  )
+    return null;
+  if (subscriptionLatestCycleInvoiceStatus(subscription) !== "open") return null;
+  return {
+    invoiceId: invoice.id,
+    amountDue: invoice.amount_due ?? null,
+    nextAttemptAt: typeof invoice.next_payment_attempt === "number" ? invoice.next_payment_attempt * 1_000 : null,
+  };
+}
+
+export function subscriptionUnpaid(subscription: StripeSubscription): boolean {
+  return subscription.status === "unpaid" && !subscriptionCancelling(subscription);
+}
+
+function subscriptionCancelling(subscription: StripeSubscription): boolean {
+  return subscription.cancel_at_period_end || typeof subscription.cancel_at === "number";
+}
+
 export function subscriptionCustomerId(subscription: StripeSubscription): string {
   return typeof subscription.customer === "string" ? subscription.customer : subscription.customer.id;
 }
@@ -1308,7 +1352,6 @@ export const verifyStripeSignature = Effect.fn("verifyStripeSignature")(function
   header: string | null,
   secret: string,
   now = Date.now(),
-  toleranceSeconds = SIGNATURE_TOLERANCE_SECONDS,
 ) {
   if (!header || !secret) return false;
   let timestamp: string | null = null;
@@ -1322,7 +1365,7 @@ export const verifyStripeSignature = Effect.fn("verifyStripeSignature")(function
     else if (name === "v1" && /^[0-9a-f]{64}$/u.test(value)) signatures.push(value);
   }
   if (!timestamp || !/^\d{1,12}$/u.test(timestamp) || signatures.length === 0) return false;
-  if (Math.abs(now / 1_000 - Number(timestamp)) > toleranceSeconds) return false;
+  if (Math.abs(now / 1_000 - Number(timestamp)) > SIGNATURE_TOLERANCE_SECONDS) return false;
   const key = yield* Effect.tryPromise({
     try: () => importHmacSha256Key(secret, "sign"),
     catch: () => new StripeTransportError({}),

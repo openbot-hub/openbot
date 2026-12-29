@@ -6,10 +6,8 @@ export const messages = {
   "error.team.ownerEmailRequired": "Melde dich mit der OpenBot-E-Mail-Adresse an, mit der dieser Host erstellt wurde.",
   "error.team.hostNotConfigured": "Der Teamhost ist nicht eingerichtet.",
   "error.team.alreadyConfigured": "Der Teamserver ist bereits eingerichtet.",
-  "error.team.identityCreateFailed": "Die Teamidentität konnte nicht erstellt werden.",
   "error.team.accountChangedDuringCreate":
     "Das angemeldete Konto wurde während der Erstellung dieses Servers geändert.",
-  "error.team.notConfigured": "Dieser OpenBot wurde nicht eingerichtet.",
   "error.team.keyRotationMissing": "Es wartet keine Änderung des Serverschlüssels.",
   "error.team.serverNotActive": "Dieser Server ist für das angemeldete Konto nicht mehr aktiv.",
   "error.team.newServerHasWallet":
@@ -86,6 +84,8 @@ export const messages = {
   "error.team.routineCheckScriptsUnsupported":
     "Prüfskripte für Routinen werden von dieser Verbindung nicht unterstützt.",
   "error.team.routineEndTimesUnsupported": "Endzeiten für Routinen werden von dieser Verbindung nicht unterstützt.",
+  "error.team.routineModelsUnsupported": "Modelle für Routinen werden von dieser Verbindung nicht unterstützt.",
+  "error.team.threadModelsUnsupported": "Modelle für Threads werden von dieser Verbindung nicht unterstützt.",
   "error.team.historyDeleteUnsupported": "Diese Verbindung unterstützt das Löschen des Verlaufs nicht.",
   "error.team.channelTaskCancelUnsupported": "Diese Verbindung unterstützt das Abbrechen von Kanalaufgaben nicht.",
   "error.team.membersCannotDeleteChannels": "Mitglieder können keine Kanäle löschen.",
@@ -102,6 +102,8 @@ export const messages = {
   "error.team.chatColorsUnsupported": "Diese Verbindung unterstützt keine Chatfarben.",
   "error.team.routineRunPlaceUnsupported": "Diese Verbindung kann nicht ändern, wo eine Routine läuft.",
   "error.team.routinePauseReasonsUnsupported": "Diese Verbindung kann nicht zeigen, warum eine Routine pausiert ist.",
+  "error.team.routineFailureHoldsUnsupported":
+    "Diese Verbindung kann nicht zeigen, welche Routinen OpenBot verlangsamt oder pausiert hat.",
   "error.team.activeQueuesUnsupported": "Diese Verbindung kann die Warteschlangen aller Agenten nicht anzeigen.",
   "error.team.routinesOnceUnsupported": "Diese Verbindung kann keine Routinen speichern, die einmal laufen.",
   "error.team.routineRunCommandUnsupported": "Diese Verbindung kann den Ausführungsbefehl einer Routine nicht liefern.",
@@ -178,6 +180,7 @@ export const messages = {
   "error.team.localServersUnsupported": "Diese Verbindung unterstützt keine Server auf diesem Computer.",
   "error.team.routineResultsUnsupported": "Diese Verbindung unterstützt keine Ziele für Routinen.",
   "error.team.agentSkillLimitUnsupported": "Diese Verbindung unterstützt das Fähigkeitenlimit der Agenten nicht.",
+  "error.team.newAgentSkillsUnsupported": "Diese Verbindung unterstützt keine Fähigkeiten für neue Agenten.",
   "error.team.agentMemoryLimitUnsupported": "Diese Verbindung unterstützt das Erinnerungslimit der Agenten nicht.",
   "error.team.retentionUnsupported": "Diese Verbindung unterstützt die Einstellungen der Datenaufbewahrung nicht.",
   "error.team.agentMemoryArchiveUnsupported":

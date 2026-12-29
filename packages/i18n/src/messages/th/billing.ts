@@ -123,6 +123,8 @@ export const messages = {
   "billing.license.reminder.credits": "รับ {starter} เครดิตด้วย Starter หรือ {team} เครดิตด้วย Team สำหรับ {people} คน",
   "billing.license.reminder.supportTitle": "สนับสนุนการอัปเดตในอนาคต",
   "billing.license.reminder.support": "การซื้อใบอนุญาตช่วยให้เราแก้ไขข้อผิดพลาดและพัฒนาฟีเจอร์ใหม่",
+  "billing.license.reminder.price": "เริ่มต้น {price} ต่อเดือน",
+  "billing.license.reminder.priceYearly": "เริ่มต้น {price} ต่อเดือน เรียกเก็บรายปี",
   "billing.license.buy": "ซื้อไลเซนส์",
   "billing.license.offer.title": "ไลเซนส์เชิงพาณิชย์",
   "billing.license.offer.description": "Starter สำหรับผู้ใช้ 1 คน หรือ Team สำหรับผู้ใช้ {count} คนขึ้นไป",
@@ -130,6 +132,7 @@ export const messages = {
   "billing.license.buy.confirm": "ไปที่การชำระเงิน",
   "billing.license.trial.until": "ฟรีจนถึง {date}",
   "billing.license.trial.confirm": "เริ่มทดลองใช้ฟรี",
+  "billing.license.dueToday": "ชำระวันนี้ ไม่รวม VAT",
   "billing.license.work.used": "ผู้ใช้ {used} จาก {users} คน",
   "billing.license.tier.starter.title": "ไลเซนส์ Starter",
   "billing.license.tier.team.title": "ไลเซนส์ Team",
@@ -280,6 +283,9 @@ export const messages = {
   "billing.details.businessMissing": "กรอกชื่อบริษัทและที่อยู่",
   "billing.details.countryMissing": "เลือกประเทศสำหรับการเรียกเก็บเงิน",
   "billing.details.saveFailed": "บันทึกรายละเอียดการเรียกเก็บเงินไม่สำเร็จ",
+  "billing.countryPrompt.title": "ก่อนชำระเงิน",
+  "billing.countryPrompt.description":
+    "เลือกประเทศสำหรับการเรียกเก็บเงิน OpenBot ต้องใช้ข้อมูลนี้เพื่อคำนวณภาษีมูลค่าเพิ่มของการชำระเงินนี้",
   "billing.referral.split":
     "เพื่อนของคุณได้ส่วนลด {percent} สำหรับการชำระเงินครั้งแรก คุณได้รับ {percent} ของการชำระเงินแต่ละครั้งของเพื่อนเป็นเครดิต",
   "billing.referral.split.friend": "ส่วนลด {percent} สำหรับการชำระเงินครั้งแรกของเพื่อน",

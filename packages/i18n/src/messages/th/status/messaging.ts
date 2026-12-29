@@ -9,6 +9,9 @@ export const messages = {
   "status.messaging.failed": "OpenBot ไม่สามารถทำคำขอนี้ให้เสร็จได้ ดูรายละเอียดได้ที่โฮสต์ OpenBot",
   "status.messaging.stalled": "เอเจนต์ไม่มีความคืบหน้าเป็นเวลานาน OpenBot จึงยุติคำขอนี้ ส่งข้อความอีกครั้ง",
   "status.messaging.noAnswer": "OpenBot ทำงานเสร็จโดยไม่มีคำตอบที่เป็นข้อความ",
+  "status.messaging.answerNotPosted":
+    "เอเจนต์ทำงานเสร็จแล้ว แต่ OpenBot ยืนยันไม่ได้ว่าคำตอบถูกโพสต์ที่นี่ ถ้าไม่เห็นคำตอบ ให้ส่งข้อความอีกครั้ง",
+  "status.messaging.answerNotConfirmed": "OpenBot ยืนยันไม่ได้ว่าคำตอบนี้ถูกโพสต์แล้ว ผู้รับจึงอาจไม่ได้รับคำตอบ",
   "status.messaging.noAgent": "ยังไม่มีเอเจนต์ที่ตอบที่นี่ได้ เพิ่ม Slack Orchestrator ใน OpenBot",
   "status.messaging.delegated": "เพื่อนร่วมทีมกำลังดำเนินการ คำตอบจะมาที่นี่",
   "status.messaging.delegatedBehindOtherWork": "เพื่อนร่วมทีมจะเริ่มทำหลังจากทำงานปัจจุบันเสร็จ คำตอบจะมาที่นี่",
@@ -59,6 +62,7 @@ export const messages = {
   "status.messaging.whatsappNoAgent": "ยังไม่มีเอเจนต์ที่ตอบที่นี่ได้ เพิ่ม WhatsApp Orchestrator ใน OpenBot",
   "status.messaging.whatsappApprovalMenu": "ตอบ 1 เพื่ออนุมัติ หรือ 2 เพื่อปฏิเสธ",
   "status.messaging.whatsappStopMenu": "ตอบ stop เพื่อหยุด",
+  "status.messaging.whatsappQuotedMedia": "ไฟล์แนบ",
   "status.messaging.whatsappPairingCode": "หมายเลขนี้ตอบเฉพาะคนที่เจ้าของอนุญาตเท่านั้น แจ้งรหัสนี้ให้เจ้าของ: {code}",
   "status.messaging.whatsappPairingApproved": "ตอนนี้คุณส่งคำขอไปยังหมายเลขนี้ได้แล้ว",
   "status.messaging.whatsappOwnChat": "ส่งข้อความถึงตัวเอง",
