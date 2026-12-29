@@ -461,6 +461,8 @@ async function newRelicCase(
     localhostRefused = false,
     pageBlocksLoopbackIp = false,
     firewallBlocksLoopback = false,
+    httpsReturnsOnly = false,
+    savedApp = false,
     ownPort = 28_417,
   }: {
     issuer?: string;
@@ -476,6 +478,8 @@ async function newRelicCase(
     localhostRefused?: boolean;
     pageBlocksLoopbackIp?: boolean;
     firewallBlocksLoopback?: boolean;
+    httpsReturnsOnly?: boolean;
+    savedApp?: boolean;
     ownPort?: number;
   },
 ): Promise<Case> {
@@ -504,8 +508,9 @@ async function newRelicCase(
           ...(scopesSupported ? { scopes_supported: scopesSupported } : {}),
           response_types_supported: ["code"],
           code_challenge_methods_supported: ["S256"],
-          grant_types_supported: ["authorization_code", "refresh_token"],
+          grant_types_supported: httpsReturnsOnly ? ["authorization_code"] : ["authorization_code", "refresh_token"],
           token_endpoint_auth_methods_supported: ["none"],
+          ...(httpsReturnsOnly ? { client_id_metadata_document_supported: true } : {}),
         });
       if (target.href === NEW_RELIC_REGISTRATION && init?.method === "POST") {
         const asked = registrationRequest.parse(JSON.parse(String(init.body)));
@@ -516,6 +521,11 @@ async function newRelicCase(
             status: 403,
             headers: { "content-type": "text/html" },
           });
+        if (httpsReturnsOnly && asked.redirect_uris.some((address) => !address.startsWith("https://")))
+          return Response.json(
+            { error: "invalid_client_metadata", error_description: "Redirect URI must be an HTTPS/SSL URI." },
+            { status: 400 },
+          );
         const refused = [
           ...(hostedRefused ? ["https://openbot.run/mcp-sign-in/"] : []),
           ...(localhostRefused ? ["http://localhost"] : []),
@@ -569,6 +579,8 @@ async function newRelicCase(
       signInTimeoutMs: 10_000,
       lookup: () => Effect.succeed(["162.247.241.14"]),
     });
+    if (savedApp)
+      await runCauseEffect(oauth.saveSignInApp(mcpUrl, { clientId: "e2e-saved-app", clientSecret: null, scope: "" }));
     let attempt = 0;
     const relayed = async (page: string) => {
       pages.push(page);
@@ -617,7 +629,7 @@ async function newRelicCase(
 
 async function runSiteReturnCases(
   service: string,
-  server: { mcpUrl: string; issuer: string; firewallBlocksLoopback?: boolean },
+  server: { mcpUrl: string; issuer: string; firewallBlocksLoopback?: boolean; httpsReturnsOnly?: boolean },
 ): Promise<{ entry: Case; expected: string[]; error: string | null }[]> {
   const here = { ...server, offeredRedirect: "openbot://mcp-auth", openedHere: true };
   const relay = MCP_OAUTH_RELAY_URL;
@@ -654,6 +666,11 @@ async function runSiteReturnCases(
       { ...here, attempts: 2, storedClientRedirects: [loopback], storedTokens: true },
       [`register ${relay}`, `page ${relay}`, ...signedIn(relay)],
     ),
+    await signInCase(
+      "saved-sign-in-app-returns-through-the-site",
+      { ...here, savedApp: true },
+      signedIn(relay).slice(1),
+    ),
     await signInCase("web-client-keeps-its-return", { ...server, offeredRedirect: web }, signedIn(web)),
     await signInCase(
       "refused-web-return-goes-through-the-site",
@@ -673,7 +690,7 @@ async function runSiteReturnCases(
     ),
     await signInCase(
       "other-issuer-keeps-loopback",
-      { ...here, issuer: "https://signin.example.com", firewallBlocksLoopback: false },
+      { ...here, issuer: "https://signin.example.com", firewallBlocksLoopback: false, httpsReturnsOnly: false },
       signedIn(loopback),
     ),
   ];
@@ -1423,6 +1440,11 @@ async function main(): Promise<void> {
         mcpUrl: "https://mcp.nocfo.io/",
         issuer: "https://login.nocfo.io",
         firewallBlocksLoopback: true,
+      })),
+      ...(await runSiteReturnCases("found", {
+        mcpUrl: "https://my.found.com/api/mcp",
+        issuer: "https://my.found.com",
+        httpsReturnsOnly: true,
       })),
     ];
     for (const { entry, expected, error } of siteReturnCases) {

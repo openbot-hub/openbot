@@ -545,7 +545,8 @@ the relay, and that another server that names Meta's issuer does not get the app
 TradingView registers clients, but it accepts neither a loopback address on its sign-in page nor
 `openbot://` at registration. `RELAY_RETURN_MCP_SERVERS` gives it the same `openbot.run` redirect with a
 client that OpenBot registers. NoCFO is in the same list, because its firewall answers 403 to each
-registration, sign-in page and token request that names a loopback address. The dialog of a joined server shows that OpenBot waits for the browser
+registration, sign-in page and token request that names a loopback address. Found is in the list too, because
+its registration accepts only `https` return addresses. The dialog of a joined server shows that OpenBot waits for the browser
 only when the listener of that computer has port 28417, and always takes a pasted address.
 When the page returns to a loopback address, or through this redirect, and OpenBot cannot receive it, the
 dialog shows the paste steps and says that the last page does not load (`signInPageReturnsToLoopback`).
