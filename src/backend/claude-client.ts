@@ -4861,7 +4861,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     runtime.lastOutputAt = Date.now();
     const apiRetry = message.type === "system" && message.subtype === "api_retry";
     const unreachable = apiRetry && message.error_status === null && !message.no_response;
-    if (runtime.activeTurn && !isToolHeartbeat(message)) {
+    if (runtime.activeTurn && !isKeepAlive(message)) {
       runtime.activeTurn.lastActivityAt = runtime.lastOutputAt;
       runtime.activeTurn.hostCallsStoppedAt = null;
     }
@@ -6390,7 +6390,8 @@ function suggestsPrompts(config: ThreadConfig): boolean {
   return !config.profileGeneration && !config.outputSchema;
 }
 
-function isToolHeartbeat(message: ClaudeStreamMessage): boolean {
+function isKeepAlive(message: ClaudeStreamMessage): boolean {
+  if (message.type === "stream_event") return isRecord(message.event) && message.event.type === "ping";
   return message.type === "tool_progress" && "heartbeat" in message && message.heartbeat === true;
 }
 
