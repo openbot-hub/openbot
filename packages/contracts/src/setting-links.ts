@@ -23,6 +23,7 @@ export const SETTING_LINK_SCOPES = {
   "notifications.preview": "app",
   "notifications.task-sound": "app",
   "notifications.action-sounds": "app",
+  "keyboard.ask-screen": "app",
   "voice.dictation": "app",
   "voice.dictation-language": "app",
   "voice.preferred-languages": "app",

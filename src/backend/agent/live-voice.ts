@@ -129,6 +129,8 @@ function wholeSpeech(text: string): string | null {
 const HEARD_LINE_LIMIT = 20;
 const USER_LINE_WAIT_MS = 2_000;
 const MATCH_SETTLE_MS = 500;
+const VOICE_START_LIMIT_MS = 2_000;
+const VOICE_SILENCE_LIMIT_MS = 4_000;
 const ENDED_CALL_KEPT_MS = 60 * 60_000;
 const transcriptKey = (text: string) =>
   text
@@ -268,7 +270,12 @@ interface DeliveryUpdates {
   readonly since: number;
   readonly texts: Set<string>;
   readonly said: Set<string>;
-  readonly speech: Map<Fiber.Fiber<void>, { started: boolean }>;
+  readonly speech: Map<Fiber.Fiber<void>, { started: boolean; isUpdate?: true }>;
+}
+
+interface VoiceOutput {
+  silentAt: number;
+  readonly ended: Deferred.Deferred<void>;
 }
 
 interface LiveSession {
@@ -298,6 +305,7 @@ interface LiveSession {
   readonly onRequest: (request: AppServerRequest) => void;
   readonly onExit: (error: Error) => void;
   readonly speech: Semaphore.Semaphore;
+  voiceOutput: VoiceOutput | null;
   readonly answeredTurns: Set<string>;
   readonly tasks: Set<Fiber.Fiber<void>>;
   readonly updates: Map<string, DeliveryUpdates>;
@@ -378,6 +386,7 @@ export class LiveVoice {
         this.#end(session, sourceText("error.voice.live.disconnected"));
       },
       speech: Semaphore.makeUnsafe(1),
+      voiceOutput: null,
       answeredTurns: new Set(),
       tasks: new Set(),
       updates: new Map(),
@@ -548,6 +557,8 @@ export class LiveVoice {
             { type: "transcript", sessionId: session.id, role, text, final },
             session.owner?.memberId ?? null,
           );
+        if (role === "assistant" && final) voiceEnded(session);
+        else if (role === "assistant" && text) expectVoice(session, VOICE_SILENCE_LIMIT_MS);
         if (final || text) trackTranscript(session, role, final, text ?? "");
         return;
       }
@@ -733,15 +744,19 @@ export class LiveVoice {
           if (Date.parse(message.createdAt) < updates.since || !showsNarration(message.text, updates.texts)) continue;
           const text = speechTextFromMarkdown(this.#hooks.redact(message.text));
           if (session.queueNotice && session.queueNotice !== "spoken") this.#updateQueueNotice(session);
+          if (!text) continue;
           const key = transcriptKey(text);
-          const request = { started: false };
+          for (const { speech } of this.#turnUpdates(session, turnId)) dropWaiting(speech, true);
+          const request = { started: false, isUpdate: true as const };
           const fiber = this.#say(
             session,
-            Effect.sync(() => {
-              request.started = true;
-              if (key) updates.said.add(key);
-              return { text };
-            }),
+            untilVoiceEnds(session).pipe(
+              Effect.map(() => {
+                request.started = true;
+                if (key) updates.said.add(key);
+                return { text };
+              }),
+            ),
             true,
             () => updates.said.delete(key),
           );
@@ -772,7 +787,7 @@ export class LiveVoice {
     const updates = session.updates.get(deliveryId);
     if (!updates) return;
     session.updates.delete(deliveryId);
-    for (const [fiber, { started }] of updates.speech) if (!started) Effect.runFork(Fiber.interrupt(fiber));
+    dropWaiting(updates.speech);
   }
 
   #speech(agentId: string, reply: LiveVoiceReply): Effect.Effect<SpokenLine> {
@@ -809,6 +824,7 @@ export class LiveVoice {
         if (!line.text || !threadId || !this.#sessions.has(session.id)) return Effect.void;
         const text = this.#hooks.redact(line.text);
         const input = this.#hooks.redact(speechInput({ ...line, text }));
+        expectVoice(session, VOICE_START_LIMIT_MS);
         return session.client
           .request("thread/realtime/appendSpeech", { threadId, text: input }, decodeRecordResponse)
           .pipe(
@@ -953,6 +969,32 @@ export class LiveVoice {
     if (announce) this.#hooks.emit({ type: "ended", sessionId: session.id, error }, session.owner?.memberId ?? null);
   }
 }
+
+function dropWaiting(speech: DeliveryUpdates["speech"], onlyUpdates = false): void {
+  for (const [fiber, { started, isUpdate }] of speech)
+    if (!started && (isUpdate || !onlyUpdates)) Effect.runFork(Fiber.interrupt(fiber));
+}
+
+function expectVoice(session: LiveSession, limitMs: number): void {
+  const silentAt = performance.now() + limitMs;
+  if (session.voiceOutput) session.voiceOutput.silentAt = Math.max(session.voiceOutput.silentAt, silentAt);
+  else session.voiceOutput = { silentAt, ended: Deferred.makeUnsafe<void>() };
+}
+
+function voiceEnded(session: LiveSession): void {
+  const output = session.voiceOutput;
+  session.voiceOutput = null;
+  if (output) Deferred.doneUnsafe(output.ended, Effect.void);
+}
+
+const untilVoiceEnds = Effect.fn("LiveVoice.untilVoiceEnds")(function* (session: LiveSession) {
+  while (session.voiceOutput) {
+    const { silentAt, ended } = session.voiceOutput;
+    const remaining = silentAt - performance.now();
+    if (remaining <= 0) voiceEnded(session);
+    else yield* Deferred.await(ended).pipe(Effect.timeoutOption(Math.ceil(remaining)));
+  }
+});
 
 const lastTranscript = Effect.fn("LiveVoice.lastTranscript")(function* (session: LiveSession) {
   while (session.threadId && session.userLine) yield* Deferred.await(session.userLine.changed);

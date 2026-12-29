@@ -540,6 +540,7 @@ interface ThreadRun {
   model: string;
 }
 
+const THREAD_RUNS_LIMIT = 4_096;
 const threadRuns = new WeakMap<DatabaseSync, Map<string, ThreadRun>>();
 
 export function noteThreadRun(
@@ -548,9 +549,17 @@ export function noteThreadRun(
   { id: agentId, provider, model }: ThreadRun & { id: string },
   messageIds: readonly string[],
 ): void {
-  const runs = threadRuns.get(db) ?? new Map<string, ThreadRun>();
+  let runs = threadRuns.get(db);
+  if (!runs) {
+    runs = new Map<string, ThreadRun>();
+    threadRuns.set(db, runs);
+  }
+  runs.delete(threadId);
   runs.set(threadId, { provider, model });
-  threadRuns.set(db, runs);
+  if (runs.size > THREAD_RUNS_LIMIT) {
+    const oldest = runs.keys().next().value;
+    if (oldest !== undefined) runs.delete(oldest);
+  }
   for (const messageId of messageIds)
     cachedStatement(
       db,

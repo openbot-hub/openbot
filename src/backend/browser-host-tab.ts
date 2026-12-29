@@ -42,6 +42,7 @@ export interface BrowserHostTab {
   hasSharedBrowsingContext?: boolean;
   secretDocument?: boolean;
   secretShown?: boolean;
+  blankBeforeReload?: boolean;
   keptSecrets?: readonly string[] | undefined;
   filledCard?: boolean;
   chargedCardFill?: { payment: string; numberField: string } | undefined;
@@ -70,6 +71,7 @@ export interface BrowserHostTab {
   crashes?: number;
   crashProcessLimit?: number | null;
   processLimitHits?: number | null;
+  pageStopped?: true;
   endingSilentPage?: boolean;
   documents: number;
   challengeWait?: { document: number; waitedMs: number };
@@ -113,6 +115,8 @@ export interface BrowserHostTab {
     | { origin: string; submitted: boolean; replaced: boolean; running: boolean; pageAlerts: string[] }
     | undefined;
   httpSignIn?: BrowserHttpSignInPrompt | undefined;
+  appLink?: { id: string; schemes: ReadonlySet<string> } | undefined;
+  appLinkNotedSinceAction?: boolean;
   insecureHttpSignIn?: true | undefined;
   mainFrameRequestUrl?: string | undefined;
   httpSignInAnswer?: (BrowserHttpSignInRealm & { username: string; password: string }) | undefined;
@@ -178,10 +182,12 @@ export function toPublicTab(tab: BrowserHostTab): BrowserTab {
     canGoForward: hasHistoryEntry(tab.contents, 1),
     ...(tab.openerTabId ? { openerTabId: tab.openerTabId } : {}),
     ...(tab.popupFailure ? { popupFailure: tab.popupFailure } : {}),
+    ...(tab.pageStopped ? { pageStopped: true as const } : {}),
     ...(tab.permissionRequest ? { permissionRequest: tab.permissionRequest } : {}),
     ...(tab.httpSignIn && !tab.secret
       ? { httpSignIn: { origin: tab.httpSignIn.origin, ...(tab.httpSignIn.refused ? { refused: true as const } : {}) } }
       : {}),
+    ...(tab.appLink && !tab.secret ? { appLink: { id: tab.appLink.id } } : {}),
     ...elementNotesField(tab),
   };
 }

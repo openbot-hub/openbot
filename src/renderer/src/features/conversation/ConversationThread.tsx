@@ -185,7 +185,7 @@ export function ConversationThread() {
     },
   );
   const awaiting = createMemo(() =>
-    threadAwaitingReplies(props.threads?.open, props.agents, props.agentWaits, props.queue),
+    threadAwaitingReplies(props.threads?.open, props.namedAgents ?? props.agents, props.agentWaits, props.queue),
   );
   const view = () => {
     const agent = props.agent;
@@ -358,6 +358,8 @@ export function ConversationThread() {
             limit={current().threads.limit}
             agent={current().agent}
             agents={props.agents}
+            namedAgents={props.namedAgents}
+            canOpenAgent={props.canOpenAgent}
             messages={shownMessages()}
             placedPages={placedPages()}
             skills={installedSkills()}

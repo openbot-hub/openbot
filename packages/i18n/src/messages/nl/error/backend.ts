@@ -347,6 +347,10 @@ export const messages = {
     "Deze agent heeft al {count} open wachtpunten. Sluit een wachtpunt met openbot.close_wait voordat je een nieuw opent.",
   "error.backend.agentWaitGone":
     "Dit wachtpunt is niet open. De agent heeft het gesloten, of iemand heeft het geannuleerd.",
+  "error.backend.agentWaitOtherAgent":
+    "Dit wachtpunt is open, maar het hoort bij een andere agent. Roep openbot.close_wait opnieuw aan met agentId {agentId} om het te sluiten.",
+  "error.backend.agentWaitUnknown":
+    "Geen open wachtpunt heeft deze id. Het wachtpunt is al gesloten, of de id is onjuist. Het resultaat bevat de open wachtpunten.",
   "error.backend.agentWaitNoRequest":
     "Een wachtpunt heeft een bericht nodig om verder te gaan. Deze beurt heeft geen bericht.",
   "error.backend.agentWaitOwnChatOnly":
@@ -519,6 +523,8 @@ export const messages = {
     "{provider} kon de GitHub-tools niet ophalen, omdat GitHub niet antwoordde. Open GitHub in Marktplaats, Apps, en verbind het opnieuw als daarom wordt gevraagd. Begin daarna een nieuwe chat om het opnieuw te proberen.",
   "error.backend.computerUseNotStarted":
     "{provider} kon PC-besturing niet starten, dus agents kunnen nu geen andere apps gebruiken. Begin een nieuwe chat om het opnieuw te proberen. Als het weer mislukt, start OpenBot opnieuw en controleer de instelling in Instellingen, PC-besturing.",
+  "error.backend.codexAutoReviewRequired":
+    "Het Codex-beleid van je organisatie vereist automatische beoordeling. Codex keurt de acties van deze agent goed of af, dus OpenBot vraagt het je niet eerst.",
   "error.backend.mcpOAuthProxyUnavailable":
     "OpenBot kon de lokale inlogverbinding voor deze server niet starten. Start OpenBot opnieuw en probeer het nog eens.",
   "error.backend.mcpOAuthSignInNeeded":
@@ -528,6 +534,8 @@ export const messages = {
   "error.backend.mcpOAuthScopeUnavailable":
     "De MCP-server heeft voor dit verzoek meer toegang nodig dan de Google-inlog van OpenBot kan geven. De inlog blijft behouden voor de andere tools, en een nieuwe inlog kan deze toegang niet geven. De gebruiker kan deze actie in de app zelf doen, bijvoorbeeld op de webpagina, of in OpenBot een eigen inlog-app voor deze server opslaan.",
   "error.backend.mcpServerUnreachable": "OpenBot kan de server niet bereiken. Controleer de URL en je netwerk.",
+  "error.backend.mcpServerUnreachableAt":
+    "De computer waarop OpenBot draait, kon geen verbinding maken met {host}. Controleer of een firewall, een VPN, een proxy of een DNS-filter op die computer dit adres niet blokkeert.",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot vertrouwt het beveiligingscertificaat van deze server niet. Zorg dat de computer waarop OpenBot draait het vertrouwt. Heb je het vertrouwd nadat OpenBot was gestart, sluit OpenBot dan op die computer af en open het opnieuw.",
   "error.backend.mcpLocalServerOff":

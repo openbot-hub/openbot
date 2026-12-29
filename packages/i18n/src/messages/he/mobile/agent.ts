@@ -231,6 +231,8 @@ export const messages = {
   "mobile.agent.webhook.secret": "סוד חתימה",
   "mobile.agent.webhook.secretHidden": "סוד חתימה, מוסתר",
   "mobile.agent.webhook.secretOnce": "יש להעתיק את הסוד הזה עכשיו. הוא לא יוצג שוב.",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot לא יכול לקרוא את סוד החתימה של השגרה הזו, ולכן הוא דוחה כל בקשה. יש ליצור את הסוד מחדש ולמסור את הסוד החדש לשולח.",
   "mobile.agent.webhook.copySecret": "העתקת הסוד",
   "mobile.agent.webhook.secretUrl": "כתובת עם הסוד",
   "mobile.agent.webhook.copySecretUrl": "העתקת הכתובת עם הסוד",
@@ -314,6 +316,7 @@ export const messages = {
   "mobile.agent.record.minute": "דקה",
   "mobile.agent.record.timeZone": "אזור זמן",
   "mobile.agent.record.missedPolicy": "אם השרת היה כבוי בזמן המתוזמן",
+  "mobile.agent.record.missedPolicyBusy": "אם השרת היה כבוי או עסוק בזמן המתוזמן",
   "mobile.agent.record.missedPolicy.skip": "דילוג על הריצה הזאת",
   "mobile.agent.record.missedPolicy.runOnce": "הרצה פעם אחת כשהשרת חוזר",
   "mobile.agent.record.checkScript": "סקריפט בדיקה",

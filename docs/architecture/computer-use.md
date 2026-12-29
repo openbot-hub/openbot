@@ -164,6 +164,15 @@ therefore holds a nonblocking exclusive lock for its shortcut in the user’s te
 The empty file name contains a hash of the accelerator. The system releases the lock when the
 file closes or the process exits. Other apps can still use the same shortcut on macOS.
 
+macOS does not say when another app takes the shortcut after OpenBot. So on each press on a Mac that opens the
+selection, `DesktopShortcut` releases its own shortcut, checks for another app, and registers the shortcut
+again. When another app holds it, OpenBot keeps it released, sends `screen-ask:shortcut-taken`, and the
+main window shows the notice that lets the user choose another shortcut. The press is handled after the
+native callback returns, because Electron must not lose a shortcut inside its own callback.
+
+Without Screen Recording access, a press of the shortcut opens System Settings and the help window only
+once in each app run. Later presses do nothing until macOS reports access. The menus always open the help.
+
 To check the crop and delivery, start `bun run dev:test-client` and select a test agent on the
 local host. Run `bun scripts/screen-ask-e2e.ts --agent=<id> --allow-mutations` for the host.
 Add `--service=test-client` to run it from the joined desktop. Each run sends two questions about
@@ -218,7 +227,9 @@ Startup calls `warmUp()`, which reads the state once and keeps the daemon only w
 there. A user who granted them keeps the tools after a restart, and a remote request or a scheduled
 task — neither of which opens a window — reaches them too. A user who granted nothing keeps no
 process, and no prompt is raised either way: only using the driver asks for a grant. Every other
-start is lazy, on a state read from the panel.
+start is lazy, on a state read from the panel. On macOS there is one more: while a grant is missing and
+an agent has Computer Use on, `recheckMissingPermissions()` reads the state again when an OpenBot window
+gets focus, at most once in 5 s (#29438).
 
 The control socket lives in the private per-user runtime directory, mode `0o700`, not in `/tmp`:
 whoever reaches it can drive the whole desktop. It cannot live under `userData`, because
@@ -423,6 +434,11 @@ app image before and after the inputs, the visible text and canvas labels at eac
 and up to 12 warnings or errors. A cancelled test releases the window. With `players: 2` the tool
 opens two windows of the same session, one as the host of a room and one as a guest, and each step
 names the player that does it.
+
+Some agents stop waiting for a tool after a fixed time, but the first Godot test must download the
+engine. When the call has a time limit (`detachAfterMs` or `answerBeforeMs`), `GamePlaytests` answers
+`waiting` before that limit and keeps the test running. The same call again waits for the same test, unless
+the project files changed. Run `bun scripts/browser-godot-game-e2e.ts` to check this path.
 
 Chromium draws a hidden window that changes all the time about one time each second, also with
 `backgroundThrottling` off, so a game almost stops. For this reason, the test starts a screencast
@@ -767,6 +783,12 @@ to call `bring_to_front` or `set_window_frame` only when the task needs it. The 
 rule already limits `delivery_mode foreground`. Element actions also reach covered and minimized
 windows. The rule is short because `check:agent-context` holds the instruction bytes at their
 baseline.
+
+The driver's `launch_app` starts any program with arguments, also a terminal app with a command in it
+(#8880). Nothing closes that window: a server keeps running in it, and a short command can leave an
+interactive prompt. So the agent instructions say to run commands and servers with the shell tool, and to
+open a terminal app only when the user asks for one. OpenBot does not refuse the launch, because the user
+can ask for a terminal window.
 
 On Windows, the driver sends a foreground click and then checks which window is in front. It accepts
 the target, or a window that Windows links to the target as its owner. A dropdown or a dialog with no
@@ -1343,6 +1365,19 @@ input is restricted to that panel and tagged for the test. The panel requires bo
 Sunshine process ID before recording a click or keyboard result. The gateway rejects additional sessions
 and display switches during a test and closes the panel when its owning stream disconnects. It does not
 interrupt another member's session to start a test.
+
+On a macOS host, each remote desktop session request first starts one shared display hold,
+`/usr/bin/caffeinate -d -w <OpenBot pid>` (`caffeinateDisplayHold`, the same hold as Computer Use),
+and runs `/usr/bin/caffeinate -u -t 5` to turn on a display that sleeps. `-d` keeps the display on
+until no session is open or starting: the gateway ends it after the last session closes, after a
+refused or failed start, and at shutdown, also while a setup check runs. A runtime exit while another
+request still starts keeps the hold. Before, the host woke the display only when macOS reported the
+session as locked, and only for 5 seconds. A display that idle-sleeps with no screen lock is not
+locked, and Sunshine then stalls in the VideoToolbox encoder probe and does not start (#33327). Upstream
+Sunshine holds the same assertions while it captures (LizardByte/Sunshine#5338), but the pinned build
+is older. The lock check still runs after the wake, so a Mac that asks for a password still gets
+"The Mac is locked". `scripts/remote-desktop-stale-slot-e2e.ts` checks a sleeping and a locked Mac with a
+stand-in for the runtime.
 
 Local tests use a temporary HTTP listener bound to `127.0.0.1`, without publishing the host or requiring an account. The same single-use viewer grant and cookie checks protect it. The gateway owns the listener and closes it with the test session; its lease expires after three minutes. Local test IPC can address only sessions created for this purpose.
 

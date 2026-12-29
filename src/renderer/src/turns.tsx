@@ -4,6 +4,7 @@ import type {
   AgentEvent,
   AgentFailedModel,
   AgentModelChoice,
+  AgentRuntimeChannelTurn,
   AgentRuntimeSilentTurn,
   AgentRuntimeWorkItem,
   AgentWaitsSnapshot,
@@ -109,6 +110,7 @@ const Turns = createSimpleContext({
     const [usageLimits, setUsageLimits] = createSignal<Record<string, number | null>>({});
     const [silentTurns, setSilentTurns] = createSignal<Record<string, AgentRuntimeSilentTurn> | undefined>();
     const [subagentTurns, setSubagentTurns] = createSignal<Record<string, string>>({});
+    const [channelTurns, setChannelTurns] = createSignal<Record<string, AgentRuntimeChannelTurn[]>>({});
     const [backgroundWork, setBackgroundWork] = createSignal<Record<string, number>>({});
     const [usageLimitedModels, setUsageLimitedModels] = createSignal<AgentModelChoice[]>([]);
     const [failedModels, setFailedModels] = createSignal<AgentModelChoice[]>([]);
@@ -731,6 +733,8 @@ const Turns = createSimpleContext({
       setSilentTurns,
       subagentTurns,
       setSubagentTurns,
+      channelTurns,
+      setChannelTurns,
       backgroundWork,
       setBackgroundWork,
       usageLimitedModels,

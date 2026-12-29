@@ -951,7 +951,12 @@ async function run() {
         "the welcome message in the owner's own chat",
       );
       await until(
-        () => phone.textsTo(OWNER_JID).some((text) => text.includes("No agent can answer here yet")),
+        () =>
+          phone
+            .textsTo(OWNER_JID)
+            .includes(
+              "No agent can answer here yet. In OpenBot, open Marketplace > Apps > WhatsApp and add the WhatsApp Orchestrator.",
+            ),
         "the answer to the message that came before the transport listened",
       );
       const answer = phone.sent.find(
@@ -1504,6 +1509,10 @@ async function run() {
           t("status.messaging.whatsappWelcomeOwn"),
           t("error.provider.codexThreadInUse"),
           t("status.messaging.whatsappWelcomeDedicated"),
+          t("status.messaging.whatsappNoAgent"),
+          "No agent can answer here yet. Add the WhatsApp Orchestrator in OpenBot.",
+          "Nenhum agente pode responder aqui ainda. Adicione o Orquestrador do WhatsApp no OpenBot.",
+          "這裡還沒有助手能回答。請在 OpenBot 中新增 WhatsApp 排程助手。",
         ].map((text) => message({ chat: OWNER_JID, fromMe: true, text })),
       ];
       phone.current().receive(otherPosts);
@@ -2491,6 +2500,63 @@ async function run() {
         assert.ok(!reacted(quietId, "✅"), "A quiet direct turn got the done reaction.");
         assert.ok(reacted(quietId, "👀") && reacted(askedId, "👀"), "A direct message did not get 👀.");
         return { directSends: toChat.length };
+      },
+    );
+
+    await reactionStep(
+      "own number direct chat: a note about the agent's own silence reaches no contact, and a real short answer does (#34807)",
+      async () => {
+        const account = messaging.whatsappOverview().accounts[0];
+        assert.ok(account, "No linked number.");
+        const chat = `${MENU_CONTACT}@s.whatsapp.net`;
+        const sentBefore = phone.sent.length;
+        const texts = () =>
+          phone.sent
+            .slice(sentBefore)
+            .flatMap((sent) =>
+              sent.jid === chat && "text" in sent.content && typeof sent.content.text === "string"
+                ? [sent.content.text]
+                : [],
+            );
+        const ask = async (turnId: string, answer: string) => {
+          const asked = message({ chat, text: `question for ${turnId}` });
+          phone.current().receive([asked]);
+          const id = asked.key.id ?? "";
+          await finishMessage(chat, id, turnId, answer);
+          return id;
+        };
+        const notes = [
+          "I ended the turn with no text, as instructed.",
+          "*(Empty output: the request was delegated.)*",
+          "-",
+        ];
+        const answers = [
+          "I ended the turn with no text. The price is 20 euros.",
+          "No answer from the hotel yet, as I said.",
+          "👍",
+        ];
+        try {
+          await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, true));
+          const noteIds: string[] = [];
+          for (const [index, note] of notes.entries()) noteIds.push(await ask(`turn-silence-note-${index}`, note));
+          for (const [index, answer] of answers.entries()) await ask(`turn-short-answer-${index}`, answer);
+          await until(() => texts().includes("👍"), "the last short answer", 30_000);
+          assert.deepEqual(texts(), answers, "The contact got a note about the turn, or lost a real answer.");
+          for (const id of noteIds)
+            assert.ok(
+              !phone.sent.some(
+                (sent) =>
+                  "react" in sent.content && sent.content.react.key?.id === id && sent.content.react.text === "✅",
+              ),
+              "A held note got the done reaction.",
+            );
+          await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, false));
+          await ask("turn-separate-number", "-");
+          await until(() => texts().includes("-"), "the answer of a separate number", 30_000);
+          return { posted: texts() };
+        } finally {
+          await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, account.ownNumber));
+        }
       },
     );
 

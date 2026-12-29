@@ -330,6 +330,8 @@ export const messages = {
     "Ana makine çevrim dışı. Bağlanana kadar bu uç noktaya gelen istekler başarısız olur.",
   "routine.webhook.hostRemoved":
     "Bu OpenBot hesabınızdan kaldırıldı, bu yüzden bu uç nokta artık çalışmıyor. Yeni bir uç nokta almak için yeniden bağlayın ve onu gönderene verin.",
+  "routine.webhook.secretUnreadable":
+    "OpenBot bu rutinin imzalama gizli anahtarını okuyamıyor, bu yüzden her isteği reddediyor. Gizli anahtarı yeniden oluşturun ve yenisini gönderene verin.",
   "routine.webhook.connectAgain": "Yeniden bağla",
   "routine.webhook.connectAgainFailed": "Bu OpenBot yeniden bağlanamadı. Tekrar deneyin.",
   "routine.webhook.events": "Olaylar",
@@ -393,6 +395,7 @@ export const messages = {
   "routine.settings.limitPolicy.wait": "Bekle ve sıfırlamadan sonra çalıştır",
   "routine.settings.limitPolicy.skip": "Bu çalıştırmayı atla",
   "routine.settings.missedPolicy": "Planlanan zamanda OpenBot kapalıysa",
+  "routine.settings.missedPolicyBusy": "Planlanan zamanda OpenBot kapalı veya meşgulse",
   "routine.settings.missedPolicy.skip": "Bu çalıştırmayı atla",
   "routine.settings.missedPolicy.runOnce": "OpenBot açıldığında bir kez çalıştır",
   "routine.settings.runInThread": "Ayrı bir dizide çalıştır",

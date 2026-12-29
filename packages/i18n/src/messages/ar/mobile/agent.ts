@@ -249,6 +249,8 @@ export const messages = {
   "mobile.agent.webhook.secret": "سر التوقيع",
   "mobile.agent.webhook.secretHidden": "سر التوقيع، مخفي",
   "mobile.agent.webhook.secretOnce": "انسخ هذا السر الآن. لن يظهر مرة أخرى.",
+  "mobile.agent.webhook.secretUnreadable":
+    "لا يستطيع OpenBot قراءة سر التوقيع لهذه المهمة الدورية، لذا يرفض كل طلب. أعد إنشاء السر، ثم أعطِ السر الجديد للمرسِل.",
   "mobile.agent.webhook.copySecret": "نسخ السر",
   "mobile.agent.webhook.secretUrl": "الرابط مع السر",
   "mobile.agent.webhook.copySecretUrl": "نسخ الرابط مع السر",
@@ -355,6 +357,7 @@ export const messages = {
   "mobile.agent.record.minute": "الدقيقة",
   "mobile.agent.record.timeZone": "المنطقة الزمنية",
   "mobile.agent.record.missedPolicy": "إذا كان الخادم متوقفًا في الوقت المجدول",
+  "mobile.agent.record.missedPolicyBusy": "إذا كان الخادم متوقفًا أو مشغولًا في الوقت المجدول",
   "mobile.agent.record.missedPolicy.skip": "تخطي هذا التشغيل",
   "mobile.agent.record.missedPolicy.runOnce": "التشغيل مرة واحدة عند عودة الخادم",
   "mobile.agent.record.checkScript": "نص الفحص",

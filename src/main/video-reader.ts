@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { VOICE_AUDIO_LIMITS } from "@openbot/contracts/ipc";
 import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
-import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect, Option, Schema, Semaphore } from "effect";
 import { net, type WebContents } from "electron";
@@ -21,6 +20,8 @@ import type { PreviewFile } from "./attachment-previews";
 import { downloadArchive } from "./onepassword-cli-installer";
 import type { RuntimeTarget } from "./provider-runtime-descriptors";
 import { VideoDecoderWindow } from "./video-decoder-window";
+import { isNotUnderstood } from "./voice-model-service";
+import type { HeardTranscript } from "./voice-transcription-protocol";
 
 const logger = createOpenBotLogger("video-reader");
 const execFileAsync = promisify(execFile);
@@ -343,7 +344,7 @@ interface VideoReaderOptions {
   target: RuntimeTarget | null;
   server: boolean;
   systemCertificatesFile?: string;
-  transcribe: (wav: Uint8Array) => Effect.Effect<{ text: string }, { readonly cause: unknown }>;
+  transcribe: (wav: Uint8Array) => Effect.Effect<HeardTranscript, { readonly cause: unknown }>;
 }
 
 export class VideoReader implements VideoReaderHost {
@@ -663,10 +664,14 @@ export class VideoReader implements VideoReaderHost {
         const heardPart = yield* this.#options
           .transcribe(encodeVoiceServerWav(Buffer.from(encoded, "base64"), SAMPLE_RATE))
           .pipe(
-            Effect.map(({ text }) => ({ text: text.trim(), note: null, speechNotUnderstood: false })),
+            Effect.map(({ text, skippedRepeatLoop }) => ({
+              text: text.trim(),
+              note: null,
+              speechNotUnderstood: skippedRepeatLoop === true,
+            })),
             Effect.catch((error) =>
               Effect.succeed(
-                notUnderstood(error.cause)
+                isNotUnderstood(error.cause)
                   ? { text: "", note: null, speechNotUnderstood: true }
                   : {
                       text: "",
@@ -699,8 +704,4 @@ export class VideoReader implements VideoReaderHost {
     }
     return { duration, frames, framesNote, transcript, transcriptNote };
   });
-}
-
-function notUnderstood(cause: unknown): boolean {
-  return cause instanceof Error && cause.message === sourceText("error.voice.notUnderstood");
 }
