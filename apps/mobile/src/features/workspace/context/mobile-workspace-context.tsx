@@ -797,6 +797,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   const persistedInputs = useRef(new Map<string, readonly unknown[]>());
   const quietStarts = useRef(new Set<string>());
   const keptCapabilities = useRef(new Map<string, readonly string[]>());
+  const keptRemoteChatContent = useRef(new Map<string, boolean>());
   const keptHosts = useRef<readonly RemoteTeamHost[] | null>(null);
   const pendingHidden = useRef(new Map<string, boolean>());
   const directoryLoaded = useRef(false);
@@ -924,6 +925,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         serverAgentIds.current.delete(serverId);
         cachedSummaries.current.delete(serverId);
         keptCapabilities.current.delete(serverId);
+        keptRemoteChatContent.current.delete(serverId);
         serverCapabilities.current.delete(serverId);
         calendarChannels.current.delete(serverId);
         resetRoutineQueries(queryClient, queryScope, serverId, "remove");
@@ -939,6 +941,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           queryKeys.agentAvatar(queryScope, serverId),
           queryKeys.channelImage(queryScope, serverId),
           queryKeys.serverLogo(queryScope, serverId),
+          queryKeys.remoteChatContent(queryScope, serverId),
         ])
           queryClient.removeQueries({ queryKey });
       }
@@ -1452,6 +1455,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         return;
       }
       const capabilities = serverCapabilities.current.get(serverId) ?? keptCapabilities.current.get(serverId) ?? null;
+      const remoteChatContent = keptRemoteChatContent.current.get(serverId) ?? null;
       const warmedAgentIds = conversationStore.warmedAgentIds();
       const warmedConversations = new Set(agents.map((agent) => agent.id).filter((id) => warmedAgentIds.has(id)));
       const channels = channelStore.peek(serverId);
@@ -1468,6 +1472,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         hostColors.current[serverId],
         sidebarByServerRef.current[serverId]?.layout,
         capabilities,
+        remoteChatContent,
         drawerSnapshot(serverId),
         channels?.channels,
         channels?.pages,
@@ -1482,6 +1487,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       const snapshot = {
         agents,
         capabilities,
+        remoteChatContent,
         channels: channelStore.cachedChannels(serverId),
         conversations: agents.flatMap(({ id }) => conversationStore.cachedPage(id) ?? []),
         sidebar: sidebarByServerRef.current[serverId]?.layout ?? null,
@@ -1548,6 +1554,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     (id: string, cached: CachedWorkspace | null, restored: RestoredPages[]) => {
       if (!cached || removedServers.current.has(id)) return;
       if (cached.capabilities) keptCapabilities.current.set(id, cached.capabilities);
+      if (cached.remoteChatContent !== null && !keptRemoteChatContent.current.has(id))
+        keptRemoteChatContent.current.set(id, cached.remoteChatContent);
       if (cached.drawer) restoreDrawerSnapshot(id, cached.drawer);
       for (const [name, entries] of cached.syncCollections ?? []) serverSync.seedCollection(id, name, entries);
       if (cachedSummaries.current.has(id)) return;
@@ -2451,6 +2459,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         queryClient.setQueryData<RemoteChatContentPreference>(queryKeys.remoteChatContent(queryScope, serverId), {
           enabled: chatContent.enabled,
         });
+        keptRemoteChatContent.current.set(serverId, chatContent.enabled);
+        persistServer(serverId);
         return;
       }
       const colors = agentColorsEvent(event);
@@ -3747,8 +3757,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         canManageBrowsingMemory: (serverId) => administers(serverId, BROWSING_MEMORY_CAPABILITY),
         canManageRemoteChatContent: (serverId) => administers(serverId, REMOTE_CHAT_CONTENT_CAPABILITY),
         servesRemoteChatContent: (serverId) => serves(serverId, REMOTE_CHAT_CONTENT_CAPABILITY),
-        predatesRemoteChatContent: (serverId) =>
-          capabilities.has(serverId) && !hasCapability(capabilities, serverId, REMOTE_CHAT_CONTENT_CAPABILITY),
+        predatesRemoteChatContent: (serverId) => {
+          const known = capabilities.get(serverId) ?? keptCapabilities.current.get(serverId);
+          return known !== undefined && !known.includes(REMOTE_CHAT_CONTENT_CAPABILITY);
+        },
         canManageServerPersonality: (serverId) => administers(serverId, HOST_PERSONALITY_CAPABILITY),
         canManageServerSharedInstructions: (serverId) => administers(serverId, HOST_SHARED_INSTRUCTIONS_CAPABILITY),
         servesServerPersonality: (serverId) => serves(serverId, HOST_PERSONALITY_CAPABILITY),
@@ -3857,6 +3869,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         const known = serverCapabilities.current.get(serverId) ?? keptCapabilities.current.get(serverId);
         return known ? serverChecks(new Map([[serverId, known]]), () => true) : null;
       },
+      savedRemoteChatContent: (serverId) => keptRemoteChatContent.current.get(serverId) === true,
       browserViewSupport: browser.browserViewSupport,
       sidebarByServer,
       servers: orderedServers,
