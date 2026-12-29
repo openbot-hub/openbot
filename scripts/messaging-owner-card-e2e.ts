@@ -547,6 +547,8 @@ try {
   const phoneDictationQuery = "phone dictation language";
   const spokenLanguageQuery = "live voice wrong language";
   const phoneShortcutsQuery = "iPhone Shortcuts";
+  const phoneVoiceQuery = "voice settings";
+  const phoneVoiceIds = ["voice.dictation", "voice.speech-voice", "voice.codex-live", "voice.server"];
   await runCauseEffect(
     agents.sendMessage(
       {
@@ -558,6 +560,7 @@ try {
           phoneDictationQuery,
           spokenLanguageQuery,
           phoneShortcutsQuery,
+          phoneVoiceQuery,
         ]
           .map((setting) => `<<ARGS${JSON.stringify({ __tool: "show_setting", setting })}ARGS>>`)
           .join(" ")}`,
@@ -615,6 +618,22 @@ try {
       shortcutsPlace.includes(`${phoneText("mobile.settings.widgetsShortcuts.title")} > ${shortcutsRow}`) &&
       shortcutsPlace.includes(`${shortcutsRow} is directly in Settings`),
     shortcutsPlace,
+  );
+  const phoneVoice: { matches: { id: string; place: string }[] } = JSON.parse(
+    (await logged(phoneVoiceQuery, placeStart + serverUpdateQueries.length + 5)).text,
+  );
+  const voicePlaces = phoneVoice.matches.filter(({ id }) => phoneVoiceIds.includes(id));
+  const voiceRow = `${phoneText("mobile.server.drawer.settings")} > ${phoneText("mobile.settings.voice.title")}`;
+  pass(
+    "A question about voice settings gives the way to Voice in the personal settings of the phone",
+    voicePlaces.length === phoneVoiceIds.length &&
+      voicePlaces.every(
+        ({ place }) =>
+          place.includes(`On the phone app: ${voiceRow} > `) &&
+          place.includes("not in Server settings") &&
+          place.includes(phoneText("mobile.agent.home.openServers")),
+      ),
+    JSON.stringify(voicePlaces),
   );
   const updated = await runCauseEffect(agents.readConversationFor(agent.id, PERSON.id));
   const cards = updated.messages.filter((message) => settingLinkEvent(message)?.settingId === "proactivity.enabled");
